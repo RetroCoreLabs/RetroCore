@@ -89,7 +89,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
             TestContext.Out.WriteLine($"DIAG: max + max -> most=0x{unit.Result:X8} FO={unit.FO}");
 
             TestContext.Out.WriteLine(
-                "DIAG: PairToDouble cannot return an infinity (the ND maximum decodes to 2^255), and "
+                "DIAG: PairToDouble cannot return an infinity (the ND maximum is less than 2^255), and "
                 + "the divide arm guards a zero divisor, so the usual NaN routes are closed. That is "
                 + "a statement about THESE routes, not a proof that no path exists.");
             Assert.Pass("recorded above");

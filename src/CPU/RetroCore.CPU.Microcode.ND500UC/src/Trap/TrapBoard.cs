@@ -15,6 +15,9 @@ namespace RetroCore.CPU.Microcode.ND500UC
     /// </summary>
     internal sealed class TrapBoard
     {
+        private const uint S1FloatingUnderflow = 1u << 13;
+        private const uint S1FloatingOverflow = 1u << 14;
+
         private readonly CpuND500UC _cpu;
         private readonly Registers _regs;
         private readonly Prefetch500 _prefetch;
@@ -536,7 +539,19 @@ namespace RetroCore.CPU.Microcode.ND500UC
         /// <summary>
         /// The status commands: ST,SAVA, ST,SAVAC and ST,SAVF, and the K flag.
         /// </summary>
-        internal void SaveStatus(ref readonly Microword w, bool preAluMZro, int address)
+        /// <param name="w">
+        /// The word that runs.
+        /// </param>
+        /// <param name="typ">
+        /// The data type of the word, after ORT.
+        /// </param>
+        /// <param name="preAluMZro">
+        /// The zero flag before this word.
+        /// </param>
+        /// <param name="address">
+        /// The address of the word.
+        /// </param>
+        internal void SaveStatus(ref readonly Microword w, int typ, bool preAluMZro, int address)
         {
             // ----- Main-status save (REAL since milestone 3a). ST,SAVA moves the
             // ALU micro flags into the S1 data-status bits Z=5/C=6/S=7/O=9
@@ -614,30 +629,29 @@ namespace RetroCore.CPU.Microcode.ND500UC
                     {
                         // "SAVE FLOATING STATUS" (Appendix A row 707; the
                         // disassembler prints the overlay as "K,ZRO + ST,SAVA").
-                        // Shape per the ND-5000 STATUS-6 handler precedent
-                        // (survey §1.1): Z = float result zero, S = negative,
-                        // C := 0 ALWAYS, O = float overflow. The sticky FU/FO
-                        // trap-condition homes (S1 bits 13/14, same as the
-                        // functional Registers) are written from the unit's
-                        // under/overflow latches - INFERRED (the classic SAVF
-                        // manual row was not read off a listing; the oracle
-                        // pins Z/C/S/O against the functional CpuND500).
+                        // Trap board 5109 sheet 3: SF (21G, 22E) is on for ST,SAVF
+                        // with TYP,F. Only then do zero (24B), sign (23B), FU and FO
+                        // (24A) come from the arithmetic unit, and O is held off (23C).
+                        // With a whole number zero and sign are those of the ALU, O is
+                        // the overflow of the unit, and FU and FO stay off.
+                        // C is off for both (22C).
                         uint s1 = _regs.S1 & ~Registers.S1DataStatusMask;
-                        if (_regs.Fpu.FZ)
+                        bool floating = typ == 1;
+                        if (floating ? _regs.Fpu.FZ : _cpu.State.MZro)
                         {
                             s1 |= Registers.S1Zero;
                         }
-                        if (_regs.Fpu.FS)
+                        if (floating ? _regs.Fpu.FS : _cpu.State.MSgn)
                         {
                             s1 |= Registers.S1Sign;
                         }
                         if (_regs.Fpu.FO)
                         {
-                            s1 |= Registers.S1Overflow | (1u << 14);    // O + sticky FO
+                            s1 |= floating ? S1FloatingOverflow : Registers.S1Overflow;
                         }
-                        if (_regs.Fpu.FU)
+                        if (floating && _regs.Fpu.FU)
                         {
-                            s1 |= 1u << 13;                             // sticky FU
+                            s1 |= S1FloatingUnderflow;
                         }
                         _regs.S1 = s1;           // C := 0 always
                         break;

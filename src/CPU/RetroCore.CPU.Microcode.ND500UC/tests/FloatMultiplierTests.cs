@@ -142,7 +142,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
             unit.MulFloat(0xFFC00000, 0x40800000);
             Assert.That((unit.Result, unit.FO, unit.FS), Is.EqualTo((0xFFFFFFFFu, true, true)), "-2^254 * 2");
             unit.MulFloat(0x80400000, 0x40000000);
-            Assert.That((unit.Result, unit.FU, unit.FZ), Is.EqualTo((0x80000000u, true, true)), "-2^-256 * 0.5");
+            Assert.That((unit.Result, unit.FU, unit.FZ), Is.EqualTo((0x80000000u, true, false)), "-2^-256 * 0.5");
             unit.MulFloat(0x003FFFFF, 0xC0400000);
             Assert.That((unit.Result, unit.FU, unit.FZ, unit.FS), Is.EqualTo((0u, false, true, false)), "exponent 0 is 0");
         }

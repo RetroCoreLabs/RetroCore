@@ -61,7 +61,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
         /// The integer.
         /// </param>
         /// <param name="sign">
-        /// Data status S.
+        /// Data status S. It is the sign of the integer that is stored, also after an overflow (ND-05.009.4, 6.5.1; trap board 5109 sheet 3, 23B).
         /// </param>
         /// <param name="overflow">
         /// Data status O.
@@ -78,12 +78,12 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
         [TestCase(0xFE, 0x75, false, 258, 0x10000000000000ul, 3u, false, false)]            // D WCONR 2.5
         [TestCase(0xFE, 0x73, false, 258, 0x10000000000000ul, 3u, false, false)]            // D HCONR 2.5
         [TestCase(0xFE, 0x71, false, 258, 0x10000000000000ul, 3u, false, false)]            // D BYCONR 2.5
-        [TestCase(0xFE, 0x75, false, 287, 0x3FFFFFFF800000ul, 0x80000000u, false, true)]    // D WCONR 2147483647.5: the rounding overflows
+        [TestCase(0xFE, 0x75, false, 287, 0x3FFFFFFF800000ul, 0x80000000u, true, true)]    // D WCONR 2147483647.5: the rounding overflows
         [TestCase(0xFD, 0x60, false, 287, 0x3FFFFFFF800000ul, 0x7FFFFFFFu, false, false)]   // D WCONV 2147483647.5
-        [TestCase(0xFD, 0x5B, false, 288, 0ul, 0x80000000u, false, true)]                   // F WCONV 2 to the 31st
+        [TestCase(0xFD, 0x5B, false, 288, 0ul, 0x80000000u, true, true)]                   // F WCONV 2 to the 31st
         [TestCase(0xFD, 0x5B, true, 288, 0ul, 0x80000000u, true, false)]                    // the lowest integer
         [TestCase(0xFD, 0x5B, false, 289, 0ul, 0u, false, true)]                            // 2 to the 32nd
-        [TestCase(0xFD, 0x5B, false, 289, 0x20000000000000ul, 0x80000000u, false, true)]    // 1.5 times that
+        [TestCase(0xFD, 0x5B, false, 289, 0x20000000000000ul, 0x80000000u, true, true)]    // 1.5 times that
         [TestCase(0xFD, 0x5B, true, 290, 0x08000000000000ul, 0xC0000000u, true, true)]      // -9 times 2 to the 30th
         public void ToInteger(int first, int second, bool negative, int exponent, ulong fraction, uint result, bool sign, bool overflow)
         {

@@ -64,8 +64,9 @@ namespace RetroCore.CPU.Microcode.ND500UC
 
             if (exponent < 1)
             {
-                // The only -0 there is comes from an underflow (7.2.5).
-                return new FloatResult(signBit, 0, true, sign, false, true);
+                // The only -0 there is comes from an underflow (7.2.5). The zero status is off: its gate looks at the sum before the shift, and the
+                // underflow gate needs that sum to be more than 0 (5014 sheet 2, 29G and 9B).
+                return new FloatResult(signBit, 0, false, sign, false, true);
             }
 
             return new FloatResult(signBit | ((uint)exponent << 22) | ((uint)(r >> 41) & Float500.Mant), (uint)(r >> 9), false, sign, false, false);

@@ -530,7 +530,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
                 Regs.Dp2 = Regs.Dp;
                 Regs.Dp = Regs.MemData;
             }
-            Trap.SaveStatus(in w, preAluMZro, address);
+            Trap.SaveStatus(in w, typ, preAluMZro, address);
 
             // AB,ORAB takes the index of a descriptor and ends the descriptor select. The word that does it
             // already has its own register selects.

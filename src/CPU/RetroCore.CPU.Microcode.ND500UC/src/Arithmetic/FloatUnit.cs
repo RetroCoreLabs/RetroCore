@@ -58,7 +58,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
         /// <para><b>Why a throw is safe here</b></para>
         /// The usual NaN routes are closed in this unit, measured: <c>max * max</c> and
         /// <c>max + max</c> saturate and report FO, the divide arm guards a zero divisor, and
-        /// <c>PairToDouble</c> cannot return an infinity because the ND maximum decodes to
+        /// <c>PairToDouble</c> cannot return an infinity because the ND maximum is less than
         /// <c>2^255</c>. So this should never fire, and if it does it has found a real path worth
         /// knowing about.
         /// </remarks>
@@ -206,8 +206,9 @@ namespace RetroCore.CPU.Microcode.ND500UC
             least = result.Least;
         }
 
-        /// <summary>ND double pair -&gt; host double (54-bit mantissa narrowed to
-        /// the host's 53 - exact for the integer-divide range).</summary>
+        /// <summary>
+        /// ND double pair to a host double, for tests and displays. The arithmetic does not use it.
+        /// </summary>
         public static double PairToDouble(uint most, uint least)
         {
             uint eField = (most & Exp) >> ExpShift;
@@ -215,7 +216,9 @@ namespace RetroCore.CPU.Microcode.ND500UC
             {
                 return 0.0;
             }
-            ulong mant54 = ((ulong)(most & Mant) << 32) | least;
+            // The number has 55 bits with the hidden one and a double has 53, so the last two are cut. Rounding would make 2^255 of the largest number,
+            // which is not a number of this machine.
+            ulong mant54 = (((ulong)(most & Mant) << 32) | least) & ~3UL;
             double m = 0.5 + mant54 / 36028797018963968.0;   // 2^55
             double v = Math.ScaleB(m, (int)eField - ExpBias);
             return (most & Sign) != 0 ? -v : v;
@@ -256,38 +259,6 @@ namespace RetroCore.CPU.Microcode.ND500UC
             int eField = e + ExpBias;
             if (eField > 511)
             {
-                // ── The LARGEST ND double does not fit in a host double, and that
-                // is a limitation of our intermediate, not an overflow of the
-                // machine. ──
-                // An ND double carries a 54-bit mantissa; a host double carries 53.
-                // So the maximum magnitude, (1 - 2^-54) * 2^255, rounds to exactly
-                // 2^255 on the way through - which reads back as one binade too
-                // high and trips the range check.
-                //
-                // That is not hypothetical: it is what ALOG's invalid-operation
-                // path does. ND-05.009.4 says a zero or negative argument gives
-                // -5.8*10**76, and 006505B/006506B build exactly that as
-                // LARG 37777777777 in both halves, then 006507B adds it to zero
-                // (`A,AM#5/A,ZRO B,AM#20 ... DOUBLE XRES EX,SUM ST,SAVA`). Adding
-                // zero to a representable value must not raise FO, and the manual
-                // gives ALOG only Z and S - no overflow bit at all. The single-
-                // precision arm (005515B-005521B) builds its sentinel with bit
-                // operations and never touches the float unit, which is why only
-                // the D form was wrong.
-                //
-                // The tell is precise. The ND maximum round-trips to EXACTLY 2^255,
-                // so it arrives here as eField 512 with a ZERO mantissa - the bottom
-                // of the next binade, one representable step above the largest ND
-                // value and nowhere else. A real overflow lands further out or with
-                // mantissa bits set, and still reports. (The rounding that loses the
-                // 54th bit happens inside PairToDouble, not in the mant54 step
-                // above, which is why detecting it there did not work.)
-                if (eField == 512 && mant54 == 0)
-                {
-                    most = signBit | Exp | Mant;
-                    least = 0xFFFFFFFFu;
-                    return;
-                }
                 overflow = true;
                 most = signBit | Exp | Mant;
                 least = 0xFFFFFFFFu;
@@ -514,7 +485,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
         public void Compare(uint a, uint b)
         {
             FloatResult difference = FloatAdder.Add(a, 0, b, 0, true, true);
-            FZ = difference.Zero && !difference.Underflow;      // two numbers that are closer than the smallest number are not equal
+            FZ = difference.Zero;       // two numbers that are closer than the smallest number are not equal
             FS = difference.Negative;
             FO = false;
             FU = false;
@@ -623,28 +594,10 @@ namespace RetroCore.CPU.Microcode.ND500UC
                 : (long)((ulong)a * b);
             uint bits = (uint)prod;
             Result = (uint)((ulong)prod << ((count ^ 32) & 63) >> 32);
-            // Z and S at the OR'ed TYPE's width - the manual's rule for every
-            // integer multiply ("product = 0 -> Z, product.signbit -> S" at
-            // the instruction width; ch.11.3/11.13: MUL4 tests the LOWER PART
-            // of the double-length result). MILESTONE-17 CORRECTION: the old
-            // full-32-bit test made BY MUL4 0x30*0x20 report Z=0 (low byte
-            // 0x600 & 0xFF = 0 - the 001336B `ST,SAVF TYP,BY` collect wants
-            // the typed low part); oracle-pinned by Oracle_Mul4.
-            switch (typ)
-            {
-                case 3:
-                    FZ = (bits & 0xFFu) == 0;
-                    FS = (bits & 0x80u) != 0;
-                    break;
-                case 2:
-                    FZ = (bits & 0xFFFFu) == 0;
-                    FS = (bits & 0x8000u) != 0;
-                    break;
-                default:
-                    FZ = bits == 0;
-                    FS = (bits & 0x80000000u) != 0;
-                    break;
-            }
+            // The zero gate (5014 sheet 2, 29G) and the sign look at the whole product, before the shift. Zero and sign of the part that is stored are
+            // made by the ALU, and ST,SAVF takes them from there.
+            FZ = prod == 0;
+            FS = signedMul && prod < 0;
             FO = signedMul
                 ? typ switch
                 {

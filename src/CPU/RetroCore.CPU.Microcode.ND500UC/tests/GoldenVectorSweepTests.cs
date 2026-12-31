@@ -2400,7 +2400,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
             // 2026-09-05e - the ND double maximum does not fit in a host double,
             // and the round-trip was reporting that as a floating overflow. ALOG's
             // invalid-operation path builds -5.8*10**76 and ADDS IT TO ZERO
-            // (006507B), which must not raise FO. Fixed in Float500.PairFromDouble.
+            // (006507B), which must not raise FO. The adder of the unit gets this right (FloatAdder).
             // Sweep 23313/3319/478/797/292.
             // 2026-09-09 - CORPUS REGEN (register-variant fix + 1987 exclusion).
             // The comprehensive generator's UNARY path (clr/neg/inv/invc/abs) was
