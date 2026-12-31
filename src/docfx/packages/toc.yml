@@ -209,6 +209,8 @@
       href: ../../Machines/Apple/RetroCore.Machines.AppleII/src/Help/AppleII/start.md
     - name: "Floppies and tapes"
       href: ../../Machines/Apple/RetroCore.Machines.AppleII/src/Help/AppleII/media.md
+    - name: "Cards"
+      href: ../../Machines/Apple/RetroCore.Machines.AppleII/src/Help/AppleII/cards.md
     - name: "Problems"
       href: ../../Machines/Apple/RetroCore.Machines.AppleII/src/Help/AppleII/problems.md
   - name: RetroCore.Machines.AtariST
