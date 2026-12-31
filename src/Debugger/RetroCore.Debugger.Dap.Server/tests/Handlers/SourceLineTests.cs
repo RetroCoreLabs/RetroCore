@@ -280,6 +280,38 @@ namespace RetroCore.Debugger.Dap.Server.Tests.Handlers
             Assert.That(gone.Message, Does.Contain("cannot be read"));
         }
 
+        /// <summary>
+        /// An editor that leaves takes the break points on its source lines with it, so the machine runs on. One set by
+        /// address stays: it is the user's own. In a restart the same editor comes straight back, so all stay.
+        /// </summary>
+        /// <param name="restart">Whether the client leaves as the first half of a restart.</param>
+        [TestCase(false)]
+        [TestCase(true)]
+        public void Disconnect_TakesTheLinesOfTheEditorAway(bool restart)
+        {
+            SetLines(MainPath, 10, 11);
+            SetLines(UtilPath, 3);
+            _client.SendRequest(DapCommands.SetInstructionBreakpoints, new SetInstructionBreakpointsRequest
+            {
+                Breakpoints = new System.Collections.Generic.List<InstructionBreakpoint> { new InstructionBreakpoint { InstructionReference = "0x1000" } },
+            });
+
+            _client.SendRequest(DapCommands.Disconnect, new DisconnectRequest { Restart = restart });
+
+            Assert.That(_session.Breakpoints.Contains(0x1000), Is.True, "set by address too");
+            Assert.That(_session.Breakpoints.Contains(0x1008), Is.EqualTo(restart));
+            Assert.That(_session.Breakpoints.Contains(0x2008), Is.EqualTo(restart));
+        }
+
+        [Test]
+        public void ListOfBreakPoints_NamesTheSourceFile_OfOneSetOnALine()
+        {
+            SetLines(MainPath, 11);
+            DapResponse list = _client.SendRequest(DapCommands.ListInstructionBreakpoints, new ListInstructionBreakpointsRequest());
+            Breakpoint only = ((ListInstructionBreakpointsResponseBody)list.Body!).Breakpoints[0];
+            Assert.That(only.Source?.Path, Is.EqualTo(MainPath));
+        }
+
         private static SymbolEntry Function(string name, uint address)
         {
             return new SymbolEntry(name, address, 0u, SymbolKind.Function, SymbolAttributes.None, SymbolBinding.Global,

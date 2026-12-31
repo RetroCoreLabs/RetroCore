@@ -1162,6 +1162,7 @@ namespace RetroCore.Debugger.Dap.Server
                 // and kept). Without a wish the Debug Adapter Protocol decides by how the session
                 // began: what a launch started is ended, what was attached to runs on.
                 Protocol.Requests.DisconnectRequest? args = DeserialiseArgs<Protocol.Requests.DisconnectRequest>(req.Arguments);
+                if (args?.Restart != true) ForgetSourceBreakpoints();
                 if (LeavingEndsTheMachine(args))
                 {
                     LeaveMachineStoppedForLeavingClient();
@@ -2791,6 +2792,8 @@ namespace RetroCore.Debugger.Dap.Server
                     Verified = true,
                     InstructionReference = "0x" + entry.Address.ToString("X"),
                     Offset = 0,
+                    // Set on a line of this file by an editor.
+                    Source = SourceOfBreakpoint(entry.Address),
                 });
                 // On or off, count and last time - for a client's break point, not for the
                 // one-time stop of a step.

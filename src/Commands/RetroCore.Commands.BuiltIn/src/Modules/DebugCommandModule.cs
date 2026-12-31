@@ -441,6 +441,12 @@ namespace RetroCore.Commands.BuiltIn.Modules
             if (string.IsNullOrWhiteSpace(addr))
             {
                 if (!SendOk(ctx, DapCommands.SetInstructionBreakpoints, new SetInstructionBreakpointsRequest { Breakpoints = new List<InstructionBreakpoint>() }, "setInstructionBreakpoints")) return;
+                // Those an editor set on lines of its source are in lists of their own, one for each file.
+                List<Breakpoint> onLines = ListBreakpointsOnSourceLines();
+                for (int i = 0; i < onLines.Count; i++)
+                {
+                    if (!SendOk(ctx, DapCommands.SetBreakpoints, new SetBreakpointsRequest { Source = onLines[i].Source!, Breakpoints = new List<SourceBreakpoint>() }, "setBreakpoints")) return;
+                }
                 ctx.Output.WriteLine("Cleared " + current.Count + " breakpoint(s).");
                 return;
             }
@@ -458,7 +464,28 @@ namespace RetroCore.Commands.BuiltIn.Modules
                 return;
             }
             if (!SendOk(ctx, DapCommands.SetInstructionBreakpoints, new SetInstructionBreakpointsRequest { Breakpoints = filtered }, "setInstructionBreakpoints")) return;
+            List<Breakpoint> left = ListBreakpointsOnSourceLines();
+            for (int i = 0; i < left.Count; i++)
+            {
+                if (!TryParseAddr(left[i].InstructionReference ?? "", out uint line) || line != a) continue;
+                ctx.Output.WriteError("The breakpoint at " + Numeric.Num2Str(a, 4, false) + " is on a line of " + left[i].Source!.Name
+                    + " and was set in an editor. Remove it there, or remove all with break.clear.");
+                return;
+            }
             ctx.Output.WriteLine("Cleared breakpoint at " + Numeric.Num2Str(a, 4, false));
+        }
+
+        // The breakpoints that an editor set on lines of its source files.
+        private List<Breakpoint> ListBreakpointsOnSourceLines()
+        {
+            List<Breakpoint> onLines = new List<Breakpoint>();
+            DapResponse r = _dap.SendRequest(new DapRequest { Command = DapCommands.ListInstructionBreakpoints, Arguments = new ListInstructionBreakpointsRequest() });
+            List<Breakpoint>? all = r.Success ? (r.Body as ListInstructionBreakpointsResponseBody)?.Breakpoints : null;
+            for (int i = 0; all != null && i < all.Count; i++)
+            {
+                if (all[i].Source != null) onLines.Add(all[i]);
+            }
+            return onLines;
         }
 
         /// <summary>List current instruction breakpoints (DAP <c>listInstructionBreakpoints</c>, RetroCore extension).</summary>

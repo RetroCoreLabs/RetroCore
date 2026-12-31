@@ -72,23 +72,7 @@ namespace RetroCore.Debugger.Dap.Server
             }
             _sourceBreakpointAddresses[path] = now;
 
-            // What the file's earlier list had and the new one has not goes, unless another list
-            // names the same address.
-            List<int> removed = new List<int>();
-            if (before != null)
-            {
-                HashSet<uint>.Enumerator e = before.GetEnumerator();
-                while (e.MoveNext())
-                {
-                    uint address = e.Current;
-                    if (now.Contains(address) || !_breakpoints.IsUserBreakpoint(address)) continue;
-                    if (_functionBreakpointAddresses.Contains(address) || _instructionBreakpointAddresses.Contains(address)
-                        || IsSourceBreakpoint(address, path)) continue;
-                    int id = _breakpoints.GetId(address);
-                    _breakpoints.Remove(id);
-                    removed.Add(id);
-                }
-            }
+            List<int> removed = RemoveLinesLetGo(path, before, now);
 
             resp.Success = true;
             resp.Body = new SetBreakpointsResponseBody { Breakpoints = result };
@@ -101,6 +85,57 @@ namespace RetroCore.Debugger.Dap.Server
                     Body = new BreakpointEventBody { Reason = DapBreakpointEventReason.New, Breakpoint = added[i] },
                 });
             }
+            TellBreakpointsRemoved(removed);
+        }
+
+        // What a file's earlier list had and the new one has not goes, unless another list names the
+        // same address. Returns the numbers of the break points that went.
+        private List<int> RemoveLinesLetGo(string path, HashSet<uint>? before, HashSet<uint> now)
+        {
+            List<int> removed = new List<int>();
+            if (before == null) return removed;
+            HashSet<uint>.Enumerator e = before.GetEnumerator();
+            while (e.MoveNext())
+            {
+                uint address = e.Current;
+                if (now.Contains(address) || !_breakpoints.IsUserBreakpoint(address)) continue;
+                if (_functionBreakpointAddresses.Contains(address) || _instructionBreakpointAddresses.Contains(address)
+                    || IsSourceBreakpoint(address, path)) continue;
+                int id = _breakpoints.GetId(address);
+                _breakpoints.Remove(id);
+                removed.Add(id);
+            }
+            return removed;
+        }
+
+        // An editor leaves: the break points it set on lines of its source files go with it. It sends
+        // them again when it comes back. Without this the machine would stop at them with nobody there.
+        private void ForgetSourceBreakpoints()
+        {
+            string[] paths = new string[_sourceBreakpointAddresses.Count];
+            _sourceBreakpointAddresses.Keys.CopyTo(paths, 0);
+            HashSet<uint> none = new HashSet<uint>();
+            for (int i = 0; i < paths.Length; i++)
+            {
+                List<int> removed = RemoveLinesLetGo(paths[i], _sourceBreakpointAddresses[paths[i]], none);
+                _sourceBreakpointAddresses.Remove(paths[i]);
+                TellBreakpointsRemoved(removed);
+            }
+        }
+
+        // The source file whose list names the address, or null.
+        private Source? SourceOfBreakpoint(uint address)
+        {
+            Dictionary<string, HashSet<uint>>.Enumerator e = _sourceBreakpointAddresses.GetEnumerator();
+            while (e.MoveNext())
+            {
+                if (e.Current.Value.Contains(address)) return new Source { Name = System.IO.Path.GetFileName(e.Current.Key), Path = e.Current.Key };
+            }
+            return null;
+        }
+
+        private void TellBreakpointsRemoved(List<int> removed)
+        {
             for (int i = 0; i < removed.Count; i++)
             {
                 EmitEvent(new DapEvent
