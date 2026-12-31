@@ -1685,6 +1685,12 @@ namespace RetroCore.SystemBus
             if (_memoryAccessed != null) TellOfPhysical(address, space, value, 4, isWrite: true);
         }
 
+        /// <summary>
+        /// Whether somebody hears the accesses: a recorder (<see cref="MemoryStreamer"/>) or a listener of
+        /// <see cref="MemoryAccessed"/>.
+        /// </summary>
+        public bool IsWatched => _memoryStreamer != null || _memoryAccessed != null;
+
         // Listeners hear an access to a space as they hear one on the flat bus: byte by byte from the lowest address up,
         // after it was done. The debugger's physical data breakpoints depend on it.
         [MethodImpl(MethodImplOptions.NoInlining)]

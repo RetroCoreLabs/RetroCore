@@ -876,12 +876,12 @@ namespace RetroCore.Machines.Sun4m
 
         // True for an aligned access in one of the four memory bus spaces while nobody listens on
         // the bus. Each of those spaces holds one port, which hands the access to
-        // MicroSparcMemorySystem, so the machine can do that itself. With a memory streamer or a
+        // MicroSparcMemorySystem, so the machine can do that itself. With a recorder, a listener or a
         // mapper's access event on, the access goes over the bus, which reports it.
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         private bool GoesStraightToMemory(int space, uint physicalAddress, int sizeBytes)
         {
-            if ((physicalAddress & (uint)(sizeBytes - 1)) != 0 || _bus.MemoryStreamer != null)
+            if ((physicalAddress & (uint)(sizeBytes - 1)) != 0 || _bus.IsWatched)
             {
                 return false;
             }

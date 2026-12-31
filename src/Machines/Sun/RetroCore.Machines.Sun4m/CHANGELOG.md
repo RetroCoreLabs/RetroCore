@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Fixed: a data breakpoint on a physical address (`phys:`) stops the CPU
+
+- It was taken and never hit. The bus did not tell of the accesses to its memory spaces, and the machines took main
+  memory straight while only a breakpoint watched.
+
 ### Added: sound on the LX, SPARCstation 10 and 20
 
 - The DBRI plays and records from memory, and the CS4215 codec turns it into sound in every rate and format it has.

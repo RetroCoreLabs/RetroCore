@@ -2358,11 +2358,11 @@ namespace RetroCore.Machines.Sun4m
 
         // A cache line goes straight from and to main memory when nothing has to see its words one by
         // one: the memory controller, while the check bits of some doubleword are wrong, and a recording
-        // of the bus (the streamer).
+        // of the bus or a data breakpoint.
         private bool IsPlainMemoryLine(uint pa, int space)
         {
             return space == 0 && pa <= (uint)_ramData.Length - CacheLineBytes
-                && !_eccMemoryController!.WatchesMemory && Bus.MemoryStreamer == null;
+                && !_eccMemoryController!.WatchesMemory && !((SystemBus.SystemBus)Bus).IsWatched;
         }
 
         private bool ReadMemoryLine(uint pa, int space, Span<uint> words)
