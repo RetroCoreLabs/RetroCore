@@ -193,12 +193,11 @@ namespace RetroCore.CPU.Microcode.ND500UC
             // cost a wrong conclusion on 2026-09-27.
             _trailsFrozen = false;
 
-            // The pipeline latches. A stale LastTsbWrite lets a TSB channel take a
-            // TSBIND that belongs to the previous run, and the latches of Arithmetic
+            // The pipeline latches. MCL clears the TSB flag (5109 sheet 6), and the latches of Arithmetic
             // decide whether a collect word delivers a PAIR - carrying them across a
             // reset makes the first external result of the new run depend on the last one
             // of the old.
-            Select.LastTsbWrite = null;
+            Regs.TsbFlag = false;
             Arithmetic.Reset();
 
             // The diagnostic trails. These are per-run evidence; keeping the previous
@@ -593,6 +592,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
             {
                 Regs.FetchedInArea = false;
                 Regs.FetchedAtZero = false;
+                Trap.ClockTsbFlag();                        // before the prefetch asks for an operand of the next instruction
             }
 
             Interface.PrefetchCommand(in w, condCurrent, address);

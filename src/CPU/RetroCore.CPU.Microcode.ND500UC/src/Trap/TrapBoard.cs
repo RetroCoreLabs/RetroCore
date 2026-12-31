@@ -124,6 +124,29 @@ namespace RetroCore.CPU.Microcode.ND500UC
         }
 
         /// <summary>
+        /// D,TSBIND (TFCLK): sets the TSB flag. The microprogram does it in one place, with a 1 (012155B).
+        /// </summary>
+        /// <param name="value">
+        /// The value on the bus. The guide says "set and reset"; that a 0 resets it is INFERRED, no word sends one.
+        /// </param>
+        internal void WriteTsbFlag(uint value)
+        {
+            _regs.TsbFlag = (value & 1) != 0;
+        }
+
+        /// <summary>
+        /// The clock of the TSB flag at the end of a word with PRF,EOP. The flag goes off, but not when a request met a data fault (DFLT): then the
+        /// instruction is started again.
+        /// </summary>
+        internal void ClockTsbFlag()
+        {
+            if ((_regs.S2 & (uint)S2TrapStatus.DataFailure) == 0)
+            {
+                _regs.TsbFlag = false;
+            }
+        }
+
+        /// <summary>
         /// The conditions of status register 2 that are on from the start of the word they stop, so that the prefetch stops before it clocks P.
         /// </summary>
         /// <remarks>
@@ -144,6 +167,11 @@ namespace RetroCore.CPU.Microcode.ND500UC
             // While the word of a JMPMAP waits for an instruction there is no next word. Else it is the one the sequencer has the address of.
             ref readonly Microword stopped = ref _cpu.Cache.Words[_cpu.State.Mpc];
             bool stoppedAtEop = !_cpu.State.JmpmapStalled && stopped.Prf == Control2.PrfEop;
+
+            if (stoppedAtEop)
+            {
+                ClockTsbFlag();                             // MIRCLK, which a trap does not stop
+            }
 
             // An illegal operand gets to status register 2 one word later than the other conditions (14C and 28H, 5109 sheet 4): the word that is
             // not run here is W, and the stopped one would be the word after it. That word is not known here, so PEOP is left out; the trap routine

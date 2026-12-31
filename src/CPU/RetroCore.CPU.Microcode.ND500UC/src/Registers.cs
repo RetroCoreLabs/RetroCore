@@ -616,6 +616,12 @@ namespace RetroCore.CPU.Microcode.ND500UC
         /// </summary>
         public byte SwitchOffCycles;
 
+        /// <summary>
+        /// The TSB flag, "use sequential TSB if set" (4G, 5109 sheet 6): bit 15 of the micro status. An entry of the translation buffer was written
+        /// in the hashed part for the instruction that runs, so a second one with the same place has to go to the sequential part.
+        /// </summary>
+        public bool TsbFlag;
+
         /// <summary>The word that a trap came after had PRF,EOP; kept from the trap until the next one.</summary>
         public bool TrappedAtEop;
 

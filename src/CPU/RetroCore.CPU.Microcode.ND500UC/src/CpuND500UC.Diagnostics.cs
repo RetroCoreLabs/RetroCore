@@ -609,9 +609,8 @@ namespace RetroCore.CPU.Microcode.ND500UC
 
         // ── FABRICATED A-BUS SOURCES: per-source attribution (plan item 0.2, 2026-09-28) ──
         // These A,XD,* sources do not read a modelled register. Some answer a constant 0
-        // (INDXC#0-3, IZPA/DZPA, the AD,* routes), one is a latch that is read but never
-        // written (PSTAT), and one is SYNTHESISED with a value the manuals do not document
-        // (MISTAT bit 15, whose own comment says "EXPERIMENT, NOT A PINNED FACT").
+        // (INDXC#0-3, IZPA/DZPA, the AD,* routes), and one is a latch that is read but never
+        // written (PSTAT).
         //
         // Regs.ExternalSourceReads already counted some of them, but it is ONE number shared
         // across real and fabricated sources, so it cannot answer "did anything consult a
@@ -628,17 +627,16 @@ namespace RetroCore.CPU.Microcode.ND500UC
         private const int FabIndxc3 = 4;
         internal const int FabIzpa = 5;
         internal const int FabDzpa = 6;
-        internal const int FabMistat = 7;
-        internal const int FabAdNpc = 8;
-        internal const int FabAdPc = 9;
-        internal const int FabAdIlc = 10;
-        private const int FabCount = 11;
+        internal const int FabAdNpc = 7;
+        internal const int FabAdPc = 8;
+        internal const int FabAdIlc = 9;
+        private const int FabCount = 10;
 
         /// <summary>Names of the fabricated A-bus sources, indexed by the <c>Fab*</c> constants.</summary>
         private static readonly string[] FabNames =
         {
             "PSTAT", "INDXC#0", "INDXC#1", "INDXC#2", "INDXC#3",
-            "IZPA", "DZPA", "MISTAT", "AD,NPC", "AD,PC", "AD,ILC",
+            "IZPA", "DZPA", "AD,NPC", "AD,PC", "AD,ILC",
         };
 
         private readonly int[] _fabReadCount = new int[FabCount];

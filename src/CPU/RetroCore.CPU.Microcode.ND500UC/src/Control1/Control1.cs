@@ -20,13 +20,6 @@ namespace RetroCore.CPU.Microcode.ND500UC
         private readonly Prefetch500 _prefetch;
         private readonly ExternalArithmetic _arithmetic;
 
-        /// <summary>
-        /// The MM channel that took the most recent D,ITSB/D,DTSB write - the
-        /// target of a following D,TSBIND strobe (the data walker's 012154 ->
-        /// 012155 idiom; INFERRED item 34).
-        /// </summary>
-        internal MmsChannel? LastTsbWrite;
-
         internal Control1(CpuND500UC cpu)
         {
             _cpu = cpu;
@@ -222,18 +215,6 @@ namespace RetroCore.CPU.Microcode.ND500UC
             }
         }
 
-
-        /// <summary>
-        /// Supply MISTAT bit 15 so the sequential-TSB arm at 012170B is
-        /// reachable. ON by default: returning 0 is NOT a neutral default, it is
-        /// a known-wrong one - it makes the sequential TSB unreachable, and the
-        /// real machine demonstrably used it (with the bit supplied, the swapper
-        /// reaches idle and cpu-stat runs; with it stubbed to 0, both livelock).
-        /// Set ND500UC_MISTAT15=0 to restore the old stub for an A/B run.
-        /// The bit's exact MEANING is still unknown - see the AselXdMistat case.
-        /// </summary>
-        private static readonly bool _mistatBit15Experiment =
-            Environment.GetEnvironmentVariable("ND500UC_MISTAT15") != "0";
 
         /// <summary>
         /// Reads the A operand for a word.
@@ -442,47 +423,9 @@ namespace RetroCore.CPU.Microcode.ND500UC
                     return 0;
 
                 case AselXdMistat:
-                    // ══════════════════════════════════════════════════════════
-                    // EXPERIMENT, NOT A PINNED FACT (2026-08-22, ND500UC_MISTAT15).
-                    //
-                    // MISTAT is read at EXACTLY ONE address in all 8192 control
-                    // store words - 012164B `ALU,AND A,XD,MISTAT B,BM#17
-                    // COND,MZRO NEXT SET` - and 012165B routes to 012170B, the
-                    // SEQUENTIAL-TSB write, only when bit 15 is NONZERO. 012170B
-                    // is also the only arm that RAISES DSTSB (012171B/012175B);
-                    // the other arm zeroes it at 012157B. So without bit 15 the
-                    // sequential buffer can never grow, and two addresses that
-                    // collide in the hashed section can never both be resident.
-                    //
-                    // NO BIT LAYOUT FOR MISTAT EXISTS IN ANY MANUAL WE HAVE:
-                    // it is absent from NEC-01 §3.17's register reference, the
-                    // Micro Program Guide gives only the name ("A-OPERAND IS
-                    // MICRO STATUS REGISTER"), and ND-30.013.02's TST13 mentions
-                    // reporting "micro status" without a table. Searched, not
-                    // found - see ND500-MECHANISM-MODEL.md.
-                    //
-                    // What the evidence DOES support is a falsifiable constraint:
-                    // at 012164B, with a collision pending, bit 15 must read
-                    // nonzero on real hardware or the machine could not use its
-                    // sequential TSB at all. This env-gated experiment supplies
-                    // that bit so the constraint can be TESTED end to end. If the
-                    // boot then works, the constraint is corroborated; if it does
-                    // not, it is refuted. Either way the result is evidence, and
-                    // the default (off) keeps the stub's behaviour.
-                    //
-                    // The value modelled is "the sequential buffer is not full"
-                    // (§3.17.8.14: DSTSB = 0377 means full, 255 entries) - the
-                    // one condition the hardware would HAVE to check before
-                    // telling the microcode it may append. That specific reading
-                    // is INFERRED and must not be quoted as fact.
-                    _regs.ExternalSourceReads++;
-                    _cpu.NoteFabricatedRead(CpuND500UC.FabMistat, address);
-                    if (_mistatBit15Experiment)
-                    {
-                        MmsChannel ch = _regs.Dmm;
-                        return (ch.Stsb & 0xFF) != 0xFF ? 1u << 15 : 0u;
-                    }
-                    return 0;
+                    // The micro status register of the trap board. One word reads it, 012164B, and it tests bit 15, the TSB flag. The other bits (index,
+                    // sign and zero of the last result on 5109 sheet 6) read 0 here; no word looks at them.
+                    return _regs.TsbFlag ? 1u << 15 : 0u;
 
                 // ----- Milestone 6: the MM status sources are REAL -----
                 case AselXdIcInhLl:
@@ -810,10 +753,10 @@ namespace RetroCore.CPU.Microcode.ND500UC
                     _regs.Dmm.Scfa = value & 15;
                     return;
                 case DselIprocc:    // D,IPROCC 1430B (start path 011515; walkers restore from scratch)
-                    _regs.Imm.Procc = value & 0xFF;
+                    _regs.Imm.WriteProcc(value);
                     return;
                 case DselDprocc:    // D,DPROCC 1450B (007606 := 0 turns the walk physical)
-                    _regs.Dmm.Procc = value & 0xFF;
+                    _regs.Dmm.WriteProcc(value);
                     return;
                 case DselIdomr:     // D,IDOMR 1431B - main domain register
                     _regs.Imm.Domr = value & 0xFF;
@@ -835,7 +778,6 @@ namespace RetroCore.CPU.Microcode.ND500UC
                     return;
                 case DselItsb:      // D,ITSB 1435B - TSB page write at the presented slot; UNLOCKS
                     _regs.Imm.TsbWrite(value);
-                    LastTsbWrite = _regs.Imm;
                     return;
                 case DselIwipgu:    // D,IWIPGU 1436B - broadside write-back (milestone 12:
                                     // ZPGU/ZWIP clear-bit 010643, CPGU/CWIP zero fill 010656)
@@ -846,7 +788,6 @@ namespace RetroCore.CPU.Microcode.ND500UC
                     return;
                 case DselDtsb:      // D,DTSB 1455B (walker 012154/012170)
                     _regs.Dmm.TsbWrite(value);
-                    LastTsbWrite = _regs.Dmm;
                     return;
                 // D,ISTSB / D,DSTSB: the SEQUENTIAL-TSB top pointer (NEC-01
                 // §3.17.8.14 - "0 means that the sequential buffer is empty,
@@ -867,8 +808,8 @@ namespace RetroCore.CPU.Microcode.ND500UC
                 case DselDmcntr:    // D,DCINHLU 1440B = DMCNTR (init 20B strobes; walker reset 012200)
                     _regs.Dmm.McntrWrite(value);
                     return;
-                case DselTsbInd:    // D,TSBIND 1506B - set/reset the presented entry's indicator
-                    (LastTsbWrite ?? _regs.Dmm).TsbIndicator(value);
+                case DselTsbInd:    // D,TSBIND 1506B - the TSB flag of the trap board
+                    _cpu.Trap.WriteTsbFlag(value);
                     return;
                 case DselIcon1:     // D,ICON1 1423B - channel status scrub (unlock; milestone 9)
                     _regs.Imm.Con1Write(value);

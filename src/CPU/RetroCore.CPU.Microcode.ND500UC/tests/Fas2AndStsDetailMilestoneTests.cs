@@ -49,15 +49,8 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
     /// pointer, the sequential buffer grows by one entry per collision and a
     /// full buffer (bit 8 of the counter) throws the whole TSB away and starts
     /// over. That is the complete FAS2 semantics of this microcode.</para>
-    /// <para><b>The one thing that is NOT provable</b> (INFERRED item 102):
-    /// MISTAT bit 15. NEC-01 p.61 describes the 5019 board's "Micro status
-    /// registers of 15 bits" (bits 0-14), so bit 15 has no defined source and
-    /// the engine reads MISTAT as 0 (item 38, unchanged since milestone 6).
-    /// With that reading the arm ALWAYS takes 012166/012167: on a sequential
-    /// miss the microprogram simply DISABLES FAS2 for the process and writes
-    /// the entry into the hashed section, and 012170B-012176B is dead code on
-    /// this hardware. Everything below executes the live arm; the dead arm is
-    /// documented, not simulated.</para>
+    /// <para>Bit 15 of the micro status is the TSB flag of the trap board. 5109 sheet 6 shows how it works ("USE SEQ. TSB IF SET"; there the
+    /// register has it in bit 3, and here 012164B reads bit 15). D,TSBIND in 012155B sets it, and a PRF,EOP without a data fault clears it.</para>
     /// <para><b>DSTS1/DSTS2</b> (NEC-01 §3.17.4.1/§3.17.4.2): STS1 bits 0-7 are
     /// the memory/cache parity bits of ONE cache module, selected by CON1 bits
     /// 0-1; bits 8-15 are module-independent (module number, memory timeout,
@@ -75,10 +68,10 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
         // Walker word addresses (octal -> hex) used as execution pins.
         private const int Cs012152 = 0x146A;        // FAS2A test
         private const int Cs012154 = 0x146C;        // D,DTSB (the hashed write)
-        private const int Cs012164 = 0x1474;        // MISTAT bit 15 test
+        private const int Cs012164 = 0x1474;        // the test of the TSB flag
         private const int Cs012166 = 0x1476;        // DPROCC := image AND 0277 (clear FAS2)
         private const int Cs012167 = 0x1477;        // DPROCC := image OR bit 4 -> JMP 012154
-        private const int Cs012170 = 0x1478;        // the SEQUENTIAL write arm (dead - MISTAT bit 15)
+        private const int Cs012170 = 0x1478;        // D,DTSB in the sequential part
 
         // ─────────── part 1: the channel-level sequential-TSB rules ───────────
 
@@ -160,9 +153,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
         /// <summary>
         /// The sequential section really is searched and really is BOUNDED by
         /// DSTSB (§3.17.8.14 "0 means that the sequential buffer is empty"). The
-        /// entry is placed the way the microcode's 012170B arm would place it
-        /// (that arm is dead on this hardware - MISTAT bit 15, item 102 - so the
-        /// test writes the slot directly).
+        /// entry is placed the way the microcode's 012170B arm places it.
         /// </summary>
         [Test]
         public void Fas2_SequentialHit_IsBoundedByStsbTopPointer()
@@ -227,26 +218,30 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
         private const uint CapAddr = Dit + 0 * 2 + 64;              // data capability, segment 0
 
         /// <summary>
-        /// THE FAS2 MILESTONE: a translated 3START whose context PROCC image has
-        /// FAS2 (bit 6) SET runs two loads whose logical addresses COLLIDE in the
-        /// hash. The first walks normally and takes the HASHED slot. The second
-        /// faults with FAS2A, and the REAL microcode takes its FAS2 arm:
-        /// 012152B -&gt; 012164B (MISTAT bit 15, reads NONZERO - the sequential
-        /// buffer is not full) -&gt; 012165B routes to 012170B, the SEQUENTIAL-TSB
-        /// write arm, which raises DSTSB. The collision refill lands in the
-        /// SEQUENTIAL section instead of evicting the first load's hashed entry,
-        /// so both addresses stay resident - the fix for the hashed-collision
-        /// livelock (commit 647ed65fd, ND500UC_MISTAT15).
-        /// <para>The dead hashed-thrash arm (012166B/012167B, which would clear
-        /// FAS2 and re-write the hashed slot) does NOT run. This test was
-        /// originally written against the pre-fix engine, when 012170B never
-        /// fired and both writes thrashed the one hashed slot; it now asserts the
-        /// corrected behaviour, matching the spec model pinned in
-        /// <c>MmsHashTests.CollisionRefill_GoesToTheSequentialSection_NotTheHashedSlot</c>
-        /// (NEC-01 §3.17.8.13/.14/.15).</para>
+        /// Two addresses that get the same place in the hashed part of the translation buffer. When both belong to one instruction, the second
+        /// entry goes to the sequential part, else the instruction could never end: each walk would throw out the entry of the other. When they
+        /// belong to two instructions, the second one takes the place of the first, and the sequential part is emptied.
         /// </summary>
-        [Test]
-        public void Real3Start_Fas2Collision_WalkerRoutesRefillToSequential()
+        /// <remarks>
+        /// 012164B tests the TSB flag of the trap board ("USE SEQ. TSB IF SET", 5109 sheet 6). 012155B sets it when an entry goes to the hashed part,
+        /// and the PRF,EOP of an instruction that met no data fault clears it.
+        /// </remarks>
+        /// <param name="kind">
+        /// ADD3: W ADD3 with both as operands. LOADS: W1 := and W2 := with a NOOP between them. TOUCHING: the two loads without it.
+        /// </param>
+        /// <param name="walks">
+        /// The number of walks.
+        /// </param>
+        /// <param name="hashed">
+        /// How many of them write in the hashed part.
+        /// </param>
+        /// <param name="sequential">
+        /// How many write in the sequential part.
+        /// </param>
+        [TestCase("ADD3", 2, 1, 1)]
+        [TestCase("LOADS", 2, 2, 0)]
+        [TestCase("TOUCHING", 2, 2, 0)]
+        public void SecondEntryWithTheSameHash(string kind, int walks, int hashed, int sequential)
         {
             // Find the colliding pair under the SAME register configuration the
             // running process will have (process 0, domain 0, CSEG 0, HX8 0).
@@ -263,12 +258,12 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
             const uint Value1 = 0x11112222u;
             const uint Value2 = 0x33334444u;
 
-            byte[] program =
-            {
-                0x0C, 0xC4, (byte)(La1 >> 24), (byte)(La1 >> 16), (byte)((La1 >> 8) & 0xFF), (byte)(La1 & 0xFF),  // W1 := abs LA1
-                0x0D, 0xC4, (byte)(la2 >> 24), (byte)(la2 >> 16), (byte)((la2 >> 8) & 0xFF), (byte)(la2 & 0xFF),  // W2 := abs LA2
-                0x00,                                   // illegal - the terminator
-            };
+            byte[] first = [0xC4, (byte)(La1 >> 24), (byte)(La1 >> 16), (byte)((La1 >> 8) & 0xFF), (byte)(La1 & 0xFF)];
+            byte[] second = [0xC4, (byte)(la2 >> 24), (byte)(la2 >> 16), (byte)(la2 >> 8), (byte)la2];
+            bool oneInstruction = kind == "ADD3";
+            byte[] program = oneInstruction ? [0xFC, 0x69, .. first, .. second, 0xD0, 0x00]     // W ADD3 LA1,LA2,W1 ; and an illegal code to stop at
+                : kind == "LOADS" ? [0x0C, .. first, 0x03, 0x0D, .. second, 0x00]               // W1 := LA1 ; NOOP ; W2 := LA2
+                : [0x0C, .. first, 0x0D, .. second, 0x00];
 
             CpuND500UC cpu = new CpuND500UC(TestImage.LoadStore());
             cpu.Reset();
@@ -337,40 +332,29 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
                 + $"seqHits={cpu.Regs.Dmm.SequentialHits} "
                 + $"TRAPN={Convert.ToString(nd3022.Nd100Memory[MsgBase + 14], 8)}B");
 
-            Assert.That(cpu.Regs.X[0], Is.EqualTo(Value1), "first load completed through a normal walk");
-            Assert.That(cpu.Regs.X[1], Is.EqualTo(Value2), "colliding load completed through the FAS2 arm");
-            Assert.That(cpu.Regs.Dmm.TsbMisses, Is.EqualTo(2), "two walks - one per load");
-            Assert.That(cpu.Regs.Dmm.SequentialMisses, Is.EqualTo(1),
-                "only the COLLIDING access consults the sequential section");
+            Assert.That((cpu.Regs.X[0], cpu.Regs.X[1]), Is.EqualTo(oneInstruction ? (Value1 + Value2, 0u) : (Value1, Value2)));
+            Assert.That(cpu.Regs.Dmm.TsbMisses, Is.EqualTo(walks));
+            Assert.That(cpu.Regs.Dmm.SequentialMisses, Is.EqualTo(walks - 1), "only an access that finds its place taken looks in the sequential part");
 
-            // The FAS2 arm ran and routed the refill into the SEQUENTIAL section;
-            // the dead hashed-thrash arm (012166B/012167B) did NOT run.
+            // Which word wrote each entry: 012154B the hashed part, 012170B the sequential part. 012166B and 012167B switch the use of the sequential
+            // part off for the write of 012154B.
             Assert.That(cpu.ExecCount[Cs012152], Is.GreaterThan(0), "012152B: the DMSTS bit-13 test");
-            Assert.That(cpu.ExecCount[Cs012164], Is.EqualTo(1), "012164B: MISTAT bit 15 - the FAS2A arm");
-            Assert.That(cpu.ExecCount[Cs012170], Is.EqualTo(1),
-                "012170B: the SEQUENTIAL write arm fires - MISTAT bit 15 reads nonzero (the fix)");
-            Assert.That(cpu.ExecCount[Cs012166], Is.Zero,
-                "012166B (hashed-thrash arm: DPROCC := image AND 0277) does NOT run");
-            Assert.That(cpu.ExecCount[Cs012167], Is.Zero,
-                "012167B (hashed-thrash arm: TSB-write mode then JMP 012154B) does NOT run");
+            Assert.That(cpu.ExecCount[Cs012164], Is.EqualTo(walks - 1), "012164B: the test of the TSB flag");
+            Assert.That((cpu.ExecCount[Cs012154], cpu.ExecCount[Cs012166], cpu.ExecCount[Cs012167], cpu.ExecCount[Cs012170]),
+                Is.EqualTo((hashed, hashed - 1, hashed - 1, sequential)));
+            Assert.That(cpu.Regs.Dmm.SequentialHits, sequential != 0 ? Is.GreaterThan(0) : Is.Zero);
 
             // FAS2 survives the walk: the process keeps its sequential TSB enabled
             // for the next collision.
             Assert.That(cpu.Regs.Dmm.Procc & MmsChannel.ProccFas2, Is.Not.Zero,
                 "the process PROCC image keeps FAS2 set across the walk");
 
-            // ── The fabricated-source instrument (plan item 0.2, 2026-09-28) ──
-            // This scenario is the ONLY way in this suite to reach 012164B, the single
-            // word in all 8192 that reads MISTAT - so it is also the only place that can
-            // prove the instrument records a consultation rather than staying silent.
-            // The whole point of item 0.2 is that reading an invented value must not be
-            // invisible; a report that never fills in would be an instrument with no
-            // caller, which this project has shipped before.
+            // The flag is real, so the list of made-up sources does not name the micro status register.
             System.Collections.Generic.IReadOnlyList<string> fab = cpu.FabricatedReadReport;
-            TestContext.Out.WriteLine($"DIAG: fabricated sources consulted = {fab.Count}");
             for (int i = 0; i < fab.Count; i++)
             {
-                TestContext.Out.WriteLine($"DIAG:   {fab[i]}");
+                TestContext.Out.WriteLine($"DIAG: made-up source read: {fab[i]}");
+                Assert.That(fab[i], Does.Not.StartWith("MISTAT"));
             }
 
             // Reported from a scenario that runs real microcode end to end: whether D,SETLIM was reached
@@ -412,40 +396,6 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
             Assert.That(cpu.Regs.MemDataLostWrites, Is.Zero,
                 "no MemData value is overwritten unread on this path (plan item 1.5)");
 
-            bool sawMistat = false;
-            for (int i = 0; i < fab.Count; i++)
-            {
-                if (fab[i].StartsWith("MISTAT ", System.StringComparison.Ordinal))
-                {
-                    sawMistat = true;
-                    // 012164B is the consulting word, and it executed exactly once above,
-                    // so the count and both addresses are fully determined here.
-                    Assert.That(fab[i], Does.Contain("count=1"),
-                        "MISTAT is read once, by the one word that reads it");
-                    Assert.That(fab[i], Does.Contain("firstCS=12164B"),
-                        "the consulting word must be 012164B, not something that merely ran nearby");
-                }
-            }
-            Assert.That(sawMistat, Is.True,
-                "012164B consulted MISTAT - a synthesised value whose bit layout no manual gives - "
-                + "so the fabricated-source report must name it. An empty report here would mean the "
-                + "instrument is not wired to the read.");
-            // WHERE each entry went is proved by WHICH write word ran: 012154B is
-            // the hashed-section D,DTSB, 012170B the sequential one. Only the FIRST
-            // (non-colliding) load used the hashed word 012154B; the collider used
-            // the sequential arm 012170B, so the first load's hashed entry is NOT
-            // evicted - both addresses stay resident. (The TSB itself cannot be
-            // inspected after the run: the terminator's stop path re-initialises it
-            // through sub 010346B; the channel-level residency is pinned directly in
-            // MmsHashTests.SequentialEntry_IsOnlyFoundOnceStsbIsRaisedPastIt.)
-            Assert.That(cpu.ExecCount[Cs012154], Is.EqualTo(1),
-                "only the non-colliding first load wrote through the HASHED-section word 012154B");
-            // The colliding load's RESTART (after its sequential-arm walk) now
-            // finds its entry in the sequential section and HITS - pre-fix this
-            // was structurally 0 because nothing was ever placed there. A nonzero
-            // hit count is the end-to-end proof the livelock is gone.
-            Assert.That(cpu.Regs.Dmm.SequentialHits, Is.GreaterThan(0),
-                "the colliding load's restart re-hits its sequential-section entry (was 0 before the fix)");
             Assert.That(nd3022.Nd100Memory[MsgBase + 14], Is.EqualTo((ushort)0x21),
                 "clean run - the terminator's TRAPN 41B");
         }
