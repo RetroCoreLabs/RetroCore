@@ -104,7 +104,7 @@ namespace RetroCore.SystemBus.Tests
         /// <param name="expected">
         /// Words the error must contain.
         /// </param>
-        [TestCase("port:3F8", "knows addr:, kind: and space:")]
+        [TestCase("port:3F8", "knows addr:, kind:, space: and by:")]
         [TestCase("addr:zz", "is not an address")]
         [TestCase("kind:irq", "is not a kind the memory bus records")]
         [TestCase("space:obio", "one flat map")]

@@ -85,6 +85,8 @@ namespace RetroCore.Chips.MOS.Video.VICII
 
         private VicMemoryFetch? _memoryFetcher;
         private VicMemoryFetch? _secondHalfFetcher;
+        private VicMemoryFetch? _look;
+        private VicMemoryFetch? _lookInSecondHalf;
         private VicCharacterRomTest? _characterRomTest;
 
         private ushort Fetch(ushort address)
@@ -112,7 +114,8 @@ namespace RetroCore.Chips.MOS.Video.VICII
         /// <returns>The screen code in that cell.</returns>
         public byte PeekVideoMatrix(int index)
         {
-            return (byte)FetchInSecondHalf((ushort)((index & 0x3FF) | c_addr_or));
+            ushort address = (ushort)((index & 0x3FF) | c_addr_or);
+            return _lookInSecondHalf is null ? (byte)0 : (byte)_lookInSecondHalf(address);
         }
 
         /// <summary>Install the machine's memory-fetch callback.</summary>
@@ -121,8 +124,18 @@ namespace RetroCore.Chips.MOS.Video.VICII
         /// The same for reads in the second half of a cycle (c-accesses, first and third sprite bytes),
         /// when the machine shows other memory then; <see langword="null"/> when it does not.
         /// </param>
-        public void SetMemoryFetcher(VicMemoryFetch fetcher, VicMemoryFetch? secondHalf = null)
+        /// <param name="look">
+        /// Reads the same as <paramref name="fetcher"/> without being an access of the chip, for a machine that tells its
+        /// bus of each access; <see langword="null"/> when there is no difference.
+        /// </param>
+        /// <param name="lookInSecondHalf">
+        /// The same for <paramref name="secondHalf"/>.
+        /// </param>
+        public void SetMemoryFetcher(VicMemoryFetch fetcher, VicMemoryFetch? secondHalf = null, VicMemoryFetch? look = null,
+            VicMemoryFetch? lookInSecondHalf = null)
         {
+            _look = look ?? fetcher;
+            _lookInSecondHalf = lookInSecondHalf ?? secondHalf ?? fetcher;
             _memoryFetcher = fetcher;
             _secondHalfFetcher = secondHalf ?? fetcher;
         }
@@ -347,7 +360,7 @@ namespace RetroCore.Chips.MOS.Video.VICII
         /// <returns>The byte.</returns>
         public byte Peek(ushort address)
         {
-            return _memoryFetcher is null ? (byte)0 : (byte)_memoryFetcher(address);
+            return _look is null ? (byte)0 : (byte)_look(address);
         }
 
         /// <summary>

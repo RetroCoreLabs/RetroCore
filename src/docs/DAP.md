@@ -467,6 +467,13 @@ The address of an instruction break point (`instructionReference`) and of a data
 | `@level` | 0 to 15 | The program level of the ND-100. |
 | `#program` | a number, or `kind:number` | Stop only while that program runs: `0x2000#3`, `0x2000#context:3`. |
 
+A chip that reads or writes memory by itself can stand in the place of the processor on a data break point:
+`VIC-II/phys:0x0400` stops when the video chip of a C64 reads that byte, `Expansion/phys:0x0400` when a card in the
+expansion port reads or writes it, and `any/phys:0x0400` whoever does it. Without a name only the processor counts,
+because a video chip reads its picture all the time. A chip puts its addresses on the bus itself, so it takes `phys:`
+and no level or program. The text of the stop names the chip. The C64 has these names now; the chips of other machines
+have none yet.
+
 A processor tells its programs apart by a number it holds in a register:
 
 | Processor | Kind | Number |

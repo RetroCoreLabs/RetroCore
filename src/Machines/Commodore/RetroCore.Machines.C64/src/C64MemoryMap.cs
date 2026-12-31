@@ -57,12 +57,14 @@ namespace RetroCore.Machines.C64
         // The DRAM at $0000-$0001. The CPU always reads its own port there; only the VIC sees this.
         private readonly byte[] _ramUnderPort = new byte[2];
 
+        private readonly int _vicOnBus;
         private int _vicBankBase;
 
         internal C64MemoryMap(SystemBus.SystemBus bus, Mos6510CpuPort cpuPort, C64IoBlock ioBlock, Vic2Base vic,
             C64Cartridge cartridge, C64ExpansionPort expansion, byte[] charGen)
         {
             _bus = bus;
+            _vicOnBus = bus.AddChipOnBus("VIC-II");
             _cpuPort = cpuPort;
             _ioBlock = ioBlock;
             _vic = vic;
@@ -153,7 +155,14 @@ namespace RetroCore.Machines.C64
         /// The byte in bits 0-7, and the colour RAM's four bits for the same place in bits 8-11: the VIC
         /// has 12 data lines.
         /// </returns>
-        internal ushort ReadForVic(ushort vicAddress) => ReadForVic(vicAddress, _cartridge.IsUltimaxInVicHalf);
+        internal ushort ReadForVic(ushort vicAddress) => ReadForVic(vicAddress, _cartridge.IsUltimaxInVicHalf, isAccess: true);
+
+        /// <summary>
+        /// Reads what <see cref="ReadForVic(ushort)"/> reads without the VIC putting an address on the bus.
+        /// </summary>
+        /// <param name="vicAddress">The 14-bit address.</param>
+        /// <returns>The byte and the colour, as <see cref="ReadForVic(ushort)"/>.</returns>
+        internal ushort PeekForVic(ushort vicAddress) => ReadForVic(vicAddress, _cartridge.IsUltimaxInVicHalf, isAccess: false);
 
         /// <summary>
         /// The same for a read in the processor's half of the clock. The two differ only with a cartridge that
@@ -161,12 +170,19 @@ namespace RetroCore.Machines.C64
         /// </summary>
         /// <param name="vicAddress">The 14-bit address the VIC puts out.</param>
         /// <returns>The byte and the colour, as <see cref="ReadForVic(ushort)"/>.</returns>
-        internal ushort ReadForVicInSecondHalf(ushort vicAddress) => ReadForVic(vicAddress, _cartridge.IsUltimax);
+        internal ushort ReadForVicInSecondHalf(ushort vicAddress) => ReadForVic(vicAddress, _cartridge.IsUltimax, isAccess: true);
+
+        /// <summary>
+        /// Reads what <see cref="ReadForVicInSecondHalf"/> reads without the VIC putting an address on the bus.
+        /// </summary>
+        /// <param name="vicAddress">The 14-bit address.</param>
+        /// <returns>The byte and the colour, as <see cref="ReadForVic(ushort)"/>.</returns>
+        internal ushort PeekForVicInSecondHalf(ushort vicAddress) => ReadForVic(vicAddress, _cartridge.IsUltimax, isAccess: false);
 
         // "The C64 PLA Dissected", T. Giesel: terms p6 and p7 for #CHARROM.
         private static bool IsCharacterRom(int full, bool ultimax) => !ultimax && (full & 0x7000) == 0x1000;
 
-        private ushort ReadForVic(ushort vicAddress, bool ultimax)
+        private ushort ReadForVic(ushort vicAddress, bool ultimax, bool isAccess)
         {
             int full = FullVicAddress(vicAddress);
             byte data;
@@ -193,8 +209,25 @@ namespace RetroCore.Machines.C64
                 data = _bus.ReadVideoMemory((uint)full);
             }
 
+            // Every byte above comes over the bus of the machine, also the ones this class keeps. The colour RAM has data
+            // lines of its own to the VIC.
+            if (isAccess && _bus.IsWatched) TellOfVicRead(full, data, ultimax);
+
             byte color = _ioBlock.ColorRam[full & 0x03FF];
             return (ushort)(data | (color << 8));
+        }
+
+        private void TellOfVicRead(int full, byte data, bool ultimax)
+        {
+            string answeredBy = "ram";
+            if (IsCharacterRom(full, ultimax)) answeredBy = "CHARGEN";
+            else if (ultimax && (full & 0x3000) == 0x3000)
+            {
+                // A12-A15 are high here, see ReadForVic.
+                answeredBy = CartridgeHighAtE000;
+                full |= 0xF000;
+            }
+            _bus.TellOfChipAccess((uint)full, data, isWrite: false, _vicOnBus, answeredBy);
         }
 
         /// <summary>

@@ -271,7 +271,8 @@ namespace RetroCore.Machines.C64
         // Where nothing drives the data bus, the CPU sees the byte the VIC read in the same clock.
         private void ConnectVideo()
         {
-            Vic.SetMemoryFetcher(Memory.ReadForVic, Memory.ReadForVicInSecondHalf);
+            Vic.SetMemoryFetcher(Memory.ReadForVic, Memory.ReadForVicInSecondHalf,
+                Memory.PeekForVic, Memory.PeekForVicInSecondHalf);
             Vic.SetBusCallbacks(Memory.IsCharacterRomForVic, () => Cpu.PeekDataBus());
             IoBlock.OpenBus = Vic.FirstHalfByte;
         }

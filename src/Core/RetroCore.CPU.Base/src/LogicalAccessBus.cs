@@ -111,6 +111,12 @@ namespace RetroCore.CPU.Base
         }
 
         /// <inheritdoc/>
+        public IReadOnlyList<string> ChipsOnBus => _bus.ChipsOnBus;
+
+        /// <inheritdoc/>
+        public int AccessingChip => _bus.AccessingChip;
+
+        /// <inheritdoc/>
         public byte ReadMemory(uint address)
         {
             byte value = _bus.ReadMemory(address);

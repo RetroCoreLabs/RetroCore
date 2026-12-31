@@ -106,13 +106,24 @@ namespace RetroCore.SystemBus
         public void RecordMemoryAccess(uint address, uint value, MemoryAccessType accessType, int space)
         {
             Next?.RecordMemoryAccess(address, value, accessType, space);
-            if (!IsEnabled) return;
+            if (IsEnabled) Keep(new MemoryAccessEvent(address, value, accessType, space));
+        }
 
+        /// <inheritdoc/>
+        public void RecordChipAccess(uint address, uint value, MemoryAccessType accessType, int space, int chip)
+        {
+            Next?.RecordChipAccess(address, value, accessType, space, chip);
+            if (IsEnabled) Keep(new MemoryAccessEvent(address, value, accessType | MemoryAccessType.DMA, space, chip));
+        }
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private void Keep(in MemoryAccessEvent access)
+        {
             // Interlocked.Increment returns the NEW value; subtract 1 so the
             // first write lands at ring[0], matching the reader's 0-based
             // walk from _readIndex.
             int writePos = (Interlocked.Increment(ref _writeIndex) - 1) & _bufferMask;
-            _ringBuffer[writePos] = new MemoryAccessEvent(address, value, accessType, space);
+            _ringBuffer[writePos] = access;
             Interlocked.Increment(ref _totalEventsRecorded);
 
             int currentRead = _readIndex;
