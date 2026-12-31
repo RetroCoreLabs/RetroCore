@@ -12,9 +12,9 @@
 
 using System;
 using NUnit.Framework;
-using static RetroCore.CPU.Jit.X64Registers;
+using static RetroCore.NativeCode.X64Registers;
 
-namespace RetroCore.CPU.Jit.Tests
+namespace RetroCore.NativeCode.Tests
 {
     /// <summary>
     /// <see cref="X64Code.Assemble(X64Assembler)"/> lays the jumps out itself: short when the target

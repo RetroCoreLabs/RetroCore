@@ -21,7 +21,7 @@ using RetroCore.Abstractions.Memory;
 using RetroCore.Abstractions.Storage;
 using RetroCore.CPU.Base;
 using RetroCore.Chips.Sun;
-using RetroCore.CPU.Jit;
+using RetroCore.NativeCode;
 using RetroCore.CPU.SPARC;
 using RetroCore.Testing;
 

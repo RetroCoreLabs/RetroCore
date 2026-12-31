@@ -7,9 +7,9 @@
 
 using System;
 using NUnit.Framework;
-using static RetroCore.CPU.Jit.X64Registers;
+using static RetroCore.NativeCode.X64Registers;
 
-namespace RetroCore.CPU.Jit.Tests
+namespace RetroCore.NativeCode.Tests
 {
     /// <summary>
     /// An <see cref="X64Block"/> written with an assembler that already made a block gives the same

@@ -8,7 +8,7 @@
 using System;
 using NUnit.Framework;
 
-namespace RetroCore.CPU.Jit.Tests
+namespace RetroCore.NativeCode.Tests
 {
     /// <summary>
     /// The block cache finds an entry by PC and both key words, counts entries up to the

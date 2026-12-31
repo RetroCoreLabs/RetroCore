@@ -2,10 +2,6 @@
   <PropertyGroup>
     <RootNamespace>RetroCore.CPU.SPARC.Tests</RootNamespace>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
-    <FastMode Condition="'$(FastMode)' == ''">true</FastMode>
-  </PropertyGroup>
-  <PropertyGroup Condition="'$(FastMode)' != 'true'">
-    <DefineConstants>$(DefineConstants);CYCLE_ACCURATE</DefineConstants>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\src\RetroCore.CPU.SPARC.csproj" />

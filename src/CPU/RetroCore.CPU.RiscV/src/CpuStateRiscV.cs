@@ -145,7 +145,7 @@ namespace RetroCore.CPU.RiscV
         /// The host address of the first byte of the 4 KiB guest page a generated block was
         /// entered in, while it runs and that page lies wholly in the RAM array; else 0. A block
         /// another block jumps into in the same page compares its guest bytes there
-        /// (RetroCore.CPU.Jit.X64Block.ChainEntry).
+        /// (RetroCore.NativeCode.X64Block.ChainEntry).
         /// </summary>
         public nint JitPage;
 

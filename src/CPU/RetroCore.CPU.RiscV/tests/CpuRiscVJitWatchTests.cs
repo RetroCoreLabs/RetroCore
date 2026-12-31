@@ -73,7 +73,7 @@ public sealed class CpuRiscVJitWatchTests : CpuRiscVTestFixture
     [SetUp]
     public override void SetUp()
     {
-        if (!RetroCore.CPU.Jit.ExecutableMemory.IsSupported) Assert.Fail("the JIT runs only on x86-64 Windows and Linux; this host is neither");
+        if (!RetroCore.NativeCode.ExecutableMemory.IsSupported) Assert.Fail("the JIT runs only on x86-64 Windows and Linux; this host is neither");
         _reads = 0;
         _writes = 0;
         _host = new Host();

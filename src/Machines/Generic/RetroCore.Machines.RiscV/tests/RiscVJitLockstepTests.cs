@@ -111,7 +111,7 @@ public class RiscVJitLockstepTests
     // Runs both machines slice by slice and fails at the first slice after which they differ.
     private static void Lockstep(RiscVVirt off, RiscVVirt on, long instructions)
     {
-        if (!RetroCore.CPU.Jit.ExecutableMemory.IsSupported) Assert.Fail("the JIT runs only on x86-64 Windows and Linux; this host is neither");
+        if (!RetroCore.NativeCode.ExecutableMemory.IsSupported) Assert.Fail("the JIT runs only on x86-64 Windows and Linux; this host is neither");
         off.ConfigureFromArgs(new[] { Entropy, RtcBase });
         on.ConfigureFromArgs(new[] { Entropy, RtcBase });
         Assert.That(on.DeviceTree.SequenceEqual(off.DeviceTree), Is.True, "both machines boot with the same device tree");

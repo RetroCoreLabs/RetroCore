@@ -20,7 +20,7 @@ using RetroCore.CPU.RiscV;
 using RetroCore.Debugger.Dap.Server;
 using Iced.Intel;
 using NUnit.Framework;
-using RetroCore.CPU.Jit;
+using RetroCore.NativeCode;
 
 namespace RetroCore.Machines.RiscV.Tests;
 

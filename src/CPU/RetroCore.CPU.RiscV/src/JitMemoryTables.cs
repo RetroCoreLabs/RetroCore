@@ -13,7 +13,7 @@
 
 using System;
 using RetroCore.SystemBus;
-using RetroCore.CPU.Jit;
+using RetroCore.NativeCode;
 
 namespace RetroCore.CPU.RiscV
 {

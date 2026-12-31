@@ -23,7 +23,7 @@
 using System;
 using System.Runtime.InteropServices;
 
-namespace RetroCore.CPU.Jit
+namespace RetroCore.NativeCode
 {
     /// <summary>
     /// Pages for generated x86-64 code: blocks are written one after another, each starting on a

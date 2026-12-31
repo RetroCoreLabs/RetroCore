@@ -10,7 +10,7 @@
 //   to 15 (rax, rcx, rdx, rbx, rsp, rbp, rsi, rdi, r8 to r15); bit 3 of the number goes in REX.
 //
 
-namespace RetroCore.CPU.Jit
+namespace RetroCore.NativeCode
 {
     /// <summary>
     /// A 64-bit general register, for <see cref="X64Assembler"/>.
@@ -246,7 +246,7 @@ namespace RetroCore.CPU.Jit
 
     /// <summary>
     /// The registers and memory operand makers <see cref="X64Assembler"/> takes, named as x86
-    /// names them; <c>using static RetroCore.CPU.Jit.X64Registers;</c> brings them in.
+    /// names them; <c>using static RetroCore.NativeCode.X64Registers;</c> brings them in.
     /// </summary>
     public static class X64Registers
     {

@@ -13,9 +13,9 @@
 //
 
 using System;
-using static RetroCore.CPU.Jit.X64Registers;
+using static RetroCore.NativeCode.X64Registers;
 
-namespace RetroCore.CPU.Jit
+namespace RetroCore.NativeCode
 {
     /// <summary>
     /// x86-64 pieces every CPU's translator uses.

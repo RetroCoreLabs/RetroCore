@@ -33,7 +33,7 @@
 using System;
 using System.Runtime.CompilerServices;
 
-namespace RetroCore.CPU.Jit
+namespace RetroCore.NativeCode
 {
     /// <summary>
     /// An x86-64 assembler that writes each instruction's bytes as it is called, for generated

@@ -1,4 +1,4 @@
-# RetroCore.CPU.Jit
+# RetroCore.NativeCode
 
 The shared part of the RetroCore CPU JITs: what every CPU that turns guest code into x86-64
 machine code needs, whatever the guest CPU is.

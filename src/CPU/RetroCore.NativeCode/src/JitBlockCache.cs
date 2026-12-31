@@ -8,7 +8,7 @@
 using System;
 using System.Runtime.CompilerServices;
 
-namespace RetroCore.CPU.Jit
+namespace RetroCore.NativeCode
 {
     /// <summary>
     /// The blocks a CPU has started on: one entry per slot, found by guest PC, replaced when

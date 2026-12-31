@@ -8,7 +8,7 @@
 using System;
 using System.Runtime.InteropServices;
 
-namespace RetroCore.CPU.Jit
+namespace RetroCore.NativeCode
 {
     /// <summary>
     /// A table generated code looks guest pages up in before it reads or writes guest RAM itself:

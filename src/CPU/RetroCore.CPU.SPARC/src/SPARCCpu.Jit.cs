@@ -8,7 +8,7 @@
 using System;
 using System.Runtime.InteropServices;
 using RetroCore.CPU.Base;
-using RetroCore.CPU.Jit;
+using RetroCore.NativeCode;
 
 namespace RetroCore.CPU.SPARC;
 

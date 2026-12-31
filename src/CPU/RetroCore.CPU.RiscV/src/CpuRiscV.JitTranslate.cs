@@ -17,8 +17,8 @@
 using System;
 using System.Buffers.Binary;
 using System.Runtime.CompilerServices;
-using RetroCore.CPU.Jit;
-using static RetroCore.CPU.Jit.X64Registers;
+using RetroCore.NativeCode;
+using static RetroCore.NativeCode.X64Registers;
 
 namespace RetroCore.CPU.RiscV
 {

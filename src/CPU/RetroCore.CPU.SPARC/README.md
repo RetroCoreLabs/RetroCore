@@ -125,7 +125,7 @@ are the same after every instruction.
   bus. One call runs at most 4096 instructions.
 
 `SparcBlockTranslator` makes the code, `SparcJit` keeps it; the assembler and the code memory are
-those of `RetroCore.CPU.Jit`, which the RISC-V CPU uses too.
+those of `RetroCore.NativeCode`, which the RISC-V CPU uses too.
 
 ### Pattern B NuGet Package
 Standalone library that builds on the lean RetroCore `CpuBase`. Uses

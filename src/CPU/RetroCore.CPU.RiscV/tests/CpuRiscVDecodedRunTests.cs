@@ -435,7 +435,7 @@ public class CpuRiscVDecodedRunTests : CpuRiscVTestFixture
 
     private static void RequireJitHost()
     {
-        if (!RetroCore.CPU.Jit.ExecutableMemory.IsSupported) Assert.Fail("the JIT runs only on x86-64 Windows and Linux; this host is neither");
+        if (!RetroCore.NativeCode.ExecutableMemory.IsSupported) Assert.Fail("the JIT runs only on x86-64 Windows and Linux; this host is neither");
     }
 
     private void Put(uint address, uint word) => WriteAt(_ram, address, word);

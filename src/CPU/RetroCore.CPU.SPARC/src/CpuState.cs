@@ -230,12 +230,6 @@ public struct CpuState
     public int SpcFlags; // Special flags (interrupt pending, halt, etc.)
 
     // ── Cycle Counting ───────────────────────────────────────────────
-#if CYCLE_ACCURATE
-    /// <summary>
-    /// Cycle budget for the current step (cycle-accurate builds only).
-    /// </summary>
-    public int Cycles;
-#endif
     /// <summary>
     /// Total cycles executed since reset.
     /// </summary>

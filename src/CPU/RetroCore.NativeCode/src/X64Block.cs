@@ -13,9 +13,9 @@
 using System;
 using System.Buffers.Binary;
 using System.Collections.Generic;
-using static RetroCore.CPU.Jit.X64Registers;
+using static RetroCore.NativeCode.X64Registers;
 
-namespace RetroCore.CPU.Jit
+namespace RetroCore.NativeCode
 {
     /// <summary>
     /// One block of generated code being written: the calling convention, the step budget and the

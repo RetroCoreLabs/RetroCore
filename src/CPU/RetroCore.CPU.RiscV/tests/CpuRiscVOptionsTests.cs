@@ -7,7 +7,7 @@
 
 using NUnit.Framework;
 using RetroCore.CPU.Base;
-using RetroCore.CPU.Jit;
+using RetroCore.NativeCode;
 
 namespace RetroCore.CPU.RiscV.Tests;
 

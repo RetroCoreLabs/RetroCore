@@ -7,7 +7,7 @@ floating point.
 
 `RunAhead` runs decoded runs: straight lines of instructions in one 4 KiB page, decoded once.
 A JIT to x86-64 is being built (`CpuOptions.Jit`; automatic means off; x86-64 Windows and Linux only,
-through the `RetroCore.CPU.Jit` package). So far it translates I and M on RV64 and RV32, their C
+through the `RetroCore.NativeCode` package). So far it translates I and M on RV64 and RV32, their C
 forms, branches, jumps, Zbb, and integer loads and stores and the atomics straight in RAM
 through inline page tables; every other instruction ends the block and runs as with the JIT
 off. The first 2 billion desktop-boot instructions run

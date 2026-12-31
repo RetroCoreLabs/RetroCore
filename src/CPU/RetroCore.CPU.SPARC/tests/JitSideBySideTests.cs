@@ -71,7 +71,7 @@ public class JitSideBySideTests
             refused.Cpu.Use(new CpuOptions { Jit = CpuJit.Off });
         }
         // Where no generated code is made at all, nobody asks for memory.
-        Assert.That(asked, Is.EqualTo(RetroCore.CPU.Jit.ExecutableMemory.IsSupported ? 10 : 0), "the memory was asked for");
+        Assert.That(asked, Is.EqualTo(RetroCore.NativeCode.ExecutableMemory.IsSupported ? 10 : 0), "the memory was asked for");
     }
 
     private static (long Generated, long Ran) RunBoth(int seed)

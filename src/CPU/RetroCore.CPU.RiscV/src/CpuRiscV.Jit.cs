@@ -9,7 +9,7 @@ using System;
 using System.Runtime.CompilerServices;
 using System.Threading;
 using RetroCore.CPU.Base;
-using RetroCore.CPU.Jit;
+using RetroCore.NativeCode;
 
 namespace RetroCore.CPU.RiscV
 {
@@ -142,7 +142,7 @@ namespace RetroCore.CPU.RiscV
             _whyNoJit = null;
             if (on && !_jitOn)
             {
-                ExecutableMemory? code = RetroCore.CPU.Jit.CodeMemory.TryCreate("RISC-V", JitCodeBytes, CodeMemory, out _whyNoJit);
+                ExecutableMemory? code = RetroCore.NativeCode.CodeMemory.TryCreate("RISC-V", JitCodeBytes, CodeMemory, out _whyNoJit);
                 if (code == null) return;
                 _jitBlocks = new JitBlockCache(JitSlots, JitGuestBytes, JitWays) { Threshold = _jitThreshold };
                 _jitCode = code;

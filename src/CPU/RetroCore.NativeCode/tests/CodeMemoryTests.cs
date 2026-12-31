@@ -10,7 +10,7 @@ using System.ComponentModel;
 using System.IO;
 using NUnit.Framework;
 
-namespace RetroCore.CPU.Jit.Tests
+namespace RetroCore.NativeCode.Tests
 {
     /// <summary>
     /// A computer that gives no memory for generated code is no error: there is one line that says so.

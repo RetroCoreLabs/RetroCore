@@ -581,9 +581,6 @@ public partial class SPARCCpu : CpuBase
             NoteRecentAddress(state.PC);
         }
 
-#if CYCLE_ACCURATE
-        state.Cycles = 0;
-#endif
         state.TrapEntered = 0;
 
         // A new instruction starts with no access trap taken (see CpuState.AccessTrapTaken).
@@ -661,11 +658,7 @@ public partial class SPARCCpu : CpuBase
         // Normal instruction-retire path: the retired instruction and the clocks its timing
         // model gives it go on the base CpuBase counters (TotalInstructionsExecuted +
         // TotalCycles), which a host reads to turn a frame of clocks into instructions.
-#if CYCLE_ACCURATE
-        int cycles = state.Cycles;
-#else
         int cycles = RetireCycles(ref state, instr, currentPC);
-#endif
         state.TotalCycles += cycles;
         AccountInstruction(cycles);
         return cycles;
@@ -699,26 +692,17 @@ public partial class SPARCCpu : CpuBase
             return 0;
         }
 
-#if CYCLE_ACCURATE
-        state.Cycles = 0;
-#endif
         state.TrapEntered = 0;
 
         // Check for pending interrupts
         if (state.SpcFlags != 0 && HandleSpecialFlags())
         {
-#if CYCLE_ACCURATE
-            state.TotalCycles += state.Cycles;
-            AccountInstruction(state.Cycles);
-            return state.Cycles;
-#else
             // An interrupt trap entry; the timing model charges a trap entry for it.
             int trapCycles = TrapEntryCycles(state.TimingModel);
             state.LoadUseReg = 0;
             state.TotalCycles += trapCycles;
             AccountInstruction(trapCycles);
             return trapCycles;
-#endif
         }
 
         // Check if this instruction is annulled (delay slot of untaken branch)
@@ -731,16 +715,9 @@ public partial class SPARCCpu : CpuBase
             // The annulled slot takes one cycle on every model (L64801 Table 2.2 notes 3, 4)
             // and uses no register.
             state.LoadUseReg = 0;
-#if CYCLE_ACCURATE
-            state.Cycles = 1;
-            state.TotalCycles += 1;
-            AccountInstruction(1);
-            return 1;
-#else
             state.TotalCycles++;
             AccountInstruction(1);
             return 1;
-#endif
         }
         return -1;
     }
@@ -755,17 +732,11 @@ public partial class SPARCCpu : CpuBase
     private int EndFetchTrap()
     {
         ref CpuState state = ref _regs.State;
-#if CYCLE_ACCURATE
-        state.TotalCycles += state.Cycles;
-        AccountInstruction(state.Cycles);
-        return state.Cycles;
-#else
         int fetchTrapCycles = TrapEntryCycles(state.TimingModel);
         state.LoadUseReg = 0;
         state.TotalCycles += fetchTrapCycles;
         AccountInstruction(fetchTrapCycles);
         return fetchTrapCycles;
-#endif
     }
 
     /// <summary>

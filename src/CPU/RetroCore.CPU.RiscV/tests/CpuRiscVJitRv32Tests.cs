@@ -39,7 +39,7 @@ public class CpuRiscVJitRv32Tests : CpuRiscVTestFixture
     [SetUp]
     public override void SetUp()
     {
-        if (!RetroCore.CPU.Jit.ExecutableMemory.IsSupported) Assert.Fail("the JIT runs only on x86-64 Windows and Linux; this host is neither");
+        if (!RetroCore.NativeCode.ExecutableMemory.IsSupported) Assert.Fail("the JIT runs only on x86-64 Windows and Linux; this host is neither");
         _cpu = NewHart(IsaExtensions.None, out _ram);
     }
 

@@ -320,7 +320,7 @@ public class RiscVVirtBootTests
     [Test]
     public void Jit_Option_SwitchesTheCpusJitOnAndOff()
     {
-        if (!RetroCore.CPU.Jit.ExecutableMemory.IsSupported) Assert.Fail("the JIT runs only on x86-64 Windows and Linux; this host is neither");
+        if (!RetroCore.NativeCode.ExecutableMemory.IsSupported) Assert.Fail("the JIT runs only on x86-64 Windows and Linux; this host is neither");
         Rv64Virt machine = new Rv64Virt(RiscV32BareMachine.Extensions);
         Assert.That(machine.RiscVCpu.RunsAs.Jit, Is.EqualTo(CpuJitState.Off), "off by default");
         machine.ConfigureFromArgs(new[] { "--jit=true" });

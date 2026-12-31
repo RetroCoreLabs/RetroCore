@@ -20,9 +20,9 @@ using System.IO;
 using Iced.Intel;
 using NUnit.Framework;
 using Ice = Iced.Intel.AssemblerRegisters;
-using static RetroCore.CPU.Jit.X64Registers;
+using static RetroCore.NativeCode.X64Registers;
 
-namespace RetroCore.CPU.Jit.Tests
+namespace RetroCore.NativeCode.Tests
 {
     /// <summary>
     /// Every instruction form <see cref="X64Assembler"/> writes gives the bytes Iced gives for the
