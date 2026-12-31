@@ -89,8 +89,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
                         // in-place 002221B) - INFERRED item 83, see
                         // Prefetch500.EndOfOperation.
                         // EOP is an interrupt sample too (5107 sheet 3, 19A), and that clears the
-                        // index counters: the instruction is past the point where it can start again.
-                        Array.Clear(_regs.IndexCount);
+                        // index counters: see CpuND500UC.Tick.
                         _prefetch.EndOfOperation(address, w.SpareBit != 0);
                         break;
                     case PrfCeopT:
@@ -103,9 +102,11 @@ namespace RetroCore.CPU.Microcode.ND500UC
                         break;
                     case PrfStart:
                         _prefetch.Memory = _cpu.Memory;
+                        _regs.ProgramPageMissing = false;
                         _prefetch.Start(address);
                         break;
                     case PrfClear:
+                        _regs.ProgramPageMissing = false;
                         _prefetch.Clear();
                         break;
                     case PrfPcont:
@@ -140,8 +141,8 @@ namespace RetroCore.CPU.Microcode.ND500UC
                         break;
                     case PrfIsamp:
                         // ISAMP = interrupt sample (nothing delivers macro
-                        // interrupts yet). It clears the index counters (5106 sheet 5).
-                        Array.Clear(_regs.IndexCount);
+                        // interrupts yet). It clears the index counters (5106 sheet 5), in the word
+                        // after it: see CpuND500UC.Tick.
                         break;
                     default:
                         // FOPC/FARG/FOPR/ACONT - operand-pipeline steps no
@@ -151,6 +152,11 @@ namespace RetroCore.CPU.Microcode.ND500UC
                 }
             }
         }
+
+        /// <summary>
+        /// TAG-OUT code 5, reset activate. Bit 3 is 0 for the interface of the ND-100 (NEC-01, 3.13).
+        /// </summary>
+        private const int TagResetActivate = 5;
 
         /// <summary>
         /// Executes the pending TAG-OUT transaction (a word with <c>W,IO</c>): moves
@@ -172,7 +178,14 @@ namespace RetroCore.CPU.Microcode.ND500UC
             bool most = (tag & 0x80) != 0;      // bit 7 = MOST half of the 32-bit IODIN/IODOUT
             ushort dataOut = most ? (ushort)(_regs.IodOut >> 16) : (ushort)_regs.IodOut;
 
-            if (_cpu.IoSink.TagStrobe(tag, dataOut, out ushort dataIn))
+            bool hasData = _cpu.IoSink.TagStrobe(tag, dataOut, out ushort dataIn);
+            if ((tag & 0xF) == TagResetActivate)
+            {
+                // The interface on the ND-100 side drops the activate line (NEC-01, 3.13).
+                _regs.S2 &= ~(uint)S2TrapStatus.ActivateFromNd100;
+            }
+
+            if (hasData)
             {
                 if (most)
                 {

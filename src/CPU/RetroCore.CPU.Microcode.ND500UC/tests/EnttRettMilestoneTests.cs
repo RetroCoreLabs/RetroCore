@@ -214,8 +214,11 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
             Assert.That(Rd(mem, Frame + 0), Is.EqualTo(0u), "B.PREVB = 0");
             Assert.That(Rd(mem, Frame + 4), Is.EqualTo(0u), "B.RETA = 0");
             Assert.That(Rd(mem, Frame + 8), Is.EqualTo(Frame + MainDemand), "B.SP = B + main demand");
-            Assert.That(Rd(mem, Frame + 12), Is.EqualTo(Rd(mem, CtxBase + 0xA4)),
-                "B.AUX = ctx[244B] (the trap-information cell, as executed)");
+            Assert.That(Rd(mem, Frame + 12), Is.EqualTo(0x4400u),
+                "B.AUX: the trap information of the first trap in the high byte (trace counts, no outside request)");
+            // The second trap has written the cell again since. It comes right after the last word of RETT (012024B), which has cleared the trace
+            // bits, so trace traps are ignored (IGNTR low, 5109 sheet 4).
+            Assert.That(Rd(mem, CtxBase + 0xA4), Is.EqualTo(0x4000u), "ctx[244B]: the second trap (no outside request)");
             Assert.That(Rd(mem, Frame + 20), Is.EqualTo(IllegalLa), "arg1 = trapping P");
             Assert.That(Rd(mem, Frame + 24), Is.EqualTo(IllegalLa), "arg2 = saved P (trap before execution)");
             Assert.That(Rd(mem, Frame + 28), Is.EqualTo(LSeed), "arg3 = L");

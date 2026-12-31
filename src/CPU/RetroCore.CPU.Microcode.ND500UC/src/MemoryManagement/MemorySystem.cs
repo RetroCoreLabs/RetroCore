@@ -366,6 +366,10 @@ namespace RetroCore.CPU.Microcode.ND500UC
                 throw new NotImplementedException(
                     $"memory access at CS {Convert.ToString(_cpu.State.Mpc, 8)}B: no IMicroMemory attached");
             }
+            if (channel == _regs.Dmm && !channel.Locked)
+            {
+                _regs.NoteDataRequest(false, alt);
+            }
             if (!channel.PagingOn && !channel.Locked)
             {
                 value = Memory.Read(la, width);
@@ -423,6 +427,10 @@ namespace RetroCore.CPU.Microcode.ND500UC
                     $"memory access at CS {Convert.ToString(_cpu.State.Mpc, 8)}B: no IMicroMemory attached");
             }
             _cpu.NoteLogicalWrite(la, width, value);
+            if (channel == _regs.Dmm && !channel.Locked)
+            {
+                _regs.NoteDataRequest(true, alt);
+            }
             if (!channel.PagingOn && !channel.Locked)
             {
                 // Paging off: the logical address IS the physical one.
@@ -482,8 +490,14 @@ namespace RetroCore.CPU.Microcode.ND500UC
         /// </summary>
         internal bool InstrRead(uint la, int width, out uint value)
         {
-            return ChannelRead(_regs.Imm, la, width, out value);
+            _prefetchReads = true;
+            bool ok = ChannelRead(_regs.Imm, la, width, out value);
+            _prefetchReads = false;
+            return ok;
         }
+
+        // The read is one of the prefetch, and not of a microword (the look-up of an instruction page has MEM,RD1 at ILC, 012275B).
+        private bool _prefetchReads;
 
         /// <summary>
         /// A decode-time effective-address PROBE (milestone 6): the real 5018
@@ -498,6 +512,10 @@ namespace RetroCore.CPU.Microcode.ND500UC
             // selection, MMOD bit 0 (milestone 6b; NEC-01 §3.17.5), OR'ed with
             // the operand's OWN ALT prefix (0310B, ND-05.009.4 §8.14 - real
             // since milestone B3; see Prefetch500.DecodedOperand.Alt).
+            if (!_regs.Dmm.Locked)
+            {
+                _regs.NoteDataRequest(isWrite, DataAltDefault || operandAlt);
+            }
             if (_regs.Dmm.Translate(la, isWrite, DataAltDefault || operandAlt, out _) == MmsResult.Fault)
             {
                 RaiseMmFault(_regs.Dmm);
@@ -525,13 +543,22 @@ namespace RetroCore.CPU.Microcode.ND500UC
 
         /// <summary>
         /// Raises the S2 memory-failure bit for a channel fault: bit 8
-        /// (instruction failure) / bit 9 (data failure) - NEC-01 §3.17.3. The
-        /// armed trap system (TRAPONOFF + the forcing mask) then forces the
+        /// (instruction failure) / bit 9 (data failure) - NEC-01 §3.17.3. A fault of the
+        /// prefetch waits in <see cref="Registers.ProgramPageMissing"/>. The
+        /// armed trap system (TRAPONOFF and the trap gate) then forces the
         /// micro-trap sorter at the next tick.
         /// </summary>
         private void RaiseMmFault(MmsChannel channel)
         {
-            _regs.S2 |= channel.IsInstructionSide ? 1u << 8 : 1u << 9;
+            if (_prefetchReads)
+            {
+                _regs.ProgramPageMissing = true;
+            }
+            else
+            {
+                _regs.S2 |= channel.IsInstructionSide ? 1u << 8 : 1u << 9;
+            }
+
             _cpu.NoteMmFault(channel);
         }
     }

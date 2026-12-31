@@ -73,6 +73,9 @@ namespace RetroCore.Abstractions.Input
         /// <param name="pcKeys">
         /// The PC keys that press this key, or <c>null</c> when the layout does not say.
         /// </param>
+        /// <param name="shape">
+        /// The key's shape when it is not a plain rectangle in one colour, or <c>null</c>.
+        /// </param>
         public KeyDefinition(
             double row,
             double column,
@@ -88,7 +91,8 @@ namespace RetroCore.Abstractions.Input
             int matrixColumn,
             KeyboardIndicator? indicator = null,
             string? id = null,
-            IReadOnlyList<PcKey>? pcKeys = null)
+            IReadOnlyList<PcKey>? pcKeys = null,
+            KeyShape? shape = null)
         {
             Row = row;
             Column = column;
@@ -105,6 +109,7 @@ namespace RetroCore.Abstractions.Input
             Indicator = indicator;
             Id = id;
             PcKeys = pcKeys ?? System.Array.Empty<PcKey>();
+            Shape = shape;
         }
 
         /// <summary>Gets the row position in key-units within the section.</summary>
@@ -178,6 +183,14 @@ namespace RetroCore.Abstractions.Input
         /// The PC keys; empty when the layout does not say (never <c>null</c>).
         /// </value>
         public IReadOnlyList<PcKey> PcKeys { get; }
+
+        /// <summary>
+        /// Gets the key's shape when it is not a plain rectangle in one colour.
+        /// </summary>
+        /// <value>
+        /// The shape, or <c>null</c> for a rectangle.
+        /// </value>
+        public KeyShape? Shape { get; }
 
         /// <summary>
         /// Gets a value indicating whether this key latches a modifier.

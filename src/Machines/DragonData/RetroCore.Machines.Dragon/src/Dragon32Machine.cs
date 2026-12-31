@@ -265,7 +265,7 @@ namespace RetroCore.Machines.Dragon
         /// The Dragon keyboard as a <see cref="RetroCore.Abstractions.Input.KeyboardLayout"/>.
         /// </returns>
         RetroCore.Abstractions.Input.KeyboardLayout IVirtualKeyboardMachine.GetKeyboardLayout()
-            => _keyboard.BuildKeyboardLayout("Dragon 32");
+            => DragonKeyTops.Place(_keyboard.BuildKeyboardLayout("Dragon 32"), DragonKeyTops.Dragon32Colour);
 
         /// <inheritdoc/>
         /// <remarks>

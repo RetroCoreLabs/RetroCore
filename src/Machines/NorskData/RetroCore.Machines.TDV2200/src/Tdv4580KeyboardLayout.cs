@@ -19,14 +19,14 @@ namespace RetroCore.Machines.TDV2200
     /// <para><b>Where the keys go</b></para>
     /// A key position is a row letter and a column number (G at the top, then F, E, D, C, B, A;
     /// columns 0-14 and 99 in the main block, 47-49 in the editing cluster, 50-54 in the keypad),
-    /// the scheme of the Tandberg layout files. Keys are drawn on that grid, one unit each; the real
-    /// widths need a photograph of a 4580 and are not drawn.
+    /// the scheme of the Tandberg layout files. Places, widths, print and colours are in
+    /// <see cref="Tdv4580KeyTops"/>.
     /// <para><b>What a key sends</b></para>
     /// The codes come from <see cref="Tdv4580Keyboard.CodesFor(int, bool, bool, System.Span{byte})"/>, so a key sends what the ROM
     /// sends. A key whose control code goes out behind an FF prefix gets no control output here,
     /// because an on-screen key sends one code; Ctrl on the host keyboard sends both bytes.
-    /// The legend is the character of the key's normal code, or the code in hex when it is not a
-    /// printable character.
+    /// The five positions that send a code but are not on the photographed keyboard (column 50) show that
+    /// code in hex.
     /// </remarks>
     public static class Tdv4580KeyboardLayout
     {
@@ -40,16 +40,33 @@ namespace RetroCore.Machines.TDV2200
         /// </summary>
         public const string CapsLampId = "caps";
 
+        /// <summary>
+        /// The start of the ids of the eight lamps above the keys, lamp 0 to 7.
+        /// </summary>
+        public const string LineLampPrefix = "lamp";
+
+        // The lamps above the keys are dark red on the photographed keyboard, where none is lit. How
+        // bright a lit one is, is not known.
         private const uint LampOn = 0xFFFF3030;
-        private const uint LampOff = 0xFF3A1414;
+        private const uint LampOff = 0xFF5A0A10;
+
+        // The lamps in CAPS and LOCK are dark grey when they are off.
+        private const uint KeyLampOff = 0xFF45423E;
+
+        // Room above the keys for the lamps, in key units.
+        private const double LampRowHeight = 1.3;
+
+        // Name, row and column of each lamp, lamp 0 first. CAR is below LINE and ERROR below WAIT.
+        private static readonly (string Name, double Row, double Column)[] s_lamps =
+        {
+            ("EXP", 0.35, 9.4), ("APP", 0.35, 10.4), ("BUSY", 0.35, 11.4), ("MSG", 0.35, 12.4),
+            ("LINE", 0.0, 13.3), ("CAR", 0.7, 13.3), ("WAIT", 0.0, 15.1), ("ERROR", 0.7, 15.1),
+        };
 
         /// <summary>
         /// The layout id the host shows.
         /// </summary>
         public const string Id = "tdv2200-965313";
-
-        private const double KeypadColumn = 20.5;
-        private const double EditingColumn = 16.5;
 
         /// <summary>
         /// Builds the layout from the keyboard's ROM tables.
@@ -71,7 +88,7 @@ namespace RetroCore.Machines.TDV2200
             for (int position = 0; position < Tdv4580Keyboard.KeyCount; position++)
             {
                 string name = Tdv4580Keyboard.PositionName(position);
-                if (name.Length == 0 || !TryPlace(name, out double row, out double column))
+                if (name.Length == 0 || !Tdv4580KeyTops.TryPlace(name, out _, out _, out _, out _))
                 {
                     continue;
                 }
@@ -82,107 +99,51 @@ namespace RetroCore.Machines.TDV2200
                 {
                     continue;
                 }
-                keys.Add(Coded(row, column, normal, shift, ctrl, Tdv4580Keyboard.LegendLabel(name), name,
+                keys.Add(Coded(normal, shift, ctrl, name,
                     keyboard.PcKeysFor(position)));
             }
             // The modifiers: both Shift keys and CTRL hold the host keys the keyboard model reads.
-            keys.Add(Modifier("B99", "SHIFT", KeyModifier.Shift, HostKey.LeftShift));
-            keys.Add(Modifier("B11", "SHIFT", KeyModifier.Shift, HostKey.RightShift));
-            keys.Add(Modifier("D0", "CTRL", KeyModifier.Ctrl, HostKey.LeftCtrl));
-            KeyboardSection[] sections = { new KeyboardSection("Main", 0, 0, keys) };
-            // The LOCK and CAPS lamps, lit from the keyboard model's own latches (ShiftLock, CapsOn).
-            // They stand below the keys here; where they sit on the real 4580 and their colour are
-            // not verified (no photo read yet), so red lamps are drawn - see TODO.md.
-            KeyboardIndicator[] lamps =
+            keys.Add(Held("B99", KeyModifier.Shift, HostKey.LeftShift));
+            keys.Add(Held("B11", KeyModifier.Shift, HostKey.RightShift));
+            keys.Add(Held("D0", KeyModifier.Ctrl, HostKey.LeftCtrl));
+            // CAPS and LOCK send nothing: the keyboard turns its own latch over and lights the lamp in the key.
+            keys.Add(Held("E0", KeyModifier.None, HostKey.CapsLock, new KeyboardIndicator(CapsLampId, "CAPS",
+                IndicatorPlacement.OnKey, 0, 0, LampOn, KeyLampOff, 0.14, 0.5)));
+            keys.Add(Held("C0", KeyModifier.None, HostKey.Scroll, new KeyboardIndicator(LockLampId, "LOCK",
+                IndicatorPlacement.OnKey, 0, 0, LampOn, KeyLampOff, 0.11, 0.5)));
+            KeyboardSection[] sections = { new KeyboardSection("Main", LampRowHeight, 0, keys) };
+            KeyboardIndicator[] lamps = new KeyboardIndicator[s_lamps.Length];
+            for (int i = 0; i < lamps.Length; i++)
             {
-                new KeyboardIndicator(LockLampId, "LOCK", IndicatorPlacement.Standalone, 7.2, 0.0, LampOn, LampOff),
-                new KeyboardIndicator(CapsLampId, "CAPS", IndicatorPlacement.Standalone, 7.2, 3.0, LampOn, LampOff),
-            };
+                lamps[i] = new KeyboardIndicator(LineLampPrefix + i, s_lamps[i].Name, IndicatorPlacement.Standalone,
+                    s_lamps[i].Row, s_lamps[i].Column, LampOn, LampOff);
+            }
             return new KeyboardLayout(Id, "Tandberg 4580 (layout 965313)", sections, lamps);
         }
 
-        /// <summary>
-        /// Where a key position goes on the grid.
-        /// </summary>
-        /// <param name="name">
-        /// The position, such as C1 or A53.
-        /// </param>
-        /// <param name="row">
-        /// The row, 0 for G down to 6 for A.
-        /// </param>
-        /// <param name="column">
-        /// The column in key units.
-        /// </param>
-        /// <returns>
-        /// False for a name that is not a key position.
-        /// </returns>
-        private static bool TryPlace(string name, out double row, out double column)
-        {
-            row = 0;
-            column = 0;
-            if (name.Length < 2)
-            {
-                return false;
-            }
-            row = name[0] switch
-            {
-                'G' => 0,
-                'F' => 1,
-                'E' => 2,
-                'D' => 3,
-                'C' => 4,
-                'B' => 5,
-                'A' => 6,
-                _ => -1,
-            };
-            if (row < 0 || !int.TryParse(name.AsSpan(1), out int number))
-            {
-                return false;
-            }
-            if (number == 99)
-            {
-                column = 0;
-            }
-            else if (number <= 14)
-            {
-                // Rows below the top are set in by half a key per row, as typewriter rows are.
-                column = number + 1 + (row >= 2 ? (row - 2) * 0.25 : 0);
-            }
-            else if (number >= 47 && number <= 49)
-            {
-                column = EditingColumn + (number - 47);
-            }
-            else if (number >= 50 && number <= 54)
-            {
-                column = KeypadColumn + (number - 50);
-            }
-            else
-            {
-                return false;
-            }
-            return true;
-        }
-
-        private static KeyDefinition Coded(double row, double column, int normal, int shift, int ctrl, string legend,
-            string position, PcKey[] pcKeys)
+        private static KeyDefinition Coded(int normal, int shift, int ctrl, string position, PcKey[] pcKeys)
         {
             // The ROM codes are codes by key position, which the firmware turns into characters by
-            // its Nationality switch, so a typewriter key is labelled with its printed legend.
+            // its Nationality switch, so a key is labelled with its printed legend.
             int shown = normal >= 0 ? normal : (shift >= 0 ? shift : ctrl);
-            string label = legend.Length > 0 ? legend
-                : (shown >= 0x21 && shown < 0x7F ? ((char)shown).ToString() : shown.ToString("X2"));
-            KeyLegend[] legends = { new KeyLegend(label, LegendPosition.Center) };
-            return new KeyDefinition(row, column, 1, 1, KeyCategory.Alphanumeric, KeyRenderMode.Text, null,
-                KeyModifier.None, legends, Outputs(normal, shift, ctrl), -1, -1, null, position, pcKeys);
+            return Key(position, KeyModifier.None, Outputs(normal, shift, ctrl), shown, null, pcKeys);
         }
 
-        private static KeyDefinition Modifier(string position, string label, KeyModifier modifier, HostKey hostKey)
+        private static KeyDefinition Held(string position, KeyModifier modifier, HostKey hostKey, KeyboardIndicator? lamp = null)
         {
-            TryPlace(position, out double row, out double column);
-            KeyLegend[] legends = { new KeyLegend(label, LegendPosition.Center) };
             KeyOutput[] outputs = { KeyOutput.Host(hostKey) };
-            return new KeyDefinition(row, column, 1, 1, KeyCategory.Modifier, KeyRenderMode.Text, null,
-                modifier, legends, outputs, -1, -1);
+            PcKey[] pcKeys = { new PcKey(hostKey) };
+            return Key(position, modifier, outputs, -1, lamp, pcKeys);
+        }
+
+        private static KeyDefinition Key(string position, KeyModifier modifier, KeyOutput[] outputs, int code, KeyboardIndicator? lamp, PcKey[] pcKeys)
+        {
+            Tdv4580KeyTops.TryPlace(position, out double row, out double column, out double width, out double height);
+            string? colour = Tdv4580KeyTops.ColourOf(position, out KeyShape? shape);
+            string print = Tdv4580KeyTops.PrintOn(position) ?? (shape == null ? code.ToString("X2") : string.Empty);
+            KeyLegend[] legends = { new KeyLegend(print, LegendPosition.Center) };
+            return new KeyDefinition(row, column, width, height, modifier == KeyModifier.None ? KeyCategory.Alphanumeric : KeyCategory.Modifier,
+                KeyRenderMode.Text, colour, modifier, legends, outputs, -1, -1, lamp, position, pcKeys, shape);
         }
 
         private static KeyOutput[] Outputs(int normal, int shift, int ctrl)

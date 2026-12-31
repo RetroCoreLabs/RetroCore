@@ -23,7 +23,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
         internal const int AselXdIcInhLl = 0x199;    // A,XD,ICINHLL = 631B
         internal const int AselXdIzpa = 0x19F;       // A,XD,IZPA = 637B
         internal const int AselXdIwipgu = 0x19B;     // A,XD,IWIPGU = 633B (WIP/PGU broadside - milestone 12;
-                                                    // sits between ILADDR 632B and IRADDR 634B, def json rows 410-412)
+                                                     // sits between ILADDR 632B and IRADDR 634B, def json rows 410-412)
         internal const int AselXdDwipgu = 0x1AB;     // A,XD,DWIPGU = 653B (between DLADDR 652B and DRADDR 654B)
         internal const int AselXdDsts1 = 0x1A2;      // A,XD,DSTS1 = 642B
         internal const int AselXdDcInhLu = 0x1A8;    // A,XD,DCINHLU = 650B (alias: DMM scratch file)
@@ -53,20 +53,20 @@ namespace RetroCore.CPU.Microcode.ND500UC
         internal const int AselXdIndxcBase = 0x1D8;  // A,XD,INDXC#0-3 = 730B-733B (index counters)
         internal const int AselXdLc = 0x1F2;         // A,XD,LC  = 762B (loop counter read-back)
         internal const int AselXdDisp = 0x1F3;       // A,XD,DISP = 763B ("DISPLACEMENT REG" - milestone 8:
-                                                    // the prefetch's inline 4-byte address part; CALL's
-                                                    // entry 000317B reads the subroutine address with it)
+                                                     // the prefetch's inline 4-byte address part; CALL's
+                                                     // entry 000317B reads the subroutine address with it)
         internal const int AselXdS1 = 0x1C0;         // A,XD,S1  = 700B
         internal const int AselXdS2 = 0x1C1;         // A,XD,S2  = 701B
         internal const int AselXdTe = 0x1C2;         // A,XD,TE  = 702B
         internal const int AselXdPstat = 0x1D5;      // A,XD,PSTAT = 725B ("PREFETCH STATUS" - milestone 9:
-                                                    // the MON writer's privilege test 010506B reads bit 1)
+                                                     // the MON writer's privilege test 010506B reads bit 1)
         internal const int AselXdSarg = 0x1D0;       // A,XD,SARG = 720B
         internal const int AselXdLarg = 0x1D1;       // A,XD,LARG = 721B
         internal const int AselXdIdat = 0x1F0;       // A,XD,IDAT = 760B "INSTRUCTION MEMORY DATA": the bus from
-                                                    //   instruction memory, active low (5111 sheet 1)
+                                                     //   instruction memory, active low (5111 sheet 1)
         internal const int AselXdConst = 0x1F1;      // A,XD,CONST = 761B "INSTRUCTION CONSTANT": the constant register
         internal const int AselXdShc = 0x1D3;        // A,XD,SHC = 723B ("SHIFT COUNT REGISTER" read-back,
-                                                    // Appendix A row 171; no word in CONT-STORE-10611 uses it)
+                                                     // Appendix A row 171; no word in CONT-STORE-10611 uses it)
 
         // ----- SHCFR (bit 131 = ASEL bit 6, Appendix A row 699 "SHIFT COUNT
         // FROM SH COUNT RG" - milestone 13). Within the REGISTER-FILE mux
@@ -127,7 +127,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
         internal const int DselIcseg = 0x31B;        // D,ICSEG    = 1433B
         internal const int DselItsb = 0x31D;         // D,ITSB     = 1435B (TSB page write - unlocks)
         internal const int DselIwipgu = 0x31E;       // D,IWIPGU   = 1436B (WIP/PGU broadside write-back -
-                                                    // milestone 12; def json row 798 between ITSB and ISTSB)
+                                                     // milestone 12; def json row 798 between ITSB and ISTSB)
         internal const int DselIstsb = 0x31F;        // D,ISTSB    = 1437B (sequential-TSB top)
         internal const int DselDmcntr = 0x320;       // D,DCINHLU  = 1440B (DMCNTR strobe)
         internal const int DselDscfa = 0x327;        // D,DSCFA    = 1447B (also D,DZPA)
@@ -146,15 +146,16 @@ namespace RetroCore.CPU.Microcode.ND500UC
         internal const int DselTe = 0x342;           // D,TE        = 1502B
         internal const int DselTrapOnOff = 0x343;    // D,TRAPONOFF = 1503B
         internal const int DselMmod = 0x345;         // D,MMOD      = 1505B (memory modus - a REAL
-                                                    // latch since milestone 5; bits 0/1/5 are read for
-                                                    // ALT and the I-walker probe. The old "(no-op)"
-                                                    // label here was stale - see Registers.Mmod.)
+                                                     // latch since milestone 5; bits 0/1/5 are read for
+                                                     // ALT and the I-walker probe. The old "(no-op)"
+                                                     // label here was stale - see Registers.Mmod.)
         internal const int DselTrapClr = 0x347;      // D,TRAPCLR   = 1507B (trap system clear - REAL:
-                                                    // clears S2. The old "(no-op)" label was stale;
-                                                    // see the handler for why it clears ALL of S2.)
+                                                     // clears S2. The old "(no-op)" label was stale;
+                                                     // see the handler for why it clears ALL of S2.)
         internal const int DselSetLim = 0x344;       // D,SETLIM    = 1504B ("SET LIMIT CONDS FOR HL-LL" - no-op)
         internal const int DselIcClr = 0x352;        // D,ICCLR     = 1522B (index counter clear)
         internal const int DselBmr = 0x354;          // D,BMR       = 1524B (bit mask register - bit NUMBER)
+        internal const int DselSbclr = 0x34B;        // SBCLR       = 1513B (2B, 5109 sheet 1: clears the trace bits; 012024B)
         internal const int DselXst1 = 0x34A;         // D,XST1      = 1512B
         internal const int DselCar = 0x351;          // D,CAR       = 1521B
         internal const int DselShc = 0x350;          // D,SHC       = 1520B (shift count register - milestone 13)
@@ -176,29 +177,29 @@ namespace RetroCore.CPU.Microcode.ND500UC
         // which other fields the word carries. All three codes below were called "no Appendix A
         // mnemonic exists" and inferred from company: two of the three inferences were wrong.
         internal const int DselRaw1514 = 0x34C;      // DSEL 1514B = group 6, module 4, function 12.
-                                                    // Module 4 is the STATUS/TRAP/SLICE module -
-                                                    // its functions 0-10 are S1, S2, TE, TRAPONOFF,
-                                                    // SETLIM, MMOD, TSBIND, TRAPCLR, DATAIN,
-                                                    // DATAIN2, XST1, and Appendix A simply stops at
-                                                    // 10. This is the slot after XST1, NOT a
-                                                    // prefetch strobe: the prefetch/control-store
-                                                    // destinations (IODOUT, CSWA, CSBRK, TAG,
-                                                    // CSCNT, DP) are module 6. The old "INFERRED
-                                                    // prefetch-start strobe" read came from the
-                                                    // word also carrying PRF,START - company, not
-                                                    // evidence. Still counted no-op: the module is
-                                                    // certain, the function is not.
+                                                     // Module 4 is the STATUS/TRAP/SLICE module -
+                                                     // its functions 0-10 are S1, S2, TE, TRAPONOFF,
+                                                     // SETLIM, MMOD, TSBIND, TRAPCLR, DATAIN,
+                                                     // DATAIN2, XST1, and Appendix A simply stops at
+                                                     // 10. This is the slot after XST1, NOT a
+                                                     // prefetch strobe: the prefetch/control-store
+                                                     // destinations (IODOUT, CSWA, CSBRK, TAG,
+                                                     // CSCNT, DP) are module 6. The old "INFERRED
+                                                     // prefetch-start strobe" read came from the
+                                                     // word also carrying PRF,START - company, not
+                                                     // evidence. Still counted no-op: the module is
+                                                     // certain, the function is not.
         internal const int DselUnlock = 0x36D;       // UNLOCK      = 1555B (drop 3022 STATUS bit 5)
         internal const int DselLc = 0x370;           // D,LC        = 1560B
         internal const int DselRaw1513 = 0x34B;      // DSEL 1513B = group 6, module 4, function 11 -
-                                                    // the other unnamed slot in the STATUS/TRAP/SLICE
-                                                    // module, between XST1 (fn 10) and 1514B (fn 12).
-                                                    // Same correction as 1514B: not a prefetch strobe.
-                                                    // Counted no-op; module certain, function not.
+                                                     // the other unnamed slot in the STATUS/TRAP/SLICE
+                                                     // module, between XST1 (fn 10) and 1514B (fn 12).
+                                                     // Same correction as 1514B: not a prefetch strobe.
+                                                     // Counted no-op; module certain, function not.
         internal const int DselConst = 0x372;        // D,CONST     = 1562B (constant register)
         internal const int DselIdat = 0x371;         // D,IDAT      = 1561B (the bus to instruction memory)
         internal const int DselConstMove = 0x3F2;    // XDMOV D,CONST = 1762B: group 7 (no ALU), module 7, function 2.
-                                                    //   007557: A,XD,IDAT XDMOV D,CONST MEM,RD4 W,MEM
-                                                    //   007560: ALU,ADIRC A,XD,CONST D,AM#20 POPRET
+                                                     //   007557: A,XD,IDAT XDMOV D,CONST MEM,RD4 W,MEM
+                                                     //   007560: ALU,ADIRC A,XD,CONST D,AM#20 POPRET
     }
 }

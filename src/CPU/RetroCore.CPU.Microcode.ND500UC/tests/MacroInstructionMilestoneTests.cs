@@ -154,7 +154,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
             cpu.Tick();                                 // trap force -> 000627B -> JMP 011022
             Assert.That((int)cpu.State.Mpc, Is.EqualTo(0x1212), "the trap force lands in the sorter at 011022B");
             Assert.That(cpu.Regs.TrapForces, Is.EqualTo(1), "exactly one hardware trap force");
-            Assert.That(cpu.Regs.TrapOnOff, Is.Zero, "taking the trap disarms the trap system (one-shot)");
+            Assert.That((cpu.Regs.TrapOnOff, cpu.Regs.TrapLatched), Is.EqualTo((1u, true)), "the trap is latched, and the trap system stays on");
         }
 
         /// <summary>

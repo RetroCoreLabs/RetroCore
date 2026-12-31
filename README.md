@@ -14,6 +14,7 @@ Windows, and a set of .NET packages (one per processor, chip, device and machine
 emulators of your own.
 
 - **Documentation:** <https://retrocorelabs.github.io/RetroCore/>
+- **History:** [how RetroCore was built, 2021 to 2026](src/docs/HISTORY.md), and [what came after the move to GitHub](src/docs/HISTORY-GITHUB.md)
 - **Download:** [the latest release](https://github.com/RetroCoreLabs/RetroCore/releases/latest), `RetroCore.exe`, one file
 
 ## Get started
@@ -143,5 +144,7 @@ guides in `src/docs`, the documentation site in `src/docfx`, and build files in 
 
 ## License
 
-MIT. See [LICENSE](LICENSE). The ROM software of the emulated computers belongs to its owners
+MIT. See [LICENSE](LICENSE). The 68000 family processor is based on a C# port of
+[Musashi](https://github.com/kstenerud/Musashi), Copyright © 1998-2001 Karl Stenerud; see
+[its notices](src/CPU/RetroCore.CPU.MC68K/THIRD-PARTY-NOTICES.txt). The ROM software of the emulated computers belongs to its owners
 and is not part of this repository.

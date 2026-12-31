@@ -218,26 +218,6 @@ html, body {
     border-radius: 8px;
 }
 
-.rc-vk-leds {
-    display: flex;
-    align-items: center;
-    gap: 0.35rem;
-    margin-bottom: 0.45rem;
-    font-size: 0.7rem;
-    color: #9aa3b2;
-}
-
-.rc-led {
-    width: 9px;
-    height: 9px;
-    border-radius: 50%;
-    background: #2a2f3a;
-    box-shadow: inset 0 0 2px #000;
-}
-
-.rc-led.on { background: #ff5b5b; box-shadow: 0 0 6px #ff5b5b; }
-.rc-led-label { margin-right: 0.6rem; }
-
 .rc-vk {
     position: relative;
     width: 100%;
@@ -245,12 +225,7 @@ html, body {
 
 .rc-vk-key {
     position: absolute;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
     line-height: 1.05;
-    overflow: hidden;
     padding: 0;
     border: 1px solid #2c3340;
     border-radius: 4px;
@@ -259,12 +234,34 @@ html, body {
     cursor: pointer;
 }
 
-.rc-vk-key:hover { background: #1d2330; border-color: #4f8cff; }
-.rc-vk-key:active { background: #4f8cff; }
-.rc-vk-key.latched { background: #1a2438; border-color: #4f8cff; box-shadow: 0 0 6px rgba(79, 140, 255, 0.5); }
+/* A coloured key keeps its colour: the pointer makes it lighter, a click darker. */
+.rc-vk-key:hover { filter: brightness(1.12); border-color: #4f8cff; }
+.rc-vk-key:active { filter: brightness(0.8); }
+.rc-vk-key.latched { border-color: #4f8cff; box-shadow: 0 0 0 2px #4f8cff, 0 0 8px rgba(79, 140, 255, 0.7); }
 
-.rc-vk-base { font-size: 0.7rem; }
-.rc-vk-shift { font-size: 0.5rem; color: #7f8694; }
+.rc-vk-top { position: absolute; inset: 2px; border: 1px solid transparent; border-radius: 999px; pointer-events: none; }
+
+/* Print on a key, by its place. */
+.rc-vk-print { position: absolute; font-size: 0.8rem; white-space: pre; text-align: center; pointer-events: none; }
+.rc-vk-print.word { font-size: 0.6rem; }
+.rc-vk-print.small { font-size: 0.5rem; }
+.rc-vk-print.tiny { font-size: 0.45rem; }
+.rc-vk-print.c { left: 50%; top: 50%; transform: translate(-50%, -50%); }
+.rc-vk-print.t { left: 50%; top: 2px; transform: translateX(-50%); }
+.rc-vk-print.b { left: 50%; bottom: 2px; transform: translateX(-50%); }
+.rc-vk-print.tl { left: 3px; top: 2px; }
+.rc-vk-print.tr { right: 3px; top: 2px; }
+.rc-vk-print.bl { left: 3px; bottom: 2px; }
+.rc-vk-print.br { right: 3px; bottom: 2px; }
+.rc-vk-print.above, .rc-vk-print.below { left: 50%; transform: translateX(-50%); line-height: 9px; }
+.rc-vk-print.glyph { width: 9px; height: 9px; }
+/* A print in the middle moves down for one along the top. */
+.rc-vk-key:has(.t) .c { top: 64%; }
+/* and up for one along the bottom, or a character graphic below. */
+.rc-vk-key:has(.b) .c, .rc-vk-key:has(.glyph) .c { top: 36%; }
+
+.rc-vk-lamp { position: absolute; width: 6px; height: 6px; border-radius: 50%; box-shadow: inset 0 0 1px #000; }
+.rc-vk-lamp > span { position: absolute; left: 10px; top: -2px; font-size: 0.55rem; line-height: 10px; white-space: nowrap; color: #9aa3b2; }
 
 /* ── About modal ─────────────────────────────────────────────────── */
 .rc-modal-backdrop {

@@ -456,6 +456,8 @@ namespace RetroCore.CPU.Microcode.ND500UC
     /// because the rationale is the part that mattered: it asserted a bit-for-bit
     /// justification the code did not implement, so anyone reasoning from it reasoned from
     /// nothing.</para>
+    /// <para>CHANGED 2026-12-30: <c>Sum</c>, <c>Diff</c> and the 64-bit sum and difference use <see cref="FloatAdder"/>, whole numbers of the
+    /// machine's own width. The next paragraph still holds for the rest.</para>
     /// <para>What the code actually does: <c>Sum</c>, <c>Diff</c>, <c>Compare</c> and
     /// <c>ArMulA</c> all use a plain host <c>double</c>. The narrowing was removed in two
     /// steps - the FTest work took it out of add/subtract/divide/compare after measuring that
@@ -525,13 +527,19 @@ namespace RetroCore.CPU.Microcode.ND500UC
             Deliver(value, fo, fu, bits);
         }
 
-        /// <summary>EX,SUM (fn 21B): float add A + B to CPU. Host FLOAT
-        /// intermediate - matches the functional Add's IEEE-single path
-        /// bit-for-bit (Aap.cs:198-206 precedent).</summary>
+        private void Deliver(in FloatResult result)
+        {
+            Result = result.Most;
+            FZ = result.Zero;
+            FS = result.Negative;
+            FO = result.Overflow;
+            FU = result.Underflow;
+        }
+
+        /// <summary>EX,SUM (fn 21B): float add A + B to CPU.</summary>
         public void Sum(uint a, uint b)
         {
-            double sum = Float500.ToDouble(a) + Float500.ToDouble(b);
-            DeliverEncoded(sum);
+            Deliver(FloatAdder.Add(a, 0, b, 0, false, true));
         }
 
         /// <summary>EX,ASUM (fn 22B): float add SA + B to CPU.</summary>
@@ -552,8 +560,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
         /// difference nowhere and ST,SAVF reads Z/S off it).</summary>
         public void Diff(uint a, uint b)
         {
-            double diff = Float500.ToDouble(a) - Float500.ToDouble(b);
-            DeliverEncoded(diff);
+            Deliver(FloatAdder.Add(a, 0, b, 0, true, true));
         }
 
         /// <summary>EX,COMPARE (fn 25B): compare A and B - status only, the
@@ -590,9 +597,8 @@ namespace RetroCore.CPU.Microcode.ND500UC
         /// PAIRS (A = the AM#20:AL#20 staging pair, B = the ORB'ed most word
         /// + the MV,DTOXBL least latch), the result pair lands in
         /// <see cref="Result"/>/<see cref="ResultLeast"/> for the 001106B/
-        /// 001107B collect. Host-double arithmetic - exact for the 54-bit ND
-        /// mantissa inputs these paths deliver (the same rationale as the
-        /// divide pipeline's value-level fold).
+        /// 001107B collect. Add and subtract go through <see cref="FloatAdder"/>, which has the machine's own widths. Multiply and divide
+        /// still use a host double, which has 53 bits for the 55 of the machine: a known fault.
         /// </summary>
         /// <param name="fn">0 = add, 1 = subtract, 2 = multiply.</param>
         /// <param name="aMost">A-pair most word.</param>
@@ -601,10 +607,19 @@ namespace RetroCore.CPU.Microcode.ND500UC
         /// <param name="bLeast">B-pair least word.</param>
         public void ArithDouble(int fn, uint aMost, uint aLeast, uint bMost, uint bLeast)
         {
+            if (fn <= 1)
+            {
+                FloatResult sum = FloatAdder.Add(aMost, aLeast, bMost, bLeast, fn == 1, false);
+                Deliver(in sum);
+                ResultLeast = sum.Least;
+                ResultLeastValid = true;
+                return;
+            }
+
             double a = Float500.PairToDouble(aMost, aLeast);
             double b = Float500.PairToDouble(bMost, bLeast);
             // fn 3 = DIVIDE (2026-09-04, EX,TORMULA DOUBLE - see TorMulADouble).
-            double value = fn == 0 ? a + b : fn == 1 ? a - b : fn == 3 ? (b == 0.0 ? 0.0 : a / b) : a * b;
+            double value = fn == 3 ? (b == 0.0 ? 0.0 : a / b) : a * b;
             if (fn == 3)
             {
                 Dz = b == 0.0;
@@ -980,6 +995,12 @@ namespace RetroCore.CPU.Microcode.ND500UC
         /// the refusal boundary the float unit otherwise lacks.</para>
         /// </remarks>
         public bool ResultLeastValid;
+
+        /// <summary>
+        /// The last function the microprogram started is one that is not built (the decimal arithmetic, or a function code), so there is no result.
+        /// The words that take one stop.
+        /// </summary>
+        public bool ResultMissing;
 
         /// <summary>EX,CTF DOUBLE: signed integer -&gt; ND double pair (001212B
         /// converts the dividend into AD#20, sub word 001217B the ORB divisor

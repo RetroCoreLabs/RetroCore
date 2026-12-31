@@ -6,6 +6,7 @@
 //
 
 using RetroCore.Abstractions.Input;
+using RetroCore.Machines.Base;
 using RetroCore.Machines.Coco.Keyboard;
 using NUnit.Framework;
 
@@ -45,6 +46,43 @@ namespace RetroCore.Machines.Coco.Tests
             // A different column shows nothing pressed.
             byte other = ScanColumn(kb, 0);
             Assert.That((byte)~other, Is.Zero, "no key is pressed in column 0");
+        }
+
+        /// <summary>
+        /// The four keys only the Color Computer 3 has are on row PA6. Expected columns from the Color
+        /// Computer 3 Service Manual, figure 5-9: PB3 ALT, PB4 CTRL, PB5 F1, PB6 F2.
+        /// </summary>
+        [TestCase(HostKey.LeftAlt, 3)]
+        [TestCase(HostKey.LeftCtrl, 4)]
+        [TestCase(HostKey.RightCtrl, 4)]
+        [TestCase(HostKey.F1, 5)]
+        [TestCase(HostKey.F2, 6)]
+        public void Coco3Key_IsOnItsContact_AndTheCoco2HasNoSuchKey(HostKey key, int column)
+        {
+            CocoKeyboardMatrix coco3 = new CocoKeyboardMatrix(CocoModel.Coco3);
+            CocoKeyboardMatrix coco2 = new CocoKeyboardMatrix(CocoModel.Coco2);
+            coco3.KeyDown(key);
+            coco2.KeyDown(key);
+            for (int i = 0; i < 8; i++)
+            {
+                Assert.That((byte)~ScanColumn(coco3, i), Is.EqualTo(i == column ? 0x40 : 0), "CoCo 3, column " + i);
+                Assert.That((byte)~ScanColumn(coco2, i), Is.Zero, "CoCo 2, column " + i);
+            }
+        }
+
+        /// <summary>
+        /// Windows sends AltGr as left Ctrl and right Alt. The CTRL key of the Color Computer 3 must not
+        /// stay down with it, or the character AltGr chose is read as a control character.
+        /// </summary>
+        [Test]
+        public void AltGr_DoesNotHoldTheCtrlKeyOfTheCoco3()
+        {
+            Coco3Machine machine = new Coco3Machine();
+            IInputMachine input = machine;
+            input.KeyDown(HostKey.LeftCtrl);
+            Assert.That((byte)~ScanColumn(machine.Keyboard, 4), Is.EqualTo(0x40), "Ctrl alone is the CTRL key");
+            input.KeyDown(HostKey.RightAlt);
+            Assert.That((byte)~ScanColumn(machine.Keyboard, 4), Is.Zero);
         }
 
         [Test]

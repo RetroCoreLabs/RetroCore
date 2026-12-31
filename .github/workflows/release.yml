@@ -20,10 +20,24 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           global-json-file: src/global.json
+      # Only pre-release versions are published for now. A version without a suffix (v0.1.0) would be a
+      # final version, and nuget.org never deletes a published version. This step stops the run before
+      # anything is packed or pushed. Take it out on purpose the day a final version is wanted.
+      - name: stop unless the version is a pre-release
+        shell: pwsh
+        run: |
+          if (-not $env:GITHUB_REF_NAME.Contains('-')) {
+            throw "Tag $env:GITHUB_REF_NAME has no pre-release suffix (for example -alpha.18). Nothing was published."
+          }
       # v1.2.3 gives version 1.2.3; v1.2.3-beta.1 gives 1.2.3-beta.1. Version (not VersionPrefix) is set so a suffix is accepted.
       - name: version from tag
         shell: pwsh
         run: echo "VERSION=$($env:GITHUB_REF_NAME.TrimStart('v'))" >> $env:GITHUB_ENV
+      # A version with a suffix (v0.1.0-alpha.2, v1.2.3-beta.1) is not a finished release: GitHub then shows it as
+      # a pre-release and does not call it "Latest". A tag without a suffix (v1.2.3) gives a normal release.
+      - name: pre-release when the version has a suffix
+        shell: pwsh
+        run: echo "PRERELEASE=$(if ($env:GITHUB_REF_NAME.Contains('-')) { '--prerelease' })" >> $env:GITHUB_ENV
       # The settings are in src/Apps/RetroCore.Desktop/Properties/PublishProfiles/SingleFile.pubxml, the
       # same as for build.sh and build.ps1. src/nuget.config reads the two values to log in to the
       # RetroIO and RetroFrame packages on GitHub Packages.
@@ -53,5 +67,6 @@ jobs:
         run: >
           gh release create "${{ github.ref_name }}" --repo "${{ github.repository }}"
           --title "RetroCore ${{ github.ref_name }}"
+          ${{ env.PRERELEASE }}
           --notes "RetroCore.exe: Windows x64, one self-contained file, no .NET install needed. ROM files are not included; the program says which ones a machine needs and where to put them."
           "${{ runner.temp }}/out/RetroCore.exe"

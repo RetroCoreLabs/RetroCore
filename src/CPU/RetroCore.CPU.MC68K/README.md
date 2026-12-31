@@ -3,6 +3,17 @@
 Motorola 68000-family CPU emulator (68000 / 68010 / 68020 / 68030 / 68040 / 68060)
 for the RetroCoreLabs emulation ecosystem.
 
+## Based on Musashi
+
+This package is based on a port to C# of [Musashi](https://github.com/kstenerud/Musashi), the
+portable Motorola 680x0 emulator written in C by **Karl Stenerud**
+(Copyright © 1998-2001 Karl Stenerud, MIT licence). The flag handling, the shift tables, the
+instruction handlers and the idea of generating handlers from templates come from Musashi. The
+code has been changed and extended since; faults in it are ours.
+
+[C# templates compared with Musashi's](src/docs/CSharp-Templates.md) explains how the C# version is
+built and where it differs.
+
 ## Installation
 
 ```bash
@@ -46,3 +57,7 @@ dotnet test  RetroCore.CPU.MC68K.sln
 ## License
 
 MIT License — see [LICENSE](LICENSE).
+
+The licences of the code this package is based on, Musashi (MIT) and parts of MAME's 68030 memory
+management (BSD-3-Clause), are in [THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt). Keep that file
+with every copy.

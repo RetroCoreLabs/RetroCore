@@ -52,11 +52,11 @@ namespace RetroCore.Machines.BBCMicro.Tests
         [Test]
         public void Layout_FunctionKeys_CarryFunctionColourToken()
         {
-            // f-keys must carry the "function" colour token so the renderer paints them red.
+            // The f-keys are orange-red: the colour measured on a photograph of the Model B.
             List<KeyDefinition> keys = CollectKeys(new BbcKeyboardMatrix().BuildKeyboardLayout(null));
             KeyDefinition? f0 = FindByCenterLegend(keys, "f0");
             Assert.That(f0, Is.Not.Null);
-            Assert.That(f0!.ColorKey, Is.EqualTo("function"));
+            Assert.That(f0!.ColorKey, Is.EqualTo("#B94F39"));
         }
 
         [Test]
@@ -114,7 +114,7 @@ namespace RetroCore.Machines.BBCMicro.Tests
         {
             // The space bar starts at the X key's left edge and ends at the '.' key's right edge.
             List<KeyDefinition> keys = CollectKeys(new BbcKeyboardMatrix().BuildKeyboardLayout(null));
-            KeyDefinition? space = FindByCenterLegend(keys, "SPACE");
+            KeyDefinition? space = FindByCenterLegend(keys, string.Empty);
             KeyDefinition? x = FindByCenterLegend(keys, "X");
             KeyDefinition? period = FindByCenterLegend(keys, ".");
             Assert.That(space, Is.Not.Null);
@@ -128,13 +128,14 @@ namespace RetroCore.Machines.BBCMicro.Tests
         [Test]
         public void Layout_FunctionStrip_IsIndentedOverTheTwoKey()
         {
-            // f0's left edge sits over the "2" key (real-machine function-strip offset).
+            // f0's left edge sits a quarter of a key right of the "2" key's (real-machine function-strip
+            // offset, measured on a photograph of the Model B).
             List<KeyDefinition> keys = CollectKeys(new BbcKeyboardMatrix().BuildKeyboardLayout(null));
             KeyDefinition? f0 = FindByCenterLegend(keys, "f0");
             KeyDefinition? two = FindByCenterLegend(keys, "2");
             Assert.That(f0, Is.Not.Null);
             Assert.That(two, Is.Not.Null);
-            Assert.That(f0!.Column, Is.EqualTo(two!.Column).Within(0.01), "f0 should sit over the 2 key");
+            Assert.That(f0!.Column, Is.EqualTo(two!.Column + 0.25).Within(0.01), "f0 should sit over the 2 key");
         }
 
         [Test]

@@ -45,9 +45,14 @@ namespace RetroCore.Machines.Coco.Keyboard
         /// <summary>
         /// Construct the CoCo 8×7 matrix with the default host-to-matrix mapping.
         /// </summary>
-        public CocoKeyboardMatrix()
+        /// <param name="model">
+        /// The Color Computer the keyboard belongs to. The Color Computer 3 has four keys more: ALT, CTRL,
+        /// F1 and F2.
+        /// </param>
+        public CocoKeyboardMatrix(CocoModel model = CocoModel.Coco2)
             : base(columns: 8, rows: 7)
         {
+            _model = model;
             Name = "Color Computer Keyboard";
 
             // Like the Dragon, the CoCo types punctuation through layout-resolved
@@ -79,6 +84,7 @@ namespace RetroCore.Machines.Coco.Keyboard
             RequireFullIdleScans = true;
 
             PopulateMatrix();
+            if (model == CocoModel.Coco3) AddCoco3Keys();
 
             // SHIFT lives at (col 7, row 6) — register it so paste/shifted-char
             // lookups know which cell to co-press.
@@ -93,6 +99,42 @@ namespace RetroCore.Machines.Coco.Keyboard
             // No Backspace key — BASIC deletes with Left arrow; alias PC
             // Backspace to it like the Dragon does.
             AddHostKeyAlias(HostKey.Back, HostKey.Left);
+        }
+
+        private readonly CocoModel _model;
+
+        /// <summary>
+        /// Builds the keyboard as it looks on the model it belongs to.
+        /// </summary>
+        /// <param name="name">
+        /// The name of the keyboard, or null for the name of the chip.
+        /// </param>
+        /// <returns>
+        /// The on-screen keyboard.
+        /// </returns>
+        public override KeyboardLayout BuildKeyboardLayout(string? name = null)
+            => CocoKeyTops.Place(base.BuildKeyboardLayout(name), _model);
+
+        // The four keys only the CoCo 3 has, on row PA6. Source: Color Computer 3 Service Manual (Tandy,
+        // 26-3334), figure 5-9 "Color Computer 3 Keyboard Array": PB3 ALT, PB4 CTRL, PB5 F1, PB6 F2.
+        private void AddCoco3Keys()
+        {
+            AddKey(column: 3, row: 6, host: HostKey.LeftAlt, ansiChar: '\0');
+            AddKey(column: 4, row: 6, host: HostKey.LeftCtrl, ansiChar: '\0');
+            AddKey(column: 5, row: 6, host: HostKey.F1, ansiChar: '\0');
+            AddKey(column: 6, row: 6, host: HostKey.F2, ansiChar: '\0');
+            AddHostKeyAlias(HostKey.RightCtrl, HostKey.LeftCtrl);
+
+            // On the screen CTRL and ALT stay down until the next key, on their own contacts, so the
+            // program sees both keys at once.
+            AddDecorationKey(HeldKey("ALT", KeyModifier.Alt, HostKey.LeftAlt, 3));
+            AddDecorationKey(HeldKey("CTRL", KeyModifier.Ctrl, HostKey.LeftCtrl, 4));
+        }
+
+        private static KeyDefinition HeldKey(string print, KeyModifier modifier, HostKey key, int column)
+        {
+            return new KeyDefinition(0, 0, 1, 1, KeyCategory.Modifier, KeyRenderMode.Text, null, modifier,
+                new[] { new KeyLegend(print, LegendPosition.Center) }, new[] { KeyOutput.Host(key) }, 6, column);
         }
 
         private void PopulateMatrix()

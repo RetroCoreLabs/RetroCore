@@ -117,6 +117,67 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
             Assert.That(cells, Is.EqualTo(Cells));
         }
 
+        /// <summary>
+        /// The opcode map has two halves, and the one for a first operand in a register (ROPL, 5106 sheet 2) names words that take the
+        /// whole pair at once (DOUBLE XRES). The words for memory, which fetch the least half at EA1 + 4, do not run then.
+        /// </summary>
+        /// <param name="code">The instruction, with D3 as its operand, 2.75 before it.</param>
+        /// <param name="memory">The word for an operand in memory.</param>
+        /// <param name="register">The word for a register.</param>
+        /// <param name="d1">D1 after the instruction, most significant half; the least is 0.</param>
+        /// <param name="d3">D3 after the instruction, the same way.</param>
+        [TestCase(new byte[] { 0x14, 0xD2 }, 0x003, 0x005, 0x40980000u, 0x40980000u, Description = "D1 := D3")]
+        [TestCase(new byte[] { 0x28, 0xD2 }, 0x00A, 0x00C, Two, Two, Description = "D1 =: D3")]
+        [TestCase(new byte[] { 0x3C, 0xD2 }, 0x015, 0x016, Two, 0x40980000u, Description = "D1 COMP D3")]
+        [TestCase(new byte[] { 0x46, 0xD2 }, 0x01E, 0x01F, Two, 0x40980000u, Description = "D TEST D3")]
+        [TestCase(new byte[] { 0x5C, 0xD2 }, 0x029, 0x02A, 0x40CC0000u, 0x40980000u, Description = "D1 + D3 = 4.75")]
+        [TestCase(new byte[] { 0x68, 0xD2 }, 0x02D, 0x02E, 0xC0200000u, 0x40980000u, Description = "D1 - D3 = -0.75")]
+        [TestCase(new byte[] { 0x74, 0xD2 }, 0x031, 0x032, 0x40D80000u, 0x40980000u, Description = "D1 * D3 = 5.5")]
+        [TestCase(new byte[] { 0x4C, 0xD2 }, 0x063, 0x065, Two, 0u, Description = "D STZ D3")]
+        [TestCase(new byte[] { 0xFC, 0x89, 0xD2 }, 0x069, 0x06B, Two, One, Description = "D SET1 D3")]
+        [TestCase(new byte[] { 0xFC, 0x8B, 0xD2 }, 0x06E, 0x06F, Two, 0x40B80000u, Description = "D INCR D3 = 3.75")]
+        [TestCase(new byte[] { 0xFC, 0x8F, 0xD2 }, 0x072, 0x073, Two, 0x40700000u, Description = "D DECR D3 = 1.75")]
+        [TestCase(new byte[] { 0xFE, 0x64, 0xD2 }, 0x0A9, 0x0AA, Two, 0x40980000u, Description = "D1 INT D3 = 2")]
+        [TestCase(new byte[] { 0xFE, 0x6C, 0xD2 }, 0x0AC, 0x0AD, 0x40A00000u, 0x40980000u, Description = "D1 INTR D3 = 3")]
+        public void RegisterOperand_TakesTheOtherHalfOfTheMap(byte[] code, int memory, int register, uint d1, uint d3)
+        {
+            OracleState seed = Seed();
+            seed.A[0] = Two;
+            seed.E[0] = 0;
+            seed.A[2] = 0x40980000;
+            seed.E[2] = 0;
+            int memoryRuns = 0;
+            int registerRuns = 0;
+            OracleState after = OracleRunner.RunMicroOnly(code, seed, null, null, out _, microInspect: cpu =>
+            {
+                memoryRuns = cpu.ExecCount[memory];
+                registerRuns = cpu.ExecCount[register];
+            });
+            Assert.That((memoryRuns, registerRuns), Is.EqualTo((0, 1)), "the words for memory and for a register");
+            Assert.That((after.A[0], after.E[0], after.A[2], after.E[2]), Is.EqualTo((d1, 0u, d3, 0u)));
+        }
+
+        /// <summary>D1 / D3 and D1 SQRT D3 join the words for memory later on, so only the start is looked at.</summary>
+        /// <param name="code">The instruction.</param>
+        /// <param name="memory">The word for an operand in memory.</param>
+        /// <param name="register">The word for a register.</param>
+        [TestCase(new byte[] { 0xE8, 0xD2 }, 0x037, 0x038, Description = "D1 / D3")]
+        [TestCase(new byte[] { 0xFC, 0xD8, 0xD2 }, 0x09E, 0x09F, Description = "D1 SQRT D3")]
+        public void RegisterOperand_StartsAtItsOwnWord(byte[] code, int memory, int register)
+        {
+            OracleState seed = Seed();
+            seed.A[2] = 0x40980000;
+            seed.E[2] = 0;
+            int memoryRuns = 0;
+            int registerRuns = 0;
+            OracleRunner.RunMicroOnly(code, seed, null, null, out _, budgetOverride: 400, microInspect: cpu =>
+            {
+                memoryRuns = cpu.ExecCount[memory];
+                registerRuns = cpu.ExecCount[register];
+            });
+            Assert.That((memoryRuns, registerRuns), Is.EqualTo((0, 1)), "the words for memory and for a register");
+        }
+
         /// <summary>D1 := DESC(B.8 + 24)(R3) and D2 + the same: both halves of the element.</summary>
         [Test]
         public void ThroughADescriptor()

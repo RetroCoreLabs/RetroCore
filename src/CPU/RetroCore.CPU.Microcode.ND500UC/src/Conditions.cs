@@ -226,14 +226,8 @@ namespace RetroCore.CPU.Microcode.ND500UC
                 case CondMFuFo:
                     return regs.Fpu.FU || regs.Fpu.FO;
                 case CondTrap:
-                    // INFERRED: "trap pending" = any S2 trap-status bit set, gated by
-                    // the TRAPONOFF register the IDLE loop arms every iteration
-                    // (NEC-01 §3.17.3: S2 bit 5 activate, bit 6 terminate, bit 10
-                    // power fail; guide ch.13: only activate/terminate leave IDLE).
-                    // With S2 = 0 this is false and the engine spins - the milestone
-                    // behavior. The exact trap-enable masking (TE register) is NOT
-                    // settled by the docs and is deliberately not modeled yet.
-                    return regs.TrapOnOff != 0 && regs.S2 != 0;
+                    // XTRQ: an outside request, whatever the trap system does (5109 sheet 3, 24D, and sheet 6, 5D).
+                    return (regs.S2 & TrapBoard.OutsideRequests) != 0;
                 case CondSavC1:
                     return state.SavC1;
                 case CondSavC2:

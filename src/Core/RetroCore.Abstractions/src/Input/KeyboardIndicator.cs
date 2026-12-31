@@ -53,8 +53,17 @@ namespace RetroCore.Abstractions.Input
         /// <param name="offColorArgb">
         /// The unlit colour, packed 0xAARRGGBB.
         /// </param>
+        /// <param name="onKeyX">
+        /// Where the middle of an on-key lamp sits across the key, from 0 (left edge) to 1 (right edge);
+        /// not a number for the top right corner.
+        /// </param>
+        /// <param name="onKeyY">
+        /// Where the middle of an on-key lamp sits down the key, from 0 (top edge) to 1 (bottom edge);
+        /// not a number for the top right corner.
+        /// </param>
         public KeyboardIndicator(string id, string label, IndicatorPlacement placement,
-            double row, double column, uint onColorArgb, uint offColorArgb)
+            double row, double column, uint onColorArgb, uint offColorArgb,
+            double onKeyX = double.NaN, double onKeyY = double.NaN)
         {
             Id = id;
             Label = label;
@@ -63,6 +72,8 @@ namespace RetroCore.Abstractions.Input
             Column = column;
             OnColorArgb = onColorArgb;
             OffColorArgb = offColorArgb;
+            OnKeyX = onKeyX;
+            OnKeyY = onKeyY;
         }
 
         /// <summary>Gets the stable id the machine reports live state for.</summary>
@@ -92,5 +103,21 @@ namespace RetroCore.Abstractions.Input
         /// <summary>Gets the unlit colour packed as 0xAARRGGBB.</summary>
         /// <value>The off colour.</value>
         public uint OffColorArgb { get; }
+
+        /// <summary>
+        /// Gets where the middle of an on-key lamp sits across the key.
+        /// </summary>
+        /// <value>
+        /// From 0 (left edge) to 1 (right edge); not a number for the top right corner.
+        /// </value>
+        public double OnKeyX { get; }
+
+        /// <summary>
+        /// Gets where the middle of an on-key lamp sits down the key.
+        /// </summary>
+        /// <value>
+        /// From 0 (top edge) to 1 (bottom edge); not a number for the top right corner.
+        /// </value>
+        public double OnKeyY { get; }
     }
 }

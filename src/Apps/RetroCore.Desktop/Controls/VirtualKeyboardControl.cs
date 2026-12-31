@@ -9,9 +9,15 @@ using System.Collections.Generic;
 
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Presenters;
+using Avalonia.Controls.Primitives;
 using Avalonia.Controls.Shapes;
+using Path = Avalonia.Controls.Shapes.Path;
+using Avalonia.Controls.Templates;
+using Avalonia.Input;
 using Avalonia.Layout;
 using Avalonia.Media;
+using Avalonia.Styling;
 
 using RetroCore.Abstractions.Input;
 using RetroCore.Hosting.VirtualKeyboard;
@@ -28,8 +34,8 @@ namespace RetroCore.Desktop.Controls
     /// their positions (centre, top, corners, front) — enough for dual-legend keys today and the
     /// C64/ZX multi-legend keys later. Clicks go to a <see cref="VirtualKeyboardController"/>; key
     /// buttons are non-focusable so they never steal keyboard focus from the machine display.
-    /// Latched modifiers highlight. Per-machine colour theming (keyed by category / colour token) is
-    /// a later layer and does not change the layout.
+    /// Latched modifiers highlight. A key with a colour of its own keeps it in every window theme, and
+    /// its print is dark or light after that colour; a key without one follows the theme.
     /// </remarks>
     public sealed class VirtualKeyboardControl : UserControl
     {
@@ -63,6 +69,21 @@ namespace RetroCore.Desktop.Controls
 
         /// <summary>Indicator lamp (LED) shapes by id, so the host can light/dim them from live machine state.</summary>
         private readonly Dictionary<string, LedVisual> _ledVisuals = new Dictionary<string, LedVisual>();
+
+        // The round tops, which change colour together with their key.
+        private readonly Dictionary<Button, Path> _tops = new Dictionary<Button, Path>();
+
+        /// <summary>
+        /// Makes an empty keyboard.
+        /// </summary>
+        public VirtualKeyboardControl()
+        {
+            // A light veil over the key under the pointer, stronger while the button is down. It works on
+            // every key colour, where the theme's own colour for this would hide the key's.
+            Styles.Add(VeilStyle(null, 0));
+            Styles.Add(VeilStyle(":pointerover", 0.15));
+            Styles.Add(VeilStyle(":pressed", 0.35));
+        }
 
         /// <summary>
         /// Raised after a key is pressed, carrying its primary legend (for a status / diagnostic display).
@@ -132,6 +153,7 @@ namespace RetroCore.Desktop.Controls
             _hostKeyButtons.Clear();
             _keyTips.Clear();
             _ledVisuals.Clear();
+            _tops.Clear();
 
             Canvas canvas = new Canvas();
             double maxX = 0;
@@ -265,7 +287,7 @@ namespace RetroCore.Desktop.Controls
             {
                 PcKey pc = key.PcKeys[i];
                 text.Append(i == 0 ? (hasId ? "\nPC: " : "PC: ") : ", ");
-                if (pc.Modifiers != KeyModifiers.None)
+                if (pc.Modifiers != RetroCore.Abstractions.Input.KeyModifiers.None)
                 {
                     text.Append(pc.Modifiers.ToString().Replace(", ", "+")).Append('+');
                 }
@@ -277,38 +299,6 @@ namespace RetroCore.Desktop.Controls
         private Button BuildKeyVisual(KeyDefinition key, double width, double height)
         {
             Canvas face = new Canvas { Width = width, Height = height };
-
-            // Nudge the centre legend away from crowded edges: lift letters up off
-            // their bottom PETSCII graphics, and push digits down below the shifted
-            // symbol (!"#$) printed along the top.
-            bool hasTop = false;
-            bool hasBottomGlyph = false;
-            for (int i = 0; i < key.Legends.Count; i++)
-            {
-                KeyLegend l = key.Legends[i];
-                if (l.Position == LegendPosition.Top) hasTop = true;
-                if (l.Glyph != null && (l.Position == LegendPosition.BottomLeft || l.Position == LegendPosition.BottomRight)) hasBottomGlyph = true;
-            }
-            double centreNudge = 0.0;
-            if (hasBottomGlyph) centreNudge -= 6.0;
-            if (hasTop) centreNudge += 5.0;
-
-            for (int i = 0; i < key.Legends.Count; i++)
-            {
-                // AboveKey / BelowKey legends are drawn OUTSIDE the keycap (in the
-                // row gaps) by SetLayout — skip them here.
-                LegendPosition p = key.Legends[i].Position;
-                if (p == LegendPosition.AboveKey || p == LegendPosition.BelowKey) continue;
-                AddLegend(face, key.Legends[i], width, height, centreNudge);
-            }
-
-            // On-key indicator lamp (e.g. a CAPS LOCK key with a built-in LED): a small
-            // dot in the top-right of the keycap, lit live from machine state.
-            if (key.Indicator != null && key.Indicator.Placement == IndicatorPlacement.OnKey)
-            {
-                AddOnKeyLed(face, key.Indicator, width);
-            }
-
             Button button = new Button
             {
                 Width = width,
@@ -318,7 +308,43 @@ namespace RetroCore.Desktop.Controls
                 Content = face,
                 Focusable = false,
                 Tag = key,
+                // Only the face: the key's outline is drawn on it, so a click beside an L-shaped key
+                // goes to the key that is really there.
+                Template = s_keyTemplate,
             };
+
+            Geometry outline = KeyShapes.Cap(width, height, key.Shape, KeyUnit);
+            Path cap = new Path { Data = outline, Stroke = CapEdgeBrush, StrokeThickness = 1 };
+            cap.Classes.Add(CapClass);
+            cap[!Shape.FillProperty] = button[!TemplatedControl.BackgroundProperty];
+            face.Children.Add(cap);
+
+            Rect area = KeyShapes.PrintArea(width, height, key.Shape, KeyUnit);
+            if (key.Shape?.TopColor != null)
+            {
+                area = AddRoundTop(face, button, key.Shape, area);
+            }
+
+            // On-key indicator lamp (e.g. a CAPS LOCK key with a built-in LED): a small
+            // dot in the top-right of the keycap unless the layout says where, lit live from machine state.
+            Rect lamp = default;
+            if (key.Indicator != null && key.Indicator.Placement == IndicatorPlacement.OnKey)
+            {
+                lamp = AddOnKeyLed(face, key.Indicator, width, height);
+            }
+
+            // AboveKey / BelowKey legends are drawn OUTSIDE the keycap (in the
+            // row gaps) by SetLayout; the layout skips them.
+            KeyPrintLayout prints = new KeyPrintLayout(key, area, lamp, new Typeface(FontFamily));
+            for (int i = 0; i < prints.Prints.Count; i++)
+            {
+                AddPrint(face, button, prints.Prints[i]);
+            }
+
+            Path veil = new Path { Data = outline, Fill = Brushes.White, IsHitTestVisible = false };
+            veil.Classes.Add(VeilClass);
+            face.Children.Add(veil);
+
             button.Click += OnKeyButtonClick;
 
             // Hovering a key shows its name on the machine's own keyboard (such as the 4580
@@ -337,11 +363,7 @@ namespace RetroCore.Desktop.Controls
 
             // Apply the base keycap colour (red f-keys, dark BREAK) so the layout's
             // colour tokens actually paint — the theme default stays for untokened keys.
-            IBrush? baseBg = BaseBackgroundFor(key);
-            if (baseBg != null)
-            {
-                button.Background = baseBg;
-            }
+            RestoreBaseBackground(button, key);
 
             if (key.IsModifier)
             {
@@ -368,91 +390,105 @@ namespace RetroCore.Desktop.Controls
         }
 
         /// <summary>
-        /// Adds one legend text block to a key face at its position.
+        /// Draws one print on a key face at the place the layout found for it.
         /// </summary>
         /// <param name="face">
         /// The key face canvas.
         /// </param>
-        /// <param name="legend">
-        /// The legend to add.
+        /// <param name="button">
+        /// The key, whose text colour is used for print without a colour of its own.
         /// </param>
-        /// <param name="width">
-        /// Face width in pixels.
+        /// <param name="print">
+        /// The print.
         /// </param>
-        /// <param name="height">
-        /// Face height in pixels.
-        /// </param>
-        private static void AddLegend(Canvas face, KeyLegend legend, double width, double height, double centreNudge = 0.0)
+        private void AddPrint(Canvas face, Button button, KeyPrintLayout.Print print)
         {
             // Machine-supplied glyph (e.g. a C64 PETSCII graphic from the character
             // ROM) — draw the 8x8 bitmap instead of text.
-            if (legend.Glyph != null && legend.Glyph.Length >= 8)
+            IBrush? own = ResolveLegendBrush(print.Legend);
+            Control drawn;
+            if (print.IsGlyph || print.IsSymbols)
             {
-                AddGlyph(face, legend, width, height);
-                return;
+                Path shape = new Path { Data = print.IsGlyph ? GlyphShape(print.Legend.Glyph!) : KeyShapes.Symbols(print.Text, print.Size) };
+                if (own != null) shape.Fill = own;
+                else shape[!Shape.FillProperty] = button[!TemplatedControl.ForegroundProperty];
+                drawn = shape;
             }
-
-            bool small = legend.Style != LegendStyle.Normal || legend.Position != LegendPosition.Center;
-            // Two-line centre labels (RUN/STOP, SHIFT LOCK) use a slightly smaller
-            // font and a higher start so both lines stay centred on the keycap.
-            bool multiLine = legend.Text.IndexOf('\n') >= 0;
-            TextBlock text = new TextBlock
+            else
             {
-                Text = legend.Text,
-                FontSize = small ? 9 : (multiLine ? 11 : 15),
-                TextAlignment = TextAlignment.Center,
-                LineHeight = multiLine ? 12 : double.NaN,
-                Foreground = ResolveLegendBrush(legend),
-            };
-
-            // Position the legend on the keycap.
-            switch (legend.Position)
-            {
-                case LegendPosition.Center:
-                    text.Width = width;
-                    Canvas.SetLeft(text, 0);
-                    Canvas.SetTop(text, height / 2.0 - (multiLine ? 12.0 : (small ? 6 : 10)) + centreNudge);
-                    break;
-
-                case LegendPosition.Top:
-                    text.Width = width;
-                    Canvas.SetLeft(text, 0);
-                    Canvas.SetTop(text, 2);
-                    break;
-
-                case LegendPosition.Bottom:
-                case LegendPosition.Front:
-                    text.Width = width;
-                    Canvas.SetLeft(text, 0);
-                    Canvas.SetTop(text, height - 12);
-                    break;
-
-                case LegendPosition.TopLeft:
-                    Canvas.SetLeft(text, 3);
-                    Canvas.SetTop(text, 2);
-                    break;
-
-                case LegendPosition.TopRight:
-                    Canvas.SetRight(text, 3);
-                    Canvas.SetTop(text, 2);
-                    break;
-
-                case LegendPosition.BottomLeft:
-                    Canvas.SetLeft(text, 3);
-                    Canvas.SetBottom(text, 2);
-                    break;
-
-                case LegendPosition.BottomRight:
-                    Canvas.SetRight(text, 3);
-                    Canvas.SetBottom(text, 2);
-                    break;
+                TextBlock text = new TextBlock
+                {
+                    Text = print.Text,
+                    FontFamily = FontFamily,   // the font it was measured with
+                    FontSize = print.Size,
+                    TextAlignment = TextAlignment.Center,
+                    LineHeight = KeyPrintLayout.Print.LineHeight(print.Size),
+                    ClipToBounds = false,   // the lines are close together; letters with a tail reach below the block
+                };
+                if (print.Narrowing < 1)
+                {
+                    text.RenderTransform = new ScaleTransform(print.Narrowing, 1);
+                    text.RenderTransformOrigin = RelativePoint.TopLeft;
+                }
+                if (own != null) text.Foreground = own;
+                drawn = text;
             }
-
-            face.Children.Add(text);
+            drawn.IsHitTestVisible = false;
+            drawn.UseLayoutRounding = false;   // rounding to whole pixels would move it off its measured place
+            Canvas.SetLeft(drawn, print.Origin.X);
+            Canvas.SetTop(drawn, print.Origin.Y);
+            face.Children.Add(drawn);
         }
 
-        /// <summary>Default legend colour (light grey) when neither an explicit colour nor a modifier applies.</summary>
-        private static readonly IBrush DefaultLegendBrush = new SolidColorBrush(Color.FromRgb(0xDC, 0xDC, 0xDC));
+        // Draws the round top of a key and returns the part of it that print fits on.
+        private Rect AddRoundTop(Canvas face, Button button, KeyShape shape, Rect area)
+        {
+            const double Rim = 2.5;
+            Rect top = area.Deflate(Rim);
+            // Round at the ends: a circle on a key as wide as it is high, longer on a wide key.
+            double radius = System.Math.Min(top.Width, top.Height) / 2;
+            Path drawn = new Path { Data = new RectangleGeometry(top, radius, radius), IsHitTestVisible = false };
+            drawn.Classes.Add(CapClass);
+            if (shape.TopEdgeColor != null)
+            {
+                drawn.Stroke = new SolidColorBrush(Color.Parse(shape.TopEdgeColor));
+                drawn.StrokeThickness = 1;
+            }
+            face.Children.Add(drawn);
+            _tops[button] = drawn;
+            return top.Deflate(new Thickness(radius * 0.15, radius * 0.15));
+        }
+
+        // The class of a key's outline and round top, and of the veil over it.
+        internal const string CapClass = "keycap";
+        private const string VeilClass = "keyveil";
+
+        // A thin dark edge, so that keys of one colour stand apart.
+        private static readonly IBrush CapEdgeBrush = new SolidColorBrush(Color.FromArgb(0x60, 0, 0, 0));
+
+        private static readonly FuncControlTemplate<Button> s_keyTemplate = new FuncControlTemplate<Button>(BuildKeyTemplate);
+
+        private static Control BuildKeyTemplate(Button button, INameScope scope)
+        {
+            ContentPresenter presenter = new ContentPresenter { Name = "PART_KeyFace" };
+            presenter[!ContentPresenter.ContentProperty] = button[!ContentControl.ContentProperty];
+            return presenter;
+        }
+
+        private static Style VeilStyle(string? state, double opacity)
+        {
+            Style style = new Style(state == null ? AnyVeil : x => x.OfType<Button>().Class(state).Descendant().OfType<Path>().Class(VeilClass));
+            style.Setters.Add(new Setter(OpacityProperty, opacity));
+            return style;
+        }
+
+        private static Selector AnyVeil(Selector? x) => x.OfType<Path>().Class(VeilClass);
+
+        /// <summary>Print on a dark key (light grey) when neither an explicit colour nor a modifier applies.</summary>
+        private static readonly IBrush LightPrintBrush = new SolidColorBrush(Color.FromRgb(0xDC, 0xDC, 0xDC));
+
+        // Print on a light key.
+        private static readonly IBrush DarkPrintBrush = new SolidColorBrush(Color.FromRgb(0x1A, 0x1A, 0x1A));
         private static readonly IBrush SymbolShiftBrush = new SolidColorBrush(Color.FromRgb(0xE0, 0x50, 0x50)); // red
         private static readonly IBrush ExtendedBrush = new SolidColorBrush(Color.FromRgb(0x5B, 0xC8, 0x5B));    // green
         private static readonly IBrush GraphBrush = new SolidColorBrush(Color.FromRgb(0x50, 0xC0, 0xC0));        // cyan
@@ -460,9 +496,9 @@ namespace RetroCore.Desktop.Controls
         /// <summary>
         /// Resolves a legend's brush: its explicit <see cref="KeyLegend.ColorArgb"/> when set,
         /// otherwise a colour derived from its <see cref="KeyLegend.Modifier"/> (ZX Symbol-Shift =
-        /// red, Extended = green, Graph = cyan), falling back to the default light grey.
+        /// red, Extended = green, Graph = cyan), or <c>null</c> for the text colour of what it is printed on.
         /// </summary>
-        private static IBrush ResolveLegendBrush(KeyLegend legend)
+        private static IBrush? ResolveLegendBrush(KeyLegend legend)
         {
             if (legend.ColorArgb != 0)
             {
@@ -474,7 +510,7 @@ namespace RetroCore.Desktop.Controls
                 case KeyModifier.SymbolShift: return SymbolShiftBrush;
                 case KeyModifier.Extended: return ExtendedBrush;
                 case KeyModifier.Graph: return GraphBrush;
-                default: return DefaultLegendBrush;
+                default: return null;
             }
         }
 
@@ -506,17 +542,51 @@ namespace RetroCore.Desktop.Controls
         /// </summary>
         /// <param name="button">The key button.</param>
         /// <param name="key">The key definition (its <see cref="KeyDefinition.ColorKey"/> drives the colour).</param>
-        private static void RestoreBaseBackground(Button button, KeyDefinition? key)
+        private void RestoreBaseBackground(Button button, KeyDefinition? key)
         {
             IBrush? bg = BaseBackgroundFor(key);
             if (bg != null)
             {
-                button.Background = bg;
+                SetCapColour(button, bg);
             }
             else
             {
-                button.ClearValue(Avalonia.Controls.Primitives.TemplatedControl.BackgroundProperty);
+                button.ClearValue(TemplatedControl.BackgroundProperty);
+                button.ClearValue(TemplatedControl.ForegroundProperty);
             }
+
+            if (key?.Shape?.TopColor != null && _tops.TryGetValue(button, out Path? top))
+            {
+                IBrush topBrush = new SolidColorBrush(Color.Parse(key.Shape.TopColor));
+                top.Fill = topBrush;
+                button.Foreground = PrintOn(topBrush);
+            }
+        }
+
+        // Paints the whole key in one colour, with print that can be read on it.
+        private void SetCapColour(Button button, IBrush colour)
+        {
+            button.Background = colour;
+            button.Foreground = PrintOn(colour);
+            if (_tops.TryGetValue(button, out Path? top)) top.Fill = colour;
+        }
+
+        // Dark print on a light key, light print on a dark one.
+        private static IBrush PrintOn(IBrush key)
+        {
+            // Of the two prints, the one with the larger contrast (WCAG 2 relative luminance) wins at
+            // about this luminance.
+            const double Middle = 0.18;
+            return key is ISolidColorBrush solid && Luminance(solid.Color) > Middle ? DarkPrintBrush : LightPrintBrush;
+        }
+
+        private static double Luminance(Color colour) =>
+            (0.2126 * Linear(colour.R)) + (0.7152 * Linear(colour.G)) + (0.0722 * Linear(colour.B));
+
+        private static double Linear(byte part)
+        {
+            double value = part / 255.0;
+            return value <= 0.04045 ? value / 12.92 : System.Math.Pow((value + 0.055) / 1.055, 2.4);
         }
 
         /// <summary>
@@ -531,26 +601,43 @@ namespace RetroCore.Desktop.Controls
         /// <param name="above"><see langword="true"/> for the gap above the cap, <see langword="false"/> for below.</param>
         /// <param name="stackIndex">0 = nearest the cap; each step moves one line further away.</param>
         /// <returns>The bottom Y of the drawn label (for canvas-height tracking).</returns>
-        private static double AddOuterLegend(Canvas canvas, KeyLegend legend, double capLeft, double capWidth, double refY, bool above, int stackIndex)
+        private double AddOuterLegend(Canvas canvas, KeyLegend legend, double capLeft, double capWidth, double refY, bool above, int stackIndex)
         {
             const double LineHeight = 11.0;
+            const double FontHeight = 8.5;
             // Let long labels (CAPS LOCK, TRUE VIDEO, GRAPHICS…) overhang into the
             // neighbouring gap rather than truncate — they sit OUTSIDE the keycap,
-            // exactly as the real ZX overlay prints them in the row gaps.
+            // exactly as the real ZX overlay prints them in the row gaps. Labels as wide as the
+            // key and its gap get narrower letters, or they would run into those of the next key.
             const double Overhang = 16.0;
-            TextBlock text = new TextBlock
-            {
-                Text = legend.Text,
-                FontSize = 8.5,
-                TextAlignment = TextAlignment.Center,
-                TextWrapping = TextWrapping.NoWrap,
-                Width = capWidth + (Overhang * 2.0),
-                Foreground = ResolveLegendBrush(legend),
-            };
-
             double y = above
                 ? refY - LineHeight - (stackIndex * LineHeight)
                 : refY + 1.0 + (stackIndex * LineHeight);
+
+            // Print beside the keys without a colour of its own is in the window's text colour.
+            IBrush? own = ResolveLegendBrush(legend);
+            if (KeyShapes.IsSymbols(legend.Text))
+            {
+                Geometry symbols = KeyShapes.Symbols(legend.Text, FontHeight);
+                Path drawn = new Path { Data = symbols, Fill = own };
+                if (own == null) drawn[!Shape.FillProperty] = this[!ForegroundProperty];
+                Canvas.SetLeft(drawn, capLeft + (capWidth / 2) - symbols.Bounds.Center.X);
+                Canvas.SetTop(drawn, y + (LineHeight / 2) - symbols.Bounds.Center.Y);
+                canvas.Children.Add(drawn);
+                return y + LineHeight;
+            }
+            TextBlock text = new TextBlock
+            {
+                Text = legend.Text,
+                FontFamily = FontFamily,   // the font it is measured with
+                FontSize = FontHeight,
+                TextAlignment = TextAlignment.Center,
+                TextWrapping = TextWrapping.NoWrap,
+                Width = capWidth + (Overhang * 2.0),
+            };
+            double narrowing = KeyPrintLayout.NarrowingFor(legend.Text, FontHeight, new Typeface(FontFamily), capWidth + KeyInset - 2);
+            if (narrowing < 1) text.RenderTransform = new ScaleTransform(narrowing, 1);
+            if (own != null) text.Foreground = own;
 
             Canvas.SetLeft(text, capLeft - Overhang);
             Canvas.SetTop(text, y);
@@ -559,53 +646,30 @@ namespace RetroCore.Desktop.Controls
         }
 
         /// <summary>
-        /// Draws an 8x8 1bpp glyph legend (a character-ROM graphic) as a small grid
-        /// of filled pixels, positioned on the keycap front by the legend position.
+        /// Makes the shape of an 8x8 1bpp glyph legend (a character-ROM graphic): one small square for
+        /// each filled pixel.
         /// </summary>
-        /// <param name="face">The keycap face canvas.</param>
-        /// <param name="legend">The glyph legend (its <see cref="KeyLegend.Glyph"/> holds 8 rows).</param>
-        /// <param name="width">Keycap width in pixels.</param>
-        /// <param name="height">Keycap height in pixels.</param>
-        private static void AddGlyph(Canvas face, KeyLegend legend, double width, double height)
+        /// <param name="glyph">The 8 rows, the leftmost pixel in the highest bit.</param>
+        /// <returns>The shape.</returns>
+        private static Geometry GlyphShape(byte[] glyph)
         {
-            const double Pixel = 1.5;            // each glyph pixel, in device pixels
-            const double GlyphSize = 8 * Pixel;  // 12 px
-            byte[] glyph = legend.Glyph!;
-
-            Canvas grid = new Canvas { Width = GlyphSize, Height = GlyphSize };
+            const double Pixel = KeyPrintLayout.GlyphSize / 8;            // each glyph pixel, in device pixels
+            StreamGeometry shape = new StreamGeometry();
+            using StreamGeometryContext context = shape.Open();
             for (int row = 0; row < 8; row++)
             {
                 byte bits = glyph[row];
                 for (int col = 0; col < 8; col++)
                 {
                     if ((bits & (0x80 >> col)) == 0) continue;
-                    Rectangle px = new Rectangle { Width = Pixel, Height = Pixel, Fill = Brushes.Gainsboro };
-                    Canvas.SetLeft(px, col * Pixel);
-                    Canvas.SetTop(px, row * Pixel);
-                    grid.Children.Add(px);
+                    context.BeginFigure(new Point(col * Pixel, row * Pixel), isFilled: true);
+                    context.LineTo(new Point((col + 1) * Pixel, row * Pixel));
+                    context.LineTo(new Point((col + 1) * Pixel, (row + 1) * Pixel));
+                    context.LineTo(new Point(col * Pixel, (row + 1) * Pixel));
+                    context.EndFigure(isClosed: true);
                 }
             }
-
-            // Keycap front: Shift graphic on the left, Commodore (C=) graphic on the right.
-            const double Margin = 3.0;
-            if (legend.Position == LegendPosition.BottomRight || legend.Position == LegendPosition.TopRight)
-            {
-                Canvas.SetRight(grid, Margin);
-            }
-            else
-            {
-                Canvas.SetLeft(grid, Margin);
-            }
-            if (legend.Position == LegendPosition.TopLeft || legend.Position == LegendPosition.TopRight)
-            {
-                Canvas.SetTop(grid, Margin);
-            }
-            else
-            {
-                Canvas.SetBottom(grid, Margin);
-            }
-
-            face.Children.Add(grid);
+            return shape;
         }
 
         /// <summary>
@@ -650,7 +714,7 @@ namespace RetroCore.Desktop.Controls
                 KeyValuePair<KeyDefinition, Button> entry = _modifierButtons[i];
                 if (controller.IsModifierLatched(entry.Key.LatchModifier))
                 {
-                    entry.Value.Background = LatchedBrush;
+                    SetCapColour(entry.Value, LatchedBrush);
                 }
                 else
                 {
@@ -681,12 +745,12 @@ namespace RetroCore.Desktop.Controls
 
                 if (active)
                 {
-                    entry.Value.Background = PressedBrush;
+                    SetCapColour(entry.Value, PressedBrush);
                 }
                 else if (entry.Key.IsModifier && controller != null && controller.IsModifierLatched(entry.Key.LatchModifier))
                 {
                     // Releasing a key that is also a latched modifier — keep the latch colour.
-                    entry.Value.Background = LatchedBrush;
+                    SetCapColour(entry.Value, LatchedBrush);
                 }
                 else
                 {
@@ -714,7 +778,7 @@ namespace RetroCore.Desktop.Controls
 
                 if (active)
                 {
-                    _hostKeyButtons[i].Value.Background = PressedBrush;
+                    SetCapColour(_hostKeyButtons[i].Value, PressedBrush);
                 }
                 else
                 {
@@ -768,7 +832,6 @@ namespace RetroCore.Desktop.Controls
             {
                 Text = indicator.Label,
                 FontSize = 8.5,
-                Foreground = DefaultLegendBrush,
             };
             Canvas.SetLeft(label, x + Diameter + 4.0);
             Canvas.SetTop(label, y);
@@ -779,24 +842,29 @@ namespace RetroCore.Desktop.Controls
         }
 
         /// <summary>
-        /// Draws an on-key indicator lamp (a small dot) in the top-right of a keycap face and
-        /// registers it for live updates.
+        /// Draws an on-key indicator lamp (a small dot) where the layout puts it, or in the top-right of
+        /// a keycap face, and registers it for live updates.
         /// </summary>
         /// <param name="face">The keycap face canvas.</param>
         /// <param name="indicator">The lamp definition.</param>
         /// <param name="width">Keycap width in pixels.</param>
-        private void AddOnKeyLed(Canvas face, KeyboardIndicator indicator, double width)
+        /// <param name="height">Keycap height in pixels.</param>
+        /// <returns>The rectangle the lamp covers.</returns>
+        private Rect AddOnKeyLed(Canvas face, KeyboardIndicator indicator, double width, double height)
         {
             const double Diameter = 7.0;
             IBrush off = new SolidColorBrush(Color.FromUInt32(indicator.OffColorArgb));
             IBrush on = new SolidColorBrush(Color.FromUInt32(indicator.OnColorArgb));
 
-            Ellipse lamp = new Ellipse { Width = Diameter, Height = Diameter, Fill = off };
-            Canvas.SetLeft(lamp, width - Diameter - 3.0);
-            Canvas.SetTop(lamp, 3.0);
+            Ellipse lamp = new Ellipse { Width = Diameter, Height = Diameter, Fill = off, IsHitTestVisible = false };
+            double left = double.IsNaN(indicator.OnKeyX) ? width - Diameter - 3.0 : (indicator.OnKeyX * width) - (Diameter / 2);
+            double top = double.IsNaN(indicator.OnKeyY) ? 3.0 : (indicator.OnKeyY * height) - (Diameter / 2);
+            Canvas.SetLeft(lamp, left);
+            Canvas.SetTop(lamp, top);
             face.Children.Add(lamp);
 
             _ledVisuals[indicator.Id] = new LedVisual(lamp, on, off);
+            return new Rect(left, top, Diameter, Diameter);
         }
 
         /// <summary>

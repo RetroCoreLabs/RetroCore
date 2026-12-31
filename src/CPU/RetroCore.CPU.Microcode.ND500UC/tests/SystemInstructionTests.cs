@@ -12,7 +12,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
 {
     /// <summary>
     /// The system instructions on the new fetch unit: CHAIN (ND-05.009.4, 15.7), SOLO and TUTTI, the tables of used and written pages (16.17 to
-    /// 16.22), RIOM (16.23), RDUS (16.25), and the codes that are free for microprograms of the user (ND-05.012.01, chapter 16).
+    /// 16.22), RIOM (16.23), TSET (16.3), RDUS (16.25), and the codes that are free for microprograms of the user (ND-05.012.01, chapter 16).
     /// </summary>
     [TestFixture]
     public sealed class SystemInstructionTests
@@ -100,6 +100,42 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
         public void LoadPastTheCache_NotFromMemory_Traps(byte second, byte operand)
         {
             Assert.That(Trap([0xFE, second, operand]), Is.EqualTo((IllegalOperandSpecifier, OracleRunner.Program, true)));
+        }
+
+        /// <summary>
+        /// BY TSET (16.3): the flags from the old byte, then all ones in it; the other bytes stay. Entry 000373B: 005361B reads the halfword the
+        /// byte is in, 005372B writes it back with the ones in the right half, and 005365B has "lock" and "no cache" on in MMOD (NEC-01, 3.17.5).
+        /// </summary>
+        /// <param name="address">Where the byte is.</param>
+        /// <param name="old">The byte before.</param>
+        /// <param name="expected">The word at the address / 4 * 4 afterwards.</param>
+        /// <param name="zero">Z afterwards.</param>
+        /// <param name="sign">S afterwards.</param>
+        [TestCase(0u, (byte)0x00, 0xFF223344u, 1, 0)]
+        [TestCase(1u, (byte)0x00, 0x11FF3344u, 1, 0)]
+        [TestCase(2u, (byte)0x01, 0x1122FF44u, 0, 0)]
+        [TestCase(3u, (byte)0x7F, 0x112233FFu, 0, 0)]
+        [TestCase(0u, (byte)0x80, 0xFF223344u, 0, 1)]
+        [TestCase(1u, (byte)0xFE, 0x11FF3344u, 0, 1)]
+        [TestCase(3u, (byte)0xFF, 0x112233FFu, 0, 1)]
+        public void TestAndSet(uint address, byte old, uint expected, int zero, int sign)
+        {
+            int shift = 24 - (8 * (int)address);
+            uint before = (0x11223344u & ~(0xFFu << shift)) | ((uint)old << shift);
+            byte[] code = [0xFD, 0x40, 0xC1, (byte)(8 + address)];
+            OracleState after = Run(code, new OracleState { B = Local }, [new OracleRunner.MemCell(Local + 8, 4, before)], null, 1,
+                [new OracleRunner.MemCell(Local + 8, 4, 0)], out uint[] cells);
+            Assert.That((cells[0], (int)after.Zro, (int)after.Sgn, after.P, _taken),
+                Is.EqualTo((expected, zero, sign, OracleRunner.Program + (uint)code.Length, 1L)));
+        }
+
+        /// <summary>"Register and constant operands are illegal" for TSET (16.3); 005357B tests it.</summary>
+        /// <param name="operand">The operand.</param>
+        [TestCase(R2)]
+        [TestCase((byte)0x05)]
+        public void TestAndSet_NotInMemory_Traps(byte operand)
+        {
+            Assert.That(Trap([0xFD, 0x40, operand]), Is.EqualTo((IllegalOperandSpecifier, OracleRunner.Program, true)));
         }
 
         /// <summary>SOLO and TUTTI switch bit 4 of S1 on and off, and go on with the next instruction.</summary>

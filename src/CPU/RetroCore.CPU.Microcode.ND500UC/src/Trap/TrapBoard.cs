@@ -27,173 +27,174 @@ namespace RetroCore.CPU.Microcode.ND500UC
         }
 
         /// <summary>
-        /// S2 bits that FORCE the trap entry when TRAPONOFF is armed: everything
-        /// EXCEPT bit 5 (activate), bit 6 (terminate) and bit 10 (power fail) -
-        /// those three are POLLED events (the IDLE dispatch 011014-011021 and the
-        /// run-time re-polls 011415/011475 read them with COND,TRAP / AND-masks;
-        /// forcing them would make those carved poll structures dead code).
-        /// <para>PARTLY DOCUMENTED (checked 2026-09-28, plan item 6.6). The mask excludes
-        /// FIVE bits, and two of them are excluded on the manual's authority rather than by
-        /// inference: <b>NEC-01 §3.17.3 lists S2 bit 4 and bit 7 as "Not used"</b>, so there is
-        /// nothing there to force. The remaining three - 5 activate, 6 terminate, 10 power fail -
-        /// are the polled events, and the argument for them is the carved poll structures
-        /// themselves: forcing them would make 011014-011021 and the re-polls at 011415/011475
-        /// dead code. That is the same elimination shape used for the SAVA group clear (6.4).</para>
-        /// <para>So what is actually INFERRED is narrower than "the split": it is that the three
-        /// polled bits do not ALSO force. Only bit 1 (illegal instruction, set by the real entry
-        /// 000453) is exercised - any other forced bit walks a sorter arm that surfaces its own
-        /// NotImplementedException if uncarved.</para>
+        /// The bits of status register 2 that trap in the word where they come, without a sample point: index scaling error, illegal
+        /// instruction code, illegal operand specifier, instruction sequence error, the two failures and the processor fault (5109 sheet 5,
+        /// gate 26H, NMI).
         /// </summary>
-        /// <para>Bits 4 and 7 are "Not used" in NEC-01 3.17.3 and must not force
-        /// either (2026-09-06). The microcode uses bit 4 itself: the trap writer
-        /// plants the one-hot of the pending trap number in AL#16 (011636B), the
-        /// resume path restores it into S2 (011374B `S2 := AL#16`) and reads it
-        /// straight back (011375B <c>AL#16 AND BM#4</c>) to decide 011377B's restart.
-        /// Forcing on it sent the CPU to the sorter with no recognised cause and
-        /// into the 007744B dead park - LINKER-B01, CAT-CAT5 and the linkage
-        /// loader's "ND-500 timeout". Pinned by EnttFaultRestartTests.</para>
-        private const uint S2ForcingMask = 0xFFFu & ~((1u << 4) | (1u << 5) | (1u << 6) | (1u << 7) | (1u << 10));
+        private const uint TrapsAtOnce = (uint)(S2TrapStatus.IndexScalingError | S2TrapStatus.IllegalInstructionCode
+            | S2TrapStatus.IllegalOperandSpecifier | S2TrapStatus.InstructionSequenceError | S2TrapStatus.InstructionFailure
+            | S2TrapStatus.DataFailure | S2TrapStatus.ProcessorFault);
+
+        /// <summary>
+        /// The outside requests: input/output, activate, terminate, message and power fail. They are lines, read through status register 2
+        /// (5109 sheet 6, 5C), so neither D,S2 nor D,TRAPCLR changes them. Together they are XTRQ, the condition COND,TRAP. The course book
+        /// calls bits 4 and 7 "Not used" (NEC-01, 3.17.3); the drawing has the lines, and nothing here drives them.
+        /// </summary>
+        internal const uint OutsideRequests = (uint)(S2TrapStatus.MicrocodePrivateBit4 | S2TrapStatus.ActivateFromNd100
+            | S2TrapStatus.TerminateFromNd100 | S2TrapStatus.NotUsedBit7 | S2TrapStatus.PowerFail);
+
+        /// <summary>
+        /// The bits of status register 2 that D,TRAPCLR clears: the two failures (5109 sheet 5, 15G and 10H). The error bits have
+        /// their clear input tied off (sheet 4, 28H; sheet 6, 18H), and the microprogram takes them away with D,S2 (011352B, 011367B).
+        /// </summary>
+        private const uint ClearedByTrapClear = (uint)(S2TrapStatus.InstructionFailure | S2TrapStatus.DataFailure);
+
+        /// <summary>
+        /// Bits 9 to 29 of status register 1: each traps when the same bit of the trap enable register is on
+        /// (5109 sheet 5, gates 28E to 30D; NEC-01, 3.17.2).
+        /// </summary>
+        private const uint EnabledByTe = 0x3FFFFE00;
+
+        /// <summary>
+        /// Bits 30 and 31, the time-out and the error of a disabled process switch. They have no enable bit (5109 sheet 5, gate 27E).
+        /// </summary>
+        private const uint SwitchFaults = 0xC0000000;
+
+        /// <summary>
+        /// A trap condition of status register 1 is on and enabled, or there is an outside request, at a sample point.
+        /// <para>While a program has the process switch disabled (SOLO) they are held back, until the time-out or the error comes
+        /// (5109 sheet 6, gate 17F, TDIS; "ignorable trap conditions are ignored in SOLO-TUTTI sequences", ND-05.009.4, 6.5.4).</para>
+        /// </summary>
+        private bool TrapAtSample()
+        {
+            if (!_regs.LastWordSampled
+                || ((_regs.S1 & ((_regs.Te & EnabledByTe) | SwitchFaults)) == 0 && (_regs.S2 & OutsideRequests) == 0))
+            {
+                return false;
+            }
+
+            bool heldBack = (_regs.S1 & (uint)S1Status.ProcessSwitchDisable) != 0 && (_regs.S1 & SwitchFaults) == 0;
+            return !heldBack;
+        }
 
         /// <summary>
         /// Looks at the trap conditions before a microword and goes to the trap entry when one of them forces it.
         /// </summary>
-        internal void Sample()
+        /// <returns>True when the trap entry is the next word.</returns>
+        internal bool Sample()
         {
-            // ----- 5010 trap force (milestone 5). With the trap system armed
-            // (TRAPONOFF != 0) and a FORCING S2 bit pending, the special-entry
-            // PROM overrides the next control-store address with the trap entry
-            // (000627B -> the sorter 011022). Taking the trap DISARMS the system
-            // (one-shot; INFERRED) - which is exactly why the microcode re-arms
-            // it explicitly: 011402 (TRAPONOFF := 1) is called both on the
-            // start-path re-entry (011342's chain, before JMPMAP) and at the end
-            // of the trap writer (011327), and the IDLE head re-arms every spin.
-            // Without the disarm, the sorter itself (S2 still set until the
-            // TRAPCLR at 011232) would re-force in an endless loop. -----
-            if (_regs.TrapOnOff != 0 && (_regs.S2 & S2ForcingMask) != 0)
+            // The trap gate (12F) clocks the flip-flop of the trap (12E), and that flip-flop takes nothing while the latch LTRAP is on. So a
+            // condition that is on already does not trap again, and what comes while a trap is latched is lost for the gate. A data
+            // failure goes to the latch directly (SETDF into 11E), whatever else is on. The trap switches nothing off:
+            // the trap system stays on, and D,TRAPCLR takes the latch away.
+            uint now = _regs.TrapOnOff != 0 ? _regs.S2 & TrapsAtOnce : 0;
+            uint before = _regs.TrapGateBefore;
+            _regs.TrapGateBefore = now;
+            bool failure = (now & ~before & (uint)S2TrapStatus.DataFailure) != 0;
+            bool gate = now != 0 ? before == 0 : _regs.TrapOnOff != 0 && TrapAtSample();
+            if (!_regs.TrapLatched && (failure || gate))
             {
-                // ── Milestone 9: DEFER a pure INSTRUCTION-failure force (S2
-                // bit 8 alone) while the faulted decode's own microwords are
-                // still running. The real prefetch fetch is ASYNCHRONOUS: the
-                // words between PRF,START and the dependent JMPMAP execute
-                // normally (CALL's 002346B zeroes the AM#37 interlock there -
-                // the MON-call detection at 002356B requires it), and the
-                // JMPMAP then STALLS on the missing map output until the trap
-                // takes over (the stall latch below). Any other forcing bit
-                // (data failure, illegal instruction...) forces immediately -
-                // the milestone-5/6 behavior, unchanged. ──
-                bool deferInstrFault = (_regs.S2 & S2ForcingMask) == (1u << 8)
-                    && _prefetch.DecodeFaulted && !_cpu.State.JmpmapStalled;
-                if (!deferInstrFault)
-                {
-                    // ── Milestone 10: MID-BODY fault restart - roll P back to
-                    // the instruction START. The TSB-miss walk ends in a FULL
-                    // instruction restart (walk tail -> 011370 -> 011377
-                    // `DP := P` -> PRF,START re-decode), and P must then hold
-                    // the FAULTED instruction's start - but the entry-word /
-                    // preamble PRF,PCONTs have already advanced P past the
-                    // consumed operands (CALL's 002345B A,P return-address
-                    // capture pins that P DOES advance mid-instruction). The
-                    // swapper's INIT was the first mid-body fault ever
-                    // executed: its frame write missed the TSB with P already
-                    // past the whole instruction, and the restart re-decoded
-                    // the NEXT instruction with a half-built frame. INFERRED:
-                    // the real 5018 restores P from its instruction-start
-                    // latch when the MM failure traps; rollback only on the
-                    // MM-failure bits (8/9) - stop-class traps keep the
-                    // milestone-5 behavior (their writers position P
-                    // themselves, e.g. the MOCALL 010527B AD,PC). ──
-                    // The guard is BodyInFlight, not HasInstruction: ENTT's
-                    // 011666B PRF,CLEAR drops HasInstruction while its frame
-                    // build is still writing, and the fault at 011673B then
-                    // skipped this rollback, resuming cpu-stat's handler PAST
-                    // its ENTT (2026-09-05, EnttFaultRestartTests).
-                    // EXPERIMENT 2026-09-05: every trap forced from inside an
-                    // instruction body, not only MM failures. cpu-stat's STO
-                    // inside GETB reached the same restart chooser (011075B/
-                    // 011076B -> P) with P already past GETB, so RETT resumed
-                    // after GETB and it was never retried. Judged by the sweep.
-                    // The trapped word is the one that just ran, or, for an illegal operand, the one
-                    // that is not run now.
-                    _regs.TrappedAtEop = _prefetch.Board.TrapsNextWord
-                        ? _cpu.Cache.Words[_cpu.State.Mpc].Prf == Control2.PrfEop
-                        : _regs.LastWordHadEop;
-                    _prefetch.Board.Trapped();
-                    if (_prefetch.HasInstruction || _prefetch.BodyInFlight)
-                    {
-                        // ── ROLLBACK PROBE (2026-08-23). MEASURED in
-                        // m-run.txt: at CS 011400B (`DP := P; PRF,START`, the
-                        // full-instruction restart) a fetch fault at
-                        // 0x08000952 moved P from 0x08000951 to 0xF80000FF -
-                        // a segment-31 monitor-call address belonging to the
-                        // PREVIOUS process, from before a context switch. P
-                        // landing in segment 31 with no CALL having run means
-                        // AM#37 is still -1, so the capability gate at
-                        // 002357B takes the ISE arm (002353B) and SINTRAN
-                        // reports TRAP HANDLER MISSING. This records WHICH of
-                        // InstructionStart / the re-parse anchor supplied the
-                        // stale value; it writes into the uncapped load log,
-                        // so there is no ring to fill and no cap to hit.
-                        // Prefer the re-parse resume latch: the re-parse arm
-                        // of PRF,START never decodes, so InstructionStart can
-                        // still belong to another process. See
-                        // Prefetch500.ReparseResumeStart for the measurement.
-                        // FaultRestartStart differs from InstructionStart only
-                        // inside a locally invoked trap handler's ENTT, where
-                        // it still names the instruction that trapped (see the
-                        // field's remarks).
-                        uint rollbackTo = _prefetch.ReparseResumeStart != 0
-                            ? _prefetch.ReparseResumeStart
-                            : (_prefetch.FaultRestartStart != 0 ? _prefetch.FaultRestartStart : _prefetch.InstructionStart);
-                        if (rollbackTo != _regs.P)
-                        {
-                            _cpu.LoadLogEvent(
-                                $"ROLLBACK P 0x{_regs.P:X8} -> 0x{rollbackTo:X8}"
-                                + $" reparseResume=0x{_prefetch.ReparseResumeStart:X8}"
-                                + $" instrStart=0x{_prefetch.InstructionStart:X8}"
-                                + $" S2=0x{_regs.S2:X} CS={Convert.ToString(_cpu.State.Mpc, 8)}B"
-                                + $" lastStartDp=0x{_prefetch.LastStartDp:X8}"
-                                + $" prevStart=0x{_prefetch.PreviousInstructionStart:X8}"
-                                + $" decodeFault={_prefetch.DecodeFaulted}");
-                        }
-                        _regs.P = rollbackTo;
-                        _regs.NpcLatch = rollbackTo;
-                        // (Milestone 14: the milestone-12 MarkRestartPending
-                        // guard is retired - PRF,CLEAR no longer moves P, so
-                        // nothing can undo this rollback before the re-decode.)
-                    }
-                    _regs.TrapOnOff = 0;
-                    _regs.TrapForces++;
-                    _cpu.State.Mpc = CpuND500UC.TrapForcedEntry;
-                    _cpu.State.JmpmapStalled = false;
-                }
+                LatchTrapInformation(now);
+                _prefetch.Board.Trapped();
+                _regs.TrapLatched = true;
+                _regs.TrapForces++;
+                _cpu.State.Mpc = CpuND500UC.TrapForcedEntry;
+                _cpu.State.JmpmapStalled = false;
+                return true;
+            }
+
+            return false;
+        }
+
+        /// <summary>
+        /// Fills the trap information register (22G, 5109 sheet 6), and gives P the clock it still gets in the word that is stopped.
+        /// </summary>
+        /// <param name="now">The conditions of status register 2 that trap in the word where they come.</param>
+        private void LatchTrapInformation(uint now)
+        {
+            // While the word of a JMPMAP waits for an instruction there is no next word. Else it is the one the sequencer has the address of.
+            ref readonly Microword stopped = ref _cpu.Cache.Words[_cpu.State.Mpc];
+            bool stoppedAtEop = !_cpu.State.JmpmapStalled && stopped.Prf == Control2.PrfEop;
+
+            // An illegal operand gets to status register 2 one word later than the other conditions (14C and 28H, 5109 sheet 4): the word that is
+            // not run here is W, and the stopped one would be the word after it. That word is not known here, so PEOP is left out; the trap routine
+            // does not read it for an illegal operand (011071B).
+            bool illegalOperand = _prefetch.Board.TrapsNextWord && (now & (uint)S2TrapStatus.IllegalOperandSpecifier) != 0;
+            _regs.TrappedAtEop = illegalOperand ? stoppedAtEop : _regs.LastWordHadEop;
+            stoppedAtEop &= !illegalOperand;
+
+            TrapInformation bits = TrapInformation.None;
+            if (_regs.TrappedAtEop)
+            {
+                bits |= TrapInformation.EndOfOperation;
+            }
+
+            if (_regs.LastRequestWasWrite)
+            {
+                bits |= TrapInformation.Write;
+            }
+
+            if (!_regs.TraceIgnored)
+            {
+                bits |= TrapInformation.TraceCounts;
+            }
+
+            if (_regs.LastRequestWasAlternative)
+            {
+                bits |= TrapInformation.Alternative;
+            }
+
+            if (stoppedAtEop)
+            {
+                bits |= TrapInformation.StoppedAtEndOfOperation;
+            }
+
+            if (_prefetch.Board.LoopEnded)
+            {
+                bits |= TrapInformation.Loop;
+            }
+
+            if ((_regs.S2 & OutsideRequests) == 0)
+            {
+                bits |= TrapInformation.NoOutsideRequest;
+            }
+
+            if (_regs.LastWordHadEop && _regs.PrefetchAskedForData)
+            {
+                bits |= TrapInformation.AddressTrapIsNext;
+            }
+
+            _regs.TrapInf = bits;
+
+            // Inside an instruction P does not move, and the microprogram starts it again at P (011377B). But a stopped word with PRF,EOP
+            // still clocks P, unless the trap is one that can be switched off or a data fault on a write (PCINH: gate 12G, 5109 sheet 5).
+            bool clockStops = TrapAtSample() || ((now & (uint)S2TrapStatus.DataFailure) != 0 && _regs.LastRequestWasWrite);
+            if (stoppedAtEop && !clockStops)
+            {
+                _prefetch.ClockStoppedEndOfOperation(stopped.SpareBit != 0);
             }
         }
 
         /// <summary>
-        /// Puts P back to the start of the instruction at the trap entry word.
+        /// D,TRAPCLR (TRQCLR): takes the latch of the trap away and clears the two failures.
         /// </summary>
-        internal void PutBackProgramCounter(int address)
+        internal void Clear()
         {
-            // ── TRAP FORCED FROM INSIDE A BODY (000627B = 0x197). The microcode
-            // raises its own traps with a plain `JMP 627` (STO at 002636B, ISE
-            // at 002353B, ...), so they never pass the MM-failure rollback above.
-            // On the hardware P is not moved by operand consumption; only AD,PC
-            // moves it. So a trap raised before this instruction's AD,PC must
-            // present the instruction START as P - that is what the sorter's
-            // restart chooser (011075B/011076B -> P) and the trap prelude
-            // (011243B `A,P` -> ctx[240B]) read, and what RETT resumes at.
-            // Measured 2026-09-05: cpu-stat's STO inside GETB recorded GETB+3,
-            // RETT resumed after GETB, GETB was never retried and the program
-            // used a stale W1. The prefetch pointer (NpcLatch) is left alone so a
-            // later AD,PC (the MOCALL writer 010527B) still lands after the
-            // instruction. INFERRED from 011735B/002344B/007530B; judged by the
-            // boot.
-            if (address == 0x197 && _prefetch.BodyInFlight && !_prefetch.AdPcSeen
-                && _prefetch.FaultRestartStart != 0 && _regs.P != _prefetch.FaultRestartStart)
+            _regs.TrapLatched = false;
+            _regs.S2 &= ~ClearedByTrapClear;
+        }
+
+        /// <summary>
+        /// A program page that the prefetch did not find comes into status register 2 with a PRF,PCONT or a PRF,EOP (5109 sheet 4).
+        /// The words between PRF,START and that command run as usual: 002346B clears AM#37 there.
+        /// </summary>
+        /// <param name="w">The word that runs.</param>
+        internal void LatchProgramPageMissing(ref readonly Microword w)
+        {
+            if (_regs.ProgramPageMissing && w.Prf is (Control2.PrfPcont or Control2.PrfEop))
             {
-                _cpu.LoadLogEvent($"ROLLBACK-TRAP P 0x{_regs.P:X8} -> 0x{_prefetch.FaultRestartStart:X8}"
-                    + $" instrStart=0x{_prefetch.InstructionStart:X8} S1=0x{_regs.S1:X8} S2=0x{_regs.S2:X}");
-                _regs.P = _prefetch.FaultRestartStart;
+                _regs.S2 |= (uint)S2TrapStatus.InstructionFailure;
+                _regs.ProgramPageMissing = false;
             }
         }
 

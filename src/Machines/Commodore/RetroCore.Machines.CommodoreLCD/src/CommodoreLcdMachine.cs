@@ -291,7 +291,7 @@ namespace RetroCore.Machines.CommodoreLCD
         /// <summary>Project the keyboard into an on-screen layout the host renders as clickable keys.</summary>
         /// <returns>The Commodore LCD keyboard layout (function rail + main matrix).</returns>
         KeyboardLayout IVirtualKeyboardMachine.GetKeyboardLayout()
-            => _keyboard.BuildKeyboardLayout("Commodore LCD");
+            => CommodoreLcdKeyTops.Place(_keyboard.BuildKeyboardLayout("Commodore LCD"));
 
         /// <summary>Resolve a host key to its electrical matrix cell so the host can highlight the on-screen key.</summary>
         /// <param name="key">The host key whose physical twin was pressed.</param>

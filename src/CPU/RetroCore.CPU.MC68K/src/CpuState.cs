@@ -4,6 +4,9 @@
 // RetroCore Labs — https://github.com/RetroCoreLabs
 // RetroCore -- Emulating yesterday's technology with today's code
 //
+// Based on Musashi (https://github.com/kstenerud/Musashi),
+// Copyright (c) 1998-2001 Karl Stenerud, MIT licence. See THIRD-PARTY-NOTICES.txt.
+//
 
 using RetroCore.Abstractions;
 using RetroCore.Abstractions.Cpu;

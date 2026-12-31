@@ -58,6 +58,7 @@ namespace RetroCore.Desktop.Tests.Avalonia
                     // Space has no print, so its middle is bare cap; F1 is bare below its print.
                     Assert.That(Colour(picture, rig.PointOn("$40", 0.5, 0.5)), Is.EqualTo(s_models[m].LightCap), layout.Id);
                     Assert.That(Colour(picture, rig.PointOn("$50", 0.5, 0.85)), Is.EqualTo(s_models[m].DarkCap), layout.Id);
+                    KeyboardDrawingTests.AssertNoKeyLiesOverAnother(layout);
                     drawn++;
                 }
             }

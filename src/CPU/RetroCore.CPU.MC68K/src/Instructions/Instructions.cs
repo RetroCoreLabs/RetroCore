@@ -7,7 +7,7 @@ namespace RetroCore.CPU.MC68K
     /// <summary>
     /// Container for all instruction handlers.
     /// Each instruction is in a separate partial file (e.g., Instructions.OpADD.cs).
-    /// Handlers are static methods with [Opcode] attributes discovered by the source generator.
+    /// Handlers are static methods with [Opcode] attributes, found by DispatchTableBuilder.
     /// </summary>
     internal static partial class Instructions
     {

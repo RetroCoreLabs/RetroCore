@@ -54,6 +54,9 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
     {
         private readonly IOperandPorts _ports;
         private bool _codeTaken;
+
+        // P has the address of the instruction that is wanted; its code may still be missing.
+        private bool _programCounterClocked;
         private int _step;                              // of the instruction, from 0
         private bool _operandRunning;
         private bool _displacementTaken;
@@ -113,6 +116,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
         {
             State = PrefetchState.Cleared;
             _codeTaken = false;
+            _programCounterClocked = false;
             _operandRunning = false;
             _displacementTaken = false;
             _anotherFollows = false;
@@ -332,12 +336,20 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
             // and the registers that say where it goes (4A and 1A, 5104 sheet 5) are clocked by PCONT and EOP only (AMCONT).
             State = PrefetchState.Fetching;
             _codeTaken = false;
+            _programCounterClocked = false;
             _displacementTaken = false;
         }
 
         private bool TakeCode()
         {
             uint at = Counters.Next;
+            if (!_programCounterClocked)
+            {
+                // Not with the code: a program page that is missing is looked up and P is where the program goes on (012207B and on).
+                Counters.PrefetchClock(0, true, _keepSaved);
+                _programCounterClocked = true;
+            }
+
             if (!_ports.ReadInstruction(at, 1, out uint first))
             {
                 return false;
@@ -373,7 +385,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
                 length += 4;
             }
 
-            Counters.PrefetchClock(length, true, _keepSaved);
+            Counters.PrefetchClock(length, false, _keepSaved);
             _codeTaken = true;
             HasOperand = false;
             _step = 0;

@@ -8,7 +8,7 @@ namespace RetroCore.CPU.MC68K
 {
     /// <summary>
     /// Marks a static method as an instruction handler and provides opcode metadata.
-    /// The source generator discovers these at compile time and builds the dispatch table.
+    /// <c>DispatchTableBuilder</c> finds these by reflection when a CPU is made and builds the dispatch table.
     /// Multiple attributes may be applied to a single method for instructions with multiple variants.
     /// </summary>
     [AttributeUsage(AttributeTargets.Method, AllowMultiple = true, Inherited = false)]

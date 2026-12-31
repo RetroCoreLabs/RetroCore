@@ -325,7 +325,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
                 case AselXdMmod:
                     return _regs.Mmod;
                 case AselXdTrapInf:
-                    return _regs.TrapInf;
+                    return (uint)_regs.TrapInf;
                 case AselXdPstat:
                     // A,XD,PSTAT 725B "PREFETCH STATUS" (milestone 9).
                     //
@@ -685,6 +685,11 @@ namespace RetroCore.CPU.Microcode.ND500UC
                 }
                 return v;
             }
+            if (_regs.Fpu.ResultMissing && (sel == BselExtResult || sel == BselExtResultLeast || sel == BselExtResultLeastRaw))
+            {
+                throw new NotImplementedException(
+                    $"the word at CS {Convert.ToString(address, 8)}B takes a result of the arithmetic, and there is no result: the function that was started last is not built");
+            }
             if (sel == BselExtResult)
             {
                 // Raw BSEL 700B (no Appendix A mnemonic): the external ARITH
@@ -924,7 +929,8 @@ namespace RetroCore.CPU.Microcode.ND500UC
                             + $"P=0x{_prefetch.InstructionStart:X8} opcode={Convert.ToString(_prefetch.Opcode, 8)}B"
                             + $" path=[{_cpu.CsTail(40)}]");
                     }
-                    _regs.S2 = value;
+                    // The lines of the outside requests are not written.
+                    _regs.S2 = (value & ~TrapBoard.OutsideRequests) | (_regs.S2 & TrapBoard.OutsideRequests);
                     return;
                 case DselTe:
                     _regs.Te = value;
@@ -985,41 +991,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
                     _regs.IodOut = value;
                     return;
                 case DselTrapClr:
-                    // Trap system clear - REAL since milestone 2. Clears the S2 pending-trap
-                    // bits. Pinned by the activate handler: 007574 executes D,TRAPCLR right
-                    // after the TAG 5 reset-activate ("TRAPCLR (drop S2 bit 5)", deep
-                    // dive §7) - without it, S2 bit 5 stays up and the IDLE loop
-                    // re-dispatches the same activate forever.
-                    //
-                    // ── 2026-09-28: "clears ALL of S2" now has POSITIVE EVIDENCE, where it
-                    // used to be an unsupported inference. Still not stated in any manual -
-                    // the Micro Program Guide gives only the name, "TRAP SYSTEM CLEAR" - but
-                    // the microcode settles it by having its OWN selective mechanism that a
-                    // clear-one-bit primitive would make pointless:
-                    //   000654  ALU,ANDCB A,XD,S2 B,AM#30  D,S2   S2 := S2 AND NOT AM#30
-                    //   011352  ALU,ANDCB A,XD,S2 B,AL#20  D,S2   S2 := S2 AND NOT AL#20
-                    //   011367  ALU,ANDCB A,XD,S2 B,BMR    D,S2   clear the bit BMR names
-                    //   011347  ALU,FZRO  A,XD,S2 B,BM#10  D,S2   S2 := 0 outright
-                    // plus the OR twins (000453, 002352, 002353, 003013, 003023, 005225,
-                    // 005227) that SET individual bits the same way. So the microcode sets and
-                    // clears arbitrary S2 bits itself through D,S2, by mask. If D,TRAPCLR
-                    // cleared only the serviced bit, the ANDCB-against-a-register idiom would
-                    // have nothing to do. Both existing side by side is what makes the broad
-                    // clear the coherent reading.
-                    //
-                    // The usage order agrees: the dispatcher READS the S2 bits first
-                    // (011015/011016/011017 test bits 12/5/6, and 011016 jumps to 010750 which
-                    // is itself a TRAPCLR word), so the clear is the LAST act before servicing,
-                    // never a step the following code expects to survive.
-                    //
-                    // This is an argument from redundancy, not a hardware measurement - it
-                    // cannot exclude a hardware TRAPCLR that drops one bit while the microcode
-                    // clears others for unrelated reasons. What it does do is make the current
-                    // behaviour the supported reading instead of a coin toss, so nobody
-                    // "corrects" it to a selective clear without new evidence. A trap arriving
-                    // DURING service is still lost here; the queue walk's terminate re-poll at
-                    // 011415 reads whatever arrived after.
-                    _regs.S2 = 0;
+                    _cpu.Trap.Clear();
                     return;
 
                 case DselMmod:

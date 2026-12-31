@@ -38,7 +38,6 @@ namespace RetroCore.CPU.Microcode.ND500UC
     /// </remarks>
     public sealed partial class CpuND500UC
     {
-        internal const int CtxLoadAdPcWord = 0x1131; // 010461B `AD,PC` - the context-load P write (after 010460 AD,NPC)
 
         /// <summary>
         /// The control store (loaded via image files or, later, the 5015 CS-load path).
@@ -144,13 +143,6 @@ namespace RetroCore.CPU.Microcode.ND500UC
             Cs = controlStore;
             Cache = new MicrowordCache(controlStore);
             Prefetch = new Prefetch500(Regs, this);
-            // Plan item 1.2: the SP latch fires because a word sits at CS 010461B, so if that
-            // word is ever changed the address match becomes a claim about a word nobody
-            // reasoned about. Snapshot it now, while it is still the loaded image, so a later
-            // patch can be DETECTED rather than silently changing what SP means.
-            _ctxLoadWordHiAtLoad = controlStore.Hi[CtxLoadAdPcWord];
-            _ctxLoadWordMidAtLoad = controlStore.Mid[CtxLoadAdPcWord];
-            _ctxLoadWordArgAtLoad = controlStore.Arg[CtxLoadAdPcWord];
             // Milestone 8: the prefetch-driven test conditions (COND,ENTER /
             // COND,CONOP / COND,DATOP) are evaluated live through the registers.
             Regs.Prefetch = Prefetch;
@@ -183,7 +175,6 @@ namespace RetroCore.CPU.Microcode.ND500UC
             Am37LastWriterTick = 0;
             Am37LastWriterP = 0;
             _am37GateCount = 0;
-            _am37EngineWrites = 0;
             _setLimWrites = 0;
             _setLimFirstCs = -1;
             _unlockWrites = 0;
@@ -288,11 +279,16 @@ namespace RetroCore.CPU.Microcode.ND500UC
         public void Tick()
         {
             NoteStep();
-            Trap.Sample();
+            if (!Trap.Sample() && Regs.LastWordSampled)
+            {
+                // The sample clears the index counters in the word after the PRF,EOP or PRF,ISAMP. They are not clocked in a trap cycle
+                // (5106 sheet 5), so when that word is trapped the microprogram can still undo the steps (012057B): it does so
+                // for a store that met a fault in the last word of an instruction.
+                Array.Clear(Regs.IndexCount);
+            }
 
             int address = State.Mpc;
             ExecCount[address]++;
-            Trap.PutBackProgramCounter(address);
             NoteCapabilityGate(address);
 
             // ── P-BECOMES-THE-ANCHOR PROBE (2026-08-22). Three specific paths
@@ -368,6 +364,8 @@ namespace RetroCore.CPU.Microcode.ND500UC
             NoteWordAfterSwitch(address);
 
             ref readonly Microword w = ref Cache.Words[address];
+            Regs.HoldSavedP = w.SpareBit != 0;
+            Regs.PrefetchAskedForData = false;
 
             // ----- Guards: features not modeled yet -----
             // ORA/ORB/ORD/ORT are REAL since milestone 3a; ORMEM + MEMRQ (the
@@ -490,7 +488,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
                     {
                         throw new NotImplementedException(
                             $"XRES external-unit function {Convert.ToString(w.ExFunc, 8)}B (EXUNIT {w.ExUnit}) consumed by a destination at CS {Convert.ToString(address, 8)}B "
-                            + $"(ORD={w.OrD} ORMEM={w.OrMem} MEMWR={w.MemWr} DSEL={Convert.ToString(w.DSelect, 8)}B): not modeled yet");
+                            + $"(ORD={w.OrD} ORMEM={w.OrMem} MEMWR={w.MemWr} DSEL={Convert.ToString(w.DSelect, 8)}B): not modeled yet, there is no result");
                     }
                     result = 0;
                 }
@@ -574,7 +572,17 @@ namespace RetroCore.CPU.Microcode.ND500UC
             }
             Interface.Wait(in w, address);
             Interface.PrefetchCommand(in w, condCurrent, address);
+            Trap.LatchProgramPageMissing(in w);
             Regs.LastWordHadEop = w.Prf == Control2.PrfEop;
+            if (w.DSelect == BusSelect.DselSbclr)
+            {
+                Regs.TraceIgnored = true;
+            }
+            else if (Regs.LastWordHadEop)
+            {
+                Regs.TraceIgnored = false;
+            }
+            Regs.LastWordSampled = w.Prf is Control2.PrfEop or Control2.PrfIsamp;
             if (w.MvBus != 0)
             {
                 Regs.MoveBusOps++;
@@ -598,31 +606,11 @@ namespace RetroCore.CPU.Microcode.ND500UC
             {
                 // Milestone 9: JMPMAP with a FAULTED decode STALLS - the real
                 // hardware has no map output to dispatch on; MPC stays put and
-                // the deferred S2-bit-8 force (see the gate above) takes over
-                // at the next tick. Without the stall the aborted decode's
+                // the trap of the missing page (TrapBoard.LatchProgramPageMissing)
+                // takes over at the next tick. Without the stall the aborted decode's
                 // illegal-entry placeholder would dispatch and raise a
                 // spurious S2 bit 1.
                 State.JmpmapStalled = true;
-            }
-            else if (jmpmapFamily && w.Prf == Control2.PrfEop && Regs.TrapOnOff != 0 && (Regs.S2 & (1u << 5)) != 0)
-            {
-                // ── AN ACTIVATE FROM THE ND-100 INTERRUPTS A RUNNING PROGRAM AT
-                // THE INSTRUCTION BOUNDARY (2026-09-06). S2 bit 5 is not in the
-                // forcing mask because the IDLE loop (011014B-011021B) and the
-                // message path's re-polls (011415B/011475B) READ it - forcing it
-                // there broke 58 tests. But a program that computes for millions
-                // of ticks with no stop never reaches those polls: CAT-CAT5 ran
-                // on while SINTRAN's liveness poll (MICFU 1) went unanswered, and
-                // SINTRAN declared an ND-500 timeout. On the hardware the
-                // activate is a trap-status bit and is taken when the next
-                // instruction dispatches. So: at a `JMPMAP PRF,EOP` - the
-                // completed instruction has advanced P - enter the sorter
-                // (000627B) instead of dispatching; 011065B recognises bit 5 and
-                // the activate is serviced, then the program resumes at P.
-                // INFERRED placement; judged by the suite, the sweep and the boots.
-                LoadLogEvent($"ACTIVATE-AT-BOUNDARY P=0x{Regs.P:X8} CS={Convert.ToString(address, 8)}B S2=0x{Regs.S2:X}");
-                State.Mpc = TrapForcedEntry;
-                State.JmpmapStalled = false;
             }
             else
             {
@@ -658,42 +646,6 @@ namespace RetroCore.CPU.Microcode.ND500UC
                 }
             }
             NoteAnchor(_pBeforeWord, address);
-
-            // ── D6 P-RESUME FIX (2026-09-02): close the AM#37 ordering race that
-            // pins P on the CALL's own argument bytes. Once a re-parsed CALL's
-            // target ENTER has PUSHED its frame, B has advanced past the value
-            // captured when the anchor was armed - the call transfer is OVER. The
-            // microcode's own "call over" writes (010542B/002450B, AM#37 := -1) do
-            // not land until AFTER the callee's first fetch, so a callee-page
-            // instruction-side TSB miss meanwhile finds AM#37 == 0 and runs 012337B
-            // (`P := AM#36` -> the 10460B/10461B restart) which pins P on the anchor
-            // (measured: instr=DD75, P 0xDD75 -> 0xD352, tick 3536411, BEFORE 010542B
-            // at 3536536). Establishing AM#37 := -1 at the frame-push boundary routes
-            // that walk to 011370B (keep P at the faulting instruction) instead.
-            //
-            // Gated on the FRAME PUSH (B != arm-time B), so the legitimate
-            // target-page-unmapped restart - whose ENTER faults BEFORE pushing a
-            // frame, B unchanged - is untouched and still restarts at the anchor.
-            // ── THIS IS AN ISLAND, AND IT IS NOW VISIBLE (2026-09-28, plan item 1.1).
-            // It writes a machine register outside any microword, making it a NINTH
-            // writer to a register whose whole semantics is "which writer ran last".
-            // It is NOT deleted, because it fixes a measured failure and deleting it
-            // would restore that failure - the real cause is a timing difference
-            // between this engine and the hardware that nobody has traced yet. What is
-            // fixed here is the part that was actively misleading: it now records
-            // itself in the AM#37 instrument, so the diagnostic can no longer blame a
-            // microword for a value this line wrote, and it counts its firings so its
-            // reachability is a number rather than an assumption.
-            if (Prefetch.ReparsePending && Prefetch.IsEnterInstruction && Regs.Am[31] == 0
-                && Regs.B != Prefetch.ReparseCallB)
-            {
-                Regs.Am[31] = 0xFFFFFFFF;   // AM#37 := -1 ("the call transfer is over")
-                Am37LastWriterCs = Am37EngineWriterCs;
-                Am37LastWriterValue = 0xFFFFFFFF;
-                Am37LastWriterTick = TickCount;
-                Am37LastWriterP = Regs.P;
-                _am37EngineWrites++;
-            }
         }
     }
 }

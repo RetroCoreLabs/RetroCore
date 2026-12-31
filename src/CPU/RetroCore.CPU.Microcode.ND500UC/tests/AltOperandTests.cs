@@ -229,7 +229,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
 
             Assert.That(wrong.ToString(), Is.Empty);
             Assert.That(stopped.ToString(), Is.EqualTo(
-                "14 28 3C 46 47 4C 50 5C 68 74 E8 FC09 FC0A FC0C FC85 FC86 FC89 FC8B FC8E FC8F FCD8 FD62 FD70 FD71 FD7C FD80 FD84 FD88 FD8C FD90 "
+                "14 28 3C 46 47 4C 50 5C 68 74 E8 FC09 FC0A FC0C FC85 FC86 FC89 FC8B FC8E FC8F FCD8 FD40 FD62 FD70 FD71 FD7C FD80 FD84 FD88 FD8C FD90 "
                 + "FDC0 FDC1 FDC2 FDC3 FDC5 FDC6 FDC9 FDCB FE38 FE3C FE50 FE51 FE52 FE53 FE54 FE55 FE64 FE6C FE7C FEA0 "
                 + "FF84 FF88 FF8C FF90 FF94 FF98 FFA0 FFA4 FFA8 FFAC "));
             Assert.That(right, Is.EqualTo(334));

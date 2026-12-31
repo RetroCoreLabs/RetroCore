@@ -59,6 +59,8 @@ namespace RetroCore.Machines.BBCMicro
         private const uint LedOn = 0xFFFF3030;
         private const uint LedOff = 0xFF3A1414;
 
+        private readonly bool _masterKeypad;
+
         /// <summary>
         /// Build the BBC keyboard with its full electrical + display map. Pass
         /// <paramref name="masterKeypad"/> for the Master 128, which adds the numeric
@@ -67,6 +69,7 @@ namespace RetroCore.Machines.BBCMicro
         /// <param name="masterKeypad">True for the Master 128 (adds the numeric keypad).</param>
         public BbcKeyboardMatrix(bool masterKeypad = false) : base(columns: masterKeypad ? 13 : 10, rows: 8)
         {
+            _masterKeypad = masterKeypad;
             Name = masterKeypad ? "BBC Master Keyboard" : "BBC Micro Keyboard";
 
             // The BBC OS reads the real SHIFT / CTRL state from the matrix, so physical
@@ -366,7 +369,26 @@ namespace RetroCore.Machines.BBCMicro
             }
 
             KeyboardSection section = new KeyboardSection("main", 0, 0, keys.ToArray());
-            return new KeyboardLayout(id, id, new[] { section }, Indicators);
+            KeyboardLayout layout = new KeyboardLayout(id, id, new[] { section }, Indicators);
+            return _masterKeypad ? layout : PlaceModelB(layout);
+        }
+
+        // The key places and colours of the Model B, measured on the photograph "BBC Micro Front Restored.jpg" of Wikimedia
+        // Commons: black keys, orange-red function keys, dark brown cursor keys and COPY. The Master 128 has
+        // another keyboard.
+        private static KeyboardLayout PlaceModelB(KeyboardLayout layout)
+        {
+            return new KeyTops(layout, "#2B2C2A")
+                .Row(0, 2.5, "f0 f1 f2 f3 f4 f5 f6 f7 f8 f9 BREAK")
+                .Key("ESC", 1, 0.25, print: "ESCAPE").Row(1, 1.25, "1 2 3 4 5 6 7 8 9 0 - ^ \\ ← →")
+                .Key("TAB", 2, 0.25, 1.5).Row(2, 1.75, "Q W E R T Y U I O P @ [ _ ↑ ↓")
+                .Key("CAPS LOCK", 3, 0).Row(3, 1, "CTRL A S D F G H J K L ; : ]").Key("RETURN", 3, 14, 2)
+                .Key("SHIFT LOCK", 4, 0).Key("SHIFT", 4, 1, 1.5).Row(4, 2.5, "Z X C V B N M , . /")
+                    .Key("SHIFT", 4, 12.5, 1.5).Row(4, 14, "DELETE COPY")
+                .Key("SPACE", 5, 3.5, 8, print: string.Empty)
+                .Paint("#B94F39", "f0 f1 f2 f3 f4 f5 f6 f7 f8 f9")
+                .Paint("#3C3629", "← → ↑ ↓ COPY")
+                .Build();
         }
 
         /// <summary>Insertion-sort a display-row bucket by ascending <see cref="MatrixKey.DisplayColumn"/>.</summary>

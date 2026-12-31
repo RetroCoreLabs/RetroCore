@@ -4083,6 +4083,17 @@ namespace RetroCore.CPU.ND500.Tests
                 }
             }
 
+            // The instruction recorder of the engine, on with ND500UC_ITRACE_WINDOW=lo-hi (hex).
+            if (_adapter.Cpu.ITraceCount != 0)
+            {
+                System.Collections.Generic.IReadOnlyList<string> rows = _adapter.Cpu.ITrace;
+                TestContext.Out.WriteLine($"----- instruction trace: last {rows.Count} of {_adapter.Cpu.ITraceCount} -----");
+                for (int i = 0; i < rows.Count; i++)
+                {
+                    TestContext.Out.WriteLine("  IT " + rows[i]);
+                }
+            }
+
             if (_adapter.Cpu.Prefetch.ReparseLog.Count != 0)
             {
                 TestContext.Out.WriteLine("----- CALL re-parse entries -----");

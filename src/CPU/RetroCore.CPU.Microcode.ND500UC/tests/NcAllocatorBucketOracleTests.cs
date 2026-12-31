@@ -59,7 +59,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
         {
             OracleRunner.Tally tally = new OracleRunner.Tally("alloc-bucket");
 
-            // THE T2.2a DEFECT, NAMED SO IT CANNOT ROT. On this lane alog2 is imprecise for the small
+            // THE T2.2a DEFECT, REPAIRED 2026-12-30 (see the end of this note); kept for what it did. On this lane alog2 is imprecise for the small
             // exact powers of two - alog2(2.0) returns 40400000:00000004 where the functional lane
             // returns 40400000:00000000, and alog2(1.0) returns 33400000:00000000 where functional
             // returns 0. Those low-word errors make the allocator's EQUALITY test fail, so it rounds
@@ -85,7 +85,9 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
             //
             // Powers of two above 2 (4, 8, 16) match EXACTLY on both lanes, which is the odd part: the
             // error is confined to the smallest exponents and is not a general log2 inaccuracy.
-            tally.AllowKnownDiverge("words=1", "words=2", "words=3", "words=5", "words=6");
+            // words=1 and words=2 agree since the sums are done on the machine's own 54 + 1 bits (FloatAdder): the base 2 logarithm of 2 is
+            // exactly 1.0 now, which is what the C compiler tests for. The three below still differ in the last bits, Z agrees.
+            tally.AllowKnownDiverge("words=3", "words=5", "words=6");
 
             uint[] cases = { 1u, 2u, 3u, 4u, 5u, 6u, 8u, 16u };
             for (int i = 0; i < cases.Length; i++)

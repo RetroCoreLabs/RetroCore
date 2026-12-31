@@ -2,6 +2,12 @@
 
 All notable changes to `RetroCore.CPU.MC68K`.
 
+## Unreleased — Musashi credited
+
+- The README, the licence and the source files say that this package is based on a port of Karl Stenerud's
+  Musashi. `THIRD-PARTY-NOTICES.txt` holds its licence and MAME's, and is in the package and in the DLL.
+- New page: `src/docs/CSharp-Templates.md`, how the C# templates work and how they differ from Musashi's.
+
 ## Unreleased — reset turns the 68030 MMU off
 
 ### Changed

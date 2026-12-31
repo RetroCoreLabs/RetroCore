@@ -21,7 +21,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
     /// PST/index, writes D,ITSB (012304/012320) and RESTARTS - the program then
     /// fetches from the PHYSICAL page and runs. A zero index entry instead
     /// answers the carved 46B record with the PROGRAM-side flag: composed
-    /// status = TRAPINF(bit 4 = IMM pending)&lt;&lt;8 | subtype +100B.
+    /// status = TRAPINF&lt;&lt;8 | subtype +100B.
     /// </summary>
     [TestFixture]
     public class InstructionPagingMilestoneTests
@@ -490,7 +490,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
         /// (zero index entry), so the I-walker faults out through its +100B
         /// subtype arms (012406-012412) and the trap writer answers the carved
         /// 46B record with the PROGRAM-side flag - composed status halfword =
-        /// TRAPINF (bit 4 = IMM pending, 20B) &lt;&lt; 8 | subtype 102B (zero
+        /// TRAPINF (bits 2 and 6, active low, at rest) &lt;&lt; 8 | subtype 102B (zero
         /// last-level index entry + the 100B instruction-side flag; the carve's
         /// "bit 6 = program side").
         /// </summary>
@@ -516,14 +516,153 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
                 "fault LA (hw 17-20) = the unmapped LOGICAL fetch address (ILADDR)");
             Assert.That(m[MsgBase + 17], Is.EqualTo((ushort)ProgPsn),
                 "physical segment (hw 21) = the PROGRAM capability's PSN (cap & 7777B, I-scratch slot 5)");
-            Assert.That(m[MsgBase + 18], Is.EqualTo((ushort)0x1042),
-                "composed status (hw 22) = TRAPINF 20B (IMM pending) << 8 | subtype 102B "
+            Assert.That(m[MsgBase + 18], Is.EqualTo((ushort)0x4442),
+                "composed status (hw 22) = TRAPINF 104B (trace counts, no outside request) << 8 | subtype 102B "
                 + "(100B = instruction side + 2 = zero last-level index entry)");
 
             Assert.That(cpu.Regs.Imm.LAddr, Is.EqualTo(ProgramLa), "ILADDR latched the fetch LA");
             Assert.That(cpu.ExecCount[0x148A], Is.GreaterThan(0), "the real I-walker ran");
             Assert.That(cpu.Regs.X[0], Is.EqualTo(0x11111111u), "W1 untouched");
             Assert.That(cpu.Regs.S2, Is.Zero, "S2 clean at IDLE");
+        }
+
+        /// <summary>
+        /// The prefetch meets the missing page after PRF,START, but status register 2 gets the fault with the next PRF,PCONT or
+        /// PRF,EOP, and the word after that is trapped (5109 sheets 4 and 5). So 011400B still sees nothing.
+        /// </summary>
+        [Test]
+        public void MissingProgramPage_IsLatchedByTheNextStepOfThePrefetch()
+        {
+            const uint InstructionFailure = 1u << 8;
+            CpuND500UC cpu = ActivatedStart([0x54, 0x02, 0x00], mapProgramPage: true, out _, out _);
+            int ticks = 0;
+            while (cpu.ExecCount[0x1300] == 0 && ticks++ < 5000)
+            {
+                cpu.Tick();
+            }
+
+            Assert.That((cpu.State.Mpc, cpu.Regs.S2 & InstructionFailure), Is.EqualTo((0x1301, 0u)), "after 011400B, PRF,START");
+            cpu.Tick();
+            Assert.That(cpu.Regs.S2 & InstructionFailure, Is.EqualTo(InstructionFailure), "after 011401B, PRF,PCONT");
+            cpu.Tick();
+            Assert.That(cpu.ExecCount[0x197], Is.EqualTo(1), "000627B, the trap entry");
+        }
+
+        /// <summary>
+        /// The next instruction is on a page that does not exist. PRF,EOP has moved P to it: the microprogram answers with P (012207B and
+        /// on), and saved P is the instruction that ended, which it uses when the whole segment is missing (012417B).
+        /// </summary>
+        [Test]
+        public void NextInstructionOnAMissingPage_PIsThatInstruction()
+        {
+            CpuND500UC cpu = ActivatedStart([0x0C, 0x05, 0x00], mapProgramPage: true, out Nd3022Model nd3022, out _,
+                programOffset: 0x7FE, mapSecondPage: false);
+            (uint P, uint Saved) atTheTrap = default;
+            for (int i = 0; i < 20000 && nd3022.Nd100Memory[MsgBase + 2] != 3; i++)
+            {
+                long traps = cpu.ExecCount[0x197];
+                cpu.Tick();
+                if (cpu.ExecCount[0x197] != traps)
+                {
+                    atTheTrap = (cpu.Regs.P, cpu.Regs.Sp);
+                }
+            }
+
+            ushort[] m = nd3022.Nd100Memory;
+            Assert.That(m[MsgBase + 14], Is.EqualTo((ushort)0x26), "46B, page fault");
+            Assert.That(((uint)m[MsgBase + 10] << 16) | m[MsgBase + 11], Is.EqualTo(ProgramLa + 0x800));
+            Assert.That(atTheTrap, Is.EqualTo((ProgramLa + 0x800, ProgramLa + 0x7FE)));
+            Assert.That(cpu.Regs.X[0], Is.EqualTo(5u));
+        }
+
+        /// <summary>
+        /// A return to a page that is not looked up yet, and to one that is not in memory: SINTRAN brings it in and the process goes
+        /// on. RET has changed B and L when the page is missed, so it must not be run again: P is the place it returns to.
+        /// </summary>
+        [TestCase(true, false)]
+        [TestCase(false, false)]
+        [TestCase(false, true)]
+        public void ReturnToAMissingPage_IsRunOnce(bool inMemory, bool anotherProcessBetween)
+        {
+            byte[] program = [0x80, 0x00];                  // RET = 80H
+            CpuND500UC cpu = ActivatedStart(program, mapProgramPage: true, out Nd3022Model nd3022, out ArrayMicroMemory mem,
+                programOffset: 0x100, mapSecondPage: inMemory);
+            mem.Bytes[SecondPhys] = 0x0C;                       // W1 := 7
+            mem.Bytes[SecondPhys + 1] = 0x07;
+            mem.Bytes[SecondPhys + 2] = 0x00;
+            mem.Write(CtxBase + 8, 4, 0x2E00);                  // B
+            mem.Write(0x2E00, 4, 0x2E40);                       // the B before
+            mem.Write(0x2E04, 4, ProgramLa + 0x800);            // the place to return to
+            mem.Write(0x2E40, 4, 0x2E80);                       // where a second RET would go
+            mem.Write(0x2E44, 4, ProgramLa + 0x101);
+
+            RunToIdle(cpu);
+
+            ushort[] m = nd3022.Nd100Memory;
+            if (!inMemory)
+            {
+                Assert.That(m[MsgBase + 14], Is.EqualTo((ushort)0x26), "46B, page fault");
+                Assert.That(((uint)m[MsgBase + 10] << 16) | m[MsgBase + 11], Is.EqualTo(ProgramLa + 0x800), "P to start again at");
+                mem.Write(IndexPage * 2048 + (ProgLaPage + 1) * 2, 2, SecondPhysPage);
+                if (anotherProcessBetween)
+                {
+                    const uint OtherContext = CtxBase + 0x100;
+                    mem.Write(OtherContext, 4, 0x600);          // P, not paged
+                    mem.Write(OtherContext + 4 * 18, 4, Ps + 1);
+                    mem.Bytes[0x600] = 0x0C;                    // W1 := 9
+                    mem.Bytes[0x601] = 0x09;
+                    mem.Bytes[0x602] = 0x00;
+                    m[MsgBase + 2] = 1;
+                    m[MsgBase + 4] = X5Cpu + 1;
+                    m[MsgBase + 6] = 0x13;                      // 23B, start
+                    nd3022.Activate(MsgBase);
+                    cpu.Regs.S2 = 1u << 5;
+                    RunToIdle(cpu);
+                    Assert.That(cpu.Regs.X[0], Is.EqualTo(9u), "the other process ran");
+                    m[MsgBase + 4] = X5Cpu;
+                }
+
+                m[MsgBase + 2] = 1;
+                m[MsgBase + 6] = 0x15;                          // 25B, continue
+                nd3022.Activate(MsgBase);
+                cpu.Regs.S2 = 1u << 5;
+                RunToIdle(cpu);
+            }
+
+            Assert.That((cpu.Regs.X[0], cpu.Regs.B, cpu.Regs.P), Is.EqualTo((7u, 0x2E40u, ProgramLa + 0x802)));
+            Assert.That(m[MsgBase + 14], Is.EqualTo((ushort)0x21), "41B, the 00 at the end");
+        }
+
+        /// <summary>
+        /// A return to an instruction whose operand is on a data page that is not looked up yet. PRF,START begins with that
+        /// instruction, but it is not taken before the PRF,EOP in the next word (002546B, 002221B). RET has changed B and L by then,
+        /// so the miss of the operand may not stop that word: P must be the instruction that has the operand.
+        /// </summary>
+        [Test]
+        public void ReturnToAnInstructionWithAMissingDataPage_IsRunOnce()
+        {
+            const uint DataPsn = 4;
+            const uint DataIndexPage = 5;
+            // RET; the place it returns to: W1 := the word at 2820H, on logical data page 5.
+            byte[] program = [0x80, 0x00, 0x0C, 0xC4, 0x00, 0x00, 0x28, 0x20, 0x00];
+            CpuND500UC cpu = ActivatedStart(program, mapProgramPage: true, out Nd3022Model nd3022, out ArrayMicroMemory mem);
+            mem.Write(CtxBase + 4 * 18, 4, (MmsChannel.ProccPon << 24) | (MmsChannel.ProccPon << 16) | Ps);
+            mem.Write(DataPsn * 2, 2, 0x4000u | DataIndexPage);
+            mem.Write(DitPage * 2048 + 64, 2, 0x8000u | DataPsn);
+            mem.Write(DataIndexPage * 2048 + 4 * 2, 2, 6);      // logical page 4, the stack
+            mem.Write(DataIndexPage * 2048 + 5 * 2, 2, 9);      // logical page 5, the operand
+            mem.Write(9 * 2048 + 0x20, 4, 0xFEED5EEDu);
+            mem.Write(CtxBase + 8, 4, 0x2100);                  // B
+            mem.Write(6 * 2048 + 0x100, 4, 0x2140);             // the B before
+            mem.Write(6 * 2048 + 0x104, 4, ProgramLa + 2);      // the place to return to
+            mem.Write(6 * 2048 + 0x140, 4, 0x2180);             // where a second RET would go
+            mem.Write(6 * 2048 + 0x144, 4, ProgramLa + 1);
+
+            RunToIdle(cpu);
+
+            Assert.That((cpu.Regs.X[0], cpu.Regs.B, cpu.Regs.P), Is.EqualTo((0xFEED5EEDu, 0x2140u, ProgramLa + 8)));
+            Assert.That(cpu.Regs.Dmm.TsbMisses, Is.EqualTo(2), "the stack and the operand");
+            Assert.That(nd3022.Nd100Memory[MsgBase + 14], Is.EqualTo((ushort)0x21), "41B, the 00 at the end");
         }
 
         /// <summary>

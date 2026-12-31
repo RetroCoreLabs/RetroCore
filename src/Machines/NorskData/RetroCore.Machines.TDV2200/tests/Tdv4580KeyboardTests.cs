@@ -299,8 +299,8 @@ namespace RetroCore.Machines.TDV2200.Tests
                 }
             }
             string all = labels.ToString();
-            Assert.That(all, Does.Contain("[- _]"));
-            Assert.That(all, Does.Contain("[+ ?]"));
+            Assert.That(all, Does.Contain("[_\n-]"));
+            Assert.That(all, Does.Contain("[?\n+]"));
             Assert.That(all, Does.Contain("[Æ]"));
             Assert.That(all, Does.Not.Contain("[/]"), "B10 labelled by its ROM code");
         }
@@ -317,6 +317,51 @@ namespace RetroCore.Machines.TDV2200.Tests
             }
             // 112 keys of the layout file send something; plus the two SHIFT keys and CTRL.
             Assert.That(keys, Is.GreaterThan(100));
+        }
+
+        /// <summary>
+        /// The keys have the sizes and colours of the photographed ND 246 keyboard: Return and ENTER
+        /// are two rows high, the numeric 0 is two keys wide, the space bar eight, and every row of the
+        /// main block ends at the same right edge.
+        /// </summary>
+        [Test]
+        public void OnScreenLayout_HasTheSizesAndColoursOfTheRealKeyboard()
+        {
+            KeyboardLayout layout = Tdv4580KeyboardLayout.Build(NewKeyboard());
+            const string White = "#EBEBE1";
+            const string Orange = "#D2A046";
+            const string Brown = "#8C5F37";
+            AssertKey(layout, "C13", 1, 2, Orange, "\u21B5");
+            AssertKey(layout, "B54", 1, 2, White, "E\nN\nT\nE\nR");
+            AssertKey(layout, "A51", 2, 1, White, "0");
+            AssertKey(layout, "A5", 8, 1, White, "");
+            AssertKey(layout, "G1", 1, 1, Brown, "P1");
+            AssertKey(layout, "G9", 1, 1, Orange, "MERK");
+            AssertKey(layout, "E1", 1, 1, White, "!\n1");
+            string[] lastInRow = { "G14", "E14", "D13", "C13" };
+            for (int i = 0; i < lastInRow.Length; i++)
+            {
+                KeyDefinition key = KeyAt(layout, lastInRow[i]);
+                Assert.That(key.Column + key.Width, Is.EqualTo(15.46).Within(0.001), lastInRow[i]);
+            }
+        }
+
+        private static void AssertKey(KeyboardLayout layout, string position, double width, double height, string colour, string print)
+        {
+            KeyDefinition key = KeyAt(layout, position);
+            Assert.That(key.Width, Is.EqualTo(width), position + " width");
+            Assert.That(key.Height, Is.EqualTo(height), position + " height");
+            Assert.That(key.ColorKey, Is.EqualTo(colour), position + " colour");
+            Assert.That(key.Legends[0].Text, Is.EqualTo(print), position + " print");
+        }
+
+        private static KeyDefinition KeyAt(KeyboardLayout layout, string position)
+        {
+            for (int k = 0; k < layout.Sections[0].Keys.Count; k++)
+            {
+                if (layout.Sections[0].Keys[k].Id == position) return layout.Sections[0].Keys[k];
+            }
+            throw new AssertionException("no key " + position);
         }
 
         /// <summary>

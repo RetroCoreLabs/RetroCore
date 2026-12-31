@@ -79,7 +79,7 @@ namespace RetroCore.Machines.CommodoreLCD.Tests
         public void Layout_HasAllLetters_AndDigits()
         {
             KeyboardLayout layout = Layout();
-            for (char c = 'a'; c <= 'z'; c++)
+            for (char c = 'A'; c <= 'Z'; c++)
                 Assert.That(ByLabel(layout, c.ToString()), Is.Not.Null, $"Letter {c} must be present.");
             for (char d = '0'; d <= '9'; d++)
                 Assert.That(ByLabel(layout, d.ToString()), Is.Not.Null, $"Digit {d} must be present.");
@@ -128,7 +128,7 @@ namespace RetroCore.Machines.CommodoreLCD.Tests
         public void SpaceBar_IsWide()
         {
             KeyboardLayout layout = Layout();
-            KeyDefinition? space = ByLabel(layout, "SPACE");
+            KeyDefinition? space = ByLabel(layout, string.Empty);
             Assert.That(space, Is.Not.Null);
             Assert.That(space!.Width, Is.GreaterThanOrEqualTo(5.0), "Space bar must be wide.");
         }

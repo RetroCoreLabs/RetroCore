@@ -210,16 +210,23 @@ namespace RetroCore.Machines.ZXSpectrum.Keyboard
 
         private const uint White = 0xFFE8E8E8;
         private const uint Red = 0xFFE05050;
+
+        // The red on the keys themselves. On the photograph it is the same ink as on the black case and
+        // hard to read against the blue-grey; here it is darker, so that it can be read.
+        private const uint RedOnKey = 0xFF7C1008;
         private const uint Green = 0xFF5BC85B;
 
         private static KeyLegend Main(string t) => new KeyLegend(t, LegendPosition.Center, KeyModifier.None, LegendStyle.Normal, null, White);
         private static KeyLegend Keyword(string t) => new KeyLegend(t, LegendPosition.Bottom, KeyModifier.None, LegendStyle.Small, null, White);
-        private static KeyLegend SymShift(string t) => new KeyLegend(t, LegendPosition.TopRight, KeyModifier.SymbolShift, LegendStyle.Small);
+        private static KeyLegend SymShift(string t) => new KeyLegend(t, LegendPosition.TopRight, KeyModifier.SymbolShift, LegendStyle.Small, null, RedOnKey);
         private static KeyLegend Above(string t, uint colour) => new KeyLegend(t, LegendPosition.AboveKey, KeyModifier.None, LegendStyle.Small, null, colour);
         private static KeyLegend Below(string t, uint colour) => new KeyLegend(t, LegendPosition.BelowKey, KeyModifier.None, LegendStyle.Small, null, colour);
 
         // Row Y positions (key-units) leave a gap above + below each cap for the
         // outside legends. Row 0 starts at 0.6 so its two above-lines clear the top.
+        // The places from left to right and the blue-grey of the keys are measured on the photograph
+        // "ZXSpectrum48k.jpg" of Wikimedia Commons.
+        private const string KeyColour = "#617F77";
         private const double RowNum = 0.6;
         private const double RowQ = 2.45;
         private const double RowA = 4.30;
@@ -266,7 +273,7 @@ namespace RetroCore.Machines.ZXSpectrum.Keyboard
             string[] qsym = { "<=", "<>", ">=", "<", ">", "AND", "OR", "AT", ";", "\"" };
             string[] qabv = { "SIN", "COS", "TAN", "INT", "RND", "STR$", "CHR$", "CODE", "PEEK", "TAB" };
             string[] qbel = { "ASN", "ACS", "ATN", "VERIFY", "MERGE", "[", "]", "IN", "OUT", "(C)" };
-            AddLetterRow(keys, RowQ, 0.0, qch, qc, qrow, qcol, qkw, qsym, qabv, Red, qbel);
+            AddLetterRow(keys, RowQ, 0.5, qch, qc, qrow, qcol, qkw, qsym, qabv, Red, qbel);
 
             // ── A row (A..L + ENTER) ──
             string[] ach = { "A", "S", "D", "F", "G", "H", "J", "K", "L" };
@@ -277,16 +284,16 @@ namespace RetroCore.Machines.ZXSpectrum.Keyboard
             string[] asym = { "STOP", "NOT", "STEP", "TO", "THEN", "↑", "-", "+", "=" };
             string[] aabv = { "READ", "RESTORE", "DATA", "SGN", "ABS", "SQR", "VAL", "LEN", "USR" };
             string[] abel = { "~", "|", "\\", "{", "}", "CIRCLE", "VAL$", "SCREEN$", "ATTR" };
-            AddLetterRow(keys, RowA, 0.0, ach, acc, arow, acol, akw, asym, aabv, Green, abel);
+            AddLetterRow(keys, RowA, 0.75, ach, acc, arow, acol, akw, asym, aabv, Green, abel);
             // ENTER emits the carriage-return CHARACTER (not a HostKey) so it takes
             // the same Text -> QueueChar path the letter keys use — which is the one
             // that actually reaches this matrix machine. The matrix maps '\r' to the
             // ENTER cell (row 6, col 0).
-            keys.Add(new KeyDefinition(RowA, 9.0, 1.5, 1.0, KeyCategory.Special, KeyRenderMode.Text,
+            keys.Add(new KeyDefinition(RowA, 9.75, 1.25, 1.0, KeyCategory.Special, KeyRenderMode.Text,
                 null, KeyModifier.None, new List<KeyLegend> { Main("ENTER") }, new[] { KeyOutput.Char('\r') }, 6, 0));
 
             // ── Z row (CAPS SHIFT + Z..M + SYM SHIFT + BREAK SPACE) ──
-            keys.Add(new KeyDefinition(RowZ, 0.0, 1.6, 1.0, KeyCategory.Modifier, KeyRenderMode.Text,
+            keys.Add(new KeyDefinition(RowZ, 0.0, 1.25, 1.0, KeyCategory.Modifier, KeyRenderMode.Text,
                 null, KeyModifier.Shift, new List<KeyLegend> { new KeyLegend("CAPS\nSHIFT", LegendPosition.Center, KeyModifier.None, LegendStyle.Normal, null, White) },
                 new[] { KeyOutput.Host(HostKey.LeftShift) }, 0, 0));   // Host output -> latch holds the CAPS cell
 
@@ -301,19 +308,19 @@ namespace RetroCore.Machines.ZXSpectrum.Keyboard
             for (int i = 0; i < 7; i++)
             {
                 List<KeyLegend> lg = new List<KeyLegend> { Main(zch[i]), Keyword(zkw[i]), SymShift(zsym[i]), Above(zabv[i], Green), Below(zbel[i], Red) };
-                keys.Add(new KeyDefinition(RowZ, 1.6 + i, 1.0, 1.0, KeyCategory.Alphanumeric, KeyRenderMode.MultiLegend,
+                keys.Add(new KeyDefinition(RowZ, 1.25 + i, 1.0, 1.0, KeyCategory.Alphanumeric, KeyRenderMode.MultiLegend,
                     null, KeyModifier.None, lg, new[] { KeyOutput.Char(zc[i]) }, zrow[i], zcol[i]));
             }
 
-            keys.Add(new KeyDefinition(RowZ, 8.6, 1.2, 1.0, KeyCategory.Modifier, KeyRenderMode.Text,
-                null, KeyModifier.SymbolShift, new List<KeyLegend> { new KeyLegend("SYM\nSHIFT", LegendPosition.Center, KeyModifier.None, LegendStyle.Normal, null, Red) },
+            keys.Add(new KeyDefinition(RowZ, 8.25, 1.0, 1.0, KeyCategory.Modifier, KeyRenderMode.Text,
+                null, KeyModifier.SymbolShift, new List<KeyLegend> { new KeyLegend("SYM\nSHIFT", LegendPosition.Center, KeyModifier.None, LegendStyle.Normal, null, RedOnKey) },
                 new[] { KeyOutput.Host(HostKey.RightCtrl) }, 7, 1));   // Host output -> latch holds the SYMBOL SHIFT cell
-            keys.Add(new KeyDefinition(RowZ, 9.8, 1.7, 1.0, KeyCategory.System, KeyRenderMode.Text,
+            keys.Add(new KeyDefinition(RowZ, 9.25, 1.75, 1.0, KeyCategory.System, KeyRenderMode.Text,
                 null, KeyModifier.None, new List<KeyLegend> { new KeyLegend("BREAK\nSPACE", LegendPosition.Center, KeyModifier.None, LegendStyle.Normal, null, White) },
                 new[] { KeyOutput.Char(' ') }, 7, 0));
 
             KeyboardSection section = new KeyboardSection("main", 0, 0, keys.ToArray());
-            return new KeyboardLayout(name ?? "ZX Spectrum", name ?? "ZX Spectrum", new[] { section });
+            return new KeyTops(new KeyboardLayout(name ?? "ZX Spectrum", name ?? "ZX Spectrum", new[] { section }), KeyColour).Build();
         }
 
         // Build one letter row: main char + keyword + red symbol-shift + above

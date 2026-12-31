@@ -339,10 +339,20 @@ namespace RetroCore.CPU.Microcode.ND500UC
         public uint IodIn;
 
         /// <summary>
-        /// TRAPONOFF register (the IDLE loop writes 1 here every iteration). Gates the
-        /// COND,TRAP evaluation.
+        /// TRAPONOFF, the switch of the trap system (5109 sheet 5, flip-flop 11F): bit 0 of the bus, written by D,TRAPONOFF only. The IDLE
+        /// loop writes 1 here every iteration, and no word writes 0.
         /// </summary>
         public uint TrapOnOff;
+
+        /// <summary>
+        /// LTRAP: a trap has been taken, and D,TRAPCLR has not come yet (5109 sheet 5, 11E).
+        /// </summary>
+        public bool TrapLatched;
+
+        /// <summary>
+        /// The conditions that trap at once, as they were at the trap gate in the word before.
+        /// </summary>
+        internal uint TrapGateBefore;
 
         /// <summary>
         /// Pointer register L (link).
@@ -365,9 +375,68 @@ namespace RetroCore.CPU.Microcode.ND500UC
         public uint R;
 
         /// <summary>
-        /// Saved P register SP.
+        /// Saved P register SP: the P before the last P clock (5108 sheet 4). See <see cref="ClockProgramCounter"/>.
         /// </summary>
         public uint Sp;
+
+        /// <summary>
+        /// Microword bit 142 of the word that runs: "SP (old program counter) clock inhibit" (ND-05.012.01). Saved P keeps its value.
+        /// </summary>
+        public bool HoldSavedP;
+
+        /// <summary>
+        /// The prefetch has met a program page that is not there. Status register 2 gets the fault (bit 8) with the next PRF,PCONT or PRF,EOP,
+        /// so the word after that is trapped (5109 sheets 4 and 5). PRF,CLEAR and PRF,START begin again without it.
+        /// </summary>
+        public bool ProgramPageMissing;
+
+        // The address PRF,START was given, until the instruction is taken.
+        private uint _startedAt;
+        private bool _startWaitsForClock;
+
+        /// <summary>
+        /// The clock of P. Saved P takes the old P on the same clock (5108 sheet 4). So after the end of an instruction P is the next one and
+        /// saved P is the one that ended: a store that met a fault in its last word is started again at saved P (011103B).
+        /// </summary>
+        /// <param name="next">The new P.</param>
+        public void ClockProgramCounter(uint next)
+        {
+            _startWaitsForClock = false;
+            if (!HoldSavedP)
+            {
+                Sp = P;
+            }
+
+            P = next;
+        }
+
+        /// <summary>
+        /// PRF,START. P does not move: the clock is in the PRF,EOP that takes the instruction (<see cref="TakeStartedInstruction"/>).
+        /// </summary>
+        /// <param name="next">The address of the instruction that is started.</param>
+        public void StartProgramCounter(uint next)
+        {
+            _startedAt = next;
+            _startWaitsForClock = true;
+        }
+
+        /// <summary>
+        /// The first command after PRF,START takes the instruction. PRF,EOP clocks P, PRF,PCONT does not. The microprogram shows it: a trap
+        /// handler and a called routine are taken with PRF,PCONT (011630B, 002347B), and when they do not begin with an ENTER the
+        /// microprogram clocks P itself with AD,PC (011631B, 002350B). ENTT keeps P on the instruction that trapped until its last word
+        /// (011735B). A page fault in ENTT is started again at P with AM#37 = -1 (011370B, 011377B), and ENTT does not accept that
+        /// (000330B, 011640B), so P has to be the instruction that trapped.
+        /// </summary>
+        /// <param name="clock">The command is PRF,EOP.</param>
+        public void TakeStartedInstruction(bool clock)
+        {
+            if (_startWaitsForClock && clock)
+            {
+                ClockProgramCounter(_startedAt);
+            }
+
+            _startWaitsForClock = false;
+        }
 
         /// <summary>
         /// MMS lower limit register LL (milestone 5). Written by D,LL (1460B), read
@@ -456,55 +525,54 @@ namespace RetroCore.CPU.Microcode.ND500UC
         public readonly ExtArith Fpu = new ExtArith();
 
         /// <summary>
-        /// TRAPINF - the 5010 trap board's trap information register (A,XD,TRAPINF
-        /// = 706B, Appendix A "TRAP INFORMATION"). Milestone 6: bits 1 and 4 are COMPUTED
-        /// from the MM channel lock state.
-        /// <para>
-        /// Bit 0 = EOP: the trapped word had PRF,EOP. 5109 sheet 6 (22G) gives the bits from 0: EOP,
-        /// SWR (a write), IGNTR, SALT, PEOP (the word after has EOP), LOOP, EXT, ATDLY. This
-        /// bit was "data trap pending" here until 2026-12-30, a guess, and it made the undo of
-        /// the index steps (011132B, 012067B) skip every read that failed inside an instruction.
-        /// Still a guess: bit 4 = instruction trap pending, where the drawing has PEOP. Bits 2, 3, 5, 6
-        /// and 7 are not built and read 0.
-        /// </para>
-        /// <para>
-        /// Bit 1 = the DMM lock came from a WRITE access (T2.1, 2026-09-19). Three
-        /// readers: the 46B record's composed status (TRAPINF&lt;&lt;8 | subtype - the
-        /// swapper tests message bit 9 as "write fault" before it asks for LALLOPAGE),
-        /// the sorter at 011045/011046 (a write fault takes 011102, whose 011103
-        /// loads the restart address from SP), and the walker at 012067/012070 (a
-        /// write fault runs the INDXC roll-back 012057-012066). The 2026-09-18
-        /// attempt at this bit broke 11 package tests only because SP was never
-        /// latched, so the 011103 restart went to P = 0; with SP modelled (see
-        /// Prefetch500) the whole suite passes.
-        /// </para>
+        /// The trap information register (A,XD,TRAPINF = 706B; 22G, 5109 sheet 6). It is clocked when a word is loaded, and not while a trap is
+        /// latched, so it tells about the word the trap came after and the word that was stopped. See <see cref="TrapInformation"/> for the
+        /// bits and <see cref="TrapBoard"/> for where they come from.
         /// </summary>
         /// <remarks>
-        /// <para><b>COMPUTED, WHERE THE REAL TRAPINF IS A LATCH ON THE 5010 - checked 2026-09-28,
-        /// plan item 3D.6, and equivalent on every path in this control store.</b></para>
-        /// <para>The worry is that deriving it from the channel lock lets an unlock retroactively
-        /// change what a reader sees. Tracing the window says that cannot happen here:</para>
-        /// <para><c>Locked</c> is <c>(Sts &amp; StsMwtr) != 0</c>, and <c>Sts</c> is mutated in exactly
-        /// three places - <c>Reset</c>, <c>LatchFault</c> (which always sets MWTR) and <c>Unlock</c>,
-        /// which runs ONLY from <c>Con1Write</c> with bit 4 set. So the fault state persists from the
-        /// latch until the microcode explicitly unlocks, which is itself a latch's behaviour.</para>
-        /// <para>All fourteen microwords that read <c>A,XD,TRAPINF</c> run BEFORE that unlock: the
-        /// sorter arms 011025-011132, and the two walker heads 012067 (data, testing bit 1 for the
-        /// INDXC roll-back) and 012207 (instruction). The CON1 unlock is late in the walker, after
-        /// every one of them.</para>
-        /// <para><b>What a real latch would still do differently:</b> retain the value PAST the
-        /// unlock until separately cleared. Here it drops to 0 the moment MWTR clears. Nothing reads
-        /// it there today, so this is latent - but a new post-unlock reader would silently get 0
-        /// where the hardware has a value, and that is the case to watch for.</para>
+        /// All fourteen words that read it are in the trap routine and the two page walkers (011025B to 011132B, 012067B, 012207B), while the trap
+        /// is latched. So the engine fills it when a trap is taken and not in every word.
         /// </remarks>
-        public uint TrapInf => (TrappedAtEop ? 1u : 0u) | (Dmm.Locked && Dmm.FaultWasWrite ? 1u << 1 : 0u)
-            | (Imm.Locked ? 1u << 4 : 0u);
+        public TrapInformation TrapInf;
+
+        /// <summary>The last request for data was a write (SWR; 20B, 5109 sheet 2).</summary>
+        public bool LastRequestWasWrite;
+
+        /// <summary>The last request for data was in the alternative domain (SALT; 20B, 5109 sheet 2).</summary>
+        public bool LastRequestWasAlternative;
+
+        /// <summary>The prefetch has asked for data in the word that runs (PRQ; 5109 sheet 2).</summary>
+        public bool PrefetchAskedForData;
+
+        /// <summary>
+        /// The trace bits have been cleared by SBCLR and no instruction has ended since (IGNTR low; 27F, 5109 sheet 4). Only the last word of
+        /// RETT does it (012024B): the return from a trap routine is not traced.
+        /// </summary>
+        public bool TraceIgnored;
+
+        /// <summary>
+        /// A request for data: the direction and the domain are kept until the next one.
+        /// None is made while a data fault waits for its trap (DRQSTP, 5109 sheet 5), so the fault keeps its own.
+        /// </summary>
+        /// <param name="write">The request is a write.</param>
+        /// <param name="alternative">The request is in the alternative domain.</param>
+        public void NoteDataRequest(bool write, bool alternative)
+        {
+            LastRequestWasWrite = write;
+            LastRequestWasAlternative = alternative;
+        }
 
         /// <summary>The word that a trap came after had PRF,EOP; kept from the trap until the next one.</summary>
         public bool TrappedAtEop;
 
         /// <summary>The last word executed had PRF,EOP.</summary>
         public bool LastWordHadEop;
+
+        /// <summary>
+        /// The word that just ran has a sample point: PRF,EOP or PRF,ISAMP. Only after such a word can a trap that a program can switch off, or a
+        /// request from outside, take the next word (5109 sheet 5, SMP).
+        /// </summary>
+        public bool LastWordSampled;
 
         /// <summary>
         /// PSTAT - the 5018 "PREFETCH STATUS" register (A,XD,PSTAT = 725B,
@@ -648,8 +716,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
         public long AltModRequests;
 
         /// <summary>
-        /// Number of hardware trap forces taken (milestone 5): TrapOnOff armed +
-        /// a forcing S2 bit pending redirected the microprogram counter to the
+        /// Number of traps taken: the trap gate redirected the microprogram counter to the
         /// trap entry 000627B (which is <c>JMP 011022</c>, the micro-trap sorter).
         /// </summary>
         public long TrapForces;

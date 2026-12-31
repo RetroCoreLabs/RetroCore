@@ -192,14 +192,38 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
             // MWTR=0x100 (locked) | WRPV=0x400 | PQN=0x800 - and NO TSEF.
             Assert.That(((uint)m[MsgBase + 23] << 16) | m[MsgBase + 24], Is.EqualTo(0xD81u),
                 "hw 27-30 = DMSTS with WRPV (bit 10) set and TSEF (bit 6) CLEAR");
-            // TRAPINF = 3: bit 0 DMM pending + bit 1 the lock came from a WRITE (T2.1,
-            // 2026-09-19). Was 0x0108 while the engine left bit 1 out; the swapper reads
-            // message bit 9 (= TRAPINF bit 1) as "write fault".
-            Assert.That(m[MsgBase + 25], Is.EqualTo((ushort)0x0308),
-                "hw 31 = composed status = TRAPINF(3: DMM pending + write)<<8 | subtype 10B");
+            // TRAPINF = 47H (5109 sheet 6): bit 0, the word with the store has EOP (000011B), bit 1, a write, which the swapper reads
+            // as message bit 9; bits 2 and 6 are active low and rest on one.
+            Assert.That(m[MsgBase + 25], Is.EqualTo((ushort)0x4708),
+                "hw 31 = composed status = TRAPINF(47H: EOP, write, trace counts, no outside request)<<8 | subtype 10B");
 
             Assert.That(cpu.Regs.Dmm.LAddr, Is.EqualTo(StoreLa), "DLADDR latched the protect fault LA");
             Assert.That(cpu.Regs.S2, Is.Zero, "S2 clean at IDLE");
+        }
+
+        /// <summary>
+        /// A loop whose index is on a page that may only be read. The loops store the index after PRF,CEOPT, in the word with the PRF,WFIN
+        /// that moves P to the next instruction (002254B, 002323B). The refused store still belongs to the loop: the LOOP bit of
+        /// the trap information word sends the trap routine to saved P (011107B, 011103B).
+        /// </summary>
+        /// <param name="program">The loop; the index is at 2020H.</param>
+        [TestCase(new byte[] { 0xBF, 0xC4, 0x00, 0x00, 0x20, 0x20, 0x1F, 0x10, 0x00 }, Description = "W LOOPI that jumps")]
+        [TestCase(new byte[] { 0xBF, 0xC4, 0x00, 0x00, 0x20, 0x20, 0x02, 0x10, 0x00 }, Description = "W LOOPI that ends")]
+        [TestCase(new byte[] { 0xFD, 0x25, 0xC4, 0x00, 0x00, 0x20, 0x20, 0x02, 0x10, 0x00 }, Description = "W LOOPD that jumps")]
+        [TestCase(new byte[] { 0xFD, 0x1D, 0xC4, 0x00, 0x00, 0x20, 0x20, 0xD1, 0x10, 0x00 }, Description = "D LOOPI: stored in two words, the first before PRF,WFIN")]
+        public void LoopWithAReadOnlyIndex_TheTrapIsInTheLoop(byte[] program)
+        {
+            CpuND500UC cpu = ActivatedStart(program, writePermit: false,
+                out Nd3022Model nd3022, out ArrayMicroMemory mem);
+            mem.Write(LoadPhys, 4, 5);
+
+            RunToIdle(cpu);
+
+            ushort[] m = nd3022.Nd100Memory;
+            Assert.That(m[MsgBase + 14], Is.EqualTo((ushort)0x24), "44B, protect violation");
+            Assert.That(mem.Read(LoadPhys, 4), Is.EqualTo(5u), "the index is not stored");
+            Assert.That((((uint)m[MsgBase + 10] << 16) | m[MsgBase + 11], ((uint)m[MsgBase + 12] << 16) | m[MsgBase + 13]),
+                Is.EqualTo((ProgramBase, ProgramBase)), "where to start again, and P");
         }
 
         /// <summary>

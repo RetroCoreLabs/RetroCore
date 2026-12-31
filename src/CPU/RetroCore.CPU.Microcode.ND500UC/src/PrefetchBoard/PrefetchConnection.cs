@@ -108,6 +108,11 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
         /// </summary>
         public bool OperandInMemory => _unit.HasOperand && Selected.Memory;
 
+        /// <summary>
+        /// The first operand is a register (ROP, 5104 sheet 1). It chooses the half of the opcode map where the instruction starts.
+        /// </summary>
+        public bool StartsWithRegister => _unit.HasOperand && _unit.Operand.RegisterOperand;
+
         // Multiplexer 6A. While the descriptor of this operand is worked on it must be this operand that counts, or
         // W ADD2 with a register first and a descriptor after it could not read the descriptor (000565B). The
         // drawing has no gate for that; the control memory has steps of its own for descriptors. INFERRED.
@@ -207,10 +212,17 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
         public bool JumpWanted { get; private set; }
 
         /// <summary>
-        /// The microprogram of a jump has given PRF,CEOPT or PRF,CEOPF: the prefetch goes on with the next instruction, and
-        /// P is its address when PRF,WFIN has waited for it. The loops read P there (002253B, 002255B).
+        /// The microprogram of a jump has given PRF,CEOPT or PRF,CEOPF: the prefetch goes on with the next instruction.
         /// </summary>
         public bool JumpEnded { get; private set; }
+
+        /// <summary>
+        /// The instruction is a loop that has ended with PRF,CEOPT or PRF,CEOPF, so P has moved and the index is still to be stored: LOOP, bit 57 of
+        /// the control memory of the prefetch (5104 sheet 5). That memory has not been read out. That the bit is on in the step that moves P,
+        /// and not before, follows from the trap routine: it takes saved P for every data fault with this bit (011102B, 011107B), also
+        /// for one on a read, and a loop that meets a fault when it reads its index has to start again at P.
+        /// </summary>
+        public bool LoopEnded => Active && JumpEnded && _unit.Format.IsLoop;
 
         /// <summary>True when the result goes to a register, so that no memory request is made.</summary>
         public bool ResultGoesToRegister => !ResultToOperand || Selected.Register;
@@ -452,11 +464,6 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
             {
                 _engine.Mem.PresentDataAddress(_regs.Ea2);
             }
-            else if (Access != OperandAccess.Read)
-            {
-                // As in FetchOperand: a write fault must come before the word that ends the instruction.
-                ProbeForWriting(_regs.Ea2);
-            }
         }
 
         /// <summary>The number of bytes of a memory request with the type from the prefetch.</summary>
@@ -500,8 +507,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
 
             if (_unit.HasOperand && _unit.Operand.Type == OperandType.Bit && Access == OperandAccess.Write && _this.Memory)
             {
-                // Store bit, 001116B: the old byte, to change one bit of it. The page was checked for
-                // writing in the first step.
+                // Store bit, 001116B: the old byte, to change one bit of it.
                 Request(_this.Address, 1, DataIsAlternative);
                 if (_dataArrived)
                 {
@@ -554,6 +560,13 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
         public uint ReadBLeast()
         {
             OperandUnit operand = _unit.Operand;
+            if (Access == OperandAccess.Write)
+            {
+                // A store: the register named in the code, as in ReadB (000014B).
+                RequireRegister("ORB in a store");
+                return _regs.Al[_unit.Register];
+            }
+
             return operand.RegisterOperand ? _regs.Al[operand.RegisterNumber]
                 : operand.ConstantOperand ? _regs.Constant
                 : _regs.XblLatch;                       // the word before read it with MV,DTOXBL
@@ -691,36 +704,24 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
                     // A fault raises the memory trap; the instruction is then started again.
                     Request(address, BytesOf(_this.Type), DataIsAlternative);
                     break;
+                case OperandAccess.ReadWrite:
+                    Request(address, BytesOf(_this.Type), DataIsAlternative);
+                    break;
                 default:
-                    // The engine sees a write fault in the word that also ends the
-                    // instruction, too late to start it again, so the page is checked here.
-                    ProbeForWriting(address);
-                    if (Access == OperandAccess.ReadWrite)
-                    {
-                        Request(address, BytesOf(_this.Type), DataIsAlternative);
-                    }
-
+                    // The operand is only written, so the prefetch makes no request. The word that stores it meets the fault, and the
+                    // microprogram starts the instruction again at saved P (011103B).
                     break;
             }
         }
 
         private void Request(uint address, int bytes, bool alternative)
         {
+            _regs.PrefetchAskedForData = !_regs.Dmm.Locked;
             _dataArrived = _engine.Mem.ChannelRead(_regs.Dmm, address, bytes, out _data, alternative);
         }
 
         // The prefetch's own request for the data, and the default of the memory modus register (5109 sheet 2).
         private bool DataIsAlternative => _engine.Mem.DataAltDefault || _this.Alternative;
-
-        private void ProbeForWriting(uint address)
-        {
-            _engine.Mem.ProbeData(address, true, _this.Alternative);
-            if (OperandIsDouble)
-            {
-                // The least significant half may be on the next page.
-                _engine.Mem.ProbeData(address + 4, true, _this.Alternative);
-            }
-        }
 
         // ORB for an operand in memory is the data-in register, also when the microprogram has read something itself since the
         // operand came: the least half of a double (000003B), and the start of a string, which 004213B takes with B,DATA and
@@ -801,6 +802,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
 
         bool IOperandPorts.ReadAddressWord(uint address, out uint value)
         {
+            _regs.PrefetchAskedForData = !_regs.Dmm.Locked;
             return _engine.Mem.ChannelRead(_regs.Dmm, address, 4, out value, _engine.Mem.DataAltDefault);
         }
 

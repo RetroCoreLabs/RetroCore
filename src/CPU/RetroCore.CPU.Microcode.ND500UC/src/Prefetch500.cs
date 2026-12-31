@@ -148,53 +148,6 @@ namespace RetroCore.CPU.Microcode.ND500UC
         /// most half is next, 1 = the least half). Reset at every decode.</summary>
         private int _storePairDelivered;
 
-        /// <summary>
-        /// True from the moment an instruction is decoded until the next process
-        /// switch resets the decode state. Unlike <see cref="HasInstruction"/>
-        /// this SURVIVES a mid-body <c>PRF,CLEAR</c>: ENTT (011666B) and the
-        /// re-parse writers clear the prefetch while their body is still
-        /// running, and a page fault raised after that clear must still roll P
-        /// back to <see cref="InstructionStart"/> so the instruction restarts.
-        /// Found on cpu-stat (2026-09-05): ENTT's program copy faulted after its
-        /// own PRF,CLEAR, the rollback was skipped, and the process resumed at
-        /// the instruction AFTER ENTT with a half-built frame - the RETT wall.
-        /// Pinned by EnttFaultRestartTests.
-        /// </summary>
-        public bool BodyInFlight;
-
-        /// <summary>
-        /// Where an MM failure restarts the program: the start of the
-        /// instruction whose execution the fault interrupted. Equal to
-        /// <see cref="InstructionStart"/> for every ordinary decode. The ONE
-        /// exception is the local trap-handler dispatch (011626B
-        /// <c>PRF,START</c> -> 011630B <c>JMPMAP</c>, which decodes the
-        /// handler's ENTT): that path writes nothing into P (no <c>AD,PC</c>,
-        /// no 010460B/010461B), and ENTT's body only moves P at its very end
-        /// (011735B <c>AD,PC</c>), so on the hardware P still names the
-        /// ORIGINAL trapping instruction while ENTT builds its frame. A page
-        /// fault inside that build therefore restarts the trapping
-        /// instruction, which re-raises the trap and re-enters ENTT from the
-        /// top - the only order that works, because every process continue
-        /// runs 011370B <c>AM#37 := -1</c> and a restarted ENTT would then
-        /// take its instruction-sequence-error arm (000330B/011640B).
-        /// INFERRED from those three words plus the cpu-stat boot of
-        /// 2026-09-05, where restart-at-ENTT produced exactly that ISE.
-        /// Pinned by EnttFaultRestartTests.
-        /// </summary>
-        public uint FaultRestartStart;
-
-        /// <summary>
-        /// True once the current instruction has executed <c>AD,PC</c>, which is
-        /// the only microword operation that moves the hardware P during a
-        /// body (CALL 002344B, ENTT 011735B, the MOCALL writer 010527B, the
-        /// system ops' explicit +2). Until then the hardware P still names the
-        /// instruction start, whatever the prefetch has consumed, and a trap
-        /// forced from inside the body (000627B) must see THAT P - cpu-stat's
-        /// STO inside GETB otherwise records GETB+3 and RETT never retries GETB.
-        /// Cleared at every decode.
-        /// </summary>
-        public bool AdPcSeen;
-
         /// <summary>The decoded opcode (1-byte value, or full 0xFCxx-0xFFxx).</summary>
         public int Opcode;
 
@@ -212,29 +165,6 @@ namespace RetroCore.CPU.Microcode.ND500UC
         /// bytes worth dumping are the ones at the PREVIOUS address, not at P.
         /// </summary>
         public uint PreviousInstructionStart;
-
-        /// <summary>
-        /// The address a CALL re-parse resumed at (its anchor), or 0 when no
-        /// re-parse is in flight. The re-parse arm of <see cref="Start"/>
-        /// returns WITHOUT calling <c>Decode</c>, so it is the one PRF,START
-        /// path that leaves <see cref="InstructionStart"/> holding the last
-        /// decode's address - and that latch is NOT part of the per-process
-        /// context (SaveReparseState/RestoreReparseState carry the re-parse
-        /// fields, not the live decode), so across a context switch it belongs
-        /// to a DIFFERENT process. CpuND500UC's MM-failure rollback prefers
-        /// this latch so P cannot be rolled back into another process's code.
-        /// <para>MEASURED on the cpu-stat boot, the one rollback out of 300+
-        /// whose start did not match its own PRF,START:
-        /// <c>ROLLBACK P 0x08000951 -&gt; 0xF80000FF S2=0x100 CS=11401B
-        /// lastStartDp=0x08000951 prevStart=0x0800823F</c>. 0xF80000FF is
-        /// segment 31 - the previous process's monitor call. P landing there
-        /// with no CALL having run leaves AM#37 at -1 instead of the 0 that
-        /// 002346B <c>FZRO D,AM#37</c> writes, so the capability gate at
-        /// 002357B takes the ISE arm (002353B <c>S2 |= BM#3</c>) and SINTRAN
-        /// reports TRAP HANDLER MISSING. Same run: 88 gates preceded by a real
-        /// CALL passed, the 2 that were not took the ISE arm.</para>
-        /// </summary>
-        public uint ReparseResumeStart;
 
         // ── CROSS-PROCESS DECODE-STATE DETECTOR (2026-08-23) ────────────────
         // Decode() initialises 49 pieces of decode state; the CALL re-parse arm
@@ -742,11 +672,8 @@ namespace RetroCore.CPU.Microcode.ND500UC
         public void ResetDecodeStateForProcessSwitch()
         {
             HasInstruction = false;
-            BodyInFlight = false;
-            FaultRestartStart = 0;
             InstructionStart = 0;
             PreviousInstructionStart = 0;
-            ReparseResumeStart = 0;
             Opcode = 0;
             MapEntry = 0;
             MapRowGrade = default;
@@ -760,6 +687,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
 
             _decodeFault = false;
             _freshStart = false;
+            _operandsWait = false;
             _opCount = 0;
             _orbCursor = 0;
             _pcontIndex = 0;
@@ -1200,6 +1128,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
             // instruction start throughout execution. INFERRED item 83
             // (replacing the retired item-78 resync), pinned by the page-op
             // sequence tests + the CPGU/CWIP completion tests.
+            _operandsWait = false;
             HasInstruction = false;
             _branchArmed = false;
             _walkArmed = false;
@@ -1325,6 +1254,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
                         + $" anchor=0x{_reparseAnchor:X8}");
                 }
                 Board.Release();                    // the re-parsed CALL is on this unit
+                _operandsWait = false;
                 _reparseMode = true;
                 _reparsePcontStage = 0;
                 // 011400B = 0o11400 = 0x1300 is the I-walk CALL restart, whose
@@ -1337,7 +1267,6 @@ namespace RetroCore.CPU.Microcode.ND500UC
                 _branchArmed = false;
                 _freshStart = false;                // never EOPed in place
                 HasInstruction = true;
-                BodyInFlight = true;
                 _decodeFault = false;               // the re-dispatch must not stall
                 MapEntry = _reparseEntry;           // the CALL's own entry (stale map output)
                 MapRowGrade = _reparseGrade;
@@ -1398,8 +1327,8 @@ namespace RetroCore.CPU.Microcode.ND500UC
                 OperandDest = false;
                 _destFirst = false;
                 _registerFieldOrd = false;
-            _tableOperandLast = false;
-            _probeAddressOnly = false;
+                _tableOperandLast = false;
+                _probeAddressOnly = false;
                 _doubleXbl = false;
                 _ordPairIndex = 0;
                 OrTyp = 0;                          // TYP,W
@@ -1420,40 +1349,6 @@ namespace RetroCore.CPU.Microcode.ND500UC
                 _regs.P = _reparseAnchor;
                 _regs.NpcLatch = _reparseAnchor;
 
-                // ── THE RESUMED INSTRUCTION'S START (2026-08-23) ────────────
-                // This branch returns WITHOUT calling Decode, so it is the one
-                // path through PRF,START that leaves InstructionStart holding
-                // whatever the last decode set. That latch is NOT part of the
-                // per-process context (SaveReparseState/RestoreReparseState
-                // carry the re-parse fields, not the live decode), so after a
-                // context switch it belongs to a DIFFERENT process - and
-                // CpuND500UC's MM-failure rollback trusts it to roll P back.
-                //
-                // MEASURED on the cpu-stat boot, the one rollback out of 300+
-                // whose InstructionStart did not match its own PRF,START:
-                //   ROLLBACK P 0x08000951 -> 0xF80000FF S2=0x100 CS=11401B
-                //            lastStartDp=0x08000951 prevStart=0x0800823F
-                // 0xF80000FF is segment 31 - the PREVIOUS process's monitor
-                // call. P landing there with no CALL having run leaves AM#37
-                // at -1 instead of the 0 that 002346B `FZRO D,AM#37` writes,
-                // so the capability gate at 002357B takes the ISE arm
-                // (002353B `S2 |= BM#3`) and SINTRAN reports TRAP HANDLER
-                // MISSING. Measured the same run: 88 gates preceded by a real
-                // CALL passed, the 2 that were not took the ISE arm.
-                //
-                // The anchor IS the correct restart address for this path -
-                // 012337B `DP := AM#36` + 011400B `PRF,START` restarts the
-                // CALL there - so a fault during the re-parsed CALL must roll
-                // P back to the anchor, not to a stale instruction.
-                //
-                // Kept in its OWN latch rather than written into
-                // InstructionStart: that field is also the base for branch
-                // displacements (`_branchTarget = InstructionStart + d`) and
-                // the dispatch extent MarkDispatched records, so moving it to
-                // a mid-instruction anchor changes decode behaviour. TRIED
-                // that first and it traded TRAP HANDLER MISSING for an
-                // illegal decode at 0x0800410C. Only the rollback reads this.
-                ReparseResumeStart = _reparseAnchor;
                 return;
             }
             // ── T2.3 (2026-09-19): 002327B's PRF,START inside the instruction
@@ -1478,11 +1373,11 @@ namespace RetroCore.CPU.Microcode.ND500UC
             if (csAddress == SpareExitStartWord
                 && _regs.Dp >= _lastDispatchStart && _regs.Dp < _lastDispatchEnd)
             {
-                Decode(_lastDispatchEnd, csAddress);
+                Decode(_lastDispatchEnd, csAddress, true);
                 _freshStart = true;
                 return;
             }
-            Decode(_regs.Dp, csAddress);
+            Decode(_regs.Dp, csAddress, true);
             // A started-but-not-yet-dispatched instruction: the next PRF,EOP
             // completes it IN PLACE (see _freshStart).
             _freshStart = true;
@@ -1569,6 +1464,18 @@ namespace RetroCore.CPU.Microcode.ND500UC
         }
 
         /// <summary>
+        /// Counts an instruction that has ended. One whose last word met a data fault has not: the trap comes in the next word, and the
+        /// microprogram starts the instruction again.
+        /// </summary>
+        private void CountCompleted()
+        {
+            if ((_regs.S2 & (uint)S2TrapStatus.DataFailure) == 0)
+            {
+                InstructionsCompleted++;
+            }
+        }
+
+        /// <summary>
         /// PRF,EOP (and the completing half of CEOPT/CEOPF): end of operation.
         /// Advances to the next instruction - the armed branch target when a
         /// conditional end-of-operation took the branch, else the fall-through -
@@ -1636,15 +1543,16 @@ namespace RetroCore.CPU.Microcode.ND500UC
             {
                 _freshStart = false;
                 _branchArmed = false;
-                InstructionsCompleted++;
+                CountCompleted();
                 Decode(_lastDispatchEnd, csAddress);
                 return;
             }
             if (_freshStart)
             {
+                TakeStarted(clock: true, csAddress);
                 _freshStart = false;
                 _branchArmed = false;
-                InstructionsCompleted++;
+                CountCompleted();
                 return;
             }
             if (Board.JumpWanted)
@@ -1660,7 +1568,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
 
             uint next = _branchArmed && _branchTake ? _branchTarget : FallThrough;
             _branchArmed = false;
-            InstructionsCompleted++;
+            CountCompleted();
             Decode(next, csAddress);
         }
 
@@ -1682,15 +1590,17 @@ namespace RetroCore.CPU.Microcode.ND500UC
             {
                 return;                 // nothing decoded - nothing to step
             }
-            if (_freshStart && Board.Active)
-            {
-                // The first command after PRF,START takes the instruction, and Present then gives its first operand: 011401B with a map
-                // jump, and 010505B without one, where the trap routine reads a CALL again to find its arguments.
-                _freshStart = false;
-                return;
-            }
             if (_freshStart)
             {
+                TakeStarted(clock: false, csAddress);
+                if (Board.Active)
+                {
+                    // The first command after PRF,START takes the instruction, and Present then gives its first operand: 011401B with a
+                    // map jump, and 010505B without one, where the trap routine reads a CALL again to find its arguments.
+                    _freshStart = false;
+                    return;
+                }
+
                 // ── Milestone 10: the PCONT paired with a fresh PRF,START's
                 // dispatch (011401B `JMPMAP PRF,PCONT`) is a pipeline
                 // ALIGNMENT step - it consumes NO operand. Without this, the
@@ -1771,7 +1681,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
             {
                 end = _ops[_pcontIndex].End;
             }
-            _regs.P = end;
+            // P stays on the instruction (002341B reads it after a step and gets the CALL itself); only the next P moves.
             _regs.NpcLatch = end;
             _pcontIndex++;
             // PRF,PCONT is literally "next step in prefetch": it moves the
@@ -2057,6 +1967,15 @@ namespace RetroCore.CPU.Microcode.ND500UC
                 Board.EndWithBranch(conditionValue == branchIfTrue);
                 FallThrough = Board.Next;
                 _regs.NpcLatch = Board.Next;
+                if (Board.LoopEnded)
+                {
+                    // The prefetch clocks P itself for a loop (PCC, 5104 sheet 5). The microprogram shows it: a loop reads the next P before any
+                    // PRF,EOP (002253B, 002255B) and its last word leaves saved P alone (bit 142 in 002325B), where 000266B, the last
+                    // word of the other jumps, does not. The trap routine takes saved P for each store of the index (011107B), and the
+                    // first one of LOOP:D comes before the PRF,WFIN (002251B). So it is not the PRF,WFIN that moves P.
+                    _regs.ClockProgramCounter(Board.Next);
+                }
+
                 return;
             }
 
@@ -2065,15 +1984,28 @@ namespace RetroCore.CPU.Microcode.ND500UC
         }
 
         /// <summary>
-        /// PRF,WFIN: "wait for previous prefetch operation to be finished". After the end of a jump that operation is the
-        /// start of the next instruction, which loads P with its address.
+        /// PRF,WFIN: "wait for previous prefetch operation to be finished". Every operation of the prefetch is finished in the word that asks for it
+        /// here, so there is nothing to wait for.
         /// </summary>
         public void WaitFinished()
         {
-            if (Board.Active && Board.JumpEnded)
+        }
+
+        /// <summary>
+        /// The clock of P in a word with PRF,EOP that a trap has stopped. The trap stops the results of the word, but P stops only for a trap that can
+        /// be switched off and for a data fault on a write (PCINH, gate 12G, 5109 sheet 5). For the others P moves on, if the prefetch
+        /// has the next instruction, and the trap routine finds this one in saved P (011047B, 011072B).
+        /// </summary>
+        /// <param name="holdSavedP">Bit 142 of the stopped word.</param>
+        internal void ClockStoppedEndOfOperation(bool holdSavedP)
+        {
+            if ((!HasInstruction && !_freshStart) || _decodeFault || Board.JumpWanted)
             {
-                _regs.P = Board.Next;
+                return;
             }
+
+            _regs.HoldSavedP = holdSavedP;
+            _regs.ClockProgramCounter(_freshStart ? InstructionStart : _branchArmed && _branchTake ? _branchTarget : FallThrough);
         }
 
         /// <summary>
@@ -2898,7 +2830,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
         /// shape declares. Sets P to the instruction start (the ND-500 P register
         /// addresses the CURRENT instruction).
         /// </summary>
-        private void Decode(uint address, int csAddress)
+        private void Decode(uint address, int csAddress, bool start = false)
         {
             if (Memory == null)
             {
@@ -2910,61 +2842,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
             // overwriting it - see PreviousInstructionStart.
             PreviousInstructionStart = InstructionStart;
             InstructionStart = address;
-            BodyInFlight = true;                        // ends only at a process switch
-            AdPcSeen = false;
-            // The trap-handler dispatch (011626B) decodes ENTT without moving
-            // P, so the fault-restart point stays on the trapping instruction.
-            if (csAddress != 0x1396)
-            {
-                FaultRestartStart = address;
-                // SP, the hardware SAVED-P latch - see the KNOWN GAP note below, now closed.
-                _regs.Sp = address;
-            }
-            // A real decode supersedes any re-parse resume latch: from here on
-            // InstructionStart describes THIS prefetch run (see
-            // ReparseResumeStart).
-            ReparseResumeStart = 0;
             _decodeStateProcess = _currentProcess;      // detector only
-            // ── KNOWN GAP, deliberately left unmodelled: SP, the hardware
-            // SAVED-P latch (DETAILS at 011074B: `A,SP => SAVED P`). NO
-            // microword anywhere in CONT-STORE-10611 writes it - it is loaded
-            // by hardware - yet the microcode READS it in five places, every
-            // one a resume-address decision:
-            //   011074B  A,SP D,DP  -> the "P := DP" sub, i.e. resume AT SP
-            //   011103B / 011115B   A,SP D,AM#20  (twice the microcode loads P
-            //                       and then deliberately overwrites it with SP)
-            //   011121B  A,SP D,AM#21
-            //   012417B  A,SP B,AM#36 D,DP C,ALU  -> choose the CALL anchor or SP
-            // Regs.Sp is declared and read at A,SP but never written, so all
-            // five decisions see 0. That is certainly wrong.
-            //
-            // TRIED 2026-08-20 and REVERTED: `_regs.Sp = address;` here, i.e.
-            // latch at every macro decode. The argument was 012417B, which
-            // CHOOSES between SP and AM#36 - and since AM#36 is proven
-            // mid-instruction, SP should be the instruction BOUNDARY. The
-            // package suite stayed 268/0, but the boot was byte-for-byte
-            // unchanged (same ILLEGAL INSTRUCTION, trap 41B) because our fault
-            // path goes through 011076B, which reads P, not 011074B. Worse, the
-            // context trail then showed SP=0xF80000FF for long stretches - the
-            // segment-31 trampoline, latched from a decode that FAULTED, which
-            // real hardware would not save as "saved P".
-            //
-            // So the latch TIMING is unknown and no executed path tests it.
-            // Shipping it would be an unverified model that changes nothing
-            // observable. Left at 0 until a path actually consumes SP, or until
-            // the latch condition is read out of the hardware documentation.
-            //
-            // CLOSED 2026-09-19 (T2.1): a path now consumes it. With TRAPINF bit 1
-            // (DMM locked by a WRITE, Registers.TrapInf) the sorter's 011046 goes
-            // to 011102, and 011103 `A,SP D,AM#20` then 011104 `DP := AM#20`, JSR
-            // 010460 make SP the restart address. With SP left at 0, 11 package
-            // tests restarted a faulted store at P = 0 (illegal entry 000453, 41B).
-            // SP is latched here, at the same point and with the same ENTT
-            // exception (CS 011626B) as FaultRestartStart - the start of the
-            // instruction being executed. Measured: the package suite passes with
-            // the latch alone and with the latch plus the write bit. The earlier
-            // 0xF80000FF worry (a latch from a decode that faulted) is not
-            // answered by this; watch for it in the SINTRAN-lane runs.
             // P-WINDOW (2026-09-02): when armed, record only in-range instructions
             // (the loader's own, not the swapper's - see MacroTrailWindowLow).
             bool inWindow = MacroTrailWindowLow > MacroTrailWindowHigh
@@ -2985,12 +2863,21 @@ namespace RetroCore.CPU.Microcode.ND500UC
             {
                 _userTrail.Add($"{address:X8} B={_regs.B:X8} L={_regs.L:X8}");
             }
-            _regs.P = address;
+            if (start)
+            {
+                _regs.StartProgramCounter(address);
+            }
+            else
+            {
+                _regs.ClockProgramCounter(address);
+            }
+
             // NPC (the prefetch consumption pointer AD,PC transfers into P) tracks
             // P at every decode/PCONT step; AD,NPC overrides it with the
             // address-arithmetic output (the context-load pair 010460/010461).
             _regs.NpcLatch = address;
             _decodeFault = false;
+            _operandsWait = false;
             Board.Release();
             _reparseMode = false;                   // a real decode ends any re-parse (milestone 9)
 
@@ -3093,10 +2980,53 @@ namespace RetroCore.CPU.Microcode.ND500UC
             // the functional PendingCallArgAddresses). A new CallArgs decode
             // replaces it below.
 
+            if (start)
+            {
+                FallThrough = at;
+                ByteEnd = at;
+                HasInstruction = true;
+                _operandsAt = at;
+                _operandsWait = true;
+                return;
+            }
+
+            DecodeOnAUnit(in row, at, csAddress);
+        }
+
+        // PRF,START has read the operation code; the operands begin here and wait for the word that takes the instruction.
+        private uint _operandsAt;
+        private bool _operandsWait;
+
+        /// <summary>
+        /// The first PRF,PCONT or PRF,EOP after PRF,START takes the instruction, and the prefetch gets its operands then. So a data page
+        /// that is missing is met in that word and not before it: with PRF,EOP it has clocked P, and the microprogram starts the
+        /// new instruction again at P (011112B). A return (002546B, 002221B) has changed B and L by then and must not run again.
+        /// </summary>
+        private void TakeStarted(bool clock, int csAddress)
+        {
+            _regs.TakeStartedInstruction(clock);
+            if (_operandsWait)
+            {
+                _operandsWait = false;
+                DecodeOnAUnit(DispatchMap500.Lookup(Opcode), _operandsAt, csAddress);
+            }
+        }
+
+        /// <summary>Gives the instruction whose operation code is read to the unit that can run it.</summary>
+        /// <param name="row">The row of the operation code.</param>
+        /// <param name="at">The address after the operation code.</param>
+        /// <param name="csAddress">The microword that asks for it.</param>
+        private void DecodeOnAUnit(in MapRow row, uint at, int csAddress)
+        {
             // The new fetch unit takes the instruction whole, or not at all. The flags of the old
             // unit are cleared then, so that nothing in the engine acts on them.
-            if (Board.TryTake(address, opcode, out _decodeFault))
+            if (Board.TryTake(InstructionStart, Opcode, out _decodeFault))
             {
+                if (Board.StartsWithRegister)
+                {
+                    MapEntry = DispatchMap500.EntryForRegister(Opcode, in row);
+                }
+
                 StoreShape = false;
                 OperandDest = false;
                 _destFirst = false;
@@ -3123,6 +3053,15 @@ namespace RetroCore.CPU.Microcode.ND500UC
                 return;
             }
 
+            DecodeOperands(in row, at, csAddress);
+        }
+
+        /// <summary>Reads the operands and the displacement of the instruction, the way the row of its operation code says.</summary>
+        /// <param name="row">The row of the operation code.</param>
+        /// <param name="at">The address after the operation code.</param>
+        /// <param name="csAddress">The microword that asks for it.</param>
+        private void DecodeOperands(in MapRow row, uint at, int csAddress)
+        {
             switch (row.Shape)
             {
                 case OperandShape.None:

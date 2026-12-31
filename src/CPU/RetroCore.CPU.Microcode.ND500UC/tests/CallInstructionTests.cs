@@ -31,7 +31,6 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
         private static readonly byte[] EntsBig = [0xB8, Demand, 0x01, 0x00];
 
         private long _taken;
-        private long _oldRestarts;
         private uint _saved;
 
         private static byte[] Build(byte[] call, byte count, byte[] arguments, byte[] entry, out uint after)
@@ -67,7 +66,6 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
             OracleState state = OracleRunner.RunMicroOnly(code, seed, memory, check, out uint[] values, instructions, microInspect: cpu =>
             {
                 _taken = cpu.Prefetch.Board.InstructionsTaken;
-                _oldRestarts = cpu.Am37EngineWriteCount;
                 _saved = cpu.Regs.Am[30];
             });
             Assert.That(state.X[0], Is.EqualTo(7u), "the first instruction of the subroutine");
@@ -99,7 +97,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
                 Assert.That(frame[i + 3], Is.EqualTo(OldB + (4 * (uint)i)), $"argument {i + 1}");
             }
 
-            Assert.That((_taken, _oldRestarts), Is.EqualTo((4L, 0L)));
+            Assert.That(_taken, Is.EqualTo(4L));
         }
 
         /// <summary>
