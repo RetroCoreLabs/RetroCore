@@ -123,9 +123,11 @@ namespace RetroCore.Machines.Amiga
             {
                 FitIdePort(true);
                 ConnectFolderDrive();
+                if (board.Ricoh != null) ConnectRicohClock(board.Ricoh.Chip);
             }
             _timing = new AmigaBusTiming(DeviceScheduler!, board.Agnus, model);
-            _cpu.AttachAccessClock(new CpuAccessClock(DeviceScheduler!, _timing));
+            if (model.BoardChip == AmigaBoardChip.FatGary) ConnectAmiga4000Parts();
+            else _cpu.AttachAccessClock(new CpuAccessClock(DeviceScheduler!, _timing));
 
             InstallSlowRam(slowRamKilobytes);
             if (kickstart != null) InstallKickstart(kickstart);
@@ -170,6 +172,7 @@ namespace RetroCore.Machines.Amiga
             PowerOnScsi();
             PowerOnFastMemory();
             PowerOnProcessorCard();
+            _board.Gary?.PowerOn();
             PowerOnClock();
             base.ColdReset();
         }
@@ -183,7 +186,7 @@ namespace RetroCore.Machines.Amiga
         public void ConfigureFromArgs(string[] args)
         {
             if (args == null) return;
-            bool changed = _model.BoardChip == AmigaBoardChip.Gayle && TakeTrapdoorOptions(args);
+            bool changed = _model.BoardChip == AmigaBoardChip.Gayle ? TakeTrapdoorOptions(args) : _model.BoardChip == AmigaBoardChip.FatGary && TakeAmiga4000Options(args);
             for (int i = 0; i < args.Length; i++)
             {
                 if (args[i].StartsWith("--rom=", StringComparison.Ordinal))

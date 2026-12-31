@@ -3,10 +3,12 @@
 **First start:** [the machine's help](src/Help/Amiga/about.md) has the Kickstart ROM, floppies, hard disks. In the program:
 `machine.help amiga500`.
 
-Two machines, both PAL. They share everything but the processor, two of the three custom chips and the memory map.
+Three machines, all PAL. They share everything but the processor, two of the three custom chips and the memory map.
 
 - **Amiga 1200** (`amiga1200`): MC68EC020 at 14.18758 MHz, 2 MB chip memory, advanced chip set (Alice, Lisa, Paula),
   IDE port. See "Amiga 1200" below.
+- **Amiga 4000/030** (`amiga4000`): MC68EC030 at 25 MHz, 2 MB chip memory, 16 MB fast memory, the same chips as the
+  Amiga 1200, IDE port, battery clock. See "Amiga 4000/030" below.
 - **Amiga 500** (`amiga500`): described first.
 
 ## Amiga 500
@@ -104,3 +106,30 @@ program and starts from it.
 
 Kickstart 3.0 and 3.1 read an IDE disk by cylinder, head and sector. A disk image made elsewhere should be a
 multiple of 516,096 bytes (16 heads of 63 sectors); what is above that cannot be read.
+
+## Amiga 4000/030
+
+| Address | What |
+|---|---|
+| `$000000-$1FFFFF` | Chip memory; the ROM for as long as port A of CIA-A says so |
+| `$BF0000-$BFFFFF` | CIA-A and CIA-B |
+| `$C00000-$CFFFFF`, `$DF0000-$DFFFFF` | Chip registers |
+| `$DC0000-$DC7FFF` | Battery clock, a Ricoh RP5C01A |
+| `$DD2020`, `$DD3020` | IDE port and its interrupt flag |
+| `$DE0000-$DE7FFF` | Registers of Fat Gary and RAMSEY |
+| `$E80000-$EFFFFF` | Where a card in an expansion slot shows itself |
+| `$F80000-$FFFFFF` | Kickstart |
+| up to `$07FFFFFF` | Fast memory of the board, which grows down from there |
+
+Kickstart 3.0 (39.106), 3.1 (40.68 and 40.70) and 3.1.4 for the A4000 are known by their checksum. The usual file is
+`kick-a4000.rom`. The Kickstart of the A1200 is another one. The options are `--rom`, `--floppy-drives`, `--keyboard` and:
+
+- `--cpu=68ec030` or `68030`: the machine was sold with a 68EC030, which has no MMU. `68030` puts in the processor with its
+  MMU, at the same 25 MHz.
+- `--fastram=0`, `1024`, `2048`, `4096`, `8192` or `16384` KB. 16 MB is the most the board takes, and the usual size here.
+
+A folder of the host can be a disk, as on the Amiga 1200.
+
+Not there: high density floppies (the drive reads 880 KB disks), Zorro III cards, and the socket for a 68882. The burst and
+page modes of RAMSEY are not counted: each long from the fast memory takes the five clocks of its plain cycle. How long
+the processor waits for the chip memory and the ROM is an assumption. No source for it was found.

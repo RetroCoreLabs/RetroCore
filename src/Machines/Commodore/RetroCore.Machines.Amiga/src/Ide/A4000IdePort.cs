@@ -13,7 +13,7 @@ namespace RetroCore.Machines.Amiga.Ide
 {
     // The IDE port of the A4000: the same cable as Gayle's, one interrupt flag and no enable register
     // (amiga-internals, components/hard-disk-ide.md, "Interrupt: Amiga 4000").
-    internal sealed class A4000IdePort : IWordBusDevice
+    internal sealed class A4000IdePort : IAmigaIdePort
     {
         private const uint First = 0xDD2000;
         private const uint Last = 0xDDFFFF;

@@ -37,10 +37,12 @@ namespace RetroCore.Machines.Amiga.Board
         public readonly DeniseBase Denise;
         public readonly AmigaRegisterBus Registers;
         public readonly AmigaCiaDecoder Cias;
-        public readonly GayleIdePort Ide;
+        public readonly IAmigaIdePort Ide;
         public readonly AutoconfigChain Expansion = new AutoconfigChain();
-        public readonly BatteryClock Clock = new BatteryClock();
-        public readonly EmptyAddresses Empty = new EmptyAddresses();
+        public readonly OkiBatteryClock Clock = new OkiBatteryClock();
+        public readonly RicohBatteryClock? Ricoh;
+        public readonly FatGaryRegisters? Gary;
+        public readonly EmptyAddresses Empty;
         public readonly SystemBus.SystemBus Bus;
 
         public byte[] ChipRam { get; private set; }
@@ -63,15 +65,22 @@ namespace RetroCore.Machines.Amiga.Board
 
             IAmigaRegisterTarget[] chips = { Agnus, Denise, Paula };
             bool isGayle = model.BoardChip == AmigaBoardChip.Gayle;
-            Registers = isGayle
-                ? new AmigaRegisterBus(chips, (0xDF0000, 0xDFFFFF))
+            bool isFatGary = model.BoardChip == AmigaBoardChip.FatGary;
+            if (isFatGary)
+            {
+                Gary = new FatGaryRegisters();
+                Ricoh = new RicohBatteryClock();
+            }
+            Empty = new EmptyAddresses { Gary = Gary };
+            Registers = isGayle ? new AmigaRegisterBus(chips, (0xDF0000, 0xDFFFFF))
+                : isFatGary ? new AmigaRegisterBus(chips, (0xDF0000, 0xDFFFFF), (0xC00000, 0xCFFFFF))
                 // $DE0000-$DFFFFF always; $C00000-$D7FFFF where no slow memory lies in front of it (the
                 // board logic selects the registers there; Kickstart uses that to find the memory).
                 : new AmigaRegisterBus(chips, (0xDE0000, 0xDFFFFF), (0xC00000, 0xD7FFFF));
-            Cias = new AmigaCiaDecoder(CiaA, CiaB, isGayle ? 0xBF0000u : 0xA00000u);
-            Ide = new GayleIdePort(new AtaBus(), isGayle ? GayleIdePort.AaGayle : GayleIdePort.Gayle);
-            Bus = isGayle ? Amiga1200Map() : Amiga500Map();
-            Bus.SetAddressBusMask(24);
+            Cias = new AmigaCiaDecoder(CiaA, CiaB, isGayle || isFatGary ? 0xBF0000u : 0xA00000u);
+            Ide = isFatGary ? new A4000IdePort(new AtaBus()) : new GayleIdePort(new AtaBus(), isGayle ? GayleIdePort.AaGayle : GayleIdePort.Gayle);
+            Bus = isGayle ? Amiga1200Map() : isFatGary ? Amiga4000Map() : Amiga500Map();
+            Bus.SetAddressBusMask(isFatGary ? 32 : 24);
         }
 
         // Other chip memory for the Amiga 1200, one block from address 0. The machine must be reset afterwards.
@@ -82,6 +91,25 @@ namespace RetroCore.Machines.Amiga.Board
             Bus.RemoveFastMemory(0);
             Bus.InstallFastMemory(0, (uint)bytes - 1, ChipRam, false, "Chip RAM");
             Empty.ChipRamEnd = (uint)bytes;
+        }
+
+        // amiga-internals, machines/a4000/index.md. The machine adds the fast memory of the board.
+        private SystemBus.SystemBus Amiga4000Map()
+        {
+            return new MachineBuilder()
+                .WithCpuType(CpuArchitecture.MC68000)
+                .Memory()
+                    .ROM(0x000000, 0x1FFFFF, RomOverlay).LoadArrayAsOverlay(RomAtZero, enabledAtBoot: true, dropsWrites: true)
+                    .Ram(0x000000, 0x1FFFFF, ChipRam, "Chip RAM")
+                    .Device(Cias, "CIA-A and CIA-B")                                            // $BF0000-$BFFFFF
+                    .Device(Ricoh!, "Battery clock")                                           // $DC0000-$DC7FFF, odd bytes
+                    .Device(Ide, "IDE port")                                                   // $DD2000-$DDFFFF
+                    .Device(Gary!, "Fat Gary and RAMSEY")                                       // $DE0000-$DE7FFF
+                    .Device(Registers, "Custom chip registers")                                 // $C00000-$CFFFFF and $DF0000-$DFFFFF
+                    .Device(Expansion, "Expansion slots")                                       // $E80000-$EFFFFF, and where Kickstart puts a card
+                    .Device(Empty, "Nothing")                                                   // what is left from $200000 up; must be the last device
+                    .ROM(0xF80000, 0xFFFFFF, "Kickstart").LoadArray(Rom)
+                .Build();
         }
 
         private SystemBus.SystemBus Amiga500Map()

@@ -1,0 +1,81 @@
+//
+// SPDX-License-Identifier: MIT
+// Copyright (c) 1985-2026 Ronny Hansen
+// RetroCore Labs — https://github.com/RetroCoreLabs
+// RetroCore -- Emulating yesterday's technology with today's code
+//
+
+using System.Diagnostics;
+using System.IO;
+using NUnit.Framework;
+using RetroCore.Testing;
+
+namespace RetroCore.Machines.Amiga.Tests
+{
+    /// <summary>
+    /// The Amiga 4000/030 with its real Kickstart ROMs. Needs the files that <see cref="Amiga500WorkbenchTests"/> needs.
+    /// </summary>
+    [TestFixture]
+    [Explicit("Starts Workbench from a real disk, for minutes of emulated time.")]
+    public class Amiga4000WorkbenchTests
+    {
+        private static Amiga4000Machine Machine(string kickstart) =>
+            new Amiga4000Machine(Amiga500KickstartPictureTests.Kickstart(kickstart, typeof(Amiga4000Machine)));
+
+        /// <summary>
+        /// Red is a colour of the check mark, and nothing before the picture uses it.
+        /// </summary>
+        [TestCase("3.0")]
+        [TestCase("3.1")]
+        [TestCase("3.1-40.70")]
+        public void InsertDiskPicture(string kickstart)
+        {
+            Amiga4000Machine machine = Machine(kickstart);
+            for (int second = 1; second <= 10; second++) TestRom.RunClocks(machine, (long)machine.CpuClockHz);
+            OsTestReport.Current!.SaveScreen(machine.Display, "after 10 seconds");
+            TestContext.Out.WriteLine($"PC {machine.Processor.State.PC:X8}, RAMSEY control {machine.Bus.ReadMemory(0xDE0003):X2}, "
+                + $"Fat Gary {machine.Bus.ReadMemory(0xDE0000):X2} {machine.Bus.ReadMemory(0xDE0001):X2} {machine.Bus.ReadMemory(0xDE0002):X2}");
+            Assert.That(Amiga500KickstartPictureTests.CountDots(machine, 0xFFFF0000u), Is.GreaterThan(200));
+        }
+
+        /// <summary>
+        /// Workbench starts from a floppy, with either processor, and Kickstart finds all memory of the board.
+        /// </summary>
+        [TestCase("3.0", Amiga1200WorkbenchTests.Workbench30, "68ec030", 16384)]
+        [TestCase("3.1", Amiga1200WorkbenchTests.Workbench31, "68ec030", 16384)]
+        [TestCase("3.1", Amiga1200WorkbenchTests.Workbench31, "68030", 4096)]
+        [TestCase("3.1", Amiga1200WorkbenchTests.Workbench31, "68ec030", 0)]
+        public void WorkbenchStarts(string kickstart, string disk, string processor, int kilobytes)
+        {
+            Amiga4000Machine machine = Machine(kickstart);
+            machine.ConfigureFromArgs(new[] { "--cpu=" + processor, "--fastram=" + kilobytes });
+            Amiga500WorkbenchTests.InsertDisk(machine, disk);
+            Stopwatch watch = Stopwatch.StartNew();
+            long clocks = machine.Cpu.TotalCycles;
+            Amiga500WorkbenchTests.RunUntilTheDrivesRest(machine, 120);
+            TestContext.Out.WriteLine($"{(machine.Cpu.TotalCycles - clocks) / watch.Elapsed.TotalSeconds / 1e6:F0} of 25 MHz");
+            AssertWorkbench(machine, "Workbench with a " + processor + " and " + kilobytes + " KB of fast memory");
+            Assert.That(KickstartMemory.FastBytes(machine, out _), Is.EqualTo((uint)kilobytes * 1024));
+        }
+
+        /// <summary>
+        /// Workbench starts from a hard disk on the IDE port, with no floppy in the drive.
+        /// </summary>
+        [Test]
+        public void Workbench31_StartsFromTheIdeDisk()
+        {
+            Amiga4000Machine machine = Machine("3.1");
+            byte[] disk = TestHardDisk.OfWholeCylinders(File.ReadAllBytes(Amiga500WorkbenchTests.DiskPath(Amiga1200WorkbenchTests.Workbench31)));
+            Assert.That(machine.Storage.Mount("ide", 0, new MemoryStream(disk), "test.hdf", readOnly: false), Is.True);
+            TestRom.RunClocks(machine, 40 * (long)machine.CpuClockHz);
+            AssertWorkbench(machine, "after 40 seconds");
+        }
+
+        private static void AssertWorkbench(Amiga4000Machine machine, string title)
+        {
+            OsTestReport.Current!.SaveScreen(machine.Display, title);
+            Assert.That(Amiga500WorkbenchTests.OtherDots(machine, Amiga500WorkbenchTests.s_iconsInWindow), Is.GreaterThan(1000), "pictures of the disks");
+            Assert.That(Amiga500WorkbenchTests.OtherDots(machine, Amiga500WorkbenchTests.s_restOfWindow), Is.Zero, "no command window, requester or Guru");
+        }
+    }
+}

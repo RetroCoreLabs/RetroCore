@@ -41,12 +41,28 @@ namespace RetroCore.Machines.Amiga.Board
             Keyboard = AmigaKeyboardModel.A1200,
         };
 
+        // The advanced chip set around a 68030 with a crystal of its own and all 32 address lines.
+        public static readonly AmigaModel A4000 = new AmigaModel
+        {
+            Processor = CpuLevel.M68030,
+            ProcessorHz = A4000Clock.ProcessorHz,
+            ClocksPerColorClock = 4,
+            ChipRamBytes = 2048 * Kilobyte,
+            HasAgaChips = true,
+            BoardChip = AmigaBoardChip.FatGary,
+            InsideDriveHasIdentity = true,
+            Keyboard = AmigaKeyboardModel.A4000,
+        };
+
         public CpuLevel Processor { get; private init; }
+
+        // 0 when the processor runs on the clock of the board.
+        public int ProcessorHz { get; private init; }
 
         // 0 for the address lines that the processor always has.
         public uint AddressMask { get; private init; }
 
-        // Processor clocks in a colour clock. A colour clock is the crystal of 28.37516 MHz divided by 8.
+        // Clocks of the board in a colour clock, which are the processor's too when it has no crystal of its own. A colour clock is the crystal of 28.37516 MHz divided by 8.
         public int ClocksPerColorClock { get; private init; }
 
         public int ChipRamBytes { get; private init; }

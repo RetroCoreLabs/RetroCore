@@ -15,5 +15,8 @@ namespace RetroCore.Machines.Amiga.Board
 
         // Amiga 1200: with an IDE port. It takes the ROM away from address 0 at the first write to CIA-A.
         Gayle,
+
+        // Amiga 4000, with RAMSEY for the fast memory of the board.
+        FatGary,
     }
 }
