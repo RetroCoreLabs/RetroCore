@@ -82,7 +82,7 @@ line at the top. Close the first window, or mount the disk read-only in the seco
 
 Kickstart 3.0, 3.1 and 3.1.4 for the A1200 are known by their checksum, under any file name: `--rom=3.0`. With no
 choice the machine takes `kick-a1200.rom`, and without that file the first of 3.1, 3.0, 3.1.4 in the folder. The options
-are `--rom`, `--chipram`, `--fastram`, `--cpucard`, `--floppy-drives` and `--keyboard`. The IDE port is always there, and there is no battery clock.
+are `--rom`, `--chipram`, `--fastram`, `--cpucard`, `--fpu`, `--floppy-drives` and `--keyboard`. The IDE port is always there, and there is no battery clock.
 
 ### Processor card
 
@@ -94,7 +94,8 @@ takes the place of `--fastram`; the two together are refused.
 - Its memory lies round `$48000000`, half below and half above: 128 MB is `$44000000-$4BFFFFFF`.
 - Hold the key `2` while the machine starts to switch the card off, for old programs. The 68EC020 then runs, without the
   card's memory. Power off brings the card back, and so do Ctrl and both Amiga keys held for more than 10 seconds.
-- Not there: the socket for a 68882, the battery clock and the SCSI kit.
+- `--fpu=68882` puts a floating point chip in the socket of the card, which was sold empty.
+- Not there: the battery clock and the SCSI kit.
 - How long the card waits for the main board and for its own memory is an assumption. No source for it was found.
 
 A folder of the host can be a disk (`PC0:`): `machine.mount folder <path>`, then a reset. Archives (`.lha`, `.lzh`) in it are
@@ -145,10 +146,11 @@ Kickstart 3.0 (39.106), 3.1 (40.68 and 40.70) and 3.1.4 for the A4000 are known 
 
 - `--cpu=68ec030` or `68030`: the machine was sold with a 68EC030, which has no MMU. `68030` puts in the processor with its
   MMU, at the same 25 MHz.
+- `--fpu=none` or `68882`: the floating point chip in the socket beside the processor. The socket was empty in the shop.
 - `--fastram=0`, `1024`, `2048`, `4096`, `8192` or `16384` KB. 16 MB is the most the board takes, and the usual size here.
 
 A folder of the host can be a disk, and the [screen modes](#screen-modes) are the same, as on the Amiga 1200.
 
-Not there: high density floppies (the drive reads 880 KB disks), Zorro III cards, and the socket for a 68882. The burst and
+Not there: high density floppies (the drive reads 880 KB disks) and Zorro III cards. The burst and
 page modes of RAMSEY are not counted: each long from the fast memory takes the five clocks of its plain cycle. How long
 the processor waits for the chip memory and the ROM is an assumption. No source for it was found.

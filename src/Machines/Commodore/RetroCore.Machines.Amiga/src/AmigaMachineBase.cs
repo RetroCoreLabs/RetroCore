@@ -325,6 +325,7 @@ namespace RetroCore.Machines.Amiga
             ResetSound();
             ResetExpansion();
             ResetIde();
+            ResetFloatingPoint();
             _romAtZero = false;
             SetRomAtZero(true);
             WaitForKickstartsMemoryList();

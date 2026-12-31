@@ -202,6 +202,21 @@ namespace RetroCore.Machines.Amiga.Tests
             Assert.That(machine.Expansion.IsMappedAddress(0xE80000), Is.True, "the memory card");
         }
 
+        [Test]
+        public void The68882_SitsOnTheCard_AndLeavesWithIt()
+        {
+            Amiga1200Machine machine = WithCard(8, TestRom.With(Amiga4000BoardTests.s_sixThroughFloatingPoint));
+            machine.Run(3);
+            Assert.That(machine.Processor.State.D0, Is.Zero, "an empty socket");
+            machine.ConfigureFromArgs(new[] { "--fpu=68882" });
+            machine.Run(3);
+            Assert.That(machine.Processor.State.D0, Is.EqualTo(6u));
+            machine.ConfigureFromArgs(new[] { "--cpucard=none" });
+            machine.Run(3);
+            Assert.That(machine.Processor.State.D0, Is.Zero, "the card is out");
+        }
+
+        [TestCase("--fpu=68882")]
         [TestCase("--cpucard=blizzard1230-3")]
         [TestCase("--cpucard=on")]
         [TestCase("--cpucard=blizzard1230-8", "--fastram=1024")]

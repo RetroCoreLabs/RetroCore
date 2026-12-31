@@ -35,6 +35,7 @@ namespace RetroCore.Machines.Amiga
         {
             bool hasMmu = _cpu.HasMmu;
             int kilobytes = _boardMemory.Length / 1024;
+            bool hasFloatingPoint = _hasFloatingPoint;
             bool found = false;
             for (int i = 0; i < args.Length; i++)
             {
@@ -54,9 +55,11 @@ namespace RetroCore.Machines.Amiga
                     kilobytes = int.Parse(size, CultureInfo.InvariantCulture);
                     found = true;
                 }
+                else found |= ReadFloatingPointOption(args[i], ref hasFloatingPoint);
             }
             if (!found) return false;
             FitMmu(hasMmu);
+            _hasFloatingPoint = hasFloatingPoint;
             if (kilobytes != _boardMemory.Length / 1024) FitBoardMemory(kilobytes);
             return true;
         }
