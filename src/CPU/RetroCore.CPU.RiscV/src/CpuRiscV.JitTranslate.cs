@@ -125,13 +125,17 @@ namespace RetroCore.CPU.RiscV
             // Heads: the start, every in-block jump target, every instruction after a branch or jump.
             bool[] head = new bool[n + 1];
             head[0] = true;
+            // The heads a branch or jump further on in the block goes back to.
+            bool[] loop = new bool[n + 1];
             for (int i = 0; i < n; i++)
             {
                 if (JitInSegment(kinds[i])) continue;
                 head[i + 1] = true;
                 if (kinds[i] == JitIndirect) continue;
                 int target = JitTargetIndex(pc, at, index, n, bytes, i, words[i]);
-                if (target >= 0) head[target] = true;
+                if (target < 0) continue;
+                head[target] = true;
+                if (target <= i) loop[target] = true;
             }
 
             X64Block block = new X64Block(s_jitPc, _jitBlocks, context, space, _jitAssembler!);
@@ -143,6 +147,7 @@ namespace RetroCore.CPU.RiscV
             // An exit to a fixed PC is a patch site: once the block there has code, ChainJitBlocks
             // writes a direct jump to its chain entry over the site (PatchJitExit).
             block.UseExitSites(s_jitExitSite);
+            block.UseLeaveByte(s_jitStop);
             _jitMade = block;
             block.Begin();
             int segmentLast = 0;
@@ -153,7 +158,7 @@ namespace RetroCore.CPU.RiscV
                 {
                     int end = i;
                     while (JitInSegment(kinds[end]) && end + 1 < n && !head[end + 1]) end++;
-                    block.Head(ref labels[i], ipc, end - i + 1);
+                    block.Head(ref labels[i], ipc, end - i + 1, loop[i]);
                     segmentLast = end;
                     if (i == 0) firstSegment = end + 1;
                 }
@@ -212,7 +217,7 @@ namespace RetroCore.CPU.RiscV
         // and the hart's own stop cannot change inside generated code (an instruction that could
         // ends the block before it). What can change is the code at target, by a store or a
         // device, so the chain entry compares the target block's guest bytes in the page as
-        // FindJitBlock would; and the debugger's stop, which another thread may set, so the chain
+        // FindJitBlock would; and whether somebody watches, which another thread may change, so the chain
         // entry checks JitStop. The lookup checks PC, mode and the address-space word (0: SATP is
         // not in the key), as FindJitBlock does.
         //

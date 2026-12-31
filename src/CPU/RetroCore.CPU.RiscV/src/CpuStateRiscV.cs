@@ -184,9 +184,10 @@ namespace RetroCore.CPU.RiscV
         public int JitExitSite;
 
         /// <summary>
-        /// Not 0 while the CPU is stopped for the debugger (CpuBase.StopMode is not NONE): then
-        /// generated code makes no jump into another block, as the hart's own loop between
-        /// blocks makes no further call.
+        /// Not 0 while generated code must not run: the CPU is stopped for the debugger, or somebody
+        /// watches its instructions, its data or the bus. Any thread may set it. Generated code
+        /// reads it where one block goes on into another and at the start of each loop in a block,
+        /// and leaves; the hart reads it before each call.
         /// </summary>
         public byte JitStop;
 

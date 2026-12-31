@@ -8,6 +8,11 @@
 namespace RetroCore.SystemBus
 {
     /// <summary>
+    /// Tells that a <see cref="DirectMemoryWindow"/> was opened or closed.
+    /// </summary>
+    public delegate void DirectMemoryWindowChangedHandler();
+
+    /// <summary>
     /// One RAM range of a <see cref="SystemBus"/> that a CPU may read and write straight in its
     /// array, for as long as that moves the same bytes as going through the bus and nothing
     /// else would have seen the access.
@@ -47,6 +52,20 @@ namespace RetroCore.SystemBus
         /// is not.
         /// </summary>
         public byte[]? Data;
+
+        /// <summary>
+        /// Raised after the bus has opened or closed the window, on the thread that made it do so. A CPU that is
+        /// using the array stops doing it.
+        /// </summary>
+        public event DirectMemoryWindowChangedHandler? Changed;
+
+        // The bus opens the window with the range's array and closes it with null.
+        internal void SetData(byte[]? data)
+        {
+            if (ReferenceEquals(Data, data)) return;
+            Data = data;
+            Changed?.Invoke();
+        }
 
         /// <summary>
         /// Makes a closed window on one RAM range; the bus opens it.

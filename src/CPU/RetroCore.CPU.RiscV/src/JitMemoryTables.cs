@@ -147,16 +147,19 @@ namespace RetroCore.CPU.RiscV
         /// <param name="s">
         /// The hart.
         /// </param>
+        /// <param name="ram">
+        /// The RAM array the caller uses.
+        /// </param>
+        /// <param name="ramStart">
+        /// The address of its first byte.
+        /// </param>
         /// <returns>
         /// True when entries may be written now: no load or store trigger is armed.
         /// </returns>
-        public bool Current(ref CpuStateRiscV s)
+        public bool Current(ref CpuStateRiscV s, byte[] ram, uint ramStart)
         {
             CSRFile csrs = s.Csrs;
             byte triggers = (byte)(csrs.TriggerArm & (CSRFile.MCONTROL_LOAD | CSRFile.MCONTROL_STORE));
-            DirectMemoryWindow? window = s.DirectRam;
-            byte[]? ram = window?.Data;
-            uint ramStart = window != null ? window.Start : 0u;
             if (csrs.Satp != _satp || triggers != _triggers || !ReferenceEquals(ram, _ram) || ramStart != _ramStart)
             {
                 ForgetAll();
@@ -296,13 +299,16 @@ namespace RetroCore.CPU.RiscV
             JitPageTable table = Table(ModeIndex((s.Csrs.Mstatus & ModeBits) | s.PrivMode), kind);
             DirectMemoryWindow? held = s.DirectRam;
             if (held != null && table.TryFind(vaddr >> PageShift, out ulong have) && have == (ulong)(((address >> PageShift) << PageShift) - held.Start)) return;
-            if (!Current(ref s)) return;
+            // Taken once: a debugger that starts to watch may close the window at any moment. No array means that
+            // somebody watches, and then no generated code runs that could use the entry.
+            byte[]? ram = held?.Data;
+            if (ram == null) return;
+            uint ramStart = held!.Start;
+            if (!Current(ref s, ram, ramStart)) return;
             CSRFile csrs = s.Csrs;
             uint page = address >> PageShift;
             if ((priv != CpuStateRiscV.PRIV_M || csrs.PmpLocksMachine) && !csrs.PmpPageAllows(page, priv, permission)) return;
-            DirectMemoryWindow window = s.DirectRam!;
-            byte[] ram = window.Data!;
-            uint at = (page << PageShift) - window.Start;
+            uint at = (page << PageShift) - ramStart;
             if (ram.Length < PageBytes || at > (uint)(ram.Length - PageBytes)) return;
             table.Fill(vaddr >> PageShift, at);
         }

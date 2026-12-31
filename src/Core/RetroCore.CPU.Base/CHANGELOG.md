@@ -7,6 +7,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 ## [0.1.0] - Unreleased
 
 ### Added
+- `CpuBase.GeneratedCodeProblem`: why a CPU runs without generated code although it was switched on. The hosts show it.
+- `CpuBase.WatchersChanged`: called when breakpoints, watches or a trace come or go.
 - Break points on a physical address and for one program: `CpuBase.PhysicalFetchAddressMask`,
   `TryTranslateFetchForDebugger`, `DebuggerProgramKinds` and `TryGetDebuggerProgram`. A CPU with address translation
   overrides them. They are asked only while such a break point is set.

@@ -390,6 +390,24 @@ namespace RetroCore.CPU.Base
         }
 
         /// <summary>
+        /// Gets one line that tells the user why the CPU runs without generated code although it was switched on, or
+        /// null. The hosts show it when a machine starts.
+        /// </summary>
+        public string? GeneratedCodeProblem { get; private set; }
+
+        /// <summary>
+        /// Keeps <see cref="GeneratedCodeProblem"/> and writes it to the log.
+        /// </summary>
+        /// <param name="problem">
+        /// The line, or null when generated code is there or not wanted.
+        /// </param>
+        protected void SetGeneratedCodeProblem(string? problem)
+        {
+            GeneratedCodeProblem = problem;
+            if (problem != null) RetroCore.Common.Logger.Log(problem, RetroCore.Common.Logger.LogLevel.Warning);
+        }
+
+        /// <summary>
         /// True when something outside the CPU looks at every instruction: breakpoints, a register
         /// watch, a trace, a client that wants the recent addresses, or the first instruction after a
         /// breakpoint stop. While it is false a CPU can leave out
@@ -865,6 +883,18 @@ namespace RetroCore.CPU.Base
                 }
                 _watchers = watchers;
             }
+            WatchersChanged();
+        }
+
+        /// <summary>
+        /// Called after what has to be done before each instruction (<see cref="IsObserved"/>) was worked out anew.
+        /// A CPU that runs generated code tells it to leave.
+        /// </summary>
+        /// <remarks>
+        /// May be called from any thread while the CPU runs, and by the constructor of this class.
+        /// </remarks>
+        protected virtual void WatchersChanged()
+        {
         }
 
         /// <summary>

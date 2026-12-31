@@ -722,6 +722,23 @@ namespace RetroCore.Hosting.Machines.Tests
         }
 
         /// <summary>
+        /// A setup asks for generated code and the computer cannot run it: the machine starts and one line says
+        /// so.
+        /// </summary>
+        [Test]
+        public void A_computer_that_cannot_run_generated_code_is_said_in_one_line()
+        {
+            MakeSetup("NoCode", "9", null, new byte[4]);
+            InUse("NoCode");
+            Stack s = Build();
+
+            s.Boot.Dispatcher.InvokeText("machine.start " + BoardId, s.Boot.Context);
+
+            Assert.That(s.Boot.Session.Current, Is.TypeOf<DiskTestMachine>());
+            Assert.That(s.Settings.LastNotes, Is.EqualTo(new[] { DiskTestMachine.NoGeneratedCode }));
+        }
+
+        /// <summary>
         /// A saved setup with a line for an option the machine no longer has: the machine starts, the log
         /// has one line, the disk and the network are there, and the setup's file is not touched.
         /// </summary>
@@ -1186,6 +1203,7 @@ namespace RetroCore.Hosting.Machines.Tests
         public void ConfigureFromArgs(string[] args)
         {
             Args.AddRange(args);
+            if (Array.IndexOf(args, "--memory=9") >= 0) ((IdleCpu)Cpu).GetNoCodeMemory(new string(NoGeneratedCode));
             if (HostNetworkOptions.TryReadAll(args, out string net, out string device)) Ethernet.ApplyHostNetworking(net, device);
             PortForwardOptions.Apply(Ethernet, args);
         }
@@ -1211,6 +1229,20 @@ namespace RetroCore.Hosting.Machines.Tests
         private sealed class IdleCpu : RetroCore.CPU.Base.CpuBase
         {
             public IdleCpu(RetroCore.Abstractions.ISystemBus bus) : base(bus) { }
+
+            /// <summary>
+            /// Acts like a CPU on a computer that gives no memory for generated code.
+            /// </summary>
+            /// <param name="problem">
+            /// The line it gives.
+            /// </param>
+            public void GetNoCodeMemory(string problem) => SetGeneratedCodeProblem(problem);
         }
+
+        /// <summary>
+        /// The line the CPU gives when it is started with <c>--memory=9</c>, as one does for <c>--jit=true</c> on a computer
+        /// that cannot run generated code.
+        /// </summary>
+        public const string NoGeneratedCode = "TEST: this computer cannot run generated code (test). The machine runs without it, only slower.";
     }
 }

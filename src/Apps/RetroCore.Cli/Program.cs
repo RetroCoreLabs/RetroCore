@@ -646,6 +646,8 @@ if (autoMachineId != null)
         if (machineSwitches.Length > 0
             && boot.Session.Current is RetroCore.Machines.Base.IConfigurableMachine configurableForBoot)
         {
+            // machine.start has already shown the line for a saved option.
+            string? slowerBefore = (boot.Session.Current as RetroCore.Machines.Base.MachineBase)?.Cpu?.GeneratedCodeProblem;
             try
             {
                 configurableForBoot.ConfigureFromArgs(machineSwitches);
@@ -661,6 +663,10 @@ if (autoMachineId != null)
             if (boot.Session.Current is RetroCore.Machines.Base.MachineBase { Ethernet.HostNetworkProblem: { } networkProblem })
             {
                 sink.WriteError("[retrocore-cli] " + networkProblem);
+            }
+            if (boot.Session.Current is RetroCore.Machines.Base.MachineBase { Cpu.GeneratedCodeProblem: { } slower } && slower != slowerBefore)
+            {
+                sink.WriteError("[retrocore-cli] " + slower);
             }
         }
 
