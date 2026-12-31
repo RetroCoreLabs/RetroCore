@@ -8,6 +8,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ### Added
 
+- Break points through one debugger connection on the 6502 and on the Z80 of the SoftCard: `z80/0x0100`, or
+  `z80/phys:0x1100` for the address on the bus of the Apple.
 - Programs can write on a floppy. The card's own sequencer makes the bits, and each time a program is done writing the track goes
   into the file: the sectors of a `.dsk`, `.do` or `.po` file, the bits and the checksum of a `.woz` file. A floppy put in
   read-only is write protected (`AppleIIDiskWriteTests`).

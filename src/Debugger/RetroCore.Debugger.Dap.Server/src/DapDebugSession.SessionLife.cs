@@ -87,7 +87,7 @@ namespace RetroCore.Debugger.Dap.Server
                 {
                     Reason = DapStopReason.Entry,
                     Description = StopAtEntryReason,
-                    ThreadId = 1,
+                    ThreadId = _threadId,
                     AllThreadsStopped = true,
                 });
                 return;
@@ -170,7 +170,7 @@ namespace RetroCore.Debugger.Dap.Server
                 return;
             }
             _heldForConfiguration = false;
-            DebugCpu!.ClearStopMode();
+            ClearStops();
             LetMachineRun();
         }
 

@@ -49,27 +49,14 @@ namespace RetroCore.CPU.Intelx86
     internal static class MemoryAccess
     {
         /// <summary>
-        /// Read one byte from the flat bus at a physical (or, on the CPU-only path, linear)
-        /// address: straight from the board's paged read window when it is open and the address
-        /// is plain memory, else through <see cref="CpuState8086.Bus"/>.
+        /// Read one byte from the flat bus at a physical (or, on the CPU-only path, linear) address.
         /// </summary>
-        /// <remarks>
-        /// Both ways give the same byte with the same effects: the window is open only while a
-        /// bus read of plain memory would do nothing but return that byte (see
-        /// <see cref="RetroCore.SystemBus.PagedMemoryWindow"/>), and any other
-        /// address (a register, the ISA bus, a page two banks drive) goes through the bus.
-        /// </remarks>
         /// <param name="s">CPU state.</param>
         /// <param name="address">The address to put on the bus.</param>
         /// <returns>The byte read.</returns>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         internal static byte ReadBus(ref CpuState8086 s, uint address)
         {
-            RetroCore.SystemBus.PagedMemoryWindow? window = s.PagedMemory;
-            if (window != null && window.TryRead(address, out byte value))
-            {
-                return value;
-            }
             return s.DataBus.ReadMemory(address);
         }
 
@@ -83,11 +70,6 @@ namespace RetroCore.CPU.Intelx86
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         internal static byte ReadBusUnwatched(ref CpuState8086 s, uint address)
         {
-            RetroCore.SystemBus.PagedMemoryWindow? window = s.PagedMemory;
-            if (window != null && window.TryRead(address, out byte value))
-            {
-                return value;
-            }
             return s.Bus.ReadMemory(address);
         }
 
@@ -101,24 +83,14 @@ namespace RetroCore.CPU.Intelx86
         internal static byte PeekBus(ref CpuState8086 s, uint address) => s.Bus.ReadMemory(address, ReadFlags.Debugger);
 
         /// <summary>
-        /// Write one byte on the flat bus: straight into the board's paged memory window when it
-        /// is open and the address is plain memory, else through <see cref="CpuState8086.Bus"/>.
+        /// Write one byte on the flat bus.
         /// </summary>
-        /// <remarks>
-        /// The same terms as <see cref="ReadBus"/>: a page two banks take, a register or the ISA
-        /// bus is written through the bus.
-        /// </remarks>
         /// <param name="s">CPU state.</param>
         /// <param name="address">The address to put on the bus.</param>
         /// <param name="value">The byte to write.</param>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         internal static void WriteBus(ref CpuState8086 s, uint address, byte value)
         {
-            RetroCore.SystemBus.PagedMemoryWindow? window = s.PagedMemory;
-            if (window != null && window.TryWrite(address, value))
-            {
-                return;
-            }
             s.DataBus.WriteMemory(address, value);
         }
 
@@ -132,11 +104,6 @@ namespace RetroCore.CPU.Intelx86
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         internal static void WriteBusUnwatched(ref CpuState8086 s, uint address, byte value)
         {
-            RetroCore.SystemBus.PagedMemoryWindow? window = s.PagedMemory;
-            if (window != null && window.TryWrite(address, value))
-            {
-                return;
-            }
             s.Bus.WriteMemory(address, value);
         }
 
@@ -457,7 +424,7 @@ namespace RetroCore.CPU.Intelx86
             }
             Translation.SegmentRegisterIndex.Use(ref s, Translation.SegmentRegisterIndex.Cs);
             uint physical = s.FetchBlockNextPhysical;
-            uint v = s.FetchBlockIsHeld ? HeldBytes(ref s, physical, count) : FetchSeen(ref s, physical, count);
+            uint v = s.FetchBlockIsHeld ? HeldBytes(ref s, physical, count) : ReadPhysicalValue(ref s, physical, s.FetchBlockSpace, count);
             s.FetchBlockNextPhysical = physical + count;
             s.FetchBlockNextEip = end;
             s.FetchBlockBytesLeft -= count;
@@ -475,34 +442,25 @@ namespace RetroCore.CPU.Intelx86
             return count == 4 ? Unsafe.ReadUnaligned<uint>(ref first) : Unsafe.ReadUnaligned<ushort>(ref first);
         }
 
-        // Takes the bytes of a code block from a bus that has no window on them, or whose window is closed
-        // because something watches the memory: as a debugger's look, so nothing is told of bytes that may
-        // never be executed. A program runs the same whether it is watched or not.
+        // Takes the 16 bytes of a code block over the bus, as four reads of four bytes, as the prefetch unit
+        // reads whole 16-byte blocks (Embedded Intel486 Developer's Manual 273021-001,
+        // section 3.3). So whoever watches the bus sees the whole block when it is taken, also the bytes a jump
+        // skips. A program runs the same whether it is watched or not.
         [MethodImpl(MethodImplOptions.NoInlining)]
-        private static void PeekFetchBlock(ref CpuState8086 s, uint physical)
+        private static void TakeFetchBlock(ref CpuState8086 s, uint physical)
         {
-            ref byte first = ref Unsafe.As<ulong, byte>(ref s.FetchBlockLow);
-            for (int i = 0; i < 16; i++)
-            {
-                Unsafe.Add(ref first, i) = PeekBus(ref s, (physical & ~15u) + (uint)i);
-            }
-        }
-
-        // Bytes of a code block that PeekFetchBlock took: each is also read over the bus, for whoever
-        // watches it, and the byte held is the one executed. A physical bus has no such look, so there the
-        // bytes are those the bus has now.
-        [MethodImpl(MethodImplOptions.NoInlining)]
-        private static uint FetchSeen(ref CpuState8086 s, uint physical, uint count)
-        {
-            if (s.PhysicalBus != null) return ReadPhysicalValue(ref s, physical, s.FetchBlockSpace, count);
-            for (uint i = 0; i < count; i++) ReadBusUnwatched(ref s, physical + i);
-            return HeldBytes(ref s, physical, count);
+            uint block = physical & ~15u;
+            ulong low = s.Bus.ReadMemory32(block);
+            low |= (ulong)s.Bus.ReadMemory32(block + 4u) << 32;
+            ulong high = s.Bus.ReadMemory32(block + 8u);
+            high |= (ulong)s.Bus.ReadMemory32(block + 12u) << 32;
+            s.FetchBlockLow = low;
+            s.FetchBlockHigh = high;
         }
 
         /// <summary>
-        /// Reads a little-endian value whose bytes stand one after the other in physical memory:
-        /// from the page table of the board when it is all plain memory of one page, else byte by
-        /// byte, the lowest address first.
+        /// Reads a little-endian value whose bytes stand one after the other in physical memory: two or
+        /// four bytes as one access of the flat bus, else byte by byte, the lowest address first.
         /// </summary>
         /// <param name="s">
         /// CPU state.
@@ -521,10 +479,10 @@ namespace RetroCore.CPU.Intelx86
         /// </returns>
         private static uint ReadPhysicalValue(ref CpuState8086 s, uint physical, int space, uint count)
         {
-            if (s.PhysicalBus == null && s.PagedMemory != null)
+            if (s.PhysicalBus == null)
             {
-                if (count == 4 && s.PagedMemory.TryReadDword(physical, out uint dword)) return dword;
-                if (count == 2 && s.PagedMemory.TryReadWord(physical, out ushort word)) return word;
+                if (count == 4) return s.DataBus.ReadMemory32(physical);
+                if (count == 2) return s.DataBus.ReadMemory16(physical);
             }
             uint value = 0;
             for (uint i = 0; i < count; i++)
@@ -540,10 +498,18 @@ namespace RetroCore.CPU.Intelx86
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         private static void WritePhysicalValue(ref CpuState8086 s, uint physical, int space, uint count, uint value)
         {
-            if (s.PhysicalBus == null && s.PagedMemory != null)
+            if (s.PhysicalBus == null)
             {
-                if (count == 4 && s.PagedMemory.TryWriteDword(physical, value)) return;
-                if (count == 2 && s.PagedMemory.TryWriteWord(physical, (ushort)value)) return;
+                if (count == 4)
+                {
+                    s.DataBus.WriteMemory32(physical, value);
+                    return;
+                }
+                if (count == 2)
+                {
+                    s.DataBus.WriteMemory16(physical, (ushort)value);
+                    return;
+                }
             }
             for (uint i = 0; i < count; i++)
             {
@@ -578,7 +544,7 @@ namespace RetroCore.CPU.Intelx86
                 s.FetchBlockNextPhysical = next + 1u;
                 s.FetchBlockNextEip = s.EIP + 1u;
                 s.FetchBlockBytesLeft--;
-                return (byte)(s.FetchBlockIsHeld ? HeldBytes(ref s, next, 1) : FetchSeen(ref s, next, 1));
+                return (byte)(s.FetchBlockIsHeld ? HeldBytes(ref s, next, 1) : ReadPhysicalValue(ref s, next, s.FetchBlockSpace, 1));
             }
             IAddressTranslator? t = s.Translator;
             // Phase C-5 (2026-05-18): route through translator whenever
@@ -722,10 +688,10 @@ namespace RetroCore.CPU.Intelx86
             s.FetchBlockSpace = space;
             s.FetchBlockCsBase = s.CsBase;
             s.FetchBlockBytesLeft = after;
-            bool held = s.PhysicalBus == null && s.PagedMemory != null
-                && s.PagedMemory.TryReadBlock(physAddr, out s.FetchBlockLow, out s.FetchBlockHigh);
+            // A physical bus keeps no block: there each fetch reads its own bytes.
+            bool held = s.PhysicalBus == null;
             s.FetchBlockIsHeld = held;
-            if (!held && s.PhysicalBus == null) PeekFetchBlock(ref s, physAddr);
+            if (held) TakeFetchBlock(ref s, physAddr);
             return held;
         }
 
@@ -1249,10 +1215,6 @@ namespace RetroCore.CPU.Intelx86
                 byte hi = ReadBus(ref s, (linear + 1u) & ~s.A20ClearMask);
                 return (ushort)(lo | (hi << 8));
             }
-            if (s.PagedMemory != null && s.PagedMemory.TryReadWord(linear, out ushort word))
-            {
-                return word;
-            }
             return s.DataBus.ReadMemory16(linear);
         }
 
@@ -1291,10 +1253,6 @@ namespace RetroCore.CPU.Intelx86
                 // As in ReadWord: the second byte wraps to address 0 through the A20 gate.
                 WriteBus(ref s, linear, (byte)value);
                 WriteBus(ref s, (linear + 1u) & ~s.A20ClearMask, (byte)(value >> 8));
-                return;
-            }
-            if (s.PagedMemory != null && s.PagedMemory.TryWriteWord(linear, value))
-            {
                 return;
             }
             s.DataBus.WriteMemory16(linear, value);

@@ -27,6 +27,19 @@ namespace RetroCore.Machines.Amiga.Tests
             machine.Bus.WriteMemory(0xBFE201, 0x03);
             machine.Bus.WriteMemory(0xBFE001, 0x02);
             LogicalDataBreakpointCheck.StopsAtTheProgramsAddress(machine, machine.Processor, LogicalAccessProgram.For68000(0x1000, 0x2000));
+            DataBreakpointFormsCheck.Run(machine, machine.Processor, AccessLoop.For68000(0x1000, 0x2000, 0xBFE301, 0x00));
+        }
+
+        /// <summary>
+        /// The bus activity window sees each instruction fetch, read and write of the program.
+        /// </summary>
+        [Test]
+        public void TheActivityWindow_SeesEveryAccess()
+        {
+            Amiga500Machine machine = new Amiga500Machine(0, TestRom.With(0x60FE));
+            machine.Bus.WriteMemory(0xBFE201, 0x03);
+            machine.Bus.WriteMemory(0xBFE001, 0x02);
+            BusSeesEveryAccessCheck.Run(machine, machine.Processor, 0x1000, 0x1000);
         }
     }
 }

@@ -28,7 +28,10 @@ r8 to r11, which both conventions let a callee change.
 
 ## Status
 
-Used by the RISC-V hart (`RetroCore.CPU.RiscV`) behind the `jit` machine option.
+Used by the RISC-V hart (`RetroCore.CPU.RiscV`) behind the `jit` machine option. The SPARC CPU
+(`RetroCore.CPU.SPARC`, the SPARCstation 10 and 20) uses the assembler and the code memory; it finds
+and joins its blocks through the windows on the emulated instruction cache, not with `X64Block` and
+`JitBlockCache`.
 
 - **Hosts:** x86-64 Windows and Linux. `ExecutableMemory.IsSupported` is false everywhere else,
   and turning the JIT on there throws. On Linux the two views are of a `memfd_create` memory file;

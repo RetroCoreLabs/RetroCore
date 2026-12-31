@@ -56,7 +56,7 @@ namespace RetroCore.Debugger.Dap.Server
         private bool _standsAfterStep;
         private uint _stepEndAddress;
 
-        // How many stops have been told to the clients.
+        // How many stops have been told to the clients, of every processor: kept by the session in front.
         private int _stopsTold;
 
         // A step by source line: the line it began on, and how many calls were open then.
@@ -113,7 +113,7 @@ namespace RetroCore.Debugger.Dap.Server
             DapRequest request = new DapRequest
             {
                 Command = command,
-                Arguments = new NextRequest { ThreadId = 1, Granularity = SteppingGranularity.Instruction },
+                Arguments = new NextRequest { ThreadId = _threadId, Granularity = SteppingGranularity.Instruction },
             };
             DapResponse answer = new DapResponse { Command = command };
             TakeTurn(() =>
@@ -141,7 +141,7 @@ namespace RetroCore.Debugger.Dap.Server
             }
             // A CPU that stands (HALT) in a machine that goes on: the step is one step, not the start.
             if (MachineHost != null && MachineHost.IsRunning) HoldMachine();
-            _heldForConfiguration = false;
+            Front._heldForConfiguration = false;
             return true;
         }
 
@@ -155,11 +155,18 @@ namespace RetroCore.Debugger.Dap.Server
 
         private void RunForStep()
         {
-            _standsAfterStep = false;
-            DebugCpu!.ClearStopMode();
+            ClearStops();
             // A break point on the instruction the program stands at has done its work.
             DebugCpu!.PassBreakpointHere();
             LetMachineRun();
+        }
+
+        // A step ended at a break point's address: the break point stands in front of the next instruction,
+        // where the program already is.
+        private void PassBreakpointAfterStep()
+        {
+            if (_standsAfterStep && DebugCpu!.BreakpointAddress == _stepEndAddress) DebugCpu!.PassBreakpointHere();
+            _standsAfterStep = false;
         }
 
         // Ends whatever step is under way: any stop does.
@@ -174,11 +181,12 @@ namespace RetroCore.Debugger.Dap.Server
         // One instruction, inside the request.
         private void StepOneInstruction(MachineBase machine, DapResponse resp)
         {
-            int told = _stopsTold;
-            DebugCpu!.ClearStopMode();
+            int told = Front._stopsTold;
+            ClearStops();
             DebugCpu!.PassBreakpointHere();
             long executed;
-            try { executed = machine.Run(1); }
+            bool stopped;
+            try { executed = RunOneInstruction(machine, out stopped); }
             catch (Exception ex)
             {
                 resp.Success = false;
@@ -187,8 +195,9 @@ namespace RetroCore.Debugger.Dap.Server
             }
             machine.OnDebuggerStepDone();
             resp.Success = true;
-            // The instruction itself was a stop (a watched address): that has been told, with its reason.
-            if (_stopsTold != told) return;
+            // The instruction itself was a stop (a watched address), or another processor came to a break point
+            // first: that has been told, with its reason.
+            if (stopped || Front._stopsTold != told) return;
             TellStepDone(executed > 0 ? null : "Step requested but CPU did not advance (HLT or stop mode).");
         }
 
@@ -199,7 +208,7 @@ namespace RetroCore.Debugger.Dap.Server
             TellStopped(new StoppedEventBody
             {
                 Reason = DapStopReason.Step,
-                ThreadId = 1,
+                ThreadId = _threadId,
                 AllThreadsStopped = true,
                 Description = description,
             });
@@ -243,8 +252,8 @@ namespace RetroCore.Debugger.Dap.Server
 
         private void TellStopped(StoppedEventBody body)
         {
-            _stopsTold++;
-            TellLeftOutLogLines();
+            Front._stopsTold++;
+            Front.TellLeftOutLogLines();
             EmitEvent(new DapEvent { Event = DapEventNames.Stopped, Body = body });
         }
 

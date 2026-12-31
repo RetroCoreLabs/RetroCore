@@ -66,6 +66,7 @@ namespace RetroCore.CPU.MC68K.Tests
         {
             Generic68KMachine machine = new Generic68KMachine();
             LogicalDataBreakpointCheck.StopsAtTheProgramsAddress(machine, machine.MC68K, LogicalAccessProgram.For68000(0x1000, 0x2000));
+            DataBreakpointFormsCheck.Run(machine, machine.MC68K, AccessLoop.For68000(0x1000, 0x2000));
         }
 
         /// <summary>

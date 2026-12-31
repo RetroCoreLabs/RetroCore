@@ -117,6 +117,32 @@ namespace RetroCore.Debugger.Dap.Server.Tests.Handlers
             Assert.That(_session.Breakpoints.HasAny, Is.False);
         }
 
+        /// <summary>
+        /// A line or a function for a processor or a program there is not is refused, and nothing is set.
+        /// </summary>
+        /// <param name="processor">
+        /// The processor.
+        /// </param>
+        /// <param name="program">
+        /// The program.
+        /// </param>
+        /// <param name="why">
+        /// Part of the reason.
+        /// </param>
+        [TestCase("nothere", null, "nothere")]
+        [TestCase(null, "3", "does not tell programs apart")]
+        public void AnotherProcessorOrProgram_IsRefused_ForALineAndAFunction(string? processor, string? program, string why)
+        {
+            Breakpoint line = Set(MainPath, new SourceBreakpoint { Line = 10, Processor = processor, Program = program }).Breakpoints[0];
+            Assert.That(line.Verified, Is.False);
+            Assert.That(line.Message, Does.Contain(why));
+
+            Breakpoint function = _client.SetFunctionBreakpoints(new FunctionBreakpoint { Name = "add", Processor = processor, Program = program }).Breakpoints[0];
+            Assert.That(function.Verified, Is.False);
+            Assert.That(function.Message, Does.Contain(why));
+            Assert.That(_session.Breakpoints.HasAny, Is.False);
+        }
+
         [Test]
         public void ConditionThatCannotBeRead_IsRefused()
         {

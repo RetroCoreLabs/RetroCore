@@ -13,8 +13,10 @@ namespace RetroCore.Chips.Sun
     /// <summary>
     /// One plane of a P4 screen card, as memory of its own: a machine puts it at the plane's address.
     /// </summary>
-    internal sealed class SunP4Plane : IMemoryDevice
+    internal sealed class SunP4Plane : IMemoryDevice, IMovableDevice
     {
+        public event AddressesChangedHandler? AddressesChanged;
+
         private readonly byte[] _bytes;
         private readonly string _name;
         private readonly string _chipType;
@@ -41,7 +43,11 @@ namespace RetroCore.Chips.Sun
 
         public ushort MemoryType { get; set; }
 
-        public void SetBaseAddress(uint baseAddress) => _startAddress = baseAddress;
+        public void SetBaseAddress(uint baseAddress)
+        {
+            _startAddress = baseAddress;
+            AddressesChanged?.Invoke();
+        }
 
         public bool IsMappedAddress(uint address) => address - _startAddress < (uint)_bytes.Length;
 

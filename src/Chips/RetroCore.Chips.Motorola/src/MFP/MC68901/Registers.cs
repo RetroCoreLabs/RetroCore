@@ -208,6 +208,27 @@ namespace RetroCore.Chips.Motorola.MFP.MC68901
             }
         }
 
+        // The timer clocks up to and including the next one on which a timer runs out; long.MaxValue
+        // when none counts on this clock.
+        internal long ClocksUntilTimeout()
+        {
+            long soonest = long.MaxValue;
+            for (int i = 0; i < timers.Length; i++)
+            {
+                soonest = Math.Min(soonest, timers[i].ClocksUntilTimeout());
+            }
+            return soonest;
+        }
+
+        // Counts clocks on which no timer runs out: fewer than ClocksUntilTimeout.
+        internal void SkipClocks(long clocks)
+        {
+            for (int i = 0; i < timers.Length; i++)
+            {
+                timers[i].SkipClocks(clocks);
+            }
+        }
+
         #endregion timer state
 
 

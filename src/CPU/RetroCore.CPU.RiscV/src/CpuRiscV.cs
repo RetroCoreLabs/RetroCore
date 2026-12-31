@@ -67,6 +67,10 @@ namespace RetroCore.CPU.RiscV
         private int _pmpEntries = CSRFile.PMP_ENTRIES;
         private PhysicalMemoryQuery? _memoryAt;
         private DirectMemoryWindow? _directRam;
+        // The bus when it is the usual one, which can say whether anybody listens; runs are made only then.
+        private readonly RetroCore.SystemBus.SystemBus? _systemBus;
+        private uint _ramStart;
+        private uint _ramLength;
         private LogicalAccessWatch? _dataWatch;
         private int _hpmCounters;
         private int _triggers = 1;
@@ -130,6 +134,7 @@ namespace RetroCore.CPU.RiscV
         public CpuRiscV(ISystemBus bus, Xlen xlen, IsaExtensions extensions)
             : base(bus)
         {
+            _systemBus = bus as RetroCore.SystemBus.SystemBus;
             IsaExtensions missing = extensions & ~IsaExtensions.Implemented;
             if (missing != IsaExtensions.None)
             {
@@ -220,24 +225,40 @@ namespace RetroCore.CPU.RiscV
         }
 
         /// <summary>
-        /// The machine's RAM as a <see cref="DirectMemoryWindow"/> of its bus: while the bus
-        /// keeps the window open, the hart's fetches, loads and stores there (on the flat path,
-        /// with no <see cref="RetroCore.Abstractions.Cpu.IAddressTranslator"/>) read and write the array directly instead
-        /// of calling the bus, which moves the same bytes. Null (the default) sends every access
-        /// through the bus. Kept across resets.
+        /// The machine's RAM as a <see cref="DirectMemoryWindow"/> of its bus, for generated code only: without it the
+        /// JIT makes none. The hart's own fetches, loads and stores always call the bus. Setting it also tells the
+        /// hart where that RAM is (<see cref="SetRam"/>). Kept across resets.
         /// </summary>
-        /// <remarks>
-        /// RAM always answers, so a direct access never needs the no-memory check. LR, SC, AMOs,
-        /// misaligned accesses and page-table reads still go through the bus.
-        /// </remarks>
         public DirectMemoryWindow? DirectRam
         {
             get => _directRam;
             set
             {
                 _directRam = value;
+                if (value != null)
+                {
+                    _ramStart = value.Start;
+                    _ramLength = value.End - value.Start + 1;
+                }
                 ConnectMemory();
             }
+        }
+
+        /// <summary>
+        /// Tells the hart which addresses are plain RAM. An access there reaches no device, so a run of decoded
+        /// instructions (<see cref="ExecuteBlock"/>) may start there and go on after it. Kept across resets.
+        /// </summary>
+        /// <param name="start">
+        /// The first address.
+        /// </param>
+        /// <param name="length">
+        /// The size in bytes; 0 (the default) makes every instruction a single step.
+        /// </param>
+        public void SetRam(uint start, uint length)
+        {
+            _ramStart = start;
+            _ramLength = length;
+            ConnectMemory();
         }
 
         /// <summary>
@@ -428,26 +449,23 @@ namespace RetroCore.CPU.RiscV
                 return 1;
             }
 
+            return ExecuteFetched(ref s, _hasC ? MemoryAccess.FetchCompressed(ref s) : MemoryAccess.FetchInstruction(ref s));
+        }
+
+        // Runs the instruction just fetched from PC, or enters the trap the fetch raised.
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private int ExecuteFetched(ref CpuStateRiscV s, uint ir)
+        {
+            CSRFile csrs = s.Csrs;
             ulong currentPc = s.PC;
             // Without C there is nothing to expand: a word whose bits 1:0 are not 11 fails the
             // leaf check below like any other illegal encoding.
-            uint ir;
-            uint word;
+            uint word = ir;
             uint length = 4;
-            if (_hasC)
+            if (_hasC && (ir & 0x3u) != 0x3u)
             {
-                ir = MemoryAccess.FetchCompressed(ref s);
-                word = ir;
-                if ((ir & 0x3u) != 0x3u)
-                {
-                    word = _expand16[ir & 0xFFFFu];
-                    length = 2;
-                }
-            }
-            else
-            {
-                ir = MemoryAccess.FetchInstruction(ref s);
-                word = ir;
+                word = _expand16[ir & 0xFFFFu];
+                length = 2;
             }
             s.IR = ir;
 

@@ -76,6 +76,7 @@ namespace RetroCore.Machines.AppleI.Tests
         {
             AppleIMachine machine = Looping();
             LogicalDataBreakpointCheck.StopsAtTheProgramsAddress(machine, machine.Cpu, LogicalAccessProgram.For6502(Program, Program + 0x100));
+            DataBreakpointFormsCheck.Run(machine, machine.Cpu, AccessLoop.For6502(Program, Program + 0x100, 0xD011, 0xA7));
         }
 
         /// <summary>The tape goes on after the reset button, and after switching off and on.</summary>

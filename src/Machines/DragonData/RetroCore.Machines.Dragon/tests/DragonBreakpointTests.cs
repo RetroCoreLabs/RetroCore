@@ -36,11 +36,13 @@ namespace RetroCore.Machines.Dragon.Tests
         }
 
         /// <summary>A data breakpoint on a plain address stops the machine.</summary>
-        [Test]
-        public void ADataBreakpoint_StopsTheMachine()
+        [TestCase(false)]
+        [TestCase(true)]
+        public void ADataBreakpoint_StopsTheMachine(bool is64)
         {
-            Dragon32Machine machine = new Dragon32Machine();
+            MachineBase machine = is64 ? new Dragon64Machine() : new Dragon32Machine();
             LogicalDataBreakpointCheck.StopsAtTheProgramsAddress(machine, machine.Cpu, LogicalAccessProgram.For6809(Program, Program + 0x100));
+            DataBreakpointFormsCheck.Run(machine, machine.Cpu, AccessLoop.For6809(Program, Program + 0x100, 0xFF00, 0x00));
         }
 
         private static void Check(MachineBase machine, CpuMC6809 cpu)

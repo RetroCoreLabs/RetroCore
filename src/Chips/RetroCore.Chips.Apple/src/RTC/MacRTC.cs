@@ -330,6 +330,7 @@ namespace RetroCore.Chips.Apple.RTC
         {
             _startAddress = startAddress;
             _endAddress = endAddress;
+            OnAddressesChanged();
         }
 
         /// <summary>

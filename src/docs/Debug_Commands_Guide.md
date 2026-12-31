@@ -71,8 +71,8 @@ The address at the start of each `mem.dump` line counts as the processor does: o
 
 | Command                       | Aliases       | DAP request                       | What it does                                              |
 |-------------------------------|---------------|-----------------------------------|-----------------------------------------------------------|
-| `break.set <addr> [CLEAR] [--if=EXPR] [--hits=N]` | `b`, `bp` | `setInstructionBreakpoints` | Add an instruction breakpoint. With the word `CLEAR` it takes the one at that address away. `--if "A == 5"` stops only when that holds; `--hits 3` from the third arrival (`==3`, `>3`, `%3` also work). |
-| `break.clear [--addr=X]`      | `bc`          | `setInstructionBreakpoints`       | Remove one (`--addr`) or all breakpoints.                |
+| `break.set <addr> [--processor=NAME] [--program=N] [--if=EXPR] [--hits=N]` | `b`, `bp` | `setInstructionBreakpoints` | Add an instruction breakpoint. `--if "A == 5"` stops only when that holds; `--hits 3` from the third arrival (`==3`, `>3`, `%3` also work). The address may say more, see below. |
+| `break.clear [--addr=X] [--processor=NAME] [--program=N]`      | `bc`          | `setInstructionBreakpoints`       | Remove those at one address (`--addr`) or all breakpoints. |
 | `break.list`                  | `bl`          | `listInstructionBreakpoints`      | List currently-installed breakpoints (authoritative), with on or off, how often each was reached, and its condition. |
 | `break.off <n>`, `break.on <n>` | -           | `setBreakpointEnabled`            | Switch one breakpoint off and on again by its number in the list. It keeps its number, count and switch when others are set or cleared. |
 
@@ -80,13 +80,29 @@ The address at the start of each `mem.dump` line counts as the processor does: o
 
 | Command                                   | Aliases       | DAP request                | What it does                                              |
 |-------------------------------------------|---------------|----------------------------|-----------------------------------------------------------|
-| `watch.set <addr> [--mode=read\|write\|readwrite] [--if=EXPR] [--hits=N]` | `w`, `wp` | `setDataBreakpoints` | Add a watchpoint.  Default mode: `readwrite`. `--if "VALUE == 5"` and `--hits` as for `break.set`. `phys:` in front of the address: the address on the bus. |
-| `watch.clear`                             | `wc`          | `setDataBreakpoints`       | Clear every watchpoint.                                  |
+| `watch.set <addr> [--mode=read\|write\|readwrite] [--processor=NAME] [--program=N] [--if=EXPR] [--hits=N]` | `w`, `wp` | `setDataBreakpoints` | Add a watchpoint.  Default mode: `readwrite`. `--if "VALUE == 5"` and `--hits` as for `break.set`. `phys:` in front of the address: the address on the bus. |
+| `watch.clear [--addr=X] [--processor=NAME] [--program=N]` | `wc`          | `setDataBreakpoints`       | Clear those at one address, or every watchpoint. |
 | `watch.list`                              | `wl`          | `listDataBreakpoints`      | List currently-installed watchpoints.                    |
 | `watch.off <n>`, `watch.on <n>`           | -             | `setBreakpointEnabled`     | Switch one watchpoint on memory or an I/O port off and on again by its number in the list. |
 | `watch.reg.set <reg> [condition] [value]` | -             | `setDataBreakpoints`       | Stop when a CPU register changes, or comes to meet a condition: `watch.reg.set A`, `watch.reg.set A > 100`, `watch.reg.set A bitset 0x40`. On the ND-100 also when an instruction uses it: `read`, `write` (also of the value that is there), `readwrite`. |
 | `watch.reg.list`                          | -             | `listDataBreakpoints`      | List the stops on registers. |
 | `watch.reg.clear [reg] [--id=N]`          | -             | `setDataBreakpoints`       | Take away the stops on one register, one stop by its number, or all of them. Watchpoints on memory stay. |
+
+### Physical addresses, processors and programs
+
+`break.set` and `watch.set` take `[processor/][space:]address[@level]`, with `--processor` and `--program` beside it:
+
+| Typed | Stops when |
+|-------|------------|
+| `break.set phys:0x5000` | the instruction at physical address 5000 runs, whatever virtual address the program uses |
+| `break.set 0x2000 --program=3` or `--program=context:3` | the program in context 3 comes to its address 2000 |
+| `break.set z80/0x1300` or `break.set 0x1300 --processor=z80` | the Z80 of a C128 comes to 1300 |
+| `watch.set 0x2000@5 --mode=write` | program level 5 of an ND-100 writes its address 2000 |
+
+`cpu.list` shows the processors and `cpu.info` the program that runs now. The lists have a column "Bound to". What a
+machine cannot do is refused with the reason. `break.clear --addr=...` and `watch.clear --addr=...` take the same
+and remove the ones that fit every part typed. A debugger client writes the program behind the address, `0x2000#3`; on a
+command line `#` starts a comment, so there it is `--program=3`. All parts are described in [DAP.md](https://github.com/RetroCoreLabs/RetroCore/blob/main/src/docs/DAP.md), section 11.
 
 ### Inspection
 

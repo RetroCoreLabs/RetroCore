@@ -274,6 +274,75 @@ namespace RetroCore.Machines.AppleII.Tests
             Assert.That(runs.CpuRegisters.PC, Is.EqualTo(program.End));
         }
 
+        /// <summary>
+        /// One connection for both processors. A break point on an instruction of the Z80 stops the Z80; its physical
+        /// address is the one on the bus of the Apple.
+        /// </summary>
+        /// <param name="reference">The break point.</param>
+        /// <param name="stops">False for the Z80's own address given as a physical one.</param>
+        [TestCase("z80/0x0106", true)]
+        [TestCase("z80/phys:0x1106", true)]
+        [TestCase("z80/phys:0x0106", false)]
+        public void OneConnection_AnInstructionOfTheZ80(string reference, bool stops)
+        {
+            AppleIIPlusMachine machine = PlugIn(out SoftCard card);
+            LogicalAccessProgram program = LogicalAccessProgram.For8080(ProgramZ80, 0x1000);
+            LoadZ80(card, program.Code, program.Bytes);
+            Assert.That(card.Z80.TryGotoAddress(program.Code, out string? error), Is.True, error);
+            machine.Bus.WriteMemory(Switch6502, 0);
+
+            using DapDebugSession session = new DapDebugSession();
+            session.Attach(machine);
+            using InProcessTransport transport = new InProcessTransport(session);
+            using DapClient client = new DapClient(transport);
+            transport.Open();
+            Breakpoint set = client.SetInstructionBreakpoints(new InstructionBreakpoint { InstructionReference = reference }).Breakpoints[0];
+            Assert.That(set.Verified, Is.True, set.Message);
+            Assert.That(set.Processor, Is.EqualTo("z80"));
+
+            machine.Run(50);
+            Assert.That(card.Z80.StopMode, Is.EqualTo(stops ? StopMode.PAUSED : StopMode.NONE));
+            Assert.That(card.Z80.CpuRegisters!.PC, Is.EqualTo(stops ? program.AfterWrite : program.End));
+
+            client.Continue();
+            Assert.That(machine.Run(50), Is.EqualTo(50));
+            Assert.That(card.Z80.CpuRegisters.PC, Is.EqualTo(program.End));
+        }
+
+        /// <summary>
+        /// A physical data break point that names a processor stops only for that one. Both write to 2000 of the Apple.
+        /// </summary>
+        /// <param name="processor">The processor in the break point.</param>
+        /// <param name="z80Runs">True when the Z80 has the bus.</param>
+        [TestCase("6502", false)]
+        [TestCase("6502", true)]
+        [TestCase("z80", false)]
+        [TestCase("z80", true)]
+        public void OneConnection_DataOfOneProcessor(string processor, bool z80Runs)
+        {
+            AppleIIPlusMachine machine = PlugIn(out SoftCard card);
+            LogicalAccessProgram program = z80Runs ? LogicalAccessProgram.For8080(ProgramZ80, 0x1000) : LogicalAccessProgram.For6502(Program6502, 0x2000);
+            CpuBase runs = z80Runs ? card.Z80 : machine.Cpu;
+            for (int i = 0; i < program.Bytes.Length; i++) runs.WriteByteForDebugger(program.Code + (uint)i, program.Bytes[i]);
+            if (z80Runs) machine.Bus.WriteMemory(Switch6502, 0);
+            Assert.That(runs.TryGotoAddress(program.Code, out string? error), Is.True, error);
+
+            using DapDebugSession session = new DapDebugSession();
+            session.Attach(machine);
+            using InProcessTransport transport = new InProcessTransport(session);
+            using DapClient client = new DapClient(transport);
+            transport.Open();
+            DataBreakpoint data = At(0x2000);
+            data.Processor = processor;
+            Breakpoint set = client.SetDataBreakpoints(data).Breakpoints[0];
+            Assert.That(set.Verified, Is.True, set.Message);
+
+            machine.Run(50);
+            bool stops = processor == (z80Runs ? "z80" : "6502");
+            Assert.That(machine.IsCpuAtDebugStop, Is.EqualTo(stops));
+            Assert.That(runs.CpuRegisters!.PC, Is.EqualTo(stops ? program.AfterWrite : program.End));
+        }
+
         /// <summary>A pause asked for on the processor that waits stops the machine too.</summary>
         /// <param name="z80Runs">True when the Z80 has the bus.</param>
         [TestCase(false)]

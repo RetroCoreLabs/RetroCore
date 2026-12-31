@@ -150,6 +150,76 @@ namespace RetroCore.Machines.PCAT.Tests
         }
 
         /// <summary>
+        /// A word access is the same two bytes as two byte accesses: in DRAM, in ROM, over a DRAM page end
+        /// and with two banks at one address.
+        /// </summary>
+        [Test]
+        public void AWord_IsItsTwoBytes()
+        {
+            Cs4031Chipset chip = Chip(Cs4031DramDepth.Deep1M);
+            Write(chip, 0x12, 0x02);
+            for (uint a = 0; a < 0x2000; a++) chip.WriteByte(a, (byte)(a * 7));
+            foreach (uint a in new uint[] { 0x0, 0x7FE, 0x7FF, 0x801, 0x1000, 0xFFFFFFF0 })
+            {
+                byte first = chip.ReadByte(a);
+                byte second = chip.ReadByte(a + 1);
+                Assert.That(chip.Read16(a, false), Is.EqualTo((ushort)(first | (second << 8))), $"0x{a:X}");
+                Assert.That(chip.Read16(a, true), Is.EqualTo((ushort)((first << 8) | second)), $"0x{a:X}, big-endian");
+            }
+            foreach (uint a in new uint[] { 0x100, 0x7FE, 0x7FF })
+            {
+                chip.Write16(a, 0x1234, false);
+                Assert.That((chip.ReadByte(a), chip.ReadByte(a + 1)), Is.EqualTo(((byte)0x34, (byte)0x12)), $"0x{a:X}");
+                chip.Write16(a, 0x1234, true);
+                Assert.That((chip.ReadByte(a), chip.ReadByte(a + 1)), Is.EqualTo(((byte)0x12, (byte)0x34)), $"0x{a:X}, big-endian");
+            }
+
+            Cs4031Chipset both = new Cs4031Chipset(new[] { Cs4031DramDepth.Deep1M, Cs4031DramDepth.Deep1M });
+            both.SetBiosRom(Rom);
+            Write(both, 0x12, 0x22);
+            both.Write16(0x100, 0xBEEF, false);
+            Assert.Throws<InvalidOperationException>(() => both.Read16(0x100, false));
+            Write(both, 0x12, 0x02);
+            Assert.That(both.Read16(0x100, false), Is.EqualTo((ushort)0xBEEF), "the first bank took the word");
+        }
+
+        /// <summary>
+        /// A long access is the same as its two words: in DRAM, in ROM, over a DRAM page end and with two banks at
+        /// one address.
+        /// </summary>
+        [Test]
+        public void ALong_IsItsTwoWords()
+        {
+            Cs4031Chipset chip = Chip(Cs4031DramDepth.Deep1M);
+            Write(chip, 0x12, 0x02);
+            for (uint a = 0; a < 0x2000; a++) chip.WriteByte(a, (byte)(a * 7));
+            foreach (uint a in new uint[] { 0x0, 0x7FC, 0x7FE, 0x801, 0x1000, 0xFFFFFFF0 })
+            {
+                uint low = chip.Read16(a, false);
+                uint high = chip.Read16(a + 2, false);
+                Assert.That(chip.Read32(a, false), Is.EqualTo(low | (high << 16)), $"0x{a:X}");
+                uint first = chip.Read16(a, true);
+                uint second = chip.Read16(a + 2, true);
+                Assert.That(chip.Read32(a, true), Is.EqualTo((first << 16) | second), $"0x{a:X}, big-endian");
+            }
+            foreach (uint a in new uint[] { 0x100, 0x7FC, 0x7FE, 0x801 })
+            {
+                chip.Write32(a, 0x12345678, false);
+                Assert.That((chip.Read16(a, false), chip.Read16(a + 2, false)), Is.EqualTo(((ushort)0x5678, (ushort)0x1234)), $"0x{a:X}");
+                chip.Write32(a, 0x12345678, true);
+                Assert.That((chip.Read16(a, true), chip.Read16(a + 2, true)), Is.EqualTo(((ushort)0x1234, (ushort)0x5678)), $"0x{a:X}, big-endian");
+            }
+
+            Cs4031Chipset both = new Cs4031Chipset(new[] { Cs4031DramDepth.Deep1M, Cs4031DramDepth.Deep1M });
+            both.SetBiosRom(Rom);
+            Write(both, 0x12, 0x22);
+            both.Write32(0x100, 0xBEEF1234, false);
+            Assert.Throws<InvalidOperationException>(() => both.Read32(0x100, false));
+            Write(both, 0x12, 0x02);
+            Assert.That(both.Read32(0x100, false), Is.EqualTo(0xBEEF1234u), "the first bank took the long");
+        }
+
+        /// <summary>
         /// Sizing: 256K deep chips programmed as 1M deep. The chips have no MA9, so column A11
         /// and row A21 are lost and the cells repeat (p.65).
         /// </summary>
@@ -341,74 +411,6 @@ namespace RetroCore.Machines.PCAT.Tests
         }
 
         /// <summary>
-        /// The page tables the CPU reads and writes plain memory through straight
-        /// (IPagedMemoryDevice) agree with ReadByte and WriteByte on every page, for a bank with
-        /// shadow RAM and the video area on the card, an empty bank, and two banks on one address
-        /// (whose pages must be left out so the read still fails loudly and the write reaches both).
-        /// </summary>
-        /// <param name="setup">
-        /// Which board to build (see <see cref="PagedBoard"/>).
-        /// </param>
-        [TestCase(0)]
-        [TestCase(1)]
-        [TestCase(2)]
-        public void DirectPageTables_GiveWhatReadByteAndWriteByteGive(int setup)
-        {
-            Cs4031Chipset byBus = PagedBoard(setup);
-            Cs4031Chipset byTable = PagedBoard(setup);
-            IPagedMemoryDevice table = byTable;
-            int pages = table.DirectReadPages.Length;
-            uint pageBytes = 1u << table.DirectPageShift;
-            int straightReads = 0;
-            int straightWrites = 0;
-
-            // Write a pattern into every page, one chip through WriteByte, the other through the
-            // write table where it has a page and through WriteByte where it has none.
-            for (int p = 0; p < pages; p++)
-            {
-                uint address = (uint)p * pageBytes + (uint)(p % 7) * 3u;
-                byte value = (byte)(p * 13 + 1);
-                byBus.WriteByte(address, value);
-                byte[]? cells = table.DirectWritePages[p];
-                if (cells != null)
-                {
-                    cells[table.DirectWritePageBase[p] + (int)(address & (pageBytes - 1))] = value;
-                    straightWrites++;
-                }
-                else
-                {
-                    byTable.WriteByte(address, value);
-                }
-            }
-
-            for (int p = 0; p < pages; p++)
-            {
-                uint address = (uint)p * pageBytes + (uint)(p % 7) * 3u;
-                Assert.That(byTable.PeekByte(address), Is.EqualTo(byBus.PeekByte(address)), "page " + p + ": the same byte stored");
-                byte[]? cells = table.DirectReadPages[p];
-                if (cells != null)
-                {
-                    straightReads++;
-                    Assert.That(cells[table.DirectReadPageBase[p] + (int)(address & (pageBytes - 1))], Is.EqualTo(byBus.ReadByte(address)), "page " + p + ": a straight read gives what ReadByte gives");
-                    Assert.That(cells[table.DirectReadPageBase[p] + (int)(address & (pageBytes - 1))], Is.EqualTo(byBus.ReadByte(address | 0x08000000u)), "page " + p + ": and its 128 MB mirror");
-                }
-            }
-            if (setup != 2)
-            {
-                Assert.That(straightReads, Is.GreaterThan(0), "some pages are plain DRAM");
-                Assert.That(straightWrites, Is.GreaterThan(0));
-            }
-            Assert.That(table.DirectReadPages[0xF0000 >> table.DirectPageShift], Is.Null, "F0000 reads the ROM: not in the table");
-            Assert.That(table.DirectReadPages[0xB8000 >> table.DirectPageShift], Is.Null, "B8000 is the card's: not in the table");
-            if (setup == 2)
-            {
-                Assert.That(table.DirectReadPages[0], Is.Null, "two banks drive page 0: not in the read table");
-                Assert.That(table.DirectWritePages[0], Is.Null, "two banks take page 0: not in the write table");
-                Assert.Throws<InvalidOperationException>(() => byBus.ReadByte(0x00000000), "so the read still fails loudly");
-            }
-        }
-
-        /// <summary>
         /// The A20M# pin floats high until 09h bit 4; then port 92h bit 1, ORed with the keyboard
         /// GATEA20 flip-flop when 09h bit 5 is set (p.44, p.47, p.57).
         /// </summary>
@@ -565,33 +567,6 @@ namespace RetroCore.Machines.PCAT.Tests
         {
             Cs4031Chipset chip = new Cs4031Chipset(new[] { bank0 });
             chip.SetBiosRom(Rom);
-            return chip;
-        }
-
-        // 0: one bank of 1M chips, shadow write only at F0000, the video area on a card.
-        // 1: an empty bank 0 and a 1M bank 1. 2: two 1M banks decoding the same addresses.
-        private static Cs4031Chipset PagedBoard(int setup)
-        {
-            Cs4031Chipset chip;
-            switch (setup)
-            {
-                case 0:
-                    chip = Chip(Cs4031DramDepth.Deep1M);
-                    chip.SetIsaMemory(new FakeIsaMemory(0xA0000, 0xBFFFF), Array.Empty<byte>(), 0);
-                    Write(chip, 0x12, 0x02);
-                    Write(chip, 0x1A, 0x40);
-                    break;
-                case 1:
-                    chip = new Cs4031Chipset(new[] { Cs4031DramDepth.None, Cs4031DramDepth.Deep1M });
-                    chip.SetBiosRom(Rom);
-                    Write(chip, 0x12, 0x02);
-                    break;
-                default:
-                    chip = new Cs4031Chipset(new[] { Cs4031DramDepth.Deep1M, Cs4031DramDepth.Deep1M });
-                    chip.SetBiosRom(Rom);
-                    Write(chip, 0x12, 0x22);
-                    break;
-            }
             return chip;
         }
 

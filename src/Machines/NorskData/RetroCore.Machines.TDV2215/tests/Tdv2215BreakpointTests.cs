@@ -28,6 +28,7 @@ namespace RetroCore.Machines.TDV2215.Tests
         {
             TDV2215Machine machine = TestMachine.New();
             LogicalDataBreakpointCheck.StopsAtTheProgramsAddress(machine, machine.Cpu, LogicalAccessProgram.For8080(Program, Program + 0x40));
+            DataBreakpointFormsCheck.Run(machine, machine.Cpu, AccessLoop.For8080(Program, Program + 0x80));
         }
 
         private static void Check(TDV2215Machine machine)

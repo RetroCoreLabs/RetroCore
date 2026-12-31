@@ -209,8 +209,8 @@ namespace RetroCore.CPU.RiscV
             return true;
         }
 
-        // The ways to memory. While a debugger watches the data the RAM window is closed, so every access goes over the
-        // bus, and loads and stores go through the object that reports them.
+        // The ways to memory. While a debugger watches the data, loads and stores go through the object that reports
+        // them, and the hart takes one instruction at a time (no runs, no generated code).
         private void ConnectMemory()
         {
             ref CpuStateRiscV s = ref _regs.State;
@@ -218,6 +218,8 @@ namespace RetroCore.CPU.RiscV
             s.Csrs.DataWatch = _dataWatch;
             s.DataBus = DataBusFor(_dataWatch != null ? _dataWatch.Report : null);
             s.DirectRam = _dataWatch == null ? _directRam : null;
+            s.RamStart = _ramStart;
+            s.RamLength = _dataWatch == null ? _ramLength : 0;
         }
 
         // The physical address this virtual address reaches now, through the page table when

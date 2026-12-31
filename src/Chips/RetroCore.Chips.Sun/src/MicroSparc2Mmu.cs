@@ -126,7 +126,7 @@ namespace RetroCore.Chips.Sun
     /// <see cref="Probe"/> / <see cref="Flush(uint)"/>, <see cref="ReadRegister"/> /
     /// <see cref="WriteRegister"/> and <see cref="ReadDiagnostic"/> / <see cref="WriteDiagnostic"/>.
     /// </remarks>
-    public sealed partial class MicroSparc2Mmu : IAddressTranslator
+    public sealed partial class MicroSparc2Mmu : IAddressTranslator, IProgramNumberSource
     {
         private readonly TlbEntry[] _tlb = new TlbEntry[TlbEntries];
 
@@ -195,6 +195,12 @@ namespace RetroCore.Chips.Sun
         /// Reads one 32-bit word of physical memory for the table walk.
         /// </summary>
         public MicroSparcMmu.MicroSparcPhysicalRead? PhysicalReadUInt32;
+
+        /// <summary>
+        /// Reads one 32-bit word of physical memory for a lookup that must change nothing and leave no trace on the
+        /// memory bus. Without it such a lookup uses <see cref="PhysicalReadUInt32"/>.
+        /// </summary>
+        public MicroSparcMmu.MicroSparcPhysicalRead? PhysicalPeekUInt32;
 
         /// <summary>
         /// Writes one 32-bit word of physical memory, for the R and M bit updates of the walk.
@@ -595,6 +601,16 @@ namespace RetroCore.Chips.Sun
         public void RecordInternalError(uint virtualAddr)
         {
             RecordFault(FtInternal, 0, 0, virtualAddr, FaultClassTranslation);
+        }
+
+        /// <inheritdoc/>
+        public uint HighestProgramNumber => CxrMask;
+
+        /// <inheritdoc/>
+        public bool TryGetProgramNumber(out uint number)
+        {
+            number = ContextNumber;
+            return IsEnabled;
         }
 
         /// <inheritdoc/>
@@ -1505,7 +1521,7 @@ namespace RetroCore.Chips.Sun
             }
             for (level = startLevel; level <= 3; level++)
             {
-                uint entry = ReadTableEntry(entryAddress, out bool fromTlb);
+                uint entry = ReadTableEntry(entryAddress, live, out bool fromTlb);
                 if (live && !fromTlb)
                 {
                     TableWalkReadMade?.Invoke(entryAddress);
@@ -1561,7 +1577,7 @@ namespace RetroCore.Chips.Sun
         /// <summary>
         /// Reads a table entry, from a PTP held in the TLB when one matches its physical address.
         /// </summary>
-        private uint ReadTableEntry(uint entryAddress, out bool fromTlb)
+        private uint ReadTableEntry(uint entryAddress, bool live, out bool fromTlb)
         {
             // Bits 31:6 of the tag carry PA[27:2] of the table entry (page 118).
             uint key = PtpUpperTag(entryAddress) & 0xFFFF_FFC0u;
@@ -1576,7 +1592,8 @@ namespace RetroCore.Chips.Sun
                 }
             }
             fromTlb = false;
-            return PhysicalReadUInt32 == null ? 0u : PhysicalReadUInt32(entryAddress);
+            MicroSparcMmu.MicroSparcPhysicalRead? read = live ? PhysicalReadUInt32 : PhysicalPeekUInt32 ?? PhysicalReadUInt32;
+            return read == null ? 0u : read(entryAddress);
         }
 
         /// <summary>

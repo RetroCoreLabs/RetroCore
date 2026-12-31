@@ -22,6 +22,7 @@ namespace RetroCore.Machines.C64.Tests
             using C64Machine machine = C64TestSupport.BuildBootMachine();
             machine.Run(1000);
             LogicalDataBreakpointCheck.StopsAtTheProgramsAddress(machine, machine.Cpu, LogicalAccessProgram.For6502(0xC000, 0xC100));
+            DataBreakpointFormsCheck.Run(machine, machine.Cpu, AccessLoop.For6502(0xC000, 0xC100, 0xD020, 0x06));
         }
     }
 }

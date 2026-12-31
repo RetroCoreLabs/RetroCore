@@ -75,8 +75,15 @@ namespace RetroCore.Machines.Sun4m.Tests
                 PrinterPortSettings settings = new PrinterPortSettings { Port = "parallel", Model = "text", Raw = true, Pdf = true };
                 Assert.That(settings.ApplyTo(printer, folder, "lx", PrinterModelCatalogue.FromLoadedAssemblies(), out string problem), Is.True, problem);
 
+                // The port's DMA goes over the bus, where a listener hears each byte once.
+                string moved = "";
+                machine.Bus.MemoryAccessed += (address, space, value, isWrite, _, _) =>
+                {
+                    if (space == MicroSparcMmu.BusSpaceDma) moved += $"{(isWrite ? "W" : "R")}{address - Text}={value:X2} ";
+                };
                 machine.Run(5000);
 
+                Assert.That(moved, Is.EqualTo("R0=48 R1=49 R2=0D R3=0A R4=0C "));
                 Assert.That(printer.GetText(), Does.Contain("HI"));
                 string raw = System.Text.Encoding.ASCII.GetString(File.ReadAllBytes(Path.Combine(folder, "Printouts", "lx-parallel.prn")));
                 Assert.That(raw, Is.EqualTo("HI\r\n\f"));

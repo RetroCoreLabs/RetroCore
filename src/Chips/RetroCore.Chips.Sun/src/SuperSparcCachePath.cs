@@ -188,7 +188,7 @@ namespace RetroCore.Chips.Sun
         /// Reads a whole cache line of main memory in one step.
         /// </summary>
         /// <param name="physicalAddress">
-        /// PA bits 31:0 of the first word.
+        /// PA bits 31:0 of the word that is needed. Its doubleword comes first, the others follow round the line.
         /// </param>
         /// <param name="space">
         /// PA bits 35:32.
@@ -312,6 +312,56 @@ namespace RetroCore.Chips.Sun
                 return true;
             }
             return LookUpRead(virtualAddr, kind, asi, sizeBytes, out value, out fault);
+        }
+
+        /// <summary>
+        /// Opens <see cref="FetchWindow"/> at an address when the instruction cache answers a fetch there and the
+        /// translation is held; otherwise leaves the fetch to <see cref="Read"/>. Nothing goes over the bus.
+        /// </summary>
+        /// <remarks>
+        /// The history bits of the set and the counts are then as behind the fetch. A tag nothing has set since power-on
+        /// gives <c>false</c> here; <see cref="Read"/> then stops the run.
+        /// </remarks>
+        /// <param name="virtualAddr">
+        /// The address of the instruction.
+        /// </param>
+        /// <param name="asi">
+        /// 0x08 or 0x09.
+        /// </param>
+        /// <returns>
+        /// <c>true</c> when the window holds the address.
+        /// </returns>
+        public bool TryOpenFetchWindow(uint virtualAddr, int asi)
+        {
+            if (!RemembersLines || !_mmu.TranslationEnabled || !_mmu.InstructionCacheEnabled
+                || !_mmu.TryHeldFetchTranslation(virtualAddr, asi, out uint pa, out int space))
+            {
+                return false;
+            }
+            int line;
+            try
+            {
+                line = _caches.FindInstructionLine(InstructionSet(pa), Tag(pa, space));
+                if (line < 0 || !_caches.InstructionHalfValid(line, Half(pa)))
+                {
+                    return false;
+                }
+                MayRememberRead();
+                _caches.TouchInstruction(line);
+            }
+            catch (NotSupportedException)
+            {
+                // Generated code has run instructions that are not counted yet, so nothing may be thrown from here.
+                return false;
+            }
+            if (!_caches.RememberFetch(virtualAddr, asi, line))
+            {
+                return false;
+            }
+            // The CPU takes this fetch from the window, which counts it as one of its own; it is one of this path.
+            FetchWindow.Fetches--;
+            _mmu.CountRememberedRead();
+            return true;
         }
 
         [MethodImpl(MethodImplOptions.NoInlining)]
@@ -949,7 +999,7 @@ namespace RetroCore.Chips.Sun
         // address order in 'words'.
         private void ReadBlock(uint lineAddr, int space, uint pa, Span<uint> words)
         {
-            if (_readLine != null && _readLine(lineAddr, space, words))
+            if (_readLine != null && _readLine(pa, space, words))
             {
                 return;
             }

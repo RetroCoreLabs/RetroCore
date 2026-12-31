@@ -548,7 +548,7 @@ namespace RetroCore.Devices.IEC.Lle
         {
             long limit = _cycles + maxDriveMilliseconds * DriveCyclesPerMillisecond;
             long lightLastOn = _cycles;
-            while (_cycles < limit && !IsHalted)
+            while (_cycles < limit && !IsHalted && !IsHeldByDebugger)
             {
                 if (!_motorOn)
                 {

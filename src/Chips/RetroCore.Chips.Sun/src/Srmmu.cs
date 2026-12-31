@@ -128,7 +128,7 @@ namespace RetroCore.Chips.Sun
     /// shows the per-translation cost matters.
     /// </para>
     /// </remarks>
-    public sealed partial class Srmmu : IAddressTranslator
+    public sealed partial class Srmmu : IAddressTranslator, IProgramNumberSource
     {
         // ── Page-walk constants (V8 Appendix H.3) ───────────────────────
         private const uint EntryTypeMask = 0x3u;
@@ -280,7 +280,8 @@ namespace RetroCore.Chips.Sun
         private readonly TlbEntry[] _tlb = new TlbEntry[TlbSize];
 
         // The TLB of a processor that shows it to software, or null. The array above is then only a
-        // faster way to it and is emptied whenever software changes it (SuperSparcMmu).
+        // faster way to it: it is emptied whenever software changes that TLB (SuperSparcMmu), and it
+        // forgets each page that TLB gives up (SuperSparcTlb.ReadTranslations).
         internal SuperSparcTlb? DescriptorCache;
 
         /// <summary>Diagnostic counters. Reset on <see cref="Reset"/>. Reads are cheap field accesses, not properties.</summary>
@@ -408,6 +409,16 @@ namespace RetroCore.Chips.Sun
             TlbSnoopFlushes = 0;
             NoFaultWrites = 0;
             FaultsWhileNoFault = 0;
+        }
+
+        /// <inheritdoc/>
+        public uint HighestProgramNumber => 0xFFFF;
+
+        /// <inheritdoc/>
+        public bool TryGetProgramNumber(out uint number)
+        {
+            number = ContextNumber;
+            return IsEnabled;
         }
 
         // ── IAddressTranslator ───────────────────────────────────────────
@@ -607,10 +618,60 @@ namespace RetroCore.Chips.Sun
             return ok;
         }
 
-        private void ForgetTranslations()
+        /// <summary>
+        /// The kept translation of a fetch from a cacheable page, when there is one the fetch may use. Nothing changes
+        /// and nothing is counted.
+        /// </summary>
+        /// <param name="virtualAddr">
+        /// The virtual address.
+        /// </param>
+        /// <param name="asi">
+        /// The ASI of the fetch.
+        /// </param>
+        /// <param name="physicalAddr">
+        /// PA bits 31:0.
+        /// </param>
+        /// <param name="space">
+        /// PA bits 35:32.
+        /// </param>
+        /// <returns>
+        /// <c>false</c> when <see cref="Translate"/> has to do it.
+        /// </returns>
+        internal bool TryHeldFetchTranslation(uint virtualAddr, int asi, out uint physicalAddr, out int space)
+        {
+            uint vpn = virtualAddr >> 12;
+            ref TlbEntry e = ref _tlb[(int)(vpn & TlbIndexMask)];
+            physicalAddr = e.PaPage | (virtualAddr & 0xFFFu);
+            space = e.Space;
+            return TlbEnabled && IsEnabled && (e.Kind & 1) != 0 && e.Vpn == vpn && e.Cacheable
+                && s_faultTypeByAccess[(AccessType(AccessKind.InstructionFetch, asi) << 3) | e.Acc] == FtNone;
+        }
+
+        /// <summary>
+        /// Forgets every translation kept for reads and fetches, and every line remembered by them.
+        /// </summary>
+        internal void ForgetTranslations()
         {
             Array.Clear(_tlb, 0, _tlb.Length);
             TranslationsChanged();
+        }
+
+        /// <summary>
+        /// Forgets the translation kept for one page, and the lines remembered by it.
+        /// </summary>
+        /// <param name="page">
+        /// The virtual page number.
+        /// </param>
+        internal void ForgetTranslationOfPage(uint page)
+        {
+            ref TlbEntry e = ref _tlb[(int)(page & TlbIndexMask)];
+            if (e.Kind == 1 && e.Vpn == page)
+            {
+                e.Kind = 0;
+            }
+            // A line can be remembered only while its page is in the array, or for a store, which looks the
+            // TLB up each time.
+            RememberedLines?.ForgetLinesOfPage(page);
         }
 
         /// <inheritdoc/>

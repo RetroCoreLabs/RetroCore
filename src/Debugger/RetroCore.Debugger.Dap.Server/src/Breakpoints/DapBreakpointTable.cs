@@ -34,6 +34,7 @@ namespace RetroCore.Debugger.Dap.Server.Breakpoints
         private readonly HashSet<uint> _oneShotOver = new HashSet<uint>();
         // On or off, count and last time, per address. Made the first time it is needed.
         private readonly Dictionary<uint, DapBreakpointUse> _uses = new Dictionary<uint, DapBreakpointUse>();
+        private volatile BoundBreakpoint[] _bound = System.Array.Empty<BoundBreakpoint>();
         private int _nextId = 1;
         private bool _hadAny;
 
@@ -44,7 +45,13 @@ namespace RetroCore.Debugger.Dap.Server.Breakpoints
         public event HasAnyChangedHandler? HasAnyChanged;
 
         /// <summary>True when at least one breakpoint is installed.</summary>
-        public bool HasAny => _byAddress.Count > 0;
+        public bool HasAny => _byAddress.Count > 0 || _bound.Length > 0;
+
+        /// <summary>
+        /// Gets the break points that need more than a look at the program's address. A new array is put in place
+        /// at each change, so the CPU's thread can go through it at any time.
+        /// </summary>
+        public BoundBreakpoint[] Bound => _bound;
 
         /// <summary>Fast hot-path check — is <paramref name="pc"/> a breakpoint address?</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -111,6 +118,135 @@ namespace RetroCore.Debugger.Dap.Server.Breakpoints
         }
 
         /// <summary>
+        /// Gives the numbers from <paramref name="first"/> on to the break points that follow. The tables of
+        /// several processors behind one connection have ranges of their own.
+        /// </summary>
+        /// <param name="first">
+        /// The number of the next break point.
+        /// </param>
+        internal void StartNumbersAt(int first) => _nextId = first;
+
+        /// <summary>
+        /// Finds the place of a client's break point by its number.
+        /// </summary>
+        /// <param name="id">
+        /// The number.
+        /// </param>
+        /// <param name="place">
+        /// Receives the place.
+        /// </param>
+        /// <returns>
+        /// False when there is no client's break point with that number.
+        /// </returns>
+        public bool TryGetPlace(int id, out BreakpointPlace place)
+        {
+            if (TryGetAddress(id, out uint address))
+            {
+                place = address;
+                return true;
+            }
+            BoundBreakpoint[] bound = _bound;
+            for (int i = 0; i < bound.Length; i++)
+            {
+                if (bound[i].Entry.Id != id) continue;
+                place = bound[i].Entry.Place;
+                return true;
+            }
+            place = default;
+            return false;
+        }
+
+        /// <summary>
+        /// Gives the number of the client's break point at a place.
+        /// </summary>
+        /// <param name="place">
+        /// The place.
+        /// </param>
+        /// <returns>
+        /// The number, or 0 when there is none.
+        /// </returns>
+        public int GetIdAt(in BreakpointPlace place)
+        {
+            if (place.IsPlain) return IsUserBreakpoint(place.Address) ? GetId(place.Address) : 0;
+            return FindBound(place)?.Entry.Id ?? 0;
+        }
+
+        /// <summary>
+        /// The same as <see cref="UseAt"/> for any place.
+        /// </summary>
+        /// <param name="place">
+        /// The place of a client's break point.
+        /// </param>
+        /// <returns>
+        /// The record, or null while the break point has not been reached or switched.
+        /// </returns>
+        public DapBreakpointUse? FindUse(in BreakpointPlace place)
+        {
+            if (!place.IsPlain) return FindBound(place)?.Use;
+            return _uses.TryGetValue(place.Address, out DapBreakpointUse? use) ? use : null;
+        }
+
+        /// <summary>
+        /// Puts a break point at a place. One that is there already is replaced.
+        /// </summary>
+        /// <param name="place">
+        /// The place.
+        /// </param>
+        /// <param name="condition">
+        /// The condition as sent.
+        /// </param>
+        /// <param name="hitCondition">
+        /// The hit count rule as sent.
+        /// </param>
+        /// <param name="check">
+        /// The texts read and ready to be asked; null when the break point stops every time.
+        /// </param>
+        /// <param name="logMessage">
+        /// The message as sent.
+        /// </param>
+        /// <returns>
+        /// The number of the new break point.
+        /// </returns>
+        public int AddAt(in BreakpointPlace place, string? condition, string? hitCondition, DapBreakpointCheck? check, string? logMessage)
+        {
+            if (place.IsPlain) return Add(place.Address, condition, hitCondition, check, logMessage);
+            int id = _nextId++;
+            List<BoundBreakpoint> now = new List<BoundBreakpoint>(_bound.Length + 1);
+            for (int i = 0; i < _bound.Length; i++)
+            {
+                if (_bound[i].Entry.Place != place) now.Add(_bound[i]);
+            }
+            now.Add(new BoundBreakpoint(new BreakpointEntry(id, place, condition, hitCondition, isOneShot: false, logMessage), check));
+            _bound = now.ToArray();
+            CountChanged();
+            return id;
+        }
+
+        private BoundBreakpoint? FindBound(in BreakpointPlace place)
+        {
+            BoundBreakpoint[] bound = _bound;
+            for (int i = 0; i < bound.Length; i++)
+            {
+                if (bound[i].Entry.Place == place) return bound[i];
+            }
+            return null;
+        }
+
+        private bool RemoveBound(int id)
+        {
+            for (int i = 0; i < _bound.Length; i++)
+            {
+                if (_bound[i].Entry.Id != id) continue;
+                List<BoundBreakpoint> now = new List<BoundBreakpoint>(_bound);
+                now.RemoveAt(i);
+                _bound = now.ToArray();
+                CountChanged();
+                return true;
+            }
+            return false;
+        }
+
+        /// <summary>
         /// Install a breakpoint at <paramref name="address"/>. Returns the
         /// assigned id (stable for the lifetime of the session, used in
         /// <c>stopped.hitBreakpointIds</c>).
@@ -147,16 +283,26 @@ namespace RetroCore.Debugger.Dap.Server.Breakpoints
         /// address, condition, hit count and message. It then stays as it is, with its number,
         /// its count and its switch.
         /// </summary>
-        /// <param name="address">The address.</param>
+        /// <param name="place">The address and what it is bound to.</param>
         /// <param name="condition">The condition text.</param>
         /// <param name="hitCondition">The hit count rule text.</param>
         /// <param name="logMessage">The message text.</param>
         /// <param name="id">The number of the break point that is there.</param>
         /// <returns>False when there is none, or it differs.</returns>
-        public bool TryFindSame(uint address, string? condition, string? hitCondition, string? logMessage, out int id)
+        public bool TryFindSame(in BreakpointPlace place, string? condition, string? hitCondition, string? logMessage, out int id)
         {
             id = 0;
-            if (!_byAddress.TryGetValue(address, out BreakpointEntry e) || e.IsOneShot) return false;
+            BreakpointEntry e;
+            if (place.IsPlain)
+            {
+                if (!_byAddress.TryGetValue(place.Address, out e) || e.IsOneShot) return false;
+            }
+            else
+            {
+                BoundBreakpoint? bound = FindBound(place);
+                if (bound == null) return false;
+                e = bound.Entry;
+            }
             if (!SameText(e.Condition, condition) || !SameText(e.HitCondition, hitCondition) || !SameText(e.LogMessage, logMessage)) return false;
             id = e.Id;
             return true;
@@ -257,7 +403,7 @@ namespace RetroCore.Debugger.Dap.Server.Breakpoints
         /// <summary>Remove by id. Returns true when the id existed.</summary>
         public bool Remove(int id)
         {
-            if (!_byId.TryGetValue(id, out uint address)) return false;
+            if (!_byId.TryGetValue(id, out uint address)) return RemoveBound(id);
             _byId.Remove(id);
             _byAddress.Remove(address);
             _checks.Remove(address);
@@ -276,6 +422,7 @@ namespace RetroCore.Debugger.Dap.Server.Breakpoints
             _checks.Clear();
             _uses.Clear();
             _oneShotOver.Clear();
+            _bound = System.Array.Empty<BoundBreakpoint>();
             CountChanged();
         }
 
@@ -295,7 +442,11 @@ namespace RetroCore.Debugger.Dap.Server.Breakpoints
         public void ClearLasting()
         {
             int count = _byAddress.Count;
-            if (count == 0) return;
+            if (count == 0)
+            {
+                Clear();
+                return;
+            }
 
             uint[] oneShots = System.Buffers.ArrayPool<uint>.Shared.Rent(count);
             int kept = 0;
@@ -326,6 +477,8 @@ namespace RetroCore.Debugger.Dap.Server.Breakpoints
         {
             List<BreakpointEntry> result = new List<BreakpointEntry>(_byAddress.Count);
             foreach (BreakpointEntry e in _byAddress.Values) result.Add(e);
+            BoundBreakpoint[] bound = _bound;
+            for (int i = 0; i < bound.Length; i++) result.Add(bound[i].Entry);
             return result;
         }
 
@@ -336,7 +489,10 @@ namespace RetroCore.Debugger.Dap.Server.Breakpoints
             public int Id { get; }
 
             /// <summary>Instruction address.</summary>
-            public uint Address { get; }
+            public uint Address => Place.Address;
+
+            /// <summary>The address and what it is bound to: space, level, program.</summary>
+            public BreakpointPlace Place { get; }
 
             /// <summary>Optional condition expression (not yet evaluated by this table).</summary>
             public string? Condition { get; }
@@ -351,11 +507,11 @@ namespace RetroCore.Debugger.Dap.Server.Breakpoints
             public string? LogMessage { get; }
 
             /// <summary>Construct a new breakpoint record.</summary>
-            public BreakpointEntry(int id, uint address, string? condition, string? hitCondition, bool isOneShot = false, string? logMessage = null)
+            public BreakpointEntry(int id, BreakpointPlace place, string? condition, string? hitCondition, bool isOneShot = false, string? logMessage = null)
             {
                 LogMessage = logMessage;
                 Id = id;
-                Address = address;
+                Place = place;
                 Condition = condition;
                 HitCondition = hitCondition;
                 IsOneShot = isOneShot;

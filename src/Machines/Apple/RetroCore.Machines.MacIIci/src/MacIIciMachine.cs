@@ -155,6 +155,9 @@ namespace RetroCore.Machines.MacIIci
         // Bank A only). Removed. RAM is also filled 0xFF on cold start to match MAME's RAM
         // device power-on value (ram.cpp:127). See DOCS/MAME_TestManager_Divergence_Investigation.md.
         internal const uint RomStart = 0x40000000u;
+
+        // The end of the ROM's addresses; the 512 KB image repeats up to here.
+        private const uint RomEnd = 0x4FFFFFFFu;
         internal const uint RomWindowSize = 0x00080000u; // 512 KB ROM window
         // ── I/O base address ──────────────────────────────────────────────
         // Per NetBSD machdep.c:1896 the Mac IIci IOBase is 0x50F00000 (not
@@ -1447,8 +1450,14 @@ namespace RetroCore.Machines.MacIIci
             // it. Set mirrorWindowEnd to 0x4FFFFFFF so any read in the 16 MB
             // window goes through the trigger.
             _romTrigger = new RomBootOverlayTrigger(romBytes, RomStart, "ROM",
-                mirrorWindowEnd: 0x4FFFFFFFu);
-            _romTrigger.OnFirstRead += DisableBootOverlay;
+                mirrorWindowEnd: RomEnd);
+            _romTrigger.OnFirstRead += () =>
+            {
+                DisableBootOverlay();
+                // The trigger has done its work until the next reset, and the ROM is plain memory from here.
+                _bus.InstallFastMemory(RomStart, RomEnd, romBytes, true, "ROM");
+            };
+            _bus.RemoveFastMemory(RomStart);
             _bus.AttachMemoryDevice(_romTrigger);
 
             // Boot overlay at 0x00000000 — toggleable.  Cleared by
@@ -1852,6 +1861,7 @@ namespace RetroCore.Machines.MacIIci
 
             _overlayEnabled = true;
             _bus.SetOverlayEnabled("ROM-Overlay", true);
+            _bus.RemoveFastMemory(RomStart);   // the trigger must see the first read again
             _romTrigger?.Rearm();
 
             _via1.Reset();

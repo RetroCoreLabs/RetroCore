@@ -5,7 +5,6 @@
 // RetroCore -- Emulating yesterday's technology with today's code
 //
 
-using System.Buffers.Binary;
 using System.Runtime.CompilerServices;
 
 namespace RetroCore.CPU.S370
@@ -160,20 +159,16 @@ namespace RetroCore.CPU.S370
             uint a1 = cpu.AddressBD1(i);
             uint a2 = cpu.AddressBD2(i);
             int cc = 0;
-            ref byte first = ref cpu.OperandBytes(a1, len, false);
-            if (!Unsafe.IsNullRef(ref first))
+            if (cpu.OperandInOneBlock(a1, len, false, out uint first) && cpu.OperandInOneBlock(a2, len, false, out uint second))
             {
-                ref byte second = ref cpu.OperandBytes(a2, len, false);
-                if (!Unsafe.IsNullRef(ref second))
+                RetroCore.SystemBus.SystemBus bus = cpu.Storage;
+                for (uint n = 0; n < len && cc == 0; n++)
                 {
-                    for (uint n = 0; n < len && cc == 0; n++)
-                    {
-                        cc = CompareUnsigned(Unsafe.Add(ref first, n), Unsafe.Add(ref second, n));
-                    }
-
-                    cpu.Registers.ConditionCode = cc;
-                    return;
+                    cc = CompareUnsigned(bus.ReadMemory(first + n), bus.ReadMemory(second + n));
                 }
+
+                cpu.Registers.ConditionCode = cc;
+                return;
             }
 
             if (!cpu.CheckOperand(a1, len, 1, false) || !cpu.CheckOperand(a2, len, 1, false)) return;
@@ -470,18 +465,14 @@ namespace RetroCore.CPU.S370
             int count = ((S370Fields.R2(i) - r1) & 15) + 1;
             uint a = cpu.AddressBD1(i);
             S370Registers r = cpu.Registers;
-            if ((a & 3) == 0)
+            if ((a & 3) == 0 && cpu.OperandInOneBlock(a, (uint)(4 * count), false, out uint first))
             {
-                ref byte bytes = ref cpu.OperandBytes(a, (uint)(4 * count), false);
-                if (!Unsafe.IsNullRef(ref bytes))
+                for (int n = 0; n < count; n++)
                 {
-                    for (int n = 0; n < count; n++)
-                    {
-                        r.SetGeneral((r1 + n) & 15, BinaryPrimitives.ReverseEndianness(Unsafe.ReadUnaligned<uint>(ref Unsafe.Add(ref bytes, n * 4))));
-                    }
-
-                    return;
+                    r.SetGeneral((r1 + n) & 15, cpu.Storage.ReadMemory32(first + (uint)(4 * n)));
                 }
+
+                return;
             }
 
             if (!cpu.CheckOperand(a, (uint)(4 * count), 4, false)) return;
@@ -500,18 +491,14 @@ namespace RetroCore.CPU.S370
             int count = ((S370Fields.R2(i) - r1) & 15) + 1;
             uint a = cpu.AddressBD1(i);
             S370Registers r = cpu.Registers;
-            if ((a & 3) == 0)
+            if ((a & 3) == 0 && cpu.OperandInOneBlock(a, (uint)(4 * count), true, out uint first))
             {
-                ref byte bytes = ref cpu.OperandBytes(a, (uint)(4 * count), true);
-                if (!Unsafe.IsNullRef(ref bytes))
+                for (int n = 0; n < count; n++)
                 {
-                    for (int n = 0; n < count; n++)
-                    {
-                        Unsafe.WriteUnaligned(ref Unsafe.Add(ref bytes, n * 4), BinaryPrimitives.ReverseEndianness(r.GetGeneral((r1 + n) & 15)));
-                    }
-
-                    return;
+                    cpu.Storage.WriteMemory32(first + (uint)(4 * n), r.GetGeneral((r1 + n) & 15));
                 }
+
+                return;
             }
 
             if (!cpu.CheckOperand(a, (uint)(4 * count), 4, true)) return;
@@ -746,22 +733,18 @@ namespace RetroCore.CPU.S370
             uint a1 = cpu.AddressBD1(i);
             uint a2 = cpu.AddressBD2(i);
             uint any = 0;
-            ref byte second = ref cpu.OperandBytes(a2, len, false);
-            if (!Unsafe.IsNullRef(ref second))
+            if (cpu.OperandInOneBlock(a2, len, false, out uint second) && cpu.OperandInOneBlock(a1, len, true, out uint first))
             {
-                ref byte first = ref cpu.OperandBytes(a1, len, true);
-                if (!Unsafe.IsNullRef(ref first))
+                RetroCore.SystemBus.SystemBus bus = cpu.Storage;
+                for (uint n = 0; n < len; n++)
                 {
-                    for (uint n = 0; n < len; n++)
-                    {
-                        byte v = (byte)Logic(Unsafe.Add(ref first, n), Unsafe.Add(ref second, n), op);
-                        Unsafe.Add(ref first, n) = v;
-                        any |= v;
-                    }
-
-                    cpu.Registers.ConditionCode = any == 0 ? 0 : 1;
-                    return;
+                    byte v = (byte)Logic(bus.ReadMemory(first + n), bus.ReadMemory(second + n), op);
+                    bus.WriteMemory(first + n, v);
+                    any |= v;
                 }
+
+                cpu.Registers.ConditionCode = any == 0 ? 0 : 1;
+                return;
             }
 
             if (!cpu.CheckOperand(a2, len, 1, false) || !cpu.CheckOperand(a1, len, 1, true)) return;

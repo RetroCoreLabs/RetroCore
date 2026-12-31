@@ -106,8 +106,11 @@ namespace RetroCore.Chips.Ncr.SCSI.NCR53C90
         PartNumber = "NCR53C90",
         Year = 1988)]
     [ChipRegisterMap(typeof(RegisterAddress))]
-    public partial class NCR53C90 : SCSIDevice, IChip, ISchedulableDevice, IMemoryDevice
+    public partial class NCR53C90 : SCSIDevice, IChip, ISchedulableDevice, IMemoryDevice, IMovableDevice
     {
+        /// <inheritdoc/>
+        public event AddressesChangedHandler? AddressesChanged;
+
         // Event delegates for interrupt and DMA request
 
         /// <summary>Raised when the IRQ line changes state. Wire to the CPU interrupt input.</summary>
@@ -184,6 +187,7 @@ namespace RetroCore.Chips.Ncr.SCSI.NCR53C90
         {
             _startAddress = startAddress;
             _endAddress = endAddress;
+            AddressesChanged?.Invoke();
         }
 
         #region Abstract SCSIDevice implementation

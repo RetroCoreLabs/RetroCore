@@ -24,7 +24,7 @@ namespace RetroCore.SystemBus.Memory
     ///   <item><description><see cref="IMemoryDevice"/> implementation so the chip can be attached to <see cref="SystemBus"/> via <c>AttachMemoryDevice</c>.</description></item>
     /// </list>
     /// </summary>
-    public abstract class MemoryBase : IMemoryDevice
+    public abstract class MemoryBase : IMemoryDevice, IMovableDevice
     {
         /// <summary>Base address the chip is mapped at.</summary>
         protected uint _startAddress;
@@ -54,6 +54,10 @@ namespace RetroCore.SystemBus.Memory
         protected ushort _memoryType = 0;
 
         private byte _addressBits = 0;
+        private bool _enableMirrorAddress;
+
+        /// <inheritdoc/>
+        public event AddressesChangedHandler? AddressesChanged;
 
         /// <summary>First physical address owned by this chip (inclusive).</summary>
         public uint StartAddress => _startAddress;
@@ -77,7 +81,15 @@ namespace RetroCore.SystemBus.Memory
         public string MemoryName => _memoryName;
 
         /// <summary>Toggle for the optional mirror region.</summary>
-        public bool EnableMirrorAddress { get; set; }
+        public bool EnableMirrorAddress
+        {
+            get => _enableMirrorAddress;
+            set
+            {
+                _enableMirrorAddress = value;
+                OnAddressesChanged();
+            }
+        }
 
         /// <summary>Construct with explicit start address and length. End address derived automatically.</summary>
         public MemoryBase(uint startAddress, uint length, string name)
@@ -198,6 +210,7 @@ namespace RetroCore.SystemBus.Memory
         public void ResetStartAddress(uint romStartAddress)
         {
             _startAddress = romStartAddress;
+            OnAddressesChanged();
         }
 
         /// <summary>Suppress per-device log spam when set.</summary>
@@ -251,5 +264,10 @@ namespace RetroCore.SystemBus.Memory
                 Frequency = 0
             };
         }
+
+        /// <summary>
+        /// Tells the bus that the memory answers at other addresses. A method that moves it calls it last.
+        /// </summary>
+        protected void OnAddressesChanged() => AddressesChanged?.Invoke();
     }
 }

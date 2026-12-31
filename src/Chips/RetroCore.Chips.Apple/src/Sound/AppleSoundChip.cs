@@ -246,6 +246,7 @@ namespace RetroCore.Chips.Apple.Sound
         {
             _startAddress = startAddress;
             _endAddress = endAddress;
+            OnAddressesChanged();
         }
 
         #endregion Public methods

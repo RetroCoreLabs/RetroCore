@@ -41,17 +41,6 @@ namespace RetroCore.Chips.Sun
         private readonly uint[] _instructionArray = new uint[InstructionCacheBytes / 4];
         private readonly uint[] _instructionTags = new uint[LineCount];
 
-        /// <summary>
-        /// The CPU's window on a line of the instruction cache, or null. A change to any instruction
-        /// tag closes it.
-        /// </summary>
-        public InstructionWindow? FetchWindow;
-
-        /// <summary>
-        /// The instruction cache's words, for <see cref="FetchWindow"/>.
-        /// </summary>
-        internal uint[] InstructionWords => _instructionArray;
-
         private const int DataCacheBytes = 2048;
         private const int InstructionCacheBytes = 4096;
         private const int LineCount = 128;
@@ -179,7 +168,6 @@ namespace RetroCore.Chips.Sun
         /// </param>
         public void WriteInstructionTag(uint virtualAddress, uint value)
         {
-            FetchWindow?.Close();
             _instructionTags[(virtualAddress >> 5) & (LineCount - 1)] = value & InstructionTagMask;
         }
 
@@ -254,7 +242,6 @@ namespace RetroCore.Chips.Sun
         /// </param>
         public void SetInstructionLineValid(uint physicalAddress)
         {
-            FetchWindow?.Close();
             _instructionTags[(physicalAddress >> 5) & (LineCount - 1)] = (physicalAddress & InstructionTagMask & ~ValidBit) | ValidBit;
         }
 
@@ -266,7 +253,6 @@ namespace RetroCore.Chips.Sun
         /// </param>
         public void FlushInstructionLine(uint virtualAddress)
         {
-            FetchWindow?.Close();
             _instructionTags[(virtualAddress >> 5) & (LineCount - 1)] &= ~ValidBit;
         }
 
@@ -275,7 +261,6 @@ namespace RetroCore.Chips.Sun
         /// </summary>
         public void FlashClearInstruction()
         {
-            FetchWindow?.Close();
             for (int i = 0; i < LineCount; i++)
             {
                 _instructionTags[i] &= ~ValidBit;

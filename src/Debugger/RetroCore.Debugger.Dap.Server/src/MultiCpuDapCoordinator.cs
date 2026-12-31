@@ -133,7 +133,7 @@ namespace RetroCore.Debugger.Dap.Server
 
             DapDebugSession session = new DapDebugSession();
             // The same program runs both CPUs: pausing one holds the machine for the other too.
-            session.MachineHost = (machine.Cpu.Debugger as DapDebugSession)?.MachineHost;
+            session.MachineHost = HostOf((IMultiCpuDebugMachine)machine);
             session.AttachToCpu(machine, cpu.Cpu);
             session.StartTcp(port);
 
@@ -170,6 +170,18 @@ namespace RetroCore.Debugger.Dap.Server
             }
             _names.Clear();
             _sessions.Clear();
+        }
+
+        // The host of the session that is there already. That one may look at another processor than the first
+        // (cpu.switch).
+        private static Hosting.IDapMachineHost? HostOf(IMultiCpuDebugMachine machine)
+        {
+            IReadOnlyList<DebuggableCpu> cpus = machine.GetDebuggableCpus();
+            for (int i = 0; i < cpus.Count; i++)
+            {
+                if (cpus[i].Cpu.Debugger is DapDebugSession session && session.MachineHost != null) return session.MachineHost;
+            }
+            return null;
         }
 
         // Resolve a CPU name against the machine's debuggable-CPU list. Throws a

@@ -394,6 +394,7 @@ namespace RetroCore.Chips.MOS.CIA.MOS6526
         {
             _startAddress = startAddress;
             _endAddress = endAddress;
+            OnAddressesChanged();
         }
 
         private void OnPortWriteHandler(PortType pt, byte value)

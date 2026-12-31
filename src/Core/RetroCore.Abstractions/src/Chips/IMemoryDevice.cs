@@ -21,7 +21,19 @@ namespace RetroCore.Abstractions.Chips
         /// <summary>Total number of bytes mapped by this device.</summary>
         uint Size { get; }
 
-        /// <summary>True when <paramref name="address"/> is handled by this device.</summary>
+        /// <summary>
+        /// True when <paramref name="address"/> is handled by this device.
+        /// </summary>
+        /// <remarks>
+        /// The bus asks once for each address and remembers the answer. A device whose answer can change while it is
+        /// on a bus says so through <see cref="IMovableDevice"/>.
+        /// </remarks>
+        /// <param name="address">
+        /// The bus address.
+        /// </param>
+        /// <returns>
+        /// True when a read or write there is for this device, if it is enabled.
+        /// </returns>
         bool IsMappedAddress(uint address);
 
         /// <summary>Read one byte from the given physical address. May mutate chip state when the address falls on a side-effecting register (e.g., a status register that auto-clears on read).</summary>

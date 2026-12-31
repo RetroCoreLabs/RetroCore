@@ -205,7 +205,7 @@ namespace RetroCore.Debugger.Dap.Server
             TellStopped(new StoppedEventBody
             {
                 Reason = DapStopReason.DataBreakpoint,
-                ThreadId = 1,
+                ThreadId = _threadId,
                 AllThreadsStopped = true,
                 HitBreakpointIds = hits,
                 Description = "I/O port 0x" + port.ToString("X") + (isWrite ? ": write 0x" : ": read 0x") + value.ToString(valueBits > 8 ? "X4" : "X2"),

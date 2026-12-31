@@ -845,7 +845,9 @@ Aliases: `bc`
 
 Options:
 
- - `--addr` — Address to remove. Omit to clear all.
+ - `--addr` — Address to remove, as break.set takes it: every breakpoint there goes, or with phys:, @level or --program only that one. Omit to clear all.
+ - `--processor` — Only the one of this processor, by its name in cpu.list.
+ - `--program` — Only the one of this program, as the list shows it.
 
 ### `break.list`
 
@@ -877,12 +879,14 @@ Aliases: `b`, `bp`
 
 Arguments:
 
- - `addr` (optional) — Break address — any Numeric-parseable form.
+ - `addr` (optional) — Break address: a number, with more around it when wanted: [processor/][space:]address[@level]. phys: is the address on the bus; the processor names are in cpu.list, the programs in cpu.info.
 
 Options:
 
  - `--if` — Stop only when this holds, for example "A == 5".
  - `--hits` — Stop by the count of arrivals: 3 (from the third), ==3, >3, %3 (every third).
+ - `--processor` — The processor it is for, by its name in cpu.list.
+ - `--program` — Stop only in this program: a number, or its kind and a number as cpu.info shows it (context:3).
 
 ### `cpu.continue`
 
@@ -1132,6 +1136,8 @@ Aliases: `wc`
 Options:
 
  - `--addr` — Address to remove. Omit to clear all.
+ - `--processor` — Only the one of this processor, by its name in cpu.list.
+ - `--program` — Only the one of this program, as the list shows it.
 
 ### `watch.list`
 
@@ -1189,13 +1195,15 @@ Aliases: `w`, `wp`
 
 Arguments:
 
- - `addr` (optional) — Watch address — any Numeric-parseable form; 'phys:' in front watches the address on the bus, 'io:' an I/O port.
+ - `addr` (optional) — Watch address — any Numeric-parseable form; 'phys:' in front watches the address on the bus, 'io:' an I/O port. More can stand around it: [processor/][space:]address[@level].
 
 Options:
 
  - `--mode` — read | write | readwrite (default: readwrite).
  - `--if` — Stop only when this holds, for example "VALUE == 5".
  - `--hits` — Stop by the count of accesses: 3 (from the third), ==3, >3, %3 (every third).
+ - `--processor` — The processor it is for, by its name in cpu.list.
+ - `--program` — Stop only in this program: a number, or its kind and a number as cpu.info shows it (context:3).
 
 ## diag
 

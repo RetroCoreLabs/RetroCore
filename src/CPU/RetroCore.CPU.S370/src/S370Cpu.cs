@@ -13,7 +13,6 @@
 //
 
 using System;
-using System.Buffers.Binary;
 using System.Globalization;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
@@ -335,7 +334,6 @@ namespace RetroCore.CPU.S370
             AddressMask = AddressMask24;
             _inst = new S370Instructionset(_profile);
             _disasm = new S370Disassembler(this, _inst);
-            OpenDirectStorage();
             Reset();
         }
 
@@ -441,7 +439,6 @@ namespace RetroCore.CPU.S370
             CheckStorageSize(storageSize);
             _storageSize = storageSize;
             _keys = new S370StorageKeys(storageSize, _profile.Has(S370Facility.Translation));
-            OpenDirectStorage();
             PurgeTlb();
         }
 
@@ -575,7 +572,8 @@ namespace RetroCore.CPU.S370
         {
             if (StopMode != StopMode.NONE) return 0;
             if (CheckBreakpointAndHaltIfHit()) return 0;
-            BeginSteps();
+            // The registers may have changed from outside since the last instruction.
+            SelectSpace();
             return Step();
         }
 
@@ -626,16 +624,18 @@ namespace RetroCore.CPU.S370
 
             // The usual case: the instruction lies in the block the last one came from, or in one
             // the translation buffer gives, and its key lets it be fetched.
-            byte[]? ram = _ram;
-            if (ram != null && (ia & BlockMask) <= 0x7F8u && (ia & 1) == 0
+            if ((ia & BlockMask) <= 0x7F8u && (ia & 1) == 0
                 && (_fetchTag == ((ia >> S370StorageKeys.BlockShift) | _space) || KeepFetchBlock(ia))
                 && _keys.CheckAndRecordBlock(_fetchBase, s.ProtectionKey, false))
             {
-                ulong raw = BinaryPrimitives.ReverseEndianness(Unsafe.ReadUnaligned<ulong>(
-                    ref Unsafe.Add(ref MemoryMarshal.GetArrayDataReference(ram), (nint)(_fetchBase | (ia & BlockMask)))));
-                uint top = (uint)(raw >> 62);
-                int bytes = (int)((0x6442u >> (int)(top << 2)) & 0xF);
-                return Execute(ref s, (raw >> 16) & (0xFFFFFFFFFFFFul << ((6 - bytes) << 3)), ia, bytes);
+                // One halfword after the other, only as many as the instruction has.
+                uint at = _fetchBase | (ia & BlockMask);
+                uint h0 = _bus.ReadMemory16(at);
+                int length = S370Instruction.LengthFromOpcode((byte)(h0 >> 8));
+                ulong instruction = (ulong)h0 << 32;
+                if (length > 2) instruction |= (ulong)_bus.ReadMemory16(at + 2) << 16;
+                if (length == 6) instruction |= _bus.ReadMemory16(at + 4);
+                return Execute(ref s, instruction, ia, length);
             }
 
             return StepChecked(ref s, ia);
@@ -846,11 +846,11 @@ namespace RetroCore.CPU.S370
 
         /// <summary>Remember the block an instruction was fetched from, for the next ones.</summary>
         /// <param name="ia">The instruction address.</param>
-        /// <returns>False when the address cannot be used, or there is no direct way to storage.</returns>
+        /// <returns>False when the address cannot be used.</returns>
         [MethodImpl(MethodImplOptions.NoInlining)]
         private bool KeepFetchBlock(uint ia)
         {
-            if (_ram == null || !TryTranslate(ia, out uint absolute)) return false;
+            if (!TryTranslate(ia, out uint absolute)) return false;
             _fetchTag = (ia >> S370StorageKeys.BlockShift) | _space;
             _fetchBase = absolute & ~BlockMask;
             return true;

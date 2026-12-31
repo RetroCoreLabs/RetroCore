@@ -294,7 +294,11 @@ namespace RetroCore.Chips.Sun
 
         /// <summary>Set the board's bus base address. Machine calls before installing on bus.</summary>
         /// <param name="baseAddress">Physical base address (Sun-3 VME default: <c>0xFF400000</c>).</param>
-        public void SetBaseAddress(uint baseAddress) => _baseAddress = baseAddress;
+        public void SetBaseAddress(uint baseAddress)
+        {
+            _baseAddress = baseAddress;
+            OnAddressesChanged();
+        }
 
         // ── IMemoryDevice ─────────────────────────────────────────────
 

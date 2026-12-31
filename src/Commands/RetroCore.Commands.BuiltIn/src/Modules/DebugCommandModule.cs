@@ -400,65 +400,78 @@ namespace RetroCore.Commands.BuiltIn.Modules
         /// <summary>Set an instruction breakpoint (DAP <c>setInstructionBreakpoints</c>, merge with current list).</summary>
         [Command("break.set", Description = "Set an instruction breakpoint. Re-sends the full list to DAP (replace-semantics).", Aliases = new[] { "b", "bp" }, RequiresMachineThread = true)]
         public void BreakSet(
-            [Arg(Name = "addr", Description = "Break address — any Numeric-parseable form.")] string addr,
+            [Arg(Name = "addr", Description = "Break address: a number, with more around it when wanted: [processor/][space:]address[@level]. phys: is the address on the bus; the processor names are in cpu.list, the programs in cpu.info.")] string addr,
             [Opt(Name = "if", Description = "Stop only when this holds, for example \"A == 5\".")] string condition,
             [Opt(Name = "hits", Description = "Stop by the count of arrivals: 3 (from the third), ==3, >3, %3 (every third).")] string hits,
+            [Opt(Name = "processor", Description = "The processor it is for, by its name in cpu.list.")] string processor,
+            [Opt(Name = "program", Description = "Stop only in this program: a number, or its kind and a number as cpu.info shows it (context:3).")] string program,
             ICommandContext ctx)
         {
-            if (!TryParseAddr(addr, out uint a)) { ctx.Output.WriteError("Cannot parse address: " + addr); return; }
-            List<InstructionBreakpoint> current = ListInstructionBreakpointsOrEmpty();
-            InstructionBreakpoint wanted = MakeInstructionBreakpoint(a);
-            wanted.Condition = NullWhenEmpty(condition);
-            wanted.HitCondition = NullWhenEmpty(hits);
-            for (int i = 0; i < current.Count; i++)
+            if (!BreakpointText.TryRead(addr, processor, program, out BreakpointText asked, out string problem)) { ctx.Output.WriteError(problem); return; }
+            List<Breakpoint> lines = ListInstructionBreakpointLines();
+            List<InstructionBreakpoint> current = new List<InstructionBreakpoint>(lines.Count + 1);
+            InstructionBreakpoint wanted = new InstructionBreakpoint
             {
-                if (TryParseAddr(current[i].InstructionReference ?? "", out uint existing) && existing == a)
+                InstructionReference = asked.ToReference(),
+                Condition = NullWhenEmpty(condition),
+                HitCondition = NullWhenEmpty(hits),
+            };
+            for (int i = 0; i < lines.Count; i++)
+            {
+                InstructionBreakpoint? there = AsSent(lines[i]);
+                if (there == null) continue;
+                if (BreakpointText.TryRead(there.InstructionReference, out BreakpointText place) && asked.IsAt(in place, lines[i].Processor))
                 {
-                    // Another condition or count at the same address takes the place of the old one.
+                    // Another condition or count at the same place takes the place of the old one.
                     if ((wanted.Condition != null || wanted.HitCondition != null)
-                        && (NullWhenEmpty(current[i].Condition) != wanted.Condition || NullWhenEmpty(current[i].HitCondition) != wanted.HitCondition))
+                        && (NullWhenEmpty(there.Condition) != wanted.Condition || NullWhenEmpty(there.HitCondition) != wanted.HitCondition))
                     {
-                        current.RemoveAt(i);
-                        break;
+                        continue;
                     }
-                    ctx.Output.WriteLine("Breakpoint already set at " + Numeric.Num2Str(a, 4, false));
+                    ctx.Output.WriteLine("Breakpoint already set at " + asked.Show());
                     return;
                 }
+                current.Add(there);
             }
             current.Add(wanted);
             if (!SendOk<SetBreakpointsResponseBody>(ctx, DapCommands.SetInstructionBreakpoints, new SetInstructionBreakpointsRequest { Breakpoints = current }, "setInstructionBreakpoints", out SetBreakpointsResponseBody? answer)) return;
             if (!LastWasTaken(ctx, answer)) return;
-            ctx.Output.WriteLine("Breakpoint set at " + Numeric.Num2Str(a, 4, false) + DescribeRules(wanted.Condition, wanted.HitCondition));
+            ctx.Output.WriteLine("Breakpoint set at " + asked.Show() + DescribeRules(wanted.Condition, wanted.HitCondition));
         }
 
         /// <summary>Clear one or all instruction breakpoints (DAP <c>setInstructionBreakpoints</c> with filtered list).</summary>
         [Command("break.clear", Description = "Clear one (--addr X) or all instruction breakpoints.", Aliases = new[] { "bc" }, RequiresMachineThread = true)]
         public void BreakClear(
-            [Opt(Name = "addr", Description = "Address to remove. Omit to clear all.")] string addr,
+            [Opt(Name = "addr", Description = "Address to remove, as break.set takes it: every breakpoint there goes, or with phys:, @level or --program only that one. Omit to clear all.")] string addr,
+            [Opt(Name = "processor", Description = "Only the one of this processor, by its name in cpu.list.")] string processor,
+            [Opt(Name = "program", Description = "Only the one of this program, as the list shows it.")] string program,
             ICommandContext ctx)
         {
-            List<InstructionBreakpoint> current = ListInstructionBreakpointsOrEmpty();
+            List<Breakpoint> lines = ListInstructionBreakpointLines();
             if (string.IsNullOrWhiteSpace(addr))
             {
+                if (IsBoundWithoutAddress(ctx, processor, program)) return;
                 if (!SendOk(ctx, DapCommands.SetInstructionBreakpoints, new SetInstructionBreakpointsRequest { Breakpoints = new List<InstructionBreakpoint>() }, "setInstructionBreakpoints")) return;
-                ctx.Output.WriteLine("Cleared " + current.Count + " breakpoint(s).");
+                ctx.Output.WriteLine("Cleared " + lines.Count + " breakpoint(s).");
                 return;
             }
-            if (!TryParseAddr(addr, out uint a)) { ctx.Output.WriteError("Cannot parse address: " + addr); return; }
-            List<InstructionBreakpoint> filtered = new List<InstructionBreakpoint>(current.Count);
+            if (!BreakpointText.TryRead(addr, processor, program, out BreakpointText asked, out string problem)) { ctx.Output.WriteError(problem); return; }
+            List<InstructionBreakpoint> filtered = new List<InstructionBreakpoint>(lines.Count);
             bool found = false;
-            for (int i = 0; i < current.Count; i++)
+            for (int i = 0; i < lines.Count; i++)
             {
-                if (TryParseAddr(current[i].InstructionReference ?? "", out uint existing) && existing == a) { found = true; continue; }
-                filtered.Add(current[i]);
+                InstructionBreakpoint? there = AsSent(lines[i]);
+                if (there == null) continue;
+                if (BreakpointText.TryRead(there.InstructionReference, out BreakpointText place) && asked.Means(in place, lines[i].Processor)) { found = true; continue; }
+                filtered.Add(there);
             }
             if (!found)
             {
-                ctx.Output.WriteLine("No breakpoint at " + Numeric.Num2Str(a, 4, false));
+                ctx.Output.WriteLine("No breakpoint at " + asked.Show());
                 return;
             }
             if (!SendOk(ctx, DapCommands.SetInstructionBreakpoints, new SetInstructionBreakpointsRequest { Breakpoints = filtered }, "setInstructionBreakpoints")) return;
-            ctx.Output.WriteLine("Cleared breakpoint at " + Numeric.Num2Str(a, 4, false));
+            ctx.Output.WriteLine("Cleared breakpoint at " + asked.Show());
         }
 
         /// <summary>List current instruction breakpoints (DAP <c>listInstructionBreakpoints</c>, RetroCore extension).</summary>
@@ -504,13 +517,15 @@ namespace RetroCore.Commands.BuiltIn.Modules
         /// <summary>Set a data breakpoint / watchpoint (DAP <c>setDataBreakpoints</c>, merge with current list).</summary>
         [Command("watch.set", Description = "Set a data breakpoint (watchpoint). --mode read|write|readwrite (default: readwrite).", Aliases = new[] { "w", "wp" }, RequiresMachineThread = true)]
         public void WatchSet(
-            [Arg(Name = "addr", Description = "Watch address — any Numeric-parseable form; 'phys:' in front watches the address on the bus, 'io:' an I/O port.")] string addr,
+            [Arg(Name = "addr", Description = "Watch address — any Numeric-parseable form; 'phys:' in front watches the address on the bus, 'io:' an I/O port. More can stand around it: [processor/][space:]address[@level].")] string addr,
             [Opt(Name = "mode", Description = "read | write | readwrite (default: readwrite).")] string mode,
             [Opt(Name = "if", Description = "Stop only when this holds, for example \"VALUE == 5\".")] string condition,
             [Opt(Name = "hits", Description = "Stop by the count of accesses: 3 (from the third), ==3, >3, %3 (every third).")] string hits,
+            [Opt(Name = "processor", Description = "The processor it is for, by its name in cpu.list.")] string processor,
+            [Opt(Name = "program", Description = "Stop only in this program: a number, or its kind and a number as cpu.info shows it (context:3).")] string program,
             ICommandContext ctx)
         {
-            if (!TryParseWatchAddr(addr, out uint a, out string prefix)) { ctx.Output.WriteError("Cannot parse address: " + addr); return; }
+            if (!BreakpointText.TryRead(addr, processor, program, out BreakpointText asked, out string problem)) { ctx.Output.WriteError(problem); return; }
             if (!TryParseAccessMode(mode, out DapDataAccessType at, out string modeText))
             {
                 ctx.Output.WriteError("Unknown mode: " + mode + "  (use read | write | readwrite)");
@@ -520,44 +535,49 @@ namespace RetroCore.Commands.BuiltIn.Modules
             List<DataBreakpoint> existing = ListDataBreakpointsOrEmpty();
             existing.Add(new DataBreakpoint
             {
-                DataId = prefix + FormatAddr(a),
+                DataId = asked.ToReference(),
                 AccessType = at,
                 Condition = NullWhenEmpty(condition),
                 HitCondition = NullWhenEmpty(hits),
             });
             if (!SendOk<SetBreakpointsResponseBody>(ctx, DapCommands.SetDataBreakpoints, new SetDataBreakpointsRequest { Breakpoints = existing }, "setDataBreakpoints", out SetBreakpointsResponseBody? answer)) return;
-            if (!LastWasTaken(ctx, answer, "No watch at " + prefix + Numeric.Num2Str(a, 4, false) + ": ")) return;
-            ctx.Output.WriteLine("Watch set at " + prefix + Numeric.Num2Str(a, 4, false) + " (" + modeText + ")" + DescribeRules(condition, hits));
+            if (!LastWasTaken(ctx, answer, "No watch at " + asked.Show() + ": ")) return;
+            ctx.Output.WriteLine("Watch set at " + asked.Show() + " (" + modeText + ")" + DescribeRules(condition, hits));
         }
 
         /// <summary>Clear all watchpoints (DAP <c>setDataBreakpoints</c> with empty list), or those at one address (with <c>phys:</c> in front only the physical one, with <c>io:</c> the one on that I/O port).</summary>
         [Command("watch.clear", Description = "Clear one (--addr X) or every data breakpoint (watchpoint).", Aliases = new[] { "wc" }, RequiresMachineThread = true)]
         public void WatchClear(
             [Opt(Name = "addr", Description = "Address to remove. Omit to clear all.")] string addr,
+            [Opt(Name = "processor", Description = "Only the one of this processor, by its name in cpu.list.")] string processor,
+            [Opt(Name = "program", Description = "Only the one of this program, as the list shows it.")] string program,
             ICommandContext ctx)
         {
             if (!string.IsNullOrWhiteSpace(addr))
             {
-                if (!TryParseWatchAddr(addr, out uint a, out string asked)) { ctx.Output.WriteError("Cannot parse address: " + addr); return; }
-                bool onlyPhysical = asked == PhysicalPrefix;
-                List<DataBreakpoint> kept = ListDataBreakpointsOrEmpty();
-                int before = kept.Count;
-                for (int i = kept.Count - 1; i >= 0; i--)
+                if (!BreakpointText.TryRead(addr, processor, program, out BreakpointText asked, out string problem)) { ctx.Output.WriteError(problem); return; }
+                List<Breakpoint> lines = ListDataBreakpointLines();
+                List<DataBreakpoint> kept = new List<DataBreakpoint>(lines.Count);
+                bool found = false;
+                for (int i = 0; i < lines.Count; i++)
                 {
+                    int before = kept.Count;
+                    AddAsSent(kept, lines[i]);
                     // Memory and I/O ports have the same numbers: a watch on one is not one on the other.
-                    if (TryParseWatchAddr(kept[i].DataId ?? "", out uint at, out string prefix) && at == a
-                        && (prefix == IoPrefix) == (asked == IoPrefix)
-                        && (!onlyPhysical || prefix == PhysicalPrefix || kept[i].AddressSpace == DapDataAddressSpace.Physical)) kept.RemoveAt(i);
+                    if (kept.Count == before || !BreakpointText.TryRead(kept[before], out BreakpointText place) || !asked.Means(in place, lines[i].Processor)) continue;
+                    kept.RemoveAt(before);
+                    found = true;
                 }
-                if (kept.Count == before)
+                if (!found)
                 {
-                    ctx.Output.WriteLine("No watch at " + asked + Numeric.Num2Str(a, 4, false));
+                    ctx.Output.WriteLine("No watch at " + asked.Show());
                     return;
                 }
                 if (!SendOk(ctx, DapCommands.SetDataBreakpoints, new SetDataBreakpointsRequest { Breakpoints = kept }, "setDataBreakpoints")) return;
-                ctx.Output.WriteLine("Cleared watch at " + asked + Numeric.Num2Str(a, 4, false));
+                ctx.Output.WriteLine("Cleared watch at " + asked.Show());
                 return;
             }
+            if (IsBoundWithoutAddress(ctx, processor, program)) return;
             if (!SendOk(ctx, DapCommands.SetDataBreakpoints, new SetDataBreakpointsRequest { Breakpoints = new List<DataBreakpoint>() }, "setDataBreakpoints")) return;
             ctx.Output.WriteLine("Cleared all watchpoints.");
         }
@@ -573,7 +593,7 @@ namespace RetroCore.Commands.BuiltIn.Modules
                 ctx.Output.WriteLine("(no watchpoints)");
                 return;
             }
-            TableModel table = new TableModel("Id", "Address", "Mode", "On", "Reached", "Condition");
+            TableModel table = new TableModel("Id", "Address", "Mode", "Bound to", "On", "Reached", "Condition");
             for (int i = 0; i < bps.Count; i++)
             {
                 Breakpoint bp = bps[i];
@@ -581,6 +601,7 @@ namespace RetroCore.Commands.BuiltIn.Modules
                     bp.Id?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "",
                     ShownAddress(bp.InstructionReference),
                     bp.Message ?? "",
+                    BoundText(bp),
                     OnText(bp),
                     ReachedText(bp),
                     RulesText(bp.DataBreakpoint?.Condition, bp.DataBreakpoint?.HitCondition));
@@ -1211,25 +1232,17 @@ namespace RetroCore.Commands.BuiltIn.Modules
         /// remain usable. Caller-mutates the returned list then re-sends
         /// to DAP.
         /// </summary>
-        private List<InstructionBreakpoint> ListInstructionBreakpointsOrEmpty()
+        private List<Breakpoint> ListInstructionBreakpointLines()
         {
             DapResponse r = _dap.SendRequest(new DapRequest { Command = DapCommands.ListInstructionBreakpoints, Arguments = new ListInstructionBreakpointsRequest() });
-            List<InstructionBreakpoint> list = new List<InstructionBreakpoint>();
-            if (!r.Success) return list;
-            ListInstructionBreakpointsResponseBody? body = r.Body as ListInstructionBreakpointsResponseBody;
-            if (body?.Breakpoints == null) return list;
-            for (int i = 0; i < body.Breakpoints.Count; i++)
-            {
-                Breakpoint bp = body.Breakpoints[i];
-                if (bp.InstructionBreakpoint != null)
-                {
-                    list.Add(bp.InstructionBreakpoint);
-                    continue;
-                }
-                if (!TryParseAddr(bp.InstructionReference ?? "", out uint addr)) continue;
-                list.Add(MakeInstructionBreakpoint(addr));
-            }
-            return list;
+            return (r.Success ? (r.Body as ListInstructionBreakpointsResponseBody)?.Breakpoints : null) ?? new List<Breakpoint>();
+        }
+
+        // One line of the list the way it has to be sent again to stay, or null when it has no address.
+        private static InstructionBreakpoint? AsSent(Breakpoint line)
+        {
+            if (line.InstructionBreakpoint != null) return line.InstructionBreakpoint;
+            return TryParseAddr(line.InstructionReference ?? "", out uint addr) ? MakeInstructionBreakpoint(addr) : null;
         }
 
         // Adds one line of the data breakpoint list the way it has to be sent again to stay. An
@@ -1277,6 +1290,31 @@ namespace RetroCore.Commands.BuiltIn.Modules
             return text.Length == 0 ? "" : " when " + text;
         }
 
+        // Without an address everything would go, which is not what a processor or a program asks for.
+        private static bool IsBoundWithoutAddress(ICommandContext ctx, string processor, string program)
+        {
+            if (NullWhenEmpty(processor) == null && NullWhenEmpty(program) == null) return false;
+            ctx.Output.WriteError("--processor and --program need --addr as well");
+            return true;
+        }
+
+        // What a breakpoint is bound to besides its address, in words.
+        private static string BoundText(Breakpoint bp)
+        {
+            string text = bp.AddressSpace switch
+            {
+                DapDataAddressSpace.Physical => "physical",
+                DapDataAddressSpace.ISpace => "instruction space",
+                DapDataAddressSpace.DSpace => "data space",
+                DapDataAddressSpace.Virtual => "virtual",
+                _ => "",
+            };
+            if (bp.Processor != null) text += (text.Length == 0 ? "" : ", ") + bp.Processor;
+            if (bp.Pil >= 0) text += ", level " + bp.Pil.Value.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            if (bp.Program != null) text += ", " + bp.Program;
+            return text;
+        }
+
         private static string OnText(Breakpoint bp) => bp.Enabled.HasValue ? (bp.Enabled.Value ? "on" : "off") : "";
 
         private static string ReachedText(Breakpoint bp) => bp.HitCount.HasValue ? bp.HitCount.Value.ToString(System.Globalization.CultureInfo.InvariantCulture) : "";
@@ -1284,20 +1322,20 @@ namespace RetroCore.Commands.BuiltIn.Modules
         /// <summary>
         /// Fetch the authoritative data-breakpoint list via the RetroCore
         /// DAP extension — best-effort same as
-        /// <see cref="ListInstructionBreakpointsOrEmpty"/>.
+        /// <see cref="ListInstructionBreakpointLines"/>.
         /// </summary>
         private List<DataBreakpoint> ListDataBreakpointsOrEmpty()
         {
-            DapResponse r = _dap.SendRequest(new DapRequest { Command = DapCommands.ListDataBreakpoints, Arguments = new ListDataBreakpointsRequest() });
-            List<DataBreakpoint> list = new List<DataBreakpoint>();
-            if (!r.Success) return list;
-            ListDataBreakpointsResponseBody? body = r.Body as ListDataBreakpointsResponseBody;
-            if (body?.Breakpoints == null) return list;
-            for (int i = 0; i < body.Breakpoints.Count; i++)
-            {
-                AddAsSent(list, body.Breakpoints[i]);
-            }
+            List<Breakpoint> lines = ListDataBreakpointLines();
+            List<DataBreakpoint> list = new List<DataBreakpoint>(lines.Count);
+            for (int i = 0; i < lines.Count; i++) AddAsSent(list, lines[i]);
             return list;
+        }
+
+        private List<Breakpoint> ListDataBreakpointLines()
+        {
+            DapResponse r = _dap.SendRequest(new DapRequest { Command = DapCommands.ListDataBreakpoints, Arguments = new ListDataBreakpointsRequest() });
+            return (r.Success ? (r.Body as ListDataBreakpointsResponseBody)?.Breakpoints : null) ?? new List<Breakpoint>();
         }
 
         /// <summary>Pretty-print a breakpoint list.</summary>
@@ -1308,13 +1346,14 @@ namespace RetroCore.Commands.BuiltIn.Modules
                 ctx.Output.WriteLine("(no breakpoints)");
                 return;
             }
-            TableModel table = new TableModel("Id", "Address", "Verified", "On", "Reached", "Condition");
+            TableModel table = new TableModel("Id", "Address", "Bound to", "Verified", "On", "Reached", "Condition");
             for (int i = 0; i < bps.Count; i++)
             {
                 Breakpoint bp = bps[i];
                 table.AddRow(
                     bp.Id?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "",
                     ShownAddress(bp.InstructionReference),
+                    BoundText(bp),
                     bp.Verified ? "yes" : "no",
                     OnText(bp),
                     ReachedText(bp),
@@ -1443,8 +1482,7 @@ namespace RetroCore.Commands.BuiltIn.Modules
         /// <see cref="ReadMemoryRequest.MemoryReference"/>), and in <c>mem.read</c>, <c>mem.dump</c>
         /// and <c>watch.set</c>.
         /// </summary>
-        private const string PhysicalPrefix = "phys:";
-        private const string IoPrefix = "io:";
+        private const string PhysicalPrefix = BreakpointText.PhysicalSpace;
 
         /// <summary>
         /// Parses the address of a memory look or a watch: as the program sees it, or physical with <c>phys:</c> in front.
@@ -1459,28 +1497,6 @@ namespace RetroCore.Commands.BuiltIn.Modules
             return TryParseAddr(physical ? s.Substring(PhysicalPrefix.Length) : s, out value);
         }
 
-        /// <summary>
-        /// Parses the address of a watch: memory, physical memory with <c>phys:</c> in front, or an I/O port with <c>io:</c>.
-        /// </summary>
-        /// <param name="s">
-        /// The text typed.
-        /// </param>
-        /// <param name="value">
-        /// The address or the port.
-        /// </param>
-        /// <param name="prefix">
-        /// What stood in front, as the debugger takes it; empty for memory as the program sees it.
-        /// </param>
-        /// <returns>
-        /// True when the text is an address.
-        /// </returns>
-        private static bool TryParseWatchAddr(string s, out uint value, out string prefix)
-        {
-            prefix = s.StartsWith(PhysicalPrefix, StringComparison.OrdinalIgnoreCase) ? PhysicalPrefix
-                : s.StartsWith(IoPrefix, StringComparison.OrdinalIgnoreCase) ? IoPrefix : string.Empty;
-            return TryParseAddr(s.Substring(prefix.Length), out value);
-        }
-
         /// <summary>Canonical wire-format for a DAP address reference.</summary>
         private static string FormatAddr(uint addr) => "0x" + addr.ToString("X", System.Globalization.CultureInfo.InvariantCulture);
 
@@ -1490,13 +1506,13 @@ namespace RetroCore.Commands.BuiltIn.Modules
         {
             if (reference == null) return "";
             if (Numeric.currentNumericPresentation == Numeric.NumericPresentation.Hex) return reference;
-            int number = reference.LastIndexOf(':') + 1;
-            if (string.CompareOrdinal(reference, number, "0x", 0, 2) != 0
-                || !uint.TryParse(reference.AsSpan(number + 2), System.Globalization.NumberStyles.AllowHexSpecifier, System.Globalization.CultureInfo.InvariantCulture, out uint address))
+            BreakpointText.FindAddress(reference, out int start, out int end);
+            if (end - start < 2 || string.CompareOrdinal(reference, start, "0x", 0, 2) != 0
+                || !uint.TryParse(reference.AsSpan(start + 2, end - start - 2), System.Globalization.NumberStyles.AllowHexSpecifier, System.Globalization.CultureInfo.InvariantCulture, out uint address))
             {
                 return reference;
             }
-            return string.Concat(reference.AsSpan(0, number), Numeric.Num2Str(address, 4, true));
+            return string.Concat(reference.AsSpan(0, start), Numeric.Num2Str(address, 4, true), reference.AsSpan(end));
         }
 
         /// <summary>Clamp an integer count into <c>[min, max]</c>.</summary>

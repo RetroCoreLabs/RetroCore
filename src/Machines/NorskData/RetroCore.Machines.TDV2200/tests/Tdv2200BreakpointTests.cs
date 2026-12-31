@@ -32,6 +32,7 @@ namespace RetroCore.Machines.TDV2200.Tests
             // The user's saved set-up must stay out of reach.
             machine.NvramDirectoryOverride = Path.Combine(Path.GetTempPath(), "RetroCore.TDV2200.BreakpointTests", Guid.NewGuid().ToString("N"));
             LogicalDataBreakpointCheck.StopsAtTheProgramsAddress(machine, machine.Cpu, LogicalAccessProgram.For8080(Program, Program + 0x40));
+            DataBreakpointFormsCheck.Run(machine, machine.Cpu, AccessLoop.For8080(Program, Program + 0x80));
         }
 
         private static void Check(TDV2200Machine machine)

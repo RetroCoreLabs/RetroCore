@@ -33,11 +33,11 @@ namespace RetroCore.CPU.MC68K
         numericPresentation: "Hex",
         callStackConvention: "StackBased",
         stackRegister: "A7")]
-    public class MC68KCpu : CpuBase
+    public partial class MC68KCpu : CpuBase
     {
         private CpuState _state;
         private CpuLevel _level;
-        private OpHandler[] _dispatchTable;
+        private unsafe delegate*<ref CpuState, ushort, void>* _routines;
 
         // The table of clocks of a 68030 that counts them (CountsMc68030Clocks) or of a 68020 that reports each
         // access, or null, and the tail of the last instruction, which the next one can overlap.
@@ -139,7 +139,7 @@ namespace RetroCore.CPU.MC68K
             _state.Bus = bus;
             _state.Owner = this;
 
-            _dispatchTable = SetLevel(level, addressMask);
+            SetLevel(level, addressMask);
 
             // Default to supervisor mode
             _state.SupervisorFlag = 1;
@@ -158,8 +158,8 @@ namespace RetroCore.CPU.MC68K
             _disassembler = new MC68KDisassembler(this, level);
         }
 
-        // What makes the core one processor and not another. Returns the routines of its instructions.
-        private OpHandler[] SetLevel(CpuLevel level, uint addressMask)
+        // What makes the core one processor and not another.
+        private void SetLevel(CpuLevel level, uint addressMask)
         {
             _level = level;
 
@@ -195,8 +195,8 @@ namespace RetroCore.CPU.MC68K
                 _state.PCR = 0;
             }
 
-            // Build the dispatch table for this CPU level (runtime reflection)
-            return DispatchTableBuilder.BuildTable(level);
+            // The routines of this CPU level
+            unsafe { _routines = RoutineTable.For(level); }
         }
 
         /// <summary>
@@ -247,7 +247,7 @@ namespace RetroCore.CPU.MC68K
             _state.Owner = this;
             _state.ExceptionEntered = entered;
             _state.SupervisorFlag = 1;
-            _dispatchTable = SetLevel(level, addressMask);
+            SetLevel(level, addressMask);
             AddressMask = _state.AddressMask;
             _disassembler = new MC68KDisassembler(this, level);
         }
@@ -462,7 +462,7 @@ namespace RetroCore.CPU.MC68K
             _state.AddressMask = 0x00FFFFFF;
             _state.SupervisorFlag = 1;
             _state.HasFunctionCodeOverride = 0;
-            _dispatchTable = DispatchTableBuilder.BuildTable(_level);
+            unsafe { _routines = RoutineTable.For(_level); }
 
             _regs = new MC68KRegisters(this);
             CpuRegisters = _regs;
@@ -665,7 +665,7 @@ namespace RetroCore.CPU.MC68K
         /// Returns the number of cycles consumed.
         /// </summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public int ExecuteOne()
+        public unsafe int ExecuteOne()
         {
             // CPU halted (double bus fault): nothing runs
             // but the clock: the rest of the machine goes on.
@@ -767,7 +767,7 @@ namespace RetroCore.CPU.MC68K
             if (TraceActive)
                 DispatchTraced(preFetchPc, opcode);
             else
-                _dispatchTable[opcode](ref _state, opcode);
+                _routines[opcode](ref _state, opcode);
 
             if (_state.PendingTrap != 0) return EnterTrap(_state.PendingTrap);
 #if CYCLE_ACCURATE
@@ -822,13 +822,13 @@ namespace RetroCore.CPU.MC68K
         /// <param name="pc">Address of the instruction.</param>
         /// <param name="opcode">Its first word.</param>
         [MethodImpl(MethodImplOptions.NoInlining)]
-        private void DispatchTraced(uint pc, ushort opcode)
+        private unsafe void DispatchTraced(uint pc, ushort opcode)
         {
             // Instruction size: 2 bytes at least. The handlers fetch the extension words, so a tracer
             // that needs the real length reads PPC..PC after the instruction.
             CpuTraceEvent evt = new CpuTraceEvent(pc, opcode, 2, InstructionFlags.None, this);
             TraceInstruction(in evt, CpuTraceStage.BeforeExecution);
-            _dispatchTable[opcode](ref _state, opcode);
+            _routines[opcode](ref _state, opcode);
             if (_state.PendingTrap == 0) TraceInstruction(in evt, CpuTraceStage.AfterExecution);
         }
 
@@ -932,14 +932,10 @@ namespace RetroCore.CPU.MC68K
         public int ExecuteOneSafe()
         {
             // Snapshot registers for rollback on bus/address error.
-            uint sD0 = _state.D0, sD1 = _state.D1, sD2 = _state.D2, sD3 = _state.D3;
-            uint sD4 = _state.D4, sD5 = _state.D5, sD6 = _state.D6, sD7 = _state.D7;
-            uint sA0 = _state.A0, sA1 = _state.A1, sA2 = _state.A2, sA3 = _state.A3;
-            uint sA4 = _state.A4, sA5 = _state.A5, sA6 = _state.A6;
-            uint sUSP = _state.USP, sSSP = _state.SSP, sMSP = _state.MSP;
+            SavedRegisters saved = SavedRegisters.Of(ref _state);
             // X and Z are read by the instructions that carry on a longer number (NEGX, ADDX, ABCD, ROXL), so
             // they too must be as before when the instruction runs again. The other flags are only written.
-            int sX = _state.XFlag, sNotZ = _state.NotZFlag;
+            int savedX = _state.XFlag, savedNotZ = _state.NotZFlag;
 
             try
             {
@@ -960,10 +956,9 @@ namespace RetroCore.CPU.MC68K
 
                 try
                 {
-                    RollbackRegisters(sD0, sD1, sD2, sD3, sD4, sD5, sD6, sD7,
-                        sA0, sA1, sA2, sA3, sA4, sA5, sA6, sUSP, sSSP, sMSP);
-                    _state.XFlag = sX;
-                    _state.NotZFlag = sNotZ;
+                    SavedRegisters.Of(ref _state) = saved;
+                    _state.XFlag = savedX;
+                    _state.NotZFlag = savedNotZ;
                     ExceptionHandling.ProcessBusAddressError(
                         ref _state, trap.Vector, trap.AccessAddress, trap.IsRead, _state.IR);
                 }
@@ -989,10 +984,9 @@ namespace RetroCore.CPU.MC68K
 
                 try
                 {
-                    RollbackRegisters(sD0, sD1, sD2, sD3, sD4, sD5, sD6, sD7,
-                        sA0, sA1, sA2, sA3, sA4, sA5, sA6, sUSP, sSSP, sMSP);
-                    _state.XFlag = sX;
-                    _state.NotZFlag = sNotZ;
+                    SavedRegisters.Of(ref _state) = saved;
+                    _state.XFlag = savedX;
+                    _state.NotZFlag = savedNotZ;
                     ExceptionHandling.ProcessBusAddressError(
                         ref _state, TrapVector.BusError, busError.Address, busError.IsRead, _state.IR);
                 }
@@ -1157,19 +1151,6 @@ namespace RetroCore.CPU.MC68K
             _state.ReportedClocks = 0;
             _state.WaitClocks = 0;
             _state.ClocksInTable = 0;
-        }
-
-        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
-        private void RollbackRegisters(
-            uint d0, uint d1, uint d2, uint d3, uint d4, uint d5, uint d6, uint d7,
-            uint a0, uint a1, uint a2, uint a3, uint a4, uint a5, uint a6,
-            uint usp, uint ssp, uint msp)
-        {
-            _state.D0 = d0; _state.D1 = d1; _state.D2 = d2; _state.D3 = d3;
-            _state.D4 = d4; _state.D5 = d5; _state.D6 = d6; _state.D7 = d7;
-            _state.A0 = a0; _state.A1 = a1; _state.A2 = a2; _state.A3 = a3;
-            _state.A4 = a4; _state.A5 = a5; _state.A6 = a6;
-            _state.USP = usp; _state.SSP = ssp; _state.MSP = msp;
         }
 
         /// <summary>

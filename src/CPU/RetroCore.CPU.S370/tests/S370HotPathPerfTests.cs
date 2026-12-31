@@ -36,8 +36,11 @@ namespace RetroCore.CPU.S370.Tests
         /// <summary>Rounds; the fastest is recorded.</summary>
         private const int Rounds = 7;
 
-        /// <summary>The floor every case must reach.</summary>
+        /// <summary>The floor every case but the long move must reach.</summary>
         private const double Floor = 1_000_000.0;
+
+        // A move of 256 bytes is 512 accesses of the bus, one for each byte fetched and stored.
+        private const double LongMoveFloor = 200_000.0;
 
         /// <summary>Where the program is (a logical address).</summary>
         private const uint Program = 0x10000;
@@ -173,7 +176,7 @@ namespace RetroCore.CPU.S370.Tests
             PerfRecorder.Record(result, folder, PerfRecorder.DefaultRegressionTolerance, out PerfOutcome outcome);
             TestContext.Out.WriteLine($"[S370 perf] {name}: {result.InstructionsPerSecond:N0} instr/s ({result.NanosecondsPerInstruction:F2} ns), {outcome}");
             // The history has the wall clock; the floor is for the processor time, whatever else the computer does.
-            Assert.That(fastest, Is.GreaterThan(Floor), name + " keeps above 1M instructions/second");
+            Assert.That(fastest, Is.GreaterThan(name == "Move256Dat" ? LongMoveFloor : Floor), name + ": instructions a second");
         }
 
         /// <summary>Run the instructions in batches of 64, as a machine at host speed does.</summary>

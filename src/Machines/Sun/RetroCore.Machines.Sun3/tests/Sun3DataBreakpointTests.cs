@@ -23,6 +23,7 @@ namespace RetroCore.Machines.Sun3.Tests
         private const uint SameMemory = 0x80000;
         private const uint PageSize = 0x2000;
         private const uint Frame = 0x20;
+        private const uint InterruptRegister = 0x0A_0000;
 
         [Test]
         public void ADataBreakpoint_IsOnTheLogicalAddress()
@@ -38,6 +39,25 @@ namespace RetroCore.Machines.Sun3.Tests
             machine.M68K.State.SSP = Logical + PageSize;
 
             LogicalDataBreakpointCheck.StopsAtTheProgramsAddress(machine, machine.M68K, LogicalAccessProgram.For68000(Logical, Logical + 0x100), SameMemory + 0x102);
+
+            // The page behind it shows the interrupt register, on board I/O (page type 1).
+            const uint OnBoardIo = 1u << 26, Chip = Logical + PageSize;
+            machine.MmuChip.WritePte(Chip, WritablePage | OnBoardIo | (InterruptRegister / PageSize));
+            DataBreakpointFormsCheck.Run(machine, machine.M68K, AccessLoop.For68000(Logical, Logical + 0x100, Chip),
+                address => address < Chip ? address - Logical + (Frame * PageSize) : address - Chip + InterruptRegister);
+        }
+
+        /// <summary>
+        /// The bus activity window sees each instruction fetch, read and write of the program.
+        /// </summary>
+        [Test]
+        public void TheActivityWindow_SeesEveryAccess()
+        {
+            using Sun3Machine machine = Sun3TestFixtureFactory.Create("60");
+            machine.MmuChip.WriteSegmap(Logical, 1);
+            machine.MmuChip.WritePte(Logical, (uint)(Sun3PteBits.Valid | Sun3PteBits.Write) | Frame);
+            machine.EnableRegister.WriteByte(0x4000_0000, Sun3EnableRegister.ENA_NOTBOOT);
+            BusSeesEveryAccessCheck.Run(machine, machine.M68K, Logical, Frame * PageSize);
         }
     }
 }

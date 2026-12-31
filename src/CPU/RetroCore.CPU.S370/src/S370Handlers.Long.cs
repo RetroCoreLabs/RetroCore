@@ -5,7 +5,6 @@
 // RetroCore -- Emulating yesterday's technology with today's code
 //
 
-using System.Runtime.CompilerServices;
 
 namespace RetroCore.CPU.S370
 {
@@ -142,12 +141,12 @@ namespace RetroCore.CPU.S370
                 if (!cpu.CheckOperand(a1, unit, 1, true)) return;
 
                 // A unit is either all from the second operand or all padding.
-                ref byte target = ref cpu.OperandBytes(a1, unit, true);
-                ref byte source = ref fromSecond != 0 ? ref cpu.OperandBytes(a2, fromSecond, false) : ref target;
-                if (!Unsafe.IsNullRef(ref target) && !Unsafe.IsNullRef(ref source) && (fromSecond == 0 || fromSecond == unit))
+                uint source = 0;
+                if (cpu.OperandInOneBlock(a1, unit, true, out uint target)
+                    && (fromSecond == 0 || (fromSecond == unit && cpu.OperandInOneBlock(a2, fromSecond, false, out source))))
                 {
-                    if (fromSecond != 0) MoveBytes(ref target, ref source, unit);
-                    else Unsafe.InitBlockUnaligned(ref target, pad, unit);
+                    RetroCore.SystemBus.SystemBus bus = cpu.Storage;
+                    for (uint k = 0; k < unit; k++) bus.WriteMemory(target + k, fromSecond != 0 ? bus.ReadMemory(source + k) : pad);
                 }
                 else
                 {

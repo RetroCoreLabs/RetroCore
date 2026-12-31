@@ -208,6 +208,31 @@ namespace RetroCore.Debugger.Dap.Protocol.Types
         /// <summary>Adapter supports per-frame <c>locals</c> view details (DAP 1.63).</summary>
         [JsonPropertyName("supportsLocalsView")]
         public bool SupportsLocalsView { get; set; }
+
+        /// <summary>
+        /// RetroCore-custom: an instruction break point takes an address space, as text (<c>phys:</c>) or in its
+        /// field <c>addressSpace</c>.
+        /// </summary>
+        [JsonPropertyName("supportsBreakpointAddressSpace")]
+        public bool SupportsBreakpointAddressSpace { get; set; }
+
+        /// <summary>
+        /// RetroCore-custom: a break point can name the processor it is for.
+        /// </summary>
+        [JsonPropertyName("supportsBreakpointProcessor")]
+        public bool SupportsBreakpointProcessor { get; set; }
+
+        /// <summary>
+        /// RetroCore-custom: a break point can name the program it stops in.
+        /// </summary>
+        [JsonPropertyName("supportsBreakpointProgram")]
+        public bool SupportsBreakpointProgram { get; set; }
+
+        /// <summary>
+        /// RetroCore-custom: the request <c>listProcessors</c> is answered.
+        /// </summary>
+        [JsonPropertyName("supportsListProcessorsRequest")]
+        public bool SupportsListProcessorsRequest { get; set; }
     }
 
     /// <summary>

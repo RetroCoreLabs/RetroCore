@@ -22,6 +22,7 @@ namespace RetroCore.Machines.CommodoreLCD.Tests
             CommodoreLcdMachine machine = new CommodoreLcdMachine();
             machine.Run(1000);
             LogicalDataBreakpointCheck.StopsAtTheProgramsAddress(machine, machine.Cpu, LogicalAccessProgram.For6502(0x0400, 0x0500));
+            DataBreakpointFormsCheck.Run(machine, machine.Cpu, AccessLoop.For6502(0x0400, 0x0500, 0xF802, 0x00));
         }
 
         /// <summary>

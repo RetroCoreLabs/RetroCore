@@ -314,54 +314,6 @@ namespace RetroCore.Chips.Sun.Sun4mBus
         }
 
         /// <summary>
-        /// Reads an instruction the cache holds. A hit asks no memory, so it adds no wait clocks.
-        /// </summary>
-        /// <param name="physicalAddress">
-        /// The physical address, below <see cref="MemorySpaceEnd"/>, aligned to <paramref name="widthBytes"/>.
-        /// </param>
-        /// <param name="widthBytes">
-        /// The width of the access; only a whole word is answered here.
-        /// </param>
-        /// <param name="word">
-        /// The instruction word.
-        /// </param>
-        /// <returns>
-        /// <c>false</c> when <see cref="ReadInstruction(uint, int, bool)"/> must answer.
-        /// </returns>
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public bool TryReadCachedInstruction(uint physicalAddress, int widthBytes, out uint word)
-        {
-            if (widthBytes != 4 || !_caches.InstructionHit(physicalAddress))
-            {
-                word = 0;
-                return false;
-            }
-            word = _caches.ReadInstructionWord(physicalAddress);
-            return true;
-        }
-
-        /// <summary>
-        /// Opens the CPU's fetch window on the instruction cache line of a fetch that hit.
-        /// </summary>
-        /// <param name="mmu">
-        /// The MMU that translated the fetch.
-        /// </param>
-        /// <param name="virtualAddress">
-        /// The virtual address of the fetch.
-        /// </param>
-        /// <param name="asi">
-        /// Its ASI.
-        /// </param>
-        /// <param name="physicalAddress">
-        /// The physical address it was translated to.
-        /// </param>
-        public void OpenFetchWindow(MicroSparcMmu mmu, uint virtualAddress, int asi, uint physicalAddress)
-        {
-            uint[] words = _caches.InstructionWords;
-            mmu.OpenFetchWindow(virtualAddress, asi, words, (int)((physicalAddress >> 2) & (uint)(words.Length - 1) & ~7u));
-        }
-
-        /// <summary>
         /// Reads a halfword or word of a load as one access.
         /// </summary>
         /// <param name="physicalAddress">

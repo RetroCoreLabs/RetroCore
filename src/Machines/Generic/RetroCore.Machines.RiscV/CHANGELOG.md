@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- The VirtIO devices read and write RAM over the bus, so the activity window, the trace and data breakpoints see them.
 - The machines without a disk of their own (bare metal, FreeRTOS, NuttX, xv6 and the two Linux ones)
   declare the folder `Media/HardDisks` for the disk `vda`, so it is made and the disk picker opens it.
 - Configure, Ports, `net`: a TAP card with its name (`tap`) and a TCP link with its computer and port (`tcp`), and

@@ -114,6 +114,13 @@ namespace RetroCore.Chips.Sun
         internal DataWindow? DataWindow;
 
         /// <summary>
+        /// The MMU that keeps translations of its own for reads and fetches, or null. It hears of every
+        /// entry that is given up and of every clearing of the used marks: the next access to such a page
+        /// has to come here again, to walk the tables on the bus or to set its mark (4.11.4, page 88).
+        /// </summary>
+        internal Srmmu? ReadTranslations;
+
+        /// <summary>
         /// Counts what can take the used mark from an entry or give a page another entry: a fill over
         /// a used entry, the clearing of the marks, a demap, a diagnostic store, a reset. While it
         /// stands still, a look-up that found an entry finds the same one again, with its mark set, and
@@ -217,6 +224,7 @@ namespace RetroCore.Chips.Sun
             {
                 NewGeneration();
             }
+            ForgetReadsOf(entry, another, level);
             _entryChanges++;
             _virtualAddress[entry] = virtualAddr & PageTagMask;
             _context[entry] = context & ContextMask;
@@ -494,9 +502,30 @@ namespace RetroCore.Chips.Sun
                 }
             }
             NewGeneration();
+            ReadTranslations?.ForgetTranslations();
             for (int i = 0; i < EntryCount; i++)
             {
                 _used[i] = i == entry || _locked[i];
+            }
+        }
+
+        // Before an entry is written: what the MMU keeps of the entry's old page for reads and fetches ends.
+        // An entry for more than one page, the old one or the new one, ends all of it: the pages it gave are
+        // not listed anywhere, and a new one can come before the entries of single pages inside it.
+        private void ForgetReadsOf(int entry, bool another, int newLevel)
+        {
+            uint old = _pte[entry];
+            if (ReadTranslations == null)
+            {
+                return;
+            }
+            if (newLevel != PageLevel || ((old & PteValid) != 0 && (old & PteLevelMask) != PageLevel))
+            {
+                ReadTranslations.ForgetTranslations();
+            }
+            else if (another && (old & PteValid) != 0)
+            {
+                ReadTranslations.ForgetTranslationOfPage(_virtualAddress[entry] >> 12);
             }
         }
 

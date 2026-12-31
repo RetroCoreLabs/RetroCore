@@ -86,10 +86,10 @@ namespace RetroCore.Machines.Sun3
         KeyHints = new[] { RetroCore.Chips.Sun.SunKeyboardMapper.AbortKeyHint },
         // F11 is the Sun L1 (Stop) key: a host window gives it to the machine and keeps it off full screen.
         ClaimedHostKeys = new[] { RetroCore.Abstractions.Input.HostKey.F11 },
-        CpuClockHz = 16_670_000,
+        CpuClockHz = 20_000_000,
         FolderName = "Sun3",
         WindowTitle = "Sun-3 Workstation Emulator",
-        Description = "Sun-3/60 desktop workstation: 16.67 MHz MC68020, Sun-3 MMU, 24 MB RAM, black-and-white or colour screen, SCSI disk, tape and CD. SunOS 4.1.1 starts from its disk.",
+        Description = "Sun-3/60 desktop workstation: 20 MHz MC68020, Sun-3 MMU, 24 MB RAM, black-and-white or colour screen, SCSI disk, tape and CD. SunOS 4.1.1 starts from its disk.",
         Id = "sun3",
         DisplayName = "Sun-3",
         Family = "MC68K",

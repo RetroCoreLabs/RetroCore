@@ -17,10 +17,10 @@ namespace RetroCore.CPU.RiscV
     /// <remarks>
     /// <para>
     /// A run lies in one 4 KiB page of RAM and ends after a branch, a jump, a SYSTEM or MISC-MEM
-    /// instruction, an illegal one, or <see cref="MaxOps"/> instructions. Each run keeps a copy
-    /// of its own bytes, and a run is used only while RAM still holds exactly those bytes. So
-    /// nothing that writes memory has to tell the cache: the hart's own stores, a device writing
-    /// the RAM array by DMA, the debugger and a program loader all look the same.
+    /// instruction, an illegal one, or <see cref="MaxOps"/> instructions. Each
+    /// instruction keeps the code it was decoded from, and it is used only when the fetch over the
+    /// bus just before gave exactly that code. So nothing that writes memory has to tell the cache:
+    /// the hart's own stores, a device's DMA, the debugger and a program loader all look the same.
     /// </para>
     /// <para>
     /// Everything lives in a few flat arrays, filled from the front. When they are full, the
@@ -47,11 +47,6 @@ namespace RetroCore.CPU.RiscV
         public const int OpCapacity = 1 << 19;
 
         /// <summary>
-        /// Instruction bytes all runs together can hold before the cache is emptied.
-        /// </summary>
-        public const int ByteCapacity = OpCapacity * 4;
-
-        /// <summary>
         /// The run table, one slot per <see cref="SetOf"/> value.
         /// </summary>
         public readonly Block[] Blocks = new Block[Sets];
@@ -62,19 +57,9 @@ namespace RetroCore.CPU.RiscV
         public readonly DecodedOp[] Ops = new DecodedOp[OpCapacity];
 
         /// <summary>
-        /// The bytes every run was decoded from, each run's in order.
-        /// </summary>
-        public readonly byte[] Bytes = new byte[ByteCapacity];
-
-        /// <summary>
         /// Entries of <see cref="Ops"/> in use.
         /// </summary>
         public int OpsUsed;
-
-        /// <summary>
-        /// Entries of <see cref="Bytes"/> in use.
-        /// </summary>
-        public int BytesUsed;
 
         /// <summary>
         /// How many times the cache was emptied because it was full.
@@ -108,7 +93,7 @@ namespace RetroCore.CPU.RiscV
         /// </summary>
         public void Reserve()
         {
-            if (OpsUsed + MaxOps <= OpCapacity && BytesUsed + MaxOps * 4 <= ByteCapacity) return;
+            if (OpsUsed + MaxOps <= OpCapacity) return;
             Clear();
             Refills++;
         }
@@ -120,7 +105,6 @@ namespace RetroCore.CPU.RiscV
         {
             Array.Clear(Blocks);
             OpsUsed = 0;
-            BytesUsed = 0;
         }
 
         /// <summary>
@@ -137,11 +121,6 @@ namespace RetroCore.CPU.RiscV
             /// Index of the run's first instruction in <see cref="Ops"/>.
             /// </summary>
             public int FirstOp;
-
-            /// <summary>
-            /// Index of the run's first byte in <see cref="Bytes"/>.
-            /// </summary>
-            public int FirstByte;
 
             /// <summary>
             /// Length of the run in bytes.

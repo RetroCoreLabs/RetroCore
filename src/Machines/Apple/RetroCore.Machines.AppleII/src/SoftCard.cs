@@ -57,7 +57,7 @@ namespace RetroCore.Machines.AppleII
         public void PlugIn(AppleIISlot slot)
         {
             _slot = slot;
-            _cpu = new CpuZ80(new SoftCardBus(slot.Bus)) { ClockSpeed = (float)ClockHz };
+            _cpu = new SoftCardProcessor(new SoftCardBus(slot.Bus)) { ClockSpeed = (float)ClockHz };
         }
 
         /// <inheritdoc/>

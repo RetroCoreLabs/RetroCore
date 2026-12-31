@@ -2527,9 +2527,8 @@ namespace RetroCore.Machines.Sun4m.Tests
             bus.WritePhysical32(level3Table + ((va >> 12) & 0x3Fu) * 4u, 0, pte);
         }
 
-        // The machine hands the CPU's accesses to main memory straight to the memory system while
-        // nobody listens on the bus, and over the bus while a streamer does. Both must leave the
-        // same registers, clocks and memory, and the listener must see the accesses to memory.
+        // With and without a listener the machine must leave the same registers, clocks and memory, and the
+        // listener must see the accesses to memory.
         [Test]
         public void MemoryAccesses_AreTheSameWithAndWithoutAListenerOnTheBus()
         {
@@ -2549,26 +2548,26 @@ namespace RetroCore.Machines.Sun4m.Tests
                 Load(0x00, L6, L0, 0x18),     // ld
                 0x0100_0000u,
             };
-            Sun4mLxMachine straight = new Sun4mLxMachine(MakeProm(code));
+            Sun4mLxMachine unheard = new Sun4mLxMachine(MakeProm(code));
             Sun4mLxMachine heard = new Sun4mLxMachine(MakeProm(code));
             CountingStreamer listener = new CountingStreamer();
             ((SystemBus.SystemBus)heard.Bus).MemoryStreamer = listener;
 
-            StepTimes(straight, code.Length);
+            StepTimes(unheard, code.Length);
             StepTimes(heard, code.Length);
 
             Assert.That(listener.MemoryWrites, Is.EqualTo(5), "stores heard");
             Assert.That(listener.MemoryReads, Is.EqualTo(4), "loads heard");
-            Assert.That(straight.Sparc.Registers.L6, Is.EqualTo(0x89AB_CC23u), "the last word loaded");
+            Assert.That(unheard.Sparc.Registers.L6, Is.EqualTo(0x89AB_CC23u), "the last word loaded");
             uint[] a = new uint[32];
             uint[] b = new uint[32];
-            SnapshotRegisters(straight, a);
+            SnapshotRegisters(unheard, a);
             SnapshotRegisters(heard, b);
             Assert.That(b, Is.EqualTo(a), "registers");
-            Assert.That(heard.DeviceScheduler!.CurrentTick, Is.EqualTo(straight.DeviceScheduler!.CurrentTick), "clocks");
+            Assert.That(heard.DeviceScheduler!.CurrentTick, Is.EqualTo(unheard.DeviceScheduler!.CurrentTick), "clocks");
             for (uint pa = 0x4010u; pa < 0x4020u; pa++)
             {
-                Assert.That(heard.Bus.ReadMemory(pa), Is.EqualTo(straight.Bus.ReadMemory(pa)), $"memory at 0x{pa:X}");
+                Assert.That(heard.Bus.ReadMemory(pa), Is.EqualTo(unheard.Bus.ReadMemory(pa)), $"memory at 0x{pa:X}");
             }
         }
 

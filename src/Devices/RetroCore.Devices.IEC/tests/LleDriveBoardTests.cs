@@ -5,6 +5,7 @@
 // RetroCore -- Emulating yesterday's technology with today's code
 //
 
+using RetroCore.CPU.Base;
 using RetroCore.CPU.MOS6502;
 using System;
 using System.IO;
@@ -16,7 +17,7 @@ namespace RetroCore.Devices.IEC.Tests
 {
     /// <summary>
     /// The parts every real-ROM drive shares (<see cref="LleDriveBoard"/>,
-    /// <see cref="LleDriveRoms"/>), tested with a tiny made-up board that has no CPU: each
+    /// <see cref="LleDriveRoms"/>), tested with a tiny made-up board whose CPU runs nothing: each
     /// "instruction" takes a fixed number of cycles and the test reads what the base class did.
     /// </summary>
     [TestFixture]
@@ -62,6 +63,24 @@ namespace RetroCore.Devices.IEC.Tests
             for (int i = 0; i < 30; i++) board.Tick();
             Assert.That(board.Run(5), Is.EqualTo(0));
             Assert.That(board.Steps, Is.EqualTo(5));
+        }
+
+        /// <summary>
+        /// A CPU the debugger has paused runs nothing, and no call waits for it. Afterwards it does not catch up.
+        /// </summary>
+        [Test]
+        public void ABoardTheDebuggerHasPaused_StandsStill()
+        {
+            FakeBoard board = new FakeBoard(8, cyclesPerStep: 3);
+            Assert.That(board.Run(5), Is.EqualTo(5));
+            board.Cpu.EnterStopMode(StopMode.PAUSED, "test");
+            for (int i = 0; i < 30; i++) board.Tick();
+            Assert.That(board.Run(5), Is.Zero);
+            Assert.That(board.Steps, Is.EqualTo(5));
+
+            board.Cpu.ClearStopMode();
+            Assert.That(board.Run(1), Is.EqualTo(1));
+            Assert.That(board.Steps, Is.EqualTo(6));
         }
 
         /// <summary>The shared interrupt line is low while any chip pulls it and lets go only when all have.</summary>
@@ -187,8 +206,8 @@ namespace RetroCore.Devices.IEC.Tests
 
             public override bool IsHalted => Halted;
 
-            // The fake has no processor; nothing in these tests asks for one.
-            public override CpuMOS6502 Cpu => throw new NotSupportedException("the fake board has no CPU");
+            // Runs nothing: Step is the fake's own. The board asks it whether the debugger has paused it.
+            public override CpuMOS6502 Cpu { get; } = new CpuMOS6502(new RetroCore.SystemBus.SystemBus());
 
             public static bool Gate(bool atn, bool atna) => AtnAckPullsData(atn, atna);
 

@@ -14,6 +14,7 @@ using RetroCore.CPU.MC68K;
 using RetroCore.Machines.Amiga.Board;
 using RetroCore.Machines.Amiga.Expansion;
 using RetroCore.Machines.Base.Scheduler;
+using RetroCore.Testing;
 
 namespace RetroCore.Machines.Amiga.Tests
 {
@@ -90,6 +91,18 @@ namespace RetroCore.Machines.Amiga.Tests
             clock.AfterInstruction(0);
             Assert.That(scheduler.CurrentTick, Is.EqualTo(4));
             Assert.That(2 + waited, Is.EqualTo((int)Math.Ceiling(4 * Blizzard1230Clock.ProcessorHz / BoardHz)));
+        }
+
+        /// <summary>
+        /// The 68030 of the card uses the bus as the processor of the board does: the activity window sees each fetch,
+        /// read and write, and data breakpoints stop in both forms, in the memory of the card and on a register of CIA-A.
+        /// </summary>
+        [Test]
+        public void WithTheCard_TheActivityWindowAndDataBreakpoints_SeeEveryAccess()
+        {
+            Amiga1200Machine machine = WithCard(8, TestRom.With(BranchToItself));
+            BusSeesEveryAccessCheck.Run(machine, machine.Processor, CardMemory + 0x1000, CardMemory + 0x1000);
+            DataBreakpointFormsCheck.Run(machine, machine.Processor, AccessLoop.For68000(CardMemory + 0x4000, CardMemory + 0x5000, 0xBFE301));
         }
 
         [Test]

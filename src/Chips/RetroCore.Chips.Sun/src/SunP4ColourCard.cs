@@ -178,7 +178,11 @@ namespace RetroCore.Chips.Sun
         /// <param name="regBase">
         /// 0xFF200000 on a Sun-3.
         /// </param>
-        public void SetRegisterBaseAddress(uint regBase) => _registerBaseAddress = regBase;
+        public void SetRegisterBaseAddress(uint regBase)
+        {
+            _registerBaseAddress = regBase;
+            OnAddressesChanged();
+        }
 
         /// <summary>
         /// Sets the address of the overlay plane.

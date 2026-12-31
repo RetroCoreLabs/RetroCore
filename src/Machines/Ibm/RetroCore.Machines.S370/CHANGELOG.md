@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- The initial program loading reads the PSW and stores the device address over the bus.
+
 - A 3270 with its own port (2026-12-10): the listen value of the device entry takes `all` (the
   default), `local`, a network card's name or an IPv4 address (`3270:0C0:3270:2:all`).
 

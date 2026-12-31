@@ -586,6 +586,7 @@ namespace RetroCore.Chips.Sun.SCSI
         {
             _startAddress = startAddress;
             _endAddress = endAddress;
+            OnAddressesChanged();
         }
 
         /// <summary>
@@ -1294,8 +1295,10 @@ namespace RetroCore.Chips.Sun.SCSI
         /// at a base address chosen by the host machine. Backed by the parent <see cref="SunESPBoard"/>
         /// so all DMA state stays in a single place.
         /// </summary>
-        class DmaRegisterWindow : IMemoryDevice
+        class DmaRegisterWindow : IMemoryDevice, IMovableDevice
         {
+            public event AddressesChangedHandler? AddressesChanged;
+
             readonly SunESPBoard _parent;
             uint _start;
             uint _end;
@@ -1330,6 +1333,7 @@ namespace RetroCore.Chips.Sun.SCSI
             {
                 _start = startAddress;
                 _end = endAddress;
+                AddressesChanged?.Invoke();
             }
 
             public byte ReadByte(uint address)

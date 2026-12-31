@@ -8,6 +8,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ### Added
 
+- `addressSpace`, `pil`, `processor` and `program` on `InstructionBreakpoint`, `DataBreakpoint` and `Breakpoint`;
+  `processor` and `program` on `SourceBreakpoint` and `FunctionBreakpoint`. All are optional.
+- The request `listProcessors`, and four capabilities that announce all this.
 - `DataBreakpoint.HasAccessType` tells whether the client gave an access type; the standard lets it leave that out.
 - **Messages** — `DapMessage`, `DapRequest`, `DapResponse`, `DapEvent` base shapes with camelCase JSON mapping.
 - **Constants** — `DapCommands` (43 entries), `DapEventNames` (17 entries), `DapErrorCodes` (13 entries including libdap-parity `UnknownError` / `NotActive`), `DapProtocolVersion`.

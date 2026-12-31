@@ -167,6 +167,7 @@ namespace RetroCore.Machines.MacClassic
         {
             _startAddress = startAddress;
             _endAddress = endAddress;
+            OnAddressesChanged();
         }
 
         /// <inheritdoc/>

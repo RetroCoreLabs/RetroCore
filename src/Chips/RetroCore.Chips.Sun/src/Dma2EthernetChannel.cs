@@ -399,6 +399,7 @@ namespace RetroCore.Chips.Sun
         {
             _start = startAddress;
             _end = endAddress;
+            OnAddressesChanged();
         }
 
         /// <summary>

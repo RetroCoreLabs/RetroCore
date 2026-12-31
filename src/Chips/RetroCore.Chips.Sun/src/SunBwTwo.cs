@@ -315,6 +315,7 @@ namespace RetroCore.Chips.Sun
         public void SetRegisterBaseAddress(uint csrBase)
         {
             _registerBaseAddress = csrBase;
+            OnAddressesChanged();
         }
 
         /// <summary>Set the VRAM window's base address. Machine calls this before installing <see cref="Vram"/> on its bus.</summary>
@@ -718,8 +719,10 @@ namespace RetroCore.Chips.Sun
         /// counter for diagnostics. No display-side dependency — the outer
         /// chip walks this on every <see cref="GetDisplayBuffer"/>.
         /// </summary>
-        private sealed class FramebufferRam : IMemoryDevice
+        private sealed class FramebufferRam : IMemoryDevice, IMovableDevice
         {
+            public event AddressesChangedHandler? AddressesChanged;
+
             private readonly byte[] _bytes;
             private readonly string _name;
             private uint _startAddress;
@@ -732,7 +735,11 @@ namespace RetroCore.Chips.Sun
             }
 
             /// <summary>Set the VRAM's physical base address. Machine calls before installing on the bus.</summary>
-            public void SetBaseAddress(uint baseAddress) => _startAddress = baseAddress;
+            public void SetBaseAddress(uint baseAddress)
+            {
+                _startAddress = baseAddress;
+                AddressesChanged?.Invoke();
+            }
 
             public string Name { get => _name; set { /* read-only post-construction */ } }
             public string ChipType => "BWTWO_VRAM";
@@ -804,14 +811,20 @@ namespace RetroCore.Chips.Sun
         /// indicating a standard 1152x900 monitor; writes ignored. Machine
         /// installs this at the P4-specific physical address.
         /// </summary>
-        private sealed class MonitorSenseRegister : IMemoryDevice
+        private sealed class MonitorSenseRegister : IMemoryDevice, IMovableDevice
         {
+            public event AddressesChangedHandler? AddressesChanged;
+
             private readonly string _name;
             private uint _startAddress;
 
             internal MonitorSenseRegister(string name) { _name = name; }
 
-            public void SetBaseAddress(uint baseAddress) => _startAddress = baseAddress;
+            public void SetBaseAddress(uint baseAddress)
+            {
+                _startAddress = baseAddress;
+                AddressesChanged?.Invoke();
+            }
 
             public string Name { get => _name; set { /* read-only post-construction */ } }
             public string ChipType => "BWTWO_MONSENSE";
