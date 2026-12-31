@@ -50,7 +50,7 @@ namespace RetroCore.Devices.SCSI.Tests
         public void Mt02_PromBootRead_From512ByteRecords_Returns32768BytesOfFile1()
         {
             byte[] file1 = Pattern(32768);
-            string path = WriteCptp(file1, 512);
+            string path = WriteCptp(_dir, file1, 512);
             AssertPromReadReturns(path, file1);
         }
 
@@ -59,7 +59,7 @@ namespace RetroCore.Devices.SCSI.Tests
         public void Mt02_PromBootRead_FromOne32KRecord_Returns32768BytesOfFile1()
         {
             byte[] file1 = Pattern(32768);
-            string path = WriteCptp(file1, 32768);
+            string path = WriteCptp(_dir, file1, 32768);
             AssertPromReadReturns(path, file1);
         }
 
@@ -67,7 +67,7 @@ namespace RetroCore.Devices.SCSI.Tests
         [Test]
         public void Mt02_VariableReadOfPartBlock_IsRejected()
         {
-            string path = WriteCptp(Pattern(1024), 512);
+            string path = WriteCptp(_dir, Pattern(1024), 512);
             SCSITape tape = NewMt02(path);
             Send(tape, 0x08, 0x00, 0x00, 0x01, 0x00, 0x00); // 256 bytes
             Assert.That(TestHelpers.LastStatus(tape), Is.EqualTo(SCSIStatus.SS_CHECK_CONDITION));
@@ -77,7 +77,7 @@ namespace RetroCore.Devices.SCSI.Tests
         [Test]
         public void TapeFile_ReadFixedBlock_SplitsBigRecords_AndStopsAtFilemark()
         {
-            string path = WriteCptp(Pattern(1536), 1024); // records 1024 + 512, then a filemark
+            string path = WriteCptp(_dir, Pattern(1536), 1024); // records 1024 + 512, then a filemark
             using tape_file tf = new tape_file();
             Assert.That(tf.Load(path), Is.True);
             byte[] buf = new byte[512];
@@ -105,10 +105,13 @@ namespace RetroCore.Devices.SCSI.Tests
             Assert.That(TestHelpers.LastStatus(tape), Is.EqualTo(SCSIStatus.SS_GOOD));
         }
 
-        private static SCSITape NewMt02(string path)
+        private static SCSITape NewMt02(string path) => NewDrive(SCSIDevicePresets.EmulexMT02, path);
+
+        /// <summary>A drive of the wanted kind with the tape in it.</summary>
+        internal static SCSITape NewDrive(SCSIDeviceConfig kind, string path)
         {
             SCSIBus bus = new SCSIBus();
-            SCSITape tape = (SCSITape)SCSIDeviceFactory.Create(bus, 4, 0, SCSIDevicePresets.EmulexMT02);
+            SCSITape tape = (SCSITape)SCSIDeviceFactory.Create(bus, 4, 0, kind);
             tape.ControllerId = "scsi0";
             tape.DeviceUnit = 4;
             tape.IsMountedCallback = (c, u) => true;
@@ -118,14 +121,14 @@ namespace RetroCore.Devices.SCSI.Tests
             return tape;
         }
 
-        private static void Send(SCSITape tape, params byte[] cdb)
+        internal static void Send(SCSITape tape, params byte[] cdb)
         {
             Buffer cmd = TestHelpers.CmdBuf(tape);
             for (int i = 0; i < cdb.Length; i++) cmd[i] = cdb[i];
             tape.scsi_command();
         }
 
-        private static byte[] Pattern(int len)
+        internal static byte[] Pattern(int len)
         {
             byte[] b = new byte[len];
             for (int i = 0; i < len; i++) b[i] = (byte)((i * 7) ^ (i >> 9));
@@ -133,9 +136,9 @@ namespace RetroCore.Devices.SCSI.Tests
         }
 
         /// <summary>Write <paramref name="data"/> as CPTP records of <paramref name="recordLen"/>, then a filemark and end of tape.</summary>
-        private string WriteCptp(byte[] data, int recordLen)
+        internal static string WriteCptp(string folder, byte[] data, int recordLen)
         {
-            string path = Path.Combine(_dir, "tape.cptp");
+            string path = Path.Combine(folder, "tape.cptp");
             using (FileStream fs = File.Create(path))
             {
                 for (int at = 0; at < data.Length; at += recordLen)

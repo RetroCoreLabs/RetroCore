@@ -220,6 +220,8 @@ namespace RetroCore.Devices.SCSI
                 Log($"COMMAND: 0x{scsi_cmdbuf[0]:X2}, 0x{scsi_cmdbuf[1]:X2}, 0x{scsi_cmdbuf[2]:X2}, 0x{scsi_cmdbuf[3]:X2}, 0x{scsi_cmdbuf[4]:X2}, 0x{scsi_cmdbuf[5]:X2}");
             }
 
+            ForgetOldSense();
+
             byte lun = (byte)get_lun(scsi_cmdbuf[1] >> 5);
 
             switch (cmd)
@@ -227,7 +229,7 @@ namespace RetroCore.Devices.SCSI
                 case SCSICommands.SC_INQUIRY:
                     handle_inquiry(lun);
                     return;
-                case SCSICommands.SC_MODE_SENSE_6:
+                case SCSICommands.SC_REQUEST_SENSE:
                     handle_request_sense(lun);
                     return;
                 default:
@@ -620,6 +622,7 @@ namespace RetroCore.Devices.SCSI
                 return;
             }
 
+            byte alloc_len = scsi_cmdbuf[4]; // allocation length
             byte resp_len = (byte)(bd_disable ? 4 : 12); // response length
 
             Debug.Assert(scsi_cmdbuf.Length >= resp_len);
@@ -635,7 +638,7 @@ namespace RetroCore.Devices.SCSI
                 scsi_cmdbuf[4] = (byte)(m_has_tape ? m_image.get_file().get_density_code() : 0); // density code
                 scsi_cmdbuf.put_u24be(9, m_fixed_block_len); // block length
             }
-            scsi_data_in(SBUF.SBUF_MAIN, resp_len);
+            scsi_data_in(SBUF.SBUF_MAIN, Math.Min(alloc_len, resp_len));
             scsi_status_complete(SCSIStatus.SS_GOOD);
         }
 
