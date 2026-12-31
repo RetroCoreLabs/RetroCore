@@ -1179,22 +1179,32 @@ namespace RetroCore.Machines.Sun4m
         // A physical write for the cache path, as the CPU made it before the caches were built.
         private void WritePhysicalSized(uint physicalAddress, int sizeBytes, uint value)
         {
-            switch (sizeBytes)
+            _storeSize.CpuStore = true;
+            try
             {
-                case 1:
-                    _bus.WritePhysical(physicalAddress, 0, (byte)value);
-                    break;
-                case 2:
-                    _bus.WritePhysical16(physicalAddress, 0, (ushort)value);
-                    break;
-                default:
-                    _bus.WritePhysical32(physicalAddress, 0, value);
-                    break;
+                switch (sizeBytes)
+                {
+                    case 1:
+                        _bus.WritePhysical(physicalAddress, 0, (byte)value);
+                        break;
+                    case 2:
+                        _bus.WritePhysical16(physicalAddress, 0, (ushort)value);
+                        break;
+                    default:
+                        _bus.WritePhysical32(physicalAddress, 0, value);
+                        break;
+                }
+            }
+            finally
+            {
+                _storeSize.CpuStore = false;
             }
         }
 
         private void OnUnmappedAccess(uint physicalAddress, int space, int widthBytes, bool isRead)
         {
+            // The debugger's write is lost here: the program made no store that could fail.
+            if (_cpu.IsDebuggerWriting) return;
             uint select = (physicalAddress >> 28) & 7u;
             if (select == SbusSlot4Select)
             {
@@ -1252,6 +1262,7 @@ namespace RetroCore.Machines.Sun4m
         /// </summary>
         private void SbusSlaveFault(uint physicalAddress, int widthBytes, bool isRead, bool timeout)
         {
+            if (_cpu.IsDebuggerWriting) return;   // lost, see OnUnmappedAccess
             if (!isRead)
             {
                 _controlSpace.RecordAsyncWriteFault(physicalAddress, timeout, widthBytes, CpuSupervisor());
@@ -1405,7 +1416,7 @@ namespace RetroCore.Machines.Sun4m
 
                 case AsiBypass:
                     _mmu.NoteBypassAccess(address, isWrite: true);
-                    WritePhysical(address & PhysicalMask, sizeBytes, value);
+                    WritePhysicalSized(address & PhysicalMask, sizeBytes, value);
                     _memoryRequests.Store(address & PhysicalMask, AsiBypass, 0, pteKnown: false);
                     return;
 
@@ -1753,22 +1764,6 @@ namespace RetroCore.Machines.Sun4m
             };
         }
 
-        private void WritePhysical(uint pa, int sizeBytes, uint value)
-        {
-            switch (sizeBytes)
-            {
-                case 1:
-                    _bus.WritePhysical(pa, 0, (byte)value);
-                    break;
-                case 2:
-                    _bus.WritePhysical16(pa, 0, (ushort)value);
-                    break;
-                default:
-                    _bus.WritePhysical32(pa, 0, value);
-                    break;
-            }
-        }
-
         // ── Nested types ─────────────────────────────────────────────────
 
         /// <summary>
@@ -1818,11 +1813,14 @@ namespace RetroCore.Machines.Sun4m
             public bool TableWalk;
             // Non-zero while an SBus master's DVMA write is made: its size in bytes.
             public int DvmaBytes;
+            // Set while the CPU's store is made. Without it the write comes from outside the machine (the debugger, a
+            // host that puts a program into memory), and the instruction in IR has nothing to do with it.
+            public bool CpuStore;
 
             /// <summary>
             /// 1 for STB and LDSTUB, 2 for STH, 4 for ST, STF, STFSR and SWAP, 8 for STD, STDF and
             /// STDFQ, and the same for their alternate forms;
-            /// <see cref="MicroSparc2DramBank.DebuggerWrite"/> for a write of the debugger.
+            /// <see cref="MicroSparc2DramBank.DebuggerWrite"/> for a write from outside the machine.
             /// </summary>
             /// <exception cref="NotSupportedException">
             /// The instruction is not a store this model can size.
@@ -1837,11 +1835,11 @@ namespace RetroCore.Machines.Sun4m
                 {
                     return 4;
                 }
-                if (Cpu!.IsDebuggerWriting)
+                if (!CpuStore)
                 {
                     return MicroSparc2DramBank.DebuggerWrite;
                 }
-                uint instruction = Cpu.State.IR;
+                uint instruction = Cpu!.State.IR;
                 if ((instruction >> 30) == 3)
                 {
                     switch ((instruction >> 19) & 0x3F)

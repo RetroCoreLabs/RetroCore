@@ -10,6 +10,8 @@ All notable changes to `RetroCore.Machines.Sun4c`.
   it starts with the standard card, and the log says that the line is left out.
 
 ### Fixed
+- SPARCstation 2 and IPX: a debugger write to a word whose parity follows 33-bit SIMM mode gave an exception. It now
+  stores the byte and leaves the parity alone.
 - A data breakpoint on a physical address (`phys:`) also stops at a load or store the cache answers.
 - A debugger write reaches the line the cache holds. Before, the program went on with the old data or instruction
   until the line left the cache.

@@ -2732,6 +2732,8 @@ namespace RetroCore.Machines.Sun4m
         // An SBus master's access is told apart first: its error goes to the master (EndSuperSparcDvma).
         private void OnSuperSparcUnmapped(uint physicalAddress, int space, int widthBytes, bool isRead)
         {
+            // The debugger's write is lost here: the program made no store that could fail.
+            if (_cpu.IsDebuggerWriting) return;
             if (_superSparcDvmaAccess)
             {
                 _superSparcDvmaUnanswered = true;
@@ -2782,6 +2784,7 @@ namespace RetroCore.Machines.Sun4m
         // offset 0x7374). ASSUMPTION: for a read the MBus answer is a bus error, ERROR1.
         private void OnSuperSparcWrongWidth(uint physicalAddress, int space, int widthBytes, bool isRead)
         {
+            if (_cpu.IsDebuggerWriting) return;   // lost, see OnSuperSparcUnmapped
             if (_superSparcDvmaAccess)
             {
                 _superSparcDvmaUnanswered = true;

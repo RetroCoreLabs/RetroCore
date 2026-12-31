@@ -21,7 +21,6 @@ namespace RetroCore.Machines.Sun4m.Tests
         private const uint Logical = 0x0104_2000;
         private const uint SameMemory = 0x0104_3000;
         private const uint Physical = 0x5000;
-        private const uint StoreByte = 0xC028_0000;
         private const int MmuRegisters = 0x04;
         private const uint TlbReplacementControl = 0x1000;
 
@@ -43,8 +42,6 @@ namespace RetroCore.Machines.Sun4m.Tests
                 _ => new Sun4mMachine(model, prom),
             };
             SPARCCpu cpu = (SPARCCpu)machine.Cpu;
-            // The memory of the SPARCstation 4 and 5 takes the size of a store from the instruction that does it.
-            cpu.State.IR = StoreByte;
             // Page tables at 1000 (contexts), 2000, 3000 and 4000 (SPARC Version 8 manual, Figures H-7 and H-8).
             // Contexts 0 and 1 have the same tables; both pages are the memory at 5000, with all rights.
             machine.Bus.WriteMemory32(0x1000, 0x0000_0201u);

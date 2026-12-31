@@ -5,6 +5,8 @@
 // RetroCore -- Emulating yesterday's technology with today's code
 //
 
+using System;
+using System.Buffers.Binary;
 using System.Collections.Generic;
 using NUnit.Framework;
 using RetroCore.Abstractions.Cpu;
@@ -31,6 +33,55 @@ namespace RetroCore.Machines.Sun4c.Tests
             for (int i = 0; i < SunCachedLoop.Words.Length; i++) ((SystemBus.SystemBus)machine.Bus).WritePhysical32(4 * (uint)i, (int)Sun4cMemorySpace.OBMEM, SunCachedLoop.Words[i]);
 
             SunCachedLoop.SeesDebuggerWrites(machine, machine.Sparc, watched);
+        }
+
+        /// <summary>
+        /// The debugger's write to a page with no chip behind it is lost: no exception, no error and no interrupt,
+        /// whatever instruction ran last.
+        /// </summary>
+        [Test]
+        public void ADebuggerWrite_NobodyAnswers_IsLost(
+            [Values("ss1", "ss1+", "ss2", "ipc", "ipx", "elc", "slc")] string model, [Values] bool afterAStore)
+        {
+            const uint nop = 0x0100_0000, storeByte = 0xC028_0000, nothingThere = 0xC000_0000 | (1u << 26) | 0x1000;   // type 1, OBIO
+            Sun4cMachine machine = new Sun4cMachine(model, PromOf(nop));
+            machine.MmuChip.WriteSegmap(0, 5);
+            machine.MmuChip.WritePte(0x2000, nothingThere);
+            machine.Run(3);
+            if (afterAStore) machine.Sparc.State.IR = storeByte;
+
+            Assert.DoesNotThrow(() => machine.Sparc.WriteByteForDebugger(0x2001, 0xAB));
+
+            Assert.That(machine.MmuChip.ErrorRegisters.AsyncError, Is.Zero);
+            Assert.That(machine.Sparc.PendingInterruptLevel, Is.Zero);
+        }
+
+        /// <summary>
+        /// The debugger writes into a word whose parity was made wrong in 33-bit SIMM mode, whatever ran last. What a
+        /// byte store does to that parity is not known; the debugger's write is no store and leaves it alone.
+        /// </summary>
+        [TestCase("ss2")]
+        [TestCase("ipx")]
+        public void ADebuggerWrite_IntoAWordWithWrongParity_LeavesTheParity(string model)
+        {
+            const uint nop = 0x0100_0000;
+            Sun4cMachine machine = new Sun4cMachine(model, PromOf(nop));
+            machine.MmuChip.WriteSegmap(0, 5);
+            machine.MmuChip.WritePte(0x2000, 0xC000_0000 | 2);
+            machine.Run(3);
+            machine.ParityRegister.WriteByte(machine.ParityRegister.StartAddress + 7, Sun4cParityRegister.MER_SIMM33);
+            machine.ParityRegister.WriteByte(machine.ParityRegister.StartAddress + 3, Sun4cParityRegister.PAR_TEST);
+
+            Assert.DoesNotThrow(() => machine.Sparc.WriteByteForDebugger(0x2001, 0xAB));
+
+            Assert.That(machine.Sparc.ReadByteForDebugger(0x2001), Is.EqualTo(0xAB));
+        }
+
+        private static byte[] PromOf(uint instruction)
+        {
+            byte[] prom = new byte[256 * 1024];
+            for (int i = 0; i < prom.Length; i += 4) BinaryPrimitives.WriteUInt32BigEndian(prom.AsSpan(i), instruction);
+            return prom;
         }
 
         /// <summary>

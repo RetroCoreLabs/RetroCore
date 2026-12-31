@@ -63,8 +63,14 @@ namespace RetroCore.Machines.Sun4c
         private const byte LaneBits = 0x0F;
 
         /// <summary>
+        /// The size of a debugger's write into a word whose parity follows 33-bit SIMM mode: the byte changes, and the
+        /// parity stays as it is. No store was made that could write it.
+        /// </summary>
+        public const int DebuggerWrite = 0;
+
+        /// <summary>
         /// The size in bytes of the CPU access now in progress: 1, 2 or 4 (a doubleword is two
-        /// word accesses).
+        /// word accesses), or <see cref="DebuggerWrite"/>.
         /// </summary>
         /// <returns>
         /// The access size; it throws when the access is not a CPU access it can size.
@@ -248,6 +254,7 @@ namespace RetroCore.Machines.Sun4c
             if (simm33 || (entry & WrittenInSimm33) != 0)
             {
                 int size = _accessBytes();
+                if (size == DebuggerWrite) return;
                 if (size != 4)
                 {
                     throw new NotSupportedException(

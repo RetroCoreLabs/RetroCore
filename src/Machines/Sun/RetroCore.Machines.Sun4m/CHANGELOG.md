@@ -7,6 +7,15 @@
 - Fetches, loads, stores, the table walks of the MMU and the IOMMU and the DMA of the SBus devices call the bus, watched
   or not. Table walks and DMA have a bus space of their own.
 
+### Fixed: writing to memory from outside the program
+
+- SPARCstation 4 and 5: a write that came over the bus from outside the machine, such as a host that loads a file into
+  memory, stopped with an exception unless the instruction that ran last was a store. It now stores its bytes and
+  nothing else, as a write of the debugger does.
+- On all models a debugger write to an address where no chip answers, or where the chip refuses a byte, is lost. The
+  SPARCstation 10 and 20 gave an exception; the others put it into the fault status register, as if the program had
+  made a failed store.
+
 ### Fixed: a data breakpoint on a physical address (`phys:`) stops the CPU
 
 - It was taken and never hit. The bus did not tell of the accesses to its memory spaces, and the machines took main

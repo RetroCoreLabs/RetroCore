@@ -37,9 +37,10 @@ namespace RetroCore.Machines.Sun4m.Tests
     public class Sun4mDebuggerTests
     {
         private const uint Nop = 0x0100_0000u;
-        private const uint StoreByte = 0xC028_0000;
         private const int MmuRegisters = 0x04;
         private const uint TlbReplacementControl = 0x1000;
+        private const uint AsyncFaultStatus = 0x1000_1000u;
+        private const int PhysicalMemory = 0x20;
 
         // ss4.bin's routine for a load by physical address: LDA [%l0] 0x20, %g4 (decoded from the
         // PROM). It reads the fault registers through this one instruction.
@@ -90,6 +91,76 @@ namespace RetroCore.Machines.Sun4m.Tests
             Assert.DoesNotThrow(() => cpu.WriteByteForDebugger(0x2001, 0xAB));
 
             Assert.That(PeekWord(cpu, 0x2000), Is.EqualTo(0x11AB_3344u));
+        }
+
+        /// <summary>
+        /// With parity checking on, the debugger writes into a word that would fail the check, whatever ran last. No
+        /// store was made, so nothing is checked.
+        /// </summary>
+        [Test]
+        public void ADebuggerWrite_IntoAWordWithNoParityYet_IsNotChecked([Values("ss5", "ss4", "lx", "classic")] string model)
+        {
+            const uint parityOnFirst = 1u << 12, parityOnSecond = 1u << 18;   // PE: Figure 4.10, and microSPARC-II page 89
+            MachineBase machine = MachineOfNops(model);
+            machine.Run(3);
+            ((SPARCCpu)machine.Cpu).State.AsiWrite!(0, MmuRegisters, 4, machine is Sun4mMicroSparcMachine ? parityOnFirst : parityOnSecond);
+
+            Assert.DoesNotThrow(() => machine.Cpu.WriteByteForDebugger(0x2001, 0xAB));
+
+            Assert.That(machine.Cpu.ReadByteForDebugger(0x2001), Is.EqualTo(0xAB));
+        }
+
+        /// <summary>
+        /// The debugger's write to an address where no chip answers, or where the chip refuses a byte, is lost. The
+        /// machine runs on as if nobody had written: no exception, no fault status and no interrupt.
+        /// </summary>
+        [TestCase("ss5", 0x3000_0000u)]    // SBus slot 0, empty
+        [TestCase("ss5", 0x7200_0000u)]    // slot 4, in the address map of the SLAVIO and not answered
+        [TestCase("ss5", 0x5000_0000u)]    // SBus slot 2
+        [TestCase("ss5", 0x7840_0000u)]    // the DMA2, whose registers take no byte
+        [TestCase("ss4", 0x3000_0000u)]
+        [TestCase("lx", 0x3000_0000u)]
+        [TestCase("lx", 0x7840_0000u)]
+        [TestCase("lx", 0x7200_0000u)]
+        [TestCase("classic", 0x3000_0000u)]
+        [TestCase("ss10", 0xE000_0000u)]
+        [TestCase("ss20", 0xE000_0000u)]
+        public void ADebuggerWrite_NobodyAnswers_IsLost_AndTheMachineRunsOn(string model, uint address)
+        {
+            string without = RunOn(null), with = RunOn(address);
+            Assert.That(with, Is.EqualTo(without));
+
+            string RunOn(uint? write)
+            {
+                MachineBase machine = MachineOfNops(model);
+                SPARCCpu cpu = (SPARCCpu)machine.Cpu;
+                machine.Run(3);
+                if (write != null) Assert.DoesNotThrow(() => cpu.WriteByteForDebugger(write.Value, 0xAB));
+                machine.Run(20);
+                // The microSPARC keeps a store the bus failed in its asynchronous fault status register (Table 10.1).
+                uint kept = machine is Sun4mMachine ? 0 : cpu.State.AsiRead!(AsyncFaultStatus, PhysicalMemory, 4);
+                return $"PC {cpu.State.PC:X8} fault {kept:X8} interrupt level {cpu.PendingInterruptLevel} clock {machine.DeviceScheduler!.CurrentTick}";
+            }
+        }
+
+        /// <summary>
+        /// The same on the SPARCstation 10 and 20 in the SBus space, which only a page of the MMU leads to.
+        /// </summary>
+        [Test]
+        public void ADebuggerWrite_ThatTheSbusRefuses_IsLost(
+            [Values("ss10", "ss20")] string model,
+            [Values(0xEF0400u /* the DMA2, whose registers take no byte */, 0xE50000u /* nothing there */)] uint page)
+        {
+            const uint logical = 0x0104_2000;
+            MachineBase machine = MachineOfNops(model);
+            WriteWord(machine, 0x1000, 0x0000_0201u);
+            WriteWord(machine, 0x2004, 0x0000_0301u);
+            WriteWord(machine, 0x3004, 0x0000_0401u);
+            WriteWord(machine, 0x4008, (page << 8) | 0x0Eu);
+            SetMmu(machine, contextTable: 0x100, faultStatus: 0, faultAddress: 0);
+            machine.Run(3);
+
+            Assert.DoesNotThrow(() => machine.Cpu.WriteByteForDebugger(logical, 0xAB));
         }
 
         /// <summary>
@@ -195,9 +266,6 @@ namespace RetroCore.Machines.Sun4m.Tests
             const uint logical = 0x0104_2000, sameMemory = 0x0104_3000;
             MachineBase machine = MachineOfNops(model);
             SPARCCpu cpu = (SPARCCpu)machine.Cpu;
-            // The memory of the SPARCstation 4 and 5 takes the size of a store from the instruction that does it: here
-            // a store of one byte, as the debugger's writes are.
-            cpu.State.IR = StoreByte;
             WriteWord(machine, 0x1000, 0x0000_0201u);
             WriteWord(machine, 0x2004, 0x0000_0301u);
             WriteWord(machine, 0x3004, 0x0000_0401u);
@@ -228,7 +296,6 @@ namespace RetroCore.Machines.Sun4m.Tests
             // The page behind them shows the auxiliary register 1 of the SLAVIO: PA[35:12] stands in bits 31:8.
             const uint chip = 0x0104_4000;
             uint auxiliary = machine is Sun4mMachine ? 0xF180_0000u : 0x7180_0000u;
-            cpu.State.IR = StoreByte;
             WriteWord(machine, 0x4010, (machine is Sun4mMachine ? 0xF000_0000u : 0) | ((auxiliary >> 12) << 8) | 0x0Eu);
             AccessLoop loop = AccessLoop.ForSparc(logical, logical + 0x100, chip);
             Func<uint, uint> toPhysical = address => address < sameMemory ? address - logical + 0x5000 : address - chip + auxiliary;
@@ -358,7 +425,6 @@ namespace RetroCore.Machines.Sun4m.Tests
             const uint cachesAndMmuOn = 0x0301;        // IE, DE and E, the same bits on all three processors
             MachineBase machine = MachineOfNops(model);
             SPARCCpu cpu = (SPARCCpu)machine.Cpu;
-            cpu.State.IR = 0xC020_0000u;   // a word store: the SPARCstation 5's memory takes the size from it
             WriteWord(machine, contextTable, 0x0001_0201u);
             WriteWord(machine, 0x0010_2000, 0x0001_0301u);
             WriteWord(machine, 0x0010_3000, 0x0001_0401u);
