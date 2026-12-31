@@ -20,7 +20,7 @@ This page describes both template systems and what we changed.
 | Handlers | 1,967 generated from 518 primitives | 200 generated from 63 templates, plus one written by hand for illegal opcodes |
 | Allowed addressing modes | A column in the table (`A+-DXWLdxI`) | `SourceEA` and `DestEA` on the attribute |
 | CPU model | Checked inside the handler | Checked while the table is built: one table per CPU object |
-| Jump table | 65,536 function pointers, filled at start-up from a generated list | 65,536 delegates, filled when the CPU object is made, by reading the attributes |
+| Jump table | 65,536 function pointers, filled at start-up from a generated list | 65,536 function pointers, filled when the first CPU of a model is made, by reading the attributes |
 | Cycles | A table per CPU type, indexed by opcode | Added by the handler, compiled in with `CYCLE_ACCURATE` |
 | CPU state | One global, `m68ki_cpu` | A `CpuState` struct passed by `ref`; any number of CPUs at once |
 
@@ -221,8 +221,8 @@ build does not use it.
 
 ### 4. The jump table is built from the attributes
 
-The generator writes methods, not the table. `DispatchTableBuilder` builds the table when a
-`MC68KCpu` is made:
+The generator writes methods, not the table. `DispatchTableBuilder` builds the table when the first
+`MC68KCpu` of a model is made:
 
 1. All 65,536 entries are set to the illegal-opcode handler.
 2. Reflection finds each method in `Instructions` that has `[Opcode]` attributes. There can be several
@@ -237,11 +237,12 @@ The generator writes methods, not the table. `DispatchTableBuilder` builds the t
 
 Step 5 is the same rule as Musashi's sorted list. Step 4 does the work of its `A+-DXWLdxI` column.
 
-Running an instruction is then one table read and one delegate call:
+`RoutineTable` keeps the addresses of the methods, one table for all CPUs of a model. Running an
+instruction is then one table read and one call:
 
 ```csharp
 ushort opcode = MemoryAccess.FetchWord(ref _state);
-_dispatchTable[opcode](ref _state, opcode);
+_routines[opcode](ref _state, opcode);
 ```
 
 ### 5. Flags: the same method as Musashi
