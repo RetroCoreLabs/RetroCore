@@ -118,7 +118,8 @@ namespace RetroCore.Machines.TDV2200
                 lamps[i] = new KeyboardIndicator(LineLampPrefix + i, s_lamps[i].Name, IndicatorPlacement.Standalone,
                     s_lamps[i].Row, s_lamps[i].Column, LampOn, LampOff);
             }
-            return new KeyboardLayout(Id, "Tandberg 4580 (layout 965313)", sections, lamps);
+            return new KeyboardLayout(Id, "Tandberg 4580 (layout 965313)", sections, lamps,
+                new KeyboardLook("#C9B898", KeyLettering.Engraved) { LampStripColor = "#7E564B" });
         }
 
         private static KeyDefinition Coded(int normal, int shift, int ctrl, string position, PcKey[] pcKeys)
