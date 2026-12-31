@@ -21,5 +21,17 @@ namespace RetroCore.Chips.Atari.Rtc
         /// </summary>
         [Description("1 = the alarm and set-up registers, 0 = the clock")]
         Bank = 1 << 0,
+
+        /// <summary>
+        /// 1 = the alarm goes to the alarm pin.
+        /// </summary>
+        [Description("1 = the alarm goes to the alarm pin")]
+        AlarmEnable = 1 << 2,
+
+        /// <summary>
+        /// 1 = the clock runs.
+        /// </summary>
+        [Description("1 = the clock runs")]
+        TimerEnable = 1 << 3,
     }
 }

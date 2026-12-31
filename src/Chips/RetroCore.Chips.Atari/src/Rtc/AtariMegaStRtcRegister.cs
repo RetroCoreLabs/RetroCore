@@ -25,12 +25,12 @@ namespace RetroCore.Chips.Atari.Rtc
         [Description("Seconds tens (BCD digit 0-5)")]
         SecondsTens = 0x02,
 
-        /// <summary>Minutes, units digit ($FFFC25). Writable as the fake-AM latch when BANK=1.</summary>
-        [Description("Minutes units (BCD); BANK=1 fake-AM latch (TOS 1.0x)")]
+        /// <summary>Minutes, units digit ($FFFC25). With BANK=1 the alarm's minutes, units digit.</summary>
+        [Description("Minutes units (BCD); BANK=1 alarm minutes units")]
         MinutesUnits = 0x04,
 
-        /// <summary>Minutes, tens digit ($FFFC27). Writable as the fake-AMZ latch when BANK=1.</summary>
-        [Description("Minutes tens (BCD); BANK=1 fake-AMZ latch (TOS 1.0x)")]
+        /// <summary>Minutes, tens digit ($FFFC27). With BANK=1 the alarm's minutes, tens digit (3 bits).</summary>
+        [Description("Minutes tens (BCD); BANK=1 alarm minutes tens")]
         MinutesTens = 0x06,
 
         /// <summary>Hours, units digit ($FFFC29).</summary>
@@ -78,8 +78,8 @@ namespace RetroCore.Chips.Atari.Rtc
         [Description("Test register (unused by TOS)")]
         Test = 0x1C,
 
-        /// <summary>Reset register ($FFFC3F) — unused by TOS; reads open bus.</summary>
-        [Description("Reset register (unused by TOS)")]
+        /// <summary>Reset register ($FFFC3F) — for writing only: bit 0 resets the alarm registers, bit 1 the dividers.</summary>
+        [Description("Reset register (write only): bit 0 = alarm, bit 1 = dividers")]
         Reset = 0x1E,
     }
 }
