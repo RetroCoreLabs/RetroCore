@@ -6,17 +6,20 @@
 //
 
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Text;
 using NUnit.Framework;
 using RetroCore.Abstractions;
+using RetroCore.Abstractions.Bus;
 using RetroCore.Abstractions.Cpu;
 using RetroCore.Abstractions.Diagnostics;
 using RetroCore.Abstractions.Input;
 using RetroCore.Abstractions.Machines;
 using RetroCore.Abstractions.Memory;
 using RetroCore.Abstractions.Storage;
+using RetroCore.CPU.Base;
 using RetroCore.Chips.Sun;
 using RetroCore.CPU.Jit;
 using RetroCore.Testing;
@@ -169,6 +172,67 @@ namespace RetroCore.Machines.Sun4m.Tests
             TestContext.Out.WriteLine($"{plain.Recorded:N0} recorded, {plain.Told:N0} told by MemoryAccessed, {pair.Generated.Sparc.JitInstructions - before:N0} instructions as generated code");
             Assert.That(plain.Recorded, Is.GreaterThan(1000));
             Assert.That(pair.Generated.Sparc.JitInstructions - before, Is.GreaterThan(1_000_000), "generated code ran while the bus was watched");
+        }
+
+        /// <summary>
+        /// A data breakpoint at an address of the program, set in the middle of a run that generated code does
+        /// the most of: the machine stops at the very next access, at the same instruction as without generated
+        /// code. With the breakpoint gone generated code goes on.
+        /// </summary>
+        /// <param name="model">
+        /// The model.
+        /// </param>
+        /// <param name="isWrite">
+        /// Whether the breakpoint is for stores or for loads.
+        /// </param>
+        [Test]
+        public void ADataBreakpointOfTheProgram_StopsAtTheNextAccess(
+            [Values("ss10", "ss20")] string model, [Values] bool isWrite)
+        {
+            Pair pair = new Pair(model, model + "_v2.25_rom", _folder);
+            for (int i = 0; i < 1000; i++) pair.Run(99_991, "before the breakpoint, slice " + i);
+            for (int round = 0; round < 5; round++)
+            {
+                // The plain machine tells which addresses the program uses now; the last one it used twice is taken.
+                HashSet<uint> once = new HashSet<uint>();
+                uint watched = 0;
+                pair.Plain.Sparc.WatchLogicalAccesses((address, _, _, write, _, _) =>
+                {
+                    if (write == isWrite && !once.Add(address)) watched = address;
+                });
+                // The other one is watched too: a watched CPU takes nothing from its data window, and that is counted.
+                pair.Generated.Sparc.WatchLogicalAccesses((_, _, _, _, _, _) => { });
+                pair.Run(20_011, "looking for an address");
+                pair.Plain.Sparc.WatchLogicalAccesses(null);
+                pair.Generated.Sparc.WatchLogicalAccesses(null);
+                Assert.That(watched, Is.Not.Zero, "an address used twice");
+                long before = pair.Generated.Sparc.JitInstructions;
+                pair.Run(99_991, "without a breakpoint");
+                Assert.That(pair.Generated.Sparc.JitInstructions, Is.GreaterThan(before), "generated code runs, round " + round);
+
+                int hits = 0;
+                int hitsGenerated = 0;
+                pair.Plain.Sparc.WatchLogicalAccesses(StopAt(pair.Plain, watched, isWrite, () => hits++));
+                pair.Generated.Sparc.WatchLogicalAccesses(StopAt(pair.Generated, watched, isWrite, () => hitsGenerated++));
+                pair.Run(20_000_000, "to the breakpoint, round " + round);
+                Assert.That(hits, Is.GreaterThan(0), $"round {round}: the program came to {watched:X8} again");
+                Assert.That(hitsGenerated, Is.EqualTo(hits));
+                Assert.That(pair.Generated.Sparc.StopMode, Is.EqualTo(StopMode.PAUSED));
+                pair.Plain.Sparc.WatchLogicalAccesses(null);
+                pair.Generated.Sparc.WatchLogicalAccesses(null);
+                pair.Plain.Sparc.ClearStopMode();
+                pair.Generated.Sparc.ClearStopMode();
+            }
+        }
+
+        private static MemoryAccessedHandler StopAt(Sun4mMachine machine, uint watched, bool isWrite, Action hit)
+        {
+            return (address, _, _, write, _, _) =>
+            {
+                if (address != watched || write != isWrite) return;
+                hit();
+                machine.Sparc.EnterStopMode(StopMode.PAUSED, "data breakpoint");
+            };
         }
 
         /// <summary>
