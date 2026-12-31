@@ -55,7 +55,7 @@ Else TRAP (Privilege Violation)
 ### 68020+ Registers
 | Code | Register | Width | Write Mask | Notes |
 |------|----------|-------|------------|-------|
-| 0x002 | CACR | varies | 0x0F (020) / 0x3F13 (030) | Cache Control — CE/C bits are write-only (read as 0) |
+| 0x002 | CACR | varies | 0x0F (020) / 0x3313 (030) | Cache Control — CE/C bits are write-only (read as 0) |
 | 0x802 | CAAR | 32 bits | none | Cache Address — targets specific cache lines (020/030 only, removed in 040) |
 | 0x803 | MSP | 32 bits | none | Master Stack Pointer — M-bit aware (if M=1: writes A7; if M=0: writes MSP) |
 | 0x804 | ISP | 32 bits | none | Interrupt Stack Pointer — M-bit aware (if M=0: writes A7; if M=1: writes SSP) |
@@ -82,16 +82,18 @@ Else TRAP (Privilege Violation)
 | 2 | CE | W | Clear Entry (self-clears, reads as 0) |
 | 3 | C | W | Clear Cache (self-clears, reads as 0) |
 
-**68030 CACR** (mask 0x3F13):
+**68030 CACR** (kept: 0x3313):
 | Bit | Name | R/W | Description |
 |-----|------|-----|-------------|
 | 0 | EI | R/W | Enable Instruction Cache |
 | 1 | FI | R/W | Freeze Instruction Cache |
-| 4 | CEI | W | Clear Entry in I-Cache |
+| 2 | CEI | W | Clear Entry in I-Cache (reads as 0) |
+| 3 | CI | W | Clear Instruction Cache (reads as 0) |
+| 4 | IBE | R/W | Instruction Cache Burst Enable |
 | 8 | ED | R/W | Enable Data Cache |
 | 9 | FD | R/W | Freeze Data Cache |
-| 10 | CED | W | Clear Entry in D-Cache |
-| 11 | CD | W | Clear Data Cache |
+| 10 | CED | W | Clear Entry in D-Cache (reads as 0) |
+| 11 | CD | W | Clear Data Cache (reads as 0) |
 | 12 | DBE | R/W | Data Cache Burst Enable |
 | 13 | WA | R/W | Write Allocate |
 
@@ -115,8 +117,8 @@ Tests: `DisassemblyTests.Disasm_MOVEC_*`
 ## Edge Cases
 - SFC/DFC: only lower 3 bits are used when writing (masked with 0x07); upper 29 bits ignored
 - SFC/DFC: reads return only lower 3 bits, upper bits always zero
-- CACR: write-only bits (CE/C on 68020, CEI/CED/CD on 68030) self-clear after action, read as 0
-- CACR read mask: 0x03 on 68020 (only E and F persist), 0x3111 on 68030
+- CACR: write-only bits (CE/C on 68020, CEI/CI/CED/CD on 68030) self-clear after action, read as 0
+- CACR read mask: 0x03 on 68020 (only E and F persist), 0x3313 on 68030. Amiga Kickstart tells a 68030 from a 68020 by FD, bit 9, which it writes and reads back
 - Invalid control register code for the CPU level: IllegalInstruction trap
 - MSP/ISP: behavior depends on M flag in SR (68020+ Master/Interrupt stack selection)
 - VBR: cleared to 0 on RESET (68000-compatible vector table at address 0)

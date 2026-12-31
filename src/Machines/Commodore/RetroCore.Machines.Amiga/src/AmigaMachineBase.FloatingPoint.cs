@@ -11,8 +11,8 @@ using RetroCore.Machines.Amiga.Board;
 
 namespace RetroCore.Machines.Amiga
 {
-    // The socket for a 68882 beside the 68030: on the processor card of the Amiga 4000/030 and on the Blizzard 1230 IV.
-    // Both were sold with the socket empty.
+    // The 68882 beside a 68030: soldered on the board of the Amiga 3000, in a socket on the processor card of the Amiga 4000/030
+    // and on the Blizzard 1230 IV. These two were sold with the socket empty.
     public abstract partial class AmigaMachineBase
     {
         private const string FloatingPointOption = "--fpu=";

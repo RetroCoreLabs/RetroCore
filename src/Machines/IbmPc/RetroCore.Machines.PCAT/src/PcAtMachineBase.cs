@@ -298,10 +298,8 @@ namespace RetroCore.Machines.PCAT
         // second IDE channel card (_ide2Card, default card set).
         private readonly AtaBus _ideChannel2;
         private readonly SecondIdeChannelCard _ide2Card;
-        // The CD-ROM drive, or null when the cdrom option is off.
-        private AtapiCdRomDevice? _cdRom;
-        // The disc this machine opened for the drive, disposed when it comes out again.
-        private ICdRomMedium? _cdRomDisc;
+        // The CD-ROM drive; empty when the cdrom option is off.
+        private readonly CdRomTray _cdRom = new CdRomTray("PCAT");
 
         // ── 486 DX math unit (fpu option) ───────────────────────────────────
         // The AT numeric error circuit (FERR# to IRQ 13, port F0h), present while the fpu option
@@ -491,12 +489,12 @@ namespace RetroCore.Machines.PCAT
         /// <summary>
         /// <c>true</c> when the cdrom option has fitted the CD-ROM drive.
         /// </summary>
-        public bool CdRomFitted => _cdRom != null;
+        public bool CdRomFitted => _cdRom.Drive != null;
 
         /// <summary>
         /// The IDE CD-ROM drive on the secondary channel, or null when none is fitted.
         /// </summary>
-        public AtapiCdRomDevice? CdRomDrive => _cdRom;
+        public AtapiCdRomDevice? CdRomDrive => _cdRom.Drive;
 
         /// <summary>
         /// <c>true</c> when the fpu option has fitted the 486 DX's math unit.
@@ -2215,18 +2213,10 @@ namespace RetroCore.Machines.PCAT
                 new StorageSlotDescriptor(
                     "cdrom", MachineMediaType.OpticalDisks, 1,
                     "IDE CD-ROM drive (second channel, master)", CdRomImage.FileExtensions),
-                mountHandler: (unit, stream, name, readOnly) =>
-                {
-                    try { return InsertCdRom(CdRomImage.OpenStream(stream, name), name); }
-                    catch (ArgumentException ex) { Logger.Log($"[PCAT] CD-ROM mount failed: {ex.Message}", Logger.LogLevel.Warning); return false; }
-                },
-                mountFileHandler: (unit, path, readOnly) =>
-                {
-                    try { return InsertCdRom(CdRomImage.OpenFile(path), System.IO.Path.GetFileName(path)); }
-                    catch (Exception ex) { Logger.Log($"[PCAT] CD-ROM mount failed: {ex.Message}", Logger.LogLevel.Warning); return false; }
-                },
-                unmountHandler: unit => EjectCdRom(),
-                isMountedHandler: unit => _cdRom != null && _cdRom.Medium != null,
+                mountHandler: (unit, stream, name, readOnly) => _cdRom.InsertStream(stream, name),
+                mountFileHandler: (unit, path, readOnly) => _cdRom.InsertFile(path),
+                unmountHandler: unit => _cdRom.Eject(),
+                isMountedHandler: unit => _cdRom.HasDisc,
                 mediaProblemHandler: (unit, path) => CdRomImage.Problem(path));
 
             // A new hard disk is made at exactly one drive type of the loaded BIOS, so the BIOS sees all of it
@@ -3000,7 +2990,7 @@ namespace RetroCore.Machines.PCAT
                     if (string.Equals(text, "true", StringComparison.OrdinalIgnoreCase)) fit = true;
                     else if (string.Equals(text, "false", StringComparison.OrdinalIgnoreCase)) fit = false;
                     else throw new ArgumentException($"cdrom must be true or false, not '{text}'.", nameof(args));
-                    if (fit != (_cdRom != null))
+                    if (fit != CdRomFitted)
                     {
                         SetCdRomFitted(fit);
                         portsChanged = true;
@@ -3093,14 +3083,10 @@ namespace RetroCore.Machines.PCAT
         {
             if (fit)
             {
-                _cdRom = new AtapiCdRomDevice(0);
-                _ideChannel2.AttachDevice(_cdRom, 0);
+                _cdRom.Fit(_ideChannel2, 0);
                 return;
             }
-            _ideChannel2.DetachDevice(0);
-            _cdRom = null;
-            (_cdRomDisc as IDisposable)?.Dispose();
-            _cdRomDisc = null;
+            _cdRom.Remove();
         }
 
         /// <summary>
@@ -3153,66 +3139,6 @@ namespace RetroCore.Machines.PCAT
         private void DriveMathErrorIrq(bool level)
         {
             _slavePic.SetIRQ(5, level);
-        }
-
-        /// <summary>
-        /// Put a disc in the CD-ROM drive, taking out the one already there.
-        /// </summary>
-        /// <param name="disc">
-        /// The disc image; the machine owns it from here on and disposes it when it comes out.
-        /// </param>
-        /// <param name="name">
-        /// The image name, for the log.
-        /// </param>
-        /// <returns>
-        /// <c>true</c> when the disc is in; <c>false</c> when no drive is fitted, or the disc in
-        /// the drive is locked in by the running program.
-        /// </returns>
-        private bool InsertCdRom(ICdRomMedium disc, string name)
-        {
-            if (_cdRom == null)
-            {
-                (disc as IDisposable)?.Dispose();
-                Logger.Log("[PCAT] No CD-ROM drive is fitted; set the cdrom option to true first.", Logger.LogLevel.Warning);
-                return false;
-            }
-            if (_cdRom.Medium != null && !EjectCdRom())
-            {
-                (disc as IDisposable)?.Dispose();
-                Logger.Log("[PCAT] The disc in the CD-ROM drive is locked in by the running program; it cannot be changed now.", Logger.LogLevel.Warning);
-                return false;
-            }
-            try
-            {
-                _cdRom.InsertMedium(disc);
-            }
-            catch (ArgumentException ex)
-            {
-                (disc as IDisposable)?.Dispose();
-                Logger.Log($"[PCAT] CD-ROM mount failed: {ex.Message}", Logger.LogLevel.Warning);
-                return false;
-            }
-            _cdRomDisc = disc;
-            Logger.Log($"[PCAT] CD-ROM: {name} ({CdRomImage.Describe(disc)}) is in the drive.", Logger.LogLevel.Machine);
-            return true;
-        }
-
-        /// <summary>
-        /// Press the CD-ROM drive's eject button.
-        /// </summary>
-        /// <returns>
-        /// <c>true</c> when the tray opened; <c>false</c> when no drive is fitted, or the running
-        /// program has locked the disc in.
-        /// </returns>
-        private bool EjectCdRom()
-        {
-            if (_cdRom == null || !_cdRom.EjectMedium())
-            {
-                return false;
-            }
-            (_cdRomDisc as IDisposable)?.Dispose();
-            _cdRomDisc = null;
-            return true;
         }
 
         // ── IInputMachine (host key → AT scan code → 8042 controller) ──────

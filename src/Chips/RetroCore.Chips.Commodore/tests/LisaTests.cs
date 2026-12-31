@@ -34,7 +34,7 @@ namespace RetroCore.Chips.Commodore.Tests
         // The normal window, with the pointers of eight planes and eight sprites put back in every picture.
         private static ChipSet Display(int control, int fetchMode = 0, int start = 0x38, int stop = 0xD0)
         {
-            ChipSet set = new ChipSet(advanced: true);
+            ChipSet set = new ChipSet(ChipGeneration.Advanced);
             int[] list = new int[(16 * 4) + 2];
             for (int i = 0; i < 16; i++)
             {
@@ -99,7 +99,7 @@ namespace RetroCore.Chips.Commodore.Tests
         public void WithoutPictureData_TheShiftersStopCounting()
         {
             // They counted on for ever, and after 76 seconds without a picture the number went below zero.
-            ChipSet set = new ChipSet(advanced: true);
+            ChipSet set = new ChipSet(ChipGeneration.Advanced);
             set.Clock(10 * 227);
             string before = ShifterPlaces(set.Denise);
             set.Clock(10 * 227);
@@ -121,7 +121,7 @@ namespace RetroCore.Chips.Commodore.Tests
         [Test]
         public void Identity_IsThatOfLisa()
         {
-            Assert.That(new ChipSet(advanced: true).Get(AmigaRegister.LISAID), Is.EqualTo(0x00F8));
+            Assert.That(new ChipSet(ChipGeneration.Advanced).Get(AmigaRegister.LISAID), Is.EqualTo(0x00F8));
         }
 
         [Test]

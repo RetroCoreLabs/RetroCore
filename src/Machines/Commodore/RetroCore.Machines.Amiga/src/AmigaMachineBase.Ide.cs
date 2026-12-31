@@ -24,11 +24,20 @@ namespace RetroCore.Machines.Amiga
     {
         private const string IdeSlot = "ide";
         private const string IdeOption = "--ide=";
+        private const string CdRomSlot = "cdrom";
+        private const string CdRomOption = "--cdrom=";
+
+        // The drive of the option --cdrom, as slave: the hard disk that the machine starts from is the master.
+        private const int CdRomUnit = 1;
+
+        private readonly CdRomTray _cdRom = new CdRomTray("Amiga");
 
         // For each drive what Kickstart cannot read of its disk, in words for the user, or null.
         private readonly string?[] _unreadEnds = new string?[2];
 
         internal IAmigaIdePort Ide => _board.Ide;
+
+        internal AtapiCdRomDevice? CdRomDrive => _cdRom.Drive;
 
         private void ConnectIde()
         {
@@ -63,19 +72,61 @@ namespace RetroCore.Machines.Amiga
             if (on)
             {
                 RegisterDeviceByFrequency(_board.Ide.Bus, AtaBus.ClockHz, "IDE channel");
-                Storage.RegisterSlot(
-                    new StorageSlotDescriptor(IdeSlot, MachineMediaType.HardDisks, 2, "IDE hard disks (master, slave)", AmigaHardDiskImage.Extensions),
-                    mountHandler: MountIdeDisk,
-                    mountFileHandler: MountIdeDiskFile,
-                    unmountHandler: UnmountIdeDisk,
-                    isMountedHandler: unit => _board.Ide.Bus.HasDevice(unit));
-                Storage.SetMountNote(IdeSlot, unit => _unreadEnds[unit]);
+                RegisterIdeDiskSlot(2, "IDE hard disks (master, slave)");
                 return;
             }
             for (int unit = 0; unit < 2; unit++) Storage.Unmount(IdeSlot, unit);
             Storage.UnregisterSlot(IdeSlot);
             DeviceScheduler!.UnregisterDevice(_board.Ide.Bus);
             _board.Ide.Reset();
+        }
+
+        private void RegisterIdeDiskSlot(int drives, string label)
+        {
+            Storage.RegisterSlot(
+                new StorageSlotDescriptor(IdeSlot, MachineMediaType.HardDisks, drives, label, AmigaHardDiskImage.Extensions),
+                mountHandler: MountIdeDisk,
+                mountFileHandler: MountIdeDiskFile,
+                unmountHandler: UnmountIdeDisk,
+                isMountedHandler: unit => _board.Ide.Bus.HasDevice(unit));
+            Storage.SetMountNote(IdeSlot, unit => _unreadEnds[unit]);
+        }
+
+        // True when the option was for this part and the machine must start again.
+        private bool TakeCdRomOption(string option)
+        {
+            if (!option.StartsWith(CdRomOption, StringComparison.Ordinal)) return false;
+            string value = option.Substring(CdRomOption.Length).Trim();
+            bool on = string.Equals(value, "on", StringComparison.OrdinalIgnoreCase);
+            if (!on && !string.Equals(value, "off", StringComparison.OrdinalIgnoreCase))
+                throw new ArgumentException("--cdrom must be on or off, not " + value, nameof(option));
+            FitCdRomDrive(on);
+            return true;
+        }
+
+        // The cable has two places. With the CD drive on it there is room for one hard disk.
+        private void FitCdRomDrive(bool on)
+        {
+            if (on == (_cdRom.Drive != null)) return;
+            if (on && _board.Ide.Bus.HasDevice(CdRomUnit))
+                throw new ArgumentException("The CD drive takes the place of the second IDE hard disk. Take that disk out first.", nameof(on));
+            Storage.UnregisterSlot(IdeSlot);
+            if (!on)
+            {
+                Storage.UnregisterSlot(CdRomSlot);
+                _cdRom.Remove();
+                RegisterIdeDiskSlot(2, "IDE hard disks (master, slave)");
+                return;
+            }
+            _cdRom.Fit(_board.Ide.Bus, CdRomUnit);
+            RegisterIdeDiskSlot(1, "IDE hard disk (master)");
+            Storage.RegisterSlot(
+                new StorageSlotDescriptor(CdRomSlot, MachineMediaType.OpticalDisks, 1, "IDE CD drive (slave)", CdRomImage.FileExtensions),
+                mountHandler: (unit, image, name, readOnly) => _cdRom.InsertStream(image, name),
+                mountFileHandler: (unit, path, readOnly) => _cdRom.InsertFile(path),
+                unmountHandler: unit => _cdRom.Eject(),
+                isMountedHandler: unit => _cdRom.HasDisc,
+                mediaProblemHandler: (unit, path) => CdRomImage.Problem(path));
         }
 
         private static string IdeController(int unit) => IdeSlot + unit.ToString(System.Globalization.CultureInfo.InvariantCulture);

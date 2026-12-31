@@ -60,6 +60,7 @@ namespace RetroCore.Machines.Amiga
             CiaA = 1,
             Scsi = 2,
             Ide = 4,
+            Network = 8,
         }
 
         // One 68000 instruction, and the RESET line the instruction of that name pulls.
@@ -122,12 +123,12 @@ namespace RetroCore.Machines.Amiga
             if (model.BoardChip == AmigaBoardChip.Gary) ConnectClock();
             else
             {
-                FitIdePort(true);
+                if (!model.HasScsiPort) FitIdePort(true);
                 ConnectFolderDrive();
                 if (board.Ricoh != null) ConnectRicohClock(board.Ricoh.Chip);
             }
             _timing = new AmigaBusTiming(DeviceScheduler!, board.Agnus, model);
-            if (model.BoardChip == AmigaBoardChip.FatGary) ConnectAmiga4000Parts();
+            if (model.BoardChip == AmigaBoardChip.FatGary) ConnectFatGaryParts();
             else _cpu.AttachAccessClock(new CpuAccessClock(DeviceScheduler!, _timing));
 
             InstallSlowRam(slowRamKilobytes);
@@ -173,6 +174,7 @@ namespace RetroCore.Machines.Amiga
             PowerOnScsi();
             PowerOnFastMemory();
             PowerOnProcessorCard();
+            NetworkCard?.PowerOn();
             _board.Gary?.PowerOn();
             PowerOnClock();
             base.ColdReset();
@@ -187,7 +189,8 @@ namespace RetroCore.Machines.Amiga
         public void ConfigureFromArgs(string[] args)
         {
             if (args == null) return;
-            bool changed = _model.BoardChip == AmigaBoardChip.Gayle ? TakeTrapdoorOptions(args) : _model.BoardChip == AmigaBoardChip.FatGary && TakeAmiga4000Options(args);
+            bool changed = _model.BoardChip == AmigaBoardChip.Gayle ? TakeTrapdoorOptions(args) : _model.BoardChip == AmigaBoardChip.FatGary && TakeFatGaryOptions(args);
+            if (_model.BoardChip == AmigaBoardChip.FatGary) changed |= TakeNetworkOptions(args);
             for (int i = 0; i < args.Length; i++)
             {
                 if (args[i].StartsWith("--rom=", StringComparison.Ordinal))
@@ -206,6 +209,7 @@ namespace RetroCore.Machines.Amiga
                 {
                     changed |= TakeFloppyOption(args[i]) || TakeInputOption(args[i]) || TakeSoundOption(args[i])
                         || TakeKeyboardOption(args[i])
+                        || (_model.BoardChip != AmigaBoardChip.Gary && !_model.HasScsiPort && TakeCdRomOption(args[i]))
                         || (_model.BoardChip == AmigaBoardChip.Gary && TakeAmiga500PartOption(args[i]));
                 }
             }
@@ -242,14 +246,14 @@ namespace RetroCore.Machines.Amiga
             _board.Agnus.ConnectPaula(_board.Paula);
             _board.Agnus.OnBlitterFinished += _board.Paula.BlitterFinished;
             _board.Paula.OnInterruptLevelChanged += level => _cpu.PendingInterruptLevel = level;
-            // Event counters: CIA-A counts pictures, CIA-B counts lines. The parts of the A500
+            // Event counters: CIA-A counts pictures or periods of the mains, CIA-B counts lines. The parts of the A500
             // are the older ones, with the fault at the roll-over. A pin with nothing on it is high, so
             // the lines are put low here, or the first pulse would not be a rising edge.
             _board.CiaA.TodRollOverFault = _model.HasTodRollOverFault;
             _board.CiaB.TodRollOverFault = _model.HasTodRollOverFault;
             _board.CiaA.SetTodInput(false);
             _board.CiaB.SetTodInput(false);
-            _board.Agnus.OnVerticalSync += () => Pulse(_board.CiaA);
+            if (!_model.CountsMainsPeriods) _board.Agnus.OnVerticalSync += () => Pulse(_board.CiaA);
             _board.Agnus.OnHorizontalSync += () => Pulse(_board.CiaB);
         }
 
@@ -311,6 +315,7 @@ namespace RetroCore.Machines.Amiga
             RegisterSoundClocks();
             RegisterScsiClocks();
             RegisterIdeClocks();
+            if (_model.CountsMainsPeriods) RegisterDeviceByFrequency(new MainsFrequency(() => Pulse(_board.CiaA)), MainsFrequency.Hz, "Mains frequency");
         }
 
         // What the RESET line of the board does. Memory keeps its contents.
@@ -326,6 +331,7 @@ namespace RetroCore.Machines.Amiga
             ResetSound();
             ResetExpansion();
             ResetIde();
+            _board.Scsi?.Reset();
             ResetFloatingPoint();
             _romAtZero = false;
             SetRomAtZero(true);

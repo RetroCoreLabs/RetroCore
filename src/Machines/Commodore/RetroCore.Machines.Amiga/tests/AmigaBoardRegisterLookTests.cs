@@ -31,7 +31,7 @@ namespace RetroCore.Machines.Amiga.Tests
         [Test]
         public void FatGary_ShowsItsBits_AndTheNumberOfRamsey()
         {
-            FatGaryRegisters gary = new FatGaryRegisters();
+            FatGaryRegisters gary = new FatGaryRegisters(FatGaryRegisters.Ramsey7);
             gary.WriteByte(0xDE0001, 0x80);
             gary.WriteByte(0xDE0003, 0x5A);
             Assert.That(Look(gary, "Timeout"), Is.EqualTo(0x7F));
@@ -64,6 +64,36 @@ namespace RetroCore.Machines.Amiga.Tests
             Assert.That(Look(board, "InterruptStatus"), Is.EqualTo(0xD0), "a look leaves the interrupt");
             machine.Bus.ReadMemory16(A590 + 0x92);
             Assert.That(Look(board, "InterruptStatus"), Is.Zero, "a read takes it back");
+        }
+
+        /// <summary>
+        /// The words of the SDMAC of the Amiga 3000, and the SCSI chip behind it. A look must not take the interrupt back.
+        /// </summary>
+        [Test]
+        public void Sdmac_ShowsItsRegisters_AndKeepsTheInterruptOfTheScsiChip()
+        {
+            Amiga3000Machine machine = Amiga3000ScsiTests.Machine();
+            IWordBusDevice words = machine.ScsiPort!;
+            words.Write16(0xDD000A, 0x14, true);          // reset: the SCSI chip asks for an interrupt when it is done
+            words.Write16(0xDD000A, 0x04, true);
+            words.Write16(0xDD0004, 0x0001, true);
+            words.Write16(0xDD0006, 0x0200, true);
+            words.Write16(0xDD000C, 0x0712, true);
+            words.Write16(0xDD000E, 0x3454, true);
+            words.Write16(0xDD0040, 0x17, true);          // register $17 of the SCSI chip: its status
+            TestRom.RunClocks(machine, 1000);
+
+            object chip = machine.ScsiPort!;
+            Assert.That(Look(chip, "Control"), Is.EqualTo(0x04));
+            Assert.That(Look(chip, "TransferCount"), Is.EqualTo(0x10200));
+            Assert.That(Look(chip, "Address"), Is.EqualTo(0x07123454));
+            ulong status = Look(chip, "InterruptStatus");
+            Assert.That(status & 0x50, Is.EqualTo(0x50));
+            Look(chip, "ScsiData");
+            Assert.That(Look(chip, "InterruptStatus"), Is.EqualTo(status), "a look leaves the interrupt");
+            words.Read16(0xDD0042, true);
+            Assert.That(Look(chip, "InterruptStatus") & 0x50, Is.Zero, "a read takes it back");
+            Assert.That(((IChipHost)chip).ChipsOnBoard, Is.EqualTo(new object[] { machine.ScsiPort!.Scsi }));
         }
 
         /// <summary>

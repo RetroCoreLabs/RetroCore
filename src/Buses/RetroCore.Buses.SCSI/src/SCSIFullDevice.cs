@@ -119,6 +119,9 @@ namespace RetroCore.Buses.SCSI
         internal Buffer scsi_cmdbuf = new(4096);
         internal Buffer scsi_sense_buffer = new(18);
 
+        // REQUEST SENSE has been answered, so the report in the buffer is used up.
+        private bool _isSenseFetched;
+
 
         #region Internal Enums
 
@@ -854,10 +857,7 @@ namespace RetroCore.Buses.SCSI
             Debug.Assert(scsi_sense_buffer.Length >= 18);
             Debug.Assert((byte)sense_key <= 0x0f);
 
-            for (int i = 0; i < 18; i++)
-            {
-                scsi_sense_buffer[0] = 0;
-            }
+            scsi_sense_buffer.fill(0, 18, 0);
 
             if (data is not null)
             {
@@ -874,7 +874,7 @@ namespace RetroCore.Buses.SCSI
                 );
 
                 //put_s32be(scsi_sense_buffer[3], data.info);
-                scsi_sense_buffer.put_s32be(3, (ushort)data.info);
+                scsi_sense_buffer.put_s32be(3, data.info);
             }
             else
                 scsi_sense_buffer[0] = 0xf0;
@@ -897,6 +897,24 @@ namespace RetroCore.Buses.SCSI
             SCSIAdditionalSenseCodes code = (SCSIAdditionalSenseCodes)(((int)asc << 8) | ascq);
             //set_sense_data(key, (asc << 8) | ascq, s);
             set_sense_data(key, code, s);
+        }
+
+        /// <summary>
+        /// Takes away the report of the last error when the command that starts now ends its life. A device calls
+        /// this at the start of each command.
+        /// </summary>
+        /// <remarks>
+        /// SCSI-2, section 8.2.14: the report is kept until REQUEST SENSE has fetched it or until another command
+        /// comes; INQUIRY does not count. It cannot be cleared by REQUEST SENSE itself, because the bytes are taken
+        /// from the buffer while they go over the bus.
+        /// </remarks>
+        internal void ForgetOldSense()
+        {
+            SCSICommands command = (SCSICommands)scsi_cmdbuf[0];
+            if (command == SCSICommands.SC_INQUIRY) return;
+            bool isRequestSense = command == SCSICommands.SC_REQUEST_SENSE;
+            if (!isRequestSense || _isSenseFetched) sense(false, SCSI_SK.SK_NO_SENSE);
+            _isSenseFetched = isRequestSense;
         }
 
         internal void report_condition(SCSI_SK sense_key, SCSIAdditionalSenseCodes sense_key_code, sense_data? data = null)

@@ -68,6 +68,7 @@ namespace RetroCore.Buses.SCSI
             "DensityCode",
             "WriteProtected",
             "FixedBlockOnly",
+            "DriveStatusInSense",
             "CapacityFromImage",
             "ShortSenseLength",
             "MicropolisVendorCommands"
@@ -203,6 +204,17 @@ namespace RetroCore.Buses.SCSI
         public bool FixedBlockOnly { get; set; }
 
         /// <summary>
+        /// The tape drive shows its state in bytes 8 and 9 of the answer to REQUEST SENSE: no cartridge, write
+        /// protected, file mark, beginning of the tape.
+        /// </summary>
+        /// <remarks>
+        /// Wangtek 5525ES OEM manual (63156-001), section 4.11.18, figure 4-36. The bits are those of the older QIC-02
+        /// tape interface. The Archive Viper has zeros there. Commodore's Amiga Unix opens a tape a second time only
+        /// when the bit for the beginning of the tape is set.
+        /// </remarks>
+        public bool DriveStatusInSense { get; set; }
+
+        /// <summary>
         /// Derive disk capacity from the mounted image file size rather than CHS geometry.
         /// When true, DiskSizeInBlocks is not used for READ CAPACITY â€” the actual
         /// file size / SectorBytes is returned instead. TME uses this approach exclusively.
@@ -327,6 +339,7 @@ namespace RetroCore.Buses.SCSI
                 DensityCode = DensityCode,
                 WriteProtected = WriteProtected,
                 FixedBlockOnly = FixedBlockOnly,
+                DriveStatusInSense = DriveStatusInSense,
                 CapacityFromImage = CapacityFromImage,
                 ShortSenseLength = ShortSenseLength,
                 MicropolisVendorCommands = MicropolisVendorCommands
@@ -374,6 +387,7 @@ namespace RetroCore.Buses.SCSI
                 case "DensityCode": return $"0x{DensityCode:X2}";
                 case "WriteProtected": return WriteProtected.ToString();
                 case "FixedBlockOnly": return FixedBlockOnly.ToString();
+                case "DriveStatusInSense": return DriveStatusInSense.ToString();
                 case "CapacityFromImage": return CapacityFromImage.ToString();
                 case "ShortSenseLength": return ShortSenseLength.ToString();
                 case "MicropolisVendorCommands": return MicropolisVendorCommands.ToString();
@@ -448,6 +462,9 @@ namespace RetroCore.Buses.SCSI
                     return false;
                 case "FixedBlockOnly":
                     if (bool.TryParse(value, out var fbo)) { FixedBlockOnly = fbo; return true; }
+                    return false;
+                case "DriveStatusInSense":
+                    if (bool.TryParse(value, out bool isStatusShown)) { DriveStatusInSense = isStatusShown; return true; }
                     return false;
                 case "CapacityFromImage":
                     if (bool.TryParse(value, out var cfi)) { CapacityFromImage = cfi; return true; }

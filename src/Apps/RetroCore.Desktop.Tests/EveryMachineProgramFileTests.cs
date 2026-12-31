@@ -34,10 +34,10 @@ namespace RetroCore.Desktop.Tests
         private static readonly uint[] Addresses = { 0x2000, 0x4000, 0x0400, 0x8000, 0x5900, 0x110100, 0xC01000, 0x80001000 };
 
         // These have no RAM a program can reach until their start-up program has set up the memory: the Suns their
-        // page tables, the 486 board its chipset, and the Amiga 1200 and 4000 have their Kickstart ROM over the RAM.
+        // page tables, the 486 board its chipset, and the Amiga 1200, 3000 and 4000 have their Kickstart ROM over the RAM.
         private static readonly string[] NeedStartUp =
         {
-            "Amiga1200Machine", "Amiga4000Machine", "PcAt486Cs4031Machine", "Sun2Machine", "Sun2Model50Machine", "Sun3Machine",
+            "Amiga1200Machine", "Amiga3000Machine", "Amiga4000Machine", "PcAt486Cs4031Machine", "Sun2Machine", "Sun2Model50Machine", "Sun3Machine",
             "Sun4cIPCMachine", "Sun4cIPXMachine", "Sun4cMachine", "Sun4cSS1Machine", "Sun4cSS1PlusMachine",
         };
 

@@ -48,6 +48,7 @@ namespace RetroCore.Machines.Amiga.Tests
                 + $"Fat Gary {machine.Bus.ReadMemory(0xDE0000):X2} {machine.Bus.ReadMemory(0xDE0001):X2} {machine.Bus.ReadMemory(0xDE0002):X2}");
             Assert.That(Amiga500KickstartPictureTests.CountDots(machine, 0xFFFF0000u), Is.GreaterThan(200));
             Assert.That(KickstartMemory.FoundGenlock(machine), Is.False);
+            Assert.That(KickstartMemory.ProcessorFlags(machine), Is.EqualTo(0x07), "a 68EC030, no FPU");
         }
 
         /// <summary>

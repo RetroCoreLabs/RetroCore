@@ -15,6 +15,7 @@ using RetroCore.Chips.MOS.CIA.MOS6526;
 using RetroCore.CPU.MC68K;
 using RetroCore.Machines.Amiga.Expansion;
 using RetroCore.Machines.Amiga.Ide;
+using RetroCore.Machines.Amiga.Scsi;
 using RetroCore.Machines.Base;
 using RetroCore.SystemBus;
 
@@ -42,6 +43,7 @@ namespace RetroCore.Machines.Amiga.Board
         public readonly OkiBatteryClock Clock = new OkiBatteryClock();
         public readonly RicohBatteryClock? Ricoh;
         public readonly FatGaryRegisters? Gary;
+        public readonly Sdmac? Scsi;
         public readonly EmptyAddresses Empty;
         public readonly SystemBus.SystemBus Bus;
 
@@ -51,16 +53,21 @@ namespace RetroCore.Machines.Amiga.Board
         {
             ChipRam = new byte[model.ChipRamBytes];
             RegisterWriter toRegisters = (offset, value) => Registers!.WriteFromChip(offset, value);
-            if (model.HasAgaChips)
+            switch (model.Chips)
             {
-                Lisa? lisa = null;
-                Agnus = new Alice8374(ChipRam, toRegisters, (offset, data) => lisa!.WriteWide(offset, data));
-                Denise = lisa = new Lisa(Agnus.Beam);
-            }
-            else
-            {
-                Agnus = new Agnus8371(ChipRam, toRegisters);
-                Denise = new Denise8362(Agnus.Beam);
+                case AmigaChipGeneration.Original:
+                    Agnus = new Agnus8371(ChipRam, toRegisters);
+                    Denise = new Denise8362(Agnus.Beam);
+                    break;
+                case AmigaChipGeneration.Enhanced:
+                    Agnus = new Agnus8372B(ChipRam, toRegisters);
+                    Denise = new Denise8373(Agnus.Beam);
+                    break;
+                default:
+                    Lisa? lisa = null;
+                    Agnus = new Alice8374(ChipRam, toRegisters, (offset, data) => lisa!.WriteWide(offset, data));
+                    Denise = lisa = new Lisa(Agnus.Beam);
+                    break;
             }
 
             IAmigaRegisterTarget[] chips = { Agnus, Denise, Paula };
@@ -68,9 +75,10 @@ namespace RetroCore.Machines.Amiga.Board
             bool isFatGary = model.BoardChip == AmigaBoardChip.FatGary;
             if (isFatGary)
             {
-                Gary = new FatGaryRegisters();
+                Gary = new FatGaryRegisters(model.HasScsiPort ? FatGaryRegisters.Ramsey4 : FatGaryRegisters.Ramsey7);
                 Ricoh = new RicohBatteryClock();
             }
+            if (model.HasScsiPort) Scsi = new Sdmac();
             Empty = new EmptyAddresses { Gary = Gary };
             Registers = isGayle ? new AmigaRegisterBus(chips, (0xDF0000, 0xDFFFFF))
                 : isFatGary ? new AmigaRegisterBus(chips, (0xDF0000, 0xDFFFFF), (0xC00000, 0xCFFFFF))
@@ -79,8 +87,9 @@ namespace RetroCore.Machines.Amiga.Board
                 : new AmigaRegisterBus(chips, (0xDE0000, 0xDFFFFF), (0xC00000, 0xD7FFFF));
             Cias = new AmigaCiaDecoder(CiaA, CiaB, isGayle || isFatGary ? 0xBF0000u : 0xA00000u);
             Ide = isFatGary ? new A4000IdePort(new AtaBus()) : new GayleIdePort(new AtaBus(), isGayle ? GayleIdePort.AaGayle : GayleIdePort.Gayle);
-            Bus = isGayle ? Amiga1200Map() : isFatGary ? Amiga4000Map() : Amiga500Map();
+            Bus = isGayle ? Amiga1200Map() : model.HasScsiPort ? Amiga3000Map() : isFatGary ? Amiga4000Map() : Amiga500Map();
             Bus.SetAddressBusMask(isFatGary ? 32 : 24);
+            Scsi?.ConnectMemory(Bus);
         }
 
         // Other chip memory for the Amiga 1200, one block from address 0. The machine must be reset afterwards.
@@ -104,6 +113,26 @@ namespace RetroCore.Machines.Amiga.Board
                     .Device(Cias, "CIA-A and CIA-B")                                            // $BF0000-$BFFFFF
                     .Device(Ricoh!, "Battery clock")                                           // $DC0000-$DC7FFF, odd bytes
                     .Device(Ide, "IDE port")                                                   // $DD2000-$DDFFFF
+                    .Device(Gary!, "Fat Gary and RAMSEY")                                       // $DE0000-$DE7FFF
+                    .Device(Registers, "Custom chip registers")                                 // $C00000-$CFFFFF and $DF0000-$DFFFFF
+                    .Device(Expansion, "Expansion slots")                                       // $E80000-$EFFFFF, and where Kickstart puts a card
+                    .Device(Empty, "Nothing")                                                   // what is left from $200000 up; must be the last device
+                    .ROM(0xF80000, 0xFFFFFF, "Kickstart").LoadArray(Rom)
+                .Build();
+        }
+
+        // amiga-internals, machines/a3000/index.md. The machine adds the fast memory of the board.
+        private SystemBus.SystemBus Amiga3000Map()
+        {
+            return new MachineBuilder()
+                .WithCpuType(CpuArchitecture.MC68000)
+                .Memory()
+                    .ROM(0x000000, 0x1FFFFF, RomOverlay).LoadArrayAsOverlay(RomAtZero, enabledAtBoot: true, dropsWrites: true)
+                    .Ram(0x000000, 0x1FFFFF, ChipRam, "Chip RAM")
+                    .Device(Cias, "CIA-A and CIA-B")                                            // $BF0000-$BFFFFF
+                    .Device(Ricoh!, "Battery clock")                                           // $DC0000-$DC7FFF, odd bytes
+                    .Chip(Scsi!, "SDMAC")                                                      // $DD0000-$DD3FFF
+                    .Memory()
                     .Device(Gary!, "Fat Gary and RAMSEY")                                       // $DE0000-$DE7FFF
                     .Device(Registers, "Custom chip registers")                                 // $C00000-$CFFFFF and $DF0000-$DFFFFF
                     .Device(Expansion, "Expansion slots")                                       // $E80000-$EFFFFF, and where Kickstart puts a card

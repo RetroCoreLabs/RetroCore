@@ -11,7 +11,7 @@ using RetroCore.Machines.Amiga.Board;
 
 namespace RetroCore.Machines.Amiga
 {
-    // What only the Amiga 4000/030 has: the 68EC030 with its own crystal, and the fast memory of RAMSEY.
+    // What only the Amiga 3000 and 4000/030 have: the 68030 with its own crystal, and the fast memory of RAMSEY.
     public abstract partial class AmigaMachineBase
     {
         private const string ProcessorOption = "--cpu=";
@@ -22,16 +22,18 @@ namespace RetroCore.Machines.Amiga
 
         private byte[] _boardMemory = Array.Empty<byte>();
 
-        private void ConnectAmiga4000Parts()
+        private void ConnectFatGaryParts()
         {
-            _cpu.AttachAccessClock(new A4000Clock(DeviceScheduler!, _timing));
+            _cpu.AttachAccessClock(new FatGaryClock(DeviceScheduler!, _timing));
             CpuClockHz = _model.ProcessorHz;
-            FitMmu(false);
+            FitMmu(_model.HasMmuAndFloatingPoint);
+            _hasFloatingPoint = _model.HasMmuAndFloatingPoint;
+            ConnectNetworkCard();
             FitBoardMemory(MostBoardKilobytes);
         }
 
         // All options are looked at before anything is changed. True when the machine must start again.
-        private bool TakeAmiga4000Options(string[] args)
+        private bool TakeFatGaryOptions(string[] args)
         {
             bool hasMmu = _cpu.HasMmu;
             int kilobytes = _boardMemory.Length / 1024;
@@ -39,7 +41,7 @@ namespace RetroCore.Machines.Amiga
             bool found = false;
             for (int i = 0; i < args.Length; i++)
             {
-                if (args[i].StartsWith(ProcessorOption, StringComparison.Ordinal))
+                if (!_model.HasMmuAndFloatingPoint && args[i].StartsWith(ProcessorOption, StringComparison.Ordinal))
                 {
                     string name = args[i].Substring(ProcessorOption.Length).Trim();
                     hasMmu = string.Equals(name, ProcessorWithMmu, StringComparison.OrdinalIgnoreCase);
@@ -55,7 +57,7 @@ namespace RetroCore.Machines.Amiga
                     kilobytes = int.Parse(size, CultureInfo.InvariantCulture);
                     found = true;
                 }
-                else found |= ReadFloatingPointOption(args[i], ref hasFloatingPoint);
+                else if (!_model.HasMmuAndFloatingPoint) found |= ReadFloatingPointOption(args[i], ref hasFloatingPoint);
             }
             if (!found) return false;
             FitMmu(hasMmu);
@@ -73,10 +75,10 @@ namespace RetroCore.Machines.Amiga
         // It grows down from the end of its area.
         private void FitBoardMemory(int kilobytes)
         {
-            if (_boardMemory.Length > 0) _board.Bus.RemoveFastMemory(A4000Clock.EndOfFastMemory - (uint)_boardMemory.Length);
+            if (_boardMemory.Length > 0) _board.Bus.RemoveFastMemory(FatGaryClock.EndOfFastMemory - (uint)_boardMemory.Length);
             _boardMemory = new byte[kilobytes * 1024];
             if (kilobytes == 0) return;
-            _board.Bus.InstallFastMemory(A4000Clock.EndOfFastMemory - (uint)_boardMemory.Length, A4000Clock.EndOfFastMemory - 1, _boardMemory, false, BoardMemoryName);
+            _board.Bus.InstallFastMemory(FatGaryClock.EndOfFastMemory - (uint)_boardMemory.Length, FatGaryClock.EndOfFastMemory - 1, _boardMemory, false, BoardMemoryName);
         }
     }
 }
