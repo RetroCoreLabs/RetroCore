@@ -112,6 +112,8 @@ namespace RetroCore.CPU.ND500
                 return;
             }
 
+            // 15.7 names only S (and K, below), so Z, C and O are reset (6.5.1). They are written where
+            // the instruction ends, never before a link read that can fault.
             // Store starting address in target register
             uint currentAddr = address;
 
@@ -119,7 +121,7 @@ namespace RetroCore.CPU.ND500
             if (levels == 0)
             {
                 WriteIntegerRegister(fi.TargetRegister, currentAddr);
-                regs.ST.S = (currentAddr & 0x80000000) != 0;
+                SetStatusOfChain(currentAddr);
                 // DEBUG: Logger.Log($"ND-500: CHAIN with levels=0 (LADDR equivalent) loaded 0x{currentAddr:X8} to R{fi.TargetRegister} at PC={regs.PC:X8}", Logger.LogLevel.Machine);
                 return;
             }
@@ -174,7 +176,7 @@ namespace RetroCore.CPU.ND500
                     WriteIntegerRegister(fi.TargetRegister, currentAddr);
                     // S reflects the sign bit of the address actually loaded, exactly as on the
                     // normal completion path below.
-                    regs.ST.S = (currentAddr & 0x80000000) != 0;
+                    SetStatusOfChain(currentAddr);
                     // Trap with ILLEGAL OPERAND VALUE (IOV), not IOS - see above.
                     cpu.TrapIllegalOperandValue(fi.StartAddress, $"CHAIN: zero link at level {i + 1}");
                     return;
@@ -190,12 +192,26 @@ namespace RetroCore.CPU.ND500
             WriteIntegerRegister(fi.TargetRegister, currentAddr);
 
             // Set S flag based on sign bit of final address
-            regs.ST.S = (currentAddr & 0x80000000) != 0;
+            SetStatusOfChain(currentAddr);
 
             // Clear K flag (successful traversal, no zero links)
             regs.ST.K = false;
 
             // DEBUG: Logger.Log($"ND-500: CHAIN completed: traversed {levels} levels, final address=0x{currentAddr:X8} in R{fi.TargetRegister} at PC={regs.PC:X8}", Logger.LogLevel.Machine);
+        }
+
+        /// <summary>
+        /// Sets the data status bits CHAIN leaves for the address it loaded: S is its sign, and Z, C and O are off.
+        /// </summary>
+        /// <param name="address">
+        /// The address in the register.
+        /// </param>
+        private void SetStatusOfChain(uint address)
+        {
+            regs.ST.S = (address & 0x80000000) != 0;
+            regs.ST.Z = false;
+            regs.ST.C = false;
+            regs.ST.O = false;
         }
     }
 }

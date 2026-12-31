@@ -87,11 +87,21 @@ namespace RetroCore.CPU.ND500
 
             // Naive substring search: advance I2 until the substring matches at I2.
             bool found = false;
-            while (strIndex + sublen <= stringDesc.ElementCount)
+            // The ND-500 compares byte by byte until the string itself ends (004603B to 004615B): a match that
+            // has begun and runs past the end stops the search, with I2 on its first byte.
+            bool isNd500 = cpu.Generation == Servicer.Nd500Generation.ND500;
+            bool ranOut = false;
+            while (isNd500 ? strIndex < stringDesc.ElementCount : strIndex + sublen <= stringDesc.ElementCount)
             {
                 bool match = true;
                 for (uint i = 0; i < sublen; i++)
                 {
+                    if (strIndex + i >= stringDesc.ElementCount)
+                    {
+                        match = false;
+                        ranOut = true;
+                        break;
+                    }
                     byte s = (byte)(ReadElementValue(substrDesc, subStart + i, fi.DataType) & 0xFF);
                     byte d = (byte)(ReadElementValue(stringDesc, strIndex + i, fi.DataType) & 0xFF);
                     if (s != d)
@@ -105,11 +115,15 @@ namespace RetroCore.CPU.ND500
                     found = true;
                     break;
                 }
+                if (ranOut)
+                {
+                    break;
+                }
                 strIndex++;
             }
 
             // I1 is left unmodified; I2 updated to the match position or next element.
-            if (!found)
+            if (!found && !ranOut)
             {
                 strIndex = stringDesc.ElementCount;
             }
