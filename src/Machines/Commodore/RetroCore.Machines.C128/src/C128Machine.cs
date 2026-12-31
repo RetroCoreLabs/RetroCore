@@ -1049,6 +1049,9 @@ namespace RetroCore.Machines.C128
         /// </summary>
         public bool IsZ80Active => _z80Active;
 
+        /// <inheritdoc/>
+        CpuBase? IMultiCpuDebugMachine.ProcessorOnBus => _z80Active ? _z80 : _cpu;
+
         /// <summary>
         /// <see langword="true"/> when a genuine 4 KB Z80 BIOS image was supplied, so
         /// the Z80, once selected, fetches real BIOS code from $0000. When false the Z80

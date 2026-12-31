@@ -126,7 +126,7 @@ namespace RetroCore.Chips.Sun
     /// <see cref="Probe"/> / <see cref="Flush(uint)"/>, <see cref="ReadRegister"/> /
     /// <see cref="WriteRegister"/> and <see cref="ReadDiagnostic"/> / <see cref="WriteDiagnostic"/>.
     /// </remarks>
-    public sealed partial class MicroSparc2Mmu : IAddressTranslator
+    public sealed partial class MicroSparc2Mmu : IAddressTranslator, IProgramNumberSource
     {
         private readonly TlbEntry[] _tlb = new TlbEntry[TlbEntries];
 
@@ -595,6 +595,16 @@ namespace RetroCore.Chips.Sun
         public void RecordInternalError(uint virtualAddr)
         {
             RecordFault(FtInternal, 0, 0, virtualAddr, FaultClassTranslation);
+        }
+
+        /// <inheritdoc/>
+        public uint HighestProgramNumber => CxrMask;
+
+        /// <inheritdoc/>
+        public bool TryGetProgramNumber(out uint number)
+        {
+            number = ContextNumber;
+            return IsEnabled;
         }
 
         /// <inheritdoc/>

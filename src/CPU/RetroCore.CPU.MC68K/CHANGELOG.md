@@ -14,6 +14,11 @@ All notable changes to `RetroCore.CPU.MC68K`.
   CPUs of one level share the table (512 KB). Test `RoutineTableTests`.
 - **`SavedRegisters`**: the registers a bus or address error puts back are kept as one block. Test
   `SavedRegistersTests`.
+## Unreleased — break points on physical addresses
+
+### Added
+- The debugger can stop at a physical address, and only under one root pointer of the 68030 (`root:0x10000`) or in one
+  context of a Sun MMU (`context:3`).
 
 ## Unreleased — reset turns the 68030 MMU off
 

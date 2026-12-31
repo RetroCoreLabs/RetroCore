@@ -49,7 +49,7 @@ namespace RetroCore.Machines.Sun2.Mmu
     /// rule 2 stops firing. The translator is installed permanently and never swapped —
     /// the transition is a bit, not a change of object.</para>
     /// </remarks>
-    public sealed class Sun2BootTranslator : IAddressTranslator
+    public sealed class Sun2BootTranslator : IAddressTranslator, IProgramNumberSource
     {
         /// <summary>68000 function code 3 — control space (<c>MOVES</c> with SFC/DFC = 3).</summary>
         private const int FcControlSpace = 3;
@@ -101,6 +101,12 @@ namespace RetroCore.Machines.Sun2.Mmu
             add { _mmu.VirtualMemoryAccessed += value; }
             remove { _mmu.VirtualMemoryAccessed -= value; }
         }
+
+        /// <inheritdoc/>
+        public uint HighestProgramNumber => _mmu.HighestProgramNumber;
+
+        /// <inheritdoc/>
+        public bool TryGetProgramNumber(out uint number) => _mmu.TryGetProgramNumber(out number);
 
         /// <inheritdoc/>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]

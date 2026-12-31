@@ -4,6 +4,8 @@
 
 - Every instruction halfword, operand and moved block goes over the bus, watched or not. The array of real storage the
   CPU read and wrote itself is gone, so an overlay, a chip or a listener on the bus is always seen.
+- The debugger can stop at an absolute address, and only under one segment table (`segtable:0x2000`).
+
 - Interval timer updated late in the wait state (GA22-7000-4 page 49): the next timer event of a
   waiting CPU is the period that makes the count negative, not the next update, so an idle MVS
   wakes the host about 3 times in 300 ms instead of 90. Location 80 is brought up to date before

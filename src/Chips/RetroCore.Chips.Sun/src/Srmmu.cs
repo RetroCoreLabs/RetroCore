@@ -128,7 +128,7 @@ namespace RetroCore.Chips.Sun
     /// shows the per-translation cost matters.
     /// </para>
     /// </remarks>
-    public sealed partial class Srmmu : IAddressTranslator
+    public sealed partial class Srmmu : IAddressTranslator, IProgramNumberSource
     {
         // ── Page-walk constants (V8 Appendix H.3) ───────────────────────
         private const uint EntryTypeMask = 0x3u;
@@ -408,6 +408,16 @@ namespace RetroCore.Chips.Sun
             TlbSnoopFlushes = 0;
             NoFaultWrites = 0;
             FaultsWhileNoFault = 0;
+        }
+
+        /// <inheritdoc/>
+        public uint HighestProgramNumber => 0xFFFF;
+
+        /// <inheritdoc/>
+        public bool TryGetProgramNumber(out uint number)
+        {
+            number = ContextNumber;
+            return IsEnabled;
         }
 
         // ── IAddressTranslator ───────────────────────────────────────────

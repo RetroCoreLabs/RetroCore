@@ -13,6 +13,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 ### Added - a device can say that its addresses changed (2026-12-30)
 - **`IMovableDevice`**: the bus asks `IMemoryDevice.IsMappedAddress` once for each address and remembers the answer. A
   device whose answer can change while it is on a bus raises `AddressesChanged`. `ChipBase` has the event already.
+### Added - the number of the program that runs
+- `IProgramNumberSource`: an address translator tells the number it tells programs apart by.
 
 ### Added - options a model does not have (2026-12-29)
 - `MachineOptionAttribute.NotOnThisModel`: a model takes away an option its base class declares.

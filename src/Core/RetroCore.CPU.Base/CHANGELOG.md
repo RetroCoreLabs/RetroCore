@@ -7,6 +7,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 ## [0.1.0] - Unreleased
 
 ### Added
+- Break points on a physical address and for one program: `CpuBase.PhysicalFetchAddressMask`,
+  `TryTranslateFetchForDebugger`, `DebuggerProgramKinds` and `TryGetDebuggerProgram`. A CPU with address translation
+  overrides them. They are asked only while such a break point is set.
 - Stops on a register being read or written: `RegisterWatch.Access`. A CPU that overrides
   `RegisterUseBit` and calls `ReportRegisterUse` has them; it is asked only while such a stop is
   set (`RegisterUseWanted`).

@@ -33,7 +33,7 @@ namespace RetroCore.CPU.MC68K
         numericPresentation: "Hex",
         callStackConvention: "StackBased",
         stackRegister: "A7")]
-    public class MC68KCpu : CpuBase
+    public partial class MC68KCpu : CpuBase
     {
         private CpuState _state;
         private CpuLevel _level;

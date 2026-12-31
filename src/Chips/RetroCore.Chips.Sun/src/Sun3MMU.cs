@@ -162,7 +162,7 @@ namespace RetroCore.Chips.Sun
     /// // (Those chip wrappers are part of the Sun-3 machine port.)
     /// </code>
     /// </summary>
-    public sealed class Sun3MMU : IAddressTranslator
+    public sealed class Sun3MMU : IAddressTranslator, IProgramNumberSource
     {
         private const int SegmapContexts = 8;
         private const int SegmapEntriesPerContext = 2048;
@@ -226,6 +226,16 @@ namespace RetroCore.Chips.Sun
         {
             get => _context;
             set => _context = (byte)(value & 0x07);
+        }
+
+        /// <inheritdoc/>
+        public uint HighestProgramNumber => 7;
+
+        /// <inheritdoc/>
+        public bool TryGetProgramNumber(out uint number)
+        {
+            number = _context;
+            return true;
         }
 
         // ── IAddressTranslator ────────────────────────────────────────────

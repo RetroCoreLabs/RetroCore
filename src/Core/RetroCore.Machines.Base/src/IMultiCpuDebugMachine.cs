@@ -84,5 +84,12 @@ namespace RetroCore.Machines.Base
         /// </summary>
         /// <returns>The ordered list of named CPUs.</returns>
         IReadOnlyList<DebuggableCpu> GetDebuggableCpus();
+
+        /// <summary>
+        /// Gets the processor that has the shared bus now, on a machine where several take turns on one bus. The
+        /// bus reports an access without saying whose it is, so the debugger asks here. Null when no two
+        /// processors share a bus.
+        /// </summary>
+        CpuBase? ProcessorOnBus => null;
     }
 }

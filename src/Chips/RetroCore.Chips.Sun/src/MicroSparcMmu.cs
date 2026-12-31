@@ -93,7 +93,7 @@ namespace RetroCore.Chips.Sun
     /// <see cref="ReadRegister"/> / <see cref="WriteRegister"/> and
     /// <see cref="ReadDiagnostic"/> / <see cref="WriteDiagnostic"/>.
     /// </remarks>
-    public sealed partial class MicroSparcMmu : IAddressTranslator
+    public sealed partial class MicroSparcMmu : IAddressTranslator, IProgramNumberSource
     {
         private readonly TlbEntry[] _tlb = new TlbEntry[TlbEntries];
 
@@ -555,6 +555,16 @@ namespace RetroCore.Chips.Sun
             {
                 FaultStatus |= SfsrControlSpaceError;
             }
+        }
+
+        /// <inheritdoc/>
+        public uint HighestProgramNumber => CxrMask;
+
+        /// <inheritdoc/>
+        public bool TryGetProgramNumber(out uint number)
+        {
+            number = ContextNumber;
+            return IsEnabled;
         }
 
         /// <inheritdoc/>
