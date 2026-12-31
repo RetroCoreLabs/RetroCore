@@ -120,7 +120,8 @@ The picture has the size of the mode that a program chooses, on the Amiga 1200 a
 
 Workbench only offers a mode whose monitor driver is in `Devs/Monitors`. The drivers are on the Storage disk of Workbench
 3.0 and 3.1, in the drawer `Monitors`: drag for example `Multiscan` and its icon to `Devs/Monitors`, start the machine
-again, and choose the mode with the program `ScreenMode` in the drawer `Prefs`.
+again, and choose the mode with the program `ScreenMode` in the drawer `Prefs`. A picture larger than the window is shown
+smaller; make the window larger to see every dot of the 1280 modes.
 
 Kickstart 3.0 and 3.1 read an IDE disk by cylinder, head and sector. A disk image made elsewhere should be a
 multiple of 516,096 bytes (16 heads of 63 sectors); what is above that cannot be read.

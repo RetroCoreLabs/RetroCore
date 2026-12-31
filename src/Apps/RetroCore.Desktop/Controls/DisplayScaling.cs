@@ -19,7 +19,7 @@ namespace RetroCore.Desktop.Controls
         /// Every guest pixel becomes the same number of host pixels, so the image stays perfectly
         /// sharp. The cost is that up to a whole step of the screen can go unused: a machine whose
         /// image already fills more than half the window cannot double, so it stays at 1x with the
-        /// rest of the screen empty.
+        /// rest of the screen empty. An image that does not fit at 1x is made smaller until it does.
         /// </remarks>
         Integer = 0,
 
@@ -229,15 +229,17 @@ namespace RetroCore.Desktop.Controls
             double scale;
             if (mode == DisplayScalingMode.Integer)
             {
-                // Whole steps only, and never below one: a window smaller than the machine shows
-                // the machine clipped rather than a zero-sized image.
                 scale = System.Math.Floor(fit);
                 if (scale < 1.0)
                 {
                     // Factors with a common part (2x2) also make the picture larger. A window too small
                     // for that gets as many of those steps as fit, down to the native size.
                     int common = CommonPart(xf, yf);
-                    scale = System.Math.Max(1.0, System.Math.Floor(fit * common)) / common;
+                    scale = System.Math.Floor(fit * common) / common;
+
+                    // Too large even at its native size: the whole picture, made smaller. It used to be
+                    // cut off, and an Amiga screen of 1504 x 1144 showed only its empty middle.
+                    if (scale <= 0.0) scale = fit;
                 }
             }
             else

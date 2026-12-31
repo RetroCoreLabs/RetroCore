@@ -258,7 +258,17 @@ namespace RetroCore.Desktop.Controls
 
             Rect source = new Rect(0, 0, _bitmapWidth, _bitmapHeight);
             Rect destination = new Rect(offsetX, offsetY, drawWidth, drawHeight);
-            context.DrawImage(bitmap, source, destination);
+            if (_smoothing || (scaleX >= 1.0 && scaleY >= 1.0))
+            {
+                context.DrawImage(bitmap, source, destination);
+                return;
+            }
+
+            // Made smaller with no smoothing, whole dots and thin lines of the picture would be left out.
+            using (context.PushRenderOptions(new RenderOptions { BitmapInterpolationMode = BitmapInterpolationMode.HighQuality }))
+            {
+                context.DrawImage(bitmap, source, destination);
+            }
         }
 
         /// <summary>

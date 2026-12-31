@@ -152,25 +152,28 @@ namespace RetroCore.Desktop.Tests
         }
 
         /// <summary>
-        /// A window smaller than the machine still shows something.
+        /// A window smaller than the machine shows the whole picture, made smaller, in its right shape.
         /// </summary>
-        /// <remarks>
-        /// Integer scaling has a floor of one step and clips; fill shrinks below one step so the
-        /// whole machine stays visible. Both must produce a drawable size rather than nothing.
-        /// </remarks>
-        [Test]
-        public void AWindowSmallerThanTheMachine_StillDrawsSomething()
+        /// <param name="mode">How the picture is fitted.</param>
+        /// <param name="yFactor">Vertical factor.</param>
+        /// <param name="boundsWidth">Available width.</param>
+        /// <param name="boundsHeight">Available height.</param>
+        /// <param name="wantedX">The scale wanted across.</param>
+        [TestCase(DisplayScalingMode.Integer, 1, 320.0, 240.0, 0.5)]
+        [TestCase(DisplayScalingMode.Fill, 1, 320.0, 240.0, 0.5)]
+        [TestCase(DisplayScalingMode.Integer, 1, 639.0, 480.0, 639.0 / 640.0)]
+        [TestCase(DisplayScalingMode.Integer, 1, 640.0, 480.0, 1.0)]
+        [TestCase(DisplayScalingMode.Integer, 2, 640.0, 480.0, 0.5)]
+        public void AWindowSmallerThanTheMachine_ShowsTheWholePicture(
+            DisplayScalingMode mode, int yFactor, double boundsWidth, double boundsHeight, double wantedX)
         {
-            Assert.That(DisplayScaling.Compute(640, 480, 1, 1, 320.0, 240.0,
-                            DisplayScalingMode.Integer, out double integerScale, out _, out _, out _),
+            Assert.That(DisplayScaling.Compute(640, 480, 1, yFactor, boundsWidth, boundsHeight, mode,
+                            out double scaleX, out double scaleY, out double offsetX, out double offsetY),
                         Is.True);
-            Assert.That(integerScale, Is.EqualTo(1.0), "integer scaling never goes below native size.");
-
-            Assert.That(DisplayScaling.Compute(640, 480, 1, 1, 320.0, 240.0,
-                            DisplayScalingMode.Fill, out double fillScale, out _, out _, out _),
-                        Is.True);
-            Assert.That(fillScale, Is.EqualTo(0.5).Within(0.001),
-                "fill shrinks to fit, which is the point of it.");
+            Assert.That(scaleX, Is.EqualTo(wantedX).Within(0.0001));
+            Assert.That(scaleY, Is.EqualTo(wantedX * yFactor).Within(0.0001), "the shape stays");
+            Assert.That(offsetX, Is.GreaterThanOrEqualTo(0.0), "nothing cut off at the left");
+            Assert.That(offsetY, Is.GreaterThanOrEqualTo(0.0), "nothing cut off at the top");
         }
 
         /// <summary>
