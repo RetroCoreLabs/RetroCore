@@ -158,11 +158,11 @@ namespace RetroCore.SystemBus
         {
             if (_debuggingEnabled) return null;
             DeviceMap map = _map;
-            DeviceClaim claim = map.At(address);
+            DeviceClaim claim = map.At(address, widthBytes, out bool isSameForAll);
             if (!claim.HasWordDevice) return null;
             IWordBusDevice? device = claim.AnsweringWords();
             if (device == null || (widthBytes == 4 && !device.TakesLongs)) return null;
-            return HasAll(map, claim, device, address, widthBytes) ? device : null;
+            return isSameForAll || HasAll(map, claim, device, address, widthBytes) ? device : null;
         }
 
         /// <summary>
@@ -464,9 +464,9 @@ namespace RetroCore.SystemBus
         {
             if (_debuggingEnabled) return null;
             DeviceMap map = _map;
-            DeviceClaim claim = map.At(address);
+            DeviceClaim claim = map.At(address, widthBytes, out bool isSameForAll);
             IMemoryDevice? device = claim.Answering();
-            return device != null && HasAll(map, claim, device, address, widthBytes) ? device : null;
+            return device != null && (isSameForAll || HasAll(map, claim, device, address, widthBytes)) ? device : null;
         }
 
         // Whether the device that answers the first byte of an access answers the others too.

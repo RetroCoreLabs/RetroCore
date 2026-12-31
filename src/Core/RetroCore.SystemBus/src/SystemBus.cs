@@ -703,6 +703,14 @@ namespace RetroCore.SystemBus
                 uint stored = Unsafe.ReadUnaligned<uint>(ref Unsafe.Add(ref MemoryMarshal.GetArrayDataReference(data), offset));
                 return (_endian == Endian.LittleEndian) == BitConverter.IsLittleEndian ? stored : BinaryPrimitives.ReverseEndianness(stored);
             }
+            return ReadSplitLong(address);
+        }
+
+        // A long that is not in plain memory, or that somebody wants to know of. A method of its own, and so for the
+        // three below: with it copied in, the read of plain memory saved six registers and cleared a stack frame.
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private uint ReadSplitLong(uint address)
+        {
             IWordBusDevice? device = LongDeviceAt(address);
             if (device != null)
             {
@@ -733,6 +741,12 @@ namespace RetroCore.SystemBus
                     BinaryPrimitives.WriteUInt32BigEndian(data.AsSpan(offset, 4), value);
                 return;
             }
+            WriteSplitLong(address, value);
+        }
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private void WriteSplitLong(uint address, uint value)
+        {
             _memoryStreamer?.RecordMemoryAccess(address, value, MemoryAccessType.Write);
 
             IWordBusDevice? device = LongDeviceAt(address);
@@ -766,6 +780,12 @@ namespace RetroCore.SystemBus
                 ushort stored = Unsafe.ReadUnaligned<ushort>(ref Unsafe.Add(ref MemoryMarshal.GetArrayDataReference(data), offset));
                 return (_endian == Endian.LittleEndian) == BitConverter.IsLittleEndian ? stored : BinaryPrimitives.ReverseEndianness(stored);
             }
+            return ReadSplitWord(address, report);
+        }
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private ushort ReadSplitWord(uint address, bool report)
+        {
             IWordBusDevice? device = WordDeviceAt(address);
             if (device != null)
             {
@@ -796,6 +816,12 @@ namespace RetroCore.SystemBus
                     BinaryPrimitives.WriteUInt16BigEndian(data.AsSpan(offset, 2), value);
                 return;
             }
+            WriteSplitWord(address, value, report);
+        }
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private void WriteSplitWord(uint address, ushort value, bool report)
+        {
             if (report) _memoryStreamer?.RecordMemoryAccess(address, value, MemoryAccessType.Write);
 
             IWordBusDevice? device = WordDeviceAt(address);

@@ -75,6 +75,39 @@ namespace RetroCore.SystemBus
             return AtNewPage(address);
         }
 
+        /// <summary>
+        /// The devices that claim the first byte of an access, and whether they are known to claim all of it.
+        /// </summary>
+        /// <param name="address">
+        /// The bus address of the first byte.
+        /// </param>
+        /// <param name="widthBytes">
+        /// The width of the access.
+        /// </param>
+        /// <param name="isSameForAll">
+        /// True when the access lies in a page that belongs wholly to these devices. False says nothing: the other bytes
+        /// must be looked up.
+        /// </param>
+        /// <returns>
+        /// The devices, as from <see cref="At(uint)"/>.
+        /// </returns>
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public DeviceClaim At(uint address, int widthBytes, out bool isSameForAll)
+        {
+            DeviceClaim[]?[]? region = _regions[address >> RegionShift];
+            if (region != null)
+            {
+                DeviceClaim[]? page = region[address >> PageShift & (PagesInRegion - 1)];
+                if (page != null)
+                {
+                    isSameForAll = page.Length == 1 && (address & (PageBytes - 1)) <= (uint)(PageBytes - widthBytes);
+                    return page[address & (uint)(page.Length - 1)];
+                }
+            }
+            isSameForAll = false;
+            return AtNewPage(address);
+        }
+
         [MethodImpl(MethodImplOptions.NoInlining)]
         private DeviceClaim AtNewPage(uint address)
         {
