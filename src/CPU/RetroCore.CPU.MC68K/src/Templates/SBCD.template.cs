@@ -39,9 +39,7 @@
                 uint result = SbcdCore(ref cpu, dst, src, xVal);
 
                 RegisterAccess.WriteD(ref cpu, regX, result, OperationSize.Byte);
-#if CYCLE_ACCURATE
                 cpu.Cycles += 6;
-#endif
             }
             else
             {
@@ -57,9 +55,7 @@
                 uint result = SbcdCore(ref cpu, dst, src, xVal);
 
                 MemoryAccess.WriteSized(ref cpu, dstAddr, result, OperationSize.Byte);
-#if CYCLE_ACCURATE
                 cpu.Cycles += 18;
-#endif
             }
         }
 

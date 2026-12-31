@@ -46,8 +46,17 @@ dotnet add package RetroCore.CPU.Intelx86
 ```csharp
 using RetroCore.CPU.Intelx86;
 
-// Usage examples to be added.
-// See the API reference (linked at the top) for the full type surface.
+using RetroCore.CPU.Base;
+
+Cpu8086 cpu = new Cpu8086(bus);                              // an 8086
+Cpu8086 cpu486 = new Cpu8086(bus, CpuLevel.Intel80486);
+
+cpu.Reset();
+int cycles = cpu.ExecuteOne();
+
+// The options are the same for every CPU. This one has no JIT, so it runs without and says so.
+cpu.Use(new CpuOptions { Jit = CpuJit.On });
+Console.WriteLine(cpu.RunsAs.Why);
 ```
 
 ## License

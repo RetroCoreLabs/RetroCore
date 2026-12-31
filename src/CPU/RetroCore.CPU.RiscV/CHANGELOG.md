@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+- The constructors take `CpuOptions` as their last parameter, as every CPU does. `CpuOptions.Jit` takes the place of
+  `JitEnabled` (automatic means off), and `RunAhead` is the new name of `ExecuteBlock`.
+- A computer that cannot run generated code is no error: the hart runs with its own routines, and `RunsAs.Why` has one line
+  that says so.
+- With the JIT on, a data breakpoint, a trace of the bus or the bus activity window made the hart fail with a
+  `NullReferenceException`. Repaired, also for one that is set while the hart runs.
+- With the JIT on, a breakpoint, a register watch, a trace, a data breakpoint or a listener on the bus that is set while
+  the hart runs takes effect at the end of the block, or at the next turn of a loop in it. Before, a loop ran to the
+  end of the instructions the machine had asked for. One that is set while the machine stands still sees the next
+  instruction, as before.
+- The list of the last instructions has no gaps. With a debugger client connected the JIT goes on: its blocks note their
+  instructions for the list themselves. When a client connects or leaves, all blocks are made again.
 - The hart's fetches, loads and stores always call the bus, watched or not. A decoded run fetches each of its
   instructions over the bus and compares it with the code it was decoded from, so changed code is seen at once.
   `SetRam` tells the hart where RAM is, so that a run goes on after an access there. `DirectRam` is used by

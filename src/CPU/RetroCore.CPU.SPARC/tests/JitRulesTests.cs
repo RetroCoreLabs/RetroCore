@@ -29,7 +29,7 @@ public class JitRulesTests
         test.Words[(Code / 4) + 14] = Branch(8, false, -14);
         test.Start(Code, CpuState.PSR_S | CpuState.PSR_ET, 0x10000);
         test.Run(64);
-        Assert.That(test.Cpu.RunGenerated(16), Is.EqualTo(16), "the loop runs as generated code");
+        Assert.That(test.Cpu.RunAhead(16), Is.EqualTo(16), "the loop runs as generated code");
         return test;
     }
 
@@ -40,7 +40,7 @@ public class JitRulesTests
         for (int most = 1; most < 100; most++)
         {
             long before = test.Cpu.TotalCycles;
-            int ran = test.Cpu.RunGenerated(most);
+            int ran = test.Cpu.RunAhead(most);
             Assert.That(ran, Is.InRange(0, most));
             Assert.That(test.Cpu.TotalCycles - before, Is.EqualTo(ran), "clocks");
             test.Run(most - ran);
@@ -56,12 +56,68 @@ public class JitRulesTests
         cpu.CallStack = null;
         DebuggerNeedsCheck.ObeyedFromTheNextInstruction(cpu, () =>
         {
-            int ran = cpu.RunGenerated(1);
+            int ran = cpu.RunAhead(1);
             return ran != 0 ? ran : cpu.ExecuteOne();
         });
-        Assert.That(cpu.RunGenerated(16), Is.Zero, "the client still wants the recent addresses");
         cpu.Debugger = null;
-        Assert.That(cpu.RunGenerated(16), Is.Not.Zero, "nobody looks any more");
+        Assert.That(cpu.RunAhead(16), Is.Not.Zero, "nobody looks any more");
+        Assert.That(cpu.RunsAs.Jit, Is.EqualTo(CpuJitState.On));
+    }
+
+    // A client that only looks on, and one that also has a breakpoint.
+    [Test]
+    public void AClient_LeavesGeneratedCodeOn_AndABreakpointDoesNot()
+    {
+        using JitTestCpu test = Loop();
+        SPARCCpu cpu = test.Cpu;
+        Assert.That(cpu.Jit!.NotesInstructions, Is.False);
+        test.Client(true);
+        test.Run(200);
+        Assert.That(cpu.RunsAs.Jit, Is.EqualTo(CpuJitState.On));
+        Assert.That(cpu.Jit!.NotesInstructions, Is.True);
+        Assert.That(cpu.RunAhead(16), Is.EqualTo(16), "the loop runs as generated code");
+
+        test.StopAt = Code + 0x20;
+        cpu.DebuggerNeedsChanged();
+        Assert.That(cpu.RunsAs.Jit, Is.EqualTo(CpuJitState.Waiting));
+        Assert.That(cpu.RunAhead(16), Is.Zero);
+        for (int i = 0; i < 17 && cpu.StopMode == StopMode.NONE; i++) cpu.ExecuteOne();
+        Assert.That(cpu.StopMode, Is.EqualTo(StopMode.PAUSED));
+        Assert.That(cpu.State.PC, Is.EqualTo(Code + 0x20));
+
+        test.StopAt = null;
+        test.Client(false);
+        cpu.ClearStopMode();
+        test.Run(200);
+        Assert.That(cpu.RunAhead(16), Is.EqualTo(16));
+        Assert.That(cpu.RunsAs.Jit, Is.EqualTo(CpuJitState.On));
+        Assert.That(cpu.Jit!.NotesInstructions, Is.False, "nothing is paid without a client");
+        uint[] before = test.Recent();
+        test.Run(200);
+        Assert.That(test.Recent(), Is.EqualTo(before), "nobody wants the list any more");
+    }
+
+    // BA,a to itself: a program that has given up. What ran before it must not go out of the list.
+    [Test]
+    public void AJumpToItself_StandsInTheListOnce()
+    {
+        using JitTestCpu plain = new JitTestCpu(generated: false);
+        using JitTestCpu generated = new JitTestCpu(generated: true);
+        JitTestCpu[] both = { plain, generated };
+        for (int t = 0; t < both.Length; t++)
+        {
+            for (int i = 0; i < 400; i++) both[t].Words[(Code / 4) + i] = Nop;
+            both[t].Words[(Code / 4) + 400] = Branch(8, true, 0);
+            both[t].Start(Code, CpuState.PSR_S | CpuState.PSR_ET, 0x10000);
+            both[t].Client(true);
+            both[t].Run(100_000);
+        }
+        Assert.That(generated.Cpu.JitInstructions, Is.GreaterThan(90_000), "it ran as generated code");
+        uint[] list = generated.Recent();
+        Assert.That(list, Has.Length.EqualTo(CpuBase.PcHistoryCapacity));
+        Assert.That(list[^1], Is.EqualTo(Code + 1600));
+        Assert.That(list[^2], Is.EqualTo(Code + 1596));
+        Assert.That(list, Is.EqualTo(plain.Recent()));
     }
 
     [Test]
@@ -69,7 +125,7 @@ public class JitRulesTests
     {
         using JitTestCpu test = Loop();
         test.Cpu.RaiseInterrupt(9);
-        Assert.That(test.Cpu.RunGenerated(100), Is.Zero);
+        Assert.That(test.Cpu.RunAhead(100), Is.Zero);
         test.Run(1);
         Assert.That(test.Cpu.State.PC, Is.EqualTo(0x10190u), "trap type 0x19, interrupt level 9");
     }
@@ -80,7 +136,7 @@ public class JitRulesTests
         using JitTestCpu test = Loop();
         test.Cpu.State.PSR |= 0xF00;
         test.Cpu.RaiseInterrupt(9);
-        Assert.That(test.Cpu.RunGenerated(100), Is.Not.Zero);
+        Assert.That(test.Cpu.RunAhead(100), Is.Not.Zero);
     }
 
     [TestCase(nameof(CpuState.Annulled))]
@@ -102,7 +158,7 @@ public class JitRulesTests
             case "a closed fetch window": test.Fetch.Close(); break;
             default: state.PSR ^= CpuState.PSR_S; break;
         }
-        Assert.That(test.Cpu.RunGenerated(100), Is.Zero);
+        Assert.That(test.Cpu.RunAhead(100), Is.Zero);
     }
 
     [Test]
@@ -134,7 +190,7 @@ public class JitRulesTests
         test.Start(Code, mode | CpuState.PSR_ET, 0x10000);
         RegisterAccess.WriteReg(ref test.Cpu.State, 1, Code);
         test.Run(64);
-        Assert.That(test.Cpu.RunGenerated(100), Is.GreaterThan(80), "six times round in one call");
+        Assert.That(test.Cpu.RunAhead(100), Is.GreaterThan(80), "six times round in one call");
     }
 
     // A block the window has lost does not end the call: one of the CPU's own instructions at each of them would
@@ -147,7 +203,7 @@ public class JitRulesTests
         test.Fetch.Close();
         long accesses = test.PathAccesses;
         uint count = test.Cpu.ReadIntegerRegister(16);
-        Assert.That(test.Cpu.RunGenerated(160), Is.EqualTo(160), "all in one call");
+        Assert.That(test.Cpu.RunAhead(160), Is.EqualTo(160), "all in one call");
         Assert.That(test.PathAccesses, Is.EqualTo(accesses + 2), "each of the two blocks was opened once");
         Assert.That(test.Cpu.ReadIntegerRegister(16), Is.EqualTo(count + 10));
     }
@@ -166,7 +222,7 @@ public class JitRulesTests
         test.Start(Code, CpuState.PSR_S | CpuState.PSR_ET, 0x10000);
         test.Fetch.Close();
         // The last places can stay empty: a branch runs only together with its delay slot.
-        Assert.That(test.Cpu.RunGenerated(100), Is.GreaterThan(90), "the call and what follows run as generated code");
+        Assert.That(test.Cpu.RunAhead(100), Is.GreaterThan(90), "the call and what follows run as generated code");
 
         test.Start(Code, CpuState.PSR_S | CpuState.PSR_ET, 0x10000);
         test.Fetch.Close();
@@ -175,7 +231,7 @@ public class JitRulesTests
             if (watchesARegister) test.Cpu.ArmRegisterWatch(new RegisterWatch { RegisterName = "PC", Mode = RegisterWatchMode.AnyChange, Read = registers => registers.PC });
             else test.Cpu.State.DataWindow = null;
         };
-        Assert.That(test.Cpu.RunGenerated(100), Is.EqualTo(3), "up to the delay slot of the call");
+        Assert.That(test.Cpu.RunAhead(100), Is.EqualTo(3), "up to the delay slot of the call");
         Assert.That(test.Cpu.State.PC, Is.EqualTo(Called));
     }
 
@@ -186,7 +242,7 @@ public class JitRulesTests
         using JitTestCpu test = Loop();
         test.Opens = true;
         test.Fetch.Close();
-        Assert.That(test.Cpu.RunGenerated(1_000_000), Is.EqualTo(SparcJitContext.MostInstructions));
+        Assert.That(test.Cpu.RunAhead(1_000_000), Is.EqualTo(SparcJitContext.MostInstructions));
     }
 
     [Test]
@@ -195,7 +251,7 @@ public class JitRulesTests
         using JitTestCpu test = Loop();
         test.Cpu.State.TrapEntered = 1;
         test.Cpu.State.AccessTrapTaken = 1;
-        Assert.That(test.Cpu.RunGenerated(16), Is.Not.Zero);
+        Assert.That(test.Cpu.RunAhead(16), Is.Not.Zero);
         Assert.That(test.Cpu.State.TrapEntered, Is.Zero);
         Assert.That(test.Cpu.State.AccessTrapTaken, Is.Zero);
     }
@@ -235,11 +291,11 @@ public class JitRulesTests
     public void SwitchedOff_NothingIsGenerated()
     {
         using JitTestCpu test = Loop();
-        test.Cpu.JitEnabled = false;
-        Assert.That(test.Cpu.RunGenerated(100), Is.Zero);
+        test.Cpu.Use(new CpuOptions { Jit = CpuJit.Off });
+        Assert.That(test.Cpu.RunAhead(100), Is.Zero);
         test.Run(100);
-        test.Cpu.JitEnabled = true;
-        Assert.That(test.Cpu.JitEnabled);
+        test.Cpu.Use(new CpuOptions { Jit = CpuJit.On });
+        Assert.That(test.Cpu.RunsAs.Jit, Is.EqualTo(CpuJitState.On));
         Assert.That(test.Cpu.JitBlocksMade, Is.Zero, "a fresh start");
         test.Cpu.Jit!.Meetings = 1;
         test.Run(100);
@@ -251,9 +307,9 @@ public class JitRulesTests
     {
         TestBus bus = new TestBus();
         SPARCCpu cpu = new SPARCCpu(bus, CpuLevel.CY7C601);
-        cpu.JitEnabled = true;
-        Assert.That(cpu.JitEnabled, Is.False);
-        Assert.That(cpu.RunGenerated(100), Is.Zero);
+        cpu.Use(new CpuOptions { Jit = CpuJit.On });
+        Assert.That(cpu.RunsAs.Jit, Is.EqualTo(CpuJitState.Off));
+        Assert.That(cpu.RunAhead(100), Is.Zero);
         cpu.State.PC = 0x100;
         cpu.State.NPC = 0x104;
         bus.WriteInstruction(0x100, Nop);
@@ -279,6 +335,6 @@ public class JitRulesTests
         }
         test.Run(160);
         Assert.That(test.Cpu.ReadIntegerRegister(16), Is.GreaterThan(before));
-        Assert.That(test.Cpu.RunGenerated(16), Is.EqualTo(16));
+        Assert.That(test.Cpu.RunAhead(16), Is.EqualTo(16));
     }
 }

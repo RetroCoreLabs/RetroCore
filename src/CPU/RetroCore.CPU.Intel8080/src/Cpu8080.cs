@@ -198,8 +198,10 @@ namespace RetroCore.CPU.Intel8080
         /// </summary>
         /// <param name="systemBus">System bus the CPU reads memory and IO through. Must not be null.</param>
         /// <param name="cpuType">Silicon variant to emulate. Defaults to the Intel 8080.</param>
-        public Cpu8080(ISystemBus systemBus, CpuType cpuType = CpuType.Cpu8080)
-            : base(systemBus)
+        /// <param name="options">What is asked of the CPU, or null for <see cref="CpuOptions.Default"/>.</param>
+        /// <exception cref="NotSupportedException">The options ask for a way of counting clocks the CPU does not have.</exception>
+        public Cpu8080(ISystemBus systemBus, CpuType cpuType = CpuType.Cpu8080, CpuOptions? options = null)
+            : base(systemBus, CpuTimings.Normal, options)
         {
             _cpuType = cpuType;
             _regs = new Intel8080Registers(cpuType);

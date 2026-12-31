@@ -777,15 +777,13 @@ namespace RetroCore.Machines.RiscV
         /// <c>--rtc-base=host</c> or <c>--rtc-base=2000-01-01T00:00:00Z</c> sets the RTC;
         /// <c>--entropy=host</c> or <c>--entropy=12345</c> sets where the random bytes come from
         /// (a number rebuilds the device tree with its rng-seed and resets the machine);
-        /// <c>--jit=true|false</c> switches the CPU's JIT on or off.
+        /// <c>--jit=true|false</c> switches the CPU's JIT on or off; on a computer that cannot run
+        /// generated code it stays off (<see cref="CpuBase.RunsAs"/> says so).
         /// </remarks>
         /// <exception cref="ArgumentException">
         /// An <c>rtc-base</c> value is neither <c>host</c> nor a UTC time from 1970 on, an
         /// <c>entropy</c> value is neither <c>host</c> nor a decimal number that fits 64 bits, or a
         /// <c>jit</c> value is neither <c>true</c> nor <c>false</c>.
-        /// </exception>
-        /// <exception cref="PlatformNotSupportedException">
-        /// <c>--jit=true</c> on a host where generated code cannot run (anything but x86-64 Windows or Linux).
         /// </exception>
         public virtual void ConfigureFromArgs(string[] args)
         {
@@ -815,8 +813,8 @@ namespace RetroCore.Machines.RiscV
                 else if (args[i].StartsWith(jitPrefix, StringComparison.OrdinalIgnoreCase))
                 {
                     string value = args[i].Substring(jitPrefix.Length).Trim();
-                    if (string.Equals(value, "true", StringComparison.OrdinalIgnoreCase)) _cpu.JitEnabled = true;
-                    else if (string.Equals(value, "false", StringComparison.OrdinalIgnoreCase)) _cpu.JitEnabled = false;
+                    if (string.Equals(value, "true", StringComparison.OrdinalIgnoreCase)) _cpu.Use(_cpu.Options with { Jit = CpuJit.On });
+                    else if (string.Equals(value, "false", StringComparison.OrdinalIgnoreCase)) _cpu.Use(_cpu.Options with { Jit = CpuJit.Off });
                     else throw new ArgumentException("riscv: jit must be true or false, not '" + value + "'.");
                 }
             }
@@ -869,7 +867,7 @@ namespace RetroCore.Machines.RiscV
         /// <inheritdoc/>
         public override long Run(int maxInstructions)
         {
-            if (_poweredOff) return 0;
+            if (_poweredOff || IsHeldByDebugger(_cpu)) return 0;
             EnterRunning();
             long executed = 0;
             try
@@ -886,7 +884,7 @@ namespace RetroCore.Machines.RiscV
                         // below see every deadline after the same instruction as single steps.
                         long room = Room((ulong)_cpu.TotalCycles, batch - i);
                         if (room <= 1) CountDeadlineStep();
-                        i += room > 1 ? _cpu.ExecuteBlock((int)room) : _cpu.ExecuteOne();
+                        i += room > 1 ? _cpu.RunAhead((int)room) : _cpu.ExecuteOne();
                         ulong now = (ulong)_cpu.TotalCycles;
                         // CLINT, UART and Sstc deadlines are in timebase ticks, the RTC's in nanoseconds.
                         if (now >= CyclesOf(_clint.NextDeadline)) _clint.Update();

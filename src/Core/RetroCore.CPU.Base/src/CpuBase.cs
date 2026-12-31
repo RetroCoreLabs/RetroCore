@@ -417,6 +417,34 @@ namespace RetroCore.CPU.Base
         }
 
         /// <summary>
+        /// True while a debugger client wants the recent addresses, whatever else is wanted.
+        /// </summary>
+        protected bool WantsRecentAddresses => (_watchers & WatchRecentAddresses) != 0;
+
+        /// <summary>
+        /// Whether generated code sees to all that is wanted at each instruction.
+        /// </summary>
+        /// <param name="notes">
+        /// Whether it notes its instructions in <see cref="Recent"/>.
+        /// </param>
+        /// <returns>
+        /// True when nothing is wanted and it does not note, or only the recent addresses are wanted and it does. When it is
+        /// false and <see cref="IsObservedAtEachInstruction"/> too, the code has to be made anew, the other way.
+        /// </returns>
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        protected bool GeneratedCodeFits(bool notes) => _watchers == (notes ? WatchRecentAddresses : 0);
+
+        /// <summary>
+        /// True while something is wanted at each instruction that generated code cannot do: a breakpoint, a register
+        /// watch, a trace. It can keep the recent addresses, so a client that only looks on is not among them.
+        /// </summary>
+        protected bool IsObservedAtEachInstruction
+        {
+            [MethodImpl(MethodImplOptions.AggressiveInlining)]
+            get => (_watchers & ~WatchRecentAddresses) != 0;
+        }
+
+        /// <summary>
         /// Move the next instruction to <paramref name="address"/>, given in the debugger's
         /// address space (<see cref="BreakpointAddress"/>): the DAP <c>goto</c> request.
         /// </summary>
@@ -664,12 +692,24 @@ namespace RetroCore.CPU.Base
         /// parsed. This makes silently-wrong endian (the class of bug that quietly
         /// fetched SPARC PROM bytes in little-endian word order) impossible.</para>
         /// </remarks>
-        protected unsafe CpuBase(ISystemBus bus)
+        /// <param name="bus">
+        /// The bus of the machine.
+        /// </param>
+        /// <param name="timings">
+        /// The ways of counting clocks this CPU model has.
+        /// </param>
+        /// <param name="options">
+        /// What is asked of the CPU, or null for <see cref="CpuOptions.Default"/>.
+        /// </param>
+        /// <exception cref="NotSupportedException">
+        /// The options ask for a way of counting clocks that is not in <paramref name="timings"/>.
+        /// </exception>
+        protected CpuBase(ISystemBus bus, CpuTimings timings = CpuTimings.Fast, CpuOptions? options = null)
         {
+            Timings = timings;
+            Options = options ?? CpuOptions.Default;
+            CheckTiming(Options.Timing);
             Bus = bus;
-            _pcHistory = GC.AllocateUninitializedArray<uint>(PcHistoryCapacity, pinned: true);
-            _pcHistoryFirst = (uint*)Unsafe.AsPointer(ref MemoryMarshal.GetArrayDataReference(_pcHistory));
-            ClearRecentPcs();
 
             // Every concrete CPU that ships from the Nuget/RetroCore.CPU.*
             // packages declares [CpuDescription]; CpuBaseEndianContractTests +
@@ -763,28 +803,14 @@ namespace RetroCore.CPU.Base
         /// </summary>
         private uint _breakpointStopPc;
 
-        /// <summary>How many instruction addresses <see cref="_pcHistory"/> keeps: as many as a byte can number, so that <see cref="_pcHistorySlot"/> wraps by itself.</summary>
-        public const int PcHistoryCapacity = 256;
+        /// <summary>The most addresses <see cref="CopyRecentPcs"/> gives.</summary>
+        public const int PcHistoryCapacity = RecentInstructions.Capacity;
 
         /// <summary>
-        /// Ring of the addresses (<see cref="BreakpointAddress"/>) of the last
-        /// <see cref="PcHistoryCapacity"/> instructions that reached the breakpoint check,
-        /// written only while a debugger is at work. Read with <see cref="CopyRecentPcs"/>.
+        /// The addresses (<see cref="BreakpointAddress"/>) of the last instructions, written only while a debugger is at
+        /// work. Read with <see cref="CopyRecentPcs"/>. Generated code notes its instructions here too.
         /// </summary>
-        /// <remarks>
-        /// A slot not written yet holds <see cref="NoAddress"/>. The array never moves, so
-        /// <see cref="_pcHistoryFirst"/> can point into it.
-        /// </remarks>
-        private readonly uint[] _pcHistory;
-
-        private readonly unsafe uint* _pcHistoryFirst;
-
-        /// <summary>The slot of <see cref="_pcHistory"/> written last.</summary>
-        private byte _pcHistorySlot;
-
-        // Not a place where a program has an instruction: it would have to be one byte long and the last
-        // of 4 GB. One there would be left out of the list, no more.
-        private const uint NoAddress = uint.MaxValue;
+        protected RecentInstructions Recent { get; } = new RecentInstructions();
 
         /// <summary>
         /// Per-instruction breakpoint check shared by every machine's Run loop.
@@ -863,17 +889,7 @@ namespace RetroCore.CPU.Base
         /// The address, as <see cref="BreakpointAddress"/> gives it.
         /// </param>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        protected unsafe void NoteRecentAddress(uint address)
-        {
-            // As short as it can be: with a client connected this is done for each instruction. A byte
-            // cannot go past the PcHistoryCapacity (256) entries, so there is no bounds check, and it
-            // wraps by itself.
-            byte slot = _pcHistorySlot;
-            if (_pcHistoryFirst[slot] == address) return;
-            slot++;
-            _pcHistorySlot = slot;
-            _pcHistoryFirst[slot] = address;
-        }
+        protected void NoteRecentAddress(uint address) => Recent.Note(address);
 
         /// <summary>
         /// Works out anew what has to be done before each instruction. The debugger calls it each time
@@ -901,6 +917,18 @@ namespace RetroCore.CPU.Base
                 }
                 _watchers = watchers;
             }
+            WatchersChanged();
+        }
+
+        /// <summary>
+        /// Called after what has to be done before each instruction (<see cref="IsObserved"/>) was worked out anew.
+        /// A CPU that runs generated code tells it to leave.
+        /// </summary>
+        /// <remarks>
+        /// May be called from any thread while the CPU runs, and by the constructor of this class.
+        /// </remarks>
+        protected virtual void WatchersChanged()
+        {
         }
 
         /// <summary>
@@ -918,8 +946,8 @@ namespace RetroCore.CPU.Base
         /// </summary>
         /// <remarks>
         /// Filled by <see cref="CheckBreakpointAndHaltIfHit"/> while the debugger has a breakpoint or
-        /// wants the addresses (<see cref="IDebuggerHost.WantsRecentAddresses"/>), one entry per
-        /// instruction that reached the check, so it holds only addresses that really started an
+        /// wants the addresses (<see cref="IDebuggerHost.WantsRecentAddresses"/>), and by generated code while it wants
+        /// them, one entry per instruction that reached the check or ran, so it holds only addresses that really started an
         /// instruction. Used by
         /// <see cref="DisassemblyWindow"/> to show the code before the current line. A CPU
         /// whose run loop does not call <see cref="CheckBreakpointAndHaltIfHit"/> keeps it
@@ -927,27 +955,10 @@ namespace RetroCore.CPU.Base
         /// </remarks>
         /// <param name="destination">Where to copy; at most its length is copied (the newest ones).</param>
         /// <returns>The number of addresses copied.</returns>
-        public int CopyRecentPcs(System.Span<uint> destination)
-        {
-            // Back from the newest one, to the end of what was written.
-            int n = 0;
-            while (n < destination.Length && n < PcHistoryCapacity && _pcHistory[(byte)(_pcHistorySlot - n)] != NoAddress)
-            {
-                n++;
-            }
-
-            for (int i = 0; i < n; i++)
-            {
-                destination[i] = _pcHistory[(byte)(_pcHistorySlot - n + 1 + i)];
-            }
-            return n;
-        }
+        public int CopyRecentPcs(System.Span<uint> destination) => Recent.Copy(destination);
 
         /// <summary>Forget the recent-instruction history (see <see cref="CopyRecentPcs"/>).</summary>
-        public void ClearRecentPcs()
-        {
-            System.Array.Fill(_pcHistory, NoAddress);
-        }
+        public void ClearRecentPcs() => Recent.Clear();
 
         // ── Register watchpoints ────────────────────────────────────────────
         // Break when a CPU register changes, matches a value, or has a specific

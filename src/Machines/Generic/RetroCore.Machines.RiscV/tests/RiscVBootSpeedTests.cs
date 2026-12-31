@@ -8,6 +8,7 @@
 using System.Diagnostics;
 using System.IO;
 using System.Text;
+using RetroCore.CPU.Base;
 using RetroCore.CPU.RiscV;
 using RetroCore.Debugger.Dap.Server;
 using RetroCore.Machines.RiscV;
@@ -100,7 +101,7 @@ public class RiscVBootSpeedTests
         RiscV64DebianDesktopMachine machine = NewDesktop();
         using DapDebugSession session = new DapDebugSession();
         session.Attach(machine);
-        if (jit) machine.RiscVCpu.JitEnabled = true;
+        if (jit) machine.RiscVCpu.Use(new CpuOptions { Jit = CpuJit.On });
         if (threshold != 0) machine.RiscVCpu.JitThreshold = threshold;
 
         const long Window = 1_000_000_000;
@@ -180,7 +181,7 @@ public class RiscVBootSpeedTests
         RiscV64DebianDesktopMachine machine = NewDesktop();
         using DapDebugSession session = new DapDebugSession();
         if (debuggerAttached) session.Attach(machine);
-        if (jit) machine.RiscVCpu.JitEnabled = true;
+        if (jit) machine.RiscVCpu.Use(new CpuOptions { Jit = CpuJit.On });
         StringBuilder text = new StringBuilder();
         machine.PrimaryConsole.OnByteOutput += b => text.Append((char)b);
         const string Prompt = "localhost login: ";
@@ -220,7 +221,7 @@ public class RiscVBootSpeedTests
         Assert.That(File.Exists(firmware), Is.True, "image missing: " + firmware + " - run src/eng/scripts/riscv/build-guests.ps1 -Only opensbi");
         Assert.That(File.Exists(kernel), Is.True, "image missing: " + kernel + " - run src/eng/scripts/riscv/build-guests.ps1 -Only linux");
         RiscV64LinuxMachine machine = new RiscV64LinuxMachine();
-        if (jit) machine.RiscVCpu.JitEnabled = true;
+        if (jit) machine.RiscVCpu.Use(new CpuOptions { Jit = CpuJit.On });
         StringBuilder text = new StringBuilder();
         machine.PrimaryConsole.OnByteOutput += b => text.Append((char)b);
         const string Prompt = "retrocore login: ";
@@ -264,7 +265,7 @@ public class RiscVBootSpeedTests
         RiscV64DebianDesktopMachine machine = NewDesktop();
         using DapDebugSession session = new DapDebugSession();
         if (debuggerAttached) session.Attach(machine);
-        if (jit) machine.RiscVCpu.JitEnabled = true;
+        if (jit) machine.RiscVCpu.Use(new CpuOptions { Jit = CpuJit.On });
 
         long executed = 0;
         Stopwatch watch = Stopwatch.StartNew();

@@ -24,6 +24,6 @@
          SystemBus so SystemBus.ReadPhysical*/WritePhysical* inline on the hot path. -->
     <ProjectReference Include="..\..\..\Core\RetroCore.SystemBus\src\RetroCore.SystemBus.csproj" />
     <!-- Generated x86-64 code (the JIT plan, src/docs/architecture/riscv-jit-plan.md). -->
-    <ProjectReference Include="..\..\RetroCore.CPU.Jit\src\RetroCore.CPU.Jit.csproj" />
+    <ProjectReference Include="..\..\RetroCore.NativeCode\src\RetroCore.NativeCode.csproj" />
   </ItemGroup>
 </Project>

@@ -54,6 +54,8 @@ namespace RetroCore.Machines.Amiga
         Description = "Which Kickstart the machine uses: the usual file, or another version found in the ROMs folder. In an .ini script: machine.start amiga4000 --args \"--rom=3.0\".")]
     [MachineOption(Name = "cpu", Values = "68ec030|68030", ValueLabels = "68ec030=68EC030, no MMU (as sold)|68030=68030 with MMU", Default = "68ec030",
         Description = "The processor, at 25 MHz. The machine was sold with a 68EC030, which has no MMU. In an .ini script: machine.start amiga4000 --args \"--cpu=68030\".")]
+    [MachineOption(Name = "fpu", Values = "none|68882", ValueLabels = "none=None (as sold)|68882=68882", Default = "none",
+        Description = "The floating point chip in the socket beside the processor. Unix needs it. In an .ini script: machine.start amiga4000 --args \"--cpu=68030 --fpu=68882\".")]
     [MachineOption(Name = "fastram", Values = "0|1024|2048|4096|8192|16384", ValueLabels = "0=None|1024=1 MB|2048=2 MB|4096=4 MB|8192=8 MB|16384=16 MB", Default = "16384",
         Description = "Fast memory on the board, which the chips cannot reach. In an .ini script: machine.start amiga4000 --args \"--fastram=4096\".")]
     [MachineOption(Name = FloppyDrivesOption, Values = "1|2|3|4", ValueLabels = "1=DF0|2=DF0 and DF1|3=DF0 to DF2|4=DF0 to DF3", Default = "1", Tab = MachineOptionTab.Media,

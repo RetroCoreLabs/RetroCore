@@ -49,7 +49,6 @@
                 RegisterAccess.WriteD(ref cpu, regNum, res, size);
 
                 // M68000: Long register/immediate source takes 8 base cycles, memory takes 6
-#if CYCLE_ACCURATE
                 if (size == OperationSize.Long)
                 {
                     bool isRegOrImm = eaMode <= AddressingMode.AddrRegDirect ||
@@ -60,7 +59,6 @@
                 {
                     cpu.Cycles += 4;
                 }
-#endif
             }
             else
             {
@@ -81,9 +79,7 @@
                     EAExecute.WriteToAddr(ref cpu, addr, res & mask, size);
                 }
 
-#if CYCLE_ACCURATE
                 cpu.Cycles += (size == OperationSize.Long) ? 12 : 8;
-#endif
             }
         }
 
@@ -121,7 +117,6 @@
 
             // ADDA does NOT affect flags
             // M68000: ADDA.L register/immediate source = 8 base, memory = 6; ADDA.W always 8
-#if CYCLE_ACCURATE
             if (isLong)
             {
                 bool isRegOrImm = eaMode <= AddressingMode.AddrRegDirect ||
@@ -132,7 +127,6 @@
             {
                 cpu.Cycles += 8;
             }
-#endif
         }
 
         /// <summary>
@@ -162,9 +156,7 @@
                 uint res = src + dst;
                 FlagHelpers.SetFlagsAdd(ref cpu, src, dst, res, size);
                 RegisterAccess.WriteD(ref cpu, eaReg, res, size);
-#if CYCLE_ACCURATE
                 cpu.Cycles += (size == OperationSize.Long) ? 16 : 8;
-#endif
             }
             else
             {
@@ -172,9 +164,7 @@
                 uint res = src + dst;
                 FlagHelpers.SetFlagsAdd(ref cpu, src, dst, res, size);
                 EAExecute.WriteToAddr(ref cpu, addr, res & mask, size);
-#if CYCLE_ACCURATE
                 cpu.Cycles += (size == OperationSize.Long) ? 20 : 12;
-#endif
             }
         }
 
@@ -204,9 +194,7 @@
             {
                 uint aVal = RegisterAccess.ReadA(ref cpu, eaReg);
                 RegisterAccess.WriteA(ref cpu, eaReg, aVal + data);
-#if CYCLE_ACCURATE
                 cpu.Cycles += (size == OperationSize.Long) ? 6 : 8;
-#endif
                 return;
             }
 
@@ -218,9 +206,7 @@
                 uint res = data + dst;
                 FlagHelpers.SetFlagsAdd(ref cpu, data, dst, res, size);
                 RegisterAccess.WriteD(ref cpu, eaReg, res, size);
-#if CYCLE_ACCURATE
                 cpu.Cycles += (size == OperationSize.Long) ? 8 : 4;
-#endif
             }
             else
             {
@@ -228,9 +214,7 @@
                 uint res = data + dst;
                 FlagHelpers.SetFlagsAdd(ref cpu, data, dst, res, size);
                 EAExecute.WriteToAddr(ref cpu, addr, res & mask, size);
-#if CYCLE_ACCURATE
                 cpu.Cycles += (size == OperationSize.Long) ? 12 : 8;
-#endif
             }
         }
 
@@ -285,9 +269,7 @@
                 uint masked = res & mask;
                 cpu.NotZFlag |= (int)masked;
                 RegisterAccess.WriteD(ref cpu, regX, masked, size);
-#if CYCLE_ACCURATE
                 cpu.Cycles += (size == OperationSize.Long) ? 8 : 4;
-#endif
             }
             else
             {
@@ -320,8 +302,6 @@
                 uint masked = res & mask;
                 cpu.NotZFlag |= (int)masked;
                 MemoryAccess.WriteSized(ref cpu, dstAddr, masked, size);
-#if CYCLE_ACCURATE
                 cpu.Cycles += (size == OperationSize.Long) ? 30 : 18;
-#endif
             }
         }

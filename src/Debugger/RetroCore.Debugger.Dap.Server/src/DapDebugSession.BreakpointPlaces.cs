@@ -309,14 +309,29 @@ namespace RetroCore.Debugger.Dap.Server
                 problem = "Bad dataId: " + wanted.DataId;
                 return false;
             }
-            if (!IsThisProcessor(written.Processor, wanted.Processor, out problem)) return false;
+            if (TryReadChip(written.Processor, wanted.Processor, out place.Chip))
+            {
+                // A chip has no page table and runs no program.
+                if ((written.Space ?? wanted.AddressSpace) != DapDataAddressSpace.Physical || written.Level >= 0 || wanted.Pil >= 0
+                    || !string.IsNullOrEmpty(written.Program) || !string.IsNullOrEmpty(wanted.Program))
+                {
+                    problem = "A chip puts addresses on the bus itself: write 'phys:' and the address, without a level or a program: " + wanted.DataId;
+                    return false;
+                }
+            }
+            else if (!IsThisProcessor(written.Processor, wanted.Processor, out problem))
+            {
+                IReadOnlyList<string> chips = ChipsHere;
+                if (chips.Count > 0) problem += ". By themselves use the bus: " + string.Join(", ", chips);
+                return false;
+            }
             // The field is virtual when it is left out, so only another value can speak against the text.
             if (written.Space.HasValue && wanted.AddressSpace != DapDataAddressSpace.Virtual && written.Space != wanted.AddressSpace)
             {
                 problem = SpacesDiffer(wanted.DataId);
                 return false;
             }
-            place.NamesProcessor = !string.IsNullOrEmpty(written.Processor) || !string.IsNullOrEmpty(wanted.Processor);
+            place.NamesProcessor = place.Chip == 0 && (!string.IsNullOrEmpty(written.Processor) || !string.IsNullOrEmpty(wanted.Processor));
             place.First = written.Address;
             place.Last = written.Last;
             place.Space = written.Space ?? wanted.AddressSpace;
@@ -325,12 +340,43 @@ namespace RetroCore.Debugger.Dap.Server
             return true;
         }
 
+        // In the place of the processor's name can stand a chip that reads or writes memory by itself, or "any" for
+        // everything on the bus. Without a name the processor alone counts: a video chip reads memory all the time.
+        private const int AnyoneOnTheBus = -1;
+        private const string AnyoneName = "any";
+
+        // The chips on the bus this session watches, see RefreshBusWatch.
+        private IReadOnlyList<string> ChipsHere => (_secondaryCpu ? _debugCpu?.Bus : _machine?.Bus)?.ChipsOnBus ?? Array.Empty<string>();
+
+        // False when the name is not of that kind; the number is then 0, the processor.
+        private bool TryReadChip(string? written, string? field, out int chip)
+        {
+            chip = 0;
+            string? name = string.IsNullOrEmpty(written) ? field : written;
+            if (string.IsNullOrEmpty(name)) return false;
+            // Two names that differ are refused with the processors.
+            if (!string.IsNullOrEmpty(written) && !string.IsNullOrEmpty(field) && !SameName(written, field)) return false;
+            if (SameName(name, AnyoneName))
+            {
+                chip = AnyoneOnTheBus;
+                return true;
+            }
+            IReadOnlyList<string> chips = ChipsHere;
+            for (int i = 0; i < chips.Count && chip == 0; i++)
+            {
+                if (SameName(name, chips[i])) chip = i + 1;
+            }
+            return chip != 0;
+        }
+
         // Says in an answer what a data break point is bound to. One on a register, an I/O port or a change
         // of level has no address space and no program.
         private void DescribeDataPlace(Breakpoint line, DataBreakpoint? sent)
         {
             line.Processor = ShownProcessorName;
             if (sent == null || !IsOnMemory(sent.DataId) || !TryReadDataPlace(sent, out DataPlace place, out _)) return;
+            if (place.Chip == AnyoneOnTheBus) line.Processor = AnyoneName;
+            else if (place.Chip > 0) line.Processor = ChipsHere[place.Chip - 1];
             line.AddressSpace = place.Space;
             line.Pil = place.Level >= 0 ? place.Level : null;
             line.Program = WriteProgram(place.Kind, place.Program);
@@ -377,6 +423,7 @@ namespace RetroCore.Debugger.Dap.Server
             public int Kind;
             public ulong Program;
             public bool NamesProcessor;
+            public int Chip;
         }
     }
 }

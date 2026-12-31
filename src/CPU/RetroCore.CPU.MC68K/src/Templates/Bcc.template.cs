@@ -41,9 +41,7 @@
                 cpu.PC = (uint)((int)cpu.PC + signed8);
             }
 
-#if CYCLE_ACCURATE
             cpu.Cycles += 10;
-#endif
         }
 
         /// <summary>
@@ -91,9 +89,7 @@
                 cpu.Owner?.CallStack?.OnCall(callerPc, cpu.PC, returnAddr);
             }
 
-#if CYCLE_ACCURATE
             cpu.Cycles += 18;
-#endif
         }
 
         /// <summary>
@@ -136,9 +132,7 @@
                     cpu.PC = (uint)((int)cpu.PC + signed8);
                 }
 
-#if CYCLE_ACCURATE
                 cpu.Cycles += 10;
-#endif
             }
             else
             {
@@ -147,23 +141,17 @@
                 {
                     // Skip 16-bit extension word
                     cpu.PC += 2;
-#if CYCLE_ACCURATE
                     cpu.Cycles += 12; // 68000 not-taken word = 12 cycles
-#endif
                 }
                 else if (disp8 == 0xFF && cpu.Is020Plus != 0)
                 {
                     // Skip 32-bit extension
                     cpu.PC += 4;
-#if CYCLE_ACCURATE
                     cpu.Cycles += 6;
-#endif
                 }
                 else
                 {
-#if CYCLE_ACCURATE
                     cpu.Cycles += 8; // 68000 not-taken byte = 8 cycles
-#endif
                 }
             }
         }

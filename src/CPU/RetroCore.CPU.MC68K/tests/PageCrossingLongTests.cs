@@ -115,5 +115,23 @@ namespace RetroCore.CPU.MC68K.Tests
                 Assert.That(MemoryAccess.ReadLong(ref state, 0x37FD), Is.EqualTo(0xA1B2C3D4u));
             });
         }
+
+        /// <summary>
+        /// A word at the last byte of a page: one byte in each page. The words of a long at such an address too.
+        /// </summary>
+        [Test]
+        public void M68020_OddWordAcrossPageBoundary_ReachesBothPages()
+        {
+            CpuState state = CreateState(is020: true);
+            MemoryAccess.WriteWord(ref state, 0x37FF, 0xA1B2);
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(_ram[LowPagePhysical + 0x7FF], Is.EqualTo(0xA1));
+                Assert.That(_ram[LowPagePhysical + 0x800], Is.EqualTo(0x00), "the page next in memory is left alone");
+                Assert.That(_ram[HighPagePhysical + 0x000], Is.EqualTo(0xB2));
+                Assert.That(MemoryAccess.ReadWord(ref state, 0x37FF), Is.EqualTo((ushort)0xA1B2));
+            });
+        }
     }
 }

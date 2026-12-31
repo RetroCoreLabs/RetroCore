@@ -78,6 +78,22 @@ namespace RetroCore.Machines.Amiga.Tests
             Assert.That(machine.Processor.HasMmu, Is.True);
         }
 
+        // FMOVE.L #6,FP0 ; FMOVE.L FP0,D0 ; BRA.S itself. Without the chip the first one ends in the F-line exception.
+        internal static readonly int[] s_sixThroughFloatingPoint = { 0xF23C, 0x4000, 0x0000, 0x0006, 0xF200, 0x6000, 0x60FE };
+
+        [TestCase(0u)]
+        [TestCase(6u, "--fpu=68882")]
+        [TestCase(6u, "--fpu=68882", "--fastram=1024")]
+        [TestCase(0u, "--fpu=68882", "--fpu=none")]
+        public void The68882_IsThere_OnlyWhenAskedFor(uint expected, params string[] options)
+        {
+            Amiga4000Machine machine = new Amiga4000Machine(TestRom.With(s_sixThroughFloatingPoint));
+            machine.ConfigureFromArgs(options);
+            machine.Run(3);
+            Assert.That(machine.Processor.State.D0, Is.EqualTo(expected));
+        }
+
+        [TestCase("--fpu=68881")]
         [TestCase("--fastram=512")]
         [TestCase("--fastram=6144")]
         [TestCase("--fastram=32768")]

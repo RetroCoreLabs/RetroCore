@@ -27,9 +27,7 @@
                 return;
             }
 
-#if CYCLE_ACCURATE
             cpu.Cycles += 4;
-#endif
         }
 
         [Opcode(Mask = 0xF0FF, Match = 0x50FA, Mnemonic = "TRAPcc", Cpu = CpuLevel.M68020, BaseCycles = 6)]
@@ -46,9 +44,7 @@
                 return;
             }
 
-#if CYCLE_ACCURATE
             cpu.Cycles += 6;
-#endif
         }
 
         [Opcode(Mask = 0xF0FF, Match = 0x50FB, Mnemonic = "TRAPcc", Cpu = CpuLevel.M68020, BaseCycles = 8)]
@@ -64,7 +60,5 @@
                 return;
             }
 
-#if CYCLE_ACCURATE
             cpu.Cycles += 8;
-#endif
         }

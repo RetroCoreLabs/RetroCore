@@ -7,6 +7,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 ## [0.1.0] - Unreleased
 
 ### Added
+- A data break point can be for a chip that reads or writes memory by itself: `VIC-II/phys:0x0400` on a C64, or
+  `any/phys:0x0400` for everybody. Without a name the processor alone counts. The stop names the chip.
 - A break point can be on a physical address, on one processor of the machine and in one program:
   `[processor/][space:]address[@level][#program]`, or the same in fields. The answer says what was set. What the
   processor cannot do is refused with the reason.
@@ -49,6 +51,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
   that more than one list names keeps its breakpoint until the last of them lets go.
 
 ### Fixed
+- A step over a call, a step out and a step by source line that is under way ends when the client that asked for it goes,
+  with a `disconnect` or without a word. Before, the machine stopped at the end of it with nobody there to let it run
+  again. The step of another client, or of the debugger window in the same program, goes on.
 - Step over a call, and step out, did not end after a pause: the machine stayed held.
 - `stackTrace` failed now and then while the machine ran, because the call list changed under it.
 - The answer to a request comes before the events it causes: `initialized` came before the answer to `initialize`.

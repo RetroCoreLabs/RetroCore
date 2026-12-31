@@ -24,6 +24,19 @@ namespace RetroCore.Machines.Base.Tests
     public class MachineBaseTests
     {
         [Test]
+        public void ARun_IsRefused_WhenTheCpuShallBeAccurate_AndTheMachineGaveItNoClock()
+        {
+            AccurateCpu cpu = new AccurateCpu();
+            AccurateMachine machine = new AccurateMachine(cpu);
+
+            Assert.That(() => machine.Run(1), Throws.InvalidOperationException);
+            Assert.That(machine.RunState, Is.EqualTo(MachineRunState.Stopped));
+
+            cpu.GivenAClock = true;
+            Assert.That(() => machine.Run(1), Throws.Nothing);
+        }
+
+        [Test]
         public void Construct_StoresBusAndCpu()
         {
             NullBus bus = new NullBus();
@@ -448,6 +461,30 @@ namespace RetroCore.Machines.Base.Tests
             public LoaderMarkerMachine() : base(new NullBus(), new CountingCpu(new NullBus())) { }
             public override void Reset() { }
             public override long Run(int maxInstructions) => 0;
+        }
+
+        // A CPU that can count its clocks at every access, when the machine gives it a clock.
+        private sealed class AccurateCpu : CpuBase
+        {
+            public AccurateCpu() : base(new NullBus(), CpuTimings.Accurate, new CpuOptions { Timing = CpuTiming.Accurate }) { }
+
+            public bool GivenAClock { get; set; }
+
+            protected override bool HasAccessClock => GivenAClock;
+        }
+
+        private sealed class AccurateMachine : MachineBase
+        {
+            public AccurateMachine(AccurateCpu cpu) : base(new NullBus(), cpu) { }
+
+            public override void Reset() { }
+
+            public override long Run(int maxInstructions)
+            {
+                EnterRunning();
+                EnterStopped();
+                return 0;
+            }
         }
 
         /// <summary>

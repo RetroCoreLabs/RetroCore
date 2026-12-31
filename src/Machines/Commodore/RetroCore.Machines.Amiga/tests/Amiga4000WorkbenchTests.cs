@@ -19,6 +19,16 @@ namespace RetroCore.Machines.Amiga.Tests
     [Explicit("Starts Workbench from a real disk, for minutes of emulated time.")]
     public class Amiga4000WorkbenchTests
     {
+        private const string Workbench314 = "amigaos-3.1.4/Workbench3_1_4.adf";
+
+        // The FAQ of AmigaOS 3.1.4: icon.library is no longer in the ROM. It is on the Install disk, and not on the
+        // Workbench disk.
+        private static void InsertTheDiskWithIconLibrary(Amiga4000Machine machine)
+        {
+            machine.ConfigureFromArgs(new[] { "--" + AmigaMachineBase.FloppyDrivesOption + "=2" });
+            Amiga500WorkbenchTests.InsertDisk(machine, "amigaos-3.1.4/Install3_1_4.adf", 1);
+        }
+
         private static Amiga4000Machine Machine(string kickstart) =>
             new Amiga4000Machine(Amiga500KickstartPictureTests.Kickstart(kickstart, typeof(Amiga4000Machine)));
 
@@ -28,6 +38,7 @@ namespace RetroCore.Machines.Amiga.Tests
         [TestCase("3.0")]
         [TestCase("3.1")]
         [TestCase("3.1-40.70")]
+        [TestCase("3.1.4")]
         public void InsertDiskPicture(string kickstart)
         {
             Amiga4000Machine machine = Machine(kickstart);
@@ -46,11 +57,14 @@ namespace RetroCore.Machines.Amiga.Tests
         [TestCase("3.1", Amiga1200WorkbenchTests.Workbench31, "68ec030", 16384)]
         [TestCase("3.1", Amiga1200WorkbenchTests.Workbench31, "68030", 4096)]
         [TestCase("3.1", Amiga1200WorkbenchTests.Workbench31, "68ec030", 0)]
+        [TestCase("3.1.4", Workbench314, "68ec030", 16384)]
+        [TestCase("3.1.4", Workbench314, "68030", 16384)]
         public void WorkbenchStarts(string kickstart, string disk, string processor, int kilobytes)
         {
             Amiga4000Machine machine = Machine(kickstart);
             machine.ConfigureFromArgs(new[] { "--cpu=" + processor, "--fastram=" + kilobytes });
             Amiga500WorkbenchTests.InsertDisk(machine, disk);
+            if (disk == Workbench314) InsertTheDiskWithIconLibrary(machine);
             Stopwatch watch = Stopwatch.StartNew();
             long clocks = machine.Cpu.TotalCycles;
             Amiga500WorkbenchTests.RunUntilTheDrivesRest(machine, 120);
@@ -60,13 +74,15 @@ namespace RetroCore.Machines.Amiga.Tests
         }
 
         /// <summary>
-        /// Workbench starts from a hard disk on the IDE port, with no floppy in the drive.
+        /// Workbench starts from a hard disk on the IDE port, with no floppy in the first drive.
         /// </summary>
-        [Test]
-        public void Workbench31_StartsFromTheIdeDisk()
+        [TestCase("3.1", Amiga1200WorkbenchTests.Workbench31)]
+        [TestCase("3.1.4", Workbench314)]
+        public void Workbench_StartsFromTheIdeDisk(string kickstart, string workbench)
         {
-            Amiga4000Machine machine = Machine("3.1");
-            byte[] disk = TestHardDisk.OfWholeCylinders(File.ReadAllBytes(Amiga500WorkbenchTests.DiskPath(Amiga1200WorkbenchTests.Workbench31)));
+            Amiga4000Machine machine = Machine(kickstart);
+            if (workbench == Workbench314) InsertTheDiskWithIconLibrary(machine);
+            byte[] disk = TestHardDisk.OfWholeCylinders(File.ReadAllBytes(Amiga500WorkbenchTests.DiskPath(workbench)));
             Assert.That(machine.Storage.Mount("ide", 0, new MemoryStream(disk), "test.hdf", readOnly: false), Is.True);
             TestRom.RunClocks(machine, 40 * (long)machine.CpuClockHz);
             AssertWorkbench(machine, "after 40 seconds");

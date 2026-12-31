@@ -5,6 +5,11 @@ this file. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0
 
 ## [Unreleased]
 
+### Fixed - a computer that cannot run generated code (2026-12-31)
+
+- A machine that asks for generated code there starts and runs without it, and one line says so: in the notes of the
+  start, at `machine.option` and in the red strip of the window.
+
 ### Fixed - the number base of the machine before (2026-12-29)
 
 - After an ND-100, which sets octal, the next machine also read and showed numbers in octal. The base a machine

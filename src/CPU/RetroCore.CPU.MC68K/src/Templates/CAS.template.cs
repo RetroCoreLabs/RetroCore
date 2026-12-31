@@ -53,9 +53,7 @@
                 RegisterAccess.WriteD(ref cpu, dc, dest, OperationSize.Byte);
             }
 
-#if CYCLE_ACCURATE
             cpu.Cycles += 12;
-#endif
         }
 
         [Opcode(Mask = 0xFFC0, Match = 0x0CC0, Mnemonic = "CAS", Cpu = CpuLevel.M68020, BaseCycles = 12,
@@ -91,9 +89,7 @@
                 RegisterAccess.WriteD(ref cpu, dc, dest, OperationSize.Word);
             }
 
-#if CYCLE_ACCURATE
             cpu.Cycles += 12;
-#endif
         }
 
         [Opcode(Mask = 0xFFC0, Match = 0x0EC0, Mnemonic = "CAS", Cpu = CpuLevel.M68020, BaseCycles = 12,
@@ -130,7 +126,5 @@
                 RegisterAccess.WriteD(ref cpu, dc, dest, OperationSize.Long);
             }
 
-#if CYCLE_ACCURATE
             cpu.Cycles += 12;
-#endif
         }

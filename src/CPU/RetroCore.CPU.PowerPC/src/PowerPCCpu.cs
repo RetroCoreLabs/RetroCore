@@ -52,8 +52,12 @@ public partial class PowerPCCpu : PPCBase
     /// <summary>
     /// Create a new PowerPC CPU emulator.
     /// </summary>
-    public PowerPCCpu(ISystemBus bus, CpuLevel level = CpuLevel.G3_750)
-        : base(bus)
+    /// <param name="bus">System bus for memory access.</param>
+    /// <param name="level">Which processor of the family it is.</param>
+    /// <param name="options">What is asked of the CPU, or null for <see cref="CpuOptions.Default"/>.</param>
+    /// <exception cref="NotSupportedException">The options ask for a way of counting clocks the CPU does not have.</exception>
+    public PowerPCCpu(ISystemBus bus, CpuLevel level = CpuLevel.G3_750, CpuOptions? options = null)
+        : base(bus, CpuTimings.Fast, options)
     {
         _level = level;
         _state = default;

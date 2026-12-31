@@ -29,6 +29,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 - `ChipRegisterInspection.TryResolveRegister`, `WriteRegister` and `TryReadRegister`, which hands over the reason when a
   chip cannot say what a register holds.
 
+### Added - an access to memory says which chip made it (2026-12-31)
+- `ISystemBus.ChipsOnBus` and `AccessingChip`: the names of the chips that read or write memory by themselves, and the
+  one whose access is being told. A bus without such chips needs nothing new.
+- `IMemoryStreamer.RecordChipAccess`: an access of a chip. A recorder that does not have it gets the access as before,
+  with `MemoryAccessType.DMA` in its type.
+- `Chip` in `MemoryAccessEvent`, `BusActivitySample` and `BusTraceRecord`: 0 is the processor.
+
 ### Added - a chip with a 32-bit data bus gets a long in one access (2026-12-31)
 - **`IWordBusDevice.TakesLongs`**: true for a device that wants an aligned long as one `Read32` or `Write32`. The
   default is false: a long is two words, as before.

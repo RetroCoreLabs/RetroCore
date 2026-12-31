@@ -395,6 +395,9 @@ namespace RetroCore.Machines.MacClassic
         /// <summary>Instruction countdown to the next quadrature step.</summary>
         private int _mousePollCounter;
 
+        // The CPU stopped in front of the instruction this step was for; it is counted once.
+        private bool _mousePollCounted;
+
         /// <summary>
         /// Instructions between quadrature steps, straight from the legacy machine.
         /// </summary>
@@ -549,23 +552,7 @@ namespace RetroCore.Machines.MacClassic
         // Scheduler ticks since reset, the time base the sound output's line levels are stamped with.
         private long _soundTick;
         private byte _viaPortA = 0xFF;  // last value the ROM put on VIA port A; all ones before it writes (pulled-up inputs)
-        private double _schedulerTickHz; // what one scheduler tick is: the CPU clock, or CPU clock / average instruction (fast core)
-
-        /// <summary>
-        /// Clock cycles the 68000 spends on an average instruction, used only when the CPU core is
-        /// the fast build that does not count cycles (<see cref="MC68KCpu.CountsCycles"/> false).
-        /// </summary>
-        /// <remarks>
-        /// The fast core reports one tick per instruction. Calling that tick one CPU cycle makes
-        /// every device run many times too fast against the program: the ROM's floppy driver, which
-        /// times its sector search in instruction loops, then gives up and ejects the disk. So in
-        /// that build the scheduler's tick is one average instruction, worth this many cycles, and
-        /// every device keeps its real rate relative to the program. Measured with the counting core
-        /// on the stock Plus ROM's floppy boot: 11 cycles per instruction over the whole boot, 14.5
-        /// inside the driver's polling loops. This is not cycle counting; it states once what a tick
-        /// is worth. With the counting core the scheduler runs on real cycles and this is unused.
-        /// </remarks>
-        private const double AverageCyclesPerInstruction = 8.0;
+        private double _schedulerTickHz; // what one scheduler tick is: one CPU clock
 
         #endregion Fields
 
@@ -804,16 +791,14 @@ namespace RetroCore.Machines.MacClassic
             // sheet 2, and in its HSYNC timing chart). The floppy chip, the SCSI card and the
             // keyboard are stepped on it. The floppy chip works from elapsed nanoseconds, so a step
             // every 1.02 us keeps it inside one 2 us bit cell; the SCSI targets and the keyboard
-            // count steps, and their counts were set at this rate (it is what one fast-core
-            // instruction is worth). Stepping them per CPU cycle cost seven times the run time once
-            // the core counted cycles (measured 2026-11-03) and ran their counts eight times faster.
+            // count steps, and their counts were set at this rate. Stepping them per CPU cycle cost
+            // seven times the run time (measured 2026-11-03) and ran their counts eight times faster.
             // All three also sleep while idle (IWakeableDevice, 2026-11-04), so an idle Mac costs
             // almost nothing for them.
             const double MacBoardStepHz = MacCpuClockHz / 8.0;
-            // The scheduler's tick: one CPU cycle with the counting core, one average instruction
-            // with the fast core (see AverageCyclesPerInstruction). Every device below is registered
-            // by its real frequency and the scheduler converts that to ticks.
-            _schedulerTickHz = MC68KCpu.CountsCycles ? MacCpuClockHz : MacCpuClockHz / AverageCyclesPerInstruction;
+            // The scheduler's tick is one CPU cycle. Every device below is registered by its real
+            // frequency and the scheduler converts that to ticks.
+            _schedulerTickHz = MacCpuClockHz;
             _vblTicksPerFrame = (long)Math.Round(_schedulerTickHz / 60.15);
             _scanTicksPerLine = _schedulerTickHz / 60.15 / MacDiskSpeedControl.WordsPerFrame;
             // The sound output takes one sample per scan line from the same buffer word the disk
@@ -1892,18 +1877,6 @@ namespace RetroCore.Machines.MacClassic
         /// globals, which every 68k Mac ROM keeps at the same low-memory addresses.
         /// </remarks>
         /// <inheritdoc/>
-        /// <remarks>
-        /// With the counting 68K core the run loop advances the device scheduler by each
-        /// instruction's own cycle count and the real average is whatever the ROM and the System
-        /// execute; with the fast core this is the value one tick is worth. See
-        /// <see cref="AverageCyclesPerInstruction"/>.
-        /// </remarks>
-        public override double CpuCyclesPerInstruction
-        {
-            get { return AverageCyclesPerInstruction; }
-        }
-
-        /// <inheritdoc/>
         public bool AbsolutePointerSupported => true;
 
         /// <inheritdoc/>
@@ -2693,7 +2666,7 @@ namespace RetroCore.Machines.MacClassic
             // Feed the mouse one quadrature transition every MousePollInterval
             // instructions. Legacy did exactly this from its own tick loop; the
             // rate matters, see StepMouseQuadrature.
-            if (_adbBus == null && --_mousePollCounter <= 0)
+            if (_adbBus == null && !_mousePollCounted && --_mousePollCounter <= 0)
             {
                 _mousePollCounter = MousePollInterval;
                 StepMouseQuadrature();
@@ -2722,6 +2695,7 @@ namespace RetroCore.Machines.MacClassic
             // A-line traps for every Toolbox/OS call, so raw
             // ExecuteOne would derail on the first one.
             int cycles = _cpu.ExecuteOneSafe();
+            _mousePollCounted = cycles == 0;
 
             // Propagate the host call's computed D0 back to the CPU
             // (patched-ROM path only). The pending flag ensures we only touch

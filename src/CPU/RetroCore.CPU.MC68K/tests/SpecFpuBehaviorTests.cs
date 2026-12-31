@@ -267,9 +267,9 @@ namespace RetroCore.CPU.MC68K.Tests
             cpu.State.A0 = dataAddr;
             cpu.State.Fpu.FP0 = 42.0;
 
-            // FMOVEM.X FP0,(A0): opcode=0xF210, ext type=7 (registers to memory), mask=0x01 (FP0 is bit 0 in every mode
-            // but predecrement; 68030/68881 reference, FMOVEM data registers, page 490)
-            ushort ext = (ushort)((7 << 13) | 0x01);
+            // FMOVEM.X FP0,(A0): opcode=0xF210, ext type=7 (registers to memory), mode 10, mask=0x80 (FP0 is bit 7 in every
+            // form but predecrement; MC68881 User's Manual, page 4-76)
+            ushort ext = 0xF080;
             Execute(cpu, 0xF210, ext);
 
             // Read back the 12 bytes and verify they represent 42.0
@@ -295,7 +295,7 @@ namespace RetroCore.CPU.MC68K.Tests
             }
 
             // FMOVEM.X FP0-FP7,(A0): mask=0xFF
-            ushort ext = (ushort)((7 << 13) | 0xFF);
+            ushort ext = 0xF0FF;
             Execute(cpu, 0xF210, ext);
 
             // Verify all 8 registers (96 bytes total)
@@ -321,9 +321,9 @@ namespace RetroCore.CPU.MC68K.Tests
             uint initialA0 = 0x00002060;
             cpu.State.A0 = initialA0;
 
-            // FMOVEM.X FP0-FP1,-(A0): EA=100_000=0x20. In the predecrement form the mask is
-            // reversed: FP0 = bit 7, FP1 = bit 6 (reference page 490), so FP0-FP1 = 0xC0.
-            ushort ext = (ushort)((7 << 13) | 0xC0);
+            // FMOVEM.X FP0-FP1,-(A0): EA=100_000=0x20. In the predecrement form FP0 is
+            // bit 0 and FP1 bit 1 (MC68881 User's Manual, page 4-76), so FP0-FP1 = 0x03.
+            ushort ext = 0xE003;
             Execute(cpu, 0xF220, ext);
 
             // A0 should be decremented by 2 * 12 = 24, and memory reads FP0 then FP1 upward.
@@ -348,9 +348,9 @@ namespace RetroCore.CPU.MC68K.Tests
             WriteExtended(dataAddr, 0x3FFF, 0x80000000, 0x00000000);       // 1.0
             WriteExtended(dataAddr + 12, 0x4000, 0x80000000, 0x00000000);  // 2.0
 
-            // FMOVEM.X (A0)+,FP0/FP1: EA=011_000=0x18, type=6 (memory to registers), mask=0x03 (FP0 = bit 0, FP1 = bit 1
-            // in every mode but predecrement; reference page 490)
-            ushort ext = (ushort)((6 << 13) | 0x03);
+            // FMOVEM.X (A0)+,FP0/FP1: EA=011_000=0x18, type=6 (memory to registers), mask=0xC0 (FP0 = bit 7, FP1 = bit 6
+            // in every form but predecrement; MC68881 User's Manual, page 4-76)
+            ushort ext = 0xD0C0;
             Execute(cpu, 0xF218, ext);
 
             // A0 should be advanced by 2 * 12 = 24, FP0 from the lower address
@@ -373,9 +373,9 @@ namespace RetroCore.CPU.MC68K.Tests
             cpu.State.Fpu.FP1 = 200.0;
             cpu.State.Fpu.FP2 = 300.0;
 
-            // Save FP0-FP2 to memory: mask=0x07 (bits 0,1,2 = FP0,FP1,FP2 in the (An) form)
+            // Save FP0-FP2 to memory: mask=0xE0 (bits 7,6,5 = FP0,FP1,FP2 in the (An) form)
             cpu.State.A0 = dataAddr;
-            ushort saveExt = (ushort)((7 << 13) | 0x07);
+            ushort saveExt = 0xF0E0;
             Execute(cpu, 0xF210, saveExt);
 
             // Change registers
@@ -383,9 +383,9 @@ namespace RetroCore.CPU.MC68K.Tests
             cpu.State.Fpu.FP1 = 999.0;
             cpu.State.Fpu.FP2 = 999.0;
 
-            // Restore FP0-FP2 from memory: mask=0x07
+            // Restore FP0-FP2 from memory: mask=0xE0
             cpu.State.A0 = dataAddr;
-            ushort restoreExt = (ushort)((6 << 13) | 0x07);
+            ushort restoreExt = 0xD0E0;
             Execute(cpu, 0xF210, restoreExt);
 
             Assert.That(cpu.State.Fpu.FP0, Is.EqualTo(100.0).Within(1e-10), "FP0 restored");
@@ -394,10 +394,9 @@ namespace RetroCore.CPU.MC68K.Tests
         }
 
         [Test]
-        public void FMOVEM_Predec_MaskBit0_IsFP7_AsTheIIciRomPushesIt()
+        public void FMOVEM_Predec_MaskBit0_IsFP0()
         {
-            // The Macintosh IIci ROM's SANE (ROM $7113C): F227 E001 = FMOVEM.X <list>,-(A7) with the
-            // predecrement mask 01, which names FP7 (reference page 490: predecrement bit 0 = FP7).
+            // F227 E001 stands in the Macintosh IIci ROM ($7113C) too.
             MC68KCpu cpu = Create040();
             cpu.State.Fpu.FP0 = 5.0;
             cpu.State.Fpu.FP7 = 7.0;
@@ -406,7 +405,25 @@ namespace RetroCore.CPU.MC68K.Tests
             Execute(cpu, 0xF227, 0xE001);
             Assert.That(cpu.State.SSP, Is.EqualTo(sp - 12), "one extended value, 12 bytes");
             ReadExtended(sp - 12, out ushort se, out uint h, out uint l);
-            Assert.That(FpuState.ExtendedToDouble(se, h, l), Is.EqualTo(7.0).Within(1e-12), "it is FP7, not FP0");
+            Assert.That(FpuState.ExtendedToDouble(se, h, l), Is.EqualTo(5.0).Within(1e-12), "it is FP0, not FP7");
+        }
+
+        /// <summary>
+        /// The two instructions round the body of exp() in the mathematics library of Amiga Unix. The result stands in FP0,
+        /// so FP0 and FP1 must not be among the registers that come back.
+        /// </summary>
+        [Test]
+        public void FMOVEM_SavesAndRestoresFP2ToFP7_AndLeavesTheResultInFP0()
+        {
+            MC68KCpu cpu = Create040();
+            cpu.State.SSP = 0x00002100;
+            for (int i = 0; i < 8; i++) cpu.State.Fpu.WriteFP(i, 10 + i);
+            Execute(cpu, 0xF227, 0xE0FC);   // FMOVEM.X FP2-FP7,-(A7)
+            for (int i = 0; i < 8; i++) cpu.State.Fpu.WriteFP(i, 90 + i);
+            Execute(cpu, 0xF21F, 0xD03F);   // FMOVEM.X (A7)+,FP2-FP7
+
+            Assert.That(cpu.State.SSP, Is.EqualTo(0x2100u));
+            for (int i = 0; i < 8; i++) Assert.That(cpu.State.Fpu.ReadFP(i), Is.EqualTo(i < 2 ? 90 + i : 10 + i), $"FP{i}");
         }
 
         [Test]
@@ -621,6 +638,7 @@ namespace RetroCore.CPU.MC68K.Tests
             uint dataAddr = 0x00002000;
             cpu.State.A0 = dataAddr;
 
+            Execute(cpu, 0xF200, 0x0000);   // FMOVE.X FP0,FP0: from here on there is a state to save
             uint pc = cpu.State.PC;
             _bus.WriteWord(pc, 0xF310); // FSAVE (A0)
             cpu.ExecuteOneSafe();
@@ -638,6 +656,7 @@ namespace RetroCore.CPU.MC68K.Tests
             uint dataAddr = 0x00002000;
             cpu.State.A0 = dataAddr;
 
+            Execute(cpu, 0xF200, 0x0000);   // FMOVE.X FP0,FP0: from here on there is a state to save
             uint pc = cpu.State.PC;
             _bus.WriteWord(pc, 0xF310); // FSAVE (A0)
             cpu.ExecuteOneSafe();
@@ -655,6 +674,7 @@ namespace RetroCore.CPU.MC68K.Tests
             uint dataAddr = 0x00002000;
             cpu.State.A0 = dataAddr;
 
+            Execute(cpu, 0xF200, 0x0000);   // FMOVE.X FP0,FP0: from here on there is a state to save
             uint pc = cpu.State.PC;
             _bus.WriteWord(pc, 0xF310); // FSAVE (A0)
             cpu.ExecuteOneSafe();
@@ -679,6 +699,7 @@ namespace RetroCore.CPU.MC68K.Tests
                 _bus.WriteMemory((uint)(baseAddr + i), 0xFF);
             }
 
+            Execute(cpu, 0xF200, 0x0000);   // FMOVE.X FP0,FP0: from here on there is a state to save
             uint pc = cpu.State.PC;
             _bus.WriteWord(pc, 0xF310); // FSAVE (A0)
             cpu.ExecuteOneSafe();
@@ -690,6 +711,129 @@ namespace RetroCore.CPU.MC68K.Tests
             // Byte at offset 28 should still be 0xFF (untouched)
             Assert.That(_bus.ReadMemory((uint)(baseAddr + 28)), Is.EqualTo(0xFF),
                 "Byte at offset 28 should be untouched (frame is 28 bytes)");
+        }
+
+        /// <summary>
+        /// MC68881/MC68882 User's Manual, section 6.4.2.1: after a reset or a null FRESTORE nothing has to be saved, and
+        /// FSAVE writes the format word of a null frame, 4 bytes. A kernel looks for the chip in this way.
+        /// </summary>
+        [Test]
+        public void FSAVE_WithNothingToSave_WritesANullFrame()
+        {
+            MC68KCpu cpu = Create030With68882();
+            const uint Top = 0x2100;
+            cpu.State.A0 = Top;
+            _bus.WriteLong(Top - 4, 0xFFFFFFFF);
+
+            ExecuteOneWord(cpu, 0xF320);   // FSAVE -(A0)
+            Assert.That(cpu.State.A0, Is.EqualTo(Top - 4), "after a reset");
+            Assert.That(_bus.ReadMemory(Top - 4), Is.Zero, "version byte");
+
+            Execute(cpu, 0xF200, 0x0000);  // FMOVE.X FP0,FP0
+            cpu.State.A0 = Top;
+            ExecuteOneWord(cpu, 0xF320);
+            Assert.That(cpu.State.A0, Is.EqualTo(Top - 60), "after an instruction: the idle frame of a 68882");
+            Assert.That(_bus.ReadMemory32(Top - 4), Is.EqualTo(0x5C0EFFFFu), "flags of the bus interface: nothing pending");
+
+            _bus.WriteLong(0x2200, 0);
+            cpu.State.A0 = 0x2200;
+            ExecuteOneWord(cpu, 0xF350);   // FRESTORE (A0)
+            cpu.State.A0 = Top;
+            ExecuteOneWord(cpu, 0xF320);
+            Assert.That(cpu.State.A0, Is.EqualTo(Top - 4), "after a null FRESTORE");
+        }
+
+        /// <summary>
+        /// Only the version byte makes a null frame; the size of one is undefined and is not used.
+        /// </summary>
+        [Test]
+        public void FRESTORE_OfANullFrame_LooksAtTheVersionOnly()
+        {
+            MC68KCpu cpu = Create030With68882();
+            cpu.State.Fpu.FPCR = 0x30;
+            _bus.WriteLong(0x2000, 0x00380000);
+            cpu.State.A0 = 0x2000;
+
+            ExecuteOneWord(cpu, 0xF358);   // FRESTORE (A0)+
+
+            Assert.That(cpu.State.A0, Is.EqualTo(0x2004u));
+            Assert.That(cpu.State.Fpu.FPCR, Is.Zero);
+        }
+
+        /// <summary>
+        /// An idle frame that is put back is a state to save again.
+        /// </summary>
+        [Test]
+        public void FRESTORE_OfAnIdleFrame_IsAStateToSave()
+        {
+            MC68KCpu cpu = Create030With68882();
+            _bus.WriteLong(0x2000, 0x40380000);
+            cpu.State.A0 = 0x2000;
+            ExecuteOneWord(cpu, 0xF358);
+            Assert.That(cpu.State.A0, Is.EqualTo(0x203Cu));
+
+            cpu.State.A0 = 0x2100;
+            ExecuteOneWord(cpu, 0xF320);
+
+            Assert.That(cpu.State.A0, Is.EqualTo(0x2100u - 60));
+        }
+
+        /// <summary>
+        /// A conditional instruction is work of a 68881 and 68882 and makes a state to save.
+        /// </summary>
+        [Test]
+        public void AConditional_IsAStateToSave()
+        {
+            MC68KCpu cpu = Create030With68882();
+            Execute(cpu, 0xF280, 0x0000);  // FNOP
+            cpu.State.A0 = 0x2100;
+
+            ExecuteOneWord(cpu, 0xF320);
+
+            Assert.That(cpu.State.A0, Is.EqualTo(0x2100u - 60));
+        }
+
+        /// <summary>
+        /// Without a coprocessor in its socket every instruction for it is a line F trap.
+        /// </summary>
+        /// <param name="opcode">
+        /// FSAVE (A0) or FRESTORE (A0).
+        /// </param>
+        [TestCase(0xF310)]
+        [TestCase(0xF350)]
+        public void WithoutACoprocessor_SaveAndRestoreTrap(int opcode)
+        {
+            MC68KCpu cpu = new MC68KCpu(_bus, CpuLevel.M68030);
+            cpu.Reset();
+            cpu.State.A0 = 0x2000;
+
+            ExecuteOneWord(cpu, (ushort)opcode);
+
+            Assert.That(cpu.State.PC, Is.EqualTo(LINEF_HANDLER));
+        }
+
+        /// <summary>
+        /// The reset line of the processor reaches the coprocessor too.
+        /// </summary>
+        [Test]
+        public void AReset_LeavesNothingToSave()
+        {
+            MC68KCpu cpu = Create030With68882();
+            Execute(cpu, 0xF200, 0x0000);
+            cpu.State.Fpu.FPCR = 0x30;
+
+            cpu.Reset();
+
+            Assert.That(cpu.State.Fpu.FPCR, Is.Zero);
+            cpu.State.A0 = 0x2100;
+            ExecuteOneWord(cpu, 0xF320);
+            Assert.That(cpu.State.A0, Is.EqualTo(0x2100u - 4));
+        }
+
+        private void ExecuteOneWord(MC68KCpu cpu, ushort opcode)
+        {
+            _bus.WriteWord(cpu.State.PC, opcode);
+            cpu.ExecuteOneSafe();
         }
 
         [Test]
@@ -2581,11 +2725,11 @@ namespace RetroCore.CPU.MC68K.Tests
         public void PackedDecimal_Read_PositiveInteger()
         {
             // Packed decimal for 1.0: SM=0, SE=0, exp=000, intDigit=1, fraction=all zeros
-            // dw1: 0000_0000_0000_0000_0000_0001_0000_0000 = 0x00000100
+            // The first digit is in the lowest four bits (figure 3-11 of the manual).
             MC68KCpu cpu = Create040();
             uint dataAddr = 0x00003000;
             cpu.State.A0 = dataAddr;
-            _bus.WriteLong(dataAddr, 0x00000100);     // SM=0, SE=0, exp=000, intDigit=1
+            _bus.WriteLong(dataAddr, 0x00000001);     // SM=0, SE=0, exp=000, intDigit=1
             _bus.WriteLong(dataAddr + 4, 0x00000000); // fraction digits d15..d8 = 0
             _bus.WriteLong(dataAddr + 8, 0x00000000); // fraction digits d7..d0 = 0
 
@@ -2604,7 +2748,7 @@ namespace RetroCore.CPU.MC68K.Tests
             MC68KCpu cpu = Create040();
             uint dataAddr = 0x00003000;
             cpu.State.A0 = dataAddr;
-            _bus.WriteLong(dataAddr, 0x80000100);     // SM=1
+            _bus.WriteLong(dataAddr, 0x80000001);     // SM=1
             _bus.WriteLong(dataAddr + 4, 0x00000000);
             _bus.WriteLong(dataAddr + 8, 0x00000000);
 
@@ -2619,11 +2763,11 @@ namespace RetroCore.CPU.MC68K.Tests
         public void PackedDecimal_Read_WithExponent()
         {
             // Packed decimal for 1.5e2 = 150.0: intDigit=1, d15=5, exp=002
-            // dw1: SM=0, SE=0, exp=002, intDigit=1 = 0x00020100
+            // dw1: SM=0, SE=0, exp=002, intDigit=1 = 0x00020001
             MC68KCpu cpu = Create040();
             uint dataAddr = 0x00003000;
             cpu.State.A0 = dataAddr;
-            _bus.WriteLong(dataAddr, 0x00020100);     // exp=002, intDigit=1
+            _bus.WriteLong(dataAddr, 0x00020001);     // exp=002, intDigit=1
             _bus.WriteLong(dataAddr + 4, 0x50000000); // d15=5, rest=0
             _bus.WriteLong(dataAddr + 8, 0x00000000);
 
@@ -2638,11 +2782,11 @@ namespace RetroCore.CPU.MC68K.Tests
         public void PackedDecimal_Read_NegativeExponent()
         {
             // Packed decimal for 1.0e-1 = 0.1: SE=1, exp=001, intDigit=1
-            // dw1: SM=0, SE=1, exp=001, intDigit=1 = 0x40010100
+            // dw1: SM=0, SE=1, exp=001, intDigit=1 = 0x40010001
             MC68KCpu cpu = Create040();
             uint dataAddr = 0x00003000;
             cpu.State.A0 = dataAddr;
-            _bus.WriteLong(dataAddr, 0x40010100);     // SE=1, exp=001, intDigit=1
+            _bus.WriteLong(dataAddr, 0x40010001);     // SE=1, exp=001, intDigit=1
             _bus.WriteLong(dataAddr + 4, 0x00000000);
             _bus.WriteLong(dataAddr + 8, 0x00000000);
 
@@ -2717,7 +2861,7 @@ namespace RetroCore.CPU.MC68K.Tests
             cpu.State.A0 = dataAddr;
 
             // FMOVE.P FP0,(A0): type=3, format=3
-            ushort extWrite = (ushort)((3 << 13) | (3 << 10) | (0 << 7));
+            ushort extWrite = (ushort)((3 << 13) | (3 << 10) | (0 << 7) | 17); // 17 digits
             Execute(cpu, 0xF210, extWrite);
 
             // Now read it back into FP1
@@ -2892,6 +3036,174 @@ namespace RetroCore.CPU.MC68K.Tests
                 "Division producing subnormal result should set UNFL");
             Assert.That(cpu.State.Fpu.FPSR & FpuState.FPSR_AUNFL, Is.Not.EqualTo(0u),
                 "UNFL accrued bit should also be set");
+        }
+
+        // ================================================================
+        // SECTION S: Constants in the program, and whole numbers out
+        // ================================================================
+
+        /// <summary>
+        /// A constant of 8 or 12 bytes stands in the program behind the instruction, as one of 4 bytes does, and the next
+        /// instruction comes after all of it.
+        /// </summary>
+        [TestCase(5, new uint[] { 0x3FF80000, 0x00000000 }, TestName = "AConstantInTheProgram_Double")]
+        [TestCase(2, new uint[] { 0x3FFF0000, 0xC0000000, 0x00000000 }, TestName = "AConstantInTheProgram_Extended")]
+        [TestCase(3, new uint[] { 0x00000001, 0x50000000, 0x00000000 }, TestName = "AConstantInTheProgram_Packed")]
+        [TestCase(1, new uint[] { 0x3FC00000 }, TestName = "AConstantInTheProgram_Single")]
+        public void AConstantInTheProgram(int format, uint[] constant)
+        {
+            MC68KCpu cpu = Create030With68882();
+            uint pc = cpu.State.PC;
+            for (int i = 0; i < constant.Length; i++) _bus.WriteLong(pc + 4 + (uint)(i * 4), constant[i]);
+            cpu.State.Fpu.FP1 = 2.0;
+
+            Execute(cpu, 0xF23C, FpuER(format, 1, 0x22));   // FADD #1.5,FP1
+
+            Assert.That(cpu.State.Fpu.FP1, Is.EqualTo(3.5));
+            Assert.That(cpu.State.PC, Is.EqualTo(pc + 4 + (uint)(constant.Length * 4)), "the next instruction");
+        }
+
+        /// <summary>
+        /// FMOVEM.L #a,#b,FPCR/FPSR: two constants.
+        /// </summary>
+        [Test]
+        public void TwoConstantsInTheProgram_ForTheControlRegisters()
+        {
+            MC68KCpu cpu = Create030With68882();
+            uint pc = cpu.State.PC;
+            _bus.WriteLong(pc + 4, 0x30);
+            _bus.WriteLong(pc + 8, 0x08000000);
+
+            Execute(cpu, 0xF23C, 0x9800);
+
+            Assert.That(cpu.State.Fpu.FPCR, Is.EqualTo(0x30u));
+            Assert.That(cpu.State.Fpu.FPSR, Is.EqualTo(0x08000000u));
+            Assert.That(cpu.State.PC, Is.EqualTo(pc + 12), "the next instruction");
+        }
+
+        /// <summary>
+        /// MC68881/MC68882 User's Manual, FMOVE to B, W or L: the number is rounded as FPCR says. One that does not fit
+        /// becomes the largest of its sign, with OPERR.
+        /// </summary>
+        [TestCase(0, 0x00u, 2.7, 3u, false)]
+        [TestCase(0, 0x00u, 2.5, 2u, false)]
+        [TestCase(0, 0x00u, -2.7, 0xFFFFFFFDu, false)]
+        [TestCase(0, 0x10u, 2.7, 2u, false)]
+        [TestCase(0, 0x20u, -2.1, 0xFFFFFFFDu, false)]
+        [TestCase(0, 0x30u, 2.1, 3u, false)]
+        [TestCase(0, 0x00u, 3e9, 0x7FFFFFFFu, true)]
+        [TestCase(0, 0x00u, -3e9, 0x80000000u, true)]
+        [TestCase(0, 0x00u, double.NegativeInfinity, 0x80000000u, true)]
+        [TestCase(4, 0x00u, 99.6, 0x55550064u, false)]
+        [TestCase(4, 0x00u, 40000.0, 0x55557FFFu, true)]
+        [TestCase(4, 0x00u, -40000.0, 0x55558000u, true)]
+        [TestCase(6, 0x00u, 9.6, 0x5555550Au, false)]
+        [TestCase(6, 0x00u, 200.0, 0x5555557Fu, true)]
+        [TestCase(6, 0x00u, -200.0, 0x55555580u, true)]
+        public void AWholeNumberOut_IsRoundedAndHeldToItsSize(int format, uint control, double value, uint expected, bool isError)
+        {
+            MC68KCpu cpu = Create030With68882();
+            cpu.State.Fpu.FPCR = control;
+            cpu.State.Fpu.FP0 = value;
+            cpu.State.D0 = 0x55555555;
+
+            Execute(cpu, 0xF200, (ushort)(0x6000 | (format << 10)));   // FMOVE FP0,D0
+
+            Assert.That(cpu.State.D0, Is.EqualTo(expected));
+            Assert.That((cpu.State.Fpu.FPSR & FpuState.FPSR_OPERR) != 0, Is.EqualTo(isError), "OPERR");
+        }
+
+        /// <summary>
+        /// The table of the MC68881/MC68882 User's Manual, FMOVE, page 4-69: the k-factor chooses the number of digits, and
+        /// it stands in the instruction or in a data register.
+        /// </summary>
+        [TestCase(-5, 12345.678765, 0x00040001u, 0x23456787u, 0x70000000u)]
+        [TestCase(-3, 12345.678765, 0x00040001u, 0x23456790u, 0x00000000u)]
+        [TestCase(-1, 12345.678765, 0x00040001u, 0x23457000u, 0x00000000u)]
+        [TestCase(0, 12345.678765, 0x00040001u, 0x23460000u, 0x00000000u)]
+        [TestCase(1, 12345.678765, 0x00040001u, 0x00000000u, 0x00000000u)]
+        [TestCase(3, 12345.678765, 0x00040001u, 0x23000000u, 0x00000000u)]
+        [TestCase(5, 12345.678765, 0x00040001u, 0x23460000u, 0x00000000u)]
+        [TestCase(3, -0.00125, 0xC0030001u, 0x25000000u, 0x00000000u)]
+        [TestCase(17, 0.0, 0x00000000u, 0x00000000u, 0x00000000u)]
+        [TestCase(17, double.NegativeInfinity, 0xFFFF0000u, 0x00000000u, 0x00000000u)]
+        public void PackedDecimal_Write_HasTheDigitsAskedFor(int digits, double value, uint first, uint second, uint third)
+        {
+            for (int dynamic = 0; dynamic <= 1; dynamic++)
+            {
+                MC68KCpu cpu = Create030With68882();
+                cpu.State.A0 = 0x3000;
+                cpu.State.D3 = (uint)digits;
+                cpu.State.Fpu.FP0 = value;
+                Execute(cpu, 0xF210, dynamic != 0 ? (ushort)0x7C30 : (ushort)(0x6C00 | (digits & 0x7F)));
+
+                Assert.That(_bus.ReadMemory32(0x3000), Is.EqualTo(first), "sign, exponent and first digit");
+                Assert.That(_bus.ReadMemory32(0x3004), Is.EqualTo(second), "digits 2 to 9");
+                Assert.That(_bus.ReadMemory32(0x3008), Is.EqualTo(third), "digits 10 to 17");
+            }
+        }
+
+        /// <summary>
+        /// 17 digits are enough to get a number of 64 bits back exactly.
+        /// </summary>
+        [TestCase(0.1)]
+        [TestCase(-1.7976931348623157e308)]
+        [TestCase(2.2250738585072014e-308)]
+        [TestCase(123456789.987654321)]
+        public void PackedDecimal_OutAndIn_GivesTheSameNumber(double value)
+        {
+            MC68KCpu cpu = Create030With68882();
+            cpu.State.A0 = 0x3000;
+            cpu.State.Fpu.FP0 = value;
+            Execute(cpu, 0xF210, 0x6C11);
+            Execute(cpu, 0xF210, FpuER(3, 1, 0x00));
+            Assert.That(cpu.State.Fpu.FP1, Is.EqualTo(value));
+        }
+
+        /// <summary>
+        /// FGETEXP and FGETMAN take the number apart exactly, also just below a power of two.
+        /// </summary>
+        [TestCase(1023.9999999999999, 9.0, 1.9999999999999998)]
+        [TestCase(-1024.0, 10.0, -1.0)]
+        [TestCase(5e-324, -1074.0, 1.0)]
+        public void ExponentAndMantissa_AreExact(double value, double exponent, double mantissa)
+        {
+            MC68KCpu cpu = Create030With68882();
+            cpu.State.Fpu.FP1 = value;
+            Execute(cpu, 0xF200, 0x0400 | 0x1E);
+            Assert.That(cpu.State.Fpu.FP0, Is.EqualTo(exponent), "FGETEXP");
+            Execute(cpu, 0xF200, 0x0400 | 0x1F);
+            Assert.That(cpu.State.Fpu.FP0, Is.EqualTo(mantissa), "FGETMAN");
+        }
+
+        /// <summary>
+        /// The factor of FSCALE may be larger than any number, as long as the result is not.
+        /// </summary>
+        [Test]
+        public void FSCALE_WithALargeFactor_GivesTheNumber()
+        {
+            MC68KCpu cpu = Create030With68882();
+            cpu.State.Fpu.FP0 = 5e-324;
+            cpu.State.Fpu.FP1 = 1074.0;
+            Execute(cpu, 0xF200, 0x0400 | 0x26);
+            Assert.That(cpu.State.Fpu.FP0, Is.EqualTo(1.0));
+        }
+
+        /// <summary>
+        /// The quotient byte holds the low seven bits of the quotient and the sign of the division.
+        /// </summary>
+        [TestCase(0x21, 1e12 + 5, 1.0, 0x05u)]
+        [TestCase(0x21, -1.0, 4.0, 0x80u)]
+        [TestCase(0x21, 0.3, 0.1, 0x02u)]
+        [TestCase(0x25, 1e12 + 5, 1.0, 0x05u)]
+        [TestCase(0x25, 7.5, -2.0, 0x84u)]
+        public void TheQuotientByte_HoldsTheLowBits(int operation, double number, double divisor, uint quotient)
+        {
+            MC68KCpu cpu = Create030With68882();
+            cpu.State.Fpu.FP0 = number;
+            cpu.State.Fpu.FP1 = divisor;
+            Execute(cpu, 0xF200, (ushort)(0x0400 | operation));
+            Assert.That((cpu.State.Fpu.FPSR >> 16) & 0xFF, Is.EqualTo(quotient));
         }
     }
 }

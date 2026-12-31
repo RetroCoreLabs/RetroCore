@@ -48,6 +48,10 @@ namespace RetroCore.Debugger.Dap.Server
         // Where the step to an address must come back to.
         private FrameMark _stepFrame;
 
+        // Who asked for the step that is under way; null for none, and for the program's own window. When that
+        // client goes, the step ends without a stop.
+        private volatile object? _stepRequester;
+
         // Set when the CPU is stopped because a step is done, for the message to the clients.
         private bool _stepDone;
 
@@ -155,6 +159,7 @@ namespace RetroCore.Debugger.Dap.Server
 
         private void RunForStep()
         {
+            _stepRequester = Front._requester;
             ClearStops();
             // A break point on the instruction the program stands at has done its work.
             DebugCpu!.PassBreakpointHere();
@@ -172,10 +177,34 @@ namespace RetroCore.Debugger.Dap.Server
         // Ends whatever step is under way: any stop does.
         private void EndStep()
         {
+            _stepRequester = null;
             _breakpoints.ClearOneShots();
             if (!_lineStep) return;
             _lineStep = false;
             OnHasBreakpointsChanged();
+        }
+
+        // The session in front answers for its processors: each has steps of its own.
+        private bool HasStepAskedForBy(object client)
+        {
+            if (ReferenceEquals(_stepRequester, client)) return true;
+            DapDebugSession[] behind = _behind;
+            for (int i = 0; i < behind.Length; i++)
+            {
+                if (ReferenceEquals(behind[i]._stepRequester, client)) return true;
+            }
+            return false;
+        }
+
+        private void EndStepsAskedForBy(object? client)
+        {
+            if (client == null) return;
+            if (ReferenceEquals(_stepRequester, client)) EndStep();
+            DapDebugSession[] behind = _behind;
+            for (int i = 0; i < behind.Length; i++)
+            {
+                if (ReferenceEquals(behind[i]._stepRequester, client)) behind[i].EndStep();
+            }
         }
 
         // One instruction, inside the request.

@@ -391,6 +391,7 @@ namespace RetroCore.Machines.AppleI
                 return 0;
             }
 
+            if (IsHeldByDebugger(_cpu)) return 0;
             EnterRunning();
             long executed = 0;
             try

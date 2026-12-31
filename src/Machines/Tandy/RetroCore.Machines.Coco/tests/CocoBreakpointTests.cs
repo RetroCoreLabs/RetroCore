@@ -6,6 +6,7 @@
 //
 
 using NUnit.Framework;
+using RetroCore.Machines.Base;
 using RetroCore.Testing;
 
 namespace RetroCore.Machines.Coco.Tests
@@ -38,6 +39,21 @@ namespace RetroCore.Machines.Coco.Tests
             LogicalDataBreakpointCheck.StopsAtTheProgramsAddress(machine, machine.Cpu, LogicalAccessProgram.For6809(Program, Program + 0x100));
             DataBreakpointFormsCheck.Run(machine, machine.Cpu, AccessLoop.For6809(Program, Program + 0x100, 0xFF00, 0x00));
         }
+
+        [TestCase(1)]
+        [TestCase(2)]
+        [TestCase(3)]
+        public void ABreakpoint_StopsTheWholeMachine(int model)
+        {
+            MachineBase machine = model switch { 1 => new Coco1Machine(), 2 => new Coco2Machine(), _ => new Coco3Machine() };
+            WholeMachineStopsCheck.Run(machine, machine.Cpu, AccessLoop.For6809(Program, Program + 0x100, 0xFF00, 0x00));
+        }
+
+        [TestCase(1)]
+        [TestCase(2)]
+        [TestCase(3)]
+        public void AfterABreakpoint_NothingIsLost(int model)
+            => WholeMachineStopsCheck.LosesNothing(() => model switch { 1 => new Coco1Machine(), 2 => new Coco2Machine(), _ => new Coco3Machine() }, AccessLoop.For6809(Program, Program + 0x100, 0xFF00, 0x00));
 
         private static void Check(CocoMachineBase machine)
         {

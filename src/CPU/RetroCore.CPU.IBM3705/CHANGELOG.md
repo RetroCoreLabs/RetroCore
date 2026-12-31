@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- The constructor takes `CpuOptions` as its last parameter, as every CPU does. The CPU counts its clocks from a table (`Normal`) and
+  has no JIT.
 - `IIbm3705LevelTwoAdapters`: adapters with a scanner hear when program level 2 is entered.
 - IPL: `InstallBootstrap`, phases 1 to 3 by `BeginIpl` (a halfword a cycle by cycle steal), Output X'79' 0.2 and
   the automatic IPL after a CCU check, the DIAGNOSTIC CONTROL switch; loud without read-only storage.

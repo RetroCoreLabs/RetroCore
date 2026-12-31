@@ -6,6 +6,7 @@
 //
 
 using System.Collections.Generic;
+using System.Runtime.CompilerServices;
 using RetroCore.Abstractions.Bus;
 using RetroCore.Abstractions.Chips;
 using RetroCore.Common;
@@ -440,6 +441,27 @@ namespace RetroCore.SystemBus
         {
             _namesByDevice.TryGetValue(device, out string? name);
             return name;
+        }
+
+        /// <summary>
+        /// The device that gets a whole access at once, found the short way: it has the page of the access for itself, it is
+        /// enabled, it refuses no width and no trace wants the bytes one by one.
+        /// </summary>
+        /// <param name="address">
+        /// The bus address of the first byte.
+        /// </param>
+        /// <param name="widthBytes">
+        /// The width of the access.
+        /// </param>
+        /// <returns>
+        /// The device, or null when the access must go the long way, which finds the same device if there is one.
+        /// </returns>
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        internal IMemoryDevice? OnlyDeviceAt(uint address, int widthBytes)
+        {
+            if (_debuggingEnabled) return null;
+            IMemoryDevice? device = _map.OnlyDeviceAt(address, widthBytes);
+            return device != null && device.IsEnabled ? device : null;
         }
 
         /// <summary>

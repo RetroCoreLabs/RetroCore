@@ -206,6 +206,7 @@ namespace RetroCore.Machines.Base
                 .Append(" addr=").Append(record.Address.ToString("X", CultureInfo.InvariantCulture))
                 .Append("h value=").Append(record.Value.ToString("X", CultureInfo.InvariantCulture))
                 .Append("h member=").Append(record.Member.ToString(CultureInfo.InvariantCulture));
+            if (record.Chip > 0) line.Append(" chip=").Append(record.Chip.ToString(CultureInfo.InvariantCulture));
         }
 
         // Walks the lists in order of record number from 'since' on, adds the entries from 'skip'

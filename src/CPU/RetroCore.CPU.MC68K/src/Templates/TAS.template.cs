@@ -38,9 +38,7 @@
                 RegisterAccess.WriteD(ref cpu, eaReg,
                     (RegisterAccess.ReadD(ref cpu, eaReg) | 0x80), OperationSize.Byte);
 
-#if CYCLE_ACCURATE
                 cpu.Cycles += 4;
-#endif
             }
             else
             {
@@ -54,8 +52,6 @@
                 // Indivisible read-modify-write: set bit 7 and write back
                 EAExecute.WriteToAddr(ref cpu, addr, (value | 0x80) & 0xFF, OperationSize.Byte);
 
-#if CYCLE_ACCURATE
                 cpu.Cycles += 14;
-#endif
             }
         }

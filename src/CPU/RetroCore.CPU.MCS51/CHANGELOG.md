@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- The constructor takes `CpuOptions` as its last parameter, as every CPU does. The CPU counts its clocks from a table (`Normal`) and
+  has no JIT.
 - First version: an Intel MCS-51 core (8051, 8052, 80C51, 80C52) written from the MCS-51
   User's Manual 272383-002. All 256 opcodes with Table 10 cycle counts, PSW flags, register
   banks, bit area, SFRs and 8052 upper RAM, program and external data memory as two bus

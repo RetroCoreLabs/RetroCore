@@ -5,7 +5,7 @@
 // PMOVE, PFLUSH, PTEST, PLOAD — Line-F coprocessor ID 0
 //
 // Reference: "MC68030 Enhanced 32-Bit Microprocessor User's Manual" (Motorola, 3rd ed. 1992)
-//   https://bitsavers.org/components/motorola/68000/MC68030_Users_Manual_3ed_1992.pdf
+//   https://www.nxp.com/docs/en/reference-manual/MC68030UM.pdf
 //   Section 9 — Memory Management Unit
 //   Table 9-1 — PMOVE extension word encoding
 //   Section 9.2 — PMOVE instruction format (TC, SRP, CRP, MMUSR)
@@ -48,12 +48,11 @@
             // Musashi-style decoding: check specific bit patterns
             if ((ext & 0xFDE0) == 0x2000)
             {
-                // PLOAD: (modes & 0xfde0) == 0x2000. Preload the single-entry ATC with the
-                // translation of <ea> under the CURRENT MMU state. The IIci MMU on/off trap
-                // handler relies on this so the TC operand stays correctly mapped across the
-                // following PMOVEFD CRP swap (see CpuState.AtcValid / MmuTranslator.PreloadAtc).
+                // PLOAD: bit 9 is 1 for PLOADR, bits 4-0 are the function code. An EC030 has no MMU and does
+                // nothing.
                 uint ploadEa = EAExecute.GetEffectiveAddress(ref cpu, eaMode, eaReg, OperationSize.Long);
-                MmuTranslator.PreloadAtc(ref cpu, ploadEa);
+                if (cpu.IsWithoutMmu == 0)
+                    MmuTranslator.PreloadAtc(ref cpu, ploadEa, MmuFunctionCode(ref cpu, ext), (ext & 0x0200) != 0);
             }
             else if ((ext & 0xE200) == 0x2000)
             {
@@ -136,6 +135,25 @@
         // MMU internal helpers
         // ================================================================
 
+        // The function code field of PTEST and PLOAD, bits 4-0: 10xxx is the number itself, 01rrr a data register,
+        // 00001 is DFC and 00000 SFC.
+        private static int MmuFunctionCode(ref CpuState cpu, ushort ext)
+        {
+            if ((ext & 0x10) != 0) return ext & 7;
+            if ((ext & 0x08) != 0) return (int)(RegisterAccess.ReadD(ref cpu, ext & 7) & 7);
+            return (int)((ext & 1) != 0 ? cpu.DFC : cpu.SFC) & 7;
+        }
+
+        // Section 9.7.2: page size, initial shift and the index widths up to the first zero are 32 bits together, and
+        // a page is 256 bytes at least.
+        private static bool IsTranslationControlValid(uint tc)
+        {
+            uint page = (tc >> 20) & 0xF;
+            uint sum = page + ((tc >> 16) & 0xF);
+            for (uint widths = tc & 0xFFFF; (widths & 0xF000) != 0; widths = (widths << 4) & 0xFFFF) sum += widths >> 12;
+            return page >= 8 && sum == 32;
+        }
+
         /// <summary>
         /// PMOVE to MMU register — write a value from memory into an MMU register.
         /// </summary>
@@ -167,6 +185,7 @@
             int mmuRegister = (ext >> 10) & 0x1F;
             uint ea = EAExecute.GetEffectiveAddress(ref cpu, eaMode, eaReg, OperationSize.Long);
             if (cpu.IsWithoutMmu != 0 && mmuRegister >= 0x10 && mmuRegister <= 0x13) return;
+            bool isWrong = false;
 
             switch (mmuRegister)
             {
@@ -179,6 +198,8 @@
                 case 0x10: // TC — Translation Control (32-bit; bit 31 enables the MMU)
                     {
                         uint tc = MemoryAccess.ReadLong(ref cpu, ea);
+                        isWrong = (tc & 0x80000000) != 0 && !IsTranslationControlValid(tc);
+                        if (isWrong) tc &= 0x7FFFFFFF;
                         cpu.TC = tc;
                         cpu.MmuEnabled = (tc & 0x80000000) != 0 ? 1 : 0;
                         if (cpu.MmuEnabled != 0) cpu.InstructionDetail |= Mc68030Clocks.TranslationOn;
@@ -190,6 +211,7 @@
                         uint rpLo = MemoryAccess.ReadLong(ref cpu, ea + 4);
                         cpu.SRPLimit = rpHi;
                         cpu.SRP = rpLo;
+                        isWrong = (rpHi & 3) == 0;
                     }
                     break;
                 case 0x13: // CRP — CPU/User Root Pointer (64-bit: limit/DT long then aptr long)
@@ -198,6 +220,7 @@
                         uint rpLo = MemoryAccess.ReadLong(ref cpu, ea + 4);
                         cpu.CRPLimit = rpHi;
                         cpu.CRP = rpLo;
+                        isWrong = (rpHi & 3) == 0;
                     }
                     break;
                 case 0x18: // MMUSR — MMU Status Register (16-bit)
@@ -205,20 +228,17 @@
                     break;
             }
 
-            // ATC flush semantics (operand was already read above, so a PLOAD'd entry was used
-            // for THIS access first): a PMOVE to TC always flushes the ATC; a PMOVE to CRP/SRP
-            // flushes UNLESS the FD (flush-disable, ext bit 8) form was used. PMOVEFD CRP/SRP keeps
-            // the preloaded entry alive so the IIci handler's in-place root swap stays consistent.
-            if (mmuRegister == 0x10
-                || ((mmuRegister == 0x12 || mmuRegister == 0x13) && (ext & 0x0100) == 0))
-                cpu.AtcValid = 0;
-
-            // The multi-entry software TLB (MmuTranslator) is more conservative than the single
-            // PLOAD ATC: ANY change to the active mapping registers (TC / CRP / SRP) makes its
-            // OTHER cached pages stale, so it is flushed on every root/control change — including
-            // the FD form, which only protects the single explicitly-preloaded PLOAD entry above.
+            // Section 9.7.5.1: the translations that are kept are flushed, unless the FD bit is set. The value itself
+            // was read above, with the old ones. With FD only the one PLOAD brought in stays: the others here are
+            // many more than the chip has, and a program cannot count on them. See CpuState.AtcValid.
             if (mmuRegister == 0x10 || mmuRegister == 0x12 || mmuRegister == 0x13)
+            {
+                if ((ext & 0x0100) == 0) cpu.AtcValid = 0;
                 MmuTranslator.FlushTlb(ref cpu);
+            }
+
+            // Section 9.7.5.3: the register is loaded, then the exception is taken.
+            if (isWrong) cpu.PendingTrap = TrapVector.MmuConfiguration;
         }
 
         /// <summary>
@@ -262,21 +282,19 @@
 
         private static void MmuPflush(ref CpuState cpu, AddressingMode eaMode, int eaReg, ushort ext)
         {
-            // PFLUSH (all variants: PFLUSHA / PFLUSH fc,mask / PFLUSHN): drop ATC entries.
-            // We model a single-entry ATC (CpuState.AtcValid) used by the IIci MMU-reload handler;
-            // any PFLUSH conservatively invalidates it (the ROM never relies on selective retention
-            // of our one entry — only PMOVEFD does, which is handled in MmuPmoveToMmu).
+            // PFLUSHA, PFLUSH by function code, and PFLUSH by function code and address (mode 110). All of them
+            // flush everything here: what is flushed too much is searched again.
+            if (((ext >> 10) & 7) == 6) EAExecute.GetEffectiveAddress(ref cpu, eaMode, eaReg, OperationSize.Long);
             cpu.AtcValid = 0;
-
-            // Drop every multi-entry software-TLB translation too — the OS issues PFLUSH after
-            // editing page descriptors in memory, so all cached walks must be discarded.
             MmuTranslator.FlushTlb(ref cpu);
         }
 
         private static void MmuPtest(ref CpuState cpu, AddressingMode eaMode, int eaReg, ushort ext)
         {
             uint ea = EAExecute.GetEffectiveAddress(ref cpu, eaMode, eaReg, OperationSize.Long);
-            bool isRead = (ext & 0x0100) != 0;
 
-            MmuTranslator.TestAddress(ref cpu, ea, isRead);
+            // Bits 12-10: how many tables to go through, 0 for the translation cache. Bit 9: 1 for PTESTR. Bit 8: an
+            // address register gets the address of the last descriptor, its number is in bits 7-5.
+            uint descriptor = MmuTranslator.TestAddress030(ref cpu, ea, MmuFunctionCode(ref cpu, ext), (ext & 0x0200) != 0, (ext >> 10) & 7);
+            if ((ext & 0x0100) != 0) RegisterAccess.WriteA(ref cpu, (ext >> 5) & 7, descriptor);
         }

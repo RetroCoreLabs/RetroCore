@@ -294,6 +294,9 @@ build_nuttx() {
     local dest="${OUT}/nuttx"
     checkout "$NUTTX_URL" "$NUTTX_TAG" "$src"
     checkout "$NUTTX_APPS_URL" "$NUTTX_TAG" "$apps"
+    # NuttX shows its commit in "uname -a", as short as git thinks fit for the size of the clone.
+    # Always 8 digits: the same system from every clone, and the text RiscVNuttxTests expects.
+    git -C "$src" config core.abbrev 8
     make -C "$src" distclean >/dev/null 2>&1 || true
     (cd "$src" && ./tools/configure.sh -l -a ../nuttx-apps rv-virt:nsh64 && make olddefconfig) >"${WORK}/nuttx.log" 2>&1 \
         || { echo "nuttx: configure failed, see ${WORK}/nuttx.log" >&2; exit 1; }

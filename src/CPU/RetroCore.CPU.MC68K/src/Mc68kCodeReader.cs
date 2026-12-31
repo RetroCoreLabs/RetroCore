@@ -95,7 +95,7 @@ namespace RetroCore.CPU.MC68K
                 if (t == null)
                 {
                     // The CPU's own MMU (68030 and later; the Mac IIci), or the address itself with it off.
-                    return MmuTranslator.TryLook(ref s, address, out uint own)
+                    return MmuTranslator.TryLook(ref s, address, isProgram: true, out uint own)
                         ? _bus.ReadMemory16(own, ReadFlags.Debugger)
                         : (ushort)0xFFFF;
                 }

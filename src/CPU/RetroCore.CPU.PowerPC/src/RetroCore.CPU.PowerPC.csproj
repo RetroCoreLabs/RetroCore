@@ -1,18 +1,15 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <!-- FastMode toggle: default=true (fast), false=cycle-accurate -->
+  <!-- FastMode=false counts clocks. That build is not finished (most instructions count none), so it is not packed. -->
   <PropertyGroup>
     <FastMode Condition="'$(FastMode)' == ''">true</FastMode>
   </PropertyGroup>
   <PropertyGroup Condition="'$(FastMode)' != 'true'">
     <DefineConstants>$(DefineConstants);CYCLE_ACCURATE</DefineConstants>
-    <PackageId>RetroCore.CPU.PowerPC</PackageId>
-    <Description>PowerPC CPU emulator for the RetroCoreLabs emulation ecosystem</Description>
-  </PropertyGroup>
-  <PropertyGroup Condition="'$(FastMode)' == 'true'">
-    <PackageId>RetroCore.CPU.PowerPC.Fast</PackageId>
-    <Description>PowerPC CPU emulator (fast mode, no cycle counting)</Description>
+    <IsPackable>false</IsPackable>
   </PropertyGroup>
   <PropertyGroup>
+    <PackageId>RetroCore.CPU.PowerPC</PackageId>
+    <Description>PowerPC CPU emulator for the RetroCoreLabs emulation ecosystem</Description>
     <RootNamespace>RetroCore.CPU.PowerPC</RootNamespace>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <PackageTags>emulation;cpu;powerpc;ppc;g3;g4;retro</PackageTags>

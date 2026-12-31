@@ -42,7 +42,6 @@
                 {
                     RegisterAccess.WriteD(ref cpu, eaReg, 0x00, OperationSize.Byte);
                 }
-#if CYCLE_ACCURATE
                 if (condTrue)
                 {
                     cpu.Cycles += 6; // True: 6 cycles (4 base + 2 penalty)
@@ -51,18 +50,13 @@
                 {
                     cpu.Cycles += 4; // False: 4 cycles
                 }
-#endif
             }
             else
             {
                 // Memory destination: add EA cost for destination write
-#if CYCLE_ACCURATE
                 EACycles.Add(ref cpu, eaMode, eaReg, OperationSize.Byte);
-#endif
                 byte value = condTrue ? (byte)0xFF : (byte)0x00;
                 EAExecute.WriteEA(ref cpu, eaMode, eaReg, OperationSize.Byte, value);
-#if CYCLE_ACCURATE
                 cpu.Cycles += 8; // Memory: 8 cycles base
-#endif
             }
         }

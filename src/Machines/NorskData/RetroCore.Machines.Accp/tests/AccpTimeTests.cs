@@ -300,5 +300,16 @@ namespace RetroCore.Machines.Accp.Tests
             {
             }
         }
+
+        [Test]
+        public void ABreakpoint_StopsTheWholeMachine()
+        {
+            MachineBase machine = Machine();
+            WholeMachineStopsCheck.Run(machine, machine.Cpu, AccessLoop.For68000(AccpMachine.RamStart + 0x200, AccpMachine.RamStart + 0x300, DuartModeA, 0x13));
+        }
+
+        [Test]
+        public void AfterABreakpoint_NothingIsLost()
+            => WholeMachineStopsCheck.LosesNothing(() => Machine(), AccessLoop.For68000(AccpMachine.RamStart + 0x200, AccpMachine.RamStart + 0x300, DuartModeA, 0x13));
     }
 }

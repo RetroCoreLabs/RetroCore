@@ -34,6 +34,7 @@ internal sealed unsafe class SparcJitLayout
     public int ExitNotInWindow;
     public int ExitSlotNotInWindow;
     public int Transfer;
+    public int NotRun;
     public int LoadSpace;
     public int StoreSpace;
     public int FetchKeys;
@@ -79,6 +80,7 @@ internal sealed unsafe class SparcJitLayout
         layout.ExitNotInWindow = Of(nameof(SparcJitContext.ExitNotInWindow));
         layout.ExitSlotNotInWindow = Of(nameof(SparcJitContext.ExitSlotNotInWindow));
         layout.Transfer = Of(nameof(SparcJitContext.Transfer));
+        layout.NotRun = Of(nameof(SparcJitContext.NotRun));
         layout.LoadSpace = Of(nameof(SparcJitContext.LoadSpace));
         layout.StoreSpace = Of(nameof(SparcJitContext.StoreSpace));
 

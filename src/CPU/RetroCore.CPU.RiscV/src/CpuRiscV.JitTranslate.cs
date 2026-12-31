@@ -17,8 +17,9 @@
 using System;
 using System.Buffers.Binary;
 using System.Runtime.CompilerServices;
-using RetroCore.CPU.Jit;
-using static RetroCore.CPU.Jit.X64Registers;
+using RetroCore.CPU.Base;
+using RetroCore.NativeCode;
+using static RetroCore.NativeCode.X64Registers;
 
 namespace RetroCore.CPU.RiscV
 {
@@ -37,6 +38,7 @@ namespace RetroCore.CPU.RiscV
         private static readonly int s_jitStatus = JitFieldOffset(9);
         private static readonly int s_jitRecheck = JitFieldOffset(10);
         private static readonly int s_jitExitSite = JitFieldOffset(11);
+        private static readonly int s_jitNotRun = JitFieldOffset(12);
 
         // The most guest instructions one block translates.
         private const int JitMaxInstructions = 512;
@@ -125,13 +127,17 @@ namespace RetroCore.CPU.RiscV
             // Heads: the start, every in-block jump target, every instruction after a branch or jump.
             bool[] head = new bool[n + 1];
             head[0] = true;
+            // The heads a branch or jump further on in the block goes back to.
+            bool[] loop = new bool[n + 1];
             for (int i = 0; i < n; i++)
             {
                 if (JitInSegment(kinds[i])) continue;
                 head[i + 1] = true;
                 if (kinds[i] == JitIndirect) continue;
                 int target = JitTargetIndex(pc, at, index, n, bytes, i, words[i]);
-                if (target >= 0) head[target] = true;
+                if (target < 0) continue;
+                head[target] = true;
+                if (target <= i) loop[target] = true;
             }
 
             X64Block block = new X64Block(s_jitPc, _jitBlocks, context, space, _jitAssembler!);
@@ -143,6 +149,8 @@ namespace RetroCore.CPU.RiscV
             // An exit to a fixed PC is a patch site: once the block there has code, ChainJitBlocks
             // writes a direct jump to its chain entry over the site (PatchJitExit).
             block.UseExitSites(s_jitExitSite);
+            block.UseLeaveByte(s_jitStop);
+            if (_jitNotes != null) block.UseNotRunCount(s_jitNotRun);
             _jitMade = block;
             block.Begin();
             int segmentLast = 0;
@@ -153,7 +161,14 @@ namespace RetroCore.CPU.RiscV
                 {
                     int end = i;
                     while (JitInSegment(kinds[end]) && end + 1 < n && !head[end + 1]) end++;
-                    block.Head(ref labels[i], ipc, end - i + 1);
+                    block.Head(ref labels[i], ipc, end - i + 1, loop[i]);
+                    if (_jitNotes != null)
+                    {
+                        // Only a jump to itself can come here again with nothing run in between, and it always runs to its end.
+                        bool toItself = i == end && (kinds[i] == JitIndirect
+                            || (!JitInSegment(kinds[i]) && JitTargetIndex(pc, at, index, n, bytes, i, words[i]) == i));
+                        NoteSegment(_jitNotes, a, (uint)ipc, lengths.AsSpan(i, end - i + 1), toItself);
+                    }
                     segmentLast = end;
                     if (i == 0) firstSegment = end + 1;
                 }
@@ -188,7 +203,7 @@ namespace RetroCore.CPU.RiscV
             {
                 a.jmp(JitLeave(block, pc, JitPcOf(pc + (ulong)bytes, rv32)));
             }
-            // Where a block of this page jumps in: the checks ExecuteBlock and FindJitBlock make
+            // Where a block of this page jumps in: the checks RunAhead and FindJitBlock make
             // before a call that still matter inside generated code (the guest bytes, the stop),
             // then the first head.
             block.ChainEntry(labels[0], pc, ram.AsSpan(offset, guestBytes), s_jitPage, s_jitStop, s_jitChains);
@@ -199,6 +214,26 @@ namespace RetroCore.CPU.RiscV
             return code;
         }
 
+        // Writes the code that notes a segment for the debugger's list of the last instructions, in as many records as it
+        // needs. The lengths go along, so the list does not depend on what the memory holds later.
+        private static void NoteSegment(X64InstructionNotes notes, X64Assembler a, uint pc, ReadOnlySpan<byte> lengths, bool toItself)
+        {
+            uint shortOnes = 0;
+            int count = 0;
+            uint first = pc;
+            for (int i = 0; i < lengths.Length; i++)
+            {
+                if (lengths[i] == 2) shortOnes |= 1u << count;
+                count++;
+                pc += lengths[i];
+                if (count < RecentInstructions.MostInRecord && i + 1 < lengths.Length) continue;
+                notes.Write(a, RecentInstructions.Record(first, count, shortOnes), toItself);
+                first = pc;
+                count = 0;
+                shortOnes = 0;
+            }
+        }
+
         // The label that leaves a block at pc (in the block's page) for target at a segment's
         // end: on into the block for target in the same call, through X64Block.ChainTo when target
         // is in the same 4 KiB page, else through X64Block.ChainToPage when target's page is in
@@ -207,12 +242,12 @@ namespace RetroCore.CPU.RiscV
         //
         // Going on in the same page skips nothing the hart's own loop between blocks
         // (ChainJitBlocks) checks. CodeAddress answers for a page, so it answers the same at
-        // target as at the block's start, which ExecuteBlock checked: the same fetch page, PMP and
+        // target as at the block's start, which RunAhead checked: the same fetch page, PMP and
         // RAM window, since generated code changes no CSR, no privilege and no mapping. Interrupts
         // and the hart's own stop cannot change inside generated code (an instruction that could
         // ends the block before it). What can change is the code at target, by a store or a
         // device, so the chain entry compares the target block's guest bytes in the page as
-        // FindJitBlock would; and the debugger's stop, which another thread may set, so the chain
+        // FindJitBlock would; and whether somebody watches, which another thread may change, so the chain
         // entry checks JitStop. The lookup checks PC, mode and the address-space word (0: SATP is
         // not in the key), as FindJitBlock does.
         //
@@ -377,7 +412,7 @@ namespace RetroCore.CPU.RiscV
         //  - The operand is read before rd is written, so rd = rs1 works as in the hart.
         // A write that turned SIE on, which may have made a pending supervisor interrupt takeable,
         // or that changed SUM, MXR or FS, which are part of the block's mode word (JitContextBits),
-        // leaves the block after the instruction with JitRecheck set, so that ExecuteBlock takes
+        // leaves the block after the instruction with JitRecheck set, so that RunAhead takes
         // the interrupt or finds the block for the new mode, as after the decoded run that the
         // instruction ends in the hart. Turning SIE off, or changing SPIE or SPP, makes no
         // interrupt takeable and changes nothing a block depends on, so the block goes on.
@@ -1110,7 +1145,7 @@ namespace RetroCore.CPU.RiscV
 
         // The byte offset in CpuStateRiscV of x0 (which 0), PC (1), JitRamBase (2), JitPage (3),
         // JitChains (4), JitStop (5), JitRamStart (6), ReservationAddress (7), ReservationSize
-        // (8), JitStatus (9), JitRecheck (10) or JitExitSite (11). Generated code reaches
+        // (8), JitStatus (9), JitRecheck (10), JitExitSite (11) or JitNotRun (12). Generated code reaches
         // the registers as x0 + 8 * r, so x1 to x31 must follow x0 with no gap; checked here, once.
         private static int JitFieldOffset(int which)
         {
@@ -1130,6 +1165,7 @@ namespace RetroCore.CPU.RiscV
             if (which == 9) return (int)Unsafe.ByteOffset(ref start, ref Unsafe.As<nint, byte>(ref probe.JitStatus));
             if (which == 10) return (int)Unsafe.ByteOffset(ref start, ref probe.JitRecheck);
             if (which == 11) return (int)Unsafe.ByteOffset(ref start, ref Unsafe.As<int, byte>(ref probe.JitExitSite));
+            if (which == 12) return (int)Unsafe.ByteOffset(ref start, ref Unsafe.As<int, byte>(ref probe.JitNotRun));
             return (int)Unsafe.ByteOffset(ref start, ref probe.JitStop);
         }
     }

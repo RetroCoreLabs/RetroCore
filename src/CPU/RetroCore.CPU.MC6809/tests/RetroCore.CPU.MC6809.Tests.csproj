@@ -3,6 +3,7 @@
     <RootNamespace>RetroCore.CPU.MC6809.Tests</RootNamespace>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="..\..\..\eng\test-helpers\CpuOptionsCheck.cs" Link="Helpers\CpuOptionsCheck.cs" />
     <ProjectReference Include="..\src\RetroCore.CPU.MC6809.csproj" />
     <!-- DAP integration tests -->
     <ProjectReference Include="..\..\..\Machines\Generic\RetroCore.Machines.Generic6809\src\RetroCore.Machines.Generic6809.csproj" />
@@ -21,5 +22,7 @@
     <Compile Include="..\..\..\eng\test-helpers\LogicalDataBreakpointCheck.cs" Link="Helpers\LogicalDataBreakpointCheck.cs" />
     <Compile Include="..\..\..\eng\test-helpers\AccessLoop.cs" Link="Helpers\AccessLoop.cs" />
     <Compile Include="..\..\..\eng\test-helpers\DataBreakpointFormsCheck.cs" Link="Helpers\DataBreakpointFormsCheck.cs" />
+    <Compile Include="..\..\..\eng\test-helpers\WholeMachineStopsCheck.cs" Link="Helpers\WholeMachineStopsCheck.cs" />
+    <Compile Include="..\..\..\eng\test-helpers\MachineState.cs" Link="Helpers\MachineState.cs" />
   </ItemGroup>
 </Project>

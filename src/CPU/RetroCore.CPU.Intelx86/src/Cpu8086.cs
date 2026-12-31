@@ -434,8 +434,10 @@ namespace RetroCore.CPU.Intelx86
         /// </summary>
         /// <param name="systemBus">System bus the CPU reads memory and I/O through. Must not be null.</param>
         /// <param name="level">Silicon variant. Defaults to <see cref="CpuLevel.Intel8086"/>.</param>
-        public Cpu8086(ISystemBus systemBus, CpuLevel level = CpuLevel.Intel8086)
-            : base(systemBus)
+        /// <param name="options">What is asked of the CPU, or null for <see cref="CpuOptions.Default"/>.</param>
+        /// <exception cref="NotSupportedException">The options ask for a way of counting clocks the CPU does not have.</exception>
+        public Cpu8086(ISystemBus systemBus, CpuLevel level = CpuLevel.Intel8086, CpuOptions? options = null)
+            : base(systemBus, CpuTimings.Fast, options)
         {
             _level = level;
             _regs = new Intel8086Registers(level);

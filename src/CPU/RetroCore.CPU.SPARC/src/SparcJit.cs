@@ -9,8 +9,9 @@ using System;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using RetroCore.Abstractions.Cpu;
-using RetroCore.CPU.Jit;
-using static RetroCore.CPU.Jit.X64Registers;
+using RetroCore.CPU.Base;
+using RetroCore.NativeCode;
+using static RetroCore.NativeCode.X64Registers;
 
 namespace RetroCore.CPU.SPARC;
 
@@ -63,6 +64,7 @@ internal sealed unsafe class SparcJit : IDisposable
     private readonly DataWindow _data;
     private readonly SparcJitLayout _layout;
     private readonly SparcBlockTranslator _translator;
+    private RecentInstructions? _recent;
     private SparcJitBlock* _blocks;
     private readonly byte[] _nextWay = new byte[Sets];
     private delegate* unmanaged[SuppressGCTransition]<byte*, SparcJitContext*, void> _enter;
@@ -108,63 +110,65 @@ internal sealed unsafe class SparcJit : IDisposable
     }
 
     /// <summary>
-    /// Asks the computer for memory that code can run from.
-    /// </summary>
-    /// <param name="bytes">
-    /// How much of it.
-    /// </param>
-    /// <returns>
-    /// The memory. A computer that refuses it gives an exception.
-    /// </returns>
-    public delegate ExecutableMemory CodeMemoryMaker(int bytes);
-
-    /// <summary>
-    /// The maker every machine uses.
-    /// </summary>
-    /// <param name="bytes">
-    /// How much of it.
-    /// </param>
-    /// <returns>
-    /// The memory.
-    /// </returns>
-    public static ExecutableMemory MakeCodeMemory(int bytes) => new ExecutableMemory(bytes);
-
-    /// <summary>
     /// Creates the generated code's parts for a CPU.
     /// </summary>
     /// <param name="state">
     /// The CPU state, with its windows set.
     /// </param>
-    /// <param name="makeMemory">
-    /// Where the memory for the code comes from.
+    /// <param name="maker">
+    /// What makes the memory for the code, or null for the usual way. A test gives one that refuses.
+    /// </param>
+    /// <param name="problem">
+    /// Receives one line that tells the user why there is none, or null when there is.
     /// </param>
     /// <returns>
     /// The parts, or null when this computer or this machine cannot run generated code: not x86-64
     /// Windows or Linux, the host gives no memory for code, or the CPU has no windows on caches. The
     /// CPU then runs everything with its own routines.
     /// </returns>
-    public static SparcJit? TryCreate(ref CpuState state, CodeMemoryMaker makeMemory)
+    public static SparcJit? TryCreate(ref CpuState state, CodeMemoryMaker? maker, out string? problem)
     {
+        const string RunsWithout = " The machine runs without it, only slower.";
         InstructionWindow? fetch = state.FetchWindow;
         DataWindow? data = state.DataWindow;
-        if (!ExecutableMemory.IsSupported || fetch == null || fetch.Keys.Length != InstructionWindow.BlocksPerPage || data == null || !data.IsPinned
-            || state.NWindows != 8 || state.Version >= 9)
+        if (state.NWindows != 8 || state.Version >= 9)
         {
+            problem = "SPARC: generated code needs a Version 7 or 8 processor with eight register windows." + RunsWithout;
+            return null;
+        }
+        if (fetch == null || fetch.Keys.Length != InstructionWindow.BlocksPerPage || data == null || !data.IsPinned)
+        {
+            problem = "SPARC: generated code needs windows on the caches of the processor, which this machine does not give." + RunsWithout;
             return null;
         }
         byte[] context = GC.AllocateArray<byte>(SparcJitContext.Bytes, pinned: true);
-        if (!SparcJitLayout.TryCreate(ref state, context, fetch, data, out SparcJitLayout layout)) return null;
-        ExecutableMemory code;
-        try
+        if (!SparcJitLayout.TryCreate(ref state, context, fetch, data, out SparcJitLayout layout))
         {
-            code = makeMemory(CodeBytes);
-        }
-        catch (Exception refused) when (refused is InvalidOperationException or OutOfMemoryException or System.IO.IOException or System.ComponentModel.Win32Exception)
-        {
-            RetroCore.Common.Logger.Log($"SPARC: this computer gives no memory for generated code, so the machine runs without it: {refused.Message}", RetroCore.Common.Logger.LogLevel.CPU);
+            problem = "SPARC: the memory for generated code lies too far from the caches." + RunsWithout;
             return null;
         }
+        ExecutableMemory? code = CodeMemory.TryCreate("SPARC", CodeBytes, maker, out problem);
+        if (code == null) return null;
         return new SparcJit(code, context, layout, fetch, data);
+    }
+
+    /// <summary>
+    /// Whether the code notes the instructions it runs.
+    /// </summary>
+    public bool NotesInstructions => _recent != null;
+
+    /// <summary>
+    /// Makes the code note the instructions it runs, or not. All code made so far is dropped and made again when it is
+    /// needed: so the code that runs while no client is connected has nothing of the notes in it.
+    /// </summary>
+    /// <param name="recent">
+    /// Where to, or null to note nothing. It must live as long as the code.
+    /// </param>
+    public void NoteInstructions(RecentInstructions? recent)
+    {
+        _recent = recent;
+        _translator.Notes = recent == null ? null : new X64InstructionNotes(recent.Address, RecentInstructions.NewestOffset, RecentInstructions.NewestMask);
+        DropCode();
     }
 
     /// <summary>
@@ -230,6 +234,7 @@ internal sealed unsafe class SparcJit : IDisposable
         context->LoadSpace = _data.LoadsOpen ? UserData | supervisor : NoAccess;
         context->StoreSpace = _data.StoresOpen ? UserData | supervisor : NoAccess;
         context->FetchMode = supervisor << 2;
+        context->NotRun = 0;
         fixed (uint* file = state.RegFile)
         {
             // Pinning one field keeps the whole object with the state in its place.
@@ -240,6 +245,7 @@ internal sealed unsafe class SparcJit : IDisposable
         }
 
         int ran = budget - (int)context->Budget;
+        if (context->NotRun != 0) _recent!.TakeBack(context->NotRun);
         state.PC = context->PC;
         state.NPC = context->NPC;
         uint flags = context->Flags;
@@ -343,9 +349,7 @@ internal sealed unsafe class SparcJit : IDisposable
         {
             // Full: everything goes, this block too, and what is still run is made again.
             Clears++;
-            _code.Clear();
-            WriteSharedCode();
-            DropBlocks();
+            DropCode();
             return false;
         }
         for (int i = 0; i < offsets.Length; i++)
@@ -354,6 +358,13 @@ internal sealed unsafe class SparcJit : IDisposable
         }
         BlocksMade++;
         return true;
+    }
+
+    private void DropCode()
+    {
+        _code.Clear();
+        WriteSharedCode();
+        DropBlocks();
     }
 
     private void DropBlocks()

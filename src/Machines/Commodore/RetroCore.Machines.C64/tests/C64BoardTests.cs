@@ -6,6 +6,8 @@
 //
 
 using NUnit.Framework;
+using RetroCore.CPU.Base;
+using RetroCore.CPU.MOS6502;
 using RetroCore.Chips.MOS.CIA.MOS6526;
 using RetroCore.Abstractions.Machines;
 
@@ -56,6 +58,16 @@ namespace RetroCore.Machines.C64.Tests
             Assert.That(wiring.Nmi, Has.Count.EqualTo(3));
             Assert.That(wiring.Nmi[0], Is.SameAs(wiring.Clocked[3].Device), "CIA 2");
             Assert.That(wiring.Nmi[1], Is.InstanceOf<CommodoreRestoreKey>());
+        }
+
+        // The chips have to see each access in its own clock, so the board asks for it and does not leave it to the CPU.
+        [Test]
+        public void TheProcessor_IsAskedForAccurateTiming_AndHasItsClock()
+        {
+            CpuMOS6502 cpu = new C64Machine(null, null, null).Cpu;
+
+            Assert.That(cpu.Options.Timing, Is.EqualTo(CpuTiming.Accurate));
+            Assert.That(cpu.PrepareToRun, Throws.Nothing);
         }
     }
 }

@@ -270,13 +270,8 @@ namespace RetroCore.CPU.MC68K.Tests.SingleStep
 
                 // Cycle comparison: test.length is half-cycles in TomHarte format,
                 // cpu.Cycles is full clock cycles. Convert for comparison.
-#if CYCLE_ACCURATE
                 int actualCycles = _cpu.State.Cycles;
                 int expectedCycles = test.length;
-#else
-                int actualCycles = 0;
-                int expectedCycles = 0;
-#endif
 
                 bool passed = StateComparator.CompareAll(
                     test.initial, test.final, actualState,

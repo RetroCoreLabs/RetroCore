@@ -445,7 +445,7 @@ namespace RetroCore.Debugger.Dap.Server
             tcp.ClientConnected += OnTcpClientConnected;
             tcp.ClientDisconnected += OnTcpClientDisconnected;
             tcp.MessageTransferred += Statistics.RecordMessage;
-            tcp.Start(Serve);
+            StartServing(tcp);
             Statistics.Initialize(tcp.ActualPort);
             _tcpTransport = tcp;
             lock (_transportsLock) { _transports.Add(tcp); }
@@ -467,7 +467,7 @@ namespace RetroCore.Debugger.Dap.Server
         {
             if (_disposed) throw new ObjectDisposedException(nameof(DapDebugSession));
             if (transport == null) throw new ArgumentNullException(nameof(transport));
-            transport.Start(Serve);
+            StartServing(transport);
             lock (_transportsLock) { _transports.Add(transport); }
             ClientsChanged();
         }
@@ -504,7 +504,7 @@ namespace RetroCore.Debugger.Dap.Server
         {
             if (_disposed) throw new ObjectDisposedException(nameof(DapDebugSession));
             UnixSocketServerTransport u = new UnixSocketServerTransport(path);
-            u.Start(Serve);
+            StartServing(u);
             lock (_transportsLock) { _transports.Add(u); }
             ClientsChanged();
         }
@@ -514,7 +514,7 @@ namespace RetroCore.Debugger.Dap.Server
         {
             if (_disposed) throw new ObjectDisposedException(nameof(DapDebugSession));
             NamedPipeServerTransport p = new NamedPipeServerTransport(pipeName);
-            p.Start(Serve);
+            StartServing(p);
             lock (_transportsLock) { _transports.Add(p); }
             ClientsChanged();
         }
@@ -524,7 +524,7 @@ namespace RetroCore.Debugger.Dap.Server
         {
             if (_disposed) throw new ObjectDisposedException(nameof(DapDebugSession));
             StdioServerTransport s = new StdioServerTransport();
-            s.Start(Serve);
+            StartServing(s);
             lock (_transportsLock) { _transports.Add(s); }
             ClientsChanged();
         }
@@ -537,7 +537,7 @@ namespace RetroCore.Debugger.Dap.Server
         {
             if (_disposed) throw new ObjectDisposedException(nameof(DapDebugSession));
             StdioServerTransport s = new StdioServerTransport(input, output);
-            s.Start(Serve);
+            StartServing(s);
             lock (_transportsLock) { _transports.Add(s); }
             ClientsChanged();
         }
@@ -555,8 +555,14 @@ namespace RetroCore.Debugger.Dap.Server
             }
             remove
             {
-                lock (_transportsLock) { _eventEmitted -= value; }
+                bool last;
+                lock (_transportsLock)
+                {
+                    _eventEmitted -= value;
+                    last = _eventEmitted == null;
+                }
                 ClientsChanged();
+                if (last) ClientGone(s_clientInThisProgram);
             }
         }
 
@@ -583,7 +589,7 @@ namespace RetroCore.Debugger.Dap.Server
             long started = System.Diagnostics.Stopwatch.GetTimestamp();
             try
             {
-                TakeTurn(() => Dispatch(request, resp));
+                TakeTurn(() => DispatchForRequester(request, resp));
             }
             catch (Exception ex)
             {
@@ -1166,6 +1172,7 @@ namespace RetroCore.Debugger.Dap.Server
 
         private void HandleDisconnect(DapRequest req, DapResponse resp)
         {
+            Front.EndStepsAskedForBy(Front._requester);
             MachineBase? m = _machine;
             if (m != null)
             {
@@ -1578,7 +1585,7 @@ namespace RetroCore.Debugger.Dap.Server
                             continue;
                         }
                         int machineId = _nextWatchpointId++;
-                        _watchpoints[machineId] = new WatchpointEntry(range.Start, range.End, MapAccessType(bp.AccessType), range.IsVirtual, range.Space, effectivePil, place.Kind, place.Program);
+                        _watchpoints[machineId] = new WatchpointEntry(range.Start, range.End, MapAccessType(bp.AccessType), range.IsVirtual, range.Space, effectivePil, place.Kind, place.Program, chip: place.Chip);
                         if (check != null) _watchpointChecks[machineId] = check;
                         RefreshBusWatch();
                         result.Add(new Protocol.Types.Breakpoint { Id = machineId, Verified = true });
@@ -1643,7 +1650,7 @@ namespace RetroCore.Debugger.Dap.Server
                         });
                         continue;
                     }
-                    if (place.Kind >= 0 || place.NamesProcessor) _watchpoints[id] = _watchpoints[id].BoundTo(in place);
+                    if (place.Kind >= 0 || place.NamesProcessor || place.Chip != 0) _watchpoints[id] = _watchpoints[id].BoundTo(in place);
                     if (check != null) _watchpointChecks[id] = check;
                     result.Add(new Protocol.Types.Breakpoint { Id = id, Verified = true });
                 }
@@ -3713,6 +3720,7 @@ namespace RetroCore.Debugger.Dap.Server
             // re-trigger watchpoints.
             if ((accessType & MemoryAccessType.Debug) != 0) return false;
 
+            int chip = (accessType & MemoryAccessType.DMA) != 0 && _watchedBus != null ? _watchedBus.AccessingChip : 0;
             List<int>? hits = null;
             string conditionProblem = "";
             foreach (KeyValuePair<int, WatchpointEntry> kv in _watchpoints)
@@ -3730,6 +3738,7 @@ namespace RetroCore.Debugger.Dap.Server
                     }
                     if (level != w.Pil) continue;
                 }
+                if (w.Chip != chip && w.Chip != AnyoneOnTheBus) continue;
                 if (w.OwnAccessOnly && !HasTheBus()) continue;
                 if (w.ProgramKind >= 0 && !ProgramRunsNow(w.ProgramKind, w.Program)) continue;
                 // Switched off: not counted, not asked. Otherwise the arrival is counted.
@@ -3775,7 +3784,8 @@ namespace RetroCore.Debugger.Dap.Server
                 HitBreakpointIds = hits,
                 // The access that hit, so a client can tell one write from the next (a guest loop that
                 // writes the same address again stops there again, correctly).
-                Description = "Watchpoint at 0x" + addr.ToString("X") + (isWrite ? ": write" : ": read") + (hasValue ? " 0x" + value.ToString(valueBits > 8 ? "X4" : "X2") : ""),
+                Description = "Watchpoint at 0x" + addr.ToString("X") + (isWrite ? ": write" : ": read") + (hasValue ? " 0x" + value.ToString(valueBits > 8 ? "X4" : "X2") : "")
+                    + (chip > 0 ? " by " + _watchedBus!.ChipsOnBus[chip - 1] : ""),
                 // Says so when the stop is there because a condition could not be worked out.
                 Text = conditionProblem.Length != 0 ? conditionProblem : null,
             });
@@ -3943,8 +3953,12 @@ namespace RetroCore.Debugger.Dap.Server
             /// <summary>Whether an access of another processor on the same bus does not count.</summary>
             public bool OwnAccessOnly { get; }
 
-            public WatchpointEntry(uint start, uint end, MemoryAccessType accessType, bool isVirtual, int space, int pil = -1, int programKind = -1, ulong program = 0, bool ownAccessOnly = false)
+            /// <summary>Whose accesses count: 0 the processor, the number of a chip, or <see cref="AnyoneOnTheBus"/>.</summary>
+            public int Chip { get; }
+
+            public WatchpointEntry(uint start, uint end, MemoryAccessType accessType, bool isVirtual, int space, int pil = -1, int programKind = -1, ulong program = 0, bool ownAccessOnly = false, int chip = 0)
             {
+                Chip = chip;
                 OwnAccessOnly = ownAccessOnly;
                 ProgramKind = programKind;
                 Program = program;
@@ -3958,7 +3972,7 @@ namespace RetroCore.Debugger.Dap.Server
 
             public WatchpointEntry BoundTo(in DataPlace place)
             {
-                return new WatchpointEntry(StartAddress, EndAddress, AccessType, IsVirtual, Space, Pil, place.Kind, place.Program, place.NamesProcessor);
+                return new WatchpointEntry(StartAddress, EndAddress, AccessType, IsVirtual, Space, Pil, place.Kind, place.Program, place.NamesProcessor, place.Chip);
             }
         }
     }

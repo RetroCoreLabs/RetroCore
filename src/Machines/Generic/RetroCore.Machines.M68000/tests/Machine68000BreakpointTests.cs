@@ -6,6 +6,7 @@
 //
 
 using NUnit.Framework;
+using RetroCore.Machines.Base;
 using RetroCore.Testing;
 
 namespace RetroCore.Machines.M68000.Tests
@@ -41,5 +42,19 @@ namespace RetroCore.Machines.M68000.Tests
             Machine68000 machine = new Machine68000();
             DataBreakpointFormsCheck.Run(machine, machine.Cpu68000, AccessLoop.For68000(Program, Program + 0x100));
         }
+
+        [Test]
+        public void WhileItWaits_TheChipsGoOn() => WholeMachineStopsCheck.WaitingIsNotHeld(new Machine68000(), Program, 0x4E, 0x72, 0x27, 0x00);
+
+        [Test]
+        public void ABreakpoint_StopsTheWholeMachine()
+        {
+            MachineBase machine = new Machine68000();
+            WholeMachineStopsCheck.Run(machine, machine.Cpu, AccessLoop.For68000(Program, Program + 0x100));
+        }
+
+        [Test]
+        public void AfterABreakpoint_NothingIsLost()
+            => WholeMachineStopsCheck.LosesNothing(() => new Machine68000(), AccessLoop.For68000(Program, Program + 0x100));
     }
 }

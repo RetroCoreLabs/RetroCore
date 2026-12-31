@@ -36,9 +36,7 @@
 
             if (src >= 0 && src <= bound)
             {
-#if CYCLE_ACCURATE
                 cpu.Cycles += 10;
-#endif
                 return;
             }
 
@@ -72,15 +70,11 @@
 
             if (src >= 0 && src <= bound)
             {
-#if CYCLE_ACCURATE
                 cpu.Cycles += 8;
-#endif
                 return;
             }
 
             cpu.NFlag = (src < 0) ? 0x80 : 0;
-#if CYCLE_ACCURATE
             cpu.Cycles += 8;
-#endif
             cpu.PendingTrap = TrapVector.ChkInstruction;
         }

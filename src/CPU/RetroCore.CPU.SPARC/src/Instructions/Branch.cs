@@ -77,10 +77,6 @@ internal static partial class Instructions
             }
             // Normal sequential advance (handled by caller)
         }
-
-#if CYCLE_ACCURATE
-        cpu.Cycles += taken ? 2 : 1;
-#endif
     }
 
     // ── FBfcc (op=00, op2=110): Branch on FP condition codes ────────
@@ -156,10 +152,6 @@ internal static partial class Instructions
         // Which jumps are calls and returns: SPARC Architecture Manual Version 8, Table A-1.
         if (SPARCCpu.IsCall(instr)) cpu.Owner?.ReportCall(callerPc, target);
         else if (SPARCCpu.IsReturn(instr)) cpu.Owner?.ReportReturn(instr, target);
-
-#if CYCLE_ACCURATE
-        cpu.Cycles += 2;
-#endif
     }
 
     // ── RETT (op=10, op3=111001): Return from Trap ──────────────────
@@ -244,10 +236,6 @@ internal static partial class Instructions
 
         // RETT stands in the delay slot of the handler's JMPL, so what runs next is where that jumps.
         cpu.Owner?.CallStack?.OnReturn(cpu.PC);
-
-#if CYCLE_ACCURATE
-        cpu.Cycles += 2;
-#endif
     }
 
     // ── Ticc (op=10, op3=111010): Trap on integer condition codes ────

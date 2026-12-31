@@ -358,7 +358,7 @@ namespace RetroCore.Devices.IEC.Lle
         protected void CompleteBoard(SystemBus.SystemBus bus)
         {
             _bus = bus;
-            _cpu = new CpuMOS6502(bus);
+            _cpu = new CpuMOS6502(bus, CpuLevel6502.NMOS, new CpuOptions { Timing = CpuTiming.Accurate });
             _cpu.AttachBusClock(ClockChips);
             _mechanism = new GcrDriveMechanism(_via2, _cpu);
         }

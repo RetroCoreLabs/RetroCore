@@ -23,7 +23,7 @@ namespace RetroCore.Debugger.Dap.Server.Transport
     /// <see cref="IDapServerTransport.Broadcast"/> events to every connected
     /// client.
     /// </summary>
-    public sealed class TcpServerTransport : IDapServerTransport
+    public sealed class TcpServerTransport : IDapServerTransport, ITellsOfGoneClients
     {
         private readonly IPAddress _bindAddress;
         private readonly int _requestedPort;
@@ -33,6 +33,15 @@ namespace RetroCore.Debugger.Dap.Server.Transport
         private Thread? _acceptLoop;
         private volatile bool _running;
         private bool _disposed;
+
+        // Raised for each client whose connection has ended.
+        private event DapClientGoneHandler? ClientGone;
+
+        event DapClientGoneHandler? ITellsOfGoneClients.ClientGone
+        {
+            add => ClientGone += value;
+            remove => ClientGone -= value;
+        }
 
         /// <inheritdoc/>
         public bool IsRunning => _running;
@@ -104,6 +113,7 @@ namespace RetroCore.Debugger.Dap.Server.Transport
         {
             if (conn.Info.NoteDisconnected())
             {
+                ClientGone?.Invoke(conn);
                 ClientDisconnected?.Invoke(conn.Info, reason);
             }
         }

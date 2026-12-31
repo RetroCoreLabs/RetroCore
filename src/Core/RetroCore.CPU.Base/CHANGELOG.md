@@ -7,6 +7,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 ## [0.1.0] - Unreleased
 
 ### Added
+- `CpuOptions` (`CpuTiming`, `CpuJit`): one way to tell every CPU how to run. A CPU takes it as the last parameter
+  of its constructor; `CpuBase.Use` changes it while the CPU stands still. `CpuBase.RunsAs` tells what runs, and in
+  `Why` what was asked for and does not run. A missing JIT is no error; a way of counting clocks the CPU does not have is
+  one (`CpuTimings`, given to the constructor of `CpuBase`).
+- `RecentInstructions`: the list of the last 256 instructions is kept as straight pieces (first address, how many, how
+  long), so that generated code can write it too. `CopyRecentPcs` gives the same addresses as before.
+  `CpuBase.GeneratedCodeFits` and `IsObservedAtEachInstruction` tell a CPU with generated code whether it may run it.
+- `CpuBase.CanRunAhead` and `RunAhead`: many instructions in one call, for a CPU that can. `CpuBase.PrepareToRun` checks
+  the options at the start of a run.
+- `CpuBase.WatchersChanged`: called when breakpoints, watches or a trace come or go.
 - Break points on a physical address and for one program: `CpuBase.PhysicalFetchAddressMask`,
   `TryTranslateFetchForDebugger`, `DebuggerProgramKinds` and `TryGetDebuggerProgram`. A CPU with address translation
   overrides them. They are asked only while such a break point is set.

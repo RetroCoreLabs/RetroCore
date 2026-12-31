@@ -8,6 +8,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ### Added
 
+- The constructor takes `CpuOptions` as its last parameter, as every CPU does. The CPU counts its clocks from a table (`Normal`) and
+  has no JIT.
 - The debugger steps over BSR, LBSR, JSR and the software interrupts: the subroutine runs to its end.
 
 ### Initial port from `Emulated.HW\Motorola\CPU\MC6809`

@@ -41,17 +41,13 @@
 
             if (mode == AddressingMode.DataRegDirect)
             {
-#if CYCLE_ACCURATE
                 cpu.Cycles += 4;
-#endif
             }
             else
             {
                 // M68000 CLR does read-before-write; WriteEA doesn't add EA cycles
-#if CYCLE_ACCURATE
                 EACycles.Add(ref cpu, mode, reg, OperationSize.Byte);
                 cpu.Cycles += 8;
-#endif
             }
         }
 
@@ -70,16 +66,12 @@
 
             if (mode == AddressingMode.DataRegDirect)
             {
-#if CYCLE_ACCURATE
                 cpu.Cycles += 4;
-#endif
             }
             else
             {
-#if CYCLE_ACCURATE
                 EACycles.Add(ref cpu, mode, reg, OperationSize.Word);
                 cpu.Cycles += 8;
-#endif
             }
         }
 
@@ -98,15 +90,11 @@
 
             if (mode == AddressingMode.DataRegDirect)
             {
-#if CYCLE_ACCURATE
                 cpu.Cycles += 6;
-#endif
             }
             else
             {
-#if CYCLE_ACCURATE
                 EACycles.Add(ref cpu, mode, reg, OperationSize.Long);
                 cpu.Cycles += 12;
-#endif
             }
         }

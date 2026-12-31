@@ -40,9 +40,7 @@
 
             // Stub: no module call performed (matches Musashi behavior)
 
-#if CYCLE_ACCURATE
             cpu.Cycles += 60;
-#endif
         }
 
         /// <summary>
@@ -74,7 +72,5 @@
 
             // Stub: no module return performed (matches Musashi behavior)
 
-#if CYCLE_ACCURATE
             cpu.Cycles += 19;
-#endif
         }

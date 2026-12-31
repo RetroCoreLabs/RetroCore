@@ -42,9 +42,7 @@
             cpu.VFlag = 0;
             cpu.XFlag = cpu.CFlag = (int)(src << (9 - shift));
 
-#if CYCLE_ACCURATE
             cpu.Cycles += {{CYCLES}} + (shift << 1);
-#endif
         }
 
 // @SECTION: REGISTER_REG
@@ -64,15 +62,11 @@
                 cpu.NFlag = (int)(src >> ({{SIZEMAX}} - 8));
                 cpu.NotZFlag = (int)src;
                 cpu.VFlag = 0;
-#if CYCLE_ACCURATE
                 cpu.Cycles += {{CYCLES}};
-#endif
                 return;
             }
 
-#if CYCLE_ACCURATE
             cpu.Cycles += {{CYCLES}} + (count << 1);
-#endif
 
             if (count < {{SIZEMAX}})
             {
@@ -119,9 +113,7 @@
             AddressingMode mode = EADecoder.GetMode(opcode);
             int reg = EADecoder.GetRegister(opcode);
             uint ea = EAExecute.GetEffectiveAddress(ref cpu, mode, reg, OperationSize.Word);
-#if CYCLE_ACCURATE
             EACycles.Add(ref cpu, mode, reg, OperationSize.Word);
-#endif
             uint src = MemoryAccess.ReadWord(ref cpu, ea);
             uint res = src >> 1;
 
@@ -136,7 +128,5 @@
             cpu.VFlag = 0;
             cpu.XFlag = cpu.CFlag = (int)(src << 8);  // LSB to bit 8
 
-#if CYCLE_ACCURATE
             cpu.Cycles += {{CYCLES}};
-#endif
         }

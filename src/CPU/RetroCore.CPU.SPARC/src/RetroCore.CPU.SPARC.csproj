@@ -1,18 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <!-- FastMode toggle: default=true (fast), false=cycle-accurate -->
   <PropertyGroup>
-    <FastMode Condition="'$(FastMode)' == ''">true</FastMode>
-  </PropertyGroup>
-  <PropertyGroup Condition="'$(FastMode)' != 'true'">
-    <DefineConstants>$(DefineConstants);CYCLE_ACCURATE</DefineConstants>
     <PackageId>RetroCore.CPU.SPARC</PackageId>
     <Description>SPARC CPU emulator for the RetroCoreLabs emulation ecosystem</Description>
-  </PropertyGroup>
-  <PropertyGroup Condition="'$(FastMode)' == 'true'">
-    <PackageId>RetroCore.CPU.SPARC.Fast</PackageId>
-    <Description>SPARC CPU emulator (fast mode, no cycle counting)</Description>
-  </PropertyGroup>
-  <PropertyGroup>
     <RootNamespace>RetroCore.CPU.SPARC</RootNamespace>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <PackageReadmeFile>README.md</PackageReadmeFile>
@@ -29,7 +18,7 @@
     <ProjectReference Include="..\..\..\Core\RetroCore.Common\src\RetroCore.Common.csproj" />
     <ProjectReference Include="..\..\..\Core\RetroCore.CPU.Base\src\RetroCore.CPU.Base.csproj" />
     <!-- The assembler and the code memory of the generated code (SparcJit). -->
-    <ProjectReference Include="..\..\RetroCore.CPU.Jit\src\RetroCore.CPU.Jit.csproj" />
+    <ProjectReference Include="..\..\RetroCore.NativeCode\src\RetroCore.NativeCode.csproj" />
     <ProjectReference Include="..\..\..\Debugger\RetroCore.Debugger.Abstractions\src\RetroCore.Debugger.Abstractions.csproj" />
     <!-- Option-E MMU plug-in: SPARCCpu.State.PhysicalBus is typed against the concrete
          SystemBus so SystemBus.ReadPhysical*/WritePhysical* inline on the hot path. -->

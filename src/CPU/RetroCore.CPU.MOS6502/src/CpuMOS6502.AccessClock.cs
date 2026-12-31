@@ -29,6 +29,9 @@ namespace RetroCore.CPU.MOS6502
         // The clocks of this instruction that have been reported.
         private int _clocksReported;
 
+        /// <inheritdoc/>
+        protected override bool HasAccessClock => _busClock != null || _accessClock != null;
+
         /// <summary>
         /// Makes the CPU report its clocks before each access to data and at the end of each instruction.
         /// </summary>

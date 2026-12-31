@@ -93,8 +93,9 @@ Two parallel paths, both fully gated when off:
 
 ### Generated code
 
-`JitEnabled` lets the CPU run its instructions as x86-64 code it makes itself, on x86-64 Windows and
-Linux. A machine that uses it calls `RunGenerated(most)` before each `ExecuteOne()`; it runs as many
+`CpuOptions.Jit` lets the CPU run its instructions as x86-64 code it makes itself, on x86-64 Windows and
+Linux. Automatic means on for Linux and off for Windows, where it has not been tried yet. A machine that
+uses it calls `RunAhead(most)` before each `ExecuteOne()`; it runs as many
 instructions as there is code for and gives their number, or 0 when the next one is for
 `ExecuteOne()`. The program cannot see the difference: registers, windows, traps, memory and clocks
 are the same after every instruction.
@@ -102,7 +103,8 @@ are the same after every instruction.
 - **What it needs.** A Version 7 or 8 CPU with eight register windows that charges one clock per
   instruction, and a machine that gives it windows on its caches (`CpuState.FetchWindow`,
   `CpuState.DataWindow`), as the SuperSPARC machines do. Anywhere else, and on a computer that gives
-  no memory for code, `JitEnabled` stays false and nothing changes.
+  no memory for code, the CPU runs without it, and `RunsAs.Why` says so. The machine calls `Use` after it
+  has given the windows.
 - **What is translated.** 32-byte blocks of eight instructions, after they have run a few times:
   arithmetic but SUBXcc, tagged and MULScc; logic; shifts; UMUL and SMUL; SETHI; RDY and WRY; SAVE and
   RESTORE; the integer branches, CALL and JMPL with their delay slots; and the integer loads and
@@ -114,16 +116,19 @@ are the same after every instruction.
 - **Changed code.** Generated code goes to a block only while the fetch window holds it, and the
   eight words are compared each time the window opens on it. A new page table, a store to an
   instruction, or another process at the same addresses all close the window.
-- **Debugging.** With a breakpoint, a register or memory watch, a trace, or a client that asks for the
-  recent addresses, every instruction goes through `ExecuteOne()` from the next one on. Calls and
-  returns are reported to the debugger's call stack in both ways.
+- **Debugging.** With a breakpoint, a register or memory watch, or a trace, every instruction goes
+  through `ExecuteOne()` from the next one on. A client that only looks on leaves generated code
+  running: the code then notes the instructions it runs, so the list of the last 256 is the same as
+  without it. When a client connects or leaves, all generated code is made again, so nothing is paid
+  while there is none. A client that connects while the program runs finds the list starting up to
+  4096 instructions later. Calls and returns are reported to the debugger's call stack in both ways.
 - **At the end of a block.** When the window does not hold the next block, the machine's memory path is
   asked once whether its instruction cache holds it (`ISparcMemoryPath.TryOpenFetchWindow`), and
   generated code goes on. What the cache cannot answer by itself is fetched by `ExecuteOne()`, over the
   bus. One call runs at most 4096 instructions.
 
 `SparcBlockTranslator` makes the code, `SparcJit` keeps it; the assembler and the code memory are
-those of `RetroCore.CPU.Jit`, which the RISC-V CPU uses too.
+those of `RetroCore.NativeCode`, which the RISC-V CPU uses too.
 
 ### Pattern B NuGet Package
 Standalone library that builds on the lean RetroCore `CpuBase`. Uses
@@ -243,6 +248,10 @@ using RetroCore.CPU.SPARC;
 ISystemBus bus = /* your memory implementation */;
 var cpu = new SPARCCpu(bus, CpuLevel.CY7C601);
 cpu.Reset();
+
+// Generated code: automatic unless the options say otherwise (RetroCore.CPU.Base)
+cpu.Use(new CpuOptions { Jit = CpuJit.Off });
+CpuRunsAs now = cpu.RunsAs;      // the timing, the state of the JIT, and why it is off if it was asked for
 
 // Execute instructions
 cpu.ExecuteOne();

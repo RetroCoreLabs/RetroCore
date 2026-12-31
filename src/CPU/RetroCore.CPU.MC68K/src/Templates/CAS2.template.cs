@@ -89,9 +89,7 @@
                 RegisterAccess.WriteD(ref cpu, dc2, dest2, OperationSize.Word);
             }
 
-#if CYCLE_ACCURATE
             cpu.Cycles += 12;
-#endif
         }
 
         [Opcode(Mask = 0xFFFF, Match = 0x0EFC, Mnemonic = "CAS2", Cpu = CpuLevel.M68020, BaseCycles = 12)]
@@ -145,7 +143,5 @@
                 RegisterAccess.WriteD(ref cpu, dc2, dest2, OperationSize.Long);
             }
 
-#if CYCLE_ACCURATE
             cpu.Cycles += 12;
-#endif
         }

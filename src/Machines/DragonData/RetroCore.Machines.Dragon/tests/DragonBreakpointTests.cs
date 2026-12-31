@@ -45,6 +45,22 @@ namespace RetroCore.Machines.Dragon.Tests
             DataBreakpointFormsCheck.Run(machine, machine.Cpu, AccessLoop.For6809(Program, Program + 0x100, 0xFF00, 0x00));
         }
 
+        [Test]
+        public void WhileItWaits_TheChipsGoOn() => WholeMachineStopsCheck.WaitingIsNotHeld(new Dragon32Machine(), Program, 0x1A, 0x50, 0x3C, 0xFF);
+
+        [TestCase(false)]
+        [TestCase(true)]
+        public void ABreakpoint_StopsTheWholeMachine(bool is64)
+        {
+            MachineBase machine = is64 ? new Dragon64Machine() : new Dragon32Machine();
+            WholeMachineStopsCheck.Run(machine, machine.Cpu, AccessLoop.For6809(Program, Program + 0x100, 0xFF00, 0x00));
+        }
+
+        [TestCase(false)]
+        [TestCase(true)]
+        public void AfterABreakpoint_NothingIsLost(bool is64)
+            => WholeMachineStopsCheck.LosesNothing(() => is64 ? new Dragon64Machine() : new Dragon32Machine(), AccessLoop.For6809(Program, Program + 0x100, 0xFF00, 0x00));
+
         private static void Check(MachineBase machine, CpuMC6809 cpu)
         {
             for (int i = 0; i < Code.Length; i++) machine.Bus.WriteMemory((uint)(Program + i), Code[i]);

@@ -5,6 +5,7 @@
 // RetroCore -- Emulating yesterday's technology with today's code
 //
 
+using RetroCore.CPU.Base;
 using NUnit.Framework;
 using RetroCore.CPU.RiscV;
 using RetroCore.Testing;
@@ -28,11 +29,20 @@ public sealed class RiscVBoundBreakpointTests
     private const uint AllOfSupervisor = 0xCF;   // V R W X A D
     private const ulong Sv39 = 8ul << 60;
 
-    [Test]
-    public void ABreakpoint_CanBeOnAPhysicalAddress_AndUnderOneRootTable()
+    /// <summary>
+    /// The stops, with the hart's own routines and with generated code.
+    /// </summary>
+    /// <param name="jit">
+    /// Whether generated code is on.
+    /// </param>
+    [TestCase(false)]
+    [TestCase(true)]
+    public void ABreakpoint_CanBeOnAPhysicalAddress_AndUnderOneRootTable(bool jit)
     {
         RiscV64Xv6Machine machine = new RiscV64Xv6Machine();
         CpuRiscV cpu = machine.RiscVCpu;
+        cpu.Use(new CpuOptions { Jit = jit ? CpuJit.On : CpuJit.Off });
+        cpu.JitThreshold = 1;
         for (uint root = Root; root <= OtherRoot; root += OtherRoot - Root)
         {
             machine.Bus.WriteMemory32(root + 8, ((Memory >> 12) << 10) | AllOfSupervisor);

@@ -7,6 +7,7 @@
 
 using System;
 using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 using RetroCore.Abstractions.Bus;
 using RetroCore.Abstractions.Cpu;
 
@@ -113,6 +114,9 @@ namespace RetroCore.Chips.Sun
         // bit, and is stale as soon as _tlbGeneration moves, which every TLB change does.
         private readonly HitMemoEntry[] _hitMemo = new HitMemoEntry[HitMemoEntries];
         private uint _tlbGeneration = 1;
+        // Goes with _pageMemo: moves with every change of the TLB and of the PCR.
+        private uint _pageMemoGeneration = 1;
+        private uint _processorControl;
 
         // The whole result of a translation the TLB answered, by kind of access and page (see
         // TranslateAndRemember). Host-side only, like the search memo above and stale with it.
@@ -144,7 +148,15 @@ namespace RetroCore.Chips.Sun
         /// <summary>
         /// Processor Control Register, writable bits only (Figure 4.10); IMPL and VER are added on read.
         /// </summary>
-        public uint ProcessorControl;
+        public uint ProcessorControl
+        {
+            get => _processorControl;
+            set
+            {
+                _processorControl = value;
+                PageMemoIsStale();
+            }
+        }
 
         /// <summary>
         /// Context Table Pointer Register, bits 22:4 (Figure 4.11).
@@ -573,26 +585,66 @@ namespace RetroCore.Chips.Sun
             uint virtualAddr, AccessKind kind, int sideChannel,
             out uint physicalAddr, out int space, out TranslationFault fault)
         {
+            fault = TranslationFault.None;
+            return TryTranslateAgain(virtualAddr, kind, sideChannel, out physicalAddr, out space)
+                || TranslateAndRemember(virtualAddr, kind, sideChannel, out physicalAddr, out space, out fault);
+        }
+
+        /// <summary>
+        /// The whole of <see cref="Translate"/> for an access to a page that the TLB answered before and that nothing has
+        /// changed since: the same address, records and instruction translation buffer.
+        /// </summary>
+        /// <remarks>
+        /// Apart from <see cref="Translate"/> so that a caller can keep the results in registers: they then never go
+        /// through the memory the longer way needs them in.
+        /// </remarks>
+        /// <param name="virtualAddr">
+        /// The virtual address.
+        /// </param>
+        /// <param name="kind">
+        /// Fetch, read or write.
+        /// </param>
+        /// <param name="sideChannel">
+        /// The ASI.
+        /// </param>
+        /// <param name="physicalAddr">
+        /// The physical address.
+        /// </param>
+        /// <param name="space">
+        /// The bus space.
+        /// </param>
+        /// <returns>
+        /// False, with nothing changed that <see cref="Translate"/> does not set again, when the page has to be looked up.
+        /// </returns>
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public bool TryTranslateAgain(uint virtualAddr, AccessKind kind, int sideChannel, out uint physicalAddr, out int space)
+        {
             _lastVa = virtualAddr;
             _lastKind = kind;
             _lastAsi = sideChannel;
-            ref PageMemoEntry memo = ref _pageMemo[(((int)kind & 3) << PageMemoIndexBits) | (int)((virtualAddr >> 12) & (PageMemoPages - 1))];
-            if (memo.Key == PageMemoKey(virtualAddr, sideChannel)
-                && memo.Generation == _tlbGeneration
-                && memo.ProcessorControl == ProcessorControl)
+            ref PageMemoEntry memo = ref PageMemoOf(virtualAddr, kind);
+            if (memo.Key != PageMemoKey(virtualAddr, sideChannel) || memo.Generation != _pageMemoGeneration)
             {
-                if (kind == AccessKind.InstructionFetch)
-                {
-                    _itbr = memo.Entry;
-                }
-                physicalAddr = memo.PhysicalPage | (virtualAddr & 0xFFFu);
-                space = memo.Space;
-                fault = TranslationFault.None;
-                RecordRequest(kind, physicalAddr, memo.RequestInfo);
-                return true;
+                physicalAddr = 0;
+                space = 0;
+                return false;
             }
-            return TranslateAndRemember(virtualAddr, kind, sideChannel, ref memo, out physicalAddr, out space, out fault);
+            if (kind == AccessKind.InstructionFetch)
+            {
+                _itbr = memo.Entry;
+            }
+            physicalAddr = memo.PhysicalPage | (virtualAddr & 0xFFFu);
+            space = memo.Space;
+            RecordRequest(kind, physicalAddr, memo.RequestInfo);
+            return true;
         }
+
+        // The place of a page in the page memo. Two bits of the kind and the bits of the page are the whole index, and
+        // the array has a place for each of their values.
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private ref PageMemoEntry PageMemoOf(uint virtualAddr, AccessKind kind)
+            => ref Unsafe.Add(ref MemoryMarshal.GetArrayDataReference(_pageMemo),
+                (((int)kind & 3) << PageMemoIndexBits) | (int)((virtualAddr >> 12) & (PageMemoPages - 1)));
 
         // The key of a page in the page memo: the page, the context and the ASI, which picks the
         // supervisor bit and the access type. The context is six bits (Figure 4.12) and so is the
@@ -607,7 +659,7 @@ namespace RetroCore.Chips.Sun
         // not, so that the walk's own effects are never skipped.
         [MethodImpl(MethodImplOptions.NoInlining)]
         private bool TranslateAndRemember(
-            uint virtualAddr, AccessKind kind, int sideChannel, ref PageMemoEntry memo,
+            uint virtualAddr, AccessKind kind, int sideChannel,
             out uint physicalAddr, out int space, out TranslationFault fault)
         {
             _walked = false;
@@ -633,9 +685,9 @@ namespace RetroCore.Chips.Sun
             }
             if (ok && _translatedPteKnown && !_walked)
             {
+                ref PageMemoEntry memo = ref PageMemoOf(virtualAddr, kind);
                 memo.Key = PageMemoKey(virtualAddr, sideChannel);
-                memo.Generation = _tlbGeneration;
-                memo.ProcessorControl = ProcessorControl;
+                memo.Generation = _pageMemoGeneration;
                 memo.PhysicalPage = physicalAddr & ~0xFFFu;
                 memo.Space = space;
                 memo.RequestInfo = info;
@@ -1579,8 +1631,18 @@ namespace RetroCore.Chips.Sun
             {
                 // After 2^32 changes an old memo could carry the new generation; start clean.
                 Array.Clear(_hitMemo, 0, _hitMemo.Length);
-                Array.Clear(_pageMemo, 0, _pageMemo.Length);
                 _tlbGeneration = 1;
+            }
+            PageMemoIsStale();
+        }
+
+        // A change of a TLB entry or of the PCR: no remembered page counts any more.
+        private void PageMemoIsStale()
+        {
+            if (++_pageMemoGeneration == 0)
+            {
+                Array.Clear(_pageMemo, 0, _pageMemo.Length);
+                _pageMemoGeneration = 1;
             }
         }
 
@@ -1649,7 +1711,7 @@ namespace RetroCore.Chips.Sun
             if (kind == AccessKind.InstructionFetch)
             {
                 _fetchCount++;
-                ref RequestRecord e = ref _requests[(int)(_fetchCount & (RequestRecordCount - 1))];
+                ref RequestRecord e = ref CurrentRequest();
                 e.FetchAddress = physicalAddr;
                 e.FetchInfo = info;
                 e.ProcessorControl = ProcessorControl;
@@ -1659,6 +1721,11 @@ namespace RetroCore.Chips.Sun
             }
             AddData(physicalAddr, kind, info);
         }
+
+        // The entry of the instruction now executing; the array has RequestRecordCount of them.
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private ref RequestRecord CurrentRequest()
+            => ref Unsafe.Add(ref MemoryMarshal.GetArrayDataReference(_requests), (int)(_fetchCount & (RequestRecordCount - 1)));
 
         // What the request record keeps of the access TranslateCore just made.
         private int RequestInfo(int asi, bool translated)
@@ -1674,7 +1741,7 @@ namespace RetroCore.Chips.Sun
         /// </summary>
         private void AddData(uint physicalAddr, AccessKind kind, int info)
         {
-            ref RequestRecord e = ref _requests[(int)(_fetchCount & (RequestRecordCount - 1))];
+            ref RequestRecord e = ref CurrentRequest();
             if (e.DataAccesses == 0)
             {
                 e.DataAddress = physicalAddr;
@@ -1855,7 +1922,6 @@ namespace RetroCore.Chips.Sun
         {
             public uint Key;
             public uint Generation;
-            public uint ProcessorControl;
             public uint PhysicalPage;
             public int Space;
             public int RequestInfo;

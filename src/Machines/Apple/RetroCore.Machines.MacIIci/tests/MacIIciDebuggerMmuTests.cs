@@ -9,6 +9,7 @@ using NUnit.Framework;
 using RetroCore.Abstractions.Bus;
 using RetroCore.Abstractions.Cpu;
 using RetroCore.CPU.MC68K;
+using RetroCore.Machines.Base;
 using RetroCore.Testing;
 
 namespace RetroCore.Machines.MacIIci.Tests
@@ -185,11 +186,29 @@ namespace RetroCore.Machines.MacIIci.Tests
         [Test]
         public void ATranslationTheCpuKeeps_IsTheOneShown()
         {
-            _cpu.ExecuteOneSafe();
+            // A read of data: the 68030 keeps the translations of data and of instructions apart.
+            MemoryAccess.ReadWord(ref _cpu.State, Logical);
             _machine.Bus.WriteMemory32(TableB + (Logical / PageSize * 4), Logical | PageDescriptor);
 
             Assert.That(MemoryAccess.ReadWord(ref _cpu.State, Logical), Is.EqualTo((ushort)0x4EB9), "the program");
             Assert.That(_cpu.ReadByteForDebugger(Logical), Is.EqualTo((byte)0x4E), "the window");
+        }
+
+        [Test]
+        public void ABreakpoint_StopsTheWholeMachine()
+        {
+            MachineBase machine = Ready();
+            WholeMachineStopsCheck.Run(machine, machine.Cpu, AccessLoop.For68000(Logical, Logical + 0x100), address => address - Logical + Physical);
+        }
+
+        [Test]
+        public void AfterABreakpoint_NothingIsLost()
+            => WholeMachineStopsCheck.LosesNothing(() => Ready(), AccessLoop.For68000(Logical, Logical + 0x100), address => address - Logical + Physical);
+
+        private MacIIciMachine Ready()
+        {
+            SetUp();
+            return _machine;
         }
     }
 }

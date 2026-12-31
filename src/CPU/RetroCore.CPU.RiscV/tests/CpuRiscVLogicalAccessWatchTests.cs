@@ -64,7 +64,7 @@ public sealed class CpuRiscVLogicalAccessWatchTests
     {
         _bus.WriteMemory32(Code, instruction);
         _cpu.State.PC = Code;
-        _cpu.ExecuteBlock(100);
+        _cpu.RunAhead(100);
         return _notes.Take();
     }
 

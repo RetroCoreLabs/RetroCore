@@ -101,7 +101,7 @@ namespace RetroCore.CPU.RiscV
         public byte NoMemory;
 
         /// <summary>
-        /// Set by every load, store and fetch that is not to RAM. <see cref="CpuRiscV.ExecuteBlock"/> clears it
+        /// Set by every load, store and fetch that is not to RAM. <see cref="CpuRiscV.RunAhead"/> clears it
         /// before a run and ends the run after an instruction that set it, since a device reached that way
         /// may have changed something the run depends on (an interrupt line, a reset, power).
         /// </summary>
@@ -145,7 +145,7 @@ namespace RetroCore.CPU.RiscV
         /// The host address of the first byte of the 4 KiB guest page a generated block was
         /// entered in, while it runs and that page lies wholly in the RAM array; else 0. A block
         /// another block jumps into in the same page compares its guest bytes there
-        /// (RetroCore.CPU.Jit.X64Block.ChainEntry).
+        /// (RetroCore.NativeCode.X64Block.ChainEntry).
         /// </summary>
         public nint JitPage;
 
@@ -170,7 +170,7 @@ namespace RetroCore.CPU.RiscV
         /// <summary>
         /// Set to 1 by generated code that left after an sstatus write which turned SIE on or
         /// changed a bit of the block's mode word: the hart's loop between blocks then stops, so
-        /// ExecuteBlock looks at the interrupts and the mode again before the next instruction.
+        /// RunAhead looks at the interrupts and the mode again before the next instruction.
         /// The loop clears it.
         /// </summary>
         public byte JitRecheck;
@@ -184,9 +184,17 @@ namespace RetroCore.CPU.RiscV
         public int JitExitSite;
 
         /// <summary>
-        /// Not 0 while the CPU is stopped for the debugger (CpuBase.StopMode is not NONE): then
-        /// generated code makes no jump into another block, as the hart's own loop between
-        /// blocks makes no further call.
+        /// How many instructions generated code noted for the debugger's list of the last ones and then did not run,
+        /// because it left in the middle of a segment. The CPU sets it to 0 before each call.
+        /// </summary>
+        public int JitNotRun;
+
+        /// <summary>
+        /// Not 0 while generated code must not run: the CPU is stopped for the debugger, somebody
+        /// watches its instructions, its data or the bus, or a debugger client has come or gone and the code has to be
+        /// made anew. Any thread may set it. Generated code
+        /// reads it where one block goes on into another and at the start of each loop in a block,
+        /// and leaves; the hart reads it before each call.
         /// </summary>
         public byte JitStop;
 

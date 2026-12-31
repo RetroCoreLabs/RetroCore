@@ -36,9 +36,7 @@
             RegisterAccess.WriteA(ref cpu, ax, RegisterAccess.ReadA(ref cpu, ax) + 16);
             RegisterAccess.WriteA(ref cpu, ay, RegisterAccess.ReadA(ref cpu, ay) + 16);
 
-#if CYCLE_ACCURATE
             cpu.Cycles += 4;
-#endif
         }
 
         // ================================================================
@@ -69,9 +67,7 @@
             }
             // No-op in emulation — no cache to invalidate
 
-#if CYCLE_ACCURATE
             cpu.Cycles += 4;
-#endif
         }
 
         [Opcode(Mask = 0xFF20, Match = 0xF420, Mnemonic = "CPUSH", Cpu = CpuLevel.M68040, BaseCycles = 4)]
@@ -84,7 +80,5 @@
             }
             // No-op in emulation — no cache to push
 
-#if CYCLE_ACCURATE
             cpu.Cycles += 4;
-#endif
         }

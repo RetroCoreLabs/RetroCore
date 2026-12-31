@@ -35,9 +35,7 @@
             RegisterAccess.WriteD(ref cpu, rx, RegisterAccess.ReadD(ref cpu, ry), OperationSize.Long);
             RegisterAccess.WriteD(ref cpu, ry, tmp, OperationSize.Long);
 
-#if CYCLE_ACCURATE
             cpu.Cycles += 6;
-#endif
         }
 
         [Opcode(Mask = 0xF1F8, Match = 0xC148, Mnemonic = "EXG", Cpu = CpuLevel.M68000, BaseCycles = 6)]
@@ -50,9 +48,7 @@
             RegisterAccess.WriteA(ref cpu, rx, RegisterAccess.ReadA(ref cpu, ry));
             RegisterAccess.WriteA(ref cpu, ry, tmp);
 
-#if CYCLE_ACCURATE
             cpu.Cycles += 6;
-#endif
         }
 
         [Opcode(Mask = 0xF1F8, Match = 0xC188, Mnemonic = "EXG", Cpu = CpuLevel.M68000, BaseCycles = 6)]
@@ -65,7 +61,5 @@
             RegisterAccess.WriteD(ref cpu, rx, RegisterAccess.ReadA(ref cpu, ry), OperationSize.Long);
             RegisterAccess.WriteA(ref cpu, ry, tmp);
 
-#if CYCLE_ACCURATE
             cpu.Cycles += 6;
-#endif
         }

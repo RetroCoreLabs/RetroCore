@@ -9,6 +9,7 @@ using NUnit.Framework;
 using RetroCore.Chips.Sun;
 using RetroCore.Machines.Sun3.Mmu;
 using RetroCore.Machines.Sun3.Tests.Fixtures;
+using RetroCore.Machines.Base;
 using RetroCore.Testing;
 
 namespace RetroCore.Machines.Sun3.Tests
@@ -58,6 +59,27 @@ namespace RetroCore.Machines.Sun3.Tests
             machine.MmuChip.WritePte(Logical, (uint)(Sun3PteBits.Valid | Sun3PteBits.Write) | Frame);
             machine.EnableRegister.WriteByte(0x4000_0000, Sun3EnableRegister.ENA_NOTBOOT);
             BusSeesEveryAccessCheck.Run(machine, machine.M68K, Logical, Frame * PageSize);
+        }
+
+        [Test]
+        public void ABreakpoint_StopsTheWholeMachine()
+        {
+            MachineBase machine = Ready();
+            WholeMachineStopsCheck.Run(machine, machine.Cpu, AccessLoop.For68000(Logical, Logical + 0x100), address => address - Logical + (Frame * PageSize));
+        }
+
+        [Test]
+        public void AfterABreakpoint_NothingIsLost()
+            => WholeMachineStopsCheck.LosesNothing(() => Ready(), AccessLoop.For68000(Logical, Logical + 0x100), address => address - Logical + (Frame * PageSize));
+
+        private static Sun3Machine Ready()
+        {
+            Sun3Machine machine = Sun3TestFixtureFactory.Create("60");
+            machine.MmuChip.WriteSegmap(Logical, 1);
+            machine.MmuChip.WritePte(Logical, (uint)(Sun3PteBits.Valid | Sun3PteBits.Write) | Frame);
+            machine.EnableRegister.WriteByte(0x4000_0000, Sun3EnableRegister.ENA_NOTBOOT);
+            machine.M68K.State.SSP = Logical + PageSize;
+            return machine;
         }
     }
 }

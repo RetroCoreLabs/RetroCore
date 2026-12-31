@@ -101,7 +101,8 @@ namespace RetroCore.SystemBus
             {
                 what = space + " " + what;
             }
-            return BusActivityKinds.NameOf(sample.Kind) + " " + what + " = 0x" + sample.Value.ToString("X2", CultureInfo.InvariantCulture);
+            string who = sample.Chip > 0 ? NameOfChip(_bus, sample.Chip) + " " : string.Empty;
+            return who + BusActivityKinds.NameOf(sample.Kind) + " " + what + " = 0x" + sample.Value.ToString("X2", CultureInfo.InvariantCulture);
         }
 
         /// <inheritdoc/>
@@ -158,8 +159,28 @@ namespace RetroCore.SystemBus
                 BusActivityKind kind = KindOf(e.AccessType);
                 if (kind == BusActivityKind.None) continue;
                 map.Record(e.Address, kind);
-                recent?.Add(new BusActivitySample(e.Address, kind, e.Value, e.Space));
+                // The picture shows a chip's accesses as DMA; the list names the chip and says what it did.
+                if (e.Chip > 0) kind = KindOf(e.AccessType & ~MemoryAccessType.DMA);
+                recent?.Add(new BusActivitySample(e.Address, kind, e.Value, e.Space, e.Chip));
             }
+        }
+
+        /// <summary>
+        /// The name of a chip that uses a bus by itself.
+        /// </summary>
+        /// <param name="bus">
+        /// The bus.
+        /// </param>
+        /// <param name="chip">
+        /// Its number, 1 or more.
+        /// </param>
+        /// <returns>
+        /// The name, or "chip N" when the bus has none by that number.
+        /// </returns>
+        internal static string NameOfChip(ISystemBus bus, int chip)
+        {
+            System.Collections.Generic.IReadOnlyList<string> names = bus.ChipsOnBus;
+            return chip <= names.Count ? names[chip - 1] : "chip " + chip.ToString(CultureInfo.InvariantCulture);
         }
 
         /// <summary>

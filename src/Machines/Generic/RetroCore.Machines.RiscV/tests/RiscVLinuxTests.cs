@@ -7,6 +7,7 @@
 
 using System.IO;
 using System.Text;
+using RetroCore.CPU.Base;
 using RetroCore.Abstractions.Input;
 using RetroCore.CPU.RiscV;
 using RetroCore.Machines.RiscV;
@@ -334,7 +335,7 @@ public class RiscVLinuxTests
         RiscV64LinuxMachine machine = new RiscV64LinuxMachine();
         if (_jit)
         {
-            machine.RiscVCpu.JitEnabled = true;
+            machine.RiscVCpu.Use(new CpuOptions { Jit = CpuJit.On });
             machine.RiscVCpu.JitThreshold = 1;
         }
         return machine;

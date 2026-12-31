@@ -30,6 +30,17 @@ namespace RetroCore.Machines.CPM80.Tests
             DataBreakpointFormsCheck.Run(machine, machine.Cpu, AccessLoop.For8080(0x1000, 0x1100));
         }
 
+        [Test]
+        public void ABreakpoint_StopsTheWholeMachine()
+        {
+            MachineBase machine = new CPM80Machine();
+            WholeMachineStopsCheck.Run(machine, machine.Cpu, AccessLoop.For8080(0x1000, 0x1100, port: 0xAA), null, "io:0xAA");
+        }
+
+        [Test]
+        public void AfterABreakpoint_NothingIsLost()
+            => WholeMachineStopsCheck.LosesNothing(() => new CPM80Machine(), AccessLoop.For8080(0x1000, 0x1100, port: 0xAA), null, "io:0xAA");
+
         /// <summary>
         /// The machine does the work of the BDOS itself when the CPU comes to 0005h. A breakpoint there stops in front of
         /// the call, and the call is done once when the CPU goes on.

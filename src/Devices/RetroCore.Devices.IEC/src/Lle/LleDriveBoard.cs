@@ -112,6 +112,13 @@ namespace RetroCore.Devices.IEC.Lle
         /// </summary>
         protected int DeviceJumperValue => DeviceNumber - _lowestDeviceNumber;
 
+        /// <summary>
+        /// Gets or sets the question whether the debugger holds the computer too, or null for a computer that never
+        /// holds its drives. The clocks that still come then are the rest of the instruction the computer stopped in:
+        /// the drive runs them when it goes on, or it would be behind after every stop.
+        /// </summary>
+        public Func<bool>? IsComputerHeld { get; set; }
+
         // ── Public methods ──
 
         /// <summary>Pulls a device number into the range a board's jumpers can encode.</summary>
@@ -152,9 +159,9 @@ namespace RetroCore.Devices.IEC.Lle
         /// </remarks>
         public override void Tick()
         {
-            // A drive the debugger has stopped stands still: it earns no time either, or it would catch
-            // up afterwards.
-            if (IsHeldByDebugger)
+            // A drive the debugger has stopped alone, while the computer goes on, earns no time: it would catch up
+            // afterwards.
+            if (IsHeldByDebugger && IsComputerHeld?.Invoke() != true)
             {
                 return;
             }

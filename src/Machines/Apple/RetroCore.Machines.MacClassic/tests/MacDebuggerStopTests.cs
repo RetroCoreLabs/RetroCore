@@ -6,6 +6,7 @@
 //
 
 using NUnit.Framework;
+using RetroCore.Machines.Base;
 using RetroCore.Testing;
 
 namespace RetroCore.Machines.MacClassic.Tests
@@ -52,6 +53,25 @@ namespace RetroCore.Machines.MacClassic.Tests
         {
             LogicalDataBreakpointCheck.StopsAtTheProgramsAddress(_machine, _machine.Cpu68000, LogicalAccessProgram.For68000(Program, 0x5000));
             DataBreakpointFormsCheck.Run(_machine, _machine.Cpu68000, AccessLoop.For68000(Program, 0x5000, 0xEFEDFE, 0xFF));
+        }
+
+        [Test]
+        public void ABreakpoint_StopsTheWholeMachine()
+        {
+            MachineBase machine = Ready();
+            WholeMachineStopsCheck.Run(machine, machine.Cpu, AccessLoop.For68000(Program, 0x5000, 0xEFEDFE, 0xFF));
+        }
+
+        [Test]
+        public void AfterABreakpoint_NothingIsLost()
+            => WholeMachineStopsCheck.LosesNothing(() => Ready(), AccessLoop.For68000(Program, 0x5000, 0xEFEDFE, 0xFF));
+
+        private static MacClassicMachine Ready()
+        {
+            MacClassicMachine machine = new MacClassicMachine("Plus", MacFloppyMode.EmulatedChip);
+            machine.Cpu68000.State.SSP = 0x8000;
+            machine.Cpu68000.State.InterruptMask = 7;
+            return machine;
         }
     }
 }

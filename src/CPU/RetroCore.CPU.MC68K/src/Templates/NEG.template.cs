@@ -34,9 +34,7 @@
 
                 FlagHelpers.SetFlagsNeg(ref cpu, src, res, size);
                 RegisterAccess.WriteD(ref cpu, eaReg, res, size);
-#if CYCLE_ACCURATE
                 cpu.Cycles += (size == OperationSize.Long) ? 6 : 4;
-#endif
             }
             else
             {
@@ -45,9 +43,7 @@
 
                 FlagHelpers.SetFlagsNeg(ref cpu, src, res, size);
                 EAExecute.WriteToAddr(ref cpu, addr, res & mask, size);
-#if CYCLE_ACCURATE
                 cpu.Cycles += (size == OperationSize.Long) ? 12 : 8;
-#endif
             }
         }
 
@@ -97,9 +93,7 @@
                 uint masked = res & mask;
                 cpu.NotZFlag |= (int)masked;
                 RegisterAccess.WriteD(ref cpu, eaReg, masked, size);
-#if CYCLE_ACCURATE
                 cpu.Cycles += (size == OperationSize.Long) ? 6 : 4;
-#endif
             }
             else
             {
@@ -126,8 +120,6 @@
                 uint masked = res & mask;
                 cpu.NotZFlag |= (int)masked;
                 MemoryAccess.WriteSized(ref cpu, addr, masked, size);
-#if CYCLE_ACCURATE
                 cpu.Cycles += (size == OperationSize.Long) ? 12 : 8;
-#endif
             }
         }

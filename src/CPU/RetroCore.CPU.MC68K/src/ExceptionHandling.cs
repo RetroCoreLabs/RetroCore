@@ -86,6 +86,7 @@ namespace RetroCore.CPU.MC68K
             return vector == TrapVector.DivideByZero ||
                    vector == TrapVector.ChkInstruction ||
                    vector == TrapVector.TrapVInstruction ||
+                   vector == TrapVector.MmuConfiguration ||
                    vector == TrapVector.Trace;
         }
 

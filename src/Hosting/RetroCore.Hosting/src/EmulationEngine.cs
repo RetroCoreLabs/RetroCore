@@ -2392,12 +2392,9 @@ namespace RetroCore.Hosting
             }
             else if (deltaInstructions > 0 && machine != null)
             {
-                // A CPU that reports one tick per INSTRUCTION — the whole 68K family in its fast
-                // build, where cycle counting is compiled out. Instructions per second is a real
+                // A CPU that counts instructions and no cycles. Instructions per second is a real
                 // measurement; the machine supplies the only missing piece, what an instruction
-                // costs in clock cycles. Reporting zero instead, as this used to, told every
-                // Macintosh, Atari ST and Sun-3 owner their machine had no speed at all while it
-                // was running perfectly well.
+                // costs in clock cycles.
                 double cyclesPerInstruction = machine.CpuCyclesPerInstruction;
                 if (cyclesPerInstruction <= 0.0) cyclesPerInstruction = 1.0;
                 _measuredClockHz = deltaInstructions / elapsedSeconds * cyclesPerInstruction;

@@ -32,9 +32,5 @@ internal static partial class Instructions
         cpu.PC = cpu.NPC;
         cpu.NPC = target;
         cpu.Owner?.ReportCall(callerPc, target);
-
-#if CYCLE_ACCURATE
-        cpu.Cycles += 1;
-#endif
     }
 }

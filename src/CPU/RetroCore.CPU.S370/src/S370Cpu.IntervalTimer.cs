@@ -332,6 +332,6 @@ namespace RetroCore.CPU.S370
         /// </summary>
         /// <param name="mode">The stop mode.</param>
         /// <returns>True when it counts.</returns>
-        private bool IntervalTimerCountsIn(StopMode mode) => !_instructionStep && (mode == StopMode.NONE || mode == StopMode.WAIT);
+        private bool IntervalTimerCountsIn(StopMode mode) => !_instructionStep && CountsIn(mode, _intervalTimerSource);
     }
 }

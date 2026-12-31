@@ -64,9 +64,7 @@
                 }
             }
 
-#if CYCLE_ACCURATE
             cpu.Cycles += 140;
-#endif
         }
 
         /// <summary>
@@ -104,9 +102,7 @@
             {
                 cpu.VFlag = FlagHelpers.VFLAG_SET;
                 cpu.CFlag = FlagHelpers.CFLAG_CLEAR;
-#if CYCLE_ACCURATE
                 cpu.Cycles += 158;
-#endif
                 return;
             }
 
@@ -140,7 +136,5 @@
                 }
             }
 
-#if CYCLE_ACCURATE
             cpu.Cycles += 158;
-#endif
         }
