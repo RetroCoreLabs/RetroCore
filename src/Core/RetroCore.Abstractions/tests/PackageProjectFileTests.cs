@@ -241,7 +241,9 @@ namespace RetroCore.Abstractions.Tests
                     continue;
                 }
                 string include = line.Substring(at, end - at);
-                if (include.EndsWith(fileName, StringComparison.OrdinalIgnoreCase))
+                // A file may be packed under another name: PackagePath="\README.md" makes PACKAGE.md the package README.
+                if (include.EndsWith(fileName, StringComparison.OrdinalIgnoreCase)
+                    || line.Contains("PackagePath=\"\\" + fileName + "\"", StringComparison.OrdinalIgnoreCase))
                 {
                     return include;
                 }
