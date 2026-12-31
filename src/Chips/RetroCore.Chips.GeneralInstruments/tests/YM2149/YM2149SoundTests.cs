@@ -158,7 +158,7 @@ namespace RetroCore.Chips.GeneralInstruments.Tests.YM2149
         [Test]
         public void Render_FixedVolume_MonotonicAcrossAll16Levels()
         {
-            // The 4→5-bit DAC mapping (Hatari YmVolume4to5) must be monotonic:
+            // The 16 volumes are every second envelope level (data sheet, Fig. 1) and must be monotonic:
             // 0 = silence, each step louder, 15 = full scale.
             float prev = -1f;
             for (int v = 0; v <= 15; v++)
@@ -301,19 +301,18 @@ namespace RetroCore.Chips.GeneralInstruments.Tests.YM2149
         [Test]
         public void Render_DividerMix_MatchesDerivedFormula()
         {
-            // out = S/(S+1), S = Σ dₙ/(1−dₙ); single voice at max → d = MixHeadroom
-            // = 0.245 (calibrated so 2-voice/1-voice = 1.607, the measured ST ratio).
-            // One voice → 0.245; two → 2d/(1+d) = 0.394; three → 0.493.
+            // out = S/(S+1), S = Σ dₙ/(1−dₙ); one voice at full level gives 1.15 V of the 5 V supply at
+            // 1 kilohm (data sheet, middle of 0.96 to 1.35 V), so d = 0.23.
+            // One voice → 0.230; two → 2d/(1+d) = 0.374; three → 0.473.
             WriteReg(7, 0x3F);
             WriteReg(8, 0x0F);
-            Assert.That(Render(16)[0], Is.EqualTo(0.245f).Within(0.01f), "one voice → 0.245");
+            Assert.That(Render(16)[0], Is.EqualTo(0.230f).Within(0.001f), "one voice → 0.230");
 
             WriteReg(9, 0x0F);
-            Assert.That(Render(16)[0], Is.EqualTo(0.394f).Within(0.01f), "two voices → 0.394");
+            Assert.That(Render(16)[0], Is.EqualTo(0.374f).Within(0.001f), "two voices → 0.374");
 
             WriteReg(10, 0x0F);
-            Assert.That(Render(16)[0], Is.EqualTo(0.493f).Within(0.01f), "three voices → 0.493");
-            // (0.394 / 0.245 = 1.607 — the measured ST 2-voice/1-voice ratio.)
+            Assert.That(Render(16)[0], Is.EqualTo(0.473f).Within(0.001f), "three voices → 0.473");
         }
 
         [Test]

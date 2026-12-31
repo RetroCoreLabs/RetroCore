@@ -23,7 +23,7 @@ namespace RetroCore.Chips.GeneralInstruments.YM2149
     /// 12-bit tone period), giving the datasheet tone frequency
     /// <c>f = clock / (16 * TP)</c>. The noise LFSR shifts every <c>2 * NP</c> ticks
     /// (<c>clock / (16 * NP)</c>) and the envelope advances one of its 32 levels
-    /// every <c>32 * EP</c> ticks (<c>clock / (256 * EP)</c>). <see cref="Render"/>
+    /// every <c>EP</c> ticks, a whole turn in <c>256 * EP</c> clocks. <see cref="Render"/>
     /// is pull-driven by the host audio callback: for each output frame it advances
     /// the generators by the (fractional) number of internal ticks per output sample
     /// and box-averages the gated output to reduce aliasing.
@@ -32,9 +32,10 @@ namespace RetroCore.Chips.GeneralInstruments.YM2149
     /// <b>Mixing.</b> Per channel the tone and noise bits are gated together (a
     /// disabled source is held high, per the AY mixer register R7), the result
     /// selects between 0 and the channel amplitude (fixed 4-bit volume or the shared
-    /// 5-bit envelope level), and the three channels are summed. Volume / pan / mute
-    /// from <see cref="SoundChipState"/> are applied by this chip; the
-    /// <see cref="ISoundMixer"/> resamples and mixes with any other chips.
+    /// 5-bit envelope level). The three outputs share one load resistor in the Atari ST,
+    /// so three channels are about twice as loud as one, not three times. <see cref="Render"/>
+    /// applies volume, pan and mute from <see cref="SoundChipState"/>; samples pushed to an
+    /// <see cref="ISoundMixer"/> get volume and pan there.
     /// </para>
     /// </remarks>
     public partial class YM2149
@@ -68,30 +69,27 @@ namespace RetroCore.Chips.GeneralInstruments.YM2149
         private float _heldSample;             // current 250 kHz generator output (held between steps)
         private float _resampleAccum;          // running box-integral toward the current output sample
 
-        // Subsonic DC-blocking high-pass on the live output (analog AC coupling). The
-        // PSG square/level output is unipolar (0..level) and so carries a large DC
-        // bias; the real ST AC-couples it away. First-order HPF
-        // y[n] = x[n] - x[n-1] + pole*y[n-1], with the pole set for ~13.7 Hz at
-        // 44.1 kHz (Hatari sound.c Subsonic_IIR_HPF, "Z pole = 0.99804"). Applied on
-        // the Tick→PushSample path only; Render() stays the raw pre-filter tap.
-        private const double DcCutoffHz = 13.7;
-        private double _dcPole = 0.99804;
-        private float _dcX1;                    // previous filter input
-        private float _dcY1;                    // previous filter output
+        // ── Output circuit of the Atari ST (circuit diagram C100166, sheets 2 and 3) ─
+        // The three outputs of the chip are tied together. R24 (1 kilohm) and C38 (0.1 microfarad) go from there
+        // to ground, C37 (100 microfarad) to the base of the transistor Q1, which has R22 (5.1 kilohm, to +12 V)
+        // and R25 (10 kilohm, to ground) for its bias and R26 (470 ohm) at its emitter. Q1 passes the voltage on
+        // unchanged. Its own input resistance is R26 times its current gain; 100 is taken for the gain (assumed,
+        // the diagram gives none) and matters little beside R22 and R25.
+        private const double LoadOhms = 1_000.0;
+        private const double BaseOhms = 1.0 / (1.0 / 5_100.0 + 1.0 / 10_000.0 + 1.0 / (470.0 * 100.0));
+        private const double LoadFarads = 0.1e-6;
+        private const double CouplingFarads = 100e-6;
 
-        // STF analog output low-pass (the C10/R8/R9/R10 RC network on the ST audio
-        // out). It is ASYMMETRIC: the Q1 buffer's pull-up and pull-down present
-        // different source resistances, so a rising edge sees fc ≈ 7.7 kHz and a
-        // falling edge fc ≈ 2.1 kHz (Hatari sound.c LowPassFilter / STF schematic).
-        // Coefficients are derived from those documented corner frequencies via the
-        // bilinear transform, so they track the output sample rate. First-order:
-        // y[n] = b*(x[n] + x[n-1]) + a*y[n-1], with 2b + a = 1 (unity DC gain).
-        private const double LpfCutoffUpHz = 7693.7;     // YM pull-up corner
-        private const double LpfCutoffDownHz = 2096.6;   // R8 pull-down corner
-        private float _lpfAUp, _lpfBUp;
-        private float _lpfADown, _lpfBDown;
-        private float _lpfX1;                   // previous LPF input
-        private float _lpfY1;                   // previous LPF output
+        // The base circuit as a load on the chip, in units of R24's.
+        private const double BaseLoad = LoadOhms / BaseOhms;
+
+        // One output sample in units of R24 x C38, and the part of its voltage that C37 keeps over one sample.
+        private double _loadStep = LoadStep(44100);
+        private double _couplingKeep = CouplingKeep(44100);
+
+        // The voltages on C38 and C37 as parts of the 5 V supply; the one on C37 without the steady base bias.
+        private double _loadVoltage;
+        private double _couplingVoltage;
 
         // ── Tone generators (3 channels) ────────────────────────────────────
         private readonly int[] _toneCounter = new int[3];
@@ -114,62 +112,27 @@ namespace RetroCore.Chips.GeneralInstruments.YM2149
         private bool _envAlternate;        // R13 bit 1
         private bool _envHold;             // R13 bit 0
 
-        // ════════════════════════════════════════════════════════════════════
-        //  HOW THE VOLUME TABLES WERE CREATED
-        // ════════════════════════════════════════════════════════════════════
-        //
-        // Everything below is GENERATED from first principles / documented chip
-        // behaviour. No measured lookup table is copied in — the measured ST
-        // volume tables (Paulo Simoes, shipped in Hatari's ym2149_fixed_vol.h) are
-        // GPL / separately-copyrighted data and must NOT enter this MIT codebase.
-        // Instead we reconstruct equivalent behaviour analytically and CALIBRATE a
-        // single scalar against one published ratio. Three pieces:
-        //
-        // 1. VolTable[32] — the per-voice 5-bit DAC (see BuildVolumeTable).
-        //    The YM2149's amplitude DAC is logarithmic: each of its 5-bit steps is
-        //    ~1.5 dB, i.e. an output ratio of 10^(1.5/20) ≈ 1.189 per step. So
-        //        VolTable[i] = MixHeadroom · 10^(-1.5·(31 - i)/20),  VolTable[0] = 0
-        //    giving a geometric ladder from silence (index 0) up to MixHeadroom at
-        //    index 31. This is not a guess: the measured single-voice table in
-        //    Hatari (ymout1c5bit: …369, 438, 521, 619…) has consecutive ratios
-        //    438/369 = 1.187, 521/438 = 1.189, 619/521 = 1.188 … — i.e. the real ST
-        //    single-voice DAC IS 1.5 dB/step, so this generated curve reproduces the
-        //    measured per-voice levels point-for-point WITHOUT copying them. The
-        //    whole table is scaled by MixHeadroom (< 1) so one voice never reaches
-        //    full scale, leaving room for the multi-voice sum (see point 3).
-        //
-        // 2. Vol4To5[16] — fixed 4-bit volume → 5-bit DAC index.
-        //    A register-8/9/10 fixed volume is 4-bit; the envelope DAC is 5-bit. The
-        //    documented mapping is volume5 = volume4·2 + 1, with the two lowest
-        //    values pinned (0→0, 1→1) so [0,15] maps onto [0,31] with 0 silent and
-        //    15 = full scale. That yields the constants below.
-        //
-        // 3. The 3-voice combination — NOT a table, a derived formula (ComputeSample).
-        //    A real ST ties the three voice outputs to a common node with a pull-down
-        //    to ground, so the combined output is the resistor-divider of the voice
-        //    conductances, NOT a linear sum. Writing each voice's standalone divider
-        //    ratio as d (= its single-voice level from VolTable), the pull-down
-        //    conductance cancels and the node output is
-        //        out = S / (S + 1),   S = Σ dₙ / (1 − dₙ).
-        //    This is parameter-free and reproduces a single voice EXACTLY (out = d)
-        //    while two/three voices compress sub-linearly. The ONE free scalar is
-        //    MixHeadroom (the single-voice-max ratio): the model's 2-voice/1-voice
-        //    ratio is 2/(1+MixHeadroom); the measured ST table gives
-        //    55377/34469 = 1.607 (2-voice-max / 1-voice-max), so MixHeadroom =
-        //    2/1.607 − 1 = 0.245. That is the only number taken from the measured
-        //    data — a single published ratio, not the table.
-        //
-        // Validation lives in YM2149SoundTests (step ratios, 1/2/3-voice levels
-        // 0.245 / 0.394 / 0.493, monotonicity, the 1.607 ratio).
-        // ════════════════════════════════════════════════════════════════════
+        // ── Levels ──────────────────────────────────────────────────────────
+        // The output of one channel at full level into 1 kilohm as a part of the 5 V supply: 1.15 V, the middle of
+        // the 0.96 to 1.35 V in the YM2149 data sheet (electrical characteristics, "Maximum output voltage").
+        private const double FullLevel = 1.15 / 5.0;
 
-        // Per-voice 5-bit DAC: 1.5 dB/step log curve, index 0 = silence (see above).
-        private static readonly float[] VolTable = BuildVolumeTable();
+        // The conductance of one channel towards the supply for each of the 32 levels, in units of 1 / LoadOhms.
+        private static readonly float[] LevelConductance = BuildLevelConductance();
 
-        // Fixed 4-bit volume → 5-bit DAC index: volume5 = volume4*2+1, except 0→0
-        // and 1→1 (maps [0,15] onto [0,31]; Hatari sound.c YmVolume4to5).
-        private static readonly int[] Vol4To5 =
-            { 0, 1, 5, 7, 9, 11, 13, 15, 17, 19, 21, 23, 25, 27, 29, 31 };
+        // YM2149 data sheet, section 2 and Fig. 1: every level is 0.841 times the one above it (1.5 dB, four steps
+        // to one half), and the lowest level is 0. A voltage v at the load of a divider, as a part of the supply,
+        // needs the conductance v / (1 - v).
+        private static float[] BuildLevelConductance()
+        {
+            float[] table = new float[32];
+            for (int level = 1; level < table.Length; level++)
+            {
+                double voltage = FullLevel * Math.Pow(2.0, (level - 31) / 4.0);
+                table[level] = (float)(voltage / (1.0 - voltage));
+            }
+            return table;
+        }
 
         /// <inheritdoc/>
         public SoundChipState SoundState => _soundState;
@@ -270,8 +233,7 @@ namespace RetroCore.Chips.GeneralInstruments.YM2149
         /// output sample is the AVERAGE of the waveform over its whole period: every
         /// chip tick adds the currently-held generator value to an accumulator, and
         /// the boundary tick is split by its fractional overlap so exactly one
-        /// output-period's worth of signal is integrated. This is the weighted-
-        /// average decimation Hatari performs from its 250 kHz internal buffer.
+        /// output-period's worth of signal is integrated.
         /// </remarks>
         public override void Tick()
         {
@@ -300,16 +262,7 @@ namespace RetroCore.Chips.GeneralInstruments.YM2149
             ISoundMixer? mixer = _soundState.Mixer;
             if (mixer == null) return;
 
-            // STF analog output stage on the unipolar signal, in the real-hardware
-            // order: low-pass (RC) THEN high-pass (AC coupling).
-            float sample = LowPassStf(avg);
-
-            // AC-couple: strip the DC bias so the square waves are centred on zero
-            // (no speaker offset / start thump).
-            float y = sample - _dcX1 + (float)_dcPole * _dcY1;
-            _dcX1 = sample;
-            _dcY1 = y;
-            mixer.PushSample(this, y);
+            mixer.PushSample(this, OutputCircuit(avg));
         }
 
         /// <summary>Reset all sound-generator state to power-on defaults.</summary>
@@ -319,10 +272,8 @@ namespace RetroCore.Chips.GeneralInstruments.YM2149
             _tickSampleAccum = 0.0;
             _heldSample = 0f;
             _resampleAccum = 0f;
-            _dcX1 = 0f;
-            _dcY1 = 0f;
-            _lpfX1 = 0f;
-            _lpfY1 = 0f;
+            _loadVoltage = 0.0;
+            _couplingVoltage = 0.0;
             for (int i = 0; i < 3; i++)
             {
                 _toneCounter[i] = 0;
@@ -342,44 +293,44 @@ namespace RetroCore.Chips.GeneralInstruments.YM2149
             RecomputeStepRate();
         }
 
-        /// <summary>Recompute the internal-tick-per-output-sample ratio.</summary>
+        /// <summary>
+        /// Works out everything that depends on the clock of the chip or on the sample rate.
+        /// </summary>
         private void RecomputeStepRate()
         {
-            // Render() path: generators run at masterClock / 8 relative to output rate.
-            _ticksPerSample = (_clockHz / 8.0) / _sampleRate;
-            // Tick() path: Tick() is called at the full clock rate; push one sample
-            // every clock/sampleRate ticks.
+            _ticksPerSample = _clockHz / 8.0 / _sampleRate;
             _tickSamplePeriod = (double)_clockHz / _sampleRate;
-            // DC-blocker pole for the configured output rate (constant ~13.7 Hz fc).
-            _dcPole = Math.Exp(-2.0 * Math.PI * DcCutoffHz / _sampleRate);
-
-            // STF low-pass coefficients from the documented corner frequencies via
-            // the bilinear transform: a = (1-K)/(1+K), b = (1-a)/2, K = tan(pi*fc/fs).
-            double ku = Math.Tan(Math.PI * LpfCutoffUpHz / _sampleRate);
-            _lpfAUp = (float)((1.0 - ku) / (1.0 + ku));
-            _lpfBUp = (1f - _lpfAUp) * 0.5f;
-            double kd = Math.Tan(Math.PI * LpfCutoffDownHz / _sampleRate);
-            _lpfADown = (float)((1.0 - kd) / (1.0 + kd));
-            _lpfBDown = (1f - _lpfADown) * 0.5f;
+            _loadStep = LoadStep(_sampleRate);
+            _couplingKeep = CouplingKeep(_sampleRate);
         }
 
+        private static double LoadStep(int sampleRate) => 1.0 / (sampleRate * LoadOhms * LoadFarads);
+
+        private static double CouplingKeep(int sampleRate) => Math.Exp(-1.0 / (sampleRate * BaseOhms * CouplingFarads));
+
         /// <summary>
-        /// STF analog output low-pass — a first-order RC filter whose corner
-        /// frequency differs for rising vs falling edges (the Q1 buffer's pull-up
-        /// presents ~207 Ω → fc ≈ 7.7 kHz, the R8 pull-down ~795 Ω → fc ≈ 2.1 kHz).
-        /// This asymmetry is what gives the ST its characteristic slightly-soft tone.
+        /// The output circuit of the ST over one output sample.
         /// </summary>
-        /// <param name="x">The current unipolar PSG sample.</param>
-        /// <returns>The low-pass-filtered sample.</returns>
-        private float LowPassStf(float x)
+        /// <remarks>
+        /// C38 takes the high tones away. The chip charges it through its own resistance, which is lower the
+        /// louder it plays, so the corner frequency goes up with the level: 2.1 kHz in silence, 2.6 kHz with one
+        /// channel at full level, 3.5 kHz with three. These follow from the parts and the data sheet's output
+        /// voltage. That the outputs act as resistors towards the supply is an assumption: the data sheet does
+        /// not show their inside. C37 takes the steady part of the voltage away, below 0.4 Hz. The level of the
+        /// chip is taken as steady over one output sample.
+        /// </remarks>
+        /// <param name="level">The mean of <see cref="ComputeSample"/> over the sample.</param>
+        /// <returns>The alternating voltage at the base of Q1, as a part of the 5 V supply.</returns>
+        private float OutputCircuit(float level)
         {
-            float a, b;
-            if (x >= _lpfY1) { a = _lpfAUp; b = _lpfBUp; }      // rising — higher fc
-            else { a = _lpfADown; b = _lpfBDown; }              // falling — lower fc
-            float y = b * (x + _lpfX1) + a * _lpfY1;
-            _lpfX1 = x;
-            _lpfY1 = y;
-            return y;
+            // C38 goes towards the voltage at which the currents of the chip, R24 and the base circuit cancel.
+            double chip = level / (1.0 - level);    // the conductance that gives this level, see ComputeSample
+            double all = chip + 1.0 + BaseLoad;
+            double target = (chip + BaseLoad * _couplingVoltage) / all;
+            _loadVoltage = target + (_loadVoltage - target) * Math.Exp(-_loadStep * all);
+
+            _couplingVoltage = _loadVoltage + (_couplingVoltage - _loadVoltage) * _couplingKeep;
+            return (float)(_loadVoltage - _couplingVoltage);
         }
 
         /// <summary>
@@ -425,30 +376,27 @@ namespace RetroCore.Chips.GeneralInstruments.YM2149
             }
         }
 
-        /// <summary>Step the noise counter + 17-bit LFSR.</summary>
+        /// <summary>
+        /// Counts the noise period and shifts the noise register when it is over.
+        /// </summary>
+        /// <remarks>
+        /// The noise frequency is clock / (16 x NP) (YM2149 data sheet, "Setting of noise generator",
+        /// register 6), so there is a shift every 2 x NP of these ticks. The data sheet calls the noise only
+        /// "pseudo-random". The register has 17 bits, its lowest bit is the output, and the new top bit is bit 0
+        /// exclusive-or bit 3; it runs through 131071 states.
+        /// </remarks>
         private void StepNoise()
         {
-            int period = _registers[6] & 0x1F;
-            if (period == 0) period = 1;
-            if (++_noiseCounter >= period)
-            {
-                _noiseCounter = 0;
-                // The noise generator clocks half as often as the tone generators
-                // (clock/16, not clock/8) — the LFSR shifts on every SECOND period
-                // expiry (Hatari sound.c: "noise counter is incremented twice
-                // slower than tone counter").
-                _noisePrescale ^= 1;
-                if (_noisePrescale == 0)
-                {
-                    // 17-bit Galois LFSR, taps at bits 17 and 14 (the AY/YM noise
-                    // polynomial), matching Hatari sound.c YM2149_RndCompute:
-                    // RndRack = (RndRack >> 1) ^ 0x12000 when the LSB is set. Output
-                    // is the new LSB.
-                    if ((_noiseRng & 1u) != 0u) _noiseRng = (_noiseRng >> 1) ^ 0x12000u;
-                    else _noiseRng >>= 1;
-                    _noiseOutput = (int)(_noiseRng & 1u);
-                }
-            }
+            _noisePrescale ^= 1;
+            if (_noisePrescale != 0) return;
+
+            int period = Math.Max(_registers[6] & 0x1F, 1);
+            if (++_noiseCounter < period) return;
+
+            _noiseCounter = 0;
+            uint newBit = (_noiseRng ^ (_noiseRng >> 3)) & 1;
+            _noiseRng = (_noiseRng >> 1) | (newBit << 16);
+            _noiseOutput = (int)(_noiseRng & 1);
         }
 
         /// <summary>Step the envelope counter and advance its 32-step ramp.</summary>
@@ -511,108 +459,44 @@ namespace RetroCore.Chips.GeneralInstruments.YM2149
         }
 
         /// <summary>
-        /// Compute the current mono PSG output (≈ 0..1) by mixing the three voices
-        /// through the ST's resistor-divider summing network.
+        /// The voltage of the three joined outputs as they stand now, as a part of the 5 V supply.
         /// </summary>
         /// <remarks>
-        /// <para>
-        /// On a real ST the three voice outputs are tied to a common node that has a
-        /// pull-down to ground, so the combined output is the resistor-divider of the
-        /// three voice conductances — NOT a linear sum. Modelling each voice as a
-        /// conductance <c>gₙ</c> to a reference with a pull-down conductance
-        /// <c>g_d</c>, the node output is <c>Σgₙ / (Σgₙ + g_d)</c>. Writing each
-        /// voice's STANDALONE divider ratio (its single-voice output, which is what
-        /// the per-voice DAC table already gives) as <c>dₙ = gₙ/(gₙ+g_d)</c>, the
-        /// combined output simplifies — with <c>g_d</c> cancelling — to:
-        /// </para>
-        /// <para>
-        /// <c>out = S / (S + 1)</c>, where <c>S = Σ dₙ/(1 − dₙ)</c>.
-        /// </para>
-        /// <para>
-        /// This is PARAMETER-FREE and derived purely from the single-voice response:
-        /// one voice reproduces its DAC level exactly (<c>out = d</c>), while two or
-        /// three voices compress sub-linearly toward full scale, reproducing the real
-        /// ST behaviour without copying any measured mixing table. The single free
-        /// choice is <see cref="MixHeadroom"/> — how close a single voice at maximum
-        /// sits to full scale (it sets how much the multi-voice sum can grow before
-        /// saturating); it is documented and tunable below.
-        /// </para>
+        /// The ST ties the three outputs to one load resistor (circuit diagram C100166), so they do not add up:
+        /// each is a resistance towards the supply, and all share the load. With s the sum of their conductances
+        /// in units of the load's, the voltage is s / (1 + s). One channel at full level gives 0.230, two 0.374
+        /// (1.62 times one) and three 0.473 (2.05 times one). Quiet channels nearly add up.
         /// </remarks>
-        /// <returns>The mixed mono sample for the current generator state.</returns>
+        /// <returns>0 for silence, up to 0.473.</returns>
         private float ComputeSample()
         {
             int mixer = _registers[7];
-            float s = 0f;   // Σ dₙ/(1 − dₙ) over the active voices
-
-            for (int c = 0; c < 3; c++)
-            {
-                // R7: bit c = tone DISABLE, bit c+3 = noise DISABLE (active high).
-                bool toneOn = (mixer & (1 << c)) == 0;
-                bool noiseOn = (mixer & (1 << (c + 3))) == 0;
-
-                int t = toneOn ? _toneOutput[c] : 1;     // disabled source held high
-                int n = noiseOn ? _noiseOutput : 1;
-                if ((t & n) == 0) continue;               // channel gated off this sample
-
-                int volReg = _registers[8 + c];
-                float d;
-                if ((volReg & 0x10) != 0)
-                {
-                    // Envelope mode — 5-bit shared level.
-                    d = VolTable[_envVolume & 0x1F];
-                }
-                else
-                {
-                    // Fixed 4-bit volume mapped onto the 5-bit DAC. The mapping is
-                    // volume5 = volume4*2+1, except 0→0 and 1→1 (Hatari sound.c
-                    // YmVolume4to5), so [0,15] maps onto [0,31] with 0 silent and
-                    // 15 = full scale.
-                    d = VolTable[Vol4To5[volReg & 0x0F]];
-                }
-
-                if (d > 0f) s += d / (1f - d);            // voice conductance ratio
-            }
-
-            // Resistor-divider combination of the active voices (see remarks).
-            return s / (s + 1f);
+            float sum = ChannelConductance(0, mixer) + ChannelConductance(1, mixer) + ChannelConductance(2, mixer);
+            return sum / (1f + sum);
         }
-
-        // Single-voice headroom: the divider ratio of ONE voice at maximum volume
-        // (DAC index 31). It must be < 1 so the multi-voice resistor-divider sum has
-        // room to grow before it saturates (see ComputeSample). It is the model's
-        // only free parameter and is CALIBRATED to the real ST: the 2-voice/1-voice
-        // ratio is 2/(1+MixHeadroom); the measured ST table (Hatari volumetable:
-        // 1-voice max 34469, 2-voice max 55377) gives 55377/34469 = 1.607, so
-        // MixHeadroom = 2/1.607 - 1 = 0.245. At this value three voices at max reach
-        // ~0.49 (≈ 2.0x one voice), matching the measured ST's near-full-scale
-        // 3-voice sum. Tune by ear without affecting the single-voice 1.5 dB/step
-        // DAC shape.
-        private const float MixHeadroom = 0.245f;
 
         /// <summary>
-        /// Build the 32-entry logarithmic per-voice DAC table: index 0 = silence,
-        /// then ~1.5 dB per step up to <see cref="MixHeadroom"/> at index 31.
+        /// The conductance of one output as it stands now.
         /// </summary>
         /// <remarks>
-        /// The 1.5 dB/step law matches the measured ST single-voice DAC: the
-        /// consecutive-step ratio is <c>10^(1.5/20) ≈ 1.189</c>, identical to the
-        /// ratios in Hatari's measured <c>ymout1c5bit</c> table (e.g. 438/369,
-        /// 521/438 ≈ 1.189), so this generated table reproduces the real per-voice
-        /// levels without copying the measured data. The whole table is scaled by
-        /// <see cref="MixHeadroom"/> so a single voice never reaches full scale,
-        /// leaving room for the multi-voice divider mix in <see cref="ComputeSample"/>.
+        /// A mixer bit of 1 switches a source off, which holds it high: with both off the output stays at the level
+        /// of the volume register, and programs play recorded sound that way. The 4-bit volume n is the 5-bit
+        /// envelope level 2n + 1, and volume 0 is silence (data sheet, Fig. 1, the numbers on both halves).
         /// </remarks>
-        /// <returns>The per-voice divider-ratio table (each entry in [0, MixHeadroom]).</returns>
-        private static float[] BuildVolumeTable()
+        /// <param name="channel">0 to 2.</param>
+        /// <param name="mixer">Register 7: bits 0 to 2 for the tones, 3 to 5 for the noise.</param>
+        /// <returns>The conductance in units of the load's.</returns>
+        private float ChannelConductance(int channel, int mixer)
         {
-            float[] table = new float[32];
-            table[0] = 0f;
-            for (int i = 1; i < 32; i++)
-            {
-                // -1.5 dB per step below the per-voice maximum (index 31).
-                table[i] = MixHeadroom * (float)Math.Pow(10.0, -1.5 * (31 - i) / 20.0);
-            }
-            return table;
+            int tone = _toneOutput[channel] | (mixer >> channel);
+            int noise = _noiseOutput | (mixer >> (channel + 3));
+            if ((tone & noise & 1) == 0) return 0f;
+
+            int volume = _registers[8 + channel];
+            int level = (volume & 0x10) != 0 ? _envVolume : volume & 0x0F;
+            if ((volume & 0x10) == 0 && level != 0) level = 2 * level + 1;
+            return LevelConductance[level];
         }
+
     }
 }
