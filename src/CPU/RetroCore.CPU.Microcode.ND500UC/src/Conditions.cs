@@ -258,17 +258,10 @@ namespace RetroCore.CPU.Microcode.ND500UC
                     return (regs.S1 & (1u << 2)) != 0;
                 case CondEnter:
                 {
-                    // ── Milestone 10: a FAULTED target decode cannot answer the
-                    // ENTER question - the real fetch never completed. The
-                    // validation must NOT take the ISE arm (002350B-002353B
-                    // would pollute S2 with bit 3 and derail the coming
-                    // I-walker restart / MOCALL route); it falls through to
-                    // 002347B whose JMPMAP stalls and the deferred S2-bit-8
-                    // force takes over - the milestone-9 stall model, now
-                    // covering the plain instruction-page-fault CALL too (the
-                    // swapper's CALL into a not-yet-TSB-mapped PSEG page).
-                    // INFERRED; pinned by the swapper attempt + intact MON
-                    // milestone tests. ──
+                    // An instruction that could not be fetched counts as an ENTER. No drawing of our prefetch board shows why, but the
+                    // microprogram needs it. When the page of a trap handler is missing, the process starts again at P (011377B) with -1 in AM#37
+                    // (011370B), and ENTT does not start with that (000330B, 011640B). So P must still be the instruction that trapped, and
+                    // that rules out 011631B, which moves P to the handler: 011627B must go on to 011630B.
                     Prefetch500 p = RequirePrefetch(regs, address);
                     return p.DecodeFaulted || p.IsEnterInstruction;
                 }
@@ -277,12 +270,9 @@ namespace RetroCore.CPU.Microcode.ND500UC
                 case CondDatop:
                     return RequirePrefetch(regs, address).DatopFlag;
                 case CondIcRdy:
-                    // Instruction memory ready (milestone 5). The cache/memory
-                    // channels are synchronous no-ops here, so the channel is
-                    // ALWAYS ready - which is what lets the limit-arm sub
-                    // 007605/007606 (SET COND,ICRDY; C,SEQ true -> JMP 7767,
-                    // false -> REP) and the trap-sorter head 011022/011023 fall
-                    // straight through instead of spinning.
+                    // Instruction memory ready: the prefetch has no request to the instruction memory under way (PIDRQ, clocked with the
+                    // microword: 18A, 5109 sheet 3; 10D, 5104 sheet 3). The memory takes the request away with its answer (IDRY), also when
+                    // the answer is a fault. Here the memory answers within the word that asks, so between two words there is none.
                     return true;
                 default:
                     throw new NotImplementedException(

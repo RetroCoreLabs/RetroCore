@@ -549,6 +549,67 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
         }
 
         /// <summary>
+        /// A fault of the prefetch stays until D,TRAPCLR (IFLT, 5109 sheet 5: gate 17D keeps a new address from clearing it). So it traps after
+        /// the PRF,PCONT in 002351B, although 002350B has a PRF,CLEAR, and 002353B does not make an instruction sequence error of it.
+        /// </summary>
+        [Test]
+        public void PrefetchClear_KeepsTheFault()
+        {
+            CpuND500UC cpu = new CpuND500UC(TestImage.LoadStore()) { Memory = new ArrayMicroMemory(1024) };
+            cpu.Regs.TrapOnOff = 1;
+            cpu.Regs.ProgramPageMissing = true;
+            cpu.State.Mpc = 0x4E8;                          // 002350B
+            cpu.Tick();
+            cpu.Tick();
+            Assert.That((S2TrapStatus)cpu.Regs.S2, Is.EqualTo(S2TrapStatus.InstructionFailure));
+            cpu.Tick();
+            Assert.That((cpu.ExecCount[0x197], cpu.ExecCount[0x4EB]), Is.EqualTo((1L, 0L)), "the trap entry, and not 002353B");
+        }
+
+        /// <summary>
+        /// The trap handler is on a page that is not looked up yet, or not in memory. The process starts again at the instruction that trapped,
+        /// so that it traps again: 011370B sets AM#37 to -1, with which ENTT does not start. So P may not be the handler, and 011627B, which
+        /// asks if the handler begins with an ENTER, must go on to 011630B although the instruction could not be fetched.
+        /// </summary>
+        /// <param name="inMemory">The page is in memory.</param>
+        [TestCase(true)]
+        [TestCase(false)]
+        public void TrapHandlerOnAMissingPage(bool inMemory)
+        {
+            const uint Tha = 0x2C00;
+            const uint EnableWord = CtxBase + 0x78;         // the traps from 40B and up
+            CpuND500UC cpu = ActivatedStart([0x0D, 0x05, 0x00], mapProgramPage: true, out Nd3022Model nd3022, out ArrayMicroMemory mem,
+                programOffset: 0, mapSecondPage: inMemory);
+            mem.Write(CtxBase + 88, 4, Tha);
+            mem.Write(EnableWord, 4, 2);                    // 41B, illegal instruction
+            mem.Write(Tha + 4 * 0x21, 4, ProgramLa + 0x800);
+
+            // ENTT 16,32 ; W4 := 0 ; W4 =: the enable word ; RETT
+            byte[] handler = [0xBC, 0x10, 0x20, 0x0F, 0x00, 0x23, 0xC4, 0x00, 0x00, (byte)(EnableWord >> 8), (byte)(EnableWord & 0xFF), 0x83];
+            handler.CopyTo(mem.Bytes, (int)SecondPhys);
+
+            RunToIdle(cpu);
+
+            ushort[] m = nd3022.Nd100Memory;
+            if (!inMemory)
+            {
+                Assert.That(m[MsgBase + 14], Is.EqualTo((ushort)0x26), "46B, page fault");
+                Assert.That(((uint)m[MsgBase + 10] << 16) | m[MsgBase + 11], Is.EqualTo(ProgramLa + 2), "P to start again at");
+                Assert.That(cpu.ExecCount[0x13DF], Is.Zero, "no RETT yet");
+                mem.Write(IndexPage * 2048 + (ProgLaPage + 1) * 2, 2, SecondPhysPage);
+                m[MsgBase + 2] = 1;
+                m[MsgBase + 6] = 0x15;                      // 25B, continue
+                nd3022.Activate(MsgBase);
+                cpu.Regs.S2 = 1u << 5;
+                RunToIdle(cpu);
+            }
+
+            Assert.That(cpu.ExecCount[0x13DF], Is.EqualTo(1), "011737B, RETT: the handler has run once");
+            Assert.That(m[MsgBase + 14], Is.EqualTo((ushort)0x21), "41B: the instruction again, with the trap switched off by the handler");
+            Assert.That(cpu.Regs.P, Is.EqualTo(ProgramLa + 2));
+        }
+
+        /// <summary>
         /// The next instruction is on a page that does not exist. PRF,EOP has moved P to it: the microprogram answers with P (012207B and
         /// on), and saved P is the instruction that ended, which it uses when the whole segment is missing (012417B).
         /// </summary>

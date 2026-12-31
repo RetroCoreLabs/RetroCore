@@ -176,12 +176,13 @@ namespace RetroCore.CPU.Microcode.ND500UC
         }
 
         /// <summary>
-        /// D,TRAPCLR (TRQCLR): takes the latch of the trap away and clears the two failures.
+        /// D,TRAPCLR (TRQCLR): takes the latch of the trap away and clears the two failures, and a fault of the prefetch that waits (IFLT).
         /// </summary>
         internal void Clear()
         {
             _regs.TrapLatched = false;
             _regs.S2 &= ~ClearedByTrapClear;
+            _regs.ProgramPageMissing = false;
         }
 
         /// <summary>
@@ -191,6 +192,12 @@ namespace RetroCore.CPU.Microcode.ND500UC
         /// <param name="w">The word that runs.</param>
         internal void LatchProgramPageMissing(ref readonly Microword w)
         {
+            if (_regs.TrapOnOff == 0)
+            {
+                // The trap system is off: TCL holds IFLT cleared (gate 11D, 5109 sheet 5).
+                _regs.ProgramPageMissing = false;
+            }
+
             if (_regs.ProgramPageMissing && w.Prf is (Control2.PrfPcont or Control2.PrfEop))
             {
                 _regs.S2 |= (uint)S2TrapStatus.InstructionFailure;
