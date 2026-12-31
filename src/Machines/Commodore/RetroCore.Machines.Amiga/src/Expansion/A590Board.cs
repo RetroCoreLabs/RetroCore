@@ -7,17 +7,10 @@
 
 using System;
 using RetroCore.Abstractions.Chips;
-using RetroCore.Abstractions.Scheduling;
-using RetroCore.Abstractions.Storage;
-using RetroCore.Buses.SCSI;
-using RetroCore.Chips.Base;
-using RetroCore.Chips.WesternDigital.SCSI.WD33C93;
+using RetroCore.Machines.Amiga.Scsi;
 
 namespace RetroCore.Machines.Amiga.Expansion
 {
-    // The board tells of its interrupt line, /INT2.
-    internal delegate void A590InterruptChanged(bool asserted);
-
     /// <summary>
     /// Commodore's A590 hard disk unit, the same electronics as the A2091 card: a WD33C93 SCSI chip,
     /// Commodore's DMAC that moves the data by itself, and a boot ROM.
@@ -33,10 +26,9 @@ namespace RetroCore.Machines.Amiga.Expansion
         Manufacturer = "Commodore",
         PartNumber = "A590",
         Year = 1989)]
-    internal sealed class A590Board : ChipBase, IAutoconfigCard, IWakeableDevice, ISCSIHostAdapter, IStorageCallbackReceiver
+    internal sealed class A590Board : ScsiDataMover, IAutoconfigCard
     {
         public const int RomBytes = 0x4000;
-        public const int DiskAddresses = 7;
 
         /// <summary>
         /// The product number of the memory in the unit's sockets, which shows up as a card of its own.
@@ -67,53 +59,23 @@ namespace RetroCore.Machines.Amiga.Expansion
         private const uint ClearOffset = 0xE4;
         private const uint FlushOffset = 0xE8;
 
-        // CNTR
-        private const int ResetPorts = 0x40;
-        private const int InterruptEnable = 0x10;
-        private const int ToDevice = 0x08;
+        // The expansion bus has 24 address lines.
+        private const uint MemoryLines = 0xFFFFFE;
+        private const int ControlShift = 2;
 
-        // ISTR
-        private const int ScsiLine = 0x80;
-        private const int ScsiInterrupt = 0x40;
-        private const int EndOfTransfer = 0x20;
-        private const int InterruptPending = 0x10;
-        private const int BufferEmpty = 0x01;
-
-        private readonly SystemBus.SystemBus _memory;
-        private readonly SCSIBus _bus = new SCSIBus();
-        private readonly WD33C93A _scsi;
-        private readonly ScsiTargets _targets;
         private readonly byte[] _rom = new byte[RomBytes];
-        private DeviceWake? _wake;
-        private int _status;
-        private int _control;
-        private uint _address;
-        private bool _moving;
-        private int _halfWord = -1;        // the byte of a word that waits for its other half
-        private bool _interrupt;
 
-        public A590Board(SystemBus.SystemBus memory)
+        public A590Board(SystemBus.SystemBus memory) : base(memory, ScsiClockHz, MemoryLines, ControlShift)
         {
             Name = "A590";
-            _memory = memory;
-            _scsi = new WD33C93A(_bus, ScsiClockHz);
-            _scsi.OnInterruptChanged += ScsiInterruptChanged;
-            _scsi.OnDmaRequestChanged += ScsiAsksForData;
-            _targets = new ScsiTargets(_bus, DiskAddresses);
             SetRom(Array.Empty<byte>(), false);
         }
-
-        public event A590InterruptChanged? OnInterruptChanged;
 
         public override string ChipType => "A590";
 
         public byte[] Identity { get; private set; } = Array.Empty<byte>();
 
         public bool HasRegisters => true;
-
-        public SCSIBus Bus => _bus;
-
-        public WD33C93A Scsi => _scsi;
 
         /// <summary>
         /// Puts a boot ROM in the unit, or none: then the first switch of the unit is off and Kickstart
@@ -137,47 +99,11 @@ namespace RetroCore.Machines.Amiga.Expansion
             Identity = AutoconfigIdentity.Build(type, Product, AutoconfigIdentity.Commodore, (ushort)RomOffset);
         }
 
-        // ── Clock and reset ─────────────────────────────────────────────────
-
-        public void AttachWake(DeviceWake wake, double clockHz) => _wake = wake;
-
-        // The SCSI chip and the disks are all on the bus and all count in its clocks.
-        public override void Clock(in SchedulerTick tick) => _bus.Run(tick.Clocks);
-
-        public override void Tick() => _bus.Clock();
-
-        public long ClocksUntilWork()
-        {
-            long idle = _bus.ClocksUntilWork();
-            return idle == long.MaxValue ? IWakeableDevice.NoWorkUntilWoken : idle;
-        }
-
-        private void Wake() => _wake?.Invoke();
-
-        // The RESET line of the expansion bus.
-        public override void Reset()
-        {
-            Wake();
-            _control = 0;
-            _address = 0;
-            ResetPortDevices();
-        }
-
         public void Place(uint address)
         {
         }
 
         public void Unplace() => Reset();
-
-        private void ResetPortDevices()
-        {
-            _status = 0;
-            _moving = false;
-            _halfWord = -1;
-            for (int i = 0; i < _targets.Count; i++) _targets.Get(i)?.DeviceReset();
-            _scsi.Reset();
-            UpdateInterrupt();
-        }
 
         // ── Registers ───────────────────────────────────────────────────────
 
@@ -190,7 +116,7 @@ namespace RetroCore.Machines.Amiga.Expansion
             {
                 case ScsiOffset:
                 case ScsiOffset + 2:
-                    value = _scsi.Read((offset & 2) != 0);
+                    value = Scsi.Read((offset & 2) != 0);
                     break;
                 default:
                     Strobe(offset);
@@ -226,14 +152,14 @@ namespace RetroCore.Machines.Amiga.Expansion
                     WriteControl(value);
                     break;
                 case AddressHighOffset:
-                    _address = (_address & 0xFFFF) | (uint)value << 16;
+                    Address = (Address & 0xFFFF) | (uint)value << 16;
                     break;
                 case AddressLowOffset:
-                    _address = (_address & 0xFFFF0000) | (value & 0xFFFEu);
+                    Address = (Address & 0xFFFF0000) | (value & 0xFFFEu);
                     break;
                 case ScsiOffset:
                 case ScsiOffset + 2:
-                    _scsi.Write((offset & 2) != 0, (byte)value);
+                    Scsi.Write((offset & 2) != 0, (byte)value);
                     break;
                 default:
                     Strobe(offset);
@@ -255,10 +181,10 @@ namespace RetroCore.Machines.Amiga.Expansion
         {
             switch (offset & ~1u)
             {
-                case IstrOffset: return (ushort)(_status | LinePart() | (WantsInterrupt() ? InterruptPending : 0));
-                case ControlOffset: return (ushort)_control;
-                case ScsiOffset: return _scsi.Peek(false);
-                case ScsiOffset + 2: return _scsi.Peek(true);
+                case IstrOffset: return (ushort)StatusWord;
+                case ControlOffset: return (ushort)Control;
+                case ScsiOffset: return Scsi.Peek(false);
+                case ScsiOffset + 2: return Scsi.Peek(true);
                 case XtOffset:
                 case XtOffset + 2:
                 case XtOffset + 4:
@@ -274,152 +200,26 @@ namespace RetroCore.Machines.Amiga.Expansion
             }
         }
 
-        private int LinePart() => _scsi.InterruptRequest ? ScsiLine : 0;
-
         // The strobes act on a read and on a write, whatever the value.
         private void Strobe(uint offset)
         {
             switch (offset & ~1u)
             {
                 case StartOffset:
-                    _status &= ~BufferEmpty;
-                    _moving = true;
-                    MoveData();
+                    StartMoving();
                     break;
                 case StopOffset:
-                    _moving = false;
-                    _halfWord = -1;
-                    _status &= ~(EndOfTransfer | BufferEmpty);
-                    UpdateInterrupt();
+                    StopMoving();
                     break;
                 case ClearOffset:
-                    // The SCSI chip's line is looked at, not its edge: while it is up INTS comes back.
-                    _status = _scsi.InterruptRequest ? ScsiInterrupt : 0;
-                    UpdateInterrupt();
+                    ClearInterrupts();
                     break;
                 case FlushOffset:
-                    // The bit stays when it is read. Boot ROM 7.0 waits for it at $E941CE, and its interrupt
+                    // "Buffer empty" stays when it is read. Boot ROM 7.0 waits for it at $E941CE, and its interrupt
                     // handler, called for every level 2 interrupt, may read the register first ($E93C38).
-                    WriteLastByte();
-                    _status |= BufferEmpty;
+                    Flush();
                     break;
             }
-        }
-
-        private void WriteControl(int value)
-        {
-            bool reset = (value & ResetPorts) != 0 && (_control & ResetPorts) == 0;
-            _control = value & 0xFF;
-            if (reset) ResetPortDevices();
-            else UpdateInterrupt();
-            MoveData();
-        }
-
-        // ── Interrupt ───────────────────────────────────────────────────────
-
-        // The DMAC keeps the chip's interrupt until the chip's status is read or CINT is touched.
-        private void ScsiInterruptChanged(bool asserted)
-        {
-            if (asserted) _status |= ScsiInterrupt;
-            else _status &= ~ScsiInterrupt;
-            UpdateInterrupt();
-        }
-
-        private bool WantsInterrupt() => (_control & InterruptEnable) != 0 && (_status & (ScsiInterrupt | EndOfTransfer)) != 0;
-
-        private void UpdateInterrupt()
-        {
-            bool wanted = WantsInterrupt();
-            if (wanted == _interrupt) return;
-            _interrupt = wanted;
-            OnInterruptChanged?.Invoke(wanted);
-        }
-
-        // ── DMA ─────────────────────────────────────────────────────────────
-
-        private void ScsiAsksForData(bool asserted)
-        {
-            if (asserted) MoveData();
-        }
-
-        // Words between memory and the SCSI chip while both sides are ready. The bus time the DMAC takes
-        // from the processor is not counted.
-        private void MoveData()
-        {
-            if (!_moving || _scsi.DmaIsInput == ((_control & ToDevice) != 0)) return;
-            while (_scsi.DmaRequest)
-            {
-                if (_scsi.DmaIsInput) StoreByte(_scsi.ReadDma());
-                else _scsi.WriteDma(FetchByte());
-            }
-        }
-
-        private void StoreByte(byte value)
-        {
-            if (_halfWord < 0)
-            {
-                _halfWord = value;
-                return;
-            }
-            _memory.WriteMemory16(MemoryAddress, (ushort)(_halfWord << 8 | value));
-            _halfWord = -1;
-            _address += 2;
-        }
-
-        private byte FetchByte()
-        {
-            if (_halfWord >= 0)
-            {
-                byte low = (byte)_halfWord;
-                _halfWord = -1;
-                return low;
-            }
-            ushort word = _memory.ReadMemory16(MemoryAddress);
-            _address += 2;
-            _halfWord = (byte)word;
-            return (byte)(word >> 8);
-        }
-
-        // A transfer to memory of an odd number of bytes: the last one is still in the DMAC.
-        private void WriteLastByte()
-        {
-            if (_halfWord < 0 || (_control & ToDevice) != 0) return;
-            _memory.WriteMemory(MemoryAddress, (byte)_halfWord);
-            _halfWord = -1;
-            _address += 2;
-        }
-
-        // The expansion bus has 24 address lines.
-        private uint MemoryAddress => _address & 0xFFFFFE;
-
-        // ── Disks ───────────────────────────────────────────────────────────
-
-        public int MaxSCSIDevices => DiskAddresses;
-
-        public int StorageSlotCount => DiskAddresses;
-
-        public SCSIFullDevice? GetSCSIDevice(int scsiId) => _targets.Get(scsiId);
-
-        public void CreateSCSIDevice(int scsiId, SCSIDeviceConfig config)
-        {
-            Wake();
-            _targets.Create(scsiId, config);
-        }
-
-        public void RemoveSCSIDevice(int scsiId)
-        {
-            Wake();
-            _targets.Remove(scsiId);
-        }
-
-        public void WireStorageCallbacks(
-            string controllerId,
-            BlockReadDelegate readBlock,
-            BlockWriteDelegate writeBlock,
-            IsMountedDelegate isMounted,
-            DeviceInfoDelegate deviceInfo)
-        {
-            _targets.WireStorageCallbacks(controllerId, readBlock, writeBlock, isMounted, deviceInfo);
         }
     }
 }

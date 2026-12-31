@@ -25,6 +25,7 @@ namespace RetroCore.Chips.Commodore.Denise
         // What FrontSprite adds to the number of a colour, so that the chip can tell where it came from.
         private protected const int FromEvenSprite = 0x10;
         private protected const int FromOddSprite = 0x20;
+        private protected const int FromAttachedPair = 0x40;
         private protected const int SpriteColorBits = 0x0F;
 
         // CLXDAT bit 0, and the bit that no overlap uses and that reads as 1 (not in the Commodore manuals).
@@ -56,6 +57,12 @@ namespace RetroCore.Chips.Commodore.Denise
         private protected int _spriteWidth = 16;
         private protected int _spriteRepeat = 1;
         private protected int _spriteStep = 1;
+
+        // From this sprite on each dot takes two places, whatever the others take.
+        private protected int _firstWideSprite = SpriteCount;
+
+        // A sprite that begins in the middle of a low resolution dot shows its first dot as empty.
+        private protected bool _finePlaceHidesFirstDot;
 
         // The bits of the dot counter that a sprite's start is compared with.
         private int _startMask = AllStartBits;
@@ -215,7 +222,7 @@ namespace RetroCore.Chips.Commodore.Denise
         }
 
         // The place in the ring, counted from the start of its low resolution dot, at which the sprite begins.
-        private protected virtual int FinePlace(int spriteControl) => 0;
+        private protected virtual int FinePlace(int sprite, int control) => 0;
 
         // The dots of all sprites at this place.
         private protected int NextSpriteDots()
@@ -233,7 +240,6 @@ namespace RetroCore.Chips.Commodore.Denise
         // on the first dot of a window that starts at $81 (not in the Commodore manuals).
         private protected void LoadSprites(int starting)
         {
-            int places = _spriteWidth * _spriteRepeat / _spriteStep;
             for (int work = starting; work != 0; work &= work - 1)
             {
                 int sprite = BitOperations.TrailingZeroCount(work);
@@ -241,7 +247,13 @@ namespace RetroCore.Chips.Commodore.Denise
                 int keep = ~(3 << place);
                 ulong low = _spriteDataA[sprite];
                 ulong high = _spriteDataB[sprite];
-                int first = FinePlace(_spriteControl[sprite]);
+                int first = FinePlace(sprite, _spriteControl[sprite]);
+                int repeat = sprite >= _firstWideSprite ? 2 : _spriteRepeat;
+                if (first != 0 && _finePlaceHidesFirstDot)
+                {
+                    low &= ulong.MaxValue >> 1;
+                    high &= ulong.MaxValue >> 1;
+                }
                 int index = _spriteDotIndex + first;
                 for (int dot = 0; dot < _spriteWidth; dot += _spriteStep)
                 {
@@ -255,14 +267,14 @@ namespace RetroCore.Chips.Commodore.Denise
                         low <<= 1;
                         high <<= 1;
                     }
-                    for (int again = 0; again < _spriteRepeat; again++, index++)
+                    for (int again = 0; again < repeat; again++, index++)
                     {
                         int at = index & _spriteRingMask;
                         _spriteDots[at] = (ushort)((_spriteDots[at] & keep) | (two << place));
                     }
                 }
                 // One more than the sprite has, so that the dot after the last one is seen to be empty.
-                _spriteDotsLeft = Math.Max(_spriteDotsLeft, first + places + 1);
+                _spriteDotsLeft = Math.Max(_spriteDotsLeft, first + (_spriteWidth * repeat / _spriteStep) + 1);
             }
         }
 
@@ -283,7 +295,7 @@ namespace RetroCore.Chips.Commodore.Denise
 
             int pair = BitOperations.TrailingZeroCount(seen) >> 2;
             int dots = (seen >> (pair * 4)) & 15;
-            if ((_attachedPairs & (1 << pair)) != 0) return FromOddSprite | dots;
+            if ((_attachedPairs & (1 << pair)) != 0) return FromOddSprite | FromAttachedPair | dots;
             int even = dots & 3;
             return even != 0 ? FromEvenSprite | (pair * 4) | even : FromOddSprite | (pair * 4) | (dots >> 2);
         }

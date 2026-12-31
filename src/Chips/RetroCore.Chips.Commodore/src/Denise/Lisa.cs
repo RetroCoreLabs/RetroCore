@@ -29,7 +29,7 @@ namespace RetroCore.Chips.Commodore.Denise
         Manufacturer = "Commodore",
         PartNumber = "391227",
         Year = 1992)]
-    public sealed partial class Lisa : DeniseBase
+    public sealed class Lisa : FineDotDenise
     {
         private const int Planes = 8;
         private const int ColorCount = 256;
@@ -169,12 +169,13 @@ namespace RetroCore.Chips.Commodore.Denise
             // The colour registers hold no known value after power-on; black is as good as any.
             Array.Fill(_palette, Black);
             _heldColor = Black;
-            _rowIsWide = false;
-            _blankStart = 0;
-            _blankStop = 0;
-            PictureChanged();
             ControlChanged();
         }
+
+        private protected override bool IsSuperHigh => _dotShift == 0;
+
+        // EXTBLKEN. BPLCON3 only counts with ECSENA of BPLCON0.
+        private protected override bool HasOwnBlank => (_control0 & BorderBitsOn) != 0 && (_control3 & BlankFromRegisters) != 0;
 
         /// <summary>
         /// One colour clock of picture.
@@ -346,8 +347,10 @@ namespace RetroCore.Chips.Commodore.Denise
                     _fetchMode = value;
                     CompareHighestStartBit((value & SpriteLinesTwice) == 0);
                     break;
-                case AmigaRegister.HBSTRT: _blankStart = value & 0xFF; return;
-                case AmigaRegister.HBSTOP: _blankStop = value & 0xFF; return;
+                case AmigaRegister.HBSTRT:
+                case AmigaRegister.HBSTOP:
+                    SetBlank(offset, value);
+                    return;
                 case AmigaRegister.CLXCON2:
                     // Planes 8 and 7: bits 7 and 6 say which count, bits 1 and 0 which value they must have.
                     _collisionPlanes = (_collisionPlanes & 0x3F) | (value & 0xC0);
@@ -412,7 +415,7 @@ namespace RetroCore.Chips.Commodore.Denise
         }
 
         // SPRxCTL bit 4: half a low resolution dot to the right. Bit 3, the 35 ns step, is left out.
-        private protected override int FinePlace(int spriteControl) => (spriteControl >> 4) & 1;
+        private protected override int FinePlace(int sprite, int control) => (control >> 4) & 1;
 
         // The tables are made only when something in them changes: programs write BPLCON3 for every bank of
         // colours that they load.

@@ -15,16 +15,17 @@ namespace RetroCore.Chips.Commodore.Tests
     /// Sprites in the picture and in the collision register. Amiga Hardware Reference Manual, chapters 4
     /// and 7. The window is the normal one, $2C81 to $2CC1.
     /// </summary>
-    [TestFixture(false)]
-    [TestFixture(true)]
+    [TestFixture(ChipGeneration.Original)]
+    [TestFixture(ChipGeneration.Enhanced)]
+    [TestFixture(ChipGeneration.Advanced)]
     public class DeniseSpriteTests
     {
-        // The same picture is asked of the original and of the advanced chip set.
-        private readonly bool _advanced;
+        // The same picture is asked of all three chip sets.
+        private readonly ChipGeneration _chips;
 
-        public DeniseSpriteTests(bool advanced)
+        public DeniseSpriteTests(ChipGeneration chips)
         {
-            _advanced = advanced;
+            _chips = chips;
         }
 
         private const uint Planes = 0x20000;
@@ -41,7 +42,7 @@ namespace RetroCore.Chips.Commodore.Tests
         // The pointers are not put back by the chip, so a small copper list does it, as programs do.
         private ChipSet Display(int control, bool high = false)
         {
-            ChipSet set = new ChipSet(_advanced);
+            ChipSet set = new ChipSet(_chips);
             int[] list = new int[(14 * 4) + 2];
             for (int i = 0; i < 14; i++)
             {
@@ -235,14 +236,14 @@ namespace RetroCore.Chips.Commodore.Tests
             five.Set(AmigaRegister.BPLCON2, 5 << 3);
             PlaneWords(five, 40, 0xC000, 0, 0, 0, 0x8000);
             uint[] picture = five.WholePicture();
-            Assert.That(Dot(picture, 0), Is.EqualTo(Color(_advanced ? 17 : 16)), "plane 5 alone counts");
+            Assert.That(Dot(picture, 0), Is.EqualTo(Color(_chips == ChipGeneration.Advanced ? 17 : 16)), "plane 5 alone counts");
             Assert.That(Dot(picture, 1), Is.EqualTo(Color(1)));
 
             ChipSet two = Display(0x2600);
             two.Set(AmigaRegister.BPLCON2, 5);
             PlaneWords(two, 40, 0xC000, 0xA000);
             picture = two.WholePicture();
-            Assert.That(Dot(picture, 0), Is.EqualTo(Color(_advanced ? 1 : 0)), "playfield 1 covers playfield 2 with the background colour");
+            Assert.That(Dot(picture, 0), Is.EqualTo(Color(_chips == ChipGeneration.Advanced ? 1 : 0)), "playfield 1 covers playfield 2 with the background colour");
             Assert.That(Dot(picture, 2), Is.EqualTo(Color(9)));
         }
 
@@ -384,7 +385,7 @@ namespace RetroCore.Chips.Commodore.Tests
             Sprite(set, 0, LeftEdge - 1, 0x8000, 0);
             SkipFirstPicture(set);
             set.WholePicture();
-            Assert.That(set.Get(AmigaRegister.CLXDAT) & 0x0022, Is.EqualTo(_advanced ? 0 : 0x0022));
+            Assert.That(set.Get(AmigaRegister.CLXDAT) & 0x0022, Is.EqualTo(_chips == ChipGeneration.Advanced ? 0 : 0x0022));
         }
 
         [Test]

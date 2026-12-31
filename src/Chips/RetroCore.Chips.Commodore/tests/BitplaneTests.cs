@@ -17,16 +17,17 @@ namespace RetroCore.Chips.Commodore.Tests
     /// $38 to $D0 (low resolution) or $3C to $D4 (high resolution). Amiga Hardware Reference Manual,
     /// chapter 3.
     /// </summary>
-    [TestFixture(false)]
-    [TestFixture(true)]
+    [TestFixture(ChipGeneration.Original)]
+    [TestFixture(ChipGeneration.Enhanced)]
+    [TestFixture(ChipGeneration.Advanced)]
     public class BitplaneTests
     {
-        // The same picture is asked of the original and of the advanced chip set.
-        private readonly bool _advanced;
+        // The same picture is asked of all three chip sets.
+        private readonly ChipGeneration _chips;
 
-        public BitplaneTests(bool advanced)
+        public BitplaneTests(ChipGeneration chips)
         {
-            _advanced = advanced;
+            _chips = chips;
         }
 
         private const uint Plane1 = 0x10000;
@@ -39,7 +40,7 @@ namespace RetroCore.Chips.Commodore.Tests
         // The pointers are not put back by the chip, so a small copper list does it, as programs do.
         private ChipSet Display(int control, bool high = false)
         {
-            ChipSet set = new ChipSet(_advanced);
+            ChipSet set = new ChipSet(_chips);
             int[] list = new int[(6 * 4) + 2];
             for (int plane = 0; plane < 6; plane++)
             {
@@ -176,7 +177,7 @@ namespace RetroCore.Chips.Commodore.Tests
             ChipSet set = Display(0x6200);
             set.Poke(Plane1, 0x8000);
             set.Poke(0x20000 + (5 * 0x4000), 0x8000);
-            Assert.That(ChipSet.Dot(set.WholePicture(), 0x2C, 0x81), Is.EqualTo(_advanced ? 0xFF7F7F7F : 0xFF777777), "4 or 8 bits for each part");
+            Assert.That(ChipSet.Dot(set.WholePicture(), 0x2C, 0x81), Is.EqualTo(_chips == ChipGeneration.Advanced ? 0xFF7F7F7F : 0xFF777777), "4 or 8 bits for each part");
         }
 
         [Test]
