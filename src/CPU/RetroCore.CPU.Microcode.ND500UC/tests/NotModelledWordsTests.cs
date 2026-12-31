@@ -55,11 +55,6 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
             // Memory to memory, two and four words (MEM,MV2 and MEM,MV4). Only 000660B leads to them, an entry no documented instruction has.
             "5312 5332",
 
-            // The array instructions, 177505B to 177507B, 177516B and 177517B: a result or data on the B bus in a word that also selects an index
-            // register, CAR on the A bus, and a result with C,ALU.
-            "12771 13002 13013 13030 13114 13142 13173 13666 14017 14027 14057 14105 14412 14417 14471 14641 15001 15237 15257 15517 "
-                + "15521 15545 15654 15660 16124 16216",
-
             // The channel to the ND-100, which this test does not connect.
             "7564",
         ];

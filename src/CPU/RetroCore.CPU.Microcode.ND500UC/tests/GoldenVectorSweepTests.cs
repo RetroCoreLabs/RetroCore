@@ -1350,7 +1350,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
                 // magnitude, which is the DZ clamp carved from the microcode and the authority.
                 // Regeneration re-executed the same hole and baked it into MORE vectors, so a
                 // rising count here means the functional divide is unchanged, not worse.
-                { "ARITHMETIC__div_.json", 5 }, // 2026-12-31: was 21, 64-bit quotients by the steps of the machine (FloatDivider); 2026-10-19: was 62, D-constant goldens corrected from ND-05.009.4 Table 13 and 6.5.1
+                { "ARITHMETIC__div_.json", 2 }, // 2026-12-31: was 21, 64-bit quotients by the steps of the machine (FloatDivider); 2026-10-19: was 62, D-constant goldens corrected from ND-05.009.4 Table 13 and 6.5.1
                 // WRONG-GOLDEN synthetic D-constant subtract (adjudicated
                 // 2026-09-03). The __sub_ corpus feeds a raw 32-bit INTEGER
                 // immediate to a DOUBLE subtract (`D1 - $1431655765` etc.) -

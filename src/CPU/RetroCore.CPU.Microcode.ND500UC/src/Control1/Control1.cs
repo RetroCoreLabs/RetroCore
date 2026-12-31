@@ -5,6 +5,7 @@
 // RetroCore -- Emulating yesterday's technology with today's code
 //
 
+using System.Runtime.CompilerServices;
 using static RetroCore.CPU.Microcode.ND500UC.BusSelect;
 
 namespace RetroCore.CPU.Microcode.ND500UC
@@ -122,6 +123,18 @@ namespace RetroCore.CPU.Microcode.ND500UC
         }
 
         /// <summary>
+        /// Whether the B bus carries the result of the arithmetic, with an index register beside it or not.
+        /// </summary>
+        /// <param name="sel">
+        /// The code of the B operand.
+        /// </param>
+        /// <returns>
+        /// <c>true</c> for B,XRESM and B,XRESL.
+        /// </returns>
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        internal static bool TakesResult(int sel) => (sel & ~BselResultMask) == BselExtResult;
+
+        /// <summary>
         /// The destination: the select in the microword, or the register the instruction names.
         /// </summary>
         internal void Store(ref readonly Microword w, uint result, int typ, bool exUnknown, int address)
@@ -133,7 +146,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
                 // A result straight from the float unit is 64 bits wide and fills both halves of the register. One
                 // that comes through the ALU (B,XRESM, B,XRESL and the plain moves) is 32: one half in each word.
                 if (_arithmetic.PairDelivery && w.XRes != 0 && !exUnknown
-                    && w.BSelect != BselExtResult && w.BSelect != BselExtResultLeast && w.BSelect != BselExtResultLeastRaw)
+                    && !TakesResult(w.BSelect))
                 {
                     _prefetch.Board.WriteDPair(result, _regs.Fpu.ResultLeast);
                 }
@@ -264,8 +277,10 @@ namespace RetroCore.CPU.Microcode.ND500UC
                     return (uint)(int)(short)w.Sarg;
                 case AselXdLarg:
                     return w.Larg;
+                case AselXdCar:
+                    return _regs.Car;
                 case AselXdShc:
-                    return _regs.Shc;        // A,XD,SHC 723B (milestone 13; unused by the image)
+                    return _regs.Shc;        // A,XD,SHC 723B, through 29H (unused by the image)
                 case AselXdS1:
                     return _regs.S1;
                 case AselXdS2:
@@ -539,7 +554,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
             {
                 return 1u << (sel - BselBmBase);        // B,BM#n one-hot constants
             }
-            if (sel == BselData)
+            if ((sel & ~BselIndexMask) == BselData)
             {
                 // B,DATA 100B: the memory DATA-in register on the B bus (the B-side
                 // twin of A,DATA; the stop path's context reads 012547/012550
@@ -627,33 +642,20 @@ namespace RetroCore.CPU.Microcode.ND500UC
                 }
                 return v;
             }
-            if (_regs.Fpu.ResultMissing && (sel == BselExtResult || sel == BselExtResultLeast || sel == BselExtResultLeastRaw))
+            if (TakesResult(sel))
             {
-                throw NotBuilt.At("the word at CS ", address, " takes a result of the arithmetic, and there is no result: the function that was started last is not built");
-            }
-            if (sel == BselExtResult)
-            {
-                // Raw BSEL 700B (no Appendix A mnemonic): the external ARITH
-                // unit's result register on the B bus - the collect words
-                // 001104B/001105B/001110B read it with `ALU,BDIR BSEL=700`
-                // (they also carry XRES, which delivers the same value to the
-                // result bus - two routes to one register). INFERRED source,
-                // pinned by the F*/F/ oracle results (milestone 7).
-                return _regs.Fpu.Result;
-            }
-            if (sel == BselExtResultLeast || sel == BselExtResultLeastRaw)
-            {
-                // Raw BSEL 704B (milestone 14, no Appendix A mnemonic either):
-                // the external unit's result LEAST word - the D-store collect
-                // 001107B (`ALU,BDIR BSEL=704 ... DOUBLE XRES` writing the
-                // second half at dest+4). INFERRED source, pinned by the D DIV3
-                // host-math oracle.
-                //
-                // 2026-09-28: "001107B is the only user" was WRONG, and measuring
-                // it said so - 002773B reads 704B too, on the dconv path. Both
-                // are live in the suite.
-                //
-                // Refuse when no function has left a result yet.
+                if (_regs.Fpu.ResultMissing)
+                {
+                    throw NotBuilt.At("the word at CS ", address, " takes a result of the arithmetic, and there is no result: the function that was started last is not built");
+                }
+
+                if ((sel & BselLeastBit) == 0)
+                {
+                    return _regs.Fpu.Result;            // B,XRESM
+                }
+
+                // B,XRESL: the store of a D register at 001107B and the conversions to D at 002773B.
+                // Refuse when no function has left a least half.
                 if (!_regs.Fpu.ResultLeastValid)
                 {
                     throw NotBuilt.At("BSEL 704B read the external result LEAST word at CS ", address, ", but the last external delivery produced a ONE-WORD result and has no least half. Carve what the hardware puts on the least half for that function before making this return anything.");
@@ -871,7 +873,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
                     _cpu.Trap.WriteHardwareStatus1(value);
                     return;
                 case DselCar:
-                    _regs.Car = value;
+                    _regs.Car = value & 0xFFFF;         // 16 bits, 23E and 23F (5106 sheet 2)
                     return;
                 case DselDp:
                     // D,DP pushes the two-deep DP stack (guide ch.12: "destination
@@ -887,25 +889,10 @@ namespace RetroCore.CPU.Microcode.ND500UC
                     // GETBF loads 0 - position (001520B), PUTBF the position
                     // (001530B); the SHCFR-modified shift words consume it.
                     //
-                    // MILESTONE 15: SHC is a SIX-BIT two's-complement register
-                    // (-32..31) - the load truncates and sign-extends. The
-                    // swapper DEPENDS on it: its shift-count byte constants
-                    // encode negatives in 6 bits - `h shl r2,$72` (0x3A = -6,
-                    // sub 1000077433), `w shl r1,$66` (0x36 = -10, the
-                    // 1000001165 page-table directory index - EVERY fn-5
-                    // Table-A walk), `w sha r1,$76` (0x3E = -2, the heap
-                    // sizing 1000006064). Stored as a full byte those read
-                    // +58/+54/+62, the EX shift's range guard zeroes the
-                    // result, and the 1165 walk collapses every directory
-                    // index to 0 (observed in-swapper before this fix: the
-                    // 66411 probe leaf write landed at T0[0] and the 70054
-                    // k=2 probe aliased into dir[0]). The GETBF/PUTBF
-                    // positions (0-31 and their negations) fit 6 bits
-                    // unchanged. (No functional discrepancy: the functional
-                    // CPU's operand DECODER sign-extends short constants
-                    // 0x20-0x3F per Table 13, so both worlds agree - pinned
-                    // by ShiftCount_SixBitNegativeConstant_BothEnginesAgree.)
-                    _regs.Shc = (uint)(((int)value << 26) >> 26);
+                    // Eight bits, register 27H (5106 sheet 1). It was modelled with six, because the short constants of the swapper
+                    // (`h shl r2,$72`, `w shl r1,$66`, `w sha r1,$76`) are negative numbers in six bits. That is the operand decoder's
+                    // work, not this register's: it extends the sign of a short constant before the microprogram sees it.
+                    _regs.Shc = value & 0xFF;
                     return;
 
                 case DselTag:

@@ -61,6 +61,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
         internal const int AselXdPstat = 0x1D5;      // A,XD,PSTAT = 725B ("PREFETCH STATUS" - milestone 9:
                                                      // the MON writer's privilege test 010506B reads bit 1)
         internal const int AselXdSarg = 0x1D0;       // A,XD,SARG = 720B
+        internal const int AselXdCar = 0x1D2;        // A,XD,CAR  = 722B, the computed address register (5106 sheet 2, 24E and 24F)
         internal const int AselXdLarg = 0x1D1;       // A,XD,LARG = 721B
         internal const int AselXdIdat = 0x1F0;       // A,XD,IDAT = 760B "INSTRUCTION MEMORY DATA": the bus from
                                                      //   instruction memory, active low (5111 sheet 1)
@@ -96,8 +97,14 @@ namespace RetroCore.CPU.Microcode.ND500UC
         internal const int BselBmBase = 0x80;        // B,BM#n   = 200B..237B
         internal const int BselAmBase = 0x100;       // B,AM#n   = 400B..437B
         internal const int BselAlBase = 0x120;       // B,AL#n   = 440B..477B
-        internal const int BselExtResult = 0x1C0;    // raw 700B = external ARITH result (INFERRED - see ReadB)
-        internal const int BselExtResultLeast = 0x1C4;   // raw 704B = ext result LEAST word (milestone 14 - the 001107B D-store collect)
+        internal const int BselExtResult = 0x1C0;    // B,XRESM  = 700B..703B, the result of the arithmetic
+        internal const int BselIndexMask = 0x03;     // bits 117-116. A word that takes data or a result may name an index register here:
+                                                     //   the slice has one data register, 20B (5108 sheet 2), so 101B is no other data than
+                                                     //   100B, and of the code of a result only bit 118 goes on, most or least half
+                                                     //   (XTNSEL, 5111 sheet 2)
+        internal const int BselLeastBit = 0x04;      // bit 118 of the code of a result: the least half
+        internal const int BselResultMask = 0x0F;    // the same, bit 118 (least half) and bit 119 (NSEXCONV)
+        internal const int BselExtResultLeast = 0x1C4;   // bit 118: B,XRESL = 704B, the least word (the 001107B D-store collect)
         internal const int BselExtResultLeastRaw = 0x1CC;   // B,XRESL NSEXCONV = 714B, the same word without sign extension
         internal const int BselEa1 = 0xC0;           // B,EA1    = 300B (effective address reg 1 - complemented read, see ReadB)
         internal const int BselEa2 = 0xC1;           // B,EA2    = 301B (effective address reg 2)

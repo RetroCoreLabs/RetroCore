@@ -537,6 +537,8 @@ namespace RetroCore.CPU.Microcode.ND500UC
         /// <summary>
         /// The shift count of a shift or an integer multiplication: the shift count register, when bit 131 of the microword comes with a register on the
         /// A bus (SHCFR, as in the GETBF and PUTBF words 001521B, 001531B and 001534B), and otherwise the short argument.
+        /// Eight bits go to the shifter (XSC0-7, multiplexers 29G and 27G, 5106 sheet 1), so 377B is as good a -1 as 177777B: 014005B, in the
+        /// square root of a vector, has the first and 001721B, in the ordinary one, the second.
         /// </summary>
         /// <param name="w">
         /// The microword.
@@ -546,7 +548,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
         /// </returns>
         private int ShiftCount(in Microword w)
         {
-            return w.ASelect >= AselShcfrLow && w.ASelect <= AselShcfrHigh ? (int)_regs.Shc : (short)w.Sarg;
+            return (sbyte)(w.ASelect >= AselShcfrLow && w.ASelect <= AselShcfrHigh ? _regs.Shc : w.Sarg);
         }
 
         /// <summary>

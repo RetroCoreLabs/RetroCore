@@ -1,0 +1,442 @@
+//
+// SPDX-License-Identifier: MIT
+// Copyright (c) 1985-2026 Ronny Hansen
+// RetroCore Labs — https://github.com/RetroCoreLabs
+// RetroCore -- Emulating yesterday's technology with today's code
+//
+
+using System;
+using NUnit.Framework;
+
+namespace RetroCore.CPU.Microcode.ND500UC.Tests
+{
+    /// <summary>
+    /// The array instructions, against the FORTRAN listing of each function in ND-805013-3 (ND-05.013), "ND-500 Single Precision Array
+    /// Processing Functions". R holds the number of the function, and the operand is the block of parameters: the addresses of the vectors, and
+    /// the increments, the counts and most scalars themselves. The library on the floppy of this microprogram, ND-500-APF-LIB-E, has the exact
+    /// form of each block, and the tables that some functions find in the stack frame behind it.
+    /// </summary>
+    [TestFixture]
+    [Parallelizable(ParallelScope.Children)]
+    public sealed class ArrayInstructionTests
+    {
+        private const uint Local = 0x2000;
+        private const uint Block = Local + 0x14;            // the operand is B.24B, the arguments of the caller, as in the library
+        private const uint VA = 0x6000;
+        private const uint VB = 0x6400;
+        private const uint VC = 0x6800;
+        private const uint Untouched = 0x5A5A5A5A;
+
+        private static uint F(double value) => Float500.FromDouble(value, out _, out _);
+
+        private static uint[] F(params double[] values)
+        {
+            uint[] words = new uint[values.Length];
+            for (int i = 0; i < words.Length; i++)
+            {
+                words[i] = F(values[i]);
+            }
+
+            return words;
+        }
+
+        // 'U' in a list of results is a word that is not written.
+        private static uint[] Words(params object[] values)
+        {
+            uint[] words = new uint[values.Length];
+            for (int i = 0; i < words.Length; i++)
+            {
+                words[i] = values[i] is char ? Untouched : values[i] is int number ? (uint)number : F((double)values[i]);
+            }
+
+            return words;
+        }
+
+        private static uint[] Run(ushort opcode, uint function, uint[] block, uint[] a, uint[] b, int resultWords, uint results = VC, uint[]? c = null)
+        {
+            OracleRunner.MemCell[] memory = new OracleRunner.MemCell[block.Length + a.Length + b.Length + resultWords + 1];
+            int cell = 0;
+            for (int i = 0; i < resultWords + 1; i++)
+            {
+                memory[cell++] = new OracleRunner.MemCell(VC + (uint)(4 * i), 4, c != null && i < c.Length ? c[i] : Untouched);
+            }
+
+            for (int i = 0; i < block.Length; i++)
+            {
+                memory[cell++] = new OracleRunner.MemCell(Block + (uint)(4 * i), 4, block[i]);
+            }
+
+            for (int i = 0; i < a.Length; i++)
+            {
+                memory[cell++] = new OracleRunner.MemCell(VA + (uint)(4 * i), 4, a[i]);
+            }
+
+            for (int i = 0; i < b.Length; i++)
+            {
+                memory[cell++] = new OracleRunner.MemCell(VB + (uint)(4 * i), 4, b[i]);
+            }
+
+            OracleRunner.MemCell[] check = new OracleRunner.MemCell[resultWords + 1];
+            for (int i = 0; i < check.Length; i++)
+            {
+                check[i] = new OracleRunner.MemCell(results + (uint)(4 * i), 4, 0);
+            }
+
+            OracleState after = OracleRunner.RunMicroOnly([(byte)(opcode >> 8), (byte)opcode, 0x45], new OracleState { B = Local, R = function }, memory, check,
+                out uint[] values, budgetOverride: 200000);
+            Assert.That(after.P, Is.EqualTo(OracleRunner.Program + 3));
+            if (results == VC)
+            {
+                Assert.That(values[resultWords], Is.EqualTo(Untouched), "the word after the results");
+            }
+
+            return values[..resultWords];
+        }
+
+        private static void Check(uint function, uint[] block, uint[] a, uint[] b, uint[] expected)
+        {
+            Assert.That(Run(0xFF4F, function, block, a, b, expected.Length), Is.EqualTo(expected));
+        }
+
+        /// <summary>
+        /// VADD, VSUB, VMUL and VDIV with a different increment for each vector.
+        /// </summary>
+        /// <param name="function">The number of the function.</param>
+        /// <param name="first">The first result.</param>
+        /// <param name="second">The second result.</param>
+        /// <param name="third">The third result.</param>
+        [TestCase(1u, 7.0, 12.5, -4.0, Description = "VADD")]
+        [TestCase(2u, 5.0, 7.5, -12.0, Description = "VSUB, VB - VA")]
+        [TestCase(3u, 6.0, 25.0, -32.0, Description = "VMUL")]
+        [TestCase(4u, 6.0, 4.0, -2.0, Description = "VDIV, VB / VA")]
+        public void TwoVectors(uint function, double first, double second, double third)
+        {
+            uint[] a = F(1, 99, 2.5, 99, 4);
+            uint[] b = F(6, 99, 99, 10, 99, 99, -8);
+            Check(function, [VA, 2, VB, 3, VC, 1, 3], a, b, F(first, second, third));
+        }
+
+        /// <summary>The result goes in steps of its own, and the words between are left alone.</summary>
+        [Test]
+        public void TheResultHasItsOwnIncrement()
+        {
+            Check(1, [VA, 1, VB, 1, VC, 3, 2], F(1, 2), F(10, 20), Words(11.0, 'U', 'U', 22.0));
+        }
+
+        /// <summary>VMAX, VMIN, VMAXMG and VMINMG take the larger or the smaller of two elements, by value or by size.</summary>
+        /// <param name="function">The number of the function.</param>
+        /// <param name="first">The first result.</param>
+        /// <param name="second">The second result.</param>
+        [TestCase(5u, 3.0, -1.0, Description = "VMAX")]
+        [TestCase(6u, -7.0, -2.0, Description = "VMIN")]
+        [TestCase(7u, 7.0, 2.0, Description = "VMAXMG")]
+        [TestCase(8u, 3.0, 1.0, Description = "VMINMG")]
+        public void LargerAndSmaller(uint function, double first, double second)
+        {
+            Check(function, [VA, 1, VB, 1, VC, 1, 2], F(3, -2), F(-7, -1), F(first, second));
+        }
+
+        /// <summary>The functions from one vector to another.</summary>
+        /// <param name="function">The number of the function.</param>
+        /// <param name="first">The first result.</param>
+        /// <param name="second">The second result.</param>
+        /// <param name="third">The third result.</param>
+        [TestCase(0x22u, 16.0, 6.25, 0.0625, Description = "VSQ, 42B")]
+        [TestCase(0x09u, 16.0, -6.25, 0.0625, Description = "VSSQ, 11B")]
+        [TestCase(0x0Au, 4.0, 2.5, 0.25, Description = "VABS, 12B")]
+        [TestCase(0x0Eu, 4.0, -2.5, 0.25, Description = "VMOV, 16B")]
+        [TestCase(0x34u, -4.0, 2.5, -0.25, Description = "VNEG, 64B")]
+        public void OneVector(uint function, double first, double second, double third)
+        {
+            Check(function, [VA, 1, VC, 2, 3], F(4, -2.5, 0.25), [], Words(first, 'U', second, 'U', third));
+        }
+
+        /// <summary>VSQRT, 13B. Its first word shifts the exponent with the count 377B, where the ordinary square root has 177777B: both are -1.</summary>
+        [Test]
+        public void SquareRoot()
+        {
+            Check(0x0B, [VA, 1, VC, 1, 3], F(4, 6.25, 0.0625), [], F(2, 2.5, 0.25));
+        }
+
+        /// <summary>VSWAP, 63B: both vectors are written.</summary>
+        [Test]
+        public void Swap()
+        {
+            uint[] block = [VA, 1, VC, 1, 2];
+            Assert.That(Run(0xFF4F, 0x33, block, F(1, 2), [], 2, VC, F(3, 4)), Is.EqualTo(F(1, 2)));
+            Assert.That(Run(0xFF4F, 0x33, block, F(1, 2), [], 2, VA, F(3, 4)), Is.EqualTo(F(3, 4)));
+        }
+
+        /// <summary>
+        /// NDFPCV, 17B: to the floating point of an IBM machine, 4 bits to a step of the exponent and the exponent biased by 64. The exponent chooses
+        /// a word of a table (JMPREL), and CAR is read to give the length of the shift.
+        /// </summary>
+        [Test]
+        public void ToIbm()
+        {
+            // 1.0 is 41100000 hexadecimal, -118.625 is C276A000: the example every book on it has.
+            Check(0x0F, [VA, 1, VC, 1, 4], F(1, -118.625, 0, 0.5), [], [0x41100000, 0xC276A000, 0, 0x40800000]);
+        }
+
+        /// <summary>IBM#FPCV, 20B: the other way.</summary>
+        [Test]
+        public void FromIbm()
+        {
+            Check(0x10, [VA, 1, VC, 1, 6], [0x41100000, 0xC276A000, 0, 0x40800000, 0x41200000, 0x41400000], [], F(1, -118.625, 0, 0.5, 2, 4));
+        }
+
+        /// <summary>The functions from a vector to one number.</summary>
+        /// <param name="function">The number of the function.</param>
+        /// <param name="expected">The result.</param>
+        [TestCase(0x11u, 2.5, Description = "SVE, 21B")]
+        [TestCase(0x35u, 7.5, Description = "SVEMG, 65B")]
+        [TestCase(0x36u, 23.25, Description = "SVESQ, 66B")]
+        [TestCase(0x12u, 10.75, Description = "SVS, 22B")]
+        [TestCase(0x13u, 2.5, Description = "VAVGABS, 23B")]
+        public void Sums(uint function, double expected)
+        {
+            Check(function, [VA, 2, VC, 3], F(4, 99, -2.5, 99, 1), [], [F(expected)]);
+        }
+
+        /// <summary>
+        /// The largest and the smallest element, and its place. The place is a floating number in a REAL array, and counts elements of the
+        /// array, not steps: the third step with increment 2 is 5.
+        /// </summary>
+        /// <param name="function">The number of the function.</param>
+        /// <param name="value">The element.</param>
+        /// <param name="place">Its place.</param>
+        [TestCase(0x14u, 5.0, 5.0, Description = "MAXV, 24B")]
+        [TestCase(0x15u, -7.0, 3.0, Description = "MINV, 25B")]
+        [TestCase(0x16u, 7.0, 3.0, Description = "MAXMGV, 26B")]
+        [TestCase(0x17u, 1.0, 7.0, Description = "MINMGV, 27B")]
+        public void Extremes(uint function, double value, double place)
+        {
+            Check(function, [VA, 2, VC, 4], F(4, 99, -7, 99, 5, 99, 1), [], F(value, place));
+        }
+
+        /// <summary>MAXMIN, 30B, and MXMNMG, 31B: both at once.</summary>
+        [Test]
+        public void BothExtremes()
+        {
+            Check(0x18, [VA, 1, VC, 4], F(4, -7, 5, 1), [], F(5, -7, 3, 2));
+            Check(0x19, [VA, 1, VC, 4], F(4, -7, 5, 1), [], F(7, 1, 2, 4));
+        }
+
+        /// <summary>A vector and a scalar. The block has the address of the scalar: 013110B reads it.</summary>
+        /// <param name="function">The number of the function.</param>
+        /// <param name="first">The first result.</param>
+        /// <param name="second">The second result.</param>
+        [TestCase(0x1Au, 7.0, 1.0, Description = "VSADD, 32B")]
+        [TestCase(0x1Bu, 12.0, -6.0, Description = "VSMUL, 33B")]
+        [TestCase(0x1Cu, 0.75, -1.5, Description = "VDIVS, 34B: the scalar divided by the element")]
+        public void Scalar(uint function, double first, double second)
+        {
+            Check(function, [VA, 1, VB, VC, 1, 2], F(4, -2), [F(3)], F(first, second));
+        }
+
+        /// <summary>DOTPR, 35B.</summary>
+        [Test]
+        public void DotProduct()
+        {
+            Check(0x1D, [VA, 1, VB, 2, VC, 3], F(1, 2, 3), F(4, 99, 5, 99, 6), [F(32)]);
+        }
+
+        /// <summary>VCLR, 36B.</summary>
+        [Test]
+        public void Clear()
+        {
+            Check(0x1E, [VC, 2, 3], [], [], Words(0, 'U', 0, 'U', 0));
+        }
+
+        /// <summary>CONV, 37B and 67B: each result is the sum of the products from one place further on in VA.</summary>
+        [Test]
+        public void Convolution()
+        {
+            // 1*10+2*100=210, 2*10+3*100=320, 3*10+4*100=430
+            Check(0x1F, [VA, 1, VB, 1, VC, 1, 3, 2], F(1, 2, 3, 4), F(10, 100), F(210, 320, 430));
+        }
+
+        /// <summary>CVMUL, 40B: (1+2i)(3+4i) = -5+10i, and with the conjugate of the first (1-2i)(3+4i) = 11-2i.</summary>
+        /// <param name="conjugate">1 or -1.</param>
+        /// <param name="real">The real part.</param>
+        /// <param name="imaginary">The imaginary part.</param>
+        [TestCase(1, -5.0, 10.0)]
+        [TestCase(-1, 11.0, -2.0)]
+        public void ComplexMultiply(int conjugate, double real, double imaginary)
+        {
+            Check(0x20, [VA, 2, VB, 2, VC, 2, 2, (uint)conjugate], F(1, 2, 2, 4), F(3, 4, 3, 4), F(real, imaginary, 2 * real, 2 * imaginary));
+        }
+
+        /// <summary>VTAPER, 41B: up to 1 or down to 0.</summary>
+        [Test]
+        public void Taper()
+        {
+            Check(0x21, [VA, VC, 4, 1], F(8, 8, 8, 8), [], F(2, 4, 6, 8));
+            Check(0x21, [VA, VC, 4, 0], F(8, 8, 8, 8), [], F(6, 4, 2, 0));
+        }
+
+        /// <summary>VSMADD, 53B: a vector times a scalar, plus a vector. Here the block has the scalar itself.</summary>
+        [Test]
+        public void MultiplyAndAdd()
+        {
+            Check(0x2B, [VA, 1, F(3), VB, 2, VC, 1, 2], F(4, -2), F(1, 99, 2), F(13, -4));
+        }
+
+        /// <summary>PREDICT, 46B: 1, zeros up to N, and then VA times -1.</summary>
+        [Test]
+        public void Predict()
+        {
+            Check(0x26, [VA, VC, 3, 2], F(4, -2), [], F(1, 0, 0, -4, 2));
+        }
+
+        /// <summary>VFLNZ, 51B: the places of the first and the last element that is not zero, as floating numbers.</summary>
+        [Test]
+        public void FirstAndLastNotZero()
+        {
+            Check(0x29, [VA, VC, VC + 4, 5], F(0, 3, 0, 4, 0), [], F(2, 4));
+        }
+
+        /// <summary>VXPND, 52B: from (1, 10) and (4, 40) to a value for each of the arguments 1 to 4.</summary>
+        [Test]
+        public void Expand()
+        {
+            uint[] result = Run(0xFF4F, 0x2A, [VA, VC, 4, VC + 0x40], F(1, 10, 4, 40), [], 4);
+            Assert.That(result, Is.EqualTo(F(10, 20, 30, 40)));
+        }
+
+        /// <summary>VMNO, 44B: on a straight line between two samples.</summary>
+        [Test]
+        public void LinearInterpolation()
+        {
+            Check(0x24, [VA, VB, VC, 3, 2], F(10, 20, 40), F(1.5, 2.25), F(15, 25));
+        }
+
+        /// <summary>VSIN, 14B, and VCOS, 15B: at 0, a sixth, a third and a half of pi, right to the last bit but one.</summary>
+        /// <param name="function">The number of the function.</param>
+        /// <param name="cosine">Whether it is the cosine.</param>
+        [TestCase(0x0Cu, false)]
+        [TestCase(0x0Du, true)]
+        public void SineAndCosine(uint function, bool cosine)
+        {
+            uint[] result = Run(0xFF4F, function, [VA, 1, VC, 1, 4], F(0, Math.PI / 6, Math.PI / 3, -Math.PI / 2), [], 4);
+            for (int i = 0; i < result.Length; i++)
+            {
+                double angle = i == 3 ? -Math.PI / 2 : i * Math.PI / 6;
+                Assert.That(Float500.ToDouble(result[i]), Is.EqualTo(cosine ? Math.Cos(angle) : Math.Sin(angle)).Within(2.4e-7), "angle " + i);
+            }
+        }
+
+        /// <summary>VGEN, 43B: a ramp. The block has the two scalars themselves.</summary>
+        [Test]
+        public void Ramp()
+        {
+            Check(0x23, [F(10), F(0.5), VC, 2, 3], [], [], Words(10.0, 'U', 10.5, 'U', 11.0));
+        }
+
+        /// <summary>
+        /// VNVMOS, 45B: on a straight line near the ends, and in the middle with the eight factors of a filter. With only the fifth sample
+        /// different from 0 the value half way to the sixth is the fourth factor of the fourth filter. The seven filters lie behind the block, with
+        /// eight words of nothing after each.
+        /// </summary>
+        [Test]
+        public void FilterInterpolation()
+        {
+            uint[] block = new uint[5 + 7 * 16];
+            block[0] = VA;
+            block[1] = VB;
+            block[2] = VC;
+            block[3] = 10;
+            F(-0.00346141, 0.03929961, -0.14670730, 0.61239052, 0.61239052, -0.14670724, 0.03929964, -0.00346142).CopyTo(block, 5 + 3 * 16);
+            block[4] = 3;
+            Check(0x25, block, F(1, 4, 9, 16, 25, 36, 49, 64, 81, 100), F(1.5, 5, 9.5), F(2.5, 25, 81));
+            block[4] = 2;
+            Check(0x25, block, F(0, 0, 0, 0, 1, 0, 0, 0, 0, 0), F(5.5, 9), F(0.61239052, 0));
+        }
+
+        /// <summary>APMOVE, 60B: whole numbers of 32 or 16 bits to floating and back, and a plain move.</summary>
+        /// <param name="format">The format.</param>
+        [TestCase(0)]
+        [TestCase(1)]
+        [TestCase(2)]
+        [TestCase(3)]
+        [TestCase(4)]
+        [TestCase(5)]
+        public void ConvertAndMove(int format)
+        {
+            uint[] whole = [5, 0xFFFFFFFD];
+            uint[] halves = [0x0005FFFD];
+            uint[] from = format switch { 0 or 2 or 5 => whole, 1 => halves, _ => F(5, -3) };
+            uint[] to = format switch { 0 or 1 => F(5, -3), 4 => halves, _ => whole };
+            Check(0x30, [VA, VC, (uint)format, 2], from, [], to);
+        }
+
+        /// <summary>XBTMUX, 177507B with 1: bit n of every word of a swath makes line n of the picture, the first dot to the left. The masks lie behind the block.</summary>
+        [Test]
+        public void SwathToScan()
+        {
+            uint[] block = new uint[3 + 32];
+            block[0] = VA;
+            block[1] = VC;
+            block[2] = 32;
+            for (int i = 0; i < 32; i++)
+            {
+                block[3 + i] = 0x80000000u >> i;
+            }
+
+            uint[] swath = new uint[32];
+            swath[0] = 0x80000001;
+            swath[31] = 0x40000000;
+            uint[] lines = new uint[32];
+            lines[0] = 0x80000000;
+            lines[1] = 0x00000001;
+            lines[31] = 0x80000000;
+            Assert.That(Run(0xFF47, 1, block, swath, [], 32), Is.EqualTo(lines));
+        }
+
+        /// <summary>IMGBLD, 177507B with 2: a run of bits in each word, and what is left over for the next one. The runs of 0 to 32 bits lie behind the block.</summary>
+        [Test]
+        public void ImageBuild()
+        {
+            uint[] block = new uint[4 + 33];
+            block[0] = VA;
+            block[1] = VB;
+            block[2] = 4;
+            block[3] = VC;
+            for (int i = 1; i < 33; i++)
+            {
+                block[4 + i] = uint.MaxValue << (32 - i);
+            }
+
+            uint[] places = [4, 28, 40, 3];
+            uint[] counts = [8, 8, 5, 0];
+            uint[] picture = [0x80000000, 0, 0, 7];
+            Assert.That(Run(0xFF47, 2, block, places, counts, 4, VC, picture), Is.EqualTo(new uint[] { 0x8FF00000, 0x0000000F, 0, 7 }));
+            Assert.That(Run(0xFF47, 2, block, places, counts, 4, VA, picture), Is.EqualTo(new uint[] { 0, 0, 8, 3 }));
+            Assert.That(Run(0xFF47, 2, block, places, counts, 4, VB, picture), Is.EqualTo(new uint[] { 0, 4, 5, 0 }));
+        }
+
+        /// <summary>
+        /// The microprogram has a table with a word for each number up to 70B. A larger one is an illegal instruction: the word does not run to its end.
+        /// </summary>
+        /// <param name="opcode">The instruction.</param>
+        /// <param name="function">The number of the function.</param>
+        [TestCase((ushort)0xFF4F, 0x40u)]
+        [TestCase((ushort)0xFF4F, 0u)]
+        [TestCase((ushort)0xFF4D, 1u, Description = "177515B, the double precision functions, are not in this microprogram")]
+        public void NotAFunction(ushort opcode, uint function)
+        {
+            int illegal = 0;
+            try
+            {
+                OracleRunner.RunMicroOnly([(byte)(opcode >> 8), (byte)opcode, 0x45], new OracleState { B = Local, R = function }, null, null, out _,
+                    budgetOverride: 100, microPerTick: cpu => illegal += cpu.State.Mpc == Convert.ToInt32("453", 8) ? 1 : 0);
+            }
+            catch (InvalidOperationException)
+            {
+                // The instruction ends in the trap routine, not at the next one.
+            }
+
+            Assert.That(illegal, Is.GreaterThan(0));
+        }
+    }
+}

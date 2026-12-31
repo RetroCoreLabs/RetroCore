@@ -488,10 +488,8 @@ namespace RetroCore.CPU.Microcode.ND500UC
         /// loads <c>SHC := 0 - position</c> (negative = shift right) and
         /// 001521B shifts the source with <c>SHCFR EX,SHL</c>; PUTBF's
         /// 001530B loads <c>SHC := position</c> and 001531B/001534B shift the
-        /// mask/value left. Stored as the full 32-bit ALU result and consumed
-        /// as a SIGNED count (the ND shift convention) - the register's real
-        /// hardware width is not documented (INFERRED item 80; only small
-        /// signed counts are ever loaded).
+        /// mask/value left. Eight bits, register 27H (5106 sheet 1), and a
+        /// SIGNED count (the ND shift convention).
         /// </summary>
         public uint Shc;
 

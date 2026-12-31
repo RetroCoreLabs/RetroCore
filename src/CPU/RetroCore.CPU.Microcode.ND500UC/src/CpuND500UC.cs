@@ -477,7 +477,12 @@ namespace RetroCore.CPU.Microcode.ND500UC
             // EXUNIT bits are the ALU_FALSE/CARRY_FALSE overlay, never an
             // external function. -----
             bool exUnknown = !Arithmetic.Step(in w, a, b, typ, State.Mpc);
-            if (w.XRes != 0)
+            // A word that takes the result on the B bus has the bit XRES too, but there it only puts the result on that bus (EXTB makes
+            // XRESB, 5111 sheet 2). What the destination takes is what the ALU makes of it. The classic collects (001104B, 001105B,
+            // 001110B) are ALU,BDIR, two routes to the same value, but the mask words of GETBF and PUTBF run a real function over it
+            // (001522B `ALU,AND A,AM#32 B,XRESM`, 001532B ANDCB, 001535B OR), and with C,ALU there may be two: 014412B turns the sign
+            // of a product, or not.
+            if (w.XRes != 0 && !Control1.TakesResult(w.BSelect))
             {
                 if (w.CAlu != 0)
                 {
@@ -513,25 +518,12 @@ namespace RetroCore.CPU.Microcode.ND500UC
                     }
                     result = 0;
                 }
-                else if (w.BSelect != BselExtResult && w.BSelect != BselExtResultLeast
-                    && w.BSelect != BselExtResultLeastRaw)
+                else
                 {
                     // Same-word compute or a later collect.
                     result = Regs.Fpu.Result;
                     Arithmetic.SingleFloat = !Arithmetic.PairDelivery && w.ExAct != 0 && typ == 1;
                 }
-                // else: BSEL 700B - the ALU already CONSUMED the external
-                // result on the B bus, and the ALU output is what the
-                // destination takes (milestone 13). The classic collects
-                // (001104B/001105B/001110B...) are ALU,BDIR + BSEL=700 +
-                // XRES - two routes to the same value, so this changes
-                // nothing for them - but the GETBF/PUTBF mask words run a
-                // REAL function over it (001522B `ALU,AND A,AM#32 BSEL=700`,
-                // 001532B ANDCB, 001535B OR) and the old unconditional
-                // result-bus override clobbered the AND with the raw shifter
-                // output. INFERRED priority (XRES gates the ext result onto
-                // the B bus / result bus; an ALU function wins the result
-                // bus), pinned by the GETBF/PUTBF oracle.
             }
             uint aaOut = Slice.AddressUnit(in w, out bool aaActive, address);
             Slice.ClockProgramCounters(in w, aaActive, aaOut, address);
