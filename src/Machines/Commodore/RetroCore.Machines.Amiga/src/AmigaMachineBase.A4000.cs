@@ -27,6 +27,7 @@ namespace RetroCore.Machines.Amiga
             _cpu.AttachAccessClock(new A4000Clock(DeviceScheduler!, _timing));
             CpuClockHz = _model.ProcessorHz;
             FitMmu(false);
+            ConnectNetworkCard();
             FitBoardMemory(MostBoardKilobytes);
         }
 

@@ -59,6 +59,7 @@ namespace RetroCore.Machines.Amiga
             CiaA = 1,
             Scsi = 2,
             Ide = 4,
+            Network = 8,
         }
 
         // One 68000 instruction, and the RESET line the instruction of that name pulls.
@@ -172,6 +173,7 @@ namespace RetroCore.Machines.Amiga
             PowerOnScsi();
             PowerOnFastMemory();
             PowerOnProcessorCard();
+            NetworkCard?.PowerOn();
             _board.Gary?.PowerOn();
             PowerOnClock();
             base.ColdReset();
@@ -187,6 +189,7 @@ namespace RetroCore.Machines.Amiga
         {
             if (args == null) return;
             bool changed = _model.BoardChip == AmigaBoardChip.Gayle ? TakeTrapdoorOptions(args) : _model.BoardChip == AmigaBoardChip.FatGary && TakeAmiga4000Options(args);
+            if (_model.BoardChip == AmigaBoardChip.FatGary) changed |= TakeNetworkOptions(args);
             for (int i = 0; i < args.Length; i++)
             {
                 if (args[i].StartsWith("--rom=", StringComparison.Ordinal))
@@ -205,6 +208,7 @@ namespace RetroCore.Machines.Amiga
                 {
                     changed |= TakeFloppyOption(args[i]) || TakeInputOption(args[i]) || TakeSoundOption(args[i])
                         || TakeKeyboardOption(args[i])
+                        || (_model.BoardChip != AmigaBoardChip.Gary && TakeCdRomOption(args[i]))
                         || (_model.BoardChip == AmigaBoardChip.Gary && TakeAmiga500PartOption(args[i]));
                 }
             }

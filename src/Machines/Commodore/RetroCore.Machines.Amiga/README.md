@@ -82,7 +82,7 @@ line at the top. Close the first window, or mount the disk read-only in the seco
 
 Kickstart 3.0, 3.1 and 3.1.4 for the A1200 are known by their checksum, under any file name: `--rom=3.0`. With no
 choice the machine takes `kick-a1200.rom`, and without that file the first of 3.1, 3.0, 3.1.4 in the folder. The options
-are `--rom`, `--chipram`, `--fastram`, `--cpucard`, `--fpu`, `--floppy-drives` and `--keyboard`. The IDE port is always there, and there is no battery clock.
+are `--rom`, `--chipram`, `--fastram`, `--cpucard`, `--fpu`, `--floppy-drives`, `--cdrom` and `--keyboard`. The IDE port is always there, and there is no battery clock.
 
 ### Processor card
 
@@ -147,6 +147,12 @@ Kickstart 3.0 (39.106), 3.1 (40.68 and 40.70) and 3.1.4 for the A4000 are known 
 - `--cpu=68ec030` or `68030`: the machine was sold with a 68EC030, which has no MMU. `68030` puts in the processor with its
   MMU, at the same 25 MHz.
 - `--fpu=none` or `68882`: the floating point chip in the socket beside the processor. The socket was empty in the shop.
+- `--cdrom=on`: a CD drive (ATAPI) as slave on the IDE cable, for `.iso` and `.cue` images. It takes the place of the second
+  hard disk. The Amiga 1200 has the same option. Kickstart does not start from it.
+- `--a2065=on`: Commodore's A2065 Ethernet card in a Zorro II slot. `--net=nat` connects it to the router built into RetroCore,
+  which needs no set-up on the host: the Amiga gets the address 10.0.2.15 by DHCP and reaches the internet. The other values of
+  `net` and `--net-device` connect it to a real network or to other machines. `--net-forward=tcp:2323:23` passes port 2323 of
+  the host on to port 23 of the Amiga. The last three bytes of the card's Ethernet address are random, and stay the same for the machine.
 - `--fastram=0`, `1024`, `2048`, `4096`, `8192` or `16384` KB. 16 MB is the most the board takes, and the usual size here.
 
 A folder of the host can be a disk, and the [screen modes](#screen-modes) are the same, as on the Amiga 1200.
@@ -160,8 +166,13 @@ Amiga Unix (System V Release 4) starts from the IDE port with the ready disk "68
 --cpu=68030 --fpu=68882
 ```
 
+![Amiga Unix starts, root logs in, and the X desktop opens with a terminal, a clock, a calculator and a turning solid](../../../docs/images/readme/amiga-unix.gif)
+
 - Seen running with Kickstart 3.1 and 16 MB: login, the C compiler and the X window system (`startx`). With Kickstart 3.1.4
   and 8 MB it was started to its first question.
+- Network: add `--a2065=on --net=nat`. Unix finds the card by itself, as `aen0`, asks for an address at the start, and
+  `apkg update` fetches the package list from the internet. With `--net-forward=tcp:2323:23` a telnet program on the host gets
+  the login question of the Amiga on port 2323 (`root` may log in on the Amiga's own screen only).
 - Unix writes to its disk. Halt it with `init 0` before the machine is switched off, as on the real one.
 - The first start asks some questions and then works for a long time before it shows the login.
 - On an Amiga 1200 with the Blizzard 1230 IV its loader stops with "no fast memory below 0x40000000": the memory of that

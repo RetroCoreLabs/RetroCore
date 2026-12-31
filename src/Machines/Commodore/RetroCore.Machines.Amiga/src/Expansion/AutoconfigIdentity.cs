@@ -27,7 +27,7 @@ namespace RetroCore.Machines.Amiga.Expansion
 
         public const int Bytes = 0x40;
 
-        public static byte[] Build(byte type, byte product, ushort maker, ushort romVector)
+        public static byte[] Build(byte type, byte product, ushort maker, ushort romVector, uint serial = 0)
         {
             byte[] shown = new byte[Bytes];
             for (int register = 0; register < Bytes; register += 4) Store(shown, register, 0xFF);
@@ -35,6 +35,10 @@ namespace RetroCore.Machines.Amiga.Expansion
             Store(shown, 0x04, (byte)~product);
             Store(shown, 0x10, (byte)~(maker >> 8));
             Store(shown, 0x14, (byte)~maker);
+            Store(shown, 0x18, (byte)~(serial >> 24));
+            Store(shown, 0x1C, (byte)~(serial >> 16));
+            Store(shown, 0x20, (byte)~(serial >> 8));
+            Store(shown, 0x24, (byte)~serial);
             Store(shown, 0x28, (byte)~(romVector >> 8));
             Store(shown, 0x2C, (byte)~romVector);
             return shown;
