@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [0.1.0] - Unreleased
 
+### Fixed - registers on the ports of a chip that also has memory (2026-12-31)
+- `ChipRegisterMapAttribute.OnPorts`: the registers of the map are I/O ports. A chip with ports and memory, such as the
+  ULA of the ZX Spectrum, showed a byte of its screen memory in place of the port.
+
 ### Added - chips behind a card, chips only the clock knows, and word ports (2026-12-31)
 - `IIODevice16.PeekPort16`: the word a read would give, with nothing changed. A card must write its own; there is no
   default that reads.

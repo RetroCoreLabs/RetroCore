@@ -44,7 +44,7 @@ namespace RetroCore.Chips.Sinclair
         PartNumber = "ULA 5C/6C",
         Year = 1982,
         Description = "ZX Spectrum Uncommitted Logic Array — 256x192 attribute-cell video, 50 Hz IM 1 interrupt, port $FE keyboard / border / beeper multiplexer.")]
-    [ChipRegisterMap(typeof(UlaRegister))]
+    [ChipRegisterMap(typeof(UlaRegister), OnPorts = true)]
     [ChipIndirectRegisterMap(typeof(UlaWrittenRegister), RegionName = "Written")]
     public sealed class Ula : DisplayChipBase, IIODevice, IIndirectRegisterFile
     {

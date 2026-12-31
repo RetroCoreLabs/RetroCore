@@ -39,6 +39,7 @@ namespace RetroCore.Abstractions.Chips
         /// <param name="access">Declared access semantics.</param>
         /// <param name="bitsEnum">Bit-decode enum, or null.</param>
         /// <param name="byteOrder">Byte order of a wide offset-mapped register; not stated for one byte and for indirect registers.</param>
+        /// <param name="onPorts">True for a port of a chip that has memory on the bus as well.</param>
         public ChipRegisterDescriptor(
             string? bank,
             string name,
@@ -50,7 +51,8 @@ namespace RetroCore.Abstractions.Chips
             int widthBytes,
             RegisterAccess access,
             Type? bitsEnum,
-            RegisterByteOrder byteOrder = RegisterByteOrder.NotStated)
+            RegisterByteOrder byteOrder = RegisterByteOrder.NotStated,
+            bool onPorts = false)
         {
             Bank = bank;
             Name = name ?? throw new ArgumentNullException(nameof(name));
@@ -63,6 +65,7 @@ namespace RetroCore.Abstractions.Chips
             Access = access;
             BitsEnum = bitsEnum;
             ByteOrder = byteOrder;
+            OnPorts = onPorts;
         }
 
         /// <summary>
@@ -105,6 +108,12 @@ namespace RetroCore.Abstractions.Chips
         /// and for an indirect register, which the chip hands over as a whole value.
         /// </summary>
         public RegisterByteOrder ByteOrder { get; }
+
+        /// <summary>
+        /// True when <see cref="Offset"/> counts ports from <see cref="IIODevice.StartPort"/> although the chip has memory
+        /// on the bus as well (<see cref="ChipRegisterMapAttribute.OnPorts"/>).
+        /// </summary>
+        public bool OnPorts { get; }
 
         /// <summary>Declared access semantics.</summary>
         public RegisterAccess Access { get; }

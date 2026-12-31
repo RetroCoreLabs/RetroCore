@@ -110,14 +110,17 @@ namespace RetroCore.Desktop.Tests
                     // Reported by EveryRegisterMap_IsSound.
                     continue;
                 }
-                bool changes = false;
-                for (int r = 0; r < registers.Length && !changes; r++)
+                bool memoryChanges = false;
+                bool portsChange = false;
+                for (int r = 0; r < registers.Length; r++)
                 {
-                    changes = !registers[r].IsIndirect && registers[r].Access == RegisterAccess.ReadHasSideEffects;
+                    if (registers[r].IsIndirect || registers[r].Access != RegisterAccess.ReadHasSideEffects) continue;
+                    // A chip that has memory and ports says with OnPorts that the register is a port.
+                    if (registers[r].OnPorts || !typeof(IMemoryDevice).IsAssignableFrom(chips[i])) portsChange = true;
+                    else memoryChanges = true;
                 }
-                if (!changes) continue;
-                CheckSafeRead(chips[i], typeof(IMemoryDevice), nameof(IMemoryDevice.PeekByte), problems);
-                CheckSafeRead(chips[i], typeof(IIODevice), nameof(IIODevice.PeekPort), problems);
+                if (memoryChanges) CheckSafeRead(chips[i], typeof(IMemoryDevice), nameof(IMemoryDevice.PeekByte), problems);
+                if (portsChange) CheckSafeRead(chips[i], typeof(IIODevice), nameof(IIODevice.PeekPort), problems);
             }
             Assert.That(problems.ToString(), Is.Empty);
         }
@@ -151,11 +154,14 @@ namespace RetroCore.Desktop.Tests
                 return;
             }
 
+            // A port of an IIODevice16 is one 16-bit word on the bus. No byte of it has an address, so there is no order.
+            bool wordPorts = typeof(IIODevice16).IsAssignableFrom(chip);
             for (int i = 0; i < registers.Length; i++)
             {
                 ChipRegisterDescriptor r = registers[i];
+                if (r.OnPorts && !typeof(IIODevice).IsAssignableFrom(chip)) problems.AppendLine($"{name}.{r.Name}: a port, and the chip has none");
                 if (r.WidthBytes != 1 && r.WidthBytes != 2 && r.WidthBytes != 4) problems.AppendLine($"{name}.{r.Name}: {r.WidthBytes} bytes wide");
-                if (!r.IsIndirect && r.WidthBytes > 1 && r.ByteOrder == RegisterByteOrder.NotStated) problems.AppendLine($"{name}.{r.Name}: no byte order");
+                if (!r.IsIndirect && !wordPorts && r.WidthBytes > 1 && r.ByteOrder == RegisterByteOrder.NotStated) problems.AppendLine($"{name}.{r.Name}: no byte order");
                 if (r.BitsEnum != null) CheckBits(name, r, problems);
                 if (!r.IsReadable) continue;
                 for (int k = i + 1; k < registers.Length; k++)
@@ -182,6 +188,7 @@ namespace RetroCore.Desktop.Tests
         {
             if (!b.IsReadable || a.IsIndirect != b.IsIndirect || !string.Equals(a.Bank, b.Bank, StringComparison.Ordinal)) return false;
             if (a.IsIndirect) return a.Index == b.Index;
+            if (a.OnPorts != b.OnPorts) return false;
             return a.Offset < b.Offset + (ulong)b.WidthBytes && b.Offset < a.Offset + (ulong)a.WidthBytes;
         }
 

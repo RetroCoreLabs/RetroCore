@@ -298,7 +298,8 @@ namespace RetroCore.Abstractions.Chips
                         width,
                         bits?.Access ?? RegisterAccess.Unspecified,
                         bits?.BitsEnum,
-                        map.ByteOrder));
+                        map.ByteOrder,
+                        map.OnPorts));
                 }
             }
 
@@ -672,6 +673,16 @@ namespace RetroCore.Abstractions.Chips
                 return;
             }
 
+            if (register.OnPorts)
+            {
+                IIODevice io = PortsOf(chip, register);
+                for (int i = 0; i < register.WidthBytes; i++)
+                {
+                    io.WritePort((uint)(io.StartPort + register.Offset + (ulong)i), (byte)(value >> ByteShift(register, i)));
+                }
+                return;
+            }
+
             if (register.WidthBytes == 1)
             {
                 WriteByte(chip, register.Offset, (byte)value);
@@ -787,6 +798,16 @@ namespace RetroCore.Abstractions.Chips
         private static ulong PeekWide(object chip, ChipRegisterDescriptor register)
         {
             if (IsWordPort(chip, out IIODevice16? words)) return words!.PeekPort16(words.IOBase + (uint)register.Offset);
+            if (register.OnPorts)
+            {
+                IIODevice io = PortsOf(chip, register);
+                ulong ports = 0;
+                for (int i = 0; i < register.WidthBytes; i++)
+                {
+                    ports |= (ulong)io.PeekPort((uint)(io.StartPort + register.Offset + (ulong)i)) << ByteShift(register, i);
+                }
+                return ports;
+            }
             if (register.WidthBytes == 1) return PeekByte(chip, register.Offset);
             if (chip is IMemoryDevice mem)
             {
@@ -818,6 +839,16 @@ namespace RetroCore.Abstractions.Chips
         private static ulong ReadWide(object chip, ChipRegisterDescriptor register)
         {
             if (IsWordPort(chip, out IIODevice16? words)) return words!.ReadPort16(words.IOBase + (uint)register.Offset);
+            if (register.OnPorts)
+            {
+                IIODevice io = PortsOf(chip, register);
+                ulong ports = 0;
+                for (int i = 0; i < register.WidthBytes; i++)
+                {
+                    ports |= (ulong)io.ReadPort((uint)(io.StartPort + register.Offset + (ulong)i)) << ByteShift(register, i);
+                }
+                return ports;
+            }
             if (register.WidthBytes == 1) return ReadByte(chip, register.Offset);
             if (chip is IMemoryDevice mem)
             {
@@ -838,6 +869,24 @@ namespace RetroCore.Abstractions.Chips
                 value |= (ulong)ReadByte(chip, register.Offset + (ulong)i) << ByteShift(register, i);
             }
             return value;
+        }
+
+        /// <summary>
+        /// The ports of a chip whose map says that its registers are ports.
+        /// </summary>
+        /// <param name="chip">
+        /// Chip instance.
+        /// </param>
+        /// <param name="register">
+        /// The register, for the error text.
+        /// </param>
+        /// <returns>
+        /// The chip as a port device.
+        /// </returns>
+        private static IIODevice PortsOf(object chip, ChipRegisterDescriptor register)
+        {
+            return chip as IIODevice
+                ?? throw new InvalidOperationException(register.Name + " is declared as a port, and " + DisplayName(chip) + " has no ports.");
         }
 
         /// <summary>

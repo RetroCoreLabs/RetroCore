@@ -110,6 +110,15 @@ namespace RetroCore.Abstractions.Chips
         public RegisterByteOrder ByteOrder { get; set; } = RegisterByteOrder.NotStated;
 
         /// <summary>
+        /// True when the registers are I/O ports of a chip that has memory on the bus as well, such as a video chip with
+        /// its screen memory. Default false: a chip that is an <see cref="IMemoryDevice"/> has its registers in memory.
+        /// </summary>
+        /// <remarks>
+        /// Not needed on a chip that has only ports.
+        /// </remarks>
+        public bool OnPorts { get; set; }
+
+        /// <summary>
         /// Construct the attribute pointing at the chip's register enum.
         /// </summary>
         /// <param name="registerEnum">
