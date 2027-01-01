@@ -18,7 +18,7 @@ namespace RetroCore.Chips.MOS.Video.VICII
     /// <remarks>
     /// Because the VIC-II only decodes the low 6 address bits, the register block
     /// repeats every 64 bytes through the <c>$D000-$D3FF</c> page. Members carry
-    /// both the datasheet mnemonic and (where the floooh/chips lineage used one)
+    /// both the datasheet mnemonic and, where there is one,
     /// the alternate name, e.g. <c>SCROLY_ctrl_1</c>.
     /// </remarks>
     public enum VReg
@@ -408,7 +408,7 @@ namespace RetroCore.Chips.MOS.Video.VICII
 
     /// <summary>
     /// Backing store for the 64 decoded register slots, with an indexer keyed by
-    /// <see cref="VReg"/>. Mirrors the legacy <c>Registers</c> helper.
+    /// <see cref="VReg"/>.
     /// </summary>
     public sealed class VicRegisters
     {

@@ -8,57 +8,37 @@
 namespace RetroCore.Chips.MOS.Video.VICII
 {
     /// <summary>
-    /// The 16-entry VIC-II colour palette as packed ARGB pixels, shared by every
-    /// VIC-II variant and rendering unit.
+    /// The sixteen colours of the chip as screen colours.
     /// </summary>
     /// <remarks>
-    /// RGB values follow Philip Timmermann's measured "Pepto" palette
-    /// (https://www.pepto.de/projects/colorvic/). Indices match the C64 colour
-    /// numbers 0-15 (black, white, red, cyan, ...). The graphics and sprite
-    /// sequencers index this table directly, so it lives in one place instead of
-    /// on the chip class (where the legacy code held it as
-    /// <c>MOS6569._m6569_colors</c>).
+    /// The chip makes no red, green and blue but a brightness and an angle on the colour circle. The values here are
+    /// those of Philip Timmermann, "Calculating the color palette of the VIC II", version 1, February 2017,
+    /// https://www.pepto.de/projects/colorvic/: his nine levels of brightness and his standard setting of the monitor
+    /// (brightness 50, contrast 100, saturation 50).
     /// </remarks>
     public static class VicPalette
     {
         /// <summary>
-        /// Source palette entries (preserved as <see cref="ColorMap"/> for
-        /// readability); <see cref="Colors"/> is the packed form used on hot paths.
+        /// The colours by number, 0xAARRGGBB.
         /// </summary>
-        public static readonly ColorMap[] Entries =
+        public static readonly uint[] Colors =
         {
-            new ColorMap(0x00, 0x00, 0x00),  // 0  black
-            new ColorMap(0xff, 0xff, 0xff),  // 1  white
-            new ColorMap(0x81, 0x33, 0x38),  // 2  red
-            new ColorMap(0x75, 0xce, 0xc8),  // 3  cyan
-            new ColorMap(0x8e, 0x3c, 0x97),  // 4  purple
-            new ColorMap(0x56, 0xac, 0x4d),  // 5  green
-            new ColorMap(0x2e, 0x2c, 0x9b),  // 6  blue
-            new ColorMap(0xed, 0xf1, 0x71),  // 7  yellow
-            new ColorMap(0x8e, 0x50, 0x29),  // 8  orange
-            new ColorMap(0x55, 0x38, 0x00),  // 9  brown
-            new ColorMap(0xc4, 0x6c, 0x71),  // 10 light red
-            new ColorMap(0x4a, 0x4a, 0x4a),  // 11 dark grey
-            new ColorMap(0x7b, 0x7b, 0x7b),  // 12 grey
-            new ColorMap(0xa9, 0xff, 0x9f),  // 13 light green
-            new ColorMap(0x70, 0x6d, 0xeb),  // 14 light blue
-            new ColorMap(0xb2, 0xb2, 0xb2),  // 15 light grey
+            0xFF000000, // 0 black
+            0xFFFFFFFF, // 1 white
+            0xFF813338, // 2 red
+            0xFF75CEC8, // 3 cyan
+            0xFF8E3C97, // 4 purple
+            0xFF56AC4D, // 5 green
+            0xFF2E2C9B, // 6 blue
+            0xFFEDF171, // 7 yellow
+            0xFF8E5029, // 8 orange
+            0xFF553800, // 9 brown
+            0xFFC46C71, // 10 light red
+            0xFF4A4A4A, // 11 dark grey
+            0xFF7B7B7B, // 12 medium grey
+            0xFFA9FF9F, // 13 light green
+            0xFF706DEB, // 14 light blue
+            0xFFB2B2B2, // 15 light grey
         };
-
-        /// <summary>
-        /// The palette pre-packed into ARGB <c>0xAARRGGBB</c> pixels. Indexed by
-        /// the 4-bit C64 colour number on every pixel decode.
-        /// </summary>
-        public static readonly uint[] Colors = BuildColors();
-
-        private static uint[] BuildColors()
-        {
-            uint[] packed = new uint[Entries.Length];
-            for (int i = 0; i < Entries.Length; i++)
-            {
-                packed[i] = Entries[i];
-            }
-            return packed;
-        }
     }
 }

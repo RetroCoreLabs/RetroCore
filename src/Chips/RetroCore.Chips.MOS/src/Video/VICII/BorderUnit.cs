@@ -1,193 +1,155 @@
 //
-// SPDX-License-Identifier: MIT AND Zlib
+// SPDX-License-Identifier: MIT
 // Copyright (c) 1985-2026 Ronny Hansen
 // RetroCore Labs — https://github.com/RetroCoreLabs
 // RetroCore -- Emulating yesterday's technology with today's code
-//
-// Ported, and changed since, from chips, chips/m6569.h:
-//   https://github.com/floooh/chips
-//   Copyright (c) 2018 Andre Weissflog, Zlib licence
-// The licence text is in THIRD-PARTY-NOTICES.txt of this package.
 //
 
 namespace RetroCore.Chips.MOS.Video.VICII
 {
     /// <summary>
-    /// The border unit and its two flip-flops. The main border flip-flop has the
-    /// highest display priority — when set, the VIC outputs the border colour
-    /// over everything else.
+    /// The border: the main flip-flop, which covers everything with the border colour, and the vertical one, which keeps the
+    /// main one from being cleared and shuts the graphics off ([B] 3.9).
     /// </summary>
-    /// <remarks>
-    /// The flip-flop logic follows the rules in the C64 VIC-II reference
-    /// (zimmers.net "vic-ii.txt" §3.9). The left/right comparison values are
-    /// cycle positions; the top/bottom are raster lines.
-    /// </remarks>
-    public sealed class BorderUnit
+    internal sealed class BorderUnit
     {
-        /// <summary>Left border comparison cycle (from CSEL).</summary>
-        public ushort left;
+        private const int Top24Rows = 55;
+        private const int Top25Rows = 51;
+        private const int Bottom24Rows = 247;
+        private const int Bottom25Rows = 251;
 
-        /// <summary>Right border comparison cycle (from CSEL).</summary>
-        public ushort right;
-
-        /// <summary>Top border comparison raster (from RSEL).</summary>
-        public ushort top;
-
-        /// <summary>Bottom border comparison raster (from RSEL).</summary>
-        public ushort bottom;
-
-        /// <summary>Main border flip-flop.</summary>
-        public bool main;
-
-        /// <summary>Vertical border flip-flop.</summary>
-        public bool vert;
+        private int _line;
+        private bool _rows25;
+        private bool _columns40;
+        private bool _displayEnabled;
+        private bool _atTop;
+        private bool _atBottom;
+        private bool _bottomSeen;
 
         /// <summary>
-        /// True once the bottom comparison line was seen. It sets <see cref="vert"/> at the next
-        /// start of a line or left comparison, whichever comes first.
+        /// The main flip-flop: the border is shown.
         /// </summary>
-        public bool vert_pending;
+        internal bool Main { get; private set; }
 
-        /// <summary>Main flip-flop as it was for the last dot drawn.</summary>
-        private bool _main_drawn;
+        /// <summary>
+        /// The vertical flip-flop: the main one stays set and the graphics give background only.
+        /// </summary>
+        internal bool Vertical { get; private set; }
 
-        /// <summary>Border colour as palette index (for external inspection).</summary>
-        public byte bc_index;
-
-        /// <summary>Border colour as packed RGBA8 (updated when $D020 is written).</summary>
-        public uint bc_rgba8;
-
-        /// <summary>Clear both flip-flops.</summary>
-        public void Reset()
+        /// <summary>
+        /// Closes the border.
+        /// </summary>
+        internal void Reset()
         {
-            main = false;
-            vert = false;
-            vert_pending = false;
-            _main_drawn = false;
+            _line = 0;
+            _bottomSeen = false;
+            Main = true;
+            Vertical = true;
+            FindEdges();
         }
 
         /// <summary>
-        /// Update the left/right comparison cycles when CSEL changes.
+        /// The program writes $D011.
         /// </summary>
-        /// <param name="ctrl_2">Control register 2 ($D016).</param>
-        public void UpdateBorderCSEL(byte ctrl_2)
+        /// <param name="rows25">
+        /// RSEL.
+        /// </param>
+        /// <param name="displayEnabled">
+        /// DEN.
+        /// </param>
+        internal void SetRows(bool rows25, bool displayEnabled)
         {
-            if ((ctrl_2 & VicConstants.CTRL2_CSEL) != 0)
-            {
-                // CSEL 1: 40 columns
-                left = VicConstants.CSEL1_BORDER_LEFT;
-                right = VicConstants.CSEL1_BORDER_RIGHT;
-            }
-            else
-            {
-                // CSEL 0: 38 columns
-                left = VicConstants.CSEL0_BORDER_LEFT;
-                right = VicConstants.CSEL0_BORDER_RIGHT;
-            }
+            _rows25 = rows25;
+            _displayEnabled = displayEnabled;
+            FindEdges();
         }
 
         /// <summary>
-        /// Update the top/bottom comparison rasters when RSEL changes.
+        /// The program writes $D016.
         /// </summary>
-        /// <param name="ctrl_1">Control register 1 ($D011).</param>
-        public void UpdateBorderRSEL(byte ctrl_1)
+        /// <param name="columns40">
+        /// CSEL.
+        /// </param>
+        internal void SetColumns(bool columns40)
         {
-            if ((ctrl_1 & VicConstants.CTRL1_RSEL) != 0)
-            {
-                // RSEL 1: 25 rows
-                top = VicConstants.RSEL1_BORDER_TOP;
-                bottom = VicConstants.RSEL1_BORDER_BOTTOM;
-            }
-            else
-            {
-                // RSEL 0: 24 rows
-                top = VicConstants.RSEL0_BORDER_TOP;
-                bottom = VicConstants.RSEL0_BORDER_BOTTOM;
-            }
+            _columns40 = columns40;
         }
 
         /// <summary>
-        /// Compares the raster line with the top and bottom lines. The comparison is made in every
-        /// cycle: opening the vertical border works at once, closing it waits for
-        /// <see cref="End"/> or <see cref="Left"/>.
+        /// A new line has begun.
         /// </summary>
-        /// <param name="v_count">Current raster line.</param>
-        /// <param name="ctrl_1">Control register 1 ($D011).</param>
-        public void CompareLine(ushort v_count, byte ctrl_1)
+        /// <param name="line">
+        /// The line number.
+        /// </param>
+        internal void SetLine(int line)
         {
-            if (v_count == bottom)
-            {
-                vert_pending = true;
-            }
-            else if ((v_count == top) && ((ctrl_1 & VicConstants.CTRL1_DEN) != 0))
-            {
-                vert = false;
-                vert_pending = false;
-            }
+            _line = line;
+            FindEdges();
         }
 
         /// <summary>
-        /// The check between two lines: set the vertical flip-flop at the bottom comparison
-        /// line, clear it at the top comparison line if DEN is set ("vic-ii.txt" 3.9 rules 2, 3).
+        /// The start of a line: a bottom line met in the line before closes the vertical flip-flop. That it is the start of
+        /// the line and not its left comparison is [no document].
         /// </summary>
-        /// <param name="v_count">Current raster line.</param>
-        /// <param name="ctrl_1">Control register 1 ($D011).</param>
-        public void End(ushort v_count, byte ctrl_1)
+        internal void StartLine()
         {
-            CompareLine(v_count, ctrl_1);
-            vert = vert_pending;
+            Vertical |= _bottomSeen;
+            _bottomSeen = false;
         }
 
         /// <summary>
-        /// Right-edge check: set the main flip-flop when the beam reaches the
-        /// right comparison cycle.
+        /// The comparison of the lines, made in every clock.
         /// </summary>
-        /// <param name="hpos">Current cycle within the line.</param>
-        public void Right(uint hpos)
+        /// <remarks>
+        /// [B] 3.9 rules 2 and 3 name clock 63 for it. The program "vborder2" ([T] border) shows on real chips that the bottom
+        /// line is met in any clock and kept: up to the left comparison it closes the border in the same line, later in the
+        /// next. That the top line works in every clock too, and at once, is [no document].
+        /// </remarks>
+        internal void CompareLine()
         {
-            if (hpos == right)
+            if (_atTop)
             {
-                main = true;
+                Vertical = false;
+                _bottomSeen = false;
+            }
+            else if (_atBottom)
+            {
+                _bottomSeen = true;
             }
         }
 
         /// <summary>
-        /// Left-edge check: at the left comparison cycle, update the vertical
-        /// flip-flop (rules 4/5) and clear the main flip-flop if the vertical one
-        /// is clear (rule 6).
+        /// The beam is at a left comparison value ([B] 3.9 rules 4 to 6).
         /// </summary>
-        /// <param name="hpos">Current cycle within the line.</param>
-        /// <param name="v_count">Current raster line.</param>
-        /// <param name="ctrl_1">Control register 1 ($D011).</param>
-        public void Left(uint hpos, ushort v_count, byte ctrl_1)
+        /// <param name="columns40">
+        /// True for the value of 40 columns, false for that of 38.
+        /// </param>
+        internal void CompareLeft(bool columns40)
         {
-            if (hpos == left)
+            if (columns40 != _columns40)
             {
-                // 4. and 5. If the X coordinate reaches the left comparison value, the vertical border flip flop is set in the bottom line and reset in the top line when DEN is set.
-                End(v_count, ctrl_1);
-                // 6. If the X coordinate reaches the left comparison value and the vertical border flip flop is not set, the main flip flop is reset.
-                if (!vert)
-                {
-                    main = false;
-                }
+                return;
             }
+            CompareLine();
+            Vertical |= _bottomSeen;
+            Main &= Vertical;
         }
 
         /// <summary>
-        /// Tells which of the 8 dots of a cycle the border covers. With 40 columns the main
-        /// flip-flop changes between two cycles, with 38 columns one dot earlier, before dot 7.
+        /// The beam is at a right comparison value ([B] 3.9 rule 1).
         /// </summary>
-        /// <param name="ctrl_2">Control register 2 ($D016).</param>
-        /// <returns>One bit per dot, bit 0 for the first; 1 is border.</returns>
-        public byte CoveredDots(byte ctrl_2)
+        /// <param name="columns40">
+        /// True for the value of 40 columns, false for that of 38.
+        /// </param>
+        internal void CompareRight(bool columns40)
         {
-            bool before = _main_drawn;
-            _main_drawn = main;
-            if ((ctrl_2 & VicConstants.CTRL2_CSEL) != 0)
-            {
-                return (byte)(before ? 0xFF : 0x00);
-            }
-            return (byte)((before ? 0x7F : 0x00) | (main ? 0x80 : 0x00));
+            Main |= columns40 == _columns40;
+        }
+
+        private void FindEdges()
+        {
+            _atTop = _displayEnabled && _line == (_rows25 ? Top25Rows : Top24Rows);
+            _atBottom = _line == (_rows25 ? Bottom25Rows : Bottom24Rows);
         }
     }
 }

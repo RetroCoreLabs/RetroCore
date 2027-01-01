@@ -868,7 +868,7 @@ namespace RetroCore.Machines.C128
 
             // The chip is also told WHERE it sees the character ROM: a few of its accesses go
             // to another address when the character comes from the ROM (a mode bit that changes
-            // in the middle of a line; MemoryUnit.g_i_access has the rules). The answer is the
+            // in the middle of a line; MemoryAddresses has the rules). The answer is the
             // same rule VicFetch reads by (IsCharGenWindow: the mode, and in native mode the
             // CHAREN line of the processor port), so the two cannot disagree.
             // The second answer is the byte the processor has on the data bus, which the chip
@@ -949,6 +949,7 @@ namespace RetroCore.Machines.C128
             RegisterDeviceByFrequency(_sid, CpuClockHz, "SID");
             RegisterDeviceByFrequency(_cia1, CpuClockHz, "CIA1");
             RegisterDeviceByFrequency(_cia2, CpuClockHz, "CIA2");
+            RegisterDeviceByFrequency(_cpuPort, CpuClockHz, "CPU port");    // for the charge its open bits lose
             // The 1351 sends its position every 512 microseconds, in step with the SID's
             // 512-cycle paddle conversion (1351 manual 2.3; 6581 specification).
             RegisterDeviceByFrequency(_mouse, CpuClockHz / Commodore1351Mouse.CyclesPerSample, "1351 mouse");
