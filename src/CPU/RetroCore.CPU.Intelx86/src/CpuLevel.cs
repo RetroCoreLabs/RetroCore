@@ -9,7 +9,7 @@ namespace RetroCore.CPU.Intelx86
 {
     /// <summary>
     /// Silicon variant for the Intel x86 family. The package is named
-    /// <c>Intelx86</c> (renamed from <c>Intel8086</c> in Phase 8 of the port)
+    /// <c>Intelx86</c>
     /// because the enum spans the full Intel x86 line from the original 1978
     /// 8086 through the 1989 80486 so the per-instruction
     /// handler tables can branch on silicon generation for the
@@ -82,8 +82,8 @@ namespace RetroCore.CPU.Intelx86
         /// <remarks>
         /// No CPUID, no ID flag, no CR4 and no math unit, as the i486 Programmer's Reference
         /// Manual (1992) describes the processor (owner's decision of 2026-11-10, tests
-        /// <c>Early486Tests</c>). A later 486 DX with CPUID, CR4 and a math unit is planned as a
-        /// separate value.
+        /// <c>Early486Tests</c>). The later 486 DX with CPUID, CR4 and a math unit is the separate
+        /// value <see cref="Intel80486DX"/>.
         /// </remarks>
         Intel80486 = 5,
 

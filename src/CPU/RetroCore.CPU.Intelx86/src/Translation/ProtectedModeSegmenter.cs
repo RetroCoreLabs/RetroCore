@@ -12,54 +12,44 @@ using RetroCore.Abstractions.Cpu;
 namespace RetroCore.CPU.Intelx86.Translation
 {
     /// <summary>
-    /// Phase C-5 (2026-05-18) — protected-mode segmentation unit, the
+    /// Protected-mode segmentation unit, the
     /// Option-E <see cref="IAddressTranslator"/> that <see cref="Cpu8086"/>
     /// swaps in when <c>CR0.PE</c> flips from 0 to 1. Consumes the shadow
     /// descriptor cache (CpuState <c>{Cs,Ds,Es,Ss,Fs,Gs}{Base,Limit,Access}</c>)
-    /// that the Phase C-4 <see cref="SegmentLoader"/> populates whenever a
+    /// that <see cref="SegmentLoader"/> populates whenever a
     /// segment register is loaded.
     /// </summary>
     /// <remarks>
     /// <para>
     /// <b>Translation pipeline:</b>
     /// </para>
-    /// <list type="number">
-    ///   <item><description>Identify the active shadow descriptor.
-    ///   <c>sideChannel</c> arrives as the 16-bit selector value (the
-    ///   semantics inherited from <see cref="RealModeSegmenter"/>). Scan
-    ///   the six segment registers in (CS, DS, ES, SS, FS, GS) priority
-    ///   order to find the one currently holding the selector. The
-    ///   shadow at that slot is the descriptor parsed at the last
-    ///   segment load.</description></item>
-    ///   <item><description>Limit check. virtualAddr greater than shadow.Limit
-    ///   raises <see cref="TranslationFault.ProtectionError"/>. Phase C-5 v1
-    ///   does NOT enforce expand-down (stack) limit semantics — those
-    ///   land with Phase C-6 when LAR/LSL/VERR/VERW are upgraded. A
-    ///   dedicated <c>SegmentLimit</c> enum value can be added to the
-    ///   shared <c>TranslationFault</c> when Phase C-7 wires #GP delivery.</description></item>
-    ///   <item><description>Present check. <c>Access.P = 0</c> raises
-    ///   <see cref="TranslationFault.ProtectionError"/> — happens when
-    ///   a null selector was loaded into DS/ES/FS/GS or when the
-    ///   descriptor's P bit is clear.</description></item>
-    ///   <item><description>Linear address = <c>shadow.Base + virtualAddr</c>.
-    ///   No paging in v1 — <c>CR0.PG</c> handling lands with Phase C-5b.</description></item>
-    /// </list>
+    ///  - Find the shadow descriptor. <see cref="SegmentRegisterIndex.FromSideChannel"/> reads the
+    ///    segment register number from the tag in bits 16-23 of <c>sideChannel</c>; without a tag
+    ///    it takes the first of CS, DS, SS, ES, FS, GS that holds the selector value. No register
+    ///    found raises <see cref="TranslationFault.ProtectionError"/>.
+    ///  - Present check. <c>Access.P = 0</c> raises <see cref="TranslationFault.ProtectionError"/>;
+    ///    a null selector loaded into DS/ES/FS/GS has access 0 and fails here.
+    ///  - Limit check. An offset above the cached limit raises
+    ///    <see cref="TranslationFault.ProtectionError"/>; for an expand-down data segment the test
+    ///    is the other way round (an offset at or below the limit faults).
+    ///  - Write check. A write to a code segment, or to a data segment that is not writable,
+    ///    raises <see cref="TranslationFault.ProtectionError"/>.
+    ///  - Linear address = <c>shadow.Base + virtualAddr</c>. With <c>CR0.PG</c> clear it is the
+    ///    physical address; with it set the page tables are walked (see below). The A20 mask of
+    ///    the board is applied last.
+    /// <para><b>The side channel</b></para>
     /// <para>
-    /// <b>Why the six-register scan.</b> The IAddressTranslator contract
-    /// passes a single <c>int sideChannel</c>. RealModeSegmenter inherited
-    /// that as the selector VALUE; we keep the same shape so callers in
-    /// <see cref="MemoryAccess"/> need no changes. A future C-6 / C-7
-    /// refactor could pass a segment INDEX (0..5) directly to avoid the
-    /// scan; for v1 the scan is cheap (6 ushort compares, branch
-    /// predictor friendly because most ops use DS) and the code path is
-    /// not exercised on real-mode SST tests.
+    /// The IAddressTranslator contract
+    /// passes a single <c>int sideChannel</c>. <see cref="RealModeSegmenter"/> takes
+    /// it as the selector VALUE; the same value arrives here, with the register number added
+    /// in bits 16-23 by the callers that know it (<see cref="SegmentRegisterIndex.Tag"/>).
     /// </para>
     /// <para>
     /// <b>Page-table walk (CR0.PG = 1).</b> The
     /// <see cref="TranslateInner"/> body returns the linear address as the
     /// physical address when CR0.PG is clear. When CR0.PG is set it walks the
-    /// page directory at CR3, then the page table (Phase C-5b; 4 MB pages from
-    /// Phase C-15), with the 80486's 32-entry TLB from that level on and a
+    /// page directory at CR3, then the page table (a 4 MB page of CR4.PSE comes from the
+    /// directory entry alone), with the 80486's 32-entry TLB from that level on and a
     /// one-entry TLB below it. The processor's own
     /// accesses to the GDT, LDT, IDT and TSS use the same walk through
     /// <see cref="TranslateLinear"/> (see <see cref="SystemMemory"/>).
@@ -101,18 +91,20 @@ namespace RetroCore.CPU.Intelx86.Translation
         private uint _usedVPage;
         private uint _usedPPage;
 
-        // Phase C-5b (2026-05-18) — a single entry: the 80386's 4 KB pages (its 32-entry TLB is
+        // A single entry: the 80386's 4 KB pages (its 32-entry TLB is
         // not modelled), and on any level the 4 MB pages of CR4.PSE (a
         // Pentium feature; that CPU's own 4 MB TLB is not modelled either).
         private uint _tlbVPage;          // Virtual page number (linear >> 12); 0xFFFFFFFF = empty
         private uint _tlbPPage;          // Physical page number (frame << 12)
-        private uint _tlbPageMask;       // 0xFFF for 4 KB; 0x3FFFFF for 4 MB superpages (Phase C-15)
+        private uint _tlbPageMask;       // 0xFFF for 4 KB; 0x3FFFFF for 4 MB superpages
         private bool _tlbWritable;       // R/W of the PDE AND the PTE (both must allow a write)
         private bool _tlbUserAccess;     // U/S of the PDE AND the PTE (both must allow user level)
         private bool _tlbDirty;          // the PTE's D bit is already set (a write needs no walk to set it)
-        private bool _tlbGlobal;         // Phase C-15 — PTE.G (or 4MB-PDE.G) flag; survives NonGlobal flushes when CR4.PGE=1
+        private bool _tlbGlobal;         // PTE.G (or 4MB-PDE.G) flag; survives NonGlobal flushes when CR4.PGE=1
 
-        /// <summary>Virtual-memory-watchpoint event. Stub for symmetry with the SPARC / 68030 MMUs; never raised in Phase C-5 v1.</summary>
+        /// <summary>
+        /// Virtual-memory-watchpoint event. Present for symmetry with the SPARC / 68030 MMUs; this class never raises it.
+        /// </summary>
         public event MemoryAccessedHandler? VirtualMemoryAccessed;
 
         /// <summary>
@@ -166,7 +158,7 @@ namespace RetroCore.CPU.Intelx86.Translation
                     Flush486(false);
                     break;
                 case FlushScope.NonGlobal:
-                    // Phase C-15 — global pages (PTE.G + CR4.PGE) survive
+                    // Global pages (PTE.G + CR4.PGE) survive
                     // NonGlobal flushes (Intel SDM Vol 3A §4.10.4).
                     if (!_tlbGlobal)
                     {
@@ -368,7 +360,7 @@ namespace RetroCore.CPU.Intelx86.Translation
             }
 
             // Present check — Access low byte's bit 7 is the P flag.
-            // Phase C-4 stores 0 access for null selectors so this trips
+            // SegmentLoader stores 0 access for null selectors so this trips
             // for unusable segments as well.
             if ((access & 0x80) == 0)
             {
@@ -399,7 +391,7 @@ namespace RetroCore.CPU.Intelx86.Translation
                 return false;
             }
 
-            // Access-rights enforcement (Phase 3, Finding 5). x86 validates a
+            // Access-rights enforcement. x86 validates a
             // descriptor's TYPE at LOAD time and re-checks only the WRITE right
             // on each access against the cached shadow: a write to a read-only
             // data segment OR to ANY code segment faults. Reads and instruction
@@ -522,7 +514,7 @@ namespace RetroCore.CPU.Intelx86.Translation
             return MemoryAccess.PeekBus(ref s, physical);
         }
 
-        // ── Page-table walk (Phase C-5b, 2026-05-18) ────────────────────
+        // ── Page-table walk ─────────────────────────────────────────────
         //
         // 32-bit paging: linear address split into 10-bit directory index
         // (bits 22..31), 10-bit table index (bits 12..21), 12-bit page
@@ -562,7 +554,7 @@ namespace RetroCore.CPU.Intelx86.Translation
             bool isWrite = kind == AccessKind.Write;
 
             // TLB hit fast path. Cached entry's page may be 4 KB or
-            // (Phase C-15) 4 MB; mask is stored alongside the frame. The hit is
+            // 4 MB; mask is stored alongside the frame. The hit is
             // used only when the cached rights allow this access without a walk:
             // a user access to a supervisor page, a write the rights refuse, and
             // the first write to a page whose D bit is still clear all walk
@@ -609,7 +601,7 @@ namespace RetroCore.CPU.Intelx86.Translation
                 return false;
             }
 
-            // Phase C-15 — 4 MB superpages (CR4.PSE && PDE.PS).
+            // 4 MB superpages (CR4.PSE && PDE.PS).
             // Per Intel SDM Vol 3A §4.3 the PDE itself supplies the
             // 4 MB page frame; no PTE walk. PDE format with PS=1:
             //   bits 31..22 = high 10 bits of physical address
@@ -686,7 +678,7 @@ namespace RetroCore.CPU.Intelx86.Translation
             physicalAddr = pframe | (linear & 0xFFFu);
             fault = TranslationFault.None;
 
-            // Update TLB. Phase C-15 — record global flag when
+            // Update TLB. Record the global flag when
             // CR4.PGE=1 AND PTE.G=1 (bit 8) so subsequent NonGlobal
             // flushes preserve this entry.
             bool pgePte = ((s.CR4 >> 7) & 1u) != 0;

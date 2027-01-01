@@ -24,21 +24,18 @@ namespace RetroCore.CPU.Intelx86.Instructions
     ///   <item><description><c>0x0F 0xA2</c> — CPUID: returns processor identification and feature flags in EAX/EBX/ECX/EDX based on the function number passed in EAX.</description></item>
     ///   <item><description><c>0x0F 0xC8 + rd</c> — BSWAP r32: byte-swap the 32-bit register encoded by the low 3 bits of the second opcode byte.</description></item>
     /// </list>
+    /// <para><b>CpuLevel filter</b></para>
     /// <para>
-    /// <b>CpuLevel filter.</b> Both handlers are wired into
-    /// <c>DispatchTable.Secondary[...]</c> only when the constructed
-    /// <see cref="Cpu8086"/> reports
-    /// <see cref="CpuLevel"/> as at least <see cref="CpuLevel.Intel80486"/>. On
-    /// 80286 / 80386 silicon those Secondary slots stay at
-    /// <see cref="DispatchTable.OpInvalid"/> — matching real silicon, which
-    /// would raise #UD if these encodings appeared in the instruction
-    /// stream on pre-486 hardware. The per-CpuLevel filter happens once at
-    /// table-construction time; the hot path never branches on level.
+    /// <c>DispatchTable</c> wires BSWAP into its <c>Secondary</c> table when the level is at
+    /// least <see cref="CpuLevel.Intel80486"/>, and CPUID only when it is at least
+    /// <see cref="CpuLevel.Intel80486DX"/>. Below those levels the slots stay at
+    /// <see cref="DispatchTable.OpInvalid"/>. The filter runs once, when the table is
+    /// constructed; the two handlers do not test the level.
     /// </para>
     /// <para>
-    /// CPUID vendor and feature table: vendor string "GenuineIntel", family=4 model=0
-    /// stepping=0, single feature bit FPU=1, max basic function 1.
-    /// They are hard-coded as constants.
+    /// CPUID answers: vendor string "GenuineIntel", highest function 1, version
+    /// <see cref="CpuidVersion486DX"/> (0415h: family 4, model 1, stepping 5) and the one
+    /// feature bit FPU. They are constants of this class.
     /// </para>
     /// <para>
     /// <see cref="CpuLevel.Intel80486"/> is the early i486 SX, which has no CPUID
@@ -105,8 +102,8 @@ namespace RetroCore.CPU.Intelx86.Instructions
         /// <summary>
         /// <c>0x0F 0xA2</c> — CPUID. Returns CPU identification and feature
         /// information in EAX/EBX/ECX/EDX based on the function number in
-        /// EAX. 80486+ only — wired into Secondary[0xA2] only when the
-        /// constructed CPU is 80486 or later. No flags affected.
+        /// EAX. Wired into Secondary[0xA2] only when the
+        /// constructed CPU is at least <see cref="CpuLevel.Intel80486DX"/>. No flags affected.
         /// </summary>
         /// <remarks>
         /// <para>
@@ -117,13 +114,9 @@ namespace RetroCore.CPU.Intelx86.Instructions
         /// flags in EDX (FPU only). Any other function returns all zeros.
         /// </para>
         /// <para>
-        /// On real Intel 486 silicon, early steppings did NOT support
-        /// CPUID and the encoding raised #UD.
-        /// The port assumes any CpuLevel.Intel80486 instance has CPUID
-        /// support (the filter at the dispatch table level already
-        /// guarantees 80386 / 80286 / earlier instances never reach this
-        /// handler). A future per-instance "early 486 without CPUID" flag
-        /// can be added if a target machine requires it.
+        /// <see cref="CpuLevel.Intel80486"/> has no CPUID: the dispatch table wires this handler
+        /// only from <see cref="CpuLevel.Intel80486DX"/> on, so the handler has no level test of
+        /// its own.
         /// </para>
         /// </remarks>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -182,11 +175,9 @@ namespace RetroCore.CPU.Intelx86.Instructions
         /// </summary>
         /// <remarks>
         /// <para>
-        /// Real 486 silicon swaps all four bytes of the 32-bit register:
-        /// <c>0x12345678 → 0x78563412</c>. The port honours that —
-        /// Wave 4.5a added the 32-bit register file (EAX / EBX / etc. as
-        /// uint, overlapping the 16-bit silicon names via Explicit-layout
-        /// FieldOffset aliasing), so a true 32-bit BSWAP is correct.
+        /// All four bytes of the 32-bit register are swapped:
+        /// <c>0x12345678 → 0x78563412</c>. The register is read and written whole, as a 32-bit
+        /// value (<c>Operand.ReadReg32</c> / <c>Operand.WriteReg32</c>).
         /// </para>
         /// <para>
         /// The full 32-bit swap is the silicon-correct behaviour and matches

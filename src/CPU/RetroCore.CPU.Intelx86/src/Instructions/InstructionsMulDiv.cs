@@ -14,8 +14,8 @@ namespace RetroCore.CPU.Intelx86.Instructions
 {
     /// <summary>
     /// MUL / IMUL / DIV / IDIV — the four Group-3 sub-ops at reg=4..7 of
-    /// <c>0xF6</c> (byte) and <c>0xF7</c> (word). Phase 3 left placeholder
-    /// log lines at these reg-field values; this file completes the wiring.
+    /// <c>0xF6</c> (byte) and <c>0xF7</c> (word). The Group-3 entry handlers in
+    /// InstructionsLogical.cs call in here for these reg-field values.
     /// </summary>
     /// <remarks>
     /// <para>
@@ -95,9 +95,8 @@ namespace RetroCore.CPU.Intelx86.Instructions
         // are honoured only in part by the SingleStepTests/
         // 8088 dataset (F6.4 ~99%, F6.5 ~93%, F7.4 ~similar).
         // FINDING: SST occasionally records SF/ZF/PF differing from the
-        // rule used here (some SST traces show ZF from the full result). Keeping the rule
-        // keeps existing Phase-6 boot regressions stable; SST refinement is a
-        // later wave.
+        // rule used here (some SST traces show ZF from the full result). The rule
+        // is kept as it is.
 
         /// <summary>
         /// 8-bit unsigned multiply: <c>AX = AL * r/m8</c>.
@@ -319,7 +318,7 @@ namespace RetroCore.CPU.Intelx86.Instructions
             cpu.EDX = (uint)remainder;
         }
 
-        // ── 80186+ three-operand IMUL (Wave 4.5b.2) ─────────────────────
+        // ── 80186+ three-operand IMUL ─────────────────────
         //
         // The 80186 added immediate-multiplier forms of IMUL:
         //   0x69 — IMUL r16, r/m16, imm16
@@ -329,14 +328,11 @@ namespace RetroCore.CPU.Intelx86.Instructions
         // signed 16-bit (i.e. truncated value would not sign-extend back to
         // the full product).
         //
-        // FLAG FINDING (Wave 4.6): although the Intel manual marks SF/ZF/AF/PF
-        // "undefined" for three-operand IMUL, the 80286 and 80386 silicon DO
-        // set SF/ZF/PF from the truncated 16-bit destination result; only AF is
-        // genuinely undefined. The earlier 8088 port left SF/ZF/PF untouched,
-        // which is why 0x69/0x6B mismatched real silicon. We now compute
-        // SF/ZF/PF from the result to match the chip; AF is left untouched
-        // (undefined). No 80186 measurement exists, so the 186 inherits the
-        // same SF/ZF/PF-from-result behaviour.
+        // FLAGS: the Intel manual marks SF/ZF/AF/PF "undefined" for
+        // three-operand IMUL. The two handlers below set SF/ZF/PF from the HIGH
+        // half of the product (bits 16..31 of the 32-bit product; the high dword
+        // of the 64-bit product under a 32-bit operand size) and leave AF
+        // untouched, at every CPU level.
 
         /// <summary>
         /// <c>0x69</c> — <c>IMUL r16, r/m16, imm16</c> (80186+ only).

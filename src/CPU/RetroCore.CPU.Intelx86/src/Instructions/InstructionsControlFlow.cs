@@ -20,22 +20,20 @@ namespace RetroCore.CPU.Intelx86.Instructions
     /// <para>
     /// <b>Opcode coverage:</b>
     /// </para>
-    /// <list type="bullet">
-    ///   <item><description><c>0xE9</c> — JMP near rel16.</description></item>
-    ///   <item><description><c>0xEB</c> — JMP short rel8.</description></item>
-    ///   <item><description><c>0xEA</c> — JMP far (seg:off direct).</description></item>
-    ///   <item><description><c>0xE8</c> — CALL near rel16.</description></item>
-    ///   <item><description><c>0x9A</c> — CALL far (seg:off direct).</description></item>
-    ///   <item><description><c>0xC3</c> — RET near; <c>0xC2</c> — RET near + imm16 SP adjust.</description></item>
-    ///   <item><description><c>0xCB</c> — RET far; <c>0xCA</c> — RET far + imm16 SP adjust.</description></item>
-    ///   <item><description><c>0xCF</c> — IRET (pop IP, CS, FLAGS).</description></item>
-    ///   <item><description><c>0x70..0x7F</c> — sixteen Jcc rel8 conditionals.</description></item>
-    ///   <item><description><c>0xE0</c> — LOOPNZ rel8; <c>0xE1</c> — LOOPZ rel8; <c>0xE2</c> — LOOP rel8; <c>0xE3</c> — JCXZ rel8.</description></item>
-    ///   <item><description><c>0xFF</c> reg=2..5 — CALL near indirect / CALL far m16:16 / JMP near indirect / JMP far m16:16 — these complete the Phase 3 placeholders.</description></item>
-    ///   <item><description><c>0xC8</c> — ENTER imm16, imm8 (80186+): make stack frame for high-level-language procedure with locals + optional display chain.</description></item>
-    ///   <item><description><c>0xC9</c> — LEAVE (80186+): undo ENTER (<c>SP=BP; POP BP</c>).</description></item>
-    ///   <item><description><c>0x62</c> — BOUND r16, m32 (80186+): signed bounds check; raises INT 5 if out of range.</description></item>
-    /// </list>
+    ///  - <c>0xE9</c> — JMP near rel16.
+    ///  - <c>0xEB</c> — JMP short rel8.
+    ///  - <c>0xEA</c> — JMP far (seg:off direct).
+    ///  - <c>0xE8</c> — CALL near rel16.
+    ///  - <c>0x9A</c> — CALL far (seg:off direct).
+    ///  - <c>0xC3</c> — RET near; <c>0xC2</c> — RET near + imm16 SP adjust.
+    ///  - <c>0xCB</c> — RET far; <c>0xCA</c> — RET far + imm16 SP adjust.
+    ///  - <c>0xCF</c> — IRET (pop IP, CS, FLAGS).
+    ///  - <c>0x70..0x7F</c> — sixteen Jcc rel8 conditionals.
+    ///  - <c>0xE0</c> — LOOPNZ rel8; <c>0xE1</c> — LOOPZ rel8; <c>0xE2</c> — LOOP rel8; <c>0xE3</c> — JCXZ rel8.
+    ///  - <c>0xFF</c> reg=2..5 — CALL near indirect / CALL far m16:16 / JMP near indirect / JMP far m16:16 — called from the Group 5 entry handler in InstructionsArithmetic.cs.
+    ///  - <c>0xC8</c> — ENTER imm16, imm8 (80186+): make stack frame for high-level-language procedure with locals + optional display chain.
+    ///  - <c>0xC9</c> — LEAVE (80186+): undo ENTER (<c>SP=BP; POP BP</c>).
+    ///  - <c>0x62</c> — BOUND r16, m32 (80186+): signed bounds check; raises INT 5 if out of range.
     /// <para>
     /// IP-relative targets sign-extend the displacement and add it to the IP
     /// value <i>after</i> the displacement byte(s) are consumed — i.e. to
@@ -160,20 +158,20 @@ namespace RetroCore.CPU.Intelx86.Instructions
                 ? MemoryAccess.FetchDword(ref cpu)
                 : MemoryAccess.FetchWord(ref cpu);
             ushort seg = MemoryAccess.FetchWord(ref cpu);
-            // Phase 3: far JMP through a call gate transfers control without a
+            // Far JMP through a call gate transfers control without a
             // return and may not change privilege (handled inside TryDispatch).
             if (Translation.CallGate.TryDispatch(ref cpu, seg, cpu.EIP, isCall: false))
             {
                 return;
             }
-            // Phase C-16 — far JMP through a TSS or task gate
+            // Far JMP through a TSS or task gate
             // selector triggers a hardware task switch (no
             // back-link, clears old TSS busy bit).
             if (Translation.TaskSwitch.TryDispatchFar(ref cpu, seg, isCall: false, callerCs: cpu.CS, callerEip: cpu.EIP))
             {
                 return;
             }
-            // Phase 3: validate the plain far-JMP target (present/type/privilege)
+            // Validate the plain far-JMP target (present/type/privilege)
             // before committing the transfer.
             if (!ValidateFarCode(ref cpu, seg, out ushort loadSel))
             {
@@ -184,8 +182,8 @@ namespace RetroCore.CPU.Intelx86.Instructions
             GuardRealModeTarget(ref cpu, off);
             cpu.EIP = cpu.OperandSize == 4 ? off : (off & 0xFFFFu);
             MemoryAccess.DropFetchBlock(ref cpu);
-            // Phase C-4: route CS through SegmentLoader so the CsBase /
-            // CsLimit / CsAccess shadow stays in sync for the Phase C-5
+            // Route CS through SegmentLoader so the CsBase /
+            // CsLimit / CsAccess shadow stays in sync for the
             // protected-mode segmenter. Real-mode shadow = seg<<4 / 0xFFFF.
             Translation.SegmentLoader.Load(ref cpu, 1, loadSel);
         }
@@ -225,7 +223,7 @@ namespace RetroCore.CPU.Intelx86.Instructions
 
         /// <summary><c>0x9A</c> — CALL far direct: push CS, push IP, load new CS:IP.</summary>
         /// <remarks>
-        /// Phase C-14 (2026-05-19) — in protected mode the selector
+        /// In protected mode the selector
         /// may name a call gate (system descriptor with type 0x4 or
         /// 0xC). <see cref="Translation.CallGate.TryDispatch"/> handles
         /// gate dispatch in full (privilege checks, TSS-based stack
@@ -252,13 +250,13 @@ namespace RetroCore.CPU.Intelx86.Instructions
             {
                 return;
             }
-            // Phase C-16 — far CALL through a TSS or task gate
+            // Far CALL through a TSS or task gate
             // selector triggers a hardware task switch.
             if (Translation.TaskSwitch.TryDispatchFar(ref cpu, seg, isCall: true, callerCs: cpu.CS, callerEip: cpu.EIP))
             {
                 return;
             }
-            // Phase 3: validate the plain far-CALL target BEFORE pushing the
+            // Validate the plain far-CALL target BEFORE pushing the
             // return CS:IP, so a faulting transfer leaves no partial stack state.
             if (!ValidateFarCode(ref cpu, seg, out ushort loadSel))
             {
@@ -385,7 +383,7 @@ namespace RetroCore.CPU.Intelx86.Instructions
         }
 
         /// <summary>
-        /// Phase 3 (mode-handling fix, Finding 3) — validate the target of a
+        /// Validate the target of a
         /// plain far CALL/JMP (NOT a call gate or task switch — those are
         /// dispatched earlier) and compute the selector to load. In protected
         /// mode the target must be a present code segment whose privilege allows
@@ -449,7 +447,7 @@ namespace RetroCore.CPU.Intelx86.Instructions
         }
 
         /// <summary>
-        /// Phase 6 (mode-handling fix) — enter virtual-8086 mode from a 32-bit
+        /// Enter virtual-8086 mode from a 32-bit
         /// IRET at CPL 0 with VM = 1 in the popped EFLAGS. Pops the extended V86
         /// frame (ESP, SS, ES, DS, FS, GS as dwords), sets VM, loads all six
         /// segment registers real-mode-style (base = selector &lt;&lt; 4), pins the
@@ -575,7 +573,7 @@ namespace RetroCore.CPU.Intelx86.Instructions
 
         /// <summary>
         /// Shared far-RET core (RETF / RETF imm16). Pops the return offset and
-        /// code selector, then — Phase 3 (mode-handling fix, Finding 3) — handles
+        /// code selector, then handles
         /// the inter-privilege (outer-ring) return: when the popped CS's RPL is
         /// numerically greater than the current CPL, the call gate's stack switch
         /// is unwound by additionally popping the caller's SS:SP from the same
@@ -756,15 +754,17 @@ namespace RetroCore.CPU.Intelx86.Instructions
         /// architectural state including IF / TF the interrupt entry cleared.
         /// </summary>
         /// <remarks>
+        /// <para><b>32-bit IRET dword pop</b></para>
         /// <para>
-        /// <b>Phase C-11 (2026-05-19) — 32-bit IRET dword pop:</b> with a
+        /// With a
         /// 32-bit operand size (a 32-bit code segment without a 66 prefix, or
         /// a 16-bit one with it) IRET pops three dwords (EIP, CS-as-dword,
         /// EFLAGS) instead of three words. Mirrors the 32-bit gate push in
         /// <see cref="Instructions.RaiseProtectedInterrupt(ref CpuState8086, byte, ushort, bool, bool, bool, bool)"/>.
         /// </para>
+        /// <para><b>CPL restore</b></para>
         /// <para>
-        /// <b>Phase C-12 (2026-05-19) — CPL restore:</b> if the popped
+        /// If the popped
         /// CS's RPL (low two bits) is numerically greater than the
         /// current CPL the handler is returning to a less-privileged
         /// ring; we then additionally pop ESP/SS (or SP/SS as words on
@@ -783,13 +783,9 @@ namespace RetroCore.CPU.Intelx86.Instructions
         [Cycles(CpuLevel.Intel80486, Reg = 15, Source = "i486 PRM (1992), ch26 486prm.txt line 29311; App E 486prm.txt line 35952 (page E-13, PDF p.825)")]
         internal static void OpIret_CF(ref CpuState8086 cpu)
         {
-            // Phase C-16 (2026-05-19) — IRET with EFLAGS.NT=1 is a
+            // IRET with EFLAGS.NT=1 is a
             // task return (Intel SDM Vol 3A §7.4). Short-circuit
-            // before the normal pop path so the C-11/C-12 logic
-            // stays byte-for-byte unchanged when NT=0.
-            // Phase 1 (mode-handling fix): NT is now a typed field
-            // (cpu.Nt) — the old key read the dead EFLAGS shadow which
-            // nothing ever wrote, so this branch never fired.
+            // before the normal pop path. NT is the typed field cpu.Nt.
             // Not in virtual-8086 mode: "IF VM = 1 THEN #GP(0) ELSE IF NT = 1 THEN GOTO
             // TASK-RETURN" (i486 PRM 1992, IRET, Operation, 486prm.txt lines 29340-29352). In
             // virtual-8086 mode IRET is the IOPL-checked 8086 IRET below whatever NT says.
@@ -801,7 +797,7 @@ namespace RetroCore.CPU.Intelx86.Instructions
                 return;
             }
 
-            // Phase 6 (mode-handling fix): IRET inside virtual-8086 mode is
+            // IRET inside virtual-8086 mode is
             // IOPL-sensitive — at IOPL < 3 it raises #GP so the monitor can
             // virtualize the return; at IOPL == 3 it runs below as a normal
             // IRET that cannot alter IOPL/VM: the level is 3 in virtual-8086 mode, and both
@@ -838,7 +834,7 @@ namespace RetroCore.CPU.Intelx86.Instructions
                 newFlags = PopWord(ref cpu);
             }
 
-            // Phase 6 (mode-handling fix): return INTO virtual-8086 mode — a
+            // Return INTO virtual-8086 mode — a
             // 32-bit IRET executed at CPL 0 whose popped EFLAGS has VM = 1. Pops
             // the extended V86 frame (ESP, SS, ES, DS, FS, GS) and switches the
             // CPU to V86. "The CPL at the time the IRET instruction is executed must be 0,
@@ -851,7 +847,7 @@ namespace RetroCore.CPU.Intelx86.Instructions
                 return;
             }
 
-            // Phase C-12 — detect privilege return BEFORE loading the new
+            // Detect privilege return BEFORE loading the new
             // CS (we still need the OLD CPL for the comparison).
             byte oldCpl = (byte)CurrentCpl(ref cpu);
             byte newRpl = (byte)(newCs & 0x3);
@@ -901,7 +897,7 @@ namespace RetroCore.CPU.Intelx86.Instructions
 
             FlagCompute.SetFlagsMasked(ref cpu, newFlags, flagMask);
 
-            // Phase C-8 (2026-05-18) — IRET unwinds one level of fault
+            // IRET unwinds one level of fault
             // delivery so the #DF detection in RaiseFault can correctly
             // distinguish "new fault during fault" from "new fault after
             // handler returned".
@@ -1509,8 +1505,7 @@ namespace RetroCore.CPU.Intelx86.Instructions
         /// Group-5 sub-op handler for reg=2..5 — CALL near indirect, CALL far
         /// (m16:16 or, under a 32-bit operand size, m16:32 memory pointer),
         /// JMP near indirect, JMP far (same pointer forms). Called from
-        /// the existing Group 5 entry handler in InstructionsArithmetic.cs;
-        /// Phase 3 left these slots logging "pending Phase 4".
+        /// the Group 5 entry handler in InstructionsArithmetic.cs.
         /// </summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         internal static void Group5_CallJmp(ref CpuState8086 cpu, in DecodedModRm m)
@@ -1559,18 +1554,18 @@ namespace RetroCore.CPU.Intelx86.Instructions
                         // (80386 PRM "CALL"); see Operand.ReadFarPointer.
                         bool callOp32 = cpu.OperandSize == 4;
                         Operand.ReadFarPointer(ref cpu, in m, out uint newIp, out ushort newCs);
-                        // Phase C-14 — try call gate dispatch first. The return offset is
+                        // Try call gate dispatch first. The return offset is
                         // the full EIP (its high half is 0 in 16-bit code).
                         if (Translation.CallGate.TryDispatch(ref cpu, newCs, cpu.EIP))
                         {
                             break;
                         }
-                        // Phase C-16 — TSS / task gate triggers task switch.
+                        // TSS / task gate triggers task switch.
                         if (Translation.TaskSwitch.TryDispatchFar(ref cpu, newCs, isCall: true, callerCs: cpu.CS, callerEip: cpu.EIP))
                         {
                             break;
                         }
-                        // Phase 3: validate the plain far-CALL target before push.
+                        // Validate the plain far-CALL target before push.
                         if (!ValidateFarCode(ref cpu, newCs, out ushort callSel))
                         {
                             break;
@@ -1629,17 +1624,17 @@ namespace RetroCore.CPU.Intelx86.Instructions
                         // m16:16 / m16:32 by operand size (80386 PRM "JMP").
                         bool jmpOp32 = cpu.OperandSize == 4;
                         Operand.ReadFarPointer(ref cpu, in m, out uint newIp, out ushort newCs);
-                        // Phase 3: far JMP through a call gate (no return, no priv change).
+                        // Far JMP through a call gate (no return, no priv change).
                         if (Translation.CallGate.TryDispatch(ref cpu, newCs, cpu.EIP, isCall: false))
                         {
                             break;
                         }
-                        // Phase C-16 — TSS / task gate triggers task switch (no back-link).
+                        // TSS / task gate triggers task switch (no back-link).
                         if (Translation.TaskSwitch.TryDispatchFar(ref cpu, newCs, isCall: false, callerCs: cpu.CS, callerEip: cpu.EIP))
                         {
                             break;
                         }
-                        // Phase 3: validate the plain far-JMP target.
+                        // Validate the plain far-JMP target.
                         if (!ValidateFarCode(ref cpu, newCs, out ushort jmpSel))
                         {
                             break;

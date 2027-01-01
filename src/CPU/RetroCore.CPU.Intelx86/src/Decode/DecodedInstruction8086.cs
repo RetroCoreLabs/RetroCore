@@ -273,7 +273,7 @@ namespace RetroCore.CPU.Intelx86.Decode
         /// <summary>Logical exclusive OR.</summary>
         Xor,
 
-        // ── 80386+ bit manipulation + double-precision shifts (Phase B-3) ─
+        // ── 80386+ bit manipulation + double-precision shifts ─────────────
 
         /// <summary>Bit Test — set CF to selected bit; r/m unchanged (80386+, <c>0x0F 0xA3</c> reg form, <c>0x0F 0xBA /4</c> imm form).</summary>
         Bt,
@@ -462,12 +462,11 @@ namespace RetroCore.CPU.Intelx86.Decode
     /// not a hot path, but the struct shape keeps the decoder allocation-
     /// free and makes the data flow obvious.
     /// </para>
+    /// <para><b>Not used by ExecuteOne</b></para>
     /// <para>
-    /// <b>Why not used by ExecuteOne yet.</b> Phase 5 scope is the
-    /// disassembler. The execute path remains the optimised
-    /// <see cref="DispatchTable"/> indirect dispatch; switching it to consume
-    /// <see cref="DecodedInstruction8086"/> would need a measured-overhead
-    /// study (per the execution plan's Phase 7 performance-pass roadmap).
+    /// The disassembler reads this struct. The execute path is the
+    /// <see cref="DispatchTable"/> indirect dispatch, in which each handler decodes its
+    /// own operands.
     /// </para>
     /// </remarks>
     public readonly struct DecodedInstruction8086
@@ -506,7 +505,9 @@ namespace RetroCore.CPU.Intelx86.Decode
         /// <summary>Embedded ModR/M payload — meaningful only when at least one operand kind is <see cref="OperandKind8086.ModRm8"/> / <see cref="OperandKind8086.ModRm16"/>.</summary>
         public readonly DecodedModRm ModRm;
 
-        /// <summary>Immediate / displacement / target depending on which operand kind names this field. Wave 4.5b items 5+6 widened this from <c>ushort</c> to <c>uint</c> so 80386+ 32-bit immediates fit; the existing 39 decoder callsites pass <c>ushort</c> values via implicit conversion (the new top 16 bits are zero on those paths). Already PC-resolved for relative-jump forms.</summary>
+        /// <summary>
+        /// Immediate / displacement / target depending on which operand kind names this field. A <c>uint</c>, so 80386+ 32-bit immediates fit. Already PC-resolved for relative-jump forms.
+        /// </summary>
         public readonly uint Imm;
 
         /// <summary>Segment value for <see cref="OperandKind8086.FarPtr"/>; zero otherwise.</summary>
@@ -541,7 +542,9 @@ namespace RetroCore.CPU.Intelx86.Decode
                    operandSizeOverride: false, addressSizeOverride: false)
         { }
 
-        /// <summary>Construct with all fields including the Wave 4.5b items 5+6 prefix-override booleans. Used by <see cref="Cpu8086Decoder.Decode(RetroCore.Abstractions.ISystemBus, uint, bool, bool)"/> when wrapping a result with prefix metadata.</summary>
+        /// <summary>
+        /// Construct with all fields including the two prefix-override booleans. Used by <see cref="Cpu8086Decoder.Decode(RetroCore.Abstractions.ISystemBus, uint, bool, bool)"/> when wrapping a result with prefix metadata.
+        /// </summary>
         internal DecodedInstruction8086(
             Mnemonic8086 mnemonic,
             OperandKind8086 op1Kind,

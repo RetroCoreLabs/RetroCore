@@ -32,16 +32,12 @@ namespace RetroCore.CPU.Intelx86.Instructions
     ///   <item><description><c>0x0F 0x00 /5</c> — VERW r/m16: verify segment writable.</description></item>
     /// </list>
     /// <para>
-    /// Real-mode semantics. The first
-    /// stubs implemented these for real mode only: the loads (LLDT /
-    /// LTR) accept any selector without affecting state because the CPU has
-    /// no LDTR / TR to write to; the stores (SLDT / STR) return synthetic
-    /// "valid" values (SLDT returns null, STR returns a placeholder TSS
-    /// selector); the verifies (VERR / VERW) set ZF = true for any non-null
-    /// selector and ZF = false for null.
-    /// We are NOT implementing protected mode in Wave 4.5b,
-    /// only ensuring the opcode bytes are recognised so 286+ code that
-    /// touches them doesn't trap into <see cref="DispatchTable.OpInvalid"/>.
+    /// All six exist only in protected mode: the Group 6 handler raises #UD in real and
+    /// virtual-8086 mode before it decodes the ModR/M byte. In protected mode SLDT and STR
+    /// store the selector held in LDTR / TR. LLDT and LTR check the descriptor the selector
+    /// names in the GDT and load the selector, base, limit and access rights; LTR also marks
+    /// the TSS busy. VERR and VERW read the descriptor and set ZF when the segment is
+    /// readable / writable and visible at the current privilege level, and clear it otherwise.
     /// </para>
     /// <para>
     /// <b>Group-6 sub-dispatch design.</b> A single primary handler
@@ -95,7 +91,7 @@ namespace RetroCore.CPU.Intelx86.Instructions
         private const ushort LslValidSystemTypes = 0x0A0E;
 
         /// <summary>
-        /// Phase C-8 (2026-05-18) — return true and raise #GP(0) when the
+        /// Returns true and raises #GP(0) when the
         /// current execution privilege level is non-zero in protected
         /// mode. Privileged instructions (LGDT, LIDT, LLDT, LTR, MOV CR,
         /// MOV DR, INVLPG, CLTS, HLT) call this as their first action.
@@ -187,7 +183,7 @@ namespace RetroCore.CPU.Intelx86.Instructions
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         private static void SldtImpl(ref CpuState8086 cpu, in DecodedModRm m)
         {
-            // Phase C-2 (2026-05-18) — reads back the stored LDT selector.
+            // Reads back the stored LDT selector.
             // After reset LdtrSelector == 0;
             // after LLDT writes it, SLDT round-trips that value.
             Operand.WriteRm16(ref cpu, in m, cpu.LdtrSelector);
@@ -203,10 +199,7 @@ namespace RetroCore.CPU.Intelx86.Instructions
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         private static void StrImpl(ref CpuState8086 cpu, in DecodedModRm m)
         {
-            // Phase C-6 (2026-05-18) — STR returns the actual stored TR
-            // selector. After Reset TrSelector is 0 (null); after LTR
-            // stores a non-null selector, STR round-trips it. Always returning
-            // 0x08 is dropped — that was a Phase B stub, not silicon.
+            // STR stores the TR selector that LTR loaded.
             Operand.WriteRm16(ref cpu, in m, cpu.TrSelector);
         }
 
@@ -353,7 +346,7 @@ namespace RetroCore.CPU.Intelx86.Instructions
         }
 
         /// <summary>
-        /// Phase 3 (mode-handling fix) — privilege visibility used by LAR / LSL /
+        /// Privilege visibility used by LAR / LSL /
         /// VERR / VERW: a non-conforming code or data descriptor is only visible
         /// when its DPL is numerically &gt;= the more-privileged of the current
         /// CPL and the selector's RPL. Conforming code segments are always
@@ -411,16 +404,11 @@ namespace RetroCore.CPU.Intelx86.Instructions
         //   /6 = LMSW r/m16 — Load Machine Status Word (CR0 low 16 bits).
         //   /7 reserved on 80286 / 80386; INVLPG m on 80486+ (gated separately).
         //
-        // Phase B-5 real-mode stub semantics (Wave 4.5b):
-        // (Historical: the first stubs had SGDT/SIDT write 6 zeros and LGDT/LIDT
-        // discard. Since Phase C-2 they store and load the real GDTR/IDTR, with
-        // the 80286's 24-bit base and 0xFF 6th byte - see
-        // WriteDescriptorTableRegister.) SMSW returns 0xFFF0 — the canonical real-mode
-        // CR0 (low 4 bits zero so PE=0; bits 4..15 set as on real silicon).
-        // LMSW reads r/m16 and discards. When Phase C wires the protected-mode
-        // segmenter, these become real GDTR/IDTR/CR0 load/store ops; until
-        // then the stubs satisfy code that probes for protected-mode support
-        // without trapping.
+        // SGDT/SIDT store and LGDT/LIDT load GdtrBase / GdtrLimit and IdtrBase /
+        // IdtrLimit of the CPU state, with the 80286's 24-bit base and 0xFF 6th
+        // byte - see WriteDescriptorTableRegister. SMSW stores the low 16 bits of
+        // CR0 (the whole of CR0 into a 32-bit register). LMSW writes bits 0..3 of
+        // CR0 and cannot clear PE.
 
         /// <summary><c>0x0F 0x01</c> — Group 7 primary handler; ModR/M.reg sub-dispatch.</summary>
         /// <remarks>
@@ -467,7 +455,7 @@ namespace RetroCore.CPU.Intelx86.Instructions
                 case 3: LidtImpl(ref cpu, in m); break;
                 case 4: SmswImpl(ref cpu, in m); break;
                 case 6: LmswImpl(ref cpu, in m); break;
-                case 7: InvlpgImpl(ref cpu, in m); break;     // 80486+ TLB invalidate (Phase B-7)
+                case 7: InvlpgImpl(ref cpu, in m); break;     // 80486+ TLB invalidate
                 default:
                     // /5 is empty in the opcode map (i486 PRM 1992, 486prm.txt lines
                     // 34712-34723) and not on Table 9-3's list of reserved opcodes that do not
@@ -478,12 +466,11 @@ namespace RetroCore.CPU.Intelx86.Instructions
             }
         }
 
-        // ── 0x0F 0x02 / 0x03 / 0x06 / 0x63 — 80286 cleanup (Phase B-10) ──
+        // ── 0x0F 0x02 / 0x03 / 0x06 / 0x63 — LAR, LSL, CLTS, ARPL ──
         //
-        // LAR, LSL, CLTS, ARPL — protected-mode-only semantics that are
-        // meaningful when GDT/LDT exist. In real-mode (our current scope)
-        // they are stubs: ZF cleared for LAR/LSL/ARPL (operation didn't
-        // succeed) and CLTS just logs (no CR0.TS bit to clear).
+        // LAR, LSL and ARPL exist only in protected mode: they raise #UD in
+        // real and virtual-8086 mode. CLTS clears CR0.TS in every mode, after
+        // the privilege check of RaiseGpIfCplNonZero.
 
         /// <summary><c>0x0F 0x02</c> — LAR r16, r/m16 / LAR r32, r/m32. Load the access rights of the descriptor the selector names.</summary>
         /// <remarks>
@@ -643,7 +630,9 @@ namespace RetroCore.CPU.Intelx86.Instructions
             return d.IsCodeOrData || ((LslValidSystemTypes >> d.Type) & 1) != 0;
         }
 
-        /// <summary><c>0x0F 0x06</c> — CLTS. Clear the Task-Switch (TS) bit in CR0. Phase C-2: clears CR0 bit 3.</summary>
+        /// <summary>
+        /// <c>0x0F 0x06</c> — CLTS. Clear the Task-Switch (TS) bit in CR0 (bit 3).
+        /// </summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         // 80386 and 80486 (see CyclesAttribute): copied from Intel's manuals; Mem is the WHOLE memory-form count, address included.
         [Cycles(CpuLevel.Intel80286, Reg = 2, Source = "80286 PRM (210498-005, 1987), page B-31")]
@@ -681,7 +670,7 @@ namespace RetroCore.CPU.Intelx86.Instructions
             DecodedModRm m = ModRm.Decode(ref cpu);
             ushort dst = Operand.ReadRm16(ref cpu, in m);
             ushort src = Operand.ReadReg16(in cpu, m.Reg);
-            // Phase C-6 (2026-05-18) — real ARPL semantics per Intel SDM
+            // ARPL per Intel SDM
             // Vol 2A: if RPL of dst < RPL of src, set RPL of dst to that
             // of src and set ZF=1. Otherwise ZF=0, dst unchanged. No
             // descriptor walk is needed: it operates purely on selector RPL
@@ -715,7 +704,7 @@ namespace RetroCore.CPU.Intelx86.Instructions
             }
             if (RaiseGpIfCplNonZero(ref cpu)) return;
             {
-                // Phase C-5b (2026-05-18): the operand specifies a linear
+                // The operand specifies a linear
                 // address whose TLB entry to invalidate. Resolve through
                 // the active segment (the EA is segmented like any other
                 // memory operand) to a linear address, then ask the
@@ -761,11 +750,8 @@ namespace RetroCore.CPU.Intelx86.Instructions
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         private static void SgdtImpl(ref CpuState8086 cpu, in DecodedModRm m)
         {
-            // Phase C-2 (2026-05-18) — reads from CpuState.GdtrBase /
-            // GdtrLimit instead of writing zeros. After reset both are
-            // zero so the existing test that expects six zero bytes still
-            // passes; after LGDT loads non-zero values, SGDT round-trips
-            // them.
+            // Stores CpuState.GdtrBase / GdtrLimit: the values LGDT
+            // loaded, or base 0 and limit 0xFFFF after reset.
             WriteDescriptorTableRegister(ref cpu, in m, limit: cpu.GdtrLimit, baseAddr: cpu.GdtrBase);
         }
 
@@ -816,10 +802,8 @@ namespace RetroCore.CPU.Intelx86.Instructions
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         private static void SmswImpl(ref CpuState8086 cpu, in DecodedModRm m)
         {
-            // Phase C-2 — returns the low 16 bits of CR0. After reset
-            // CR0 == 0xFFF0 so the existing test that expects 0xFFF0
-            // still passes; once code writes a different MSW via LMSW
-            // (or CR0 via MOV CR0,r on 80386+) SMSW reflects it.
+            // Stores the low 16 bits of CR0, so a value written by LMSW
+            // (or by MOV CR0,r on 80386+) is read back.
             // SMSW into a 32-bit register: Intel leaves the upper half "undefined" (SDM vol. 2,
             // SMSW; the i486 PRM 1992 documents only r/m16, 486prm.txt line 33536). No Intel document
             // found for what silicon puts there. Other projects report that the whole of CR0 is stored,
@@ -840,7 +824,7 @@ namespace RetroCore.CPU.Intelx86.Instructions
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         private static void LmswImpl(ref CpuState8086 cpu, in DecodedModRm m)
         {
-            // Phase C-8 (2026-05-18) — LMSW writes bits 0..3 of CR0
+            // LMSW writes bits 0..3 of CR0
             // (PE / MP / EM / TS), preserving bits 4..31. Per Intel SDM
             // Vol 2A: "LMSW cannot be used to clear bit 0 of CR0 — that
             // requires MOV CR0, r32." A write of 0 to PE is silently

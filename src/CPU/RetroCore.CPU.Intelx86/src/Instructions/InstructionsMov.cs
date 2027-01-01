@@ -274,16 +274,12 @@ namespace RetroCore.CPU.Intelx86.Instructions
         /// variant of <see cref="OpMov_A0_AlMoffs"/>. Flags unaffected.
         /// </summary>
         /// <remarks>
+        /// <para><b>32-bit forms (80386+)</b></para>
         /// <para>
-        /// <b>32-bit accumulator move (80386+ — Wave 4.5b.2):</b> when
-        /// <see cref="CpuState8086.OperandSize"/> is 4 the instruction
-        /// fetches a 32-bit value from <c>[seg:offset16]</c> into EAX. The
-        /// offset itself is still a 16-bit displacement in 16-bit address
-        /// mode; a 32-bit displacement only applies under the 0x67
-        /// address-size override which 80386+ tables consume in the prefix
-        /// loop. v1 supports 16-bit address-mode 32-bit-data form only —
-        /// the most common case in 32-bit data on a 16-bit address-space
-        /// 80386 program.
+        /// The address size picks the width of the offset: 16 bits, or 32 bits when
+        /// <see cref="CpuState8086.AddressSize"/> is 4. The operand size picks the width of the
+        /// data: AX, or EAX when <see cref="CpuState8086.OperandSize"/> is 4. The two do not
+        /// depend on each other.
         /// </para>
         /// <para>
         /// The OperandSize branch is per-instruction; on 8086 / 80186 /

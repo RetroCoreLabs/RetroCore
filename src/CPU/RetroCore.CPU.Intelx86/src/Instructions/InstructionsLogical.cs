@@ -14,25 +14,24 @@ namespace RetroCore.CPU.Intelx86.Instructions
     /// <summary>
     /// Logical instruction family for the Intel 8086 / 8088 — AND, OR, XOR,
     /// NOT, TEST, and the unary Group-3 subset (TEST imm + NOT + NEG) that
-    /// shares opcode space with MUL / IMUL / DIV / IDIV (those land in Phase
-    /// 4).
+    /// shares opcode space with MUL / IMUL / DIV / IDIV (those are in
+    /// InstructionsMulDiv.cs).
     /// </summary>
     /// <remarks>
     /// <para>
     /// <b>Opcode coverage:</b>
     /// </para>
-    /// <list type="bullet">
-    ///   <item><description><c>0x20..0x25</c> — AND, six-variant.</description></item>
-    ///   <item><description><c>0x08..0x0D</c> — OR, six-variant.</description></item>
-    ///   <item><description><c>0x30..0x35</c> — XOR, six-variant.</description></item>
-    ///   <item><description><c>0x84 / 0x85</c> — TEST r/m, r byte / word — performs AND-style flag-set without writeback.</description></item>
-    ///   <item><description><c>0xA8 / 0xA9</c> — TEST AL/AX, imm.</description></item>
-    ///   <item><description><c>0xF6 / 0xF7</c> — Group 3 (partial here): reg=0 TEST <c>r/m, imm</c>, reg=2 NOT, reg=3 NEG. reg=4..7 (MUL / IMUL / DIV / IDIV) are Phase 4.</description></item>
-    /// </list>
+    ///  - <c>0x20..0x25</c> — AND, six-variant.
+    ///  - <c>0x08..0x0D</c> — OR, six-variant.
+    ///  - <c>0x30..0x35</c> — XOR, six-variant.
+    ///  - <c>0x84 / 0x85</c> — TEST r/m, r byte / word — performs AND-style flag-set without writeback.
+    ///  - <c>0xA8 / 0xA9</c> — TEST AL/AX, imm.
+    ///  - <c>0xF6 / 0xF7</c> — Group 3 (partial here): reg=0 TEST <c>r/m, imm</c>, reg=2 NOT, reg=3 NEG. reg=4..7 (MUL / IMUL / DIV / IDIV) go on to InstructionsMulDiv.cs.
+    /// <para><b>Flag effects</b></para>
     /// <para>
-    /// <b>Flag effects:</b> AND / OR / XOR / TEST clear CF and OF, compute SF
-    /// / ZF / PF from the result, and leave AF undefined (the SingleStepTests/8088 dataset
-    /// shows what the silicon does).
+    /// AND / OR / XOR / TEST clear CF, OF and AF and compute SF / ZF / PF from the result
+    /// (<see cref="FlagCompute.Logical8"/>, <see cref="FlagCompute.Logical16"/> and
+    /// <see cref="FlagCompute.Logical32"/>).
     /// NOT touches no flags. NEG computes flags per <see cref="FlagCompute.Neg8"/> /
     /// <see cref="FlagCompute.Neg16"/>.
     /// </para>
@@ -524,13 +523,13 @@ namespace RetroCore.CPU.Intelx86.Instructions
             FlagCompute.Logical16(ref cpu, (ushort)(cpu.AX & imm));
         }
 
-        // ── Group 3 — 0xF6 / 0xF7 — TEST imm + NOT + NEG (+ Phase 4 mul/div) ──
+        // ── Group 3 — 0xF6 / 0xF7 — TEST imm + NOT + NEG (+ mul/div) ──
 
         /// <summary>
         /// <c>0xF6</c> — Group 3 byte dispatch: reg=0 TEST <c>r/m8, imm8</c>,
         /// reg=2 NOT, reg=3 NEG. reg=1 is an alias for reg=0 on real silicon
         /// (Intel encoded it as reserved but the decoder permits it). reg=4..7
-        /// (MUL / IMUL / DIV / IDIV) are Phase 4; for now logged.
+        /// (MUL / IMUL / DIV / IDIV) go on to <c>Group3_MulDiv_Byte</c> in InstructionsMulDiv.cs.
         /// </summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         // Clock cycles per CPU and ModR/M reg field (SubOp; see CyclesAttribute): Reg = register operand, Mem = memory operand without the address cost (the 80186's is whole); read from Intel's manuals, the page in Source.

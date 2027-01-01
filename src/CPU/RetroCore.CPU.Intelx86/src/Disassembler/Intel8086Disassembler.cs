@@ -20,10 +20,12 @@ using RetroCore.CPU.Intelx86.Translation;
 namespace RetroCore.CPU.Intelx86.Disassembler
 {
     /// <summary>
-    /// Intel 8086 / 8088 disassembler. Consumes <see cref="Cpu8086Decoder.Decode(ISystemBus, uint, bool, bool)"/>
+    /// Intel x86 disassembler. Consumes <see cref="Cpu8086Decoder.Decode(ISystemBus, uint, bool, bool)"/>
     /// and formats the resulting <see cref="DecodedInstruction8086"/> as
-    /// Intel-syntax text (destination first, source second). Only opcodes
-    /// the 8086 / 8088 silicon can actually decode are formatted here.
+    /// Intel-syntax text (destination first, source second). It formats the 8086 / 8088
+    /// instructions, the ones the 80186 to the 80486 added (for example <c>pusha</c>, <c>lgdt</c>,
+    /// <c>movzx</c>, <c>cpuid</c>), the 32-bit register and addressing forms, and the x87
+    /// instructions of opcodes D8-DF.
     /// </summary>
     /// <remarks>
     /// <para><b>Formatting conventions</b></para>
@@ -207,7 +209,7 @@ namespace RetroCore.CPU.Intelx86.Disassembler
                 }
             }
 
-            // Phase B-3: SHLD/SHRD are three-operand. The decoder pins Op1=
+            // SHLD/SHRD are three-operand. The decoder pins Op1=
             // r/m, Op2=r, and stores the third operand in d.Imm. Imm==0xFFFF
             // is the CL-variant sentinel (so we render "cl" instead of a hex
             // literal); any other value is a real imm8 count.
@@ -223,7 +225,7 @@ namespace RetroCore.CPU.Intelx86.Disassembler
                     AppendHexByte(sb, (byte)d.Imm);
                 }
             }
-            // Phase B-12: 80186+ three-operand IMUL imm forms (0x69 imm16, 0x6B imm8).
+            // 80186+ three-operand IMUL imm forms (0x69 imm16, 0x6B imm8).
             // The two-operand 0x0F 0xAF and one-operand 0xF6/F7 /5 forms reuse the
             // Imul mnemonic but with different opcode bytes — only 0x69 / 0x6B emit
             // the imm operand.
@@ -403,10 +405,10 @@ namespace RetroCore.CPU.Intelx86.Disassembler
             Mnemonic8086.Xchg => "xchg",
             Mnemonic8086.Xlat => "xlat",
             Mnemonic8086.Xor => "xor",
-            // ── 80386+ — Phase B-1 (2026-05-18) ──────────────────────
+            // ── 80386+ MOVSX / MOVZX ─────────────────────────────────
             Mnemonic8086.Movsx => "movsx",
             Mnemonic8086.Movzx => "movzx",
-            // ── 80386+ — Phase B-3 (2026-05-18) ──────────────────────
+            // ── 80386+ bit tests, double shifts, SETcc ──────────────────────
             Mnemonic8086.Bt => "bt",
             Mnemonic8086.Bts => "bts",
             Mnemonic8086.Btr => "btr",
@@ -438,21 +440,21 @@ namespace RetroCore.CPU.Intelx86.Disassembler
             Mnemonic8086.Ltr => "ltr",
             Mnemonic8086.Verr => "verr",
             Mnemonic8086.Verw => "verw",
-            // ── 80286+ Group 7 — Phase B-5 (2026-05-18) ──────────────
+            // ── 80286+ Group 7 ───────────────────────────────────────
             Mnemonic8086.Sgdt => "sgdt",
             Mnemonic8086.Sidt => "sidt",
             Mnemonic8086.Lgdt => "lgdt",
             Mnemonic8086.Lidt => "lidt",
             Mnemonic8086.Smsw => "smsw",
             Mnemonic8086.Lmsw => "lmsw",
-            // ── 80286 cleanup — Phase B-10 (2026-05-18) ──────────────
+            // ── 80286+ LAR / LSL / CLTS / ARPL; ICEBP; LOADALL ──────────────
             Mnemonic8086.Lar => "lar",
             Mnemonic8086.Lsl => "lsl",
             Mnemonic8086.Clts => "clts",
             Mnemonic8086.Arpl => "arpl",
             Mnemonic8086.Icebp => "icebp",
             Mnemonic8086.Loadall => "loadall",
-            // ── 80186+ Primary disasm gap closeout — Phase B-12 ─────
+            // ── 80186+ PUSHA / POPA / BOUND / string I/O ────────────
             Mnemonic8086.Pusha => "pusha",
             Mnemonic8086.Popa => "popa",
             Mnemonic8086.Bound => "bound",
@@ -468,7 +470,7 @@ namespace RetroCore.CPU.Intelx86.Disassembler
             Mnemonic8086.Invd => "invd",
             Mnemonic8086.Wbinvd => "wbinvd",
             Mnemonic8086.Invlpg => "invlpg",
-            // ── 80386+ segment loads — Phase B-8 (2026-05-18) ────────
+            // ── 80386+ segment loads ─────────────────────────────────
             Mnemonic8086.Lfs => "lfs",
             Mnemonic8086.Lgs => "lgs",
             Mnemonic8086.Lss => "lss",
@@ -812,7 +814,7 @@ namespace RetroCore.CPU.Intelx86.Disassembler
                 sb.Append(isByte ? "byte ptr " : (wide ? "dword ptr " : "word ptr "));
             }
 
-            // Wave 4.5b item 5b (2026-05-18) — 32-bit addressing form when
+            // 32-bit addressing form when
             // the encoding had a 0x67 address-size override. The decoder
             // populated DecodedModRm.Sib + EffectiveAddress32 (which holds
             // the displacement value, not a resolved address — the

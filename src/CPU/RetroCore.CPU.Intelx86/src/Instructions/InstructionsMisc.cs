@@ -226,9 +226,9 @@ namespace RetroCore.CPU.Intelx86.Instructions
             // m32:16 (offset dword, selector at +4) under a 32-bit one, at a 16- or 32-bit EA
             // (Operand.ReadFarPointer; before 2026-11-04 a 32-bit EA above 64 KB was cut to 16 bits).
             Operand.ReadFarPointer(ref cpu, in m, out uint farOffset, out ushort farSelector);
-            // Phase C-4: route through the segment loader so the DS shadow
+            // Route through the segment loader so the DS shadow
             // descriptor (DsBase / DsLimit / DsAccess) stays in sync with the
-            // visible selector. Phase 3: WriteSeg adds protected-mode descriptor
+            // visible selector. WriteSeg adds protected-mode descriptor
             // validation (#GP/#NP) for this explicit data-segment load.
             Operand.WriteSeg(ref cpu, 3, farSelector);
             // The segment register is loaded FIRST: a load that faults throws, so the

@@ -182,7 +182,7 @@ namespace RetroCore.CPU.Intelx86.Instructions
             DispatchShiftWord(ref cpu, in m, count);
         }
 
-        // ── 80186+ shift-by-immediate (Wave 4.5b.2) ─────────────────────
+        // ── 80186+ shift-by-immediate ───────────────────────────────────
 
         /// <summary>
         /// <c>0xC0</c> — <c>OP r/m8, imm8</c> (80186+ only).
