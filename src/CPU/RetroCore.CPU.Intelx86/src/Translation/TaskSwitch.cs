@@ -127,15 +127,38 @@ namespace RetroCore.CPU.Intelx86.Translation
             // System descriptor (S=0). Distinguish TSS vs task gate.
             if ((access5 & 0x10) != 0) return false;
             byte type = (byte)(access5 & 0x0F);
+            bool isTss = type == 0x9 || type == 0xB || type == 0x1 || type == 0x3;
+            if (!isTss && type != 0x5) return false;
+
+            // Who may switch. The descriptor the program names - the TSS, or the task gate - must not be more
+            // privileged than the program and than the selector it uses: "The DPL of the TSS descriptor and the
+            // task gate must be greater than or equal to both the CPL and the RPL of the gate selector" (Intel
+            // 386 DX Programmer's Reference Manual, 1990, section 7.5, step 1, page 7-9). Behind a task gate the
+            // DPL of the TSS is not looked at (section 7.4, page 7-7), so the check is made once, here.
+            // The fault is #GP with the selector the program used: JMP page 17-89 ("Gate descriptor DPL must be
+            // >= CPL ELSE #GP(gate selector)", "TSS DPL must be >= CPL ELSE #GP(TSS selector)", and the same for
+            // the RPL), and for the 80286 its manual of 1987 (210498-005), pages B-25 (CALL) and B-57, B-58 (JMP).
+            // The CALL page of the 386 manual (17-44) prints #TS for these two checks. That does not fit the
+            // manual's own Table 9-5, which lists what makes #TS (a new TSS that is not valid, no privilege rule),
+            // nor section 9.8.13, which puts "Violating privilege rules" under #GP. #GP is used for CALL too; it
+            // is not measured on a real 386. The fault is on the instruction, so its address is the one saved.
+            // Until this check was written a program at level 3 could switch to any task.
+            int descriptorDpl = (access5 >> 5) & 0x3;
+            int rpl = selector & 0x3;
+            int cpl = Instructions.Instructions.CurrentCpl(ref cpu);
+            if (descriptorDpl < cpl || descriptorDpl < rpl)
+            {
+                RaiseNoRightToSwitch(ref cpu, selector, descriptorDpl, cpl, rpl);
+                return true;
+            }
 
             // Direct TSS reference: a 32-bit TSS (9 available, B busy) or a 16-bit one (1, 3).
-            if (type == 0x9 || type == 0xB || type == 0x1 || type == 0x3)
+            if (isTss)
             {
                 SwitchToTss(ref cpu, selector, isCall, callerCs, callerEip, oldNtLinkBack: isCall);
                 return true;
             }
             // Task gate — read embedded TSS selector at bytes 2..3 and dispatch.
-            if (type == 0x5)
             {
                 byte gateB2 = SystemMemory.ReadByte(ref cpu, descAddr + 2u);
                 byte gateB3 = SystemMemory.ReadByte(ref cpu, descAddr + 3u);
@@ -143,7 +166,18 @@ namespace RetroCore.CPU.Intelx86.Translation
                 SwitchToTss(ref cpu, tssSel, isCall, callerCs, callerEip, oldNtLinkBack: isCall);
                 return true;
             }
-            return false;
+        }
+
+        // The refusal of TryDispatchFar, kept out of it: the text of the log line is only built when it happens.
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static void RaiseNoRightToSwitch(ref CpuState8086 cpu, ushort selector, int descriptorDpl, int cpl, int rpl)
+        {
+            Logger.Log(
+                $"[8086] TaskSwitch: selector {selector:X4} has DPL {descriptorDpl}, below CPL {cpl} or RPL {rpl} — #GP",
+                Logger.LogLevel.CPU);
+            Instructions.Instructions.RaiseFaultOnInstruction(ref cpu,
+                Instructions.Instructions.VectorGeneralProtection,
+                errorCode: (ushort)(selector & 0xFFFC));
         }
 
         /// <summary>

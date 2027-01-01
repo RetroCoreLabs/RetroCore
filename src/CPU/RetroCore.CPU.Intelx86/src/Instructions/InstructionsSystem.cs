@@ -62,6 +62,10 @@ namespace RetroCore.CPU.Intelx86.Instructions
     /// </remarks>
     internal static partial class Instructions
     {
+        // CR0 bit 31 (PG, paging) and bit 0 (PE, protected mode): a write that changes either empties the TLB
+        // (see StoreCr0).
+        private const uint Cr0PgAndPe = 0x80000001u;
+
         /// <summary>
         /// System and gate descriptor types LAR accepts, one bit per type (bit n set = type n
         /// valid): 1, 2, 3, 4, 5, 6, 7, 9, B, C, E and F.
@@ -839,8 +843,48 @@ namespace RetroCore.CPU.Intelx86.Instructions
             uint oldPe = cpu.CR0 & 0x1u;
             // Force PE bit to (oldPe | newPe) — LMSW can set PE but not clear.
             newLow4 = (newLow4 & 0xFFFFFFFEu) | (oldPe | (newLow4 & 0x1u));
-            cpu.CR0 = (cpu.CR0 & 0xFFFFFFF0u) | newLow4;
+            StoreCr0(ref cpu, (cpu.CR0 & 0xFFFFFFF0u) | newLow4);
+        }
+
+        /// <summary>
+        /// Writes CR0 for MOV CR0 and LMSW: stores the value, lets the processor object follow the PE bit, and
+        /// empties the TLB when PG (bit 31) or PE (bit 0) changed.
+        /// </summary>
+        /// <remarks>
+        /// <para>
+        /// "The following operations invalidate all TLB entries, irrespective of the setting of the G flag: ...
+        /// Writing to control register CR0 to modify the PG or PE flag" (Intel Architecture Software Developer's
+        /// Manual, Volume 3: System Programming Guide, 1997, order number 243192-001, section 9.9, page 9-16).
+        /// That chapter is about the P6 family, the Pentium and the Intel486 processors (section 9.1, page 9-1),
+        /// and the entries of the list that hold for one family only are marked so; this one is not.
+        /// </para>
+        /// <para>
+        /// The 80386: its manuals name only the load of CR3 ("The TLB is flushed when the CR3 register is
+        /// loaded", 386 DX Programmer's Reference Manual, 1990, section 5.3.5, page 5-22) and say nothing about
+        /// CR0. CHOSEN, not read in a manual: the 80386 does as the 80486. An emptied TLB only makes the
+        /// processor read the page tables again, which is right whatever the real chip keeps.
+        /// </para>
+        /// <para>
+        /// Until this routine was written a program that switched paging off, changed its page tables and
+        /// switched paging on again without loading CR3 went on with the old translations.
+        /// </para>
+        /// </remarks>
+        /// <param name="cpu">
+        /// CPU state.
+        /// </param>
+        /// <param name="value">
+        /// The new CR0, with the bits a processor fixes already in place.
+        /// </param>
+        internal static void StoreCr0(ref CpuState8086 cpu, uint value)
+        {
+            uint changed = cpu.CR0 ^ value;
+            cpu.CR0 = value;
+            // The PE bit decides between the real-mode and the protected-mode segmenter.
             cpu.OwningCpu?.OnCr0Changed();
+            if ((changed & Cr0PgAndPe) != 0)
+            {
+                cpu.OwningCpu?.OnPagingOrProtectionSwitched();
+            }
         }
 
         /// <summary>

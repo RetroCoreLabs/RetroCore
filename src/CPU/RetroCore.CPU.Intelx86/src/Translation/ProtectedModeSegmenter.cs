@@ -94,7 +94,9 @@ namespace RetroCore.CPU.Intelx86.Translation
         // A single entry: the 80386's 4 KB pages (its 32-entry TLB is
         // not modelled), and on any level the 4 MB pages of CR4.PSE (a
         // Pentium feature; that CPU's own 4 MB TLB is not modelled either).
-        private uint _tlbVPage;          // Virtual page number (linear >> 12); 0xFFFFFFFF = empty
+        // Empty from the start: left at 0, a new object would hold "linear page 0 is at physical address 0" as a
+        // remembered translation, and the first look at linear page 0 would not read the page tables.
+        private uint _tlbVPage = 0xFFFFFFFFu;   // Virtual page number (linear >> 12); 0xFFFFFFFF = empty
         private uint _tlbPPage;          // Physical page number (frame << 12)
         private uint _tlbPageMask;       // 0xFFF for 4 KB; 0x3FFFFF for 4 MB superpages
         private bool _tlbWritable;       // R/W of the PDE AND the PTE (both must allow a write)
