@@ -16,7 +16,11 @@ namespace RetroCore.Chips.Sun
         Sun-3 MMU Architecture (MC68020 / 28-bit virtual address space)
         ================================================================
 
-        Reference: Sun-3 architecture manual, MMU chapter.
+        References:
+          - Sun-3 Architecture Manual, Revision 2.0 Preliminary, May 1985:
+            section 4.6 (page map, page types) and section 5.8 (EPROM)
+          - SunOS 4.1.3 headers: sun3/pte.h (names of the page types), sun3/mmu.h
+            (PMGRP_INVALID), mon/sunromvec.h (address of the PROM)
 
         The Sun-3 MMU provides address translation, protection, and sharing for multiple
         processes executing on the MC68020 CPU. It uses an 8KB page size and a two-level
@@ -69,13 +73,10 @@ namespace RetroCore.Chips.Sun
             0x3 = Context       0x7 = Diagnostic  0xF = UART Bypass
 
         Boot state (Enable bit 7 = 0):
-          FC=6 (supervisor program) fetches bypass the MMU:
-            physical = 0x0FEF0000 | (VA & (PROM_SIZE - 1))
+          FC=6 (supervisor program) fetches all go to the EPROM, whatever the
+          maps say. The EPROM gets VA[15:0] straight from the CPU. Programs
+          find it at virtual address 0x0FEF0000 (mon/sunromvec.h).
           All other accesses go through normal MMU translation.
-
-        See also:
-          https://github.com/mamedev/mame/blob/master/src/mame/sun/sun3.cpp
-          http://cholla.mmto.org/sun/sun3-60/mmu_setup.html
 
         ──────────────────────────────────────────────────────────────────────
         Port note (2026-05): lifted from Emulated.HW/Sun/MMU/Sun3/Sun3MMU.cs as
@@ -123,18 +124,19 @@ namespace RetroCore.Chips.Sun
     }
 
     /// <summary>
-    /// Sun-3 page types (bus selection via PTE bits 27:26). Returned as the
+    /// The page type, bits 27 and 26 of a page map entry: which address space the physical address is in
+    /// (Sun-3 Architecture Manual, section 4.6). The names are those of SunOS, <c>sun3/pte.h</c>. Returned as the
     /// <c>space</c> out parameter of <see cref="Sun3MMU.Translate"/>.
     /// </summary>
     public enum Sun3MemorySpace
     {
-        /// <summary>On-board memory (DRAM, framebuffer).</summary>
+        /// <summary>Type 0: main memory.</summary>
         OBMEM = 0,
-        /// <summary>On-board I/O (SCC, timers, etc.).</summary>
+        /// <summary>Type 1: the I/O devices of the processor board, and its EPROM.</summary>
         OBIO = 1,
-        /// <summary>VMEbus 16-bit data transfers.</summary>
+        /// <summary>Type 2: VMEbus with 16 data bits.</summary>
         VME_D16 = 2,
-        /// <summary>VMEbus 32-bit data transfers.</summary>
+        /// <summary>Type 3: VMEbus with 32 data bits.</summary>
         VME_D32 = 3,
     }
 
@@ -170,6 +172,7 @@ namespace RetroCore.Chips.Sun
         private const int PmegCount = 256;
         private const int PagesPerPmeg = 16;
         private const int TotalPTEs = PmegCount * PagesPerPmeg; // 4096
+        private const byte InvalidPmeg = PmegCount - 1; // PMGRP_INVALID in SunOS sun3/mmu.h
         private const int PageSizeLog2 = 13; // 8KB pages
         private const int PageSize = 1 << PageSizeLog2;
         private const uint PageOffsetMask = PageSize - 1; // 0x1FFF
@@ -189,13 +192,10 @@ namespace RetroCore.Chips.Sun
         private byte _context; // Single context register (3 bits used)
 
         /// <summary>
-        /// Most recently translated virtual address (post-write to bus space).
-        /// Cached so the OBIO PROM mirror chip can index its byte stream by VA,
-        /// matching the Sun-3 behaviour in which
-        /// "the virtual page frame is actually used to form the physical address".
-        /// Verbatim port of <c>MachineSun3Memory._lastTranslatedVA</c>; without
-        /// this the PROM's mmu_init_segments table walk reads the wrong PROM bytes
-        /// through the OBIO 0x100000 mirror window and crashes at LED 0x0D.
+        /// The virtual address of the last translation. The EPROM needs it: its address lines are
+        /// bits 15 to 0 of the virtual address and do not go through the page map, so every page
+        /// mapped to type 1, address 0x00100000, shows the part of the EPROM that the virtual
+        /// address names (Sun-3 Architecture Manual, section 5.8).
         /// </summary>
         public uint LastTranslatedVA { get; private set; }
 
@@ -205,7 +205,7 @@ namespace RetroCore.Chips.Sun
         /// <summary>Page map: 4096 × 32-bit PTEs.</summary>
         private readonly uint[] _pagemap = new uint[TotalPTEs];
 
-        /// <summary>Initialize MMU — segment map filled with PMEG 255 (the convention for "invalid catch-all").</summary>
+        /// <summary>Builds the MMU as <see cref="Reset"/> leaves it.</summary>
         public Sun3MMU()
         {
             Reset();
@@ -287,13 +287,9 @@ namespace RetroCore.Chips.Sun
             Array.Clear(_pagemap, 0, _pagemap.Length);
             _context = 0;
 
-            // Reset initializes all segment map entries to PMEG (count-1) = 255 on reset.
-            // This is the "invalid" catch-all PMEG.
-            byte invalidPmeg = (byte)(PmegCount - 1);
-            for (int i = 0; i < SegmapTotal; i++)
-            {
-                _segmapFlat[i] = invalidPmeg;
-            }
+            // The manual gives the maps no value after a reset: they are RAM that the PROM fills. Here every
+            // segment starts at the group SunOS keeps for invalid segments, and all its pages are invalid.
+            Array.Fill(_segmapFlat, InvalidPmeg);
         }
 
         // ── Internal walker ──────────────────────────────────────────────

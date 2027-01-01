@@ -4,6 +4,13 @@
 // RetroCore Labs — https://github.com/RetroCoreLabs
 // RetroCore -- Emulating yesterday's technology with today's code
 //
+// The keys, their numbers and default values come from QEMU:
+//   https://gitlab.com/qemu-project/qemu/-/blob/master/hw/sparc/sun4m.c
+//   Copyright (c) 2003-2005 Fabrice Bellard, MIT licence
+//   https://gitlab.com/qemu-project/qemu/-/blob/master/hw/nvram/fw_cfg.c
+//   Copyright (c) 2008 Gleb Natapov, MIT licence
+// The licence text is in THIRD-PARTY-NOTICES.txt of this package.
+//
 
 using RetroCore.Abstractions.Chips;
 using RetroCore.Chips.Base;

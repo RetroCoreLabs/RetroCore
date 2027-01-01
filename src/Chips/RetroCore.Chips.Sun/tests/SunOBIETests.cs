@@ -73,7 +73,6 @@ namespace RetroCore.Chips.Sun.Tests
         {
             byte hi = _obie.Read(OBIE_ADDR);
             _obie.Write(OBIE_ADDR, (byte)(hi | CA_HI)); // set CA
-            // CA auto-clears in our implementation, but pulse anyway.
             hi = _obie.Read(OBIE_ADDR);
             _obie.Write(OBIE_ADDR, (byte)(hi & ~CA_HI)); // clear CA
         }
@@ -125,13 +124,12 @@ namespace RetroCore.Chips.Sun.Tests
         }
 
         [Test]
-        public void Ctor_InitialCsrHasOnlyNoloopSet()
+        public void Ctor_InitialCsrIsZero()
         {
-            // After construction, CSR = NOLOOP only. NORESET is clear → chip is held in reset.
+            // Sun-2 Architecture Manual 6.13: the register is cleared on all resets, so the chip is held in reset.
             byte hi = _obie.Read(OBIE_ADDR);
             byte lo = _obie.Read(OBIE_ADDR + 1);
-            Assert.That(hi & NOLOOP_HI, Is.EqualTo(NOLOOP_HI), "NOLOOP must be set");
-            Assert.That(hi & NORESET_HI, Is.EqualTo(0), "NORESET must be clear after ctor (chip held in reset)");
+            Assert.That(hi, Is.EqualTo(0));
             Assert.That(lo, Is.EqualTo(0));
         }
 
@@ -159,14 +157,14 @@ namespace RetroCore.Chips.Sun.Tests
         }
 
         [Test]
-        public void Csr_CaBit_AutoClears()
+        public void Csr_CaBit_StaysUntilTheProgramClearsIt()
         {
-            // Bring chip out of reset (NORESET=1) so SignalCA does work.
+            // Sun-3 Architecture Manual 5.14: CA is a read and write bit.
             _obie.Write(OBIE_ADDR, NORESET_HI | NOLOOP_HI);
-            // Now set CA. SunOBIE pulses the chip and auto-clears CA.
             _obie.Write(OBIE_ADDR, NORESET_HI | NOLOOP_HI | CA_HI);
-            byte hi = _obie.Read(OBIE_ADDR);
-            Assert.That(hi & CA_HI, Is.EqualTo(0), "CA must auto-clear after the pulse");
+            Assert.That(_obie.Read(OBIE_ADDR) & CA_HI, Is.EqualTo(CA_HI));
+            _obie.Write(OBIE_ADDR, NORESET_HI | NOLOOP_HI);
+            Assert.That(_obie.Read(OBIE_ADDR) & CA_HI, Is.EqualTo(0));
         }
 
         [Test]
@@ -199,14 +197,14 @@ namespace RetroCore.Chips.Sun.Tests
         }
 
         [Test]
-        public void Reset_RestoresCsrToNoloopOnly()
+        public void Reset_ClearsCsr()
         {
             // Set various bits then reset the board.
             _obie.Write(OBIE_ADDR, NORESET_HI | NOLOOP_HI | IE_HI);
             _obie.Reset();
             byte hi = _obie.Read(OBIE_ADDR);
             byte lo = _obie.Read(OBIE_ADDR + 1);
-            Assert.That(hi, Is.EqualTo(NOLOOP_HI), "After Reset, only NOLOOP is set");
+            Assert.That(hi, Is.EqualTo(0));
             Assert.That(lo, Is.EqualTo(0));
         }
 

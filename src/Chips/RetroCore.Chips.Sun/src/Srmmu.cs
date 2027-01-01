@@ -7,6 +7,7 @@
 
 using System;
 using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 using RetroCore.Abstractions.Bus;
 using RetroCore.Abstractions.Cpu;
 using RetroCore.Abstractions.Memory;
@@ -14,406 +15,316 @@ using RetroCore.Abstractions.Memory;
 namespace RetroCore.Chips.Sun
 {
     /*
-        SPARC v8 Reference MMU (SRMMU) — Sun-4m + every other v8 implementation.
+        SPARC Reference MMU.
 
-        Replaces the sun4c hardware segmap/pagemap with an in-memory 3-level
-        page-table walk:
+        Sources, with the page numbers printed in them:
+          V8      "The SPARC Architecture Manual, Version 8", SPARC International, Appendix H (pages 241 to
+                  259) and Appendix I (pages 261 to 267).
+          Viking  "The Viking Microprocessor (T.I. TMS390Z50) User Documentation", Sun part 800-4510-02,
+                  Revision 2.00 of November 1, 1990. Only what the SuperSPARC does in its own way.
 
-            Context base register  +  context number * 4
-                                                |
-                                                v
-                              Context table entry (CTE) — 32-bit PDE
-                                                |
-                                                | bits 1:0 = entry type
-                                                |   00 = Invalid (fault)
-                                                |   01 = PDE → descend
-                                                |   10 = PTE  → leaf at this level
-                                                |   11 = Reserved (fault)
-                                                v
-                                       L1 PDE → L2 PDE → L3 PTE
+        The tables (V8 H.3, pages 242 to 249). An address leads through up to four words in memory:
 
-        A PTE leaf can appear at any level 0..3 (V8 Appendix H.3.3: "If a PTE
-        is found in the Context Table or a Level-1 or Level-2 Page Table, the
-        address translation process stops and that PTE is used"). The size it
-        maps depends on the level: L3 = 4 KB, L2 = 256 KB, L1 = 16 MB,
-        L0 (context table) = 4 GB. The PA is the PTE's page-frame field
-        (bits 31:8) shifted left 4 then combined with the original VA's
-        low-order bits (how many depends on the level).
+          level  table                entries  index        a PTE here maps (Table H-1, page 249)
+            0    Context Table                 context       4 GB
+            1    Level-1 Page Table     256    VA[31:24]    16 MB
+            2    Level-2 Page Table      64    VA[23:18]   256 KB
+            3    Level-3 Page Table      64    VA[17:12]     4 KB
 
-        References:
-          The SPARC Architecture Manual, Version 8, Appendix H
-            ("SPARC Reference MMU Architecture"), pp. 241-259:
-            H.3.2 PTD, H.3.3 PTE + ACC table, Table H-4 probe return values,
-            H.4 control register (Figure H-10), H.5 fault status register
-            (Figure H-13 and the FT-by-AT-and-ACC table), H.6 fault address.
-          SunOS 4.1.x sys/sun4m/srmmu.h
+          Each word is, by its ET field in bits 1:0 (page 247):
+            0  invalid
+            1  Page Table Descriptor (PTD): bits 31:2 are PA[35:6] of the next table (Figure H-7)
+            2  Page Table Entry (PTE): PPN 31:8, C 7, M 6, R 5, ACC 4:2 (Figure H-8)
+            3  reserved
 
-        ── Page Table Entry (Figure H-8) ──
-            bits 31:8   PPN   physical page number (PA bits 35:12)
-            bit  7      C     cacheable
-            bit  6      M     modified
-            bit  5      R     referenced
-            bits 4:2    ACC   access permissions
-            bits 1:0    ET    0 invalid, 1 PTD, 2 PTE, 3 reserved
+        What stands between the processor and the tables:
+          - Here, 256 places for translations of 4 KB pages, one for each value of VA[19:12]. They take the
+            part of the Page Descriptor Cache (PDC, page 244). How many entries a PDC has, and which one goes,
+            is left to each chip, and no register shows it.
+          - On the SuperSPARC its real TLB of 64 entries as well (DescriptorCache). A place here then only
+            saves looking the TLB up again, and ends when the TLB entry it came from is replaced or loses
+            its used mark (Viking pages 88 and 89).
 
-        ── ACC (H.3.3) ──   user (ASI 8 / 0xA)   supervisor (ASI 9 / 0xB)
-            0                  read only            read only
-            1                  read/write           read/write
-            2                  read/execute         read/execute
-            3                  read/write/execute   read/write/execute
-            4                  execute only         execute only
-            5                  read only            read/write
-            6                  no access            read/execute
-            7                  no access            read/write/execute
-
-        ── Control register (Figure H-10) ──
-            bits 31:28  IMPL                 (read-only chip identity)
-            bits 27:24  VER                  (read-only mask number)
-            bits 23:8   SC                   (implementation-defined)
-            bit  7      PSO                  (partial store ordering)
-            bit  1      NF                   (no-fault)
-            bit  0      E                    (MMU enable — when 0, VA = PA)
-
-        ── Fault Status Register (Figure H-13) ──
-            bits 17:10  EBE   external bus error (implementation-defined)
-            bits 9:8    L     table level of the entry that caused the fault
-            bits 7:5    AT    access type (load/store x user/supervisor x data/instruction)
-            bits 4:2    FT    0 none, 1 invalid address, 2 protection,
-                              3 privilege, 4 translation, 5 access bus, 6 internal
-            bit  1      FAV   fault address valid
-            bit  0      OW    overwritten
-          Reading the FSR clears it. Writes to the FSR and FAR are ignored.
-
-        ── ASI map (Appendix I; handled via the machine's ASI dispatcher) ──
-            ASI 0x03   MMU flush (write) / probe (read) — see Probe
-            ASI 0x04   MMU registers          (R/W, index = VA bits 11:8)
-            ASI 0x08   User instruction       (translated)
-            ASI 0x09   Supervisor instruction (translated)
-            ASI 0x0A   User data              (translated)
-            ASI 0x0B   Supervisor data        (translated)
-            ASI 0x20-0x2F  MMU physical pass-through
-
-        ── Not modelled (each one is a known gap, not an approximation) ──
-          - Translation-table access faults (a bus error while the walk reads
-            a table entry): PhysicalReadUInt32 has no way to report one, so
-            FT=4 from a bus error and the EBE field are never produced.
-          - NF = 1: the FSR and FAR are updated, but the fault still traps,
-            because IAddressTranslator has no "fault, but do not trap"
-            result. The spec says no fault reaches the processor for an ASI
-            other than 9. The SuperSPARC boards do it by
-            the rule: SuperSparcCachePath asks SuperSparcMmu.FaultTraps.
-          - IMPL and VER are not read-only, and Reset clears every register;
-            the spec says reset clears only E and PSO.
+        What is not built:
+          - An external bus error while an entry is read from a table (V8 page 257, FT 4 with the EBE field).
+            PhysicalReadUInt32 has no way to tell of one.
+          - Tables above the first 4 GB: PTD bits 31:28 are PA[35:32], and PhysicalReadUInt32 takes 32 address
+            bits. A program that comes to such a table stops the run with a NotSupportedException.
+          - No Fault (NF, V8 page 253): the fault is put in the registers and counted, and Translate returns
+            false whatever NF is. Whether the processor traps is for the caller
+            (SuperSparcMmu.FaultTraps).
+          - The diagnostic registers (Tables H-6 and H-7, page 255), which are only a suggestion.
     */
 
     /// <summary>
-    /// SPARC v8 Reference MMU (SRMMU). 3-level page-table walk for Sun-4m,
-    /// implements <see cref="IAddressTranslator"/> so it slots into
-    /// <c>SPARCCpu.CpuState.Translator</c> exactly like
-    /// <see cref="Sun4cMMU"/> does for sun4c.
+    /// The SPARC Reference MMU: three levels of page tables in memory behind a context table, the access check, the five MMU registers, probe and flush.
     /// </summary>
     /// <remarks>
     /// <para>
-    /// The walk reads page-table entries from physical memory via the
-    /// <see cref="PhysicalReadUInt32"/> callback the host machine wires up
-    /// at construction. That keeps the chip free of any direct bus
-    /// reference and matches the way <see cref="Sun4cMMU"/> stays
-    /// bus-agnostic (sun4c stores its segmap/pagemap on-chip; SRMMU lives
-    /// in main RAM, so it needs a reader).
+    /// The SPARC Architecture Manual, Version 8, Appendix H. The MMU has no bus of its own: the machine gives it
+    /// <see cref="PhysicalReadUInt32"/> and <see cref="PhysicalWriteUInt32"/> to reach the tables, and sends ASI 3
+    /// (flush and probe) and ASI 4 (registers) to <see cref="Flush"/>, <see cref="Probe"/>,
+    /// <see cref="ReadControlRegister"/> and <see cref="WriteControlRegister"/>.
     /// </para>
     /// <para>
-    /// No software TLB yet — every translation walks the table. A
-    /// direct-mapped 256-entry TLB is the obvious optimisation (see
-    /// retrocore-cpu-mmu §"Software TLB"); deferred until a real boot
-    /// shows the per-translation cost matters.
+    /// <see cref="SuperSparcMmu"/> uses it for the table walk and connects its TLB.
     /// </para>
     /// </remarks>
     public sealed partial class Srmmu : IAddressTranslator, IProgramNumberSource
     {
-        // ── Page-walk constants (V8 Appendix H.3) ───────────────────────
-        private const uint EntryTypeMask = 0x3u;
-        private const int EntryInvalid = 0;
-        private const int EntryPde = 1;
-        private const int EntryPte = 2;
-        private const int EntryReserved = 3;
+        // ── MMU Control Register (V8 Figure H-10, page 253) ─────────────
+        private const uint ControlEnable = 1u << 0;            // E
+        private const uint ControlNoFault = 1u << 1;           // NF
 
-        private const int PteAccessShift = 2;         // ACC = bits 4:2
-        private const uint PteAccessedBit = 0x20u;    // bit 5 (R)
-        private const uint PteModifiedBit = 0x40u;    // bit 6 (M)
-        private const uint PteCacheableBit = 0x80u;   // bit 7 (C), Figure H-8
-        private const uint PteAddrMask = 0xFFFF_FF00u; // bits 31:8 = physical frame >> 4
+        // ── Register numbers, VA[31:8] (V8 Table H-5, page 253) ─────────
+        private const uint RegisterControl = 0;
+        private const uint RegisterContextTablePointer = 1;
+        private const uint RegisterContext = 2;
+        private const uint RegisterFaultStatus = 3;
+        private const uint RegisterFaultAddress = 4;
 
-        // ASI constants (matches the machine-level dispatcher's keys).
+        // ── Entry Type, bits 1:0 of every table word (V8 page 247) ──────
+        private const uint EntryTypeMask = 3u;
+        private const uint EntryInvalid = 0u;
+        private const uint EntryPtd = 1u;
+        private const uint EntryPte = 2u;
+
+        // ── Page Table Entry (V8 Figure H-8, page 247) ──────────────────
+        private const int PteAccessShift = 2;                  // ACC, bits 4:2
+        private const uint PteReferenced = 1u << 5;            // R
+        private const uint PteModified = 1u << 6;              // M
+        private const uint PteCacheable = 1u << 7;             // C
+        private const uint PtePageNumber = 0xFFFF_FF00u;       // PPN, PA[35:12]
+        private const int FirstSupervisorAccess = 6;           // ACC 6 and 7: a supervisor page (page 249)
+
+        private const int PageLevel = 3;                       // the level of the entry of one 4 KB page
+
+        // ── Fault Status Register (V8 Figure H-13, page 256) ────────────
+        private const uint FaultOverwrite = 1u << 0;           // OW
+        private const uint FaultAddressValid = 1u << 1;        // FAV
+        private const int FaultTypeShift = 2;                  // FT, bits 4:2
+        private const int FaultAccessShift = 5;                // AT, bits 7:5
+        private const int FaultLevelShift = 8;                 // L, bits 9:8
+
+        // FT (V8 page 257).
+        private const int FaultNone = 0;
+        private const int FaultInvalidAddress = 1;
+        private const int FaultProtection = 2;
+        private const int FaultPrivilege = 3;
+        private const int FaultTranslation = 4;
+        private const int FaultAccessBus = 5;
+
+        // AT (V8 page 257): what each of its three bits says.
+        private const int AccessSupervisor = 1;
+        private const int AccessInstructionSpace = 2;
+        private const int AccessStore = 4;
+
+        // The classes of faults (V8 page 256). One with a higher number takes the register from one with a
+        // lower number, never the other way round.
+        private const int ClassNone = 0;
+        private const int ClassInstruction = 1;
+        private const int ClassData = 2;
+        private const int ClassTranslation = 3;
+
+        // The bits of the External Bus Error field that the SuperSPARC puts elsewhere than beside a fault
+        // type (Viking pages 102 and 103): SB, a store buffer error, and CS, a control space error.
+        internal const uint FsrStoreBufferError = 1u << 15;
+        private const uint FsrControlSpaceError = 1u << 16;
+
+        // ── ASIs (V8 Table I-1, page 263) ───────────────────────────────
         private const int AsiUserInstruction = 0x08;
-        private const int AsiSupervisorInstruction = 0x09;
-        private const int AsiUserData = 0x0A;
         private const int AsiSupervisorData = 0x0B;
 
-        // ── Control register (Figure H-10) ──────────────────────────────
-        private const uint ControlEnableBit = 0x1u;   // bit 0 (E)
-        private const uint ControlNoFaultBit = 0x2u;  // bit 1 (NF)
+        private const uint PageOffsetMask = 0xFFFu;
 
-        // ── Fault Status Register fields (Figure H-13) ──────────────────
-        private const int FsrLevelShift = 8;          // L  = bits 9:8
-        private const int FsrAccessTypeShift = 5;     // AT = bits 7:5
-        private const int FsrFaultTypeShift = 2;      // FT = bits 4:2
-        private const uint FsrFaultAddressValid = 0x2u; // FAV = bit 1
-        private const uint FsrOverwrite = 0x1u;       // OW = bit 0
+        // The SuperSPARC's Context Register has 16 bits (Viking page 99). V8 leaves the highest number to the
+        // chip: one less than a power of two (page 255).
+        private const uint ContextNumberLimit = 0xFFFFu;
 
-        // SB, bit 15, of the SuperSPARC only, which sets it (RecordStoreBufferError): no other error
-        // takes it away, only a read of the register or a store to its read/write address (Sun
-        // 800-4510-02, page 101).
-        internal const uint FsrStoreBufferError = 1u << 15;
+        // ── The places for translations ─────────────────────────────────
+        private const int KeptCount = 256;
+        // KeptTranslation.Rights: bit n says that an access with AT n needs nothing more. C and PA[35:32] stand above.
+        private const uint RightsOfStores = 0xF0u;
+        private const int RightsCacheableShift = 8;
+        private const uint RightsCacheable = 1u << RightsCacheableShift;
+        private const int RightsSpaceShift = 12;
 
-        // FT values (H.5).
-        private const int FtNone = 0;
-        private const int FtInvalidAddress = 1;
-        private const int FtProtection = 2;
-        private const int FtPrivilege = 3;
-        private const int FtTranslation = 4;
-        private const int FtAccessBus = 5;
+        // The VA bits that lie inside what an entry maps, by its level (V8 Table H-1, page 249).
+        private static readonly uint[] s_offsetMaskByLevel = { 0xFFFF_FFFFu, 0x00FF_FFFFu, 0x0003_FFFFu, PageOffsetMask };
 
-        // Which class of fault the FSR currently holds (H.5 overwrite rules).
-        private const int FaultClassNone = 0;
-        private const int FaultClassInstruction = 1;
-        private const int FaultClassData = 2;
+        // For each ACC the accesses it allows, bit n for AT n.
+        private static readonly byte[] s_allowedByAccess = BuildAllowedAccesses();
+
+        private readonly KeptTranslation[] _kept = new KeptTranslation[KeptCount];
+        private readonly TablePages _tablePages = new TablePages();
+        private bool _anyKept;
+        private bool _tlbEnabled = true;
+
+        // The fault held in FaultStatus is known to come from a load or store. A load of ASI 8 or 9 has the AT of a
+        // fetch (V8 page 256), and its fault is a data access fault all the same.
+        private bool _heldFaultIsNoFetch;
 
         /// <summary>
-        /// FT for a valid PTE, indexed by <c>AT * 8 + ACC</c>; 0 means the access is allowed.
+        /// The Control Register (V8 Figure H-10, page 253): E in bit 0, NF in bit 1, PSO in bit 7.
         /// </summary>
         /// <remarks>
-        /// Copied row by row from the FT table in V8 Appendix H.5 (p. 257), the
-        /// PTE.V = 1 columns. Rows are AT 0..7, columns ACC 0..7:
-        ///  - AT 0 load user data:              ok ok ok ok 2 ok 3 3
-        ///  - AT 1 load supervisor data:        ok ok ok ok 2 ok ok ok
-        ///  - AT 2 load/execute user instr:     2 2 ok ok ok 2 3 3
-        ///  - AT 3 load/execute supv instr:     2 2 ok ok ok 2 ok ok
-        ///  - AT 4 store user data:             2 ok 2 ok 2 2 3 3
-        ///  - AT 5 store supervisor data:       2 ok 2 ok 2 ok 2 ok
-        ///  - AT 6 store user instr:            2 2 2 ok 2 2 3 3
-        ///  - AT 7 store supervisor instr:      2 2 2 ok 2 2 2 ok
-        /// An invalid PTE (V = 0) gives FT 1 for every AT, handled in the walk.
+        /// All 32 bits are kept as written. What IMPL, VER and SC hold is the matter of each chip.
         /// </remarks>
-        private static readonly byte[] s_faultTypeByAccess =
-        {
-            0, 0, 0, 0, 2, 0, 3, 3,
-            0, 0, 0, 0, 2, 0, 0, 0,
-            2, 2, 0, 0, 0, 2, 3, 3,
-            2, 2, 0, 0, 0, 2, 0, 0,
-            2, 0, 2, 0, 2, 2, 3, 3,
-            2, 0, 2, 0, 2, 0, 2, 0,
-            2, 2, 2, 0, 2, 2, 3, 3,
-            2, 2, 2, 0, 2, 2, 2, 0,
-        };
-
-        /// <summary>
-        /// MMU control register (Figure H-10). Bit 0 = E (enable), bit 1 = NF (no-fault), bit 7 = PSO.
-        /// </summary>
         public uint ControlRegister;
 
-        /// <summary>Context table pointer register (mmuregs[1]). Physical address shifted right by 4.</summary>
+        /// <summary>
+        /// The Context Table Pointer Register (V8 Figure H-11, page 254): bits 31:2 are PA[35:6] of the Context Table.
+        /// </summary>
         public uint ContextTablePointer;
 
-        /// <summary>Context number register (mmuregs[2]). 0..MaxContext-1.</summary>
+        /// <summary>
+        /// The Context Register (V8 Figure H-12, page 255): the number of the address space in use.
+        /// </summary>
         public uint ContextNumber;
 
         /// <summary>
-        /// Fault status register (Figure H-13). Cleared by an ASI 0x04 read of index 3.
+        /// The Fault Status Register (V8 Figure H-13, page 256). Reading this field does not clear it; a load from
+        /// ASI 4 does (<see cref="ReadControlRegister"/>).
         /// </summary>
         public uint FaultStatus;
 
         /// <summary>
-        /// Fault address register (H.6): the virtual address of the fault held in <see cref="FaultStatus"/>.
+        /// The Fault Address Register (V8 Figure H-14, page 258): the virtual address of the fault in <see cref="FaultStatus"/>.
         /// </summary>
         public uint FaultAddress;
 
-        // Class of the fault now held in FaultStatus: FaultClassNone after a
-        // read of the FSR, otherwise instruction or data (H.5 overwrite rules).
-        private int _faultClass;
-
-        /// <summary>Physical-memory reader callback. Set by the host machine after construction.</summary>
+        /// <summary>
+        /// Reads a word of the page tables from physical memory. The machine sets it.
+        /// </summary>
         public Func<uint, uint>? PhysicalReadUInt32;
 
         /// <summary>
-        /// Reads physical memory for a translation that must change nothing: the debugger's.
-        /// Without it such a walk uses <see cref="PhysicalReadUInt32"/>.
+        /// Reads a word of physical memory for the debugger, with no effect on the machine. Without it
+        /// <see cref="PhysicalReadUInt32"/> is used.
         /// </summary>
         public Func<uint, uint>? PhysicalPeekUInt32;
 
-        /// <summary>Physical-memory writer callback for accessed/modified bit updates. Set by the host machine.</summary>
+        /// <summary>
+        /// Writes a page table entry back to physical memory when its R or M bit is set. The machine sets it.
+        /// </summary>
         public Action<uint, uint>? PhysicalWriteUInt32;
 
-        // ── Software TLB (direct-mapped, 256 entries) ─────────────────────
-        // Without this every fetch + every data access walks the 3-level
-        // page table = 3 RAM reads per translation. With it, hit rate on
-        // sequential code is >99 % and the cost drops to one struct-array
-        // hit. On an 85 MHz SS-5 emulation that's the difference between
-        // ~5 MHz throughput (interpreted SPARC with walk-per-fetch) and
-        // ~50-80 MHz (TLB-hit fast path), which is what makes the demo
-        // reach the OBP banner in ~1 s instead of minutes.
-        //
-        // 256 entries (8 bits) gives >99 % hit rate for the working sets
-        // OpenBIOS exhibits. Direct-mapped (no associativity) because
-        // branchless index + 1 comparison is fastest; collisions are
-        // tolerable at 4 KB pages with 256 buckets (1 MB working-set window).
-        //
-        // Each entry keeps the PTE's ACC field, and a hit is checked against
-        // it exactly as the walk would check it. Without that, a page first
-        // touched by a supervisor read would then be served to a user access
-        // or an instruction fetch that the PTE does not allow.
-        private const int TlbBits = 8;
-        private const int TlbSize = 1 << TlbBits;    // 256
-        private const uint TlbIndexMask = TlbSize - 1;
-
-#pragma warning disable CS0649  // TLB scaffold parked — fields used when fast path is re-enabled.
-        private struct TlbEntry
-        {
-            public uint Vpn;        // virtual page number (VA >> 12)
-            public uint PaPage;     // 4 KB-aligned physical address of the page
-            public int Space;       // PA bits 35:32 (Srmmu's space output)
-            public int Kind;        // bit 0 = valid
-            public int Acc;         // PTE ACC field (bits 4:2), checked on every hit
-            public bool Cacheable;  // PTE C bit (bit 7), for a machine whose caches use it
-            public bool Modified;   // PTE M bit (bit 6) is set in memory: a store needs no walk
-        }
-#pragma warning restore CS0649
-
-        private readonly TlbEntry[] _tlb = new TlbEntry[TlbSize];
-
-        // The TLB of a processor that shows it to software, or null. The array above is then only a
-        // faster way to it: it is emptied whenever software changes that TLB (SuperSparcMmu), and it
-        // forgets each page that TLB gives up (SuperSparcTlb.ReadTranslations).
+        /// <summary>
+        /// The TLB of the SuperSPARC, which then answers before the tables are walked, or null.
+        /// </summary>
         internal SuperSparcTlb? DescriptorCache;
 
-        /// <summary>Diagnostic counters. Reset on <see cref="Reset"/>. Reads are cheap field accesses, not properties.</summary>
-        public long TlbHits => _tlbHits + FetchWindow.Fetches + (RememberedLines?.DataWindow.Loads ?? 0);
+        /// <summary>
+        /// The caches that remember lines by virtual address, or null. They hear of every translation that ends here.
+        /// </summary>
+        internal SuperSparcCaches? RememberedLines;
 
-        // Without the fetches and loads the CPU took from its windows, which count them.
+        /// <summary>
+        /// Counts the changes that can give any fetch or load another translation. A new translation for one page is not
+        /// counted: <see cref="RememberedLines"/> then forgets the lines of that page.
+        /// </summary>
+        internal int TranslationGeneration;
+
+        /// <summary>
+        /// The CPU's window on the blocks it fetches from. <see cref="SuperSparcCachePath"/> opens it; each change of the
+        /// translations closes it.
+        /// </summary>
+        internal readonly InstructionWindow FetchWindow = new InstructionWindow(manyBlocks: true);
+
+        // Accesses answered from the places here, and those the SuperSPARC's cache path answers itself. What the CPU
+        // takes from its windows is counted there (WindowReads), and taken off here at a reset.
         internal long _tlbHits;
 
-        /// <summary>Number of full page-table walks performed (TLB miss path).</summary>
-        public long TlbMisses => _tlbMisses + (RememberedLines?.DataWindow.Stores ?? 0);
-
-        // Without the stores the CPU did through its window. A store always takes the walk path.
+        // Accesses that had to go on to the SuperSPARC's TLB or to the tables, and stores the cache path answers itself.
+        // WindowStores are counted apart, as WindowReads are.
         internal long _tlbMisses;
 
-        /// <summary>Number of TLB flushes issued by the OS via ASI 0x05 / Flush().</summary>
-        public long TlbFlushes;
         /// <summary>
-        /// Number of control register writes that set NF (bit 1).
+        /// The number of flushes asked for.
         /// </summary>
-        /// <remarks>
-        /// Counted to find out whether the PROM or SunOS ever runs with NF set. The CPU
-        /// side still traps every fault, NF or not (see the Sun-4m TODO, item 1).
-        /// </remarks>
-        public long NoFaultWrites;
+        public long TlbFlushes;
+
         /// <summary>
-        /// Number of live faults recorded while NF was set, on any ASI.
+        /// The number of stores to the Control Register with NF set.
+        /// </summary>
+        public long NoFaultWrites;
+
+        /// <summary>
+        /// The number of faults that came while NF was set, on any ASI.
         /// </summary>
         public long FaultsWhileNoFault;
 
-        // ── PT-region snoop ──────────────────────────────────────────────
-        // Set of page-aligned PAs the walker has used as page-table-entry
-        // sources. Populated lazily by Walk() each time it reads a PDE/PTE
-        // from physical RAM. When the OS writes to any of these pages, our
-        // cached TLB translations may be stale — flush the whole TLB.
-        //
-        // Why a HashSet not a bitmap: PT pages are typically a tiny
-        // fraction of total RAM (a few KB out of 32 MB for SS-5). The OS
-        // grows the table on demand; we add as we discover. Lookup is
-        // O(1) average, suitable for the bus's per-write-event call rate.
-        //
-        // Why not per-TLB-entry snooping: cheaper to flush all and let the
-        // next access repopulate than to walk the TLB looking for entries
-        // whose PtePa matches the write. The OS writes PT entries rarely
-        // (every map / unmap / protection-change), so the cost of a flush
-        // is amortised.
-        private readonly System.Collections.Generic.HashSet<uint> _ptPages
-            = new System.Collections.Generic.HashSet<uint>();
-
-        /// <summary>Number of TLB flushes triggered by PT-region snoop (a memory write hit a page our walker had read PT entries from).</summary>
+        /// <summary>
+        /// The number of times a write to a page of the tables ended all translations held here.
+        /// </summary>
         public long TlbSnoopFlushes;
 
         /// <summary>
-        /// Bus-write snoop. The host machine subscribes this to
-        /// <c>SystemBus.MemoryAccessed</c> so any write that lands in a
-        /// page our walker has fetched PT entries from invalidates the
-        /// TLB. Without this, the OS modifies a PTE in RAM and our
-        /// software TLB serves stale translations because real SPARC
-        /// hardware would have snooped the write internally.
+        /// Above 0 while the MMU itself writes a page table entry: <see cref="OnBusWrite"/> then does nothing.
         /// </summary>
-        // Re-entrancy guard. The walker writes A/M bits via the bus, which
-        // fires MemoryAccessed. Without this flag we'd snoop our own write
-        // (the PTE page IS in _ptPages by definition), flush the TLB on
-        // every walk, and regress throughput below no-TLB rates. The flag
-        // is set around the A/M-bit-update write and checked here.
         internal int _suppressSnoop;
 
-        /// <summary>Bus-write snoop handler: invalidates any TLB entry whose PA matches the written page so subsequent translations re-walk through the just-updated PTE.</summary>
-        public void OnBusWrite(uint address, int space, byte value, bool isWrite, string deviceName, MemoryAccessType accessType)
+        /// <summary>
+        /// Creates an MMU that is switched off, with all registers 0.
+        /// </summary>
+        public Srmmu()
         {
-            if (!isWrite) return;
-            if (!TlbEnabled) return;
-            if (_suppressSnoop != 0) return;        // walker's own A/M update — ignore
-            // Strip page offset; only the 4 KB-aligned PA matters.
-            uint pageBase = address & ~0xFFFu;
-            if (_ptPages.Contains(pageBase))
-            {
-                ForgetTranslations();
-                TlbSnoopFlushes++;
-            }
         }
 
-#pragma warning disable CS0067
         /// <inheritdoc/>
+#pragma warning disable CS0067 // The processor tells of its accesses itself; the interface asks for the event.
         public event MemoryAccessedHandler? VirtualMemoryAccessed;
 #pragma warning restore CS0067
 
-        /// <summary>True when the MMU is currently translating accesses (control register bit 0 set).</summary>
-        public bool IsEnabled => (ControlRegister & ControlEnableBit) != 0;
+        /// <summary>
+        /// The accesses answered without a look at the SuperSPARC's TLB or the tables, since the last reset. Those the CPU took
+        /// from its fetch window or data window are among them.
+        /// </summary>
+        public long TlbHits => _tlbHits + WindowReads;
 
         /// <summary>
-        /// True when the no-fault bit (NF, control register bit 1, Figure H-10) is set.
+        /// The other translated accesses since the last reset.
         /// </summary>
-        public bool NoFault => (ControlRegister & ControlNoFaultBit) != 0;
+        /// <remarks>
+        /// On the SuperSPARC these are all stores too, for each of them belongs to its TLB.
+        /// </remarks>
+        public long TlbMisses => _tlbMisses + WindowStores;
 
-        /// <summary>Construct a fresh SRMMU. Caller wires <see cref="PhysicalReadUInt32"/> + <see cref="PhysicalWriteUInt32"/> before the first translation.</summary>
-        /// <summary>Human-readable name for trace / debugger UIs.</summary>
-        public string Name { get; set; } = "SRMMU";
+        /// <summary>
+        /// True while addresses are translated: the E bit (V8 page 254).
+        /// </summary>
+        public bool IsEnabled => (ControlRegister & ControlEnable) != 0;
 
-        /// <summary>Construct a fresh SRMMU. Caller wires <see cref="PhysicalReadUInt32"/> + <see cref="PhysicalWriteUInt32"/> before the first translation.</summary>
-        public Srmmu()
-        {
-            Reset();
-        }
+        /// <summary>
+        /// True while the NF bit is set (V8 page 253).
+        /// </summary>
+        public bool NoFault => (ControlRegister & ControlNoFault) != 0;
 
-        /// <summary>Hardware reset — clears every control register and invalidates the TLB.</summary>
-        public void Reset()
-        {
-            ControlRegister = 0;
-            ContextTablePointer = 0;
-            ContextNumber = 0;
-            FaultStatus = 0;
-            FaultAddress = 0;
-            _faultClass = FaultClassNone;
-            ForgetTranslations();
-            _ptPages.Clear();
-            _tlbHits = 0;
-            FetchWindow.Fetches = 0;
-            _tlbMisses = 0;
-            if (RememberedLines != null)
-            {
-                RememberedLines.DataWindow.Loads = 0;
-                RememberedLines.DataWindow.Stores = 0;
-            }
-            TlbFlushes = 0;
-            TlbSnoopFlushes = 0;
-            NoFaultWrites = 0;
-            FaultsWhileNoFault = 0;
-        }
+        /// <summary>
+        /// The name shown in lists and traces.
+        /// </summary>
+        public string Name { get; set; } = "SPARC Reference MMU";
 
         /// <inheritdoc/>
-        public uint HighestProgramNumber => 0xFFFF;
+        public uint HighestProgramNumber => ContextNumberLimit;
+
+        /// <summary>
+        /// Whether translations are held here between accesses. When <c>false</c>, each access goes to the SuperSPARC's TLB if
+        /// there is one, or else to the tables.
+        /// </summary>
+        public bool TlbEnabled
+        {
+            get => _tlbEnabled;
+            set
+            {
+                _tlbEnabled = value;
+                ForgetTranslations();
+            }
+        }
+
+        private long WindowReads => FetchWindow.Fetches + (RememberedLines?.DataWindow.Loads ?? 0);
+
+        private long WindowStores => RememberedLines?.DataWindow.Stores ?? 0;
 
         /// <inheritdoc/>
         public bool TryGetProgramNumber(out uint number)
@@ -422,69 +333,46 @@ namespace RetroCore.Chips.Sun
             return IsEnabled;
         }
 
-        // ── IAddressTranslator ───────────────────────────────────────────
-
         /// <summary>
-        /// When <c>true</c>, the TLB fast path is consulted on every
-        /// translation. When <c>false</c>, every translation walks the
-        /// page table — slower but reproduces the canonical reference
-        /// behaviour for diagnostic purposes. Default: <c>true</c> in
-        /// perf tests, <c>false</c> for boot-correctness tests until
-        /// the 601 M-instr halt is rooted out (see investigation notes
-        /// in the Sun-4m <c>docs</c> folder).
+        /// Puts the MMU in the state it has when the machine is switched on: off, all registers 0, no translation held.
         /// </summary>
-        public bool TlbEnabled
+        /// <remarks>
+        /// The reset of V8 (page 259) clears E and PSO and leaves the rest. Here the reset of the machine stands for
+        /// power-on, where the other registers have no value of their own. The counters go to 0 too.
+        /// </remarks>
+        public void Reset()
         {
-            get => _tlbEnabled;
-            set
-            {
-                _tlbEnabled = value;
-                TranslationsChanged();
-            }
-        }
-
-        private bool _tlbEnabled = true;
-
-        /// <summary>
-        /// The caches that remember lines by virtual address, on a processor that has them
-        /// (<see cref="SuperSparcCachePath"/>), or null. They have to hear of each translation that
-        /// changes here.
-        /// </summary>
-        internal SuperSparcCaches? RememberedLines;
-
-        /// <summary>
-        /// Counts the changes to the translations kept for reads and fetches. While it stands still,
-        /// a read or fetch that was translated from them gets the same answer again.
-        /// </summary>
-        internal int TranslationGeneration;
-
-        /// <summary>
-        /// The CPU's window on the block it fetches from (<see cref="SuperSparcCachePath"/> opens it).
-        /// </summary>
-        internal readonly InstructionWindow FetchWindow = new InstructionWindow(manyBlocks: true);
-
-        /// <summary>
-        /// Ends everything remembered of the translations for reads and fetches.
-        /// </summary>
-        internal void TranslationsChanged()
-        {
-            TranslationGeneration++;
-            FetchWindow.Close();
-            RememberedLines?.DataWindow.Close();
+            ControlRegister = 0;
+            ContextTablePointer = 0;
+            ContextNumber = 0;
+            FaultStatus = 0;
+            FaultAddress = 0;
+            _heldFaultIsNoFetch = false;
+            ForgetTranslations();
+            _tlbHits = -WindowReads;
+            _tlbMisses = -WindowStores;
+            TlbFlushes = 0;
+            TlbSnoopFlushes = 0;
+            NoFaultWrites = 0;
+            FaultsWhileNoFault = 0;
         }
 
         /// <inheritdoc/>
+        /// <remarks>
+        /// V8 pages 245 to 249 and 259. A fault is put in the fault registers. <see cref="TranslationFault"/> has no value
+        /// for a translation error (FT 4): it comes as <see cref="TranslationFault.PageFault"/>, as an invalid address does,
+        /// and FT tells them apart.
+        /// </remarks>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public bool Translate(
             uint virtualAddr, AccessKind kind, int sideChannel,
             out uint physicalAddr, out int space, out TranslationFault fault)
         {
-            return TranslateCore(virtualAddr, kind, sideChannel, out physicalAddr, out space, out _, out fault);
+            return TranslateCacheable(virtualAddr, kind, sideChannel, out physicalAddr, out space, out _, out fault);
         }
 
         /// <summary>
-        /// The same translation as <see cref="Translate"/>, also giving the C (cacheable) bit of
-        /// the page table entry that mapped the address.
+        /// The translation of <see cref="Translate"/>, with the C bit of the page table entry.
         /// </summary>
         /// <param name="virtualAddr">
         /// The virtual address.
@@ -502,135 +390,53 @@ namespace RetroCore.Chips.Sun
         /// PA bits 35:32.
         /// </param>
         /// <param name="cacheable">
-        /// The PTE's C bit (bit 7, SPARC V8 Figure H-8); <c>false</c> when the MMU is off, where
-        /// no PTE takes part and the caller decides cacheability itself.
+        /// The C bit (V8 Figure H-8, page 248). <c>false</c> while the MMU is off: "all virtual addresses are
+        /// non-cacheable" (page 254).
         /// </param>
         /// <param name="fault">
-        /// Why the translation failed, or <see cref="TranslationFault.None"/>.
+        /// Why the access is refused, or <see cref="TranslationFault.None"/>.
         /// </param>
         /// <returns>
-        /// <c>false</c> when the translation faulted.
+        /// <c>false</c> when the access is refused.
         /// </returns>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public bool TranslateCacheable(
             uint virtualAddr, AccessKind kind, int sideChannel,
             out uint physicalAddr, out int space, out bool cacheable, out TranslationFault fault)
         {
-            return TranslateCore(virtualAddr, kind, sideChannel, out physicalAddr, out space, out cacheable, out fault);
-        }
-
-        // Translate and TranslateCacheable: the TLB fast path, then the walk.
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        private bool TranslateCore(
-            uint virtualAddr, AccessKind kind, int sideChannel,
-            out uint physicalAddr, out int space, out bool cacheable, out TranslationFault fault)
-        {
-            // Software TLB fast path. Direct-mapped 256-entry cache of
-            // (VA → PA, space) pairs; one array index, one VPN compare,
-            // one OR on hit. Coherency comes from OpenBIOS/SunOS issuing
-            // ASI 0x03 (ASI_M_FLUSH_PROBE) writes on every PTE mutation
-            // — Sun4mMachine's AsiWrite dispatcher routes those to
-            // Flush() so stale entries are invalidated before the OS
-            // touches the now-remapped VA.
-            //
-            // Currently gated behind TlbEnabled because we have an
-            // intermittent halt at PC 0x000065E4 around the 601 M-instr
-            // mark when the TLB is hot — boot reaches "CPUs: 1 x FMI,
-            // MB86904" then crashes. Perf tests at 100 M instr pass
-            // cleanly with 99 %+ hit rate (21.6 MHz throughput vs 5.4
-            // MHz unguarded); the bug only manifests deeper into the
-            // FCode interpreter. Default off in machine ctor so demo
-            // boots stay correct; perf tests opt in.
-            // Reads and instruction fetches use the TLB. A WRITE uses it only when
-            // the entry says that the Modified bit of the PTE is set in physical RAM;
-            // the first write to a page falls through to the walker, which sets it.
-            // Without this, OpenBIOS's ofmem layer sees stale PTE state (Modified=0
-            // on pages we've actually written to) and its allocator / page-management
-            // logic diverges from the emulator's view, eventually leading
-            // to a trap into BTRAP -> bug -> unhandled exception halt. When software
-            // clears the bit in RAM, OnBusWrite empties the TLB, so the next write walks.
-            //
-            // A hit is only taken when the cached ACC allows this access type.
-            // When it does not, the walk runs and records the fault exactly
-            // as it would without a TLB.
-            if (TlbEnabled && IsEnabled)
+            if ((ControlRegister & ControlEnable) == 0)
             {
-                uint vpn = virtualAddr >> 12;
-                int idx = (int)(vpn & TlbIndexMask);
-                ref TlbEntry e = ref _tlb[idx];
-                if ((e.Kind & 1) != 0 && e.Vpn == vpn && (kind != AccessKind.Write || e.Modified)
-                    && s_faultTypeByAccess[(AccessType(kind, sideChannel) << 3) | e.Acc] == FtNone)
-                {
-                    physicalAddr = e.PaPage | (virtualAddr & 0xFFFu);
-                    space = e.Space;
-                    cacheable = e.Cacheable;
-                    fault = TranslationFault.None;
-                    _tlbHits++;
-                    return true;
-                }
+                // V8 page 254: the address passes through, and PA[35:32] are zero.
+                physicalAddr = virtualAddr;
+                space = 0;
+                cacheable = false;
+                fault = TranslationFault.None;
+                return true;
             }
-
-            _tlbMisses++;
-            bool ok = DescriptorCache != null && IsEnabled
-                ? TranslateThroughDescriptorCache(DescriptorCache, virtualAddr, kind, sideChannel,
-                    out physicalAddr, out space, out fault, out int acc, out uint pte)
-                : Walk(virtualAddr, kind, sideChannel, (int)ContextNumber, live: true,
-                    out physicalAddr, out space, out fault, out acc, out pte, out _);
-            cacheable = (pte & PteCacheableBit) != 0;
-
-            // Cache successful translations. Only when MMU is enabled —
-            // identity translations from MMU-off mode must not poison
-            // the cache for the post-MMU-enable view of the same VA.
-            if (ok && TlbEnabled && IsEnabled)
+            int access = AccessType(kind, sideChannel);
+            ref KeptTranslation kept = ref PlaceOf(virtualAddr);
+            if (Holds(in kept, virtualAddr, access))
             {
-                uint vpn = virtualAddr >> 12;
-                int idx = (int)(vpn & TlbIndexMask);
-                ref TlbEntry e = ref _tlb[idx];
-                uint paPage = physicalAddr & ~0xFFFu;
-                // The first store to a page comes here with the translation already kept, and on the
-                // SuperSPARC every store: only another translation ends what is remembered of it.
-                if (e.Vpn != vpn || e.Kind != 1 || e.PaPage != paPage || e.Space != space || e.Acc != acc || e.Cacheable != cacheable)
-                {
-                    if (RememberedLines == null)
-                    {
-                        TranslationsChanged();
-                    }
-                    else
-                    {
-                        // Every new page a program touches comes here, about 8 times for 1000
-                        // instructions in a program of many pages, so only two pages are forgotten:
-                        // the one that gets a translation, and the one that loses its place in this
-                        // array. The next access to that one has to look in the processor's TLB
-                        // again, because it sets the used mark there, and the used marks decide
-                        // which entry is given up.
-                        RememberedLines.ForgetLinesOfPage(vpn);
-                        if (e.Kind == 1 && e.Vpn != vpn)
-                        {
-                            RememberedLines.ForgetLinesOfPage(e.Vpn);
-                        }
-                    }
-                    e.Vpn = vpn;
-                    e.PaPage = paPage;
-                    e.Space = space;
-                    e.Kind = 1;
-                    e.Acc = acc;
-                    e.Cacheable = cacheable;
-                }
-                // The SuperSPARC's stores go to the processor's own TLB, which has the bit and the used marks.
-                e.Modified = DescriptorCache == null && (kind == AccessKind.Write || (pte & PteModifiedBit) != 0);
+                _tlbHits++;
+                uint rights = kept.Rights;
+                physicalAddr = kept.Frame | (virtualAddr & PageOffsetMask);
+                space = (int)(rights >> RightsSpaceShift);
+                cacheable = (rights & RightsCacheable) != 0;
+                fault = TranslationFault.None;
+                return true;
             }
-            return ok;
+            return LookUp(virtualAddr, kind, access, out physicalAddr, out space, out cacheable, out fault);
         }
 
         /// <summary>
-        /// The kept translation of a fetch from a cacheable page, when there is one the fetch may use. Nothing changes
-        /// and nothing is counted.
+        /// The translation of a fetch from a cacheable page, when it is held here and the page may be fetched from. Nothing
+        /// changes and nothing is counted.
         /// </summary>
         /// <param name="virtualAddr">
         /// The virtual address.
         /// </param>
         /// <param name="asi">
-        /// The ASI of the fetch.
+        /// 0x08 or 0x09.
         /// </param>
         /// <param name="physicalAddr">
         /// PA bits 31:0.
@@ -639,659 +445,842 @@ namespace RetroCore.Chips.Sun
         /// PA bits 35:32.
         /// </param>
         /// <returns>
-        /// <c>false</c> when <see cref="Translate"/> has to do it.
+        /// <c>false</c> when <see cref="Translate"/> has to answer.
         /// </returns>
         internal bool TryHeldFetchTranslation(uint virtualAddr, int asi, out uint physicalAddr, out int space)
         {
-            uint vpn = virtualAddr >> 12;
-            ref TlbEntry e = ref _tlb[(int)(vpn & TlbIndexMask)];
-            physicalAddr = e.PaPage | (virtualAddr & 0xFFFu);
-            space = e.Space;
-            return TlbEnabled && IsEnabled && (e.Kind & 1) != 0 && e.Vpn == vpn && e.Cacheable
-                && s_faultTypeByAccess[(AccessType(AccessKind.InstructionFetch, asi) << 3) | e.Acc] == FtNone;
-        }
-
-        /// <summary>
-        /// Forgets every translation kept for reads and fetches, and every line remembered by them.
-        /// </summary>
-        internal void ForgetTranslations()
-        {
-            Array.Clear(_tlb, 0, _tlb.Length);
-            TranslationsChanged();
-        }
-
-        /// <summary>
-        /// Forgets the translation kept for one page, and the lines remembered by it.
-        /// </summary>
-        /// <param name="page">
-        /// The virtual page number.
-        /// </param>
-        internal void ForgetTranslationOfPage(uint page)
-        {
-            ref TlbEntry e = ref _tlb[(int)(page & TlbIndexMask)];
-            if (e.Kind == 1 && e.Vpn == page)
+            ref KeptTranslation kept = ref PlaceOf(virtualAddr);
+            if (!IsEnabled
+                || !Holds(in kept, virtualAddr, AccessType(AccessKind.InstructionFetch, asi))
+                || (kept.Rights & RightsCacheable) == 0)
             {
-                e.Kind = 0;
+                physicalAddr = 0;
+                space = 0;
+                return false;
             }
-            // A line can be remembered only while its page is in the array, or for a store, which looks the
-            // TLB up each time.
-            RememberedLines?.ForgetLinesOfPage(page);
+            physicalAddr = kept.Frame | (virtualAddr & PageOffsetMask);
+            space = (int)(kept.Rights >> RightsSpaceShift);
+            return true;
         }
 
         /// <inheritdoc/>
         /// <remarks>
-        /// Applies the same access checks as <see cref="Translate"/>, but leaves the
-        /// fault registers, the R and M bits and the TLB untouched.
+        /// From the tables in memory, with the access check of <see cref="Translate"/>. Nothing in the MMU or in the tables
+        /// changes. A table above the first 4 GB gives <see cref="TranslationFault.BusError"/>.
         /// </remarks>
         public bool TranslateAtContext(
             uint virtualAddr, AccessKind kind, int sideChannel, int contextOverride,
             out uint physicalAddr, out int space, out TranslationFault fault)
         {
-            int ctx = contextOverride < 0 ? (int)ContextNumber : contextOverride;
-            return Walk(virtualAddr, kind, sideChannel, ctx, live: false,
-                out physicalAddr, out space, out fault, out _, out _, out _);
+            uint context = contextOverride < 0 ? ContextNumber : (uint)contextOverride;
+            return Look(virtualAddr, kind, sideChannel, context, out physicalAddr, out space, out _, out fault);
         }
 
         /// <inheritdoc/>
         /// <remarks>
-        /// Applies the same access checks as <see cref="Translate"/>, but leaves the
-        /// fault registers, the R and M bits and the TLB untouched.
+        /// As <see cref="TranslateAtContext"/>, in the current context.
         /// </remarks>
         public bool TestAddress(
             uint virtualAddr, AccessKind kind, int sideChannel,
             out uint physicalAddr, out int space, out TranslationFault fault)
         {
-            return Walk(virtualAddr, kind, sideChannel, (int)ContextNumber, live: false,
-                out physicalAddr, out space, out fault, out _, out _, out _);
+            return Look(virtualAddr, kind, sideChannel, ContextNumber, out physicalAddr, out space, out _, out fault);
         }
 
         /// <summary>
-        /// MMU probe: the value an ASI 0x03 load returns (V8 Appendix H.3, Table H-4).
+        /// A probe, a load from ASI 3 (V8 pages 249 to 252).
         /// </summary>
         /// <param name="probeAddress">
-        /// The load address: VFPA in bits 31:12, probe type in bits 11:8.
+        /// The load address (Figure H-9, page 249): the address probed in bits 31:12, the type in bits 11:8.
         /// </param>
         /// <returns>
-        /// The page-table entry Table H-4 selects, or 0.
+        /// The word Table H-4 (page 252) names, or 0.
         /// </returns>
         /// <remarks>
-        /// <para>
-        /// The walk uses the current context register. Probe types:
-        ///  - 0 page: the entry at level 3.
-        ///  - 1 segment: the entry at level 2.
-        ///  - 2 region: the entry at level 1.
-        ///  - 3 context: the entry at level 0 (the context table).
-        ///  - 4 entire: the first PTE on the way down, wherever it is.
-        ///  - 5 to 0xF: reserved; the spec says the value is undefined. 0 is returned.
-        /// </para>
-        /// <para>
-        /// For types 0 to 3, a PTD at a level above the probed one is followed and
-        /// anything else there returns 0. At the probed level a PTE or an invalid
-        /// entry is returned as it is, a reserved entry returns 0, and a PTD is
-        /// returned except at level 3, where it returns 0. For type 4, a PTE is
-        /// returned, a PTD is followed (0 at level 3) and anything else returns 0.
-        /// </para>
-        /// <para>
-        /// A probe never traps and never touches the fault registers, the R bit or
-        /// the TLB. The spec allows a type 4 probe to set R; this model does not.
-        /// A memory error during the probe walk would return 0 and set the fault
-        /// registers; that is not modelled, see the class header.
-        /// </para>
+        /// <list type="bullet">
+        /// <item><description>Types 0 page, 1 segment, 2 region and 3 context ask for the word at level 3, 2, 1 and 0. A
+        /// reserved word gives 0, and so does a PTD at level 3.</description></item>
+        /// <item><description>Type 4 entire asks for the PTE at any level; what is no PTE gives 0.</description></item>
+        /// <item><description>Types 5 to 0xF are undefined. They give 0 here and read no memory.</description></item>
+        /// </list>
+        /// The words come from memory. R is not set, which page 252 leaves open for type 4, and the fault registers stay:
+        /// only a memory error would change them (page 251).
         /// </remarks>
         public uint Probe(uint probeAddress)
         {
-            if (PhysicalReadUInt32 == null)
+            const uint TypeEntire = 4;
+            uint type = (probeAddress >> 8) & 0xF;
+            if (type > TypeEntire)
             {
                 return 0;
             }
-
-            uint type = (probeAddress >> 8) & 0xFu;
-            if (type > 4)
+            int wanted = type == TypeEntire ? PageLevel : PageLevel - (int)type;
+            uint entry = Descend(Reader(), probeAddress, ContextNumber, wanted, out int level, out _);
+            uint entryType = entry & EntryTypeMask;
+            if (type == TypeEntire)
+            {
+                return entryType == EntryPte ? entry : 0;
+            }
+            // Anything but a PTD above the level asked for ends the walk there, and the answer is 0.
+            if (level != wanted)
             {
                 return 0;
             }
-
-            // Level the probe stops at: page 3, segment 2, region 1, context 0.
-            // Type 4 (entire) runs down to level 3.
-            int targetLevel = type == 4 ? 3 : 3 - (int)type;
-            uint va = probeAddress & 0xFFFF_F000u;
-            uint entryPa = (ContextTablePointer << 4) + (ContextNumber << 2);
-
-            for (int level = 0; level <= 3; level++)
-            {
-                uint entry = PhysicalReadUInt32(entryPa);
-                int et = (int)(entry & EntryTypeMask);
-
-                if (type == 4)
-                {
-                    if (et == EntryPte)
-                    {
-                        return entry;
-                    }
-                    if (et != EntryPde || level == 3)
-                    {
-                        return 0;
-                    }
-                }
-                else if (level == targetLevel)
-                {
-                    if (et == EntryReserved || (et == EntryPde && level == 3))
-                    {
-                        return 0;
-                    }
-                    return entry;
-                }
-                else if (et != EntryPde)
-                {
-                    return 0;
-                }
-
-                entryPa = NextEntryAddress(entry, va, level + 1);
-            }
-            return 0;
+            bool answers = entryType == EntryPte || entryType == EntryInvalid || (entryType == EntryPtd && level != PageLevel);
+            return answers ? entry : 0;
         }
 
         /// <inheritdoc/>
         /// <remarks>
-        /// SunOS issues TLB flushes via ASI 0x05 (or 0x18 on some sun4m
-        /// variants) when it modifies page tables — without honouring
-        /// these, the OS's stale-PTE write goes unobserved by the TLB
-        /// and translation diverges from what the OS expects.
+        /// V8 pages 250 and 251. "It may remove more than one PTE or PTD, as long as it removes the indicated one." A flush by
+        /// address takes the page, and the whole segment or region when the address is the first one of a segment or a
+        /// region: that is how a machine hands on the types 1 and 2, and the address alone does not tell them from a page flush.
+        /// The tables keep no PTD here, so the PTD rules of Table H-3 have nothing to remove. The TLB of the SuperSPARC
+        /// has its own demap (<see cref="SuperSparcMmu.Demap"/>).
         /// </remarks>
         public void Flush(FlushScope scope, int context, uint virtualAddr)
         {
             TlbFlushes++;
-            if (scope == FlushScope.All)
+            switch (scope)
             {
-                ForgetTranslations();
-                return;
+                case FlushScope.ByContext:
+                    ForgetContext((uint)context);
+                    break;
+                case FlushScope.ByVirtualAddress:
+                    ForgetAddress(virtualAddr);
+                    break;
+                default:
+                    ForgetTranslations();
+                    return;
             }
-            // Page-granular flush: just invalidate the single bucket the
-            // VA hashes to. Other VAs that collided into that bucket
-            // would also get cleared, but the page-walker repopulates on
-            // next access — fine.
-            uint vpn = virtualAddr >> 12;
-            int idx = (int)(vpn & TlbIndexMask);
-            _tlb[idx].Kind = 0;
             TranslationsChanged();
         }
 
-        // ── ASI 0x04 control-space dispatch helpers ──────────────────────
-        // The host machine routes ASI 0x04 reads / writes through these
-        // by-offset accessors. Register index = VA bits 11:8 (V8 Table H-5).
-
         /// <summary>
-        /// Read one of the five MMU registers by ASI 0x04 address (index in VA bits 11:8, Table H-5).
+        /// A load from ASI 4, the MMU registers (V8 Table H-5, page 253).
         /// </summary>
         /// <param name="virtualAddr">
-        /// The ASI 0x04 load address.
+        /// The load address. Bits 31:8 name the register, bits 7:0 are not used.
         /// </param>
         /// <returns>
-        /// The register value; 0 for a reserved or unassigned index.
+        /// The register; 0 for an address the table lists as reserved or unassigned.
         /// </returns>
         /// <remarks>
-        /// Reading the fault status register (index 3) clears it (H.5: "Reading the
-        /// Fault Status Register clears it"). The fault address register is not cleared.
+        /// "Reading the Fault Status Register clears it" (page 258). The Fault Address Register stays.
         /// </remarks>
         public uint ReadControlRegister(uint virtualAddr)
         {
-            int idx = (int)((virtualAddr >> 8) & 0xF);
-            switch (idx)
+            uint register = virtualAddr >> 8;
+            uint value = RegisterValue(register);
+            if (register == RegisterFaultStatus)
             {
-                case 0: return ControlRegister;
-                case 1: return ContextTablePointer;
-                case 2: return ContextNumber;
-                case 3:
-                {
-                    uint fsr = FaultStatus;
-                    FaultStatus = 0;
-                    _faultClass = FaultClassNone;
-                    return fsr;
-                }
-                case 4: return FaultAddress;
-                default: return 0;
+                SetFaultStatus(0);
             }
+            return value;
         }
 
         /// <summary>
-        /// Write one of the five MMU registers by ASI 0x04 address (index in VA bits 11:8, Table H-5).
+        /// A store to ASI 4, the MMU registers (V8 Table H-5, page 253).
         /// </summary>
         /// <param name="virtualAddr">
-        /// The ASI 0x04 store address.
+        /// The store address. Bits 31:8 name the register, bits 7:0 are not used.
         /// </param>
         /// <param name="value">
         /// The value stored.
         /// </param>
         /// <remarks>
-        /// Writes to the fault status register and the fault address register are
-        /// ignored (H.5 and H.6).
+        /// Stores to the Fault Status Register and the Fault Address Register are ignored (page 258), and so are those to
+        /// an address the table lists as reserved or unassigned.
         /// </remarks>
         public void WriteControlRegister(uint virtualAddr, uint value)
         {
-            int idx = (int)((virtualAddr >> 8) & 0xF);
-            switch (idx)
+            switch (virtualAddr >> 8)
             {
-                case 0:
-                    // Control register: toggling the enable bit, changing
-                    // PSO / NF / etc. all conceptually change the
-                    // observable mapping — invalidate every TLB entry to
-                    // be safe. (Cheap: 256 entries × 16 bytes = 4 KB
-                    // memset, amortised over many subsequent accesses.)
-                    if (ControlRegister != value) { ForgetTranslations(); TlbFlushes++; }
+                case RegisterControl:
                     ControlRegister = value;
-                    if ((value & ControlNoFaultBit) != 0)
+                    if ((value & ControlNoFault) != 0)
                     {
                         NoFaultWrites++;
                     }
-                    break;
-                case 1:
-                    // Context-table pointer: changing it means the entire
-                    // VA space's root moves to a different RAM location —
-                    // every cached translation is now wrong.
-                    if (ContextTablePointer != value) { ForgetTranslations(); TlbFlushes++; }
+                    TranslationsChanged();
+                    return;
+                case RegisterContextTablePointer:
                     ContextTablePointer = value;
-                    break;
-                case 2:
-                    // Context-number: switching to a different process
-                    // context is a full TLB flush. SunOS does this on
-                    // every context switch.
-                    if (ContextNumber != value) { ForgetTranslations(); TlbFlushes++; }
+                    ForgetTranslations();
+                    return;
+                case RegisterContext:
+                    // Translations stay, each with the number of its context: "the SPARC Reference MMU can retain
+                    // translations for several process address spaces at the same time" (page 246).
                     ContextNumber = value;
-                    break;
-                case 3:     // FSR: "Writes to the Fault Status Register are ignored." (H.5)
-                case 4:     // FAR: "Writes to the Fault Address Register are ignored." (H.6)
+                    TranslationsChanged();
+                    return;
                 default:
-                    break;
+                    return;
             }
         }
 
-        // ── Internal walker ──────────────────────────────────────────────
-
         /// <summary>
-        /// AT field for an access (Figure H-13): bit 2 = store, bit 1 = instruction space, bit 0 = supervisor.
+        /// Hears of each access on the bus, and ends all translations held here when a page is written that their tables lie in.
         /// </summary>
+        /// <param name="address">
+        /// PA bits 31:0.
+        /// </param>
+        /// <param name="space">
+        /// PA bits 35:32.
+        /// </param>
+        /// <param name="value">
+        /// The byte; not used.
+        /// </param>
+        /// <param name="isWrite">
+        /// Whether it is a write.
+        /// </param>
+        /// <param name="deviceName">
+        /// The device; not used.
+        /// </param>
+        /// <param name="accessType">
+        /// The nature of the access; not used.
+        /// </param>
         /// <remarks>
-        /// The ASI says user or supervisor and data or instruction space (H.3.3):
-        /// 8 user instruction, 9 supervisor instruction, 0xA user data, 0xB supervisor
-        /// data. A load from ASI 8 or 9 is AT 2 or 3, the same as an instruction fetch
-        /// (H.5: "Loads and stores to user/supervisor instruction space can be caused
-        /// by load/store alternate instructions with ASI = 8 or 9").
+        /// V8 asks no MMU to do this: a program that changes a table flushes. The machine connects it for programs that do
+        /// not.
         /// </remarks>
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        private static int AccessType(AccessKind kind, int asi)
+        public void OnBusWrite(uint address, int space, byte value, bool isWrite, string deviceName, MemoryAccessType accessType)
         {
-            int at = kind == AccessKind.Write ? 4 : 0;
-            if (asi == AsiUserInstruction || asi == AsiSupervisorInstruction) at |= 2;
-            if (asi == AsiSupervisorInstruction || asi == AsiSupervisorData) at |= 1;
-            return at;
+            if (!isWrite || space != 0 || _suppressSnoop != 0 || !_tablePages.Has(address))
+            {
+                return;
+            }
+            TlbSnoopFlushes++;
+            ForgetTranslations();
         }
 
         /// <summary>
-        /// Physical address of the entry for <paramref name="va"/> in the table a PTD points at.
+        /// Ends all that is remembered of the translations outside this class: the fetch window, the data window and the
+        /// lines of the caches. The translations held here stay.
         /// </summary>
-        /// <remarks>
-        /// The PTP (PTD bits 31:2) is PA bits 35:6 of the table (H.3.2), so the table
-        /// base is the PTD with its ET bits cleared, shifted left 4. The index comes
-        /// from the VA (Figure H-5): level 1 uses bits 31:24 (256 entries), level 2
-        /// bits 23:18 and level 3 bits 17:12 (64 entries each), 4 bytes per entry.
-        /// Bits 35:32 of the table address are dropped, so page tables must sit in
-        /// the low 4 GB of physical memory.
-        /// </remarks>
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        private static uint NextEntryAddress(uint ptd, uint va, int level)
+        internal void TranslationsChanged()
         {
-            uint tableBase = (ptd & ~EntryTypeMask) << 4;
-            uint index = level switch
-            {
-                1 => (va >> 24) & 0xFFu,
-                2 => (va >> 18) & 0x3Fu,
-                _ => (va >> 12) & 0x3Fu,
-            };
-            return tableBase + (index << 2);
-        }
-
-        private uint PeekTableEntry(uint physicalAddress)
-            => PhysicalPeekUInt32 != null ? PhysicalPeekUInt32(physicalAddress) : PhysicalReadUInt32!(physicalAddress);
-
-        private bool Walk(
-            uint virtualAddr, AccessKind kind, int sideChannel, int context, bool live,
-            out uint physicalAddr, out int space, out TranslationFault fault, out int acc, out uint leafPte, out int leafLevel)
-        {
-            physicalAddr = 0;
-            space = 0;
-            fault = TranslationFault.None;
-            acc = 0;
-            leafPte = 0;
-            leafLevel = -1;
-
-            // ASI 0x03 (flush/probe) and 0x04 (MMU registers) never reach the
-            // walk: the machine's ASI dispatcher handles both. There is no
-            // pass-through for them here; V8 Appendix I gives pass-through
-            // only to ASI 0x20-0x2F.
-
-            // MMU disabled → identity translation. The boot-mode PROM mirror
-            // is the machine's responsibility (per Sun4mMachine's PROM
-            // mirror region at 0xFFD00000), not the MMU's.
-            if (!IsEnabled)
-            {
-                physicalAddr = virtualAddr;
-                return true;
-            }
-
-            if (PhysicalReadUInt32 == null)
-            {
-                fault = TranslationFault.PageFault;
-                return false;
-            }
-
-            int accessType = AccessType(kind, sideChannel);
-
-            // SPARC reference MMU table walk: Context table → L1 → L2 → L3.
-            // The context table pointer register holds the table's PA >> 4;
-            // the entry for a context is at (base << 4) + context * 4.
-            uint entryPa = (ContextTablePointer << 4) + ((uint)context << 2);
-            uint pte = 0;
-
-            for (int level = 0; level <= 3; level++)
-            {
-                if (live && TlbEnabled) _ptPages.Add(entryPa & ~0xFFFu);     // PT-region snoop
-                uint entry = live ? PhysicalReadUInt32(entryPa) : PeekTableEntry(entryPa);
-
-                switch ((int)(entry & EntryTypeMask))
-                {
-                    case EntryPte:
-                        pte = entry;
-                        leafLevel = level;
-                        break;
-
-                    case EntryPde:
-                        // "A translation error is indicated if ... a PTD is found
-                        // in a level-3 page table" (H.5).
-                        if (level == 3)
-                        {
-                            return Fail(FtTranslation, level, accessType, virtualAddr, kind, live, out fault);
-                        }
-                        if (live && DescriptorCache != null)
-                        {
-                            KeepTablePointer(DescriptorCache, level, virtualAddr, entry);
-                        }
-                        entryPa = NextEntryAddress(entry, virtualAddr, level + 1);
-                        continue;
-
-                    case EntryInvalid:
-                        // PTE.V = 0 → FT 1 for every access type (H.5 table).
-                        return Fail(FtInvalidAddress, level, accessType, virtualAddr, kind, live, out fault);
-
-                    default:
-                        // ET = 3 (reserved) → translation error (H.5).
-                        return Fail(FtTranslation, level, accessType, virtualAddr, kind, live, out fault);
-                }
-                break;
-            }
-
-            // Permission check (H.5 table, PTE.V = 1 columns). L is the level of
-            // the PTE that refused the access.
-            acc = (int)((pte >> PteAccessShift) & 7u);
-            leafPte = pte;
-            int ft = s_faultTypeByAccess[(accessType << 3) | acc];
-            if (ft != FtNone)
-            {
-                return Fail(ft, leafLevel, accessType, virtualAddr, kind, live, out fault);
-            }
-
-            // Update referenced / modified bits (H.7: a successful translation
-            // sets R; a successful write also sets M). Always run — TLB-on and
-            // TLB-off must produce identical PTE state in RAM so OpenBIOS
-            // sees the same R/M bits in both modes. The re-entrancy guard
-            // (_suppressSnoop) prevents the snoop hook from flushing the
-            // TLB on this write — the walker just read from this PT page,
-            // so writing R/M to it isn't a remap event, just a hardware-
-            // side bookkeeping update.
-            if (live && PhysicalWriteUInt32 != null)
-            {
-                uint newPte = pte | PteAccessedBit;
-                if (kind == AccessKind.Write) newPte |= PteModifiedBit;
-                if (newPte != pte)
-                {
-                    _suppressSnoop++;
-                    try { PhysicalWriteUInt32(entryPa, newPte); }
-                    finally { _suppressSnoop--; }
-                }
-            }
-
-            ComposeAddress(pte, leafLevel, virtualAddr, out physicalAddr, out space);
-            return true;
-        }
-
-        private static void ComposeAddress(uint pte, int leafLevel, uint virtualAddr, out uint physicalAddr, out int space)
-        {
-            // Physical address reconstruction. SRMMU PTE bits 31:8 hold a
-            // 24-bit page-frame number; shifted left 4 (per spec) it becomes
-            // PA bits 35:12. Result is a 36-bit physical address — wider
-            // than the 32-bit uint we propagate to ISystemBus.
-            //
-            // We split it into a (low 32-bit, upper-nibble) pair: low 32
-            // bits land in `physicalAddr`, upper nibble lands in `space`.
-            // Bits 35:32 of the PA route to a different bus memory region
-            // (e.g. 0xD = fw_cfg at PA 0xD_0000_0510).
-            //
-            // The VA bits below the mapped size pass straight through: a PTE
-            // at level 3 maps 4 KB, level 2 256 KB, level 1 16 MB, level 0 4 GB.
-            ulong pageFrame36 = ((ulong)(pte & PteAddrMask)) << 4;   // PA[35:0] page-aligned
-            uint vaLowMask = leafLevel switch
-            {
-                3 => 0x0000_0FFFu,                          // 4 KB
-                2 => 0x0003_FFFFu,                          // 256 KB
-                1 => 0x00FF_FFFFu,                          // 16 MB
-                _ => 0xFFFF_FFFFu,                          // 4 GB (context table PTE)
-            };
-            ulong pa36 = (pageFrame36 & ~(ulong)vaLowMask) | (virtualAddr & vaLowMask);
-
-            physicalAddr = (uint)(pa36 & 0xFFFF_FFFFu);
-            space = (int)((pa36 >> 32) & 0xFu);
-        }
-
-        // A processor whose TLB can be seen and written by software (SuperSparcTlb): its entries come
-        // before the tables. A store to an entry with M = 0 walks the tables, which sets M in memory
-        // and in the entry (Sun 800-4510-02, 4.11.3).
-        private bool TranslateThroughDescriptorCache(
-            SuperSparcTlb cache, uint virtualAddr, AccessKind kind, int sideChannel,
-            out uint physicalAddr, out int space, out TranslationFault fault, out int acc, out uint pte)
-        {
-            int entry = cache.Find(virtualAddr, ContextNumber);
-            if (entry >= 0)
-            {
-                pte = cache.CachedPte(entry);
-                if (kind != AccessKind.Write || (pte & PteModifiedBit) != 0)
-                {
-                    int level = (int)(pte & EntryTypeMask);
-                    acc = (int)((pte >> PteAccessShift) & 7u);
-                    int accessType = AccessType(kind, sideChannel);
-                    int ft = s_faultTypeByAccess[(accessType << 3) | acc];
-                    if (ft != FtNone)
-                    {
-                        physicalAddr = 0;
-                        space = 0;
-                        return Fail(ft, level, accessType, virtualAddr, kind, live: true, out fault);
-                    }
-                    fault = TranslationFault.None;
-                    ComposeAddress(pte, level, virtualAddr, out physicalAddr, out space);
-                    return true;
-                }
-            }
-
-            bool ok = Walk(virtualAddr, kind, sideChannel, (int)ContextNumber, live: true,
-                out physicalAddr, out space, out fault, out acc, out pte, out int leafLevel);
-            if (ok)
-            {
-                cache.Fill(virtualAddr, ContextNumber, kind == AccessKind.Write ? pte | PteModifiedBit : pte, leafLevel);
-            }
-            return ok;
-        }
-
-        private static void KeepTablePointer(SuperSparcTlb cache, int level, uint virtualAddr, uint pointer)
-        {
-            if (level == 0)
-            {
-                cache.KeepRootPointer(pointer);
-            }
-            else if (level == 2)
-            {
-                cache.KeepLevel2Pointer(virtualAddr, pointer);
-            }
+            TranslationGeneration++;
+            FetchWindow.Close();
+            RememberedLines?.DataWindow.Close();
         }
 
         /// <summary>
-        /// Ends a failed walk: maps FT to <see cref="TranslationFault"/> and, for a live access, records the fault.
+        /// Ends every translation held here, and all that is remembered of them.
         /// </summary>
-        /// <remarks>
-        /// <see cref="TranslationFault"/> has no translation-error member, so FT 4 is
-        /// reported as <see cref="TranslationFault.PageFault"/>, the same as FT 1. The
-        /// SPARC CPU raises the same access-exception trap for both; the guest tells
-        /// them apart by the FT field of the FSR, which carries the real value.
-        /// </remarks>
-        private bool Fail(int ft, int level, int accessType, uint va, AccessKind kind, bool live,
-            out TranslationFault fault)
+        internal void ForgetTranslations()
         {
-            fault = ft switch
+            if (_anyKept)
             {
-                FtProtection => TranslationFault.ProtectionError,
-                FtPrivilege => TranslationFault.SupervisorViolation,
-                _ => TranslationFault.PageFault,
-            };
-            if (live)
-            {
-                RecordFault(ft, level, accessType, va, kind == AccessKind.InstructionFetch);
-                if (NoFault)
-                {
-                    FaultsWhileNoFault++;
-                }
+                Array.Clear(_kept, 0, KeptCount);
+                _anyKept = false;
             }
-            return false;
+            _tablePages.Clear();
+            TranslationsChanged();
         }
 
         /// <summary>
-        /// Records an external bus error on a translated read, with the overwrite rules of the SuperSPARC.
+        /// Ends the translation held here for one page, and the lines remembered by it.
+        /// </summary>
+        /// <param name="page">
+        /// VA bits 31:12.
+        /// </param>
+        internal void ForgetTranslationOfPage(uint page)
+        {
+            ref KeptTranslation kept = ref _kept[page & (KeptCount - 1)];
+            if (kept.Tag == ((page << 12) | PageOffsetMask))
+            {
+                kept = default;
+            }
+            RememberedLines?.ForgetLinesOfPage(page);
+        }
+
+        /// <summary>
+        /// Notes the bus error that answered a translated or bypassed access of the SuperSPARC (FT 5, V8 page 257).
         /// </summary>
         /// <param name="va">
-        /// The virtual address of the access.
+        /// The address of the access.
         /// </param>
         /// <param name="kind">
-        /// <see cref="AccessKind.Read"/> or <see cref="AccessKind.InstructionFetch"/>.
+        /// Read, write or instruction fetch.
         /// </param>
         /// <param name="asi">
         /// The ASI of the access.
         /// </param>
         /// <param name="errorBits">
-        /// The FSR bits that name the bus answer.
+        /// The bits of the EBE field that name the error (Viking page 103).
         /// </param>
-        /// <remarks>
-        /// Sun 800-4510-02: FT 5 is "access bus error" (page 104). Table 4-10 (page 102): OW is set
-        /// when the pending error is of the same class, unchanged when it is a translation error,
-        /// cleared when a data access error replaces an instruction access error. The order of
-        /// Table 4-11 keeps a fetch error from replacing a pending data or translation error. The
-        /// address of a fetch is never put in the FAR, and FAV is then clear (pages 104, 105).
-        /// </remarks>
         internal void RecordBusError(uint va, AccessKind kind, int asi, uint errorBits)
         {
+            uint status = errorBits | StatusOf(0, AccessType(kind, asi), FaultAccessBus);
             bool isFetch = kind == AccessKind.InstructionFetch;
-            if (isFetch && _faultClass == FaultClassData)
-            {
-                return;
-            }
-            int faultClass = isFetch ? FaultClassInstruction : FaultClassData;
-            uint overwrite = 0;
-            if (_faultClass == faultClass)
-            {
-                bool pendingBusError = ((FaultStatus >> FsrFaultTypeShift) & 7) == FtAccessBus;
-                overwrite = pendingBusError ? FsrOverwrite : FaultStatus & FsrOverwrite;
-            }
-            FaultStatus = ((uint)AccessType(kind, asi) << FsrAccessTypeShift)
-                        | ((uint)FtAccessBus << FsrFaultTypeShift)
-                        | errorBits
-                        | (isFetch ? 0u : FsrFaultAddressValid)
-                        | overwrite
-                        | (FaultStatus & FsrStoreBufferError);
-            if (!isFetch)
-            {
-                FaultAddress = va;
-            }
-            _faultClass = faultClass;
+            Record(status, isFetch ? ClassInstruction : ClassData, va, isFetch);
         }
 
         /// <summary>
-        /// Latches a fault into the FSR and FAR, following the overwrite rules of V8 Appendix H.5.
+        /// Notes an illegal access of the SuperSPARC to an alternate space (Viking pages 100, 102 and 103). FT stays 0.
         /// </summary>
-        /// <remarks>
-        /// The rules, from H.5:
-        ///  - "An instruction access fault may not overwrite a data access fault."
-        ///  - A second fault of the same class since the last FSR read sets OW.
-        ///  - "If data fault status overwrites previous instruction fault status, the
-        ///    overwrite bit (OW) is cleared."
-        /// FAV is always set: the full address is latched for both classes.
-        /// </remarks>
-        // A SuperSPARC control space error: the CS bit and the address; the other fields are not
-        // described for it. AT is the supervisor data load or store it was: an alternate space
-        // instruction is privileged.
-        internal void RecordControlSpaceError(uint va, bool isStore, uint errorBits)
+        /// <param name="address">
+        /// The address of the access.
+        /// </param>
+        /// <param name="isStore">
+        /// Whether it was a store.
+        /// </param>
+        /// <param name="errorBits">
+        /// The CS bit.
+        /// </param>
+        internal void RecordControlSpaceError(uint address, bool isStore, uint errorBits)
         {
-            uint overwrite = _faultClass == FaultClassData ? FsrOverwrite : 0u;
-            AccessKind kind = isStore ? AccessKind.Write : AccessKind.Read;
-            FaultStatus = ((uint)AccessType(kind, AsiSupervisorData) << FsrAccessTypeShift) | errorBits | FsrFaultAddressValid | overwrite
-                        | (FaultStatus & FsrStoreBufferError);
-            FaultAddress = va;
-            _faultClass = FaultClassData;
-        }
-
-        private void RecordFault(int ft, int level, int accessType, uint va, bool isInstruction)
-        {
-            int faultClass = isInstruction ? FaultClassInstruction : FaultClassData;
-            if (faultClass == FaultClassInstruction && _faultClass == FaultClassData)
-            {
-                return;
-            }
-
-            // A pending bus error (only the SuperSPARC records one here) is not of the same class
-            // as a translation error: OW is then clear (Sun 800-4510-02, Table 4-10, page 102).
-            bool pendingBusError = ((FaultStatus >> FsrFaultTypeShift) & 7) == FtAccessBus;
-            uint overwrite = _faultClass == faultClass && !pendingBusError ? FsrOverwrite : 0u;
-            FaultStatus = ((uint)level << FsrLevelShift)
-                        | ((uint)accessType << FsrAccessTypeShift)
-                        | ((uint)ft << FsrFaultTypeShift)
-                        | FsrFaultAddressValid
-                        | overwrite
-                        | (FaultStatus & FsrStoreBufferError);
-            FaultAddress = va;
-            _faultClass = faultClass;
+            int access = AccessSupervisor | (isStore ? AccessStore : 0);
+            Record(errorBits | StatusOf(0, access, FaultNone), ClassData, address, isFetch: false);
         }
 
         /// <summary>
-        /// Notes a failed buffered store of the SuperSPARC in the FSR.
+        /// Notes a store of the SuperSPARC that failed on its way out of the store buffer (Viking pages 100 and 101).
         /// </summary>
         /// <param name="errorBits">
-        /// The kind of bus error, kept only when no other fault is waiting to be read.
+        /// The bits that name the error. They go in only when the register holds no other fault, whose own bits they would
+        /// mix with.
         /// </param>
         /// <remarks>
-        /// The FAR and FAV stay: the processor has only the physical address of such a store.
+        /// The fault address stays: the buffer holds physical addresses.
         /// </remarks>
         internal void RecordStoreBufferError(uint errorBits)
         {
-            FaultStatus |= FsrStoreBufferError | (FaultStatus == 0 ? errorBits : 0u);
+            FaultStatus |= FsrStoreBufferError | (ClassOfHeldFault() == ClassNone ? errorBits : 0);
         }
 
         /// <summary>
-        /// Stores a value in the FSR, for the SuperSPARC's read/write address of it.
+        /// Stores a value in the Fault Status Register, as the SuperSPARC's second address of it allows (Viking page 101).
         /// </summary>
         /// <param name="value">
-        /// The value, as the register shows it.
+        /// The value.
         /// </param>
         internal void SetFaultStatus(uint value)
         {
             FaultStatus = value;
-            uint accessType = (value >> FsrAccessTypeShift) & 7;
-            bool isInstruction = accessType == 2 || accessType == 3;
-            bool holdsFault = (value & ~FsrStoreBufferError) != 0;
-            _faultClass = !holdsFault ? FaultClassNone : isInstruction ? FaultClassInstruction : FaultClassData;
+            _heldFaultIsNoFetch = false;
+        }
+
+        // The accesses each ACC allows. Page 248 gives the rights of user and supervisor; the FT table of page 257 adds
+        // that a load from instruction space needs the right to execute, and a store there those to write and to execute.
+        private static byte[] BuildAllowedAccesses()
+        {
+            const int R = 1;
+            const int W = 2;
+            const int X = 4;
+            ReadOnlySpan<int> user = stackalloc int[] { R, R | W, R | X, R | W | X, X, R, 0, 0 };
+            ReadOnlySpan<int> supervisor = stackalloc int[] { R, R | W, R | X, R | W | X, X, R | W, R | X, R | W | X };
+            byte[] allowed = new byte[8];
+            for (int acc = 0; acc < allowed.Length; acc++)
+            {
+                for (int access = 0; access < 8; access++)
+                {
+                    bool instructionSpace = (access & AccessInstructionSpace) != 0;
+                    int needed = (access & AccessStore) == 0
+                        ? (instructionSpace ? X : R)
+                        : (instructionSpace ? W | X : W);
+                    int rights = (access & AccessSupervisor) != 0 ? supervisor[acc] : user[acc];
+                    if ((rights & needed) == needed)
+                    {
+                        allowed[acc] |= (byte)(1 << access);
+                    }
+                }
+            }
+            return allowed;
+        }
+
+        // FT of a valid entry (V8 page 257): none, privilege violation for a user on a supervisor page, else protection.
+        private static int CheckAccess(uint pte, int access)
+        {
+            int acc = (int)(pte >> PteAccessShift) & 7;
+            if (((s_allowedByAccess[acc] >> access) & 1) != 0)
+            {
+                return FaultNone;
+            }
+            return acc >= FirstSupervisorAccess && (access & AccessSupervisor) == 0 ? FaultPrivilege : FaultProtection;
+        }
+
+        // AT (V8 page 257). ASI 8 and 9 are instruction space, 0xA and 0xB data space; the odd ones are the supervisor's
+        // (Table I-1, page 263).
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private static int AccessType(AccessKind kind, int asi)
+        {
+            int access = asi & AccessSupervisor;
+            if (kind == AccessKind.InstructionFetch || (asi & ~1) == AsiUserInstruction)
+            {
+                access |= AccessInstructionSpace;
+            }
+            if (kind == AccessKind.Write)
+            {
+                access |= AccessStore;
+            }
+            return access;
+        }
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private static uint StatusOf(int level, int access, int faultType)
+        {
+            return ((uint)level << FaultLevelShift) | ((uint)access << FaultAccessShift) | ((uint)faultType << FaultTypeShift);
+        }
+
+        // The physical address an entry gives (V8 page 249): the PPN or-ed with the address bits below what the entry maps.
+        private static ulong PhysicalAddress(uint pte, int level, uint virtualAddr)
+        {
+            return ((ulong)(pte & PtePageNumber) << 4) | (virtualAddr & s_offsetMaskByLevel[level]);
+        }
+
+        // The word of a table that a pointer leads to. Bits 31:2 of the pointer are PA[35:6], and the index gives the
+        // bits below. A table lies on a multiple of its size (V8 pages 247 and 254), so no bit comes from both. The
+        // SuperSPARC allows a context table smaller than all its contexts need, and ors the bits (Viking page 98).
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private static ulong EntryAddress(uint pointer, uint index)
+        {
+            return ((ulong)(pointer & ~EntryTypeMask) << 4) | ((ulong)index << 2);
+        }
+
+        // The index into the table of a level (V8 Figure H-4, page 243).
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private static uint IndexOf(uint virtualAddr, int level)
+        {
+            return level switch
+            {
+                1 => virtualAddr >> 24,
+                2 => (virtualAddr >> 18) & 0x3F,
+                _ => (virtualAddr >> 12) & 0x3F,
+            };
+        }
+
+        private static TranslationFault Report(int faultType)
+        {
+            return faultType switch
+            {
+                FaultPrivilege => TranslationFault.SupervisorViolation,
+                FaultProtection => TranslationFault.ProtectionError,
+                _ => TranslationFault.PageFault,
+            };
+        }
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private ref KeptTranslation PlaceOf(uint virtualAddr)
+        {
+            return ref Unsafe.Add(ref MemoryMarshal.GetArrayDataReference(_kept), (nint)((virtualAddr >> 12) & (KeptCount - 1)));
+        }
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private bool Holds(in KeptTranslation kept, uint virtualAddr, int access)
+        {
+            return kept.Tag == (virtualAddr | PageOffsetMask)
+                && kept.Context == ContextNumber
+                && ((kept.Rights >> access) & 1) != 0;
+        }
+
+        // An access no place here answers: the SuperSPARC's TLB when there is one, then the tables (V8 pages 246 and 259).
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private bool LookUp(
+            uint virtualAddr, AccessKind kind, int access,
+            out uint physicalAddr, out int space, out bool cacheable, out TranslationFault fault)
+        {
+            _tlbMisses++;
+            bool store = (access & AccessStore) != 0;
+            SuperSparcTlb? tlb = DescriptorCache;
+            uint pte;
+            int level;
+            int faultType;
+            if (tlb != null)
+            {
+                int found = tlb.Find(virtualAddr, ContextNumber);
+                if (found >= 0)
+                {
+                    // The cached form has the level where memory has ET (Viking page 108).
+                    pte = tlb.CachedPte(found);
+                    level = (int)(pte & EntryTypeMask);
+                    faultType = CheckAccess(pte, access);
+                    if (faultType != FaultNone)
+                    {
+                        return Refuse(virtualAddr, kind, access, level, faultType, out physicalAddr, out space, out cacheable, out fault);
+                    }
+                    if (!store || (pte & PteModified) != 0)
+                    {
+                        return Grant(virtualAddr, pte, level, keep: true, out physicalAddr, out space, out cacheable, out fault);
+                    }
+                    // The first store: M has to be set in memory too, so the entry is read again.
+                }
+            }
+
+            pte = Walk(virtualAddr, out level, out uint address);
+            uint entryType = pte & EntryTypeMask;
+            if (entryType == EntryPte)
+            {
+                faultType = CheckAccess(pte, access);
+            }
+            else
+            {
+                // V8 page 257: a PTD comes here only from a level-3 table, and that or ET 3 is a translation error.
+                faultType = entryType == EntryInvalid ? FaultInvalidAddress : FaultTranslation;
+            }
+            if (faultType != FaultNone)
+            {
+                return Refuse(virtualAddr, kind, access, level, faultType, out physicalAddr, out space, out cacheable, out fault);
+            }
+
+            // V8 page 259: only "a successful translation" sets R, and M for a write, before the access is made.
+            uint marked = pte | PteReferenced | (store ? PteModified : 0);
+            if (marked != pte)
+            {
+                WriteEntry(address, marked);
+            }
+            bool keep = true;
+            if (tlb != null)
+            {
+                tlb.Fill(virtualAddr, ContextNumber, marked, level);
+                // With all 64 entries locked the PTE is not stored (Viking page 89). Then nothing is held here either.
+                keep = tlb.Find(virtualAddr, ContextNumber) >= 0;
+            }
+            return Grant(virtualAddr, marked, level, keep, out physicalAddr, out space, out cacheable, out fault);
+        }
+
+        private bool Grant(
+            uint virtualAddr, uint pte, int level, bool keep,
+            out uint physicalAddr, out int space, out bool cacheable, out TranslationFault fault)
+        {
+            ulong physical = PhysicalAddress(pte, level, virtualAddr);
+            physicalAddr = (uint)physical;
+            space = (int)(physical >> 32);
+            cacheable = (pte & PteCacheable) != 0;
+            fault = TranslationFault.None;
+            if (keep && _tlbEnabled)
+            {
+                Keep(virtualAddr, pte, physicalAddr, space);
+            }
+            return true;
+        }
+
+        private bool Refuse(
+            uint virtualAddr, AccessKind kind, int access, int level, int faultType,
+            out uint physicalAddr, out int space, out bool cacheable, out TranslationFault fault)
+        {
+            physicalAddr = 0;
+            space = 0;
+            cacheable = false;
+            fault = Report(faultType);
+            bool isFetch = kind == AccessKind.InstructionFetch;
+            int faultClass = faultType == FaultTranslation ? ClassTranslation : isFetch ? ClassInstruction : ClassData;
+            Record(StatusOf(level, access, faultType), faultClass, virtualAddr, isFetch);
+            return false;
+        }
+
+        // Holds the translation of one 4 KB page, also when the entry maps more.
+        private void Keep(uint virtualAddr, uint pte, uint physicalAddr, int space)
+        {
+            uint allowed = s_allowedByAccess[(int)(pte >> PteAccessShift) & 7];
+            // A store has to come to the tables while M is clear. On the SuperSPARC each store goes to its TLB.
+            if (DescriptorCache != null || (pte & PteModified) == 0)
+            {
+                allowed &= ~RightsOfStores;
+            }
+            uint cacheable = (pte & PteCacheable) != 0 ? RightsCacheable : 0;
+            KeptTranslation now;
+            now.Tag = virtualAddr | PageOffsetMask;
+            now.Context = ContextNumber;
+            now.Frame = physicalAddr & ~PageOffsetMask;
+            now.Rights = allowed | cacheable | ((uint)space << RightsSpaceShift);
+
+            ref KeptTranslation place = ref PlaceOf(virtualAddr);
+            if (RememberedLines != null && place.Tag != 0
+                && (place.Tag != now.Tag || place.Context != now.Context || place.Frame != now.Frame || place.Rights != now.Rights))
+            {
+                // What the caches remember rests on the translation that leaves this place.
+                RememberedLines.ForgetLinesOfPage(place.Tag >> 12);
+            }
+            place = now;
+            _anyKept = true;
+        }
+
+        // The walk for an access (V8 page 246).
+        private uint Walk(uint virtualAddr, out int level, out uint address)
+        {
+            Func<uint, uint> read = Reader();
+            SuperSparcTlb? tlb = DescriptorCache;
+            uint pointer = ContextTablePointer;
+            uint index = ContextNumber;
+            level = 0;
+            while (true)
+            {
+                address = BusAddress(EntryAddress(pointer, index), virtualAddr);
+                if (tlb == null && _tlbEnabled)
+                {
+                    _tablePages.Add(address);
+                }
+                uint entry = read(address);
+                if ((entry & EntryTypeMask) != EntryPtd || level == PageLevel)
+                {
+                    return entry;
+                }
+                if (tlb != null)
+                {
+                    // The pointers the SuperSPARC keeps beside its entries (Viking page 89).
+                    if (level == 0)
+                    {
+                        tlb.KeepRootPointer(entry);
+                    }
+                    else if (level == 2)
+                    {
+                        tlb.KeepLevel2Pointer(virtualAddr, entry);
+                    }
+                }
+                pointer = entry;
+                level++;
+                index = IndexOf(virtualAddr, level);
+            }
+        }
+
+        // The way down the tables with no trace: the word at the level asked for, or the first one above it that is no PTD.
+        private uint Descend(Func<uint, uint> read, uint virtualAddr, uint context, int wanted, out int level, out ulong address)
+        {
+            uint pointer = ContextTablePointer;
+            uint index = context;
+            level = 0;
+            while (true)
+            {
+                address = EntryAddress(pointer, index);
+                uint entry = read(BusAddress(address, virtualAddr));
+                if ((entry & EntryTypeMask) != EntryPtd || level == wanted)
+                {
+                    return entry;
+                }
+                pointer = entry;
+                level++;
+                index = IndexOf(virtualAddr, level);
+            }
+        }
+
+        // A translation for the debugger.
+        private bool Look(
+            uint virtualAddr, AccessKind kind, int asi, uint context,
+            out uint physicalAddr, out int space, out uint pte, out TranslationFault fault)
+        {
+            physicalAddr = virtualAddr;
+            space = 0;
+            pte = 0;
+            fault = TranslationFault.None;
+            if (!IsEnabled)
+            {
+                return true;
+            }
+            physicalAddr = 0;
+            int level;
+            try
+            {
+                pte = Descend(PhysicalPeekUInt32 ?? Reader(), virtualAddr, context, PageLevel, out level, out _);
+            }
+            catch (TableOutOfReachException)
+            {
+                fault = TranslationFault.BusError;
+                return false;
+            }
+            uint entryType = pte & EntryTypeMask;
+            int faultType = entryType == EntryPte ? CheckAccess(pte, AccessType(kind, asi))
+                : entryType == EntryInvalid ? FaultInvalidAddress : FaultTranslation;
+            if (faultType != FaultNone)
+            {
+                fault = Report(faultType);
+                return false;
+            }
+            ulong physical = PhysicalAddress(pte, level, virtualAddr);
+            physicalAddr = (uint)physical;
+            space = (int)(physical >> 32);
+            return true;
+        }
+
+        private Func<uint, uint> Reader()
+        {
+            return PhysicalReadUInt32 ?? throw new InvalidOperationException("The reference MMU has no way to read its page tables: PhysicalReadUInt32 is not set.");
+        }
+
+        private static uint BusAddress(ulong address, uint virtualAddr)
+        {
+            return address <= uint.MaxValue ? (uint)address : throw new TableOutOfReachException(address, virtualAddr);
+        }
+
+        private void WriteEntry(uint address, uint entry)
+        {
+            Action<uint, uint> write = PhysicalWriteUInt32
+                ?? throw new InvalidOperationException("The reference MMU has no way to set R and M in its page tables: PhysicalWriteUInt32 is not set.");
+            _suppressSnoop++;
+            try
+            {
+                write(address, entry);
+            }
+            finally
+            {
+                _suppressSnoop--;
+            }
+        }
+
+        // Ends the translations of one context.
+        private void ForgetContext(uint context)
+        {
+            for (int i = 0; i < KeptCount; i++)
+            {
+                if (_kept[i].Tag != 0 && _kept[i].Context == context)
+                {
+                    _kept[i] = default;
+                }
+            }
+        }
+
+        // Ends the translations an address flush can mean: of a page, or of a segment or region that begins at the address.
+        // The context is not compared, which removes more than a precise flush and never less.
+        private void ForgetAddress(uint virtualAddr)
+        {
+            uint first = virtualAddr & ~PageOffsetMask;
+            uint covered = (first & s_offsetMaskByLevel[1]) == 0 ? s_offsetMaskByLevel[1]
+                : (first & s_offsetMaskByLevel[2]) == 0 ? s_offsetMaskByLevel[2] : PageOffsetMask;
+            if (covered == PageOffsetMask)
+            {
+                ForgetTranslationOfPage(first >> 12);
+                return;
+            }
+            for (int i = 0; i < KeptCount; i++)
+            {
+                if (_kept[i].Tag != 0 && ((_kept[i].Tag ^ first) & ~covered) == 0)
+                {
+                    _kept[i] = default;
+                }
+            }
+        }
+
+        private uint RegisterValue(uint register)
+        {
+            return register switch
+            {
+                RegisterControl => ControlRegister,
+                RegisterContextTablePointer => ContextTablePointer,
+                RegisterContext => ContextNumber,
+                RegisterFaultStatus => FaultStatus,
+                RegisterFaultAddress => FaultAddress,
+                _ => 0u,
+            };
+        }
+
+        // Puts a fault in the fault registers, or leaves the one that is there (V8 pages 256 and 258; the same rules as a
+        // table: Viking Table 4-10, page 102):
+        //  - an instruction access fault never replaces a data access fault, and neither replaces a translation fault;
+        //  - a fault of the class that is held replaces it and sets OW;
+        //  - a fault of a higher class replaces it and leaves OW clear.
+        // V8 names the highest class after errors on the bus during a walk; the SuperSPARC puts every translation error in it
+        // (pages 101, 102 and 104), and so does this MMU: Table H-8 of V8 puts them first as well.
+        private void Record(uint status, int faultClass, uint virtualAddr, bool isFetch)
+        {
+            if (NoFault)
+            {
+                FaultsWhileNoFault++;
+            }
+            int held = ClassOfHeldFault();
+            if (faultClass < held)
+            {
+                return;
+            }
+            // SB "will not be overwritten by the occurence of any other exceptions" (Viking page 101).
+            status |= FaultStatus & FsrStoreBufferError;
+            if (faultClass == held)
+            {
+                status |= FaultOverwrite;
+            }
+            // V8 page 258: the address "need not be valid for instruction faults". The SuperSPARC "will never place
+            // instruction fault addresses in the FAR" (Viking page 105), and FAV is then clear (page 104).
+            if (!isFetch || DescriptorCache == null)
+            {
+                status |= FaultAddressValid;
+                FaultAddress = virtualAddr;
+            }
+            FaultStatus = status;
+            _heldFaultIsNoFetch = !isFetch;
+        }
+
+        private int ClassOfHeldFault()
+        {
+            uint status = FaultStatus;
+            int faultType = (int)(status >> FaultTypeShift) & 7;
+            if (faultType == FaultNone && (status & FsrControlSpaceError) == 0)
+            {
+                return ClassNone;
+            }
+            if (faultType == FaultTranslation)
+            {
+                return ClassTranslation;
+            }
+            int access = (int)(status >> FaultAccessShift) & 7;
+            bool fetch = (access & (AccessStore | AccessInstructionSpace)) == AccessInstructionSpace && !_heldFaultIsNoFetch;
+            return fetch ? ClassInstruction : ClassData;
+        }
+
+        // The translation of one 4 KB page.
+        private struct KeptTranslation
+        {
+            // VA[31:12] with all lower bits set; 0 in an empty place.
+            public uint Tag;
+            public uint Context;
+            // PA[31:12].
+            public uint Frame;
+            public uint Rights;
+        }
+
+        // The physical pages that words of the tables were read from since the last Clear.
+        private sealed class TablePages
+        {
+            private const int ListLength = 1024;
+
+            // One bit for each 4 KB page of the first 4 GB.
+            private readonly uint[] _bits = new uint[1 << 15];
+            private readonly uint[] _pages = new uint[ListLength];
+            private int _count;
+
+            [MethodImpl(MethodImplOptions.AggressiveInlining)]
+            public bool Has(uint address)
+            {
+                return ((_bits[address >> 17] >> (int)((address >> 12) & 31)) & 1) != 0;
+            }
+
+            public void Add(uint address)
+            {
+                if (Has(address))
+                {
+                    return;
+                }
+                _bits[address >> 17] |= 1u << (int)((address >> 12) & 31);
+                if (_count < ListLength)
+                {
+                    _pages[_count] = address >> 12;
+                }
+                _count++;
+            }
+
+            public void Clear()
+            {
+                if (_count > ListLength)
+                {
+                    Array.Clear(_bits, 0, _bits.Length);
+                }
+                else
+                {
+                    for (int i = 0; i < _count; i++)
+                    {
+                        _bits[_pages[i] >> 5] = 0;
+                    }
+                }
+                _count = 0;
+            }
+        }
+
+        // A table pointer leads above the first 4 GB.
+        private sealed class TableOutOfReachException : NotSupportedException
+        {
+            public TableOutOfReachException(ulong address, uint virtualAddr)
+                : base($"SPARC Reference MMU: the page tables for address 0x{virtualAddr:X8} lead to physical address 0x{address:X9}. Tables above the first 4 GB are not built (V8 Figure H-7, page 247).")
+            {
+            }
         }
     }
 }

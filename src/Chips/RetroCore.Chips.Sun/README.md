@@ -40,12 +40,12 @@ wrappers that bolt those generic chips onto a Sun bus.
 |----------------------|------------------------------------------------------|
 | `SunEspBoard`        | NCR 53C90 + DMA gate; block-device controller `scsi0` (`IStorageCallbackReceiver`). |
 | `SunLance`           | AMD Am7990 + Sun DMA wrapper.                        |
-| `SunOBIE`            | OBIO Ethernet for older Suns (Multibus).             |
+| `SunOBIE`            | On-board Ethernet of the Sun-3: one register and an Intel 82586. |
 | `EthernetE3C400`     | 3Com E3C400 Multibus Ethernet (Sun-2).               |
 | `Sun2SCSI*`          | Sun-2 Multibus SCSI controller + board.              |
 | `Sun3SIBoard`        | Sun-3 SI (SCSI interface) board.                     |
 | `SunKeyboardMapper`  | Host PC keyboard → Sun Type-4 / Type-5 scan codes.   |
-| `SunSerialMouse`     | Sun three-byte serial mouse.                         |
+| `SunSerialMouse`     | Sun optical mouse: Mouse Systems blocks of five bytes. |
 
 ### Display
 
@@ -98,7 +98,7 @@ using RetroCore.Chips.Sun;
 
 MIT License — see [LICENSE](LICENSE).
 
-Parts of this package come from [QEMU](https://gitlab.com/qemu-project/qemu), each under its own licence: see
+Parts of this package come from [QEMU](https://gitlab.com/qemu-project/qemu) and [NetBSD](https://github.com/NetBSD/src), each under its own licence: see
 `THIRD-PARTY-NOTICES.txt`.
 
 <!-- END nuget-template-sections -->

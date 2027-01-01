@@ -6,7 +6,7 @@
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <PackageTags>emulation;chip;sun;sun-3;sun-4;sun-4c;sun-4m;sparc;retro</PackageTags>
     <!-- The parts that come from others are listed in THIRD-PARTY-NOTICES.txt. -->
-    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <PackageLicenseExpression>MIT AND BSD-2-Clause</PackageLicenseExpression>
   </PropertyGroup>
   <ItemGroup>
     <None Include="..\README.md" Pack="true" PackagePath="\" />

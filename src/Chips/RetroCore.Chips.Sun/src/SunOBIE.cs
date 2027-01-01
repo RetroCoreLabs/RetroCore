@@ -4,7 +4,14 @@
 // RetroCore Labs — https://github.com/RetroCoreLabs
 // RetroCore -- Emulating yesterday's technology with today's code
 //
+// References:
+//   Sun-3 Architecture Manual, Revision 2.0 Preliminary, May 1985, section 5.14 "Ethernet Interface"
+//   Sun-2 Architecture Manual, December 1983, section 6.13 "Ethernet Interface": the same register, with its reset
+//   Engineering Manual for the Sun 2/50, October 1984, sections 3.11.7 and 3.13
+//   Intel 82586 Reference Manual, 210891-002, section 5.2: the pins CA and RESET
+//
 
+using System;
 using RetroCore.Abstractions.Chips;
 using RetroCore.Chips.Base;
 using RetroCore.Chips.Intel;
@@ -12,94 +19,71 @@ using RetroCore.Chips.Intel;
 namespace RetroCore.Chips.Sun.Ethernet
 {
     /// <summary>
-    /// Raised when the Sun OBIE board's host IRQ output line changes state.
+    /// The interrupt line of the Ethernet interface to the processor.
     /// </summary>
-    /// <param name="asserted">New host IRQ pin state — true = asserted, false = released.</param>
+    /// <param name="asserted">
+    /// True when the interface asks for an interrupt.
+    /// </param>
     public delegate void SunOBIEInterruptChanged(bool asserted);
 
     /// <summary>
-    /// Sun Onboard Intel Ethernet (OBIE) board — wraps the Intel 82586 chip.
+    /// The Ethernet interface on the Sun processor board: an Intel 82586 and one register of eight bits for its pins.
     /// </summary>
     /// <remarks>
-    /// Single 16-bit CSR register at the mapped address. The i82586 does all DMA directly
-    /// to system memory (24-bit addresses). The OBIE provides RESET, CA (Channel Attention)
-    /// and interrupt gating.
-    ///
-    /// CSR bits (16-bit big-endian):
-    ///
-    /// Bit 15 NORESET — 0 = hold chip in reset, 1 = normal (inverted to RESET signal).
-    /// Bit 14 NOLOOP  — 0 = loopback, 1 = normal (inverted to LOOP signal).
-    /// Bit 13 CA      — Channel Attention pulse to the i82586 (auto-clears).
-    /// Bit 12 IE      — Interrupt Enable.
-    /// Bit 9  BUSERR  — Bus error (read-only).
-    /// Bit 8  INTR    — Interrupt pending from the i82586 (read-only).
-    ///
-    /// Sun-3 Carrera: OBIO 0x0C0000, IPL 3.
-    /// Sun-2 Multibus: MBMEM 0x88000, IPL 3.
-    ///
+    /// The 82586 is a bus master with 24 address bits. The board puts them in the top 16 MB of the supervisor data
+    /// space and swaps the two bytes of each word, so bytes keep their order in memory. That wiring belongs to the one
+    /// who sets <see cref="Intel82586.DmaRead"/> and <see cref="Intel82586.DmaWrite"/> of <see cref="Chip"/>, and who
+    /// tells <see cref="SignalBusError"/> when such an access fails.
     /// </remarks>
-    [Chip(0,
-        Name = "Sun OBIE Board",
-        Description = "Sun Onboard Intel Ethernet (OBIE) — single 16-bit CSR wrapping the Intel 82586 with RESET / CA / IE gating",
-        Manufacturer = "Sun Microsystems",
-        PartNumber = "OBIE",
-        Year = 1985)]
+    [Chip(0, Description = "Sun Onboard Intel Ethernet (OBIE) - single 16-bit CSR wrapping the Intel 82586 with RESET / CA / IE gating",
+        Manufacturer = "Sun Microsystems", PartNumber = "OBIE", Name = "Sun OBIE Board", Year = 1985)]
     [ChipRegisterMap(typeof(SunOBIERegister), RegisterWidthBytes = 2, ByteOrder = RegisterByteOrder.BigEndian)]
-    public class SunOBIE : ChipBase, IMemoryDevice
+    public sealed class SunOBIE : ChipBase, IMemoryDevice
     {
-        // ── CSR bits ──
-        const ushort CSR_NORESET = 0x8000;
-        const ushort CSR_NOLOOP = 0x4000;
-        const ushort CSR_CA = 0x2000;
-        const ushort CSR_IE = 0x1000;
-        const ushort CSR_BUSERR = 0x0200;
-        const ushort CSR_INTR = 0x0100;
-        const ushort CSR_RO_MASK = 0x0F00; // read-only bits
+        private const int RegisterBytes = 2;
 
-        // ── State ──
-        readonly Intel82586 _chip;
-        ushort _csr;
-        bool _irqState;
-        bool _chipIntr; // i82586 interrupt state
+        // INT, ERR and the two unused bits are read only.
+        private const SunOBIEControlBits WritableBits = SunOBIEControlBits.NoReset | SunOBIEControlBits.NoLoopback
+            | SunOBIEControlBits.ChannelAttention | SunOBIEControlBits.InterruptEnable;
 
-        // Address mapping for IMemoryDevice surface
-        uint _startAddress;
-        uint _endAddress;
-        ushort _memoryType;
-
-        /// <summary>Raised when the board's host-side IRQ output changes state.</summary>
-        public event SunOBIEInterruptChanged? OnInterrupt;
+        private uint _startAddress;
+        private uint _endAddress;
+        private SunOBIEControlBits _control;
+        private bool _chipInterrupt;
+        private bool _error;
+        private bool _interruptLine;
 
         /// <summary>
-        /// Construct a Sun OBIE board at the supplied bus address.
+        /// Builds the interface as it is after a reset, with the 82586 held in reset.
         /// </summary>
         /// <param name="startAddress">
-        /// First address of the OBIE CSR window (typically <c>0x0C0000</c> on Sun-3 Carrera OBIO
-        /// or <c>0x88000</c> on Sun-2 Multibus MBMEM). Defaults to <c>0</c> for tests.
+        /// The address of the register.
         /// </param>
         /// <param name="length">
-        /// Length of the CSR window in bytes — typically <c>2</c> (one 16-bit register).
+        /// The number of addresses it answers at.
         /// </param>
         /// <param name="name">
-        /// Human-readable instance label (for example <c>"obie"</c>).
+        /// The name of this interface.
         /// </param>
-        public SunOBIE(uint startAddress = 0, uint length = 2, string name = "Sun OBIE")
+        public SunOBIE(uint startAddress = 0, uint length = RegisterBytes, string name = "Sun OBIE")
         {
-            Name = name;
             _startAddress = startAddress;
             _endAddress = startAddress + length - 1;
-
-            _chip = new Intel82586();
-            _chip.OnInterrupt += Chip_OnInterrupt;
-            _csr = CSR_NOLOOP; // after reset: only NOLOOP preserved
+            Name = name;
+            Chip = new Intel82586(name: name + " 82586");
+            Chip.OnInterrupt += OnChipInterrupt;
+            Reset();
         }
 
         /// <summary>
-        /// The underlying Intel 82586 chip — exposed for DMA wiring
-        /// (<see cref="Intel82586.DmaRead"/> / <see cref="Intel82586.DmaWrite"/>)
-        /// and for testing.
+        /// The interrupt line to the processor changes.
         /// </summary>
-        public Intel82586 Chip => _chip;
+        public event SunOBIEInterruptChanged? OnInterrupt;
+
+        /// <summary>
+        /// The Ethernet chip.
+        /// </summary>
+        public Intel82586 Chip { get; }
 
         /// <inheritdoc/>
         public uint StartAddress => _startAddress;
@@ -111,14 +95,28 @@ namespace RetroCore.Chips.Sun.Ethernet
         public uint Size => _endAddress - _startAddress + 1;
 
         /// <inheritdoc/>
-        public ushort MemoryType { get => _memoryType; set => _memoryType = value; }
+        public ushort MemoryType { get; set; }
 
         /// <summary>
-        /// Reassign the board's CSR window after construction. Mirrors the equivalent helper
-        /// on the Sun LANCE and Sun-3 SI boards.
+        /// Every reset of the board clears the register, and that holds the 82586 in reset.
         /// </summary>
-        /// <param name="startAddress">First address (inclusive).</param>
-        /// <param name="endAddress">Last address (inclusive).</param>
+        public override void Reset() => SetControl(0);
+
+        /// <inheritdoc/>
+        public override void Tick()
+        {
+            if (IsEnabled) Chip.Tick();
+        }
+
+        /// <summary>
+        /// Moves the register to other addresses.
+        /// </summary>
+        /// <param name="startAddress">
+        /// The first address.
+        /// </param>
+        /// <param name="endAddress">
+        /// The last address.
+        /// </param>
         public void SetAddressRange(uint startAddress, uint endAddress)
         {
             _startAddress = startAddress;
@@ -126,63 +124,51 @@ namespace RetroCore.Chips.Sun.Ethernet
             OnAddressesChanged();
         }
 
+        /// <summary>
+        /// A memory access of the 82586 ended in a bus error.
+        /// </summary>
+        /// <remarks>
+        /// The error stays, and the 82586 gets no more bus cycles, until the program resets the 82586.
+        /// </remarks>
+        public void SignalBusError()
+        {
+            // The reset holds the error flip-flop cleared (Sun 2/50 manual, 3.13.3).
+            if ((_control & SunOBIEControlBits.NoReset) == 0) return;
+            SetError(true);
+            UpdateInterrupt();
+        }
+
         /// <inheritdoc/>
         public bool IsMappedAddress(uint address) => address >= _startAddress && address <= _endAddress;
 
         /// <summary>
-        /// Read a byte from the OBIE CSR register space.
+        /// Reads the register.
         /// </summary>
-        /// <remarks>
-        /// Sun bus is big-endian: even offset returns the CSR MSB, odd offset returns the LSB.
-        /// </remarks>
-        /// <param name="address">Physical address being read.</param>
-        /// <returns>The byte at <paramref name="address"/>, or <c>0xFF</c> outside the CSR.</returns>
+        /// <param name="address">
+        /// The address. The register is a byte at the first one; the manual has nothing at the second, which reads 0.
+        /// </param>
+        /// <returns>
+        /// The byte, or FFH away from the register.
+        /// </returns>
         public byte Read(uint address)
         {
             uint offset = address - _startAddress;
-            if (offset == 0) return (byte)(_csr >> 8);
-            if (offset == 1) return (byte)(_csr & 0xFF);
-            return 0xFF;
+            if (offset >= RegisterBytes) return 0xFF;
+            return offset == 0 ? (byte)((int)Status >> 8) : (byte)0;
         }
 
         /// <summary>
-        /// Write a byte to the OBIE CSR register space.
+        /// Writes the register.
         /// </summary>
-        /// <param name="address">Physical address being written.</param>
-        /// <param name="value">Byte value to write.</param>
+        /// <param name="address">
+        /// The address. Only the first one has something to write.
+        /// </param>
+        /// <param name="value">
+        /// The byte.
+        /// </param>
         public void Write(uint address, byte value)
         {
-            uint offset = address - _startAddress;
-            ushort oldCsr = _csr;
-            ushort newCsr;
-
-            if (offset == 0)
-                newCsr = (ushort)((value << 8) | (_csr & 0xFF));
-            else if (offset == 1)
-                newCsr = (ushort)((_csr & 0xFF00) | value);
-            else
-                return;
-
-            // Read-only bits preserved from old value
-            _csr = (ushort)((newCsr & ~CSR_RO_MASK) | (oldCsr & CSR_RO_MASK));
-
-            // NORESET signal (inverted): bit set = chip NOT in reset
-            bool wasReset = (oldCsr & CSR_NORESET) == 0;
-            bool isReset = (_csr & CSR_NORESET) == 0;
-            if (isReset && !wasReset)
-                _chip.SignalReset(true);
-            else if (!isReset && wasReset)
-                _chip.SignalReset(false);
-
-            // CA pulse: if CA bit transitions to set
-            if ((_csr & CSR_CA) != 0 && (oldCsr & CSR_CA) == 0)
-            {
-                _chip.SignalCA();
-                // CA is a pulse — clear it after processing
-                _csr &= unchecked((ushort)~CSR_CA);
-            }
-
-            EvaluateInterrupt();
+            if (address == _startAddress) SetControl((SunOBIEControlBits)(value << 8) & WritableBits);
         }
 
         /// <inheritdoc/>
@@ -191,96 +177,43 @@ namespace RetroCore.Chips.Sun.Ethernet
         /// <inheritdoc/>
         public void WriteByte(uint address, byte value) => Write(address, value);
 
-        /// <inheritdoc/>
-        public override void Reset()
+        // INT is the interrupt of the 82586 or ERR, and does not look at INTEN.
+        private SunOBIEControlBits Status => _control
+            | (_chipInterrupt || _error ? SunOBIEControlBits.Interrupt : 0)
+            | (_error ? SunOBIEControlBits.Error : 0);
+
+        private void SetControl(SunOBIEControlBits control)
         {
-            _csr = CSR_NOLOOP; // only NOLOOP preserved after reset
-            _chipIntr = false;
-            _irqState = false;
-            _chip.Reset();
-            OnInterrupt?.Invoke(false);
+            SunOBIEControlBits fallen = _control & ~control;
+            _control = control;
+            bool reset = (control & SunOBIEControlBits.NoReset) == 0;
+            if (reset) SetError(false);
+            Chip.SignalReset(reset);
+            Chip.FrontEndLoopback = (control & SunOBIEControlBits.NoLoopback) == 0;
+            // The bit is the CA pin, and the 82586 takes the edge from high to low.
+            if ((fallen & SunOBIEControlBits.ChannelAttention) != 0) Chip.SignalCA();
+            UpdateInterrupt();
         }
 
-        /// <inheritdoc/>
-        public override void Tick()
+        private void SetError(bool error)
         {
-            // i82586 is event-driven; no periodic work needed.
-            // The wrapper still respects IsEnabled in case future hardware variants
-            // gain a periodic poll (housekeeping, link-status sampling).
-            if (!IsEnabled) return;
+            _error = error;
+            Chip.BusInhibited = error;
         }
 
-        // ══════════════════════════════════════════════════════════════════
-        //  Intel82586 interrupt forwarding
-        // ══════════════════════════════════════════════════════════════════
-
-        void Chip_OnInterrupt(bool asserted)
+        private void OnChipInterrupt(bool asserted)
         {
-            _chipIntr = asserted;
-            if (asserted)
-                _csr |= CSR_INTR;
-            else
-                _csr &= unchecked((ushort)~CSR_INTR);
-            EvaluateInterrupt();
+            _chipInterrupt = asserted;
+            UpdateInterrupt();
         }
 
-        void EvaluateInterrupt()
+        private void UpdateInterrupt()
         {
-            bool asserted = (_csr & CSR_IE) != 0 && (_csr & CSR_INTR) != 0;
-            if (asserted != _irqState)
-            {
-                _irqState = asserted;
-                OnInterrupt?.Invoke(asserted);
-            }
+            bool line = (_control & SunOBIEControlBits.InterruptEnable) != 0
+                && (Status & SunOBIEControlBits.Interrupt) != 0;
+            if (line == _interruptLine) return;
+            _interruptLine = line;
+            OnInterrupt?.Invoke(line);
         }
     }
 }
-
-// ─────────────────────────────────────────────────────────────────────────
-// Known limitations / legacy preservation notes
-// ─────────────────────────────────────────────────────────────────────────
-//
-// 1. Inherits ChipBase + IMemoryDevice — the legacy base class
-//    IOMemoryBase from Emulated.HW.Memory has no NuGet equivalent and
-//    the new ChipBase + IMemoryDevice surface fully replaces its
-//    Read(uint) / Write(uint, byte) / Reset() / Clock(InterruptInfo) /
-//    InterruptAck() contract. The legacy InterruptAck override (which
-//    returned the cached IRQ state) is dropped — the new consumer
-//    pattern is for the host IRQ source to track its own acknowledge
-//    state. OnInterrupt is the only host-side signal.
-//
-// 2. Tick() is a no-op because the Intel 82586 is purely event-driven:
-//    SignalCA() processes one SCB command and ProcessCommandList runs
-//    to completion before returning. The legacy Clock(InterruptInfo)
-//    was likewise empty. We register the board with the scheduler only
-//    for future symmetry with other Sun boards — the underlying chip
-//    does no time-based work.
-//
-// 3. DMA wiring is unchanged. The host machine sets Chip.DmaRead /
-//    Chip.DmaWrite on the embedded Intel 82586; the wrapper does not
-//    interpose. This matches the legacy behaviour where the Sun-3
-//    machine wires i82586 callbacks directly through SunOBIE.Chip.
-//    No on-board DMA buffer to expose as a separate IMemoryDevice —
-//    the i82586 reads/writes system RAM directly via 24-bit addresses.
-//
-// 4. The CSR bits (CSR_NORESET, CSR_NOLOOP, CSR_CA, CSR_IE, CSR_BUSERR,
-//    CSR_INTR) and the read-only mask (CSR_RO_MASK = 0x0F00) are
-//    preserved verbatim from the legacy file. The bit assignments and
-//    the inverted-sense semantics of NORESET / NOLOOP come from the
-//    Sun OBIE board documentation. The CA pulse auto-clear behaviour is preserved as-is.
-//
-// 5. There is only ONE 16-bit CSR window. No secondary IMemoryDevice
-//    is needed (unlike Sun3SIBoard which has 34 bytes of mixed register
-//    surface or SunESPBoard which has a separate DMA gate array). The
-//    Intel82586's own minimal 2-byte command-strobe window
-//    (IMemoryDevice on the embedded chip) is intentionally NOT
-//    re-exposed — the OBIE is the canonical bridge for CA / RESET
-//    signalling and the chip's own window is internal scaffolding.
-//
-// 6. The Intel82586 ctor takes (startAddress, length, name) defaults;
-//    SunOBIE constructs the chip with parameterless defaults so the
-//    chip's IMemoryDevice window stays at 0 and only the OBIE's CSR
-//    window is mapped on the bus. Future work that wants the chip's
-//    minimal direct window mapped at a separate base address would
-//    add a property exposing it, in the same Path C style as
-//    SunESPBoard.DmaRegisters.
