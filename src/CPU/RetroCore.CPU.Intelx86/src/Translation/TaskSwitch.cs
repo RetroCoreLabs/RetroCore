@@ -11,23 +11,26 @@ using RetroCore.Common;
 namespace RetroCore.CPU.Intelx86.Translation
 {
     /// <summary>
-    /// Hardware task switching (Intel SDM
-    /// Vol 3A §7.3). A task switch is triggered by:
-    /// <list type="bullet">
-    ///   <item><description>Far CALL / far JMP through a TSS descriptor (type 0x9 available / 0xB busy).</description></item>
-    ///   <item><description>Far CALL / far JMP through a task gate descriptor (type 0x5) — gate's selector field names the target TSS.</description></item>
-    ///   <item><description>INT (or fault) delivered through an IDT task gate.</description></item>
-    ///   <item><description>IRET when <c>EFLAGS.NT = 1</c> (task return — read previous link from current TSS+0).</description></item>
-    /// </list>
-    /// The switch saves the entire architectural state to the
-    /// current TSS, then loads the new TSS contents into the CPU.
+    /// Hardware task switching (Intel SDM Vol 3A §7.3). The switch saves the whole state of the running task into
+    /// its TSS, then loads the state of the new task from the new TSS.
     /// </summary>
     /// <remarks>
     /// <para>
-    /// <b>Scope:</b> v1 supports 32-bit TSS descriptors only
-    /// (type 0x9 / 0xB). The 16-bit TSS form (type 0x1 / 0x3) was
-    /// only used by 80286-era OSes and pre-i386 BIOS POST flows; it
-    /// logs and refuses to switch.
+    /// A task switch is asked for in four ways:
+    /// </para>
+    /// <para>
+    ///  - Far CALL or far JMP to a TSS descriptor (32-bit: type 0x9 available, 0xB busy; 16-bit: type 0x1
+    ///    available, 0x3 busy).
+    ///  - Far CALL or far JMP through a task gate descriptor (type 0x5), whose selector field names the TSS.
+    ///  - INT n, an exception or an interrupt delivered through a task gate in the IDT.
+    ///  - IRET when EFLAGS.NT = 1: a return to the task named by the back link at offset 0 of the running task's
+    ///    TSS.
+    /// </para>
+    /// <para>
+    /// <b>The two TSS formats:</b> the 32-bit TSS of the 80386 (104 bytes, layout below) and the 16-bit TSS of the
+    /// 80286 (44 bytes; 80286 Programmer's Reference Manual, 1987, Figure 8-1) are both switched to and from, in
+    /// any mix: the state of the task that is left goes into its own TSS in that TSS's format. What a 16-bit TSS
+    /// does not hold is described at LoadStateFromTss16.
     /// </para>
     /// <para>
     /// <b>32-bit TSS layout</b> per Intel SDM Vol 3A §7.2.1 (104
@@ -547,7 +550,11 @@ namespace RetroCore.CPU.Intelx86.Translation
             WriteDword(ref cpu, tssBase + TssOffEax + 20, cpu.EBP);
             WriteDword(ref cpu, tssBase + TssOffEax + 24, cpu.ESI);
             WriteDword(ref cpu, tssBase + TssOffEax + 28, cpu.EDI);
-            WriteWord(ref cpu, tssBase + TssOffEs, callerCs == cpu.CS ? cpu.ES : cpu.ES);
+            // The segment registers of the running task as they are: "The processor registers are copied into the
+            // current TSS (the EAX, ECX, EDX, EBX, ESP, EBP, ESI, EDI, ES, CS, SS, DS, FS, GS, and EFLAGS
+            // registers)" (386 DX manual of 1990, section 7.5, step 3, page 7-9). Only CS comes from the caller,
+            // together with the EIP it belongs to.
+            WriteWord(ref cpu, tssBase + TssOffEs, cpu.ES);
             WriteWord(ref cpu, tssBase + TssOffCs, callerCs);
             WriteWord(ref cpu, tssBase + TssOffSs, cpu.SS);
             WriteWord(ref cpu, tssBase + TssOffDs, cpu.DS);
