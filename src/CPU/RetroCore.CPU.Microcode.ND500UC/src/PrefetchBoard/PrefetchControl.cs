@@ -225,9 +225,12 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
                 _regs.ClockProgramCounter(next);
             }
 
-            if (ReadOperationCode(next, csAddress))
+            // The prefetch reads the operation code and goes straight on with the operands. Each byte is read once.
+            BeginInstruction(next, csAddress);
+            bool taken = Board.Take(next);
+            if (TakeOperationCode((uint)Board.CodeBytes, Board.CodeIsRead))
             {
-                TakeInstruction();
+                FinishTake(taken);
             }
         }
 
@@ -356,8 +359,16 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
             InstructionEnded = true;
         }
 
-        // Reads the operation code at an address. False when the page is missing.
+        // Reads the operation code at an address, for PRF,START: the operands are taken by a later word. False when the page is missing.
         private bool ReadOperationCode(uint address, int csAddress)
+        {
+            BeginInstruction(address, csAddress);
+            bool read = Board.StartCode(address);
+            return TakeOperationCode((uint)Board.CodeBytes, read);
+        }
+
+        // An instruction begins at an address: the prefetch lets go of the one before.
+        private void BeginInstruction(uint address, int csAddress)
         {
             if (_engine.Memory == null)
             {
@@ -373,22 +384,21 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
             _operandsWait = false;
             HasInstruction = true;
             Board.Release();
+        }
 
-            _faulted = !_engine.Mem.InstrRead(address, 1, out uint first);
-            uint code = first;
-            if (!_faulted && first >= 0xFC)
-            {
-                _faulted = !_engine.Mem.InstrRead(address + 1, 1, out uint second);
-                code = (first << 8) | second;
-            }
-
+        // The operation code has come from memory: one byte, or two with the first in the upper byte. False when the page is missing; the
+        // code is then what was read before the fault.
+        private bool TakeOperationCode(uint code, bool read)
+        {
+            bool twoBytes = code > 0xFF;
+            _faulted = !read;
             Opcode = (int)code;
 
             // EP, bits 0 to 10 of the prefetch status (NEC-01, 3.17.1): the operation code, complemented. Bit 10 is on for a code of two bytes, which has ten
             // bits here. D SFILL takes its register from it: 004266B to 004271B jump by 3 AND NOT PSTAT. The other fields of the register are not
             // modelled, as no word is known to read them.
             _regs.Pstat = (_regs.Pstat & ~0x7FFu)
-                | (first >= 0xFC ? (~code & 0x3FF) | (1u << 10) : ~code & 0x0FF);
+                | (twoBytes ? (~code & 0x3FF) | (1u << 10) : ~code & 0x0FF);
 
             if (_faulted)
             {
@@ -396,7 +406,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
                 return false;
             }
 
-            NoteOperationCode(address);
+            NoteOperationCode(InstructionStart);
             ref readonly MapRow row = ref DispatchMap500.Lookup(Opcode);
             MapEntry = row.Entry;
             OrTyp = row.Typ;
@@ -420,7 +430,13 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
         // The prefetch goes on with the instruction whose operation code is read.
         private void TakeInstruction()
         {
-            _faulted = !Board.Take(InstructionStart);
+            FinishTake(Board.Take(InstructionStart));
+        }
+
+        // The prefetch has taken the instruction with its first operand, or met a page fault on the way.
+        private void FinishTake(bool taken)
+        {
+            _faulted = !taken;
             if (_faulted)
             {
                 _engine.Trap.InstructionBegins(InstructionStart);
