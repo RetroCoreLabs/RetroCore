@@ -13,7 +13,7 @@ namespace RetroCore.Chips.MOS.Video.VICII
     /// The three mode bits together ([B] 3.7.3).
     /// </summary>
     [Flags]
-    public enum GraphicsMode : byte
+    public enum Vic2GraphicsMode : byte
     {
         /// <summary>
         /// Text.

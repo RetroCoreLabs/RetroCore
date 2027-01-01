@@ -5,9 +5,9 @@
 // RetroCore -- Emulating yesterday's technology with today's code
 //
 
-using static RetroCore.Chips.MOS.Video.VICII.FirstHalf;
-using static RetroCore.Chips.MOS.Video.VICII.SecondHalf;
-using static RetroCore.Chips.MOS.Video.VICII.StepActions;
+using static RetroCore.Chips.MOS.Video.VICII.Vic2FirstHalf;
+using static RetroCore.Chips.MOS.Video.VICII.Vic2SecondHalf;
+using static RetroCore.Chips.MOS.Video.VICII.Vic2StepActions;
 
 namespace RetroCore.Chips.MOS.Video.VICII
 {
@@ -25,12 +25,12 @@ namespace RetroCore.Chips.MOS.Video.VICII
     // [B] 3.8.1 gives the clocks of the sprite steps for the 6569 only. No document gives those of the longer lines: the
     // two checks stand here where they fit the BA of sprite 0 in the diagrams of [B] 3.6.3. That VC is loaded in clock 14
     // and RC counts in clock 58 there too is also [no document].
-    public sealed partial class VicLine
+    public sealed partial class Vic2Line
     {
         /// <summary>
         /// The line of the 6567R56A: 64 clocks, one idle read more after the graphics. X runs through all 512 values.
         /// </summary>
-        public static VicLine Clocks64 { get; } = new VicLine(new VicStep[]
+        public static Vic2Line Clocks64 { get; } = new Vic2Line(new Vic2Step[]
         {
             //   clock  X of both halves  first half   second half       BA low for        counters, flip-flops, border comparisons
             Step( 1, 0x19C, 0x1A0, Pointer(3),  SpriteByte1,      Sprites(3, 4),    NextLine),                   // [B 3.12] RASTER +1, compared with the interrupt line
@@ -108,7 +108,7 @@ namespace RetroCore.Chips.MOS.Video.VICII
         /// halves of clock 63 and goes on from there in clock 64; that the first of the four, in clock 62, is $188 and not
         /// $18C is [no document].
         /// </remarks>
-        public static VicLine Clocks65 { get; } = new VicLine(new VicStep[]
+        public static Vic2Line Clocks65 { get; } = new Vic2Line(new Vic2Step[]
         {
             //   clock  X of both halves  first half   second half       BA low for        counters, flip-flops, border comparisons
             Step( 1, 0x19C, 0x1A0, Byte2(3),    SpriteByte3,      Sprites(3, 4, 5), NextLine),                   // * [B 3.12] RASTER +1, compared with the interrupt line

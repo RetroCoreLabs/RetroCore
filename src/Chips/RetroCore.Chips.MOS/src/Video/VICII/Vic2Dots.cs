@@ -18,7 +18,7 @@ namespace RetroCore.Chips.MOS.Video.VICII
     /// $20 to $2E is the colour register with that number. So a colour register can change between two dots of a cell
     /// without the parts that made the dots knowing of it.</para>
     /// </remarks>
-    internal static class Dots
+    internal static class Vic2Dots
     {
         /// <summary>
         /// Dots in a cell.

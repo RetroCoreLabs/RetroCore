@@ -233,28 +233,6 @@ namespace RetroCore.Chips.MOS.Tests
             Assert.That(wrong, Is.Zero);
         }
 
-        // Runs through a frame in which all four sources come: sprites 0 and 1 on each other and on foreground in
-        // line 151, the light pen in line 160, the raster line 170. Ends in line 180.
-        private static void SetAllFlags(Vic2Bench bench)
-        {
-            Array.Fill(bench.Memory, (ushort)0xFF);
-            bench.Write(Vic2Bench.ControlY, 0x1B);
-            bench.Write(Vic2Bench.ControlX, 0x08);
-            bench.Write(Vic2Bench.Pointers, 0x18);
-            bench.Write(Vic2Bench.Raster, 170);
-            bench.PlaceSprite(0, 100, 150);
-            bench.PlaceSprite(1, 100, 150);
-            bench.Write(Vic2Bench.SpriteOn, 3);
-            bench.Chip.SetLightPen(false);
-            bench.NextFrame();
-            bench.RunTo(20, 1);
-            bench.Read(Vic2Bench.SpriteHitSprite);
-            bench.Read(Vic2Bench.SpriteHitGraphics);
-            bench.RunTo(160, 20);
-            bench.Chip.SetLightPen(true);
-            bench.RunTo(180, 1);
-        }
-
         /// <summary>
         /// Both collision flags: set by the first collision after the register was empty, not by later ones until
         /// the register is read; reading the register does not clear the flag ([B] 3.8.2, 3.12; for the last also
@@ -325,6 +303,28 @@ namespace RetroCore.Chips.MOS.Tests
             bench.Write(Vic2Bench.Raster, 190);
             bench.RunTo(200, 1);
             Assert.That(changes, Is.EqualTo("off 180; on 190; "));
+        }
+
+        // Runs through a frame in which all four sources come: sprites 0 and 1 on each other and on foreground in
+        // line 151, the light pen in line 160, the raster line 170. Ends in line 180.
+        private static void SetAllFlags(Vic2Bench bench)
+        {
+            Array.Fill(bench.Memory, (ushort)0xFF);
+            bench.Write(Vic2Bench.ControlY, 0x1B);
+            bench.Write(Vic2Bench.ControlX, 0x08);
+            bench.Write(Vic2Bench.Pointers, 0x18);
+            bench.Write(Vic2Bench.Raster, 170);
+            bench.PlaceSprite(0, 100, 150);
+            bench.PlaceSprite(1, 100, 150);
+            bench.Write(Vic2Bench.SpriteOn, 3);
+            bench.Chip.SetLightPen(false);
+            bench.NextFrame();
+            bench.RunTo(20, 1);
+            bench.Read(Vic2Bench.SpriteHitSprite);
+            bench.Read(Vic2Bench.SpriteHitGraphics);
+            bench.RunTo(160, 20);
+            bench.Chip.SetLightPen(true);
+            bench.RunTo(180, 1);
         }
     }
 }

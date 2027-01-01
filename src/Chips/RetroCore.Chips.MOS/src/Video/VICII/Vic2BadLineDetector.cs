@@ -15,14 +15,14 @@ namespace RetroCore.Chips.MOS.Video.VICII
     /// Only a new line number or a write to $D011 can change the condition, so it is worked out there. The chip looks at it
     /// at the start of each clock.
     /// </remarks>
-    internal sealed class BadLineDetector
+    internal sealed class Vic2BadLineDetector
     {
-        private const int FirstLine = 0x30;
-        private const int LastLine = 0xF7;
-
         private int _line;
         private int _scrollY;
         private bool _displayEnabled;
+
+        private const int FirstLine = 0x30;
+        private const int LastLine = 0xF7;
 
         /// <summary>
         /// True while the condition holds.

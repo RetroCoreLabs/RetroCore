@@ -23,17 +23,6 @@ namespace RetroCore.Chips.MOS.Tests
         private const int Rows25 = 0x1B;        // DEN, RSEL, YSCROLL 3 in $D011
         private const int Rows24 = 0x13;
 
-        private static Vic2Bench NewBench(bool longLine = false)
-        {
-            Vic2Bench bench = new Vic2Bench(longLine);
-            bench.Write(Vic2Bench.BorderColour, Border);
-            bench.Write(Vic2Bench.Background, Inside);
-            bench.Write(Vic2Bench.Pointers, 0x18);
-            bench.Write(Vic2Bench.ControlY, Rows25);
-            bench.Write(Vic2Bench.ControlX, Wide);
-            return bench;
-        }
-
         /// <summary>
         /// Every dot of the picture with the four settings of RSEL and CSEL: the window is X 24 to 343 or 31 to 334,
         /// lines 51 to 250 or 55 to 246 ([B] 3.9). In all 16 border colours.
@@ -144,32 +133,6 @@ namespace RetroCore.Chips.MOS.Tests
                 wrong += at.Length > 0 ? "after clock " + clock + ": " + at : string.Empty;
             }
             Assert.That(wrong, Is.Empty);
-        }
-
-        private static int LineOfClock(int clock)
-        {
-            return 60 + (2 * clock);
-        }
-
-        // Writes the second value in clock c of a line of its own, and the first again at the start of the line after.
-        private static Vic2Picture SwitchInEveryClock(Vic2Bench bench, int first, int second)
-        {
-            bench.Write(Vic2Bench.ControlX, first);
-            bench.Settle();
-            for (int clock = 1; clock <= 63; clock++)
-            {
-                bench.RunTo(LineOfClock(clock), clock);
-                bench.Write(Vic2Bench.ControlX, second);
-                bench.RunTo(LineOfClock(clock) + 1, 3);
-                bench.Write(Vic2Bench.ControlX, first);
-            }
-            return bench.Finish();
-        }
-
-        private static string SpanDiffers(Vic2Picture picture, int line, int left, int right)
-        {
-            return picture.Differs(line, picture.Left, left, Border) + picture.Differs(line, left, right, Inside)
-                + picture.Differs(line, right, picture.Right, Border);
         }
 
         /// <summary>
@@ -427,6 +390,43 @@ namespace RetroCore.Chips.MOS.Tests
                 wrong += hit == (x >= 24 && x < 344) ? string.Empty : "X " + x + "; ";
             }
             Assert.That(wrong, Is.Empty);
+        }
+
+        private static Vic2Bench NewBench(bool longLine = false)
+        {
+            Vic2Bench bench = new Vic2Bench(longLine);
+            bench.Write(Vic2Bench.BorderColour, Border);
+            bench.Write(Vic2Bench.Background, Inside);
+            bench.Write(Vic2Bench.Pointers, 0x18);
+            bench.Write(Vic2Bench.ControlY, Rows25);
+            bench.Write(Vic2Bench.ControlX, Wide);
+            return bench;
+        }
+
+        private static int LineOfClock(int clock)
+        {
+            return 60 + (2 * clock);
+        }
+
+        // Writes the second value in clock c of a line of its own, and the first again at the start of the line after.
+        private static Vic2Picture SwitchInEveryClock(Vic2Bench bench, int first, int second)
+        {
+            bench.Write(Vic2Bench.ControlX, first);
+            bench.Settle();
+            for (int clock = 1; clock <= 63; clock++)
+            {
+                bench.RunTo(LineOfClock(clock), clock);
+                bench.Write(Vic2Bench.ControlX, second);
+                bench.RunTo(LineOfClock(clock) + 1, 3);
+                bench.Write(Vic2Bench.ControlX, first);
+            }
+            return bench.Finish();
+        }
+
+        private static string SpanDiffers(Vic2Picture picture, int line, int left, int right)
+        {
+            return picture.Differs(line, picture.Left, left, Border) + picture.Differs(line, left, right, Inside)
+                + picture.Differs(line, right, picture.Right, Border);
         }
     }
 }

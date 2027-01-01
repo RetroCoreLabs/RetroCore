@@ -16,7 +16,7 @@ namespace RetroCore.Chips.MOS.Video.VICII
     /// https://www.pepto.de/projects/colorvic/: his nine levels of brightness and his standard setting of the monitor
     /// (brightness 50, contrast 100, saturation 50).
     /// </remarks>
-    public static class VicPalette
+    public static class Vic2Palette
     {
         /// <summary>
         /// The colours by number, 0xAARRGGBB.

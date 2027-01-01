@@ -11,11 +11,12 @@ namespace RetroCore.Chips.MOS.Video.VICII
     /// The chip's own store for one row of the video matrix: 40 places of 12 bits, the character pointer in bits 7-0 and
     /// the colour in bits 11-8 ([B] 3.7.2, 3.7.3).
     /// </summary>
-    internal sealed class CharacterPointers
+    internal sealed class Vic2CharacterPointers
     {
+        private readonly ushort[] _store = new ushort[Places];
+
         // VMLI has 6 bits, so there are places for all it can hold. A line fills and reads 40 of them.
         private const int Places = 64;
-        private readonly ushort[] _store = new ushort[Places];
 
         /// <summary>
         /// Clears the store.

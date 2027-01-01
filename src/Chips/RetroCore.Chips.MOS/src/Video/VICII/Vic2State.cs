@@ -10,12 +10,12 @@ namespace RetroCore.Chips.MOS.Video.VICII
     /// <summary>
     /// The inside of the chip at one moment, for the debugger. Taking it changes nothing.
     /// </summary>
-    public readonly struct VicState
+    public readonly struct Vic2State
     {
         /// <summary>
         /// The step of the line that was done last.
         /// </summary>
-        public VicStep Step { get; init; }
+        public Vic2Step Step { get; init; }
 
         /// <summary>
         /// The line number RASTER.

@@ -10,7 +10,7 @@ namespace RetroCore.Chips.MOS.Video.VICII
     /// <summary>
     /// The counters that walk through the video matrix, VC, VCBASE, RC and VMLI, and the display state ([B] 3.7.1, 3.7.2).
     /// </summary>
-    internal sealed class RowCounters
+    internal sealed class Vic2RowCounters
     {
         private const int VcMask = 0x3FF;
         private const int LastRow = 7;

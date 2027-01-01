@@ -20,6 +20,12 @@ namespace RetroCore.Chips.MOS.Tests
     [TestFixture]
     public class Vic2CycleTests
     {
+        private readonly List<ushort> _fetches = new List<ushort>();
+        private MOS6569 _vic = null!;
+        private byte _matrix;           // screen code in every cell
+        private byte _pattern;          // graphics byte of every character and bitmap cell
+        private byte _spriteData;
+
         private const uint Base = 0xD000;
         private const int CyclesPerLine = 63;
         private const int Lines = 312;
@@ -28,13 +34,12 @@ namespace RetroCore.Chips.MOS.Tests
         private const int WindowLeft = 32;
         private const int FirstLine = 15;
 
-        private readonly List<ushort> _fetches = new List<ushort>();
-        private MOS6569 _vic = null!;
-        private byte _matrix;           // screen code in every cell
-        private byte _pattern;          // graphics byte of every character and bitmap cell
-        private byte _spriteData;
+        private int Line => _vic.PeekByte(Base + (uint)Vic2Register.RASTER)
+            | ((_vic.PeekByte(Base + (uint)Vic2Register.SCROLY_ctrl_1) & 0x80) << 1);
 
-        /// <summary>A chip showing a text screen at $0400 with characters at $2000.</summary>
+        /// <summary>
+        /// A chip showing a text screen at $0400 with characters at $2000.
+        /// </summary>
         [SetUp]
         public void NewChip()
         {
@@ -44,116 +49,64 @@ namespace RetroCore.Chips.MOS.Tests
             _vic = new MOS6569(Base);
             _vic.Reset();
             _vic.SetMemoryFetcher(Fetch);
-            Write(VReg.SCROLY_ctrl_1, 0x1B);
-            Write(VReg.SCROLX_ctrl_2, 0x08);
-            Write(VReg.VMCSB_mem_ptrs, 0x18);
+            Write(Vic2Register.SCROLY_ctrl_1, 0x1B);
+            Write(Vic2Register.SCROLX_ctrl_2, 0x08);
+            Write(Vic2Register.VMCSB_mem_ptrs, 0x18);
         }
 
-        // Sprite pointers $0C00/64 and up, so the data of sprite n is at $0C00 + 64 n.
-        private ushort Fetch(ushort address)
-        {
-            _fetches.Add(address);
-            if (address >= 0x07F8 && address <= 0x07FF)
-            {
-                return (ushort)(0x30 + (address & 7));
-            }
-            if (address >= 0x0C00 && address < 0x0E00)
-            {
-                return _spriteData;
-            }
-            if (address >= 0x0400 && address < 0x0800)
-            {
-                return (ushort)(0x0100 | _matrix);     // colour 1
-            }
-            return address >= 0x2000 && address < 0x3F00 ? _pattern : (byte)0;
-        }
-
-        private void Write(VReg register, int value)
-        {
-            _vic.Write(Base + (uint)register, (byte)value);
-        }
-
-        private byte Read(VReg register)
-        {
-            return _vic.Read(Base + (uint)register);
-        }
-
-        private int Line => _vic.PeekByte(Base + (uint)VReg.RASTER)
-            | ((_vic.PeekByte(Base + (uint)VReg.SCROLY_ctrl_1) & 0x80) << 1);
-
-        private void Cycles(int count)
-        {
-            for (int i = 0; i < count; i++)
-            {
-                _vic.Tick();
-            }
-        }
-
-        // Runs to a cycle of a line of the next frame, so everything set up before is in effect.
-        // The line number changes in cycle 1 (3.6.3; line 0 does so in cycle 2 and is not used here).
-        private void MoveTo(int line, int cycle)
-        {
-            Cycles(CyclesPerLine * Lines);
-            int before = Line;
-            for (int i = 0; i <= CyclesPerLine * Lines; i++)
-            {
-                _vic.Tick();
-                int now = Line;
-                if (now != before && now == line)
-                {
-                    Cycles(cycle - 1);
-                    return;
-                }
-                before = now;
-            }
-            Assert.Fail("line " + line + " was not reached");
-        }
-
-        /// <summary>The raster interrupt comes in cycle 1 of its line, in line 0 in cycle 2 (3.12).</summary>
+        /// <summary>
+        /// The raster interrupt comes in cycle 1 of its line, in line 0 in cycle 2 (3.12).
+        /// </summary>
         [Test]
         public void RasterInterrupt_ComesInTheFirstCycle_OfLineZeroInTheSecond()
         {
-            Write(VReg.RASTER, 100);
+            Write(Vic2Register.RASTER, 100);
             MoveTo(99, 63);
-            Write(VReg.VICIRQ_int_latch, 0x0F);
-            Assert.That(Read(VReg.VICIRQ_int_latch) & 1, Is.EqualTo(0));
+            Write(Vic2Register.VICIRQ_int_latch, 0x0F);
+            Assert.That(Read(Vic2Register.VICIRQ_int_latch) & 1, Is.EqualTo(0));
             Cycles(1);
-            Assert.That(Read(VReg.VICIRQ_int_latch) & 1, Is.EqualTo(1), "line 100, cycle 1");
+            Assert.That(Read(Vic2Register.VICIRQ_int_latch) & 1, Is.EqualTo(1), "line 100, cycle 1");
 
-            Write(VReg.RASTER, 0);
+            Write(Vic2Register.RASTER, 0);
             MoveTo(311, 63);
-            Write(VReg.VICIRQ_int_latch, 0x0F);
+            Write(Vic2Register.VICIRQ_int_latch, 0x0F);
             Cycles(1);
-            Assert.That(Read(VReg.VICIRQ_int_latch) & 1, Is.EqualTo(0), "line 0, cycle 1");
+            Assert.That(Read(Vic2Register.VICIRQ_int_latch) & 1, Is.EqualTo(0), "line 0, cycle 1");
             Cycles(1);
-            Assert.That(Read(VReg.VICIRQ_int_latch) & 1, Is.EqualTo(1), "line 0, cycle 2");
+            Assert.That(Read(Vic2Register.VICIRQ_int_latch) & 1, Is.EqualTo(1), "line 0, cycle 2");
         }
 
-        /// <summary>Writing the present line to $D012 in mid-line raises the interrupt (3.12).</summary>
+        /// <summary>
+        /// Writing the present line to $D012 in mid-line raises the interrupt (3.12).
+        /// </summary>
         [Test]
         public void RasterInterrupt_LineWrittenInMidLine_ComesAtOnce()
         {
-            Write(VReg.RASTER, 200);
+            Write(Vic2Register.RASTER, 200);
             MoveTo(100, 20);
-            Write(VReg.VICIRQ_int_latch, 0x0F);
-            Write(VReg.RASTER, 100);
+            Write(Vic2Register.VICIRQ_int_latch, 0x0F);
+            Write(Vic2Register.RASTER, 100);
             Cycles(1);
-            Assert.That(Read(VReg.VICIRQ_int_latch) & 1, Is.EqualTo(1));
+            Assert.That(Read(Vic2Register.VICIRQ_int_latch) & 1, Is.EqualTo(1));
         }
 
-        /// <summary>Opening the mask over a waiting interrupt pulls the line with the write itself (3.12).</summary>
+        /// <summary>
+        /// Opening the mask over a waiting interrupt pulls the line with the write itself (3.12).
+        /// </summary>
         [Test]
         public void InterruptMask_OpenedOverAWaitingInterrupt_PullsTheLineAtOnce()
         {
-            Write(VReg.IRQMSK_int_mask, 0);
-            Write(VReg.RASTER, 100);
+            Write(Vic2Register.IRQMSK_int_mask, 0);
+            Write(Vic2Register.RASTER, 100);
             MoveTo(101, 1);
             Assert.That(_vic.FlagIrq, Is.False);
-            Write(VReg.IRQMSK_int_mask, 1);
+            Write(Vic2Register.IRQMSK_int_mask, 1);
             Assert.That(_vic.FlagIrq, Is.True);
         }
 
-        /// <summary>BA is low from cycle 12 to 54 of a Bad Line (3.6.3).</summary>
+        /// <summary>
+        /// BA is low from cycle 12 to 54 of a Bad Line (3.6.3).
+        /// </summary>
         [Test]
         public void BadLine_HoldsBaFromCycle12To54()
         {
@@ -165,8 +118,12 @@ namespace RetroCore.Chips.MOS.Tests
         /// BA is low from three cycles before the pointer access of a sprite to the cycle after it,
         /// two of its three data accesses being in second halves (3.6.3).
         /// </summary>
-        /// <param name="sprite">Sprite number.</param>
-        /// <param name="firstCycle">First cycle with BA low.</param>
+        /// <param name="sprite">
+        /// Sprite number.
+        /// </param>
+        /// <param name="firstCycle">
+        /// First cycle with BA low.
+        /// </param>
         [TestCase(0, 55)]
         [TestCase(1, 57)]
         [TestCase(2, 59)]
@@ -177,9 +134,9 @@ namespace RetroCore.Chips.MOS.Tests
         [TestCase(7, 6)]
         public void Sprite_HoldsBaForFiveCycles(int sprite, int firstCycle)
         {
-            Write(VReg.SCROLY_ctrl_1, 0x0B);    // DEN off: no Bad Lines
-            Write(VReg.SPENA_me, 1 << sprite);
-            Write(VReg.SP0Y + (2 * sprite), 100);
+            Write(Vic2Register.SCROLY_ctrl_1, 0x0B);    // DEN off: no Bad Lines
+            Write(Vic2Register.SPENA_me, 1 << sprite);
+            Write(Vic2Register.SP0Y + (2 * sprite), 100);
             // The line before the counted one may hold the first of the five cycles.
             MoveTo(105, 63);
             List<int> expected = new List<int>();
@@ -194,31 +151,6 @@ namespace RetroCore.Chips.MOS.Tests
             Assert.That(CyclesWithBa(), Is.EqualTo(expected));
         }
 
-        // The cycles of the next line in which BA is low.
-        private List<int> CyclesWithBa()
-        {
-            List<int> found = new List<int>();
-            for (int cycle = 1; cycle <= CyclesPerLine; cycle++)
-            {
-                _vic.Tick();
-                if (_vic.BaActive)
-                {
-                    found.Add(cycle);
-                }
-            }
-            return found;
-        }
-
-        private static List<int> CycleRange(int first, int last)
-        {
-            List<int> range = new List<int>();
-            for (int cycle = first; cycle <= last; cycle++)
-            {
-                range.Add(cycle);
-            }
-            return range;
-        }
-
         /// <summary>
         /// A Bad Line made in mid-line: the VIC-II gets the bus three cycles after BA goes low, so the
         /// matrix accesses before that are lost (3.14.6).
@@ -228,7 +160,7 @@ namespace RetroCore.Chips.MOS.Tests
         {
             MoveTo(0x35, 20);
             _fetches.Clear();
-            Write(VReg.SCROLY_ctrl_1, 0x1D);
+            Write(Vic2Register.SCROLY_ctrl_1, 0x1D);
             Cycles(43);
             int matrixReads = 0;
             for (int i = 0; i < _fetches.Count; i++)
@@ -246,7 +178,7 @@ namespace RetroCore.Chips.MOS.Tests
         [Test]
         public void Refresh_ReadsFiveRowsCountingDown()
         {
-            Write(VReg.SCROLY_ctrl_1, 0x0B);
+            Write(Vic2Register.SCROLY_ctrl_1, 0x0B);
             MoveTo(10, 10);
             // The counter starts at $FF in line 0: 10 lines of 5 before this one.
             for (int i = 0; i < 5; i++)
@@ -265,7 +197,7 @@ namespace RetroCore.Chips.MOS.Tests
         [Test]
         public void Idle_WithEcm_ReadsAt39FFInTheWindowOnly()
         {
-            Write(VReg.SCROLY_ctrl_1, 0x4B);
+            Write(Vic2Register.SCROLY_ctrl_1, 0x4B);
             MoveTo(20, 20);
             _fetches.Clear();
             Cycles(1);
@@ -276,32 +208,38 @@ namespace RetroCore.Chips.MOS.Tests
             Assert.That(_fetches, Is.EqualTo(new ushort[] { 0x3FFF }));
         }
 
-        /// <summary>The light pen latches the beam once per frame and sets its interrupt (3.11).</summary>
+        /// <summary>
+        /// The light pen latches the beam once per frame and sets its interrupt (3.11).
+        /// </summary>
         [Test]
         public void LightPen_LatchesOncePerFrame()
         {
             MoveTo(100, 30);
-            Write(VReg.VICIRQ_int_latch, 0x0F);
+            Write(Vic2Register.VICIRQ_int_latch, 0x0F);
             _vic.SetLightPen(true);
             Cycles(1);
-            byte x = Read(VReg.LPENX);
-            Assert.That(Read(VReg.LPENY), Is.EqualTo(100));
-            Assert.That(Read(VReg.VICIRQ_int_latch) & 8, Is.EqualTo(8));
+            byte x = Read(Vic2Register.LPENX);
+            Assert.That(Read(Vic2Register.LPENY), Is.EqualTo(100));
+            Assert.That(Read(Vic2Register.VICIRQ_int_latch) & 8, Is.EqualTo(8));
 
             _vic.SetLightPen(false);
             Cycles(CyclesPerLine * 5);
             _vic.SetLightPen(true);
             Cycles(1);
-            Assert.That(Read(VReg.LPENY), Is.EqualTo(100), "second pulse of the frame");
-            Assert.That(Read(VReg.LPENX), Is.EqualTo(x));
+            Assert.That(Read(Vic2Register.LPENY), Is.EqualTo(100), "second pulse of the frame");
+            Assert.That(Read(Vic2Register.LPENX), Is.EqualTo(x));
         }
 
         /// <summary>
         /// A pen input that stays low is latched again as the next frame begins, at a fixed X. The
         /// values are those the lightpen program of the C64 test collection read from real chips.
         /// </summary>
-        /// <param name="ntsc">True for a 6567R8, false for a 6569.</param>
-        /// <param name="expected">X latched.</param>
+        /// <param name="ntsc">
+        /// True for a 6567R8, false for a 6569.
+        /// </param>
+        /// <param name="expected">
+        /// X latched.
+        /// </param>
         [TestCase(false, 0xD1)]
         [TestCase(true, 0xD5)]
         public void LightPen_HeldLowIntoTheNextFrame_LatchesAFixedX(bool ntsc, int expected)
@@ -313,27 +251,31 @@ namespace RetroCore.Chips.MOS.Tests
             {
                 chip.Tick();
             }
-            Assert.That(chip.Read(Base + (uint)VReg.LPENX), Is.EqualTo((byte)expected));
-            Assert.That(chip.Read(Base + (uint)VReg.LPENY), Is.EqualTo(0));
+            Assert.That(chip.Read(Base + (uint)Vic2Register.LPENX), Is.EqualTo((byte)expected));
+            Assert.That(chip.Read(Base + (uint)Vic2Register.LPENY), Is.EqualTo(0));
         }
 
         /// <summary>
         /// Taking Y expansion off in cycle 15 mixes MC and MCBASE (addendum to 3.8, "sprite crunch"):
         /// MCBASE = ($2A AND (MCBASE AND MC)) OR ($15 AND (MCBASE OR MC)).
         /// </summary>
-        /// <param name="cycle">Cycle of the write.</param>
-        /// <param name="expected">Offset of the first byte read afterwards.</param>
+        /// <param name="cycle">
+        /// Cycle of the write.
+        /// </param>
+        /// <param name="expected">
+        /// Offset of the first byte read afterwards.
+        /// </param>
         [TestCase(15, 7)]
         [TestCase(20, 3)]
         public void Sprite_ExpansionTakenOffInCycle15_MixesTheCounters(int cycle, int expected)
         {
-            Write(VReg.SCROLY_ctrl_1, 0x0B);
-            Write(VReg.SPENA_me, 1);
-            Write(VReg.SP0Y, 100);
-            Write(VReg.XPAND_mye, 1);
+            Write(Vic2Register.SCROLY_ctrl_1, 0x0B);
+            Write(Vic2Register.SPENA_me, 1);
+            Write(Vic2Register.SP0Y, 100);
+            Write(Vic2Register.XPAND_mye, 1);
             // Lines 100 and 101 read bytes 0-2, line 102 reads 3-5: MCBASE is 3 and MC is 6.
             MoveTo(103, cycle);
-            Write(VReg.XPAND_mye, 0);
+            Write(Vic2Register.XPAND_mye, 0);
             _fetches.Clear();
             Cycles(CyclesPerLine - cycle);
             int first = -1;
@@ -344,39 +286,35 @@ namespace RetroCore.Chips.MOS.Tests
             Assert.That(first, Is.EqualTo(expected));
         }
 
-        // The picture of the second frame: in the first one after a reset the vertical border has
-        // not been closed by line 251 yet.
-        private uint[] Picture()
-        {
-            Cycles(CyclesPerLine * Lines);
-            MoveTo(20, 1);
-            uint[]? picture = _vic.GetDisplayBuffer();
-            Assert.That(picture, Is.Not.Null);
-            return picture!;
-        }
-
-        private static uint At(uint[] picture, int column, int line)
-        {
-            return picture[((line - FirstLine) * VicTiming.Pal().VisibleW) + WindowLeft + column];
-        }
-
-        /// <summary>The window is 320 by 200, or 304 by 192 starting 7 dots and 4 lines later (3.9).</summary>
-        /// <param name="wide">CSEL and RSEL both set.</param>
-        /// <param name="left">First column.</param>
-        /// <param name="right">Last column.</param>
-        /// <param name="top">First line.</param>
-        /// <param name="bottom">Last line.</param>
+        /// <summary>
+        /// The window is 320 by 200, or 304 by 192 starting 7 dots and 4 lines later (3.9).
+        /// </summary>
+        /// <param name="wide">
+        /// CSEL and RSEL both set.
+        /// </param>
+        /// <param name="left">
+        /// First column.
+        /// </param>
+        /// <param name="right">
+        /// Last column.
+        /// </param>
+        /// <param name="top">
+        /// First line.
+        /// </param>
+        /// <param name="bottom">
+        /// Last line.
+        /// </param>
         [TestCase(true, 0, 319, 51, 250)]
         [TestCase(false, 7, 310, 55, 246)]
         public void Border_OpensAndClosesAtItsDots(bool wide, int left, int right, int top, int bottom)
         {
-            Write(VReg.SCROLY_ctrl_1, wide ? 0x1B : 0x13);
-            Write(VReg.SCROLX_ctrl_2, wide ? 0x08 : 0x00);
-            Write(VReg.EXTCOL_ec, 2);
-            Write(VReg.BGCOL0, 5);
+            Write(Vic2Register.SCROLY_ctrl_1, wide ? 0x1B : 0x13);
+            Write(Vic2Register.SCROLX_ctrl_2, wide ? 0x08 : 0x00);
+            Write(Vic2Register.EXTCOL_ec, 2);
+            Write(Vic2Register.BGCOL0, 5);
             uint[] picture = Picture();
-            uint border = VicPalette.Colors[2];
-            uint inside = VicPalette.Colors[5];
+            uint border = Vic2Palette.Colors[2];
+            uint inside = Vic2Palette.Colors[5];
             Assert.That(At(picture, left - 1, 100), Is.EqualTo(border), "left - 1, 100");
             Assert.That(At(picture, left, 100), Is.EqualTo(inside), "left, 100");
             Assert.That(At(picture, right, 100), Is.EqualTo(inside), "right, 100");
@@ -387,9 +325,15 @@ namespace RetroCore.Chips.MOS.Tests
             Assert.That(At(picture, 100, bottom + 1), Is.EqualTo(border), "100, bottom + 1");
         }
 
-        /// <summary>In ECM text mode bits 6 and 7 of the screen code choose the background (3.7.3.5).</summary>
-        /// <param name="code">Screen code.</param>
-        /// <param name="colour">Expected colour; background register n holds colour n + 4.</param>
+        /// <summary>
+        /// In ECM text mode bits 6 and 7 of the screen code choose the background (3.7.3.5).
+        /// </summary>
+        /// <param name="code">
+        /// Screen code.
+        /// </param>
+        /// <param name="colour">
+        /// Expected colour; background register n holds colour n + 4.
+        /// </param>
         [TestCase(0x00, 4)]
         [TestCase(0x40, 5)]
         [TestCase(0x80, 6)]
@@ -397,12 +341,12 @@ namespace RetroCore.Chips.MOS.Tests
         public void EcmText_TakesTheBackgroundFromTheScreenCode(int code, int colour)
         {
             _matrix = (byte)code;
-            Write(VReg.SCROLY_ctrl_1, 0x5B);
+            Write(Vic2Register.SCROLY_ctrl_1, 0x5B);
             for (int i = 0; i < 4; i++)
             {
-                Write(VReg.BGCOL0 + i, 4 + i);
+                Write(Vic2Register.BGCOL0 + i, 4 + i);
             }
-            Assert.That(At(Picture(), 100, 100), Is.EqualTo(VicPalette.Colors[colour]));
+            Assert.That(At(Picture(), 100, 100), Is.EqualTo(Vic2Palette.Colors[colour]));
         }
 
         /// <summary>
@@ -410,11 +354,21 @@ namespace RetroCore.Chips.MOS.Tests
         /// the pictures of the videomode, modesplit and vicii_timing programs of the C64 test
         /// collection, made on a real 6569.
         /// </summary>
-        /// <param name="mode1">ECM, or 0.</param>
-        /// <param name="mode2">MCM, or 0.</param>
-        /// <param name="pattern">Graphics byte: every dot changes colour with BMM.</param>
-        /// <param name="bitmapColour">The colour while BMM is on.</param>
-        /// <param name="expected">The first dot in the new mode.</param>
+        /// <param name="mode1">
+        /// ECM, or 0.
+        /// </param>
+        /// <param name="mode2">
+        /// MCM, or 0.
+        /// </param>
+        /// <param name="pattern">
+        /// Graphics byte: every dot changes colour with BMM.
+        /// </param>
+        /// <param name="bitmapColour">
+        /// The colour while BMM is on.
+        /// </param>
+        /// <param name="expected">
+        /// The first dot in the new mode.
+        /// </param>
         [TestCase(0x00, 0x00, 0x00, 5, 6)]
         [TestCase(0x00, 0x10, 0xAA, 5, 5)]
         [TestCase(0x40, 0x00, 0x00, 0, 5)]
@@ -423,16 +377,16 @@ namespace RetroCore.Chips.MOS.Tests
             const int CellOfWrite = 13;   // cycle 30; the first of the 40 cells is drawn in cycle 17
             _matrix = 0x25;
             _pattern = (byte)pattern;
-            Write(VReg.BGCOL0, 6);
-            Write(VReg.SCROLX_ctrl_2, 0x08 | mode2);
-            Write(VReg.SCROLY_ctrl_1, 0x3B | mode1);
+            Write(Vic2Register.BGCOL0, 6);
+            Write(Vic2Register.SCROLX_ctrl_2, 0x08 | mode2);
+            Write(Vic2Register.SCROLY_ctrl_1, 0x3B | mode1);
             MoveTo(101, 30);
-            Write(VReg.SCROLY_ctrl_1, 0x1B | mode1);
+            Write(Vic2Register.SCROLY_ctrl_1, 0x1B | mode1);
 
             Cycles(CyclesPerLine);   // the rest of the line
             uint[] picture = _vic.GetDisplayBuffer()!;
             int dot = 0;
-            while (dot < 320 && At(picture, dot, 101) == (VicPalette.Colors[bitmapColour] | 0xFF000000))
+            while (dot < 320 && At(picture, dot, 101) == (Vic2Palette.Colors[bitmapColour] | 0xFF000000))
             {
                 dot++;
             }
@@ -443,9 +397,15 @@ namespace RetroCore.Chips.MOS.Tests
         /// ECM that goes off holds address lines 9 and 10 low for one more access, in bitmaps and
         /// for characters from the character ROM, not for characters in RAM. From the same pictures.
         /// </summary>
-        /// <param name="bitmap">BMM on.</param>
-        /// <param name="rom">The characters are in the character ROM.</param>
-        /// <param name="late">One more access with the lines low is expected.</param>
+        /// <param name="bitmap">
+        /// BMM on.
+        /// </param>
+        /// <param name="rom">
+        /// The characters are in the character ROM.
+        /// </param>
+        /// <param name="late">
+        /// One more access with the lines low is expected.
+        /// </param>
         [TestCase(true, false, true)]
         [TestCase(false, true, true)]
         [TestCase(false, false, false)]
@@ -455,9 +415,9 @@ namespace RetroCore.Chips.MOS.Tests
             int others = bitmap ? 0x3B : 0x1B;
             _matrix = 0xFF;
             _vic.SetBusCallbacks(address => rom, () => (byte)0xFF);
-            Write(VReg.SCROLY_ctrl_1, others | 0x40);
+            Write(Vic2Register.SCROLY_ctrl_1, others | 0x40);
             MoveTo(95, 40);   // row 5, cells 200 to 239: bits 9 and 10 of the bitmap address are set
-            Write(VReg.SCROLY_ctrl_1, others);
+            Write(Vic2Register.SCROLY_ctrl_1, others);
 
             _fetches.Clear();
             Cycles(2);
@@ -479,9 +439,9 @@ namespace RetroCore.Chips.MOS.Tests
                 secondHalf.Add(address);
                 return 0;
             });
-            Write(VReg.SP0X, 100);
-            Write(VReg.SP0Y, 98);
-            Write(VReg.SPENA_me, 1);
+            Write(Vic2Register.SP0X, 100);
+            Write(Vic2Register.SP0Y, 98);
+            Write(Vic2Register.SPENA_me, 1);
 
             MoveTo(99, 10);         // a Bad Line, and the sprite is on
             _fetches.Clear();
@@ -516,20 +476,22 @@ namespace RetroCore.Chips.MOS.Tests
         public void Idle_LineMadeABadLine_ReadsAt38FFOnce()
         {
             MoveTo(49, 30);
-            Write(VReg.SCROLY_ctrl_1, 0x19);
+            Write(Vic2Register.SCROLY_ctrl_1, 0x19);
             _fetches.Clear();
             Cycles(2);
             Assert.That(_fetches[0], Is.EqualTo(0x38FF), "the cycle in which the line becomes one");
             Assert.That(_fetches[_fetches.Count - 1] & 0xF000, Is.EqualTo(0x2000), "a character");
         }
 
-        /// <summary>The same in an 8565: $3807, as the vsp-tester program found on most of them.</summary>
+        /// <summary>
+        /// The same in an 8565: $3807, as the vsp-tester program found on most of them.
+        /// </summary>
         [Test]
         public void LaterChip_IdleLineMadeABadLine_ReadsAt3807Once()
         {
             _vic.IsLaterChip = true;
             MoveTo(49, 30);
-            Write(VReg.SCROLY_ctrl_1, 0x19);
+            Write(Vic2Register.SCROLY_ctrl_1, 0x19);
             _fetches.Clear();
             Cycles(1);
             Assert.That(_fetches[0], Is.EqualTo(0x3807));
@@ -539,10 +501,18 @@ namespace RetroCore.Chips.MOS.Tests
         /// In an 8565 a mode bit that goes off is seen at dot 1 of the next cycle and one that goes on at its
         /// dot 0, as measured on captures of a real 8565R2 in the videomode and modesplit programs.
         /// </summary>
-        /// <param name="before">$D011 before the write.</param>
-        /// <param name="after">$D011 after it.</param>
-        /// <param name="colour">The colour before the write.</param>
-        /// <param name="expected">The first dot in the new mode, from the cycle of the write.</param>
+        /// <param name="before">
+        /// $D011 before the write.
+        /// </param>
+        /// <param name="after">
+        /// $D011 after it.
+        /// </param>
+        /// <param name="colour">
+        /// The colour before the write.
+        /// </param>
+        /// <param name="expected">
+        /// The first dot in the new mode, from the cycle of the write.
+        /// </param>
         [TestCase(0x3B, 0x1B, 5, 9)]
         [TestCase(0x7B, 0x3B, 0, 9)]
         [TestCase(0x1B, 0x3B, 6, 8)]
@@ -552,14 +522,14 @@ namespace RetroCore.Chips.MOS.Tests
             const int CellOfWrite = 13;
             _vic.IsLaterChip = true;
             _matrix = 0x25;
-            Write(VReg.BGCOL0, 6);
-            Write(VReg.SCROLY_ctrl_1, before);
+            Write(Vic2Register.BGCOL0, 6);
+            Write(Vic2Register.SCROLY_ctrl_1, before);
             MoveTo(101, 30);
-            Write(VReg.SCROLY_ctrl_1, after);
+            Write(Vic2Register.SCROLY_ctrl_1, after);
             Cycles(CyclesPerLine);
             uint[] picture = _vic.GetDisplayBuffer()!;
             int dot = 0;
-            while (dot < 320 && At(picture, dot, 101) == (VicPalette.Colors[colour] | 0xFF000000))
+            while (dot < 320 && At(picture, dot, 101) == (Vic2Palette.Colors[colour] | 0xFF000000))
             {
                 dot++;
             }
@@ -570,8 +540,12 @@ namespace RetroCore.Chips.MOS.Tests
         /// Both mode bits reach the address of the graphics access one access late in an 8565, going on as well
         /// as going off (its pictures of the modesplit and videomode programs).
         /// </summary>
-        /// <param name="before">$D011 before the write.</param>
-        /// <param name="after">$D011 after it.</param>
+        /// <param name="before">
+        /// $D011 before the write.
+        /// </param>
+        /// <param name="after">
+        /// $D011 after it.
+        /// </param>
         [TestCase(0x1B, 0x3B)]
         [TestCase(0x3B, 0x1B)]
         [TestCase(0x1B, 0x5B)]
@@ -580,11 +554,11 @@ namespace RetroCore.Chips.MOS.Tests
         {
             _vic.IsLaterChip = true;
             _matrix = 0xFF;                             // characters at $27F8, $21F8 with ECM
-            Write(VReg.SCROLY_ctrl_1, before);
+            Write(Vic2Register.SCROLY_ctrl_1, before);
             MoveTo(95, 40);
             _fetches.Clear();
             Cycles(1);
-            Write(VReg.SCROLY_ctrl_1, after);
+            Write(Vic2Register.SCROLY_ctrl_1, after);
             Cycles(2);
             Assert.That(_fetches.Count, Is.EqualTo(3));
             // The bitmap address goes on by 8 for each cell, the character stays the same.
@@ -597,21 +571,25 @@ namespace RetroCore.Chips.MOS.Tests
         /// In an 8565 the dot of a colour write is light grey, also when the colour stays the same (the greydot
         /// program). A 6569 shows nothing.
         /// </summary>
-        /// <param name="later">True for the 8565.</param>
-        /// <param name="expected">The colour of that dot.</param>
+        /// <param name="later">
+        /// True for the 8565.
+        /// </param>
+        /// <param name="expected">
+        /// The colour of that dot.
+        /// </param>
         [TestCase(true, 15)]
         [TestCase(false, 6)]
         public void ColourWrite_ShowsAGreyDotInTheLaterChip(bool later, int expected)
         {
             _vic.IsLaterChip = later;
-            Write(VReg.BGCOL0, 6);
+            Write(Vic2Register.BGCOL0, 6);
             MoveTo(101, 30);
-            Write(VReg.BGCOL0, 6);
+            Write(Vic2Register.BGCOL0, 6);
             Cycles(CyclesPerLine);
             uint[] picture = _vic.GetDisplayBuffer()!;
-            Assert.That(At(picture, (13 * 8) - 1, 101), Is.EqualTo(VicPalette.Colors[6] | 0xFF000000), "the dot before");
-            Assert.That(At(picture, 13 * 8, 101), Is.EqualTo(VicPalette.Colors[expected] | 0xFF000000));
-            Assert.That(At(picture, (13 * 8) + 1, 101), Is.EqualTo(VicPalette.Colors[6] | 0xFF000000), "the dot after");
+            Assert.That(At(picture, (13 * 8) - 1, 101), Is.EqualTo(Vic2Palette.Colors[6] | 0xFF000000), "the dot before");
+            Assert.That(At(picture, 13 * 8, 101), Is.EqualTo(Vic2Palette.Colors[expected] | 0xFF000000));
+            Assert.That(At(picture, (13 * 8) + 1, 101), Is.EqualTo(Vic2Palette.Colors[6] | 0xFF000000), "the dot after");
         }
 
         /// <summary>
@@ -627,15 +605,7 @@ namespace RetroCore.Chips.MOS.Tests
             Assert.That(PenX(), Is.EqualTo(first - 1));
 
             Cycles(CyclesPerLine * Lines);
-            Assert.That(Read(VReg.LPENX), Is.EqualTo(0xD1), "still low as the next frame began");
-        }
-
-        private int PenX()
-        {
-            MoveTo(100, 30);
-            _vic.SetLightPen(true);
-            Cycles(1);
-            return Read(VReg.LPENX);
+            Assert.That(Read(Vic2Register.LPENX), Is.EqualTo(0xD1), "still low as the next frame began");
         }
 
         /// <summary>
@@ -645,14 +615,14 @@ namespace RetroCore.Chips.MOS.Tests
         public void InvalidMode_IsBlack_ButStillCollides()
         {
             _pattern = 0xFF;
-            Write(VReg.SCROLY_ctrl_1, 0x7B);
-            Write(VReg.SP0X, 24 + 100);
-            Write(VReg.SP0Y, 150);
-            Write(VReg.SPENA_me, 1);
-            Read(VReg.SPFGCL_mcd);
+            Write(Vic2Register.SCROLY_ctrl_1, 0x7B);
+            Write(Vic2Register.SP0X, 24 + 100);
+            Write(Vic2Register.SP0Y, 150);
+            Write(Vic2Register.SPENA_me, 1);
+            Read(Vic2Register.SPFGCL_mcd);
             uint[] picture = Picture();
-            Assert.That(At(picture, 20, 100), Is.EqualTo(VicPalette.Colors[0]));
-            Assert.That(Read(VReg.SPFGCL_mcd), Is.EqualTo(1));
+            Assert.That(At(picture, 20, 100), Is.EqualTo(Vic2Palette.Colors[0]));
+            Assert.That(Read(Vic2Register.SPFGCL_mcd), Is.EqualTo(1));
         }
 
         /// <summary>
@@ -666,14 +636,14 @@ namespace RetroCore.Chips.MOS.Tests
             _pattern = 0xFF;
             for (int sprite = 0; sprite < 2; sprite++)
             {
-                Write(VReg.SP0X + (2 * sprite), 24 + 100);
-                Write(VReg.SP0Y + (2 * sprite), 150);
-                Write(VReg.SP0COL + sprite, 7 + sprite);
+                Write(Vic2Register.SP0X + (2 * sprite), 24 + 100);
+                Write(Vic2Register.SP0Y + (2 * sprite), 150);
+                Write(Vic2Register.SP0COL + sprite, 7 + sprite);
             }
-            Write(VReg.SPBGPR_mdp, 1);
-            Write(VReg.SPENA_me, 3);
+            Write(Vic2Register.SPBGPR_mdp, 1);
+            Write(Vic2Register.SPENA_me, 3);
             // Colour 1 is the foreground.
-            Assert.That(At(Picture(), 105, 155), Is.EqualTo(VicPalette.Colors[1]));
+            Assert.That(At(Picture(), 105, 155), Is.EqualTo(Vic2Palette.Colors[1]));
         }
 
         /// <summary>
@@ -685,21 +655,21 @@ namespace RetroCore.Chips.MOS.Tests
         {
             for (int sprite = 2; sprite < 4; sprite++)
             {
-                Write(VReg.SP0X + (2 * sprite), 24 + 100);
-                Write(VReg.SP0Y + (2 * sprite), 150);
-                Write(VReg.SP0COL + sprite, 5 + sprite);
+                Write(Vic2Register.SP0X + (2 * sprite), 24 + 100);
+                Write(Vic2Register.SP0Y + (2 * sprite), 150);
+                Write(Vic2Register.SP0COL + sprite, 5 + sprite);
             }
-            Write(VReg.SPENA_me, 0x0C);
-            Assert.That(At(Picture(), 105, 155), Is.EqualTo(VicPalette.Colors[7] | 0xFF000000));
-            Assert.That(Read(VReg.VICIRQ_int_latch) & VicConstants.INT_IMMC, Is.Not.Zero);
+            Write(Vic2Register.SPENA_me, 0x0C);
+            Assert.That(At(Picture(), 105, 155), Is.EqualTo(Vic2Palette.Colors[7] | 0xFF000000));
+            Assert.That(Read(Vic2Register.VICIRQ_int_latch) & Vic2Constants.INT_IMMC, Is.Not.Zero);
 
-            Write(VReg.VICIRQ_int_latch, 0x0F);
+            Write(Vic2Register.VICIRQ_int_latch, 0x0F);
             Cycles(CyclesPerLine * Lines);
-            Assert.That(Read(VReg.VICIRQ_int_latch) & VicConstants.INT_IMMC, Is.Zero, "$D01E was not read");
+            Assert.That(Read(Vic2Register.VICIRQ_int_latch) & Vic2Constants.INT_IMMC, Is.Zero, "$D01E was not read");
 
-            Assert.That(Read(VReg.SPSPCL_mcm), Is.EqualTo(0x0C));
+            Assert.That(Read(Vic2Register.SPSPCL_mcm), Is.EqualTo(0x0C));
             Cycles(CyclesPerLine * Lines);
-            Assert.That(Read(VReg.VICIRQ_int_latch) & VicConstants.INT_IMMC, Is.Not.Zero);
+            Assert.That(Read(Vic2Register.VICIRQ_int_latch) & Vic2Constants.INT_IMMC, Is.Not.Zero);
         }
 
         /// <summary>
@@ -713,24 +683,24 @@ namespace RetroCore.Chips.MOS.Tests
         {
             for (int sprite = 0; sprite < 2; sprite++)
             {
-                Write(VReg.SP0X + (2 * sprite), 0x80);
-                Write(VReg.SP0Y + (2 * sprite), 150);
+                Write(Vic2Register.SP0X + (2 * sprite), 0x80);
+                Write(Vic2Register.SP0Y + (2 * sprite), 150);
             }
-            Write(VReg.SPENA_me, 3);
+            Write(Vic2Register.SPENA_me, 3);
             int readsFollowedByAnother = 0;
             int reads = 0;
             for (int cycle = 15; cycle < 50; cycle++)
             {
                 MoveTo(155, 1);
-                Read(VReg.SPSPCL_mcm);
+                Read(Vic2Register.SPSPCL_mcm);
                 Cycles(cycle - 1);
-                if (Read(VReg.SPSPCL_mcm) == 0)
+                if (Read(Vic2Register.SPSPCL_mcm) == 0)
                 {
                     continue;
                 }
                 reads++;
                 Cycles(CyclesPerLine - cycle);
-                readsFollowedByAnother += Read(VReg.SPSPCL_mcm) != 0 ? 1 : 0;
+                readsFollowedByAnother += Read(Vic2Register.SPSPCL_mcm) != 0 ? 1 : 0;
                 if (reads == 3)
                 {
                     break;
@@ -753,7 +723,7 @@ namespace RetroCore.Chips.MOS.Tests
             MoveTo(99, 10);                 // a Bad Line
             _vic.CpuHasWholeBus = true;
             Cycles(10);                     // cycle 20: its cell is read after this
-            Write(VReg.CLKRATE, 0x05);
+            Write(Vic2Register.CLKRATE, 0x05);
             Cycles(40);
             _vic.CpuHasWholeBus = false;
             MoveOnTo(100, 14);
@@ -769,16 +739,6 @@ namespace RetroCore.Chips.MOS.Tests
             }
             Assert.That(own, Is.EqualTo(1), "cells with the byte written to the register");
             Assert.That(codes, Is.EqualTo(39), "cells with $FF");
-        }
-
-        // Runs on to a cycle of a line further down in the same frame.
-        private void MoveOnTo(int line, int cycle)
-        {
-            while (Line != line)
-            {
-                _vic.Tick();
-            }
-            Cycles(cycle - 1);
         }
 
         /// <summary>
@@ -798,23 +758,19 @@ namespace RetroCore.Chips.MOS.Tests
             Assert.That(MatrixReads(), Is.EqualTo(1), "four cycles");
         }
 
-        private int MatrixReads()
-        {
-            int count = 0;
-            for (int i = 0; i < _fetches.Count; i++)
-            {
-                count += _fetches[i] >= 0x0400 && _fetches[i] < 0x0800 ? 1 : 0;
-            }
-            return count;
-        }
-
         /// <summary>
         /// Each cycle with the test bit on moves the raster one line on; the place in the line runs on as always.
         /// Passing the end of the frame costs one cycle more, as it does without the bit.
         /// </summary>
-        /// <param name="line">Line in which the bit goes on.</param>
-        /// <param name="cycles">Cycles it stays on, none of them the first of a line but in the last case.</param>
-        /// <param name="expected">The line after that.</param>
+        /// <param name="line">
+        /// Line in which the bit goes on.
+        /// </param>
+        /// <param name="cycles">
+        /// Cycles it stays on, none of them the first of a line but in the last case.
+        /// </param>
+        /// <param name="expected">
+        /// The line after that.
+        /// </param>
         [TestCase(100, 4, 104)]
         [TestCase(300, 20, 7)]
         [TestCase(300, 318, 305)]
@@ -849,15 +805,141 @@ namespace RetroCore.Chips.MOS.Tests
                 Cycles(CutCycles);
                 _vic.TestBit = false;
                 MoveOnTo(20, 1);
-                Write(VReg.EXTCOL_ec, 2);      // set after the first cut, so an old picture is not taken for a new one
-                Write(VReg.BGCOL0, 5);
+                Write(Vic2Register.EXTCOL_ec, 2);      // set after the first cut, so an old picture is not taken for a new one
+                Write(Vic2Register.BGCOL0, 5);
             }
             MoveOnTo(290, 1);
 
             uint[]? picture = _vic.GetDisplayBuffer();
             Assert.That(picture, Is.Not.Null);
-            Assert.That(At(picture!, 100, 50), Is.EqualTo(VicPalette.Colors[2]), "last line of the border");
-            Assert.That(At(picture!, 100, 51), Is.EqualTo(VicPalette.Colors[5]), "first line of the window");
+            Assert.That(At(picture!, 100, 50), Is.EqualTo(Vic2Palette.Colors[2]), "last line of the border");
+            Assert.That(At(picture!, 100, 51), Is.EqualTo(Vic2Palette.Colors[5]), "first line of the window");
+        }
+
+        private static List<int> CycleRange(int first, int last)
+        {
+            List<int> range = new List<int>();
+            for (int cycle = first; cycle <= last; cycle++)
+            {
+                range.Add(cycle);
+            }
+            return range;
+        }
+
+        private static uint At(uint[] picture, int column, int line)
+        {
+            return picture[((line - FirstLine) * Vic2Timing.Pal().VisibleWidth) + WindowLeft + column];
+        }
+
+        // Sprite pointers $0C00/64 and up, so the data of sprite n is at $0C00 + 64 n.
+        private ushort Fetch(ushort address)
+        {
+            _fetches.Add(address);
+            if (address >= 0x07F8 && address <= 0x07FF)
+            {
+                return (ushort)(0x30 + (address & 7));
+            }
+            if (address >= 0x0C00 && address < 0x0E00)
+            {
+                return _spriteData;
+            }
+            if (address >= 0x0400 && address < 0x0800)
+            {
+                return (ushort)(0x0100 | _matrix);     // colour 1
+            }
+            return address >= 0x2000 && address < 0x3F00 ? _pattern : (byte)0;
+        }
+
+        private void Write(Vic2Register register, int value)
+        {
+            _vic.Write(Base + (uint)register, (byte)value);
+        }
+
+        private byte Read(Vic2Register register)
+        {
+            return _vic.Read(Base + (uint)register);
+        }
+
+        private void Cycles(int count)
+        {
+            for (int i = 0; i < count; i++)
+            {
+                _vic.Tick();
+            }
+        }
+
+        // Runs to a cycle of a line of the next frame, so everything set up before is in effect.
+        // The line number changes in cycle 1 (3.6.3; line 0 does so in cycle 2 and is not used here).
+        private void MoveTo(int line, int cycle)
+        {
+            Cycles(CyclesPerLine * Lines);
+            int before = Line;
+            for (int i = 0; i <= CyclesPerLine * Lines; i++)
+            {
+                _vic.Tick();
+                int now = Line;
+                if (now != before && now == line)
+                {
+                    Cycles(cycle - 1);
+                    return;
+                }
+                before = now;
+            }
+            Assert.Fail("line " + line + " was not reached");
+        }
+
+        // The cycles of the next line in which BA is low.
+        private List<int> CyclesWithBa()
+        {
+            List<int> found = new List<int>();
+            for (int cycle = 1; cycle <= CyclesPerLine; cycle++)
+            {
+                _vic.Tick();
+                if (_vic.BaActive)
+                {
+                    found.Add(cycle);
+                }
+            }
+            return found;
+        }
+
+        // The picture of the second frame: in the first one after a reset the vertical border has
+        // not been closed by line 251 yet.
+        private uint[] Picture()
+        {
+            Cycles(CyclesPerLine * Lines);
+            MoveTo(20, 1);
+            uint[]? picture = _vic.GetDisplayBuffer();
+            Assert.That(picture, Is.Not.Null);
+            return picture!;
+        }
+
+        private int PenX()
+        {
+            MoveTo(100, 30);
+            _vic.SetLightPen(true);
+            Cycles(1);
+            return Read(Vic2Register.LPENX);
+        }
+
+        // Runs on to a cycle of a line further down in the same frame.
+        private void MoveOnTo(int line, int cycle)
+        {
+            while (Line != line)
+            {
+                _vic.Tick();
+            }
+            Cycles(cycle - 1);
+        }
+
+        private int MatrixReads()
+        {
+            int count = 0;
+            for (int i = 0; i < _fetches.Count; i++)
+            {
+                count += _fetches[i] >= 0x0400 && _fetches[i] < 0x0800 ? 1 : 0;
+            }
+            return count;
         }
     }
 }

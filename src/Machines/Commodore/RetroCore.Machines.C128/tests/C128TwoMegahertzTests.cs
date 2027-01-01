@@ -121,8 +121,8 @@ namespace RetroCore.Machines.C128.Tests
             Assert.That(c128.DeviceScheduler.CurrentTick, Is.GreaterThanOrEqualTo(end), "three frames");
             Assert.That(c128.Fast, Is.True);
             uint[] picture = c128.Framebuffer!;
-            int width = VicTiming.Pal().VisibleW;
-            uint brown = VicPalette.Colors[Brown];
+            int width = Vic2Timing.Pal().VisibleWidth;
+            uint brown = Vic2Palette.Colors[Brown];
             for (int line = 100; line < 200; line++)
             {
                 for (int cell = 8; cell < 20; cell++)

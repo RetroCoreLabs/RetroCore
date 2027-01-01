@@ -10,17 +10,17 @@ namespace RetroCore.Chips.MOS.Video.VICII
     /// <summary>
     /// The collision registers $D01E and $D01F ([B] 3.8.2).
     /// </summary>
-    internal sealed class CollisionDetector
+    internal sealed class Vic2CollisionDetector
     {
-        // Collisions in the dots after a read are lost. The program "spritevssprite" ([T]) needs that; the number of dots is
-        // [no document].
-        private const int DotsLostAfterRead = 12;
-
-        private readonly VicInterrupts _interrupts;
+        private readonly Vic2Interrupts _interrupts;
         private int _withSprites;
         private int _withForeground;
         private int _deafToSprites;
         private int _deafToForeground;
+
+        // Collisions in the dots after a read are lost. The program "spritevssprite" ([T]) needs that; the number of dots is
+        // [no document].
+        private const int DotsLostAfterRead = 12;
 
         /// <summary>
         /// Makes the registers.
@@ -28,7 +28,7 @@ namespace RetroCore.Chips.MOS.Video.VICII
         /// <param name="interrupts">
         /// Where the first collision reports.
         /// </param>
-        internal CollisionDetector(VicInterrupts interrupts)
+        internal Vic2CollisionDetector(Vic2Interrupts interrupts)
         {
             _interrupts = interrupts;
         }
@@ -106,7 +106,7 @@ namespace RetroCore.Chips.MOS.Video.VICII
         /// <param name="foreground">
         /// The foreground dots of the graphics.
         /// </param>
-        internal void NoteCell(SpriteCell[] sprites, int shown, ulong foreground)
+        internal void NoteCell(Vic2SpriteCell[] sprites, int shown, ulong foreground)
         {
             ulong hearSprites = Listening(ref _deafToSprites);
             ulong hearForeground = Listening(ref _deafToForeground);
@@ -136,12 +136,29 @@ namespace RetroCore.Chips.MOS.Video.VICII
                     withForeground |= (sprites[i].Dots & foreground) != 0 ? 1 << i : 0;
                 }
             }
-            Note(ref _withSprites, withSprites, InterruptBits.MMC);
-            Note(ref _withForeground, withForeground, InterruptBits.MBC);
+            Note(ref _withSprites, withSprites, Vic2InterruptBits.MMC);
+            Note(ref _withForeground, withForeground, Vic2InterruptBits.MBC);
+        }
+
+        // The dots of the next cell in which a register takes collisions.
+        private static ulong Listening(ref int deaf)
+        {
+            if (deaf == 0)
+            {
+                return Vic2Dots.All;
+            }
+            if (deaf >= Vic2Dots.InCell)
+            {
+                deaf -= Vic2Dots.InCell;
+                return 0;
+            }
+            ulong hears = ~Vic2Dots.Before(deaf);
+            deaf = 0;
+            return hears;
         }
 
         // Only the first collision after the register was empty interrupts ([B] 3.12).
-        private void Note(ref int register, int sprites, InterruptBits source)
+        private void Note(ref int register, int sprites, Vic2InterruptBits source)
         {
             if (sprites == 0)
             {
@@ -153,23 +170,6 @@ namespace RetroCore.Chips.MOS.Video.VICII
             {
                 _interrupts.Raise(source);
             }
-        }
-
-        // The dots of the next cell in which a register takes collisions.
-        private static ulong Listening(ref int deaf)
-        {
-            if (deaf == 0)
-            {
-                return Dots.All;
-            }
-            if (deaf >= Dots.InCell)
-            {
-                deaf -= Dots.InCell;
-                return 0;
-            }
-            ulong hears = ~Dots.Before(deaf);
-            deaf = 0;
-            return hears;
         }
     }
 }

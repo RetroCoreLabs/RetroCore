@@ -20,27 +20,11 @@ namespace RetroCore.Chips.MOS.Tests
     {
         private const uint Base = 0xD000;
 
-        private static uint Reg(VReg r) => Base + (uint)r;
-
-        // Run ticks until the next VSYNC fires; return the tick count consumed.
-        private static int RunOneFrame(Vic2Base vic)
-        {
-            int ticks = 0;
-            bool vsync = false;
-            void OnVsync(bool active) => vsync = true;
-            vic.OnVsync += OnVsync;
-            while (!vsync && ticks < 100000)
-            {
-                vic.Tick();
-                ticks++;
-            }
-            vic.OnVsync -= OnVsync;
-            return ticks;
-        }
-
         // ── Register semantics ──
 
-        /// <summary>Unused register bits read back as 1 (pulled high) on real hardware.</summary>
+        /// <summary>
+        /// Unused register bits read back as 1 (pulled high) on real hardware.
+        /// </summary>
         [Test]
         public void Read_UnusedBits_PullHigh()
         {
@@ -48,22 +32,26 @@ namespace RetroCore.Chips.MOS.Tests
             vic.Reset();
 
             // $D016 (ctrl_2) only has 6 writable bits (mask 0x3F); the top 2 read high.
-            vic.Write(Reg(VReg.SCROLX_ctrl_2), 0x00);
-            byte v = vic.Read(Reg(VReg.SCROLX_ctrl_2));
-            Assert.That(v & 0xC0, Is.EqualTo(0xC0), "Top 2 bits of $D016 should read high");
+            vic.Write(AddressOf(Vic2Register.SCROLX_ctrl_2), 0x00);
+            byte value = vic.Read(AddressOf(Vic2Register.SCROLX_ctrl_2));
+            Assert.That(value & 0xC0, Is.EqualTo(0xC0), "Top 2 bits of $D016 should read high");
         }
 
-        /// <summary>Registers $2F-$3F are unused and read $FF.</summary>
+        /// <summary>
+        /// Registers $2F-$3F are unused and read $FF.
+        /// </summary>
         [Test]
         public void Read_UnusedRegisters_ReturnFF()
         {
             MOS6569 vic = new MOS6569(Base);
             vic.Reset();
-            Assert.That(vic.Read(Reg(VReg.Unused31)), Is.EqualTo(0xFF));
-            Assert.That(vic.Read(Reg(VReg.Unused3F)), Is.EqualTo(0xFF));
+            Assert.That(vic.Read(AddressOf(Vic2Register.Unused31)), Is.EqualTo(0xFF));
+            Assert.That(vic.Read(AddressOf(Vic2Register.Unused3F)), Is.EqualTo(0xFF));
         }
 
-        /// <summary>The collision registers ($D01E/$D01F) clear to 0 when read.</summary>
+        /// <summary>
+        /// The collision registers ($D01E/$D01F) clear to 0 when read.
+        /// </summary>
         [Test]
         public void Read_CollisionRegisters_ClearOnRead()
         {
@@ -75,15 +63,17 @@ namespace RetroCore.Chips.MOS.Tests
             // the clear-on-read contract by seeding then reading twice.
             // (Seed via a second read after a write is blocked, so use reflection-free
             // behaviour: collision regs are write-protected and clear on read.)
-            byte first = vic.Read(Reg(VReg.SPSPCL_mcm));
+            byte first = vic.Read(AddressOf(Vic2Register.SPSPCL_mcm));
             // Writing is ignored (write-protected); the register stays 0 and reads 0.
-            vic.Write(Reg(VReg.SPSPCL_mcm), 0xFF);
-            byte second = vic.Read(Reg(VReg.SPSPCL_mcm));
+            vic.Write(AddressOf(Vic2Register.SPSPCL_mcm), 0xFF);
+            byte second = vic.Read(AddressOf(Vic2Register.SPSPCL_mcm));
             Assert.That(first, Is.EqualTo(0));
             Assert.That(second, Is.EqualTo(0));
         }
 
-        /// <summary>The interrupt latch ($D019) clears a flag when a 1-bit is written to it.</summary>
+        /// <summary>
+        /// The interrupt latch ($D019) clears a flag when a 1-bit is written to it.
+        /// </summary>
         [Test]
         public void Write_InterruptLatch_AcknowledgeClearsFlag()
         {
@@ -91,23 +81,25 @@ namespace RetroCore.Chips.MOS.Tests
             vic.Reset();
 
             // Arm a raster IRQ at line 0 and run until it latches.
-            vic.Write(Reg(VReg.RASTER), 0x00);
-            vic.Write(Reg(VReg.SCROLY_ctrl_1), 0x1B);  // RST8=0, DEN=1
-            vic.Write(Reg(VReg.IRQMSK_int_mask), 0x01); // enable raster IRQ
+            vic.Write(AddressOf(Vic2Register.RASTER), 0x00);
+            vic.Write(AddressOf(Vic2Register.SCROLY_ctrl_1), 0x1B);  // RST8=0, DEN=1
+            vic.Write(AddressOf(Vic2Register.IRQMSK_int_mask), 0x01); // enable raster IRQ
 
             // Tick a full frame so the raster compare line is crossed.
             RunOneFrame(vic);
 
-            byte latch = vic.Read(Reg(VReg.VICIRQ_int_latch));
+            byte latch = vic.Read(AddressOf(Vic2Register.VICIRQ_int_latch));
             Assert.That(latch & 0x01, Is.EqualTo(0x01), "Raster IRQ flag should be latched");
 
             // Acknowledge by writing the bit back.
-            vic.Write(Reg(VReg.VICIRQ_int_latch), 0x01);
-            byte after = vic.Read(Reg(VReg.VICIRQ_int_latch));
+            vic.Write(AddressOf(Vic2Register.VICIRQ_int_latch), 0x01);
+            byte after = vic.Read(AddressOf(Vic2Register.VICIRQ_int_latch));
             Assert.That(after & 0x01, Is.EqualTo(0x00), "Raster IRQ flag should be cleared after ack");
         }
 
-        /// <summary>Reading $D012/$D011 reflects the live raster counter.</summary>
+        /// <summary>
+        /// Reading $D012/$D011 reflects the live raster counter.
+        /// </summary>
         [Test]
         public void Read_RasterCounter_TracksBeam()
         {
@@ -119,7 +111,7 @@ namespace RetroCore.Chips.MOS.Tests
             {
                 vic.Tick();
             }
-            byte rasterLow = vic.Read(Reg(VReg.RASTER));
+            byte rasterLow = vic.Read(AddressOf(Vic2Register.RASTER));
             Assert.That(rasterLow, Is.GreaterThan(0));
         }
 
@@ -134,39 +126,45 @@ namespace RetroCore.Chips.MOS.Tests
             MOS6569 vic = new MOS6569(Base);
             vic.Reset();
 
-            vic.Write(Reg(VReg.VMCSB_mem_ptrs), 0x00);
-            Assert.That(vic.Read(Reg(VReg.VMCSB_mem_ptrs)), Is.EqualTo(0x01), "bits 1-7 stored 0, unused bit 0 reads high");
+            vic.Write(AddressOf(Vic2Register.VMCSB_mem_ptrs), 0x00);
+            Assert.That(vic.Read(AddressOf(Vic2Register.VMCSB_mem_ptrs)), Is.EqualTo(0x01), "bits 1-7 stored 0, unused bit 0 reads high");
 
-            vic.Write(Reg(VReg.VMCSB_mem_ptrs), 0xFE);
-            Assert.That(vic.Read(Reg(VReg.VMCSB_mem_ptrs)), Is.EqualTo(0xFF), "bits 1-7 = 1, bit 0 high");
+            vic.Write(AddressOf(Vic2Register.VMCSB_mem_ptrs), 0xFE);
+            Assert.That(vic.Read(AddressOf(Vic2Register.VMCSB_mem_ptrs)), Is.EqualTo(0xFF), "bits 1-7 = 1, bit 0 high");
         }
 
-        /// <summary>The interrupt-enable mask ($D01A) only has 4 writable bits.</summary>
+        /// <summary>
+        /// The interrupt-enable mask ($D01A) only has 4 writable bits.
+        /// </summary>
         [Test]
         public void Write_IrqMask_FourBits()
         {
             MOS6569 vic = new MOS6569(Base);
             vic.Reset();
-            vic.Write(Reg(VReg.IRQMSK_int_mask), 0xFF);
-            byte v = vic.Read(Reg(VReg.IRQMSK_int_mask));
+            vic.Write(AddressOf(Vic2Register.IRQMSK_int_mask), 0xFF);
+            byte value = vic.Read(AddressOf(Vic2Register.IRQMSK_int_mask));
             // low nibble writable, top nibble reads high (unused bits pulled high).
-            Assert.That(v & 0x0F, Is.EqualTo(0x0F));
-            Assert.That(v & 0xF0, Is.EqualTo(0xF0));
+            Assert.That(value & 0x0F, Is.EqualTo(0x0F));
+            Assert.That(value & 0xF0, Is.EqualTo(0xF0));
         }
 
-        /// <summary>Colour registers keep only the low nibble.</summary>
+        /// <summary>
+        /// Colour registers keep only the low nibble.
+        /// </summary>
         [Test]
         public void Write_ColorRegister_LowNibbleOnly()
         {
             MOS6569 vic = new MOS6569(Base);
             vic.Reset();
-            vic.Write(Reg(VReg.EXTCOL_ec), 0xFF);
-            byte v = vic.Read(Reg(VReg.EXTCOL_ec));
-            Assert.That(v & 0x0F, Is.EqualTo(0x0F));
-            Assert.That(v & 0xF0, Is.EqualTo(0xF0), "unused high nibble reads high");
+            vic.Write(AddressOf(Vic2Register.EXTCOL_ec), 0xFF);
+            byte value = vic.Read(AddressOf(Vic2Register.EXTCOL_ec));
+            Assert.That(value & 0x0F, Is.EqualTo(0x0F));
+            Assert.That(value & 0xF0, Is.EqualTo(0xF0), "unused high nibble reads high");
         }
 
-        /// <summary>Bit 7 of $D011 reads back as bit 8 of the raster counter.</summary>
+        /// <summary>
+        /// Bit 7 of $D011 reads back as bit 8 of the raster counter.
+        /// </summary>
         [Test]
         public void Read_Ctrl1_Bit7IsRasterMsb()
         {
@@ -177,13 +175,15 @@ namespace RetroCore.Chips.MOS.Tests
             {
                 vic.Tick();
             }
-            byte ctrl1 = vic.Read(Reg(VReg.SCROLY_ctrl_1));
-            byte rasterLow = vic.Read(Reg(VReg.RASTER));
+            byte ctrl1 = vic.Read(AddressOf(Vic2Register.SCROLY_ctrl_1));
+            byte rasterLow = vic.Read(AddressOf(Vic2Register.RASTER));
             ushort raster = (ushort)(((ctrl1 & 0x80) << 1) | rasterLow);
             Assert.That(raster, Is.GreaterThanOrEqualTo(256), "raster MSB reflected in $D011 bit 7");
         }
 
-        /// <summary>Writing $D018 reprograms the memory-fetch addresses (integration).</summary>
+        /// <summary>
+        /// Writing $D018 reprograms the memory-fetch addresses (integration).
+        /// </summary>
         [Test]
         public void Write_MemPtrs_ReprogramsFetchAddresses()
         {
@@ -191,37 +191,44 @@ namespace RetroCore.Chips.MOS.Tests
             vic.Reset();
             // Track which addresses the VIC fetches; default $14 should hit $0400 (screen).
             bool sawScreenBase = false;
-            vic.SetMemoryFetcher(addr =>
+            vic.SetMemoryFetcher(address =>
             {
-                if (addr >= 0x0400 && addr < 0x0800) sawScreenBase = true;
+                if (address >= 0x0400 && address < 0x0800)
+                {
+                    sawScreenBase = true;
+                }
                 return 0;
             });
-            vic.Write(Reg(VReg.SCROLY_ctrl_1), 0x1B); // DEN on → badlines do c-accesses
-            vic.Write(Reg(VReg.VMCSB_mem_ptrs), 0x14);
+            vic.Write(AddressOf(Vic2Register.SCROLY_ctrl_1), 0x1B); // DEN on → badlines do c-accesses
+            vic.Write(AddressOf(Vic2Register.VMCSB_mem_ptrs), 0x14);
             RunOneFrame(vic);
             Assert.That(sawScreenBase, Is.True, "c-access read the $0400 screen matrix");
         }
 
-        /// <summary>PeekByte does not clear the collision registers (debug-safe).</summary>
+        /// <summary>
+        /// PeekByte does not clear the collision registers (debug-safe).
+        /// </summary>
         [Test]
         public void PeekByte_DoesNotClearCollisions()
         {
             MOS6569 vic = new MOS6569(Base);
             vic.Reset();
             // PeekByte on a collision register must not have the clear-on-read side effect.
-            byte a = vic.PeekByte(Reg(VReg.SPSPCL_mcm));
-            byte b = vic.PeekByte(Reg(VReg.SPSPCL_mcm));
-            Assert.That(a, Is.EqualTo(b));
+            byte first = vic.PeekByte(AddressOf(Vic2Register.SPSPCL_mcm));
+            byte second = vic.PeekByte(AddressOf(Vic2Register.SPSPCL_mcm));
+            Assert.That(first, Is.EqualTo(second));
         }
 
-        /// <summary>The VIC asserts BA (CPU halt) on a Bad Line.</summary>
+        /// <summary>
+        /// The VIC asserts BA (CPU halt) on a Bad Line.
+        /// </summary>
         [Test]
         public void BadLine_AssertsBa()
         {
             MOS6569 vic = new MOS6569(Base);
             vic.Reset();
-            vic.SetMemoryFetcher(addr => 0);
-            vic.Write(Reg(VReg.SCROLY_ctrl_1), 0x1B); // DEN=1, YSCROLL=3
+            vic.SetMemoryFetcher(address => 0);
+            vic.Write(AddressOf(Vic2Register.SCROLY_ctrl_1), 0x1B); // DEN=1, YSCROLL=3
 
             // Run a couple of frames so the badline-enable latch is established,
             // then look for BA asserted somewhere in the frame.
@@ -237,7 +244,9 @@ namespace RetroCore.Chips.MOS.Tests
 
         // ── Frame timing (PAL vs NTSC) ──
 
-        /// <summary>PAL 6569: 312 lines x 63 cycles = 19656 ticks per frame.</summary>
+        /// <summary>
+        /// PAL 6569: 312 lines x 63 cycles = 19656 ticks per frame.
+        /// </summary>
         [Test]
         public void Pal_FrameLength_Is19656Ticks()
         {
@@ -247,7 +256,9 @@ namespace RetroCore.Chips.MOS.Tests
             Assert.That(ticks, Is.EqualTo(312 * 63));
         }
 
-        /// <summary>NTSC 6567R8: 263 lines x 65 cycles = 17095 ticks per frame.</summary>
+        /// <summary>
+        /// NTSC 6567R8: 263 lines x 65 cycles = 17095 ticks per frame.
+        /// </summary>
         [Test]
         public void Ntsc_FrameLength_Is17095Ticks()
         {
@@ -257,7 +268,9 @@ namespace RetroCore.Chips.MOS.Tests
             Assert.That(ticks, Is.EqualTo(263 * 65));
         }
 
-        /// <summary>Capabilities report the variant-correct refresh rate.</summary>
+        /// <summary>
+        /// Capabilities report the variant-correct refresh rate.
+        /// </summary>
         [Test]
         public void RefreshRate_DiffersByVariant()
         {
@@ -275,9 +288,15 @@ namespace RetroCore.Chips.MOS.Tests
         /// "X coo." and "Graph." lines), and "vic-ii.txt" 3.8.1 rule 6 starts the shift register
         /// when the beam reaches the sprite's X.
         /// </summary>
-        /// <param name="x">Sprite X register value.</param>
-        /// <param name="expanded">True to set the sprite's bit in $D01D.</param>
-        /// <param name="multicolour">True to set the sprite's bit in $D01C.</param>
+        /// <param name="x">
+        /// Sprite X register value.
+        /// </param>
+        /// <param name="expanded">
+        /// True to set the sprite's bit in $D01D.
+        /// </param>
+        /// <param name="multicolour">
+        /// True to set the sprite's bit in $D01C.
+        /// </param>
         [TestCase(0x50, false, false)]
         [TestCase(0x54, false, false)]
         [TestCase(0x57, false, false)]
@@ -293,25 +312,25 @@ namespace RetroCore.Chips.MOS.Tests
             vic.Reset();
             // Everything the video matrix and character fetches read is 0 (background); the sprite
             // pointer is $0D, so its data is at $0340-$037E, all bits set.
-            vic.SetMemoryFetcher(addr => (ushort)(addr == 0x07F8 ? 0x0D : (addr >= 0x0340 && addr < 0x0380 ? 0xFF : 0)));
-            vic.Write(Reg(VReg.SCROLY_ctrl_1), 0x1B);
-            vic.Write(Reg(VReg.SCROLX_ctrl_2), 0x08);
-            vic.Write(Reg(VReg.VMCSB_mem_ptrs), 0x14);
-            vic.Write(Reg(VReg.SP0X), (byte)x);
-            vic.Write(Reg(VReg.SP0Y), SpriteY);
-            vic.Write(Reg(VReg.SP0COL), SpriteColour);
-            vic.Write(Reg(VReg.SPMC1), SpriteColour);
-            vic.Write(Reg(VReg.XXPAND_mxe), (byte)(expanded ? 1 : 0));
-            vic.Write(Reg(VReg.SPMC_mmc), (byte)(multicolour ? 1 : 0));
-            vic.Write(Reg(VReg.SPENA_me), 1);
+            vic.SetMemoryFetcher(address => (ushort)(address == 0x07F8 ? 0x0D : (address >= 0x0340 && address < 0x0380 ? 0xFF : 0)));
+            vic.Write(AddressOf(Vic2Register.SCROLY_ctrl_1), 0x1B);
+            vic.Write(AddressOf(Vic2Register.SCROLX_ctrl_2), 0x08);
+            vic.Write(AddressOf(Vic2Register.VMCSB_mem_ptrs), 0x14);
+            vic.Write(AddressOf(Vic2Register.SP0X), (byte)x);
+            vic.Write(AddressOf(Vic2Register.SP0Y), SpriteY);
+            vic.Write(AddressOf(Vic2Register.SP0COL), SpriteColour);
+            vic.Write(AddressOf(Vic2Register.SPMC1), SpriteColour);
+            vic.Write(AddressOf(Vic2Register.XXPAND_mxe), (byte)(expanded ? 1 : 0));
+            vic.Write(AddressOf(Vic2Register.SPMC_mmc), (byte)(multicolour ? 1 : 0));
+            vic.Write(AddressOf(Vic2Register.SPENA_me), 1);
             RunOneFrame(vic);
             RunOneFrame(vic);
 
             uint[]? picture = vic.GetDisplayBuffer();
             Assert.That(picture, Is.Not.Null);
-            int width = VicTiming.Pal().VisibleW;
-            int height = VicTiming.Pal().VisibleH;
-            uint colour = VicPalette.Colors[SpriteColour];
+            int width = Vic2Timing.Pal().VisibleWidth;
+            int height = Vic2Timing.Pal().VisibleHeight;
+            uint colour = Vic2Palette.Colors[SpriteColour];
 
             // Pixel 32 of a row is the first pixel of the 40-column window, which is sprite X 24.
             int expectedFirst = x - 24 + 32;
@@ -322,12 +341,12 @@ namespace RetroCore.Chips.MOS.Tests
                 int first = -1;
                 int last = -1;
                 int count = 0;
-                for (int col = 0; col < width; col++)
+                for (int column = 0; column < width; column++)
                 {
-                    if (picture![(row * width) + col] == colour)
+                    if (picture![(row * width) + column] == colour)
                     {
-                        first = first < 0 ? col : first;
-                        last = col;
+                        first = first < 0 ? column : first;
+                        last = column;
                         count++;
                     }
                 }
@@ -345,7 +364,9 @@ namespace RetroCore.Chips.MOS.Tests
 
         // ── Raster IRQ output ──
 
-        /// <summary>A crossed, enabled raster compare asserts the IRQ output + event.</summary>
+        /// <summary>
+        /// A crossed, enabled raster compare asserts the IRQ output + event.
+        /// </summary>
         [Test]
         public void RasterIrq_AssertsOutputAndEvent()
         {
@@ -355,9 +376,9 @@ namespace RetroCore.Chips.MOS.Tests
             bool irqFired = false;
             vic.OnInterruptChanged += asserted => { if (asserted) irqFired = true; };
 
-            vic.Write(Reg(VReg.RASTER), 100);
-            vic.Write(Reg(VReg.SCROLY_ctrl_1), 0x1B);   // RST8=0
-            vic.Write(Reg(VReg.IRQMSK_int_mask), 0x01); // enable raster IRQ
+            vic.Write(AddressOf(Vic2Register.RASTER), 100);
+            vic.Write(AddressOf(Vic2Register.SCROLY_ctrl_1), 0x1B);   // RST8=0
+            vic.Write(AddressOf(Vic2Register.IRQMSK_int_mask), 0x01); // enable raster IRQ
 
             RunOneFrame(vic);
 
@@ -365,13 +386,15 @@ namespace RetroCore.Chips.MOS.Tests
             Assert.That(vic.FlagIrq, Is.True, "FlagIrq should be asserted");
         }
 
-        /// <summary>With no enabled sources, the IRQ output stays low.</summary>
+        /// <summary>
+        /// With no enabled sources, the IRQ output stays low.
+        /// </summary>
         [Test]
         public void NoEnabledSource_NoIrq()
         {
             MOS6569 vic = new MOS6569(Base);
             vic.Reset();
-            vic.Write(Reg(VReg.IRQMSK_int_mask), 0x00); // disable all
+            vic.Write(AddressOf(Vic2Register.IRQMSK_int_mask), 0x00); // disable all
             RunOneFrame(vic);
             Assert.That(vic.FlagIrq, Is.False);
         }
@@ -389,11 +412,31 @@ namespace RetroCore.Chips.MOS.Tests
             AssertRendersBorderAndBackground(new MOS6569(Base));
         }
 
-        /// <summary>NTSC render path produces a non-black framebuffer too.</summary>
+        /// <summary>
+        /// NTSC render path produces a non-black framebuffer too.
+        /// </summary>
         [Test]
         public void Ntsc_RendersNonBlackFramebuffer()
         {
             AssertRendersBorderAndBackground(new MOS6567(Base));
+        }
+
+        private static uint AddressOf(Vic2Register register) => Base + (uint)register;
+
+        // Run ticks until the next VSYNC fires; return the tick count consumed.
+        private static int RunOneFrame(Vic2Base vic)
+        {
+            int ticks = 0;
+            bool vsync = false;
+            void OnVsync(bool active) => vsync = true;
+            vic.OnVsync += OnVsync;
+            while (!vsync && ticks < 100000)
+            {
+                vic.Tick();
+                ticks++;
+            }
+            vic.OnVsync -= OnVsync;
+            return ticks;
         }
 
         private static void AssertRendersBorderAndBackground(Vic2Base vic)
@@ -401,30 +444,39 @@ namespace RetroCore.Chips.MOS.Tests
             vic.Reset();
             // All VIC memory reads return 0 → standard text mode paints the whole
             // display window in background colour 0, surrounded by the border.
-            vic.SetMemoryFetcher(addr => 0);
-            vic.Write(Reg(VReg.SCROLY_ctrl_1), 0x1B);  // DEN=1, RSEL=1, text mode
-            vic.Write(Reg(VReg.SCROLX_ctrl_2), 0x08);  // CSEL=1 → program left/right border edges
-            vic.Write(Reg(VReg.EXTCOL_ec), 0x02);      // border = red
-            vic.Write(Reg(VReg.BGCOL0), 0x06);         // background = blue
+            vic.SetMemoryFetcher(address => 0);
+            vic.Write(AddressOf(Vic2Register.SCROLY_ctrl_1), 0x1B);  // DEN=1, RSEL=1, text mode
+            vic.Write(AddressOf(Vic2Register.SCROLX_ctrl_2), 0x08);  // CSEL=1 → program left/right border edges
+            vic.Write(AddressOf(Vic2Register.EXTCOL_ec), 0x02);      // border = red
+            vic.Write(AddressOf(Vic2Register.BGCOL0), 0x06);         // background = blue
 
             // Render two full frames (the first establishes badline/display state).
             RunOneFrame(vic);
             RunOneFrame(vic);
 
-            uint[]? fb = vic.GetDisplayBuffer();
-            Assert.That(fb, Is.Not.Null);
+            uint[]? frameBuffer = vic.GetDisplayBuffer();
+            Assert.That(frameBuffer, Is.Not.Null);
 
-            uint red = VicPalette.Colors[0x02];
-            uint blue = VicPalette.Colors[0x06];
+            uint red = Vic2Palette.Colors[0x02];
+            uint blue = Vic2Palette.Colors[0x06];
             bool sawRed = false;
             bool sawBlue = false;
             int nonBlack = 0;
-            for (int i = 0; i < fb!.Length; i++)
+            for (int i = 0; i < frameBuffer!.Length; i++)
             {
-                uint p = fb[i];
-                if ((p & 0x00FFFFFF) != 0) nonBlack++;
-                if (p == red) sawRed = true;
-                if (p == blue) sawBlue = true;
+                uint pixel = frameBuffer[i];
+                if ((pixel & 0x00FFFFFF) != 0)
+                {
+                    nonBlack++;
+                }
+                if (pixel == red)
+                {
+                    sawRed = true;
+                }
+                if (pixel == blue)
+                {
+                    sawBlue = true;
+                }
             }
 
             Assert.That(nonBlack, Is.GreaterThan(0), "framebuffer should not be all black");

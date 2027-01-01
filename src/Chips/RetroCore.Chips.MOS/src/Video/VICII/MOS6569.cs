@@ -19,7 +19,7 @@ namespace RetroCore.Chips.MOS.Video.VICII
         Manufacturer = "MOS Technology",
         PartNumber = "MOS6569",
         Year = 1983)]
-    [ChipRegisterMap(typeof(VReg))]
+    [ChipRegisterMap(typeof(Vic2Register))]
     public sealed class MOS6569 : Vic2Base
     {
         /// <summary>
@@ -32,7 +32,7 @@ namespace RetroCore.Chips.MOS.Video.VICII
         /// The name shown to the user.
         /// </param>
         public MOS6569(uint startAddress = 0xD000, string name = "MOS6569")
-            : base(startAddress, VicTiming.Pal(), name)
+            : base(startAddress, Vic2Timing.Pal(), name)
         {
         }
     }

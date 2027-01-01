@@ -68,8 +68,8 @@ namespace RetroCore.Machines.C64.Tests
             uint[]? fb = c64.Framebuffer;
             Assert.That(fb, Is.Not.Null, "VIC framebuffer present");
 
-            uint blue = VicPalette.Colors[6];        // background
-            uint lightBlue = VicPalette.Colors[14];  // border + text
+            uint blue = Vic2Palette.Colors[6];        // background
+            uint lightBlue = Vic2Palette.Colors[14];  // border + text
 
             bool sawBackground = false;
             for (int i = 0; i < fb!.Length; i++)

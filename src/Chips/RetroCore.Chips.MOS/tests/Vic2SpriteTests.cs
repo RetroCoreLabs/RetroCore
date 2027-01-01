@@ -24,38 +24,6 @@ namespace RetroCore.Chips.MOS.Tests
         private const int Data = DataPointer << 6;
 
         /// <summary>
-        /// A chip without graphics whose sprites all take their data at the same place.
-        /// </summary>
-        /// <param name="longLine">
-        /// 65 clocks and not 63.
-        /// </param>
-        /// <returns>
-        /// The chip.
-        /// </returns>
-        internal static Vic2Bench NewBench(bool longLine = false)
-        {
-            Vic2Bench bench = new Vic2Bench(longLine);
-            bench.Write(Vic2Bench.Pointers, 0x18);
-            bench.Write(Vic2Bench.ControlY, 0x1B);
-            for (int sprite = 0; sprite < 8; sprite++)
-            {
-                bench.Memory[0x7F8 + sprite] = DataPointer;
-                bench.Write(Vic2Bench.SpriteColour + sprite, 1 + sprite);
-            }
-            return bench;
-        }
-
-        private static void FillData(Vic2Bench bench, int first, int second, int third)
-        {
-            for (int row = 0; row < Rows; row++)
-            {
-                bench.Memory[Data + (3 * row)] = (ushort)first;
-                bench.Memory[Data + (3 * row) + 1] = (ushort)second;
-                bench.Memory[Data + (3 * row) + 2] = (ushort)third;
-            }
-        }
-
-        /// <summary>
         /// For each of the 256 values of Y: the data is read from the line equal to Y on, 21 rows of three bytes, each row
         /// twice with Y expansion, and again 256 lines below where the frame has such a line ([B] 3.8.1 rules 2,
         /// 3, 5, 7; [M]: reads go on in lines that are not visible, and Y 0-55 matches twice in 312 lines).
@@ -335,55 +303,6 @@ namespace RetroCore.Chips.MOS.Tests
         }
 
         /// <summary>
-        /// The check of the test above, for a chip with any length of line.
-        /// </summary>
-        /// <param name="bench">
-        /// The chip.
-        /// </param>
-        /// <param name="byY">
-        /// By the Y register and not by $D015.
-        /// </param>
-        /// <param name="on">
-        /// Switched on and not off.
-        /// </param>
-        /// <param name="firstCheck">
-        /// The first of the two clocks in which the DMA is looked at.
-        /// </param>
-        /// <returns>
-        /// An empty text, or what differs.
-        /// </returns>
-        internal static string SwitchDiffers(Vic2Bench bench, bool byY, bool on, int firstCheck)
-        {
-            const int Sprite = 4;
-            const int Top = 100;
-            const int Elsewhere = 200;
-            int register = byY ? (2 * Sprite) + 1 : Vic2Bench.SpriteOn;
-            int active = byY ? Top : 1 << Sprite;
-            int idle = byY ? Elsewhere : 0;
-            int pointer = Vic2Documented.PointerClock(bench.LongLine, Sprite);
-            bench.Write((2 * Sprite) + 1, Top);
-            bench.Write(Vic2Bench.SpriteOn, 1 << Sprite);
-            string wrong = string.Empty;
-            for (int clock = 1; clock <= bench.ClocksPerLine; clock++)
-            {
-                bench.Write(register, on ? idle : active);
-                bench.NextFrame();
-                bench.RunTo(Top, clock);
-                bench.Write(register, on ? active : idle);
-                bench.RunTo(Top + 24, 20);
-                int rows = 0;
-                for (int line = Top; line < Top + 24; line++)
-                {
-                    int row = line - Top - 1;
-                    rows += row >= 0 && bench.SecondRead(line, pointer + 1) == Data + (3 * row) + 2 ? 1 : 0;
-                }
-                bool read = on ? clock <= firstCheck : clock >= firstCheck;
-                wrong += rows == (read ? Rows : 0) ? string.Empty : "clock " + clock + ": " + rows + " rows; ";
-            }
-            return wrong;
-        }
-
-        /// <summary>
         /// The display is switched on in clock 58 if Y is still the line then ([B] 3.8.1 rule 4). With Y moved down by five
         /// lines in clock 56 or 57 the data is read but shown only from the fifth row on.
         /// </summary>
@@ -391,49 +310,6 @@ namespace RetroCore.Chips.MOS.Tests
         public void SpriteMovedBetweenDmaAndDisplay_IsShownLater()
         {
             Assert.That(MovedBeforeDisplayDiffers(NewBench(), 58), Is.Empty);
-        }
-
-        /// <summary>
-        /// The check of the test above, for a chip with any length of line.
-        /// </summary>
-        /// <param name="bench">
-        /// The chip.
-        /// </param>
-        /// <param name="displayCheck">
-        /// The clock in which the display is switched on.
-        /// </param>
-        /// <returns>
-        /// An empty text, or what differs.
-        /// </returns>
-        internal static string MovedBeforeDisplayDiffers(Vic2Bench bench, int displayCheck)
-        {
-            const int Top = 100;
-            const int Later = 5;
-            for (int row = 0; row < Rows; row++)
-            {
-                bench.Memory[Data + (3 * row)] = (ushort)(1 << (row & 7));
-            }
-            bench.Write(Vic2Bench.SpriteOn, 1);
-            string wrong = string.Empty;
-            for (int clock = displayCheck - 2; clock <= displayCheck + 2; clock++)
-            {
-                bench.PlaceSprite(0, 60, Top);
-                bench.Settle();
-                bench.RunTo(Top, clock);
-                bench.Write(1, Top + Later);
-                Vic2Picture picture = bench.Finish();
-                int first = clock < displayCheck ? Later : 0;
-                for (int row = 0; row < Rows; row++)
-                {
-                    for (int dot = 0; dot < 8; dot++)
-                    {
-                        int expected = row >= first && 7 - dot == (row & 7) ? 1 : 0;
-                        bool right = picture.At(60 + dot, Top + 1 + row) == expected;
-                        wrong += right ? string.Empty : "clock " + clock + " row " + row + " dot " + dot + "; ";
-                    }
-                }
-            }
-            return wrong;
         }
 
         /// <summary>
@@ -517,6 +393,154 @@ namespace RetroCore.Chips.MOS.Tests
         }
 
         /// <summary>
+        /// The mixture of the counters for every value MCBASE can have: 0 to 62 without 2, which only 63 could lead to, and
+        /// with 63 the DMA is off ([B] 3.8.1 rules 7 and 7a, 3.14.7). Each value is reached through lines that add three and earlier mixtures, and all lines on the way are
+        /// checked, with the count running over from 63 to 0.
+        /// </summary>
+        /// <param name="sprite">
+        /// A sprite read behind the picture, and one read before it.
+        /// </param>
+        [Test]
+        public void Mixture_ForEveryValueOfTheCounter([Values(0, 5)] int sprite)
+        {
+            Assert.That(MixtureDiffers(NewBench(), sprite), Is.Empty);
+        }
+
+        /// <summary>
+        /// The mixture against the values that the text of the test program spritecrunch gives from a real machine: 0 to 1,
+        /// 1 to 5, 3 to 7, 4 to 5, 5 to 5. This keeps the formula of the test above honest.
+        /// </summary>
+        /// <param name="before">
+        /// MCBASE before.
+        /// </param>
+        /// <param name="after">
+        /// MCBASE after.
+        /// </param>
+        [TestCase(0, 1)]
+        [TestCase(1, 5)]
+        [TestCase(3, 7)]
+        [TestCase(4, 5)]
+        [TestCase(5, 5)]
+        public void MixtureFormula_AgreesWithTheRealMachine(int before, int after)
+        {
+            Assert.That(Mixture(before), Is.EqualTo(after));
+        }
+
+        /// <summary>
+        /// A chip without graphics whose sprites all take their data at the same place.
+        /// </summary>
+        /// <param name="longLine">
+        /// 65 clocks and not 63.
+        /// </param>
+        /// <returns>
+        /// The chip.
+        /// </returns>
+        internal static Vic2Bench NewBench(bool longLine = false)
+        {
+            Vic2Bench bench = new Vic2Bench(longLine);
+            bench.Write(Vic2Bench.Pointers, 0x18);
+            bench.Write(Vic2Bench.ControlY, 0x1B);
+            for (int sprite = 0; sprite < 8; sprite++)
+            {
+                bench.Memory[0x7F8 + sprite] = DataPointer;
+                bench.Write(Vic2Bench.SpriteColour + sprite, 1 + sprite);
+            }
+            return bench;
+        }
+
+        /// <summary>
+        /// The check of the test above, for a chip with any length of line.
+        /// </summary>
+        /// <param name="bench">
+        /// The chip.
+        /// </param>
+        /// <param name="byY">
+        /// By the Y register and not by $D015.
+        /// </param>
+        /// <param name="on">
+        /// Switched on and not off.
+        /// </param>
+        /// <param name="firstCheck">
+        /// The first of the two clocks in which the DMA is looked at.
+        /// </param>
+        /// <returns>
+        /// An empty text, or what differs.
+        /// </returns>
+        internal static string SwitchDiffers(Vic2Bench bench, bool byY, bool on, int firstCheck)
+        {
+            const int Sprite = 4;
+            const int Top = 100;
+            const int Elsewhere = 200;
+            int register = byY ? (2 * Sprite) + 1 : Vic2Bench.SpriteOn;
+            int active = byY ? Top : 1 << Sprite;
+            int idle = byY ? Elsewhere : 0;
+            int pointer = Vic2Documented.PointerClock(bench.LongLine, Sprite);
+            bench.Write((2 * Sprite) + 1, Top);
+            bench.Write(Vic2Bench.SpriteOn, 1 << Sprite);
+            string wrong = string.Empty;
+            for (int clock = 1; clock <= bench.ClocksPerLine; clock++)
+            {
+                bench.Write(register, on ? idle : active);
+                bench.NextFrame();
+                bench.RunTo(Top, clock);
+                bench.Write(register, on ? active : idle);
+                bench.RunTo(Top + 24, 20);
+                int rows = 0;
+                for (int line = Top; line < Top + 24; line++)
+                {
+                    int row = line - Top - 1;
+                    rows += row >= 0 && bench.SecondRead(line, pointer + 1) == Data + (3 * row) + 2 ? 1 : 0;
+                }
+                bool read = on ? clock <= firstCheck : clock >= firstCheck;
+                wrong += rows == (read ? Rows : 0) ? string.Empty : "clock " + clock + ": " + rows + " rows; ";
+            }
+            return wrong;
+        }
+
+        /// <summary>
+        /// The check of the test above, for a chip with any length of line.
+        /// </summary>
+        /// <param name="bench">
+        /// The chip.
+        /// </param>
+        /// <param name="displayCheck">
+        /// The clock in which the display is switched on.
+        /// </param>
+        /// <returns>
+        /// An empty text, or what differs.
+        /// </returns>
+        internal static string MovedBeforeDisplayDiffers(Vic2Bench bench, int displayCheck)
+        {
+            const int Top = 100;
+            const int Later = 5;
+            for (int row = 0; row < Rows; row++)
+            {
+                bench.Memory[Data + (3 * row)] = (ushort)(1 << (row & 7));
+            }
+            bench.Write(Vic2Bench.SpriteOn, 1);
+            string wrong = string.Empty;
+            for (int clock = displayCheck - 2; clock <= displayCheck + 2; clock++)
+            {
+                bench.PlaceSprite(0, 60, Top);
+                bench.Settle();
+                bench.RunTo(Top, clock);
+                bench.Write(1, Top + Later);
+                Vic2Picture picture = bench.Finish();
+                int first = clock < displayCheck ? Later : 0;
+                for (int row = 0; row < Rows; row++)
+                {
+                    for (int dot = 0; dot < 8; dot++)
+                    {
+                        int expected = row >= first && 7 - dot == (row & 7) ? 1 : 0;
+                        bool right = picture.At(60 + dot, Top + 1 + row) == expected;
+                        wrong += right ? string.Empty : "clock " + clock + " row " + row + " dot " + dot + "; ";
+                    }
+                }
+            }
+            return wrong;
+        }
+
+        /// <summary>
         /// The check of the test above, for a chip with any length of line.
         /// </summary>
         /// <param name="bench">
@@ -547,20 +571,6 @@ namespace RetroCore.Chips.MOS.Tests
                 wrong += found == expected + 3 ? string.Empty : "clock " + clock + ", next line: byte " + found + "; ";
             }
             return wrong;
-        }
-
-        /// <summary>
-        /// The mixture of the counters for every value MCBASE can have: 0 to 62 without 2, which only 63 could lead to, and
-        /// with 63 the DMA is off ([B] 3.8.1 rules 7 and 7a, 3.14.7). Each value is reached through lines that add three and earlier mixtures, and all lines on the way are
-        /// checked, with the count running over from 63 to 0.
-        /// </summary>
-        /// <param name="sprite">
-        /// A sprite read behind the picture, and one read before it.
-        /// </param>
-        [Test]
-        public void Mixture_ForEveryValueOfTheCounter([Values(0, 5)] int sprite)
-        {
-            Assert.That(MixtureDiffers(NewBench(), sprite), Is.Empty);
         }
 
         /// <summary>
@@ -669,31 +679,21 @@ namespace RetroCore.Chips.MOS.Tests
             return wrong;
         }
 
+        private static void FillData(Vic2Bench bench, int first, int second, int third)
+        {
+            for (int row = 0; row < Rows; row++)
+            {
+                bench.Memory[Data + (3 * row)] = (ushort)first;
+                bench.Memory[Data + (3 * row) + 1] = (ushort)second;
+                bench.Memory[Data + (3 * row) + 2] = (ushort)third;
+            }
+        }
+
         // Bits 5, 3, 1 are the AND of MCBASE and MC, bits 4, 2, 0 the OR; MC is three further by then.
         private static int Mixture(int counter)
         {
             int after = (counter + 3) & 63;
             return (0x2A & counter & after) | (0x15 & (counter | after));
-        }
-
-        /// <summary>
-        /// The mixture against the values that the text of the test program spritecrunch gives from a real machine: 0 to 1,
-        /// 1 to 5, 3 to 7, 4 to 5, 5 to 5. This keeps the formula of the test above honest.
-        /// </summary>
-        /// <param name="before">
-        /// MCBASE before.
-        /// </param>
-        /// <param name="after">
-        /// MCBASE after.
-        /// </param>
-        [TestCase(0, 1)]
-        [TestCase(1, 5)]
-        [TestCase(3, 7)]
-        [TestCase(4, 5)]
-        [TestCase(5, 5)]
-        public void MixtureFormula_AgreesWithTheRealMachine(int before, int after)
-        {
-            Assert.That(Mixture(before), Is.EqualTo(after));
         }
     }
 }

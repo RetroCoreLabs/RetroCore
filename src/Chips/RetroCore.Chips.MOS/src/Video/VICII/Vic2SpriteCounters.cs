@@ -11,8 +11,16 @@ namespace RetroCore.Chips.MOS.Video.VICII
     /// The memory side of the sprites: DMA, the counters MC and MCBASE, and the "advance line" flip-flop of the Y expansion
     /// ([B] 3.8.1 rules 1 to 5 and 7).
     /// </summary>
-    internal sealed class SpriteCounters
+    internal sealed class Vic2SpriteCounters
     {
+        private readonly byte[] _y = new byte[Count];
+        private readonly byte[] _mc = new byte[Count];
+        private readonly byte[] _mcBase = new byte[Count];
+        private readonly byte[] _pointer = new byte[Count];
+        private int _enabled;
+        private int _expandY;
+        private int _disturbed;
+
         /// <summary>
         /// Number of sprites.
         /// </summary>
@@ -23,14 +31,6 @@ namespace RetroCore.Chips.MOS.Video.VICII
 
         // MCBASE at power-on is usually 63 on the 6569 and 0 on the 8565 ([T] spritemcbase).
         private const byte AtPowerOn = 63;
-
-        private readonly byte[] _y = new byte[Count];
-        private readonly byte[] _mc = new byte[Count];
-        private readonly byte[] _mcBase = new byte[Count];
-        private readonly byte[] _pointer = new byte[Count];
-        private int _enabled;
-        private int _expandY;
-        private int _disturbed;
 
         /// <summary>
         /// The sprites whose DMA is on, one bit each.

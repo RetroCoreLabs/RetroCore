@@ -70,7 +70,7 @@ namespace RetroCore.Machines.C64.Tests
             int grey = 0;
             for (int i = 0; i < picture.Length; i++)
             {
-                grey += (picture[i] & 0xFFFFFF) == (VicPalette.Colors[LightGrey] & 0xFFFFFF) ? 1 : 0;
+                grey += (picture[i] & 0xFFFFFF) == (Vic2Palette.Colors[LightGrey] & 0xFFFFFF) ? 1 : 0;
             }
             return grey;
         }

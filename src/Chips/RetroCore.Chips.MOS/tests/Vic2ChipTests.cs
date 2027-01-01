@@ -17,11 +17,11 @@ namespace RetroCore.Chips.MOS.Tests
     [TestFixture]
     public sealed class Vic2ChipTests
     {
+        private readonly ushort[] _memory = new ushort[0x4000];
+
         private const uint ControlY = 0xD011;
         private const uint RasterLow = 0xD012;
         private const uint InterruptFlags = 0xD019;
-
-        private readonly ushort[] _memory = new ushort[0x4000];
 
         /// <summary>
         /// Empties the memory.
@@ -30,29 +30,6 @@ namespace RetroCore.Chips.MOS.Tests
         public void SetUp()
         {
             Array.Clear(_memory);
-        }
-
-        private Vic2Base NewChip(string name)
-        {
-            Vic2Base chip = name switch
-            {
-                "6567" => new MOS6567(),
-                "6567R56A" => new MOS6567R56A(),
-                "6572" => new MOS6572(),
-                _ => new MOS6569(),
-            };
-            chip.SetMemoryFetcher(address => _memory[address]);
-            return chip;
-        }
-
-        // Runs until a clock of a line is done.
-        private static void RunTo(Vic2Base chip, int line, int clock)
-        {
-            do
-            {
-                chip.Tick();
-            }
-            while (chip.State.RasterLine != line || chip.CurrentStep.Clock != clock);
         }
 
         /// <summary>
@@ -101,12 +78,12 @@ namespace RetroCore.Chips.MOS.Tests
         [Test]
         public void Palette_HasSixteenSolidColours()
         {
-            Assert.That(VicPalette.Colors.Length, Is.EqualTo(16));
-            Assert.That(VicPalette.Colors[0], Is.EqualTo(0xFF000000));
-            Assert.That(VicPalette.Colors[1], Is.EqualTo(0xFFFFFFFF));
+            Assert.That(Vic2Palette.Colors.Length, Is.EqualTo(16));
+            Assert.That(Vic2Palette.Colors[0], Is.EqualTo(0xFF000000));
+            Assert.That(Vic2Palette.Colors[1], Is.EqualTo(0xFFFFFFFF));
             for (int i = 0; i < 16; i++)
             {
-                Assert.That(VicPalette.Colors[i] & 0xFF000000, Is.EqualTo(0xFF000000), $"colour {i}");
+                Assert.That(Vic2Palette.Colors[i] & 0xFF000000, Is.EqualTo(0xFF000000), $"colour {i}");
             }
         }
 
@@ -151,7 +128,7 @@ namespace RetroCore.Chips.MOS.Tests
             {
                 seen.Tick();
                 alone.Tick();
-                VicState state = seen.State;
+                Vic2State state = seen.State;
                 Assert.That(state.Step.Clock, Is.EqualTo(alone.CurrentStep.Clock));
                 for (uint register = 0; register < 0x40; register++)
                 {
@@ -178,7 +155,7 @@ namespace RetroCore.Chips.MOS.Tests
             for (int clock = 1; clock <= 63; clock++)
             {
                 chip.Tick();
-                VicState state = chip.State;
+                Vic2State state = chip.State;
                 Assert.That(state.BadLine, Is.True);
                 Assert.That(state.BaLow, Is.EqualTo(clock is >= 12 and <= 54), "BA, clock " + clock);
                 Assert.That(state.AecLow, Is.EqualTo(clock is >= 15 and <= 54), "AEC, clock " + clock);
@@ -232,7 +209,10 @@ namespace RetroCore.Chips.MOS.Tests
             for (int clock = 0; clock < 63 * 60; clock++)
             {
                 chip.Tick();
-                if (chip.BaActive != before) changes++;
+                if (chip.BaActive != before)
+                {
+                    changes++;
+                }
                 before = chip.BaActive;
                 Assert.That(low, Is.EqualTo(chip.BaActive), "clock " + clock);
             }
@@ -242,15 +222,6 @@ namespace RetroCore.Chips.MOS.Tests
             RunUntilBaIsLow(chip);
             chip.Reset();
             Assert.That(low, Is.False, "a reset lets BA go");
-        }
-
-        private static void RunUntilBaIsLow(Vic2Base chip)
-        {
-            for (int clock = 0; clock < 63 * 312 && !chip.BaActive; clock++)
-            {
-                chip.Tick();
-            }
-            Assert.That(chip.BaActive, Is.True);
         }
 
         /// <summary>
@@ -318,17 +289,6 @@ namespace RetroCore.Chips.MOS.Tests
             Assert.That(chip.FlagIrq, Is.False);
         }
 
-        private Vic2Base NewChipThatInterruptsInLine(int line)
-        {
-            Vic2Base chip = NewChip("6569");
-            chip.Write(ControlY, 0x1B);
-            chip.Write(RasterLow, (byte)line);
-            chip.Write(0xD01A, 1);
-            chip.Tick();
-            chip.Write(InterruptFlags, 1);
-            return chip;
-        }
-
         /// <summary>
         /// A light pen edge in the last clock of a line belongs to the start of the next one, X and Y alike.
         /// </summary>
@@ -394,12 +354,12 @@ namespace RetroCore.Chips.MOS.Tests
             uint[] picture = chip.GetDisplayBuffer()!;
             for (int line = Line - 2; line < Line + 25; line++)
             {
-                int row = (line - chip.Timing.FirstVisibleLine) * chip.Timing.VisibleW;
+                int row = (line - chip.Timing.FirstVisibleLine) * chip.Timing.VisibleWidth;
                 bool shown = line > Line && line <= Line + 21;
-                Assert.That(picture[row + 8 + X - 1], Is.EqualTo(VicPalette.Colors[0]), "line " + line);
-                Assert.That(picture[row + 8 + X] == VicPalette.Colors[7], Is.EqualTo(shown), "line " + line);
-                Assert.That(picture[row + 8 + X + 23] == VicPalette.Colors[7], Is.EqualTo(shown), "line " + line);
-                Assert.That(picture[row + 8 + X + 24], Is.EqualTo(VicPalette.Colors[0]), "line " + line);
+                Assert.That(picture[row + 8 + X - 1], Is.EqualTo(Vic2Palette.Colors[0]), "line " + line);
+                Assert.That(picture[row + 8 + X] == Vic2Palette.Colors[7], Is.EqualTo(shown), "line " + line);
+                Assert.That(picture[row + 8 + X + 23] == Vic2Palette.Colors[7], Is.EqualTo(shown), "line " + line);
+                Assert.That(picture[row + 8 + X + 24], Is.EqualTo(Vic2Palette.Colors[0]), "line " + line);
             }
         }
 
@@ -504,6 +464,49 @@ namespace RetroCore.Chips.MOS.Tests
                 chip.Write(0xD020, (byte)i);
             }
             Assert.That(GC.GetAllocatedBytesForCurrentThread() - before, Is.Zero);
+        }
+
+        // Runs until a clock of a line is done.
+        private static void RunTo(Vic2Base chip, int line, int clock)
+        {
+            do
+            {
+                chip.Tick();
+            }
+            while (chip.State.RasterLine != line || chip.CurrentStep.Clock != clock);
+        }
+
+        private static void RunUntilBaIsLow(Vic2Base chip)
+        {
+            for (int clock = 0; clock < 63 * 312 && !chip.BaActive; clock++)
+            {
+                chip.Tick();
+            }
+            Assert.That(chip.BaActive, Is.True);
+        }
+
+        private Vic2Base NewChip(string name)
+        {
+            Vic2Base chip = name switch
+            {
+                "6567" => new MOS6567(),
+                "6567R56A" => new MOS6567R56A(),
+                "6572" => new MOS6572(),
+                _ => new MOS6569(),
+            };
+            chip.SetMemoryFetcher(address => _memory[address]);
+            return chip;
+        }
+
+        private Vic2Base NewChipThatInterruptsInLine(int line)
+        {
+            Vic2Base chip = NewChip("6569");
+            chip.Write(ControlY, 0x1B);
+            chip.Write(RasterLow, (byte)line);
+            chip.Write(0xD01A, 1);
+            chip.Tick();
+            chip.Write(InterruptFlags, 1);
+            return chip;
         }
     }
 }

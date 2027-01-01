@@ -20,32 +20,6 @@ namespace RetroCore.Chips.MOS.Tests
         private const uint Base = 0xD000;
         private const int Registers = 0x2F;
 
-        // The bits of each register that read as 1 because nothing is there ([B] 3.2, bits shown as "-").
-        private static int UnusedBits(int register)
-        {
-            switch (register)
-            {
-                case Vic2Bench.ControlX:
-                    return 0xC0;
-                case Vic2Bench.Pointers:
-                    return 0x01;
-                case Vic2Bench.Flags:
-                    return 0x70;
-                case Vic2Bench.Mask:
-                    return 0xF0;
-                default:
-                    return register >= Vic2Bench.BorderColour ? 0xF0 : 0;
-            }
-        }
-
-        // Registers that do not give back what was written: line, light pen, flags, collisions, and $D011 for its bit 7.
-        private static bool GivesBackWhatIsWritten(int register)
-        {
-            return register != Vic2Bench.ControlY && register != Vic2Bench.Raster && register != Vic2Bench.PenX
-                && register != Vic2Bench.PenY && register != Vic2Bench.Flags && register != Vic2Bench.SpriteHitSprite
-                && register != Vic2Bench.SpriteHitGraphics;
-        }
-
         /// <summary>
         /// Every value of every plain register reads back with its unused bits as 1, written and read at any of
         /// the 16 places where the block shows between $D000 and $D3FF ([B] 3.2).
@@ -151,22 +125,6 @@ namespace RetroCore.Chips.MOS.Tests
                 bench.Tick();
             }
             Assert.That(wrong, Is.Zero);
-        }
-
-        // Two sprites over foreground in line 151, a light pen edge in clock 20 of line 200.
-        private static void FillLatches(Vic2Bench bench)
-        {
-            Array.Fill(bench.Memory, (ushort)0xFF);
-            bench.Write(Vic2Bench.ControlY, 0x1B);
-            bench.Write(Vic2Bench.ControlX, 0x08);
-            bench.Write(Vic2Bench.Pointers, 0x18);
-            bench.PlaceSprite(0, 100, 150);
-            bench.PlaceSprite(1, 100, 150);
-            bench.Write(Vic2Bench.SpriteOn, 3);
-            bench.Settle();
-            bench.RunTo(200, 20);
-            bench.Chip.SetLightPen(true);
-            bench.Tick();
         }
 
         /// <summary>
@@ -292,6 +250,48 @@ namespace RetroCore.Chips.MOS.Tests
             chip.Write(0x4020, 5);
             Assert.That(chip.Read(0x4020), Is.EqualTo(0xF5));
             Assert.That(chip.Read(0x4060), Is.EqualTo(0xF5));
+        }
+
+        // The bits of each register that read as 1 because nothing is there ([B] 3.2, bits shown as "-").
+        private static int UnusedBits(int register)
+        {
+            switch (register)
+            {
+                case Vic2Bench.ControlX:
+                    return 0xC0;
+                case Vic2Bench.Pointers:
+                    return 0x01;
+                case Vic2Bench.Flags:
+                    return 0x70;
+                case Vic2Bench.Mask:
+                    return 0xF0;
+                default:
+                    return register >= Vic2Bench.BorderColour ? 0xF0 : 0;
+            }
+        }
+
+        // Registers that do not give back what was written: line, light pen, flags, collisions, and $D011 for its bit 7.
+        private static bool GivesBackWhatIsWritten(int register)
+        {
+            return register != Vic2Bench.ControlY && register != Vic2Bench.Raster && register != Vic2Bench.PenX
+                && register != Vic2Bench.PenY && register != Vic2Bench.Flags && register != Vic2Bench.SpriteHitSprite
+                && register != Vic2Bench.SpriteHitGraphics;
+        }
+
+        // Two sprites over foreground in line 151, a light pen edge in clock 20 of line 200.
+        private static void FillLatches(Vic2Bench bench)
+        {
+            Array.Fill(bench.Memory, (ushort)0xFF);
+            bench.Write(Vic2Bench.ControlY, 0x1B);
+            bench.Write(Vic2Bench.ControlX, 0x08);
+            bench.Write(Vic2Bench.Pointers, 0x18);
+            bench.PlaceSprite(0, 100, 150);
+            bench.PlaceSprite(1, 100, 150);
+            bench.Write(Vic2Bench.SpriteOn, 3);
+            bench.Settle();
+            bench.RunTo(200, 20);
+            bench.Chip.SetLightPen(true);
+            bench.Tick();
         }
     }
 }

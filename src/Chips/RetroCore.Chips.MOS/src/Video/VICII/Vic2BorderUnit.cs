@@ -11,13 +11,8 @@ namespace RetroCore.Chips.MOS.Video.VICII
     /// The border: the main flip-flop, which covers everything with the border colour, and the vertical one, which keeps the
     /// main one from being cleared and shuts the graphics off ([B] 3.9).
     /// </summary>
-    internal sealed class BorderUnit
+    internal sealed class Vic2BorderUnit
     {
-        private const int Top24Rows = 55;
-        private const int Top25Rows = 51;
-        private const int Bottom24Rows = 247;
-        private const int Bottom25Rows = 251;
-
         private int _line;
         private bool _rows25;
         private bool _columns40;
@@ -25,6 +20,11 @@ namespace RetroCore.Chips.MOS.Video.VICII
         private bool _atTop;
         private bool _atBottom;
         private bool _bottomSeen;
+
+        private const int Top24Rows = 55;
+        private const int Top25Rows = 51;
+        private const int Bottom24Rows = 247;
+        private const int Bottom25Rows = 251;
 
         /// <summary>
         /// The main flip-flop: the border is shown.

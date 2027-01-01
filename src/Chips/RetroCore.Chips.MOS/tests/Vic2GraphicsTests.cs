@@ -89,33 +89,6 @@ namespace RetroCore.Chips.MOS.Tests
             Assert.That(wrong, Is.Empty);
         }
 
-        private static int Expected(
-            Vic2Bench bench,
-            Vic2Documented documented,
-            int mode,
-            int scrollX,
-            int line,
-            int x,
-            ReadOnlySpan<byte> background,
-            out bool foreground)
-        {
-            int dot = x - WindowLeft - scrollX;
-            if (dot < 0)
-            {
-                foreground = false;
-                return mode >= 5 ? 0 : background[0];
-            }
-            int pointer = 0;
-            int address = documented.Ecm ? 0x39FF : 0x3FFF;
-            if (documented.IsDisplay(line))
-            {
-                int vc = documented.RowStart(line) + (dot >> 3);
-                pointer = bench.Memory[documented.Matrix + vc];
-                address = documented.GraphicsAddress(pointer, vc, documented.RowLine(line));
-            }
-            return Vic2Documented.GraphicsDot(mode, pointer, bench.Memory[address], dot & 7, background, out foreground);
-        }
-
         /// <summary>
         /// Foreground and background of the dots in every mode, tried with sprites of a single dot that stand
         /// at other places in every line: a collision shows a foreground dot, also in the three modes that show black
@@ -230,6 +203,150 @@ namespace RetroCore.Chips.MOS.Tests
             Assert.That(wrong, Is.Empty);
         }
 
+        /// <summary>
+        /// XSCROLL changed inside a line, all 56 changes: larger, and that many background dots stand between two
+        /// columns; smaller, and one column is that much shorter ([B] 3.7.3).
+        /// </summary>
+        [Test]
+        public void ScrollChangedInTheLine_WidensOrCutsOneColumn()
+        {
+            const int Line = 100;
+            const int LastBefore = 10;
+            const int FirstAfter = 20;
+            Vic2Bench bench = new Vic2Bench();
+            PlainColumns(bench);
+            string wrong = string.Empty;
+            for (int before = 0; before < 8; before++)
+            {
+                for (int after = 0; after < 8; after++)
+                {
+                    bench.Write(Vic2Bench.ControlX, 0x08 | before);
+                    bench.Settle();
+                    bench.RunTo(Line, 31);
+                    bench.Write(Vic2Bench.ControlX, 0x08 | after);
+                    Vic2Picture picture = bench.Finish();
+                    string at = "XSCROLL " + before + " to " + after + ": ";
+                    int background = 0;
+                    int start = WindowLeft + before;
+                    int shorter = 0;
+                    for (int column = 0; column < 39; column++)
+                    {
+                        int x = start;
+                        while (picture.At(x, Line) == 0)
+                        {
+                            x++;
+                            background++;
+                        }
+                        int width = 0;
+                        while (picture.At(x + width, Line) == 1 + (column % 15) && width < 9)
+                        {
+                            width++;
+                        }
+                        shorter += 8 - width;
+                        start = x + width;
+                        if ((column <= LastBefore && x != WindowLeft + before + (8 * column))
+                            || (column >= FirstAfter && x != WindowLeft + after + (8 * column)))
+                        {
+                            wrong += at + "column " + column + " at " + x + "; ";
+                        }
+                    }
+                    wrong += background == Math.Max(0, after - before) ? string.Empty : at + background + " background dots; ";
+                    wrong += shorter == Math.Max(0, before - after) ? string.Empty : at + shorter + " dots cut; ";
+                    wrong += wrong.Length > 1000 ? "..." : string.Empty;
+                }
+            }
+            Assert.That(wrong, Is.Empty);
+        }
+
+        /// <summary>
+        /// A change of the character base in a line is seen from the next graphics read on, a change of the video matrix
+        /// only in the next bad line ([B] 3.14.3); here as dots, with both changed in the third line of a row.
+        /// </summary>
+        [Test]
+        public void MemoryPointersChangedInTheLine_AreSeenAsDots()
+        {
+            const int Line = 101;       // the third line of the row that begins in line 99
+            const int Clock = 30;
+            Vic2Bench bench = new Vic2Bench();
+            PlainColumns(bench);
+            for (int i = 0; i < 1000; i++)
+            {
+                bench.Memory[0x0C00 + i] = 0x0E01;       // the other matrix: colour 14
+            }
+            for (int i = 0; i < 8; i++)
+            {
+                bench.Memory[0x3008 + i] = 0;            // the other characters: empty
+            }
+            bench.Settle();
+            bench.RunTo(Line, Clock);
+            bench.Write(Vic2Bench.Pointers, 0x3C);
+            bench.RunTo(Line + 1, 2);
+            bench.Write(Vic2Bench.Pointers, 0x38);
+            Vic2Picture picture = bench.Finish();
+            string wrong = string.Empty;
+            for (int column = 0; column < 40; column++)
+            {
+                int x = WindowLeft + (8 * column);
+                int colour = 1 + (column % 15);
+                bool old = column + 16 <= Clock;
+                wrong += picture.Differs(Line, x, x + 8, old ? colour : 0);
+                wrong += picture.Differs(Line + 1, x, x + 8, colour);
+                wrong += picture.Differs(Line + 6, x, x + 8, 14);
+            }
+            Assert.That(wrong, Is.Empty);
+        }
+
+        /// <summary>
+        /// Text of solid blocks: column c in colour 1 + c mod 15 on black.
+        /// </summary>
+        /// <param name="bench">
+        /// The chip.
+        /// </param>
+        internal static void PlainColumns(Vic2Bench bench)
+        {
+            for (int row = 0; row < 25; row++)
+            {
+                for (int column = 0; column < 40; column++)
+                {
+                    bench.Memory[0x400 + (40 * row) + column] = (ushort)(((1 + (column % 15)) << 8) | 1);
+                }
+            }
+            for (int i = 0; i < 8; i++)
+            {
+                bench.Memory[0x2008 + i] = 0xFF;
+            }
+            bench.Write(Vic2Bench.Pointers, 0x18);
+            bench.Write(Vic2Bench.ControlY, 0x1B);
+            bench.Write(Vic2Bench.BorderColour, 0);
+        }
+
+        private static int Expected(
+            Vic2Bench bench,
+            Vic2Documented documented,
+            int mode,
+            int scrollX,
+            int line,
+            int x,
+            ReadOnlySpan<byte> background,
+            out bool foreground)
+        {
+            int dot = x - WindowLeft - scrollX;
+            if (dot < 0)
+            {
+                foreground = false;
+                return mode >= 5 ? 0 : background[0];
+            }
+            int pointer = 0;
+            int address = documented.Ecm ? 0x39FF : 0x3FFF;
+            if (documented.IsDisplay(line))
+            {
+                int vc = documented.RowStart(line) + (dot >> 3);
+                pointer = bench.Memory[documented.Matrix + vc];
+                address = documented.GraphicsAddress(pointer, vc, documented.RowLine(line));
+            }
+            return Vic2Documented.GraphicsDot(mode, pointer, bench.Memory[address], dot & 7, background, out foreground);
+        }
+
         // Puts eight sprites of one dot at new places in each line of the window and compares $D01F. The writes are one
         // in a clock, before the window; the register is read behind it.
         private static string ForegroundDiffers(Vic2Bench bench, int seed, ForegroundAt expected)
@@ -296,123 +413,6 @@ namespace RetroCore.Chips.MOS.Tests
                 bench.Write((2 * sprite) + 1, line);
                 bench.Tick();
             }
-        }
-
-        /// <summary>
-        /// XSCROLL changed inside a line, all 56 changes: larger, and that many background dots stand between two
-        /// columns; smaller, and one column is that much shorter ([B] 3.7.3).
-        /// </summary>
-        [Test]
-        public void ScrollChangedInTheLine_WidensOrCutsOneColumn()
-        {
-            const int Line = 100;
-            const int LastBefore = 10;
-            const int FirstAfter = 20;
-            Vic2Bench bench = new Vic2Bench();
-            PlainColumns(bench);
-            string wrong = string.Empty;
-            for (int before = 0; before < 8; before++)
-            {
-                for (int after = 0; after < 8; after++)
-                {
-                    bench.Write(Vic2Bench.ControlX, 0x08 | before);
-                    bench.Settle();
-                    bench.RunTo(Line, 31);
-                    bench.Write(Vic2Bench.ControlX, 0x08 | after);
-                    Vic2Picture picture = bench.Finish();
-                    string at = "XSCROLL " + before + " to " + after + ": ";
-                    int background = 0;
-                    int start = WindowLeft + before;
-                    int shorter = 0;
-                    for (int column = 0; column < 39; column++)
-                    {
-                        int x = start;
-                        while (picture.At(x, Line) == 0)
-                        {
-                            x++;
-                            background++;
-                        }
-                        int width = 0;
-                        while (picture.At(x + width, Line) == 1 + (column % 15) && width < 9)
-                        {
-                            width++;
-                        }
-                        shorter += 8 - width;
-                        start = x + width;
-                        if ((column <= LastBefore && x != WindowLeft + before + (8 * column))
-                            || (column >= FirstAfter && x != WindowLeft + after + (8 * column)))
-                        {
-                            wrong += at + "column " + column + " at " + x + "; ";
-                        }
-                    }
-                    wrong += background == Math.Max(0, after - before) ? string.Empty : at + background + " background dots; ";
-                    wrong += shorter == Math.Max(0, before - after) ? string.Empty : at + shorter + " dots cut; ";
-                    wrong += wrong.Length > 1000 ? "..." : string.Empty;
-                }
-            }
-            Assert.That(wrong, Is.Empty);
-        }
-
-        /// <summary>
-        /// Text of solid blocks: column c in colour 1 + c mod 15 on black.
-        /// </summary>
-        /// <param name="bench">
-        /// The chip.
-        /// </param>
-        internal static void PlainColumns(Vic2Bench bench)
-        {
-            for (int row = 0; row < 25; row++)
-            {
-                for (int column = 0; column < 40; column++)
-                {
-                    bench.Memory[0x400 + (40 * row) + column] = (ushort)(((1 + (column % 15)) << 8) | 1);
-                }
-            }
-            for (int i = 0; i < 8; i++)
-            {
-                bench.Memory[0x2008 + i] = 0xFF;
-            }
-            bench.Write(Vic2Bench.Pointers, 0x18);
-            bench.Write(Vic2Bench.ControlY, 0x1B);
-            bench.Write(Vic2Bench.BorderColour, 0);
-        }
-
-        /// <summary>
-        /// A change of the character base in a line is seen from the next graphics read on, a change of the video matrix
-        /// only in the next bad line ([B] 3.14.3); here as dots, with both changed in the third line of a row.
-        /// </summary>
-        [Test]
-        public void MemoryPointersChangedInTheLine_AreSeenAsDots()
-        {
-            const int Line = 101;       // the third line of the row that begins in line 99
-            const int Clock = 30;
-            Vic2Bench bench = new Vic2Bench();
-            PlainColumns(bench);
-            for (int i = 0; i < 1000; i++)
-            {
-                bench.Memory[0x0C00 + i] = 0x0E01;       // the other matrix: colour 14
-            }
-            for (int i = 0; i < 8; i++)
-            {
-                bench.Memory[0x3008 + i] = 0;            // the other characters: empty
-            }
-            bench.Settle();
-            bench.RunTo(Line, Clock);
-            bench.Write(Vic2Bench.Pointers, 0x3C);
-            bench.RunTo(Line + 1, 2);
-            bench.Write(Vic2Bench.Pointers, 0x38);
-            Vic2Picture picture = bench.Finish();
-            string wrong = string.Empty;
-            for (int column = 0; column < 40; column++)
-            {
-                int x = WindowLeft + (8 * column);
-                int colour = 1 + (column % 15);
-                bool old = column + 16 <= Clock;
-                wrong += picture.Differs(Line, x, x + 8, old ? colour : 0);
-                wrong += picture.Differs(Line + 1, x, x + 8, colour);
-                wrong += picture.Differs(Line + 6, x, x + 8, 14);
-            }
-            Assert.That(wrong, Is.Empty);
         }
     }
 }
