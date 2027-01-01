@@ -14,7 +14,7 @@ using RetroCore.Chips.Base;
 namespace RetroCore.Machines.BBCMicro
 {
     /// <summary>Named delegate raised when the ADC's End-Of-Conversion line changes (wired to the system VIA CB1 on the BBC).</summary>
-    /// <param name="converting"><c>true</c> when a conversion has just STARTED (line high), <c>false</c> when it COMPLETES (line low — the active edge the OS's ADC interrupt waits on).</param>
+    /// <param name="converting"><c>true</c> when the line goes high: a conversion has just STARTED, or the high byte was read; <c>false</c> when a conversion COMPLETES (line low — the active edge the OS's ADC interrupt waits on).</param>
     public delegate void AdcEndOfConversion(bool converting);
 
     /// <summary>
@@ -49,7 +49,10 @@ namespace RetroCore.Machines.BBCMicro
     /// <para><b>Status</b> (AUG 26.1.3): bits 1-0 the channel, bit 3 the resolution, bit 4 the
     /// second bit and bit 5 the top bit of the result, bit 6 "0 = busy, 1 = not busy", bit 7 "0
     /// = conversion completed, 1 = conversion not completed". The End-Of-Conversion line (system
-    /// VIA CB1) is high while converting and falls at the end.</para>
+    /// VIA CB1) is high while converting and falls at the end. From the NEC data sheet (Linear
+    /// Products data book 1986, pages 6-59 to 6-67): reading the high byte sets bit 7 and the line
+    /// high again; bits 5-0 and the data stay those of the previous conversion until the new one
+    /// ends; the fourth register (A1 = A0 = 1) reads the low byte.</para>
     /// </remarks>
     [Chip(1_000_000,
         Name = "uPD7002 ADC",
@@ -73,6 +76,9 @@ namespace RetroCore.Machines.BBCMicro
         private byte _high;
         private byte _low;
 
+        // The channel, flag and resolution of the conversion in progress, as written (bits 3-0).
+        private byte _control;
+
         // The 1 MHz ticks left of the conversion in progress (0 = none), and the voltage it
         // took at its start.
         private long _conversionTicks;
@@ -82,6 +88,20 @@ namespace RetroCore.Machines.BBCMicro
         private DeviceWake? _wake;
 
         // ── Constants ──
+
+        // The registers a read or a write reaches with A1, A0.
+        private const uint StatusRegister = 0;       // a write to it starts a conversion
+        private const uint HighByteRegister = 1;
+
+        // The byte written to start a conversion.
+        private const byte ControlChannel = 0x03;
+        private const byte ControlTenBits = 0x08;
+        private const byte ControlBits = 0x0F;
+
+        // The status register.
+        private const byte StatusNotCompleted = 0x80;
+        private const byte StatusNotBusy = 0x40;
+        private const byte StatusResultBits = 0x3F;
 
         /// <summary>Number of multiplexed analogue input channels (joystick 1 X/Y, joystick 2 X/Y).</summary>
         public const int Channels = 4;
@@ -271,35 +291,46 @@ namespace RetroCore.Machines.BBCMicro
         /// <inheritdoc/>
         public byte ReadByte(uint address)
         {
-            switch (address & 3)
+            // No wake: a clock slept through only counts, and changes nothing that can be read.
+            byte value = PeekByte(address);
+            // "Read operation of High Byte resets the EOC (STATUS and EOC pin)" (NEC data sheet, timing
+            // chart, page 6-63): the completed bit goes back to 1 and the line goes high.
+            if (((address - _startAddress) & 3) == HighByteRegister && (_status & StatusNotCompleted) == 0)
             {
-                case 0: return _status;
-                case 1: return _high;
-                case 2: return _low;
-                default: return 0x40;
+                _status |= StatusNotCompleted;
+                OnEndOfConversion?.Invoke(true);
+            }
+            return value;
+        }
+
+        /// <inheritdoc/>
+        public byte PeekByte(uint address)
+        {
+            // NEC data sheet, pages 6-65 and 6-66 (control terminal functions): A1 = 0 reads the status
+            // or the high byte; with A1 = 1 "either" level of A0 reads the low byte, so the fourth
+            // register is the third.
+            switch ((address - _startAddress) & 3)
+            {
+                case StatusRegister: return _status;
+                case HighByteRegister: return _high;
+                default: return _low;
             }
         }
 
         /// <inheritdoc/>
-        public byte PeekByte(uint address) => ReadByte(address);   // reads are side-effect-free
-
-        /// <inheritdoc/>
         public void WriteByte(uint address, byte value)
         {
-            // Only a write to the first register (A0-A1 = 0) starts a conversion; the data
-            // registers are read-only.
-            if ((address & 3) != 0)
-                return;
-
             _wake?.Invoke();
+            // Only the first register can be written. The second and third are not selected by a write,
+            // the fourth is the maker's test mode, which is not modelled.
+            if (((address - _startAddress) & 3) != StatusRegister) return;
 
-            // Bit 6 = 0 (busy), bit 7 = 1 (not completed), with the latched channel, flag and
-            // resolution in the low nibble.
-            _status = (byte)((value & 0x0F) | 0x80);
-            _sampledMicrovolts = _channelMicrovolts[value & 0x03];
-            _conversionTicks = (value & 0x08) != 0 ? TenBitMicroseconds : EightBitMicroseconds;
-
-            // EOC line goes HIGH while converting (system VIA CB1); it falls on completion.
+            _control = (byte)(value & ControlBits);
+            _sampledMicrovolts = _channelMicrovolts[value & ControlChannel];
+            _conversionTicks = (value & ControlTenBits) != 0 ? TenBitMicroseconds : EightBitMicroseconds;
+            // Busy and not completed. The lower status bits and the data stay those of the previous
+            // conversion until this one ends (NEC data sheet, read table note 1 and the timing chart).
+            _status = (byte)(StatusNotCompleted | (_status & StatusResultBits));
             OnEndOfConversion?.Invoke(true);
         }
 
@@ -319,19 +350,17 @@ namespace RetroCore.Machines.BBCMicro
             }
         }
 
+        // The end of a conversion: the result goes into the data registers, left-justified, and the status
+        // gets its top two bits, the resolution, the flag and the channel (AUG 26.1.3 to 26.1.5). All of it
+        // is in place before the line falls.
         private void CompleteConversion()
         {
-            bool tenBits = (_status & 0x08) != 0;
-            int bits = tenBits ? 10 : 8;
-            long count = AnalogInput.Digitise(_sampledMicrovolts, ReferenceMicrovolts, 1L << bits);
-            int value = (int)(count << (16 - bits));
-
-            // Not busy, completed, and the top two result bits in status bits 5 and 4.
-            _status = (byte)((_status & 0x0F) | 0x40 | ((value >> 10) & 0x30));
-            _high = (byte)(value >> 8);
-            _low = (byte)(value & 0xFF);
-
-            // EOC line falls — the active edge the OS's ADC interrupt waits on.
+            int pair = (int)((_control & ControlTenBits) != 0
+                ? AnalogInput.Digitise(_sampledMicrovolts, ReferenceMicrovolts, 1024) << 6
+                : AnalogInput.Digitise(_sampledMicrovolts, ReferenceMicrovolts, 256) << 8);
+            _high = (byte)(pair >> 8);
+            _low = (byte)pair;
+            _status = (byte)(StatusNotBusy | ((_high >> 2) & 0x30) | _control);
             OnEndOfConversion?.Invoke(false);
         }
     }
