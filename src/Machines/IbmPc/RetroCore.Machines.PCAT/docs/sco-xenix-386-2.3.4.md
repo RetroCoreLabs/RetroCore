@@ -44,8 +44,8 @@ disk data), cut off before use. Every file below is 1 474 560 bytes.
 | `sco-xenix-386-devsys-2.3.0d-d6.img` | D6 | `26fbe53c299ce4a9181cbf9299c34f25d5f76a16c5988844d7c98891073eac24` |
 
 All in `Media/Disks/`. Serial numbers and keys: the operating system's pair is the one PCjs
-publishes for its own copy (`pcjs.org!`, `khrpljip`); the Development System's pair is the one in
-the readme of its download (`sco005715`, `eyxtnkko`). The test sets the password `root!root` for
+publishes for its own copy, on its page for SCO Xenix 386 2.3.4 at pcjs.org; the Development
+System's pair is the one in the readme of its download. The test sets the password `root!root` for
 root, backup and sysadm (the installer wants at least five characters).
 
 ## BIOS settings
@@ -153,7 +153,7 @@ Built by the install test on a blank 62 MB disk (drive type 4). A blank disk:
 3. dkinit: `q` (keep the BIOS's drive values). fdisk: `2` (whole disk for Xenix), Enter, `q`.
 4. Bad tracks: `q` (no scan), Enter for the default room. divvy: Enter (default swap), `n` (no
    separate /u), `n` (no manual changes).
-5. Serial number `pcjs.org!`, activation key `khrpljip`.
+5. Serial number and activation key: the operating system's pair from PCjs.
 6. "Press Any Key to Reboot": take N1 out first, then Enter.
 7. From the hard disk: Enter at `Boot :`, B1 when asked. Root password twice. Time zone: not in
    North America `n`, `CET`, `-1`, no summer time `n`.
@@ -163,7 +163,7 @@ Built by the install test on a blank 62 MB disk (drive type 4). A blank disk:
     "only a root filesystem?" `y`; passwords for backup and sysadm; N1 and N2 as asked; the link
     kit's serial number and key (the same pair).
 11. Option `6`, set `2` (Development System): D1, option `1`, packages `ALL`, then D1 to D6;
-    serial `sco005715`, key `eyxtnkko`; curses choice `2`; N2 when asked; `q` to leave custom.
+    serial number and key from the readme of the download; curses choice `2`; N2 when asked; `q` to leave custom.
 12. Proof: `cd /tmp; echo 'main(){printf("%d%c",6*7,10);}' > h.c; cc -o h h.c && ./h` prints 42.
 
 The test throws its disk away; the kept standard disk came from an earlier run of these steps

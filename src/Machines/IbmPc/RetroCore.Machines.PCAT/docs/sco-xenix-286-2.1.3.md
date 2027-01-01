@@ -34,8 +34,8 @@ Match your copies against these:
 | `sco-xenix-286-2.1.3-b3.img` | `Media/Disks/` | B3 | `3f96978737d3326b4eb8c0bdb125bb74b51af6e82013ae5cdb593ce5bf8aa0c0` |
 
 Each floppy is 368 640 bytes. The serial number and activation key the test types are the
-pair PCjs publishes for its own copy of this release (pcjs.org, SCO Xenix 286 2.1.3):
-`pcjs.org!` and `tjmbrmbz`.
+pair PCjs publishes for its own copy of this release; look them up on its page for
+SCO Xenix 286 2.1.3 at pcjs.org.
 
 ## BIOS settings
 
@@ -84,7 +84,7 @@ as the test types them (the answers were read off the screens of a run on 2026-1
 3. fdisk: `2` (the whole disk for Xenix), Enter, `q`.
 4. Bad tracks: `q` (no scan). Default swap: Enter. Manual layout: `n`.
 5. "Hit Any Key to Reboot": N1 back in, Enter. At `Boot :` type `xenix rootdev=hd(40,0)`.
-6. "volume N1 is inserted": Enter. Serial number `pcjs.org!`, activation key `tjmbrmbz`.
+6. "volume N1 is inserted": Enter. Serial number and activation key: the pair from PCjs (see "Media" above).
 7. B1, B2, B3 as asked.
 8. Time zone: daylight saving `n`, North America `y`, zone `2` (Eastern).
 9. "You have now installed the Xenix minimum run time system": `1` (stop here).
