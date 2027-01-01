@@ -217,6 +217,8 @@ namespace RetroCore.Desktop.Tests.Avalonia
                     await PumpFor(300);
                 }
                 page.TimeLine.ShowTransfer(page.Area.Chosen);
+                // Of the long LOAD the line changes are still kept; those of what went before it are dropped by now.
+                if (bus == "iec") page.Area.Choose(bus, 0);
                 page.Area.Detail.Part = bus == "iec" ? BusDetailPart.Lines : BusDetailPart.Bytes;
                 await Picture(window, folder, name + (bus == "iec" ? "-lines" : "-bytes") + theme);
                 page.Area.Detail.Part = BusDetailPart.Records;
