@@ -81,13 +81,21 @@ namespace RetroCore.Machines.MacClassic
     /// </summary>
     public enum MacClassicModel
     {
-        /// <summary>Macintosh 128K — 68000 @ 7.8 MHz, 128 KB RAM, no SCSI.</summary>
+        /// <summary>
+        /// Macintosh 128K — 68000 @ 7.8 MHz, 128 KB RAM, no SCSI.
+        /// </summary>
         Mac128,
-        /// <summary>Macintosh 512K — 68000 @ 7.8 MHz, 512 KB RAM, no SCSI.</summary>
+        /// <summary>
+        /// Macintosh 512K — 68000 @ 7.8 MHz, 512 KB RAM, no SCSI.
+        /// </summary>
         Mac512,
-        /// <summary>Macintosh Plus — 68000 @ 7.8 MHz, up to 4 MB RAM, NCR5380 SCSI, double-sided 800K floppy.</summary>
+        /// <summary>
+        /// Macintosh Plus — 68000 @ 7.8 MHz, up to 4 MB RAM, NCR5380 SCSI, double-sided 800K floppy.
+        /// </summary>
         MacPlus,
-        /// <summary>Macintosh SE — 68000 @ 7.8 MHz, up to 4 MB RAM, NCR5380 SCSI, expansion slot, write-clears-overlay.</summary>
+        /// <summary>
+        /// Macintosh SE — 68000 @ 7.8 MHz, up to 4 MB RAM, NCR5380 SCSI, expansion slot, write-clears-overlay.
+        /// </summary>
         MacSE
     }
 
@@ -309,7 +317,9 @@ namespace RetroCore.Machines.MacClassic
         // SCC — read and write windows differ per variant.
         internal const uint SCC_READ_START_128 = 0x80_0000;
         internal const uint SCC_READ_END_128 = 0x9F_FFFF;
-        /// <summary>Address bit that separates the SCC's write window from its read window.</summary>
+        /// <summary>
+        /// Address bit that separates the SCC's write window from its read window.
+        /// </summary>
         /// <remarks>
         /// $80_0000 read vs $A0_0000 write on the 128/512/Plus, $90_0000 vs $B0_0000 on the SE —
         /// bit 21 in both cases, so one mask serves every model.
@@ -352,22 +362,34 @@ namespace RetroCore.Machines.MacClassic
         // Direction comes from the phase between the two (Inside Macintosh III-27); see
         // StepMouseQuadrature.
 
-        /// <summary>Accumulated horizontal movement not yet handed to the guest, in quadrature steps.</summary>
+        /// <summary>
+        /// Accumulated horizontal movement not yet handed to the guest, in quadrature steps.
+        /// </summary>
         private int _pendingMouseDeltaX;
 
-        /// <summary>Accumulated vertical movement not yet handed to the guest, in quadrature steps.</summary>
+        /// <summary>
+        /// Accumulated vertical movement not yet handed to the guest, in quadrature steps.
+        /// </summary>
         private int _pendingMouseDeltaY;
 
-        /// <summary>What the SCC has on DCD A, mouse signal X1.</summary>
+        /// <summary>
+        /// What the SCC has on DCD A, mouse signal X1.
+        /// </summary>
         private bool _dcdA;
 
-        /// <summary>What the SCC has on DCD B, mouse signal Y1.</summary>
+        /// <summary>
+        /// What the SCC has on DCD B, mouse signal Y1.
+        /// </summary>
         private bool _dcdB;
 
-        /// <summary>Port B mouse bits: PB4 (X2) and PB5 (Y2).</summary>
+        /// <summary>
+        /// Port B mouse bits: PB4 (X2) and PB5 (Y2).
+        /// </summary>
         private byte _mouseQuadBits;
 
-        /// <summary>True while the single Macintosh mouse button is held.</summary>
+        /// <summary>
+        /// True while the single Macintosh mouse button is held.
+        /// </summary>
         private bool _mouseButtonPressed;
 
         /// <summary>
@@ -385,7 +407,9 @@ namespace RetroCore.Machines.MacClassic
         /// </summary>
         private bool _showHostCursor;
 
-        /// <summary>Instruction countdown to the next quadrature step.</summary>
+        /// <summary>
+        /// Instruction countdown to the next quadrature step.
+        /// </summary>
         private int _mousePollCounter;
 
         // The CPU stopped in front of the instruction this step was for; it is counted once.
@@ -556,19 +580,29 @@ namespace RetroCore.Machines.MacClassic
 
         #region Properties
 
-        /// <summary>The configuration id this machine was constructed with ("128" / "512" / "Plus" / "SE").</summary>
+        /// <summary>
+        /// The configuration id this machine was constructed with ("128" / "512" / "Plus" / "SE").
+        /// </summary>
         public string ConfigId => _configId;
 
-        /// <summary>RAM size in bytes resolved from <see cref="ConfigId"/>.</summary>
+        /// <summary>
+        /// RAM size in bytes resolved from <see cref="ConfigId"/>.
+        /// </summary>
         public uint RamBytes => _ramBytes;
 
-        /// <summary>The selected Mac model.</summary>
+        /// <summary>
+        /// The selected Mac model.
+        /// </summary>
         public MacClassicModel Model => _model;
 
-        /// <summary>Strongly-typed CPU accessor.</summary>
+        /// <summary>
+        /// Strongly-typed CPU accessor.
+        /// </summary>
         public MC68KCpu Cpu68000 => _cpu;
 
-        /// <summary>The MOS 6522 VIA — exposed for tests + host wiring.</summary>
+        /// <summary>
+        /// The MOS 6522 VIA — exposed for tests + host wiring.
+        /// </summary>
         public MOS6522VIA VIA => _via;
 
         /// <summary>
@@ -592,15 +626,21 @@ namespace RetroCore.Machines.MacClassic
         /// </summary>
         ISoundMixer IAudioMachine.Mixer => _mixer;
 
-        /// <summary>The Zilog Z8530 SCC.</summary>
+        /// <summary>
+        /// The Zilog Z8530 SCC.
+        /// </summary>
         public Z8530SCC SCC => _scc;
 
-        /// <summary>The modem port (SCC channel A) and the printer port (SCC channel B).</summary>
+        /// <summary>
+        /// The modem port (SCC channel A) and the printer port (SCC channel B).
+        /// </summary>
         public MacSccSerialPorts SerialPorts => _serialPorts;
 
         /// <inheritdoc/>
-        /// <remarks>The modem port: the machine's screen is its own display, so a host shows this
-        /// only when asked.</remarks>
+        /// <remarks>
+        /// The modem port: the machine's screen is its own display, so a host shows this
+        /// only when asked.
+        /// </remarks>
         IMachineConsole IConsoleHost.PrimaryConsole => _serialPorts.ModemPort;
 
         /// <inheritdoc/>
@@ -626,42 +666,68 @@ namespace RetroCore.Machines.MacClassic
             remove => _serialPorts.PrintersChanged -= value;
         }
 
-        /// <summary>The IWM controller stub (used in <see cref="MacFloppyMode.PatchedRom"/>; in <see cref="MacFloppyMode.EmulatedChip"/> the real controller is <see cref="Swim"/>).</summary>
+        /// <summary>
+        /// The IWM controller stub (used in <see cref="MacFloppyMode.PatchedRom"/>; in <see cref="MacFloppyMode.EmulatedChip"/> the real controller is <see cref="Swim"/>).
+        /// </summary>
 
-        /// <summary>The real IWM/SWIM Sony floppy controller — non-null only in <see cref="MacFloppyMode.EmulatedChip"/>.</summary>
+        /// <summary>
+        /// The real IWM/SWIM Sony floppy controller — non-null only in <see cref="MacFloppyMode.EmulatedChip"/>.
+        /// </summary>
         public SWIM1Controller Swim => _swim;
 
-        /// <summary>The active floppy emulation strategy.</summary>
+        /// <summary>
+        /// The active floppy emulation strategy.
+        /// </summary>
         public MacFloppyMode FloppyMode => _floppyMode;
 
-        /// <summary>The ADB bus (keyboard + mouse) — non-null on the Mac SE only.</summary>
+        /// <summary>
+        /// The ADB bus (keyboard + mouse) — non-null on the Mac SE only.
+        /// </summary>
         public ADBBus? AdbBus => _adbBus;
 
-        /// <summary>The ADB transceiver between the bus and the VIA — non-null on the Mac SE only.</summary>
+        /// <summary>
+        /// The ADB transceiver between the bus and the VIA — non-null on the Mac SE only.
+        /// </summary>
         public AppleADBModem? AdbModem => _adbModem;
 
-        /// <summary>The NCR5380 SCSI host adapter — non-null on Mac Plus / SE only.</summary>
+        /// <summary>
+        /// The NCR5380 SCSI host adapter — non-null on Mac Plus / SE only.
+        /// </summary>
         public NCR5380SCSI? SCSI => _scsi;
 
-        /// <summary>The SCSI bus the host adapter and the hard-disk targets share — non-null on Mac Plus / SE only.</summary>
+        /// <summary>
+        /// The SCSI bus the host adapter and the hard-disk targets share — non-null on Mac Plus / SE only.
+        /// </summary>
         public SCSIBus? ScsiBus => _scsiBus;
 
-        /// <summary>The SCSI controller card (host adapter + bus, ticked by the scheduler) — non-null on Mac Plus / SE only.</summary>
+        /// <summary>
+        /// The SCSI controller card (host adapter + bus, ticked by the scheduler) — non-null on Mac Plus / SE only.
+        /// </summary>
         public MacScsiController? ScsiController => _scsiController;
 
-        /// <summary>The Mac RTC + PRAM chip.</summary>
+        /// <summary>
+        /// The Mac RTC + PRAM chip.
+        /// </summary>
         public MacRTC RTC => _rtc;
 
-        /// <summary>The Mac BW video display chip.</summary>
+        /// <summary>
+        /// The Mac BW video display chip.
+        /// </summary>
         public MacVDC Video => _video;
 
-        /// <summary>The Apple M0110 keyboard.</summary>
+        /// <summary>
+        /// The Apple M0110 keyboard.
+        /// </summary>
         public MacKeyboard Keyboard => _keyboard;
 
-        /// <summary>The patched-ROM floppy disk emulator.</summary>
+        /// <summary>
+        /// The patched-ROM floppy disk emulator.
+        /// </summary>
         public HostFloppyDriver HostFloppyDriver => _hostFloppyDriver;
 
-        /// <summary>True when the ROM overlay maps over $0..length-1.</summary>
+        /// <summary>
+        /// True when the ROM overlay maps over $0..length-1.
+        /// </summary>
         public bool OverlayEnabled => _model == MacClassicModel.MacSE && _romLoaded
             ? _bus.IsOverlayEnabled("ROM-Overlay")   // the SE's overlay switches itself off in the bus
             : _overlayEnabled;
@@ -673,7 +739,9 @@ namespace RetroCore.Machines.MacClassic
 
         #region Constructors
 
-        /// <summary>Default constructor: Mac Plus configuration, the ROM as shipped on the emulated floppy chip.</summary>
+        /// <summary>
+        /// Default constructor: Mac Plus configuration, the ROM as shipped on the emulated floppy chip.
+        /// </summary>
         public MacClassicMachine() : this("Plus")
         {
         }
@@ -685,7 +753,9 @@ namespace RetroCore.Machines.MacClassic
         /// patched-ROM path (<see cref="MacFloppyMode.PatchedRom"/>) at run time, and the two-argument
         /// constructor picks it from the start.
         /// </summary>
-        /// <param name="configId">"128" (128 KB), "512" (512 KB), "Plus" (4 MB max + SCSI), "SE" (4 MB max + SCSI + write-clears-overlay). Falls back to Plus on unknown values.</param>
+        /// <param name="configId">
+        /// "128" (128 KB), "512" (512 KB), "Plus" (4 MB max + SCSI), "SE" (4 MB max + SCSI + write-clears-overlay). Falls back to Plus on unknown values.
+        /// </param>
         public MacClassicMachine(string configId) : this(configId, MacFloppyMode.EmulatedChip)
         {
         }
@@ -693,7 +763,9 @@ namespace RetroCore.Machines.MacClassic
         /// <summary>
         /// Construct a classic-Mac machine with an explicit floppy path.
         /// </summary>
-        /// <param name="configId">"128" / "512" / "Plus" / "SE".</param>
+        /// <param name="configId">
+        /// "128" / "512" / "Plus" / "SE".
+        /// </param>
         /// <param name="floppyMode">
         /// <see cref="MacFloppyMode.EmulatedChip"/>: the ROM as shipped drives the emulated floppy chip.
         /// <see cref="MacFloppyMode.PatchedRom"/>: the ROM's floppy driver is replaced at load by the
@@ -915,7 +987,9 @@ namespace RetroCore.Machines.MacClassic
         //   patched-ROM -> HostFloppyDriver, which does the .Sony driver's work on the image.
         // A mount on a unit that already holds a disk is a swap: the old disk comes out and the
         // new one goes in, and the drive sees both transitions.
-        /// <summary>Bytes of a 400K single-sided disk image, the largest a 128K/512K drive reads.</summary>
+        /// <summary>
+        /// Bytes of a 400K single-sided disk image, the largest a 128K/512K drive reads.
+        /// </summary>
         private const int SingleSidedDiskBytes = 400 * 1024;
 
         private bool MountFloppyStream(int unit, System.IO.Stream image, string name, bool readOnly)
@@ -2009,10 +2083,18 @@ namespace RetroCore.Machines.MacClassic
         /// <summary>
         /// Delivers relative pointer movement and button state from the host.
         /// </summary>
-        /// <param name="deltaX">Horizontal movement in host pixels; positive is right.</param>
-        /// <param name="deltaY">Vertical movement in host pixels; positive is down.</param>
-        /// <param name="button1">True while the mouse button is held.</param>
-        /// <param name="button2">Ignored - the Macintosh mouse has one button.</param>
+        /// <param name="deltaX">
+        /// Horizontal movement in host pixels; positive is right.
+        /// </param>
+        /// <param name="deltaY">
+        /// Vertical movement in host pixels; positive is down.
+        /// </param>
+        /// <param name="button1">
+        /// True while the mouse button is held.
+        /// </param>
+        /// <param name="button2">
+        /// Ignored - the Macintosh mouse has one button.
+        /// </param>
         /// <remarks>
         /// Only ACCUMULATES. The guest is fed one quadrature transition at a time from the run
         /// loop, because the ROM infers direction from the phase of two lines and cannot see a
@@ -2092,8 +2174,12 @@ namespace RetroCore.Machines.MacClassic
         /// <c>$00_0000</c> while <see cref="OverlayEnabled"/> is true.
         /// Supported sizes: 64 KB / 128 KB / 256 KB / 512 KB.
         /// </summary>
-        /// <param name="romBytes">ROM image bytes.</param>
-        /// <returns>True when the install succeeded; false when the ROM size is not a valid Mac ROM size.</returns>
+        /// <param name="romBytes">
+        /// ROM image bytes.
+        /// </param>
+        /// <returns>
+        /// True when the install succeeded; false when the ROM size is not a valid Mac ROM size.
+        /// </returns>
         public bool LoadRom(byte[] romBytes)
         {
             if (romBytes == null) throw new ArgumentNullException(nameof(romBytes));
@@ -2251,7 +2337,9 @@ namespace RetroCore.Machines.MacClassic
             }
         }
 
-        /// <summary>Set once <see cref="LoadRom(byte[])"/> has installed an image.</summary>
+        /// <summary>
+        /// Set once <see cref="LoadRom(byte[])"/> has installed an image.
+        /// </summary>
         private bool _romLoaded;
 
         /// <inheritdoc/>
@@ -2267,13 +2355,17 @@ namespace RetroCore.Machines.MacClassic
         /// </remarks>
         private static readonly byte[] HostCallSignature = { 0x00, 0xC0, 0x00, 0x69 };
 
-        /// <summary>Mac Plus ROM size. Only this size is considered, so a Mac II / IIci image nearby is never picked.</summary>
+        /// <summary>
+        /// Mac Plus ROM size. Only this size is considered, so a Mac II / IIci image nearby is never picked.
+        /// </summary>
         private const int MacPlusRomSize = 128 * 1024;
 
         /// <summary>
         /// The ROM size this machine's configured model actually takes.
         /// </summary>
-        /// <value>65536 for a 128K / 512K, 131072 for a Plus, 262144 for an SE.</value>
+        /// <value>
+        /// 65536 for a 128K / 512K, 131072 for a Plus, 262144 for an SE.
+        /// </value>
         /// <remarks>
         /// These are DIFFERENT machines, not one machine with more RAM. The 64 KB 128K/512K ROM
         /// drives a single-sided 400K IWM and no SCSI; the Plus ROM expects an 800K drive and a
@@ -2491,10 +2583,18 @@ namespace RetroCore.Machines.MacClassic
             return false;
         }
 
-        /// <summary>Does <paramref name="haystack"/> contain <paramref name="needle"/>?</summary>
-        /// <param name="haystack">Bytes to search.</param>
-        /// <param name="needle">Sequence to find.</param>
-        /// <returns><see langword="true"/> when the sequence occurs.</returns>
+        /// <summary>
+        /// Does <paramref name="haystack"/> contain <paramref name="needle"/>?
+        /// </summary>
+        /// <param name="haystack">
+        /// Bytes to search.
+        /// </param>
+        /// <param name="needle">
+        /// Sequence to find.
+        /// </param>
+        /// <returns>
+        /// <see langword="true"/> when the sequence occurs.
+        /// </returns>
         private static bool ContainsSignature(byte[] haystack, byte[] needle)
         {
             int last = haystack.Length - needle.Length;
@@ -2513,8 +2613,12 @@ namespace RetroCore.Machines.MacClassic
         /// <summary>
         /// Convenience helper: read a Macintosh ROM file from disk and install it.
         /// </summary>
-        /// <param name="path">Absolute or relative path to a Mac ROM image.</param>
-        /// <returns>True when loaded + installed; false when the file is missing or unsupported.</returns>
+        /// <param name="path">
+        /// Absolute or relative path to a Mac ROM image.
+        /// </param>
+        /// <returns>
+        /// True when loaded + installed; false when the file is missing or unsupported.
+        /// </returns>
         public bool LoadRomFromFile(string path)
         {
             if (!File.Exists(path))

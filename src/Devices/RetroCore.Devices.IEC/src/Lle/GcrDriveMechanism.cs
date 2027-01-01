@@ -11,8 +11,12 @@ using RetroCore.CPU.MOS6502;
 
 namespace RetroCore.Devices.IEC.Lle
 {
-    /// <summary>The byte-ready latch of the drive mechanism changed.</summary>
-    /// <param name="ready">True = a byte passed the head and the drive program has not touched the disk ports since.</param>
+    /// <summary>
+    /// The byte-ready latch of the drive mechanism changed.
+    /// </summary>
+    /// <param name="ready">
+    /// True = a byte passed the head and the drive program has not touched the disk ports since.
+    /// </param>
     public delegate void GcrByteReadyLatchChanged(bool ready);
 
     /// <summary>
@@ -22,22 +26,23 @@ namespace RetroCore.Devices.IEC.Lle
     /// boards wire this part the same way.
     /// </summary>
     /// <remarks>
-    /// <para><b>VIA2 wiring</b> (as the drive ROMs use it; 1541-II 251968-03 and 1571 310654-05):</para>
-    /// <list type="bullet">
-    ///   <item><description>Port A ($1C01): the GCR byte under the head when reading; the byte to write when writing (ROM sets DDRA $1C03 to $FF for that).</description></item>
-    ///   <item><description>Port B ($1C00) out: bits 0-1 stepper coil, bit 2 motor, bit 3 the light, bits 5-6 speed zone (ROM $F33C-$F35C).</description></item>
-    ///   <item><description>Port B in: bit 4 write-protect sensor, 0 = protected (ROM $F57A: <c>LDA $1C00 / AND #$10</c>, zero gives error 8, which DOS reports as 26); bit 7 sync, 0 = a sync mark is under the head (ROM waits with <c>BIT $1C00 / BPL</c>).</description></item>
-    ///   <item><description>CB2 (PCR $1C0C bits 5-7): high = read, low = write (ROM $F599: <c>AND #$1F / ORA #$C0</c> before writing, <c>ORA #$E0</c> after).</description></item>
-    ///   <item><description>CA2 (PCR bits 1-3): high lets byte-ready reach the CPU's SO pin (the ROM writes $EE to $1C0C before disk work and $EC after; the GEOS drivers do the same).</description></item>
-    ///   <item><description>CA1: byte-ready.</description></item>
-    /// </list>
+    /// <para><b>VIA2 wiring</b></para>
+    /// As the drive ROMs use it (1541-II 251968-03 and 1571 310654-05):
+    ///  - Port A ($1C01): the GCR byte under the head when reading; the byte to write when writing (ROM sets DDRA $1C03 to $FF for that).
+    ///  - Port B ($1C00) out: bits 0-1 stepper coil, bit 2 motor, bit 3 the light, bits 5-6 speed zone (ROM $F33C-$F35C).
+    ///  - Port B in: bit 4 write-protect sensor, 0 = protected (ROM $F57A: <c>LDA $1C00 / AND #$10</c>, zero gives error 8, which DOS reports as 26); bit 7 sync, 0 = a sync mark is under the head (ROM waits with <c>BIT $1C00 / BPL</c>).
+    ///  - CB2 (PCR $1C0C bits 5-7): high = read, low = write (ROM $F599: <c>AND #$1F / ORA #$C0</c> before writing, <c>ORA #$E0</c> after).
+    ///  - CA2 (PCR bits 1-3): high lets byte-ready reach the CPU's SO pin (the ROM writes $EE to $1C0C before disk work and $EC after; the GEOS drivers do the same).
+    ///  - CA1: byte-ready.
     ///
-    /// <para><b>Reading.</b> The disk turns once in <see cref="GcrSpeedZone.RotationMicroseconds"/>
+    /// <para><b>Reading</b></para>
+    /// <para>The disk turns once in <see cref="GcrSpeedZone.RotationMicroseconds"/>
     /// and the drive takes bits at the rate of the zone the drive program selected. On a track of another
     /// zone they are not the bits that were written (<see cref="GcrTrack.AdvanceAtOtherRate"/>). Each
     /// completed byte is put on port A and signalled as byte-ready.</para>
     ///
-    /// <para><b>Writing.</b> While CB2 is low the head writes. At every byte border (eight bit
+    /// <para><b>Writing</b></para>
+    /// <para>While CB2 is low the head writes. At every byte border (eight bit
     /// cells, running on from the framing the head had when reading) the byte on the port A
     /// pins is taken over and goes out during the NEXT eight cells; byte-ready is signalled at
     /// that same moment so the drive program can put the next byte on the port. This order is
@@ -47,14 +52,16 @@ namespace RetroCore.Devices.IEC.Lle
     /// track is left as it was; port A pins that are not outputs count as 1; a write-protected
     /// disk is never changed, whatever the drive program does.</para>
     ///
-    /// <para><b>The byte-ready latch</b> (<see cref="OnByteReadyLatchChanged"/>) is for the
+    /// <para><b>The byte-ready latch</b></para>
+    /// <para>This latch (<see cref="OnByteReadyLatchChanged"/>) is for the
     /// 1571, whose 2 MHz routines poll it on VIA1 port A bit 7 instead of using the SO pin. It
     /// is set by each byte and dropped by a read of port A, a write of port A, or a read of
     /// port B. The last two are read from the 1571 ROM's write routine ($978C-$97E6): it counts
     /// gap bytes with <c>BIT $180F / BMI / BIT $1C00 / DEY</c> and writes with
     /// <c>BIT $180F / BMI / STA $1C01</c>, which only work when those accesses drop the latch.</para>
     ///
-    /// <para><b>Disk change.</b> The ROM learns that the disk was swapped from the write-protect
+    /// <para><b>Disk change</b></para>
+    /// <para>The ROM learns that the disk was swapped from the write-protect
     /// sensor changing: its timer interrupt compares bit 4 of $1C00 with the last value and
     /// sets the "disk changed" flag $1C when they differ (1541-II ROM $F9A2-$F9AF; the timer is
     /// loaded with $3A00 = 14 848 cycles at $F27B). On a real drive the disk's edge passes the
@@ -149,7 +156,9 @@ namespace RetroCore.Devices.IEC.Lle
 
         // ── Events ──
 
-        /// <summary>Raised when the byte-ready latch is set or dropped (the 1571 puts it on VIA1 port A bit 7).</summary>
+        /// <summary>
+        /// Raised when the byte-ready latch is set or dropped (the 1571 puts it on VIA1 port A bit 7).
+        /// </summary>
         public event GcrByteReadyLatchChanged? OnByteReadyLatchChanged;
 
         /// <summary>
@@ -160,10 +169,18 @@ namespace RetroCore.Devices.IEC.Lle
 
         // ── Constructors ──
 
-        /// <summary>Connects the mechanism to the drive's disk-controller VIA and to the CPU's SO pin.</summary>
-        /// <param name="diskVia">The 6522 at $1C00.</param>
-        /// <param name="cpu">The drive CPU (byte-ready sets its overflow flag through the SO pin).</param>
-        /// <exception cref="ArgumentNullException">An argument is null.</exception>
+        /// <summary>
+        /// Connects the mechanism to the drive's disk-controller VIA and to the CPU's SO pin.
+        /// </summary>
+        /// <param name="diskVia">
+        /// The 6522 at $1C00.
+        /// </param>
+        /// <param name="cpu">
+        /// The drive CPU (byte-ready sets its overflow flag through the SO pin).
+        /// </param>
+        /// <exception cref="ArgumentNullException">
+        /// An argument is null.
+        /// </exception>
         public GcrDriveMechanism(MOS6522VIA diskVia, CpuMOS6502 cpu)
         {
             _via = diskVia ?? throw new ArgumentNullException(nameof(diskVia));
@@ -179,7 +196,9 @@ namespace RetroCore.Devices.IEC.Lle
 
         // ── Properties ──
 
-        /// <summary>The mounted GCR disk, or <c>null</c> when the drive is empty.</summary>
+        /// <summary>
+        /// The mounted GCR disk, or <c>null</c> when the drive is empty.
+        /// </summary>
         public GcrDisk? Disk => _disk;
 
         /// <summary>
@@ -190,7 +209,9 @@ namespace RetroCore.Devices.IEC.Lle
         /// </summary>
         public event Action<string, string>? ImageFileChanged;
 
-        /// <summary>The link to the image of the mounted disk, or <c>null</c> when it has none or is a <c>.g64</c>.</summary>
+        /// <summary>
+        /// The link to the image of the mounted disk, or <c>null</c> when it has none or is a <c>.g64</c>.
+        /// </summary>
         public GcrImageWriteBack? WriteBack => _writeBack as GcrImageWriteBack;
 
         /// <summary>
@@ -199,37 +220,59 @@ namespace RetroCore.Devices.IEC.Lle
         /// </summary>
         public bool LightOn => (_via.PortBOutputRegister & PortBLight) != 0;
 
-        /// <summary>Whether the drive motor is on (VIA2 port B bit 2). The disk only turns while it is.</summary>
+        /// <summary>
+        /// Whether the drive motor is on (VIA2 port B bit 2). The disk only turns while it is.
+        /// </summary>
         public bool MotorOn => _motorOn;
 
-        /// <summary>True while the head reads (VIA2 CB2 high), false while it writes.</summary>
+        /// <summary>
+        /// True while the head reads (VIA2 CB2 high), false while it writes.
+        /// </summary>
         public bool ReadMode => _readMode;
 
-        /// <summary>The speed zone the drive program selected (VIA2 port B bits 5-6), 0-3.</summary>
+        /// <summary>
+        /// The speed zone the drive program selected (VIA2 port B bits 5-6), 0-3.
+        /// </summary>
         public int Zone => _zone;
 
-        /// <summary>True when byte-ready reaches the CPU's SO pin (VIA2 CA2 high).</summary>
+        /// <summary>
+        /// True when byte-ready reaches the CPU's SO pin (VIA2 CA2 high).
+        /// </summary>
         public bool SoEnabled => _soEnabled;
 
-        /// <summary>True when the mounted disk is write protected.</summary>
+        /// <summary>
+        /// True when the mounted disk is write protected.
+        /// </summary>
         public bool WriteProtected => _writeProtected;
 
-        /// <summary>The head's current 1-based track, or 0 when no disk is mounted.</summary>
+        /// <summary>
+        /// The head's current 1-based track, or 0 when no disk is mounted.
+        /// </summary>
         public int CurrentTrack => _disk?.CurrentTrack ?? 0;
 
-        /// <summary>Diagnostic: total <see cref="Advance"/> calls.</summary>
+        /// <summary>
+        /// Diagnostic: total <see cref="Advance"/> calls.
+        /// </summary>
         public long DiagAdvanceCalls { get; private set; }
 
-        /// <summary>Diagnostic: <see cref="Advance"/> calls that did nothing (motor off or no disk).</summary>
+        /// <summary>
+        /// Diagnostic: <see cref="Advance"/> calls that did nothing (motor off or no disk).
+        /// </summary>
         public long DiagAdvanceCallsMotorOff { get; private set; }
 
-        /// <summary>Diagnostic: total bits that passed the head.</summary>
+        /// <summary>
+        /// Diagnostic: total bits that passed the head.
+        /// </summary>
         public long DiagBitsAdvanced { get; private set; }
 
-        /// <summary>Diagnostic: most bits that passed the head in a single call.</summary>
+        /// <summary>
+        /// Diagnostic: most bits that passed the head in a single call.
+        /// </summary>
         public int DiagMaxBitsPerCall { get; private set; }
 
-        /// <summary>Diagnostic: calls after which the sync line showed a sync mark.</summary>
+        /// <summary>
+        /// Diagnostic: calls after which the sync line showed a sync mark.
+        /// </summary>
         public long DiagSyncPresentedCalls { get; private set; }
 
         // ── Public methods ──
@@ -239,7 +282,9 @@ namespace RetroCore.Devices.IEC.Lle
         /// saved first (<see cref="GcrImageWriteBack.SaveAll"/>). The head stays where it is: the drive
         /// ROM counts its steps from there, also the steps it made while the drive was empty.
         /// </summary>
-        /// <param name="disk">The GCR disk, or <c>null</c> to eject.</param>
+        /// <param name="disk">
+        /// The GCR disk, or <c>null</c> to eject.
+        /// </param>
         /// <param name="image">
         /// The image the disk was built from; written sectors go back into it, and its
         /// <see cref="CbmDiskImage.IsReadOnly"/> state is the write-protect notch. <c>null</c>
@@ -251,10 +296,18 @@ namespace RetroCore.Devices.IEC.Lle
             Mount(disk, writeBack, writeProtected: writeBack != null && image!.IsReadOnly);
         }
 
-        /// <summary>The same, with the link to the disk's file already made.</summary>
-        /// <param name="disk">The GCR disk, or <c>null</c> to eject.</param>
-        /// <param name="writeBack">Where written tracks go, or <c>null</c> when they stay in memory.</param>
-        /// <param name="writeProtected">Whether the write-protect notch is covered.</param>
+        /// <summary>
+        /// The same, with the link to the disk's file already made.
+        /// </summary>
+        /// <param name="disk">
+        /// The GCR disk, or <c>null</c> to eject.
+        /// </param>
+        /// <param name="writeBack">
+        /// Where written tracks go, or <c>null</c> when they stay in memory.
+        /// </param>
+        /// <param name="writeProtected">
+        /// Whether the write-protect notch is covered.
+        /// </param>
         public void Mount(GcrDisk? disk, IGcrWriteBack? writeBack, bool writeProtected)
         {
             SaveCurrentTrack();
@@ -288,7 +341,9 @@ namespace RetroCore.Devices.IEC.Lle
         /// Chooses the disk side the head uses (the 1571's second head). A track written on the
         /// side being left is saved first.
         /// </summary>
-        /// <param name="side">0 or 1.</param>
+        /// <param name="side">
+        /// 0 or 1.
+        /// </param>
         public void SelectSide(int side)
         {
             if (_disk == null || _disk.Side == side)
@@ -322,7 +377,9 @@ namespace RetroCore.Devices.IEC.Lle
         /// Lets time pass for the mechanism: the disk turns under the head for as long as the
         /// given drive CPU cycles took.
         /// </summary>
-        /// <param name="cpuCycles">Drive CPU cycles that went by.</param>
+        /// <param name="cpuCycles">
+        /// Drive CPU cycles that went by.
+        /// </param>
         /// <param name="clockMultiplier">
         /// 1 when a drive CPU cycle is one microsecond, 2 when the 1571 runs its CPU at 2 MHz
         /// (a cycle is then half a microsecond; the disk turns no faster for it).

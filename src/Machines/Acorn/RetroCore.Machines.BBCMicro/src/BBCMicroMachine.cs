@@ -152,7 +152,9 @@ namespace RetroCore.Machines.BBCMicro
             + "220|221|222|223|224|225|226|227|228|229|230|231|232|233|234|235|236|237|238|239|"
             + "240|241|242|243|244|245|246|247|248|249|250|251|252|253|254";
 
-        /// <summary>Default Econet station number until the host configures one (set <see cref="EconetStation"/>.StationNumber before joining a bus).</summary>
+        /// <summary>
+        /// Default Econet station number until the host configures one (set <see cref="EconetStation"/>.StationNumber before joining a bus).
+        /// </summary>
         private const int DefaultEconetStation = 254;
 
         // The Econet ADLC line status is refreshed on a free-running poll at the Econet byte rate.
@@ -276,16 +278,28 @@ namespace RetroCore.Machines.BBCMicro
             Econet = 1 << 1,
         }
 
-        /// <summary>Construct a Model B BBC Micro (the default / regression-gate variant).</summary>
+        /// <summary>
+        /// Construct a Model B BBC Micro (the default / regression-gate variant).
+        /// </summary>
         public BBCMicroMachine() : this("b") { }
 
-        /// <summary>Construct a BBC Micro of the given variant ("a", "b", "b+64", "b+128", "master").</summary>
-        /// <param name="configId">Variant id — "a", "b", "b+64", "b+128", or "master".</param>
+        /// <summary>
+        /// Construct a BBC Micro of the given variant ("a", "b", "b+64", "b+128", "master").
+        /// </summary>
+        /// <param name="configId">
+        /// Variant id — "a", "b", "b+64", "b+128", or "master".
+        /// </param>
         public BBCMicroMachine(string configId) : this(Build(configId, null)) { }
 
-        /// <summary>Construct a BBC Micro with explicit per-slot ROM path overrides.</summary>
-        /// <param name="configId">Variant id — "a", "b", "b+64", "b+128", or "master".</param>
-        /// <param name="romOverrides">Optional per-slot ROM path overrides (e.g. from <c>--rom:os=path</c>).</param>
+        /// <summary>
+        /// Construct a BBC Micro with explicit per-slot ROM path overrides.
+        /// </summary>
+        /// <param name="configId">
+        /// Variant id — "a", "b", "b+64", "b+128", or "master".
+        /// </param>
+        /// <param name="romOverrides">
+        /// Optional per-slot ROM path overrides (e.g. from <c>--rom:os=path</c>).
+        /// </param>
         public BBCMicroMachine(string configId, IReadOnlyDictionary<string, string>? romOverrides)
             : this(Build(configId, romOverrides)) { }
 
@@ -392,19 +406,29 @@ namespace RetroCore.Machines.BBCMicro
             Reset();
         }
 
-        /// <summary>The variant this instance emulates.</summary>
+        /// <summary>
+        /// The variant this instance emulates.
+        /// </summary>
         public BBCMicroMachineConfig Config => _config;
 
-        /// <summary>Strongly-typed accessor for the 6502 CPU.</summary>
+        /// <summary>
+        /// Strongly-typed accessor for the 6502 CPU.
+        /// </summary>
         public CpuMOS6502 MOS6502 => _cpu;
 
-        /// <summary>The HD6845 CRT controller.</summary>
+        /// <summary>
+        /// The HD6845 CRT controller.
+        /// </summary>
         public MC6845CRTC Crtc => _crtc;
 
-        /// <summary>The system VIA ($FE40) — keyboard, sound latch, screen-start, vsync.</summary>
+        /// <summary>
+        /// The system VIA ($FE40) — keyboard, sound latch, screen-start, vsync.
+        /// </summary>
         public MOS6522VIA SystemVia => _systemVia;
 
-        /// <summary>The user VIA ($FE60) — printer + user port.</summary>
+        /// <summary>
+        /// The user VIA ($FE60) — printer + user port.
+        /// </summary>
         public MOS6522VIA UserVia => _userVia;
 
         /// <summary>
@@ -438,7 +462,9 @@ namespace RetroCore.Machines.BBCMicro
             remove => _printerList.PrintersChanged -= value;
         }
 
-        /// <summary>The Econet MC6854 ADLC ($FEA0).</summary>
+        /// <summary>
+        /// The Econet MC6854 ADLC ($FEA0).
+        /// </summary>
         public MC6854ADLC Adlc => _adlc;
 
         /// <summary>
@@ -454,8 +480,12 @@ namespace RetroCore.Machines.BBCMicro
         /// / CLI) brings it up just by passing these options; nothing host-specific is required.
         /// On a Master 128 the start-up settings are taken first (<see cref="BbcMasterStartSettings"/>).
         /// </summary>
-        /// <param name="args">The validated <c>--name=value</c> tokens.</param>
-        /// <exception cref="ArgumentException">A start-up setting of the Master 128 has a value it does not know.</exception>
+        /// <param name="args">
+        /// The validated <c>--name=value</c> tokens.
+        /// </param>
+        /// <exception cref="ArgumentException">
+        /// A start-up setting of the Master 128 has a value it does not know.
+        /// </exception>
         public void ConfigureFromArgs(string[] args)
         {
             if (args == null) return;
@@ -488,7 +518,9 @@ namespace RetroCore.Machines.BBCMicro
             ConfigureEconet(host, port, server, station, format);
         }
 
-        /// <summary>Brings up (or re-points) the machine-owned Econet AUN link to a file server.</summary>
+        /// <summary>
+        /// Brings up (or re-points) the machine-owned Econet AUN link to a file server.
+        /// </summary>
         private void ConfigureEconet(string host, int port, int server, string stationSpec, string formatSpec)
         {
             _econetLink?.Dispose();
@@ -523,8 +555,12 @@ namespace RetroCore.Machines.BBCMicro
         /// sees it. For a loopback server the source is 127.0.0.1 → station 1; otherwise it is this
         /// host's own IPv4 last octet (preferring an address in the server's /24). Falls back to 1.
         /// </summary>
-        /// <param name="serverHost">The file-server host the link will reach.</param>
-        /// <returns>The derived station number (1-254).</returns>
+        /// <param name="serverHost">
+        /// The file-server host the link will reach.
+        /// </param>
+        /// <returns>
+        /// The derived station number (1-254).
+        /// </returns>
         private static int DeriveStationFromHostIp(string serverHost)
         {
             // A loopback file server sees the client as 127.0.0.1, whose last octet is 1.
@@ -576,43 +612,69 @@ namespace RetroCore.Machines.BBCMicro
             return false;
         }
 
-        /// <summary>The SAA5050 teletext generator (MODE 7).</summary>
+        /// <summary>
+        /// The SAA5050 teletext generator (MODE 7).
+        /// </summary>
         public SAA5050 Teletext => _teletext;
 
-        /// <summary>The Video ULA ($FE20/$FE21) — bitmap mode, palette and pixel decode.</summary>
+        /// <summary>
+        /// The Video ULA ($FE20/$FE21) — bitmap mode, palette and pixel decode.
+        /// </summary>
         public BbcVideoUla VideoUla => _ula;
 
-        /// <summary>The composite video output the host pulls frames from (MODE 7 + bitmap MODES 0-6).</summary>
+        /// <summary>
+        /// The composite video output the host pulls frames from (MODE 7 + bitmap MODES 0-6).
+        /// </summary>
         public BbcVideoOutput Video => _video;
 
-        /// <summary>The uPD7002 ADC ($FEC0) — analogue joystick channels.</summary>
+        /// <summary>
+        /// The uPD7002 ADC ($FEC0) — analogue joystick channels.
+        /// </summary>
         public Upd7002Adc Adc => _adc;
 
-        /// <summary>The SN76489 sound chip.</summary>
+        /// <summary>
+        /// The SN76489 sound chip.
+        /// </summary>
         public SN76489 Sound => _psg;
 
-        /// <summary>The sideways-ROM window ($8000-$BFFF).</summary>
+        /// <summary>
+        /// The sideways-ROM window ($8000-$BFFF).
+        /// </summary>
         public SidewaysRomBank SidewaysRom => _sidewaysRom;
 
-        /// <summary>The SHEILA I/O dispatcher ($FE00-$FEFF).</summary>
+        /// <summary>
+        /// The SHEILA I/O dispatcher ($FE00-$FEFF).
+        /// </summary>
         public Sheila Sheila => _sheila;
 
-        /// <summary>The B+ banked memory ($0000-$BFFF) when this is a Model B+ 64K, else <c>null</c>. The shadow + private RAM paging.</summary>
+        /// <summary>
+        /// The B+ banked memory ($0000-$BFFF) when this is a Model B+ 64K, else <c>null</c>. The shadow + private RAM paging.
+        /// </summary>
         public BbcBPlusMemory? BPlusMemory => _bplusMem;
 
-        /// <summary>The Master 128 banked memory ($0000-$DFFF; shadow + ANDY + Hazel) when this is a Master, else <c>null</c>.</summary>
+        /// <summary>
+        /// The Master 128 banked memory ($0000-$DFFF; shadow + ANDY + Hazel) when this is a Master, else <c>null</c>.
+        /// </summary>
         public BbcMasterMemory? MasterMemory => _masterMem;
 
-        /// <summary>The Master 128's HD146818 CMOS/RTC when this is a Master, else <c>null</c>.</summary>
+        /// <summary>
+        /// The Master 128's HD146818 CMOS/RTC when this is a Master, else <c>null</c>.
+        /// </summary>
         public BbcMasterCmosRtc? Rtc => _rtc;
 
-        /// <summary>The keyboard matrix.</summary>
+        /// <summary>
+        /// The keyboard matrix.
+        /// </summary>
         public BbcKeyboardMatrix Keyboard => _keyboard;
 
-        /// <summary>The cassette player.</summary>
+        /// <summary>
+        /// The cassette player.
+        /// </summary>
         public BbcCassette Cassette => _cassette;
 
-        /// <summary>The Acorn 1770 floppy interface (DFS / ADFS).</summary>
+        /// <summary>
+        /// The Acorn 1770 floppy interface (DFS / ADFS).
+        /// </summary>
         public BbcAcorn1770Interface Floppy => _floppy;
 
         /// <summary>
@@ -717,7 +779,9 @@ namespace RetroCore.Machines.BBCMicro
             _cpu.RaiseInterrupt(IrqType.RESET);
         }
 
-        /// <summary>True when a CTRL or SHIFT key is currently held (selects the hard CTRL/SHIFT-BREAK reset over a plain soft BREAK).</summary>
+        /// <summary>
+        /// True when a CTRL or SHIFT key is currently held (selects the hard CTRL/SHIFT-BREAK reset over a plain soft BREAK).
+        /// </summary>
         private bool IsResetModifierHeld()
             => _pressedHostKeys.Contains(HostKey.LeftCtrl)
                || _pressedHostKeys.Contains(HostKey.RightCtrl)
@@ -805,7 +869,9 @@ namespace RetroCore.Machines.BBCMicro
             return true;
         }
 
-        /// <summary>Remove the user cartridge from its sideways socket (no reset). Leaves the OS-loaded ROMs alone.</summary>
+        /// <summary>
+        /// Remove the user cartridge from its sideways socket (no reset). Leaves the OS-loaded ROMs alone.
+        /// </summary>
         private void EjectCartridgeCore()
         {
             if (_cartridgeSlot < 0) return;
@@ -861,7 +927,9 @@ namespace RetroCore.Machines.BBCMicro
         /// service-call scan (15 → 0), so a utility ROM at a high slot gets its
         /// <c>*</c> commands recognised ahead of lower ones.
         /// </summary>
-        /// <returns>The free socket number 0..15, or -1 when every socket is full.</returns>
+        /// <returns>
+        /// The free socket number 0..15, or -1 when every socket is full.
+        /// </returns>
         private int FindFreeSidewaysSlot()
         {
             for (int slot = SidewaysRomBank.SlotCount - 1; slot >= 0; slot--)
@@ -875,8 +943,12 @@ namespace RetroCore.Machines.BBCMicro
         /// an 8 KB image is mirrored into both halves of the window (as an 8 KB ROM
         /// appears in a 16 KB socket), and any other size is rejected.
         /// </summary>
-        /// <param name="bytes">The raw ROM file bytes.</param>
-        /// <returns>A 16 KB image, or <c>null</c> when the size is not supported.</returns>
+        /// <param name="bytes">
+        /// The raw ROM file bytes.
+        /// </param>
+        /// <returns>
+        /// A 16 KB image, or <c>null</c> when the size is not supported.
+        /// </returns>
         private static byte[]? NormaliseSidewaysImage(byte[] bytes)
         {
             if (bytes == null || bytes.Length == 0) return null;
@@ -899,8 +971,10 @@ namespace RetroCore.Machines.BBCMicro
         /// Reads the MODE 7 screen as text through the SAA5050 (<see cref="SAA5050.ReadTextScreen"/>),
         /// from the same display memory the teletext picture is drawn from. A debug read.
         /// </summary>
-        /// <returns>25 rows of 40 characters, or an empty array while a bitmap mode (MODES 0-6) is
-        /// shown.</returns>
+        /// <returns>
+        /// 25 rows of 40 characters, or an empty array while a bitmap mode (MODES 0-6) is
+        /// shown.
+        /// </returns>
         public string[] ReadScreenText()
         {
             return _ula.TeletextMode ? _teletext.ReadTextScreen() : Array.Empty<string>();
@@ -1140,8 +1214,12 @@ namespace RetroCore.Machines.BBCMicro
         /// "any source asserted". The BBC OR-wires the 1770 floppy and the Econet ADLC onto
         /// the single 6502 NMI.
         /// </summary>
-        /// <param name="source">The NMI source whose line changed.</param>
-        /// <param name="asserted">True if that source is now asserting NMI.</param>
+        /// <param name="source">
+        /// The NMI source whose line changed.
+        /// </param>
+        /// <param name="asserted">
+        /// True if that source is now asserting NMI.
+        /// </param>
         private void SetNmi(NmiSources source, bool asserted)
         {
             NmiSources prev = _nmiMask;
@@ -1216,8 +1294,12 @@ namespace RetroCore.Machines.BBCMicro
         /// every instruction while <see cref="_irqMask"/> is non-empty (see
         /// <see cref="Run"/>) — together they make the IRQ behave level-sensitively.
         /// </remarks>
-        /// <param name="source">The single source whose line changed.</param>
-        /// <param name="asserted">True if that source is now asserting its IRQ.</param>
+        /// <param name="source">
+        /// The single source whose line changed.
+        /// </param>
+        /// <param name="asserted">
+        /// True if that source is now asserting its IRQ.
+        /// </param>
         private void SetIrq(IrqSources source, bool asserted)
         {
             IrqSources prev = _irqMask;
@@ -1280,7 +1362,8 @@ namespace RetroCore.Machines.BBCMicro
         /// chip — the BBC's "slow data bus".
         /// </summary>
         /// <remarks>
-        /// <para><b>BBC keyboard model (how it all fits together).</b> The matrix is 10
+        /// <para><b>BBC keyboard model (how it all fits together)</b></para>
+        /// <para>The matrix is 10
         /// columns x 8 rows, scanned by the system VIA, NOT memory-mapped:
         ///  - The CPU drives a column on PA0-3 and a row on PA4-6, and reads the single
         ///    addressed key back on PA7 (<see cref="UpdateKeyboardScan"/>).
@@ -1324,7 +1407,9 @@ namespace RetroCore.Machines.BBCMicro
                 _keyboard.SetIndicatorState(BbcKeyboardMatrix.CassetteIndicatorId, running);
         }
 
-        /// <summary>Present the key addressed by Port A (col = PA0-3, row = PA4-6) on PA7, and refresh the auto-scan interrupt.</summary>
+        /// <summary>
+        /// Present the key addressed by Port A (col = PA0-3, row = PA4-6) on PA7, and refresh the auto-scan interrupt.
+        /// </summary>
         private void UpdateKeyboardScan(byte portA)
         {
             int col = portA & 0x0F;
@@ -1349,7 +1434,9 @@ namespace RetroCore.Machines.BBCMicro
             KeyUpdate();
         }
 
-        /// <summary>Decode a write to the System VIA addressable latch (PB0-2 = address, PB3 = data).</summary>
+        /// <summary>
+        /// Decode a write to the System VIA addressable latch (PB0-2 = address, PB3 = data).
+        /// </summary>
         private void UpdateAddressableLatch(byte portB)
         {
             int address = portB & 0x07;
@@ -1523,7 +1610,9 @@ namespace RetroCore.Machines.BBCMicro
         /// A joystick port changed: its two axes to the matching ADC channels (joystick 1 X/Y to
         /// 0/1, joystick 2 X/Y to 2/3) and its fire button to PB4 / PB5.
         /// </summary>
-        /// <param name="port">The port; its place in the list is the joystick number.</param>
+        /// <param name="port">
+        /// The port; its place in the list is the joystick number.
+        /// </param>
         private void OnJoystickPortChanged(ControllerPort port)
         {
             int stick = port.Index;
@@ -1533,7 +1622,9 @@ namespace RetroCore.Machines.BBCMicro
             RefreshFireButtons();
         }
 
-        /// <summary>Present the two fire buttons on system VIA PB4 / PB5 (active low; idle high).</summary>
+        /// <summary>
+        /// Present the two fire buttons on system VIA PB4 / PB5 (active low; idle high).
+        /// </summary>
         private void RefreshFireButtons()
         {
             byte portB = 0xFF;
@@ -1605,11 +1696,21 @@ namespace RetroCore.Machines.BBCMicro
         /// size + extension by the WD17XX format auto-detect. What the guest writes stays in memory;
         /// a file mounted through the storage slot is written to.
         /// </summary>
-        /// <param name="drive">Drive number 0..1.</param>
-        /// <param name="name">Image filename (its extension selects the format).</param>
-        /// <param name="image">Raw image bytes.</param>
-        /// <param name="writeProtected">Mount read-only when true.</param>
-        /// <returns>True when the image was mounted and a recognised geometry inserted.</returns>
+        /// <param name="drive">
+        /// Drive number 0..1.
+        /// </param>
+        /// <param name="name">
+        /// Image filename (its extension selects the format).
+        /// </param>
+        /// <param name="image">
+        /// Raw image bytes.
+        /// </param>
+        /// <param name="writeProtected">
+        /// Mount read-only when true.
+        /// </param>
+        /// <returns>
+        /// True when the image was mounted and a recognised geometry inserted.
+        /// </returns>
         public bool MountDisk(byte drive, string name, byte[] image, bool writeProtected = false)
         {
             if (image == null || image.Length == 0) return false;
@@ -1620,9 +1721,15 @@ namespace RetroCore.Machines.BBCMicro
                 && DriveFile.Insert(StorageManager, controllerId, 0, writeProtected, fdc.InsertMountedFloppy, fdc.RemoveFloppy);
         }
 
-        /// <summary>Eject the disc from a drive.</summary>
-        /// <param name="drive">Drive number 0..1.</param>
-        /// <returns>True when the drive existed.</returns>
+        /// <summary>
+        /// Eject the disc from a drive.
+        /// </summary>
+        /// <param name="drive">
+        /// Drive number 0..1.
+        /// </param>
+        /// <returns>
+        /// True when the drive existed.
+        /// </returns>
         public bool UnmountDisk(byte drive)
         {
             WD17XXFDC? fdc = _floppy.GetDrive(drive);
@@ -1880,8 +1987,12 @@ namespace RetroCore.Machines.BBCMicro
         /// the B+ / Master subclasses re-declare their own (different MOS, BASIC IV,
         /// integral filing systems), so they resolve against their own type.
         /// </summary>
-        /// <param name="variant">The family member being built.</param>
-        /// <returns>The <see cref="MachineBase"/> subclass to resolve ROMs against.</returns>
+        /// <param name="variant">
+        /// The family member being built.
+        /// </param>
+        /// <returns>
+        /// The <see cref="MachineBase"/> subclass to resolve ROMs against.
+        /// </returns>
         private static Type RomMachineType(BBCMicroMachineVariant variant)
         {
             switch (variant)
@@ -1900,7 +2011,9 @@ namespace RetroCore.Machines.BBCMicro
                 bank.LoadBank(slot, image);
         }
 
-        /// <summary>Find a resolved ROM slot's bytes, or null when the slot is unsatisfied.</summary>
+        /// <summary>
+        /// Find a resolved ROM slot's bytes, or null when the slot is unsatisfied.
+        /// </summary>
         private static byte[]? FindRom(IReadOnlyList<RomSlotResult> report, string slot)
         {
             for (int i = 0; i < report.Count; i++)
@@ -1912,7 +2025,9 @@ namespace RetroCore.Machines.BBCMicro
             return null;
         }
 
-        /// <summary>Copy <paramref name="len"/> bytes from <paramref name="src"/> at <paramref name="offset"/> into a fresh array (zero-filled if the source is short).</summary>
+        /// <summary>
+        /// Copy <paramref name="len"/> bytes from <paramref name="src"/> at <paramref name="offset"/> into a fresh array (zero-filled if the source is short).
+        /// </summary>
         private static byte[] Slice(byte[] src, int offset, int len)
         {
             byte[] dst = new byte[len];
@@ -1921,7 +2036,9 @@ namespace RetroCore.Machines.BBCMicro
             return dst;
         }
 
-        /// <summary>Bundle of everything the static <see cref="Build"/> produces, so the constructor can chain <c>base(bus, cpu)</c> and then wire.</summary>
+        /// <summary>
+        /// Bundle of everything the static <see cref="Build"/> produces, so the constructor can chain <c>base(bus, cpu)</c> and then wire.
+        /// </summary>
         private sealed class BuildResult
         {
             public BBCMicroMachineConfig Config;

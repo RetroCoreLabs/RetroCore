@@ -25,21 +25,11 @@ namespace RetroCore.Machines.MacIIci.Tests
     /// </summary>
     /// <remarks>
     /// <para>Two entry points:</para>
-    /// <list type="bullet">
-    ///   <item>
-    ///     <description>
-    ///     <see cref="MilestoneSequence_GreenPrefixGate"/> — a fast regression gate (NOT
-    ///     [Explicit]) that asserts only the currently-passing milestone PREFIX, so CI stays
-    ///     green; tighten <see cref="AssertedPrefixCount"/> as the boot improves.
-    ///     </description>
-    ///   </item>
-    ///   <item>
-    ///     <description>
-    ///     <see cref="MilestoneSequence_FullDiagnostic"/> — an [Explicit] full-sequence dump
-    ///     of every milestone's reached/step status plus the single FIRST-DEVIATION line.
-    ///     </description>
-    ///   </item>
-    /// </list>
+    ///  - <see cref="MilestoneSequence_GreenPrefixGate"/> — a fast regression gate (NOT
+    ///    [Explicit]) that asserts only the currently-passing milestone PREFIX, so CI stays
+    ///    green; tighten <see cref="AssertedPrefixCount"/> as the boot improves.
+    ///  - <see cref="MilestoneSequence_FullDiagnostic"/> — an [Explicit] full-sequence dump
+    ///    of every milestone's reached/step status plus the single FIRST-DEVIATION line.
     /// <para>Both skip when the real ROM is absent.</para>
     /// </remarks>
     [TestFixture]
@@ -687,7 +677,7 @@ namespace RetroCore.Machines.MacIIci.Tests
 
         /// <summary>
         /// Traces the provenance of the wild dispatch base in <c>A2</c> at the ROM+0x0B69A
-        /// derail (`jsr (A2,D1)` jumps to garbage &gt;2&#160;MB). Records a ring of the last
+        /// derail (`jsr (A2,D1)` jumps to garbage above 2 MB). Records a ring of the last
         /// instruction PCs and, separately, every instruction that WRITES <c>A2</c> (the PC
         /// that executed, the old value, the new value). When the target offset is reached
         /// the rings are dumped — the last <c>A2</c>-write entry names the exact ROM PC that
@@ -1429,18 +1419,26 @@ namespace RetroCore.Machines.MacIIci.Tests
             Assert.Pass("floppy read-attempt diagnostic complete");
         }
 
-        /// <summary>ROM offset of the Happy Mac draw (Boot_DrawWelcomeIcon).</summary>
+        /// <summary>
+        /// ROM offset of the Happy Mac draw (Boot_DrawWelcomeIcon).
+        /// </summary>
         private const uint BootDrawWelcomeIconOff = 0x017DAu;
 
-        /// <summary>ROM offset of the Sad Mac draw (Boot_DrawSadMacIcon).</summary>
+        /// <summary>
+        /// ROM offset of the Sad Mac draw (Boot_DrawSadMacIcon).
+        /// </summary>
         private const uint SadMacOff = 0x02240u;
 
         /// <summary>
         /// Decodes the diagnostic exception-type byte (D7 high byte, set by the ROM+0x433B0 stubs)
         /// into a human-readable 68030 exception name.
         /// </summary>
-        /// <param name="excType">The exception-type byte (<c>1</c>=bus error … <c>8</c>=trace).</param>
-        /// <returns>A human-readable exception name.</returns>
+        /// <param name="excType">
+        /// The exception-type byte (<c>1</c>=bus error … <c>8</c>=trace).
+        /// </param>
+        /// <returns>
+        /// A human-readable exception name.
+        /// </returns>
         private static string DecodeExcType(uint excType)
         {
             switch (excType)
@@ -1461,17 +1459,29 @@ namespace RetroCore.Machines.MacIIci.Tests
         /// <summary>
         /// Reads a big-endian 32-bit value from the physical bus, returning 0 on any access fault.
         /// </summary>
-        /// <param name="m">The machine whose bus to read.</param>
-        /// <param name="addr">The physical address to read.</param>
-        /// <returns>The big-endian longword, or 0 if the read faults.</returns>
+        /// <param name="m">
+        /// The machine whose bus to read.
+        /// </param>
+        /// <param name="addr">
+        /// The physical address to read.
+        /// </param>
+        /// <returns>
+        /// The big-endian longword, or 0 if the read faults.
+        /// </returns>
         /// <summary>
         /// Reads a big-endian 32-bit value from the address the CPU would see — translating the
         /// logical address through the active MMU first. Low logical RAM on the IIci is NOT
         /// identity-mapped, so a raw physical read returns leftover memtest fill, not real data.
         /// </summary>
-        /// <param name="m">The machine whose CPU MMU + bus to use.</param>
-        /// <param name="logical">The logical address to read.</param>
-        /// <returns>The big-endian longword at the translated physical address, or 0 on fault.</returns>
+        /// <param name="m">
+        /// The machine whose CPU MMU + bus to use.
+        /// </param>
+        /// <param name="logical">
+        /// The logical address to read.
+        /// </param>
+        /// <returns>
+        /// The big-endian longword at the translated physical address, or 0 on fault.
+        /// </returns>
         private static uint ReadLongCpuVisible(MacIIciMachine m, uint logical)
         {
             if (m.Cpu68030.TryTranslateLogicalToPhysical(logical, true, out uint phys))
@@ -1500,9 +1510,15 @@ namespace RetroCore.Machines.MacIIci.Tests
         /// <summary>
         /// Reads a big-endian 16-bit value from the physical bus, returning 0 on any access fault.
         /// </summary>
-        /// <param name="m">The machine whose bus to read.</param>
-        /// <param name="addr">The physical address to read.</param>
-        /// <returns>The big-endian word, or 0 if the read faults.</returns>
+        /// <param name="m">
+        /// The machine whose bus to read.
+        /// </param>
+        /// <param name="addr">
+        /// The physical address to read.
+        /// </param>
+        /// <returns>
+        /// The big-endian word, or 0 if the read faults.
+        /// </returns>
         private static ushort ReadWordBE(MacIIciMachine m, uint addr)
         {
             try
@@ -1603,9 +1619,15 @@ namespace RetroCore.Machines.MacIIci.Tests
         /// Single-step the machine to the budget (or until it stalls), recording the first step
         /// at which each expected milestone and each failure marker is reached.
         /// </summary>
-        /// <param name="config">Machine configuration.</param>
-        /// <param name="maxSteps">Single-step budget.</param>
-        /// <returns>The captured milestone run.</returns>
+        /// <param name="config">
+        /// Machine configuration.
+        /// </param>
+        /// <param name="maxSteps">
+        /// Single-step budget.
+        /// </param>
+        /// <returns>
+        /// The captured milestone run.
+        /// </returns>
         private static MilestoneRun RunMilestones(MacIIciMachineConfig config, long maxSteps)
         {
             MacIIciMachine machine = new MacIIciMachine(config);
@@ -1814,8 +1836,12 @@ namespace RetroCore.Machines.MacIIci.Tests
         /// The active A7 stack pointer, resolved to USP/SSP/MSP by the CPU's supervisor and
         /// master flags (A7 is not a stored field on the 68030 — it aliases one of these).
         /// </summary>
-        /// <param name="m">The machine whose CPU stack pointer to resolve.</param>
-        /// <returns>The currently-active A7 value.</returns>
+        /// <param name="m">
+        /// The machine whose CPU stack pointer to resolve.
+        /// </param>
+        /// <returns>
+        /// The currently-active A7 value.
+        /// </returns>
         private static uint ActiveA7(MacIIciMachine m)
         {
             if (m.Cpu68030.State.SupervisorFlag != 0)
@@ -1825,7 +1851,9 @@ namespace RetroCore.Machines.MacIIci.Tests
             return m.Cpu68030.State.USP;
         }
 
-        /// <summary>Classify a PC as ROM-mirror, low RAM/overlay, or other address space.</summary>
+        /// <summary>
+        /// Classify a PC as ROM-mirror, low RAM/overlay, or other address space.
+        /// </summary>
         private static string Region(uint pc)
         {
             if (pc >= RomMirrorLow && pc <= RomMirrorHigh)
@@ -1849,7 +1877,9 @@ namespace RetroCore.Machines.MacIIci.Tests
             return "other / unmapped";
         }
 
-        /// <summary>Render a PC with the nearest preceding ROM symbol when one resolves.</summary>
+        /// <summary>
+        /// Render a PC with the nearest preceding ROM symbol when one resolves.
+        /// </summary>
         private static string LabelPc(uint pc, ISymbolProvider? sp)
         {
             if (sp != null && sp.HasSymbols && sp.TryResolveAddress(pc, out SymbolEntry e))
@@ -2988,7 +3018,9 @@ namespace RetroCore.Machines.MacIIci.Tests
             File.WriteAllBytes(path, bmp);
         }
 
-        /// <summary>Counts non-black pixels in the current framebuffer (percentage).</summary>
+        /// <summary>
+        /// Counts non-black pixels in the current framebuffer (percentage).
+        /// </summary>
         private static double NonBlackPct(MacIIciMachine machine)
         {
             uint[]? s = machine.Rbv.GetDisplayBuffer();
@@ -3013,21 +3045,11 @@ namespace RetroCore.Machines.MacIIci.Tests
         /// Expected with a BARE-HFS image (no Apple partition map — block 0 = <c>0x4C4B 'LK'</c>
         /// HFS boot-block signature, not <c>0x4552 'ER'</c> Driver Descriptor Record):
         /// </para>
-        /// <list type="bullet">
-        ///   <item>
-        ///     <description>
-        ///     reads &gt; 0 — the controller + bus + target + storage path delivers blocks under
-        ///     ROM control, i.e. the controller is GOOD.
-        ///     </description>
-        ///   </item>
-        ///   <item>
-        ///     <description>
-        ///     first block begins with <c>0x4C 0x4B</c> — the ROM read the HFS boot block; the
-        ///     absence of an <c>'ER'</c> Driver Descriptor Record is why the IIci SCSI Manager
-        ///     then rejects the volume and the boot parks in the device-scan loop (ROM+0x786A).
-        ///     </description>
-        ///   </item>
-        /// </list>
+        ///  - reads > 0 — the controller + bus + target + storage path delivers blocks under
+        ///    ROM control, i.e. the controller is GOOD.
+        ///  - first block begins with <c>0x4C 0x4B</c> — the ROM read the HFS boot block; the
+        ///    absence of an <c>'ER'</c> Driver Descriptor Record is why the IIci SCSI Manager
+        ///    then rejects the volume and the boot parks in the device-scan loop (ROM+0x786A).
         /// <para>
         /// If reads are 0, the SELECT/READ handshake is the real blocker (NCR5380 or bus) — a
         /// very different repair than "the image needs an Apple partition map".
@@ -3786,7 +3808,9 @@ namespace RetroCore.Machines.MacIIci.Tests
             Assert.Pass("ADB framing comparison captured (see output)");
         }
 
-        /// <summary>Formats the first <paramref name="count"/> bytes of <paramref name="b"/> as spaced hex.</summary>
+        /// <summary>
+        /// Formats the first <paramref name="count"/> bytes of <paramref name="b"/> as spaced hex.
+        /// </summary>
         private static string BytesHex(byte[] b, int count)
         {
             StringBuilder h = new StringBuilder();
@@ -3794,7 +3818,9 @@ namespace RetroCore.Machines.MacIIci.Tests
             return h.ToString();
         }
 
-        /// <summary>Returns the first index where two byte prefixes differ (or -1 if the shorter is a prefix of the longer).</summary>
+        /// <summary>
+        /// Returns the first index where two byte prefixes differ (or -1 if the shorter is a prefix of the longer).
+        /// </summary>
         private static int FirstDiff(byte[] a, int aCount, byte[] b, int bCount)
         {
             int n = Math.Min(aCount, bCount);
@@ -4056,19 +4082,29 @@ namespace RetroCore.Machines.MacIIci.Tests
             }
         }
 
-        /// <summary>Result of a milestone-sequence run.</summary>
+        /// <summary>
+        /// Result of a milestone-sequence run.
+        /// </summary>
         private sealed class MilestoneRun
         {
-            /// <summary>First-reach step for each expected milestone (-1 = never reached).</summary>
+            /// <summary>
+            /// First-reach step for each expected milestone (-1 = never reached).
+            /// </summary>
             public long[] ReachedStep = Array.Empty<long>();
 
-            /// <summary>Index of the first unreached expected milestone (-1 = all reached).</summary>
+            /// <summary>
+            /// Index of the first unreached expected milestone (-1 = all reached).
+            /// </summary>
             public int FirstDeviationIndex;
 
-            /// <summary>Human-readable first-deviation summary line.</summary>
+            /// <summary>
+            /// Human-readable first-deviation summary line.
+            /// </summary>
             public string FirstDeviationSummary = string.Empty;
 
-            /// <summary>Full multi-line report.</summary>
+            /// <summary>
+            /// Full multi-line report.
+            /// </summary>
             public string Report = string.Empty;
         }
     }

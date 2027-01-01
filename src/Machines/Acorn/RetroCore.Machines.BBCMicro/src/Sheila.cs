@@ -43,7 +43,7 @@ namespace RetroCore.Machines.BBCMicro
     ///
     /// The constituent VIAs must have their address ranges set to their BBC bases
     /// (<c>$FE40-$FE5F</c> / <c>$FE60-$FE7F</c>) by the machine; the VIA decodes its
-    /// register from <c>(address - base) &amp; 0x0F</c>, so the upper-half mirror is
+    /// register from <c>(address - base) AND 0x0F</c>, so the upper-half mirror is
     /// handled by the chip.
     /// </remarks>
     [Chip(0,
@@ -54,10 +54,14 @@ namespace RetroCore.Machines.BBCMicro
     [ChipIndirectRegisterMap(typeof(SheilaRegister))]
     public sealed class Sheila : ChipBase, IMemoryDevice, IIndirectRegisterFile
     {
-        /// <summary>Base of the SHEILA window.</summary>
+        /// <summary>
+        /// Base of the SHEILA window.
+        /// </summary>
         public const uint WindowStart = 0xFE00;
 
-        /// <summary>Top of the SHEILA window (inclusive).</summary>
+        /// <summary>
+        /// Top of the SHEILA window (inclusive).
+        /// </summary>
         public const uint WindowEnd = 0xFEFF;
 
         private readonly MC6845CRTC _crtc;
@@ -103,21 +107,29 @@ namespace RetroCore.Machines.BBCMicro
         public byte EconetStationId { get; set; } = 0xFE;
 
         /// <summary>
-        /// Gets or sets whether the ADC is at $FE18-$FE1F, as on the Master ("&amp;18 Analogue to
-        /// Digital Converter", Master Reference Manual F.6), instead of $FEC0-$FEDF. Then
+        /// Gets or sets whether the ADC is at $FE18-$FE1F, as on the Master ("Analogue to
+        /// Digital Converter" at hexadecimal 18, Master Reference Manual F.6), instead of $FEC0-$FEDF. Then
         /// $FE18-$FE1F is not INTOFF / the station number, and nothing answers at $FEC0-$FEDF (the
         /// Master's list names nothing there).
         /// </summary>
         public bool AdcAtFe18 { get; set; }
 
-        /// <summary>True while the Econet interrupt (NMI) is enabled (toggled by the $FE20 / $FE18 dummy reads).</summary>
+        /// <summary>
+        /// True while the Econet interrupt (NMI) is enabled (toggled by the $FE20 / $FE18 dummy reads).
+        /// </summary>
         public bool EconetInterruptEnabled => _econetIntEnabled;
 
-        /// <summary>Raised when the Econet NMI mask flip-flop changes (INTON / INTOFF), so the machine re-evaluates the Econet NMI.</summary>
-        /// <param name="enabled">The new INTON (true) / INTOFF (false) state.</param>
+        /// <summary>
+        /// Raised when the Econet NMI mask flip-flop changes (INTON / INTOFF), so the machine re-evaluates the Econet NMI.
+        /// </summary>
+        /// <param name="enabled">
+        /// The new INTON (true) / INTOFF (false) state.
+        /// </param>
         public delegate void EconetInterruptEnableChanged(bool enabled);
 
-        /// <summary>Raised on every INTON/INTOFF transition.</summary>
+        /// <summary>
+        /// Raised on every INTON/INTOFF transition.
+        /// </summary>
         public event EconetInterruptEnableChanged? OnEconetInterruptEnableChanged;
 
         /// <summary>
@@ -125,7 +137,9 @@ namespace RetroCore.Machines.BBCMicro
         /// used by the B+ / Master variants to drive the extra RAM paging (the Model B
         /// leaves these unwired, so the whole block stays plain ROMSEL).
         /// </summary>
-        /// <param name="value">The byte written to the register.</param>
+        /// <param name="value">
+        /// The byte written to the register.
+        /// </param>
         public delegate void PagingRegisterWrite(byte value);
 
         /// <summary>
@@ -156,13 +170,23 @@ namespace RetroCore.Machines.BBCMicro
             set => _accconMask = value ? 0x04u : 0x0Cu;
         }
 
-        /// <summary>Tells whether an address in <c>$FE30-$FE3F</c> reaches the second paging register.</summary>
-        /// <param name="address">The address the processor gives.</param>
-        /// <returns><c>true</c> for the second register, <c>false</c> for ROMSEL.</returns>
+        /// <summary>
+        /// Tells whether an address in <c>$FE30-$FE3F</c> reaches the second paging register.
+        /// </summary>
+        /// <param name="address">
+        /// The address the processor gives.
+        /// </param>
+        /// <returns>
+        /// <c>true</c> for the second register, <c>false</c> for ROMSEL.
+        /// </returns>
         private bool IsAccconAddress(uint address) => OnAccconWrite != null && (address & _accconMask) == 0x04;
 
-        /// <summary>Set the Econet NMI mask and notify on a transition (the "turn INTON on with an IRQ pending → delayed NMI" path).</summary>
-        /// <param name="enabled">True = INTON (NMI enabled), false = INTOFF (masked).</param>
+        /// <summary>
+        /// Set the Econet NMI mask and notify on a transition (the "turn INTON on with an IRQ pending → delayed NMI" path).
+        /// </summary>
+        /// <param name="enabled">
+        /// True = INTON (NMI enabled), false = INTOFF (masked).
+        /// </param>
         private void SetEconetIntEnabled(bool enabled)
         {
             if (_econetIntEnabled == enabled) return;
@@ -175,6 +199,30 @@ namespace RetroCore.Machines.BBCMicro
         /// ACIA, Video ULA and both VIAs must already be created; the VIAs must have
         /// had their address ranges set to the BBC bases (see remarks).
         /// </summary>
+        /// <param name="crtc">
+        /// The video address generator.
+        /// </param>
+        /// <param name="systemVia">
+        /// The system VIA (keyboard, sound, screen start).
+        /// </param>
+        /// <param name="userVia">
+        /// The user VIA (printer and user port).
+        /// </param>
+        /// <param name="acia">
+        /// The serial chip for cassette and RS423.
+        /// </param>
+        /// <param name="sidewaysRom">
+        /// The bank of paged ROMs that ROMSEL chooses from.
+        /// </param>
+        /// <param name="videoUla">
+        /// The video ULA.
+        /// </param>
+        /// <param name="adc">
+        /// The analogue to digital converter.
+        /// </param>
+        /// <param name="name">
+        /// The name shown in the device lists.
+        /// </param>
         public Sheila(
             MC6845CRTC crtc,
             MOS6522VIA systemVia,
@@ -202,17 +250,23 @@ namespace RetroCore.Machines.BBCMicro
         /// </summary>
         public bool UserViaFitted { get; set; } = true;
 
-        /// <summary>The last value written to ROMSEL (<c>$FE30</c>) — also the active sideways bank (low 4 bits).</summary>
+        /// <summary>
+        /// The last value written to ROMSEL (<c>$FE30</c>) — also the active sideways bank (low 4 bits).
+        /// </summary>
         public byte RomSelValue => _romSel;
 
-        /// <summary>The last value written to the Video ULA control register (<c>$FE20</c>).</summary>
+        /// <summary>
+        /// The last value written to the Video ULA control register (<c>$FE20</c>).
+        /// </summary>
         public byte VideoUlaControl => _videoUla.Control;
 
         /// <summary>
         /// Attach the Acorn 1770 floppy controller so SHEILA routes <c>$FE80-$FE9F</c>
         /// to it. Until attached, that range is an accepting stub.
         /// </summary>
-        /// <param name="floppy">The floppy controller's bus-facing <see cref="IMemoryDevice"/> (the Acorn 1770 interface).</param>
+        /// <param name="floppy">
+        /// The floppy controller's bus-facing <see cref="IMemoryDevice"/> (the Acorn 1770 interface).
+        /// </param>
         public void AttachFloppy(IMemoryDevice floppy) => _floppy = floppy;
 
         /// <summary>
@@ -221,7 +275,9 @@ namespace RetroCore.Machines.BBCMicro
         /// layout), and leaves <c>$FE80-$FE9F</c> unmapped. Use this INSTEAD of
         /// <see cref="AttachFloppy"/> on the Master.
         /// </summary>
-        /// <param name="fdc">The Master's 1770 interface.</param>
+        /// <param name="fdc">
+        /// The Master's 1770 interface.
+        /// </param>
         public void AttachMasterFdc(BbcAcorn1770Interface fdc)
         {
             _masterFdc = fdc;
@@ -232,7 +288,9 @@ namespace RetroCore.Machines.BBCMicro
         /// Attach the MC6854 ADLC so SHEILA routes <c>$FEA0-$FEBF</c> (Econet) to it.
         /// Until attached, that range is an accepting stub returning <c>$FE</c>.
         /// </summary>
-        /// <param name="adlc">The Econet ADLC.</param>
+        /// <param name="adlc">
+        /// The Econet ADLC.
+        /// </param>
         public void AttachAdlc(MC6854ADLC adlc) => _adlc = adlc;
 
         // ── ChipBase ─────────────────────────────────────────────────────────────

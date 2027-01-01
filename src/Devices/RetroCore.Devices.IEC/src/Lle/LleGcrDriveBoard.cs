@@ -29,8 +29,9 @@ namespace RetroCore.Devices.IEC.Lle
     /// drive model adds its memory map, its ROM and the chips only it has (the 1571: a 6526 CIA
     /// and a WD1770), and calls <see cref="CompleteBoard"/> once its bus is built.</para>
     ///
-    /// <para><b>VIA1 port B, the IEC serial port</b> (the same on both drives; read from the drive
-    /// ROMs' serial routines and checked by the bus tests):</para>
+    /// <para><b>VIA1 port B, the IEC serial port</b></para>
+    /// <para>The same on both drives; read from the drive ROMs' serial routines and checked by the
+    /// bus tests:</para>
     /// <para>
     /// bit 0 DATA IN, bit 1 DATA OUT, bit 2 CLK IN, bit 3 CLK OUT, bit 4 ATNA (ATN acknowledge
     /// out), bits 5-6 device-number jumpers (00 = #8 … 11 = #11), bit 7 ATN IN. An IN bit reads 1
@@ -42,7 +43,8 @@ namespace RetroCore.Devices.IEC.Lle
     /// (<see cref="LleDriveBoard.AtnAckPullsData"/>) pulls DATA low while ATN and ATNA disagree.
     /// </para>
     ///
-    /// <para><b>Clock.</b> The CPU reads or writes in every one of its clocks. Before each access it
+    /// <para><b>Clock</b></para>
+    /// <para>The CPU reads or writes in every one of its clocks. Before each access it
     /// reports that clock, and the board gives the chips on the <see cref="DeviceScheduler"/> one clock
     /// and lets the disk turn for the same time (<see cref="GcrDriveMechanism.Advance"/>). So a register
     /// is read or written in the clock in which the instruction does it.</para>
@@ -60,62 +62,98 @@ namespace RetroCore.Devices.IEC.Lle
         private CpuMOS6502 _cpu = null!;
         private GcrDriveMechanism _mechanism = null!;
 
-        /// <summary>The two device-number jumper bits as they sit on VIA1 PB5-6.</summary>
+        /// <summary>
+        /// The two device-number jumper bits as they sit on VIA1 PB5-6.
+        /// </summary>
         private readonly byte _deviceJumperBits;
 
-        /// <summary>What VIA1 pulls low on the bus (DATA/CLK, with the ATN-acknowledge gate).</summary>
+        /// <summary>
+        /// What VIA1 pulls low on the bus (DATA/CLK, with the ATN-acknowledge gate).
+        /// </summary>
         private IECLine _via1Lines;
 
         // ── Constants ──
 
-        /// <summary>VIA1 register window base — the IEC serial-port side.</summary>
+        /// <summary>
+        /// VIA1 register window base — the IEC serial-port side.
+        /// </summary>
         protected const uint Via1Base = 0x1800;
 
-        /// <summary>VIA1 register window end ($1800-$1BFF; the 6522 decodes the low 4 bits).</summary>
+        /// <summary>
+        /// VIA1 register window end ($1800-$1BFF; the 6522 decodes the low 4 bits).
+        /// </summary>
         protected const uint Via1End = 0x1BFF;
 
-        /// <summary>VIA2 register window base — the disk-controller side.</summary>
+        /// <summary>
+        /// VIA2 register window base — the disk-controller side.
+        /// </summary>
         protected const uint Via2Base = 0x1C00;
 
-        /// <summary>VIA2 register window end ($1C00-$1FFF; the 6522 decodes the low 4 bits).</summary>
+        /// <summary>
+        /// VIA2 register window end ($1C00-$1FFF; the 6522 decodes the low 4 bits).
+        /// </summary>
         protected const uint Via2End = 0x1FFF;
 
-        /// <summary>VIA1 PB0 — DATA IN (input; 1 = DATA asserted on the bus).</summary>
+        /// <summary>
+        /// VIA1 PB0 — DATA IN (input; 1 = DATA asserted on the bus).
+        /// </summary>
         private const byte Pb0DataIn = 0x01;
 
-        /// <summary>VIA1 PB1 — DATA OUT (output; 1 = drive pulls DATA low).</summary>
+        /// <summary>
+        /// VIA1 PB1 — DATA OUT (output; 1 = drive pulls DATA low).
+        /// </summary>
         private const byte Pb1DataOut = 0x02;
 
-        /// <summary>VIA1 PB2 — CLK IN (input; 1 = CLK asserted on the bus).</summary>
+        /// <summary>
+        /// VIA1 PB2 — CLK IN (input; 1 = CLK asserted on the bus).
+        /// </summary>
         private const byte Pb2ClkIn = 0x04;
 
-        /// <summary>VIA1 PB3 — CLK OUT (output; 1 = drive pulls CLK low).</summary>
+        /// <summary>
+        /// VIA1 PB3 — CLK OUT (output; 1 = drive pulls CLK low).
+        /// </summary>
         private const byte Pb3ClkOut = 0x08;
 
-        /// <summary>VIA1 PB4 — ATNA, ATN-acknowledge (output; XOR'd with ATN IN gates the DATA auto-pull).</summary>
+        /// <summary>
+        /// VIA1 PB4 — ATNA, ATN-acknowledge (output; XOR'd with ATN IN gates the DATA auto-pull).
+        /// </summary>
         private const byte Pb4Atna = 0x10;
 
-        /// <summary>VIA1 PB5-6 — device-number jumpers (00 = #8 … 11 = #11).</summary>
+        /// <summary>
+        /// VIA1 PB5-6 — device-number jumpers (00 = #8 … 11 = #11).
+        /// </summary>
         private const byte Pb56DeviceJumpers = 0x60;
 
-        /// <summary>VIA1 PB7 — ATN IN (input; 1 = ATN asserted on the bus).</summary>
+        /// <summary>
+        /// VIA1 PB7 — ATN IN (input; 1 = ATN asserted on the bus).
+        /// </summary>
         private const byte Pb7AtnIn = 0x80;
 
-        /// <summary>Lowest device number the jumpers can give (jumpers 00).</summary>
+        /// <summary>
+        /// Lowest device number the jumpers can give (jumpers 00).
+        /// </summary>
         private const int MinDeviceNumber = 8;
 
-        /// <summary>Highest device number the jumpers can give (jumpers 11).</summary>
+        /// <summary>
+        /// Highest device number the jumpers can give (jumpers 11).
+        /// </summary>
         private const int MaxDeviceNumber = 11;
 
-        /// <summary>VIA1's source number on the board's shared /IRQ line.</summary>
+        /// <summary>
+        /// VIA1's source number on the board's shared /IRQ line.
+        /// </summary>
         protected const int Via1IrqSource = 0;
 
-        /// <summary>VIA2's source number on the board's shared /IRQ line.</summary>
+        /// <summary>
+        /// VIA2's source number on the board's shared /IRQ line.
+        /// </summary>
         protected const int Via2IrqSource = 1;
 
         // ── Events ──
 
-        /// <summary>Diagnostic: raised with the drive 6502 PC immediately before each executed instruction.</summary>
+        /// <summary>
+        /// Diagnostic: raised with the drive 6502 PC immediately before each executed instruction.
+        /// </summary>
         public event DriveStepObserved? OnDriveStep;
 
         /// <summary>
@@ -135,8 +173,12 @@ namespace RetroCore.Devices.IEC.Lle
         /// Makes the two VIAs and their scheduler and seats the board at a device number.
         /// The drive model must build its bus and then call <see cref="CompleteBoard"/>.
         /// </summary>
-        /// <param name="deviceNumber">IEC device number; pulled into 8-11, all the jumpers can say.</param>
-        /// <param name="modelName">The model, for chip names in diagnostics ("1541", "1571").</param>
+        /// <param name="deviceNumber">
+        /// IEC device number; pulled into 8-11, all the jumpers can say.
+        /// </param>
+        /// <param name="modelName">
+        /// The model, for chip names in diagnostics ("1541", "1571").
+        /// </param>
         protected LleGcrDriveBoard(int deviceNumber, string modelName)
             : base(deviceNumber, MinDeviceNumber, MaxDeviceNumber)
         {
@@ -167,7 +209,9 @@ namespace RetroCore.Devices.IEC.Lle
 
         // ── Properties ──
 
-        /// <summary>The drive CPU's current program counter (diagnostic).</summary>
+        /// <summary>
+        /// The drive CPU's current program counter (diagnostic).
+        /// </summary>
         public ushort ProgramCounter => _cpu.Registers.State.PC;
 
         /// <inheritdoc/>
@@ -179,40 +223,64 @@ namespace RetroCore.Devices.IEC.Lle
         /// </summary>
         public SystemBus.SystemBus DriveBus => _bus;
 
-        /// <summary>VIA1 — the IEC serial-port-side 6522 (diagnostic / test access).</summary>
+        /// <summary>
+        /// VIA1 — the IEC serial-port-side 6522 (diagnostic / test access).
+        /// </summary>
         public MOS6522VIA Via1 => _via1;
 
-        /// <summary>VIA2 — the disk-controller-side 6522 (diagnostic / test access).</summary>
+        /// <summary>
+        /// VIA2 — the disk-controller-side 6522 (diagnostic / test access).
+        /// </summary>
         public MOS6522VIA Via2 => _via2;
 
-        /// <summary>The disk mechanism behind VIA2: head, motor, stepper, speed zone, write protect.</summary>
+        /// <summary>
+        /// The disk mechanism behind VIA2: head, motor, stepper, speed zone, write protect.
+        /// </summary>
         public GcrDriveMechanism Mechanism => _mechanism;
 
-        /// <summary>The mounted GCR disk, or <c>null</c> when the drive is empty (diagnostic / test access).</summary>
+        /// <summary>
+        /// The mounted GCR disk, or <c>null</c> when the drive is empty (diagnostic / test access).
+        /// </summary>
         public GcrDisk? Disk => _mechanism.Disk;
 
-        /// <summary>Whether the drive motor is currently spinning (driven by the ROM via VIA2 PB2).</summary>
+        /// <summary>
+        /// Whether the drive motor is currently spinning (driven by the ROM via VIA2 PB2).
+        /// </summary>
         public bool MotorOn => _mechanism.MotorOn;
 
-        /// <summary>True while the head reads (VIA2 CB2 high), false while it writes.</summary>
+        /// <summary>
+        /// True while the head reads (VIA2 CB2 high), false while it writes.
+        /// </summary>
         public bool ReadMode => _mechanism.ReadMode;
 
-        /// <summary>The head's current 1-based track, or 0 when no disk is mounted (diagnostic).</summary>
+        /// <summary>
+        /// The head's current 1-based track, or 0 when no disk is mounted (diagnostic).
+        /// </summary>
         public int CurrentTrack => _mechanism.CurrentTrack;
 
-        /// <summary>Diagnostic: total calls that let the disk turn (one per instruction).</summary>
+        /// <summary>
+        /// Diagnostic: total calls that let the disk turn (one per instruction).
+        /// </summary>
         public long DiagAdvanceCalls => _mechanism.DiagAdvanceCalls;
 
-        /// <summary>Diagnostic: such calls that did nothing (motor off or no disk).</summary>
+        /// <summary>
+        /// Diagnostic: such calls that did nothing (motor off or no disk).
+        /// </summary>
         public long DiagAdvanceCallsMotorOff => _mechanism.DiagAdvanceCallsMotorOff;
 
-        /// <summary>Diagnostic: total GCR bits that passed the head.</summary>
+        /// <summary>
+        /// Diagnostic: total GCR bits that passed the head.
+        /// </summary>
         public long DiagBitsAdvanced => _mechanism.DiagBitsAdvanced;
 
-        /// <summary>Diagnostic: most bits that passed the head in a single call.</summary>
+        /// <summary>
+        /// Diagnostic: most bits that passed the head in a single call.
+        /// </summary>
         public int DiagMaxBitsPerCall => _mechanism.DiagMaxBitsPerCall;
 
-        /// <summary>Diagnostic: calls after which the sync line showed a sync mark.</summary>
+        /// <summary>
+        /// Diagnostic: calls after which the sync line showed a sync mark.
+        /// </summary>
         public long DiagSyncPresentedCalls => _mechanism.DiagSyncPresentedCalls;
 
         /// <summary>
@@ -223,19 +291,33 @@ namespace RetroCore.Devices.IEC.Lle
         public override bool IsHalted =>
             (_cpu.Registers.State.stopMode & (StopMode.STOP | StopMode.HALT | StopMode.CRASHED)) != 0;
 
-        /// <summary>The scheduler that ticks the board's chips, for a drive model to add its own chips to.</summary>
+        /// <summary>
+        /// The scheduler that ticks the board's chips, for a drive model to add its own chips to.
+        /// </summary>
         protected DeviceScheduler Scheduler => _scheduler;
 
         // ── Public methods ──
 
-        /// <summary>Read a byte from the drive's view of memory.</summary>
-        /// <param name="address">Address in the drive's 16-bit space.</param>
-        /// <returns>The byte the drive CPU would see.</returns>
+        /// <summary>
+        /// Read a byte from the drive's view of memory.
+        /// </summary>
+        /// <param name="address">
+        /// Address in the drive's 16-bit space.
+        /// </param>
+        /// <returns>
+        /// The byte the drive CPU would see.
+        /// </returns>
         public byte Peek(uint address) => _bus.ReadMemory(address & 0xFFFF);
 
-        /// <summary>Write a byte into the drive's view of memory (ROM is read-only).</summary>
-        /// <param name="address">Address in the drive's 16-bit space.</param>
-        /// <param name="value">Value to write.</param>
+        /// <summary>
+        /// Write a byte into the drive's view of memory (ROM is read-only).
+        /// </summary>
+        /// <param name="address">
+        /// Address in the drive's 16-bit space.
+        /// </param>
+        /// <param name="value">
+        /// Value to write.
+        /// </param>
         public void Poke(uint address, byte value) => _bus.WriteMemory(address & 0xFFFF, value);
 
         /// <summary>
@@ -289,7 +371,9 @@ namespace RetroCore.Devices.IEC.Lle
         /// Mount a GCR disk that has no image file behind it, or eject with <c>null</c>. What the
         /// drive writes on such a disk stays on its GCR tracks only.
         /// </summary>
-        /// <param name="disk">The GCR disk to mount, or <c>null</c> to eject.</param>
+        /// <param name="disk">
+        /// The GCR disk to mount, or <c>null</c> to eject.
+        /// </param>
         public void MountDisk(GcrDisk? disk)
         {
             _mechanism.Mount(disk, null);
@@ -300,10 +384,18 @@ namespace RetroCore.Devices.IEC.Lle
         /// soon as the head stops writing. A disk without a file, or with one the host marks read-only, is
         /// write protected.
         /// </summary>
-        /// <param name="file">The whole file.</param>
-        /// <param name="path">Where it is, or <c>null</c> for bytes without a file.</param>
-        /// <param name="writeProtected">Whether the disk is write protected in any case.</param>
-        /// <exception cref="InvalidDataException">The file is of another kind or is damaged.</exception>
+        /// <param name="file">
+        /// The whole file.
+        /// </param>
+        /// <param name="path">
+        /// Where it is, or <c>null</c> for bytes without a file.
+        /// </param>
+        /// <param name="writeProtected">
+        /// Whether the disk is write protected in any case.
+        /// </param>
+        /// <exception cref="InvalidDataException">
+        /// The file is of another kind or is damaged.
+        /// </exception>
         public void MountG64(ReadOnlySpan<byte> file, string? path, bool writeProtected)
         {
             GcrDisk disk = G64Disk.Read(file, out G64Image image);
@@ -323,7 +415,9 @@ namespace RetroCore.Devices.IEC.Lle
         /// head, and every sector the drive writes goes back into the image (and its file) as
         /// soon as the head stops writing. An image that is read-only is a write-protected disk.
         /// </summary>
-        /// <param name="image">The parsed CBM disk image.</param>
+        /// <param name="image">
+        /// The parsed CBM disk image.
+        /// </param>
         public void MountD64(CbmDiskImage image)
         {
             _mechanism.Mount(GcrDisk.FromCbmImage(image), image);
@@ -333,7 +427,9 @@ namespace RetroCore.Devices.IEC.Lle
         /// Runs one drive CPU instruction, or one interrupt entry. The chips and the disk go along clock by
         /// clock: the CPU reports each of its clocks before the bus access of that clock.
         /// </summary>
-        /// <returns>The number of drive CPU cycles it took.</returns>
+        /// <returns>
+        /// The number of drive CPU cycles it took.
+        /// </returns>
         public override int Step()
         {
             OnDriveStep?.Invoke(_cpu.Registers.State.PC);   // diagnostic; null/zero-cost when unused
@@ -352,7 +448,9 @@ namespace RetroCore.Devices.IEC.Lle
         /// C64 reads the first two bits 14 clocks after it pulled ATN, and the drive, which stores the next two
         /// 14 clocks after it saw ATN, must neither be too early with those nor too late with the first.
         /// </remarks>
-        /// <returns>The length of the next instruction in clocks, and one bus clock more for a store.</returns>
+        /// <returns>
+        /// The length of the next instruction in clocks, and one bus clock more for a store.
+        /// </returns>
         protected override int ClocksUntilStep()
         {
             MOS6502Instruction next = _cpu.NextInstruction;
@@ -364,7 +462,9 @@ namespace RetroCore.Devices.IEC.Lle
         /// <see cref="Via1"/> and <see cref="Via2"/> on it): makes the CPU on that bus and the
         /// disk mechanism behind VIA2. Called once, from the drive model's constructor.
         /// </summary>
-        /// <param name="bus">The drive's own memory bus.</param>
+        /// <param name="bus">
+        /// The drive's own memory bus.
+        /// </param>
         protected void CompleteBoard(SystemBus.SystemBus bus)
         {
             _bus = bus;
@@ -373,12 +473,16 @@ namespace RetroCore.Devices.IEC.Lle
             _mechanism = new GcrDriveMechanism(_via2, _cpu);
         }
 
-        /// <summary>Resets the chips only this drive model has. Called by <see cref="Reset"/> right after the VIAs.</summary>
+        /// <summary>
+        /// Resets the chips only this drive model has. Called by <see cref="Reset"/> right after the VIAs.
+        /// </summary>
         protected virtual void ResetModelChips()
         {
         }
 
-        /// <summary>Clears what only this drive model remembers between instructions. Called by <see cref="Reset"/>.</summary>
+        /// <summary>
+        /// Clears what only this drive model remembers between instructions. Called by <see cref="Reset"/>.
+        /// </summary>
         protected virtual void ResetModelState()
         {
         }
@@ -387,8 +491,12 @@ namespace RetroCore.Devices.IEC.Lle
         /// Called after the bus levels were put on VIA1, with the levels of the two lines a drive
         /// model may also need (the 1571's fast-serial CIA).
         /// </summary>
-        /// <param name="srqAsserted">True when SRQ is pulled low on the bus.</param>
-        /// <param name="dataAsserted">True when DATA is pulled low on the bus.</param>
+        /// <param name="srqAsserted">
+        /// True when SRQ is pulled low on the bus.
+        /// </param>
+        /// <param name="dataAsserted">
+        /// True when DATA is pulled low on the bus.
+        /// </param>
         protected virtual void OnBusPresented(bool srqAsserted, bool dataAsserted)
         {
         }
@@ -397,14 +505,18 @@ namespace RetroCore.Devices.IEC.Lle
         /// Puts the board's lines on the bus. The base puts VIA1's lines there; a drive model
         /// with more chips on the bus (the 1571's CIA) adds theirs.
         /// </summary>
-        /// <param name="via1Lines">What VIA1 pulls low (DATA/CLK, with the ATN-acknowledge gate).</param>
+        /// <param name="via1Lines">
+        /// What VIA1 pulls low (DATA/CLK, with the ATN-acknowledge gate).
+        /// </param>
         protected virtual void ApplyBusOutput(IECLine via1Lines)
         {
             // Keep a RESET this device may be asserting (it never does; same rule as IecController).
             SetOutput(via1Lines | (OutputLines & IECLine.Reset));
         }
 
-        /// <summary>Works out again what the board pulls low and puts it on the bus (after a drive model's own line changed).</summary>
+        /// <summary>
+        /// Works out again what the board pulls low and puts it on the bus (after a drive model's own line changed).
+        /// </summary>
         protected void RefreshBusOutput()
         {
             ApplyBusOutput(_via1Lines);
@@ -424,7 +536,9 @@ namespace RetroCore.Devices.IEC.Lle
         /// The board's shared /IRQ line into the drive 6502: low while any chip pulls it
         /// (<see cref="LleDriveBoard.SetIrqSource"/>), released when all let go.
         /// </summary>
-        /// <param name="asserted">True = at least one chip is pulling /IRQ low.</param>
+        /// <param name="asserted">
+        /// True = at least one chip is pulling /IRQ low.
+        /// </param>
         protected override void SetCpuIrq(bool asserted)
         {
             if (asserted)
@@ -482,9 +596,15 @@ namespace RetroCore.Devices.IEC.Lle
             OnBusPresented(srqAsserted, dataAsserted);
         }
 
-        /// <summary>VIA1 port B or its direction was written: work out again what the drive pulls low.</summary>
-        /// <param name="data">The ORB value written.</param>
-        /// <param name="ddr">The DDRB mask (set bits = output pins).</param>
+        /// <summary>
+        /// VIA1 port B or its direction was written: work out again what the drive pulls low.
+        /// </summary>
+        /// <param name="data">
+        /// The ORB value written.
+        /// </param>
+        /// <param name="ddr">
+        /// The DDRB mask (set bits = output pins).
+        /// </param>
         private void OnVia1PortBOutput(byte data, byte ddr)
         {
             RecomputeIecOutput(data, ddr);
@@ -495,8 +615,12 @@ namespace RetroCore.Devices.IEC.Lle
         /// CLK OUT (PB3), and DATA also while ATN and ATNA (PB4) disagree (the board's ATN-acknowledge
         /// gate). A pin that DDRB makes an input is high, so its inverter pulls.
         /// </summary>
-        /// <param name="orb">The latched port B output register (ORB).</param>
-        /// <param name="ddr">The DDRB mask (set bits = output pins).</param>
+        /// <param name="orb">
+        /// The latched port B output register (ORB).
+        /// </param>
+        /// <param name="ddr">
+        /// The DDRB mask (set bits = output pins).
+        /// </param>
         private void RecomputeIecOutput(byte orb, byte ddr)
         {
             byte effective = (byte)(orb | ~ddr);

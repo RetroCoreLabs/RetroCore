@@ -80,7 +80,9 @@ namespace RetroCore.Machines.BBCMicro
     [MachineHelp("Bbc")]
     public sealed class BbcModelAMachine : BBCMicroMachine
     {
-        /// <summary>Constructs a Model A BBC Micro.</summary>
+        /// <summary>
+        /// Constructs a Model A BBC Micro.
+        /// </summary>
         public BbcModelAMachine() : base("a") { }
     }
 
@@ -130,7 +132,9 @@ namespace RetroCore.Machines.BBCMicro
     [MachineHelp("Bbc")]
     public sealed class BbcModelBPlus64Machine : BBCMicroMachine
     {
-        /// <summary>Constructs a Model B+ 64K BBC Micro.</summary>
+        /// <summary>
+        /// Constructs a Model B+ 64K BBC Micro.
+        /// </summary>
         public BbcModelBPlus64Machine() : base("b+64") { }
     }
 
@@ -178,7 +182,9 @@ namespace RetroCore.Machines.BBCMicro
     [MachineHelp("Bbc")]
     public sealed class BbcModelBPlus128Machine : BBCMicroMachine
     {
-        /// <summary>Constructs a Model B+ 128K BBC Micro.</summary>
+        /// <summary>
+        /// Constructs a Model B+ 128K BBC Micro.
+        /// </summary>
         public BbcModelBPlus128Machine() : base("b+128") { }
     }
 
@@ -300,7 +306,9 @@ namespace RetroCore.Machines.BBCMicro
     [MachineHelp("Bbc")]
     public sealed class BbcMaster128Machine : BBCMicroMachine
     {
-        /// <summary>Constructs a Master 128 BBC Micro (best-effort until the Master hardware lands).</summary>
+        /// <summary>
+        /// Constructs a Master 128 BBC Micro (best-effort until the Master hardware lands).
+        /// </summary>
         public BbcMaster128Machine() : base("master") { }
     }
 }

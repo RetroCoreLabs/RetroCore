@@ -34,7 +34,8 @@ namespace RetroCore.Machines.CommodoreLCD
     /// MOS6551 ACIA and an MSM58321 RTC.
     /// </summary>
     /// <remarks>
-    /// <para><b>Port status.</b> This is the Phase 0 scaffold: the package, machine
+    /// <para><b>Port status</b></para>
+    /// <para>This is the Phase 0 scaffold: the package, machine
     /// decoration, ROM slots and run loop are in place, but the bus is still a
     /// temporary flat 64 KB RAM. The real <c>LcdMmu</c> gate array (Phase 1) replaces
     /// <see cref="BuildComponents"/>'s memory wiring; the <c>LcdGateArray</c> display
@@ -101,13 +102,19 @@ namespace RetroCore.Machines.CommodoreLCD
     public sealed partial class CommodoreLcdMachine : MachineBase, IGraphicsMachine, IInputMachine, IMatrixKeyboardMachine, IVirtualKeyboardMachine, IConfigurableMachine, IPointerInputMachine, IAbsolutePointerMachine, IPersistentSessionMachine, IIecBusMachine, IIecTransportMachine, IPrinterMachine, IPrinterPortMachine
     {
         // ── Constants ──────────────────────────────────────────────────────
-        /// <summary>Peripheral bus clock: 4 MHz crystal divided by 4 (the R65C22/MOS6551 rate).</summary>
+        /// <summary>
+        /// Peripheral bus clock: 4 MHz crystal divided by 4 (the R65C22/MOS6551 rate).
+        /// </summary>
         public const double BusClockHz = 1_000_000.0;
 
-        /// <summary>Fitted RAM, in bytes. Stock was 32 KB; we default to the fully-expanded 128 KB.</summary>
+        /// <summary>
+        /// Fitted RAM, in bytes. Stock was 32 KB; we default to the fully-expanded 128 KB.
+        /// </summary>
         public const int DefaultRamSize = 0x20000;
 
-        /// <summary>The KERNAL scans the keyboard from its 60 Hz VIA0 Timer-1 interrupt; the paste queue advances at this rate.</summary>
+        /// <summary>
+        /// The KERNAL scans the keyboard from its 60 Hz VIA0 Timer-1 interrupt; the paste queue advances at this rate.
+        /// </summary>
         public const double KeyboardScanHz = 60.0;
 
         // A relaunch requested by a CLICK, spread across ticks instead of run in one go.
@@ -238,65 +245,115 @@ namespace RetroCore.Machines.CommodoreLCD
         private bool _aciaIrq;
 
         // ── Properties ─────────────────────────────────────────────────────
-        /// <summary>Strongly-typed accessor for the 65C02 CPU.</summary>
+        /// <summary>
+        /// Strongly-typed accessor for the 65C02 CPU.
+        /// </summary>
         public CpuMOS6502 Cpu65C02 => _cpu;
 
-        /// <summary>Direct bus accessor (test/diagnostic use).</summary>
+        /// <summary>
+        /// Direct bus accessor (test/diagnostic use).
+        /// </summary>
         public new SystemBus.SystemBus Bus => _bus;
 
-        /// <summary>The MMU gate array (test/diagnostic use; later phases attach the VIAs/LCD to it).</summary>
+        /// <summary>
+        /// The MMU gate array (test/diagnostic use; later phases attach the VIAs/LCD to it).
+        /// </summary>
         public CommodoreLcdMmu Mmu => _mmu;
 
-        /// <summary>The LCD gate array (test/diagnostic use).</summary>
+        /// <summary>
+        /// The LCD gate array (test/diagnostic use).
+        /// </summary>
         public CommodoreLcdDisplay Lcd => _lcd;
 
-        /// <summary>VIA0 at <c>$F800</c> — keyboard scan, IEC, power (test/diagnostic use).</summary>
+        /// <summary>
+        /// VIA0 at <c>$F800</c> — keyboard scan, IEC, power (test/diagnostic use).
+        /// </summary>
         public MOS6522VIA Via0 => _via0;
 
-        /// <summary>VIA1 at <c>$F880</c> — RTC bus, Centronics (test/diagnostic use).</summary>
+        /// <summary>
+        /// VIA1 at <c>$F880</c> — RTC bus, Centronics (test/diagnostic use).
+        /// </summary>
         public MOS6522VIA Via1 => _via1;
 
-        /// <summary>The keyboard (test/diagnostic use).</summary>
+        /// <summary>
+        /// The keyboard (test/diagnostic use).
+        /// </summary>
         public CommodoreLcdKeyboard Keyboard => _keyboard;
 
-        /// <summary>The MSM58321 real-time clock — driven over VIA1 port A (test/diagnostic use).</summary>
+        /// <summary>
+        /// The MSM58321 real-time clock — driven over VIA1 port A (test/diagnostic use).
+        /// </summary>
         public MSM58321 Rtc => _rtc;
 
-        /// <summary>The MOS6551 ACIA at <c>$F980</c> (test/diagnostic use).</summary>
+        /// <summary>
+        /// The MOS6551 ACIA at <c>$F980</c> (test/diagnostic use).
+        /// </summary>
         public MOS6551 Acia => _acia;
 
-        /// <summary>The primary display surface the host blits — the 480x128 LCD gate array.</summary>
+        /// <summary>
+        /// The primary display surface the host blits — the 480x128 LCD gate array.
+        /// </summary>
         IDisplayChip IGraphicsMachine.Display => _lcd;
 
         // ── IInputMachine ──────────────────────────────────────────────────
-        /// <summary>Press a physical key (matrix key or modifier).</summary>
-        /// <param name="key">The host key pressed.</param>
+        /// <summary>
+        /// Press a physical key (matrix key or modifier).
+        /// </summary>
+        /// <param name="key">
+        /// The host key pressed.
+        /// </param>
         void IInputMachine.KeyDown(HostKey key) => _keyboard.KeyDown(key);
 
-        /// <summary>Release a physical key.</summary>
-        /// <param name="key">The host key released.</param>
+        /// <summary>
+        /// Release a physical key.
+        /// </summary>
+        /// <param name="key">
+        /// The host key released.
+        /// </param>
         void IInputMachine.KeyUp(HostKey key) => _keyboard.KeyUp(key);
 
-        /// <summary>Type a character via the paste queue (used by text-input pass-through and pasting).</summary>
-        /// <param name="c">The character to type.</param>
+        /// <summary>
+        /// Type a character via the paste queue (used by text-input pass-through and pasting).
+        /// </summary>
+        /// <param name="c">
+        /// The character to type.
+        /// </param>
         void IInputMachine.TextInput(char c) => _keyboard.QueueChar(c);
 
         // ── IMatrixKeyboardMachine ─────────────────────────────────────────
-        /// <summary>Queue a character into the keyboard's drip-fed paste buffer.</summary>
-        /// <param name="c">The character to type.</param>
+        /// <summary>
+        /// Queue a character into the keyboard's drip-fed paste buffer.
+        /// </summary>
+        /// <param name="c">
+        /// The character to type.
+        /// </param>
         void IMatrixKeyboardMachine.QueueChar(char c) => _keyboard.QueueChar(c);
 
         // ── IVirtualKeyboardMachine ────────────────────────────────────────
-        /// <summary>Project the keyboard into an on-screen layout the host renders as clickable keys.</summary>
-        /// <returns>The Commodore LCD keyboard layout (function rail + main matrix).</returns>
+        /// <summary>
+        /// Project the keyboard into an on-screen layout the host renders as clickable keys.
+        /// </summary>
+        /// <returns>
+        /// The Commodore LCD keyboard layout (function rail + main matrix).
+        /// </returns>
         KeyboardLayout IVirtualKeyboardMachine.GetKeyboardLayout()
             => CommodoreLcdKeyTops.Place(_keyboard.BuildKeyboardLayout("Commodore LCD"));
 
-        /// <summary>Resolve a host key to its electrical matrix cell so the host can highlight the on-screen key.</summary>
-        /// <param name="key">The host key whose physical twin was pressed.</param>
-        /// <param name="matrixColumn">The resolved matrix column, or -1.</param>
-        /// <param name="matrixRow">The resolved matrix row, or -1.</param>
-        /// <returns>True when the key maps to a matrix cell.</returns>
+        /// <summary>
+        /// Resolve a host key to its electrical matrix cell so the host can highlight the on-screen key.
+        /// </summary>
+        /// <param name="key">
+        /// The host key whose physical twin was pressed.
+        /// </param>
+        /// <param name="matrixColumn">
+        /// The resolved matrix column, or -1.
+        /// </param>
+        /// <param name="matrixRow">
+        /// The resolved matrix row, or -1.
+        /// </param>
+        /// <returns>
+        /// True when the key maps to a matrix cell.
+        /// </returns>
         bool IVirtualKeyboardMachine.TryGetKeyCell(HostKey key, out int matrixColumn, out int matrixRow)
         {
             Chips.Base.MatrixKey? cell = _keyboard.GetKey(key);
@@ -593,14 +650,18 @@ namespace RetroCore.Machines.CommodoreLCD
         /// Snapshot the battery-backed RAM (the NVRAM image) so a host or test can persist it. The
         /// framework's <see cref="MachineBase.SaveNonVolatileMemory"/> performs the on-disk save.
         /// </summary>
-        /// <returns>A copy of the full RAM image.</returns>
+        /// <returns>
+        /// A copy of the full RAM image.
+        /// </returns>
         public byte[] SaveNvram() => _mmu.GetNvramSnapshot();
 
         /// <summary>
         /// Restore a previously-saved NVRAM image into RAM and reboot the KERNAL so it restores the
         /// saved state instead of cold-formatting. Call before running.
         /// </summary>
-        /// <param name="nvram">A RAM image previously produced by <see cref="SaveNvram"/>.</param>
+        /// <param name="nvram">
+        /// A RAM image previously produced by <see cref="SaveNvram"/>.
+        /// </param>
         public void RestoreNvram(byte[] nvram)
         {
             if (nvram == null) throw new ArgumentNullException(nameof(nvram));
@@ -671,7 +732,9 @@ namespace RetroCore.Machines.CommodoreLCD
         /// Apply command-line switches. Supports <c>--app=basic|tshell|command|monitor</c> to boot
         /// straight into a built-in application instead of the fresh-boot recovery monitor.
         /// </summary>
-        /// <param name="args">The switches the runner forwarded (e.g. <c>machine.start commodorelcd --args "--app=basic"</c>).</param>
+        /// <param name="args">
+        /// The switches the runner forwarded (e.g. <c>machine.start commodorelcd --args "--app=basic"</c>).
+        /// </param>
         public void ConfigureFromArgs(string[] args)
         {
             if (args == null) return;
@@ -728,7 +791,7 @@ namespace RetroCore.Machines.CommodoreLCD
         /// The built-in application to launch.
         /// </param>
         /// <remarks>
-        /// <para><b>Why this exists rather than calling <see cref="BootToApp"/></b></para>
+        /// <para><b>Why this exists beside BootToApp</b></para>
         /// <see cref="BootToApp"/> runs 28 million instructions in one call — about 24 seconds —
         /// and its own documentation says to call it at setup, not per frame. A click on an
         /// application name did call it, from inside the emulation tick and while the host held
@@ -867,7 +930,9 @@ namespace RetroCore.Machines.CommodoreLCD
         /// built-in application (BASIC, the shell, …) on the next <see cref="Run"/>, instead of the
         /// fresh-boot recovery monitor.
         /// </summary>
-        /// <param name="app">The built-in application to boot into.</param>
+        /// <param name="app">
+        /// The built-in application to boot into.
+        /// </param>
         /// <remarks>
         /// A fresh Commodore LCD with no battery-backed state cold-formats and lands in the recovery
         /// monitor; on the real machine an application is reached by selecting it from the built-in
@@ -902,8 +967,12 @@ namespace RetroCore.Machines.CommodoreLCD
         /// <see cref="LaunchStubBase"/>. Running it fresh-launches the app via the KERNAL's own menu launch
         /// routines (init event then a run-event poll loop), exactly as the built-in menu would.
         /// </summary>
-        /// <param name="ram">The 64 KB-mapped battery RAM to assemble into.</param>
-        /// <param name="idx">The application index (see <see cref="CommodoreLcdApp"/>).</param>
+        /// <param name="ram">
+        /// The 64 KB-mapped battery RAM to assemble into.
+        /// </param>
+        /// <param name="idx">
+        /// The application index (see <see cref="CommodoreLcdApp"/>).
+        /// </param>
         /// <remarks>
         /// Shared by <see cref="BootToApp"/> (which jumps straight to it) and <see cref="CaptureSuspendImage"/>
         /// (which plants it as the warm-boot resume target so a restored session relaunches its app clean).
@@ -1498,13 +1567,19 @@ namespace RetroCore.Machines.CommodoreLCD
         /// </summary>
         private enum LaunchPhase
         {
-            /// <summary>No launch is in progress.</summary>
+            /// <summary>
+            /// No launch is in progress.
+            /// </summary>
             Idle = 0,
 
-            /// <summary>Running the KERNAL establish that follows a cold start.</summary>
+            /// <summary>
+            /// Running the KERNAL establish that follows a cold start.
+            /// </summary>
             Establishing = 1,
 
-            /// <summary>Running the application's own start-up after the launch stub was planted.</summary>
+            /// <summary>
+            /// Running the application's own start-up after the launch stub was planted.
+            /// </summary>
             Settling = 2,
         }
 
