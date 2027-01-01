@@ -95,6 +95,19 @@ namespace RetroCore.Chips.MOS.Tests
             Assert.That(last, Is.EqualTo(lines - 1));
         }
 
+        /// <summary>The palette has 16 solid colours; 0 is black and 1 is white.</summary>
+        [Test]
+        public void Palette_HasSixteenSolidColours()
+        {
+            Assert.That(VicPalette.Colors.Length, Is.EqualTo(16));
+            Assert.That(VicPalette.Colors[0], Is.EqualTo(0xFF000000));
+            Assert.That(VicPalette.Colors[1], Is.EqualTo(0xFFFFFFFF));
+            for (int i = 0; i < 16; i++)
+            {
+                Assert.That(VicPalette.Colors[i] & 0xFF000000, Is.EqualTo(0xFF000000), $"colour {i}");
+            }
+        }
+
         /// <summary>
         /// The step the debugger shows walks through the table.
         /// </summary>
