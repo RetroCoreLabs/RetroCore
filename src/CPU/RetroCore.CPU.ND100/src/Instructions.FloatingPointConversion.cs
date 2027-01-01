@@ -13,7 +13,6 @@ using RetroCore.Common; using RetroCore.CPU.ND100.Lib;
 
 
 // Status: NEEDS IMPLEMENTATION
-// todo add pointer to nd100emu
 // 
 
 
