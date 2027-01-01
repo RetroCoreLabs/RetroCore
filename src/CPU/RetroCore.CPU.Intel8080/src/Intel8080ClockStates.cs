@@ -28,19 +28,29 @@ namespace RetroCore.CPU.Intel8080
     /// as takes.
     /// </para>
     /// </remarks>
-    /// <param name="On8080">States on the 8080.</param>
-    /// <param name="On8085">States on the 8085.</param>
+    /// <param name="On8080">
+    /// States on the 8080.
+    /// </param>
+    /// <param name="On8085">
+    /// States on the 8085.
+    /// </param>
     internal readonly record struct Intel8080ClockStates(byte On8080, byte On8085)
     {
-        /// <summary>The register number that stands for the memory byte HL points at (M).</summary>
+        /// <summary>
+        /// The register number that stands for the memory byte HL points at (M).
+        /// </summary>
         private const int Memory = 0b110;
 
         /// <summary>
         /// Gives the states of an opcode. Called once for each opcode when the instruction table is
         /// built, never while instructions run.
         /// </summary>
-        /// <param name="opcode">The opcode.</param>
-        /// <returns>The states on both processors.</returns>
+        /// <param name="opcode">
+        /// The opcode.
+        /// </param>
+        /// <returns>
+        /// The states on both processors.
+        /// </returns>
         internal static Intel8080ClockStates Of(byte opcode)
         {
             // The code is made of three fields, as the manual prints it: 2 bits, DDD and SSS.
@@ -56,7 +66,9 @@ namespace RetroCore.CPU.Intel8080
             };
         }
 
-        /// <summary>01 DDD SSS: MOV, and HLT where "MOV M,M" would be.</summary>
+        /// <summary>
+        /// 01 DDD SSS: MOV, and HLT where "MOV M,M" would be.
+        /// </summary>
         private static Intel8080ClockStates OfMove(int destination, int source)
         {
             if (destination == Memory && source == Memory)
@@ -69,13 +81,17 @@ namespace RetroCore.CPU.Intel8080
                 : new(5, 4); // MOV r,r
         }
 
-        /// <summary>10 xxx SSS: ADD, ADC, SUB, SBB, ANA, XRA, ORA and CMP.</summary>
+        /// <summary>
+        /// 10 xxx SSS: ADD, ADC, SUB, SBB, ANA, XRA, ORA and CMP.
+        /// </summary>
         private static Intel8080ClockStates OfAccumulatorWith(int source)
         {
             return source == Memory ? new(7, 7) : new(4, 4);
         }
 
-        /// <summary>00 xxx xxx: immediate loads, direct loads and stores, counting, DAD, rotates.</summary>
+        /// <summary>
+        /// 00 xxx xxx: immediate loads, direct loads and stores, counting, DAD, rotates.
+        /// </summary>
         private static Intel8080ClockStates OfLoadsAndCounts(byte opcode, int destination, int source)
         {
             switch (source)
@@ -115,7 +131,9 @@ namespace RetroCore.CPU.Intel8080
             }
         }
 
-        /// <summary>11 xxx xxx: jumps, calls, returns, stack, immediate arithmetic, I/O and control.</summary>
+        /// <summary>
+        /// 11 xxx xxx: jumps, calls, returns, stack, immediate arithmetic, I/O and control.
+        /// </summary>
         private static Intel8080ClockStates OfBranchStackAndControl(byte opcode, int source)
         {
             switch (source)
