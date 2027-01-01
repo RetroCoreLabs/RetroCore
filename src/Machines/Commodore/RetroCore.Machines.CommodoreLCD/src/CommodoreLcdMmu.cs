@@ -1,8 +1,13 @@
 //
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND BSD-3-Clause
 // Copyright (c) 1985-2026 Ronny Hansen
 // RetroCore Labs — https://github.com/RetroCoreLabs
 // RetroCore -- Emulating yesterday's technology with today's code
+//
+// Ported, and changed since, from MAME:
+//   https://github.com/mamedev/mame/blob/master/src/mame/commodore/clcd.cpp
+//   license:BSD-3-Clause, copyright-holders:Curt Coder, smf, Mike Naberezny
+// The licence text is in THIRD-PARTY-NOTICES.txt of this package.
 //
 
 using System;
@@ -48,8 +53,8 @@ namespace RetroCore.Machines.CommodoreLCD
     ///  - <c>$FD00</c>/<c>$FD80</c>/<c>$FE00</c>/<c>$FE80</c>/<c>$FF00</c> — offset registers 1-5.
     ///  - <c>$FF80</c>..<c>$FF83</c> — LCD scrollX / scrollY / mode / size (forwarded to the LCD gate array).</para>
     ///
-    /// <para>Clean-room implementation from the original schematics and the MMU spec scans; MAME's
-    /// <c>clcd.cpp</c> and lgb's <c>xemu</c> were consulted as behavioural specifications only.</para>
+    /// <para>Sources: Commodore's schematics and the scans of its MMU specification, and MAME's
+    /// <c>clcd.cpp</c> (see THIRD-PARTY-NOTICES.txt).</para>
     /// </remarks>
     [Chip(0,
         Name = "Commodore LCD MMU",

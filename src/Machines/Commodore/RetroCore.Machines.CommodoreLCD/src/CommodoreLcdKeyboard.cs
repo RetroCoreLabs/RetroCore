@@ -1,8 +1,13 @@
 //
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND BSD-3-Clause
 // Copyright (c) 1985-2026 Ronny Hansen
 // RetroCore Labs — https://github.com/RetroCoreLabs
 // RetroCore -- Emulating yesterday's technology with today's code
+//
+// Ported, and changed since, from MAME:
+//   https://github.com/mamedev/mame/blob/master/src/mame/commodore/clcd.cpp
+//   license:BSD-3-Clause, copyright-holders:Curt Coder, smf, Mike Naberezny
+// The licence text is in THIRD-PARTY-NOTICES.txt of this package.
 //
 
 using RetroCore.Abstractions.Input;
@@ -31,8 +36,8 @@ namespace RetroCore.Machines.CommodoreLCD
     ///  - The VIA shift-clocks the value in under PHI2; on each bit the keyboard drives CB2 with the
     ///    inverted MSB (so a pressed key reads back as 1), MSB first.</para>
     ///
-    /// <para>Clean-room from the hardware description; MAME's <c>clcd.cpp</c> keyboard handlers were a
-    /// behavioural specification only.</para>
+    /// <para>Sources: Commodore's hardware description, and MAME's <c>clcd.cpp</c> (see
+    /// THIRD-PARTY-NOTICES.txt).</para>
     /// </remarks>
     public sealed class CommodoreLcdKeyboard : MatrixKeyboardBase, ISchedulableDevice
     {

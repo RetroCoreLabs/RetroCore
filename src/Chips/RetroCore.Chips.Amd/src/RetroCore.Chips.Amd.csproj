@@ -5,6 +5,8 @@
     <Description>AMD silicon emulators for the RetroCore ecosystem. Includes Am9513 System Timing Controller (five 16-bit counters) and Am7990 LANCE Ethernet controller (24-bit DMA, TX/RX ring buffers).</Description>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <PackageTags>emulation;chip;amd;am7990;lance;am9513;ethernet;timer;sun;retro</PackageTags>
+    <!-- The parts that come from others are listed in THIRD-PARTY-NOTICES.txt. -->
+    <PackageLicenseExpression>MIT AND BSD-3-Clause</PackageLicenseExpression>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="RetroIO.Network.Ethernet" />

@@ -98,4 +98,7 @@ using RetroCore.Chips.Sun;
 
 MIT License — see [LICENSE](LICENSE).
 
+Parts of this package come from [QEMU](https://gitlab.com/qemu-project/qemu), each under its own licence: see
+`THIRD-PARTY-NOTICES.txt`.
+
 <!-- END nuget-template-sections -->
