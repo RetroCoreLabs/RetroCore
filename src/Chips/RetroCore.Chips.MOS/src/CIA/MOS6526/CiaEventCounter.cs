@@ -8,128 +8,101 @@
 namespace RetroCore.Chips.MOS.CIA.MOS6526
 {
     /// <summary>
-    /// The 24-bit event counter of the 8520, in registers 8 (low), 9 and $A (high). It stands where
-    /// the 6526 has its time-of-day clock.
+    /// The counter of the 8520: 24 bits, one up at each rising edge of the TOD pin.
     /// </summary>
     /// <remarks>
-    /// <para><b>Source</b></para>
-    /// Amiga Hardware Reference Manual, appendix F, "Time of Day Clock". What a write to the middle
-    /// byte does, that a write to the low byte compares with the alarm at once, and that the high byte
-    /// does not freeze while the alarm bit is set, are not in the Commodore manuals.
+    /// 8520 specification (drawing 318029), section 1.5.10; Amiga Hardware Reference Manual, appendix F; study of the
+    /// 8520R4 (6502.org forum, topic 7368), section 14. Between bits 11 and 12 the carry waits one clock:
+    /// <code>
+    ///   TOD pin  ->  bits 0 to 11  ->  _carry  ->  bits 12 to 23
+    /// </code>
     /// </remarks>
-    internal sealed class CiaEventCounter
+    internal sealed class CiaEventCounter : CiaClock
     {
-        private const uint CounterMask = 0xFFFFFF;
+        private const int HighRegister = 2;
+        private const int UnusedRegister = 3;
+        private const uint LowBits = 0x000FFF;
+        private const uint CarryStep = 0x001000;
+        private const uint AllBits = 0xFFFFFF;
 
-        private readonly CiaInterrupt _interrupts;
-        private uint _counter;
-        private uint _alarm;
-        private uint _held;          // what reads give while frozen
-        private bool _frozen;
-        private bool _stopped = true;
-
-        /// <summary>
-        /// True for the older parts, whose upper 12 bits change a moment after the lower 12 have
-        /// rolled over. The alarm is compared in that moment too. Not in the Commodore manuals.
-        /// </summary>
-        internal bool HasRollOverFault;
+        private bool _pin = true;       // a pin with nothing on it is pulled up inside the chip
+        private bool _carry;
 
         /// <summary>
-        /// Creates the counter, stopped at zero.
+        /// Makes the counter.
         /// </summary>
-        /// <param name="interrupts">
-        /// Where the alarm interrupt goes.
-        /// </param>
-        internal CiaEventCounter(CiaInterrupt interrupts) => _interrupts = interrupts;
-
-        /// <summary>
-        /// One rising edge on the TOD pin.
-        /// </summary>
-        internal void Pulse()
+        public CiaEventCounter()
+            : base(HighRegister, 0)
         {
-            if (_stopped) return;
-
-            uint next = (_counter + 1) & CounterMask;
-            if (HasRollOverFault && (next & 0xFFF) == 0)
-            {
-                CompareAlarm(_counter & 0xFFF000);
-            }
-            _counter = next;
-            CompareAlarm(_counter);
         }
 
         /// <summary>
-        /// Reads one byte; the high byte freezes what is read until the low byte is read.
+        /// The alarm is also compared in the clock in which only the lower half has changed.
         /// </summary>
-        /// <param name="byteNumber">
-        /// 0 = low, 1 = middle, 2 = high.
-        /// </param>
-        /// <param name="alarmSelected">
-        /// CRB bit 7.
-        /// </param>
-        /// <returns>
-        /// The byte.
-        /// </returns>
-        internal byte Read(int byteNumber, bool alarmSelected)
-        {
-            if (byteNumber == 2 && !_frozen)
-            {
-                _held = _counter;
-                _frozen = !alarmSelected;
-            }
-            byte value = Peek(byteNumber);
-            if (byteNumber == 0) _frozen = false;
-            return value;
-        }
+        /// <remarks>
+        /// No document describes the wrong alarm that comes of it, nor which chips give it. Known are only the two
+        /// halves of the counter and the clock between them (study, section 14h).
+        /// </remarks>
+        public bool ComparesHalfChangedCount { get; set; }
 
         /// <summary>
-        /// What a read would give, without freezing or releasing anything.
+        /// Sets the level of the TOD pin.
         /// </summary>
-        /// <param name="byteNumber">
-        /// 0 = low, 1 = middle, 2 = high.
-        /// </param>
-        /// <returns>
-        /// The byte.
-        /// </returns>
-        internal byte Peek(int byteNumber) => (byte)((_frozen ? _held : _counter) >> (8 * byteNumber));
-
-        /// <summary>
-        /// Writes one byte of the counter or of the alarm.
-        /// </summary>
-        /// <param name="byteNumber">
-        /// 0 = low, 1 = middle, 2 = high.
-        /// </param>
-        /// <param name="value">
-        /// The byte.
-        /// </param>
-        /// <param name="alarmSelected">
-        /// CRB bit 7: write the alarm.
-        /// </param>
-        internal void Write(int byteNumber, byte value, bool alarmSelected)
+        /// <param name="level">True = high.</param>
+        /// <param name="now">Number of the clock.</param>
+        public void SetPin(bool level, long now)
         {
-            int shift = 8 * byteNumber;
-            uint others = CounterMask & ~(0xFFu << shift);
-            if (alarmSelected)
+            bool rises = level && !_pin;
+            _pin = level;
+            if (!rises || !IsRunning)
             {
-                _alarm = (_alarm & others) | ((uint)value << shift);
                 return;
             }
-
-            _counter = (_counter & others) | ((uint)value << shift);
-            if (byteNumber == 2)
-            {
-                _stopped = true;
-            }
-            else if (byteNumber == 0)
-            {
-                _stopped = false;
-                CompareAlarm(_counter);
-            }
+            AddCarry();
+            uint low = (Count + 1) & LowBits;
+            Count = (Count & ~LowBits) | low;
+            _carry = low == 0;
+            LookAgain(now);
         }
 
-        private void CompareAlarm(uint count)
+        /// <inheritdoc/>
+        public override bool Clock(long now)
         {
-            if (count == _alarm) _interrupts.Request(CiaInterruptSource.Alarm);
+            Due = Never;
+            if (!_carry)
+            {
+                return CompareWithAlarm();
+            }
+            bool alarm = ComparesHalfChangedCount && CompareWithAlarm();
+            AddCarry();
+            LookAgain(now);
+            return alarm;
+        }
+
+        /// <summary>
+        /// Register B is not connected. No document says what a read of it gives; $FF is what an undriven bus with
+        /// pull-up resistors gives.
+        /// </summary>
+        /// <param name="register">Register, counted from register 8.</param>
+        /// <returns>The value.</returns>
+        public override byte Peek(int register) => register == UnusedRegister ? (byte)0xFF : base.Peek(register);
+
+        /// <inheritdoc/>
+        protected override byte WritableBits(int register) => register == UnusedRegister ? (byte)0x00 : (byte)0xFF;
+
+        /// <inheritdoc/>
+        protected override void LookAgain(long now) => Due = now + 1;
+
+        /// <inheritdoc/>
+        protected override void Stopped() => _carry = false;
+
+        private void AddCarry()
+        {
+            if (_carry)
+            {
+                _carry = false;
+                Count = (Count + CarryStep) & AllBits;
+            }
         }
     }
 }

@@ -361,8 +361,8 @@ namespace RetroCore.CPU.Intelx86.Instructions
         /// VERR / VERW: a non-conforming code or data descriptor is only visible
         /// when its DPL is numerically &gt;= the more-privileged of the current
         /// CPL and the selector's RPL. Conforming code segments are always
-        /// visible. dosbox-x reference: cpu.cpp:2847-2951 (the DPL / RPL / CPL
-        /// gate the LAR/LSL/VERR/VERW family shares).
+        /// visible. 80386 PRM section 6.3.6 (the LAR/LSL/VERR/VERW family
+        /// shares this DPL / RPL / CPL gate).
         /// </summary>
         /// <param name="cpu">CPU state.</param>
         /// <param name="selector">The selector being probed.</param>
@@ -826,12 +826,11 @@ namespace RetroCore.CPU.Intelx86.Instructions
             // still passes; once code writes a different MSW via LMSW
             // (or CR0 via MOV CR0,r on 80386+) SMSW reflects it.
             // SMSW into a 32-bit register: Intel leaves the upper half "undefined" (SDM vol. 2,
-            // SMSW; the i486 PRM 1992 documents only r/m16, 486prm.txt line 33536). What silicon
-            // does: "In practice CR0[31:0] is stored, just like in 64-bit mode" (QEMU commit
-            // "target/i386: implement undocumented smsw r32 behavior", 2020), kvm-unit-tests
-            // checks the same on real CPUs, and a Vogons forum report says a 486DX stores CR0.
-            // NOT VERIFIED on a 486 here: those are reports, not a measurement we made, and the
-            // Vogons page could not be read. Until 2026-11-10 only the low 16 bits were written
+            // SMSW; the i486 PRM 1992 documents only r/m16, 486prm.txt line 33536). No Intel document
+            // found for what silicon puts there. Other projects report that the whole of CR0 is stored,
+            // on later processors and on a 486DX, and that is done here.
+            // NOT VERIFIED on a 486 here: those are reports, not a measurement we made.
+            // Until 2026-11-10 only the low 16 bits were written
             // and the upper half of the register was left as it was (test386.asm test 22h
             // compares SMSW EAX with MOV EBX,CR0). A memory destination stays a word.
             if (m.IsRegister && cpu.OperandSize == 4)

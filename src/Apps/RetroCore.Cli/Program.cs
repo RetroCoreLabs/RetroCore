@@ -1123,7 +1123,7 @@ bool hostMouseBtn1 = false;
 bool hostMouseBtn2 = false;
 // Sub-pixel remainder carried between mouse-motion events when converting
 // host-window pixel deltas into emulated guest-screen pixels (see the blitter's
-// MapHostDeltaToGuest — mirrors Hatari's window-scale correction). Without the
+// MapHostDeltaToGuest). Without the
 // conversion the guest cursor races ahead of the host pointer, the OS cursor
 // then leaves the window on one side, and the emulated cursor sticks in a corner.
 double mouseRemX = 0;

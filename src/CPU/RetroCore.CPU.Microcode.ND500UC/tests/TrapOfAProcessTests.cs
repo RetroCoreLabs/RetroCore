@@ -211,6 +211,32 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
         }
 
         /// <summary>
+        /// A load after SOLO from a segment without a capability: the protect violation (trap 36) comes although the process switch is disabled, and it has the error bit of the disabled switch.
+        /// The prefetch asks for the data in the last word of the SOLO, but the addresses in the frame are those of the load.
+        /// </summary>
+        /// <param name="disabled">
+        /// True when SOLO is the instruction before the load. Else it is a NOOP.
+        /// </param>
+        /// <param name="longAddress">
+        /// True when the address of the load is absolute, false when it is IND(B.0).
+        /// </param>
+        /// <remarks>
+        /// Source: DESMODUR, TRAP-N-7, the load at 01000024552B.
+        /// </remarks>
+        [TestCase(true, true)]
+        [TestCase(false, true)]
+        [TestCase(true, false)]
+        [TestCase(false, false)]
+        public void ProtectViolationAfterSolo(bool disabled, bool longAddress)
+        {
+            byte[] before = disabled ? [0xFE, 0x00] : [0x03, 0x03];
+            byte[] load = longAddress ? [0x0C, 0xC4, 0, 0, 0, 4] : [0x0C, 0xC5, 0];
+            (uint Number, uint P) end = Run([.. before, .. load, 0x03, 0], [0xBC, 0x10, 0x20, 0x00], 36, 0, 1u << 4, 0, 0, out CpuND500UC cpu);
+            bool error = (InTheFrame(cpu, 88) & (uint)S1Status.DisableProcessSwitchError) != 0;
+            Assert.That((end.Number, end.P, InTheFrame(cpu, 20), InTheFrame(cpu, 24), error), Is.EqualTo((33u, Handler + 3, Program + 2, Program + 2, disabled)));
+        }
+
+        /// <summary>
         /// The time-out of SOLO also stops a program with privilege: the counter (5109 sheet 6, 2E and 2B) counts with the status bit "process switch disabled" alone.
         /// </summary>
         /// <param name="privileged">

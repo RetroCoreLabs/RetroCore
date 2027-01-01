@@ -69,7 +69,7 @@ namespace RetroCore.CPU.ND500
             ulong testValue = ReadOperandValue(fi.Operands[1], fi.DataType, fi.DataWidth);
 
             // Load string descriptor
-            var desc = StringDescriptor.LoadFromMemory(cpu, descAddress);
+            var desc = LoadStringDescriptor(descAddress, fi.Operands[0]);
 
             // String operations use I1 as index register
             uint index = regs.I1;

@@ -196,7 +196,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
         /// <see cref="WriteWord"/> - the two ways a store gets filled, the second being SINTRAN
         /// loading it word by word through the 5015 TAG path.</para>
         /// <para>It replaces a CONTENT heuristic in the adapter, which asked whether word 0 was
-        /// non-zero and called the store empty if it was not (plan item 10.3). That reasoning was
+        /// non-zero and called the store empty if it was not. That reasoning was
         /// sound for the images we have - word 0 carries the assembler identifier, 24563B on
         /// CONT-STORE-10611 - but it is a guess about an image rather than a fact about a load, and
         /// a legitimately loaded image whose word 0 happened to be zero would have read as empty.
@@ -238,7 +238,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
             // exact instead of a guess about word 0's contents. See its remarks.
             HasContent = true;
 
-            // ── PARITY ON THE CS-LOAD PATH (2026-09-28, plan item 3D.3). LoadImage has
+            // ── PARITY ON THE CS-LOAD PATH (2026-09-28). LoadImage has
             // always checked odd parity; this route never did, and it is the route where a
             // wrong answer is most likely and most expensive - NDBusND500IF assembles all
             // nine 5015 parts into one 144-bit word here, and getting that mapping wrong has

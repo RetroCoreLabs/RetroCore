@@ -19,11 +19,6 @@
         Per-instruction spec:
         https://www.felixcloutier.com/x86/index.html
 
-    Cross-reference C / Rust implementations:
-        8086tiny — MIT-licensed minimal C reference
-        MartyPC — modern Rust reference with test vectors
-        Fake8086 — Mike Chambers (PCem-style)
-
     Conformance suite:
         https://github.com/SingleStepTests/8088 — 10000 tests per opcode
         (the v2 data set is kept outside the source code, in
@@ -722,8 +717,9 @@ namespace RetroCore.CPU.Intelx86
         /// Phase 1b (2026-09-06): this handler must NOT touch the shadow
         /// descriptors (bases / limits). On silicon a CR0 write leaves the
         /// hidden parts alone; only a segment-register load rewrites them
-        /// (Intel SDM Vol 3A §9.9.2; dosbox-x <c>CPU_SET_CRX</c> never
-        /// writes <c>Segs.phys[]</c>). The 80386+ real-mode segmenter reads
+        /// (Intel SDM Vol 3A §9.9.2: if the segment registers are not reloaded, "execution
+        /// continues using the descriptor attributes loaded during protected mode"). The
+        /// 80386+ real-mode segmenter reads
         /// those shadows, which is how the Bochs rombios' far jump after
         /// <c>mov cr0,eax</c> is fetched from the still-cached 0xF0000 base.
         /// </remarks>
@@ -976,12 +972,14 @@ namespace RetroCore.CPU.Intelx86
             _regs.State.DR7 = 0x00000400u;
 
             // Phase 0 (mode-handling fix, Finding 7) — descriptor-table reset
-            // limits. Real 80286/80386 silicon resets IDTR to base 0 / limit
-            // 0x3FF (the 256-vector real-mode IVT image) and GDTR to base 0 /
-            // limit 0xFFFF. ResetRegs zeroed both; without the 0x3FF IDT limit
+            // limits. Reset leaves IDTR at base 0 / limit 0x3FF (the 256-vector
+            // real-mode IVT image): 80286 PRM section 10.4, 80386 PRM section 10.1,
+            // i486 PRM Table 10-1. For GDTR the 80386 and i486 manuals say undefined
+            // after reset; base 0 / limit 0xFFFF is used, the values of the later
+            // processors (Intel SDM Vol 3A Table 9-1).
+            // ResetRegs zeroed both; without the 0x3FF IDT limit
             // the first protected-mode exception falls into the degraded
             // "no IDT wired" fallback instead of the real IDT path.
-            // dosbox-x: cpu.cpp:3641-3642.
             _regs.State.IdtrBase = 0u;
             _regs.State.IdtrLimit = 0x3FF;
             _regs.State.GdtrBase = 0u;
@@ -999,11 +997,10 @@ namespace RetroCore.CPU.Intelx86
             //
             // Phase 1b (2026-09-06): the reset limits are set here EXPLICITLY
             // because on the 80386+ a real-mode load keeps the cached limit
-            // (unreal mode), and ResetRegs() zeroed the whole struct. Real
-            // silicon resets every hidden limit to 0xFFFF; dosbox-x does the
-            // same in its reset block ("reboot from OS/2 causes boot process
-            // to fail unless we do this": Segs.limit[cs..ss] = 0xFFFF,
-            // cpu.cpp). Pre-386 parts overwrite these in LoadRealMode anyway.
+            // (unreal mode), and ResetRegs() zeroed the whole struct. Reset
+            // sets every hidden limit to 0xFFFF: 80286 PRM section 10.4, Intel
+            // SDM Vol 3A Table 9-1 (the 80386 and i486 manuals do not list the
+            // limits). Pre-386 parts overwrite these in LoadRealMode anyway.
             _regs.State.CsLimit = 0xFFFFu;
             _regs.State.DsLimit = 0xFFFFu;
             _regs.State.EsLimit = 0xFFFFu;

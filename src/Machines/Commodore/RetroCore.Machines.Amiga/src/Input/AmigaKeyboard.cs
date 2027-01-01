@@ -18,7 +18,14 @@ namespace RetroCore.Machines.Amiga.Input
     // low after each. Source of all of it, unless a line says otherwise: Amiga Hardware Reference
     // Manual, appendix G.
     //
-    // One clock is one step of the wire, 20 microseconds. The keyboard sleeps when it has nothing to send.
+    // All times come from the program in the keyboard's own processor: the ROM of the 6570-036 (Commodore
+    // 328191-02), read out by Jim Brain (cbm-hackers mailing list, 18 August 2014; CRC-32 4A3FC332). The
+    // numbers in brackets are addresses in that ROM. One step here is one clock of that processor: a 3 MHz
+    // resonator, divided by two in the chip (Rockwell R6500/1 data sheet, section 3.9). The keyboard sleeps
+    // when it has nothing to send.
+    //
+    // The Amiga 1200 has another processor, a 68HC05C with the same 3 MHz resonator. No copy of its
+    // program was found, so the times of the A500's keyboard stand for it here.
     //
     // Not here: the A500's keyboard also holds codes back while three keys on the corners of a rectangle
     // of its key grid are down.
@@ -30,8 +37,28 @@ namespace RetroCore.Machines.Amiga.Input
         Year = 1987)]
     internal sealed class AmigaKeyboard : ChipBase, IWakeableDevice
     {
-        // "About 20 microseconds" for each part of a bit.
-        public const int StepHz = 50_000;
+        public const int StepHz = 1_500_000;
+
+        // One bit: the level on KDAT, 19.3 microseconds later KCLK goes low, 19.3 later it goes high, and
+        // 36.7 after that comes the next bit ($F1A-$F4B). The manual says "about 20" for each of the three.
+        private const int ClocksToClockLow = 29;
+        private const int ClocksClockIsLow = 29;
+        private const int ClocksToNextBit = 55;
+
+        // From the last rise of KCLK until KDAT is let go ($F41-$F4F).
+        private const int ClocksToLetDataGo = 36;
+
+        // From the end of the handshake to the first bit of the next code: the interrupt ($CB6, $E95-$F27).
+        // This is the shortest time, 97 microseconds. It is up to 65 longer when the processor is looking
+        // at the keys with interrupts off.
+        private const int ClocksFromHandshakeToBit = 145;
+
+        // Power-up until the keyboard listens, 116 milliseconds. 60.6 of them are the test of the RAM, the sum
+        // of the ROM and the test of the counter ($802-$8FB). Then the program stops feeding its watchdog, to
+        // see that it works: 54 milliseconds later (74LS123 with 120 kilohm and 1 microfarad, 0.45 x R x C),
+        // it resets the processor for 0.45 (10 kilohm, 0.1 microfarad), which then takes 0.9 to get ready.
+        // The same circuit lets the computer and the keyboard out of reset (schematic by Martin Korth, 2016).
+        private const int ClocksOfSelfTest = 90_909 + 81_000 + 675 + 1_346;
 
         public const byte CapsLock = 0x62;
         private const byte Ctrl = 0x63;
@@ -48,12 +75,15 @@ namespace RetroCore.Machines.Amiga.Input
         private const int KeyCodes = 0x78;
         private const int BufferSize = 10;
 
-        // 143 milliseconds from the last clock pulse.
-        private const int StepsToHandshake = StepHz * 143 / 1000;
+        // 143 milliseconds: 13 rounds of a counter that is loaded with $4074 ($F59-$F63, $CDB). It starts at
+        // the end of the self-test. After a code the processor does not start the counter again, so its first
+        // wait is up to 11 milliseconds shorter than this.
+        private const int ClocksToHandshake = 13 * (0x4074 + 1);
 
         private enum Step : byte
         {
             None,
+            SelfTest,
             PutBit,
             ClockLow,
             ClockHigh,
@@ -85,7 +115,7 @@ namespace RetroCore.Machines.Amiga.Input
         private int _listAt;
         private bool _gettingInStep;
         private bool _waiting;
-        private bool _pulseBegan;
+        private bool _pulledLow;   // the computer holds KDAT low
         private bool _heldInReset;
 
         private bool _clock = true;
@@ -176,19 +206,21 @@ namespace RetroCore.Machines.Amiga.Input
         // ── Wires ───────────────────────────────────────────────────────────
 
         // KDAT from the computer's side: true while CIA-A pulls it low. The low pulse after a byte is
-        // the handshake; it is over when the line is let go (the manual does not say which edge counts).
+        // the handshake. Its end counts: the processor has a latch for the rise of KDAT (data sheet, section
+        // 3.15.3). It clears the latch when it has sent something, and once at the end of its self-test, so a
+        // pulse that comes before the first sync bit is an answer too.
         public void ComputerPullsData(bool low)
         {
             _wake?.Invoke();
             if (low)
             {
-                _pulseBegan = _waiting;
+                _pulledLow = true;
                 return;
             }
-            if (!_pulseBegan) return;
-            _pulseBegan = false;
+            if (!_pulledLow) return;
+            _pulledLow = false;
+            if (!_waiting) return;
             _waiting = false;
-            SetData(true);
             if (_gettingInStep)
             {
                 _gettingInStep = false;
@@ -243,34 +275,33 @@ namespace RetroCore.Machines.Amiga.Input
         {
             switch (_next)
             {
+                case Step.SelfTest:
+                    _waiting = true;
+                    Then(Step.NoHandshake, ClocksToHandshake);
+                    break;
                 case Step.PutBit:
                     // A low level is a 1.
                     SetData((_bits & 0x80) == 0);
                     _bits <<= 1;
-                    Then(Step.ClockLow, 1);
+                    Then(Step.ClockLow, ClocksToClockLow);
                     break;
                 case Step.ClockLow:
                     SetClock(false);
-                    Then(Step.ClockHigh, 1);
+                    Then(Step.ClockHigh, ClocksClockIsLow);
                     break;
                 case Step.ClockHigh:
                     _bitsLeft--;
-                    Then(_bitsLeft > 0 ? Step.PutBit : Step.LetDataGo, 1);
-                    _waiting = _bitsLeft == 0;
-                    _pulseBegan = false;
+                    if (_bitsLeft > 0) Then(Step.PutBit, ClocksToNextBit);
+                    else Then(Step.LetDataGo, ClocksToLetDataGo);
                     SetClock(true);
                     break;
                 case Step.LetDataGo:
                     SetData(true);
-                    Then(Step.NoHandshake, StepsToHandshake - 1);
+                    _waiting = true;
+                    // From one sync bit to the next it is the whole time.
+                    Then(Step.NoHandshake, ClocksToHandshake - ClocksToClockLow - ClocksClockIsLow - ClocksToLetDataGo - 1);
                     break;
                 case Step.NoHandshake:
-                    // The pulse has begun: its end goes on from here.
-                    if (_pulseBegan)
-                    {
-                        _next = Step.None;
-                        break;
-                    }
                     if (!_gettingInStep && _lostCode < 0) _lostCode = _code;
                     GetInStep();
                     break;
@@ -285,8 +316,7 @@ namespace RetroCore.Machines.Amiga.Input
 
         // ── What to send ────────────────────────────────────────────────────
 
-        // Everything from the beginning, as when the keyboard gets its power. The self-test before it
-        // takes no time here: how long it lasts is not known.
+        // Everything from the beginning, as when the keyboard gets its power.
         private void PowerUp()
         {
             _first = 0;
@@ -297,30 +327,31 @@ namespace RetroCore.Machines.Amiga.Input
             CapsLockLight = false;
             SetClock(true);
             SetData(true);
-            GetInStep();
+            _gettingInStep = true;
+            _waiting = false;
+            Then(Step.SelfTest, ClocksOfSelfTest);
         }
 
         // One single 1 bit, again and again until the computer answers.
         private void GetInStep()
         {
             _gettingInStep = true;
-            Begin(0x80, 1);
+            Begin(0x80, 1, 1);
         }
 
         private void Send(byte code)
         {
             _code = code;
             // Bit 7, up or down, goes last.
-            Begin((byte)((code << 1) | (code >> 7)), 8);
+            Begin((byte)((code << 1) | (code >> 7)), 8, ClocksFromHandshakeToBit);
         }
 
-        private void Begin(byte bits, int count)
+        private void Begin(byte bits, int count, int clocks)
         {
             _bits = bits;
             _bitsLeft = count;
             _waiting = false;
-            _pulseBegan = false;
-            Then(Step.PutBit, 1);
+            Then(Step.PutBit, clocks);
         }
 
         private void SendNext()

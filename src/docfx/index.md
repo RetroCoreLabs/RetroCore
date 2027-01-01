@@ -14,10 +14,10 @@ The source code is on GitHub: <https://github.com/RetroCoreLabs/RetroCore>.
 
 ## Start here
 
- - **[Get started](get-started.md)**: download the program, pick a machine, add its ROM files.
+ - **[Get started](get-started.md)**: get the program, pick a machine, add its ROM files.
  - **[A tour of RetroCore](../docs/Tour.md)**: what is in the menus and windows, and what it is good for.
- - **[Download the latest release](https://github.com/RetroCoreLabs/RetroCore/releases/latest)**:
-   `RetroCore.exe`, one file.
+ - **[Build the program](get-started.md#get-the-program)**: one command makes it as one file. There is no ready-made
+   program to download at the moment.
  - **[Debugging with Visual Studio Code](../docs/Debugging_With_VS_Code.md)**: load your program into a machine and
    step through it.
  - **[Controlling RetroCore through MCP](../docs/MCP.md)**: what an AI assistant can do, and how to connect one.

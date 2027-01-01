@@ -163,6 +163,9 @@ namespace RetroCore.CPU.ND500
             // Segment 31 (37 octal) is reserved for SINTRAN monitor calls
             if (targetSegment == 31)
             {
+                // What the monitor reads and writes for the program is not a data request of the instruction.
+                SuspendDataChecks();
+
                 // FORWARDED-vs-EMULATED PATH PROBE for the 412B FSCNT connect [2026-09-12].
                 // [FSCNT-ENTRY] (top of the real-SINTRAN MOCALL record builder) never fired on the
                 // "forwarded" lane, which contradicts the sink being attached - so record, right at

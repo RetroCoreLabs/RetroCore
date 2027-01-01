@@ -17,7 +17,7 @@ namespace RetroCore.CPU.Intelx86.Tests.Instructions
     /// (real-mode-style segment bases, CPL pinned to 3), and the exit path where
     /// an interrupt taken in V86 is delivered to the CPL-0 monitor with the
     /// extended V86 frame (VM cleared, EFLAGS image keeps VM = 1 for the
-    /// monitor's resuming IRET). dosbox-x: cpu.cpp:1414-1472 / 1599-1635.
+    /// monitor's resuming IRET). 80386 PRM sections 15.3 and 15.3.2.
     /// </summary>
     [TestFixture]
     public class VirtualV86Tests
@@ -152,9 +152,10 @@ namespace RetroCore.CPU.Intelx86.Tests.Instructions
         {
             // A task switch whose target TSS has EFLAGS.VM = 1 enters V86: the
             // EFLAGS unpack sets VM, and SegmentLoader then installs real-mode
-            // bases for the loaded segments. (MAME models this; here it is an
+            // bases for the loaded segments (80386 PRM section 15.3.1: VM is
+            // updated before the segment registers are loaded). Here it is an
             // emergent property of the Phase 1 EFLAGS unpack + Phase 6 V86
-            // segment routing.) dosbox-x / MAME i386segs.hxx.
+            // segment routing.
             var (cpu, bus) = MakePm();
             ref var s = ref cpu.Registers.State;
 
@@ -192,7 +193,7 @@ namespace RetroCore.CPU.Intelx86.Tests.Instructions
         [Test]
         public void Pushfd_Popfd_RoundTripsVifVipId()
         {
-            // VIF/VIP/ID are stored (not behaviourally modelled, matching MAME):
+            // VIF/VIP/ID are stored (not behaviourally modelled):
             // they must survive a PUSHFD → POPFD round trip. ID + AC are also
             // user-settable via POPFD on a 486.
             var s = new CpuState8086();

@@ -30,6 +30,9 @@ namespace RetroCore.CPU.ND500
         /// <summary>Address of element 0</summary>
         public uint BaseAddress { get; set; }
 
+        /// <summary>True when the elements are in the alternative domain: the operand has the ALT prefix</summary>
+        public bool InAlternativeDomain { get; set; }
+
         /// <summary>Sign representation for BCD/ASCII operations</summary>
         public SignRepresentation SignRepresentation { get; set; }
 

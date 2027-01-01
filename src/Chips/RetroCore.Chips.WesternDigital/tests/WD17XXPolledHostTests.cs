@@ -303,7 +303,8 @@ namespace RetroCore.Chips.WesternDigital.Tests
             h.ClearEdges();
             h.Fdc.Write(0, 0xC0);
 
-            Assert.That(WaitNotBusy(h, 1000), Is.True, "the command ends by itself");
+            // With h = 0 the motor comes on first: six index pulses, up to 1.2 seconds (WD177X-00 data sheet, 1986, page 1-7).
+            Assert.That(WaitNotBusy(h, 1300), Is.True, "the command ends by itself");
             Assert.That(h.PeekStatus() & 0xFD, Is.EqualTo(0x04), "LOST DATA and no error");
             Assert.That(h.SawAssert(InterruptType.Interrupt), Is.True, "/INTRQ at the end");
 
@@ -502,7 +503,7 @@ namespace RetroCore.Chips.WesternDigital.Tests
             {
                 "WD1772: Write TrackRegister 12",
                 "WD1772: Read TrackRegister = 12",
-                "WD1772: Read StatusCommandRegister = 20",
+                "WD1772: Read StatusCommandRegister = 00",
             };
             Assert.That(LogTextCheck.LinesWithLogOn(() => UseRegisters(fdc)), Is.EqualTo(expected));
         }

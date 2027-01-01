@@ -46,8 +46,8 @@ namespace RetroCore.CPU.ND500
                 return;
             }
 
-            // Read bit number operand
-            uint bitNumber = (uint)ReadOperandValue(fi.Operands[0], fi.DataType, fi.DataWidth);
+            // Read bit number operand: a byte (16.5, 16.6), so of a register only bits 0-7
+            uint bitNumber = (uint)ReadOperandValue(fi.Operands[0], DataType.BY, 1);
 
             // Validate bit number range (0-63 for 64-bit trap enable register)
             if (bitNumber > 63)
@@ -65,9 +65,13 @@ namespace RetroCore.CPU.ND500
             // attempt to modify a non-modifiable bit will cause an illegal operand value trap
             // condition." (6.5.6 says such a change "will be ignored"; the instruction pages are
             // followed here, as nd500x does.) The register is left unchanged.
+            // A bit that is set already is no change, so no trap: the microprogram compares the old register with the
+            // new one and then looks at the mask (ND-500 012533B and 012534B, ND-5000 012141B to 012144B).
             cpu.TakeTrapEnableMaskFromDIT();
             uint temmHalf = bitNumber < 32 ? regs.TEMM1 : regs.TEMM2;
-            if ((temmHalf & (1U << (int)(bitNumber & 31))) == 0)
+            uint bit = 1U << (int)(bitNumber & 31);
+            bool isSet = ((bitNumber < 32 ? regs.OTE1 : regs.OTE2) & bit) != 0;
+            if (!isSet && (temmHalf & bit) == 0)
             {
                 cpu.TrapIllegalOperandValue(regs.PC, $"SETE bit {bitNumber} not modifiable (TEMM)");
                 return;
@@ -84,6 +88,9 @@ namespace RetroCore.CPU.ND500
             }
 
             // DEBUG: Logger.Log($"ND-500: SETE enabled trap bit {bitNumber} (OTE=0x{regs.OTE2:X8}{regs.OTE1:X8}) at PC={regs.PC:X8}", Logger.LogLevel.Machine);
+
+            // BPT, DR, STO and STU that are enabled now go off in the status, so that an old one does not trap (as OTE:=, see Ote1Set.cs).
+            regs.ST.ST1 &= ~(regs.OTE1 & 0x1A100000u);
 
             // Data status bits are unaffected for this instruction
         }

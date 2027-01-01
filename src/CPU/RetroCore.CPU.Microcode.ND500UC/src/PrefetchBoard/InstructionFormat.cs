@@ -117,7 +117,8 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
         /// </summary>
         /// <remarks>
         /// ND-05.009.4, 6.5.5 ("ALT prefix on routine argument"), 13.2, 13.7 and 13.10. On the trap board the prefix that was found, LALT, and
-        /// the signal ALTILL make IOS (gates 15B, 15C and 16C, 5109 sheet 4; ND-500/2). Which board makes ALTILL is not known.
+        /// the signal ALTILL make IOS (gates 15B, 15C and 16C, 5109 sheet 4; ND-500/2). On the
+        /// ND-500/1 it is bit 53 of the control memory of the prefetch (5018 sheet 5), so each step has its own.
         /// </remarks>
         public readonly bool NoAlternative;
 
@@ -487,6 +488,8 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
             // 16.8 L, HL, LL, ST1, TOS, THA, P, CED, CAD and PS are registers.
             One(t, 0xFDC0, W, Wr); One(t, 0xFDC1, W, Wr); One(t, 0xFDC2, W, Wr); One(t, 0xFDC3, W, Wr); One(t, 0xFDC9, W, Wr);
             One(t, 0xFDCB, W, Wr); One(t, 0xFD62, W, Wr); One(t, 0xFE54, W, Wr); One(t, 0xFE55, W, Wr); One(t, 0xFE7C, W, Wr);
+            // CES and CAS, the segment of P (012560B); not in the reference manual.
+            One(t, 0xFE56, W, Wr); One(t, 0xFE57, W, Wr);
             // OTE, MTE, CTE and TEMM are read from the table of the process before the PCONT that brings the operand (012470B). The other
             // order cannot be: with a register as operand the reads would be stopped (REGCON, 5109 sheet 2).
             InstructionFormat fromTable = new InstructionFormat(false, 1, [new OperandFormat(Wr, W)], 0, ArgumentPlace.None);

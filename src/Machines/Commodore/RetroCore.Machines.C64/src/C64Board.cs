@@ -91,6 +91,7 @@ namespace RetroCore.Machines.C64
                     .Chip(Sid, "SID")
                     .Chip(Cia1, "CIA1")
                     .Chip(Cia2, "CIA2")
+                    .Chip(CpuPort, "CPU port")          // for the charge its open bits lose
                     // The 1351 sends its position every 512 microseconds, in step with the SID's
                     // 512-clock paddle conversion (1351 manual 2.3; 6581 specification).
                     .Chip(Mouse, "1351 mouse", PalClock / Commodore1351Mouse.CyclesPerSample)

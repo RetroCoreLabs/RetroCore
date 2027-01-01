@@ -30,8 +30,6 @@ namespace RetroCore.CPU.ND500
             // field) is itself an IOV. VERIFIED by a microword single-step trace: W1 getbf i1,$0,$32
             // (value 0) takes GETBF_IOV and retires with dest=0, Z=1 - whereas $0,$8 takes the normal
             // path. Guarding fieldSize > 31 here ALSO makes the (1 << fieldSize) below always safe.
-            // TODO[getbf-iov]: hard-trap only when the IOV trap is ENABLED; other IOV conditions
-            // (bitNo+fieldSize > bits) need dedicated corpus vectors to pin the soft-vs-trap boundary.
             //
             // The limit of 31 is the ND-5000's. The ND-500 takes a field of 32 bits, as the manual says
             // (chapter 7: "variable length (1 to 32 bits) bit fields"); the mask below is 64 bits wide.
@@ -40,10 +38,9 @@ namespace RetroCore.CPU.ND500
             if (fieldSize <= 0 || fieldSize > largestField || bitNo >= bits || (bitNo + fieldSize) > bits)
             {
                 WriteIntegerRegister(fi.TargetRegister, 0);
-                regs.ST.Z = true;    // ST,SAVA of the forced-zero result
-                regs.ST.S = false;
-                regs.ST.C = false;
-                regs.ST.O = false;
+                // ST,SAVA of the forced-zero result, then the trap bit (ND-500: 001516B, 005224B). RaiseTrap does what the
+                // text above says: IOV is an ignorable trap, so the bit is set and the handler runs only when it is enabled.
+                IllegalBitNumber(true, "GETBF");
                 return;
             }
             ulong mask = (1ul << fieldSize) - 1;

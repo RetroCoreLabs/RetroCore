@@ -141,9 +141,19 @@ namespace RetroCore.CPU.ND500
         /// <summary>
         /// Mask for all non-ignorable trap conditions
         /// </summary>
+        /// <remarks>
+        /// DT and DE belong here (ND-05.009.4, 6.1: bits 30 to 36), but they do not stop an instruction: DT is found at the end of one, DE before one.
+        /// </remarks>
         private const ulong NonIgnorableTrapMask =
-            (ulong)(TrapCondition.XSE | TrapCondition.IIC | TrapCondition.IOS |
+            (ulong)(TrapCondition.DT | TrapCondition.DE | TrapCondition.XSE | TrapCondition.IIC | TrapCondition.IOS |
             TrapCondition.ISE | TrapCondition.PV);
+
+        /// <summary>
+        /// The traps that interrupt the microprogram within an instruction, bits 32 to 41: the instruction has no end.
+        /// </summary>
+        private const ulong InterruptTrapMask =
+            (ulong)(TrapCondition.XSE | TrapCondition.IIC | TrapCondition.IOS |
+            TrapCondition.ISE | TrapCondition.PV) | FatalTrapMask;
 
         /// <summary>
         /// Mask for all fatal trap conditions
@@ -154,7 +164,7 @@ namespace RetroCore.CPU.ND500
 
         /// <summary>
         /// Mask of the traps handled AFTER the instruction (ND-05.009.4 Table 10, "Status bits
-        /// survey", page 80; the timing rule itself is on page 79).
+        /// survey", page 80; the timing rule itself is on page 79), as the microprograms have them.
         /// </summary>
         /// <remarks>
         /// <para>
@@ -166,10 +176,14 @@ namespace RetroCore.CPU.ND500
         /// </para>
         /// <para>
         /// After: O(9), IVO(11), DZ(12), FU(13), FO(14), BO(15), IOV(16), SIT(17), BT(18),
-        /// CT(19), ATF(21), ATR(22), ATW(23), AZ(24), DT(30), DE(31), PWF(39).
-        /// Before: BPT(20), PRT(29), THM(37).
-        /// During: DR(25), IX(26), STO(27), STU(28), XSE(32), IIC(33), IOS(34), ISE(35), PV(36),
-        /// PGF(38), PRF(40), HWF(41).
+        /// CT(19), ATF(21), ATR(22), ATW(23), AZ(24), IX(26), PRT(29), DT(30), PWF(39).
+        /// Before: BPT(20), DR(25), STO(27), STU(28), DE(31), XSE(32), IIC(33), IOS(34), ISE(35), PV(36),
+        /// THM(37), PGF(38), PRF(40), HWF(41).
+        /// </para>
+        /// <para>
+        /// The table of the manual has IX as "during", PRT as "before" and DE as "after". The microprograms do not: the group after an
+        /// instruction is the constant 14573775000B, 65EFFA00H (ND-500 011052B, ND-5000 012620B), and the group before one is 23204000000B
+        /// (011062B). Before and during make no difference to the handler: both addresses are the instruction.
         /// </para>
         /// <para>
         /// MEASURED 2026-07-29 (nd500x, ported here): LED hung forever re-entering its own IOV
@@ -180,7 +194,7 @@ namespace RetroCore.CPU.ND500
         private const ulong AfterTrapMask =
             (1ul << 9) | (1ul << 11) | (1ul << 12) | (1ul << 13) | (1ul << 14) | (1ul << 15) |
             (1ul << 16) | (1ul << 17) | (1ul << 18) | (1ul << 19) | (1ul << 21) | (1ul << 22) |
-            (1ul << 23) | (1ul << 24) | (1ul << 30) | (1ul << 31) | (1ul << 39);
+            (1ul << 23) | (1ul << 24) | (1ul << 26) | (1ul << 29) | (1ul << 30) | (1ul << 39);
 
         /// <summary>
         /// The address RETT must return to for a trap raised at <paramref name="trappingP"/>.
@@ -298,8 +312,8 @@ namespace RetroCore.CPU.ND500
         /// <summary>RETT returns that ran to completion.</summary>
         public int TrapReturnsCount;
 
-        /// <summary>RETT attempts refused because the domain was not inside a trap handler.</summary>
-        public int TrapReturnsRefusedCount;
+        /// <summary>RETT returns that ran while the domain was not inside a trap handler.</summary>
+        public int TrapReturnsOutsideHandlerCount;
 
         /// <summary>One RETT, with the base it used and the raw word it found there.</summary>
         private struct TrapReturnRecord
@@ -349,7 +363,7 @@ namespace RetroCore.CPU.ND500
               .Append(System.Environment.NewLine);
             sb.Append("ENTT=").Append(TrapEntersCount)
               .Append(" RETT=").Append(TrapReturnsCount)
-              .Append(" RETT-refused=").Append(TrapReturnsRefusedCount);
+              .Append(" RETT-outside-handler=").Append(TrapReturnsOutsideHandlerCount);
             if (TrapEntersCount != TrapReturnsCount)
                 sb.Append("  <- IMBALANCE: a RETT with no matching ENTT pops a frame nobody built");
             sb.Append(System.Environment.NewLine);
@@ -693,6 +707,9 @@ namespace RetroCore.CPU.ND500
         /// <exception cref="CPUException">Thrown for non-ignorable and fatal traps</exception>
         public void RaiseTrap(TrapCondition trap, uint trapAddress = 0, uint dataAddress = 0, string description = "")
         {
+            // The access that gave the trap may have been one to the alternative domain. The trap entry is not.
+            _useAlternativeDomain = false;
+
             if (_trapDispatchDepth > 0)
             {
                 // DOUBLE FAULT - a trap raised while dispatching a trap. Stop rather than recurse.
@@ -754,6 +771,16 @@ namespace RetroCore.CPU.ND500
                 // stopMode is unchanged by this: StopCpuWithReason ORs the same flag.
                 StopCpuWithReason(StopMode.CRASHED, LastDoubleFault, trapAddress);
                 return;
+            }
+
+            // THE ADDRESS THE TRAP NAMES. Every trap that stops its instruction names that instruction, or the CALL when the instruction is
+            // the entry instruction of one, whatever the caller gives: the callers have regs.PC, which is the next instruction already.
+            // A trap that is raised while no instruction runs keeps the address it is given.
+            bool stopsInstruction = ((ulong)trap & (InterruptTrapMask | BeforeIgnorableMask)) != 0;
+            bool insideCall = stopsInstruction && InsideCall();
+            if (stopsInstruction && _insideStep)
+            {
+                trapAddress = insideCall ? PendingCallAnchor : _currentInstructionAddress;
             }
 
             // KEEP THE REASON. Every RaiseTrap caller passes a description saying WHICH check
@@ -877,16 +904,15 @@ namespace RetroCore.CPU.ND500
             // tables (010362B-010457B), so neither survives a process switch - baking the
             // anchor into the RECORD is how the hardware makes a restart work at all.
             //
-            // Restricted to PGF because that is the trap the cited collector serves. It is also
-            // the only one where redirecting helps: a fault is retried, so replaying the CALL
-            // rebuilds the interlock and the ENT* then finds it. An ISE cannot reach here with
-            // a live interlock anyway - a live interlock is precisely what stops it being
-            // raised - so there is no risk of a trap redirecting itself into a loop.
+            // For every trap that stops the instruction, not only for a page fault: the same words
+            // serve them all, and a stack overflow found by the ENTS is the one a program meets
+            // (ND-500 012425B, ND-5000 012643B to 012651B). AbandonInstruction puts L back and
+            // forgets the call, so that the CALL can be done again from the start.
             //
             // MEASURED (CONVERT-DOM-A03, 2026-08-26): the ENTM at 0x08009D21 faulted on its own
             // operand, the swapper ran in between and cleared our shared interlock, and the
             // retried ENTM raised "ENTM must follow CALL". Full account on PendingCallAnchor.
-            if (trap == TrapCondition.PGF && PendingCallReturnAddress != 0 && PendingCallAnchor != 0)
+            if (insideCall)
             {
                 regs.P1 = PendingCallAnchor;
             }
@@ -915,6 +941,7 @@ namespace RetroCore.CPU.ND500
             // here without the check would recurse. Mirrors nd500x cpu.c:1266.
             if ((category == TrapCategory.NonIgnorable || category == TrapCategory.Fatal)
                 && trap != TrapCondition.DE
+                && trap != TrapCondition.DT
                 && regs.ST.PSD)
             {
                 regs.ST.DE = true;
@@ -951,8 +978,15 @@ namespace RetroCore.CPU.ND500
                 // returns into the middle of the instruction) or HALTS. Every mid-instruction
                 // memory-access commit must check InstructionAborted and bail before storing.
                 // See the InstructionAborted remarks.
-                InstructionAborted = true;
-                RestoreReplacedStatus();
+                // Not for DT, which is found at the end of an instruction that is done, nor for
+                // DE, which is found before one has started.
+                if ((trapBit & InterruptTrapMask) != 0)
+                {
+                    AbandonInstruction();
+                }
+
+                _trapDelivered = true;
+                ChooseClearedStatus(trapBit);
 
                 // Ported 2026-07-14 from nd500x cpu.c raise_trap: dispatch the trap to the
                 // program's handler when one is installed (THA != 0 and the THA[trap] slot is
@@ -999,10 +1033,31 @@ namespace RetroCore.CPU.ND500
                 // unguarded. Adding ReadDIT_MTE here did exactly that and swallowed the
                 // trap (measured: the ENTS/RETT test stopped reaching its handler, PC=0).
                 ulong localTrapEnable = ((ulong)regs.OTE2 << 32) | regs.OTE1;
-                localTrapEnable |= ((ulong)regs.MTE2 << 32) | regs.MTE1;
-                localTrapEnable |= 0xC0000000ul;    // 011035: bits 31,30 always enabled
+                bool enabledByProgram;
+                if (TrapEnablesAreInProcessBlock)
+                {
+                    // The ND-500 then looks at the own enable alone, also for 30 and 31 (011606B to 011622B):
+                    // a trap that only the mother has enabled is reported with its own number.
+                    enabledByProgram = (localTrapEnable & trapBit) != 0;
+                }
+                else
+                {
+                    localTrapEnable |= ((ulong)regs.MTE2 << 32) | regs.MTE1;
+                    enabledByProgram = (localTrapEnable & trapBit) != 0;
+                    localTrapEnable |= 0xC0000000ul;    // 011035: bits 31,30 always enabled
+                }
+
                 localTrapEnable &= ~0x1FFul;        // 011036: bits 8..0 never local
                 bool locallyEnabled = (localTrapEnable & trapBit) != 0;
+
+                // The trap may belong to the mother, and then it is her table and her handler. The flag of the handler is that of the domain that is
+                // to handle it. When no domain up the chain does, it is reported.
+                if (locallyEnabled && !_handlerFetchInFlight)
+                {
+                    locallyEnabled = SwitchToTrapHandlerDomain(trapBit);
+                    currentDomain = (byte)regs.CAD;
+                    pcb = GetPCB(currentDomain);
+                }
 
                 if (TrapDispatchEnabled && locallyEnabled && regs.THA != 0 && !pcb.InsideTrapHandler
                     && !_handlerFetchInFlight)
@@ -1027,11 +1082,87 @@ namespace RetroCore.CPU.ND500
                         // A handler is installed for this trap: deliver it and continue execution
                         // there. InvokeTrapHandler jumps to the ENTT handler at handlerAddress
                         // (and saves trapAddress so RETT can return to the trapping instruction).
-                        InvokeTrapHandler(trapBit, trapAddress);
+                        if (InvokeTrapHandler(trapBit, trapAddress) == HandlerEntry.Missing)
+                        {
+                            ReportMissingHandler(trapBit, trapAddress);
+                        }
+
+                        StopInstructionHere(trap, dataAddress);
                         return;
                     }
-                    // No handler installed for this trap -> fall through to halt (Trap Handler Missing).
+
+                    // A place in the table that is zero, for a trap the program has enabled, is number 37. A
+                    // trap that is always looked at but not enabled is reported with its own number below.
+                    if (enabledByProgram)
+                    {
+                        ReportMissingHandler(trapBit, trapAddress);
+                        StopInstructionHere(trap, dataAddress);
+                        return;
+                    }
                 }
+
+                LeaveHandlingDomain();
+                ReportTrap(trap, trapAddress, ComputeResumePC(trapBit, trapAddress), dataAddress, description);
+                StopInstructionHere(trap, dataAddress);
+                return;
+            }
+
+            // An ignorable trap that is handled after the instruction only sets its status bit. The trap handler is called at the end of the instruction
+            // if it is enabled. BPT, DR, STO and STU stop the instruction before it has written anything, when they are enabled.
+            if ((trapBit & BeforeIgnorableMask) != 0 && IsIgnorableTrapEnabled(trapBit))
+            {
+                AbandonInstruction();
+                DeliverIgnorableTrap(trapBit, trapAddress, dataAddress, description);
+                StopInstructionHere(trap, dataAddress);
+            }
+        }
+
+        /// <summary>
+        /// Ends the instruction that is being carried out, after a trap that stops it has been given to a handler or reported.
+        /// </summary>
+        /// <param name="trap">
+        /// The trap.
+        /// </param>
+        /// <param name="dataAddress">
+        /// The data address that belongs to it.
+        /// </param>
+        /// <remarks>
+        /// Without this the body of the instruction would go on: it would write its results and, for a jump or a call, put its own address over that of
+        /// the handler. A memory access that fails does the same by itself, see <see cref="NoteUncaughtProtectionFault"/>, once it has noted the access.
+        /// </remarks>
+        private void StopInstructionHere(TrapCondition trap, uint dataAddress)
+        {
+            if (trap != TrapCondition.PGF && trap != TrapCondition.PV
+                && UnwindOnAbortedAccess && _insideInstructionExecution && InstructionAborted && _trapDispatchDepth == 0)
+            {
+                throw new Nd500InstructionAbortException(dataAddress, false);
+            }
+        }
+
+        /// <summary>
+        /// Reports a trap that no handler of the program takes: to the ND-100 when there is one, otherwise the processor stops with an exception.
+        /// </summary>
+        /// <param name="trap">
+        /// The trap.
+        /// </param>
+        /// <param name="trapAddress">
+        /// The address it names.
+        /// </param>
+        /// <param name="restartP">
+        /// The address where the process goes on.
+        /// </param>
+        /// <param name="dataAddress">
+        /// The data address that belongs to it.
+        /// </param>
+        /// <param name="description">
+        /// What happened.
+        /// </param>
+        /// <exception cref="CPUException">
+        /// Thrown when no ND-100 takes the trap.
+        /// </exception>
+        private void ReportTrap(TrapCondition trap, uint trapAddress, uint restartP, uint dataAddress, string description)
+        {
+            {
 
                 // T1 (architecture §3.1/§6): no local THA handler consumed the
                 // trap. With a TrapSink attached, the trap becomes a STOP-TO-
@@ -1061,10 +1192,12 @@ namespace RetroCore.CPU.ND500
                     _trapDispatchDepth++;
                     try
                     {
+                        ReportedRestartP = restartP;
                         sinkTook = TrapSink.OnUnhandledTrap((ushort)GetTrapNumber(trap), trapAddress, dataAddress);
                     }
                     finally
                     {
+                        ReportedRestartP = null;
                         _trapDispatchDepth--;
                         // The sink (bridge) reads the MMU fault latch (MmuFaultWhere/
                         // IsWrite/Psn) DURING the call to build the trap record's MMS
@@ -1117,7 +1250,7 @@ namespace RetroCore.CPU.ND500
 
                 throw new CPUException(
                     trapCondition: trap,
-                    category: category,
+                    category: GetTrapCategory((ulong)trap),
                     description: $"{trapDescription} [P=0x{trapAddress:X8} P1=0x{regs.P1:X8} <- failing instruction]"
                                  + $" [came from (newest first): {history}]",
                     vectorAddress: trapAddress,
@@ -1125,9 +1258,6 @@ namespace RetroCore.CPU.ND500
                     source: $"ND-500 {trap} trap"
                 );
             }
-
-            // Ignorable traps just set the status bit
-            // The trap handler will be called at end of instruction if enabled
         }
 
         /// <summary>
@@ -1205,11 +1335,9 @@ namespace RetroCore.CPU.ND500
             if (++ProcessSwitchTimeoutCounter <= SoloMaxCycles)
                 return;
 
-            // Clear PSD before raising. The region is over as far as the machine is
-            // concerned, and leaving the bit set would make the handler's own first
-            // instruction time out again immediately - and would also suppress the
-            // handler's ignorable traps.
-            regs.ST.PSD = false;
+            // PSD stays on: the entry to the trap handler clears it (ND-500 011736B, ND-5000
+            // 014134B), and the saved status has it, so the region is open again after RETT.
+            // The count starts again, as it does in the machine when the bit has been off.
             ProcessSwitchTimeoutCounter = 0;
 
             RaiseTrap(TrapCondition.DT, trappingPC, 0, "SOLO region exceeded 256 cycles");
@@ -1295,10 +1423,14 @@ namespace RetroCore.CPU.ND500
             // run, not to whichever instruction ran before the park.
             _currentInstructionAddress = regs.PC;
 
+            // P1 NAMES THE SAME INSTRUCTION, for a trap that is reported from here.
+            regs.P1 = regs.PC;
+
             StopMode stopModeBefore = StopMode;
+            uint programCounterBefore = regs.PC;
             CheckPendingTraps(regs.PC);
 
-            return InstructionAborted || StopMode != stopModeBefore;
+            return InstructionAborted || (StopMode != stopModeBefore && regs.PC == programCounterBefore);
         }
 
         /// <summary>
@@ -1343,31 +1475,28 @@ namespace RetroCore.CPU.ND500
             //
             // Mirrors nd500x check_pending_traps (commit f5f900e).
             // Find pending ignorable traps that are enabled
-            ulong pendingTraps = statusIgnorable & IgnorableTrapEnableMask();
-
+            // The group handled after the instruction goes first, and in it the highest number (ND-500 011052B, 011246B to 011266B). The others,
+            // BPT, DR, STO and STU, are taken before the next instruction starts: TakePendingBeforeTrap.
+            ulong pendingTraps = statusIgnorable & ~BeforeIgnorableMask & IgnorableTrapEnableMask();
             if (pendingTraps != 0)
             {
-                // Handle traps by priority (highest bit number first)
-                // Chapter 6 specifies: highest numbered trap has priority
-                for (int bit = 63; bit >= 0; bit--)
-                {
-                    ulong trapBit = 1ul << bit;
-                    if ((pendingTraps & trapBit) != 0)
-                    {
-                        // An MTE-delegated trap is handled by the MOTHER domain, so switch
-                        // there BEFORE the handler vector is read: THA points into the
-                        // kernel u-area (segment 29), which a user domain has no data
-                        // capability for. Without the switch, dispatching PRT from user
-                        // domain 3 failed with "No data capability ... vaddr=0xE80007B0"
-                        // and then "No trap handler at THA[29]".
-                        SwitchToTrapHandlerDomain(trapBit);
-
-                        // Pass the correct trapping PC (before instruction advanced it)
-                        InvokeTrapHandler(trapBit, trappingPC);
-                        break; // Only handle one trap at a time
-                    }
-                }
+                // Only one trap at a time: the others stay on in the status, and trap when the handler returns
+                regs.P1 = trappingPC;
+                DeliverIgnorableTrap(HighestTrap(pendingTraps), trappingPC, 0, "at the end of the instruction");
             }
+        }
+
+        /// <summary>
+        /// What came of an attempt to enter a trap handler.
+        /// </summary>
+        private enum HandlerEntry
+        {
+            /// <summary>P is at the ENTT of the handler.</summary>
+            Entered,
+            /// <summary>The handler table has a zero, or the handler does not begin with ENTT.</summary>
+            Missing,
+            /// <summary>The page of the handler is not in memory. That is reported, and the trap comes again.</summary>
+            Faulted
         }
 
         /// <summary>
@@ -1388,7 +1517,10 @@ namespace RetroCore.CPU.ND500
         /// </summary>
         /// <param name="trapBit">The trap bit that triggered</param>
         /// <param name="trappingP">Address of instruction that caused trap</param>
-        private void InvokeTrapHandler(ulong trapBit, uint trappingP)
+        /// <returns>
+        /// Whether the handler was entered.
+        /// </returns>
+        private HandlerEntry InvokeTrapHandler(ulong trapBit, uint trappingP)
         {
             // STEP 1: Calculate trap number (bit position)
             int trapNumber = 0;
@@ -1418,33 +1550,12 @@ namespace RetroCore.CPU.ND500
                 _vectorFetchTrapNumber = -1;
             }
 
-            // STEP 3: Check if handler is defined in current domain
-            // Reference: C implementation cpu.c lines 321-329:
-            //   if (handlerAddr == 0) {
-            //       // Clear trap bit since we can't handle it
-            //       if (trapBit & 0xFFFFFFFF) cpu->ST1 &= ~(uint32_t)(trapBit & 0xFFFFFFFF);
-            //       if (trapBit >> 32) cpu->ST2 &= ~(uint32_t)(trapBit >> 32);
-            //       return;  // Just return, don't crash!
-            //   }
+            // STEP 3: Check if handler is defined in current domain. A zero is trap handler missing, and the
+            // program does not go on (ND-05.009.4 6.5.3.2; ND-500 011633B, 011162B): the caller reports it.
+            // This used to clear the trap bit and let the program go on, as nd500x did before 12d5a3b.
             if (handlerAddress == 0)
             {
-                // No handler defined - clear trap bit and return (like C does)
-                // This is the CORRECT behavior per C implementation
-                if (Logger.IsLogEnabled(Logger.LogLevel.CPU))
-                {
-                    Logger.Log($"[ND-500] No trap handler at THA[{trapNumber}] (THA=0x{regs.THA:X8}) - clearing trap bit and continuing",
-                        Logger.LogLevel.CPU);
-                }
-
-                // Clear trap bit since we can't handle it
-                if ((trapBit & 0xFFFFFFFF) != 0)
-                    regs.ST.ST1 &= ~(uint)(trapBit & 0xFFFFFFFF);
-                if ((trapBit >> 32) != 0)
-                    regs.ST.ST2 &= ~(uint)(trapBit >> 32);
-
-                // Just return - don't propagate, don't raise THM
-                // The C code silently ignores traps with no handler
-                return;
+                return HandlerEntry.Missing;
             }
 
             // STEP 3.5: Verify ENTT instruction at handler address (opcode 0xBC)
@@ -1510,7 +1621,7 @@ namespace RetroCore.CPU.ND500
                     Logger.Log($"[ND-500] Trap {trapNumber} handler 0x{handlerAddress:X8}: its fetch faulted - reported as a page fault, resume P 0x{resumeP:X8}, trap bit kept",
                         Logger.LogLevel.CPU);
                 }
-                return;
+                return HandlerEntry.Faulted;
             }
             if (firstByte != 0xBC)
             {
@@ -1520,12 +1631,8 @@ namespace RetroCore.CPU.ND500
                     Logger.Log($"[ND-500] No ENTT instruction at trap handler 0x{handlerAddress:X8} (found 0x{firstByte:X2}, expected 0xBC)",
                         Logger.LogLevel.CPU);
                 }
-                // Clear trap bit and return - handler is invalid
-                if ((trapBit & 0xFFFFFFFF) != 0)
-                    regs.ST.ST1 &= ~(uint)(trapBit & 0xFFFFFFFF);
-                if ((trapBit >> 32) != 0)
-                    regs.ST.ST2 &= ~(uint)(trapBit >> 32);
-                return;
+                // A handler that does not begin with ENTT is trap handler missing too (6.5.3.2).
+                return HandlerEntry.Missing;
             }
 
             if (Logger.IsLogEnabled(Logger.LogLevel.CPU))
@@ -1574,6 +1681,12 @@ namespace RetroCore.CPU.ND500
 
             // STEP 6: Mark inside trap handler (MUST be set before ENTT checks it)
             pcb.InsideTrapHandler = true;
+            WriteDomainInsideTrapHandler(true);
+
+            // The domain that trapped, for the frame: the executing one is the handling one now.
+            pcb.TrappedDomain = (byte)(_handlingDomainChanged ? _domainBeforeTrap : regs.CED);
+            pcb.TrapAlternativeDomain = (byte)(_handlingDomainChanged ? _alternativeDomainBeforeTrap : regs.CAD);
+            _handlingDomainChanged = false;
 
             // STEP 7: Clear OTE to prevent recursive traps during handler execution
             regs.OTE1 = 0;
@@ -1585,9 +1698,14 @@ namespace RetroCore.CPU.ND500
             // - Set up L, B, TOS for handler
             regs.PC = handlerAddress;
 
+            // An instruction that was stopped stays stopped, also when the trap came while its operands were worked out: the step must not go on
+            // and add the length of that instruction to the address of the handler. The next step starts with the flag off.
+            InstructionAborted = abortedOnEntry;
+
             // NOTE: The trap bit is NOT cleared here
             // It will be cleared by RETT instruction when handler completes
             // This allows handler to examine trap bits to determine cause
+            return HandlerEntry.Entered;
         }
 
         /// <summary>
@@ -1906,11 +2024,8 @@ namespace RetroCore.CPU.ND500
                     Logger.Log($"[ND-500] No ENTT instruction at trap handler 0x{handlerAddress:X8} (found 0x{firstByte:X2}, expected 0xBC)",
                         Logger.LogLevel.CPU);
                 }
-                // Clear trap bit and return - handler is invalid
-                if ((trapBit & 0xFFFFFFFF) != 0)
-                    regs.ST.ST1 &= ~(uint)(trapBit & 0xFFFFFFFF);
-                if ((trapBit >> 32) != 0)
-                    regs.ST.ST2 &= ~(uint)(trapBit >> 32);
+                // ND-05.009.4, trap 37: "The location pointed to by the trap handler vector does not contain an ENTT instruction".
+                FatalTrapError(context, "No ENTT at the handler address in the mother domain");
                 return;
             }
 
@@ -1999,6 +2114,8 @@ namespace RetroCore.CPU.ND500
             public uint FrameBase;      // key: trap frame address (THA+256) ENTT built
             public uint ReturnAddress;
             public uint Anchor;         // the CALL this interlock belongs to
+            public uint Domain;         // the domain it ran in
+            public uint OldL;           // L before it
             public uint ArgCount;
             public uint[] ArgAddresses;
         }
@@ -2029,6 +2146,8 @@ namespace RetroCore.CPU.ND500
             _trapSeq[slot].FrameBase = frameBase;
             _trapSeq[slot].ReturnAddress = PendingCallReturnAddress;
             _trapSeq[slot].Anchor = PendingCallAnchor;
+            _trapSeq[slot].Domain = PendingCallDomain;
+            _trapSeq[slot].OldL = PendingCallOldL;
             uint n = PendingCallArgCount;
             if (n > TrapSeqMaxArg) n = TrapSeqMaxArg;
             _trapSeq[slot].ArgCount = n;
@@ -2076,6 +2195,8 @@ namespace RetroCore.CPU.ND500
                 PendingCallReturnAddress = _trapSeq[slot].ReturnAddress;
                 // AFTER the return address, never before: its setter zeroes the anchor.
                 PendingCallAnchor = _trapSeq[slot].Anchor;
+                PendingCallDomain = _trapSeq[slot].Domain;
+                PendingCallOldL = _trapSeq[slot].OldL;
                 PendingCallArgCount = _trapSeq[slot].ArgCount;
                 for (uint i = 0; i < _trapSeq[slot].ArgCount; i++)
                 {

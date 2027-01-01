@@ -56,7 +56,7 @@ namespace RetroCore.CPU.ND500
         ///
         /// Trap conditions:
         ///   - Addressing traps if element address or TOS register is invalid
-        ///   - Invalid operation if log_size > MAXL
+        ///   - None for a log size above MAXL: MAXL is not read, see FreeHeapBlock
         ///   - Privilege violation if executed in user mode (supervisor privilege required)
         ///
         /// Data status bits:
@@ -119,28 +119,19 @@ namespace RetroCore.CPU.ND500
             // Example: logSize=6 → elementSize=64 words = 256 bytes
             uint elementSize = (uint)(1 << logSize);
 
-            // Validate element address is not null
-            // A null address indicates a programming error (trying to free unallocated block)
-            if (elementAddress == 0)
+            // Neither the address nor the log size is tested (manual 15.14: addressing traps only; ND-500 000457B, 002566B-002570B,
+            // 002643B-002650B; ND-5000 001000B, 004403B-004405B). A page fault on an operand: nothing is released.
+            if (cpu.InstructionAborted)
             {
-                // DEBUG: Logger.Log($"ND-500: FREEB called with null element address at PC={regs.PC:X8}", Logger.LogLevel.Machine);
-                return;  // Silently ignore null frees (defensive programming)
+                return;
             }
 
             // Free block back to heap using shared buddy system deallocation helper
             // This will:
-            // 1. Validate log_size against MAXL (maximum heap block size)
-            // 2. Read current head of FLOG[logSize]
-            // 3. Write old head address to first word of freed block (block.next = old_head)
-            // 4. Update FLOG[logSize] to point to freed block (making it new head)
-            // Returns false if validation fails (log_size > MAXL)
-            if (!FreeHeapBlock(elementAddress, logSize))
-            {
-                // FreeHeapBlock failed validation - log_size exceeds MAXL
-                // DEBUG: Logger.Log($"ND-500: FREEB failed to free block at 0x{elementAddress:X8} at PC={regs.PC:X8}", Logger.LogLevel.Machine);
-                cpu.TrapInvalidOperation(regs.PC, $"FREEB: invalid log size {logSize} for block at 0x{elementAddress:X8}");
-                return;
-            }
+            // 1. Read current head of FLOG[logSize]
+            // 2. Write old head address to first word of freed block (block.next = old_head)
+            // 3. Update FLOG[logSize] to point to freed block (making it new head)
+            FreeHeapBlock(elementAddress, logSize);
 
             // DEBUG: Logger.Log($"ND-500: FREEB freed block at 0x{elementAddress:X8}, log size={logSize} (2^{logSize}={elementSize} words) at PC={regs.PC:X8}", Logger.LogLevel.Machine);
 

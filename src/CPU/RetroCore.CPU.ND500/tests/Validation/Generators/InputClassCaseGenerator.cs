@@ -47,6 +47,7 @@ namespace RetroCore.CPU.ND500.Tests.Validation.Generators
         internal const uint BO = 1u << 15;
         internal const uint IOV = 1u << 16;
         internal const uint BT = 1u << 18;
+        internal const uint AddressTrapWrite = 1u << 23;
         internal const uint DR = 1u << 25;
         internal const uint IX = 1u << 26;
         internal const uint STO = 1u << 27;
@@ -138,6 +139,11 @@ namespace RetroCore.CPU.ND500.Tests.Validation.Generators
             public RegisterSet Before = new RegisterSet().Set("i1", 0x11223344).Set("i2", 0x22334455).Set("i3", 0x33445566).Set("i4", 0x44556677);
 
             /// <summary>
+            /// B before the instruction.
+            /// </summary>
+            public long BaseRegister = Base;
+
+            /// <summary>
             /// The registers that change.
             /// </summary>
             public RegisterSet Changed = new RegisterSet();
@@ -187,6 +193,16 @@ namespace RetroCore.CPU.ND500.Tests.Validation.Generators
             /// </summary>
             public long Next = -1;
 
+            /// <summary>
+            /// The number of a trap from 31 on that stops the instruction, or 0. P stays at the instruction and nothing changes.
+            /// </summary>
+            public int Fatal;
+
+            /// <summary>
+            /// True when the instruction has saved its status before the trap of <see cref="Fatal"/>.
+            /// </summary>
+            public bool StatusSaved;
+
             public Row Memory(long address, ulong bits, int bytes)
             {
                 int[] split = FloatConstCaseGenerator.Be(bits, bytes);
@@ -223,7 +239,10 @@ namespace RetroCore.CPU.ND500.Tests.Validation.Generators
             AddJumpOnStatusCases(cases);
             AddChainCases(cases);
             AddReturnCases(cases);
+            AddHeapReturnCases(cases);
+            AddHeapReleaseCases(cases);
             AddTrapEnableCases(cases);
+            AddRegisterBlockCases(cases);
             AddLoopCases(cases);
             AddPowerCases(cases);
             AddFloatSumCases(cases);
@@ -244,7 +263,11 @@ namespace RetroCore.CPU.ND500.Tests.Validation.Generators
             AddTranslatedMoveCases(cases);
             AddBothEndCases(cases);
             AddLocateOutsideCases(cases);
+            AddStringInsideCases(cases);
             AddCalculateIndexCases(cases);
+            AddDescriptorCases(cases);
+            AddPostIndexCases(cases);
+            AddIllegalOperandCases(cases);
             return cases;
         }
 
@@ -268,14 +291,14 @@ namespace RetroCore.CPU.ND500.Tests.Validation.Generators
 
         private static JObject ToJson(Row row, string name, uint status)
         {
-            RegisterSet before = row.Before.Copy().Set("pc", FloatConstCaseGenerator.PC0).Set("b", Base).Set("st", status);
+            RegisterSet before = row.Before.Copy().Set("pc", FloatConstCaseGenerator.PC0).Set("b", row.BaseRegister).Set("st", status);
             RegisterSet after = before.Copy();
             for (int i = 0; i < row.Changed.Count; i++)
             {
                 after.Set(row.Changed.NameAt(i), row.Changed.ValueAt(i));
             }
-            after.Set("pc", row.Next >= 0 ? row.Next : FloatConstCaseGenerator.PC0 + row.Bytes.Length);
-            after.Set("st", row.On | (status & ~row.Decided));
+            after.Set("pc", row.Fatal != 0 ? FloatConstCaseGenerator.PC0 : row.Next >= 0 ? row.Next : FloatConstCaseGenerator.PC0 + row.Bytes.Length);
+            after.Set("st", row.Fatal != 0 && !row.StatusSaved ? status : row.On | (status & ~row.Decided));
 
             var ram = new JArray();
             var ramAfter = new JArray();
@@ -309,6 +332,11 @@ namespace RetroCore.CPU.ND500.Tests.Validation.Generators
             {
                 json["expectedTrap"] = TrapName(trap);
                 json["expectedTrapBits"] = trap;
+            }
+            if (row.Fatal != 0)
+            {
+                json["expectedTrap"] = row.Fatal == IndexScalingTrap ? "IndexScalingError" : row.Fatal == IllegalInstructionTrap ? "IllegalInstructionCode" : "IllegalOperandSpecifier";
+                json["expectedTrapBits"] = 1ul << row.Fatal;
             }
             if (row.Open != 0)
             {

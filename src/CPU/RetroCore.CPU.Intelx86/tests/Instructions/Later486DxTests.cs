@@ -20,8 +20,8 @@ namespace RetroCore.CPU.Intelx86.Tests.Instructions
     /// 241696-002, November 1993, sections 5.4 and 5.4.1 (pages 2-755 and 2-756 of the data
     /// book "Intel Microprocessors Volume 2", 1994).</para>
     /// <para>The stepping digit of the signature (the 5 in 0415h) is NOT from Intel; the
-    /// addendum says "Please contact Intel for stepping ID details". CR4 is not from an Intel
-    /// document either: it follows the DOSBox-X and MAME sources (see
+    /// addendum says "Please contact Intel for stepping ID details". What CR4 does on this part
+    /// is in no Intel document found (see
     /// <c>Instructions.OpMovCrFromReg_0F22</c>). Both are in BUGS.md.</para>
     /// <para>The early 486 (<see cref="CpuLevel.Intel80486"/>) has none of this:
     /// <see cref="Early486Tests"/>.</para>
@@ -181,8 +181,8 @@ namespace RetroCore.CPU.Intelx86.Tests.Instructions
         [Test]
         public void MovToAndFromCr4_KeepsTheValueWritten()
         {
-            // 0F 22 E0 = MOV CR4,EAX; 0F 20 E3 = MOV EBX,CR4. As DOSBox-X and MAME: a plain
-            // register, every bit kept.
+            // 0F 22 E0 = MOV CR4,EAX; 0F 20 E3 = MOV EBX,CR4. CR4 is a plain register
+            // on this part, every bit kept (chosen, no Intel document found).
             var (cpu, _) = Make(0x0F, 0x22, 0xE0, 0x0F, 0x20, 0xE3);
             cpu.Registers.EAX = 0x00000013u;
             cpu.Registers.EBX = 0xFFFFFFFFu;
@@ -201,7 +201,8 @@ namespace RetroCore.CPU.Intelx86.Tests.Instructions
         [TestCase((byte)0x20, (byte)0xF8, "MOV EAX,CR7")]
         public void MovWithCr1OrCr5ToCr7_IsStillAnInvalidInstruction(byte opcode, byte modRm, string what)
         {
-            // DOSBox-X: "if ((cr==1) || (cr>4)) return CPU_PrepareException(EXCEPTION_UD,0)".
+            // Intel's data book for the family (241731-002, section 4.2.3.1) has CR0, CR2, CR3 and CR4
+            // and calls CR1 reserved. #UD for the others is our reading (OpMovCrFromReg_0F22).
             var (cpu, bus) = Make(0x0F, opcode, modRm);
             SystemInstructionsOutsideProtectedModeTests.SeedRealModeInvalidOpcodeVector(bus);
 

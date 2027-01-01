@@ -29,10 +29,9 @@ namespace RetroCore.Abstractions.Chips
     /// <para>
     /// The paged mapper consults this hook when resolving a base-RAM access that no
     /// page-relocation region already claimed (page 0 / page 1 carry their own bank
-    /// via the block pointers). Reference for the exact semantics: VICE
-    /// <c>c128mmu.c</c> <c>mmu_set_ram_bank</c> (<c>ram_bank = mem_ram + (bank&lt;&lt;16)</c>)
-    /// and <c>c128mem.c</c> <c>READ_TOP_SHARED</c> / <c>READ_BOTTOM_SHARED</c>
-    /// (common-RAM windows). Cited behaviourally, never copied.
+    /// via the block pointers). The exact rules are in the C128 Programmer's Reference
+    /// Guide: RAM bank in bits 6-7 of the configuration register (pages 461-462), common
+    /// RAM at the top or the bottom, taken from bank 0 (pages 467-469).
     /// </para>
     /// </remarks>
     public interface IRamBankController

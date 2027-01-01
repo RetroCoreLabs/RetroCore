@@ -538,21 +538,13 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
         }
 
         /// <summary>
-        /// KNOWN FUNCTIONAL-CPU DISCREPANCY (adjudicated 2026-08-11, milestone 8;
-        /// also gated in the golden-vector sweep - CALL_ret/CALL_retk at exactly
-        /// 1 diverge each): RET with PREVB == 0 and the STU trap DISABLED
-        /// (TE bit 34B clear). The functional Ret.cs ABORTS the return
-        /// (TrapStackUnderflow -&gt; ST bit 34B, PC advances past the RET). The
-        /// REAL microcode's carved arm (002543B true -&gt; 002554B -&gt;
-        /// 012615B-012622B: domain regs equal, TE bit clear -&gt; S1 |= bit 34B,
-        /// POPRET -&gt; 002555B-002557B) sets the SAME status bit but then
-        /// COMPLETES the return: B := PREVB (0), L := RETA, execution resumes AT
-        /// RETA. Microcode is the authority; this probe asserts the divergence
-        /// and goes red the day the functional CPU is aligned - then flip the
-        /// sweep gate and this test.
+        /// RET with PREVB = 0 and the stack underflow trap not enabled (TE bit 34B clear). The microprogram (002543B true to 002554B, then 012615B to
+        /// 012622B: domain registers equal, TE bit clear, so S1 gets bit 34B, POPRET to 002555B to 002557B) sets the status bit and COMPLETES the
+        /// return: B := PREVB (0), L := RETA, and the program goes on AT RETA. The ordinary processor used to give the return up there; both do the
+        /// same now. The recorded cases of CALL_ret and CALL_retk were made before that repair.
         /// </summary>
         [Test]
-        public void Ret_UnderflowDisabled_KnownFunctionalCpuDiscrepancy_Probe()
+        public void Ret_UnderflowDisabled_CompletesTheReturn()
         {
             // B = 0x4000 with a zeroed frame: PREVB = RETA = 0.
             OracleState seed = new OracleState { B = 0x4000 };
@@ -562,9 +554,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
                 new OracleRunner.MemCell(0x4004, 4, 0),
             };
             OracleRunner.Result r = OracleRunner.RunBoth(new byte[] { 0x80 }, seed, frame, null);
-            Assert.That(r.Outcome, Is.EqualTo(OracleRunner.Outcome.Diverge),
-                "expected the adjudicated underflow divergence - if this MATCHES, the functional CPU was aligned: retire this probe and the sweep gate");
-            Assert.That(r.Diff, Does.Contain("P="), $"the divergence must be the resume point: {r.Diff}");
+            Assert.That(r.Outcome, Is.EqualTo(OracleRunner.Outcome.Match), r.Diff);
             // The microword side's own semantics, pinned hard: return COMPLETED.
             Assert.That(r.Micro!.P, Is.EqualTo(0u), "microcode resumes AT RETA (0)");
             Assert.That(r.Micro.B, Is.EqualTo(0u), "B := PREVB (0)");

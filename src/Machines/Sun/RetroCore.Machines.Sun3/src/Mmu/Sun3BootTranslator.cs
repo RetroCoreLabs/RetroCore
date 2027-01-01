@@ -257,15 +257,16 @@ namespace RetroCore.Machines.Sun3.Mmu
             if (space != (int)Sun3MemorySpace.OBMEM || physicalAddr >= _promBase)
                 return;
 
-            if (kind == AccessKind.Read)
-            {
-                if (_memErr.ParityCheckArmed)
-                    _memErr.TriggerParityError(virtualAddr, physicalAddr);
-            }
-            else if (kind == AccessKind.Write)
+            if (kind == AccessKind.Write)
             {
                 if (_memErr.ParityTestArmed)
-                    _memErr.NotifyObmemRamWrite();
+                    _memErr.NotifyObmemRamWrite(physicalAddr);
+            }
+            else if (_memErr.ParityCheckArmed)
+            {
+                // The address register holds the context in bits 30-28 and the address in bits 27-0
+                // (Sun-3 Architecture Manual 2.0, section 5.5). Instruction fetches are memory reads too.
+                _memErr.TriggerParityError((uint)_mmu.Context << 28 | (virtualAddr & 0x0FFF_FFFFu), physicalAddr);
             }
         }
 

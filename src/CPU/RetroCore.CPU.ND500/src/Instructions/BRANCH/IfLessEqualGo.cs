@@ -56,6 +56,7 @@ namespace RetroCore.CPU.ND500
 
                 // Update program counter (relative to instruction START address)
                 regs.P = (uint)((long)fi.StartAddress + displacement);
+                cpu.NoteJump();
             }
         }
     }

@@ -55,9 +55,9 @@ namespace RetroCore.CPU.Intelx86.Instructions
         /// Real mode, V86 and 16-bit protected code always take the 16-bit
         /// arm (EIP's high half is already zero there, so this is the
         /// 8086/286 wrap the SingleStep corpus locks); flat 32-bit code takes
-        /// the 32-bit arm and may cross a 64 KB boundary. dosbox-x keeps the
-        /// same split: <c>JumpCond16_*</c> adds to <c>reg_ip</c>,
-        /// <c>JumpCond32_*</c> to <c>reg_eip</c> (core_normal/support.h).
+        /// the 32-bit arm and may cross a 64 KB boundary. 80386 Programmer's
+        /// Reference Manual (1986), Jcc and JMP, Operation: "EIP := EIP +
+        /// SignExtend(rel8/16/32); IF OperandSize = 16 THEN EIP := EIP AND 0000FFFFH".
         /// The displacement is already sign-extended by the caller.
         /// </summary>
         /// <param name="cpu">CPU state whose EIP is redirected.</param>
@@ -397,7 +397,8 @@ namespace RetroCore.CPU.Intelx86.Instructions
         /// CS RPL is forced to the (unchanged) CPL. On a violation the matching
         /// fault is raised and <c>false</c> is returned so the caller aborts
         /// BEFORE any stack push. Real mode passes the selector through verbatim.
-        /// dosbox-x reference: CPU_JMP / CPU_CALL (cpu.cpp:1804-2002).
+        /// i486 Programmer's Reference Manual (1992), JMP, CONFORMING-CODE-SEGMENT and
+        /// NONCONFORMING-CODE-SEGMENT, page 26-184.
         /// </summary>
         /// <param name="cpu">CPU state.</param>
         /// <param name="seg">The target code selector.</param>
@@ -455,7 +456,8 @@ namespace RetroCore.CPU.Intelx86.Instructions
         /// frame (ESP, SS, ES, DS, FS, GS as dwords), sets VM, loads all six
         /// segment registers real-mode-style (base = selector &lt;&lt; 4), pins the
         /// effective CPL to 3, and restores the V86 EFLAGS. The linear address is
-        /// still paged. dosbox-x reference: cpu.cpp:1599-1635.
+        /// still paged. i486 Programmer's Reference Manual (1992), IRET, STACK-RETURN-TO-V86,
+        /// page 26-174, and section 23.3.
         /// </summary>
         /// <param name="cpu">CPU state.</param>
         /// <param name="newEip">The V86 entry offset (low 16 bits used as IP).</param>
@@ -472,10 +474,12 @@ namespace RetroCore.CPU.Intelx86.Instructions
             ushort newGs = (ushort)PopDword(ref cpu);
 
             // Set VM before the segment loads so SegmentLoader installs the
-            // real-mode-style bases. SetFlagsMasked also restores VM from
-            // newFlags (mask includes F_VM), plus IOPL/NT/the arithmetic flags.
+            // real-mode-style bases. The whole image is loaded, VM included: this IRETD runs at
+            // privilege level 0, "EFLAGS := SS:[ESP + 8]; (* Sets VM in interrupted routine *)"
+            // (i486 PRM 1992, IRET, page 26-174).
             cpu.Vm = true;
-            FlagCompute.SetFlagsMasked(ref cpu, newFlags, FlagCompute.FMASK_ALL | FlagCompute.F_VM);
+            FlagCompute.SetFlagsMasked(ref cpu, newFlags,
+                FlagCompute.ChangeableFlags(in cpu, 0, dword: true) | FlagCompute.F_VM);
 
             cpu.EIP = newEip & 0xFFFFu;
             MemoryAccess.DropFetchBlock(ref cpu);
@@ -571,7 +575,7 @@ namespace RetroCore.CPU.Intelx86.Instructions
         /// is unwound by additionally popping the caller's SS:SP from the same
         /// frame and switching to it. The imm16 release adjusts the destination
         /// (outer) stack on an outer return, or the current stack on a same-level
-        /// return. dosbox-x reference: CPU_RET (cpu.cpp:2244-2421).
+        /// return. i486 Programmer's Reference Manual (1992), RET, OUTER-PRIVILEGE-LEVEL.
         /// </summary>
         /// <param name="cpu">CPU state.</param>
         /// <param name="adj">imm16 stack-release byte count (0 for plain RETF).</param>
@@ -794,7 +798,8 @@ namespace RetroCore.CPU.Intelx86.Instructions
             // Phase 6 (mode-handling fix): IRET inside virtual-8086 mode is
             // IOPL-sensitive — at IOPL < 3 it raises #GP so the monitor can
             // virtualize the return; at IOPL == 3 it runs below as a normal
-            // (16-bit) IRET that cannot alter IOPL/VM. dosbox-x: cpu.cpp:1556.
+            // IRET that cannot alter IOPL/VM: the level is 3 in virtual-8086 mode, and both
+            // change at level 0 only (i486 PRM 1992, IRET, pages 26-176 and 26-177; section 23.4).
             if (cpu.Vm && cpu.Iopl < 3)
             {
                 // A fault: the saved CS:EIP names the IRET (V86TrapRestartTests).
@@ -830,7 +835,9 @@ namespace RetroCore.CPU.Intelx86.Instructions
             // Phase 6 (mode-handling fix): return INTO virtual-8086 mode — a
             // 32-bit IRET executed at CPL 0 whose popped EFLAGS has VM = 1. Pops
             // the extended V86 frame (ESP, SS, ES, DS, FS, GS) and switches the
-            // CPU to V86. dosbox-x: CPU_IRET return-to-v86 (cpu.cpp:1599-1635).
+            // CPU to V86. "The CPL at the time the IRET instruction is executed must be 0,
+            // otherwise the processor does not change the state of the VM flag" (i486 PRM 1992,
+            // section 23.3, page 23-5).
             if (iret32 && pe && !cpu.Vm && CurrentCpl(ref cpu) == 0
                 && (newFlags & FlagCompute.F_VM) != 0)
             {
@@ -881,47 +888,11 @@ namespace RetroCore.CPU.Intelx86.Instructions
                 ClearSegmentsInvalidForOuterLevel(ref cpu, newRpl);
             }
 
-            // FLAGS restore — Phase 1 mask ladder (dosbox CPU_IRET
-            // cpu.cpp:1700-1753). The privilege level that EXECUTED the IRET
-            // (oldCpl) decides which bits may change:
-            //  - CPL 0 may restore everything (FMASK_ALL incl. IOPL + NT);
-            //  - CPL > 0 may restore the normal flags + NT but NOT IOPL;
-            //  - IOPL < CPL freezes IF too.
-            // Real mode (CPL effectively 0) restores all low-16 bits.
-            int effCpl = pe ? oldCpl : 0;
-            uint flagMask = effCpl != 0
-                ? (FlagCompute.FMASK_NORMAL | FlagCompute.F_NT)
-                : FlagCompute.FMASK_ALL;
-            if (pe && cpu.Iopl < effCpl)
-            {
-                flagMask &= ~(uint)FlagCompute.F_IF;
-            }
-            // Phase 6: an IRET executed WITHIN virtual-8086 mode (reached here
-            // only at IOPL == 3 — IOPL < 3 trapped to the monitor above) must not
-            // let the V86 task change IOPL or VM, so restore only the normal
-            // flags. dosbox-x in-V86 IRET mask FMASK_NORMAL|NT (cpu.cpp:1560,1572).
-            if (cpu.Vm)
-            {
-                flagMask = FlagCompute.FMASK_NORMAL | FlagCompute.F_NT;
-            }
-            else if (iret32)
-            {
-                // IRETD may restore the ID flag (80386+) and AC (80486+).
-                // The ID flag (bit 21) can only be changed on a processor with CPUID, and neither
-                // the 80386 nor the early i486 has one: programs flip ID to find out whether
-                // CPUID exists, then run it. Until 2026-11-10 ID was writable from the 80386 on
-                // (Early486Tests).
-                if (cpu.Level >= (byte)CpuLevel.Intel80486) flagMask |= FlagCompute.F_AC;
-                // The later 486 DX has CPUID, and with it a writable ID flag: "Support of this
-                // instruction is indicated by the presence of a user-modifiable bit in position
-                // EFLAGS.21, referred to as the EFLAGS.ID bit" (SL Enhanced Intel486 data sheet
-                // addendum, 241696-002, November 1993, section 5.4.1, page 2-755).
-                if (cpu.Level >= (byte)CpuLevel.Intel80486DX) flagMask |= FlagCompute.F_ID;
-            }
-            if (!iret32)
-            {
-                flagMask &= 0xFFFFu;
-            }
+            // The same rule as POPF: "The IOPL field of the EFLAGS register is restored only if the
+            // CPL is 0. The IF flag is changed only if CPL <= IOPL" (i486 PRM 1992, section 9.7.1.2).
+            // The level that counts is the one IRET ran at; CS may already hold the outer one.
+            uint flagMask = FlagCompute.ChangeableFlags(in cpu, oldCpl, iret32);
+
             FlagCompute.SetFlagsMasked(ref cpu, newFlags, flagMask);
 
             // Phase C-8 (2026-05-18) — IRET unwinds one level of fault

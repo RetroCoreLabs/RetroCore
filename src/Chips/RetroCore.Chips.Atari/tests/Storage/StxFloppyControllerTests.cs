@@ -23,6 +23,7 @@ namespace RetroCore.Chips.Atari.Tests.Storage
     public class StxFloppyControllerTests
     {
         private const int RegStatus = 0;
+        private const int RegTrack = 1;
         private const int RegSector = 2;
         private const int RegData = 3;
         private const byte CmdRestore = 0x08;
@@ -112,6 +113,130 @@ namespace RetroCore.Chips.Atari.Tests.Storage
             byte status = fdc.ReadPort(RegStatus);
             Assert.That(status & 0x04, Is.EqualTo(0x04), "TRACK_00 (bit 2) set after restore");
             Assert.That(status & 0x10, Is.EqualTo(0), "no seek error");
+        }
+
+        // Western Digital, Storage Management Products Handbook 1986, pages 1-7 and 1-8. Read Address gives the
+        // track the head really is on: every track of the test disk has its own number in the ID field.
+
+        [Test]
+        public void StepIn_And_StepOut_MoveTheHead()
+        {
+            StxFloppyController fdc = WithTracks(0, 1, 2, 3);
+            Command(fdc, 0x50);
+            Command(fdc, 0x50);
+            Assert.That(TrackUnderTheHead(fdc), Is.EqualTo(2), "two steps in");
+            Command(fdc, 0x70);
+            Assert.That(TrackUnderTheHead(fdc), Is.EqualTo(1), "one step out");
+        }
+
+        [TestCase(0x50, 1)]
+        [TestCase(0x40, 0)]
+        public void Step_CountsOnlyWithTheUpdateBit(byte command, int trackRegister)
+        {
+            StxFloppyController fdc = WithTracks(0, 1);
+            Command(fdc, command);
+            Assert.That(fdc.PeekPort(RegTrack), Is.EqualTo(trackRegister));
+            Assert.That(TrackUnderTheHead(fdc), Is.EqualTo(1), "the head moves with and without the bit");
+        }
+
+        [Test]
+        public void PlainStep_GoesTheWayOfTheLastOne()
+        {
+            StxFloppyController fdc = WithTracks(0, 1, 2, 3);
+            Command(fdc, 0x50);
+            Command(fdc, 0x30);
+            Command(fdc, 0x30);
+            Assert.That(TrackUnderTheHead(fdc), Is.EqualTo(3));
+            Command(fdc, 0x70);
+            Command(fdc, 0x30);
+            Assert.That(TrackUnderTheHead(fdc), Is.EqualTo(1));
+        }
+
+        [Test]
+        public void StepOut_AtTrack0_StaysAndClearsTheTrackRegister()
+        {
+            StxFloppyController fdc = WithTracks(0, 1);
+            fdc.WritePort(RegTrack, 7);
+            byte status = Command(fdc, 0x60);
+            Assert.That(status & 0x04, Is.EqualTo(0x04), "TRACK_00");
+            Assert.That(fdc.PeekPort(RegTrack), Is.EqualTo(0));
+            Assert.That(TrackUnderTheHead(fdc), Is.EqualTo(0));
+        }
+
+        /// <summary>
+        /// The chip steps by the difference of its two registers. Protected disks write another number into
+        /// the track register and seek from there.
+        /// </summary>
+        [Test]
+        public void Seek_MovesByTheDifferenceOfTheRegisters()
+        {
+            StxFloppyController fdc = WithTracks(0, 1, 2, 3, 4);
+            Seek(fdc, 1, 0);
+            fdc.WritePort(RegTrack, 40);
+            Seek(fdc, 43, 0);
+            Assert.That(fdc.PeekPort(RegTrack), Is.EqualTo(43));
+            Assert.That(TrackUnderTheHead(fdc), Is.EqualTo(4));
+        }
+
+        [Test]
+        public void Seek_Verify_ComparesTheTrackNumberOnTheDisk()
+        {
+            StxFloppyController fdc = WithTracks(0, 1, 2, 3, 4);
+            Assert.That(Seek(fdc, 3, 0x04) & 0x10, Is.EqualTo(0), "the right track");
+            fdc.WritePort(RegTrack, 40);
+            Assert.That(Seek(fdc, 41, 0x04) & 0x10, Is.EqualTo(0x10), "track 4 is not 41: seek error");
+            fdc.WritePort(RegTrack, 40);
+            Assert.That(Seek(fdc, 39, 0) & 0x10, Is.EqualTo(0), "without V nothing is compared");
+        }
+
+        [Test]
+        public void Restore_FromAnyTrack()
+        {
+            StxFloppyController fdc = WithTracks(0, 1, 2, 3);
+            Seek(fdc, 3, 0);
+            byte status = Command(fdc, CmdRestore);
+            Assert.That(status & 0x04, Is.EqualTo(0x04), "TRACK_00");
+            Assert.That(fdc.PeekPort(RegTrack), Is.EqualTo(0));
+            Assert.That(TrackUnderTheHead(fdc), Is.EqualTo(0));
+        }
+
+        private static byte Command(StxFloppyController fdc, byte command)
+        {
+            fdc.WritePort(RegStatus, command);
+            return fdc.ReadPort(RegStatus);
+        }
+
+        private static byte Seek(StxFloppyController fdc, byte track, byte flags)
+        {
+            fdc.WritePort(RegData, track);
+            return Command(fdc, (byte)(0x10 | flags));
+        }
+
+        // Read Address writes the track number it finds into the sector register, so that one is put back.
+        private static int TrackUnderTheHead(StxFloppyController fdc)
+        {
+            byte sector = fdc.PeekPort(RegSector);
+            int track = Drain(fdc, 0xC0, 6)[0];
+            fdc.WritePort(RegSector, sector);
+            return track;
+        }
+
+        // A disk with one sector on every track; the ID field has the track's own number.
+        private static StxFloppyController WithTracks(params byte[] numbers)
+        {
+            byte[] file = BuildOneSectorTrack(numbers[0], 1);
+            for (int i = 1; i < numbers.Length; i++)
+            {
+                byte[] next = BuildOneSectorTrack(numbers[i], 1);
+                int end = file.Length;
+                Array.Resize(ref file, end + next.Length - 16);
+                Array.Copy(next, 16, file, end, next.Length - 16);
+            }
+            file[10] = (byte)numbers.Length;
+            StxFloppyController fdc = new StxFloppyController();
+            fdc.InsertDisk(StxDiskImage.Parse(file), writeProtected: true);
+            fdc.Reset();
+            return fdc;
         }
 
         // ── Looking ─────────────────────────────────────────────────────────

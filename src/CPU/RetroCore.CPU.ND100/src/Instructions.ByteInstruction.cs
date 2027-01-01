@@ -137,46 +137,144 @@ namespace RetroCore.CPU.ND100
 
 
         /// <summary>
-        /// BFILL - Byte Fill
+        /// BFILL - Byte fill
         /// Code: 140 130
         /// Format: BFILL
         ///
-        /// This instruction has only one operand. The destination operand is specified in the X, and T registers.
-        /// The right-most byte in the A-reg. (bits 0-7) is filled into the destination field.
+        /// Bits 0-7 of the A register are written to every byte of the destination field, which is given by X and T.
+        /// After execution X and bit 15 of T point to the end of the field (after the last byte), and bits 0-11 of T are zero.
+        /// Bits 12-14 of T are not changed. The instruction always has a skip return.
         ///
-        /// After execution, the X-register and T-register bit 15 point to the end of the field(after the last byte).
-        /// The T-register bits(0-11) equal zero.
+        /// When the last byte of the field is a left byte, the end is the right byte of the same word. The ND-100 sets
+        /// bit 15 of T then. The ND-110 and the ND-120 leave bit 15 zero: they store the last byte before they work out the
+        /// end, and the routine that stores it (BTL) has by then counted the byte count down by one.
         ///
-        /// The instruction will always have a skip return (no error condition)
+        /// A single byte at the start or at the end is put into its word by a read and a write of the word. All words
+        /// between are written whole, from the lowest address up.
         ///
-        /// VERBATIM port of nd100x ndfunc_bfill (src/cpu/cpu_instr.c) — the byte address
-        /// is computed arithmetically as dest + ((i + right) >> 1) with the byte half
-        /// selected by (i + right) &amp; 1 (0 = left/MSB, 1 = right/LSB). The end state is
-        /// T &amp;= 0x7000 with bit 15 = end parity, X = word after the last byte written.
+        /// The instruction can be interrupted after each whole word. X and T then hold what is left of the field, and P
+        /// points to the instruction again. A page fault in the words between comes before X and T are changed for them,
+        /// so the restarted instruction fills them once more. For a single byte that is so on the ND-110 and the ND-120
+        /// only. The ND-100 changes the registers first (002720 and 002731), so after a page fault there the restarted
+        /// instruction starts one word too far on, or has nothing left to do.
+        ///
+        /// ND-06.014 chapter 3.2.1.7 and ND-06.029.1 page 93. Microcode: ND-110 001303 - 001336 (BFILL), 003102 (BFIL3),
+        /// ND-100 002725 - 002760, ND-120 001333.
+        ///
+        /// Affected: (X), (T), (P), the field
         /// </summary>
         void BFILL()
         {
-            ushort right = (ushort)((regs.currentRegisters.T & (1 << 15)) != 0 ? 1 : 0);  /* Start with right byte? (LSB) */
-            CpuND100.PageTable pt = ((regs.currentRegisters.T & (1 << 14)) != 0)          /* Use APT or not? (T bit 14) */
-                ? CpuND100.PageTable.AlternativePageTable
-                : CpuND100.PageTable.StandardPageTable;
-            ushort thebyte = (ushort)(regs.currentRegisters.A & 0xFF);
-            ushort len = (ushort)(regs.currentRegisters.T & 0x0FFF); /* Number of bytes to do */
-            ushort d1 = regs.currentRegisters.X;
+            GeneralRegisters r = regs.currentRegisters;
+            PageTable pageTable = BytePageTable(r.T);
+            ushort fill = (ushort)((r.A & 0xFF) * 0x0101);
+            ushort address = r.X;
+            int count = r.T & BYTE_COUNT;
+            bool registersFirst = IsNd100Microprogram;
+            bool leftByteAtEnd = false;
+            int words = 0;
 
-            int i;
-            for (i = 0; i < len; i++)
+            if (count != 0)
             {
-                ushort addr = (ushort)(d1 + ((i + right) >> 1)); /* Word address of byte to write */
-                cpu.WriteVirtualMemory(addr, thebyte, pt, (((i + right) & 1) != 0) ? WriteMode.LSB : WriteMode.MSB);
+                if ((r.T & BYTE_RIGHT) != 0)
+                {
+                    // The first byte is a right byte
+                    if (registersFirst) r.X++;
+                    StoreRightByte(address, fill, pageTable);
+                    if (!registersFirst) r.X++;
+                    address++;
+                    count--;
+                    r.T = (ushort)((r.T & ~(BYTE_RIGHT | BYTE_COUNT)) | (registersFirst ? count + 1 : count));
+                }
+
+                words = count >> 1;
+                for (int done = 1; done <= words; done++)
+                {
+                    cpu.WriteVirtualMemory(address, fill, pageTable);
+                    address++;
+
+                    if (IsInterruptWaiting())
+                    {
+                        // 001330 (BFILQ)
+                        r.X += (ushort)done;
+                        r.T = (ushort)((r.T & ~BYTE_COUNT) | (count - (done << 1)));
+                        r.P--;
+                        return;
+                    }
+                }
+
+                leftByteAtEnd = (count & 1) != 0;
             }
 
-            regs.currentRegisters.T &= 0x7000;                                  /* Null number of bytes, as per manual, also null bit 15 */
-            regs.currentRegisters.T |= (ushort)(((i + right) & 1) << 15);       /* set bit 15 to point to next free byte */
-            regs.currentRegisters.X = (ushort)(d1 + ((i + right) >> 1));
+            if (leftByteAtEnd && !registersFirst) StoreLeftByte(address, fill, pageTable);
 
-            // Skip return
-            regs.PC++;
+            r.X += (ushort)words;
+            r.T = (ushort)(r.T & ~BYTE_COUNT);
+
+            if (leftByteAtEnd && registersFirst)
+            {
+                r.T |= BYTE_RIGHT;
+                StoreLeftByte(address, fill, pageTable);
+            }
+
+            r.P++;
+        }
+
+        // The second word of a byte descriptor (the D and T registers)
+        private const int BYTE_RIGHT = 1 << 15;         // The operand starts in the right byte
+        private const int BYTE_ALTERNATIVE = 1 << 14;   // The operand is in the alternative page table
+        private const int BYTE_STARTED = 1 << 13;       // T: the lengths are set up, the instruction may have been interrupted
+        private const int BYTE_MARK = 1 << 12;          // T: the instruction is MOVBF. D: the move goes backwards
+        private const int BYTE_COUNT = 0xFFF;           // Field length in bytes (7777 octal)
+
+        /// <summary>
+        /// Page table of a byte operand: bit 14 of the second descriptor word selects the alternative one.
+        /// </summary>
+        /// <param name="descriptor">The D or the T register.</param>
+        /// <returns>The page table that every access to the operand uses.</returns>
+        private static PageTable BytePageTable(ushort descriptor)
+        {
+            return (descriptor & BYTE_ALTERNATIVE) != 0 ? PageTable.AlternativePageTable : PageTable.StandardPageTable;
+        }
+
+        /// <summary>
+        /// True for the processors that run the ND-100 microprogram. The ND-110 and the ND-120 have one of their own each,
+        /// with small differences in these instructions.
+        /// </summary>
+        private bool IsNd100Microprogram => regs.cpuType < CpuType.ND110;
+
+        /// <summary>
+        /// Tells if an interrupt to a higher level is waiting. BFILL, MOVB and MOVBF ask after each word they have written
+        /// (microcode COND,IRQ at 001246).
+        /// </summary>
+        /// <returns>True when the level is to change before the instruction goes on.</returns>
+        private bool IsInterruptWaiting()
+        {
+            return regs.checkit && regs.IONI && regs.PK > regs.PIL;
+        }
+
+        /// <summary>
+        /// Puts a byte in the left half of a word: the word is read, changed and written. Microcode: ND-110 001267 (BTL).
+        /// </summary>
+        /// <param name="address">The address of the word.</param>
+        /// <param name="value">The byte, in bits 8-15.</param>
+        /// <param name="pageTable">The page table of the operand.</param>
+        private void StoreLeftByte(ushort address, int value, PageTable pageTable)
+        {
+            int word = cpu.ReadVirtualMemory(address, pageTable);
+            cpu.WriteVirtualMemory(address, (ushort)((value & 0xFF00) | (word & 0xFF)), pageTable);
+        }
+
+        /// <summary>
+        /// Puts a byte in the right half of a word: the word is read, changed and written. Microcode: ND-110 001275 (BTR).
+        /// </summary>
+        /// <param name="address">The address of the word.</param>
+        /// <param name="value">The byte, in bits 0-7.</param>
+        /// <param name="pageTable">The page table of the operand.</param>
+        private void StoreRightByte(ushort address, int value, PageTable pageTable)
+        {
+            int word = cpu.ReadVirtualMemory(address, pageTable);
+            cpu.WriteVirtualMemory(address, (ushort)((word & 0xFF00) | (value & 0xFF)), pageTable);
         }
 
         /// <summary>
@@ -184,241 +282,429 @@ namespace RetroCore.CPU.ND100
         /// Code: 140 131
         /// Format: MOVB
         ///
-        /// This instruction moves a block of bytes from the location specified for the source operand to the location specified for the destination operand.
-        /// The move operation takes care of source- and destination-field overlap.
-        /// The number of bytes moved is determined by the shortest field length of the operands.
+        /// Moves a block of bytes from the source field (A and D) to the destination field (X and T). The number of bytes
+        /// moved is the shortest of the two field lengths. If the destination starts inside the source field, the move goes
+        /// from the last byte down, otherwise from the first byte up, so an overlap does no harm.
         ///
-        /// After execution, the A, D and X, T registers (bit 16 in D and T) point to the end of the field that is moved(after the last byte).
-        /// D-reg.bits 0-11 equal zero and T-reg.bits 0-11 contain the number of bytes moved.
+        /// After execution A, D and X, T (bit 15 in D and T) point to the end of the fields that are moved. Bits 0-11 of D are
+        /// zero and bits 0-11 of T hold the number of bytes moved. Bits 12 and 13 of T and bit 12 of D are cleared.
+        /// The instruction always has a skip return.
         ///
-        /// The T-reg.bits 12-13 and the D-reg.bit 12 are used during the execution, and are left cleared.
-        /// T12 = 0 (MOVB), T12=1 (MOVBF)
-        /// D12 = 1 (Overlap), D12=0 (No overlap)
-        /// Bit 13 must be zero before execution(used as an interrupt mark).
+        /// ND-06.014 chapter 3.2.1.7 and ND-06.029.1 page 93. Microcode: ND-110 001360 - 001731.
         ///
-        /// Tne instruction will always have a skip return (no error condition).
+        /// Affected: (A), (D), (X), (T), (P), the destination field
         /// </summary>
         void MOVB()
         {
+            regs.currentRegisters.T = (ushort)(regs.currentRegisters.T & ~BYTE_MARK);
+            MoveByteField(false);
+        }
 
-            if (Logger.IsLogEnabled(Logger.LogLevel.CPU))
-                Logger.Log($"MOVB PONI={regs.PONI} PTM={regs.currentRegisters.STS.PTM} Src (A)={Numeric.Num2Str(regs.currentRegisters.A)} Dst(X)={Numeric.Num2Str(regs.currentRegisters.X)} len_s(D) ={regs.currentRegisters.D & 0xFFF}  len_d(T) ={regs.currentRegisters.T & 0xFFF}", Logger.LogLevel.CPU);
+        // The forward move of whole words works in blocks when there are many words (001675 - 001717)
+        private const int BLOCK_WORDS = 8;
+        private const int BLOCK_MOVE_FROM = 32;         // 40 octal
+        private const int BLOCK_MOVE_LEAVES = 9;        // 11 octal: fewer words than this are moved one by one
 
-            // VERBATIM port of nd100x DoMOVB (src/cpu/cpu_instr.c) — the previously used
-            // doMoveBytes() diverged from the C reference in page-table selection (it
-            // forced the APT for both operands instead of honouring D/T bit 14), copy
-            // loop and, critically, the END-STATE REGISTERS that SINTRAN's console/ERS
-            // code uses to advance its ring-buffer write cursor
-            // (see DOCS\BUG_SINTRAN_M_ErrorText_Garbled.md).
-            ushort source = regs.currentRegisters.A;
-            ushort dest = regs.currentRegisters.X;
-            ushort lens = (ushort)(regs.currentRegisters.D & 0x0FFF);
-            ushort lend = (ushort)(regs.currentRegisters.T & 0x0FFF);
-            ushort s_lr = (ushort)((regs.currentRegisters.D >> 15) & 1);
-            ushort d_lr = (ushort)((regs.currentRegisters.T >> 15) & 1);
-            CpuND100.PageTable s_pt = (((regs.currentRegisters.D >> 14) & 1) != 0) ? PageTable.AlternativePageTable : PageTable.StandardPageTable;
-            CpuND100.PageTable d_pt = (((regs.currentRegisters.T >> 14) & 1) != 0) ? PageTable.AlternativePageTable : PageTable.StandardPageTable;
-            ushort len = (lens < lend) ? lens : lend; /* get smallest length as number to copy */
+        /// <summary>
+        /// The common part of MOVB and MOVBF. Microcode: ND-110 001364 (MOVB3).
+        ///
+        /// The registers hold the state of the move, so it can be interrupted after any word:
+        ///   T bit 13: the lengths are set up. For MOVB, D bits 0-11 are the bytes that are left and T bits 0-11 the number to report.
+        ///   T bit 12: the instruction is MOVBF.
+        ///   D bit 12: the move goes backwards. A and X then stay at the start of the fields and only D counts down.
+        /// In a forward move A and X are advanced and D (and T for MOVBF) counted down by what is done.
+        /// P is set back to the instruction, which finds its way from the registers when it is started again.
+        /// </summary>
+        /// <param name="forwardOnly">True for MOVBF: an overlap that needs a backward move is an error.</param>
+        private void MoveByteField(bool forwardOnly)
+        {
+            GeneralRegisters r = regs.currentRegisters;
 
-            /* Check overlap if any and direction to copy.
-             *
-             * FIX B (2026-08-21). The nd100x C reference compares WORD addresses only
-             * (`dir = source < dest`), which ignores the byte half each field starts on.
-             * That is wrong whenever the two fields sit in the SAME word but on different
-             * halves - the classic in-place "shift a packed string right by one byte to
-             * open room for a leading character". There source == dest as words, so the
-             * old test chose ASCENDING, and an ascending copy of an overlapping field that
-             * moves FORWARD overwrites each source byte before it is read.
-             *
-             * The manual is explicit that MOVB "takes care of source- and destination-field
-             * overlap" (nd100-markdown cpu_documentation.md, MOVB), so the direction must be
-             * decided on the real BYTE positions, not on the word addresses.
-             *
-             * MEASURED: SINTRAN's ND-500 monitor builds "(user)TERMINAL-1" at 100236B-100244B
-             * with exactly this call - source == dest, s_lr = 0, d_lr = 1, len = 16 - and the
-             * old test made "SYSTEM" print as "YSTSMS S S S S S". See
-             * ND500UC/docs/ (the MOVB investigation) and
-             * DOCS\BUG_SINTRAN_M_ErrorText_Garbled.md for the earlier sighting of the same
-             * instruction family garbling SINTRAN text.
-             *
-             * Byte position = 2*wordAddress + halfSelect, so comparing (2*addr + lr) is the
-             * same comparison the hardware must be making. */
-            int srcBytePos = (source << 1) + s_lr;
-            int dstBytePos = (dest << 1) + d_lr;
-            int dir = (srcBytePos < dstBytePos) ? 1 : 0;
-
-            ushort addr_s = 0;
-            ushort addr_d = 0;
-            int i;
-
-            if (dir != 0)
-            { /* high to low */
-                for (i = len - 1; i >= 0; i--)
+            // The length is the shortest of the two. MOVB finds it once and stores it in both registers.
+            int count = r.D & BYTE_COUNT;
+            if (forwardOnly || (r.T & BYTE_STARTED) == 0)
+            {
+                count = Math.Min(count, r.T & BYTE_COUNT);
+                r.T |= BYTE_STARTED;
+                if (!forwardOnly)
                 {
-                    addr_s = (ushort)(source + ((i + s_lr) >> 1)); /* Word address of byte to read */
-                    ushort thebyte = (ushort)cpu.ReadVirtualMemory(addr_s, s_pt);
-                    /* FIX A (2026-08-21): the SOURCE byte-half must be selected with s_lr.
-                     * This line used d_lr "exactly as the C reference". It is incoherent with
-                     * the line above: that picks the source WORD with s_lr, and these two
-                     * together identify ONE source byte, so they must use the SAME selector.
-                     * Harmless while s_lr == d_lr, wrong the moment they differ. */
-                    thebyte = (((i + s_lr) & 1) != 0) ? thebyte : (ushort)((thebyte >> 8) & 0xFF); /* right, LSB : left, MSB */
-                    addr_d = (ushort)(dest + ((i + d_lr) >> 1));   /* Word address of byte to write */
-                    cpu.WriteVirtualMemory(addr_d, thebyte, d_pt, (((i + d_lr) & 1) != 0) ? WriteMode.LSB : WriteMode.MSB);
+                    r.T = (ushort)((r.T & ~BYTE_COUNT) | count);
+                    r.D = (ushort)((r.D & ~BYTE_COUNT) | count);
                 }
-                // NOTE: the nd100x C reference resets i to 0 here, which then leaks into the
-                // end-state "next free byte" parity below. That is WRONG - see the endHalf
-                // computation after the loop, which no longer uses i.
-                i = 0;
+            }
+
+            if (count == 0)
+            {
+                // 001354 (MOVB9)
+                if ((r.D & BYTE_MARK) != 0) EndBackwardMove();
+                else EndForwardMove(0, forwardOnly);
+                r.P++;
+                return;
+            }
+
+            PageTable sourceTable = BytePageTable(r.D);
+            PageTable destinationTable = BytePageTable(r.T);
+            TouchBytePages(count, sourceTable, destinationTable);
+
+            // A test for overlap is only needed when the source starts below the destination. With a source that starts in a
+            // left byte the microprogram also makes the test when the two word addresses are equal.
+            bool backwards = false;
+            if ((r.D & BYTE_RIGHT) != 0 ? r.A < r.X : r.A <= r.X)
+            {
+                if (((r.D ^ r.T) & BYTE_ALTERNATIVE) == 0)
+                {
+                    backwards = (r.D & BYTE_MARK) != 0;
+                    if (!backwards && IsDestinationInsideSource(count))
+                    {
+                        if (forwardOnly)
+                        {
+                            // 001574 (MBERR)
+                            r.T = (ushort)(r.T & ~(BYTE_STARTED | BYTE_MARK));
+                            return;
+                        }
+
+                        r.D |= BYTE_MARK;
+                        backwards = true;
+                    }
+                }
+            }
+
+            bool finished = backwards
+                ? MoveBytesBackward(count, sourceTable, destinationTable)
+                : MoveBytesForward(count, forwardOnly, sourceTable, destinationTable);
+
+            if (finished) r.P++;
+            else r.P--;
+        }
+
+        /// <summary>
+        /// Reads the last, the middle and the first word of both fields, and writes the words of the destination back
+        /// unchanged (the ND-100 does not write them back, 003033 - 003042). A field covers three pages at most, so every page fault and protection violation comes here,
+        /// before a byte is moved. Microcode: ND-110 001410 - 001421, 001255 (PFSRC), 001262 (PFDST).
+        /// </summary>
+        /// <param name="count">The number of bytes to move, not zero.</param>
+        /// <param name="sourceTable">The page table of the source.</param>
+        /// <param name="destinationTable">The page table of the destination.</param>
+        private void TouchBytePages(int count, PageTable sourceTable, PageTable destinationTable)
+        {
+            GeneralRegisters r = regs.currentRegisters;
+            ushort source = (ushort)(r.A + ((count - 1 + (r.D >> 15)) >> 1));
+            ushort destination = (ushort)(r.X + ((count - 1 + (r.T >> 15)) >> 1));
+            TouchWords(source, destination, sourceTable, destinationTable);
+
+            TouchWords((ushort)(r.A + (count >> 2)), (ushort)(r.X + (count >> 2)), sourceTable, destinationTable);
+            TouchWords(r.A, r.X, sourceTable, destinationTable);
+        }
+
+        /// <summary>
+        /// Reads one word of the source, and reads one word of the destination and, but for the ND-100, writes it back.
+        /// </summary>
+        /// <param name="source">The address in the source field.</param>
+        /// <param name="destination">The address in the destination field.</param>
+        /// <param name="sourceTable">The page table of the source.</param>
+        /// <param name="destinationTable">The page table of the destination.</param>
+        private void TouchWords(ushort source, ushort destination, PageTable sourceTable, PageTable destinationTable)
+        {
+            cpu.ReadVirtualMemory(source, sourceTable);
+            ushort word = (ushort)cpu.ReadVirtualMemory(destination, destinationTable);
+            if (!IsNd100Microprogram) cpu.WriteVirtualMemory(destination, word, destinationTable);
+        }
+
+        /// <summary>
+        /// Tells if the destination starts below the end of the source. Asked only when it does not start below the start of
+        /// the source. Microcode: ND-110 001540 - 001561 (TOLAP, OLAP1, OXEQ6).
+        /// </summary>
+        /// <param name="count">The number of bytes to move.</param>
+        /// <returns>True when a forward move would destroy source bytes that are not yet read.</returns>
+        private bool IsDestinationInsideSource(int count)
+        {
+            GeneralRegisters r = regs.currentRegisters;
+
+            // The byte after the last one of the source. The address is 16 bits; it wraps as in the machine.
+            int bytes = count + (r.D >> 15);
+            ushort end = (ushort)(r.A + (bytes >> 1));
+            if (end != r.X) return end > r.X;
+
+            return (bytes & 1) != 0 && (r.T & BYTE_RIGHT) == 0;
+        }
+
+        /// <summary>
+        /// Moves from the first byte up. Microcode: ND-110 001427 (MB8), 001451 (MB6), 001471 (MB4), 001517 (MB2).
+        /// </summary>
+        /// <param name="count">The number of bytes to move.</param>
+        /// <param name="forwardOnly">True for MOVBF.</param>
+        /// <param name="sourceTable">The page table of the source.</param>
+        /// <param name="destinationTable">The page table of the destination.</param>
+        /// <returns>True when all is moved, false when the move was interrupted.</returns>
+        private bool MoveBytesForward(int count, bool forwardOnly, PageTable sourceTable, PageTable destinationTable)
+        {
+            GeneralRegisters r = regs.currentRegisters;
+            ushort source = r.A;
+            ushort destination = r.X;
+            int word = 0;
+            bool wordIsRead = false;
+
+            if ((r.T & BYTE_RIGHT) != 0)
+            {
+                // Move one byte so the destination goes on at the start of a word
+                word = cpu.ReadVirtualMemory(source, sourceTable);
+                bool fromRight = (r.D & BYTE_RIGHT) != 0;
+                StoreRightByte(destination, fromRight ? word : word >> 8, destinationTable);
+
+                destination++;
+                r.X = destination;
+                r.T = (ushort)(r.T & ~BYTE_RIGHT);
+                if (forwardOnly) r.T--;
+
+                if (fromRight)
+                {
+                    source++;
+                    r.A = source;
+                    r.D = (ushort)((r.D & ~BYTE_RIGHT) - 1);
+                }
+                else
+                {
+                    r.D = (ushort)((r.D | BYTE_RIGHT) - 1);
+                    wordIsRead = true;
+                }
+
+                count--;
+            }
+
+            int words = count >> 1;
+            int done;
+            bool interrupted;
+
+            if ((r.D & BYTE_RIGHT) == 0)
+            {
+                done = MoveWordsForward(source, destination, words, sourceTable, destinationTable, out interrupted);
             }
             else
-            { /* low to high */
-                for (i = 0; i < len; i++)
+            {
+                // Each word of the destination is made of the right byte of one source word and the left byte of the next
+                if (!wordIsRead) word = cpu.ReadVirtualMemory(source, sourceTable);
+                done = 0;
+                interrupted = false;
+                while (done < words && !interrupted)
                 {
-                    addr_s = (ushort)(source + ((i + s_lr) >> 1)); /* Word address of byte to read */
-                    ushort thebyte = (ushort)cpu.ReadVirtualMemory(addr_s, s_pt);
-                    /* FIX A (2026-08-21) - see the identical note in the descending branch. */
-                    thebyte = (((i + s_lr) & 1) != 0) ? thebyte : (ushort)((thebyte >> 8) & 0xFF); /* right, LSB : left, MSB */
-                    addr_d = (ushort)(dest + ((i + d_lr) >> 1));   /* Word address of byte to write */
-                    cpu.WriteVirtualMemory(addr_d, thebyte, d_pt, (((i + d_lr) & 1) != 0) ? WriteMode.LSB : WriteMode.MSB);
+                    done++;
+                    int next = cpu.ReadVirtualMemory((ushort)(source + done), sourceTable);
+                    cpu.WriteVirtualMemory((ushort)(destination + done - 1), (ushort)((word << 8) | (next >> 8)), destinationTable);
+                    word = next;
+                    interrupted = IsInterruptWaiting();
+                }
+
+                word <<= 8; // The byte that is left over is a right byte; it goes to a left byte
+            }
+
+            if (interrupted)
+            {
+                // 001562 (IRQFW)
+                r.A += (ushort)done;
+                r.X += (ushort)done;
+                r.D -= (ushort)(done << 1);
+                if (forwardOnly) r.T -= (ushort)(done << 1);
+                return false;
+            }
+
+            bool sourceIsAligned = (r.D & BYTE_RIGHT) == 0;
+            EndForwardMove(count, forwardOnly);
+            if ((count & 1) != 0)
+            {
+                if (sourceIsAligned) word = cpu.ReadVirtualMemory((ushort)(source + words), sourceTable);
+                StoreLeftByte((ushort)(destination + words), word, destinationTable);
+            }
+
+            return true;
+        }
+
+        /// <summary>
+        /// Moves whole words from the lowest address up. From 32 words on the microprogram reads eight words and then writes
+        /// eight words, as long as nine or more are left. That order can be seen when the two fields are the same physical
+        /// memory through two page tables. Microcode: ND-110 001631 (FWLOO), 001675 (FWFST).
+        /// </summary>
+        /// <param name="source">The address of the first source word.</param>
+        /// <param name="destination">The address of the first destination word.</param>
+        /// <param name="words">The number of words to move.</param>
+        /// <param name="sourceTable">The page table of the source.</param>
+        /// <param name="destinationTable">The page table of the destination.</param>
+        /// <param name="interrupted">True when the move stopped for an interrupt.</param>
+        /// <returns>The number of words that are moved.</returns>
+        private int MoveWordsForward(ushort source, ushort destination, int words, PageTable sourceTable, PageTable destinationTable, out bool interrupted)
+        {
+            int done = 0;
+
+            if (words >= BLOCK_MOVE_FROM)
+            {
+                Span<ushort> block = stackalloc ushort[BLOCK_WORDS];
+                while (words - done >= BLOCK_MOVE_LEAVES)
+                {
+                    for (int i = 0; i < block.Length; i++)
+                        block[i] = (ushort)cpu.ReadVirtualMemory((ushort)(source + done + i), sourceTable);
+                    for (int i = 0; i < block.Length; i++)
+                        cpu.WriteVirtualMemory((ushort)(destination + done + i), block[i], destinationTable);
+                    done += BLOCK_WORDS;
+
+                    // The interrupt is served by the loop below, after one more word
+                    if (IsInterruptWaiting()) break;
                 }
             }
 
-            // MICROCODE-VALIDATED 2026-07-20: the end-state byte-half parity is (len + d_lr) & 1,
-            // NOT (i + d_lr) & 1.
-            //
-            // The manual is explicit - "After execution, bit 15 of the D and T registers point to
-            // the end of the field that has been moved" (nd100-markdown cpu_documentation.md:5481).
-            // "End of the field" = the byte AFTER the last one written, so its half is the start
-            // half advanced by the number of bytes moved: (len + d_lr) & 1.
-            //
-            // The descending (dir != 0, source < dest) branch above resets i to 0 - a verbatim
-            // artefact of the nd100x C reference - so the old "(i + d_lr) & 1" evaluated the START
-            // half instead of the END half whenever the move ran high-to-low. It only showed up
-            // for ODD byte counts (an even count leaves the parity unchanged, which is why the
-            // len=2 vectors always passed and the len=3 ones always failed).
-            //
-            // Live RASK oracle, source 01500 -> dest 01540 (descending), destination word 0360:
-            //   len=3 half=L -> D=8000 T=8003 X=0361   (parity 1 = (3+0)&1)
-            //   len=3 half=R -> D=0000 T=0003 X=0362   (parity 0 = (3+1)&1)
-            // Both are self-consistent with the bytes actually written (the next free byte really
-            // is 0361-right / 0362-left), and reproduce bit-for-bit across runs. The ASCENDING
-            // branch is unaffected: there i ends at len, so (i + d_lr) == (len + d_lr) already.
-            int endHalf = (len + d_lr) & 1;
+            interrupted = false;
+            while (done < words && !interrupted)
+            {
+                ushort value = (ushort)cpu.ReadVirtualMemory((ushort)(source + done), sourceTable);
+                cpu.WriteVirtualMemory((ushort)(destination + done), value, destinationTable);
+                done++;
+                interrupted = IsInterruptWaiting();
+            }
 
-            regs.currentRegisters.D &= 0x7000;                                    /* Null number of bytes, as per manual, also null bit 15 */
-            regs.currentRegisters.T &= 0x7000;                                    /* Null number of bytes, also null bit 15 */
-            regs.currentRegisters.D |= (ushort)(endHalf << 15);                   /* set bit 15 to point to next free byte */
-            regs.currentRegisters.T |= (ushort)(endHalf << 15);                   /* set bit 15 to point to next free byte */
-            regs.currentRegisters.T |= (ushort)(len & 0x0FFF);                    /* number of bytes done to lowest 12 bits */
+            return done;
+        }
 
-            regs.currentRegisters.A = (ushort)(addr_s + ((len + s_lr) >> 1));
-            regs.currentRegisters.X = (ushort)(addr_d + ((len + d_lr) >> 1));
+        /// <summary>
+        /// Moves from the last byte down. Microcode: ND-110 001437 (MB7), 001455 (MB5), 001502 (MB3), 001526 (MB1).
+        /// </summary>
+        /// <param name="count">The number of bytes to move.</param>
+        /// <param name="sourceTable">The page table of the source.</param>
+        /// <param name="destinationTable">The page table of the destination.</param>
+        /// <returns>True when all is moved, false when the move was interrupted.</returns>
+        private bool MoveBytesBackward(int count, PageTable sourceTable, PageTable destinationTable)
+        {
+            GeneralRegisters r = regs.currentRegisters;
+            int sourceRight = r.D >> 15;
+            int destinationRight = r.T >> 15;
+            bool aligned = sourceRight == destinationRight;
 
-            regs.PC++; /* This function has a SKIP return on no error, which is always */
+            // The words that hold the last byte of each field
+            ushort source = (ushort)(r.A + ((count - 1 + sourceRight) >> 1));
+            ushort destination = (ushort)(r.X + ((count - 1 + destinationRight) >> 1));
+            int word = 0;
+
+            if (((count - 1 + destinationRight) & 1) == 0)
+            {
+                // The last byte goes to a left byte. Move it so the destination goes on at the end of a word.
+                r.D--;
+                word = cpu.ReadVirtualMemory(source, sourceTable);
+                StoreLeftByte(destination, aligned ? word : word << 8, destinationTable);
+                source--;
+                destination--;
+                count--;
+            }
+            else if (!aligned)
+            {
+                word = cpu.ReadVirtualMemory(source, sourceTable);
+                source--;
+            }
+
+            int words = count >> 1;
+            int done = 0;
+            bool interrupted = false;
+            while (done < words && !interrupted)
+            {
+                int next = cpu.ReadVirtualMemory(source, sourceTable);
+
+                // Not aligned: the left byte of one source word and the right byte of the word before it
+                cpu.WriteVirtualMemory(destination, (ushort)(aligned ? next : (next << 8) | (word >> 8)), destinationTable);
+                word = next;
+                source--;
+                destination--;
+                done++;
+                interrupted = IsInterruptWaiting();
+            }
+
+            if (interrupted)
+            {
+                // 001570 (IRQBW)
+                r.D -= (ushort)(done << 1);
+                return false;
+            }
+
+            if (destinationRight != 0)
+            {
+                // The first byte of the field goes to a right byte
+                if (aligned) word = cpu.ReadVirtualMemory(source, sourceTable);
+                StoreRightByte(destination, aligned ? word : word >> 8, destinationTable);
+            }
+
+            EndBackwardMove();
+            return true;
+        }
+
+        /// <summary>
+        /// Sets the registers after a forward move. Microcode: ND-110 001576 (MBXFW), 001602 (MOVBX), 001610 (MBX1).
+        /// </summary>
+        /// <param name="count">The bytes that A and X are not yet advanced for.</param>
+        /// <param name="forwardOnly">True for MOVBF.</param>
+        private void EndForwardMove(int count, bool forwardOnly)
+        {
+            GeneralRegisters r = regs.currentRegisters;
+            AdvanceByteFields(count);
+
+            if (forwardOnly)
+            {
+                r.T -= (ushort)count;
+                r.D -= (ushort)count;
+            }
+            else
+            {
+                r.D = (ushort)(r.D & ~BYTE_COUNT);
+            }
+        }
+
+        /// <summary>
+        /// Sets the registers after a backward move: A and X are still at the start of the fields and are advanced by the
+        /// length in T. Microcode: ND-110 001606 (MBXBW).
+        /// </summary>
+        private void EndBackwardMove()
+        {
+            GeneralRegisters r = regs.currentRegisters;
+            AdvanceByteFields(r.T & BYTE_COUNT);
+            r.D = (ushort)(r.D & ~BYTE_COUNT);
+        }
+
+        /// <summary>
+        /// Advances both byte pointers and clears the marks used during the move. Bit 13 of D is not used and not changed.
+        /// Microcode: ND-110 001614 (MBXSR), 001235 (MBXS1).
+        /// </summary>
+        /// <param name="count">The number of bytes.</param>
+        private void AdvanceByteFields(int count)
+        {
+            GeneralRegisters r = regs.currentRegisters;
+            int source = count + (r.D >> 15);
+            int destination = count + (r.T >> 15);
+
+            r.A += (ushort)(source >> 1);
+            r.D = (ushort)((r.D & ~(BYTE_RIGHT | BYTE_MARK)) | ((source & 1) << 15));
+            r.X += (ushort)(destination >> 1);
+            r.T = (ushort)((r.T & ~(BYTE_RIGHT | BYTE_STARTED | BYTE_MARK)) | ((destination & 1) << 15));
         }
 
         /// <summary>
         /// MOVBF - Move bytes forward
-        /// Code 140 132
+        /// Code: 140 132
         /// Format: MOVBF
         ///
-        /// This instruction moves a block of bytes from the location specified as the source operand to the location specified as the destination operand.
+        /// Moves a block of bytes from the source field (A and D) to the destination field (X and T), always from the
+        /// lowest address up. The number of bytes moved is the shortest of the two field lengths.
         ///
-        /// The move operation always starts with the first byte (lower address). The number of bytes moved is determined by the shortest field length of the operands.
-        /// Forbidden overlap exists when the source data to be moved, will be destroyed.That happens when a byte is stored in a word before that word is read from memory.
-        /// This is reported by an error return (no skip).
+        /// Forbidden overlap is a destination that starts inside the source field, after its first byte. A destination at the
+        /// first byte of the source is also forbidden when that byte is a left byte, but not when it is a right byte (the
+        /// microprogram compares A with X in different ways, 001425 and 001515). The return is then without skip and no
+        /// byte is moved; only bits 12 and 13 of T are cleared.
         ///
-        /// After successful execution, the AD and X, T registers (bit 15 in D and T) point to the end of the fields that are moved(after the last byte).
-        /// The numbers initially contained in the D and T-registers, bits 0-11, are decremented by the number of bytes moved.
+        /// After a move A, D and X, T (bit 15 in D and T) point to the end of the fields that are moved. Bits 0-11 of D and T
+        /// are the lengths they had, less the number of bytes moved. Bits 12 and 13 of T and bit 12 of D are cleared.
+        /// The return is with skip.
         ///
-        /// The T-reg bits 12-13 and the D-reg bit 12 are used during the execution and are left cleared.
-        /// Bit 13 must be zero before execution (used as an interrupt mark).
+        /// ND-06.014 chapter 3.2.1.7. Microcode: ND-110 001362 - 001731.
         ///
-        /// When there is overlapping memory, this function will return with NO SKIP to indicate error.
-        /// The instruction will have a skip-return when no illegal overlap exists.
+        /// Affected: (A), (D), (X), (T), (P), the destination field
         /// </summary>
         void MOVBF()
         {
-            if (Logger.IsLogEnabled(Logger.LogLevel.CPU))
-                Logger.Log($"MOVBF PONI={regs.PONI} PTM={regs.currentRegisters.STS.PTM} Src (A)={Numeric.Num2Str(regs.currentRegisters.A)} Dst(X)={Numeric.Num2Str(regs.currentRegisters.X)} len_s(D) ={regs.currentRegisters.D & 0xFFF}  len_d(T) ={regs.currentRegisters.T & 0xFFF}", Logger.LogLevel.CPU);
-
-            // VERBATIM port of nd100x DoMOVBF (src/cpu/cpu_instr.c).
-            // NOTE: the C reference COPIES even when a forbidden overlap exists —
-            // overlap only suppresses the skip return. The old doMoveBytes() returned
-            // early without copying, and produced different end-state registers.
-            ushort source = regs.currentRegisters.A;
-            ushort dest = regs.currentRegisters.X;
-            ushort lens = (ushort)(regs.currentRegisters.D & 0x0FFF);
-            ushort lend = (ushort)(regs.currentRegisters.T & 0x0FFF);
-            ushort s_lr = (ushort)((regs.currentRegisters.D >> 15) & 1);
-            ushort d_lr = (ushort)((regs.currentRegisters.T >> 15) & 1);
-            CpuND100.PageTable s_pt = (((regs.currentRegisters.D >> 14) & 1) != 0) ? PageTable.AlternativePageTable : PageTable.StandardPageTable;
-            CpuND100.PageTable d_pt = (((regs.currentRegisters.T >> 14) & 1) != 0) ? PageTable.AlternativePageTable : PageTable.StandardPageTable;
-            ushort len = (lens < lend) ? lens : lend; /* get smallest length as number to copy */
-
-            /* Forbidden-overlap detection, exactly as the C reference:
-               C computes ceil(len / 2) with INTEGER division, i.e. effectively len / 2. */
-            bool overlap;
-            if (source > dest)
-                overlap = false;
-            else if ((ushort)((ushort)(len / 2) + source - 1) > dest)
-                overlap = true;
-            else
-                overlap = false;
-
-            ushort addr_s = 0;
-            ushort addr_d = 0;
-            int i;
-
-            for (i = 0; i < len; i++)
-            {
-                addr_s = (ushort)(source + ((i + s_lr) >> 1)); /* Word address of byte to read */
-                ushort thebyte = (ushort)cpu.ReadVirtualMemory(addr_s, s_pt);
-                /* FIX A (2026-08-21): the SOURCE byte-half must be selected with s_lr, to match
-                 * the source WORD address computed on the line above. Same defect as MOVB - see
-                 * the long note there. MOVBF forbids overlap, so it needs FIX A only, not FIX B. */
-                thebyte = (((i + s_lr) & 1) != 0) ? thebyte : (ushort)((thebyte >> 8) & 0xFF); /* right, LSB : left, MSB */
-                addr_d = (ushort)(dest + ((i + d_lr) >> 1));   /* Word address of byte to write */
-                cpu.WriteVirtualMemory(addr_d, thebyte, d_pt, (((i + d_lr) & 1) != 0) ? WriteMode.LSB : WriteMode.MSB);
-                lens--;
-                lend--;
-            }
-
-            regs.currentRegisters.A = (ushort)(source + ((len + s_lr) >> 1));
-            regs.currentRegisters.X = (ushort)(dest + ((len + d_lr) >> 1));
-
-            // MICROCODE-VALIDATED 2026-07-20: bit 15 must be ASSIGNED the end-of-field parity, not
-            // OR-ed on top of the start half.
-            //
-            // Manual: "After execution, bit 15 of the D and T registers point to the end of the
-            // field that has been moved" (nd100-markdown cpu_documentation.md:5526). The masks
-            // below (0xEFFF / 0xCFFF, and the later 0xF000) all PRESERVE bit 15, so the old
-            // "|= parity << 15" could only ever SET it - a descriptor that started on the right
-            // byte (bit 15 = 1) could never come back pointing at a left byte. It therefore only
-            // diverged when the parity had to flip back to 0 (odd length starting on the right).
-            //
-            // Live RASK oracle, source 01500 -> dest 01540, destination word 0360:
-            //   len=2 half=L -> D=0000 T=0000 X=0361   len=2 half=R -> D=8000 T=8000 X=0361
-            //   len=3 half=L -> D=8000 T=8000 X=0361   len=3 half=R -> D=0000 T=0000 X=0362
-            // i.e. exactly (len + d_lr) & 1 in all four cases (i == len here, the loop is always
-            // ascending, so (i + d_lr) is already the right parity - only the CLEAR was missing).
-            int endHalf = (i + d_lr) & 1;
-
-            regs.currentRegisters.D &= 0xEFFF;                                    /* Null bit 12 */
-            regs.currentRegisters.T &= 0xCFFF;                                    /* Null bit 12 & 13 */
-            regs.currentRegisters.D &= 0x7FFF;                                    /* Null bit 15 before assigning the end-of-field half */
-            regs.currentRegisters.T &= 0x7FFF;                                    /* Null bit 15 before assigning the end-of-field half */
-            regs.currentRegisters.D |= (ushort)(endHalf << 15);                   /* set bit 15 to point to next free byte */
-            regs.currentRegisters.T |= (ushort)(endHalf << 15);                   /* set bit 15 to point to next free byte */
-
-            regs.currentRegisters.D &= 0xF000;                                    /* clean lowest bits before or */
-            regs.currentRegisters.T &= 0xF000;                                    /* clean lowest bits before or */
-            regs.currentRegisters.D |= (ushort)(lens & 0x0FFF);                   /* decremented byte counter to lowest 12 bits */
-            regs.currentRegisters.T |= (ushort)(lend & 0x0FFF);                   /* decremented byte counter to lowest 12 bits */
-
-            if (!overlap)
-                regs.PC++; /* This function has a SKIP return on no error */
+            regs.currentRegisters.T |= BYTE_MARK;
+            MoveByteField(true);
         }
 
 
@@ -428,11 +714,8 @@ namespace RetroCore.CPU.ND100
         /// Note: This is part of the commercial instruction set
         /// It seems SINTRAN doesnt use this function for booting and operating
         ///
-        /// RETIRED 2026-07-11: no longer called. MOVB/MOVBF are now verbatim ports of
-        /// nd100x DoMOVB/DoMOVBF — this implementation diverged from the C reference in
-        /// page-table selection (always APT, ignoring D/T bit 14), overlap behaviour and
-        /// end-state registers (see DOCS\BUG_SINTRAN_M_ErrorText_Garbled.md). Kept for
-        /// reference until the M-pack garble is fully closed out.
+        /// RETIRED: not called. It differs from the microcode of MOVB and MOVBF in page-table
+        /// selection (always APT, ignoring D/T bit 14), overlap behaviour and end-state registers.
         /// </summary>
         /// <param name="checkOverlapping">MOVBF sets this to true, MOVB sets this to false</param>
         void doMoveBytes(bool checkOverlapping)

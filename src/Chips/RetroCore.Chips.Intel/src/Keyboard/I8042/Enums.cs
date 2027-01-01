@@ -116,9 +116,8 @@ namespace RetroCore.Chips.Intel.Keyboard.I8042
     /// </summary>
     /// <remarks>
     /// <para><b>PC/AT (IBM 5170) P1 pin assignment</b> — from the IBM PC/AT Technical
-    /// Reference (March 1986, bitsavers 6183355) and corroborated by MAME
-    /// <c>at_keybc.cpp</c>. Several pins are ACTIVE LOW, so "bit set (1)" is the
-    /// de-asserted / normal state for those:</para>
+    /// Reference (6183355, March 1986), the input port table on page 1-55. Several pins are
+    /// ACTIVE LOW, so "bit set (1)" is the de-asserted / normal state for those:</para>
     ///  - bits 0-3 (P10-P13) — no connection; read as 1.
     ///  - bit 4 (P14) <c>-RAM SEL</c> — external / second-bank planar RAM enable; LOW disables. 1 = external RAM enabled.
     ///  - bit 5 (P15) — manufacturing jumper; LOW selects the manufacturing test loop. 1 = normal operation.
@@ -127,7 +126,7 @@ namespace RetroCore.Chips.Intel.Keyboard.I8042
     /// <para>The power-on "all ones" value <c>0xFF</c> means: external RAM enabled, normal
     /// operation, MONOCHROME primary display, keyboard unlocked. A board with a colour
     /// adapter must therefore clear bit 6 — the colour-AT strap is <c>0xBF</c>
-    /// (<see cref="ColorAtDefault"/>), which is exactly MAME's default P1 for the at_kbc.</para>
+    /// (<see cref="ColorAtDefault"/>).</para>
     /// </remarks>
     [Flags]
     public enum I8042InputPort : byte
@@ -154,8 +153,8 @@ namespace RetroCore.Chips.Intel.Keyboard.I8042
 
         /// <summary>
         /// Colour-AT strap = <c>0xBF</c>: NC bits high, external RAM enabled, normal
-        /// operation, COLOUR primary display (bit 6 clear), keyboard unlocked. Matches the
-        /// IBM 5170 colour board and MAME's default P1.
+        /// operation, COLOUR primary display (bit 6 clear), keyboard unlocked. The bit
+        /// meanings are those of the IBM PC/AT Technical Reference (6183355), page 1-55.
         /// </summary>
         [System.ComponentModel.Description("Colour-AT default strap (0xBF): CGA colour primary display, keyboard unlocked")]
         ColorAtDefault = NoConnectionBits | ExternalRamEnabled | NormalOperation | KeyboardNotInhibited,

@@ -7,13 +7,21 @@ What is in the menus, and what it is good for.
 | Menu | What you see |
 |---|---|
 | **View > Debugger** | The program in the processor: disassembly or your own source, registers, memory, breakpoints, watches, the call stack and the last instructions |
-| **View > Chip Inspector…** | Every chip of the machine. Where the registers of a chip are described: their values at this moment, what each bit means, and a button to change a value |
+| **View > Chip Inspector…** | The chips of the machine, and the registers of the one you choose, by name: what each holds at this moment, which of them change, what the bits mean, and a button to change a value |
 | **View > Memory Map…** | How the address space is laid out: RAM, ROM, chips and I/O ports, and which banks are switched in now |
-| **View > Bus Activity…** | What the machine reads and writes on its buses: memory, IEC, SCSI, ATA, ISA and Econet |
-| **View > IEC Bus…** | On a Commodore: each LOAD, SAVE and directory as one line, with its steps, the signal lines and the bytes. "File not found" is there in words |
+| **View > Bus Activity…** | What goes over the buses of the machine, a page for each: IEC, SCSI, ATA, ISA, Econet and the memory. It draws the bus with what hangs on it and tells each piece of work in plain words, for example "Disk 3: read 64 blocks from block 0", with its steps, its bytes and why it went wrong. One more page puts all buses in one order |
+| **View > IEC Bus…** | The same window with the page of the Commodore serial bus: each LOAD, SAVE and directory as one line, with its steps, the signal lines and the bytes. "File not found" is there in words |
 | **View > MMU Inspector…** | On machines with a memory management unit, such as the SPARCstations, RISC-V and the Color Computer 3: which address leads where |
 | **View > Serial Byte Trace…** | The bytes in and out of each serial port, in hex and as text |
 | **View > Log Messages…** | What the chips and controllers themselves have to say |
+
+The Chip Inspector on three machines: a Commodore 64, a Dragon 32 and a PC/AT.
+
+![The Chip Inspector: a timer of the Commodore 64's CIA counts, a control register is opened into its bits, then the MC6821 of a Dragon 32 and the VGA card of a PC/AT](images/readme/chips.gif)
+
+The Bus Activity window: a `LOAD` that fails and one that works on a Commodore 64, then a SPARCstation 5 that starts SunOS from its disk.
+
+![The Bus Activity window: a LOAD on a Commodore 64 that fails because the file is not there, one that works with its bytes, the signal lines of a directory, and a SPARCstation 5 that reads its SCSI disk](images/readme/bus.gif)
 
 The commands do the same. `chip.list` and `chip.read` are the Chip Inspector, `mmu.map` the MMU Inspector, and `bus.trace`, `bus.stop`
 and `bus.save` record a bus, stop the machine at an event on it, and write the recording to a file.

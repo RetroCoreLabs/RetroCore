@@ -4,6 +4,11 @@
 // RetroCore Labs — https://github.com/RetroCoreLabs
 // RetroCore -- Emulating yesterday's technology with today's code
 //
+// Ported, and changed since, from QEMU:
+//   https://gitlab.com/qemu-project/qemu/-/blob/master/hw/misc/slavio_misc.c
+//   (c) 2005 Fabrice Bellard, MIT licence
+// The licence text is in THIRD-PARTY-NOTICES.txt of this package.
+//
 
 namespace RetroCore.Chips.Sun
 {

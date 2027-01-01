@@ -79,6 +79,13 @@ namespace RetroCore.CPU.ND500.Tests.Validation.Generators
                         row.RamChanged.Clear();
                         row.Changed.Set("i2", value);
                     }
+
+                    // The store itself is an access that the address trap looks at. The area is LL to HL, and it goes round the end when HL is the lower
+                    // (4.4); the register that the case does not give is 0.
+                    if ((stores[r] == "hl" && Memory8 < value) || (stores[r] == "ll" && value != 0 && Memory8 >= value))
+                    {
+                        row.On |= AddressTrapWrite;
+                    }
                     Add(cases, row);
                 }
             }

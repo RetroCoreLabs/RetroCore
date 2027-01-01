@@ -42,13 +42,27 @@ namespace RetroCore.Machines.Base
             IsFailed = transfer.IsFailed;
             Result = transfer.IsFailed ? transfer.Result : BusTraceWriter.ResultOf(transfer);
             _resultAlone = transfer.Result;
+            IsNote = transfer.IsNote;
+            Cause = transfer.Cause;
+            Work = transfer.Work;
+            Block = transfer.Block;
+            Blocks = transfer.Blocks;
+            BytesToDevice = transfer.BytesToDevice;
+            FirstRecord = transfer.FirstRecord;
+            LastRecord = transfer.LastRecord;
             _steps = new BusTransferStepRow[transfer.Steps.Count];
             for (int i = 0; i < _steps.Length; i++)
             {
                 BusTransferStep step = transfer.Steps[i];
                 _steps[i] = new BusTransferStepRow(
                     step.Member, source.MemberName(step.Member), step.Text, BytesInWords(step.Bytes),
-                    step.End == step.Start ? string.Empty : BusTraceWriter.Length(step.End - step.Start, clockHz), step.Start);
+                    step.End == step.Start ? string.Empty : BusTraceWriter.Length(step.End - step.Start, clockHz), step.Start)
+                {
+                    Record = step.Record,
+                    LastRecord = step.LastRecord,
+                    End = step.End,
+                    HasBytes = step.Bytes > 0 || step.Raw != null,
+                };
             }
         }
 
@@ -91,6 +105,30 @@ namespace RetroCore.Machines.Base
         /// <summary>Gets when it ended, or the last that was seen of it.</summary>
         public ulong End { get; }
 
+        /// <summary>Gets whether it ended in a way worth a note, but is no fault, e.g. an empty drive.</summary>
+        public bool IsNote { get; }
+
+        /// <summary>Gets why it failed or is worth a note, in a sentence; empty when there is nothing to say.</summary>
+        public string Cause { get; }
+
+        /// <summary>Gets the kind of work, e.g. <c>read</c>; transfers of the same work may be told as one. Empty when it stands alone.</summary>
+        public string Work { get; }
+
+        /// <summary>Gets the first block it is about; -1 for none.</summary>
+        public long Block { get; }
+
+        /// <summary>Gets how many blocks; -1 when it is not about blocks.</summary>
+        public long Blocks { get; }
+
+        /// <summary>Gets how many of its bytes went to the device.</summary>
+        public long BytesToDevice { get; }
+
+        /// <summary>Gets the number of its first record.</summary>
+        public long FirstRecord { get; }
+
+        /// <summary>Gets the number of its last record.</summary>
+        public long LastRecord { get; }
+
         /// <summary>Gets what happened in it, in order.</summary>
         public IReadOnlyList<BusTransferStepRow> Steps => _steps;
 
@@ -101,6 +139,7 @@ namespace RetroCore.Machines.Base
         {
             return Id == transfer.Id && End == transfer.End && Start == transfer.Start && IsFinished == transfer.IsFinished
                 && IsFailed == transfer.IsFailed && Bytes == transfer.BytesToDevice + transfer.BytesFromDevice
+                && IsNote == transfer.IsNote && LastRecord == transfer.LastRecord && Cause == transfer.Cause
                 && What == transfer.What && _resultAlone == transfer.Result && _steps.Length == transfer.Steps.Count;
         }
 

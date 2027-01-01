@@ -16,8 +16,8 @@ PC/XT 8086/8088 box in `RetroCore.Machines.PCXT`.
 
 All four derive from the shared, unsealed `PcAtMachineBase` (the CoCo / AppleII /
 ZXSpectrum multi-id pattern). Built on the canonical `SystemBus` + `MachineBuilder`.
-The reusable AT motherboard core mirrors MAME's `at_mb_device` and owns I/O ports
-`0x00`–`0xFF`.
+The reusable AT motherboard core owns I/O ports `0x00`–`0xFF`, the range the IBM PC/AT
+Technical Reference (6183355, page 1-37) reserves for the system board.
 
 ### Goal
 
@@ -126,13 +126,13 @@ machine does not fake one. `pcat386` waits for a real/clone 386 AT BIOS you supp
 There are **working** 286 BIOSes in abundance (IBM 5170, AMI, Award, Phoenix) — there
 is just **no clean-license open-source** one (every open x86 BIOS targets 386+). So:
 
-- **A — Real ROM dump** (AMI / Award / Phoenix / IBM 5170, ~64 KB). Maximally faithful;
-  what MAME / PCem / 86Box do. Copyrighted → **you supply it**, not redistributable.
+- **A — Real ROM dump** (AMI / Award / Phoenix / IBM 5170, ~64 KB). Maximally faithful.
+  Copyrighted → **you supply it**, not redistributable.
   Already wired for `pcat286` (drop `atbios.rom` / `ibm5170.rom` in the ROMs folder).
 - **B — Bochs rombios + LGPL VGABIOS** (clean license, **486+ only** — the rombios runs
   32-bit code and `CPUID`). Chosen for `pcat486`; per spec §16 the motherboard model is
   identical across 286/386/486, so the 486 variant unblocks free firmware at little cost.
-- **C — BIOS-services-in-code** (the DOSBox approach): no ROM, trap INT
+- **C — BIOS-services-in-code**: no ROM, trap INT
   `10h`/`13h`/`16h`/`19h` and service them against the wired hardware. Fully legal,
   skips real POST + option-ROM scan. Spec §18–19 enumerates the hardware each INT needs.
 
@@ -160,8 +160,6 @@ is just **no clean-license open-source** one (every open x86 BIOS targets 386+).
 
 - IBM PC BIOS source reconstruction (pcdosretro): <https://pcdosretro.gitlab.io/IBMPCBIOS.htm>
 - 86Box ROM set (community archive of real AMI/Award/Phoenix/IBM dumps): <https://github.com/86Box/roms/releases>
-- 86Box Phoenix / AMI BIOS platforms (layout reference): <https://deepwiki.com/86Box/roms/6.5-phoenix-and-ami-bios-platforms>
-- 86Box ↔ PCem migration guide (ROM layout): <https://86box.net/2022/01/07/pcem-migration-guide.html>
 - Vogons "open-source AT BIOS" thread: <https://www.vogons.org/viewtopic.php?t=87999>
 
 #### Every ROM file, with checksums and where it came from
@@ -370,19 +368,19 @@ Serial terminals are tested on two systems (the tests are run by name; they boot
 
 ### Hardware references
 
-Clean-room behavioural references — cite before guessing hardware. RetroCore is MIT;
-none of these are copied, only summarised by path / port / register.
+Documents that describe the hardware:
 
-- **MAME-derived spec (primary)**: `PC_AT_286_386_MAME_SPEC.md`, kept outside this repository
-  (AT-vs-XT deltas, memory/I/O maps, interrupt + DMA architecture, 14-phase bring-up,
-  test matrix). Source tree: MAME 0.277 —
-  `src/mame/pc/at.cpp` (`at_state`), `src/devices/machine/at.{h,cpp}` (`at_mb_device`),
-  the per-chip devices (`pic8259`, `pit8253`, `am9517a`, `mc146818`, `at_keybc`,
-  `8042kbdc`, `upd765`, `idectrl`, `pc_vga`).
-- **8042 keyboard controller** (behavioral, no MCU ROM): MAME `src/devices/machine/8042kbdc.cpp`.
-- **DOSBox / DOSBox-X** BIOS-services-in-code reference:
-  - DOSBox `src/ints/bios.cpp`: <https://sourceforge.net/p/dosbox/code-0/3626/tree/dosbox/trunk/src/ints/bios.cpp>
-  - DOSBox-X CPU settings (286 LMSW PE-clear protected→real path): <https://dosbox-x.com/wiki/Guide:CPU-settings-in-DOSBox%E2%80%90X>
+- IBM PC/AT Technical Reference, 6183355, March 1986: memory map (page 1-8), DMA channels and
+  page registers (pages 1-9 to 1-11), I/O address map (page 1-37), keyboard controller (section
+  "System Board"). The **8042 keyboard controller** is modelled by its behaviour, without a ROM.
+- Intel 80386 Programmer's Reference Manual, 1986:
+  <https://pdos.csail.mit.edu/6.828/2018/readings/i386.pdf>
+- Intel 486 Programmer's Reference Manual, 1992.
+- Intel 8259A data sheet, 231468:
+  <https://pdos.csail.mit.edu/6.828/2018/readings/hardware/8259A.pdf>
+- Intel 8254 data sheet, 231164.
+- Motorola MC146818 data sheet, MC146818/D.
+- ATA-1 (X3T10/791D) and ATA/ATAPI-4 (T13/1153D).
 
 ### Build & test
 

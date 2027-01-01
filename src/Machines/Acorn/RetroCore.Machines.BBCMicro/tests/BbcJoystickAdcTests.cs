@@ -46,8 +46,10 @@ namespace RetroCore.Machines.BBCMicro.Tests
             BBCMicroMachine m = new BBCMicroMachine();
             Stick(m, 0).Set(ControllerPortState.Idle);
 
-            int value = Convert(m, 0x08);       // channel 0, 10 bits
-            byte status = m.Bus.ReadMemory(AdcStatus);
+            m.Bus.WriteMemory(AdcStatus, 0x08); // channel 0, 10 bits
+            Tick(m, 10_000);
+            byte status = m.Bus.ReadMemory(AdcStatus);   // before the high byte: reading that sets bit 7
+            int value = (m.Bus.ReadMemory(AdcHigh) << 8) | m.Bus.ReadMemory(AdcLow);
             Assert.That(status & 0x80, Is.EqualTo(0), "bit 7 = 0: conversion completed");
             Assert.That(status & 0x40, Is.Not.EqualTo(0), "bit 6 = 1: not busy");
             Assert.That(value, Is.EqualTo(0x7FC0), "the centre is 899987 uV, just under half of 1.8 V: 511 of 1024");
@@ -175,5 +177,76 @@ namespace RetroCore.Machines.BBCMicro.Tests
         }
 
         private static byte ReadPortB(BBCMicroMachine m) => m.SystemVia.ReadByte(SysViaPortB);
+
+        /// <summary>
+        /// "Read operation of High Byte resets the EOC (STATUS and EOC pin)" (NEC uPD7002 data sheet,
+        /// Linear Products data book 1986, page 6-63); a debugger's read does not.
+        /// </summary>
+        [Test]
+        public void ReadingTheHighByte_ResetsEndOfConversion()
+        {
+            BBCMicroMachine m = new BBCMicroMachine();
+            m.Bus.WriteMemory(AdcStatus, 0x08);
+            Tick(m, 10_000);
+            bool line = false;
+            m.Adc.OnEndOfConversion += converting => line = converting;
+
+            m.Adc.PeekByte(AdcHigh);
+            m.Bus.ReadMemory(AdcLow);
+            Assert.That(m.Bus.ReadMemory(AdcStatus) & 0xC0, Is.EqualTo(0x40), "completed, not busy");
+            Assert.That(line, Is.False);
+
+            m.Bus.ReadMemory(AdcHigh);
+            Assert.That(m.Bus.ReadMemory(AdcStatus) & 0xC0, Is.EqualTo(0xC0), "not completed, not busy");
+            Assert.That(line, Is.True);
+        }
+
+        /// <summary>
+        /// "A1 = high, A0 = either reads the low data byte" (NEC, page 6-65): the fourth register is the
+        /// third.
+        /// </summary>
+        [Test]
+        public void FourthRegister_ReadsTheLowByte()
+        {
+            BBCMicroMachine m = new BBCMicroMachine();
+            m.Adc.SetChannelMicrovolts(0, Upd7002Adc.ReferenceMicrovolts);
+            Convert(m, 0x08);
+            Assert.That(m.Bus.ReadMemory(AdcLow), Is.EqualTo(0xC0));
+            Assert.That(m.Bus.ReadMemory(AdcLow + 1), Is.EqualTo(0xC0));
+        }
+
+        /// <summary>
+        /// The data and status bits 5-0 are the "previous conversion data" (NEC, page 6-66, note 1) until
+        /// the new conversion ends.
+        /// </summary>
+        [Test]
+        public void DuringAConversion_ThePreviousResultStays()
+        {
+            BBCMicroMachine m = new BBCMicroMachine();
+            m.Adc.SetChannelMicrovolts(1, Upd7002Adc.ReferenceMicrovolts);
+            m.Adc.SetChannelMicrovolts(2, 0);
+            Convert(m, 0x09);
+
+            m.Bus.WriteMemory(AdcStatus, 0x06);
+            Assert.That(m.Bus.ReadMemory(AdcStatus), Is.EqualTo(0x80 | 0x30 | 0x09));
+            Assert.That(m.Bus.ReadMemory(AdcHigh), Is.EqualTo(0xFF));
+            Tick(m, 4_000);
+            Assert.That(m.Bus.ReadMemory(AdcStatus), Is.EqualTo(0x40 | 0x06));
+            Assert.That(m.Bus.ReadMemory(AdcHigh), Is.EqualTo(0x00));
+        }
+
+        /// <summary>
+        /// Only a write with A1 = A0 = 0 starts a conversion (NEC, page 6-66, control terminal functions).
+        /// </summary>
+        /// <param name="register">The register written.</param>
+        [TestCase(1u)]
+        [TestCase(2u)]
+        [TestCase(3u)]
+        public void WriteToAnotherRegister_DoesNotStart(uint register)
+        {
+            BBCMicroMachine m = new BBCMicroMachine();
+            m.Bus.WriteMemory(AdcStatus + register, 0x08);
+            Assert.That(m.Adc.Converting, Is.False);
+        }
     }
 }

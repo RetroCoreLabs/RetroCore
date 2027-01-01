@@ -1,8 +1,13 @@
 //
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND BSD-3-Clause
 // Copyright (c) 1985-2026 Ronny Hansen
 // RetroCore Labs — https://github.com/RetroCoreLabs
 // RetroCore -- Emulating yesterday's technology with today's code
+//
+// Ported, and changed since, from MAME:
+//   https://github.com/mamedev/mame/blob/master/src/mame/commodore/clcd.cpp
+//   license:BSD-3-Clause, copyright-holders:Curt Coder, smf, Mike Naberezny
+// The licence text is in THIRD-PARTY-NOTICES.txt of this package.
 //
 
 using System;
@@ -30,8 +35,8 @@ namespace RetroCore.Machines.CommodoreLCD
     /// pixels are rendered lazily in <see cref="GetDisplayBuffer"/> when the host pulls a frame, never
     /// inside <see cref="Tick"/>.</para>
     ///
-    /// <para>Clean-room from the LCD spec scans; MAME's <c>clcd.cpp</c> screen-update was consulted as
-    /// a behavioural specification only.</para>
+    /// <para>Sources: the scans of Commodore's LCD specification, and MAME's <c>clcd.cpp</c> (see
+    /// THIRD-PARTY-NOTICES.txt).</para>
     /// </remarks>
     [Chip(0,
         Name = "Commodore LCD display",

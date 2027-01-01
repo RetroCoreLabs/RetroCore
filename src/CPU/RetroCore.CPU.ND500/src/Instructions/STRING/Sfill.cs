@@ -62,7 +62,7 @@ namespace RetroCore.CPU.ND500
             uint destDescAddress = GetDescriptorAddress(fi.Operands[0]);
 
             // Load string descriptor
-            var destDesc = StringDescriptor.LoadFromMemory(cpu, destDescAddress);
+            var destDesc = LoadStringDescriptor(destDescAddress, fi.Operands[0]);
 
             // Get fill value from the specified register based on data type
             ulong fillValue = 0;

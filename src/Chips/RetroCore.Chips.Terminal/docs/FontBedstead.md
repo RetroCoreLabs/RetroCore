@@ -31,9 +31,8 @@ text look blocky.
   bedstead `NEWS` / the project home page).
 - The Teletext50 mirror is released under **CC0-1.0** (public-domain dedication).
 - Both are compatible with this repository's **MIT** licence.
-- We deliberately did **not** copy BeebEm's `Teletext.fnt`: BeebEm is **GPL-2**, which
-  would be incompatible with our MIT licensing. The SAA5050 character ROM itself was
-  also avoided (it is the copyrighted Mullard/Philips ROM).
+- The SAA5050 character ROM itself was avoided (it is the copyrighted Mullard/Philips
+  ROM).
 
 > Note: this is a licensing summary, not legal advice. The upstream public-domain /
 > CC0 statements are the authority; the URLs above are the primary sources.

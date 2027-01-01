@@ -448,7 +448,33 @@ namespace RetroCore.CPU.ND500.Tests.Validation.Generators
                 values.Add(0x40400001);
                 values.Add(0xC0400001);
             }
-            return values.ToArray();
+
+            // Whole numbers above the largest word, some with a low part that is not 0.
+            values.Add(FloatOf(0x80000000L, 1, dbl));
+            values.Add(FloatOf(-0x80000100L, 1, dbl));
+            values.Add(FloatOf(0xFFFFFF00L, 1, dbl));
+            values.Add(FloatOf(0x100000000L, 1, dbl));
+            values.Add(FloatOf(0x12345600000L >> 8, 1, dbl));
+            values.Add(FloatOf(-0x12345600000L >> 8, 1, dbl));
+            values.Add(FloatOf(0x12345600000L >> 2, 1, dbl));
+            values.Add(FloatOf(long.MinValue, 1, dbl));
+            if (dbl)
+            {
+                values.Add(FloatOf(0x1234567_89ABCDL, 1, true));
+                values.Add(FloatOf(-0x1234567_89ABCDL, 1, true));
+                values.Add(FloatOf(0x80000000L * 2 + 1, 2, true));      // the largest word, one and a half above it
+            }
+
+            // Two of them can be the same number in 32 bits: each value makes one case.
+            List<ulong> once = new List<ulong>(values.Count);
+            for (int i = 0; i < values.Count; i++)
+            {
+                if (!once.Contains(values[i]))
+                {
+                    once.Add(values[i]);
+                }
+            }
+            return once.ToArray();
         }
 
         private static Fraction ValueOf(ulong bits, int type)
@@ -580,12 +606,8 @@ namespace RetroCore.CPU.ND500.Tests.Validation.Generators
                     BigInteger whole = WholeOf(value, rounded);
                     BigInteger limit = BigInteger.One << (s_typeBits[to] - 1);
                     bool fits = whole >= -limit && whole < limit;
-                    BigInteger word = BigInteger.One << 31;
-                    if (!fits && from >= 4 && (rounded || whole < -word || whole >= word))
-                    {
-                        continue;
-                    }
-                    result = (ulong)(long)whole & MaskOf(s_typeBits[to]);
+                    // A number that does not fit: the low part is stored and O is set (ND500: MC 002726B, 002732B, 002736B; MC5000 023636B to 023736B, 027542B to 027616B).
+                    result = (ulong)(whole & MaskOf(s_typeBits[to]));
                     on = FlagsOf(result, s_typeBits[to]) | (fits ? 0 : O);
                 }
 

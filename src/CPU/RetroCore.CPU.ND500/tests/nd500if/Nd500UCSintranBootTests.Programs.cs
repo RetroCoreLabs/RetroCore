@@ -19,7 +19,8 @@ namespace RetroCore.CPU.ND500.Tests
     /// </summary>
     public partial class Nd500UCSintranBootTests
     {
-        private const int ProgramTimeout = 300_000;
+        // Milliseconds for one program. ND500_PROGRAM_SECONDS gives another limit, for the long programs of DESMODUR.
+        private static readonly int ProgramTimeout = int.TryParse(Environment.GetEnvironmentVariable("ND500_PROGRAM_SECONDS"), out int seconds) ? seconds * 1000 : 300_000;
         private const string Monitor = "N500:";
 
         // The disk with the ND-500 programs. The libraries, the linker's own files and the two sources are not on it.
@@ -150,6 +151,7 @@ namespace RetroCore.CPU.ND500.Tests
 
             driver.WriteFile("/SYSTEM/PHELLO:PLNC", SourceFile(PlancSource));
             driver.WriteFile("/SYSTEM/CHELLO:C", SourceFile(CSource));
+            AddTestPrograms(disk);
             return disk;
         }
 

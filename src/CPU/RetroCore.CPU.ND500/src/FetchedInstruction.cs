@@ -27,6 +27,11 @@ namespace RetroCore.CPU.ND500
         public OperandPrefix Prefix { get; set; }
 
         /// <summary>
+        /// True when ALT or DESC is used where 8.2.1 and 8.15 do not allow it: the operand gives trap 34.
+        /// </summary>
+        public bool HasIllegalPrefix { get; set; }
+
+        /// <summary>
         /// Descriptor register number (1-4) if DESC prefix present
         /// </summary>
         public byte DescRegister { get; set; }

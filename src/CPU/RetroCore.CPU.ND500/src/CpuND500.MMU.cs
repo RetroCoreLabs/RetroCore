@@ -576,9 +576,8 @@ namespace RetroCore.CPU.ND500
             // CED, not CAD. ND-05.009.4 section 4.2.2: "Instructions will always be fetched
             // from CED, but data will be taken from CAD when the address code prefix ALT is
             // used. If ALT is omitted, data accesses will be done in CED." So CED is the
-            // domain for BOTH channels unless an ALT prefix is present, and the ALT prefix
-            // is not carried down to translation in this emulator (see the KNOWN GAP note in
-            // TryReadGuestCapability, and the no-op ProcessALTPrefix).
+            // domain for BOTH channels unless an ALT prefix is present. The instruction says so
+            // with UseAlternativeDomain, around the last access of an operand with that prefix.
             //
             // This used to read regs.CAD, which disagreed with the guest-table path a few
             // lines below - TryReadGuestCapability indexes the domain information table with
@@ -589,7 +588,7 @@ namespace RetroCore.CPU.ND500
             // through the mother domain's shadow capabilities. The C reference
             // (nd500_mmu_translate in src/cpu/nd500_mmu.c) defaults to CED and takes an
             // explicit domain argument only for the ALT-prefixed accessors.
-            uint currentDomain = regs.CED;
+            uint currentDomain = AccessDomain(isInstruction);
 
             if (currentDomain >= MAXDOM)
             {
@@ -689,7 +688,9 @@ namespace RetroCore.CPU.ND500
                 // B when B was still 0 (LINKER-B01's first fault, at its entry point) raised AZ here
                 // from inside the trap report, and the CPU stopped with a DOUBLE FAULT - the
                 // instrument crashed the run it was measuring.
-                if (!_suppressMmuFaults)
+                // While an instruction runs, the bit is already on: every data request for address 0 sets it, with or without a capability
+                // (LookAtDataAddress), and the trap comes at the end of the instruction.
+                if (!_suppressMmuFaults && !_insideStep)
                     RaiseTrap(TrapCondition.AZ, regs.PC, virtualAddress, "null-pointer data read (Address Zero)");
                 return 0;
             }
@@ -803,7 +804,7 @@ namespace RetroCore.CPU.ND500
                 SetMmuFault(MM_ZEROCAP | (isInstruction ? MM_INST : 0u), isWrite, 0); // no PSN - cap is zero
                 TriggerProtectionViolation(virtualAddress, isWrite,
                     $"capability is ZERO - segment {segment} is not in domain {currentDomain} "
-                    + $"({(isInstruction ? "program" : "data")} capability table, CED={regs.CED}, "
+                    + $"({(isInstruction ? "program" : "data")} capability table, CED={regs.CED}, CAD={regs.CAD}, "
                     + $"PS={regs.PS})");
                 return 0;
             }
@@ -839,6 +840,14 @@ namespace RetroCore.CPU.ND500
             // STEP 5: Check data capability permissions
             if (!isInstruction)
             {
+                // "Parameter access to the segment on the alternative domain is required" (8.14)
+                if (_useAlternativeDomain && (capability & DC_PAC) == 0)
+                {
+                    SetMmuFault(MM_ALTVIOL, isWrite, capability & PC_PSN);
+                    TriggerProtectionViolation(virtualAddress, isWrite, $"ALT access to data segment {segment} of domain {currentDomain} without parameter access (cap=0x{capability:X4}, DC_PAC clear)");
+                    return 0;
+                }
+
                 // Check write permission
                 if (isWrite && (capability & DC_WRP) == 0)
                 {
@@ -851,7 +860,7 @@ namespace RetroCore.CPU.ND500
                     return 0;
                 }
 
-                // DC_PAC (bit 14) is NOT a user/kernel mode gate, and must not be checked here.
+                // DC_PAC (bit 14) is NOT a user/kernel mode gate, and must not be checked here. The check for ALT accesses is above.
                 //
                 // ND-05.009.4 section 4.2.3.2: "Bit 14 indicates whether routines in OTHER
                 // DOMAINS may refer to this segment through the ALT prefix." ND-05.017.01
@@ -866,9 +875,6 @@ namespace RetroCore.CPU.ND500
                 // write (VA 0x08024255) against capability 0x8001 - a capability that DOES grant
                 // write permission (bit 15 set). The PCB flag it consulted is meaningless for a
                 // process whose capabilities come from the guest's own tables anyway.
-                //
-                // TODO when the ALT prefix is plumbed through to translation (see the note in
-                // TryReadGuestCapability): check DC_PAC here for ALT accesses only.
             }
 
             // STEPS 6-9 are the PART OF THE WALK THAT STARTS FROM A PSN. They are factored out
@@ -1133,7 +1139,7 @@ namespace RetroCore.CPU.ND500
                         // and lets the access retry, which is how a connected output file grows as
                         // the program writes past its current extent. Only segments registered as
                         // growable do this; everything else still faults.
-                        if (GrowSegmentOnFault(virtualAddress, (byte)regs.CED))
+                        if (GrowSegmentOnFault(virtualAddress, (byte)AccessDomain(isInstruction)))
                         {
                             L1_pte = ReadPageTableEntry(L1_tableAddress + (uint)(L1_index * PageTableEntryStride));
                         }
@@ -1176,7 +1182,7 @@ namespace RetroCore.CPU.ND500
                     {
                         // Same demand-grow as the L1 case above: the L2 table exists but this page
                         // has never been touched, so allocate it and retry.
-                        if (GrowSegmentOnFault(virtualAddress, (byte)regs.CED))
+                        if (GrowSegmentOnFault(virtualAddress, (byte)AccessDomain(isInstruction)))
                         {
                             L2_pte = ReadPageTableEntry(L2_tableAddress + (uint)(L2_index * PageTableEntryStride));
                         }

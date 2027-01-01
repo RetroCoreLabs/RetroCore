@@ -389,6 +389,55 @@ namespace RetroCore.Chips.Ncr.Tests
             Assert.That(bas & BAS_PHASE_MATCH, Is.EqualTo(0), "the phases do not match");
         }
 
+        /// <summary>
+        /// Section 8.5 of the same manual: a phase mismatch prevents the recognition of REQ. The chip
+        /// waits for a byte to receive, the target goes to STATUS phase instead: an interrupt, and no
+        /// data request, as there is no byte.
+        /// </summary>
+        [Test]
+        [Category("Interrupts")]
+        public void DmaReceive_PhaseMismatchOnReq_MakesNoDataRequest()
+        {
+            FakeTargetDevice tgt = new FakeTargetDevice(_bus);
+            tgt.DrivePhase(RetroCore.Buses.SCSI.SCSIControl.S_INP, req: false);
+            _ncr.WriteRegister(REG_TARGET_COMMAND, 0x01);   // DATA IN expected
+            _ncr.WriteRegister(REG_MODE, MR_DMA_MODE);
+            _ncr.WriteRegister(REG_START_DMA_INITIATOR_RECEIVE, 0);
+            ClockBus(10);
+
+            tgt.DrivePhase(RetroCore.Buses.SCSI.SCSIControl.S_CTL | RetroCore.Buses.SCSI.SCSIControl.S_INP, req: true);
+            ClockBus(10);
+
+            Assert.That(_irqState, Is.True);
+            Assert.That(_drqCount, Is.EqualTo(0), "no byte to fetch");
+            Assert.That(_ncr.ReadRegister(REG_BUS_AND_STATUS) & BAS_DMA_REQUEST, Is.EqualTo(0));
+        }
+
+        /// <summary>
+        /// Section 6.7, bit 6: "The DRQ signal does not reset when a phase mismatch interrupt occurs".
+        /// While sending the chip has asked for a byte; the request stays until DMA mode goes off.
+        /// </summary>
+        [Test]
+        [Category("Interrupts")]
+        public void DmaSend_PhaseMismatchOnReq_KeepsTheDataRequest()
+        {
+            FakeTargetDevice tgt = new FakeTargetDevice(_bus);
+            tgt.DrivePhase(0, req: false);
+            _ncr.WriteRegister(REG_TARGET_COMMAND, 0x00);   // DATA OUT expected
+            _ncr.WriteRegister(REG_MODE, MR_DMA_MODE);
+            _ncr.WriteRegister(REG_START_DMA_SEND, 0);
+            ClockBus(10);
+            Assert.That(_drqState, Is.True, "the chip asks for the first byte");
+
+            tgt.DrivePhase(RetroCore.Buses.SCSI.SCSIControl.S_CTL | RetroCore.Buses.SCSI.SCSIControl.S_INP, req: true);
+            ClockBus(10);
+            Assert.That(_irqState, Is.True);
+            Assert.That(_drqState, Is.True, "a mismatch does not clear the request");
+
+            _ncr.WriteRegister(REG_MODE, 0);
+            Assert.That(_drqState, Is.False, "DMA mode off clears it");
+        }
+
         /// <summary>The same REQ with the phases matching is a transfer, not an interrupt.</summary>
         [Test]
         [Category("Interrupts")]

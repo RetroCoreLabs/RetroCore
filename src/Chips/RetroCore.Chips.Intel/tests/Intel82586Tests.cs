@@ -63,7 +63,7 @@ namespace RetroCore.Chips.Intel.Tests
         {
             // SCP at 0xFFFFF4 — but we only have 1MB, so use 0xFFFF4
             uint scpAddr = R.SCP_ADDRESS & 0xFFFFF;
-            // SCP+2 = SYSBUS (0x00 = 82586 mode)
+            // SYSBUS: 0 = a bus of 16 bits
             DmaWrite(scpAddr + R.SCP_SYSBUS, 0x0000);
             // SCP+8 = ISCP address (24-bit LE)
             Write24(scpAddr + R.SCP_ISCP_ADDRESS, iscpAddr);
@@ -91,7 +91,7 @@ namespace RetroCore.Chips.Intel.Tests
             // CB: status=0, command with EL+I bits, link=0xFFFF
             DmaWrite(cbAddr + R.CB_STATUS, 0);
             DmaWrite(cbAddr + R.CB_COMMAND, (ushort)(R.CB_EL | R.CB_I | command));
-            DmaWrite(cbAddr + R.CB_LINK, R.OFFSET_NULL);
+            DmaWrite(cbAddr + R.CB_LINK_OFFSET, R.OFFSET_NONE);
 
             // Extra data
             if (extraData != null)
@@ -100,7 +100,7 @@ namespace RetroCore.Chips.Intel.Tests
                 {
                     ushort w = extraData[i];
                     if (i + 1 < extraData.Length) w |= (ushort)(extraData[i + 1] << 8);
-                    DmaWrite(cbAddr + R.CB_DATA + (uint)i, w);
+                    DmaWrite(cbAddr + R.CB_PARAMETERS + (uint)i, w);
                 }
             }
         }
@@ -144,24 +144,19 @@ namespace RetroCore.Chips.Intel.Tests
         }
 
         [Test]
-        public void Reset_ClearsPromiscuous_ButPreservesMacBuffer()
+        public void Reset_ClearsPromiscuous_AndTheIndividualAddress()
         {
-            // Legacy semantic preserved verbatim: Reset() clears CU/RU state,
-            // promiscuous + alloc-mode flags and error counters, but does NOT
-            // wipe the MAC byte buffer — the buffer is allocated once at
-            // construction and only the IA-SETUP command writes to it.
+            // Reference manual 4.2: after a reset the individual address is the broadcast address.
             Intel82586 chip = InitAndRun(out uint scbAddr);
             uint cbAddr = 0x3000;
             byte[] mac = { 0x08, 0x00, 0x20, 0xDE, 0xAD, 0xBE };
-            SetupCommand(scbAddr, cbAddr, R.CMD_SETUP_IA, mac);
+            SetupCommand(scbAddr, cbAddr, R.CMD_IA_SETUP, mac);
             DmaWrite(scbAddr + R.SCB_COMMAND, R.CUC_START);
             chip.SignalCA();
             Assert.That(chip.MacAddress[0], Is.EqualTo((byte)0x08));
 
             chip.Reset();
-            // MAC buffer survives reset.
-            Assert.That(chip.MacAddress[0], Is.EqualTo((byte)0x08));
-            // Promiscuous mode does not.
+            Assert.That(chip.MacAddress.ToArray(), Is.All.EqualTo((byte)0xFF));
             Assert.That(chip.Promiscuous, Is.False);
         }
 
@@ -184,8 +179,8 @@ namespace RetroCore.Chips.Intel.Tests
 
             // SCB status should have CX and CNA set
             ushort status = DmaRead(scbAddr + R.SCB_STATUS);
-            Assert.That(status & R.STAT_CX, Is.Not.Zero, "CX should be set after init");
-            Assert.That(status & R.STAT_CNA, Is.Not.Zero, "CNA should be set after init");
+            Assert.That(status & R.SCB_CX, Is.Not.Zero, "CX should be set after init");
+            Assert.That(status & R.SCB_CNA, Is.Not.Zero, "CNA should be set after init");
         }
 
         [Test]
@@ -212,10 +207,10 @@ namespace RetroCore.Chips.Intel.Tests
             chip.SignalReset(false);
             chip.SignalCA();
 
-            Assert.That(DmaRead(scbAddr + R.SCB_ERRORS_CRC), Is.EqualTo(0), "CRC errors = 0");
-            Assert.That(DmaRead(scbAddr + R.SCB_ERRORS_ALIGN), Is.EqualTo(0), "Align errors = 0");
-            Assert.That(DmaRead(scbAddr + R.SCB_ERRORS_RESOURCE), Is.EqualTo(0), "Resource errors = 0");
-            Assert.That(DmaRead(scbAddr + R.SCB_ERRORS_OVERRUN), Is.EqualTo(0), "Overrun errors = 0");
+            Assert.That(DmaRead(scbAddr + R.SCB_CRCERRS), Is.EqualTo(0), "CRC errors = 0");
+            Assert.That(DmaRead(scbAddr + R.SCB_ALNERRS), Is.EqualTo(0), "Align errors = 0");
+            Assert.That(DmaRead(scbAddr + R.SCB_RSCERRS), Is.EqualTo(0), "Resource errors = 0");
+            Assert.That(DmaRead(scbAddr + R.SCB_OVRNERRS), Is.EqualTo(0), "Overrun errors = 0");
         }
 
         // ══════════════════════════════════════════════════════════════════
@@ -243,7 +238,7 @@ namespace RetroCore.Chips.Intel.Tests
 
             Assert.That(lastState, Is.False, "interrupt negated after ACK clears status bits");
             ushort status = DmaRead(scbAddr + R.SCB_STATUS);
-            Assert.That(status & R.STAT_MASK, Is.EqualTo(0), "all four STAT_* bits cleared");
+            Assert.That(status & R.SCB_EVENTS, Is.EqualTo(0), "all four STAT_* bits cleared");
         }
 
         // ══════════════════════════════════════════════════════════════════
@@ -287,7 +282,7 @@ namespace RetroCore.Chips.Intel.Tests
             Intel82586 chip = InitAndRun(out uint scbAddr);
             uint cbAddr = 0x3000;
             byte[] mac = { 0x08, 0x00, 0x20, 0x01, 0x02, 0x03 };
-            SetupCommand(scbAddr, cbAddr, R.CMD_SETUP_IA, mac);
+            SetupCommand(scbAddr, cbAddr, R.CMD_IA_SETUP, mac);
 
             DmaWrite(scbAddr + R.SCB_COMMAND, R.CUC_START);
             chip.SignalCA();
@@ -307,7 +302,7 @@ namespace RetroCore.Chips.Intel.Tests
             DmaWrite(scbAddr + R.SCB_COMMAND, R.CUC_START);
             chip.SignalCA();
 
-            ushort tdrResult = DmaRead(cbAddr + R.CB_DATA);
+            ushort tdrResult = DmaRead(cbAddr + R.CB_PARAMETERS);
             Assert.That(tdrResult & 0x8000, Is.Not.Zero, "TDR should return OK");
         }
 
@@ -330,19 +325,17 @@ namespace RetroCore.Chips.Intel.Tests
         }
 
         [Test]
-        public void Command_Unknown_Opcode_SetsAbortBit()
+        public void Command_Dump_Completes()
         {
             Intel82586 chip = InitAndRun(out uint scbAddr);
             uint cbAddr = 0x3000;
-            // Opcode 6 = CMD_DUMP — falls into the default branch in the legacy code path.
-            SetupCommand(scbAddr, cbAddr, R.CMD_DUMP);
+            SetupCommand(scbAddr, cbAddr, R.CMD_DUMP, [0x00, 0x60]);
             DmaWrite(scbAddr + R.SCB_COMMAND, R.CUC_START);
             chip.SignalCA();
 
             ushort cbStatus = DmaRead(cbAddr + R.CB_STATUS);
-            Assert.That(cbStatus & R.CB_C, Is.Not.Zero, "unknown command should complete");
-            Assert.That(cbStatus & R.CB_A, Is.Not.Zero, "unknown command should be aborted");
-            Assert.That(cbStatus & R.CB_OK, Is.Zero, "unknown command must not set OK");
+            Assert.That(cbStatus, Is.EqualTo(R.CB_C | R.CB_OK));
+            Assert.That(DmaRead(0x8000), Is.EqualTo(0x0800), "the FIFO limit, at the base 2000H plus the offset 6000H");
         }
 
         // ══════════════════════════════════════════════════════════════════
@@ -360,12 +353,12 @@ namespace RetroCore.Chips.Intel.Tests
             DmaWrite(cb1 + R.CB_STATUS, 0);
             DmaWrite(cb1 + R.CB_COMMAND, (ushort)(R.CB_S | R.CB_I | R.CMD_NOP));
             uint cb2 = 0x3100;
-            DmaWrite(cb1 + R.CB_LINK, (ushort)((cb2 - 0x2000) & 0xFFFF));
+            DmaWrite(cb1 + R.CB_LINK_OFFSET, (ushort)((cb2 - 0x2000) & 0xFFFF));
 
             // Second CB: NOP, EL — terminates the list.
             DmaWrite(cb2 + R.CB_STATUS, 0);
             DmaWrite(cb2 + R.CB_COMMAND, (ushort)(R.CB_EL | R.CB_I | R.CMD_NOP));
-            DmaWrite(cb2 + R.CB_LINK, R.OFFSET_NULL);
+            DmaWrite(cb2 + R.CB_LINK_OFFSET, R.OFFSET_NONE);
 
             DmaWrite(scbAddr + R.SCB_COMMAND, R.CUC_START);
             chip.SignalCA();
@@ -406,10 +399,10 @@ namespace RetroCore.Chips.Intel.Tests
             // Build an RFD at 0x5000.
             uint rfdAddr = 0x5000;
             DmaWrite(scbAddr + R.SCB_RFA_OFFSET, (ushort)((rfdAddr - 0x2000) & 0xFFFF));
-            DmaWrite(rfdAddr + R.RFD_STATUS, 0);
-            DmaWrite(rfdAddr + R.RFD_FLAGS, R.RFD_EL); // single RFD, end of list
-            DmaWrite(rfdAddr + R.RFD_LINK, R.OFFSET_NULL);
-            DmaWrite(rfdAddr + R.RFD_RBD_OFFSET, R.OFFSET_NULL);
+            DmaWrite(rfdAddr + R.FD_STATUS, 0);
+            DmaWrite(rfdAddr + R.FD_COMMAND, R.FD_EL); // single RFD, end of list
+            DmaWrite(rfdAddr + R.FD_LINK_OFFSET, R.OFFSET_NONE);
+            DmaWrite(rfdAddr + R.FD_RBD_OFFSET, R.OFFSET_NONE);
 
             DmaWrite(scbAddr + R.SCB_COMMAND, R.RUC_START);
             chip.SignalCA();
@@ -425,10 +418,10 @@ namespace RetroCore.Chips.Intel.Tests
             // Start then suspend.
             uint rfdAddr = 0x5000;
             DmaWrite(scbAddr + R.SCB_RFA_OFFSET, (ushort)((rfdAddr - 0x2000) & 0xFFFF));
-            DmaWrite(rfdAddr + R.RFD_STATUS, 0);
-            DmaWrite(rfdAddr + R.RFD_FLAGS, R.RFD_EL);
-            DmaWrite(rfdAddr + R.RFD_LINK, R.OFFSET_NULL);
-            DmaWrite(rfdAddr + R.RFD_RBD_OFFSET, R.OFFSET_NULL);
+            DmaWrite(rfdAddr + R.FD_STATUS, 0);
+            DmaWrite(rfdAddr + R.FD_COMMAND, R.FD_EL);
+            DmaWrite(rfdAddr + R.FD_LINK_OFFSET, R.OFFSET_NONE);
+            DmaWrite(rfdAddr + R.FD_RBD_OFFSET, R.OFFSET_NONE);
 
             DmaWrite(scbAddr + R.SCB_COMMAND, R.RUC_START);
             chip.SignalCA();
@@ -451,7 +444,7 @@ namespace RetroCore.Chips.Intel.Tests
             // Set up MAC first
             uint iaAddr = 0x3000;
             byte[] mac = { 0x08, 0x00, 0x20, 0x01, 0x02, 0x03 };
-            SetupCommand(scbAddr, iaAddr, R.CMD_SETUP_IA, mac);
+            SetupCommand(scbAddr, iaAddr, R.CMD_IA_SETUP, mac);
             DmaWrite(scbAddr + R.SCB_COMMAND, R.CUC_START);
             chip.SignalCA();
             DmaWrite(scbAddr + R.SCB_COMMAND, R.ACK_CX | R.ACK_CNA);
@@ -465,19 +458,19 @@ namespace RetroCore.Chips.Intel.Tests
             // TCB: dest MAC + type
             DmaWrite(tcbAddr + R.CB_STATUS, 0);
             DmaWrite(tcbAddr + R.CB_COMMAND, R.CB_EL | R.CB_I | R.CMD_TRANSMIT);
-            DmaWrite(tcbAddr + R.CB_LINK, R.OFFSET_NULL);
+            DmaWrite(tcbAddr + R.CB_LINK_OFFSET, R.OFFSET_NONE);
             // TBD offset is relative to SCB_BASE (0x2000)
-            DmaWrite(tcbAddr + R.TCB_TBD_OFFSET, (ushort)((tbdAddr - 0x2000) & 0xFFFF));
+            DmaWrite(tcbAddr + R.TRANSMIT_TBD_OFFSET, (ushort)((tbdAddr - 0x2000) & 0xFFFF));
             // Dest MAC: FF:FF:FF:FF:FF:FF (broadcast)
-            DmaWrite(tcbAddr + R.TCB_DEST_ADDR, 0xFFFF);
-            DmaWrite(tcbAddr + R.TCB_DEST_ADDR + 2, 0xFFFF);
-            DmaWrite(tcbAddr + R.TCB_DEST_ADDR + 4, 0xFFFF);
-            DmaWrite(tcbAddr + R.TCB_LENGTH, 0x0800); // EtherType = IP
+            DmaWrite(tcbAddr + R.TRANSMIT_DESTINATION_ADDRESS, 0xFFFF);
+            DmaWrite(tcbAddr + R.TRANSMIT_DESTINATION_ADDRESS + 2, 0xFFFF);
+            DmaWrite(tcbAddr + R.TRANSMIT_DESTINATION_ADDRESS + 4, 0xFFFF);
+            DmaWrite(tcbAddr + R.TRANSMIT_LENGTH_FIELD, 0x0800); // EtherType = IP
 
             // TBD: 4 bytes of payload
-            DmaWrite(tbdAddr + R.TBD_EOF_SIZE, (ushort)(R.TBD_EOF | 4));
-            DmaWrite(tbdAddr + R.TBD_NEXT, R.OFFSET_NULL);
-            Write24(tbdAddr + R.TBD_ADDRESS, bufAddr);
+            DmaWrite(tbdAddr + R.TBD_EOF_ACT_COUNT, (ushort)(R.TBD_EOF | 4));
+            DmaWrite(tbdAddr + R.TBD_NEXT_BD_OFFSET, R.OFFSET_NONE);
+            Write24(tbdAddr + R.TBD_BUFFER_ADDRESS, bufAddr);
 
             // Payload data
             DmaWrite(bufAddr, 0xBEEF);
@@ -519,8 +512,8 @@ namespace RetroCore.Chips.Intel.Tests
             Intel82586 chip = InitAndRun(out uint scbAddr);
             uint rfdAddr = 0x5000;
             DmaWrite(scbAddr + R.SCB_RFA_OFFSET, (ushort)((rfdAddr - 0x2000) & 0xFFFF));
-            DmaWrite(rfdAddr + R.RFD_FLAGS, R.RFD_EL);
-            DmaWrite(rfdAddr + R.RFD_RBD_OFFSET, R.OFFSET_NULL);
+            DmaWrite(rfdAddr + R.FD_COMMAND, R.FD_EL);
+            DmaWrite(rfdAddr + R.FD_RBD_OFFSET, R.OFFSET_NONE);
             DmaWrite(scbAddr + R.SCB_COMMAND, R.RUC_START);
             chip.SignalCA();
 
@@ -536,7 +529,7 @@ namespace RetroCore.Chips.Intel.Tests
             // Set MAC so address filtering can distinguish us from broadcast.
             uint iaAddr = 0x3000;
             byte[] mac = { 0x08, 0x00, 0x20, 0x01, 0x02, 0x03 };
-            SetupCommand(scbAddr, iaAddr, R.CMD_SETUP_IA, mac);
+            SetupCommand(scbAddr, iaAddr, R.CMD_IA_SETUP, mac);
             DmaWrite(scbAddr + R.SCB_COMMAND, R.CUC_START);
             chip.SignalCA();
             DmaWrite(scbAddr + R.SCB_COMMAND, R.ACK_CX | R.ACK_CNA);
@@ -547,12 +540,12 @@ namespace RetroCore.Chips.Intel.Tests
             uint rbdAddr = 0x5100;
             uint bufAddr = 0x5200;
             DmaWrite(scbAddr + R.SCB_RFA_OFFSET, (ushort)((rfdAddr - 0x2000) & 0xFFFF));
-            DmaWrite(rfdAddr + R.RFD_STATUS, 0);
-            DmaWrite(rfdAddr + R.RFD_FLAGS, R.RFD_EL);
-            DmaWrite(rfdAddr + R.RFD_LINK, R.OFFSET_NULL);
-            DmaWrite(rfdAddr + R.RFD_RBD_OFFSET, (ushort)((rbdAddr - 0x2000) & 0xFFFF));
-            DmaWrite(rbdAddr + R.RBD_NEXT, R.OFFSET_NULL);
-            Write24(rbdAddr + R.RBD_ADDRESS, bufAddr);
+            DmaWrite(rfdAddr + R.FD_STATUS, 0);
+            DmaWrite(rfdAddr + R.FD_COMMAND, R.FD_EL);
+            DmaWrite(rfdAddr + R.FD_LINK_OFFSET, R.OFFSET_NONE);
+            DmaWrite(rfdAddr + R.FD_RBD_OFFSET, (ushort)((rbdAddr - 0x2000) & 0xFFFF));
+            DmaWrite(rbdAddr + R.RBD_NEXT_BD_OFFSET, R.OFFSET_NONE);
+            Write24(rbdAddr + R.RBD_BUFFER_ADDRESS, bufAddr);
             DmaWrite(rbdAddr + R.RBD_EL_SIZE, (ushort)(R.RBD_EL | 256));
 
             DmaWrite(scbAddr + R.SCB_COMMAND, R.RUC_START);
@@ -572,11 +565,11 @@ namespace RetroCore.Chips.Intel.Tests
             Assert.That(accepted, Is.True);
 
             ushort status = DmaRead(scbAddr + R.SCB_STATUS);
-            Assert.That(status & R.STAT_FR, Is.Not.Zero, "FR raised after frame received");
+            Assert.That(status & R.SCB_FR, Is.Not.Zero, "FR raised after frame received");
 
-            ushort rfdStatus = DmaRead(rfdAddr + R.RFD_STATUS);
-            Assert.That(rfdStatus & R.RFD_C, Is.Not.Zero, "RFD completion bit set");
-            Assert.That(rfdStatus & R.RFD_OK, Is.Not.Zero, "RFD OK bit set");
+            ushort rfdStatus = DmaRead(rfdAddr + R.FD_STATUS);
+            Assert.That(rfdStatus & R.FD_C, Is.Not.Zero, "RFD completion bit set");
+            Assert.That(rfdStatus & R.FD_OK, Is.Not.Zero, "RFD OK bit set");
         }
 
         // ══════════════════════════════════════════════════════════════════
@@ -641,8 +634,8 @@ namespace RetroCore.Chips.Intel.Tests
 
             Assert.That(DmaRead(0x1000 + R.ISCP_BUSY), Is.EqualTo(0), "ISCP BUSY cleared by bus-driven CA");
             ushort status = DmaRead(scbAddr + R.SCB_STATUS);
-            Assert.That(status & R.STAT_CX, Is.Not.Zero, "CX set after bus-driven init");
-            Assert.That(status & R.STAT_CNA, Is.Not.Zero, "CNA set after bus-driven init");
+            Assert.That(status & R.SCB_CX, Is.Not.Zero, "CX set after bus-driven init");
+            Assert.That(status & R.SCB_CNA, Is.Not.Zero, "CNA set after bus-driven init");
         }
 
         [Test]
@@ -657,11 +650,11 @@ namespace RetroCore.Chips.Intel.Tests
             RetroCore.SystemBus.SystemBus bus = new MachineBuilder().Build();
             bus.AttachMemoryDevice(chip);
 
-            // Write 1 to the RESET strobe — must reset and clear the MAC.
+            // Write 1 to the RESET strobe: the individual address is the broadcast address again.
             bus.WriteMemory(0x0C0001, 0x01);
 
             for (int i = 0; i < 6; i++)
-                Assert.That(chip.MacAddress[i], Is.EqualTo((byte)0x00), $"MAC byte {i} cleared by bus-driven RESET");
+                Assert.That(chip.MacAddress[i], Is.EqualTo((byte)0xFF), $"MAC byte {i} after bus-driven RESET");
 
             // ReadByte returns 0 (chip has no readable registers).
             Assert.That(bus.ReadMemory(0x0C0000), Is.EqualTo((byte)0));
@@ -683,7 +676,7 @@ namespace RetroCore.Chips.Intel.Tests
 
             // IA-SETUP
             uint iaAddr = 0x3000;
-            SetupCommand(scbAddr, iaAddr, R.CMD_SETUP_IA, mac);
+            SetupCommand(scbAddr, iaAddr, R.CMD_IA_SETUP, mac);
             DmaWrite(scbAddr + R.SCB_COMMAND, R.CUC_START);
             chip.SignalCA();
             DmaWrite(scbAddr + R.SCB_COMMAND, R.ACK_CX | R.ACK_CNA);
@@ -691,13 +684,13 @@ namespace RetroCore.Chips.Intel.Tests
 
             // Build the RFD/RBD/buffer.
             DmaWrite(scbAddr + R.SCB_RFA_OFFSET, (ushort)((rfdAddr - 0x2000) & 0xFFFF));
-            DmaWrite(rfdAddr + R.RFD_STATUS, 0);
-            DmaWrite(rfdAddr + R.RFD_FLAGS, R.RFD_EL);   // single RFD
-            DmaWrite(rfdAddr + R.RFD_LINK, R.OFFSET_NULL);
-            DmaWrite(rfdAddr + R.RFD_RBD_OFFSET, (ushort)((rbdAddr - 0x2000) & 0xFFFF));
+            DmaWrite(rfdAddr + R.FD_STATUS, 0);
+            DmaWrite(rfdAddr + R.FD_COMMAND, R.FD_EL);   // single RFD
+            DmaWrite(rfdAddr + R.FD_LINK_OFFSET, R.OFFSET_NONE);
+            DmaWrite(rfdAddr + R.FD_RBD_OFFSET, (ushort)((rbdAddr - 0x2000) & 0xFFFF));
 
-            DmaWrite(rbdAddr + R.RBD_NEXT, R.OFFSET_NULL);
-            Write24(rbdAddr + R.RBD_ADDRESS, bufAddr);
+            DmaWrite(rbdAddr + R.RBD_NEXT_BD_OFFSET, R.OFFSET_NONE);
+            Write24(rbdAddr + R.RBD_BUFFER_ADDRESS, bufAddr);
             DmaWrite(rbdAddr + R.RBD_EL_SIZE, (ushort)(R.RBD_EL | rbdSize));
 
             DmaWrite(scbAddr + R.SCB_COMMAND, R.RUC_START);
@@ -728,7 +721,7 @@ namespace RetroCore.Chips.Intel.Tests
             Assert.That(accepted, Is.True, "unicast to our MAC must be accepted after IA-SETUP");
 
             ushort status = DmaRead(scbAddr + R.SCB_STATUS);
-            Assert.That(status & R.STAT_FR, Is.Not.Zero, "FR must be raised by unicast receive");
+            Assert.That(status & R.SCB_FR, Is.Not.Zero, "FR must be raised by unicast receive");
         }
 
         [Test]
@@ -749,7 +742,7 @@ namespace RetroCore.Chips.Intel.Tests
 
             // FR must NOT have been raised by the rejected frame.
             ushort status = DmaRead(scbAddr + R.SCB_STATUS);
-            Assert.That(status & R.STAT_FR, Is.Zero, "FR must not assert on a filtered frame");
+            Assert.That(status & R.SCB_FR, Is.Zero, "FR must not assert on a filtered frame");
         }
 
         [Test]
@@ -764,7 +757,7 @@ namespace RetroCore.Chips.Intel.Tests
 
             // IA-SETUP so unicast filtering accepts the frame.
             uint iaAddr = 0x3000;
-            SetupCommand(scbAddr, iaAddr, R.CMD_SETUP_IA, mac);
+            SetupCommand(scbAddr, iaAddr, R.CMD_IA_SETUP, mac);
             DmaWrite(scbAddr + R.SCB_COMMAND, R.CUC_START);
             chip.SignalCA();
             DmaWrite(scbAddr + R.SCB_COMMAND, R.ACK_CX | R.ACK_CNA);
@@ -777,22 +770,22 @@ namespace RetroCore.Chips.Intel.Tests
             uint buf0 = 0x5300; // 64 bytes
             uint buf1 = 0x5400; // 256 bytes
             DmaWrite(scbAddr + R.SCB_RFA_OFFSET, (ushort)((rfdAddr - 0x2000) & 0xFFFF));
-            DmaWrite(rfdAddr + R.RFD_STATUS, 0);
-            DmaWrite(rfdAddr + R.RFD_FLAGS, R.RFD_EL);
-            DmaWrite(rfdAddr + R.RFD_LINK, R.OFFSET_NULL);
-            DmaWrite(rfdAddr + R.RFD_RBD_OFFSET, (ushort)((rbd0 - 0x2000) & 0xFFFF));
+            DmaWrite(rfdAddr + R.FD_STATUS, 0);
+            DmaWrite(rfdAddr + R.FD_COMMAND, R.FD_EL);
+            DmaWrite(rfdAddr + R.FD_LINK_OFFSET, R.OFFSET_NONE);
+            DmaWrite(rfdAddr + R.FD_RBD_OFFSET, (ushort)((rbd0 - 0x2000) & 0xFFFF));
 
             // First RBD: 64 bytes, links to rbd1.
-            Write24(rbd0 + R.RBD_ADDRESS, buf0);
+            Write24(rbd0 + R.RBD_BUFFER_ADDRESS, buf0);
             DmaWrite(rbd0 + R.RBD_EL_SIZE, 64);
-            DmaWrite(rbd0 + R.RBD_NEXT, (ushort)((rbd1 - 0x2000) & 0xFFFF));
-            DmaWrite(rbd0 + R.RBD_ACT_COUNT, 0);
+            DmaWrite(rbd0 + R.RBD_NEXT_BD_OFFSET, (ushort)((rbd1 - 0x2000) & 0xFFFF));
+            DmaWrite(rbd0 + R.RBD_STATUS, 0);
 
             // Second RBD: 256 bytes, EL terminates the chain.
-            Write24(rbd1 + R.RBD_ADDRESS, buf1);
+            Write24(rbd1 + R.RBD_BUFFER_ADDRESS, buf1);
             DmaWrite(rbd1 + R.RBD_EL_SIZE, (ushort)(R.RBD_EL | 256));
-            DmaWrite(rbd1 + R.RBD_NEXT, R.OFFSET_NULL);
-            DmaWrite(rbd1 + R.RBD_ACT_COUNT, 0);
+            DmaWrite(rbd1 + R.RBD_NEXT_BD_OFFSET, R.OFFSET_NONE);
+            DmaWrite(rbd1 + R.RBD_STATUS, 0);
 
             DmaWrite(scbAddr + R.SCB_COMMAND, R.RUC_START);
             chip.SignalCA();
@@ -809,8 +802,8 @@ namespace RetroCore.Chips.Intel.Tests
             bool accepted = chip.ReceivePacket(frame, 0, frame.Length);
             Assert.That(accepted, Is.True);
 
-            ushort act0 = DmaRead(rbd0 + R.RBD_ACT_COUNT);
-            ushort act1 = DmaRead(rbd1 + R.RBD_ACT_COUNT);
+            ushort act0 = DmaRead(rbd0 + R.RBD_STATUS);
+            ushort act1 = DmaRead(rbd1 + R.RBD_STATUS);
 
             Assert.That(act0 & R.RBD_F, Is.Not.EqualTo(0), "first RBD must be marked F (filled)");
             Assert.That(act0 & R.RBD_EOF, Is.EqualTo(0), "first RBD must NOT be EOF — frame continues");
@@ -839,16 +832,26 @@ namespace RetroCore.Chips.Intel.Tests
             Assert.That(accepted, Is.True);
 
             ushort statusAfter = DmaRead(scbAddr + R.SCB_STATUS);
-            Assert.That(statusAfter & R.RUS_MASK, Is.EqualTo(R.RUS_NORESOURCE),
+            Assert.That(statusAfter & R.RUS_MASK, Is.EqualTo(R.RUS_NO_RESOURCES),
                 "after consuming the only RFD, RU must transition to NO_RESOURCES");
-            Assert.That(statusAfter & R.STAT_RNR, Is.Not.EqualTo(0),
+            Assert.That(statusAfter & R.SCB_RNR, Is.Not.EqualTo(0),
                 "STAT_RNR must be raised when RU runs out of resources");
         }
 
-        [Test, Ignore("MC-SETUP filtering is a stub in Intel82586 — the chip accepts the CMD_SETUP_MC command but does not build or consult a multicast filter list, so multicast frames either pass through unconditionally (promiscuous) or are dropped because they fail the unicast-or-broadcast filter. Implement when a real driver programs the multicast list and expects per-group filtering.")]
+        [Test]
         public void CMD_SETUP_MC_FiltersMulticastByList()
         {
-            Assert.Fail("Implement when MC-SETUP builds an actual multicast filter list.");
+            byte[] station = { 0x08, 0x00, 0x20, 0x01, 0x02, 0x03 };
+            byte[] group = { 0x01, 0x00, 0x5E, 0x00, 0x00, 0x01 };
+            Intel82586 chip = InitWithMacAndRu(station, 0x5000, 0x5100, 0x5200, 256, out uint scbAddr);
+            byte[] frame = new byte[60];
+            group.CopyTo(frame, 0);
+            Assert.That(chip.ReceivePacket(frame, 0, frame.Length), Is.False, "no list yet");
+
+            SetupCommand(scbAddr, 0x3000, R.CMD_MC_SETUP, [6, 0, .. group]);
+            DmaWrite(scbAddr + R.SCB_COMMAND, R.CUC_START);
+            chip.SignalCA();
+            Assert.That(chip.ReceivePacket(frame, 0, frame.Length), Is.True);
         }
     }
 }

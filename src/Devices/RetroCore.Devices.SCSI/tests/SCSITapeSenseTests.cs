@@ -31,6 +31,7 @@ namespace RetroCore.Devices.SCSI.Tests
         private const int FilemarkBit = 0x80;
 
         private string _folder = string.Empty;
+        private SCSITape? _drive;
 
         /// <summary>
         /// Makes the kinds of tape drive known.
@@ -52,11 +53,13 @@ namespace RetroCore.Devices.SCSI.Tests
         }
 
         /// <summary>
-        /// Takes the folder away.
+        /// Closes the tape and takes the folder away. Windows does not delete a file that is still open.
         /// </summary>
         [TearDown]
         public void TearDown()
         {
+            _drive?.LoadedTape.Dispose();
+            _drive = null;
             Directory.Delete(_folder, recursive: true);
         }
 
@@ -187,8 +190,13 @@ namespace RetroCore.Devices.SCSI.Tests
         private SCSITape NewTape() => NewTape(SCSIDevicePresets.GenericTape);
 
         // Two blocks, then a file mark.
-        private SCSITape NewTape(SCSIDeviceConfig kind) => SCSITapeFixedBlockOnlyTests.NewDrive(kind,
-            SCSITapeFixedBlockOnlyTests.WriteCptp(_folder, SCSITapeFixedBlockOnlyTests.Pattern(1024), 512));
+        private SCSITape NewTape(SCSIDeviceConfig kind)
+        {
+            Assert.That(_drive, Is.Null, "one drive in each test: TearDown closes one tape");
+            _drive = SCSITapeFixedBlockOnlyTests.NewDrive(kind,
+                SCSITapeFixedBlockOnlyTests.WriteCptp(_folder, SCSITapeFixedBlockOnlyTests.Pattern(1024), 512));
+            return _drive;
+        }
 
         private SCSITape ReadPastTheEndOfTheFile()
         {

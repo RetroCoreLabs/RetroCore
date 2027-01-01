@@ -21,7 +21,7 @@ namespace RetroCore.Machines.BBCMicro.Tests
         private const ushort MosPc = 0xC100;
         // A PC value in user/BASIC space — a non-shadowed screen access.
         private const ushort UserPc = 0x1234;
-        // A PC value inside the filing-system ROM window ($A000-$B000).
+        // A PC value in $A000-$AFFF: in a sideways ROM, or in the paged RAM when it is switched in.
         private const ushort FilingRomPc = 0xA500;
 
         private static BbcBPlusMemory NewMemory(out SidewaysRomBank sideways)
@@ -70,7 +70,7 @@ namespace RetroCore.Machines.BBCMicro.Tests
             mem.ShadowDisplay = true;
 
             // User code writes the screen region → main RAM (NOT shadow), because the
-            // shadow window only captures accesses from the MOS / filing-system ROM.
+            // shadow RAM is only reached by code at $C000-$DFFF and in the paged RAM at $A000-$AFFF.
             mem.CurrentInstructionAddress = UserPc;
             mem.WriteByte(0x5800, 0x55);
 
@@ -102,12 +102,12 @@ namespace RetroCore.Machines.BBCMicro.Tests
 
             // Without MemSel, an $A000-region PC does NOT shadow → main RAM.
             mem.WriteByte(0x6000, 0x11);
-            Assert.That(mem.ReadDisplayByte(0x6000), Is.EqualTo(0x00), "no shadow from filing ROM unless private RAM is paged");
+            Assert.That(mem.ReadDisplayByte(0x6000), Is.EqualTo(0x00), "code in a sideways ROM does not reach the shadow RAM");
 
             // With MemSel set, the same PC range now routes to the shadow bank.
             mem.MemSel = true;
             mem.WriteByte(0x6000, 0x22);
-            Assert.That(mem.ReadDisplayByte(0x6000), Is.EqualTo(0x22), "filing ROM + private RAM shadows the screen");
+            Assert.That(mem.ReadDisplayByte(0x6000), Is.EqualTo(0x22), "code in the paged RAM reaches the shadow RAM");
         }
 
         [Test]

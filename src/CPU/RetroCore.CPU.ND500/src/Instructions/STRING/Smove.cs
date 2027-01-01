@@ -70,8 +70,8 @@ namespace RetroCore.CPU.ND500
             uint destDescAddress = GetDescriptorAddress(fi.Operands[1]);
 
             // Load string descriptors
-            var sourceDesc = StringDescriptor.LoadFromMemory(cpu, sourceDescAddress);
-            var destDesc = StringDescriptor.LoadFromMemory(cpu, destDescAddress);
+            var sourceDesc = LoadStringDescriptor(sourceDescAddress, fi.Operands[0]);
+            var destDesc = LoadStringDescriptor(destDescAddress, fi.Operands[1]);
 
             // ABORT if either descriptor load page-faulted - the counts/base addresses are garbage
             // and the move below would run off them. Re-executes after pagein. See InstructionAborted.

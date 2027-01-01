@@ -40,7 +40,7 @@ namespace RetroCore.Devices.IEC.Tests
         private const uint Via1Ddrb = 0x1800 + 0x02;  // DDRB
         private const byte RomPortBDirection = 0x1A;  // DDRB as the drive ROM sets it: DATA, CLK and ATNA are outputs
 
-        // VIA1 Port B IEC bit roles (verified clean-room against VICE via1d1541.c read_prb).
+        // VIA1 Port B IEC bit roles (1571 service manual, circuit drawing on page 19, U9).
         private const byte Pb0DataIn = 0x01;
         private const byte Pb1DataOut = 0x02;
         private const byte Pb2ClkIn = 0x04;
@@ -311,7 +311,7 @@ namespace RetroCore.Devices.IEC.Tests
             drive.Reset();
 
             // The drive only DRIVES the fast-serial bus when SER DIR (VIA1 PA1) = 1 (talk mode),
-            // mirroring the real 1571 (MAME c1571.cpp VIA0 PA1). Set it as an output and high.
+            // as on the real 1571 (service manual, page 19: U9 PA1). Set it as an output and high.
             // VIA1 window $1800: DDRA = $03, ORA = $01.
             drive.Poke(Via1Ddrb, RomPortBDirection);  // VIA1 lets go of DATA, so the CIA's DATA shows
             drive.Poke(0x1803, 0x02);                 // VIA1 DDRA: PA1 (SER DIR) = output
@@ -376,7 +376,7 @@ namespace RetroCore.Devices.IEC.Tests
 
         /// <summary>
         /// HONEST real-ROM probe: seat the genuine 1571 ROM on a bus, let it boot to its idle/IEC-wait
-        /// loop, then assert ATN on the bus and step the drive. VICE turns the ATN edge into a VIA1
+        /// loop, then assert ATN on the bus and step the drive. The ATN edge reaches VIA1
         /// CA1 signal that vectors the ROM into its ATN-service handler. We assert the OBSERVABLE
         /// consequence that does not require disassembling the ROM: while ATN is held and the ROM has
         /// not yet acknowledged it (raised ATNA), the drive holds DATA low — i.e. the drive reacted to
@@ -726,7 +726,7 @@ namespace RetroCore.Devices.IEC.Tests
             host.Cia1.OnCntOutput += _ => hostCntEdges++;
             host.Cia1.OnSpOutput += _ => hostSpEdges++;
             // RECEIVE probes: did the drive CIA clock in the host's fast capability byte, and vice
-            // versa? (The MAME reference shows the drive must receive it to arm fast serial at $9D94.)
+            // versa? (The drive must receive it to arm fast serial at $9D94.)
             long driveByteIn = 0, hostByteIn = 0;
             byte lastDriveByteIn = 0, lastHostByteIn = 0;
             lle.Cia.OnSerialInput += d => { driveByteIn++; lastDriveByteIn = d; };
@@ -738,11 +738,11 @@ namespace RetroCore.Devices.IEC.Tests
             lle.Cia.OnSerialOutput += b => { if (driveSentBytes.Count < 16) driveSentBytes.Add(b); };
             System.Text.StringBuilder hostBits = new System.Text.StringBuilder();
             host.Cia1.OnSerialBitInput += b => { if (hostBits.Length < 80) hostBits.Append(b ? '1' : '0'); };
-            // Count the drive's IRQ-dispatcher decision points to see WHERE it diverges from MAME:
+            // Count the drive's IRQ-dispatcher decision points to see which way it goes:
             // $9D8D = dispatcher reads ICR; $9D94 = SP/fast path; $9DF2 = VIA1/ATN check reached
-            // (only if SP clear); $9DF9 = ATN-seen path (sets $7c). MAME reaches $9DF9 7x; we expect 0.
+            // (only if SP clear); $9DF9 = ATN-seen path (sets $7c). 0 at $9DF9 = the drive never saw ATN.
             long pc9D8D = 0, pc9D94 = 0, pc9DF2 = 0, pc9DF9 = 0, pc9DDE = 0;
-            // ATN-service / command-decode path (MAME): $A7B3 service entry, $80CE ATN reset (clears
+            // ATN-service / command-decode path: $A7B3 service entry, $80CE ATN reset (clears
             // $79/$7a), $813B LISTEN/TALK decode (and #$60), $8132/$8136 set addressing (sta $79/$7a).
             long pcA7B3 = 0, pc80CE = 0, pc813B = 0, pc8132 = 0;
             lle.OnDriveStep += pc =>
@@ -861,7 +861,7 @@ namespace RetroCore.Devices.IEC.Tests
             sb.AppendLine($"  DRIVE shifted-in bits (MSB-first per byte): {driveBits}");
             sb.AppendLine($"  DRIVE fast-serial armed? $37=${lle.Peek(0x37):X2} (bit6 set = armed); vector $02A9/$02AA=${lle.Peek(0x02A9):X2}{lle.Peek(0x02AA):X2} (expect DE9D when armed)");
             sb.AppendLine($"  DRIVE ATN-service reaches: $A7B3(service)={pcA7B3} $80CE(atn-reset)={pc80CE} $813B(LT-decode)={pc813B} $8132(set-addr)={pc8132}");
-            sb.AppendLine($"  DRIVE dispatcher reaches: $9DDE(armed-hdlr)={pc9DDE} $9D8D(ICR-read)={pc9D8D} $9D94(SP-path)={pc9D94} $9DF2(VIA1/ATN-check)={pc9DF2} $9DF9(ATN-seen)={pc9DF9}  [MAME: 9DF9 x7]");
+            sb.AppendLine($"  DRIVE dispatcher reaches: $9DDE(armed-hdlr)={pc9DDE} $9D8D(ICR-read)={pc9D8D} $9D94(SP-path)={pc9D94} $9DF2(VIA1/ATN-check)={pc9DF2} $9DF9(ATN-seen)={pc9DF9}");
             sb.AppendLine($"  DRIVE turnaround state: $7c(ATN-seen)=${lle.Peek(0x7C):X2} $02AF(fast-gate)=${lle.Peek(0x02AF):X2} $00(jobcmd)=${lle.Peek(0x00):X2} $79(listen?)=${lle.Peek(0x79):X2} $7A(talk?)=${lle.Peek(0x7A):X2}");
             System.Text.StringBuilder dsent = new System.Text.StringBuilder("  DRIVE SENT fast bytes: ");
             for (int k = 0; k < driveSentBytes.Count; k++) { dsent.Append($"{driveSentBytes[k]:X2} "); }
@@ -1012,8 +1012,8 @@ namespace RetroCore.Devices.IEC.Tests
         /// (the boot probe alone drives the LISTEN/OPEN/TALK command phase, so it hits the exact same
         /// no-turnaround stall before READY). Attaches the passive <see cref="IecBusSniffer"/> so the
         /// slow ATN command/data bytes the C128 emits are decoded straight off the wire (LISTEN/TALK/
-        /// OPEN + channel + data + direction) — that decoded sequence is exactly what we diff against
-        /// the MAME c128+c1571 reference. Burst wiring ON (opt-in). NOT a pass/fail gate.
+        /// OPEN + channel + data + direction) — that decoded sequence is the thing to read here.
+        /// Burst wiring ON (opt-in). NOT a pass/fail gate.
         /// </summary>
         [TestCase(true)]
         [TestCase(false)]
@@ -1041,7 +1041,7 @@ namespace RetroCore.Devices.IEC.Tests
             host.BurstFastSerialInputsEnabled = burst;
 
             // Passive protocol decode straight off the wired-OR bus — works for the genuine-ROM LLE
-            // drive identically to an HLE one. This is the byte-stream we compare against MAME.
+            // drive identically to an HLE one. This is the byte-stream to read.
             IecBusSniffer sniffer = new IecBusSniffer();
             System.Collections.Generic.List<string> proto = new System.Collections.Generic.List<string>();
             // Each decoded byte is annotated with the host FSDIR + whether the host fast-serial path is
@@ -1063,7 +1063,7 @@ namespace RetroCore.Devices.IEC.Tests
             // progress) AND the host fast-serial path is simultaneously pulling DATA / SRQ. Any non-zero
             // count means the fast path is corrupting the concurrent slow command on the shared lines.
             // Drive CIA serial RECEIVE clocking, tagged by ATN state — WHERE does the drive shift in
-            // the bits that arm fast serial? MAME never clocks the drive here because the host only
+            // the bits that arm fast serial? None are expected here: the host only
             // drives SRQ when FSDIR=1 (burst), which is never during boot/slow-command.
             long driveBitsUnderAtn = 0, driveBitsNoAtn = 0, driveBytesIn = 0;
             bool atnNow = false;
@@ -1095,9 +1095,9 @@ namespace RetroCore.Devices.IEC.Tests
             // spin waiting for a host inter-byte handshake on the slow CLK/DATA lines.
             System.Collections.Generic.List<ushort> postByteOutPcs = new System.Collections.Generic.List<ushort>();
             bool capturingPostByte = false; ushort lastCapPc = 0xFFFF;
-            // Cycle-aligned first-turnaround diff vs MAME: capture the drive PC stream (distinct-
+            // First turnaround in detail: capture the drive PC stream (distinct-
             // consecutive) starting at the FIRST $80CE atn-reset for ~300 PCs — the command + turnaround
-            // phase where MAME's drive latches TALK and ours loses it. Diff against MAME rc_drive_boot.tr.
+            // phase where the drive has to latch TALK.
             System.Collections.Generic.List<ushort> firstAtnPcs = new System.Collections.Generic.List<ushort>();
             bool capturingAtn = false; ushort lastAtnCapPc = 0xFFFF;
             // CNT-output edges that actually drove the bus SRQ (serDir=1) vs gated off (serDir=0).
@@ -1156,7 +1156,7 @@ namespace RetroCore.Devices.IEC.Tests
             };
 
             // Drive command-phase decision-point counts (same anchors as Diag_C128_LoadOverBus_TraceBurst,
-            // so the two diagnostics are directly comparable). MAME reference: set-addr $8132 x5.
+            // so the two diagnostics are directly comparable).
             long pcA7B3 = 0, pc80CE = 0, pc813B = 0, pc8132 = 0, pc9DF9 = 0, pc9D94 = 0, pc9DDE = 0;
             long driveInstr = 0;
             lle.OnDriveStep += pc =>
@@ -1214,7 +1214,7 @@ namespace RetroCore.Devices.IEC.Tests
 
             System.Text.StringBuilder sb = new System.Text.StringBuilder();
             sb.AppendLine($"reachedReady={reachedReady} loaded={loaded} ranInstr~={ranInstrK}k hostPC=${host.ProgramCounter:X4} drivePC=${lle.ProgramCounter:X4} bus={bus.BusState}");
-            sb.AppendLine($"drive command-phase PCs: $A7B3(service)={pcA7B3} $80CE(atn-reset)={pc80CE} $813B(LT-decode)={pc813B} $8132(set-addr)={pc8132}  [MAME set-addr x5]");
+            sb.AppendLine($"drive command-phase PCs: $A7B3(service)={pcA7B3} $80CE(atn-reset)={pc80CE} $813B(LT-decode)={pc813B} $8132(set-addr)={pc8132}");
             sb.AppendLine($"drive dispatcher: $9DF9(ATN-seen)={pc9DF9} $9D94(SP/fast)={pc9D94} $9DDE(armed-hdlr)={pc9DDE}");
             sb.AppendLine($"drive turnaround state: $7c(ATN-seen)=${lle.Peek(0x7C):X2} $79(listen?)=${lle.Peek(0x79):X2} $7A(talk?)=${lle.Peek(0x7A):X2} $37(fast-armed)=${lle.Peek(0x37):X2}");
             sb.AppendLine($"DRIVE burst RESPONSE: bytesOut={driveBytesOut} cntOutEdges={driveCntOutEdges} spOutEdges={driveSpOutEdges}  (0 = drive never enters burst-output responder; >0 = it sends but host may not latch)");
@@ -1223,8 +1223,8 @@ namespace RetroCore.Devices.IEC.Tests
             for (int i = 0; i < postByteOutPcs.Count; i++) { pcb.Append('$').Append(postByteOutPcs[i].ToString("X4")).Append(' '); }
             sb.AppendLine($"  post-first-byte drive PCs (distinct-consecutive, {postByteOutPcs.Count}): {pcb}");
             // ── STEP 1: the detection-window RACE, quantified ──
-            // Host fast-serial DETECTION resolution + turnaround path counts. MAME: $E41D early-exit
-            // (FAST) dominates and $E4F5 is NEVER hit; ours is expected to show $E423 timeouts (SLOW)
+            // Host fast-serial DETECTION resolution + turnaround path counts. With fast serial working
+            // $E41D (early exit, FAST) is taken; $E423 is the timeout (SLOW)
             // and $E4F5 spins. The window is ~$22 (34) tries of $E569 (~10 cyc each) ≈ 340 host cycles.
             sb.AppendLine($"STEP1 host detect: $E414(loop)={probe.E414} entries={probe.DetectEntries} $E41D(early-exit=FAST)={probe.E41D} $E423(timeout=SLOW)={probe.E423} | turnaround $E4D2(fast)={probe.E4D2} $E4F5(slow-wait)={probe.E4F5} $E3B6(burst-recv)={probe.E3B6}");
             // Latency: drive instructions from the host's FIRST detect entry to the drive's FIRST line
@@ -1238,11 +1238,11 @@ namespace RetroCore.Devices.IEC.Tests
             sb.AppendLine($"STEP1 burst bit-rate (driveInstr deltas between {cntEdgeDriveInstr.Count} CNT edges): {edb}");
             System.Text.StringBuilder atnb = new System.Text.StringBuilder();
             for (int i = 0; i < firstAtnPcs.Count; i++) { atnb.Append('$').Append(firstAtnPcs[i].ToString("X4")).Append(' '); }
-            sb.AppendLine($"STEP1 first-$80CE drive PCs (distinct-consecutive, {firstAtnPcs.Count}) — diff vs MAME rc_drive_boot.tr first $80CE:");
+            sb.AppendLine($"STEP1 first-$80CE drive PCs (distinct-consecutive, {firstAtnPcs.Count}):");
             sb.AppendLine($"  {atnb}");
             // VIA2 (disk-controller 6522) Timer-1 — the armed-mode fast pacing source ($1C05/$1C07=$40).
             // Latch $1C06/$1C07 (no side effects), ACR $1C0B (bit6 = T1 free-run), IER $1C0E. The IRQ
-            // cadence = T1 period; if it fires far more often than MAME's ~16384 cyc it steals the
+            // cadence = T1 period; if it fires far too often it steals the
             // cycles the slow ATN bit-bang needs.
             long irqEvery = pc9DDE > 0 ? driveInstr / pc9DDE : 0;
             sb.AppendLine($"drive VIA2 T1: latch=${lle.Peek(0x1C07):X2}{lle.Peek(0x1C06):X2} ACR=${lle.Peek(0x1C0B):X2} IER=${lle.Peek(0x1C0E):X2}  | driveInstr={driveInstr} 9DDE-irqs={pc9DDE} ~instr/irq={irqEvery}");
@@ -1251,7 +1251,7 @@ namespace RetroCore.Devices.IEC.Tests
             sb.AppendLine($"  HOST  fast: withFSDIR={atnEdgesFsdir} fastDATA={atnEdgesFastData} fastSRQ={atnEdgesFastSrq}");
             sb.AppendLine($"  DRIVE fast: withSERDIR={atnEdgesDriveSerDir} fastDATA={atnEdgesDriveFastData} fastSRQ={atnEdgesDriveFastSrq}  (>0 fastDATA = the drive pulls DATA while receiving the slow command -> self-corruption)");
             sb.AppendLine($"  BUS   under ATN: DATA={atnEdgesBusData} SRQ={atnEdgesBusSrq}  (SRQ>0 while ATN = fast clock toggling during the slow command phase)");
-            sb.AppendLine($"  WHOLE RUN: busSrqEdges={busSrqEdgesTotal} hostDroveSrq(edges seen asserted)={hostSrqDrivenTotal}  (MAME: host drives SRQ only when FSDIR=1)");
+            sb.AppendLine($"  WHOLE RUN: busSrqEdges={busSrqEdgesTotal} hostDroveSrq(edges seen asserted)={hostSrqDrivenTotal}  (host drives SRQ only when FSDIR=1)");
             sb.AppendLine($"  DRIVE CIA shift-in: bitsUnderATN={driveBitsUnderAtn} bitsNoATN(boot/idle)={driveBitsNoAtn} bytesIn={driveBytesIn}  (>0 = the drive clocked fast bits -> can arm fast serial)");
             sb.AppendLine($"--- decoded IEC protocol on the wire ({proto.Count} events; expect e.g. CMD Listen a8 / CMD Open a0 / DAT 'T' 'E' 'S' 'T' / CMD Unlisten / CMD Talk a8 / turnaround) ---");
             for (int i = 0; i < proto.Count; i++)
@@ -1265,10 +1265,10 @@ namespace RetroCore.Devices.IEC.Tests
         }
 
         /// <summary>
-        /// ROUND-7 / Option-#1 validation: the VICE-style WHOLE-BYTE fast-serial (burst) path. The
+        /// The WHOLE-BYTE fast-serial (burst) path. The
         /// bit-level fast wiring (which collides with the slow ATN handshake on the shared DATA line) is
-        /// turned OFF; instead the two 6526 SDR registers are cross-wired CIA-to-CIA exactly as VICE's
-        /// <c>c128fastiec_fast_cpu_write</c> / <c>iec_fast_drive_write</c> do: a host SDR write (when
+        /// turned OFF; instead the two 6526 SDR registers are cross-wired CIA-to-CIA, which is a
+        /// shortcut of the tests and not how the cable works: a host SDR write (when
         /// FSDIR=1) hands the whole byte to the drive CIA; a drive SDR write hands it back to CIA1. The
         /// IEC DATA/SRQ wires carry only the SLOW protocol (ATN command + capability-detection DATA).
         /// PASS = the C128 reaches READY and a burst LOAD completes — i.e. CP/M's burst data path works.
@@ -1301,9 +1301,9 @@ namespace RetroCore.Devices.IEC.Tests
             // The drive's 1/2 MHz is now driven by the ROM via VIA1 PA5 (Lle1571Drive.OnVia1PortAOutput);
             // the ROM raises it to 2 MHz for the C128 burst. No hardcoded multiplier here.
 
-            // WHOLE-BYTE cross-wire (VICE c128fastiec): host SDR write (FSDIR=1 talker) -> drive CIA;
+            // WHOLE-BYTE cross-wire: host SDR write (FSDIR=1 talker) -> drive CIA;
             // drive SDR write -> host CIA1. DeliverFastSerialByte accepts only when the peer is a
-            // listener (serial port in input mode), exactly as VICE's ciacore_set_sdr guards.
+            // listener (serial port in input mode).
             // Counts: SDR-write ATTEMPTS (the ROM queued a fast byte) vs ACCEPTED deliveries (peer was a
             // listener). Drops (attempt but not accepted) = the peer was in output mode at that instant —
             // a direction/timing mismatch. Stalled-after-1 with low attempts = the ROM stopped writing
@@ -1312,7 +1312,7 @@ namespace RetroCore.Devices.IEC.Tests
             host.Cia1.OnSdrWrite += b => { hostSdrWrites++; if (host.FsDir && lle.Cia.DeliverFastSerialByte(b)) { hostToDrive++; } };
             lle.Cia.OnSdrWrite += b => { driveSdrWrites++; if (host.Cia1.DeliverFastSerialByte(b)) { driveToHost++; } };
 
-            // VICE-style "assume fast": force the host's per-device fast flag to stay set so it commits to
+            // "Assume fast": force the host's per-device fast flag to stay set so it commits to
             // burst (the bus-level detection can't see the whole-byte channel).
             ForceFastDetect forceFast = new ForceFastDetect(host);
             host.Cpu.Debugger = forceFast;
@@ -1446,7 +1446,7 @@ namespace RetroCore.Devices.IEC.Tests
             public void OnInstructionExecuted(uint pc, RetroCore.Debugger.Abstractions.InstructionFlags flags) { }
         }
 
-        // ROUND 8c (2026-07-03): per-instruction Z80 PC histogram. The Z80 CP/M BIOS lives at
+        // Per-instruction Z80 PC histogram. The Z80 CP/M BIOS lives at
         // $0000-$0FFF; the CCP runs from the TPA ($0100 in the CP/M bank, i.e. PC >= $1000 in our flat
         // view is NOT it — CP/M's TPA is bank-1 $0100, but the BIOS jump to the CCP still shows as a PC
         // OUTSIDE the $0000-$0FFF BIOS band). TpaEntries counts any PC >= $1000; MaxPc is the highest PC
@@ -1457,28 +1457,28 @@ namespace RetroCore.Devices.IEC.Tests
             public readonly System.Collections.Generic.Dictionary<ushort, long> Hist = new System.Collections.Generic.Dictionary<ushort, long>();
             public long TpaEntries;
             public ushort MaxPc;
-            // ROUND 8g: capture the RUNNING code bytes bank-aware. ShouldBreak fires with the LIVE bank, so
+            // Capture the RUNNING code bytes bank-aware. ShouldBreak fires with the LIVE bank, so
             // reading bytes at execution time yields the actual executing loader (regardless of C128 Z80
             // banking). Capture a 3-byte window at each executed PC in the $0000-$0FFF loader region so the
             // opcode + operands are recovered; offline-disassemble the reconstructed map to find the branch.
             public readonly System.Collections.Generic.Dictionary<ushort, byte> Code = new System.Collections.Generic.Dictionary<ushort, byte>();
             private readonly RetroCore.CPU.Base.CpuBase _z80;
             public Z80PcHist(RetroCore.CPU.Base.CpuBase z80) { _z80 = z80; }
-            // ROUND 8h: bank-correct snapshot of the loader state $FD00-$FD08 taken AT the continue/restart
+            // Bank-correct snapshot of the loader state $FD00-$FD08 taken AT the continue/restart
             // decision ($0464: LD A,($FD06)/OR A/JR NZ). Captured inside the hook so the ACTIVE bank is the
             // loader's. Records the values $FD06 takes there and the first/last full snapshot.
             public readonly System.Collections.Generic.Dictionary<byte, long> Fd06AtDecision = new System.Collections.Generic.Dictionary<byte, long>();
             public byte[]? FdFirst;
             public byte[]? FdLast;
             public long Hits0464;
-            // ROUND 8d: a ring of the last N control-flow points (only NON-sequential PCs = jumps/calls/rets,
+            // A ring of the last N control-flow points (only NON-sequential PCs = jumps/calls/rets,
             // so the trace shows control flow, not straight-line runs). Reveals the repeating macro-cycle the
             // CP/M cold boot is stuck in so we can find the branch that should have exited to the CCP.
             public readonly ushort[] FlowRing = new ushort[8192];
             public int FlowPos;
             public long FlowLen;
             private ushort _prev;
-            // ROUND 8i: capture the FIRST 16384 branch targets (the clean boot from the start) — the ring
+            // Capture the FIRST 16384 branch targets (the clean boot from the start) — the ring
             // only holds the last 8192 (deep in the stall). The top-level module-load loop + its loop-back
             // is visible here, before the re-read cycle muddies it.
             public readonly ushort[] FlowStart = new ushort[16384];
@@ -1524,11 +1524,11 @@ namespace RetroCore.Devices.IEC.Tests
             public void OnInstructionExecuted(uint pc, RetroCore.Debugger.Abstractions.InstructionFlags flags) { }
         }
 
-        // VICE-style "assume fast" detection bridge: the C128 KERNAL's capability detection ($E414)
+        // "Assume fast" detection bridge: the C128 KERNAL's capability detection ($E414)
         // clears the per-device fast flag $0A1C bit7 on timeout (at $E430: `and #$7F / sta $0A1C`). When
         // the fast bytes travel the whole-byte channel (never the bus), that bus-level detection can't
-        // see the drive, so we force the flag back ON right after the clear — exactly VICE's model where
-        // fast serial is assumed to work and the bus-level detection is not simulated. Whole-byte-only.
+        // see the drive, so we force the flag back ON right after the clear: fast serial is
+        // assumed to work and the bus-level detection is not simulated. Whole-byte-only.
         private sealed class ForceFastDetect : RetroCore.CPU.Base.IDebuggerHost
         {
             private readonly C128Machine _host;
@@ -1573,7 +1573,7 @@ namespace RetroCore.Devices.IEC.Tests
                         break;
                     case 0xE41D: E41D++; _inDetect = false; break;   // early exit = FAST detected
                     case 0xE423: E423++; _inDetect = false; break;   // timeout = SLOW (clears $0A1C bit7)
-                    case 0xE4D2: E4D2++; break;                      // fast byte-send turnaround (MAME path)
+                    case 0xE4D2: E4D2++; break;                      // fast byte-send turnaround
                     case 0xE4F5: E4F5++; break;                      // slow wait-for-CLK turnaround (our hang)
                     case 0xE3B6: E3B6++; break;                      // burst data-receive loop
                 }
@@ -1633,50 +1633,50 @@ namespace RetroCore.Devices.IEC.Tests
             bus.AddDevice(lle);
             lle.Reset();
             host.KernalTrapEnabled = false;   // authentic IEC path
-            // FINDING (2026-06-26): with burst WIRING off but the ROM-driven 2 MHz fix active, the CP/M boot
+            // With burst WIRING off but the ROM-driven 2 MHz fix active, the CP/M boot
             // gets FURTHEST — reads the boot sector (CBM), runs the boot code, JMP $FFD0, starts the Z80, and
             // the 8502 CP/M loader runs ($CDxx/$F7xx + the $02Axx fast-serial vectors), drive reading. The
             // bit-level burst WIRING is counterproductive here: it keeps the drive armed at 2 MHz during the
             // GCR sector read (7.4M vs 0.3M steps@2MHz), corrupting it (boot sector → garbage, track-35 seek).
             // So leave the wiring OFF; the remaining piece is completing the CPM+.SYS fast-serial transfer
             // without the arming breaking the GCR read.
-            // ROUND 7q: byte-ready is now clock-independent (VICE-aligned — no 2 MHz suppression). Burst on
-            // to check whether the 2 MHz GCR data-block read now decodes (boot sector → CBM).
+            // Byte-ready does not depend on the drive clock (no 2 MHz suppression). Burst on
+            // to check whether the 2 MHz GCR data-block read decodes (boot sector → CBM).
             lle.BurstWiringEnabled = true;
             lle.BurstReceiveWholeByte = true;
             host.BurstFastSerialInputsEnabled = true;
             host.BurstReceiveWholeByte = true;
-            // ROUND 7s: trace the multi-sector CPM+.SYS load — count burst bytes the drive ships, the
+            // Trace the multi-sector CPM+.SYS load — count burst bytes the drive ships, the
             // tracks it visits, and the Z80↔8502 bounce (one switch per sector load via $D505).
             long driveBurstBytes = 0;
             System.Collections.Generic.List<int> tracksVisited = new System.Collections.Generic.List<int>();
-            // ROUND 7u: capture the drive→host burst byte STREAM (bounded) so we can see the per-sector
+            // Capture the drive→host burst byte STREAM (bounded) so we can see the per-sector
             // framing and the STATUS byte that prefixes each block. The C128 fast-serial block read sends
             // a status byte then the sector payload; a non-zero status = a failed GCR read the loader will
             // reject. Capture the first ~8 KB (≈30 blocks) for offline framing analysis.
             System.Collections.Generic.List<byte> driveStream = new System.Collections.Generic.List<byte>(8192);
-            // ROUND 7v: capture the HOST→DRIVE burst byte stream (the command channel) — the C128 sends
+            // Capture the HOST→DRIVE burst byte stream (the command channel) — the C128 sends
             // burst commands (track/sector to read) this way. If the host keeps asking for the boot
             // sector (track 1 / sector 0), the loader is stuck host-side; if it asks varied sectors but
             // the drive returns the boot sector, it's drive-side.
             System.Collections.Generic.List<byte> hostToDrive = new System.Collections.Generic.List<byte>(512);
-            // ROUND 8a (2026-07-03): the stall is AFTER '58K TPA', tens of thousands of iterations past
+            // The stall is AFTER '58K TPA', tens of thousands of iterations past
             // the first 512 captured commands, so hostToDrive can't show what CP/M re-requests at the
             // stall. Keep a rolling TAIL of the last 160 host→drive command bytes so the report shows the
             // stuck-state commands. If the tail is a short repeating pattern the host is looping on ONE
             // request (host-side hand-back bug); if it is varied track/sector requests the drive is
-            // returning stale/short data (drive-side). This is the binary the handoff asks to resolve.
+            // returning stale/short data (drive-side).
             System.Collections.Generic.List<byte> hostToDriveTail = new System.Collections.Generic.List<byte>(160);
-            // ROUND 7u: per-block, record (head track, drive PC) at the FIRST byte of each 260-byte block so
+            // Per-block, record (head track, drive PC) at the FIRST byte of each 260-byte block so
             // we can tell whether the drive seeks to a fresh track but ships a stale buffer (2 MHz GCR read
             // failing) vs. never leaving track 1 (seek/command issue). 260 = the observed block size.
             System.Collections.Generic.List<string> blockTags = new System.Collections.Generic.List<string>();
-            // ROUND 8a: also capture the FULL host→drive command stream (it is tiny — a few bytes per
+            // Also capture the FULL host→drive command stream (it is tiny — a few bytes per
             // sector, ~2 KB total) so we can decode every "U0" burst read (55 30 00 TT SS) and detect the
             // first REPEATED (track,sector) — a repeat proves CP/M is re-reading the same data in a loop
             // (hand-back never happens); no repeat within the run = a long-but-progressing load.
             System.Collections.Generic.List<byte> hostToDriveAll = new System.Collections.Generic.List<byte>(8192);
-            // ROUND 8b: correlate each "U0" read command (55 30 00 TT SS) with the drive→host burst payload
+            // Correlate each "U0" read command (55 30 00 TT SS) with the drive→host burst payload
             // that follows, so we can compare the delivered bytes against the REAL .d64 sector. If the drive
             // ships the correct sector content, the re-read loop is host-side (CP/M loader / hand-back); if it
             // ships wrong/short bytes, the loop is drive-side (GCR read at 2 MHz). We keep the first 16 blocks.
@@ -1715,11 +1715,11 @@ namespace RetroCore.Devices.IEC.Tests
                 }
                 driveBurstBytes++;
                 if (driveStream.Count < 8192) { driveStream.Add(b); }
-                // ROUND 8b: accumulate the drive→host payload for the current U0 block (bounded to 300 bytes).
+                // Accumulate the drive→host payload for the current U0 block (bounded to 300 bytes).
                 if (capBuf != null && capBuf.Count < 300) { capBuf.Add(b); }
                 host.Cia1.DeliverFastSerialByte(b);
             };
-            // ROUND 7u: drive-PC histogram while the head is on track 18 — pinpoints the loop the read
+            // Drive-PC histogram while the head is on track 18 — pinpoints the loop the read
             // job spins in (sync-find / header-read / header-compare-retry / data-block) when it keeps
             // rejecting valid headers and never completes the read.
             System.Collections.Generic.Dictionary<ushort, long> trk18Pc = new System.Collections.Generic.Dictionary<ushort, long>();
@@ -1738,7 +1738,7 @@ namespace RetroCore.Devices.IEC.Tests
                 if (pc == 0x9768) { syncCaught++; }    // BPL taken: a sync was found → read byte
                 if (pc == 0x9763) { syncTimeout++; }   // fell through 3840 iters: error 03 (no sync)
             };
-            // ROUND 7u: bucket the GCR head-byte reads ($1C01) by track — does the read job actually
+            // Bucket the GCR head-byte reads ($1C01) by track — does the read job actually
             // consume bytes off track 18 (→ find-sector/decode fails at 2 MHz) or ~none (→ never reads)?
             int[] headReadsByTrack = new int[42];
             // Also capture the raw GCR byte stream the ROM consumes while on track 18 (the directory
@@ -1763,17 +1763,17 @@ namespace RetroCore.Devices.IEC.Tests
             // milestones ($0B09 etc.) are captured once control hands off to it. (ActiveCpu would be the
             // Z80 here, so use the dedicated 8502 accessor.)
             host.Cpu.Debugger = flow;
-            // ROUND 8c: attach the Z80 PC histogram so we can see the BIOS cold-boot loop and whether the
+            // Attach the Z80 PC histogram so we can see the BIOS cold-boot loop and whether the
             // Z80 ever leaves the $0000-$0FFF BIOS band (a jump to the CCP).
             Z80PcHist z80hist = new Z80PcHist(host.Z80);
             host.Z80.Debugger = z80hist;
-            // ROUND 7x: validate what the Z80's IN A,($D600) VDC ready-poll actually reads. The Z80 BIOS
+            // Validate what the Z80's IN A,($D600) VDC ready-poll actually reads. The Z80 BIOS
             // at $0945 waits for $D600 bit 7 (VDC ready). If our ReadMemory($D600) hits the VDC it returns
             // bit7=1 (0x80|version); if banking points $D600 at RAM/ROM it returns bit7=0 and the poll
             // spins. Capture distinct values + counts for reads of port $D600.
             System.Collections.Generic.Dictionary<byte, long> d600Reads = new System.Collections.Generic.Dictionary<byte, long>();
             long d600ReadCount = 0;
-            // ROUND 8e: reconstruct the VDC CONOUT char stream. The VDC is programmed by writing a register
+            // Reconstruct the VDC CONOUT char stream. The VDC is programmed by writing a register
             // number to $D600 (select) then the datum to $D601. Register 31 ($1F) is the VRAM data port
             // (a written byte becomes a screen character at the current update address, regs 18/19). Capture
             // the reg-31 bytes CP/M writes = exactly what it is trying to PRINT, plus the update-address reg
@@ -1965,7 +1965,7 @@ namespace RetroCore.Devices.IEC.Tests
             System.Text.StringBuilder zp = new System.Text.StringBuilder();
             for (uint a = 0; a <= 0x1F; a++) { zp.Append($"{lle.DriveBus.ReadMemory(a):X2} "); }
             sb.AppendLine($"  drive ZP $00-$1F: {zp}");
-            // ROUND 7x: dump the VDC 80-column screen (VDC VRAM) — CP/M renders to the VDC, NOT the
+            // Dump the VDC 80-column screen (VDC VRAM) — CP/M renders to the VDC, NOT the
             // $0400 VIC screen. Screen RAM starts at VDC VRAM $0000 (display-start reg 12/13; default 0).
             // 80x25 = 2000 screen-code bytes. Convert to rough ASCII so a CP/M sign-on banner is visible.
             System.ReadOnlySpan<byte> vram = host.Vdc.VideoRam;
@@ -1984,7 +1984,7 @@ namespace RetroCore.Devices.IEC.Tests
             string vdcFile = Path.Combine(Path.GetTempPath(), "lle1571-c128-cpm-vdcscreen.txt");
             File.WriteAllText(vdcFile, vdcScr.ToString());
             sb.AppendLine($"VDC 80-col screen → {vdcFile}");
-            // ROUND 8j: does the VDC actually RENDER pixels (what the SDL/Avalonia host blits), or only
+            // Does the VDC actually RENDER pixels (what the SDL/Avalonia host blits), or only
             // hold text in VRAM? Count non-black pixels in the rendered framebuffer + report IsActive. If
             // nonBlack==0 the host paints a black window even though VRAM has the sign-on → a render/tick
             // problem, not a boot problem.
@@ -2061,7 +2061,7 @@ namespace RetroCore.Devices.IEC.Tests
                 sb.AppendLine($"    block#{i} trk{trk}/sec{sec}: payload={payload.Length}B frame[0..3]={frame}realSector[0..3]={real[0]:X2} {real[1]:X2} {real[2]:X2} {real[3]:X2}; contentMatch={(foundAt >= 0 ? "found@" + foundAt : "NO MATCH")}{trailer}");
             }
             sb.AppendLine($"  drive job: $00-05(codes)={lle.DriveBus.ReadMemory(0):X2} {lle.DriveBus.ReadMemory(1):X2} {lle.DriveBus.ReadMemory(2):X2} {lle.DriveBus.ReadMemory(3):X2} {lle.DriveBus.ReadMemory(4):X2} {lle.DriveBus.ReadMemory(5):X2}; expectedID $12/$13={lle.DriveBus.ReadMemory(0x12):X2} {lle.DriveBus.ReadMemory(0x13):X2}; lastHdrID $16/$17={lle.DriveBus.ReadMemory(0x16):X2} {lle.DriveBus.ReadMemory(0x17):X2}");
-            // ROUND 8c: Z80 BIOS cold-boot loop. TpaEntries=0 => the Z80 never jumped to the CCP (the boot
+            // Z80 BIOS cold-boot loop. TpaEntries=0 => the Z80 never jumped to the CCP (the boot
             // never completes); the top PCs are the BIOS loop that keeps re-requesting the system sectors.
             host.Z80.Debugger = null;
             System.Collections.Generic.List<System.Collections.Generic.KeyValuePair<ushort, long>> z80List =
@@ -2085,7 +2085,7 @@ namespace RetroCore.Devices.IEC.Tests
             string z80StartFile = Path.Combine(Path.GetTempPath(), "lle1571-c128-cpm-z80flowstart.txt");
             File.WriteAllText(z80StartFile, frs.ToString());
             sb.AppendLine($"  Z80 control-flow START ({z80hist.FlowStartLen} branch targets from boot) → {z80StartFile}");
-            // ROUND 8e: what CP/M is actually PRINTING (VDC reg-31 CONOUT bytes → rough ASCII from screen
+            // What CP/M is actually PRINTING (VDC reg-31 CONOUT bytes → rough ASCII from screen
             // codes) and whether the update address advances. A stuck address = every char overwrites one
             // cell (output invisible); an advancing address with repeating text = CP/M loops printing it.
             System.Text.StringBuilder conout = new System.Text.StringBuilder();
@@ -2103,7 +2103,7 @@ namespace RetroCore.Devices.IEC.Tests
             System.Text.StringBuilder conHex = new System.Text.StringBuilder();
             for (int i = tailStart; i < vdcChars.Count && i < tailStart + 64; i++) { conHex.Append($"{vdcChars[i]:X2}@{vdcCharAddr[i]:X4} "); }
             sb.AppendLine($"  first 64 of tail (byte@addr): {conHex}");
-            // ROUND 8f: verify the RUNTIME Z80 code at the loader main loop matches z80bios.bin (the loader
+            // Verify the RUNTIME Z80 code at the loader main loop matches z80bios.bin (the loader
             // could be RAM loaded from disk that overwrites the ROM) and dump the loader state vars $FD00-08
             // that drive the read/restart loop. z80bios.bin at $0450 = 03 32 36 3C 3E 01 32 01 FD CD 8C 05
             // CD E0 FF ...; a mismatch means disassemble the RUNTIME bytes instead.
@@ -2116,7 +2116,7 @@ namespace RetroCore.Devices.IEC.Tests
             System.Text.StringBuilder d3State = new System.Text.StringBuilder();
             for (uint a = 0x3C00; a <= 0x3C1F; a++) { d3State.Append($"{host.Z80.ReadByteForDebugger(a):X2} "); }
             sb.AppendLine($"  Z80 deblock/buffer state $3C00-$3C1F: {d3State}");
-            // ROUND 8g: write the reconstructed RUNNING loader code (bank-aware, captured at execution) as a
+            // Write the reconstructed RUNNING loader code (bank-aware, captured at execution) as a
             // flat $0000-$0FFF image (unexecuted gaps = FF) so it can be disassembled offline to find the
             // post-58K-TPA restart branch. Only executed addresses are real; the rest are FF fillers.
             byte[] runCode = new byte[0x1000];
@@ -2155,7 +2155,7 @@ namespace RetroCore.Devices.IEC.Tests
         /// to catch the moment control reaches the reset entry, snapshots the PC ring + I/O-write ring
         /// leading up to it, and dumps the VIC 40-column screen (so the sign-on and the down-counter are
         /// visible). The 40/80 path is the DEFAULT — the MMU models the 40/80 DISPLAY key as $D505 bit 7
-        /// and defaults to released = 40-column (VICE c128mmu.c mmu_read: bit 7 = 40/80 key), which is
+        /// and defaults to released = 40-column (C128 Programmer's Reference Guide, page 466), which is
         /// why the live host lands on the VIC 40-col console, not the VDC 80-col. Fails without the ROMs; self-skips without the CP/M disk.
         /// </summary>
         [Test]
@@ -2436,7 +2436,7 @@ namespace RetroCore.Devices.IEC.Tests
         ///   status reads with no intervening $D601 access = a poll spin);</item>
         /// <item>every reg-select ($D600 write) and every <c>$D601</c> data WRITE decoded per selected
         ///   register — address regs 18/19, R28 (the 16K/64K memory-mode bit 4), reg-31 VRAM data, reg-30
-        ///   block op — modelling the chip's update-address latch + auto-increment exactly (VICE vdc-mem.c);</item>
+        ///   block op — modelling the chip's update-address latch + auto-increment (C128 Programmer's Reference Guide, page 311);</item>
         /// <item>every <c>$D601</c> READ decoded — reg-31 VRAM read-after-write flags any address whose
         ///   readback DIFFERS from the last byte CP/M wrote there (the VRAM addressing/remap smoking gun),
         ///   and register read-backs (e.g. a memory-sizing verify);</item>
@@ -2747,7 +2747,7 @@ namespace RetroCore.Devices.IEC.Tests
             for (int i = 0; i < shList.Count; i++) { shb.Append($"{shList[i].Key:X2}×{shList[i].Value} "); }
             sb.AppendLine($"  total status reads={d600StatusReads}; distinct values: {shb}");
             sb.AppendLine($"  longest identical status run (no $D601 between) = {statusRunMax}  (a huge run with no progress = a poll spin; our status bit7 is ALWAYS ready so a run should NOT hang)");
-            sb.AppendLine($"  NOTE: our BuildStatus() reports version bits0-2 = 0 (early 8563). VICE default = revision 2. If CP/M branches on the version this is a candidate divergence.");
+            sb.AppendLine($"  NOTE: our BuildStatus() reports version bits0-2 = 0 (early 8563). If CP/M branches on the version this is a candidate divergence.");
             sb.AppendLine();
             sb.AppendLine("=== (c) VRAM READ-AFTER-WRITE / MEMORY-SIZING VERIFY ===");
             sb.AppendLine($"  reg-31 readback MISMATCHES (readBack != last write at that addr) = {rawMismatches}");

@@ -43,91 +43,40 @@ namespace RetroCore.CPU.ND100
 
 
         /// <summary>
-        /// SKP - Skip next instruction if specified condition is true. 
+        /// SKP - Skip next instruction if the specified condition is true
         /// Code: 140 000
-        /// Format: SKP&lt;dr&gt; &lt;cond.&gt; &lt;sr&gt;
-        /// 
-        /// The cond.field specifies one of sight conditions between the registers &lt;dr&gt; and&lt;sr&gt;.
-        /// If the specified condition is true, the next instruction is skipped. If not, the next instruction is not skipped. 
-        /// The registers &lt;dr&gt; (destination register) and &lt;sr&gt; (source register) are specified as for register operation registers.
-        /// 
-        /// Note that bits 6 and 7 are both zero.Otherwise, the instruction would belong to the EXTended instructions. See Section 3.2.2.3.2.
+        /// Format: SKP &lt;dr&gt; &lt;cond.&gt; &lt;sr&gt;
         ///
-        /// This C# opcode implementation is heavily influenced by logic in the nd100em
+        /// The condition is tested on the result of (dr) - (sr). The registers and the status register are not changed.
+        /// A register field of 0 gives the value 0. If P is specified as source or destination, the value used is that of the following instruction.
+        ///
+        /// ND-06.014 chapter 3.2.2.4 and ND-06.029.1 page 95. Microcode: ND-110 007400 - 007434 (SKEQL to SKMLS, one word per condition), ND-100 000231 - 000251.
+        ///
+        /// Affected: (P)
         /// </summary>
         public void SKP()
         {
-            ushort source_value = 0;
-            ushort dest_value = 0;
+            int destination = GetRopRegister(regs.fetched.roDst);
+            int source = GetRopRegister(regs.fetched.roSrc);
 
+            // Indicators of the subtraction: sign (bit 15 of the result), zero, carry (no borrow) and overflow. The sign is
+            // equal to the overflow when dr is greater than or equal to sr, both taken as numbers with a sign.
+            int result = destination - source;
 
-            byte z, o, c, s;
-            short ss, sd;
-            bool doSkip = false;
-            int sgr, ovf;
-
-            if (regs.fetched.roSrc != ROPRegister.Invalid)
-                source_value = GetRopRegister(regs.fetched.roSrc);
-
-            dest_value = GetRopRegister(regs.fetched.roDst);
-
-            ss = (short)source_value;
-            sd = (short)dest_value;
-
-
-            // Set the ALU flags
-            z = 0;
-            if ((dest_value - source_value) == 0)
+            bool skip = regs.fetched.skpCondition switch
             {
-                z = 1;
-            }
+                SkipCondition.EQL => result == 0,                           // Zero
+                SkipCondition.GEQ => (result & 0x8000) == 0,                // Sign is 0
+                SkipCondition.GRE => (short)destination >= (short)source,   // Sign is equal to overflow
+                SkipCondition.MGRE => result >= 0,                          // Carry is 1
+                SkipCondition.UEQ => result != 0,                           // Not zero
+                SkipCondition.LSS => (result & 0x8000) != 0,                // Sign is 1
+                SkipCondition.LST => (short)destination < (short)source,    // Sign is not equal to overflow
+                SkipCondition.MLST => result < 0,                           // Carry is 0
+                _ => false
+            };
 
-            sgr = sd - ss;
-            ovf = (short)((sd & ~ss & ~sgr) | (~sd & ss & sgr));
-
-            // Overflow
-            o = 0;
-            if (ovf < 0) o = 1;
-
-            // Carry
-            c = 0;
-            if (dest_value - source_value >= 0) c = 1;
-
-            // S = SIGNED!
-            s = ((byte)((sgr >> 15) & 0x01));
-
-            switch (regs.fetched.skpCondition)
-            {
-                case SkipCondition.EQL:
-                    doSkip = (z != 0);
-                    break;
-                case SkipCondition.GEQ:
-                    doSkip = (s == 0);
-                    break;
-                case SkipCondition.GRE:
-                    doSkip = (sd >= ss);
-                    break;
-                case SkipCondition.MGRE:
-                    doSkip = (c != 0);
-                    break;
-                case SkipCondition.UEQ:
-                    doSkip = (z == 0);
-                    break;
-                case SkipCondition.LSS:
-                    doSkip = (sd < ss);
-                    break;
-                case SkipCondition.LST:
-                    doSkip = (sd < ss);
-                    break;
-                case SkipCondition.MLST:
-                    doSkip = (c == 0);
-                    break;
-                default:
-                    doSkip = false;
-                    break;
-            }
-
-            if (doSkip) regs.currentRegisters.P++;
+            if (skip) regs.currentRegisters.P++;
         }
 
         #endregion SKIP Instructions

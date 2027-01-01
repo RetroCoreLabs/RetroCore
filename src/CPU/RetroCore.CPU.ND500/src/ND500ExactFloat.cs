@@ -183,6 +183,55 @@ namespace RetroCore.CPU.ND500
         }
 
         /// <summary>
+        /// The low 32 bits of the whole number in a float or double, for the conversions to BY, H and W (15.2, 15.3).
+        /// </summary>
+        /// <remarks>
+        /// Both microprograms store the low part of the whole number, a negative one in two's complement, and set O when the number does not fit. ND-500: EX,CTI and
+        /// EX,CTIR, then 002726B, 002732B, 002736B. ND-5000: FL_INT 023636B-023674B, DFL_INT 023675B-023736B, and CTBY, CTHW, CTW 027542B-027616B.
+        /// </remarks>
+        /// <param name="bits">
+        /// The F (low 32 bits) or D operand.
+        /// </param>
+        /// <param name="isDouble">
+        /// True for D.
+        /// </param>
+        /// <param name="rounded">
+        /// True for the nearest whole number, as <see cref="RoundToInteger"/>; false for the one towards zero.
+        /// </param>
+        /// <param name="width">
+        /// The number of bits of the target: 8, 16 or 32.
+        /// </param>
+        /// <param name="fits">
+        /// False when the whole number is outside the range of the target.
+        /// </param>
+        /// <returns>
+        /// The low 32 bits.
+        /// </returns>
+        public static uint ToInteger(ulong bits, bool isDouble, bool rounded, int width, out bool fits)
+        {
+            ulong operand = isDouble ? bits : bits & 0xFFFFFFFF;
+            BigInteger whole;
+            bool negative;
+            if (rounded)
+            {
+                whole = RoundToInteger(operand, isDouble, out negative);
+            }
+            else
+            {
+                DecodeExact(operand, isDouble, out negative, out BigInteger significand, out int scale);
+                whole = scale >= 0 ? significand << scale : significand >> -scale;
+            }
+            if (negative)
+            {
+                whole = -whole;
+            }
+
+            BigInteger limit = BigInteger.One << (width - 1);
+            fits = whole >= -limit && whole < limit;
+            return (uint)(whole & uint.MaxValue);
+        }
+
+        /// <summary>
         /// Double to single with rounding: the FPU step EX,DTOFR "double to single convert with
         /// rounding" that the control store CONT-STORE-10611 runs for D FCONR (441B, 2767B) and at
         /// the end of F AXI (1603B) (Micro Program Guide ND-05.012.01).

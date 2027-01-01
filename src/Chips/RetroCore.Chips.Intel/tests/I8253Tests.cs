@@ -73,7 +73,8 @@ namespace RetroCore.Chips.Intel.Tests
         /// control word (exactly what the AT refresh-timer reprogram does). The LSB load must
         /// clear the high byte (count = the low byte) so the counter reaches terminal count;
         /// the old code inherited the running high byte and the counter never pulsed.
-        /// (dosbox-x: LSB-only write sets the whole latch to the byte.)
+        /// (Intel 8254 data sheet, page 5: the two count register bytes are cleared when the
+        /// counter is programmed, so with a one-byte count "the other byte will be zero".)
         /// </summary>
         [Test]
         public void Lsb_only_reload_midcount_clears_high_byte_and_reaches_tc()
@@ -95,8 +96,9 @@ namespace RetroCore.Chips.Intel.Tests
         /// <summary>
         /// A partial LSB+MSB count write (only the LSB byte) must NOT mutate the live running
         /// counter — the byte is staged until the MSB arrives. The old DoLatch path wrote the
-        /// LSB straight into the running count, corrupting it mid-sequence. (dosbox-x stages in
-        /// write_latch.) Sibling of the LSB-only reload bug.
+        /// LSB straight into the running count, corrupting it mid-sequence. (Intel 8254 data sheet,
+        /// page 5: the count is stored in the count register first, and "both bytes are transferred
+        /// to the CE simultaneously".) Sibling of the LSB-only reload bug.
         /// </summary>
         [Test]
         public void LsbMsb_partial_write_does_not_mutate_the_running_counter()
@@ -116,7 +118,8 @@ namespace RetroCore.Chips.Intel.Tests
         /// <summary>
         /// The 8254 Read-Back command (counter-select field 11) with bit4=0 latches a STATUS
         /// byte the next read returns: bits5-4 = read/load field, bits3-1 = mode, bit0 = BCD.
-        /// The AT BIOS issues this to confirm counter 0's mode. (dosbox-x timer.cpp read-back.)
+        /// The AT BIOS issues this to confirm counter 0's mode. (Intel 8254 data sheet,
+        /// page 8, Figures 10 and 11.)
         /// </summary>
         [Test]
         public void ReadBack_latches_counter0_status_byte()
@@ -256,11 +259,11 @@ namespace RetroCore.Chips.Intel.Tests
         ///
         /// Reference: writing the control word reloads the mode's idle level WITHOUT pulsing OUT
         /// (Intel 8254 datasheet — OUT settles to the mode idle level on a mode write; it is not a
-        /// clocked transition). MAME pit8253.cpp control_w forces OUT to the idle level via
-        /// set_output(), which here is already the idle level (mode 3 idle = HIGH after a mode-0
-        /// TC that left OUT HIGH), so no edge is produced. dosbox-x timer.cpp likewise only sets
-        /// OUT on a real counter transition. The mode-3 square wave's first edge is the half-cycle
-        /// fall (get_output_from_counter: cycle 0 → HIGH, cycle 1 → LOW).
+        /// clocked transition). The data sheet, page 10: in mode 0 OUT "goes high and remains high until a new
+        /// count or a new Mode 0 Control Word is written", and in mode 3 "OUT will initially be high".
+        /// OUT is already HIGH here (the mode-0 TC left it HIGH), so no edge is produced; OUT changes
+        /// only on a real counter transition. The mode-3 square wave's first edge is the half-cycle
+        /// fall (HIGH for the first half of the count, LOW for the second).
         /// </summary>
         [Test]
         public void Mode0_oneshot_then_mode3_reprogram_emits_no_spurious_rising_edge()

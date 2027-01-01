@@ -149,9 +149,9 @@ namespace RetroCore.Machines.Tiki100.Video
         Slot = 0x0F,
 
         /// <summary>
-        /// 0 = no change, 1 = 1024 dots in 2 colours, 2 = 512 in 4, 3 = 256 in 16.
+        /// 0 and 1 = 1024 dots in 2 colours, 2 = 512 in 4, 3 = 256 in 16.
         /// </summary>
-        [Description("0 = no change, 1 = 1024 dots in 2 colours, 2 = 512 in 4, 3 = 256 in 16")]
+        [Description("0 and 1 = 1024 dots in 2 colours, 2 = 512 in 4, 3 = 256 in 16")]
         Resolution = 0x30,
 
         /// <summary>

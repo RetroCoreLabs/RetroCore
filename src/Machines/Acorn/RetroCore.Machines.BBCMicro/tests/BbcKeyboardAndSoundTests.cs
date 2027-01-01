@@ -24,7 +24,7 @@ namespace RetroCore.Machines.BBCMicro.Tests
         private const uint Ddrb = 0xFE42;  // reg 2
         private const uint Ddra = 0xFE43;  // reg 3
 
-        // ── Matrix layout (verbatim from MAME bbc_kbd.cpp) ───────────────────────
+        // ── Matrix layout (Advanced User Guide, internal key numbers) ────────────
 
         [Test]
         public void Matrix_KeyDownAndUp_MarkTheAddressedCell()
@@ -77,8 +77,8 @@ namespace RetroCore.Machines.BBCMicro.Tests
 
             input.KeyUp(HostKey.A);
             // A physical key-up is a deferred ("momentary") release: it is committed on
-            // the next keyboard scan, which the machine drives once per frame (b-em
-            // key_check cadence) — not on the VIA Port A access, which now PEEKs the
+            // the next keyboard scan, which the machine drives once per frame (a rate
+            // chosen for the emulator) — not on the VIA Port A access, which now PEEKs the
             // matrix so the CA2-interrupt scan cannot burn the queued-key budget.
             // Advance two scans so the release is observed and committed, then re-address.
             m.Keyboard.NotifyScanned();

@@ -302,7 +302,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
         /// <summary>Registers that live in the process context block, with their offset.</summary>
         internal static readonly (string Name, uint Offset)[] ContextRegisters =
         {
-            ("ote1", 0x74), ("ote2", 0x78), ("temm1", 0x8C), ("temm2", 0x90),
+            ("ote1", 0x74), ("ote2", 0x78), ("cte1", 0x7C), ("cte2", 0x80), ("mte1", 0x84), ("mte2", 0x88), ("temm1", 0x8C), ("temm2", 0x90),
         };
 
         /// <summary>
@@ -509,6 +509,9 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
             // (octal 17 = Al[15]).
             r.Hl = RegU(iRegs, "hl", 0);
             r.Ll = RegU(iRegs, "ll", 0);
+
+            // Where the microprogram loads the limits it also chooses what is watched: with HL under LL all that is outside them (012556B, 012557B).
+            r.WatchesOutsideLimits = r.Hl < r.Ll;
             r.Am[12] = RegU(iRegs, "cad", 0);
             r.Al[15] = RegU(iRegs, "ps", 0);
             ulong iSt = iRegs.ValueKind == JsonValueKind.Object && iRegs.TryGetProperty("st", out JsonElement stE)
@@ -563,6 +566,10 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
             }
             r.Te = RegU(iRegs, "ote1", 0);
 
+            // Each side has its own memory for the marks; the instructions that read and clear them look at both. The marks of a case go to the data side.
+            LoadPageMarks(v.GetProperty("initial"), "pgu", r.Dmm.PguTable);
+            LoadPageMarks(v.GetProperty("initial"), "wip", r.Dmm.WipTable);
+
             int maxInstr = v.TryGetProperty("maxInstructions", out JsonElement mi) && mi.GetInt32() > 0
                 ? mi.GetInt32() : 1;
 
@@ -577,7 +584,15 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
                 cpu.State.Mpc = DispatchEntry;          // 011377 DP:=P / 011400 PRF,START / 011401 JMPMAP
                 cpu.Tick();
                 cpu.Tick();
+
+                // The case stands for an instruction in a program, and there the word in the place of 011401B ends the instruction before it. Then
+                // the address bits are old until the first request for data (ACLR, 5109 sheet 4): the operand that this word asks for, or a later one.
+                r.AddressBitsAreOld = true;
+                r.RequestWasForNext = true;             // a request in this word, which has no PRF,EOP, makes it false
                 cpu.Tick();
+                bool asked = !r.RequestWasForNext;
+                r.AddressBitsAreOld = !asked;
+                r.RequestWasForNext = false;
                 int guard = 0;
                 while (cpu.Prefetch.InstructionsCompleted + handedOver < target)
                 {
@@ -725,6 +740,8 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
                 }
             }
             DiffRam(diff, mem, final);
+            DiffPageMarks(diff, final, "pgu", r.Imm.PguTable, r.Dmm.PguTable);
+            DiffPageMarks(diff, final, "wip", r.Imm.WipTable, r.Dmm.WipTable);
 
             return diff.Length == 0 ? (Bucket.Match, "") : (Bucket.Diverge, diff.ToString());
         }
@@ -748,6 +765,42 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
             return word.SeqTrue == Sequencer.CodeJmpMap && word.Prf == PrefetchContinue;
         }
 
+        private static void LoadPageMarks(JsonElement initial, string name, ushort[] table)
+        {
+            if (!initial.TryGetProperty(name, out JsonElement marks))
+            {
+                return;
+            }
+
+            for (int i = 0; i < marks.GetArrayLength(); i++)
+            {
+                int page = marks[i][0].GetInt32();
+                if (marks[i][1].GetInt32() != 0)
+                {
+                    table[page >> 4] |= (ushort)(1 << (page & 15));
+                }
+            }
+        }
+
+        private static void DiffPageMarks(StringBuilder diff, JsonElement final, string name, ushort[] program, ushort[] data)
+        {
+            if (!final.TryGetProperty(name, out JsonElement marks))
+            {
+                return;
+            }
+
+            for (int i = 0; i < marks.GetArrayLength(); i++)
+            {
+                int page = marks[i][0].GetInt32();
+                int expected = marks[i][1].GetInt32();
+                int mark = (program[page >> 4] | data[page >> 4]) >> (page & 15) & 1;
+                if (mark != expected)
+                {
+                    Append(diff, $"{name}[{page}]={expected}!={mark}");
+                }
+            }
+        }
+
         private static (Bucket Bucket, string Detail) RunRecord(string json)
         {
             CpuND500UC cpu = new CpuND500UC(TestImage.LoadStore());
@@ -768,6 +821,76 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
                 {"bytes":[3],"initial":{"regs":{"pc":4096}},"final":{"regs":{"pc":4097,"st":0}},"expectedTrapBits":17179869184}
                 """);
             Assert.That((bucket, detail), Is.EqualTo((Bucket.Diverge, "TRAP=IOS!=none")));
+        }
+
+        /// <summary>
+        /// A record can start with pages that are marked as used or written. BI1 RPGU I2 and BI1 RWIP I2 of page 20 read the mark, and the marks are
+        /// compared at the end.
+        /// </summary>
+        /// <param name="code">
+        /// The second byte of the instruction.
+        /// </param>
+        /// <param name="marks">
+        /// The name of the marks in the record.
+        /// </param>
+        /// <param name="after">
+        /// The mark of page 21 that the record has at the end. It was off and stays off.
+        /// </param>
+        /// <param name="difference">
+        /// What the comparison says.
+        /// </param>
+        [TestCase(0x88, "pgu", 0, "")]
+        [TestCase(0x94, "wip", 0, "")]
+        [TestCase(0x88, "pgu", 1, "pgu[21]=1!=0")]
+        [TestCase(0x94, "wip", 1, "wip[21]=1!=0")]
+        public void Compare_PageMarks(int code, string marks, int after, string difference)
+        {
+            (_, string detail) = RunRecord(
+                "{\"bytes\":[254," + code + ",209],\"initial\":{\"regs\":{\"pc\":4096,\"i2\":20,\"st\":2},\"" + marks + "\":[[20,1],[21,0]]},"
+                + "\"final\":{\"regs\":{\"i1\":1,\"st\":2},\"" + marks + "\":[[20,1],[21," + after + "]]}}");
+            Assert.That(detail, Is.EqualTo(difference));
+        }
+
+        /// <summary>
+        /// LL =: B.8 with HL under LL: everything outside the limits is watched, so the write gives the address trap bit. With HL = LL nothing is.
+        /// </summary>
+        /// <param name="high">
+        /// HL. LL is 1234 hexadecimal.
+        /// </param>
+        /// <param name="status">
+        /// The status in the record: bit 23 or nothing.
+        /// </param>
+        [TestCase(0, 8388608)]
+        [TestCase(4660, 0)]
+        public void Compare_LimitsTheOtherWayAround(int high, int status)
+        {
+            (_, string detail) = RunRecord(
+                "{\"bytes\":[253,194,66],\"initial\":{\"regs\":{\"pc\":4096,\"b\":65536,\"ll\":4660,\"hl\":" + high + "}},\"final\":{\"regs\":{\"st\":" + status + "}}}");
+            Assert.That(detail, Is.Empty);
+        }
+
+        /// <summary>
+        /// The trap enable registers of the child and the mother are words in the table of the process: CTE1 =: R2 and MTE1 =: R2.
+        /// </summary>
+        /// <param name="first">
+        /// The first byte of the instruction.
+        /// </param>
+        /// <param name="second">
+        /// The second byte.
+        /// </param>
+        /// <param name="register">
+        /// The name of the register.
+        /// </param>
+        [TestCase(0xFE, 0x50, "cte1")]
+        [TestCase(0xFE, 0x51, "cte2")]
+        [TestCase(0xFD, 0x70, "mte1")]
+        [TestCase(0xFD, 0x71, "mte2")]
+        public void Compare_TrapEnableOfOtherDomains(int first, int second, string register)
+        {
+            (_, string detail) = RunRecord(
+                "{\"bytes\":[" + first + "," + second + ",209],\"initial\":{\"regs\":{\"pc\":4096,\"st\":2,\"" + register + "\":4660}},"
+                + "\"final\":{\"regs\":{\"i2\":4660,\"" + register + "\":4660}}}");
+            Assert.That(detail, Is.Empty);
         }
 
         /// <summary>BP without the breakpoint trap enabled is an illegal instruction (ND-05.009.4 6.5.2).</summary>
@@ -1402,39 +1525,6 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
                 // D compare; the 12 are the generator artifact, not a regression.
                 // COMPARE_comp.json REACHED 0 on 2026-10-19 (was 16) after the D-constant goldens were corrected from ND-05.009.4 Table 13.
                 // The pin is retired: the family is green, so any future divergence must fail the gate.
-                // WRONG-GOLDEN stack-underflow RET/RETK (adjudicated 2026-08-11,
-                // milestone 8): the single ret/retk vectors run with B = 0, so
-                // PREVB (mem[B+0]) and RETA (mem[B+4]) both read 0 - a stack
-                // underflow with the STU trap DISABLED (TE = 0). The golden
-                // records the functional Ret.cs behavior: abort the return,
-                // set ST bit 34B and continue at pc+1. The REAL microcode's
-                // carved underflow arm (002543 -> 002554 -> 012615-012622,
-                // TE bit 34B clear -> POPRET -> 002555-002557) sets S1 bit 34B
-                // and then COMPLETES the return anyway: B := PREVB (0),
-                // L := RETA (0), restart at RETA - final P = 0, not pc+1.
-                // The microcode is the authority; pinned by
-                // Ret_UnderflowDisabled_KnownFunctionalCpuDiscrepancy_Probe
-                // (CallFrameFamilyOracleTests). Exactly 1 each so a corpus
-                // regen forces re-adjudication.
-                { "CALL_ret.json", 1 },                 // RET underflow - golden aborts, microcode completes
-                { "CALL_retk.json", 1 },                // RETK - same arm (K,ONE instead of K,ZRO)
-                // WRONG-GOLDEN stack-underflow RETB/RETBK (adjudicated
-                // 2026-08-18, milestone 17 - the buddy twins of the ret/retk
-                // vectors above): the single retb/retbk vectors run with
-                // B = 0, so LOG (mem[B+14B]), PREVB and RETA all read 0. The
-                // golden records the functional Retb.cs abort (STU trap, stay
-                // at pc+2, no heap touch); the REAL microcode's carved tail
-                // (000334B/000335B -> 002560B-002562B + the free sub 002642B-
-                // 002650B) links block 0 into FLOG[0] REGARDLESS and then
-                // joins the same RET underflow arm that COMPLETES the return
-                // (B := 0, restart at RETA = 0 - final P = 0, not pc+2).
-                // The microcode is the authority; the working paths are
-                // oracle-verified in BuddyFrameFamilyOracleTests. Exactly 1
-                // each so a corpus regen forces re-adjudication. (These two
-                // vectors were UNSUPPORTED before milestone 17 mapped
-                // RETB/RETBK - the count move is unsupported -> diverge.)
-                { "CALL_retb.json", 1 },                // RETB underflow - golden aborts, microcode frees + completes
-                { "CALL_retbk.json", 1 },               // RETBK - the K,ONE twin
                 // WRONG-GOLDEN integer divide (adjudicated 2026-08-17,
                 // milestone 12): the single `W1 / -1 [MIN overflow]` vector
                 // (INT_MIN / -1 = +2^31). The RESULT agrees - the quotient
@@ -1543,20 +1633,10 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
                 //     row D (CDF), so `D1 exp $1` is exp(1.0) = e. Same
                 //     synthetic-D-constant class as __mul_ and __sub_.
                 { "FLOAT_MATH_exp.json", 0 }, // 2026-12-31: was 4, products on 54 + 1 bits (FloatMultiplier); e^x - scale by log2(e) // 2026-10-19: was 12, D-constant goldens corrected from ND-05.009.4 Table 13 and 6.5.1
-                // WRONG-GOLDEN convert flags (adjudicated 2026-09-03). All 6
-                // FLOAT_MATH_hconv (W->H narrow) diverges are FLAGS-ONLY - the
-                // truncated VALUE matches and is verified green by
-                // ConvertGridOracleTests (`w hconv`, opcode 0x55, entry 000415B,
-                // "the loader's wall"). Reading the sweep diff as golden!=engine:
-                // `0x8000 (S set): S=0!=1 O=0!=1` means the golden has S=0/O=0
-                // and the ENGINE has S=1/O=1 - the engine sets them CORRECTLY
-                // (0x8000 is negative -> S=1; high bits dropped -> O=1), and the
-                // functional GOLDEN is the flawed answer key. ConvertGridOracle
-                // documents exactly this (its Run(): "the functional convert
-                // instructions never write O ... and the functional's S for a
-                // narrowed negative ... is not the microcode's", counted as a
-                // match). The microcode is the authority; pin the 6.
-                { "FLOAT_MATH_hconv.json", 2 },         // W->H narrow: functional golden omits O and mis-signs; microword correct
+                // F HCONV of about -5.8e76: overflow, the halfword stored is 0 and so Z is on (ND-05.009.4, 6.5.1); the record has it off.
+                // D HCONV of 32768 less 2 to the power -40: the microprogram adds 1 to the last bit of a 64-bit number before it cuts the fraction off
+                // (002746B, 002760B, 002747B) and gets 32768, so 8000 with S and O. The record has 7FFF, as the manual says (15.2, not rounded).
+                { "FLOAT_MATH_hconv.json", 1 },
                 // WRONG-GOLDEN special-register-load flags (adjudicated
                 // 2026-09-03). Every MOVE_ote1_=/ote2_= diverge is FLAGS-ONLY
                 // (Z/S) - the OTE1/OTE2 (Own Trap Enable) register is written
@@ -1830,15 +1910,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
                 // 0xCAFEBABE - the microcode's 0x3FE7FFE0 mask INCLUDES bit 6, so C comes from the
                 // operand and is 1; the functional CPU reports 0 because it preserved the old C
                 // (0xCAFEBABE bit 6 = 0). Engine right, golden wrong, exactly as recorded.
-                // The STORE half is a HARNESS LIMIT, not a lane disagreement (2026-09-22).
-                // The sweep cannot seed ST1 - it copies FOUR bits out of the vector's `st` field
-                // (bit 5 -> S1Zero, 6 -> S1Carry, 7 -> S1Sign, 9 -> S1Overflow) and nothing else.
-                // 0xDEADBEEF carries all four, and the value the engine stores, 0x2E0, is bits
-                // 5, 6, 7 and 9 and NOTHING else: it stored exactly the register it was handed.
-                // The golden's premise never reached this lane, so these 108 are evidence about
-                // the store path in neither direction. Widening the seeding is NOT the fix - ST1
-                // carries PIA, which p.2250 says may not be changed by instructions.
-                // Pinned by St1StoreIsAHarnessLimitTests.
+                // The STORE half is tested with the same start status (RunCase loads all of it) and in MaskableTrapTests.
                 { "MOVE_st1=_.json",  0 },   // value - the former "control"
                 // ── ADJUDICATED 2026-09-04, and the golden is the wrong one.
                 // LOOP general step (176455B-176466B -> entries 000314B/315B/316B,
@@ -2677,13 +2749,13 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
             TestContext.Out.WriteLine(
                 $"=== MemData losses across this whole sweep: {Registers.MemDataLostWritesAllInstances} "
                 + $"total, of which STAGED (had an intended consumer): "
-                + $"{Registers.MemDataStagedLostAllInstances} (plan item 1.5) ===");
+                + $"{Registers.MemDataStagedLostAllInstances} ===");
             TestContext.Out.WriteLine(
                 "    total counts every value overwritten before a read, including reads nobody wanted; "
                 + "only the STAGED figure is a defect count.");
             TestContext.Out.WriteLine(
                 $"=== fabricated (re-present placeholder) operands handed back across this sweep: "
-                + $"{Prefetch500.FabricatedOperandCountAllInstances} (plan item 3B.1) ===");
+                + $"{Prefetch500.FabricatedOperandCountAllInstances} ===");
             TestContext.Out.WriteLine(
                 "    zero means this sweep does NOT exercise the re-present path, so it cannot vouch "
                 + "for the guard on it - only the SINTRAN lane (LINKER-B01) does.");
@@ -2693,12 +2765,12 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
             // non-zero means a real defect rather than a changed number.
             //
             // A STAGED MemData loss means the shared latch dropped a value that had an intended
-            // consumer, which is the only way the three-way aliasing (plan item 1.5) can change
+            // consumer, which is the only way the three-way aliasing can change
             // behaviour. The total is expected to be non-zero and is NOT gated: it counts every
             // read nobody wanted, which happens harmlessly.
             Assert.That(Registers.MemDataStagedLostAllInstances, Is.Zero,
                 "a STAGED MemData value was overwritten before its consumer read it - the shared latch "
-                + "(plan item 1.5) is now losing values that matter. The total loss count is expected to "
+                + "is now losing values that matter. The total loss count is expected to "
                 + "be non-zero; only the staged figure is a defect.");
 
             // The re-present placeholder handing back operands during the sweep would mean this

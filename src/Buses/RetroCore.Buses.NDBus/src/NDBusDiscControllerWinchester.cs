@@ -293,7 +293,11 @@ namespace RetroCore.Buses.NDBus
             {
                 regs.disks[u].cylinder = 0;
                 regs.disks[u].onCylinder = true;
+                // Heads that were on their way have no arrival to come.
+                regs.disks[u].seek++;
+                regs.disks[u].settledAt = 0;
             }
+            _operation++;
 
             SetInterruptBit(false);
         }
@@ -716,6 +720,10 @@ namespace RetroCore.Buses.NDBus
                         // Device clear drops the interrupt; the update below raises it again
                         // if the same word enables it.
                         SetInterruptBit(false);
+
+                        // The operation is over. Heads that are moving go on: they arrive when
+                        // their time is up (HeadsSettle).
+                        _operation++;
                     }
 
 #if DEBUG_DETAIL_PLUS_DESCRIPTION
@@ -768,6 +776,7 @@ namespace RetroCore.Buses.NDBus
                         regs.status |= Regs.StatusBits.Active;
                         regs.status &= ~Regs.StatusBits.ReadyForTransfer;
                         regs.ClearErrors();
+                        _operation++;
 
                         // Sec 4.1 states BINT11 as a condition on the CURRENT status - ready
                         // (bit 3) AND interrupt enabled (bit 0) - not as a pulse. Activation
@@ -878,7 +887,7 @@ namespace RetroCore.Buses.NDBus
         /// </summary>
         private void EndLater()
         {
-            QueueIODelay(IODELAY_HDD, ReadEnd, regs.selectedUnit, InterruptLevel);
+            QueueIODelay(IODELAY_HDD, ReadEnd, _operation, InterruptLevel);
         }
 
         #region Drive timing
@@ -935,6 +944,13 @@ namespace RetroCore.Buses.NDBus
         /// </summary>
         private long _driveTicks;
 
+        // The number of the operation now going on. Each activation gets a new number, and a device
+        // clear or master clear takes the number away. The end of an operation is queued with its
+        // number, and shows only if that is still the number here: "clears the drive & controller"
+        // (sec 3.4, bit 4) ends the operation at once, so its end must not come again later and end
+        // the next operation, raise an interrupt or reset the flip-flop of sec 3.2.
+        private int _operation;
+
         /// <summary>Counts the drive's ticks, then runs the queued completions.</summary>
         public override void Clock()
         {
@@ -969,14 +985,25 @@ namespace RetroCore.Buses.NDBus
         }
 
         /// <summary>
-        /// Ticks from now until the start of <paramref name="sector"/> is under the head.
+        /// Ticks until the heads of the drive are settled: 0, except after a device clear in the
+        /// middle of a seek, which leaves the heads moving.
+        /// </summary>
+        private int HeadsWait(WDDisk disk)
+        {
+            long wait = disk.settledAt - _driveTicks;
+            return wait > 0 ? (int)wait : 0;
+        }
+
+        /// <summary>
+        /// Ticks from <paramref name="after"/> ticks from now until the start of
+        /// <paramref name="sector"/> is under the head.
         /// Sector 0 passes the head at every multiple of a revolution.
         /// </summary>
-        private int RotationWait(WDDisk disk, int sector)
+        private int RotationWait(WDDisk disk, int sector, int after)
         {
             int spt = disk.sectorsPrTrack > 0 ? disk.sectorsPrTrack : 1;
             int rev = SectorTicks(disk) * spt;
-            int phase = (int)(_driveTicks % rev);
+            int phase = (int)((_driveTicks + after) % rev);
             int start = (sector % spt) * SectorTicks(disk);
             return (start + rev - phase) % rev;
         }
@@ -985,11 +1012,13 @@ namespace RetroCore.Buses.NDBus
         /// How long a transfer of <paramref name="sectors"/> sectors starting at
         /// <paramref name="sector"/> keeps the controller active: the wait for the first sector
         /// to come round and one sector time per sector. The arm does not move; the driver
-        /// seeks first (sec 2.2). Never shorter than the old flat delay.
+        /// seeks first (sec 2.2). Heads still on their way settle first. Never shorter than the
+        /// old flat delay.
         /// </summary>
         private int TransferTicks(WDDisk disk, int sector, int sectors)
         {
-            long ticks = RotationWait(disk, sector) + (long)sectors * SectorTicks(disk);
+            int settle = HeadsWait(disk);
+            long ticks = settle + RotationWait(disk, sector, settle) + (long)sectors * SectorTicks(disk);
             if (ticks < IODELAY_HDD)
                 return IODELAY_HDD;
             return ticks > int.MaxValue ? int.MaxValue : (int)ticks;
@@ -1006,19 +1035,42 @@ namespace RetroCore.Buses.NDBus
         {
             if (ticks < IODELAY_HDD)
                 ticks = IODELAY_HDD;
-            QueueDelayPiece(ticks, regs.selectedUnit);
+            QueueDelayPiece(ticks, ReadEnd, _operation);
         }
 
-        private void QueueDelayPiece(int ticks, int unit)
+        /// <summary>
+        /// Ends a positioning operation (M4, M7) when the heads have settled:
+        /// <paramref name="ticks"/> from now, or from the moment they arrive if a device clear left
+        /// them moving. On cylinder comes with the heads; the end of the operation comes with them
+        /// too, if it is still the one going on.
+        /// </summary>
+        private void HeadsSettle(WDDisk disk, int ticks)
+        {
+            ticks += HeadsWait(disk);
+            if (ticks < IODELAY_HDD)
+                ticks = IODELAY_HDD;
+            disk.onCylinder = false;
+            disk.settledAt = _driveTicks + ticks;
+            int seek = ++disk.seek;
+            QueueDelayPiece(ticks, (int operation) =>
+            {
+                // A later seek, or a master clear, has taken the heads over.
+                if (disk.seek == seek)
+                    disk.onCylinder = true;
+                return ReadEnd(operation);
+            }, _operation);
+        }
+
+        private void QueueDelayPiece(int ticks, IODelayedDelegate end, int operation)
         {
             if (ticks <= ushort.MaxValue)
             {
-                QueueIODelay((ushort)ticks, ReadEnd, unit, InterruptLevel);
+                QueueIODelay((ushort)ticks, end, operation, InterruptLevel);
                 return;
             }
             int rest = ticks - ushort.MaxValue;
             // The piece raises no interrupt (returns false); it only queues the rest.
-            QueueIODelay(ushort.MaxValue, (int u) => { QueueDelayPiece(rest, u); return false; }, unit, InterruptLevel);
+            QueueIODelay(ushort.MaxValue, (int o) => { QueueDelayPiece(rest, end, o); return false; }, operation, InterruptLevel);
         }
 
         #endregion Drive timing
@@ -1089,11 +1141,10 @@ namespace RetroCore.Buses.NDBus
 
                     // Sec 3.4.5: "The operation is completed when the heads are settled over
                     // the correct tracks." Status bit 14 "On cylinder" reads 0 while the heads
-                    // travel; the completion (ReadEnd) puts it back after the seek time.
-                    disk.onCylinder = false;
+                    // travel; HeadsSettle puts it back after the seek time.
                     {
                         int moved = disk.cylinder - fromCylinder;
-                        EndAfter(SeekTicks(disk, moved < 0 ? -moved : moved));
+                        HeadsSettle(disk, SeekTicks(disk, moved < 0 ? -moved : moved));
                     }
                     break;
 
@@ -1105,8 +1156,7 @@ namespace RetroCore.Buses.NDBus
                     // not on cylinder until it has settled.
                     int ticks = SeekTicks(disk, disk.cylinder);
                     disk.cylinder = 0;
-                    disk.onCylinder = false;
-                    EndAfter(ticks);
+                    HeadsSettle(disk, ticks);
                     break;
                 }
 
@@ -1562,13 +1612,12 @@ namespace RetroCore.Buses.NDBus
         /// failed operation as well. The old error path interrupted only on control bit 1
         /// and ended the operation inside the IOX, so SINTRAN waited for ever.
         /// </summary>
-        internal bool ReadEnd(int drive)
+        /// <param name="operation">The operation that ends (<see cref="_operation"/>).</param>
+        internal bool ReadEnd(int operation)
         {
-            // Sec 3.4.5: a seek "is completed when the heads are settled over the correct
-            // tracks", so the end of an operation is also the moment the arm of that unit is
-            // on cylinder again.
-            if (drive >= 0 && drive < regs.disks.Length)
-                regs.disks[drive].onCylinder = true;
+            // A device clear or master clear has ended this operation already.
+            if (operation != _operation)
+                return false;
 
             regs.status |= Regs.StatusBits.ReadyForTransfer;
             regs.status &= ~Regs.StatusBits.Active;
@@ -1635,6 +1684,12 @@ namespace RetroCore.Buses.NDBus
 
         /// <summary>The drive's on-cylinder line (status bit 14 when this unit is selected).</summary>
         internal bool onCylinder = true;
+
+        /// <summary>The drive time when the heads are settled after the last seek.</summary>
+        internal long settledAt;
+
+        /// <summary>Counts the seeks, so the arrival of an earlier one is not taken for the last one's.</summary>
+        internal int seek;
 
         /// <summary>Tracks formatted with address fields other than the natural ones.</summary>
         internal readonly List<WDTrackFormat> formattedTracks = new List<WDTrackFormat>();

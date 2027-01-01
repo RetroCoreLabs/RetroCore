@@ -144,6 +144,8 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
         [TestCase(0xFD62, 0x5000u, 0u, Description = "P: the address of the instruction itself")]
         [TestCase(0xFE54, 0x400u, 0u, Description = "CED")]
         [TestCase(0xFE55, 0x500u, 0u, Description = "CAD")]
+        [TestCase(0xFE56, 0u, 0u, Description = "CES: the program is in segment 0")]
+        [TestCase(0xFE57, 0u, 0u, Description = "CAS")]
         [TestCase(0xFE7C, 0x600u, 0u, Description = "PS")]
         [TestCase(0xFDC5, Value, Ote1, Description = "OTE1")]
         [TestCase(0xFDC6, Value, Ote2, Description = "OTE2")]

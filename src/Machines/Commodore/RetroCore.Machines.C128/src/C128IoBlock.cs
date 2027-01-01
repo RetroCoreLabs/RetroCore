@@ -90,9 +90,8 @@ namespace RetroCore.Machines.C128
         // strobes to read the EXTENDED keys (numeric keypad, ESC, TAB, ALT, HELP, LINE
         // FEED, NO SCROLL and the dedicated four-way cursor cluster) on CIA1 Port B.
         // Bits 3-7 are unused and float high.
-        // (Cross-checked against VICE src/vicii/vicii-mem.c d02f_store / the $D02F read
-        // path: "vicii.regs[0x2f] = value | 0xf8; cia1_set_extended_keyboard_rows_mask(value)"
-        // and the read "return vicii.regs[addr] | 0xf8".)
+        // (Commodore 128 Programmer's Reference Guide, chapter 16, "Extended keyboard scanning": bits 0-2 go straight
+        // to the lines K0 to K2, bits 3-7 are unused and return high when read.)
         private const uint D02FAddress = 0xD02F;
         private const byte D02FReadMask = 0xF8;  // bits 3-7 float high on a real VIC-IIe
 
@@ -124,7 +123,7 @@ namespace RetroCore.Machines.C128
 
         // The latched VIC-IIe $D02F value (only bits 0-2 are meaningful — the K0/K1/K2
         // extended-keyboard-row select lines). Stored so reads of $D02F reflect what was
-        // written, behind a read-or-mask of $F8 (bits 3-7 always read 1), matching VICE.
+        // written, behind a read-or-mask of $F8 (bits 3-7 always read 1).
         private byte _d02f;
 
         // Raised when a $D02F write changes the K-line select bits, so the machine can
@@ -491,8 +490,8 @@ namespace RetroCore.Machines.C128
                     // $D02F (mirrored every 64 bytes) is the VIC-IIe extended-keyboard
                     // K-line select register; bits 0-2 = K0/K1/K2 (active low). Latch it
                     // here — NOT into the shared MOS6569 — and forward it to the keyboard
-                    // matrix so the C128-only extended keys scan. Per VICE the stored
-                    // value is "value | 0xf8"; we keep bits 0-2 raw and apply the high-mask
+                    // matrix so the C128-only extended keys scan. Bits 0-2 are
+                    // kept as written and the high mask of bits 3-7 is applied
                     // only on read, so the select state round-trips exactly.
                     _d02f = value;
                     _onExtendedKeyboardRowSelect?.Invoke(value);

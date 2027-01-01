@@ -24,8 +24,11 @@ namespace RetroCore.Devices.CommodoreExpansion
     ///    Commodore Hacking issue 8.
     ///  - GUIDE: the programmer's reference (section 6) of the user's guide of the Super 1750
     ///    Clone by Chip Level Designs, Project 64 text; the unit is a copy of the Commodore 1750.
-    ///  - OTHER: not measured.
-    ///  - OUR CHOICE: no source found; the value was picked.
+    ///  - REC: "Technical Reference Documentation, Commodore RAM Expansion Unit Controller,
+    ///    8726R1" by Wolfgang Moser, version 1.0; tested by its author on real units.
+    ///  - FLOAT: the public C64 test programs REU/floatingbus, whose text gives what a real 256 KB
+    ///    unit reads from the banks that have no RAM chips.
+    ///  - CHOICE: no source found; the value was picked.
     ///
     /// What this model does NOT do:
     ///  - Timing. A real unit halts the processor and moves one byte per clock cycle (two for a
@@ -54,8 +57,8 @@ namespace RetroCore.Devices.CommodoreExpansion
 
         private readonly CommodoreReuModel _model;
 
-        // The address counter counts up to here and then starts again at 0.
-        private readonly int _counterWrap;
+        // The address counter goes from here to 0.
+        private readonly int _lastReuAddress;
 
         // Which address lines reach the RAM chips: addresses above this repeat the RAM below.
         private readonly int _ramAddressMask;
@@ -65,16 +68,20 @@ namespace RetroCore.Devices.CommodoreExpansion
         private byte _interruptMask;
         private byte _addressControl;
 
-        // The registers the transfer counts with, and beside each the value the program last
-        // wrote ("reload"): autoload puts the reload value back when the transfer is over.
-        private ushort _computerAddress;
-        private ushort _computerAddressReload;
-        private ushort _reuAddress;
-        private ushort _reuAddressReload;
+        // The three register pairs, each a counter with its start value, and the bank register:
+        // the same with three bits (REC section 3.2).
+        private ReloadingCounter16 _computerAddress;
+        private ReloadingCounter16 _reuAddress;
+        private ReloadingCounter16 _length;
         private byte _bank;
-        private byte _bankReload;
-        private ushort _length;
-        private ushort _lengthReload;
+        private byte _bankStart;
+
+        // What the data lines of the unit's RAM held last. A read where no RAM chip sits gives
+        // this. CHOICE: $FF before the first transfer.
+        private byte _ramDataLines = 0xFF;
+
+        // The unit holds the bus: it does not answer at its own registers now (REC section 3.4).
+        private bool _transferRunning;
 
         // ── Constants ──
 
@@ -151,8 +158,8 @@ namespace RetroCore.Devices.CommodoreExpansion
         private const int RegInterruptMask = 0x09;
         private const int RegAddressControl = 0x0A;
 
-        // OTHER: the chip answers 32 addresses and the 32 repeat through all of $DF00-$DFFF;
-        // the 21 addresses after the eleven registers read $FF.
+        // The chip looks at five address lines, so its 32 addresses repeat through all of
+        // $DF00-$DFFF; the 21 addresses after the eleven registers read $FF (REC section 2.1).
         private const uint RegisterSelectMask = 0x1F;
 
         // Bits that are not there read as 1. HABLE section 2: bank "only bits 2..0 ... are valid
@@ -166,15 +173,11 @@ namespace RetroCore.Devices.CommodoreExpansion
         // HABLE section 2: "If the transfer length plus the REU base address exceeds 512K, the
         // REU address will overflow and cause REU memory from 0 on to be accessed."
         private const int CounterBits = 0x7FFFF;
-        private const int Wrap512K = 0x80000;
 
-        // OTHER: the 1700 starts again at 128 KB, not at 512 KB.
-        private const int Wrap128K = 0x20000;
-
-        // OUR CHOICE: what a read gives where no RAM chip sits (the upper 256 KB of a 1764).
-        // Unknown on a real unit. $FF makes a program that probes the banks see no memory
-        // there, which is what GEOS must find on a 1764 (it reports 256 KB for one).
-        private const byte NoRamValue = 0xFF;
+        // The 1700 is built with 64K x 1 chips, sixteen address bits in each of two banks, and its
+        // jumper J1 is closed: the RAM repeats every 128 KB and the counter goes from $1FFFF to 0
+        // (REC sections 2.3.8 and 3.5).
+        private const int Last128K = 0x1FFFF;
 
         // ── Constructors ──
 
@@ -184,8 +187,8 @@ namespace RetroCore.Devices.CommodoreExpansion
             : base(MemoryBytesOf(model))
         {
             _model = model;
-            _counterWrap = model == CommodoreReuModel.Reu1700 ? Wrap128K : Wrap512K;
-            _ramAddressMask = _counterWrap - 1;
+            _lastReuAddress = model == CommodoreReuModel.Reu1700 ? Last128K : CounterBits;
+            _ramAddressMask = _lastReuAddress;
             Reset();
         }
 
@@ -230,10 +233,14 @@ namespace RetroCore.Devices.CommodoreExpansion
         /// <remarks>
         /// Reading the status register <c>$DF00</c> clears its bits 7-5 and lets go of IRQ.
         /// GUIDE: "Interrupt flags are cleared upon reading the Status Register."
-        /// The unit does not answer <c>$DE00-$DEFF</c>.
+        /// The unit does not answer <c>$DE00-$DEFF</c>, nor its own transfer (REC section 3.4).
         /// </remarks>
         public override byte ReadIo(uint address)
         {
+            if (_transferRunning)
+            {
+                return CommodoreExpansionIo.OpenBus;
+            }
             byte value = PeekIo(address);
             if ((address & 0xFF00) == RegisterBase && (address & RegisterSelectMask) == RegStatus)
             {
@@ -254,13 +261,13 @@ namespace RetroCore.Devices.CommodoreExpansion
             {
                 case RegStatus: return _status;
                 case RegCommand: return _command;
-                case RegComputerLow: return (byte)_computerAddress;
-                case RegComputerHigh: return (byte)(_computerAddress >> 8);
-                case RegReuLow: return (byte)_reuAddress;
-                case RegReuHigh: return (byte)(_reuAddress >> 8);
+                case RegComputerLow: return (byte)_computerAddress.Count;
+                case RegComputerHigh: return (byte)(_computerAddress.Count >> 8);
+                case RegReuLow: return (byte)_reuAddress.Count;
+                case RegReuHigh: return (byte)(_reuAddress.Count >> 8);
                 case RegBank: return (byte)(_bank | BankUnusedBits);
-                case RegLengthLow: return (byte)_length;
-                case RegLengthHigh: return (byte)(_length >> 8);
+                case RegLengthLow: return (byte)_length.Count;
+                case RegLengthHigh: return (byte)(_length.Count >> 8);
                 case RegInterruptMask: return (byte)(_interruptMask | InterruptMaskUnusedBits);
                 case RegAddressControl: return (byte)(_addressControl | AddressControlUnusedBits);
                 default: return CommodoreExpansionIo.OpenBus;
@@ -279,56 +286,43 @@ namespace RetroCore.Devices.CommodoreExpansion
 
         /// <inheritdoc/>
         /// <remarks>
-        /// A write to an address or length register sets both the counting register and its
-        /// reload value. OTHER: the byte of the pair that was not written goes back to its
-        /// reload value too, which shows only after a transfer without autoload.
+        /// The address and length registers go through their start values, see
+        /// <see cref="ReloadingCounter16"/>. The bank register has a start value of its own and is
+        /// not coupled to <c>$DF04</c> and <c>$DF05</c> (REC section 3.2).
+        /// The unit does not answer its own transfer (REC section 3.4).
         /// </remarks>
         public override void WriteIo(uint address, byte value)
         {
-            if ((address & 0xFF00) != RegisterBase)
+            if ((address & 0xFF00) != RegisterBase || _transferRunning)
             {
                 return;
             }
             switch ((int)(address & RegisterSelectMask))
             {
-                case RegStatus:
-                    // HABLE section 2: the status register is read only.
-                    break;
+                // $DF00 is read only (REC section 2.2.1).
                 case RegCommand:
-                    // OTHER: all eight bits read back, the reserved ones too.
+                    // Bits 6, 3 and 2 do nothing but keep what is written (REC section 2.4.2).
                     _command = value;
                     if ((value & CommandExecute) != 0 && (value & CommandStartAtOnce) != 0)
                     {
                         RunTransfer();
                     }
                     break;
-                case RegComputerLow:
-                    _computerAddress = _computerAddressReload = (ushort)((_computerAddressReload & 0xFF00) | value);
-                    break;
-                case RegComputerHigh:
-                    _computerAddress = _computerAddressReload = (ushort)((_computerAddressReload & 0x00FF) | (value << 8));
-                    break;
-                case RegReuLow:
-                    _reuAddress = _reuAddressReload = (ushort)((_reuAddressReload & 0xFF00) | value);
-                    break;
-                case RegReuHigh:
-                    _reuAddress = _reuAddressReload = (ushort)((_reuAddressReload & 0x00FF) | (value << 8));
-                    break;
+                case RegComputerLow: _computerAddress.WriteLow(value); break;
+                case RegComputerHigh: _computerAddress.WriteHigh(value); break;
+                case RegReuLow: _reuAddress.WriteLow(value); break;
+                case RegReuHigh: _reuAddress.WriteHigh(value); break;
                 case RegBank:
-                    _bank = _bankReload = (byte)(value & ~BankUnusedBits);
+                    _bankStart = (byte)(value & ~BankUnusedBits);
+                    _bank = _bankStart;
                     break;
-                case RegLengthLow:
-                    _length = _lengthReload = (ushort)((_lengthReload & 0xFF00) | value);
-                    break;
-                case RegLengthHigh:
-                    _length = _lengthReload = (ushort)((_lengthReload & 0x00FF) | (value << 8));
-                    break;
+                case RegLengthLow: _length.WriteLow(value); break;
+                case RegLengthHigh: _length.WriteHigh(value); break;
                 case RegInterruptMask:
+                    // Switching a source on while its flag is up interrupts at once: the test program
+                    // of the author of REC does that and expects the interrupt (its fifth test).
                     _interruptMask = (byte)(value & ~InterruptMaskUnusedBits);
-                    // OTHER: a flag that is already up when its interrupt is switched on
-                    // interrupts at once. GUIDE asks programs to read the status register
-                    // before using interrupts, "to clear out the previous status".
-                    RaiseInterruptFor(_status);
+                    RaiseInterruptIfEnabled();
                     break;
                 case RegAddressControl:
                     _addressControl = (byte)(value & ~AddressControlUnusedBits);
@@ -361,18 +355,18 @@ namespace RetroCore.Devices.CommodoreExpansion
         /// <remarks>
         /// Puts the registers back to their start values and lets go of IRQ; the RAM keeps its
         /// content (GUIDE section 5: "Using the reset button does not clear the expansion RAM
-        /// banks"). The start values are OTHER, not measured: status only the size bit, command
-        /// <c>$10</c>, both addresses and the bank 0, length <c>$FFFF</c>, no interrupt
+        /// banks"). The start values are those of REC section 2.2: status only the size bit,
+        /// command <c>$10</c>, both addresses and the bank 0, length <c>$FFFF</c>, no interrupt
         /// enabled, both addresses counting.
         /// </remarks>
         public override void Reset()
         {
             _status = _model == CommodoreReuModel.Reu1700 ? (byte)0 : StatusSize;
             _command = CommandStartAtOnce;
-            _computerAddress = _computerAddressReload = 0;
-            _reuAddress = _reuAddressReload = 0;
-            _bank = _bankReload = 0;
-            _length = _lengthReload = 0xFFFF;
+            _computerAddress.Reset(0);
+            _reuAddress.Reset(0);
+            _bank = _bankStart = 0;
+            _length.Reset(0xFFFF);
             _interruptMask = 0;
             _addressControl = 0;
             Port?.SetIrq(false);
@@ -391,173 +385,203 @@ namespace RetroCore.Devices.CommodoreExpansion
 
         // ── Private methods ──
 
-        // Does the whole transfer the registers describe, then leaves the registers, the status
-        // bits and the IRQ line as a real unit has them when the processor runs again.
+        // The whole transfer the registers describe, then what the unit does at its end
+        // (REC section 2.3.1, steps 6 to 9).
         private void RunTransfer()
         {
             ICommodoreExpansionPort? port = Port;
-            if (port == null)
+            if (port == null || _transferRunning)
             {
-                return;     // not plugged in: there is no computer memory to move to or from
+                return;
             }
 
-            // HABLE section 2: "The value 0 stands for 64 KBytes."
-            int count = _length == 0 ? 0x10000 : _length;
-            ushort computer = _computerAddress;
-            int reu = (_bank << 16) | _reuAddress;
-            // HABLE section 2, $DF0A: "If a base address is fixed, the same byte is used repeatedly."
-            int computerStep = (_addressControl & ControlFixComputerAddress) != 0 ? 0 : 1;
-            int reuStep = (_addressControl & ControlFixReuAddress) != 0 ? 0 : 1;
-            byte ended = StatusEndOfBlock;
-
-            switch (_command & CommandTypeMask)
+            _transferRunning = true;
+            byte flags;
+            try
             {
-                case TypeStash:
-                    while (count > 0)
-                    {
+                flags = (_command & CommandTypeMask) == TypeVerify ? CompareBlocks(port) : MoveBlock(port);
+            }
+            finally
+            {
+                _transferRunning = false;
+            }
+
+            if ((_command & CommandAutoload) != 0)
+            {
+                // Also after a compare that found a difference: GUIDE, "the address where the
+                // verify error occurred is lost".
+                _computerAddress.Reload();
+                _reuAddress.Reload();
+                _length.Reload();
+                _bank = _bankStart;
+            }
+
+            // The execute bit falls and bit 4 goes back to 1 (REC section 2.3.3). The flags are
+            // added to those already up; only a read of $DF00 clears them (REC section 2.3.9).
+            _command = (byte)((_command & ~CommandExecute) | CommandStartAtOnce);
+            _status |= flags;
+            RaiseInterruptIfEnabled();
+        }
+
+        // Stash, fetch and swap. Gives the status flags to add: always end of block.
+        private byte MoveBlock(ICommodoreExpansionPort port)
+        {
+            int kind = _command & CommandTypeMask;
+            int computerStep = (_addressControl & ControlFixComputerAddress) == 0 ? 1 : 0;
+            bool reuCounts = (_addressControl & ControlFixReuAddress) == 0;
+            ushort computer = _computerAddress.Count;
+            int reu = (_bank << 16) | _reuAddress.Count;
+            ushort left = _length.Count;
+
+            while (true)
+            {
+                switch (kind)
+                {
+                    case TypeStash:
                         WriteRam(reu, port.ReadDmaBanked(computer));
-                        computer = (ushort)(computer + computerStep);
-                        reu = NextReuAddress(reu, reuStep);
-                        count--;
-                    }
-                    break;
-
-                case TypeFetch:
-                    while (count > 0)
-                    {
+                        break;
+                    case TypeFetch:
                         port.WriteDmaBanked(computer, ReadRam(reu));
-                        computer = (ushort)(computer + computerStep);
-                        reu = NextReuAddress(reu, reuStep);
-                        count--;
-                    }
-                    break;
-
-                case TypeSwap:
-                    while (count > 0)
-                    {
+                        break;
+                    default:
+                        // Two cycles: both bytes are read before either is written (REC section 3.6
+                        // gives this as one possible order; what a program sees is the same).
                         byte fromReu = ReadRam(reu);
                         byte fromComputer = port.ReadDmaBanked(computer);
                         WriteRam(reu, fromComputer);
                         port.WriteDmaBanked(computer, fromReu);
-                        computer = (ushort)(computer + computerStep);
-                        reu = NextReuAddress(reu, reuStep);
-                        count--;
-                    }
+                        break;
+                }
+
+                computer = (ushort)(computer + computerStep);
+                if (reuCounts)
+                {
+                    reu = NextReuAddress(reu);
+                }
+
+                // The length is looked at before it is counted, so it ends at 1, and a start value
+                // of 0 moves 65536 bytes (REC sections 2.3.1 and 2.3.4).
+                if (left == 1)
+                {
                     break;
-
-                default:    // TypeVerify
-                    ended = 0;
-                    while (count > 0)
-                    {
-                        bool same = ReadRam(reu) == port.ReadDmaBanked(computer);
-                        // The addresses move on before the unit stops. GUIDE: "upon finding a
-                        // verify error, the REC halts the DMA cycle and both Address Registers
-                        // and the Bank Register point to one location above the address that
-                        // failed to verify."
-                        computer = (ushort)(computer + computerStep);
-                        reu = NextReuAddress(reu, reuStep);
-                        count--;
-                        if (!same)
-                        {
-                            ended = StatusVerifyFault;
-                            break;
-                        }
-                    }
-                    if (count == 0)
-                    {
-                        // Every byte was looked at. OTHER: the end-of-block bit goes up also
-                        // when it was the last byte that differed.
-                        ended |= StatusEndOfBlock;
-                    }
-                    else if (count == 1 && ReadRam(reu) == port.ReadDmaBanked(computer))
-                    {
-                        // OTHER: a difference in the byte before the last one sets the
-                        // end-of-block bit too when the last byte is equal.
-                        ended |= StatusEndOfBlock;
-                    }
-                    break;
+                }
+                left--;
             }
 
-            // OTHER: the status bits are added to what is there; a transfer never clears one.
-            // HABLE section 5 says the same for the fault bit: "this bit has to be cleared
-            // before comparing. This is possible by reading the status register."
-            _status |= ended;
-
-            if ((_command & CommandAutoload) != 0)
+            if (kind == TypeFetch)
             {
-                // GUIDE: with autoload the address, bank and byte counter registers "at the end
-                // of a transfer are automatically reloaded".
-                _computerAddress = _computerAddressReload;
-                _reuAddress = _reuAddressReload;
-                _bank = _bankReload;
-                _length = _lengthReload;
+                // The unit reads one byte ahead. FLOAT: after a fetch the RAM's data lines hold the
+                // byte at the next address, not the last byte moved.
+                ReadRam(reu);
             }
-            else
-            {
-                // GUIDE: "both Address Registers point to the next sequential memory location
-                // outside the selected transfer range at the end of the transfer ... except one
-                // that is held fixed. The Bank pointer is also updated ... the Byte Counter
-                // decrements to the value 1."
-                // After a compare that stopped early the byte counter holds how many bytes
-                // were left (OTHER).
-                _computerAddress = computer;
-                _reuAddress = (ushort)reu;
-                _bank = (byte)((reu >> 16) & ~BankUnusedBits);
-                _length = (ushort)(count == 0 ? 1 : count);
-            }
-
-            // GUIDE: "The FF00 option is cleared each time it is used." OTHER: the execute bit
-            // reads 0 again and bit 4 reads 1 after any transfer.
-            _command = (byte)((_command & ~CommandExecute) | CommandStartAtOnce);
-
-            RaiseInterruptFor(ended);
+            KeepCounters(computer, reu, left);
+            return StatusEndOfBlock;
         }
 
-        // Pulls IRQ when one of the given status flags has its interrupt switched on.
-        // GUIDE: "An interrupt can be generated on an end of block condition or verify error by
-        // enabling interrupts and setting the corresponding mask bits in the Interrupt Mask
-        // Register ($09)."
-        private void RaiseInterruptFor(byte flags)
+        // Compare (REC section 2.3.6). Gives the status flags to add.
+        private byte CompareBlocks(ICommodoreExpansionPort port)
         {
-            if ((_interruptMask & MaskInterruptEnable) == 0)
+            int computerStep = (_addressControl & ControlFixComputerAddress) == 0 ? 1 : 0;
+            bool reuCounts = (_addressControl & ControlFixReuAddress) == 0;
+            ushort computer = _computerAddress.Count;
+            int reu = (_bank << 16) | _reuAddress.Count;
+            ushort left = _length.Count;
+            byte flags = 0;
+
+            while (true)
             {
-                return;
+                bool same = port.ReadDmaBanked(computer) == ReadRam(reu);
+
+                // The addresses count on after a difference too: they end one past it.
+                computer = (ushort)(computer + computerStep);
+                if (reuCounts)
+                {
+                    reu = NextReuAddress(reu);
+                }
+
+                if (left == 1)
+                {
+                    flags = same ? StatusEndOfBlock : (byte)(StatusEndOfBlock | StatusVerifyFault);
+                    break;
+                }
+                left--;
+                if (!same)
+                {
+                    flags = StatusVerifyFault;
+
+                    // A difference in the byte before the last: the unit takes one more cycle and
+                    // looks at the last byte too, and the end-of-block flag comes up only when that
+                    // one is the same. The addresses do not count for it. Source: tests 5 and 7 of
+                    // QuickReuTest 1.1.1 by the author of REC, status and cycle count of real units;
+                    // it is newer than REC 1.0, which has the flag up in both cases.
+                    // CHOICE: whether the unit also looks one byte on after a difference further
+                    // from the end is not known; it does not here.
+                    if (left == 1 && port.ReadDmaBanked(computer) == ReadRam(reu))
+                    {
+                        flags |= StatusEndOfBlock;
+                    }
+                    break;
+                }
             }
-            bool end = (flags & StatusEndOfBlock) != 0 && (_interruptMask & MaskEndOfBlock) != 0;
-            bool fault = (flags & StatusVerifyFault) != 0 && (_interruptMask & MaskVerifyFault) != 0;
-            if (end || fault)
+
+            KeepCounters(computer, reu, left);
+            return flags;
+        }
+
+        // Leaves the registers where the transfer stopped, for the program to read.
+        private void KeepCounters(ushort computer, int reu, ushort left)
+        {
+            _computerAddress.Count = computer;
+            _reuAddress.Count = (ushort)reu;
+            _bank = (byte)(reu >> 16);
+            _length.Count = left;
+        }
+
+        // Interrupt pending = enable AND (a flag that is up AND its mask bit); the flags have the
+        // same places in $DF00 and $DF09 (REC section 2.3.10). It stays until $DF00 is read, also
+        // when the mask is changed after it. CHOICE: no source says what clearing the mask does.
+        private void RaiseInterruptIfEnabled()
+        {
+            if ((_interruptMask & MaskInterruptEnable) != 0
+                && (_status & _interruptMask & (MaskEndOfBlock | MaskVerifyFault)) != 0)
             {
                 _status |= StatusInterruptPending;
                 Port?.SetIrq(true);
             }
         }
 
-        // The unit's address after one byte: it counts through the banks and starts again at 0
-        // after the last one (HABLE section 2; for the 1700 see Wrap128K).
-        private int NextReuAddress(int address, int step)
+        // The unit's address one byte on: 19 bits that start again at 0. In a 1700 they also start
+        // again after $1FFFF, and only there: from bank 3 the counter goes on to bank 4
+        // (REC section 2.3.8).
+        private int NextReuAddress(int address)
         {
-            int next = address + step;
-            if (next == _counterWrap)
-            {
-                next = 0;
-            }
-            return next & CounterBits;
+            return address == _lastReuAddress ? 0 : (address + 1) & CounterBits;
         }
 
+        // One read of the unit's RAM. Where no chip sits (banks 4-7 of a 1764) nothing drives the
+        // data lines and the unit gets what they held last (FLOAT).
         private byte ReadRam(int address)
         {
-            int index = address & _ramAddressMask;
-            return index < MemorySize ? MemoryArray[index] : NoRamValue;
+            byte[] memory = MemoryArray;
+            int cell = address & _ramAddressMask;
+            if ((uint)cell < (uint)memory.Length)
+            {
+                _ramDataLines = memory[cell];
+            }
+            return _ramDataLines;
         }
 
+        // One write to the unit's RAM. The byte stays on the data lines, also when no chip took it
+        // (FLOAT).
         private void WriteRam(int address, byte value)
         {
-            int index = address & _ramAddressMask;
-            if (index < MemorySize)
+            byte[] memory = MemoryArray;
+            int cell = address & _ramAddressMask;
+            _ramDataLines = value;
+            if ((uint)cell < (uint)memory.Length)
             {
-                MemoryArray[index] = value;
+                memory[cell] = value;
             }
-            // No RAM chip at that address (upper half of a 1764): the byte is lost.
         }
     }
 }

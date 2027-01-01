@@ -5,7 +5,6 @@
 // RetroCore -- Emulating yesterday's technology with today's code
 //
 
-using System.Diagnostics;
 using RetroCore.Abstractions.Chips;
 using RetroCore.Abstractions.Scheduling;
 using RetroCore.Abstractions.Storage;
@@ -43,39 +42,30 @@ namespace RetroCore.Chips.Sun.SCSI
     /// <returns>True on success, false on bus fault.</returns>
     public delegate bool Sun2SCSIBoardDmaWrite(uint physicalAddress, uint data, Sun2SCSIDmaSize size);
 
-    /*
-    The Sun-2 workstation series, developed by Sun Microsystems in the 1980s, primarily utilized the SCSI (Small Computer System Interface) standard for its storage devices.
-    The specific SCSI controller used in the Sun-2 workstations was the Sun-2 SCSI Host Adapter.
-    This controller facilitated the connection and communication between the workstation's central processing unit (CPU) and SCSI-compatible peripheral devices,
-    such as hard drives and tape drives.
-
-    The Sun-2 series itself is based on the Motorola 68010 processor and supports a range of SCSI devices through this SCSI Host Adapter,
-    which was integral in managing the data transfer between the system and its connected peripherals.
-
-    Ref:
-     * https://www.sun3arc.org/FEH/SCSI/scsi2.phtml
-     * Doc:
-     *	http://bitsavers.trailing-edge.com/pdf/sun/sun2/Multibus_SCSI_Programming_Jul83.pdf
-     *	http://www.bitsavers.org/pdf/sun/sun2/Multibus_SCSI_Theory_Of_Operation_Aug83.pdf
-
-
-    BSD man page:
-     * https://man.netbsd.org/sc.4
-
-    Modelled after
-        https://github.com/lisper/emulator-sun-2/blob/master/sim/sc.c
-        https://github.com/lisper/emulator-sun-2/blob/master/sim/scsi.c
-
-
-    HDD:
-        Device: The primary hard disk was often a SCSI drive, commonly a 20MB or 40MB unit such as the Fujitsu M2312 or MFM drives with SCSI adapters.
-        SCSI ID: The primary hard drive typically used SCSI ID 0. This is the default ID for the boot device on many systems, including Sun workstations of that era.
-
-    Tape:
-        Device: The tape drive was usually a 9-track tape drive or a quarter-inch cartridge (QIC) tape drive, such as the Archive QIC-150.
-        SCSI ID: The tape drive commonly used SCSI ID 4. This ID was chosen because it typically didn't conflict with the hard drive or other essential peripherals.
-     */
-
+    // Sources for the registers and the DMA of this board:
+    //  - PM: Sun SCSI Programmers' Manual, W. M. Bradley, July 1983
+    //  - TO: Sun SCSI Theory of Operation, August 1983
+    //  - AM: Sun-2 Architecture Manual, 15 December 1983
+    //
+    // Registers, from the board's base address (PM page 8, TO page 2):
+    //  - 0  Data, 16 bits, read and write
+    //  - 2  Command (write) and status (read), 8 bits, on the upper half of the bus
+    //  - 4  Interface control, 16 bits; a write reaches the lower 8 bits only
+    //  - 6  Reserved
+    //  - 8  DMA address, upper word, write only
+    //  - A  DMA address, lower word, write only
+    //  - C  DMA count, 16 bits, read and write
+    //  - E  Reserved
+    //
+    // DMA moves the bytes of the data phase only; commands, status and messages go through the
+    // command and status register (PM page 5). With word mode on, two bytes on the SCSI bus are one
+    // 16-bit access to memory. The data register holds the pair, upper half first, and a flip-flop
+    // says which of the two is next (TO page 4). Its state can be read as the odd length bit.
+    //
+    // The count goes up with the address. A program loads it with minus the number of bytes minus 1, so
+    // that it reads -1 when all have gone. While it is -1 the board puts no strobe on the bus: an access
+    // for one byte more times out and is a bus error (PM page 4, TO page 7). That stops DMA until the
+    // program sets RST in the interface control register.
 
     /// <summary>
     /// 5 MB/s Sun-2 SCSI host adapter — Multibus card P/N 501-1006 (and the
@@ -152,6 +142,21 @@ namespace RetroCore.Chips.Sun.SCSI
         uint _startAddress;
         uint _endAddress;
         ushort _memoryType;
+
+        // The address lines of the two boards (PM page 3). The address counter itself has 24 bits (TO page 5).
+        const uint AddressCounterMask = 0x00FF_FFFF;
+        const uint MultibusAddressMask = 0x000F_FFFF;
+
+        // Where the CPU board puts Multibus addresses in the system's virtual addresses (AM page 22).
+        const uint MultibusDvmaBase = 0x00F0_0000;
+
+        // The count at which the board puts out no more strobes: -1 (TO page 5).
+        const ushort CountUsedUp = 0xFFFF;
+
+        // The pair of bytes of word mode: true when one of the two has gone over the SCSI bus and the
+        // other has not (TO page 4, "SecondByte"), and the byte that waits in the data register.
+        bool _secondByte;
+        byte _waitingByte;
 
         /// <summary>Raised when the board's host-side IRQ output changes state.</summary>
         public event Sun2SCSIBoardInterruptChanged? OnInterrupt;
@@ -237,7 +242,6 @@ namespace RetroCore.Chips.Sun.SCSI
             _controller = new Sun2SCSIController(_scsiBus, _controllerID, StepHz);
             _controller.OnDataRequest += Controller_OnDataRequest;
             _controller.OnInterrupt += Controller_OnInterrupt;
-            _controller.OnLastMessage += Controller_OnLastMessage;
 
             #endregion INIT SCSI Controller
         }
@@ -292,248 +296,223 @@ namespace RetroCore.Chips.Sun.SCSI
         }
 
         // ══════════════════════════════════════════════════════════════════
-        //  Controller event handlers (ported verbatim from legacy)
+        //  Controller event handlers
         // ══════════════════════════════════════════════════════════════════
-
-        private void Controller_OnLastMessage(int bytesReceived)
-        {
-            //return;
-            //Logger.Log($"Bytes received[{bytesReceived}] 0x[{bytesReceived:X}]", Logger.LogLevel.Machine);
-
-            // Hack to get COMMANDS with no "data response" to work without boot prom complaining about "SHORT MESSAGE"
-            if (bytesReceived == 0)
-                _regs.DmaCount = 0xFFFF; //Documentation: After a successful DMA transfer, the DMA Count Register should read -1.
-
-            if (((bytesReceived & 1) == 1) && (_regs.icr.HasFlag(Sun2SCSICommandStatus.WordMode)))
-            {
-                _regs.icr |= Sun2SCSICommandStatus.OddLength;
-            }
-            else
-            {
-                _regs.icr &= ~Sun2SCSICommandStatus.OddLength;
-            }
-
-            if (_regs.DmaCount != 0xFFFF)
-            {
-                Debug.WriteLine("missing something?");
-            }
-        }
-
 
         private void Controller_OnInterrupt(bool state)
         {
+            // A bus error asks for an interrupt by itself until the board is reset (TO page 7), so the
+            // controller cannot take the request back.
+            if (!state && HasBusError) return;
+
             _regs.IRQStatus = state;
 
             // Update Sun machine in the status of IRQ
             UpdateIRQStatus(_regs.IRQStatus && _regs.icr.HasFlag(Sun2SCSICommandStatus.IntEnable));
         }
 
+        // ══════════════════════════════════════════════════════════════════
+        //  DMA
+        // ══════════════════════════════════════════════════════════════════
+
+        private bool HasBusError => (_regs.icr & Sun2SCSICommandStatus.BusError) != 0;
+
         /// <summary>
-        /// Controller signals that we havr recived or sent data.
+        /// The target asks for a data byte or offers one, and DMA is on.
         /// </summary>
-        /// <param name="receive">True when this is a TARGET→HOST byte; false when HOST→TARGET.</param>
+        /// <param name="receive">
+        /// True when the byte comes from the target, false when it goes there.
+        /// </param>
+        /// <remarks>
+        /// In word mode only one of the two bytes of a pair needs memory: the second when reading from the
+        /// target, the first when writing to it. The other is acknowledged at once (TO page 4 and the table on page 5).
+        /// </remarks>
         private void Controller_OnDataRequest(bool receive)
         {
+            bool wordMode = (_regs.icr & Sun2SCSICommandStatus.WordMode) != 0;
+            bool needsMemory = !wordMode || _secondByte == receive;
 
-            /*
+            // After a bus error no request for DMA is taken (TO page 7): the target is left waiting.
+            if (needsMemory && HasBusError) return;
 
-            If the DMA Count Register reaches 0 (in byte mode) or 1 (in word mode) instead of the expected -1 due to an overrun,
-            the system will trigger a Bus Error, which will result in an interrupt:
+            if (receive) TakeByte(wordMode, needsMemory);
+            else GiveByte(wordMode, needsMemory);
 
-                "If a Target device tries to transfer more than the maximum number of bytes,
-                the Count register will end up at 1 if in Word Mode or 0 if not in Word Mode, instead of -1.
-                Bus Error will be signaled, which will cause an interrupt if interrupts are enabled."
-            */
-            _regs.DRQStatus = true;
-            uint b = 0;
-
-            //regs.DmAddress &= 0x00FFFFFF; // Max 24 bits for VME
-
-            short dmaCount = (short)_regs.DmaCount;
-
-            bool dmaValid = true;
-            //if (dmaCount < 0)
-            //{
-            //	dmaValid = true;
-            //}
-            //else
-            //{
-            //	Log($"Overflow (?) on DMA {(receive ? "Receive" : "Send")} Should be negative ?{dmaCount}");
-            //}
-
-            uint virtual_address = _regs.DmaAddress + 0xF0_0000;
-
-            if (receive)
-            {
-                b = _controller.ReadSCSIData();
-                if (dmaValid)
-                {
-                    bool writeOK = WriteDMA(virtual_address, b, Sun2SCSIDmaSize.Byte);
-                }
-            }
-            else
-            {
-                if (dmaValid)
-                {
-                    bool readOK = ReadDMA(virtual_address, out b, Sun2SCSIDmaSize.Byte);
-                }
-                _controller.WriteSCSIData((byte)b);
-            }
-
-
-            if (dmaValid)
-            {
-                _regs.DmaAddress++;
-                _regs.DmaCount++;
-            }
+            if (wordMode) SetSecondByte(!_secondByte);
         }
 
-        bool ReadDMA(uint address, out uint data, Sun2SCSIDmaSize size)
+        // A byte from the target. The end of the access to memory acknowledges it, also when the access
+        // timed out (TO pages 4 and 7).
+        private void TakeByte(bool wordMode, bool needsMemory)
         {
-            if (DmaRead != null)
-                return DmaRead(address, out data, size);
-            data = 0;
-            return false;
+            byte data = _controller.ReadSCSIData();
+            if (!needsMemory)
+            {
+                _waitingByte = data;
+                return;
+            }
+
+            bool answered = false;
+            if (StrobeAllowed)
+            {
+                uint address = MemoryAddress(wordMode);
+                answered = wordMode
+                    ? StoreByte(address, _waitingByte) && StoreByte(address | 1, data)
+                    : StoreByte(address, data);
+            }
+
+            EndMemoryAccess(wordMode, answered);
         }
 
-        bool WriteDMA(uint address, uint data, Sun2SCSIDmaSize size)
+        // A byte for the target. No document says what goes out when memory does not answer; here it is 0.
+        private void GiveByte(bool wordMode, bool needsMemory)
         {
-            if (DmaWrite != null)
-                return DmaWrite(address, data, size);
-            return false;
+            byte data = _waitingByte;
+            if (needsMemory)
+            {
+                data = 0;
+                _waitingByte = 0;
+                bool answered = false;
+                if (StrobeAllowed)
+                {
+                    uint address = MemoryAddress(wordMode);
+                    answered = FetchByte(address, out data) && (!wordMode || FetchByte(address | 1, out _waitingByte));
+                }
+
+                EndMemoryAccess(wordMode, answered);
+            }
+
+            _controller.WriteSCSIData(data);
         }
 
-        /*
-         *
-   a read of one of these registers samples the SCSI data bus, and a
-   write to one of these registers changes the SCSI data bus signals
-   asserted by the card.
+        private bool StrobeAllowed => _regs.DmaCount != CountUsedUp;
 
-   additionally, depending on context, a read or write of one of these
-   registers will cause the card to execute the initiator's side of a
-   REQ/ACK handshake to transfer a byte.
+        // The address as memory gets it. A word access does not put out bit 0 (equations of chip U300):
+        // it is always an even byte, the first on the SCSI bus, and the odd one behind it (TO page 9).
+        private uint MemoryAddress(bool wordMode)
+        {
+            uint address = wordMode ? _regs.DmaAddress & ~1u : _regs.DmaAddress;
 
-   a read or write of the cmd_stat register always causes the
-   handshake.  a read or write of the data register when the SCSI bus
-   is in the DATA IN or DATA OUT phase with REQ asserted also causes
-   the handshake:
+            // On the other bus the top megabyte is the same in both kinds of address (AM page 25).
+            return _boardType == Sun2SCSIBoardType.Multibus
+                ? MultibusDvmaBase | (address & MultibusAddressMask)
+                : address & AddressCounterMask;
+        }
 
+        // The callbacks take one byte at a time, so a word access is two calls.
+        private bool StoreByte(uint address, byte data) => DmaWrite is not null && DmaWrite(address, data, Sun2SCSIDmaSize.Byte);
 
-      if this was a read or write of the cmd_stat register, or a read
-     or write of the data register while the bus is in the DATA IN or
-     DATA OUT phase with REQ asserted, do the initiator's side of the
-     REQ/ACK handshake:
-         */
+        private bool FetchByte(uint address, out byte data)
+        {
+            uint value = 0;
+            bool answered = DmaRead is not null && DmaRead(address, out value, Sun2SCSIDmaSize.Byte);
+            data = (byte)value;
+            return answered;
+        }
+
+        // Every access ends with address and count going up, by 2 in word mode, a failed one too (TO page 7).
+        private void EndMemoryAccess(bool wordMode, bool answered)
+        {
+            uint step = wordMode ? 2u : 1u;
+            _regs.DmaAddress = (_regs.DmaAddress & ~AddressCounterMask) | ((_regs.DmaAddress + step) & AddressCounterMask);
+            _regs.DmaCount = (ushort)(_regs.DmaCount + step);
+            if (answered) return;
+
+            _regs.icr |= Sun2SCSICommandStatus.BusError;
+            _regs.IRQStatus = true;
+            if (_regs.icr.HasFlag(Sun2SCSICommandStatus.IntEnable)) UpdateIRQStatus(true);
+        }
+
+        // Sets the flip-flop of word mode, and the odd length bit that shows it (PM page 7).
+        private void SetSecondByte(bool secondByte)
+        {
+            _secondByte = secondByte;
+            if (secondByte) _regs.icr |= Sun2SCSICommandStatus.OddLength;
+            else _regs.icr &= ~Sun2SCSICommandStatus.OddLength;
+        }
+
+        // RST resets the board: the bus error goes, with the interrupt request it made, and so does a waiting byte (PM page 7, TO page 7).
+        private void ResetDma()
+        {
+            SetSecondByte(false);
+
+            // No document gives the count after RST. Here it is -1, as after a transfer that is complete.
+            _regs.DmaCount = CountUsedUp;
+            if (!HasBusError) return;
+
+            _regs.icr &= ~Sun2SCSICommandStatus.BusError;
+            _regs.IRQStatus = false;
+            UpdateIRQStatus(false);
+        }
 
         // ══════════════════════════════════════════════════════════════════
-        //  IMemoryDevice — register read/write
+        //  Registers
         // ══════════════════════════════════════════════════════════════════
 
         /// <inheritdoc/>
         public void WriteByte(uint address, byte value)
         {
             _wake?.Invoke();
-            Sun2SCSIRegister r = (Sun2SCSIRegister)((address - _startAddress) & 0x0F);
-#if DEBUG_DETAIL
-            Logger.Log($"Sun2-SCSI: Write to {r} value 0x{value:X2}", Logger.LogLevel.Device);
-#endif
 
-            bool updateScsiBus = false;
+            Sun2SCSIRegister r = (Sun2SCSIRegister)((address - _startAddress) & 0x0F);
+            int shift;
 
             switch (r)
             {
                 case Sun2SCSIRegister.DATA_HI:
-                    //regs.data = ((ushort)(regs.data & 0x00FF | value << 8));
+                    // Also where the ID bits of a selection go (TO page 3).
                     _controller.WriteSCSIData(value);
-#if DEBUG_DETAIL
-                    Logger.Log($"Sun2-SCSI: Write to DATA_HI 0x{value:X2}", Logger.LogLevel.Device);
-#endif
-                    updateScsiBus = true;
                     break;
-                case Sun2SCSIRegister.DATA_LO:
-#if DEBUG_DETAIL
-                    Logger.Log($"Sun2-SCSI: Write to DATA_LO 0x{value:X2}", Logger.LogLevel.Device);
-#endif
-                    _controller.WriteSCSIData(value);
-                    updateScsiBus = true;
-                    //Not used
-                    break;
+
                 case Sun2SCSIRegister.COMMAND_STATUS_HI:
                     _controller.WriteCommandByte(value);
-                    updateScsiBus = true;
-                    break;
-                case Sun2SCSIRegister.COMMAND_STATUS_LO:
-                    // Not used ?
-                    //controller.WriteCommandBuffer(value);
+                    scsi_update(true);
                     break;
 
                 case Sun2SCSIRegister.INTERFACE_CONTROL_HI:
-                    // HI bits not written
-                    Sun2SCSICommandStatus newIcrHi = (Sun2SCSICommandStatus)((uint)value << 8);
-                    newIcrHi &= Sun2SCSICommandStatus.MASK_WRITE_ALLOWED; // clear readonly bits
-                    _regs.SetIcrHi(newIcrHi);
-#if DEBUG_DETAIL
-                    Logger.Log($"Sun2-SCSI: ICR HI = {newIcrHi}", Logger.LogLevel.Device);
-#endif
-                    updateScsiBus = true;
-
-                    //if (regs.icr.HasFlag(CommandStatus.IntRequest))
-                    //{
-                    //	// Clear Interrupt
-                    //	UpdateIRQStatus(false);
-                    //}
+                    // The register takes its bits from the lower half of the bus (TO page 2), so nothing is
+                    // stored here. PM page 7 calls the odd length bit read/write, but not what a write would do.
+                    scsi_update(true);
                     break;
 
                 case Sun2SCSIRegister.INTERFACE_CONTROL_LO:
-
-                    // Lo bits: Update low 6 bits in ICR register
-                    Sun2SCSICommandStatus newIcrLo = (Sun2SCSICommandStatus)value;
-                    newIcrLo &= Sun2SCSICommandStatus.MASK_WRITE_ALLOWED; // clear readonly bits
-                    _regs.SetIcrLo(newIcrLo);
+                    _regs.SetIcrLo((Sun2SCSICommandStatus)value & Sun2SCSICommandStatus.MASK_WRITE_ALLOWED_LO);
 #if DEBUG_DETAIL
-                    Logger.Log($"Sun2-SCSI: ICR LO = {newIcrLo}", Logger.LogLevel.Device);
+                    Logger.Log($"Sun2-SCSI: ICR = {_regs.icr}", Logger.LogLevel.Device);
 #endif
 
-                    if (_regs.icr.HasFlag(Sun2SCSICommandStatus.RST))
-                    {
-                        _regs.DmaCount = 0xFFFF;
-                    }
-
-                    updateScsiBus = true;
-                    //UpdateIRQStatus(regs.IRQStatus && regs.icr.HasFlag(CommandStatus.IntEnable));
-
+                    // Word mode off starts the packing of bytes afresh (PM page 5).
+                    if (!_regs.icr.HasFlag(Sun2SCSICommandStatus.WordMode)) SetSecondByte(false);
+                    if (_regs.icr.HasFlag(Sun2SCSICommandStatus.RST)) ResetDma();
+                    scsi_update(true);
                     break;
 
                 case Sun2SCSIRegister.DMA_ADDRESS_HI_WORD_HI:
-                    _regs.DmaAddress = (uint)((_regs.DmaAddress & 0x00FFFFFF) | ((uint)value << 24));
-                    break;
                 case Sun2SCSIRegister.DMA_ADDRESS_HI_WORD_LO:
-                    _regs.DmaAddress = (uint)((_regs.DmaAddress & 0xFF00FFFF) | ((uint)value << 16));
-                    break;
                 case Sun2SCSIRegister.DMA_ADDRESS_LO_WORD_HI:
-                    _regs.DmaAddress = (uint)((_regs.DmaAddress & 0xFFFF00FF) | ((uint)value << 8));
-                    break;
                 case Sun2SCSIRegister.DMA_ADDRESS_LO_WORD_LO:
-                    _regs.DmaAddress = (uint)((_regs.DmaAddress & 0xFFFFFF00) | value);
+                    shift = AddressByteShift(r);
+                    _regs.DmaAddress = (_regs.DmaAddress & ~(0xFFu << shift)) | ((uint)value << shift);
                     break;
+
                 case Sun2SCSIRegister.DMA_COUNT_WORD_HI:
-                    //regs.DmaCount = (ushort)((regs.DmaCount & 0x00FF) | ((value ^ 0xFF) << 8));
-                    _regs.DmaCount = (ushort)((_regs.DmaCount & 0x00FF) | ((value) << 8));
+                    _regs.DmaCount = (ushort)((value << 8) | (_regs.DmaCount & 0x00FF));
                     break;
+
                 case Sun2SCSIRegister.DMA_COUNT_WORD_LO:
-                    //regs.DmaCount = (ushort)((regs.DmaCount & 0xFF00) | (value ^ 0xFF));
-                    _regs.DmaCount = (ushort)((_regs.DmaCount & 0xFF00) | (value));
+                    _regs.DmaCount = (ushort)((_regs.DmaCount & 0xFF00) | value);
                     break;
+
                 default:
+                    // The lower byte of the data register is the second byte of word mode. Only DMA is
+                    // modelled there, so a write by the program has no effect. The lower byte of the
+                    // command register and the reserved places have none on the board either.
                     break;
             }
-
-            if (updateScsiBus)
-                scsi_update(true);
-
         }
 
-
+        // Where a byte of the address register stands in the 32 bits: the upper byte of a word is at the even address.
+        private static int AddressByteShift(Sun2SCSIRegister register) => 24 - (((int)register & 3) * 8);
 
         /// <inheritdoc/>
         public byte ReadByte(uint address)
@@ -615,24 +594,17 @@ namespace RetroCore.Chips.Sun.SCSI
 
 
                 case Sun2SCSIRegister.DMA_ADDRESS_HI_WORD_HI:
-                    value = (byte)(_regs.DmaAddress >> 24);
-                    break;
                 case Sun2SCSIRegister.DMA_ADDRESS_HI_WORD_LO:
-                    value = (byte)(_regs.DmaAddress >> 16);
-                    break;
                 case Sun2SCSIRegister.DMA_ADDRESS_LO_WORD_HI:
-                    value = (byte)(_regs.DmaAddress >> 8);
-                    break;
                 case Sun2SCSIRegister.DMA_ADDRESS_LO_WORD_LO:
-                    value = (byte)(_regs.DmaAddress);
+                    // No document says what a read gives: the register is write only (PM page 8).
+                    value = (byte)(_regs.DmaAddress >> AddressByteShift(r));
                     break;
                 case Sun2SCSIRegister.DMA_COUNT_WORD_HI:
                     value = (byte)(_regs.DmaCount >> 8);
-                    //value = (byte)(value ^ 0xFF);
                     break;
                 case Sun2SCSIRegister.DMA_COUNT_WORD_LO:
-                    value = (byte)(_regs.DmaCount);
-                    //value = (byte)(value ^ 0xFF);
+                    value = (byte)_regs.DmaCount;
                     break;
                 default:
                     break;
@@ -872,101 +844,39 @@ namespace RetroCore.Chips.Sun.SCSI
         {
             _wake?.Invoke();
             _regs.Clear();
+            SetSecondByte(false);
             _controller.DeviceReset();
         }
     }
 }
 
 // ─────────────────────────────────────────────────────────────────────────
-// Known limitations / legacy preservation notes
+// Known limits
 // ─────────────────────────────────────────────────────────────────────────
 //
-// 1. The Sun-2 host adapter is a fully custom Sun-built initiator, not a
-//    wrapper around third-party silicon. The state machine
-//    (Sun2SCSIController) is preserved verbatim from the legacy
-//    Emulated.HW.Sun.SCSI.Sun2.SunSCSIController — every branch, every
-//    bus signal write, every DEBUG_DETAIL #if-guarded log line. This
-//    includes:
-//      a) The two commented-out scsi_bus.DataWrite calls inside the
-//         COMMAND_SEND_DATA_PHASE / DATA_OUT_WRITE_BYTE branches ("Ronny
-//         removed", "ronny removed") — preserved because they may be
-//         tied to a specific Sun-2 PROM quirk that depends on the bus
-//         NOT being written here.
-//      b) The "if (false) // if (timeOut)" gate around the SELECTION
-//         timeout branch — preserved verbatim; the legacy disabled
-//         timeout-driven SEL deassertion to keep the PROM happy.
-//      c) The "Dev 2" Debug.WriteLine breakpoint hook in
-//         UpdateSCSIControl — kept as a known debug marker.
-//      d) The "YoBad" Debug.Write messages in the STATUS / MESSAGE_IN
-//         branches when a non-zero status byte arrives — legacy
-//         developer marker for "the target returned an unexpected
-//         status" (CHECK CONDITION = 0x02), preserved verbatim.
-//      e) The MESSAGE_IN branch has SetIrq(true) commented out even
-//         though the SUN documentation explicitly says
-//         "When the status and _message_ comes back an interrupt is
-//         triggered." This is a known legacy deviation from the spec
-//         — preserved to keep PROM behaviour identical.
-//      f) The "missing something?" Debug.WriteLine when DmaCount !=
-//         0xFFFF at end-of-message — legacy developer marker for a
-//         DMA-counter underflow / overflow boundary the developer was
-//         still investigating; preserved verbatim.
+// 1. The state machine of the SCSI bus is in Sun2SCSIController. Three things in it need care:
+//      a) The calls of scsi_bus.DataWrite in COMMAND_SEND_DATA_PHASE and DATA_OUT_WRITE_BYTE
+//         are commented out: the byte is put on the bus when the register is written.
+//      b) A selection that no target answers never times out: the Sun-2 PROM had trouble
+//         with a timeout.
+//      c) The MESSAGE_IN branch does not ask for an interrupt, though Sun's manual says that
+//         status and message both do.
 //
-// 2. The Sun-2 host adapter has NO on-board DMA buffer to expose as a
-//    secondary IMemoryDevice window. DMA is performed via the
-//    DmaRead/DmaWrite delegate callbacks against system RAM (matches
-//    the Sun-3 SI legacy callback model). The host machine wires the
-//    delegates to its bus.ReadPhysical / WritePhysical entry points.
+// 2. The host adapter has no memory of its own. DMA goes through the DmaRead and DmaWrite
+//    callbacks, one byte a call. The address is already the virtual address the CPU board
+//    gives to a DMA access, with 0xF0_0000 added on the Multibus.
 //
-// 3. Storage wiring moves from the four legacy
-//    DeviceControllerBase.BlockRead/BlockWrite/IsMounted/DeviceInfo
-//    callbacks to a single ISCSIStorageBackend property (matches the
-//    Buses.SCSI Phase 1 SCSIFullDevice contract). Setting the property
-//    propagates to all currently-attached devices and to every
-//    subsequent CreateSCSIDevice call.
+// 3. Storage is wired through WireStorageCallbacks, which passes the callbacks on to the
+//    devices that are there and to those created later.
 //
-// 4. Tick() is scheduler-driven (ChipBase / ISchedulableDevice). The
-//    machine registers the board via MachineBuilder.RegisterScheduled-
-//    Chip (or via the device scheduler). No manual ticking from the
-//    machine class is required.
+// 4. Tick() is called by the scheduler (ChipBase / ISchedulableDevice). The machine registers
+//    the board; it does not call Tick itself.
 //
-// 5. The legacy DMA address-side effect adds 0xF0_0000 to every DMA
-//    address before invoking the host DMA callback. This offset is a
-//    Sun-2 Multibus mapping artefact (Multibus I/O space is mapped at
-//    0x00F0_0000 in the Sun-2 single-board adapter's address layout)
-//    — preserved verbatim. The host machine's DMA callback is expected
-//    to apply the same address layout it uses for any other
-//    Multibus-mapped DMA initiator.
+// 5. Word mode without DMA is not modelled. The board then asks the program for every byte,
+//    and the lower byte of the data register reads 0.
 //
-// 6. The legacy DmaCount semantics: after a successful DMA transfer the
-//    count register should read -1 (0xFFFF). The "Hack to get COMMANDS
-//    with no data response to work" comment in Controller_OnLastMessage
-//    forces this when bytesReceived==0 — preserved verbatim because the
-//    Sun-2 PROM relies on it.
+// 6. The DMA address register is write only on the board and what a read gives is not
+//    defined (PM page 8). Here it reads back all 32 bits, where the counter has got to.
 //
-// 7. The legacy DMA_COUNT_WORD_HI/LO write paths were experimented with
-//    an XOR 0xFF inversion (commented out lines) — preserved as
-//    commented-out code so a future investigator can see the
-//    alternative interpretation that was tried. The active path does
-//    NOT invert.
-//
-// 8. The legacy COMMAND_STATUS_LO and DATA_LO register paths are no-ops
-//    ("not used", "Not used ?") — preserved verbatim. Even though the
-//    Sun-2 register map documents 16-bit registers at these offsets,
-//    the legacy code only ever drives the HI byte. This matches the
-//    real hardware's byte-packing behaviour where only the HI byte
-//    participates in the initiator handshake.
-//
-// 9. InterruptAck is provided as a public method (NOT an override). The
-//    legacy IOMemoryBase had a virtual InterruptAck that the host machine
-//    called during the interrupt-acknowledge bus cycle; the new
-//    Chips.Base ChipBase has no such hook, so the host machine calls
-//    it directly. Behaviour is unchanged.
-//
-// 10. The "Multibus vs SingleBoard" Sun2SCSIBoardType enum is exposed
-//     for completeness, but the legacy code did not actually branch on
-//     it — the only difference is the documented DMA address width
-//     (20 vs 24 bits), which is observed naturally because the host
-//     machine maps the DMA callback into a 20- or 24-bit space. The
-//     register surface is identical and no runtime behaviour depends on
-//     the variant. The enum is preserved as future-proof typing for
-//     host machines that want to query the variant.
+// 7. InterruptAck is a public method and no override: ChipBase has no such hook, so the
+//    machine calls it.

@@ -24,7 +24,8 @@ namespace RetroCore.Machines.MacClassic.Tests
         private const uint IoTrap = 6, IoVRefNum = 22, CsCode = 26, CsParam = 28, IoBuffer = 32, IoReqCount = 36, IoActCount = 40, IoPosMode = 44;
         private const uint Position = Dce + 16;
         private const uint FileTags = 0x2FC;   // BufTgFNum, IM III appendix D
-        private const byte Open = 0, PrimeCall = 1, Control = 2, Status = 3, Poll = 4;
+        private const HostFloppyRequest Open = HostFloppyRequest.Open, PrimeCall = HostFloppyRequest.Transfer, Control = HostFloppyRequest.Control,
+            Status = HostFloppyRequest.Status, Poll = HostFloppyRequest.Poll;
         private const ushort Read = 0xA002, Write = 0xA003;
         private const int Block = 512;
 
@@ -39,18 +40,14 @@ namespace RetroCore.Machines.MacClassic.Tests
         {
             _ram = new byte[0x10000];
             _driver = new HostFloppyDriver(driveCount: 2, name: "Floppy-Test");
+            _driver.SetAddressRange(0xC0_0100, 0xC0_0103);
             _driver.SetMemoryAccessors(a => _ram[a & 0xFFFF], (a, v) => _ram[a & 0xFFFF] = v);
             Assert.That(Call(Open, Record0, 0), Is.EqualTo(1));
             Assert.That(Call(Open, Record1, 1), Is.EqualTo(2));
         }
 
-        private int Call(byte function, uint a2 = 0, uint d3 = 0)
-        {
-            _driver.SetCpuRegisters(Pb, Dce, a2, d3);
-            _driver.WriteByte(0, function);
-            Assert.That(_driver.TryTakeResult(out uint d0), Is.True);
-            return (int)d0;
-        }
+        private int Call(HostFloppyRequest request, uint block = Pb, uint connector = 0)
+            => (int)HostFloppyCall.Make(_driver, _ram, request, block, Dce, connector);
 
         private int Move(ushort trap, int drive, int block, int count, ushort mode = 1)
         {
@@ -63,7 +60,7 @@ namespace RetroCore.Machines.MacClassic.Tests
             return Call(PrimeCall);
         }
 
-        private int Ask(byte function, int drive, ushort code, uint parameter = 0)
+        private int Ask(HostFloppyRequest function, int drive, ushort code, uint parameter = 0)
         {
             Put16(Pb + IoVRefNum, (ushort)drive);
             Put16(Pb + CsCode, code);

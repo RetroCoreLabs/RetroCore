@@ -17,8 +17,8 @@ namespace RetroCore.CPU.Intelx86.Tests.Instructions
     /// must raise #GP(0) when the current privilege level may not touch IF or
     /// the I/O ports, and must proceed otherwise. The #GP is made observable by
     /// installing a gate at IDT[13] whose offset is 0x1234 — after a #GP the
-    /// handler is entered and IP == 0x1234. dosbox-x reference: CPU_CLI/STI
-    /// (cpu.cpp:756-772) and CPU_IO_Exception (cpu.cpp:1093-1111).
+    /// handler is entered and IP == 0x1234. 80386 PRM sections 8.3.1
+    /// (IOPL: IN, OUT, CLI, STI) and 8.3.2 (I/O permission bit map).
     /// </summary>
     [TestFixture]
     public class PrivilegeGateTests

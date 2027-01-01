@@ -34,10 +34,12 @@ namespace RetroCore.Chips.Ibm.Video.Vga
     /// where the VGA BIOS uploads its 8x16 font. The renderer therefore needs no
     /// embedded font ROM; it reads glyphs straight out of plane 2.</para>
     ///
-    /// <para>Reference alignment (clean-room — behaviour only, no code copied):
-    /// the write/read-mode algebra follows the documented VGA Graphics Controller
-    /// operation as cross-checked against MAME and dosbox-x
-    /// (<c>src/hardware/vga_memory.cpp</c>). All RetroCore code is MIT.</para>
+    /// <para>CPU writes in the 16-colour modes: what a write leaves in the four maps is a function of two bits
+    /// per dot and map only, the CPU's bit and the latch's bit. The card works four constants out of
+    /// the Graphics Controller registers when one of them is written, and every write is then one
+    /// expression over all 32 bits, the same for the four write modes (see <c>WriteData</c>).
+    /// Source: IBM, VGA and XGA Technical Reference Manual (May 1992), figure 2-17, "Data Flow for
+    /// Write Operations", and the Graphics Controller registers, pages 2-78 to 2-88.</para>
     ///
     /// <para>Scheduling: register the card with the machine's device scheduler at
     /// its character / dot-clock rate. <see cref="Tick"/> advances a synthetic
@@ -73,13 +75,33 @@ namespace RetroCore.Chips.Ibm.Video.Vga
         private const int AttrRegisterCount = 0x15;   // AR00-AR14
         private const int DacEntryCount = 256;
 
-        // ── Static lookup tables ───────────────────────────────────────────────────
+        // ── Memory data path: constants ────────────────────────────────────────────
 
-        // ExpandTable[b] broadcasts host byte b across all four plane lanes.
-        // FillTable[n] expands the 4-bit nibble n into four 0x00/0xFF plane lanes
-        // (bit p of n -> plane p all-ones). Both mirror the classic VGA helper tables.
-        private static readonly uint[] s_expandTable = new uint[256];
-        private static readonly uint[] s_fillTable = new uint[16];
+        /// <summary>Bit 0 of the byte of each map: a byte times this value stands in all four maps.</summary>
+        private const uint EveryMap = 0x01010101u;
+
+        /// <summary>
+        /// Puts bit n of a 4-bit value at bit 0 of map n: the value itself and three copies of it, each
+        /// seven bits further up.
+        /// </summary>
+        private const uint BitPerMap = 0x00204081u;
+
+        /// <summary>
+        /// Makes a 4-bit register value into 32 bits: all eight bits of map n are bit n of the value.
+        /// </summary>
+        /// <param name="value">
+        /// The value; only bits 3-0 count.
+        /// </param>
+        /// <returns>
+        /// The 32 bits, map 0 in bits 7-0.
+        /// </returns>
+        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+        private static uint FillMaps(int value)
+        {
+            // One bit at the bottom of each byte, times 255 (256 - 1): the bit fills its byte.
+            uint bits = (((uint)value & 0x0Fu) * BitPerMap) & EveryMap;
+            return (bits << 8) - bits;
+        }
 
         // ── Fields ─────────────────────────────────────────────────────────────────
 
@@ -146,18 +168,23 @@ namespace RetroCore.Chips.Ibm.Video.Vga
         private uint _latch;
 
         // ── Pre-computed memory-engine configuration (derived from the registers) ──
-        private uint _fullMapMask;
-        private uint _fullSetReset;
-        private uint _fullEnableSetReset;
-        private uint _fullNotEnableSetReset;
-        private uint _fullEnableAndSetReset;
-        private uint _fullBitMask;
-        private int _dataRotate;
-        private int _rasterOp;
+        // All four maps at once, map 0 in bits 7-0, as a cell of _planes.
+        private uint _writableMaps;     // SR02: FF in the byte of every map a write may change
+
+        // The four terms of a CPU write (WriteData). Each is a mask: which bits of the result change ...
+        private uint _writeFixed;       // ... always
+        private uint _writeHost;        // ... when the CPU's bit is 1
+        private uint _writeLatch;       // ... when the latch's bit is 1
+        private uint _writeBoth;        // ... when both are 1
+        private int _hostRotate;        // GR03 bits 2-0: how far the CPU's byte is turned to the right
+        private bool _hostIsColour;     // write mode 2: bit n of the CPU's byte fills map n
+
+        // The two sides of the colour compare (read mode 1), spread over the maps.
+        private uint _compareColour;    // GR02
+        private uint _comparedMaps;     // GR07: FF in the byte of every map that takes part
         private int _writeMode;
         private int _readMode;
-        private int _colorDontCare;
-        private int _colorCompare;
+
         private bool _chain4;
         private bool _oddEvenWrite;     // SR04 bit 2 clear: A0 picks planes 0/2 or 1/3 for a write
         private bool _oddEvenRead;      // GR05 bit 4 set: A0 picks the plane a read returns
@@ -225,28 +252,7 @@ namespace RetroCore.Chips.Ibm.Video.Vga
         /// <summary>Raised when the synthetic vertical-sync signal changes level. The machine wires this to its frame-ready / vertical-retrace interrupt path.</summary>
         public event SyncSignalEventHandler? OnVsync;
 
-        // ── Static constructor ──────────────────────────────────────────────────────
 
-        /// <summary>
-        /// Build the plane-broadcast lookup tables once for all instances.
-        /// </summary>
-        static IbmVgaCard()
-        {
-            for (int b = 0; b < 256; b++)
-            {
-                uint v = (uint)b;
-                s_expandTable[b] = v | (v << 8) | (v << 16) | (v << 24);
-            }
-            for (int n = 0; n < 16; n++)
-            {
-                uint v = 0;
-                if ((n & 0x01) != 0) v |= 0x000000FFu;
-                if ((n & 0x02) != 0) v |= 0x0000FF00u;
-                if ((n & 0x04) != 0) v |= 0x00FF0000u;
-                if ((n & 0x08) != 0) v |= 0xFF000000u;
-                s_fillTable[n] = v;
-            }
-        }
 
         // ── Constructors ─────────────────────────────────────────────────────────────
 
@@ -963,27 +969,18 @@ namespace RetroCore.Chips.Ibm.Video.Vga
         protected void RecomputeConfig()
         {
             byte mapMask = (byte)(_seq[(int)VgaSequencerRegister.MapMask] & 0x0F);
-            byte setReset = (byte)(_gfx[(int)VgaGraphicsRegister.SetReset] & 0x0F);
-            byte enableSetReset = (byte)(_gfx[(int)VgaGraphicsRegister.EnableSetReset] & 0x0F);
-            byte dataRotate = _gfx[(int)VgaGraphicsRegister.DataRotate];
+
             byte mode = _gfx[(int)VgaGraphicsRegister.Mode];
             byte misc = _gfx[(int)VgaGraphicsRegister.Miscellaneous];
-            byte bitMask = _gfx[(int)VgaGraphicsRegister.BitMask];
+
             byte seqMemMode = _seq[(int)VgaSequencerRegister.MemoryMode];
 
-            _fullMapMask = s_fillTable[mapMask];
-            _fullSetReset = s_fillTable[setReset];
-            _fullEnableSetReset = s_fillTable[enableSetReset];
-            _fullNotEnableSetReset = ~_fullEnableSetReset;
-            _fullEnableAndSetReset = _fullSetReset & _fullEnableSetReset;
-            _fullBitMask = s_expandTable[bitMask];
-
-            _dataRotate = dataRotate & 0x07;
-            _rasterOp = (dataRotate >> 3) & 0x03;
+            _writableMaps = FillMaps(mapMask);
+            RecomputeWritePath();
             _writeMode = mode & 0x03;
             _readMode = (mode >> 3) & 0x01;
-            _colorDontCare = _gfx[(int)VgaGraphicsRegister.ColorDontCare] & 0x0F;
-            _colorCompare = _gfx[(int)VgaGraphicsRegister.ColorCompare] & 0x0F;
+            _comparedMaps = FillMaps(_gfx[(int)VgaGraphicsRegister.ColorDontCare]);
+            _compareColour = FillMaps(_gfx[(int)VgaGraphicsRegister.ColorCompare]);
 
             // Chain-4 from the Sequencer, or the packed-pixel addressing of a chip built on this
             // class (ExtendedPackedAddressing; never on the IBM VGA).

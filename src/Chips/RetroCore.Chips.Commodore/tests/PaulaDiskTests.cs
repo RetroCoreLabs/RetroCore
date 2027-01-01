@@ -84,7 +84,7 @@ namespace RetroCore.Chips.Commodore.Tests
             Words(set, 0x1111, 0x2222);
             set.Clock(227);
             Assert.That(Memory(set, 2), Is.EqualTo(new[] { 0, 0 }), "one write");
-            Assert.That(set.Get(AmigaRegister.DSKBYTR) & 0x4000, Is.Zero);
+            Assert.That(set.Get(AmigaRegister.DSKBYTR) & 0x4000, Is.EqualTo(0x4000), "DMAON mirrors the enable bit of DSKLEN (Hardware Reference Manual, page 278)");
             set.Set(AmigaRegister.DSKLEN, 0x8010);
             Assert.That(set.Get(AmigaRegister.DSKBYTR) & 0x4000, Is.EqualTo(0x4000));
             Words(set, 0x3333, 0x4444);
@@ -146,6 +146,8 @@ namespace RetroCore.Chips.Commodore.Tests
             Words(set, 0x3333, 0x4444, 0x5555, 0x6666);
             Assert.That(Requests(set), Is.EqualTo(BlockDone));
             Assert.That(Memory(set, 4), Is.EqualTo(new[] { 0x1111, 0x2222, arrives ? 0x3333 : 0, 0 }));
+            Assert.That(set.Get(AmigaRegister.DSKBYTR) & 0x4000, Is.EqualTo(0x4000), "until DSKLEN is cleared");
+            set.Set(AmigaRegister.DSKLEN, 0x4000);
             Assert.That(set.Get(AmigaRegister.DSKBYTR) & 0x4000, Is.Zero);
         }
 
@@ -428,14 +430,14 @@ namespace RetroCore.Chips.Commodore.Tests
         }
 
         [Test]
-        public void WriteWithWordSync_BeginsAfterTheMatch_WithoutASyncInterrupt()
+        public void WriteWithWordSync_BeginsAfterTheMatch()
         {
             ChipSet set = Create(WordSync);
             set.Poke(Buffer, 0xF00F, 0x1234, 0x5678);
             StartTransfer(set, 0xC003);
             Assert.That(Turn(set, 0xAAAA, 16) + Turn(set, 0b01, 2) + Turn(set, Sync, 16), Is.EqualTo(new string('-', 34)));
             Assert.That(Turn(set, 0, 16), Is.EqualTo("1111000000001111"));
-            Assert.That(Requests(set), Is.Zero);
+            Assert.That(Requests(set), Is.EqualTo(SyncFound), "the match asks for its interrupt (Hardware Reference Manual, page 250)");
         }
     }
 }

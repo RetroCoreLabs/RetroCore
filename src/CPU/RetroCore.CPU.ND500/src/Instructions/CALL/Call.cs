@@ -101,7 +101,7 @@ namespace RetroCore.CPU.ND500
                 // See also section 8.13 "Register addressing" (page 120, line 3708).
                 // IOS is status bit 34 (page 71-72, line 2118), defined page 75 line 2215,
                 // and is NON-IGNORABLE (line 2126).
-                if (argOperand.Prefix == OperandPrefix.ALT)
+                if ((argOperand.Prefix & OperandPrefix.ALT) != 0)
                 {
                     // ALT prefix on an argument operand is illegal per line 7690.
                     // TrapIllegalOperand() raises TrapCondition.IOS (bit 34) and throws
@@ -132,7 +132,7 @@ namespace RetroCore.CPU.ND500
             // Must be set AFTER the line above: the property's setter drops the anchor
             // whenever the return address goes to zero, so an anchor written first would be
 // thrown away again. See CpuND500.PendingCallAnchor for the microcode citation.
-            cpu.PendingCallAnchor = fi.StartAddress;
+            cpu.CallStarted(fi.StartAddress, regs.L);
 
             // STEP 3: Save return address in L register
             // IMPORTANT: This must happen BEFORE handling MON calls, because even MON calls
@@ -147,7 +147,9 @@ namespace RetroCore.CPU.ND500
             // only the failure output stops here.
             if (callFailed)
             {
-                // Call failed (trap already triggered)
+                // Call failed (trap already triggered): no entry instruction is waited for
+                cpu.PendingCallReturnAddress = 0;
+                cpu.PendingCallArgCount = 0;
                 return;
             }
 

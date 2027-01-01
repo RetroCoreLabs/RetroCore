@@ -62,6 +62,7 @@ namespace RetroCore.CPU.ND500
 
             // Check if specified bit in status register IS SET
             bool bitSet = IsStatusBitSet(bitNumber);
+            cpu.ResetLimitBit();
 
             if (bitSet)
             {
@@ -81,8 +82,8 @@ namespace RetroCore.CPU.ND500
                 // Add displacement to program counter (relative to instruction START address)
                 regs.PC = (uint)(fi.StartAddress + displacement);
 
-                // Handle branch trap (BT) if jump occurs
-                cpu.TrapBranch(regs.PC);
+                // Handle branch trap (BT) if jump occurs: at the end of the instruction, and only when it is enabled
+                cpu.NoteJump();
 
                 // DEBUG: Logger.Log($"ND-500: IF ST GO at PC={regs.PC:X8} (bit {bitNumber} IS SET, jumped by {displacement})", Logger.LogLevel.Machine);
             }

@@ -56,6 +56,8 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
                 new OracleRunner.MemCell(OldB + 8, 4, NewB), new OracleRunner.MemCell(OldB + 0x20, 4, 0x8800),
                 new OracleRunner.MemCell(OldB + 0x24, 4, 9), new OracleRunner.MemCell(OldB + 0x28, 4, 0x9000),
                 new OracleRunner.MemCell(OldB + 0x2C, 4, Target),
+                new OracleRunner.MemCell(OldB + 0x30, 4, 8), new OracleRunner.MemCell(OldB + 0x34, 4, 0x9100),
+                new OracleRunner.MemCell(0x9114, 4, 0x200),
             ];
             OracleRunner.MemCell[] check = new OracleRunner.MemCell[cells.Length];
             for (int i = 0; i < check.Length; i++)
@@ -195,6 +197,25 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
             uint[] frame = Run([0xDC, 0x00, 0x00, 0x70, 0x00, Demand, 0x01, 0x00, Demand, 0x10, 0x00, 0x0C, 0x07],
                 [NewB, NewB + 4, NewB + 8]);
             Assert.That((frame[0], frame[1], frame[2], _taken), Is.EqualTo((0u, 0u, NewB + 0x100, 3L)));
+        }
+
+        /// <summary>
+        /// The stack demand out of an array: DESC(6030H)(R3). These instructions begin with steps without an operand, so the jump through the map is done when the
+        /// descriptor comes, and the microprogram has to come back to the instruction (000565B), not jump through the map again (000571B).
+        /// </summary>
+        /// <param name="entry">
+        /// The instruction.
+        /// </param>
+        /// <param name="call">
+        /// True when it is the target of a call.
+        /// </param>
+        [TestCase(new byte[] { 0xDC, 0x00, 0x00, 0x70, 0x00, 0xF2, 0xC4, 0x00, 0x00, 0x60, 0x30, 0xF2, 0xC4, 0x00, 0x00, 0x60, 0x30 }, false, Description = "INIT")]
+        [TestCase(new byte[] { 0xDF, 0x00, 0x00, 0x70, 0x00, 0xF2, 0xC4, 0x00, 0x00, 0x60, 0x30, 0xCE, 0x10, 0x00 }, true, Description = "ENTM")]
+        public void DemandByDescriptor(byte[] entry, bool call)
+        {
+            byte[] code = call ? Build(Call, 0, [], entry, out _) : [.. entry, 0x0C, 0x07];
+            uint[] frame = Run(code, [NewB + 8]);
+            Assert.That((frame[0], _taken), Is.EqualTo((NewB + 0x200, call ? 4L : 3L)));
         }
 
         /// <summary>

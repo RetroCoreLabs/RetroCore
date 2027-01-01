@@ -137,8 +137,8 @@ namespace RetroCore.Machines.Coco.Tests
             // kernel on those disks never calls it, because the call in level1/modules/kernel/fsrqmem.asm (F$Boot,
             // "cmpd #$4E69") is assembled for the HD6309 only. Without it L3.SCF ($0660) stays 0, and the Level 3
             // Clock (level2/modules/clock.asm, the "ifgt Level-2" parts) maps blocks into $2000-$5FFF around every tick
-            // on a memory map that was never set up, so the system crashes after the banner. XRoar 1.9 stops the same way
-            // on all four of these disks (see BUGS.md). A real CoCo 3 with an MC6809 cannot boot them.
+            // on a memory map that was never set up, so the system crashes after the banner
+            // (see BUGS.md). A real CoCo 3 with an MC6809 cannot boot them.
             if (disk.Hd6309ModuleName.Length > 0)
                 Assert.Ignore($"{name} holds HD6309 object code in OS9Boot (module {disk.Hd6309ModuleName}, language Obj6309), which an MC6809 cannot run; on the NitrOS-9 Level 3 floppies this is the Level 3 set-up module, and without it the system crashes after the banner (BUGS.md). This machine runs an MC6809 and has no HD6309 core (Coco TODO.md, Phase 7).");
             if (disk.BootModuleAddress == 0x0000)

@@ -93,7 +93,7 @@ namespace RetroCore.CPU.ND500
             {
                 // Only F to memory on the ND-500: 002725B saves the status of the whole byte it writes, and 005217B then switches off S alone.
                 // So Z is on only when the other seven bits of the byte are 0 too. The manual (15.2) says "result = 0 -> Z"; the microprogram goes first.
-                regs.ST.Z = (cpu.ReadVirtualMemory(fi.Operands[1].EffectiveAddress) & 0xFF) == 0;
+                regs.ST.Z = (ReadDataOf(fi.Operands[1], fi.Operands[1].EffectiveAddress, 1) & 0xFF) == 0;
             }
             // ND-500: the result is the single bit 1, which has no sign. ND-5000: the status is saved at the
             // width of one bit (microcode 003172B, TYP,BI with ST,SAVA), so the bit itself is the sign.

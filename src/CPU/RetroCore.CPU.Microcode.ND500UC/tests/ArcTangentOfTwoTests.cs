@@ -43,5 +43,37 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
             Assert.That((after.P, taken), Is.EqualTo((OracleRunner.Program + (uint)code.Length, 1L)));
             Assert.That(after.A[2], Is.EqualTo(QuarterOfPi));
         }
+
+        /// <summary>
+        /// The angle of (-4.0E18, 2.4E5) is -pi/2, with the operands in registers and through descriptors: the numbers and the forms of Norsk Data's floating point test FLOTILJE.
+        /// </summary>
+        /// <remarks>
+        /// 001062B selects the sign of the first operand as condition and 006130B saves it. The two words that fetch the second operand through a descriptor run between them
+        /// and select the carry (000565B), so the microprogram saves that. The trap board 5019 (sheet 3) has one select register, loaded by every SET, and nothing that brings the old choice back.
+        /// The last two cases ask for what the manual says.
+        /// </remarks>
+        /// <param name="operands">
+        /// The operands. B.8 describes the element with the first number and B.16 the one with the second; R1 and R2 hold both numbers, and as index registers 0.
+        /// </param>
+        [TestCase(new byte[] { R1, R2 })]
+        [TestCase(new byte[] { R1, 0xF1, 0x44 })]
+        [TestCase(new byte[] { 0xF0, 0x42, R2 })]
+        [TestCase(new byte[] { 0xF0, 0x42, 0xF1, 0x44 })]
+        public void ThroughADescriptor(byte[] operands)
+        {
+            const uint First = 0xCFAF11A0;
+            const uint Second = 0x44B63D21;
+            OracleState seed = new OracleState { B = Local };
+            seed.A[0] = First;
+            seed.A[1] = Second;
+            OracleRunner.MemCell[] memory =
+            [
+                new OracleRunner.MemCell(Local + 8, 4, 2), new OracleRunner.MemCell(Local + 12, 4, Local + 0x40), new OracleRunner.MemCell(Local + 16, 4, 2),
+                new OracleRunner.MemCell(Local + 20, 4, Local + 0x50), new OracleRunner.MemCell(Local + 0x40, 4, First), new OracleRunner.MemCell(Local + 0x50, 4, Second),
+            ];
+            byte[] code = [0xFF, 0x73, .. operands];
+            OracleState after = OracleRunner.RunMicroOnly(code, seed, memory, null, out _, budgetOverride: 2000);
+            Assert.That((after.A[3].ToString("X8"), after.Zro, after.Sgn), Is.EqualTo(("C06487ED", 0, 1)));
+        }
     }
 }

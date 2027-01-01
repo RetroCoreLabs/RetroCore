@@ -318,7 +318,7 @@ namespace RetroCore.Chips.Atari.Tests.Storage
                 idCrc: 0, fdcStatus: StxSector.FlagVariableTime);
             // Timing header (flags=5, size) then a recognisable table: block 1 = 0x0085 ...
             BinaryPrimitives.WriteUInt16LittleEndian(track.AsSpan(timingHdr), 5);
-            BinaryPrimitives.WriteUInt16LittleEndian(track.AsSpan(timingHdr + 2), (ushort)timingLen);
+            BinaryPrimitives.WriteUInt16LittleEndian(track.AsSpan(timingHdr + 2), (ushort)(4 + timingLen));   // with this header
             track[timingHdr + 4 + 0] = 0x00; track[timingHdr + 4 + 1] = 0x85;   // first block timing
 
             byte[] img = BuildImage(version: 3, imagingTool: 1, revision: 2, tracks: new[] { track });

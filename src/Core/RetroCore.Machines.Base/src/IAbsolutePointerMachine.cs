@@ -32,9 +32,6 @@ namespace RetroCore.Machines.Base
     /// Only motion is delivered absolutely; button state continues to go through
     /// <see cref="IPointerInputMachine.MovePointer"/> and the real hardware, because a button is
     /// not a coordinate and the guest has no other way to learn about it.
-    ///
-    /// <para>The pattern follows Basilisk II and SheepShaver, which pick between the two at run
-    /// time on whether the host has grabbed the mouse.</para>
     /// </remarks>
     public interface IAbsolutePointerMachine : IHostCursorMachine
     {

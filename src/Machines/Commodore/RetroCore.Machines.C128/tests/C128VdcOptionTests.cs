@@ -49,13 +49,13 @@ namespace RetroCore.Machines.C128.Tests
             Assert.That(c128.Bus.ReadMemory(0xD505) & 0x80, Is.EqualTo(bit));
         }
 
-        /// <summary>With no option the machine is the plain C128: 16 KB of video RAM, chip version 0.</summary>
+        /// <summary>With no option the machine is the plain C128: 16 KB of video RAM, chip version 1 (8563-R8).</summary>
         [Test]
-        public void Default_Is16KAndVersion0()
+        public void Default_Is16KAndVersion1()
         {
             C128Machine c128 = NewMachine();
             Assert.That(c128.Vdc.VideoRamSize, Is.EqualTo(16384));
-            Assert.That(c128.Peek(VdcStatus) & 0x07, Is.EqualTo(0));
+            Assert.That(c128.Peek(VdcStatus) & 0x07, Is.EqualTo(1));
         }
 
         /// <summary><c>--vdc-ram=64</c> fits 64 KB, <c>--vdc-ram=16</c> goes back to 16 KB.</summary>
@@ -93,6 +93,7 @@ namespace RetroCore.Machines.C128.Tests
         public void VdcVersion_ShowsInTheStatusPort()
         {
             C128Machine c128 = NewMachine();
+            Assert.That(c128.Peek(VdcStatus) & 0x07, Is.EqualTo(1), "a new machine has the later version");
             c128.ConfigureFromArgs(new[] { "--vdc-version=2" });
             Assert.That(c128.Peek(VdcStatus) & 0x07, Is.EqualTo(2));
             c128.ConfigureFromArgs(new[] { "--vdc-version=1" });

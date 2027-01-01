@@ -202,7 +202,7 @@ namespace RetroCore.CPU.Intelx86.Instructions
         }
 
         // ── Phase 2 (mode-handling fix) — I/O privilege gate ─────────────
-        // dosbox-x reference: CPU_IO_Exception (cpu.cpp:1093-1111).
+        // 80386 PRM sections 8.3.1 (IOPL) and 8.3.2 (I/O permission bit map).
 
         /// <summary>
         /// True when an IN / OUT / INS / OUTS to <paramref name="port"/> of
@@ -211,7 +211,7 @@ namespace RetroCore.CPU.Intelx86.Instructions
         /// <c>IOPL &gt;= CPL</c> (and not V86) the access is permitted with no
         /// bitmap consultation. Otherwise the 80286 (no TSS I/O bitmap) raises
         /// #GP unconditionally, while the 80386+ consult the TSS I/O permission
-        /// bitmap. dosbox-x: cpu.cpp:1093-1111.
+        /// bitmap (80386 PRM section 8.3.2).
         /// </summary>
         /// <param name="cpu">CPU state.</param>
         /// <param name="port">Base I/O port number.</param>
@@ -241,7 +241,7 @@ namespace RetroCore.CPU.Intelx86.Instructions
         /// Consult the 80386+ TSS I/O permission bitmap (base at TSS offset
         /// 0x66) for <paramref name="size"/> contiguous bits starting at
         /// <paramref name="port"/>. A set bit, a bitmap base beyond the TSS
-        /// limit, or no TSS loaded all deny the access. dosbox-x: cpu.cpp:1093-1111.
+        /// limit, or no TSS loaded all deny the access (80386 PRM section 8.3.2).
         /// </summary>
         /// <param name="cpu">CPU state.</param>
         /// <param name="port">Base I/O port number.</param>

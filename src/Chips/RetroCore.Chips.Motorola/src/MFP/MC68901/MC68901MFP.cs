@@ -1262,9 +1262,8 @@ namespace RetroCore.Chips.Motorola.MFP.MC68901
         //
         // Some GPIP input pins are not simple latched levels — they are LIVE
         // combinations of several hardware signals, recomputed every time the
-        // GPDR ($FFFA01) is read. On the Atari ST family the canonical examples
-        // are (per the MC68901 + machine schematics, cross-checked against the
-        // reference emulator's MFP_Main_Compute_GPIP7 / MFP_Main_Compute_GPIP_LINE_ACIA):
+        // GPDR ($FFFA01) is read. The Atari ST family has these (the wiring is the machine's; it is not
+        // in the MC68901 manual):
         //   - bit 7 : monochrome-monitor detect — and on STE/TT it is XORed with
         //             the DMA-sound XSINT line; on Falcon it is the DMA-sound line
         //             alone. (Pure STF: just the mono strap.)

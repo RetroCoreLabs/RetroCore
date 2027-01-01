@@ -1100,6 +1100,7 @@ namespace RetroCore.Machines.Tiki100
             _display.IsEnabled = (value & 0x08) != 0;
 
             _floppy.diskMotor((value & (byte)SystemRegister.FloppyMotor) != 0);
+            _floppy.SetSingleDensity((value & (byte)SystemRegister.SingleDensity) != 0);
 
             _keyboard.SetIndicatorState(TikiKeyTops.GraphicsLampId, (value & (byte)SystemRegister.GrafikkLED) == 0);
             _keyboard.SetIndicatorState(TikiKeyTops.LockLampId, (value & (byte)SystemRegister.LockLED) == 0);

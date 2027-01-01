@@ -149,20 +149,12 @@ namespace RetroCore.CPU.ND500
         /// B.COPY names a descriptor sitting AT B+COPY, while IND(...) is how a program asks for
         /// one more level - so indirection belongs to the operand specifier, not the instruction.
         /// </para>
-        /// <para><b>The constant exception</b></para>
-        /// A constant is not a memory operand, so it has no effective address (ComputeEffectiveAddress
-        /// returns 0 for it). For the constant modes the descriptor address IS the constant's value.
-        /// The manual lists constant among the specifiers descriptor addressing excludes, so this
-        /// branch covers code that uses it anyway rather than silently producing address 0. The
-        /// nd500x C port draws exactly the same distinction (see Schpar.c), and the two ports agree.
+        /// A constant or a register has no address and never comes here: the operand traps first (CpuND500.AddressOperand).
         /// </remarks>
         /// <param name="operand">The operand naming the descriptor.</param>
         /// <returns>Physical/virtual byte address of the 8-byte descriptor.</returns>
         private uint GetDescriptorAddress(DecodedOperand operand)
         {
-            if (operand.Mode == AddressingMode.CONSTANT || operand.Mode == AddressingMode.CONSTANT_SHORT)
-                return (uint)ReadOperandValue(operand, DataType.W, 4);
-
             return operand.EffectiveAddress;
         }
 
@@ -399,6 +391,19 @@ namespace RetroCore.CPU.ND500
         /// <returns>Element value as ulong</returns>
         protected ulong ReadElementValue(StringDescriptor descriptor, uint index, DataType dataType)
         {
+            if (!descriptor.InAlternativeDomain)
+            {
+                return ReadElementHere(descriptor, index, dataType);
+            }
+
+            cpu.UseAlternativeDomain(true);
+            ulong value = ReadElementHere(descriptor, index, dataType);
+            cpu.UseAlternativeDomain(false);
+            return value;
+        }
+
+        private ulong ReadElementHere(StringDescriptor descriptor, uint index, DataType dataType)
+        {
             // Check descriptor range
             if (index >= descriptor.ElementCount)
             {
@@ -433,6 +438,13 @@ namespace RetroCore.CPU.ND500
         /// <param name="value">Value to write</param>
         /// <param name="dataType">Data type enum</param>
         protected void WriteElementValue(StringDescriptor descriptor, uint index, ulong value, DataType dataType)
+        {
+            cpu.UseAlternativeDomain(descriptor.InAlternativeDomain);
+            WriteElementHere(descriptor, index, value, dataType);
+            cpu.UseAlternativeDomain(false);
+        }
+
+        private void WriteElementHere(StringDescriptor descriptor, uint index, ulong value, DataType dataType)
         {
             // Check descriptor range
             if (index >= descriptor.ElementCount)
@@ -901,11 +913,67 @@ namespace RetroCore.CPU.ND500
             // Per ND-500 Reference Manual Section 7.2.1: bit 0 = LSB (rightmost)
             if (dataType == DataType.BI)
             {
-                byte byteValue = (byte)(cpu.ReadVirtualMemory(operand.EffectiveAddress) & 0xFF);
+                byte byteValue = (byte)ReadDataOf(operand, operand.EffectiveAddress, 1);
                 return (ulong)((byteValue >> operand.BitPosition) & 1);
             }
 
-            return ReadMemoryValue(operand.EffectiveAddress, dataWidth);
+            return ReadDataOf(operand, operand.EffectiveAddress, dataWidth);
+        }
+
+        /// <summary>
+        /// Reads data that an operand points at: in the alternative domain when it has the ALT prefix, else in the current one.
+        /// </summary>
+        /// <param name="operand">
+        /// The operand.
+        /// </param>
+        /// <param name="address">
+        /// The address of the data, which is the operand's own or one counted from it.
+        /// </param>
+        /// <param name="width">
+        /// Number of bytes: 1, 2, 4 or 8.
+        /// </param>
+        /// <returns>
+        /// The value.
+        /// </returns>
+        protected ulong ReadDataOf(DecodedOperand operand, uint address, byte width)
+        {
+            if ((operand.Prefix & OperandPrefix.ALT) == 0)
+            {
+                return ReadMemoryValue(address, width);
+            }
+
+            cpu.UseAlternativeDomain(true);
+            ulong value = ReadMemoryValue(address, width);
+            cpu.UseAlternativeDomain(false);
+            return value;
+        }
+
+        /// <summary>
+        /// Writes data that an operand points at, in the same domain as <see cref="ReadDataOf"/> reads it.
+        /// </summary>
+        /// <param name="operand">
+        /// The operand.
+        /// </param>
+        /// <param name="address">
+        /// The address of the data.
+        /// </param>
+        /// <param name="value">
+        /// The value.
+        /// </param>
+        /// <param name="width">
+        /// Number of bytes: 1, 2, 4 or 8.
+        /// </param>
+        protected void WriteDataOf(DecodedOperand operand, uint address, ulong value, byte width)
+        {
+            if ((operand.Prefix & OperandPrefix.ALT) == 0)
+            {
+                WriteMemoryValue(address, value, width);
+                return;
+            }
+
+            cpu.UseAlternativeDomain(true);
+            WriteMemoryValue(address, value, width);
+            cpu.UseAlternativeDomain(false);
         }
 
         /// <summary>
@@ -991,7 +1059,7 @@ namespace RetroCore.CPU.ND500
                 // Per ND-500 Reference Manual Section 7.2.1: bit 0 = LSB (rightmost)
                 if (dataType == DataType.BI)
                 {
-                    byte byteValue = (byte)(cpu.ReadVirtualMemory(operand.EffectiveAddress) & 0xFF);
+                    byte byteValue = (byte)ReadDataOf(operand, operand.EffectiveAddress, 1);
                     byte mask = (byte)(1 << operand.BitPosition);
                     if ((value & 1) != 0)
                     {
@@ -1001,11 +1069,11 @@ namespace RetroCore.CPU.ND500
                     {
                         byteValue &= (byte)~mask;  // Clear bit
                     }
-                    cpu.WriteVirtualMemory(operand.EffectiveAddress, byteValue);
+                    WriteDataOf(operand, operand.EffectiveAddress, byteValue, 1);
                     return;
                 }
 
-                WriteMemoryValue(operand.EffectiveAddress, value, dataWidth);
+                WriteDataOf(operand, operand.EffectiveAddress, value, dataWidth);
                 return;
             }
 
@@ -1540,7 +1608,33 @@ namespace RetroCore.CPU.ND500
         {
             // Get descriptor address from operand
             uint descriptorAddress = operand.EffectiveAddress;
-            return StringDescriptor.LoadFromMemory(cpu, descriptorAddress, isBcdPacked, isAscii);
+            return LoadStringDescriptor(descriptorAddress, operand, isBcdPacked, isAscii);
+        }
+
+        /// <summary>
+        /// Loads a string descriptor. "If the ALT prefix is used, the descriptor is found in the current domain. Only the byte string is found in the
+        /// alternative domain" (14.1).
+        /// </summary>
+        /// <param name="descriptorAddress">
+        /// The address of the descriptor.
+        /// </param>
+        /// <param name="operand">
+        /// The operand that names it.
+        /// </param>
+        /// <param name="isBcdPacked">
+        /// True for a packed decimal number.
+        /// </param>
+        /// <param name="isAscii">
+        /// True for an ASCII number.
+        /// </param>
+        /// <returns>
+        /// The descriptor.
+        /// </returns>
+        protected StringDescriptor LoadStringDescriptor(uint descriptorAddress, DecodedOperand operand, bool isBcdPacked = false, bool isAscii = false)
+        {
+            StringDescriptor descriptor = StringDescriptor.LoadFromMemory(cpu, descriptorAddress, isBcdPacked, isAscii);
+            descriptor.InAlternativeDomain = (operand.Prefix & OperandPrefix.ALT) != 0;
+            return descriptor;
         }
 
         /// <summary>

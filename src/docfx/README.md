@@ -37,7 +37,7 @@ Add a package or a guide, run the first command, and commit the result.
    under `Apps/` are not included) and writes YAML metadata into `api/`, brings the READMEs and
    guides in as pages, then renders the site into `_site/`.
  - `index.md`: the landing page.
- - `get-started.md`: how to download and run the program.
+ - `get-started.md`: how to get and run the program.
  - `toc.yml`: top-level navigation (the header menu), ending with the link to the GitHub repository.
  - `packages/`: the landing page of the packages, and the generated `toc.yml` beside it.
  - `api/index.md`: the API reference landing page.

@@ -307,59 +307,56 @@ namespace RetroCore.CPU.MC68K
 
                 if (frameFormat == 0xB)
                 {
-                    // Format $B extra fields beyond Format $A.
-                    // Authoritative layout: TME m68020.c struct tme_m68k_fmtB (lines 60-103).
-                    // The TME layout differs from the MC68020 manual Table 8-1 but matches
-                    // what SunOS actually expects (SunOS is the consumer on Sun-3).
+                    // Format $B, the long bus cycle stack frame: the fields after those of format $A.
+                    // M68020 User's Manual (Motorola, first edition, 1992), page 6-28, table 6-5: 46 words.
                     //
-                    // TME struct layout (offsets from SP, after common header at +$00-$07):
-                    //   +$08: state0 (1 word)           — internal register
-                    //   +$0A: ssw (word)                — Special Status Word
-                    //   +$0C: ipipe_C (word)            — instruction pipe stage C
-                    //   +$0E: ipipe_B (word)            — instruction pipe stage B
-                    //   +$10: addr (long)               — data cycle fault address
-                    //   +$14: state1 (2 words)          — internal registers
-                    //   +$18: dob (4 bytes)             — data output buffer
-                    //   +$1C: state2 (4 words)          — internal registers
-                    //   +$24: addr_B (long)             — Stage B Address (bei_stageb)
-                    //   +$28: state3 (2 words)          — internal registers
-                    //   +$2C: dib (4 bytes)             — data input buffer
-                    //   +$30: state4 (3 words)          — internal registers
-                    //   +$36: version_info (word)       — version number
-                    //   +$38: state5 (18 words)         — internal registers
-                    //   +$5C: end of frame
-                    // Total: 92 bytes (header 8 + body 84)
+                    // Offset from SP, after the status register, PC and format word at +$00-$07:
+                    //   +$08  internal register (word)
+                    //   +$0A  special status word
+                    //   +$0C  instruction pipe stage C (word)
+                    //   +$0E  instruction pipe stage B (word)
+                    //   +$10  data cycle fault address (long)
+                    //   +$14  internal registers (2 words)
+                    //   +$18  data output buffer (long)
+                    //   +$1C  internal registers (4 words)
+                    //   +$24  stage B address (long)
+                    //   +$28  internal registers (2 words)
+                    //   +$2C  data input buffer (long)
+                    //   +$30  internal registers (3 words)
+                    //   +$36  version number (with internal information, one word)
+                    //   +$38  internal registers (18 words), up to +$5B
+                    // The label beside the version word is printed as $38; the count of the words gives $36.
+                    // The 1984 edition (figure 6-8) has another, shorter frame.
                     //
-                    // Pushed high→low: last push lands at lowest SP offset.
-                    // The Format $A fields (+$08-$1F) are pushed AFTER these extra fields.
+                    // The frame is pushed from the top down, so the last push is at the lowest offset.
+                    // The format $A fields (+$08-$1F) are pushed after these.
 
-                    // +$30-$5B: state4 + version_info + state5 (44 bytes = 11 longs, zeroed)
+                    // +$30-$5B: internal registers and version number (44 bytes = 11 longs), zero
                     for (int i = 0; i < 11; i++)
                     {
                         sp -= 4;
                         MemoryAccess.WriteLong(ref cpu, sp, 0);
                     }
 
-                    // +$2C: Data Input Buffer (TME: tme_m68k_fmtB_dib)
+                    // +$2C: data input buffer
                     sp -= 4;
                     MemoryAccess.WriteLong(ref cpu, sp, 0);
 
-                    // +$28: state3 — internal registers (2 words)
+                    // +$28: internal registers (2 words)
                     sp -= 4;
                     MemoryAccess.WriteLong(ref cpu, sp, 0);
 
-                    // +$24: Stage B Address (TME: tme_m68k_fmtB_addr_B)
+                    // +$24: stage B address. The stage C word is two bytes before it (manual, section 6.2).
                     // SunOS trap.c computes stage C fault address as (bei_stageb - 2).
                     // For INSTRUCTION FETCH faults (FC=2/6): must be the actual bus fault
                     //   address + 2, so the kernel maps the correct (unmapped) page.
-                    //   TME: fmtB.addr_B = group0_address + sizeof(ipipe_C)
                     // For DATA faults (FC=1/5): must be the instruction pipeline position
                     //   (framePC + 2), so RTE can restart the faulting instruction.
                     sp -= 4;
                     uint stageBAddr = isInsnFault ? (accessAddress + 2) : (framePC + 2);
                     MemoryAccess.WriteLong(ref cpu, sp, stageBAddr);
 
-                    // +$20: state2 continued — internal register (part of 4-word block at +$1C)
+                    // +$20: the last two of the 4 internal words at +$1C
                     sp -= 4;
                     MemoryAccess.WriteLong(ref cpu, sp, 0);
                 }

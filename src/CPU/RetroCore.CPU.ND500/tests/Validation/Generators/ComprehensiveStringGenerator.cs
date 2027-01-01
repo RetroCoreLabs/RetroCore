@@ -1298,7 +1298,7 @@ namespace RetroCore.CPU.ND500.Tests.Validation.Generators
             {
                 Name = $"Schpar_{dataType}_ClearParity",
                 Category = "Schpar",
-                Assembly = $"{dataType}1 schpar $0x{descAddr:X}, ${mode}",
+                Assembly = $"{dataType}1 schpar @0x{descAddr:X}, ${mode}",
                 DataType = dataType,
                 Mnemonic = "schpar",
                 InstructionClass = "STRING",

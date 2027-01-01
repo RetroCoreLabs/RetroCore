@@ -20,7 +20,7 @@ namespace RetroCore.Chips.WesternDigital.Tests
     /// sector byte-by-byte off the per-byte /DRQ cadence, expecting a single
     /// command-complete /INTRQ to terminate the transfer.
     ///
-    /// Reference contract (XRoar wd279x.c): a Read Sector raises /DRQ once per
+    /// What the chip does (FD179X data sheet, pages 3, 11 and 12): a Read Sector raises /DRQ once per
     /// data byte and raises /INTRQ exactly once, at end-of-sector, with BUSY
     /// cleared and no LOST_DATA (bit 2) — regardless of whether a seek preceded
     /// it. On the live Dragon 64 the FIRST cross-track read (LSN 83 = track 4,

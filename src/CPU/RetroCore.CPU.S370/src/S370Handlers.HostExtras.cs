@@ -1,8 +1,13 @@
 //
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND BSD-2-Clause
 // Copyright (c) 1985-2026 Ronny Hansen
 // RetroCore Labs — https://github.com/RetroCoreLabs
 // RetroCore -- Emulating yesterday's technology with today's code
+//
+// The host TCP/IP instruction is ported, and changed since, from Hercules:
+//   https://github.com/SDL-Hercules-390/hyperion/blob/master/tcpip.c
+//   Copyright (c) 2003-2010, Jason Paul Winter, BSD-2-Clause licence
+// The licence text is in THIRD-PARTY-NOTICES.txt of this package.
 //
 
 using System;
@@ -18,8 +23,8 @@ namespace RetroCore.CPU.S370
     /// </summary>
     /// <remarks>
     /// Neither exists on an IBM machine. Both come from the emulator MVS 3.8J turnkey 5 was built
-    /// for and are written clean room from its published descriptions, with its source read as
-    /// a specification only (Ronny's decision 2026-12-02). The behaviour is written up in the
+    /// for. The TCP/IP instruction follows its source, named at the top of this file; DIAGNOSE 8 is
+    /// written from its published description, with its source read as a specification only. The behaviour is written up in the
     /// shared doc <c>architecture/s370-tk5-extra-instructions.md</c>.
     /// </remarks>
     public static partial class S370Handlers

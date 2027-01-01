@@ -357,11 +357,11 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
                 Assert.That(fab[i], Does.Not.StartWith("MISTAT"));
             }
 
-            // Reported from a scenario that runs real microcode end to end: whether D,SETLIM was reached
-            // while limit checking is not modelled. Numbers, not assumptions.
+            // Reported from a scenario that runs real microcode end to end: whether D,SETLIM was reached.
+            // Numbers, not assumptions.
             TestContext.Out.WriteLine(
                 $"DIAG: MemData values lost to the shared latch = {cpu.Regs.MemDataLostWrites} "
-                + "(plan item 1.5 - nonzero means the aliasing really does drop values)");
+                + "(nonzero means the aliasing really does drop values)");
             TestContext.Out.WriteLine(
                 $"DIAG: UNLOCK executions = {cpu.UnlockWriteCount}"
                 + (cpu.UnlockFirstCs < 0
@@ -383,8 +383,8 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
             // diverge counts are exact: a change in either direction is news. If one trips, the
             // microcode path through this scenario changed - find out why before re-pinning.
             Assert.That(cpu.SetLimWriteCount, Is.EqualTo(16),
-                "D,SETLIM executes 16 times in one process start (plan item 1.3 / ND5000UC BUGS.md B37) - "
-                + "the microcode asking 16 times for limit conditions the engine does not set");
+                "D,SETLIM executes 16 times in one process start - "
+                + "the microprogram chooses what the limits watch each time it loads them");
             // 007605B = 3973 decimal. Written in OCTAL via Convert rather than as a hex literal:
             // the first version of this pin said 0x785, which is 1925 = 003605B, and the assertion
             // caught it. The addresses in this engine are octal everywhere, so converting by hand
@@ -392,9 +392,9 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
             Assert.That(cpu.SetLimFirstCs, Is.EqualTo(System.Convert.ToInt32("7605", 8)),
                 "the first D,SETLIM is the limit-arm sub 007605B");
             Assert.That(cpu.UnlockWriteCount, Is.Zero,
-                "UNLOCK (plan item 3D.2) is not reached on this path - only 007775B and 011404B carry it");
+                "UNLOCK is not reached on this path - only 007775B and 011404B carry it");
             Assert.That(cpu.Regs.MemDataLostWrites, Is.Zero,
-                "no MemData value is overwritten unread on this path (plan item 1.5)");
+                "no MemData value is overwritten unread on this path");
 
             Assert.That(nd3022.Nd100Memory[MsgBase + 14], Is.EqualTo((ushort)0x21),
                 "clean run - the terminator's TRAPN 41B");

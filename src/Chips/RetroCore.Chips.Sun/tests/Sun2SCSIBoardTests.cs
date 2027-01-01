@@ -229,10 +229,9 @@ namespace RetroCore.Chips.Sun.Tests
         }
 
         [Test]
-        public void DataLo_NotUsed_ReadsZeroAndWritesAreSideEffectingViaController()
+        public void DataLo_ReadsZero()
         {
-            // The DATA_LO offset is documented as "not used" in the legacy code; reading returns 0
-            // and writing simply forwards to the controller's WriteSCSIData (same as DATA_HI).
+            // The low byte of the data register is the second byte of word mode. Only DMA is modelled there.
             byte v = _board.ReadByte(Base + OFF_DATA_LO);
             Assert.That(v, Is.EqualTo(0));
         }

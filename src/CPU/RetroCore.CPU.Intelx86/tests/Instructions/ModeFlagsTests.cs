@@ -15,9 +15,9 @@ namespace RetroCore.CPU.Intelx86.Tests.Instructions
     /// (docs/protected-mode.md). Validates the IOPL/NT/VM/AC EFLAGS
     /// foundation: PackEFlags / UnpackEFlags, the SetFlagsMasked generation
     /// reserved-bit + privilege-mask ladder, the silicon-accurate reset values,
-    /// and the POPF / PUSHF / PUSHFD instruction wiring. Each expected value
-    /// follows the dosbox-x rule cited inline (CPU_SetFlags cpu.cpp:721-748,
-    /// CPU_POPF/PUSHF cpu.cpp:774-800).
+    /// and the POPF / PUSHF / PUSHFD instruction wiring. Documents: the POPF and
+    /// PUSHF pages of the 80286 (1987), 80386 (1986) and i486 (1992)
+    /// Programmer's Reference Manuals.
     /// </summary>
     [TestFixture]
     public class ModeFlagsTests
@@ -83,10 +83,10 @@ namespace RetroCore.CPU.Intelx86.Tests.Instructions
         [Test]
         public void SetFlagsMasked_286RealMode_DoesNotSetIopl()
         {
-            // dosbox CPU_SetFlags: 286 real-mode forces 12-15 = 0. A POPF of
-            // 0x3000 must leave IOPL at 0.
+            // "In real mode the NT and IOPL bits will not be modified" (80286 Programmer's
+            // Reference Manual (1987), POPF, page B-86). A POPF of 0x3000 must leave IOPL at 0.
             var s = MakeState(CpuLevel.Intel80286, pmode: false);
-            FlagCompute.SetFlagsMasked(ref s, FlagCompute.F_IOPL, FlagCompute.FMASK_ALL);
+            FlagCompute.SetFlagsMasked(ref s, FlagCompute.F_IOPL, 0xFFFFu);
             Assert.That(s.Iopl, Is.EqualTo((byte)0), "286 real mode cannot set IOPL");
         }
 
@@ -94,7 +94,7 @@ namespace RetroCore.CPU.Intelx86.Tests.Instructions
         public void SetFlagsMasked_286ProtectedMode_SetsIopl()
         {
             var s = MakeState(CpuLevel.Intel80286, pmode: true);
-            FlagCompute.SetFlagsMasked(ref s, FlagCompute.F_IOPL, FlagCompute.FMASK_ALL);
+            FlagCompute.SetFlagsMasked(ref s, FlagCompute.F_IOPL, 0xFFFFu);
             Assert.That(s.Iopl, Is.EqualTo((byte)3), "286 protected mode allows IOPL");
         }
 
@@ -103,7 +103,7 @@ namespace RetroCore.CPU.Intelx86.Tests.Instructions
         {
             // The 386 (unlike the 286) allows IOPL/NT in real mode too.
             var s = MakeState(CpuLevel.Intel80386, pmode: false);
-            FlagCompute.SetFlagsMasked(ref s, FlagCompute.F_IOPL, FlagCompute.FMASK_ALL);
+            FlagCompute.SetFlagsMasked(ref s, FlagCompute.F_IOPL, 0xFFFFu);
             Assert.That(s.Iopl, Is.EqualTo((byte)3), "386 real mode allows IOPL");
         }
 
@@ -113,7 +113,7 @@ namespace RetroCore.CPU.Intelx86.Tests.Instructions
             var s = MakeState(CpuLevel.Intel80386, pmode: true);
             s.Iopl = 1;
             // Mask without F_IOPL → a 0x3000 value cannot change IOPL.
-            uint mask = FlagCompute.FMASK_ALL & ~FlagCompute.F_IOPL;
+            uint mask = 0xFFFFu & ~FlagCompute.F_IOPL;
             FlagCompute.SetFlagsMasked(ref s, FlagCompute.F_IOPL, mask);
             Assert.That(s.Iopl, Is.EqualTo((byte)1), "masked-out IOPL is frozen");
         }
@@ -124,7 +124,7 @@ namespace RetroCore.CPU.Intelx86.Tests.Instructions
             var s = MakeState(CpuLevel.Intel80386, pmode: true);
             s.IF = true;
             // Value clears IF, but mask excludes IF → IF stays set.
-            uint mask = FlagCompute.FMASK_ALL & ~(uint)FlagCompute.F_IF;
+            uint mask = 0xFFFFu & ~(uint)FlagCompute.F_IF;
             FlagCompute.SetFlagsMasked(ref s, 0, mask);
             Assert.That(s.IF, Is.True, "masked-out IF is frozen");
         }

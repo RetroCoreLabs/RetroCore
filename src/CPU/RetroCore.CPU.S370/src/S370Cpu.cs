@@ -9,7 +9,8 @@
 //  - IBM System/360 Principles of Operation, GA22-6821-8, November 1970.
 //  - IBM System/370 Principles of Operation, GA22-7000-4, September 1975.
 //  - IBM System/370 Reference Summary, GX20-1850-3, November 1976.
-// Written clean-room from those manuals; no other emulator's code was copied.
+// Written from those manuals. The host TCP/IP instruction, which no IBM machine has, comes from
+// another emulator: see S370HostTcpIp.cs.
 //
 
 using System;

@@ -72,8 +72,8 @@ namespace RetroCore.CPU.ND500
             uint m = (uint)ReadOperandValue(fi.Operands[2], DataType.W, 4);
 
             // Load string descriptors
-            var sourceDesc = StringDescriptor.LoadFromMemory(cpu, sourceDescAddress);
-            var destDesc = StringDescriptor.LoadFromMemory(cpu, destDescAddress);
+            var sourceDesc = LoadStringDescriptor(sourceDescAddress, fi.Operands[0]);
+            var destDesc = LoadStringDescriptor(destDescAddress, fi.Operands[1]);
 
             // String operations use I1 and I2 as index registers
             uint sourceIndex = regs.I1;
@@ -142,13 +142,16 @@ namespace RetroCore.CPU.ND500
             uint currentSourceIndex = sourceIndex + n;
             uint currentDestIndex = destIndex + n;
             uint itemsMoved = n;
+            bool sourceEmpty = currentSourceIndex >= sourceDesc.ElementCount;
             bool destFull = false;
 
             // The terminating conditions in the manual's order: m items moved sets Z with K
             // clear; the destination running out sets K with Z clear; the source running out
             // leaves both clear. The microword engine on the corpus gives Z=1 for "m moved",
             // which the earlier reading of the A,BM00 terminator words missed.
-            // The source running out (K=0 Z=0) is the remaining case of the else below.
+            // The source running out (K=0 Z=0) is the remaining case of the else below. When both strings end at
+            // the same element the source counts: it is the first in the list of 14.7 ("the instruction terminates
+            // with the first one mentioned", 14), and the microprogram tests it first (003704B-003706B; ND-5000: 007432B).
             if (currentDestIndex >= destDesc.ElementCount)
             {
                 destFull = true;
@@ -159,7 +162,7 @@ namespace RetroCore.CPU.ND500
                 regs.ST.K = false;
                 regs.ST.Z = true;
             }
-            else if (destFull)
+            else if (destFull && !sourceEmpty)
             {
                 regs.ST.K = true;
                 regs.ST.Z = false;

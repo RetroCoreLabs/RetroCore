@@ -81,8 +81,8 @@ namespace RetroCore.CPU.Intelx86.Translation
         /// segment base plus the FULL offset — the base comes from the
         /// hidden descriptor the selector was last loaded with
         /// (<see cref="CpuState8086.RealModeBase"/>), so it survives a
-        /// CR0.PE clear until the register is reloaded, exactly like real
-        /// silicon, dosbox-x <c>Segs.phys[]</c> and MAME <c>m_sreg[].base</c>.
+        /// CR0.PE clear until the register is reloaded (Intel SDM Vol 3A
+        /// §9.9.2, step 4).
         /// The full 32-bit offset is used there because an "unreal mode"
         /// segment with a 4 GB limit legitimately addresses above 64 KB
         /// (the limit itself is enforced by the caller's guards, not here —
