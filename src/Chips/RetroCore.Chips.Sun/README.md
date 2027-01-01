@@ -52,7 +52,7 @@ wrappers that bolt those generic chips onto a Sun bus.
 | Class            | Family                | Resolution / Depth                |
 |------------------|-----------------------|-----------------------------------|
 | `SunBwTwo`       | Sun-2/3/3x/4 mono     | 1152×900 × 1 bpp                  |
-| `SunCgTwoBoard`  | Sun-2 colour          | 1152×900 × 8 bpp (Multibus)       |
+| `SunCgTwoBoard`  | Sun-2/3 colour (VME)  | 1152×900 × 8 bpp + RasterOp chips |
 | `SunCgThree`     | Sun-4c colour (SBus)  | 1152×900 × 8 bpp                  |
 | `SunCgFour`      | Sun-3 colour + overlay| 1152×900 × 8 bpp + mono overlay   |
 | `SunCgSix`       | Sun-4c colour (GX)    | 1152×900 × 8 bpp + accel          |

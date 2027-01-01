@@ -20,10 +20,10 @@ namespace RetroCore.Chips.Sun
     public enum SunCgTwoRegister
     {
         /// <summary>
-        /// Picture, interrupt and drawing mode; reads move the made-up retrace bit on.
+        /// Picture, interrupt and drawing mode.
         /// </summary>
-        [Description("Picture, interrupt and drawing mode; reads move the made-up retrace bit on")]
-        [ChipRegisterBits(typeof(SunCgTwoStatusBits), Access = RegisterAccess.ReadHasSideEffects)]
+        [Description("Picture, interrupt and drawing mode")]
+        [ChipRegisterBits(typeof(SunCgTwoStatusBits), Access = RegisterAccess.ReadWrite)]
         Status = 0x309000,
 
         /// <summary>
@@ -34,37 +34,37 @@ namespace RetroCore.Chips.Sun
         PlaneMask = 0x30A000,
 
         /// <summary>
-        /// Which of two pictures is shown, read and written; kept, not used.
+        /// Which of two pictures is shown, read and written.
         /// </summary>
-        [Description("Which of two pictures is shown, read and written; kept, not used")]
+        [Description("Which of two pictures is shown, read and written")]
         [ChipRegisterBits(typeof(SunCgTwoBufferBits), Access = RegisterAccess.ReadWrite)]
         DoubleBuffer = 0x30B000,
 
         /// <summary>
-        /// Start of the DMA window; kept, not used.
+        /// Start of the DMA window, in 16 pixels; a write also sets its address counter.
         /// </summary>
-        [Description("Start of the DMA window; kept, not used")]
+        [Description("Start of the DMA window, in 16 pixels; a write also sets its address counter")]
         [ChipRegisterBits(Access = RegisterAccess.ReadWrite)]
         DmaOrigin = 0x30C000,
 
         /// <summary>
-        /// Width of the DMA window in 16 pixels, less one; kept, not used.
+        /// Width of the DMA window in 16 pixels, less one.
         /// </summary>
-        [Description("Width of the DMA window in 16 pixels, less one; kept, not used")]
+        [Description("Width of the DMA window in 16 pixels, less one")]
         [ChipRegisterBits(Access = RegisterAccess.ReadWrite)]
         DmaWidth = 0x30D000,
 
         /// <summary>
-        /// Counts the vertical retraces; stands still here.
+        /// Counts the vertical retraces.
         /// </summary>
-        [Description("Counts the vertical retraces; stands still here")]
+        [Description("Counts the vertical retraces")]
         [ChipRegisterBits(Access = RegisterAccess.ReadOnly)]
         FrameCount = 0x30E000,
 
         /// <summary>
-        /// Vector the board gives on the VME bus.
+        /// Vector the board gives on the VME bus, eight bits.
         /// </summary>
-        [Description("Vector the board gives on the VME bus")]
+        [Description("Vector the board gives on the VME bus, eight bits")]
         [ChipRegisterBits(Access = RegisterAccess.ReadWrite)]
         InterruptVector = 0x30F000,
     }
@@ -188,70 +188,70 @@ namespace RetroCore.Chips.Sun
         /// Old data from the picture.
         /// </summary>
         [Description("Old data from the picture")]
-        [ChipRegisterBits(Access = RegisterAccess.ReadOnly)]
+        [ChipRegisterBits(Access = RegisterAccess.ReadWrite)]
         Destination = 0,
 
         /// <summary>
-        /// New data, low word.
+        /// New data, low word: the right one.
         /// </summary>
-        [Description("New data, low word")]
-        [ChipRegisterBits(Access = RegisterAccess.ReadOnly)]
+        [Description("New data, low word: the right one")]
+        [ChipRegisterBits(Access = RegisterAccess.ReadWrite)]
         SourceLow = 1,
 
         /// <summary>
-        /// New data, high word.
+        /// New data, high word: the left one.
         /// </summary>
-        [Description("New data, high word")]
-        [ChipRegisterBits(Access = RegisterAccess.ReadOnly)]
+        [Description("New data, high word: the left one")]
+        [ChipRegisterBits(Access = RegisterAccess.ReadWrite)]
         SourceHigh = 2,
 
         /// <summary>
         /// Pattern.
         /// </summary>
         [Description("Pattern")]
-        [ChipRegisterBits(Access = RegisterAccess.ReadOnly)]
+        [ChipRegisterBits(Access = RegisterAccess.ReadWrite)]
         Pattern = 3,
 
         /// <summary>
         /// Mask for the first word of a line.
         /// </summary>
         [Description("Mask for the first word of a line")]
-        [ChipRegisterBits(Access = RegisterAccess.ReadOnly)]
+        [ChipRegisterBits(Access = RegisterAccess.ReadWrite)]
         FirstMask = 4,
 
         /// <summary>
         /// Mask for the last word of a line.
         /// </summary>
         [Description("Mask for the last word of a line")]
-        [ChipRegisterBits(Access = RegisterAccess.ReadOnly)]
+        [ChipRegisterBits(Access = RegisterAccess.ReadWrite)]
         LastMask = 5,
 
         /// <summary>
         /// How far the new data is moved.
         /// </summary>
         [Description("How far the new data is moved")]
-        [ChipRegisterBits(typeof(SunCgTwoShiftBits), Access = RegisterAccess.ReadOnly)]
+        [ChipRegisterBits(typeof(SunCgTwoShiftBits), Access = RegisterAccess.ReadWrite)]
         Shift = 6,
 
         /// <summary>
         /// Operation on source, pattern and old data.
         /// </summary>
         [Description("Operation on source, pattern and old data")]
-        [ChipRegisterBits(Access = RegisterAccess.ReadOnly)]
+        [ChipRegisterBits(Access = RegisterAccess.ReadWrite)]
         Function = 7,
 
         /// <summary>
-        /// Words in a line.
+        /// Words in a line, less one.
         /// </summary>
-        [Description("Words in a line")]
-        [ChipRegisterBits(Access = RegisterAccess.ReadOnly)]
+        [Description("Words in a line, less one")]
+        [ChipRegisterBits(Access = RegisterAccess.ReadWrite)]
         Width = 8,
 
         /// <summary>
         /// Words left in the line.
         /// </summary>
         [Description("Words left in the line")]
-        [ChipRegisterBits(Access = RegisterAccess.ReadOnly)]
+        [ChipRegisterBits(Access = RegisterAccess.ReadWrite)]
         Counter = 9,
 
         /// <summary>
@@ -265,21 +265,21 @@ namespace RetroCore.Chips.Sun
         /// Test: a write loads the old data.
         /// </summary>
         [Description("Test: a write loads the old data")]
-        [ChipRegisterBits(Access = RegisterAccess.ReadOnly)]
+        [ChipRegisterBits(Access = RegisterAccess.WriteOnly)]
         LoadDestination = 11,
 
         /// <summary>
         /// Test: a write loads the new data.
         /// </summary>
         [Description("Test: a write loads the new data")]
-        [ChipRegisterBits(Access = RegisterAccess.ReadOnly)]
+        [ChipRegisterBits(Access = RegisterAccess.WriteOnly)]
         LoadSource = 12,
 
         /// <summary>
         /// Free for programs.
         /// </summary>
         [Description("Free for programs")]
-        [ChipRegisterBits(Access = RegisterAccess.ReadOnly)]
+        [ChipRegisterBits(Access = RegisterAccess.ReadWrite)]
         Flag = 13,
     }
 

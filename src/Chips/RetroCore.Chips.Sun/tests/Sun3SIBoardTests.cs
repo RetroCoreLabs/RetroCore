@@ -79,16 +79,26 @@ namespace RetroCore.Chips.Sun.Tests
             _board.WriteByte(Base + OFF_CSR + 1, (byte)(v & 0xFF));
         }
 
+        void WriteUdc(ushort register, ushort value)
+        {
+            _board.WriteByte(Base + OFF_UDC_ADDR, (byte)(register >> 8));
+            _board.WriteByte(Base + OFF_UDC_ADDR + 1, (byte)register);
+            _board.WriteByte(Base + OFF_UDC_DATA, (byte)(value >> 8));
+            _board.WriteByte(Base + OFF_UDC_DATA + 1, (byte)value);
+        }
+
         // ─────────────────────────────────────────────────────────────────
         // Construction / addressing
         // ─────────────────────────────────────────────────────────────────
 
         [Test]
-        public void Ctor_DefaultOnboard_InitialCsrHasResetBits()
+        public void Ctor_DefaultOnboard_InitialCsrHoldsTheChipsInReset()
         {
+            // Sun-3 Architecture Manual 2.0, section 5.15: a system reset clears the writable bits,
+            // and the two reset bits work at 0.
             ushort csr = ReadCsr();
-            Assert.That(csr & CSR_RESET_FIFO, Is.EqualTo(CSR_RESET_FIFO));
-            Assert.That(csr & CSR_RESET_CONTROLLER, Is.EqualTo(CSR_RESET_CONTROLLER));
+            Assert.That(csr & CSR_RESET_FIFO, Is.EqualTo(0));
+            Assert.That(csr & CSR_RESET_CONTROLLER, Is.EqualTo(0));
             Assert.That(csr & CSR_VME_MODIFIED, Is.EqualTo(0), "Onboard must NOT have VME_MODIFIED");
         }
 
@@ -150,6 +160,8 @@ namespace RetroCore.Chips.Sun.Tests
         [Test]
         public void NcrRegisters_BoardReadWrite_RoutesToNCR5380()
         {
+            WriteCsr(CSR_RESET_CONTROLLER); // takes the chip out of reset
+
             // ICR_ASSERT_DATA via the board's NCR window at offset 1 (ICR)
             _board.WriteByte(Base + OFF_NCR_INITIATOR, 0x01); // IC_DBUS
 
@@ -163,8 +175,8 @@ namespace RetroCore.Chips.Sun.Tests
         [Test]
         public void NcrInterrupt_PropagatesToCsrIntNcr5380()
         {
-            // Enable interrupts at the board level
-            WriteCsr(CSR_INT_ENABLE);
+            // Enable interrupts at the board level, chip out of reset
+            WriteCsr(CSR_RESET_CONTROLLER | CSR_INT_ENABLE);
 
             // Force an NCR interrupt: write ICR.IC_RST via the NCR window.
             _board.WriteByte(Base + OFF_NCR_INITIATOR, ICR_ASSERT_RST);
@@ -204,13 +216,13 @@ namespace RetroCore.Chips.Sun.Tests
         // ─────────────────────────────────────────────────────────────────
 
         [Test]
-        public void Csr_OnboardWriteMask_OnlyLowFiveBits()
+        public void Csr_OnboardWriteMask_OnlyLowFourBits()
         {
-            // Write all-ones — only bits 0..4 should land.
+            // Write all-ones — only bits 0..3 should land.
             WriteCsr(0xFFFF);
             ushort csr = ReadCsr();
-            // Writable bits 0..4 = 0x001F, read-only bits preserved.
-            Assert.That(csr & 0x001F, Is.EqualTo(0x001F));
+            // Writable bits 0..3; the latch has nothing on its other inputs (3/60 schematic, sheet 6).
+            Assert.That(csr & 0x00FF, Is.EqualTo(0x000F));
             // VME_MODIFIED must NOT have been set (onboard).
             Assert.That(csr & CSR_VME_MODIFIED, Is.EqualTo(0));
         }
@@ -230,8 +242,7 @@ namespace RetroCore.Chips.Sun.Tests
         [Test]
         public void Csr_ResetFifoEdge_AssertsFifoEmpty()
         {
-            // Initial _lastResetFifo = !((_csr & RESET_FIFO) == 0) = true since RESET_FIFO is set
-            // Now write CSR with RESET_FIFO cleared — that triggers the 1→0 edge.
+            WriteCsr(CSR_RESET_FIFO);
             WriteCsr(CSR_INT_ENABLE); // RESET_FIFO = 0, RESET_CONTROLLER = 0
             ushort csr = ReadCsr();
             Assert.That(csr & CSR_FIFO_EMPTY, Is.EqualTo(CSR_FIFO_EMPTY));
@@ -241,7 +252,9 @@ namespace RetroCore.Chips.Sun.Tests
         public void Csr_ResetController_BitZero_TriggersNcrDeviceReset()
         {
             // Write some state into NCR first
+            WriteCsr(CSR_RESET_CONTROLLER);
             _board.WriteByte(Base + OFF_NCR_INITIATOR, 0x10); // ICR.IC_ACK
+            Assert.That(_board.ReadByte(Base + OFF_NCR_INITIATOR) & 0x10, Is.EqualTo(0x10));
             // Assert RESET_CONTROLLER (bit 0) — actually clear it: bit0 active-low
             WriteCsr(0x0000); // bit 0 = 0 -> reset asserted
             // After reset NCR ICR should be 0
@@ -324,6 +337,8 @@ namespace RetroCore.Chips.Sun.Tests
         [Test]
         public void Onboard_UdcIndirect_WriteRoundTrip()
         {
+            WriteCsr(CSR_RESET_CONTROLLER); // takes the chip out of reset
+
             // Select UDC register 0x26 via the UDC address port
             _board.WriteByte(Base + OFF_UDC_ADDR, 0x00);
             _board.WriteByte(Base + OFF_UDC_ADDR + 1, 0x26);
@@ -340,6 +355,8 @@ namespace RetroCore.Chips.Sun.Tests
         [Test]
         public void Onboard_UdcMasterEnable_TakesFifoCountAsByteCount()
         {
+            WriteCsr(CSR_RESET_CONTROLLER); // takes the chip out of reset
+
             // Pre-load FIFO count with 0x0040 (64 bytes)
             _board.WriteByte(Base + OFF_FIFO_COUNT_L, 0x00);
             _board.WriteByte(Base + OFF_FIFO_COUNT_L + 1, 0x40);
@@ -355,6 +372,7 @@ namespace RetroCore.Chips.Sun.Tests
             // After master enable, the FIFO count register still reflects the latch.
             // Reading the high byte should give 0x00 (no actual transfer happened yet).
             Assert.That(_board.ReadByte(Base + OFF_FIFO_COUNT_L), Is.EqualTo(0x00));
+            Assert.That(_board.ReadByte(Base + OFF_FIFO_COUNT_L + 1), Is.EqualTo(0x40));
         }
 
         // ─────────────────────────────────────────────────────────────────
@@ -422,8 +440,20 @@ namespace RetroCore.Chips.Sun.Tests
         [Test]
         public void Onboard_NotifyDmaBusError_AssertsHostIrq()
         {
-            WriteCsr(CSR_INT_ENABLE);
-            _board.NotifyDmaBusError();
+            // Sun-3 Architecture Manual 2.0, section 5.15: the error ends the cycle of the DMA controller,
+            // and that is what interrupts. So the controller must be in a cycle: here it reads its chain table.
+            _board.DmaRead = _ =>
+            {
+                _board.NotifyDmaBusError();
+                return 0;
+            };
+            WriteCsr(CSR_RESET_CONTROLLER | CSR_RESET_FIFO | CSR_INT_ENABLE);
+            WriteUdc(0x26, 0x0000); // chain address, upper word
+            WriteUdc(0x22, 0x1000); // chain address, lower word
+            WriteUdc(0x38, 0x000D); // master mode: chip enable
+            WriteUdc(0x2E, 0x0032); // command: interrupt enable, channel 1
+            Assert.That(_hostIrq, Is.False);
+            WriteUdc(0x2E, 0x00A0); // command: start chain, channel 1
             Assert.That(_hostIrq, Is.True);
             ushort csr = ReadCsr();
             Assert.That(csr & CSR_DMA_BUS_ERROR, Is.EqualTo(CSR_DMA_BUS_ERROR));
@@ -438,12 +468,14 @@ namespace RetroCore.Chips.Sun.Tests
 
             // Enable interrupts but NOT DMA_ENABLE
             vme.WriteByte(Base + OFF_CSR, 0x00);
-            vme.WriteByte(Base + OFF_CSR + 1, (byte)CSR_INT_ENABLE);
+            vme.WriteByte(Base + OFF_CSR + 1, (byte)(CSR_RESET_CONTROLLER | CSR_INT_ENABLE));
 
             // Force NCR interrupt
             vme.WriteByte(Base + 1, ICR_ASSERT_RST);
 
             Assert.That(irq, Is.False, "VME requires both INT_ENABLE and DMA_ENABLE");
+            vme.WriteByte(Base + OFF_CSR + 1, (byte)(CSR_RESET_CONTROLLER | CSR_INT_ENABLE | CSR_DMA_ENABLE));
+            Assert.That(irq, Is.True);
         }
 
         // ─────────────────────────────────────────────────────────────────
@@ -456,8 +488,7 @@ namespace RetroCore.Chips.Sun.Tests
             WriteCsr(CSR_INT_ENABLE | CSR_DMA_SEND);
             _board.Reset();
             ushort csr = ReadCsr();
-            Assert.That(csr & CSR_INT_ENABLE, Is.EqualTo(0));
-            Assert.That(csr & CSR_RESET_FIFO, Is.EqualTo(CSR_RESET_FIFO));
+            Assert.That(csr & 0x00FF, Is.EqualTo(0), "a system reset clears every writable bit");
         }
 
         // ─────────────────────────────────────────────────────────────────
@@ -515,6 +546,8 @@ namespace RetroCore.Chips.Sun.Tests
             new InMemoryBackend(64 * 1024).WireTo(board);
             board.CreateSCSIDevice(0, SCSIDevicePresets.Sun3Disk);
 
+            board.WriteByte(Base + OFF_CSR + 1, (byte)CSR_RESET_CONTROLLER); // takes the chip out of reset
+
             // Drive the NCR through the board: ICR + MR.ARBITRATE
             // OutputData at 0, ICR at 1, MODE at 2
             board.WriteByte(Base + 0, 1 << 7);          // OUTPUT_DATA = own ID
@@ -568,6 +601,7 @@ namespace RetroCore.Chips.Sun.Tests
             Sun3SIBoard board = new Sun3SIBoard(Base, Window, "si", Sun3SIBoard.SIBoardType.Onboard);
             new InMemoryBackend(64 * 1024).WireTo(board);
             board.CreateSCSIDevice(0, SCSIDevicePresets.Sun3Disk);
+            board.WriteByte(Base + OFF_CSR + 1, (byte)CSR_RESET_CONTROLLER); // takes the chip out of reset
             board.WriteByte(Base + 0, 1 << 7);
             board.WriteByte(Base + 2, 0x01);
             return board;
