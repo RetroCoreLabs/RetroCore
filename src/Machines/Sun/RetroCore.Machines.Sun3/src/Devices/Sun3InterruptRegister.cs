@@ -101,11 +101,13 @@ namespace RetroCore.Machines.Sun3.Devices
     /// latch while its enable bit is 1, and only a 0 in the enable bit clears it.
     /// The PAL has no clock input, so a line that is already up when its bit is turned on sets the
     /// latch as well. The equations of the PAL are not published; this is a choice.
-    /// <para><b>The video request does not stay</b></para>
-    /// The manual gives the same rule for level 4. The screens in the P4 slot, however, hold their
-    /// own request until the driver clears it on the card (SunOS <c>sundev/p4reg.h</c>, the
-    /// interrupt clear bit), and all screens share one line. The line is therefore passed on as it
-    /// is, behind EN.INT4. This is a choice.
+    /// <para><b>The two video requests</b></para>
+    /// The manual gives the same rule for level 4: the start of the vertical retrace sets the request
+    /// while EN.INT4 is 1, and a 0 in EN.INT4 clears it. That is the screen on the board,
+    /// <see cref="SetVideoRetrace"/>; on the 3/60 it joins the line of the P4 slot in U805 (schematic
+    /// 501-1205, sheets 8A and 10). The screens in the P4 slot hold their own request until the
+    /// driver clears it on the card (SunOS <c>sundev/p4reg.h</c>, the interrupt clear bit). Their line
+    /// is passed on as it is, behind EN.INT4; that is a choice.
     /// </remarks>
     [Chip(0,
         Name = "Sun-3 INTREG",
@@ -129,6 +131,9 @@ namespace RetroCore.Machines.Sun3.Devices
         // The two clock requests that stand until their enable bit is written 0.
         private bool _clockRequest5;
         private bool _clockRequest7;
+
+        // The request of the screen on the board, which stands until EN.INT4 is written 0.
+        private bool _videoRequest;
 
         private int _lastIpl;
 
@@ -284,6 +289,7 @@ namespace RetroCore.Machines.Sun3.Devices
             _register = 0;
             _clockRequest5 = false;
             _clockRequest7 = false;
+            _videoRequest = false;
             _lastIpl = 0;
         }
 
@@ -368,6 +374,20 @@ namespace RetroCore.Machines.Sun3.Devices
         }
 
         /// <summary>
+        /// The vertical retrace of the screen on the board. Its start asks for the video interrupt while
+        /// EN.INT4 is 1 (Architecture Manual 2.0, interrupt register).
+        /// </summary>
+        /// <param name="isActive">
+        /// True at the start of the retrace.
+        /// </param>
+        public void SetVideoRetrace(bool isActive)
+        {
+            if (!isActive || (_register & IREG_VIDEO_ENAB) == 0) return;
+            _videoRequest = true;
+            UpdateLevel();
+        }
+
+        /// <summary>
         /// Sets the interrupt line of the memory error register.
         /// </summary>
         /// <param name="asserted">
@@ -409,6 +429,7 @@ namespace RetroCore.Machines.Sun3.Devices
         public void WriteByte(uint address, byte value)
         {
             _register = value;
+            if ((value & IREG_VIDEO_ENAB) == 0) _videoRequest = false;
             OnRegisterAccess?.Invoke(value, true);
             UpdateClockRequests();
             UpdateLevel();
@@ -429,7 +450,7 @@ namespace RetroCore.Machines.Sun3.Devices
             if (_memoryError || _clockRequest7) return IplMemoryError;
             if (_sccConsole || _sccKeyboard) return IplScc;
             if (_clockRequest5) return 5;
-            if (_video && (register & IREG_VIDEO_ENAB) != 0) return IplVideo;
+            if ((_video || _videoRequest) && (register & IREG_VIDEO_ENAB) != 0) return IplVideo;
             if (_lance || (register & IREG_SOFT_INT_3) != 0) return IplLance;
             if (_scsi || (register & IREG_SOFT_INT_2) != 0) return IplScsi;
             return (register & IREG_SOFT_INT_1) != 0 ? 1 : 0;

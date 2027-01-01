@@ -81,7 +81,7 @@ namespace RetroCore.Chips.Sun.Tests
         void SetupSCPISCPSCB(uint iscpAddr, uint scbBase, ushort scbOffset)
         {
             uint scpAddr = R.SCP_ADDRESS & 0xFFFFF;
-            DmaWrite(scpAddr + R.SCP_SYSBUS, 0x0000); // 82586 mode
+            DmaWrite(scpAddr + R.SCP_SYSBUS, 0x0000); // a bus of 16 bits
             Write24(scpAddr + R.SCP_ISCP_ADDRESS, iscpAddr);
 
             DmaWrite(iscpAddr + R.ISCP_BUSY, 0x0001);
@@ -233,8 +233,8 @@ namespace RetroCore.Chips.Sun.Tests
                 "PROM expects ISCP BUSY cleared after init CA");
 
             ushort scbStatus = DmaRead(scbBase + R.SCB_STATUS);
-            Assert.That(scbStatus & R.STAT_CX, Is.Not.Zero, "CX set after init");
-            Assert.That(scbStatus & R.STAT_CNA, Is.Not.Zero, "CNA set after init");
+            Assert.That(scbStatus & R.SCB_CX, Is.Not.Zero, "CX set after init");
+            Assert.That(scbStatus & R.SCB_CNA, Is.Not.Zero, "CNA set after init");
         }
 
         [Test]
@@ -253,12 +253,12 @@ namespace RetroCore.Chips.Sun.Tests
 
             ushort cbOffset = (ushort)((cbAddr - scbBase) & 0xFFFF);
             DmaWrite(cbAddr + R.CB_STATUS, 0);
-            DmaWrite(cbAddr + R.CB_COMMAND, R.CB_EL | R.CB_I | R.CMD_SETUP_IA);
-            DmaWrite(cbAddr + R.CB_LINK, R.OFFSET_NULL);
+            DmaWrite(cbAddr + R.CB_COMMAND, R.CB_EL | R.CB_I | R.CMD_IA_SETUP);
+            DmaWrite(cbAddr + R.CB_LINK_OFFSET, R.OFFSET_NONE);
             // MAC 08:00:20:01:02:03 in LE words
-            DmaWrite(cbAddr + R.CB_DATA + 0, 0x0008);
-            DmaWrite(cbAddr + R.CB_DATA + 2, 0x0120);
-            DmaWrite(cbAddr + R.CB_DATA + 4, 0x0302);
+            DmaWrite(cbAddr + R.CB_PARAMETERS + 0, 0x0008);
+            DmaWrite(cbAddr + R.CB_PARAMETERS + 2, 0x0120);
+            DmaWrite(cbAddr + R.CB_PARAMETERS + 4, 0x0302);
 
             DmaWrite(scbBase + R.SCB_CBL_OFFSET, cbOffset);
             DmaWrite(scbBase + R.SCB_COMMAND, R.CUC_START);
@@ -287,10 +287,10 @@ namespace RetroCore.Chips.Sun.Tests
             _obie.Write(OBIE_ADDR, NORESET_HI | NOLOOP_HI);
             PulseCA();
 
-            Assert.That(DmaRead(scbBase + R.SCB_ERRORS_CRC), Is.EqualTo(0));
-            Assert.That(DmaRead(scbBase + R.SCB_ERRORS_ALIGN), Is.EqualTo(0));
-            Assert.That(DmaRead(scbBase + R.SCB_ERRORS_RESOURCE), Is.EqualTo(0));
-            Assert.That(DmaRead(scbBase + R.SCB_ERRORS_OVERRUN), Is.EqualTo(0));
+            Assert.That(DmaRead(scbBase + R.SCB_CRCERRS), Is.EqualTo(0));
+            Assert.That(DmaRead(scbBase + R.SCB_ALNERRS), Is.EqualTo(0));
+            Assert.That(DmaRead(scbBase + R.SCB_RSCERRS), Is.EqualTo(0));
+            Assert.That(DmaRead(scbBase + R.SCB_OVRNERRS), Is.EqualTo(0));
         }
 
         [Test]
@@ -326,7 +326,7 @@ namespace RetroCore.Chips.Sun.Tests
             ushort cbOffset = (ushort)((cbAddr - scbBase) & 0xFFFF);
             DmaWrite(cbAddr + R.CB_STATUS, 0);
             DmaWrite(cbAddr + R.CB_COMMAND, R.CB_EL | R.CB_I | R.CMD_DIAGNOSE);
-            DmaWrite(cbAddr + R.CB_LINK, R.OFFSET_NULL);
+            DmaWrite(cbAddr + R.CB_LINK_OFFSET, R.OFFSET_NONE);
 
             DmaWrite(scbBase + R.SCB_CBL_OFFSET, cbOffset);
             DmaWrite(scbBase + R.SCB_COMMAND, R.CUC_START);

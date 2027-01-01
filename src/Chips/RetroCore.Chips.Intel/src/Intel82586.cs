@@ -102,7 +102,7 @@ namespace RetroCore.Chips.Intel
         uint _scbAddress;
         ushort _scbStatus;   // cached SCB status word
         ushort _cusState;    // CUS_IDLE / CUS_ACTIVE / CUS_SUSPENDED
-        ushort _rusState;    // RUS_IDLE / RUS_READY / RUS_SUSPENDED / RUS_NORESOURCE
+        ushort _rusState;    // RUS_IDLE / RUS_READY / RUS_SUSPENDED / RUS_NO_RESOURCES
         uint _cuAddress;     // current CB address
         uint _ruAddress;     // current RFD address
         bool _isReset = true;
@@ -214,14 +214,14 @@ namespace RetroCore.Chips.Intel
             ushort cmd = DmaRead(_scbAddress + SCB_COMMAND);
 
             // Software RESET via SCB command
-            if ((cmd & CMD_RESET) != 0)
+            if ((cmd & SCB_RESET) != 0)
             {
                 Reset();
                 return;
             }
 
             // ACK bits — clear corresponding status bits
-            _scbStatus &= (ushort)~(cmd & STAT_MASK);
+            _scbStatus &= (ushort)~(cmd & SCB_EVENTS);
 
             // Process CUC (Command Unit Command)
             switch (cmd & CUC_MASK)
@@ -240,7 +240,7 @@ namespace RetroCore.Chips.Intel
                     break;
                 case CUC_ABORT:
                     _cusState = CUS_IDLE;
-                    _scbStatus |= STAT_CNA;
+                    _scbStatus |= SCB_CNA;
                     break;
             }
 
@@ -309,18 +309,18 @@ namespace RetroCore.Chips.Intel
             }
 
             // Get current RFD
-            ushort rfdStatus = DmaRead(_ruAddress + RFD_STATUS);
+            ushort rfdStatus = DmaRead(_ruAddress + FD_STATUS);
 
             // Write received frame to RBD chain
-            ushort rbdOffset = DmaRead(_ruAddress + RFD_RBD_OFFSET);
+            ushort rbdOffset = DmaRead(_ruAddress + FD_RBD_OFFSET);
             int written = 0;
 
-            if (rbdOffset != OFFSET_NULL)
+            if (rbdOffset != OFFSET_NONE)
             {
                 uint rbdAddr = (_scbBase + rbdOffset) & 0xFFFFFF;
                 while (written < length)
                 {
-                    uint bufAddr = Read24(rbdAddr + RBD_ADDRESS);
+                    uint bufAddr = Read24(rbdAddr + RBD_BUFFER_ADDRESS);
                     ushort elSize = DmaRead(rbdAddr + RBD_EL_SIZE);
                     int bufSize = elSize & RBD_SIZE_MASK;
 
@@ -334,51 +334,51 @@ namespace RetroCore.Chips.Intel
                     }
 
                     // Update RBD act_count
-                    ushort actCount = (ushort)(toWrite & RBD_ACT_MASK);
+                    ushort actCount = (ushort)(toWrite & RBD_ACT_COUNT_MASK);
                     if (written + toWrite >= length) actCount |= RBD_EOF | RBD_F;
                     else actCount |= RBD_F;
-                    DmaWrite(rbdAddr + RBD_ACT_COUNT, actCount);
+                    DmaWrite(rbdAddr + RBD_STATUS, actCount);
 
                     written += toWrite;
                     if (written >= length) break;
                     if ((elSize & RBD_EL) != 0) break; // end of buffer list
 
-                    ushort nextRbd = DmaRead(rbdAddr + RBD_NEXT);
-                    if (nextRbd == OFFSET_NULL) break;
+                    ushort nextRbd = DmaRead(rbdAddr + RBD_NEXT_BD_OFFSET);
+                    if (nextRbd == OFFSET_NONE) break;
                     rbdAddr = (_scbBase + nextRbd) & 0xFFFFFF;
                 }
             }
 
             // Complete the RFD
-            ushort newRfdStatus = RFD_C | RFD_OK;
+            ushort newRfdStatus = FD_C | FD_OK;
             if (written < length)
             {
                 // Incomplete receive
                 _errorsResource++;
-                DmaWrite(_scbAddress + SCB_ERRORS_RESOURCE, _errorsResource);
+                DmaWrite(_scbAddress + SCB_RSCERRS, _errorsResource);
             }
-            DmaWrite(_ruAddress + RFD_STATUS, newRfdStatus);
+            DmaWrite(_ruAddress + FD_STATUS, newRfdStatus);
 
             // Set FR in SCB status
-            _scbStatus |= STAT_FR;
+            _scbStatus |= SCB_FR;
 
             // Advance to next RFD
-            ushort rfdFlags = DmaRead(_ruAddress + RFD_FLAGS);
-            if ((rfdFlags & RFD_EL) != 0)
+            ushort rfdFlags = DmaRead(_ruAddress + FD_COMMAND);
+            if ((rfdFlags & FD_EL) != 0)
             {
-                _rusState = RUS_NORESOURCE;
-                _scbStatus |= STAT_RNR;
+                _rusState = RUS_NO_RESOURCES;
+                _scbStatus |= SCB_RNR;
             }
-            else if ((rfdFlags & RFD_S) != 0)
+            else if ((rfdFlags & FD_S) != 0)
             {
-                ushort rfdLink = DmaRead(_ruAddress + RFD_LINK);
+                ushort rfdLink = DmaRead(_ruAddress + FD_LINK_OFFSET);
                 _ruAddress = (_scbBase + rfdLink) & 0xFFFFFF;
                 _rusState = RUS_SUSPENDED;
-                _scbStatus |= STAT_RNR;
+                _scbStatus |= SCB_RNR;
             }
             else
             {
-                ushort rfdLink = DmaRead(_ruAddress + RFD_LINK);
+                ushort rfdLink = DmaRead(_ruAddress + FD_LINK_OFFSET);
                 _ruAddress = (_scbBase + rfdLink) & 0xFFFFFF;
             }
 
@@ -441,7 +441,7 @@ namespace RetroCore.Chips.Intel
             if (DmaRead == null || DmaWrite == null) return;
 
             // Read SCP from fixed address 0xFFFFF4
-            // SCP+2 = SYSBUS, SCP+8 = ISCP address (24-bit)
+            // The ISCP address is 24 bits, at 0FFFFFCH
             uint iscpAddr = Read24(SCP_ADDRESS + (uint)SCP_ISCP_ADDRESS);
 
             // Read ISCP
@@ -453,7 +453,7 @@ namespace RetroCore.Chips.Intel
             DmaWrite(iscpAddr + ISCP_BUSY, 0);
 
             // Set initial SCB status: CX | CNA | CUS_IDLE
-            _scbStatus = STAT_CX | STAT_CNA | CUS_IDLE | RUS_IDLE;
+            _scbStatus = SCB_CX | SCB_CNA | CUS_IDLE | RUS_IDLE;
             _cusState = CUS_IDLE;
             _rusState = RUS_IDLE;
             _isReset = false;
@@ -485,11 +485,11 @@ namespace RetroCore.Chips.Intel
                     case CMD_NOP:
                         break;
 
-                    case CMD_SETUP_IA:
+                    case CMD_IA_SETUP:
                         // Read 6-byte MAC address from CB+6
                         for (int i = 0; i < 6; i += 2)
                         {
-                            ushort w = DmaRead(_cuAddress + CB_DATA + (uint)i);
+                            ushort w = DmaRead(_cuAddress + CB_PARAMETERS + (uint)i);
                             _macAddress[i] = (byte)(w & 0xFF);
                             _macAddress[i + 1] = (byte)(w >> 8);
                         }
@@ -497,23 +497,23 @@ namespace RetroCore.Chips.Intel
 
                     case CMD_CONFIGURE:
                         {
-                            ushort w0 = DmaRead(_cuAddress + CB_DATA);
+                            ushort w0 = DmaRead(_cuAddress + CB_PARAMETERS);
                             int configCount = Math.Clamp(w0 & 0x0F, 4, 12);
                             if (configCount >= 4)
                             {
-                                ushort w3 = DmaRead(_cuAddress + CB_DATA + 2);
+                                ushort w3 = DmaRead(_cuAddress + CB_PARAMETERS + 2);
                                 byte b3 = (byte)(w3 >> 8);
                                 _allocMode = (b3 & 0x08) != 0;
                             }
                             if (configCount >= 9)
                             {
-                                ushort w8 = DmaRead(_cuAddress + CB_DATA + 8);
+                                ushort w8 = DmaRead(_cuAddress + CB_PARAMETERS + 8);
                                 _promiscuous = (w8 & 0x01) != 0;
                             }
                             break;
                         }
 
-                    case CMD_SETUP_MC:
+                    case CMD_MC_SETUP:
                         // Multicast setup — accept but don't filter
                         break;
 
@@ -523,7 +523,7 @@ namespace RetroCore.Chips.Intel
 
                     case CMD_TDR:
                         // TDR always passes
-                        DmaWrite(_cuAddress + CB_DATA, 0x8000);
+                        DmaWrite(_cuAddress + CB_PARAMETERS, 0x8000);
                         break;
 
                     case CMD_DIAGNOSE:
@@ -543,26 +543,26 @@ namespace RetroCore.Chips.Intel
 
                 // If I bit set, signal CX
                 if ((cbCmd & CB_I) != 0)
-                    _scbStatus |= STAT_CX;
+                    _scbStatus |= SCB_CX;
 
                 // Advance to next CB
                 if ((cbCmd & CB_EL) != 0)
                 {
                     // End of list
                     _cusState = CUS_IDLE;
-                    _scbStatus |= STAT_CNA;
+                    _scbStatus |= SCB_CNA;
                 }
                 else if ((cbCmd & CB_S) != 0)
                 {
                     // Suspend after this command
-                    ushort link = DmaRead(_cuAddress + CB_LINK);
+                    ushort link = DmaRead(_cuAddress + CB_LINK_OFFSET);
                     _cuAddress = (_scbBase + link) & 0xFFFFFF;
                     _cusState = CUS_SUSPENDED;
-                    _scbStatus |= STAT_CNA;
+                    _scbStatus |= SCB_CNA;
                 }
                 else
                 {
-                    ushort link = DmaRead(_cuAddress + CB_LINK);
+                    ushort link = DmaRead(_cuAddress + CB_LINK_OFFSET);
                     _cuAddress = (_scbBase + link) & 0xFFFFFF;
                 }
             }
@@ -582,7 +582,7 @@ namespace RetroCore.Chips.Intel
             // Read dest addr (6 bytes) from TCB+8
             for (int i = 0; i < 6; i += 2)
             {
-                ushort w = DmaRead(_cuAddress + TCB_DEST_ADDR + (uint)i);
+                ushort w = DmaRead(_cuAddress + TRANSMIT_DESTINATION_ADDRESS + (uint)i);
                 frame[frameLen++] = (byte)(w & 0xFF);
                 frame[frameLen++] = (byte)(w >> 8);
             }
@@ -592,18 +592,18 @@ namespace RetroCore.Chips.Intel
                 frame[frameLen++] = _macAddress[i];
 
             // Type/length from TCB+14
-            ushort ethType = DmaRead(_cuAddress + TCB_LENGTH);
+            ushort ethType = DmaRead(_cuAddress + TRANSMIT_LENGTH_FIELD);
             frame[frameLen++] = (byte)(ethType & 0xFF);
             frame[frameLen++] = (byte)(ethType >> 8);
 
             // Walk TBD chain for payload
-            ushort tbdOffset = DmaRead(_cuAddress + TCB_TBD_OFFSET);
-            while (tbdOffset != OFFSET_NULL)
+            ushort tbdOffset = DmaRead(_cuAddress + TRANSMIT_TBD_OFFSET);
+            while (tbdOffset != OFFSET_NONE)
             {
                 uint tbdAddr = (_scbBase + tbdOffset) & 0xFFFFFF;
-                ushort eofSize = DmaRead(tbdAddr + TBD_EOF_SIZE);
-                int size = eofSize & TBD_SIZE_MASK;
-                uint bufAddr = Read24(tbdAddr + TBD_ADDRESS);
+                ushort eofSize = DmaRead(tbdAddr + TBD_EOF_ACT_COUNT);
+                int size = eofSize & TBD_ACT_COUNT_MASK;
+                uint bufAddr = Read24(tbdAddr + TBD_BUFFER_ADDRESS);
 
                 for (int i = 0; i < size && frameLen < frame.Length; i += 2)
                 {
@@ -614,7 +614,7 @@ namespace RetroCore.Chips.Intel
                 }
 
                 if ((eofSize & TBD_EOF) != 0) break;
-                tbdOffset = DmaRead(tbdAddr + TBD_NEXT);
+                tbdOffset = DmaRead(tbdAddr + TBD_NEXT_BD_OFFSET);
             }
 
             OnPacketTransmit?.Invoke(frame, frameLen);
@@ -629,17 +629,17 @@ namespace RetroCore.Chips.Intel
             if (DmaWrite == null) return;
 
             // Build full status word with CUS/RUS
-            ushort fullStatus = (ushort)((_scbStatus & STAT_MASK) | _cusState | _rusState);
+            ushort fullStatus = (ushort)((_scbStatus & SCB_EVENTS) | _cusState | _rusState);
             DmaWrite(_scbAddress + SCB_STATUS, fullStatus);
 
             // Write error counters
-            DmaWrite(_scbAddress + SCB_ERRORS_CRC, _errorsCrc);
-            DmaWrite(_scbAddress + SCB_ERRORS_ALIGN, _errorsAlign);
-            DmaWrite(_scbAddress + SCB_ERRORS_RESOURCE, _errorsResource);
-            DmaWrite(_scbAddress + SCB_ERRORS_OVERRUN, _errorsOverrun);
+            DmaWrite(_scbAddress + SCB_CRCERRS, _errorsCrc);
+            DmaWrite(_scbAddress + SCB_ALNERRS, _errorsAlign);
+            DmaWrite(_scbAddress + SCB_RSCERRS, _errorsResource);
+            DmaWrite(_scbAddress + SCB_OVRNERRS, _errorsOverrun);
 
             // Interrupt when any STAT bit is set
-            SetInterrupt((_scbStatus & STAT_MASK) != 0);
+            SetInterrupt((_scbStatus & SCB_EVENTS) != 0);
         }
 
         void SetInterrupt(bool asserted)

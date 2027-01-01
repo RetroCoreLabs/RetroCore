@@ -171,7 +171,8 @@ namespace RetroCore.Machines.Sun3.Tests
             //     Tick(), but only fires OnInterrupt when (CMD_INTENA set
             //     AND _intMask has the matching bit set).
             machine.Rtc.Write(RtcOBio + RegInt, INT_HSEC);
-            machine.Rtc.Write(RtcOBio + RegCmd, (byte)(CMD_FMT24 | CMD_RUN | 0x03 | CMD_INTENA));
+            //     Bits 1 and 0 name the crystal; the Sun-3 has the one of 32.768 kHz, number 0.
+            machine.Rtc.Write(RtcOBio + RegCmd, (byte)(CMD_FMT24 | CMD_RUN | CMD_INTENA));
 
             // ── Drive the chain ──
             //

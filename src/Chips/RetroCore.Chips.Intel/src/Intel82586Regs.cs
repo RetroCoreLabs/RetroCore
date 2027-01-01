@@ -4,344 +4,514 @@
 // RetroCore Labs — https://github.com/RetroCoreLabs
 // RetroCore -- Emulating yesterday's technology with today's code
 //
+// References:
+//   Intel 82586 IEEE 802.3 Ethernet LAN Coprocessor, data sheet, order number 231246
+//   Intel 82586 Reference Manual, Advance Information, June 1983, order number 210891-002
+//
 
 namespace RetroCore.Chips.Intel
 {
     /// <summary>
-    /// Intel 82586 LAN Coprocessor register and structure offset definitions.
+    /// The names and numbers of the tables in memory through which the CPU and the Intel 82586 Ethernet
+    /// controller talk: where each field stands, in bytes from the start of its table, and the bits in it.
     /// </summary>
     /// <remarks>
-    /// All values are little-endian 16-bit words. Addresses are 24-bit.
-    /// Reference: TME tme-0.8/ic/i825x6reg.h.
+    /// The names are Intel's: 82586 data sheet, order number 231246, pages 1-7 to 1-27. What the data
+    /// sheet leaves out, the two tables read after a reset, is in the 82586 Reference Manual, order number
+    /// 210891-002 (June 1983), sections 3.1.1 and 3.1.2. An offset counts from the SCB base.
     /// </remarks>
     public static class Intel82586Regs
     {
-        // ── SCP (System Configuration Pointer) — fixed at 0xFFFFF4 ──
+        // System configuration pointer, SCP (reference manual, section 3.1.1)
 
-        /// <summary>Fixed reset-time SCP address (24-bit).</summary>
-        public const uint SCP_ADDRESS = 0x00FFFFF4;
+        /// <summary>
+        /// The fixed address of the table: the initialization root at 0FFFFF6H (data sheet, page 1-7).
+        /// </summary>
+        public const uint SCP_ADDRESS = 0x00FF_FFF6;
 
-        /// <summary>SCP offset: SYSBUS byte (mode select).</summary>
-        public const int SCP_SYSBUS = 2;
+        /// <summary>
+        /// SYSBUS, a byte: the width of the data bus.
+        /// </summary>
+        public const int SCP_SYSBUS = 0;
 
-        /// <summary>SCP offset: 24-bit ISCP pointer.</summary>
-        public const int SCP_ISCP_ADDRESS = 8;
+        /// <summary>
+        /// ISCP ADDRESS: where the next table is, 24 bits (at 0FFFFFCH).
+        /// </summary>
+        public const int SCP_ISCP_ADDRESS = 6;
 
-        /// <summary>Size of the SCP block in bytes.</summary>
-        public const int SCP_SIZE = 12;
+        /// <summary>
+        /// SYSBUS: 1 is a bus of 8 bits, 0 one of 16 bits.
+        /// </summary>
+        public const byte SYSBUS_8_BITS = 0x01;
 
-        /// <summary>SYSBUS bit — big-endian byte ordering.</summary>
-        public const byte SYSBUS_BE = 0x80;
+        // Intermediate system configuration pointer, ISCP (reference manual, section 3.1.2)
 
-        /// <summary>SYSBUS mask — bus-mode selector bits.</summary>
-        public const byte SYSBUS_MODE_MASK = 0x06;
-
-        /// <summary>SYSBUS bus-mode value selecting 82586 (vs 82596) mode.</summary>
-        public const byte SYSBUS_MODE_82586 = 0x00;
-
-        // ── ISCP (Intermediate SCP) ──
-
-        /// <summary>ISCP offset: BUSY word — chip clears to signal init complete.</summary>
+        /// <summary>
+        /// BUSY: set to 1 by the CPU, cleared by the chip once it has read the table.
+        /// </summary>
         public const int ISCP_BUSY = 0;
 
-        /// <summary>ISCP offset: SCB offset (relative to SCB_BASE).</summary>
+        /// <summary>
+        /// SCB OFFSET: where the SCB is, counted from the SCB base.
+        /// </summary>
         public const int ISCP_SCB_OFFSET = 2;
 
-        /// <summary>ISCP offset: 24-bit SCB base address.</summary>
+        /// <summary>
+        /// SCB BASE: the 24-bit address all offsets count from.
+        /// </summary>
         public const int ISCP_SCB_BASE = 4;
 
-        /// <summary>Size of the ISCP block in bytes.</summary>
-        public const int ISCP_SIZE = 8;
+        // System control block, SCB (data sheet, page 1-12)
 
-        // ── SCB (System Control Block) ──
-
-        /// <summary>SCB offset: status word (read by host).</summary>
+        /// <summary>
+        /// STATUS: what happened and the state of both units.
+        /// </summary>
         public const int SCB_STATUS = 0;
 
-        /// <summary>SCB offset: command word (host writes, chip clears).</summary>
+        /// <summary>
+        /// COMMAND: acknowledgements and commands for both units.
+        /// </summary>
         public const int SCB_COMMAND = 2;
 
-        /// <summary>SCB offset: Command Block List pointer (offset into SCB base).</summary>
+        /// <summary>
+        /// CBL OFFSET: the first command block.
+        /// </summary>
         public const int SCB_CBL_OFFSET = 4;
 
-        /// <summary>SCB offset: Receive Frame Area pointer (offset into SCB base).</summary>
+        /// <summary>
+        /// RFA OFFSET: the first frame descriptor.
+        /// </summary>
         public const int SCB_RFA_OFFSET = 6;
 
-        /// <summary>SCB offset: CRC error counter.</summary>
-        public const int SCB_ERRORS_CRC = 8;
+        /// <summary>
+        /// CRCERRS: frames with a wrong CRC.
+        /// </summary>
+        public const int SCB_CRCERRS = 8;
 
-        /// <summary>SCB offset: alignment error counter.</summary>
-        public const int SCB_ERRORS_ALIGN = 10;
+        /// <summary>
+        /// ALNERRS: frames out of alignment.
+        /// </summary>
+        public const int SCB_ALNERRS = 10;
 
-        /// <summary>SCB offset: resource error counter.</summary>
-        public const int SCB_ERRORS_RESOURCE = 12;
+        /// <summary>
+        /// RSCERRS: good frames lost for want of a buffer.
+        /// </summary>
+        public const int SCB_RSCERRS = 12;
 
-        /// <summary>SCB offset: overrun error counter.</summary>
-        public const int SCB_ERRORS_OVERRUN = 14;
+        /// <summary>
+        /// OVRNERRS: frames lost because memory was too slow.
+        /// </summary>
+        public const int SCB_OVRNERRS = 14;
 
-        /// <summary>Size of the SCB in bytes.</summary>
-        public const int SCB_SIZE = 16;
+        // SCB STATUS (data sheet, page 1-13)
 
-        // SCB Status bits
+        /// <summary>
+        /// CX: a command with its I bit set is done.
+        /// </summary>
+        public const ushort SCB_CX = 0x8000;
 
-        /// <summary>SCB status — command executed (CX).</summary>
-        public const ushort STAT_CX = 0x8000;
+        /// <summary>
+        /// FR: a frame was received.
+        /// </summary>
+        public const ushort SCB_FR = 0x4000;
 
-        /// <summary>SCB status — frame received (FR).</summary>
-        public const ushort STAT_FR = 0x4000;
+        /// <summary>
+        /// CNA: the command unit left the active state.
+        /// </summary>
+        public const ushort SCB_CNA = 0x2000;
 
-        /// <summary>SCB status — command unit not active (CNA).</summary>
-        public const ushort STAT_CNA = 0x2000;
+        /// <summary>
+        /// RNR: the receive unit left the ready state.
+        /// </summary>
+        public const ushort SCB_RNR = 0x1000;
 
-        /// <summary>SCB status — receive unit not ready (RNR).</summary>
-        public const ushort STAT_RNR = 0x1000;
+        /// <summary>
+        /// The four bits CX, FR, CNA and RNR, which ask for an interrupt.
+        /// </summary>
+        public const ushort SCB_EVENTS = 0xF000;
 
-        /// <summary>SCB status mask covering all four interrupt-causing bits.</summary>
-        public const ushort STAT_MASK = 0xF000;
-
-        /// <summary>SCB status mask covering the CU state bits.</summary>
+        /// <summary>
+        /// CUS: the state of the command unit.
+        /// </summary>
         public const ushort CUS_MASK = 0x0700;
 
-        /// <summary>CU state — idle.</summary>
+        /// <summary>
+        /// CUS 0: idle.
+        /// </summary>
         public const ushort CUS_IDLE = 0x0000;
 
-        /// <summary>CU state — suspended.</summary>
+        /// <summary>
+        /// CUS 1: suspended.
+        /// </summary>
         public const ushort CUS_SUSPENDED = 0x0100;
 
-        /// <summary>CU state — active.</summary>
+        /// <summary>
+        /// CUS 2: active.
+        /// </summary>
         public const ushort CUS_ACTIVE = 0x0200;
 
-        /// <summary>SCB status mask covering the RU state bits.</summary>
+        /// <summary>
+        /// RUS: the state of the receive unit.
+        /// </summary>
         public const ushort RUS_MASK = 0x0070;
 
-        /// <summary>RU state — idle.</summary>
+        /// <summary>
+        /// RUS 0: idle.
+        /// </summary>
         public const ushort RUS_IDLE = 0x0000;
 
-        /// <summary>RU state — suspended.</summary>
+        /// <summary>
+        /// RUS 1: suspended.
+        /// </summary>
         public const ushort RUS_SUSPENDED = 0x0010;
 
-        /// <summary>RU state — no resources.</summary>
-        public const ushort RUS_NORESOURCE = 0x0020;
+        /// <summary>
+        /// RUS 2: no resources.
+        /// </summary>
+        public const ushort RUS_NO_RESOURCES = 0x0020;
 
-        /// <summary>RU state — ready.</summary>
+        /// <summary>
+        /// RUS 4: ready.
+        /// </summary>
         public const ushort RUS_READY = 0x0040;
 
-        // SCB Command bits
+        // SCB COMMAND (data sheet, page 1-13)
 
-        /// <summary>SCB command ACK — clear CX in status.</summary>
+        /// <summary>
+        /// ACK-CX: clears CX in the status.
+        /// </summary>
         public const ushort ACK_CX = 0x8000;
 
-        /// <summary>SCB command ACK — clear FR in status.</summary>
+        /// <summary>
+        /// ACK-FR: clears FR in the status.
+        /// </summary>
         public const ushort ACK_FR = 0x4000;
 
-        /// <summary>SCB command ACK — clear CNA in status.</summary>
+        /// <summary>
+        /// ACK-CNA: clears CNA in the status.
+        /// </summary>
         public const ushort ACK_CNA = 0x2000;
 
-        /// <summary>SCB command ACK — clear RNR in status.</summary>
+        /// <summary>
+        /// ACK-RNR: clears RNR in the status.
+        /// </summary>
         public const ushort ACK_RNR = 0x1000;
 
-        /// <summary>SCB command — Command Unit Control mask.</summary>
+        /// <summary>
+        /// CUC: the command for the command unit.
+        /// </summary>
         public const ushort CUC_MASK = 0x0700;
 
-        /// <summary>CUC — no operation.</summary>
+        /// <summary>
+        /// CUC 0: nothing.
+        /// </summary>
         public const ushort CUC_NOP = 0x0000;
 
-        /// <summary>CUC — start executing the CB list.</summary>
+        /// <summary>
+        /// CUC 1: start at the offset in the SCB.
+        /// </summary>
         public const ushort CUC_START = 0x0100;
 
-        /// <summary>CUC — resume from suspend.</summary>
+        /// <summary>
+        /// CUC 2: go on.
+        /// </summary>
         public const ushort CUC_RESUME = 0x0200;
 
-        /// <summary>CUC — suspend after current command.</summary>
+        /// <summary>
+        /// CUC 3: suspend when the one in hand is done.
+        /// </summary>
         public const ushort CUC_SUSPEND = 0x0300;
 
-        /// <summary>CUC — abort immediately.</summary>
+        /// <summary>
+        /// CUC 4: stop at once.
+        /// </summary>
         public const ushort CUC_ABORT = 0x0400;
 
-        /// <summary>SCB command — software RESET.</summary>
-        public const ushort CMD_RESET = 0x0080;
+        /// <summary>
+        /// RESET: resets the chip, as the pin does.
+        /// </summary>
+        public const ushort SCB_RESET = 0x0080;
 
-        /// <summary>SCB command — Receive Unit Control mask.</summary>
+        /// <summary>
+        /// RUC: the command for the receive unit.
+        /// </summary>
         public const ushort RUC_MASK = 0x0070;
 
-        /// <summary>RUC — no operation.</summary>
+        /// <summary>
+        /// RUC 0: nothing.
+        /// </summary>
         public const ushort RUC_NOP = 0x0000;
 
-        /// <summary>RUC — start receiving.</summary>
+        /// <summary>
+        /// RUC 1: start at the offset in the SCB.
+        /// </summary>
         public const ushort RUC_START = 0x0010;
 
-        /// <summary>RUC — resume from suspend.</summary>
+        /// <summary>
+        /// RUC 2: go on.
+        /// </summary>
         public const ushort RUC_RESUME = 0x0020;
 
-        /// <summary>RUC — suspend after current frame.</summary>
+        /// <summary>
+        /// RUC 3: suspend when the one in hand is done.
+        /// </summary>
         public const ushort RUC_SUSPEND = 0x0030;
 
-        /// <summary>RUC — abort immediately.</summary>
+        /// <summary>
+        /// RUC 4: stop at once.
+        /// </summary>
         public const ushort RUC_ABORT = 0x0040;
 
-        // ── Command Block (CB) ──
+        // Command block (data sheet, figure 5 on page 1-9 and page 1-14 on)
 
-        /// <summary>CB offset: status word.</summary>
+        /// <summary>
+        /// STATUS of the command.
+        /// </summary>
         public const int CB_STATUS = 0;
 
-        /// <summary>CB offset: command word.</summary>
+        /// <summary>
+        /// COMMAND: EL, S, I and CMD.
+        /// </summary>
         public const int CB_COMMAND = 2;
 
-        /// <summary>CB offset: link to next CB (offset into SCB base).</summary>
-        public const int CB_LINK = 4;
+        /// <summary>
+        /// LINK OFFSET: the next command block.
+        /// </summary>
+        public const int CB_LINK_OFFSET = 4;
 
-        /// <summary>CB offset: command-specific data area.</summary>
-        public const int CB_DATA = 6;
+        /// <summary>
+        /// The parameter field, which is different for each command.
+        /// </summary>
+        public const int CB_PARAMETERS = 6;
 
-        /// <summary>CB status — command complete.</summary>
+        /// <summary>
+        /// C: the command is done.
+        /// </summary>
         public const ushort CB_C = 0x8000;
 
-        /// <summary>CB status — command busy (chip working).</summary>
+        /// <summary>
+        /// B: the chip is busy with the command.
+        /// </summary>
         public const ushort CB_B = 0x4000;
 
-        /// <summary>CB status — command completed OK.</summary>
+        /// <summary>
+        /// OK: done without an error.
+        /// </summary>
         public const ushort CB_OK = 0x2000;
 
-        /// <summary>CB status — command aborted.</summary>
+        /// <summary>
+        /// A: stopped by an abort command.
+        /// </summary>
         public const ushort CB_A = 0x1000;
 
-        /// <summary>CB command — end of list (last CB).</summary>
+        /// <summary>
+        /// EL: last command block of the list.
+        /// </summary>
         public const ushort CB_EL = 0x8000;
 
-        /// <summary>CB command — suspend after this CB.</summary>
+        /// <summary>
+        /// S: the command unit is suspended after this command.
+        /// </summary>
         public const ushort CB_S = 0x4000;
 
-        /// <summary>CB command — interrupt on completion.</summary>
+        /// <summary>
+        /// I: CX is set when this command is done.
+        /// </summary>
         public const ushort CB_I = 0x2000;
 
-        /// <summary>CB command mask — opcode bits.</summary>
+        /// <summary>
+        /// CMD: the number of the command.
+        /// </summary>
         public const ushort CB_CMD_MASK = 0x0007;
 
-        /// <summary>CB opcode — NOP.</summary>
+        /// <summary>
+        /// NOP: nothing.
+        /// </summary>
         public const ushort CMD_NOP = 0;
 
-        /// <summary>CB opcode — Individual Address Setup.</summary>
-        public const ushort CMD_SETUP_IA = 1;
+        /// <summary>
+        /// IA-SETUP: loads the individual address.
+        /// </summary>
+        public const ushort CMD_IA_SETUP = 1;
 
-        /// <summary>CB opcode — Configure.</summary>
+        /// <summary>
+        /// CONFIGURE: loads the operating values.
+        /// </summary>
         public const ushort CMD_CONFIGURE = 2;
 
-        /// <summary>CB opcode — Multicast Setup.</summary>
-        public const ushort CMD_SETUP_MC = 3;
+        /// <summary>
+        /// MC-SETUP: loads the multicast addresses.
+        /// </summary>
+        public const ushort CMD_MC_SETUP = 3;
 
-        /// <summary>CB opcode — Transmit.</summary>
+        /// <summary>
+        /// TRANSMIT: sends a frame.
+        /// </summary>
         public const ushort CMD_TRANSMIT = 4;
 
-        /// <summary>CB opcode — Time Domain Reflectometer.</summary>
+        /// <summary>
+        /// TDR: time domain reflectometer, a test of the cable.
+        /// </summary>
         public const ushort CMD_TDR = 5;
 
-        /// <summary>CB opcode — Dump internal state.</summary>
+        /// <summary>
+        /// DUMP: writes the inner registers to memory.
+        /// </summary>
         public const ushort CMD_DUMP = 6;
 
-        /// <summary>CB opcode — Diagnose (self-test).</summary>
+        /// <summary>
+        /// DIAGNOSE: the chip tests itself.
+        /// </summary>
         public const ushort CMD_DIAGNOSE = 7;
 
-        // ── Transmit Command Block (TCB) ──
+        // TRANSMIT command (data sheet, page 1-19)
 
-        /// <summary>TCB offset: TBD list pointer (offset into SCB base).</summary>
-        public const int TCB_TBD_OFFSET = 6;
+        /// <summary>
+        /// TBD OFFSET: the first transmit buffer descriptor.
+        /// </summary>
+        public const int TRANSMIT_TBD_OFFSET = 6;
 
-        /// <summary>TCB offset: destination MAC address (6 bytes).</summary>
-        public const int TCB_DEST_ADDR = 8;
+        /// <summary>
+        /// DESTINATION ADDRESS, six bytes.
+        /// </summary>
+        public const int TRANSMIT_DESTINATION_ADDRESS = 8;
 
-        /// <summary>TCB offset: Ethernet length/type field.</summary>
-        public const int TCB_LENGTH = 14;
+        /// <summary>
+        /// LENGTH FIELD.
+        /// </summary>
+        public const int TRANSMIT_LENGTH_FIELD = 14;
 
-        /// <summary>TCB status — underrun during transmit.</summary>
-        public const ushort TCB_UNDERRUN = 0x0100;
+        /// <summary>
+        /// S8 of the status: memory was too slow, the frame was cut off.
+        /// </summary>
+        public const ushort TRANSMIT_DMA_UNDERRUN = 0x0100;
 
-        // ── Transmit Buffer Descriptor (TBD) ──
+        // Transmit buffer descriptor, TBD (data sheet, page 1-20)
 
-        /// <summary>TBD offset: EOF flag plus size field.</summary>
-        public const int TBD_EOF_SIZE = 0;
+        /// <summary>
+        /// EOF and ACT-COUNT.
+        /// </summary>
+        public const int TBD_EOF_ACT_COUNT = 0;
 
-        /// <summary>TBD offset: next-TBD link (offset into SCB base).</summary>
-        public const int TBD_NEXT = 2;
+        /// <summary>
+        /// NEXT BD OFFSET: the next descriptor.
+        /// </summary>
+        public const int TBD_NEXT_BD_OFFSET = 2;
 
-        /// <summary>TBD offset: 24-bit buffer address.</summary>
-        public const int TBD_ADDRESS = 4;
+        /// <summary>
+        /// BUFFER ADDRESS, 24 bits.
+        /// </summary>
+        public const int TBD_BUFFER_ADDRESS = 4;
 
-        /// <summary>Size of one TBD entry in bytes.</summary>
-        public const int TBD_SIZE = 8;
-
-        /// <summary>TBD bit — end of frame.</summary>
+        /// <summary>
+        /// EOF: last buffer of the frame.
+        /// </summary>
         public const ushort TBD_EOF = 0x8000;
 
-        /// <summary>TBD mask — buffer size bits.</summary>
-        public const ushort TBD_SIZE_MASK = 0x3FFF;
+        /// <summary>
+        /// ACT-COUNT: the number of bytes in the buffer.
+        /// </summary>
+        public const ushort TBD_ACT_COUNT_MASK = 0x3FFF;
 
-        // ── Receive Frame Descriptor (RFD) ──
+        // Frame descriptor, FD (data sheet, page 1-26)
 
-        /// <summary>RFD offset: status word.</summary>
-        public const int RFD_STATUS = 0;
+        /// <summary>
+        /// STATUS of the frame.
+        /// </summary>
+        public const int FD_STATUS = 0;
 
-        /// <summary>RFD offset: flags word (EL, S).</summary>
-        public const int RFD_FLAGS = 2;
+        /// <summary>
+        /// COMMAND: EL and S.
+        /// </summary>
+        public const int FD_COMMAND = 2;
 
-        /// <summary>RFD offset: link to next RFD (offset into SCB base).</summary>
-        public const int RFD_LINK = 4;
+        /// <summary>
+        /// LINK OFFSET: the next frame descriptor.
+        /// </summary>
+        public const int FD_LINK_OFFSET = 4;
 
-        /// <summary>RFD offset: RBD list pointer.</summary>
-        public const int RFD_RBD_OFFSET = 6;
+        /// <summary>
+        /// RBD-OFFSET: the first receive buffer descriptor.
+        /// </summary>
+        public const int FD_RBD_OFFSET = 6;
 
-        /// <summary>Size of one RFD entry in bytes. 14 bytes of Ethernet header follow offset 6 when AL-LOC=0.</summary>
-        public const int RFD_SIZE = 24;
+        /// <summary>
+        /// C: the frame is complete.
+        /// </summary>
+        public const ushort FD_C = 0x8000;
 
-        /// <summary>RFD status — frame complete.</summary>
-        public const ushort RFD_C = 0x8000;
+        /// <summary>
+        /// B: the chip is busy with this descriptor.
+        /// </summary>
+        public const ushort FD_B = 0x4000;
 
-        /// <summary>RFD status — busy.</summary>
-        public const ushort RFD_B = 0x4000;
+        /// <summary>
+        /// OK: received without an error.
+        /// </summary>
+        public const ushort FD_OK = 0x2000;
 
-        /// <summary>RFD status — received OK.</summary>
-        public const ushort RFD_OK = 0x2000;
+        /// <summary>
+        /// EL: last descriptor of the list.
+        /// </summary>
+        public const ushort FD_EL = 0x8000;
 
-        /// <summary>RFD flag — end of list.</summary>
-        public const ushort RFD_EL = 0x8000;
+        /// <summary>
+        /// S: the receive unit is suspended after this frame.
+        /// </summary>
+        public const ushort FD_S = 0x4000;
 
-        /// <summary>RFD flag — suspend after this RFD.</summary>
-        public const ushort RFD_S = 0x4000;
+        // Receive buffer descriptor, RBD (data sheet, figure 23 on page 1-27)
 
-        // ── Receive Buffer Descriptor (RBD) ──
+        /// <summary>
+        /// STATUS: EOF, F and ACT COUNT.
+        /// </summary>
+        public const int RBD_STATUS = 0;
 
-        /// <summary>RBD offset: actual count + EOF/F flags.</summary>
-        public const int RBD_ACT_COUNT = 0;
+        /// <summary>
+        /// NEXT BD OFFSET: the next descriptor.
+        /// </summary>
+        public const int RBD_NEXT_BD_OFFSET = 2;
 
-        /// <summary>RBD offset: next-RBD link.</summary>
-        public const int RBD_NEXT = 2;
+        /// <summary>
+        /// BUFFER ADDRESS, 24 bits.
+        /// </summary>
+        public const int RBD_BUFFER_ADDRESS = 4;
 
-        /// <summary>RBD offset: 24-bit buffer address.</summary>
-        public const int RBD_ADDRESS = 4;
-
-        /// <summary>RBD offset: EL flag plus buffer size field.</summary>
+        /// <summary>
+        /// EL and SIZE.
+        /// </summary>
         public const int RBD_EL_SIZE = 8;
 
-        /// <summary>Size of one RBD entry in bytes.</summary>
-        public const int RBD_SIZE = 10;
-
-        /// <summary>RBD bit — end of frame.</summary>
+        /// <summary>
+        /// EOF: last buffer of the frame.
+        /// </summary>
         public const ushort RBD_EOF = 0x8000;
 
-        /// <summary>RBD bit — buffer filled.</summary>
+        /// <summary>
+        /// F: ACT COUNT is valid.
+        /// </summary>
         public const ushort RBD_F = 0x4000;
 
-        /// <summary>RBD mask — actual-count bits.</summary>
-        public const ushort RBD_ACT_MASK = 0x3FFF;
+        /// <summary>
+        /// ACT COUNT: the number of bytes in the buffer.
+        /// </summary>
+        public const ushort RBD_ACT_COUNT_MASK = 0x3FFF;
 
-        /// <summary>RBD bit — end of buffer list.</summary>
+        /// <summary>
+        /// EL: last descriptor of the list.
+        /// </summary>
         public const ushort RBD_EL = 0x8000;
 
-        /// <summary>RBD mask — buffer-size bits.</summary>
+        /// <summary>
+        /// SIZE: the number of bytes the buffer can hold.
+        /// </summary>
         public const ushort RBD_SIZE_MASK = 0x3FFF;
 
-        // ── Null offset sentinel ──
+        // Offsets
 
-        /// <summary>Sentinel value marking the end of a linked list (no next entry).</summary>
-        public const ushort OFFSET_NULL = 0xFFFF;
+        /// <summary>
+        /// RBD-OFFSET 0FFFFH: there is no descriptor (data sheet, page 1-26).
+        /// </summary>
+        public const ushort OFFSET_NONE = 0xFFFF;
     }
 }
