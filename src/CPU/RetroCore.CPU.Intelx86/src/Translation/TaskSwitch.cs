@@ -27,7 +27,7 @@ namespace RetroCore.CPU.Intelx86.Translation
     ///    TSS.
     /// </para>
     /// <para>
-    /// <b>The two TSS formats:</b> the 32-bit TSS of the 80386 (104 bytes, layout below) and the 16-bit TSS of the
+    /// The two TSS formats: the 32-bit TSS of the 80386 (104 bytes, layout below) and the 16-bit TSS of the
     /// 80286 (44 bytes; 80286 Programmer's Reference Manual, 1987, Figure 8-1) are both switched to and from, in
     /// any mix: the state of the task that is left goes into its own TSS in that TSS's format. What a 16-bit TSS
     /// does not hold is described at LoadStateFromTss16.
