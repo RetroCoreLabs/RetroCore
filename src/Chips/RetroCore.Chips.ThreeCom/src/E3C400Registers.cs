@@ -36,19 +36,19 @@ namespace RetroCore.Chips.ThreeCom
         /// <summary>
         /// TINTEN.
         /// </summary>
-        [Description("TINTEN: interrupt when the transmit buffer is free")]
+        [Description("TINTEN: interrupt while TBSW is 0: the transmit buffer is free")]
         TransmitInterruptEnable = 1 << 5,
 
         /// <summary>
         /// AINTEN.
         /// </summary>
-        [Description("AINTEN: interrupt when buffer A holds a packet")]
+        [Description("AINTEN: interrupt while ABSW is 0: buffer A holds a packet, or was not given to the board yet")]
         BufferAInterruptEnable = 1 << 6,
 
         /// <summary>
         /// BINTEN.
         /// </summary>
-        [Description("BINTEN: interrupt when buffer B holds a packet")]
+        [Description("BINTEN: interrupt while BBSW is 0: buffer B holds a packet, or was not given to the board yet")]
         BufferBInterruptEnable = 1 << 7,
 
         /// <summary>
