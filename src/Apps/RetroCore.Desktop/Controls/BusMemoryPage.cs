@@ -40,6 +40,7 @@ namespace RetroCore.Desktop.Controls
         private readonly EmulationEngine _engine;
         private readonly string _busId;
         private readonly BusToolRow _tools;
+        private readonly Button _clearPicture;
         private readonly WrapPanel _kinds;
         private readonly BusActivityHeatmapControl _heatmap;
         private readonly TextBlock _off;
@@ -128,10 +129,18 @@ namespace RetroCore.Desktop.Controls
             body.Children.Add(sideCard);
 
             Grid root = new Grid { RowDefinitions = new RowDefinitions("Auto,Auto,*"), RowSpacing = 8 };
-            Grid.SetRow(_kinds, 1);
+            // Only the picture starts afresh, e.g. just before the thing to look at; what was recorded stays.
+            _clearPicture = new Button { Content = "Clear picture", MinWidth = 0, VerticalAlignment = VerticalAlignment.Top };
+            ToolTip.SetTip(_clearPicture, "Make every square black and count from zero. What was recorded stays");
+            _clearPicture.Click += (_, _) => ClearPicture();
+            Grid kindsRow = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), ColumnSpacing = 8 };
+            Grid.SetColumn(_clearPicture, 1);
+            kindsRow.Children.Add(_kinds);
+            kindsRow.Children.Add(_clearPicture);
+            Grid.SetRow(kindsRow, 1);
             Grid.SetRow(body, 2);
             root.Children.Add(_tools);
-            root.Children.Add(_kinds);
+            root.Children.Add(kindsRow);
             root.Children.Add(body);
             Content = root;
         }
@@ -164,6 +173,15 @@ namespace RetroCore.Desktop.Controls
         {
             _kindMask = on ? _kindMask | (int)kind : _kindMask & ~(int)kind;
             _heatmap.SetMap(_map, _kindMask);
+        }
+
+        /// <summary>Empties the picture, its counts and the list beside it. What was recorded stays.</summary>
+        public void ClearPicture()
+        {
+            _map?.Clear();
+            _recentRows.Clear();
+            _heatmap.Repaint();
+            _window.RefreshNow();
         }
 
         /// <summary>Gives the words for a piece of the memory: where it is, and how often it was used and how.</summary>
@@ -242,6 +260,7 @@ namespace RetroCore.Desktop.Controls
             _off.IsVisible = _map == null;
             _heatmap.IsVisible = _map != null;
             _kinds.IsVisible = _map != null;
+            _clearPicture.IsVisible = _map != null;
             if (_map == null || _source == null)
             {
                 _totals.Text = string.Empty;

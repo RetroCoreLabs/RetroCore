@@ -142,6 +142,27 @@ namespace RetroCore.Desktop.Tests.Avalonia
             Assert.That(_memory.Recorder.Count, Is.EqualTo(4));
         }
 
+        /// <summary>"Clear picture" makes the squares black and counts from zero; the recording stays.</summary>
+        [AvaloniaTest]
+        public void ClearPicture_KeepsWhatWasRecorded()
+        {
+            _memory.SetTracing(true);
+            Open();
+            _window.SelectBus("memory");
+            BusMemoryPage page = (BusMemoryPage)_window.Page!;
+            _bus.ReadMemory(0x1234);
+            BusWindowParts.Refresh(_window);
+            int cell = page.Map!.CellOf(0x1234);
+            Assert.That(page.Heatmap.PixelOfCell(cell), Is.Not.EqualTo(0xFF000000u));
+            BusWindowParts.Click(_window, "Clear picture");
+            BusWindowParts.Refresh(_window);
+            Assert.That(page.Heatmap.PixelOfCell(cell), Is.EqualTo(0xFF000000u));
+            Assert.That(page.TotalsText, Does.StartWith("0 accesses"));
+            Assert.That(page.RecentTexts, Is.Empty);
+            Assert.That(_memory.Recorder.Count, Is.EqualTo(1));
+            Assert.That(_commands, Is.Empty);
+        }
+
         /// <summary>Frozen, the picture and the list of the memory stand still, and nothing old comes in afterwards.</summary>
         [AvaloniaTest]
         public void TheMemory_StandsStill_WhenFrozen()
