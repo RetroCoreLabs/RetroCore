@@ -22,8 +22,8 @@ The video card's character ROM is kept as two byte tables in `src/Video/IbmFonts
 loaded. (The VGA card holds no font of its own: its glyphs are the ones the VGA BIOS loads.)
 
 - **MDA 8 x 14 font** (`Mda8x14Font`, 3,584 bytes): the code comment names `FONTS/PC-IBM/MDA9.F14`
-  in <https://github.com/viler-int10h/vga-text-mode-fonts> and calls it public domain. The bytes
-  were not compared with that file again.
+  in <https://github.com/viler-int10h/vga-text-mode-fonts>. The letter shapes are IBM's, and that
+  repository has no licence file.
 - **CGA 8 x 8 font** (`Cga8x8Font`, 2,048 bytes; the VGA card also copies it into its font memory at
   start-up on the 286): **source not recorded** (checked the comments in `IbmFonts.cs`, this README,
   `src/docs`, and the git history, which starts with commit `2f2707b71`, 2026-06-24).

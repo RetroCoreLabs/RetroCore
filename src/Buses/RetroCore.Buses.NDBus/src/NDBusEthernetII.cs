@@ -40,16 +40,12 @@ Software: Ronald Gordon Jones
 // Reference implementation (C# ethernet card driver)
 // https://github.com/livingcomputermuseum/Darkstar/blob/master/D/Ethernet/HostEthernet.cs
 // https://github.com/chmorgan/sharppcap
-// https://github.com/86Box/86Box/blob/master/src/network/net_pcnet.c
 
 // SIMH
 // VAX_XS.c https://github.com/simh/simh/blob/master/VAX/vax_xs.c
 
 
-// QEMU
-// https://www.qemu.org/docs/master/system/target-sparc.html
-// https://gitlab.com/qemu-project/qemu/-/tree/master
-// https://gitlab.com/qemu-project/qemu/-/blob/master/hw/net/lance.c
+// NCR documents
 // * http://www.ibiblio.org/pub/historic-linux/early-ports/Sparc/NCR/NCR89C100.txt
 // * http://www.ibiblio.org/pub/historic-linux/early-ports/Sparc/NCR/NCR92C990.txt
 
@@ -2615,46 +2611,5 @@ Timer exceed seriously the expected count limits.
   27. Refresh-test from MC68000      - End of test -
   28. Read modify write MC68000      - End of test -
   33. DMA/MEM-test (5-15 min.)    
-
-
-
-
- ---
-  Continue debugging the Ethernet II controller test program (pioc-ether-b01.test) in RetroCore. Read the memory file at
-   project_ethernet_debug.md for full context.
-
-  Current state: Tests 1-5, 7-8 pass. Tests 6, 11, 12 fail. All three are integration issues in
-  RetroCore/Emulated.HW/ND/CPU/NDBUS/NDBusEthernetII.cs — the wiring between ND-100, 68000 firmware,
-  MFP, and SCIP. The MFP chip itself is verified correct (11 unit tests pass).
-
-  Key files:
-  - RetroCore Ethernet II: RetroCore/Emulated.HW/ND/CPU/NDBUS/NDBusEthernetII.cs
-  - RetroCore MFP: RetroCore/Emulated.HW/Motorola/MFP/MC68901/MC68901MFP.cs
-  - MFP unit tests: RetroCore/Emulated.Tests.Chips/MC68901MFPTests.cs
-  - MAME MFP reference: mame/src/devices/machine/mc68901.cpp
-  - 68000 firmware in Ghidra: pioc-ether-68k-code.bin (fully analyzed, 70 functions named)
-  - Analysis doc: NDGen/docs/pioc-ethernet-test-analysis.md
-  - Stack analysis: RetroCore/docs/stack-instructions-analysis.md
-
-  Three failing tests to fix:
-
-  1. Test 6 "Int. contr. sw. int." — The ND-100 sends commands to the 68000 to test software interrupts on MFP SCIP
-  channels 0-7. The 68000 should write patterns, get MFP interrupts, handle them in ISR, write EOI to AM9519 area
-  (0xEF0000), which triggers SCIP to ND-100. Failing on levels 3.0-3.3, 3.6, 3.7, 3.14, 3.15. Also has a result mailbox
-  protocol issue — 68000 sends stat_code=6 then stat_code=1 back-to-back, ND-100 misses the second.
-  2. Test 11 "OPCOM int." — ND-100 writes control register bit 3 (Start OPCOM). This should trigger MFP GPIO I6 (rising
-  edge on ND_INT) → MFP vector 116 interrupt → 68000 handles it → signals back via SCIP. Error: "Pioc did not receive
-  opcom interrupt."
-  3. Test 12 "System Timing Contr. check" — Tests the AM9513-like timer at 0xEF0100. Timer C should generate interrupts
-  that the 68000 handles and reports to ND-100 via SCIP. We disabled automatic Timer C → SCIP triggering because it
-  flooded 1M+ INT12 interrupts. Need a different approach — probably the 68000 firmware ISR should write SCIP explicitly
-   after handling the timer interrupt, but it may not be doing so in the emulator.
-
-  Approach: For each test, trace the exact signal path using the 68000 firmware disassembly in Ghidra, the RetroCore
-  source, and log output. The MAME mc68901.cpp is the reference implementation for MFP behavior. Add unit tests for any
-  bugs found.
-
-  ---
-
  
  */

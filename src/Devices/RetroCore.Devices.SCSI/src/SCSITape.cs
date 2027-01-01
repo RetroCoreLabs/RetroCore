@@ -136,6 +136,11 @@ namespace RetroCore.Devices.SCSI
         }
 
         /// <summary>
+        /// The tape in the drive. It holds its file open until it is disposed.
+        /// </summary>
+        internal tape_file LoadedTape => m_image.get_file();
+
+        /// <summary>
         /// Try to load tape from StorageManager mount path.
         /// Called automatically when the device detects a mounted path via DeviceInfoCallback.
         /// </summary>

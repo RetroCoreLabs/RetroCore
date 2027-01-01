@@ -185,7 +185,18 @@ namespace RetroCore.Machines.Sun3.Tests
             machine.Screens.CgFour!.Tick();
             Assert.That(machine.InterruptRegister.LastIplDriven, Is.EqualTo(Sun3InterruptRegister.IplVideo));
             machine.Screens.BuiltIn.Tick();
-            machine.Screens.BuiltIn.Reset();
+            bus.WritePhysical(0xFF30_0003u, Sun3Machine.SpaceObmem, 0x26);
+            Assert.That(machine.InterruptRegister.LastIplDriven, Is.EqualTo(Sun3InterruptRegister.IplVideo), "the built-in screen still asks");
+
+            // That one ends when EN.INT4 is turned off (Architecture Manual 2.0, interrupt register).
+            machine.InterruptRegister.WriteByte(Sun3InterruptRegister.OBIO_BASE, Sun3InterruptRegister.IREG_INTS_ENAB);
+            machine.InterruptRegister.WriteByte(Sun3InterruptRegister.OBIO_BASE, Sun3InterruptRegister.IREG_INTS_ENAB | Sun3InterruptRegister.IREG_VIDEO_ENAB);
+            Assert.That(machine.InterruptRegister.LastIplDriven, Is.EqualTo(0));
+
+            machine.Screens.CgFour!.Tick();
+            Assert.That(machine.InterruptRegister.LastIplDriven, Is.EqualTo(Sun3InterruptRegister.IplVideo));
+            machine.InterruptRegister.WriteByte(Sun3InterruptRegister.OBIO_BASE, Sun3InterruptRegister.IREG_INTS_ENAB);
+            machine.InterruptRegister.WriteByte(Sun3InterruptRegister.OBIO_BASE, Sun3InterruptRegister.IREG_INTS_ENAB | Sun3InterruptRegister.IREG_VIDEO_ENAB);
             Assert.That(machine.InterruptRegister.LastIplDriven, Is.EqualTo(Sun3InterruptRegister.IplVideo), "the card still asks");
             bus.WritePhysical(0xFF30_0003u, Sun3Machine.SpaceObmem, 0x26);
             Assert.That(machine.InterruptRegister.LastIplDriven, Is.EqualTo(0));

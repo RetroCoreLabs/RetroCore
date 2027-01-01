@@ -26,4 +26,9 @@ BASIC is ready at once: `OK`.
 | BREAK | Esc |
 | ALT, CTRL, F1, F2 (Color Computer 3) | left Alt, Ctrl, F1, F2 |
 
-BASIC takes capital letters. A game pad is the joystick; "Key joystick" in the toolbar makes one of the keyboard.
+BASIC takes capital letters.
+<!--only: coco2-->
+BASIC shows a small letter as a capital with the colours turned round. To see small letters, type
+`POKE 359,57: POKE 65314,PEEK(65314) OR 16`; then `PRINT CHR$(97)` shows an `a`.
+<!--end-->
+A game pad is the joystick; "Key joystick" in the toolbar makes one of the keyboard.

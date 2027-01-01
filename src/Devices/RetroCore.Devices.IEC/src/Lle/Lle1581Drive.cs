@@ -281,7 +281,7 @@ namespace RetroCore.Devices.IEC.Lle
                 Array.Copy(romImage!, _rom, RomSize);
             }
 
-            _cia = new MOS6526("1581-CIA");
+            _cia = new MOS8520("1581-CIA");
             _cia.SetAddressRange(CiaBase, CiaEnd);
 
             _fdc = new WD17XXFDC((ushort)FdcBase, 4, "1581-WD1772", ChipType.WD1772);

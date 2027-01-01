@@ -22,18 +22,17 @@ namespace RetroCore.Machines.C128.Tests
     /// the full list of what is still missing.
     /// </summary>
     /// <remarks>
-    /// CPU-select polarity is cross-checked against VICE <c>src/c128/c128mmu.c</c>:
-    /// the $D505 store handler runs <c>mmu_switch_cpu(value &amp; 1)</c> and the read-back
-    /// decode prints <c>(mmu[5] &amp; 1) ? "8502" : "Z80"</c> — so bit 0 SET selects the
-    /// 8502 and bit 0 CLEAR selects the Z80. The Z80's low-memory view (its 4 KB BIOS at
-    /// $0000-$0FFF) is cross-checked against VICE <c>src/c128/z80mem.c</c>.
+    /// CPU-select polarity: bit 0 of the mode configuration register $D505 SET selects the
+    /// 8502 and bit 0 CLEAR selects the Z80 (C128 Programmer's Reference Guide, page 465).
+    /// The same page gives the Z80's low-memory view: its references to $0000-$0FFF go to
+    /// its 4 KB BIOS.
     ///
     /// STILL REQUIRED FOR A REAL CP/M BOOT (deferred / in-flight, NOT done):
     ///  - a CP/M Plus (CP/M 3.0) C128 system disk image (CPM+.SYS / the boot sectors),
     ///  - a 1571 disk drive emulated in BURST mode on the IEC bus (the C128's fast
     ///    serial transfer CP/M relies on),
-    ///  - the Z80 I/O-port map (the Z80 in()/out() decode that VICE routes through
-    ///    z80_c128_mmu_read/store and the $D000-$DFFF I/O window),
+    ///  - the Z80 I/O-port map (the Z80 in()/out() decode, with the MMU registers
+    ///    and the $D000-$DFFF I/O window),
     ///  - the full 8502 KERNAL ↔ Z80 CP/M hand-off protocol (the KERNAL clearing $D505
     ///    bit 0 after loading the CP/M boot sector, the BIOS warm-boot vectors).
     /// </remarks>
@@ -68,13 +67,13 @@ namespace RetroCore.Machines.C128.Tests
         {
             C128Machine c128 = NewMachine();
 
-            // Bit 0 CLEAR → Z80 active (VICE: mmu_switch_cpu(0) selects the Z80).
+            // Bit 0 CLEAR → Z80 active (C128 Programmer's Reference Guide, page 465).
             c128.Poke(0xD505, 0x00);
             Assert.That(c128.IsZ80Active, Is.True, "$D505 bit 0 clear should select the Z80");
             Assert.That(c128.ActiveCpu, Is.SameAs(c128.Z80), "ActiveCpu should be the Z80");
             Assert.That(c128.ActiveCpu, Is.InstanceOf<CpuZ80>());
 
-            // Bit 0 SET → 8502 active again (VICE: (mmu[5] & 1) ? "8502" : "Z80").
+            // Bit 0 SET → 8502 active again (same page).
             c128.Poke(0xD505, 0x01);
             Assert.That(c128.IsZ80Active, Is.False, "$D505 bit 0 set should select the 8502");
             Assert.That(c128.ActiveCpu, Is.SameAs(c128.Cpu), "ActiveCpu should be the 8502");

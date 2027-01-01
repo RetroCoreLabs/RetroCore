@@ -4,27 +4,31 @@ Motorola peripheral chip family. Currently ships: MC6821 PIA (Peripheral Interfa
 
 ## ROM data
 
-The MC6847 video chip has a character ROM inside it. This package keeps the characters as a table
-in the source (`src/Video/MC6847/Font.cs`); it loads no file. The checksums are of the arrays.
+The MC6847 video chip has a character ROM inside it. This package draws those characters in the
+source (`src/Video/MC6847/Font.cs`), where they can be seen as pictures; it loads no file.
 `MC6847VDG.ReadTextScreen()` reads the 32 x 16 alphanumeric screen back as text, in the order of
-that font (semigraphics as `?`), for `machine.screen.text`.
+those characters (semigraphics as `?`), for `machine.screen.text`.
 
-| Table | Size | MD5 | SHA-1 |
-|---|---|---|---|
-| `font_6847` (the 64 characters) | 768 | `9c5c26563c82a4a59ad448c762af465d` | `9819104e286bfbf4b3cf597ff033267c987499c6` |
-| `semi_graph_4` (block graphics, 2 x 2) | 192 | `ac6e4db05b8685b8f6b0e075bf556936` | `f475b99de3a7add8969c8d06f6a68b8a4d68b636` |
-| `semi_graph_6` (block graphics, 2 x 3) | 768 | `2d22e03357b77b9c8d16bea71550845a` | `0dda1021544430a69f8861d34c6a83ed5e7fdae0` |
+| Chip | Characters | Where the dots were read |
+|---|---|---|
+| MC6847 | 64 | A photograph of the chip: [MC6847 Base Layer](https://commons.wikimedia.org/wiki/File:MC6847_Base_Layer.jpg) by Sean Riddle, CC BY 3.0. The data sheet (Motorola, 1984) shows the dots of the letter B only |
+| MC6847T1 | 96, with small letters | Figure 24, "Character ROM pattern", of the MC6847T1 data sheet (Motorola, ADI-1048, 1985) |
 
-**Where it came from:** drawn for this package from two Motorola data sheets; no ROM was read.
+The semigraphic blocks are calculated from figure 21 of the MC6847 data sheet.
 
-- *MC6847/MC6847Y MOS Video Display Generator* (1984): the size of the characters (5 x 7 dots), their
-  place in the cell of 8 x 12 dots (page 18), their order (Figure 20) and the block graphics (Table 3
-  and Figure 21). That sheet prints the characters as plain type and draws the dots of one example only.
-- *MC6847T1 MOS Video Display Generator*, Figure 24 "Character ROM pattern" (page 23): the dots.
+## MC6847 and MC6847T1
 
-So the shapes are those of the later MC6847T1; a character of the first MC6847 may have looked a little
-different. The comma and the semicolon reach below the seven rows on the MC6847T1; the MC6847 has no
-room there, so here they stand two rows higher. The tables are under this package's MIT licence.
+`MC6847VDG` is either chip: `new MC6847VDG(part: VdgPart.MC6847T1)`, or the property `Part`. The MC6847
+is the default. The MC6847T1 differs in the text modes only:
+
+| Pin | MC6847 | MC6847T1 |
+|---|---|---|
+| GM0 | joined to INT/EXT: semigraphics 6 instead of 4 | small letters for codes 00 to 1F |
+| GM1 | nothing | every character inverse |
+| GM2 | nothing | border green or orange instead of black, with GM1 low |
+
+Its characters stand two lines higher in their cell, and it has no semigraphics 6. `BorderColor` gives
+the colour of the border; the border is not part of the picture.
 
 See the [API reference](https://retrocorelabs.github.io/RetroCore/api/RetroCore.Chips.Motorola.html) for the full surface area exposed by this NuGet package.
 

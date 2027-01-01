@@ -10,30 +10,27 @@ using RetroCore.Abstractions.Chips;
 namespace RetroCore.Chips.MOS.Video.VICII
 {
     /// <summary>
-    /// The PAL-B VIC-II (MOS 6569, and the 8565 with <see cref="Vic2Base.IsLaterChip"/> set): 63 cycles per line, 312 raster
-    /// lines, ≈50.12 Hz. Used by the PAL Commodore 64 and the 40-column path of
-    /// the PAL Commodore 128.
+    /// The PAL VIC-II: 312 lines of 63 clocks ([B] 3.4). With <see cref="Vic2Base.IsLaterChip"/> it is an 8565, or an
+    /// 8566 without its two extra registers.
     /// </summary>
-    /// <remarks>
-    /// The PAL/NTSC engine is shared in <see cref="Vic2Base"/>; this class only
-    /// pins the timing to <see cref="VicTiming.Pal"/>. The chip is clocked at the
-    /// PAL φ0 dot-clock of 985248 Hz (one <see cref="Vic2Base.Tick"/> per cycle).
-    /// </remarks>
     [Chip(985248,
         Name = "MOS 6569 VIC-II",
-        Description = "Video Interface Chip II (VIC-II) — PAL-B, 320x200, 8 sprites, raster IRQ",
+        Description = "Video Interface Chip (VIC-II), PAL: 40 x 25 characters, 320 x 200 dots, 8 sprites",
         Manufacturer = "MOS Technology",
         PartNumber = "MOS6569",
-        Year = 1982)]
+        Year = 1983)]
     [ChipRegisterMap(typeof(VReg))]
     public sealed class MOS6569 : Vic2Base
     {
         /// <summary>
-        /// Construct a PAL VIC-II mapped at <paramref name="startAddress"/>
-        /// (typically <c>$D000</c> on the C64).
+        /// Makes the chip.
         /// </summary>
-        /// <param name="startAddress">Base address of the register block.</param>
-        /// <param name="name">Diagnostic name.</param>
+        /// <param name="startAddress">
+        /// Address of the first register, $D000 on the C64.
+        /// </param>
+        /// <param name="name">
+        /// The name shown to the user.
+        /// </param>
         public MOS6569(uint startAddress = 0xD000, string name = "MOS6569")
             : base(startAddress, VicTiming.Pal(), name)
         {

@@ -64,7 +64,7 @@ namespace RetroCore.CPU.ND500
             // correct siblings Scotr/Smvtr/Smvtu (operands[2].effective_address).
             uint tableAddress = GetDescriptorAddress(fi.Operands[2]);
 
-            var sourceDesc = StringDescriptor.LoadFromMemory(cpu, sourceDescAddress);
+            var sourceDesc = LoadStringDescriptor(sourceDescAddress, fi.Operands[0]);
 
             uint srcIndex = regs.I1;
 
@@ -78,7 +78,7 @@ namespace RetroCore.CPU.ND500
             while (srcIndex < sourceDesc.ElementCount)
             {
                 byte element = (byte)(ReadElementValue(sourceDesc, srcIndex, fi.DataType) & 0xFF);
-                byte translated = (byte)(ReadMemory(tableAddress + element, 1) & 0xFF);
+                byte translated = (byte)ReadDataOf(fi.Operands[2], tableAddress + element, 1);
 
                 // ABORT on a page fault during the element or table read: store nothing, so I1
                 // and the status flags stay as they were for the restart after the page-in.

@@ -6,9 +6,9 @@ topology, the keyboard, and the emulation run loop. All diagrams are
 [Mermaid](https://mermaid.js.org/).
 
 > **Reference:** the SHEILA layout follows the documented BBC hardware
-> (<https://tobylobster.github.io/mos/mos/S-s3.html>); the WD1770 floppy and the
-> keyboard model are clean ports cross-checked against **b-em** (`wd1770.c`,
-> `sysvia.c`, `keyboard.c`).
+> (<https://tobylobster.github.io/mos/mos/S-s3.html>); the WD1770 floppy follows
+> Western Digital's data sheet, and the keyboard follows the *Advanced User Guide*
+> (chapter 23) and the *Advanced Reference Manual* for the Master (pages 37-40).
 
 ---
 
@@ -140,8 +140,8 @@ graph TD
 when it services the interrupt. If a second source (e.g. a held keyboard CA2)
 asserts while another (vsync) is already pending, it would be dropped the moment
 the first is serviced. The run loop re-asserts the merged level each instruction
-so the IRQ behaves level-sensitively (b-em does the same with its global
-`interrupt` variable polled by the CPU).
+so the IRQ behaves level-sensitively, as the pin does (MCS6500 Hardware Manual,
+section 1.4.1.2.10).
 
 ---
 
@@ -177,7 +177,7 @@ Key points of the model:
   (a byte-wide row read can't represent columns 8-9 — they would read as a stuck
   phantom key).
 - Typed characters run through the matrix's queued-key state machine, advanced
-  **once per 50 Hz frame** (b-em `key_check` cadence); the OS's interrupt scan
+  **once per 50 Hz frame** (a rate chosen for the emulator); the OS's interrupt scan
   only PEEKs, so it can't burn that queue.
 
 ---

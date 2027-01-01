@@ -389,20 +389,21 @@ namespace RetroCore.Chips.WesternDigital.Tests
 
         /// <summary>
         /// By default (single-drive boards: Dragon / CoCo / BBC) a RESTORE with NO disk
-        /// inserted returns SEEK_ERROR — the long-standing behaviour those machines rely
-        /// on. This guards that the Atari ST opt-in below does NOT change the default.
+        /// inserted never reaches track 0. It reports SEEK_ERROR when the command has its V
+        /// flag set (WD1770/1772 data sheet, page 50). This guards that the Atari ST opt-in
+        /// below does NOT change the default.
         /// </summary>
-        [Test]
-        public void EmptyDrive_Default_RestoreReturnsSeekError()
+        [TestCase(0x0C, 0x10)]              // Restore with verify
+        [TestCase(0x08, 0x00)]              // Restore without
+        public void EmptyDrive_Default_RestoreReturnsSeekErrorWhenVerifying(byte command, int seekError)
         {
             WD17XXFDC fdc = new WD17XXFDC(startPort: 0, length: 4, name: "WD1772", chip: ChipType.WD1772);
             // No floppy inserted, AllowEmptyDrivePresent left at its default (false).
-            fdc.Write(0, 0x08);             // Restore
+            fdc.Write(0, command);
             byte status = fdc.Read(0);
-            Assert.That((status & 0x10), Is.EqualTo(0x10),
-                "empty drive on a media-required board must report SEEK_ERROR (bit 4)");
+            Assert.That(status & 0x10, Is.EqualTo(seekError), "SEEK_ERROR (bit 4)");
             Assert.That((status & 0x04), Is.EqualTo(0x00),
-                "TRACK_00 (bit 2) must be CLEAR when the restore seek-errors");
+                "TRACK_00 (bit 2) must be CLEAR when the restore never reaches track 0");
         }
 
         // ── Read Address / Read Track (Type III) ────────────────────────────
@@ -465,7 +466,7 @@ namespace RetroCore.Chips.WesternDigital.Tests
                 if (n < track.Length) track[n++] = b;
             }
 
-            Assert.That(n, Is.EqualTo(6268), "the raw track must be the standard DD length");
+            Assert.That(n, Is.EqualTo(6250), "250000 bits a second at 300 turns a minute");
 
             // Find an IDAM (3x 0xA1 + 0xFE) and the following DAM (3x 0xA1 + 0xFB); the data
             // field's byte 2 (track tag) must be the track we seeked to (1), not 0.

@@ -238,10 +238,12 @@ namespace RetroCore.Buses.ATA
         /// <remarks>
         /// <para>
         /// A channel that carries only a master must still answer when the host selects the
-        /// absent slave, and the answer is 00h in every task-file register. See ATA/ATAPI-4
-        /// §9.16 (a device 0 that is the only device on the channel responds for device 1
-        /// with all bits cleared). Only the 16-bit data port floats to all-ones, because
-        /// nothing drives the data bus.
+        /// absent slave. ATA/ATAPI-4 (T13/1153D revision 18) section 9.16.1 says how device 0
+        /// does that: a read of the Status or Alternate Status register returns 00h, and a read
+        /// of any other command-block register completes as if device 0 was selected. This model
+        /// returns 00h for every task-file register, which is the standard's answer for the two
+        /// status registers only. The 16-bit data port floats to all-ones, because nothing drives
+        /// the data bus.
         /// </para>
         /// <para>
         /// Returning 0xFF here is not harmless: 0xFF has BSY set. The LGPL Bochs rombios
@@ -253,11 +255,6 @@ namespace RetroCore.Buses.ATA
         /// failed without a single command reaching the drive, and the BIOS reported
         /// "int13_harddisk: function 02, error 01" then "No bootable device" — with a
         /// perfectly good disk attached (measured on pcat486, 2026-09-06).
-        /// </para>
-        /// <para>
-        /// Cross-checked against dosbox-x <c>src/hardware/ide.cpp ide_baseio_r</c>, which
-        /// returns 0x00 for ports 0x1F1-0x1F7 when the selected device is null and
-        /// all-ones only for the data port at 0x1F0.
         /// </para>
         /// </remarks>
         public const byte AbsentDeviceRegisterValue = 0x00;

@@ -73,7 +73,6 @@ namespace RetroCore.Chips.Sun.Tests
         {
             byte hi = _obie.Read(OBIE_ADDR);
             _obie.Write(OBIE_ADDR, (byte)(hi | CA_HI)); // set CA
-            // CA auto-clears in our implementation, but pulse anyway.
             hi = _obie.Read(OBIE_ADDR);
             _obie.Write(OBIE_ADDR, (byte)(hi & ~CA_HI)); // clear CA
         }
@@ -81,7 +80,7 @@ namespace RetroCore.Chips.Sun.Tests
         void SetupSCPISCPSCB(uint iscpAddr, uint scbBase, ushort scbOffset)
         {
             uint scpAddr = R.SCP_ADDRESS & 0xFFFFF;
-            DmaWrite(scpAddr + R.SCP_SYSBUS, 0x0000); // 82586 mode
+            DmaWrite(scpAddr + R.SCP_SYSBUS, 0x0000); // a bus of 16 bits
             Write24(scpAddr + R.SCP_ISCP_ADDRESS, iscpAddr);
 
             DmaWrite(iscpAddr + R.ISCP_BUSY, 0x0001);
@@ -125,13 +124,12 @@ namespace RetroCore.Chips.Sun.Tests
         }
 
         [Test]
-        public void Ctor_InitialCsrHasOnlyNoloopSet()
+        public void Ctor_InitialCsrIsZero()
         {
-            // After construction, CSR = NOLOOP only. NORESET is clear → chip is held in reset.
+            // Sun-2 Architecture Manual 6.13: the register is cleared on all resets, so the chip is held in reset.
             byte hi = _obie.Read(OBIE_ADDR);
             byte lo = _obie.Read(OBIE_ADDR + 1);
-            Assert.That(hi & NOLOOP_HI, Is.EqualTo(NOLOOP_HI), "NOLOOP must be set");
-            Assert.That(hi & NORESET_HI, Is.EqualTo(0), "NORESET must be clear after ctor (chip held in reset)");
+            Assert.That(hi, Is.EqualTo(0));
             Assert.That(lo, Is.EqualTo(0));
         }
 
@@ -159,14 +157,14 @@ namespace RetroCore.Chips.Sun.Tests
         }
 
         [Test]
-        public void Csr_CaBit_AutoClears()
+        public void Csr_CaBit_StaysUntilTheProgramClearsIt()
         {
-            // Bring chip out of reset (NORESET=1) so SignalCA does work.
+            // Sun-3 Architecture Manual 5.14: CA is a read and write bit.
             _obie.Write(OBIE_ADDR, NORESET_HI | NOLOOP_HI);
-            // Now set CA. SunOBIE pulses the chip and auto-clears CA.
             _obie.Write(OBIE_ADDR, NORESET_HI | NOLOOP_HI | CA_HI);
-            byte hi = _obie.Read(OBIE_ADDR);
-            Assert.That(hi & CA_HI, Is.EqualTo(0), "CA must auto-clear after the pulse");
+            Assert.That(_obie.Read(OBIE_ADDR) & CA_HI, Is.EqualTo(CA_HI));
+            _obie.Write(OBIE_ADDR, NORESET_HI | NOLOOP_HI);
+            Assert.That(_obie.Read(OBIE_ADDR) & CA_HI, Is.EqualTo(0));
         }
 
         [Test]
@@ -199,14 +197,14 @@ namespace RetroCore.Chips.Sun.Tests
         }
 
         [Test]
-        public void Reset_RestoresCsrToNoloopOnly()
+        public void Reset_ClearsCsr()
         {
             // Set various bits then reset the board.
             _obie.Write(OBIE_ADDR, NORESET_HI | NOLOOP_HI | IE_HI);
             _obie.Reset();
             byte hi = _obie.Read(OBIE_ADDR);
             byte lo = _obie.Read(OBIE_ADDR + 1);
-            Assert.That(hi, Is.EqualTo(NOLOOP_HI), "After Reset, only NOLOOP is set");
+            Assert.That(hi, Is.EqualTo(0));
             Assert.That(lo, Is.EqualTo(0));
         }
 
@@ -233,8 +231,8 @@ namespace RetroCore.Chips.Sun.Tests
                 "PROM expects ISCP BUSY cleared after init CA");
 
             ushort scbStatus = DmaRead(scbBase + R.SCB_STATUS);
-            Assert.That(scbStatus & R.STAT_CX, Is.Not.Zero, "CX set after init");
-            Assert.That(scbStatus & R.STAT_CNA, Is.Not.Zero, "CNA set after init");
+            Assert.That(scbStatus & R.SCB_CX, Is.Not.Zero, "CX set after init");
+            Assert.That(scbStatus & R.SCB_CNA, Is.Not.Zero, "CNA set after init");
         }
 
         [Test]
@@ -253,12 +251,12 @@ namespace RetroCore.Chips.Sun.Tests
 
             ushort cbOffset = (ushort)((cbAddr - scbBase) & 0xFFFF);
             DmaWrite(cbAddr + R.CB_STATUS, 0);
-            DmaWrite(cbAddr + R.CB_COMMAND, R.CB_EL | R.CB_I | R.CMD_SETUP_IA);
-            DmaWrite(cbAddr + R.CB_LINK, R.OFFSET_NULL);
+            DmaWrite(cbAddr + R.CB_COMMAND, R.CB_EL | R.CB_I | R.CMD_IA_SETUP);
+            DmaWrite(cbAddr + R.CB_LINK_OFFSET, R.OFFSET_NONE);
             // MAC 08:00:20:01:02:03 in LE words
-            DmaWrite(cbAddr + R.CB_DATA + 0, 0x0008);
-            DmaWrite(cbAddr + R.CB_DATA + 2, 0x0120);
-            DmaWrite(cbAddr + R.CB_DATA + 4, 0x0302);
+            DmaWrite(cbAddr + R.CB_PARAMETERS + 0, 0x0008);
+            DmaWrite(cbAddr + R.CB_PARAMETERS + 2, 0x0120);
+            DmaWrite(cbAddr + R.CB_PARAMETERS + 4, 0x0302);
 
             DmaWrite(scbBase + R.SCB_CBL_OFFSET, cbOffset);
             DmaWrite(scbBase + R.SCB_COMMAND, R.CUC_START);
@@ -287,10 +285,10 @@ namespace RetroCore.Chips.Sun.Tests
             _obie.Write(OBIE_ADDR, NORESET_HI | NOLOOP_HI);
             PulseCA();
 
-            Assert.That(DmaRead(scbBase + R.SCB_ERRORS_CRC), Is.EqualTo(0));
-            Assert.That(DmaRead(scbBase + R.SCB_ERRORS_ALIGN), Is.EqualTo(0));
-            Assert.That(DmaRead(scbBase + R.SCB_ERRORS_RESOURCE), Is.EqualTo(0));
-            Assert.That(DmaRead(scbBase + R.SCB_ERRORS_OVERRUN), Is.EqualTo(0));
+            Assert.That(DmaRead(scbBase + R.SCB_CRCERRS), Is.EqualTo(0));
+            Assert.That(DmaRead(scbBase + R.SCB_ALNERRS), Is.EqualTo(0));
+            Assert.That(DmaRead(scbBase + R.SCB_RSCERRS), Is.EqualTo(0));
+            Assert.That(DmaRead(scbBase + R.SCB_OVRNERRS), Is.EqualTo(0));
         }
 
         [Test]
@@ -326,7 +324,7 @@ namespace RetroCore.Chips.Sun.Tests
             ushort cbOffset = (ushort)((cbAddr - scbBase) & 0xFFFF);
             DmaWrite(cbAddr + R.CB_STATUS, 0);
             DmaWrite(cbAddr + R.CB_COMMAND, R.CB_EL | R.CB_I | R.CMD_DIAGNOSE);
-            DmaWrite(cbAddr + R.CB_LINK, R.OFFSET_NULL);
+            DmaWrite(cbAddr + R.CB_LINK_OFFSET, R.OFFSET_NONE);
 
             DmaWrite(scbBase + R.SCB_CBL_OFFSET, cbOffset);
             DmaWrite(scbBase + R.SCB_COMMAND, R.CUC_START);

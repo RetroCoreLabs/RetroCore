@@ -17,9 +17,8 @@ namespace RetroCore.Chips.WesternDigital.Tests
     /// /INTRQ and /DRQ edges, this harness drives a synthetic nanosecond clock and
     /// stamps every edge with the emulated time it fired — which is what lets a
     /// test assert that, in <see cref="FdcTimingMode.Accurate"/>, the interrupt
-    /// lands at the datasheet-derived time (per
-    /// <c>mame/WD17XX_FDC_Timing_Analysis.md</c>), not just that
-    /// it eventually fired.
+    /// lands at the time of Western Digital's data sheets (each value with its
+    /// page is in <see cref="FloppyTiming"/>), not just that it eventually fired.
     ///
     /// Usage pattern:
     ///   1. construct around a controller,

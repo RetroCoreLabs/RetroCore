@@ -84,16 +84,16 @@ namespace RetroCore.Chips.Sun.SCSI
         DmaCount = 0x0C,
 
         /// <summary>
-        /// Left-over bytes, first two; not built, reads 0.
+        /// Left-over bytes, first two.
         /// </summary>
-        [Description("Left-over bytes, first two; not built, reads 0")]
+        [Description("Left-over bytes, first two")]
         [ChipRegisterBits(Access = RegisterAccess.ReadOnly)]
         BytePackHigh = 0x1A,
 
         /// <summary>
-        /// Left-over bytes, last two; not built, reads 0.
+        /// Left-over bytes, last two.
         /// </summary>
-        [Description("Left-over bytes, last two; not built, reads 0")]
+        [Description("Left-over bytes, last two")]
         [ChipRegisterBits(Access = RegisterAccess.ReadOnly)]
         BytePackLow = 0x1C,
 
@@ -185,9 +185,9 @@ namespace RetroCore.Chips.Sun.SCSI
         FifoFull = 1 << 11,
 
         /// <summary>
-        /// Second byte waits in the buffer register; on the VME board always 1 here.
+        /// Second byte waits in the buffer register; 1 on the VME board.
         /// </summary>
-        [Description("Second byte waits in the buffer register; on the VME board always 1 here")]
+        [Description("Second byte waits in the buffer register; 1 on the VME board")]
         VmeModified = 1 << 12,
 
         /// <summary>

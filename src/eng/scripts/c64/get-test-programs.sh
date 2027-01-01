@@ -30,7 +30,7 @@ base="https://svn.code.sf.net/p/vice-emu/code/testprogs"
 target="${1:-${C64_TEST_PROGRAMS:-$data/Machines/C64/test-programs}}"
 
 mkdir -p "$target/testbench"
-target="$(cd "$target" && pwd)"
+target="$(cd "$target" && (pwd -W 2>/dev/null || pwd))"
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 

@@ -41,9 +41,6 @@ namespace RetroCore.Machines.Base.Apple
     /// It carries no button state. A button is not a coordinate and the System learns about it
     /// only from the real hardware, so buttons keep travelling the machine's normal relative path
     /// (quadrature lines on a compact Mac, an ADB packet on the IIci) even while this mode is on.
-    ///
-    /// <para>Modelled on the delivery path Basilisk II uses for 68k ROMs when the host mouse is
-    /// not grabbed.</para>
     /// </remarks>
     public sealed class MacLowMemoryPointer
     {
@@ -114,11 +111,11 @@ namespace RetroCore.Machines.Base.Apple
         /// </value>
         /// <remarks>
         /// <para><b>Two signals, because one ROM family does not carry the other's</b></para>
-        /// Basilisk II gates this on <c>'WLSC'</c> at <see cref="WarmStartAddress"/>, and that is
-        /// right for the 32-bit-clean ROMs it supports. A compact Macintosh does not put it
+        /// The ROMs of the Macintosh SE, II, IIci and Quadra 700 use <c>'WLSC'</c> at
+        /// <see cref="WarmStartAddress"/> (read in the ROM code). The Mac Plus does not put it
         /// there: measured on a Mac Plus booted to the Finder, <c>$0CFC</c> held
         /// <c>0x00415BCC</c> — an address, not a signature. Gating only on <c>'WLSC'</c>
-        /// therefore refused every position on the whole compact family.
+        /// therefore refused every position on that machine.
         ///
         /// <para>So the fallback takes TWO facts together, because either alone is fooled by a
         /// machine that has not booted. <see cref="CrsrCoupleAddress"/> is the ROM's own "the

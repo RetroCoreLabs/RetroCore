@@ -6,198 +6,204 @@
 //
 
 using System;
+using System.Collections.Generic;
 
 namespace RetroCore.Chips.Sun
 {
-    /*
-        Sun-4m NVRAM layout helper.
-
-        OpenBIOS expects the M48T08 NVRAM (8 KiB) to be laid out:
-
-            0x0000..0x1FCF  CHRP NVRAM partitions
-                            (OpenBIOS reads via nvconf_init for boot-device / boot-file)
-                            Each partition has a 16-byte header:
-                              uint8_t signature       (0x70=system, 0x7F=free)
-                              uint8_t checksum        (sum of header bytes ex signature)
-                              uint16_t length_div16   (BE, partition size / 16)
-                              char name[12]           (NUL-padded ASCII)
-
-            0x1FD0..0x1FD7  reserved / unused
-
-            0x1FD8..0x1FEF  Sun IDPROM (16 bytes — `struct Sun_nvram`):
-                              +0  type     = 0x01
-                              +1  machine_id
-                              +2..+7  MAC address (08:00:20:xx:xx:xx)
-                              +8..+11 date of manufacture
-                              +12..+14 hostid (remaining 3 bytes)
-                              +15 checksum (XOR of bytes 0..14)
-
-            0x1FF0..0x1FFF  Clock + control registers (battery-backed TOD,
-                            managed at runtime by Mostek48T08)
-
-        References:
-            CHRP NVRAM partition format; Sun NVRAM / IDPROM layout
-            http://www.squirrel.com/squirrel/sun-nvram-hostid.faq.html
-
-        Note: the legacy <see cref="SunIdpromBlob"/> writes a 32-byte
-        Sun-3-style IDPROM at offset 0. That layout is NOT what Sun-4m
-        OpenBIOS reads — Sun-4m uses this helper instead.
-    */
-
     /// <summary>
-    /// Seeds a Mostek MK48T08 NVRAM (8 KiB) with the layout OpenBIOS expects for
-    /// Sun-4m machines: CHRP system + free partitions for OpenBIOS firmware
-    /// variables at the bottom, and a 16-byte Sun IDPROM struct at offset
-    /// <c>0x1FD8</c>. Clock registers at <c>0x1FF0..0x1FFF</c> remain
-    /// untouched.
+    /// Writes the contents the battery memory (MK48T08) of a Sun-4m has when OpenBIOS is its firmware: the
+    /// settings of the firmware in the NVRAM format of the Common Hardware Reference Platform (CHRP), and the
+    /// IDPROM of the machine behind them.
     /// </summary>
+    /// <remarks>
+    /// Source of the format: Linux on Power Architecture Reference (LoPAR), chapter "Non-Volatile Memory", which
+    /// carries the NVRAM format of CHRP on. The rules used here, by the headings of that chapter:
+    ///  - "Structure": the memory is a row of partitions with no space between them. Each starts with a header of 16 bytes.
+    ///  - "Structure", field "length": the whole partition, header and data, in blocks of 16 bytes.
+    ///  - "Signatures": 70h is the partition with the settings, 7Fh is free space.
+    ///  - "System (0x70)": the settings partition is named "common". It holds strings of the form name=value.
+    ///  - "Free Space (0x7F)": all space not used is in a partition of this kind, and its name is 12 bytes of 77h.
+    /// The number in the length field has its high byte first, the byte order of the PowerPC and the SPARC.
+    ///
+    /// The names of the settings are those of Open Firmware (IEEE Std 1275), which OpenBIOS is an implementation of
+    /// (README of OpenBIOS). Sun's OpenBoot 3.x Command Reference Manual, table 3-1, describes them. A setting that
+    /// is not in the memory has its default value (LoPAR, "OF Configuration Variables").
+    /// </remarks>
     public static class Sun4mNvramLayout
     {
-        private const int NvramSize = 0x1FF0;            // 8176 bytes (clock starts at 0x1FF0)
-        private const int SystemPartitionMaxLen = 0x1FD0;
+        // The IDPROM, behind the partitions and in front of the eight registers of the clock (1FF8h).
         private const int IdpromOffset = 0x1FD8;
-        private const int IdpromSize = 16;
 
-        private const byte ChrpPartSystem = 0x70;
-        private const byte ChrpPartFree = 0x7F;
+        // A partition is a whole number of 16-byte blocks. The last whole block in front of the IDPROM ends here.
+        private const int PartitionsEnd = IdpromOffset & ~(BlockSize - 1);
+
+        private const int BlockSize = 16;
+
+        // Header, LoPAR table "NVRAM Structure": signature, checksum, length (2 bytes), name (12 bytes).
+        private const int ChecksumField = 1;
+        private const int LengthField = 2;
+        private const int NameField = 4;
+        private const int HeaderSize = 16;
+
+        private const byte SystemSignature = 0x70;
+        private const byte FreeSpaceSignature = 0x7F;
+
+        // Size of the settings partition. No document gives one for this machine; half of the memory leaves room
+        // for a long start-up script (nvramrc).
+        private const int SystemPartitionSize = 0x1000;
+
+        // A setting's name has 1 to 31 characters (LoPAR, "Name").
+        private const int LongestName = 31;
+
+        // The address when the caller gives none: Sun's three bytes and three chosen here. A machine keeps it, and
+        // its host ID, from one start to the next.
+        private static ReadOnlySpan<byte> DefaultMac => [0x08, 0x00, 0x20, 0x12, 0x34, 0x56];
+
+        // Bytes of the IDPROM.
+        private const int IdpromMac = 2;
+        private const int MacLength = 6;
+        private const int IdpromChecksum = 15;
 
         /// <summary>
-        /// Seed <paramref name="nvramData"/> (length ≥ 0x1FF0) with the OpenBIOS
-        /// Sun-4m layout. <paramref name="machineId"/> is the IDPROM
-        /// machine-type byte (0x80 = SS-5, 0x72 = SS-10, 0x71 = SS-20, etc.).
-        /// <paramref name="macAddress"/> is the 6-byte Ethernet MAC the
-        /// machine reports; if null, a fixed Sun-prefix default
-        /// (08:00:20:00:00:00) is used.
-        /// <paramref name="envVars"/> is an optional list of OpenBIOS CHRP
-        /// environment variables (e.g. "input-device=keyboard",
-        /// "output-device=screen") written into the system partition data
-        /// area as NUL-terminated "name=value" strings per the format
-        /// OpenBIOS's <c>nvram-load-configs</c> reads
-        /// (openbios/forth/admin/nvram.fs:243-255). When null/empty the
-        /// partition holds a single end-of-list NUL and OpenBIOS falls
-        /// through to fw_cfg defaults.
+        /// Writes the partitions and the IDPROM. The clock registers from 1FF8h on are not touched.
         /// </summary>
-        public static void Seed(byte[] nvramData, byte machineId, byte[]? macAddress = null, System.Collections.Generic.IList<string>? envVars = null)
+        /// <param name="nvram">
+        /// The bytes of the battery memory, 8 KB.
+        /// </param>
+        /// <param name="machineId">
+        /// The machine type, byte 1 of the IDPROM.
+        /// </param>
+        /// <param name="macAddress">
+        /// The six bytes of the Ethernet address, or <see langword="null"/> for 08:00:20:12:34:56. Its last
+        /// three bytes are the serial number too.
+        /// </param>
+        /// <param name="envVars">
+        /// Settings of the firmware, each <c>name=value</c>, or <see langword="null"/> for none.
+        /// </param>
+        /// <exception cref="ArgumentException">
+        /// The memory is too small, the address is not six bytes, or a setting is not in the form the format
+        /// allows or does not fit.
+        /// </exception>
+        public static void Seed(byte[] nvram, byte machineId, byte[]? macAddress = null, IList<string>? envVars = null)
         {
-            if (nvramData == null) throw new ArgumentNullException(nameof(nvramData));
-            if (nvramData.Length < NvramSize)
-                throw new ArgumentException(
-                    $"NVRAM buffer too small for Sun-4m layout (need ≥ {NvramSize}, got {nvramData.Length})",
-                    nameof(nvramData));
-
-            // Clear the writable region (preserve clock regs 0x1FF0..0x1FFF
-            // — Mostek48T08 manages those at runtime).
-            for (int i = 0; i < NvramSize; i++) nvramData[i] = 0;
-
-            // ── CHRP system partition (OpenBIOS firmware variables) ──
-            // The simplest possible system partition: header + a single
-            // NUL terminator + padding to 16-byte align. OpenBIOS parses
-            // the header, validates the checksum, walks variables, sees
-            // the NUL terminator immediately, treats the partition as
-            // empty — uses fw_cfg defaults instead. This is enough to
-            // pass `nvconf_init` without it stalling on bad headers.
-            ChrpPartitionHeader systemHdr = new ChrpPartitionHeader
+            ArgumentNullException.ThrowIfNull(nvram);
+            if (nvram.Length < IdpromOffset + SunIdpromBlob.Length)
             {
-                Signature = ChrpPartSystem,
-                Name = "system",
-                LengthBytes = SystemPartitionMaxLen,   // full bottom region
-            };
-            WritePartitionHeader(nvramData, 0, systemHdr);
-
-            // ── CHRP environment variables in the partition data area ──
-            // Format (openbios/forth/admin/nvram.fs:243-255 nvram-load-configs):
-            //   "name=value\0name=value\0...\0" — each entry NUL-terminated,
-            //   end of list = empty string (extra trailing NUL).
-            // Without any entries, just one NUL at +0x10 marks the empty
-            // list and OpenBIOS falls through to fw_cfg defaults.
-            int writeOffset = 0x10;
-            int maxOffset = SystemPartitionMaxLen - 1; // reserve one byte for end-of-list NUL
-            if (envVars != null)
-            {
-                for (int ei = 0; ei < envVars.Count; ei++)
-                {
-                    string entry = envVars[ei];
-                    if (string.IsNullOrEmpty(entry)) continue;
-                    int needed = System.Text.Encoding.ASCII.GetByteCount(entry) + 1; // +NUL
-                    if (writeOffset + needed > maxOffset)
-                        throw new ArgumentException("CHRP env-var list does not fit in the system partition data area", nameof(envVars));
-                    int written = System.Text.Encoding.ASCII.GetBytes(entry, 0, entry.Length, nvramData, writeOffset);
-                    writeOffset += written;
-                    nvramData[writeOffset++] = 0; // entry terminator
-                }
+                throw new ArgumentException("The battery memory is too small for the partitions and the IDPROM.", nameof(nvram));
             }
-            nvramData[writeOffset] = 0; // end-of-list marker
 
-            // ── CHRP free partition (none — system fills the bottom) ──
-            // OpenBIOS only requires one partition to validate; the
-            // simplest valid layout puts the system partition across the
-            // whole bottom area. No separate free partition needed.
-
-            // ── Sun IDPROM at 0x1FD8 (16-byte Sun_nvram struct) ──
-            byte[] mac = macAddress ?? new byte[]
+            if (macAddress != null && macAddress.Length != MacLength)
             {
-                0x08, 0x00, 0x20,                       // Sun OUI
-                0x12, 0x34, 0x56,                       // serial (arbitrary)
-            };
-            if (mac.Length != 6)
-                throw new ArgumentException("MAC address must be 6 bytes", nameof(macAddress));
+                throw new ArgumentException("An Ethernet address has six bytes.", nameof(macAddress));
+            }
 
-            nvramData[IdpromOffset + 0] = 0x01;         // type
-            nvramData[IdpromOffset + 1] = machineId;    // machine_id
-            for (int i = 0; i < 6; i++)
-                nvramData[IdpromOffset + 2 + i] = mac[i]; // MAC
+            Span<byte> partitions = nvram.AsSpan(0, PartitionsEnd);
+            partitions.Clear();
 
-            // Date of manufacture (any reasonable value; 0 is used).
-            nvramData[IdpromOffset + 8] = 0;
-            nvramData[IdpromOffset + 9] = 0;
-            nvramData[IdpromOffset + 10] = 0;
-            nvramData[IdpromOffset + 11] = 0;
+            Span<byte> system = partitions.Slice(0, SystemPartitionSize);
+            "common"u8.CopyTo(system.Slice(NameField));
+            FinishHeader(system, SystemSignature);
+            WriteSettings(system.Slice(HeaderSize), envVars);
 
-            // Last 3 bytes of hostid = last 3 bytes of MAC (per Sun convention).
-            nvramData[IdpromOffset + 12] = mac[3];
-            nvramData[IdpromOffset + 13] = mac[4];
-            nvramData[IdpromOffset + 14] = mac[5];
+            Span<byte> free = partitions.Slice(SystemPartitionSize);
+            free.Slice(NameField, HeaderSize - NameField).Fill(0x77);
+            FinishHeader(free, FreeSpaceSignature);
 
-            // Checksum = XOR of bytes 0..14.
-            byte sum = 0;
-            for (int i = 0; i < 15; i++) sum ^= nvramData[IdpromOffset + i];
-            nvramData[IdpromOffset + 15] = sum;
+            WriteIdprom(nvram.AsSpan(IdpromOffset, SunIdpromBlob.Length), machineId, macAddress == null ? DefaultMac : macAddress);
         }
 
-        // ── CHRP partition header writer ────────────────────────────────
-
-        private struct ChrpPartitionHeader
+        // Fills in the signature and the length of a partition whose name is in place, and then the checksum.
+        private static void FinishHeader(Span<byte> partition, byte signature)
         {
-            public byte Signature;
-            public string Name;                          // 12-char NUL-padded
-            public int LengthBytes;                      // multiples of 16
+            int blocks = partition.Length / BlockSize;
+            partition[0] = signature;
+            partition[LengthField] = (byte)(blocks >> 8);
+            partition[LengthField + 1] = (byte)blocks;
+            partition[ChecksumField] = HeaderChecksum(partition.Slice(0, HeaderSize));
         }
 
-        private static void WritePartitionHeader(byte[] data, int offset, ChrpPartitionHeader hdr)
+        // The checksum "covers the signature, length, and name fields" and is made byte by byte: "add, and add 1 back
+        // to the sum if a carry resulted" (LoPAR, "NVRAM Structure"). Carries can be added back at the end: each is
+        // worth 256 in the sum, and 256 and 1 are the same number when 255 counts as 0. A sum that is not 0 never
+        // becomes 0 on the way, which is why a good header never has a checksum of 0.
+        private static byte HeaderChecksum(ReadOnlySpan<byte> header)
         {
-            // 16-byte header: sig + checksum + len_div16 (BE) + name[12].
-            data[offset + 0] = hdr.Signature;
-            data[offset + 1] = 0;                        // checksum slot — computed below
-            int lenDiv16 = hdr.LengthBytes >> 4;
-            data[offset + 2] = (byte)(lenDiv16 >> 8);    // BE high
-            data[offset + 3] = (byte)(lenDiv16 & 0xFF);  // BE low
-            byte[] nameBytes = System.Text.Encoding.ASCII.GetBytes(hdr.Name);
-            int nameLen = nameBytes.Length > 12 ? 12 : nameBytes.Length;
-            for (int i = 0; i < 12; i++)
-                data[offset + 4 + i] = i < nameLen ? nameBytes[i] : (byte)0;
-
-            // Checksum: per the CHRP NVRAM partition format —
-            //   sum = signature; then add bytes [2..15] with carry-wrap to 8 bits.
-            unchecked
+            int sum = header[0];
+            for (int i = LengthField; i < HeaderSize; i++)
             {
-                int sum = data[offset + 0];
-                for (int i = 0; i < 14; i++)
-                {
-                    sum += data[offset + 2 + i];
-                    sum = (sum + ((sum & 0xFF00) >> 8)) & 0xFF;
-                }
-                data[offset + 1] = (byte)(sum & 0xFF);
+                sum += header[i];
             }
+
+            while (sum > 0xFF)
+            {
+                sum = (sum >> 8) + (sum & 0xFF);
+            }
+
+            return (byte)sum;
+        }
+
+        // The strings one after the other, each ended by a 0. Behind the last one comes one more 0, the end of the
+        // list (LoPAR, "System (0x70)": "terminated with at least two NULL characters"). The area is all 0 before.
+        private static void WriteSettings(Span<byte> data, IList<string>? settings)
+        {
+            if (settings == null)
+            {
+                return;
+            }
+
+            int position = 0;
+            for (int i = 0; i < settings.Count; i++)
+            {
+                string setting = settings[i];
+                CheckSetting(setting);
+                if (position + setting.Length + 2 > data.Length)
+                {
+                    throw new ArgumentException("The settings do not fit in the battery memory.", nameof(settings));
+                }
+
+                for (int j = 0; j < setting.Length; j++)
+                {
+                    data[position++] = (byte)setting[j];
+                }
+
+                position++;
+            }
+        }
+
+        // LoPAR, "Name": 1 to 31 printable characters, no capitals and none of / \ : [ ] @. "Value": bytes 01h to FEh stand
+        // for themselves; FFh starts a code for bytes that cannot, which no setting of this machine needs.
+        private static void CheckSetting(string setting)
+        {
+            int nameLength = setting.IndexOf('=');
+            bool good = nameLength >= 1 && nameLength <= LongestName;
+            for (int i = 0; i < setting.Length && good; i++)
+            {
+                char c = setting[i];
+                good = i < nameLength
+                    ? c > ' ' && c < 0x7F && !char.IsAsciiLetterUpper(c) && !@"/\:[]@".Contains(c)
+                    : c >= 0x01 && c <= 0xFE;
+            }
+
+            if (!good)
+            {
+                throw new ArgumentException($"\"{setting}\" is not a setting of the form name=value.", nameof(setting));
+            }
+        }
+
+        private static void WriteIdprom(Span<byte> target, byte machineId, ReadOnlySpan<byte> macAddress)
+        {
+            SunIdpromBlob.Format(machineId, macAddress.Slice(MacLength / 2).ToArray()).CopyTo(target);
+
+            // Format writes Sun's own three bytes at the front of the address. The caller's may be others, so the
+            // checksum, the exclusive OR of the 15 bytes before it, is made again.
+            macAddress.CopyTo(target.Slice(IdpromMac));
+            byte checksum = 0;
+            for (int i = 0; i < IdpromChecksum; i++)
+            {
+                checksum ^= target[i];
+            }
+
+            target[IdpromChecksum] = checksum;
         }
     }
 }

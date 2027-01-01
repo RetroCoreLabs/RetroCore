@@ -37,6 +37,9 @@ namespace RetroCore.Machines.Tiki100.Tests
             Assert.That(Look(display, nameof(TikiDisplayRegister.Mode)), Is.EqualTo(0xA5));
             Assert.That(Look(display, nameof(TikiDisplayRegister.Palette)), Is.EqualTo(0x1C));
             Assert.That(Look(display, nameof(TikiDisplayRegister.Scroll)), Is.EqualTo(0x40));
+
+            // The colour goes into the palette at the end of the line (technical manual page 1.33): 64 microseconds at 4 MHz.
+            for (int i = 0; i < 256; i++) display.Tick();
             Assert.That(Look(display, nameof(TikiDisplayRegister.Color5)), Is.EqualTo(0x1C));
             Assert.That(Look(display, nameof(TikiDisplayRegister.Color6)), Is.EqualTo(0xFF));
         }

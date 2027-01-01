@@ -134,7 +134,7 @@ namespace RetroCore.CPU.ND500
                 // ("the constant VALUE is the ADDRESS") - that is not what real hardware
                 // does; a constant or register argument has no data-memory address at
                 // all, so the CPU must trap instead of inventing one.
-                if (argOperand.Prefix == OperandPrefix.ALT)
+                if ((argOperand.Prefix & OperandPrefix.ALT) != 0)
                 {
                     // ALT prefix on an argument operand is illegal per line 7690.
                     // TrapIllegalOperand() raises TrapCondition.IOS (bit 34) and throws
@@ -172,7 +172,7 @@ namespace RetroCore.CPU.ND500
             // Must be set AFTER the line above: the property's setter drops the anchor
             // whenever the return address goes to zero, so an anchor written first would be
 // thrown away again. See CpuND500.PendingCallAnchor for the microcode citation.
-            cpu.PendingCallAnchor = fi.StartAddress;
+            cpu.CallStarted(fi.StartAddress, regs.L);
 
             // Check for indirect segment and resolve target address
             // This centralized function handles both direct and indirect calls
@@ -184,7 +184,9 @@ namespace RetroCore.CPU.ND500
             // only the failure output stops here.
             if (callFailed)
             {
-                // Call failed (trap already triggered) or SINTRAN halt
+                // Call failed (trap already triggered) or SINTRAN halt: no entry instruction is waited for
+                cpu.PendingCallReturnAddress = 0;
+                cpu.PendingCallArgCount = 0;
                 return;
             }
 

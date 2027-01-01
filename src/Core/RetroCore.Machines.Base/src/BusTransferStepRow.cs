@@ -25,7 +25,20 @@ namespace RetroCore.Machines.Base
             Bytes = bytes;
             Took = took;
             Start = start;
+            End = start;
         }
+
+        /// <summary>Gets the number of its first record.</summary>
+        public long Record { get; init; }
+
+        /// <summary>Gets the number of its last record.</summary>
+        public long LastRecord { get; init; }
+
+        /// <summary>Gets when it ended, in the trace's clock.</summary>
+        public ulong End { get; init; }
+
+        /// <summary>Gets whether it has bytes that can be shown: data, or the bytes of a command or an answer.</summary>
+        public bool HasBytes { get; init; }
 
         /// <summary>Gets who did it; -1 for the computer.</summary>
         public int Member { get; }

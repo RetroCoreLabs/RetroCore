@@ -485,75 +485,73 @@ namespace RetroCore.Chips.MOS.MMU.MOS8722
         // ── IPageTranslator (zero-page / stack relocation) ──
 
         /// <summary>
-        /// Relocate a CPU page-0 / page-1 access to a physical RAM page per the MMU
-        /// page/block pointers ($D507-$D50A).
+        /// Gives the RAM address of an access to page 0 or page 1 when the page pointers have
+        /// moved that page.
         /// </summary>
         /// <remarks>
-        /// <para>
-        /// Faithful to VICE <c>c128mmu.c</c> <c>mmu_update_page01_pointers()</c>:
-        /// <c>mem_page_zero = mem_ram + (bank&lt;&lt;16) + (P0L&lt;&lt;8)</c> and
-        /// <c>mem_page_one = mem_ram + (bank&lt;&lt;16) + (P1L&lt;&lt;8)</c>, where the
-        /// bank comes from the block pointer (P0H/P1H, masked to the installed bank
-        /// count). The internal CPU port at $00/$01 always bypasses translation
-        /// (VICE <c>c128_mem_mmu_wrap_read_zero</c>).
-        /// </para>
-        /// <para>
-        /// When the page pointer is the identity (page 0 → P0L=0, page 1 → P1L=1) and
-        /// the bank is 0, no translation is applied (VICE returns its 0x100 "do a
-        /// normal read" sentinel). The reverse page-SWAP that keeps the displaced
-        /// physical page reachable at the relocation target is implemented only for
-        /// targets that fall back inside the covered $0000-$01FF windows; targets
-        /// outside those windows are not claimed by this region (a documented
-        /// limitation versus full VICE behaviour, which the native KERNAL boot does
-        /// not exercise — it relocates with the identity pointers).
-        /// </para>
+        /// PRG is the "Commodore 128 Programmer's Reference Guide" (1986), MAPPING is "Mapping the
+        /// Commodore 128" (Ottis Cowper, Compute! Books 1986). Rules:
+        ///  - The low pointer takes the place of address lines A8-A15, the high pointer chooses the
+        ///    block (PRG p.470).
+        ///  - <c>$0000</c> and <c>$0001</c> are the processor's own port and never move (PRG p.470,
+        ///    MAPPING p.420).
+        ///  - With a common area at the bottom the block pointer does nothing: the page is in block
+        ///    0, and can still be moved inside it (MAPPING p.420, p.422).
+        ///  - A page moved into a common area at the top is in block 0 too: there is "no way for the
+        ///    processor to access the RAM in block 1 which is covered by the common area" (MAPPING
+        ///    p.414). That this holds for a moved page is a choice.
+        ///
+        /// The way back, from the page a pointer names to page 0 or 1, is in
+        /// <see cref="MapRamAddress"/>.
         /// </remarks>
-        /// <param name="regionName">The region tag (<see cref="RegionPage0"/> / <see cref="RegionPage1"/>).</param>
-        /// <param name="cpuAddress">The CPU address being accessed.</param>
-        /// <param name="physicalAddress">Receives the translated physical RAM address on a hit.</param>
-        /// <returns>True when the access should be redirected.</returns>
+        /// <param name="regionName">
+        /// <see cref="RegionPage0"/> or <see cref="RegionPage1"/>.
+        /// </param>
+        /// <param name="cpuAddress">
+        /// The processor's address.
+        /// </param>
+        /// <param name="physicalAddress">
+        /// The place in the RAM, all blocks end to end; the address as it came when it is not moved.
+        /// </param>
+        /// <returns>
+        /// True when the access goes to another place than <paramref name="cpuAddress"/>.
+        /// </returns>
         public bool TryTranslatePage(string regionName, uint cpuAddress, out uint physicalAddress)
         {
             physicalAddress = cpuAddress;
-
-            // $00/$01 are the 8502 on-chip port — never relocated.
             if (cpuAddress <= 0x0001)
             {
                 return false;
             }
 
-            // Block-pointer bank mask: 2 banks → bit 0, 4 banks → bits 0-1.
-            int bankMask = _memoryBanks >= 4 ? 0x3 : 0x1;
-            byte lowByte = (byte)(cpuAddress & 0xFF);
-
+            byte page;
+            byte block;
             if (regionName == RegionPage0)
             {
-                byte targetPage = _registers[(int)MmuRegister.P0L];
-                int bank = _registers[(int)MmuRegister.P0H] & bankMask;
-                // Identity (page 0, bank 0) → normal read, no relocation.
-                if (targetPage == 0 && bank == 0)
-                {
-                    return false;
-                }
-                physicalAddress = (uint)((bank << 16) | (targetPage << 8) | lowByte);
-                return true;
+                page = _registers[(int)MmuRegister.P0L];
+                block = _registers[(int)MmuRegister.P0H];
             }
-
-            if (regionName == RegionPage1)
+            else if (regionName == RegionPage1)
             {
-                byte targetPage = _registers[(int)MmuRegister.P1L];
-                int bank = _registers[(int)MmuRegister.P1H] & bankMask;
-                // Identity (page 1, bank 0) → normal read, no relocation.
-                if (targetPage == 1 && bank == 0)
-                {
-                    return false;
-                }
-                physicalAddress = (uint)((bank << 16) | (targetPage << 8) | lowByte);
-                return true;
+                page = _registers[(int)MmuRegister.P1L];
+                block = _registers[(int)MmuRegister.P1H];
+            }
+            else
+            {
+                return false;
             }
 
-            return false;
+            uint moved = ((uint)page << 8) | (cpuAddress & 0xFF);
+            if (!HasCommonBottom() && !IsCommon(moved))
+            {
+                moved |= InstalledBlock(block) << 16;
+            }
+            physicalAddress = moved;
+            return moved != cpuAddress;
         }
+
+        // Bit 0 of a block number counts with two blocks fitted (PRG p.470), bits 0 and 1 with four.
+        private uint InstalledBlock(byte block) => (uint)(block & (_memoryBanks >= 4 ? 0x3 : 0x1));
 
         // ── IRamBankController (CR bit 6-7 RAM-bank select + RCR common RAM) ──
 
@@ -572,48 +570,87 @@ namespace RetroCore.Chips.MOS.MMU.MOS8722
         }
 
         /// <summary>
-        /// Map a plain CPU address to its physical base-RAM index for the selected
-        /// RAM bank. Bank 0 (or a common-RAM window) maps 1:1; any other bank adds a
-        /// <c>bank&lt;&lt;16</c> offset so the access lands in that bank's 64 KB block.
+        /// Gives the RAM address of a processor access outside pages 0 and 1: in the block the
+        /// configuration register chooses, or in block 0 for a common area.
         /// </summary>
         /// <remarks>
-        /// Behavioural reference (never copied): VICE <c>c128mmu.c</c>
-        /// <c>mmu_set_ram_bank</c> (<c>ram_bank = mem_ram + (bank&lt;&lt;16)</c>) and
-        /// <c>c128mem.c</c> <c>READ_BOTTOM_SHARED</c> / <c>READ_TOP_SHARED</c>: the
-        /// bottom <c>shared_size</c> bytes (when RCR bit 2 is set) and the top
-        /// <c>shared_size</c> bytes (when RCR bit 3 is set) always resolve to block 0
-        /// regardless of the selected bank, so the two banks share low/high memory.
-        /// <c>shared_size</c> comes from RCR bits 0-1: 00 = 1 KB, 01 = 4 KB, 10 = 8 KB,
-        /// 11 = 16 KB.
+        /// PRG and MAPPING are the two books named at <see cref="TryTranslatePage"/>. Rules:
+        ///  - Bits 2 and 3 of <c>$D506</c> make the bottom and the top of the memory common, bits 0
+        ///    and 1 give the size for both: 1, 4, 8 or 16 KB; common RAM is always that of block 0
+        ///    (PRG p.469, MAPPING p.414-416).
+        ///  - The page a pointer names and the page it moves change places: the chip compares the
+        ///    address with the pointer and puts page 0 or 1 in its place (PRG p.566, MAPPING p.420).
+        ///  - The block pointer takes part in that compare. MAPPING p.421: with a common area at the
+        ///    bottom and block 1 in the pointer, the moved page lies in block 0 but "that page is not
+        ///    swapped with zero page".
+        ///
+        /// Choices, no document says it: the page that comes back lies in the block of the access
+        /// (block 0 with a common area at the bottom), and when both pointers name one page it
+        /// becomes page 0. With a common area at the bottom and block 1 in the pointer, an access to
+        /// that page in block 1 itself still goes back, as the compare is the same one.
         /// </remarks>
-        /// <param name="cpuAddress">The 16-bit CPU address being accessed.</param>
-        /// <returns>The physical index into the base-RAM array.</returns>
+        /// <param name="cpuAddress">
+        /// The processor's address, <c>$0000-$FFFF</c>.
+        /// </param>
+        /// <returns>
+        /// The place in the RAM, all blocks end to end.
+        /// </returns>
         public uint MapRamAddress(uint cpuAddress)
         {
-            int bank = ActiveRamBank();
-            if (bank == 0)
+            // The highest register first: one check of the array's length is then enough for all.
+            byte[] registers = _registers;
+            uint page = cpuAddress >> 8;
+            if (page == registers[(int)MmuRegister.P1L] || page == registers[(int)MmuRegister.P0L])
             {
-                return cpuAddress;   // bank 0 → no offset, always the base block
+                return MapNamedPage(cpuAddress);
             }
 
-            // Common-RAM windows always resolve to block 0 (shared between banks).
+            uint block = InstalledBlock((byte)(registers[(int)MmuRegister.CR] >> 6));
+            if (block == 0 || IsCommon(cpuAddress))
+            {
+                return cpuAddress;
+            }
+            return (block << 16) | cpuAddress;
+        }
+
+        // The RAM address of an access to a page one of the two pointers names.
+        private uint MapNamedPage(uint cpuAddress)
+        {
+            uint block = IsCommon(cpuAddress) ? 0 : (uint)ActiveRamBank();
+            uint page = cpuAddress >> 8;
+            uint back = page;
+
+            // Pages 0 and 1 have their own way through the pointers. After a reset the pointers name
+            // those two pages themselves, and they stay where they are.
+            if (page > 1)
+            {
+                if (page == _registers[(int)MmuRegister.P0L] && block == InstalledBlock(_registers[(int)MmuRegister.P0H]))
+                {
+                    back = 0;
+                }
+                else if (page == _registers[(int)MmuRegister.P1L] && block == InstalledBlock(_registers[(int)MmuRegister.P1H]))
+                {
+                    back = 1;
+                }
+                if (back != page && HasCommonBottom())
+                {
+                    block = 0;
+                }
+            }
+            return (block << 16) | (back << 8) | (cpuAddress & 0xFF);
+        }
+
+        // $D506 bit 2: the bottom of the memory is common.
+        private bool HasCommonBottom() => (_registers[(int)MmuRegister.RCR] & (byte)MmuRamConfigurationBits.SharedAtBottom) != 0;
+
+        // True for an address in a common area: $D506 bits 0-3.
+        private bool IsCommon(uint address)
+        {
             byte rcr = _registers[(int)MmuRegister.RCR];
-            // shared_size: RCR bits 0-1 → 1 KB / 4 KB / 8 KB / 16 KB.
-            uint sharedSize = (rcr & 0x03) == 0 ? 1024u : (0x1000u << ((rcr & 0x03) - 1));
-
-            // Bottom common RAM (RCR bit 2): addresses below shared_size stay in block 0.
-            if ((rcr & 0x04) != 0 && cpuAddress < sharedSize)
-            {
-                return cpuAddress;
-            }
-            // Top common RAM (RCR bit 3): addresses above (0xFFFF - shared_size) stay in block 0.
-            if ((rcr & 0x08) != 0 && cpuAddress > (0xFFFFu - sharedSize))
-            {
-                return cpuAddress;
-            }
-
-            // Non-common address in a non-zero bank → add the bank's 64 KB offset.
-            return cpuAddress + ((uint)bank << 16);
+            int sizeBits = rcr & (byte)MmuRamConfigurationBits.SharedSize;
+            uint size = sizeBits == 0 ? 0x0400u : 0x0800u << sizeBits;
+            return ((rcr & (byte)MmuRamConfigurationBits.SharedAtBottom) != 0 && address < size)
+                || ((rcr & (byte)MmuRamConfigurationBits.SharedAtTop) != 0 && address >= 0x10000 - size);
         }
 
         // ── Video / DMA RAM block (RAM configuration register $D506 bits 6-7) ──

@@ -18,8 +18,8 @@ namespace RetroCore.CPU.Intelx86.Tests.Instructions
     /// <see cref="Operand.WriteSeg"/> → <see cref="SegmentLoader.LoadDataChecked"/>.
     /// All tests run at CPL 0 so the #GP/#NP/#SS delivery is same-ring (no TSS
     /// stack switch); the fault is observed by a per-vector gate offset
-    /// (#GP→0x1300, #NP→0x1100, #SS→0x1200). dosbox-x reference: CPU_SetSegGeneral
-    /// data branch (cpu.cpp:3036-3072) and SS branch (cpu.cpp:2993-3035).
+    /// (#GP→0x1300, #NP→0x1100, #SS→0x1200). Source: 80386 PRM, MOV, operation
+    /// ("IF SS is loaded", "IF DS, ES, FS, or GS is loaded").
     /// </summary>
     [TestFixture]
     public class SegmentValidationTests

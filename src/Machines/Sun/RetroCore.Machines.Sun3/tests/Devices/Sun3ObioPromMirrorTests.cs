@@ -14,8 +14,7 @@ namespace RetroCore.Machines.Sun3.Tests.Devices
 {
     /// <summary>
     /// Behavioural coverage for the OBIO PROM mirror chip wrapper.
-    /// Verifies the mirror returns PROM bytes indexed by the MMU's last-translated VA
-    /// (TME / legacy <c>MachineSun3Memory.ReadObioRegister</c> lines 2630-2641),
+    /// Verifies the mirror returns PROM bytes indexed by the MMU's last-translated VA,
     /// not the PA passed by the bus. The VA-based indexing is load-bearing for the
     /// PROM's mmu_init_segments table walk at LED 0x0D.
     /// </summary>

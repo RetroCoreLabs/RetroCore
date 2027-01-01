@@ -307,24 +307,27 @@ namespace RetroCore.CPU.ND500
         /// </summary>
         /// <param name="blockAddress">Address of block to free</param>
         /// <param name="logSize">Log size of the block</param>
-        /// <returns>True if successful, false if validation failed</returns>
-        protected bool FreeHeapBlock(uint blockAddress, uint logSize)
+        /// <remarks>
+        /// MAXL is not read: a log size above it uses the word that far beyond the list heads (ND-500 002643B-002650B, ND-5000 004367B-004375B).
+        /// </remarks>
+        protected void FreeHeapBlock(uint blockAddress, uint logSize)
         {
-            uint maxL = ReadHeapMaxL();
-
-            // Validate log size
-            if (logSize > maxL)
-            {
-                // DEBUG: Debug.WriteLine($"ND-500: FreeHeapBlock invalid log size {logSize} > MAXL {maxL}");
-                return false;
-            }
-
             // Get current head of free list for this size
             uint currentHead = ReadHeapFreeListHead(logSize);
+
+            // A page fault: a read that did not happen gives 0, which must not become the link.
+            if (cpu.InstructionAborted)
+            {
+                return;
+            }
 
             // Link block to head of free list
             // block.NEXT = old head
             WriteMemory(blockAddress, currentHead, 4);
+            if (cpu.InstructionAborted)
+            {
+                return;
+            }
 
             // FLOG[logSize] = block
             WriteHeapFreeListHead(logSize, blockAddress);
@@ -333,7 +336,6 @@ namespace RetroCore.CPU.ND500
 
             // Note: Blocks are NOT automatically combined (no buddy merging)
             // Buddy merging is the responsibility of the STO trap handler
-            return true;
         }
 
         #endregion

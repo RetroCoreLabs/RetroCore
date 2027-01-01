@@ -5,170 +5,275 @@
 // RetroCore -- Emulating yesterday's technology with today's code
 //
 
+using RetroCore.Abstractions.Chips;
+
 namespace RetroCore.Chips.MOS.CIA.MOS6526
 {
     /// <summary>
-    /// The five things that can interrupt, each with its bit in the interrupt control register
-    /// (MOS 6526 data sheet, "Interrupt Control").
-    /// </summary>
-    internal enum CiaInterruptSource : byte
-    {
-        /// <summary>Timer A ran out.</summary>
-        TimerA = 0x01,
-
-        /// <summary>Timer B ran out.</summary>
-        TimerB = 0x02,
-
-        /// <summary>The clock of day (6526) or the event counter (8520) reached the alarm.</summary>
-        Alarm = 0x04,
-
-        /// <summary>The serial port has taken in or sent out a byte.</summary>
-        Serial = 0x08,
-
-        /// <summary>The FLAG pin went low.</summary>
-        Flag = 0x10
-    }
-
-    /// <summary>
-    /// The interrupt control register of the first 6526: five flags, a mask that is written at the same
-    /// address, and the interrupt line.
+    /// The interrupt register: five flags, a mask bit for each, bit 7 and the interrupt pin.
     /// </summary>
     /// <remarks>
-    /// <para><b>Sources</b></para>
-    /// The register is in the MOS 6526 data sheet, "Interrupt Control". The clocks are not. They are
-    /// what the dd0dtest, irqdelay and cia-int programs of the C64 test collection ask for, whose
-    /// tables were recorded on real machines.
-    /// <para><b>The clocks</b></para>
-    /// A flag shows in the clock its source gives it. The line, and bit 7 with it, follow one clock
-    /// later: the masked flags go through a flip-flop first. A read clears the flags and that
-    /// flip-flop and lets go of the line at once, but bit 7 of the register is cleared two clocks later. A
-    /// read in the very clock a flag comes keeps the line from being pulled, while bit 7 still goes on for
-    /// one clock: the INC $DD0D of dd0dtest reads twice in a row, and gets the flag alone and then $80 alone.
+    /// MOS 6526 data sheet, section Interrupt control. What the versions share is here; the clocks in which flags,
+    /// bit 7 and pin move are in <see cref="CiaFirstInterrupt"/> and <see cref="CiaLaterInterrupt"/>.
     /// </remarks>
-    internal sealed class CiaInterrupt
+    internal abstract class CiaInterrupt
     {
-        private const byte AllSources = 0x1F;
-        private const byte AnyInterrupt = 0x80;   // bit 7 as read; when written: set the named mask bits
+        /// <summary>
+        /// Bit 7 of the register.
+        /// </summary>
+        protected const int RequestBit = (int)IcrFlags.IR;
 
-        // Clocks since the last read, as bits: 1 = a read since the last clock, 2 = in the clock before.
-        private const int ReadJustNow = 1;
-        private const int BitSevenOff = 4;
-
-        // The same for writes of the mask.
-        private const int WroteJustNow = 1;
-        private const int WroteBefore = 2;
-
-        /// <summary>The flags, bits 0 to 4.</summary>
-        internal byte Flags;
-
-        /// <summary>The sources that may pull the line, bits 0 to 4.</summary>
-        internal byte Mask;
-
-        /// <summary>True while the chip pulls the interrupt line.</summary>
-        internal bool Line;
-
-        private int _asked;        // the sources that came through the mask in this clock
-        private int _armed;        // those in front of the line: it is pulled in the next clock
-        private bool _sevenDue;    // the same for bit 7, which a read does not hold back
-        private byte _bitSeven;    // bit 7 as it reads, 0x80 or 0
-        private int _reads;        // the last read, one place higher with each clock
-        private int _writes;       // the last write of the mask, the same way
-
-        /// <summary>The register for a debugger: the flags, and the line in bit 7. Clears nothing.</summary>
-        internal byte Peeked => (byte)(Flags | (Line ? AnyInterrupt : 0));
-
-        /// <summary>True when a clock would change nothing.</summary>
-        internal bool IsIdle => _asked == 0 && _armed == 0 && !_sevenDue && _reads == 0 && _writes == 0 && Waiting == 0;
-
-        // The flags that the mask lets through while the line is not pulled yet.
-        private int Waiting => Line ? 0 : Flags & Mask;
+        private const long Never = -10;     // a clock before all others
 
         /// <summary>
-        /// Takes in an event of one source.
+        /// Raised when the chip starts or stops pulling the pin low.
         /// </summary>
-        /// <remarks>
-        /// The first 6526 has a fault: when timer B runs out in the clock after a read, its flag is
-        /// cleared by that read as well. The interrupt still comes, with bit 1 clear.
-        /// </remarks>
-        /// <param name="source">What happened.</param>
-        internal void Request(CiaInterruptSource source)
-        {
-            if (source != CiaInterruptSource.TimerB || (_reads & ReadJustNow) == 0)
-            {
-                Flags |= (byte)source;
-            }
-            _asked |= Mask & (byte)source;
-        }
+        public event InterruptLineChanged? OnLineChanged;
 
         /// <summary>
-        /// Ends a clock, after the sources have given their events of that clock.
+        /// The pin is pulled low.
         /// </summary>
-        internal void Clock()
-        {
-            if (_reads != 0)
-            {
-                _reads <<= 1;
-                if ((_reads & BitSevenOff) != 0)
-                {
-                    _bitSeven = 0;
-                    _reads &= ~BitSevenOff;
-                }
-            }
-            _writes = (_writes << 1) & WroteBefore;
-            if (_sevenDue)
-            {
-                _bitSeven = AnyInterrupt;
-            }
-            if (_armed != 0)
-            {
-                Line = true;
-            }
-            _armed = _asked | Waiting;
-            _sevenDue = _armed != 0;
-            _asked = 0;
-        }
+        public bool IsLineLow { get; private set; }
 
         /// <summary>
-        /// Reads the register, which clears it.
+        /// Something is on its way: the next clock is needed.
         /// </summary>
-        /// <returns>The flags, and in bit 7 whether one of them interrupts.</returns>
-        internal byte Read()
+        public bool IsBusy { get; protected set; }
+
+        /// <summary>
+        /// The sources that may interrupt.
+        /// </summary>
+        public byte Mask { get; private set; }
+
+        /// <summary>
+        /// The register as a read gives it.
+        /// </summary>
+        public byte Value => (byte)Flags;
+
+        /// <summary>
+        /// The flags, with bit 7.
+        /// </summary>
+        protected int Flags { get; set; }
+
+        /// <summary>
+        /// The clock of the last read.
+        /// </summary>
+        protected long ReadClock { get; private set; } = Never;
+
+        /// <summary>
+        /// The clock of the last write.
+        /// </summary>
+        protected long WriteClock { get; private set; } = Never;
+
+        /// <summary>
+        /// One clock. It may be left out while <see cref="IsBusy"/> is false and no source comes.
+        /// </summary>
+        /// <param name="sources">The sources that come in this clock, a bit for each flag.</param>
+        /// <param name="now">Number of the clock.</param>
+        public abstract void Clock(int sources, long now);
+
+        /// <summary>
+        /// The processor reads the register: the flags are cleared and the pin is let go.
+        /// </summary>
+        /// <param name="now">Number of the clock.</param>
+        /// <returns>The value.</returns>
+        public byte Read(long now)
         {
-            byte value = (byte)(Flags | _bitSeven);
-            Flags = 0;
-            Line = false;
-            _asked = 0;
-            _armed = 0;
-            _reads |= ReadJustNow;
+            byte value = Value;
+            ReadClock = now;
+            IsBusy = ClearFlags();
+            SetLine(false);
             return value;
         }
 
         /// <summary>
-        /// Writes the mask: bit 7 says whether the sources named in bits 0 to 4 are let through or kept back.
+        /// The processor writes the register: bit 7 says whether the other bits written as 1 are set or cleared in
+        /// the mask.
         /// </summary>
-        /// <remarks>
-        /// The flags go through the mask once in each clock, before the CPU can write it. A source that waits
-        /// and is let through now gets to the flip-flop in the next clock and to the line in the one after that
-        /// (imr). Taking the mask away in the clock a flag comes is too late to hold the interrupt back
-        /// (cia-icr-test2 for timer A, cia-int for timer B).
-        /// <para>
-        /// The second of two writes in a row is different: INC $DD0D,X, which writes the old byte and then the
-        /// new one, does hold back an interrupt whose flag comes in the clock of the new byte (dd0dtest, test 11).
-        /// That is measured. The reason given here is an assumption: the mask is still open from the first
-        /// write, so the second byte is through before the flags are looked at.
-        /// </para>
-        /// </remarks>
-        /// <param name="value">The byte written.</param>
-        internal void WriteMask(byte value)
+        /// <param name="value">The byte.</param>
+        /// <param name="now">Number of the clock.</param>
+        public void Write(byte value, long now)
         {
-            byte named = (byte)(value & AllSources);
-            Mask = (byte)((value & AnyInterrupt) != 0 ? Mask | named : Mask & ~named);
-            if ((_writes & WroteBefore) != 0)
+            int bits = value & (int)IcrFlags.MASK_ALL;
+            Mask = (byte)((value & RequestBit) != 0 ? Mask | bits : Mask & ~bits);
+            MaskChanged(now);
+            WriteClock = now;
+            IsBusy = true;
+        }
+
+        /// <summary>
+        /// Clears flags and mask and lets the pin go.
+        /// </summary>
+        public virtual void Reset()
+        {
+            Flags = 0;
+            Mask = 0;
+            ReadClock = Never;
+            WriteClock = Never;
+            IsBusy = false;
+            SetLine(false);
+        }
+
+        /// <summary>
+        /// Takes the flags away after a read.
+        /// </summary>
+        /// <returns>True when something is still on its way.</returns>
+        protected abstract bool ClearFlags();
+
+        /// <summary>
+        /// The mask has been written.
+        /// </summary>
+        /// <param name="now">Number of the clock.</param>
+        protected virtual void MaskChanged(long now)
+        {
+        }
+
+        /// <summary>
+        /// Pulls the pin low or lets it go.
+        /// </summary>
+        /// <param name="low">True = pulled low.</param>
+        protected void SetLine(bool low)
+        {
+            if (low != IsLineLow)
             {
-                _armed = (_armed & Mask) | Waiting;
-                _sevenDue = _armed != 0;
+                IsLineLow = low;
+                OnLineChanged?.Invoke(low);
             }
-            _writes |= WroteJustNow;
+        }
+    }
+
+    /// <summary>
+    /// The interrupt logic of the first 6526. A source shows its flag at once; bit 7 and the pin follow one clock
+    /// later.
+    /// </summary>
+    /// <remarks>
+    /// The programs irqdelay, cia-timer, dd0dtest, imr and cia-icr-test2 of the C64 test programs, recorded on real
+    /// machines.
+    /// <code>
+    ///   source  ->  flag, and with its mask bit _request  ->  bit 7 and pin
+    /// </code>
+    /// </remarks>
+    internal sealed class CiaFirstInterrupt : CiaInterrupt
+    {
+        private const int TimerBFlag = (int)IcrFlags.TB;
+
+        private bool _request;      // reaches bit 7 and the pin in the next clock
+
+        /// <inheritdoc/>
+        public override void Clock(int sources, long now)
+        {
+            bool readBefore = ReadClock == now - 1;
+
+            // A request that was on its way when the register was read finds the pin blocked. Bit 7 shows it all the
+            // same, for this one clock.
+            bool line = IsLineLow || (_request && !readBefore);
+            int bit7 = line || _request ? RequestBit : 0;
+
+            // The chip's fault: a read takes away the flag of timer B that comes one clock after it. The interrupt
+            // still comes. Timer A and FLAG do not have the fault; about the alarm and the serial port nothing is known.
+            int shown = readBefore ? sources & ~TimerBFlag : sources;
+            int flags = (Flags & ~RequestBit) | shown;
+
+            Flags = flags | bit7;
+            _request = (sources & Mask) != 0 || (!line && (flags & Mask) != 0);
+            IsBusy = _request || (bit7 != 0 && !line);
+            SetLine(line);
+        }
+
+        /// <inheritdoc/>
+        public override void Reset()
+        {
+            _request = false;
+            base.Reset();
+        }
+
+        /// <inheritdoc/>
+        protected override bool ClearFlags()
+        {
+            Flags = 0;
+            return _request;
+        }
+
+        /// <summary>
+        /// A write is felt from the next clock on: a request already on its way still comes. The second of two writes
+        /// in a row is felt in its own clock (test 11 of dd0dtest).
+        /// </summary>
+        /// <param name="now">Number of the clock.</param>
+        protected override void MaskChanged(long now)
+        {
+            if (WriteClock == now - 1)
+            {
+                _request = !IsLineLow && (Flags & Mask) != 0;
+            }
+        }
+    }
+
+    /// <summary>
+    /// The interrupt logic of the 6526A, the 8521 and the 8520. Flag, bit 7 and pin come in the same clock.
+    /// </summary>
+    /// <remarks>
+    /// Transistor-level study of the 8521R1 (6502.org forum, topic 7418), sections 10a and 10b, and the programs
+    /// irqdelay, cia-timer and dd0dtest of the C64 test programs. The 8520 has one more stage in front, which holds
+    /// each source back for a clock (the study of the 8520R4, topic 7368, section 10).
+    /// </remarks>
+    internal sealed class CiaLaterInterrupt : CiaInterrupt
+    {
+        private readonly bool _holdsSourcesBack;
+
+        private int _heldBack;      // sources that wait their clock (8520)
+        private int _justRead;      // bits read in the clock before
+        private int _leaving;       // bits read a clock earlier: they show for the last time
+
+        /// <summary>
+        /// Makes the interrupt logic.
+        /// </summary>
+        /// <param name="holdsSourcesBack">Each source waits one clock (8520).</param>
+        public CiaLaterInterrupt(bool holdsSourcesBack)
+        {
+            _holdsSourcesBack = holdsSourcesBack;
+        }
+
+        /// <inheritdoc/>
+        public override void Clock(int sources, long now)
+        {
+            if (_holdsSourcesBack)
+            {
+                (sources, _heldBack) = (_heldBack, sources);
+            }
+
+            // Bits that were read stay readable for one more clock. A source that comes in that clock is not lost.
+            int flags = (Flags & ~_leaving) | sources;
+            _leaving = _justRead & ~sources;
+            _justRead = 0;
+
+            if ((flags & ~_leaving & Mask) != 0)
+            {
+                flags |= RequestBit;
+                _leaving &= ~RequestBit;
+            }
+            Flags = flags;
+
+            // In the clock after a read, bit 7 can be set again but the pin stays high.
+            bool request = (flags & ~_leaving & RequestBit) != 0;
+            bool line = request && ReadClock != now - 1;
+            IsBusy = _heldBack != 0 || _leaving != 0 || line != request;
+            SetLine(line);
+        }
+
+        /// <inheritdoc/>
+        public override void Reset()
+        {
+            _heldBack = 0;
+            _justRead = 0;
+            _leaving = 0;
+            base.Reset();
+        }
+
+        /// <inheritdoc/>
+        protected override bool ClearFlags()
+        {
+            _justRead = Flags;
+            return (_justRead | _heldBack) != 0;
         }
     }
 }

@@ -31,6 +31,7 @@ namespace RetroCore.Chips.Sun.Tests
         public void Sun3Scsi_ADmaChipRegisterAbove0x3F_HasItsOwnPlace()
         {
             Sun3SIBoard board = new Sun3SIBoard(Base, 0x40, "si", Sun3SIBoard.SIBoardType.Onboard);
+            Write16(board, 0x18, (ushort)Sun3SICsrBits.ResetController); // takes the DMA chip out of reset
             Write16(board, 0x12, 0x08);
             Write16(board, 0x10, 0x1111);
             Write16(board, 0x12, 0x48);

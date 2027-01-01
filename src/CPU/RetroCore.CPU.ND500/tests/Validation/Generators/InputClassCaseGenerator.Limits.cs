@@ -258,12 +258,12 @@ namespace RetroCore.CPU.ND500.Tests.Validation.Generators
         /// <remarks>
         /// Bits 0 to 29 can be tested. "Other values for [bit No.] will cause an illegal operand value trap condition; no jump is performed if [rel] is ST, the jump
         /// is performed if [rel] is -ST" (MC 002232B to 002240B, MC5000 003644B, 003645B and 003665B). The data status bits stay. Bit 16 itself is not tried,
-        /// because the instruction changes it. The branch trap bit is not compared after a jump: on the real machine it depends on the enable bit.
+        /// because the instruction changes it. The branch trap bit stays off after a jump, because its enable bit is off.
         /// </remarks>
         private static void AddJumpOnStatusCases(List<JObject> cases)
         {
             int[] opcodes = { 0xFC7B, 0xFD64, 0xFD65, 0xFC84 };     // ST with a byte and a halfword displacement, -ST with both
-            int[] numbers = { 5, 6, 7, 8, 9, 11, 12, 13, 14, 15, 25, 26, 27, 28, 30, 31, 32, 127, -1, -100 };
+            int[] numbers = { 5, 6, 7, 8, 9, 11, 12, 13, 14, 15, 25, 26, 27, 28, 30, 31, 32, 127, -1, -100, 16 };
             for (int op = 0; op < 4; op++)
             {
                 bool negated = op >= 2;
@@ -290,7 +290,6 @@ namespace RetroCore.CPU.ND500.Tests.Validation.Generators
                             On = outside ? IOV : 0,
                             Start = on != 0 ? bit : 0,
                             NotBefore = bit,
-                            Open = jump ? BT : 0,
                             Next = jump ? FloatConstCaseGenerator.PC0 + distance : -1,
                         };
                         Add(cases, row);
@@ -362,12 +361,16 @@ namespace RetroCore.CPU.ND500.Tests.Validation.Generators
         /// </summary>
         /// <remarks>
         /// The bits are those that no status bit of the _OldStatus cases belongs to, so that no trap is taken. A bit number above 63 is not tried: nothing says what it does.
+        /// The bit number is a byte: of a register only bits 0 to 7 count, and of memory the one byte at the address.
         /// </remarks>
         private static void AddTrapEnableCases(List<JObject> cases)
         {
+            string[] places = { "", "_Register", "_Memory" };
             int[] numbers = { 1, 10, 22, 29, 31, 32, 33, 40, 63 };
-            for (int clear = 0; clear < 2; clear++)
+            for (int variant = 0; variant < 2 * places.Length; variant++)
             {
+                int clear = variant & 1;
+                int place = variant >> 1;
                 for (int n = 0; n < numbers.Length; n++)
                 {
                     for (int allowed = 0; allowed < 2; allowed++)
@@ -375,19 +378,31 @@ namespace RetroCore.CPU.ND500.Tests.Validation.Generators
                         for (int was = 0; was < 2; was++)
                         {
                             int number = numbers[n];
+                            // A bit that is as wanted already is no change, and the mask is not asked (ND-500 012533B, ND-5000 012141B).
+                            bool refused = allowed == 0 && was == clear;
                             string register = number < 32 ? "ote1" : "ote2";
                             string mask = number < 32 ? "temm1" : "temm2";
                             long bit = 1L << (number & 31);
                             var row = new Row
                             {
-                                Name = $"TrapEnable_{(clear == 0 ? "SETE" : "CLTE")}_Bit{number}{(allowed != 0 ? "" : "_NotInMask")}{(was != 0 ? "_WasOn" : "_WasOff")}",
-                                Assembly = $"{(clear == 0 ? "sete" : "clte")} ${number}",
-                                Bytes = Code(clear == 0 ? 0xFD39 : 0xFD3A, Constant(number)),
+                                Name = $"TrapEnable_{(clear == 0 ? "SETE" : "CLTE")}_Bit{number}{(allowed != 0 ? "" : "_NotInMask")}{(was != 0 ? "_WasOn" : "_WasOff")}{places[place]}",
+                                Assembly = $"{(clear == 0 ? "sete" : "clte")} {(place == 0 ? "$" + number : place == 1 ? "r3" : "b.8")}",
+                                Bytes = Code(clear == 0 ? 0xFD39 : 0xFD3A, place == 0 ? Constant(number) : new[] { place == 1 ? CodeR3 : CodeB8 }),
                                 Decided = IOV,
-                                On = allowed != 0 ? 0 : IOV,
+                                On = refused ? IOV : 0,
                             };
                             row.Before.Set(register, was != 0 ? bit : 0).Set(mask, allowed != 0 ? bit : 0xFFFFFFFF & ~bit);
-                            if (allowed != 0)
+                            if (place == 1)
+                            {
+                                row.Before.Set("i3", OtherBits | (long)number);
+                            }
+                            else if (place == 2)
+                            {
+                                row.Memory(Memory8, (ulong)number, 1);
+                                Surround(row, Memory8, 1);
+                            }
+
+                            if (!refused)
                             {
                                 row.Changed.Set(register, clear == 0 ? bit : 0);
                             }
@@ -395,6 +410,67 @@ namespace RetroCore.CPU.ND500.Tests.Validation.Generators
                         }
                     }
                 }
+            }
+        }
+
+        /// <summary>
+        /// LREGBL of one register, 16.27, with the privilege and without it, and LCNTXT and SCNTXT without it (trap 33).
+        /// </summary>
+        /// <remarks>
+        /// Without the privilege the mask is ANDed with 00307377777B (ND-5000, MC5000 011371B): PS, THA, CED, CAD, CTE, MTE and TEMM stay as they were.
+        /// The manual names the same registers but THA, and ST2, which the microprogram loads together with ST1. ST2 has no case.
+        /// </remarks>
+        private static void AddRegisterBlockCases(List<JObject> cases)
+        {
+            const uint Privilege = 1u << 1;
+            const long Block = 0x10400;
+            string[] registers = { "l", "r", "i1", "e4", "ps", "tos", "ll", "hl", "tha", "ced", "cad", "ote1", "cte1", "mte1", "temm1" };
+            int[] bits = { 1, 3, 4, 15, 17, 18, 19, 20, 21, 22, 23, 25, 26, 27, 28 };
+            int[] words = { 1, 3, 4, 15, 18, 19, 20, 21, 22, 23, 24, 29, 31, 33, 35 };
+            bool[] ordinary = { true, true, true, true, false, true, true, true, false, false, false, true, false, false, false };
+            for (int i = 0; i < registers.Length; i++)
+            {
+                for (int privileged = 0; privileged < 2; privileged++)
+                {
+                    // OTE, CTE, MTE and TEMM are two words in the block.
+                    bool two = bits[i] >= 25;
+                    var row = new Row
+                    {
+                        Name = $"RegisterBlock_LREGBL_{registers[i].ToUpperInvariant()}{(privileged != 0 ? "_Privileged" : "")}",
+                        Assembly = $"lregbl ${1 << bits[i]},${Block}",
+                        Bytes = Code(0xFFF6, FloatConstCaseGenerator.Cat(Constant(1L << bits[i]), Constant(Block))),
+                        Decided = 0,
+                        Start = privileged != 0 ? Privilege : 0,
+                        NotBefore = privileged != 0 ? 0 : Privilege,
+                    };
+                    row.Before.Set(registers[i], 5);
+                    if (registers[i] == "ll")
+                    {
+                        // LL above HL guards everything outside HL to LL, the block too: the read would set ATR.
+                        row.Before.Set("hl", 0x100);
+                    }
+                    row.Memory(Block + 4 * words[i], two ? 0x0000000200000000UL : 2, two ? 8 : 4);
+                    if (privileged != 0 || ordinary[i])
+                    {
+                        row.Changed.Set(registers[i], 2);
+                    }
+                    Add(cases, row);
+                }
+            }
+
+            for (int save = 0; save < 2; save++)
+            {
+                var row = new Row
+                {
+                    Name = $"RegisterBlock_{(save != 0 ? "SCNTXT" : "LCNTXT")}_NotPrivileged",
+                    Assembly = save != 0 ? $"scntxt $16,${Block}" : $"lcntxt $16,${Block},$0",
+                    Bytes = Code(0xFFF8 + save, FloatConstCaseGenerator.Cat(Constant(16), save != 0 ? Constant(Block) : FloatConstCaseGenerator.Cat(Constant(Block), Constant(0)))),
+                    Decided = 0,
+                    NotBefore = Privilege,
+                    Fatal = IllegalInstructionTrap,
+                };
+                row.Memory(Block + 16, 2, 4);
+                Add(cases, row);
             }
         }
 
@@ -451,6 +527,109 @@ namespace RetroCore.CPU.ND500.Tests.Validation.Generators
             }
         }
 
+        private const long HeapVariables = 0x12000;     // the TOS register
+        private const long HeapLimit = 8;               // MAXL
+
+        /// <summary>
+        /// The heap of a case, 3.3: MAXL, STAH, ENDH, then one word for each log size. One list has a first block, and the words beside it have other values.
+        /// </summary>
+        private static void HeapBlockReleased(Row row, long block, int logSize)
+        {
+            const long OldHead = 0x14500;
+            long list = HeapVariables + 12 + 4 * logSize;
+            row.Before.Set("tos", HeapVariables);
+            row.Memory(HeapVariables, (ulong)HeapLimit, 4);
+            Surround(row, list, 4);
+            row.Memory(list, (ulong)OldHead, 4);
+            row.MemoryChanged(list, (ulong)block, 4);
+            row.MemoryChanged(block, (ulong)OldHead, 4);
+        }
+
+        /// <summary>
+        /// RETB and RETBK, 13.11: the block goes back to the heap, then the return as in <see cref="AddReturnCases"/>.
+        /// </summary>
+        /// <remarks>
+        /// The block is released before B.PREVB and B.RETA are tested, so also when the return ends in a stack underflow. Nothing else is tested: not the log size against MAXL, and
+        /// not B, which can be 0.
+        /// ND-500: MC 000334B, 000335B, 002560B to 002562B, 002642B to 002650B, 002543B. ND-5000: MC5000 000706B, 000707B, 004363B to 004375B, 004406B.
+        /// </remarks>
+        private static void AddHeapReturnCases(List<JObject> cases)
+        {
+            const long OldBase = 0x10100;
+            const long Return = 0x2000;
+            int[] logSizes = { 0, 4, (int)HeapLimit, (int)HeapLimit + 1, 20 };
+            for (int op = 0; op < 2; op++)
+            {
+                for (int size = 0; size < logSizes.Length; size++)
+                {
+                    for (int zero = 0; zero < 4; zero++)
+                    {
+                        for (int place = 0; place < 2; place++)
+                        {
+                            if (zero != 0 && size != 1)
+                            {
+                                continue;
+                            }
+                            long address = (zero & 1) != 0 ? 0 : Return;
+                            long oldBase = (zero & 2) != 0 ? 0 : OldBase;
+                            long block = place == 0 ? Base : 0;
+                            var row = new Row
+                            {
+                                Name = $"HeapReturn_{(op == 0 ? "RETB" : "RETBK")}_LogSize{logSizes[size]}{(address == 0 ? "_Address0" : "")}{(oldBase == 0 ? "_OldBase0" : "")}{(block == 0 ? "_BlockAt0" : "")}",
+                                Assembly = op == 0 ? "retb" : "retbk",
+                                Bytes = Code(0xFE1C + op),
+                                BaseRegister = block,
+                                On = (zero != 0 ? STU : 0) | (op == 1 ? K : 0),
+                                Decided = STU | K,
+                                // Trace bits and address zero: other rules decide them (Table 9, 6.5.3).
+                                Open = 7u << 17 | 1u << 24,
+                                Next = address,
+                            };
+                            row.Before.Set("l", 0x5300);
+                            row.Memory(block, (ulong)oldBase, 4);
+                            row.Memory(block + 4, (ulong)address, 4);
+                            row.Memory(block + 12, (ulong)logSizes[size], 4);
+                            HeapBlockReleased(row, block, logSizes[size]);
+                            row.Changed.Set("b", oldBase);
+                            row.Changed.Set("l", address);
+                            Add(cases, row);
+                        }
+                    }
+                }
+            }
+        }
+
+        /// <summary>
+        /// FREEB, 15.14: log sizes up to MAXL and above it, and a block at address 0.
+        /// </summary>
+        /// <remarks>
+        /// The trap conditions are the addressing traps only: neither the log size nor the address is tested. The log size is an unsigned byte.
+        /// ND-500: MC 000457B, 002566B to 002570B, 002643B to 002650B. ND-5000: MC5000 001000B, 004403B to 004405B.
+        /// </remarks>
+        private static void AddHeapReleaseCases(List<JObject> cases)
+        {
+            int[] logSizes = { 0, 4, (int)HeapLimit, (int)HeapLimit + 1, 20 };
+            for (int size = 0; size < logSizes.Length; size++)
+            {
+                for (int place = 0; place < 2; place++)
+                {
+                    long block = place == 0 ? 0x14100 : 0;
+                    var row = new Row
+                    {
+                        Name = $"HeapRelease_FREEB_LogSize{logSizes[size]}{(block == 0 ? "_BlockAt0" : "")}",
+                        Assembly = $"freeb ${logSizes[size]},0x{block:X}",
+                        Bytes = Code(0xFDB6, FloatConstCaseGenerator.Cat(Constant(logSizes[size]), new[] { 0xC4 }, FloatConstCaseGenerator.Be((ulong)block, 4))),
+                        Decided = 0,
+                        // Address zero: another rule decides it (6.5.3).
+                        Open = 1u << 24,
+                    };
+                    row.Memory(block, 0x55667788, 4);
+                    HeapBlockReleased(row, block, logSizes[size]);
+                    Add(cases, row);
+                }
+            }
+        }
+
         /// <summary>
         /// LOOPI, LOOPD and LOOP, 13.4 to 13.6: the index just before, at and after the limit, both signs of the step, and the step 0.
         /// </summary>
@@ -495,7 +674,7 @@ namespace RetroCore.CPU.ND500.Tests.Validation.Generators
                                     Bytes = Code((half == 0 ? byteCodes : halfCodes)[op][type], operands),
                                     Decided = op == 2 ? Data | IOV : Data,
                                     On = (next == 0 ? Z : 0) | (next < 0 ? S : 0) | (step == 0 ? IOV : 0),
-                                    Open = (jump ? BT : 0) | (step == 0 ? Z | S : 0),
+                                    Open = step == 0 ? Z | S : 0,
                                     Next = jump ? FloatConstCaseGenerator.PC0 + distance : -1,
                                 };
                                 if (op == 2)

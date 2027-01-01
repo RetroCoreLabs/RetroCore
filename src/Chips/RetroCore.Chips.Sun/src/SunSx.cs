@@ -1,8 +1,13 @@
 //
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND BSD-2-Clause
 // Copyright (c) 1985-2026 Ronny Hansen
 // RetroCore Labs — https://github.com/RetroCoreLabs
 // RetroCore -- Emulating yesterday's technology with today's code
+//
+// The register map comes from NetBSD, sys/arch/sparc/dev/sxreg.h:
+//   https://github.com/NetBSD/src/blob/trunk/sys/arch/sparc/dev/sxreg.h
+//   Copyright (c) 2013 The NetBSD Foundation, Inc., BSD-2-Clause licence
+// The licence text is in THIRD-PARTY-NOTICES.txt of this package.
 //
 
 using System;

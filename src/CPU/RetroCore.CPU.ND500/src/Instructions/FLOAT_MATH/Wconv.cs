@@ -86,29 +86,19 @@ namespace RetroCore.CPU.ND500
 
                 case DataType.F:
                     // Float to word: convert to integer
-                    ND500Float floatValue = (uint)(sourceValue & 0xFFFFFFFF);
-                    int floatAsInt = floatValue.ToInt32();
-                    wordResult = (uint)floatAsInt;
-                    // No overflow possible for float->int conversion in this context
+                    wordResult = ND500ExactFloat.ToInteger(sourceValue, isDouble: false, rounded: false, 32, out bool floatFits);
+                    overflow = !floatFits;
                     break;
 
                 case DataType.D:
                     // Double to word: convert to integer first, then to word
-                    ND500Double doubleValue = sourceValue;
-                    long doubleAsLong = doubleValue.ToInt64();
-                    wordResult = (uint)(doubleAsLong & 0xFFFFFFFF);
+                    wordResult = ND500ExactFloat.ToInteger(sourceValue, isDouble: true, rounded: false, 32, out bool doubleFits);
                     // Check for overflow
-                    overflow = doubleAsLong < int.MinValue || doubleAsLong > int.MaxValue;
+                    overflow = !doubleFits;
                     break;
             }
 
-            // Handle overflow trap
-            if (overflow)
-            {
-                cpu.TrapIntegerOverflow(regs.PC, "Integer overflow in word conversion");
-                return;
-            }
-
+            // An overflow does not stop the store: the low part of the number is written and O is set, see ND500ExactFloat.ToInteger.
             // Write result to destination word operand (always W type)
             WriteOperandValue(fi.Operands[1], wordResult, DataType.W, 4);
 
@@ -116,7 +106,13 @@ namespace RetroCore.CPU.ND500
             regs.ST.Z = (wordResult == 0);
             regs.ST.S = ((int)wordResult < 0); // Sign bit of word
             regs.ST.C = false;
-            regs.ST.O = false;
+            regs.ST.O = overflow;
+
+            // Handle overflow trap
+            if (overflow)
+            {
+                cpu.TrapIntegerOverflow(regs.PC, "Integer overflow in word conversion");
+            }
 
             // DEBUG: Logger.Log($"ND-500: WCONV instruction implemented at PC={regs.PC:X8} (source: {sourceValue:X} -> word: {wordResult:X8})", Logger.LogLevel.Machine);
         }

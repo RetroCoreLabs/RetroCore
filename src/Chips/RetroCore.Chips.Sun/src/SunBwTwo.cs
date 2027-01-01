@@ -4,286 +4,186 @@
 // RetroCore Labs — https://github.com/RetroCoreLabs
 // RetroCore -- Emulating yesterday's technology with today's code
 //
-
-// Sun bwtwo monochrome framebuffer — all variants.
+// References:
+//   Engineering Manual for the Sun-2/120 Video Board, 800-1187-01, 28 September 1984
+//   Sun-2 Architecture Manual, 15 December 1983, sections 6.2 and 6.3
+//   Sun P4 Bus Specification 1.0 (preliminary), 10 July 1987, appendix B; SunOS sundev/p4reg.h
+//   Sun-3 Architecture Manual 2.0, 16 May 1985 (enable register, interrupt register)
+//   SPARCstation 1 S4 Chip Set, 960-1043-03, January 1990, S4-Video
 //
-// Reference: TME tme-0.8/machine/sun/sun-bwtwo.c
-// See also: docs\Sun_Framebuffers.md
-//
-// Five hardware variants, one class with a type parameter (same pattern as TME):
-//
-//   Multibus (1)    — Sun-2/120. CSR at offset 0x81800. FB at 0x00000.
-//   OldOnboard (2)  — Sun-3 Carrera. CSR at offset 0x20000. FB at 0x00000.
-//   Onboard (3)     — Some Sun-2/3. No CSR. FB at 0x00000.
-//   P4 (4)          — Sun-3/50, Sun-3/60. P4 reg at 0x00000. FB at 0x100000.
-//   SBus (5)        — Sun-4c. S4-Video registers at 0x400000. FB at 0x800000.
-//
-// The SCC (keyboard/mouse) is NOT part of the bwtwo. On Sun-2 it was
-// physically on the same PCB but logically a separate device on the bus.
-// TME models them as separate elements (sun2/bwtwo + sun2/zs at 0x780000).
-//
-// Display options per machine (bwtwo variants):
-//   ┌──────────────────────┬──────────────────────────────────────────────┬─────────┐
-//   │       Machine        │                Valid Displays                │ Default │
-//   ├──────────────────────┼──────────────────────────────────────────────┼─────────┤
-//   │ Sun-2/120 (Multibus) │ bwtwo (Multibus) at obmem 0x700000          │ bwtwo   │
-//   │ Sun-2/50 (VME)       │ bwtwo (Multibus) at obmem 0x000000          │ bwtwo   │
-//   │ Sun-3/50             │ bwtwo (P4) at obmem 0xFF000000              │ bwtwo   │
-//   │ Sun-3/60             │ bwtwo (P4) at obmem 0xFF000000              │ bwtwo   │
-//   │ Sun-3/75,140,150,160 │ bwtwo (OldOnboard) at obmem 0xFF000000     │ bwtwo   │
-//   │ Sun-3/260,280        │ bwtwo (OldOnboard) at obmem 0xFF000000     │ bwtwo   │
-//   │ Sun-4/60,75 (SBus)   │ bwtwo (SBus) in SBus slot                  │ opt.    │
-//   └──────────────────────┴──────────────────────────────────────────────┴─────────┘
-//
-// Memory layout per variant:
-//   Multibus:    FB at base+0x00000 (128KB), CSR at base+0x81800 (16-bit)
-//   OldOnboard:  FB at base+0x00000 (128KB), CSR at base+0x20000 (16-bit)
-//   Onboard:     FB at base+0x00000 (128KB), no CSR
-//   P4:          P4 reg at base+0x00000 (32-bit), FB at base+0x100000 (128KB)
-//   SBus:        S4-Video regs at base+0x400000 (32 bytes), FB at base+0x800000 (128KB).
-//                Source: the FCode driver of the "SUNW,501-1561" bwtwo that the boot PROM of
-//                the SPARCstation IPC carries (PROM offset 0x1C5C). It maps those two, reads the
-//                monitor sense at register 0x11 and writes registers 0x10 and 0x14-0x1F: the
-//                S4-Video chip's registers (SunS4Video).
-//
-// ──────────────────────────────────────────────────────────────────────
-// Port note (2026-05): lifted from Emulated.HW/Sun/Display/SunBwTwo.cs
-// using the "Path C compose pattern" per
-// retrocore-machine-integration §"Layer 7 — Multi-window chip composition".
-//
-// Legacy class inherited DisplayChipBase which is single-contiguous-region
-// (extends MemoryBase). Sun bwtwo has a SMALL register window (4 bytes for
-// P4, 256 bytes for CSR mirror) at one base address and a 128 KB VRAM
-// window at a different base address — non-contiguous. Path C splits the
-// chip into THREE IMemoryDevice surfaces:
-//
-//   SunBwTwo            ← CSR/P4 register window (this class itself)
-//   SunBwTwo.Vram       ← 128 KB framebuffer RAM
-//   SunBwTwo.MonitorSense ← 4-byte monitor sense register (P4 variant only)
-//
-// Machine installs all three independently via MachineBuilder.Memory().
-// Plus RegisterScheduledChip for the 66 Hz VSYNC tick.
 
 using System;
+using System.Runtime.CompilerServices;
+using System.Runtime.Intrinsics;
 using RetroCore.Abstractions.Chips;
 using RetroCore.Chips.Base;
 
 namespace RetroCore.Chips.Sun
 {
     /// <summary>
-    /// Sun bwtwo monochrome framebuffer (1-bit per pixel, 1152x900 @ 66 Hz).
-    /// Supports five hardware variants via <see cref="BwTwoType"/>.
-    ///
-    /// <para><b>Path C composition.</b> This class is the CSR / P4 register
-    /// window. <see cref="Vram"/> exposes the 128 KB framebuffer as a
-    /// separate <see cref="IMemoryDevice"/>; <see cref="MonitorSense"/>
-    /// exposes the P4 monitor-sense byte (P4 variant only). The machine
-    /// installs all three independently via <c>MachineBuilder.Memory()
-    /// .AttachMemoryDevice(...)</c> at the variant-specific bus addresses.</para>
-    ///
-    /// <para><b>Scheduling.</b> Register at the framebuffer's VSYNC rate
-    /// (66 Hz, set via <c>[Chip(66)]</c> below). One <see cref="Tick"/>
-    /// call = one emulated frame: <see cref="HasNewFrame"/> goes true,
-    /// <see cref="OnVsync"/> fires, and an interrupt is raised on
-    /// variants whose CSR / P4 has interrupt-enable set. The framebuffer
-    /// is rendered lazily inside <see cref="GetDisplayBuffer"/>, NOT
-    /// inside <see cref="Tick"/>, so a UI loop that polls
-    /// <see cref="HasNewFrame"/> at sub-frame intervals incurs no
-    /// rendering work between frames.</para>
-    ///
-    /// <para><b>Generic UI integration.</b> The UI loop reads
-    /// <see cref="Capabilities"/> once to learn dimensions / scale /
-    /// refresh, then on each redraw cycle:
-    /// <list type="number">
-    ///   <item><description>Poll <see cref="HasNewFrame"/> — clears on read.</description></item>
-    ///   <item><description>If true, call <see cref="GetDisplayBuffer"/> (or <see cref="IDisplayChip.GetDisplayBufferSpan"/>) and blit the returned ARGB pixels.</description></item>
-    ///   <item><description>If false, skip the redraw.</description></item>
-    /// </list>
-    /// No machine-specific knowledge required. The same pattern works for
-    /// MacVDC, Apple II video, terminal displays, and every future Sun
-    /// framebuffer that follows this Path C compose shape.</para>
-    ///
-    /// <para><b>HSYNC.</b> Legacy bwtwo never emitted horizontal sync
-    /// events because no software (OS, application, or test fixture)
-    /// polls them — Sun framebuffers are address-based DMA, not raster
-    /// chips. <see cref="OnHsync"/> is declared for uniform-interface
-    /// reasons but never fires. Don't subscribe to it.</para>
+    /// Sun's black and white screen of 1152 by 900 pixels, which Sun calls bwtwo: 128 KB of video memory
+    /// and a control register that is different on every board.
     /// </summary>
-    // NOTE on chip browser metadata (retrocore-chip-cli-decoration):
-    // One [ChipRegisterMap] for each board variant. What the register window holds
-    // depends on the board variant picked in the constructor: a 32-bit P4
-    // register (4 bytes) on P4 boards, a 16-bit CSR mirrored across 256
-    // bytes on Multibus / OldOnboard boards, nothing at all on Onboard
-    // boards, and the S4-Video registers on SBus boards.
-    // An attribute is fixed per class, so HasRegisterRegion picks the table of
-    // the variant at hand. A raw `chip.read BWTWO <offset>` works and
-    // is side-effect free (ReadByte changes no state). On the Sun-3/60 the
-    // P4 window is not installed on the bus at all (see Sun3Machine), but
-    // chip.read still reaches the chip directly.
-    [Chip(66,                                      // 66 Hz refresh — MachineBuilder auto-schedules at this frequency
+    /// <remarks>
+    /// <para><b>The picture</b></para>
+    /// One bit is one pixel, 1 is black and 0 is white. The high bit of the first byte is the top left
+    /// pixel, and a line is 144 bytes (video board manual, figure 2-4; P4 specification, appendix B).
+    /// The bytes after the last line are not shown. While the video bit is off the screen is black.
+    /// <para><b>The retrace</b></para>
+    /// One <see cref="Tick"/> is the start of one vertical retrace, and nothing else is: no read of a
+    /// register moves the picture on, sets an interrupt or clears one. No register of these boards says
+    /// whether the beam is in the retrace now.
+    /// <para><b>The interrupt</b></para>
+    /// On the Sun-2 boards a flip-flop is set at the start of the retrace as long as bit 13, the
+    /// interrupt enable, is 1, and stays set until bit 13 is written 0. Bit 12 is the flip-flop (video
+    /// board manual, sections 2.2 and 4.3). On a P4 card bit 2 is set at every retrace and cleared by
+    /// writing a 1 to it; it interrupts while bit 1 is 1 (p4reg.h: clear it first, or the interrupt
+    /// comes as soon as it is enabled). The SBus card has the S4-Video chip, <see cref="SunS4Video"/>.
+    /// The screen on a Sun-3 board has no interrupt of its own: the machine's interrupt register makes
+    /// it from <see cref="OnVsync"/>.
+    /// <para><b>Copy mode of the Sun-2</b></para>
+    /// While bit 14 is 1, every write to a block of 128 KB of main memory is written to the video memory
+    /// too. Bits 6 to 1 are bits 22 to 17 of the address of that block. The board listens to the memory
+    /// bus; here the machine does that: <see cref="CopyModeChanged"/> says where the block is, and the
+    /// machine gives every write in it to <see cref="CopyWrite"/>.
+    /// <para><b>Choices, where the papers say nothing</b></para>
+    /// The P4 card starts with the picture on. Its unused bits read back as they were written. The four
+    /// jumpers of the Sun-2 boards read 0: a screen of 1152 by 900 and no colour board.
+    /// </remarks>
+    // The video board makes a picture every 14992 microseconds, 66.70 Hz (manual, table 5-1); the later
+    // boards are given as 66 Hz (bwtwo(4S)).
+    [Chip(66,
         Name = "BWTWO",
-        Manufacturer = "Sun Microsystems",
         Description = "Monochrome Frame Buffer, 1-bit per pixel, 1152x900 @ 66 Hz",
+        Manufacturer = "Sun Microsystems",
         PartNumber = "501-1102",
         Year = 1983)]
-    [ChipRegisterMap(typeof(SunP4Register), RegionName = P4Region, RegisterWidthBytes = 4, ByteOrder = RegisterByteOrder.BigEndian)]
-    [ChipRegisterMap(typeof(SunBwTwoCsrRegister), RegionName = CsrRegion, RegisterWidthBytes = 2, ByteOrder = RegisterByteOrder.BigEndian)]
-    [ChipRegisterMap(typeof(SunS4VideoRegister), RegionName = SbusRegion)]
+    [ChipRegisterMap(typeof(SunP4Register), RegionName = RegionP4, RegisterWidthBytes = 4, ByteOrder = RegisterByteOrder.BigEndian)]
+    [ChipRegisterMap(typeof(SunBwTwoCsrRegister), RegionName = RegionCsr, RegisterWidthBytes = 2, ByteOrder = RegisterByteOrder.BigEndian)]
+    [ChipRegisterMap(typeof(SunS4VideoRegister), RegionName = RegionSBus)]
     public sealed class SunBwTwo : ChipBase, IDisplayChip, IMemoryDevice, IRegisterRegionFilter
     {
-        /// <summary>Hardware variant per TME <c>sun-bwtwo.c</c> lines 48-53.</summary>
-        public enum BwTwoType
-        {
-            /// <summary>Sun-2/120: CSR at offset 0x81800, framebuffer at 0x00000.</summary>
-            Multibus = 1,
-            /// <summary>Sun-3 Carrera (3/75/140/150/160/260/280): CSR at offset 0x20000, framebuffer at 0x00000.</summary>
-            OldOnboard = 2,
-            /// <summary>Some Sun-2/3 variants: no CSR window, framebuffer at 0x00000.</summary>
-            Onboard = 3,
-            /// <summary>Sun-3/50 + 3/60: 32-bit P4 register at offset 0x300000, framebuffer at 0x00000.</summary>
-            P4 = 4,
-            /// <summary>Sun-4 / Ultra-1 (future): S4 registers + Bt458 RAMDAC, framebuffer at 0x800000.</summary>
-            SBus = 5,
-        }
+        // ── Fields ──
 
-        // ── Names of the register maps ──
-        private const string P4Region = "P4 card";
-        private const string CsrRegion = "Multibus or on-board";
-        private const string SbusRegion = "SBus card";
+        // For each byte of video memory its 8 pixels, the high bit first.
+        private static readonly uint[] PixelsOfByte = MakePixelsOfByte();
 
-        // ── P4 register type IDs (from TME sun-fb.h) ──
-        // TME: P4_ID_MASK = 0xF0000000. ID is in bits 31:28.
-        // TME_SUNFB_P4_ID_BWTWO = 0x00000000 (bwtwo type ID is 0).
-
-        /// <summary>P4-bus type identifier for the bwtwo framebuffer (bits 31:28 of the P4 register).</summary>
-        public const uint P4_ID_BWTWO = 0x00000000;
-        /// <summary>P4-bus type identifier for the cgfour color framebuffer.</summary>
-        public const uint P4_ID_CGFOUR = 0x40000000;
-        /// <summary>P4-bus type identifier for the cgsix accelerated framebuffer.</summary>
-        public const uint P4_ID_CGSIX = 0x60000000;
-
-        // ── P4 register bits (from TME sun-fb.h, verified against real hardware) ──
-        // TME: control bits are in bits 5:0, NOT bits 23:16.
-        //   bit 5 = VIDEO_ENABLE, bit 4 = SYNC_RAMDAC, bit 3 = IN_VTRACE (ro),
-        //   bit 2 = INT_ACTIVE (ro), bit 1 = INT_ENABLE, bit 0 = RESET
-        // Bits 31:28 = type ID, bits 27:24 = size/resolution:
-        //   size 0x0 = 1600x1280, 0x1 = 1152x900, 0x2 = 1024x1024, 0x3 = 1280x1024
-        private const uint P4_VIDEO_ENABLE = 0x00000020; // bit 5
-        private const uint P4_INT_ACTIVE   = 0x00000004; // bit 2 (read-only)
-        private const uint P4_INT_ENABLE   = 0x00000002; // bit 1
-        private const uint P4_INT_RESET    = 0x00000004; // bit 2 (write clears interrupt)
-        private const uint P4_ID_MASK      = 0xF0000000; // bits 31:28 = type ID
-        private const uint P4_SIZE_MASK    = 0x0F000000; // bits 27:24 = resolution
-        private const uint P4_SIZE_1152x900 = 0x01000000; // size field for 1152x900
-        private const uint P4_RO_MASK     = P4_ID_MASK | P4_SIZE_MASK | P4_INT_ACTIVE; // read-only bits
-
-        // ── Monitor sense register (PA base+0x1C0000 on P4 boards) ──
-        // Bit 7 = 1: standard monitor (1152x900). Bit 7 = 0: hires (1600x1280).
-        private const byte MONSENSE_1152x900 = 0x80;
-
-        // ── Multibus & OldOnboard CSR bits (TME sun-bwtwo.c — SHARED layout) ──
-        // TME uses the SAME CSR bits for both Multibus and OldOnboard variants.
-        private const ushort CSR_VIDEO_ENABLE = 0x8000;  // bit 15 — enable video
-        private const ushort CSR_COPY_ENABLE = 0x4000;  // bit 14 — enable copy mode
-        private const ushort CSR_INT_ENABLE = 0x2000;  // bit 13 — interrupt enable
-        private const ushort CSR_INT_ACTIVE = 0x1000;  // bit 12 — interrupt is active (read-only)
-        private const ushort CSR_JUMPER_B = 0x0800;  // bit 11 — jumper B (read-only)
-        private const ushort CSR_JUMPER_A = 0x0400;  // bit 10 — jumper A (read-only)
-        private const ushort CSR_JUMPER_COLOR = 0x0200;  // bit 9  — jumper color (read-only)
-        private const ushort CSR_JUMPER_HIRES = 0x0100;  // bit 8  — jumper hires (read-only)
-        private const ushort CSR_COPYBASE_MASK = 0x007E;  // bits 6:1 — copybase mask
-        private const ushort CSR_RO_BITS = CSR_INT_ACTIVE | CSR_JUMPER_B | CSR_JUMPER_A
-                                       | CSR_JUMPER_COLOR | CSR_JUMPER_HIRES;
-
-        // ── Framebuffer + display constants ──
-        private const uint FB_SIZE = 128 * 1024;   // 128 KB (1152*900/8 = 129600 bytes, rounded up)
-        private const int SCREEN_W = 1152;
-        private const int SCREEN_H = 900;
-
-        // ── Window sizes per variant ──
-        private const uint P4_REG_SIZE = 4;                 // 32-bit P4 register
-        private const uint CSR_MIRROR_SIZE = 0x100;         // 256-byte CSR mirror window
-
-        // What the MODE pins of the SBus board give in the status register. No source was found, and
-        // the driver in the IPC's boot PROM does not use it.
-        private const byte SbusMemoryType = 0;
-
-        // ── Configuration ──
         private readonly BwTwoType _type;
-
-        // ── Memory devices exposed for separate machine install ──
-        private uint _registerBaseAddress;  // CSR/P4 register window — set via SetRegisterBaseAddress
+        private readonly uint _size;
         private readonly FramebufferRam _vram;
-        private readonly MonitorSenseRegister? _monitorSense; // P4 only
+        private readonly MonitorSenseRegister? _monitorSense;
+        private readonly SunS4Video? _s4Video;
+        private readonly uint[] _picture = new uint[Width * Height];
+        private readonly byte _p4Type;
 
-        // ── Display state ──
-        private readonly uint[] _displayBuffer = new uint[SCREEN_W * SCREEN_H];
         private DisplayCapabilities _capabilities;
         private DisplayStatistics _stats;
+        private uint _registerBase;
+
+        // The register of the Sun-2 boards; bit 12 is the interrupt flip-flop.
+        private SunBwTwoCsrBits _csr;
+
+        // The low byte of the P4 register; bit 2 is the retrace seen.
+        private byte _p4Control;
+
+        // The picture switch of a board without a register.
+        private bool _boardVideo;
+
+        private bool _line;
         private bool _hasNewFrame;
+        private long _frameCount;
 
-        // ── Chip state ──
-        private bool _videoEnabled;
-        private readonly SunS4Video? _s4Video;  // SBus only
-        private bool _intEnabled;
-        private bool _intActive;
-        private uint _p4Register;               // P4 only — 32-bit P4 register
-        private ushort _csrRegister;            // Multibus/OldOnboard — 16-bit CSR
-        private int _fbWriteCount;              // diagnostic: total framebuffer byte writes
-        private long _frameCount;               // monotonic frame counter for DisplayStatistics
-
-        // ── Events ──
-        /// <summary>IRQ line state — true = asserted, false = released.</summary>
-        public delegate void BoolOutput(bool state);
-
-        /// <summary>Raised whenever the IRQ line state changes (level-sensitive). Subscribers wire this into the machine's IRQ aggregation.</summary>
-        public event BoolOutput? OnIRQ;
-
-        /// <summary>Sync-signal callback shape — matches <c>DisplayChipBase</c>'s sync event signature for cross-chip uniformity.</summary>
-        public delegate void SyncSignalHandler(bool isActive);
-
-        /// <summary>Raised once per emulated frame (one <see cref="Tick"/> call). Machines that drive their own UI loop subscribe here; generic UIs polling <see cref="HasNewFrame"/> can ignore.</summary>
-        public event SyncSignalHandler? OnVsync;
-
-        /// <summary>Declared for uniform interface with chips that emit horizontal sync; <b>NEVER fires on Sun bwtwo</b> — Sun framebuffers are DMA-based, not raster-timed. Don't subscribe.</summary>
-#pragma warning disable CS0067 // Event is intentionally never raised — present for interface uniformity, see XML doc.
-        public event SyncSignalHandler? OnHsync;
-#pragma warning restore CS0067
+        // ── Constants ──
 
         /// <summary>
-        /// Construct a bwtwo framebuffer. The machine sets the register-window
-        /// base address via <see cref="SetRegisterBaseAddress"/> and the VRAM
-        /// base address via <see cref="Vram"/>.<c>SetBaseAddress</c> before
-        /// installing both as <see cref="IMemoryDevice"/>s on its bus.
+        /// The type in bits 31 to 28 of the P4 register: a black and white card (P4 specification,
+        /// appendix A).
         /// </summary>
-        /// <param name="type">Hardware variant.</param>
-        /// <param name="p4Id">P4 register ID value (default: P4_ID_BWTWO = 0x00000000).</param>
-        /// <param name="name">Chip instance name for diagnostics.</param>
+        public const uint P4_ID_BWTWO = 0x0000_0000;
+
+        /// <summary>
+        /// The type in bits 31 to 28 of the P4 register: a colour card, the CG4.
+        /// </summary>
+        public const uint P4_ID_CGFOUR = 0x4000_0000;
+
+        /// <summary>
+        /// The type in bits 31 to 28 of the P4 register: the CG6.
+        /// </summary>
+        public const uint P4_ID_CGSIX = 0x6000_0000;
+
+        /// <summary>
+        /// The size of the block of main memory that copy mode copies: as large as the video memory
+        /// (Sun-2 Architecture Manual, page 14).
+        /// </summary>
+        public const uint CopyBlockSize = 0x2_0000;
+
+        private const string RegionP4 = "P4 card";
+        private const string RegionCsr = "Multibus or on-board";
+        private const string RegionSBus = "SBus card";
+
+        private const int Width = 1152;
+        private const int Height = 900;
+        private const int VisibleBytes = Width / 8 * Height;
+        private const uint VideoMemorySize = 128 * 1024;
+        private const uint White = 0xFFFF_FFFF;
+        private const uint Black = 0xFF00_0000;
+
+        // Nothing drives the bus.
+        private const byte OpenBus = 0xFF;
+
+        // The board decodes address bits 12 and 11 only, so its one word fills 781800 to 781FFF (video
+        // board manual, figure 2-1).
+        private const uint CsrWindowSize = 0x800;
+        private const uint P4WindowSize = 4;
+
+        // The bits of the Sun-2 register that keep what is written (video board manual, table 2-1).
+        private const SunBwTwoCsrBits CsrWritable = SunBwTwoCsrBits.VideoEnable | SunBwTwoCsrBits.CopyEnable
+            | SunBwTwoCsrBits.InterruptEnable | SunBwTwoCsrBits.CopyBase;
+
+        // P4 specification, appendix B: bits 27 to 24 are 1 for 1152 by 900.
+        private const byte P4Size1152x900 = 0x01;
+
+        // ── Constructors ──
+
+        /// <summary>
+        /// Builds a screen.
+        /// </summary>
+        /// <param name="type">
+        /// The board it is on.
+        /// </param>
+        /// <param name="p4Id">
+        /// What a P4 card says it is, in bits 31 to 28.
+        /// </param>
+        /// <param name="name">
+        /// The name of the chip; the video memory has the same with "_VRAM" after it.
+        /// </param>
         public SunBwTwo(BwTwoType type, uint p4Id = P4_ID_BWTWO, string name = "BWTWO")
         {
-            _type = type;
             Name = name;
-            _vram = new FramebufferRam(FB_SIZE, $"{name}_VRAM");
-
-            // P4 register: type ID (bits 31:28) | size (bits 27:24) | video enable (bit 5)
-            // TME: initial value = ID | SIZE_1152x900 | VIDEO_ENABLE = 0x01000020
-            if (type == BwTwoType.P4)
+            _type = type;
+            _p4Type = (byte)((p4Id >> 24) | P4Size1152x900);
+            _vram = new FramebufferRam(name + "_VRAM");
+            switch (type)
             {
-                _p4Register = p4Id | P4_SIZE_1152x900 | P4_VIDEO_ENABLE;
-                _videoEnabled = true; // P4 starts with video enabled
-                _monitorSense = new MonitorSenseRegister($"{name}_MONSENSE");
-            }
-
-            if (type == BwTwoType.SBus)
-            {
-                _s4Video = new SunS4Video(SbusMemoryType);
-                _s4Video.OnInterrupt += state => OnIRQ?.Invoke(state);
+                case BwTwoType.Multibus:
+                case BwTwoType.OldOnboard:
+                    _size = CsrWindowSize;
+                    break;
+                case BwTwoType.P4:
+                    _size = P4WindowSize;
+                    _monitorSense = new MonitorSenseRegister(name + "_MONSENSE");
+                    break;
+                case BwTwoType.SBus:
+                    _size = SunS4Video.WindowSize;
+                    _s4Video = new SunS4Video(0);
+                    _s4Video.OnInterrupt += SetLine;
+                    break;
             }
 
             _capabilities = new DisplayCapabilities
             {
-                Width = SCREEN_W,
-                Height = SCREEN_H,
+                Width = Width,
+                Height = Height,
                 ScaleFactor = 1,
                 RefreshRate = 66.0,
                 ColorDepth = 1,
@@ -294,186 +194,248 @@ namespace RetroCore.Chips.Sun
                 VideoMode = "Monochrome 1152x900 @ 66 Hz",
                 RenderingMode = DisplayRenderingMode.Frame,
             };
+            ResetControl();
         }
 
-        // ── Variant accessors ──────────────────────────────────────────
+        // ── Properties ──
 
-        /// <summary>The board type.</summary>
+        /// <summary>
+        /// The board the screen is on.
+        /// </summary>
         public BwTwoType Type => _type;
 
-        /// <summary>True if this is a P4 bus display (video controlled by P4 register, not System Enable).</summary>
+        /// <summary>
+        /// Whether this is the P4 card.
+        /// </summary>
         public bool IsP4Type => _type == BwTwoType.P4;
 
-        /// <summary>Whether video output is currently enabled.</summary>
-        public bool VideoEnabled => _videoEnabled;
-
-        /// <summary>Total framebuffer byte writes (diagnostic).</summary>
-        public int FbWriteCount => _fbWriteCount;
-
-        // ── Path C: the 2-3 IMemoryDevice surfaces this chip exposes ───
-
-        /// <summary>The 128 KB framebuffer RAM as a separate <see cref="IMemoryDevice"/>. Machine installs this at the framebuffer's physical base address.</summary>
-        public IMemoryDevice Vram => _vram;
-
-        /// <summary>Monitor sense register (P4 variant only — null otherwise). Machine installs at base+0x1C0000 for P4 boards.</summary>
-        public IMemoryDevice? MonitorSense => _monitorSense;
-
-        /// <summary>Set the CSR/P4 register window's base address. Machine calls this before installing the chip on its bus.</summary>
-        /// <param name="csrBase">Physical address where the CSR (Multibus / OldOnboard) or P4 register (P4 variant) lives. Ignored for <see cref="BwTwoType.Onboard"/> (no register window).</param>
-        public void SetRegisterBaseAddress(uint csrBase)
+        /// <summary>
+        /// Whether the picture is on.
+        /// </summary>
+        public bool VideoEnabled => _type switch
         {
-            _registerBaseAddress = csrBase;
-            OnAddressesChanged();
-        }
-
-        /// <summary>Set the VRAM window's base address. Machine calls this before installing <see cref="Vram"/> on its bus.</summary>
-        /// <param name="vramBase">Physical address where the 128 KB framebuffer lives (e.g. Multibus base+0x00000, P4 base+0x100000).</param>
-        public void SetVramBaseAddress(uint vramBase) => _vram.SetBaseAddress(vramBase);
-
-        /// <summary>Set the monitor-sense register's base address (P4 variant only — no-op on other variants).</summary>
-        /// <param name="senseBase">Physical address where the 4-byte monitor-sense register lives (P4 boards: base+0x1C0000).</param>
-        public void SetMonitorSenseBaseAddress(uint senseBase) => _monitorSense?.SetBaseAddress(senseBase);
-
-        // ── IMemoryDevice — register window only ───────────────────────
-
-        /// <inheritdoc/>
-        public uint StartAddress => _registerBaseAddress;
-
-        /// <inheritdoc/>
-        public uint EndAddress => _registerBaseAddress + Size - 1;
-
-        /// <inheritdoc/>
-        public uint Size => _type switch
-        {
-            BwTwoType.P4 => P4_REG_SIZE,
-            BwTwoType.Multibus => CSR_MIRROR_SIZE,
-            BwTwoType.OldOnboard => CSR_MIRROR_SIZE,
-            BwTwoType.SBus => SunS4Video.WindowSize,
-            _ => 0, // Onboard has no register window
+            BwTwoType.Multibus or BwTwoType.OldOnboard => (_csr & SunBwTwoCsrBits.VideoEnable) != 0,
+            BwTwoType.P4 => (_p4Control & (byte)SunP4ControlBits.VideoEnable) != 0,
+            BwTwoType.SBus => _s4Video!.VideoEnabled,
+            _ => _boardVideo,
         };
 
+        /// <summary>
+        /// How many bytes the bus wrote to the video memory since the last reset, for diagnostics.
+        /// </summary>
+        public int FbWriteCount => _vram.WriteCount;
+
+        /// <summary>
+        /// The video memory; the machine puts it on its bus.
+        /// </summary>
+        public IMemoryDevice Vram => _vram;
+
+        /// <summary>
+        /// The register that says which monitor is connected; only the P4 card has it.
+        /// </summary>
+        public IMemoryDevice? MonitorSense => _monitorSense;
+
         /// <inheritdoc/>
-        public bool IsMappedAddress(uint address)
-        {
-            uint sz = Size;
-            return sz > 0 && address >= _registerBaseAddress && address < _registerBaseAddress + sz;
-        }
+        public uint StartAddress => _registerBase;
+
+        /// <inheritdoc/>
+        public uint EndAddress => _registerBase + _size - 1;
+
+        /// <summary>
+        /// The size of the register window; 0 on a board without a register.
+        /// </summary>
+        public uint Size => _size;
 
         /// <inheritdoc/>
         public ushort MemoryType { get; set; }
 
         /// <inheritdoc/>
+        public DisplayCapabilities Capabilities => _capabilities;
+
+        /// <summary>
+        /// Whether a retrace has gone by since the last look. Reading clears it.
+        /// </summary>
+        public bool HasNewFrame
+        {
+            get
+            {
+                bool seen = _hasNewFrame;
+                _hasNewFrame = false;
+                return seen;
+            }
+        }
+
+        /// <summary>
+        /// Whether copy mode is on.
+        /// </summary>
+        public bool CopyEnabled => (_csr & SunBwTwoCsrBits.CopyEnable) != 0;
+
+        /// <summary>
+        /// The physical address of the block that copy mode copies: bits 6 to 1 of the register are
+        /// address bits 22 to 17 (video board manual, section 2.2).
+        /// </summary>
+        public uint CopyBase => (uint)(_csr & SunBwTwoCsrBits.CopyBase) << 16;
+
+        // ── Events ──
+
+        /// <summary>
+        /// Raised when the interrupt line changes.
+        /// </summary>
+        public event BoolOutput? OnIRQ;
+
+        /// <summary>
+        /// Raised once per frame, at the start of the vertical retrace, before the interrupt.
+        /// </summary>
+        public event SyncSignalHandler? OnVsync;
+
+        /// <summary>
+        /// Never raised: no board gives the processor its horizontal sync.
+        /// </summary>
+        public event SyncSignalHandler? OnHsync
+        {
+            add { }
+            remove { }
+        }
+
+        /// <summary>
+        /// Raised when copy mode goes on or off, or its block moves while it is on.
+        /// </summary>
+        public event CopyModeChangedHandler? CopyModeChanged;
+
+        // ── Delegates ──
+
+        /// <summary>
+        /// A line of the board.
+        /// </summary>
+        /// <param name="state">
+        /// True when it is active.
+        /// </param>
+        public delegate void BoolOutput(bool state);
+
+        /// <summary>
+        /// A sync signal.
+        /// </summary>
+        /// <param name="isActive">
+        /// True when it is active.
+        /// </param>
+        public delegate void SyncSignalHandler(bool isActive);
+
+        /// <summary>
+        /// The new state of copy mode.
+        /// </summary>
+        /// <param name="enabled">
+        /// Whether it is on.
+        /// </param>
+        /// <param name="copyBase">
+        /// The physical address of the block of <see cref="CopyBlockSize"/> bytes.
+        /// </param>
+        public delegate void CopyModeChangedHandler(bool enabled, uint copyBase);
+
+        // ── Public methods ──
+
+        /// <summary>
+        /// Sets the address of the control register.
+        /// </summary>
+        /// <param name="csrBase">
+        /// The first address of its window.
+        /// </param>
+        public void SetRegisterBaseAddress(uint csrBase)
+        {
+            _registerBase = csrBase;
+            OnAddressesChanged();
+        }
+
+        /// <summary>
+        /// Sets the address of the video memory.
+        /// </summary>
+        /// <param name="vramBase">
+        /// Its first address.
+        /// </param>
+        public void SetVramBaseAddress(uint vramBase) => _vram.SetBaseAddress(vramBase);
+
+        /// <summary>
+        /// Sets the address of the monitor register; only the P4 card has one.
+        /// </summary>
+        /// <param name="senseBase">
+        /// Its first address, FF1C0000 on a Sun-3/60 (SunOS sundev/bw2reg.h).
+        /// </param>
+        public void SetMonitorSenseBaseAddress(uint senseBase) => _monitorSense?.SetBaseAddress(senseBase);
+
+        /// <inheritdoc/>
+        public bool IsMappedAddress(uint address) => address - _registerBase < _size;
+
+        /// <inheritdoc/>
         public bool HasRegisterRegion(string? regionName) => _type switch
         {
-            BwTwoType.P4 => regionName == P4Region,
-            BwTwoType.Multibus or BwTwoType.OldOnboard => regionName == CsrRegion,
-            BwTwoType.SBus => regionName == SbusRegion,
-            _ => false, // Onboard has no register window
+            BwTwoType.Multibus or BwTwoType.OldOnboard => regionName == RegionCsr,
+            BwTwoType.P4 => regionName == RegionP4,
+            BwTwoType.SBus => regionName == RegionSBus,
+            _ => false,
         };
 
         /// <inheritdoc/>
+        /// <remarks>
+        /// No read changes anything.
+        /// </remarks>
         public byte ReadByte(uint address)
         {
-            uint offset = address - _registerBaseAddress;
+            uint offset = address - _registerBase;
+            if (offset >= _size) return OpenBus;
             switch (_type)
             {
                 case BwTwoType.P4:
-                    // P4 register, big-endian byte order (offset 0 = high byte).
-                    if (offset < P4_REG_SIZE)
+                    // Bytes 1 and 2 return FF (P4 specification, appendix B).
+                    return offset switch
                     {
-                        int shift = (int)(3 - offset) * 8;
-                        return (byte)(_p4Register >> shift);
-                    }
-                    return 0xFF;
-
-                case BwTwoType.OldOnboard:
-                case BwTwoType.Multibus:
-                    // CSR mirrors across the 256-byte page (matches reference C emulator
-                    // sim68k.c cpu_read_obmem range).
-                    return ((offset & 1) == 0) ? (byte)(_csrRegister >> 8) : (byte)(_csrRegister & 0xFF);
-
-                case BwTwoType.Onboard:
-                    // No CSR — register reads return open-bus.
-                    return 0xFF;
-
+                        0 => _p4Type,
+                        3 => _p4Control,
+                        _ => 0xFF,
+                    };
                 case BwTwoType.SBus:
-                    // Below the registers is the place of a RAMDAC, which this board has not.
-                    return offset >= SunS4Video.FirstRegister && offset < SunS4Video.WindowSize
-                        ? _s4Video!.Read(offset)
-                        : (byte)0xFF;
-
+                    return offset < SunS4Video.FirstRegister ? OpenBus : _s4Video!.Read(offset);
                 default:
-                    return 0xFF;
+                    return (offset & 1) == 0 ? (byte)((ushort)_csr >> 8) : (byte)_csr;
             }
         }
 
         /// <inheritdoc/>
         public void WriteByte(uint address, byte value)
         {
-            uint offset = address - _registerBaseAddress;
+            uint offset = address - _registerBase;
+            if (offset >= _size) return;
             switch (_type)
             {
                 case BwTwoType.P4:
-                    if (offset < P4_REG_SIZE)
-                    {
-                        int shift = (int)(3 - offset) * 8;
-                        uint mask = 0xFFu << shift;
-
-                        // ID (31:28), size (27:24), and INT_ACTIVE (2) are read-only
-                        uint newVal = (uint)value << shift;
-                        _p4Register = (_p4Register & (P4_RO_MASK | ~mask)) | (newVal & mask & ~P4_RO_MASK);
-
-                        _videoEnabled = (_p4Register & P4_VIDEO_ENABLE) != 0;
-                        _intEnabled = (_p4Register & P4_INT_ENABLE) != 0;
-
-                        if ((_p4Register & P4_INT_RESET) != 0)
-                        {
-                            _intActive = false;
-                            _p4Register &= ~P4_INT_RESET;
-                            EvaluateInterrupt();
-                        }
-                    }
-                    return;
-
-                case BwTwoType.OldOnboard:
-                case BwTwoType.Multibus:
-                {
-                    // CSR mirrors across the 256-byte page (16-bit, big-endian, same layout
-                    // for both Multibus and OldOnboard per TME).
-                    ushort csrOld = _csrRegister;
-                    if ((offset & 1) == 0)
-                        _csrRegister = (ushort)((value << 8) | (_csrRegister & 0xFF));
-                    else
-                        _csrRegister = (ushort)((_csrRegister & 0xFF00) | value);
-
-                    // Preserve read-only bits (TME: INT_ACTIVE, jumpers)
-                    _csrRegister = (ushort)((_csrRegister & ~CSR_RO_BITS) | (csrOld & CSR_RO_BITS));
-
-                    _videoEnabled = (_csrRegister & CSR_VIDEO_ENABLE) != 0;
-                    _intEnabled = (_csrRegister & CSR_INT_ENABLE) != 0;
-
-                    EvaluateInterrupt();
-                    NotifyCopyModeIfChanged(csrOld);
-                    return;
-                }
-
-                case BwTwoType.Onboard:
-                    return; // No CSR — writes ignored.
-
+                    if (offset == 3) WriteP4Control(value);
+                    break;
                 case BwTwoType.SBus:
-                    if (offset >= SunS4Video.FirstRegister && offset < SunS4Video.WindowSize)
-                    {
-                        _s4Video!.Write(offset, value);
-                        _videoEnabled = _s4Video.VideoEnabled;
-                    }
-                    return;
+                    if (offset >= SunS4Video.FirstRegister) _s4Video!.Write(offset, value);
+                    break;
+                default:
+                    // The processor can write the high and the low byte alone (video board manual, 2.2).
+                    ushort old = (ushort)_csr;
+                    WriteCsr((offset & 1) == 0 ? (ushort)(value << 8 | old & 0x00FF) : (ushort)(old & 0xFF00 | value));
+                    break;
             }
         }
 
-        // ── IDisplayChip ───────────────────────────────────────────────
-
         /// <inheritdoc/>
-        public DisplayCapabilities Capabilities => _capabilities;
+        /// <remarks>
+        /// On the Sun-2 boards the 16 bits arrive together, so copy mode never sees the new enable with
+        /// the old address.
+        /// </remarks>
+        public void Write16(uint address, ushort value, bool bigEndian)
+        {
+            uint offset = address - _registerBase;
+            if (offset < _size && (offset & 1) == 0 && _type is BwTwoType.Multibus or BwTwoType.OldOnboard)
+            {
+                WriteCsr(bigEndian ? value : (ushort)(value << 8 | value >> 8));
+                return;
+            }
+
+            WriteByte(address, bigEndian ? (byte)(value >> 8) : (byte)value);
+            WriteByte(address + 1, bigEndian ? (byte)value : (byte)(value >> 8));
+        }
 
         /// <inheritdoc/>
         public DisplayStatistics GetDisplayStatistics()
@@ -485,381 +447,384 @@ namespace RetroCore.Chips.Sun
         }
 
         /// <summary>
-        /// Span-based framebuffer accessor. Renders lazily (same as
-        /// <see cref="GetDisplayBuffer"/>) and returns a stable span over the
-        /// internal buffer. Generic UI loops prefer this over the array
-        /// variant to avoid the array-allocation indirection.
+        /// The picture without a copy.
         /// </summary>
-        public ReadOnlySpan<uint> GetDisplayBufferSpan()
-        {
-            uint[]? buf = GetDisplayBuffer();
-            return buf is null ? ReadOnlySpan<uint>.Empty : buf.AsSpan();
-        }
+        /// <returns>
+        /// The pixels as 0xAARRGGBB.
+        /// </returns>
+        public ReadOnlySpan<uint> GetDisplayBufferSpan() => GetDisplayBuffer();
 
         /// <inheritdoc/>
         public void SetActive(bool active) => _capabilities.IsActive = active;
 
-        /// <summary>True if a new frame was rendered since the last <see cref="GetDisplayBuffer"/> call. Reading clears the flag.</summary>
-        public bool HasNewFrame
+        /// <summary>
+        /// Draws the video memory as it is now; black while the picture is off.
+        /// </summary>
+        /// <returns>
+        /// The pixels as 0xAARRGGBB, line by line; the same array every time.
+        /// </returns>
+        public uint[] GetDisplayBuffer()
         {
-            get
-            {
-                bool r = _hasNewFrame;
-                _hasNewFrame = false;
-                return r;
-            }
+            if (VideoEnabled) Draw(_vram.Bytes, _picture);
+            else Array.Fill(_picture, Black);
+            return _picture;
         }
-
-        /// <inheritdoc/>
-        /// <remarks>Renders the 1-bit VRAM to a 32-bit ARGB buffer. Sun convention: bit=1 → black (background), bit=0 → white (foreground).</remarks>
-        public uint[]? GetDisplayBuffer()
-        {
-            if (!_videoEnabled)
-            {
-                Array.Fill(_displayBuffer, 0xFF000000u); // Black
-                return _displayBuffer;
-            }
-
-            const uint bgColor = 0xFF000000u; // Black (bit=1 in Sun convention)
-            const uint fgColor = 0xFFFFFFFFu; // White (bit=0)
-            int pixIdx = 0;
-            int bytesPerLine = SCREEN_W / 8;
-
-            for (int y = 0; y < SCREEN_H; y++)
-            {
-                for (int x = 0; x < bytesPerLine; x++)
-                {
-                    byte pixels = _vram.ReadDirect((uint)(y * bytesPerLine + x));
-                    for (int bit = 7; bit >= 0; bit--)
-                    {
-                        _displayBuffer[pixIdx++] = ((pixels >> bit) & 1) != 0 ? bgColor : fgColor;
-                    }
-                }
-            }
-            return _displayBuffer;
-        }
-
-        // ── ChipBase ───────────────────────────────────────────────────
 
         /// <summary>
-        /// Advance the chip by one scheduled frame. The machine registers
-        /// this chip with the device scheduler at 66 Hz (read from the
-        /// <c>[Chip]</c> attribute by default); each invocation
-        /// corresponds to one emulated VSYNC. Sets <see cref="HasNewFrame"/>,
-        /// fires <see cref="OnVsync"/>, and (when enabled) raises an IRQ.
-        ///
-        /// <para><b>No countdown.</b> The legacy implementation counted
-        /// VSYNC_CYCLES inside <c>Clock</c> because the legacy scheduler
-        /// fired every CPU cycle. The Path C scheduler fires this method
-        /// at the chip's nominal frequency directly, so each call IS one
-        /// frame's worth of time.</para>
-        ///
-        /// <para><b>No rendering here.</b> Framebuffer-to-ARGB conversion
-        /// happens lazily inside <see cref="GetDisplayBuffer"/>. Hot path
-        /// stays tiny: a few flag updates + one event invocation when
-        /// nobody's listening.</para>
+        /// The start of the vertical retrace: the frame is counted, and the interrupt is asked for when
+        /// it is enabled.
         /// </summary>
         public override void Tick()
         {
             if (!IsEnabled) return;
-
             _frameCount++;
             _hasNewFrame = true;
             OnVsync?.Invoke(true);
-            _s4Video?.VerticalBlank();
-
-            // VSYNC interrupt — only if the chip's interrupt-enable bit is set.
-            if (_intEnabled)
+            switch (_type)
             {
-                _intActive = true;
-
-                // Update status bits — CSR/P4 INT_ACTIVE goes high on VSYNC,
-                // stays high until the OS handler clears it via register write.
-                if (_type == BwTwoType.OldOnboard || _type == BwTwoType.Multibus)
-                    _csrRegister |= CSR_INT_ACTIVE;
-                else if (_type == BwTwoType.P4)
-                    _p4Register |= P4_INT_ACTIVE;
-
-                EvaluateInterrupt();
+                case BwTwoType.Multibus:
+                case BwTwoType.OldOnboard:
+                    if ((_csr & SunBwTwoCsrBits.InterruptEnable) == 0) break;
+                    _csr |= SunBwTwoCsrBits.Interrupt;
+                    SetLine(true);
+                    break;
+                case BwTwoType.P4:
+                    _p4Control |= (byte)SunP4ControlBits.Interrupt;
+                    SetP4Line();
+                    break;
+                case BwTwoType.SBus:
+                    _s4Video!.VerticalBlank();
+                    break;
             }
         }
 
-        /// <inheritdoc/>
-        /// <remarks>
-        /// Power-on reset: clears the frame buffer memory as well as the control state. A machine
-        /// modelling its RESET line, which leaves memory alone, uses <see cref="ResetControl"/>.
-        /// </remarks>
+        /// <summary>
+        /// Power-on: the registers as by <see cref="ResetControl"/>, and the video memory cleared.
+        /// </summary>
         public override void Reset()
         {
-            _vram.Reset();
             ResetControl();
+            _vram.Reset();
+            _hasNewFrame = false;
+            _frameCount = 0;
         }
 
         /// <summary>
-        /// Reset the board's control state (CSR / P4 register, interrupt, frame counters) and
-        /// keep the frame buffer memory, as the bus RESET line does.
+        /// The reset line of the board: the control register is cleared (Sun-2 Architecture Manual,
+        /// section 6.3), the video memory stays.
         /// </summary>
-        /// <remarks>
-        /// The Sun-2 boot PROM shows why the memory must survive: on a reset with its warm-start
-        /// pattern still in main RAM it prints "Watchdog reset!" and the monitor prompt on the
-        /// line after its saved cursor position, below the text already on the screen. Clearing
-        /// the frame buffer on that reset left only those two lines on an empty screen.
-        /// </remarks>
         public void ResetControl()
         {
-            ushort csrBeforeReset = _csrRegister;
-            _csrRegister = 0;
-            NotifyCopyModeIfChanged(csrBeforeReset);
-            _intActive = false;
-            _intEnabled = false;
-            _fbWriteCount = 0;
-            _frameCount = 0;
-            _hasNewFrame = false;
-            _s4Video?.Reset();
-
-            if (_type == BwTwoType.P4)
-            {
-                // Preserve ID bits (31:28), set video enable
-                _p4Register = (_p4Register & P4_ID_MASK) | P4_VIDEO_ENABLE;
-                _videoEnabled = true;
-            }
-            else
-            {
-                _videoEnabled = false;
-            }
-
-            EvaluateInterrupt();
+            _boardVideo = false;
+            _p4Control = (byte)SunP4ControlBits.VideoEnable;
+            WriteCsr(0);
+            if (_s4Video != null) _s4Video.Reset();
+            else SetLine(false);
         }
 
-        /// <summary>External hook for the machine's System Enable register (Sun-3 / Sun-2 non-P4 boards). Toggles video output without writing through CSR.</summary>
+        /// <summary>
+        /// Switches the picture on or off from outside the register. On a Sun-3 board that is bit 3 of
+        /// the machine's enable register.
+        /// </summary>
+        /// <param name="enabled">
+        /// Whether the picture is on.
+        /// </param>
+        /// <remarks>
+        /// A board with a video bit in its own register gets that bit set or cleared.
+        /// </remarks>
         public void SetVideoEnabled(bool enabled)
         {
-            _videoEnabled = enabled;
-            if (_type == BwTwoType.P4)
+            switch (_type)
             {
-                if (enabled)
-                    _p4Register |= P4_VIDEO_ENABLE;
-                else
-                    _p4Register &= ~P4_VIDEO_ENABLE;
+                case BwTwoType.Multibus:
+                case BwTwoType.OldOnboard:
+                    if (enabled) _csr |= SunBwTwoCsrBits.VideoEnable;
+                    else _csr &= ~SunBwTwoCsrBits.VideoEnable;
+                    break;
+                case BwTwoType.P4:
+                    if (enabled) _p4Control |= (byte)SunP4ControlBits.VideoEnable;
+                    else _p4Control &= unchecked((byte)~SunP4ControlBits.VideoEnable);
+                    break;
+                case BwTwoType.SBus:
+                    SunS4VideoControlBits control = _s4Video!.MasterControl & ~SunS4VideoControlBits.VideoEnable;
+                    if (enabled) control |= SunS4VideoControlBits.VideoEnable;
+                    _s4Video.Write(SunS4Video.FirstRegister, (byte)control);
+                    break;
+                default:
+                    _boardVideo = enabled;
+                    break;
             }
         }
-
-        /// <summary>Acknowledge a pending interrupt. Returns true when the chip had a live interrupt to clear.</summary>
-        public bool InterruptAck()
-        {
-            if (_intActive)
-            {
-                _intActive = false;
-                if (_type == BwTwoType.OldOnboard || _type == BwTwoType.Multibus)
-                    _csrRegister &= unchecked((ushort)~CSR_INT_ACTIVE);
-                EvaluateInterrupt();
-                return true;
-            }
-            return false;
-        }
-
-        // ── Diagnostics ────────────────────────────────────────────────
-
-        // ── Copy mode (Multibus / OldOnboard CSR bits 14 and 6:1) ──────────
-        //
-        // With COPY_ENABLE set the board takes every CPU write to a 128 KB block of main memory
-        // and writes the same byte into the frame buffer as well, so software can keep the
-        // picture in fast main memory and read it back from there. The block's base address is
-        // the COPYBASE field (CSR bits 6:1) as address bits 22:17.
-        //
-        // Measured on the Sun-2/120 with SunOS 2.0: the kernel writes 0xC03E to this CSR (video
-        // + copy, COPYBASE 0x3E = 0x3E0000), reports "mem = 3968K" (4 MB less those 128 KB) and
-        // points the monitor's frame-buffer page (VA 0xEC0000) at main memory 0x3E0000. Without
-        // copy mode every console line the kernel printed went into RAM and never reached the
-        // screen, so the boot looked as if it stopped after the PROM's "Size:" line.
-
-        /// <summary>Raised when copy mode is switched or its base address changes.</summary>
-        /// <param name="enabled">True while copy mode is on.</param>
-        /// <param name="copyBase">Physical main-memory address of the 128 KB copy block.</param>
-        public delegate void CopyModeChangedHandler(bool enabled, uint copyBase);
-
-        /// <summary>Raised when the CSR copy-enable bit or the COPYBASE field changes.</summary>
-        public event CopyModeChangedHandler? CopyModeChanged;
-
-        /// <summary>Size of the main-memory block copy mode duplicates (the whole frame buffer).</summary>
-        public const uint CopyBlockSize = FB_SIZE;
-
-        /// <summary>True while the CSR copy-enable bit is set (Multibus / OldOnboard boards only).</summary>
-        public bool CopyEnabled => (_type == BwTwoType.Multibus || _type == BwTwoType.OldOnboard)
-                                   && (_csrRegister & CSR_COPY_ENABLE) != 0;
-
-        /// <summary>Main-memory address of the copy block: COPYBASE (CSR bits 6:1) as address bits 22:17.</summary>
-        public uint CopyBase => (uint)(_csrRegister & CSR_COPYBASE_MASK) << 16;
 
         /// <summary>
-        /// Duplicate one main-memory write into the frame buffer, as the board does in copy mode.
-        /// The machine calls this for each CPU write that lands inside the copy block.
+        /// The processor takes an interrupt. The boards have no part in that cycle, so nothing is
+        /// cleared; the program clears the request in the register.
         /// </summary>
-        /// <param name="offset">Offset of the write from <see cref="CopyBase"/>.</param>
-        /// <param name="value">Byte written.</param>
-        public void CopyWrite(uint offset, byte value) => _vram.WriteDirect(offset, value);
-
-        /// <summary>Raise <see cref="CopyModeChanged"/> when the copy bits differ from <paramref name="csrOld"/>.</summary>
-        /// <param name="csrOld">CSR value before the change.</param>
-        private void NotifyCopyModeIfChanged(ushort csrOld)
-        {
-            const ushort copyBits = CSR_COPY_ENABLE | CSR_COPYBASE_MASK;
-            if ((csrOld & copyBits) == (_csrRegister & copyBits)) return;
-            CopyModeChanged?.Invoke(CopyEnabled, CopyBase);
-        }
-
-        /// <summary>Read raw VRAM byte (bypasses video enable, for diagnostics).</summary>
-        public byte ReadVramDirect(uint offset) => _vram.ReadDirect(offset);
-
-        /// <summary>Count non-zero bytes in VRAM (to detect if display content was written).</summary>
-        public int CountNonZeroVramBytes() => _vram.CountWhere(b => b != 0);
-
-        /// <summary>Count non-0xFF bytes in VRAM (to detect if PROM cleared the screen).</summary>
-        public int CountNonFFVramBytes() => _vram.CountWhere(b => b != 0xFF);
-
-        // ── Internal helpers ───────────────────────────────────────────
-
-        private void EvaluateInterrupt()
-        {
-            bool asserted = _intEnabled && _intActive;
-            OnIRQ?.Invoke(asserted);
-        }
-
-        // ════════════════════════════════════════════════════════════════
-        //  Nested IMemoryDevice implementations — Path C compose pattern
-        // ════════════════════════════════════════════════════════════════
+        /// <returns>
+        /// Whether this board asks for the interrupt.
+        /// </returns>
+        public bool InterruptAck() => _line;
 
         /// <summary>
-        /// 128 KB framebuffer RAM, exposed as a separate <see cref="IMemoryDevice"/>
-        /// so the machine installs it at the VRAM physical base address
-        /// (Multibus base+0x00000, P4 base+0x100000, etc.). Writes increment a
-        /// counter for diagnostics. No display-side dependency — the outer
-        /// chip walks this on every <see cref="GetDisplayBuffer"/>.
+        /// A byte written to the copied block of main memory; it goes to the video memory while copy
+        /// mode is on.
+        /// </summary>
+        /// <param name="offset">
+        /// The place in the block, and in the video memory.
+        /// </param>
+        /// <param name="value">
+        /// The byte.
+        /// </param>
+        public void CopyWrite(uint offset, byte value)
+        {
+            byte[] bytes = _vram.Bytes;
+            if ((_csr & SunBwTwoCsrBits.CopyEnable) != 0 && offset < (uint)bytes.Length) bytes[offset] = value;
+        }
+
+        /// <summary>
+        /// Reads the video memory by its own address, for diagnostics.
+        /// </summary>
+        /// <param name="offset">
+        /// The place, from the first byte on.
+        /// </param>
+        /// <returns>
+        /// The byte, or 0xFF after the end.
+        /// </returns>
+        public byte ReadVramDirect(uint offset)
+        {
+            byte[] bytes = _vram.Bytes;
+            return offset < (uint)bytes.Length ? bytes[offset] : OpenBus;
+        }
+
+        /// <summary>
+        /// Counts the bytes of the video memory with a black pixel in them.
+        /// </summary>
+        /// <returns>
+        /// How many are not 0.
+        /// </returns>
+        public int CountNonZeroVramBytes() => CountOther(0x00);
+
+        /// <summary>
+        /// Counts the bytes of the video memory with a white pixel in them.
+        /// </summary>
+        /// <returns>
+        /// How many are not 0xFF.
+        /// </returns>
+        public int CountNonFFVramBytes() => CountOther(0xFF);
+
+        // ── Private methods ──
+
+        private static uint[] MakePixelsOfByte()
+        {
+            uint[] pixels = new uint[256 * 8];
+            for (int i = 0; i < pixels.Length; i++)
+            {
+                int bit = 7 - (i & 7);
+                pixels[i] = (i >> 3 >> bit & 1) != 0 ? Black : White;
+            }
+            return pixels;
+        }
+
+        private static void Draw(byte[] memory, uint[] picture)
+        {
+            // Both are made in the constructor with room for every byte read and written here.
+            ref byte source = ref memory[0];
+            ref uint target = ref picture[0];
+            ref uint pixels = ref PixelsOfByte[0];
+            for (nuint i = 0; i < VisibleBytes; i++)
+            {
+                Vector256.LoadUnsafe(ref pixels, (nuint)Unsafe.Add(ref source, i) << 3).StoreUnsafe(ref target, i << 3);
+            }
+        }
+
+        private int CountOther(byte value)
+        {
+            byte[] bytes = _vram.Bytes;
+            return bytes.Length - bytes.AsSpan().Count(value);
+        }
+
+        private void WriteCsr(ushort value)
+        {
+            SunBwTwoCsrBits old = _csr;
+            SunBwTwoCsrBits written = (SunBwTwoCsrBits)value & CsrWritable;
+
+            // Without the enable the flip-flop is held clear.
+            if ((written & SunBwTwoCsrBits.InterruptEnable) != 0) written |= old & SunBwTwoCsrBits.Interrupt;
+            _csr = written;
+            if (_type != BwTwoType.SBus && _type != BwTwoType.P4) SetLine((written & SunBwTwoCsrBits.Interrupt) != 0);
+
+            SunBwTwoCsrBits changed = old ^ written;
+            bool isOn = (written & SunBwTwoCsrBits.CopyEnable) != 0;
+            if ((changed & SunBwTwoCsrBits.CopyEnable) != 0 || (isOn && (changed & SunBwTwoCsrBits.CopyBase) != 0))
+            {
+                CopyModeChanged?.Invoke(isOn, CopyBase);
+            }
+        }
+
+        private void WriteP4Control(byte value)
+        {
+            const byte Interrupt = (byte)SunP4ControlBits.Interrupt;
+            byte waiting = (value & Interrupt) != 0 ? (byte)0 : (byte)(_p4Control & Interrupt);
+            _p4Control = (byte)(value & ~Interrupt | waiting);
+            SetP4Line();
+        }
+
+        private void SetP4Line()
+        {
+            const byte Both = (byte)(SunP4ControlBits.Interrupt | SunP4ControlBits.InterruptEnable);
+            SetLine((_p4Control & Both) == Both);
+        }
+
+        private void SetLine(bool state)
+        {
+            if (state == _line) return;
+            _line = state;
+            OnIRQ?.Invoke(state);
+        }
+
+        // ── Nested types ──
+
+        /// <summary>
+        /// The boards this screen was on.
+        /// </summary>
+        public enum BwTwoType
+        {
+            /// <summary>
+            /// The video board of the Sun-2/120, with the 16 bit register.
+            /// </summary>
+            Multibus = 1,
+
+            /// <summary>
+            /// On the board of the Sun-2/50, with the same register.
+            /// </summary>
+            OldOnboard = 2,
+
+            /// <summary>
+            /// On the board of a Sun-3, without a register.
+            /// </summary>
+            Onboard = 3,
+
+            /// <summary>
+            /// A card in the P4 connector, with the P4 register.
+            /// </summary>
+            P4 = 4,
+
+            /// <summary>
+            /// An SBus card, with the registers of the S4-Video chip.
+            /// </summary>
+            SBus = 5,
+        }
+
+        /// <summary>
+        /// The video memory, as a device of its own.
         /// </summary>
         private sealed class FramebufferRam : IMemoryDevice, IMovableDevice
         {
+            internal readonly byte[] Bytes = new byte[VideoMemorySize];
+
+            private uint _start;
+
+            internal FramebufferRam(string name)
+            {
+                Name = name;
+            }
+
             public event AddressesChangedHandler? AddressesChanged;
 
-            private readonly byte[] _bytes;
-            private readonly string _name;
-            private uint _startAddress;
-            internal int WriteCount;
+            public string Name { get; }
 
-            internal FramebufferRam(uint size, string name)
-            {
-                _bytes = new byte[size];
-                _name = name;
-            }
-
-            /// <summary>Set the VRAM's physical base address. Machine calls before installing on the bus.</summary>
-            public void SetBaseAddress(uint baseAddress)
-            {
-                _startAddress = baseAddress;
-                AddressesChanged?.Invoke();
-            }
-
-            public string Name { get => _name; set { /* read-only post-construction */ } }
             public string ChipType => "BWTWO_VRAM";
+
             public bool IsEnabled { get; set; } = true;
 
-            public uint StartAddress => _startAddress;
-            public uint EndAddress => _startAddress + (uint)_bytes.Length - 1;
-            public uint Size => (uint)_bytes.Length;
+            public uint StartAddress => _start;
 
-            public bool IsMappedAddress(uint address)
-                => address >= _startAddress && address < _startAddress + (uint)_bytes.Length;
+            public uint EndAddress => _start + VideoMemorySize - 1;
+
+            public uint Size => VideoMemorySize;
 
             public ushort MemoryType { get; set; }
 
+            internal int WriteCount { get; private set; }
+
+            public bool IsMappedAddress(uint address) => address - _start < VideoMemorySize;
+
             public byte ReadByte(uint address)
             {
-                uint offset = address - _startAddress;
-                return offset < (uint)_bytes.Length ? _bytes[offset] : (byte)0xFF;
+                uint offset = address - _start;
+                return offset < (uint)Bytes.Length ? Bytes[offset] : OpenBus;
             }
 
             public void WriteByte(uint address, byte value)
             {
-                uint offset = address - _startAddress;
-                if (offset < (uint)_bytes.Length)
-                {
-                    _bytes[offset] = value;
-                    WriteCount++;
-                }
+                uint offset = address - _start;
+                if (offset >= (uint)Bytes.Length) return;
+                Bytes[offset] = value;
+                WriteCount++;
             }
 
             public void Reset()
             {
-                Array.Clear(_bytes);
+                Array.Clear(Bytes);
                 WriteCount = 0;
             }
 
-            // Diagnostic helpers used by the outer chip — internal to keep
-            // them off the public IMemoryDevice surface.
-
-            internal byte ReadDirect(uint offset)
-                => offset < (uint)_bytes.Length ? _bytes[offset] : (byte)0xFF;
-
-            /// <summary>Store one byte by framebuffer offset (copy-mode duplicate of a memory write).</summary>
-            /// <param name="offset">Byte offset into the framebuffer.</param>
-            /// <param name="value">Byte to store.</param>
-            internal void WriteDirect(uint offset, byte value)
+            internal void SetBaseAddress(uint baseAddress)
             {
-                if (offset < (uint)_bytes.Length)
-                {
-                    _bytes[offset] = value;
-                    WriteCount++;
-                }
-            }
-
-            internal int CountWhere(Func<byte, bool> predicate)
-            {
-                int count = 0;
-                for (int i = 0; i < _bytes.Length; i++)
-                {
-                    if (predicate(_bytes[i])) count++;
-                }
-                return count;
+                _start = baseAddress;
+                AddressesChanged?.Invoke();
             }
         }
 
         /// <summary>
-        /// P4 monitor sense register — 4-byte read-only window at base+0x1C0000
-        /// on P4 boards. Always returns <see cref="MONSENSE_1152x900"/> (0x80)
-        /// indicating a standard 1152x900 monitor; writes ignored. Machine
-        /// installs this at the P4-specific physical address.
+        /// The register for the monitor: bit 7 is 1 for the screen of 1152 by 900 (SunOS
+        /// sundev/bw2reg.h, BW2_RES_SENSE_LOWRES). It cannot be written.
         /// </summary>
         [ChipRegisterMap(typeof(SunP4MonitorSenseRegister))]
         private sealed class MonitorSenseRegister : IMemoryDevice, IMovableDevice
         {
-            public event AddressesChangedHandler? AddressesChanged;
+            private const uint WindowSize = 4;
 
-            private readonly string _name;
-            private uint _startAddress;
+            private uint _start;
 
-            internal MonitorSenseRegister(string name) { _name = name; }
-
-            public void SetBaseAddress(uint baseAddress)
+            internal MonitorSenseRegister(string name)
             {
-                _startAddress = baseAddress;
-                AddressesChanged?.Invoke();
+                Name = name;
             }
 
-            public string Name { get => _name; set { /* read-only post-construction */ } }
+            public event AddressesChangedHandler? AddressesChanged;
+
+            public string Name { get; }
+
             public string ChipType => "BWTWO_MONSENSE";
+
             public bool IsEnabled { get; set; } = true;
 
-            public uint StartAddress => _startAddress;
-            public uint EndAddress => _startAddress + 3;
-            public uint Size => 4;
+            public uint StartAddress => _start;
 
-            public bool IsMappedAddress(uint address)
-                => address >= _startAddress && address <= _startAddress + 3;
+            public uint EndAddress => _start + WindowSize - 1;
+
+            public uint Size => WindowSize;
 
             public ushort MemoryType { get; set; }
 
-            public byte ReadByte(uint address) => MONSENSE_1152x900;
-            public void WriteByte(uint address, byte value) { /* read-only */ }
-            public void Reset() { /* no state */ }
+            public bool IsMappedAddress(uint address) => address - _start < WindowSize;
+
+            public byte ReadByte(uint address) => (byte)SunP4MonitorSenseBits.Standard;
+
+            public void WriteByte(uint address, byte value)
+            {
+            }
+
+            public void Reset()
+            {
+            }
+
+            internal void SetBaseAddress(uint baseAddress)
+            {
+                _start = baseAddress;
+                AddressesChanged?.Invoke();
+            }
         }
     }
 }

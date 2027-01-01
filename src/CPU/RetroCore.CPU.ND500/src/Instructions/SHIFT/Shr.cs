@@ -43,6 +43,9 @@ namespace RetroCore.CPU.ND500
 
             if (shift >= bits)
             {
+                // The operand stays as it was, and Z and S follow it: the microprogram shifts by 0 and saves
+                // the status (001453B-001457B; ND-5000: 003260B-003265B, 003300B-003304B, 003317B-003323B).
+                SetStatusZS(value, fi.DataType);
                 cpu.RaiseTrap(CpuND500.TrapCondition.IOV, regs.PC, 0, "SHR illegal shift count");
                 return;
             }

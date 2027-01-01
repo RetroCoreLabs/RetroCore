@@ -824,8 +824,7 @@ namespace RetroCore.Machines.MacClassic.Tests
                 Assert.That(machine.Storage.MountNote("floppy", 0), Does.Contain("write-protected"));
                 byte[] ram = new byte[0x10000];
                 machine.HostFloppyDriver.SetMemoryAccessors(a => ram[a & 0xFFFF], (a, v) => ram[a & 0xFFFF] = v);
-                machine.HostFloppyDriver.SetCpuRegisters(0x2000, 0x1000, 0x3000, 0);
-                machine.HostFloppyDriver.WriteByte(0, 0);
+                HostFloppyCall.Make(machine.HostFloppyDriver, ram, HostFloppyRequest.Open, 0x3000, 0x1000, 0);
                 Assert.That(ram[0x3002], Is.EqualTo(0x80), "the drive status record says so too");
                 Assert.That(machine.Storage.Unmount("floppy", 0), Is.True);
             }
@@ -848,8 +847,8 @@ namespace RetroCore.Machines.MacClassic.Tests
             {
                 MacClassicMachine machine = new MacClassicMachine("Plus", MacFloppyMode.PatchedRom);
                 Assert.That(machine.Storage.MountFile("floppy", 0, path, readOnly: false), Is.True);
-                WriteBlockThroughTheDriver(machine, 0, 0x5A);
-                CallHostFloppy(machine, 2);   // csCode 7, Eject Disk
+                byte[] ram = WriteBlockThroughTheDriver(machine, 0, 0x5A);
+                CallHostFloppy(machine, ram, HostFloppyRequest.Control);   // csCode 7, Eject Disk
                 Assert.That(machine.Storage.IsMounted("floppy", 0), Is.False);
                 using FileStream alone = new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
                 Assert.That(alone.Length, Is.EqualTo(800 * 1024));
@@ -885,31 +884,27 @@ namespace RetroCore.Machines.MacClassic.Tests
         }
 
         // Opens the drive and writes block 3, as the small driver in the ROM asks for it.
-        private static void WriteBlockThroughTheDriver(MacClassicMachine machine, int unit, byte value)
+        private static byte[] WriteBlockThroughTheDriver(MacClassicMachine machine, int unit, byte value)
         {
             // The ROM lies over RAM from power-on until its start-up code switches it off, so the
             // driver gets plain memory of its own.
             byte[] ram = new byte[0x10000];
             machine.HostFloppyDriver.SetMemoryAccessors(a => ram[a & 0xFFFF], (a, v) => ram[a & 0xFFFF] = v);
-            machine.HostFloppyDriver.SetCpuRegisters(0x2000, 0x1000, 0x3000, (uint)unit);
-            machine.HostFloppyDriver.WriteByte(0, 0);
-            Assert.That(machine.HostFloppyDriver.TryTakeResult(out uint drive), Is.True);
+            uint drive = HostFloppyCall.Make(machine.HostFloppyDriver, ram, HostFloppyRequest.Open, 0x3000, 0x1000, (uint)unit);
             ram[0x2000 + 7] = 3;               // ioTrap: Write
             ram[0x2000 + 23] = (byte)drive;    // ioVRefNum
             ram[0x2000 + 34] = 0x80;           // ioBuffer = $8000
             ram[0x2000 + 38] = 2;              // ioReqCount = 512
             ram[0x1000 + 18] = 6;              // dCtlPosition = 3 * 512
             Array.Fill(ram, value, 0x8000, 512);
-            CallHostFloppy(machine, 1);
+            CallHostFloppy(machine, ram, HostFloppyRequest.Transfer);
             ram[0x2000 + 27] = 7;              // csCode 7, for a test that ejects the disk next
+            return ram;
         }
 
-        private static void CallHostFloppy(MacClassicMachine machine, byte function)
+        private static void CallHostFloppy(MacClassicMachine machine, byte[] ram, HostFloppyRequest request)
         {
-            machine.HostFloppyDriver.SetCpuRegisters(0x2000, 0x1000, 0, 0);
-            machine.HostFloppyDriver.WriteByte(0, function);
-            Assert.That(machine.HostFloppyDriver.TryTakeResult(out uint result), Is.True);
-            Assert.That(result, Is.Zero);
+            Assert.That(HostFloppyCall.Make(machine.HostFloppyDriver, ram, request, 0x2000, 0x1000), Is.Zero);
         }
 
         // Reads a file the machine still has open.

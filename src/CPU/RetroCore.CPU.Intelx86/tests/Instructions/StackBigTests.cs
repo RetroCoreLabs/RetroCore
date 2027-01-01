@@ -17,7 +17,7 @@ namespace RetroCore.CPU.Intelx86.Tests.Instructions
     /// in protected mode, PUSH/POP use the full 32-bit ESP and a 32-bit segment
     /// offset (no 64 KB wrap), instead of the 16-bit SP. The 16-bit path is
     /// unchanged (SS.B is never set by real-mode / 16-bit-PM code).
-    /// dosbox-x: cpu.stack.big / stack.mask.
+    /// 80386 PRM section 16.1 (B bit).
     /// </summary>
     [TestFixture]
     public class StackBigTests

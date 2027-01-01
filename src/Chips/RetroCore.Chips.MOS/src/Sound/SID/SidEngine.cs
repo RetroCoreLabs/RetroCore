@@ -56,9 +56,11 @@ namespace RetroCore.Chips.MOS.Sound.SID
 
         // The amplifier of the 6581 sits at a constant level, and the volume register scales that level
         // with the voices, so a quick change of the volume is heard: programs play samples that way.
-        // Size against a voice at full level: a reference model of the chip gives 0.89 of its swing;
-        // not measured on a real chip.
-        private const float OutputLevel = 0.89f;
+        // Here it is as high as one voice at full level is from end to end. That is a choice, not a
+        // measurement: the published voltages (about 1.5 V for one voice, 5 to 6 V at the pin; the 6581 data
+        // sheet has 6 V at full volume) do not say how far the pin moves when only the volume changes.
+        private const float OutputLevel = 1f;
+
 
         // At full volume a sample of 1 is three voices at full level (half their swing each) on top of a
         // step of the constant level. Less room than that cuts off the peaks of loud music. A step rings when
@@ -75,10 +77,11 @@ namespace RetroCore.Chips.MOS.Sound.SID
         private float _couplingStep;
         private double _coupled;     // a float would stop short of the level and leave a remainder
 
-        // The chip keeps the last byte of a transfer on its data lines, and that is what a read of a
-        // write-only register gives until it fades. Other implementations use this many clocks for the
-        // 6581; not measured here.
-        private const int BusHoldClocks = 0x1D00;
+        // How long the last byte stays on the chip's data bus. For a 6581 it is about $1D00 clocks, measured
+        // on a real chip by the programs bitfade and delayfrq0 of the C64 test collection. The bits of a real
+        // chip go one by one, but no times are published for them: here they all go together.
+        private static readonly int BusHoldClocks = SidChipTimes.InUse.BusHold;
+
         private byte _busValue;
         private int _busClocks;
 

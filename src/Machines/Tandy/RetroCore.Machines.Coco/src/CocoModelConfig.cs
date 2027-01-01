@@ -5,6 +5,8 @@
 // RetroCore -- Emulating yesterday's technology with today's code
 //
 
+using RetroCore.Chips.Motorola.Video.MC6847;
+
 namespace RetroCore.Machines.Coco
 {
     /// <summary>
@@ -44,6 +46,9 @@ namespace RetroCore.Machines.Coco
         /// <summary>Which video subsystem to wire — MC6847 VDG (CoCo 1/2) or GIME (CoCo 3).</summary>
         public readonly CocoVideoChip VideoChip;
 
+        /// <summary>Which MC6847 the model has when nothing else is asked for.</summary>
+        public readonly VdgPart VdgPart;
+
         /// <summary><c>true</c> for NTSC (60 Hz) machines, <c>false</c> for PAL (50 Hz). The North-American CoCo line is NTSC.</summary>
         public readonly bool IsNtsc;
 
@@ -63,7 +68,8 @@ namespace RetroCore.Machines.Coco
             uint cpuClockHz,
             CocoVideoChip videoChip,
             bool isNtsc,
-            string romSetId)
+            string romSetId,
+            VdgPart vdgPart = VdgPart.MC6847)
         {
             Model = model;
             Id = id;
@@ -74,6 +80,7 @@ namespace RetroCore.Machines.Coco
             VideoChip = videoChip;
             IsNtsc = isNtsc;
             RomSetId = romSetId;
+            VdgPart = vdgPart;
         }
     }
 
@@ -106,11 +113,12 @@ namespace RetroCore.Machines.Coco
                 Ram16K, NtscCpuClockHz, CocoVideoChip.MC6847, isNtsc: true,
                 romSetId: "coco-color-basic"),
 
-            // CoCo 2 — 1983 revision, MC6847T1 (lowercase), 64 KB common.
+            // CoCo 2 — 1983, 64 KB common. The first ones have the MC6847. The MC6847T1 (small letters) is in
+            // the models 26-3127B, 26-3134B and 26-3136B only: Radio Shack Technical Bulletin CC:28, 1984.
             new CocoModelConfig(
                 CocoModel.Coco2, "coco2", "TRS-80 Color Computer 2", "Coco",
                 Ram64K, NtscCpuClockHz, CocoVideoChip.MC6847, isNtsc: true,
-                romSetId: "coco-extended-color-basic"),
+                romSetId: "coco-extended-color-basic", vdgPart: VdgPart.MC6847T1),
 
             // CoCo 3 — 1986, GIME (TCC1014). 512 KB (the standard NitrOS-9 Level 2
             // configuration; gshell runs in 512 KB). The GIME requires a power-of-two

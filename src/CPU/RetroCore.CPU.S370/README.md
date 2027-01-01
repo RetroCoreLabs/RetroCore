@@ -1,6 +1,6 @@
 # RetroCore.CPU.S370
 
-IBM System/360 and System/370 central processing unit for RetroCore, written clean-room
+IBM System/360 and System/370 central processing unit for RetroCore, written
 from IBM's manuals:
 
 - IBM System/360 Principles of Operation, GA22-6821-8 (November 1970)
@@ -159,3 +159,10 @@ entered; stop and start changes. Switched by the `s370.log` command (see the mac
 
 This package has no reference to the older framework packages. Debugger, trace and
 speed-test integration follow when the renamed `RetroCore.*` base packages exist.
+
+## License
+
+MIT License — see [LICENSE](LICENSE).
+
+Parts of this package come from [Hercules](https://github.com/SDL-Hercules-390/hyperion), each under its own licence: see
+`THIRD-PARTY-NOTICES.txt`.

@@ -34,12 +34,13 @@ namespace RetroCore.Chips.GeneralInstruments.YM2149
         private const int ShapeAttack = 4;
         private const int ShapeContinue = 8;
 
-        // Both manuals call the noise pseudo-random and give no circuit. The sequence used is the one ITU-T
-        // Recommendation O.150 defines for testing lines, of 2^23 - 1 bits, made by a shift register of 23 bits
-        // with the feedback x^23 + x^18 + 1. At the highest noise frequency, 125 kHz, it repeats after 67 seconds,
-        // so no repeat is heard.
-        private const int NoiseLength = 23;
-        private const int NoiseTap = 18;
+        // Both manuals call the noise pseudo-random and give no circuit. Maarten ter Huurne worked it out from
+        // recordings of the same sound generator in the MSX turbo R ("PSG noise generator algorithm", MSX mailing
+        // list): a shift register of 17 bits. The bit shifted out is the noise, and the bit shifted in is 1 when
+        // bits 0 and 3 are equal. It repeats after 2^17 - 1 values. No recording of a YM2149 is known to us, and
+        // where in the sequence the chip starts is not known either: here with all bits 0.
+        private const int NoiseLength = 17;
+        private const int NoiseTap = 3;
 
         // The volts on the three outputs, which the board ties together (Drawing, sheet 2: pins 4, 3 and 38) and
         // loads with R24, 1 kilohm to ground (sheet 3). Yamaha gives two numbers for one output: "DC components of
@@ -212,7 +213,7 @@ namespace RetroCore.Chips.GeneralInstruments.YM2149
             }
 
             _noiseCount = 0;
-            _noiseBits = 1;    // any value but 0, which the feedback would never leave
+            _noiseBits = 0;    // any value but all ones, which the feedback would never leave
             StartEnvelope();
             DropSample();
         }
@@ -277,8 +278,8 @@ namespace RetroCore.Chips.GeneralInstruments.YM2149
             if (++_noiseCount >= 2 * Math.Max(noisePeriod, 1))
             {
                 _noiseCount = 0;
-                uint bit = ((_noiseBits >> (NoiseLength - 1)) ^ (_noiseBits >> (NoiseTap - 1))) & 1;
-                _noiseBits = ((_noiseBits << 1) | bit) & ((1u << NoiseLength) - 1);
+                uint bit = ~(_noiseBits ^ (_noiseBits >> NoiseTap)) & 1;
+                _noiseBits = (_noiseBits >> 1) | (bit << (NoiseLength - 1));
             }
 
             if (!_envelopeHolds && ++_envelopeCount >= (_registers[EnvelopeFine] | (_registers[EnvelopeRough] << 8)))

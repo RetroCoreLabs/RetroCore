@@ -40,19 +40,19 @@ wrappers that bolt those generic chips onto a Sun bus.
 |----------------------|------------------------------------------------------|
 | `SunEspBoard`        | NCR 53C90 + DMA gate; block-device controller `scsi0` (`IStorageCallbackReceiver`). |
 | `SunLance`           | AMD Am7990 + Sun DMA wrapper.                        |
-| `SunOBIE`            | OBIO Ethernet for older Suns (Multibus).             |
+| `SunOBIE`            | On-board Ethernet of the Sun-3: one register and an Intel 82586. |
 | `EthernetE3C400`     | 3Com E3C400 Multibus Ethernet (Sun-2).               |
 | `Sun2SCSI*`          | Sun-2 Multibus SCSI controller + board.              |
 | `Sun3SIBoard`        | Sun-3 SI (SCSI interface) board.                     |
 | `SunKeyboardMapper`  | Host PC keyboard → Sun Type-4 / Type-5 scan codes.   |
-| `SunSerialMouse`     | Sun three-byte serial mouse.                         |
+| `SunSerialMouse`     | Sun optical mouse: Mouse Systems blocks of five bytes. |
 
 ### Display
 
 | Class            | Family                | Resolution / Depth                |
 |------------------|-----------------------|-----------------------------------|
 | `SunBwTwo`       | Sun-2/3/3x/4 mono     | 1152×900 × 1 bpp                  |
-| `SunCgTwoBoard`  | Sun-2 colour          | 1152×900 × 8 bpp (Multibus)       |
+| `SunCgTwoBoard`  | Sun-2/3 colour (VME)  | 1152×900 × 8 bpp + RasterOp chips |
 | `SunCgThree`     | Sun-4c colour (SBus)  | 1152×900 × 8 bpp                  |
 | `SunCgFour`      | Sun-3 colour + overlay| 1152×900 × 8 bpp + mono overlay   |
 | `SunCgSix`       | Sun-4c colour (GX)    | 1152×900 × 8 bpp + accel          |
@@ -97,5 +97,8 @@ using RetroCore.Chips.Sun;
 ## License
 
 MIT License — see [LICENSE](LICENSE).
+
+Parts of this package come from [QEMU](https://gitlab.com/qemu-project/qemu) and [NetBSD](https://github.com/NetBSD/src), each under its own licence: see
+`THIRD-PARTY-NOTICES.txt`.
 
 <!-- END nuget-template-sections -->

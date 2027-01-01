@@ -76,10 +76,8 @@ namespace RetroCore.CPU.Microcode.ND500UC
                 // effective no-ops here while the context-load pair (010460
                 // AD,NPC PASSAA -> 010461 AD,PC) keeps its milestone-5 pin.
                 //
-                // ── THE MANUAL SUPPORTS THIS READING TOO (checked 2026-09-28, plan item
-                // 5.1). The revert below was driven by an oracle failure, which is why the
-                // plan called this "the listing overruled by the other emulator" - the most
-                // load-bearing wrong-authority instance in the engine. It is not: the
+                // ── THE MANUAL SUPPORTS THIS READING TOO (checked 2026-09-28).
+                // The revert below was driven by a failure against the other emulator, but that is not what it rests on: the
                 // ND-500's own Micro Program Guide backs the same conclusion structurally.
                 //
                 // Chapter 12 "ADDRESS ARITHMETIC" describes a SEPARATE UNIT with its own

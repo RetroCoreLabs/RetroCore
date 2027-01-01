@@ -77,11 +77,12 @@ The CA1/CB1 pin:
 These are input only. On given condition these inputs generate an interrupt. Bits 0 and 1 in the respective control register (CA1/CB1 control)
 
 Bit1  Bit0
-0     0      IRQ Disabled, only the register flag is set on falling edge of the input
-1     0      The falling edge of the CA1/CB1 causes an interrupt and sets the flag
-1     1      The rising edge of the CA1/CB1 causes an interrupt and sets the flag
+0     0      The falling edge of CA1/CB1 sets the flag, no interrupt
+0     1      The falling edge of CA1/CB1 sets the flag and causes an interrupt
+1     0      The rising edge of CA1/CB1 sets the flag, no interrupt
+1     1      The rising edge of CA1/CB1 sets the flag and causes an interrupt
 
-(Bit 1 enables or disables the interrupts, and bit 0 controls on which edge the input causes an interrupt)
+(Bit 0 enables or disables the interrupt, and bit 1 controls which edge of the input sets the flag)
 The CA1/CB1 interrupt flags are on bit 7 of the contol register
 
 The CA2/CB2 pin:
@@ -111,9 +112,6 @@ namespace RetroCore.Chips.Motorola.PIA.MC6821
     /// Implementation of the Motorola MC6821 PIA
     /// Used in the Dragon32/Dragon64
     /// </summary>
-
-    ///  See also https://www.6809.org.uk/xroar/features.shtml
-
     [Chip(1_000_000,
         Name = "MC6821 PIA",
         Description = "Peripheral Interface Adapter — two 8-bit bidirectional ports with handshaking",
@@ -317,10 +315,10 @@ namespace RetroCore.Chips.Motorola.PIA.MC6821
 
         /// <summary>
         /// Debug-safe read — returns the same value <see cref="ReadByte"/>
-        /// would produce, but skips the IRQ-flag clear that happens on a
-        /// real control-register read. Used by the Cli <c>chip.read</c> /
-        /// <c>chip.dump</c> commands so a debug peek at PIA Control A/B
-        /// doesn't accidentally clear pending interrupt flags.
+        /// would produce, but without the flag clear and the CA2 strobe that
+        /// come with a real read of the peripheral data. Used by the Cli
+        /// <c>chip.read</c> / <c>chip.dump</c> commands so a debug peek at the
+        /// PIA doesn't accidentally clear pending interrupt flags.
         /// </summary>
         /// <param name="address">Absolute bus address.</param>
         /// <returns>Register value without side effects.</returns>

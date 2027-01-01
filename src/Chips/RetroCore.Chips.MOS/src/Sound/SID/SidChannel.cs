@@ -53,13 +53,38 @@ namespace RetroCore.Chips.MOS.Sound.SID
         // takes a clock (noisewriteback).
         private const int NoiseShiftDelay = 2;
 
-        // A noise register held by the test bit fills with ones, and an output with no waveform on it fades.
-        // Both are charges that leak away, slower in a cold chip. Clocks before the first bit goes, and
-        // between two.
-        private const int NoiseFillStart = 35000;
-        private const int NoiseFillStep = 1000;
-        private const int FadeStart = 182000;
-        private const int FadeStep = 1500;
+        // How long the noise register and the output lines keep what nothing drives.
+        private static readonly SidChipTimes s_times = SidChipTimes.InUse;
+        private static readonly int NoiseFillStart = s_times.NoiseStep(0);
+        private static readonly int FadeStart = s_times.FadeStep(0);
+
+        // The bits of the noise register that turn to one together while the test bit is on, step by step.
+        // Seen on a real chip (wf12nsr of the C64 test collection, register $1B with noise and pulse): the
+        // output taps turn one by one, first those of $1B bits 4, 6, 7, 3, 5 and 2.
+        // Nobody has seen the rest, so it is a choice: bits 1 and 0 come last, and the bits between two taps
+        // turn with the tap below them.
+        private static readonly uint[] s_noiseFill =
+        {
+            0x003800,    // bits 11-13, $1B bit 4
+            0x0C0000,    // bits 18-19, $1B bit 6
+            0x700000,    // bits 20-22, $1B bit 7
+            0x000600,    // bits 9-10, $1B bit 3
+            0x03C000,    // bits 14-17, $1B bit 5
+            0x0001E0,    // bits 5-8, $1B bit 2
+            0x00001C,    // bits 2-4, $1B bit 1
+            0x000003,    // bits 0-1, $1B bit 0
+        };
+
+        // The lines that fall together when no waveform is selected, step by step. The order of the upper
+        // eight was measured on a 6581R4AR (SidChipTimes names the source); that it holds for other types
+        // is a choice. The lower four cannot be read and nothing is known of them; they fall with the last.
+        private static readonly int[] s_fadingLines =
+        {
+            0x400, 0x800, 0x200, 0x100, 0x040, 0x080, 0x020, 0x01F
+        };
+
+        private int _noiseStep;                // the next step of s_noiseFill
+        private int _fadeStep;                 // the next step of s_fadingLines
 
         // The middle of the 12-bit output is silence. Half the swing at full level is 0.5.
         private const int OutputMiddle = 0x800;
@@ -246,6 +271,7 @@ namespace RetroCore.Chips.MOS.Sound.SID
                 _pulse = true;
                 _clocksToShift = 0;
                 _clocksToFill = NoiseFillStart;
+                _noiseStep = 0;
             }
             else if ((before & ~value & TestBit) != 0)
             {
@@ -256,6 +282,7 @@ namespace RetroCore.Chips.MOS.Sound.SID
             if (value >> 4 == 0 && before >> 4 != 0)
             {
                 _clocksToFade = FadeStart;
+                _fadeStep = 0;
             }
         }
 
@@ -407,19 +434,26 @@ namespace RetroCore.Chips.MOS.Sound.SID
             ShiftNoise(1);
         }
 
-        // One more bit of a held noise register becomes one, from the bottom up. The order is an assumption;
-        // that it takes many steps is seen on real chips (wf12nsr).
+        // One step of the filling with ones, and the wait for the next.
         private void FillNoise()
         {
-            SetNoise(((_noise << 1) | _noise | 1) & NoiseMask);
-            _clocksToFill = _noise == NoiseMask ? 0 : NoiseFillStep;
+            SetNoise(_noise | s_noiseFill[_noiseStep]);
+            _noiseStep++;
+            if (_noiseStep < SidChipTimes.NoiseSteps)
+            {
+                _clocksToFill = s_times.NoiseStep(_noiseStep);
+            }
         }
 
-        // One more line goes low, from the top down. The order is an assumption.
+        // One step of the output falling to zero, and the wait for the next.
         private void Fade()
         {
-            _output &= _output >> 1;
-            _clocksToFade = _output == 0 ? 0 : FadeStep;
+            _output &= ~s_fadingLines[_fadeStep];
+            _fadeStep++;
+            if (_fadeStep < SidChipTimes.FadeSteps)
+            {
+                _clocksToFade = s_times.FadeStep(_fadeStep);
+            }
         }
 
         // Our own rule for the 6581: a line stays high only when the four below it are high as well.

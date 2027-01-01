@@ -695,10 +695,10 @@ namespace RetroCore.CPU.MC68K.Tests
         }
 
         // ========================================
-        // BCD V-flag: 68020+ always produces V=0
-        // (68000 silicon computes V from MSB transitions;
-        //  68020+ silicon uses different microcode, always clears V)
-        // Verified against Moira (C68020 core) and WinUAE (xBCD_KEEPS_V_FLAG).
+        // BCD V-flag: on 68020+ the emulator always gives V=0
+        // (on 68000/68010 it computes V from the change of bit 7)
+        // The M68000 Programmer's Reference Manual calls V undefined
+        // here (pages 4-2, 4-141, 4-170); no document found for V=0.
         // See KNOWN-ISSUES.md for full BCD discussion.
         // ========================================
 

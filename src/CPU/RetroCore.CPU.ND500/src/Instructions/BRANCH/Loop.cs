@@ -128,6 +128,15 @@ namespace RetroCore.CPU.ND500
                 double fpStep = ReadOperandAsIeeeFloatOrIntConstant(fi.Operands[1], isDouble);
                 double fpLimit = ReadOperandAsIeeeFloatOrIntConstant(fi.Operands[2], isDouble);
 
+                if (cpu.InstructionAborted)
+                    return;
+
+                if (fpStep == 0)
+                {
+                    LoopStepIsZero(ReadOperandValue(fi.Operands[0], isDouble ? DataType.D : DataType.F, (byte)(isDouble ? 8 : 4)), isDouble ? DataType.D : DataType.F);
+                    return;
+                }
+
                 double fpNewIndex = fpIndex + fpStep;
 
                 ulong nativeBits = WriteOperandAsIeeeFloat(fi.Operands[0], fpNewIndex, isDouble);
@@ -190,7 +199,7 @@ namespace RetroCore.CPU.ND500
                 // (Was TrapIllegalOperand = IOS, the wrong trap vector.)
                 if (step == 0)
                 {
-                    cpu.RaiseTrap(CpuND500.TrapCondition.IOV, regs.PC, 0, "LOOP step cannot be zero");
+                    LoopStepIsZero((ulong)index, dataType);
                     return;
                 }
 
@@ -243,6 +252,7 @@ namespace RetroCore.CPU.ND500
 
                 // Continue loop - jump back (relative to instruction START address)
                 regs.PC = (uint)(fi.StartAddress + displacement);
+                cpu.NoteJump();
 
                 // Per ND-500 Reference Manual Section 13.6:
                 // - Data status bits: Z and S follow the modified index, set above
@@ -250,6 +260,25 @@ namespace RetroCore.CPU.ND500
                 // - No BT flag is set on normal branch execution
             }
             // else: fall through to next instruction (PC advance handled by the fetch/execute pipeline)
+        }
+
+        /// <summary>
+        /// LOOP with the step 0: an illegal operand value. The index stays as it was and the next instruction follows.
+        /// </summary>
+        /// <remarks>
+        /// The ND-500 takes Z and S from the index (002330B-002333B, 002335B-002340B), as the manual says in 13.6. The ND-5000 always
+        /// sets Z and resets S (000637B, 000643B).
+        /// </remarks>
+        /// <param name="index">
+        /// The index, by its bits.
+        /// </param>
+        /// <param name="dataType">
+        /// The data type of the instruction.
+        /// </param>
+        private void LoopStepIsZero(ulong index, DataType dataType)
+        {
+            SetStatusZS(cpu.Generation == Servicer.Nd500Generation.ND500 ? index : 0, dataType);
+            cpu.RaiseTrap(CpuND500.TrapCondition.IOV, regs.PC, 0, "LOOP step cannot be zero");
         }
     }
 }

@@ -24,13 +24,13 @@ namespace RetroCore.Machines.BBCMicro
     ///
     /// This is a single contiguous-window <see cref="IMemoryDevice"/> with one
     /// <c>_activeBank</c> selector — NOT a multi-region Path C chip. Empty sockets
-    /// read back as <c>0xFF</c> (open bus). Writes to a ROM slot are dropped (the BBC
-    /// OS never writes to sideways ROM).
+    /// read back as <c>0xFF</c> (open bus). Writes to a ROM slot are dropped: on the B+ the
+    /// ROMs are off in write cycles (Acorn BBC Microcomputer Service Manual, October 1985, IC40).
     ///
     /// <para><b>Sideways RAM.</b> A slot can instead be backed by writable RAM (call
     /// <see cref="MarkBankAsRam"/>). Selecting a RAM slot via ROMSEL makes
     /// <c>$8000-$BFFF</c> writable — this is how the Model B+ 128K (RAM in banks 0, 1,
-    /// 12, 13 — MAME <c>bbcbp128</c>) and the Master sideways RAM work, and what
+    /// 12, 13 — Acorn Application Note 030) and the Master sideways RAM work, and what
     /// <c>*SRLOAD</c> / <c>*SRWRITE</c> target. RAM contents persist across a soft
     /// reset (the OS only re-scans them; it never clears them).</para>
     /// </remarks>

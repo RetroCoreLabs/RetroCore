@@ -30,10 +30,10 @@ namespace RetroCore.Machines.Base.Expansion
     ///     (RESTORE key shares the line).</description></item>
     /// </list>
     ///
-    /// <para>This mirrors XRoar's cartridge signalling model, where the machine
-    /// supplies <c>signal_firq</c> / <c>signal_nmi</c> / <c>signal_halt</c> hooks
-    /// the cart calls — see <c>src/dragon.c:cart_firq()</c> routing the cart FIRQ
-    /// to <c>mc6821_set_cx1(PIA1-&gt;b, level)</c>.</para>
+    /// <para>The lines are those of the cartridge connector: the Color Computer 2
+    /// service manual (page 54) takes NMI* and HALT* to the CPU and CART* to PIA U2,
+    /// where control register $FF23 (page 8) decides whether it becomes a
+    /// FIRQ.</para>
     ///
     /// <para><b>Direction of control.</b> The card holds the port (handed to it via
     /// <see cref="IExpansionHost.Port"/> during <see cref="IExpansionCard.Install"/>)

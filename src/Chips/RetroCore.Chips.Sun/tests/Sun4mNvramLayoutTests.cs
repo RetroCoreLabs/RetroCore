@@ -11,31 +11,30 @@ using NUnit.Framework;
 namespace RetroCore.Chips.Sun.Tests
 {
     /// <summary>
-    /// Validates <see cref="Sun4mNvramLayout"/> against the exact
-    /// algorithm OpenBIOS's nvconf_init uses
-    /// (openbios/packages/nvram.c). If any of these tests fail, the
-    /// PROM will print "nvram error detected, zapping pram" on boot
-    /// and overwrite our seeded layout with its own zap_nvram default.
+    /// Checks that the partitions of <see cref="Sun4mNvramLayout"/> can be walked from the first to the last,
+    /// as a firmware does at its start: LoPAR, chapter "Non-Volatile Memory". OpenBIOS prints "nvram error
+    /// detected, zapping pram" and writes its own default when they cannot.
     /// </summary>
     [TestFixture]
     public class Sun4mNvramLayoutTests
     {
-        // Matches OpenBIOS obio.c: arch_nvram_size() = (0x1FD8 - 0) & ~15 = 0x1FD0.
+        // The last whole block of 16 bytes in front of the IDPROM at 1FD8h ends here.
         private const int ArchNvramSize = 0x1FD0;
         private const byte NvSigSystem = 0x70;
-        private const byte NvSigFree = 0x7F;
 
-        // Byte-exact port of OpenBIOS packages/nvram.c::nvpart_checksum.
+        // LoPAR, "NVRAM Structure": the bytes of signature, length and name are added, "and add 1 back to the sum if a
+        // carry resulted".
         private static int NvpartChecksum(byte[] data, int offset)
         {
-            int val = data[offset + 0];
-            for (int i = 2; i < 16; i++)
+            byte sum = 0;
+            for (int i = 0; i < 16; i++)
             {
-                val += data[offset + i];
-                if (val > 255)
-                    val = (val - 256 + 1) & 0xFF;
+                if (i == 1) continue;
+                byte before = sum;
+                sum += data[offset + i];
+                if (sum < before) sum++;
             }
-            return val;
+            return sum;
         }
 
         private static int NvpartSize(byte[] data, int offset)
@@ -51,7 +50,7 @@ namespace RetroCore.Chips.Sun.Tests
             byte[] blob = new byte[8192];
             Sun4mNvramLayout.Seed(blob, machineId: 0x72);
 
-            // Walk partitions exactly as next_nvpart + nvconf_init do.
+            // Each length leads to the next header.
             int offset = 0;
             int end = ArchNvramSize;
             bool foundSystem = false;
@@ -72,7 +71,7 @@ namespace RetroCore.Chips.Sun.Tests
 
                 int partSize = NvpartSize(blob, offset);
                 Assert.That(partSize, Is.GreaterThan(0),
-                    $"partition at +0x{offset:X4} has zero length — would trigger next_nvpart -1 error");
+                    $"partition at +0x{offset:X4} has zero length, which is not allowed");
                 Assert.That(partSize % 16, Is.EqualTo(0),
                     $"partition at +0x{offset:X4} length 0x{partSize:X} is not 16-byte aligned");
 
@@ -80,9 +79,9 @@ namespace RetroCore.Chips.Sun.Tests
             }
 
             Assert.That(offset, Is.EqualTo(end),
-                $"partition walk overshot arch_nvram_size (end=0x{offset:X4}, expected=0x{end:X4}) — triggers next_nvpart -1");
+                $"the partitions end at 0x{offset:X4}, not at 0x{end:X4}");
             Assert.That(foundSystem, Is.True,
-                "no SYSTEM (0x70) partition found — nvconf_init would zap pram");
+                "no partition with the settings (70h) found");
         }
 
         [Test]
@@ -129,12 +128,9 @@ namespace RetroCore.Chips.Sun.Tests
             bool foundSystem = false;
             while (offset < end)
             {
-                int val = readVia((uint)offset);
-                for (int i = 2; i < 16; i++)
-                {
-                    val += readVia((uint)(offset + i));
-                    if (val > 255) val = (val - 256 + 1) & 0xFF;
-                }
+                byte[] header = new byte[16];
+                for (int i = 0; i < header.Length; i++) header[i] = readVia((uint)(offset + i));
+                int val = NvpartChecksum(header, 0);
                 Assert.That(val, Is.EqualTo(readVia((uint)(offset + 1))),
                     $"chip-readback partition checksum mismatch at +0x{offset:X4}");
                 if (readVia((uint)offset) == NvSigSystem) foundSystem = true;
@@ -166,10 +162,8 @@ namespace RetroCore.Chips.Sun.Tests
             string[] env = new[] { "input-device=keyboard", "output-device=screen" };
             Sun4mNvramLayout.Seed(blob, machineId: 0x80, envVars: env);
 
-            // Walk the bytes at +0x10 onwards, parsing the CHRP env-var
-            // stream the same way OpenBIOS's nvram-load-configs does
-            // (openbios/forth/admin/nvram.fs:243-255). Each entry is a NUL-
-            // terminated "name=value" string; end of list is an empty string.
+            // The data starts behind the 16 bytes of the header. Each entry is a "name=value" string ended
+            // by a 0, and one more 0 ends the list (LoPAR, "System (0x70)").
             int p = 0x10;
             System.Collections.Generic.List<string> got = new System.Collections.Generic.List<string>();
             while (blob[p] != 0)

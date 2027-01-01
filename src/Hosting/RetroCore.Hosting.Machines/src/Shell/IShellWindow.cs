@@ -106,17 +106,23 @@ namespace RetroCore.Hosting.Machines.Shell
 
         /// <summary>Opens, closes or changes the bus activity window.</summary>
         /// <param name="action">What to do.</param>
-        /// <param name="value">The bus to select; empty for the other actions.</param>
+        /// <param name="value">The bus, the number or the word of the action; empty when it takes none.</param>
         /// <returns>The answer line, or null.</returns>
         string? BusActivity(BusActivityAction action, string value);
 
-        /// <summary>Opens, closes or changes the window of the IEC bus.</summary>
+        /// <summary>Sets which transfers the page in front of the bus activity window shows, and opens it.</summary>
+        /// <param name="filter">The filter.</param>
+        /// <param name="find">Words the line must hold; empty for all.</param>
+        /// <returns>The answer line, or null.</returns>
+        string? ShowBusTransfers(BusTransferFilter filter, string find);
+
+        /// <summary>Opens, closes or changes the page of the IEC bus in the bus activity window.</summary>
         /// <param name="action">What to do.</param>
         /// <param name="number">The transfer to choose; 0 for the newest and for the other actions.</param>
         /// <returns>The answer line, or null.</returns>
         string? IecBus(IecBusAction action, int number);
 
-        /// <summary>Sets which transfers the window of the IEC bus shows, and opens it.</summary>
+        /// <summary>Sets which transfers the page of the IEC bus shows, and opens it.</summary>
         /// <param name="filter">The filter.</param>
         /// <returns>The answer line, or null.</returns>
         string? ShowTransfers(BusTransferFilter filter);

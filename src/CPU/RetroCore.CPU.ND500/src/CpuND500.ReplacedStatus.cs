@@ -25,6 +25,17 @@ namespace RetroCore.CPU.ND500
         private const uint DescriptorBit = 1u << 25;                                        // DR
         private const uint UnderflowBit = 1u << 28;                                         // STU
 
+        /// <summary>
+        /// Resets IOV after IF ST GO or IF -ST GO has read the bit it tests, which can be IOV itself.
+        /// </summary>
+        /// <remarks>
+        /// ND-500: 002235B copies S1, then 002227B and 002232B reset BM#20. ND-5000: 003644B.
+        /// </remarks>
+        internal void ResetLimitBit()
+        {
+            regs.ST.ST1 &= ~LimitBit;
+        }
+
         // The bits that were on when the current instruction started and that it replaces.
         private uint _replacedStatus;
 
@@ -71,12 +82,13 @@ namespace RetroCore.CPU.ND500
                 case "Ote2Set":
                 case "Loop":
                 case "Chain":
-                case "Sspar":
                     return DataBits | LimitBit;
+                case "Sspar":
                 case "Schpar":
                     return DataBits | LimitBit | DescriptorBit;
-                case "Scopt":
-                    return DataBits;
+                // K,1IFZ resets DR too: 004475B on the ND-500, 010130B and 010150B on the ND-5000.
+                case "Sloca":
+                    return DataBits | DescriptorBit;
                 case "Loopi":
                 case "Loopd":
                 case "Set1":
@@ -91,10 +103,11 @@ namespace RetroCore.CPU.ND500
                 case "Rdus":
                 case "Rpgu":
                 case "Rwip":
-                case "Sloca":
                     return DataBits;
+                // They look at IOV before they reset it, so they do it themselves.
                 case "Ifstgo":
                 case "IfStackGo":
+                    return 0;
                 case "Sete":
                 case "Clte":
                     return LimitBit;
@@ -144,6 +157,14 @@ namespace RetroCore.CPU.ND500
                 _replacedStatus = on;
                 regs.ST.ST1 = status & ~on;
             }
+        }
+
+        /// <summary>
+        /// The instruction has saved its status: a trap from here on does not bring the old bits back.
+        /// </summary>
+        internal void KeepReplacedStatus()
+        {
+            _replacedStatus = 0;
         }
 
         // An instruction that is broken off, by a page fault for one, has not replaced anything: the handler sees the old bits.

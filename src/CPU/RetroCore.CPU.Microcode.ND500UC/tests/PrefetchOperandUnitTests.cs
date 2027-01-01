@@ -38,7 +38,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
                 return X[number];
             }
 
-            public void ProgramBytesUsed(uint address)
+            public void InstructionBegins(uint address)
             {
             }
 

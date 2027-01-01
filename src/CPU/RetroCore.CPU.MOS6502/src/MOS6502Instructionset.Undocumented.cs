@@ -123,42 +123,47 @@ namespace RetroCore.CPU.MOS6502
         }
 
         /// <summary>
-        /// ARR — AND #imm + ROR. Carry / overflow flags follow a non-obvious pattern
-        /// derived from bits 6 and 7 of the pre-ROR result; decimal-mode adds another
-        /// layer of fixup. Legacy port cross-checked against VICE 3.5.
+        /// ARR: AND #imm, then ROR A, with C and V from the adder. The adder's decimal correction works
+        /// on the result when D is set.
         /// </summary>
+        /// <remarks>
+        /// From the text of "64doc" (J. Sonninen, J. Valta, J. West, M. Makela), "$6B ARR":
+        /// <para> - Binary mode: N and Z follow the result, C is its bit 6, V is bit 6 XOR bit 5.</para>
+        /// <para> - Decimal mode: N and Z follow the result before the correction (N is the old carry), V
+        /// tells whether bit 6 changed in the rotate. Each digit is corrected by itself: 6 is added to a
+        /// digit of the rotated value when that digit of the masked value is 5 or more. Nothing is
+        /// carried from the low digit to the high one. C is set when the high digit was corrected.</para>
+        /// </remarks>
         internal void ARR()
         {
-            byte preRor = (byte)(_regs.State.A & _regs.FetchedValue);
-            byte calculated = (byte)((preRor >> 1) | (_regs.State.C ? 0x80 : 0));
+            int masked = _regs.State.A & _regs.FetchedValue;
+            int rotated = (masked >> 1) | (_regs.State.C ? 0x80 : 0);
+            SetA((byte)rotated);   // N and Z: in both modes those of the uncorrected result
 
-            if (_regs.State.D)
+            if (!_regs.State.D)
             {
-                _regs.State.N = _regs.State.C;
-                _regs.State.V = ((calculated ^ preRor) & 0x40) != 0;
-                _regs.State.Z = calculated == 0;
+                _regs.State.C = (rotated & 0x40) != 0;
+                _regs.State.V = ((rotated ^ (rotated << 1)) & 0x40) != 0;
+                return;
+            }
 
-                if (((preRor & 0xF) + (preRor & 0x1)) > 0x5)
-                {
-                    calculated = (byte)((calculated & 0xF0) | ((calculated + 0x6) & 0xF));
-                }
-                if (((preRor & 0xF0) + (preRor & 0x10)) > 0x50)
-                {
-                    calculated = (byte)((calculated & 0x0F) | ((calculated + 0x60) & 0xF0));
-                    _regs.State.C = true;
-                }
-                else
-                {
-                    _regs.State.C = false;
-                }
-                _regs.State.A = calculated;
-            }
-            else
+            _regs.State.V = ((masked ^ rotated) & 0x40) != 0;
+
+            int lowDigit = rotated & 0x0F;
+            if ((masked & 0x0F) >= 0x05)
             {
-                SetA(calculated);
-                _regs.State.C = (calculated & 0x40) != 0;
-                _regs.State.V = ((calculated & 0x40) ^ ((calculated & 0x20) << 1)) != 0;
+                lowDigit = (lowDigit + 0x06) & 0x0F;
             }
+
+            int highDigit = rotated & 0xF0;
+            bool highCorrected = (masked & 0xF0) >= 0x50;
+            if (highCorrected)
+            {
+                highDigit = (highDigit + 0x60) & 0xF0;
+            }
+
+            _regs.State.C = highCorrected;
+            _regs.State.A = (byte)(highDigit | lowDigit);
         }
 
         /// <summary>
@@ -212,8 +217,8 @@ namespace RetroCore.CPU.MOS6502
 
         // ── Undocumented SH-family (SHA/SHX/SHY/TAS): silicon-quirk semantics ──
         //
-        // Reference: VICE source, NMOS 6502 Undocumented Opcodes
-        // (http://www.atarihq.com/danb/files/64doc.txt, "SHA"/"SHX"/"SHY"/"SHS").
+        // Reference: "64doc" (J. Sonninen, J. Valta, J. West, M. Makela), http://www.atarihq.com/danb/files/64doc.txt,
+        // "SHA"/"SHX"/"SHY"/"SHS".
         //
         // The famous "AND with H+1" instructions. Two silicon quirks must be
         // emulated to match real-hardware traces (Tom Harte SingleStepTests):

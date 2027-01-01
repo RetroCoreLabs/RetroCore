@@ -91,7 +91,14 @@ namespace RetroCore.Machines.C128.Tests
             c128.Poke(0x0002, 0x99);
 
             Assert.That(c128.Z80.Registers.B, Is.EqualTo(0xC3), "$0000 as the Z80 reads it");
-            Assert.That(c128.Peek(0x4002), Is.EqualTo(0x99), "page zero lies at $4000 of block 1");
+            Assert.That(c128.Peek(0x4002), Is.EqualTo(0x00), "the two pages change places: $4000 is the true page zero");
+
+            // Page zero goes back to its own place, and $4000 is $4000 again.
+            c128.Poke(ConfigurationRegister, 0x3E);
+            c128.Poke(Page0High, 0x00);
+            c128.Poke(Page0Low, 0x00);
+            c128.Poke(ConfigurationRegister, RamBlock1);
+            Assert.That(c128.Peek(0x4002), Is.EqualTo(0x99), "page zero lay at $4000 of block 1");
             Assert.That(c128.Peek(0x4000), Is.EqualTo(0xC3), "$0000 moved with it");
             Assert.That(c128.Peek(0x4001), Is.EqualTo(0xF0), "$0001 moved with it");
         }

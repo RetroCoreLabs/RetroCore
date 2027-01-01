@@ -168,7 +168,8 @@ namespace RetroCore.Machines.Tiki100.Tests
                 if (port >= 0x10 && port <= 0x13)
                 {
                     if (isWrite && port == 0x10) fdcCmdWrites++;
-                    if (!isWrite && port == 0x10 && value == 0x24) fdcRestoreAcceptedReads++;
+                    // Bit 6 is write protect, and this disk is mounted so (FD179X-02 data sheet, page 23).
+                    if (!isWrite && port == 0x10 && (value & 0xBF) == 0x24) fdcRestoreAcceptedReads++;
                     if (!isWrite && port == 0x13) fdcSectorReads++;
                 }
                 // Trace all FDC + HDC port traffic to test output

@@ -284,7 +284,7 @@ namespace RetroCore.Commands.BuiltIn.Modules
         /// <param name="errors">True for those that went wrong only.</param>
         /// <param name="json">True for JSON.</param>
         /// <param name="ctx">Dispatch context.</param>
-        [Command("bus.transfers", Description = "List what a bus did in the words of its user, the newest last: LOAD, SAVE, directory, disk command, status, print. bus.transfers iec 50 gives the last 50 (default 20, 0 = all); --errors only those that went wrong. Each line: number, time, what, result, bytes, how long, how, records. The bus's trace must have been on. The IEC bus has it. --json gives {clockHz, transfers:[...]}.", RequiresMachineThread = true)]
+        [Command("bus.transfers", Description = "List what a bus did in the words of its user, the newest last: LOAD, SAVE, directory, disk command, status and print on the IEC bus; reads, writes and questions to the disks on SCSI and ATA; messages on Econet; the work of each card on ISA. bus.transfers iec 50 gives the last 50 (default 20, 0 = all); --errors only those that went wrong. Each line: number, time, what, result, bytes, how long, how, records. The bus's trace must have been on. The memory has none. --json gives {clockHz, transfers:[...]}.", RequiresMachineThread = true)]
         public void Transfers(
             [Arg(Name = "bus", Description = "The bus id or name.", Required = true)] string bus,
             [Arg(Name = "count", Description = "How many of the newest (default 20, 0 = all).", Required = false)] string count,

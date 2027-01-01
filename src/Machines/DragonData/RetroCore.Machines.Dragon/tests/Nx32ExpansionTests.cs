@@ -15,14 +15,14 @@ namespace RetroCore.Machines.Dragon.Tests
     /// standalone banking logic and its integration on the Dragon 64 bus.
     /// </summary>
     /// <remarks>
-    /// Behaviour mirrors the XRoar NX32 model (src/nx32.c):
+    /// The hardware, from its designer Tormod Volden (README of the FUZIX port "dragon-nx32") and the MC6883 data sheet:
     ///  - 16 × 32 KB banks (512 KB).
     ///  - $FFBE/$FFBF: bit0 of ADDRESS = map-enable (FFBF on / FFBE off); DATA low
     ///    nibble = bank 0-15.
     ///  - $FFDE/$FFDF: SAM TY strobe, SNOOPED (not consumed); TY=1 suppresses the
     ///    window so it only pages while TY=0.
-    ///  - Window $8000-$FEFF served from extmem[bank*0x8000 + (A&amp;0x7fff)] when
-    ///    map AND !ty, overriding ROM + base RAM.
+    ///  - Window $8000-$FEFF shows the chosen bank while it is mapped and TY=0, in
+    ///    place of the ROM and RAM of the computer.
     /// </remarks>
     [TestFixture]
     [Category("Dragon")]

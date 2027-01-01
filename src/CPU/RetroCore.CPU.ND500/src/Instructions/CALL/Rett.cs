@@ -40,7 +40,6 @@ namespace RetroCore.CPU.ND500
         ///           Note: arg1 (Trapping P) is NOT restored - it's informational only
         ///   Step 2: Load OTE, TEMM from DIT (for now, use saved values from PCB)
         ///   Step 3: Merge status register (ignorable bits from saved, non-ignorable from DIT)
-        ///   Step 4: Clear the trap status bit
         ///   Step 5: Restore B register (loaded last to avoid changing frame pointer early)
         ///   Step 6: Clear inside trap handler flag
         ///   Step 7: Resume execution at P (arg2)
@@ -56,7 +55,8 @@ namespace RetroCore.CPU.ND500
         ///   B+140  arg31    OTE1
         ///   B+144  arg32    OTE2
         ///
-        /// Trap conditions: ISE if not in trap handler
+        /// Trap conditions: none of its own. It does not ask whether a handler is active; there is no such test in either microprogram
+        /// (ND-500 011737B to 012024B, ND-5000 014347B to 014516B).
         ///
         /// Data status bits: Restored from saved register block
         ///
@@ -73,16 +73,15 @@ namespace RetroCore.CPU.ND500
                 return;
             }
 
-            // Verify we're in trap handler context
+            // The domain's trap state
             byte currentDomain = (byte)regs.CAD;
             var pcb = cpu.GetPCB(currentDomain);
 
-            if (!pcb.InsideTrapHandler)
+            // Without a handler the registers are loaded from B all the same. It gave an instruction sequence error here until 2027-01-01.
+            bool wasInHandler = pcb.InsideTrapHandler;
+            if (!wasInHandler)
             {
-                // DEBUG: Logger.Log($"ND-500: RETT ERROR - Not in trap handler at PC={regs.PC:X8}", Logger.LogLevel.Machine);
-                cpu.TrapReturnsRefusedCount++;   // counted, not just logged - see DumpTrapReturns
-                cpu.TrapInstructionSequenceError(regs.PC, "RETT outside trap handler");
-                return;
+                cpu.TrapReturnsOutsideHandlerCount++;   // counted, not just logged - see DumpTrapReturns
             }
 
             // B currently points to trap frame (THA + 256, set by ENTT)
@@ -120,9 +119,8 @@ namespace RetroCore.CPU.ND500
             uint savedE3 = ReadMemory(trapFrameBase + 80, 4);
             uint savedE4 = ReadMemory(trapFrameBase + 84, 4);
 
-            // ST1, ST2
+            // ST1. ST2 in the frame is for the handler to read only, see step 3.
             uint savedST1 = ReadMemory(trapFrameBase + 88, 4);
-            uint savedST2 = ReadMemory(trapFrameBase + 92, 4);
 
             // PS
             uint savedPS = ReadMemory(trapFrameBase + 96, 4);
@@ -165,8 +163,8 @@ namespace RetroCore.CPU.ND500
             // per-ATTEMPT work that the retry redoes, not per-TRAP work that must happen exactly
             // once. In particular pcb.InsideTrapHandler must STAY set and cpu.TrapSeqPop must NOT
             // run: the page fault is serviced and this same RETT is re-executed, and the retry
-            // needs both still in place or it fails its own "RETT outside trap handler" check
-            // above and raises a false ISE. Contrast ENTT, where clearing the causing status bit
+            // needs both still in place, or the trap enables and the call in progress are lost.
+            // Contrast ENTT, where clearing the causing status bit
             // IS per-trap work and therefore has to be hoisted to entry rather than sitting after
             // a guard - a guard placed without asking that question creates a new defect instead
             // of fixing one.
@@ -180,15 +178,19 @@ namespace RetroCore.CPU.ND500
 
             // Step 2: Get OTE from saved values (per documentation, should come from DIT,
             // but for now use the values saved by InvokeTrapHandler before ENTT cleared them)
-            uint savedOTE1 = pcb.SavedOTE1;
-            uint savedOTE2 = pcb.SavedOTE2;
+            uint savedOTE1 = wasInHandler ? pcb.SavedOTE1 : regs.OTE1;
+            uint savedOTE2 = wasInHandler ? pcb.SavedOTE2 : regs.OTE2;
 
-            // Step 4: Clear the specific trap status bit before restoring
-            ulong trapBit = 1UL << trapNumber;
-            ulong st = ((ulong)savedST2 << 32) | savedST1;
-            st &= ~trapBit;
-            savedST1 = (uint)(st & 0xFFFFFFFF);
-            savedST2 = (uint)(st >> 32);
+            // Step 3: which status bits a handler may change. ND-500 (011770B, constant 07773777740B): bits 5-19 and 21-29. ND-5000 (014425B,
+            // constant 07776777740B): bits 5-17 and 19-29. The others, PIA, PSD, DT and DE among them, and the whole of ST2 come from the copy that
+            // ENTT kept outside the frame, so a handler cannot give its program privilege.
+            //
+            // The bit of the trap is not cleared here. ENTT cleared it in the frame, and a handler that sets it there gets the trap again: "Setting
+            // a trap bit will cause a new trap immediately on return" (6.4). It was cleared a second time here until 2027-01-01.
+            uint fromFrame = cpu.Generation == Servicer.Nd500Generation.ND500 ? 0x3FEFFFE0u : 0x3FFBFFE0u;
+            cpu.ReadKeptTrapStatus(pcb, out uint keptST1, out uint keptST2);
+            savedST1 = (savedST1 & fromFrame) | (keptST1 & ~fromFrame);
+            uint savedST2 = keptST2;
 
             // The frame RETT reads is regs.B, NOT recomputed from THA. If the handler
             // left B anywhere other than where ENTT put it, every value below comes from
@@ -218,8 +220,16 @@ namespace RetroCore.CPU.ND500
             regs.E3 = savedE3;
             regs.E4 = savedE4;
 
-            // Status registers (with trap bit cleared)
-            regs.ST.ST1 = savedST1;
+            // Status registers, as put together in step 3
+            // A SOLO region that was open is open again, and its time starts again.
+            const uint PsdBit = 1u << 4;
+            if ((savedST1 & PsdBit) != 0 && !regs.ST.PSD)
+            {
+                cpu.ProcessSwitchTimeoutCounter = 0;
+            }
+
+            // A programmed trap that was given to the process while it was in the handler stays on (ND-5000 014432B to 014467B).
+            regs.ST.ST1 = savedST1 | (regs.ST.ST1 & (uint)CpuND500.TrapCondition.PRT);
             regs.ST.ST2 = savedST2;
 
             // Process segment
@@ -230,9 +240,17 @@ namespace RetroCore.CPU.ND500
             regs.LL = savedLL;
             regs.HL = savedHL;
 
+            // The handler is ended in ITS domain, before the change to the trapping one (ND-5000 014435B, 014436B; the domain changes at 014462B).
+            cpu.WriteDomainInsideTrapHandler(false);
+
             // Domain registers
+            uint handlerDomain = regs.CED;
             regs.CED = savedCED;
             regs.CAD = savedCAD;
+            if (regs.CED != handlerDomain)
+            {
+                cpu.TakeStateOfDomain();
+            }
 
             // Trap enable registers (from saved values, not trap frame)
             regs.OTE1 = savedOTE1;
@@ -243,6 +261,11 @@ namespace RetroCore.CPU.ND500
             regs.MTE2 = savedMTE2;
             regs.TEMM1 = savedTEMM1;
             regs.TEMM2 = savedTEMM2;
+
+            // BPT, DR, STO and STU that are enabled do not trap again: the instruction that finds them sets them (ND-500 012001B to 012024B,
+            // constant 3204000000B). The trace conditions do not come for this instruction either.
+            regs.ST.ST1 &= ~((regs.OTE1 | regs.MTE1) & 0x1A100000u);
+            cpu.SkipTraceOnce();
 
             // Step 5: Restore B register (last, since we were using it to access trap frame).
             //

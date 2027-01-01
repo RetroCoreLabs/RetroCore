@@ -74,7 +74,7 @@ namespace RetroCore.CPU.ND500
             uint stringDescAddress = GetDescriptorAddress(fi.Operands[0]);
             uint mode = (uint)ReadOperandValue(fi.Operands[1], fi.DataType, fi.DataWidth) & 0xFF;
 
-            var stringDesc = StringDescriptor.LoadFromMemory(cpu, stringDescAddress);
+            var stringDesc = LoadStringDescriptor(stringDescAddress, fi.Operands[0]);
 
             // ND-05.009.4 14.1: a string addressed outside its length gives a descriptor range trap
             // condition; the loop below then finds nothing and the instruction ends with K=1.

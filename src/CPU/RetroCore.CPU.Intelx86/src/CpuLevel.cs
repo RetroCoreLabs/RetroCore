@@ -106,8 +106,10 @@ namespace RetroCore.CPU.Intelx86
         /// 241696-002, November 1993, sections 5.4 and 5.4.1 (pages 2-755 and 2-756 of the data
         /// book "Intel Microprocessors Volume 2", 1994). The answers are in
         /// <c>Instructions.OpCpuid_0FA2</c>.</para>
-        /// <para>CR4 is NOT from an Intel document: that addendum names no CR4 feature for this
-        /// part. It follows the DOSBox-X and MAME sources at the owner's word (2026-12-26); see
+        /// <para>CR4: that addendum names no CR4 feature for this part. Intel's data book for the
+        /// family (241731-002, January 1995, section 4.2.3.1, page 2-56) describes CR4 with VME, PVI
+        /// and PSE, for particular models only. What CR4 does on a part without those features is in
+        /// no Intel document found; here it keeps every bit written. See
         /// <c>Instructions.OpMovCrFromReg_0F22</c> and BUGS.md.</para>
         /// <para>The math unit: the addendum's CPUID answer says "bit 0 = FPU", so this type
         /// always has the unit fitted (<c>Cpu8086.FitMathUnit</c> refuses to take it out).</para>

@@ -4,7 +4,6 @@
 
 # RetroCore
 
-[![Release](https://img.shields.io/github/v/release/RetroCoreLabs/RetroCore?include_prereleases)](https://github.com/RetroCoreLabs/RetroCore/releases/latest)
 [![Docs](https://github.com/RetroCoreLabs/RetroCore/actions/workflows/docs.yml/badge.svg)](https://retrocorelabs.github.io/RetroCore/)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
@@ -17,8 +16,8 @@ run, and write new programs for them.**
 
 - **Play.** Games on a Commodore 64 or an Amiga, Windows 95 on a 486, SunOS on a SPARCstation, MVS on a mainframe: with the screen,
   the sound, the disks and an on-screen keyboard drawn like the real one.
-- **Look inside.** Watch the registers of the chips change, see what goes over the disk bus, and find out which memory bank is switched
-  in, all while the machine runs.
+- **Look inside.** Open a chip and see its registers by name, what they hold right now and what their bits mean. Follow a LOAD or a
+  disk read over the bus. Find out which memory bank is switched in. All while the machine runs.
 - **Build and debug.** Press F5 in Visual Studio Code: your program is built, started in the machine and stopped at your line of source. An
   AI assistant can do the same through MCP.
 - **Make it yours.** Memory, cards, drives and speed as you want them, setups you save and share as a file, scripts that run at start, and nine
@@ -33,14 +32,13 @@ a set of .NET packages (one per processor, chip, device and machine) for buildin
 
 - **Documentation:** <https://retrocorelabs.github.io/RetroCore/>
 - **History:** [how RetroCore was built, 2021 to 2026](src/docs/HISTORY.md), and [what came after the move to GitHub](src/docs/HISTORY-GITHUB.md)
-- **Download:** [the latest release](https://github.com/RetroCoreLabs/RetroCore/releases/latest), `RetroCore.exe`, one file
+- **The program:** there is no ready-made one to download at the moment; one command [builds it from the source code](#build-from-the-source-code)
 
 ## Get started
 
-1. Download `RetroCore.exe` from the
-   [latest release](https://github.com/RetroCoreLabs/RetroCore/releases/latest) and put it in a
-   folder of your choice. It is for 64-bit Windows. Nothing is installed, and .NET does not have
-   to be on the PC.
+1. Build the program: there is no ready-made one to download at the moment. With the .NET 11 SDK and the
+   [package login](#build-everything) in place, run `.\build.ps1` (Windows) or `./build.sh` (Linux, macOS) in the
+   root of the repository. The result is one file, and the script prints where it is.
 2. Start it. Open **Machine > Machine Gallery…**, choose a computer, then **Machine > Power On**.
 3. Add the machine's ROM files (see below). A machine with a required ROM missing does not
    start; RetroCore shows a notice that names the file it looked for and the folders it looked
@@ -86,10 +84,26 @@ screen, sound, keyboard and joysticks. Some of what runs:
 You keep several setups of one machine (its disks, cards and settings), and can export a setup or a whole machine
 to one file.
 
+### Look inside the machine while it runs
+
+<p align="center">
+  <img src="src/docs/images/readme/chips.gif" alt="The Chip Inspector: a timer of the Commodore 64's CIA counts, a control register is opened into its bits, then the MC6821 of a Dragon 32 and the VGA card of a PC/AT" width="960">
+</p>
+
+**View > Chip Inspector** lists the chips of the machine and shows the registers of the one you choose: the name, the value at
+this moment, and the bits in plain words. You can change a value too.
+
+<p align="center">
+  <img src="src/docs/images/readme/bus.gif" alt="The Bus Activity window: a LOAD on a Commodore 64 that fails because the file is not there, one that works with its bytes, the signal lines of a directory, and a SPARCstation 5 that reads its SCSI disk" width="960">
+</p>
+
+**View > Bus Activity** draws the bus with the drives on it and tells what goes over it as a story: who asked for what, the steps,
+the bytes, and why it went wrong. It knows the Commodore serial bus, SCSI, ATA, ISA, Econet and the memory.
+
 ### Build, load, step and debug your own code
 
 <p align="center">
-  <img src="src/docs/images/readme/debugger.gif" alt="The built-in debugger stops, steps and continues a program in a Commodore 64" width="960">
+  <img src="src/docs/images/readme/debugger.gif" alt="The built-in debugger on a small Commodore 64 program: a breakpoint, steps with registers and memory changing, the call stack, watches, the last instructions, and a breakpoint with a condition" width="960">
 </p>
 
 RetroCore has a **built-in debugger**: disassembly, registers, memory, breakpoints, watches, call stack and a trace of

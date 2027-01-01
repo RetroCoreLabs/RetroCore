@@ -4,6 +4,11 @@
 // RetroCore Labs — https://github.com/RetroCoreLabs
 // RetroCore -- Emulating yesterday's technology with today's code
 //
+// Ported, and changed since, from QEMU:
+//   https://gitlab.com/qemu-project/qemu/-/blob/master/hw/sparc/sun4m_iommu.c
+//   (c) 2003-2005 Fabrice Bellard, MIT licence
+// The licence text is in THIRD-PARTY-NOTICES.txt of this package.
+//
 
 using System;
 using System.Runtime.CompilerServices;

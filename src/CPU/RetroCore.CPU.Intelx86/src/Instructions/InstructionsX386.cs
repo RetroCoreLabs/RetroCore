@@ -686,16 +686,15 @@ namespace RetroCore.CPU.Intelx86.Instructions
             // Intel's later manuals give #UD for a reserved control register, and that is raised
             // here. Until 2026-11-10 CR4 was kept and read back, and CR1 and CR5-CR7 were dropped
             // or read as 0 (Early486Tests).
-            // CR4 on the later 486 DX (CpuLevel.Intel80486DX), since 2026-12-26. NOT FROM AN INTEL
-            // DOCUMENT: the SL Enhanced Intel486 addendum (241696-002, November 1993) names no CR4
-            // feature for this part, and Intel's Pentium manual (241430-004, 1995, section 23.2.1)
-            // says MOV to or from CR4 "is undefined on the Intel486 processor, and an invalid
-            // opcode exception occurs". The owner's word of 2026-12-26: follow other emulators'
-            // source code. Both keep CR4 on a 486 as a plain register: DOSBox-X
-            // (src/cpu/cpu.cpp, CPU_WRITE_CRX: #UD for CR4 only below the 486; CPU_SET_CRX
-            // "case 4: ... cpu.cr4=value"; CPU_GET_CRX "case 4: return cpu.cr4") and MAME
-            // (src/devices/cpu/i386/i486ops.hxx, i486_mov_cr_r32 "case 4: CYCLES(1); break; // TODO"
-            // then "m_cr[cr] = data"). Neither refuses a reserved bit. See BUGS.md "CR4 on the
+            // CR4 on the later 486 DX (CpuLevel.Intel80486DX), since 2026-12-26. Intel's data book for
+            // the family (241731-002, January 1995, section 4.2.3.1, page 2-56) describes CR4 with VME
+            // (bit 0), PVI (bit 1) and PSE (bit 4), and says those features are in particular models
+            // only, shown by the CPUID feature flags. The SL Enhanced Intel486 addendum (241696-002,
+            // November 1993) names no CR4 feature for this part, and Intel's Pentium manual
+            // (241430-004, 1995, section 23.2.1) says MOV to or from CR4 "is undefined on the Intel486
+            // processor, and an invalid opcode exception occurs". No Intel document found for what CR4
+            // does on a part without those features. CHOSEN, by the owner's decision: a plain register
+            // that keeps every bit written and refuses no reserved bit. See BUGS.md "CR4 on the
             // later 486 DX".
             bool hasCr4 = cpu.Level >= (byte)CpuLevel.Intel80486DX;
             if (m.Reg != 0 && m.Reg != 2 && m.Reg != 3 && !(hasCr4 && m.Reg == 4))
@@ -752,16 +751,15 @@ namespace RetroCore.CPU.Intelx86.Instructions
             // Intel's later manuals give #UD for a reserved control register, and that is raised
             // here. Until 2026-11-10 CR4 was kept and read back, and CR1 and CR5-CR7 were dropped
             // or read as 0 (Early486Tests).
-            // CR4 on the later 486 DX (CpuLevel.Intel80486DX), since 2026-12-26. NOT FROM AN INTEL
-            // DOCUMENT: the SL Enhanced Intel486 addendum (241696-002, November 1993) names no CR4
-            // feature for this part, and Intel's Pentium manual (241430-004, 1995, section 23.2.1)
-            // says MOV to or from CR4 "is undefined on the Intel486 processor, and an invalid
-            // opcode exception occurs". The owner's word of 2026-12-26: follow other emulators'
-            // source code. Both keep CR4 on a 486 as a plain register: DOSBox-X
-            // (src/cpu/cpu.cpp, CPU_WRITE_CRX: #UD for CR4 only below the 486; CPU_SET_CRX
-            // "case 4: ... cpu.cr4=value"; CPU_GET_CRX "case 4: return cpu.cr4") and MAME
-            // (src/devices/cpu/i386/i486ops.hxx, i486_mov_cr_r32 "case 4: CYCLES(1); break; // TODO"
-            // then "m_cr[cr] = data"). Neither refuses a reserved bit. See BUGS.md "CR4 on the
+            // CR4 on the later 486 DX (CpuLevel.Intel80486DX), since 2026-12-26. Intel's data book for
+            // the family (241731-002, January 1995, section 4.2.3.1, page 2-56) describes CR4 with VME
+            // (bit 0), PVI (bit 1) and PSE (bit 4), and says those features are in particular models
+            // only, shown by the CPUID feature flags. The SL Enhanced Intel486 addendum (241696-002,
+            // November 1993) names no CR4 feature for this part, and Intel's Pentium manual
+            // (241430-004, 1995, section 23.2.1) says MOV to or from CR4 "is undefined on the Intel486
+            // processor, and an invalid opcode exception occurs". No Intel document found for what CR4
+            // does on a part without those features. CHOSEN, by the owner's decision: a plain register
+            // that keeps every bit written and refuses no reserved bit. See BUGS.md "CR4 on the
             // later 486 DX".
             bool hasCr4 = cpu.Level >= (byte)CpuLevel.Intel80486DX;
             if (m.Reg != 0 && m.Reg != 2 && m.Reg != 3 && !(hasCr4 && m.Reg == 4))
@@ -799,8 +797,7 @@ namespace RetroCore.CPU.Intelx86.Instructions
                     break;
                 case 4:
                     // Only the later 486 DX gets here (the check above). The value is kept as
-                    // written, every bit, as DOSBox-X ("cpu.cr4=value") and MAME
-                    // ("m_cr[cr] = data") do. The page walk reads bit 4 (PSE) and bit 7 (PGE)
+                    // written, every bit (see the comment at the check). The page walk reads bit 4 (PSE) and bit 7 (PGE)
                     // from it on every lookup, so the stored translations are dropped as on a
                     // CR3 load: an entry cached under the old bits must not outlive them.
                     cpu.CR4 = src;
@@ -1031,8 +1028,8 @@ namespace RetroCore.CPU.Intelx86.Instructions
         // 2N-bit signed product does not fit in the N-bit destination
         // (i.e. the upper N bits are not the sign-extension of bit N-1
         // of the result). SF / ZF / AF / PF are left at the spec's
-        // "undefined" — we don't update them, matching legacy / Bochs
-        // behaviour.
+        // "undefined" (80386 PRM, IMUL, Flags Affected) — we don't
+        // update them.
         //
         // Note this is DISTINCT from:
         //   - the 8086 one-operand IMUL (0xF6 /5, 0xF7 /5) that uses

@@ -31,7 +31,8 @@ namespace RetroCore.Machines.BBCMicro
     ///  - $FE10-$FE17  Serial ULA         (stub — accepts writes)
     ///  - $FE18-$FE1F  INTOFF / station id (stub)
     ///  - $FE20-$FE2F  Video ULA          (<see cref="BbcVideoUla"/> — control $FE20 + palette $FE21)
-    ///  - $FE30-$FE3F  ROMSEL             (low 4 bits select the sideways ROM bank)
+    ///  - $FE30-$FE3F  ROMSEL             (low 4 bits select the sideways ROM bank; the B+ and the
+    ///                 Master have a second paging register here, see <see cref="OnAccconWrite"/>)
     ///  - $FE40-$FE5F  System VIA         (keyboard, sound latch, screen-start, vsync)
     ///  - $FE60-$FE7F  User VIA           (printer port + user I/O)
     ///  - $FE80-$FE9F  Floppy controller  (Acorn 1770 — attached via <see cref="AttachFloppy"/>)
@@ -86,6 +87,10 @@ namespace RetroCore.Machines.BBCMicro
         private byte _serialUlaControl;
         private ushort _memoryType;
 
+        // The address bits that choose the second paging register within $FE30-$FE3F: it answers where
+        // these bits are 01 ($FE34-$FE37), or, with bit 2 alone, where it is 1.
+        private uint _accconMask = 0x0C;
+
         // Econet interrupt gate (MAME bbcb.cpp): reading $FE20-$FE2F turns the Econet IRQ
         // ON, reading $FE18-$FE1F turns it OFF — the BBC's "dummy read" interrupt enable.
         private bool _econetIntEnabled;
@@ -123,7 +128,7 @@ namespace RetroCore.Machines.BBCMicro
         public delegate void PagingRegisterWrite(byte value);
 
         /// <summary>
-        /// Raised on a write to ROMSEL (<c>$FE30-$FE33</c>) AFTER the sideways-bank
+        /// Raised on a write to ROMSEL (<c>$FE30-$FE33</c> and its repeats) AFTER the sideways-bank
         /// select has been applied. The B+ uses it for the ROMSEL bit-7 private-RAM
         /// select (MemSel); the Master adds the bit-7 private-RAM select too.
         /// </summary>
@@ -134,9 +139,26 @@ namespace RetroCore.Machines.BBCMicro
         /// Only fires when a variant has subscribed; while unsubscribed the
         /// <c>$FE34-$FE37</c> range stays part of the Model B's full-block ROMSEL
         /// mirror (real Model B hardware decodes ROMSEL across the whole <c>$FE30</c>
-        /// block). The B+ uses bit 7 for shadow-display enable.
+        /// block). The B+ uses bit 7 for shadow-display enable, see <see cref="PagingChosenByA2"/>.
         /// </summary>
         public event PagingRegisterWrite? OnAccconWrite;
+
+        /// <summary>
+        /// Gets or sets whether address bit 2 alone chooses between the two paging registers in
+        /// <c>$FE30-$FE3F</c>, as on the B+: 0 = ROMSEL (<c>$FE30-$FE33</c>, <c>$FE38-$FE3B</c>),
+        /// 1 = the shadow register (<c>$FE34-$FE37</c>, <c>$FE3C-$FE3F</c>). Acorn BBC Microcomputer
+        /// Service Manual, October 1985, IC36 and IC39.
+        /// </summary>
+        public bool PagingChosenByA2
+        {
+            get => _accconMask == 0x04;
+            set => _accconMask = value ? 0x04u : 0x0Cu;
+        }
+
+        /// <summary>Tells whether an address in <c>$FE30-$FE3F</c> reaches the second paging register.</summary>
+        /// <param name="address">The address the processor gives.</param>
+        /// <returns><c>true</c> for the second register, <c>false</c> for ROMSEL.</returns>
+        private bool IsAccconAddress(uint address) => OnAccconWrite != null && (address & _accconMask) == 0x04;
 
         /// <summary>Set the Econet NMI mask and notify on a transition (the "turn INTON on with an IRQ pending → delayed NMI" path).</summary>
         /// <param name="enabled">True = INTON (NMI enabled), false = INTOFF (masked).</param>
@@ -274,7 +296,7 @@ namespace RetroCore.Machines.BBCMicro
                     // $FE34-$FE37 reads back ACCCON on variants that use it (the Master's
                     // MOS does a TRB $FE34 read-modify-write at reset); the rest of the
                     // block reads the ROMSEL latch.
-                    if (OnAccconWrite != null && (address & 0x0C) == 0x04) return _acccon;
+                    if (IsAccconAddress(address)) return _acccon;
                     return _romSel;                                              // ROMSEL (write-only on HW; latch for tests)
                 case 0x40:
                 case 0x50: return _systemVia.ReadByte(address);                 // System VIA
@@ -326,7 +348,7 @@ namespace RetroCore.Machines.BBCMicro
                     }
                     return (byte)0xFE;
                 case 0x30:
-                    if (OnAccconWrite != null && (address & 0x0C) == 0x04) return _acccon;
+                    if (IsAccconAddress(address)) return _acccon;
                     return _romSel;
                 case 0x40:
                 case 0x50: return _systemVia.PeekByte(address);
@@ -372,19 +394,19 @@ namespace RetroCore.Machines.BBCMicro
                     // Sub-decode within the block. On a real Model B, ROMSEL is decoded
                     // across the whole $FE30-$FE3F mirror, so with no variant hooks
                     // wired EVERY write here selects the sideways bank (unchanged
-                    // behaviour). The B+ / Master split it: $FE34-$FE37 is the ACCCON
-                    // paging register, the rest is ROMSEL. (BeebEm BeebWriteMem:
-                    // $FE30-33 → DoRomChange + MemSel, $FE34-37 → Sh_Display / ACCCON.)
-                    if (OnAccconWrite != null && (address & 0x0C) == 0x04)
+                    // behaviour). The B+ / Master split it. Master: $FE34-$FE37 is the ACCCON
+                    // paging register, the rest is ROMSEL. B+: address bit 2 chooses, in the
+                    // whole block (Service Manual, October 1985, IC36 and IC39).
+                    if (IsAccconAddress(address))
                     {
                         _acccon = value;                                                 // latch for read-back (TRB/TSB RMW)
-                        OnAccconWrite(value);                                            // $FE34-$FE37 ACCCON
+                        OnAccconWrite?.Invoke(value);                                    // ACCCON / B+ shadow bit
                     }
                     else
                     {
                         _romSel = value;
                         _sidewaysRom.SetActiveBank(value & 0x0F);
-                        OnRomSelWrite?.Invoke(value);                                    // $FE30-$FE33 ROMSEL (+ B+/Master MemSel bit 7)
+                        OnRomSelWrite?.Invoke(value);                                    // ROMSEL (+ B+/Master MemSel bit 7)
                     }
                     break;
                 case 0x40:

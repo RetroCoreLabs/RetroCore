@@ -190,7 +190,7 @@ Mouse: a Commodore 1351 is part of the machine. Option `mouse` = `none`, `port1`
 - `expansion` = `none` (default), `reu1700`, `reu1764`, `reu1750`, `georam512`, `georam1024` or `georam2048`: a RAM Expansion Unit or a geoRAM in the expansion port (`RetroCore.Devices.CommodoreExpansion`, see its README for what is and is not modelled).
 - `expansion-file` = a file that keeps the memory of the REU or geoRAM, so a RAM disk is there again at the next start; empty (default) = not kept. The memory is read from the file when the device goes into the port and written back when the device is taken out or the machine closes. A file that does not exist yet is made then. A file that is not exactly as long as the device's memory is refused with a message; it is never cut or filled up. Example: `machine.start c128 --args "--expansion=reu1750 --expansion-file=ramdisk.reu"`. A relative path is taken from the program's current folder.
 - `vdc-ram` = `16` (default) or `64`: the VDC's video RAM in KB. Changing it restarts the machine, because the KERNAL sizes the video RAM at start-up.
-- `vdc-version` = `0` (default), `1` or `2`: the chip version the VDC's status register shows in bits 0-2.
+- `vdc-version` = `1` (default, the 8563-R8), `0` (the first version, 8563-R7A) or `2`: the version of the VDC, which its status register shows in bits 0-2. Programs made for the later version look wrong on the first one, GEOS 128 in black and white among them: the picture is moved to the right.
 
 `machine.screen.text` reads the 40-column VIC screen (not the 80-column VDC screen). Known defect: a typed `;` arrives as `[` and `:` as the pound sign.
 

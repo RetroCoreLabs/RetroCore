@@ -13,8 +13,9 @@ namespace RetroCore.Machines.PCAT.Tests
 {
     /// <summary>
     /// AT-topology hardware tests for <see cref="PcAtMachineBase"/> — the Phase 1-2
-    /// motherboard wiring per the MAME-derived spec (memory map §6, dual DMA §9,
-    /// page registers, port 0x61 / 0x92). These do not require a BIOS.
+    /// motherboard wiring per the IBM PC/AT Technical Reference (6183355, March 1986):
+    /// memory map page 1-8, dual DMA and page registers pages 1-9 to 1-11, I/O map
+    /// page 1-37 (port 0x61; port 0x92 is not in that book). These do not require a BIOS.
     /// </summary>
     [TestFixture]
     public class PcAtHardwareTests

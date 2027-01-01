@@ -45,6 +45,12 @@ namespace RetroCore.CPU.ND500
                 return;
             }
 
+            if (!regs.ST.PIA)
+            {
+                cpu.TrapIllegalInstruction(regs.PC, "LCNTXT requires privileged mode");
+                return;
+            }
+
             // Read operands
             uint mask = (uint)ReadOperandValue(fi.Operands[0], DataType.W, 4);
             uint address = (uint)ReadOperandValue(fi.Operands[1], DataType.W, 4);
@@ -54,7 +60,7 @@ namespace RetroCore.CPU.ND500
             // block; only an address of zero means the save area at (process + 1) times
             // 400B plus an operating system base. The two were being added together.
             uint block = address != 0 ? address : (processNumber + 1) * 256u;
-            LoadRegisterBlock(mask, block);
+            LoadRegisterBlock(mask, block, true);
         }
     }
 }

@@ -131,10 +131,9 @@ the SDBOOT ROM V1 to the NitrOS-9 Level 2 shell and runs `dir`. Set
 ## Becker port (Dragon 32 and Dragon 64)
 
 The Becker port carries DriveWire over TCP to a DriveWire server (RetroServer,
-DriveWire 4, ...). It is not real Dragon hardware: XRoar's manual calls it "an
-emulator-only feature". On the Dragon it answers at `$FF49` (status, bit 1 = a
-byte from the server is waiting) and `$FF4A` (data), the addresses XRoar's
-DragonDOS cartridge uses. It is off until the option is given:
+DriveWire 4, ...). It was never part of a real Dragon. On the Dragon it answers at
+`$FF49` (status, bit 1 = a byte from the server is waiting) and `$FF4A` (data),
+beside the registers of the DragonDOS cartridge. It is off until the option is given:
 
 ```
 machine.start dragon64 --args "--becker"                 (127.0.0.1:65504)

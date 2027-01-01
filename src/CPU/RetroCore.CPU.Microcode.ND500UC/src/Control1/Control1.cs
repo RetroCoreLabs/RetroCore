@@ -73,7 +73,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
             // as BYTH is what makes the 2-bit field a complete code
             // (0 = none, 1 = BYTH, 2 = BYTW, 3 = HWTW).
             //
-            // ── RESOLVED 2026-09-28 (plan item 6.5): THE APPENDIX IS WRONG ABOUT BIT 41,
+            // ── RESOLVED 2026-09-28: THE APPENDIX IS WRONG ABOUT BIT 41,
             // and it is not a close call. ND-05.012.01's microword format table assigns:
             //
             //     | 41 - 40 | External arithmetic ident. |
@@ -321,11 +321,11 @@ namespace RetroCore.CPU.Microcode.ND500UC
                 case AselXdMmod:
                     return _regs.Mmod;
                 case AselXdTrapInf:
-                    return (uint)_regs.TrapInf;
+                    return (uint)_cpu.Trap.Information(w.Prf == Control2.PrfEop);
                 case AselXdPstat:
                     // A,XD,PSTAT 725B "PREFETCH STATUS" (milestone 9).
                     //
-                    // CORRECTED 2026-09-28 (plan item 6.2). This said "a plain latch reading 0
+                    // CORRECTED 2026-09-28. This said "a plain latch reading 0
                     // ... INFERRED default", and called 010506B's test of bit 1 "a privilege/mode
                     // arm" whose other polarity was uncarved. Both halves were wrong, and the
                     // second contradicted this project's own code:
@@ -438,8 +438,8 @@ namespace RetroCore.CPU.Microcode.ND500UC
                     return 0;
 
                 case AselXdMistat:
-                    // The micro status register of the trap board. One word reads it, 012164B, and it tests bit 15, the TSB flag. The other bits (index,
-                    // sign and zero of the last result on 5109 sheet 6) read 0 here; no word looks at them.
+                    // The micro status register of the trap board. One word reads it, 012164B, and it tests bit 15, the TSB flag. The other bits (the
+                    // status of the last word, 23B and 24D on 5019 sheet 3) read 0 here; no word looks at them.
                     return _regs.TsbFlag ? 1u << 15 : 0u;
 
                 // ----- Milestone 6: the MM status sources are REAL -----
@@ -571,7 +571,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
                 // two inversions deliver the TRUE address the frame writer must
                 // store.
                 //
-                // ── NOT INFERRED: THE MANUAL SAYS SO (checked 2026-09-28, plan item 5.3).
+                // ── NOT INFERRED: THE MANUAL SAYS SO (checked 2026-09-28).
                 // This used to read "INFERRED inversion (a hardware quirk of the EA read
                 // port); pinned by the ENTS frame argument slots matching the functional
                 // CpuND500 byte for byte" - i.e. justified by the other emulator.
@@ -805,7 +805,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
                     _regs.Dmm.McntrWrite(value);
                     return;
                 case DselTsbInd:    // D,TSBIND 1506B - the TSB flag of the trap board
-                    _cpu.Trap.WriteTsbFlag(value);
+                    _cpu.Trap.SetTsbFlag();
                     return;
                 case DselIcon1:     // D,ICON1 1423B - channel status scrub (unlock; milestone 9)
                     _regs.Imm.Con1Write(value);

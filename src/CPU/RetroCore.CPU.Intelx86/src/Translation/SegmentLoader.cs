@@ -85,7 +85,7 @@ namespace RetroCore.CPU.Intelx86.Translation
             // Phase 6 (mode-handling fix): in virtual-8086 mode the segment
             // bases are real-mode-style (base = selector << 4, limit 0xFFFF, no
             // descriptor lookup) even though PE = 1; the linear address is still
-            // paged. dosbox-x: CPU_SetSegGeneral vm86 branch (cpu.cpp:2976-2991).
+            // paged (80386 PRM section 15.1.2).
             if (!protectedMode || cpu.Vm)
             {
                 LoadRealMode(ref cpu, segIndex, selector);
@@ -107,8 +107,8 @@ namespace RetroCore.CPU.Intelx86.Translation
         /// data/stack loads the 286 protection model actually checks.
         /// </summary>
         /// <remarks>
-        /// dosbox-x reference: data-segment load CPU_SetSegGeneral
-        /// (cpu.cpp:3036-3072); SS load (cpu.cpp:2993-3035). Rules:
+        /// Source: 80386 PRM, MOV, operation ("IF SS is loaded" and "IF DS, ES, FS,
+        /// or GS is loaded"), and section 6.3.2. Rules:
         ///  - DS/ES/FS/GS: must be a data or readable-code descriptor; for a
         ///    non-conforming target <c>(RPL &gt; DPL) || (CPL &gt; DPL)</c> is #GP;
         ///    a not-present descriptor is #NP. A null selector loads an unusable
@@ -271,14 +271,13 @@ namespace RetroCore.CPU.Intelx86.Translation
         /// alone. That is how "unreal mode" works on silicon: a data
         /// segment given a 4 GB limit in protected mode keeps that limit
         /// after PE is cleared, and keeps it through later real-mode
-        /// reloads of the same register. dosbox-x <c>CPU_SetSegGeneral</c>
-        /// real-mode branch: "real mode: loads do not change the limit.
-        /// 'Flat real mode' would not be possible otherwise" (cpu.cpp);
-        /// MAME <c>i386_load_segment_descriptor</c> real-mode branch sets
-        /// <c>base</c> and clears <c>d</c> but never touches <c>limit</c>
-        /// (i386segs.hxx). Both DO force 64 KB in virtual-8086 mode
-        /// (dosbox-x <c>if (reg_flags &amp; FLAG_VM) Segs.limit[seg] = 0xFFFF</c>;
-        /// MAME sets limit 0xFFFF in its V86 branch), so we keep that.
+        /// reloads of the same register. Intel describes a real-mode load only
+        /// as a new base (SDM Vol 3A §20.1.1). For system management mode, which
+        /// forms addresses the same way, the SDM says it in full: the value is
+        /// shifted left 4 bits and loaded into the base, and "the limits and
+        /// attributes are not modified" (Vol 3C §34.5.1). In virtual-8086 mode
+        /// the limit is forced to 64 KB: 0000FFFFH is the limit the SDM
+        /// demands for a virtual-8086 guest (Vol 3C §26.3.1.2).
         /// </para>
         /// <para>
         /// The 8086 / 80186 / 80286 keep the pre-1b behaviour (limit reset to
@@ -287,7 +286,7 @@ namespace RetroCore.CPU.Intelx86.Translation
         /// non-64 KB limit, and the corpus numbers for those parts must
         /// stay byte-identical. The access byte is the real-mode synthetic
         /// 0x93 on every part — that also clears the D/B bit, matching
-        /// MAME's <c>d = 0</c> and dosbox-x's <c>cpu.code.big = false</c>
+        /// the 16-bit default sizes of real mode (80386 PRM section 16.1)
         /// on a real-mode CS load.
         /// </para>
         /// <para>
@@ -317,7 +316,7 @@ namespace RetroCore.CPU.Intelx86.Translation
                     cpu.CsBase = baseAddr; cpu.CsAccess = RealModeAccessByte; cpu.CsShadowSelector = selector;
                     if (!keepLimit) cpu.CsLimit = 0xFFFFu;
                     // 32-bit-EIP Phase 1: every CS shadow store refreshes the
-                    // EIP wrap mask (dosbox-x: cpu.code.big on every CS load).
+                    // EIP wrap mask.
                     CpuState8086.RefreshEipMask(ref cpu);
                     break;
                 case 2:
@@ -450,8 +449,9 @@ namespace RetroCore.CPU.Intelx86.Translation
             // granularity (G) bit does not exist (a real 286 descriptor leaves
             // the flags nibble zero, so Parse performs no G expansion). Mask the
             // base to 24 bits so a stray byte-7 value cannot leak a 32-bit base
-            // onto a 286. The 80386+ keep the full 32-bit base. dosbox-x gates
-            // base_24_31 + G behind >= 386 (cpu.h:397-440).
+            // onto a 286. The 80386+ keep the full 32-bit base: the 80386 uses the
+            // last word of every descriptor, which the 80286 leaves reserved
+            // (80386 PRM section 13.3.2).
             uint shadowBase = d.Base;
             if (cpu.Level < (byte)CpuLevel.Intel80386)
             {
@@ -495,7 +495,7 @@ namespace RetroCore.CPU.Intelx86.Translation
                 case 1:
                     cpu.CsBase = baseAddr; cpu.CsLimit = limit; cpu.CsAccess = access; cpu.CsShadowSelector = cpu.CS;
                     // 32-bit-EIP Phase 1: refresh the EIP wrap mask from the new
-                    // CS descriptor's D bit (dosbox-x: cpu.code.big = cs_desc.Big()).
+                    // CS descriptor's D bit.
                     CpuState8086.RefreshEipMask(ref cpu);
                     break;
                 case 2: cpu.SsBase = baseAddr; cpu.SsLimit = limit; cpu.SsAccess = access; cpu.SsShadowSelector = cpu.SS; break;

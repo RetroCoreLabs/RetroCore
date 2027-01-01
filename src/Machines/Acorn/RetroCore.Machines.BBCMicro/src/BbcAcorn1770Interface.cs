@@ -14,40 +14,41 @@ using FdcChipType = RetroCore.Chips.WesternDigital.Floppy.FD179X.ChipType;
 namespace RetroCore.Machines.BBCMicro
 {
     /// <summary>
-    /// Raised when the Acorn 1770 board's NMI line transitions. The line is the
-    /// wired-OR of the WD1770's /INTRQ and /DRQ outputs (ungated). The machine
+    /// Raised when the NMI line of the Acorn 1770 circuit changes. The line follows
+    /// the WD1770's INTRQ and DRQ outputs: either of them pulls it. The machine
     /// routes this straight to the 6502 NMI pin.
     /// </summary>
     /// <param name="asserted"><c>true</c> when the NMI line is active (a byte is ready or a command finished).</param>
     public delegate void BbcFloppyNmiHandler(bool asserted);
 
     /// <summary>
-    /// The Acorn 1770 disc interface for the BBC Micro Model B — a single WD1770
-    /// floppy controller behind a write-only drive-control latch, with the FDC's
-    /// data/command interrupt lines wired straight to the CPU's NMI.
+    /// The Acorn 1770 disc interface of the BBC Micro: the WD1770 floppy controller
+    /// behind a write-only drive-control register, with the two interrupt outputs of
+    /// the controller wired to the CPU's NMI.
     /// </summary>
     /// <remarks>
     /// <para><b>Why NMI, not DMA.</b> The BBC has no floppy DMA controller: the
-    /// WD1770 raises /DRQ once per data byte and the CPU's NMI handler copies that
-    /// byte to/from memory. So BOTH /DRQ (data request) and /INTRQ (command
-    /// complete) are OR'd onto the single NMI line, UNGATED — there is no
-    /// interrupt-enable bit on the Acorn board.</para>
+    /// WD1770 raises DRQ once per data byte and the CPU's NMI handler copies that
+    /// byte to/from memory. Both DRQ (data request) and INTRQ (command complete)
+    /// are inverted and joined on the one NMI line (Service Manual, Model B+,
+    /// section 5.5.2, page 21).</para>
     ///
     /// <para><b>Memory map</b> (the SHEILA dispatcher routes <c>$FE80-$FE9F</c> here;
     /// only the low 3 address bits are decoded, so the block repeats every 8 bytes):
-    ///  - <c>$FE80-$FE83</c> — drive-control latch. <b>Write-only.</b> Reads return
-    ///    the floating SHEILA bus (<c>0xFE</c>), NOT the latched value — DFS reads
-    ///    <c>$FE80</c> to probe for the interface and rejects a non-<c>0xFE</c> result.
+    ///  - <c>$FE80-$FE83</c> — drive-control register. <b>Write-only.</b> A read gives
+    ///    <c>0xFE</c>, NOT the written value; see <see cref="ReadByte"/>.
     ///  - <c>$FE84-$FE87</c> — WD1770 status/command, track, sector, data registers.</para>
     ///
-    /// <para><b>Control-latch bits</b> (clean port of b-em <c>wd1770.c</c>, the
-    /// <c>$FE80</c> case — the canonical Model B layout DFS 2.x drives):
-    ///  - bit 1 — drive select (set = drive 1, clear = drive 0). Bit 0 is unused.
-    ///  - bit 2 — side select.
-    ///  - bit 3 — density (DDEN); double density when clear.
-    /// There is deliberately NO bit-4 "interrupt enable" and NO bit-5 "master reset":
-    /// an earlier version invented those and they silently killed the NMI / reset the
-    /// FDC mid-command, hanging DFS.</para>
+    /// <para><b>Control register bits.</b> The register is a 74LS174, IC17 on the
+    /// circuit drawing of the Model B+. The New Advanced User Guide, page 272, gives
+    /// the same table:
+    ///  - bit 0 — drive select 0.
+    ///  - bit 1 — drive select 1.
+    ///  - bit 2 — side select (set = side 1).
+    ///  - bit 3 — density, the /DDEN pin of the WD1770 (clear = double density).
+    ///  - bit 4 — goes to link S5, which is left open on the board, so it does nothing.
+    ///  - bit 5 — the /MR pin of the WD1770 (clear = the controller is held in reset).
+    ///    Not emulated: the controllers here keep running whatever this bit is.</para>
     ///
     /// <para><b>Master 128 note.</b> The Master's built-in 1770 lives at
     /// <c>$FE24/$FE28-$FE2B</c> with different control bits; a Master DFS build poking
@@ -87,8 +88,8 @@ namespace RetroCore.Machines.BBCMicro
 
         // Cached states of the two NMI sources and the resulting OR'd NMI line, so
         // OnNmi only fires on an actual transition (the 6502 NMI is edge-triggered).
-        private bool _intrqLine;        // WD1770 /INTRQ — command complete
-        private bool _drqLine;          // WD1770 /DRQ — one byte ready to move
+        private bool _intrqLine;        // WD1770 INTRQ — command complete
+        private bool _drqLine;          // WD1770 DRQ — one byte ready to move
         private bool _nmiLine;          // _intrqLine | _drqLine, last published value
 
         private ushort _memoryType;
@@ -97,7 +98,7 @@ namespace RetroCore.Machines.BBCMicro
         private DeviceWake? _wake;
 
         /// <summary>
-        /// Fires whenever the NMI line (<c>/INTRQ | /DRQ</c>, ungated) changes level.
+        /// Fires whenever the NMI line (<c>INTRQ</c> or <c>DRQ</c>) changes level.
         /// The machine wires this to the 6502 NMI so the handler can move each disc byte.
         /// </summary>
         public event BbcFloppyNmiHandler? OnNmi;
@@ -127,7 +128,7 @@ namespace RetroCore.Machines.BBCMicro
         /// <summary>The currently-selected drive (from the control latch's drive-select bits).</summary>
         public int SelectedDrive { get; private set; }
 
-        /// <summary>The currently-selected side (control latch bit 2). Captured but not yet driven into the FDC (v1 single-sided only).</summary>
+        /// <summary>The currently-selected side: bit 2 of the control register, bit 4 on the Master.</summary>
         public bool SideSelected => _sideSelect;
 
         /// <summary>Get a drive's underlying WD1770 (for the machine's mount handlers).</summary>
@@ -211,11 +212,12 @@ namespace RetroCore.Machines.BBCMicro
             // 4-7 = the WD1770's command/status, track, sector, data registers.
             _wake?.Invoke();
             int reg = (int)(address & 0x07);
-            // The control latch ($FE80-$FE83) is WRITE-ONLY on the Acorn board; reading
-            // it returns the floating SHEILA bus = 0xFE (b-em wd1770_read default). DFS
-            // reads $FE80 to detect the disc interface — returning the latched value (0x00)
-            // instead made DFS conclude "no board" and silently refuse to initialise (no
-            // "Acorn DFS" banner, *DISC = Bad command). 0xFE is what lets DFS come up.
+            // The control register ($FE80-$FE83) is WRITE-ONLY on the Acorn board (Service
+            // Manual, Model B+, page 21). No document gives the value of a read; 0xFE is the
+            // last byte the CPU took from the bus, the high byte of the address. The Acorn DFS
+            // and ADFS ROMs read $FE80 to look for the board and take bits 0 and 1 both clear
+            // for "no board": DFS then does not come up (no "Acorn DFS" banner, *DISC = Bad
+            // command).
             return reg >= 4 ? _currentDrive.ReadPort((uint)(reg - 4)) : (byte)0xFE;
         }
 
@@ -242,36 +244,47 @@ namespace RetroCore.Machines.BBCMicro
 
         // ── Master 128 layout ($FE24 control + $FE28-$FE2B WD1770) ───────────────
         // The Master's built-in 1770 is wired differently from the Model B Acorn board:
-        // a READABLE control register at $FE24 (different bits) and the WD1770 registers
+        // a control register at $FE24 (different bits) and the WD1770 registers
         // at $FE28-$FE2B. The SHEILA dispatcher decodes those addresses and calls these
         // helpers; the underlying WD1770 chip + NMI wiring are shared with the Model B path.
 
         /// <summary>
-        /// Write the Master's FDC control register (<c>$FE24</c>): bit 0 = select drive 0,
-        /// bit 1 = select drive 1, bit 4 = side select, bit 5 = density (set = single).
-        /// (BeebEm <c>Disc1770.cpp</c> <c>WriteFDCControlReg</c>; the Master bit layout
-        /// differs from the Model B <c>$FE80</c> latch.)
+        /// Write the Master's FDC control register (<c>$FE24</c>).
         /// </summary>
+        /// <remarks>
+        /// The register is a 74LS174, IC4 on sheet 2 of Acorn's drawing 0143,000. The New
+        /// Advanced User Guide, page 273, gives the same table:
+        ///  - bit 0 — drive select 0; bit 1 — drive select 1.
+        ///  - bit 2 — the reset pin of the WD1770 (clear = held in reset). Not emulated.
+        ///  - bit 3 — a third drive select, for which the parts are not fitted.
+        ///  - bit 4 — side select (set = side 1).
+        ///  - bit 5 — density, the /DDEN pin of the WD1770 (clear = double density).
+        /// </remarks>
         /// <param name="value">The byte written to <c>$FE24</c>.</param>
         public void WriteMasterControl(byte value)
         {
             _wake?.Invoke();
             _controlLatch = value;
+            BbcMaster1770ControlBits bits = (BbcMaster1770ControlBits)value;
 
-            // Drive select: bit 0 → drive 0, bit 1 → drive 1 (the MOS sets exactly one).
-            if ((value & 0x01) != 0) SelectedDrive = 0;
-            else if ((value & 0x02) != 0) SelectedDrive = 1;
-            _currentDrive = _drives[SelectedDrive];
+            // With neither drive bit set no drive is selected. The one WD1770 of the real
+            // machine keeps its registers then, so the last drive's controller stays current.
+            int drive = SelectedDrive;
+            if ((bits & BbcMaster1770ControlBits.Drive0) != 0) drive = 0;
+            else if ((bits & BbcMaster1770ControlBits.Drive1) != 0) drive = 1;
 
-            _sideSelect = (value & 0x10) != 0;          // bit 4 = side select on the Master
-            _currentDrive.SetSide(_sideSelect ? 1 : 0);
-            _currentDrive.SetDoubleDensity((value & 0x20) == 0);
-
-            // Switching the selected drive can change which /INTRQ + /DRQ feed the NMI.
-            UpdateNmi();
+            ApplyDriveLines(
+                drive,
+                side1: (bits & BbcMaster1770ControlBits.Side1) != 0,
+                singleDensity: (bits & BbcMaster1770ControlBits.SingleDensity) != 0);
         }
 
-        /// <summary>Read the Master's FDC control register (<c>$FE24</c>) — unlike the Model B latch, it reads back the last written value.</summary>
+        /// <summary>Read the Master's FDC control register (<c>$FE24</c>): gives the last written value.</summary>
+        /// <remarks>
+        /// The New Advanced User Guide, page 273, gives the register no read function, and on
+        /// Acorn's drawing 0143,000 its outputs do not go back to the data bus. No document found
+        /// for the value a read gives.
+        /// </remarks>
         /// <returns>The control-register byte.</returns>
         public byte ReadMasterControl() => _controlLatch;
 
@@ -321,54 +334,64 @@ namespace RetroCore.Machines.BBCMicro
 
         // ── Internals ────────────────────────────────────────────────────────────
 
-        /// <summary>Decode a write to the Acorn drive-control latch at $FE80 (drive / side / density).</summary>
+        /// <summary>Decode a write to the control register at $FE80; the bits are listed at the top of this class.</summary>
         private void WriteControlLatch(byte value)
         {
             _controlLatch = value;
+            Bbc1770ControlBits bits = (Bbc1770ControlBits)value;
 
-            // Acorn 1770 disc-interface control register at $FE80 — the canonical Model B
-            // layout DFS 2.x drives (clean port of b-em wd1770.c, the $FE80 case):
-            //   bit 1 = drive select (set = drive 1, clear = drive 0); bit 0 is unused
-            //   bit 2 = side select (set = side 1, clear = side 0)
-            //   bit 3 = density (DDEN): double density when CLEAR
-            // The board has NO interrupt-enable bit and NO software-reset bit. An earlier
-            // version invented bit 4 "interrupt enable" and bit 5 "master reset", which
-            // silently killed the NMI / reset the FDC mid-command and HUNG DFS — the
-            // WD1770 /INTRQ and /DRQ are wired STRAIGHT to the NMI, ungated (see UpdateNmi).
-            SelectedDrive = (value & 0x02) != 0 ? 1 : 0;
-            _currentDrive = _drives[SelectedDrive];
-            _sideSelect = (value & 0x04) != 0;
-
-            // The 28-pin WD1770 has no side-select pin of its own: the Acorn board drives
-            // the head side from $FE80 bit 2 (b-em wd1770.c: curside = (ctrl & 4) ? 1 : 0).
-            // Forward it so double-sided images (.dsd / .adl) read + write the right side.
-            _currentDrive.SetSide(_sideSelect ? 1 : 0);
-            _currentDrive.SetDoubleDensity((value & 0x08) == 0);
-
-            // Switching the selected drive can change which /INTRQ + /DRQ feed the NMI.
-            UpdateNmi();
+            // Bit 0 selects drive 0 and bit 1 drive 1. A value with neither bit set selects no
+            // drive on the board; here it leaves the controller of drive 0 to answer.
+            ApplyDriveLines(
+                (bits & Bbc1770ControlBits.Drive1) != 0 ? 1 : 0,
+                side1: (bits & Bbc1770ControlBits.Side1) != 0,
+                singleDensity: (bits & Bbc1770ControlBits.SingleDensity) != 0);
         }
 
-        /// <summary>Sink for the selected WD1770's /INTRQ and /DRQ edges; refreshes the merged NMI line.</summary>
+        /// <summary>
+        /// Put the outputs of the control register on the drive and the controller. The register
+        /// has them on both machines; only the bit places differ.
+        /// </summary>
+        /// <param name="drive">The drive whose controller becomes the current one.</param>
+        /// <param name="side1">True for the second side of the disc.</param>
+        /// <param name="singleDensity">Level of the /DDEN pin: true = single density.</param>
+        private void ApplyDriveLines(int drive, bool side1, bool singleDensity)
+        {
+            SelectedDrive = drive;
+            _currentDrive = _drives[drive];
+
+            // The 28-pin WD1770 has no side-select pin: the register drives the head side.
+            // Passed on so that double-sided images (.dsd / .adl) read and write the right side.
+            _sideSelect = side1;
+            _currentDrive.SetSide(side1 ? 1 : 0);
+            _currentDrive.SetDoubleDensity(!singleDensity);
+        }
+
+        /// <summary>Sink for the WD1770's INTRQ and DRQ edges; refreshes the merged NMI line.</summary>
         private void Drive_OnIrqtRequest(InterruptType it, bool value)
         {
-            if (it == InterruptType.Interrupt) _intrqLine = value;        // command complete
-            else if (it == InterruptType.DataRequest) _drqLine = value;   // one byte ready
+            switch (it)
+            {
+                case InterruptType.Interrupt: _intrqLine = value; break;    // command complete
+                case InterruptType.DataRequest: _drqLine = value; break;    // one byte ready
+            }
             UpdateNmi();
         }
 
-        /// <summary>Recompute the NMI line from /INTRQ | /DRQ and raise <see cref="OnNmi"/> on a transition.</summary>
+        /// <summary>Work out the NMI line from INTRQ and DRQ and raise <see cref="OnNmi"/> when it changes.</summary>
         private void UpdateNmi()
         {
-            // The BBC has no floppy DMA: BOTH /INTRQ (command complete) and /DRQ (data
-            // request) are wired straight to the CPU NMI — UNGATED (b-em: nmi = INTRQ bit
-            // | DRQ bit). Each /DRQ edge makes the NMI handler move one byte; the /INTRQ
-            // edge tells it the transfer finished. Only publish actual level changes — the
-            // 6502 NMI is edge-triggered, so re-asserting an already-high line is a no-op.
-            bool nmi = _intrqLine || _drqLine;
-            if (nmi == _nmiLine) return;
-            _nmiLine = nmi;
-            OnNmi?.Invoke(nmi);
+            // INTRQ and DRQ are active high. Each goes through a gate with an open-collector
+            // output, and the two outputs are joined on /NMI, so either one pulls the line
+            // (Service Manual, Model B+, page 21; Advanced Reference Manual, page 119). Each DRQ
+            // makes the NMI handler move one byte; INTRQ tells it the command finished. Only
+            // level changes are passed on: the 6502 NMI is edge-triggered.
+            bool pulled = _intrqLine || _drqLine;
+            if (pulled != _nmiLine)
+            {
+                _nmiLine = pulled;
+                OnNmi?.Invoke(pulled);
+            }
         }
     }
 }

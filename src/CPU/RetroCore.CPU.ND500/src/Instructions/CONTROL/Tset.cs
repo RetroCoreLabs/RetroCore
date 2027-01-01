@@ -89,7 +89,10 @@ namespace RetroCore.CPU.ND500
             // exchange returned, not the read above.
             if (op0.NeedsMemoryRead)
             {
-                if (!cpu.TestAndSetVirtualMemory8(op0.EffectiveAddress, out byte exchanged))
+                cpu.UseAlternativeDomain((op0.Prefix & OperandPrefix.ALT) != 0);
+                bool stored = cpu.TestAndSetVirtualMemory8(op0.EffectiveAddress, out byte exchanged);
+                cpu.UseAlternativeDomain(false);
+                if (!stored)
                 {
                     return;   // the store did not translate; nothing is stored, no status is set
                 }

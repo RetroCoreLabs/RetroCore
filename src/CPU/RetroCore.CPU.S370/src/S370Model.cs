@@ -177,8 +177,8 @@ namespace RetroCore.CPU.S370
         /// </summary>
         /// <remarks>
         /// The instruction comes from the emulator MVS 3.8J turnkey 5 was built for; it exists on
-        /// no IBM machine. Built clean room from that emulator's published description (its
-        /// README for the TCPIP instruction) with its source read as a specification only. Any
+        /// no IBM machine. Built from that emulator's published description (its README
+        /// for the TCPIP instruction) and its source. Any
         /// program that may run it has the host's network access: see the CAUTION in the shared
         /// doc <c>architecture/s370-tk5-extra-instructions.md</c>.
         /// </remarks>

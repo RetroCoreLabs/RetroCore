@@ -309,6 +309,9 @@ Checksums measured 2026-11-16 on the files in the machines folder. A copy of the
 
 MIT License — see [LICENSE](LICENSE).
 
+Parts of this package come from [MAME](https://github.com/mamedev/mame), each under its own licence: see
+`THIRD-PARTY-NOTICES.txt`.
+
 <!-- BEGIN nuget-template-sections (auto-managed by src/eng/scripts/sync-package-readme-template-sections.ps1) -->
 
 ## Installation

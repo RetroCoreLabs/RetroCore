@@ -503,6 +503,87 @@ namespace RetroCore.CPU.ND500.Tests.Validation.Generators
         }
 
         /// <summary>
+        /// SLOCA (14.15), SSPAR (14.19) and SCOPT (14.13) with every pointer inside its string: an old descriptor range bit goes off.
+        /// </summary>
+        /// <remarks>
+        /// The command K,1IFZ resets DR: MC 004475B, 004622B, 004422B; MC5000 010130B and 010150B, 010264B, 010020B.
+        /// </remarks>
+        private static void AddStringInsideCases(List<JObject> cases)
+        {
+            // the type, the string, the elements, the start, what is looked for, where the search ends; the bits of a byte count from the most significant one
+            long[,] located = { { 0, 0x1000000000000000, 8, 0, 1, 3 }, { 0, 0x1000000000000000, 8, 4, 1, 8 }, { 1, 0x0102030405000000, 5, 1, 4, 3 }, { 1, 0x0102030405000000, 5, 1, 9, 5 } };
+            for (int i = 0; i < located.GetLength(0); i++)
+            {
+                string type = located[i, 0] == 0 ? "BI" : "BY";
+                var row = new Row
+                {
+                    Name = $"String_{type}_SLOCA_Inside_{(located[i, 5] < located[i, 2] ? "Found" : "NotFound")}",
+                    Assembly = $"{type} SLOCA B.8,${located[i, 4]}",
+                    Bytes = Code(0xFDAF + (int)located[i, 0], CodeB8, (int)located[i, 4]),
+                    Decided = Data | K | DR,
+                    On = located[i, 5] < located[i, 2] ? Z : 0,
+                    NotBefore = IOV,
+                };
+                row.Memory(Memory8, (ulong)located[i, 2], 4).Memory(Memory8 + 4, (ulong)SourceText, 4);
+                row.Memory(SourceText, (ulong)located[i, 1], 8);
+                row.Before.Set("i1", located[i, 3]);
+                row.Changed.Set("i1", located[i, 5]);
+                Add(cases, row);
+            }
+
+            // Bytes with an odd and an even number of bits, with and without bit 7: clear, set, even and odd parity.
+            ulong[] parity = { 0x01030103, 0x81838183, 0x81038103, 0x01830183 };
+            for (int mode = 0; mode < parity.Length; mode++)
+            {
+                var row = new Row
+                {
+                    Name = $"String_BY_SSPAR_Inside_Mode{mode}",
+                    Assembly = $"BY SSPAR B.8,${mode}",
+                    Bytes = Code(0xFDB4, CodeB8, mode),
+                    Decided = Data | K | IOV | DR,
+                    On = K,
+                };
+                row.Memory(Memory8, 5, 4).Memory(Memory8 + 4, (ulong)SourceText, 4);
+                row.Memory(SourceText, 0x8101038183818183, 8);
+                row.MemoryChanged(SourceText + 1, parity[mode], 4);
+                row.Before.Set("i1", 1);
+                row.Changed.Set("i1", 5);
+                Add(cases, row);
+            }
+
+            // Two strings of bytes that the table makes equal (1 and 2) or not, and one that is a pad byte longer: the sizes, the strings, I1 and I2 afterwards.
+            string[] names = { "Equal", "Smaller", "Greater", "Padded" };
+            ulong[,] compared = { { 2, 2, 0x01030000, 0x02030000, 2, 2, Z }, { 3, 3, 0x01030400, 0x02030500, 2, 2, K | S }, { 3, 3, 0x02030500, 0x01030400, 2, 2, K }, { 3, 2, 0x01030400, 0x02030000, 3, 2, Z } };
+            const int CodeB24 = 0x46;
+            for (int i = 0; i < names.Length; i++)
+            {
+                var row = new Row
+                {
+                    Name = $"String_BY_SCOPT_Inside_{names[i]}",
+                    Assembly = "BY SCOPT B.8,B.16,B.24,$4",
+                    Bytes = Code(0xFDBF, CodeB8, CodeB16, CodeB24, 4),
+                    Decided = Data | K | DR,
+                    On = (uint)compared[i, 6],
+                    NotBefore = IOV,
+                };
+                row.Memory(Memory8, compared[i, 0], 4).Memory(Memory8 + 4, (ulong)SourceText, 4);
+                row.Memory(Memory8 + 8, compared[i, 1], 4).Memory(Memory8 + 12, (ulong)DestinationText, 4);
+                row.Memory(Memory8 + 16, 0x0001010304050607, 8);
+                row.Memory(SourceText, compared[i, 2], 4).Memory(DestinationText, compared[i, 3], 4);
+                row.Before.Set("i1", 0).Set("i2", 0);
+                row.Changed.Set("i1", (long)compared[i, 4]).Set("i2", (long)compared[i, 5]);
+                Add(cases, row);
+            }
+        }
+
+        private static long CutTo(int bits, long exact, ref bool overflow)
+        {
+            long kept = exact << (64 - bits) >> (64 - bits);
+            overflow |= kept != exact;
+            return kept;
+        }
+
+        /// <summary>
         /// BY, H and W CIND, 15.9: inside and outside the limits, and a result that does not fit.
         /// </summary>
         private static void AddCalculateIndexCases(List<JObject> cases)
@@ -513,7 +594,7 @@ namespace RetroCore.CPU.ND500.Tests.Validation.Generators
                 int bits = 8 << type;
                 long top = (1L << (bits - 1)) - 1;
                 // the register, the index, the lower and the upper limit
-                long[,] values = { { 4, 3, 1, 3 }, { 0, 0, 0, 3 }, { -2, 1, 0, 3 }, { 4, 5, 1, 3 }, { 4, -3, 1, 3 }, { top, 1, 1, 2 }, { -top, -4, -4, 9 }, { top, 0, 0, 0 }, { top, 1, 1, 1 }, { top - 1, 1, 1, 1 } };
+                long[,] values = { { 4, 3, 1, 3 }, { 0, 0, 0, 3 }, { -2, 1, 0, 3 }, { 4, 5, 1, 3 }, { 4, -3, 1, 3 }, { top, 1, 1, 2 }, { -top, -4, -4, 9 }, { top, 0, 0, 0 }, { top, 1, 1, 1 }, { top - 1, 1, 1, 1 }, { 0, 0, -1, top }, { 0, 5, 0, top }, { 1, 3, -top, 9 }, { (top + 1) / 2, -1, -1, 0 } };
                 for (int v = 0; v < values.GetLength(0); v++)
                 {
                     for (int register = 1; register <= 4; register++)
@@ -521,7 +602,12 @@ namespace RetroCore.CPU.ND500.Tests.Validation.Generators
                         long index = values[v, 1];
                         long exact = values[v, 0] * (values[v, 3] - values[v, 2] + 1) + index;
                         bool outside = index < values[v, 2] || index > values[v, 3];
-                        bool overflow = exact > top || exact < -top - 1;
+                        // Each step counts: upper - lower, + 1, * the register, + index (MC 002200B to 002214B, MC5000 027116B to 027122B).
+                        bool overflow = false;
+                        long step = CutTo(bits, values[v, 3] - values[v, 2], ref overflow);
+                        step = CutTo(bits, step + 1, ref overflow);
+                        step = CutTo(bits, values[v, 0] * step, ref overflow);
+                        CutTo(bits, step + index, ref overflow);
                         ulong result = (ulong)exact & MaskOf(bits);
                         int other = register == 1 ? 2 : 1;
                         var row = new Row

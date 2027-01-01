@@ -385,15 +385,15 @@ namespace RetroCore.Chips.MOS.Tests
             Assert.That(_cia.ReadByte(Hours), Is.EqualTo(0x02));
         }
 
-        /// <summary>The alarm is compared on a write too, not only when the clock moves on.</summary>
+        /// <summary>The alarm is compared on a write too, not only when the clock moves on: once in four clocks.</summary>
         [Test]
-        public void Tod_TimeSetToTheAlarm_InterruptsAtOnce()
+        public void Tod_TimeSetToTheAlarm_InterruptsWithinFourClocks()
         {
             _cia.WriteByte(ControlB, 0x80);
             SetTime(0x03, 0x04, 0x05, 0x06);
             _cia.WriteByte(ControlB, 0x00);
             SetTime(0x03, 0x04, 0x05, 0x06);
-            Clocks(1);
+            Clocks(5);
             Assert.That(_cia.ReadByte(InterruptControl) & 0x04, Is.EqualTo(0x04));
         }
 

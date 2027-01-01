@@ -332,7 +332,7 @@ namespace RetroCore.Chips.MOS.Tests
 
         /// <summary>
         /// Relocating page 0 via P0L ($D507) redirects a $00xx access to the chosen
-        /// physical RAM page (faithful to VICE c128mmu.c page = pointer&lt;&lt;8).
+        /// physical RAM page (page = pointer&lt;&lt;8; C128 Programmer's Reference Guide, page 470).
         /// </summary>
         [Test]
         public void PageTranslator_RelocatesPage0_ToPhysicalPage()

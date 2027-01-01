@@ -212,6 +212,8 @@ namespace RetroCore.CPU.ND500
 
             copy.SavedOTE1 = source.SavedOTE1;
             copy.SavedOTE2 = source.SavedOTE2;
+            copy.KeptST1 = source.KeptST1;
+            copy.KeptST2 = source.KeptST2;
 
             copy.SavedContext = source.SavedContext;   // treated as immutable for the snapshot
             copy.HandlingDomain = source.HandlingDomain;

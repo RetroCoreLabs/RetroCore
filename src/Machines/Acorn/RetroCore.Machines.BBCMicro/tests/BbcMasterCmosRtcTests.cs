@@ -29,9 +29,9 @@ namespace RetroCore.Machines.BBCMicro.Tests
         public void Chip_FactoryDefaults_ModeSevenAndBasicLanguage()
         {
             BbcMasterCmosRtc rtc = new BbcMasterCmosRtc();
-            // Byte 24 ($18) = default screen MODE 7; byte 19 ($13) = $C9 (lang 12 / FS 9).
-            Assert.That(rtc.PeekRegister(0x18), Is.EqualTo(0x07));
-            Assert.That(rtc.PeekRegister(0x13), Is.EqualTo(0xC9));
+            // Byte 24 ($18) = MODE 7 with TV 0,1; byte 19 ($13) = $CD (lang 12 / FS 13).
+            Assert.That(rtc.PeekRegister(0x18), Is.EqualTo(0x17));
+            Assert.That(rtc.PeekRegister(0x13), Is.EqualTo(0xCD));
             Assert.That(rtc.PeekRegister(0x0E), Is.EqualTo(0x01), "Econet station default = 1");
         }
 
@@ -60,7 +60,7 @@ namespace RetroCore.Machines.BBCMicro.Tests
                 Assert.That(m2.LoadNonVolatileMemory(), Is.EqualTo(1), "the saved CMOS must be restored");
                 Assert.That(m2.Rtc!.PeekRegister(0x18), Is.EqualTo(0x00), "the saved mode byte must persist");
                 // An untouched byte keeps its factory default.
-                Assert.That(m2.Rtc!.PeekRegister(0x13), Is.EqualTo(0xC9), "unchanged bytes keep the factory default");
+                Assert.That(m2.Rtc!.PeekRegister(0x13), Is.EqualTo(0xC9), "unchanged bytes keep the default of the machine");
             }
             finally
             {
