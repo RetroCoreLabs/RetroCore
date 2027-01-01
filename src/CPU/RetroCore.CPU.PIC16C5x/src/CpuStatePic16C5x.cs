@@ -10,162 +10,137 @@ using RetroCore.CPU.Base;
 namespace RetroCore.CPU.PIC16C5x
 {
     /// <summary>
-    /// Hot-path CPU state for the PIC16C5x core — a <b>mutable struct</b> with
-    /// <b>public fields</b>. Not <c>readonly struct</c> because every field mutates as
-    /// the program runs; no heap references so the GC never scans hot state.
+    /// Everything the CPU remembers, except the program and the RAM, which are arrays in
+    /// <see cref="Pic16C5xCpu"/>. <see cref="Pic16C5xRegisters"/> shows these fields to the debugger.
     /// </summary>
     /// <remarks>
-    /// This is the fast surface of the dual-surface register pattern; the slow
-    /// surface is <see cref="Pic16C5xRegisters"/>, whose <c>[Register]</c> properties
-    /// are thin pass-throughs to these fields.
-    ///
-    /// Field-by-field this mirrors the CPU-internal registers of the
-    /// PIC16C5x device. The 12-bit instruction word and
-    /// the general-purpose file RAM are NOT here: the program ROM is an internal
-    /// word array on the CPU, and the GP file RAM is a small byte array on the CPU
-    /// (a heap reference, kept out of this struct on purpose).
+    /// A struct with public fields, so that the run loop reaches them without a call.
     /// </remarks>
     public struct CpuStatePic16C5x
     {
-        // ── Core architectural registers (W / PC / STATUS / FSR …) ──
-
         /// <summary>
-        /// W — the working register / accumulator.
+        /// The working register.
         /// </summary>
         public byte W;
 
         /// <summary>
-        /// STATUS register: bit0 C, bit1 DC, bit2 Z, bit3 PD, bit4 TO, bits5-7 PA (page select). See <see cref="StatusBits"/>.
+        /// File 03h. On the NMOS parts a program reads bits 3 to 7 as ones whatever is here.
         /// </summary>
         public StatusBits STATUS;
 
         /// <summary>
-        /// FSR — file-select register, the indirect-addressing pointer (and direct-mode bank bits on banked parts).
+        /// File 04h, the address for indirect access and, on the PIC16C57 and C58, the RAM bank.
         /// </summary>
         public byte FSR;
 
         /// <summary>
-        /// OPTION register: TMR0 clock source/edge, prescaler assignment, and prescaler rate. See <see cref="OptionBits"/>.
+        /// The OPTION register. The NMOS parts have none; they keep the reset value, which makes the timer
+        /// count falling edges one to one, as theirs does.
         /// </summary>
         public OptionBits OPTION;
 
         /// <summary>
-        /// TMR0 — the 8-bit timer/counter register at file address 1.
+        /// File 01h, the timer. General Instrument calls it RTCC.
         /// </summary>
         public byte TMR0;
 
         /// <summary>
-        /// ALU latch — the result of the most recent ALU op, exposed for debugging.
-        /// </summary>
-        public byte ALU;
-
-        /// <summary>
-        /// CONFIG word — hard-wired at ROM-programming time; holds the watchdog-enable (WDTE) and oscillator-select bits. See <see cref="ConfigBits"/>.
+        /// The configuration word of the CMOS parts.
         /// </summary>
         public ConfigBits CONFIG;
 
-        // ── Program counter + return stack ───────────────────────────────────
-
         /// <summary>
-        /// Program counter (9-11 bits depending on variant).
+        /// The program counter. While an instruction runs it is the address of the next one.
         /// </summary>
         public ushort PC;
 
         /// <summary>
-        /// Previous program counter — the address of the instruction currently executing.
+        /// Level 1 of the return stack, the one RETLW takes.
         /// </summary>
-        public ushort PREVPC;
+        public ushort StackLevel1;
 
         /// <summary>
-        /// Top of the 2-level hardware return stack. CALL pushes here; RETLW pops here.
+        /// Level 2 of the return stack.
         /// </summary>
-        public ushort Stack1;
+        public ushort StackLevel2;
 
         /// <summary>
-        /// Bottom of the 2-level hardware return stack.
+        /// Instruction cycles since the watchdog was cleared or last ran out.
         /// </summary>
-        public ushort Stack0;
-
-        // ── Timer / watchdog / prescaler ─────────────────────────────────────
+        public int WatchdogCycles;
 
         /// <summary>
-        /// Watchdog timer down-counter.
+        /// The 8-bit counter that the timer and the watchdog share.
         /// </summary>
-        public ushort WDT;
+        public byte Prescaler;
 
         /// <summary>
-        /// Shared prescaler/postscaler counter (really 8-bit; stored here as u16).
+        /// Instruction cycles during which the timer still stands still after a write to it.
         /// </summary>
-        public ushort Prescaler;
+        public int TimerHoldCycles;
 
         /// <summary>
-        /// Inhibits TMR0 increment for a couple of cycles after a TMR0 write.
+        /// The level of the T0CKI pin (RTCC on the NMOS parts).
         /// </summary>
-        public int DelayTimer;
+        public bool ClockPinHigh;
 
         /// <summary>
-        /// Last sampled state of the RTCC / T0CKI input pin (for edge detection).
+        /// Edges on the T0CKI pin that the timer has not counted yet.
         /// </summary>
-        public int Rtcc;
+        public int ClockPinEdges;
 
         /// <summary>
-        /// External T0CKI edges counted since the last instruction, fed to the timer when TMR0 is in counter mode.
-        /// </summary>
-        public int CountCycles;
-
-        // ── Decode + pipeline state ──────────────────────────────────────────
-
-        /// <summary>
-        /// The full 12-bit opcode word currently executing.
+        /// The 12-bit word of the instruction that runs.
         /// </summary>
         public ushort Opcode;
 
         /// <summary>
-        /// Cycles the current instruction consumes (1, or 2 for CALL/GOTO/RETLW; handlers bump it +1 for a taken skip or a PCL write).
+        /// Cycles of the instruction that runs: 1, or 2 when it changes the program counter or skips.
         /// </summary>
-        public int InstCycles;
-
-        // ── I/O port latches + direction (TRIS) ──────────────────────────────
+        public int Cycles;
 
         /// <summary>
-        /// PORTA output latch.
+        /// Output latch of port A.
         /// </summary>
-        public byte PortDataA;
-        /// <summary>
-        /// PORTB output latch.
-        /// </summary>
-        public byte PortDataB;
-        /// <summary>
-        /// PORTC output latch.
-        /// </summary>
-        public byte PortDataC;
-        /// <summary>
-        /// PORTD output latch (PIC1650 only).
-        /// </summary>
-        public byte PortDataD;
+        public byte LatchA;
 
         /// <summary>
-        /// PORTA direction (TRIS A): 1 bits = input / high-Z.
+        /// Output latch of port B.
         /// </summary>
-        public byte PortTrisA;
-        /// <summary>
-        /// PORTB direction (TRIS B): 1 bits = input / high-Z.
-        /// </summary>
-        public byte PortTrisB;
-        /// <summary>
-        /// PORTC direction (TRIS C): 1 bits = input / high-Z.
-        /// </summary>
-        public byte PortTrisC;
-
-        // ── RetroCore bookkeeping ────────────────────────────────────────────
+        public byte LatchB;
 
         /// <summary>
-        /// Monotonic retired-instruction counter since last reset (mirrored to the base CPU counter).
+        /// Output latch of port C.
+        /// </summary>
+        public byte LatchC;
+
+        /// <summary>
+        /// Output latch of port D (PIC1650A).
+        /// </summary>
+        public byte LatchD;
+
+        /// <summary>
+        /// Direction of port A, a 1 for an input. The NMOS parts have no such register.
+        /// </summary>
+        public byte TrisA;
+
+        /// <summary>
+        /// Direction of port B, a 1 for an input. The NMOS parts have no such register.
+        /// </summary>
+        public byte TrisB;
+
+        /// <summary>
+        /// Direction of port C, a 1 for an input. The NMOS parts have no such register.
+        /// </summary>
+        public byte TrisC;
+
+        /// <summary>
+        /// Instructions since the last <see cref="Pic16C5xCpu.Reset"/>.
         /// </summary>
         public long TotalInstructionsExecuted;
 
         /// <summary>
-        /// CPU-wide stop/halt latch. SLEEP parks the core here.
+        /// <see cref="StopMode.WAIT"/> after SLEEP until a reset, otherwise <see cref="StopMode.NONE"/>.
         /// </summary>
         public StopMode stopMode;
     }

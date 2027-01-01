@@ -321,10 +321,10 @@ namespace RetroCore.CPU.MC68K.Tests
         {
             MockSystemBus bus = new MockSystemBus();
             MC68KCpu cpu = CreateCpu(bus, CpuLevel.M68040);
-            cpu.State.D0 = 0x80000000;
+            cpu.State.D0 = 0x8000;   // E, bit 15 of the 16-bit register of a 68040
             Execute(cpu, bus, 0x4E7B, MovecExt(0, 0x003));
 
-            Assert.That(cpu.State.TC, Is.EqualTo(0x80000000u),
+            Assert.That(cpu.State.TC, Is.EqualTo(0x8000u),
                 "TC should work on 68040");
         }
 

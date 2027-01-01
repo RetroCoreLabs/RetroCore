@@ -304,11 +304,18 @@ namespace RetroCore.CPU.MC68K.Tests
             Assert.That(_arbiter.Granted, Is.Empty);
         }
 
-        [Test]
-        public void A68040_IsRefused()
+        /// <summary>
+        /// A 68040 and a 68060 report each access with a bus cycle of two clocks, C1 and C2 (M68040 User's Manual,
+        /// figure 7-7).
+        /// </summary>
+        [TestCase(CpuLevel.M68040)]
+        [TestCase(CpuLevel.M68060)]
+        public void A68040_ReportsItsAccesses_InCyclesOfTwoClocks(CpuLevel level)
         {
-            MC68KCpu cpu = new MC68KCpu(_bus, CpuLevel.M68040);
-            Assert.That(() => cpu.AttachAccessClock(new CpuAccessClock(_scheduler)), Throws.TypeOf<System.NotSupportedException>());
+            MC68KCpu cpu = new MC68KCpu(_bus, level);
+            cpu.AttachAccessClock(new CpuAccessClock(_scheduler));
+            Assert.That(cpu.State.ClocksPerBusCycle, Is.EqualTo(2));
+            Assert.That(cpu.State.AccessClock, Is.Not.Null);
         }
     }
 }

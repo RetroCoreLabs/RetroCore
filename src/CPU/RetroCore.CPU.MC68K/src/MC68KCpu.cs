@@ -189,10 +189,10 @@ namespace RetroCore.CPU.MC68K
                 }
             }
 
-            // 68060: PCR defaults to 0 (superscalar enabled, FPU enabled, branch buffer off)
+            // The configuration register starts with one instruction at a time and the FPU on.
             if (level >= CpuLevel.M68060)
             {
-                _state.PCR = 0;
+                _state.PCR = Mc68040Mmu.Identity060;
             }
 
             // The routines of this CPU level
@@ -250,6 +250,28 @@ namespace RetroCore.CPU.MC68K
             SetLevel(level, addressMask);
             AddressMask = _state.AddressMask;
             _disassembler = new MC68KDisassembler(this, level);
+        }
+
+        /// <summary>
+        /// Switches the floating point unit inside a 68060 on or off.
+        /// </summary>
+        /// <remarks>
+        /// This sets bit DFP of the processor configuration register, as a MOVEC of the program does (M68060 User's
+        /// Manual, section 3.2.2.5). A reset switches the unit on again. It is for a machine whose start code, which
+        /// is not in the ROM the machine runs, switches the unit off before the system starts.
+        /// </remarks>
+        /// <param name="isOn">
+        /// True to let the unit run floating point instructions, false to have each of them take the
+        /// floating-point disabled exception.
+        /// </param>
+        /// <exception cref="InvalidOperationException">
+        /// Thrown when the processor is not a 68060.
+        /// </exception>
+        public void SwitchFloatingPointUnit(bool isOn)
+        {
+            if (_state.Is060 == 0) throw new InvalidOperationException("Only a 68060 can switch its floating point unit off.");
+            uint off = Instructions.ConfigurationFloatingPointOff;
+            Instructions.WriteConfiguration060(ref _state, isOn ? _state.PCR & ~off : _state.PCR | off);
         }
 
         /// <summary>The 68K instance the DAP debugger surface routes <c>disassemble</c> requests through.</summary>
@@ -501,6 +523,11 @@ namespace RetroCore.CPU.MC68K
             // for the reset vector and took a bus error at address 0.
             _state.TC &= 0x7FFFFFFFu;
             _state.MmuEnabled = 0;
+            if (_state.Is040Plus != 0) Mc68040Mmu.Reset(ref _state);
+            // A reset clears EDEBUG, DFP and ESS: the floating point unit of a 68060 is on again (M68060 User's
+            // Manual, section 3.2.2.5).
+            if (_state.Is060 != 0) Instructions.WriteConfiguration060(ref _state, 0);
+            _state.LineFFrame = 0;
             if (_state.Fpu.FpuEnabled != 0) MC68881.ResetFpu(ref _state);
 
             // A reset empties the instruction cache and switches it off (MC68020 User's Manual,
@@ -1074,31 +1101,35 @@ namespace RetroCore.CPU.MC68K
         /// timing tables. A 68030 is reported like a 68020, with the bus cycles of two clocks that its tables assume
         /// (<see cref="Mc68030Clocks"/>). Slower memory asks for waits.
         /// The address is the physical one, after the processor's own translation. Reads of the translation tables and hits in
-        /// its data cache are not reported. The later CPUs have other bus cycles.
+        /// its data cache are not reported.
+        /// <para>A 68040 and a 68060 have bus cycles of two clocks, C1 and C2 (M68040 User's Manual, section 7.4.1).
+        /// ASSUMPTION: the time beside the accesses is taken from the tables of the 68030, because the tables of
+        /// these two (section 10 of each manual) are not built. Both chips need fewer clocks for most instructions, so
+        /// they run slower here than the real ones at the same crystal.</para>
         /// </remarks>
         /// <param name="clock">
         /// Receives the clocks. It moves the chips itself, so the machine's run loop must not.
         /// </param>
         /// <exception cref="System.NotSupportedException">
-        /// Thrown for a 68040 or later, for a 68020 or 68030 with a translator outside the processor.
+        /// Thrown for a 68020 or later with a translator outside the processor.
         /// </exception>
         public void AttachAccessClock(RetroCore.Abstractions.Scheduling.ICpuAccessClock? clock)
         {
             bool isTranslated020 = _state.Is020Plus != 0 && LogicalAccessWatch.Without(_state.Translator) != null;
-            if (clock != null && (_level > CpuLevel.M68030 || isTranslated020))
+            if (clock != null && isTranslated020)
             {
                 throw new System.NotSupportedException(
-                    "Reporting each access needs a 68000, 68010, 68020 or 68030, the last two without a translator outside the processor.");
+                    "Reporting each access needs a 68000 or 68010, or a later processor without a translator outside the processor.");
             }
             _state.AccessClock = clock;
             _state.ClocksPerBusCycle = _level switch
             {
-                CpuLevel.M68030 => 2,
+                CpuLevel.M68000 or CpuLevel.M68010 => 4,
                 CpuLevel.M68020 => 3,
-                _ => 4,
+                _ => 2,
             };
             if (_level == CpuLevel.M68020) _tableClocks = clock != null ? Mc68020Clocks.Lines : null;
-            if (_level == CpuLevel.M68030 && clock != null) _tableClocks = Mc68030Clocks.Lines;
+            if (_level >= CpuLevel.M68030 && clock != null) _tableClocks = Mc68030Clocks.Lines;
             _tail = 0;
             _state.FetchedAddress = CpuState.NothingFetched;
             _state.BusCycleClocks = 0;

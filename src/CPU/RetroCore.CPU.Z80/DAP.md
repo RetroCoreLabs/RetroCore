@@ -76,10 +76,11 @@ graph LR
 The session calls `MachineBase.AttachDebugger(IDebuggerHost)` which wires:
 
 - **CPU.Debugger** — for breakpoint enforcement at `ExecuteOne`.
-- **Bus.MemoryAccessed += wm.OnPhysicalMemoryAccessed** — for watchpoints.
+- **Bus.MemoryAccessed** — for watchpoints on a physical address. The session
+  listens only while there is such a watchpoint.
 - **CPU.Tracer + CPU.TracingEnabled** — if the host also implements `ICpuTracer`.
-- **CPU.CallStack** — if a tracker is attached (typically by the test
-  harness or the GUI client before resume).
+- **CPU.CallStack** — if the host also implements `ICallStackTracker`, as
+  `DapDebugSession` does.
 
 ## 4. Attaching a debugger
 
@@ -156,13 +157,13 @@ flowchart TD
     Frame --> Render["DAP stackTrace response<br/>(innermost-first order)"]
 ```
 
-Interrupt and trap entries are a special case: `callerPc == returnPc`. The
+Hardware interrupt entries are a special case: `callerPc == returnPc`. The
 handler is logically called from the interrupted instruction's address, and
 the same address is also where execution will resume after `RTE` / `RTI`.
 
 ## 6. Hot-path cost
 
-The breakpoint check is the only DAP-related code on the hot path:
+The breakpoint check comes first in each instruction:
 
 ```csharp
 public int ExecuteOne()
@@ -172,14 +173,13 @@ public int ExecuteOne()
 }
 ```
 
-`CheckBreakpointAndHaltIfHit()` on `CpuBase` reads two fields (`Debugger`,
-`CpuRegisters`), and unless both are non-null bails out immediately. The
-JIT inlines it; the cost when no debugger is attached is **one indirect
-load plus one predicted-not-taken branch** — well under a nanosecond on
-modern hardware, far below the noise floor of the per-CPU perf gate.
+`CheckBreakpointAndHaltIfHit()` on `CpuBase` tests one field. It is zero
+while nothing outside the CPU looks at each instruction: no breakpoint, no
+register watch, no trace, no client that wants the recent addresses. The
+debugger is asked only when it is not zero.
 
 The `CALL` / `RET` / interrupt-entry tracker hooks are also null-guarded:
-`cpu.Owner?.CallStack?.OnCall(...)`. Same predicted-not-taken branch
+`CallStack?.OnCall(...)`. Same predicted-not-taken branch
 pattern, only on the comparatively rare control-flow instructions.
 
 Latest Release-mode 1 M-instruction perf for `RetroCore.CPU.Z80` is in
@@ -211,7 +211,7 @@ Latest Release-mode 1 M-instruction perf for `RetroCore.CPU.Z80` is in
 | `disassemble` | ✅ | Uses `DisassemblerBase.Disassemble(start, end)`; instruction length derived from adjacent dictionary keys, not 1-byte stepping. |
 | `evaluate` | ✅ | Hex / decimal / register names. |
 | `goto` | ✅ | Emits `stopped` event with `reason: "goto"`. |
-| `setExpression` | ✅ | |
+| `setExpression` | ❌ | Rejected with `success: false`. Use `setVariable` for a register, `writeMemory` for memory. |
 | `restart` | ✅ | Reset + re-launch. |
 | `terminate` | ✅ | Stops the run loop but keeps the listener open. |
 | `disconnect` | ✅ | Detach, optionally also terminate. |

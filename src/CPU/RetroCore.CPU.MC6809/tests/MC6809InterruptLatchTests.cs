@@ -14,8 +14,7 @@ namespace RetroCore.CPU.MC6809.Tests
     /// Exercises the 6809 interrupt-recognition synchroniser — the one-instruction
     /// delay between a peripheral asserting NMI / IRQ / FIRQ and the CPU acting on it
     /// (modelled with a delayed flip-flop over the pending-line bitmask, following
-    /// the datasheet interrupt timing; the reference VCC <c>mc6809.cpp</c> core
-    /// differs only in letting NMI skip the delay).
+    /// the datasheet interrupt timing).
     ///
     /// Contract locked in here:
     ///  - A freshly-asserted NMI / IRQ / FIRQ is recognised on the FOLLOWING

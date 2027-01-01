@@ -260,12 +260,12 @@ namespace RetroCore.CPU.PIC16C5x.Tests
         /// <summary>
         /// Write a file register (with SFR side effects), for arranging test state.
         /// </summary>
-        protected void Poke(byte addr, byte value) => cpu.StoreRegfile(addr, value);
+        protected void Poke(byte addr, byte value) => cpu.WriteFile(cpu.FindFile(addr), value);
 
         /// <summary>
         /// Read a file register (with SFR side effects), for asserting results.
         /// </summary>
-        protected byte Peek(byte addr) => cpu.GetRegfile(addr);
+        protected byte Peek(byte addr) => cpu.ReadFile(cpu.FindFile(addr));
 
         // ── Convenience accessors ────────────────────────────────────────────
 

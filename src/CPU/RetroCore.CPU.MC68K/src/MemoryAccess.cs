@@ -81,7 +81,7 @@ namespace RetroCore.CPU.MC68K
             // Legacy path — 68030 PMMU via static helper. Retained until all
             // PMMU machines plug in Mc68030Pmmu via cpu.Translator.
             if (cpu.MmuEnabled != 0)
-                addr = MmuTranslator.TranslateAddress(ref cpu, addr, isRead: true);
+                addr = MmuTranslator.TranslateAddress(ref cpu, addr, isRead: true, bytes: 2);
             if (cpu.AccessClock != null)
             {
                 if (cpu.Is020Plus != 0) return ClockedFetchWord(ref cpu, addr);
@@ -189,9 +189,10 @@ namespace RetroCore.CPU.MC68K
             uint physical = 0;
             for (int i = 0; i < bytes; i++)
             {
-                NextByteOverPageBorder(ref cpu, addr, i, isRead: true, ref physical);
+                NextByteOverPageBorder(ref cpu, addr, i, bytes, isRead: true, ref physical);
                 value = (value << 8) | cpu.Bus.ReadMemory(physical);
             }
+            cpu.AccessBytesBefore = 0;
             return value;
         }
 
@@ -216,14 +217,15 @@ namespace RetroCore.CPU.MC68K
             uint physical = 0;
             for (int i = 0; i < bytes; i++)
             {
-                NextByteOverPageBorder(ref cpu, addr, i, isRead: false, ref physical);
+                NextByteOverPageBorder(ref cpu, addr, i, bytes, isRead: false, ref physical);
                 cpu.Bus.WriteMemory(physical, (byte)(value >> ((bytes - 1 - i) * 8)));
             }
+            cpu.AccessBytesBefore = 0;
         }
 
         // The border of two pages is also where the second bus cycle starts: the first cycle ends at an address that
         // divides by four.
-        private static void NextByteOverPageBorder(ref CpuState cpu, uint addr, int i, bool isRead, ref uint physical)
+        private static void NextByteOverPageBorder(ref CpuState cpu, uint addr, int i, int bytes, bool isRead, ref uint physical)
         {
             uint logical = (addr + (uint)i) & cpu.AddressMask;
             if (i != 0 && (logical & 3) != 0)
@@ -232,7 +234,8 @@ namespace RetroCore.CPU.MC68K
                 return;
             }
 
-            physical = MmuTranslator.TranslateAddress(ref cpu, logical, isRead);
+            cpu.AccessBytesBefore = i;
+            physical = MmuTranslator.TranslateAddress(ref cpu, logical, isRead, bytes);
             if (cpu.AccessClock == null) return;
             ReportAccess(ref cpu, physical, !isRead);
             if (i != 0) cpu.ClocksInTable -= ClocksOfCycleInTable;   // the table counts one cycle for the operand
@@ -247,7 +250,7 @@ namespace RetroCore.CPU.MC68K
 
         private static ushort FetchTranslatedWord(ref CpuState cpu, uint addr)
         {
-            uint physical = MmuTranslator.TranslateAddress(ref cpu, addr, isRead: true);
+            uint physical = MmuTranslator.TranslateAddress(ref cpu, addr, isRead: true, bytes: 2);
             return cpu.AccessClock != null ? ClockedFetchWord(ref cpu, physical) : cpu.Bus.ReadMemory16(physical);
         }
 
@@ -892,7 +895,7 @@ namespace RetroCore.CPU.MC68K
             }
             else
             {
-                uint a = cpu.MmuEnabled != 0 ? MmuTranslator.TranslateAddress(ref cpu, addr, isRead: true) : addr;
+                uint a = cpu.MmuEnabled != 0 ? MmuTranslator.TranslateAddress(ref cpu, addr, isRead: true, bytes: 2) : addr;
                 word = cpu.AccessClock != null ? ClockedFetchWord(ref cpu, a) : cpu.Bus.ReadMemory16(a);
             }
 
@@ -936,7 +939,7 @@ namespace RetroCore.CPU.MC68K
             if (cpu.Translator != null) return TranslatedRead8(ref cpu, addr);
 
             if (cpu.MmuEnabled != 0)
-                addr = MmuTranslator.TranslateAddress(ref cpu, addr, isRead: true);
+                addr = MmuTranslator.TranslateAddress(ref cpu, addr, isRead: true, bytes: 1);
             if (cpu.AccessClock != null) ReportAccess(ref cpu, addr, false);
             return cpu.Bus.ReadMemory(addr);
         }
@@ -963,7 +966,7 @@ namespace RetroCore.CPU.MC68K
             if (cpu.MmuEnabled != 0)
             {
                 if (IsOverPageBorder(masked, 2)) return (ushort)ReadOverPageBorder(ref cpu, masked, 2);
-                masked = MmuTranslator.TranslateAddress(ref cpu, masked, isRead: true);
+                masked = MmuTranslator.TranslateAddress(ref cpu, masked, isRead: true, bytes: 2);
             }
             if (cpu.AccessClock != null)
             {
@@ -1020,7 +1023,7 @@ namespace RetroCore.CPU.MC68K
             }
 
             if (cpu.MmuEnabled != 0)
-                wAddr = MmuTranslator.TranslateAddress(ref cpu, wAddr, isRead: false);
+                wAddr = MmuTranslator.TranslateAddress(ref cpu, wAddr, isRead: false, bytes: 1);
             if (cpu.AccessClock != null) ReportAccess(ref cpu, wAddr, true);
             cpu.Bus.WriteMemory(wAddr, value);
         }
@@ -1055,7 +1058,7 @@ namespace RetroCore.CPU.MC68K
                     WriteOverPageBorder(ref cpu, masked, value, 2);
                     return;
                 }
-                masked = MmuTranslator.TranslateAddress(ref cpu, masked, isRead: false);
+                masked = MmuTranslator.TranslateAddress(ref cpu, masked, isRead: false, bytes: 2);
             }
             if (cpu.AccessClock != null)
             {

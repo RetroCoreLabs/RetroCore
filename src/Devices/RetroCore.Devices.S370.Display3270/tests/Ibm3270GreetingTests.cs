@@ -213,6 +213,49 @@ namespace RetroCore.Devices.S370.Display3270.Tests
             Assert.That(screen.Problems[0], Does.Contain("line 3"));
         }
 
+        [TestCase("@SBA 5")]
+        [TestCase("@SBA -1,0")]
+        [TestCase("@SBA 99999999999,0")]
+        [TestCase("@SF X")]
+        [TestCase("@ALIGN")]
+        [TestCase("@ALIGN MIDDLE")]
+        [TestCase("@")]
+        public void A_file_with_a_bad_value_is_not_drawn_at_all(string bad)
+        {
+            Ibm3270GreetingScreen screen = new Ibm3270GreetingScreen();
+            Assert.That(Ibm3270GreetingFile.Draw(new[] { "FIRST", bad }, Lookup(NewGreeting()), screen, false), Is.False);
+            Assert.That(screen.FieldCount, Is.EqualTo(0));
+            Assert.That(screen.Problems, Has.Count.EqualTo(1));
+            Assert.That(screen.Problems[0], Does.Contain("line 2"));
+        }
+
+        [Test]
+        public void A_text_outside_the_screen_is_left_out_and_one_too_long_is_cut_at_its_row()
+        {
+            string tooLong = new string('L', 90);
+            string[] lines =
+            {
+                "@sba\t3 , 80", "RIGHT OF IT",
+                "@SBA 24,0", "BELOW IT",
+                "@SBA 2147483647,2147483647", "FAR BELOW", "@NL", "STILL BELOW",
+                "@SBA 5,0", tooLong, "AFTER IT",
+                "@SBA 7,75", "AB       ",
+                "@align center", "@SBA 9,0", tooLong,
+                "@ALIGN RIGHT", "@SBA 23,0", "LAST",
+            };
+            Ibm3270GreetingScreen screen = new Ibm3270GreetingScreen();
+            Assert.That(Ibm3270GreetingFile.Draw(lines, Lookup(NewGreeting()), screen, false), Is.True);
+            ScreenModel client = Show(screen);
+            Assert.That(screen.FieldCount, Is.EqualTo(4));
+            Assert.That(ScreenText.Row(client, 4).Trim(), Is.Empty);
+            Assert.That(ScreenText.Row(client, 5), Is.EqualTo(" " + new string('L', 79)));
+            Assert.That(ScreenText.Row(client, 6).Trim(), Is.Empty, "nothing runs on into the next row");
+            Assert.That(ScreenText.Row(client, 7).Substring(75), Is.EqualTo(" AB  "));
+            Assert.That(ScreenText.Row(client, 9), Is.EqualTo(" " + new string('L', 79)));
+            Assert.That(ScreenText.Row(client, 23).Substring(76), Is.EqualTo(" LAS"));
+            Assert.That(screen.Problems, Has.Count.EqualTo(8), "five left out, three cut; the lost blanks are not worth a word");
+        }
+
         [Test]
         public void A_file_shaped_like_tk5s_has_its_info_block_replaced_and_its_picture_on_rows_7_to_23()
         {

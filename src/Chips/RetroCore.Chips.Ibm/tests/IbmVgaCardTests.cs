@@ -19,7 +19,7 @@ namespace RetroCore.Chips.Ibm.Tests
     /// retrace status timing, and the text / 256-colour / planar renderers.
     /// </summary>
     [TestFixture]
-    public class IbmVgaCardTests
+    public partial class IbmVgaCardTests
     {
         // VGA port numbers used by the tests.
         private const uint CrtcIndex = 0x3D4;

@@ -412,13 +412,10 @@ namespace RetroCore.CPU.Intelx86
         [FieldOffset(0x8F)] public byte PushSpAdjust;
 
         /// <summary>
-        /// Per-instruction cycle accumulator for the "good-enough" timing model
-        /// (docs/cycle-timing-good-enough.md). Reset to 0 at the top of
-        /// <see cref="Cpu8086.ExecuteOne"/>; instruction handlers add their
-        /// <see cref="CycleTiming.CycleSlot"/> cost (plus <see cref="EaCycles"/>
-        /// for memory forms) via <see cref="CycleTiming.Timing"/>. ExecuteOne
-        /// returns this total (falling back to a default when a handler has not
-        /// been wired yet) so a machine scheduler can tick devices.
+        /// Clocks the current instruction takes beyond the count on its handler's label:
+        /// a slow I/O port, a misaligned access and the 486's multiplier. Reset to 0 at the
+        /// top of <see cref="Cpu8086.ExecuteOne"/>, which adds the label's count, the address,
+        /// the prefix and the fetch, and leaves the whole count here.
         /// </summary>
         [FieldOffset(0x4C)] public int Cycles;
 
@@ -537,7 +534,7 @@ namespace RetroCore.CPU.Intelx86
         /// Effective-address calculation cost (cycles) for the current
         /// instruction's memory operand, set by <c>ModRm.Decode</c> from the
         /// per-level EA table (<see cref="CycleTiming.CycleTables.EaFor"/>) and
-        /// consumed by <see cref="CycleTiming.Timing.AddMem"/>. Zero for
+        /// added to the handler's count by the instruction loop. Zero for
         /// register-direct operands and instructions with no ModR/M. Reset to 0
         /// at the top of <see cref="Cpu8086.ExecuteOne"/>. One of the
         /// fields reset together (<see cref="PrefixFields"/>).
@@ -558,8 +555,8 @@ namespace RetroCore.CPU.Intelx86
         /// <summary>
         /// ModR/M <c>reg</c> field (0-7) of the current instruction, stashed by
         /// <c>ModRm.Decode</c> so the central "good-enough" timing path in
-        /// <see cref="Cpu8086.ExecuteOne"/> can index the group sub-op timing
-        /// table (Group 1/3/5, whose cost depends on the reg sub-opcode). Stale
+        /// <see cref="Cpu8086.ExecuteOne"/> can index the group sub-op costs
+        /// (Group 1/3/5, whose cost depends on the reg sub-opcode). Stale
         /// for instructions with no ModR/M, but only group opcodes consume it
         /// and those always decode a ModR/M. Offset 0x8E is after
         /// <see cref="TrAccess"/>.
@@ -571,7 +568,7 @@ namespace RetroCore.CPU.Intelx86
         /// mod != 3); false for register-direct operands and instructions with
         /// no ModR/M. Set by <c>ModRm.Decode</c>, reset at the top of
         /// <see cref="Cpu8086.ExecuteOne"/>. The central timing path selects the
-        /// register-form vs memory-form slot from this — it must NOT infer the
+        /// register-form vs memory-form cost from this — it must NOT infer the
         /// form from <see cref="EaCycles"/>, because the effective-address cost
         /// is legitimately 0 for some operands on the 80286+ (its EA model is
         /// near-free). One of the fields reset together (<see cref="PrefixFields"/>).

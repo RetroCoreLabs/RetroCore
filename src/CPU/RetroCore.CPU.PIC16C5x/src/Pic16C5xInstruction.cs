@@ -5,43 +5,77 @@
 // RetroCore -- Emulating yesterday's technology with today's code
 //
 
+using System;
 using RetroCore.CPU.Base;
+using RetroCore.Debugger.Abstractions;
 
 namespace RetroCore.CPU.PIC16C5x
 {
     /// <summary>
-    /// PIC16C5x instruction descriptor — one per decoded mnemonic. Extends the generic
-    /// <see cref="InstructionBase"/> only with the convenience constructor; the base
-    /// already carries the mnemonic, base cycle count, and execute delegate.
+    /// One instruction of the family, with its bit pattern as the data sheet prints it.
     /// </summary>
     /// <remarks>
-    /// Unlike a byte-opcode CPU there is no 1:1 opcode→descriptor mapping: a single
-    /// PIC mnemonic (e.g. <c>addwf</c>) occupies several slots of the 256-entry main
-    /// dispatch table because the low bits of the 12-bit word are operand bits, not
-    /// opcode bits. The same descriptor instance is therefore placed in every slot
-    /// that decodes to it. Base cycle counts follow the main and system opcode
-    /// tables: 1 for most ops, 2 for
-    /// CALL / GOTO / RETLW. Handlers add +1 at runtime for a taken skip or a PCL write.
+    /// One instruction stands for many 12-bit words, because its operand is part of the word.
+    /// <see cref="InstructionBase.OpCode"/> is the word with every operand bit 0.
     /// </remarks>
     public class Pic16C5xInstruction : InstructionBase
     {
+        private readonly uint _fixedBits;
+
         /// <summary>
-        /// Build a descriptor from its mnemonic, execute delegate, and base cycle count.
+        /// The 12 bits from high to low: 0 and 1 for fixed bits, a letter for each operand bit, such as
+        /// "0001 11df ffff".
+        /// </summary>
+        public readonly string Pattern;
+
+        /// <summary>
+        /// Makes an instruction.
         /// </summary>
         /// <param name="mnemonic">
-        /// Lower-case mnemonic, matching the disassembler (e.g. <c>addwf</c>).
+        /// Its name, in capitals.
         /// </param>
-        /// <param name="execute">
-        /// Delegate the CPU invokes to run this instruction.
+        /// <param name="pattern">
+        /// Its bit pattern; spaces do not count.
         /// </param>
         /// <param name="cycles">
-        /// Base instruction-cycle count (1 or 2).
+        /// Its cycles when it neither skips nor writes to the program counter.
         /// </param>
-        public Pic16C5xInstruction(string mnemonic, InstructionExecute execute, byte cycles)
+        /// <param name="execute">
+        /// What runs it.
+        /// </param>
+        /// <param name="flags">
+        /// What it does, for the debugger.
+        /// </param>
+        public Pic16C5xInstruction(string mnemonic, string pattern, byte cycles, InstructionExecute execute, InstructionFlags flags = InstructionFlags.None)
         {
             OpCodeName = mnemonic;
-            Execute = execute;
+            Pattern = pattern;
             Cycles = cycles;
+            Execute = execute;
+            Flags = flags;
+            int bits = 0;
+            for (int i = 0; i < pattern.Length; i++)
+            {
+                char c = pattern[i];
+                if (c == ' ') continue;
+                bits++;
+                OpCode <<= 1;
+                _fixedBits <<= 1;
+                if (c == '0' || c == '1') _fixedBits |= 1;
+                if (c == '1') OpCode |= 1;
+            }
+            if (bits != 12) throw new ArgumentException("An instruction word has 12 bits: " + pattern, nameof(pattern));
         }
+
+        /// <summary>
+        /// Tells whether a word is this instruction.
+        /// </summary>
+        /// <param name="word">
+        /// The 12-bit word.
+        /// </param>
+        /// <returns>
+        /// True when every fixed bit fits.
+        /// </returns>
+        public bool Matches(uint word) => (word & _fixedBits) == OpCode;
     }
 }

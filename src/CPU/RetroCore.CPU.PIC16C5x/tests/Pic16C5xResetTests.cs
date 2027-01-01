@@ -50,7 +50,7 @@ namespace RetroCore.CPU.PIC16C5x.Tests
         {
             // On a GI part the STATUS upper 5 bits read back as 1 after a write.
             Pic16C5xCpu cpu = NewCpu(Pic16C5xVariant.Pic1654S);
-            cpu.StoreRegfile(0x03, 0x00); // write STATUS = 0
+            cpu.WriteFile(0x03, 0x00); // write STATUS = 0
             Assert.That(cpu.Registers.FLAGS, Is.EqualTo(0xF8u)); // ~0x07
         }
 
@@ -61,7 +61,7 @@ namespace RetroCore.CPU.PIC16C5x.Tests
             // them, but the rest of the byte is taken from the written value.
             Pic16C5xCpu cpu = NewCpu(Pic16C5xVariant.Pic16C54);
             // After reset STATUS = 0x18 (TO|PD). Write 0x00 → TO/PD preserved, rest cleared.
-            cpu.StoreRegfile(0x03, 0x00);
+            cpu.WriteFile(0x03, 0x00);
             Assert.That(cpu.Registers.FLAGS, Is.EqualTo(0x18u));
         }
     }

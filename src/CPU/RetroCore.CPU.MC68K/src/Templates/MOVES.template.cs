@@ -92,7 +92,7 @@
                     value = RegisterAccess.ReadD(ref cpu, regNum);
                 }
 
-                cpu.FunctionCodeOverride = (int)cpu.DFC;
+                cpu.FunctionCodeOverride = MovesFunctionCode(ref cpu, cpu.DFC);
                 cpu.HasFunctionCodeOverride = 1;
                 MemoryAccess.WriteSized(ref cpu, addr, value, size);
                 cpu.HasFunctionCodeOverride = 0;
@@ -100,7 +100,7 @@
             else
             {
                 // <ea> → Rn: read from memory with SFC override, then store to register
-                cpu.FunctionCodeOverride = (int)cpu.SFC;
+                cpu.FunctionCodeOverride = MovesFunctionCode(ref cpu, cpu.SFC);
                 cpu.HasFunctionCodeOverride = 1;
                 uint value = MemoryAccess.ReadSized(ref cpu, addr, size);
                 cpu.HasFunctionCodeOverride = 0;
@@ -128,3 +128,8 @@
             cpu.Cycles += 4;
             EACycles.Add(ref cpu, mode, eaReg, size);
         }
+
+        // A 68040 and a 68060 have one address space for program and data: MOVES to program space is an access to data
+        // (M68040 User's Manual, table 3-2).
+        private static int MovesFunctionCode(ref CpuState cpu, uint functionCode)
+            => (int)(cpu.Is040Plus != 0 && (functionCode & 3) == 2 ? functionCode - 1 : functionCode);

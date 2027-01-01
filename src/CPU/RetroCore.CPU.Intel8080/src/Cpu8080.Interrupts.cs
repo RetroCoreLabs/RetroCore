@@ -118,7 +118,7 @@ namespace RetroCore.CPU.Intel8080
                             ? (byte)_regs.INTR_Operand
                             : _regs.INTR_Operand;
                         _regs.fetchedInstructionRef = fromBus;
-                        _regs.Cycles = _cpuType == CpuType.CPU8085 ? instruction.Cycles8085 : instruction.Cycles;
+                        _regs.Cycles = _cpuType != CpuType.Cpu8080 ? instruction.Cycles8085 : instruction.Cycles;
                         instruction.Execute?.Invoke();
                         entryClocks = _regs.Cycles;
                     }

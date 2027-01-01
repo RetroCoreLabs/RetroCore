@@ -186,7 +186,9 @@ namespace RetroCore.CPU.Intel8080
         /// <summary>Carry flag, bit 0.</summary>
         public bool CF { get => State.CF; set => State.CF = value; }
 
-        /// <summary>V flag, bit 1. Always 1 on the 8080 (hardwired). On the 8085 this is the real V (overflow) flag.</summary>
+        /// <summary>
+        /// V flag, bit 1. Always 1 on the 8080. On the 8085 the two's complement overflow of arithmetic.
+        /// </summary>
         public bool VF { get => State.VF; set => State.VF = value; }
 
         /// <summary>Parity flag, bit 2. Set when the result has an even number of 1 bits.</summary>
@@ -206,7 +208,10 @@ namespace RetroCore.CPU.Intel8080
         /// </summary>
         public bool AC { get => State.AC; set => State.AC = value; }
 
-        /// <summary>UI flag, bit 5. Only meaningful on the 8085 — used for unsigned-integer overflow detection.</summary>
+        /// <summary>
+        /// UI flag, bit 5, 8085 only. INX and DCX set it when the pair wraps round, additions and
+        /// subtractions from the signs of the operands and the result.
+        /// </summary>
         public bool UIF { get => State.UIF; set => State.UIF = value; }
 
         /// <summary>Zero flag, bit 6. Set when the result of an ALU operation is zero.</summary>

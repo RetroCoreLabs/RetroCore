@@ -30,6 +30,15 @@ namespace RetroCore.CPU.MC68K.Tests
             _cpu.Reset();
         }
 
+        // FSIN, FCOS, FSINCOS, FINT and FMOD are not in the unit inside the 68040 (M68040 User's Manual, table 9-10):
+        // their results are tested on a 68030 with a 68882, which runs them.
+        private void Use68882()
+        {
+            _cpu = new MC68KCpu(_bus, CpuLevel.M68030);
+            _cpu.Reset();
+            new MC68881(FpuType.MC68882).AttachTo(_cpu);
+        }
+
         private int Execute(ushort opcode, ushort ext)
         {
             uint pc = _cpu.State.PC;
@@ -164,6 +173,7 @@ namespace RetroCore.CPU.MC68K.Tests
         [Test]
         public void FSIN()
         {
+            Use68882();
             _cpu.State.Fpu.FP0 = Math.PI / 2.0;
             Execute(0xF200, FpuRR(0, 1, 0x0E)); // FSIN FP0,FP1
 
@@ -173,6 +183,7 @@ namespace RetroCore.CPU.MC68K.Tests
         [Test]
         public void FCOS()
         {
+            Use68882();
             _cpu.State.Fpu.FP0 = 0.0;
             Execute(0xF200, FpuRR(0, 1, 0x1D)); // FCOS FP0,FP1
 
@@ -200,6 +211,7 @@ namespace RetroCore.CPU.MC68K.Tests
         [Test]
         public void FSINCOS()
         {
+            Use68882();
             _cpu.State.Fpu.FP0 = Math.PI / 4.0; // 45 degrees
             // FSINCOS FP0,FP2:FP1 → FP1=sin, FP2=cos (cosReg = opcode & 7 = 2)
             Execute(0xF200, FpuRR(0, 1, 0x32)); // op=0x32 → sincos, cos→FP2
@@ -519,6 +531,7 @@ namespace RetroCore.CPU.MC68K.Tests
         [Test]
         public void FINT_RoundToNearest()
         {
+            Use68882();
             _cpu.State.Fpu.FPCR = 0x00; // Round to nearest
             _cpu.State.Fpu.FP0 = 1.5;
             Execute(0xF200, FpuRR(0, 1, 0x01)); // FINT FP0,FP1
@@ -529,6 +542,7 @@ namespace RetroCore.CPU.MC68K.Tests
         [Test]
         public void FINT_RoundToZero()
         {
+            Use68882();
             _cpu.State.Fpu.FPCR = 0x10; // Round toward zero
             _cpu.State.Fpu.FP0 = 1.9;
             Execute(0xF200, FpuRR(0, 1, 0x01));
@@ -539,6 +553,7 @@ namespace RetroCore.CPU.MC68K.Tests
         [Test]
         public void FINT_RoundToMinusInf()
         {
+            Use68882();
             _cpu.State.Fpu.FPCR = 0x20; // Round toward -inf
             _cpu.State.Fpu.FP0 = -1.1;
             Execute(0xF200, FpuRR(0, 1, 0x01));
@@ -549,6 +564,7 @@ namespace RetroCore.CPU.MC68K.Tests
         [Test]
         public void FINT_RoundToPlusInf()
         {
+            Use68882();
             _cpu.State.Fpu.FPCR = 0x30; // Round toward +inf
             _cpu.State.Fpu.FP0 = 1.1;
             Execute(0xF200, FpuRR(0, 1, 0x01));
@@ -647,6 +663,7 @@ namespace RetroCore.CPU.MC68K.Tests
         [Test]
         public void FPSR_FMOD_SetsQuotientByte()
         {
+            Use68882();
             _cpu.State.Fpu.FP0 = 3.0;  // divisor
             _cpu.State.Fpu.FP1 = 10.0; // dividend
             Execute(0xF200, FpuRR(0, 1, 0x21)); // FMOD FP0,FP1 → 10 % 3 = 1, quotient=3

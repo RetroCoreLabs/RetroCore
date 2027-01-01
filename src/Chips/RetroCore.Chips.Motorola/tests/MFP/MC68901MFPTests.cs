@@ -602,6 +602,351 @@ namespace RetroCore.Chips.Motorola.Tests.MFP
             }
         }
 
+        // ── A request held back by an in-service bit (section 3.4.3, page 3-6) ──
+
+        // "as long as the channel's in-service bit is set, no lower priority channel may request interrupt service", and the
+        // channel in service can become pending again, "however, no interrupt service request is made until its in-service bit
+        // is cleared". In service is channel 13 (timer A) for ISRA and channel 6 (I4) for ISRB.
+        [TestCase(13, 5, TestName = "InServiceA_Cleared_LowerRequestAsks")]
+        [TestCase(13, 13, TestName = "InServiceA_Cleared_SameChannelAsksAgain")]
+        [TestCase(6, 5, TestName = "InServiceB_Cleared_LowerRequestAsks")]
+        [TestCase(6, 6, TestName = "InServiceB_Cleared_SameChannelAsksAgain")]
+        public void InServiceBitCleared_WaitingRequestAsksAtOnce(int inService, int waiting)
+        {
+            bool line = false;
+            _mfp.OnIRQ += asserted => line = asserted;
+            TakeWithProgramEnd(inService);
+            _mfp.TriggerSoftwareInterrupt(waiting, 0x40);
+            Assert.That(line, Is.False, "held back by the in-service bit");
+            Assert.That(_mfp.PeekInterruptVector(), Is.EqualTo(0x18), "nor may it pass its vector");
+            Assert.That(_mfp.GetInterruptVector(), Is.EqualTo(0x18), "nor may it pass its vector");
+
+            int mask = 1 << inService;
+            _mfp.WriteByte(BaseAddress + OffISRA, (byte)~(mask >> 8));
+            _mfp.WriteByte(BaseAddress + OffISRB, (byte)~mask);
+
+            Assert.That(line, Is.True, "the request comes with the write");
+            Assert.That(_mfp.GetInterruptVector(), Is.EqualTo((byte)(0x40 | waiting)));
+        }
+
+        [Test]
+        public void InServiceBitCleared_WhileAMoreUrgentOneIsSet_LowerRequestStillWaits()
+        {
+            bool line = false;
+            TakeWithProgramEnd(6);
+            TakeWithProgramEnd(13);
+            _mfp.TriggerSoftwareInterrupt(5, 0x40);
+            _mfp.OnIRQ += asserted => line = asserted;
+
+            _mfp.WriteByte(BaseAddress + OffISRB, 0xBF);
+            Assert.That(line, Is.False, "channel 13 is still in service");
+
+            _mfp.WriteByte(BaseAddress + OffISRA, 0xDF);
+            Assert.That(line, Is.True);
+        }
+
+        [Test]
+        public void MoreUrgentRequest_AsksWhileAnotherIsInService()
+        {
+            bool line = false;
+            _mfp.OnIRQ += asserted => line = asserted;
+            TakeWithProgramEnd(5);
+
+            _mfp.TriggerSoftwareInterrupt(6, 0x40);
+
+            Assert.That(line, Is.True);
+            Assert.That(_mfp.GetInterruptVector(), Is.EqualTo(0x46));
+        }
+
+        // Figure 3-2, page 3-2: with the S bit at 0 "the in-service register bits are forced low", so nothing holds the
+        // request back any more.
+        [Test]
+        public void AutomaticEndOfInterruptChosen_WaitingRequestAsksAtOnce()
+        {
+            bool line = false;
+            _mfp.OnIRQ += asserted => line = asserted;
+            TakeWithProgramEnd(6);
+            _mfp.TriggerSoftwareInterrupt(5, 0x40);
+            Assert.That(line, Is.False);
+
+            _mfp.WriteByte(BaseAddress + OffVR, 0x40);
+
+            Assert.That(_mfp.ReadByte(BaseAddress + OffISRB), Is.EqualTo(0x00));
+            Assert.That(line, Is.True);
+        }
+
+        // The other writes that change the answer: section 3.3.1, page 3-3 (enable: pending is cleared and the request ends),
+        // section 3.3.2, page 3-5 (pending), section 3.3.3, page 3-5 (mask: the request ends, and comes back with the bit).
+        [Test]
+        public void EnablePendingAndMaskWrites_ChangeTheRequestAtOnce()
+        {
+            bool line = false;
+            _mfp.OnIRQ += asserted => line = asserted;
+
+            int[] channels = { 13, 5 };
+            for (int i = 0; i < channels.Length; i++)
+            {
+                int channel = channels[i];
+                uint registerA = channel > 7 ? 0u : 2u;    // the B register is the next one, two bytes on
+                byte bit = (byte)(1 << (channel & 7));
+
+                _mfp.TriggerSoftwareInterrupt(channel, 0x40);
+                Assert.That(line, Is.True, $"channel {channel}");
+                _mfp.WriteByte(BaseAddress + OffIMRA + registerA, 0x00);
+                Assert.That(line, Is.False, $"channel {channel} masked");
+                _mfp.WriteByte(BaseAddress + OffIMRA + registerA, bit);
+                Assert.That(line, Is.True, $"channel {channel} let through again");
+                _mfp.WriteByte(BaseAddress + OffIPRA + registerA, (byte)~bit);
+                Assert.That(line, Is.False, $"channel {channel} no longer pending");
+
+                _mfp.TriggerSoftwareInterrupt(channel, 0x40);
+                _mfp.WriteByte(BaseAddress + OffIERA + registerA, 0x00);
+                Assert.That(line, Is.False, $"channel {channel} disabled");
+                _mfp.WriteByte(BaseAddress + OffIERA + registerA, bit);
+                Assert.That(line, Is.False, $"channel {channel} lost its pending bit");
+            }
+        }
+
+        // ── Event count mode (section 5.1.3, pages 5-3 and 5-4) ─────────────
+
+        // "the active transition of the auxiliary input signal will also produce an interrupt on the I3 or I4 interrupt
+        // channel, if the interrupt channel is enabled". TAI is channel 6 (I4), TBI channel 3 (I3). Edge bit 1 = the rising
+        // edge, 0 = the falling edge.
+        [TestCase(true, true)]
+        [TestCase(true, false)]
+        [TestCase(false, true)]
+        [TestCase(false, false)]
+        public void EventCount_ActiveTransition_CountsAndAsksOnTheChannelOfThePortLine(bool timerA, bool rising)
+        {
+            int channel = timerA ? 0x40 : 0x08;
+            uint data = timerA ? OffTADR : OffTBDR;
+            _mfp.WriteByte(BaseAddress + OffAER, (byte)(rising ? 0x18 : 0x00));
+            Input(timerA, !rising);
+            _mfp.WriteByte(BaseAddress + data, 9);
+            _mfp.WriteByte(BaseAddress + (timerA ? OffTACR : OffTBCR), 0x08);
+            _mfp.WriteByte(BaseAddress + OffIERB, 0x48);
+
+            Input(timerA, rising);
+            Assert.That(_mfp.ReadByte(BaseAddress + OffIPRB), Is.EqualTo((byte)channel));
+            Assert.That(_mfp.ReadByte(BaseAddress + data), Is.EqualTo(8), "and a count pulse");
+
+            _mfp.WriteByte(BaseAddress + OffIPRB, 0x00);
+            Input(timerA, rising);
+            Input(timerA, !rising);
+            Assert.That(_mfp.ReadByte(BaseAddress + OffIPRB), Is.EqualTo(0x00), "no interrupt on the other transition");
+            Assert.That(_mfp.ReadByte(BaseAddress + data), Is.EqualTo(8));
+
+            _mfp.WriteByte(BaseAddress + OffIERB, 0x00);
+            Input(timerA, rising);
+            Assert.That(_mfp.ReadByte(BaseAddress + OffIPRB), Is.EqualTo(0x00), "the channel is not enabled");
+            Assert.That(_mfp.ReadByte(BaseAddress + data), Is.EqualTo(7), "the timer counts all the same");
+        }
+
+        // "changing the state of the edge bit while the timer is in the event count mode may produce a count pulse." The
+        // edge bit and the input meet in an exclusive-OR gate (page 4-2), so it does when the input stands at the new level.
+        [TestCase(true, 0x00, 0x08, true)]
+        [TestCase(false, 0x00, 0x08, false)]
+        [TestCase(false, 0x08, 0x00, true)]
+        [TestCase(true, 0x08, 0x00, false)]
+        [TestCase(true, 0x08, 0x08, false)]
+        public void EventCount_EdgeBitWritten_CountsWhenTheInputStandsAtTheNewLevel(bool level, int edgeBefore, int edgeAfter, bool counts)
+        {
+            _mfp.WriteByte(BaseAddress + OffAER, (byte)edgeBefore);
+            _mfp.TimerInputB(level);
+            // Line I3 shares the edge bit and keeps its own interrupt in the event count mode. It stands at the level of
+            // TBI here, so the pending bit below is set by the same change of the edge bit and by no other.
+            _mfp.gpio_input(3, level);
+            _mfp.WriteByte(BaseAddress + OffIPRB, 0x00);
+            _mfp.WriteByte(BaseAddress + OffTBDR, 9);
+            _mfp.WriteByte(BaseAddress + OffTBCR, 0x08);
+            _mfp.WriteByte(BaseAddress + OffIERB, 0x08);
+
+            _mfp.WriteByte(BaseAddress + OffAER, (byte)edgeAfter);
+
+            Assert.That(_mfp.ReadByte(BaseAddress + OffTBDR), Is.EqualTo(counts ? 8 : 9));
+            Assert.That(_mfp.ReadByte(BaseAddress + OffIPRB), Is.EqualTo(counts ? 0x08 : 0x00));
+        }
+
+        // Pulse width mode, section 5.1.2, page 5-2: the interrupt channels of I4 and I3 answer to TAI and TBI, and the lines
+        // "may still be used for I/O". For the event count mode the data sheet says two things (section 2.1.6.2, page 2-3:
+        // no interrupt capability; section 5.1.3, page 5-3: the lines "still function normally"); there the line keeps its
+        // interrupt, see MC68901EventCountTests.Pins3And4_StillInterrupt.
+        [TestCase(true, 0x09)]
+        [TestCase(false, 0x0F)]
+        public void TimerUsesItsInput_PortLineHasNoInterruptButCanBeRead(bool timerA, int mode)
+        {
+            int line = timerA ? 4 : 3;
+            _mfp.gpio_input(line, true);
+            _mfp.WriteByte(BaseAddress + (timerA ? OffTACR : OffTBCR), (byte)mode);
+            _mfp.WriteByte(BaseAddress + OffIERB, 0xFF);
+            _mfp.WriteByte(BaseAddress + OffIPRB, 0x00);
+
+            _mfp.gpio_input(line, false);
+            Assert.That(_mfp.ReadByte(BaseAddress + OffIPRB), Is.EqualTo(0x00));
+            Assert.That(_mfp.ReadByte(BaseAddress + OffGPDR) & (1 << line), Is.Zero);
+
+            // The other timer's line keeps its interrupt.
+            _mfp.gpio_input(7 - line, true);
+            _mfp.gpio_input(7 - line, false);
+            Assert.That(_mfp.ReadByte(BaseAddress + OffIPRB), Is.EqualTo((byte)(timerA ? 0x08 : 0x40)));
+
+            // Out of that mode the line has its interrupt again.
+            _mfp.WriteByte(BaseAddress + (timerA ? OffTACR : OffTBCR), 0x00);
+            _mfp.gpio_input(line, true);
+            _mfp.WriteByte(BaseAddress + OffIPRB, 0x00);
+            _mfp.gpio_input(line, false);
+            Assert.That(_mfp.ReadByte(BaseAddress + OffIPRB), Is.EqualTo((byte)(timerA ? 0x40 : 0x08)));
+        }
+
+        // Section 5.2.1, page 5-5: written while the timer is enabled "the value is not loaded into the timer until the timer
+        // counts through 01". Section 5.2.2, page 5-6: a stop does not change the counter, and nothing says a new mode does.
+        [Test]
+        public void EventCount_DataRegisterWritten_IsTakenAtTheNextTimeOut()
+        {
+            _mfp.WriteByte(BaseAddress + OffTBDR, 3);
+            _mfp.WriteByte(BaseAddress + OffTBCR, 0x08);
+
+            _mfp.WriteByte(BaseAddress + OffTBDR, 7);
+            Assert.That(_mfp.ReadByte(BaseAddress + OffTBDR), Is.EqualTo(3));
+            Count(1);
+            _mfp.WriteByte(BaseAddress + OffTBCR, 0x00);
+            _mfp.WriteByte(BaseAddress + OffTBCR, 0x08);
+            Assert.That(_mfp.ReadByte(BaseAddress + OffTBDR), Is.EqualTo(2));
+            Count(2);
+            Assert.That(_mfp.ReadByte(BaseAddress + OffTBDR), Is.EqualTo(7));
+        }
+
+        // ── Pulse width measurement mode (section 5.1.2, pages 5-2 and 5-3) ─
+
+        // The timer runs while the input is active, and the interrupt comes on the transition that ends the pulse.
+        [TestCase(true, true)]
+        [TestCase(true, false)]
+        [TestCase(false, true)]
+        [TestCase(false, false)]
+        public void PulseWidth_TimerRunsWhileActive_AndAsksWhenThePulseEnds(bool timerA, bool activeHigh)
+        {
+            uint data = timerA ? OffTADR : OffTBDR;
+            _mfp.WriteByte(BaseAddress + OffAER, (byte)(activeHigh ? 0x18 : 0x00));
+            Input(timerA, !activeHigh);
+            _mfp.WriteByte(BaseAddress + data, 200);
+            _mfp.WriteByte(BaseAddress + (timerA ? OffTACR : OffTBCR), 0x09);    // one count in 4 clocks
+            _mfp.WriteByte(BaseAddress + OffIERB, 0x48);
+
+            Ticks(40);
+            Assert.That(_mfp.ReadByte(BaseAddress + data), Is.EqualTo(200), "stopped before the pulse");
+            Input(timerA, activeHigh);
+            Ticks(40);
+            Assert.That(_mfp.ReadByte(BaseAddress + OffIPRB), Is.EqualTo(0x00), "no interrupt at the start of the pulse");
+            Input(timerA, !activeHigh);
+            Ticks(40);
+            Assert.That(_mfp.ReadByte(BaseAddress + data), Is.EqualTo(190));
+            Assert.That(_mfp.ReadByte(BaseAddress + OffIPRB), Is.EqualTo((byte)(timerA ? 0x40 : 0x08)));
+        }
+
+        // Page 5-3: "the main counter must be reinitialized by writing to the timer data register to allow consecutive pulses
+        // to be measured". Written during the pulse, the timer goes on from what it had.
+        [Test]
+        public void PulseWidth_DataRegisterWrittenBetweenPulses_SetsTheCounter()
+        {
+            _mfp.WriteByte(BaseAddress + OffAER, 0x10);
+            _mfp.WriteByte(BaseAddress + OffTADR, 200);
+            _mfp.WriteByte(BaseAddress + OffTACR, 0x09);
+            _mfp.TimerInputA(true);
+            Ticks(40);
+            _mfp.WriteByte(BaseAddress + OffTADR, 100);
+            Assert.That(_mfp.ReadByte(BaseAddress + OffTADR), Is.EqualTo(190), "the pulse is still there");
+            _mfp.TimerInputA(false);
+
+            _mfp.WriteByte(BaseAddress + OffTADR, 100);
+            Assert.That(_mfp.ReadByte(BaseAddress + OffTADR), Is.EqualTo(100));
+        }
+
+        // Page 5-2: "When the control signal is active, the prescaler and main counter are allowed to operate."
+        [Test]
+        public void PulseWidth_ChosenWhileTheInputIsActive_RunsAtOnce()
+        {
+            _mfp.WriteByte(BaseAddress + OffAER, 0x10);
+            _mfp.TimerInputA(true);
+            _mfp.WriteByte(BaseAddress + OffTADR, 200);
+
+            _mfp.WriteByte(BaseAddress + OffTACR, 0x09);
+            Ticks(40);
+
+            Assert.That(_mfp.ReadByte(BaseAddress + OffTADR), Is.EqualTo(190));
+        }
+
+        // Page 5-3: "an interrupt may be generated by changing the state of the edge bit while in the pulse width measurement
+        // mode". The edge bit names the active level, so the same write also starts or stops the timer.
+        [TestCase(true, 0x10, 0x00, 0x40, 200)]
+        [TestCase(true, 0x00, 0x10, 0x00, 190)]
+        public void PulseWidth_EdgeBitWritten_EndsOrStartsThePulse(bool level, int edgeBefore, int edgeAfter, int pending, int counter)
+        {
+            _mfp.WriteByte(BaseAddress + OffAER, (byte)edgeBefore);
+            _mfp.TimerInputA(level);
+            _mfp.WriteByte(BaseAddress + OffTADR, 200);
+            _mfp.WriteByte(BaseAddress + OffTACR, 0x09);
+            _mfp.WriteByte(BaseAddress + OffIERB, 0x40);
+
+            _mfp.WriteByte(BaseAddress + OffAER, (byte)edgeAfter);
+            Ticks(40);
+
+            Assert.That(_mfp.ReadByte(BaseAddress + OffIPRB), Is.EqualTo((byte)pending));
+            Assert.That(_mfp.ReadByte(BaseAddress + OffTADR), Is.EqualTo((byte)counter));
+        }
+
+        // Page 5-3: "an interrupt may be generated as the result of placing the timer into the pulse width measurement mode or
+        // by reprogramming the timer for another mode". When it does is not said; chosen: when what the channel's detector sees
+        // goes through an active transition. Line I4, TAI and the edge bit, then the mode before and after.
+        [TestCase(false, false, 0x10, 0x00, 0x09, true)]
+        [TestCase(true, false, 0x10, 0x00, 0x09, false)]
+        [TestCase(false, true, 0x10, 0x00, 0x09, false)]
+        [TestCase(true, false, 0x10, 0x09, 0x01, false)]
+        [TestCase(true, true, 0x10, 0x09, 0x01, true)]
+        [TestCase(false, true, 0x10, 0x09, 0x08, true)]
+        [TestCase(false, false, 0x10, 0x08, 0x09, true)]
+        [TestCase(false, false, 0x10, 0x09, 0x0A, false)]
+        [TestCase(true, false, 0x10, 0x08, 0x00, false)]
+        [TestCase(false, true, 0x10, 0x00, 0x08, false)]
+        public void ModeWritten_IntoOrOutOfPulseWidth_CanAsk(bool line, bool input, int edge, int before, int after, bool asks)
+        {
+            _mfp.WriteByte(BaseAddress + OffAER, (byte)edge);
+            _mfp.gpio_input(4, line);
+            _mfp.TimerInputA(input);
+            _mfp.WriteByte(BaseAddress + OffTACR, (byte)before);
+            _mfp.WriteByte(BaseAddress + OffIERB, 0x40);
+
+            _mfp.WriteByte(BaseAddress + OffTACR, (byte)after);
+
+            Assert.That(_mfp.ReadByte(BaseAddress + OffIPRB), Is.EqualTo((byte)(asks ? 0x40 : 0x00)));
+        }
+
+        // Puts a channel in service: the software end-of-interrupt mode, and its vector taken.
+        private void TakeWithProgramEnd(int channel)
+        {
+            _mfp.TriggerSoftwareInterrupt(channel, 0x40);
+            Assert.That(_mfp.GetInterruptVector(), Is.EqualTo((byte)(0x40 | channel)));
+        }
+
+        private void Input(bool timerA, bool level)
+        {
+            if (timerA) _mfp.TimerInputA(level);
+            else _mfp.TimerInputB(level);
+        }
+
+        private void Count(int pulses)
+        {
+            for (int i = 0; i < pulses; i++)
+            {
+                _mfp.TimerInputB(true);
+                _mfp.TimerInputB(false);
+            }
+        }
+
+        private void Ticks(int clocks)
+        {
+            for (int i = 0; i < clocks; i++) _mfp.Tick();
+        }
+
         [Test]
         public void RegistersPinsAndVectors_LogOn_WritesTheAccess()
         {

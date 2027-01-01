@@ -155,8 +155,7 @@
                             cpu.PendingTrap = TrapVector.IllegalInstruction;
                             return;
                         }
-                        // Only bits 5 (ESS), 3 (DFP), 1 (EBB) are writable
-                        cpu.PCR = value & 0x0000002Au;
+                        WriteConfiguration060(ref cpu, value);
                         break;
 
                     case 0x003: // TC — Translation Control (68040+)
@@ -165,7 +164,7 @@
                             cpu.PendingTrap = TrapVector.IllegalInstruction;
                             return;
                         }
-                        cpu.TC = value;
+                        Mc68040Mmu.WriteControl(ref cpu, value);
                         break;
 
                     case 0x004: // ITT0 — Instruction Transparent Translation 0 (68040+)
@@ -174,7 +173,7 @@
                             cpu.PendingTrap = TrapVector.IllegalInstruction;
                             return;
                         }
-                        cpu.ITT0 = value;
+                        Mc68040Mmu.WriteBlock(ref cpu, ref cpu.ITT0, value);
                         break;
 
                     case 0x005: // ITT1 — Instruction Transparent Translation 1 (68040+)
@@ -183,7 +182,7 @@
                             cpu.PendingTrap = TrapVector.IllegalInstruction;
                             return;
                         }
-                        cpu.ITT1 = value;
+                        Mc68040Mmu.WriteBlock(ref cpu, ref cpu.ITT1, value);
                         break;
 
                     case 0x006: // DTT0 — Data Transparent Translation 0 (68040+)
@@ -192,7 +191,7 @@
                             cpu.PendingTrap = TrapVector.IllegalInstruction;
                             return;
                         }
-                        cpu.DTT0 = value;
+                        Mc68040Mmu.WriteBlock(ref cpu, ref cpu.DTT0, value);
                         break;
 
                     case 0x007: // DTT1 — Data Transparent Translation 1 (68040+)
@@ -201,7 +200,7 @@
                             cpu.PendingTrap = TrapVector.IllegalInstruction;
                             return;
                         }
-                        cpu.DTT1 = value;
+                        Mc68040Mmu.WriteBlock(ref cpu, ref cpu.DTT1, value);
                         break;
 
                     case 0x803: // MSP — Master Stack Pointer (68020+)
@@ -240,8 +239,8 @@
                         }
                         break;
 
-                    case 0x805: // MMUSR — MMU Status Register (68040+)
-                        if (cpu.Is040Plus == 0)
+                    case 0x805: // MMUSR — MMU Status Register (68040 only: a 68060 has none)
+                        if (cpu.Is040Plus == 0 || cpu.Is060 != 0)
                         {
                             cpu.PendingTrap = TrapVector.IllegalInstruction;
                             return;
@@ -379,8 +378,8 @@
                         value = cpu.DTT1;
                         break;
 
-                    case 0x805: // MMUSR (68040+)
-                        if (cpu.Is040Plus == 0)
+                    case 0x805: // MMUSR (68040 only: a 68060 has none)
+                        if (cpu.Is040Plus == 0 || cpu.Is060 != 0)
                         {
                             cpu.PendingTrap = TrapVector.IllegalInstruction;
                             return;

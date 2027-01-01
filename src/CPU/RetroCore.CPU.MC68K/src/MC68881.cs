@@ -135,6 +135,7 @@ namespace RetroCore.CPU.MC68K
             state.Fpu.FPSR = 0;
             state.Fpu.FPIAR = 0;
             state.Fpu.HasState = 0;
+            state.Fpu.HandedOver = 0;
         }
     }
 }
