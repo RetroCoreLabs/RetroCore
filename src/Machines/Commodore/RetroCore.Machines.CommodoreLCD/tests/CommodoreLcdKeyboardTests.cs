@@ -24,6 +24,7 @@ namespace RetroCore.Machines.CommodoreLCD.Tests
         private const uint Ra = 0xF801;   // port A (row select)
         private const uint Sr = 0xF80A;   // shift register
         private const uint Acr = 0xF80B;  // SRC = 010 → shift-in under PHI2
+        private const uint Ifr = 0xF80D;  // flags, bit 2 = the shift register has eight bits
 
         private static MOS6522VIA NewVia()
         {
@@ -39,11 +40,11 @@ namespace RetroCore.Machines.CommodoreLCD.Tests
             via.WriteByte(Rb, 0x01);
         }
 
-        // Read one 8-bit row through the SR: write SR to start the shift, tick 16 phases, read it back.
+        // Read one 8-bit row through the SR: write SR to start the shift, wait for the flag, read it back.
         private static byte ReadShift(MOS6522VIA via)
         {
             via.WriteByte(Sr, 0x00); // start the shift-in sequence
-            for (int i = 0; i < 16; i++) via.Tick();
+            for (int i = 0; i < 20 && (via.PeekByte(Ifr) & 0x04) == 0; i++) via.Tick();
             return via.ReadByte(Sr);
         }
 

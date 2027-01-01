@@ -491,6 +491,11 @@ namespace RetroCore.Machines.MacClassic
         private readonly MacRTC _rtc;
         private readonly MacVDC _video;
         private readonly MacKeyboard _keyboard;
+        // The two wires of the keyboard, and of a transceiver that works with whole bytes: clock on the
+        // VIA's CB1, data on CB2. One clock of theirs is one microsecond.
+        private const double SerialWiresHz = 1_000_000.0;
+        private readonly MacKeyboardCable _keyboardCable;
+        private readonly AdbModemCable _adbCable;
         // ADB (Mac SE only): the bus with its keyboard and mouse, and the transceiver that sits
         // between the bus and the VIA. Starts as the HLE model; TryEnablePicFirmware swaps in the
         // real 342S0440-B firmware. Null on the 128/512/Plus, which have the M0110 keyboard and
@@ -743,6 +748,8 @@ namespace RetroCore.Machines.MacClassic
             _keyboard = p.Keyboard;
             _adbBus = p.AdbBus;
             _adbModem = p.AdbModem;
+            _keyboardCable = new MacKeyboardCable(_keyboard, SerialWiresHz);
+            _adbCable = new AdbModemCable(() => _via.SrModeIsShiftOut, SerialWiresHz);
             _hostFloppyDriver = p.HostFloppyDriver;
 
             WireVideo();
@@ -822,10 +829,12 @@ namespace RetroCore.Machines.MacClassic
                 // live transceiver by the elapsed host ticks so a firmware swap is transparent.
                 RegisterDeviceByFrequency(new AppleADBModemScheduler(() => _adbModem!), AdbPicInstrHz,
                     "ADB transceiver (342S0440-B)");
+                RegisterDeviceByFrequency(_adbCable.Line, SerialWiresHz, "Wires of the ADB transceiver");
             }
             else
             {
                 RegisterDeviceByFrequency(_keyboard, MacBoardStepHz, "Keyboard (stepped on the 0.9792 MHz board line)");
+                RegisterDeviceByFrequency(_keyboardCable.Line, SerialWiresHz, "Wires of the keyboard");
             }
 
             // Declare the Sony 3.5" floppy slot so the host UI (and drag-and-drop) can attach disk
@@ -1563,7 +1572,8 @@ namespace RetroCore.Machines.MacClassic
             // III-39). The SCC does not model its request function, so the line never goes low. Left
             // low, the ROM's disk driver put a byte on the stack in every turn of its wait for a
             // sector, and the stack grew into the heap: System 7.0 stopped with "address error".
-            _via.SetPortAInput(PA_SCC_WAIT_REQUEST);
+            // Nothing else on the board pulls a pin of this port low.
+            _via.SetPortAInput(0xFF);
 
             // VIA Port A — overlay (PA4 on the 128/512/Plus), alt video page (PA6), SCC W/REQ (PA7).
             _via.OnPortAOutput += (data, mask) =>
@@ -1630,7 +1640,12 @@ namespace RetroCore.Machines.MacClassic
                 _rtc.SetClock((data & 0x02) != 0);   // PB1
                 // Mac SE: PB4/PB5 are the ADB transceiver state lines (the SE ROM writes them at
                 // ROM $403946..$403962 with the ORB masked by $CF).
-                if (_adbModem != null) _adbModem.SetViaState((byte)((data >> 4) & 0x03));
+                if (_adbModem != null)
+                {
+                    byte state = (byte)((data >> 4) & 0x03);
+                    _adbModem.SetViaState(state);
+                    _adbCable.SetHostState(state);
+                }
                 // Mac SE: PB6 masks the SCSI interrupt (low = pass). A write that opens the mask
                 // while the chip already interrupts must raise the level at once.
                 if (_model == MacClassicModel.MacSE)
@@ -1648,21 +1663,8 @@ namespace RetroCore.Machines.MacClassic
                 UpdatePortBInputs();
             };
 
-            // CB2 output drives the keyboard data line.
-            _via.OnCb2Output += state =>
-            {
-                // The legacy uses the shift-register byte path (OnShiftOutput)
-                // rather than per-bit CB2; we keep both wired so either
-                // surface works.
-            };
-
-            // Shift register output = a complete byte sent to the keyboard (M0110) or, on the
-            // SE, a command byte for the ADB transceiver.
-            _via.OnShiftOutput += data =>
-            {
-                if (_adbModem != null) _adbModem.OnByteFromHost(data);
-                else _keyboard.ReceiveByte(data);
-            };
+            // CB2 is the data wire to the keyboard (M0110) or, on the SE, to the ADB transceiver.
+            _via.OnCb2Output += SerialDataFromVia;
 
             // VIA IRQ → CPU IPL 1.
             _via.OnInterruptChanged += asserted =>
@@ -1689,19 +1691,31 @@ namespace RetroCore.Machines.MacClassic
                 Logger.Log($"[MacClassic] SCC channel B TX: 0x{b:X2}", Logger.LogLevel.Device);
         }
 
-        private void WireKeyboard()
+        // The level the VIA gives to the data wire.
+        private void SerialDataFromVia(bool level)
         {
-            // Keyboard byte → VIA shift register (the M0110 protocol).
-            _keyboard.OnByteSent += data => _via.QueueShiftInput(data);
+            if (_adbModem == null) _keyboardCable.SetHostData(level);
+            else if (_adbModem is AppleADBModemPic pic) pic.SetVia1Cb2(level);
+            else _adbCable.Line.SetHostData(level);
         }
 
-        // Mac SE: transceiver → VIA. The HLE model delivers whole bytes into the shift register;
-        // the firmware model is wired bit by bit in TryEnablePicFirmware. Both report their
-        // interrupt line, which the ROM reads on PB3 (active low).
+        private void WireKeyboard()
+        {
+            if (_adbModem != null) return;
+            // The keyboard gives the clock, for both directions.
+            _keyboardCable.Line.OnClock += _via.SetCb1;
+            _keyboardCable.Line.OnData += _via.SetCb2Input;
+        }
+
+        // Mac SE: transceiver → VIA. The model that works with whole bytes needs a cable that makes
+        // bits from them; the firmware model has the wires on its pins (TryEnablePicFirmware). Both
+        // report their interrupt line, which the ROM reads on PB3 (active low).
         private void WireAdb()
         {
             if (_adbModem == null) return;
-            _adbModem.OnDataToHost += b => _via.QueueShiftInput(b);
+            _adbCable.Line.OnClock += _via.SetCb1;
+            _adbCable.Line.OnData += _via.SetCb2Input;
+            _adbCable.Connect(_adbModem);
             _adbModem.OnIrqChanged += asserted =>
             {
                 _adbIrqAsserted = asserted;
@@ -1711,9 +1725,7 @@ namespace RetroCore.Machines.MacClassic
 
         /// <summary>
         /// Mac SE only: replace the HLE ADB transceiver with the real 342S0440-B firmware running on
-        /// its PIC, wired to the VIA bit by bit: each CB1 edge shifts one CB2 bit into the shift
-        /// register, the firmware pulls command bits out of it the same way, and the VIA's CB2
-        /// output is the shared data line the firmware reads.
+        /// its PIC, with its clock wire on the VIA's CB1 and its data wire on CB2.
         /// </summary>
         /// <param name="firmware">
         /// The 342S0440-B program image.
@@ -1734,10 +1746,10 @@ namespace RetroCore.Machines.MacClassic
             const double AdbPicInstrHz = 3_686_400.0 / 4.0;
             AppleADBModemPic pic = new AppleADBModemPic(picBus, _adbBus, firmware,
                 picInstrPerHostTick: AdbPicInstrHz / _schedulerTickHz, name: "AppleADBModemPic");
-            pic.OnShiftBitToHost += bit => _via.ExternalShiftInBit(bit);
-            _via.ExternalShiftOutEnabled = true;
-            pic.OnPullHostBit += () => _via.ExternalShiftOutBit();
-            _via.OnCb2Output += level => pic.SetVia1Cb2(level);
+            _adbCable.Connect(null);
+            pic.OnCb1Level += _via.SetCb1;
+            pic.OnCb2Level += _via.SetCb2Input;
+            pic.HostSends = () => _via.SrModeIsShiftOut;
             _adbBus.ApplyPicFirmwareCalibration();
             pic.OnIrqChanged += asserted =>
             {
@@ -1746,6 +1758,7 @@ namespace RetroCore.Machines.MacClassic
             };
             _adbModem = pic;
             pic.Reset();
+            pic.SetVia1Cb2(_via.Cb2OutputLevel);
             UpdatePortBInputs();
             Logger.Log("[MacClassic] ADB: real 342S0440-B transceiver firmware active.", Logger.LogLevel.Machine);
             return true;
@@ -2584,6 +2597,8 @@ namespace RetroCore.Machines.MacClassic
             _rtc.Reset();
             _video.Reset();
             _keyboard.Reset();
+            if (_adbModem == null) _keyboardCable.Reset();
+            _adbCable.Reset();
             _adbBus?.Reset();
             _adbModem?.Reset();
             _hostFloppyDriver.Reset();
@@ -2669,7 +2684,8 @@ namespace RetroCore.Machines.MacClassic
             if (_vblCycleCounter >= _vblTicksPerFrame)
             {
                 _vblCycleCounter -= _vblTicksPerFrame;
-                _via.TriggerIrq(IrqFlags.CA1);
+                _via.SetCa1(true);
+                _via.SetCa1(false);
             }
 
             // Once per scan line the board reads a sound-buffer word: its high byte is

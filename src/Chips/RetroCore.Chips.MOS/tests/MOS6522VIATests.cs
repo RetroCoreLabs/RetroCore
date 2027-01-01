@@ -124,8 +124,12 @@ namespace RetroCore.Chips.MOS.Tests
 
             byte v = via.ReadByte(RA);
 
-            // (DDRA & ORA) | (~DDRA & PortAInput) = (0xF0 & 0xA5) | (0x0F & 0x5A) = 0xA0 | 0x0A = 0xAA
-            Assert.That(v, Is.EqualTo((byte)0xAA));
+            // Outputs read the pin too. The board pulls PA7 and PA5 low, and low wins.
+            Assert.That(v, Is.EqualTo((byte)0x0A));
+
+            // A board that does not pull at the four outputs.
+            via.SetPortAInput(0xFA);
+            Assert.That(via.ReadByte(RA), Is.EqualTo((byte)0xAA));
         }
 
         // ─────────────────────────────────────────────────────────────────────
@@ -553,7 +557,9 @@ namespace RetroCore.Chips.MOS.Tests
 
             via.WriteByte(RA, 0x00);
 
-            // Pulse mode: drives low then immediately high → at least one of each event
+            // The pulse is one clock long.
+            Assert.That(high, Is.EqualTo(0), "still low");
+            via.Tick();
             Assert.That(low, Is.GreaterThanOrEqualTo(1), "CA2 must pulse low on ORA write");
             Assert.That(high, Is.GreaterThanOrEqualTo(1), "CA2 must return high after pulse");
         }
@@ -596,7 +602,7 @@ namespace RetroCore.Chips.MOS.Tests
             via.WriteByte(ACR, 0x00); // SRC = 000 = disabled
 
             int outCount = 0;
-            via.OnShiftOutput += b => outCount++;
+            via.OnCb2Output += level => outCount++;
 
             via.WriteByte(SR, 0x55);
 
@@ -627,19 +633,29 @@ namespace RetroCore.Chips.MOS.Tests
         }
 
         [Test]
-        public void Sr_ShiftIn_QueueByte_FiresIfr()
+        public void Sr_ShiftIn_ByteFromOutside_FiresIfr()
         {
             MOS6522VIA via = NewChip();
             via.WriteByte(IER, (byte)(IER_SET | (byte)IrqFlags.ShiftRegister));
             // ACR SRC = 011 (Shift in external clock): 0b011 << 2 = 0x0C
             via.WriteByte(ACR, 0x0C);
 
-            via.QueueShiftInput(0x5A);
+            via.ReadByte(SR); // asks for eight bits
+            for (int bit = 7; bit >= 0; bit--)
+            {
+                via.SetCb1(false);
+                via.SetCb2Input(((0x5A >> bit) & 1) != 0);
+                via.Tick();
+                via.SetCb1(true);
+                via.Tick();
+            }
+
+            via.Tick();
 
             byte ifr = via.ReadByte(IFR);
             Assert.That((ifr & (byte)IrqFlags.ShiftRegister), Is.Not.EqualTo(0));
 
-            // SR holds the queued byte.
+            // SR holds the byte.
             // Reading SR will start a new shift if active+IFR set; but reading also clears IFR.
             byte sr = via.ReadByte(SR);
             Assert.That(sr, Is.EqualTo((byte)0x5A));

@@ -365,6 +365,10 @@ namespace RetroCore.Machines.MacIIci
         // reads this field on every call (so it auto-routes to the new modem); the reverse
         // (modem→VIA1) events are re-subscribed by the swap.
         private AppleADBModem _adbModem;
+        // The wires of a transceiver that works with whole bytes: clock on the VIA's CB1, data on CB2.
+        // One clock of theirs is one microsecond.
+        private const double SerialWiresHz = 1_000_000.0;
+        private readonly AdbModemCable _adbCable;
         private readonly MacRTC _rtc;
 
         // PB3 (active LOW) input to VIA1 — driven by AppleADBModem OnIrqChanged.
@@ -623,6 +627,7 @@ namespace RetroCore.Machines.MacIIci
             _iwm = b.Iwm;
             _adbBus = b.AdbBus;
             _adbModem = b.AdbModem;
+            _adbCable = new AdbModemCable(() => _via1.SrModeIsShiftOut, SerialWiresHz);
             _rtc = b.Rtc;
             _fpu = b.Fpu;
 
@@ -678,14 +683,8 @@ namespace RetroCore.Machines.MacIIci
             //   CA1  in   RBV 60.15 Hz VBL tick  → SetCa1   (MAME rbv via6015→write_ca1, :602). wired
             //   CA2  in   RTC clock-out (CKO, ~1 Hz one-second) → SetCa2Input
             //             (MAME m_rtc->cko_cb()→write_ca2, :524).                      wired.
-            //   CB1  in   ADB modem bit-clock → SetCb1
-            //             (MAME adbmodem via_clock_callback→write_cb1, :628).          TODO: not yet wired.
-            //   CB2  io   ADB modem data ↔ VIA1 CB2 / shift register
-            //             (MAME adbmodem via_data_callback→write_cb2 :629, and
-            //              via1 cb2_handler→adbmodem set_via_data :632).               Modelled via the
-            //             VIA1 shift register (OnShiftOutput / QueueShiftInput) instead
-            //             of the raw CB2 line; see the SR wiring below. The explicit
-            //             CB1/CB2 control-line path is still TODO for 100% MAME parity.
+            //   CB1  in   ADB modem bit-clock → SetCb1.                                 wired.
+            //   CB2  io   ADB modem data ↔ SetCb2Input / OnCb2Output.                   wired.
             // IRQ  out  VIA1 master IRQ → field_interrupts (MAME irq_handler→via_irq). wired (OnInterruptChanged).
             //
             // Wire RBV 60.15 Hz VBL tick to VIA1 CA1.
@@ -845,8 +844,8 @@ namespace RetroCore.Machines.MacIIci
             //   PB7   in   mouse Y                                    -                   input (reads 0)
             //   CA1   in   RBV 60.15 Hz VBL tick -> SetCa1            rbv via6015 :602    wired
             //   CA2   in   RTC clock-out (CKO, ~1 Hz) -> SetCa2Input  rtc cko_cb  :524    wired
-            //   CB1   in   ADB modem bit-clock -> SetCb1              adbmodem    :628    TODO (not wired)
-            //   CB2   io   ADB modem data (via shift register here)   adbmodem :629/632   partial (SR, not CB2 line)
+            //   CB1   in   ADB modem bit-clock -> SetCb1              adbmodem    :628    wired
+            //   CB2   io   ADB modem data -> SetCb2Input, OnCb2Output adbmodem :629/632   wired
             //   IRQ   out  master IRQ -> field_interrupts             irq_handler :563    wired (OnInterruptChanged)
             //
             // PORT A — model-ID strap + floppy head-select. Read as an INPUT strap
@@ -907,7 +906,9 @@ namespace RetroCore.Machines.MacIIci
                 _rtc.SetEnable((data & 0x04) == 0); // bit2=0 → CE LOW → chip enabled
                 _rtc.SetDataIn((data & 0x01) != 0); // PB0 = RTC serial data
                 _rtc.SetClock((data & 0x02) != 0);  // PB1 = RTC clock (edge sampled AFTER CE/data)
-                _adbModem.SetViaState((byte)((data >> 4) & 0x03));
+                byte adbState = (byte)((data >> 4) & 0x03);
+                _adbModem.SetViaState(adbState);
+                _adbCable.SetHostState(adbState);
                 UpdateVia1PortBInput();
             };
 
@@ -921,46 +922,20 @@ namespace RetroCore.Machines.MacIIci
                 _iwm.SetHeadSelect((data & 0x20) != 0); // PA5 = head select (SEL)
             };
 
-            // VIA1 shift register → AppleADBModem (host → modem byte stream).
-            // The MOS6522 fires OnShiftOutput each time it completes shifting
-            // a byte out via CB2; we hand that byte to the modem state machine.
-            _via1.OnShiftOutput += b => _adbModem.OnByteFromHost(b);
+            // An output of port A drives its pin harder than the resistor of the model-ID strap.
+            _via1.OnPortADirection += (data, mask) => PresentVia1PortA(mask);
 
-            // AppleADBModem → VIA1 shift register (modem → host byte stream).
-            // PIC firmware: wire the FAITHFUL bit-level path — each CB1 active edge shifts one CB2 bit
-            // into the VIA SR (ExternalShiftInBit), so the byte completes exactly on the 8th edge and the
-            // SR IRQ fires hardware-exact + rate-independent (fixes the real-PIC-rate InitADB deadlock the
-            // whole-byte inject caused). HLE modem keeps the whole-byte inject (it has no CB1/CB2 bits).
-            if (_adbModem is AppleADBModemPic picModemBitWire)
+            // The transceiver's two wires: it gives the clock on CB1; CB2 carries the data both ways.
+            _via1.OnCb2Output += SerialDataFromVia1;
+            _adbCable.Line.OnClock += _via1.SetCb1;
+            _adbCable.Line.OnData += _via1.SetCb2Input;
+            if (_adbModem is AppleADBModemPic firmwareModem)
             {
-                picModemBitWire.OnShiftBitToHost += bit => _via1.ExternalShiftInBit(bit);
-
-                // Host→firmware command bytes: the firmware reads them LIVE off the VIA shift register, one bit
-                // per its own CB1 edge (OnPullHostBit → ExternalShiftOutBit), exactly like the real wired-AND
-                // CB2 line. The host VIA's SR mode (shift-out = sending a command) is the authoritative
-                // sender/receiver discriminator — the GI NMOS PIC1654S port has no real TRIS, so the modem
-                // cannot tell direction from the PIC side. The host still gets its instant SR interrupt on the
-                // SR write (it uses a timed delay, not a per-bit wait). Without this the firmware read the
-                // idle CB2 line (= 0xFF), bit-banged a bogus "Talk addr 15", never probed the keyboard/mouse,
-                // and the InitADB scan never drained at the real PIC rate.
-                _via1.ExternalShiftOutEnabled = true;
-                picModemBitWire.OnPullHostBit += () => _via1.ExternalShiftOutBit();
-
-                // VIA1 CB2 output → modem CB2-in (the bidirectional data line the firmware reads on RB3).
-                // MAME wires via1.cb2_handler → adbmodem::set_via_data; SetVia1Cb2 applies MAME's fast-CPU
-                // race-fix (latch only when the PIC's last CB1 was 0). This is the CB2-line direction the
-                // whole-byte SR model omitted — without it the firmware reads a stale CB2 level, decodes
-                // the wrong TALK register, and the InitADB device-scan never settles at the real PIC rate.
-                _via1.OnCb2Output += level => picModemBitWire.SetVia1Cb2(level);
-
-                // Calibrate the ADB line-level decode to the FIRMWARE's real bit-bang widths (measured in
-                // PIC-instruction-step units, the timebase AppleADBModemPic.Clock feeds LineChangeW). The
-                // defaults are 2 MHz-tick-derived and never frame the firmware's commands at the real rate.
-                ApplyFirmwareRateAdbCalibration(_adbBus);
+                ConnectFirmwareModem(firmwareModem);
             }
             else
             {
-                _adbModem.OnDataToHost += b => _via1.QueueShiftInput(b);
+                _adbCable.Connect(_adbModem);
             }
 
             // AppleADBModem IRQ output → VIA1 PB3 (active LOW).
@@ -1097,6 +1072,7 @@ namespace RetroCore.Machines.MacIIci
             double adbModemHz = _config.AdbModemSchedulerHz > 0.0 ? _config.AdbModemSchedulerHz : AdbPicInstrHz;
             RegisterDeviceByFrequency(new AppleADBModemScheduler(() => _adbModem), adbModemHz,
                 $"ADB modem PIC (342S0440-B @ {adbModemHz / 1_000_000.0:F3} MHz scheduler tick)");
+            RegisterDeviceByFrequency(_adbCable.Line, SerialWiresHz, "Wires of the ADB transceiver");
 
             Reset();
 
@@ -1238,7 +1214,7 @@ namespace RetroCore.Machines.MacIIci
             // VIA1 — Mac IIci stride-0x200 register layout. Chip lives at
             // its canonical 16-byte window 0..0xF; GappedAddressDecoder
             // translates the Mac address.
-            MOS6522VIA via1 = new MOS6522VIA("VIA1");
+            MOS6522VIA via1 = new MOS6522VIA("VIA1", Mos6522Model.Cmos);
             via1.SetAddressRange(0u, 0xFu);
 
             // SCC — IIci uses ab_dc pin ordering (channelPin=1 / dataCommandPin=2,
@@ -1323,7 +1299,7 @@ namespace RetroCore.Machines.MacIIci
                 // (ROM+0xA8E6, btst #5 of low-mem 0x15D) clears because ADB_ServiceDeviceScan drains its
                 // pending-address mask. The fix that unblocked it: the host VIA shift-register holds its
                 // shift-out WINDOW open until the firmware has clocked all 8 command bits out (the SR
-                // interrupt is deferred to ExternalShiftOutBit's 8th bit, not faked instantly), and the
+                // interrupt comes when the eighth bit has been clocked out, not at once), and the
                 // firmware reads the command LIVE off the VIA SR over the wired-AND CB2 line (the GI NMOS
                 // port has no TRIS, so the host VIA's SR mode is the sender/receiver discriminator). At the
                 // old instant-IFR the host closed the window after ~38 cycles, long before the 108x-slower
@@ -1582,6 +1558,31 @@ namespace RetroCore.Machines.MacIIci
             adb.ApplyPicFirmwareCalibration();
         }
 
+        // The level VIA1 gives to the data wire of the transceiver.
+        private void SerialDataFromVia1(bool level)
+        {
+            if (_adbModem is AppleADBModemPic pic) pic.SetVia1Cb2(level);
+            else _adbCable.Line.SetHostData(level);
+        }
+
+        // The firmware model has the two wires on its pins and needs no cable.
+        private void ConnectFirmwareModem(AppleADBModemPic pic)
+        {
+            _adbCable.Connect(null);
+            pic.OnCb1Level += _via1.SetCb1;
+            pic.OnCb2Level += _via1.SetCb2Input;
+            pic.HostSends = () => _via1.SrModeIsShiftOut;
+            // Calibrate the ADB line-level decode to the firmware's real bit-bang widths (measured in
+            // PIC-instruction-step units, the timebase AppleADBModemPic.Clock feeds LineChangeW).
+            ApplyFirmwareRateAdbCalibration(_adbBus);
+        }
+
+        // Port A of VIA1: the strap on inputs; an output is not pulled low by it.
+        private void PresentVia1PortA(byte outputs)
+        {
+            _via1.SetPortAInput((byte)(_via1PortAStrap | outputs));
+        }
+
         /// <summary>
         /// Swap the HLE ADB modem for the firmware-backed PIC modem in place, re-wiring the
         /// modem→VIA1 events onto the new instance. The VIA1→modem direction reads the
@@ -1602,17 +1603,7 @@ namespace RetroCore.Machines.MacIIci
             AppleADBModemPic pic = new AppleADBModemPic(picBus, _adbBus, firmware,
                 picInstrPerHostTick: AdbPicInstrHz / NominalCpuClockHz, name: "AppleADBModemPic");
 
-            // Re-subscribe the modem→host events (the host→modem direction auto-routes via the field).
-            // Faithful bit-level shift (see the build-time wiring): each CB1 edge shifts one CB2 bit into
-            // the VIA SR, instead of the timing-sensitive whole-byte inject.
-            pic.OnShiftBitToHost += bit => _via1.ExternalShiftInBit(bit);
-            // Host→firmware command bytes: firmware reads them live off the VIA SR (see build-time wiring).
-            _via1.ExternalShiftOutEnabled = true;
-            pic.OnPullHostBit += () => _via1.ExternalShiftOutBit();
-            // VIA1 CB2 output → modem CB2-in with MAME's set_via_data clock-phase race-fix (see build-time).
-            _via1.OnCb2Output += level => pic.SetVia1Cb2(level);
-            // Calibrate the ADB line-level decode to the firmware's PIC-step bit-bang widths (see build-time).
-            ApplyFirmwareRateAdbCalibration(_adbBus);
+            ConnectFirmwareModem(pic);
             pic.OnIrqChanged += asserted =>
             {
                 _adbIrqAsserted = asserted;
@@ -1621,6 +1612,7 @@ namespace RetroCore.Machines.MacIIci
 
             _adbModem = pic;
             pic.Reset();
+            pic.SetVia1Cb2(_via1.Cb2OutputLevel);
             return true;
         }
 
@@ -1889,14 +1881,13 @@ namespace RetroCore.Machines.MacIIci
             // serial fault monitor at ROM+0x42AA4. See DOCS/BIOS_POST_Walkthrough.md
             // Phase 2.5 + the macemu reference's "Critical findings" section.
             //
-            // SetPortAInput stores into regs.PortAInput; chip read path is
-            // (DDRA & ORA) | (~DDRA & PortAInput). Reset zeros PortAInput, so we
-            // re-apply the strap after every _via1.Reset(). The value is the
+            // After a reset all pins of port A are inputs, so the whole strap is on the pins.
+            // PresentVia1PortA keeps it off the pins the ROM makes outputs. The value is the
             // CPU model-ID strap selected by MacIIciMachineConfig.ModelId (default
             // MacModelId.MacIIci = 0xC7); see MacModelId for the per-pin bit layout
             // (CPU.ID0..ID3 on PA1/PA2/PA4/PA6). The effective value is held in
             // _via1PortAStrap so a runtime override (SetVia1PortAStrap) survives reset.
-            _via1.SetPortAInput(_via1PortAStrap);
+            PresentVia1PortA(_via1.PortADirection);
 
             _scc.Reset();
             _rbv.Reset();
@@ -1907,6 +1898,7 @@ namespace RetroCore.Machines.MacIIci
             _scsi.Reset();
             _absolutePointer.Forget();
             _adbBus.Reset();
+            _adbCable.Reset();
             _adbModem.Reset();
             _rtc.Reset();
 
@@ -1942,7 +1934,7 @@ namespace RetroCore.Machines.MacIIci
         public void SetVia1PortAStrap(byte strap)
         {
             _via1PortAStrap = strap;
-            _via1.SetPortAInput(strap);
+            PresentVia1PortA(_via1.PortADirection);
         }
 
         /// <summary>

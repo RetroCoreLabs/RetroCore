@@ -80,8 +80,9 @@ Reset so PB3 reads 1 from power-on.
   343-0042-B RTC/PRAM. Chip is selected by driving **PB2 = 0**.
 - **ADB:** the IIci talks to the ADB transceiver through the VIA
   **shift register** (CB1 clock / CB2 data) plus the PB4–PB5 state
-  bits. `OnShiftOutput` → modem (host→device byte); modem `OnDataToHost` →
-  `QueueShiftInput` (device→host byte); modem IRQ → PB3 (active LOW).
+  bits. The transceiver gives the clock on CB1 (`SetCb1`) and the data on CB2
+  (`SetCb2Input`), bit by bit, and reads what the VIA puts out (`OnCb2Output`);
+  modem IRQ → PB3 (active LOW).
 
 ---
 
@@ -103,4 +104,4 @@ See `MacIIci_post.md` §"Interrupt Priority Map".
 | PB0/1/2 (RTC) | `_rtc.SetDataIn` / `_rtc.SetClock` / `_rtc.SetEnable` (note PB2 inverted) |
 | PB3 in (ADB IRQ) | `_adbModem.OnIrqChanged` → `UpdateVia1PortBInput` |
 | PB4-5 out (ADB state) | `_adbModem.SetViaState((PB>>4)&3)` |
-| Shift reg | `_via1.OnShiftOutput` ↔ `_adbModem.OnDataToHost` / `QueueShiftInput` |
+| Shift reg | CB1 and CB2: `_via1.SetCb1`, `_via1.SetCb2Input`, `_via1.OnCb2Output` |

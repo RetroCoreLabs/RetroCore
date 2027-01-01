@@ -122,7 +122,7 @@ namespace RetroCore.Machines.BBCMicro.Tests
             Write(PortB, ReadCycle);
             Write(PortB, DataStrobeHigh);
             Assert.That(_clock.ReadCount, Is.EqualTo(reads), "a read");
-            Assert.That(ReadPortA(), Is.Zero);
+            Assert.That(ReadPortA(), Is.EqualTo(0x7F), "no key is down, so the keyboard pulls PA7 low; the other pins have pull-ups");
         }
 
         /// <summary>
@@ -160,7 +160,7 @@ namespace RetroCore.Machines.BBCMicro.Tests
             Assert.That(ReadPortA(), Is.EqualTo(expected));
 
             Write(PortB, DataStrobeLow | Select);
-            Assert.That(ReadPortA(), Is.Zero, "no key is down, so the keyboard gives 0");
+            Assert.That(ReadPortA(), Is.EqualTo(0x7F), "no key is down, so the keyboard pulls PA7 low; the other pins have pull-ups");
             Assert.That(_clock.PeekRegister(0x13), Is.EqualTo(expected), "a read writes nothing");
         }
 
@@ -172,7 +172,7 @@ namespace RetroCore.Machines.BBCMicro.Tests
         {
             StartRead(0x13);
             Write(PortB, DataStrobeHigh);
-            Assert.That(ReadPortA(), Is.Zero);
+            Assert.That(ReadPortA(), Is.EqualTo(0x7F), "no key is down, so the keyboard pulls PA7 low; the other pins have pull-ups");
         }
 
         /// <summary>
