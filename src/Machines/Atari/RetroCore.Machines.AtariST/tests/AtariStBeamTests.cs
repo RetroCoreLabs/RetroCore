@@ -140,5 +140,52 @@ namespace RetroCore.Machines.AtariST.Tests
             Assert.That(place / LineClocks, Is.EqualTo(63));
             Assert.That(place % LineClocks, Is.InRange(376, 376 + 60));
         }
+
+        // In the event count mode the input of Timer B also interrupts on channel 3, the one of port line I3, and the timer
+        // counts on by itself (MC68901 data sheet, January 1984, section 5.1.3, page 5-4). A picture has 200 lines.
+        [Test]
+        public void TimerB_InputAsksForEachLine_AndTheTimerForEachPicture()
+        {
+            const uint LineHandler = 0x2100;
+            const uint TimerHandler = 0x2110;
+            const uint LineCount = 0x3000;
+            const uint TimerCount = 0x3002;
+            AtariStMemory.Write(_machine, Program,
+                0x11FC, 0x0040, 0xFA17,   // MOVE.B #$40,$FFFFFA17.W ; vectors from $40, automatic end of interrupt
+                0x11FC, 0x00C8, 0xFA21,   // MOVE.B #200,$FFFFFA21.W
+                0x11FC, 0x0008, 0xFA1B,   // MOVE.B #8,$FFFFFA1B.W   ; count events
+                0x11FC, 0x0001, 0xFA07,   // MOVE.B #1,$FFFFFA07.W   ; Timer B
+                0x11FC, 0x0001, 0xFA13,   // MOVE.B #1,$FFFFFA13.W
+                0x11FC, 0x0008, 0xFA09,   // MOVE.B #8,$FFFFFA09.W   ; channel 3
+                0x11FC, 0x0008, 0xFA15,   // MOVE.B #8,$FFFFFA15.W
+                0x46FC, 0x2500,           // MOVE.W #$2500,SR        ; only the MC68901
+                0x60FE);
+            AtariStMemory.Write(_machine, LineHandler, 0x5278, (ushort)LineCount, 0x4E73);     // ADDQ.W #1,LineCount ; RTE
+            AtariStMemory.Write(_machine, TimerHandler, 0x5278, (ushort)TimerCount, 0x4E73);
+            AtariStMemory.Write(_machine, 0x43 * 4, 0, (ushort)LineHandler, 0, 0, 0, 0, 0, 0, 0, 0, 0, (ushort)TimerHandler);
+            AtariStMemory.Write(_machine, LineCount, 0, 0);
+
+            _machine.Cpu68000.State.PC = Program + 46;   // the loop at the end, until a picture starts
+            WaitForPictures(1);
+            _machine.Cpu68000.State.PC = Program;
+            WaitForPictures(3);
+
+            Assert.That(ReadWord(LineCount), Is.EqualTo(3 * 200));
+            Assert.That(ReadWord(TimerCount), Is.EqualTo(3));
+        }
+
+        private void WaitForPictures(int count)
+        {
+            for (int i = 0; i < count; i++)
+            {
+                long before = _pictureStart;
+                while (_pictureStart == before) _machine.Run(1);
+            }
+        }
+
+        private int ReadWord(uint address)
+        {
+            return (_machine.Cpu68000.ReadByteForDebugger(address) << 8) | _machine.Cpu68000.ReadByteForDebugger(address + 1);
+        }
     }
 }
