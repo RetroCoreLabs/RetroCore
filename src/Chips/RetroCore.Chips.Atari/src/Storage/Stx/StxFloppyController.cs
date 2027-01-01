@@ -67,6 +67,10 @@ namespace RetroCore.Chips.Atari.Storage.Stx
         private const byte StatusWriteProtect = 0x40;
         private const byte StatusMotorOn = 0x80;
 
+        // ── Bits of a Type I command ────────────────────────────────────────
+        private const byte CommandVerify = 0x04;        // V
+        private const byte CommandUpdateTrack = 0x10;   // U
+
         // ── Delegates / events ──────────────────────────────────────────────
 
         /// <summary>Raised when the controller asserts /DRQ (a data byte is ready to transfer).</summary>
@@ -91,7 +95,9 @@ namespace RetroCore.Chips.Atari.Storage.Stx
         private byte _trackRegister;
         private byte _sectorRegister;
         private byte _dataRegister;
-        private int _currentTrack;
+        private int _currentTrack;     // where the head is; the chip itself only sees TR00
+        private byte _command;
+        private bool _isStepInward;    // the DIRC line, kept for a plain Step
         private int _side;
 
         // Active Read Sector transfer.
@@ -236,6 +242,7 @@ namespace RetroCore.Chips.Atari.Storage.Stx
 
         private void ExecuteCommand(byte command)
         {
+            _command = command;
             int type = command >> 4;
             switch (type)
             {
@@ -251,7 +258,7 @@ namespace RetroCore.Chips.Atari.Storage.Stx
                 case 0x5:
                 case 0x6:                       // Step out
                 case 0x7:
-                    DoStepComplete();
+                    DoStep();
                     break;
                 case 0x8:                       // Read Sector (single)
                 case 0x9:                       // Read Sector (multiple, bit 4 set)
@@ -276,30 +283,106 @@ namespace RetroCore.Chips.Atari.Storage.Stx
             }
         }
 
+        // Restore, Seek, Step, Step-in and Step-out after the flow chart "Type I command flow" in Western
+        // Digital's Storage Management Products Handbook of 1986, pages 1-7 and 1-8. The steps take no time
+        // here. The chip knows the head only through the TR00 line: all it counts is the track register.
+
         private void DoRestore()
         {
-            _currentTrack = 0;
-            _trackRegister = 0;
-            _statusRegister = (byte)(StatusHeadLoaded | StatusTrack00);
-            SetIntrq(true);
+            _trackRegister = 0xFF;
+            _dataRegister = 0;
+            MoveToDataRegister();
+            FinishMove();
         }
 
         private void DoSeek()
         {
-            _currentTrack = _dataRegister;
-            _trackRegister = _dataRegister;
+            MoveToDataRegister();
+            FinishMove();
+        }
+
+        // Steps until the track register is equal to the data register, or the head is at track 0 on its way out.
+        private void MoveToDataRegister()
+        {
+            while (_trackRegister != _dataRegister)
+            {
+                _isStepInward = _dataRegister > _trackRegister;
+                if (!StepHead(true))
+                {
+                    return;
+                }
+            }
+        }
+
+        // A plain Step goes the way the last step went. Bit 4 of the command, U, lets the track register count.
+        private void DoStep()
+        {
+            int direction = _command & 0x60;
+            if (direction == 0x40)
+            {
+                _isStepInward = true;
+            }
+            else if (direction == 0x60)
+            {
+                _isStepInward = false;
+            }
+            StepHead((_command & CommandUpdateTrack) != 0);
+            FinishMove();
+        }
+
+        // One step. False when the head is at track 0 and should go further out: the track register then
+        // becomes 0 and there is no step pulse.
+        private bool StepHead(bool updateTrackRegister)
+        {
+            if (updateTrackRegister)
+            {
+                _trackRegister = (byte)(_trackRegister + (_isStepInward ? 1 : -1));
+            }
+            if (!_isStepInward && _currentTrack == 0)
+            {
+                _trackRegister = 0;
+                return false;
+            }
+            _currentTrack += _isStepInward ? 1 : -1;
+            return true;
+        }
+
+        private void FinishMove()
+        {
             byte status = StatusHeadLoaded;
             if (_currentTrack == 0) status |= StatusTrack00;
+            if ((_command & CommandVerify) != 0) status |= VerifyTrack();
             _statusRegister = status;
             SetIntrq(true);
         }
 
-        private void DoStepComplete()
+        // V = 1: an ID field with the number of the track register and a good CRC must come by within five
+        // turns, or the seek error is set; one with a bad CRC sets the CRC error on the way (page 1-6 and 1-7).
+        // In the image a sector with both the not-found and the CRC flag has the bad CRC in its ID field.
+        // With no disk in the drive nothing is verified here.
+        private byte VerifyTrack()
         {
-            byte status = StatusHeadLoaded;
-            if (_currentTrack == 0) status |= StatusTrack00;
-            _statusRegister = status;
-            SetIntrq(true);
+            if (_image == null)
+            {
+                return 0;
+            }
+            const byte BadIdField = StxSector.FlagRnf | StxSector.FlagCrc;
+            StxTrack? track = _image.FindTrack(_currentTrack, _side);
+            byte errors = StatusSeekError;
+            for (int i = 0; track != null && i < track.SectorCount; i++)
+            {
+                StxSector sector = track[i];
+                if (sector.IdTrack != _trackRegister)
+                {
+                    continue;
+                }
+                if ((sector.FdcStatus & BadIdField) != BadIdField)
+                {
+                    return 0;
+                }
+                errors |= StatusCrcError;
+            }
+            return errors;
         }
 
         private void DoForceInterrupt()
