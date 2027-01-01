@@ -151,6 +151,7 @@ namespace RetroCore.CPU.ND500.Tests
 
             driver.WriteFile("/SYSTEM/PHELLO:PLNC", SourceFile(PlancSource));
             driver.WriteFile("/SYSTEM/CHELLO:C", SourceFile(CSource));
+            AddTestPrograms(disk);
             return disk;
         }
 

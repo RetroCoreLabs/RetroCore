@@ -26,7 +26,7 @@ namespace RetroCore.CPU.ND500.Tests
         /// Runs the test with its own random numbers. It may report no error.
         /// </summary>
         [Test]
-        [Explicit("Long, and needs a disk with the test programs: RETROCORE_BIGDISK0L_DOM")]
+        [Explicit("Long")]
         public void Program_Flotilje()
         {
             BootAndLogin();

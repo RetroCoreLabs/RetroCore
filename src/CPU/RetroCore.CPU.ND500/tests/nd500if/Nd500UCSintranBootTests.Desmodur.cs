@@ -16,8 +16,7 @@ namespace RetroCore.CPU.ND500.Tests
     /// DESMODUR, Norsk Data's own test of the ND-500 instructions (version 88.02.01), run under SINTRAN on the microcode CPU.
     /// </summary>
     /// <remarks>
-    /// The disk needs the programs under the user N500-VERIFY-DOM, and <c>VERSION:DATA</c> and <c>SDATA1:DATA</c> to <c>SDATA6:DATA</c> also under SYSTEM: the programs open them
-    /// without a user name. <c>ND500_MODULES</c> names other modules than those of the test case.
+    /// <c>ND500_MODULES</c> names other modules than those of the test case.
     /// </remarks>
     public partial class Nd500UCSintranBootTests
     {
@@ -54,7 +53,7 @@ namespace RetroCore.CPU.ND500.Tests
         [TestCase("BMOVEFILL STRINGS-1 STRINGS-2 STRINGS-3 STRINGS-4 STRINGS-5 STRINGS-6 STRINGS-7 STRINGS-8 STRINGS-9 STRINGS-10 STRINGS-11 STRINGS-12 STRINGS-13 "
             + "STRINGS-14 STRINGS-15 STRINGS-16 STRINGS-17 STRINGS-18 STRINGS-19", "C", TestName = "Program_Desmodur_Part3_StringsComplete")]
         [TestCase("SPEC-REG TRAP-1 TRAP-2 TRAP-3 SPEC-INS TRAP-N-1 TRAP-N-2 TRAP-N-3 TRAP-N-4 TRAP-N-5 TRAP-N-6 TRAP-N-7 AD-HOC", "C", TestName = "Program_Desmodur_Part4_Traps")]
-        [Explicit("Long, and needs a disk with the test programs: RETROCORE_BIGDISK0L_DOM")]
+        [Explicit("Long")]
         public void Program_Desmodur(string modules, string speed)
         {
             StartWithRoomForOneProgram();
