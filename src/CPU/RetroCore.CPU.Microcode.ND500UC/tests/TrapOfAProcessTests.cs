@@ -324,6 +324,79 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
         }
 
         /// <summary>
+        /// The trap bits that need an event after they are loaded: the handler is entered at the instruction that gives the event, with the two addresses in the
+        /// frame that Norsk Data's test program wants.
+        /// </summary>
+        /// <remarks>
+        /// The test program has two parts for each trap, chosen by the kind of processor. These are the values of the first part, the one without status bit 29.
+        /// For the fetch trap the second part expects the trap one instruction earlier.
+        /// <para>
+        /// The test program (module ERBE-ENTT) loads the bit with <c>ST1 :=</c> like the others and then does what the trap is for. The two addresses it expects
+        /// in words 20 and 24 of the frame:
+        ///  - single instruction (17), enabled by an <c>OTE1 :=</c> after the load: that instruction and the one after it, and the status is the one it left.
+        ///  - branch (18), a GO: the GO and where it goes.
+        ///  - call (19), a CALL of a routine that starts with ENTD: the CALL and the instruction after the ENTD.
+        ///  - breakpoint (20), a BP: the BP twice.
+        ///  - fetch in the watched area (21), with LL at the <c>ST1 :=</c> and HL at the instruction after it: the instruction after it and the one after
+        ///    that. LL is not in the area and HL is, so the second instruction is the watched one, and it has run when the trap comes.
+        ///  - descriptor range (25), a load through a descriptor of length 0: that instruction twice.
+        ///  - stack overflow (27), a CALL of a routine whose ENTS asks for more than there is, after the stack pointer of the frame is set: the CALL twice.
+        ///  - stack underflow (28), a RET with no frame to return to: the RET twice, and the status has lost the flag K.
+        /// </para>
+        /// </remarks>
+        /// <param name="bit">
+        /// The number of the trap and of its status bit.
+        /// </param>
+        /// <param name="after">
+        /// The instructions after the <c>ST1 :=</c>.
+        /// </param>
+        /// <param name="trapping">
+        /// The trapping address in the frame, counted from the <c>ST1 :=</c>.
+        /// </param>
+        /// <param name="restart">
+        /// The restart address in the frame, counted from the <c>ST1 :=</c>. Not used for the call trap, where it is the address after the ENTD.
+        /// </param>
+        /// <param name="status">
+        /// The status in the frame and in the handler.
+        /// </param>
+        [TestCase(17, new byte[] { 0xFD, 0xBB, 0xCF, 0x00, 0x02, 0x00, 0x00, 0x0D, 0x07, 0 }, 7u, 14u, 0x100u, Description = "single instruction, enabled afterwards")]
+        [TestCase(18, new byte[] { 0xC0, 0x02, 0x0D, 0x07, 0 }, 7u, 9u, 0x1E0u, Description = "branch, GO")]
+        [TestCase(19, new byte[] { 0xC3, 0x00, 0x00, 0x06, 0x40, 0x00, 0x0D, 0x07, 0 }, 7u, 0u, 0x1E0u, Description = "call, CALL of ENTD")]
+        [TestCase(20, new byte[] { 0x02, 0x0D, 0x07, 0 }, 7u, 7u, 0x1E0u, Description = "breakpoint, BP")]
+        [TestCase(21, new byte[] { 0x0D, 0x07, 0x0E, 0x09, 0 }, 7u, 9u, 0x100u, Description = "fetch in the watched area; the W2 := 7 that is watched leaves only K")]
+        [TestCase(25, new byte[] { 0x0C, 0xF0, 0x42, 0x0D, 0x07, 0 }, 7u, 7u, 0x1E0u, Description = "descriptor range")]
+        [TestCase(27, new byte[] { 0x0C, 0xCF, 0x08, 0x00, 0x21, 0x00, 0x20, 0x42, 0xC3, 0x00, 0x00, 0x06, 0x50, 0x00, 0x0D, 0x07, 0 }, 15u, 15u, 0x100u, Description = "stack overflow, CALL of ENTS; the W1 := before it leaves only K")]
+        [TestCase(28, new byte[] { 0x80, 0x0D, 0x07, 0 }, 7u, 7u, 0xE0u, Description = "stack underflow, RET")]
+        public void TrapBitThatNeedsAnEvent(int bit, byte[] after, uint trapping, uint restart, uint status)
+        {
+            uint mask = 1u << bit;
+            uint value = 0x1E0 | mask;
+            // W1 := 5, ST1 := the value, then the instructions of the case. For bit 21 two instructions stand in front: LL := the address of the ST1 := and
+            // HL := the address after it.
+            uint start = bit == 21 ? 14u : 0u;
+            uint load = Program + start + 2;
+            byte[] program = new byte[0x60];
+            if (bit == 21)
+            {
+                byte[] limits = [0xFD, 0xB8, 0xCF, 0, 0, (byte)(load >> 8), (byte)(load & 0xFF), 0xFD, 0xB7, 0xCF, 0, 0, (byte)((load + 7) >> 8), (byte)((load + 7) & 0xFF)];
+                limits.CopyTo(program, 0);
+            }
+
+            byte[] head = [0x0C, 0x05, 0xFD, 0xB9, 0xCF, (byte)(value >> 24), (byte)(value >> 16), (byte)(value >> 8), (byte)value];
+            head.CopyTo(program, (int)start);
+            after.CopyTo(program, (int)start + head.Length);
+            program[0x40] = 0x9C;                                                   // ENTD
+            program[0x41] = 0x82;                                                   // RETD
+            byte[] stack = [0xB8, 0xCF, 0x00, 0x10, 0x00, 0x00, 0x01, 0x00];        // ENTS that asks for a megabyte
+            stack.CopyTo(program, 0x50);
+            bool call = bit == 19;
+            (uint Number, uint P) end = Run(program, [0xBC, 0x10, 0x18, 0x00], bit, bit == 17 ? 0 : mask, 0, 0, 0x8000u | PhysicalSegment, out CpuND500UC cpu, modify: 0xFFFFFFFF);
+            Assert.That((end, cpu.Regs.X[bit == 21 ? 2 : 1]), Is.EqualTo(((33u, Handler + 3), 0u)), "the handler ran, the instruction after the trap did not");
+            Assert.That((InTheFrame(cpu, 0x14).ToString("X"), InTheFrame(cpu, 0x18).ToString("X"), InTheFrame(cpu, 0x58).ToString("X"), cpu.Regs.S1.ToString("X")),
+                Is.EqualTo(((load + trapping).ToString("X"), (call ? Program + 0x41 : load + restart).ToString("X"), status.ToString("X"), status.ToString("X"))));
+        }
+
+        /// <summary>
         /// The programmed trap (29) already on in the status when the process starts: taken before the first instruction, which is both the trapping and the restart address.
         /// </summary>
         /// <param name="enabled">
