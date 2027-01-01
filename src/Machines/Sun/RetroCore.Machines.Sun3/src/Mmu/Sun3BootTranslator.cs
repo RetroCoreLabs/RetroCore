@@ -15,9 +15,8 @@ namespace RetroCore.Machines.Sun3.Mmu
 {
     /// <summary>
     /// Sun-3 boot-aware translator. Wraps <see cref="Sun3MMU"/> and adds the
-    /// two architecture-level dispatch rules that the Sun-3 machine memory
-    /// layer applied in the legacy <c>MachineSun3Memory.ReadMemory</c>
-    /// (lines 2101-2135 + 2354-2358):
+    /// two architecture-level dispatch rules that come before the MMU
+    /// (Sun-3 Architecture Manual, Revision 2.0, page 12, section 4.8, and chapter 4):
     /// </summary>
     /// <remarks>
     /// <para>The translator is always installed on the CPU
@@ -44,9 +43,9 @@ namespace RetroCore.Machines.Sun3.Mmu
     ///   space = OBMEM. The PROM image is reachable at every supervisor
     ///   program-space address (instruction fetch AND data via MOVES with
     ///   SFC/DFC=6), matching how silicon ROM "boot bypass" gates the
-    ///   address bus before the MMU sees it. See
-    ///   <c>Emulated.Machines/Sun/Sun3/MachineSun3Memory.cs:2116</c> -- the
-    ///   legacy gate uses only the function-code, not the access kind. The
+    ///   address bus before the MMU sees it ("forces all supervisor program fetches to the
+    ///   EPROM device", Sun-3 Architecture Manual, page 12). Only the function code counts,
+    ///   not the access kind. The
     ///   PROM's POST checksum routine at PC=0x0FEFACA6 relies on this: it
     ///   sets SFC=6 and uses <c>MOVES.B (A5)+, D1</c> to read the PROM
     ///   image as data.</description></item>
@@ -67,7 +66,7 @@ namespace RetroCore.Machines.Sun3.Mmu
         private const int FcControlSpace = 3;
         private const int FcSupervisorProgram = 6;
 
-        // Sun-3 BUSERR cause codes -- match MachineSun3Memory.cs:502-508 verbatim.
+        // Sun-3 BUSERR cause codes -- SunOS 4.1.3 sys/sun3/buserr.h.
         private const byte BUSERR_INVALID = 0x80;
         private const byte BUSERR_PROTERR = 0x40;
 
@@ -136,14 +135,10 @@ namespace RetroCore.Machines.Sun3.Mmu
             }
 
             // Rule 2: boot-mode supervisor (NOTBOOT=0) FC=6 accesses ->
-            // redirect to PROM in OBMEM. Mirrors MachineSun3Memory.cs:2116-2135
-            // ("FC=6 + Boot state: Supervisor program fetches go straight to
-            //  PROM ... pa = PROM_BASE | (VA & (PROM_SIZE-1))").
+            // redirect to PROM in OBMEM (Sun-3 Architecture Manual, page 12,
+            // section 4.8, EN.BOOT-): pa = PROM_BASE | (VA & (PROM_SIZE-1)).
             //
-            // The legacy gate at MachineSun3Memory.cs:2116 is:
-            //   if (fc == CpuFunctionCode.SupervisorProgramSpace
-            //       && (_enableReg & ENA_NOTBOOT) == 0) ...
-            // -- NO instruction/data distinction. The PROM POST relies on this:
+            // There is NO instruction/data distinction. The PROM POST relies on this:
             // the checksum routine at PC=0x0FEFACA6 sets SFC=6 and uses
             // MOVES.B (A5)+, D1 to walk the PROM image as DATA with FC=6, so
             // FC=6 DATA reads must redirect to PROM the same way FC=6

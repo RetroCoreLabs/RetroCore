@@ -35,8 +35,8 @@ namespace RetroCore.CPU.Intelx86.Instructions
     /// </para>
     /// <para>
     /// <b>8086 quirk:</b> CL is <b>NOT</b> masked to 5 bits — the shift count
-    /// is whatever CL holds (up to 255). The 80186 added the modulo-32 mask.
-    /// We follow the legacy <c>InstructionSet.Shift.cs</c> verbatim and the
+    /// is whatever CL holds (up to 255, 8086 Family User's Manual, page 2-39).
+    /// The 80186 added the modulo-32 mask. The
     /// SingleStepTests/8088 dataset enforces this behaviour.
     /// </para>
     /// <para>
@@ -46,10 +46,9 @@ namespace RetroCore.CPU.Intelx86.Instructions
     /// zero. SingleStepTests/8088 catches this.
     /// </para>
     /// <para>
-    /// <b>Legacy semantic reference:</b>
-    /// <c>Emulated.HW/Intel/CPU/IX86/Instructions/ShiftRotate.cs</c> +
-    /// <c>InstructionSet.Shift.cs</c>. Flag tables matched verbatim against
-    /// the 8086tiny reference and the SingleStepTests/8088 dataset.
+    /// <b>Flags:</b> AF is undefined after a shift, and OF after a shift by more than one
+    /// (8086 Family User's Manual, page 2-39). Where a value is set here all the same, it is
+    /// the one of the recorded runs of a real 8088 (SingleStepTests/8088).
     /// </para>
     /// </remarks>
     internal static partial class Instructions
@@ -196,9 +195,7 @@ namespace RetroCore.CPU.Intelx86.Instructions
         /// at <c>0xC0</c> (r/m8) and <c>0xC1</c> (r/m16). On 8088 silicon these
         /// opcode bytes were RET aliases (DispatchTable wires the alias only
         /// for levels below Intel80186). The immediate count is
-        /// <b>masked to 5 bits</b> per legacy <c>GetShiftCount</c> rule for
-        /// imm8 (matches Intel 80186 silicon — see
-        /// <c>Emulated.HW/Intel/CPU/IX86/InstructionSet.Shift.cs:31-35</c>).
+        /// <b>masked to 5 bits</b>, as on the Intel 80186.
         /// Sub-op dispatch (reg field 0..7) is identical to <c>0xD0..0xD3</c>.
         /// </remarks>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -226,7 +223,7 @@ namespace RetroCore.CPU.Intelx86.Instructions
         {
             DecodedModRm m = ModRm.Decode(ref cpu);
             byte imm = MemoryAccess.FetchByte(ref cpu);
-            // 80186+ immediate shifts mask to 5 bits (legacy GetShiftCount).
+            // 80186+ immediate shifts mask to 5 bits.
             uint count = (uint)(imm & 0x1F);
             DispatchShiftByte(ref cpu, in m, count);
         }
@@ -520,13 +517,10 @@ namespace RetroCore.CPU.Intelx86.Instructions
             {
                 cpu.CF = CarryOfWholeTurns(in cpu, count) && (original & 0x01) != 0;
             }
-            // RCA 2026-05-17: SHL AF = bit 3 of original for count==1 only
-            // (real-silicon behaviour per AMD D8088 trace -- Intel spec marks
-            // AF as undefined, but the bit-3->bit-4 carry on the SINGLE left
-            // shift sets AF in hardware). For count > 1 the 8088 silicon
-            // CLEARS AF -- SingleStepTests/8088 D2.4 failures (~50%) traced
-            // 2026-05-18 to AF differing between count=1 and count>1.
-            // Legacy reference: Emulated.HW/Intel/CPU/IX86/InstructionSet.Shift.cs:542.
+            // SHL AF = bit 3 of original for count==1 only. Intel gives AF as undefined
+            // (8086 Family User's Manual, page 2-39); the recorded runs of a real AMD D8088
+            // (SingleStepTests/8088) set AF from the bit-3->bit-4 carry on a SINGLE left
+            // shift, and have AF CLEAR for count > 1.
             cpu.AF = count == 1 && (original & 0x08) != 0;
             // OF = MSB-of-result XOR CF, for ALL counts.
             cpu.OF = ((r & 0x80) != 0) != cpu.CF;
@@ -549,7 +543,7 @@ namespace RetroCore.CPU.Intelx86.Instructions
             {
                 cpu.CF = false;
             }
-            // RCA 2026-05-18: see Shl8 -- AF = bit3 only for count==1.
+            // See Shl8 -- AF = bit3 only for count==1.
             cpu.AF = count == 1 && (original & 0x0008) != 0;
             cpu.OF = ((r & 0x8000) != 0) != cpu.CF;
             FlagCompute.SetSzp16(ref cpu, r);
@@ -591,11 +585,10 @@ namespace RetroCore.CPU.Intelx86.Instructions
             {
                 cpu.CF = CarryOfWholeTurns(in cpu, count) && (original & 0x80) != 0;
             }
-            // RCA 2026-05-17: SHL/SHR/SAR clear AF per 8088 silicon trace
-            // (Intel spec says undefined; SingleStepTests/8088 always shows
-            // AF=0). Legacy clears it too (ShiftRotate.cs:335 / 353).
+            // SHL/SHR/SAR: AF is undefined by Intel (8086 Family User's Manual, page 2-39);
+            // the recorded runs of a real 8088 (SingleStepTests/8088) always show AF=0.
             cpu.AF = false;
-            // OF: count=1 → MSB of original; count>1 → cleared (per legacy + 8086tiny).
+            // OF: count=1 → MSB of original; count>1 → cleared (Intel: undefined).
             if (count == 1) cpu.OF = (original & 0x80) != 0;
             else cpu.OF = false;
             FlagCompute.SetSzp8(ref cpu, r);
@@ -617,9 +610,8 @@ namespace RetroCore.CPU.Intelx86.Instructions
             {
                 cpu.CF = false;
             }
-            // RCA 2026-05-17: SHL/SHR/SAR clear AF per 8088 silicon trace
-            // (Intel spec says undefined; SingleStepTests/8088 always shows
-            // AF=0). Legacy clears it too (ShiftRotate.cs:335 / 353).
+            // SHL/SHR/SAR: AF is undefined by Intel (8086 Family User's Manual, page 2-39);
+            // the recorded runs of a real 8088 (SingleStepTests/8088) always show AF=0.
             cpu.AF = false;
             if (count == 1) cpu.OF = (original & 0x8000) != 0;
             else cpu.OF = false;
@@ -653,12 +645,11 @@ namespace RetroCore.CPU.Intelx86.Instructions
                 // SAR with count >= 8: CF = sign bit of original.
                 cpu.CF = (original & 0x80) != 0;
             }
-            // RCA 2026-05-17: SHL/SHR/SAR clear AF per 8088 silicon trace
-            // (Intel spec says undefined; SingleStepTests/8088 always shows
-            // AF=0). Legacy clears it too (ShiftRotate.cs:335 / 353).
+            // SHL/SHR/SAR: AF is undefined by Intel (8086 Family User's Manual, page 2-39);
+            // the recorded runs of a real 8088 (SingleStepTests/8088) always show AF=0.
             cpu.AF = false;
             // OF cleared on count=1 (arithmetic shift never overflows that way);
-            // also cleared on count>1 per legacy.
+            // also cleared on count>1 (Intel: undefined).
             cpu.OF = false;
             FlagCompute.SetSzp8(ref cpu, r);
             return r;
@@ -687,9 +678,8 @@ namespace RetroCore.CPU.Intelx86.Instructions
             {
                 cpu.CF = (original & 0x8000) != 0;
             }
-            // RCA 2026-05-17: SHL/SHR/SAR clear AF per 8088 silicon trace
-            // (Intel spec says undefined; SingleStepTests/8088 always shows
-            // AF=0). Legacy clears it too (ShiftRotate.cs:335 / 353).
+            // SHL/SHR/SAR: AF is undefined by Intel (8086 Family User's Manual, page 2-39);
+            // the recorded runs of a real 8088 (SingleStepTests/8088) always show AF=0.
             cpu.AF = false;
             cpu.OF = false;
             FlagCompute.SetSzp16(ref cpu, r);

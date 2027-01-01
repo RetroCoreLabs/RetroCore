@@ -16,10 +16,6 @@ namespace RetroCore.Chips.ThreeCom.Tests
     /// Functional tests for <see cref="E3C400"/> — CSR semantics, AROM/ARAM,
     /// transmit, receive (buffer arbitration + filtering + interrupts),
     /// IMemoryDevice surface and MachineBuilder integration.
-    ///
-    /// Tests <c>CSR_*</c>, <c>AROM_*</c>, <c>ARAM_*</c>, <c>Transmit_*</c>,
-    /// and <c>Receive_*</c> are direct ports of the legacy
-    /// <c>Emulated.Tests\Ethernet\E3C400Tests.cs</c> suite.
     /// </summary>
     [TestFixture]
     [Category("Ethernet")]
@@ -29,7 +25,7 @@ namespace RetroCore.Chips.ThreeCom.Tests
         static readonly byte[] BroadcastMAC = { 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF };
         static readonly byte[] OtherMAC = { 0xDE, 0xAD, 0xBE, 0xEF, 0x00, 0x01 };
 
-        // Sun-2 multibus base for the 3C400 (verbatim from legacy MachineSun2Memory.cs).
+        // Sun-2 multibus base for the 3C400.
         const uint Sun2E3C400Base = 0xE0000;
 
         static E3C400 CreateChip() => new E3C400(TestMAC);

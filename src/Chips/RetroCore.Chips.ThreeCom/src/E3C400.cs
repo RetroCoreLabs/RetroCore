@@ -95,8 +95,6 @@ namespace RetroCore.Chips.ThreeCom
     /// Not modelled: collisions (JAM never comes, so the backoff counter has no use) and packets with
     /// errors (wrong check bytes, too short, too long), because the host never delivers them. A
     /// transmission takes no time.
-    ///
-    /// Reference: TME tme-0.8/bus/multibus/3c400.c, emulator-sun-2/sim/3c400.c
     /// </remarks>
     [Chip(0,
         Name = "3C400",

@@ -37,7 +37,7 @@ namespace RetroCore.CPU.S370
         /// <summary>
         /// The other 32 bits of each general register (bits 0-31 of a 64-bit register), not seen
         /// by any System/370 instruction. Index from <see cref="GPRH0"/>. Only the instruction
-        /// extension uses them, as the reference implementation does in System/370 mode: CSST
+        /// extension uses them, as Hercules does in System/370 mode: CSST
         /// function code 1 compares and replaces all 64 bits of R3, and LLILH, LLILL and LLILF
         /// set them to zero. Zero after power-on (this struct is cleared); CPU resets keep them,
         /// as they keep the general registers. See <c>S370Handlers.ExtensionGeneral.cs</c>, CSST.

@@ -553,7 +553,7 @@ namespace RetroCore.Chips.Ibm.Video
         /// - Data Size: 3584 bytes (256 characters x 14 bytes per character)
         /// - Each byte represents one horizontal scanline with 8 pixels (bit 7 = leftmost)
         ///
-        /// HARDWARE FLOW (equivalent to MAME's MC6845_UPDATE_ROW):
+        /// HARDWARE FLOW:
         /// 1. MC6845 provides Memory Address (MA) -> points to character code in video RAM
         /// 2. MC6845 provides Raster Address (RA) -> indicates scanline (0-13) being drawn
         /// 3. Driver reads character code from video RAM at address MA
@@ -579,7 +579,6 @@ namespace RetroCore.Chips.Ibm.Video
         /// REFERENCES:
         /// - IBM PC Technical Reference Manual (1981)
         /// - Motorola MC6845 Datasheet
-        /// - MAME driver architecture (src/mame/[manufacturer]/*.cpp UPDATE_ROW callbacks)
         /// - viler-int10h/vga-text-mode-fonts repository
         /// </summary>
         public static readonly byte[] Mda8x14Font = new byte[]

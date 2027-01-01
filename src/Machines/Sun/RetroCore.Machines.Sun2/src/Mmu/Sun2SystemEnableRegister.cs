@@ -83,22 +83,21 @@ namespace RetroCore.Machines.Sun2.Mmu
     /// enables, and — the part that matters for booting — the <b>boot state</b> bit.
     /// </summary>
     /// <remarks>
-    /// <para>Decode follows the legacy emulator (<c>SunDevices.cs:55-58, 258-264</c>):
+    /// <para>Decode (Sun-2 Architecture Manual, page 4, section 4.1):
     /// inside FC=3 control space a register is selected by address bit A3 set and
-    /// <c>((address &gt;&gt; 1) &amp; 7)</c>; selector 7 is SYSENABLE, giving byte addresses
+    /// <c>((address &gt;&gt; 1) &amp; 7)</c>; selector 7 is the system enable register, giving byte addresses
     /// <c>0x0E</c> / <c>0x0F</c>.</para>
-    /// <para><b>BOOTn (bit 7)</b> is documented in the legacy source as
-    /// "Boot State. 0 = Boot, 1 = Normal" (<c>SunDevices.cs:304-307</c>). The register
-    /// powers up at zero (<c>SunDevices.cs:240</c>), so the machine starts in boot
+    /// <para><b>BOOTn (bit 7)</b>: "Boot State (0 =&gt; boot, 1 =&gt; normal)" (page 7,
+    /// section 4.5). The register is cleared at power-up, so the machine starts in boot
     /// state: while it is clear, every supervisor-program access is redirected into the
     /// boot PROM. The PROM clears boot state itself, early in POST, by writing bit 7
     /// here — after which the MMU takes over. <see cref="Sun2BootTranslator"/> reads
     /// <see cref="BootState"/> to implement that redirect.</para>
     /// <para><b>Interrupt bits.</b> Bit 6 (EN.INT) enables all interrupts, and bits 1, 2 and 3
     /// (EN.INT1-3) request an interrupt on level 1, 2 and 3 for as long as they are set: the
-    /// software interrupts. Bit names from the legacy <c>SunDevices.SystemEnableFlags</c>, the
-    /// level map from the legacy <c>MachineSun2Memory.cs</c> interrupt table ("1 System enable
-    /// EN.INT1, 2 System enable EN.INT2, 3 Ethernet or System enable EN.INT3"). The request is a
+    /// software interrupts. Bit names: Sun-2 Architecture Manual, page 7, section 4.5; the
+    /// level map: pages 22 and 24 ("1 System enable register EN.INT1, 2 System enable register
+    /// EN.INT2, 3 Ethernet or system enable register EN.INT3"). The request is a
     /// level, not a pulse: the kernel sets the bit to ask for the interrupt and its handler clears
     /// it again. Measured on SunOS 4.0.3: after mounting root the kernel sets EN.INT1 (0x00F1 to
     /// 0x00F3), and while nothing turned that bit into an interrupt it stayed set for good, the
@@ -113,14 +112,14 @@ namespace RetroCore.Machines.Sun2.Mmu
     [ChipRegisterMap(typeof(Sun2SystemEnableWideRegister), RegisterWidthBytes = 2, ByteOrder = RegisterByteOrder.BigEndian)]
     public sealed class Sun2SystemEnableRegister : ChipBase, IMemoryDevice
     {
-        // FC=3 byte addresses for SYSENABLE (legacy: (addr>>1)&7 == 7).
+        // FC=3 byte addresses for SYSENABLE (A3-A1 = 111).
         private const uint AddrHi = 0x0E;
         private const uint AddrLo = 0x0F;
 
-        /// <summary>Boot state. 0 = boot (PROM redirected), 1 = normal. Legacy <c>SunDevices.cs:304-307</c>.</summary>
+        /// <summary>Boot state. 0 = boot (PROM redirected), 1 = normal.</summary>
         public const byte FlagNotBoot = 1 << 7;
 
-        /// <summary>EN.INT: enable all interrupts. Legacy <c>SunDevices.SystemEnableFlags.EN_INT</c>.</summary>
+        /// <summary>EN.INT: enable all interrupts.</summary>
         public const byte FlagEnableInterrupts = 1 << 6;
 
         /// <summary>EN.INT1: software interrupt request on level 1.</summary>

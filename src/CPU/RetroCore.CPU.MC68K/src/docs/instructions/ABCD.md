@@ -45,7 +45,7 @@ No other EA modes are permitted.
 
 ## Known Limitations
 
-All known MC68000 emulators (Moira, MAME/Musashi, BlastEm, Flamewing) produce incorrect carry counts for **invalid BCD inputs** (nibble values $A-$F). For ABCD with X=0, real hardware reports $5AFC (23,292) carries across all 256x256 inputs, but all emulators produce $5C0A (23,562) — a difference of 270 (135 input pairs x2 for register+memory). Valid BCD inputs ($0-$9) are correct: all 8,065 SingleStep test vectors pass 100%. See `KNOWN-ISSUES.md` in the package root for details.
+For **invalid BCD inputs** (nibble values $A-$F) the carry is not always the one of the chip. This emulator corrects each digit with the rule for valid BCD. For ABCD with X=0 the MCL68 test suite has $5AFC (23,292) carries of the real chip across all 256x256 inputs; this emulator gives $5C0A (23,562), a difference of 270 (135 input pairs x2 for register+memory). The M68000 Family Programmer's Reference Manual (page 4-2) gives no rule for such digits, and no other document that does was found. Valid BCD inputs ($0-$9) are correct: all 8,065 SingleStep test vectors pass. See `KNOWN-ISSUES.md` in the package root for details.
 
 ## CPU Differences
 

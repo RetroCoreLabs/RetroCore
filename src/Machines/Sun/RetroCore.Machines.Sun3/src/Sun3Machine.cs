@@ -48,9 +48,8 @@ namespace RetroCore.Machines.Sun3
     /// <para>The CPU runs with <see cref="Sun3BootTranslator"/> permanently
     /// installed on <c>cpu.State.Translator</c>. That translator wraps
     /// <see cref="Sun3MMU"/> + <see cref="Sun3EnableRegister"/> and implements
-    /// the architectural FC=3 / boot-mode FC=6 dispatch documented in
-    /// <c>Emulated.Machines/Sun/Sun3/MachineSun3Memory.cs</c> lines 2101-2135
-    /// and 2354-2358. Concretely:</para>
+    /// the architectural FC=3 / boot-mode FC=6 dispatch of the Sun-3 Architecture
+    /// Manual (Revision 2.0), chapter 4 and page 12, section 4.8. Concretely:</para>
     /// <list type="bullet">
     ///   <item><description>FC=3 accesses route to a dedicated control-space
     ///   bucket (<see cref="Sun3BootTranslator.ControlSpace"/>) where the five
@@ -69,16 +68,7 @@ namespace RetroCore.Machines.Sun3
     /// <see cref="Sun3EnableRegister.OnNotBootChanged"/> still fires (for
     /// host-level diagnostics) but the dispatch behaviour change happens
     /// inside <see cref="Sun3BootTranslator.Translate"/> by consulting the
-    /// live NOTBOOT bit. This is "Option (a)" from the briefing: matches the
-    /// legacy <c>MachineSun3Memory.ReadMemory</c> dispatch shape exactly.</para>
-    ///
-    /// <para>Legacy preservation notes: every comment and constant lifted
-    /// from <c>Emulated.Machines/Sun/Sun3/MachineSun3.cs</c> +
-    /// <c>MachineSun3Memory.cs</c> is preserved verbatim where applicable.
-    /// The legacy bug around the v3.0.1 PROM stalling at 0xFFFFE0BA when the
-    /// SCSI bus has no drive (see <c>MachineSun3Memory.cs</c> line ~397) is
-    /// noted in the legacy preservation block at the end of this file for
-    /// the future SCSI-wiring commit.</para>
+    /// live NOTBOOT bit.</para>
     /// </remarks>
     [MachineHelp("Sun", "Sun3")]
     [Machine(
@@ -1026,24 +1016,16 @@ namespace RetroCore.Machines.Sun3
                     // path clears RxCharAvail + the RR3 Rx-IP bit together) --
                     // identical to how the keyboard SCC already self-clears.
                     //
-                    // History / why this is empty: earlier code called
-                    // _sccConsole.InterruptAck(0) here, ported "verbatim" from
-                    // legacy MachineSun3Memory.InterruptAck:2087. InterruptAck
+                    // There is no InterruptAck call here on purpose. It
                     // de-asserts /INT and then immediately re-runs CheckIrq,
                     // which RE-ASSERTS while the FIFO still holds unread bytes --
-                    // a de-assert/re-assert churn that never drains the FIFO.
-                    // The legacy never exercised this (no path injected ttya RX),
-                    // so the bug was latent. The CLI `console.show ttya` + typed
-                    // input feature pushes host bytes into ttya's RX FIFO with
-                    // Rx-IE enabled and nobody draining them, which turned the
-                    // churn into a ~1.5M-deep IPL-6 interrupt storm that pinned
-                    // the 68020 and starved the keyboard (it shares IPL 6 via the
-                    // OR-combine in Sun3InterruptRegister). Confirmed by a
-                    // Z8530/MAME maintainer against z80scc.cpp: on a non-daisy-
-                    // chain (autovector) host the data_read FIFO-empty transition
-                    // is the sole Rx-interrupt retirement path, and
-                    // Reset-Highest-IUS is a no-op without a prior INTACK. See
-                    // src/docs/z8530-iack-question-for-mame.md.
+                    // a de-assert/re-assert churn that never drains the FIFO,
+                    // an interrupt storm on level 6 that stops
+                    // the 68020 and the keyboard (it shares IPL 6 via the
+                    // OR-combine in Sun3InterruptRegister).
+                    // The Zilog SCC data sheet (PS011708, page 19) says that an
+                    // Interrupt-Under-Service bit is set during an interrupt acknowledge
+                    // cycle. Without that cycle there is none to reset.
                     break;
 
                 // IPL 2 (SCSI), IPL 5 (clock at IPL 5), IPL 7 (NMI from clock
@@ -1226,9 +1208,7 @@ namespace RetroCore.Machines.Sun3
         /// </returns>
         public string? GetScsiTargetDeviceType(int unit) => _scsiSlot.TargetDeviceType(unit);
 
-        // ── C2h.1: DMA bridge (SCSI + LANCE) -- verbatim port of legacy
-        //   MachineSun3Memory.ScsiDmaRead/Write (lines 734-800)
-        //   MachineSun3Memory.LanceDmaRead/Write + LanceDvmaTranslate (lines 808-857) ──
+        // ── DMA bridge (SCSI + LANCE) ──
 
         /// <summary>
         /// SCSI DMA byte read. The Sun3SIBoard supplies a 24-bit DVMA
@@ -1304,12 +1284,11 @@ namespace RetroCore.Machines.Sun3
         /// <summary>
         /// LANCE DMA word read. The Am7990 supplies a 24-bit LANCE address;
         /// it is mapped through the MMU at VA <c>0x0F000000 | addr</c> with
-        /// FC=5; on fault the legacy code falls back to direct PA equal to
-        /// the 24-bit chip address. Returns a 16-bit big-endian word
-        /// (MSB at the lower physical address) per the SunOS / TME LANCE
-        /// memory model. Verbatim port of legacy
-        /// <c>MachineSun3Memory.LanceDmaRead</c> at
-        /// <c>MachineSun3Memory.cs:808-814</c>.
+        /// FC=5 (Sun-3 Architecture Manual, Revision 2.0, page 31, section 5.13: the top 16 MB of
+        /// the current context, supervisor data). Returns a 16-bit big-endian word
+        /// (MSB at the lower physical address). On a fault
+        /// <see cref="LanceDvmaTranslate"/> uses the
+        /// 24-bit chip address as the physical address; the real machine does not.
         /// </summary>
         /// <param name="lanceAddr">24-bit address supplied by the Am7990 ring-descriptor walker.</param>
         /// <returns>Big-endian 16-bit word read from RAM (OBMEM) at the resolved PA, or <c>0</c> when PA is out of range.</returns>
@@ -1326,9 +1305,6 @@ namespace RetroCore.Machines.Sun3
         /// <summary>
         /// LANCE DMA word write. Symmetric to <see cref="LanceDmaRead"/>;
         /// stores the 16-bit value in big-endian order (MSB at lower PA).
-        /// Verbatim port of legacy
-        /// <c>MachineSun3Memory.LanceDmaWrite</c> at
-        /// <c>MachineSun3Memory.cs:821-828</c>.
         /// </summary>
         /// <param name="lanceAddr">24-bit address supplied by the Am7990 ring-descriptor walker.</param>
         /// <param name="value">16-bit word to deposit (big-endian on the bus).</param>
@@ -1345,10 +1321,9 @@ namespace RetroCore.Machines.Sun3
         /// Translate a 24-bit LANCE DMA address to a physical RAM address.
         /// Builds VA 0x0F000000 OR (lanceAddr AND 0xFFFFFF), runs the
         /// MMU walk with FC=5; on success returns the resolved PA, on
-        /// fault falls back to the 24-bit chip address as the direct PA --
-        /// matches legacy <c>LanceDvmaTranslate</c> at
-        /// <c>MachineSun3Memory.cs:837-857</c>. Diagnostic logging from
-        /// legacy is omitted to keep the hot path silent for the perf gate.
+        /// fault falls back to the 24-bit chip address as the direct PA.
+        /// THE REAL MACHINE DOES NOT: the cycle does not complete and the 7990
+        /// posts a timeout error (Sun-3 Architecture Manual, Revision 2.0, page 31, section 5.13).
         /// </summary>
         /// <param name="lanceAddr">24-bit address supplied by the LANCE.</param>
         /// <param name="isRead">True for a read translation; false for a write.</param>
@@ -1363,8 +1338,8 @@ namespace RetroCore.Machines.Sun3
             {
                 return pa;
             }
-            // Fallback: direct physical address (24-bit) -- matches legacy
-            // MachineSun3Memory.cs:852.
+            // Fallback: direct physical address (24-bit). Not what the real
+            // machine does, see above.
             return lanceAddr & 0x00FFFFFFu;
         }
 

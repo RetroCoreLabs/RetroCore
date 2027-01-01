@@ -74,8 +74,8 @@ namespace RetroCore.Chips.Mostek
         [Description("No control bits set")]
         None = 0,
 
-        /// <summary>Bit 5 — manufacturing-mode SIGN bit. Not used in emulation.</summary>
-        [Description("SIGN — not used by SunOS / TME; manufacturing calibration sign bit")]
+        /// <summary>Bit 5 — sign of the clock calibration (bits 4-0). Not used in emulation.</summary>
+        [Description("SIGN — sign of the clock calibration: 1 = positive, 0 = negative; not emulated")]
         Sign = 0x20,
 
         /// <summary>Bit 6 — set to freeze the clock snapshot so all 7 time bytes can be read atomically.</summary>

@@ -437,28 +437,28 @@ namespace RetroCore.Chips.Amd
         /// </summary>
         public DmaHoldEndCallback? DmaHoldEnd { get; set; }
 
-        // Legacy delegates - for PLANC integration
+        // Single-byte callbacks for the PLANC integration
 
         /// <summary>
-        /// Legacy single-byte read callback — preserved from the PLANC
+        /// Single-byte read callback, from the PLANC
         /// integration path. Not used by the chip itself but kept for
         /// upstream wiring compatibility.
         /// </summary>
         public delegate byte ReadMemoryDelegate(uint address);
 
         /// <summary>
-        /// Legacy single-byte write callback — see <see cref="ReadMemoryDelegate"/>.
+        /// Single-byte write callback — see <see cref="ReadMemoryDelegate"/>.
         /// </summary>
         public delegate void WriteMemoryDelegate(uint address, byte value);
 
         /// <summary>
-        /// Legacy byte-read callback. Not used internally; preserved for the
+        /// Byte-read callback. Not used internally; kept for the
         /// ND Ethernet II / PLANC bridge.
         /// </summary>
         public ReadMemoryDelegate? ReadMemory;
 
         /// <summary>
-        /// Legacy byte-write callback. See <see cref="ReadMemory"/>.
+        /// Byte-write callback. See <see cref="ReadMemory"/>.
         /// </summary>
         public WriteMemoryDelegate? WriteMemory;
 
@@ -472,7 +472,7 @@ namespace RetroCore.Chips.Amd
         /// </param>
         /// <param name="length">
         /// Mapped window length in bytes. Defaults to <c>4</c> — only RDP +
-        /// RAP are decoded; larger values are accepted to preserve the legacy
+        /// RAP are decoded; larger values are accepted for the
         /// EF00xx / EF01xx mirroring on the ND controller.
         /// </param>
         /// <param name="name">
@@ -670,7 +670,7 @@ namespace RetroCore.Chips.Amd
         /// </summary>
         /// <param name="address">
         /// Bus address — converted to a chip-local offset by the
-        /// <see cref="IMemoryDevice"/> entry point. The legacy EF01xx / EF00xx
+        /// <see cref="IMemoryDevice"/> entry point. The EF01xx / EF00xx
         /// mirroring is preserved (any offset above 0x100 is folded down).
         /// </param>
         /// <returns>The selected byte of the addressed 16-bit register.</returns>
@@ -1073,8 +1073,8 @@ namespace RetroCore.Chips.Amd
                 transmitterEnabled = true;
             }
 
-            // Initial TX scan after start (per TME: sets CALLOUT_TRANSMIT_SCAN on start); the
-            // 1.6 ms poll runs from here.
+            // After the start the chip looks at the first transmit ring entry, and then again every
+            // 1.6 ms (Am7990 LANCE Technical Manual, page 1-15, "Ring access by the LANCE").
             _txPollPending = true;
             _txPollCountdown = TxPollIntervalTicks;
 
@@ -1286,7 +1286,9 @@ namespace RetroCore.Chips.Amd
                     return;
                 }
 
-                // Copy to loopback buffer (no size restriction per MAME/TME reference)
+                // Copy to the loopback buffer. This code has no limit on the length. The chip has one: a
+                // loopback packet is 8 to 32 bytes, without the CRC (Am7990 LANCE Technical Manual,
+                // pages 1-12 and 1-24, MODE bit 2).
                 MakeRoom(ref loopbackBuffer, length);
                 Array.Copy(packetBuffer, 0, loopbackBuffer, 0, length);
                 loopbackLength = length;
@@ -1486,9 +1488,11 @@ namespace RetroCore.Chips.Amd
                 return -1;
             }
 
-            // CRC verification disabled — emulated network backends typically don't include
-            // valid Ethernet FCS. TME also does not verify CRC on receive. Packets are
-            // accepted as-is; CRC errors would be flagged but the frame is still delivered.
+            // The CRC of a received packet is NOT checked here, so the CRC bit of RMD1 is never set.
+            // A packet from the host's network comes without an FCS and EnqueueReceivedPacket appends a
+            // right one, so nothing can be wrong in it. In loopback with DTCR = 1 the chip does check the
+            // CRC that the program appended, and sets CRC in RMD1 when it is wrong (Am7990 LANCE
+            // Technical Manual, page 1-24, MODE bit 3, and page 1-26, RMD1 bit 11); this code does not.
 
             // Flag end of packet
             if (offset == length)
@@ -1546,7 +1550,6 @@ namespace RetroCore.Chips.Amd
             // in loopback, and EnqueueReceivedPacket appends it to a host frame, which arrives
             // without one. The SS1+ PROM's internal loopback test (ROM Rev. 1.3) sends 32 bytes
             // with the FCS appended and requires MCNT == 36 ("Wrong packet length; expected 36").
-            // Until 2026-10-29 this added 4 again, so a loopback frame read 40 here.
             if ((rxMd[1] & (ushort)RMD1Flags.ERR) == 0)
                 DmaWriteWord(ringAddr | 6, (ushort)(result & (ushort)RMD3Flags.MCNT));
             else
@@ -1581,25 +1584,15 @@ namespace RetroCore.Chips.Amd
                     buffer[3] == 0xFF && buffer[4] == 0xFF && buffer[5] == 0xFF)
                     return true;
 
-                // Multicast: standard Ethernet FCS CRC-32 of the 6-byte
-                // destination, top 6 bits index into the 64-bit LADRF.
+                // Multicast: the CRC-32 of the 6-byte destination address; the top 6 bits of it
+                // choose one of the 64 bits of LADRF (Am7990 LANCE Technical Manual, page 1-24).
                 //
-                // VERIFIED vs the actual consumer (2026-05-27): the SunOS/Sun-3
-                // `le` driver is NetBSD `sys/dev/ic/lance.c:lance_setladrf`,
-                // which does:
-                //     crc = ether_crc32_le(addr, 6);   // == our Crc32 (poly 0xEDB88320)
-                //     crc >>= 26;                       // index 0..63
-                //     af[crc >> 4] |= 1 << (crc & 0xf); // SETS linear bit (crc>>26)
-                // and our init-block parse assembles `logicalAddressFilter` so
-                // that af[0]→bits0-15 … af[3]→bits48-63 (same as the driver).
-                // So checking bit (crc>>26) here matches the bit the driver set.
-                //
-                // NOTE: MAME's am79c90.cpp:857 checks `BIT(filter, 63-(crc>>26))`
-                // with an IDENTICAL filter assembly — i.e. MAME DIVERGES from the
-                // BSD/SunOS driver here. We deliberately follow the real driver,
-                // not MAME, so Sun-3 multicast reception works. Do NOT "fix" this
-                // to match MAME without re-checking against a SunOS multi-user
-                // multicast runtime test.
+                // The manual does not say in words how the 64 bits are counted. The drivers do:
+                // SunOS 4.1.3 sys/sunif/if_le.c and NetBSD sys/dev/ic/lance.c (lance_setladrf) both do
+                //     crc = CRC with polynomial 0xEDB88320, shifted right by 26;   // 0..63
+                //     af[crc >> 4] |= 1 << (crc & 0xf);                            // sets bit number crc
+                // The init block is read here with af[0] in bits 0-15 up to af[3] in bits 48-63, so
+                // bit (crc >> 26) is the bit the driver set. Do not turn the order round.
                 uint crc = EthernetFcs.Compute(new ReadOnlySpan<byte>(buffer, 0, 6));
                 int filterBit = (int)(crc >> 26); // bits 31:26 → 0-63
                 if (((logicalAddressFilter >> filterBit) & 1) != 0)
@@ -2094,58 +2087,36 @@ namespace RetroCore.Chips.Amd
 }
 
 // =============================================================================
-// Known limitations / legacy preservation notes
+// Notes
 // =============================================================================
 //
-// The following items were observed during the port from Emulated.HW. All are
-// preserved verbatim — none are fixed here.
+// 1. Read() and Write() take the full bus address: they subtract _startAddress
+//    themselves, fold EF00xx / EF01xx together and make a 16-bit register of the
+//    odd and the even byte. IMemoryDevice.ReadByte / WriteByte therefore pass the
+//    address on as it is and do NOT subtract the base address first.
 //
-// 1. IDebugChip and the [Register] / [BitField] attributes from the legacy
-//    Emulated.HW.Common.Chips namespace are NOT ported. The new NuGet stack
-//    uses a different debugger reflection surface; the original CSR0 /
-//    CSR3 BitField metadata is therefore lost. The chip itself behaves
-//    identically — only the debug-UI introspection metadata is absent.
+// 2. The LANCERegisters / CSR enums are internal. Tests write the register
+//    numbers as figures.
 //
-// 2. Read() and Write() pass the full bus address straight through to the
-//    legacy decode logic (which subtracts _startAddress, applies EF00xx /
-//    EF01xx mirroring and folds odd / even into a 16-bit register). The
-//    IMemoryDevice.ReadByte / WriteByte facade does NOT subtract the base
-//    address first — it forwards verbatim — because the legacy Read() /
-//    Write() already do that subtraction internally. Changing this would
-//    break the legacy semantics.
+// 3. Reset() is called from the constructor AND from a write of STOP.
 //
-// 3. The chip exposes the LANCERegisters / CSR enums as INTERNAL. Tests
-//    encode register values numerically. This matches the legacy emulator,
-//    where the same enums were file-private.
-//
-// 4. Reset() is called from the constructor AND from STOP writes. The Stop
-//    path is the legacy "device reset" code in WriteCSR0 — preserved as is.
-//
-// 5. CSR1 / CSR2 / CSR3 are only writable while CSR0.STOP is set. Writing
+// 4. CSR1 / CSR2 / CSR3 can only be written while CSR0.STOP is set. Writing
 //    them otherwise is silently dropped. Datasheet behaviour, but easy to
 //    miss when stepping through guest code.
 //
-// 6. Tick() merged the legacy Clock() RX-drain and TX-poll into the
-//    scheduler-driven entry point. The chip no longer takes an
-//    InterruptInfo parameter — the LANCE never inspected it in the legacy
-//    code, so dropping it is behaviour-neutral.
+// 5. Tick() does the receive work and the transmit poll.
 //
-// 7. CRC verification on RX is intentionally disabled (see comment in
-//    ReceivePacket). pcap / TAP backends typically deliver frames with the
-//    FCS already stripped or replaced; the legacy code accepts whatever
-//    arrives.
+// 6. The CRC of a received packet is not checked (see the comment in
+//    ReceivePacket).
 //
-// 8. Babble is set for more than 1518 bytes with the appended FCS counted
-//    (data sheet 17881B, CSR0 bit 14). Until 2026-12-28 the FCS was not
-//    counted.
+// 7. Babble is set for more than 1518 bytes with the appended FCS counted
+//    (data sheet 17881B, CSR0 bit 14).
 //
-// 9. The internal RX queue is a 128-entry power-of-two ring. A frame is taken
+// 8. The internal RX queue is a 128-entry power-of-two ring. A frame is taken
 //    from it when the cable is free (10 megabits per second). If the host
 //    network feeds packets faster than that for long, additional packets
-//    are dropped with a debug log message. The legacy code did not have a
-//    flow-control hook for this.
+//    are dropped with a debug log message.
 //
-// 10. _txPollPending only auto-clears when TXON is set and DmaIn/DmaOut are
-//     wired. A start-without-DMA sequence will keep the flag stuck.
-//     Preserved verbatim — Sun-3 / ND wiring always supplies the callbacks
-//     before STRT.
+// 9. _txPollPending only clears itself when TXON is set and DmaIn/DmaOut are
+//    wired. A start without DMA callbacks keeps the flag set. The Sun-3 and ND
+//    machines always give the callbacks before STRT.

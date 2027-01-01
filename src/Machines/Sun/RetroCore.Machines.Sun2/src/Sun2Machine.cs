@@ -163,29 +163,16 @@ namespace RetroCore.Machines.Sun2
 
         // ── OBIO device addresses ─────────────────────────────────────────
         //
-        // These are the LOW aliases, not the legacy's 0x7F_xxxx values, and that difference was
-        // settled by observation rather than argument. The legacy
-        // (MachineSun2Memory.cs:508-515) places SCC2 at 0x7F_2000 and the RTC at 0x7F_2800, but
-        // it also places the PROM at 0x7F_0000-0x7F_7FFF, so those three windows overlap — the
-        // legacy's own numbers cannot all be right, and the Sun-2 there was never seen to boot.
+        // These are the addresses of the Sun-2 Architecture Manual, page 21 (machine type 1, on-board
+        // I/O): serial port 0x2000, timer 0x2800, real-time clock 0x3800.
         //
-        // What the firmware actually does: with a recording handler on unmapped OBIO accesses
+        // The firmware agrees: with a recording handler on unmapped OBIO accesses
         // (Sun2StallDisasmDiagTests.ReportUnclaimedObioAddresses), the boot PROM writes to OBIO
-        // 0x002000/0x002004 and 0x002800-0x002803, and touches 0x7F_2xxx not once. Moving the
-        // chips here takes the unclaimed-write count from six addresses to zero.
-        // The offsets come from the legacy's own OBIO decode (MachineSun2Memory.cs:1274-1284),
-        // which is the path that runs once the MMU is live:
+        // 0x002000/0x002004 and 0x002800-0x002803, and touches 0x7F_2xxx not once.
         //
         //     0x2000: Serial Port   -> SCC2
         //     0x2800: STC (System Timers)
         //     0x3800: RTC
-        //
-        // Note the TIMER and the RTC are the other way round from the addresses the legacy's own
-        // CONSTRUCTORS use (RTC 0x7F_2800, STC 0x7F_3800, lines 512-515). The two disagree, and
-        // the decode is the one that wins on hardware — the constructor addresses only ever
-        // matched through the `IsMappedAddress` checks that run first on the boot-mode surface.
-        // Wiring them the constructor's way is why the PROM's 28 writes to OBIO 0x2800 landed on
-        // the RTC and the timer was never armed.
         private const uint Scc2BaseAddress = 0x00_2000;
         private const uint Scc2EndAddress = 0x00_200F;
         private const uint StcBaseAddress = 0x00_2800;
@@ -220,12 +207,13 @@ namespace RetroCore.Machines.Sun2
         private const string EthernetFitted = "3com";
         private const string EthernetNone = "none";
 
-        // ── Sun-2 IRQ levels lifted verbatim from legacy
-        // MachineSun2Memory.cs:1664-1700 (IRQ_LEVEL enum):
-        //   IRQ_SCC          = 6  (Z8530 keyboard/mouse + serial console + bwtwo VSYNC)
-        //   IRQ_9513_TIMER1  = 7  (AM9513 timer 1)
-        //   IRQ_9513_TIMER2  = 5  (AM9513 timer 2)
-        //   IRQ_SC           = 2  (Sun-2 Multibus SCSI board, sc0)
+        // Sun-2 IRQ levels (Sun-2 Architecture Manual, page 16 and, for the Multibus machine, page 22):
+        //   IrqLevelTimer1 = 7  (AM9513 timer 1)
+        //   IrqLevelScc    = 6  (Z8530 keyboard/mouse + serial console)
+        //   IrqLevelTimer2 = 5  (AM9513 timer 2; the manual has timers 2 to 5 on this level)
+        //   IrqLevelScsi   = 2  (Sun-2 Multibus SCSI board, sc0; NetBSD sun2 GENERIC: ipl 2)
+        // The bwtwo VSYNC is put on level 6 here. THE MANUAL HAS IT ON LEVEL 4 ("4 VIDEO",
+        // pages 22 and 24).
         private const int IrqLevelTimer1 = 7;
         private const int IrqLevelScc = 6;
         private const int IrqLevelTimer2 = 5;
@@ -784,7 +772,7 @@ namespace RetroCore.Machines.Sun2
             RegisterDeviceByFrequency(_stc, StcF1Hz, "Am9513 STC (system timer, F1 4.9152 MHz)");
 
             // ── IRQ aggregation ─────────────────────────────────────────────
-            // Per legacy MachineSun2Memory.cs:1664-1700, Sun-2 IRQ levels:
+            // Sun-2 IRQ levels (see the constants IrqLevel...):
             //   IPL 6 — Z8530 SCCs (keyboard/mouse + serial) + bwtwo VSYNC
             //   IPL 2 — Sun-2 Multibus SCSI board (sc0)
             // The SCC chips and bwtwo all share IPL 6 — OR their pending
@@ -1595,10 +1583,9 @@ namespace RetroCore.Machines.Sun2
         /// <param name="state">True while the timer is asserting.</param>
         /// <param name="timerId">Which counter fired; only 1 and 2 are wired on a Sun-2.</param>
         /// <remarks>
-        /// Timer 1 is IPL 7, timer 2 is IPL 5, per the legacy
-        /// <c>MachineSun2Memory._stc_OnInterruptTimer</c> (line 638). Counters 3 to 5 exist on
-        /// the chip but the Sun-2 does not route them anywhere, so they are ignored rather than
-        /// logged as errors — the PROM does program them.
+        /// Timer 1 is IPL 7, timer 2 is IPL 5 (Sun-2 Architecture Manual, page 16, section 6.8).
+        /// The manual has timers 3 to 5 on level 5 as well; they
+        /// are ignored here — the PROM does program them.
         /// </remarks>
         private void OnStcInterrupt(bool state, byte timerId)
         {
@@ -1895,8 +1882,8 @@ namespace RetroCore.Machines.Sun2
         /// <summary>
         /// Recompute the highest pending interrupt level from all aggregated
         /// chip IRQ sources and write it into the CPU's
-        /// <see cref="MC68KCpu.PendingInterruptLevel"/>. Sun-2 IRQ map (legacy
-        /// <c>MachineSun2Memory.cs:1664-1700</c>):
+        /// <see cref="MC68KCpu.PendingInterruptLevel"/>. Sun-2 IRQ map (Sun-2 Architecture Manual,
+        /// page 22; the VSYNC of the bwtwo is on level 4 there, not 6):
         /// IPL 6 = SCC kbd/mouse + SCC serial + bwtwo VSYNC; IPL 3 = 3Com Ethernet board;
         /// IPL 2 = Sun-2 SCSI board.
         /// IPL 1-3 also come from the software interrupt bits of the system-enable register, and
@@ -1907,9 +1894,7 @@ namespace RetroCore.Machines.Sun2
             // A level-7 request is taken once per rising edge; see OnCpuInterruptAcknowledged.
             if (!_timer1Irq) _level7Taken = false;
 
-            // EN.INT gates every interrupt source, as in the legacy machine, which disabled the
-            // CPU's interrupt input until a SYSENABLE write set EN.INT
-            // (MachineSun2Memory.WriteMemory, CpuEnableInterrupts).
+            // EN.INT gates every interrupt source (Sun-2 Architecture Manual, page 7, section 4.5).
             if (!_sysEnable.InterruptsEnabled)
             {
                 _cpu.PendingInterruptLevel = 0;
