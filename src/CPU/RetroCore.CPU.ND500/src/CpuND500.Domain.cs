@@ -394,6 +394,67 @@ namespace RetroCore.CPU.ND500
 
         /// <summary>Read a domain's Own Trap Enable (OTE2:OTE1) from the DIT</summary>
         /// <summary>
+        /// The first word of the own trap enables as the program reads and loads it with OTE1 =:, OTE1 :=, SETE and CLTE.
+        /// </summary>
+        /// <remarks>
+        /// In the machine the own enables are a word of the process that trap entry does not touch. ENTT only sets the mark "inside a trap
+        /// handler", and the trap test leaves the own bits out while that mark is on: ND-05.009.4 6.2, "The Own Trap Enable register (OTE)
+        /// is therefore cleared, forcing propagation to the mother domain". This processor takes the bits out of the register at trap entry
+        /// and keeps them in <see cref="ProcessControlBlock.SavedOTE1"/>, from where RETT loads them back. So while the handler runs, the
+        /// kept word is what the program reads and loads:
+        ///  - OTE1 =: reads the word of the process with no test of the mark (ND-500 microprogram 10611, 000500B, 012461B, 012465B and 012466B).
+        ///  - OTE1 := writes that word (012506B and 012516B), and the value is still there after RETT, which only takes the mark off (011756B and 011757B).
+        ///  - Norsk Data's test program N500-VERIFY, module ERBE-ENTT, loads one enable bit, causes the trap, stores OTE1 in the handler
+        ///    (program 228C) and compares it with the bit it loaded (block word 30, compared by the loop at 236C).
+        /// </remarks>
+        internal uint OwnTrapEnables1
+        {
+            get
+            {
+                ProcessControlBlock pcb = GetPCB((byte)regs.CAD);
+                return pcb.InsideTrapHandler ? pcb.SavedOTE1 : regs.OTE1;
+            }
+
+            set
+            {
+                ProcessControlBlock pcb = GetPCB((byte)regs.CAD);
+                if (pcb.InsideTrapHandler)
+                {
+                    pcb.SavedOTE1 = value;
+                }
+                else
+                {
+                    regs.OTE1 = value;
+                }
+            }
+        }
+
+        /// <summary>
+        /// The second word of the own trap enables as the program reads and loads it; see <see cref="OwnTrapEnables1"/>.
+        /// </summary>
+        internal uint OwnTrapEnables2
+        {
+            get
+            {
+                ProcessControlBlock pcb = GetPCB((byte)regs.CAD);
+                return pcb.InsideTrapHandler ? pcb.SavedOTE2 : regs.OTE2;
+            }
+
+            set
+            {
+                ProcessControlBlock pcb = GetPCB((byte)regs.CAD);
+                if (pcb.InsideTrapHandler)
+                {
+                    pcb.SavedOTE2 = value;
+                }
+                else
+                {
+                    regs.OTE2 = value;
+                }
+            }
+        }
+
+        /// <summary>
         /// Writes the running domain's own trap enable register (OTE1, OTE2) into its domain
         /// information table. Called by the process bridge at every stop of a process.
         /// </summary>

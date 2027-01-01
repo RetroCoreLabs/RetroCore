@@ -66,14 +66,14 @@ namespace RetroCore.CPU.ND500
             // (ND-500 012507B, ND-5000 012137B); the manual is followed. NOOP leaves the data status bits "Unaffected" (15.10), so the
             // bits that were reset before the instruction ran are put back.
             cpu.TakeTrapEnableMaskFromDIT();
-            uint changed = value ^ regs.OTE2;
+            uint changed = value ^ cpu.OwnTrapEnables2;
             if ((changed & ~regs.TEMM2) != 0)
             {
                 cpu.RestoreReplacedStatus();
                 cpu.TrapIllegalOperandValue(regs.PC, "OTE2:= changes a bit TEMM2 does not allow");
                 return;
             }
-            regs.OTE2 = value;
+            cpu.OwnTrapEnables2 = value;
 
             // Update status flags based on new OTE2 value
             // The word 012527B stores the status of a value that is only moved (ST,SAVA): C and O are off.

@@ -18,7 +18,7 @@ namespace RetroCore.CPU.ND500
         {
             var fi = regs.fetchedInstruction;
 
-            ulong value = regs.OTE1;
+            ulong value = cpu.OwnTrapEnables1;   // the kept word while a trap handler runs
             WriteOperandValue(fi.Operands[0], value, DataType.W, 4);
             SetStatusZS(value, DataType.W);
         }

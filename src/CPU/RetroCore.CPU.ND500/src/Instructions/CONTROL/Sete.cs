@@ -70,7 +70,7 @@ namespace RetroCore.CPU.ND500
             cpu.TakeTrapEnableMaskFromDIT();
             uint temmHalf = bitNumber < 32 ? regs.TEMM1 : regs.TEMM2;
             uint bit = 1U << (int)(bitNumber & 31);
-            bool isSet = ((bitNumber < 32 ? regs.OTE1 : regs.OTE2) & bit) != 0;
+            bool isSet = ((bitNumber < 32 ? cpu.OwnTrapEnables1 : cpu.OwnTrapEnables2) & bit) != 0;
             if (!isSet && (temmHalf & bit) == 0)
             {
                 cpu.TrapIllegalOperandValue(regs.PC, $"SETE bit {bitNumber} not modifiable (TEMM)");
@@ -80,11 +80,11 @@ namespace RetroCore.CPU.ND500
             // Set bit in Own Trap Enable register (OTE1 for bits 0-31, OTE2 for bits 32-63)
             if (bitNumber < 32)
             {
-                regs.OTE1 |= (1U << (int)bitNumber);
+                cpu.OwnTrapEnables1 |= (1U << (int)bitNumber);
             }
             else
             {
-                regs.OTE2 |= (1U << (int)(bitNumber - 32));
+                cpu.OwnTrapEnables2 |= (1U << (int)(bitNumber - 32));
             }
 
             // DEBUG: Logger.Log($"ND-500: SETE enabled trap bit {bitNumber} (OTE=0x{regs.OTE2:X8}{regs.OTE1:X8}) at PC={regs.PC:X8}", Logger.LogLevel.Machine);
