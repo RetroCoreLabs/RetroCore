@@ -14,7 +14,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
     /// Traps of a process that the ND-100 starts, with paging of the data on: which number the ND-100 gets, or what the handler sees.
     /// </summary>
     /// <remarks>
-    /// The process has no capability for data segment 0; everything it uses is in segment 1. Instructions are not paged. A program and a handler end in an instruction code that
+    /// The process has no capability for data segment 0; everything it uses is in segment 1. Instructions are not paged, but for the tests that say so. A program and a handler end in an instruction code that
     /// does not exist (trap 33), so the place where the process stops tells which of them ran.
     /// </remarks>
     [TestFixture]
@@ -36,9 +36,12 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
         private const uint CapabilityPage = 2;
         private const uint PhysicalSegment = 3;
         private const uint Moved = 8;
+        private const uint ProgramIndexPage = 3;
+        private const uint PhysicalProgramSegment = 4;
+        private const uint ProgramPage = 16;
 
         // Runs the process until it stops. Gives the number of the trap that the ND-100 gets and P.
-        private static (uint Number, uint P) Run(byte[] program, byte[] handler, int number, uint enable1, uint enable2, uint status, uint capabilityOfSegment0, out CpuND500UC cpu, uint mother = 0, uint count = 0, uint modify = 0, int second = -1, byte[]? secondHandler = null, uint[]? data = null)
+        private static (uint Number, uint P) Run(byte[] program, byte[] handler, int number, uint enable1, uint enable2, uint status, uint capabilityOfSegment0, out CpuND500UC cpu, uint mother = 0, uint count = 0, uint modify = 0, int second = -1, byte[]? secondHandler = null, uint[]? data = null, bool paged = false)
         {
             cpu = new CpuND500UC(TestImage.LoadStore());
             cpu.Reset();
@@ -58,10 +61,23 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
                 memory.Write(IndexPage * 2048 + page * 2, 2, page + Moved);
             }
 
-            memory.Write(Context, 4, Program);
+            // With paged instructions the program and the handlers are in program segment 1, which is one page of memory. The microprogram reads the
+            // capability of program segment n at 2n in the capability page (012246B to 012250B) and that of data segment n at 64 + 2n (012106B to
+            // 012110B), and takes the paging bits of the data side and of the instruction side from bits 16 to 23 and 24 to 31 of word 18 of the
+            // process block (011507B to 011515B).
+            uint code = paged ? ProgramPage * 2048 : 0;
+            uint inSegment = paged ? Segment : 0;
+            if (paged)
+            {
+                memory.Write(CapabilityPage * 2048 + 2, 2, PhysicalProgramSegment);
+                memory.Write(PhysicalProgramSegment * 2, 2, 0x4000 | ProgramIndexPage);
+                memory.Write(ProgramIndexPage * 2048, 2, ProgramPage);
+            }
+
+            memory.Write(Context, 4, inSegment + Program);
             memory.Write(Context + 2 * 4, 4, Frame);        // B
             memory.Write(Context + 16 * 4, 4, status);      // S1
-            memory.Write(Context + 18 * 4, 4, (MmsChannel.ProccPon << 16) | 1);
+            memory.Write(Context + 18 * 4, 4, (paged ? MmsChannel.ProccPon << 24 : 0) | (MmsChannel.ProccPon << 16) | 1);
             memory.Write(Context + 19 * 4, 4, Frame + 0x400);
             memory.Write(Context + 22 * 4, 4, TrapHandlers);
             memory.Write(Context + 29 * 4, 4, enable1);
@@ -69,9 +85,9 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
             memory.Write(Context + 33 * 4, 4, mother);
             memory.Write(Context + 0xA8, 4, count);
             memory.Write(Context + 35 * 4, 4, modify);
-            memory.Write(Moved * 2048 + (TrapHandlers & 0xFFFF) + (uint)number * 4, 4, Handler);
-            program.CopyTo(memory.Bytes, (int)Program);
-            handler.CopyTo(memory.Bytes, (int)Handler);
+            memory.Write(Moved * 2048 + (TrapHandlers & 0xFFFF) + (uint)number * 4, 4, inSegment + Handler);
+            program.CopyTo(memory.Bytes, (int)(code + Program));
+            handler.CopyTo(memory.Bytes, (int)(code + Handler));
             // Words of data in segment 1, as pairs of address and value.
             for (int i = 0; data != null && i < data.Length; i += 2)
             {
@@ -80,8 +96,8 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
 
             if (secondHandler != null)
             {
-                memory.Write(Moved * 2048 + (TrapHandlers & 0xFFFF) + (uint)second * 4, 4, Handler + 0x80);
-                secondHandler.CopyTo(memory.Bytes, (int)Handler + 0x80);
+                memory.Write(Moved * 2048 + (TrapHandlers & 0xFFFF) + (uint)second * 4, 4, inSegment + Handler + 0x80);
+                secondHandler.CopyTo(memory.Bytes, (int)(code + Handler) + 0x80);
             }
 
 
@@ -595,8 +611,8 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
         /// program's own bytes but for the addresses. The program wants two entries of a handler for each case and compares the trap number, the two program
         /// counters and the status of both (not bits 5 to 7). Cases 0, 5 and 10 have the instructions the program runs before SOLO, and its data at
         /// 08002E00H on. In case 4 the program works out an address in a segment after its own; here it is segment 3, which the process has no capability
-        /// for. Not compared here: the segment number that the program reads with CES before and in the handler. Not here: cases 12 and 13, a CALLG and a
-        /// CALL into a program segment the process does not have; the instructions of these tests are not paged, so such a call cannot be refused.
+        /// for. Not compared here: the segment number that the program reads with CES before and in the handler. Cases 12 and 13 are in
+        /// <see cref="TrapAfterSolo_WithPagedInstructions"/>.
         /// </remarks>
         /// <param name="number">
         /// The trap of the instruction.
@@ -627,6 +643,35 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
         [TestCase(36, new byte[] { 0xFC, 0x08, 0xCF, 0x18, 0x00, 0x2E, 0x00 }, new byte[] { 0x0C, 0x40 }, 0u, Description = "case 4: W1 := B.0 with B in a segment the process does not have")]
         public void TrapAfterSolo_ThenTheSwitchError(int number, byte[] before, byte[] instruction, uint more)
         {
+            AfterSolo(number, before, instruction, more, false);
+        }
+
+        /// <summary>
+        /// The same as <see cref="TrapAfterSolo_ThenTheSwitchError"/>, with the instructions paged: a call into a program segment that the process has no
+        /// capability for is a protect violation (trap 36) at the call, and the switch error comes after the handler.
+        /// </summary>
+        /// <remarks>
+        /// Source: Norsk Data's test program DESMODUR, module TRAP-N-7, table for the ND-500/I, cases 12 and 13. The program works out the address of the
+        /// routine in a segment after its own; here it is segment 3. In case 12 a word of data has the address. In case 13 the program first calls the
+        /// monitor (call 60B) with the address of the address bytes of its CALL and the new address; what that call does is not read, and the CALL here has
+        /// the address in its bytes. The first case is case 1 of the table, to show that a program with paged instructions runs as one without.
+        /// </remarks>
+        /// <param name="number">
+        /// The trap of the instruction.
+        /// </param>
+        /// <param name="instruction">
+        /// The instruction after SOLO.
+        /// </param>
+        [TestCase(33, new byte[] { 0x00 }, Description = "case 1: an instruction code that does not exist")]
+        [TestCase(36, new byte[] { 0xB5, 0xC4, 0x08, 0x00, 0x2E, 0x20, 0x00 }, Description = "case 12: CALLG of a routine in a segment the process does not have")]
+        [TestCase(36, new byte[] { 0xC3, 0x18, 0x00, 0x06, 0x40, 0x00 }, Description = "as case 13: CALL of a routine in a segment the process does not have")]
+        public void TrapAfterSolo_WithPagedInstructions(int number, byte[] instruction)
+        {
+            AfterSolo(number, [], instruction, 0, true);
+        }
+
+        private static void AfterSolo(int number, byte[] before, byte[] instruction, uint more, bool paged)
+        {
             const uint Error = (uint)S1Status.DisableProcessSwitchError;
             const uint TimeOut = (uint)S1Status.DisableProcessSwitchTimeout;
             // The first handler: ENTT, then the saved status and the two program counters of the frame to 08002F00H on, RETT.
@@ -643,10 +688,12 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
             bool protect = number == 36;
             byte[] last = protect ? [0xBC, 0x10, 0x18, 0x00] : [0xBC, 0x10, 0x18, 0x0C, 0xC4, 0x00, 0x00, 0x00, 0x04];
             (uint Number, uint P) end = Run([.. before, 0xFE, 0x00, .. instruction, 0x03, 0xFE, 0x01, 0x03], first, number, Error | TimeOut, 0x1F & ~(protect ? 1u << 1 : 1u << 4), 0, 0,
-                out CpuND500UC cpu, second: 31, secondHandler: last, data: [0x08002E00, 0x08002E00, 0x08002E40, 2, 0x08002E44, 0x08002E48]);
-            uint at = Program + (uint)before.Length + 2;
+                out CpuND500UC cpu, second: 31, secondHandler: last, data: [0x08002E00, 0x08002E00, 0x08002E40, 2, 0x08002E44, 0x08002E48, 0x08002E20, 0x18000640],
+                paged: paged);
+            uint inSegment = paged ? Segment : 0;
+            uint at = inSegment + Program + (uint)before.Length + 2;
             uint kept = Moved * 2048 + 0x2F00;
-            Assert.That(end, Is.EqualTo((protect ? 33u : 36u, Handler + 0x83)));
+            Assert.That(end, Is.EqualTo((protect ? 33u : 36u, inSegment + Handler + 0x83)));
             Assert.That(((cpu.Memory!.Read(kept, 4) & 0xFFFFFF1F).ToString("X"), cpu.Memory.Read(kept + 4, 4), cpu.Memory.Read(kept + 8, 4)),
                 Is.EqualTo(((Error | more).ToString("X"), at, at)), "the first entry");
             Assert.That(((InTheFrame(cpu, 0x58) & 0xFFFFFF1F).ToString("X"), InTheFrame(cpu, 0x14), InTheFrame(cpu, 0x18)), Is.EqualTo((more.ToString("X"), at, at)),
