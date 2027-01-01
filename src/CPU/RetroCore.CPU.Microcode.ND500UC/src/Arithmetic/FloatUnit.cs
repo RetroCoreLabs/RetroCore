@@ -666,7 +666,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
         /// </param>
         public void ApiMul(bool single)
         {
-            Deliver(FloatDivider.Last(_a, _p, _negative, _exponent, single));
+            Deliver(FloatDivider.Last(_a, _p, _bMost, _negative, _exponent, single));
         }
 
         /// <summary>
