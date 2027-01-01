@@ -172,17 +172,16 @@ namespace RetroCore.Machines.AtariST.Tests
             Write(7, 0x3F);
             Write(8, 0x0F);
 
-            // Push one big batch (~6000 samples, within the ring-buffer capacity),
-            // THEN drain it linearly into one mono array — so index N is genuinely
-            // the Nth output sample (no incremental push/render backlog).
+            // The coupling capacitor C37 (100 microfarad into about 3.2 kilohm, circuit diagram C100166) has a time
+            // constant of a third of a second. Eight of them are 2.5 seconds.
             const double ticksPerSample = 2_000_000.0 / 44100.0;
-            const int Frames = 5632;                 // 11 × 512, < the 6000 pushed
-            for (int i = 0; i < (int)(6000 * ticksPerSample); i++) psg.Tick();
-
+            const int Chunks = 216;
+            const int Frames = Chunks * 512;
             float[] mono = new float[Frames];
             float[] buf = new float[512 * 2];
-            for (int chunk = 0; chunk < Frames / 512; chunk++)
+            for (int chunk = 0; chunk < Chunks; chunk++)
             {
+                for (int i = 0; i < (int)(512 * ticksPerSample) + 50; i++) psg.Tick();
                 machine.Mixer.Render(buf, 0, 512);
                 for (int i = 0; i < 512; i++) mono[chunk * 512 + i] = buf[i * 2];
             }
@@ -191,7 +190,7 @@ namespace RetroCore.Machines.AtariST.Tests
             float firstPeak = 0f;
             for (int i = 0; i < 512; i++) firstPeak = System.Math.Max(firstPeak, System.Math.Abs(mono[i]));
 
-            // A late window (well past the ~11 ms time constant) must be silent and
+            // A late window (eight time constants on) must be silent and
             // zero-mean — the held DC has been removed.
             float lateMean = 0f, lateMax = 0f;
             for (int i = Frames - 512; i < Frames; i++)
@@ -258,8 +257,8 @@ namespace RetroCore.Machines.AtariST.Tests
             int ticksPerChunk = (int)(512 * ticksPerSample) + 50;
             float[] buf = new float[512 * 2];
 
-            // Discard the first chunks while the high-pass DC transient settles.
-            for (int chunk = 0; chunk < 4; chunk++)
+            // Discard the first 2.5 seconds: the steady part goes with a time constant of a third of a second.
+            for (int chunk = 0; chunk < 216; chunk++)
             {
                 for (int i = 0; i < ticksPerChunk; i++) psg.Tick();
                 machine.Mixer.Render(buf, 0, 512);
