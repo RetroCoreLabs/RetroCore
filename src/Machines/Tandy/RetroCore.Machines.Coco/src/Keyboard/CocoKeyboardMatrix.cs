@@ -19,8 +19,7 @@ namespace RetroCore.Machines.Coco.Keyboard
     /// The CoCo uses the SAME key set as the Dragon but a DIFFERENT row order:
     /// the Dragon places the digits on PA0-PA1 and the letters on PA2-PA5,
     /// whereas the CoCo places the letters on PA0-PA3 and the digits on PA4-PA5
-    /// (XRoar models this as <c>row = (row + 4) % 6</c>). Verified against MAME
-    /// <c>src/mame/trs/coco12.cpp</c> (coco_keyboard PORT_START block).
+    /// (Color Computer 2 service manual, figure 4-10, page 40).
     ///
     /// <code>
     ///                 LSB                   $FF02                    MSB

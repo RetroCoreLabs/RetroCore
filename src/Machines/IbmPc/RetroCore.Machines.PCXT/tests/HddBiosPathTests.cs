@@ -23,7 +23,7 @@ namespace RetroCore.Machines.PCXT.Tests
     ///   <see cref="HardDiskBootTests"/>; here we add deterministic wiring tests.
     /// - <c>--hdd-bios=rom</c>: a REAL XT-IDE boot option ROM drives the actual
     ///   <see cref="XtIdeAdapter"/> at port 0x300 with register-level PIO. The ROM is
-    ///   authored entirely in this fixture (a tiny MIT/clean-room image — NOT the GPL
+    ///   authored entirely in this fixture (a tiny MIT image — NOT the GPL
     ///   XTIDE Universal BIOS), written to a temp file, and supplied via
     ///   <c>--rom:xtide=&lt;temp&gt;</c>, so the rom path boots end-to-end with no
     ///   external/GPL ROM.
@@ -266,7 +266,7 @@ namespace RetroCore.Machines.PCXT.Tests
         private const int SavedVectorOffset = 0x0510;
 
         /// <summary>
-        /// Build the MIT/clean-room XT-IDE boot option ROM. It is a REAL 8086 option
+        /// Build the MIT XT-IDE boot option ROM. It is a REAL 8086 option
         /// ROM image (signature + size + init code + checksum):
         /// <para>
         /// - Header: [0]=0x55, [1]=0xAA, [2]=size in 512-byte blocks; init code at

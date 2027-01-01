@@ -143,7 +143,7 @@ Notes for the overlapping (Dragon) work:
 
 ### Hardware references (GIME / CoCo 3)
 
-Clean-room hardware references for the GIME (TCC1014) and the CoCo memory map —
+Hardware references for the GIME (TCC1014) and the CoCo memory map —
 cite these before guessing register behaviour:
 
 - Sock's GIME register reference: <https://www.cococommunity.net/socks-gime-register-reference/>

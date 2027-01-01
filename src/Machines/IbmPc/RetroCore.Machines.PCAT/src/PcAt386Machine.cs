@@ -34,8 +34,8 @@ namespace RetroCore.Machines.PCAT
     /// few hundred clocks, many PIT clocks. Left at 4,000,000 under cycle pacing the CPU ran
     /// about 0.24 million instructions a second, too slow to catch the next floppy sector:
     /// MINIX then needed a whole disk turn per sector (measured 2026-11-09,
-    /// <c>Diagnose_Minix_RamDiskLoadStop</c>). The DTK BIOS is not in MAME; 16 MHz is the
-    /// crystal this class was always described with.
+    /// <c>Diagnose_Minix_RamDiskLoadStop</c>). No document found for the clock of the DTK
+    /// board; 16 MHz is the crystal this class was always described with.
     /// </para>
     /// </remarks>
     [Machine(

@@ -192,8 +192,9 @@ namespace RetroCore.Machines.PCAT
 
         /// <summary>
         /// Clock of the two 8237 DMA controllers: the AT board's 14.318181 MHz crystal divided by
-        /// 3, as MAME's AT board wires them (devices/machine/at.cpp, both AM9517A at
-        /// 14.318181_MHz_XTAL / 3). Not the CPU clock: since the scheduler moves by CPU cycles
+        /// 3. This is NOT the clock IBM gives: the PC/AT Technical Reference (6183355, page 1-7) says
+        /// the DMA controller runs at 3 MHz on the 6 MHz board and 4 MHz on the 8 MHz board.
+        /// Not the CPU clock: since the scheduler moves by CPU cycles
         /// (2026-11-09), a controller registered at the CPU clock would be called on every cycle.
         /// </summary>
         private const double DmaClockHz = 14_318_181.0 / 3.0;
@@ -3490,8 +3491,7 @@ namespace RetroCore.Machines.PCAT
                             return executed;
                         }
 
-                        // The chips move by CPU cycles (Ronny's decision of 2026-11-09: the PC/AT is
-                        // timed like MAME): each instruction costs its clock count for this CPU
+                        // The chips move by CPU cycles: each instruction costs its clock count for this CPU
                         // (the cycle labels on the x86 handlers), and the scheduler, whose base
                         // rate is the CPU clock, advances by exactly that many ticks, so every chip
                         // sees elapsed time = cycles / CPU clock. The AMI 486 BIOS needs this: it

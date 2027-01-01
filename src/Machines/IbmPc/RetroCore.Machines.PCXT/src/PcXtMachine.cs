@@ -168,9 +168,10 @@ namespace RetroCore.Machines.PCXT
         private const double KbResetDelayUs = 1_000.0;
 
         /// <summary>
-        /// Serial gap between scan codes presented on the keyboard port, modelled on
-        /// the reference implementation (DOSBox-X <c>KEYDELAY = 0.300 ms</c>, a 20-30
-        /// kHz serial clock × 11 bits/char). A code is clocked into Port A + IRQ1, and
+        /// Serial gap between scan codes presented on the keyboard port: 300 microseconds.
+        /// No IBM document found for the whole gap. The PC/XT Technical Reference (March 1986,
+        /// page 4-33) gives nine bits per scan code with the clock active 25 to 50 microseconds
+        /// for each, so a scan code takes more than 225. A code is clocked into Port A + IRQ1, and
         /// the NEXT code is armed only after the CPU reads Port A (port 0x60) plus this
         /// gap — never the instant the BIOS strobes port 61h, which happens while
         /// INT 09h is still running and would make the BIOS read the make/break stream
@@ -285,12 +286,12 @@ namespace RetroCore.Machines.PCXT
         private double _kbLowTimeUs;
         private bool _kbResetPending;
         private double _kbResetDelayUs;
-        // A scan code currently sits in Port A awaiting the CPU's port-0x60 read
-        // (DOSBox-X "p60changed"). While latched, no new code is clocked in.
+        // A scan code currently sits in Port A awaiting the CPU's port-0x60 read.
+        // While latched, no new code is clocked in.
         private bool _kbCodeLatched;
 
         // A serial transfer is armed: after KbScanDelayUs elapses the next buffered
-        // code is clocked into Port A + IRQ1 (DOSBox-X "keyb.scheduled" + KEYDELAY).
+        // code is clocked into Port A + IRQ1.
         private bool _kbTransferScheduled;
         private double _kbTransferDelayUs;
 
@@ -1767,7 +1768,7 @@ namespace RetroCore.Machines.PCXT
         // We model the XT clear via the port-61h strobe (GLaBIOS POST depends on it —
         // it clears the keyboard that way, NOT by reading port 60h like an AT/PS-2
         // 8042; the read-driven model leaves IRQ1 stuck and POST hangs). The one piece
-        // we take from the reference (DOSBox-X KEYDELAY) is the SERIAL GAP: after the
+        // of time in it is the SERIAL GAP: after the
         // strobe we wait KbScanDelayUs before presenting the next queued code, instead
         // of presenting it instantly inside the ack (which is still INT 09h time and
         // desynced Shift from the key — uppercase/symbol corruption, BDA 40:17h stuck).
