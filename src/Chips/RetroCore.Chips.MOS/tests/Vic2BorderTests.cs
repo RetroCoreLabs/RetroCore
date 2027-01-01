@@ -38,9 +38,15 @@ namespace RetroCore.Chips.MOS.Tests
         /// Every dot of the picture with the four settings of RSEL and CSEL: the window is X 24 to 343 or 31 to 334,
         /// lines 51 to 250 or 55 to 246 ([B] 3.9). In all 16 border colours.
         /// </summary>
-        /// <param name="longLine">65 clocks and not 63.</param>
-        /// <param name="wide">CSEL.</param>
-        /// <param name="high">RSEL.</param>
+        /// <param name="longLine">
+        /// 65 clocks and not 63.
+        /// </param>
+        /// <param name="wide">
+        /// CSEL.
+        /// </param>
+        /// <param name="high">
+        /// RSEL.
+        /// </param>
         [Test]
         public void EveryDot_IsBorderOrWindow([Values] bool longLine, [Values] bool wide, [Values] bool high)
         {
@@ -72,7 +78,9 @@ namespace RetroCore.Chips.MOS.Tests
         /// <summary>
         /// Without DEN in the top line the border covers the whole picture ([B] 3.9 rules 3 and 5, 3.10).
         /// </summary>
-        /// <param name="longLine">65 clocks and not 63.</param>
+        /// <param name="longLine">
+        /// 65 clocks and not 63.
+        /// </param>
         [Test]
         public void PictureOff_IsAllBorder([Values] bool longLine)
         {
@@ -295,7 +303,9 @@ namespace RetroCore.Chips.MOS.Tests
         /// DEN goes on in the top line: before the left comparison the line opens at once, after it the next line does, and
         /// from the line after the top line on the border stays closed ([B] 3.9 rules 3, 5, 6).
         /// </summary>
-        /// <param name="rows25">25 rows and not 24.</param>
+        /// <param name="rows25">
+        /// 25 rows and not 24.
+        /// </param>
         [Test]
         public void PictureOn_InTheTopLine_OpensThisLineOrTheNext([Values] bool rows25)
         {
@@ -336,7 +346,9 @@ namespace RetroCore.Chips.MOS.Tests
         /// cleared at the left ([B] 3.9 rules 4, 6; text of the program "border-n"). Begun in line 250 the main flip-flop
         /// is still clear and nothing sets it: the lines below then show background, but no graphics.
         /// </summary>
-        /// <param name="from">The first line with the write in clock 56.</param>
+        /// <param name="from">
+        /// The first line with the write in clock 56.
+        /// </param>
         [TestCase(251)]
         [TestCase(250)]
         public void SideBorderOpened_BelowThePicture(int from)
@@ -364,7 +376,9 @@ namespace RetroCore.Chips.MOS.Tests
         /// While the vertical flip-flop is set the graphics give no foreground, so sprites hit each other but not the
         /// graphics ([B] 3.9). The flip-flop is kept set over a picture full of foreground by RSEL in line 53.
         /// </summary>
-        /// <param name="closed">Whether the border is kept closed.</param>
+        /// <param name="closed">
+        /// Whether the border is kept closed.
+        /// </param>
         [Test]
         public void ClosedBorder_HasSpriteCollisions_ButNoneWithGraphics([Values] bool closed)
         {

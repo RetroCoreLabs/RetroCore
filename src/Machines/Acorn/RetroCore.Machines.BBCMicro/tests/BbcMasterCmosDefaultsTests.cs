@@ -40,7 +40,9 @@ namespace RetroCore.Machines.BBCMicro.Tests
             Assert.That(rtc.PeekRegister((byte)(First + number)), Is.EqualTo((byte)value), what);
         }
 
-        /// <summary>The memory is cleared by its reset, and nothing here sets the rest.</summary>
+        /// <summary>
+        /// The memory is cleared by its reset, and nothing here sets the rest.
+        /// </summary>
         [Test]
         public void UnusedBytes_AreZero()
         {
@@ -48,7 +50,9 @@ namespace RetroCore.Machines.BBCMicro.Tests
             for (int i = 17; i < 50; i++) Assert.That(rtc.PeekRegister((byte)(First + i)), Is.EqualTo((byte)0), "byte " + i);
         }
 
-        /// <summary>Econet station numbers are 1 to 254 (Econet Advanced User Guide).</summary>
+        /// <summary>
+        /// Econet station numbers are 1 to 254 (Econet Advanced User Guide).
+        /// </summary>
         [Test]
         public void Station_IsAllowed() =>
             Assert.That(new BbcMasterCmosRtc().PeekRegister(First), Is.InRange((byte)1, (byte)254));

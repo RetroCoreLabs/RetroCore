@@ -9,7 +9,9 @@ using NUnit.Framework;
 
 namespace RetroCore.Chips.MOS.Tests
 {
-    /// <summary>The BA output in every clock, against the diagrams of [B] 3.6.3 (see <see cref="Vic2Bench"/>).</summary>
+    /// <summary>
+    /// The BA output in every clock, against the diagrams of [B] 3.6.3 (see <see cref="Vic2Bench"/>).
+    /// </summary>
     [TestFixture]
     [Parallelizable(ParallelScope.All)]
     public class Vic2BusRequestTests
@@ -20,9 +22,15 @@ namespace RetroCore.Chips.MOS.Tests
         /// BA is low for each of the 256 combinations of sprites from three clocks before the first byte to the
         /// last, and in clocks 12 to 54 of a bad line ([B] 2.4.3, 3.6.3).
         /// </summary>
-        /// <param name="longLine">65 clocks and not 63.</param>
-        /// <param name="picture">With bad lines or without.</param>
-        /// <param name="later">The later chip has the same BA.</param>
+        /// <param name="longLine">
+        /// 65 clocks and not 63.
+        /// </param>
+        /// <param name="picture">
+        /// With bad lines or without.
+        /// </param>
+        /// <param name="later">
+        /// The later chip has the same BA.
+        /// </param>
         [Test]
         public void EverySpriteCombination_HoldsBaAsInTheDiagram([Values] bool longLine, [Values] bool picture, [Values] bool later)
         {
@@ -67,8 +75,12 @@ namespace RetroCore.Chips.MOS.Tests
         /// Over a whole frame BA is low in the 25 bad lines of each YSCROLL and in no other clock; without DEN it is
         /// never low ([B] 3.5, 3.7.2 rule 3).
         /// </summary>
-        /// <param name="longLine">65 clocks and not 63.</param>
-        /// <param name="picture">DEN.</param>
+        /// <param name="longLine">
+        /// 65 clocks and not 63.
+        /// </param>
+        /// <param name="picture">
+        /// DEN.
+        /// </param>
         [Test]
         public void WholeFrame_WithEveryScroll_HasBaLowInBadLinesOnly([Values] bool longLine, [Values] bool picture)
         {

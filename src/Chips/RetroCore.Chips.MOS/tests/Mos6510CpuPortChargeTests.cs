@@ -77,15 +77,21 @@ namespace RetroCore.Chips.MOS.Tests
             Assert.That(wrong, Is.Empty);
         }
 
-        /// <summary>The default time lies in the range delaytime measured on a real C64, and above what the cpuport program needs.</summary>
+        /// <summary>
+        /// The default time lies in the range delaytime measured on a real C64, and above what the cpuport program needs.
+        /// </summary>
         [Test]
         public void DefaultTime_LiesInTheMeasuredRange()
         {
             Assert.That(Mos6510CpuPort.DefaultChargeClocks, Is.InRange(0x24000, 0x30000).And.GreaterThan(5984));
         }
 
-        /// <summary>A charge lasts its time to the clock, for each bit by itself (delaytime, bitfade).</summary>
-        /// <param name="bit">The bit.</param>
+        /// <summary>
+        /// A charge lasts its time to the clock, for each bit by itself (delaytime, bitfade).
+        /// </summary>
+        /// <param name="bit">
+        /// The bit.
+        /// </param>
         [TestCase(3)]
         [TestCase(6)]
         [TestCase(7)]
@@ -111,7 +117,9 @@ namespace RetroCore.Chips.MOS.Tests
             Assert.That(port.ReadByte(1), Is.EqualTo(BoardPins));
         }
 
-        /// <summary>A write to the latch does nothing to a bit that is an input, neither raising nor holding it (test1).</summary>
+        /// <summary>
+        /// A write to the latch does nothing to a bit that is an input, neither raising nor holding it (test1).
+        /// </summary>
         [Test]
         public void LatchWrittenWhileInput_LeavesTheCharge()
         {
@@ -129,7 +137,9 @@ namespace RetroCore.Chips.MOS.Tests
             Assert.That(low.ReadByte(1), Is.EqualTo(BoardPins));
         }
 
-        /// <summary>An output charges the bit again, and the time starts when it becomes an input once more (delaytime).</summary>
+        /// <summary>
+        /// An output charges the bit again, and the time starts when it becomes an input once more (delaytime).
+        /// </summary>
         [Test]
         public void DrivenAgain_StartsTheTimeAgain()
         {
@@ -144,7 +154,9 @@ namespace RetroCore.Chips.MOS.Tests
             Assert.That(port.ReadByte(1) & 0x80, Is.Zero);
         }
 
-        /// <summary>After a reset nothing is driven, and $01 reads $17 (initvalue).</summary>
+        /// <summary>
+        /// After a reset nothing is driven, and $01 reads $17 (initvalue).
+        /// </summary>
         [Test]
         public void Reset_ReadsTheBoard()
         {
@@ -177,7 +189,9 @@ namespace RetroCore.Chips.MOS.Tests
             }));
         }
 
-        /// <summary>Bit 6 of a C128 is the CAPS LOCK key and keeps no charge ("Mapping the Commodore 128", location $01).</summary>
+        /// <summary>
+        /// Bit 6 of a C128 is the CAPS LOCK key and keeps no charge ("Mapping the Commodore 128", location $01).
+        /// </summary>
         [Test]
         public void Bit6WithAWire_KeepsNoCharge()
         {
@@ -189,8 +203,12 @@ namespace RetroCore.Chips.MOS.Tests
             Assert.That(port.ReadByte(1), Is.EqualTo(BoardPins | 0x40));
         }
 
-        /// <summary>Only the bits that nothing drives have a time (cpuport of the C64 test collection).</summary>
-        /// <param name="bit">Another bit.</param>
+        /// <summary>
+        /// Only the bits that nothing drives have a time (cpuport of the C64 test collection).
+        /// </summary>
+        /// <param name="bit">
+        /// Another bit.
+        /// </param>
         [TestCase(-1)]
         [TestCase(0)]
         [TestCase(5)]
@@ -201,7 +219,9 @@ namespace RetroCore.Chips.MOS.Tests
             Assert.That(() => port.SetChargeClocks(bit, 1), Throws.TypeOf<ArgumentOutOfRangeException>());
         }
 
-        /// <summary>On the scheduler the port sleeps, and still loses its charge on the right clock (delaytime).</summary>
+        /// <summary>
+        /// On the scheduler the port sleeps, and still loses its charge on the right clock (delaytime).
+        /// </summary>
         [Test]
         public void OnTheScheduler_FadesOnTheRightClock()
         {

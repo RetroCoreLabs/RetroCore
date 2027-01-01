@@ -90,7 +90,9 @@ namespace RetroCore.Buses.Econet.Tests
 
         // ── The machine sends ────────────────────────────────────────────────
 
-        /// <summary>A rejection gives the machine no final acknowledge: its message was not taken.</summary>
+        /// <summary>
+        /// A rejection gives the machine no final acknowledge: its message was not taken.
+        /// </summary>
         [Test]
         public void Rejection_GivesNoFinalAcknowledge()
         {
@@ -101,7 +103,9 @@ namespace RetroCore.Buses.Econet.Tests
             Assert.That(_machine.Received.Count, Is.EqualTo(1), "only the scout acknowledge");
         }
 
-        /// <summary>Only the acknowledgement with the number of the message, from its station, counts.</summary>
+        /// <summary>
+        /// Only the acknowledgement with the number of the message, from its station, counts.
+        /// </summary>
         [Test]
         public void Acknowledge_OfAnotherMessage_DoesNotCount()
         {
@@ -116,7 +120,9 @@ namespace RetroCore.Buses.Econet.Tests
             Assert.That(_machine.Received[1], Is.EqualTo(Acknowledge));
         }
 
-        /// <summary>The number goes up by four with every exchange; an answer is waited for 5 seconds.</summary>
+        /// <summary>
+        /// The number goes up by four with every exchange; an answer is waited for 5 seconds.
+        /// </summary>
         [Test]
         public void Answer_IsWaitedForFiveSeconds()
         {
@@ -135,7 +141,9 @@ namespace RetroCore.Buses.Econet.Tests
             Assert.That(_machine.Received.Count, Is.EqualTo(3), "too late");
         }
 
-        /// <summary>The machine tries again with the same scout: it is acknowledged again and not sent as data.</summary>
+        /// <summary>
+        /// The machine tries again with the same scout: it is acknowledged again and not sent as data.
+        /// </summary>
         [Test]
         public void ScoutAgain_IsANewTry()
         {
@@ -148,7 +156,9 @@ namespace RetroCore.Buses.Econet.Tests
             Assert.That(_network.Sent.Count, Is.EqualTo(1));
         }
 
-        /// <summary>A station without an address, and another net, are not there: no scout acknowledge.</summary>
+        /// <summary>
+        /// A station without an address, and another net, are not there: no scout acknowledge.
+        /// </summary>
         [Test]
         public void UnknownStation_IsNotListening()
         {
@@ -157,7 +167,9 @@ namespace RetroCore.Buses.Econet.Tests
             Assert.That(_machine.Received.Count, Is.EqualTo(0));
         }
 
-        /// <summary>8192 bytes are the most AUN takes.</summary>
+        /// <summary>
+        /// 8192 bytes are the most AUN takes.
+        /// </summary>
         [TestCase(8192, 1)]
         [TestCase(8193, 0)]
         public void MostData(int length, int sent)
@@ -171,7 +183,9 @@ namespace RetroCore.Buses.Econet.Tests
 
         // ── The machine receives ─────────────────────────────────────────────
 
-        /// <summary>The machine does not answer the scout, or not the data: the sender gets a rejection.</summary>
+        /// <summary>
+        /// The machine does not answer the scout, or not the data: the sender gets a rejection.
+        /// </summary>
         [TestCase(false)]
         [TestCase(true)]
         public void MachineSilent_SenderIsRejected(bool isScoutAnswered)
@@ -185,7 +199,9 @@ namespace RetroCore.Buses.Econet.Tests
             Assert.That(_network.Last, Is.EqualTo(new byte[] { 4, 0x99, 0x00, 0, 77, 0, 0, 0 }));
         }
 
-        /// <summary>A scout that got lost is given again, and the data only once.</summary>
+        /// <summary>
+        /// A scout that got lost is given again, and the data only once.
+        /// </summary>
         [Test]
         public void Scout_IsGivenAgain()
         {
@@ -199,7 +215,9 @@ namespace RetroCore.Buses.Econet.Tests
             Assert.That(_machine.Received[2], Is.EqualTo(new byte[] { 1, 0, 2, 0, 1 }));
         }
 
-        /// <summary>Messages from two stations go to the machine one after the other.</summary>
+        /// <summary>
+        /// Messages from two stations go to the machine one after the other.
+        /// </summary>
         [Test]
         public void SecondMessage_WaitsForTheFirst()
         {
@@ -217,7 +235,9 @@ namespace RetroCore.Buses.Econet.Tests
             Assert.That(_network.Sent[1].To, Is.EqualTo(Other));
         }
 
-        /// <summary>The same number again before the answer is the same message, not a second one.</summary>
+        /// <summary>
+        /// The same number again before the answer is the same message, not a second one.
+        /// </summary>
         [Test]
         public void SameNumberAgain_IsTheSameMessage()
         {
@@ -230,7 +250,9 @@ namespace RetroCore.Buses.Econet.Tests
             Assert.That(_network.Sent.Count, Is.EqualTo(1));
         }
 
-        /// <summary>More messages than the gateway keeps are rejected, so that their senders know.</summary>
+        /// <summary>
+        /// More messages than the gateway keeps are rejected, so that their senders know.
+        /// </summary>
         [Test]
         public void TooManyMessages_AreRejected()
         {
@@ -271,7 +293,9 @@ namespace RetroCore.Buses.Econet.Tests
             Assert.That(_machine.Received[^1], Is.EqualTo(new byte[] { 1, 0, 3, 0, 0x80, 0x98 }));
         }
 
-        /// <summary>A sender without a station number is not passed on.</summary>
+        /// <summary>
+        /// A sender without a station number is not passed on.
+        /// </summary>
         [Test]
         public void UnknownSender_IsIgnored()
         {
@@ -281,7 +305,9 @@ namespace RetroCore.Buses.Econet.Tests
 
         // ── Broadcast ────────────────────────────────────────────────────────
 
-        /// <summary>One frame without acknowledge; one type 1 message to each known station.</summary>
+        /// <summary>
+        /// One frame without acknowledge; one type 1 message to each known station.
+        /// </summary>
         [Test]
         public void Broadcast_Out()
         {
@@ -291,7 +317,9 @@ namespace RetroCore.Buses.Econet.Tests
             Assert.That(_network.Last, Is.EqualTo(new byte[] { 1, 0x9C, 0, 0, 4, 0, 0, 0, 1, 2, 3, 4, 5, 6, 7, 8 }));
         }
 
-        /// <summary>With a subnet it goes to the whole IP network, and not a second time to a station there.</summary>
+        /// <summary>
+        /// With a subnet it goes to the whole IP network, and not a second time to a station there.
+        /// </summary>
         [Test]
         public void Broadcast_OutToASubnet()
         {
@@ -303,7 +331,9 @@ namespace RetroCore.Buses.Econet.Tests
             Assert.That(_network.Sent[1].To.Host, Is.EqualTo("10.0.0.4"));
         }
 
-        /// <summary>From the network: one frame to 255 of net 255, no answer. An own one that comes back is dropped.</summary>
+        /// <summary>
+        /// From the network: one frame to 255 of net 255, no answer. An own one that comes back is dropped.
+        /// </summary>
         [Test]
         public void Broadcast_In()
         {
@@ -318,7 +348,9 @@ namespace RetroCore.Buses.Econet.Tests
 
         // ── Immediate operations ─────────────────────────────────────────────
 
-        /// <summary>Poke has all four frames: the 8 address bytes of its scout go in front of the data.</summary>
+        /// <summary>
+        /// Poke has all four frames: the 8 address bytes of its scout go in front of the data.
+        /// </summary>
         [Test]
         public void Poke_Out()
         {
@@ -328,7 +360,9 @@ namespace RetroCore.Buses.Econet.Tests
             Assert.That(_network.Last, Is.EqualTo(new byte[] { 2, 0, 2, 0, 4, 0, 0, 0, 1, 2, 3, 4, 5, 6, 7, 8, 0xDE, 0xAD }));
         }
 
-        /// <summary>The same from the network: 8 bytes in the scout of poke, 4 in those of the calls.</summary>
+        /// <summary>
+        /// The same from the network: 8 bytes in the scout of poke, 4 in those of the calls.
+        /// </summary>
         [TestCase(0x82, 8)]
         [TestCase(0x83, 4)]
         [TestCase(0x85, 4)]
@@ -342,7 +376,9 @@ namespace RetroCore.Buses.Econet.Tests
             Assert.That(_machine.Received[1][4], Is.EqualTo((byte)(inScout + 1)));
         }
 
-        /// <summary>An immediate operation is answered by a type 6 message with its number and by nothing else.</summary>
+        /// <summary>
+        /// An immediate operation is answered by a type 6 message with its number and by nothing else.
+        /// </summary>
         [Test]
         public void Immediate_NeedsTheRightReply()
         {
@@ -357,7 +393,9 @@ namespace RetroCore.Buses.Econet.Tests
 
         // ── The rest ─────────────────────────────────────────────────────────
 
-        /// <summary>The observer sees each message, where the gateway stood, and FFFFh for data bytes that are not there.</summary>
+        /// <summary>
+        /// The observer sees each message, where the gateway stood, and FFFFh for data bytes that are not there.
+        /// </summary>
         [Test]
         public void Observer_SeesEveryMessage()
         {
@@ -373,7 +411,9 @@ namespace RetroCore.Buses.Econet.Tests
             Assert.That(seen, Is.EqualTo(new[] { "Unicast 99 80 2 2 DE AD", "Ack 90 81 0 5 FFFF FFFF" }));
         }
 
-        /// <summary>A subnet must be an address; blank switches it off.</summary>
+        /// <summary>
+        /// A subnet must be an address; blank switches it off.
+        /// </summary>
         [Test]
         public void Subnet_Text()
         {

@@ -23,9 +23,15 @@ namespace RetroCore.Chips.MOS.Tests
         private const int DataPointer = 0x20;
         private const int Data = DataPointer << 6;
 
-        /// <summary>A chip without graphics whose sprites all take their data at the same place.</summary>
-        /// <param name="longLine">65 clocks and not 63.</param>
-        /// <returns>The chip.</returns>
+        /// <summary>
+        /// A chip without graphics whose sprites all take their data at the same place.
+        /// </summary>
+        /// <param name="longLine">
+        /// 65 clocks and not 63.
+        /// </param>
+        /// <returns>
+        /// The chip.
+        /// </returns>
         internal static Vic2Bench NewBench(bool longLine = false)
         {
             Vic2Bench bench = new Vic2Bench(longLine);
@@ -54,8 +60,12 @@ namespace RetroCore.Chips.MOS.Tests
         /// twice with Y expansion, and again 256 lines below where the frame has such a line ([B] 3.8.1 rules 2,
         /// 3, 5, 7; [M]: reads go on in lines that are not visible, and Y 0-55 matches twice in 312 lines).
         /// </summary>
-        /// <param name="longLine">65 clocks and 263 lines, or 63 and 312.</param>
-        /// <param name="expanded">Y expansion.</param>
+        /// <param name="longLine">
+        /// 65 clocks and 263 lines, or 63 and 312.
+        /// </param>
+        /// <param name="expanded">
+        /// Y expansion.
+        /// </param>
         [Test]
         public void EveryY_ReadsItsRowsInItsLines([Values] bool longLine, [Values] bool expanded)
         {
@@ -116,7 +126,9 @@ namespace RetroCore.Chips.MOS.Tests
         /// The dots of a sprite stand at its X, tried for each X of the window with a sprite of one dot; the sprite is shown
         /// in the 21 lines after Y ([B] 3.8.1).
         /// </summary>
-        /// <param name="longLine">65 clocks and not 63.</param>
+        /// <param name="longLine">
+        /// 65 clocks and not 63.
+        /// </param>
         [Test]
         public void EveryXOfTheWindow_ShowsTheDotThere([Values] bool longLine)
         {
@@ -159,7 +171,9 @@ namespace RetroCore.Chips.MOS.Tests
         /// of the test program spritexpos). $160 to $1A0 is left out: there these two sprites load their own data, and
         /// on 65 clocks the exact dots are an open question.
         /// </summary>
-        /// <param name="longLine">65 clocks and not 63.</param>
+        /// <param name="longLine">
+        /// 65 clocks and not 63.
+        /// </param>
         [Test]
         public void EveryX_IsMetIfItExists([Values] bool longLine)
         {
@@ -197,8 +211,12 @@ namespace RetroCore.Chips.MOS.Tests
         /// seen on real chips). From $16F, where sprite 0 has its data, to the second place no dot is tried: the text
         /// does not say how the program places its two sprites, and that decides there.
         /// </summary>
-        /// <param name="other">The sprite beside sprite 0.</param>
-        /// <param name="again">The first X at which they meet again.</param>
+        /// <param name="other">
+        /// The sprite beside sprite 0.
+        /// </param>
+        /// <param name="again">
+        /// The first X at which they meet again.
+        /// </param>
         [TestCase(1, 0x17F)]
         [TestCase(2, 0x18F)]
         public void SpriteThatLoads_CannotStart(int other, int again)
@@ -257,8 +275,12 @@ namespace RetroCore.Chips.MOS.Tests
         /// at $3FFF, $FF; and where the processor writes one of the chip's registers in such a clock, that byte (texts of
         /// the test programs sb_sprite_fetch and spritetrash). Sprite 6 at X $168, seen in the opened side border.
         /// </summary>
-        /// <param name="first">Byte written in clock 7, or -1.</param>
-        /// <param name="third">Byte written in clock 8, or -1.</param>
+        /// <param name="first">
+        /// Byte written in clock 7, or -1.
+        /// </param>
+        /// <param name="third">
+        /// Byte written in clock 8, or -1.
+        /// </param>
         [TestCase(-1, -1)]
         [TestCase(0xA5, -1)]
         [TestCase(-1, 0x3C)]
@@ -300,20 +322,36 @@ namespace RetroCore.Chips.MOS.Tests
         /// The DMA is looked at in clocks 55 and 56 ([B] 3.8.1 rule 2): a sprite switched on, or given this line as Y, up to
         /// clock 55 is read; switched off or moved from clock 55 on it goes on for its 21 rows.
         /// </summary>
-        /// <param name="byY">By the Y register and not by $D015.</param>
-        /// <param name="on">Switched on and not off.</param>
+        /// <param name="byY">
+        /// By the Y register and not by $D015.
+        /// </param>
+        /// <param name="on">
+        /// Switched on and not off.
+        /// </param>
         [Test]
         public void SpriteSwitched_InAnyClock([Values] bool byY, [Values] bool on)
         {
             Assert.That(SwitchDiffers(NewBench(), byY, on, 55), Is.Empty);
         }
 
-        /// <summary>The check of the test above, for a chip with any length of line.</summary>
-        /// <param name="bench">The chip.</param>
-        /// <param name="byY">By the Y register and not by $D015.</param>
-        /// <param name="on">Switched on and not off.</param>
-        /// <param name="firstCheck">The first of the two clocks in which the DMA is looked at.</param>
-        /// <returns>An empty text, or what differs.</returns>
+        /// <summary>
+        /// The check of the test above, for a chip with any length of line.
+        /// </summary>
+        /// <param name="bench">
+        /// The chip.
+        /// </param>
+        /// <param name="byY">
+        /// By the Y register and not by $D015.
+        /// </param>
+        /// <param name="on">
+        /// Switched on and not off.
+        /// </param>
+        /// <param name="firstCheck">
+        /// The first of the two clocks in which the DMA is looked at.
+        /// </param>
+        /// <returns>
+        /// An empty text, or what differs.
+        /// </returns>
         internal static string SwitchDiffers(Vic2Bench bench, bool byY, bool on, int firstCheck)
         {
             const int Sprite = 4;
@@ -355,10 +393,18 @@ namespace RetroCore.Chips.MOS.Tests
             Assert.That(MovedBeforeDisplayDiffers(NewBench(), 58), Is.Empty);
         }
 
-        /// <summary>The check of the test above, for a chip with any length of line.</summary>
-        /// <param name="bench">The chip.</param>
-        /// <param name="displayCheck">The clock in which the display is switched on.</param>
-        /// <returns>An empty text, or what differs.</returns>
+        /// <summary>
+        /// The check of the test above, for a chip with any length of line.
+        /// </summary>
+        /// <param name="bench">
+        /// The chip.
+        /// </param>
+        /// <param name="displayCheck">
+        /// The clock in which the display is switched on.
+        /// </param>
+        /// <returns>
+        /// An empty text, or what differs.
+        /// </returns>
         internal static string MovedBeforeDisplayDiffers(Vic2Bench bench, int displayCheck)
         {
             const int Top = 100;
@@ -470,9 +516,15 @@ namespace RetroCore.Chips.MOS.Tests
             Assert.That(ExpansionOffDiffers(NewBench()), Is.Empty);
         }
 
-        /// <summary>The check of the test above, for a chip with any length of line.</summary>
-        /// <param name="bench">The chip.</param>
-        /// <returns>An empty text, or what differs.</returns>
+        /// <summary>
+        /// The check of the test above, for a chip with any length of line.
+        /// </summary>
+        /// <param name="bench">
+        /// The chip.
+        /// </param>
+        /// <returns>
+        /// An empty text, or what differs.
+        /// </returns>
         internal static string ExpansionOffDiffers(Vic2Bench bench)
         {
             const int Top = 100;
@@ -502,17 +554,27 @@ namespace RetroCore.Chips.MOS.Tests
         /// with 63 the DMA is off ([B] 3.8.1 rules 7 and 7a, 3.14.7). Each value is reached through lines that add three and earlier mixtures, and all lines on the way are
         /// checked, with the count running over from 63 to 0.
         /// </summary>
-        /// <param name="sprite">A sprite read behind the picture, and one read before it.</param>
+        /// <param name="sprite">
+        /// A sprite read behind the picture, and one read before it.
+        /// </param>
         [Test]
         public void Mixture_ForEveryValueOfTheCounter([Values(0, 5)] int sprite)
         {
             Assert.That(MixtureDiffers(NewBench(), sprite), Is.Empty);
         }
 
-        /// <summary>The check of the test above, for a chip with any length of line.</summary>
-        /// <param name="bench">The chip.</param>
-        /// <param name="sprite">The sprite.</param>
-        /// <returns>An empty text, or what differs.</returns>
+        /// <summary>
+        /// The check of the test above, for a chip with any length of line.
+        /// </summary>
+        /// <param name="bench">
+        /// The chip.
+        /// </param>
+        /// <param name="sprite">
+        /// The sprite.
+        /// </param>
+        /// <returns>
+        /// An empty text, or what differs.
+        /// </returns>
         internal static string MixtureDiffers(Vic2Bench bench, int sprite)
         {
             const int Top = 60;
@@ -618,8 +680,12 @@ namespace RetroCore.Chips.MOS.Tests
         /// The mixture against the values that the text of the test program spritecrunch gives from a real machine: 0 to 1,
         /// 1 to 5, 3 to 7, 4 to 5, 5 to 5. This keeps the formula of the test above honest.
         /// </summary>
-        /// <param name="before">MCBASE before.</param>
-        /// <param name="after">MCBASE after.</param>
+        /// <param name="before">
+        /// MCBASE before.
+        /// </param>
+        /// <param name="after">
+        /// MCBASE after.
+        /// </param>
         [TestCase(0, 1)]
         [TestCase(1, 5)]
         [TestCase(3, 7)]

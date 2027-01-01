@@ -60,7 +60,9 @@ namespace RetroCore.Chips.Atari.Tests.Rtc
             return FirstRegister + ((uint)register * 2);
         }
 
-        /// <summary>The digit on the four data lines of the chip.</summary>
+        /// <summary>
+        /// The digit on the four data lines of the chip.
+        /// </summary>
         private int Digit(int register)
         {
             return _rtc.ReadByte(Address(register)) & 0x0F;
@@ -212,7 +214,9 @@ namespace RetroCore.Chips.Atari.Tests.Rtc
         /// <summary>
         /// The even bytes of the window read $FF and take no writes, in both banks.
         /// </summary>
-        /// <remarks>This is what RetroCore does; no document was found.</remarks>
+        /// <remarks>
+        /// This is what RetroCore does; no document was found.
+        /// </remarks>
         [Test]
         public void EvenBytes_AreNotTheChip([Values(0, 1)] int bank)
         {
@@ -240,7 +244,9 @@ namespace RetroCore.Chips.Atari.Tests.Rtc
         /// The test register and the reset register can only be written (data sheet, "Addresses Eh to
         /// Fh are applicable only for Write"). Writes there do not disturb the time.
         /// </summary>
-        /// <remarks>That they read $FF is what RetroCore does; no document was found.</remarks>
+        /// <remarks>
+        /// That they read $FF is what RetroCore does; no document was found.
+        /// </remarks>
         [Test]
         public void TestAndResetRegister_AreWriteOnly([Values(Test, ResetControl)] int register, [Values(0, 1)] int bank)
         {

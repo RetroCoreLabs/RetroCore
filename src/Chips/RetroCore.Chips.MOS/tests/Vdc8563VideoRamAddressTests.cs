@@ -45,10 +45,18 @@ namespace RetroCore.Chips.MOS.Tests
         /// The cell an address reaches: the row in the low eight bits, the column lines the memory
         /// looks at above it.
         /// </summary>
-        /// <param name="address">Address, 0 to 65535.</param>
-        /// <param name="is64KFitted">True for 64K of 4164 chips, false for 16K of 4416 chips.</param>
-        /// <param name="isBit4Set">Register 28 bit 4.</param>
-        /// <returns>The number of the cell, 0 to 65535.</returns>
+        /// <param name="address">
+        /// Address, 0 to 65535.
+        /// </param>
+        /// <param name="is64KFitted">
+        /// True for 64K of 4164 chips, false for 16K of 4416 chips.
+        /// </param>
+        /// <param name="isBit4Set">
+        /// Register 28 bit 4.
+        /// </param>
+        /// <returns>
+        /// The number of the cell, 0 to 65535.
+        /// </returns>
         private static int Cell(int address, bool is64KFitted, bool isBit4Set)
         {
             int row = address & 0xFF;

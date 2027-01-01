@@ -83,8 +83,12 @@ namespace RetroCore.Chips.MOS.CIA.MOS6526
         /// <summary>
         /// Makes a timer.
         /// </summary>
-        /// <param name="highByteStartsOneShot">Writing the high byte in one-shot mode starts the timer (8520).</param>
-        /// <param name="controlBits">The bits of the control register that exist.</param>
+        /// <param name="highByteStartsOneShot">
+        /// Writing the high byte in one-shot mode starts the timer (8520).
+        /// </param>
+        /// <param name="controlBits">
+        /// The bits of the control register that exist.
+        /// </param>
         public CiaTimer(bool highByteStartsOneShot, byte controlBits)
         {
             _highByteStartsOneShot = highByteStartsOneShot;
@@ -152,7 +156,9 @@ namespace RetroCore.Chips.MOS.CIA.MOS6526
         /// <summary>
         /// One clock.
         /// </summary>
-        /// <param name="pulse">A pulse has come from the CNT pin or timer A, whichever the timer counts.</param>
+        /// <param name="pulse">
+        /// A pulse has come from the CNT pin or timer A, whichever the timer counts.
+        /// </param>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public void Clock(bool pulse)
         {
@@ -208,7 +214,9 @@ namespace RetroCore.Chips.MOS.CIA.MOS6526
         /// <summary>
         /// Clocks in which the timer does nothing but count.
         /// </summary>
-        /// <returns>How many; <see cref="IWakeableDevice.NoWorkUntilWoken"/> when it stands still.</returns>
+        /// <returns>
+        /// How many; <see cref="IWakeableDevice.NoWorkUntilWoken"/> when it stands still.
+        /// </returns>
         public long ClocksUntilWork()
         {
             if (!_isSettled)
@@ -227,7 +235,9 @@ namespace RetroCore.Chips.MOS.CIA.MOS6526
         /// <summary>
         /// Lets clocks go by, no more than <see cref="ClocksUntilWork"/> has said.
         /// </summary>
-        /// <param name="clocks">How many, at least 1.</param>
+        /// <param name="clocks">
+        /// How many, at least 1.
+        /// </param>
         public void Skip(long clocks)
         {
             if (_countNext)
@@ -239,13 +249,17 @@ namespace RetroCore.Chips.MOS.CIA.MOS6526
         /// <summary>
         /// Writes the low byte of the latch.
         /// </summary>
-        /// <param name="value">The byte.</param>
+        /// <param name="value">
+        /// The byte.
+        /// </param>
         public void WriteLow(byte value) => WriteLatch((ushort)((_latch & 0xFF00) | value));
 
         /// <summary>
         /// Writes the high byte of the latch. A stopped timer takes the whole latch into its counter.
         /// </summary>
-        /// <param name="value">The byte.</param>
+        /// <param name="value">
+        /// The byte.
+        /// </param>
         public void WriteHigh(byte value)
         {
             WriteLatch((ushort)((_latch & 0x00FF) | (value << 8)));
@@ -269,8 +283,12 @@ namespace RetroCore.Chips.MOS.CIA.MOS6526
         /// <summary>
         /// Writes the control register.
         /// </summary>
-        /// <param name="value">The byte.</param>
-        /// <param name="source">What the timer counts from now on.</param>
+        /// <param name="value">
+        /// The byte.
+        /// </param>
+        /// <param name="source">
+        /// What the timer counts from now on.
+        /// </param>
         public void WriteControl(byte value, CiaTimerSource source)
         {
             _control = (byte)(value & _controlBits);

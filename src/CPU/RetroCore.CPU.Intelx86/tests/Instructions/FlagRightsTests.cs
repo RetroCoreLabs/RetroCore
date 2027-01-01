@@ -53,24 +53,40 @@ namespace RetroCore.CPU.Intelx86.Tests.Instructions
         /// </summary>
         public enum Mode
         {
-            /// <summary>Real mode.</summary>
+            /// <summary>
+            /// Real mode.
+            /// </summary>
             Real,
 
-            /// <summary>Protected mode.</summary>
+            /// <summary>
+            /// Protected mode.
+            /// </summary>
             Protected,
 
-            /// <summary>Virtual-8086 mode.</summary>
+            /// <summary>
+            /// Virtual-8086 mode.
+            /// </summary>
             Virtual,
         }
 
         /// <summary>
         /// POPF and POPFD change the flags the manual gives them and no others.
         /// </summary>
-        /// <param name="level">The processor.</param>
-        /// <param name="mode">The mode.</param>
-        /// <param name="privilege">The privilege level the program runs at.</param>
-        /// <param name="iopl">The I/O privilege level.</param>
-        /// <param name="bits">The operand size.</param>
+        /// <param name="level">
+        /// The processor.
+        /// </param>
+        /// <param name="mode">
+        /// The mode.
+        /// </param>
+        /// <param name="privilege">
+        /// The privilege level the program runs at.
+        /// </param>
+        /// <param name="iopl">
+        /// The I/O privilege level.
+        /// </param>
+        /// <param name="bits">
+        /// The operand size.
+        /// </param>
         [TestCaseSource(nameof(SameLevelCases))]
         public void Popf_changes_only_what_its_level_may(CpuLevel level, Mode mode, int privilege, int iopl, int bits)
         {
@@ -100,11 +116,21 @@ namespace RetroCore.CPU.Intelx86.Tests.Instructions
         /// <summary>
         /// IRET and IRETD to the same level change the flags the manual gives them and no others.
         /// </summary>
-        /// <param name="level">The processor.</param>
-        /// <param name="mode">The mode.</param>
-        /// <param name="privilege">The privilege level the program runs at.</param>
-        /// <param name="iopl">The I/O privilege level.</param>
-        /// <param name="bits">The operand size.</param>
+        /// <param name="level">
+        /// The processor.
+        /// </param>
+        /// <param name="mode">
+        /// The mode.
+        /// </param>
+        /// <param name="privilege">
+        /// The privilege level the program runs at.
+        /// </param>
+        /// <param name="iopl">
+        /// The I/O privilege level.
+        /// </param>
+        /// <param name="bits">
+        /// The operand size.
+        /// </param>
         [TestCaseSource(nameof(SameLevelCases))]
         public void Iret_changes_only_what_its_level_may(CpuLevel level, Mode mode, int privilege, int iopl, int bits)
         {
@@ -116,11 +142,21 @@ namespace RetroCore.CPU.Intelx86.Tests.Instructions
         /// register is restored only if the CPL is 0. The IF flag is changed only if CPL is at most IOPL"
         /// (i486, section 9.7.1.2), and CPL is set to the outer level after the flags are loaded (page 26-176).
         /// </summary>
-        /// <param name="level">The processor.</param>
-        /// <param name="privilege">The privilege level the program runs at.</param>
-        /// <param name="outer">The level returned to.</param>
-        /// <param name="iopl">The I/O privilege level.</param>
-        /// <param name="bits">The operand size.</param>
+        /// <param name="level">
+        /// The processor.
+        /// </param>
+        /// <param name="privilege">
+        /// The privilege level the program runs at.
+        /// </param>
+        /// <param name="outer">
+        /// The level returned to.
+        /// </param>
+        /// <param name="iopl">
+        /// The I/O privilege level.
+        /// </param>
+        /// <param name="bits">
+        /// The operand size.
+        /// </param>
         [TestCaseSource(nameof(OuterLevelCases))]
         public void Iret_to_an_outer_level_goes_by_the_level_it_leaves(CpuLevel level, int privilege, int outer, int iopl, int bits)
         {
@@ -131,8 +167,12 @@ namespace RetroCore.CPU.Intelx86.Tests.Instructions
         /// An IRETD at level 0 with VM set in the image loads the whole image: "EFLAGS := SS:[ESP + 8];
         /// (* Sets VM in interrupted routine *)" (i486, IRET, page 26-174; 80386, IRET).
         /// </summary>
-        /// <param name="level">The processor.</param>
-        /// <param name="iopl">The I/O privilege level before.</param>
+        /// <param name="level">
+        /// The processor.
+        /// </param>
+        /// <param name="iopl">
+        /// The I/O privilege level before.
+        /// </param>
         [Test]
         public void Iretd_to_virtual_8086_mode_loads_the_whole_image(
             [Values(CpuLevel.Intel80386, CpuLevel.Intel80486)] CpuLevel level, [Values(0, 1, 2, 3)] int iopl)
@@ -171,9 +211,15 @@ namespace RetroCore.CPU.Intelx86.Tests.Instructions
         /// privilege checks are needed to perform a task switch" (i486, section 7.5). The reserved bits
         /// of the processor do not take.
         /// </summary>
-        /// <param name="level">The processor.</param>
-        /// <param name="privilege">The privilege level the old task runs at.</param>
-        /// <param name="iopl">The I/O privilege level of the old task.</param>
+        /// <param name="level">
+        /// The processor.
+        /// </param>
+        /// <param name="privilege">
+        /// The privilege level the old task runs at.
+        /// </param>
+        /// <param name="iopl">
+        /// The I/O privilege level of the old task.
+        /// </param>
         [Test]
         public void A_task_switch_loads_every_flag_the_processor_has(
             [Values(CpuLevel.Intel80386, CpuLevel.Intel80486)] CpuLevel level, [Values(0, 1, 2, 3)] int privilege,
@@ -207,8 +253,12 @@ namespace RetroCore.CPU.Intelx86.Tests.Instructions
         /// The 8086 and the 80186 have the nine flags only; bits 12 to 15 are stored as ones (80386,
         /// section 14.7, "Flags in stack").
         /// </summary>
-        /// <param name="level">The processor.</param>
-        /// <param name="iret"><c>true</c> for IRET, <c>false</c> for POPF.</param>
+        /// <param name="level">
+        /// The processor.
+        /// </param>
+        /// <param name="iret">
+        /// <c>true</c> for IRET, <c>false</c> for POPF.
+        /// </param>
         [Test]
         public void The_first_processors_change_their_nine_flags(
             [Values(CpuLevel.Intel8086, CpuLevel.Intel8088, CpuLevel.Intel80186)] CpuLevel level, [Values] bool iret)

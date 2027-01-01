@@ -50,7 +50,9 @@ namespace RetroCore.Chips.MOS.Tests
         /// Every value of every plain register reads back with its unused bits as 1, written and read at any of
         /// the 16 places where the block shows between $D000 and $D3FF ([B] 3.2).
         /// </summary>
-        /// <param name="longLine">65 clocks and not 63.</param>
+        /// <param name="longLine">
+        /// 65 clocks and not 63.
+        /// </param>
         [Test]
         public void EveryRegister_GivesBackEveryValue_AtEveryMirror([Values] bool longLine)
         {
@@ -103,7 +105,9 @@ namespace RetroCore.Chips.MOS.Tests
             Assert.That(wrong, Is.Zero);
         }
 
-        /// <summary>$D012 gives the present line and not the interrupt line written there ([B] 3.2, 3.12).</summary>
+        /// <summary>
+        /// $D012 gives the present line and not the interrupt line written there ([B] 3.2, 3.12).
+        /// </summary>
         [Test]
         public void RasterRegister_GivesTheLine_WhateverIsWritten()
         {
@@ -195,7 +199,9 @@ namespace RetroCore.Chips.MOS.Tests
             Assert.That(wrong, Is.Zero);
         }
 
-        /// <summary>Writing one register leaves all the others as they were ([B] 3.2: each has its own bits).</summary>
+        /// <summary>
+        /// Writing one register leaves all the others as they were ([B] 3.2: each has its own bits).
+        /// </summary>
         [Test]
         public void EveryRegister_IsItsOwn()
         {
@@ -247,7 +253,9 @@ namespace RetroCore.Chips.MOS.Tests
             Assert.That(bench.Read(Vic2Bench.SpriteHitGraphics), Is.Zero);
         }
 
-        /// <summary>The bit RES of $D016 does nothing on these chips ([B] 3.2, note on RES).</summary>
+        /// <summary>
+        /// The bit RES of $D016 does nothing on these chips ([B] 3.2, note on RES).
+        /// </summary>
         [Test]
         public void ResetBit_DoesNothing()
         {
@@ -273,7 +281,9 @@ namespace RetroCore.Chips.MOS.Tests
             Assert.That(withBit.BaOfLine(99), Is.EqualTo(plain.BaOfLine(99)));
         }
 
-        /// <summary>The chip answers at the address given to it (constructor of the chip class).</summary>
+        /// <summary>
+        /// The chip answers at the address given to it (constructor of the chip class).
+        /// </summary>
         [Test]
         public void ChipAtAnotherAddress_AnswersThere()
         {

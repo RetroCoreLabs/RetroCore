@@ -17,7 +17,9 @@ namespace RetroCore.Buses.Econet.Tests
     /// </summary>
     internal sealed class AunGatewayBench
     {
-        /// <summary>Port of the test messages.</summary>
+        /// <summary>
+        /// Port of the test messages.
+        /// </summary>
         public const byte Port = 0x99;
 
         private readonly NetworkEnd _network = new NetworkEnd();
@@ -25,7 +27,9 @@ namespace RetroCore.Buses.Econet.Tests
         private readonly EconetBus _bus = new EconetBus();
         private readonly HandClock _clock = new HandClock();
 
-        /// <summary>Makes the cable, the computer and the gateway.</summary>
+        /// <summary>
+        /// Makes the cable, the computer and the gateway.
+        /// </summary>
         public AunGatewayBench()
         {
             _bus.AddDevice(_computer);
@@ -35,26 +39,42 @@ namespace RetroCore.Buses.Econet.Tests
             Gateway.MapStation(3, Three);
         }
 
-        /// <summary>Address of station 2.</summary>
+        /// <summary>
+        /// Address of station 2.
+        /// </summary>
         public static AunEndpoint Two { get; } = new AunEndpoint("two", 32768);
 
-        /// <summary>Address of station 3.</summary>
+        /// <summary>
+        /// Address of station 3.
+        /// </summary>
         public static AunEndpoint Three { get; } = new AunEndpoint("three", 32768);
 
-        /// <summary>The gateway.</summary>
+        /// <summary>
+        /// The gateway.
+        /// </summary>
         public EconetAunGateway Gateway { get; }
 
-        /// <summary>The frames that came to the computer.</summary>
+        /// <summary>
+        /// The frames that came to the computer.
+        /// </summary>
         public List<byte[]> Frames => _computer.Received;
 
-        /// <summary>The datagrams the gateway sent.</summary>
+        /// <summary>
+        /// The datagrams the gateway sent.
+        /// </summary>
         public List<byte[]> Datagrams => _network.Sent;
 
-        /// <summary>Where each of them went.</summary>
+        /// <summary>
+        /// Where each of them went.
+        /// </summary>
         public List<AunEndpoint> Targets => _network.Targets;
 
-        /// <summary>Time passes, and the gateway is called once a picture, every 20 ms.</summary>
-        /// <param name="pictures">How many pictures.</param>
+        /// <summary>
+        /// Time passes, and the gateway is called once a picture, every 20 ms.
+        /// </summary>
+        /// <param name="pictures">
+        /// How many pictures.
+        /// </param>
         public void Pass(int pictures)
         {
             for (int i = 0; i < pictures; i++)
@@ -64,16 +84,26 @@ namespace RetroCore.Buses.Econet.Tests
             }
         }
 
-        /// <summary>The computer sends a frame.</summary>
-        /// <param name="frame">The bytes.</param>
+        /// <summary>
+        /// The computer sends a frame.
+        /// </summary>
+        /// <param name="frame">
+        /// The bytes.
+        /// </param>
         public void Send(params byte[] frame)
         {
             _computer.Send(frame);
         }
 
-        /// <summary>A datagram comes in from the network.</summary>
-        /// <param name="from">The sender.</param>
-        /// <param name="datagram">The bytes.</param>
+        /// <summary>
+        /// A datagram comes in from the network.
+        /// </summary>
+        /// <param name="from">
+        /// The sender.
+        /// </param>
+        /// <param name="datagram">
+        /// The bytes.
+        /// </param>
         public void Arrive(AunEndpoint from, byte[] datagram)
         {
             _network.Arrive(from, datagram);
@@ -82,12 +112,24 @@ namespace RetroCore.Buses.Econet.Tests
         /// <summary>
         /// Makes a datagram: type, port, control byte with bit 7 cleared, 0, number (lowest byte first), data.
         /// </summary>
-        /// <param name="type">The type.</param>
-        /// <param name="port">The port.</param>
-        /// <param name="control">The control byte as on the cable.</param>
-        /// <param name="number">The sequence number.</param>
-        /// <param name="data">The data.</param>
-        /// <returns>The bytes.</returns>
+        /// <param name="type">
+        /// The type.
+        /// </param>
+        /// <param name="port">
+        /// The port.
+        /// </param>
+        /// <param name="control">
+        /// The control byte as on the cable.
+        /// </param>
+        /// <param name="number">
+        /// The sequence number.
+        /// </param>
+        /// <param name="data">
+        /// The data.
+        /// </param>
+        /// <returns>
+        /// The bytes.
+        /// </returns>
         public static byte[] Datagram(int type, int port, int control, uint number, params byte[] data)
         {
             byte[] datagram = new byte[8 + data.Length];
@@ -102,9 +144,15 @@ namespace RetroCore.Buses.Econet.Tests
             return datagram;
         }
 
-        /// <summary>The sequence number of a datagram.</summary>
-        /// <param name="datagram">The bytes.</param>
-        /// <returns>The number.</returns>
+        /// <summary>
+        /// The sequence number of a datagram.
+        /// </summary>
+        /// <param name="datagram">
+        /// The bytes.
+        /// </param>
+        /// <returns>
+        /// The number.
+        /// </returns>
         public static uint Number(byte[] datagram)
         {
             return BitConverter.ToUInt32(datagram, 4);

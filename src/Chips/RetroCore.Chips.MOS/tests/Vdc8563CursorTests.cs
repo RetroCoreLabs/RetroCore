@@ -28,7 +28,9 @@ namespace RetroCore.Chips.MOS.Tests
         private const int ModeBlink32 = 0x60;
         private const int Shape = 0x35;
 
-        /// <summary>A screen full of one character, with the cursor to the bottom of the cell.</summary>
+        /// <summary>
+        /// A screen full of one character, with the cursor to the bottom of the cell.
+        /// </summary>
         private static Vdc8563Bench NewScreen(int lines, int cursorMode, int firstLine, int place)
         {
             Vdc8563Bench bench = new Vdc8563Bench(16384);
@@ -83,7 +85,9 @@ namespace RetroCore.Chips.MOS.Tests
             }
         }
 
-        /// <summary>Every first line, 0 to 31. A first line past the cell shows no cursor.</summary>
+        /// <summary>
+        /// Every first line, 0 to 31. A first line past the cell shows no cursor.
+        /// </summary>
         [Test]
         public void FirstLine_EveryValue([Range(0, 31)] int firstLine, [Values(8, 12)] int lines)
         {
@@ -128,7 +132,9 @@ namespace RetroCore.Chips.MOS.Tests
             }
         }
 
-        /// <summary>Mode 01 shows no cursor in any frame; mode 00 shows it in every frame.</summary>
+        /// <summary>
+        /// Mode 01 shows no cursor in any frame; mode 00 shows it in every frame.
+        /// </summary>
         [Test]
         public void SolidAndNone_DoNotBlink([Values] bool isShown)
         {
@@ -152,7 +158,9 @@ namespace RetroCore.Chips.MOS.Tests
             Assert.That(slow, Is.EqualTo(2 * fast));
         }
 
-        /// <summary>Frames from one appearance of the cursor to the next, the same three times over.</summary>
+        /// <summary>
+        /// Frames from one appearance of the cursor to the next, the same three times over.
+        /// </summary>
         private static int FramesOfOneBlink(int mode)
         {
             Vdc8563Bench bench = NewScreen(8, mode, 0, 7);

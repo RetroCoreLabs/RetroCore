@@ -40,8 +40,12 @@ namespace RetroCore.Chips.MOS.Tests
             return cia;
         }
 
-        /// <summary>Flag, bit 7 and pin come in the same clock (irqdelay, cia-timer; study, section 10a).</summary>
-        /// <param name="timer">Which timer.</param>
+        /// <summary>
+        /// Flag, bit 7 and pin come in the same clock (irqdelay, cia-timer; study, section 10a).
+        /// </summary>
+        /// <param name="timer">
+        /// Which timer.
+        /// </param>
         [Test]
         public void FlagBitSevenAndPin_ComeTogether([Values(TimerA, TimerB)] uint timer)
         {
@@ -59,7 +63,9 @@ namespace RetroCore.Chips.MOS.Tests
         /// Every source, whatever its own clock is: in the first clock in which the flag can be read, bit 7 is there with it
         /// and the pin is low (study, section 10a).
         /// </summary>
-        /// <param name="source">Interrupt bit.</param>
+        /// <param name="source">
+        /// Interrupt bit.
+        /// </param>
         [Test]
         public void EverySource_ComesWithBitSevenAndThePin(
             [Values(FromTimerA, FromTimerB, FromAlarm, FromSerial, FromFlagPin)] byte source)
@@ -79,7 +85,9 @@ namespace RetroCore.Chips.MOS.Tests
             Assert.That(cia.LineLow, Is.True);
         }
 
-        /// <summary>The edge of FLAG: the flag comes in the clock after it (study, section 5a), with bit 7 and the pin.</summary>
+        /// <summary>
+        /// The edge of FLAG: the flag comes in the clock after it (study, section 5a), with bit 7 and the pin.
+        /// </summary>
         [Test]
         public void FlagPin_InterruptsInTheClockAfterTheEdge()
         {
@@ -97,8 +105,12 @@ namespace RetroCore.Chips.MOS.Tests
         /// One read around F. In F-1 it gives 0; bit 7 comes at F all the same and the pin one clock later than usual, at
         /// F+1 (study, section 10b). In F and later it gives flag and bit 7, and the pin is let go by the next clock.
         /// </summary>
-        /// <param name="timer">Which timer.</param>
-        /// <param name="offset">Clocks from F to the read.</param>
+        /// <param name="timer">
+        /// Which timer.
+        /// </param>
+        /// <param name="offset">
+        /// Clocks from F to the read.
+        /// </param>
         [Test]
         public void OneRead_AroundTheSource([Values(TimerA, TimerB)] uint timer, [Range(-3, 4)] int offset)
         {
@@ -122,8 +134,12 @@ namespace RetroCore.Chips.MOS.Tests
         /// No timer B fault (cia-timer), and a source that comes in the clock of the clearing is never lost (study,
         /// section 10a): after a read in F-1 the flag can be read in F with its bit 7.
         /// </summary>
-        /// <param name="timer">Which timer.</param>
-        /// <param name="late">Clocks from F to the second read.</param>
+        /// <param name="timer">
+        /// Which timer.
+        /// </param>
+        /// <param name="late">
+        /// Clocks from F to the second read.
+        /// </param>
         [Test]
         public void SourceInTheClockOfTheClearing_IsKept([Values(TimerA, TimerB)] uint timer, [Values(0, 1, 5)] int late)
         {
@@ -138,8 +154,12 @@ namespace RetroCore.Chips.MOS.Tests
         /// After a read a second one in the very next clock still sees the old bits; one clock later they are gone
         /// (dd0dtest; a logic design made from the study, seen on real chips).
         /// </summary>
-        /// <param name="timer">Which timer.</param>
-        /// <param name="first">Clocks from F to the first read.</param>
+        /// <param name="timer">
+        /// Which timer.
+        /// </param>
+        /// <param name="first">
+        /// Clocks from F to the first read.
+        /// </param>
         [Test]
         public void SecondReadInTheNextClock_SeesTheOldBits([Values(TimerA, TimerB)] uint timer, [Values(0, 1, 2, 7)] int first)
         {
@@ -152,7 +172,9 @@ namespace RetroCore.Chips.MOS.Tests
             Assert.That(cia.Read(Interrupt), Is.Zero, "R+2");
         }
 
-        /// <summary>The flags are gone two clocks after a single read.</summary>
+        /// <summary>
+        /// The flags are gone two clocks after a single read.
+        /// </summary>
         [Test]
         public void FlagsAreGone_TwoClocksAfterTheRead()
         {
@@ -166,8 +188,12 @@ namespace RetroCore.Chips.MOS.Tests
         /// <summary>
         /// The mask bit set in W with the flag waiting: the pin is low at W+1 (imr; study, sections 10a and 10b).
         /// </summary>
-        /// <param name="timer">Which timer.</param>
-        /// <param name="offset">Clocks from F to the write.</param>
+        /// <param name="timer">
+        /// Which timer.
+        /// </param>
+        /// <param name="offset">
+        /// Clocks from F to the write.
+        /// </param>
         [Test]
         public void MaskSet_ThePinFollowsInTheNextClock([Values(TimerA, TimerB)] uint timer, [Range(-4, 5)] int offset)
         {
@@ -182,9 +208,15 @@ namespace RetroCore.Chips.MOS.Tests
             }
         }
 
-        /// <summary>A mask bit cleared after the pin went low changes nothing, as on the first chip (imr).</summary>
-        /// <param name="timer">Which timer.</param>
-        /// <param name="late">Clocks from F to the write.</param>
+        /// <summary>
+        /// A mask bit cleared after the pin went low changes nothing, as on the first chip (imr).
+        /// </summary>
+        /// <param name="timer">
+        /// Which timer.
+        /// </param>
+        /// <param name="late">
+        /// Clocks from F to the write.
+        /// </param>
         [Test]
         public void MaskClearedAfterTheInterrupt_IsTooLate([Values(TimerA, TimerB)] uint timer, [Values(1, 2, 3, 9)] int late)
         {
@@ -196,8 +228,12 @@ namespace RetroCore.Chips.MOS.Tests
             Assert.That(cia.Read(Interrupt), Is.EqualTo(0x80 | FlagOf(timer)));
         }
 
-        /// <summary>The timers themselves are those of the first chip (cia1ta, cia1tb: the same table for both).</summary>
-        /// <param name="timer">Which timer.</param>
+        /// <summary>
+        /// The timers themselves are those of the first chip (cia1ta, cia1tb: the same table for both).
+        /// </summary>
+        /// <param name="timer">
+        /// Which timer.
+        /// </param>
         [Test]
         public void Timers_AreTheSame([Values(TimerA, TimerB)] uint timer)
         {

@@ -40,7 +40,9 @@ namespace RetroCore.Chips.MOS.Tests
         /// All 256 sets of sprites at one place: $D01E holds the set if it has two or more sprites, $D01F holds it if they stand
         /// on foreground. Reading empties the register, and it fills again in the next frame.
         /// </summary>
-        /// <param name="foreground">Graphics full of foreground, or none.</param>
+        /// <param name="foreground">
+        /// Graphics full of foreground, or none.
+        /// </param>
         [Test]
         public void EverySetOfSprites_AtOnePlace([Values] bool foreground)
         {
@@ -73,7 +75,9 @@ namespace RetroCore.Chips.MOS.Tests
         /// Two sprites of one dot hit only when the dots are the same, for each pair of sprites and each distance around it, in
         /// the picture and under the side border ([B] 3.8.2: the border does not matter).
         /// </summary>
-        /// <param name="x">The place of the first sprite.</param>
+        /// <param name="x">
+        /// The place of the first sprite.
+        /// </param>
         [TestCase(150)]
         [TestCase(4)]
         [TestCase(346)]
@@ -106,7 +110,9 @@ namespace RetroCore.Chips.MOS.Tests
         /// In multicolour the bits 00 are transparent and 01, 10 and 11 count, for sprites as well as for graphics under them
         /// ([B] 3.8.2; "01" of a sprite counts, unlike that of the graphics).
         /// </summary>
-        /// <param name="bits">The two bits of every wide dot of the sprite.</param>
+        /// <param name="bits">
+        /// The two bits of every wide dot of the sprite.
+        /// </param>
         [Test]
         public void MulticolourSprite_CountsWithAllButTransparentDots([Range(0, 3)] int bits)
         {

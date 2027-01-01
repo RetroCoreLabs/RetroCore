@@ -114,7 +114,7 @@ namespace RetroCore.Machines.BBCMicro.Tests
             // $FE20 WRITE is the Video ULA control register; the write must reach the real
             // ULA chip (visible through the read-back latch property). On real hardware the
             // ULA is write-only — a READ of $FE20 is the Econet INTON strobe and returns $FE
-            // (BeebEm SHEILA_and_Econet.md), so the control is not read back through the bus.
+            // (Service Manual, October 1985, IC39: one is write only, the other read only), so the control is not read back through the bus.
             _sheila.WriteByte(0xFE20, 0x9C);
             Assert.That(_ula.Control, Is.EqualTo(0x9C));
             Assert.That(_sheila.VideoUlaControl, Is.EqualTo(0x9C));

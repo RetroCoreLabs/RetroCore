@@ -11,7 +11,9 @@ using System.Collections.Generic;
 
 namespace RetroCore.Chips.Atari.Tests.Storage
 {
-    /// <summary>One sector for <see cref="StxTestTrack"/>: its descriptor and what belongs to it.</summary>
+    /// <summary>
+    /// One sector for <see cref="StxTestTrack"/>: its descriptor and what belongs to it.
+    /// </summary>
     internal sealed class StxTestSector
     {
         public uint DataOffset;
@@ -25,7 +27,9 @@ namespace RetroCore.Chips.Atari.Tests.Storage
         public byte CrcSecond;
         public byte Flags;
 
-        /// <summary>The mask bytes in the fuzzy mask record, or null.</summary>
+        /// <summary>
+        /// The mask bytes in the fuzzy mask record, or null.
+        /// </summary>
         public byte[]? Mask;
     }
 
@@ -50,29 +54,43 @@ namespace RetroCore.Chips.Atari.Tests.Storage
         public byte TrackNumber;
         public byte TrackType;
 
-        /// <summary>The sector count to write, or -1 for the number of <see cref="Sectors"/>.</summary>
+        /// <summary>
+        /// The sector count to write, or -1 for the number of <see cref="Sectors"/>.
+        /// </summary>
         public int SectorCount = -1;
 
-        /// <summary>The record size to write, or -1 for the true one.</summary>
+        /// <summary>
+        /// The record size to write, or -1 for the true one.
+        /// </summary>
         public long RecordSize = -1;
 
-        /// <summary>The size of the fuzzy mask record to write, or -1 for the true one.</summary>
+        /// <summary>
+        /// The size of the fuzzy mask record to write, or -1 for the true one.
+        /// </summary>
         public long FuzzyCount = -1;
 
-        /// <summary>The size of the track image to write, or -1 for the true one.</summary>
+        /// <summary>
+        /// The size of the track image to write, or -1 for the true one.
+        /// </summary>
         public int ImageSize = -1;
 
         public readonly List<StxTestSector> Sectors = new List<StxTestSector>();
         public int SyncOffset;
         public byte[] Image = Array.Empty<byte>();
 
-        /// <summary>The bytes after the track image: the sector images.</summary>
+        /// <summary>
+        /// The bytes after the track image: the sector images.
+        /// </summary>
         public byte[] SectorImages = Array.Empty<byte>();
 
-        /// <summary>The timing values for the timing record, or null for a track without one.</summary>
+        /// <summary>
+        /// The timing values for the timing record, or null for a track without one.
+        /// </summary>
         public int[]? Timing;
 
-        /// <summary>Bytes at the end of the record that belong to nothing.</summary>
+        /// <summary>
+        /// Bytes at the end of the record that belong to nothing.
+        /// </summary>
         public int Padding;
 
         private static void Word(List<byte> to, int value)
@@ -87,7 +105,9 @@ namespace RetroCore.Chips.Atari.Tests.Storage
             Word(to, (int)((value >> 16) & 0xFFFF));
         }
 
-        /// <summary>The bytes of the whole track record.</summary>
+        /// <summary>
+        /// The bytes of the whole track record.
+        /// </summary>
         public byte[] ToBytes()
         {
             List<byte> body = new List<byte>();
@@ -161,7 +181,9 @@ namespace RetroCore.Chips.Atari.Tests.Storage
             return record.ToArray();
         }
 
-        /// <summary>A whole file: the file descriptor (chapter 2.1) and the track records.</summary>
+        /// <summary>
+        /// A whole file: the file descriptor (chapter 2.1) and the track records.
+        /// </summary>
         public static byte[] File(byte revision, params StxTestTrack[] tracks)
         {
             List<byte> file = new List<byte>();
@@ -183,7 +205,9 @@ namespace RetroCore.Chips.Atari.Tests.Storage
             return file.ToArray();
         }
 
-        /// <summary>Bytes that differ from one place to the next and from one seed to another.</summary>
+        /// <summary>
+        /// Bytes that differ from one place to the next and from one seed to another.
+        /// </summary>
         public static byte[] Pattern(int length, int seed)
         {
             byte[] bytes = new byte[length];

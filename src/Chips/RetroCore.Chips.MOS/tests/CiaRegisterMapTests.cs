@@ -21,10 +21,18 @@ namespace RetroCore.Chips.MOS.Tests
     [Parallelizable(ParallelScope.All)]
     public class CiaRegisterMapTests
     {
-        /// <summary>Every register after a reset (data sheet, Reset; the time: the powerup test program).</summary>
-        /// <param name="part">Which chip.</param>
-        /// <param name="register">Register number.</param>
-        /// <param name="expected">Its value.</param>
+        /// <summary>
+        /// Every register after a reset (data sheet, Reset; the time: the powerup test program).
+        /// </summary>
+        /// <param name="part">
+        /// Which chip.
+        /// </param>
+        /// <param name="register">
+        /// Register number.
+        /// </param>
+        /// <param name="expected">
+        /// Its value.
+        /// </param>
         [TestCase(DeviceType.CIA6526R1, PortA, 0xFF)]
         [TestCase(DeviceType.CIA6526R1, PortB, 0xFF)]
         [TestCase(DeviceType.CIA6526R1, DirectionA, 0)]
@@ -74,7 +82,9 @@ namespace RetroCore.Chips.MOS.Tests
         /// A reset clears the mask and the flags, lets the interrupt pin go and stops both timers (data sheet,
         /// Reset). The latches are $FFFF: a force load brings that value up.
         /// </summary>
-        /// <param name="part">Which chip.</param>
+        /// <param name="part">
+        /// Which chip.
+        /// </param>
         [Test]
         public void Reset_ClearsMaskFlagsAndLatches(
             [Values(DeviceType.CIA6526R1, DeviceType.CIA8520)] DeviceType part)
@@ -110,9 +120,15 @@ namespace RetroCore.Chips.MOS.Tests
         /// Registers that keep what is written, with every value. Bits that are not there read 0, and so does the
         /// load bit of both control registers (data sheet, Control registers).
         /// </summary>
-        /// <param name="part">Which chip.</param>
-        /// <param name="register">Register number.</param>
-        /// <param name="bits">The bits that can be read back.</param>
+        /// <param name="part">
+        /// Which chip.
+        /// </param>
+        /// <param name="register">
+        /// Register number.
+        /// </param>
+        /// <param name="bits">
+        /// The bits that can be read back.
+        /// </param>
         [TestCase(DeviceType.CIA6526R1, DirectionA, 0xFF)]
         [TestCase(DeviceType.CIA6526R1, DirectionB, 0xFF)]
         [TestCase(DeviceType.CIA6526R1, SerialData, 0xFF)]
@@ -202,8 +218,12 @@ namespace RetroCore.Chips.MOS.Tests
             }
         }
 
-        /// <summary>A mirror is the register itself: a read of any of them clears the interrupt flags.</summary>
-        /// <param name="address">Address of register D or one of its mirrors.</param>
+        /// <summary>
+        /// A mirror is the register itself: a read of any of them clears the interrupt flags.
+        /// </summary>
+        /// <param name="address">
+        /// Address of register D or one of its mirrors.
+        /// </param>
         [Test]
         public void InterruptRegister_IsClearedThroughEveryMirror([Range(0x0D, 0xFD, 0x10)] int address)
         {
@@ -226,7 +246,9 @@ namespace RetroCore.Chips.MOS.Tests
         /// A look at any register gives what a read would give and leaves no trace: two chips, one that is looked
         /// at on every clock, go on the same.
         /// </summary>
-        /// <param name="part">Which chip.</param>
+        /// <param name="part">
+        /// Which chip.
+        /// </param>
         [Test]
         public void Peek_GivesTheReadValue_AndChangesNothing(
             [Values(DeviceType.CIA6526R1, DeviceType.CIA8520)] DeviceType part)

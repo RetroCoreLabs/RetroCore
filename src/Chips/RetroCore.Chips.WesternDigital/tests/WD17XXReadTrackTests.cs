@@ -31,7 +31,9 @@ namespace RetroCore.Chips.WesternDigital.Tests
         private const int Busy = 0x01;
         private const int DataRequest = 0x02;
 
-        /// <summary>A disk image where no two sectors are the same.</summary>
+        /// <summary>
+        /// A disk image where no two sectors are the same.
+        /// </summary>
         private static byte[] Image(int tracks, int sides, int sectors)
         {
             byte[] image = new byte[tracks * sides * sectors * SectorSize];
@@ -52,7 +54,9 @@ namespace RetroCore.Chips.WesternDigital.Tests
             return fdc;
         }
 
-        /// <summary>Goes to a track and side and reads the whole track.</summary>
+        /// <summary>
+        /// Goes to a track and side and reads the whole track.
+        /// </summary>
         private static byte[] ReadWholeTrack(WD17XXFDC fdc, int track, int side)
         {
             fdc.Write(0, Restore);
@@ -73,7 +77,9 @@ namespace RetroCore.Chips.WesternDigital.Tests
             return bytes.ToArray();
         }
 
-        /// <summary>The checksum of the data sheet over the bytes in order, first bit first.</summary>
+        /// <summary>
+        /// The checksum of the data sheet over the bytes in order, first bit first.
+        /// </summary>
         private static int Checksum(List<byte> bytes, int start)
         {
             int crc = 0xFFFF;
@@ -108,7 +114,9 @@ namespace RetroCore.Chips.WesternDigital.Tests
             to.Add((byte)crc);
         }
 
-        /// <summary>The track as the data sheet lays it out, up to the last gap.</summary>
+        /// <summary>
+        /// The track as the data sheet lays it out, up to the last gap.
+        /// </summary>
         private static List<byte> Format(byte[] image, int track, int side, int sides, int sectors)
         {
             List<byte> bytes = new List<byte>();
@@ -168,7 +176,9 @@ namespace RetroCore.Chips.WesternDigital.Tests
             Expect(ReadWholeTrack(fdc, track, side), Format(image, track, side, 2, 9));
         }
 
-        /// <summary>The same with one side.</summary>
+        /// <summary>
+        /// The same with one side.
+        /// </summary>
         [Test]
         public void SingleSided_EveryByte([Values(0, 1, 40, 79)] int track)
         {
@@ -177,7 +187,9 @@ namespace RetroCore.Chips.WesternDigital.Tests
             Expect(ReadWholeTrack(fdc, track, 0), Format(image, track, 0, 1, 9));
         }
 
-        /// <summary>Ten sectors a track, the most this format has room for.</summary>
+        /// <summary>
+        /// Ten sectors a track, the most this format has room for.
+        /// </summary>
         [Test]
         public void TenSectors_EveryByte([Values(0, 41)] int track, [Values(0, 1)] int side)
         {
@@ -186,7 +198,9 @@ namespace RetroCore.Chips.WesternDigital.Tests
             Expect(ReadWholeTrack(fdc, track, side), Format(image, track, side, 2, 10));
         }
 
-        /// <summary>The command is the same on the other chips of the family with true data lines.</summary>
+        /// <summary>
+        /// The command is the same on the other chips of the family with true data lines.
+        /// </summary>
         [TestCase(ChipType.WD1770)]
         [TestCase(ChipType.FD1793)]
         [TestCase(ChipType.FD1797)]

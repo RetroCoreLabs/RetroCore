@@ -23,7 +23,9 @@ namespace RetroCore.Chips.Motorola.Video.MC6847
         /// turns every character to its inverse, and GM2 gives the border the colour of the background. It has no
         /// semigraphics 6. Its INT/EXT pin is low: the characters inside the chip.
         /// </summary>
-        /// <remarks>Source: Motorola MC6847T1 data sheet, ADI-1048, 1985, pages 13 to 17.</remarks>
+        /// <remarks>
+        /// Source: Motorola MC6847T1 data sheet, ADI-1048, 1985, pages 13 to 17.
+        /// </remarks>
         MC6847T1,
     }
 }

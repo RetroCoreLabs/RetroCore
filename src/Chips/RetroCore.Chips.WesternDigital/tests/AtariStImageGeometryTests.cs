@@ -105,9 +105,15 @@ namespace RetroCore.Chips.WesternDigital.Tests
             Assert.That(disk.Read(0, 1, 1), Is.EqualTo(sides == 2 ? sectors : -1), "side 1");
         }
 
-        /// <summary>The four boot sectors of "protobt". The two with 720 sectors are only told apart by the boot sector.</summary>
-        /// <param name="tracks">Tracks.</param>
-        /// <param name="sides">Sides.</param>
+        /// <summary>
+        /// The four boot sectors of "protobt". The two with 720 sectors are only told apart by the boot sector.
+        /// </summary>
+        /// <param name="tracks">
+        /// Tracks.
+        /// </param>
+        /// <param name="sides">
+        /// Sides.
+        /// </param>
         [TestCase(40, 1)]
         [TestCase(40, 2)]
         [TestCase(80, 1)]
@@ -118,10 +124,18 @@ namespace RetroCore.Chips.WesternDigital.Tests
             CheckGeometry(new Disk(WithBootSector(Image(total), 512, total, 9, sides), "a.st"), tracks, sides, 9);
         }
 
-        /// <summary>The boot sector decides where the size alone would say something else.</summary>
-        /// <param name="tracks">Tracks.</param>
-        /// <param name="sides">Sides.</param>
-        /// <param name="sectors">Sectors in a track.</param>
+        /// <summary>
+        /// The boot sector decides where the size alone would say something else.
+        /// </summary>
+        /// <param name="tracks">
+        /// Tracks.
+        /// </param>
+        /// <param name="sides">
+        /// Sides.
+        /// </param>
+        /// <param name="sectors">
+        /// Sectors in a track.
+        /// </param>
         [TestCase(80, 1, 21)]
         [TestCase(40, 2, 8)]
         [TestCase(77, 2, 9)]
@@ -131,7 +145,9 @@ namespace RetroCore.Chips.WesternDigital.Tests
             CheckGeometry(new Disk(WithBootSector(Image(total), 512, total, sectors, sides), "a.st"), tracks, sides, sectors);
         }
 
-        /// <summary>A disk formatted further in than its boot sector says.</summary>
+        /// <summary>
+        /// A disk formatted further in than its boot sector says.
+        /// </summary>
         [Test]
         public void BootSector_MayCountFewerTracksThanTheFileHas()
         {
@@ -143,10 +159,18 @@ namespace RetroCore.Chips.WesternDigital.Tests
         /// Fields that do not agree with each other or with the size do not count: 720 sectors are then 80 tracks
         /// on one side.
         /// </summary>
-        /// <param name="bytesPerSector">BPS.</param>
-        /// <param name="diskSectors">SEC.</param>
-        /// <param name="sectorsPerTrack">SPT.</param>
-        /// <param name="sides">SIDE.</param>
+        /// <param name="bytesPerSector">
+        /// BPS.
+        /// </param>
+        /// <param name="diskSectors">
+        /// SEC.
+        /// </param>
+        /// <param name="sectorsPerTrack">
+        /// SPT.
+        /// </param>
+        /// <param name="sides">
+        /// SIDE.
+        /// </param>
         [TestCase(0, 720, 9, 2, TestName = "Bytes in a sector 0")]
         [TestCase(1024, 720, 9, 2, TestName = "Bytes in a sector 1024")]
         [TestCase(512, 1440, 9, 2, TestName = "More sectors than the file")]
@@ -163,11 +187,21 @@ namespace RetroCore.Chips.WesternDigital.Tests
             CheckGeometry(new Disk(WithBootSector(Image(720), bytesPerSector, diskSectors, sectorsPerTrack, sides), "a.st"), 80, 1, 9);
         }
 
-        /// <summary>Images without a boot sector.</summary>
-        /// <param name="total">Sectors in the file.</param>
-        /// <param name="tracks">Tracks.</param>
-        /// <param name="sides">Sides.</param>
-        /// <param name="sectors">Sectors in a track.</param>
+        /// <summary>
+        /// Images without a boot sector.
+        /// </summary>
+        /// <param name="total">
+        /// Sectors in the file.
+        /// </param>
+        /// <param name="tracks">
+        /// Tracks.
+        /// </param>
+        /// <param name="sides">
+        /// Sides.
+        /// </param>
+        /// <param name="sectors">
+        /// Sectors in a track.
+        /// </param>
         [TestCase(360, 40, 1, 9)]
         [TestCase(720, 80, 1, 9)]
         [TestCase(1440, 80, 2, 9)]
@@ -183,8 +217,12 @@ namespace RetroCore.Chips.WesternDigital.Tests
             CheckGeometry(new Disk(Image(total), "a.st"), tracks, sides, sectors);
         }
 
-        /// <summary>A file that is no disk of this kind is refused.</summary>
-        /// <param name="bytes">Length of the file.</param>
+        /// <summary>
+        /// A file that is no disk of this kind is refused.
+        /// </summary>
+        /// <param name="bytes">
+        /// Length of the file.
+        /// </param>
         [TestCase(1)]
         [TestCase(512)]
         [TestCase(240 * 512)]
@@ -197,7 +235,9 @@ namespace RetroCore.Chips.WesternDigital.Tests
             Assert.That(new Disk(new byte[bytes], "a.st").Accepted, Is.False);
         }
 
-        /// <summary>An .img file is read in the same way.</summary>
+        /// <summary>
+        /// An .img file is read in the same way.
+        /// </summary>
         [Test]
         public void ImgFile_IsReadTheSameWay()
         {

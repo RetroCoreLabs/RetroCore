@@ -25,8 +25,12 @@ namespace RetroCore.Chips.MOS.Tests
         /// Every source with every one of the 32 masks. The flag comes with or without its mask bit; bit 7 and the
         /// pin only with it. A read gives the flag once and lets the pin go.
         /// </summary>
-        /// <param name="part">Which chip.</param>
-        /// <param name="source">Interrupt bit.</param>
+        /// <param name="part">
+        /// Which chip.
+        /// </param>
+        /// <param name="source">
+        /// Interrupt bit.
+        /// </param>
         [Test]
         public void EverySource_WithEveryMask(
             [Values(DeviceType.CIA6526R1, DeviceType.CIA8520)] DeviceType part,
@@ -55,8 +59,12 @@ namespace RetroCore.Chips.MOS.Tests
             }
         }
 
-        /// <summary>All 32 sets of sources that have come, with all 32 masks, in one read.</summary>
-        /// <param name="part">Which chip.</param>
+        /// <summary>
+        /// All 32 sets of sources that have come, with all 32 masks, in one read.
+        /// </summary>
+        /// <param name="part">
+        /// Which chip.
+        /// </param>
         [Test]
         public void SeveralSources_ShowTogether([Values(DeviceType.CIA6526R1, DeviceType.CIA8520)] DeviceType part)
         {
@@ -77,8 +85,12 @@ namespace RetroCore.Chips.MOS.Tests
         /// A write with bit 7 = 1 sets the mask bits written as 1, one with bit 7 = 0 clears them; the others stay. All
         /// 256 values on all 32 masks. The mask cannot be read, so it is tried with each source.
         /// </summary>
-        /// <param name="part">Which chip.</param>
-        /// <param name="source">The source that tries it.</param>
+        /// <param name="part">
+        /// Which chip.
+        /// </param>
+        /// <param name="source">
+        /// The source that tries it.
+        /// </param>
         [Test]
         public void MaskWrite_SetsOrClearsItsBits(
             [Values(DeviceType.CIA6526R1, DeviceType.CIA8520)] DeviceType part,
@@ -105,9 +117,15 @@ namespace RetroCore.Chips.MOS.Tests
             }
         }
 
-        /// <summary>The same for the two sources that take longer to bring about, with the writes that matter to them.</summary>
-        /// <param name="part">Which chip.</param>
-        /// <param name="source">The source that tries it.</param>
+        /// <summary>
+        /// The same for the two sources that take longer to bring about, with the writes that matter to them.
+        /// </summary>
+        /// <param name="part">
+        /// Which chip.
+        /// </param>
+        /// <param name="source">
+        /// The source that tries it.
+        /// </param>
         [Test]
         public void MaskWrite_AlarmAndSerial(
             [Values(DeviceType.CIA6526R1, DeviceType.CIA8520)] DeviceType part,
@@ -134,7 +152,9 @@ namespace RetroCore.Chips.MOS.Tests
         /// Only a read of register D clears a flag. Writes of every value to every register, and reads of the fifteen
         /// others, leave all five.
         /// </summary>
-        /// <param name="part">Which chip.</param>
+        /// <param name="part">
+        /// Which chip.
+        /// </param>
         [Test]
         public void Flags_StayUntilTheRegisterIsRead([Values(DeviceType.CIA6526R1, DeviceType.CIA8520)] DeviceType part)
         {
@@ -162,8 +182,12 @@ namespace RetroCore.Chips.MOS.Tests
         /// Clearing the mask bit after the pin has gone low changes nothing: the pin stays low and bit 7 stays, until
         /// the register is read (imr).
         /// </summary>
-        /// <param name="part">Which chip.</param>
-        /// <param name="source">Interrupt bit.</param>
+        /// <param name="part">
+        /// Which chip.
+        /// </param>
+        /// <param name="source">
+        /// Interrupt bit.
+        /// </param>
         [Test]
         public void MaskClearedAfterTheInterrupt_IsTooLate(
             [Values(DeviceType.CIA6526R1, DeviceType.CIA8520)] DeviceType part,
@@ -182,9 +206,15 @@ namespace RetroCore.Chips.MOS.Tests
             Assert.That(cia.LineLow, Is.False);
         }
 
-        /// <summary>Another source that comes while the pin is low adds its flag and nothing else.</summary>
-        /// <param name="first">The source that pulls the pin.</param>
-        /// <param name="second">The one that comes after it.</param>
+        /// <summary>
+        /// Another source that comes while the pin is low adds its flag and nothing else.
+        /// </summary>
+        /// <param name="first">
+        /// The source that pulls the pin.
+        /// </param>
+        /// <param name="second">
+        /// The one that comes after it.
+        /// </param>
         [Test]
         public void SecondSource_WhileThePinIsLow(
             [Values(FromTimerA, FromTimerB, FromFlagPin)] byte first, [Values(FromTimerA, FromTimerB, FromFlagPin)] byte second)
@@ -203,9 +233,15 @@ namespace RetroCore.Chips.MOS.Tests
             Assert.That(cia.Read(Interrupt), Is.EqualTo(0x80 | first | second));
         }
 
-        /// <summary>A timer that runs on interrupts once in each period when every interrupt is read.</summary>
-        /// <param name="part">Which chip.</param>
-        /// <param name="timer">Which timer.</param>
+        /// <summary>
+        /// A timer that runs on interrupts once in each period when every interrupt is read.
+        /// </summary>
+        /// <param name="part">
+        /// Which chip.
+        /// </param>
+        /// <param name="timer">
+        /// Which timer.
+        /// </param>
         [Test]
         public void RunningTimer_InterruptsInEveryPeriod(
             [Values(DeviceType.CIA6526R1, DeviceType.CIA8520)] DeviceType part, [Values(TimerA, TimerB)] uint timer)

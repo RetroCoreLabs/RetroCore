@@ -13,19 +13,29 @@ namespace RetroCore.Machines.MacClassic
     /// </summary>
     internal enum HostFloppyRequest : uint
     {
-        /// <summary>Describe the drive on a connector. The answer is its drive number, or 0 when there is no drive.</summary>
+        /// <summary>
+        /// Describe the drive on a connector. The answer is its drive number, or 0 when there is no drive.
+        /// </summary>
         Open = 1,
 
-        /// <summary>A Read or Write call. The answer is its result code.</summary>
+        /// <summary>
+        /// A Read or Write call. The answer is its result code.
+        /// </summary>
         Transfer = 2,
 
-        /// <summary>A Control call. The answer is its result code.</summary>
+        /// <summary>
+        /// A Control call. The answer is its result code.
+        /// </summary>
         Control = 3,
 
-        /// <summary>A Status call. The answer is its result code.</summary>
+        /// <summary>
+        /// A Status call. The answer is its result code.
+        /// </summary>
         Status = 4,
 
-        /// <summary>Name a drive that got a disk. The answer is its drive number, or 0 when there is none.</summary>
+        /// <summary>
+        /// Name a drive that got a disk. The answer is its drive number, or 0 when there is none.
+        /// </summary>
         Poll = 5,
     }
 
@@ -34,19 +44,29 @@ namespace RetroCore.Machines.MacClassic
     /// </summary>
     internal static class HostFloppyCallRecord
     {
-        /// <summary>D0: the request (<see cref="HostFloppyRequest"/>); the host puts the answer here.</summary>
+        /// <summary>
+        /// D0: the request (<see cref="HostFloppyRequest"/>); the host puts the answer here.
+        /// </summary>
         public const uint Request = 0;
 
-        /// <summary>D1: the connector, 0 internal and 1 external. For <see cref="HostFloppyRequest.Open"/> only.</summary>
+        /// <summary>
+        /// D1: the connector, 0 internal and 1 external. For <see cref="HostFloppyRequest.Open"/> only.
+        /// </summary>
         public const uint Connector = 4;
 
-        /// <summary>A0: the parameter block, or the cleared drive status record for <see cref="HostFloppyRequest.Open"/>.</summary>
+        /// <summary>
+        /// A0: the parameter block, or the cleared drive status record for <see cref="HostFloppyRequest.Open"/>.
+        /// </summary>
         public const uint Block = 8;
 
-        /// <summary>A1: the device control entry.</summary>
+        /// <summary>
+        /// A1: the device control entry.
+        /// </summary>
         public const uint DeviceControlEntry = 12;
 
-        /// <summary>Length in bytes.</summary>
+        /// <summary>
+        /// Length in bytes.
+        /// </summary>
         public const int Length = 16;
     }
 }

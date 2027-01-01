@@ -95,7 +95,9 @@ namespace RetroCore.Chips.MOS.Tests
             Assert.That(last, Is.EqualTo(lines - 1));
         }
 
-        /// <summary>The palette has 16 solid colours; 0 is black and 1 is white.</summary>
+        /// <summary>
+        /// The palette has 16 solid colours; 0 is black and 1 is white.
+        /// </summary>
         [Test]
         public void Palette_HasSixteenSolidColours()
         {

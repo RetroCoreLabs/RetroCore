@@ -23,21 +23,31 @@ namespace RetroCore.Chips.GeneralInstruments.Tests.YM2149
     /// </remarks>
     internal sealed class YM2149Bench : ISoundMixer
     {
-        /// <summary>The master clock, 2 MHz.</summary>
+        /// <summary>
+        /// The master clock, 2 MHz.
+        /// </summary>
         public const int Clock = 2_000_000;
 
-        /// <summary>One sample for each step of the generators.</summary>
+        /// <summary>
+        /// One sample for each step of the generators.
+        /// </summary>
         public const int StepRate = Clock / 8;
 
-        /// <summary>Mixer register: nothing on (bits 0 to 5 are "off" when set).</summary>
+        /// <summary>
+        /// Mixer register: nothing on (bits 0 to 5 are "off" when set).
+        /// </summary>
         public const int AllOff = 0x3F;
 
         private const uint Base = 0xFF8800;
 
-        /// <summary>The samples the chip sent to the sound mixer.</summary>
+        /// <summary>
+        /// The samples the chip sent to the sound mixer.
+        /// </summary>
         public readonly List<float> Pushed = new List<float>();
 
-        /// <summary>The chip under test.</summary>
+        /// <summary>
+        /// The chip under test.
+        /// </summary>
         public Psg Chip { get; }
 
         /// <inheritdoc/>
@@ -52,27 +62,35 @@ namespace RetroCore.Chips.GeneralInstruments.Tests.YM2149
             Write(7, AllOff);
         }
 
-        /// <summary>Writes a register.</summary>
+        /// <summary>
+        /// Writes a register.
+        /// </summary>
         public void Write(int register, int value)
         {
             Chip.WriteByte(Base, (byte)register);
             Chip.WriteByte(Base + 2, (byte)value);
         }
 
-        /// <summary>Sets the tone period of a channel (0 to 2).</summary>
+        /// <summary>
+        /// Sets the tone period of a channel (0 to 2).
+        /// </summary>
         public void Tone(int channel, int period)
         {
             Write(channel * 2, period & 0xFF);
             Write((channel * 2) + 1, period >> 8);
         }
 
-        /// <summary>Sets the level register of a channel (0 to 2).</summary>
+        /// <summary>
+        /// Sets the level register of a channel (0 to 2).
+        /// </summary>
         public void Level(int channel, int value)
         {
             Write(8 + channel, value);
         }
 
-        /// <summary>The next samples of the chip, the left side.</summary>
+        /// <summary>
+        /// The next samples of the chip, the left side.
+        /// </summary>
         public float[] Listen(int count)
         {
             float[] stereo = new float[count * 2];
@@ -86,7 +104,9 @@ namespace RetroCore.Chips.GeneralInstruments.Tests.YM2149
             return samples;
         }
 
-        /// <summary>The highest of the next samples.</summary>
+        /// <summary>
+        /// The highest of the next samples.
+        /// </summary>
         public float Peak(int count)
         {
             float[] samples = Listen(count);
@@ -99,7 +119,9 @@ namespace RetroCore.Chips.GeneralInstruments.Tests.YM2149
             return peak;
         }
 
-        /// <summary>Connects the chip to this mixer and gives it so many clocks.</summary>
+        /// <summary>
+        /// Connects the chip to this mixer and gives it so many clocks.
+        /// </summary>
         public void RunClocks(int clocks)
         {
             if (Chip.SoundState.Mixer == null)

@@ -59,7 +59,9 @@ namespace RetroCore.Machines.BBCMicro.Tests
             Write(PortB, DataStrobeHigh | Select);
         }
 
-        /// <summary>The bytes of the program on page 35, with address 30h and the value 5Ah.</summary>
+        /// <summary>
+        /// The bytes of the program on page 35, with address 30h and the value 5Ah.
+        /// </summary>
         [Test]
         public void ProgramOfTheManual_WritesARegister()
         {
@@ -80,7 +82,9 @@ namespace RetroCore.Machines.BBCMicro.Tests
             Assert.That(_clock.ChipEnabled, Is.False);
         }
 
-        /// <summary>"The falling edge of AS or ALE causes the address to be latched": the byte at the fall counts, none after it.</summary>
+        /// <summary>
+        /// "The falling edge of AS or ALE causes the address to be latched": the byte at the fall counts, none after it.
+        /// </summary>
         [Test]
         public void Address_IsTheByteAtTheFallOfAs()
         {
@@ -94,7 +98,9 @@ namespace RetroCore.Machines.BBCMicro.Tests
             Assert.That(_clock.Address, Is.EqualTo(0x31));
         }
 
-        /// <summary>"Bus cycles which take place without asserting CS cause no actions to take place."</summary>
+        /// <summary>
+        /// "Bus cycles which take place without asserting CS cause no actions to take place."
+        /// </summary>
         [Test]
         public void WithoutChipSelect_NothingHappens()
         {
@@ -119,7 +125,9 @@ namespace RetroCore.Machines.BBCMicro.Tests
             Assert.That(ReadPortA(), Is.Zero);
         }
 
-        /// <summary>"In write cycles, the trailing edge of DS causes the Real-Time Clock plus RAM to latch the written data."</summary>
+        /// <summary>
+        /// "In write cycles, the trailing edge of DS causes the Real-Time Clock plus RAM to latch the written data."
+        /// </summary>
         [Test]
         public void Write_TakesTheByteAtTheFallOfDs()
         {
@@ -136,7 +144,9 @@ namespace RetroCore.Machines.BBCMicro.Tests
             Assert.That(_clock.PeekRegister(0x30), Is.EqualTo(0x22), "a second write of the same level is no edge");
         }
 
-        /// <summary>The chip drives the bus while DS is high, and lets go of it "when DS falls".</summary>
+        /// <summary>
+        /// The chip drives the bus while DS is high, and lets go of it "when DS falls".
+        /// </summary>
         [Test]
         public void Read_StandsOnTheBusWhileDsIsHigh()
         {
@@ -154,7 +164,9 @@ namespace RetroCore.Machines.BBCMicro.Tests
             Assert.That(_clock.PeekRegister(0x13), Is.EqualTo(expected), "a read writes nothing");
         }
 
-        /// <summary>The chip lets go of the bus when its chip select goes away, too.</summary>
+        /// <summary>
+        /// The chip lets go of the bus when its chip select goes away, too.
+        /// </summary>
         [Test]
         public void Read_EndsWithTheChipSelect()
         {
@@ -163,7 +175,9 @@ namespace RetroCore.Machines.BBCMicro.Tests
             Assert.That(ReadPortA(), Is.Zero);
         }
 
-        /// <summary>One read cycle reads the register once: reading register C clears its flags.</summary>
+        /// <summary>
+        /// One read cycle reads the register once: reading register C clears its flags.
+        /// </summary>
         [Test]
         public void Read_IsOneReadOfTheRegister()
         {

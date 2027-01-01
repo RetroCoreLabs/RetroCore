@@ -36,10 +36,14 @@ namespace RetroCore.Chips.Motorola.Tests.MFP
         private const uint Imrb = BaseAddress + 0x15;
         private const uint Vr = BaseAddress + 0x17;
 
-        /// <summary>The interrupt channel of each pin, 0 to 7 (manual table in section 4.1.1).</summary>
+        /// <summary>
+        /// The interrupt channel of each pin, 0 to 7 (manual table in section 4.1.1).
+        /// </summary>
         private static readonly int[] ChannelOfPin = { 0, 1, 2, 3, 6, 7, 14, 15 };
 
-        /// <summary>The pins from the highest channel to the lowest.</summary>
+        /// <summary>
+        /// The pins from the highest channel to the lowest.
+        /// </summary>
         private static readonly int[] PinsByPriority = { 7, 6, 5, 4, 3, 2, 1, 0 };
 
         private MC68901MFP _mfp = null!;
@@ -67,7 +71,9 @@ namespace RetroCore.Chips.Motorola.Tests.MFP
             return channels;
         }
 
-        /// <summary>Writes a register pair: A holds channels 15 to 8, B channels 7 to 0.</summary>
+        /// <summary>
+        /// Writes a register pair: A holds channels 15 to 8, B channels 7 to 0.
+        /// </summary>
         private void WritePair(uint registerA, uint registerB, int channels)
         {
             _mfp.WriteByte(registerA, (byte)(channels >> 8));
@@ -97,7 +103,9 @@ namespace RetroCore.Chips.Motorola.Tests.MFP
             }
         }
 
-        /// <summary>Enables and unmasks the channels of the given pins; everything else is off.</summary>
+        /// <summary>
+        /// Enables and unmasks the channels of the given pins; everything else is off.
+        /// </summary>
         private void Allow(int pins)
         {
             WritePair(Iera, Ierb, ChannelsOfPins(pins));
@@ -318,7 +326,9 @@ namespace RetroCore.Chips.Motorola.Tests.MFP
             Assert.That(_irq, Is.False, "nothing asks");
         }
 
-        /// <summary>Section 4.3.1: disabling a channel does not change its in-service bit.</summary>
+        /// <summary>
+        /// Section 4.3.1: disabling a channel does not change its in-service bit.
+        /// </summary>
         [Test]
         public void DisableAChannel_LeavesItsInServiceBit([Range(0, 7)] int pin)
         {

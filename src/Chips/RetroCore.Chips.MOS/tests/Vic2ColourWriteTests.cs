@@ -23,8 +23,12 @@ namespace RetroCore.Chips.MOS.Tests
         private const int New = 5;
         private const int LightGrey = 15;
 
-        /// <summary>The border colour, written in every clock whose dots are in the picture.</summary>
-        /// <param name="later">The later chip.</param>
+        /// <summary>
+        /// The border colour, written in every clock whose dots are in the picture.
+        /// </summary>
+        /// <param name="later">
+        /// The later chip.
+        /// </param>
         [Test]
         public void BorderColour_InEveryClock([Values] bool later)
         {
@@ -36,8 +40,12 @@ namespace RetroCore.Chips.MOS.Tests
         /// The four background colours, written in every clock of the window. Extended colour text takes each from the
         /// character code ([B] 3.7.3.5).
         /// </summary>
-        /// <param name="later">The later chip.</param>
-        /// <param name="number">The background register.</param>
+        /// <param name="later">
+        /// The later chip.
+        /// </param>
+        /// <param name="number">
+        /// The background register.
+        /// </param>
         [Test]
         public void BackgroundColours_InEveryClock([Values] bool later, [Range(0, 3)] int number)
         {
@@ -48,9 +56,15 @@ namespace RetroCore.Chips.MOS.Tests
             Assert.That(ChangeDiffers(bench, Vic2Bench.Background + number, 17, 56, 24, 344), Is.Empty);
         }
 
-        /// <summary>The colours of the sprites, written in the clocks in which they are shown.</summary>
-        /// <param name="later">The later chip.</param>
-        /// <param name="register">$D025, $D026 or the colour of a sprite.</param>
+        /// <summary>
+        /// The colours of the sprites, written in the clocks in which they are shown.
+        /// </summary>
+        /// <param name="later">
+        /// The later chip.
+        /// </param>
+        /// <param name="register">
+        /// $D025, $D026 or the colour of a sprite.
+        /// </param>
         [Test]
         public void SpriteColours_InEveryClock([Values] bool later, [Range(Vic2Bench.SpriteColour01, Vic2Bench.SpriteColour + 7)] int register)
         {

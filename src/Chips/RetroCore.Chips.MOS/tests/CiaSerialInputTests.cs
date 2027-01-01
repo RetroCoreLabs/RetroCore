@@ -25,7 +25,9 @@ namespace RetroCore.Chips.MOS.Tests
         /// All 256 bytes one after the other without a pause: each comes to register C with its flag, and register C keeps
         /// the byte before it until then, never the bits on their way.
         /// </summary>
-        /// <param name="part">Which chip.</param>
+        /// <param name="part">
+        /// Which chip.
+        /// </param>
         [Test]
         public void EveryByte_ComesIn([Values(DeviceType.CIA6526R1, DeviceType.CIA8520)] DeviceType part)
         {
@@ -69,9 +71,15 @@ namespace RetroCore.Chips.MOS.Tests
         /// SP is taken in the middle of E+2 (study, section 12). A level that comes right after the edge, in E, is still
         /// taken; one that comes three clocks after it is not.
         /// </summary>
-        /// <param name="bit">The bit, 7 comes first.</param>
-        /// <param name="late">Clocks from the edge to the change of SP.</param>
-        /// <param name="level">Level after the change; before it SP is the opposite.</param>
+        /// <param name="bit">
+        /// The bit, 7 comes first.
+        /// </param>
+        /// <param name="late">
+        /// Clocks from the edge to the change of SP.
+        /// </param>
+        /// <param name="level">
+        /// Level after the change; before it SP is the opposite.
+        /// </param>
         [Test]
         public void Sp_IsTakenTwoClocksAfterTheEdge([Range(0, 7)] int bit, [Values(0, 1, 3, 4)] int late, [Values] bool level)
         {
@@ -92,7 +100,9 @@ namespace RetroCore.Chips.MOS.Tests
             Assert.That(cia.Read(SerialData), Is.EqualTo(late <= 1 ? others ^ 1 << bit : others));
         }
 
-        /// <summary>CNT may fall again one clock after its rise: the bit still comes in, SP being held (forum64, thread 109935).</summary>
+        /// <summary>
+        /// CNT may fall again one clock after its rise: the bit still comes in, SP being held (forum64, thread 109935).
+        /// </summary>
         [Test]
         public void ShortCntPulse_StillTakesTheBit()
         {
@@ -113,7 +123,9 @@ namespace RetroCore.Chips.MOS.Tests
             Assert.That(cia.Read(SerialData), Is.EqualTo(0x93));
         }
 
-        /// <summary>Only rising edges of CNT count: not a falling one, not a change of SP, not the same level again.</summary>
+        /// <summary>
+        /// Only rising edges of CNT count: not a falling one, not a change of SP, not the same level again.
+        /// </summary>
         [Test]
         public void OnlyRisingEdges_TakeABit()
         {
@@ -138,7 +150,9 @@ namespace RetroCore.Chips.MOS.Tests
             Assert.That(cia.Peek(Interrupt), Is.EqualTo(FromSerial), "the eighth");
         }
 
-        /// <summary>Timer A plays no part in receiving.</summary>
+        /// <summary>
+        /// Timer A plays no part in receiving.
+        /// </summary>
         [Test]
         public void TimerA_DoesNotClockTheInput()
         {
@@ -153,7 +167,9 @@ namespace RetroCore.Chips.MOS.Tests
             Assert.That(cia.Read(SerialData), Is.EqualTo(0x2E));
         }
 
-        /// <summary>A byte written to register C while bits come in does not get among them; the byte received replaces it.</summary>
+        /// <summary>
+        /// A byte written to register C while bits come in does not get among them; the byte received replaces it.
+        /// </summary>
         [Test]
         public void WriteWhileReceiving_LeavesTheBits()
         {
@@ -172,7 +188,9 @@ namespace RetroCore.Chips.MOS.Tests
         /// finished, none and eight do not (study, section 11b; cia-sdr-icr). The bits are gone: after a change back a
         /// whole byte is needed again.
         /// </summary>
-        /// <param name="bits">Bits received before.</param>
+        /// <param name="bits">
+        /// Bits received before.
+        /// </param>
         [Test]
         public void ChangeToOutput_AfterEachBit([Range(0, 8)] int bits)
         {
@@ -199,7 +217,9 @@ namespace RetroCore.Chips.MOS.Tests
             Assert.That(cia.Read(SerialData), Is.Zero);
         }
 
-        /// <summary>A reset forgets the bits received so far (study, section 11b).</summary>
+        /// <summary>
+        /// A reset forgets the bits received so far (study, section 11b).
+        /// </summary>
         [Test]
         public void Reset_ForgetsTheBits()
         {

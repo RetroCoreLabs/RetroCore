@@ -19,17 +19,15 @@ namespace RetroCore.Chips.MOS.Video.VICII
     /// <remarks>
     /// <para>The centre of the chip is the raster line, a table with one step for each clock: <see cref="VicLine"/>. The part
     /// of this class in <c>Vic2Base.Clock.cs</c> carries the steps out. Around it stand small parts with one job each:</para>
-    /// <list type="bullet">
-    /// <item><description><see cref="RasterCounter"/>: the line number and the raster interrupt;
-    /// <see cref="VicInterrupts"/>: flags, mask, output.</description></item>
-    /// <item><description><see cref="BadLineDetector"/>, <see cref="RowCounters"/>, <see cref="CharacterPointers"/>: when the
-    /// video matrix is read, where, and the store for one row of it.</description></item>
-    /// <item><description><see cref="BusRequest"/>: BA and AEC; <see cref="MemoryAddresses"/>: the
-    /// addresses.</description></item>
-    /// <item><description><see cref="GraphicsSequencer"/>, <see cref="SpriteCounters"/>, <see cref="SpriteSequencers"/>,
-    /// <see cref="BorderUnit"/>: what a dot shows; <see cref="CollisionDetector"/>, <see cref="LightPen"/>;
-    /// <see cref="PictureOutput"/>: colours and the finished picture.</description></item>
-    /// </list>
+    ///  - <see cref="RasterCounter"/>: the line number and the raster interrupt;
+    ///    <see cref="VicInterrupts"/>: flags, mask, output.
+    ///  - <see cref="BadLineDetector"/>, <see cref="RowCounters"/>, <see cref="CharacterPointers"/>: when the
+    ///    video matrix is read, where, and the store for one row of it.
+    ///  - <see cref="BusRequest"/>: BA and AEC; <see cref="MemoryAddresses"/>: the
+    ///    addresses.
+    ///  - <see cref="GraphicsSequencer"/>, <see cref="SpriteCounters"/>, <see cref="SpriteSequencers"/>,
+    ///    <see cref="BorderUnit"/>: what a dot shows; <see cref="CollisionDetector"/>, <see cref="LightPen"/>;
+    ///    <see cref="PictureOutput"/>: colours and the finished picture.
     /// <para>In each clock of the machine the chip is called first (<see cref="Tick"/>), then the machine looks at
     /// <see cref="BaActive"/>, and then the processor makes its access, which can be one to these registers.</para>
     /// <para>The sources named in the comments are listed at <see cref="VicLine"/>.</para>

@@ -52,8 +52,12 @@ namespace RetroCore.Chips.MOS.Tests
         /// The divider stands at 0 while the clock is stopped, so the first tenth takes all its pulses, however long the
         /// clock has been standing; and so do the ones after it (hzsync0, hzsync3, hzsync5).
         /// </summary>
-        /// <param name="control">Control A.</param>
-        /// <param name="wait">Pulses before the start.</param>
+        /// <param name="control">
+        /// Control A.
+        /// </param>
+        /// <param name="wait">
+        /// Pulses before the start.
+        /// </param>
         [Test]
         public void Start_TheFirstTenthIsAWholeOne([Values(Fifty, Sixty)] int control, [Range(0, 7)] int wait)
         {
@@ -66,9 +70,15 @@ namespace RetroCore.Chips.MOS.Tests
             }
         }
 
-        /// <summary>A stop at any place of the divider brings it back to 0 (hzsync0, hzsync3, hzsync5).</summary>
-        /// <param name="control">Control A.</param>
-        /// <param name="pulses">Pulses counted before the stop.</param>
+        /// <summary>
+        /// A stop at any place of the divider brings it back to 0 (hzsync0, hzsync3, hzsync5).
+        /// </summary>
+        /// <param name="control">
+        /// Control A.
+        /// </param>
+        /// <param name="pulses">
+        /// Pulses counted before the stop.
+        /// </param>
         [Test]
         public void Stop_ClearsTheDivider([Values(Fifty, Sixty)] int control, [Range(0, 11)] int pulses)
         {
@@ -81,10 +91,18 @@ namespace RetroCore.Chips.MOS.Tests
             Assert.That(PulsesToTheNextTenth(cia), Is.EqualTo(control == Fifty ? 5 : 6));
         }
 
-        /// <summary>Seconds and minutes written while the clock runs leave the divider (hzsync2).</summary>
-        /// <param name="control">Control A.</param>
-        /// <param name="pulses">Pulses counted before the write.</param>
-        /// <param name="register">Register written.</param>
+        /// <summary>
+        /// Seconds and minutes written while the clock runs leave the divider (hzsync2).
+        /// </summary>
+        /// <param name="control">
+        /// Control A.
+        /// </param>
+        /// <param name="pulses">
+        /// Pulses counted before the write.
+        /// </param>
+        /// <param name="register">
+        /// Register written.
+        /// </param>
         [Test]
         public void WriteWhileRunning_LeavesTheDivider(
             [Values(Fifty, Sixty)] int control, [Range(0, 4)] int pulses, [Values(Seconds, Minutes)] uint register)
@@ -100,8 +118,12 @@ namespace RetroCore.Chips.MOS.Tests
         /// Bit 7 of control A changed in the middle of a tenth: the divider goes on and is compared with the new value
         /// (hzsync4).
         /// </summary>
-        /// <param name="after">Control A after the change.</param>
-        /// <param name="pulses">Pulses counted before it.</param>
+        /// <param name="after">
+        /// Control A after the change.
+        /// </param>
+        /// <param name="pulses">
+        /// Pulses counted before it.
+        /// </param>
         [Test]
         public void ChangeWhileRunning_TakesTheNewLastPulse([Values(Fifty, Sixty)] int after, [Range(0, 4)] int pulses)
         {

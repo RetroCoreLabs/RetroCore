@@ -196,18 +196,18 @@ namespace RetroCore.Chips.Sun
         /// <summary>
         /// Reads a word of the page tables from physical memory. The machine sets it.
         /// </summary>
-        public Func<uint, uint>? PhysicalReadUInt32;
+        public PhysicalWordRead? PhysicalReadUInt32;
 
         /// <summary>
         /// Reads a word of physical memory for the debugger, with no effect on the machine. Without it
         /// <see cref="PhysicalReadUInt32"/> is used.
         /// </summary>
-        public Func<uint, uint>? PhysicalPeekUInt32;
+        public PhysicalWordRead? PhysicalPeekUInt32;
 
         /// <summary>
         /// Writes a page table entry back to physical memory when its R or M bit is set. The machine sets it.
         /// </summary>
-        public Action<uint, uint>? PhysicalWriteUInt32;
+        public PhysicalWordWrite? PhysicalWriteUInt32;
 
         /// <summary>
         /// The TLB of the SuperSPARC, which then answers before the tables are walked, or null.
@@ -265,6 +265,28 @@ namespace RetroCore.Chips.Sun
         internal int _suppressSnoop;
 
         /// <summary>
+        /// Reads a word of physical memory.
+        /// </summary>
+        /// <param name="address">
+        /// The physical address.
+        /// </param>
+        /// <returns>
+        /// The word.
+        /// </returns>
+        public delegate uint PhysicalWordRead(uint address);
+
+        /// <summary>
+        /// Writes a word of physical memory.
+        /// </summary>
+        /// <param name="address">
+        /// The physical address.
+        /// </param>
+        /// <param name="value">
+        /// The word.
+        /// </param>
+        public delegate void PhysicalWordWrite(uint address, uint value);
+
+        /// <summary>
         /// Creates an MMU that is switched off, with all registers 0.
         /// </summary>
         public Srmmu()
@@ -272,9 +294,12 @@ namespace RetroCore.Chips.Sun
         }
 
         /// <inheritdoc/>
-#pragma warning disable CS0067 // The processor tells of its accesses itself; the interface asks for the event.
-        public event MemoryAccessedHandler? VirtualMemoryAccessed;
-#pragma warning restore CS0067
+        // The processor tells of its accesses itself; the interface asks for the event, which is never raised here.
+        public event MemoryAccessedHandler? VirtualMemoryAccessed
+        {
+            add { }
+            remove { }
+        }
 
         /// <summary>
         /// The accesses answered without a look at the SuperSPARC's TLB or the tables, since the last reset. Those the CPU took
@@ -497,12 +522,10 @@ namespace RetroCore.Chips.Sun
         /// The word Table H-4 (page 252) names, or 0.
         /// </returns>
         /// <remarks>
-        /// <list type="bullet">
-        /// <item><description>Types 0 page, 1 segment, 2 region and 3 context ask for the word at level 3, 2, 1 and 0. A
-        /// reserved word gives 0, and so does a PTD at level 3.</description></item>
-        /// <item><description>Type 4 entire asks for the PTE at any level; what is no PTE gives 0.</description></item>
-        /// <item><description>Types 5 to 0xF are undefined. They give 0 here and read no memory.</description></item>
-        /// </list>
+        ///  - Types 0 page, 1 segment, 2 region and 3 context ask for the word at level 3, 2, 1 and 0. A
+        ///    reserved word gives 0, and so does a PTD at level 3.
+        ///  - Type 4 entire asks for the PTE at any level; what is no PTE gives 0.
+        ///  - Types 5 to 0xF are undefined. They give 0 here and read no memory.
         /// The words come from memory. R is not set, which page 252 leaves open for type 4, and the fault registers stay:
         /// only a memory error would change them (page 251).
         /// </remarks>
@@ -1000,7 +1023,7 @@ namespace RetroCore.Chips.Sun
         // The walk for an access (V8 page 246).
         private uint Walk(uint virtualAddr, out int level, out uint address)
         {
-            Func<uint, uint> read = Reader();
+            PhysicalWordRead read = Reader();
             SuperSparcTlb? tlb = DescriptorCache;
             uint pointer = ContextTablePointer;
             uint index = ContextNumber;
@@ -1036,7 +1059,7 @@ namespace RetroCore.Chips.Sun
         }
 
         // The way down the tables with no trace: the word at the level asked for, or the first one above it that is no PTD.
-        private uint Descend(Func<uint, uint> read, uint virtualAddr, uint context, int wanted, out int level, out ulong address)
+        private uint Descend(PhysicalWordRead read, uint virtualAddr, uint context, int wanted, out int level, out ulong address)
         {
             uint pointer = ContextTablePointer;
             uint index = context;
@@ -1093,7 +1116,7 @@ namespace RetroCore.Chips.Sun
             return true;
         }
 
-        private Func<uint, uint> Reader()
+        private PhysicalWordRead Reader()
         {
             return PhysicalReadUInt32 ?? throw new InvalidOperationException("The reference MMU has no way to read its page tables: PhysicalReadUInt32 is not set.");
         }
@@ -1105,7 +1128,7 @@ namespace RetroCore.Chips.Sun
 
         private void WriteEntry(uint address, uint entry)
         {
-            Action<uint, uint> write = PhysicalWriteUInt32
+            PhysicalWordWrite write = PhysicalWriteUInt32
                 ?? throw new InvalidOperationException("The reference MMU has no way to set R and M in its page tables: PhysicalWriteUInt32 is not set.");
             _suppressSnoop++;
             try
