@@ -260,11 +260,10 @@ namespace RetroCore.CPU.Intelx86.Translation
 
         /// <summary>
         /// IRET when EFLAGS.NT=1: task return. Reads the prev-link
-        /// selector from the CURRENT TSS+0, clears the current
-        /// task's busy bit and EFLAGS.NT, then loads the linked
-        /// task's state — without setting the linked task's busy
-        /// bit or NT (the link target is already busy and is the
-        /// outer task we're returning to).
+        /// selector from the CURRENT TSS+0 and switches to that task,
+        /// which must be busy. The current task's busy bit and
+        /// EFLAGS.NT are cleared; the linked task's busy bit and NT
+        /// are not set (it is the outer task we're returning to).
         /// </summary>
         [MethodImpl(MethodImplOptions.NoInlining)]
         public static void TaskReturn(ref CpuState8086 cpu)
@@ -282,15 +281,8 @@ namespace RetroCore.CPU.Intelx86.Translation
             byte b1 = SystemMemory.ReadByte(ref cpu, cpu.TrBase + TssOffPrevLink + 1u);
             ushort prevSel = (ushort)(b0 | (b1 << 8));
 
-            // Clear current task's busy bit and EFLAGS.NT BEFORE
-            // saving state, so the saved EFLAGS reflects NT=0.
-            ClearBusyBit(ref cpu, cpu.TrSelector);
-            // NT is a typed field.
-            cpu.Nt = false;
-
-            // Switch to linked task. Do NOT set new busy bit (it's
-            // already busy — we're returning into it) and do NOT
-            // set NT on the new state.
+            // Switch to the linked task. SwitchToTss checks that it is busy, clears the busy bit and the NT flag
+            // of the task that is left, and does not set the busy bit or NT of the task returned to.
             SwitchToTss(ref cpu, prevSel, SwitchWay.Return, onInstruction: true,
                 callerCs: cpu.CS, callerEip: cpu.EIP);
         }
@@ -395,17 +387,36 @@ namespace RetroCore.CPU.Intelx86.Translation
                 return false;
             }
 
-            // For a CALL/INT entry the new TSS must be AVAILABLE
-            // (busy bit clear). JMP and task-return paths accept
-            // either. Refuse if a CALL targets a busy TSS.
-            if (isCall && (newType & 0x2) != 0 && !forTaskReturn)
+            // The busy bit (bit 1 of the type). "Busy bit of new task": for a jump and for a CALL instruction or
+            // interrupt "Must have been clear before", for an IRET instruction "Must be set" (386 DX manual of
+            // 1990, Table 7-2, page 7-11).
+            //  - Busy when it must be clear is #GP with the TSS selector, for every way: "When switching to a
+            //    task, the processor generates a general-protection exception if the Busy bit of the new task
+            //    already is set" (section 7.6.1, page 7-12); Table 7-1, step 2 (page 7-10); "Switching to a busy
+            //    task" in section 9.9.13 (page 9-19); JMP page 17-89. 80286 manual of 1987: Table 8-1, "Incoming
+            //    TSS is idle", GP (page 8-6). The CALL page (17-44, for a task gate) and the INT page (17-76)
+            //    print #TS for this check; the three places above are followed. NOT measured on a real 386.
+            //    Until this was written only CALL and the interrupts were checked, and a far JMP to a busy TSS,
+            //    also to the running task itself, switched.
+            //  - Clear when it must be set is #TS: "New TSS must be busy, else #TS(new TSS selector)" (IRET,
+            //    TASK-RETURN, page 17-79; 80286 manual, page B-51). Until this was written IRET returned to a
+            //    task that was not busy.
+            // The pages of the instructions print this check before the present check, Table 7-1 and the 80286's
+            // Table 8-1 after it. The order of the tables is kept; which one a real processor has is not known.
+            bool newBusy = (newType & 0x2) != 0;
+            if (forTaskReturn)
             {
-                Logger.Log(
-                    $"[8086] TaskSwitch CALL: new TSS {newTssSelector:X4} already busy — #GP",
-                    Logger.LogLevel.CPU);
-                Instructions.Instructions.RaiseFault(ref cpu,
-                    Instructions.Instructions.VectorGeneralProtection,
-                    errorCode: (ushort)(newTssSelector & 0xFFFC), hasErrorCode: true);
+                if (!newBusy)
+                {
+                    RaiseBeforeSwitch(ref cpu, Instructions.Instructions.VectorInvalidTss, newTssSelector, onInstruction,
+                        "is not busy, and IRET returns to a busy task only");
+                    return false;
+                }
+            }
+            else if (newBusy)
+            {
+                RaiseBeforeSwitch(ref cpu, Instructions.Instructions.VectorGeneralProtection, newTssSelector, onInstruction,
+                    "is busy");
                 return false;
             }
 
@@ -426,11 +437,24 @@ namespace RetroCore.CPU.Intelx86.Translation
                 return false;
             }
 
+            uint oldTssBase = cpu.TrBase;
+            ushort oldTrSelector = cpu.TrSelector;
+
+            // IRET leaves the old task for good: its busy bit and its NT flag are cleared (Table 7-2, column
+            // IRET: "Busy bit of old task: Bit is cleared", "NT flag of old task: Flag is cleared"). NT is cleared
+            // before the state is saved, so the flags in the old TSS have NT clear. This is done here, after
+            // every check that can refuse the switch: "Mark the task just abandoned as NOT BUSY" stands after
+            // SWITCH-TASKS on the IRET page (17-79), and a fault before it leaves the task as it was. Until this
+            // was moved here TaskReturn cleared both before the checks.
+            if (forTaskReturn)
+            {
+                ClearBusyBit(ref cpu, oldTrSelector);
+                cpu.Nt = false;
+            }
+
             // SAVE the current task's state to the OLD TSS (only if
             // TR is loaded — first task switch from a fresh CPU has
             // no outgoing state to preserve).
-            uint oldTssBase = cpu.TrBase;
-            ushort oldTrSelector = cpu.TrSelector;
             if (oldTssBase != 0 || cpu.TrLimit != 0)
             {
                 // The outgoing task's state goes into its own TSS, in that TSS's format.
@@ -447,8 +471,7 @@ namespace RetroCore.CPU.Intelx86.Translation
             // JMP-flavoured switch clears the OLD task's busy bit
             // (the outgoing task is no longer running and no return
             // is expected). CALL/INT keeps it set (we'll come back).
-            // For IRET-NT (task return) the old busy bit was already
-            // cleared by TaskReturn() before this call.
+            // For IRET (task return) the old busy bit was cleared above.
             if (!isCall && !forTaskReturn)
             {
                 ClearBusyBit(ref cpu, oldTrSelector);
