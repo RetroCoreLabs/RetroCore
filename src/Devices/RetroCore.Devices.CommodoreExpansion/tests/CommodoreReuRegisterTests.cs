@@ -550,8 +550,9 @@ namespace RetroCore.Devices.CommodoreExpansion.Tests
         }
 
         /// <summary>
-        /// The 1764 has RAM in banks 0-3 only. OUR CHOICE: a byte sent to banks 4-7 is lost and
-        /// a read from there gives $FF (what a real 1764 gives is unknown).
+        /// The 1764 has RAM in banks 0-3 only: a byte sent to banks 4-7 is lost, and a read from
+        /// there gives the byte that was last on the unit's RAM data lines. Source: the public C64
+        /// test programs REU/floatingbus, with the results of a real 256 KB unit.
         /// </summary>
         [Test]
         public void Reu1764_Banks4To7_HoldNothing()
@@ -569,7 +570,7 @@ namespace RetroCore.Devices.CommodoreExpansion.Tests
             _reu.WriteIo(Command, FetchNow);
             for (int i = 0; i < 8; i++)
             {
-                Assert.That(_port.Ram[0x2000 + i], Is.EqualTo(0xFF), "computer byte " + i);
+                Assert.That(_port.Ram[0x2000 + i], Is.EqualTo(Pattern(7, 6)), "the last byte stashed, computer byte " + i);
             }
 
             // Bank 3 is there.
