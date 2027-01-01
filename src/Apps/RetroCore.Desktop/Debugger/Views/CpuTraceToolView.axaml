@@ -6,10 +6,12 @@
              x:DataType="vm:CpuTraceToolViewModel">
 
     <DockPanel LastChildFill="True" Background="{DynamicResource WindowBackgroundBrush}">
+        <!-- The buttons are narrower than elsewhere: in the column of a small window they stay on one
+             row, and the lines under them are not pushed out of the panel. -->
         <WrapPanel DockPanel.Dock="Top" Margin="8,4,8,0">
-            <Button Content="Enable" Margin="0,0,4,4" Command="{Binding EnableCommand}" ToolTip.Tip="Keep the last instructions that ran. The machine is slower while it does." />
-            <Button Content="Disable" Margin="0,0,4,4" Command="{Binding DisableCommand}" ToolTip.Tip="Keep none, and run at full speed" />
-            <Button Content="Refresh" Margin="0,0,4,4" Command="{Binding RefreshCommand}" ToolTip.Tip="Read the list again" />
+            <Button Content="Enable" MinWidth="0" Padding="10,0" Margin="0,0,4,4" Command="{Binding EnableCommand}" ToolTip.Tip="Keep the last instructions that ran. The machine is slower while it does." />
+            <Button Content="Disable" MinWidth="0" Padding="10,0" Margin="0,0,4,4" Command="{Binding DisableCommand}" ToolTip.Tip="Keep none, and run at full speed" />
+            <Button Content="Refresh" MinWidth="0" Padding="10,0" Margin="0,0,4,4" Command="{Binding RefreshCommand}" ToolTip.Tip="Read the list again" />
         </WrapPanel>
         <TextBlock DockPanel.Dock="Top" Text="{Binding Dap.TraceStatus}" Margin="8,0,8,4" TextWrapping="Wrap" Foreground="{DynamicResource SecondaryTextBrush}" />
         <TextBlock DockPanel.Dock="Top" Text="{Binding Dap.TraceProblem}" Margin="8,0,8,4" TextWrapping="Wrap" Foreground="{DynamicResource Debug.BreakpointBrush}"

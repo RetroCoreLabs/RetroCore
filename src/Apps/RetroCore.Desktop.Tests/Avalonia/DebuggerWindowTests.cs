@@ -375,6 +375,8 @@ namespace RetroCore.Desktop.Tests.Avalonia
 
                 debugger.ShowPanel("CpuTrace");
                 await DebuggerStage.Until(() => Children<CpuTraceToolView>(window).Count > 0, "the trace panel is there");
+                debugger.Session.EnableTrace();
+                await DebuggerStage.Until(() => debugger.Session.TraceStatus.Contains("have run", StringComparison.Ordinal), "the long status text");
                 window.UpdateLayout();
                 CpuTraceToolView trace = Child<CpuTraceToolView>(window);
                 List<TextBlock> texts = Children<TextBlock>(trace);
@@ -385,6 +387,10 @@ namespace RetroCore.Desktop.Tests.Avalonia
                     seen = true;
                     Assert.That(texts[i].TranslatePoint(new Point(texts[i].Bounds.Width, 0), trace)!.Value.X, Is.LessThanOrEqualTo(trace.Bounds.Width));
                     Assert.That(texts[i].TextLayout.Height, Is.LessThanOrEqualTo(texts[i].Bounds.Height + 0.5));
+                    // A text with too little height lays out only the lines there is room for, so its height says nothing.
+                    IReadOnlyList<global::Avalonia.Media.TextFormatting.TextLine> lines = texts[i].TextLayout.TextLines;
+                    global::Avalonia.Media.TextFormatting.TextLine last = lines[lines.Count - 1];
+                    Assert.That(last.FirstTextSourceIndex + last.Length, Is.GreaterThanOrEqualTo(texts[i].Text!.Length), "every line of the status text is shown");
                 }
                 Assert.That(seen, Is.True, "the status text is there");
 
