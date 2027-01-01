@@ -33,11 +33,15 @@ namespace RetroCore.CPU.Intel8080.Tests
         private const int NotOnThe8080 = 0;
         private const int SeeTheOtherTables = 0;
 
-        /// <summary>Opcodes with no line in Intel's table: 10 on the 8085, and RIM and SIM too on the 8080.</summary>
+        /// <summary>
+        /// Opcodes with no line in Intel's table: 10 on the 8085, and RIM and SIM too on the 8080.
+        /// </summary>
         private const int OpcodesMissing8085 = 10;
         private const int OpcodesMissing8080 = 12;
 
-        /// <summary>Which flag decides a conditional instruction.</summary>
+        /// <summary>
+        /// Which flag decides a conditional instruction.
+        /// </summary>
         private enum Condition
         {
             None,
@@ -146,7 +150,9 @@ namespace RetroCore.CPU.Intel8080.Tests
             new("SHLX", "11011001", 10, NotOnThe8080),
         };
 
-        /// <summary>The 8080 column of opcodes no manual lists for it: worked out, not documented.</summary>
+        /// <summary>
+        /// The 8080 column of opcodes no manual lists for it: worked out, not documented.
+        /// </summary>
         private static readonly Row[] s_workedOut8080Table =
         {
             new("as NOP", "00001000", SeeTheOtherTables, 4),
