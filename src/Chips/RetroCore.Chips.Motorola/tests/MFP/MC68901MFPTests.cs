@@ -267,6 +267,10 @@ namespace RetroCore.Chips.Motorola.Tests.MFP
         {
             byte? captured = null;
             _mfp.OnSerialByteTransmit += b => captured = b;
+            // The transmitter must be on: while it is disabled "any word in the transmit buffer will not be
+            // transmitted and will remain in the buffer" (data sheet of January 1984, section 6.3, page 6-6; TE is
+            // bit 0 of TSR, Figure 6-4, page 6-7).
+            _mfp.WriteByte(BaseAddress + OffTSR, 0x01);
 
             _mfp.WriteByte(BaseAddress + OffUDR, 0x42);
 
@@ -276,6 +280,12 @@ namespace RetroCore.Chips.Motorola.Tests.MFP
         [Test]
         public void ReceiveSerialByte_SetsBufferFull_AndUDRReadReturnsByte()
         {
+            // The asynchronous format with one stop bit (ST1, ST0 = 01; both at zero, as after a reset, is the
+            // synchronous format, which takes nothing before its sync character: data sheet of January 1984,
+            // Figure 6-2, page 6-3, and Figure 6-3, page 6-5), and the receiver on (RE, bit 0 of RSR, page 6-5).
+            _mfp.WriteByte(BaseAddress + OffUCR, 0x08);
+            _mfp.WriteByte(BaseAddress + OffRSR, 0x01);
+
             _mfp.ReceiveSerialByte(0x55);
 
             byte rsrBefore = _mfp.ReadByte(BaseAddress + OffRSR);
@@ -360,9 +370,15 @@ namespace RetroCore.Chips.Motorola.Tests.MFP
         {
             // Drive an overrun: enable the receiver, then deliver two bytes
             // without reading the first so the second overruns the buffer.
+            // The asynchronous format (Figure 6-2, page 6-3 of the data sheet of January 1984); the synchronous one,
+            // which a reset leaves, takes nothing before its sync character.
+            _mfp.WriteByte(BaseAddress + OffUCR, (byte)0x08);
             _mfp.WriteByte(BaseAddress + OffRSR, (byte)0x01);   // RSR receiver enable
             _mfp.ReceiveSerialByte(0x41);
             _mfp.ReceiveSerialByte(0x42);
+            // "The OE bit is set after the receive buffer full condition is satisfied by reading the UDR" (Figure
+            // 6-3, page 6-4).
+            _mfp.ReadByte(BaseAddress + OffUDR);
 
             byte peeked = _mfp.PeekByte(BaseAddress + OffRSR);
             if ((peeked & 0x40) != 0)   // RSR_OVERRUN_ERROR (bit 6)

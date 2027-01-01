@@ -919,7 +919,7 @@ namespace RetroCore.CPU.Intelx86
         }
 
         /// <summary>NOP — opcode 0x90. No flag effects, single-byte instruction.</summary>
-        // Clock cycles per CPU (see CyclesAttribute): Reg = register operands or none, Mem = memory operand without the address cost; not yet checked against a manual.
+        // Clock cycles per CPU (see CyclesAttribute): Reg = register operands or none, Mem = memory operand without the address cost; read from Intel's manuals, the page in each Source.
         [Cycles(CpuLevel.Intel8086, Reg = 3, Source = "8086 Family User's Manual (9800722-03, Oct 1979), Table 2-21 page 2-62; also measured as 3 on a real 8086 (SingleStepTests hardware recordings, 90)")]
         [Cycles(CpuLevel.Intel80186, Reg = 3, Source = "iAPX 86,88,186,188 Programmer's Reference (210911-001, 1983) page 3-121, printed as 3(3)")]
         [Cycles(CpuLevel.Intel80286, Reg = 3, Source = "80286 PRM (210498-005, 1987) page B-78")]
@@ -936,19 +936,14 @@ namespace RetroCore.CPU.Intelx86
         }
 
         /// <summary>
-        /// Placeholder for opcode slots that exist on 80186 and
-        /// later silicon but whose real handler is not written yet.
-        /// Distinct from
-        /// <see cref="OpInvalid"/> so the per-CpuLevel dispatch-table test
-        /// can see "a 80186+ table has SOMETHING at 0x60 (PUSHA), an 8088
-        /// table has the Jcc-alias handler". Behaviour at runtime is the
-        /// same as <see cref="OpInvalid"/> (logs and falls through) so
-        /// running 80186+ code against this placeholder is loud and safe.
+        /// Handler for an 80186-and-later opcode slot that has no handler of its own. The
+        /// constructor wires no slot to it; the dispatch-table tests compare slots against it.
+        /// It only logs one line: unlike <see cref="OpInvalid"/> it raises no interrupt.
         /// </summary>
         internal static void Op186Placeholder(ref CpuState8086 state)
         {
             Logger.Log(
-                $"[8086] 80186+ opcode 0x{state.CurrentOpcode:X2} not yet ported (Wave 4.5b sub-wave pending) at CS:{state.CS:X4} IP:{(state.IP - 1) & 0xFFFF:X4}",
+                $"[8086] 80186+ opcode 0x{state.CurrentOpcode:X2} has no handler at this processor level, at CS:{state.CS:X4} IP:{(state.IP - 1) & 0xFFFF:X4}",
                 Logger.LogLevel.CPU);
         }
 
@@ -962,7 +957,7 @@ namespace RetroCore.CPU.Intelx86
         internal static void Op486Placeholder(ref CpuState8086 state)
         {
             Logger.Log(
-                $"[8086] 80486+ secondary opcode 0x0F 0x{state.CurrentOpcode:X2} not yet ported (Wave 4.5b sub-wave pending) at CS:{state.CS:X4} IP:{(state.IP - 1) & 0xFFFF:X4}",
+                $"[8086] 80486+ secondary opcode 0x0F 0x{state.CurrentOpcode:X2} has no handler at this processor level, at CS:{state.CS:X4} IP:{(state.IP - 1) & 0xFFFF:X4}",
                 Logger.LogLevel.CPU);
         }
 

@@ -141,14 +141,11 @@ namespace RetroCore.CPU.Intelx86.Decode
         }
 
         /// <summary>
-        /// Write a segment register by encoded index (0=ES, 1=CS, 2=SS, 3=DS,
-        /// 4=FS, 5=GS). Routes through
-        /// <see cref="Translation.SegmentLoader.Load"/> so the hidden
-        /// shadow descriptor (Base/Limit/Access cached on CpuState) stays
-        /// consistent with the visible selector — required by the
-        /// protected-mode segmenter. SS writes still engage the
-        /// 8086 one-instruction interrupt-inhibit errata; SegmentLoader
-        /// applies the latch.
+        /// Write a segment register by encoded index (0=ES, 1=CS, 2=SS, 3=DS, 4=FS, 5=GS) through
+        /// <see cref="Translation.SegmentLoader.LoadDataChecked"/>: in protected mode the
+        /// descriptor is checked first and a broken rule throws #GP, #NP or #SS; then the selector
+        /// and the hidden base, limit and access rights are loaded. The hold-off of interrupts
+        /// after MOV SS and POP SS is set by those two handlers, not here.
         /// </summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static void WriteSeg(ref CpuState8086 cpu, int index, ushort value)

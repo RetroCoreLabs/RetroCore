@@ -31,10 +31,14 @@ namespace RetroCore.Chips.MOS.Video.VICI
         /// Construct an NTSC VIC-I mapped at <paramref name="startAddress"/>
         /// (typically <c>$9000</c> on the VIC-20).
         /// </summary>
-        /// <param name="startAddress">Base address of the register block.</param>
-        /// <param name="name">Diagnostic name.</param>
+        /// <param name="startAddress">
+        /// Base address of the register block.
+        /// </param>
+        /// <param name="name">
+        /// Diagnostic name.
+        /// </param>
         public MOS6560(uint startAddress = 0x9000, string name = "MOS6560")
-            : base(startAddress, totalLines: 261, cyclesPerLine: 65, chipClock: 1022727f, refreshRate: 60.0, name)
+            : base(startAddress, totalLines: 261, cyclesPerLine: 65, clockHz: 1022727f, refreshRate: 60.0, name)
         {
         }
     }

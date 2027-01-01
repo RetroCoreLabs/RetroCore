@@ -38,6 +38,7 @@ namespace RetroCore.Chips.Motorola.Tests.MFP
         private const uint Tbdr = BaseAddress + 0x21;
         private const uint Tcdr = BaseAddress + 0x23;
         private const uint Tddr = BaseAddress + 0x25;
+        private const uint Ucr = BaseAddress + 0x29;
         private const uint Rsr = BaseAddress + 0x2B;
         private const uint Tsr = BaseAddress + 0x2D;
         private const uint Udr = BaseAddress + 0x2F;
@@ -469,6 +470,9 @@ namespace RetroCore.Chips.Motorola.Tests.MFP
         [Test]
         public void Reset_KeepsTheSerialDataRegister()
         {
+            // The asynchronous format (ST1, ST0 = 01, Figure 6-2, page 6-3); the synchronous one, which the chip
+            // starts in, takes nothing before its sync character (Figure 6-3, page 6-5).
+            _mfp.WriteByte(Ucr, 0x08);
             _mfp.WriteByte(Rsr, 0x01);
             _mfp.ReceiveSerialByte(0x5A);
 

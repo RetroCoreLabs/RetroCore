@@ -14,15 +14,6 @@ theirs.
 
     https://github.com/mamedev/mame
 
-src/devices/machine/mc68901.cpp
-    Copyright Curt Coder, AJR
-  used in src/:
-    MFP/MC68901/HelperEnum.cs
-    MFP/MC68901/MC68901MFP.cs
-    MFP/MC68901/MfpTimer.cs
-    MFP/MC68901/Registers.cs
-    MFP/MC68901/Usart.cs
-
 src/devices/machine/mc68681.cpp
     Copyright Mariusz Wojcieszek, R. Belmont, Joseph Zatarski
   used in src/:

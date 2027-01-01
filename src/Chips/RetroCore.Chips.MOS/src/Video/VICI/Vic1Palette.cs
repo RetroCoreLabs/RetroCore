@@ -18,7 +18,9 @@ namespace RetroCore.Chips.MOS.Video.VICI
     /// </remarks>
     public static class Vic1Palette
     {
-        /// <summary>The 16 VIC-20 colours as packed ARGB <c>0xAARRGGBB</c> pixels.</summary>
+        /// <summary>
+        /// The 16 VIC-20 colours as packed ARGB <c>0xAARRGGBB</c> pixels.
+        /// </summary>
         public static readonly uint[] Colors =
         {
             0xFF000000, // 0  black

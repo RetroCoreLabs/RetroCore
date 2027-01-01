@@ -38,7 +38,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
         private const uint Moved = 8;
 
         // Runs the process until it stops. Gives the number of the trap that the ND-100 gets and P.
-        private static (uint Number, uint P) Run(byte[] program, byte[] handler, int number, uint enable1, uint enable2, uint status, uint capabilityOfSegment0, out CpuND500UC cpu, uint mother = 0)
+        private static (uint Number, uint P) Run(byte[] program, byte[] handler, int number, uint enable1, uint enable2, uint status, uint capabilityOfSegment0, out CpuND500UC cpu, uint mother = 0, uint count = 0)
         {
             cpu = new CpuND500UC(TestImage.LoadStore());
             cpu.Reset();
@@ -67,6 +67,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
             memory.Write(Context + 29 * 4, 4, enable1);
             memory.Write(Context + 30 * 4, 4, enable2);
             memory.Write(Context + 33 * 4, 4, mother);
+            memory.Write(Context + 0xA8, 4, count);
             memory.Write(Moved * 2048 + (TrapHandlers & 0xFFFF) + (uint)number * 4, 4, Handler);
             program.CopyTo(memory.Bytes, (int)Program);
             handler.CopyTo(memory.Bytes, (int)Handler);
@@ -190,6 +191,54 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
             byte[] program = [0x0C, 0xCF, 0x7F, 0xFF, 0xFF, 0xFF, 0x54, 0xCF, 0x7F, 0xFF, 0xFF, 0xFF, 0];
             (uint Number, uint P) end = Run(program, [0xBC, 0x10, 0x20, 0x00], 9, own ? Overflow : 0, 0, 0, 0, out CpuND500UC cpu, mother ? Overflow : 0);
             Assert.That((end.Number, end.P, (cpu.Regs.S1 & Overflow) != 0), Is.EqualTo((number, place, left)));
+        }
+
+        /// <summary>
+        /// Inside a trap handler the enable register holds the mother's bits only, and the own bits stay in the process block for the return.
+        /// </summary>
+        /// <remarks>
+        /// ENTT sets the word at 234B of the process block to 1 (011731B to 011733B) and loads the enable register again (011734B, 011575B): 011603B gives it
+        /// MTE or OTE when that word is 0 and MTE alone when it is not. The word OTE at 164B is not written. ENTT also clears L (011703B).
+        /// </remarks>
+        /// <param name="mother">
+        /// True when the mother has overflow enabled too.
+        /// </param>
+        [TestCase(false)]
+        [TestCase(true)]
+        public void OwnEnablesAreOffInsideAHandler(bool mother)
+        {
+            const uint Overflow = (uint)S1Status.Overflow;
+            // W1 := largest number, W1 + largest number, an illegal code. The handler: ENTT, an illegal code.
+            byte[] program = [0x0C, 0xCF, 0x7F, 0xFF, 0xFF, 0xFF, 0x54, 0xCF, 0x7F, 0xFF, 0xFF, 0xFF, 0];
+            (uint Number, uint P) end = Run(program, [0xBC, 0x10, 0x20, 0x00], 9, Overflow, 0, 0, 0, out CpuND500UC cpu, mother ? Overflow : 0);
+            Assert.That(end, Is.EqualTo((33u, Handler + 3)));
+            Assert.That(cpu.Regs.Te, Is.EqualTo(mother ? Overflow : 0u), "the enable register");
+            Assert.That(cpu.Memory!.Read(Context + 29 * 4, 4), Is.EqualTo(Overflow), "OTE1 in the process block");
+            Assert.That(cpu.Memory!.Read(Context + 0x9C, 4), Is.EqualTo(1u), "the word at 234B");
+            Assert.That(cpu.Memory!.Read(Context + 1 * 4, 4), Is.EqualTo(0u), "L");
+        }
+
+        /// <summary>
+        /// The word B.20 of the trap handler area is 0 after an overflow trap, whatever stood at 250B of the process block, and the stack pointer word is B plus the
+        /// first operand of ENTT.
+        /// </summary>
+        /// <remarks>
+        /// The microprogram has no count of its own for this word: 011720B reads the word at 250B of the process block and 011724B stores it. On the way to the
+        /// handler 011270B has written 0 to 250B. Norsk Data's test program (module ERBE-ENTT) expects 0 in B.20.
+        /// </remarks>
+        /// <param name="count">
+        /// The word at 250B of the process block before the trap.
+        /// </param>
+        [TestCase(0u)]
+        [TestCase(0x1234u)]
+        public void WordAfterTheAuxiliaryWord(uint count)
+        {
+            const uint Overflow = (uint)S1Status.Overflow;
+            byte[] program = [0x0C, 0xCF, 0x7F, 0xFF, 0xFF, 0xFF, 0x54, 0xCF, 0x7F, 0xFF, 0xFF, 0xFF, 0];
+            (uint Number, uint P) end = Run(program, [0xBC, 0x10, 0x20, 0x00], 9, Overflow, 0, 0, 0, out CpuND500UC cpu, count: count);
+            Assert.That(end, Is.EqualTo((33u, Handler + 3)));
+            Assert.That((InTheFrame(cpu, 0x10), InTheFrame(cpu, 8)), Is.EqualTo((0u, TrapHandlers + 0x100 + 0x10)));
+            Assert.That(cpu.Memory!.Read(Context + 0xA8, 4), Is.EqualTo(0u), "the word at 250B");
         }
 
         /// <summary>

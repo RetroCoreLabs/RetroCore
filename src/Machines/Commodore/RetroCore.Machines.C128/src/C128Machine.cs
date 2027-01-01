@@ -1332,6 +1332,14 @@ namespace RetroCore.Machines.C128
                 return;
             }
 
+            HostKey? under = FunctionKeyUnderShift(key);
+            if (under != null)
+            {
+                _keyboard.KeyDown(HostKey.LeftShift);
+                _keyboard.KeyDown(under.Value);
+                return;
+            }
+
             switch (key)
             {
                 case HostKey.PageUp:
@@ -1366,6 +1374,13 @@ namespace RetroCore.Machines.C128
                 _keyboard.ExtendedKeyUp(key);
                 return;
             }
+            HostKey? under = FunctionKeyUnderShift(key);
+            if (under != null)
+            {
+                _keyboard.KeyUp(under.Value);
+                _keyboard.KeyUp(HostKey.LeftShift);
+                return;
+            }
             if (key == HostKey.PageUp)
             {
                 _restoreKey.Release();
@@ -1379,6 +1394,18 @@ namespace RetroCore.Machines.C128
 
             _keyboard.KeyUp(key);
         }
+
+        // The C128 key that gives this PC key together with SHIFT, or null. A C128 has four function keys, and
+        // SHIFT gives the other four, as on the C64 (its keys are marked F1/F2, F3/F4, F5/F6 and F7/F8). The
+        // cursor keys need no such help: the C128 has four of its own.
+        private static HostKey? FunctionKeyUnderShift(HostKey key) => key switch
+        {
+            HostKey.F2 => HostKey.F1,
+            HostKey.F4 => HostKey.F3,
+            HostKey.F6 => HostKey.F5,
+            HostKey.F8 => HostKey.F7,
+            _ => null
+        };
 
         /// <summary>Queue one layout-correct character into the matrix (paste / live text-input path).</summary>
         /// <param name="c">Character as typed on the host.</param>

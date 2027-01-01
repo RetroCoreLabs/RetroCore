@@ -50,6 +50,41 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
         }
 
         /// <summary>
+        /// D3 := D1 + number and D3 := D1 - number with 0 in D1 and the number in memory: underflow with Z off, and the subtraction leaves 0 with the sign.
+        /// </summary>
+        /// <remarks>
+        /// The forms with three operands hand both numbers to the adder in one word too: <c>EX,SUM</c> at 001161B and <c>EX,DIFF</c> at 001173B. The result is stored
+        /// by 001106B and 001107B. A 0 with the sign is what an underflow leaves (ND-05.009.4, 7.2.5).
+        /// </remarks>
+        /// <param name="second">
+        /// The second byte of the instruction code: D ADD3 or D SUB3.
+        /// </param>
+        /// <param name="words">
+        /// The microwords that are passed, as octal addresses.
+        /// </param>
+        /// <param name="most">
+        /// The upper word of D3 afterwards.
+        /// </param>
+        /// <param name="status">
+        /// Zero, negative and underflow afterwards.
+        /// </param>
+        [TestCase((byte)0x6B, "111 1157 1160 1161 1106 1107 ", 0x00000000u, Underflow)]
+        [TestCase((byte)0x70, "114 1171 1172 1173 1106 1107 ", 0x80000000u, Negative | Underflow)]
+        public void ThreeOperandFormsGiveUnderflow(byte second, string words, uint most, uint status)
+        {
+            OracleState seed = new OracleState();
+            seed.B = Local;
+            uint s1 = 0;
+            StringBuilder path = new StringBuilder();
+            OracleState after = OracleRunner.RunMicroOnly([0xFC, second, 0xD0, 0xC1, 0x01, 0xD2], seed,
+                [new OracleRunner.MemCell(Local + 1, 4, 1), new OracleRunner.MemCell(Local + 5, 4, 0)], [], out _,
+                microInspect: cpu => s1 = cpu.Regs.S1, budgetOverride: 1000, microPerTick: cpu => path.Append(Convert.ToString(cpu.State.Mpc, 8)).Append(' '));
+            Assert.That(path.ToString(), Is.EqualTo(words));
+            Assert.That((after.A[2].ToString("X8"), after.E[2].ToString("X8"), (s1 & (Zero | Negative | Underflow)).ToString("X")),
+                Is.EqualTo((most.ToString("X8"), "00000000", status.ToString("X"))));
+        }
+
+        /// <summary>
         /// D1 TEST of the number in memory: underflow, and Z stays off.
         /// </summary>
         [Test]

@@ -254,10 +254,8 @@ To send bytes to the 68000 firmware (RX input):
   Example:
     mfp.ReceiveSerialByte(0x0D); // Send carriage return
 
-Bit-level interface (for true serial emulation):
-  TX output: mfp.OnSerialOutput += Handler(bool state)
-  RX input:  mfp.SetSerialInput(bool state)
-  Clocks:    mfp.SetReceiverClock(bool state), mfp.SetTransmitterClock(bool state)
+The chip passes whole characters only. The single bits on the serial pins
+(SI, SO) and the receiver and transmitter clocks (RC, TC) are not modelled.
 
 MFP Timers A-D
 ---------------
