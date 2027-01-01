@@ -167,9 +167,10 @@ namespace RetroCore.CPU.MC68K
         FpuSignalingNaN = 54,        // FPU Signaling NaN
 
         /// <summary>
-        /// Vector 55: 68060 unimplemented FPU instruction (transcendentals, FMOVECR, packed decimal).
+        /// Vector 55: a floating point data type the unit inside a 68040 or 68060 does not take (a number that is
+        /// not normalized, packed decimal). An instruction the unit does not have takes vector 11.
         /// </summary>
-        FpuUnimplemented = 55,       // 68060: removed FPU instruction (transcendentals, FMOVECR, packed decimal)
+        FpuUnimplemented = 55,
 
         /// <summary>
         /// Vector 56: a value in TC, CRP or SRP the MMU of a 68030 cannot work with.

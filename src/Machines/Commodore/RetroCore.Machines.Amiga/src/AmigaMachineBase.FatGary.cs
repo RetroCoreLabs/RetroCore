@@ -7,16 +7,25 @@
 
 using System;
 using System.Globalization;
+using RetroCore.CPU.MC68K;
 using RetroCore.Machines.Amiga.Board;
 
 namespace RetroCore.Machines.Amiga
 {
-    // What only the Amiga 3000 and 4000/030 have: the 68030 with its own crystal, and the fast memory of RAMSEY.
+    // What only the Amiga 3000 and 4000 have: the processor with its own crystal, and the fast memory of RAMSEY.
+    // The processor of the Amiga 4000 is on a card: Commodore's A3630 with the 68EC030 or the A3640 with the 68040, both at
+    // 25 MHz (amiga-internals, machines/a4000).
+    // ASSUMPTION: the 68060 stands in the socket of the A3640 and runs at its 25 MHz. Commodore sold no such card; the
+    // Amiga 4000T of 1995 had a card of another maker with a 68060 at 50 MHz and its own memory.
+    // ASSUMPTION: a 68040 or 68060 reaches the board and its memory in the same number of clocks as the 68030. The A3640
+    // turns the bus of the 68040 into that of the 68030; how many clocks that costs was not found.
     public abstract partial class AmigaMachineBase
     {
         private const string ProcessorOption = "--cpu=";
         private const string ProcessorAsSold = "68ec030";
         private const string ProcessorWithMmu = "68030";
+        private const string Processor68040 = "68040";
+        private const string Processor68060 = "68060";
         private const string BoardMemoryName = "Fast RAM of the board";
         private const int MostBoardKilobytes = 16384;
 
@@ -36,6 +45,7 @@ namespace RetroCore.Machines.Amiga
         private bool TakeFatGaryOptions(string[] args)
         {
             bool hasMmu = _cpu.HasMmu;
+            CpuLevel level = _cpu.State.CpuLevel;
             int kilobytes = _boardMemory.Length / 1024;
             bool hasFloatingPoint = _hasFloatingPoint;
             bool found = false;
@@ -44,9 +54,8 @@ namespace RetroCore.Machines.Amiga
                 if (!_model.HasMmuAndFloatingPoint && args[i].StartsWith(ProcessorOption, StringComparison.Ordinal))
                 {
                     string name = args[i].Substring(ProcessorOption.Length).Trim();
-                    hasMmu = string.Equals(name, ProcessorWithMmu, StringComparison.OrdinalIgnoreCase);
-                    if (!hasMmu && !string.Equals(name, ProcessorAsSold, StringComparison.OrdinalIgnoreCase))
-                        throw new ArgumentException("--cpu must be 68ec030 or 68030, not " + name, nameof(args));
+                    level = ProcessorNamed(name);
+                    hasMmu = !string.Equals(name, ProcessorAsSold, StringComparison.OrdinalIgnoreCase);
                     found = true;
                 }
                 else if (args[i].StartsWith(FastMemoryOption, StringComparison.Ordinal))
@@ -60,10 +69,28 @@ namespace RetroCore.Machines.Amiga
                 else if (!_model.HasMmuAndFloatingPoint) found |= ReadFloatingPointOption(args[i], ref hasFloatingPoint);
             }
             if (!found) return false;
+            if (level != _cpu.State.CpuLevel) FitProcessor(level);
             FitMmu(hasMmu);
             _hasFloatingPoint = hasFloatingPoint;
             if (kilobytes != _boardMemory.Length / 1024) FitBoardMemory(kilobytes);
             return true;
+        }
+
+        private static CpuLevel ProcessorNamed(string name)
+        {
+            if (string.Equals(name, Processor68040, StringComparison.OrdinalIgnoreCase)) return CpuLevel.M68040;
+            if (string.Equals(name, Processor68060, StringComparison.OrdinalIgnoreCase)) return CpuLevel.M68060;
+            if (string.Equals(name, ProcessorWithMmu, StringComparison.OrdinalIgnoreCase) || string.Equals(name, ProcessorAsSold, StringComparison.OrdinalIgnoreCase))
+                return CpuLevel.M68030;
+            throw new ArgumentException("--cpu must be 68ec030, 68030, 68040 or 68060, not " + name, nameof(name));
+        }
+
+        // Another card in the processor slot. The new processor is as after power on; the machine resets it before it runs.
+        private void FitProcessor(CpuLevel level)
+        {
+            _cpu.Replace(level);
+            _cpu.AttachAccessClock(new FatGaryClock(DeviceScheduler!, _timing));
+            SwitchFloatingPointOfThe68060Off();
         }
 
         private void FitMmu(bool fitted)

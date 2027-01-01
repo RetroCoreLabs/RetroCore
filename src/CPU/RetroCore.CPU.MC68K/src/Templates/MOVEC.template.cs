@@ -155,8 +155,7 @@
                             cpu.PendingTrap = TrapVector.IllegalInstruction;
                             return;
                         }
-                        // EDEBUG, DFP and ESS can be written (M68060 User's Manual, figure 3-5).
-                        cpu.PCR = Mc68040Mmu.Identity060 | (value & 0x83);
+                        WriteConfiguration060(ref cpu, value);
                         break;
 
                     case 0x003: // TC — Translation Control (68040+)

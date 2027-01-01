@@ -300,15 +300,41 @@ namespace RetroCore.CPU.MC68K
         /// </summary>
         public uint FaultReason;
 
-        // 68060 Processor Configuration Register (MOVEC 0x808)
-        // Bits 31-16: Revision/ID (read-only in real hardware, 0 in emulation)
-        // Bit 5: ESS - Enable Superscalar (0=enabled, 1=disabled)
-        // Bit 3: DFP - Disable Floating Point (0=FPU on, 1=FPU off)
-        // Bit 1: EBB - Enable Branch Buffer (0=off, 1=on)
         /// <summary>
         /// Processor Configuration Register (68060, MOVEC <c>0x808</c>).
         /// </summary>
+        /// <remarks>
+        /// M68060 User's Manual, section 3.2.2.5:
+        ///  - bits 31 to 16: the identification, <c>$0430</c>; read only.
+        ///  - bits 15 to 8: the revision number; read only.
+        ///  - bit 7, EDEBUG: debug information on the bus in idle cycles.
+        ///  - bit 1, DFP: 1 switches the floating point unit off.
+        ///  - bit 0, ESS: 1 lets two instructions run in one clock.
+        /// </remarks>
         public uint PCR;
+
+        /// <summary>
+        /// The frame the line F exception that waits must get: 0 for the plain one, or one of
+        /// <see cref="LineFNotInTheChip"/> and <see cref="LineFUnitOff"/>.
+        /// </summary>
+        public int LineFFrame;
+
+        /// <summary>
+        /// The address of the memory operand of that instruction, or 0 when it has none.
+        /// </summary>
+        public uint LineFAddress;
+
+        /// <summary>
+        /// A floating point instruction that the unit inside a 68040 or 68060 does not run: a frame of format 2
+        /// with the address of the next instruction and the address of the memory operand.
+        /// </summary>
+        public const int LineFNotInTheChip = 1;
+
+        /// <summary>
+        /// A floating point instruction on a 68060 with its unit switched off: a frame of format 4 with the address
+        /// of the next instruction, the address of the memory operand and the address of the instruction.
+        /// </summary>
+        public const int LineFUnitOff = 2;
 
         // CPU state
         /// <summary>

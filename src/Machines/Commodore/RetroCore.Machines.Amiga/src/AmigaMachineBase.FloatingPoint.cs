@@ -36,8 +36,25 @@ namespace RetroCore.Machines.Amiga
         // The RESET line clears the registers of the chip. With the Blizzard switched off its socket is off as well.
         private void ResetFloatingPoint()
         {
+            // A 68040 and a 68060 have the floating point unit inside; the socket for the 68882 is on the card of the 68030.
+            if (_cpu.State.Is040Plus != 0) return;
             if (_hasFloatingPoint && (_model.BoardChip == AmigaBoardChip.FatGary || Blizzard != null)) _floatingPoint.AttachTo(_cpu);
             else _floatingPoint.DetachFrom(_cpu);
+        }
+
+        // The 68060 leaves a reset with its floating point unit on (M68060 User's Manual, section 3.2.2.5), and
+        // Kickstart 3.1 cannot run like that: its task switch saves the unit with FSAVE, builds a save frame of 4
+        // bytes for a new task, and the 68060 always reads 12 bytes back (FRESTORE, same manual, appendix D). A
+        // new task then starts at a wrong address. Seen here with Kickstart 3.1: the first task started at
+        // address 0 and the machine reset itself without end.
+        //
+        // Not in the Commodore documents: a card with a 68060 sets bit DFP in its own start code before
+        // Kickstart runs, and the system's library for the 68060 clears it later. The machine has no ROM of such
+        // a card, so it sets the bit itself after each reset: the reset line, and the RESET instruction, which a
+        // system runs before it starts Kickstart again (Unix does, with the unit on).
+        private void SwitchFloatingPointOfThe68060Off()
+        {
+            if (_cpu.State.Is060 != 0) _cpu.SwitchFloatingPointUnit(false);
         }
     }
 }

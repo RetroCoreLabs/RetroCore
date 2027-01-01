@@ -21,15 +21,22 @@
         }
 
         /// <summary>
-        /// Handler for FPU instructions removed in the 68060 (transcendentals, FMOVECR, packed decimal).
-        /// Generates Unimplemented FPU exception (vector 55).
-        /// The OS exception handler (e.g., fpsp060) must emulate these in software.
+        /// Writes the processor configuration register of the 68060.
         /// </summary>
-        internal static void Op060UnimplFpu(ref CpuState cpu, ushort opcode)
+        /// <remarks>
+        /// EDEBUG, DFP and ESS can be written; the identification and the revision number cannot (M68060 User's
+        /// Manual, section 3.2.2.5). DFP switches the floating point unit off.
+        /// </remarks>
+        internal static void WriteConfiguration060(ref CpuState cpu, uint value)
         {
-            cpu.PC = cpu.PPC;
-            cpu.PendingTrap = TrapVector.FpuUnimplemented;
+            cpu.PCR = Mc68040Mmu.Identity060 | (value & 0x83);
+            cpu.Fpu.FpuEnabled = (value & ConfigurationFloatingPointOff) == 0 ? 1 : 0;
         }
+
+        /// <summary>
+        /// Bit DFP of the processor configuration register.
+        /// </summary>
+        internal const uint ConfigurationFloatingPointOff = 2;
 
         /// <summary>
         /// Handler for PTEST, which the 68060 does not have: the line F trap.

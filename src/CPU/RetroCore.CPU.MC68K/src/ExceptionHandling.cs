@@ -96,6 +96,10 @@ namespace RetroCore.CPU.MC68K
             ushort oldSR = SRHelpers.GetSR(ref cpu);
             uint instrAddr = cpu.PPC;
 
+            // A floating point instruction the chip hands to the system: see the frames below.
+            int lineFFrame = vector == TrapVector.LineF ? cpu.LineFFrame : 0;
+            cpu.LineFFrame = 0;
+
             // Enter supervisor mode
             if (cpu.SupervisorFlag == 0)
             {
@@ -141,7 +145,28 @@ namespace RetroCore.CPU.MC68K
                 // Real 68030 hardware always pushes this word — the ROM must handle it.
                 bool useFormat2 = NeedsFormat2(vector);
 
-                if (useFormat2)
+                if (lineFFrame == CpuState.LineFUnitOff)
+                {
+                    // Format $4, eight words (M68060 User's Manual, section 8.4.4): the address of the
+                    // instruction at +12, the address of its memory operand at +8.
+                    sp -= 4;
+                    MemoryAccess.WriteLong(ref cpu, sp, instrAddr);
+                    sp -= 4;
+                    MemoryAccess.WriteLong(ref cpu, sp, cpu.LineFAddress);
+                    sp -= 2;
+                    MemoryAccess.WriteWord(ref cpu, sp, (ushort)(0x4000 | (((byte)vector) * 4)));
+                }
+                else if (lineFFrame == CpuState.LineFNotInTheChip)
+                {
+                    // Format $2, six words, with the address of the memory operand where other exceptions
+                    // have the address of the instruction (M68040 User's Manual, section 9.6.1; M68060 User's
+                    // Manual, section 6.5.1).
+                    sp -= 4;
+                    MemoryAccess.WriteLong(ref cpu, sp, cpu.LineFAddress);
+                    sp -= 2;
+                    MemoryAccess.WriteWord(ref cpu, sp, (ushort)(0x2000 | (((byte)vector) * 4)));
+                }
+                else if (useFormat2)
                 {
                     // Format $2: 6-word frame (12 bytes) — CHK, TRAPV, DivByZero, Trace
                     // Layout: [format/vector] [instruction address (long)] [PC (long)] [SR]
@@ -172,10 +197,11 @@ namespace RetroCore.CPU.MC68K
             // the dispatcher read the wrong word and loop. TRAP #n and interrupts stack the NEXT
             // instruction (cpu.PC), so only the instruction-fault vectors use the instruction address.
             sp -= 4;
+            // A floating point instruction handed to the system is the exception to that: next instruction.
             uint framePC = (vector == TrapVector.IllegalInstruction
                             || vector == TrapVector.PrivilegeViolation
                             || vector == TrapVector.LineA
-                            || vector == TrapVector.LineF)
+                            || vector == TrapVector.LineF) && lineFFrame == 0
                 ? instrAddr
                 : cpu.PC;
             MemoryAccess.WriteLong(ref cpu, sp, framePC);

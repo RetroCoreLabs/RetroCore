@@ -26,16 +26,29 @@
         {
             if (cpu.Fpu.FpuEnabled == 0)
             {
-                cpu.PendingTrap = TrapVector.LineF;
+                FloatingPointIsOff(ref cpu, opcode);
                 return;
             }
 
-            // Update FPIAR with instruction address
-            cpu.Fpu.FPIAR = cpu.PPC;
             cpu.Fpu.HasState = 1;
+            // The operands kept for the system belong to the last instruction only (M68040 User's Manual, section 9.8).
+            cpu.Fpu.HandedOver = 0;
 
             ushort ext = MemoryAccess.FetchWord(ref cpu);
             int type = (ext >> 13) & 7;
+
+            // FPIAR gets the address of an instruction that can end in a floating point exception. The moves of
+            // the control registers (classes 4 and 5) and FMOVEM (classes 6 and 7) cannot, and leave it alone: an
+            // exception handler reads with them where the instruction that failed is (M68000 Family Programmer's
+            // Reference Manual, section 1.2.4; M68040 User's Manual, section 9.2.4; M68060 User's Manual,
+            // section 6.1.4).
+            if (type < 4) cpu.Fpu.FPIAR = cpu.PPC;
+
+            if (cpu.Is040Plus != 0 && IsNotInTheChip(ref cpu, ext))
+            {
+                HandToTheSystem(ref cpu, opcode, ext);
+                return;
+            }
 
             switch (type)
             {
@@ -88,7 +101,15 @@
         {
             if (cpu.Fpu.FpuEnabled == 0)
             {
-                cpu.PendingTrap = TrapVector.LineF;
+                FloatingPointIsOff(ref cpu, opcode);
+                return;
+            }
+
+            // The 68060 has no FScc, FDBcc and FTRAPcc (M68060 User's Manual, table 6-11).
+            if (cpu.Is060 != 0)
+            {
+                cpu.Fpu.FPIAR = cpu.PPC;
+                LeaveWholeInstruction(ref cpu, opcode, CpuState.LineFNotInTheChip);
                 return;
             }
 
@@ -155,7 +176,7 @@
         {
             if (cpu.Fpu.FpuEnabled == 0)
             {
-                cpu.PendingTrap = TrapVector.LineF;
+                FloatingPointIsOff(ref cpu, opcode);
                 return;
             }
 
@@ -198,7 +219,7 @@
 
             if (cpu.Fpu.FpuEnabled == 0)
             {
-                cpu.PendingTrap = TrapVector.LineF;
+                FloatingPointIsOff(ref cpu, opcode);
                 return;
             }
 
@@ -229,6 +250,10 @@
                 frameSize = 0;
             }
 
+            // After an instruction the 68040 handed to the system: the frame of 26 words with the operands.
+            bool isHandedOver = cpu.Fpu.HandedOver != 0 && cpu.Is040Plus != 0 && cpu.Is060 == 0;
+            if (isHandedOver) frameSize = UnimplementedFrameBytes040;
+
             // A 68060 always writes three long words, with the format in bits 15 to 8 of the first: $00 for a null
             // frame, $60 for an idle one (M68060 User's Manual, figures 6-10 and 6-11).
             if (cpu.Is060 != 0) frameSize = FrameBytesAfterHeader060;
@@ -258,6 +283,12 @@
             }
 
             MemoryAccess.WriteLong(ref cpu, baseAddr, header);
+            if (isHandedOver)
+            {
+                WriteHandedOverFrame040(ref cpu, baseAddr);
+                cpu.Fpu.HandedOver = 0;
+                return;
+            }
 
             // The state above the header. Its last long word holds the flags of the bus interface; this value says
             // that no exception and no operation is pending. The rest is internal to the chip and written as 0.
@@ -284,7 +315,7 @@
 
             if (cpu.Fpu.FpuEnabled == 0)
             {
-                cpu.PendingTrap = TrapVector.LineF;
+                FloatingPointIsOff(ref cpu, opcode);
                 return;
             }
 
@@ -294,6 +325,7 @@
 
             // Read frame header
             uint header = MemoryAccess.ReadLong(ref cpu, ea);
+            cpu.Fpu.HandedOver = 0;
             if (cpu.Is060 != 0)
             {
                 Restore060(ref cpu, header);
@@ -324,6 +356,135 @@
         // ================================================================
 
         private const byte FrameBytesAfterHeader060 = 8;
+
+        // ================================================================
+        // No floating point unit to run the instruction
+        // ================================================================
+
+        private const int NoOperand = -1;
+
+        // Bytes of a memory operand by the format in the command word: long, single, extended, packed, word,
+        // double, byte, packed with a count in a register.
+        private static readonly byte[] s_operandBytes = { 4, 4, 12, 12, 2, 8, 1, 12 };
+
+        /// <summary>
+        /// A floating point instruction with no unit to run it: the line F exception.
+        /// </summary>
+        /// <remarks>
+        /// <para>
+        /// A 68020, 68030 or 68040 without the unit stacks the address of the instruction in a frame of format 0.
+        /// </para>
+        /// <para>
+        /// A 68060 with its unit switched off takes the "floating-point disabled" exception (M68060 User's Manual,
+        /// sections 8.2.4 and 8.4.4): vector 11 too, but a frame of format 4 with the address of the NEXT instruction,
+        /// the address of the memory operand and the address of the instruction.
+        /// </para>
+        /// </remarks>
+        private static void FloatingPointIsOff(ref CpuState cpu, ushort opcode)
+        {
+            if (cpu.Is060 == 0) cpu.PendingTrap = TrapVector.LineF;
+            else LeaveWholeInstruction(ref cpu, opcode, CpuState.LineFUnitOff);
+        }
+
+        /// <summary>
+        /// Steps over a whole floating point instruction that a 68060 does not run, and asks for the line F
+        /// exception with the frame <paramref name="frame"/>. The program counter must be behind the first word.
+        /// No operand is read and no address register is stepped.
+        /// </summary>
+        private static void LeaveWholeInstruction(ref CpuState cpu, ushort opcode, int frame)
+        {
+            AddressingMode mode = EADecoder.GetMode(opcode);
+            int register = EADecoder.GetRegister(opcode);
+            int kind = (opcode >> 6) & 7;
+            int bytes = NoOperand;
+            bool isTwelveByteNumber = false;
+            if (kind == 0)
+            {
+                ushort command = MemoryAccess.FetchWord(ref cpu);
+                bytes = OperandBytes(command);
+                // Class 2 reads a number from memory, class 3 writes one. With the unit off the special address
+                // below is for extended and packed numbers, with the unit on for packed numbers only.
+                int format = (command >> 10) & 7;
+                bool isNumber = command >> 13 == 2 || command >> 13 == 3;
+                isTwelveByteNumber = isNumber && bytes == 12 && (frame == CpuState.LineFUnitOff || format == 3 || format == 7);
+            }
+            else if (kind == 1)
+            {
+                cpu.PC += 2;                                                        // the word with the condition
+                if (mode == AddressingMode.AddrRegDirect) cpu.PC += 2;              // FDBcc: displacement
+                else if (mode == AddressingMode.Extended && register == 2) cpu.PC += 2;   // FTRAPcc with a word
+                else if (mode == AddressingMode.Extended && register == 3) cpu.PC += 4;   // FTRAPcc with a long word
+                else if (mode != AddressingMode.Extended || register < 2) bytes = 1;      // FScc
+            }
+            else if (kind == 2) cpu.PC += 2;                                        // FBcc, displacement of a word
+            else if (kind == 3) cpu.PC += 4;                                        // FBcc, displacement of a long word
+            else bytes = 12;                                                        // FSAVE, FRESTORE: the frame
+
+            cpu.LineFAddress = bytes == NoOperand ? 0 : OperandAddressWhileOff(ref cpu, mode, register, bytes, isTwelveByteNumber);
+            cpu.LineFFrame = frame;
+            cpu.PendingTrap = TrapVector.LineF;
+        }
+
+        // The size of the memory operand of a general instruction, from its command word (M68000 Family
+        // Programmer's Reference Manual, section 5: the classes are bits 15 to 13).
+        private static int OperandBytes(ushort command)
+        {
+            int field = (command >> 10) & 7;
+            switch (command >> 13)
+            {
+                case 2:
+                    // Format 7 is FMOVECR, a constant from the ROM: no operand.
+                    return field == 7 ? NoOperand : s_operandBytes[field];
+                case 3:
+                    return s_operandBytes[field];
+                case 4:
+                case 5:
+                {
+                    // FMOVE and FMOVEM of the control registers: one long word for each register named.
+                    int registers = ((field >> 2) & 1) + ((field >> 1) & 1) + (field & 1);
+                    return registers == 0 ? 4 : registers * 4;
+                }
+                case 6:
+                case 7:
+                    // FMOVEM of the data registers: 12 bytes each.
+                    return 12;
+                default:
+                    // Register to register.
+                    return NoOperand;
+            }
+        }
+
+        // The address the frame gets. The extension words are stepped over; the registers stay as they are.
+        private static uint OperandAddressWhileOff(ref CpuState cpu, AddressingMode mode, int register, int bytes, bool isTwelveByteNumber)
+        {
+            switch (mode)
+            {
+                case AddressingMode.DataRegDirect:
+                case AddressingMode.AddrRegDirect:
+                    return 0;
+
+                case AddressingMode.AddrRegIndirect:
+                case AddressingMode.PostIncrement:
+                    return RegisterAccess.ReadA(ref cpu, register);
+
+                case AddressingMode.PreDecrement:
+                {
+                    // A byte on the stack pointer takes two. For a number of 12 bytes the 68060 gives the address
+                    // 4 below the register, not 12: that is not in the manual.
+                    uint step = bytes == 1 && register == 7 ? 2u : (uint)bytes;
+                    if (isTwelveByteNumber) step = 4;
+                    return RegisterAccess.ReadA(ref cpu, register) - step;
+                }
+
+                case AddressingMode.Extended when register == 4:
+                    // The number is in the instruction. What the chip puts in the frame then is not known; 0 here.
+                    cpu.PC += (uint)((bytes + 1) & ~1);
+                    return 0;
+
+                default:
+                    return EADecoder.CalcEA(ref cpu, mode, register, OperationSize.Long);
+            }
+        }
 
         // The format is in bits 15 to 8: null, idle or exception. Any other is a format error.
         private static void Restore060(ref CpuState cpu, uint header)
@@ -394,17 +555,9 @@
             int dstReg = (ext >> 7) & 7;
             int fpOpcode = ext & 0x7F;
 
-            // Check for FMOVECR (constant ROM) — removed on 68040+ (not just 68060)
-            // Per Motorola 68040 User's Manual: FMOVECR generates F-line exception on 68040.
-            // The OS FPU emulator handles it in software.
+            // FMOVECR, a constant from the ROM of the 68881 and 68882.
             if ((ext & 0xFC00) == 0x5C00)
             {
-                if (cpu.Is040Plus != 0)
-                {
-                    cpu.PC = cpu.PPC;
-                    cpu.PendingTrap = TrapVector.FpuUnimplemented;
-                    return;
-                }
                 int offset = ext & 0x7F;
                 double constant = FpuState.GetRomConstant(offset);
                 cpu.Fpu.WriteFP(dstReg, constant);
@@ -418,15 +571,9 @@
 
         private static void FpuEaToReg(ref CpuState cpu, ushort opcode, ushort ext)
         {
-            // Check for FMOVECR (constant ROM) — removed on 68040+
+            // FMOVECR, a constant from the ROM of the 68881 and 68882.
             if ((ext & 0xFC00) == 0x5C00)
             {
-                if (cpu.Is040Plus != 0)
-                {
-                    cpu.PC = cpu.PPC;
-                    cpu.PendingTrap = TrapVector.FpuUnimplemented;
-                    return;
-                }
                 int dstReg = (ext >> 7) & 7;
                 int offset = ext & 0x7F;
                 double constant = FpuState.GetRomConstant(offset);
@@ -443,15 +590,16 @@
             ExecuteFpuOp(ref cpu, fpOpcode, src, dstReg2);
         }
 
-        // Lookup table for 68060 removed FPU opcodes (true = removed).
-        // 128 entries for opcodes 0x00-0x7F. Only transcendentals and complex
-        // operations are removed; basic arithmetic (ADD, SUB, MUL, DIV, etc.) remains.
-        private static readonly bool[] s_060RemovedFpuOps = Init060RemovedFpuOps();
-        private static bool[] Init060RemovedFpuOps()
+        // The commands that neither the 68040 nor the 68060 runs (M68040 User's Manual, table 9-10; M68060 User's
+        // Manual, table 6-11). The 68040 also lacks FINT ($01) and FINTRZ ($03), which the 68060 has.
+        private static readonly bool[] s_notInTheChip = ListCommandsNotInTheChip();
+
+        private const int CommandFint = 0x01;
+        private const int CommandFintrz = 0x03;
+
+        private static bool[] ListCommandsNotInTheChip()
         {
-            var t = new bool[128];
-            // All removed opcodes on 68060:
-            t[0x01] = true; // FINT
+            bool[] t = new bool[128];
             t[0x02] = true; // FSINH
             t[0x06] = true; // FLOGNP1
             t[0x08] = true; // FETOXM1
@@ -475,27 +623,141 @@
             t[0x21] = true; // FMOD
             t[0x25] = true; // FREM
             t[0x26] = true; // FSCALE
-            t[0x30] = true; // FSINCOS variants
-            t[0x31] = true;
-            t[0x32] = true;
-            t[0x33] = true;
-            t[0x34] = true;
-            t[0x35] = true;
-            t[0x36] = true;
-            t[0x37] = true;
+            for (int i = 0x30; i <= 0x37; i++) t[i] = true; // FSINCOS
             return t;
+        }
+
+        // True for a command word of class 0 (register to register) or 2 (memory to register) that the unit
+        // inside this processor hands to the system.
+        private static bool IsNotInTheChip(ref CpuState cpu, ushort command)
+        {
+            int commandClass = command >> 13;
+            if (commandClass != 0 && commandClass != 2) return false;
+            // FMOVECR: class 2 with 7 as its source format.
+            if ((command & 0xFC00) == 0x5C00) return true;
+            int code = command & 0x7F;
+            if (s_notInTheChip[code]) return true;
+            return cpu.Is060 == 0 && (code == CommandFint || code == CommandFintrz);
+        }
+
+        /// <summary>
+        /// A floating point instruction that the unit inside a 68040 or 68060 does not run: vector 11 with a frame
+        /// of format 2, which holds the address of the next instruction and the address of the memory operand.
+        /// </summary>
+        /// <remarks>
+        /// <para>
+        /// The 68040 (M68040 User's Manual, section 9.6.1) reads the source operand first, so an address register is
+        /// stepped, and keeps both operands in extended precision for the FSAVE of the system's handler.
+        /// </para>
+        /// <para>
+        /// The 68060 (M68060 User's Manual, section 6.5.1) reads nothing: its software package takes the instruction
+        /// from FPIAR and the operand from the address in the frame. That no address register is stepped is not in
+        /// the manual.
+        /// </para>
+        /// </remarks>
+        private static void HandToTheSystem(ref CpuState cpu, ushort opcode, ushort command)
+        {
+            if (cpu.Is060 != 0)
+            {
+                cpu.PC = cpu.PPC + 2;
+                LeaveWholeInstruction(ref cpu, opcode, CpuState.LineFNotInTheChip);
+                return;
+            }
+
+            AddressingMode mode = EADecoder.GetMode(opcode);
+            int register = EADecoder.GetRegister(opcode);
+            int format = (command >> 10) & 7;
+            bool isFromMemory = command >> 13 == 2 && format != 7;
+
+            // The address for the frame first, with no register stepped, then the read itself from the same place
+            // in the instruction.
+            uint afterCommand = cpu.PC;
+            uint address = isFromMemory ? OperandAddressWhileOff(ref cpu, mode, register, s_operandBytes[format], false) : 0;
+            cpu.PC = afterCommand;
+
+            ushort signExponent = 0;
+            uint high = 0;
+            uint low = 0;
+            uint packedTop = 0;
+            bool isPacked = isFromMemory && format == 3;
+            if (isFromMemory && (format == 2 || format == 3) && EADecoder.IsMemory(mode, register))
+            {
+                // An extended number goes into the frame bit for bit. Of a packed number the frame gets bits 63
+                // to 0 here, and bits 95 to 64 where the destination operand is (table 9-16).
+                uint at = FpuOperandAddress(ref cpu, mode, register, 12, postIncrementAfter: true);
+                uint first = MemoryAccess.ReadLong(ref cpu, at);
+                high = MemoryAccess.ReadLong(ref cpu, at + 4);
+                low = MemoryAccess.ReadLong(ref cpu, at + 8);
+                if (format == 2) signExponent = (ushort)(first >> 16);
+                else packedTop = first;
+            }
+            else if (isFromMemory) FpuState.DoubleToExtended(ReadFpuSource(ref cpu, opcode, format, 0), out signExponent, out high, out low);
+            else if (command >> 13 == 0) FpuState.DoubleToExtended(cpu.Fpu.ReadFP(format), out signExponent, out high, out low);
+
+            cpu.Fpu.SourceSignExponent = signExponent;
+            cpu.Fpu.SourceHigh = high;
+            cpu.Fpu.SourceLow = low;
+            FpuState.DoubleToExtended(cpu.Fpu.ReadFP((command >> 7) & 7), out cpu.Fpu.DestinationSignExponent, out cpu.Fpu.DestinationHigh, out cpu.Fpu.DestinationLow);
+            if (isPacked) cpu.Fpu.DestinationLow = packedTop;
+            cpu.Fpu.HandedCommand = command;
+            cpu.Fpu.HandedOver = 1;
+
+            cpu.LineFAddress = address;
+            cpu.LineFFrame = CpuState.LineFNotInTheChip;
+            cpu.PendingTrap = TrapVector.LineF;
+        }
+
+        // The tag of an operand in the save frame of the 68040 (M68040 User's Manual, section 9.8, STAG and DTAG):
+        // 0 normalized, 1 zero, 2 infinity, 3 not a number, 4 an extended number that is not normalized.
+        // Tag 5, a single or double number that is not normalized, is not given: such a number is in the frame
+        // in its normalized form with tag 0.
+        private static uint OperandTag(ushort signExponent, uint high, uint low)
+        {
+            int exponent = signExponent & 0x7FFF;
+            if (exponent == 0x7FFF) return (high & 0x7FFF_FFFF) == 0 && low == 0 ? 2u : 3u;
+            if (high == 0 && low == 0) return 1;
+            return exponent == 0 || (high & 0x8000_0000) == 0 ? 4u : 0u;
+        }
+
+        private const byte UnimplementedFrameBytes040 = 0x30;
+
+        // The 12 long words after the header of the frame of 26 words (M68040 User's Manual, figure 9-10 (d),
+        // section 9.8 and table 9-16).
+        //
+        // Bit E1 says that the source is a packed decimal number (section 9.8: "For the unimplemented instruction
+        // state frame, the source operand's unsupported data type is packed if the E1 bit is set"). Table 9-16
+        // says "Always 1" for this frame, and that is wrong: with the bit set for FINTRZ FP0,FP0 the system's
+        // software read the operand as decimal digits and gave back a wrong number.
+        //
+        // Not in the manual: the tag of a packed source is 7; bit 28 beside each tag is set when bit 14 of that
+        // operand's exponent is clear; bit 21 of the long word with E1 marks this frame; CMDREG3B holds the
+        // command with its bits in another order.
+        private static void WriteHandedOverFrame040(ref CpuState cpu, uint frame)
+        {
+            ref FpuState fpu = ref cpu.Fpu;
+            uint command = fpu.HandedCommand;
+            bool isPacked = (command & 0xFC00) == 0x4C00;
+            uint sourceTag = isPacked ? 7u : OperandTag(fpu.SourceSignExponent, fpu.SourceHigh, fpu.SourceLow);
+            uint destinationTag = OperandTag(fpu.DestinationSignExponent, fpu.DestinationHigh, isPacked ? 0 : fpu.DestinationLow);
+            uint sourceBit15 = (fpu.SourceSignExponent & 0x4000) == 0 ? 1u << 28 : 0;
+            uint destinationBit15 = (fpu.DestinationSignExponent & 0x4000) == 0 ? 1u << 28 : 0;
+            uint command3 = (command & 0x3C3) | ((command & 0x038) >> 1) | ((command & 0x004) << 3);
+            MemoryAccess.WriteLong(ref cpu, frame + 0x04, command3 << 16);                           // CMDREG3B
+            MemoryAccess.WriteLong(ref cpu, frame + 0x08, 0);
+            MemoryAccess.WriteLong(ref cpu, frame + 0x0C, (sourceTag << 29) | sourceBit15);          // STAG
+            MemoryAccess.WriteLong(ref cpu, frame + 0x10, command << 16);                            // CMDREG1B
+            MemoryAccess.WriteLong(ref cpu, frame + 0x14, (destinationTag << 29) | destinationBit15);   // DTAG
+            MemoryAccess.WriteLong(ref cpu, frame + 0x18, (isPacked ? 1u << 26 : 0) | (1u << 21));   // E1
+            MemoryAccess.WriteLong(ref cpu, frame + 0x1C, (uint)fpu.DestinationSignExponent << 16);  // FPTEMP
+            MemoryAccess.WriteLong(ref cpu, frame + 0x20, fpu.DestinationHigh);
+            MemoryAccess.WriteLong(ref cpu, frame + 0x24, fpu.DestinationLow);
+            MemoryAccess.WriteLong(ref cpu, frame + 0x28, (uint)fpu.SourceSignExponent << 16);       // ETEMP
+            MemoryAccess.WriteLong(ref cpu, frame + 0x2C, fpu.SourceHigh);
+            MemoryAccess.WriteLong(ref cpu, frame + 0x30, fpu.SourceLow);
         }
 
         private static void ExecuteFpuOp(ref CpuState cpu, int fpOpcode, double src, int dstReg)
         {
-            // 68060: removed FPU transcendentals generate Unimplemented FPU exception (vector 55)
-            if (cpu.Is060 != 0 && (uint)fpOpcode < 128 && s_060RemovedFpuOps[fpOpcode])
-            {
-                cpu.PC = cpu.PPC;
-                cpu.PendingTrap = TrapVector.FpuUnimplemented;
-                return;
-            }
-
             double dst = cpu.Fpu.ReadFP(dstReg);
             double result;
 

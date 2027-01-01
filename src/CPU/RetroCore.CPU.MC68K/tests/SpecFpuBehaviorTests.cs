@@ -506,11 +506,9 @@ namespace RetroCore.CPU.MC68K.Tests
 
             cpu.State.Fpu.FPCR = 0x00000010;
             cpu.State.Fpu.FPSR = 0x04000000;
-            // Note: FPIAR will be overwritten by the FPU instruction itself (FPIAR = PPC),
-            // per Motorola spec: "The FPU loads the FPIAR with the address of the FPU instruction
-            // before that instruction begins execution." So we can't set FPIAR to a custom value
-            // and expect it to survive — the instruction itself updates it.
-            uint instrAddr = cpu.State.PC; // This will become FPIAR
+            // A move of the control registers does not load FPIAR with its own address
+            // (M68000 Family Programmer's Reference Manual, section 1.2.4): the value in it is what is written.
+            cpu.State.Fpu.FPIAR = 0x00123456;
 
             // FMOVE.L FPCR/FPSR/FPIAR,(A0): type=5, regList=7
             ushort ext = (ushort)((5 << 13) | (7 << 10));
@@ -518,8 +516,7 @@ namespace RetroCore.CPU.MC68K.Tests
 
             Assert.That(_bus.ReadMemory32(dataAddr), Is.EqualTo(0x00000010u), "FPCR at offset 0");
             Assert.That(_bus.ReadMemory32(dataAddr + 4), Is.EqualTo(0x04000000u), "FPSR at offset 4");
-            Assert.That(_bus.ReadMemory32(dataAddr + 8), Is.EqualTo(instrAddr),
-                "FPIAR at offset 8 (should be instruction address per Motorola spec)");
+            Assert.That(_bus.ReadMemory32(dataAddr + 8), Is.EqualTo(0x00123456u), "FPIAR at offset 8");
         }
 
         [Test]
@@ -576,6 +573,36 @@ namespace RetroCore.CPU.MC68K.Tests
         // ================================================================
         // SECTION D: FPIAR — Per 68881 Manual Section 1.2
         // ================================================================
+
+        /// <summary>
+        /// Moves of the control registers and FMOVEM do not change FPIAR (M68000 Family Programmer's Reference
+        /// Manual, section 1.2.4; M68040 User's Manual, section 9.2.4; M68060 User's Manual, section 6.1.4): an
+        /// exception handler reads with them where the instruction that failed is.
+        /// </summary>
+        [TestCase(CpuLevel.M68030)]
+        [TestCase(CpuLevel.M68040)]
+        [TestCase(CpuLevel.M68060)]
+        public void FPIAR_IsKept_ByMovesOfTheControlRegisters_AndByFMOVEM(CpuLevel level)
+        {
+            const uint Earlier = 0x00123456;
+            const uint Data = 0x00002000;
+            MC68KCpu cpu = level == CpuLevel.M68030 ? Create030With68882() : level == CpuLevel.M68040 ? Create040() : Create060();
+            cpu.State.A0 = Data;
+            cpu.State.Fpu.FPIAR = Earlier;
+
+            Execute(cpu, 0xF210, (5 << 13) | (7 << 10));   // FMOVEM.L FPCR/FPSR/FPIAR,(A0)
+            Assert.That(_bus.ReadMemory32(Data + 8), Is.EqualTo(Earlier), "the value written");
+            Assert.That(cpu.State.Fpu.FPIAR, Is.EqualTo(Earlier), "after the move from the control registers");
+
+            Execute(cpu, 0xF210, (4 << 13) | (4 << 10));   // FMOVE.L (A0),FPCR
+            Assert.That(cpu.State.Fpu.FPIAR, Is.EqualTo(Earlier), "after the move to FPCR");
+
+            Execute(cpu, 0xF210, 0xF080);                  // FMOVEM.X FP0,(A0)
+            Assert.That(cpu.State.Fpu.FPIAR, Is.EqualTo(Earlier), "after FMOVEM to memory");
+
+            Execute(cpu, 0xF210, 0xD080);                  // FMOVEM.X (A0),FP0
+            Assert.That(cpu.State.Fpu.FPIAR, Is.EqualTo(Earlier), "after FMOVEM from memory");
+        }
 
         [Test]
         [Category("BUG-13")]
@@ -932,7 +959,7 @@ namespace RetroCore.CPU.MC68K.Tests
         [Category("BUG-08")]
         public void FINT_RoundNearest_2_5_To_2()
         {
-            MC68KCpu cpu = Create040();
+            MC68KCpu cpu = Create030With68882();
             cpu.State.Fpu.FPCR = 0x00; // Round to nearest (even)
             cpu.State.Fpu.FP0 = 2.5;
 
@@ -946,7 +973,7 @@ namespace RetroCore.CPU.MC68K.Tests
         [Category("BUG-08")]
         public void FINT_RoundNearest_3_5_To_4()
         {
-            MC68KCpu cpu = Create040();
+            MC68KCpu cpu = Create030With68882();
             cpu.State.Fpu.FPCR = 0x00; // Round to nearest (even)
             cpu.State.Fpu.FP0 = 3.5;
 
@@ -960,7 +987,7 @@ namespace RetroCore.CPU.MC68K.Tests
         [Category("BUG-08")]
         public void FINT_RoundToZero_Positive()
         {
-            MC68KCpu cpu = Create040();
+            MC68KCpu cpu = Create030With68882();
             cpu.State.Fpu.FPCR = 0x10; // Round toward zero
             cpu.State.Fpu.FP0 = 2.9;
 
@@ -974,7 +1001,7 @@ namespace RetroCore.CPU.MC68K.Tests
         [Category("BUG-08")]
         public void FINT_RoundToZero_Negative()
         {
-            MC68KCpu cpu = Create040();
+            MC68KCpu cpu = Create030With68882();
             cpu.State.Fpu.FPCR = 0x10; // Round toward zero
             cpu.State.Fpu.FP0 = -2.9;
 
@@ -988,7 +1015,7 @@ namespace RetroCore.CPU.MC68K.Tests
         [Category("BUG-08")]
         public void FINT_RoundToMinusInf()
         {
-            MC68KCpu cpu = Create040();
+            MC68KCpu cpu = Create030With68882();
             cpu.State.Fpu.FPCR = 0x20; // Round toward -inf
             cpu.State.Fpu.FP0 = 2.1;
 
@@ -1009,7 +1036,7 @@ namespace RetroCore.CPU.MC68K.Tests
         [Category("BUG-08")]
         public void FINT_RoundToPlusInf()
         {
-            MC68KCpu cpu = Create040();
+            MC68KCpu cpu = Create030With68882();
             cpu.State.Fpu.FPCR = 0x30; // Round toward +inf
             cpu.State.Fpu.FP0 = 2.1;
 
@@ -1030,7 +1057,7 @@ namespace RetroCore.CPU.MC68K.Tests
         [Category("BUG-08")]
         public void FINTRZ_AlwaysTruncates()
         {
-            MC68KCpu cpu = Create040();
+            MC68KCpu cpu = Create030With68882();
             // Set rounding mode to +inf — FINTRZ should ignore it
             cpu.State.Fpu.FPCR = 0x30;
             cpu.State.Fpu.FP0 = 2.9;
@@ -1070,18 +1097,9 @@ namespace RetroCore.CPU.MC68K.Tests
         }
 
         [Test]
-        public void FSINH_Zero_68040()
-        {
-            MC68KCpu cpu = Create040();
-            cpu.State.Fpu.FP0 = 0.0;
-            Execute(cpu, 0xF200, FpuRR(0, 1, 0x02));
-            Assert.That(cpu.State.Fpu.FP1, Is.EqualTo(0.0).Within(1e-14), "sinh(0) = 0");
-        }
-
-        [Test]
         public void FSINH_One()
         {
-            MC68KCpu cpu = Create040();
+            MC68KCpu cpu = Create030With68882();
             cpu.State.Fpu.FP0 = 1.0;
             Execute(cpu, 0xF200, FpuRR(0, 1, 0x02));
             Assert.That(cpu.State.Fpu.FP1, Is.EqualTo(Math.Sinh(1.0)).Within(1e-10), "sinh(1)");
@@ -1104,15 +1122,6 @@ namespace RetroCore.CPU.MC68K.Tests
             Assert.That(cpu.State.Fpu.FP1, Is.EqualTo(1.0).Within(1e-14), "cosh(0) = 1");
         }
 
-        [Test]
-        public void FCOSH_Zero_68040()
-        {
-            MC68KCpu cpu = Create040();
-            cpu.State.Fpu.FP0 = 0.0;
-            Execute(cpu, 0xF200, FpuRR(0, 1, 0x19));
-            Assert.That(cpu.State.Fpu.FP1, Is.EqualTo(1.0).Within(1e-14), "cosh(0) = 1");
-        }
-
         // --- FTANH (opcode 0x09) ---
 
         [Test]
@@ -1125,15 +1134,6 @@ namespace RetroCore.CPU.MC68K.Tests
             MC68881 fpu = new MC68881(fpuType);
             fpu.AttachTo(cpu);
 
-            cpu.State.Fpu.FP0 = 0.0;
-            Execute(cpu, 0xF200, FpuRR(0, 1, 0x09));
-            Assert.That(cpu.State.Fpu.FP1, Is.EqualTo(0.0).Within(1e-14), "tanh(0) = 0");
-        }
-
-        [Test]
-        public void FTANH_Zero_68040()
-        {
-            MC68KCpu cpu = Create040();
             cpu.State.Fpu.FP0 = 0.0;
             Execute(cpu, 0xF200, FpuRR(0, 1, 0x09));
             Assert.That(cpu.State.Fpu.FP1, Is.EqualTo(0.0).Within(1e-14), "tanh(0) = 0");
@@ -1156,15 +1156,6 @@ namespace RetroCore.CPU.MC68K.Tests
             Assert.That(cpu.State.Fpu.FP1, Is.EqualTo(Math.PI / 4.0).Within(1e-10), "atan(1) = pi/4");
         }
 
-        [Test]
-        public void FATAN_One_68040()
-        {
-            MC68KCpu cpu = Create040();
-            cpu.State.Fpu.FP0 = 1.0;
-            Execute(cpu, 0xF200, FpuRR(0, 1, 0x0A));
-            Assert.That(cpu.State.Fpu.FP1, Is.EqualTo(Math.PI / 4.0).Within(1e-10), "atan(1) = pi/4");
-        }
-
         // --- FASIN (opcode 0x0C) ---
 
         [Test]
@@ -1177,15 +1168,6 @@ namespace RetroCore.CPU.MC68K.Tests
             MC68881 fpu = new MC68881(fpuType);
             fpu.AttachTo(cpu);
 
-            cpu.State.Fpu.FP0 = 1.0;
-            Execute(cpu, 0xF200, FpuRR(0, 1, 0x0C));
-            Assert.That(cpu.State.Fpu.FP1, Is.EqualTo(Math.PI / 2.0).Within(1e-10), "asin(1) = pi/2");
-        }
-
-        [Test]
-        public void FASIN_One_68040()
-        {
-            MC68KCpu cpu = Create040();
             cpu.State.Fpu.FP0 = 1.0;
             Execute(cpu, 0xF200, FpuRR(0, 1, 0x0C));
             Assert.That(cpu.State.Fpu.FP1, Is.EqualTo(Math.PI / 2.0).Within(1e-10), "asin(1) = pi/2");
@@ -1208,15 +1190,6 @@ namespace RetroCore.CPU.MC68K.Tests
             Assert.That(cpu.State.Fpu.FP1, Is.EqualTo(Math.PI / 2.0).Within(1e-10), "acos(0) = pi/2");
         }
 
-        [Test]
-        public void FACOS_Zero_68040()
-        {
-            MC68KCpu cpu = Create040();
-            cpu.State.Fpu.FP0 = 0.0;
-            Execute(cpu, 0xF200, FpuRR(0, 1, 0x1C));
-            Assert.That(cpu.State.Fpu.FP1, Is.EqualTo(Math.PI / 2.0).Within(1e-10), "acos(0) = pi/2");
-        }
-
         // --- FATANH (opcode 0x0D) ---
 
         [Test]
@@ -1229,15 +1202,6 @@ namespace RetroCore.CPU.MC68K.Tests
             MC68881 fpu = new MC68881(fpuType);
             fpu.AttachTo(cpu);
 
-            cpu.State.Fpu.FP0 = 0.0;
-            Execute(cpu, 0xF200, FpuRR(0, 1, 0x0D));
-            Assert.That(cpu.State.Fpu.FP1, Is.EqualTo(0.0).Within(1e-14), "atanh(0) = 0");
-        }
-
-        [Test]
-        public void FATANH_Zero_68040()
-        {
-            MC68KCpu cpu = Create040();
             cpu.State.Fpu.FP0 = 0.0;
             Execute(cpu, 0xF200, FpuRR(0, 1, 0x0D));
             Assert.That(cpu.State.Fpu.FP1, Is.EqualTo(0.0).Within(1e-14), "atanh(0) = 0");
@@ -1263,7 +1227,7 @@ namespace RetroCore.CPU.MC68K.Tests
         [Test]
         public void FETOX_One()
         {
-            MC68KCpu cpu = Create040();
+            MC68KCpu cpu = Create030With68882();
             cpu.State.Fpu.FP0 = 1.0;
             Execute(cpu, 0xF200, FpuRR(0, 1, 0x10));
             Assert.That(cpu.State.Fpu.FP1, Is.EqualTo(Math.E).Within(1e-10), "e^1 = e");
@@ -1286,15 +1250,6 @@ namespace RetroCore.CPU.MC68K.Tests
             Assert.That(cpu.State.Fpu.FP1, Is.EqualTo(0.0).Within(1e-14), "e^0 - 1 = 0");
         }
 
-        [Test]
-        public void FETOXM1_Zero_68040()
-        {
-            MC68KCpu cpu = Create040();
-            cpu.State.Fpu.FP0 = 0.0;
-            Execute(cpu, 0xF200, FpuRR(0, 1, 0x08));
-            Assert.That(cpu.State.Fpu.FP1, Is.EqualTo(0.0).Within(1e-14), "e^0 - 1 = 0");
-        }
-
         // --- FTWOTOX (opcode 0x11) — 2^x ---
 
         [Test]
@@ -1307,15 +1262,6 @@ namespace RetroCore.CPU.MC68K.Tests
             MC68881 fpu = new MC68881(fpuType);
             fpu.AttachTo(cpu);
 
-            cpu.State.Fpu.FP0 = 3.0;
-            Execute(cpu, 0xF200, FpuRR(0, 1, 0x11));
-            Assert.That(cpu.State.Fpu.FP1, Is.EqualTo(8.0).Within(1e-10), "2^3 = 8");
-        }
-
-        [Test]
-        public void FTWOTOX_Three_68040()
-        {
-            MC68KCpu cpu = Create040();
             cpu.State.Fpu.FP0 = 3.0;
             Execute(cpu, 0xF200, FpuRR(0, 1, 0x11));
             Assert.That(cpu.State.Fpu.FP1, Is.EqualTo(8.0).Within(1e-10), "2^3 = 8");
@@ -1338,15 +1284,6 @@ namespace RetroCore.CPU.MC68K.Tests
             Assert.That(cpu.State.Fpu.FP1, Is.EqualTo(100.0).Within(1e-10), "10^2 = 100");
         }
 
-        [Test]
-        public void FTENTOX_Two_68040()
-        {
-            MC68KCpu cpu = Create040();
-            cpu.State.Fpu.FP0 = 2.0;
-            Execute(cpu, 0xF200, FpuRR(0, 1, 0x12));
-            Assert.That(cpu.State.Fpu.FP1, Is.EqualTo(100.0).Within(1e-10), "10^2 = 100");
-        }
-
         // --- FLOGN (opcode 0x14) — ln(x) ---
 
         [Test]
@@ -1359,15 +1296,6 @@ namespace RetroCore.CPU.MC68K.Tests
             MC68881 fpu = new MC68881(fpuType);
             fpu.AttachTo(cpu);
 
-            cpu.State.Fpu.FP0 = Math.E;
-            Execute(cpu, 0xF200, FpuRR(0, 1, 0x14));
-            Assert.That(cpu.State.Fpu.FP1, Is.EqualTo(1.0).Within(1e-10), "ln(e) = 1");
-        }
-
-        [Test]
-        public void FLOGN_E_68040()
-        {
-            MC68KCpu cpu = Create040();
             cpu.State.Fpu.FP0 = Math.E;
             Execute(cpu, 0xF200, FpuRR(0, 1, 0x14));
             Assert.That(cpu.State.Fpu.FP1, Is.EqualTo(1.0).Within(1e-10), "ln(e) = 1");
@@ -1390,15 +1318,6 @@ namespace RetroCore.CPU.MC68K.Tests
             Assert.That(cpu.State.Fpu.FP1, Is.EqualTo(0.0).Within(1e-14), "ln(1+0) = 0");
         }
 
-        [Test]
-        public void FLOGNP1_Zero_68040()
-        {
-            MC68KCpu cpu = Create040();
-            cpu.State.Fpu.FP0 = 0.0;
-            Execute(cpu, 0xF200, FpuRR(0, 1, 0x06));
-            Assert.That(cpu.State.Fpu.FP1, Is.EqualTo(0.0).Within(1e-14), "ln(1+0) = 0");
-        }
-
         // --- FLOG10 (opcode 0x15) — log10(x) ---
 
         [Test]
@@ -1416,15 +1335,6 @@ namespace RetroCore.CPU.MC68K.Tests
             Assert.That(cpu.State.Fpu.FP1, Is.EqualTo(2.0).Within(1e-10), "log10(100) = 2");
         }
 
-        [Test]
-        public void FLOG10_Hundred_68040()
-        {
-            MC68KCpu cpu = Create040();
-            cpu.State.Fpu.FP0 = 100.0;
-            Execute(cpu, 0xF200, FpuRR(0, 1, 0x15));
-            Assert.That(cpu.State.Fpu.FP1, Is.EqualTo(2.0).Within(1e-10), "log10(100) = 2");
-        }
-
         // --- FLOG2 (opcode 0x16) — log2(x) ---
 
         [Test]
@@ -1437,15 +1347,6 @@ namespace RetroCore.CPU.MC68K.Tests
             MC68881 fpu = new MC68881(fpuType);
             fpu.AttachTo(cpu);
 
-            cpu.State.Fpu.FP0 = 8.0;
-            Execute(cpu, 0xF200, FpuRR(0, 1, 0x16));
-            Assert.That(cpu.State.Fpu.FP1, Is.EqualTo(3.0).Within(1e-10), "log2(8) = 3");
-        }
-
-        [Test]
-        public void FLOG2_Eight_68040()
-        {
-            MC68KCpu cpu = Create040();
             cpu.State.Fpu.FP0 = 8.0;
             Execute(cpu, 0xF200, FpuRR(0, 1, 0x16));
             Assert.That(cpu.State.Fpu.FP1, Is.EqualTo(3.0).Within(1e-10), "log2(8) = 3");
@@ -1470,16 +1371,6 @@ namespace RetroCore.CPU.MC68K.Tests
             Assert.That(cpu.State.Fpu.FP1, Is.EqualTo(10.0).Within(1e-10), "5.0 * 2^1 = 10.0");
         }
 
-        [Test]
-        public void FSCALE_DoublesValue_68040()
-        {
-            MC68KCpu cpu = Create040();
-            cpu.State.Fpu.FP0 = 1.0;
-            cpu.State.Fpu.FP1 = 5.0;
-            Execute(cpu, 0xF200, FpuRR(0, 1, 0x26));
-            Assert.That(cpu.State.Fpu.FP1, Is.EqualTo(10.0).Within(1e-10), "5.0 * 2^1 = 10.0");
-        }
-
         // --- FGETEXP (opcode 0x1E) ---
 
         [Test]
@@ -1497,15 +1388,6 @@ namespace RetroCore.CPU.MC68K.Tests
             Assert.That(cpu.State.Fpu.FP1, Is.EqualTo(3.0).Within(1e-10), "exponent of 8.0 = 3");
         }
 
-        [Test]
-        public void FGETEXP_Eight_68040()
-        {
-            MC68KCpu cpu = Create040();
-            cpu.State.Fpu.FP0 = 8.0;
-            Execute(cpu, 0xF200, FpuRR(0, 1, 0x1E));
-            Assert.That(cpu.State.Fpu.FP1, Is.EqualTo(3.0).Within(1e-10), "exponent of 8.0 = 3");
-        }
-
         // --- FGETMAN (opcode 0x1F) ---
 
         [Test]
@@ -1519,15 +1401,6 @@ namespace RetroCore.CPU.MC68K.Tests
             fpu.AttachTo(cpu);
 
             cpu.State.Fpu.FP0 = 8.0; // 8.0 = 1.0 * 2^3, mantissa = 1.0
-            Execute(cpu, 0xF200, FpuRR(0, 1, 0x1F));
-            Assert.That(cpu.State.Fpu.FP1, Is.EqualTo(1.0).Within(1e-10), "mantissa of 8.0 = 1.0");
-        }
-
-        [Test]
-        public void FGETMAN_Eight_68040()
-        {
-            MC68KCpu cpu = Create040();
-            cpu.State.Fpu.FP0 = 8.0;
             Execute(cpu, 0xF200, FpuRR(0, 1, 0x1F));
             Assert.That(cpu.State.Fpu.FP1, Is.EqualTo(1.0).Within(1e-10), "mantissa of 8.0 = 1.0");
         }
@@ -1550,16 +1423,6 @@ namespace RetroCore.CPU.MC68K.Tests
             Assert.That(cpu.State.Fpu.FP1, Is.EqualTo(1.0).Within(1e-10), "10 mod 3 = 1");
         }
 
-        [Test]
-        public void FMOD_TenMod3_68040()
-        {
-            MC68KCpu cpu = Create040();
-            cpu.State.Fpu.FP0 = 3.0;
-            cpu.State.Fpu.FP1 = 10.0;
-            Execute(cpu, 0xF200, FpuRR(0, 1, 0x21));
-            Assert.That(cpu.State.Fpu.FP1, Is.EqualTo(1.0).Within(1e-10), "10 mod 3 = 1");
-        }
-
         // --- FREM (opcode 0x25) — IEEE remainder ---
 
         [Test]
@@ -1576,16 +1439,6 @@ namespace RetroCore.CPU.MC68K.Tests
             cpu.State.Fpu.FP1 = 10.0; // dividend
             Execute(cpu, 0xF200, FpuRR(0, 1, 0x25));
             // IEEE remainder: 10/3 = 3.333... → nearest integer quotient = 3, remainder = 10 - 3*3 = 1
-            Assert.That(cpu.State.Fpu.FP1, Is.EqualTo(1.0).Within(1e-10), "IEEE rem(10,3) = 1");
-        }
-
-        [Test]
-        public void FREM_TenRem3_68040()
-        {
-            MC68KCpu cpu = Create040();
-            cpu.State.Fpu.FP0 = 3.0;
-            cpu.State.Fpu.FP1 = 10.0;
-            Execute(cpu, 0xF200, FpuRR(0, 1, 0x25));
             Assert.That(cpu.State.Fpu.FP1, Is.EqualTo(1.0).Within(1e-10), "IEEE rem(10,3) = 1");
         }
 
@@ -1657,8 +1510,8 @@ namespace RetroCore.CPU.MC68K.Tests
             _bus.WriteWord(pc + 2, FpuRR(0, 1, 0x02));
             cpu.ExecuteOneSafe();
 
-            Assert.That(cpu.State.PC, Is.EqualTo(FPU_UNIMPL_HANDLER),
-                "FSINH on 68060 should raise FPU unimplemented exception (vector 55)");
+            Assert.That(cpu.State.PC, Is.EqualTo(LINEF_HANDLER),
+                "FSINH on 68060 should raise the line F exception (vector 11)");
         }
 
         [Test]
@@ -1671,8 +1524,8 @@ namespace RetroCore.CPU.MC68K.Tests
             _bus.WriteWord(pc + 2, FpuRR(0, 1, 0x19));
             cpu.ExecuteOneSafe();
 
-            Assert.That(cpu.State.PC, Is.EqualTo(FPU_UNIMPL_HANDLER),
-                "FCOSH on 68060 should raise FPU unimplemented exception");
+            Assert.That(cpu.State.PC, Is.EqualTo(LINEF_HANDLER),
+                "FCOSH on 68060 is handed to the system with the line F exception");
         }
 
         [Test]
@@ -1685,8 +1538,8 @@ namespace RetroCore.CPU.MC68K.Tests
             _bus.WriteWord(pc + 2, FpuRR(0, 1, 0x09));
             cpu.ExecuteOneSafe();
 
-            Assert.That(cpu.State.PC, Is.EqualTo(FPU_UNIMPL_HANDLER),
-                "FTANH on 68060 should raise FPU unimplemented exception");
+            Assert.That(cpu.State.PC, Is.EqualTo(LINEF_HANDLER),
+                "FTANH on 68060 is handed to the system with the line F exception");
         }
 
         [Test]
@@ -1699,8 +1552,8 @@ namespace RetroCore.CPU.MC68K.Tests
             _bus.WriteWord(pc + 2, FpuRR(0, 1, 0x0A));
             cpu.ExecuteOneSafe();
 
-            Assert.That(cpu.State.PC, Is.EqualTo(FPU_UNIMPL_HANDLER),
-                "FATAN on 68060 should raise FPU unimplemented exception");
+            Assert.That(cpu.State.PC, Is.EqualTo(LINEF_HANDLER),
+                "FATAN on 68060 is handed to the system with the line F exception");
         }
 
         [Test]
@@ -1713,8 +1566,8 @@ namespace RetroCore.CPU.MC68K.Tests
             _bus.WriteWord(pc + 2, FpuRR(0, 1, 0x0C));
             cpu.ExecuteOneSafe();
 
-            Assert.That(cpu.State.PC, Is.EqualTo(FPU_UNIMPL_HANDLER),
-                "FASIN on 68060 should raise FPU unimplemented exception");
+            Assert.That(cpu.State.PC, Is.EqualTo(LINEF_HANDLER),
+                "FASIN on 68060 is handed to the system with the line F exception");
         }
 
         [Test]
@@ -1727,8 +1580,8 @@ namespace RetroCore.CPU.MC68K.Tests
             _bus.WriteWord(pc + 2, FpuRR(0, 1, 0x1C));
             cpu.ExecuteOneSafe();
 
-            Assert.That(cpu.State.PC, Is.EqualTo(FPU_UNIMPL_HANDLER),
-                "FACOS on 68060 should raise FPU unimplemented exception");
+            Assert.That(cpu.State.PC, Is.EqualTo(LINEF_HANDLER),
+                "FACOS on 68060 is handed to the system with the line F exception");
         }
 
         [Test]
@@ -1741,8 +1594,8 @@ namespace RetroCore.CPU.MC68K.Tests
             _bus.WriteWord(pc + 2, FpuRR(0, 1, 0x0D));
             cpu.ExecuteOneSafe();
 
-            Assert.That(cpu.State.PC, Is.EqualTo(FPU_UNIMPL_HANDLER),
-                "FATANH on 68060 should raise FPU unimplemented exception");
+            Assert.That(cpu.State.PC, Is.EqualTo(LINEF_HANDLER),
+                "FATANH on 68060 is handed to the system with the line F exception");
         }
 
         [Test]
@@ -1755,8 +1608,8 @@ namespace RetroCore.CPU.MC68K.Tests
             _bus.WriteWord(pc + 2, FpuRR(0, 1, 0x10));
             cpu.ExecuteOneSafe();
 
-            Assert.That(cpu.State.PC, Is.EqualTo(FPU_UNIMPL_HANDLER),
-                "FETOX on 68060 should raise FPU unimplemented exception");
+            Assert.That(cpu.State.PC, Is.EqualTo(LINEF_HANDLER),
+                "FETOX on 68060 is handed to the system with the line F exception");
         }
 
         [Test]
@@ -1769,8 +1622,8 @@ namespace RetroCore.CPU.MC68K.Tests
             _bus.WriteWord(pc + 2, FpuRR(0, 1, 0x08));
             cpu.ExecuteOneSafe();
 
-            Assert.That(cpu.State.PC, Is.EqualTo(FPU_UNIMPL_HANDLER),
-                "FETOXM1 on 68060 should raise FPU unimplemented exception");
+            Assert.That(cpu.State.PC, Is.EqualTo(LINEF_HANDLER),
+                "FETOXM1 on 68060 is handed to the system with the line F exception");
         }
 
         [Test]
@@ -1783,8 +1636,8 @@ namespace RetroCore.CPU.MC68K.Tests
             _bus.WriteWord(pc + 2, FpuRR(0, 1, 0x11));
             cpu.ExecuteOneSafe();
 
-            Assert.That(cpu.State.PC, Is.EqualTo(FPU_UNIMPL_HANDLER),
-                "FTWOTOX on 68060 should raise FPU unimplemented exception");
+            Assert.That(cpu.State.PC, Is.EqualTo(LINEF_HANDLER),
+                "FTWOTOX on 68060 is handed to the system with the line F exception");
         }
 
         [Test]
@@ -1797,8 +1650,8 @@ namespace RetroCore.CPU.MC68K.Tests
             _bus.WriteWord(pc + 2, FpuRR(0, 1, 0x12));
             cpu.ExecuteOneSafe();
 
-            Assert.That(cpu.State.PC, Is.EqualTo(FPU_UNIMPL_HANDLER),
-                "FTENTOX on 68060 should raise FPU unimplemented exception");
+            Assert.That(cpu.State.PC, Is.EqualTo(LINEF_HANDLER),
+                "FTENTOX on 68060 is handed to the system with the line F exception");
         }
 
         [Test]
@@ -1811,8 +1664,8 @@ namespace RetroCore.CPU.MC68K.Tests
             _bus.WriteWord(pc + 2, FpuRR(0, 1, 0x14));
             cpu.ExecuteOneSafe();
 
-            Assert.That(cpu.State.PC, Is.EqualTo(FPU_UNIMPL_HANDLER),
-                "FLOGN on 68060 should raise FPU unimplemented exception");
+            Assert.That(cpu.State.PC, Is.EqualTo(LINEF_HANDLER),
+                "FLOGN on 68060 is handed to the system with the line F exception");
         }
 
         [Test]
@@ -1825,8 +1678,8 @@ namespace RetroCore.CPU.MC68K.Tests
             _bus.WriteWord(pc + 2, FpuRR(0, 1, 0x06));
             cpu.ExecuteOneSafe();
 
-            Assert.That(cpu.State.PC, Is.EqualTo(FPU_UNIMPL_HANDLER),
-                "FLOGNP1 on 68060 should raise FPU unimplemented exception");
+            Assert.That(cpu.State.PC, Is.EqualTo(LINEF_HANDLER),
+                "FLOGNP1 on 68060 is handed to the system with the line F exception");
         }
 
         [Test]
@@ -1839,8 +1692,8 @@ namespace RetroCore.CPU.MC68K.Tests
             _bus.WriteWord(pc + 2, FpuRR(0, 1, 0x15));
             cpu.ExecuteOneSafe();
 
-            Assert.That(cpu.State.PC, Is.EqualTo(FPU_UNIMPL_HANDLER),
-                "FLOG10 on 68060 should raise FPU unimplemented exception");
+            Assert.That(cpu.State.PC, Is.EqualTo(LINEF_HANDLER),
+                "FLOG10 on 68060 is handed to the system with the line F exception");
         }
 
         [Test]
@@ -1853,8 +1706,8 @@ namespace RetroCore.CPU.MC68K.Tests
             _bus.WriteWord(pc + 2, FpuRR(0, 1, 0x16));
             cpu.ExecuteOneSafe();
 
-            Assert.That(cpu.State.PC, Is.EqualTo(FPU_UNIMPL_HANDLER),
-                "FLOG2 on 68060 should raise FPU unimplemented exception");
+            Assert.That(cpu.State.PC, Is.EqualTo(LINEF_HANDLER),
+                "FLOG2 on 68060 is handed to the system with the line F exception");
         }
 
         // ================================================================
@@ -2883,7 +2736,7 @@ namespace RetroCore.CPU.MC68K.Tests
         public void FMOVECR_IllegalOn68040()
         {
             // FMOVECR was removed from 68040 integrated FPU — must raise
-            // FPU unimplemented exception (vector 55), not execute normally.
+            // the line F exception (vector 11), not execute normally.
             MC68KCpu cpu = Create040();
 
             uint pc = cpu.State.PC;
@@ -2891,8 +2744,8 @@ namespace RetroCore.CPU.MC68K.Tests
             _bus.WriteWord(pc + 2, (ushort)(0x5C00 | (0 << 7) | 0x00)); // FMOVECR #$00 (Pi),FP0
             cpu.ExecuteOneSafe();
 
-            Assert.That(cpu.State.PC, Is.EqualTo(FPU_UNIMPL_HANDLER),
-                "FMOVECR must generate FPU unimplemented exception on 68040");
+            Assert.That(cpu.State.PC, Is.EqualTo(LINEF_HANDLER),
+                "FMOVECR is handed to the system with the line F exception on 68040");
         }
 
         [Test]
@@ -2939,8 +2792,8 @@ namespace RetroCore.CPU.MC68K.Tests
             _bus.WriteWord(pc + 2, (ushort)(0x5C00 | (0 << 7) | 0x00));
             cpu.ExecuteOneSafe();
 
-            Assert.That(cpu.State.PC, Is.EqualTo(FPU_UNIMPL_HANDLER),
-                "FMOVECR must generate FPU unimplemented exception on 68060");
+            Assert.That(cpu.State.PC, Is.EqualTo(LINEF_HANDLER),
+                "FMOVECR is handed to the system with the line F exception on 68060");
         }
 
         // ================================================================
