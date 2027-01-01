@@ -17,7 +17,7 @@ namespace RetroCore.CPU.ND500.Tests.Validation
     /// Tests that validate InstructionValidatorRegistry coverage against
     /// the official ND500 instruction metadata (instructions.json).
     ///
-    /// This ensures that all 241 instruction families and their 1078 variants
+    /// This ensures that all 243 instruction families and their 1080 variants
     /// have corresponding validators registered.
     /// </summary>
     [TestFixture]
@@ -51,7 +51,7 @@ namespace RetroCore.CPU.ND500.Tests.Validation
         /// Each family may have multiple variants for different data types (BY, H, W, F, D).
         /// </summary>
         [Test]
-        public void ValidatorRegistry_Has_All_241_Instruction_Families()
+        public void ValidatorRegistry_Has_All_243_Instruction_Families()
         {
             // Get all unique mnemonics from metadata
             var metadataMnemonics = new HashSet<string>();

@@ -1,7 +1,7 @@
 {
   "generator": "nd500-opcodes",
   "architecture": "ND-500",
-  "totalInstructions": 1078,
+  "totalInstructions": 1080,
   "instructions": [
     {
       "opcode": "0xFC04",
@@ -15047,6 +15047,36 @@
       "opcode": "0xFE55",
       "mnemonic": "cad=:",
       "functionName": "CadGet",
+      "class": "MOVE",
+      "prefixes": "InstructionPrefixes.NONE",
+      "prefixMask": "0x00",
+      "operandCount": 1,
+      "hasVariableOperands": false,
+      "variantNumber": 0,
+      "totalVariants": 1,
+      "operandTemplates": ["0x0001DFE8"],
+      "allowedModes": ["AddressingModes.LOCAL | AddressingModes.RECORD | AddressingModes.REGISTER | AddressingModes.PRE_INDEXED | AddressingModes.ABSOLUTE | AddressingModes.LOCAL_POST_INDEXED | AddressingModes.LOCAL_INDIRECT | AddressingModes.LOCAL_INDIRECT_PI | AddressingModes.ABSOLUTE_PI"],
+      "metadata": ["new(OperandRole.Destination, OperandAccess.Write, OperandDataTypeConstraint.WordOnly)"]
+    },
+    {
+      "opcode": "0xFE56",
+      "mnemonic": "ces=:",
+      "functionName": "CesGet",
+      "class": "MOVE",
+      "prefixes": "InstructionPrefixes.NONE",
+      "prefixMask": "0x00",
+      "operandCount": 1,
+      "hasVariableOperands": false,
+      "variantNumber": 0,
+      "totalVariants": 1,
+      "operandTemplates": ["0x0001DFE8"],
+      "allowedModes": ["AddressingModes.LOCAL | AddressingModes.RECORD | AddressingModes.REGISTER | AddressingModes.PRE_INDEXED | AddressingModes.ABSOLUTE | AddressingModes.LOCAL_POST_INDEXED | AddressingModes.LOCAL_INDIRECT | AddressingModes.LOCAL_INDIRECT_PI | AddressingModes.ABSOLUTE_PI"],
+      "metadata": ["new(OperandRole.Destination, OperandAccess.Write, OperandDataTypeConstraint.WordOnly)"]
+    },
+    {
+      "opcode": "0xFE57",
+      "mnemonic": "cas=:",
+      "functionName": "CasGet",
       "class": "MOVE",
       "prefixes": "InstructionPrefixes.NONE",
       "prefixMask": "0x00",

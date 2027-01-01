@@ -73,7 +73,7 @@ namespace RetroCore.CPU.ND500
             fi.OpCode = opcode;  // Base class property
 
             // STEP 2: Look up instruction metadata
-            fi.instruction = instructionset.FindInstruction(opcode);
+            fi.instruction = IsInThisMachine((int)opcode) ? instructionset.FindInstruction(opcode) : null;
 
             // Extract mnemonic from instruction (temporary until dictionary is populated)
             if (fi.Instruction != null)

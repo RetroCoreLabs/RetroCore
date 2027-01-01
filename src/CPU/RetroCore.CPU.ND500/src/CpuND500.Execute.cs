@@ -169,6 +169,27 @@ namespace RetroCore.CPU.ND500
         private uint _currentInstructionAddress;
 
         /// <summary>
+        /// The address of the instruction that is running: what P was when it was fetched.
+        /// </summary>
+        internal uint CurrentInstructionAddress => _currentInstructionAddress;
+
+        /// <summary>
+        /// Says whether this machine has the instruction code.
+        /// </summary>
+        /// <param name="opcode">
+        /// The instruction code.
+        /// </param>
+        /// <returns>
+        /// False for CES=: (FE56) and CAS=: (FE57) on the ND-5000. Its microprogram has other routines for them (STORCES at 001146B
+        /// and STORCAS at 001150B of MICRO-5800-A30) which have not been read to the end, so there the code is answered as an
+        /// illegal instruction code, as before.
+        /// </returns>
+        internal bool IsInThisMachine(int opcode)
+        {
+            return Generation == Servicer.Nd500Generation.ND500 || (opcode != 0xFE56 && opcode != 0xFE57);
+        }
+
+        /// <summary>
         /// Number of instruction addresses kept in the history ring. A power of two so the index
         /// wraps with a mask instead of a modulo. 64 is enough to see the control transfer that
         /// led into a fault plus the routine it came from, and costs 256 bytes.

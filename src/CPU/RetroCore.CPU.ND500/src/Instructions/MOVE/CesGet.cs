@@ -1,0 +1,33 @@
+//
+// SPDX-License-Identifier: MIT
+// Copyright (c) 1985-2026 Ronny Hansen
+// RetroCore Labs — https://github.com/RetroCoreLabs
+// RetroCore -- Emulating yesterday's technology with today's code
+//
+
+namespace RetroCore.CPU.ND500
+{
+    public partial class Instructionset
+    {
+        /// <summary>
+        /// CesGet (ces=:, FE56) - stores the number of the segment the program runs in.
+        /// </summary>
+        /// <remarks>
+        /// The instruction is not in ND-05.009.4: its list of special register instructions (16.8) ends at CAD=: FE55. The
+        /// microprogram of the ND-500 (10611) has it:
+        ///  - 000511B takes P into a work register and goes to 012560B (FE56 and FE57 have the same word, at 000511B and 000512B).
+        ///  - 012560B shifts the work register with the short argument 177745B, which is minus 27: 27 places to the right, zeros
+        ///    coming in. What is left is bits 27 to 31 of P, the segment number.
+        ///  - 012561B stores that as a word in the operand and saves its status (Z and S).
+        /// Only the ND-500 has this routine; see <see cref="CpuND500.IsInThisMachine"/>.
+        /// </remarks>
+        void CesGet()
+        {
+            var fi = regs.fetchedInstruction;
+
+            ulong value = cpu.CurrentInstructionAddress >> 27;
+            WriteOperandValue(fi.Operands[0], value, DataType.W, 4);
+            SetStatusZS(value, DataType.W);
+        }
+    }
+}

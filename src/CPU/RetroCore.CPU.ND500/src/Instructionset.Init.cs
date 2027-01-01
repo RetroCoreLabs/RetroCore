@@ -23911,6 +23911,54 @@ namespace RetroCore.CPU.ND500
                 new byte[] { 0 }  // directOperandSizes
             ));
             AddToDictionary(new Instruction(
+                0xFE56,  // opcode
+                "ces=:",  // mnemonic
+                "CesGet",  // functionName
+                CesGet,  // operationsLogic
+                InstructionClass.MOVE,  // class
+                InstructionPrefixes.NONE,  // prefixes
+                1,  // operandCount
+                false,  // hasVariableOperands
+                AddressingModes.NONE,  // repeatingOperandModes
+                0,  // variantNumber
+                1,  // totalVariants
+                new AddressingModes[] {
+                    AddressingModes.LOCAL | AddressingModes.RECORD | AddressingModes.REGISTER | AddressingModes.PRE_INDEXED | AddressingModes.ABSOLUTE | AddressingModes.LOCAL_POST_INDEXED | AddressingModes.LOCAL_INDIRECT | AddressingModes.LOCAL_INDIRECT_PI | AddressingModes.ABSOLUTE_PI
+                },  // allowedModes
+                new OperandMetadata[] {
+                    new(OperandRole.Destination, OperandAccess.Write, OperandDataTypeConstraint.WordOnly)
+                },  // metadata
+                new OperandFlags[] {
+                    OperandFlags.O_WS | OperandFlags.O_LOC | OperandFlags.O_LOCPI | OperandFlags.O_LOCIND | OperandFlags.O_LIP | OperandFlags.O_REC | OperandFlags.O_PRE | OperandFlags.O_ABS | OperandFlags.O_ABSPI | OperandFlags.O_REG | OperandFlags.O_DES | OperandFlags.O_ALT
+                },  // operandTemplates
+                0x00,  // directOperandMask
+                new byte[] { 0 }  // directOperandSizes
+            ));
+            AddToDictionary(new Instruction(
+                0xFE57,  // opcode
+                "cas=:",  // mnemonic
+                "CasGet",  // functionName
+                CasGet,  // operationsLogic
+                InstructionClass.MOVE,  // class
+                InstructionPrefixes.NONE,  // prefixes
+                1,  // operandCount
+                false,  // hasVariableOperands
+                AddressingModes.NONE,  // repeatingOperandModes
+                0,  // variantNumber
+                1,  // totalVariants
+                new AddressingModes[] {
+                    AddressingModes.LOCAL | AddressingModes.RECORD | AddressingModes.REGISTER | AddressingModes.PRE_INDEXED | AddressingModes.ABSOLUTE | AddressingModes.LOCAL_POST_INDEXED | AddressingModes.LOCAL_INDIRECT | AddressingModes.LOCAL_INDIRECT_PI | AddressingModes.ABSOLUTE_PI
+                },  // allowedModes
+                new OperandMetadata[] {
+                    new(OperandRole.Destination, OperandAccess.Write, OperandDataTypeConstraint.WordOnly)
+                },  // metadata
+                new OperandFlags[] {
+                    OperandFlags.O_WS | OperandFlags.O_LOC | OperandFlags.O_LOCPI | OperandFlags.O_LOCIND | OperandFlags.O_LIP | OperandFlags.O_REC | OperandFlags.O_PRE | OperandFlags.O_ABS | OperandFlags.O_ABSPI | OperandFlags.O_REG | OperandFlags.O_DES | OperandFlags.O_ALT
+                },  // operandTemplates
+                0x00,  // directOperandMask
+                new byte[] { 0 }  // directOperandSizes
+            ));
+            AddToDictionary(new Instruction(
                 0xFE7C,  // opcode
                 "ps=:",  // mnemonic
                 "PsGet",  // functionName

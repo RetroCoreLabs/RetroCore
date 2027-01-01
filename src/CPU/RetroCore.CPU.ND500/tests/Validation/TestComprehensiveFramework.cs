@@ -188,10 +188,10 @@ namespace RetroCore.CPU.ND500.Tests
             var orchestrator = new ComprehensiveTestOrchestrator(_instructionsJsonPath);
             orchestrator.LoadDatabase();
 
-            Assert.That(orchestrator.Stats.TotalVariants, Is.EqualTo(1078),
-                "Should have 1078 total variants");
-            Assert.That(orchestrator.Stats.UniqueMnemonics, Is.EqualTo(241),
-                "Should have 241 unique mnemonics");
+            Assert.That(orchestrator.Stats.TotalVariants, Is.EqualTo(1080),
+                "Should have 1080 total variants");
+            Assert.That(orchestrator.Stats.UniqueMnemonics, Is.EqualTo(243),
+                "Should have 243 unique mnemonics");
         }
 
         [Test]
