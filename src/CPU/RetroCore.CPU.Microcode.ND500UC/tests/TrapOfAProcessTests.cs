@@ -324,6 +324,66 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
         }
 
         /// <summary>
+        /// Every word of the frame that Norsk Data's test program checks after a trap, and the registers inside the handler.
+        /// </summary>
+        /// <remarks>
+        /// The test program (module ERBE-ENTT, the check at 2303H to 268DH) compares 38 words of the frame, from word 20 on, with a block it filled before the
+        /// trap: the trapping address, the restart address, and then the registers in the order of the process block: L, B, R, W1 to W4, the four A and the four E
+        /// registers, ST1, a word it does not check, PS, TOS, LL, HL, THA, CED, CAD, two words it overwrites, two it does not check, OTE1, OTE2, CTE1, CTE2, MTE1,
+        /// MTE2, TEMM1 and TEMM2. TOS in the frame is the one from before the trap. In the handler it wants the registers as before, apart from L, B, TOS and the
+        /// status. The words 0, 4, 8 and 16 of the frame are in <see cref="TrapBitLoadedIntoTheStatus"/>.
+        /// </remarks>
+        /// <param name="bit">
+        /// The number of the trap and of its status bit.
+        /// </param>
+        [TestCase(9)]
+        [TestCase(26)]
+        public void WholeFrameOfATrap(int bit)
+        {
+            const uint TheFrame = TrapHandlers + 0x100;
+            uint mask = 1u << bit;
+            uint value = 0x1E0 | mask;
+            byte[] program =
+            [
+                0x0C, 0xCF, 0x11, 0x11, 0x11, 0x11,                 // W1 := 11111111H
+                0x0D, 0xCF, 0x22, 0x22, 0x22, 0x22,                 // W2 := 22222222H
+                0x0E, 0xCF, 0x33, 0x33, 0x33, 0x33,                 // W3 := 33333333H
+                0x0F, 0xCF, 0x44, 0x44, 0x44, 0x44,                 // W4 := 44444444H
+                0x18, 0xCF, 0x08, 0x00, 0x23, 0x00,                 // R := 08002300H
+                0xFD, 0x3B, 0xCF, 0x00, 0x00, 0x06, 0x55,           // L := 655H
+                0xFD, 0xB8, 0xCF, 0x00, 0x00, 0x70, 0x00,           // LL := 7000H
+                0xFD, 0xB7, 0xCF, 0x00, 0x00, 0x70, 0x01,           // HL := 7001H
+                0xFD, 0xB9, 0xCF, (byte)(value >> 24), (byte)(value >> 16), (byte)(value >> 8), (byte)value,
+                0x0D, 0x07, 0,
+            ];
+            const uint Load = Program + 51;
+            (uint Number, uint P) end = Run(program, [0xBC, 0x10, 0x18, 0x00], bit, mask, 0, 0, 0x8000u | PhysicalSegment, out CpuND500UC cpu, modify: 0xFFFFFFFF);
+            Assert.That(end, Is.EqualTo((33u, Handler + 3)));
+            uint[] expected =
+            [
+                Load, Load + 7, 0x655, Frame, 0x08002300, 0x11111111, 0x22222222, 0x33333333, 0x44444444,
+                0, 0, 0, 0, 0, 0, 0, 0,
+                0x1E0, 0, (MmsChannel.ProccPon << 16) | 1, Frame + 0x400, 0x7000, 0x7001, TrapHandlers, 0, 0, 0, 0, 0, 0,
+                mask, 0, 0, 0, 0, 0, 0xFFFFFFFF, 0,
+            ];
+            Assert.That(expected, Has.Length.EqualTo(38));
+            for (uint word = 0; word < expected.Length; word++)
+            {
+                // The word after ST1, CES and CAS, and the two words after them are the ones the test program leaves out.
+                if (word == 18 || (word >= 26 && word <= 29))
+                {
+                    continue;
+                }
+
+                Assert.That(InTheFrame(cpu, 0x14 + word * 4).ToString("X"), Is.EqualTo(expected[word].ToString("X")), $"word {20 + word * 4} of the frame");
+            }
+
+            Assert.That((cpu.Regs.L, cpu.Regs.B, cpu.Regs.Am[7], cpu.Regs.S1.ToString("X")), Is.EqualTo((0u, TheFrame, TheFrame + 0x18, "1E0")), "L, B, TOS and ST1 in the handler");
+            Assert.That((cpu.Regs.R, cpu.Regs.X[0], cpu.Regs.X[1], cpu.Regs.X[2], cpu.Regs.X[3], cpu.Regs.Ll, cpu.Regs.Hl),
+                Is.EqualTo((0x08002300u, 0x11111111u, 0x22222222u, 0x33333333u, 0x44444444u, 0x7000u, 0x7001u)), "R, W1 to W4, LL and HL in the handler");
+        }
+
+        /// <summary>
         /// The trap bits that need an event after they are loaded: the handler is entered at the instruction that gives the event, with the two addresses in the
         /// frame that Norsk Data's test program wants.
         /// </summary>
