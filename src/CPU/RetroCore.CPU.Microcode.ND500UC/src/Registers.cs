@@ -540,8 +540,8 @@ namespace RetroCore.CPU.Microcode.ND500UC
         /// bits and <see cref="TrapBoard"/> for where they come from.
         /// </summary>
         /// <remarks>
-        /// All fourteen words that read it are in the trap routine and the two page walkers (011025B to 011132B, 012067B, 012207B), while the trap
-        /// is latched. So the engine fills it when a trap is taken and not in every word.
+        /// This is the value kept while a trap is latched. Without a trap the register follows every word, and <see cref="TrapBoard.Information"/> works it out when a word reads it. That happens
+        /// when the microprogram goes to the trap entry itself, for the traps it finds (the jump to 000627B in 000612B, descriptor range).
         /// </remarks>
         public TrapInformation TrapInf;
 
@@ -551,8 +551,19 @@ namespace RetroCore.CPU.Microcode.ND500UC
         /// <summary>The last request for data was in the alternative domain (SALT; 20B, 5109 sheet 2).</summary>
         public bool LastRequestWasAlternative;
 
-        /// <summary>The prefetch has asked for data in the word that runs (PRQ; 5109 sheet 2).</summary>
-        public bool PrefetchAskedForData;
+        /// <summary>
+        /// ATDLY (6F, 5019 sheet 6): the last request of the prefetch for data came in a word with PRF,EOP, so it is for the next instruction.
+        /// </summary>
+        /// <remarks>
+        /// The request (PRQ, sheet 2) is the clock and EOP the data. It goes off 50 ns into the word after one that samples the traps, which is the first word of that
+        /// instruction, and with D,TRAPCLR (FSTMIC, 12G; ISAMP, 15H on sheet 5, holds the sample bit of the word before for that time).
+        /// </remarks>
+        public bool RequestWasForNext;
+
+        /// <summary>
+        /// The word that runs has PRF,EOP.
+        /// </summary>
+        public bool WordHasEop;
 
         /// <summary>
         /// The trace bits have been cleared by SBCLR and not been clocked since (IGNTR low; 27F, 5109 sheet 4). Only the last word of

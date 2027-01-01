@@ -386,8 +386,13 @@ namespace RetroCore.CPU.Microcode.ND500UC
             }
 
             Regs.HoldSavedP = w.SpareBit != 0;
-            Regs.PrefetchAskedForData = false;
             bool endsOperation = w.Prf == Control2.PrfEop;
+            Regs.WordHasEop = endsOperation;
+            if (Regs.LastWordSampled)
+            {
+                Regs.RequestWasForNext = false;             // FSTMIC: the first word of the instruction the operand is for
+            }
+
             if (w.MemWr == 0)
             {
                 Trap.ClockEndOfOperation(endsOperation);
@@ -527,6 +532,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
             }
             uint aaOut = Slice.AddressUnit(in w, out bool aaActive, address);
             Slice.ClockProgramCounters(in w, aaActive, aaOut, address);
+            bool switchWasOff = (Regs.S1 & (uint)S1Status.ProcessSwitchDisable) != 0;
             Select.Store(in w, result, typ, exUnknown, address);
 
             // ----- Memory request (REAL since milestone 3b). Executes BEFORE the
@@ -620,9 +626,14 @@ namespace RetroCore.CPU.Microcode.ND500UC
                 }
             }
 
-            if ((Regs.S1 & (uint)S1Status.ProcessSwitchDisable) != 0)
+            if (switchWasOff)
             {
                 Trap.CountDisabledSwitch();
+            }
+
+            if ((Regs.S1 & (uint)S1Status.ProcessSwitchDisable) != 0)
+            {
+                Trap.CheckDisabledSwitch();
             }
 
             Regs.LastWordSampled = w.Prf is Control2.PrfEop or Control2.PrfIsamp;

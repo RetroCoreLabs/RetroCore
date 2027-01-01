@@ -76,7 +76,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
             }
 
             uint status = _regs.S1;
-            if (_regs.LastWordHadEop && _regs.PrefetchAskedForData)
+            if (_regs.RequestWasForNext)
             {
                 // The prefetch asked for the operand of the next instruction in that word, and the bits belong to it (ATDLY into 25F: ATRVAL
                 // and DAZVAL, 5109 sheet 4). They trap after that instruction.
@@ -180,8 +180,38 @@ namespace RetroCore.CPU.Microcode.ND500UC
             _regs.TrappedAtEop = illegalOperand ? stoppedAtEop : _regs.LastWordHadEop;
             stoppedAtEop &= !illegalOperand;
 
+            _regs.TrapInf = Collect(_regs.TrappedAtEop, stoppedAtEop);
+
+            // Inside an instruction P does not move, and the microprogram starts it again at P (011377B). But a stopped word with PRF,EOP
+            // still clocks P, unless the trap is one that can be switched off or a data fault on a write (PCINH: gate 12G, 5109 sheet 5),
+            // or the prefetch was stopped from the start of the word. While a program page is missing the prefetch has no next instruction to take:
+            // the bytes it waits for belong to this one or are the next one. The routine for that fault starts again at P (011377B) and never at saved P.
+            bool clockStops = TrapAtSample() || (now & (StopsPrefetchAtOnce | (uint)S2TrapStatus.InstructionFailure)) != 0
+                || ((now & (uint)S2TrapStatus.DataFailure) != 0 && _regs.LastRequestWasWrite);
+            if (stoppedAtEop && !clockStops)
+            {
+                _prefetch.ClockStoppedEndOfOperation(stopped.SpareBit != 0);
+            }
+        }
+
+        /// <summary>
+        /// What a word reads from the trap information register (26B, 5019 sheet 6). The gate 12H clocks it in each microword, but not while a trap is latched.
+        /// </summary>
+        /// <param name="wordHasEop">
+        /// The word that reads has PRF,EOP.
+        /// </param>
+        /// <returns>
+        /// The value from the trap, or without a trap that of the word before and this one.
+        /// </returns>
+        internal TrapInformation Information(bool wordHasEop)
+        {
+            return _regs.TrapLatched ? _regs.TrapInf : Collect(_regs.LastWordHadEop, wordHasEop);
+        }
+
+        private TrapInformation Collect(bool endOfOperation, bool nextHasEop)
+        {
             TrapInformation bits = TrapInformation.None;
-            if (_regs.TrappedAtEop)
+            if (endOfOperation)
             {
                 bits |= TrapInformation.EndOfOperation;
             }
@@ -201,7 +231,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
                 bits |= TrapInformation.Alternative;
             }
 
-            if (stoppedAtEop)
+            if (nextHasEop)
             {
                 bits |= TrapInformation.StoppedAtEndOfOperation;
             }
@@ -216,23 +246,12 @@ namespace RetroCore.CPU.Microcode.ND500UC
                 bits |= TrapInformation.NoOutsideRequest;
             }
 
-            if (_regs.LastWordHadEop && _regs.PrefetchAskedForData)
+            if (_regs.RequestWasForNext)
             {
                 bits |= TrapInformation.AddressTrapIsNext;
             }
 
-            _regs.TrapInf = bits;
-
-            // Inside an instruction P does not move, and the microprogram starts it again at P (011377B). But a stopped word with PRF,EOP
-            // still clocks P, unless the trap is one that can be switched off or a data fault on a write (PCINH: gate 12G, 5109 sheet 5),
-            // or the prefetch was stopped from the start of the word. While a program page is missing the prefetch has no next instruction to take:
-            // the bytes it waits for belong to this one or are the next one. The routine for that fault starts again at P (011377B) and never at saved P.
-            bool clockStops = TrapAtSample() || (now & (StopsPrefetchAtOnce | (uint)S2TrapStatus.InstructionFailure)) != 0
-                || ((now & (uint)S2TrapStatus.DataFailure) != 0 && _regs.LastRequestWasWrite);
-            if (stoppedAtEop && !clockStops)
-            {
-                _prefetch.ClockStoppedEndOfOperation(stopped.SpareBit != 0);
-            }
+            return bits;
         }
 
         /// <summary>
@@ -371,12 +390,13 @@ namespace RetroCore.CPU.Microcode.ND500UC
             _regs.FetchedAtZero = false;
         }
 
-        // The limit comparators and the choice between inside and outside (5108 sheet 4; 24F, 5109 sheet 4; NEC-01, 3.17.6).
+        // The limit comparators and the choice between inside and outside (5108 sheet 4; 24F, 5109 sheet 4). Both have the same tie for "equal", and the tie is in the backplane. LL is not in the
+        // area and HL is: ND-05.009.4, 6.5.3, and the addresses that Norsk Data's test program DESMODUR expects a trap for (TRAP-1). The course book (NEC-01, 3.17.6) has it the other way round.
         private bool IsWatched(uint address)
         {
-            bool fromLow = _regs.Ll <= address;
-            bool underHigh = address < _regs.Hl;
-            return _regs.WatchesOutsideLimits ? fromLow || underHigh : fromLow && underHigh;
+            bool overLow = _regs.Ll < address;
+            bool upToHigh = address <= _regs.Hl;
+            return _regs.WatchesOutsideLimits ? overLow || upToHigh : overLow && upToHigh;
         }
 
         /// <summary>
@@ -450,9 +470,12 @@ namespace RetroCore.CPU.Microcode.ND500UC
         }
 
         /// <summary>
-        /// A microcycle with the process switch disabled. After 256 of them comes the time-out, and a condition that traps at once gives the
-        /// error (10H and 29G, 5019 sheet 6).
+        /// A microcycle that began with the process switch disabled. After 256 of them comes the time-out (10H and 29G, 5019 sheet 6).
         /// </summary>
+        /// <remarks>
+        /// The clock of the counter is the gate 11H: the disable bit AND the clock of the microwords. The edge that ends the word with the D,S1 finds the bit still off. Norsk Data's test program
+        /// expects the time-out in the 255th NOOP after SOLO (DESMODUR, TRAP-N-1), and that is the 256th word that begins after 002665B.
+        /// </remarks>
         internal void CountDisabledSwitch()
         {
             if (_regs.SwitchOffCycles == byte.MaxValue)
@@ -461,7 +484,13 @@ namespace RetroCore.CPU.Microcode.ND500UC
             }
 
             _regs.SwitchOffCycles++;
+        }
 
+        /// <summary>
+        /// A condition that traps at once while the process switch is disabled gives the error (28G into 29G, 5019 sheet 6).
+        /// </summary>
+        internal void CheckDisabledSwitch()
+        {
             if ((_regs.S2 & TrapsAtOnce) != 0)
             {
                 _regs.S1 |= (uint)S1Status.DisableProcessSwitchError;
@@ -531,6 +560,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
             EndSwitchCount();
             _regs.SwitchOffCycles = 0;
             _regs.TrapLatched = false;
+            _regs.RequestWasForNext = false;
             _regs.S2 &= ~ClearedByTrapClear;
             _regs.ProgramPageMissing = false;
         }

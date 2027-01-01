@@ -588,9 +588,11 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
                 // The case stands for an instruction in a program, and there the word in the place of 011401B ends the instruction before it. Then
                 // the address bits are old until the first request for data (ACLR, 5109 sheet 4): the operand that this word asks for, or a later one.
                 r.AddressBitsAreOld = true;
-                r.PrefetchAskedForData = false;
+                r.RequestWasForNext = true;             // a request in this word, which has no PRF,EOP, makes it false
                 cpu.Tick();
-                r.AddressBitsAreOld = !r.PrefetchAskedForData;
+                bool asked = !r.RequestWasForNext;
+                r.AddressBitsAreOld = !asked;
+                r.RequestWasForNext = false;
                 int guard = 0;
                 while (cpu.Prefetch.InstructionsCompleted + handedOver < target)
                 {

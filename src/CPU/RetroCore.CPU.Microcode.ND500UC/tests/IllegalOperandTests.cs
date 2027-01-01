@@ -19,9 +19,11 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
     {
         private const uint Local = 0x2000;
         private const uint IllegalOperandSpecifier = 1u << 2;
+        private const uint IllegalValue = (uint)S1Status.IllegalOperandValue;
         private const int TrapEntry = 0x197;                // 000627B
 
         private bool _trapped;
+        private uint _status;
         private uint _status2;
         private uint _p;
         private uint _register;
@@ -44,6 +46,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
                         if (!_trapped && cpu.ExecCount[TrapEntry] != 0)
                         {
                             _trapped = true;
+                            _status = cpu.Regs.S1;
                             _status2 = cpu.Regs.S2;
                             _p = cpu.Regs.P;
                             _register = cpu.Regs.X[0];
@@ -101,6 +104,27 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
             Run(code);
             Assert.That((_trapped, _status2 & IllegalOperandSpecifier, _p), Is.EqualTo((true, IllegalOperandSpecifier, OracleRunner.Program)));
             Assert.That((_register, _cell), Is.EqualTo((0x0BAD0001u, 0x11223344u)));
+        }
+
+        /// <summary>
+        /// The instruction has done its work when it finds that it cannot store: the bit for an illegal value is in the status that the trap saves (Norsk Data's test program DESMODUR, module TRAP-N-4, table for
+        /// the ND-500/I).
+        /// </summary>
+        /// <param name="code">
+        /// The instruction.
+        /// </param>
+        /// <param name="expected">
+        /// The bit for an illegal operand value of ST1.
+        /// </param>
+        [TestCase(new byte[] { 0xFC, 0xAC, 0x02, 0x14 }, IllegalValue, Description = "H SHA 2,24B")]
+        [TestCase(new byte[] { 0xFC, 0xB0, 0x00, 0xCD, 0x28 }, IllegalValue, Description = "W SHR 0,50B")]
+        [TestCase(new byte[] { 0xFC, 0xA8, 0x00, 0x00 }, 0u, Description = "BY SHL 0,0")]
+        [TestCase(new byte[] { 0xFD, 0x31, 0x00, 0x00, 0x00, 0x06 }, IllegalValue, Description = "D LOOP 0,0,0")]
+        [TestCase(new byte[] { 0xFD, 0x25, 0x00, 0x00, 0x05 }, 0u, Description = "D LOOPD 0,0")]
+        public void StatusOfTheWorkBeforeTheStore(byte[] code, uint expected)
+        {
+            Run(code);
+            Assert.That((_trapped, _status2 & IllegalOperandSpecifier, _status & IllegalValue), Is.EqualTo((true, IllegalOperandSpecifier, expected)));
         }
 
         /// <summary>The widest constant of each type, and registers where they are legal.</summary>

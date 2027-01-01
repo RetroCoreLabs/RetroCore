@@ -527,7 +527,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
                 if (!isWrite)
                 {
                     // The prefetch asks only for operands that are read. The word that stores makes its own request.
-                    _regs.PrefetchAskedForData = true;
+                    _regs.RequestWasForNext = _regs.WordHasEop;
                     _cpu.Trap.CheckDataAddress(la, false);
                 }
             }

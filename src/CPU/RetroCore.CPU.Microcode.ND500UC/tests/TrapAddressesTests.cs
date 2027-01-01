@@ -43,6 +43,8 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
             // After the instruction.
             yield return Trap(9, "overflow", [0x54, 0xCF, 0x7F, 0xFF, 0xFF, 0xFF], First, First + 6);
             yield return Trap(11, "invalid operation, F1 SQRT -1.0", [0xFC, 0xD4, 0xCF, 0xC0, 0x40, 0, 0], First, First + 7);
+            yield return Trap(11, "invalid operation, F1 SQRT F2, and then W INCR DESC(abs)(W1)", [0x11, 0xCF, 0xC0, 0x40, 0, 0, 0xFC, 0xD4, 0xD1, 0x4F, 0xF0, 0xC4, 0, 0, 0x20, 0x21], First + 6, First + 9);
+            yield return Trap(11, "invalid operation, F1 SQRT F2, and then NOOP", [0x11, 0xCF, 0xC0, 0x40, 0, 0, 0xFC, 0xD4, 0xD1, 0x03], First + 6, First + 9);
             yield return Trap(12, "divide by zero", [0x78, 0x00], First, First + 2);
             yield return Trap(13, "floating underflow", [0x10, 0xCF, 0, 0x40, 0, 0, 0x70, 0xCF, 0, 0x40, 0, 0], First + 6, First + 12);
             yield return Trap(14, "floating overflow", [0x10, 0xCF, 0x7F, 0xC0, 0, 0, 0x70, 0xCF, 0x7F, 0xC0, 0, 0], First + 6, First + 12);
@@ -51,8 +53,8 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
             yield return Trap(18, "branch", [0xC0, 0x1E], First, Target);
             yield return Trap(19, "call", [0xC3, 0, 0, 0x50, 0x20, 0], First, Target + 2);
             yield return Trap(21, "address trap fetch", [0x0D, 0x05], First, First + 2, First, First + 1);
-            yield return Trap(22, "address trap read", [0x0C, 0x42], First, First + 2, Data, Data + 1);
-            yield return Trap(23, "address trap write", [0x20, 0x42], First, First + 2, Data, Data + 1);
+            yield return Trap(22, "address trap read", [0x0C, 0x42], First, First + 2, Data - 1, Data + 1);
+            yield return Trap(23, "address trap write", [0x20, 0x42], First, First + 2, Data - 1, Data + 1);
             yield return Trap(24, "address zero", [0x0C, 0xC4, 0, 0, 0, 0], First, First + 6);
 
             yield return Trap(26, "illegal index, W1 LIND 11,0,10", [0xAC, 0x0B, 0x00, 0x0A], First, First + 4);
@@ -224,6 +226,69 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
             OracleState after = OracleRunner.RunMicroOnly(all, seed, [.. memory, .. frame], [new OracleRunner.MemCell(Frame + 20, 4, 0), new OracleRunner.MemCell(Frame + 24, 4, 0)], out uint[] cells,
                 microCompletions: 400, budgetOverride: 4000, microSetup: cpu => cpu.Regs.Te = enable1);
             Assert.That((cells[0], cells[1], after.X[0]), Is.EqualTo((First, Target, 26u)));
+        }
+
+        /// <summary>
+        /// The descriptor of an instruction is read inside the limit area, and the index is outside the descriptor. The frame has the address trap bit as well, because it belongs to the
+        /// instruction that trapped. The bit of the trap itself is taken away.
+        /// </summary>
+        /// <param name="next">
+        /// The instruction, which comes after F1 SQRT F2, with F2 = -1.0.
+        /// </param>
+        /// <param name="afterReturn">
+        /// True when SQRT traps, and its handler sets the limits and the enable register and starts the instruction with RETT.
+        /// </param>
+        /// <remarks>
+        /// Source: DESMODUR, TRAP-2, the instruction at 31236B with only the descriptor trap enabled.
+        /// </remarks>
+        [TestCase(new byte[] { 0x4F, 0xF0, 0xC4, 0, 0, 0x20, 0x21 }, false, Description = "W INCR DESC(2021H)(W1)")]
+        [TestCase(new byte[] { 0x0D, 0xF0, 0xC4, 0, 0, 0x20, 0x21 }, false, Description = "W2 := DESC(2021H)(W1)")]
+        [TestCase(new byte[] { 0x4F, 0xF0, 0xC4, 0, 0, 0x20, 0x21 }, true, Description = "W INCR DESC(2021H)(W1)")]
+        [TestCase(new byte[] { 0x0D, 0xF0, 0xC4, 0, 0, 0x20, 0x21 }, true, Description = "W2 := DESC(2021H)(W1)")]
+        public void DescriptorTrap_KeepsTheAddressTrapOfItsOwnRead(byte[] next, bool afterReturn)
+        {
+            const uint FirstHandler = 0x5100;
+            const uint InvalidOperation = 1u << 11;
+            byte[] code = [0x11, 0xCF, 0xC0, 0x40, 0, 0, 0xFC, 0xD4, 0xD1, .. next];
+            byte[] all = Prepare(25, code, out OracleState seed, out OracleRunner.MemCell[] memory, out uint descriptorTrap, out _);
+            seed.X[0] = 1;
+            OracleRunner.MemCell[] cells =
+            [
+                .. memory, new(0x74, 4, descriptorTrap | InvalidOperation), new(0x2020, 4, 0), new(0x2024, 4, 0x01000000), new(0x2028, 4, 0), new(TrapHandlers + 11 * 4, 4, FirstHandler),
+                // ENTT 10H,20H ; LL:= 2020H ; HL:= 2021H ; LL=: B.68H ; HL=: B.6CH ; W CLR B.58H ; OTE1:= 2000000H ; RETT. The return takes LL, HL and ST1 from the frame.
+                new(FirstHandler, 4, 0xBC1020FD), new(FirstHandler + 4, 4, 0xB8CF0000), new(FirstHandler + 8, 4, 0x2020FDB7), new(FirstHandler + 12, 4, 0xCF000020),
+                new(FirstHandler + 16, 4, 0x21FDC25A), new(FirstHandler + 20, 4, 0xFDC15B4A), new(FirstHandler + 24, 4, 0x56FDBBCF), new(FirstHandler + 28, 4, 0x02000000),
+                new(FirstHandler + 32, 4, 0x83030303),
+            ];
+            OracleState after = OracleRunner.RunMicroOnly(all, seed, cells, [new(Frame + 20, 4, 0), new(Frame + 88, 4, 0)], out uint[] frame, microCompletions: 400, budgetOverride: 6000,
+                microSetup: cpu =>
+                {
+                    cpu.Regs.Te = afterReturn ? InvalidOperation : descriptorTrap;
+                    cpu.Regs.Ll = afterReturn ? 0u : 0x2020;
+                    cpu.Regs.Hl = afterReturn ? 0u : 0x2021;
+                });
+            const uint Conditions = (uint)(S1Status.DescriptorRange | S1Status.AddressTrapRead);
+            Assert.That((frame[0], frame[1] & Conditions, after.X[0]), Is.EqualTo((First + 9, (uint)S1Status.AddressTrapRead, 26u)), $"trapping P {frame[0]:X}, ST1 {frame[1]:X8}");
+        }
+
+        /// <summary>
+        /// The handler returns with RETT, and the instruction that trapped after it was done does not trap a second time: ENTT 10,20 ; W INCR 2200H ; RETT.
+        /// </summary>
+        /// <param name="next">
+        /// The instruction after F1 SQRT F2, with F2 = -1.0.
+        /// </param>
+        [TestCase(new byte[] { 0x4F, 0xF0, 0xC4, 0, 0, 0x20, 0x21 }, Description = "W INCR DESC(2021H)(W1), the element is at address 0")]
+        [TestCase(new byte[] { 0x4F, 0xC4, 0, 0, 0x21, 0 }, Description = "W INCR 2100H")]
+        [TestCase(new byte[] { 0x03 }, Description = "NOOP")]
+        public void TheHandlerReturns_OneTrap(byte[] next)
+        {
+            byte[] code = [0x11, 0xCF, 0xC0, 0x40, 0, 0, 0xFC, 0xD4, 0xD1, .. next];
+            byte[] all = Prepare(11, code, out OracleState seed, out OracleRunner.MemCell[] memory, out uint enable1, out _);
+            seed.X[0] = 0;
+            OracleRunner.MemCell[] cells = [.. memory, new(Handler, 4, 0xBC10204F), new(Handler + 4, 4, 0xC4000022), new(Handler + 8, 4, 0x00830303), new(0x2020, 4, 0), new(0x2024, 4, 0x01000000)];
+            OracleState after = OracleRunner.RunMicroOnly(all, seed, cells, [new OracleRunner.MemCell(0x2200, 4, 0)], out uint[] count, microCompletions: 8, budgetOverride: 4000,
+                microSetup: cpu => cpu.Regs.Te = enable1);
+            Assert.That((count[0], after.X[3]), Is.EqualTo((1u, 5u)));
         }
 
         /// <summary>
