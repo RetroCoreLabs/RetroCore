@@ -46,8 +46,8 @@ namespace RetroCore.Chips.Motorola.Tests.MFP
                 Stopwatch time = Stopwatch.StartNew();
                 for (int i = 0; i < Rounds; i++)
                 {
-                    mfp.gpio_input(4, true);
-                    mfp.gpio_input(4, false);
+                    mfp.SetPortLineInput(4, true);
+                    mfp.SetPortLineInput(4, false);
                     if (isInterruptOn)
                     {
                         mfp.WriteByte(BaseAddress + 0x0D, 0xBF);

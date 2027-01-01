@@ -407,7 +407,7 @@ namespace RetroCore.Buses.NDBus
             // (The old timer chip class had a SetTimerClock method with an empty body, called here with
             // 3_125_000. This repository's timer chip has no such method; the timers count one step per
             // clock call, as they did in the old code.)
-            mfp.OnGPIO += Mfp_OnGPIO;
+            mfp.OnPortOutput += Mfp_OnPortOutput;
             mfp.OnIRQ += Mfp_OnIRQ;
             mfp.OnSerialByteTransmit += Mfp_OnSerialByteTransmit;
             mfp.OnTimerInterrupt += Mfp_OnTimerInterrupt;
@@ -417,9 +417,9 @@ namespace RetroCore.Buses.NDBus
             // I6 = /NCINT (ND-100 interrupt) - HIGH = no interrupt
             // I7 = /WRIV (Write violation) - HIGH = no violation
             // I0-I4 are not connected on Ethernet II
-            mfp.GPIO_5 = true;  // /LANERROR inactive
-            mfp.GPIO_6 = true;  // /NCINT inactive
-            mfp.GPIO_7 = true;  // /WRIV inactive
+            mfp.SetPortLineInput(5, true);  // /LANERROR inactive
+            mfp.SetPortLineInput(6, true);  // /NCINT inactive
+            mfp.SetPortLineInput(7, true);  // /WRIV inactive
 
 
             // LANCE: EF_00A0 - EF_00A7 (8 bytes)
@@ -528,7 +528,7 @@ namespace RetroCore.Buses.NDBus
                 // Reset GPIO pins to LOW (0x00) so test can verify they become HIGH after reset sequence
                 for (int i = 0; i < 8; i++)
                 {
-                    mfp.gpio_input(i, false);
+                    mfp.SetPortLineInput(i, false);
                 }
 
                 Logger.Log("AM9519 reset area written - reset sequence pending, GPIO reset to LOW", Logger.LogLevel.Device);
@@ -557,7 +557,7 @@ namespace RetroCore.Buses.NDBus
                             Logger.Log("Reset sequence complete - setting all GPIO pins HIGH", Logger.LogLevel.Device);
                             for (int i = 0; i < 8; i++)
                             {
-                                mfp.gpio_input(i, true);
+                                mfp.SetPortLineInput(i, true);
                             }
                             _am9519ResetPending = false;
                             _isrbWriteCount = 0;
@@ -630,7 +630,7 @@ namespace RetroCore.Buses.NDBus
         /// G1 (schematic, MFP I5 / manual p.27): a LANCE memory cycle stopped by an
         /// out-of-range address (or protect violation / bus error during LANCE DMA) pulls
         /// LANERROR0 -> MFP GPIP I5 -> vector 107B. Pulse I5 low->high so the MFP latches
-        /// exactly one interrupt via its edge logic (gpio_input only fires on a state change
+        /// exactly one interrupt via its edge logic (SetPortLineInput only fires on a state change
         /// to the AER edge). LANERROR is active-low and HIGH at rest, so a fault from a HIGH
         /// rest state is a fresh falling edge. If firmware has not enabled IERB.I5 this is a
         /// no-op (correct: firmware is not listening for DMA faults). Previously the DMA
@@ -639,8 +639,8 @@ namespace RetroCore.Buses.NDBus
         private void RaiseLanceMemoryError(uint address)
         {
             Logger.Log($"LANCE memory error -> LANERROR / MFP I5 (vector 107B) at 0x{address:X8}", Logger.LogLevel.Device);
-            mfp.GPIO_5 = false;  // /LANERROR active pulse (LOW)
-            mfp.GPIO_5 = true;   // release (HIGH) so a later fault is a fresh edge
+            mfp.SetPortLineInput(5, false);  // /LANERROR active pulse (LOW)
+            mfp.SetPortLineInput(5, true);   // release (HIGH) so a later fault is a fresh edge
         }
 
         private bool Lance_OnWriteDMA(uint address, uint data, IOMemoryBase.DMA_SIZE size)
@@ -764,7 +764,7 @@ namespace RetroCore.Buses.NDBus
             // via writes to 0xEF0180.
         }
 
-        private void Mfp_OnGPIO(byte io)
+        private void Mfp_OnPortOutput(byte io)
         {
             // Handle MFP GPIO changes if needed
             Logger.Log($"MFP GPIO: 0x{io:X2}", Logger.LogLevel.Device);
@@ -883,9 +883,9 @@ namespace RetroCore.Buses.NDBus
         {
             mfp.Reset();
             // The three lines into the 68901 are driven from outside it, and rest high.
-            mfp.GPIO_5 = true;  // /LANERROR
-            mfp.GPIO_6 = true;  // /NCINT
-            mfp.GPIO_7 = true;  // /WRIV
+            mfp.SetPortLineInput(5, true);  // /LANERROR
+            mfp.SetPortLineInput(6, true);  // /NCINT
+            mfp.SetPortLineInput(7, true);  // /WRIV
             lance.Reset();
             ClearModeBits();
         }
@@ -917,8 +917,8 @@ namespace RetroCore.Buses.NDBus
                 return false;
 
             // The line goes low for the length of the bus cycle.
-            mfp.GPIO_7 = false;
-            mfp.GPIO_7 = true;
+            mfp.SetPortLineInput(7, false);
+            mfp.SetPortLineInput(7, true);
 
             bool isDram = address >= 0xF8_0000 || address < 0x80_0000;
             if (!isDram)
@@ -1100,9 +1100,9 @@ namespace RetroCore.Buses.NDBus
             //                             // Timer control registers left at 0 (stopped) — firmware starts them.
 
             //// Initialize GPIO inputs to inactive (active-low signals)
-            //mfp.GPIO_5 = true;   // /LANERROR inactive (no error)
-            //mfp.GPIO_6 = true;   // /NCINT inactive (no ND-100 interrupt)
-            //mfp.GPIO_7 = true;   // /WRIV inactive (no write violation)
+            //mfp.SetPortLineInput(5, true);   // /LANERROR inactive (no error)
+            //mfp.SetPortLineInput(6, true);   // /NCINT inactive (no ND-100 interrupt)
+            //mfp.SetPortLineInput(7, true);   // /WRIV inactive (no write violation)
 
             //Logger.Log("NDEthernetMemory: MFP initialized from firmware values (VR, IER, IMR, GPIO)", Logger.LogLevel.Device);
 
@@ -1117,7 +1117,7 @@ namespace RetroCore.Buses.NDBus
             Logger.Log("Trigger MFP interrupt #6 from ND-100", Logger.LogLevel.Device);
 
             // Set GPIO I6 LOW (active) to indicate ND-100 interrupt
-            mfp.GPIO_6 = false;  // /NCINT active (LOW)
+            mfp.SetPortLineInput(6, false);  // /NCINT active (LOW)
             mfp.TriggerInterrupt(6);
         }
 
@@ -1127,7 +1127,7 @@ namespace RetroCore.Buses.NDBus
         public void ClearMFPInterrupt()
         {
             // Set GPIO I6 HIGH (inactive)
-            mfp.GPIO_6 = true;  // /NCINT inactive (HIGH)
+            mfp.SetPortLineInput(6, true);  // /NCINT inactive (HIGH)
         }
 
         /// <summary>

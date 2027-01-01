@@ -1189,7 +1189,7 @@ namespace RetroCore.Machines.AtariST
         private void UpdateDiskInterrupt()
         {
             bool asserted = _fdcIntrq || _acsiIrq;
-            _mfp.gpio_input(5, !asserted);
+            _mfp.SetPortLineInput(5, !asserted);
         }
 
         /// <summary>
@@ -1200,7 +1200,7 @@ namespace RetroCore.Machines.AtariST
         private void UpdateAciaInterrupt()
         {
             bool asserted = _kbdAciaIrq || _midiAciaIrq;
-            _mfp.gpio_input(4, !asserted);
+            _mfp.SetPortLineInput(4, !asserted);
         }
 
         private void WireKeyboardChain()
@@ -1676,8 +1676,8 @@ namespace RetroCore.Machines.AtariST
         /// </summary>
         private void OnBlitterDone()
         {
-            _mfp.gpio_input(3, true);    // busy: line HIGH
-            _mfp.gpio_input(3, false);   // done: line LOW → falling-edge interrupt
+            _mfp.SetPortLineInput(3, true);    // busy: line HIGH
+            _mfp.SetPortLineInput(3, false);   // done: line LOW → falling-edge interrupt
         }
 
         // ── RTC ─────────────────────────────────────────────────────────────

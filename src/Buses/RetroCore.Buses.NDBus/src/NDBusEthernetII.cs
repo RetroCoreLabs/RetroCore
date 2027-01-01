@@ -254,8 +254,9 @@ To send bytes to the 68000 firmware (RX input):
   Example:
     mfp.ReceiveSerialByte(0x0D); // Send carriage return
 
-The chip passes whole characters only. The single bits on the serial pins
-(SI, SO) and the receiver and transmitter clocks (RC, TC) are not modelled.
+The chip passes whole characters only; the single bits on the serial pins
+(SI, SO) are not modelled. This card names no clock for the transmitter
+clock pin (TC), so a character leaves the chip the moment it is sent.
 
 MFP Timers A-D
 ---------------
@@ -974,11 +975,11 @@ namespace RetroCore.Buses.NDBus
             switch (vector)
             {
                 case 117: // Write violation
-                    memoryMap.MFP.GPIO_7 = false;  // /WRIV active (LOW)
+                    memoryMap.MFP.SetPortLineInput(7, false);  // /WRIV active (LOW)
                     memoryMap.MFP.TriggerInterrupt(7); // GPIO 7 (I7) maps to write violation
                     break;
                 case 116: // ND-100 interrupt
-                    memoryMap.MFP.GPIO_6 = false;  // /NCINT active (LOW)
+                    memoryMap.MFP.SetPortLineInput(6, false);  // /NCINT active (LOW)
                     memoryMap.MFP.TriggerInterrupt(6); // GPIO 6 (I6) maps to ND-100 interrupt
                     break;
                 case 114: // Receive buffer full - USART interrupt, not GPIO
@@ -994,7 +995,7 @@ namespace RetroCore.Buses.NDBus
                     memoryMap.MFP.TriggerUSARTTransmitError();
                     break;
                 case 107: // LANCE memory error - GPIO 5 (I5), NOT GPIO 1!
-                    memoryMap.MFP.GPIO_5 = false;  // /LANERROR active (LOW)
+                    memoryMap.MFP.SetPortLineInput(5, false);  // /LANERROR active (LOW)
                     memoryMap.MFP.TriggerInterrupt(5);
                     break;
                 case 105: // RTC Timer C
@@ -1848,18 +1849,18 @@ namespace RetroCore.Buses.NDBus
                     // control write with bit 2 = 1 therefore delivers a fresh falling edge to
                     // the MFP GPIP I6 (active-low, vector 116B/0x4E).
                     //
-                    // The old A4 model held GPIO_6 = !ND_interrupt between writes. That lost
+                    // The old A4 model held line I6 at !ND_interrupt between writes. That lost
                     // back-to-back doorbells: a second write with bit2=1 and no intervening
                     // bit2=0 produced no new edge, and firmware polling GPDR between writes
-                    // read a stuck-active pin. gpio_input() only latches on a state CHANGE to
+                    // read a stuck-active pin. SetPortLineInput() only latches on a state CHANGE to
                     // the active (AER) edge, so pulsing LOW-then-HIGH from a HIGH rest state
                     // latches exactly one interrupt per strobe and re-arms for the next.
                     if (ND_interrupt)
                     {
                         // Falling edge (active) then release: LOW latches the MFP interrupt,
                         // HIGH re-arms so the next doorbell is also seen.
-                        memoryMap.MFP.GPIO_6 = false;  // /NCINT active pulse (LOW)
-                        memoryMap.MFP.GPIO_6 = true;   // strobe returns inactive (HIGH)
+                        memoryMap.MFP.SetPortLineInput(6, false);  // /NCINT active pulse (LOW)
+                        memoryMap.MFP.SetPortLineInput(6, true);   // strobe returns inactive (HIGH)
                         Logger.Log("ND-100 → 68000: GPIP I6 strobe (ND interrupt, vector 0x4E)", Logger.LogLevel.Device);
                         // Grouped decoded "mail" dump: the ND-100 just rang the firmware doorbell.
                         memoryMap.MailboxTracer?.FlushHostToCard("ND-INT / GPIP I6");
@@ -1868,7 +1869,7 @@ namespace RetroCore.Buses.NDBus
                     {
                         // No doorbell this write: keep I6 inactive (HIGH) so the next bit2=1
                         // write is a real falling edge.
-                        memoryMap.MFP.GPIO_6 = true;   // /NCINT inactive (HIGH)
+                        memoryMap.MFP.SetPortLineInput(6, true);   // /NCINT inactive (HIGH)
                     }
 
                     // M4 (schematic, gate 5F -> PAL 455-02): control bit 6 is PLOWE, a
