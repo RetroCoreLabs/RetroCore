@@ -12,7 +12,7 @@ using RetroCore.Abstractions.Chips; using RetroCore.SystemBus; using RetroCore.C
 using RetroCore.CPU.Base; using RetroCore.CPU.Base.Registers; using RetroCore.Abstractions; using RetroCore.Abstractions.Bus; using RetroCore.Debugger.Abstractions; using RetroCore.Debugger.Symbols; using RetroCore.CPU.ND100.OldFramework.CPU;
 using RetroCore.Machines.Base; using RetroCore.Machines.Base.Storage; using RetroCore.Abstractions.Machines; using RetroCore.Abstractions.Storage; using RetroCore.Buses.NDBus.OldFramework.Machine;
 using RetroCore.SystemBus.Memory; using RetroCore.Buses.NDBus.Memory; using RetroCore.CPU.ND500.SharedMemory;
-using RetroCore.Common; using RetroCore.CPU.ND100.Lib;
+using RetroCore.Common; using RetroCore.CPU.ND100; using RetroCore.CPU.ND100.Lib;
 using RetroCore.Abstractions.Scheduling;
 
 namespace RetroCore.Buses.NDBus
@@ -165,6 +165,14 @@ namespace RetroCore.Buses.NDBus
         /// Set during device registration in ND100Memory.SetSystemBus().
         /// </summary>
         public ISystemBus? DMABus { get; set; }
+
+        /// <summary>
+        /// Tells whether there is memory at an address. Set together with <see cref="DMABus"/> when the
+        /// card is put in the machine. On the real bus an address with no memory gives no answer
+        /// (BDRY), and a card that handles that itself asks here first
+        /// (<see cref="TryDMARead"/>, <see cref="TryDMAWrite"/>).
+        /// </summary>
+        public INd100PhysicalMemory? DMAMemory { get; set; }
 
         private readonly byte _maxUnits;
 
@@ -672,6 +680,37 @@ namespace RetroCore.Buses.NDBus
                 return data;
             }
             finally { DeviceDmaDepth--; }
+        }
+
+        /// <summary>
+        /// Writes a word to memory, for a card that has a DMA error of its own.
+        /// </summary>
+        /// <param name="coreAddress">Physical word address</param>
+        /// <param name="data">16-bit word to write</param>
+        /// <returns>False when no memory answers at the address; nothing is written then.</returns>
+        internal bool TryDMAWrite(uint coreAddress, ushort data)
+        {
+            if (DMABus != null && DMAMemory != null && !DMAMemory.IsAddressMapped(coreAddress << 1))
+                return false;
+            DMAWrite(coreAddress, data);
+            return true;
+        }
+
+        /// <summary>
+        /// Reads a word from memory, for a card that has a DMA error of its own.
+        /// </summary>
+        /// <param name="coreAddress">Physical word address</param>
+        /// <param name="data">The word, 0 when there is none.</param>
+        /// <returns>False when no memory answers at the address.</returns>
+        internal bool TryDMARead(uint coreAddress, out ushort data)
+        {
+            data = 0;
+            if (DMABus != null && DMAMemory != null && !DMAMemory.IsAddressMapped(coreAddress << 1))
+                return false;
+            int word = DMARead(coreAddress);
+            if (word < 0) return false;
+            data = (ushort)word;
+            return true;
         }
 
         #endregion DMA Memory Access

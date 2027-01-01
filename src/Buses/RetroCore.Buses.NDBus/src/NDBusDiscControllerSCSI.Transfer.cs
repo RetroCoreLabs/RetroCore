@@ -48,11 +48,7 @@ namespace RetroCore.Buses.NDBus
                 regs.active = false;
                 regs.readyForTransfer = true;
                 if (ScsiTrace) Log($"[SCSI-TRACE] completion: active->false rft->true intEnabled={regs.interruptEnabled} -> {(regs.interruptEnabled ? "SetInterruptBit" : "no IRQ (int disabled)")}");
-                if (regs.interruptEnabled)
-                {
-                    SetInterruptBit(true);
-                }
-
+                UpdateInterrupt();
             }
             if (regs.DMAEnable)
             {
@@ -94,7 +90,7 @@ namespace RetroCore.Buses.NDBus
                     else
                     {
 
-                        byte data = ReadNextByteDMA();
+                        if (!ReadNextByteDMA(out byte data)) break; // DMA error: the chip gets nothing
                         //Log($"DMA Read from ND mem 0x{data:X2}");
 
                         ncr5386.dma_write((byte)data);
@@ -130,49 +126,54 @@ namespace RetroCore.Buses.NDBus
         }
 
 
-        // DMA data read from ND memory
-        int dma_read_data;
-
-
         // Counters for read and write bytes
         uint dma_bytes_written;
         uint dma_bytes_read;
 
-        byte ReadNextByteDMA()
-        {
-            byte data = 0;
+        // Bytes and words meet in the data register, in both directions (3207 drawing sheet 24,
+        // latches 16E for the high byte and 15E for the low one). The high byte goes first.
 
+        // The next byte for the chip. False when the memory did not answer.
+        bool ReadNextByteDMA(out byte data)
+        {
+            data = 0;
             if ((dma_bytes_read % 2) == 0) // ==0 is even, 1 ==odd
             {
-                dma_read_data = DMARead(regs.MAR);
-                data = (byte)(dma_read_data >> 8);
+                if (!TryDMARead(regs.MAR, out ushort word))
+                {
+                    DmaFailed();
+                    return false;
+                }
+                regs.ReadWriteData = word;
+                data = (byte)(word >> 8);
 
                 regs.IncrementMarRegister();
             }
             else
             {
-                data = (byte)(dma_read_data & 0xFF);
+                data = (byte)(regs.ReadWriteData & 0xFF);
             }
             dma_bytes_read++;
-            return data;
+            return true;
         }
 
 
         void WriteNextByteDMA(byte data)
         {
-            ushort dma_write_data;
-
+            // Memory gets whole words only: the word is written when its low byte has come. An odd
+            // last byte stays in the data register until the driver forces it out (TestModeCycle).
             if ((dma_bytes_written % 2) == 0) // ==0 is even, 1 ==odd
             {
-                int memData = DMARead(regs.MAR);
-                dma_write_data = (ushort)((memData & 0x00FF) | ((data & 0xFF) << 8));
-                DMAWrite(regs.MAR, dma_write_data);
+                regs.ReadWriteData = (ushort)((regs.ReadWriteData & 0x00FF) | (data << 8));
             }
             else
             {
-                int memData = DMARead(regs.MAR);
-                dma_write_data = (ushort)((memData & 0xFF00) | (data & 0xFF));
-                DMAWrite(regs.MAR, dma_write_data);
+                regs.ReadWriteData = (ushort)((regs.ReadWriteData & 0xFF00) | data);
+                if (!TryDMAWrite(regs.MAR, regs.ReadWriteData))
+                {
+                    DmaFailed();
+                    return;
+                }
 
                 regs.IncrementMarRegister();
             }

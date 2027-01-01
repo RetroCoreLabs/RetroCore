@@ -119,6 +119,9 @@ namespace RetroCore.Buses.SCSI
         internal Buffer scsi_cmdbuf = new(4096);
         internal Buffer scsi_sense_buffer = new(18);
 
+        // The sense data a REQUEST SENSE is sending (SBUF_SENSE_REPLY).
+        private readonly Buffer _senseReply = new(18);
+
 
         #region Internal Enums
 
@@ -632,6 +635,8 @@ namespace RetroCore.Buses.SCSI
                     return scsi_cmdbuf[pos];
                 case SBUF.SBUF_SENSE:
                     return scsi_sense_buffer[pos];
+                case SBUF.SBUF_SENSE_REPLY:
+                    return _senseReply[pos];
                 default:
                     Log($"FATALERROR: scsi_get_data - unknown id {id}");
                     Debug.Assert(false);
@@ -854,9 +859,11 @@ namespace RetroCore.Buses.SCSI
             Debug.Assert(scsi_sense_buffer.Length >= 18);
             Debug.Assert((byte)sense_key <= 0x0f);
 
+            // A new condition replaces the old one whole: every byte is cleared, so the old sense
+            // key is not mixed into the new one below.
             for (int i = 0; i < 18; i++)
             {
-                scsi_sense_buffer[0] = 0;
+                scsi_sense_buffer[i] = 0;
             }
 
             if (data is not null)
@@ -874,7 +881,9 @@ namespace RetroCore.Buses.SCSI
                 );
 
                 //put_s32be(scsi_sense_buffer[3], data.info);
-                scsi_sense_buffer.put_s32be(3, (ushort)data.info);
+                // All four bytes: a block number does not fit in two, and a length that was
+                // too long is a negative number (SCSI-2 10.2.4, two's complement).
+                scsi_sense_buffer.put_s32be(3, data.info);
             }
             else
                 scsi_sense_buffer[0] = 0xf0;
@@ -897,6 +906,38 @@ namespace RetroCore.Buses.SCSI
             SCSIAdditionalSenseCodes code = (SCSIAdditionalSenseCodes)(((int)asc << 8) | ascq);
             //set_sense_data(key, (asc << 8) | ascq, s);
             set_sense_data(key, code, s);
+        }
+
+        /// <summary>
+        /// Sets the sense data for a condition that has nothing to say in the information bytes, so
+        /// the valid bit (byte 0 bit 7) is 0. A real NDMICROP 1375 sends 70h for the reset condition,
+        /// not F0h.
+        /// </summary>
+        /// <param name="key">The sense key.</param>
+        /// <param name="code">The additional sense code and its qualifier.</param>
+        internal void sense_without_information(SCSI_SK key, SCSIAdditionalSenseCodes code)
+        {
+            sense_data s = new sense_data();
+            s.invalid = true;
+            set_sense_data(key, code, s);
+        }
+
+        /// <summary>
+        /// Answers a REQUEST SENSE: sends the first <paramref name="size"/> bytes of the sense data
+        /// with status GOOD. The sense is used up by that (SCSI-2 8.2.14), so the next REQUEST SENSE
+        /// has nothing to report.
+        /// </summary>
+        /// <remarks>
+        /// The bytes go over the bus after this returns, one at a time. They are therefore copied to
+        /// a buffer of their own first: clearing the sense buffer at once would send zeros.
+        /// </remarks>
+        /// <param name="size">How many bytes to send, at most 18.</param>
+        internal void send_sense_and_clear(int size)
+        {
+            scsi_sense_buffer.CopyData(0, 18, _senseReply, 0);
+            scsi_data_in(SBUF.SBUF_SENSE_REPLY, size);
+            scsi_status_complete(SCSIStatus.SS_GOOD);
+            sense_without_information(SCSI_SK.SK_NO_SENSE, SCSIAdditionalSenseCodes.SKC_NO_ADDITIONAL_SENSE_INFORMATION);
         }
 
         internal void report_condition(SCSI_SK sense_key, SCSIAdditionalSenseCodes sense_key_code, sense_data? data = null)

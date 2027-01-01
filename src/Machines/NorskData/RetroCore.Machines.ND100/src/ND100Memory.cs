@@ -240,6 +240,8 @@ namespace RetroCore.Machines.ND100
 
             // Set DMABus for direct memory access — device DMA goes through this ISystemBus
             device.DMABus = Bus;
+            // ... and the answer to "is there memory at this address", for a card's DMA error.
+            device.DMAMemory = this;
 
             // Track devices with memory-mapped RAM for FindMemoryBank()
             if (device is NDBusEthernetII eth)

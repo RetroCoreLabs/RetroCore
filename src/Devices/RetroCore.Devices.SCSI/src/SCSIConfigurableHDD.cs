@@ -34,6 +34,7 @@ namespace RetroCore.Devices.SCSI
         private readonly HdInfo _hdinfo;
         private Buffer? _sectorData;
         private Buffer _inquiryData;
+        private readonly ScsiBlockCheck _blockCheck; // VERIFY and REASSIGN BLOCKS
         private int _lba;
         private int _curLba;
         private int _blocks;
@@ -60,6 +61,7 @@ namespace RetroCore.Devices.SCSI
             device_name = $"SCSI-{_config.DeviceType} [{scsiId}]";
             _sectorData = new Buffer(_hdinfo.sectorbytes);
             _curLba = -1;
+            _blockCheck = new ScsiBlockCheck(this, ReadBlock, EffectiveLastLba);
 
             SetLogFilter(LogMask.LOG_COMMAND);
             DeviceReset();
@@ -106,7 +108,7 @@ namespace RetroCore.Devices.SCSI
             // SCSI spec: devices shall report UNIT ATTENTION after power-on/reset
             // ASC 0x29 = "Power on, reset, or bus device reset occurred"
             // Verified against real NDMICROP trace: 0x70 0x00 0x06 ... 0x29 0x00
-            sense(false, SCSI_SK.SK_UNIT_ATTENTION, 0x29, 0x00);
+            sense_without_information(SCSI_SK.SK_UNIT_ATTENTION, SCSIAdditionalSenseCodes.SKC_POWER_ON_RESET_OR_BUS_DEVICE_RESET_OCCURRED);
         }
 
         /// <summary>
@@ -125,6 +127,10 @@ namespace RetroCore.Devices.SCSI
         /// <returns>The byte at <paramref name="pos"/>, or <c>0x00</c> when no media is present.</returns>
         public override byte scsi_get_data(SBUF id, int pos)
         {
+            // The sense data does not come from the pack: without one it says that there is none.
+            if (id == SBUF.SBUF_SENSE_REPLY)
+                return base.scsi_get_data(id, pos);
+
             if (!HasMedia())
                 return 0x00;
 
@@ -170,6 +176,12 @@ namespace RetroCore.Devices.SCSI
                 return;
             }
 
+            if (_blockCheck.TakesData)
+            {
+                _blockCheck.PutData(pos, data);
+                return;
+            }
+
             if (_sectorData == null)
             {
                 LogRW("scsi_put_data: null sector buffer!");
@@ -193,6 +205,7 @@ namespace RetroCore.Devices.SCSI
         {
             SCSICommands cmd = (SCSICommands)scsi_cmdbuf[0];
             int lun = get_lun(scsi_cmdbuf[1] >> 5);
+            _blockCheck.NewCommand();
 
             // LUN check: only INQUIRY, REQUEST_SENSE, and TEST_UNIT_READY allowed for LUN > 0
             if (!_config.SupportLun && lun != 0)
@@ -259,7 +272,11 @@ namespace RetroCore.Devices.SCSI
                     break;
 
                 case SCSICommands.SC_VERIFY_10:
-                    CommandVerify();
+                    _blockCheck.StartVerify(_hdinfo.sectorbytes);
+                    break;
+
+                case SCSICommands.SC_REASSIGN_BLOCKS:
+                    _blockCheck.StartReassign();
                     break;
 
                 case SCSICommands.SC_START_STOP_UNIT:
@@ -542,14 +559,10 @@ namespace RetroCore.Devices.SCSI
             byte allocLen = scsi_cmdbuf[4];
             Log($"command REQUEST SENSE lun={lun} alloc_len={allocLen} senseKey=0x{(scsi_sense_buffer[2] & 0x0F):X}");
 
-            // Send current sense data AS-IS, then clear AFTER sending.
-            // Previous code cleared BEFORE sending (fill 0) — always returned zeros,
-            // making it impossible for the initiator to diagnose errors.
-            scsi_data_in(SBUF.SBUF_SENSE, Math.Min((byte)18, allocLen));
-            scsi_status_complete(SCSIStatus.SS_GOOD);
-
-            // Clear sense data after reporting (SCSI spec: sense is consumed by REQUEST SENSE)
-            scsi_sense_buffer.fill(0, 18, 0);
+            // The sense is used up by REQUEST SENSE. The bytes are sent after this method returns,
+            // so the sense must not simply be cleared here: that sent zeros, and the initiator could
+            // not find out what was wrong. See send_sense_and_clear.
+            send_sense_and_clear(Math.Min((byte)18, allocLen));
         }
 
         private void CommandRead6()
@@ -692,15 +705,6 @@ namespace RetroCore.Devices.SCSI
                 }
             }
             scsi_status_complete(SCSIStatus.SS_GOOD);
-        }
-
-        private void CommandVerify()
-        {
-            Log($"command VERIFY BytChk {(scsi_cmdbuf[1] & 0x02)}");
-            if ((scsi_cmdbuf[1] & 0x02) == 0)
-                scsi_status_complete(SCSIStatus.SS_GOOD);
-            else
-                scsi_unknown_command();
         }
 
         private void CommandSeek6()

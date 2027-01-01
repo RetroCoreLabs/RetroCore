@@ -415,6 +415,35 @@ namespace RetroCore.Buses.NDBus
             // Both ID Register (ROIDN readback) and SourceID (arbitration) - see SetSCSIIdNumber.
             ncr5386.Write((byte)SCSIRegisters.IDRegister, (byte)regs.TW1);
             ncr5386.Write((byte)SCSIRegisters.SourceID, (byte)regs.TW1);
+            UpdateInterrupt();
+        }
+
+        /// <summary>
+        /// The card's interrupt line: interrupt enabled AND ready (3207 drawing sheet 23, gate 2A;
+        /// ND-12.048 control bit 0: "gives interrupt to level 11 as soon as the controller is ready").
+        /// It is a level, so it is worked out again after everything that changes one of the two.
+        /// </summary>
+        private void UpdateInterrupt()
+        {
+            SetInterruptBit(regs.interruptEnabled && regs.readyForTransfer);
+        }
+
+        /// <summary>
+        /// The ND-100's memory did not answer. The pulse DMAERR (3207 drawing sheet 23) sets the
+        /// error flip-flop and clears the busy one, so the card is ready and gives its interrupt.
+        /// </summary>
+        /// <remarks>
+        /// The address register stays at the word that failed, and the card moves no more bytes until
+        /// it is activated again. ASSUMPTION for that last part: the two PALs that make the memory
+        /// requests (14B and 15F) have not been read.
+        /// </remarks>
+        private void DmaFailed()
+        {
+            Log($"DMA error: no memory at {Numeric.Num2Str(regs.MAR)}");
+            regs.dmaError = true;
+            regs.active = false;
+            regs.readyForTransfer = true;
+            UpdateInterrupt();
         }
 
 

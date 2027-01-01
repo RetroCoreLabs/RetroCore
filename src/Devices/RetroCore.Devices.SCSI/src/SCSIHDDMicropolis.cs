@@ -280,7 +280,7 @@ namespace RetroCore.Devices.SCSI
             // SCSI spec: devices report UNIT ATTENTION after power-on/reset
             // ASC 0x29 = "Power on, reset, or bus device reset occurred"
             // Verified against real NDMICROP trace
-            sense(false, SCSI_SK.SK_UNIT_ATTENTION, 0x29, 0x00);
+            sense_without_information(SCSI_SK.SK_UNIT_ATTENTION, SCSIAdditionalSenseCodes.SKC_POWER_ON_RESET_OR_BUS_DEVICE_RESET_OCCURRED);
         }
 
         /// <summary>
@@ -354,13 +354,8 @@ namespace RetroCore.Devices.SCSI
                     scsi_unknown_command();
                     break;
 
-                case SCSICommands.SC_REQUEST_SENSE:
-                    // Override: returns only 4 bytes of sense data
-                    // NOTE: Real NDMICROP hardware returns 18-byte extended sense (verified).
-                    // This 4-byte override may be incorrect — kept for backward compatibility.
-                    scsi_data_in(SBUF.SBUF_SENSE, 4);
-                    scsi_status_complete(SCSIStatus.SS_GOOD);
-                    break;
+                // REQUEST SENSE is the base's: the real NDMICROP drive returns the 18-byte extended
+                // sense (trace at the top of this file).
 
                 // ── Micropolis vendor-specific commands ─────────────────────────
 
@@ -418,6 +413,14 @@ namespace RetroCore.Devices.SCSI
         /// </summary>
         public override void scsi_put_data(SBUF id, int pos, byte data)
         {
+            // The bytes of a new command are not data of the last one. Without this the drive took
+            // the command after an INIT DRIVE PARAMS for eight more parameters and never got it.
+            if (id != SBUF.SBUF_DATA)
+            {
+                base.scsi_put_data(id, pos, data);
+                return;
+            }
+
             SCSICommands cmd = (SCSICommands)scsi_cmdbuf[0];
 
             if (cmd != SCSICommands.SC_WRITE_6)
