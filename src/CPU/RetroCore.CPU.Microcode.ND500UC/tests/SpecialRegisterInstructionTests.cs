@@ -159,6 +159,45 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
             Assert.That((cells[0], status & (uint)S1Status.IllegalOperandValue), Is.EqualTo((before, (uint)S1Status.IllegalOperandValue)));
         }
 
+        /// <summary>
+        /// <c>OTE1 :=</c> is all or nothing: when the new value differs from the old one in a bit that the modify mask does not allow, nothing is written, the
+        /// illegal operand value bit goes on, and zero and sign are those of the old value.
+        /// </summary>
+        /// <remarks>
+        /// 012507B saves the status of the old value (<c>ST,SAVA</c>). 012533B and 012534B test the bits that differ against the mask. Only when none is outside it
+        /// does 012511B save the status of the new value and 012516B write it; otherwise 012537B goes to 005224B, which sets bit 16 of the status.
+        /// </remarks>
+        /// <param name="mask">
+        /// The modify mask TEMM1.
+        /// </param>
+        /// <param name="before">
+        /// OTE1 before.
+        /// </param>
+        /// <param name="value">
+        /// The operand.
+        /// </param>
+        /// <param name="after">
+        /// OTE1 after.
+        /// </param>
+        /// <param name="status">
+        /// Zero (20), sign (80) and illegal operand value (10000) afterwards, hexadecimal.
+        /// </param>
+        [TestCase(0u, 0u, 0xDEADBEEFu, 0u, 0x10020u)]
+        [TestCase(0u, 0x800u, 0xDEADBEEFu, 0x800u, 0x10000u)]
+        [TestCase(0x0000FFFFu, 0x80000000u, 0x7FFF0000u, 0x80000000u, 0x10080u)]
+        [TestCase(0x0000FFFFu, 0x800u, 0x7FFF0800u, 0x800u, 0x10000u)]
+        [TestCase(0xFFFFFFFFu, 0x800u, 0xDEADBEEFu, 0xDEADBEEFu, 0x80u)]
+        [TestCase(0xFFFFFFFFu, 0x800u, 0u, 0u, 0x20u)]
+        [TestCase(0x0000FFFFu, 0x80000800u, 0x80000200u, 0x80000200u, 0x80u)]
+        public void LoadOfTheTrapEnableRegister(uint mask, uint before, uint value, uint after, uint status)
+        {
+            uint s1 = 0;
+            OracleRunner.RunMicroOnly([0xFD, 0xBB, 0x42], new OracleState { B = Local },
+                [new OracleRunner.MemCell(Temm1, 4, mask), new OracleRunner.MemCell(Ote1, 4, before), new OracleRunner.MemCell(Local + 8, 4, value)],
+                [new OracleRunner.MemCell(Ote1, 4, 0)], out uint[] cells, microInspect: cpu => s1 = cpu.Regs.S1, budgetOverride: 400);
+            Assert.That((cells[0].ToString("X"), (s1 & 0x100A0).ToString("X")), Is.EqualTo((after.ToString("X"), status.ToString("X"))));
+        }
+
         /// <summary>16.8, to memory and to R2. The registers that are in the table come from there.</summary>
         /// <param name="code">The code.</param>
         /// <param name="expected">The value.</param>
