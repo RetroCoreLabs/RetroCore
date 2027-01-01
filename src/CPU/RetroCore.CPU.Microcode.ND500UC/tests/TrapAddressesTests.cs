@@ -316,7 +316,6 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
                 });
             uint restart = number == 28 ? First : Target;
             Assert.That((frame[0], frame[1], after.X[0]), Is.EqualTo((First, restart, 26u)), $"ST1 {frame[2]:X8}, trapping P {frame[0]:X}, saved P {frame[1]:X}");
-            TestContext.Out.WriteLine($"DBG {number}: ST1 {frame[2]:X8}");
         }
 
         /// <summary>
