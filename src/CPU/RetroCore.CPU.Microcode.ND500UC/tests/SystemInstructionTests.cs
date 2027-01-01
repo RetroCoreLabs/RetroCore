@@ -11,7 +11,7 @@ using RetroCore.CPU.Microcode.ND500UC.PrefetchBoard;
 namespace RetroCore.CPU.Microcode.ND500UC.Tests
 {
     /// <summary>
-    /// The system instructions on the new fetch unit: CHAIN (ND-05.009.4, 15.7), SOLO and TUTTI, the tables of used and written pages (16.17 to
+    /// The system instructions: CHAIN (ND-05.009.4, 15.7), SOLO and TUTTI, the tables of used and written pages (16.17 to
     /// 16.22), RIOM (16.23), TSET (16.3), RDUS (16.25), and the codes that are free for microprograms of the user (ND-05.012.01, chapter 16).
     /// </summary>
     [TestFixture]
@@ -279,7 +279,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
             }
         }
 
-        // The trap word: its status 2, P, and true when the new unit has the instruction.
+        // The trap word: its status 2, P, and true when the prefetch has the instruction.
         private static (uint Status, uint P, bool OnNewUnit) Trap(byte[] code)
         {
             bool trapped = false;

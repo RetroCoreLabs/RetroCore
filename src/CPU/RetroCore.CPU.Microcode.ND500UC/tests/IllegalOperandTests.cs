@@ -61,7 +61,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
                 // reports to the ND-100, which is not there.
             }
 
-            Assert.That(engine!.Prefetch.Board.InstructionsTaken, Is.GreaterThan(0), "instructions on the new unit");
+            Assert.That(engine!.Prefetch.Board.InstructionsTaken, Is.GreaterThan(0), "instructions on the prefetch board");
         }
 
         /// <summary>The specifier is illegal: the trap comes before anything is stored.</summary>

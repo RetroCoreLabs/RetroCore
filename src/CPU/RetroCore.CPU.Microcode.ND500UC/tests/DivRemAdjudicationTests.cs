@@ -26,7 +26,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
     /// <see cref="Micro_FRem_ZeroDivisor_ForcesZeroRemainder_AndZ"/>,
     /// <see cref="Micro_FRem_HostMath_RemainderInFloatRegister"/> and
     /// <see cref="Micro_DRem_HostMath_RemainderPair"/> were red because
-    /// <c>Prefetch500</c>'s <c>RowFlags.RegisterFieldDest</c> ORD arm wrote the
+    /// the first fetch code's <c>RowFlags.RegisterFieldDest</c> ORD arm wrote the
     /// INTEGER register file unconditionally (it was written for
     /// <c>Wn UDIV</c>, the only previous user) and its pair twin had no
     /// register-field route at all. Both were corrected; the three are green.

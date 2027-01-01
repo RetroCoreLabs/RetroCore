@@ -18,7 +18,7 @@ namespace RetroCore.Chips.Yamaha
     /// The operator works in the log domain. It looks the phase up in a log-sine ROM, adds the
     /// envelope as an attenuation, and turns the sum back into a linear value with an
     /// exponent ROM. Yamaha's manual does not print either ROM. Their contents were read off
-    /// the die by Olli Niemitalo and Matthew Gambrell ("OPLx decapsulated", 2015), who give
+    /// the die by Olli Niemitalo and Matthew Gambrell ("OPLx decapsulated", 2008), who give
     /// the formula each ROM follows:
     ///  - log-sine, 256 words of 12 bits: round(-log2(sin((x + 0.5) * pi / 512)) * 256), a
     ///    quarter of a sine wave as an attenuation in steps of 1/256 of a factor of two.

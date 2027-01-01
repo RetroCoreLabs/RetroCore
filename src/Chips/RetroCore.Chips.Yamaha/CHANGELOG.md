@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- YM3812: the envelope, phase and noise generators, the tremolo and the vibrato are written new
+  from Yamaha's manual and published measurements. The noise is now the full-length 23-bit
+  sequence, all envelope steps come from one counter, and every time of Table 3-6 is exact.
 - YM3812: the register file, the two timers, the status byte and the IRQ pin, from the
   YM3812 Application Manual (pages 6-10 and 23).
 - YM3812: the sound of the nine melody channels: phase generator, the log-sine and exponent

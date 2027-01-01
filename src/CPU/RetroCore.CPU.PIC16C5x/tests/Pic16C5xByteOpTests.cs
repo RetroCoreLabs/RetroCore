@@ -12,8 +12,8 @@ namespace RetroCore.CPU.PIC16C5x.Tests
     /// <summary>
     /// Byte-oriented file-op tests (default variant PIC1654S). Each asserts the result,
     /// the affected STATUS flags (C/DC/Z), the destination select (d-bit: W vs file),
-    /// the PC advance, and the cycle count. Expected values cross-checked against the
-    /// reference PIC16C5x ALU + flag-calculation routines.
+    /// the PC advance, and the cycle count. What each instruction does is on
+    /// pages 51 to 60 of Microchip's PIC16C5X data sheet DS30453D (2002).
     /// </summary>
     [TestFixture]
     public class Pic16C5xByteOpTests : Pic16C5xTestFixture

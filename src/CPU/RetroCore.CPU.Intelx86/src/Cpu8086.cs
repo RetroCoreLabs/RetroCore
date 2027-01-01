@@ -1651,8 +1651,7 @@ namespace RetroCore.CPU.Intelx86
             }
             else if (continuing)
             {
-                // A REP string instruction without a REP label for this CPU (the 8086, 8088
-                // and 80186 labels give the plain form only) is charged its plain cost once,
+                // A REP string instruction without a REP count on its label is charged its plain cost once,
                 // in its first call, as it was before the string was split.
                 return 0;
             }
@@ -1733,12 +1732,7 @@ namespace RetroCore.CPU.Intelx86
         }
 
         /// <summary>
-        /// Fallback cycle count returned for an opcode whose handler has not yet
-        /// been wired to the "good-enough" timing tables. Kept at 1 so the
-        /// returned value matches the pre-timing scaffold behaviour exactly
-        /// during the incremental handler rollout; replaced by the real
-        /// per-instruction total once a handler calls
-        /// <see cref="CycleTiming.Timing"/>.
+        /// The count of an instruction whose total came out as 0 or less, so the clock always moves on.
         /// </summary>
         private const int DefaultCycles = 1;
 

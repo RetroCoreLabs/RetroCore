@@ -5,6 +5,7 @@
 // RetroCore -- Emulating yesterday's technology with today's code
 //
 
+using RetroCore.CPU.Microcode.ND500UC.PrefetchBoard;
 using static RetroCore.CPU.Microcode.ND500UC.BusSelect;
 
 namespace RetroCore.CPU.Microcode.ND500UC
@@ -17,7 +18,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
     {
         private readonly CpuND500UC _cpu;
         private readonly Registers _regs;
-        private readonly Prefetch500 _prefetch;
+        private readonly PrefetchControl _prefetch;
         private readonly ExternalArithmetic _arithmetic;
 
         /// <summary>The memory itself, addressed by physical byte address.</summary>
@@ -41,10 +42,8 @@ namespace RetroCore.CPU.Microcode.ND500UC
         /// 1 IN MEMORY MODUS") selects the ALT-mode source: MMOD bit 1 for
         /// ALTMOD words, MMOD bit 0 for plain requests (milestone 6b, INFERRED
         /// item 42; counted in <see cref="Registers.AltModRequests"/>).</para>
-        /// <para><b>ORMEM form</b> (MEM,RD / MEM,WR - "OR'ed type"): address, width
-        /// and register-redirects come from the decoded instruction's operand via
-        /// <see cref="Prefetch500.ExecuteOrMemRequest(bool, uint, int, int, out uint)"/>; the width is the OR'ed
-        /// data type's element size.</para>
+        /// <para>ORMEM form (MEM,RD / MEM,WR - "OR'ed type"): the width is that of
+        /// the operand, and a result for a register makes no request.</para>
         /// <para><b>Plain form</b> (MEM,RD1-4 / MEM,WR1-4): the address is the
         /// address-arithmetic output when the same word activates it ("the address
         /// arithmetic activate will cause address latch to be sent to the memory
@@ -69,7 +68,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
                     $"MEMMV (memory move, {w.MemNby + 1} words) at CS {Convert.ToString(address, 8)}B: the move buffer is not modeled yet");
             }
 
-            // On the new fetch unit a result goes to a register or to memory, never to both. The
+            // A result goes to a register or to memory, never to both. The
             // memory case needs nothing special: the address is in EA1 like any other.
             bool board = _prefetch.Board.Active;
             if (board && w.MemWr != 0 && w.OrD != 0 && _prefetch.Board.ResultGoesToRegister)
@@ -131,104 +130,14 @@ namespace RetroCore.CPU.Microcode.ND500UC
                 && _prefetch.Board.RequestIsAlternative(w.Prf is Control2.PrfPcont or Control2.PrfEop);
             alt |= keptPrefix;
 
-            // ── P5 (SWAP): a STORE that also carries its own PASSAA address.
-            // Both operands are destinations, so the destination-operand rule
-            // the ordinary paths use cannot pick between them - the word does,
-            // through the EA latch it passes (002016B AA,EA2 = operand 2's
-            // address, 002017B AA,EA1 = operand 1's). See
-            // Prefetch500.ExecuteSwapWrite.
-            //
-            // 2026-09-21: this no longer requires ORMEM. BI SWAP has its own
-            // body (000240B -> 001775B-002014B) whose two writes are PLAIN
-            // `MEM,WR1` words - 002006B `PASSAA AA,EA2` and 002014B
-            // `PASSAA AA,EA1` - where the W/BY/H/F body's 002016B/002017B use
-            // the `MEM,WR` ORMEM composite. With the ORMEM requirement they
-            // fell through to the destination-operand redirects below, which
-            // resolve "the" destination and so wrote operand 1's byte into
-            // operand 2's address (measured). The EA-latch rule is the same for
-            // both bodies, so the gate is on the SHAPE, not on ORMEM.
-            //
-            // Note this deliberately keeps ExecuteSwapWrite's REFUSAL for
-            // operand kinds it cannot place - D SWAP's register-pair
-            // destination at 002025B still raises its honest
-            // NotImplementedException rather than silently writing the wrong
-            // thing, which is what a broader fix here destroyed. ──
-            if (w.MemWr != 0 && aaActive && _prefetch.HasInstruction && _prefetch.SwapShape)
+            if (w.OrMem != 0)
             {
-                _prefetch.ExecuteSwapWrite(result, typ, address, aaOut);
-                return;
-            }
-
-            if (w.OrMem != 0 && !board)
-            {
-                // OR'ed type/address: the prefetch's operand drives the request.
-                // 2026-09-02: with the DOUBLE delivery shape, so a register
-                // redirect writes the pair, or the least half alone for the
-                // BSEL=704 collect word (the convert grid's ->D cells). An
-                // unmodeled function never reaches here: the XRES guard above
-                // throws on a macro destination first.
-                bool pairAlso = _arithmetic.PairDelivery && w.XRes != 0 && typ == 1 && w.BSelect != BselExtResultLeast;
-                bool leastOnly = w.XRes != 0 && typ == 1 && w.BSelect == BselExtResultLeast;
-                if (_prefetch.ExecuteOrMemRequest(w.MemWr != 0, result, typ, address, out uint data,
-                        pairAlso, _regs.Fpu.ResultLeast, leastOnly))
-                {
-                    _regs.MemData = data;
-                }
-                return;
+                _prefetch.RequireOperands(address);
             }
 
             if (Memory == null)
             {
                 throw NotBuilt.At("MEMRQ at CS ", address, ": no IMicroMemory attached");
-            }
-
-            // ── Milestone 10: the conversion continuations (WCONV 002702B/
-            // 002711B `ORD MEM,RD1 MEMWR=1 MEMNBY=3 ... PASSAA AA,EA2`) write
-            // their result through a PLAIN request addressed off EA2 - the
-            // prefetch's own latch for the DESTINATION operand. For a
-            // REGISTER-mode destination the memory side must not fire (the
-            // ORD already delivered; same suppression rule as the ORMEM
-            // register redirect - INFERRED, guide ch.10 "if the destination
-            // is a register ... same effect as a load"). Route the request
-            // through the operand model: register dest = redirect, memory
-            // dest = write at its EA. Gated on the OperandDest shape so no
-            // previously executed AA,EA2 word (ENTF's 002432B frame write)
-            // changes behavior. ──
-            if (w.AaSel == 3 && aaActive && w.MemWr != 0
-                && _prefetch.HasInstruction && _prefetch.OperandDest)
-            {
-                // 2026-09-02: the DOUBLE delivery shape rides along here too -
-                // this is the site the convert grid's two ->D collect words
-                // (002772B/002773B, `AA,EA2 ... MEM,RD1 MEMWR=1`) reach, and
-                // without the least-half flag the BSEL=704 word's redirect
-                // overwrote AM#n with the least word (measured: A2 := 0).
-                if (_prefetch.ExecuteOrMemRequest(true, result, typ, address, out _,
-                        _arithmetic.PairDelivery && w.XRes != 0 && typ == 1 && w.BSelect != BselExtResultLeast,
-                        _regs.Fpu.ResultLeast,
-                        w.XRes != 0 && typ == 1 && w.BSelect == BselExtResultLeast))
-                {
-                    // (write path never latches data)
-                }
-                return;
-            }
-
-            // ── Milestone 14: the EA1-based twin of the gate above - the
-            // float/double collect words write the DESTINATION operand through
-            // a plain request addressed off EA1 (F: 001110B/001275B/001276B
-            // `PASSAA AA,EA1`; D: 001106B most + 001107B least at `AA+AB
-            // AB,DPARG AA,EA1 4` = dest+4; the PUTBI/SETBI/CLEBI RMW writes
-            // 001474B/001502B/001510B share the shape - for them the redirect
-            // resolves to the same address EA1 already held, the DestFirst
-            // field operand). Register destinations are ORD's business - the
-            // redirect skips them (unlike the EA2 gate's integer register
-            // write, which would clobber X#n on the float paths). See
-            // Prefetch500.ExecuteDestOperandWrite. ──
-            if (aaActive && w.MemWr != 0 && _prefetch.HasInstruction && _prefetch.OperandDest
-                && w.AaSel == 1 && (w.AaCtl == 4 || (w.AaCtl == 6 && w.AbSel == 0x8)))
-            {
-                uint destOffset = w.AaCtl == 4 ? 0u : (uint)(int)(short)w.Sarg;
-                _prefetch.ExecuteDestOperandWrite(result, typ, address, destOffset);
-                return;
             }
 
             uint memAddress = aaActive ? aaOut : _regs.Ea1;
@@ -285,36 +194,6 @@ namespace RetroCore.CPU.Microcode.ND500UC
             // fault, raises S2 bit 9 and completes WITHOUT any memory access -
             // the armed trap system forces the sorter, and the REAL microcode
             // walks the tables (with paging off, 007606) and retries. -----
-            // ── A macro-destination STORE whose operand is a REGISTER issues NO
-            // memory cycle (2026-08-22). The store bodies pair `ORD` with
-            // `MEM,RD1 MEMWR=1` as the hardware's "deliver to the macro
-            // destination, whichever kind it is" idiom - the OR-logic routes the
-            // value to the register file OR to memory, never both. Prefetch500's
-            // WriteRegisterD now performs the register half; this suppresses the
-            // memory half, which would otherwise write to an EA that was never
-            // latched (EA1/EA2 only latch for MEMORY operands) and so corrupt
-            // whatever the previous instruction left in EA2.
-            //
-            // Found via cpu-stat's `ote1=: r4` / `ote2=: r4` at 0x080047A9 and
-            // 0x080047B5 - the Pascal runtime saving its Own Trap Enable around
-            // writeln. The first silently corrupted memory; the second faulted
-            // ("ADDRESS OUTSIDE DATA SEGMENT") only because its stale EA2 landed
-            // on an unmapped page.
-            if (w.MemWr != 0 && w.OrD != 0 && _prefetch.HasInstruction
-                && _prefetch.StoreShape && _prefetch.OperandIsRegister)
-            {
-                // Deliver to the REGISTER instead. ExecuteOrMemRequest already
-                // owns this routing (including the TYP,F case that targets AM#m
-                // rather than X), so it is reused rather than duplicated; for a
-                // register destination it writes the register and returns false
-                // without touching memory. Same DOUBLE shape as the ORMEM site.
-                _prefetch.ExecuteOrMemRequest(true, result, typ, address, out _,
-                    _arithmetic.PairDelivery && w.XRes != 0 && typ == 1 && w.BSelect != BselExtResultLeast,
-                    _regs.Fpu.ResultLeast,
-                    w.XRes != 0 && typ == 1 && w.BSelect == BselExtResultLeast);
-                return;
-            }
-
             if (w.MemWr != 0)
             {
                 // ── MV,DINTOD (MVBUS code 3, "DATA IN TO DATA OUT" - milestone
@@ -502,40 +381,6 @@ namespace RetroCore.CPU.Microcode.ND500UC
 
         // The read is one of the prefetch, and not of a microword (the look-up of an instruction page has MEM,RD1 at ILC, 012275B).
         private bool _prefetchReads;
-
-        /// <summary>
-        /// A decode-time effective-address PROBE (milestone 6): the real 5018
-        /// prefetches operands ahead, so an unmapped operand faults at DECODE -
-        /// before the entry microword executes (the armed trap force preempts
-        /// the dispatched entry). No data moves; a miss latches the fault and
-        /// raises S2.
-        /// </summary>
-        internal void ProbeData(uint la, bool isWrite, bool operandAlt)
-        {
-            // Operand presentations follow the DEFAULT alternative-area
-            // selection, MMOD bit 0 (milestone 6b; NEC-01 §3.17.5), OR'ed with
-            // the operand's OWN ALT prefix (0310B, ND-05.009.4 §8.14 - real
-            // since milestone B3; see Prefetch500.DecodedOperand.Alt).
-            if (!isWrite && _cpu.Trap.PrefetchDataWaits)
-            {
-                return;
-            }
-
-            if (!_regs.Dmm.Locked)
-            {
-                _regs.NoteDataRequest(isWrite, DataAltDefault || operandAlt);
-                if (!isWrite)
-                {
-                    // The prefetch asks only for operands that are read. The word that stores makes its own request.
-                    _regs.RequestWasForNext = _regs.WordHasEop;
-                    _cpu.Trap.CheckDataAddress(la, false);
-                }
-            }
-            if (_regs.Dmm.Translate(la, isWrite, DataAltDefault || operandAlt, out _) == MmsResult.Fault)
-            {
-                RaiseMmFault(_regs.Dmm);
-            }
-        }
 
         /// <summary>
         /// An ADDRESS-ONLY operand presentation (2026-08-18): the LADDR family

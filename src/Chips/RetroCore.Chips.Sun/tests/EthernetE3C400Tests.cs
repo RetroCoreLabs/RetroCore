@@ -164,7 +164,7 @@ namespace RetroCore.Chips.Sun.Tests
         {
             // ABSW = 0x40 in CSR high byte (offset 0 inside the CSR region).
             _board.Write(BOARD_ADDR + 0, 0x40);
-            Assert.That(_board.Chip.CSR & E3C400.CSR_ABSW, Is.Not.Zero);
+            Assert.That(_board.Chip.CSR & (ushort)E3C400CsrBits.BufferAInUse, Is.Not.Zero);
         }
 
         [Test]

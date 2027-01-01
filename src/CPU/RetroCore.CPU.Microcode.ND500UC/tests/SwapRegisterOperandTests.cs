@@ -32,7 +32,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
             OracleRunner.MemCell[] mem = { new OracleRunner.MemCell(Cell, 4, 0x00000001) };
             string diag = "";
             OracleState final = OracleRunner.RunMicroOnly(code, seed, mem, mem, out uint[] memAfter,
-                microInspect: cpu => diag = $"swapShape={cpu.Prefetch.SwapShape} redirects={cpu.Regs.OrMemRegisterRedirects} "
+                microInspect: cpu => diag = $"redirects={cpu.Regs.OrMemRegisterRedirects} "
                     + $"memWrites={cpu.Regs.MemoryWrites} w2016={cpu.ExecCount[0x40E]} w2017={cpu.ExecCount[0x40F]} entry241={cpu.ExecCount[0xA1]}");
             TestContext.Out.WriteLine($"W1={final.X[0]:X8} mem={memAfter[0]:X8} {diag}");
             Assert.That(final.X[0], Is.EqualTo(1u), "W1 receives the old memory value");

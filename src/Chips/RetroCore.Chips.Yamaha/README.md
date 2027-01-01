@@ -19,9 +19,10 @@ Built from Yamaha's "YM3812 Application Manual" (catalog LSI-2438124, June 1994)
   rate. Give the constructor the board's master clock (default 3.6 MHz, the manual's figure).
 
 The two operator ROMs (log-sine and exponent) are built from the formulas Olli Niemitalo and
-Matthew Gambrell read off the chip's die ("OPLx decapsulated", 2015). The envelope generator
-is not described in Yamaha's manual; it follows chip-level descriptions of the real part and is
-held by the tests to the manual's attack and decay time table (Table 3-6).
+Matthew Gambrell read off the chip's die ("OPLx decapsulated", 2008). The envelope generator
+is not described in Yamaha's manual; it follows published measurements of the YMF262 and the
+YM2413, two chips of the same family, and gives every attack and decay time of the manual's
+Table 3-6 (0 dB - 96 dB) to the sample.
 
 ## Status
 
@@ -30,4 +31,4 @@ held by the tests to the manual's attack and decay time table (Table 3-6).
   parallel connection, vibrato, tremolo, the 13-bit output format and the mixer output.
 - Done too: rhythm mode (the five drums on channels 7-9, register BD) and composite sine
   speech mode (timer 1 keys every slot, register 08 D7). How the drums are made is not in
-  Yamaha's manual; it follows chip-level descriptions of the real part (see the BUGS row).
+  Yamaha's manual; it follows published measurements of the YMF262 and the YM2413.

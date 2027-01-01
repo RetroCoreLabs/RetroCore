@@ -42,7 +42,7 @@
 //
 // So for a zero-argument CALL the anchor and the return address are ADJACENT,
 // not equal: anchor = the count byte, L = one past it. The retire-site comment
-// in Prefetch500 assumes they are EQUAL ("RET's restart at a zero-argument
+// in the first fetch code assumed they are EQUAL ("RET's restart at a zero-argument
 // CALL's return address, which EQUALS the anchor"); the decode makes them differ
 // by one. This fixture pins which reading the engine actually implements.
 //
@@ -58,7 +58,7 @@
 //                                      <- captures the anchor from P, THEN its
 //                                         own PCONT consumes the count operand
 // Driven with both, the engine puts P on the anchor after 000317B and on the
-// return address after 002341B - exactly the contract. Prefetch500's own doc
+// return address after 002341B - exactly the contract. The first fetch code's own doc
 // comment on PcontStep already said "CALL's two PCONTs (000317B/002341B)"; the
 // test skipped one and the engine was blamed for the gap.
 //
@@ -186,7 +186,7 @@ namespace RetroCore.CPU.ND500.Tests.nd500if
             // 002345B is `A,P D,L`, and by then P must be the RETURN address, one past the count operand.
             //
             // The microprogram itself runs here, through both PCONTs (000317B and 002341B). An earlier version called the steps of the first
-            // fetch unit (Prefetch500) by hand and expected its own bookkeeping, the address of the count byte, as the anchor.
+            // fetch code by hand and expected its own bookkeeping, the address of the count byte, as the anchor.
             PlaceZeroArgCall();
             Assert.That(_cpu.RunUntil(IdleLow, IdleHigh, 200), Is.True, "the start-up must reach IDLE");
             _cpu.Regs.P = Base + 0x12;

@@ -63,7 +63,7 @@ namespace RetroCore.CPU.MC6809
         /// current pending lines. Called at every instruction boundary (and once
         /// per idle tick in SYNC) so a freshly-asserted IRQ / FIRQ is not acted
         /// on until the following instruction — the 6809's interrupt-recognition
-        /// latency (reference: VCC <c>mc6809.cpp</c> <c>LatchInterrupts</c>).
+        /// latency.
         /// </summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         internal void LatchInterrupts()

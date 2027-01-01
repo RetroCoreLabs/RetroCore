@@ -1353,20 +1353,13 @@ namespace RetroCore.CPU.Microcode.ND500UC
             return sb.ToString();
         }
 
-        /// <summary>Every CALL return-address write (002345B) taken with P still
-        /// on the re-parse anchor - i.e. the count operand was never consumed and
-        /// L is one byte short. Rare by construction.</summary>
+        /// <summary>
+        /// The return addresses that CALL and CALLG wrote to L (002345B). One with P still at the address in AM#36, the argument count, is one byte short.
+        /// </summary>
         private readonly TraceRing<ReturnAddressRow> _retAddrTrail = new TraceRing<ReturnAddressRow>(64);
 
         /// <summary>See <see cref="_retAddrTrail"/>.</summary>
         public System.Collections.Generic.IReadOnlyList<string> RetAddrTrail => _retAddrTrail;
-
-        /// <summary>Every microword that WRITES P with the live re-parse anchor -
-        /// the failure precondition, whatever path produces it.</summary>
-        private readonly System.Collections.Generic.List<string> _pAnchorTrail = new System.Collections.Generic.List<string>();
-
-        /// <summary>See <see cref="_pAnchorTrail"/>.</summary>
-        public System.Collections.Generic.IReadOnlyList<string> PAnchorTrail => _pAnchorTrail;
 
         /// <summary>Every AD,PC transfer of the NPC latch into P, with the
         /// microword that did it - diagnostic only. The context load and the
@@ -1914,7 +1907,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
             // exactly on the failing call.
             if (!_trailsFrozen && address == 0x4E5)
             {
-                _retAddrTrail.Next() = new ReturnAddressRow { P = Regs.P, Reparse = Prefetch.ReparseNow, Tick = TickCount };
+                _retAddrTrail.Next() = new ReturnAddressRow { P = Regs.P, Anchor = Regs.Am[30], Tick = TickCount };
             }
 
             // ── THE ILLEGAL ENTRY, 000453B = 0x12B (2026-08-22). Every undefined
@@ -1946,7 +1939,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
                     $"ILLEGAL 453B: P=0x{Regs.P:X8} DP=0x{Regs.Dp:X8} "
                     + $"AM#37=0x{Regs.Am[31]:X8} AM#36=0x{Regs.Am[30]:X8} "
                     + $"instr=0x{Prefetch.InstructionStart:X8} opcode={Convert.ToString(Prefetch.Opcode, 8)}B "
-                    + $"procc=0x{Regs.Dmm.Procc:X2} [{Prefetch.ReparseDiag}] tick={TickCount}");
+                    + $"procc=0x{Regs.Dmm.Procc:X2} tick={TickCount}");
                 // THE BYTES (2026-08-23). Read while the dying process's mapping is
                 // still installed - after the run it is gone. "prev" is the
                 // instruction that branched here, which is the one worth reading:
@@ -1985,15 +1978,6 @@ namespace RetroCore.CPU.Microcode.ND500UC
                 // 4303xxx for a fault at 4299780. Freezing aligns every trail on the
                 // moment that matters.
                 _trailsFrozen = true;
-                // WHO MOVED THE PENDING FLAG. The failure reads "pending=False", and
-                // two guesses at why have already been wrong, so print the actual
-                // transitions rather than reasoning about them.
-                Prefetch.PendingTrailFrozen = true;
-                var pt = Prefetch.PendingTrail;
-                for (int q = 0; q < pt.Count; q++)
-                {
-                    _illegalTrail.Add("    pending " + pt[q]);
-                }
             }
 
             // THE LOAD LOG - one line per microword, uncapped, while armed. The
@@ -2140,21 +2124,5 @@ namespace RetroCore.CPU.Microcode.ND500UC
             }
         }
 
-        /// <summary>
-        /// Records in <see cref="PAnchorTrail"/> when P is set to the resume point of a CALL.
-        /// </summary>
-        private void NoteAnchor(uint _pBeforeWord, int address)
-        {
-            // The other half of the P-becomes-the-anchor probe. Filtered on the
-            // failure precondition itself, so it is rare by construction: P must
-            // CHANGE, and the new value must equal the live re-parse anchor.
-            if (Regs.P != _pBeforeWord && Regs.P == Prefetch.ReparseAnchorForDiag
-                && _pAnchorTrail.Count < 64)
-            {
-                _pAnchorTrail.Add(
-                    $"P:=ANCHOR at CS {Convert.ToString(address, 8)}B: 0x{_pBeforeWord:X8} -> 0x{Regs.P:X8} "
-                    + $"[{Prefetch.ReparseDiag}] tick={TickCount}");
-            }
-        }
     }
 }

@@ -39,7 +39,7 @@
 //
 // THE OBSERVATION: there is NO ORB anywhere in this body - 012471B is ORD. In
 // this engine the ORB memory path is what loads the EA latches
-// (Prefetch500.cs sets BOTH _regs.Ea1 and _regs.Ea2 = op.Address on an ORB
+// (the first fetch code set BOTH _regs.Ea1 and _regs.Ea2 = op.Address on an ORB
 // memory delivery). With no ORB, this routine loads neither latch itself, so
 // the family must rely on the 5018 latching the EA at DECODE. Our decode-time
 // latching is documented as EA1 only (INFERRED item 95).
@@ -112,8 +112,8 @@ namespace RetroCore.CPU.ND500.Tests.nd500if
         /// Runs `ote1=:` with one operand in memory and reads EA2 where 012471B writes through it (PASSAA AA,EA2), and the cell itself.
         /// </summary>
         /// <remarks>
-        /// An earlier version read both latches right after the decode, which is when the first fetch unit (Prefetch500) worked out the operand.
-        /// The operand comes with the PRF,PCONT of 012470B, one word before 012471B, and that is what the new unit (PrefetchBoard) does.
+        /// An earlier version read both latches right after the decode, which is when the first fetch code worked out the operand.
+        /// The operand comes with the PRF,PCONT of 012470B, one word before 012471B, and that is what the prefetch board does.
         /// </remarks>
         [Test]
         public void Ote1Store_WritesThroughEa2_WhichThePcontHasLoaded()

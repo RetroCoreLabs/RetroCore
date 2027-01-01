@@ -14,13 +14,9 @@ using RetroCore.Common;
 
 /*
     Reference:
-        Motorola MC6809 Programming Manual — https://www.maddes.net/m6809pm/
-        MC6809/6309 instruction reference — http://atjs.mbnet.fi/mc6809/Information/6809.htm
-        Other ports used as cross-references:
-            https://github.com/6809/MC6809
-            https://github.com/raybellis/usim
-            https://github.com/MoleskiCoder/EightBitNet/tree/master/MC6809
-            https://github.com/mamedev/mame/tree/master/src/devices/cpu/m6809
+        Motorola, MC6809-MC6809E Microprocessor Programming Manual, M6809PM(AD), 1981.
+        Motorola, MC6809 8-bit microprocessing unit, data sheet DS9845-R2, 1983.
+        Motorola, MC6809E 8-bit microprocessing unit, data sheet. Figure 17 shows the bus cycle by cycle.
 
     Architectural summary:
         - 8-bit data, 16-bit address (64 KB).
@@ -31,10 +27,7 @@ using RetroCore.Common;
         - CC condition-code register (E, F, H, I, N, Z, V, C).
         - Three dispatch tables: root / 0x10-prefix / 0x11-prefix.
 
-    Verification targets (for future turns):
-        - Dragon 32 / Dragon 64 ROM boot.
-        - Tandy Color Computer (CoCo) ROM boot.
-        - 6809 test suites (FIG-Forth, Extended BASIC).
+    Machines that use it: RetroCore.Machines.Dragon, RetroCore.Machines.Coco and RetroCore.Machines.Generic6809.
 */
 
 namespace RetroCore.CPU.MC6809
@@ -262,7 +255,7 @@ namespace RetroCore.CPU.MC6809
             // — the latency NitrOS-9's MMU-remap / task-switch critical sections
             // rely on. NMI takes the same delay (MC6809 datasheet page 9 footnote);
             // only a line raised while parked in SYNC / CWAI latches immediately
-            // (see RaiseInterrupt). Mirrors VCC mc6809.cpp apart from the NMI case.
+            // (see RaiseInterrupt).
             LatchInterrupts();
 
             // ── Interrupt sampling (from the delayed latch output) ───────

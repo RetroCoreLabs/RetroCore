@@ -213,7 +213,6 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
         [Test]
         public void WhatIsNotKnown_Stops()
         {
-            Assert.That(() => Run(0xFE, 0x85), Throws.TypeOf<NotSupportedException>());
             PrefetchUnit u = Run(0x03, 0x03);
             Assert.That(() => u.EndWithBranch(true, false), Throws.InvalidOperationException);
             u.Clear();

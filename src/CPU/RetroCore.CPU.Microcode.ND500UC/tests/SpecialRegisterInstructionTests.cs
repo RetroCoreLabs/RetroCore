@@ -11,7 +11,7 @@ using NUnit.Framework;
 namespace RetroCore.CPU.Microcode.ND500UC.Tests
 {
     /// <summary>
-    /// Load and store of the special registers, the trap enable bits, and the two heap instructions on the new fetch unit
+    /// Load and store of the special registers, the trap enable bits, and the two heap instructions
     /// (ND-05.009.4, 15.13, 15.14 and 16.5 to 16.8).
     /// </summary>
     /// <remarks>

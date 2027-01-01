@@ -5,6 +5,7 @@
 // RetroCore -- Emulating yesterday's technology with today's code
 //
 
+using RetroCore.CPU.Microcode.ND500UC.PrefetchBoard;
 using static RetroCore.CPU.Microcode.ND500UC.BusSelect;
 
 namespace RetroCore.CPU.Microcode.ND500UC
@@ -17,7 +18,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
     {
         private readonly CpuND500UC _cpu;
         private readonly Registers _regs;
-        private readonly Prefetch500 _prefetch;
+        private readonly PrefetchControl _prefetch;
 
         internal SliceBoard(CpuND500UC cpu)
         {
@@ -128,17 +129,6 @@ namespace RetroCore.CPU.Microcode.ND500UC
                 _cpu._pTrail.Next() = new ProgramCounterMove { From = _regs.P, To = _regs.NpcLatch, Address = (ushort)address };
                 // This is a clock of P like any other, so saved P takes the old P, unless bit 142 holds it.
                 _regs.ClockProgramCounter(_regs.NpcLatch);
-                if (w.SpareBit != 0 && w.DSelect == DselDp)
-                {
-                    // The ENTS/ENTM argument-walk redirect idiom (002435/002403:
-                    // `SPAREBIT ALU,BDIR AD,PC B,AM#31 D,DP`): the prefetch is
-                    // pointed back at the caller's argument list. The engine's
-                    // pre-decoded walk list stands in for the re-read (INFERRED
-                    // mechanism - see Prefetch500.ArmArgWalk); arming makes the
-                    // following PRF,FADC / PRF,PCONT steps consume arguments
-                    // (002440 loop + the 002442 last-argument PCONT).
-                    _prefetch.ArmArgWalk();
-                }
             }
             else if (w.ASelect == AselAdIlc && aaActive)
             {
@@ -250,18 +240,8 @@ namespace RetroCore.CPU.Microcode.ND500UC
                     break;
                 }
                 case 0x3:           // AB,ORAB - index scaled by the OR'ed data type
-                {
-                    if (_prefetch.Board.DescriptorSelected)
-                    {
-                        aaB = _prefetch.Board.ScaledDescriptorIndex();
-                        break;
-                    }
-
-                    uint ix = _regs.X[w.BSelect & 3];
-                    aaB = ix * (uint)Prefetch500.ElementSize(
-                        _prefetch.HasInstruction ? _prefetch.OrTyp : 0);
+                    aaB = _prefetch.Board.ScaledDescriptorIndex();
                     break;
-                }
                 default:
                     // AB,IX / 1-8-scaled IX / ORAB: the index register select comes
                     // from the OR-logic - not modeled yet. EXCEPTION (milestone 6):

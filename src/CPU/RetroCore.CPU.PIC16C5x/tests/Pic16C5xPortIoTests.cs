@@ -55,12 +55,14 @@ namespace RetroCore.CPU.PIC16C5x.Tests
         [Test]
         public void InputPort_ReadInstruction_ReflectsExternalLevels()
         {
-            // External pins present 0x5A; latch all high (0xFF) → read = 0x5A in W.
+            // External pins present 0x5A; latch all high (0xFF) → read = 0x0A in W.
+            // Port A has four pins: "The four MSB's are always read as logic 0's"
+            // (Microchip DS33013A, "PIC1654S", 1990, page 4-37; also page 4-38).
             cpu.OnPortRead = p => 0x5A;
             LoadProg(EncLit(MOVLW, 0xFF), EncF(MOVWF, 0x05), Enc(MOVF, toFile: false, 0x05));
             Step(); Step(); Step();
 
-            Assert.That(W, Is.EqualTo((byte)0x5A));
+            Assert.That(W, Is.EqualTo((byte)0x0A));
         }
 
         [Test]
@@ -79,17 +81,19 @@ namespace RetroCore.CPU.PIC16C5x.Tests
         public void Read_Port_LandsValueInW_AndPropagatesToRam()
         {
             // Full read data path: pin → W → general-purpose RAM.
-            // External pins = 0x3C, latch all-high so the wired-AND passes 0x3C through.
+            // External pins = 0x3C, latch all-high so the wired-AND passes the four pins of port A through.
+            // "The four MSB's are always read as logic 0's" (Microchip DS33013A, "PIC1654S", 1990, page 4-37;
+            // also page 4-38), so the program sees 0x0C.
             cpu.OnPortRead = p => 0x3C;
             LoadProg(
                 EncLit(MOVLW, 0xFF),       // W = 0xFF
                 EncF(MOVWF, 0x05),         // PORTA latch = 0xFF
-                Enc(MOVF, toFile: false, 0x05), // W = read(PORTA) = 0x3C & 0xFF
+                Enc(MOVF, toFile: false, 0x05), // W = read(PORTA) = 0x3C & 0x0F
                 EncF(MOVWF, GP));          // RAM[GP] = W
             Step(); Step(); Step(); Step();
 
-            Assert.That(W, Is.EqualTo((byte)0x3C), "read value must land in W");
-            Assert.That(Peek(GP), Is.EqualTo((byte)0x3C), "value must propagate into RAM");
+            Assert.That(W, Is.EqualTo((byte)0x0C), "read value must land in W");
+            Assert.That(Peek(GP), Is.EqualTo((byte)0x0C), "value must propagate into RAM");
         }
 
         [Test]

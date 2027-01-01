@@ -519,6 +519,8 @@ namespace RetroCore.Chips.Motorola.MFP.MC68901
                     regs.aer = value;
                     byte levels = GetGpipLineLevels();
                     UpdateGpipInterrupts(levels, levels, aerOld, value);
+                    TimerEdgeBitWritten(0, aerOld);
+                    TimerEdgeBitWritten(1, aerOld);
                 }
                 break;
                 case MFPRegister.DDR:
@@ -553,11 +555,17 @@ namespace RetroCore.Chips.Motorola.MFP.MC68901
                     // ISR bits can only be cleared by writing 0, not set by writing 1
                     regs.isr &= (InterruptVectorNumber)(((ushort)value << 8) | ((ushort)regs.isr & 0xff));
                     UpdateIEO();  // ISR changed, update daisy chain output
+                    // A request the in-service bit held back is made now: "no interrupt service request is made
+                    // until its in-service bit is cleared" (MC68901 data sheet, January 1984, section 3.4.3, page 3-6).
+                    check_interrupts();
                     break;
                 case MFPRegister.ISRB:
                     // ISR bits can only be cleared by writing 0, not set by writing 1
                     regs.isr &= (InterruptVectorNumber)(((ushort)regs.isr & 0xff00) | value);
                     UpdateIEO();  // ISR changed, update daisy chain output
+                    // A request the in-service bit held back is made now: "no interrupt service request is made
+                    // until its in-service bit is cleared" (MC68901 data sheet, January 1984, section 3.4.3, page 3-6).
+                    check_interrupts();
                     break;
                 case MFPRegister.IMRA:
                     regs.imrA = value;
@@ -586,16 +594,17 @@ namespace RetroCore.Chips.Motorola.MFP.MC68901
                     {
                         regs.isr = 0;
                         UpdateIEO();  // ISR cleared, update daisy chain output
+                        // With the S bit at 0 the in-service bits are forced low (Figure 3-2, page 3-2), so what
+                        // they held back can ask now.
+                        check_interrupts();
                     }
                     break;
 
                 case MFPRegister.TACR:
-                    _wake?.Invoke();
-                    regs.timerA.SetControlRegister((byte)(value & 0x1f));
+                    WriteTimerControl(0, value);
                     break;
                 case MFPRegister.TBCR:
-                    _wake?.Invoke();
-                    regs.timerB.SetControlRegister((byte)(value & 0x1f));
+                    WriteTimerControl(1, value);
                     break;
                 case MFPRegister.TCDCR:
                     // Per datasheet: bits 0-2 = Timer D, bits 4-6 = Timer C
@@ -742,58 +751,49 @@ namespace RetroCore.Chips.Motorola.MFP.MC68901
                 return GetDaisyChainVector();
             }
 
-            // Check interrupts in priority order (15 = highest, 0 = lowest)
-            ushort isrVal = (ushort)regs.isr;
-            for (int ch = 15; ch >= 0; ch--)
+            int ch = FindChannelToServe();
+            if (ch >= 0)
             {
                 InterruptVectorNumber ivn = (InterruptVectorNumber)(1 << ch);
 
-                // Bit tests, not HasFlag: that one makes two objects per call in a debug build.
-                if ((regs.imr & ivn) != 0 && (regs.ipr & ivn) != 0)
+                // Set in-service bit if Software EOI mode enabled
+                if ((regs.vr & 0x08) != 0)
                 {
-                    // ISR priority blocking: don't service if higher-priority interrupt is in-service
-                    ushort higherPriorityMask = (ushort)~(((1 << ch) << 1) - 1);
-                    if ((isrVal & higherPriorityMask) != 0)
-                        continue;
-                    // Set in-service bit if Software EOI mode enabled
-                    if ((regs.vr & 0x08) != 0)
-                    {
-                        regs.isr |= ivn;
-                        // Update IEO - now we have an interrupt in service
-                        UpdateIEO();
-                    }
-
-                    // Clear pending bit
-                    regs.ipr &= ~ivn;
-
-                    // After servicing, deassert IRQ so check_interrupts() can re-assert
-                    // if more pending interrupts exist. Without this, the edge-detection
-                    // in check_interrupts() won't fire OnIRQ(true) again because
-                    // _lastIrqState is already true from the previous assertion.
-                    // The CPU clears its pending bit after IACK and needs a new edge.
-                    _lastIrqState = false;
-                    OnIRQ?.Invoke(false);
-
-                    check_interrupts();
-
-                    // Return vector based on configuration
-                    byte vector;
-                    if (UseSystemVectorMapping)
-                    {
-                        // System-specific vector mapping
-                        vector = MapMFPVectorToSystem(ch, ivn);
-                        if (LogOn) Logger.Log($"MFP Vector: Internal={ch}, System={vector}, Type={GetSystemVectorName(vector)}", Logger.LogLevel.Device);
-                    }
-                    else
-                    {
-                        // Standard MC68901 MFP vector format
-                        vector = (byte)((regs.vr & 0xF0) | ch);
-                        if (LogOn) Logger.Log($"MFP Vector: Channel={ch}, Vector=0x{vector:X2}", Logger.LogLevel.Device);
-                    }
-
-                    OnVectoredIRQ?.Invoke(vector);
-                    return vector;
+                    regs.isr |= ivn;
+                    // Update IEO - now we have an interrupt in service
+                    UpdateIEO();
                 }
+
+                // Clear pending bit
+                regs.ipr &= ~ivn;
+
+                // After servicing, deassert IRQ so check_interrupts() can re-assert
+                // if more pending interrupts exist. Without this, the edge-detection
+                // in check_interrupts() won't fire OnIRQ(true) again because
+                // _lastIrqState is already true from the previous assertion.
+                // The CPU clears its pending bit after IACK and needs a new edge.
+                _lastIrqState = false;
+                OnIRQ?.Invoke(false);
+
+                check_interrupts();
+
+                // Return vector based on configuration
+                byte vector;
+                if (UseSystemVectorMapping)
+                {
+                    // System-specific vector mapping
+                    vector = MapMFPVectorToSystem(ch, ivn);
+                    if (LogOn) Logger.Log($"MFP Vector: Internal={ch}, System={vector}, Type={GetSystemVectorName(vector)}", Logger.LogLevel.Device);
+                }
+                else
+                {
+                    // Standard MC68901 MFP vector format
+                    vector = (byte)((regs.vr & 0xF0) | ch);
+                    if (LogOn) Logger.Log($"MFP Vector: Channel={ch}, Vector=0x{vector:X2}", Logger.LogLevel.Device);
+                }
+
+                OnVectoredIRQ?.Invoke(vector);
+                return vector;
             }
 
             // No local interrupt - pass to next device in daisy chain
@@ -826,24 +826,8 @@ namespace RetroCore.Chips.Motorola.MFP.MC68901
                 return SPURIOUS_VECTOR;
             }
 
-            ushort isrVal = (ushort)regs.isr;
-            for (int ch = 15; ch >= 0; ch--)
-            {
-                InterruptVectorNumber ivn = (InterruptVectorNumber)(1 << ch);
-                // Bit tests, not HasFlag: that one makes two objects per call in a debug build.
-                if ((regs.imr & ivn) != 0 && (regs.ipr & ivn) != 0)
-                {
-                    // ISR priority blocking: a higher-priority in-service interrupt
-                    // suppresses this one (same rule as get_vector).
-                    ushort higherPriorityMask = (ushort)~(((1 << ch) << 1) - 1);
-                    if ((isrVal & higherPriorityMask) != 0)
-                    {
-                        continue;
-                    }
-                    return (byte)((regs.vr & 0xF0) | ch);
-                }
-            }
-            return SPURIOUS_VECTOR;
+            int channel = FindChannelToServe();
+            return channel >= 0 ? (byte)((regs.vr & 0xF0) | channel) : SPURIOUS_VECTOR;
         }
 
         /// <summary>
@@ -882,6 +866,33 @@ namespace RetroCore.Chips.Motorola.MFP.MC68901
         }
 
 
+        /// <summary>
+        /// Finds the channel that may ask for service and pass its vector.
+        /// </summary>
+        /// <remarks>
+        /// The most urgent channel that is pending and not masked (Table 3-1, page 3-1; section 3.3.3, page 3-5), unless
+        /// that channel itself or a more urgent one is in service. Section 3.4.3, page 3-6: while an in-service bit is set
+        /// "no lower priority channel may request interrupt service nor pass its vector", and the channel in service can
+        /// become pending again but makes no request until its in-service bit is cleared.
+        /// </remarks>
+        /// <returns>
+        /// The channel, 15 to 0, or -1 when none may ask.
+        /// </returns>
+        private int FindChannelToServe()
+        {
+            int asking = (int)(regs.ipr & regs.imr);
+            int inService = (int)regs.isr;
+            if (asking == 0) return -1;
+
+            for (int channel = 15; channel >= 0; channel--)
+            {
+                int bit = 1 << channel;
+                if ((inService & bit) != 0) return -1;
+                if ((asking & bit) != 0) return channel;
+            }
+            return -1;
+        }
+
         private bool _lastIrqState = false;
 
         void check_interrupts()
@@ -896,30 +907,7 @@ namespace RetroCore.Chips.Motorola.MFP.MC68901
                 return;
             }
 
-            // Check if any pending+masked interrupt exists that is NOT blocked
-            // by a higher-priority in-service interrupt (ISR priority blocking).
-            // Channels 15=highest priority, 0=lowest.
-            bool anyServiceable = false;
-            ushort ipr = (ushort)regs.ipr;
-            ushort imr = (ushort)regs.imr;
-            ushort isr = (ushort)regs.isr;
-
-            for (int ch = 15; ch >= 0; ch--)
-            {
-                ushort bit = (ushort)(1 << ch);
-                if ((ipr & imr & bit) != 0)
-                {
-                    // Check no higher-priority ISR bit is set
-                    // higherPriorityMask = all bits above this channel
-                    ushort higherPriorityMask = (ushort)~((bit << 1) - 1);
-                    if ((isr & higherPriorityMask) == 0)
-                    {
-                        anyServiceable = true;
-                        break;
-                    }
-                }
-            }
-
+            bool anyServiceable = FindChannelToServe() >= 0;
             if (anyServiceable != _lastIrqState)
             {
                 _lastIrqState = anyServiceable;
@@ -1077,12 +1065,11 @@ namespace RetroCore.Chips.Motorola.MFP.MC68901
 
         #region Timer Inputs
 
-        // These inputs are control signals for timers A and B in the pulse-width measurement
-        // mode and the event count mode.In the pulse-width measurement
-        // mode, these signals generate interrupts at the same priority level as generalpurpose
-        // I/O interrupt lines 14 and 13, respectively.Although I4 and I3 do not have interrupt
-        // capability when the timers are operated in this mode, they can still be used for I/O.
-
+        // TAI and TBI steer timers A and B in the pulse width measurement mode and the event count mode. In those two
+        // modes the interrupt channel of I4 (timer A) or I3 (timer B) listens to TAI or TBI. In the pulse width mode the
+        // line of the port can then only be used for I/O; in the event count mode it keeps its interrupt on the same
+        // channel (see LinesWithoutInterrupt). MC68901 data sheet, Motorola, January 1984, section 2.1.6.2, page 2-3,
+        // and sections 5.1.2 and 5.1.3, pages 5-2 to 5-4.
 
         /// <summary>
         /// Timer Input A
@@ -1105,50 +1092,135 @@ namespace RetroCore.Chips.Motorola.MFP.MC68901
             TimerInput(1, newState);
         }
 
+        private MfpTimer TimerOfInput(int index) => index == 0 ? regs.timerA : regs.timerB;
+
+        // The mode bits of a control register: bit 3 is set in the event count mode (8) and the seven pulse width modes
+        // (9 to 15). Figure 5-3, page 5-6.
+        private static bool UsesInput(TCR_STATE mode) => ((int)mode & 0x08) != 0;
+
+        private static bool IsPulseWidth(TCR_STATE mode) => mode > TCR_STATE.TCR_TIMER_EVENT;
+
+        /// <summary>
+        /// The port lines that have lost their interrupt channel to TAI or TBI.
+        /// </summary>
+        /// <remarks>
+        /// Pulse width mode: the lines "may still be used for I/O" (MC68901 data sheet, January 1984, section 5.1.2,
+        /// page 5-2), so not for an interrupt. Event count mode: the same data sheet says two things. Section 2.1.6.2
+        /// (page 2-3): the lines "do not have interrupt capability" in both modes. Section 5.1.3 (page 5-3): the lines
+        /// "still function normally". The MC68HC901 User's Manual, section 6.1.3, has them as interrupt inputs in the
+        /// event count mode too. The line keeps its interrupt here in the event count mode; which of the two the real
+        /// chip does is not measured.
+        /// </remarks>
+        /// <returns>
+        /// Bit 4 while timer A is in a pulse width mode, bit 3 while timer B is.
+        /// </returns>
+        private int LinesWithoutInterrupt()
+        {
+            int lines = 0;
+            if (IsPulseWidth(regs.timerA.tcr)) lines |= 1 << (int)Mapper.GPIO_TIMER[0];
+            if (IsPulseWidth(regs.timerB.tcr)) lines |= 1 << (int)Mapper.GPIO_TIMER[1];
+            return lines;
+        }
+
         private void TimerInput(int index, bool newState)
         {
-            int bit = (int)Mapper.GPIO_TIMER[index];
-
-            bool activeEdge = (regs.aer & (1 << bit)) != 0;
-
-            MfpTimer mfpTimer = (index == 0) ? regs.timerA : regs.timerB;
-
-            TCR_STATE pulse = (TCR_STATE)((ushort)mfpTimer.tcr & 0x0f);
-            switch (pulse)
-            {
-                case TCR_STATE.TCR_TIMER_EVENT:
-                    // In event count mode, count the timer directly on active edge.
-                    // No prescaler -- each edge = one count. Call TickEventCount() which
-                    // bypasses the isEnabled/currentDivisor check that Tick() uses.
-                    if ((mfpTimer.in_latch != activeEdge) && (newState == activeEdge))
-                    {
-                        mfpTimer.TickEventCount();
-                    }
-                    break;
-
-                case TCR_STATE.TCR_TIMER_PULSE_4:
-                case TCR_STATE.TCR_TIMER_PULSE_10:
-                case TCR_STATE.TCR_TIMER_PULSE_16:
-                case TCR_STATE.TCR_TIMER_PULSE_50:
-                case TCR_STATE.TCR_TIMER_PULSE_64:
-                case TCR_STATE.TCR_TIMER_PULSE_100:
-                case TCR_STATE.TCR_TIMER_PULSE_200:
-                    _wake?.Invoke();
-                    mfpTimer.SetEnable(newState == activeEdge);
-
-                    if ((mfpTimer.in_latch == activeEdge) && (newState != activeEdge))
-                    {
-                        InterruptVectorNumber ivn = Mapper.INT_MASK_GPIO[bit];
-                        tryTakeInterrupt(ivn);
-                    }
-                    break;
-                case TCR_STATE.TCR_TIMER_RESET:
-                    break;
-                default:
-                    break;
-            }
+            MfpTimer mfpTimer = TimerOfInput(index);
+            bool edgeBit = (regs.aer & (1 << (int)Mapper.GPIO_TIMER[index])) != 0;
+            bool wasActive = mfpTimer.in_latch == edgeBit;
 
             mfpTimer.in_latch = newState;
+            TimerInputMoved(index, wasActive, newState == edgeBit);
+        }
+
+        // The edge bit and the input meet in an exclusive-OR gate (note on page 4-2), so a write to the edge bit looks
+        // like a move of the input. Page 5-3 says so for the interrupt of the pulse width mode and page 5-4 for the count
+        // pulse of the event count mode.
+        private void TimerEdgeBitWritten(int index, byte aerOld)
+        {
+            int mask = 1 << (int)Mapper.GPIO_TIMER[index];
+            if (((aerOld ^ regs.aer) & mask) == 0) return;
+
+            bool level = TimerOfInput(index).in_latch;
+            TimerInputMoved(index, level == ((aerOld & mask) != 0), level == ((regs.aer & mask) != 0));
+        }
+
+        /// <summary>
+        /// Does what a move of TAI or TBI does in the mode of its timer.
+        /// </summary>
+        /// <param name="index">
+        /// 0 for timer A with TAI, 1 for timer B with TBI.
+        /// </param>
+        /// <param name="wasActive">
+        /// Whether the input stood at the level its edge bit names before the move.
+        /// </param>
+        /// <param name="isActive">
+        /// Whether it stands there now.
+        /// </param>
+        private void TimerInputMoved(int index, bool wasActive, bool isActive)
+        {
+            MfpTimer mfpTimer = TimerOfInput(index);
+            InterruptVectorNumber channel = Mapper.INT_MASK_GPIO[(int)Mapper.GPIO_TIMER[index]];
+
+            if (mfpTimer.tcr == TCR_STATE.TCR_TIMER_EVENT)
+            {
+                // Section 5.1.3, page 5-4: the active transition makes a count pulse, without the prescaler, and
+                // "will also produce an interrupt on the I3 or I4 interrupt channel, if the interrupt channel is enabled".
+                if (wasActive || !isActive) return;
+                mfpTimer.TickEventCount();
+                tryTakeInterrupt(channel);
+            }
+            else if (IsPulseWidth(mfpTimer.tcr))
+            {
+                // Section 5.1.2, pages 5-2 and 5-3: the timer runs while the input is active, and the interrupt comes on
+                // the opposite transition, when the pulse has ended and its width can be read.
+                _wake?.Invoke();
+                mfpTimer.SetEnable(isActive);
+                if (wasActive && !isActive) tryTakeInterrupt(channel);
+            }
+        }
+
+        /// <summary>
+        /// Writes the control register of timer A or B.
+        /// </summary>
+        /// <remarks>
+        /// Section 5.1.2, page 5-3: "an interrupt may be generated as the result of placing the timer into the pulse width
+        /// measurement mode or by reprogramming the timer for another mode". The data sheet does not say when it does.
+        /// Chosen here: the change of mode changes what the channel listens to and on which transition it asks, and it asks
+        /// when that takes its detector through an active transition, as a write to the edge bit does (page 4-2).
+        /// The data sheet names no such interrupt for a change into or out of the event count mode, so none is made there.
+        /// </remarks>
+        /// <param name="index">
+        /// 0 for timer A, 1 for timer B.
+        /// </param>
+        /// <param name="value">
+        /// The byte written.
+        /// </param>
+        private void WriteTimerControl(int index, byte value)
+        {
+            MfpTimer mfpTimer = TimerOfInput(index);
+            int line = (int)Mapper.GPIO_TIMER[index];
+            bool edgeBit = (regs.aer & (1 << line)) != 0;
+            TCR_STATE modeOld = mfpTimer.tcr;
+            bool askedOld = DetectorHasAsked(mfpTimer, line, edgeBit);
+
+            _wake?.Invoke();
+            mfpTimer.SetControlRegister((byte)(value & 0x1f));
+
+            // The input may stand at its active level already; the timer then runs at once (page 5-2).
+            bool pulseNew = IsPulseWidth(mfpTimer.tcr);
+            if (pulseNew) mfpTimer.SetEnable(mfpTimer.in_latch == edgeBit);
+
+            if (!pulseNew && !IsPulseWidth(modeOld)) return;
+            // A line of the port that is an output makes no interrupt (section 2.1.5, page 2-3).
+            if (!UsesInput(mfpTimer.tcr) && (regs.ddr & (1 << line)) != 0) return;
+            if (!askedOld && DetectorHasAsked(mfpTimer, line, edgeBit)) tryTakeInterrupt(Mapper.INT_MASK_GPIO[line]);
+        }
+
+        // Whether the channel's detector stands on the side it reaches with the transition that asks for an interrupt.
+        private bool DetectorHasAsked(MfpTimer mfpTimer, int line, bool edgeBit)
+        {
+            bool level = UsesInput(mfpTimer.tcr) ? mfpTimer.in_latch : (GetGpipLineLevels() & (1 << line)) != 0;
+            return (level == edgeBit) != IsPulseWidth(mfpTimer.tcr);
         }
 
 
@@ -1411,7 +1483,7 @@ namespace RetroCore.Chips.Motorola.MFP.MC68901
         {
             int detectorOld = gpipOld ^ aerOld;
             int detectorNew = gpipNew ^ aerNew;
-            int active = detectorOld & ~detectorNew & ~regs.ddr & 0xFF;
+            int active = detectorOld & ~detectorNew & ~regs.ddr & ~LinesWithoutInterrupt() & 0xFF;
 
             for (int bit = 0; active != 0; bit++, active >>= 1)
             {
@@ -1436,7 +1508,8 @@ namespace RetroCore.Chips.Motorola.MFP.MC68901
             if (LogOn) Logger.Log($"gpio_input({bit}, {state}): current={current_state} gpio_input_before=0x{regs.gpio_input:X2}", Logger.LogLevel.Device);
             if (state != current_state)
             {
-                if (state == aer_stat)
+                // I4 and I3 have no interrupt of their own while timer A or B measures a pulse (see LinesWithoutInterrupt).
+                if (state == aer_stat && (LinesWithoutInterrupt() & (1 << bit)) == 0)
                 {
                     if (LogOn) Logger.Log($"Edge Transition Detected on GPIO{bit}", Logger.LogLevel.Device);
 

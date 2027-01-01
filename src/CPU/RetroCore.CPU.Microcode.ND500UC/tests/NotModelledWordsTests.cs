@@ -24,13 +24,13 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
         }
 
         /// <summary>
-        /// The decimal arithmetic is not built. A word that starts it may run, for an empty field nothing takes a result. The word that takes
-        /// the result has to stop, and not go on with what another function left there.
+        /// A word that only brings something to the decimal unit leaves no result. A word that takes one after it has to stop, and not go on with
+        /// what another function left there.
         /// </summary>
         /// <param name="take">007426B takes it on the B bus, 001104B with XRES.</param>
         [TestCase(0x0F16)]
         [TestCase(0x0244)]
-        public void ResultOfTheMissingDecimalUnit_Stops(int take)
+        public void ResultOfTheDecimalUnitThatIsNotThere_Stops(int take)
         {
             Assert.Throws<WordDone>(() => OracleRunner.RunMicroOnly([0x54, 0x42], new OracleState { B = 0x2000 }, null, null, out _, microPerTick: cpu =>
             {
@@ -46,9 +46,6 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
         // The words that stop, in octal, by the hardware they need.
         private static readonly string[] Expected =
         [
-            // The status of the decimal arithmetic (ST,SAVB).
-            "7212 7242 7251 7261 7437",
-
             // The least half of a result that was one word (B,XRESL). Here nothing has started a function before them.
             "557 562 1107 2773",
 

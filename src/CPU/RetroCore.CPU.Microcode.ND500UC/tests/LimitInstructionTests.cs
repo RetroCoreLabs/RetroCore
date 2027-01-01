@@ -10,7 +10,7 @@ using NUnit.Framework;
 namespace RetroCore.CPU.Microcode.ND500UC.Tests
 {
     /// <summary>
-    /// LIND, load index, and CIND, calculate index, on the new fetch unit. Expected values follow from ND-05.009.4, 15.8 and 15.9.
+    /// LIND, load index, and CIND, calculate index,. Expected values follow from ND-05.009.4, 15.8 and 15.9.
     /// </summary>
     [TestFixture]
     public sealed class LimitInstructionTests
@@ -74,7 +74,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
                     status = cpu.Regs.S1;
                     taken = cpu.Prefetch.Board.OperandInstructionsTaken;
                 });
-            Assert.That(taken, Is.EqualTo(1), "instructions with an operand on the new unit");
+            Assert.That(taken, Is.EqualTo(1), "instructions with an operand on the prefetch board");
             Assert.That((after.X[register], (status & K) != 0, (status & IllegalIndex) != 0), Is.EqualTo(((uint)expected, outside, outside)));
         }
     }

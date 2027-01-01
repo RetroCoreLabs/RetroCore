@@ -57,11 +57,13 @@ namespace RetroCore.CPU.PIC16C5x.Tests
             }
 
             [Test]
-            public void PortA_ReadWrite_FullByteOnGi()
+            public void PortA_Read_GivesFourPinsOnPic1654S()
             {
                 cpu.OnPortRead = port => 0xFF;
                 Poke(0x05, 0xC3); // PORTA latch
-                Assert.That(Peek(0x05), Is.EqualTo((byte)0xC3)); // GI PORTA is not 4-bit masked
+                // "The four MSB's are always read as logic 0's" (Microchip DS33013A, "PIC1654S", 1990, page 4-37;
+                // also page 4-38).
+                Assert.That(Peek(0x05), Is.EqualTo((byte)0x03));
             }
         }
 

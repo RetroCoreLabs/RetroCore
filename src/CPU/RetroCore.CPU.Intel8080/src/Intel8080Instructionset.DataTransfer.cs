@@ -891,11 +891,13 @@ namespace RetroCore.CPU.Intel8080
 
         /// <summary>
         /// ED
+        /// LHLX, 8085 only: load L from where DE points and H from the address after it.
         /// </summary>
         void LHLX()
         {
-            // Undocumented CALL
-            CALL();
+            int addr = _regs.D << 8 | _regs.E;
+            _regs.L = _bus.ReadMemory((uint)addr);
+            _regs.H = _bus.ReadMemory((uint)((addr + 1) & 0xFFFF));
         }
 
 
@@ -943,12 +945,13 @@ namespace RetroCore.CPU.Intel8080
 
         /// <summary>
         /// D9
-        /// SHLX
+        /// SHLX, 8085 only: store L where DE points and H at the address after it.
         /// </summary>
         void SHLX()
         {
-            // Undocumented RET
-            RET();
+            int addr = _regs.D << 8 | _regs.E;
+            _bus.WriteMemory((uint)addr, _regs.L);
+            _bus.WriteMemory((uint)((addr + 1) & 0xFFFF), _regs.H);
         }
         #endregion Load/Store
     }

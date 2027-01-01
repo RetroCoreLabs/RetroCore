@@ -5,6 +5,7 @@
 // RetroCore -- Emulating yesterday's technology with today's code
 //
 
+using RetroCore.CPU.Microcode.ND500UC.PrefetchBoard;
 using static RetroCore.CPU.Microcode.ND500UC.BusSelect;
 
 namespace RetroCore.CPU.Microcode.ND500UC
@@ -17,13 +18,16 @@ namespace RetroCore.CPU.Microcode.ND500UC
     internal sealed class ExternalArithmetic
     {
         private readonly Registers _regs;
-        private readonly Prefetch500 _prefetch;
+        private readonly PrefetchControl _prefetch;
 
-        internal ExternalArithmetic(Registers registers, Prefetch500 prefetch)
+        internal ExternalArithmetic(Registers registers, PrefetchControl prefetch)
         {
             _regs = registers;
             _prefetch = prefetch;
         }
+
+        // EXUNIT 2.
+        private const int DecimalUnitCode = 2;
 
         /// <summary>
         /// Set while the CURRENT word's XRES delivers a DOUBLE (64-bit) pair
@@ -65,7 +69,9 @@ namespace RetroCore.CPU.Microcode.ND500UC
         /// <param name="b">The B bus.</param>
         /// <param name="typ">The data type of the word (0 W, 1 F, 2 H, 3 BY).</param>
         /// <param name="address">The control store address, for messages.</param>
-        /// <returns><c>false</c> when the word starts a function that is not modelled.</returns>
+        /// <returns>
+        /// <c>false</c> when the function gives no result: one that is not modelled, or a word that only brings something to the decimal unit.
+        /// </returns>
         internal bool Step(ref readonly Microword w, uint a, uint b, int typ, int address)
         {
             bool known = true;
@@ -75,7 +81,17 @@ namespace RetroCore.CPU.Microcode.ND500UC
             if (w.ExAct != 0 && w.CAlu == 0)
             {
                 _regs.ExternalUnitOps++;
-                known = ExecuteExternalOp(in w, a, b, typ, address);
+                if (w.ExUnit == DecimalUnitCode)
+                {
+                    known = _regs.Decimal.Execute(w.ExFunc, b, out uint word);
+                    _regs.Fpu.Result = word;
+                    _regs.Fpu.ResultLeastValid = false;
+                }
+                else
+                {
+                    known = ExecuteExternalOp(in w, a, b, typ, address);
+                }
+
                 _lastResultIsPair = known && PairDelivery;
 
                 // Without XRES the result stays in the unit and the destination gets the ALU, in both halves of a pair: 005522B clears AD#36 while its
@@ -100,6 +116,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
             PairDelivery = false;
             SingleFloat = false;
             _lastResultIsPair = false;
+            _regs.Decimal.Reset();
         }
 
         /// <summary>
@@ -205,7 +222,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
                         //  - the 2-operand `Dn +` entry (000052B, opcode
                         //    0x5C-0x5F, e.g. CPU-STAT's `d4 + $1.0` at
                         //    0800411B) ORAs the destination register PAIR as
-                        //    the A side -> _prefetch.ReadRegisterAPair, the same
+                        //    the A side -> PrefetchConnection.ReadAPair, the same
                         //    64-bit register-pair delivery D COMP (EX,DIFF ORA)
                         //    already uses. B is the operand pair: MOST = the
                         //    delivered word, LEAST = the XBL latch the fetch
@@ -217,7 +234,8 @@ namespace RetroCore.CPU.Microcode.ND500UC
                         uint sam, sal;
                         if (w.OrA != 0)
                         {
-                            _prefetch.ReadRegisterAPair(address, out sam, out sal);
+                            _prefetch.RequireOperands(address);
+                            _prefetch.Board.ReadAPair(out sam, out sal);
                         }
                         else if (!TryReadDoublePairA(in w, out sam, out sal))
                         {
@@ -281,7 +299,8 @@ namespace RetroCore.CPU.Microcode.ND500UC
                         uint dam, dal;
                         if (w.OrA != 0)
                         {
-                            _prefetch.ReadRegisterAPair(address, out dam, out dal);
+                            _prefetch.RequireOperands(address);
+                            _prefetch.Board.ReadAPair(out dam, out dal);
                         }
                         else if (!TryReadDoublePairA(in w, out dam, out dal))
                         {
@@ -334,7 +353,8 @@ namespace RetroCore.CPU.Microcode.ND500UC
                         uint am, al;
                         if (w.OrA != 0)
                         {
-                            _prefetch.ReadRegisterAPair(address, out am, out al);
+                            _prefetch.RequireOperands(address);
+                            _prefetch.Board.ReadAPair(out am, out al);
                         }
                         else if (!TryReadDoublePairA(in w, out am, out al))
                         {
@@ -385,12 +405,13 @@ namespace RetroCore.CPU.Microcode.ND500UC
                         // two A-side shapes as the SUM/DIFF arms: an explicit
                         // A select (3-op staging) or the 2-operand `Dn *`
                         // entry's ORA'd destination register pair
-                        // (_prefetch.ReadRegisterAPair) - see the SUM arm's
+                        // (PrefetchConnection.ReadAPair) - see the SUM arm's
                         // B1 note.
                         uint mam, mal;
                         if (w.OrA != 0)
                         {
-                            _prefetch.ReadRegisterAPair(address, out mam, out mal);
+                            _prefetch.RequireOperands(address);
+                            _prefetch.Board.ReadAPair(out mam, out mal);
                         }
                         else if (!TryReadDoublePairA(in w, out mam, out mal))
                         {
@@ -435,7 +456,8 @@ namespace RetroCore.CPU.Microcode.ND500UC
                         uint pam, pal;
                         if (w.OrA != 0)
                         {
-                            _prefetch.ReadRegisterAPair(address, out pam, out pal);
+                            _prefetch.RequireOperands(address);
+                            _prefetch.Board.ReadAPair(out pam, out pal);
                         }
                         else if (!TryReadDoublePairA(in w, out pam, out pal))
                         {

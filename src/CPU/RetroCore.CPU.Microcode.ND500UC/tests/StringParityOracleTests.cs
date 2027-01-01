@@ -33,7 +33,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
 
         /// <summary>The instruction bytes: opcode, an absolute string descriptor
         /// operand, and the mode as a SHORT CONSTANT operand (address codes
-        /// 0x00-0x3F are the constant itself, sign-extended - Prefetch500's
+        /// 0x00-0x3F are the constant itself, sign-extended - the first fetch code's
         /// operand decode; modes 0-3 fit).</summary>
         private static byte[] CodeConst(byte opcode, byte mode)
         {

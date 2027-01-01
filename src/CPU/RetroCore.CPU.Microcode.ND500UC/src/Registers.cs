@@ -5,6 +5,8 @@
 // RetroCore -- Emulating yesterday's technology with today's code
 //
 
+using RetroCore.CPU.Microcode.ND500UC.PrefetchBoard;
+
 namespace RetroCore.CPU.Microcode.ND500UC
 {
     /// <summary>
@@ -149,7 +151,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
         /// Effective address register EA1 (address-arithmetic latch; AA,EA1 source).
         /// Guide ch.12: the address arithmetic output is latched here every activation
         /// unless EA1INH is set. The PREFETCH also leaves a memory operand's effective
-        /// address here (INFERRED - see Prefetch500: entry 000154's `PASSAA AA,EA1`
+        /// address here (INFERRED: entry 000154's `PASSAA AA,EA1`
         /// recomputing the ORMEM write address only works if EA1 held the operand EA).
         /// </summary>
         public uint Ea1;
@@ -525,7 +527,12 @@ namespace RetroCore.CPU.Microcode.ND500UC
         /// handshake) are evaluated live through this reference. Wired by the
         /// <see cref="CpuND500UC"/> constructor.
         /// </summary>
-        public Prefetch500? Prefetch;
+        public PrefetchControl? Prefetch;
+
+        /// <summary>
+        /// For tests: called with a text for each register that a microword writes with D,AM#, D,AL#, D,AD# or D,R#. Null in normal use.
+        /// </summary>
+        public static System.Action<string>? RegisterWriteTrace;
 
         /// <summary>
         /// The external ARITH unit (milestone 7): float add/sub/mul/divide
@@ -533,6 +540,11 @@ namespace RetroCore.CPU.Microcode.ND500UC
         /// the COND,MDZ/MFO/MFU/MFUFO conditions read. See <see cref="ExtArith"/>.
         /// </summary>
         public readonly ExtArith Fpu = new ExtArith();
+
+        /// <summary>
+        /// The decimal arithmetic.
+        /// </summary>
+        public readonly DecimalUnit Decimal = new DecimalUnit();
 
         /// <summary>
         /// The trap information register (A,XD,TRAPINF = 706B; 22G, 5109 sheet 6). It is clocked when a word is loaded, and not while a trap is

@@ -217,7 +217,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
             Assert.That(mem.Read(AltLoadPhys, 4), Is.EqualTo(expected));
             Assert.That(cpu.Regs.Dmm.TsbMisses, Is.EqualTo(1), "one miss");
             Assert.That(cpu.ExecCount[0x1442], Is.GreaterThan(0), "012102B: the ALT arm");
-            Assert.That(cpu.Prefetch.Board.OperandInstructionsTaken, Is.EqualTo(2), "started again on the new unit");
+            Assert.That(cpu.Prefetch.Board.OperandInstructionsTaken, Is.EqualTo(2), "started again on the prefetch board");
             Assert.That(nd3022.Nd100Memory[MsgBase + 14], Is.EqualTo((ushort)0x21), "TRAPN 41B, the end of the program");
         }
 
@@ -306,7 +306,6 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
             cpu.Regs.B = 0;
             cpu.Regs.P = 0x200;
             cpu.Regs.Dp = 0x200;
-            cpu.Prefetch.Memory = mem;      // PRF,START normally copies this from CpuND500UC.Memory
             cpu.Prefetch.Start(0);          // csAddress is diagnostic; the fetch address is DP
             cpu.Prefetch.EndOfOperation(0); // the PRF,EOP in the next word takes the instruction
 
@@ -348,7 +347,6 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
             }
             cpu.Regs.P = 0x200;
             cpu.Regs.Dp = 0x200;
-            cpu.Prefetch.Memory = mem;      // PRF,START normally copies this from CpuND500UC.Memory
             cpu.Prefetch.Start(0);          // csAddress is diagnostic; the fetch address is DP
             cpu.Prefetch.EndOfOperation(0); // the PRF,EOP in the next word takes the instruction
             cpu.Prefetch.Board.Present(out _);
@@ -481,11 +479,10 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
             }
             cpu.Regs.P = 0x200;
             cpu.Regs.Dp = 0x200;
-            cpu.Prefetch.Memory = mem;      // PRF,START normally copies this from CpuND500UC.Memory
             cpu.Prefetch.Start(0);          // csAddress is diagnostic; the fetch address is DP
             cpu.Prefetch.EndOfOperation(0); // the PRF,EOP in the next word takes the instruction
             cpu.Prefetch.Board.Present(out _);      // the same PRF,EOP does this
-            return cpu.Prefetch.ReadOperandB(0);
+            return cpu.Prefetch.Board.ReadB();
         }
     }
 }
