@@ -1515,6 +1515,11 @@ Arguments:
 
  - `part` (optional) — The part of the program, or some of its name.
 
+```
+licences          the parts of the program that hold work of others
+licences scsi     the notices of the first part with 'scsi' in its name
+```
+
 ## log
 
 ### `log.dest`
