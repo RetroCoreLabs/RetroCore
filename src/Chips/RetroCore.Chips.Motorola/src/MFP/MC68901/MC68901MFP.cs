@@ -184,6 +184,12 @@ namespace RetroCore.Chips.Motorola.MFP.MC68901
         private const byte SPURIOUS_VECTOR = 0x18;
 
         /// <summary>
+        /// The bits of the vector register that exist: V7-V4 (bits 7 to 4) and S (bit 3). Bits 2 to 0 are unused and
+        /// "are read as zero" (MC68901 data sheet, Motorola, January 1984, Figure 3-2, page 3-2).
+        /// </summary>
+        private const byte VR_WRITABLE_BITS = 0xF8;
+
+        /// <summary>
         /// Update IEO output based on IEI and ISR state
         /// </summary>
         private void UpdateIEO()
@@ -272,7 +278,11 @@ namespace RetroCore.Chips.Motorola.MFP.MC68901
         public override void Reset()
         {
             _wake?.Invoke();
-            regs.Clear();
+            // The RESET pin (MC68901 data sheet, Motorola, January 1984, section 2.2.3, page 2-8): "all internal MFP
+            // registers are cleared except for the timer data registers (TADR, TBDR, TCDR, and TDDR), the USART data
+            // register (UDR), the transmitter status register (TSR) and the interrupt vector register. All timers are
+            // stopped and the USART receiver and transmitter are disabled." The data sheet has no reset by a program.
+            regs.Reset();
             _lastIrqState = false;
             if (OnSerialOutput != null)
                 OnSerialOutput(true); // Set serial output line in MARK state
@@ -578,7 +588,10 @@ namespace RetroCore.Chips.Motorola.MFP.MC68901
 
                 case MFPRegister.VR:
                     byte oldVr = regs.vr;
-                    regs.vr = value;  // Store full byte (bits 0-2 are unused but read back)
+                    // Bits 0 to 2 do not exist: "Unused bits are read as zero" (MC68901 data sheet, Motorola,
+                    // January 1984, Figure 3-2, page 3-2). Only V7-V4 and S are kept.
+                    value &= VR_WRITABLE_BITS;
+                    regs.vr = value;
 
                     if ((value & 0x08) != 0)
                     {
