@@ -41,7 +41,7 @@ namespace RetroCore.Chips.Motorola.MFP.MC68901
         /// <summary>
         /// Tells which output lines of the port are high, each time the program changes that.
         /// </summary>
-        public event MfpPortOutputHandler? OnGPIO;
+        public event MfpPortOutputHandler? OnPortOutput;
 
         /// <summary>
         /// Asks the board for the levels of the input lines each time the program reads the port's data register.
@@ -53,58 +53,31 @@ namespace RetroCore.Chips.Motorola.MFP.MC68901
         public event MfpPortReadHandler? OnGpipRead;
 
         /// <summary>
-        /// The level from outside on port line I5. Setting it is <see cref="gpio_input"/> for line 5.
-        /// </summary>
-        public bool GPIO_5
-        {
-            get => (_pins & (1 << 5)) != 0;
-            set => gpio_input(5, value);
-        }
-
-        /// <summary>
-        /// The level from outside on port line I6. Setting it is <see cref="gpio_input"/> for line 6.
-        /// </summary>
-        public bool GPIO_6
-        {
-            get => (_pins & (1 << 6)) != 0;
-            set => gpio_input(6, value);
-        }
-
-        /// <summary>
-        /// The level from outside on port line I7. Setting it is <see cref="gpio_input"/> for line 7.
-        /// </summary>
-        public bool GPIO_7
-        {
-            get => (_pins & (1 << 7)) != 0;
-            set => gpio_input(7, value);
-        }
-
-        /// <summary>
         /// The board drives a port line to a level.
         /// </summary>
         /// <remarks>
         /// Section 2.1.5, page 2-3: "As an input, each line can generate an interrupt on the user selected
         /// transition of the input signal." A call with the level the line already has is no transition.
         /// </remarks>
-        /// <param name="bit">
-        /// The line, 0 to 7.
+        /// <param name="line">
+        /// The line, 0 to 7 for pins I0 to I7.
         /// </param>
-        /// <param name="state">
+        /// <param name="level">
         /// True for high, false for low.
         /// </param>
         /// <exception cref="ArgumentOutOfRangeException">
-        /// Thrown when <paramref name="bit"/> is not 0 to 7.
+        /// Thrown when <paramref name="line"/> is not 0 to 7.
         /// </exception>
-        public void gpio_input(int bit, bool state)
+        public void SetPortLineInput(int line, bool level)
         {
-            if ((uint)bit > 7) throw new ArgumentOutOfRangeException(nameof(bit));
-            int mask = 1 << bit;
+            if ((uint)line > 7) throw new ArgumentOutOfRangeException(nameof(line));
+            int mask = 1 << line;
             bool current = (_pins & mask) != 0;
-            if (LogOn) Logger.Log($"gpio_input({bit}, {state}): current={current} gpio_input_before=0x{_pins:X2}", Logger.LogLevel.Device);
-            if (current == state) return;
+            if (LogOn) Logger.Log($"MFP line I{line} driven {(level ? "high" : "low")} from outside; it was {(current ? "high" : "low")}, pins=0x{_pins:X2}", Logger.LogLevel.Device);
+            if (current == level) return;
 
             _pins ^= (byte)mask;
-            if (LogOn) Logger.Log($"gpio_input({bit}, {state}): gpio_input_after=0x{_pins:X2}", Logger.LogLevel.Device);
+            if (LogOn) Logger.Log($"MFP line I{line} changed: pins=0x{_pins:X2}", Logger.LogLevel.Device);
             LookAtInputs();
         }
 
@@ -158,7 +131,7 @@ namespace RetroCore.Chips.Motorola.MFP.MC68901
             byte value = (byte)((_portData & _direction) | (_pins & ~_direction));
             if (!look && LogOn)
             {
-                Logger.Log($"GPDR READ: gpip=0x{_portData:X2} ddr=0x{_direction:X2} gpio_input=0x{_pins:X2} => 0x{value:X2}", Logger.LogLevel.Device);
+                Logger.Log($"MFP port read: data register=0x{_portData:X2} DDR=0x{_direction:X2} pins=0x{_pins:X2} gives 0x{value:X2}", Logger.LogLevel.Device);
             }
 
             return value;
@@ -196,7 +169,7 @@ namespace RetroCore.Chips.Motorola.MFP.MC68901
             if (drivenHigh == _toldDrivenHigh && _direction == _toldDirection) return;
             _toldDrivenHigh = drivenHigh;
             _toldDirection = _direction;
-            OnGPIO?.Invoke(drivenHigh);
+            OnPortOutput?.Invoke(drivenHigh);
         }
 
         // Works out what the transition detectors see after any change of a line, of a timer input, of the edge,

@@ -27,7 +27,6 @@ using RetroCore.Machines.ZXSpectrum.Joystick;
 using RetroCore.Machines.ZXSpectrum.Keyboard;
 using RetroCore.Machines.ZXSpectrum.Memory;
 using RetroCore.Machines.ZXSpectrum.Rom;
-using RetroCore.Machines.ZXSpectrum.Tape;
 using RetroCore.SystemBus;
 
 namespace RetroCore.Machines.ZXSpectrum
@@ -69,8 +68,8 @@ namespace RetroCore.Machines.ZXSpectrum
         XFactor = 3,
         YFactor = 3,
         Tags = new[] { "micro", "z80", "home-computer", "british", "sinclair", "1982" })]
-    [MediaDirectory(MachineMediaType.Tapes, "Tapes", "Cassette tape files (.tap)")]
-    [MediaDirectory(MachineMediaType.Programs, "Programs", "Snapshot files (.z80, .sna)")]
+    [MediaDirectory(MachineMediaType.Tapes, "Tapes", "Cassette tape files (.tap, .tzx, .pzx, .csw)")]
+    [MediaDirectory(MachineMediaType.Programs, "Programs", "Saved games (.sna, .z80, .szx)")]
     [MediaDirectory(MachineMediaType.SaveStates, "SaveStates", "Save state files")]
     [MediaDirectory(MachineMediaType.Screenshots, "Screenshots", "Screenshot files")]
     [MediaDirectory(MachineMediaType.Firmware, "ROMs", "ZX Spectrum ROM images (48.rom; 128-0.rom editor + 128-1.rom 48-BASIC for the 128)")]
@@ -109,7 +108,7 @@ namespace RetroCore.Machines.ZXSpectrum
     // machines via Activator.CreateInstance, so every catalogue card needs its own
     // concrete type. This base class is itself the 48K catalogue entry.
     [MachineHelp("Spectrum")]
-    public class ZXSpectrumMachine : MachineBase,
+    public partial class ZXSpectrumMachine : MachineBase,
         IGraphicsMachine, IAudioMachine, IInputMachine, IMatrixKeyboardMachine, IVirtualKeyboardMachine, IConfigurableMachine, IProgramLoadable,
         IScreenTextMachine
     {
@@ -159,23 +158,9 @@ namespace RetroCore.Machines.ZXSpectrum
         private readonly Spectrum128PagingPort? _paging;
         private readonly PagedRamWindow? _pagedC000;
         private readonly byte[][]? _banks;
-        // Couples the current TapePlayer to the ULA's EAR pin, one T-state at a time.
-        // Recreated whenever a new TapePlayer is (the player is created lazily on tape
-        // load, so it cannot be registered with the scheduler in the constructor).
-        private TapeEarPump? _tapeEarPump;
-
         // (The former _ayCycleAccumulator lived here — a manual divide-by-2 stepping the AY
         // from inside Run. The DeviceScheduler now does it by registering the AY at
         // ClockHz / 2, so the accumulator has no remaining reader.)
-
-        // Cassette: pulse-level tape player feeding the ULA EAR pin. Null until a
-        // tape is mounted (.tap). See Tape/TapePlayer.cs.
-        private TapePlayer? _tape;
-
-        // The cassette modelled as a byte-stream CHARACTER device (not a block device):
-        // a host transport (file / TCP) can stream raw .tap bytes into it, and the
-        // Run-loop pump drains them into the streaming tape codec. See PumpTapeDevice.
-        private readonly MachineConsole _tapeDevice;
 
         /// <summary>
         /// The storage slot id of the cassette, as the Storage window and the <c>media.*</c>
@@ -287,29 +272,8 @@ namespace RetroCore.Machines.ZXSpectrum
             _sinclairPort2 = new ControllerPort(Sinclair2Port, 1, OnSecondJoystickChanged);
             _cursorPort = new ControllerPort(CursorPort, 0, OnFirstJoystickChanged);
 
-            // ── Cassette as a byte-stream CHARACTER device (NOT a block device). A host
-            //    transport (file / TCP) streams raw .tap bytes into it; the Run-loop pump
-            //    (PumpTapeDevice) drains them into the streaming tape codec, which decodes
-            //    them to EAR pulses. A 64K ring is plenty — the codec accumulates internally,
-            //    so the device is just the conduit. ──
-            _tapeDevice = new MachineConsole("tape", ConsoleKind.Unknown, bufferSize: 64 * 1024);
-            CharacterDevices.RegisterDevice(_tapeDevice);
-
-            // ── Cassette slot in the shared storage registry, so the Storage window (and anything
-            //    else holding this machine as MachineBase) can insert and eject a tape the same
-            //    way as on every other machine. Insert runs the same InsertTape a dropped .tap
-            //    runs; only .tap is read (TapImage.Parse), so only .tap is offered. ──
-            Storage.RegisterSlot(
-                new StorageSlotDescriptor(TapeSlotId, MachineMediaType.Tapes, 1, "Cassette tape", new[] { ".tap" }),
-                mountHandler: (_, image, _, _) =>
-                {
-                    using System.IO.MemoryStream copy = new System.IO.MemoryStream();
-                    image.CopyTo(copy);
-                    return InsertTape(copy.ToArray(), autoPlay: true);
-                },
-                mountFileHandler: (_, path, _) => MountTape(path),
-                unmountHandler: _ => EjectTape(),
-                isMountedHandler: _ => _tape != null);
+            // The cassette: its byte stream, its storage slot and the recorder for SAVE (ZXSpectrumMachine.Files.cs).
+            SetUpTapeAndFiles();
 
             // Hand every clocked chip to the DeviceScheduler. Must precede Reset().
             RegisterScheduledDevices();
@@ -415,9 +379,9 @@ namespace RetroCore.Machines.ZXSpectrum
         /// ORDER MATTERS HERE and is the reason the tape is not registered in this method.
         /// The scheduler fires due devices in registration order, and the old loop ran
         /// ULA, then beeper, then the tape's EAR update — so the EAR level a tape pulse
-        /// produces is not seen by the ULA until the FOLLOWING T-state. The TapePlayer is
-        /// created lazily when a .tap is loaded, so its pump registers later and therefore
-        /// lands after these two, preserving that one-tick lag. Get this backwards and the
+        /// produces is not seen by the ULA until the FOLLOWING T-state. The part that carries
+        /// the tape level to the EAR input is registered when the first tape goes in
+        /// (ConnectTapeFeed), so it lands after these two, preserving that one-tick lag. Get this backwards and the
         /// ROM loader — which times pulse EDGES in a tight loop — mis-detects pilot/sync.
         /// </remarks>
         private void RegisterScheduledDevices()
@@ -432,30 +396,6 @@ namespace RetroCore.Machines.ZXSpectrum
             {
                 RegisterDeviceByFrequency(_ay, _config.ClockHz / 2.0, "AY-3-8912");
             }
-        }
-
-        /// <summary>
-        /// Point the tape-to-EAR pump at the current <see cref="TapePlayer"/>, replacing any
-        /// previous one. Call immediately after assigning <c>_tape</c>.
-        /// </summary>
-        /// <remarks>
-        /// The player is created on demand (a .tap being inserted, or a transport starting to
-        /// stream bytes), so it cannot be registered in the constructor like the fixed chips.
-        /// The old pump is unregistered first, otherwise every tape load would leave another
-        /// dead device in the scheduler's list, each still being clocked.
-        /// </remarks>
-        private void AttachTapeToScheduler()
-        {
-            if (_tapeEarPump != null)
-            {
-                DeviceScheduler?.UnregisterDevice(_tapeEarPump);
-                _tapeEarPump = null;
-            }
-
-            if (_tape == null) return;
-
-            _tapeEarPump = new TapeEarPump(_tape, _ula);
-            RegisterDeviceByFrequency(_tapeEarPump, _config.ClockHz, "TapeEarPump");
         }
 
         // Apply a 128K $7FFD paging write: select the $C000 RAM bank, point the
@@ -770,7 +710,8 @@ namespace RetroCore.Machines.ZXSpectrum
         /// Apply command-line arguments. Recognised:
         ///  - <c>--joystick=kempston|sinclair|cursor</c> — the joystick interface plugged in
         ///    (default Kempston, or the built-in Interface 2 sockets on a +2/+3).
-        ///  - <c>--load=PATH</c> — load a snapshot / memory dump (.sna / .z80).
+        ///  - <c>--load=PATH</c> — open a saved game (.sna, .z80, .szx) or put a tape in (.tap, .tzx, .pzx, .csw).
+        ///    A file that cannot be used is left out, and the log says why.
         /// </summary>
         public void ConfigureFromArgs(string[] args)
         {
@@ -784,178 +725,9 @@ namespace RetroCore.Machines.ZXSpectrum
                 }
                 else if (a.StartsWith("--load=", StringComparison.Ordinal))
                 {
-                    TryLoadFile(a.Substring("--load=".Length));
+                    OpenFile(a.Substring("--load=".Length), out _);
                 }
             }
-        }
-
-        /// <summary>
-        /// Load a ZX Spectrum snapshot / memory dump (.sna or .z80). The parsing
-        /// and apply logic lives in the reusable <see cref="Snapshot.ZXSnapshotLoader"/>;
-        /// this is only the file-drop dispatcher (SDL3 drop / CLI <c>machine.load</c> path).
-        /// </summary>
-        /// <param name="path">Absolute path to the snapshot file.</param>
-        /// <returns>True when the file was a recognised snapshot and was applied.</returns>
-        public override bool TryLoadFile(string path)
-        {
-            if (string.IsNullOrEmpty(path) || !System.IO.File.Exists(path)) return false;
-            byte[] data = System.IO.File.ReadAllBytes(path);
-            if (IsTape(path)) return InsertTape(data, autoPlay: true);
-            return ApplySnapshot(SafeParse(path, data));
-        }
-
-        /// <summary>
-        /// Insert a cassette image (.tap) and start it playing. The guest still has
-        /// to issue <c>LOAD ""</c> (or pick Tape Loader on the 128 menu); the long
-        /// pilot tone gives it time to catch the start.
-        /// </summary>
-        /// <param name="path">Absolute path to the <c>.tap</c> file.</param>
-        /// <returns>True when the file parsed into at least one tape block.</returns>
-        public bool MountTape(string path)
-        {
-            if (string.IsNullOrEmpty(path) || !System.IO.File.Exists(path)) return false;
-            return InsertTape(System.IO.File.ReadAllBytes(path), autoPlay: true);
-        }
-
-        /// <summary>
-        /// Insert a cassette image from raw <c>.tap</c> bytes.
-        /// </summary>
-        /// <param name="data">Raw <c>.tap</c> file contents.</param>
-        /// <param name="autoPlay">When true the tape starts playing immediately.</param>
-        /// <returns>True when the data parsed into at least one tape block.</returns>
-        public bool InsertTape(byte[] data, bool autoPlay)
-        {
-            if (data == null || data.Length == 0) return false;
-            // Validate the image parses into at least one standard block (keeps the bool
-            // contract callers/tests rely on) before committing it to the codec.
-            byte[][] blocks = TapImage.Parse(data);
-            if (blocks.Length == 0) return false;
-
-            // Feed the raw .tap bytes to the streaming codec. The codec reads the BYTES and
-            // decodes them to EAR pulses — the decoding lives OUTSIDE the character device.
-            // (In-memory bytes are fed directly; a host transport instead streams them through
-            // _tapeDevice + PumpTapeDevice. Both reach the same codec.)
-            _tape = new TapePlayer();
-            _tape.Feed(data);
-            _tape.MarkSourceComplete();
-            if (autoPlay) _tape.Play();
-            AttachTapeToScheduler();   // the new player must replace the old one's pump
-            return true;
-        }
-
-        // Drain any raw .tap bytes a host transport (file / TCP) has streamed into the
-        // cassette character device into the tape codec — on the CPU thread, so the codec
-        // is never touched concurrently. A transport feeding the device spins up a streaming
-        // codec on demand; InsertTape's in-memory path leaves the device empty, so this is a
-        // cheap no-op then (one volatile read per instruction).
-        private void PumpTapeDevice()
-        {
-            if (_tapeDevice.PendingInputCount == 0) return;
-            if (_tape == null || !_tape.IsPlaying)
-            {
-                // A transport just started feeding the cassette — start a streaming codec.
-                _tape = new TapePlayer();
-                _tape.Play();
-                AttachTapeToScheduler();   // the new player must replace the old one's pump
-            }
-            Span<byte> buf = stackalloc byte[256];
-            int n;
-            do
-            {
-                n = 0;
-                while (n < buf.Length && _tapeDevice.TryDequeueInput(out byte b)) buf[n++] = b;
-                if (n > 0) _tape!.Feed(buf.Slice(0, n));
-            }
-            while (n == buf.Length);
-        }
-
-        /// <summary>
-        /// Take the tape out: the player and its EAR pump are dropped, so the EAR input goes quiet.
-        /// </summary>
-        /// <returns>True when a tape was in the machine.</returns>
-        public bool EjectTape()
-        {
-            if (_tape == null) return false;
-            _tape.Stop();
-            _tape = null;
-            AttachTapeToScheduler();   // unregisters the old pump; with no player none is added
-            return true;
-        }
-
-        /// <summary>Rewind the mounted tape to the start and play it (re-load).</summary>
-        public void RewindTape() { _tape?.Rewind(); _tape?.Play(); }
-
-        /// <summary>The mounted tape player, or null when no tape is inserted.</summary>
-        public TapePlayer? Tape => _tape;
-
-        private static bool IsTape(string path)
-            => path.EndsWith(".tap", StringComparison.OrdinalIgnoreCase);
-
-        // ── IProgramLoadable — the Avalonia drag-drop path. The DropClassifier matches a
-        //    dropped file against ProgramFileExtensions and the DropRouter calls
-        //    LoadProgramFile. A Spectrum SNAPSHOT (.sna/.z80) is a whole-RAM image loaded
-        //    straight into memory. A CASSETTE (.tap) is not a program, but it is routed here
-        //    too: LoadProgramFile has the file path, so IsTape(path) sends .tap to InsertTape
-        //    (the cassette character device + streaming codec) while snapshots go to
-        //    ApplySnapshot. The bytes-only LoadProgram entry can't tell them apart, so it
-        //    assumes a snapshot. ──
-
-        /// <inheritdoc/>
-        string[] IProgramLoadable.ProgramFileExtensions => new[] { ".sna", ".z80", ".tap" };
-
-        /// <summary>
-        /// Load a snapshot from raw bytes (format sniffed by content: .sna by exact
-        /// length, otherwise .z80). <paramref name="autoRun"/> is ignored — a snapshot
-        /// always resumes at its own saved PC.
-        /// </summary>
-        bool IProgramLoadable.LoadProgram(byte[] data, bool autoRun)
-        {
-            if (data == null || data.Length == 0) return false;
-            // A .tap can't be sniffed reliably from bytes alone; the file-path entry
-            // points (LoadProgramFile / TryLoadFile) route tapes. Here assume snapshot.
-            return ApplySnapshot(SafeParse(null, data));
-        }
-
-        /// <summary>
-        /// Load a snapshot from a file, using the extension to pick the parser
-        /// (.sna / .z80). <paramref name="autoRun"/> is ignored — a snapshot resumes
-        /// at its own saved PC.
-        /// </summary>
-        bool IProgramLoadable.LoadProgramFile(string path, bool autoRun)
-        {
-            if (string.IsNullOrEmpty(path) || !System.IO.File.Exists(path)) return false;
-            byte[] data = System.IO.File.ReadAllBytes(path);
-            if (IsTape(path)) return InsertTape(data, autoPlay: true);
-            return ApplySnapshot(SafeParse(path, data));
-        }
-
-        // Parse a snapshot defensively — a malformed or unsupported image (e.g. a
-        // .z80 v2/3) must not throw out of the file-drop path, just decline the file.
-        // path == null sniffs the format by content (the LoadProgram(bytes) entry).
-        private static Snapshot.ZXSnapshotState? SafeParse(string? path, byte[] data)
-        {
-            try
-            {
-                if (path != null) return Snapshot.ZXSnapshotLoader.Parse(path, data);
-                return Snapshot.SnaSnapshot.IsSnaImage(data) ? Snapshot.SnaSnapshot.Parse(data)
-                    : Snapshot.Z80SnapshotFile.LooksLikeZ80(data) ? Snapshot.Z80SnapshotFile.Parse(data)
-                    : null;
-            }
-            catch (Exception ex) when (ex is NotSupportedException || ex is ArgumentException)
-            {
-                return null;
-            }
-        }
-
-        // Shared apply path for TryLoadFile + IProgramLoadable — restores the
-        // snapshot's RAM, registers, interrupt state and border onto the live machine.
-        private bool ApplySnapshot(Snapshot.ZXSnapshotState? state)
-        {
-            if (state == null) return false;
-            Z80Registers regs = _cpu.Registers as Z80Registers
-                ?? throw new InvalidOperationException("Z80 registers expected");
-            Snapshot.ZXSnapshotLoader.Apply(state, _bus, regs, _ula);
-            return true;
         }
 
         // ── Lifecycle ───────────────────────────────────────────────────────
@@ -992,10 +764,10 @@ namespace RetroCore.Machines.ZXSpectrum
         private void Step()
         {
             int cycles = _cpu.ExecuteOne();
-            PumpTapeDevice();   // feed the codec any .tap bytes a transport streamed in
+            DrainTapeStream();   // bytes of a tape that a host transport has sent
 
             // One scheduler tick is one T-state: the ULA and beeper step once per T-state, the AY once per
-            // two, and the tape EAR pump once per T-state after them.
+            // two, and the tape's feed to the EAR input once per T-state after them.
             //
             // Per-T-state resolution is REQUIRED for the tape, not a nicety: the ROM loader times pulse
             // EDGES in a tight loop, so a coarser per-instruction step makes pilot/sync detection unreliable.
@@ -1012,57 +784,6 @@ namespace RetroCore.Machines.ZXSpectrum
 
             [MethodImpl(MethodImplOptions.AggressiveInlining)]
             public void Execute() => _machine.Step();
-        }
-
-        // ── Nested types ────────────────────────────────────────────────────
-
-        /// <summary>
-        /// Steps the tape player one T-state and pushes the resulting level onto the ULA's
-        /// EAR pin — the one piece of cross-chip wiring the scheduler cannot express on its own.
-        /// </summary>
-        /// <remarks>
-        /// Two chips have to move together here: the tape produces an EAR level and the ULA
-        /// consumes it, and the ROM loader times pulse EDGES, so they must stay in step to the
-        /// T-state. Registering the player alone would advance it but never deliver the level.
-        ///
-        /// This is a scheduled device rather than a lambda in the Run loop so that the machine
-        /// keeps to one rule — the DeviceScheduler clocks everything — and it is a named nested
-        /// type rather than an <c>Action</c> because the project bans bare delegates for this.
-        /// </remarks>
-        private sealed class TapeEarPump : ISchedulableDevice
-        {
-            private readonly TapePlayer _player;
-            private readonly Ula _ula;
-
-            /// <summary>
-            /// Bind a player to the ULA it feeds.
-            /// </summary>
-            /// <param name="player">
-            /// The tape player producing EAR pulses.
-            /// </param>
-            /// <param name="ula">
-            /// The ULA whose EAR input receives them.
-            /// </param>
-            public TapeEarPump(TapePlayer player, Ula ula)
-            {
-                _player = player;
-                _ula = ula;
-            }
-
-            /// <summary>
-            /// Advance the tape one T-state and deliver its EAR level.
-            /// </summary>
-            /// <param name="tick">
-            /// Scheduler timing payload; unused — one tick is one T-state.
-            /// </param>
-            public void Clock(in SchedulerTick tick)
-            {
-                // Matches the old loop's `if (taping)` guard: a stopped tape is neither
-                // stepped nor allowed to hold the EAR pin at a stale level.
-                if (!_player.IsPlaying) return;
-                _player.Tick(1);
-                _ula.SetEarInput(_player.EarLevel);
-            }
         }
     }
 }

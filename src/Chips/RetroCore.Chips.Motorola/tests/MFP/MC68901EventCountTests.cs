@@ -276,12 +276,12 @@ namespace RetroCore.Chips.Motorola.Tests.MFP
             int pin = isTimerB ? 3 : 4;
             byte channelBit = isTimerB ? (byte)0x08 : (byte)0x40;
             Start(isTimerB, true, 20);
-            _mfp.gpio_input(pin, false);
+            _mfp.SetPortLineInput(pin, false);
             _mfp.WriteByte(Ierb, channelBit);
             _mfp.WriteByte(Imrb, channelBit);
             _mfp.WriteByte(Iprb, 0x00);
 
-            _mfp.gpio_input(pin, true);
+            _mfp.SetPortLineInput(pin, true);
 
             Assert.That(_mfp.ReadByte(Iprb), Is.EqualTo(channelBit), "the pin's pending bit");
             Assert.That(_mfp.ReadByte(Data(isTimerB)), Is.EqualTo((byte)20), "the count");

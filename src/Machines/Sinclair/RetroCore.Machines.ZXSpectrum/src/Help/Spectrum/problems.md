@@ -10,9 +10,54 @@ The screen names the file and the folder where it looked. Put the file there, th
 `128-0.rom` or `128-1.rom` is missing: the machine started as a 48K machine.
 <!--end-->
 
+## The tape does nothing
+
+The Spectrum was not told to load, or the tape was put in before that and has played past its start. Type `LOAD ""` and
+Enter (on the 128: Enter on "Tape Loader"), then wind the tape back: press "Disks" and the rewind key in the row under
+the tape, or type `zxspectrum.tape rewind` in the console.
+[Saved games and tapes](media.md) has the keys.
+
 ## "R Tape loading error"
 
-Take the tape out, put it in again and load it again.
+The Spectrum lost its place on the tape. Type `LOAD ""` and Enter again, then wind the tape back: the rewind key in the
+tape row of the window "Disks", or `zxspectrum.tape rewind` in the console. To load only the block that failed, drag the
+bar in the tape row back a little: the tape goes to the start of the block at that place.
+
+When it happens again at the same place:
+
+- The game may be for the other model: try a 128 tape on the ZX Spectrum 128 and a 48K tape on the ZX Spectrum (48K).
+- The file may be damaged: get another copy.
+
+## The game asks for the tape again and nothing comes
+
+The tape stopped, or it has run to its end. `zxspectrum.tape` says where it is; `zxspectrum.tape play` plays on. The bar
+in the tape row of the window "Disks" shows the same place; dragging it back from the end starts the tape again.
+
+## A file is refused
+
+The message says why. The usual reasons:
+
+- "The file is a saved game of a ZX Spectrum 128": start the ZX Spectrum 128 and open the file there.
+- The file needs a machine or an add-on that is not built: a Spectrum +2A or +3, a clone, a disk drive, or an add-on
+  whose ROM was switched in when the file was saved.
+- The file is cut off or is not the kind its name says: get another copy.
+
+Saved games of the kinds `.sp`, `.zx`, `.snp`, `.slt` and others are not read: change them to `.z80` or `.szx` with a
+program that can.
+
+## "Loaded without ..."
+
+The saved game is loaded, but it was made on a machine with something this machine does not have. The log says what was
+left out:
+
+- "the values of the AY sound chip": a 48K game with an AY sound chip added. It runs, without that sound. Open the file
+  on the ZX Spectrum 128 to hear it.
+- "the ZX Interface 1": the game runs until it uses the interface (Microdrive, network, serial port); that part does not
+  work.
+
+## "not written over"
+
+`zxspectrum.save` never writes over a file. Choose a name that is not there.
 
 ## The joystick does nothing
 

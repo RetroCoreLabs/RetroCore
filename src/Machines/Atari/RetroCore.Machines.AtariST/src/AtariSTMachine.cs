@@ -951,6 +951,11 @@ namespace RetroCore.Machines.AtariST
             // the picture with it, one at the end of each line's data.
             _shifter.DisplayEnableChanged += _mfp.TimerInputB;
 
+            // The output of Timer D (TDO, pin 16 of U11) goes to the transmitter clock and the receiver clock
+            // of the serial port (TC, pin 7, and RC, pin 10): Atari, 520ST schematic, drawing C070231, sheet 1
+            // of 3, 1985. So Timer D sets the baud rate, and a character takes its time on the line.
+            _mfp.TransmitterClockSource = MfpSerialClockSource.TimerDOutput;
+
             // VBL and HBL have no chip that names a vector: 0 leaves them the autovector.
             _cpu.InterruptVectorRequest = level => level == 6 ? _mfp.PeekInterruptVector() : 0;
 
@@ -1189,7 +1194,7 @@ namespace RetroCore.Machines.AtariST
         private void UpdateDiskInterrupt()
         {
             bool asserted = _fdcIntrq || _acsiIrq;
-            _mfp.gpio_input(5, !asserted);
+            _mfp.SetPortLineInput(5, !asserted);
         }
 
         /// <summary>
@@ -1200,7 +1205,7 @@ namespace RetroCore.Machines.AtariST
         private void UpdateAciaInterrupt()
         {
             bool asserted = _kbdAciaIrq || _midiAciaIrq;
-            _mfp.gpio_input(4, !asserted);
+            _mfp.SetPortLineInput(4, !asserted);
         }
 
         private void WireKeyboardChain()
@@ -1676,8 +1681,8 @@ namespace RetroCore.Machines.AtariST
         /// </summary>
         private void OnBlitterDone()
         {
-            _mfp.gpio_input(3, true);    // busy: line HIGH
-            _mfp.gpio_input(3, false);   // done: line LOW → falling-edge interrupt
+            _mfp.SetPortLineInput(3, true);    // busy: line HIGH
+            _mfp.SetPortLineInput(3, false);   // done: line LOW → falling-edge interrupt
         }
 
         // ── RTC ─────────────────────────────────────────────────────────────

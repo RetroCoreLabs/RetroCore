@@ -126,7 +126,7 @@ namespace RetroCore.Chips.Motorola.MFP.MC68901
         /// </summary>
         /// <remarks>
         /// A help for a board, not a pin of the chip: the normal way is a change of the line
-        /// (<see cref="gpio_input"/>). The channel takes it as any interrupt: only when it is enabled (section 3.3.1,
+        /// (<see cref="SetPortLineInput"/>). The channel takes it as any interrupt: only when it is enabled (section 3.3.1,
         /// page 3-3).
         /// </remarks>
         /// <param name="line">
@@ -138,7 +138,7 @@ namespace RetroCore.Chips.Motorola.MFP.MC68901
         public void TriggerInterrupt(int line)
         {
             if ((uint)line > 7) throw new ArgumentOutOfRangeException(nameof(line));
-            if (LogOn) Logger.Log($"MFP GPIO {line} interrupt triggered (vector: IR_GPIP_{line})", Logger.LogLevel.Device);
+            if (LogOn) Logger.Log($"MFP interrupt made by the board for line I{line}, channel {ChannelOfLine[line]}", Logger.LogLevel.Device);
             Receive(ChannelOfLine[line]);
         }
 
@@ -303,11 +303,11 @@ namespace RetroCore.Chips.Motorola.MFP.MC68901
             if ((_vector & SoftwareEndBit) == 0)
             {
                 _inService = 0;
-                if (LogOn) Logger.Log("Automatic End-Of-Interrupt Mode", Logger.LogLevel.Device);
+                if (LogOn) Logger.Log("MFP VR: S=0, the in-service bits are held at zero", Logger.LogLevel.Device);
             }
             else if (LogOn)
             {
-                Logger.Log("Software End-Of-Interrupt Mode", Logger.LogLevel.Device);
+                Logger.Log("MFP VR: S=1, the in-service bits are in use", Logger.LogLevel.Device);
             }
 
             SettleRequest();

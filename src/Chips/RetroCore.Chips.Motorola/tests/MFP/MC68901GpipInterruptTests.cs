@@ -99,7 +99,7 @@ namespace RetroCore.Chips.Motorola.Tests.MFP
         {
             for (int pin = 0; pin < 8; pin++)
             {
-                _mfp.gpio_input(pin, (pins & (1 << pin)) != 0);
+                _mfp.SetPortLineInput(pin, (pins & (1 << pin)) != 0);
             }
         }
 
@@ -124,25 +124,25 @@ namespace RetroCore.Chips.Motorola.Tests.MFP
         {
             int own = 1 << pin;
             _mfp.WriteByte(Aer, (byte)((isRising ? own : 0) | (areOthersRising ? 0xFF & ~own : 0)));
-            _mfp.gpio_input(pin, !isRising);
+            _mfp.SetPortLineInput(pin, !isRising);
             Allow(0xFF);
             ClearPending();
             Assert.That(_irq, Is.False, "before the edge");
 
-            _mfp.gpio_input(pin, isRising);
+            _mfp.SetPortLineInput(pin, isRising);
             Assert.That(Pending(), Is.EqualTo(1 << ChannelOfPin[pin]), "pending after the active edge");
             Assert.That(_irq, Is.True, "interrupt request after the active edge");
 
             ClearPending();
             Assert.That(_irq, Is.False, "request gone with the pending bit");
-            _mfp.gpio_input(pin, isRising);
+            _mfp.SetPortLineInput(pin, isRising);
             Assert.That(Pending(), Is.EqualTo(0), "the level stays");
 
-            _mfp.gpio_input(pin, !isRising);
+            _mfp.SetPortLineInput(pin, !isRising);
             Assert.That(Pending(), Is.EqualTo(0), "the other edge");
             Assert.That(_irq, Is.False, "no request from the other edge");
 
-            _mfp.gpio_input(pin, isRising);
+            _mfp.SetPortLineInput(pin, isRising);
             Assert.That(Pending(), Is.EqualTo(1 << ChannelOfPin[pin]), "the active edge again");
         }
 
@@ -215,7 +215,7 @@ namespace RetroCore.Chips.Motorola.Tests.MFP
         public void ActiveEdgeWrite_RaisesTheRequest([Range(0, 7)] int pin, [Values] bool isPinHigh)
         {
             int own = 1 << pin;
-            _mfp.gpio_input(pin, isPinHigh);
+            _mfp.SetPortLineInput(pin, isPinHigh);
             _mfp.WriteByte(Aer, (byte)(isPinHigh ? 0 : own));
             Allow(own);
             ClearPending();
@@ -239,7 +239,7 @@ namespace RetroCore.Chips.Motorola.Tests.MFP
         public void DataRegister_MixesOutputsAndPins()
         {
             int driven = 0;
-            _mfp.OnGPIO += (byte value) => driven = value;
+            _mfp.OnPortOutput += (byte value) => driven = value;
             for (int direction = 0; direction < 256; direction++)
             {
                 byte written = (byte)(direction * 73);
@@ -336,7 +336,7 @@ namespace RetroCore.Chips.Motorola.Tests.MFP
             _mfp.WriteByte(Vr, 0x48);
             _mfp.WriteByte(Aer, 0xFF);
             Allow(own);
-            _mfp.gpio_input(pin, true);
+            _mfp.SetPortLineInput(pin, true);
             _mfp.HandleInterruptAcknowledge();
             Assert.That(ReadPair(Isra, Isrb), Is.EqualTo(ChannelsOfPins(own)), "in service");
 
@@ -357,7 +357,7 @@ namespace RetroCore.Chips.Motorola.Tests.MFP
             _mfp.WriteByte(Aer, 0xFF);
             ClearPending();
 
-            _mfp.gpio_input(pin, true);
+            _mfp.SetPortLineInput(pin, true);
             Assert.That(Pending(), Is.EqualTo(ChannelsOfPins(own)), "pending while masked");
             Assert.That(_irq, Is.False, "no request while masked");
 
@@ -446,7 +446,7 @@ namespace RetroCore.Chips.Motorola.Tests.MFP
             _mfp.WriteByte(Aer, 0xFF);
             Allow(0xFF);
             ClearPending();
-            _mfp.gpio_input(servedPin, true);
+            _mfp.SetPortLineInput(servedPin, true);
             Assert.That(_mfp.HandleInterruptAcknowledge(), Is.EqualTo((byte)(0x60 | ChannelOfPin[servedPin])), "vector");
             Assert.That(ReadPair(Isra, Isrb), Is.EqualTo(1 << ChannelOfPin[servedPin]), "in service");
             Assert.That(Pending(), Is.EqualTo(0), "not pending any more");
@@ -458,7 +458,7 @@ namespace RetroCore.Chips.Motorola.Tests.MFP
             }
 
             bool isHigher = secondPin > servedPin;
-            _mfp.gpio_input(secondPin, true);
+            _mfp.SetPortLineInput(secondPin, true);
             Assert.That(Pending(), Is.EqualTo(1 << ChannelOfPin[secondPin]), "the second one is recorded");
             Assert.That(_irq, Is.EqualTo(isHigher), "the second one asks");
             if (isHigher)
@@ -479,7 +479,7 @@ namespace RetroCore.Chips.Motorola.Tests.MFP
             _mfp.WriteByte(Vr, 0x48);
             _mfp.WriteByte(Aer, 0xFF);
             Allow(0xFF);
-            _mfp.gpio_input(pin, true);
+            _mfp.SetPortLineInput(pin, true);
             _mfp.HandleInterruptAcknowledge();
             int channel = 1 << ChannelOfPin[pin];
 

@@ -283,9 +283,16 @@ namespace RetroCore.Chips.Motorola.MFP.MC68901
         Enable = 1 << 0,
 
         /// <summary>
-        /// Sync characters are left out.
+        /// Words that match the sync character are loaded into the receive buffer; at 0 they are left out.
         /// </summary>
-        [Description("Sync characters are left out")]
+        /// <remarks>
+        /// Motorola, MC68901 data sheet, January 1984, Figure 6-3, page 6-5: "When this bit is a zero, data words
+        /// that match the synchronous character register will not be loaded into the receive buffer ... When this
+        /// bit is a one, data words that match the synchronous character register will be transferred to the
+        /// receive buffer". The data sheet's name for the bit, "synchronous strip enable", reads the other way
+        /// round; the printed sentence is followed.
+        /// </remarks>
+        [Description("1: words that match the sync character are loaded into the receive buffer; 0: they are left out")]
         SyncStrip = 1 << 1,
 
         /// <summary>

@@ -1,2 +1,0 @@
-  D2.4: pass=4 fail=6  firstFail=#2 'shl byte [ds:bx+di-157Dh], cl' bytes=[210,161,131,234] reason=FLAGS exp=F446 got=F456
-SingleStepTests/8088 totals: pass=4 fail=6 groups-all-fail=0

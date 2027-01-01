@@ -131,7 +131,7 @@ namespace RetroCore.Machines.AtariST
         // GPIP0 follows the printer's busy line (high = busy).
         private void DriveBusy()
         {
-            _mfp.gpio_input(BusyGpipBit, _port.Busy);
+            _mfp.SetPortLineInput(BusyGpipBit, _port.Busy);
         }
     }
 }

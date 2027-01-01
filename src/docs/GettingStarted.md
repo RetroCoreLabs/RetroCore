@@ -211,8 +211,8 @@ Two commands, one for each way a file goes into a machine:
 
 - `machine.load <path>` hands the file to the attached machine's own
   loader, `MachineBase.TryLoadFile(path)`, which picks the format from
-  the file: a RISC-V ELF program into RAM, a ZX Spectrum snapshot or
-  `.tap` tape, an Apple II `.dsk` / `.do` / `.po` disk or `.wav`
+  the file: a RISC-V ELF program into RAM, a ZX Spectrum saved game
+  (`.sna`, `.z80`, `.szx`) or tape (`.tap`, `.tzx`, `.pzx`, `.csw`), an Apple II `.dsk` / `.do` / `.po` disk or `.wav`
   cassette, a PC `.img` / `.ima` / `.dsk` floppy. Nothing is typed. A
   file the machine does not load is an error, and so is a file the
   loader cannot use (an RV64 program on an RV32 machine), with the

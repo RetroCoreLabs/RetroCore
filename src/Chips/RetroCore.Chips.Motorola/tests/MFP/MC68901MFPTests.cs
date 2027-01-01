@@ -211,7 +211,7 @@ namespace RetroCore.Chips.Motorola.Tests.MFP
         [Test]
         public void GPIP_RisingEdge_TriggersInterrupt_WhenAERAndIEREnabled()
         {
-            // AER bit 0 = 1 → rising-edge active. IER A bit 0 = IR_GPIP_0 (bit 0 of register B actually).
+            // AER bit 0 = 1 → rising-edge active. line I0 is channel 0, bit 0 of IERB.
             // GPIP interrupts 0..3 live in register B bits 0..3; pin 0 = bit 0 of IPR-B.
             _mfp.WriteByte(BaseAddress + OffAER, 0x01);
             _mfp.WriteByte(BaseAddress + OffDDR, 0x00);   // all input
@@ -219,7 +219,7 @@ namespace RetroCore.Chips.Motorola.Tests.MFP
             _mfp.WriteByte(BaseAddress + OffIMRB, 0x01);
 
             // Drive pin 0 high — rising edge while AER=1 fires.
-            _mfp.gpio_input(0, true);
+            _mfp.SetPortLineInput(0, true);
 
             byte iprB = _mfp.ReadByte(BaseAddress + OffIPRB);
             Assert.That(iprB & 0x01, Is.Not.EqualTo(0), "GPIP-0 rising-edge interrupt should be pending.");
@@ -402,9 +402,9 @@ namespace RetroCore.Chips.Motorola.Tests.MFP
         [Test]
         public void GpipRead_NoSubscriber_LeavesGpdrReadUnchanged()
         {
-            // No hook installed → GPDR reflects only the pushed gpio_input level.
+            // No hook installed → GPDR reflects only the level set with SetPortLineInput.
             _mfp.WriteByte(BaseAddress + OffDDR, 0x00);   // all input
-            _mfp.gpio_input(7, true);                     // push bit 7 high
+            _mfp.SetPortLineInput(7, true);                     // push bit 7 high
 
             byte gpdr = _mfp.ReadByte(BaseAddress + OffGPDR);
             Assert.That(gpdr & 0x80, Is.Not.EqualTo(0), "pushed bit 7 should read high");
@@ -496,7 +496,7 @@ namespace RetroCore.Chips.Motorola.Tests.MFP
         [TestCase(true, 0x01, 0x01, 0x00, TestName = "Aer_SameValueAgain_IsNoActiveEdge")]
         public void ActiveEdgeRegisterWrite(bool level, int edgeBefore, int edgeAfter, int expectedPending)
         {
-            _mfp.gpio_input(0, level);
+            _mfp.SetPortLineInput(0, level);
             _mfp.WriteByte(BaseAddress + OffAER, (byte)edgeBefore);
             _mfp.WriteByte(BaseAddress + OffIERB, 0xFF);
 
@@ -508,7 +508,7 @@ namespace RetroCore.Chips.Motorola.Tests.MFP
         [Test]
         public void ActiveEdgeRegisterWrite_AllLinesHigh_AsksOnEveryPortChannel()
         {
-            for (int bit = 0; bit < 8; bit++) _mfp.gpio_input(bit, true);
+            for (int bit = 0; bit < 8; bit++) _mfp.SetPortLineInput(bit, true);
             _mfp.WriteByte(BaseAddress + OffIERA, 0xFF);
             _mfp.WriteByte(BaseAddress + OffIERB, 0xFF);
 
@@ -522,7 +522,7 @@ namespace RetroCore.Chips.Motorola.Tests.MFP
         [Test]
         public void ActiveEdgeRegisterWrite_ChannelNotEnabled_IsNotPending()
         {
-            _mfp.gpio_input(0, true);
+            _mfp.SetPortLineInput(0, true);
             _mfp.WriteByte(BaseAddress + OffAER, 0x01);
             _mfp.WriteByte(BaseAddress + OffIERB, 0xFF);
 
@@ -567,7 +567,7 @@ namespace RetroCore.Chips.Motorola.Tests.MFP
         [TestCase(true, 0x01, 0x01, 0x00, TestName = "Ddr_ToInput_LineKeepsItsLevel")]
         public void DirectionRegisterWrite_OutputBecomesInput(bool outside, int latch, int edge, int expectedPending)
         {
-            _mfp.gpio_input(0, outside);
+            _mfp.SetPortLineInput(0, outside);
             _mfp.WriteByte(BaseAddress + OffGPDR, (byte)latch);
             _mfp.WriteByte(BaseAddress + OffDDR, 0x01);
             _mfp.WriteByte(BaseAddress + OffAER, (byte)edge);
@@ -771,7 +771,7 @@ namespace RetroCore.Chips.Motorola.Tests.MFP
             _mfp.TimerInputB(level);
             // Line I3 shares the edge bit and keeps its own interrupt in the event count mode. It stands at the level of
             // TBI here, so the pending bit below is set by the same change of the edge bit and by no other.
-            _mfp.gpio_input(3, level);
+            _mfp.SetPortLineInput(3, level);
             _mfp.WriteByte(BaseAddress + OffIPRB, 0x00);
             _mfp.WriteByte(BaseAddress + OffTBDR, 9);
             _mfp.WriteByte(BaseAddress + OffTBCR, 0x08);
@@ -792,25 +792,25 @@ namespace RetroCore.Chips.Motorola.Tests.MFP
         public void TimerUsesItsInput_PortLineHasNoInterruptButCanBeRead(bool timerA, int mode)
         {
             int line = timerA ? 4 : 3;
-            _mfp.gpio_input(line, true);
+            _mfp.SetPortLineInput(line, true);
             _mfp.WriteByte(BaseAddress + (timerA ? OffTACR : OffTBCR), (byte)mode);
             _mfp.WriteByte(BaseAddress + OffIERB, 0xFF);
             _mfp.WriteByte(BaseAddress + OffIPRB, 0x00);
 
-            _mfp.gpio_input(line, false);
+            _mfp.SetPortLineInput(line, false);
             Assert.That(_mfp.ReadByte(BaseAddress + OffIPRB), Is.EqualTo(0x00));
             Assert.That(_mfp.ReadByte(BaseAddress + OffGPDR) & (1 << line), Is.Zero);
 
             // The other timer's line keeps its interrupt.
-            _mfp.gpio_input(7 - line, true);
-            _mfp.gpio_input(7 - line, false);
+            _mfp.SetPortLineInput(7 - line, true);
+            _mfp.SetPortLineInput(7 - line, false);
             Assert.That(_mfp.ReadByte(BaseAddress + OffIPRB), Is.EqualTo((byte)(timerA ? 0x08 : 0x40)));
 
             // Out of that mode the line has its interrupt again.
             _mfp.WriteByte(BaseAddress + (timerA ? OffTACR : OffTBCR), 0x00);
-            _mfp.gpio_input(line, true);
+            _mfp.SetPortLineInput(line, true);
             _mfp.WriteByte(BaseAddress + OffIPRB, 0x00);
-            _mfp.gpio_input(line, false);
+            _mfp.SetPortLineInput(line, false);
             Assert.That(_mfp.ReadByte(BaseAddress + OffIPRB), Is.EqualTo((byte)(timerA ? 0x40 : 0x08)));
         }
 
@@ -926,7 +926,7 @@ namespace RetroCore.Chips.Motorola.Tests.MFP
         public void ModeWritten_IntoOrOutOfPulseWidth_CanAsk(bool line, bool input, int edge, int before, int after, bool asks)
         {
             _mfp.WriteByte(BaseAddress + OffAER, (byte)edge);
-            _mfp.gpio_input(4, line);
+            _mfp.SetPortLineInput(4, line);
             _mfp.TimerInputA(input);
             _mfp.WriteByte(BaseAddress + OffTACR, (byte)before);
             _mfp.WriteByte(BaseAddress + OffIERB, 0x40);
@@ -969,13 +969,13 @@ namespace RetroCore.Chips.Motorola.Tests.MFP
             string[] expected =
             {
                 "MFP WRITE: addr=0xFFFA17 reg=VR <- 0x40",
-                "Automatic End-Of-Interrupt Mode",
-                "GPDR READ: gpip=0x00 ddr=0x00 gpio_input=0x00 => 0x00",
+                "MFP VR: S=0, the in-service bits are held at zero",
+                "MFP port read: data register=0x00 DDR=0x00 pins=0x00 gives 0x00",
                 "MFP READ: addr=0xFFFA01 reg=GPDR -> 0x00",
-                "gpio_input(4, False): current=False gpio_input_before=0x00",
-                "gpio_input(4, True): current=False gpio_input_before=0x00",
-                "gpio_input(4, True): gpio_input_after=0x10",
-                "MFP GPIO 4 interrupt triggered (vector: IR_GPIP_4)",
+                "MFP line I4 driven low from outside; it was low, pins=0x00",
+                "MFP line I4 driven high from outside; it was low, pins=0x00",
+                "MFP line I4 changed: pins=0x10",
+                "MFP interrupt made by the board for line I4, channel 6",
                 "MFP IACK: Vector 0x18",
             };
             Assert.That(LogTextCheck.LinesWithLogOn(UseChip), Is.EqualTo(expected));
@@ -986,8 +986,8 @@ namespace RetroCore.Chips.Motorola.Tests.MFP
         {
             _mfp.WriteByte(BaseAddress + OffVR, 0x40);
             _mfp.ReadByte(BaseAddress + OffGPDR);
-            _mfp.gpio_input(4, false);
-            _mfp.gpio_input(4, true);
+            _mfp.SetPortLineInput(4, false);
+            _mfp.SetPortLineInput(4, true);
             _mfp.TriggerInterrupt(4);
             _mfp.HandleInterruptAcknowledge();
         }
