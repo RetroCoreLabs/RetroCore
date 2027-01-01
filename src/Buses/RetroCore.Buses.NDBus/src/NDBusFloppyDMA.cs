@@ -221,6 +221,7 @@ namespace RetroCore.Buses.NDBus
             SECTOR_NOT_FOUND = 6,
             TRACK_NOT_FOUND = 7,
             FORMAT_NOT_FOUND = 8,      // oct 10
+            CANNOT_FORMAT = 9,         // oct 11: diskette defect, impossible to format (ND-11.021.1 section 3.9)
             WRITE_PROTECTED = 14,      // oct 16 (value 14 dec; at RSR1 bits 9-14 reads back as octal 016)
             DRIVE_NOT_READY = 0x10, // oct 20
 
@@ -984,6 +985,70 @@ namespace RetroCore.Buses.NDBus
             sector = (byte)(logical % spt + 1);
             side = doubleSided ? (byte)(q & 1) : (byte)0;
             track = (byte)(doubleSided ? (q >> 1) : q);
+        }
+
+        /// <summary>
+        /// Format floppy and format track, as the card's program does them (ROM 12B4H, 12E9H):
+        /// every sector of the diskette (tracks 0 to 76, 10D9H-1111H), or of the one track that
+        /// holds the command's disk address, is written with the card's filling: E5H in single
+        /// density, 40H in double (command word bit 11). The sectors go to the image file one
+        /// track at a time.
+        ///
+        /// An image file is known by its size (see the read format command), so a format with
+        /// another sector size or number of sides would make the file another diskette the next
+        /// time it is opened. Such a format ends as error 11 octal, a diskette that cannot be
+        /// formatted, and writes nothing. A file of another size than the two ND formats is
+        /// formatted as asked.
+        /// </summary>
+        /// <param name="unit">Drive unit.</param>
+        /// <param name="whole">True for format floppy, false for format track.</param>
+        /// <param name="diskAddress">Logical sector from the command block (format track only).</param>
+        /// <param name="bytesPrSector">Sector size from the command word.</param>
+        /// <param name="doubleSided">Command word bit 10.</param>
+        /// <param name="doubleDensity">Command word bit 11.</param>
+        /// <param name="floppySize">Size of the image file in bytes.</param>
+        /// <returns>The error code for status word 1; TRANSFER_OK when every sector is written.</returns>
+        private ErrorCode FormatSectors(byte unit, bool whole, uint diskAddress, uint bytesPrSector,
+                                        bool doubleSided, bool doubleDensity, long floppySize)
+        {
+            if (floppySize == 0 || BlockWriteCallback == null)
+                return ErrorCode.DRIVE_NOT_READY;
+            if (IsDeviceReadOnly(unit))
+                return ErrorCode.WRITE_PROTECTED;
+
+            bool known = false;
+            uint mediaBytesPrSector = 0;
+            bool mediaDoubleSided = false;
+            if (floppySize == 315392)
+            {
+                known = true;
+                mediaBytesPrSector = 512;
+            }
+            else if (floppySize >= 1261568)
+            {
+                known = true;
+                mediaBytesPrSector = 1024;
+                mediaDoubleSided = true;
+            }
+            if (known && (bytesPrSector != mediaBytesPrSector || doubleSided != mediaDoubleSided))
+                return ErrorCode.CANNOT_FORMAT;
+
+            uint spt = SectorsPerTrack(bytesPrSector);
+            uint tracks = whole ? 77u * (doubleSided ? 2u : 1u) : 1u;
+            uint first = whole ? 0u : diskAddress;
+            first -= first % spt;
+
+            int trackBytes = (int)(spt * bytesPrSector);
+            byte[] track = new byte[trackBytes];
+            Array.Fill(track, doubleDensity ? (byte)0x40 : (byte)0xE5);
+
+            for (uint t = 0; t < tracks; t++)
+            {
+                long position = (long)(first + t * spt) * bytesPrSector;
+                if (!WriteBlockToStorage(unit, position, track, trackBytes))
+                    return ErrorCode.CANNOT_FORMAT;
+            }
+            return ErrorCode.TRANSFER_OK;
         }
 
         /// <summary>First logical sector in [first, first + count) of this unit that carries a
@@ -1907,7 +1972,11 @@ namespace RetroCore.Buses.NDBus
                     case FloppyFunction.FormatFloppy:
                         // The floppy diskette placed in the specified drive is formatted to the format given in the command word.
                         Log($"Starting FormatFloppy on drive position {position}");
-                        DamageClearUnit(unit); // a format rewrites every sector (marks only)
+                        errorCode = trackOutOfRange
+                            ? ErrorCode.TRACK_OUT_OF_RANGE
+                            : FormatSectors(unit, true, diskAddress, bytes_pr_sector, isDoubleSided, doubleDensity != 0, floppySize);
+                        if (errorCode == ErrorCode.TRANSFER_OK)
+                            DamageClearUnit(unit); // every sector is rewritten: the marks go
                         QueueIODelay(IODELAY_FLOPPY, ReadEnd, unit, InterruptLevel);
 
                         break;
@@ -1979,7 +2048,11 @@ namespace RetroCore.Buses.NDBus
                         // The disk address is the logical address of the track's first sector;
                         // the track is rewritten, so its test 16-18 marks go (TPE PROVOKE-ERRORS
                         // repairs its test track this way after a provoked CRC error).
-                        DamageClear(unit, diskAddress, SectorsPerTrack(bytes_pr_sector), bytes_pr_sector, isDoubleSided);
+                        errorCode = trackOutOfRange
+                            ? ErrorCode.TRACK_OUT_OF_RANGE
+                            : FormatSectors(unit, false, diskAddress, bytes_pr_sector, isDoubleSided, doubleDensity != 0, floppySize);
+                        if (errorCode == ErrorCode.TRANSFER_OK)
+                            DamageClear(unit, diskAddress, SectorsPerTrack(bytes_pr_sector), bytes_pr_sector, isDoubleSided);
                         QueueIODelay(IODELAY_FLOPPY, ReadEnd, unit, InterruptLevel);
                         break;
                     case FloppyFunction.CheckFloppy:

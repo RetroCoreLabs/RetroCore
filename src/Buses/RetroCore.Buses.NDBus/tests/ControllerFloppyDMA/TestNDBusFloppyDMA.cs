@@ -558,5 +558,136 @@ namespace RetroCore.Buses.NDBus.Tests.ControllerFloppyDMA
 			Assert.That(_floppy.InterruptBits, Is.Not.Zero,
 				"IDENTIFY completion should raise an interrupt when IE=1");
 		}
+
+		// ===== Format floppy and format track (ND-11.021.1: they write every sector) =====
+
+		// Runs one format command on an image of the given size and returns the image. The
+		// image starts as all AAH, so a byte the card did not write is seen. code gets the
+		// error code of status word 1 (CB+6 bits 9-14), writes the number of write calls.
+		private byte[] RunFormat(long imageSize, bool readOnly, ushort commandWord, ushort diskAddress,
+			out int code, out int writes)
+		{
+			var mem = WireMemory();
+			byte[] image = new byte[imageSize];
+			Array.Fill(image, (byte)0xAA);
+			int count = 0;
+			_floppy.ControllerId = "floppy0";
+			_floppy.IsMountedCallback = (id, u) => true;
+			_floppy.DeviceInfoCallback = (id, u) =>
+				new RetroCore.Abstractions.Storage.DeviceInfo { Size = imageSize, IsReadOnly = readOnly };
+			_floppy.BlockWriteCallback = (id, u, pos, data) =>
+			{
+				count++;
+				Array.Copy(data, 0, image, pos, data.Length);
+			};
+
+			uint cb = 0x100;
+			mem[cb + 0] = commandWord;
+			mem[cb + 1] = diskAddress;
+			_floppy.Write(LoadPointerHigh, 0x0000);
+			_floppy.Write(LoadPointerLow, (ushort)cb);
+			_floppy.Write(LoadControlWord, WCWD_ExecuteCommand);
+			FlushIoDelay();
+
+			code = (mem[cb + 6] >> 9) & 0x3F;
+			writes = count;
+			return image;
+		}
+
+		// Number of bytes in [from, from + length) that are not the value.
+		private static int CountNot(byte[] image, long from, long length, byte value)
+		{
+			int n = 0;
+			for (long i = from; i < from + length; i++)
+				if (image[i] != value) n++;
+			return n;
+		}
+
+		/// <summary>
+		/// Format floppy (41 octal) in the 1024 byte, double sided, double density format
+		/// (command word bits 8-11 all set) on a 1261568 byte image: all 77 x 2 x 8 sectors get
+		/// the double density filling 40H. The card used to answer "done" and write nothing.
+		/// </summary>
+		[Test]
+		public void FormatFloppy_DoubleDensity_WritesEverySectorWith40H()
+		{
+			byte[] image = RunFormat(1261568, false, 0x0F21, 0, out int code, out int writes);
+
+			Assert.That(code, Is.EqualTo(0), "the format ends without an error");
+			Assert.That(writes, Is.GreaterThan(0), "the format writes to the diskette");
+			Assert.That(CountNot(image, 0, image.Length, 0x40), Is.EqualTo(0),
+				"every byte of the diskette holds the double density filling 40H");
+		}
+
+		/// <summary>
+		/// Format floppy in the 512 byte, single sided, single density format on a 315392 byte
+		/// image: all 77 x 8 sectors get the single density filling E5H.
+		/// </summary>
+		[Test]
+		public void FormatFloppy_SingleDensity_WritesEverySectorWithE5H()
+		{
+			byte[] image = RunFormat(315392, false, 0x0021, 0, out int code, out _);
+
+			Assert.That(code, Is.EqualTo(0), "the format ends without an error");
+			Assert.That(CountNot(image, 0, image.Length, 0xE5), Is.EqualTo(0),
+				"every byte of the diskette holds the single density filling E5H");
+		}
+
+		/// <summary>
+		/// Format track (55 octal) with disk address 19 in the 1024 byte double sided format:
+		/// 8 sectors a track, so the address is in the track that starts at logical sector 16.
+		/// Those 8 sectors (bytes 16384 to 24575) are written, and nothing else.
+		/// </summary>
+		[Test]
+		public void FormatTrack_WritesTheOneTrackThatHoldsTheDiskAddress()
+		{
+			byte[] image = RunFormat(1261568, false, 0x0F2D, 19, out int code, out _);
+
+			Assert.That(code, Is.EqualTo(0), "the format ends without an error");
+			Assert.That(CountNot(image, 16 * 1024, 8 * 1024, 0x40), Is.EqualTo(0),
+				"the track's 8 sectors hold the filling");
+			Assert.That(CountNot(image, 0, 16 * 1024, 0xAA), Is.EqualTo(0),
+				"the sectors before the track are untouched");
+			Assert.That(CountNot(image, 24 * 1024, image.Length - 24 * 1024, 0xAA), Is.EqualTo(0),
+				"the sectors after the track are untouched");
+		}
+
+		/// <summary>
+		/// A format with another sector size or number of sides than the image file has would
+		/// make the file another diskette: it ends as error 11 octal (diskette defect, impossible
+		/// to format, ND-11.021.1 section 3.9) and writes nothing.
+		/// </summary>
+		[Test]
+		public void FormatFloppy_OtherLayoutThanTheImage_ReportsError11_NoWrite()
+		{
+			byte[] image = RunFormat(1261568, false, 0x0021, 0, out int code, out int writes);
+
+			Assert.That(code, Is.EqualTo(9), "error 11 octal in status word 1");
+			Assert.That(writes, Is.EqualTo(0), "nothing is written");
+			Assert.That(CountNot(image, 0, image.Length, 0xAA), Is.EqualTo(0), "the diskette is untouched");
+		}
+
+		/// <summary>
+		/// Format track past the last track (77 tracks: logical sector 77 x 2 x 8 = 1232 is
+		/// track 77) ends as error 30 octal and writes nothing.
+		/// </summary>
+		[Test]
+		public void FormatTrack_PastTheLastTrack_ReportsError30_NoWrite()
+		{
+			RunFormat(1261568, false, 0x0F2D, 1232, out int code, out int writes);
+
+			Assert.That(code, Is.EqualTo(0x18), "error 30 octal in status word 1");
+			Assert.That(writes, Is.EqualTo(0), "nothing is written");
+		}
+
+		/// <summary>A write protected diskette is not formatted: error 16 octal, nothing written.</summary>
+		[Test]
+		public void FormatFloppy_WriteProtected_ReportsError16_NoWrite()
+		{
+			RunFormat(1261568, true, 0x0F21, 0, out int code, out int writes);
+
+			Assert.That(code, Is.EqualTo(14), "error 16 octal in status word 1");
+			Assert.That(writes, Is.EqualTo(0), "nothing is written");
+		}
 	}
 }
