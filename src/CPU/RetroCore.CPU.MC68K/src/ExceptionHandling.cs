@@ -92,6 +92,7 @@ namespace RetroCore.CPU.MC68K
 
         internal static void ProcessException(ref CpuState cpu, TrapVector vector)
         {
+            cpu.CacheUse = Mc68040Caches.NothingNew;
             // Save current SR and PPC (instruction address for Format $2)
             ushort oldSR = SRHelpers.GetSR(ref cpu);
             uint instrAddr = cpu.PPC;
@@ -240,6 +241,7 @@ namespace RetroCore.CPU.MC68K
         internal static void ProcessBusAddressError(ref CpuState cpu, TrapVector vector,
             uint accessAddress, bool isRead, ushort instructionRegister)
         {
+            cpu.CacheUse = Mc68040Caches.NothingNew;
             // Capture the function code from the faulting access BEFORE we overwrite it.
             // For MOVES: cpu.FunctionCode holds the SFC/DFC value that was active.
             // For normal execution: may be stale from last exception processing (FC=5).
@@ -590,6 +592,7 @@ namespace RetroCore.CPU.MC68K
         /// </summary>
         internal static int ProcessInterrupt(ref CpuState cpu, int level, int vector)
         {
+            cpu.CacheUse = Mc68040Caches.NothingNew;
             // Save current SR
             ushort oldSR = SRHelpers.GetSR(ref cpu);
 

@@ -153,6 +153,25 @@ namespace RetroCore.Machines.Amiga.Tests
         }
 
         /// <summary>
+        /// A register must be read from the chip each time, and the chips write to their memory too. The other memory and
+        /// the ROM may stay in the processor's caches.
+        /// </summary>
+        [TestCase(0x0000_1000u, true, false)]
+        [TestCase(0x0020_0000u, true, true)]
+        [TestCase(0x00BF_E000u, false, false)]
+        [TestCase(0x00DF_F000u, false, false)]
+        [TestCase(0x00E9_0000u, false, false)]
+        [TestCase(0x00F8_0000u, true, true)]
+        [TestCase(FastMemory, true, true)]
+        public void TheBoardTellsWhatMayBeCached(uint address, bool instructions, bool data)
+        {
+            Amiga4000Machine machine = new Amiga4000Machine(TestRom.With(0x4E71));
+            RetroCore.Abstractions.Scheduling.ICpuAccessClock clock = machine.Processor.State.AccessClock!;
+            Assert.That(clock.MayCache(address, isInstruction: true), Is.EqualTo(instructions));
+            Assert.That(clock.MayCache(address, isInstruction: false), Is.EqualTo(data));
+        }
+
+        /// <summary>
         /// The floating point unit inside the 68040 works from the first instruction, with or without a 68882.
         /// </summary>
         [TestCase("--cpu=68040")]

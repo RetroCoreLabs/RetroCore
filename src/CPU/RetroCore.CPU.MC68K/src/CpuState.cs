@@ -519,6 +519,36 @@ namespace RetroCore.CPU.MC68K
         public int ClocksInTable;
 
         /// <summary>
+        /// What the timing tables of this processor have for the first bus cycle of an operand: 2 clocks for a 68020 and
+        /// 68030, none for a 68040 and 68060, whose tables are for operands in the cache.
+        /// </summary>
+        public int TableClocksPerCycle;
+
+        /// <summary>
+        /// Non-zero while the data cache of a 68040 or 68060 is on and somebody takes the clocks.
+        /// </summary>
+        public int DataCacheOn;
+
+        /// <summary>
+        /// Non-zero while the instruction cache of a 68040 or 68060 is on and somebody takes the clocks.
+        /// </summary>
+        public int InstructionCacheOn;
+
+        /// <summary>
+        /// How a 68040 or 68060 caches the address it translated last: bits 6 and 5 of a page descriptor.
+        /// </summary>
+        public uint CacheMode;
+
+        /// <summary>
+        /// Not 0 when this instruction uses the data cache in a special way.
+        /// </summary>
+        internal int CacheUse;
+
+        // The lines that the two caches of a 68040 or 68060 hold; null until a clock is attached.
+        internal Mc68040Cache? DataCache;
+        internal Mc68040Cache? InstructionCache;
+
+        /// <summary>
         /// The value of <see cref="FetchedAddress"/> when no long is held: no fetch is at an odd address.
         /// </summary>
         public const uint NothingFetched = 1;

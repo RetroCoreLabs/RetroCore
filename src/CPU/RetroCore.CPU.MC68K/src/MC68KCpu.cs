@@ -536,6 +536,7 @@ namespace RetroCore.CPU.MC68K
             _state.CACR = 0;
             const uint ClearCache = 8;
             MemoryAccess.UpdateInstructionCacheControl(ref _state, ClearCache);
+            Mc68040Caches.UpdateEnabled(ref _state);
 
             // Read initial SSP ($0) and PC ($4) from the reset vector exactly as the 68000
             // reset sequence does: point PC at 0 and fetch both longs from the INSTRUCTION
@@ -1073,6 +1074,7 @@ namespace RetroCore.CPU.MC68K
             _state.ReportedClocks = 0;
             _state.WaitClocks = 0;
             _state.ClocksInTable = 0;
+            _state.CacheUse = 0;
         }
 
         // The length of a step without waits, from the clock count in CpuState.Cycles: that of a 68000, or for a
@@ -1137,6 +1139,9 @@ namespace RetroCore.CPU.MC68K
             _state.ReportedClocks = 0;
             _state.WaitClocks = 0;
             _state.ClocksInTable = 0;
+            _state.TableClocksPerCycle = _level >= CpuLevel.M68040 ? 0 : 2;
+            _state.CacheUse = 0;
+            Mc68040Caches.UpdateEnabled(ref _state);
         }
 
         /// <summary>

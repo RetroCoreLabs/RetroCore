@@ -80,11 +80,20 @@ namespace RetroCore.CPU.MC68K
         private const uint Enable = 0x8000;
         private const uint LargePages = 0x4000;
         private const uint DefaultWriteProtect = 0x0020;
+        // The cache modes of a 68060 for addresses that no block and no table tells about: DCO and DCI.
+        private const int DefaultDataModeBit = 8;
+        private const int DefaultInstructionModeBit = 3;
+        private const uint DefaultModes = (CacheModeMask << DefaultDataModeBit) | (CacheModeMask << DefaultInstructionModeBit);
+
         private const uint ControlBits040 = Enable | LargePages;
         private const uint ControlBits060 = 0xFFFE;
 
         // The transparent translation registers, figure 3-5. Write protect is the same bit in every descriptor.
         private const uint BlockBits = 0xFFFF_E364;
+        // Bits 6 and 5 of a transparent translation register, a descriptor and a kept translation: how it is cached.
+        private const int CacheModeBit = 5;
+        private const uint CacheModeMask = 3;
+
         private const uint BlockForSupervisor = 0x2000;
         private const uint BlockForBoth = 0x4000;
         private const uint WriteProtected = 0x0004;
@@ -107,7 +116,7 @@ namespace RetroCore.CPU.MC68K
         private const uint StatusTransparent = 0x0002;
         private const uint StatusResident = 0x0001;
 
-        // A page has 4 KB at least, so the low 12 bits of an entry are free for marks: writable here, and Global.
+        // A page has 4 KB at least, so the low 12 bits of an entry are free for marks: writable here, Global and the cache mode.
         private const uint KeptWritable = 1;
         private const uint NothingKept = 0xFFFF_FFFF;
 
@@ -161,6 +170,7 @@ namespace RetroCore.CPU.MC68K
             cpu.DTT0 &= ~Enable;
             cpu.DTT1 &= ~Enable;
             cpu.MmuEnabled = 0;
+            cpu.CacheMode = Mc68040Caches.WriteThrough;
         }
 
         /// <summary>
@@ -174,15 +184,18 @@ namespace RetroCore.CPU.MC68K
         /// </returns>
         internal static bool UsesTables(ref CpuState cpu) => (cpu.TC & Enable) != 0;
 
-        // The blocks work without the tables too. They only matter then when one of them is write protected.
+        // The blocks work without the tables too. They only matter then when one of them is write protected, or has
+        // another cache mode than write-through, which is the one without a block.
         private static void UpdateEnabled(ref CpuState cpu)
         {
-            bool isOn = (cpu.TC & Enable) != 0 || (cpu.Is060 != 0 && (cpu.TC & DefaultWriteProtect) != 0)
-                || IsProtectedBlock(cpu.DTT0) || IsProtectedBlock(cpu.DTT1);
+            bool isOn = (cpu.TC & Enable) != 0 || (cpu.Is060 != 0 && (cpu.TC & (DefaultWriteProtect | DefaultModes)) != 0)
+                || IsSpecialBlock(cpu.DTT0) || IsSpecialBlock(cpu.DTT1) || IsSpecialBlock(cpu.ITT0) || IsSpecialBlock(cpu.ITT1);
             cpu.MmuEnabled = isOn ? 1 : 0;
+            cpu.CacheMode = Mc68040Caches.WriteThrough;
         }
 
-        private static bool IsProtectedBlock(uint register) => (register & (Enable | WriteProtected)) == (Enable | WriteProtected);
+        private static bool IsSpecialBlock(uint register)
+            => (register & Enable) != 0 && (register & (WriteProtected | (CacheModeMask << CacheModeBit))) != 0;
 
         /// <summary>
         /// Translates an address of the program. The function code is taken from the state, where the access has put it.
@@ -216,18 +229,27 @@ namespace RetroCore.CPU.MC68K
 
             // MOVES with a function code that is neither data nor program goes past the translation (table 3-2).
             uint kind = functionCode & 3;
-            if (kind == 0 || kind == 3) return logical;
+            // ASSUMPTION: it goes past the caches too; the manual does not say.
+            if (kind == 0 || kind == 3)
+            {
+                cpu.CacheMode = Mc68040Caches.NotCached;
+                return logical;
+            }
 
             uint block = FindBlock(ref cpu, logical, functionCode, isProgram: kind == 2);
             if (block != 0)
             {
                 if (!isRead && (block & WriteProtected) != 0) ThrowFault(ref cpu, logical, isRead, WriteViolation | InBlock);
+                cpu.CacheMode = (block >> CacheModeBit) & CacheModeMask;
                 return logical;
             }
 
             if ((cpu.TC & Enable) == 0)
             {
                 if (!isRead && cpu.Is060 != 0 && (cpu.TC & DefaultWriteProtect) != 0) ThrowFault(ref cpu, logical, isRead, WriteViolation);
+
+                // These bits of a 68040's TC are always 0: write-through.
+                cpu.CacheMode = (cpu.TC >> (kind == 2 ? DefaultInstructionModeBit : DefaultDataModeBit)) & CacheModeMask;
                 return logical;
             }
 
@@ -239,7 +261,11 @@ namespace RetroCore.CPU.MC68K
                 if (tags[place] == TagOf(logical, offsetMask, functionCode))
                 {
                     uint entry = cpu.MmuTlbEntry[place];
-                    if (isRead || (entry & KeptWritable) != 0) return (entry & ~offsetMask) | (logical & offsetMask);
+                    if (isRead || (entry & KeptWritable) != 0)
+                    {
+                        cpu.CacheMode = (entry >> CacheModeBit) & CacheModeMask;
+                        return (entry & ~offsetMask) | (logical & offsetMask);
+                    }
                 }
             }
 
@@ -248,6 +274,7 @@ namespace RetroCore.CPU.MC68K
             if (reason == 0) reason = Violation(page, functionCode, isRead);
             if (reason != 0) ThrowFault(ref cpu, logical, isRead, reason);
             Keep(ref cpu, logical, functionCode, page);
+            cpu.CacheMode = (page >> CacheModeBit) & CacheModeMask;
             return (page & ~offsetMask) | (logical & offsetMask);
         }
 
@@ -408,8 +435,17 @@ namespace RetroCore.CPU.MC68K
             return (((logical ^ register) >> 24) & ~(register >> 16) & 0xFF) == 0;
         }
 
+        /// <summary>
+        /// The bits of an address inside its page.
+        /// </summary>
+        /// <param name="cpu">
+        /// The CPU state.
+        /// </param>
+        /// <returns>
+        /// The mask.
+        /// </returns>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        private static uint OffsetMask(ref CpuState cpu) => (cpu.TC & LargePages) != 0 ? 0x1FFFu : 0xFFFu;
+        internal static uint OffsetMask(ref CpuState cpu) => (cpu.TC & LargePages) != 0 ? 0x1FFFu : 0xFFFu;
 
         // The page and the privilege. The other low bits are 0, so no tag is NothingKept.
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -429,7 +465,7 @@ namespace RetroCore.CPU.MC68K
             uint place = PlaceOf(ref cpu, logical, functionCode);
             bool isWritable = (page & (Modified | WriteProtected)) == Modified;
             cpu.MmuTlbTag![place] = TagOf(logical, offsetMask, functionCode);
-            cpu.MmuTlbEntry[place] = (page & ~offsetMask) | (page & Global) | (isWritable ? KeptWritable : 0);
+            cpu.MmuTlbEntry[place] = (page & ~offsetMask) | (page & (Global | (CacheModeMask << CacheModeBit))) | (isWritable ? KeptWritable : 0);
         }
 
         private static uint Violation(uint page, uint functionCode, bool isRead)

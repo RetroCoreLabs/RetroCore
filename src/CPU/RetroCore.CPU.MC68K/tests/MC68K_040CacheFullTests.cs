@@ -9,8 +9,8 @@ namespace RetroCore.CPU.MC68K.Tests;
 /// <summary>
 /// Tests for MC68040-specific instructions:
 /// MOVE16 — 16-byte aligned block transfer
-/// CINV — Cache invalidate (NOP in emulation)
-/// CPUSH — Cache push (NOP in emulation)
+/// CINV — Cache invalidate (changes no data)
+/// CPUSH — Cache push (changes no data)
 ///
 /// Reference: MC68040 User's Manual, Ghidra 68000.sinc.
 /// </summary>
@@ -38,7 +38,7 @@ public class MC68K_040CacheFullTests
         return _cpu.ExecuteOneSafe();
     }
 
-    #region CINV — Cache Invalidate (NOP in emulation)
+    #region CINV — Cache Invalidate (changes no data)
 
     [Test]
     public void CINV_DoesNotCrash()
@@ -63,7 +63,7 @@ public class MC68K_040CacheFullTests
 
     #endregion
 
-    #region CPUSH — Cache Push (NOP in emulation)
+    #region CPUSH — Cache Push (changes no data)
 
     [Test]
     public void CPUSH_DoesNotCrash()

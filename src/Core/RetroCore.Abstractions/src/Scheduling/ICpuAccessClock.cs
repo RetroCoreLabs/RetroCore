@@ -57,6 +57,21 @@ namespace RetroCore.Abstractions.Scheduling
         bool Is32BitsWide(uint address) => false;
 
         /// <summary>
+        /// Tells a CPU with caches whether the device at an address lets it keep what it reads there. A device that does
+        /// not pulls a line of the bus, TCI on a 68040.
+        /// </summary>
+        /// <param name="address">
+        /// The address on the bus.
+        /// </param>
+        /// <param name="isInstruction">
+        /// True for the cache of instructions, false for the one of data.
+        /// </param>
+        /// <returns>
+        /// True when it may be kept.
+        /// </returns>
+        bool MayCache(uint address, bool isInstruction) => true;
+
+        /// <summary>
         /// Called instead of <see cref="AfterInstruction"/> while the CPU only waits for an interrupt:
         /// lets clocks pass up to and including the next one on which a chip has work.
         /// </summary>

@@ -125,6 +125,7 @@
                         {
                             // 68040 CACR: bits 31 (DE), 30 (reserved), 15 (IE), etc.
                             cpu.CACR = value;
+                            Mc68040Caches.UpdateEnabled(ref cpu);
                         }
                         else if (cpu.CpuLevel >= CpuLevel.M68030)
                         {
