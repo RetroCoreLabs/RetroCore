@@ -26,6 +26,14 @@ namespace RetroCore.Chips.MOS.Sound.SID
     internal sealed class SidChipTimes
     {
         /// <summary>
+        /// Clocks the data bus keeps its last byte.
+        /// </summary>
+        public readonly int BusHold;
+
+        private readonly int[] _noiseSteps = new int[NoiseSteps];
+        private readonly int[] _fadeSteps = new int[FadeSteps];
+
+        /// <summary>
         /// The steps in which the noise register fills with ones.
         /// </summary>
         public const int NoiseSteps = 8;
@@ -55,19 +63,7 @@ namespace RetroCore.Chips.MOS.Sound.SID
         /// </summary>
         public static readonly SidChipTimes InUse = Mos6581R3;
 
-        /// <summary>
-        /// Clocks the data bus keeps its last byte.
-        /// </summary>
-        public readonly int BusHold;
-
         private const int ClocksPerMillisecond = 1000;
-
-        // When the lines of the warm 6581R4AR had fallen, in tenths of a millisecond, first to last: bits
-        // 6, 7, 5, 4, 2, 3, 1 and 0 of register $1B.
-        private static ReadOnlySpan<short> MeasuredFalls => [36, 115, 154, 264, 326, 342, 344, 353];
-
-        private readonly int[] _noiseSteps = new int[NoiseSteps];
-        private readonly int[] _fadeSteps = new int[FadeSteps];
 
         // Noise: only the time until the register is full is measured. The programs oscsample0 and oscsample1
         // of the C64 test collection, for a 6581, hold the test bit for about 34,700 clocks between two
@@ -95,6 +91,10 @@ namespace RetroCore.Chips.MOS.Sound.SID
                 before = falls;
             }
         }
+
+        // When the lines of the warm 6581R4AR had fallen, in tenths of a millisecond, first to last: bits
+        // 6, 7, 5, 4, 2, 3, 1 and 0 of register $1B.
+        private static ReadOnlySpan<short> MeasuredFalls => [36, 115, 154, 264, 326, 342, 344, 353];
 
         /// <summary>
         /// Gives the clocks to a step of the noise register filling with ones.

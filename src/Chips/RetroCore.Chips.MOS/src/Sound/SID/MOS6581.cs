@@ -53,12 +53,23 @@ namespace RetroCore.Chips.MOS.Sound.SID
         private uint _endAddress;
         private ushort _memoryType;
 
+        // ── Paddle (POT) inputs ──
+
+        /// <summary>
+        /// What POTX and POTY read with nothing connected ($FF; source on <see cref="SidEngine.PotNotConnected"/>).
+        /// </summary>
+        public const byte PotNotConnected = SidEngine.PotNotConnected;
+
         /// <summary>
         /// Construct a SID mapped at <paramref name="startAddress"/> (typically
         /// <c>$D400</c> on the C64). The chip owns a 32-byte register window.
         /// </summary>
-        /// <param name="startAddress">Base address of the register block.</param>
-        /// <param name="name">Diagnostic name.</param>
+        /// <param name="startAddress">
+        /// Base address of the register block.
+        /// </param>
+        /// <param name="name">
+        /// Diagnostic name.
+        /// </param>
         public MOS6581(uint startAddress = 0xD400, string name = "MOS6581")
         {
             Name = name;
@@ -66,7 +77,9 @@ namespace RetroCore.Chips.MOS.Sound.SID
             _endAddress = startAddress + 0x1F;
         }
 
-        /// <summary>Per-chip sound state (volume / pan / mute / mixer binding).</summary>
+        /// <summary>
+        /// Per-chip sound state (volume / pan / mute / mixer binding).
+        /// </summary>
         public SoundChipState SoundState { get; } = new SoundChipState();
 
         /// <summary>
@@ -83,16 +96,31 @@ namespace RetroCore.Chips.MOS.Sound.SID
             }
         }
 
-        // ── Paddle (POT) inputs ──
-
-        /// <summary>What POTX and POTY read with nothing connected ($FF; source on <see cref="SidEngine.PotNotConnected"/>).</summary>
-        public const byte PotNotConnected = SidEngine.PotNotConnected;
-
-        /// <summary>The value register <c>$19</c> (POTX) reads now.</summary>
+        /// <summary>
+        /// The value register <c>$19</c> (POTX) reads now.
+        /// </summary>
         public byte PotX => _engine.PotX;
 
-        /// <summary>The value register <c>$1A</c> (POTY) reads now.</summary>
+        /// <summary>
+        /// The value register <c>$1A</c> (POTY) reads now.
+        /// </summary>
         public byte PotY => _engine.PotY;
+
+        #region IMemoryDevice
+
+        /// <inheritdoc/>
+        public uint StartAddress => _startAddress;
+
+        /// <inheritdoc/>
+        public uint EndAddress => _endAddress;
+
+        /// <inheritdoc/>
+        public uint Size => _endAddress - _startAddress + 1;
+
+        /// <inheritdoc/>
+        public ushort MemoryType { get => _memoryType; set => _memoryType = value; }
+
+        #endregion
 
         /// <summary>
         /// Sets what the two paddle registers read: the machine calls this with the converted
@@ -106,34 +134,32 @@ namespace RetroCore.Chips.MOS.Sound.SID
         /// 512 (phi-2) clock cycles"). Here a new value shows at once: CHOSEN, simpler, and a
         /// program cannot tell unless it reads within those 512 cycles of a change.
         /// </remarks>
-        /// <param name="potX">Value for register <c>$19</c>.</param>
-        /// <param name="potY">Value for register <c>$1A</c>.</param>
+        /// <param name="potX">
+        /// Value for register <c>$19</c>.
+        /// </param>
+        /// <param name="potY">
+        /// Value for register <c>$1A</c>.
+        /// </param>
         public void SetPotInputs(byte potX, byte potY)
         {
             _engine.PotX = potX;
             _engine.PotY = potY;
         }
 
-        // ── IMemoryDevice ──
-
-        /// <inheritdoc/>
-        public uint StartAddress => _startAddress;
-
-        /// <inheritdoc/>
-        public uint EndAddress => _endAddress;
-
-        /// <inheritdoc/>
-        public uint Size => _endAddress - _startAddress + 1;
+        #region IMemoryDevice
 
         /// <inheritdoc/>
         public bool IsMappedAddress(uint address) => address >= _startAddress && address <= _endAddress;
 
-        /// <inheritdoc/>
-        public ushort MemoryType { get => _memoryType; set => _memoryType = value; }
-
-        /// <summary>Configure the address window owned by this chip on the system bus.</summary>
-        /// <param name="startAddress">First address (inclusive).</param>
-        /// <param name="endAddress">Last address (inclusive).</param>
+        /// <summary>
+        /// Configure the address window owned by this chip on the system bus.
+        /// </summary>
+        /// <param name="startAddress">
+        /// First address (inclusive).
+        /// </param>
+        /// <param name="endAddress">
+        /// Last address (inclusive).
+        /// </param>
         public void SetAddressRange(uint startAddress, uint endAddress)
         {
             _startAddress = startAddress;
@@ -160,13 +186,19 @@ namespace RetroCore.Chips.MOS.Sound.SID
         /// A write-only register shows the value stored in it; a real read
         /// (<see cref="ReadByte"/>) gives the last byte on the chip's data lines instead.
         /// </summary>
-        /// <param name="address">Full bus address.</param>
-        /// <returns>The stored register value.</returns>
+        /// <param name="address">
+        /// Full bus address.
+        /// </param>
+        /// <returns>
+        /// The stored register value.
+        /// </returns>
         public byte PeekByte(uint address)
         {
             _wake?.Invoke();   // voice 3 can be looked at, and it moves with time
             return _engine.PeekByte((int)((address - _startAddress) & 0x1F));
         }
+
+        #endregion
 
         // ── ChipBase ──
 
@@ -184,8 +216,12 @@ namespace RetroCore.Chips.MOS.Sound.SID
             }
         }
 
-        /// <summary>Runs the clocks of one call from the scheduler, handing over each sample on its clock.</summary>
-        /// <param name="tick">The call; it stands for one clock and those skipped before it.</param>
+        /// <summary>
+        /// Runs the clocks of one call from the scheduler, handing over each sample on its clock.
+        /// </summary>
+        /// <param name="tick">
+        /// The call; it stands for one clock and those skipped before it.
+        /// </param>
         public override void Clock(in SchedulerTick tick)
         {
             for (long clocks = tick.Clocks; clocks > 0; clocks--)
@@ -195,23 +231,29 @@ namespace RetroCore.Chips.MOS.Sound.SID
         }
 
         /// <inheritdoc/>
-        public void AttachWake(DeviceWake wake, double clockHz) => _wake = wake;
-
-        /// <summary>
-        /// The clocks before the one that hands over the next sample. The voices do move in them, but
-        /// nothing outside the chip can tell until a register is read, and that wakes the chip.
-        /// </summary>
-        /// <returns>The clocks nobody sees.</returns>
-        public long ClocksUntilWork() => _engine.ClocksUntilSample - 1;
-
-        /// <inheritdoc/>
         public override void Reset()
         {
             _wake?.Invoke();
             _engine.Reset();
         }
 
-        // ── ISoundChip ──
+        #region IWakeableDevice
+
+        /// <inheritdoc/>
+        public void AttachWake(DeviceWake wake, double clockHz) => _wake = wake;
+
+        /// <summary>
+        /// The clocks before the one that hands over the next sample. The voices do move in them, but
+        /// nothing outside the chip can tell until a register is read, and that wakes the chip.
+        /// </summary>
+        /// <returns>
+        /// The clocks nobody sees.
+        /// </returns>
+        public long ClocksUntilWork() => _engine.ClocksUntilSample - 1;
+
+        #endregion
+
+        #region ISoundChip
 
         /// <inheritdoc/>
         public void SetSampleRate(int hz)
@@ -242,9 +284,9 @@ namespace RetroCore.Chips.MOS.Sound.SID
                 float left = sample * (1.0f - System.Math.Max(0, SoundState.Pan));
                 float right = sample * (1.0f + System.Math.Min(0, SoundState.Pan));
 
-                int idx = offset + (frame * 2);
-                buffer[idx] = left;
-                buffer[idx + 1] = right;
+                int index = offset + (frame * 2);
+                buffer[index] = left;
+                buffer[index + 1] = right;
                 framesRendered++;
             }
             return framesRendered;
@@ -256,5 +298,7 @@ namespace RetroCore.Chips.MOS.Sound.SID
             _mixer = mixer;
             SoundState.RegisterWithSoundMixer(mixer);
         }
+
+        #endregion
     }
 }

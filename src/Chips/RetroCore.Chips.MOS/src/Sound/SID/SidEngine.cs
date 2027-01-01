@@ -25,8 +25,54 @@ namespace RetroCore.Chips.MOS.Sound.SID
     /// </summary>
     internal sealed class SidEngine
     {
-        private readonly byte[] _regs = new byte[0x20];
-        private readonly SidChannel[] _channels = new SidChannel[3];
+        private readonly byte[] _registers = new byte[0x20];
+        private readonly SidVoice[] _voices = new SidVoice[3];
+
+        private BandLimitedConverter _converter;
+        private int _clocksPerInput;
+        private float _previousBandPass;
+        private float _previousLowPass;
+
+        // Sums over the clocks of the input being made: voices sent past and into the filter.
+        private float _directSum;
+        private float _filterSum;
+        private int _clocksInInput;
+
+        // Worked out from registers $15-$18 when they are written.
+        private float _masterVolume;
+        private float _cutoff;
+        private float _resonance;
+
+        private float _volumeSum;
+        private float _couplingStep;
+        private double _coupled;     // a float would stop short of the level and leave a remainder
+
+        // The last byte on the data bus, and the clocks it still stays there (s_busHoldClocks at first).
+        private byte _busValue;
+        private int _busClocks;
+
+        private int _sampleRate = 44100;
+        private float _cpuClockSpeed = 985248.0f; // PAL C64 φ2
+
+        /// <summary>
+        /// The value register $19 (POTX) reads; set by the machine from what is on the POTX pin.
+        /// </summary>
+        public byte PotX = PotNotConnected;
+
+        /// <summary>
+        /// The value register $1A (POTY) reads; set by the machine from what is on the POTY pin.
+        /// </summary>
+        public byte PotY = PotNotConnected;
+
+        /// <summary>
+        /// True when <see cref="Clock"/> produced a finished sample in <see cref="LastSample"/>.
+        /// </summary>
+        public bool SampleReady;
+
+        /// <summary>
+        /// The most recently produced mono sample.
+        /// </summary>
+        public float LastSample;
 
         // The converter gets at least this many inputs for each sample. The mean over the clocks of one
         // input takes out what lies far above that rate.
@@ -39,28 +85,12 @@ namespace RetroCore.Chips.MOS.Sound.SID
         private const int VolumeLane = 2;
         private const int Lanes = 3;
 
-        private BandLimitedConverter _converter;
-        private int _clocksPerInput;
-        private float _prevBandPass;
-        private float _prevLowPass;
-
-        // Sums over the clocks of the input being made: voices sent past and into the filter.
-        private float _directSum;
-        private float _filterSum;
-        private int _clocksInInput;
-
-        // Worked out from registers $15-$18 when they are written.
-        private float _masterVolume;
-        private float _cutoff;
-        private float _resonance;
-
         // The amplifier of the 6581 sits at a constant level, and the volume register scales that level
         // with the voices, so a quick change of the volume is heard: programs play samples that way.
         // Here it is as high as one voice at full level is from end to end. That is a choice, not a
         // measurement: the published voltages (about 1.5 V for one voice, 5 to 6 V at the pin; the 6581 data
         // sheet has 6 V at full volume) do not say how far the pin moves when only the volume changes.
         private const float OutputLevel = 1f;
-
 
         // At full volume a sample of 1 is three voices at full level (half their swing each) on top of a
         // step of the constant level. Less room than that cuts off the peaks of loud music. A step rings when
@@ -73,20 +103,10 @@ namespace RetroCore.Chips.MOS.Sound.SID
         // in about 10 ms.
         private const float CouplingSeconds = 0.01f;
 
-        private float _volumeSum;
-        private float _couplingStep;
-        private double _coupled;     // a float would stop short of the level and leave a remainder
-
         // How long the last byte stays on the chip's data bus. For a 6581 it is about $1D00 clocks, measured
         // on a real chip by the programs bitfade and delayfrq0 of the C64 test collection. The bits of a real
         // chip go one by one, but no times are published for them: here they all go together.
-        private static readonly int BusHoldClocks = SidChipTimes.InUse.BusHold;
-
-        private byte _busValue;
-        private int _busClocks;
-
-        private int _sampleRate = 44100;
-        private float _cpuClockSpeed = 985248.0f; // PAL C64 φ2
+        private static readonly int s_busHoldClocks = SidChipTimes.InUse.BusHold;
 
         /// <summary>
         /// What registers $19 (POTX) and $1A (POTY) read when nothing is connected to the two
@@ -102,24 +122,14 @@ namespace RetroCore.Chips.MOS.Sound.SID
         /// </remarks>
         public const byte PotNotConnected = 0xFF;
 
-        /// <summary>The value register $19 (POTX) reads; set by the machine from what is on the POTX pin.</summary>
-        public byte PotX = PotNotConnected;
-
-        /// <summary>The value register $1A (POTY) reads; set by the machine from what is on the POTY pin.</summary>
-        public byte PotY = PotNotConnected;
-
-        /// <summary>True when <see cref="Clock"/> produced a finished sample in <see cref="LastSample"/>.</summary>
-        public bool SampleReady;
-
-        /// <summary>The most recently produced mono sample.</summary>
-        public float LastSample;
-
-        /// <summary>Construct the engine, wiring the three voices for sync/ring modulation.</summary>
+        /// <summary>
+        /// Construct the engine, wiring the three voices for sync/ring modulation.
+        /// </summary>
         public SidEngine()
         {
             for (int i = 0; i < 3; i++)
             {
-                _channels[i] = new SidChannel();
+                _voices[i] = new SidVoice();
             }
             WireVoices();
             _converter = NewConverter();
@@ -127,7 +137,9 @@ namespace RetroCore.Chips.MOS.Sound.SID
             Reset();
         }
 
-        /// <summary>Target output sample rate in Hz.</summary>
+        /// <summary>
+        /// Target output sample rate in Hz.
+        /// </summary>
         public int SampleRate
         {
             get => _sampleRate;
@@ -152,23 +164,32 @@ namespace RetroCore.Chips.MOS.Sound.SID
             }
         }
 
-        /// <summary>Makes the converter for the two rates.</summary>
+        /// <summary>
+        /// How many clocks to go until <see cref="SampleReady"/> comes on; at least 1.
+        /// </summary>
+        public int ClocksUntilSample => (_converter.InputsUntilOutput * _clocksPerInput) - _clocksInInput;
+
+        /// <summary>
+        /// Makes the converter for the two rates.
+        /// </summary>
         public void UpdateSampleRate()
         {
             _converter = NewConverter();
             _couplingStep = 1f / (1f + CouplingSeconds * _sampleRate);
         }
 
-        /// <summary>Reset the register file, voices, and filter state.</summary>
+        /// <summary>
+        /// Reset the register file, voices, and filter state.
+        /// </summary>
         public void Reset()
         {
-            for (int i = 0; i < _regs.Length; i++)
+            for (int i = 0; i < _registers.Length; i++)
             {
-                _regs[i] = 0;
+                _registers[i] = 0;
             }
             for (int i = 0; i < 3; i++)
             {
-                _channels[i].Reset();
+                _voices[i].Reset();
             }
             UpdateFilter();
             _directSum = 0f;
@@ -179,13 +200,15 @@ namespace RetroCore.Chips.MOS.Sound.SID
             _busClocks = 0;
             _clocksInInput = 0;
             _converter.Reset();
-            _prevBandPass = 0f;
-            _prevLowPass = 0f;
+            _previousBandPass = 0f;
+            _previousLowPass = 0f;
             SampleReady = false;
             LastSample = 0f;
         }
 
-        /// <summary>Read a register (offset 0-31 within the SID block).</summary>
+        /// <summary>
+        /// Read a register (offset 0-31 within the SID block).
+        /// </summary>
         /// <remarks>
         /// The data sheet has four registers that can be read: the two paddle converters, which
         /// show what is on the POT pins (<see cref="PotX"/>, <see cref="PotY"/>; $FF with nothing
@@ -193,8 +216,12 @@ namespace RetroCore.Chips.MOS.Sound.SID
         /// The others are write only: a read gives the last byte that went to or came from the
         /// chip, until it fades.
         /// </remarks>
-        /// <param name="address">Register offset.</param>
-        /// <returns>What the CPU gets.</returns>
+        /// <param name="address">
+        /// Register offset.
+        /// </param>
+        /// <returns>
+        /// What the CPU gets.
+        /// </returns>
         public byte ReadByte(int address)
         {
             int register = address & 0x1F;
@@ -209,8 +236,12 @@ namespace RetroCore.Chips.MOS.Sound.SID
         /// Look at a register without a trace. A write-only one shows the value stored in it, which the
         /// CPU cannot see.
         /// </summary>
-        /// <param name="address">Register offset.</param>
-        /// <returns>The register value.</returns>
+        /// <param name="address">
+        /// Register offset.
+        /// </param>
+        /// <returns>
+        /// The register value.
+        /// </returns>
         public byte PeekByte(int address)
         {
             int register = address & 0x1F;
@@ -221,25 +252,31 @@ namespace RetroCore.Chips.MOS.Sound.SID
                 case SidRegister.POTY:
                     return PotY;
                 case SidRegister.OSC3:
-                    return _channels[2].Shown;
+                    return _voices[2].Shown;
                 case SidRegister.ENV3:
-                    return _channels[2].Envelope.Shown;
+                    return _voices[2].Envelope.Shown;
                 default:
-                    return _regs[register];
+                    return _registers[register];
             }
         }
 
-        /// <summary>Write a register (offset 0-31 within the SID block).</summary>
-        /// <param name="address">Register offset.</param>
-        /// <param name="data">Value to store.</param>
+        /// <summary>
+        /// Write a register (offset 0-31 within the SID block).
+        /// </summary>
+        /// <param name="address">
+        /// Register offset.
+        /// </param>
+        /// <param name="data">
+        /// Value to store.
+        /// </param>
         public void WriteByte(int address, byte data)
         {
             int register = address & 0x1F;
-            _regs[register] = data;
+            _registers[register] = data;
             HoldOnBus(data);
             if (register < (int)SidRegister.FCLO)
             {
-                _channels[register / 7].Write(register % 7, data);
+                _voices[register / 7].Write(register % 7, data);
             }
             else if (register <= (int)SidRegister.SIGVOL)
             {
@@ -247,21 +284,14 @@ namespace RetroCore.Chips.MOS.Sound.SID
             }
         }
 
-        private void HoldOnBus(byte value)
-        {
-            _busValue = value;
-            _busClocks = BusHoldClocks;
-        }
-
-        /// <summary>How many clocks to go until <see cref="SampleReady"/> comes on; at least 1.</summary>
-        public int ClocksUntilSample => (_converter.InputsUntilOutput * _clocksPerInput) - _clocksInInput;
-
         /// <summary>
         /// Advance the SID by <paramref name="cpuCycles"/> SID clocks, emitting
         /// at most one finished sample (signalled via <see cref="SampleReady"/> /
         /// <see cref="LastSample"/>) per call when a sample is complete.
         /// </summary>
-        /// <param name="cpuCycles">Number of SID clocks to run (typically 1).</param>
+        /// <param name="cpuCycles">
+        /// Number of SID clocks to run (typically 1).
+        /// </param>
         public void Clock(int cpuCycles = 1)
         {
             for (int i = 0; i < cpuCycles; i++)
@@ -270,11 +300,36 @@ namespace RetroCore.Chips.MOS.Sound.SID
             }
         }
 
+        /// <summary>
+        /// Run the engine until one sample is ready and return it (pull-style,
+        /// used by <c>Render</c>).
+        /// </summary>
+        /// <returns>
+        /// The next mono sample.
+        /// </returns>
+        public float GenerateSample()
+        {
+            SampleReady = false;
+            int guard = 0;
+            while (!SampleReady && guard++ < 100000)
+            {
+                Clock(1);
+            }
+            SampleReady = false;
+            return LastSample;
+        }
+
+        private void HoldOnBus(byte value)
+        {
+            _busValue = value;
+            _busClocks = s_busHoldClocks;
+        }
+
         private void ClockOnce()
         {
-            SidChannel first = _channels[0];
-            SidChannel second = _channels[1];
-            SidChannel third = _channels[2];
+            SidVoice first = _voices[0];
+            SidVoice second = _voices[1];
+            SidVoice third = _voices[2];
 
             first.Clock();
             second.Clock();
@@ -286,12 +341,12 @@ namespace RetroCore.Chips.MOS.Sound.SID
             second.MakeOutput();
             third.MakeOutput();
 
-            byte filtered = _regs[(int)SidRegister.RESFILT];
-            AddVoice(first, (filtered & (byte)ResonanceFilterBits.FILT1) != 0);
-            AddVoice(second, (filtered & (byte)ResonanceFilterBits.FILT2) != 0);
+            byte filtered = _registers[(int)SidRegister.RESFILT];
+            AddVoice(first, (filtered & (byte)SidResonanceFilterBits.FILT1) != 0);
+            AddVoice(second, (filtered & (byte)SidResonanceFilterBits.FILT2) != 0);
             // Bit 7 of the volume register silences voice 3, unless it goes through the filter.
-            bool thirdFiltered = (filtered & (byte)ResonanceFilterBits.FILT3) != 0;
-            if (thirdFiltered || (_regs[(int)SidRegister.SIGVOL] & (byte)ModeVolumeBits.VOICE3OFF) == 0)
+            bool thirdFiltered = (filtered & (byte)SidResonanceFilterBits.FILT3) != 0;
+            if (thirdFiltered || (_registers[(int)SidRegister.SIGVOL] & (byte)SidModeVolumeBits.VOICE3OFF) == 0)
             {
                 AddVoice(third, thirdFiltered);
             }
@@ -309,7 +364,7 @@ namespace RetroCore.Chips.MOS.Sound.SID
             }
         }
 
-        private void AddVoice(SidChannel voice, bool filtered)
+        private void AddVoice(SidVoice voice, bool filtered)
         {
             if (voice.Envelope.Level == 0)
             {
@@ -328,10 +383,10 @@ namespace RetroCore.Chips.MOS.Sound.SID
         // Works out the volume and the filter settings (tuned slightly darker than jsSID).
         private void UpdateFilter()
         {
-            _masterVolume = (_regs[0x18] & 0xf) * VolumeScale;
-            float cutoff = 0.05f + 0.85f * (MathF.Sin((_regs[0x16] / 255.0f - 0.5f) * MathF.PI) * 0.5f + 0.5f);
+            _masterVolume = (_registers[0x18] & 0xf) * VolumeScale;
+            float cutoff = 0.05f + 0.85f * (MathF.Sin((_registers[0x16] / 255.0f - 0.5f) * MathF.PI) * 0.5f + 0.5f);
             _cutoff = MathF.Pow(cutoff, 1.3f);
-            _resonance = _regs[0x17] > 0x3f ? 7.0f / (_regs[0x17] >> 4) : 1.75f;
+            _resonance = _registers[0x17] > 0x3f ? 7.0f / (_registers[0x17] >> 4) : 1.75f;
         }
 
         private BandLimitedConverter NewConverter()
@@ -367,27 +422,27 @@ namespace RetroCore.Chips.MOS.Sound.SID
         {
             float output = 0f;
             float filterInput = _converter.Output(FilterLane);
-            byte filterSelect = _regs[0x18];
+            byte filterSelect = _registers[0x18];
 
             // High-pass
-            float temp = filterInput + _prevBandPass * _resonance + _prevLowPass;
+            float stage = filterInput + _previousBandPass * _resonance + _previousLowPass;
             if ((filterSelect & 0x40) != 0)
             {
-                output -= temp;
+                output -= stage;
             }
             // Band-pass
-            temp = _prevBandPass - temp * _cutoff;
-            _prevBandPass = temp;
+            stage = _previousBandPass - stage * _cutoff;
+            _previousBandPass = stage;
             if ((filterSelect & 0x20) != 0)
             {
-                output -= temp;
+                output -= stage;
             }
             // Low-pass
-            temp = _prevLowPass + temp * _cutoff;
-            _prevLowPass = temp;
+            stage = _previousLowPass + stage * _cutoff;
+            _previousLowPass = stage;
             if ((filterSelect & 0x10) != 0)
             {
-                output += temp;
+                output += stage;
             }
 
             float amplified = _converter.Output(DirectLane) + (output * _converter.Output(VolumeLane));
@@ -396,28 +451,11 @@ namespace RetroCore.Chips.MOS.Sound.SID
             SampleReady = true;
         }
 
-        /// <summary>
-        /// Run the engine until one sample is ready and return it (pull-style,
-        /// used by <c>Render</c>).
-        /// </summary>
-        /// <returns>The next mono sample.</returns>
-        public float GenerateSample()
-        {
-            SampleReady = false;
-            int guard = 0;
-            while (!SampleReady && guard++ < 100000)
-            {
-                Clock(1);
-            }
-            SampleReady = false;
-            return LastSample;
-        }
-
         private void WireVoices()
         {
-            _channels[0].SetSource(_channels[2]);
-            _channels[1].SetSource(_channels[0]);
-            _channels[2].SetSource(_channels[1]);
+            _voices[0].SetSource(_voices[2]);
+            _voices[1].SetSource(_voices[0]);
+            _voices[2].SetSource(_voices[1]);
         }
     }
 }
