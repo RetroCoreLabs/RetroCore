@@ -427,6 +427,34 @@ namespace RetroCore.Desktop.Tests.Avalonia
             Assert.That(_commands, Is.Empty);
         }
 
+        /// <summary>In a narrow window the names of the colours are not drawn over the text beside them.</summary>
+        /// <param name="width">The width of the window.</param>
+        [AvaloniaTest]
+        public void TheNamesOfTheColours_AreNotDrawnOverTheTextBesideThem([Values(1200, 800, 640)] double width)
+        {
+            Open(true);
+            _window.Width = width;
+            // Enough line changes for the drawing to come in parts, so the text "changes 1 to ..." is there.
+            _traffic.Load("LONG", new byte[200]);
+            Refresh();
+            _page.Area.Story.Choose(0);
+            Refresh();
+            BusDetailPanel detail = _page.Area.Detail;
+            detail.Part = BusDetailPart.Lines;
+            Refresh();
+            BusLinesPanel lines = detail.LinesPanel;
+            Assert.That(lines.PartText.IsVisible, Is.True, "the drawing comes in parts");
+            Assert.That(lines.Legend.Children.Count, Is.GreaterThanOrEqualTo(3));
+
+            double left = lines.PartText.TranslatePoint(new Point(0, 0), lines)!.Value.X;
+            for (int i = 0; i < lines.Legend.Children.Count; i++)
+            {
+                global::Avalonia.Controls.Control name = lines.Legend.Children[i];
+                double right = name.TranslatePoint(new Point(name.Bounds.Width, 0), lines)!.Value.X;
+                Assert.That(right, Is.LessThanOrEqualTo(left + 0.5), "name " + i + " ends before the text at its right");
+            }
+        }
+
         /// <summary>What ui.iec.* asks is done on this page.</summary>
         [AvaloniaTest]
         public void TheIecCommands_ActOnThisPage()
