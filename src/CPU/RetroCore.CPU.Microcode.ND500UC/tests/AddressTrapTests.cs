@@ -297,6 +297,37 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
         }
 
         /// <summary>
+        /// With the trap not enabled, the bit for address zero stays on until the next instruction that asks for data somewhere else: the first request after the
+        /// end of an instruction clears the data half of the bit (ACLR, 5109 sheet 4). An instruction that asks for no data leaves it.
+        /// </summary>
+        /// <remarks>
+        /// The reference manual: "The AZ bit is set/reset for each instruction with memory access" (ND-05.009.4, 6.5.3.1).
+        /// </remarks>
+        /// <param name="next">
+        /// What follows W1 := the word at address zero.
+        /// </param>
+        /// <param name="instructions">
+        /// How many instructions run.
+        /// </param>
+        /// <param name="left">
+        /// The bit afterwards.
+        /// </param>
+        [TestCase(new byte[0], 1, Zero, Description = "nothing more")]
+        [TestCase(new byte[] { 0x0D, 0x42 }, 2, 0u, Description = "W2 := B.8, a read")]
+        [TestCase(new byte[] { 0x21, 0x42 }, 2, 0u, Description = "W2 =: B.8, a write")]
+        [TestCase(new byte[] { 0x0D, 0x07 }, 2, Zero, Description = "W2 := 7, no data")]
+        [TestCase(new byte[] { 0x0D, 0x07, 0x0E, 0x42 }, 3, 0u, Description = "W2 := 7 and then W3 := B.8")]
+        public void DataAtZero_UntilTheNextAccess(byte[] next, int instructions, uint left)
+        {
+            byte[] code = new byte[6 + next.Length];
+            code[0] = 0x0C;
+            code[1] = 0xC4;
+            next.CopyTo(code, 6);
+            Run(code, 0, 0, 0, instructions: instructions);
+            Assert.That((_trapped, _status & Zero), Is.EqualTo((false, left)));
+        }
+
+        /// <summary>
         /// A jump to address zero: the trap comes after the first instruction there, W1 := 7, as in TST20.
         /// </summary>
         [Test]
