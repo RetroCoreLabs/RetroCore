@@ -443,6 +443,8 @@ namespace RetroCore.CPU.MC6809
             }
 
             // Extended sub-mode: low 4 bits select behaviour, bit 4 = indirect.
+            // The cycles of each are those of Table F-2 (page F-3) of Motorola's programming manual M6809PM(AD), 1981, the
+            // same as Table 2 of the MC6809 (page 17) and MC6809E data sheets. Indirection adds 3 to each.
             byte mode = (byte)(post & 0x0F);
             bool indirect = (post & 0x10) != 0;
 
@@ -479,15 +481,13 @@ namespace RetroCore.CPU.MC6809
                     break;
 
                 case 0x5: // B,R
-                    // 2 cycles are counted. Motorola's MC6809E data sheet, Table 2, says 1.
                     ea = (ushort)(indexReg + (sbyte)_regs.State.B);
-                    _regs.extraCycles += 2;
+                    _regs.extraCycles += 1;
                     break;
 
                 case 0x6: // A,R
-                    // 2 cycles are counted. Motorola's MC6809E data sheet, Table 2, says 1.
                     ea = (ushort)(indexReg + (sbyte)_regs.State.A);
-                    _regs.extraCycles += 2;
+                    _regs.extraCycles += 1;
                     break;
 
                 case 0x8: // n,R (8-bit offset)

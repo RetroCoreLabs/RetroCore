@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ### Changed
 
+- Indexed addressing with A or B as the offset takes 1 extra clock, as in Motorola's table, and not 2.
 - The arithmetic, logic, shift, compare, push and pull instructions are written new from Motorola's programming manual and data sheets.
   The register list of a PSH or PUL postbyte names Y for bit 5, and S for bit 6 on the user stack.
 
