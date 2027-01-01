@@ -15,8 +15,8 @@ namespace RetroCore.Machines.Amiga
     // What only the Amiga 3000 and 4000 have: the processor with its own crystal, and the fast memory of RAMSEY.
     // The processor of the Amiga 4000 is on a card: Commodore's A3630 with the 68EC030 or the A3640 with the 68040, both at
     // 25 MHz (amiga-internals, machines/a4000).
-    // ASSUMPTION: the 68060 stands in the socket of the A3640 and runs at its 25 MHz. Commodore sold no such card; the
-    // Amiga 4000T of 1995 had a card of another maker with a 68060 at 50 MHz and its own memory.
+    // The 68060 runs at 50 MHz, as on the card of the Amiga 4000T of 1995. That card was from another maker and had memory
+    // of its own. ASSUMPTION: here the 68060 has only the memory of the board, which is no faster for it.
     // ASSUMPTION: a 68040 or 68060 reaches the board and its memory in the same number of clocks as the 68030. The A3640
     // turns the bus of the 68040 into that of the 68030; how many clocks that costs was not found.
     public abstract partial class AmigaMachineBase
@@ -33,8 +33,7 @@ namespace RetroCore.Machines.Amiga
 
         private void ConnectFatGaryParts()
         {
-            _cpu.AttachAccessClock(new FatGaryClock(DeviceScheduler!, _timing));
-            CpuClockHz = _model.ProcessorHz;
+            ConnectFatGaryClock(_model.ProcessorHz);
             FitMmu(_model.HasMmuAndFloatingPoint);
             _hasFloatingPoint = _model.HasMmuAndFloatingPoint;
             ConnectNetworkCard();
@@ -89,8 +88,14 @@ namespace RetroCore.Machines.Amiga
         private void FitProcessor(CpuLevel level)
         {
             _cpu.Replace(level);
-            _cpu.AttachAccessClock(new FatGaryClock(DeviceScheduler!, _timing));
+            ConnectFatGaryClock(level == CpuLevel.M68060 ? FatGaryClock.FastProcessorHz : _model.ProcessorHz);
             SwitchFloatingPointOfThe68060Off();
+        }
+
+        private void ConnectFatGaryClock(int processorHz)
+        {
+            _cpu.AttachAccessClock(new FatGaryClock(DeviceScheduler!, _timing, processorHz));
+            CpuClockHz = processorHz;
         }
 
         private void FitMmu(bool fitted)

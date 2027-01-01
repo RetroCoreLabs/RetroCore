@@ -56,7 +56,7 @@ namespace RetroCore.Machines.Amiga
         Description = "Which Kickstart the machine uses: the usual file, or another version found in the ROMs folder. In an .ini script: machine.start amiga4000 --args \"--rom=3.0\".")]
     [MachineOption(Name = "cpu", Values = "68ec030|68030|68040|68060",
         ValueLabels = "68ec030=68EC030, no MMU (as sold)|68030=68030 with MMU|68040=68040 (Amiga 4000/040)|68060=68060", Default = "68ec030",
-        Description = "The processor, at 25 MHz. The Amiga 4000/030 was sold with a 68EC030, which has no MMU; the Amiga 4000/040 with a 68040. The 68040 and the 68060 have the MMU and the floating point unit inside. In an .ini script: machine.start amiga4000 --args \"--cpu=68040\".")]
+        Description = "The processor, at 25 MHz; the 68060 at 50 MHz. The Amiga 4000/030 was sold with a 68EC030, which has no MMU; the Amiga 4000/040 with a 68040. The 68040 and the 68060 have the MMU and the floating point unit inside. In an .ini script: machine.start amiga4000 --args \"--cpu=68040\".")]
     [MachineOption(Name = "fpu", Values = "none|68882", ValueLabels = "none=None (as sold)|68882=68882", Default = "none",
         Description = "The floating point chip in the socket beside a 68EC030 or 68030. Unix needs it. A 68040 or 68060 has its own. In an .ini script: machine.start amiga4000 --args \"--cpu=68030 --fpu=68882\".")]
     [MachineOption(Name = "fastram", Values = "0|1024|2048|4096|8192|16384", ValueLabels = "0=None|1024=1 MB|2048=2 MB|4096=4 MB|8192=8 MB|16384=16 MB", Default = "16384",
