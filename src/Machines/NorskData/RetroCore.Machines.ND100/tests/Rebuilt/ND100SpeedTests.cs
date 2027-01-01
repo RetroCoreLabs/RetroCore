@@ -21,7 +21,8 @@ namespace RetroCore.Machines.ND100.Tests.Rebuilt
     /// </summary>
     /// <remarks>
     /// The results go to the processor package's <c>perf/perf-history.jsonl</c>. Only the floor of
-    /// 1,000,000 instructions a second without a stop fails the test.
+    /// 1,000,000 instructions a second without a stop fails the test; it is compared with the speed
+    /// by the thread's own processor time, so other programs on the computer do not fail it.
     /// </remarks>
     [TestFixture]
     [Category("Performance")]
@@ -75,8 +76,13 @@ namespace RetroCore.Machines.ND100.Tests.Rebuilt
                 string folder = PerfRecorder.ResolvePerfFolder(Path.GetFullPath(Path.Combine(TestContext.CurrentContext.TestDirectory,
                     "..", "..", "..", "..", "..", "..", "..", "CPU", "RetroCore.CPU.ND100")));
                 PerfRunOutcome outcome = PerfHarness.RunAndRecord("RetroCore.CPU.ND100", "ND100CX", name, folder, () => cpu.ExecuteOne(), Instructions, WarmUp);
-                double perSecond = outcome.Result.InstructionsPerSecond;
-                TestContext.Out.WriteLine(name + ": " + perSecond.ToString("N0", System.Globalization.CultureInfo.InvariantCulture) + " instructions a second");
+                // The floor is compared with the speed by the processor time of this thread (the middle
+                // one of five windows). The wall clock figure, which goes to the history, also has the
+                // time other programs took from this one: on a busy computer it fell under the floor
+                // with nothing wrong in the processor.
+                double perSecond = outcome.MiddlePerSecond;
+                TestContext.Out.WriteLine(name + ": " + perSecond.ToString("N0", System.Globalization.CultureInfo.InvariantCulture) + " instructions a second by the thread's time, "
+                    + outcome.Result.InstructionsPerSecond.ToString("N0", System.Globalization.CultureInfo.InvariantCulture) + " by the wall clock");
                 Assert.That(regs.PC, Is.InRange(Start, Start + (uint)s_mix.Length), "it left the loop");
                 if (!stopOnAValue) Assert.That(perSecond, Is.GreaterThan(Floor));
             }
