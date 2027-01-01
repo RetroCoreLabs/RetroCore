@@ -974,7 +974,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
 
         /// <summary>The first memory operand's resolved effective BYTE address (valid
         /// when <see cref="OperandIsMemory"/>).
-        /// <para>CORRECTED 2026-09-28 (plan item 3D.7). This used to say the address is used as a
+        /// <para>CORRECTED 2026-09-28. This used to say the address is used as a
         /// PHYSICAL address with "no MMU (documented simplification)". That was true at milestone 3b
         /// and has not been since milestone 6: operand accesses go through
         /// <c>ChannelRead</c>/<c>ChannelWrite</c> on <c>_regs.Dmm</c>, so this is a LOGICAL address
@@ -4006,7 +4006,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
             // handler swallowed it and every later activate re-ran 002327B once -
             // SINTRAN's "ND-500 timeout". Hand back a placeholder operand instead.
             //
-            // ── 2026-09-28, plan item 3B.1: "the dispatch never uses it" is now CHECKED.
+            // ── 2026-09-28: "the dispatch never uses it" is now CHECKED.
             // The item said to delete this and let the throw fire, which would restore the
             // LINKER-B01 timeout above - the measurement is right there in this comment. What
             // was actually wrong is that the placeholder was INDISTINGUISHABLE from a real

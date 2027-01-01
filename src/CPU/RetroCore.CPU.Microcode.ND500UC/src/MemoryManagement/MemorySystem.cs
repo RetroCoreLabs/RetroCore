@@ -95,7 +95,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
             // (012100 -> 012102-012104).
             //
             // THE SELECTION RULE IS DOCUMENTED BY NAME, not inferred (corrected
-            // 2026-09-28, plan item 6.3). Both manuals carry a §3.17.5 "Memory
+            // 2026-09-28). Both manuals carry a §3.17.5 "Memory
             // modus register (MMOD)" table; five of the six rows are identical
             // and only bit 1 differs in spelling - NEC-01 reads "selected by
             // AIMMOD", ND-30.013.02 reads "selected by ALTMOD". Same section

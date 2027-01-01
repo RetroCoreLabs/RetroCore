@@ -73,7 +73,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
             // as BYTH is what makes the 2-bit field a complete code
             // (0 = none, 1 = BYTH, 2 = BYTW, 3 = HWTW).
             //
-            // ── RESOLVED 2026-09-28 (plan item 6.5): THE APPENDIX IS WRONG ABOUT BIT 41,
+            // ── RESOLVED 2026-09-28: THE APPENDIX IS WRONG ABOUT BIT 41,
             // and it is not a close call. ND-05.012.01's microword format table assigns:
             //
             //     | 41 - 40 | External arithmetic ident. |
@@ -325,7 +325,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
                 case AselXdPstat:
                     // A,XD,PSTAT 725B "PREFETCH STATUS" (milestone 9).
                     //
-                    // CORRECTED 2026-09-28 (plan item 6.2). This said "a plain latch reading 0
+                    // CORRECTED 2026-09-28. This said "a plain latch reading 0
                     // ... INFERRED default", and called 010506B's test of bit 1 "a privilege/mode
                     // arm" whose other polarity was uncarved. Both halves were wrong, and the
                     // second contradicted this project's own code:
@@ -571,7 +571,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
                 // two inversions deliver the TRUE address the frame writer must
                 // store.
                 //
-                // ── NOT INFERRED: THE MANUAL SAYS SO (checked 2026-09-28, plan item 5.3).
+                // ── NOT INFERRED: THE MANUAL SAYS SO (checked 2026-09-28).
                 // This used to read "INFERRED inversion (a hardware quirk of the EA read
                 // port); pinned by the ENTS frame argument slots matching the functional
                 // CpuND500 byte for byte" - i.e. justified by the other emulator.

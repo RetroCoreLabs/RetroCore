@@ -34,7 +34,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
     {
         // ----- IMSTS/DMSTS bits (NEC-01 §3.17.8.2) -----
         //
-        // ── ONE SOURCE OF TRUTH (2026-09-28, plan item 3D.1). These used to be independent
+        // ── ONE SOURCE OF TRUTH (2026-09-28). These used to be independent
         // `1u << n` literals, so this file and StatusRegisters.MmsStatus were two tables of the
         // same register's bits, free to drift. They are now DERIVED from that enum, which is the
         // one with the full NEC-01 §3.17.8.2 coverage and a manual citation per bit.
@@ -143,7 +143,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
 
             /// <summary>Parameter (ALT) access permitted - capability bit 14,
             /// via NOT CSEG bit 6 ("0: Parameter access permitted"). An ALT-mode
-            /// access with this off raises ALTPV (INFERRED item 43).</summary>
+            /// access with this off raises ALTPV.</summary>
             public bool ParamPermit;
         }
 
@@ -169,7 +169,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
         /// Alternative segment register (IASEG/DASEG) - DEAD STATE.
         /// </summary>
         /// <remarks>
-        /// <para>Checked 2026-09-28 (plan item 3D.4): this is never written and never read. It is
+        /// <para>Checked 2026-09-28: this is never written and never read. It is
         /// cleared by <c>Reset</c> and otherwise untouched, and <b>there is no DSEL decode for
         /// <c>D,IASEG</c> or <c>D,DASEG</c> at all</b>, so no microword can even reach it. The old
         /// comment "latch only (ALT unmodeled)" overstated it - it is not a latch, because nothing
@@ -863,7 +863,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
         /// FAS2 is on.
         /// </summary>
         /// <remarks>
-        /// <para>THE SINGLE COPY OF THE LOOKUP RULE (plan item 3C.3). The live
+        /// <para>THE SINGLE COPY OF THE LOOKUP RULE. The live
         /// <see cref="Translate"/> and the read-only <see cref="TranslateForInspection"/> both come
         /// here, so a dumper can never disagree with the machine about WHERE a page lives. They
         /// still differ in what they do with the answer, and deliberately so: the live path applies
@@ -941,7 +941,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
         /// is resident RIGHT NOW, even while a fault is latched, not the walker's
         /// re-presentation.</para>
         /// <para><b>IT DOES NOT APPLY THE PROTECT CHECKS, AND THEREFORE CANNOT ANSWER "WOULD THIS
-        /// ACCESS SUCCEED"</b> (plan item 3C.3). <see cref="Translate"/> faults a hit with
+        /// ACCESS SUCCEED"</b>. <see cref="Translate"/> faults a hit with
         /// <c>StsAltPv</c> when an ALT access lacks parameter permission and with <c>StsWrPv</c> when a
         /// write lacks write permission; this returns <see cref="MmsResult.Hit"/> either way. That is
         /// right for its purpose - reading bytes out of a page for a dump, which neither permit blocks -
@@ -961,7 +961,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
             int index = TsbIndex(la, alt);
             uint tag = MakeTag(la, alt);
 
-            // ONE copy of the lookup rule, shared with the live Translate (plan item 3C.3).
+            // ONE copy of the lookup rule, shared with the live Translate.
             // It used to be duplicated here verbatim, which is a rule that drifts: any change
             // to the hashed-then-sequential order had to be made twice or the dumper would
             // silently disagree with the machine about where a page lives.
@@ -1037,7 +1037,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
             {
                 sts |= StsNews;                             // 0 = NEW segment (nonzero and != seg reg)
             }
-            // ── WHY THIS IS AN ASSIGNMENT AND NOT AN OR (checked 2026-09-28, plan item 3C.4).
+            // ── WHY THIS IS AN ASSIGNMENT AND NOT AN OR (checked 2026-09-28).
             // It composes bits 0,1,2,5,6,7,8,9,10,11,24-28 here plus 13 through `cause`, and WIPES every
             // other bit NEC-01 §3.17.8.2 defines: 3 PUS, 4 WIP, 12 TSBC, 16-20 and 23 the
             // parity bits.

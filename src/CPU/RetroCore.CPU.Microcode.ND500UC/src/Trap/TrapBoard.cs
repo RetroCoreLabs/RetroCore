@@ -577,7 +577,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
             // (ND-05.009.4 §6.5.1) and clears the rest of the data-status group
             // ("all data status bits not mentioned are reset").
             //
-            // ── THE GROUP CLEAR IS NO LONGER INFERRED (2026-09-28, plan item 6.4). It used
+            // ── THE GROUP CLEAR IS NO LONGER INFERRED (2026-09-28). It used
             // to say "INFERRED that the SAVA hardware does the group clear; flag if
             // contradicted". Settled by elimination, from a census of ALL 369 words that
             // write D,S1 in CONT-STORE-10611 - not a sample:

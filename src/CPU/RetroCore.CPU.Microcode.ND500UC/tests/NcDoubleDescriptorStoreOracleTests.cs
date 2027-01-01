@@ -13,7 +13,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
     /// The double store that writes NC-A06's chain head, run on both lanes with a known 8-byte value.
     /// </summary>
     /// <remarks>
-    /// <para><b>Why this exists (plan item T2.2a, 2026-09-27)</b></para>
+    /// <para><b>Why this exists (2026-09-27)</b></para>
     /// NC-A06 dies on the microword lane because a chain head is wrong. Traced end to end, the head
     /// arrives like this:
     /// <code>

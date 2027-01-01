@@ -2747,13 +2747,13 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
             TestContext.Out.WriteLine(
                 $"=== MemData losses across this whole sweep: {Registers.MemDataLostWritesAllInstances} "
                 + $"total, of which STAGED (had an intended consumer): "
-                + $"{Registers.MemDataStagedLostAllInstances} (plan item 1.5) ===");
+                + $"{Registers.MemDataStagedLostAllInstances} ===");
             TestContext.Out.WriteLine(
                 "    total counts every value overwritten before a read, including reads nobody wanted; "
                 + "only the STAGED figure is a defect count.");
             TestContext.Out.WriteLine(
                 $"=== fabricated (re-present placeholder) operands handed back across this sweep: "
-                + $"{Prefetch500.FabricatedOperandCountAllInstances} (plan item 3B.1) ===");
+                + $"{Prefetch500.FabricatedOperandCountAllInstances} ===");
             TestContext.Out.WriteLine(
                 "    zero means this sweep does NOT exercise the re-present path, so it cannot vouch "
                 + "for the guard on it - only the SINTRAN lane (LINKER-B01) does.");
@@ -2763,12 +2763,12 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
             // non-zero means a real defect rather than a changed number.
             //
             // A STAGED MemData loss means the shared latch dropped a value that had an intended
-            // consumer, which is the only way the three-way aliasing (plan item 1.5) can change
+            // consumer, which is the only way the three-way aliasing can change
             // behaviour. The total is expected to be non-zero and is NOT gated: it counts every
             // read nobody wanted, which happens harmlessly.
             Assert.That(Registers.MemDataStagedLostAllInstances, Is.Zero,
                 "a STAGED MemData value was overwritten before its consumer read it - the shared latch "
-                + "(plan item 1.5) is now losing values that matter. The total loss count is expected to "
+                + "is now losing values that matter. The total loss count is expected to "
                 + "be non-zero; only the staged figure is a defect.");
 
             // The re-present placeholder handing back operands during the sweep would mean this

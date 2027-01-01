@@ -170,7 +170,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
         internal const int DselTag = 0x363;          // D,TAG       = 1543B
         internal const int DselCsCnt = 0x364;        // D,CSCNT     = 1544B (5015 CS control - no-op)
         internal const int DselDp = 0x366;           // D,DP        = 1546B
-        // ----- DSEL IS STRUCTURED, NOT A FLAT TABLE (carved 2026-09-28, plan item 6.1) -----
+        // ----- DSEL IS STRUCTURED, NOT A FLAT TABLE (carved 2026-09-28) -----
         // NEC-01 p.45, the primary manual, splits the 10-bit field:
         //   bits 115-113 = 6 -> "XD1 = XD ALU TRANSFER"    (XD operand through the integer ALU,
         //                                                   ALU output written to the destination)

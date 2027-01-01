@@ -168,7 +168,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
             Assert.That(movesWithArgCount, Is.False,
                 "MEASURED 2026-09-22: P was the same for 1, 2 and 4 trailing bytes, which is "
                 + "mechanism 2 - the engine runs on into the entry instruction. If this now fails, "
-                + "P has started moving with the argument count and plan item T4.5 must be redone.");
+                + "P has started moving with the argument count, so the calls must be checked again.");
 
             // POSITIVE CONFIRMATION, not elimination. The argument above only rules mechanism 1
             // out; on its own it leaves "P is target+2 for some third reason nobody named". So ask

@@ -14,7 +14,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
     /// <para><b>Register file</b></para>
     /// 32 registers of 64 bits, addressed as most/least 32-bit halves AM#n / AL#n
     /// (Appendix A: AM block ASEL 0-37B, AL block 40B-77B). A D,AD#n destination
-    /// writes BOTH halves. <b>DOCUMENTED, not inferred (2026-09-28, plan item 6.7):</b>
+    /// writes BOTH halves. <b>DOCUMENTED, not inferred (2026-09-28):</b>
     /// ND-05.012.01's mnemonic table gives <c>D,AD</c> as "DEST IS FLOATING DOUBLE REGISTER", and
     /// §"destination" says "Floating double and floating most registers may be directly selected as
     /// destination" - so <c>D,AD#n</c> names the 64-bit DOUBLE register, which is both halves by
@@ -208,7 +208,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
         /// </summary>
         /// <remarks>
         /// <para>Used by <c>D,DATAIN</c> and by the prefetch's packed-descriptor staging. The
-        /// distinction matters for plan item 1.5: a plain read whose result nobody consumes is
+        /// distinction matters because three writers share the latch: a plain read whose result nobody consumes is
         /// overwritten harmlessly all the time, while a STAGED value that is overwritten before its
         /// consumer reads it means the consumer got somebody else's number. Only the second is a
         /// defect, so only the second is worth counting separately.</para>
@@ -296,7 +296,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
         /// <remarks>
         /// A per-instance count cannot answer "did ANY vector anywhere lose a value", because the
         /// golden sweep builds a fresh CPU per vector and throws it away. This aggregate can, which
-        /// is what plan item 1.5 needs before the latch is split. Incremented with
+        /// is what has to be known before the latch is split. Incremented with
         /// <c>Interlocked</c> so a parallel fixture cannot corrupt it; it can only undercount if a
         /// runner races, and for a "was it ever non-zero" question undercounting is the safe
         /// direction. Diagnostic only - nothing in the engine reads it.
@@ -498,7 +498,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
         /// Memory modus register MMOD (milestone 5): now a REAL latch - the trap
         /// prelude reads it back for read-modify-writes (011343 <c>MMOD |= BM#5</c>
         /// / 011345 <c>MMOD &amp;= ~BM#5</c> via A,XD,MMOD 704B).
-        /// <para>CORRECTED 2026-09-28 (plan item 3D.7). This used to say "the MODE ITSELF has no
+        /// <para>CORRECTED 2026-09-28. This used to say "the MODE ITSELF has no
         /// behavioral model (addressing stays physical)". Both halves are now false: <b>bit 0</b> is
         /// read as the data-side ALT default area (<c>DataAltDefault</c>), <b>bit 1</b> is AIMMOD on
         /// the instruction side, and <b>bit 5</b> steers the I-walker's probe - and addressing is not
@@ -692,7 +692,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
 
         /// <summary>
         /// Number of external-unit operations seen (EXACT/XRES words).
-        /// <para>CORRECTED 2026-09-28 (plan item 3D.7): this used to say the external
+        /// <para>CORRECTED 2026-09-28: this used to say the external
         /// float/BCD/shift unit "is a no-op in milestone 1: an XRES word delivers 0". The float unit
         /// has been real since milestone 7 - see ExtArith. What IS still unmodelled is narrower: the
         /// DOUBLE and BCD EXUNIT paths and a handful of EXFUNC codes, and those REFUSE rather than
@@ -741,7 +741,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
 
         /// <summary>
         /// Number of MVBUS move-bus operations seen.
-        /// <para>CORRECTED 2026-09-28 (plan item 3D.7): "(not modeled)" is stale - the MVBUS field is
+        /// <para>CORRECTED 2026-09-28: "(not modeled)" is stale - the MVBUS field is
         /// decoded and acted on, MV,DTODP among others.</para>
         /// </summary>
         public long MoveBusOps;

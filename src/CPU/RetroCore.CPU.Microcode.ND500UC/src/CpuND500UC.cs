@@ -181,7 +181,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
             _unlockFirstCs = -1;
             Regs.ResetMemDataTracking();
 
-            // ── 2026-09-28, plan item 0.5. Everything below used to survive a micro
+            // ── 2026-09-28. Everything below used to survive a micro
             // start, and each one makes a SECOND run in the same process report
             // something that is not about that run.
             //

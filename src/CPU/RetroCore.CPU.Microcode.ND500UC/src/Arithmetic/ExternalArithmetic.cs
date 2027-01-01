@@ -620,7 +620,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
 
                 case 0x0B:          // EX,SHR - ROTATE within the typed width
                 {
-                    // ── AUTHORITY CORRECTED 2026-09-28 (plan item 5.4). This used to rest on
+                    // ── AUTHORITY CORRECTED 2026-09-28. This used to rest on
                     // "the functional Shr.cs, whose comment cites the ND-5000 SHR_PSC microcode" -
                     // two hops away, through the wrong CPU generation. The ND-500's OWN manual
                     // states the rule directly, ND-05.012.01 (Micro Program Guide):

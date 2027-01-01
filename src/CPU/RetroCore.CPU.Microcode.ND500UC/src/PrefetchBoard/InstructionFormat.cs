@@ -117,7 +117,8 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
         /// </summary>
         /// <remarks>
         /// ND-05.009.4, 6.5.5 ("ALT prefix on routine argument"), 13.2, 13.7 and 13.10. On the trap board the prefix that was found, LALT, and
-        /// the signal ALTILL make IOS (gates 15B, 15C and 16C, 5109 sheet 4; ND-500/2). Which board makes ALTILL is not known.
+        /// the signal ALTILL make IOS (gates 15B, 15C and 16C, 5109 sheet 4; ND-500/2). On the
+        /// ND-500/1 it is bit 53 of the control memory of the prefetch (5018 sheet 5), so each step has its own.
         /// </remarks>
         public readonly bool NoAlternative;
 

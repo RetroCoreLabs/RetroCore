@@ -27,7 +27,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
 
         // ── MACRO-INSTRUCTION TRACE (ND500UC_ITRACE_*) ────────────────────────────────────────
         //
-        // WHY THIS EXISTS (2026-09-26, plan item T2.2a). The FUNCTIONAL lane has
+        // WHY THIS EXISTS (2026-09-26). The FUNCTIONAL lane has
         // ND500_ITRACE_WINDOW + ND500_ITRACE_FRAMEWORDS and this lane had nothing equivalent, so
         // lane comparison at instruction level only ever worked in one direction. That gap blocked
         // the NC-A06 chain hunt twice: an address watch CANNOT follow a frame slot, because the
@@ -602,7 +602,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
                 + $"({(v.Am37 == 0 ? "PASS arm" : "ISE arm")}), {_am37GateCount} visits total";
         }
 
-        // ── FABRICATED A-BUS SOURCES: per-source attribution (plan item 0.2, 2026-09-28) ──
+        // ── FABRICATED A-BUS SOURCES: per-source attribution (2026-09-28) ──
         // These A,XD,* sources do not read a modelled register. Some answer a constant 0
         // (INDXC#0-3, IZPA/DZPA, the AD,* routes), and one is a latch that is read but never
         // written (PSTAT).
@@ -1020,7 +1020,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
 
             // D,SETLIM asks for LL/HL limit conditions and the engine sets none, so bounds
             // protection is absent rather than approximate. Plan item 1.3.
-            // Three writers share the MemData latch (plan item 1.5). This is the only way the
+            // Three writers share the MemData latch. This is the only way the
             // sharing can change behaviour: a value overwritten before anything read it.
             LoadLogWrite(
                 $"FAB MemData values lost to the shared latch: {Regs.MemDataLostWrites}"
@@ -1029,12 +1029,12 @@ namespace RetroCore.CPU.Microcode.ND500UC
                     : "   <-- the shared latch IS losing values"));
 
             LoadLogWrite(
-                $"FAB D,SETLIM executions (limit checking NOT modelled): {SetLimWriteCount}"
+                $"FAB D,SETLIM executions: {SetLimWriteCount}"
                 + (SetLimWriteCount == 0
                     ? "   (never reached)"
                     : $"   <-- first at CS {Convert.ToString(SetLimFirstCs, 8)}B; LL/HL are never compared"));
 
-            // ── Which invented values this run actually consulted (plan item 0.2). A
+            // ── Which invented values this run actually consulted. A
             // dump that lists registers but not this cannot answer "is any of the state
             // above downstream of something we made up". "none" is the good answer. ──
             System.Collections.Generic.IReadOnlyList<string> fab = FabricatedReadReport;
