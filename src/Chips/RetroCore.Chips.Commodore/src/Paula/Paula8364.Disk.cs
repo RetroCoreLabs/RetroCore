@@ -264,29 +264,35 @@ namespace RetroCore.Chips.Commodore.Paula
             Request(DiskSyncFound);
         }
 
+        // One bit cell from the head goes into the shift register. All 16 bits are compared with DSKSYNC after
+        // every shift (WORDEQUAL "is true only while the input stream matches", chapter 8, table 8-7). A counter
+        // of 16 marks the ends of the bytes and the words.
         private void ReadCell(bool one)
         {
-            // The head writes: nothing is read.
+            // There is one bit counter for both directions. While words go to the disk it counts those, and
+            // nothing is read: a choice, as no document tells what the shift register then holds.
             if (_diskTransfer == DiskTransfer.Write && _diskGateOpen) return;
-            if ((_diskAudioControl & TwoMicrosecondBits) != 0)
-            {
-                _diskHalfCell = false;
-                _diskSkipCell = false;
-            }
-            else if (!JoinCells(ref one)) return;
+            if ((_diskAudioControl & TwoMicrosecondBits) == 0 && !JoinCells(ref one)) return;
+
+            // MSBSYNC looks for a one in the top bit "on every disk byte" (chapter 8, page 244). Zeros before it
+            // are left out, so that a word for memory is two whole bytes: a choice, as the manual does not tell
+            // what becomes of them.
+            if ((_diskAudioControl & LineUpOnTopBit) != 0 && !one && (_diskBitCount & 7) == 0) return;
 
             _diskShifter = (ushort)((_diskShifter << 1) | (one ? 1 : 0));
-            if (_diskBitCount == 15) StoreDiskWord();
-
-            bool lineUp = (_diskAudioControl & LineUpOnTopBit) != 0;
-            // GCR: a byte begins with a one, so zeros before it do not count.
-            bool counts = !lineUp || one || (_diskBitCount & 7) != 0;
-            if (!counts) _diskShifter = _diskBitCount == 0 ? (ushort)0 : (ushort)(_diskShifter >> 1);
-            else if ((_diskBitCount & 7) == 7 && (_diskControl & 0xC000) != 0x4000) _diskByte = 0x8000 | (_diskShifter & 0xFF);
-
-            if (_diskShifter != _diskSync) _diskSyncMatched = false;
-            else if (!lineUp && SyncWordSeen()) return;
-            if (counts) _diskBitCount = (_diskBitCount + 1) & 15;
+            _diskBitCount++;
+            // DSKBYTR: the byte, with bit 15 for "ready" (table 8-7). The next byte takes the place of one that
+            // was not read.
+            if ((_diskBitCount & 7) == 0) _diskByte = 0x8000 | (_diskShifter & 0xFF);
+            if (_diskBitCount == 16)
+            {
+                _diskBitCount = 0;
+                // Before the compare: the sync word that starts a transfer is not stored itself, "DMA will start
+                // with the following word" (chapter 8, DSKSYNC).
+                StoreDiskWord();
+            }
+            if (_diskShifter == _diskSync) SyncWordSeen();
+            else _diskSyncMatched = false;
         }
 
         // 4 microsecond bits are two cells long. A one in the second cell came late, so the next bit
@@ -330,18 +336,25 @@ namespace RetroCore.Chips.Commodore.Paula
             return true;
         }
 
+        // A whole word came in from the disk. DSKLEN counts it, and it waits in the buffer for its slot.
         private void StoreDiskWord()
         {
-            if (_diskTransfer != DiskTransfer.Read || !_diskGateOpen || _diskLength == 0 || !DiskDmaOn) return;
-            // ASSUMPTION: a word that finds the buffer full is lost. No source tells; two words come in
-            // each line and three can leave, so it cannot happen while the slots are given.
+            // At a length of 0 only the words in the buffer are still to go.
+            if (_diskTransfer != DiskTransfer.Read || !_diskGateOpen || !DiskDmaOn || _diskLength == 0) return;
+            // Three slots in a line are more than the disk can fill. If they do not come, the new word is lost and
+            // not counted: a choice. The chip has no sign for a lost word (the paper below, section 4.12).
             if (_diskWordCount == DiskBufferWords) return;
             _diskLength--;
-            // The last word of a read is lost when the buffer is empty, because the end is looked for
-            // before the word is in it (chapter 8 tells that it may not arrive; why is not in the
-            // Commodore manuals).
-            if (_diskLength == 0 && _diskWordCount == 0) FinishDiskTransfer();
-            else _diskWords[_diskWordCount++] = _diskShifter;
+            if (_diskLength == 0 && _diskWordCount == 0)
+            {
+                // A read is over when the length is 0 and the buffer is empty, and both are true now, before the
+                // word is in the buffer: "the last word in a disk-read DMA operation may not come in" (chapter
+                // 8, DSKLEN; the cause was read from the chip itself, "Inside Paula's Floppy Controller",
+                // section 6.3).
+                FinishDiskTransfer();
+                return;
+            }
+            _diskWords[_diskWordCount++] = _diskShifter;
         }
 
         private bool WriteCell(out bool one)

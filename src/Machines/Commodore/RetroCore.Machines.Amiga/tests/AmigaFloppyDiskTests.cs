@@ -122,12 +122,13 @@ namespace RetroCore.Machines.Amiga.Tests
             Lines(machine, 0);
             Lines(machine, Select0);
             Assert.That(machine.Drive0.MotorOn, Is.False);
-            TestRom.RunClocks(machine, 100);
+            // READY is false within 0.3 ms (TEAC FD-35HFN specification, section 8.3.13).
+            TestRom.RunClocks(machine, ClocksPerSecond * 3 / 10000);
             Assert.That(Low(machine) & ReadyLow, Is.Zero);
         }
 
         [Test]
-        public void ReadyLineOfTheInsideDrive_StaysLowFor30ColourClocks_AfterTheMotorStops()
+        public void ReadyLineOfTheInsideDrive_StaysLowFor300Microseconds_AfterTheMotorStops()
         {
             Amiga500Machine machine = NewMachine();
             Assert.That(Mount(machine, NewDisk()), Is.True);
@@ -137,9 +138,9 @@ namespace RetroCore.Machines.Amiga.Tests
             long stopped = machine.DeviceScheduler!.CurrentTick;
             Lines(machine, Select0);
             Assert.That(Low(machine) & ReadyLow, Is.Not.Zero, "just stopped");
-            while ((Low(machine) & ReadyLow) != 0 && machine.DeviceScheduler.CurrentTick < stopped + 1000) machine.Run(1);
-            // 60 processor clocks, and the clocks of the instruction that goes over the end.
-            Assert.That(machine.DeviceScheduler.CurrentTick - stopped, Is.InRange(60, 80));
+            while ((Low(machine) & ReadyLow) != 0 && machine.DeviceScheduler.CurrentTick < stopped + 10000) machine.Run(1);
+            // 0.3 ms are 2128 processor clocks, and then the clocks of the instruction that goes over the end.
+            Assert.That(machine.DeviceScheduler.CurrentTick - stopped, Is.InRange(2128, 2148));
         }
 
         [Test]
