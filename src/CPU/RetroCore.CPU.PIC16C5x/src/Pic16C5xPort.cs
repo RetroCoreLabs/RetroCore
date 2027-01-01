@@ -8,75 +8,65 @@
 namespace RetroCore.CPU.PIC16C5x
 {
     /// <summary>
-    /// Identifies which I/O port a port hook (<c>OnPortRead</c> / <c>OnPortWrite</c> /
-    /// <c>OnTrisChange</c>) refers to.
+    /// Names one port in <see cref="Pic16C5xCpu.OnPortRead"/>, <see cref="Pic16C5xCpu.OnPortWrite"/> and
+    /// <see cref="Pic16C5xCpu.OnTrisChange"/>.
     /// </summary>
-    /// <remarks>
-    /// This is a port <i>selector</i>, not a width: the value says which port, not how many
-    /// pins it has. Per the PIC16C5x datasheet PORTA is a 4-bit port (RA0-RA3), PORTB is an
-    /// 8-bit port (RB0-RB7), and PORTC / PORTD exist only on the larger parts. The values
-    /// match the data-memory order (PORTA at file 0x05, PORTB at 0x06, ...). Not a
-    /// <c>[Flags]</c> enum because a hook always concerns exactly one port.
-    /// </remarks>
     public enum Pic16C5xPort
     {
         /// <summary>
-        /// Port A — 4-bit (RA0-RA3) on the standard parts; file register 0x05.
+        /// Port A, file 05h: four pins, eight on the PIC1650A.
         /// </summary>
         PortA = 0,
 
         /// <summary>
-        /// Port B — 8-bit (RB0-RB7); file register 0x06.
+        /// Port B, file 06h: eight pins.
         /// </summary>
         PortB = 1,
 
         /// <summary>
-        /// Port C — 8-bit (RC0-RC7); present on PIC16C55/57 and GI PIC1650/1655; file register 0x07.
+        /// Port C, file 07h: eight pins, on the PIC16C55, PIC16C57, PIC1650A and PIC1655A.
         /// </summary>
         PortC = 2,
 
         /// <summary>
-        /// Port D — 8-bit; PIC1650 only; file register 0x08.
+        /// Port D, file 08h: eight pins, on the PIC1650A.
         /// </summary>
         PortD = 3
     }
 
     /// <summary>
-    /// Callback invoked when firmware reads a port: returns the external pin levels (a full
-    /// byte; the core masks by direction). When unset, reads fall back to the output latch
-    /// (read-back).
+    /// Gives the levels the outside puts on the pins of a port, asked for each time the program reads it.
     /// </summary>
     /// <param name="port">
-    /// The port being read (<see cref="Pic16C5xPort.PortA"/>, <see cref="Pic16C5xPort.PortB"/>, ...).
+    /// The port.
     /// </param>
     /// <returns>
-    /// External pin levels for that port.
+    /// The levels, a 1 for high. The CPU adds what it drives itself.
     /// </returns>
     public delegate byte PortReadHandler(Pic16C5xPort port);
 
     /// <summary>
-    /// Event raised when firmware writes a port: carries the output-latch value and the
-    /// direction mask (1 bits = input / high-Z, i.e. not driven).
+    /// Tells that the program has written to a port.
     /// </summary>
     /// <param name="port">
-    /// The port being driven.
+    /// The port.
     /// </param>
     /// <param name="value">
-    /// Output-latch value written.
+    /// The levels the CPU drives; 0 for the pins that are inputs on a CMOS part.
     /// </param>
     /// <param name="trisMask">
-    /// Direction mask — 1 bits are inputs (not driven by the chip).
+    /// The pins it does not drive, a 1 for each. Always 0 on the NMOS parts, which have no direction register.
     /// </param>
     public delegate void PortWriteHandler(Pic16C5xPort port, byte value, byte trisMask);
 
     /// <summary>
-    /// Event raised when a TRIS (direction) register is loaded.
+    /// Tells that the direction of a port was set, by TRIS or by a reset.
     /// </summary>
     /// <param name="port">
-    /// The port whose direction register changed.
+    /// The port.
     /// </param>
     /// <param name="trisMask">
-    /// New direction mask (1 bits = input).
+    /// The new direction, a 1 for an input.
     /// </param>
     public delegate void TrisChangeHandler(Pic16C5xPort port, byte trisMask);
 }

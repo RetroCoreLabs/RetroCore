@@ -11,83 +11,51 @@ using RetroCore.CPU.Base.Registers;
 namespace RetroCore.CPU.PIC16C5x
 {
     /// <summary>
-    /// PIC16C5x CPU registers — <b>dual surface</b>. The hot path stores all register
-    /// and flag state in the public <see cref="State"/> field (mutable struct, public
-    /// fields, zero accessor overhead). The debugger / UI / register-info reflection
-    /// surface is the <c>[Register]</c>-decorated properties on this class, which are
-    /// thin pass-throughs that read and write the struct fields directly.
+    /// The registers of the CPU. The run loop works on <see cref="State"/>; the properties marked
+    /// <c>[Register]</c> show the same values to the debugger.
     /// </summary>
     /// <remarks>
-    /// Groups are ordered by their <see cref="RegisterGroupAttribute"/> order
-    /// (1 = Core, 2 = Main, 3 = Control). The STATUS register layout, the OPTION
-    /// register layout, and the reset values all follow the PIC16C5x datasheet.
+    /// The file registers below the RAM (DS30453D, Table 6-1, page 28):
     ///
-    /// Data-memory map (the low file-register addresses are special-function registers,
-    /// per the datasheet):
+    /// - 00h INDF: not a register; stands for the one FSR points to.
+    /// - 01h TMR0: the timer, RTCC in the General Instrument manuals.
+    /// - 02h PCL: the low 8 bits of the program counter.
+    /// - 03h STATUS: see <see cref="StatusBits"/>.
+    /// - 04h FSR: the address for INDF and the RAM bank.
+    /// - 05h and up: the ports, then RAM.
     ///
-    /// - 0x00 INDF   — indirect addressing slot; reading/writing it operates on the
-    ///   register pointed to by FSR. (Reading INDF with FSR = 0 returns 0.)
-    /// - 0x01 TMR0   — Timer0 counter.
-    /// - 0x02 PCL    — low 8 bits of the program counter (writing it forces a computed jump).
-    /// - 0x03 STATUS — arithmetic flags + page preselect (see below).
-    /// - 0x04 FSR    — file-select register (the indirect-addressing pointer; unused high
-    ///   bits read as 1).
-    /// - 0x05 PORTA, 0x06 PORTB, (0x07 PORTC / 0x08 PORTD on parts that have them).
-    /// - the remaining addresses up to the part's data-RAM size are general-purpose RAM.
-    ///
-    /// STATUS register (file 0x03), bit 7..0:
-    ///
-    /// - 7:5 PA2,PA1,PA0 — program-page preselect for CALL / GOTO.
-    /// - 4   /TO         — time-out: 0 after a watchdog timeout, 1 after power-up / CLRWDT / SLEEP.
-    /// - 3   /PD         — power-down: 0 after SLEEP, 1 after power-up / CLRWDT.
-    /// - 2   Z           — zero result.
-    /// - 1   DC          — digit carry / borrow (carry out of bit 3).
-    /// - 0   C           — carry / borrow (carry out of bit 7; a /borrow for subtraction).
-    ///
-    /// OPTION register (loaded by the OPTION instruction; CMOS parts only), bit 7..0:
-    ///
-    /// - 7:6 unused.
-    /// - 5   T0CS — Timer0 clock source: 0 = internal instruction cycle, 1 = T0CKI pin.
-    /// - 4   T0SE — Timer0 source edge: 0 = low→high, 1 = high→low.
-    /// - 3   PSA  — prescaler assignment: 0 = Timer0, 1 = WDT.
-    /// - 2:0 PS   — prescaler rate (Timer0: 1:2..1:256; WDT: 1:1..1:128).
+    /// W, OPTION, TRIS and the return stack have no file address.
     /// </remarks>
     [RegisterGroup("Core", "== Program Counter and Status ==", 1)]
     [RegisterGroup("Main", "== Main Registers ==", 2)]
     [RegisterGroup("Control", "== Stack and Ports ==", 3)]
     public class Pic16C5xRegisters : RegistersBase
     {
-        // STATUS / OPTION / CONFIG bit definitions live in the [Flags] enums
-        // StatusBits / OptionBits / ConfigBits (see Pic16C5xFlags.cs).
-
         /// <summary>
-        /// Hot-path state — <b>public mutable struct</b>, public fields. Declared as a
-        /// field (not a property) so that <c>State.W = value</c> mutates in place — a
-        /// property getter would return a copy and silently drop the write.
+        /// The values themselves. A field and not a property, because a property would hand out a copy and a
+        /// write to it would be lost.
         /// </summary>
         public CpuStatePic16C5x State;
 
         /// <summary>
-        /// Variant profile (masks + behavioural switches). Needed by <see cref="ResetRegs"/> to apply the right STATUS mask and reset vector.
+        /// What the device has: needed for the width of the program counter and for the reset.
         /// </summary>
         private readonly Pic16C5xVariantProfile _profile;
 
         /// <summary>
-        /// Construct registers for <paramref name="profile"/> and reset them to power-on state.
+        /// Construct registers for <paramref name="profile"/> and put them in the state after power-on.
         /// </summary>
         /// <param name="profile">
-        /// The resolved variant profile.
+        /// What the device has.
         /// </param>
         public Pic16C5xRegisters(Pic16C5xVariantProfile profile)
         {
             _profile = profile;
-            ResetRegs();
+            SetPowerOnState();
         }
 
-        // ── Forwarding helpers for RetroCore plumbing ────────────────────────
-
         /// <summary>
-        /// Monotonic retired-instruction counter — forwards to <see cref="CpuStatePic16C5x.TotalInstructionsExecuted"/>.
+        /// Instructions since the last reset of the CPU.
         /// </summary>
         public long TotalInstructionsExecuted
         {
@@ -96,7 +64,7 @@ namespace RetroCore.CPU.PIC16C5x
         }
 
         /// <summary>
-        /// CPU-wide stop/halt latch — forwards to <see cref="CpuStatePic16C5x.stopMode"/>. SLEEP parks the core here.
+        /// <see cref="StopMode.WAIT"/> while the CPU sleeps after SLEEP.
         /// </summary>
         public StopMode stopMode
         {
@@ -107,11 +75,9 @@ namespace RetroCore.CPU.PIC16C5x
         #region Core registers (PC + STATUS)
 
         /// <summary>
-        /// Program Counter. <see cref="RegistersBase.PC"/> is <c>uint</c> for a common
-        /// surface across CPUs; this forwards to the 9-11 bit <see cref="CpuStatePic16C5x.PC"/>,
-        /// masking writes to the variant's program width.
+        /// The program counter, 9, 10 or 11 bits wide. A write keeps only the bits the device has.
         /// </summary>
-        [Register("PC", Group = "Core", DisplayOrder = 0, Description = "Program Counter (top of ROM at reset)", IsPC = true, IsAddressRegister = true, BitWidth = 12)]
+        [Register("PC", Group = "Core", DisplayOrder = 0, Description = "Program Counter (top of program memory at reset)", IsPC = true, IsAddressRegister = true, BitWidth = 12)]
         public override uint PC
         {
             get => State.PC;
@@ -119,7 +85,7 @@ namespace RetroCore.CPU.PIC16C5x
         }
 
         /// <summary>
-        /// STATUS register — C / DC / Z / PD / TO / PA. Exposed as the CPU's FLAGS register.
+        /// The STATUS register. On an NMOS part bits 3 to 7 mean nothing; a program reads them as ones.
         /// </summary>
         [Register("STATUS", Group = "Core", DisplayOrder = 1, Description = "STATUS register (C/DC/Z/PD/TO/PA)", IsFlagsRegister = true, BitWidth = 8, ShowInTrace = true, TraceOrder = 0)]
         public override uint FLAGS
@@ -133,25 +99,25 @@ namespace RetroCore.CPU.PIC16C5x
         #region Main registers (W / FSR / OPTION / TMR0)
 
         /// <summary>
-        /// W — the working register / accumulator.
+        /// The working register.
         /// </summary>
         [Register("W", Group = "Main", DisplayOrder = 0, Description = "Working register (accumulator)", BitWidth = 8, ShowInTrace = true, TraceOrder = 1)]
         public byte W { get => State.W; set => State.W = value; }
 
         /// <summary>
-        /// FSR — file-select (indirect-addressing pointer + bank bits).
+        /// The file select register.
         /// </summary>
         [Register("FSR", Group = "Main", DisplayOrder = 1, Description = "File-select register (indirect pointer)", BitWidth = 8, ShowInTrace = true, TraceOrder = 2)]
         public byte FSR { get => State.FSR; set => State.FSR = value; }
 
         /// <summary>
-        /// OPTION — TMR0 source/edge, prescaler assignment + rate.
+        /// The OPTION register of the CMOS parts.
         /// </summary>
         [Register("OPTION", Group = "Main", DisplayOrder = 2, Description = "OPTION register (TMR0 + prescaler config)", BitWidth = 8)]
         public byte OPTION { get => (byte)State.OPTION; set => State.OPTION = (OptionBits)value; }
 
         /// <summary>
-        /// TMR0 — the 8-bit timer/counter register (file address 1).
+        /// The timer.
         /// </summary>
         [Register("TMR0", Group = "Main", DisplayOrder = 3, Description = "Timer 0 counter", BitWidth = 8)]
         public byte TMR0 { get => State.TMR0; set => State.TMR0 = value; }
@@ -161,40 +127,40 @@ namespace RetroCore.CPU.PIC16C5x
         #region Control registers (stack + ports)
 
         /// <summary>
-        /// Top of the 2-level hardware return stack (CALL pushes here, RETLW pops here).
+        /// Level 1 of the return stack, where CALL puts its return address and RETLW takes it.
         /// </summary>
         [Register("STK1", Group = "Control", DisplayOrder = 0, Description = "Return stack level 1 (top)", BitWidth = 12)]
-        public ushort STK1 { get => State.Stack1; set => State.Stack1 = value; }
+        public ushort STK1 { get => State.StackLevel1; set => State.StackLevel1 = value; }
 
         /// <summary>
-        /// Bottom of the 2-level hardware return stack.
+        /// Level 2 of the return stack.
         /// </summary>
-        [Register("STK0", Group = "Control", DisplayOrder = 1, Description = "Return stack level 0", BitWidth = 12)]
-        public ushort STK0 { get => State.Stack0; set => State.Stack0 = value; }
+        [Register("STK0", Group = "Control", DisplayOrder = 1, Description = "Return stack level 2", BitWidth = 12)]
+        public ushort STK0 { get => State.StackLevel2; set => State.StackLevel2 = value; }
 
         /// <summary>
-        /// PORTA output latch.
+        /// Output latch of port A.
         /// </summary>
         [Register("PORTA", Group = "Control", DisplayOrder = 2, Description = "PORTA output latch", BitWidth = 8)]
-        public byte PORTA { get => State.PortDataA; set => State.PortDataA = value; }
+        public byte PORTA { get => State.LatchA; set => State.LatchA = value; }
 
         /// <summary>
-        /// PORTB output latch.
+        /// Output latch of port B.
         /// </summary>
         [Register("PORTB", Group = "Control", DisplayOrder = 3, Description = "PORTB output latch", BitWidth = 8)]
-        public byte PORTB { get => State.PortDataB; set => State.PortDataB = value; }
+        public byte PORTB { get => State.LatchB; set => State.LatchB = value; }
 
         /// <summary>
-        /// TRIS A direction register (1 = input / high-Z).
+        /// Direction of port A, a 1 for an input (CMOS parts).
         /// </summary>
         [Register("TRISA", Group = "Control", DisplayOrder = 4, Description = "PORTA direction (1=input)", BitWidth = 8)]
-        public byte TRISA { get => State.PortTrisA; set => State.PortTrisA = value; }
+        public byte TRISA { get => State.TrisA; set => State.TrisA = value; }
 
         /// <summary>
-        /// TRIS B direction register (1 = input / high-Z).
+        /// Direction of port B, a 1 for an input (CMOS parts).
         /// </summary>
         [Register("TRISB", Group = "Control", DisplayOrder = 5, Description = "PORTB direction (1=input)", BitWidth = 8)]
-        public byte TRISB { get => State.PortTrisB; set => State.PortTrisB = value; }
+        public byte TRISB { get => State.TrisB; set => State.TrisB = value; }
 
         #endregion
 
@@ -228,7 +194,7 @@ namespace RetroCore.CPU.PIC16C5x
         }
 
         /// <summary>
-        /// Power-down flag (STATUS bit 3) — cleared by SLEEP.
+        /// Power-down flag (STATUS bit 3), active low: SLEEP clears it.
         /// </summary>
         public bool PD
         {
@@ -237,7 +203,7 @@ namespace RetroCore.CPU.PIC16C5x
         }
 
         /// <summary>
-        /// Time-out flag (STATUS bit 4) — cleared by a watchdog timeout.
+        /// Time-out flag (STATUS bit 4), active low: the watchdog clears it.
         /// </summary>
         public bool TO
         {
@@ -246,7 +212,7 @@ namespace RetroCore.CPU.PIC16C5x
         }
 
         /// <summary>
-        /// Render STATUS as an ASCII flag string (uppercase = set): C, D(C), Z, P(D), T(O).
+        /// The five flags as letters, a capital for 1: C, D (DC), Z, P (PD), T (TO).
         /// </summary>
         public override string GetFlagsAsString()
         {
@@ -260,17 +226,17 @@ namespace RetroCore.CPU.PIC16C5x
         }
 
         /// <summary>
-        /// Parse a flag string written by <see cref="GetFlagsAsString"/> back into the STATUS bits.
+        /// Sets the five flags from the text of <see cref="GetFlagsAsString"/>.
         /// </summary>
         /// <param name="flagsString">
-        /// String of flag letters; uppercase = set, lowercase / absent = clear.
+        /// The letters. A small or a missing letter clears the flag.
         /// </param>
         public override void SetFlagsFromString(string flagsString)
         {
             if (string.IsNullOrEmpty(flagsString))
                 return;
 
-            // Clear the five real flag bits first; uppercase letters set them back.
+            // Capitals set them again below.
             CF = DC = ZF = PD = TO = false;
             for (int i = 0; i < flagsString.Length; i++)
             {
@@ -287,7 +253,7 @@ namespace RetroCore.CPU.PIC16C5x
         }
 
         /// <summary>
-        /// Surface the PIC flag string in the debugger register-info response.
+        /// The registers for the debugger, with the flags as letters.
         /// </summary>
         public override RegisterInfo GetRegisterInfo()
         {
@@ -301,18 +267,56 @@ namespace RetroCore.CPU.PIC16C5x
         #region Reset
 
         /// <summary>
-        /// Reset every register to the PIC16C5x power-on state. Combines the
-        /// device-start init, the register reset, and the device-reset STATUS fix-up.
+        /// Puts the registers in the state after power-on.
         /// </summary>
         /// <remarks>
-        /// The CONFIG word is NOT set here — the CPU sets it from its hard-wired
-        /// <c>temp_config</c> after calling this, matching the register-reset behaviour.
-        /// General-purpose file RAM is also untouched (RAM is retained across reset on
-        /// real silicon).
+        /// DS30453D, Tables 5-1 to 5-3 (pages 19 and 20): TO and PD are 1, the page bits 0. The flags Z, DC and
+        /// C come up unknown; here they are 0. W, TMR0, the low bits of FSR and the port latches of the CMOS
+        /// parts come up unknown too, and the manual says nothing of the return stack: they keep what they had.
+        /// The configuration word is not touched.
         /// </remarks>
-        public void ResetRegs()
+        public void SetPowerOnState()
         {
-            throw new System.NotImplementedException("to be written from the makers' data sheets");
+            State.STATUS = StatusBits.TO | StatusBits.PD;
+            State.TotalInstructionsExecuted = 0;
+            SetStateOfEveryReset();
+        }
+
+        /// <summary>
+        /// Puts the registers in the state after the watchdog has reset the device.
+        /// </summary>
+        /// <remarks>
+        /// DS30453D, Table 5-1 (page 19): TO is 0, and PD stays what it was, which is 0 after SLEEP. The flags
+        /// Z, DC and C stay, the page bits are cleared (Table 5-2).
+        /// </remarks>
+        public void SetWatchdogResetState()
+        {
+            State.STATUS &= StatusBits.PD | StatusBits.Z | StatusBits.DC | StatusBits.C;
+            SetStateOfEveryReset();
+        }
+
+        private void SetStateOfEveryReset()
+        {
+            State.PC = _profile.ProgramMask;
+            State.FSR |= _profile.FsrOnes;
+            State.OPTION = OptionBits.Defined;
+            State.TrisA = 0xFF;
+            State.TrisB = 0xFF;
+            State.TrisC = 0xFF;
+            // "On a RESET, the prescaler contains all '0's" (DS30453D, 8.2, page 40).
+            State.Prescaler = 0;
+            State.WatchdogCycles = 0;
+            State.TimerHoldCycles = 0;
+            State.ClockPinEdges = 0;
+            State.stopMode = StopMode.NONE;
+            if (_profile.IsNmos)
+            {
+                // MCLR will "latch all I/O registers high" (DS33013A, page 4-37).
+                State.LatchA = 0xFF;
+                State.LatchB = 0xFF;
+                State.LatchC = 0xFF;
+                State.LatchD = 0xFF;
+            }
         }
 
         #endregion

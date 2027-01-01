@@ -2,7 +2,7 @@
   <PropertyGroup>
     <PackageId>RetroCore.CPU.PIC16C5x</PackageId>
     <RootNamespace>RetroCore.CPU.PIC16C5x</RootNamespace>
-    <Description>Microchip / General Instrument PIC16C5x-family 12-bit microcontroller CPU core for the RetroCoreLabs Emulation ecosystem. Cycle-faithful low-level emulation. Primary variant is the GI PIC1654S (the Apple 342S0440-B ADB transceiver); the same core also covers PIC16C54/55/56/57/58 and GI PIC1650/1655. Inherits from CPU.Base (typed Registers, Instructionset, Disassembler fields — no casts, no generics) with attachable debugger, tracer, and the machine-adaptive perf harness.</Description>
+    <Description>Emulator of the 12-bit PIC microcontrollers for the RetroCoreLabs Emulation ecosystem, written from the makers' data sheets: Microchip PIC16C54, C55, C56, C57 and C58, and the older NMOS parts PIC1650A, PIC1655A and PIC1654S (the keyboard line chip of the Macintosh II family). With registers for the debugger, a disassembler, tracing and breakpoints.</Description>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <PackageTags>emulation;cpu;pic;pic16c5x;pic1654s;microchip;adb;retro</PackageTags>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
@@ -11,7 +11,7 @@
     <None Include="..\README.md" Pack="true" PackagePath="\" />
   </ItemGroup>
   <ItemGroup>
-    <!-- Tests poke the internal data register file (GetRegfile / StoreRegfile) to arrange state. -->
+    <!-- The tests set and read the file registers directly (FindFile, ReadFile, WriteFile). -->
     <InternalsVisibleTo Include="RetroCore.CPU.PIC16C5x.Tests" />
   </ItemGroup>
   <ItemGroup>
