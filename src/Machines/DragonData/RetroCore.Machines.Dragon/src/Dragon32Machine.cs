@@ -114,6 +114,11 @@ namespace RetroCore.Machines.Dragon
     //   machine.start dragon32 --args "--becker"   or   --becker=HOST:PORT
     [MachineOption(Tab = MachineOptionTab.Ports, Name = "becker", RequiresReset = false,
         Description = "Becker port: connect $FF49 (status) and $FF4A (data) to a DriveWire server over TCP. Give HOST:PORT, a PORT, or nothing for 127.0.0.1:65504. Off by default.")]
+    // The colour knob of the television. The colours are worked out from the chip's voltages; the softer step
+    // turns the colour signal down, see VdgColour.
+    [MachineOption(Name = VdgColour.Option, Kind = MachineOptionKind.Enum, Default = VdgColour.Full, RequiresReset = false,
+        Values = VdgColour.Values, ValueLabels = VdgColour.Labels, ValueDescriptions = VdgColour.ValueDescriptions,
+        Description = VdgColour.Description)]
     [MachineHelp("Dragon")]
     public class Dragon32Machine : MachineBase, IGraphicsMachine, IInputMachine, IMatrixKeyboardMachine, IVirtualKeyboardMachine, IAudioMachine, ICartridgeMachine, IConfigurableMachine, ITapeDeckMachine,
         IPrinterMachine, IPrinterPortMachine, IScreenTextMachine
@@ -485,17 +490,19 @@ namespace RetroCore.Machines.Dragon
         /// <remarks>
         /// Supports <c>--quick-load=true|false</c>, the form MachineOptionParser builds from the <c>quick-load</c> option,
         /// and <c>--becker[=HOST:PORT]</c>, which connects the Becker port ($FF49/$FF4A) to a DriveWire server; see
-        /// <see cref="BeckerPort.ApplyOption"/>.
+        /// <see cref="BeckerPort.ApplyOption"/>. <c>--colour=full|soft|none</c> sets how strong the colours of the
+        /// picture are, from the next picture on; see <see cref="VdgColour"/>.
         /// </remarks>
         /// <param name="args">
         /// The option switches.
         /// </param>
         /// <exception cref="System.ArgumentException">
-        /// The becker server cannot be reached.
+        /// The becker server cannot be reached, or there is no such colour choice.
         /// </exception>
         public void ConfigureFromArgs(string[] args)
         {
             _quickLoad = DragonCassetteQuickLoader.ParseQuickLoad(args, _quickLoad);
+            VdgColour.Apply(_vdg, args);
             _becker.ApplyOption(args);
         }
 

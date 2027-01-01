@@ -39,10 +39,10 @@ namespace RetroCore.Machines.Dragon.Tests
         }
 
         private const uint RGB = 0x00FFFFFFu;
-        private const uint GREEN = 0x1DAA1D;
-        private const uint YELLOW = 0xFFFF83;
-        private const uint BLUE = 0x1B166B;
-        private const uint RED = 0x6B0F1B;
+        private const uint GREEN = 0x1BFF00;
+        private const uint YELLOW = 0xFFFF1F;
+        private const uint BLUE = 0x3C12FF;
+        private const uint RED = 0xB9003C;
 
         private static void WritePiaPortB(Dragon64Machine m, byte value)
         {

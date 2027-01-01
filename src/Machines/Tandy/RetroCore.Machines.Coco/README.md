@@ -18,6 +18,16 @@ adds the **GIME**, which owns the physical RAM and presents it to the bus as a
 banked memory device (8 × 8 KB pages into 512 KB/2 MB) — no MC6809 hot-path
 changes, fault-free bank switching.
 
+### Colours of the CoCo 1 and 2
+
+The colours are worked out from the voltages in Motorola's data sheet of the video chip (see the README of
+`RetroCore.Chips.Motorola`). The setting **Colour** is the colour knob of the television: "As the chip gives
+it", "Soft" (the colour turned down to half) or "Black and white". It can be changed while the machine runs.
+
+```
+machine.start coco2 --args "--colour=soft"
+```
+
 ### Small letters on the CoCo 2
 
 The CoCo 2 was made with two video chips. The MC6847T1, which has small letters, is in the last models only:

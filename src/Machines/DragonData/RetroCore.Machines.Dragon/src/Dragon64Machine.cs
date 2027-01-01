@@ -118,6 +118,11 @@ namespace RetroCore.Machines.Dragon
     //   machine.start dragon64 --args "--becker"   or   --becker=HOST:PORT
     [MachineOption(Tab = MachineOptionTab.Ports, Name = "becker", RequiresReset = false,
         Description = "Becker port: connect $FF49 (status) and $FF4A (data) to a DriveWire server over TCP. Give HOST:PORT, a PORT, or nothing for 127.0.0.1:65504. Off by default.")]
+    // The colour knob of the television. The colours are worked out from the chip's voltages; the softer step
+    // turns the colour signal down, see VdgColour.
+    [MachineOption(Name = VdgColour.Option, Kind = MachineOptionKind.Enum, Default = VdgColour.Full, RequiresReset = false,
+        Values = VdgColour.Values, ValueLabels = VdgColour.Labels, ValueDescriptions = VdgColour.ValueDescriptions,
+        Description = VdgColour.Description)]
     [MachineHelp("Dragon")]
     public class Dragon64Machine : MachineBase, IGraphicsMachine, IInputMachine, IMatrixKeyboardMachine, IVirtualKeyboardMachine, IAudioMachine, ICartridgeMachine, IConfigurableMachine, ITapeDeckMachine,
         IPrinterMachine, IPrinterPortMachine, IScreenTextMachine
@@ -935,6 +940,8 @@ namespace RetroCore.Machines.Dragon
         /// - <c>--sd=FILE</c> puts an SD card image in the MOOH's micro-SD slot; <c>--sd-readonly=true</c>
         ///   mounts it read-only.
         /// - <c>--quick-load=true|false</c> switches quick load of <c>.cas</c> tapes (see <see cref="QuickLoad"/>).
+        /// - <c>--colour=full|soft|none</c> sets how strong the colours of the picture are, from the next picture
+        ///   on; see <see cref="VdgColour"/>.
         /// - <c>--becker[=HOST:PORT]</c> connects the Becker port ($FF49/$FF4A) to a DriveWire server; see
         ///   <see cref="BeckerPort.ApplyOption"/>.
         ///
@@ -945,14 +952,15 @@ namespace RetroCore.Machines.Dragon
         /// The command-line tokens.
         /// </param>
         /// <exception cref="ArgumentException">
-        /// An option value is wrong: an unknown cartridge, a missing file, --cart=mooh without --cart-rom, or --sd
-        /// without the MOOH; or the becker server cannot be reached.
+        /// An option value is wrong: an unknown cartridge, a missing file, --cart=mooh without --cart-rom, --sd
+        /// without the MOOH, or a colour choice that is not there; or the becker server cannot be reached.
         /// </exception>
         public void ConfigureFromArgs(string[] args)
         {
             if (args == null) return;
 
             _quickLoad = DragonCassetteQuickLoader.ParseQuickLoad(args, _quickLoad);
+            VdgColour.Apply(_vdg, args);
             _becker.ApplyOption(args);
 
             string? cart = null;

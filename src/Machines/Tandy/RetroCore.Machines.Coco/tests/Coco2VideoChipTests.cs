@@ -26,11 +26,11 @@ namespace RetroCore.Machines.Coco.Tests
     {
         private const uint Rgb = 0x00FFFFFF;
         private const uint Black = 0x000000;
-        private const uint Green = 0x1DAA1D;
-        private const uint Yellow = 0xFFFF83;
-        private const uint Blue = 0x1B166B;
-        private const uint Red = 0x6B0F1B;
-        private const uint Orange = 0xFF430A;
+        private const uint Green = 0x1BFF00;
+        private const uint Yellow = 0xFFFF1F;
+        private const uint Blue = 0x3C12FF;
+        private const uint Red = 0xB9003C;
+        private const uint Orange = 0xFF8300;
 
         private const int CyclesInTwoFields = 2 * 262 * 57;
 

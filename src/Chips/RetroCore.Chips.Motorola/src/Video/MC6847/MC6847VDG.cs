@@ -225,6 +225,29 @@ namespace RetroCore.Chips.Motorola.Video.MC6847
         /// </summary>
         public uint BorderColor => state.BorderColor;
 
+        /// <summary>
+        /// How strong the colours are, as the colour knob of a television sets it: 1 shows the chip's colour
+        /// signal as it is, 0 shows greys of the same brightness.
+        /// </summary>
+        /// <remarks>
+        /// The two colour signals of the chip, R-Y and B-Y, are multiplied by this number before they become red,
+        /// green and blue; the brightness signal is left alone. A new value is used from the top of the next
+        /// picture on, so no picture is drawn with two strengths. It is 1 when the chip is made, and
+        /// <see cref="Reset"/> does not change it: the knob is on the television. <see cref="VdgColour"/> holds
+        /// the named steps a machine offers.
+        /// </remarks>
+        /// <value>
+        /// The strength, 0 or more.
+        /// </value>
+        /// <exception cref="System.ArgumentOutOfRangeException">
+        /// The value is below 0 or is not a number.
+        /// </exception>
+        public double ColourStrength
+        {
+            get => state.ColourStrength;
+            set => state.ColourStrength = value;
+        }
+
         private void State_OnReadMemory(ushort address, ref byte value)
         {
             OnReadMemory?.Invoke(address, ref value);
