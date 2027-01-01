@@ -85,6 +85,35 @@ namespace RetroCore.Devices.IEC.Lle
             return new GcrDisk(tracks, null, between);
         }
 
+        /// <summary>
+        /// Lists the tracks of a file that are there but cannot be read, each with the reason. The drive finds
+        /// such a track unformatted, which looks the same as a track the file does not have, so a caller that
+        /// mounts the file tells the user.
+        /// </summary>
+        /// <param name="image">What the file holds.</param>
+        /// <returns>One line for each such track, lowest first, as "track 18.5: reason"; empty when all could be read.</returns>
+        public static string[] DamagedTracks(G64Image image)
+        {
+            int count = 0;
+            for (int i = 0; i < image.HalfTracks; i++)
+            {
+                if (image.ProblemAt(i).Length != 0) count++;
+            }
+
+            string[] lines = new string[count];
+            int next = 0;
+            for (int i = 0; i < image.HalfTracks; i++)
+            {
+                string problem = image.ProblemAt(i);
+                if (problem.Length != 0)
+                {
+                    // Place 0 is track 1, place 1 is track 1.5.
+                    lines[next++] = "track " + (i / 2 + 1) + (i % 2 == 1 ? ".5" : string.Empty) + ": " + problem;
+                }
+            }
+            return lines;
+        }
+
         private static GcrTrack? TrackAt(G64Image image, int halfTrack)
         {
             G64Track? track = halfTrack < image.HalfTracks ? image.TrackAt(halfTrack) : null;

@@ -305,6 +305,13 @@ namespace RetroCore.Devices.IEC.Lle
         public void MountG64(ReadOnlySpan<byte> file, string? path, bool writeProtected)
         {
             GcrDisk disk = G64Disk.Read(file, out G64Image image);
+            string[] damaged = G64Disk.DamagedTracks(image);
+            for (int i = 0; i < damaged.Length; i++)
+            {
+                RetroCore.Common.Logger.Log(
+                    $"GCR disk: '{path ?? "(no file)"}' has a damaged track, which the drive finds unformatted: {damaged[i]}",
+                    RetroCore.Common.Logger.LogLevel.Warning);
+            }
             bool canWrite = !writeProtected && path != null && !new FileInfo(path).IsReadOnly;
             _mechanism.Mount(disk, canWrite ? new G64WriteBack(disk, image, path!) : null, !canWrite);
         }
