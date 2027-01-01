@@ -4,219 +4,197 @@
 // RetroCore Labs — https://github.com/RetroCoreLabs
 // RetroCore -- Emulating yesterday's technology with today's code
 //
+// References, all by Tormod Volden, who made the board:
+//   [page]   "The MOOH", tormod.me/mooh.html
+//   [forum]  "The MOOH memory & SPI board", World of Dragon forum, September 2017 (topic 5629)
+//   [fuzix]  FUZIX, Kernel/platform/platform-dragon-mooh: README, kernel.def
+//   [sdboot] SDBOOT boot loader, gitlab.com/tormod/sdboot, branch mooh: kernel.def, spi.s
+//
 
 using System;
+using RetroCore.Abstractions.Storage;
 using RetroCore.Buses.SPI;
 using RetroCore.Chips.Rictor.Spi65;
-using RetroCore.Common;
 using RetroCore.Devices.SD;
 using RetroCore.Machines.Base.Expansion;
+using RetroCore.Machines.Base.Storage;
 using RetroCore.SystemBus;
 
 namespace RetroCore.Machines.Dragon.Cartridge
 {
     /// <summary>
-    /// The MOOH memory and SPI cartridge for the Dragon and the CoCo 1/2 (Tormod Volden, 2017).
+    /// The MOOH cartridge: 512 KB of RAM, a socket for a 64 KB EPROM, an SPI interface and a micro-SD card.
     /// </summary>
     /// <remarks>
-    /// tormod.me/mooh.html: "512 KB RAM, handled by a DAT (dynamic address translator) mostly software compatible
-    /// with the DAT in the Tandy CoCo 3; SPI interface with 4 slaves, one connected to the micro-SD card slot; ROM
-    /// socket for 27C512 type EPROMs (64KB)". The parts:
-    ///
-    /// - <see cref="MoohDat"/>: the DAT and its 512 KB ($FF90, $FF91, $FFA0-$FFAF).
-    /// - <see cref="MoohRomBank"/>: the EPROM and its bank register ($FF64), seen at $C000-$FEFF.
-    /// - <see cref="Spi65Controller"/>: the 65SPI at $FF6C-$FF6F ("The 65SPI-based 4-port SPI interface (and SD card
-    ///   socket) remains the same" as on the Spinx-512, Tormod Volden, MOOH forum thread, 14 September 2017; address
-    ///   from the NitrOS-9 MOOH boot module, level2mooh modules/boot_65spi.asm: "Address fdb $FF6C").
-    /// - <see cref="SdCard"/> on select line 0 ("SPICS equ 1 ; hardcode SEL0", same file and the SDBOOT kernel.def).
-    ///
-    /// The external SPI clock: the SDBOOT loader switches the 65SPI to the external clock with divisor 1 and calls
-    /// it "external 45MHz clock on, divide by 4" (gitlab.com/tormod/sdboot, mooh branch, spi.s); the NitrOS-9 driver
-    /// calls the same setting "external clock (48 MHz / 2)" (level2mooh modules/llsd65spi.asm). The two comments do
-    /// not agree and no schematic was found; 45 MHz is used. Either rate shifts a byte in under one CPU cycle, and
-    /// both programs rely on that: in fast mode they read the data register back to back without polling TC.
-    ///
-    /// How the cartridge sits on the Dragon bus: it sees every CPU cycle and decides per address whether it answers
-    /// (the DAT RAM) or leaves the cycle to the computer. This follows XRoar 0.36.2 (src/mooh.c with src/dragon.c
-    /// read_byte / write_byte and src/sam.c): when the cartridge answers a read, the computer's RAM and ROM are not
-    /// read. When it answers a write, the computer's own RAM is still written if the SAM drives a RAM write cycle,
-    /// which for a write is the case below $8000; above $8000 the SAM selects ROM or I/O and the cartridge's answer
-    /// stands alone. The NitrOS-9 MOOH port depends on that write-through: its text screen sits at CPU address $3E00
-    /// (level2mooh modules/covdg.asm, "ldx #$3E00"), which the DAT maps to cartridge RAM, while the VDG can only
-    /// fetch the computer's own RAM at $3E00.
-    ///
-    /// The cartridge is installed by the machine (<c>--cart=mooh</c>); the machine puts it in front of the bus with
-    /// <see cref="IMemoryIntercept"/> and ticks the 65SPI once per CPU cycle.
+    /// <para>
+    /// The parts are <see cref="MoohDat"/>, <see cref="MoohRomBank"/>, a 65SPI at $FF6C-$FF6F and the SD card on the
+    /// first of its four select lines ([forum], [sdboot]). The machine must put the cartridge in front of its bus with
+    /// <see cref="SystemBus.SystemBus.SetMemoryIntercept"/>, and clock <see cref="Spi"/> at the processor clock.
+    /// </para>
+    /// <para>
+    /// The cartridge cannot stop a write to the lower 32 KB of the computer, so a write there goes to both memories.
+    /// A write to the upper 32 KB goes to the cartridge alone ([fuzix] README). The video chip always reads the memory
+    /// of the computer.
+    /// </para>
+    /// <para>
+    /// The maker's pages do not tell which line of the cartridge port the interrupt output of the 65SPI goes to. His
+    /// programs never turn that interrupt on. It is not connected here.
+    /// </para>
     /// </remarks>
     public sealed class MoohCartridge : IExpansionCard, IMemoryIntercept
     {
         /// <summary>
-        /// Address of the 65SPI data register.
+        /// The address of the 65SPI ([fuzix] and [sdboot] kernel.def, SPIDATA).
         /// </summary>
         public const uint SpiBaseAddress = 0xFF6C;
 
         /// <summary>
-        /// StorageManager controller id of the SD card.
+        /// The name the SD card has in the storage of the machine.
         /// </summary>
         public const string SdControllerId = "mooh-sd0";
 
         /// <summary>
-        /// The external SPI clock rate used for the MOOH; see the class remarks.
+        /// The external clock of the 65SPI, in Hz.
         /// </summary>
+        /// <remarks>
+        /// [sdboot] spi.s says "external 45MHz clock". The NitrOS-9 driver for the board says 48 MHz
+        /// (gitlab.com/tormod/level2mooh, llsd65spi.asm). With either one a byte is out long before the next
+        /// instruction can touch the 65SPI.
+        /// </remarks>
         public const double ExternalSpiClockHz = 45_000_000;
 
-        // Writes below this address also reach the computer's RAM (see the class remarks).
-        private const uint WriteThroughLimit = 0x8000;
+        // The name by which the machine hides the cartridge ROM when the SAM maps RAM there.
+        private const string RomOverlayName = "CartROM";
 
-        private readonly MoohDat _dat;
-        private readonly MoohRomBank _romBank;
-        private readonly SpiBus _spiBus;
-        private readonly Spi65Controller _spi;
-        private readonly SdCard _sd;
+        private const uint UpperHalf = 0x8000;
+        private const int SdSelectLine = 0;
+
         private IExpansionHost? _host;
 
         /// <summary>
-        /// Creates the cartridge.
+        /// Builds the cartridge.
         /// </summary>
         /// <param name="romImage">
-        /// The EPROM image (8, 16, 32 or 64 KB), for example the SDBOOT boot ROM.
+        /// The EPROM in the socket: 8, 16, 32 or 64 KB.
         /// </param>
         /// <param name="cpuClockHz">
-        /// The computer's CPU (E) clock, the 65SPI's PHI2.
+        /// The processor clock in Hz, which the 65SPI also runs on.
         /// </param>
         public MoohCartridge(byte[] romImage, double cpuClockHz)
         {
-            _dat = new MoohDat();
-            _romBank = new MoohRomBank(romImage);
-            _spiBus = new SpiBus();
-            _spi = new Spi65Controller(SpiBaseAddress, _spiBus, cpuClockHz, ExternalSpiClockHz, "MOOH 65SPI");
-            _sd = new SdCard(0, "MOOH SD");
-            _spiBus.Attach(_sd, 0);
+            Dat = new MoohDat();
+            RomBank = new MoohRomBank(romImage);
+            SdCard = new SdCard(unit: 0, name: "MOOH SD card");
+            SpiBus bus = new SpiBus();
+            bus.Attach(SdCard, SdSelectLine);
+            Spi = new Spi65Controller(SpiBaseAddress, bus, cpuClockHz, ExternalSpiClockHz, "MOOH 65SPI");
         }
 
         /// <inheritdoc/>
         public string Name => "MOOH";
 
         /// <summary>
-        /// The DAT and its RAM.
+        /// Gets the RAM and its address translator.
         /// </summary>
-        public MoohDat Dat => _dat;
+        public MoohDat Dat { get; }
 
         /// <summary>
-        /// The EPROM bank register.
+        /// Gets the ROM socket.
         /// </summary>
-        public MoohRomBank RomBank => _romBank;
+        public MoohRomBank RomBank { get; }
 
         /// <summary>
-        /// The 65SPI.
+        /// Gets the SPI interface.
         /// </summary>
-        public Spi65Controller Spi => _spi;
+        public Spi65Controller Spi { get; }
 
         /// <summary>
-        /// The SD card in the micro-SD slot.
+        /// Gets the SD card.
         /// </summary>
-        public SdCard SdCard => _sd;
+        public SdCard SdCard { get; }
 
         /// <inheritdoc/>
         public void Install(IExpansionHost host)
         {
-            if (host == null)
-            {
-                throw new ArgumentNullException(nameof(host));
-            }
-
-            if (_host != null)
-            {
-                throw new InvalidOperationException("The MOOH cartridge is already installed.");
-            }
+            ArgumentNullException.ThrowIfNull(host);
+            if (_host != null) throw new InvalidOperationException("The MOOH is already in a cartridge port.");
 
             _host = host;
-            host.Bus.InstallOverlay(MoohRomBank.WindowStart, MoohRomBank.WindowEnd, _romBank.Window, readOnly: true, "CartROM", enabled: true);
-            host.Bus.AttachMemoryDevice(_spi);
-            host.Bus.RegisterDevice(_dat);
-            host.Bus.RegisterDevice(_romBank);
-            host.Bus.RegisterDevice(_sd);
-            host.AddController(SdControllerId, _sd);
-            Logger.Log("[Cartridge] Installed MOOH: 512 KB DAT, ROM bank $FF64, 65SPI $FF6C, SD card on /SEL0", Logger.LogLevel.Machine);
+            host.Bus.InstallOverlay(MoohRomBank.WindowStart, MoohRomBank.WindowEnd, RomBank.Window, readOnly: true, RomOverlayName, enabled: true);
+            host.Bus.AttachMemoryDevice(Dat);
+            host.Bus.AttachMemoryDevice(RomBank);
+            host.Bus.AttachMemoryDevice(Spi);
+            host.Bus.RegisterDevice(Dat);
+            host.Bus.RegisterDevice(RomBank);
+            host.Bus.RegisterDevice(Spi);
+            host.Bus.RegisterDevice(SdCard);
+
+            // The machine keeps the first card it was given under this name. A cartridge that is fitted later has a
+            // card of its own, which must reach the image too.
+            MachineStorageManager? storage = host.StorageManager;
+            if (!host.AddController(SdControllerId, SdCard) && storage != null)
+            {
+                SdCard.WireStorageCallbacks(SdControllerId, storage.ReadBlock, storage.WriteBlock, storage.IsMounted, storage.GetDeviceInfo);
+            }
         }
 
         /// <inheritdoc/>
         public void Uninstall()
         {
-            if (_host == null)
-            {
-                return;
-            }
+            if (_host == null) return;
 
-            // Like the other Dragon cartridges: the ROM overlay is switched off, the 65SPI stays attached for the
-            // life of the bus (no detach verb; Dragon cartridges need a reset to swap).
-            _host.Bus.SetOverlayEnabled("CartROM", false);
+            _host.Bus.SetOverlayEnabled(RomOverlayName, false);
+            _host.Bus.DetachDevice(Dat.Name);
+            _host.Bus.DetachDevice(RomBank.Name);
+            _host.Bus.DetachDevice(Spi.Name);
+
+            // The SD card comes out with the cartridge: a file left open could not be used elsewhere.
+            _host.StorageManager?.Unmount(SdControllerId, 0);
             _host = null;
         }
 
         /// <summary>
-        /// The reset line: DAT, ROM bank and 65SPI back to their reset state. The SD card has no reset pin and keeps
-        /// its state.
+        /// A reset of the computer. The SD card has no reset line and the RAM keeps its contents.
         /// </summary>
         public void Reset()
         {
-            _dat.Reset();
-            _romBank.Reset();
-            _spi.Reset();
+            Dat.Reset();
+            RomBank.Reset();
+            Spi.Reset();
         }
 
         /// <summary>
-        /// Power-on: as <see cref="Reset"/>, and the SD card powers up in SD mode again.
+        /// The power goes off and on: the RAM is empty and the SD card starts again too.
         /// </summary>
         public void PowerOn()
         {
+            Array.Clear(Dat.Ram);
             Reset();
-            _sd.Reset();
+            SdCard.Reset();
         }
 
         /// <inheritdoc/>
         public bool TryReadMemory(uint address, out byte value)
         {
-            if (_dat.TryReadRegister(address, out value))
+            int place = Dat.Translate(address);
+            if (place < 0)
             {
-                return true;
+                value = 0;
+                return false;
             }
 
-            int offset = _dat.Translate(address);
-            if (offset >= 0)
-            {
-                value = _dat.Ram[offset];
-                return true;
-            }
-
-            value = 0;
-            return false;
+            value = Dat.Ram[place];
+            return true;
         }
 
         /// <inheritdoc/>
         public bool TryWriteMemory(uint address, byte value)
         {
-            if (address >= 0xFF00 && address < 0xFFF0)
-            {
-                if (address == MoohRomBank.RegisterAddress)
-                {
-                    _romBank.Write(value);
-                    return true;
-                }
+            int place = Dat.Translate(address);
+            if (place < 0) return false;
 
-                // $FF90, $FF91, $FFA0-$FFAF. The 65SPI at $FF6C is a bus device and is reached through the bus.
-                return _dat.TryWriteRegister(address, value);
-            }
-
-            int offset = _dat.Translate(address);
-            if (offset < 0)
-            {
-                return false;
-            }
-
-            _dat.Ram[offset] = value;
-            // Below $8000 the computer's RAM is written as well; above it the cartridge write stands alone.
-            return address >= WriteThroughLimit;
+            Dat.Ram[place] = value;
+            return address >= UpperHalf;
         }
     }
 }

@@ -153,14 +153,16 @@ namespace RetroCore.Machines.Dragon.Tests
         [Test]
         public void WithTheMotorOff_NoDriveIsSelected()
         {
+            // The seek error comes only when the V flag (bit 2) asks for a check.
+            const byte RestoreAndVerify = 0x04;
             InsertDisk(0);
             _controller.WriteByte(Latch, Motor);
-            _controller.WriteByte(Status, 0x00);
+            _controller.WriteByte(Status, RestoreAndVerify);
             RunFor(5_000_000_000);
             Assert.That(_controller.ReadByte(Status) & 0x14, Is.EqualTo(0x04), "motor on: on track 0, no error");
 
             _controller.WriteByte(Latch, 0x00);
-            _controller.WriteByte(Status, 0x00);
+            _controller.WriteByte(Status, RestoreAndVerify);
             RunFor(5_000_000_000);
             byte status = _controller.ReadByte(Status);
             Assert.That(status & 0x14, Is.EqualTo(0x10), "motor off: seek error, track 0 not seen");

@@ -379,8 +379,8 @@ namespace RetroCore.Machines.Dragon
             WireDragonJoystick();
 
             // ── Expansion-card host ─────────────────────────────────────────
-            // Cartridge connector wiring (real Dragon hardware + XRoar
-            // src/dragon.c cart_firq/cart_nmi):
+            // Cartridge connector wiring (as in the Color Computer 2 service manual, pages 8
+            // and 54, a machine with the same two PIAs; no Dragon drawing was seen):
             //   • Cart /CART (FIRQ) pin → PIA1 CB1 (the PIA latches the edge so the
             //     BASIC ROM autostart / DragonDOS PIA1-CRB bit-7 poll sees it, and
             //     raises CPU FIRQ via _pia1.OnInterrupt when CB1 ints are enabled).

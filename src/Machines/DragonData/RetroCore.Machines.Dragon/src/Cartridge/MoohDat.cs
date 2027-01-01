@@ -4,44 +4,203 @@
 // RetroCore Labs — https://github.com/RetroCoreLabs
 // RetroCore -- Emulating yesterday's technology with today's code
 //
+// References, all by Tormod Volden, who made the board:
+//   [forum]  "The MOOH memory & SPI board", World of Dragon forum, 14 September 2017 (topic 5629)
+//   [fuzix]  FUZIX, Kernel/platform/platform-dragon-mooh: README, crt0.s, mem-mooh.s, dragon.s, config.h;
+//            Kernel/platform/platform-dragon-nx32/mem-nx32-mooh.s
+//   [sdboot] SDBOOT boot loader, gitlab.com/tormod/sdboot, branch mooh: standalone.s
+//   [level2] NitrOS-9 Level 2 for the MOOH, gitlab.com/tormod/level2mooh: modules/rel.asm, modules/kernel/krn.asm
+//   [multi]  Multi-ROM menu, gitlab.com/mooh-board/multi-rom: runmenu.asm
+//
 
 using System;
+using System.ComponentModel;
 using RetroCore.Abstractions.Chips;
 using RetroCore.Chips.Base;
 
 namespace RetroCore.Machines.Dragon.Cartridge
 {
     /// <summary>
-    /// The DAT (dynamic address translator, the MMU) of the MOOH cartridge and its 512 KB of RAM.
+    /// The registers of the MOOH memory mapping, as offsets from $FF90.
+    /// </summary>
+    public enum MoohDatRegister
+    {
+        /// <summary>
+        /// $FF90: mapping on or off, constant page on or off.
+        /// </summary>
+        [Description("Mapping on or off, constant page on or off. Write only; shows the value last written")]
+        [ChipRegisterBits(typeof(MoohInit0Bits))]
+        Init0 = 0x00,
+
+        /// <summary>
+        /// $FF91: which of the two sets of task registers is used.
+        /// </summary>
+        [Description("Which set of task registers is used. Write only; shows the value last written")]
+        [ChipRegisterBits(typeof(MoohInit1Bits))]
+        Init1 = 0x01,
+
+        /// <summary>
+        /// $FFA0: the block at $0000-$1FFF in task 0.
+        /// </summary>
+        [Description("Block at $0000-$1FFF in task 0")]
+        [ChipRegisterBits(typeof(MoohBlockBits), Access = RegisterAccess.ReadWrite)]
+        Task0Segment0 = 0x10,
+
+        /// <summary>
+        /// $FFA1: the block at $2000-$3FFF in task 0.
+        /// </summary>
+        [Description("Block at $2000-$3FFF in task 0")]
+        [ChipRegisterBits(typeof(MoohBlockBits), Access = RegisterAccess.ReadWrite)]
+        Task0Segment1 = 0x11,
+
+        /// <summary>
+        /// $FFA2: the block at $4000-$5FFF in task 0.
+        /// </summary>
+        [Description("Block at $4000-$5FFF in task 0")]
+        [ChipRegisterBits(typeof(MoohBlockBits), Access = RegisterAccess.ReadWrite)]
+        Task0Segment2 = 0x12,
+
+        /// <summary>
+        /// $FFA3: the block at $6000-$7FFF in task 0.
+        /// </summary>
+        [Description("Block at $6000-$7FFF in task 0")]
+        [ChipRegisterBits(typeof(MoohBlockBits), Access = RegisterAccess.ReadWrite)]
+        Task0Segment3 = 0x13,
+
+        /// <summary>
+        /// $FFA4: the block at $8000-$9FFF in task 0.
+        /// </summary>
+        [Description("Block at $8000-$9FFF in task 0")]
+        [ChipRegisterBits(typeof(MoohBlockBits), Access = RegisterAccess.ReadWrite)]
+        Task0Segment4 = 0x14,
+
+        /// <summary>
+        /// $FFA5: the block at $A000-$BFFF in task 0.
+        /// </summary>
+        [Description("Block at $A000-$BFFF in task 0")]
+        [ChipRegisterBits(typeof(MoohBlockBits), Access = RegisterAccess.ReadWrite)]
+        Task0Segment5 = 0x15,
+
+        /// <summary>
+        /// $FFA6: the block at $C000-$DFFF in task 0.
+        /// </summary>
+        [Description("Block at $C000-$DFFF in task 0")]
+        [ChipRegisterBits(typeof(MoohBlockBits), Access = RegisterAccess.ReadWrite)]
+        Task0Segment6 = 0x16,
+
+        /// <summary>
+        /// $FFA7: the block at $E000-$FEFF in task 0.
+        /// </summary>
+        [Description("Block at $E000-$FEFF in task 0")]
+        [ChipRegisterBits(typeof(MoohBlockBits), Access = RegisterAccess.ReadWrite)]
+        Task0Segment7 = 0x17,
+
+        /// <summary>
+        /// $FFA8: the block at $0000-$1FFF in task 1.
+        /// </summary>
+        [Description("Block at $0000-$1FFF in task 1")]
+        [ChipRegisterBits(typeof(MoohBlockBits), Access = RegisterAccess.ReadWrite)]
+        Task1Segment0 = 0x18,
+
+        /// <summary>
+        /// $FFA9: the block at $2000-$3FFF in task 1.
+        /// </summary>
+        [Description("Block at $2000-$3FFF in task 1")]
+        [ChipRegisterBits(typeof(MoohBlockBits), Access = RegisterAccess.ReadWrite)]
+        Task1Segment1 = 0x19,
+
+        /// <summary>
+        /// $FFAA: the block at $4000-$5FFF in task 1.
+        /// </summary>
+        [Description("Block at $4000-$5FFF in task 1")]
+        [ChipRegisterBits(typeof(MoohBlockBits), Access = RegisterAccess.ReadWrite)]
+        Task1Segment2 = 0x1A,
+
+        /// <summary>
+        /// $FFAB: the block at $6000-$7FFF in task 1.
+        /// </summary>
+        [Description("Block at $6000-$7FFF in task 1")]
+        [ChipRegisterBits(typeof(MoohBlockBits), Access = RegisterAccess.ReadWrite)]
+        Task1Segment3 = 0x1B,
+
+        /// <summary>
+        /// $FFAC: the block at $8000-$9FFF in task 1.
+        /// </summary>
+        [Description("Block at $8000-$9FFF in task 1")]
+        [ChipRegisterBits(typeof(MoohBlockBits), Access = RegisterAccess.ReadWrite)]
+        Task1Segment4 = 0x1C,
+
+        /// <summary>
+        /// $FFAD: the block at $A000-$BFFF in task 1.
+        /// </summary>
+        [Description("Block at $A000-$BFFF in task 1")]
+        [ChipRegisterBits(typeof(MoohBlockBits), Access = RegisterAccess.ReadWrite)]
+        Task1Segment5 = 0x1D,
+
+        /// <summary>
+        /// $FFAE: the block at $C000-$DFFF in task 1.
+        /// </summary>
+        [Description("Block at $C000-$DFFF in task 1")]
+        [ChipRegisterBits(typeof(MoohBlockBits), Access = RegisterAccess.ReadWrite)]
+        Task1Segment6 = 0x1E,
+
+        /// <summary>
+        /// $FFAF: the block at $E000-$FEFF in task 1.
+        /// </summary>
+        [Description("Block at $E000-$FEFF in task 1")]
+        [ChipRegisterBits(typeof(MoohBlockBits), Access = RegisterAccess.ReadWrite)]
+        Task1Segment7 = 0x1F,
+    }
+
+    /// <summary>
+    /// $FF90 of the MOOH.
+    /// </summary>
+    [Flags]
+    public enum MoohInit0Bits : byte
+    {
+        /// <summary>
+        /// The constant page is on: one page of RAM stays at $FE00-$FEFF and its top 16 bytes show at $FFF0-$FFFF.
+        /// </summary>
+        [Description("1 = constant page of RAM at $FE00-$FEFF, its top 16 bytes also at $FFF0-$FFFF")]
+        Crm = 1 << 3,
+
+        /// <summary>
+        /// The memory mapping is on.
+        /// </summary>
+        [Description("1 = memory mapping on")]
+        DatEnable = 1 << 6,
+    }
+
+    /// <summary>
+    /// The memory of the MOOH cartridge: 512 KB in 64 blocks of 8 KB, and the address translator in front of it.
     /// </summary>
     /// <remarks>
-    /// Sources, in order of weight:
-    ///
-    /// 1. Tormod Volden, the board's designer, in the forum thread "The MOOH memory and SPI board"
-    ///    (archive.worldofdragon.org, phpBB3 viewtopic f=5 t=5629, 14 September 2017): "The DAT/MMU is exactly like
-    ///    the one in the GIME in that it has 2 tasks, the task registers are at $FFA0-$FFAF, the DAT is enabled at
-    ///    $FF90 bit 6, the CRM at bit 3, the task is selected at $FF91 bit 0. One small difference is that when the
-    ///    CRM is enabled, its upper 16 bytes are also seen at FFFx". CRM is the constant page at $FE00-$FEFF that
-    ///    stays put whatever the task registers say.
-    /// 2. tormod.me/mooh.html: 512 KB of RAM handled by a DAT "mostly software compatible with the DAT in the Tandy
-    ///    CoCo 3".
-    /// 3. XRoar 0.36.2 src/mooh.c (Tormod Volden and Ciaran Anscomb), read for the details the two above leave out.
-    ///    The details taken from it, and only these: 64 blocks of 8 KB, 6-bit task registers; at reset both tasks
-    ///    hold block 63 in all eight segments, the DAT and the CRM are off and task 0 is selected; the task registers
-    ///    read back, while $FF90 and $FF91 are write-only ("not implemented in MOOH fw 1"); block 63 in segments 0-6
-    ///    means "not mapped" so the computer's own RAM or ROM answers, but in segment 7 ($E000-$FEFF) it is cartridge
-    ///    block 63; the CRM page is block 63 at offset $1F00-$1FFF, and $FFF0-$FFFF with the CRM on is the top 16
-    ///    bytes of that page.
-    ///
-    /// The DAT translates nothing at $FF00-$FFEF (the I/O page), nor at $FFF0-$FFFF unless the CRM is on.
-    ///
-    /// This class holds the registers and the RAM and answers the question "where does this CPU address land".
-    /// The cartridge (<see cref="MoohCartridge"/>) puts it in front of the bus. The chip browser sees the register
-    /// window $FF90-$FFAF; the CPU reaches the registers through the cartridge.
+    /// <para>
+    /// The translator works as the one in the Tandy CoCo 3 ([forum]). The address space is eight segments of 8 KB.
+    /// Each has a register with the number of the block that shows there, and there are two sets of eight registers,
+    /// task 0 at $FFA0-$FFA7 and task 1 at $FFA8-$FFAF. $FF90 bit 6 turns the mapping on, $FF90 bit 3 turns the
+    /// constant page on and $FF91 bit 0 chooses the task.
+    /// </para>
+    /// <para>
+    /// Block 63 is special: it can only be mapped at $E000 ([fuzix] README). In any other segment it means that the
+    /// cartridge stays away and the memory of the computer shows: the BASIC ROMs ([multi], [sdboot]), the cartridge
+    /// ROM ([fuzix] dragon.s, _cart_hash) or the video memory ([level2]).
+    /// </para>
+    /// <para>
+    /// $FF00-$FFFF is always I/O ([fuzix] README). With the constant page on, $FFF0-$FFFF shows the top 16 bytes of
+    /// that page, so that a program can set its own interrupt vectors ([forum]).
+    /// </para>
+    /// <para>
+    /// The maker's pages do not tell these, and what is done here is a choice: what $FF90 and $FF91 give when read
+    /// (not answered), the high two bits of a task register when read (0), the constant page while the mapping is off
+    /// (none), a write at $FFF0-$FFFF while the constant page is on (it goes to the page), the state of the task 1
+    /// registers after a reset (as task 0), and the place of the constant page in the RAM, see
+    /// <see cref="ConstantPage"/>.
+    /// </para>
     /// </remarks>
-    [Chip(894_886,
+    [Chip(894886,
         Name = "MOOH DAT",
-        Description = "MOOH cartridge DAT (MMU): 2 tasks x 8 segments of 8 KB over 512 KB RAM, constant RAM page at $FE00",
+        Description = "MOOH cartridge memory: 512 KB in 8 KB blocks behind an address translator with two tasks",
         Manufacturer = "Tormod Volden",
         PartNumber = "MOOH",
         Year = 2017)]
@@ -49,41 +208,65 @@ namespace RetroCore.Machines.Dragon.Cartridge
     public sealed class MoohDat : ChipBase, IMemoryDevice
     {
         /// <summary>
-        /// Address of the first register, Init0 ($FF90).
+        /// The first register address.
         /// </summary>
         public const uint WindowStart = 0xFF90;
 
         /// <summary>
-        /// Address of the last task register ($FFAF).
+        /// The last register address.
         /// </summary>
         public const uint WindowEnd = 0xFFAF;
 
         /// <summary>
-        /// Number of 8 KB blocks of cartridge RAM.
+        /// The number of blocks.
         /// </summary>
         public const int BlockCount = 64;
 
         /// <summary>
-        /// Size of one block.
+        /// The bytes in a block.
         /// </summary>
         public const int BlockSize = 0x2000;
 
         /// <summary>
-        /// The block that means "not mapped" in segments 0-6 and that holds the constant page.
+        /// The block that only shows at $E000. In the other segments it leaves the memory of the computer visible.
         /// </summary>
         public const int LastBlock = BlockCount - 1;
 
-        private const byte TaskRegisterMask = 0x3F; // 6-bit task registers (64 blocks)
-
-        private readonly byte[] _ram = new byte[BlockCount * BlockSize];
-        private readonly byte[] _taskRegisters = new byte[16]; // $FFA0 + task * 8 + segment
-        private ushort _memoryType;
-        private bool _datEnabled;
-        private bool _crmEnabled;
-        private int _task;
+        private const uint Init0Address = 0xFF90;
+        private const uint Init1Address = 0xFF91;
+        private const uint TaskRegisters = 0xFFA0;
+        private const int TaskRegisterCount = 16;
+        private const int Segments = 8;
+        private const int SegmentShift = 13;
+        private const int NotMapped = -1;
+        private const uint ConstantPageStart = 0xFE00;
+        private const uint IoPageStart = 0xFF00;
+        private const uint VectorStart = 0xFFF0;
 
         /// <summary>
-        /// Creates the DAT with its RAM.
+        /// Where the constant page is in the RAM: the last 256 bytes of block 63.
+        /// </summary>
+        /// <remarks>
+        /// ASSUMPTION. The maker's pages say that the page is fixed and that the translator works as the one of the
+        /// CoCo 3, where it is in block 63, but not at which address of the RAM it is. The CoCo 3 has it 256 bytes
+        /// lower. A program only sees the difference when it writes the page through segment 7 and then turns the
+        /// constant page on.
+        /// </remarks>
+        private const int ConstantPage = (LastBlock * BlockSize) + 0x1F00;
+
+        private readonly byte[] _ram = new byte[BlockCount * BlockSize];
+        private readonly byte[] _blocks = new byte[TaskRegisterCount];
+
+        // Where each segment of the chosen task starts in the RAM, or NotMapped.
+        private readonly int[] _segmentStart = new int[Segments];
+        private byte _init0;
+        private byte _init1;
+        private bool _datOn;
+        private bool _pageOn;
+        private ushort _memoryType;
+
+        /// <summary>
+        /// Creates the memory, all zero, with the mapping off.
         /// </summary>
         public MoohDat()
         {
@@ -92,24 +275,24 @@ namespace RetroCore.Machines.Dragon.Cartridge
         }
 
         /// <summary>
-        /// The 512 KB of cartridge RAM.
+        /// Gets the 512 KB, block after block.
         /// </summary>
         public byte[] Ram => _ram;
 
         /// <summary>
-        /// True when $FF90 bit 6 has turned the DAT on.
+        /// Gets a value indicating whether the mapping is on ($FF90 bit 6).
         /// </summary>
-        public bool DatEnabled => _datEnabled;
+        public bool DatEnabled => _datOn;
 
         /// <summary>
-        /// True when $FF90 bit 3 has turned the constant RAM page on.
+        /// Gets a value indicating whether the constant page is asked for ($FF90 bit 3).
         /// </summary>
-        public bool CrmEnabled => _crmEnabled;
+        public bool CrmEnabled => (_init0 & (byte)MoohInit0Bits.Crm) != 0;
 
         /// <summary>
-        /// The task selected by $FF91 bit 0.
+        /// Gets the chosen task, 0 or 1 ($FF91 bit 0).
         /// </summary>
-        public int Task => _task;
+        public int Task => _init1 & (byte)MoohInit1Bits.Task1;
 
         /// <inheritdoc/>
         public uint StartAddress => WindowStart;
@@ -124,327 +307,163 @@ namespace RetroCore.Machines.Dragon.Cartridge
         public ushort MemoryType { get => _memoryType; set => _memoryType = value; }
 
         /// <inheritdoc/>
-        public bool IsMappedAddress(uint address) => address == 0xFF90 || address == 0xFF91 || (address >= 0xFFA0 && address <= WindowEnd);
+        public bool IsMappedAddress(uint address)
+            => address - TaskRegisters < TaskRegisterCount || address == Init0Address || address == Init1Address;
 
         /// <summary>
-        /// Back to the reset state: DAT and CRM off, task 0, every task register block 63. RAM keeps its contents.
+        /// A reset of the computer: mapping off, task 0, block 63 in every register. The RAM keeps its contents.
         /// </summary>
+        /// <remarks>
+        /// The boot ROM and BASIC must show after a reset, so the mapping is off. Block 63 is what the restart code of
+        /// FUZIX puts in the registers to "reset MMU config" before it goes back to BASIC ([fuzix] dragon.s,
+        /// _plt_reboot).
+        /// </remarks>
         public override void Reset()
         {
-            _datEnabled = false;
-            _crmEnabled = false;
-            _task = 0;
-            for (int i = 0; i < _taskRegisters.Length; i++)
-            {
-                _taskRegisters[i] = LastBlock;
-            }
+            _init0 = 0;
+            _init1 = 0;
+            Array.Fill(_blocks, (byte)LastBlock);
+            UpdateMap();
         }
 
         /// <summary>
-        /// Returns a task register.
+        /// Gets a task register.
         /// </summary>
         /// <param name="task">
-        /// Task 0 or 1.
+        /// The task, 0 or 1.
         /// </param>
         /// <param name="segment">
-        /// Segment 0 to 7 (CPU address bits 15-13).
+        /// The segment of 8 KB, 0 to 7.
         /// </param>
         /// <returns>
-        /// The block number in that register.
+        /// The number of the block, 0 to 63.
         /// </returns>
-        public int GetTaskRegister(int task, int segment) => _taskRegisters[(task & 1) * 8 + (segment & 7)];
+        /// <exception cref="ArgumentOutOfRangeException">
+        /// There is no such task or segment.
+        /// </exception>
+        public int GetTaskRegister(int task, int segment)
+        {
+            if (task is < 0 or > 1) throw new ArgumentOutOfRangeException(nameof(task));
+            if (segment is < 0 or >= Segments) throw new ArgumentOutOfRangeException(nameof(segment));
+            return _blocks[(task * Segments) + segment];
+        }
 
         /// <summary>
-        /// Reads a register the CPU can read: only the task registers.
+        /// Reads a register, if the board answers there.
         /// </summary>
+        /// <remarks>
+        /// The task registers can be read: programs save them and put them back ([fuzix] mem-mooh.s, copybank;
+        /// [sdboot] _dputs).
+        /// </remarks>
         /// <param name="address">
-        /// The CPU address.
+        /// The address.
         /// </param>
         /// <param name="value">
-        /// The register value.
+        /// The register, or $FF when the board does not answer.
         /// </param>
         /// <returns>
-        /// True when the address is a task register, false when the DAT does not drive the bus there.
+        /// True when the board answers.
         /// </returns>
         public bool TryReadRegister(uint address, out byte value)
         {
-            if (address >= 0xFFA0 && address <= WindowEnd)
+            uint register = address - TaskRegisters;
+            if (register < TaskRegisterCount)
             {
-                value = _taskRegisters[address - 0xFFA0];
+                value = _blocks[register];
                 return true;
             }
 
-            value = 0;
+            value = 0xFF;
             return false;
         }
 
         /// <summary>
-        /// Writes a DAT register.
+        /// Writes a register, if there is one.
         /// </summary>
+        /// <remarks>
+        /// A task register has six bits, enough for the 64 blocks. A higher number comes round again: the memory test
+        /// of the NitrOS-9 kernel counts on it ([level2] krn.asm, "did it ghost to block 0").
+        /// </remarks>
         /// <param name="address">
-        /// The CPU address.
+        /// The address.
         /// </param>
         /// <param name="value">
-        /// The byte written.
+        /// The byte.
         /// </param>
         /// <returns>
-        /// True when the address is a DAT register.
+        /// True when there is a register.
         /// </returns>
         public bool TryWriteRegister(uint address, byte value)
         {
-            if (address >= 0xFFA0 && address <= WindowEnd)
-            {
-                _taskRegisters[address - 0xFFA0] = (byte)(value & TaskRegisterMask);
-                return true;
-            }
+            uint register = address - TaskRegisters;
+            if (register < TaskRegisterCount) _blocks[register] = (byte)(value & (byte)MoohBlockBits.Block);
+            else if (address == Init0Address) _init0 = value;
+            else if (address == Init1Address) _init1 = value;
+            else return false;
 
-            if (address == 0xFF90)
-            {
-                // Init0: bit 6 DAT enable, bit 3 CRM enable; the other bits are not used by the MOOH.
-                _datEnabled = (value & 0x40) != 0;
-                _crmEnabled = (value & 0x08) != 0;
-                return true;
-            }
-
-            if (address == 0xFF91)
-            {
-                // Init1: bit 0 task select.
-                _task = value & 1;
-                return true;
-            }
-
-            return false;
+            UpdateMap();
+            return true;
         }
 
         /// <summary>
-        /// Translates a CPU address to an offset in cartridge RAM.
+        /// Finds the byte of the RAM that shows at an address.
         /// </summary>
         /// <param name="address">
-        /// The CPU address.
+        /// The address of the processor.
         /// </param>
         /// <returns>
-        /// The offset in <see cref="Ram"/>, or -1 when the cartridge does not answer at that address and the computer's
-        /// own memory does.
+        /// The place in <see cref="Ram"/>, or -1 when the cartridge RAM does not show there.
         /// </returns>
         public int Translate(uint address)
         {
-            if (!_datEnabled)
-            {
-                return -1;
-            }
+            if (!_datOn || address > 0xFFFF) return NotMapped;
 
-            if (address >= 0xFF00)
+            if (address >= ConstantPageStart)
             {
-                if (_crmEnabled && address >= 0xFFF0)
+                if (address < IoPageStart)
                 {
-                    // The top 16 bytes of the constant page show again at the vectors.
-                    return LastBlock * BlockSize + (int)(address & 0x1FFF);
+                    if (_pageOn) return ConstantPage + (int)(address & 0xFF);
                 }
-
-                return -1;
+                else
+                {
+                    return _pageOn && address >= VectorStart ? ConstantPage + (int)(address & 0xFF) : NotMapped;
+                }
             }
 
-            if (_crmEnabled && (address & 0xFF00) == 0xFE00)
-            {
-                // Constant page: block 63, offset $1F00-$1FFF, whatever the task registers say.
-                return LastBlock * BlockSize + 0x1F00 + (int)(address & 0xFF);
-            }
+            int start = _segmentStart[address >> SegmentShift];
+            return start < 0 ? NotMapped : start + (int)(address & (BlockSize - 1));
+        }
 
-            int segment = (int)(address >> 13);
-            int block = _taskRegisters[_task * 8 + segment];
-            if (block == LastBlock && segment != 7)
-            {
-                return -1;
-            }
-
-            return block * BlockSize + (int)(address & 0x1FFF);
+        /// <inheritdoc/>
+        public byte ReadByte(uint address)
+        {
+            TryReadRegister(address, out byte value);
+            return value;
         }
 
         /// <inheritdoc/>
         /// <remarks>
-        /// $FF90 and $FF91 are write-only; the browser shows them through their write-only access flag, and this
-        /// returns $FF for them without inventing a read-back value.
+        /// $FF90 and $FF91 show what was written to them, which a program cannot read.
         /// </remarks>
-        public byte ReadByte(uint address)
-        {
-            byte value;
-            return TryReadRegister(address, out value) ? value : (byte)0xFF;
-        }
-
-        /// <summary>
-        /// A register for the chip tools. The two write-only ones, which a program reads as $FF, show what was written to
-        /// them: the bits the cartridge has.
-        /// </summary>
-        /// <param name="address">
-        /// The CPU address, $FF90 to $FFAF.
-        /// </param>
-        /// <returns>
-        /// The value of the register.
-        /// </returns>
         public byte PeekByte(uint address)
         {
-            if (address == WindowStart + (uint)MoohDatRegister.Init0)
-            {
-                return (byte)((_datEnabled ? MoohInit0Bits.DatEnable : 0) | (_crmEnabled ? MoohInit0Bits.Crm : 0));
-            }
-            return address == WindowStart + (uint)MoohDatRegister.Init1 ? (byte)_task : ReadByte(address);
+            if (address == Init0Address) return _init0;
+            return address == Init1Address ? _init1 : ReadByte(address);
         }
 
         /// <inheritdoc/>
-        public void WriteByte(uint address, byte value)
+        public void WriteByte(uint address, byte value) => TryWriteRegister(address, value);
+
+        private void UpdateMap()
         {
-            TryWriteRegister(address, value);
+            _datOn = (_init0 & (byte)MoohInit0Bits.DatEnable) != 0;
+            _pageOn = _datOn && CrmEnabled;
+            int first = Task * Segments;
+            for (int segment = 0; segment < Segments; segment++)
+            {
+                int block = _blocks[first + segment];
+                _segmentStart[segment] = block == LastBlock && segment != Segments - 1 ? NotMapped : block * BlockSize;
+            }
         }
-    }
-
-    /// <summary>
-    /// The MOOH DAT registers as offsets from $FF90.
-    /// </summary>
-    public enum MoohDatRegister
-    {
-        /// <summary>
-        /// Init0 ($FF90): bit 6 DAT enable, bit 3 CRM enable. Write-only.
-        /// </summary>
-        [System.ComponentModel.Description("Init0 ($FF90): bit 6 DAT enable, bit 3 constant RAM page enable. Write-only on the MOOH; shows what was written")]
-        [ChipRegisterBits(typeof(MoohInit0Bits))]
-        Init0 = 0x00,
-
-        /// <summary>
-        /// Init1 ($FF91): bit 0 task select. Write-only.
-        /// </summary>
-        [System.ComponentModel.Description("Init1 ($FF91): bit 0 selects task 0 or task 1. Write-only on the MOOH; shows what was written")]
-        [ChipRegisterBits(typeof(MoohInit1Bits))]
-        Init1 = 0x01,
-
-        /// <summary>
-        /// Task 0, segment 0 ($FFA0, CPU $0000-$1FFF).
-        /// </summary>
-        [System.ComponentModel.Description("Task 0 block for $0000-$1FFF")]
-        [ChipRegisterBits(typeof(MoohBlockBits), Access = RegisterAccess.ReadWrite)]
-        Task0Segment0 = 0x10,
-
-        /// <summary>
-        /// Task 0, segment 1 ($FFA1, CPU $2000-$3FFF).
-        /// </summary>
-        [System.ComponentModel.Description("Task 0 block for $2000-$3FFF")]
-        [ChipRegisterBits(typeof(MoohBlockBits), Access = RegisterAccess.ReadWrite)]
-        Task0Segment1 = 0x11,
-
-        /// <summary>
-        /// Task 0, segment 2 ($FFA2, CPU $4000-$5FFF).
-        /// </summary>
-        [System.ComponentModel.Description("Task 0 block for $4000-$5FFF")]
-        [ChipRegisterBits(typeof(MoohBlockBits), Access = RegisterAccess.ReadWrite)]
-        Task0Segment2 = 0x12,
-
-        /// <summary>
-        /// Task 0, segment 3 ($FFA3, CPU $6000-$7FFF).
-        /// </summary>
-        [System.ComponentModel.Description("Task 0 block for $6000-$7FFF")]
-        [ChipRegisterBits(typeof(MoohBlockBits), Access = RegisterAccess.ReadWrite)]
-        Task0Segment3 = 0x13,
-
-        /// <summary>
-        /// Task 0, segment 4 ($FFA4, CPU $8000-$9FFF).
-        /// </summary>
-        [System.ComponentModel.Description("Task 0 block for $8000-$9FFF")]
-        [ChipRegisterBits(typeof(MoohBlockBits), Access = RegisterAccess.ReadWrite)]
-        Task0Segment4 = 0x14,
-
-        /// <summary>
-        /// Task 0, segment 5 ($FFA5, CPU $A000-$BFFF).
-        /// </summary>
-        [System.ComponentModel.Description("Task 0 block for $A000-$BFFF")]
-        [ChipRegisterBits(typeof(MoohBlockBits), Access = RegisterAccess.ReadWrite)]
-        Task0Segment5 = 0x15,
-
-        /// <summary>
-        /// Task 0, segment 6 ($FFA6, CPU $C000-$DFFF).
-        /// </summary>
-        [System.ComponentModel.Description("Task 0 block for $C000-$DFFF")]
-        [ChipRegisterBits(typeof(MoohBlockBits), Access = RegisterAccess.ReadWrite)]
-        Task0Segment6 = 0x16,
-
-        /// <summary>
-        /// Task 0, segment 7 ($FFA7, CPU $E000-$FEFF).
-        /// </summary>
-        [System.ComponentModel.Description("Task 0 block for $E000-$FEFF")]
-        [ChipRegisterBits(typeof(MoohBlockBits), Access = RegisterAccess.ReadWrite)]
-        Task0Segment7 = 0x17,
-
-        /// <summary>
-        /// Task 1, segment 0 ($FFA8).
-        /// </summary>
-        [System.ComponentModel.Description("Task 1 block for $0000-$1FFF")]
-        [ChipRegisterBits(typeof(MoohBlockBits), Access = RegisterAccess.ReadWrite)]
-        Task1Segment0 = 0x18,
-
-        /// <summary>
-        /// Task 1, segment 1 ($FFA9).
-        /// </summary>
-        [System.ComponentModel.Description("Task 1 block for $2000-$3FFF")]
-        [ChipRegisterBits(typeof(MoohBlockBits), Access = RegisterAccess.ReadWrite)]
-        Task1Segment1 = 0x19,
-
-        /// <summary>
-        /// Task 1, segment 2 ($FFAA).
-        /// </summary>
-        [System.ComponentModel.Description("Task 1 block for $4000-$5FFF")]
-        [ChipRegisterBits(typeof(MoohBlockBits), Access = RegisterAccess.ReadWrite)]
-        Task1Segment2 = 0x1A,
-
-        /// <summary>
-        /// Task 1, segment 3 ($FFAB).
-        /// </summary>
-        [System.ComponentModel.Description("Task 1 block for $6000-$7FFF")]
-        [ChipRegisterBits(typeof(MoohBlockBits), Access = RegisterAccess.ReadWrite)]
-        Task1Segment3 = 0x1B,
-
-        /// <summary>
-        /// Task 1, segment 4 ($FFAC).
-        /// </summary>
-        [System.ComponentModel.Description("Task 1 block for $8000-$9FFF")]
-        [ChipRegisterBits(typeof(MoohBlockBits), Access = RegisterAccess.ReadWrite)]
-        Task1Segment4 = 0x1C,
-
-        /// <summary>
-        /// Task 1, segment 5 ($FFAD).
-        /// </summary>
-        [System.ComponentModel.Description("Task 1 block for $A000-$BFFF")]
-        [ChipRegisterBits(typeof(MoohBlockBits), Access = RegisterAccess.ReadWrite)]
-        Task1Segment5 = 0x1D,
-
-        /// <summary>
-        /// Task 1, segment 6 ($FFAE).
-        /// </summary>
-        [System.ComponentModel.Description("Task 1 block for $C000-$DFFF")]
-        [ChipRegisterBits(typeof(MoohBlockBits), Access = RegisterAccess.ReadWrite)]
-        Task1Segment6 = 0x1E,
-
-        /// <summary>
-        /// Task 1, segment 7 ($FFAF).
-        /// </summary>
-        [System.ComponentModel.Description("Task 1 block for $E000-$FEFF")]
-        [ChipRegisterBits(typeof(MoohBlockBits), Access = RegisterAccess.ReadWrite)]
-        Task1Segment7 = 0x1F,
-    }
-
-    /// <summary>
-    /// Bits of the MOOH Init0 register ($FF90) that the cartridge decodes.
-    /// </summary>
-    [Flags]
-    public enum MoohInit0Bits : byte
-    {
-        /// <summary>
-        /// Bit 3: constant RAM page at $FE00-$FEFF (and its top 16 bytes at $FFF0-$FFFF).
-        /// </summary>
-        [System.ComponentModel.Description("CRM: constant RAM page at $FE00-$FEFF, top 16 bytes also at $FFF0-$FFFF")]
-        Crm = 1 << 3,
-
-        /// <summary>
-        /// Bit 6: DAT (MMU) enable.
-        /// </summary>
-        [System.ComponentModel.Description("DAT enable: CPU addresses go through the task registers")]
-        DatEnable = 1 << 6,
     }
 }

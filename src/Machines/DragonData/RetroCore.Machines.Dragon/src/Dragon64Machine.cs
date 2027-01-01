@@ -210,7 +210,7 @@ namespace RetroCore.Machines.Dragon
         // SAM TY (map-type) bit. false = TY=0 normal RAM/ROM map; true = TY=1
         // "all RAM" 64K map — the BASIC code ROMs vanish and $8000-$FEFF becomes
         // RAM. OS-9 / Flex switch this on (via $FFDF) to get the full 64 KB.
-        // (MC6883 datasheet TY bit; MAME 6883sam.cpp read(): TY=1 extends RAM to $FF00.)
+        // (MC6883 data sheet, figure 15, page 5-340: with TY=1 RAM goes up to $FEFF.)
         private bool _samAllRam;
 
         /// <summary>
@@ -369,8 +369,8 @@ namespace RetroCore.Machines.Dragon
 
             // ── Memory map ──────────────────────────────────────────────────
             //
-            // CRITICAL: the ic17 slot must hold the genuine IC17 image (CRC-32 $60A4634C,
-            // MAME d64_1.rom), not a copy of IC18 (CRC-32 $17893A42). The code once carried an
+            // CRITICAL: the ic17 slot must hold the genuine IC17 image (CRC-32 $60A4634C),
+            // not a copy of IC18 (CRC-32 $17893A42). The code once carried an
             // IC18 duplicate under the IC17 name (see the legacy
             // EmulatedMachines.Dragon64Machine.ConfigureMemoryAndHardware note) — mapping IC18
             // at $8000-$BFFF puts its code at the wrong base address, JMP extended targets
@@ -437,8 +437,8 @@ namespace RetroCore.Machines.Dragon
             WireSamOverlays();
             WireDragonJoystick();
 
-            // Cartridge connector wiring (matches real Dragon hardware + XRoar
-            // src/dragon.c cart_firq/cart_nmi):
+            // Cartridge connector wiring (as in the Color Computer 2 service manual, pages 8
+            // and 54, a machine with the same two PIAs; no Dragon drawing was seen):
             //   • The cart /CART (FIRQ) pin is wired to PIA1 CB1 — NOT straight to
             //     the CPU. The PIA latches the edge (so the BASIC ROM's autostart /
             //     DragonDOS poll of PIA1-CRB bit 7 sees it) and, when CB1 interrupts
@@ -641,7 +641,7 @@ namespace RetroCore.Machines.Dragon
             // ROM there, but the screen OS-9 drew lives in the DRAM underneath (its
             // writes fall through the read-only overlay). ReadVideoMemory bypasses
             // the overlays so the VDG fetches that DRAM, exactly as the real SAM
-            // video fetch does (MAME sam6883 reads m_ram directly). Using
+            // video fetch does (MC6883 data sheet, figure 17: RAM is shared by MPU and VDG). Using
             // _bus.ReadMemory here rendered the BASIC keyword table instead of the
             // OS-9 console.
             _vdg.OnReadMemory += (ushort address, ref byte value) =>
@@ -863,7 +863,7 @@ namespace RetroCore.Machines.Dragon
         /// </list>
         /// The reset/IRQ vectors at $FFF0-$FFFF are ALWAYS served from the ROM
         /// mirror: on the Dragon the SAM maps $FFE0-$FFFF from ROM even in all-RAM
-        /// mode (MAME 6883sam.cpp read()), and OS-9 dispatches through those vectors.
+        /// mode (MC6883 data sheet, figure 15, page 5-340: S = 2), and OS-9 dispatches through those vectors.
         /// Idempotent — safe to call from either the PB2 or the SAM-TY path.
         /// </summary>
         private void ApplyRomMapping()
