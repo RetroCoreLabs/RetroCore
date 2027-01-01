@@ -102,9 +102,10 @@ takes the place of `--fastram`; the two together are refused.
 `--cpucard=blizzard1230iii-32` puts the older Blizzard 1230 III (1995) in its place, with 4, 8, 16 or 32 MB: the same
 processor, and memory round `$1E000000`, below 1 GB, where Amiga Unix can use it.
 
-- It works without a ROM file: a small program written for RetroCore tells Kickstart of the memory. With the card's own ROM in
-  the `ROMs` folder as `blizzard-1230-iii.rom` (16, 32 or 64 KB) that is used instead. No copy of it was at hand, so
-  this has not been tried.
+- It works with the normal Kickstart and without a ROM file of its own: a small program written for RetroCore puts
+  Kickstart in the last 512 KB of the card's memory, where it is read faster, and gives the rest to the system. With the card's
+  own ROM in the `ROMs` folder as `blizzard-1230-iii.rom` (16, 32 or 64 KB) that is used instead. No copy of it was at
+  hand, so this has not been tried.
 - The addresses have not been seen on a real card. Holding the key `2` does nothing here.
 - How long either card waits for the main board and for its own memory is an assumption. No source for it was found.
 

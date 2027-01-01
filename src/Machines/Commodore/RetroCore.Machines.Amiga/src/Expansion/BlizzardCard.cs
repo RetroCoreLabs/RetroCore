@@ -17,7 +17,7 @@ namespace RetroCore.Machines.Amiga.Expansion
     {
         protected const int WindowBytes = 0x20000;
 
-        private const int KickstartBytes = 0x80000;
+        protected const int KickstartBytes = 0x80000;
         private const uint Kickstart = 0xF80000;
         private const uint KickstartEnd = 0xFFFFFF;
 

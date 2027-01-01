@@ -64,38 +64,49 @@ namespace RetroCore.Machines.Amiga.Tests
         }
 
         /// <summary>
-        /// The start program, run as Kickstart runs it, asks for the memory of the card and tells that it may stay.
+        /// The start program, run as Kickstart runs it, puts Kickstart in the memory of the card, gives the rest
+        /// out and tells that its copy may stay.
         /// </summary>
         [TestCase(4, 0x1DE00000u)]
         [TestCase(32, 0x1D000000u)]
-        public void WithoutARom_TheStartProgramGivesKickstartTheMemory(int megabytes, uint first)
+        public void WithoutARom_TheStartProgramCopiesKickstart_AndGivesOutTheRest(int megabytes, uint first)
         {
             const uint Copy = 0x2000;
             const uint ExecBase = 0x1000;
             const uint AddMemList = ExecBase - 618;   // exec.library
+            const uint Supervisor = ExecBase - 30;
             Amiga1200Machine machine = WithCard(megabytes, TestRom.With(
                 0x13FC, 0x0003, 0x00BF, 0xE201,   // MOVE.B #3,$BFE201
                 0x4239, 0x00BF, 0xE001,           // CLR.B $BFE001: RAM at address 0
                 0x2E7C, 0x0000, 0x8000,           // MOVEA.L #$8000,A7
                 0x247C, 0x0000, 0x2000,           // MOVEA.L #$2000,A2: the copy
-                0x7463,                           // MOVEQ #$63,D2: must be the same afterwards
+                0x7203, 0x4E7B, 0x1001,           // MOVEQ #3,D1 ; MOVEC D1,DFC: must be the same afterwards
+                0x7463,                           // MOVEQ #$63,D2: and this
                 0x4EB9, 0x0000, 0x200E,           // JSR to the start program
                 BranchToItself), null);
-            machine.Run(5);
-            for (uint i = 0; i < 0x44; i++) machine.Bus.WriteMemory(Copy + i, machine.Blizzard!.ReadByte(0x80 + i));
+            machine.Run(7);
+            for (uint i = 0; i < 0x7E; i++) machine.Bus.WriteMemory(Copy + i, machine.Blizzard!.ReadByte(0x80 + i));
             machine.Bus.WriteMemory32(4, ExecBase);
             machine.Bus.WriteMemory16(AddMemList, 0x4E75);
-            while (machine.Processor.State.PC != AddMemList && machine.Cpu.TotalCycles < 100_000) machine.Run(1);
+            // Makes the frame of an exception and jumps to the routine in A5, which ends with RTE.
+            int[] supervisor = { 0x205F, 0x4267, 0x2F08, 0x40E7, 0x4ED5 };
+            for (int i = 0; i < supervisor.Length; i++) machine.Bus.WriteMemory16(Supervisor + (uint)i * 2, (ushort)supervisor[i]);
+            uint resetProgram = machine.Bus.ReadMemory32(0xF80004);
+            for (int i = 0; machine.Processor.State.PC != AddMemList && i < 1_000_000; i++) machine.Run(1);
             CpuState at = machine.Processor.State;
             Assert.That(at.PC, Is.EqualTo(AddMemList));
-            Assert.That(at.D0, Is.EqualTo((uint)megabytes << 20), "size");
+            Assert.That(at.D0, Is.EqualTo(((uint)megabytes << 20) - 0x80000), "size");
             Assert.That(at.D1, Is.EqualTo(5u), "public and fast");
             Assert.That(at.D2, Is.EqualTo(10u), "priority");
             Assert.That(at.A0, Is.EqualTo(first));
+            Assert.That(machine.Blizzard!.IsKickstartInMemory, Is.True);
+            Assert.That(machine.Bus.ReadMemory32(0x1EF80004), Is.EqualTo(resetProgram), "the copy");
+            Assert.That(machine.Bus.ReadMemory32(0xF80004), Is.EqualTo(resetProgram), "in the place of the ROM");
             Assert.That(machine.Bus.ReadMemory(at.A1), Is.EqualTo((byte)'B'), "its name");
             machine.Run(20);
             Assert.That(machine.Processor.State.D0, Is.EqualTo(1u), "keep the copy");
             Assert.That(machine.Processor.State.D2, Is.EqualTo(0x63u));
+            Assert.That(machine.Processor.State.DFC, Is.EqualTo(3u));
             Assert.That(machine.Processor.State.SSP, Is.EqualTo(0x8000u));
         }
 
@@ -144,8 +155,15 @@ namespace RetroCore.Machines.Amiga.Tests
         {
             Amiga1200Machine machine = WithCard(megabytes, Amiga500KickstartPictureTests.Kickstart(kickstart, typeof(Amiga1200Machine)), null);
             TestRom.RunClocks(machine, (long)machine.CpuClockHz * 10);
-            Assert.That(KickstartMemory.FastBytes(machine, out uint lowest), Is.EqualTo((uint)megabytes << 20));
+            Assert.That(KickstartMemory.FastBytes(machine, out uint lowest), Is.EqualTo(((uint)megabytes << 20) - 0x80000));
+            Assert.That(machine.Blizzard!.IsKickstartInMemory, Is.True);
             Assert.That(lowest, Is.EqualTo(Blizzard1230Mk3Card.Middle - ((uint)megabytes << 19)));
+
+            // Kickstart now starts from the copy.
+            machine.Reset();
+            TestRom.RunClocks(machine, (long)machine.CpuClockHz * 10);
+            Assert.That(KickstartMemory.FastBytes(machine, out _), Is.EqualTo(((uint)megabytes << 20) - 0x80000), "after a reset");
+            Assert.That(Amiga500KickstartPictureTests.CountDots(machine, 0xFFFF0000u), Is.GreaterThan(200), "the picture that asks for a disk");
         }
 
         // The ROM folder is the test's own, with this ROM in it or with none.

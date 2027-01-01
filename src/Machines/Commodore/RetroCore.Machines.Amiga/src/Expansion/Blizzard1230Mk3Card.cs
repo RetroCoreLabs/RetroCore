@@ -13,7 +13,7 @@ namespace RetroCore.Machines.Amiga.Expansion
 {
     // The phase5 Blizzard 1230 III (1995). Its memory lies below 1 GB, which Amiga Unix needs; that of the 1230 IV does not.
     // No copy of its ROM was found that can be checked, so the card also works without one: a program written for RetroCore
-    // then tells Kickstart of the memory. ASSUMPTION: the addresses have not been seen on a real card.
+    // then does the work of the ROM. ASSUMPTION: the addresses have not been seen on a real card.
     internal sealed class Blizzard1230Mk3Card : BlizzardCard
     {
         // One socket, for a module of up to 32 MB (Amiga Hardware Database, Blizzard 1230 III).
@@ -30,28 +30,48 @@ namespace RetroCore.Machines.Amiga.Expansion
 
         private const int ProgramAt = 0x80;
         // The two numbers in the program that depend on the module, as bytes from its start.
-        private const int SizeAt = 24;
-        private const int BaseAt = 30;
+        private const int SizeAt = 0x38;
+        private const int BaseAt = 0x3E;
 
         // The start program of the made-up ROM, by the Amiga ROM Kernel Reference Manual: Libraries, chapter 32. Kickstart
-        // calls it in a copy in memory (a2) when it sets the cards up. It gives the memory out as the ROM of the
-        // 1230 IV does: public and fast, priority 10.
+        // calls it in a copy in memory (a2) when it sets the cards up. It does what the ROM of the 1230 IV does: it puts
+        // Kickstart in the last 512 KB of the memory, and gives the rest out as public, fast, priority 10.
         private static readonly ushort[] s_program =
         {
-            0x9000, 0x0044, 0x000E, 0x0036, 0x003A, 0x0000, 0x0000,  // DiagArea: size, set-up, boot, name
-            0x48E7, 0x2002,  // movem.l d2/a6,-(sp)
+            0x9000, 0x007E, 0x000E, 0x0056, 0x0074, 0x0000, 0x0000,  // DiagArea: size, set-up, boot, name
+            0x48E7, 0x2006,  // movem.l d2/a5/a6,-(sp)
             0x2C78, 0x0004,  // movea.l 4.w,a6
+
+            // After a reset Kickstart runs from the copy already, and this copies it onto itself.
+            0x207C, 0x00F8, 0x0000,  // movea.l #$F80000,a0
+            0x227C, 0x1EF8, 0x0000,  // movea.l #$1EF80000,a1
+            0x203C, 0x0002, 0x0000,  // move.l #$20000,d0
+            0x22D8,  // move.l (a0)+,(a1)+
+            0x5380,  // subq.l #1,d0
+            0x66FA,  // bne.s copy
+            0x4BEA, 0x005A,  // lea switch(a2),a5
+            0x4EAE, 0xFFE2,  // jsr Supervisor(a6)
+
             0x203C, 0x0000, 0x0000,  // move.l #size,d0
             0x207C, 0x0000, 0x0000,  // movea.l #base,a0
-            0x43EA, 0x003A,  // lea name(a2),a1
+            0x43EA, 0x0074,  // lea name(a2),a1
             0x7205,  // moveq #5,d1               MEMF_PUBLIC|MEMF_FAST
             0x740A,  // moveq #10,d2
             0x4EAE, 0xFD96,  // jsr AddMemList(a6)
-            0x4CDF, 0x4004,  // movem.l (sp)+,d2/a6
+            0x4CDF, 0x6004,  // movem.l (sp)+,d2/a5/a6
             0x7001,  // moveq #1,d0               keep the copy: the name is in it
             0x4E75,  // rts
             0x7000,  // moveq #0,d0               the boot routine: the card starts no machine
             0x4E75,  // rts
+
+            // The register of the card wants the function code of a supervisor program.
+            0x4E7A, 0x0001,  // movec dfc,d0
+            0x7206,  // moveq #6,d1
+            0x4E7B, 0x1001,  // movec d1,dfc
+            0x7242,  // moveq #$42,d1
+            0x0E39, 0x1800, 0x80FF, 0xFF00,  // moves.b d1,$80FFFF00
+            0x4E7B, 0x0001,  // movec d0,dfc
+            0x4E73,  // rte
         };
 
         private readonly byte[] _rom;
@@ -85,8 +105,7 @@ namespace RetroCore.Machines.Amiga.Expansion
             Span<byte> program = rom.AsSpan(ProgramAt);
             for (int i = 0; i < s_program.Length; i++) BinaryPrimitives.WriteUInt16BigEndian(program.Slice(i * 2), s_program[i]);
             uint size = (uint)megabytes << 20;
-            // This program leaves Kickstart in its ROM, so all of the memory is given out.
-            BinaryPrimitives.WriteUInt32BigEndian(program.Slice(SizeAt), size);
+            BinaryPrimitives.WriteUInt32BigEndian(program.Slice(SizeAt), size - KickstartBytes);
             BinaryPrimitives.WriteUInt32BigEndian(program.Slice(BaseAt), Middle - size / 2);
             Encoding.ASCII.GetBytes(Name, program.Slice(s_program.Length * 2));
             return rom;
