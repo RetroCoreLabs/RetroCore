@@ -47,24 +47,6 @@ namespace RetroCore.Chips.Sun
     }
 
     /// <summary>
-    /// Bits of the top byte (bits 31:24) of a Sun-4c counter or limit word, the byte the
-    /// chip browser reads at each register's offset.
-    /// </summary>
-    /// <remarks>
-    /// Only bit 31 L has a name in the code (<see cref="Sun4cCounterTimer.LimitReachedBit"/>).
-    /// Bits 30:24 are the top of the 21-bit count, not flags, so they have no row.
-    /// </remarks>
-    [Flags]
-    public enum Sun4cCounterTimerTopByteBits : byte
-    {
-        /// <summary>
-        /// Bit 31 of the word (bit 7 of its top byte) -- L, the limit was reached.
-        /// </summary>
-        [System.ComponentModel.Description("L (word bit 31): the counter reached its limit; set in both the counter and the limit")]
-        LimitReached = 1 << 7,
-    }
-
-    /// <summary>
     /// Sun-4c counter/timers: two counter / limit pairs at type 1 <c>0xF3000000</c>, counter 0
     /// on interrupt level 10 and counter 1 on level 14.
     /// </summary>

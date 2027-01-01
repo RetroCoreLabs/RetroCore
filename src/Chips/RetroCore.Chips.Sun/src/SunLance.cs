@@ -19,48 +19,6 @@ namespace RetroCore.Chips.Sun.Ethernet
     public delegate void SunLanceInterruptChanged(bool asserted);
 
     /// <summary>
-    /// Bus-visible byte map of the Sun LANCE window for the Cli chip browser:
-    /// the 16-bit RDP at offset 0 and the 16-bit RAP at offset 2, each with
-    /// its high byte first (big-endian Sun bus).
-    /// </summary>
-    /// <remarks>
-    /// These four bytes are flat bus ports, so a flat map is right here. The
-    /// CSRs behind the RDP are reached indirectly (RAP picks the CSR) and are
-    /// described by the indirect map on <see cref="Am7990Lance"/>. A read of
-    /// RDP or RAP changes nothing in the chip.
-    /// </remarks>
-    public enum SunLanceRegister
-    {
-        /// <summary>
-        /// Offset 0 -- RDP high byte.
-        /// </summary>
-        [System.ComponentModel.Description("RDP high byte -- bits 15-8 of the CSR that RAP selects")]
-        [ChipRegisterBits(Access = RegisterAccess.ReadWrite)]
-        RdpHigh = 0,
-
-        /// <summary>
-        /// Offset 1 -- RDP low byte.
-        /// </summary>
-        [System.ComponentModel.Description("RDP low byte -- bits 7-0 of the CSR that RAP selects; a write here commits the 16-bit CSR write")]
-        [ChipRegisterBits(Access = RegisterAccess.ReadWrite)]
-        RdpLow = 1,
-
-        /// <summary>
-        /// Offset 2 -- RAP high byte.
-        /// </summary>
-        [System.ComponentModel.Description("RAP high byte -- register address port, bits 15-8")]
-        [ChipRegisterBits(Access = RegisterAccess.ReadWrite)]
-        RapHigh = 2,
-
-        /// <summary>
-        /// Offset 3 -- RAP low byte.
-        /// </summary>
-        [System.ComponentModel.Description("RAP low byte -- the CSR number (0-3) that RDP reaches; a write here commits the 16-bit RAP write")]
-        [ChipRegisterBits(Access = RegisterAccess.ReadWrite)]
-        RapLow = 3,
-    }
-
-    /// <summary>
     /// Sun-3/60 (and Sun-4) onboard LANCE Ethernet adapter wrapping the AMD
     /// <see cref="Am7990Lance"/> chip.
     /// </summary>
