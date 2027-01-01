@@ -1173,7 +1173,9 @@ namespace RetroCore.Machines.AtariST
             if (existing != null) return existing;
 
             StxFloppyController stx = new StxFloppyController(name: drive == 0 ? "STX-FDC-A" : "STX-FDC-B");
-            stx.OnDataRequest += () => _dma.HandleDRQ();
+            // Both edges, as for the WD1772: the DMA chip shows the line in bit 2 of its status, and
+            // moves the bytes when the line goes active.
+            stx.OnDataRequest += active => _dma.SetDataRequest(active);
             stx.OnInterruptRequest += asserted =>
             {
                 if (asserted) _dma.HandleINTRQ();

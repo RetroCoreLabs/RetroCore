@@ -73,14 +73,21 @@ namespace RetroCore.Chips.Atari.Storage.Stx
 
         // ── Delegates / events ──────────────────────────────────────────────
 
-        /// <summary>Raised when the controller asserts /DRQ (a data byte is ready to transfer).</summary>
-        public delegate void StxDataRequest();
+        /// <summary>Raised when the controller changes its /DRQ line.</summary>
+        /// <param name="active">
+        /// <see langword="true"/> when a data byte is ready to transfer, <see langword="false"/> when the
+        /// controller asks for no more: the last byte is taken, or the command is ended.
+        /// </param>
+        public delegate void StxDataRequest(bool active);
 
         /// <summary>Raised when the controller changes its /INTRQ line (command complete).</summary>
         /// <param name="asserted"><see langword="true"/> when /INTRQ is asserted.</param>
         public delegate void StxInterruptRequest(bool asserted);
 
-        /// <summary>Fired when /DRQ is asserted; the host (ST DMA) drains the data register in response.</summary>
+        /// <summary>
+        /// Fired when /DRQ goes active, and again when it goes inactive. The host (ST DMA) drains the data
+        /// register when it goes active, and shows the line in bit 2 of its status.
+        /// </summary>
         public event StxDataRequest? OnDataRequest;
 
         /// <summary>Fired on /INTRQ changes; the host ORs it onto the shared disk interrupt (MFP GPIP5).</summary>
@@ -164,7 +171,7 @@ namespace RetroCore.Chips.Atari.Storage.Stx
         /// <inheritdoc/>
         public override void Reset()
         {
-            _statusRegister = StatusHeadLoaded;
+            SetStatus(StatusHeadLoaded);
             _trackRegister = 0;
             _sectorRegister = 1;
             _dataRegister = 0;
@@ -277,7 +284,7 @@ namespace RetroCore.Chips.Atari.Storage.Stx
                     // Write Sector / Write Track — not supported (read-only). Report
                     // record-not-found so a probing OS sees a clean error rather than
                     // hanging (and never a false success).
-                    _statusRegister = StatusRecordNotFound;
+                    SetStatus(StatusRecordNotFound);
                     SetIntrq(true);
                     break;
             }
@@ -352,7 +359,7 @@ namespace RetroCore.Chips.Atari.Storage.Stx
             byte status = StatusHeadLoaded;
             if (_currentTrack == 0) status |= StatusTrack00;
             if ((_command & CommandVerify) != 0) status |= VerifyTrack();
-            _statusRegister = status;
+            SetStatus(status);
             SetIntrq(true);
         }
 
@@ -392,7 +399,7 @@ namespace RetroCore.Chips.Atari.Storage.Stx
             _multiSector = false;
             byte status = StatusHeadLoaded;
             if (_currentTrack == 0) status |= StatusTrack00;
-            _statusRegister = status;
+            SetStatus(status);
             SetIntrq(true);
         }
 
@@ -400,7 +407,7 @@ namespace RetroCore.Chips.Atari.Storage.Stx
         {
             if (_image == null)
             {
-                _statusRegister = StatusRecordNotFound;
+                SetStatus(StatusRecordNotFound);
                 SetIntrq(true);
                 return;
             }
@@ -410,7 +417,7 @@ namespace RetroCore.Chips.Atari.Storage.Stx
             {
                 // Data ready — assert BUSY + DRQ and ask the host to drain.
                 _statusRegister = (byte)(StatusBusy | StatusDrq);
-                OnDataRequest?.Invoke();
+                OnDataRequest?.Invoke(true);
             }
             // LoadSectorIntoBuffer already set the error status + INTRQ when it failed.
         }
@@ -426,7 +433,7 @@ namespace RetroCore.Chips.Atari.Storage.Stx
             StxTrack? track = _image?.FindTrack(_currentTrack, _side);
             if (track == null || track.SectorCount == 0)
             {
-                _statusRegister = StatusRecordNotFound;
+                SetStatus(StatusRecordNotFound);
                 SetIntrq(true);
                 return;
             }
@@ -450,7 +457,7 @@ namespace RetroCore.Chips.Atari.Storage.Stx
             _bufferLen = 6;
             _multiSector = false;
             _statusRegister = (byte)(StatusBusy | StatusDrq);
-            OnDataRequest?.Invoke();
+            OnDataRequest?.Invoke(true);
         }
 
         /// <summary>
@@ -463,7 +470,7 @@ namespace RetroCore.Chips.Atari.Storage.Stx
             StxTrack? track = _image?.FindTrack(_currentTrack, _side);
             if (track == null || !track.HasTrackImage)
             {
-                _statusRegister = StatusRecordNotFound;
+                SetStatus(StatusRecordNotFound);
                 SetIntrq(true);
                 return;
             }
@@ -477,7 +484,7 @@ namespace RetroCore.Chips.Atari.Storage.Stx
             _multiSector = false;
             _pendingErrorBits = 0;
             _statusRegister = (byte)(StatusBusy | StatusDrq);
-            OnDataRequest?.Invoke();
+            OnDataRequest?.Invoke(true);
         }
 
         /// <summary>
@@ -513,7 +520,7 @@ namespace RetroCore.Chips.Atari.Storage.Stx
 
             if (sector == null || sector.IsRecordNotFound)
             {
-                _statusRegister = StatusRecordNotFound;
+                SetStatus(StatusRecordNotFound);
                 SetIntrq(true);
                 return false;
             }
@@ -593,12 +600,20 @@ namespace RetroCore.Chips.Atari.Storage.Stx
             _multiSector = false;
             // BUSY + DRQ cleared; surface any recorded CRC / deleted-data error so a
             // protection check that expects it on this sector is satisfied.
-            _statusRegister = (byte)(StatusHeadLoaded | _pendingErrorBits);
+            SetStatus((byte)(StatusHeadLoaded | _pendingErrorBits));
             _pendingErrorBits = 0;
             SetIntrq(true);
         }
 
-        // ── /INTRQ + weak-bit PRNG ──────────────────────────────────────────
+        // ── /DRQ, /INTRQ + weak-bit PRNG ─────────────────────────────────────
+
+        // A new status without the DRQ bit, after one with it, is the /DRQ line going inactive.
+        private void SetStatus(byte status)
+        {
+            bool wasAsking = (_statusRegister & StatusDrq) != 0;
+            _statusRegister = status;
+            if (wasAsking && (status & StatusDrq) == 0) OnDataRequest?.Invoke(false);
+        }
 
         private void SetIntrq(bool asserted)
         {

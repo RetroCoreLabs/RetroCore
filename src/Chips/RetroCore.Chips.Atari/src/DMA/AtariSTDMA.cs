@@ -502,8 +502,13 @@ namespace RetroCore.Chips.Atari.DMA
         {
             ushort status = 0;
 
+            // Bit 0 is 0 after an error and 1 without one ("_Error", Concise Reference Guide, page B.3).
+            // The register table of Atari ST Internals, page 58, has it the other way round ("0 = no
+            // error, 1 = DMA error"), but the ROM listing in the same book settles it: after a sector read
+            // the floppy code does "move.w (A6),D0 / btst #0,D0 / beq $66CA" at $6698, and $66CA is the
+            // path that counts an attempt and tries again (page 324). A 0 in bit 0 is the error.
             if (!_dmaError)
-                status |= 0x01; // Bit 0: 1 = no error
+                status |= 0x01;
 
             // Bit 1 is 0 when the sector count is zero and 1 while sectors are still to be moved
             // ("_Sector count zero" in the Concise Reference Guide, page B.3; Atari ST Internals,

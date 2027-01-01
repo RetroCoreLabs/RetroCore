@@ -46,6 +46,60 @@ namespace RetroCore.Chips.Atari.Tests.Storage
             Assert.That(data[511], Is.EqualTo((byte)0x5A), "last byte sentinel");
         }
 
+        /// <summary>
+        /// The data request line goes active when a sector is ready and inactive when its last byte is taken.
+        /// </summary>
+        [Test]
+        public void ReadSector_TheDataRequestLine_GoesActiveAndInactiveAgain()
+        {
+            StxFloppyController fdc = new StxFloppyController();
+            fdc.InsertDisk(StxDiskImage.Parse(BuildOneTrackTwoSectors(out _, out _)), writeProtected: true);
+            fdc.Reset();
+            int active = 0;
+            int inactive = 0;
+            bool line = false;
+            fdc.OnDataRequest += now =>
+            {
+                line = now;
+                if (now) active++; else inactive++;
+            };
+
+            fdc.WritePort(RegSector, 1);
+            fdc.WritePort(RegStatus, CmdReadSector);
+            Assert.That(line, Is.True, "a byte is ready");
+            Assert.That(inactive, Is.Zero);
+
+            for (int i = 0; i < 511; i++) fdc.ReadPort(RegData);
+            Assert.That(line, Is.True, "one byte is left");
+            fdc.ReadPort(RegData);
+
+            Assert.That(line, Is.False, "the last byte is taken");
+            Assert.That(active, Is.EqualTo(1));
+            Assert.That(inactive, Is.EqualTo(1));
+        }
+
+        /// <summary>
+        /// Force Interrupt ends a read that still has bytes: the data request line goes inactive.
+        /// </summary>
+        [Test]
+        public void ForceInterrupt_DuringARead_TakesTheDataRequestLineAway()
+        {
+            StxFloppyController fdc = new StxFloppyController();
+            fdc.InsertDisk(StxDiskImage.Parse(BuildOneTrackTwoSectors(out _, out _)), writeProtected: true);
+            fdc.Reset();
+            bool line = false;
+            fdc.OnDataRequest += now => line = now;
+
+            fdc.WritePort(RegSector, 1);
+            fdc.WritePort(RegStatus, CmdReadSector);
+            Assert.That(line, Is.True);
+
+            fdc.WritePort(RegStatus, 0xD0);
+
+            Assert.That(line, Is.False);
+            Assert.That(fdc.PeekPort(RegStatus) & StatusDrq, Is.Zero);
+        }
+
         [Test]
         public void ReadSector_NotFound_SetsRecordNotFound()
         {
