@@ -168,16 +168,23 @@ namespace RetroCore.Machines.PCXT
         private const double KbResetDelayUs = 1_000.0;
 
         /// <summary>
-        /// Serial gap between scan codes presented on the keyboard port: 300 microseconds.
-        /// No IBM document found for the whole gap. The PC/XT Technical Reference (March 1986,
-        /// page 4-33) gives nine bits per scan code with the clock active 25 to 50 microseconds
-        /// for each, so a scan code takes more than 225. A code is clocked into Port A + IRQ1, and
-        /// the NEXT code is armed only after the CPU reads Port A (port 0x60) plus this
-        /// gap — never the instant the BIOS strobes port 61h, which happens while
-        /// INT 09h is still running and would make the BIOS read the make/break stream
-        /// one event out of step (Shift lagging the key → case/symbol corruption).
+        /// Time from the clear of a scan code (port 61h bit 7) until the next one can stand in port A, in
+        /// microseconds: 765.
         /// </summary>
-        private const double KbScanDelayUs = 300.0;
+        /// <remarks>
+        /// The keyboard sends a code bit by bit. Personal Computer XT Technical Reference, March 1986, pages 4-32
+        /// and 4-33, "Clock and Data Signals" (written for the 101/102-key keyboard; the pages of the 83-key keyboard
+        /// give no times):
+        ///  - the system answers the request of the keyboard by letting the data line go. On the system board the
+        ///    line is held low for as long as a code waits (drawing on page 4-5), so the clear is that answer.
+        ///  - the first clock pulse comes 60 to 120 microseconds after it. Taken here: 90.
+        ///  - nine bits follow, a start bit and the eight of the code. The clock is high 25 to 50 microseconds for
+        ///    each. Taken here: 37.5.
+        /// ASSUMPTION: the clock is low for as long as it is high. The manual does not give the low time, only that it
+        /// is more than 5 microseconds (a bit stands 2.5 before and after its pulse). With that the time is between 325
+        /// and, with equal halves, 1020 microseconds.
+        /// </remarks>
+        private const double KbSendTimeUs = 90.0 + (9 * 2 * 37.5);
 
         /// <summary>Keyboard scan-code ring-buffer size (power of two for cheap wrap).</summary>
         private const int KbQueueSize = 32;
@@ -286,14 +293,9 @@ namespace RetroCore.Machines.PCXT
         private double _kbLowTimeUs;
         private bool _kbResetPending;
         private double _kbResetDelayUs;
-        // A scan code currently sits in Port A awaiting the CPU's port-0x60 read.
-        // While latched, no new code is clocked in.
-        private bool _kbCodeLatched;
-
-        // A serial transfer is armed: after KbScanDelayUs elapses the next buffered
-        // code is clocked into Port A + IRQ1.
-        private bool _kbTransferScheduled;
-        private double _kbTransferDelayUs;
+        // What the serial line from the keyboard is doing, and how long the sending of a code still takes.
+        private KeyboardLine _kbLine;
+        private double _kbSendTimeLeftUs;
 
         // True while the host is in text-input (layout-correct) mode. In that mode
         // printable characters arrive via TextInput, which synthesises its own
@@ -746,20 +748,19 @@ namespace RetroCore.Machines.PCXT
                 bool kbReset = (portBValue & 0x80) != 0;
                 bool kbClockHigh = (portBValue & 0x40) != 0;
 
-                // Acknowledge pattern bits 7-6 = 11: the BIOS strobes this to clear the
-                // latched scan code + IRQ1. We then arm the NEXT queued code after a
-                // serial gap (KbScanDelayUs) rather than presenting it instantly here —
-                // this strobe runs inside INT 09h, so an immediate next code + IRQ would
-                // desync Shift from the key (see KbScanDelayUs).
-                if (kbReset && kbClockHigh && _kbCodeLatched)
+                // Bit 7 high clears the shift register behind port A and the interrupt request
+                // (Technical Reference, March 1986, drawing on page 4-5). The BIOS pulses it in INT 09h
+                // after it has read the code. From here the keyboard needs time to send another code;
+                // that code must not come at once, in the middle of INT 09h, or the BIOS pairs a code
+                // with the SHIFT of the one behind it.
+                if (kbReset)
                 {
-                    _kbCodeLatched = false;
                     _ppi.SetPortAInput(0x00);
                     _pic.SetIRQ(1, false);
-                    if (_kbQueueCount > 0)
+                    if (_kbLine == KeyboardLine.CodeWaiting)
                     {
-                        _kbTransferScheduled = true;
-                        _kbTransferDelayUs = KbScanDelayUs;
+                        _kbLine = KeyboardLine.Sending;
+                        _kbSendTimeLeftUs = KbSendTimeUs;
                     }
                 }
 
@@ -1761,17 +1762,15 @@ namespace RetroCore.Machines.PCXT
 
         // ── XT keyboard scan-code delivery ──────────────────────────────────
         //
-        // The IBM PC/XT keyboard is SERIAL: one scan code is presented in Port A
-        // with IRQ1 high; the BIOS INT 09h reads it and STROBES port 61h bit 7 to
-        // clear the latch + IRQ; the next code then arrives after a serial gap.
+        // The keyboard sends a scan code bit by bit into a shift register on the system board
+        // (Technical Reference, March 1986, drawing on page 4-5). When all bits are in, the code stands
+        // in port A and IRQ1 is raised. The data line is then held low, and the keyboard keeps the codes
+        // that follow in its own buffer until the BIOS pulses port 61h bit 7. Reading port 60h clears
+        // nothing; that is how the keyboard controller of the PC/AT works.
         //
-        // We model the XT clear via the port-61h strobe (GLaBIOS POST depends on it —
-        // it clears the keyboard that way, NOT by reading port 60h like an AT/PS-2
-        // 8042; the read-driven model leaves IRQ1 stuck and POST hangs). The one piece
-        // of time in it is the SERIAL GAP: after the
-        // strobe we wait KbScanDelayUs before presenting the next queued code, instead
-        // of presenting it instantly inside the ack (which is still INT 09h time and
-        // desynced Shift from the key — uppercase/symbol corruption, BDA 40:17h stuck).
+        // Three states: Ready, CodeWaiting (a code stands in port A) and Sending (the time after a clear
+        // in which no new code can be complete yet). A key of the host counts as the moment its code is
+        // complete, so with the line ready it goes to port A at once.
 
         /// <summary>Raised for each XT scan code actually clocked into the keyboard port (diagnostic).</summary>
         /// <param name="scanCode">The make or break code delivered to Port A.</param>
@@ -1781,16 +1780,22 @@ namespace RetroCore.Machines.PCXT
         public event ScanCodeDeliveredHandler? OnScanCodeDelivered;
 
         /// <summary>
-        /// Send an IBM PC/XT scan code. If a code is already latched awaiting the BIOS
-        /// port-61h acknowledge it is queued (type-ahead ring); otherwise it is clocked
-        /// straight into Port A. Queued codes are released one <see cref="KbScanDelayUs"/>
-        /// serial gap after each acknowledge.
+        /// Send an IBM PC/XT scan code. With the line ready it goes straight to port A. Else it waits in
+        /// the buffer of the keyboard, behind the codes already there, and comes <see cref="KbSendTimeUs"/>
+        /// after the clear of the code in front of it.
         /// </summary>
         /// <param name="scanCode">The IBM PC/XT scan code (make or break).</param>
         public void SendKeyScanCode(byte scanCode)
         {
-            if (_kbCodeLatched)
+            if (_kbClockLow || _kbLine != KeyboardLine.Ready)
             {
+                if (_kbClockLow && _kbLine == KeyboardLine.Ready)
+                {
+                    // No sending while the system holds the clock line low (page 4-32).
+                    _kbLine = KeyboardLine.Sending;
+                    _kbSendTimeLeftUs = KbSendTimeUs;
+                }
+
                 if (_kbQueueCount < KbQueueSize)
                 {
                     _kbQueue[_kbQueueHead] = scanCode;
@@ -1808,12 +1813,12 @@ namespace RetroCore.Machines.PCXT
         {
             OnScanCodeDelivered?.Invoke(scanCode);
             _ppi.SetPortAInput(scanCode);
-            _kbCodeLatched = true;
+            _kbLine = KeyboardLine.CodeWaiting;
             _pic.SetIRQ(1, true);
         }
 
         // Per-CPU-cycle XT keyboard timing — the clock-LOW reset countdown, the BAT
-        // (0xAA) delay, and the serial scan-code transfer timer. Kept cheap; invoked
+        // (0xAA) delay, and the time a scan code takes on the line. Kept cheap; invoked
         // once per instruction from Run.
         private void ServiceKeyboardTiming(int cycles)
         {
@@ -1835,23 +1840,28 @@ namespace RetroCore.Machines.PCXT
                 }
             }
 
-            // Serial release of the next queued scan code once the post-ack gap has
-            // elapsed and the line is idle (nothing latched awaiting acknowledge).
-            if (_kbTransferScheduled && !_kbCodeLatched)
+            if (_kbLine == KeyboardLine.Sending)
             {
-                _kbTransferDelayUs -= elapsedUs;
-                if (_kbTransferDelayUs <= 0.0)
+                if (_kbClockLow)
                 {
-                    _kbTransferScheduled = false;
-                    _kbTransferDelayUs = 0.0;
-                    if (_kbQueueCount > 0)
-                    {
-                        byte next = _kbQueue[_kbQueueTail];
-                        _kbQueueTail = (_kbQueueTail + 1) & (KbQueueSize - 1);
-                        _kbQueueCount--;
-                        PresentScanCode(next);
-                    }
+                    // The system holds the clock line low: the keyboard cannot send (page 4-32). It
+                    // starts from the first bit when the line is high again.
+                    _kbSendTimeLeftUs = KbSendTimeUs;
+                    return;
                 }
+
+                _kbSendTimeLeftUs -= elapsedUs;
+                if (_kbSendTimeLeftUs > 0.0) return;
+                if (_kbQueueCount == 0)
+                {
+                    _kbLine = KeyboardLine.Ready;
+                    return;
+                }
+
+                byte next = _kbQueue[_kbQueueTail];
+                _kbQueueTail = (_kbQueueTail + 1) & (KbQueueSize - 1);
+                _kbQueueCount--;
+                PresentScanCode(next);
             }
         }
 
@@ -1994,9 +2004,8 @@ namespace RetroCore.Machines.PCXT
             _kbLowTimeUs = 0.0;
             _kbResetPending = false;
             _kbResetDelayUs = 0.0;
-            _kbCodeLatched = false;
-            _kbTransferScheduled = false;
-            _kbTransferDelayUs = 0.0;
+            _kbLine = KeyboardLine.Ready;
+            _kbSendTimeLeftUs = 0.0;
             _kbQueueHead = 0;
             _kbQueueTail = 0;
             _kbQueueCount = 0;
@@ -2114,5 +2123,13 @@ namespace RetroCore.Machines.PCXT
         // nanosecond stamp does not matter, so a default tick is fine.
         private static readonly RetroCore.Abstractions.Scheduling.SchedulerTick DmaTick =
             new RetroCore.Abstractions.Scheduling.SchedulerTick(0, 0);
+
+        // States of the serial line from the keyboard to port A.
+        private enum KeyboardLine
+        {
+            Ready,
+            CodeWaiting,
+            Sending,
+        }
     }
 }

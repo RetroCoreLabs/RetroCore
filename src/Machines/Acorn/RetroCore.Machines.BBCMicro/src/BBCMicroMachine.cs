@@ -180,8 +180,11 @@ namespace RetroCore.Machines.BBCMicro
         private readonly BbcMasterCmosRtc? _rtc;
         // Master 128 only: the start-up settings the user can choose, in the battery memory of _rtc.
         private readonly BbcMasterStartSettings? _startSettings;
-        // Master RTC bit-bang state: the previous IC32 data-strobe level, for edge detect.
-        private bool _rtcDataStrobePrev;
+        // Master 128 only: the levels of the clock chip's two strobe pins, AS and DS, and whether the chip
+        // stands on the slow data bus.
+        private bool _clockAddressStrobe;
+        private bool _clockDataStrobe;
+        private bool _clockDrivesBus;
         private readonly MC6845CRTC _crtc;
         private readonly MOS6522VIA _systemVia;
         private readonly MOS6522VIA _userVia;
@@ -910,7 +913,9 @@ namespace RetroCore.Machines.BBCMicro
             _bplusMem?.Reset();
             _masterMem?.Reset();
             _rtc?.Reset();
-            _rtcDataStrobePrev = false;
+            _clockAddressStrobe = false;
+            _clockDataStrobe = false;
+            _clockDrivesBus = false;
             _crtc.Reset();
             _systemVia.Reset();
             _userVia.Reset();
@@ -1302,14 +1307,13 @@ namespace RetroCore.Machines.BBCMicro
             };
 
             // System VIA Port B drives the 8-output addressable latch (sound /WE,
-            // keyboard auto-scan enable, speech, screen-start MSBs, LEDs). On the Master,
-            // PB6/PB7 also drive the CMOS/RTC chip-enable + address-strobe, and two
-            // addressable-latch outputs drive its read/write data strobe — handle those
-            // BEFORE the latch, so that a strobe sees the chip select of the same write
-            // (the bits: Advanced Reference Manual, page 32).
+            // keyboard auto-scan enable, speech, screen-start MSBs, LEDs). On the Master, PB6 and
+            // PB7 go straight to the clock chip. The latch takes its bit over a moment later, with
+            // the 1 MHz clock (Advanced Reference Manual for the Master, the page on the system VIA),
+            // so the chip select of a write is there before the strobe the same write makes.
             _systemVia.OnPortBOutput += (data, mask) =>
             {
-                if (_rtc != null) UpdateMasterRtcChipEnableAndAddress(data);
+                if (_rtc != null) UpdateClockChipAddress(data);
                 UpdateAddressableLatch(data);
             };
 
@@ -1340,7 +1344,8 @@ namespace RetroCore.Machines.BBCMicro
                 down = _keyboard.PeekKey(col, row);
             }
             // PA0-6 are CPU outputs; only PA7 (input) reflects the addressed key.
-            _systemVia.SetPortAInput((byte)(down ? 0x80 : 0x00));
+            // While the clock chip of the Master has the bus, its byte stays there.
+            if (!_clockDrivesBus) _systemVia.SetPortAInput((byte)(down ? 0x80 : 0x00));
             KeyUpdate();
         }
 
@@ -1380,45 +1385,69 @@ namespace RetroCore.Machines.BBCMicro
                     _keyboard.SetIndicatorState(BbcKeyboardMatrix.ShiftLockIndicatorId, !dataBit);
                     break;
                     // 4/5 = screen-start MSBs.
-                    // On the Master, outputs 1/2 are the CMOS/RTC read-direction + data
-                    // strobe (handled below); on the Model B they are speech lines (unmodelled).
+                    // On the Master, outputs 1 and 2 are R/W and DS of the clock chip (below); on the
+                    // Model B they are speech lines (unmodelled).
             }
 
-            // Master CMOS/RTC data-strobe edge (IC32 outputs 1 = read direction, 2 = DS).
-            if (_rtc != null) UpdateMasterRtcStrobe();
+            if (_rtc != null) UpdateClockChipData();
         }
 
         /// <summary>
-        /// Drive the Master CMOS/RTC chip-enable + address strobe from system VIA Port B:
-        /// PB6 = chip-enable, PB7 = address-strobe (latch the address from the slow data
-        /// bus when both are high). Mirrors the HD146818 wiring on the Master.
+        /// The first half of a bus cycle of the Master's clock chip: chip select and address.
         /// </summary>
-        /// <param name="portB">The value written to system VIA Port B.</param>
-        private void UpdateMasterRtcChipEnableAndAddress(byte portB)
+        /// <remarks>
+        /// The HD146818 has one bus for address and data, and here that bus is port A of the system VIA. Its
+        /// control pins hang on port B (Advanced Reference Manual for the Master, page 32): PB7 is AS, PB6 is
+        /// the chip select, high for selected (a transistor turns it round for the pin, page 15), and two
+        /// outputs of the addressable latch are R/W (output 1) and DS (output 2).
+        ///
+        /// The chip latches the address at the falling edge of AS (MC146818A data sheet, page 8, "AS"; that is
+        /// Motorola's 146818). The address has to stand on the bus a while before that edge, and here it goes
+        /// through to the chip for as long as AS is high. A cycle without the chip select does nothing (page 8,
+        /// "CS").
+        /// </remarks>
+        /// <param name="portB">
+        /// The byte written to port B of the system VIA.
+        /// </param>
+        private void UpdateClockChipAddress(byte portB)
         {
-            _rtc!.SetChipEnable((portB & 0x40) != 0);    // PB6 = /CE (active high here)
-            if ((portB & 0xC0) == 0xC0)                   // PB6 + PB7 → address valid, latch it
-                _rtc.WriteAddress(_lastViaPortA);         // address rides the slow data bus (Port A)
+            bool addressStrobe = (portB & 0x80) != 0;
+            _rtc!.SetChipEnable((portB & 0x40) != 0);
+            if (_rtc.ChipEnabled && (addressStrobe || _clockAddressStrobe)) _rtc.WriteAddress(_lastViaPortA);
+            _clockAddressStrobe = addressStrobe;
         }
 
         /// <summary>
-        /// Service the Master CMOS/RTC data-strobe (IC32 output 2) edge while chip-enabled:
-        /// a read drives the byte onto the slow data bus (Port A) on the strobe's rising
-        /// edge; a write latches Port A into the RTC on the falling edge. The read
-        /// direction is IC32 output 1.
+        /// The second half of a bus cycle of the Master's clock chip: the data.
         /// </summary>
-        private void UpdateMasterRtcStrobe()
+        /// <remarks>
+        /// MC146818A data sheet, page 8, "AD0-AD7", "DS" and "R/W", for the bus of Motorola's processors:
+        ///  - R/W high is a read. The chip drives the bus while DS is high and lets go of it when DS falls.
+        ///  - R/W low is a write. The chip latches the byte at the falling edge of DS.
+        /// The program for the alarm in the Advanced Reference Manual (page 35) does a write in this way: DS high, the byte
+        /// to port A, DS low. The table on page 32 calls DS "active low"; the program and the data sheet say high.
+        /// </remarks>
+        private void UpdateClockChipData()
         {
+            bool isRead = _addressableLatch[1];
             bool dataStrobe = _addressableLatch[2];
-            bool readDirection = _addressableLatch[1];
-            if (_rtc!.ChipEnabled)
+            bool selected = _rtc!.ChipEnabled;
+
+            if (selected && !isRead && _clockDataStrobe && !dataStrobe) _rtc.WriteData(_lastViaPortA);
+            _clockDataStrobe = dataStrobe;
+
+            bool drivesBus = selected && isRead && dataStrobe;
+            if (drivesBus == _clockDrivesBus) return;
+            _clockDrivesBus = drivesBus;
+            if (drivesBus)
             {
-                if (readDirection && dataStrobe && !_rtcDataStrobePrev)
-                    _systemVia.SetPortAInput(_rtc.ReadData());            // read: RTC drives the bus
-                else if (!readDirection && !dataStrobe && _rtcDataStrobePrev)
-                    _rtc.WriteData(_lastViaPortA);                        // write: latch on DS falling edge
+                _systemVia.SetPortAInput(_rtc.ReadData());
             }
-            _rtcDataStrobePrev = dataStrobe;
+            else
+            {
+                // The keyboard has the bus again.
+                UpdateKeyboardScan(_lastViaPortA);
+            }
         }
 
         /// <summary>

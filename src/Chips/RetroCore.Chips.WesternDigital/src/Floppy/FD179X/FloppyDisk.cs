@@ -161,8 +161,8 @@ namespace RetroCore.Chips.WesternDigital.Floppy.FD179X
                 return SetDragonDiskConfig();
             }
 
-            // Atari ST raw sector images (.st / .img) — geometry from the boot
-            // sector BPB with a file-size fallback (see SetAtariStConfig).
+            // Atari ST raw sector images (.st / .img): the geometry comes from the boot sector, or from
+            // the size of the file (see SetAtariStConfig).
             if ((extensionName == ".ST") || (extensionName == ".IMG"))
             {
                 return SetAtariStConfig();
@@ -202,76 +202,131 @@ namespace RetroCore.Chips.WesternDigital.Floppy.FD179X
         }
 
         /// <summary>
-        /// Identify an Atari ST raw sector image (<c>.st</c> / <c>.img</c>) and set
-        /// its geometry. These images have no header — they are a linear dump of
-        /// 512-byte logical sectors in cylinder-interleaved order
-        /// (track 0 side 0, track 0 side 1, track 1 side 0, …), which matches the
-        /// driver's sector-offset formula.
+        /// Finds the geometry of a raw Atari ST disk image (<c>.st</c> / <c>.img</c>) and sets it. Such a file is
+        /// only the sectors of 512 bytes, in the order track 0 side 0, track 0 side 1, track 1 side 0 and so on.
         /// </summary>
         /// <remarks>
-        /// Mirrors the reference geometry algorithm: read the boot-sector BPB
-        /// (sectors-per-track at offset 0x18, sides at 0x1A, total sectors at 0x13,
-        /// all little-endian), and when the BPB disagrees with the file size — as
-        /// some TOS distribution disks do (BPS/total-sectors fields left
-        /// non-standard) — fall back to a size heuristic: 1 side below 500 KB else
-        /// 2, then match the sectors-per-track against a standard 80-84 track
-        /// layout (9 / 10 / 11 / 12 sectors).
+        /// The boot sector names the geometry in the same fields as on an IBM PC, each word with its low byte first
+        /// (Atari ST Internals, Abacus 1985, XBIOS call 18 "protobt", pages 178-180; The Concise Atari ST Reference
+        /// Guide, pages 2.32-2.33):
+        ///  - 0Bh BPS, bytes in a sector: 512 in every format of the ST.
+        ///  - 13h SEC, sectors on the whole disk.
+        ///  - 18h SPT, sectors in a track.
+        ///  - 1Ah SIDE, sides.
+        ///
+        /// A program that starts from the disk may have its own bytes in these places, so the fields count only
+        /// when they agree with each other and with the size of the file:
+        ///  - BPS is 512, there are one or two sides, and SEC is a whole number of tracks on those sides.
+        ///  - the file is a whole number of such tracks too, as many as SEC says or up to
+        ///    <see cref="ExtraTracks"/> more. Some disks are formatted further in than their boot sector says.
+        ///
+        /// When they do not count, the size decides (<see cref="FindAtariStGeometry"/>). A size that is no disk is
+        /// refused.
         /// </remarks>
-        /// <returns>True when a plausible ST geometry was identified.</returns>
+        /// <returns>
+        /// <see langword="true"/> when the geometry is set.
+        /// </returns>
         internal bool SetAtariStConfig()
         {
-            if (read is null) return false;
-            if (fileSize < 512) return false;
+            const int sectorSize = 512;
+            const int longestImage = 2 * (80 + ExtraTracks) * ExtraDensitySectors * sectorSize;
+            if (fileSize <= 0 || fileSize % sectorSize != 0 || fileSize > longestImage) return false;
 
-            const int bps = 512;                    // ST logical sectors are always 512 bytes
-            long totalSectors = fileSize / bps;
-
-            // Boot-sector BPB (IBM little-endian).
-            byte[] boot = ReadAt(0, bps);
-            int bpbSpt = boot[0x18] | (boot[0x19] << 8);
-            int bpbSides = boot[0x1A] | (boot[0x1B] << 8);
-            int bpbSectors = boot[0x13] | (boot[0x14] << 8);
-
-            int spt;
-            int sides;
-
-            // Trust the BPB only when it agrees with the actual file size and is sane.
-            if (bpbSectors == totalSectors && bpbSides >= 1 && bpbSides <= 2 && bpbSpt >= 1 && bpbSpt <= 48)
+            int imageSectors = (int)(fileSize / sectorSize);
+            int sides = 0, sectors = 0;
+            if (read is not null)
             {
-                spt = bpbSpt;
-                sides = bpbSides;
-            }
-            else
-            {
-                // File-size fallback (reference: Floppy_DoubleCheckFormat).
-                sides = fileSize < 500 * 1024 ? 1 : 2;
-                spt = 0;
-                for (int candidateSpt = 9; candidateSpt <= 12 && spt == 0; candidateSpt++)
+                ReadOnlySpan<byte> boot = ReadAt(0, sectorSize);
+                int bytesPerSector = boot[0x0B] | (boot[0x0C] << 8);
+                int diskSectors = boot[0x13] | (boot[0x14] << 8);
+                int sectorsPerTrack = boot[0x18] | (boot[0x19] << 8);
+                int sideCount = boot[0x1A] | (boot[0x1B] << 8);
+                int cylinder = sectorsPerTrack * sideCount;
+                if (bytesPerSector == sectorSize
+                    && (sideCount == 1 || sideCount == 2)
+                    && sectorsPerTrack >= 1 && sectorsPerTrack <= ExtraDensitySectors
+                    && diskSectors > 0 && diskSectors % cylinder == 0
+                    && imageSectors % cylinder == 0)
                 {
-                    for (int t = 80; t <= 84; t++)
+                    int extra = (imageSectors - diskSectors) / cylinder;
+                    if (imageSectors >= diskSectors && extra <= ExtraTracks && imageSectors / cylinder <= 80 + ExtraTracks)
                     {
-                        if (totalSectors == (long)t * candidateSpt * sides)
+                        sides = sideCount;
+                        sectors = sectorsPerTrack;
+                    }
+                }
+            }
+
+            if (sides == 0 && !FindAtariStGeometry(imageSectors, out sides, out sectors)) return false;
+
+            setConfig((byte)(imageSectors / (sides * sectors)), (byte)(sides - 1), (byte)sectors, sectorSize);
+            return true;
+        }
+
+        // Tracks a disk may have behind its 40 or 80. No document gives a limit, only drives that can step further
+        // in than the format goes; six is the choice here.
+        private const int ExtraTracks = 6;
+
+        // Most sectors of 512 bytes in a track. A turn of the disk is 200 ms, which is 6250 bytes at double density
+        // (Western Digital WD177X data sheet, 250 kbit/s), 12500 at high and 25000 at extra density. A sector takes
+        // 552 bytes when nothing but what the controller needs is left: 12 zeros, 3 sync bytes, the address mark, 4 bytes of
+        // address and 2 of check sum; then 12 zeros, 3 sync bytes, the data mark, 512 bytes and 2 of check sum.
+        private const int DoubleDensitySectors = 6250 / 552;
+        private const int HighDensitySectors = 12500 / 552;
+        private const int ExtraDensitySectors = 25000 / 552;
+
+        /// <summary>
+        /// Finds the geometry of a disk from its number of sectors alone.
+        /// </summary>
+        /// <remarks>
+        /// Every geometry the size allows is looked at, and the first one in this order is taken:
+        ///  - the lowest density: a size that fits on a double density disk, the disk of the ST, is one.
+        ///  - 80 tracks or a few more, then 40 or a few more. The sizes of the 80-track disk with one side and the
+        ///    40-track disk with two are the same (720 sectors, Atari ST Internals, page 179), and the drives of
+        ///    the ST have 80 tracks.
+        ///  - the fewest tracks.
+        ///  - one side before two.
+        /// Fewer than 8 sectors in a track are not looked for: 8 is the smallest number a PC format has.
+        /// </remarks>
+        /// <param name="imageSectors">
+        /// The number of sectors in the file.
+        /// </param>
+        /// <param name="sides">
+        /// The number of sides, 1 or 2, or 0 when no disk has this size.
+        /// </param>
+        /// <param name="sectors">
+        /// The number of sectors in a track, or 0.
+        /// </param>
+        /// <returns>
+        /// <see langword="true"/> when a disk has this size.
+        /// </returns>
+        private static bool FindAtariStGeometry(int imageSectors, out int sides, out int sectors)
+        {
+            ReadOnlySpan<int> mostSectors = [DoubleDensitySectors, HighDensitySectors, ExtraDensitySectors];
+            ReadOnlySpan<int> formatTracks = [80, 40];
+            const int fewestSectors = 8;
+            for (int density = 0; density < mostSectors.Length; density++)
+            {
+                for (int format = 0; format < formatTracks.Length; format++)
+                {
+                    for (int tracks = formatTracks[format]; tracks <= formatTracks[format] + ExtraTracks; tracks++)
+                    {
+                        for (sides = 1; sides <= 2; sides++)
                         {
-                            spt = candidateSpt;
-                            break;
+                            sectors = imageSectors / (tracks * sides);
+                            if (sectors * tracks * sides == imageSectors
+                                && sectors >= fewestSectors && sectors <= mostSectors[density])
+                            {
+                                return true;
+                            }
                         }
                     }
                 }
-
-                // Exotic size: accept a sane BPB SPT, else assume an 80-track disk.
-                if (spt == 0)
-                {
-                    spt = (bpbSpt >= 5 && bpbSpt <= 48) ? bpbSpt : (int)(totalSectors / 80 / sides);
-                }
             }
 
-            if (spt <= 0 || sides <= 0) return false;
-            long tracks = totalSectors / ((long)spt * sides);
-            if (tracks <= 0 || tracks > 90) return false;
-
-            // actualSides is 0 for single-sided, 1 for double-sided.
-            setConfig((byte)tracks, (byte)(sides - 1), (byte)spt, bps);
-            return true;
+            sides = 0;
+            sectors = 0;
+            return false;
         }
 
 
