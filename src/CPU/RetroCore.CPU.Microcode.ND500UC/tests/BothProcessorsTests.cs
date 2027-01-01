@@ -156,8 +156,10 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
         /// </returns>
         internal static CpuND500 RunOrdinary(JsonElement v, Bench bench, bool privileged, out uint trap)
         {
-            // Making a processor takes much longer than running a case, so it is used again until something has stopped it.
-            CpuND500 cpu = bench.Ordinary ??= new CpuND500(new RetroCore.CPU.ND500.Registers(), bench.Bus);
+            // A new processor for every case. It keeps more than its registers: the table of the domains has a mark for "inside a trap handler", and a case that
+            // ends in a handler left that mark for the next one, so that cases 2 to 9 of CALL_entt did nothing on it. Making one takes longer than running a
+            // case, and all 226 files take about 80 seconds more this way.
+            CpuND500 cpu = bench.Ordinary = new CpuND500(new RetroCore.CPU.ND500.Registers(), bench.Bus);
             RetroCore.CPU.ND500.Registers r = cpu.regs;
             r.Clear();
             JsonElement start = v.GetProperty("initial").GetProperty("regs");
