@@ -16,8 +16,8 @@ run, and write new programs for them.**
 
 - **Play.** Games on a Commodore 64 or an Amiga, Windows 95 on a 486, SunOS on a SPARCstation, MVS on a mainframe: with the screen,
   the sound, the disks and an on-screen keyboard drawn like the real one.
-- **Look inside.** Watch the registers of the chips change, see what goes over the disk bus, and find out which memory bank is switched
-  in, all while the machine runs.
+- **Look inside.** Open a chip and see its registers by name, what they hold right now and what their bits mean. Follow a LOAD or a
+  disk read over the bus. Find out which memory bank is switched in. All while the machine runs.
 - **Build and debug.** Press F5 in Visual Studio Code: your program is built, started in the machine and stopped at your line of source. An
   AI assistant can do the same through MCP.
 - **Make it yours.** Memory, cards, drives and speed as you want them, setups you save and share as a file, scripts that run at start, and nine
@@ -78,10 +78,26 @@ screen, sound, keyboard and joysticks. Some of what runs:
 You keep several setups of one machine (its disks, cards and settings), and can export a setup or a whole machine
 to one file.
 
+### Look inside the machine while it runs
+
+<p align="center">
+  <img src="src/docs/images/readme/chips.gif" alt="The Chip Inspector: a timer of the Commodore 64's CIA counts, a control register is opened into its bits, then the MC6821 of a Dragon 32 and the VGA card of a PC/AT" width="960">
+</p>
+
+**View > Chip Inspector** lists the chips of the machine and shows the registers of the one you choose: the name, the value at
+this moment, and the bits in plain words. You can change a value too.
+
+<p align="center">
+  <img src="src/docs/images/readme/bus.gif" alt="The Bus Activity window: a LOAD on a Commodore 64 that fails because the file is not there, one that works with its bytes, the signal lines of a directory, and a SPARCstation 5 that reads its SCSI disk" width="960">
+</p>
+
+**View > Bus Activity** draws the bus with the drives on it and tells what goes over it as a story: who asked for what, the steps,
+the bytes, and why it went wrong. It knows the Commodore serial bus, SCSI, ATA, ISA, Econet and the memory.
+
 ### Build, load, step and debug your own code
 
 <p align="center">
-  <img src="src/docs/images/readme/debugger.gif" alt="The built-in debugger stops, steps and continues a program in a Commodore 64" width="960">
+  <img src="src/docs/images/readme/debugger.gif" alt="The built-in debugger on a small Commodore 64 program: a breakpoint, steps with registers and memory changing, the call stack, watches, the last instructions, and a breakpoint with a condition" width="960">
 </p>
 
 RetroCore has a **built-in debugger**: disassembly, registers, memory, breakpoints, watches, call stack and a trace of
