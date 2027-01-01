@@ -11,6 +11,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 - The constructor takes `CpuOptions` as its last parameter, as every CPU does. The CPU counts its clocks from a table (`Normal`) and
   has no JIT.
 
+### Changed
+
+- The clock states are written new, by kind of instruction, from Intel's MCS-80/85 Family User's Manual (January 1983) and 8080 Microcomputer Systems User's Manual (September 1975). The ten opcodes Intel leaves out of the 8085 have Tundra's counts; the twelve it leaves out of the 8080 take those of the instruction they act as, which is worked out and not documented.
+
 ### Fixed
 
 - An interrupt on INTR can be answered with a CALL and its address, as an 8259 does: `Set_INTR_Opcode(opcode, operand)`. A CALL ended in a null reference.

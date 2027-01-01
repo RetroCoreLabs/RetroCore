@@ -21,12 +21,17 @@ namespace RetroCore.CPU.Intel8080.Tests
     /// of the 8085 are copied from table 2-10 "CA80C85B Extended Instruction Set", page 2-16 of
     /// Tundra's 8000 Series Components Manual, 1996, the maker of a compatible 8085. That Intel's
     /// own chip takes the same number of states for those ten is not shown by either book.
+    /// Every 8080 number was read a second time in the summary on page 4-15 of Intel's 8080
+    /// Microcomputer Systems User's Manual, September 1975, and it is the same there. The twelve
+    /// opcodes no book lists for the 8080 have a table of their own, and those numbers are worked
+    /// out: they act as NOP, JMP, CALL or RET, and are expected to take what that instruction takes.
     /// </remarks>
     [TestFixture]
     public class Cpu8080ClockStatesTests
     {
         private const ushort ProgramStart = 0x1000;
         private const int NotOnThe8080 = 0;
+        private const int SeeTheOtherTables = 0;
 
         /// <summary>Opcodes with no line in Intel's table: 10 on the 8085, and RIM and SIM too on the 8080.</summary>
         private const int OpcodesMissing8085 = 10;
@@ -141,6 +146,23 @@ namespace RetroCore.CPU.Intel8080.Tests
             new("SHLX", "11011001", 10, NotOnThe8080),
         };
 
+        /// <summary>The 8080 column of opcodes no manual lists for it: worked out, not documented.</summary>
+        private static readonly Row[] s_workedOut8080Table =
+        {
+            new("as NOP", "00001000", SeeTheOtherTables, 4),
+            new("as NOP", "00010000", SeeTheOtherTables, 4),
+            new("as NOP", "00011000", SeeTheOtherTables, 4),
+            new("as NOP", "00100000", SeeTheOtherTables, 4),
+            new("as NOP", "00101000", SeeTheOtherTables, 4),
+            new("as NOP", "00110000", SeeTheOtherTables, 4),
+            new("as NOP", "00111000", SeeTheOtherTables, 4),
+            new("as JMP", "11001011", SeeTheOtherTables, 10),
+            new("as RET", "11011001", SeeTheOtherTables, 10),
+            new("as CALL", "11011101", SeeTheOtherTables, 17),
+            new("as CALL", "11101101", SeeTheOtherTables, 17),
+            new("as CALL", "11111101", SeeTheOtherTables, 17),
+        };
+
         [TestCaseSource(nameof(AllCases))]
         public void Instruction_TakesTheStatesOfTheManual(
             Cpu8080.CpuType cpuType, int opcode, int condition, bool taken, int states)
@@ -185,7 +207,18 @@ namespace RetroCore.CPU.Intel8080.Tests
             {
                 int opcode = int.Parse(s_tundraTable[r].Code, NumberStyles.BinaryNumber, CultureInfo.InvariantCulture);
                 Assert.That(lines8085[opcode], Is.Zero, s_tundraTable[r].Name + " must not be in Intel's table");
+                lines8085[opcode]++;
             }
+
+            for (int r = 0; r < s_workedOut8080Table.Length; r++)
+            {
+                int opcode = int.Parse(s_workedOut8080Table[r].Code, NumberStyles.BinaryNumber, CultureInfo.InvariantCulture);
+                Assert.That(lines8080[opcode], Is.Zero, s_workedOut8080Table[r].Code + " must not be in Intel's table");
+                lines8080[opcode]++;
+            }
+
+            Assert.That(CountOf(lines8085, 1), Is.EqualTo(256), "every opcode is checked on the 8085");
+            Assert.That(CountOf(lines8080, 1), Is.EqualTo(256), "every opcode is checked on the 8080");
         }
 
         private static IEnumerable<TestCaseData> AllCases()
@@ -193,6 +226,7 @@ namespace RetroCore.CPU.Intel8080.Tests
             List<TestCaseData> cases = new List<TestCaseData>();
             AddCases(cases, s_intelTable);
             AddCases(cases, s_tundraTable);
+            AddCases(cases, s_workedOut8080Table);
             return cases;
         }
 
@@ -208,7 +242,11 @@ namespace RetroCore.CPU.Intel8080.Tests
                         continue;
                     }
 
-                    AddCase(cases, Cpu8080.CpuType.CPU8085, row, opcode, false, row.States8085);
+                    if (row.States8085 != SeeTheOtherTables)
+                    {
+                        AddCase(cases, Cpu8080.CpuType.CPU8085, row, opcode, false, row.States8085);
+                    }
+
                     if (row.States8080 != NotOnThe8080)
                     {
                         AddCase(cases, Cpu8080.CpuType.Cpu8080, row, opcode, false, row.States8080);
