@@ -87,7 +87,9 @@ namespace RetroCore.Chips.WesternDigital.Tests
         {
             long[] rates = { 6, 12, 20, 30 };
             bool isInverted = chip == ChipType.FD1791;
-            int[] commands = { 0x00, 0x10, 0x40, 0x60 }; // restore, seek to 25, step in, step out
+            // Restore, seek to 25, step in, step out. The steps have the update flag (bit 4) set: without it the track
+            // register is one off, and the verify looks for five turns (FD179X-02 data sheet, page 10).
+            int[] commands = { 0x00, 0x10, 0x50, 0x70 };
             int[] steps = { 20, 5, 1, 1 };
             for (int i = 0; i < commands.Length; i++)
             {

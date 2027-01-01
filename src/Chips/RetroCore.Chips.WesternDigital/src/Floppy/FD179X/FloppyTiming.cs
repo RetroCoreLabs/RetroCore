@@ -95,25 +95,15 @@ namespace RetroCore.Chips.WesternDigital.Floppy.FD179X
 
         // ----- stepping motor rates (Type I r1r0 field, values 0..3) -------
         //
-        // The two low bits of a Type I command index these tables:
-        //   step_times[command & 3]   (wd_fdc.cpp:409,442)
-        //
-        //   fd179x_step_times[4] = { 6000, 12000, 20000, 30000 } us   (wd_fdc.h:116)
-        //   wd1772_step_times[4] = { 12000, 24000, 4000, 6000 } us    (wd_fdc.cpp:3098)
-        //   wd_digital_step_times[4] = { 12000, 24000, 40000, 60000 } us
-        //                                          (wd_fdc.h:400 — WD1770 / WD1773)
-        //
-        // NOTE the WD1772 REORDERS the field: indices 2 and 3 are the FAST 4/6 ms
-        // rates (Atari ST fast-seek), NOT a monotone progression. Earlier drafts of
-        // this file had the WD1772 values halved — corrected against MAME.
-        //
-        // The WD1770 (Acorn 1770 DFS/ADFS) is a THIRD distinct table: the 28-pin
-        // "digital" parts step at 12 / 24 / 40 / 60 ms — same first two entries as
-        // the WD1772 but SLOW (40/60) where the 1772 is fast (4/6). They are NOT
-        // interchangeable, so the 1770 gets its own table rather than reusing either.
+        // The two low bits of a Type I command are the step rate, at a clock of 1 MHz for the 179X and 279X:
+        //  - 179X: 6, 12, 20 and 30 ms (FD179X-02 data sheet, page 6, table 1); the 279X the same (WD279X-02 data
+        //    sheet, page 118, table 3).
+        //  - WD1770: 6, 12, 20 and 30 ms (WD1770/1772 data sheet, page 48; WD177X-00 data sheet of 1986).
+        //  - WD1772: 6, 12, 2 and 3 ms (WD177X-00 data sheet of 1986; WD1772-02 data sheet, page 1-32). The sheet of 1984
+        //    still has 2, 3, 5 and 6 ms.
         private static readonly long[] Fd179XStepMs = { 6, 12, 20, 30 };
-        private static readonly long[] Wd1772StepUs = { 12_000, 24_000, 4_000, 6_000 };
-        private static readonly long[] Wd1770StepUs = { 12_000, 24_000, 40_000, 60_000 };
+        private static readonly long[] Wd1772StepUs = { 6_000, 12_000, 2_000, 3_000 };
+        private static readonly long[] Wd1770StepUs = { 6_000, 12_000, 20_000, 30_000 };
 
         // ----- post-seek stabilisation (Type I verify bit 0x04) ------------
         //

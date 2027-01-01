@@ -42,33 +42,30 @@ namespace RetroCore.Chips.WesternDigital.Tests
         }
 
         [Test]
-        public void Const_Wd1772StepRates_Are_12_24_4_6ms_Reordered()
+        public void Const_Wd1772StepRates_Are_6_12_2_3ms()
         {
-            // wd_fdc.cpp:3098  wd1772_step_times = { 12000, 24000, 4000, 6000 } us
-            // NOTE the fast 4/6 ms entries are at indices 2 and 3 (reordered).
-            Assert.That(FloppyTiming.StepRateNs(FdcChipType.WD1772, 0), Is.EqualTo(12 * Ms));
-            Assert.That(FloppyTiming.StepRateNs(FdcChipType.WD1772, 1), Is.EqualTo(24 * Ms));
-            Assert.That(FloppyTiming.StepRateNs(FdcChipType.WD1772, 2), Is.EqualTo(4 * Ms));
-            Assert.That(FloppyTiming.StepRateNs(FdcChipType.WD1772, 3), Is.EqualTo(6 * Ms));
+            // WD177X-00 data sheet of 1986; WD1772-02 data sheet, page 1-32.
+            Assert.That(FloppyTiming.StepRateNs(FdcChipType.WD1772, 0), Is.EqualTo(6 * Ms));
+            Assert.That(FloppyTiming.StepRateNs(FdcChipType.WD1772, 1), Is.EqualTo(12 * Ms));
+            Assert.That(FloppyTiming.StepRateNs(FdcChipType.WD1772, 2), Is.EqualTo(2 * Ms));
+            Assert.That(FloppyTiming.StepRateNs(FdcChipType.WD1772, 3), Is.EqualTo(3 * Ms));
         }
 
         [Test]
-        public void Const_Wd1770StepRates_Are_12_24_40_60ms()
+        public void Const_Wd1770StepRates_Are_6_12_20_30ms()
         {
-            // wd_fdc.h:400 wd_digital_step_times = { 12000, 24000, 40000, 60000 } us.
-            // Same first two entries as the WD1772 but SLOW (40/60) where the 1772
-            // is fast (4/6) — the Acorn 1770 DFS/ADFS board's controller.
-            Assert.That(FloppyTiming.StepRateNs(FdcChipType.WD1770, 0), Is.EqualTo(12 * Ms));
-            Assert.That(FloppyTiming.StepRateNs(FdcChipType.WD1770, 1), Is.EqualTo(24 * Ms));
-            Assert.That(FloppyTiming.StepRateNs(FdcChipType.WD1770, 2), Is.EqualTo(40 * Ms));
-            Assert.That(FloppyTiming.StepRateNs(FdcChipType.WD1770, 3), Is.EqualTo(60 * Ms));
+            // WD1770/1772 data sheet, page 48; WD177X-00 data sheet of 1986.
+            Assert.That(FloppyTiming.StepRateNs(FdcChipType.WD1770, 0), Is.EqualTo(6 * Ms));
+            Assert.That(FloppyTiming.StepRateNs(FdcChipType.WD1770, 1), Is.EqualTo(12 * Ms));
+            Assert.That(FloppyTiming.StepRateNs(FdcChipType.WD1770, 2), Is.EqualTo(20 * Ms));
+            Assert.That(FloppyTiming.StepRateNs(FdcChipType.WD1770, 3), Is.EqualTo(30 * Ms));
         }
 
         [Test]
         public void Wd1770_And_Wd1772_DifferAtFastIndices()
         {
             // The two 28-pin parts share indices 0/1 but diverge at 2/3: the 1772 is
-            // fast-seek (4/6 ms), the 1770 is slow (40/60 ms). Proving they are NOT
+            // fast-seek (2/3 ms), the 1770 is slow (20/30 ms). Proving they are NOT
             // treated as the same chip.
             Assert.That(FloppyTiming.StepRateNs(FdcChipType.WD1770, 2),
                 Is.GreaterThan(FloppyTiming.StepRateNs(FdcChipType.WD1772, 2)));
@@ -234,7 +231,7 @@ namespace RetroCore.Chips.WesternDigital.Tests
         {
             // Same Restore (rate idx 2, 5 steps) on both chips:
             //   FD179x rate idx 2 = 20 ms -> 100 ms
-            //   WD1772 rate idx 2 =  4 ms ->  20 ms  (the reordered fast entry)
+            //   WD1772 rate idx 2 =  2 ms ->  10 ms  (the fast entry)
             FloppyTimingHarness fd = AccurateAtTrack(FdcChipType.FD1797, atTrack: 5);
             FloppyTimingHarness wd = AccurateAtTrack(FdcChipType.WD1772, atTrack: 5);
 
@@ -244,7 +241,7 @@ namespace RetroCore.Chips.WesternDigital.Tests
             long fdDue = FloppyTiming.Type1CommandNs(FdcChipType.FD1797, 2, 5, false);
             long wdDue = FloppyTiming.Type1CommandNs(FdcChipType.WD1772, 2, 5, false);
             Assert.That(fdDue, Is.EqualTo(100 * Ms));
-            Assert.That(wdDue, Is.EqualTo(20 * Ms));
+            Assert.That(wdDue, Is.EqualTo(10 * Ms));
             Assert.That(wdDue, Is.LessThan(fdDue), "WD1772 fast-seek rate must beat the FD179x.");
 
             fd.AdvanceToNs(fdDue);

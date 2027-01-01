@@ -35,19 +35,18 @@ namespace RetroCore.Chips.WesternDigital.Tests
         }
 
         [Test]
-        public void AfterReset_StatusHasHeadLoaded()
+        public void AfterReset_StatusIsThatOfTheRestore()
         {
-            // Bug: StatusRegister defaulted to 0x00. C emulator initializes
-            // status=0x20 (HEAD_LOADED). BIOS reads status after Force Interrupt
-            // which preserves previous status per WD spec — without HEAD_LOADED
-            // the BIOS concludes 'no chip present'.
+            // A reset loads 03h in the command register: a Restore with h = 0 and V = 0, which does not load the head
+            // (FD179X-02 data sheet, page 2, pin 19, and page 7). The drive is there and empty: nothing but NOT READY
+            // and SEEK ERROR may come on, and above all not BUSY.
             WD17XXFDC fdc = new WD17XXFDC(startPort: 0, length: 4, name: "FDC");
             fdc.SetReady(true);
             fdc.Reset();
 
             byte status = fdc.Read(0);
-            Assert.That((status & 0x20), Is.EqualTo(0x20),
-                "Status after Reset must have HEAD_LOADED (bit 5) set.");
+            Assert.That(status & 0x21, Is.Zero,
+                "Status after Reset: head not loaded (bit 5), not BUSY (bit 0).");
         }
 
         [Test]
