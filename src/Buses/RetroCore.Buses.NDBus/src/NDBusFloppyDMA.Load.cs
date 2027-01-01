@@ -149,7 +149,12 @@ namespace RetroCore.Buses.NDBus
             {
                 for (int i = 0; i < BootBlockBytes; i += 2)
                 {
-                    DMAWrite((uint)(i >> 1), (ushort)((Z80ReadByte(Z80StagingBuffer + i) << 8) | Z80ReadByte(Z80StagingBuffer + i + 1)));
+                    if (!TryDMAWrite((uint)(i >> 1), (ushort)((Z80ReadByte(Z80StagingBuffer + i) << 8) | Z80ReadByte(Z80StagingBuffer + i + 1))))
+                    {
+                        // No memory at the first page: error 42, "ND-100 bus error data transfer".
+                        errorCode = ErrorCode.BUS_ERROR_DATA_TRANSFER;
+                        break;
+                    }
                 }
             }
 

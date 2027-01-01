@@ -854,6 +854,49 @@ namespace RetroCore.Buses.NDBus.Tests.ControllerDiscWinchester
         }
 
         /// <summary>
+        /// The same with the card in a machine: the bus has real memory of 64 K words and the
+        /// transfer is to the word after it. Every kind of transfer ends with status bit 11
+        /// (sec 3.5, "FIFO over/under-run or dma channel error"); it is not a program error.
+        /// </summary>
+        /// <param name="op">Read, write or compare.</param>
+        [TestCase(OpRead)]
+        [TestCase(OpWrite)]
+        [TestCase(OpCompare)]
+        public void InAMachine_NoMemoryAtTheAddress_IsBit11(int op)
+        {
+            StandardUnits();
+            var memory = new RetroCore.Machines.ND100.ND100Memory(2 * MemWords, RetroCore.CPU.ND100.CpuND100.CpuType.ND110, MachineEnvironment.Test);
+            memory.RegisterIODevice(_card!);
+            long b = LbaOf(0, 0, 0, 2);
+            ushort before = FileWord(0, b, 0);
+            ushort st = Transfer(0, op, 0, 0, 2, MemWords, Words);
+            Assert.That(st & StDma, Is.Not.Zero, "bit 11");
+            Assert.That(st & StActive, Is.Zero, "the operation ended");
+            Assert.That(FileWord(0, b, 0), Is.EqualTo(before), "nothing is written to the disk");
+        }
+
+        /// <summary>The test mode moves words over the same bus: bit 11 there too.</summary>
+        /// <param name="control">The control word of sec 5.4: 100254 (the pattern to memory) or
+        /// 114254 (memory read back).</param>
+        [TestCase((ushort)0x80AC)]
+        [TestCase((ushort)0x98AC)]
+        public void InAMachine_TestMode_NoMemoryAtTheAddress_IsBit11(ushort control)
+        {
+            StandardUnits();
+            var memory = new RetroCore.Machines.ND100.ND100Memory(2 * MemWords, RetroCore.CPU.ND100.CpuND100.CpuType.ND110, MachineEnvironment.Test);
+            memory.RegisterIODevice(_card!);
+            Wr(WControl, 0x10);              // device clear
+            Wr(WBlock, 0xAAAA);
+            Wr(WMa, 1);                      // memory address 200000 octal: the word after the memory
+            Wr(WMa, 0);
+            Wr(WWc, 16);
+            Wr(WControl, control);
+            ushort st = WaitDone();
+            Assert.That(st & StDma, Is.Not.Zero, "bit 11");
+            Assert.That(st & StActive, Is.Zero, "the operation ended");
+        }
+
+        /// <summary>
         /// A write whose word count ends inside a sector fills the rest of the sector with zero
         /// (nd100x BUGS.md W6: the manual does not say what the card writes there).
         /// </summary>
