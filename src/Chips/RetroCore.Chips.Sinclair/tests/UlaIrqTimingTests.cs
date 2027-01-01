@@ -26,7 +26,9 @@ namespace RetroCore.Chips.Sinclair.Tests
             Assert.That(irqs, Is.EqualTo(2), "second frame -> second interrupt");
         }
 
-        /// <summary>The interrupt request ends 32 T-states after it began, once in each frame.</summary>
+        /// <summary>
+        /// The interrupt request ends 32 T-states after it began, once in each frame.
+        /// </summary>
         [Test]
         public void TheInterruptRequestLasts32TStates()
         {

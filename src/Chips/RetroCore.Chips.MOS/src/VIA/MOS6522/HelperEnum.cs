@@ -18,7 +18,9 @@ namespace RetroCore.Chips.MOS.VIA.MOS6522
     /// True = asserted (an enabled IFR bit is set), false = released.
     /// The host wires this to the CPU interrupt input.
     /// </summary>
-    /// <param name="asserted">New state of the IRQ output (logical, not electrical).</param>
+    /// <param name="asserted">
+    /// New state of the IRQ output (logical, not electrical).
+    /// </param>
     public delegate void Mos6522InterruptChanged(bool asserted);
 
     /// <summary>
@@ -26,14 +28,20 @@ namespace RetroCore.Chips.MOS.VIA.MOS6522
     /// reflects the DDR — bits set in the mask are bits actually driven by the
     /// chip; the other bits should be ignored by the consumer.
     /// </summary>
-    /// <param name="data">Output Register value the guest wrote.</param>
-    /// <param name="mask">Data Direction Register (bits set = output pins).</param>
+    /// <param name="data">
+    /// Output Register value the guest wrote.
+    /// </param>
+    /// <param name="mask">
+    /// Data Direction Register (bits set = output pins).
+    /// </param>
     public delegate void Mos6522PortOutput(byte data, byte mask);
 
     /// <summary>
     /// Raised when the chip changes the level it gives to CA2, CB1 or CB2.
     /// </summary>
-    /// <param name="state">New logical state of the control line.</param>
+    /// <param name="state">
+    /// New logical state of the control line.
+    /// </param>
     public delegate void Mos6522ControlOutput(bool state);
 
     /// <summary>
@@ -43,7 +51,9 @@ namespace RetroCore.Chips.MOS.VIA.MOS6522
     /// VIA's Port A (clean-room reference): the automatic byte-ready is held off at 2 MHz and the CPU paces
     /// the read by reading the data port. <paramref name="value"/> is the byte the read will return.
     /// </summary>
-    /// <param name="value">The value being returned by this Port A read.</param>
+    /// <param name="value">
+    /// The value being returned by this Port A read.
+    /// </param>
     public delegate void Mos6522PortReadNotify(byte value);
 
 
@@ -304,7 +314,9 @@ namespace RetroCore.Chips.MOS.VIA.MOS6522
         /// </summary>
         IrqBit7 = 1 << 7,
 
-        /// <summary>All real flag bits (CA1/CA2/CB1/CB2/SR/T1/T2) without bit 7.</summary>
+        /// <summary>
+        /// All real flag bits (CA1/CA2/CB1/CB2/SR/T1/T2) without bit 7.
+        /// </summary>
         MASK_ALL = CA2 | CA1 | ShiftRegister | CB2 | CB1 | Timer2 | Timer1
     }
 
@@ -316,9 +328,13 @@ namespace RetroCore.Chips.MOS.VIA.MOS6522
     [Flags]
     public enum ACRFlags
     {
-        /// <summary>Port A input latching enable (ACR bit 0).</summary>
+        /// <summary>
+        /// Port A input latching enable (ACR bit 0).
+        /// </summary>
         PA = 1 << 0,
-        /// <summary>Port B input latching enable (ACR bit 1).</summary>
+        /// <summary>
+        /// Port B input latching enable (ACR bit 1).
+        /// </summary>
         PB = 1 << 1,
 
         #region Shift Register Control (SRC), bits 4:2
@@ -393,7 +409,9 @@ namespace RetroCore.Chips.MOS.VIA.MOS6522
 
         #endregion T1 Timer Control (T1C), bits 7:6
 
-        /// <summary>Mask covering the SRC field (bits 4:2).</summary>
+        /// <summary>
+        /// Mask covering the SRC field (bits 4:2).
+        /// </summary>
         SRC_MASK = 0b111 << 2,
     }
 }

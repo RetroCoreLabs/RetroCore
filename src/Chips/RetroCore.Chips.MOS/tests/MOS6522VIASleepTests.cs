@@ -27,7 +27,9 @@ namespace RetroCore.Chips.MOS.Tests
         /// on every clock of the CPU, the interrupt line, PB7 and the bits asked for by the shift register
         /// must be the same.
         /// </summary>
-        /// <param name="seed">Start of the random numbers.</param>
+        /// <param name="seed">
+        /// Start of the random numbers.
+        /// </param>
         [TestCase(1)]
         [TestCase(2)]
         [TestCase(3)]
@@ -123,8 +125,12 @@ namespace RetroCore.Chips.MOS.Tests
             Assert.That(sleeper.PeekByte((uint)Register.T1CL), Is.EqualTo(awake.PeekByte((uint)Register.T1CL)));
         }
 
-        /// <summary>Starts timer 1 with 9999 in its latches, running on by itself.</summary>
-        /// <param name="via">The chip.</param>
+        /// <summary>
+        /// Starts timer 1 with 9999 in its latches, running on by itself.
+        /// </summary>
+        /// <param name="via">
+        /// The chip.
+        /// </param>
         private static void StartTimer1(MOS6522VIA via)
         {
             via.WriteByte((uint)Register.ACR, 0x40);

@@ -119,7 +119,9 @@ namespace RetroCore.Chips.MOS.Tests
         /// new byte is told as new output, once. The same byte again is told as a write but not as new
         /// output.
         /// </summary>
-        /// <remarks>These notices are RetroCore's own; no document describes them.</remarks>
+        /// <remarks>
+        /// These notices are RetroCore's own; no document describes them.
+        /// </remarks>
         [Test]
         public void PortAWrite_IsToldOnce_AndNewOutputOnlyWhenTheByteChanges(
             [Values((byte)0x00, (byte)0x3C, (byte)0xFF)] byte direction)
@@ -167,7 +169,9 @@ namespace RetroCore.Chips.MOS.Tests
         /// Port B: every write is told as output with byte and direction register, also when the byte
         /// is the same: a board that sees a clock on a pin of port B needs each write.
         /// </summary>
-        /// <remarks>These notices are RetroCore's own; no document describes them.</remarks>
+        /// <remarks>
+        /// These notices are RetroCore's own; no document describes them.
+        /// </remarks>
         [Test]
         public void PortBWrite_IsToldEveryTime([Values((byte)0x00, (byte)0x3C, (byte)0xFF)] byte direction)
         {

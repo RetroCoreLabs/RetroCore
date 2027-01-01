@@ -26,6 +26,14 @@ namespace RetroCore.Chips.GeneralInstruments.Tests.YM2149
         private const uint Base = 0xFF8800;
 
         /// <summary>
+        /// Gives the tick of the test now.
+        /// </summary>
+        /// <returns>
+        /// The tick.
+        /// </returns>
+        private delegate int TickNow();
+
+        /// <summary>
         /// Random writes to the sound registers at random moments, also between two samples, with a reset and a
         /// change of the sample rate: the mixer gets the same samples on the same ticks.
         /// </summary>
@@ -61,7 +69,7 @@ namespace RetroCore.Chips.GeneralInstruments.Tests.YM2149
             Assert.That(check.SleeperCalls, Is.LessThan(check.Clocks / 20), $"calls for {check.Clocks} clocks");
         }
 
-        private static Psg New(List<(int Tick, float Sample)> samples, Func<int> now)
+        private static Psg New(List<(int Tick, float Sample)> samples, TickNow now)
         {
             Psg psg = new Psg(Base, 4, "PSG");
             psg.Reset();
@@ -82,9 +90,9 @@ namespace RetroCore.Chips.GeneralInstruments.Tests.YM2149
         private sealed class Recorder : ISoundMixer
         {
             private readonly List<(int Tick, float Sample)> _samples;
-            private readonly Func<int> _now;
+            private readonly TickNow _now;
 
-            public Recorder(List<(int Tick, float Sample)> samples, Func<int> now)
+            public Recorder(List<(int Tick, float Sample)> samples, TickNow now)
             {
                 _samples = samples;
                 _now = now;

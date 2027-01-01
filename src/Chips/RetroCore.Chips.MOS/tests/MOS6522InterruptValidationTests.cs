@@ -13,30 +13,29 @@ namespace RetroCore.Chips.MOS.Tests
     /// <summary>
     /// Deep validation of the MOS 6522 VIA INTERRUPT subsystem (IFR register 13 +
     /// IER register 14), checked against the Rockwell R6522 data sheet
-    /// (Document 29000 D47, Rev 1, Oct 1978) and MAME's
-    /// <c>src/devices/machine/6522via.cpp</c>.
-    ///
-    /// Authoritative bit layout (matches both our <see cref="IrqFlags"/> enum and
-    /// MAME's INT_* constants in 6522via.cpp:90-97):
+    /// (Document 29000 D47, Rev 1, Oct 1978).
+    /// </summary>
+    /// <remarks>
+    /// Bit layout (data sheet, Figure 29; the same as in <see cref="IrqFlags"/>):
     ///   bit0 = CA2 (0x01), bit1 = CA1 (0x02), bit2 = SR (0x04), bit3 = CB2 (0x08),
     ///   bit4 = CB1 (0x10), bit5 = T2 (0x20), bit6 = T1 (0x40), bit7 = IRQ/ANY (0x80).
     ///
     /// Canonical interrupt semantics asserted here:
     ///   * IER write: bit7=1 SETS the named enable bits, bit7=0 CLEARS them; bit7
-    ///     itself is never stored (MAME 6522via.cpp:1052-1063).
+    ///     itself is never stored (data sheet, Figure 30).
     ///   * IER read: returns enables in bits 0-6 with bit7 ALWAYS 1
-    ///     (MAME 6522via.cpp:807-809 `val = m_ier | 0x80`).
+    ///     (data sheet, Figure 30).
     ///   * IFR read: a source bit is set when its event occurred; bit7 reads 1 iff
-    ///     (IFR &amp; IER &amp; 0x7F) != 0 (MAME output_irq 6522via.cpp:365-385).
+    ///     (IFR AND IER AND 0x7F) is not 0 (data sheet, Figure 29).
     ///   * IFR write: writing 1 to a bit CLEARS that flag (write-1-to-clear); bit7
     ///     in written data is masked off — it cannot be written
-    ///     (MAME 6522via.cpp:1065-1068 `clear_int(data &amp; 0x7f)`).
+    ///     (data sheet, Figure 29).
     ///   * The IRQ line (OnInterruptChanged) asserts only when an ENABLED flag is
-    ///     pending (MAME output_irq).
+    ///     pending (data sheet, Figure 29).
     ///
     /// The chip is mapped at base 0x0000 with a 16-byte window so register offsets
     /// equal the absolute address (same convention as MOS6522VIATests).
-    /// </summary>
+    /// </remarks>
     [TestFixture]
     public class MOS6522InterruptValidationTests
     {
@@ -85,7 +84,7 @@ namespace RetroCore.Chips.MOS.Tests
 
         /// <summary>
         /// IER write with bit7=1 ORs the named bits into the enable register
-        /// (MAME 6522via.cpp:1055 `m_ier |= data &amp; 0x7f`).
+        /// (data sheet, Figure 30).
         /// </summary>
         [Test]
         public void IER_WriteBit7Set_SetsNamedEnableBits()
@@ -117,7 +116,7 @@ namespace RetroCore.Chips.MOS.Tests
 
         /// <summary>
         /// IER write with bit7=0 clears exactly the named bits, leaving others set
-        /// (MAME 6522via.cpp:1059 `m_ier &amp;= ~(data &amp; 0x7f)`).
+        /// (data sheet, Figure 30).
         /// </summary>
         [Test]
         public void IER_WriteBit7Clear_ClearsOnlyNamedBits()
@@ -161,7 +160,7 @@ namespace RetroCore.Chips.MOS.Tests
 
         /// <summary>
         /// IER read after reset returns 0x80: no enables set, but bit7 reads 1
-        /// (MAME 6522via.cpp:808 `val = m_ier | 0x80`).
+        /// (data sheet, Figure 30).
         /// </summary>
         [Test]
         public void IER_Read_AfterReset_Bit7SetRestZero()
@@ -204,7 +203,7 @@ namespace RetroCore.Chips.MOS.Tests
 
         /// <summary>
         /// A pending flag whose source is NOT enabled in IER shows in bits 0-6 but
-        /// does NOT set bit7 (MAME output_irq: bit7 = `m_ier &amp; m_ifr &amp; 0x7f`).
+        /// does NOT set bit7 (data sheet, Figure 29).
         /// </summary>
         [Test]
         public void IFR_Read_PendingButDisabled_Bit7Clear()
@@ -237,7 +236,7 @@ namespace RetroCore.Chips.MOS.Tests
 
         /// <summary>
         /// Enabling a source AFTER its flag is already pending must immediately make
-        /// bit7 read 1 (bit7 is a live AND of IFR &amp; IER, not latched at set time).
+        /// bit7 read 1 (bit7 is a live AND of IFR AND IER, not latched at set time).
         /// </summary>
         [Test]
         public void IFR_Bit7_TracksLateEnable()
@@ -259,7 +258,7 @@ namespace RetroCore.Chips.MOS.Tests
 
         /// <summary>
         /// Writing 1 to an IFR bit CLEARS that flag (write-1-to-clear); writing 0
-        /// leaves it alone (MAME 6522via.cpp:1067 `clear_int(data &amp; 0x7f)`).
+        /// leaves it alone (data sheet, Figure 29).
         /// </summary>
         [Test]
         public void IFR_Write_OneClearsThatFlag_ZeroPreserves()
@@ -277,8 +276,8 @@ namespace RetroCore.Chips.MOS.Tests
 
         /// <summary>
         /// IFR bit7 is not a flag and cannot be cleared by writing 1 to it; it is
-        /// cleared only by clearing all pending enabled flags. Datasheet IrqFlags
-        /// XML doc + MAME masks bit7 out before clear_int.
+        /// cleared only by clearing all pending enabled flags
+        /// (data sheet, Figure 29).
         /// </summary>
         [Test]
         public void IFR_Write_Bit7_DoesNotClearIrqWhileEnabledFlagPending()
@@ -333,7 +332,7 @@ namespace RetroCore.Chips.MOS.Tests
 
         /// <summary>
         /// Enabling a source that already has a pending flag must assert the IRQ
-        /// line via OnInterruptChanged (MAME output_irq is called from IER write).
+        /// line via OnInterruptChanged (data sheet, Interrupt Operation).
         /// </summary>
         [Test]
         public void Irq_EnablingPendingSource_AssertsLine()
@@ -482,7 +481,7 @@ namespace RetroCore.Chips.MOS.Tests
 
         /// <summary>
         /// Reading Port A (RA, reg 1) clears the CA1 IFR flag (datasheet: "Cleared
-        /// by reading or writing ORA"; MAME CLR_PA_INT at 6522via.cpp:668).
+        /// by reading or writing ORA").
         /// </summary>
         [Test]
         public void Clear_ReadPortA_ClearsCA1()
@@ -500,7 +499,7 @@ namespace RetroCore.Chips.MOS.Tests
 
         /// <summary>
         /// Writing Port A (RA) clears the CA1 IFR flag (datasheet: "reading or
-        /// writing ORA"; MAME write path also calls CLR_PA_INT).
+        /// writing ORA").
         /// </summary>
         [Test]
         public void Clear_WritePortA_ClearsCA1()
@@ -518,8 +517,7 @@ namespace RetroCore.Chips.MOS.Tests
 
         /// <summary>
         /// RA_ALT (reg 15, "ORA no handshake") must NOT clear CA1/CA2 flags
-        /// (datasheet operation summary: "ORA — No Effect on Handshake";
-        /// MAME VIA_PANH path at 6522via.cpp:682 has no CLR_PA_INT).
+        /// (datasheet operation summary: "ORA — No Effect on Handshake").
         /// </summary>
         [Test]
         public void Clear_ReadPortA_NoHandshake_DoesNotClearCA1()
@@ -539,8 +537,7 @@ namespace RetroCore.Chips.MOS.Tests
         /// <summary>
         /// In CA2 independent-input mode (PCR bits 3:1 = 001, PCR=0x02) reading ORA
         /// clears CA1 but NOT CA2 (datasheet PCR table: "Reading or writing ORA
-        /// does not clear the CA2 interrupt flag"; MAME CLR_PA_INT excludes CA2
-        /// when CA2_IND_IRQ).
+        /// does not clear the CA2 interrupt flag").
         /// </summary>
         [Test]
         public void Clear_ReadPortA_CA2Independent_DoesNotClearCA2()
@@ -558,8 +555,8 @@ namespace RetroCore.Chips.MOS.Tests
         }
 
         /// <summary>
-        /// Reading Port B (RB, reg 0) clears the CB1 IFR flag (datasheet; MAME
-        /// CLR_PB_INT at 6522via.cpp:650).
+        /// Reading Port B (RB, reg 0) clears the CB1 IFR flag (data sheet,
+        /// Figure 29).
         /// </summary>
         [Test]
         public void Clear_ReadPortB_ClearsCB1()
@@ -595,7 +592,7 @@ namespace RetroCore.Chips.MOS.Tests
         /// <summary>
         /// Reading T1C-L (reg 4) clears the Timer 1 IFR flag (datasheet "Reading
         /// the Timer 1 Registers: Read T1 low order counter / Reset T1 interrupt
-        /// flag"; MAME clear_int(INT_T1) at 6522via.cpp:706).
+        /// flag").
         /// </summary>
         [Test]
         public void Clear_ReadT1CL_ClearsT1()
@@ -656,8 +653,7 @@ namespace RetroCore.Chips.MOS.Tests
 
         /// <summary>
         /// Reading T2C-L (reg 8) clears the Timer 2 IFR flag (datasheet Timer 2
-        /// Control: "Read T2C-L / Clear Interrupt flag"; MAME clear_int(INT_T2) at
-        /// 6522via.cpp:727).
+        /// Control: "Read T2C-L / Clear Interrupt flag").
         /// </summary>
         [Test]
         public void Clear_ReadT2CL_ClearsT2()

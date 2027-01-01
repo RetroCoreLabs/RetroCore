@@ -36,7 +36,9 @@ namespace RetroCore.Chips.MOS.Tests
             Assert.That(time.ElapsedTicks, Is.GreaterThan(0));
         }
 
-        /// <summary>One write and one read of each port in a round, in the given control mode.</summary>
+        /// <summary>
+        /// One write and one read of each port in a round, in the given control mode.
+        /// </summary>
         [Test, Explicit("Timing, run by hand in Release")]
         public void PortAccess([Values(0x00, 0x88, 0xAA)] int peripheralControl)
         {
@@ -62,7 +64,9 @@ namespace RetroCore.Chips.MOS.Tests
             }
         }
 
-        /// <summary>The clock with timer 1 running free.</summary>
+        /// <summary>
+        /// The clock with timer 1 running free.
+        /// </summary>
         [Test, Explicit("Timing, run by hand in Release")]
         public void Clock()
         {

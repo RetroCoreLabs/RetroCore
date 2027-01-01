@@ -13,13 +13,11 @@ namespace RetroCore.Chips.MOS.Tests
     /// <summary>
     /// Deep validation of the MOS / Rockwell 6522 VIA SHIFT REGISTER (SR, register
     /// 0x0A) and the eight ACR Shift-Register-Control (SRC) modes (ACR bits 4:2).
-    ///
-    /// Every assertion below encodes the DATASHEET / MAME-correct behaviour, NOT
-    /// "whatever our implementation currently does". A failing test therefore means
-    /// the implementation is wrong (and must be fixed), never that the test is wrong.
-    ///
-    /// References:
-    ///   • Rockwell R6522 datasheet ($RETRO_EMULATORS\Apple\docs\Rockwell_6522_VIA_datasheet.pdf):
+    /// </summary>
+    /// <remarks>
+    /// Every assertion below encodes the DATASHEET behaviour. A failing test therefore means
+    /// the implementation is wrong (and must be fixed), never that the test is wrong. Source:
+    ///   - Rockwell R6522 datasheet:
     ///       - "Shift Register Control" table (ACR4 ACR3 ACR2):
     ///           000 Disabled
     ///           001 Shift in  under control of Timer 2
@@ -34,23 +32,15 @@ namespace RetroCore.Chips.MOS.Tests
     ///         TWO CB1 transitions (one high, one low). 8 bits ⇒ 16 CB1 transitions.
     ///       - Data shifts on CB2; the IFR "Shift Register" flag (bit 2) is set on the
     ///         completion of eight shifts and is cleared by reading OR writing SR.
-    ///   • MAME 6522via.cpp (mame/src/devices/machine/6522via.cpp):
-    ///       - shift_out():  m_out_cb2 = (m_sr>>7)&1; m_sr = (m_sr<<1)|m_out_cb2;
-    ///                       ⇒ MSB-FIRST, rotate-left (the shifted-out MSB wraps back
-    ///                       into bit 0, so after 8 shifts the SR holds its original
-    ///                       value again).
-    ///       - shift_in():   m_sr = (m_sr<<1)|(m_in_cb2&1);
-    ///                       ⇒ MSB-FIRST assembly: the FIRST sampled bit ends up in the
-    ///                       MSB of the final byte.
-    ///       - m_shift_counter counts ALL edges (16 for 8 bits): two transitions/bit.
-    ///       - write_cb1(): SO_EXT ⇒ shift_out() per CB1 edge; SI_EXT (and disabled)
-    ///                       ⇒ shift_in() per CB1 edge.
-    ///       - Reading/writing SR clears INT_SR and (re)starts the shift sequence.
+    ///       - "Shift Register Operation" and Figure 20: out, bit 7 goes to CB2 first and also
+    ///         comes back in at bit 0, so after 8 shifts the SR holds the written byte again; in, CB2
+    ///         enters at bit 0 and the others move up, so the FIRST bit ends in bit 7.
+    ///       - Reading or writing the SR clears its flag and starts the shifting anew.
     ///
     /// Register offsets (chip mapped at base 0x0000 ⇒ offset == address):
     ///   0=RB 1=RA 2=DDRB 3=DDRA 4=T1CL 5=T1CH 6=T1LL 7=T1LH
     ///   8=T2CL 9=T2CH A=SR B=ACR C=PCR D=IFR E=IER F=RA_ALT
-    /// </summary>
+    /// </remarks>
     [TestFixture]
     public class MOS6522ShiftRegisterValidationTests
     {
@@ -78,7 +68,9 @@ namespace RetroCore.Chips.MOS.Tests
 
         private const byte SR_FLAG = (byte)IrqFlags.ShiftRegister; // 0x04
 
-        /// <summary>Fresh VIA mapped at base 0x0000 and reset to power-on state.</summary>
+        /// <summary>
+        /// Fresh VIA mapped at base 0x0000 and reset to power-on state.
+        /// </summary>
         private static MOS6522VIA NewChip()
         {
             MOS6522VIA via = new MOS6522VIA("via-sr-validate");
@@ -88,7 +80,9 @@ namespace RetroCore.Chips.MOS.Tests
             return via;
         }
 
-        /// <summary>True if the SR IFR flag (bit 2) is currently set (side-effect-free peek).</summary>
+        /// <summary>
+        /// True if the SR IFR flag (bit 2) is currently set (side-effect-free peek).
+        /// </summary>
         private static bool SrFlagSet(MOS6522VIA via) => (via.PeekByte(IFR) & SR_FLAG) != 0;
 
         /// <summary>
@@ -208,7 +202,7 @@ namespace RetroCore.Chips.MOS.Tests
 
         // ─────────────────────────────────────────────────────────────────────
         // 3. SHIFT IN under EXTERNAL CB1 clock (SRC = 011)
-        //    Datasheet/MAME: data on CB2 sampled per bit clock; MSB assembled first;
+        //    Datasheet: data on CB2 sampled per bit clock; MSB assembled first;
         //    SR IFR set after eight shifts; reading SR returns the assembled byte.
         // ─────────────────────────────────────────────────────────────────────
 
@@ -509,11 +503,11 @@ namespace RetroCore.Chips.MOS.Tests
         }
 
         // ─────────────────────────────────────────────────────────────────────
-        // 10. Bit ordering: shift-out is MSB-first, rotate-left (MAME shift_out)
+        // 10. Bit ordering: shift-out is MSB-first, rotate-left (data sheet, Figure 20)
         // ─────────────────────────────────────────────────────────────────────
 
         /// <summary>
-        /// MAME shift_out() rotates the SR LEFT (the shifted-out MSB wraps into bit 0),
+        /// The SR rotates LEFT (the shifted-out MSB wraps into bit 0),
         /// so after exactly EIGHT shifts the SR holds its ORIGINAL value again. We drive
         /// a PHI2 shift-out to completion and confirm the SR reads back the loaded byte,
         /// proving the rotate-left (MSB-first) ordering rather than a destructive

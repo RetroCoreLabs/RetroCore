@@ -27,42 +27,27 @@ namespace RetroCore.Chips.Apple.ADB
     /// <see cref="AdbModemCable"/>, or this class, whose wires go straight to the VIA.
     /// </para>
     ///
-    /// <para><b>Pin mapping</b> (verbatim from the reference ADB-modem device model):</para>
-    /// <list type="bullet">
-    ///   <item>
-    ///     <description>
-    ///     PORTA read: RA0/RA1 = newaction (host PB4/PB5), RA3 = ADB line in.
-    ///     </description>
-    ///   </item>
-    ///   <item>
-    ///     <description>
-    ///     PORTA write: RA2 = ADB line out (inverted, open-drain).
-    ///     </description>
-    ///   </item>
-    ///   <item>
-    ///     <description>
-    ///     PORTB write: RB2 = CB1 (serial shift clock to VIA1), RB3 = CB2 (serial data,
-    ///     bidirectional), RB4 = IRQ to VIA1 PB3 (inverted — RB4 low asserts IRQ).
-    ///     </description>
-    ///   </item>
-    ///   <item>
-    ///     <description>
-    ///     PORTB read: RB3 = CB2 data in (host → modem).
-    ///     </description>
-    ///   </item>
-    /// </list>
+    /// <para><b>Pin mapping</b></para>
+    /// Verbatim from the reference ADB-modem device model:
+    ///  - PORTA read: RA0/RA1 = newaction (host PB4/PB5), RA3 = ADB line in.
+    ///  - PORTA write: RA2 = ADB line out (inverted, open-drain).
+    ///  - PORTB write: RB2 = CB1 (serial shift clock to VIA1), RB3 = CB2 (serial data,
+    ///    bidirectional), RB4 = IRQ to VIA1 PB3 (inverted — RB4 low asserts IRQ).
+    ///  - PORTB read: RB3 = CB2 data in (host → modem).
     ///
-    /// <para><b>The wires to the VIA.</b> The transceiver always gives the clock on CB1. CB2 is one wire
+    /// <para><b>The wires to the VIA</b></para>
+    /// <para>The transceiver always gives the clock on CB1. CB2 is one wire
     /// that both ends can pull low: the VIA in shift mode 7 when the Macintosh sends, RB3 when the
     /// transceiver sends. The program leaves RB3 high while it receives.</para>
     ///
-    /// <para><b>Bit-level ADB device traffic.</b> The firmware bit-bangs the ADB BUS itself on
+    /// <para><b>Bit-level ADB device traffic</b></para>
+    /// <para>The firmware bit-bangs the ADB BUS itself on
     /// RA2 (out) / RA3 (in) at the line-timing level. RA2 transitions are pushed into
     /// <see cref="ADBBus.LineChangeW"/> (the line-level receive state machine, a port of MAME
     /// <c>macadb.cpp</c>'s <c>adb_linechange_w</c>), which decodes the attention / sync / 8 command
     /// bits, and on a TALK to the keyboard (addr 2) / mouse (addr 3) drives the device's response
     /// back onto the line; that response is reflected onto RA3 via <c>ADBBus.OnDataLineChanged</c>.
-    /// The timebase is <b>1 ADB tick = 1 PIC instruction step</b> (the PIC core runs at ~the
+    /// The timebase is 1 ADB tick = 1 PIC instruction step (the PIC core runs at ~the
     /// 342S0440's clock, matching the 2 MHz timebase ADBBus's pulse-width thresholds were derived
     /// for). This is the LLE path that carries real keyboard/mouse traffic to/from the System.</para>
     /// </remarks>
@@ -160,17 +145,29 @@ namespace RetroCore.Chips.Apple.ADB
 
         // ── DIAG: host↔firmware bridge traffic counters (compare real-rate vs over-tick to find why
         //    the firmware idles instead of polling at the real PIC rate). Zero-cost increments. ──
-        /// <summary>DIAG: count of whole bytes the host sent to the firmware.</summary>
+        /// <summary>
+        /// DIAG: count of whole bytes the host sent to the firmware.
+        /// </summary>
         public long DbgHostBytes;
-        /// <summary>DIAG: the last whole command byte the host shifted to the firmware (the real command, MSB first).</summary>
+        /// <summary>
+        /// DIAG: the last whole command byte the host shifted to the firmware (the real command, MSB first).
+        /// </summary>
         public byte DbgLastHostCommand;
-        /// <summary>DIAG: count of whole bytes the firmware sent to the host.</summary>
+        /// <summary>
+        /// DIAG: count of whole bytes the firmware sent to the host.
+        /// </summary>
         public long DbgHostBytesOut;
-        /// <summary>DIAG: count of CB1 rising edges (the host/firmware serial shift clock).</summary>
+        /// <summary>
+        /// DIAG: count of CB1 rising edges (the host/firmware serial shift clock).
+        /// </summary>
         public long DbgCb1Rising;
-        /// <summary>DIAG: count of newaction (RA0/RA1) changes the host drove via VIA1 PB4/PB5.</summary>
+        /// <summary>
+        /// DIAG: count of newaction (RA0/RA1) changes the host drove via VIA1 PB4/PB5.
+        /// </summary>
         public long DbgNewActionChanges;
-        /// <summary>DIAG: last newaction value (0..3) the host drove.</summary>
+        /// <summary>
+        /// DIAG: last newaction value (0..3) the host drove.
+        /// </summary>
         public byte DbgLastNewAction;
 
         /// <summary>
@@ -252,7 +249,9 @@ namespace RetroCore.Chips.Apple.ADB
         /// Reflect the ADB bus line level onto the firmware's RA3 input. Called whenever the ADB bus
         /// drives the open-drain line (echo of our drive, or a device response bit).
         /// </summary>
-        /// <param name="lineHigh">True when the line is high (idle / released), false when pulled low.</param>
+        /// <param name="lineHigh">
+        /// True when the line is high (idle / released), false when pulled low.
+        /// </param>
         private void OnAdbLineFromBus(bool lineHigh)
         {
             _adbIn = lineHigh;

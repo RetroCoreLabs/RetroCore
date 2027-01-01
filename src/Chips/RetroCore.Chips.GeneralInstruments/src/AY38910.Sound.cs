@@ -229,6 +229,9 @@ namespace RetroCore.Chips.GeneralInstruments
         /// <summary>
         /// Takes over a register of the sound part after a write.
         /// </summary>
+        /// <param name="index">
+        /// The number of the register.
+        /// </param>
         private void SoundRegisterWritten(int index)
         {
             byte[] r = _registers;
