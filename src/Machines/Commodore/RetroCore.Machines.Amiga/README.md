@@ -235,6 +235,8 @@ first of the two boot floppies of amigaux.org in DF0 and the CD in its drive. Th
 then for the disk.
 At its first look it may not find the CD: press RETURN, and answer the question again. When it is done, take the floppy and the
 CD out and reset the machine.
+On the Amiga 3000 the CD drive is a unit on the SCSI bus (address 2) and the disk is unit 6. With Kickstart 2.04, `--fastram=16384` and
+a disk image of 900 MB the install ran through, and Unix started from that disk to the login.
 
 Not there: high density floppies (the drive reads 880 KB disks) and Zorro III cards. The burst and
 page modes of RAMSEY are not counted: each long from the fast memory takes the five clocks of its plain cycle. How long
