@@ -122,7 +122,7 @@ namespace RetroCore.Chips.Amd
         PartNumber = "Am9513",
         Year = 1980)]
     [ChipRegisterMap(typeof(Am9513BusRegister), RegisterWidthBytes = 2, ByteOrder = RegisterByteOrder.BigEndian)]
-    [ChipIndirectRegisterMap(typeof(Am9513Register), RegisterWidthBytes = 2)]
+    [ChipIndirectRegisterMap(typeof(Am9513Register), RegionName = "Internal registers", RegisterWidthBytes = 2)]
     public class Am9513STC : ChipBase, IMemoryDevice, IWakeableDevice, IIndirectRegisterFile
     {
         // ── Layout ────────────────────────────────────────────────────────

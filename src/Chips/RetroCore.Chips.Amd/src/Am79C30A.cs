@@ -56,7 +56,7 @@ namespace RetroCore.Chips.Amd
         Manufacturer = "AMD",
         PartNumber = "Am79C30A")]
     [ChipRegisterMap(typeof(Am79C30ABusRegister))]
-    [ChipIndirectRegisterMap(typeof(Am79C30ARegister))]
+    [ChipIndirectRegisterMap(typeof(Am79C30ARegister), RegionName = "Internal registers")]
     public sealed class Am79C30A : ChipBase, IMemoryDevice, IIndirectRegisterFile
     {
         /// <summary>
