@@ -329,6 +329,101 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
             Assert.That(((after.X[0] & mask).ToString("X"), (s1 & Looked).ToString("X")), Is.EqualTo((result.ToString("X"), status.ToString("X"))));
         }
 
+        /// <summary>
+        /// F1 AXI, a 32-bit number in memory to an integer power, from the module FLOAT-FUNC: the table for the ND-500/I and the ND-500/II. The program has another
+        /// table for the ND-5000, with other last bits in five of the cases.
+        /// </summary>
+        /// <param name="number">
+        /// The number.
+        /// </param>
+        /// <param name="power">
+        /// The power.
+        /// </param>
+        /// <param name="result">
+        /// The result in the table.
+        /// </param>
+        /// <param name="status">
+        /// The status in the table.
+        /// </param>
+        [TestCase(0x40400000u, 1, 0x40400000u, 0x0u)]
+        [TestCase(0x40900000u, 3, 0x413D0000u, 0x0u)]
+        [TestCase(0xC0900000u, 3, 0xC13D0000u, 0x80u)]
+        [TestCase(0x40900000u, -3, 0x3F418937u, 0x0u)]
+        [TestCase(0xC0900000u, -3, 0xBF418937u, 0x80u)]
+        [TestCase(0x40D80000u, 1, 0x40D80000u, 0x0u)]
+        [TestCase(0x40E00000u, 100, 0x7FFFFFFFu, 0x4000u)]
+        [TestCase(0x40000000u, 1, 0x40000000u, 0x0u)]
+        [TestCase(0x3F91EB85u, 100, 0x00000000u, 0x2020u)]
+        [TestCase(0x00000000u, -1, 0x7FFFFFFFu, 0x10000u)]
+        [TestCase(0x40400000u, 0, 0x40400000u, 0x0u)]
+        [TestCase(0x00000000u, 0, 0x40400000u, 0x0u)]
+        [TestCase(0x40400000u, 2147483647, 0x40400000u, 0x0u)]
+        [TestCase(0x40800000u, -1, 0x40000000u, 0x0u)]
+        [TestCase(0x40D80000u, 100, 0x7DBB0E22u, 0x0u)]
+        [TestCase(0x3F9C28F5u, 100, 0x026177EBu, 0x0u)]
+        [TestCase(0x3F9C28F5u, 100, 0x026177EBu, 0x0u)]
+        public void PowerSingle(uint number, int power, uint result, uint status)
+        {
+            OracleState seed = new OracleState { B = Local };
+            byte[] code = [0xFC, 0xC0, 0x42, 0xCF, (byte)(power >> 24), (byte)(power >> 16), (byte)(power >> 8), (byte)power];
+            OracleState after = Run(code, seed, [new OracleRunner.MemCell(Local + 8, 4, number)], out uint s1);
+            Assert.That((after.A[0].ToString("X8"), (s1 & Looked).ToString("X")), Is.EqualTo((result.ToString("X8"), status.ToString("X"))));
+        }
+
+        /// <summary>
+        /// BY1, H1 and W1 IXI, an integer in memory to an integer power in memory, from the module FLOAT-FUNC: the tables for the ND-500/I. The program has another last
+        /// line for the ND-500/II and the ND-5000: a result that is too large is 0 with Z there, and the largest number here.
+        /// </summary>
+        /// <param name="second">
+        /// The second byte of the instruction code.
+        /// </param>
+        /// <param name="size">
+        /// The number of bytes of the operands.
+        /// </param>
+        /// <param name="number">
+        /// The number.
+        /// </param>
+        /// <param name="power">
+        /// The power.
+        /// </param>
+        /// <param name="result">
+        /// The result in the table.
+        /// </param>
+        /// <param name="status">
+        /// The status in the table.
+        /// </param>
+        [TestCase((byte)0xC8, 1, 0x02u, 0x02u, 0x04u, 0x0u)]
+        [TestCase((byte)0xC8, 1, 0xFEu, 0x03u, 0xF8u, 0x80u)]
+        [TestCase((byte)0xC8, 1, 0x02u, 0xFEu, 0x00u, 0x20u)]
+        [TestCase((byte)0xC8, 1, 0x01u, 0xFEu, 0x01u, 0x0u)]
+        [TestCase((byte)0xC8, 1, 0x01u, 0x00u, 0x01u, 0x0u)]
+        [TestCase((byte)0xC8, 1, 0x00u, 0x01u, 0x00u, 0x20u)]
+        [TestCase((byte)0xC8, 1, 0x00u, 0xFEu, 0x00u, 0x10020u)]
+        [TestCase((byte)0xC8, 1, 0x02u, 0x08u, 0x7Fu, 0x200u)]
+        [TestCase((byte)0xCC, 2, 0x0002u, 0x0002u, 0x0004u, 0x0u)]
+        [TestCase((byte)0xCC, 2, 0xFFFEu, 0x0003u, 0xFFF8u, 0x80u)]
+        [TestCase((byte)0xCC, 2, 0x0002u, 0xFFFEu, 0x0000u, 0x20u)]
+        [TestCase((byte)0xCC, 2, 0x0001u, 0xFFFEu, 0x0001u, 0x0u)]
+        [TestCase((byte)0xCC, 2, 0x0001u, 0x0000u, 0x0001u, 0x0u)]
+        [TestCase((byte)0xCC, 2, 0x0000u, 0x0001u, 0x0000u, 0x20u)]
+        [TestCase((byte)0xCC, 2, 0x0000u, 0xFFFEu, 0x0000u, 0x10020u)]
+        [TestCase((byte)0xCC, 2, 0x0002u, 0x0010u, 0x7FFFu, 0x200u)]
+        [TestCase((byte)0xD0, 4, 0x00000002u, 0x00000002u, 0x00000004u, 0x0u)]
+        [TestCase((byte)0xD0, 4, 0xFFFFFFFEu, 0x00000003u, 0xFFFFFFF8u, 0x80u)]
+        [TestCase((byte)0xD0, 4, 0x00000002u, 0xFFFFFFFEu, 0x00000000u, 0x20u)]
+        [TestCase((byte)0xD0, 4, 0x00000001u, 0xFFFFFFFEu, 0x00000001u, 0x0u)]
+        [TestCase((byte)0xD0, 4, 0x00000001u, 0x00000000u, 0x00000001u, 0x0u)]
+        [TestCase((byte)0xD0, 4, 0x00000000u, 0x00000001u, 0x00000000u, 0x20u)]
+        [TestCase((byte)0xD0, 4, 0x00000000u, 0xFFFFFFFEu, 0x00000000u, 0x10020u)]
+        [TestCase((byte)0xD0, 4, 0x00000002u, 0x00000020u, 0x7FFFFFFFu, 0x200u)]
+        public void IntegerPower(byte second, int size, uint number, uint power, uint result, uint status)
+        {
+            OracleState seed = new OracleState { B = Local };
+            OracleState after = Run([0xFC, second, 0x42, 0x44], seed, [new OracleRunner.MemCell(Local + 8, (byte)size, number), new OracleRunner.MemCell(Local + 16, (byte)size, power)], out uint s1);
+            uint mask = size == 4 ? 0xFFFFFFFFu : (1u << (8 * size)) - 1;
+            Assert.That(((after.X[0] & mask).ToString("X"), (s1 & Looked).ToString("X")), Is.EqualTo((result.ToString("X"), status.ToString("X"))));
+        }
+
         private static OracleState Run(byte[] code, OracleState seed, OracleRunner.MemCell[] operand, out uint status)
         {
             uint s1 = 0;
