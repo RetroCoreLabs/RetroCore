@@ -51,7 +51,7 @@ namespace RetroCore.CPU.ND500
             uint mask = (uint)ReadOperandValue(fi.Operands[0], DataType.W, 4);
             uint address = (uint)ReadOperandValue(fi.Operands[1], DataType.W, 4);
 
-            LoadRegisterBlock(mask, address);
+            LoadRegisterBlock(regs.ST.PIA ? mask : mask & OrdinaryModeMask, address, false);
         }
     }
 }

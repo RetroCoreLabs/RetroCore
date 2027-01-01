@@ -75,6 +75,8 @@ namespace RetroCore.CPU.ND500.Servicer
             public uint[] PendingCallReturn = new uint[8];
             public uint[] PendingCallArgCount = new uint[8];
             public uint[] PendingCallAnchor = new uint[8];
+            public uint[] PendingCallDomain = new uint[8];
+            public uint[] PendingCallOldL = new uint[8];
             public uint[][] PendingCallArgs = new uint[8][];
             public uint[][] TrapEnables = new uint[8][];
 
@@ -87,6 +89,8 @@ namespace RetroCore.CPU.ND500.Servicer
                 System.Array.Resize(ref PendingCallReturn, size);
                 System.Array.Resize(ref PendingCallArgCount, size);
                 System.Array.Resize(ref PendingCallAnchor, size);
+                System.Array.Resize(ref PendingCallDomain, size);
+                System.Array.Resize(ref PendingCallOldL, size);
                 System.Array.Resize(ref PendingCallArgs, size);
                 System.Array.Resize(ref TrapEnables, size);
             }
@@ -208,6 +212,8 @@ namespace RetroCore.CPU.ND500.Servicer
                 _pendingCallArgCountByProcess[s] = argc;
                 _pendingCallAnchorByProcess[s] = cpu.PendingCallAnchor;
                 _pendingCallReturnByProcess[s] = cpu.PendingCallReturnAddress;
+                travel.PendingCallDomain[s] = cpu.PendingCallDomain;
+                travel.PendingCallOldL[s] = cpu.PendingCallOldL;
                 uint[] live = cpu.PendingCallArgAddresses;
                 int n = live == null ? 0 : (argc < (uint)live.Length ? (int)argc : live.Length);
                 uint[] kept = _pendingCallArgsByProcess[s];
@@ -229,6 +235,8 @@ namespace RetroCore.CPU.ND500.Servicer
                 cpu.PendingCallReturnAddress = _pendingCallReturnByProcess[d];
                 cpu.PendingCallArgCount = argc;
                 cpu.PendingCallAnchor = _pendingCallAnchorByProcess[d];
+                cpu.PendingCallDomain = travel.PendingCallDomain[d];
+                cpu.PendingCallOldL = travel.PendingCallOldL[d];
             }
         }
 

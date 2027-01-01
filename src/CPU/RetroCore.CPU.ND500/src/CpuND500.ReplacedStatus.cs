@@ -159,6 +159,14 @@ namespace RetroCore.CPU.ND500
             }
         }
 
+        /// <summary>
+        /// The instruction has saved its status: a trap from here on does not bring the old bits back.
+        /// </summary>
+        internal void KeepReplacedStatus()
+        {
+            _replacedStatus = 0;
+        }
+
         // An instruction that is broken off, by a page fault for one, has not replaced anything: the handler sees the old bits.
         private void RestoreReplacedStatus()
         {

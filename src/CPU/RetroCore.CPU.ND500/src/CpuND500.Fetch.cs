@@ -188,6 +188,7 @@ namespace RetroCore.CPU.ND500
                 {
                     // Default metadata for argument operands (address operands)
                     OperandMetadata argMetadata = new OperandMetadata(OperandRole.Source, OperandAccess.Read, OperandDataTypeConstraint.WordOnly);
+                    OperandMetadata coefficientMetadata = new OperandMetadata(OperandRole.Source, OperandAccess.Read, OperandDataTypeConstraint.SameAsInstruction);
 
                     for (uint i = 0; i < extraCount; i++)
                     {
@@ -195,8 +196,11 @@ namespace RetroCore.CPU.ND500
                         if (opIndex >= FetchedInstruction.MaxVariableOperands)
                             break;
 
-                        // Decode argument operand - all argument addresses use general addressing (W size)
-                        fi.Operands[opIndex] = DecodeOperand(4, AddressingModes.ALL, argMetadata, DataType.W);
+                        // Decode argument operand - all argument addresses use general addressing (W size),
+                        // and the coefficients of POLY have the type of the instruction
+                        fi.Operands[opIndex] = fi.Instruction.FunctionName == "Poly"
+                            ? DecodeOperand(fi.DataWidth, AddressingModes.ALL, coefficientMetadata, fi.DataType)
+                            : DecodeOperand(4, AddressingModes.ALL, argMetadata, DataType.W);
                     }
 
                     // Update operand count to include variable arguments
@@ -205,16 +209,20 @@ namespace RetroCore.CPU.ND500
             }
 
             // STEP 6: Compute effective address for memory operands (requires CPU state)
+            // An operand is finished before the next one: its descriptor may count an index register that the next one uses. After a trap no
+            // further operand is looked at.
+            ClearDescriptorCounts();
             for (int i = 0; i < fi.OperandCount; i++)
             {
-                ref var op = ref fi.Operands[i];
-                if (op != null && op.NeedsMemoryRead)
+                if (_insideStep && InstructionAborted)
                 {
-                    op.EffectiveAddress = ComputeEffectiveAddress(op);
+                    break;
                 }
-                else if (op != null)
+
+                ref var op = ref fi.Operands[i];
+                if (op != null)
                 {
-                    op.EffectiveAddress = 0;
+                    op.EffectiveAddress = AddressOperand(op, fi.Instruction != null ? fi.Instruction.UseOf(i) : OperandUse.Data);
                 }
             }
 
@@ -279,6 +287,27 @@ namespace RetroCore.CPU.ND500
         internal uint ComputeEffectiveAddress(DecodedOperand operand)
         {
             if (!operand.NeedsMemoryRead) return 0;
+
+            // The decoder has done it, and a second look at the descriptor would count its index register again.
+            if ((operand.Prefix & OperandPrefix.DESC) != 0) return operand.EffectiveAddress;
+
+            return ComputeAddress(operand, operand.ActualDataType);
+        }
+
+        /// <summary>
+        /// The address that the address code gives, before a DESC prefix is looked at.
+        /// </summary>
+        /// <param name="operand">
+        /// The operand.
+        /// </param>
+        /// <param name="dataType">
+        /// The type of the elements that a post-index counts.
+        /// </param>
+        /// <returns>
+        /// The address, or 0 after a trap.
+        /// </returns>
+        private uint ComputeAddress(DecodedOperand operand, DataType dataType)
+        {
 
             uint address = 0;
             int displacement = operand.Displacement;
@@ -369,101 +398,112 @@ namespace RetroCore.CPU.ND500
             {
                 uint idx = operand.RegisterNumber switch { 1 => regs.I1, 2 => regs.I2, 3 => regs.I3, 4 => regs.I4, _ => 0u };
 
-                // BIT addressing special case: index is bit offset, not byte offset
-                // Per ND-500 Reference Manual page 133-134:
-                // "Post indexing always counts the data elements from the left"
-                // bn = 7 - REM(index/8) = 7 - (index % 8)
-                // - Byte address = base + (bit_index / 8)
-                // - Bit position = 7 - (bit_index % 8), counting from MSB
-                if (operand.ActualDataType == DataType.BI)
+                address = AddPostIndex(operand, address, idx, dataType, out bool tooLarge);
+                if (tooLarge)
                 {
-                    operand.BitPosition = (byte)(7 - (idx & 0x07));  // bit position, counted from left
-                    // THE INDEX IS SIGNED, so the divide-by-8 must be an ARITHMETIC shift.
-                    //
-                    // `idx` is a uint, so `idx >> 3` is a LOGICAL shift and a small negative bit
-                    // index turns into a huge positive byte offset: -8 (0xFFFFFFF8) >> 3 gives
-                    // 0x1FFFFFFF instead of -1. Adding 0x1FFFFFFF to the base carries straight
-                    // out of the segment, because 0x20000000 is exactly four segments' worth on
-                    // the ND500 (segment = address >> 27).
-                    //
-                    // MEASURED 2026-08-28 on CONVERT-DOM-A03: `bi test $0x800A0C0+` at
-                    // P=0x080069ED faulted on 0x2800A0BF - the instruction names SEGMENT 1 and
-                    // the reference landed in SEGMENT 5, giving "PROTECT VIOLATION / DATA segment
-                    // READ access". Segment 5 was mapped correctly (cap 0xA001 psn=1 WRITE
-                    // SHARED); we simply had no business being there. Signed, the same operand
-                    // resolves to 0x0800A0BF - one byte back, inside the program's own data.
-                    //
-                    // Note every OTHER data type below already casts to int BEFORE scaling
-                    // (`scale * (int)idx`), so the BIT path was the only one getting this wrong.
-                    //
-                    // CONFIRMED AGAINST THE HARDWARE, not just against the failing program.
-                    // ND-05.020.01 EN ND-5000 Hardware Description, ch.9 section 9.11 "Scaling of
-                    // X-register": "When p = 1/8, the three MSBs shall be loaded with BIT 31 of
-                    // the selected X-register." That is sign extension wired in, and section 9.12
-                    // adds that the scaling-error check exists only for p > 1, so a 1/8 scale
-                    // never traps on a large result.
-                    //
-                    // The ND500 store agrees via the companion signal. CONT-STORE-10611 word
-                    // 004527B computes the bit position and the address in ONE microword:
-                    //     ALU,ANDCB A,XD,SARG B,X#0 D,BMR ... AA+AB AB,1/8IX     (short arg 7)
-                    // `BMR := 7 AND NOT(X#0)` is identically `7 - (x MOD 8)`, which is exactly
-                    // the rule the hardware description gives for its BABM signal beside the
-                    // sign-extended 1/8 scaler. The two halves only stay coherent for a negative
-                    // index if the address half floors.
-                    // ND-05.017.01 states it outright: "The contents of the post-index register
-                    // could be positive or negative."
-                    // CAVEAT, kept deliberately: the wire-level quote is from the ND-5000 manual;
-                    // the ND500 listing corroborates through the paired formula rather than
-                    // stating the shift itself. The scaling is selected by the AB field and no
-                    // microword performs the divide explicitly, so the listing alone cannot
-                    // settle the sign.
-                    // BitPosition needs no change: `7 - (idx & 7)` picks the same low bits either
-                    // way, so only the byte offset was affected.
-                    address = (uint)((int)address + (((int)idx) >> 3));  // base + (bit_index / 8), SIGNED
-                }
-                else
-                {
-                    // Standard scaling for other data types
-                    int scale = operand.ActualDataType switch
+                    if (_insideStep)
                     {
-                        DataType.BY => 1,   // Byte
-                        DataType.H => 2,    // Halfword
-                        DataType.W => 4,    // Word
-                        DataType.F => 4,    // Float (same as word)
-                        DataType.D => 8,    // Double
-                        _ => 1              // Default to byte scale
-                    };
+                        RaiseTrap(TrapCondition.XSE, _currentInstructionAddress, 0, $"index scaling error: I{operand.RegisterNumber}=0x{idx:X8}");
+                    }
 
-                    address = (uint)((int)address + scale * (int)idx);
+                    return 0;
                 }
-            }
-
-
-            // Descriptor (DESC) prefix: Array bounds checking with descriptor
-            if ((operand.Prefix & OperandPrefix.DESC) != 0)
-            {
-                // Determine element size from operand data type
-                byte elementSize = operand.ActualDataType switch
-                {
-                    DataType.BY => 1,   // Byte
-                    DataType.H => 2,    // Halfword
-                    DataType.W => 4,    // Word
-                    DataType.D => 8,    // Double
-                    DataType.F => 4,    // Float
-                    _ => 1              // Default
-                };
-
-                address = ProcessDESCPrefix(address, operand.DescRegister, elementSize);
-                if (address == 0) return 0;  // Trap occurred
-            }
-
-            // Alternative (ALT) prefix: CAD domain data access
-            if ((operand.Prefix & OperandPrefix.ALT) != 0)
-            {
-                address = ProcessALTPrefix(address);
             }
 
             return address;
+        }
+
+        /// <summary>
+        /// Adds an index register to an address, in elements of the data type (8.2.2). For a bit it also gives the bit number in the byte.
+        /// </summary>
+        /// <param name="operand">
+        /// The operand, which gets the bit number.
+        /// </param>
+        /// <param name="address">
+        /// The address of element 0.
+        /// </param>
+        /// <param name="idx">
+        /// The index register.
+        /// </param>
+        /// <param name="dataType">
+        /// The type of the elements.
+        /// </param>
+        /// <param name="tooLarge">
+        /// True when the index in bytes does not go into 32 bits with its sign: index scaling error, trap 32 (6.5.3.2). It never comes for bits and bytes.
+        /// </param>
+        /// <returns>
+        /// The address of the element.
+        /// </returns>
+        private static uint AddPostIndex(DecodedOperand operand, uint address, uint idx, DataType dataType, out bool tooLarge)
+        {
+            tooLarge = false;
+            // BIT addressing special case: index is bit offset, not byte offset
+            // Per ND-500 Reference Manual page 133-134:
+            // "Post indexing always counts the data elements from the left"
+            // bn = 7 - REM(index/8) = 7 - (index % 8)
+            // - Byte address = base + (bit_index / 8)
+            // - Bit position = 7 - (bit_index % 8), counting from MSB
+            if (dataType == DataType.BI)
+            {
+                operand.BitPosition = (byte)(7 - (idx & 0x07));  // bit position, counted from left
+                // THE INDEX IS SIGNED, so the divide-by-8 must be an ARITHMETIC shift.
+                //
+                // `idx` is a uint, so `idx >> 3` is a LOGICAL shift and a small negative bit
+                // index turns into a huge positive byte offset: -8 (0xFFFFFFF8) >> 3 gives
+                // 0x1FFFFFFF instead of -1. Adding 0x1FFFFFFF to the base carries straight
+                // out of the segment, because 0x20000000 is exactly four segments' worth on
+                // the ND500 (segment = address >> 27).
+                //
+                // MEASURED 2026-08-28 on CONVERT-DOM-A03: `bi test $0x800A0C0+` at
+                // P=0x080069ED faulted on 0x2800A0BF - the instruction names SEGMENT 1 and
+                // the reference landed in SEGMENT 5, giving "PROTECT VIOLATION / DATA segment
+                // READ access". Segment 5 was mapped correctly (cap 0xA001 psn=1 WRITE
+                // SHARED); we simply had no business being there. Signed, the same operand
+                // resolves to 0x0800A0BF - one byte back, inside the program's own data.
+                //
+                // Note every OTHER data type below already casts to int BEFORE scaling
+                // (`scale * (int)idx`), so the BIT path was the only one getting this wrong.
+                //
+                // CONFIRMED AGAINST THE HARDWARE, not just against the failing program.
+                // ND-05.020.01 EN ND-5000 Hardware Description, ch.9 section 9.11 "Scaling of
+                // X-register": "When p = 1/8, the three MSBs shall be loaded with BIT 31 of
+                // the selected X-register." That is sign extension wired in, and section 9.12
+                // adds that the scaling-error check exists only for p > 1, so a 1/8 scale
+                // never traps on a large result.
+                //
+                // The ND500 store agrees via the companion signal. CONT-STORE-10611 word
+                // 004527B computes the bit position and the address in ONE microword:
+                //     ALU,ANDCB A,XD,SARG B,X#0 D,BMR ... AA+AB AB,1/8IX     (short arg 7)
+                // `BMR := 7 AND NOT(X#0)` is identically `7 - (x MOD 8)`, which is exactly
+                // the rule the hardware description gives for its BABM signal beside the
+                // sign-extended 1/8 scaler. The two halves only stay coherent for a negative
+                // index if the address half floors.
+                // ND-05.017.01 states it outright: "The contents of the post-index register
+                // could be positive or negative."
+                // CAVEAT, kept deliberately: the wire-level quote is from the ND-5000 manual;
+                // the ND500 listing corroborates through the paired formula rather than
+                // stating the shift itself. The scaling is selected by the AB field and no
+                // microword performs the divide explicitly, so the listing alone cannot
+                // settle the sign.
+                // BitPosition needs no change: `7 - (idx & 7)` picks the same low bits either
+                // way, so only the byte offset was affected.
+                return (uint)((int)address + (((int)idx) >> 3));  // base + (bit_index / 8), SIGNED
+            }
+
+            // Standard scaling for other data types
+            int scale = dataType switch
+            {
+                DataType.BY => 1,   // Byte
+                DataType.H => 2,    // Halfword
+                DataType.W => 4,    // Word
+                DataType.F => 4,    // Float (same as word)
+                DataType.D => 8,    // Double, and an array of descriptors
+                _ => 1              // Default to byte scale
+            };
+
+            long offset = (long)scale * (int)idx;
+            tooLarge = offset != (int)offset;
+            return address + (uint)offset;
         }
 
         /// <summary>
@@ -473,11 +513,14 @@ namespace RetroCore.CPU.ND500
         /// </summary>
         private uint ReadUInt32BE(uint address)
         {
-            // Read 4 bytes from DATA segment using DATA MMU translation
+            // Read 4 bytes from DATA segment using DATA MMU translation. One request of the instruction.
+            NoteDataAddress(address, false);
+            bool checks = SuspendDataChecks();
             uint v = (uint)((ReadVirtualMemory(address) << 24) |
                         (ReadVirtualMemory(address + 1) << 16) |
                         (ReadVirtualMemory(address + 2) << 8) |
                         ReadVirtualMemory(address + 3));
+            ResumeDataChecks(checks);
             return v;
         }
 
@@ -655,10 +698,15 @@ namespace RetroCore.CPU.ND500
             operand.ActualDataType = GetOperandDataType(metadata.DataTypeConstraint, instructionDataType);
 
             // STEP 1: Check for prefixes (ALT and/or DESC)
+            // Legal are ALT, DESC and ALT(DESC()) (8.2.1). Anything after that is an operand specifier that traps, and nothing more is read as a prefix.
             bool checkingPrefixes = true;
-            while (checkingPrefixes)
+            while (checkingPrefixes && !operand.HasIllegalPrefix)
             {
                 byte prefixByte = PeekByteAtOffset();
+                if ((prefixByte == 0xC8 && operand.Prefix != 0) || (prefixByte >= 0xF0 && prefixByte <= 0xF3 && (operand.Prefix & OperandPrefix.DESC) != 0))
+                {
+                    operand.HasIllegalPrefix = true;
+                }
 
                 if (prefixByte == 0xC8)
                 {
@@ -684,6 +732,19 @@ namespace RetroCore.CPU.ND500
 
             // STEP 3: Classify addressing mode from address code
             operand.Mode = ClassifyAddressingMode(addressCode);
+
+            // "All address codes except constant and register" may have a prefix (8.14, 8.15).
+            if (operand.Prefix != 0
+                && (operand.Mode == AddressingMode.REGISTER || operand.Mode == AddressingMode.CONSTANT || operand.Mode == AddressingMode.CONSTANT_SHORT))
+            {
+                operand.HasIllegalPrefix = true;
+            }
+
+            // 0C0H, 300B, is the one address code that is "not used" (the table of address codes), and an illegal operand specifier too.
+            if (operand.Mode == AddressingMode.UNKNOWN)
+            {
+                operand.HasIllegalPrefix = true;
+            }
 
             // STEP 3.5: Validate addressing mode against allowed modes
             if (!ValidateOperandMode(operand.Mode, allowedModes))

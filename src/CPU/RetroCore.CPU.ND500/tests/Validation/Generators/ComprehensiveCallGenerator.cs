@@ -198,10 +198,9 @@ namespace RetroCore.CPU.ND500.Tests.Validation.Generators
         ///
         /// The return address is computed from the ACTUAL assembled length (not hardcoded), so the
         /// vector stays correct whatever encoding the assembler chooses for the target constant.
-        /// Asserts PC=target and L=return-address (past the arg) ONLY - deliberately NOT B - so the
-        /// framework's per-category negative test targets L (the plain zero-arg Callg_* cases assert
-        /// only PC, which is excluded from negatives; this is the one Callg case that can seed a
-        /// register negative, and it will be the L guard). [CALLG arg-passing vector 2026-08-10]
+        /// The case runs the ENTS too. What L holds between a call and its entry point is not the business of a program: the microprogram of the
+        /// ND-500 has the address of the argument list there. After the ENTS the return address is in L and in B.RETA, and the address of the
+        /// argument in the new data field (13.11).
         /// </summary>
         private ComprehensiveTestScenario CreateCallgOneArgScenario(InstructionSpec variant, uint targetAddress)
         {
@@ -236,12 +235,24 @@ namespace RetroCore.CPU.ND500.Tests.Validation.Generators
             scenario.InitialRegisters["b"] = STACK_BASE;                 // b.16 resolves to B+16 inside the frame
             scenario.InitialRegisters["tos"] = STACK_BASE + 0x10000;
 
-            // Valid entry-point opcode at target so the CALLG entry validation passes (ENTS 0xB8).
+            // ENTS 64:B at the target, and B.SP of the caller.
+            const uint newB = STACK_BASE + 0x100;
+            const uint stackDemand = 0x40;
+            scenario.MaxInstructions = 2;
             scenario.InitialMemory[targetAddress] = 0xB8;
+            scenario.InitialMemory[targetAddress + 1] = 0xCD;
+            scenario.InitialMemory[targetAddress + 2] = (byte)stackDemand;
+            SetWord(scenario.InitialMemory, STACK_BASE + 8, newB);
 
-            // The guard: PC jumps to target, L holds the return address PAST the argument.
-            scenario.ExpectedRegisters["pc"] = targetAddress;
+            // The guard: L holds the return address PAST the argument.
+            scenario.ExpectedRegisters["pc"] = targetAddress + 3;
             scenario.ExpectedRegisters["l"] = returnAddress;
+            scenario.ExpectedRegisters["b"] = newB;
+            SetWord(scenario.ExpectedMemory, newB, STACK_BASE);                     // B.PREVB
+            SetWord(scenario.ExpectedMemory, newB + 4, returnAddress);              // B.RETA
+            SetWord(scenario.ExpectedMemory, newB + 8, newB + stackDemand);         // B.SP
+            SetWord(scenario.ExpectedMemory, newB + 16, 1);                         // B.N
+            SetWord(scenario.ExpectedMemory, newB + 20, STACK_BASE + 16);           // the address of the argument
 
             scenario.Tags.Add("call");
             scenario.Tags.Add("global");
@@ -251,6 +262,14 @@ namespace RetroCore.CPU.ND500.Tests.Validation.Generators
 
             scenario.GenerateId();
             return scenario;
+        }
+
+        private static void SetWord(Dictionary<uint, uint> memory, uint address, uint value)
+        {
+            for (int i = 0; i < 4; i++)
+            {
+                memory[address + (uint)i] = (value >> (24 - 8 * i)) & 0xFF;
+            }
         }
 
         /// <summary>
@@ -1110,7 +1129,7 @@ namespace RetroCore.CPU.ND500.Tests.Validation.Generators
             int opcode = Convert.ToInt32(opcodeStr, 16);
             int targetReg = (opcode & 0x03) + 1;  // Extract register 1-4
             string regName = $"W{targetReg}";
-            string assembly = $"{regName} chain ${targetAddress},$0,$0";
+            string assembly = $"{regName} chain @0x{targetAddress:X},$0,$0";
 
             var scenario = new ComprehensiveTestScenario
             {

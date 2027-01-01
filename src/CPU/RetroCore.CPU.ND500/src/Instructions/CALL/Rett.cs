@@ -219,7 +219,15 @@ namespace RetroCore.CPU.ND500
             regs.E4 = savedE4;
 
             // Status registers (with trap bit cleared)
-            regs.ST.ST1 = savedST1;
+            // A SOLO region that was open is open again, and its time starts again.
+            const uint PsdBit = 1u << 4;
+            if ((savedST1 & PsdBit) != 0 && !regs.ST.PSD)
+            {
+                cpu.ProcessSwitchTimeoutCounter = 0;
+            }
+
+            // A programmed trap that was given to the process while it was in the handler stays on (ND-5000 014432B to 014467B).
+            regs.ST.ST1 = savedST1 | (regs.ST.ST1 & (uint)CpuND500.TrapCondition.PRT);
             regs.ST.ST2 = savedST2;
 
             // Process segment
@@ -243,6 +251,11 @@ namespace RetroCore.CPU.ND500
             regs.MTE2 = savedMTE2;
             regs.TEMM1 = savedTEMM1;
             regs.TEMM2 = savedTEMM2;
+
+            // BPT, DR, STO and STU that are enabled do not trap again: the instruction that finds them sets them (ND-500 012001B to 012024B,
+            // constant 3204000000B). The trace conditions do not come for this instruction either.
+            regs.ST.ST1 &= ~((regs.OTE1 | regs.MTE1) & 0x1A100000u);
+            cpu.SkipTraceOnce();
 
             // Step 5: Restore B register (last, since we were using it to access trap frame).
             //

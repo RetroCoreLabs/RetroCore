@@ -63,6 +63,7 @@ namespace RetroCore.CPU.ND500
 
             // Restore previous stack frame
             regs.P = returnAddress;     // Jump to return address (B.RETA -> P)
+            cpu.NoteJump();
             regs.L = returnAddress;     // Set L to return address (B.RETA -> L)
             regs.B = previousBase;      // Restore previous B register (B.PREVB -> B)
         }

@@ -612,6 +612,7 @@ namespace RetroCore.CPU.ND500
         /// </summary>
         private void SwitchToTrapHandlerDomain(ulong trapBit)
         {
+            _handlingDomainChanged = false;
             if (!regs.DitConfigured)
                 return;
 
@@ -628,6 +629,10 @@ namespace RetroCore.CPU.ND500
             WriteMemory8(entryAddr + DIT_TRAP_ALT_OFFSET, (byte)regs.CAD);
             WriteMemory32(entryAddr + DIT_TRAP_ST1_OFFSET, regs.ST1);
             WriteMemory32(entryAddr + DIT_TRAP_ST2_OFFSET, regs.ST2);
+
+            _handlingDomainChanged = true;
+            _domainBeforeTrap = regs.CED;
+            _alternativeDomainBeforeTrap = regs.CAD;
 
             // CAD <- trapping domain, CED <- handling mother domain
             regs.CAD = current;
@@ -1050,6 +1055,7 @@ namespace RetroCore.CPU.ND500
 
             if (savedP != 0)
                 regs.P = savedP;
+                NoteJump();
 
             // STEP 6: Clear K flag (exiting from subroutine)
             regs.ST.K = false;

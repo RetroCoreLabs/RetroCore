@@ -64,8 +64,8 @@ namespace RetroCore.CPU.ND500
             uint substrDescAddress = GetDescriptorAddress(fi.Operands[0]);
             uint stringDescAddress = GetDescriptorAddress(fi.Operands[1]);
 
-            var substrDesc = StringDescriptor.LoadFromMemory(cpu, substrDescAddress);
-            var stringDesc = StringDescriptor.LoadFromMemory(cpu, stringDescAddress);
+            var substrDesc = LoadStringDescriptor(substrDescAddress, fi.Operands[0]);
+            var stringDesc = LoadStringDescriptor(stringDescAddress, fi.Operands[1]);
 
             // subptr = I1 (kept). The substring runs from I1 to the end of its descriptor.
             uint subStart = regs.I1;

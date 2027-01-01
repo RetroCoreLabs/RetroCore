@@ -225,7 +225,7 @@ namespace RetroCore.CPU.ND500
             Bus.WriteMemory16(physicalAddress, value);
         }
 
-        private uint ReadPhysical32(uint physicalAddress)
+        internal uint ReadPhysical32(uint physicalAddress)
         {
             if (RouteToMpm(physicalAddress, out uint off))
             {
@@ -239,7 +239,7 @@ namespace RetroCore.CPU.ND500
             return bv;
         }
 
-        private void WritePhysical32(uint physicalAddress, uint value)
+        internal void WritePhysical32(uint physicalAddress, uint value)
         {
             NoteNd500PhysWrite(physicalAddress, value, 4);
             MonTraceNoteMem(true, physicalAddress, value, 4);
@@ -361,6 +361,7 @@ namespace RetroCore.CPU.ND500
         public uint ReadVirtualMemory(uint virtualAddress)
         {
             if (Bus == null) return 0;
+            NoteDataAddress(virtualAddress, false);
             WatchRead(virtualAddress, 1);
 
             MemoryAccessType ma = MemoryAccessType.Read;
@@ -584,6 +585,7 @@ namespace RetroCore.CPU.ND500
         public bool WriteVirtualMemory(uint virtualAddress, byte data)
         {
             if (Bus == null) return false;
+            NoteDataAddress(virtualAddress, true);
             WatchWrite(virtualAddress, 1, data);
 
             MemoryAccessType ma = MemoryAccessType.Write;
@@ -636,6 +638,7 @@ namespace RetroCore.CPU.ND500
         {
             oldValue = 0;
             if (Bus == null) return false;
+            NoteDataAddress(virtualAddress, true);
             WatchWrite(virtualAddress, 1, 0xFF);
 
             MemoryAccessType ma = MemoryAccessType.Write;
@@ -782,10 +785,12 @@ namespace RetroCore.CPU.ND500
         {
             WatchRead(virtualAddress, 2);
             if (Bus == null) return 0;
+            NoteDataAddress(virtualAddress, false);
 
             // Page-straddling access: translate each byte on its own. See CrossesPageBoundary.
             if (CrossesPageBoundary(virtualAddress, 2))
             {
+                bool checks = SuspendDataChecks();
                 uint hi = ReadVirtualMemory(virtualAddress);
                 // STOP AT THE FIRST FAULT. The first byte's translation may have page-faulted and
                 // DISPATCHED a handler (which cleared the live trap state and installed the handler
@@ -794,6 +799,7 @@ namespace RetroCore.CPU.ND500
                 // nd_split_faulted (instruction_helpers.c). See CpuND500.Trap.cs InstructionAborted.
                 if (InstructionAborted) return (ushort)((hi & 0xFF) << 8);
                 uint lo = ReadVirtualMemory(virtualAddress + 1);
+                ResumeDataChecks(checks);
                 return (ushort)(((hi & 0xFF) << 8) | (lo & 0xFF));
             }
 
@@ -848,11 +854,13 @@ namespace RetroCore.CPU.ND500
             // asking WHETHER the cell is touched and by which instruction, not
             // counting accesses.
             WatchRead(virtualAddress, 4);
+            NoteDataAddress(virtualAddress, false);
 
             // Page-straddling access: translate each byte on its own. See CrossesPageBoundary.
             if (CrossesPageBoundary(virtualAddress, 4))
             {
                 uint v = 0;
+                bool checks = SuspendDataChecks();
                 for (uint i = 0; i < 4; i++)
                 {
                     v = (v << 8) | (ReadVirtualMemory(virtualAddress + i) & 0xFF);
@@ -860,6 +868,7 @@ namespace RetroCore.CPU.ND500
                     // The remaining bytes must not run from inside a dispatched handler.
                     if (InstructionAborted) return v;
                 }
+                ResumeDataChecks(checks);
                 return v;
             }
 
@@ -952,16 +961,19 @@ namespace RetroCore.CPU.ND500
         {
             if (Bus == null) return false;
             WatchWrite(virtualAddress, 2, value);
+            NoteDataAddress(virtualAddress, true);
 
             // Page-straddling access: translate each byte on its own. See CrossesPageBoundary.
             if (CrossesPageBoundary(virtualAddress, 2))
             {
                 if (!WritePagesPresent(virtualAddress, 2)) return false;
+                bool checks = SuspendDataChecks();
                 bool ok0 = WriteVirtualMemory(virtualAddress, (byte)((value >> 8) & 0xFF));
                 // STOP AT THE FIRST FAULT - see the read splits and nd_split_faulted. Do not write
                 // the second byte from inside a dispatched handler; the store re-runs after pagein.
                 if (InstructionAborted) return ok0;
                 bool ok1 = WriteVirtualMemory(virtualAddress + 1, (byte)(value & 0xFF));
+                ResumeDataChecks(checks);
                 return ok0 && ok1;
             }
 
@@ -997,18 +1009,21 @@ namespace RetroCore.CPU.ND500
         {
             if (Bus == null) return false;
             WatchWrite(virtualAddress, 4, value);
+            NoteDataAddress(virtualAddress, true);
 
             // Page-straddling access: translate each byte on its own. See CrossesPageBoundary.
             if (CrossesPageBoundary(virtualAddress, 4))
             {
                 if (!WritePagesPresent(virtualAddress, 4)) return false;
                 bool ok = true;
+                bool checks = SuspendDataChecks();
                 for (int i = 0; i < 4; i++)
                 {
                     ok &= WriteVirtualMemory(virtualAddress + (uint)i, (byte)((value >> (24 - 8 * i)) & 0xFF));
                     // STOP AT THE FIRST FAULT - see the read splits and nd_split_faulted.
                     if (InstructionAborted) return ok;
                 }
+                ResumeDataChecks(checks);
                 return ok;
             }
 

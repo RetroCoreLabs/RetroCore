@@ -80,8 +80,8 @@ namespace RetroCore.CPU.ND500
             uint source2DescAddress = GetDescriptorAddress(fi.Operands[1]);
             byte pad = (byte)ReadOperandValue(fi.Operands[2], fi.DataType, fi.DataWidth);
 
-            var source1Desc = StringDescriptor.LoadFromMemory(cpu, source1DescAddress);
-            var source2Desc = StringDescriptor.LoadFromMemory(cpu, source2DescAddress);
+            var source1Desc = LoadStringDescriptor(source1DescAddress, fi.Operands[0]);
+            var source2Desc = LoadStringDescriptor(source2DescAddress, fi.Operands[1]);
 
             uint index1 = regs.I1;
             uint index2 = regs.I2;

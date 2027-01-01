@@ -252,6 +252,7 @@ namespace RetroCore.CPU.ND500
 
                 // Continue loop - jump back (relative to instruction START address)
                 regs.PC = (uint)(fi.StartAddress + displacement);
+                cpu.NoteJump();
 
                 // Per ND-500 Reference Manual Section 13.6:
                 // - Data status bits: Z and S follow the modified index, set above

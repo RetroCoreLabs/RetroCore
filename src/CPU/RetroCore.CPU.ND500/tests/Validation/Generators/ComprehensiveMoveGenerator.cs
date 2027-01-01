@@ -1222,6 +1222,13 @@ namespace RetroCore.CPU.ND500.Tests.Validation.Generators
                 scenario.InitialRegisters[sourceReg] = testValue;
             }
 
+            // LL and HL guard an area of the data, LL up to but not with HL, and everything outside it when HL is below LL; the other of the two is 0.
+            // A store into it sets the address trap write condition, bit 23, which is not enabled here (ND-05.009.4, 6.5.3.1; drawing 5108, sheet 4).
+            if ((sourceReg == "hl" && targetAddress < testValue) || (sourceReg == "ll" && testValue != 0 && targetAddress >= testValue))
+            {
+                scenario.ExpectedFlags |= 1u << 23;
+            }
+
             // Setup initial memory with DEADBEEF pattern to detect correct write size
             scenario.InitialMemory[targetAddress + 0] = 0xDE;
             scenario.InitialMemory[targetAddress + 1] = 0xAD;

@@ -48,6 +48,21 @@ namespace RetroCore.CPU.ND500.Tests.Instructions
             ExecuteInstruction(TEST_CODE_ADDRESS);
         }
 
+        /// <summary>
+        /// Run SOLO until the region times out. There is no trap handler here (THA is 0), so the
+        /// time-out, which is non-ignorable, stops the processor.
+        /// </summary>
+        private void RunSoloUntilTimeOut()
+        {
+            Assert.Throws<CPUException>(() =>
+            {
+                for (int i = 0; i < 300; i++)
+                {
+                    RunSolo();
+                }
+            }, "the region must time out, and a switch time-out is non-ignorable");
+        }
+
         private void RunTutti()
         {
             WriteInstruction(TEST_CODE_ADDRESS, TUTTI);
@@ -122,20 +137,16 @@ namespace RetroCore.CPU.ND500.Tests.Instructions
             // Burn most of the allowance with TUTTI-free filler, then repeat SOLO.
             // NOOP-equivalent: re-executing SOLO is itself the filler here, so run the
             // region right up to the limit and check the repeat did not buy more time.
-            for (int i = 0; i < 260; i++)
-            {
-                RunSolo();
-                if (regs.ST.DT) break;
-            }
+            RunSoloUntilTimeOut();
 
             Assert.That(regs.ST.DT, Is.True,
                 "the region must still time out despite the repeats - the clock runs from the FIRST SOLO");
         }
 
         /// <summary>
-        /// RULE 2. An unprivileged region that overruns 256 macroinstructions raises DT, and
-        /// PSD is cleared with it so the handler's own first instruction does not time out
-        /// again immediately.
+        /// RULE 2. An unprivileged region that overruns 256 macroinstructions raises DT. PSD
+        /// stays on until the ENTT of the handler (ND-500 011736B, ND-5000 014134B), so that the
+        /// region is open again after RETT.
         /// </summary>
         [Test]
         public void UnprivilegedSoloRegion_TimesOutAfter256Cycles()
@@ -149,13 +160,10 @@ namespace RetroCore.CPU.ND500.Tests.Instructions
             // TUTTI would end the region, so the filler must be something else. Executing
             // SOLO again is legal inside the region (see RepeatSolo tests) and counts as a
             // macroinstruction, which is what the limit is measured in.
-            for (int i = 0; i < 300 && !regs.ST.DT; i++)
-            {
-                RunSolo();
-            }
+            RunSoloUntilTimeOut();
 
             Assert.That(regs.ST.DT, Is.True, "DT must be raised once the region passes 256 cycles");
-            Assert.That(regs.ST.PSD, Is.False, "PSD must be cleared when DT is raised, or the handler times out at once");
+            Assert.That(regs.ST.PSD, Is.True, "ENTT of the handler clears PSD, not the time-out: the saved status has it");
         }
 
         /// <summary>
@@ -219,9 +227,14 @@ namespace RetroCore.CPU.ND500.Tests.Instructions
             regs.ST.PIA = false;
             regs.ST.PSD = true;
 
-            Assert.DoesNotThrow(
-                () => cpu.RaiseTrap(CpuND500.TrapCondition.DE, TEST_CODE_ADDRESS, 0, "test"),
-                "DE must not re-trigger the DE rule on itself");
+            // DE is non-ignorable and there is no handler here, so the processor stops with it. It
+            // stops once, with DE and nothing else.
+            CPUException stop = Assert.Throws<CPUException>(
+                () => cpu.RaiseTrap(CpuND500.TrapCondition.DE, TEST_CODE_ADDRESS, 0, "test"));
+
+            Assert.That(stop, Is.Not.Null);
+            Assert.That(regs.ST.DE, Is.True);
+            Assert.That(regs.ST.DT, Is.False, "DE must not re-trigger the DE rule on itself");
         }
 
         /// <summary>

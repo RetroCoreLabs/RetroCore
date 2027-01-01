@@ -69,8 +69,8 @@ namespace RetroCore.CPU.ND500
                 // the C port inherited it and was fixed 2026-07-09 -- keep both sides aligned.
                 regs.PC = (uint)((long)fi.StartAddress + displacement);
 
-                // Handle branch trap (BT) if jump occurs
-                cpu.TrapBranch(regs.PC);
+                // Handle branch trap (BT) if jump occurs: at the end of the instruction, and only when it is enabled
+                cpu.NoteJump();
 
                 // DEBUG: Logger.Log($"ND-500: IFKGO instruction implemented at PC={regs.PC:X8} (K flag set, jumped by {displacement})", Logger.LogLevel.Machine);
             }

@@ -634,11 +634,11 @@ namespace RetroCore.CPU.ND500.Tests.Validation.Generators
 
         // IFSTGO instruction is 5 bytes
         private const int SIZE_IFSTGO = 5;
-        // BT (Branch Trap) bit - set by CPU when any branch is taken (bit 18)
-        // Per ND-500 Reference Manual section 6.5.2: "Branch Trap condition occurs
-        // when the next instruction to be executed is other than the one immediately
-        // following the last executed instruction"
-        private const uint ST_BRANCH_TRAP = 0x40000;
+        // BT (Branch Trap) bit 18: per ND-500 Reference Manual section 6.5.2: "Branch Trap
+        // condition occurs when the next instruction to be executed is other than the one
+        // immediately following the last executed instruction". The bit is made new at the end
+        // of every instruction and comes on only when the trap is enabled (drawing 5109, sheet 4),
+        // so a taken branch leaves it off in the cases here, which enable no trap.
 
         private List<ComprehensiveTestScenario> GenerateIfstgoScenarios(InstructionSpec variant, string dataType)
         {
@@ -734,9 +734,9 @@ namespace RetroCore.CPU.ND500.Tests.Validation.Generators
 
             // Per ND-500 Reference Manual:
             // - Data status bits: Unaffected (IFSTGO doesn't modify flags)
-            // - BT (Branch Trap, bit 18) is set by CPU when any branch is taken
-            // So: if taken -> initialST | BT; if not taken -> initialST unchanged
-            uint expectedST = taken ? initialST | ST_BRANCH_TRAP : initialST;
+            // - BT (Branch Trap, bit 18) comes on only when it is enabled, which it is not here
+            // So: initialST unchanged, taken or not
+            uint expectedST = initialST;
 
             var scenario = new ComprehensiveTestScenario
             {
@@ -887,7 +887,7 @@ namespace RetroCore.CPU.ND500.Tests.Validation.Generators
 
             // Calculate expected flags based on float value
             uint expectedST = 0;
-            if (taken) expectedST |= ST_BRANCH_TRAP;
+            // BT (bit 18) comes on only when it is enabled, which it is not here
             // Z flag if result is zero (including -0.0)
             if (System.Math.Abs(expectedIndex) < 1e-10)
                 expectedST |= FlagCalculator.ST_ZERO;
@@ -1088,7 +1088,7 @@ namespace RetroCore.CPU.ND500.Tests.Validation.Generators
 
             // Calculate expected flags based on float value
             uint expectedST = 0;
-            if (taken) expectedST |= ST_BRANCH_TRAP;
+            // BT (bit 18) comes on only when it is enabled, which it is not here
             // Z flag if result is zero (including -0.0)
             if (System.Math.Abs(expectedIndex) < 1e-10)
                 expectedST |= FlagCalculator.ST_ZERO;

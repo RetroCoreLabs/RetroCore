@@ -66,6 +66,7 @@ namespace RetroCore.CPU.ND500
 
             // Jump to return address
             regs.P = regs.L;
+            cpu.NoteJump();
 
             // That's it! ENTD/RETD is very lightweight
         }

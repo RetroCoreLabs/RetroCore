@@ -78,13 +78,8 @@ namespace RetroCore.CPU.ND500
             //   which resolves the same address operand via Operands[0].EffectiveAddress.
             // Operand 1: Offset to static link field (usually B-relative) - a VALUE (<offset/r/W>).
             // Operand 2: Number of levels to traverse - a VALUE (<no. of levels/r/W>).
-            //   A CONSTANT operand carries its value, not an address: "chain $12288,$0,$0"
-            //   must start at 0x3000, and a constant has no effective address, so the field
-            //   read zero. Same split as the C reference Chain.c.
-            uint address = fi.Operands[0].Mode == AddressingMode.CONSTANT
-                    || fi.Operands[0].Mode == AddressingMode.CONSTANT_SHORT
-                ? (uint)fi.Operands[0].ConstantValue
-                : fi.Operands[0].EffectiveAddress;
+            //   A constant or a register as operand 0 has no address: the trap has come before this (8.12).
+            uint address = fi.Operands[0].EffectiveAddress;
             uint offset = (uint)ReadOperandValue(fi.Operands[1], DataType.W, 4);
             int levels = (int)ReadOperandValue(fi.Operands[2], DataType.W, 4);
 

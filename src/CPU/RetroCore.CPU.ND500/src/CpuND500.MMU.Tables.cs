@@ -109,7 +109,7 @@ namespace RetroCore.CPU.ND500
             // Set by InvokeTrapHandler(), used by ENTT instruction
             // Reference: COMPLETE_TRAP_SYSTEM_IMPLEMENTATION_ROADMAP.md Feature 4
             public int PendingTrapNumber;           // Trap number (bit position) waiting to be handled
-            public ulong PendingTrapBit;            // Trap bit that triggered handler
+            public ulong PendingTrapBit;            // Trap bit that triggered handler, 0 when its ENTT has run
             public uint TrappingPC;                 // PC where trap occurred (trap frame arg1, "Trapping P")
 
             // Trap frame arg2 ("P register" at B+24) - the address RETT returns to.

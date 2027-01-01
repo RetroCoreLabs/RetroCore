@@ -258,7 +258,7 @@ namespace RetroCore.CPU.ND500.Tests.Validation.Generators
         /// <remarks>
         /// Bits 0 to 29 can be tested. "Other values for [bit No.] will cause an illegal operand value trap condition; no jump is performed if [rel] is ST, the jump
         /// is performed if [rel] is -ST" (MC 002232B to 002240B, MC5000 003644B, 003645B and 003665B). The data status bits stay. Bit 16 itself is not tried,
-        /// because the instruction changes it. The branch trap bit is not compared after a jump: on the real machine it depends on the enable bit.
+        /// because the instruction changes it. The branch trap bit stays off after a jump, because its enable bit is off.
         /// </remarks>
         private static void AddJumpOnStatusCases(List<JObject> cases)
         {
@@ -290,7 +290,6 @@ namespace RetroCore.CPU.ND500.Tests.Validation.Generators
                             On = outside ? IOV : 0,
                             Start = on != 0 ? bit : 0,
                             NotBefore = bit,
-                            Open = jump ? BT : 0,
                             Next = jump ? FloatConstCaseGenerator.PC0 + distance : -1,
                         };
                         Add(cases, row);
@@ -362,12 +361,16 @@ namespace RetroCore.CPU.ND500.Tests.Validation.Generators
         /// </summary>
         /// <remarks>
         /// The bits are those that no status bit of the _OldStatus cases belongs to, so that no trap is taken. A bit number above 63 is not tried: nothing says what it does.
+        /// The bit number is a byte: of a register only bits 0 to 7 count, and of memory the one byte at the address.
         /// </remarks>
         private static void AddTrapEnableCases(List<JObject> cases)
         {
+            string[] places = { "", "_Register", "_Memory" };
             int[] numbers = { 1, 10, 22, 29, 31, 32, 33, 40, 63 };
-            for (int clear = 0; clear < 2; clear++)
+            for (int variant = 0; variant < 2 * places.Length; variant++)
             {
+                int clear = variant & 1;
+                int place = variant >> 1;
                 for (int n = 0; n < numbers.Length; n++)
                 {
                     for (int allowed = 0; allowed < 2; allowed++)
@@ -375,19 +378,31 @@ namespace RetroCore.CPU.ND500.Tests.Validation.Generators
                         for (int was = 0; was < 2; was++)
                         {
                             int number = numbers[n];
+                            // A bit that is as wanted already is no change, and the mask is not asked (ND-500 012533B, ND-5000 012141B).
+                            bool refused = allowed == 0 && was == clear;
                             string register = number < 32 ? "ote1" : "ote2";
                             string mask = number < 32 ? "temm1" : "temm2";
                             long bit = 1L << (number & 31);
                             var row = new Row
                             {
-                                Name = $"TrapEnable_{(clear == 0 ? "SETE" : "CLTE")}_Bit{number}{(allowed != 0 ? "" : "_NotInMask")}{(was != 0 ? "_WasOn" : "_WasOff")}",
-                                Assembly = $"{(clear == 0 ? "sete" : "clte")} ${number}",
-                                Bytes = Code(clear == 0 ? 0xFD39 : 0xFD3A, Constant(number)),
+                                Name = $"TrapEnable_{(clear == 0 ? "SETE" : "CLTE")}_Bit{number}{(allowed != 0 ? "" : "_NotInMask")}{(was != 0 ? "_WasOn" : "_WasOff")}{places[place]}",
+                                Assembly = $"{(clear == 0 ? "sete" : "clte")} {(place == 0 ? "$" + number : place == 1 ? "r3" : "b.8")}",
+                                Bytes = Code(clear == 0 ? 0xFD39 : 0xFD3A, place == 0 ? Constant(number) : new[] { place == 1 ? CodeR3 : CodeB8 }),
                                 Decided = IOV,
-                                On = allowed != 0 ? 0 : IOV,
+                                On = refused ? IOV : 0,
                             };
                             row.Before.Set(register, was != 0 ? bit : 0).Set(mask, allowed != 0 ? bit : 0xFFFFFFFF & ~bit);
-                            if (allowed != 0)
+                            if (place == 1)
+                            {
+                                row.Before.Set("i3", OtherBits | (long)number);
+                            }
+                            else if (place == 2)
+                            {
+                                row.Memory(Memory8, (ulong)number, 1);
+                                Surround(row, Memory8, 1);
+                            }
+
+                            if (!refused)
                             {
                                 row.Changed.Set(register, clear == 0 ? bit : 0);
                             }
@@ -395,6 +410,67 @@ namespace RetroCore.CPU.ND500.Tests.Validation.Generators
                         }
                     }
                 }
+            }
+        }
+
+        /// <summary>
+        /// LREGBL of one register, 16.27, with the privilege and without it, and LCNTXT and SCNTXT without it (trap 33).
+        /// </summary>
+        /// <remarks>
+        /// Without the privilege the mask is ANDed with 00307377777B (ND-5000, MC5000 011371B): PS, THA, CED, CAD, CTE, MTE and TEMM stay as they were.
+        /// The manual names the same registers but THA, and ST2, which the microprogram loads together with ST1. ST2 has no case.
+        /// </remarks>
+        private static void AddRegisterBlockCases(List<JObject> cases)
+        {
+            const uint Privilege = 1u << 1;
+            const long Block = 0x10400;
+            string[] registers = { "l", "r", "i1", "e4", "ps", "tos", "ll", "hl", "tha", "ced", "cad", "ote1", "cte1", "mte1", "temm1" };
+            int[] bits = { 1, 3, 4, 15, 17, 18, 19, 20, 21, 22, 23, 25, 26, 27, 28 };
+            int[] words = { 1, 3, 4, 15, 18, 19, 20, 21, 22, 23, 24, 29, 31, 33, 35 };
+            bool[] ordinary = { true, true, true, true, false, true, true, true, false, false, false, true, false, false, false };
+            for (int i = 0; i < registers.Length; i++)
+            {
+                for (int privileged = 0; privileged < 2; privileged++)
+                {
+                    // OTE, CTE, MTE and TEMM are two words in the block.
+                    bool two = bits[i] >= 25;
+                    var row = new Row
+                    {
+                        Name = $"RegisterBlock_LREGBL_{registers[i].ToUpperInvariant()}{(privileged != 0 ? "_Privileged" : "")}",
+                        Assembly = $"lregbl ${1 << bits[i]},${Block}",
+                        Bytes = Code(0xFFF6, FloatConstCaseGenerator.Cat(Constant(1L << bits[i]), Constant(Block))),
+                        Decided = 0,
+                        Start = privileged != 0 ? Privilege : 0,
+                        NotBefore = privileged != 0 ? 0 : Privilege,
+                    };
+                    row.Before.Set(registers[i], 5);
+                    if (registers[i] == "ll")
+                    {
+                        // LL above HL guards everything outside HL to LL, the block too: the read would set ATR.
+                        row.Before.Set("hl", 0x100);
+                    }
+                    row.Memory(Block + 4 * words[i], two ? 0x0000000200000000UL : 2, two ? 8 : 4);
+                    if (privileged != 0 || ordinary[i])
+                    {
+                        row.Changed.Set(registers[i], 2);
+                    }
+                    Add(cases, row);
+                }
+            }
+
+            for (int save = 0; save < 2; save++)
+            {
+                var row = new Row
+                {
+                    Name = $"RegisterBlock_{(save != 0 ? "SCNTXT" : "LCNTXT")}_NotPrivileged",
+                    Assembly = save != 0 ? $"scntxt $16,${Block}" : $"lcntxt $16,${Block},$0",
+                    Bytes = Code(0xFFF8 + save, FloatConstCaseGenerator.Cat(Constant(16), save != 0 ? Constant(Block) : FloatConstCaseGenerator.Cat(Constant(Block), Constant(0)))),
+                    Decided = 0,
+                    NotBefore = Privilege,
+                    Fatal = IllegalInstructionTrap,
+                };
+                row.Memory(Block + 16, 2, 4);
+                Add(cases, row);
             }
         }
 
@@ -598,7 +674,7 @@ namespace RetroCore.CPU.ND500.Tests.Validation.Generators
                                     Bytes = Code((half == 0 ? byteCodes : halfCodes)[op][type], operands),
                                     Decided = op == 2 ? Data | IOV : Data,
                                     On = (next == 0 ? Z : 0) | (next < 0 ? S : 0) | (step == 0 ? IOV : 0),
-                                    Open = (jump ? BT : 0) | (step == 0 ? Z | S : 0),
+                                    Open = step == 0 ? Z | S : 0,
                                     Next = jump ? FloatConstCaseGenerator.PC0 + distance : -1,
                                 };
                                 if (op == 2)

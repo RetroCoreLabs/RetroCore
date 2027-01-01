@@ -74,8 +74,8 @@ namespace RetroCore.CPU.ND500
             uint transTableAddress = GetDescriptorAddress(fi.Operands[2]);
 
             // Load string descriptors
-            var sourceDesc = StringDescriptor.LoadFromMemory(cpu, sourceDescAddress);
-            var destDesc = StringDescriptor.LoadFromMemory(cpu, destDescAddress);
+            var sourceDesc = LoadStringDescriptor(sourceDescAddress, fi.Operands[0]);
+            var destDesc = LoadStringDescriptor(destDescAddress, fi.Operands[1]);
 
             // String operations use I1 and I2 as index registers
             uint sourceIndex = regs.I1;
@@ -103,7 +103,7 @@ namespace RetroCore.CPU.ND500
                 ulong sourceElement = ReadElementValue(sourceDesc, currentSourceIndex, fi.DataType);
 
                 // Translate source element using translation table
-                byte translatedElement = (byte)(cpu.ReadVirtualMemory(transTableAddress + (uint)(sourceElement & 0xFF)) & 0xFF);
+                byte translatedElement = (byte)ReadDataOf(fi.Operands[2], transTableAddress + (uint)(sourceElement & 0xFF), 1);
 
                 // Check for escape character (ASCII "escape" = 27 decimal = 0x1B)
                 if (translatedElement == 0x1B)

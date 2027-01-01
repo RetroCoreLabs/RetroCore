@@ -83,8 +83,8 @@ namespace RetroCore.CPU.ND500
                 // Add displacement to program counter (relative to instruction START address)
                 regs.PC = (uint)(fi.StartAddress + displacement);
 
-                // Handle branch trap (BT) if jump occurs
-                cpu.TrapBranch(regs.PC);
+                // Handle branch trap (BT) if jump occurs: at the end of the instruction, and only when it is enabled
+                cpu.NoteJump();
 
                 // DEBUG: Logger.Log($"ND-500: IF ST GO instruction stub at PC={regs.PC:X8} (bit {bitNumber} set, simulated jump by {displacement})", Logger.LogLevel.Machine);
             }
