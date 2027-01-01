@@ -114,8 +114,9 @@ namespace RetroCore.Chips.ThreeCom
     ///
     /// Not modelled: collisions (JAM never comes, so the backoff counter has no use) and packets with
     /// errors (wrong check bytes, too short, too long), because the host never delivers them. A
-    /// transmission takes no time. The software is not shut out of a buffer or of the address RAM that
-    /// the board has (the comment in Read). The switch TRB, which swaps the two bytes of MECSR and of
+    /// transmission takes no time. A write to a buffer or to the address RAM that the board has is
+    /// dropped (the comment in Write), but a read of it is not shut out: the manual does not say what a
+    /// read gives then (the comment in Read). The switch TRB, which swaps the two bytes of MECSR and of
     /// MEBACK (p. 4-2), is not there: the high byte is always at the even address.
     /// </remarks>
     [Chip(0,
@@ -256,17 +257,13 @@ namespace RetroCore.Chips.ThreeCom
 
             // ARAM, TBUF, ABUF, BBUF — direct memory access
             //
-            // NOT SETTLED: a read or a write of a buffer, or of the address RAM, while the board has it.
-            // The manual says of the transmit buffer "As long as TBSW remains one, the transmit buffer is
-            // busy and belongs to the controller; (any reference to it is ignored)" (p. 4-4), of receive
-            // buffer A "While ABSW remains a one, any reference to A will be ignored" (p. 4-5, and B
-            // "similarly"), and of the address RAM after AMSW "Any further references to the address
-            // memory are ignored until reset" (p. 4-3). The manual does not say what the software gets
-            // when it reads then, and it does not say what "ignored" is on the bus.
-            // Chosen here: nothing is shut out. A read gives the byte that is in the memory, and a write
-            // (in Write, below) changes it, whoever has the buffer. So a write that the manual calls
-            // ignored goes through here. For the transmit buffer it cannot happen: a transmission takes
-            // no time here, so TBSW is 0 again before the software's next access.
+            // NOT SETTLED: a read of a buffer, or of the address RAM, while the board has it.
+            // The manual calls every "reference" to it "ignored" then (p. 4-3, 4-4 and 4-5; the comment
+            // in Write has the sentences). For a write that is clear: the memory does not change. The
+            // manual does not say what the software gets when it reads then, and it does not say what
+            // "ignored" is on the bus.
+            // Chosen here: a read is not shut out. It gives the byte that is in the memory, whoever has
+            // the buffer.
             return _mem[MemoryOffset(offset)];
         }
 
@@ -293,10 +290,36 @@ namespace RetroCore.Chips.ThreeCom
             if (offset < ARAM_OFF)
                 return;
 
-            // ARAM, TBUF, ABUF, BBUF — direct memory write.
-            // NOT SETTLED: the write is also done while the board has the buffer or the address RAM,
-            // where the manual says "ignored" (p. 4-3, 4-4, 4-5). The comment in Read has the quotes.
+            // ARAM, TBUF, ABUF, BBUF: memory the software writes, but not while the board has it.
+            // The manual (chapter 4 as revised on 27 October 1982) says a reference is ignored then:
+            //   address RAM      "Software must write the station address into the RAM and "give" the
+            //                    address to the controller by writing one into AMSW. Any further
+            //                    references to the address memory are ignored until reset." (p. 4-3)
+            //   transmit buffer  "As long as TBSW remains one, the transmit buffer is busy and belongs
+            //                    to the controller; (any reference to it is ignored)." (p. 4-4)
+            //   receive buffer A "While ABSW remains a one, any reference to A will be ignored." (p. 4-5)
+            //   receive buffer B "To receive a packet in B, the software manipulates BBSW similarly."
+            //                    (p. 4-5). The manual has no sentence of its own about references to B;
+            //                    that they are ignored while BBSW is 1 is read from "similarly".
+            // Figure 4-2 (p. 4-3) gives the state for all four bits: "1 => belongs to Ether".
+            // So a write is dropped while the switch bit of its region is 1, and the memory keeps what
+            // it had. The board's own writes (ReceivePacket) do not come through here.
+            // The transmit buffer is with the board only while OnPacketTransmit runs: a transmission
+            // takes no time here, so TBSW is 0 again before the processor's next access.
+            if ((_csr & SwitchOf(offset)) != 0)
+                return;
+
             _mem[MemoryOffset(offset)] = value;
+        }
+
+        // The bit of MECSR that gives the region of this offset (0x600 and above) to the board:
+        // figure 4-1 (p. 4-1) has the regions, figure 4-2 (p. 4-3) the bits.
+        static E3C400CsrBits SwitchOf(int offset)
+        {
+            if (offset < TBUF_OFF) return E3C400CsrBits.AddressRamInUse;
+            if (offset < ABUF_OFF) return E3C400CsrBits.TransmitBufferInUse;
+            if (offset < BBUF_OFF) return E3C400CsrBits.BufferAInUse;
+            return E3C400CsrBits.BufferBInUse;
         }
 
         // The address RAM is one 8 byte block that repeats through its region (p. 4-9).
