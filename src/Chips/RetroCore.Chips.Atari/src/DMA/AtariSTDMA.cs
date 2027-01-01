@@ -100,10 +100,14 @@ namespace RetroCore.Chips.Atari.DMA
     /// - bit 7    FDC/HDC DRQ enable
     /// - bit 8    unused
     ///
-    /// DMA status register bits:
+    /// DMA status register bits (The Concise Atari ST 68000 Programmer's Reference Guide, appendix B,
+    /// page B.3, where a name with a line before it says what the bit means when it is 0: "_Error",
+    /// "_Sector count zero", "_Data request inactive"; Atari ST Internals, Abacus, page 58, has the
+    /// same for bit 1, "0 = sector count = null", and calls bit 2 the condition of the controller's
+    /// data request signal):
     /// - bit 0    DMA error (0 = error, 1 = no error)
-    /// - bit 1    Sector count zero (0 = not zero, 1 = zero)
-    /// - bit 2    FDC Data Request condition
+    /// - bit 1    Sector count (0 = zero, 1 = sectors are still to be moved)
+    /// - bit 2    Data request of the controller (0 = it asks for nothing, 1 = it asks for a byte)
     ///
     /// RAM access is brokered via two delegates supplied by the host
     /// (<see cref="AtariSTDMARamRead"/> / <see cref="AtariSTDMARamWrite"/>) so
@@ -149,6 +153,10 @@ namespace RetroCore.Chips.Atari.DMA
         // Status
         private bool _dmaError;
         private bool _sectorCountZero = true;
+
+        // The data request line of the floppy controller as the machine last reported it
+        // (SetDataRequest). The hard disk moves its bytes in one step here and has no such line.
+        private bool _dataRequest;
 
         // Memory access (host-supplied; null until SetMemoryAccessors is called).
         private AtariSTDMARamRead? _ramRead;
@@ -272,6 +280,7 @@ namespace RetroCore.Chips.Atari.DMA
             _fifoCount = 0;
             _dmaError = false;
             _sectorCountZero = true;
+            _dataRequest = false;
             _dataHigh = _modeHigh = 0;
             _dataReadHigh = _statusReadHigh = 0;
             _cdbIndex = 0;
@@ -313,6 +322,45 @@ namespace RetroCore.Chips.Atari.DMA
                 case AtariSTDmaWrittenRegister.SectorCount: return _sectorCount;
                 default: return 0;
             }
+        }
+
+        /// <summary>
+        /// Reads a word in one bus cycle.
+        /// </summary>
+        /// <remarks>
+        /// The 68000 reads $FF8604 and $FF8606 as words. Reading the word as two bytes would read the
+        /// chosen register of the controller twice, and a register of a floppy controller can change
+        /// when it is read (its status register takes the interrupt away, its data register the
+        /// data request). So the register is read once and both bytes come from that one value.
+        /// </remarks>
+        /// <param name="address">
+        /// The address of the first byte.
+        /// </param>
+        /// <param name="bigEndian">
+        /// True when the byte at <paramref name="address"/> is the high byte, as on the 68000.
+        /// </param>
+        /// <returns>
+        /// The word.
+        /// </returns>
+        public ushort Read16(uint address, bool bigEndian)
+        {
+            ushort word;
+            switch (address)
+            {
+                case 0xFF8604:
+                    word = ReadDataPort(peek: false);
+                    _dataReadHigh = (byte)(word >> 8);
+                    break;
+                case 0xFF8606:
+                    word = ReadStatus();
+                    _statusReadHigh = (byte)(word >> 8);
+                    break;
+                default:
+                    word = (ushort)((ReadByte(address) << 8) | ReadByte(address + 1));
+                    break;
+            }
+
+            return bigEndian ? word : (ushort)((word << 8) | (word >> 8));
         }
 
         /// <summary>
@@ -457,10 +505,18 @@ namespace RetroCore.Chips.Atari.DMA
             if (!_dmaError)
                 status |= 0x01; // Bit 0: 1 = no error
 
-            if (_sectorCountZero)
-                status |= 0x02; // Bit 1: 1 = sector count is zero
+            // Bit 1 is 0 when the sector count is zero and 1 while sectors are still to be moved
+            // ("_Sector count zero" in the Concise Reference Guide, page B.3; Atari ST Internals,
+            // page 58: "0 = sector count = null").
+            if (!_sectorCountZero)
+                status |= (ushort)AtariSTDmaStatusBits.SectorCountNotZero;
 
-            // Bit 2: DRQ state from FDC (not directly accessible, approximate)
+            // Bit 2 is the data request line of the controller: 1 while it asks for a byte
+            // ("_Data request inactive", same page). Neither book says which line it is when the
+            // hard disk is chosen; this is the floppy controller's.
+            if (_dataRequest)
+                status |= (ushort)AtariSTDmaStatusBits.DataRequest;
+
             return status;
         }
 
@@ -625,6 +681,18 @@ namespace RetroCore.Chips.Atari.DMA
 
         /// <summary>True when a DMA buffer overflow / out-of-range write was detected.</summary>
         public bool HasError => _dmaError;
+
+        /// <summary>
+        /// Tells the chip that the data request line of the controller has changed.
+        /// </summary>
+        /// <param name="active">
+        /// True when the controller asks for a byte.
+        /// </param>
+        public void SetDataRequest(bool active)
+        {
+            _dataRequest = active;
+            if (active) HandleDRQ();
+        }
 
         /// <summary>
         /// Called when the FDC asserts DRQ (data request).

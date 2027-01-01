@@ -5,7 +5,9 @@
 // RetroCore -- Emulating yesterday's technology with today's code
 //
 
+using RetroCore.Abstractions.Chips;
 using RetroCore.Chips.Atari.DMA;
+using RetroCore.Chips.Base;
 using RetroCore.Chips.WesternDigital.Floppy.FD179X;
 using NUnit.Framework;
 
@@ -87,12 +89,67 @@ namespace RetroCore.Chips.Atari.Tests.DMA
 
         // ── Status register ────────────────────────────────────────────────
 
+        // The Concise Atari ST 68000 Programmer's Reference Guide, appendix B, page B.3, "Configuration
+        // Registers (one/_zero)", has for $FF8606 read: bit 0 "_Error", bit 1 "_Sector count zero",
+        // bit 2 "_Data request inactive". A name with a line before it is what the bit means when it
+        // is 0. Atari ST Internals (Abacus), page 58, has the same for bit 1: "0 = sector count = null".
+        // The test here asked for bit 1 to be 1 at a count of zero until January 2027; that was the
+        // same mistake as the chip had.
+
         [Test]
-        public void Status_FreshReset_NoErrorAndSectorZero()
+        public void Status_FreshReset_NoErrorAndNoSectorsToMove()
         {
             ushort status = _dma.ReadStatus();
             Assert.That(status & 0x01, Is.Not.EqualTo(0), "Bit 0: 1 = no error.");
-            Assert.That(status & 0x02, Is.Not.EqualTo(0), "Bit 1: 1 = sector count is zero.");
+            Assert.That(status & 0x02, Is.EqualTo(0), "Bit 1: 0 = the sector count is zero.");
+            Assert.That(status & 0x04, Is.EqualTo(0), "Bit 2: 0 = no data request.");
+        }
+
+        [Test]
+        public void Status_Bit1_IsOneWhileSectorsAreStillToMove()
+        {
+            WriteWord(0xFF8606, 0x0110);
+            WriteWord(0xFF8604, 0x0003);
+            Assert.That(_dma.ReadStatus() & 0x02, Is.EqualTo(0x02), "three sectors to move");
+
+            WriteWord(0xFF8604, 0x0000);
+            Assert.That(_dma.ReadStatus() & 0x02, Is.EqualTo(0), "none to move");
+        }
+
+        [Test]
+        public void Status_Bit2_FollowsTheDataRequestLineOfTheController()
+        {
+            // No memory is connected, so the request is not served and stays.
+            _dma.SetDataRequest(true);
+            Assert.That(_dma.ReadStatus() & 0x04, Is.EqualTo(0x04), "the controller asks for a byte");
+
+            _dma.SetDataRequest(false);
+            Assert.That(_dma.ReadStatus() & 0x04, Is.EqualTo(0), "it asks no more");
+        }
+
+        [Test]
+        public void AWordRead_ReadsTheControllerOnce()
+        {
+            // A register of a floppy controller can change when it is read, so a word read of
+            // $FF8604, which is one bus cycle, may read it once only.
+            CountingController controller = new CountingController();
+            AtariSTDMA dma = new AtariSTDMA(controller, StartAddr, Length, "TestDMA");
+            dma.Reset();
+            dma.WriteByte(0xFF8606, 0x00);
+            dma.WriteByte(0xFF8607, 0x86);   // the controller's data register
+
+            ushort word = ((IMemoryDevice)dma).Read16(0xFF8604, true);
+
+            Assert.That(controller.Reads, Is.EqualTo(1));
+            Assert.That(word & 0xFF, Is.EqualTo(0x5A), "the byte of the controller is the low byte");
+        }
+
+        [Test]
+        public void AWordReadOfTheStatus_GivesTheStatusWord()
+        {
+            WriteWord(0xFF8606, 0x0110);
+            WriteWord(0xFF8604, 0x0001);
+            Assert.That(((IMemoryDevice)_dma).Read16(0xFF8606, true), Is.EqualTo(_dma.ReadStatus()));
         }
 
         // ── RAM accessor delegates ─────────────────────────────────────────
@@ -118,6 +175,53 @@ namespace RetroCore.Chips.Atari.Tests.DMA
 
             Assert.That(_dma.DmaAddress, Is.EqualTo(0u),
                 "with no FDC /DRQ asserted the DMA must not transfer or advance");
+        }
+
+        private void WriteWord(uint address, ushort value)
+        {
+            _dma.WriteByte(address, (byte)(value >> 8));
+            _dma.WriteByte(address + 1, (byte)value);
+        }
+
+        /// <summary>
+        /// A controller that counts how often one of its registers is read.
+        /// </summary>
+        private sealed class CountingController : ChipBase, IIODevice
+        {
+            /// <summary>
+            /// Gets the number of reads so far.
+            /// </summary>
+            public int Reads { get; private set; }
+
+            /// <inheritdoc/>
+            public override void Reset()
+            {
+                Reads = 0;
+            }
+
+            /// <inheritdoc/>
+            public uint StartPort => 0;
+
+            /// <inheritdoc/>
+            public uint EndPort => 3;
+
+            /// <inheritdoc/>
+            public byte ReadPort(uint port)
+            {
+                Reads++;
+                return 0x5A;
+            }
+
+            /// <inheritdoc/>
+            public byte PeekPort(uint port) => 0x5A;
+
+            /// <inheritdoc/>
+            public void WritePort(uint port, byte value)
+            {
+            }
+
+            /// <inheritdoc/>
+            public bool IsMappedPort(uint port) => port <= 3;
         }
     }
 }
