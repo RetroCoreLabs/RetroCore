@@ -216,9 +216,17 @@ namespace RetroCore.Machines.ZXSpectrum.Tests
         [Test]
         public void Z80V2_128kMode_Declines()
         {
+            // Hardware 4 in a version 2 file is a 128K with the ZX Interface 1. Until Ronny's decision "load, with a
+            // warning" the reader refused the file for the interface; now it reads it as a 128K game without the
+            // interface, and the 48K machine is the one that declines it.
             byte[] d = BuildZ80V2(realPc: 0x6000, hwMode: 4, page: 5, blockLen: 0xFFFF, blockData: new byte[0x4000]);
-            Assert.Throws<NotSupportedException>(() => Z80File.Read(d),
-                "128K-mode .z80 needs the 128K machine");
+            SpectrumSnapshot s = Z80File.Read(d);
+            Assert.That(s.Model, Is.EqualTo(SpectrumSnapshotModel.Spectrum128K));
+            Assert.That(s.DroppedAddOn, Does.Contain("Interface 1"));
+
+            ZXSpectrumMachine m = new ZXSpectrumMachine("48k");
+            Assert.That(m.WhyNotRestorable(s), Does.Contain("ZX Spectrum 128"), "128K-mode .z80 needs the 128K machine");
+            Assert.Throws<InvalidOperationException>(() => m.RestoreState(s));
         }
 
         [Test]

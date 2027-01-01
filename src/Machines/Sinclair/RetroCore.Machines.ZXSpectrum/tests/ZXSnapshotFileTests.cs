@@ -6,9 +6,11 @@
 //
 
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.IO.Compression;
 using NUnit.Framework;
+using RetroCore.Common;
 using RetroCore.CPU.Z80;
 using RetroCore.Machines.Base;
 using RetroCore.Machines.ZXSpectrum.Rom;
@@ -253,10 +255,8 @@ namespace RetroCore.Machines.ZXSpectrum.Tests
         /// <summary>
         /// Files for machines and add-ons that are not built are refused, and the message names what is missing.
         /// </summary>
-        [TestCase(23, 1, 0, "Interface 1")]
         [TestCase(23, 2, 0, "SamRam")]
         [TestCase(54, 3, 0, "M.G.T.")]
-        [TestCase(54, 5, 0, "Interface 1")]
         [TestCase(54, 6, 0, "M.G.T.")]
         [TestCase(54, 7, 0, "+3")]
         [TestCase(54, 7, 0x80, "+2A")]
@@ -278,6 +278,36 @@ namespace RetroCore.Machines.ZXSpectrum.Tests
 
             NotSupportedException? ex = Assert.Throws<NotSupportedException>(() => Z80File.Read(file));
             Assert.That(ex!.Message, Does.Contain(named));
+        }
+
+        /// <summary>
+        /// A file of a machine with the ZX Interface 1 plugged in is loaded as that machine without the interface,
+        /// and the state names what was left out (decided by Ronny: load, with a warning).
+        /// </summary>
+        [TestCase(23, 1, SpectrumSnapshotModel.Spectrum48K)]
+        [TestCase(23, 4, SpectrumSnapshotModel.Spectrum128K)]
+        [TestCase(54, 1, SpectrumSnapshotModel.Spectrum48K)]
+        [TestCase(54, 5, SpectrumSnapshotModel.Spectrum128K)]
+        public void Z80_WithInterface1_IsLoadedWithoutIt(int extraLength, int hardware, SpectrumSnapshotModel model)
+        {
+            int pages = model == SpectrumSnapshotModel.Spectrum128K ? 8 : 3;
+            byte[] file = new byte[30 + 2 + extraLength + (pages * (3 + 0x4000))];
+            file[30] = (byte)extraLength;
+            file[34] = (byte)hardware;
+            int block = 30 + 2 + extraLength;
+            for (int i = 0; i < pages; i++)
+            {
+                // Length $FFFF: the page is not packed. 128K pages are 3 to 10; 48K pages are 4, 5 and 8.
+                file[block] = 0xFF; file[block + 1] = 0xFF;
+                file[block + 2] = (byte)(pages == 8 ? 3 + i : (i == 0 ? 4 : i == 1 ? 5 : 8));
+                block += 3 + 0x4000;
+            }
+
+            SpectrumSnapshot state = Z80File.Read(file);
+
+            Assert.That(state.Model, Is.EqualTo(model));
+            Assert.That(state.DroppedAddOn, Does.Contain("Interface 1"));
+            Assert.That(Z80File.Read(Z80File.Write(Sample48K())).DroppedAddOn, Is.Null, "a file without an add-on names none");
         }
 
         /// <summary>
@@ -431,7 +461,7 @@ namespace RetroCore.Machines.ZXSpectrum.Tests
         /// <summary>
         /// Blocks of add-ons that are not built stop the load; the same blocks with the add-on switched off do not.
         /// </summary>
-        [TestCase("IF1\0", new byte[] { 1, 0 }, "Interface 1")]
+        [TestCase("IF1\0", new byte[] { 5, 0 }, "ROM of the ZX Interface 1")]
         [TestCase("MFCE", new byte[] { 0, 0 }, "Multiface")]
         [TestCase("B128", new byte[] { 1, 0, 0, 0 }, "Beta 128")]
         [TestCase("PLSD", new byte[] { 0 }, "Plus D")]
@@ -447,6 +477,25 @@ namespace RetroCore.Machines.ZXSpectrum.Tests
 
             NotSupportedException? ex = Assert.Throws<NotSupportedException>(() => SzxFile.Read(file.ToArray()));
             Assert.That(ex!.Message, Does.Contain(named));
+        }
+
+        /// <summary>
+        /// An Interface 1 that is plugged in with its ROM switched out is left out: the file loads, and the state
+        /// names the interface (decided by Ronny: load, with a warning).
+        /// </summary>
+        [Test]
+        public void Szx_WithInterface1_IsLoadedWithoutIt()
+        {
+            byte[] good = SzxFile.Write(Sample48K());
+            using MemoryStream file = new MemoryStream();
+            file.Write(good);
+            Block(file, "IF1\0", new byte[] { 1, 0 });
+
+            SpectrumSnapshot state = SzxFile.Read(file.ToArray());
+
+            Assert.That(state.DroppedAddOn, Does.Contain("Interface 1"));
+            Assert.That(state.ReadMemory(0x8000), Is.EqualTo(Sample48K().ReadMemory(0x8000)), "the game itself is there");
+            Assert.That(SzxFile.Read(good).DroppedAddOn, Is.Null, "a file without an add-on names none");
         }
 
         /// <summary>
@@ -624,11 +673,12 @@ namespace RetroCore.Machines.ZXSpectrum.Tests
         }
 
         /// <summary>
-        /// A 48K game that uses an AY sound chip is refused by the 48K machine, which has none, and loads into the
-        /// 128 with its sound registers.
+        /// A 48K game that uses an AY sound chip loads into the 48K machine, which has none: the sound values are
+        /// left out, one line of the log says so, and the loader gives the same sentence back (decided by Ronny:
+        /// load, with a warning). It loads into the 128 with its sound registers and without a warning.
         /// </summary>
         [Test]
-        public void SavedGameOf48KWithSoundChip_NeedsThe128()
+        public void SavedGameOf48KWithSoundChip_LoadsOnA48KWithAWarning()
         {
             SpectrumSnapshot s = Sample48K();
             s.HasSoundRegisters = true;
@@ -636,13 +686,65 @@ namespace RetroCore.Machines.ZXSpectrum.Tests
             byte[] file = Z80File.Write(s);
             Assert.That(file[37] & 0x04, Is.EqualTo(0x04), "bit 2 of byte 37: AY in use in 48K mode");
 
-            ZXSpectrumMachine small = new ZXSpectrumMachine("48k");
-            Assert.That(((IProgramLoadable)small).LoadProgram(file, false), Is.False);
-            Assert.That(small.WhyNotRestorable(Z80File.Read(file)), Does.Contain("AY sound chip"));
+            string path = TempFile(".z80");
+            File.WriteAllBytes(path, file);
+            List<string> log = new List<string>();
+            Logger.LogMessage keep = message =>
+            {
+                if (message.LogMessage.Contains("[ZXSpectrum] Saved game", StringComparison.Ordinal)) log.Add(message.LogMessage);
+            };
+            bool wasOn = Logger.IsDestinationEnabled(Logger.LogDestination.Event);
+            Logger.EnableDestination(Logger.LogDestination.Event);
+            Logger.OnLogDebugMessage += keep;
+            try
+            {
+                ZXSpectrumMachine small = new ZXSpectrumMachine("48k");
+                Assert.That(small.WhyNotRestorable(Z80File.Read(file)), Is.Null);
+                Assert.That(((IProgramLoadable)small).TryLoadProgramFile(path, false, out string note), Is.True);
+                Assert.That(note, Does.Contain("without the values of the AY sound chip"));
+                Assert.That(small.Bus.ReadMemory(0x8000), Is.EqualTo(s.ReadMemory(0x8000)), "the game itself is loaded");
+                Assert.That(log, Has.Count.EqualTo(1), "one line of the log");
+                Assert.That(log[0], Does.Contain("AY sound chip"));
 
-            ZXSpectrumMachine large = new ZXSpectrumMachine("128k");
-            Assert.That(((IProgramLoadable)large).LoadProgram(file, false), Is.True);
-            Assert.That(large.CaptureState().SoundRegisters[8], Is.EqualTo(0x0F));
+                log.Clear();
+                ZXSpectrumMachine large = new ZXSpectrumMachine("128k");
+                Assert.That(((IProgramLoadable)large).TryLoadProgramFile(path, false, out note), Is.True);
+                Assert.That(note, Is.Empty, "nothing is left out on the 128");
+                Assert.That(large.CaptureState().SoundRegisters[8], Is.EqualTo(0x0F));
+                Assert.That(log, Has.Count.EqualTo(1));
+                Assert.That(log[0], Does.Not.Contain("without"));
+            }
+            finally
+            {
+                Logger.OnLogDebugMessage -= keep;
+                if (!wasOn) Logger.DisableDestination(Logger.LogDestination.Event);
+                File.Delete(path);
+            }
+        }
+
+        /// <summary>
+        /// A saved game made with the ZX Interface 1 plugged in loads, and the loader says that the interface was
+        /// left out (decided by Ronny: load, with a warning).
+        /// </summary>
+        [Test]
+        public void SavedGameWithInterface1_LoadsWithAWarning()
+        {
+            SpectrumSnapshot s = Sample48K();
+            byte[] file = Z80File.Write(s);
+            file[34] = 1;   // byte 34, hardware: 1 is "48k + If.1"
+            string path = TempFile(".z80");
+            File.WriteAllBytes(path, file);
+            try
+            {
+                ZXSpectrumMachine m = new ZXSpectrumMachine("48k");
+                Assert.That(((IProgramLoadable)m).TryLoadProgramFile(path, false, out string note), Is.True);
+                Assert.That(note, Does.Contain("Loaded without the ZX Interface 1"));
+                Assert.That(m.Bus.ReadMemory(0x8000), Is.EqualTo(s.ReadMemory(0x8000)));
+            }
+            finally
+            {
+                File.Delete(path);
+            }
         }
 
         /// <summary>
