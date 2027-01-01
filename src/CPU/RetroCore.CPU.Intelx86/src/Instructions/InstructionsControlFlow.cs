@@ -473,6 +473,14 @@ namespace RetroCore.CPU.Intelx86.Instructions
             ushort newFs = (ushort)PopDword(ref cpu);
             ushort newGs = (ushort)PopDword(ref cpu);
 
+            // "IF instruction pointer not within code segment limit THEN #GP(0)": a segment in
+            // virtual-8086 mode is 64 KB (i486 PRM 1992, IRET, STACK-RETURN-TO-V86, page 26-174).
+            // Nothing of the new task is loaded yet.
+            if (newEip > 0xFFFFu)
+            {
+                ThrowTargetPastSegment();
+            }
+
             // Set VM before the segment loads so SegmentLoader installs the
             // real-mode-style bases. The whole image is loaded, VM included: this IRETD runs at
             // privilege level 0, "EFLAGS := SS:[ESP + 8]; (* Sets VM in interrupted routine *)"
