@@ -10,12 +10,11 @@ using System;
 namespace RetroCore.CPU.PIC16C5x
 {
     /// <summary>
-    /// Bits of the STATUS register (data file 0x03), per the PIC16C5x datasheet.
+    /// Bits of the STATUS register, file 03h (DS30453D, Register 6-1, page 29).
     /// </summary>
     /// <remarks>
-    /// A <c>[Flags]</c> enum, so the bits combine and complement naturally
-    /// (<c>STATUS |= StatusBits.Z</c>, <c>STATUS &amp;= ~StatusBits.C</c>). The /TO and /PD
-    /// flags are active-low device-status bits (a 0 means "timed out" / "powered down").
+    /// TO and PD are active low: a 0 says that it happened. The NMOS parts have only C, DC and Z; their bits
+    /// 3 to 7 "are defined as logic ones" (DS33013A, page 4-38).
     /// </remarks>
     [Flags]
     public enum StatusBits : byte
@@ -29,7 +28,7 @@ namespace RetroCore.CPU.PIC16C5x
         /// </summary>
         C = 1 << 0,
         /// <summary>
-        /// Bit 1 — Digit Carry / Borrow (carry out of bit 3).
+        /// Bit 1 — Digit Carry / Borrow (carry out of bit 3; an inverted borrow on subtraction).
         /// </summary>
         DC = 1 << 1,
         /// <summary>
@@ -53,18 +52,17 @@ namespace RetroCore.CPU.PIC16C5x
         /// </summary>
         PA1 = 1 << 6,
         /// <summary>
-        /// Bit 7 — Program-page preselect PA2.
+        /// Bit 7 — PA2, which no device uses; it can be written and read.
         /// </summary>
         PA2 = 1 << 7,
         /// <summary>
-        /// Bits 7:5 — the full program-page preselect field (PA2..PA0).
+        /// Bits 7:5 — the three page bits, which a reset clears.
         /// </summary>
         PA = PA0 | PA1 | PA2
     }
 
     /// <summary>
-    /// Bits of the OPTION register (loaded by the OPTION instruction on the CMOS parts),
-    /// per the PIC16C5x datasheet.
+    /// Bits of the OPTION register of the CMOS parts (DS30453D, Register 6-2, page 30).
     /// </summary>
     [Flags]
     public enum OptionBits : byte
@@ -108,8 +106,8 @@ namespace RetroCore.CPU.PIC16C5x
     }
 
     /// <summary>
-    /// Bits of the CONFIG word — hard-wired at ROM-programming time and supplied to the
-    /// emulator via <see cref="Pic16C5xCpu.SetConfig"/>, per the PIC16C5x datasheet.
+    /// Bits of the configuration word of the CMOS parts, programmed together with the program and given here
+    /// with <see cref="Pic16C5xCpu.SetConfig"/> (DS30453D, Registers 9-1 and 9-2, pages 44 and 45).
     /// </summary>
     [Flags]
     public enum ConfigBits : ushort
@@ -127,13 +125,13 @@ namespace RetroCore.CPU.PIC16C5x
         /// </summary>
         FOSC1 = 1 << 1,
         /// <summary>
-        /// Bits 1:0 — the oscillator-select field (LP / XT / HS / RC).
+        /// Bits 1:0 — the oscillator-select field (LP / XT / HS / RC). It changes nothing here.
         /// </summary>
         FOSC = FOSC0 | FOSC1,
         /// <summary>
         /// Bit 2 — Watchdog Timer Enable (WDTE).
         /// </summary>
         WDTE = 1 << 2
-        // Bits above FOSC/WDTE are the code-protect (CP) field; not modelled.
+        // The bits above are code protection, which keeps a programmer from reading the program.
     }
 }

@@ -1,85 +1,71 @@
 # RetroCore.CPU.PIC16C5x
 
-A cycle-faithful **PIC16C5x-family** 12-bit microcontroller CPU core for the
-RetroCoreLabs Emulation (RetroCore) ecosystem.
+An emulator of the **12-bit PIC microcontrollers** for the RetroCoreLabs Emulation (RetroCore)
+ecosystem, written from the data sheets of Microchip and General Instrument.
 
-The PIC16C5x is General Instrument / Microchip's 12-bit-core PIC family: a Harvard
-machine with a separate word-wide program ROM and a small 8-bit data register file,
-12-bit instruction words, ~33 instructions, a W (working) accumulator, memory-mapped
-special-function registers (`INDF`, `TMR0`, `PCL`, `STATUS`, `FSR`, `PORTA`, `PORTB`),
-a 2-level hardware return stack, a TMR0 timer with a shared prescaler, a watchdog
-timer, and `TRIS`/`OPTION` direction/option registers.
+These are small computers in one chip: a program memory of 12-bit words, 23 to 73 bytes of RAM, 33
+instructions (29 on the NMOS parts), one working register `W`, a return stack of two levels, a timer and
+two to four ports. The CMOS parts also have a prescaler, a watchdog, sleep, and registers for the
+direction of each pin.
 
-This core's first job is **low-level emulation (LLE)** of the Apple **342S0440-B**
-ADB transceiver — a **GI PIC1654S** running a 1 KB mask-ROM firmware — so the Mac II
-family (II / IIx / IIcx / IIci / SE30) can execute the real transceiver firmware
-instead of a hand-written behavioural guess. The package is ADB-agnostic: it exposes
-the I/O ports as hooks and knows nothing about ADB, VIA, or `newaction`.
+The first use is Apple's **342S0440-B**, the chip between a Macintosh II and its keyboard line (ADB): a
+**PIC1654S** with Apple's own program in it. The package knows nothing of that; it only gives the pins.
 
-## Variants
+## Devices
 
-One model-parameterized core (`Pic16C5xVariant`) covers the whole family. They differ
-only in program-ROM width, data-RAM width, port count, the I/O model (GI wired-AND vs
-CMOS tri-state), the system-instruction decode path, and the clock divider:
+| Device       | Program    | RAM  | Ports   | Kind | Clocks per cycle |
+|--------------|------------|------|---------|------|------------------|
+| PIC16C54     | 512 × 12   | 25 B | A,B     | CMOS | 4                |
+| PIC16C55     | 512 × 12   | 24 B | A,B,C   | CMOS | 4                |
+| PIC16C56     | 1024 × 12  | 25 B | A,B     | CMOS | 4                |
+| PIC16C57     | 2048 × 12  | 72 B | A,B,C   | CMOS | 4                |
+| PIC16C58     | 2048 × 12  | 73 B | A,B     | CMOS | 4                |
+| PIC1650A     | 512 × 12   | 23 B | A,B,C,D | NMOS | 4                |
+| **PIC1654S** | 512 × 12   | 25 B | A,B     | NMOS | **8**            |
+| PIC1655A     | 512 × 12   | 24 B | A,B,C   | NMOS | 4                |
 
-| Variant   | Program ROM | Data RAM | Ports     | Family | Clock ÷ |
-|-----------|-------------|----------|-----------|--------|---------|
-| PIC16C54  | 512 × 12    | 25 B     | A,B       | CMOS   | 4       |
-| PIC16C55  | 512 × 12    | 24 B     | A,B,C     | CMOS   | 4       |
-| PIC16C56  | 1024 × 12   | 25 B     | A,B       | CMOS   | 4       |
-| PIC16C57  | 2048 × 12   | 72 B     | A,B,C     | CMOS   | 4       |
-| PIC16C58  | 2048 × 12   | 73 B     | A,B       | CMOS   | 4       |
-| PIC1650   | 512 × 12    | 23 B     | A,B,C,D   | GI     | 4       |
-| **PIC1654S** | **512 × 12** | **25 B** | **A,B** | **GI** | **8** |
-| PIC1655   | 512 × 12    | 24 B     | A,B,C     | GI     | 4       |
+Port A has four pins on every device but the PIC1650A; the four high bits read as 0.
 
-## Faithfulness notes
+## How it behaves
 
-- **PIC1654S clock divider is ÷8, not ÷4.** The PIC1654S overrides the
-  usual ÷4 to ÷8 (3.6864 MHz oscillator → 460.8 kHz instruction rate). `ExecuteOne()`
-  returns **instruction cycles** (1, or 2 for CALL/GOTO/RETLW, +1 for a taken skip or
-  a `PCL` write); multiply by `ClockDivider` for oscillator clocks.
-- **On the GI parts (PIC1650/1654S/1655) the system instructions `OPTION`, `SLEEP`,
-  `CLRWDT`, `TRIS` decode as `NOP`.** They only exist on the CMOS PIC16C54-58, which
-  consult the secondary `0x00x` opcode sub-table.
-- **GI STATUS** reads its upper 5 bits (`PA`/`TO`/`PD`) as 1; writing STATUS forces
-  them to 1. The CMOS parts preserve `TO`/`PD` and allow the rest to be written.
-- The reset vector is the **top** of program memory (`programMask`), not address 0.
+- `ExecuteOne()` gives **instruction cycles**: 1, or 2 for `CALL`, `GOTO`, `RETLW`, a skip that is taken and a
+  write to `PCL`. Multiply by `ClockDivider` for clocks of the oscillator.
+- A reset starts the program at the **last** word of the program memory.
+- `CALL` and a write to `PCL` clear bit 8 of the program counter; the page comes from `STATUS`.
+- After a write to `TMR0` the timer stands still for the two cycles that follow.
+- An instruction that changes one bit of a port reads all pins and writes the whole latch.
+- The NMOS parts have no `OPTION`, `SLEEP`, `CLRWDT` and `TRIS`. What these words do there is not documented;
+  here they do nothing for one cycle. Bits 3 to 7 of `STATUS` read as 1.
+- The watchdog has an oscillator of its own in the chip, 18 ms typical. Here it runs out after 18000
+  instruction cycles, which is 18 ms with a 4 MHz clock.
+- After `SLEEP`, `ExecuteOne()` lets one cycle pass and runs nothing until the watchdog or `Reset()` ends it.
 
-## Layering
+Not emulated: the start-up time after a reset, a `MCLR` pin apart from `Reset()`, code protection, and the
+mask options of the NMOS parts (a timer that counts cycles, open-drain pins).
 
-`RetroCore.CPU.PIC16C5x` sits on `CPU.Base`: it derives from `CpuBase`,
-owns typed `Pic16C5xRegisters` / `Pic16C5xInstructionset` / `Pic16C5xDisassembler`
-fields (no casts, no generics, no `CpuContext`), supports an attachable debugger,
-tracer, and the machine-adaptive perf harness, and reads a `[CpuDescription]`.
-
-Program memory is an **internal word-addressed store** (`LoadProgram(...)`); the data
-register file (incl. side-effecting SFRs) is internal to the CPU. The `ISystemBus`
-passed to the constructor satisfies `CpuBase` but is not used for instruction fetch.
-
-## I/O port hooks (ADB-agnostic)
+## Pins
 
 ```csharp
-cpu.OnPortRead  = port => externalPinLevels;          // port is Pic16C5xPort.PortA / PortB / ...
-cpu.OnPortWrite += (port, value, trisMask) => { ... }; // trisMask: 1 bits = input (high-Z)
-cpu.OnTrisChange += (port, trisMask) => { ... };
+cpu.OnPortRead = port => levels;                          // port is Pic16C5xPort.PortA, PortB, ...
+cpu.OnPortWrite += (port, value, inputs) => { ... };      // inputs: a 1 for each pin the CPU does not drive
+cpu.OnTrisChange += (port, inputs) => { ... };            // CMOS parts only
+cpu.SetT0CKI(level);                                      // clock pin of the timer: T0CKI, or RTCC
 ```
 
-When firmware reads a port the core calls `OnPortRead` to sample external pin levels;
-when it writes, it drives `OnPortWrite` with the latch value and direction mask. With
-no read hook attached, reads return the output latch (read-back).
+`OnPortRead` is asked each time the program reads a port. On an NMOS part the read gives the AND of these
+levels and the output latch, because a latch with a 1 only pulls the pin up weakly. Without `OnPortRead` a
+read gives the output latch.
 
-## References
+Program and registers are inside the chip, so `LoadProgram` loads the program and the `ISystemBus` of the
+constructor is not used.
 
-- **PIC16C5X Data Sheet** — Microchip document **DS30453E**:
-  <https://ww1.microchip.com/downloads/en/DeviceDoc/30453E.pdf>
-  This is the family datasheet for the CMOS parts (PIC16C54/55/56/57/58 and the
-  `CR` ROM variants): instruction set, register-file map, `STATUS`/`OPTION`/`TRIS`
-  bit definitions, TMR0 + prescaler, watchdog, and reset behaviour — all of which
-  this core implements. The GI **PIC1650 / PIC1654S / PIC1655** are the earlier
-  bipolar/NMOS members of the same 12-bit core; they share the instruction set but
-  differ in the I/O model (wired-AND ports, no functional `TRIS`/`OPTION`), as noted
-  under *Faithfulness notes* above.
+## Sources
+
+- Microchip, *PIC16C5X Data Sheet*, DS30453D, 2002: all CMOS parts.
+- Microchip, *PIC1654S*, DS33013A, in the *1990 Data Book*, pages 4-35 to 4-50.
+- General Instrument, *PIC Series Microcomputer Data Manual*, April 1983: instructions, timer and ports of the
+  NMOS parts, PIC1655A.
+- General Instrument, *Microelectronics Data Catalog*, 1980: PIC1650A and PIC1655A.
 
 <!-- BEGIN nuget-template-sections (auto-managed by src/eng/scripts/sync-package-readme-template-sections.ps1) -->
 
@@ -109,8 +95,5 @@ Console.WriteLine(cpu.RunsAs.Why);
 ## License
 
 MIT License — see [LICENSE](LICENSE).
-
-Parts of this package come from [MAME](https://github.com/mamedev/mame), each under its own licence: see
-`THIRD-PARTY-NOTICES.txt`.
 
 <!-- END nuget-template-sections -->

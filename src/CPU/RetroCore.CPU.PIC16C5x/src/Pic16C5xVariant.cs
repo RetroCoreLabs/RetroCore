@@ -1,207 +1,189 @@
 //
-// SPDX-License-Identifier: MIT AND BSD-3-Clause
+// SPDX-License-Identifier: MIT
 // Copyright (c) 1985-2026 Ronny Hansen
 // RetroCore Labs — https://github.com/RetroCoreLabs
 // RetroCore -- Emulating yesterday's technology with today's code
 //
-// Ported, and changed since, from MAME:
-//   https://github.com/mamedev/mame/blob/master/src/devices/cpu/pic16c5x/pic16c5x.cpp
-//   license:BSD-3-Clause, copyright-holders:Tony La Porta
-// The licence text is in THIRD-PARTY-NOTICES.txt of this package.
-//
+
+using System;
 
 namespace RetroCore.CPU.PIC16C5x
 {
     /// <summary>
-    /// Silicon variant of the PIC16C5x family. One core emulates them all; they
-    /// differ only in program-ROM width, data-RAM width, port count, the I/O model
-    /// (GI wired-AND vs CMOS tri-state), the system-instruction decode path, and the
-    /// clock divider.
+    /// The devices this package emulates. They share one instruction set and differ in memory size, ports,
+    /// clock division and in what the CMOS parts added to the NMOS ones.
     /// </summary>
     /// <remarks>
-    /// Mirrors the PIC16C5x device-type table.
-    /// The <see cref="Pic1654S"/> is the primary variant for RetroCore: it is the GI
-    /// part inside the Apple 342S0440-B ADB transceiver.
+    /// Sources: Microchip "PIC16C5X Data Sheet" DS30453D (2002), Table 1-1 (page 6), for the CMOS parts;
+    /// General Instrument "PIC Series Microcomputer Data Manual" (April 1983), page 34, and
+    /// "Microelectronics Data Catalog" (1980) for the PIC1650A and PIC1655A; Microchip "PIC1654S" DS33013A,
+    /// "1990 Data Book" pages 4-35 to 4-50, for the PIC1654S.
     /// </remarks>
     public enum Pic16C5xVariant
     {
         /// <summary>
-        /// Microchip PIC16C54 — CMOS, 512×12 ROM, 25 B RAM, ports A+B.
+        /// Microchip PIC16C54 — CMOS, 512 words, 25 bytes of RAM, ports A and B.
         /// </summary>
         Pic16C54,
 
         /// <summary>
-        /// Microchip PIC16C55 — CMOS, 512×12 ROM, 24 B RAM, ports A+B+C.
+        /// Microchip PIC16C55 — CMOS, 512 words, 24 bytes of RAM, ports A, B and C.
         /// </summary>
         Pic16C55,
 
         /// <summary>
-        /// Microchip PIC16C56 — CMOS, 1024×12 ROM, 25 B RAM, ports A+B.
+        /// Microchip PIC16C56 — CMOS, 1024 words, 25 bytes of RAM, ports A and B.
         /// </summary>
         Pic16C56,
 
         /// <summary>
-        /// Microchip PIC16C57 — CMOS, 2048×12 ROM, 72 B RAM (banked), ports A+B+C.
+        /// Microchip PIC16C57 — CMOS, 2048 words, 72 bytes of RAM in four banks, ports A, B and C.
         /// </summary>
         Pic16C57,
 
         /// <summary>
-        /// Microchip PIC16C58 — CMOS, 2048×12 ROM, 73 B RAM (banked), ports A+B.
+        /// Microchip PIC16C58 — CMOS, 2048 words, 73 bytes of RAM in four banks, ports A and B.
         /// </summary>
         Pic16C58,
 
         /// <summary>
-        /// General Instrument PIC1650 — NMOS, 512×12 ROM, 23 B RAM, ports A+B+C+D.
+        /// General Instrument PIC1650A — NMOS, 512 words, 23 bytes of RAM, ports A, B, C and D.
         /// </summary>
         Pic1650,
 
         /// <summary>
-        /// General Instrument PIC1654S — NMOS, 512×12 ROM, 25 B RAM, ports A+B, ÷8 clock.
-        /// The Apple 342S0440-B ADB transceiver. This is the primary RetroCore variant.
+        /// PIC1654S — NMOS, 512 words, 25 bytes of RAM, ports A and B, eight clocks for an instruction cycle.
         /// </summary>
         Pic1654S,
 
         /// <summary>
-        /// General Instrument PIC1655 — NMOS, 512×12 ROM, 24 B RAM, ports A(in)+B(out)+C.
+        /// General Instrument PIC1655A — NMOS, 512 words, 24 bytes of RAM, port A for input, port B for
+        /// output, port C for both.
         /// </summary>
         Pic1655
     }
 
     /// <summary>
-    /// Immutable per-variant configuration resolved once at construction. Holds the
-    /// derived masks and behavioural switches the core branches on, so the hot path
-    /// never re-derives them.
+    /// What one device of the family has: sizes, masks and ports. Worked out once, when the CPU is made.
     /// </summary>
-    /// <remarks>
-    /// All numbers come from the PIC16C5x device parameters:
-    /// the device table supplies <c>program_width</c>, <c>data_width</c> and
-    /// the <c>picmodel</c> id; device-start derives the program/data/
-    /// status masks; the GI vs CMOS split is the NMOS-part test. The ÷8
-    /// clock divider for the PIC1654S is a part-specific override.
-    /// </remarks>
     public readonly struct Pic16C5xVariantProfile
     {
+        // The file address of port A. The other ports follow it, then the RAM.
+        private const int PortAFile = 5;
+
         /// <summary>
-        /// The variant this profile describes.
+        /// The device.
         /// </summary>
         public readonly Pic16C5xVariant Variant;
 
         /// <summary>
-        /// <c>picmodel</c> id (e.g. 0x1654 for the PIC1654S, 0x16C54 for the PIC16C54). Used for the model-specific port and STATUS branches.
-        /// </summary>
-        public readonly int PicModel;
-
-        /// <summary>
-        /// Program-counter width in bits (9, 10, or 11). 1&lt;&lt;width words of 12-bit ROM.
+        /// Bits in the program counter: 9, 10 or 11.
         /// </summary>
         public readonly int ProgramWidth;
 
         /// <summary>
-        /// Data-RAM address width in bits (5 or 7). Drives the file-register mask and whether direct addressing is banked.
-        /// </summary>
-        public readonly int DataWidth;
-
-        /// <summary>
-        /// Number of bidirectional I/O ports (2 = A+B, 3 = A+B+C, 4 = A+B+C+D).
-        /// </summary>
-        public readonly int PortCount;
-
-        /// <summary>
-        /// True for the GI NMOS parts (PIC1650/1654S/1655): wired-AND ports, no real TRIS, STATUS high bits read as 1, and OPTION/SLEEP/CLRWDT/TRIS decode as NOP.
-        /// </summary>
-        public readonly bool IsGI;
-
-        /// <summary>
-        /// Oscillator-to-instruction-cycle divider. 8 for the PIC1654S, 4 for every other variant.
-        /// </summary>
-        public readonly int ClockDivider;
-
-        /// <summary>
-        /// Program address mask, <c>(1&lt;&lt;ProgramWidth)-1</c>. Also the reset vector (PIC resets to the TOP of ROM).
+        /// The highest program address. It is also the reset vector: a reset sets every bit of the program
+        /// counter (DS30453D, 6.5.2, page 32; the NMOS parts start at octal 777, DS33013A page 4-36).
         /// </summary>
         public readonly ushort ProgramMask;
 
         /// <summary>
-        /// Data address mask, <c>(1&lt;&lt;DataWidth)-1</c>. FSR reads OR the unused high bits to 1.
+        /// The bits of FSR that choose a RAM bank: 60h on the PIC16C57 and C58, 0 on a part with one bank.
         /// </summary>
-        public readonly byte DataMask;
+        public readonly byte BankMask;
 
         /// <summary>
-        /// STATUS writable mask: 0x07 on GI parts (only C/DC/Z are real bits; high bits forced to 1), 0xFF on CMOS.
+        /// The bits of FSR that do not exist and read as 1.
         /// </summary>
-        public readonly byte StatusMask;
+        public readonly byte FsrOnes;
 
         /// <summary>
-        /// First file-register address that is general-purpose RAM: 5 + <see cref="PortCount"/> (PORTA is always at 5). Addresses 0..RamStart-1 are special-function registers.
+        /// Number of ports, from port A on: 2, 3 or 4.
+        /// </summary>
+        public readonly int PortCount;
+
+        /// <summary>
+        /// The file address of the first byte of RAM.
         /// </summary>
         public readonly int RamStart;
 
         /// <summary>
-        /// Construct a fully-derived profile from the raw device parameters.
+        /// Bytes of RAM, all banks together.
         /// </summary>
-        /// <param name="variant">
-        /// The enum value this profile describes.
-        /// </param>
-        /// <param name="picModel">
-        /// picmodel id.
-        /// </param>
-        /// <param name="programWidth">
-        /// Program-counter width in bits.
-        /// </param>
-        /// <param name="dataWidth">
-        /// Data-RAM address width in bits.
-        /// </param>
-        /// <param name="portCount">
-        /// Number of I/O ports.
-        /// </param>
-        /// <param name="isGI">
-        /// True for the GI NMOS parts.
-        /// </param>
-        /// <param name="clockDivider">
-        /// Oscillator-to-instruction-cycle divider.
-        /// </param>
-        public Pic16C5xVariantProfile(Pic16C5xVariant variant, int picModel, int programWidth, int dataWidth, int portCount, bool isGI, int clockDivider)
+        public readonly int RamBytes;
+
+        /// <summary>
+        /// True for the NMOS parts PIC1650A, PIC1654S and PIC1655A. They have no TRIS, OPTION, SLEEP and
+        /// CLRWDT, no prescaler and no watchdog, bits 3 to 7 of STATUS are ones, and a port pin is an input
+        /// when its latch holds a 1.
+        /// </summary>
+        public readonly bool IsNmos;
+
+        /// <summary>
+        /// True for the PIC1655A: port A has inputs only, port B has outputs only.
+        /// </summary>
+        public readonly bool HasOneWayPorts;
+
+        /// <summary>
+        /// The bits of port A a read can give; the others read as 0.
+        /// </summary>
+        public readonly byte PortAReadMask;
+
+        /// <summary>
+        /// Oscillator clocks in one instruction cycle: 8 on the PIC1654S, 4 on the others.
+        /// </summary>
+        public readonly int ClockDivider;
+
+        private Pic16C5xVariantProfile(Pic16C5xVariant variant, int programWidth, int portCount, bool banked = false, bool nmos = false,
+            bool oneWayPorts = false, byte portAReadMask = 0x0F, int clockDivider = 4)
         {
             Variant = variant;
-            PicModel = picModel;
             ProgramWidth = programWidth;
-            DataWidth = dataWidth;
-            PortCount = portCount;
-            IsGI = isGI;
-            ClockDivider = clockDivider;
             ProgramMask = (ushort)((1 << programWidth) - 1);
-            DataMask = (byte)((1 << dataWidth) - 1);
-            StatusMask = isGI ? (byte)0x07 : (byte)0xFF; // device-start: NMOS part ? 0x07 : 0xff
-            RamStart = 5 + portCount;                    // PORTA@5, PORTB@6, PORTC@7 ..., then RAM
+            BankMask = banked ? (byte)0x60 : (byte)0x00;
+            FsrOnes = banked ? (byte)0x80 : (byte)0xE0;
+            PortCount = portCount;
+            RamStart = PortAFile + portCount;
+            // File addresses 10h to 1Fh exist once for each bank, those below only once.
+            RamBytes = 32 - RamStart + (banked ? 3 * 16 : 0);
+            IsNmos = nmos;
+            HasOneWayPorts = oneWayPorts;
+            PortAReadMask = portAReadMask;
+            ClockDivider = clockDivider;
         }
 
         /// <summary>
-        /// Resolve the fully-derived profile for <paramref name="variant"/>. The
-        /// tuple is (picmodel, program_width, data_width, port_count, isGI, clockDiv).
+        /// Gives what a device has.
         /// </summary>
+        /// <remarks>
+        /// Program and RAM sizes and ports of the CMOS parts: DS30453D Table 1-1 (page 6) and Figures 6-4 to
+        /// 6-6 (pages 26 and 27); FSR: 6.7 (page 33); four clocks: 3.1 (page 13). NMOS parts: the 1983 data
+        /// manual, page 34, with four clocks for the PIC1650A and PIC1655A (page 31). The PIC1654S: "The
+        /// frequency of oscillation is 8 times the instruction cycle frequency" (DS33013A, page 4-37).
+        /// </remarks>
         /// <param name="variant">
-        /// The variant to resolve.
+        /// The device.
         /// </param>
         /// <returns>
-        /// The immutable profile for that variant.
+        /// Its sizes, masks and ports.
         /// </returns>
+        /// <exception cref="ArgumentOutOfRangeException">
+        /// There is no such device.
+        /// </exception>
         public static Pic16C5xVariantProfile Resolve(Pic16C5xVariant variant)
         {
             switch (variant)
             {
-                // CMOS parts — ÷4 clock, real TRIS, full STATUS, 0x00x system-opcode table.
-                case Pic16C5xVariant.Pic16C54: return new Pic16C5xVariantProfile(variant, 0x16C54, 9, 5, 2, false, 4);
-                case Pic16C5xVariant.Pic16C55: return new Pic16C5xVariantProfile(variant, 0x16C55, 9, 5, 3, false, 4);
-                case Pic16C5xVariant.Pic16C56: return new Pic16C5xVariantProfile(variant, 0x16C56, 10, 5, 2, false, 4);
-                case Pic16C5xVariant.Pic16C57: return new Pic16C5xVariantProfile(variant, 0x16C57, 11, 7, 3, false, 4);
-                case Pic16C5xVariant.Pic16C58: return new Pic16C5xVariantProfile(variant, 0x16C58, 11, 7, 2, false, 4);
-
-                // GI NMOS parts — wired-AND ports, STATUS high bits = 1, OPTION/SLEEP/CLRWDT/TRIS = NOP.
-                case Pic16C5xVariant.Pic1650: return new Pic16C5xVariantProfile(variant, 0x1650, 9, 5, 4, true, 4);
-                case Pic16C5xVariant.Pic1654S: return new Pic16C5xVariantProfile(variant, 0x1654, 9, 5, 2, true, 8); // ÷8 override
-                case Pic16C5xVariant.Pic1655: return new Pic16C5xVariantProfile(variant, 0x1655, 9, 5, 3, true, 4);
-
-                default: return new Pic16C5xVariantProfile(Pic16C5xVariant.Pic1654S, 0x1654, 9, 5, 2, true, 8);
+                case Pic16C5xVariant.Pic16C54: return new Pic16C5xVariantProfile(variant, 9, 2);
+                case Pic16C5xVariant.Pic16C55: return new Pic16C5xVariantProfile(variant, 9, 3);
+                case Pic16C5xVariant.Pic16C56: return new Pic16C5xVariantProfile(variant, 10, 2);
+                case Pic16C5xVariant.Pic16C57: return new Pic16C5xVariantProfile(variant, 11, 3, banked: true);
+                case Pic16C5xVariant.Pic16C58: return new Pic16C5xVariantProfile(variant, 11, 2, banked: true);
+                case Pic16C5xVariant.Pic1650: return new Pic16C5xVariantProfile(variant, 9, 4, nmos: true, portAReadMask: 0xFF);
+                // Port A has four pins: "The four MSB's are always read as logic 0's" (DS33013A, page 4-37).
+                case Pic16C5xVariant.Pic1654S: return new Pic16C5xVariantProfile(variant, 9, 2, nmos: true, clockDivider: 8);
+                case Pic16C5xVariant.Pic1655: return new Pic16C5xVariantProfile(variant, 9, 3, nmos: true, oneWayPorts: true);
+                default: throw new ArgumentOutOfRangeException(nameof(variant), variant, "no such PIC device");
             }
         }
     }
