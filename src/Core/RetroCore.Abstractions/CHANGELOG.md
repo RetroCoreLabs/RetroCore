@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [0.1.0] - Unreleased
 
+### Added - the keys, the state and the time of a cassette deck (2027-01-01)
+- `ITapeTransport`: play, stop, record, rewind, wind to the end, a state (`TapeDeckState`), the place and the length in
+  seconds, named places on the tape and a note in words. `ITapeDeckMachine.GetTapeTransport` gives it for a storage slot;
+  `TapeDecks` holds the words and numbers the storage window and the `tape.*` commands share. `ITapeDeck`, the counter in
+  bytes, stays as it was.
+
 ### Fixed - registers on the ports of a chip that also has memory (2026-12-31)
 - `ChipRegisterMapAttribute.OnPorts`: the registers of the map are I/O ports. A chip with ports and memory, such as the
   ULA of the ZX Spectrum, showed a byte of its screen memory in place of the port.

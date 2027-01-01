@@ -13,6 +13,7 @@ namespace RetroCore.Abstractions.Storage
     /// <remarks>
     /// The position is a byte offset into the tape image. Playing reads from it and recording writes at it, and both
     /// move it on. Recording over existing bytes replaces them; recording at the end makes the tape longer.
+    /// The keys of the deck, its state and its place in time are in <see cref="ITapeTransport"/>.
     /// </remarks>
     public interface ITapeDeck
     {
@@ -39,8 +40,13 @@ namespace RetroCore.Abstractions.Storage
     }
 
     /// <summary>
-    /// A machine whose storage slots include cassette decks with a tape counter.
+    /// A machine whose storage slots include cassette decks.
     /// </summary>
+    /// <remarks>
+    /// A deck can be asked for in two shapes. <see cref="GetTapeTransport"/> gives its keys, state and time, which is
+    /// what the storage window and the <c>tape.*</c> commands use. <see cref="GetTapeDeck"/> gives its counter in
+    /// bytes, for a deck whose tape is a row of bytes; a deck of pulses or of recorded sound gives null there.
+    /// </remarks>
     public interface ITapeDeckMachine
     {
         /// <summary>
@@ -56,5 +62,23 @@ namespace RetroCore.Abstractions.Storage
         /// The deck, or null when that slot unit is not a cassette deck.
         /// </returns>
         ITapeDeck? GetTapeDeck(string slotId, int unit);
+
+        /// <summary>
+        /// Returns the keys, the state and the time counter of the deck behind a storage slot unit.
+        /// </summary>
+        /// <remarks>
+        /// Without an answer of its own a machine gives the deck of <see cref="GetTapeDeck"/> when that deck has the
+        /// keys. A machine whose deck has no byte counter writes this method itself.
+        /// </remarks>
+        /// <param name="slotId">
+        /// The slot id, as in <see cref="StorageSlotDescriptor.SlotId"/>.
+        /// </param>
+        /// <param name="unit">
+        /// The unit within the slot.
+        /// </param>
+        /// <returns>
+        /// The deck, or null when that slot unit is not a cassette deck or its deck has no keys.
+        /// </returns>
+        ITapeTransport? GetTapeTransport(string slotId, int unit) => GetTapeDeck(slotId, unit) as ITapeTransport;
     }
 }
