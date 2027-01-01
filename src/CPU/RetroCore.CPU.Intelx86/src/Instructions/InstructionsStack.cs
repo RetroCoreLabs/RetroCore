@@ -82,7 +82,7 @@ namespace RetroCore.CPU.Intelx86.Instructions
             // 80386+ protected mode) uses the full 32-bit ESP + a 32-bit offset.
             // The 16-bit path below is byte-identical to before — SS.B is never
             // set by real-mode / 16-bit-PM code, so existing tests are
-            // unaffected. dosbox-x: cpu.stack.big / stack.mask.
+            // unaffected. 80386 PRM section 16.1: the B bit picks ESP or SP.
             if (StackBig(in cpu))
             {
                 cpu.ESP -= 2;

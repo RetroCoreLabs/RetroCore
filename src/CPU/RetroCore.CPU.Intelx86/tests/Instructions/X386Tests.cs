@@ -649,7 +649,7 @@ namespace RetroCore.CPU.Intelx86.Tests.Instructions
             for (int i = 0; i < 6; i++) bus.Memory[0x20100 + i] = 0xAA;
             cpu.ExecuteOne();
             // Phase 0 (mode-handling fix): GDTR resets to base 0 / limit 0xFFFF
-            // (dosbox cpu.cpp:3641-3642). The m48 image is limit (2 bytes, LE)
+            // (Intel SDM Vol 3A Table 9-1; undefined in the 80386 PRM). The m48 image is limit (2 bytes, LE)
             // then base (4 bytes, LE on a 386): FF FF 00 00 00 00.
             byte[] expected = { 0xFF, 0xFF, 0x00, 0x00, 0x00, 0x00 };
             for (int i = 0; i < 6; i++)

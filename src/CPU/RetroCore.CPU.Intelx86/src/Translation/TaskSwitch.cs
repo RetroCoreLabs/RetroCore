@@ -437,8 +437,8 @@ namespace RetroCore.CPU.Intelx86.Translation
         //  - The upper halves of EAX-EDI: "When the general-purpose registers are loaded or
         //    saved from a 16-bit TSS, the upper 16 bits of the registers are modified and not
         //    maintained" (Intel SDM vol. 3A, Task Management, page 7-16). Intel does not say
-        //    what they become. They are set to FFFF: the only concrete value any source gives
-        //    (one other emulator, since 2001, with no source cited; test386.asm copied it).
+        //    what they become. No Intel document found for it. They are set to FFFF, the value
+        //    the test program test386.asm expects.
         //    NOT measured on a real 386 or 486 (owner's decision of 2026-11-10; BUGS.md).
         //  - FS and GS: a 16-bit TSS has no fields for them, and no Intel text says what they
         //    hold. They are loaded with the null selector, from the same source as FFFF. NOT

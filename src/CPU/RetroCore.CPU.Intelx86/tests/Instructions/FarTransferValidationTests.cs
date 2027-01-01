@@ -16,7 +16,7 @@ namespace RetroCore.CPU.Intelx86.Tests.Instructions
     /// must be a present code segment whose privilege permits the transfer, else
     /// #GP / #NP. Driven through <see cref="Cpu8086.ExecuteOne"/> on a far-JMP
     /// (0xEA) instruction; the fault is observed via a gate offset (#GP→0x1300,
-    /// #NP→0x1100). dosbox-x: CPU_JMP (cpu.cpp:1804-1911).
+    /// #NP→0x1100). 80386 PRM section 6.3.3 and JMP, operation.
     /// </summary>
     [TestFixture]
     public class FarTransferValidationTests

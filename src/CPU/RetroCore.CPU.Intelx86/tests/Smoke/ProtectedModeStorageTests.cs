@@ -45,9 +45,10 @@ namespace RetroCore.CPU.Intelx86.Tests.Smoke
             cpu.Reset();
             ref var s = ref cpu.Registers.State;
 
-            // Phase 0 (mode-handling fix, Finding 7) — real 80286/80386 silicon
-            // resets IDTR to base 0 / limit 0x3FF (the 256-vector real-mode IVT
-            // image) and GDTR to base 0 / limit 0xFFFF. dosbox-x cpu.cpp:3641-3642.
+            // Phase 0 (mode-handling fix, Finding 7) — reset leaves IDTR at
+            // base 0 / limit 0x3FF, the 256-vector real-mode IVT image (80286 PRM
+            // section 10.4, 80386 PRM section 10.1), and GDTR at base 0 / limit
+            // 0xFFFF (Intel SDM Vol 3A Table 9-1; undefined in the 80386 PRM).
             // Without the 0x3FF IDT limit the first protected-mode exception
             // falls into the degraded "no IDT wired" fallback instead of the
             // real IDT path. LDTR/TR stay zero (loaded only by LLDT/LTR).
