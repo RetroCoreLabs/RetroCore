@@ -60,7 +60,7 @@ namespace RetroCore.Chips.VirtIO
         Manufacturer = "OASIS VIRTIO",
         PartNumber = "virtio-mmio v2",
         Year = 2014)]
-    [ChipRegisterMap(typeof(VirtioMmioRegister), RegisterWidthBytes = 4, ByteOrder = RegisterByteOrder.LittleEndian)]
+    [ChipRegisterMap(typeof(VirtioMmioRegister), RegionName = "virtio-mmio registers", RegisterWidthBytes = 4, ByteOrder = RegisterByteOrder.LittleEndian)]
     [ChipRegisterMap(typeof(VirtioNetConfigRegister), BaseOffset = 0x100, RegionName = NetRegion)]
     [ChipRegisterMap(typeof(VirtioBlkConfigRegister), BaseOffset = 0x100, RegionName = BlkRegion, RegisterWidthBytes = 4, ByteOrder = RegisterByteOrder.LittleEndian)]
     [ChipRegisterMap(typeof(VirtioGpuConfigRegister), BaseOffset = 0x100, RegionName = GpuRegion, RegisterWidthBytes = 4, ByteOrder = RegisterByteOrder.LittleEndian)]
