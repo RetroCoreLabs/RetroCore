@@ -8,6 +8,7 @@
 using System;
 using RetroCore.Abstractions.Chips;
 using RetroCore.Abstractions.Persistence;
+using RetroCore.Abstractions.Scheduling;
 using RetroCore.Chips.Base;
 using RetroCore.Chips.Motorola.RTC.MC146818;
 
@@ -24,6 +25,10 @@ namespace RetroCore.Machines.BBCMicro
     ///  - <c>$00-$09</c> — clock (seconds / minutes / hours / day / date / month / year, BCD or binary per reg B bit 2).
     ///  - <c>$0A-$0D</c> — control registers A-D.
     ///  - <c>$0E-$3F</c> — 50 bytes of user CMOS RAM (the *CONFIGURE settings).
+    ///
+    /// The registers, the clock that runs in them and their flags are the <see cref="MC146818"/>, which the HD146818 is
+    /// Hitachi's version of. The battery of a real Master keeps the clock right while the machine is off; here the clock
+    /// is set to the time of the host when the machine is made, and runs with the machine from there.
     ///
     /// On the Master the chip is NOT memory-mapped: it is bit-banged through the
     /// system VIA — PB6 = chip-enable, PB7 = address-strobe (latch the address from
@@ -48,6 +53,10 @@ namespace RetroCore.Machines.BBCMicro
     {
         /// <summary>Number of addressable registers (clock + control + user RAM).</summary>
         public const int RegisterCount = 64;
+
+        // Ports of the chip that holds the registers: the number of a register goes to the first, its byte to the second.
+        private const uint IndexPort = 0;
+        private const uint DataPort = 1;
 
         // Register-B bit 2 selects binary (1) vs BCD (0) for the clock registers.
         private const int RegB = 0x0B;
@@ -85,17 +94,18 @@ namespace RetroCore.Machines.BBCMicro
         // clock + control registers ($00-$0D) are not persisted (they are volatile state).
         private const int UserRamSize = RegisterCount - UserRamStart;   // 50
 
-        private readonly byte[] _registers = new byte[RegisterCount];
+        private readonly MC146818 _chip = new MC146818(IndexPort, "HD146818");
         private bool _chipEnable;
         private byte _address;
         private bool _dirty;            // a guest write to the user-RAM region since the last save
 
-        /// <summary>Construct the Master CMOS/RTC with the Acorn factory defaults loaded.</summary>
+        /// <summary>Construct the Master CMOS/RTC with the Acorn factory defaults loaded and the clock at the time of the host.</summary>
         /// <param name="name">Diagnostic name for logging / UI.</param>
         public BbcMasterCmosRtc(string name = "Master CMOS/RTC")
         {
             Name = name;
             LoadDefaults();
+            SetTime(DateTime.Now);
         }
 
         /// <summary>True while the chip-enable line (system VIA PB6) is asserted.</summary>
@@ -115,6 +125,36 @@ namespace RetroCore.Machines.BBCMicro
             // reset must not wipe either — so this deliberately does not reload defaults.
             _chipEnable = false;
             _address = 0;
+        }
+
+        /// <summary>
+        /// Runs the clock: one second of the machine is one second here.
+        /// </summary>
+        /// <param name="tick">
+        /// The time of the machine.
+        /// </param>
+        public override void Clock(in SchedulerTick tick) => _chip.Clock(in tick);
+
+        /// <summary>
+        /// Sets the time and the date, in the form register B asks for.
+        /// </summary>
+        /// <param name="time">
+        /// The new time. The chip keeps the last two digits of the year.
+        /// </param>
+        public void SetTime(DateTime time)
+        {
+            SetClockRegister(MC146818Register.Seconds, time.Second);
+            SetClockRegister(MC146818Register.Minutes, time.Minute);
+            SetClockRegister(MC146818Register.Hours, time.Hour);
+            SetClockRegister(MC146818Register.DayOfWeek, (int)time.DayOfWeek + 1);  // 1 is Sunday
+            SetClockRegister(MC146818Register.DayOfMonth, time.Day);
+            SetClockRegister(MC146818Register.Month, time.Month);
+            SetClockRegister(MC146818Register.Year, time.Year % 100);
+        }
+
+        private void SetClockRegister(MC146818Register register, int value)
+        {
+            _chip.WriteRegisterDirect((int)register, (byte)(ClockIsBinary ? value : ((value / 10) << 4) | (value % 10)));
         }
 
         // ── VIA-driven access ────────────────────────────────────────────────────
@@ -139,7 +179,8 @@ namespace RetroCore.Machines.BBCMicro
         {
             ReadCount++;
             LastReadAddress = _address;
-            return _registers[_address];
+            _chip.WritePort(IndexPort, _address);
+            return _chip.ReadPort(DataPort);
         }
 
         /// <summary>Write a byte to the latched address (on the data-strobe falling edge during a write cycle).</summary>
@@ -149,7 +190,8 @@ namespace RetroCore.Machines.BBCMicro
             // Control registers C and D are read-only; everything else (clock, reg A/B,
             // user RAM) accepts writes. This keeps *CONFIGURE persistence working.
             if (_address == 0x0C || _address == 0x0D) return;
-            _registers[_address] = value;
+            _chip.WritePort(IndexPort, _address);
+            _chip.WritePort(DataPort, value);
             // A write to the battery-backed user-RAM region marks the CMOS dirty so the
             // framework persists it (the *CONFIGURE settings); clock writes are volatile.
             if (_address >= UserRamStart) _dirty = true;
@@ -164,9 +206,10 @@ namespace RetroCore.Machines.BBCMicro
         /// <param name="bits">Their new values.</param>
         internal void SetSettingBits(int number, byte mask, byte bits)
         {
-            byte value = (byte)((_registers[UserRamStart + number] & ~mask) | (bits & mask));
-            if (value == _registers[UserRamStart + number]) return;
-            _registers[UserRamStart + number] = value;
+            byte old = _chip.ReadRegisterDirect(UserRamStart + number);
+            byte value = (byte)((old & ~mask) | (bits & mask));
+            if (value == old) return;
+            _chip.WriteRegisterDirect(UserRamStart + number, value);
             _dirty = true;
         }
 
@@ -188,7 +231,7 @@ namespace RetroCore.Machines.BBCMicro
         public byte[] GetNvramSnapshot()
         {
             byte[] snapshot = new byte[UserRamSize];
-            Array.Copy(_registers, UserRamStart, snapshot, 0, UserRamSize);
+            for (int i = 0; i < UserRamSize; i++) snapshot[i] = _chip.ReadRegisterDirect(UserRamStart + i);
             return snapshot;
         }
 
@@ -197,7 +240,7 @@ namespace RetroCore.Machines.BBCMicro
         {
             // Restoring the coin-cell image is not a guest write — do NOT set dirty.
             int n = data.Length < UserRamSize ? data.Length : UserRamSize;
-            for (int i = 0; i < n; i++) _registers[UserRamStart + i] = data[i];
+            for (int i = 0; i < n; i++) _chip.WriteRegisterDirect(UserRamStart + i, data[i]);
         }
 
         /// <inheritdoc/>
@@ -206,24 +249,23 @@ namespace RetroCore.Machines.BBCMicro
         // ── Helpers ──────────────────────────────────────────────────────────────
 
         /// <summary>True when the clock registers are in binary (vs BCD) format, per register B bit 2.</summary>
-        public bool ClockIsBinary => (_registers[RegB] & RegBBinary) != 0;
+        public bool ClockIsBinary => (_chip.ReadRegisterDirect(RegB) & RegBBinary) != 0;
 
         /// <summary>Debug-only read of a register / CMOS-RAM byte without disturbing the latched address.</summary>
         /// <param name="address">Register address (masked to 0..63).</param>
         /// <returns>The byte at that address.</returns>
-        public byte PeekRegister(int address) => _registers[address & 0x3F];
+        public byte PeekRegister(int address) => _chip.PeekIndirectRegister(0, address & 0x3F);
 
         /// <inheritdoc/>
         public byte PeekIndirectRegister(int channel, int registerIndex)
         {
-            return channel == 0 && registerIndex >= 0 && registerIndex < RegisterCount ? _registers[registerIndex] : (byte)0;
+            return channel == 0 && registerIndex >= 0 && registerIndex < RegisterCount ? _chip.PeekIndirectRegister(0, registerIndex) : (byte)0;
         }
 
-        /// <summary>Reload the Acorn factory CMOS defaults into the user-RAM region (clock + control registers stay zeroed).</summary>
+        /// <summary>Reload the Acorn factory CMOS defaults into the user-RAM region.</summary>
         private void LoadDefaults()
         {
-            for (int i = 0; i < _registers.Length; i++) _registers[i] = 0;
-            for (int i = 0; i < DefaultUserRam.Length; i++) _registers[UserRamStart + i] = DefaultUserRam[i];
+            for (int i = 0; i < DefaultUserRam.Length; i++) _chip.WriteRegisterDirect(UserRamStart + i, DefaultUserRam[i]);
         }
     }
 }

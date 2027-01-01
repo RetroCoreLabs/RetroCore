@@ -1102,6 +1102,7 @@ namespace RetroCore.Machines.BBCMicro
             RegisterDeviceByFrequency(_adc, ChipClockHz, "uPD7002-ADC");
             RegisterDeviceByFrequency(new PsgQuadClock(_psg), ChipClockHz, "SN76489");
             RegisterDeviceByFrequency(_floppy, ChipClockHz, "FDC-1770");
+            if (_rtc != null) RegisterDeviceByFrequency(_rtc, 32_768, "HD146818");   // its own crystal
         }
 
         // ── Wiring ───────────────────────────────────────────────────────────────
