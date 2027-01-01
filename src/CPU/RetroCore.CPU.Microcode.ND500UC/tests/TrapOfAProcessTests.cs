@@ -402,6 +402,28 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
         }
 
         /// <summary>
+        /// <c>OTE1 :=</c> inside a trap handler writes the kept own enable bits, not the register the trap test looks at: the register stays at the mother's
+        /// bits until RETT, and after RETT the program reads the value the handler loaded.
+        /// </summary>
+        /// <remarks>
+        /// Microprogram 10611: the load writes the word at 164B of the process block (012516B) and builds the register again (012517B to 011575B), which
+        /// takes the own bits only when the word at 234B is 0 (011602B, 011603B). RETT clears 234B (011757B) and builds the register again (011763B).
+        /// </remarks>
+        [Test]
+        public void OwnEnablesLoadedInsideAHandler()
+        {
+            const uint Overflow = (uint)S1Status.Overflow;
+            const uint Loaded = 0x1000;
+            // W1 := largest number, W1 + largest number, OTE1 =: B.40, an illegal code. The handler: ENTT, OTE1 := 1000H, OTE1 =: B.44, RETT.
+            byte[] program = [0x0C, 0xCF, 0x7F, 0xFF, 0xFF, 0xFF, 0x54, 0xCF, 0x7F, 0xFF, 0xFF, 0xFF, 0xFD, 0xC5, 0xC1, 0x28, 0];
+            byte[] handler = [0xBC, 0x10, 0x18, 0xFD, 0xBB, 0xCF, 0x00, 0x00, 0x10, 0x00, 0xFD, 0xC5, 0xC1, 0x2C, 0x83];
+            (uint Number, uint P) end = Run(program, handler, 9, Overflow, 0, 0, 0x8000u | PhysicalSegment, out CpuND500UC cpu, modify: 0xFFFFFFFF);
+            Assert.That(end, Is.EqualTo((33u, Program + 16)));
+            Assert.That((InTheFrame(cpu, 0x2C).ToString("X"), cpu.Memory!.Read(Moved * 2048 + (Frame & 0xFFFF) + 0x28, 4).ToString("X"), cpu.Regs.Te.ToString("X")),
+                Is.EqualTo((Loaded.ToString("X"), Loaded.ToString("X"), Loaded.ToString("X"))));
+        }
+
+        /// <summary>
         /// The trap bits that need an event after they are loaded: the handler is entered at the instruction that gives the event, with the two addresses in the
         /// frame that Norsk Data's test program wants.
         /// </summary>
