@@ -154,7 +154,7 @@ namespace RetroCore.Chips.Motorola.Video.MC6847
         // bit-depth (CG 2bpp vs RG 1bpp). Indexed by V = SAM mode 0..7.
         //   scanlines per fetched row (ydiv): V0=12 (text cell), 1/2/3 elsewhere.
         //   bytes per fetched row (hclr): CLR4=32, CLR3=16.
-        // (Matches XRoar vdg_ydivs / vdg_hclrs.)
+        // (MC6883 data sheet, figure 5, page 5-331; 32 bytes when B1-B4 are cleared, 16 when B1-B3 are.)
         static readonly int[] SamScanlinesPerRow = { 12, 1, 3, 1, 2, 1, 1, 1 };
         static readonly int[] SamBytesPerRow = { 32, 16, 32, 16, 32, 16, 32, 32 };
 

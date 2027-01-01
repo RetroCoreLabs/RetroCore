@@ -113,8 +113,7 @@ namespace RetroCore.Desktop.Controls
         /// <summary>
         /// Enables bilinear upscaling instead of crisp nearest-neighbour. Default
         /// <c>false</c> (crisp) so pixel-art machines are never blurred. A host may turn
-        /// it on for soft-CRT-style displays such as BBC MODE 7 teletext, mirroring how
-        /// BeebEm applies smoothing to its teletext output.
+        /// it on for soft-CRT-style displays such as BBC MODE 7 teletext.
         /// </summary>
         public bool Smoothing
         {

@@ -43,12 +43,6 @@ namespace RetroCore.Chips.Motorola.Video.MC6847
     /// The 6847 was intended for a specific use, and thus limited, while the 6845 was a more general controller, with wider potential.
     /// You needed more hardware with the latter, but you could configure it endlessly, so it could generate all kinds of sync frequencies, and thus saw wide use.
     ///
-    /// Port from xroar ?
-    /// https://www.6809.org.uk/xroar/
-    ///
-    /// Mame
-    /// https://github.com/mamedev/mame/blob/master/src/devices/video/mc6847.cpp
-    ///
     /// All data bus lines are connected through a latch to the main data bus.
     /// Additionally, the !A/S and INV lines are wired to D7 and D6 respectively so that 8-bit data in text mode also controls display of semigraphic characters and reverse video.
     ///

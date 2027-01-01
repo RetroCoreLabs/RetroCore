@@ -11,7 +11,7 @@ namespace RetroCore.CPU.MC68K.Tests
     /// Tests all control registers, all function code values, all data/address register
     /// combinations, privilege checks, and MOVEC+MOVES integration.
     ///
-    /// Cross-referenced against Motorola 68010/68020 PRM, Musashi, WinUAE, and Moira.
+    /// Cross-referenced against the Motorola 68010/68020 PRM and Musashi.
     /// </summary>
     [TestFixture]
     [Timeout(5000)]

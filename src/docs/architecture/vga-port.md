@@ -1,10 +1,9 @@
-# IBM VGA — clean-room port (Phase 1)
+# IBM VGA port (Phase 1)
 
 Full path: `src\docs\architecture\vga-port.md`
 
-Clean-room (MIT) IBM VGA adapter for the PC/AT family. Behaviour is aligned to the
-documented VGA register set and cross-checked against MAME and dosbox-x
-(`src/hardware/vga_*.cpp` in the dosbox-x source) — **no reference code copied**.
+IBM VGA adapter (MIT) for the PC/AT family. The documented VGA register set is in the
+IBM VGA XGA Technical Reference Manual (May 1992), section 2, "Registers", from page 2-41.
 
 ## Where it lives
 

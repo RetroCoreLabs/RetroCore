@@ -770,8 +770,10 @@ namespace RetroCore.Buses.ATA
             // BIOS rejected the completed read with "int13_harddisk: function 02, error 04"
             // ("no sectors left", i.e. the post-transfer status was not plain DRDY) and
             // printed "No bootable device" with a perfectly good disk attached (measured on
-            // pcat486, 2026-09-06). Values match dosbox-x src/hardware/ide.cpp
-            // generate_identify_device (word 4 = sectors-per-track * 512, word 5 = 512).
+            // pcat486, 2026-09-06). ATA-1 (X3T10/791D revision 4c, sections 9.9.3 and 9.9.4)
+            // defines them as the UNFORMATTED bytes per track and per sector and gives no numbers;
+            // the formatted sizes are used here (word 4 = sectors-per-track * 512, word 5 = 512),
+            // which is what that BIOS needs.
             PutWord(destination, 4, (ushort)(_config.SectorsPerTrack * SectorSize));
             PutWord(destination, 5, SectorSize);
 

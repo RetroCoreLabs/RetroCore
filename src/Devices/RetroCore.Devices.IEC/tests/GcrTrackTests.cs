@@ -71,11 +71,11 @@ namespace RetroCore.Devices.IEC.Tests
         }
 
         /// <summary>
-        /// The forward GCR codes match the documented 1541 table (the hardware PLA constant from
-        /// VICE gcr.c). A few spot checks pin the table so a typo cannot slip in unnoticed.
+        /// The forward GCR codes match the documented 1541 table (the GCR table in the book
+        /// Inside Commodore DOS). A few spot checks pin the table so a typo cannot slip in unnoticed.
         /// </summary>
         [Test]
-        public void Codec_KnownNibbleEncoding_MatchesVice()
+        public void Codec_KnownNibbleEncoding_MatchesTheDosTable()
         {
             // nibble pair {0x0, 0x1, 0x2, 0x3} -> codes 0x0A,0x0B,0x12,0x13 (first 4 of the table).
             // Encode {0x01, 0x23, 0x00, 0x00}: hi/lo nibbles 0,1,2,3,0,0,0,0.
