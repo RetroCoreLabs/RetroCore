@@ -84,8 +84,10 @@ namespace RetroCore.Machines.AtariST.Tests
             PortPrinter printer = machine.PrinterPort.Printer;
             printer.AddOutput(new ByteList(bytes));
 
-            WritePsg(psg, 7, 0xC0);   // ports A and B outputs
+            // A reset clears all registers (Yamaha YM2149 catalog, page 3), so the strobe is put high in the latch
+            // of port A before the port becomes an output; the other way round is a strobe pulse.
             WritePsg(psg, 14, 0x20);  // strobe high (inactive)
+            WritePsg(psg, 7, 0xC0);   // ports A and B outputs
             WritePsg(psg, 15, 0x41);
             WritePsg(psg, 14, 0x00);  // strobe low: takes 'A'
             WritePsg(psg, 14, 0x00);  // still low: nothing new

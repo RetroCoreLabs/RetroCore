@@ -123,7 +123,10 @@ namespace RetroCore.Chips.Motorola.MFP.MC68901
 
 
         // Callback from timer to update the output
-        // Check for 1 BEFORE decrement -- matches Hatari behavior where tmc never reaches 0.
+        // Check for 1 BEFORE the decrement: when the counter stands at 01, the NEXT count pulse reloads it from the
+        // data register, makes the time-out (interrupt) and toggles the output pin. MC68901 data sheet, Motorola,
+        // January 1984, section 5.1.1, page 5-1. Loaded with 01 it times out on every count pulse, loaded with 00 on
+        // every 256th (page 5-2).
         // Counter sequence: N → N-1 → ... → 2 → 1 → (reload+interrupt) → N → ...
         // Data register 0 means 256 (uint8 underflow: 0-1 = 255).
         void timer_count()

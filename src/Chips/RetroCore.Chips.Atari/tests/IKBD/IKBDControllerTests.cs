@@ -354,16 +354,14 @@ namespace RetroCore.Chips.Atari.Tests.IKBD
         // ── Status inquiry ──────────────────────────────────────────────────
 
         [Test]
-        public void Cmd_0x87_StatusInquiry_EmitsSevenByteResponse()
+        public void Cmd_0x87_StatusInquiry_ReturnsTheButtonAction_PaddedToEightBytes()
         {
+            // The answer is the SET command with its parameter (ikbd protocol page 17), and "the default mouse button
+            // action mode is %00000000" (page 7).
             _ikbd.ReceiveFromHost(0x87);
-            RunBytes(7);
+            RunBytes(8);
 
-            Assert.That(_sentBytes, Has.Count.EqualTo(7));
-            Assert.That(_sentBytes[0], Is.EqualTo((byte)0xF6));   // status header
-            Assert.That(_sentBytes[1], Is.EqualTo((byte)0x07));
-            Assert.That(_sentBytes[2], Is.EqualTo((byte)0x08));
-            // Bytes 3-6 are zero.
+            Assert.That(_sentBytes, Is.EqualTo(new byte[] { 0xF6, 0x07, 0x00, 0, 0, 0, 0, 0 }));
         }
 
         // ── Mouse buttons (no movement) ─────────────────────────────────────

@@ -172,47 +172,32 @@ namespace RetroCore.Machines.AtariST.Tests
             Write(7, 0x3F);
             Write(8, 0x0F);
 
-            // Push one big batch (~6000 samples, within the ring-buffer capacity),
-            // THEN drain it linearly into one mono array — so index N is genuinely
-            // the Nth output sample (no incremental push/render backlog).
-            const double ticksPerSample = 2_000_000.0 / 44100.0;
-            const int Frames = 5632;                 // 11 × 512, < the 6000 pushed
-            for (int i = 0; i < (int)(6000 * ticksPerSample); i++) psg.Tick();
-
-            float[] mono = new float[Frames];
+            // C37, 100 uF, into R22 and R25 side by side, 3.38 kilohm (Mega ST drawing C100166, sheet 3), is a time of
+            // 0.34 seconds: the level is there at first and gone after 3 seconds.
+            const int TicksPerChunk = 512 * 2_000_000 / 44_100;
+            const int Chunks = 3 * 44_100 / 512;
             float[] buf = new float[512 * 2];
-            for (int chunk = 0; chunk < Frames / 512; chunk++)
-            {
-                machine.Mixer.Render(buf, 0, 512);
-                for (int i = 0; i < 512; i++) mono[chunk * 512 + i] = buf[i * 2];
-            }
-
-            // Early samples carry the DC level (the high-pass has not yet decayed it).
             float firstPeak = 0f;
-            for (int i = 0; i < 512; i++) firstPeak = System.Math.Max(firstPeak, System.Math.Abs(mono[i]));
-
-            // A late window (well past the ~11 ms time constant) must be silent and
-            // zero-mean — the held DC has been removed.
-            float lateMean = 0f, lateMax = 0f;
-            for (int i = Frames - 512; i < Frames; i++)
+            float lateMax = 0f;
+            for (int chunk = 0; chunk < Chunks; chunk++)
             {
-                lateMean += mono[i];
-                lateMax = System.Math.Max(lateMax, System.Math.Abs(mono[i]));
+                for (int i = 0; i < TicksPerChunk; i++) psg.Tick();
+                machine.Mixer.Render(buf, 0, 512);
+                lateMax = 0f;
+                for (int i = 0; i < buf.Length; i += 2) lateMax = System.Math.Max(lateMax, System.Math.Abs(buf[i]));
+                if (chunk < 2) firstPeak = System.Math.Max(firstPeak, lateMax);
             }
-            lateMean /= 512f;
 
             Assert.That(firstPeak, Is.GreaterThan(0.1f),
-                "the DC level is present before the high-pass settles");
-            Assert.That(System.Math.Abs(lateMean), Is.LessThan(0.01f),
-                "steady output is AC-coupled to ~0 mean (DC removed)");
-            Assert.That(lateMax, Is.LessThan(0.02f),
+                "the DC level is present before the capacitor has charged");
+            Assert.That(lateMax, Is.LessThan(0.01f),
                 "a held DC level decays to near silence");
         }
 
         [Test]
         public void Psg_LowPass_AttenuatesHighFrequencies()
         {
-            // The STF output low-pass must attenuate a high tone more than a low one.
+            // C38 on the sound wire (Mega ST drawing C100166, sheet 3) must attenuate a high tone more than a low one.
             // Measure the live-output peak amplitude for ~500 Hz vs ~12.5 kHz.
             float lowPeak = MeasurePsgTonePeak(250);   // TP=250 → ~500 Hz
             float highPeak = MeasurePsgTonePeak(10);    // TP=10  → ~12.5 kHz
@@ -258,8 +243,9 @@ namespace RetroCore.Machines.AtariST.Tests
             int ticksPerChunk = (int)(512 * ticksPerSample) + 50;
             float[] buf = new float[512 * 2];
 
-            // Discard the first chunks while the high-pass DC transient settles.
-            for (int chunk = 0; chunk < 4; chunk++)
+            // Let the steady part of the wave fade first: 3 seconds, nine times the 0.34 seconds of C37 with
+            // R22 and R25 (Mega ST drawing C100166, sheet 3).
+            for (int chunk = 0; chunk < 3 * 44_100 / 512; chunk++)
             {
                 for (int i = 0; i < ticksPerChunk; i++) psg.Tick();
                 machine.Mixer.Render(buf, 0, 512);

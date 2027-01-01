@@ -5,70 +5,56 @@
 // RetroCore -- Emulating yesterday's technology with today's code
 //
 
-using System;
 using RetroCore.Abstractions.Chips;
 using RetroCore.Chips.Base;
 
 namespace RetroCore.Chips.GeneralInstruments.YM2149
 {
-    /// <summary>Raised when YM2149 Port A (R14) is written. Used by Atari ST for floppy drive / side select / parallel control.</summary>
-    /// <param name="value">Byte the guest wrote to Port A.</param>
+    /// <summary>
+    /// Told when a program writes register 14, the latch of I/O port A.
+    /// </summary>
+    /// <param name="value">
+    /// The byte written.
+    /// </param>
     public delegate void YM2149PortAWritten(byte value);
 
-    /// <summary>Raised when YM2149 Port B (R15) is written. On Atari ST this is the parallel printer data port.</summary>
-    /// <param name="value">Byte the guest wrote to Port B.</param>
+    /// <summary>
+    /// Told when a program writes register 15, the latch of I/O port B.
+    /// </summary>
+    /// <param name="value">
+    /// The byte written.
+    /// </param>
     public delegate void YM2149PortBWritten(byte value);
 
     /// <summary>
-    /// Raised when the mixer register (R7) is written. Its bits 6 and 7 set ports A and B as
-    /// inputs (0) or outputs (1), so a pin can change level without a write to the port itself.
+    /// Told when a program writes register 7. Bits 6 and 7 of it turn the two ports round.
     /// </summary>
-    /// <param name="value">Byte the guest wrote to R7.</param>
+    /// <param name="value">
+    /// The byte written.
+    /// </param>
     public delegate void YM2149MixerWritten(byte value);
 
     /// <summary>
-    /// YM2149 / AY-3-8910 Programmable Sound Generator (PSG) emulation.
+    /// The Yamaha YM2149 sound generator with its two 8-bit ports, on the bus the way the Atari ST has it.
     /// </summary>
     /// <remarks>
-    /// The Yamaha YM2149 is the GI AY-3-8910 with minor electrical differences;
-    /// from a programmer's view the register map is identical. This class wraps
-    /// the chip in a memory-mapped pair (address-latch + data) at the wiring
-    /// convention used by the Atari ST: $FF8800 is the address latch, $FF8802
-    /// is the data write / register read.
-    ///
-    /// Register map:
-    /// - R0/R1   Channel A tone period (12-bit)
-    /// - R2/R3   Channel B tone period (12-bit)
-    /// - R4/R5   Channel C tone period (12-bit)
-    /// - R6      Noise period (5-bit)
-    /// - R7      Mixer / I/O direction
-    /// - R8/R9/R10  Channel A/B/C amplitude (4-bit + envelope flag)
-    /// - R11/R12 Envelope period (16-bit)
-    /// - R13     Envelope shape
-    /// - R14     I/O Port A
-    /// - R15     I/O Port B
-    ///
-    /// On the Atari ST, Port A (R14) is critical:
-    /// - Bit 0: Drive A select (active low)
-    /// - Bit 1: Drive B select (active low)
-    /// - Bit 2: Floppy side select (0 = side 1, 1 = side 0)
-    /// - Bit 3: RS-232 RTS
-    /// - Bit 4: RS-232 DTR
-    /// - Bit 5: Centronics strobe
-    /// - Bit 6: General-purpose output (active low)
-    /// - Bit 7: Reserved
-    ///
-    /// Sound generation is deferred. This implementation provides register
-    /// storage and the I/O port functionality every host machine actually
-    /// drives at boot.
+    /// <para>
+    /// Written from these documents, named in the comments by the words in front:
+    /// </para>
+    ///  - Yamaha: "YM2149 Software-Controlled Sound Generator (SSG)", catalog LSI-2121492, September 1992.
+    ///  - GI: General Instrument, "AY-3-8910/8912 Programmable Sound Generator Data Manual", February 1979. Yamaha's
+    ///    page 1 calls the YM2149 pin compatible with that chip, and GI's text is longer.
+    ///  - Atari: "Engineering Hardware Specification" of the ST, 7 January 1986.
+    ///  - Drawing: Atari's circuit drawing of the Mega ST 4, C100166 revision 9, 1987.
+    /// <para>
+    /// This file holds the registers and the ports. The sound is in YM2149.Sound.cs, and what the scheduler needs
+    /// is in YM2149.Sleep.cs.
+    /// </para>
+    /// <para><b>Where the documents are silent</b></para>
+    ///  - Whether the unused bits of a register read back is not said. All eight bits are kept and read back.
+    ///  - The Atari specification gives $FF8800 for reading and says nothing about reading $FF8802. Both give the
+    ///    selected register here.
     /// </remarks>
-    // NOTE on chip browser metadata (retrocore-chip-cli-decoration):
-    //   The YM2149 is AY-3-8910-compatible and uses the same INDIRECT access
-    //   (address latch + data port → 16 logical registers). The flat
-    //   [ChipRegisterMap] cannot reach them, so it uses [ChipIndirectRegisterMap]
-    //   + IIndirectRegisterFile; the Cli `chip.ireg` command reads any logical
-    //   register by name via GetRegister (side-effect free). The register names
-    //   reuse the AY-3-8910 layout (AY38910Register), which is identical.
     [Chip(2_000_000,
         Name = "YM2149",
         Manufacturer = "Yamaha",
@@ -79,157 +65,274 @@ namespace RetroCore.Chips.GeneralInstruments.YM2149
         HasNoiseGenerator = true,
         HasEnvelopeGenerator = true)]
     [ChipIndirectRegisterMap(typeof(AY38910Register))]
-    public partial class YM2149 : ChipBase, IMemoryDevice, IIndirectRegisterFile, ISoundChip
+    public sealed partial class YM2149 : ChipBase, IMemoryDevice, ISoundChip, IIndirectRegisterFile
     {
-        private readonly byte[] _registers = new byte[16];
-        private byte _addressLatch;
+        // The register numbers (Yamaha page 5, Table 3).
+        private const int RegisterCount = 16;
+        private const int NoisePeriod = 6;
+        private const int Mixer = 7;
+        private const int LevelA = 8;
+        private const int EnvelopeFine = 11;
+        private const int EnvelopeRough = 12;
+        private const int EnvelopeShape = 13;
+        private const int PortALatch = 14;
+        private const int PortBLatch = 15;
 
+        // Register 7: "Input is selected when 0 is written" (Yamaha page 6).
+        private const byte PortAIsOutput = 0x40;
+        private const byte PortBIsOutput = 0x80;
+
+        // Nothing drives the data bus, or a port pin that is an input. The port pins have pull-up resistors
+        // (Yamaha page 4, item 8).
+        private const byte NothingDriven = 0xFF;
+
+        // The address latch when the last address was not one of this chip.
+        private const int NotSelected = -1;
+
+        private readonly byte[] _registers = new byte[RegisterCount];
         private readonly uint _startAddress;
-        private readonly uint _endAddress;
+        private readonly uint _length;
+        private int _selected;
         private ushort _memoryType;
 
-        /// <summary>Raised when Port A (R14) is written.</summary>
+        /// <summary>
+        /// Raised after each write to register 14, also while port A is an input.
+        /// </summary>
         public event YM2149PortAWritten? OnPortAWrite;
 
-        /// <summary>Raised when Port B (R15) is written.</summary>
+        /// <summary>
+        /// Raised after each write to register 15, also while port B is an input.
+        /// </summary>
         public event YM2149PortBWritten? OnPortBWrite;
 
-        /// <summary>Raised when the mixer / I/O direction register (R7) is written.</summary>
+        /// <summary>
+        /// Raised after each write to register 7.
+        /// </summary>
         public event YM2149MixerWritten? OnMixerWrite;
 
         /// <summary>
-        /// Construct a YM2149 mapped at <paramref name="start_address"/> with the
-        /// Atari ST address-latch + data layout (latch at offset 0, data at offset 2).
+        /// Puts the chip on a range of addresses.
         /// </summary>
-        /// <param name="start_address">First byte of the chip window (e.g., <c>0xFF8800</c> on Atari ST).</param>
-        /// <param name="length">Length of the chip window — typically 4 (latch + 1 unused + data + 1 unused).</param>
-        /// <param name="name">Diagnostic name shown in logs / UI.</param>
+        /// <param name="start_address">
+        /// The first address.
+        /// </param>
+        /// <param name="length">
+        /// The number of addresses. The select and data ports repeat every four of them.
+        /// </param>
+        /// <param name="name">
+        /// The name shown in logs and chip lists.
+        /// </param>
         public YM2149(uint start_address, uint length, string name = "YM2149")
         {
-            Name = name;
             _startAddress = start_address;
-            _endAddress = start_address + length - 1;
+            _length = length;
+            Name = name;
+            _board = new YM2149AtariOutput(_sampleRate);
+            SoundState.OutputFilter = _board;
+            Reset();
         }
 
         /// <inheritdoc/>
         public uint StartAddress => _startAddress;
 
         /// <inheritdoc/>
-        public uint EndAddress => _endAddress;
+        public uint EndAddress => _startAddress + _length - 1;
 
         /// <inheritdoc/>
-        public uint Size => _endAddress - _startAddress + 1;
-
-        /// <inheritdoc/>
-        public bool IsMappedAddress(uint address) => address >= _startAddress && address <= _endAddress;
+        public uint Size => _length;
 
         /// <inheritdoc/>
         public ushort MemoryType { get => _memoryType; set => _memoryType = value; }
 
+        /// <summary>
+        /// The byte last written to register 14. It is on the port A pins while register 7 bit 6 is 1.
+        /// </summary>
+        public byte PortA => _registers[PortALatch];
+
+        /// <summary>
+        /// The byte last written to register 15. It is on the port B pins while register 7 bit 7 is 1.
+        /// </summary>
+        public byte PortB => _registers[PortBLatch];
+
         /// <inheritdoc/>
+        public bool IsMappedAddress(uint address) => address >= _startAddress && address - _startAddress < _length;
+
+        /// <summary>
+        /// The RESET pin: "the contents of all registers in the array are reset to 0" (Yamaha page 3, item 3).
+        /// </summary>
+        /// <remarks>
+        /// That makes both ports inputs, so registers 14 and 15 then read as $FF from their pull-up resistors.
+        /// Neither manual says what the address latch holds afterwards; register 0 is selected here.
+        /// </remarks>
         public override void Reset()
         {
             _wake?.Invoke();
-            Array.Clear(_registers, 0, _registers.Length);
-            _addressLatch = 0;
-            // Default Port A: all drives deselected (active low = all high).
-            _registers[14] = 0xFF;
+            for (int i = 0; i < RegisterCount; i++) _registers[i] = 0;
+            _selected = 0;
             ResetSound();
         }
 
-        /// <inheritdoc/>
+        /// <summary>
+        /// Reads the selected register. "The CPU can read the contents of the internal registers with no effect on
+        /// sound" (Yamaha page 4), so nothing changes.
+        /// </summary>
+        /// <param name="address">
+        /// The bus address.
+        /// </param>
+        /// <returns>
+        /// The register, or $FF where the chip does not drive the bus.
+        /// </returns>
         public byte ReadByte(uint address)
         {
-            // Reads from any mapped address return the currently selected register.
-            // (Atari ST hardware treats $FF8800 as the read port; the chip itself
-            // ignores the offset on read.)
-            if (_addressLatch < 16)
-                return _registers[_addressLatch];
-            return 0xFF;
+            // DA7-DA0 are on D15-D8 (Drawing, sheet 2), the half of the bus with the even addresses.
+            if (!IsMappedAddress(address) || (address & 1) != 0) return NothingDriven;
+
+            // "When the value set in the upper addresses is different from the program value, the bidirectional bus
+            // ... is driven to high impedance" (Yamaha page 5).
+            return _selected == NotSelected ? NothingDriven : GetRegister(_selected);
+        }
+
+        /// <summary>
+        /// Writes one byte: to the address latch where A1 is 0, to the selected register where A1 is 1.
+        /// </summary>
+        /// <remarks>
+        /// $FF8800 is "PSG Register Select" and $FF8802 "PSG Write Data" (Atari, the register list). The 68000 puts the
+        /// byte of a byte write on both halves of its data bus, so an odd address reaches the chip as well; A0 is
+        /// therefore not looked at.
+        /// </remarks>
+        /// <param name="address">
+        /// The bus address.
+        /// </param>
+        /// <param name="value">
+        /// The byte.
+        /// </param>
+        public void WriteByte(uint address, byte value)
+        {
+            if (!IsMappedAddress(address)) return;
+
+            if ((address & 2) == 0)
+            {
+                // The upper four bits choose the chip, and this one answers to 0000 (Yamaha page 5, the table of
+                // the register array).
+                _selected = (value & 0xF0) == 0 ? value : NotSelected;
+                return;
+            }
+
+            if (_selected != NotSelected) WriteRegister(_selected, value);
+        }
+
+        /// <summary>
+        /// Reads a word in one bus cycle: the chip gives the high byte, and nothing drives the low one.
+        /// </summary>
+        /// <param name="address">
+        /// The address of the first byte.
+        /// </param>
+        /// <param name="bigEndian">
+        /// True when the first byte is the high byte.
+        /// </param>
+        /// <returns>
+        /// The word.
+        /// </returns>
+        public ushort Read16(uint address, bool bigEndian)
+        {
+            byte first = ReadByte(address);
+            byte second = ReadByte(address + 1);
+            return bigEndian ? (ushort)((first << 8) | second) : (ushort)((second << 8) | first);
+        }
+
+        /// <summary>
+        /// Writes a word in one bus cycle.
+        /// </summary>
+        /// <remarks>
+        /// The chip is wired to D15-D8 only (Drawing, sheet 2) and sees the high byte. Taken as two byte writes, the
+        /// low byte would go into the address latch as well.
+        /// </remarks>
+        /// <param name="address">
+        /// The address of the first byte.
+        /// </param>
+        /// <param name="value">
+        /// The word.
+        /// </param>
+        /// <param name="bigEndian">
+        /// True when the first byte is the high byte.
+        /// </param>
+        public void Write16(uint address, ushort value, bool bigEndian)
+        {
+            byte first = bigEndian ? (byte)(value >> 8) : (byte)value;
+            byte second = bigEndian ? (byte)value : (byte)(value >> 8);
+            WriteByte(address, first);
+
+            // A word at an odd address is no single cycle of a 68000; its two bytes stay two writes.
+            if ((address & 1) != 0) WriteByte(address + 1, second);
+        }
+
+        /// <summary>
+        /// Writes a long as the two word cycles a 68000 makes of it, the lower address first: one long can select a
+        /// register and write it.
+        /// </summary>
+        /// <param name="address">
+        /// The address of the first byte.
+        /// </param>
+        /// <param name="value">
+        /// The long.
+        /// </param>
+        /// <param name="bigEndian">
+        /// True when the first byte is the most significant byte.
+        /// </param>
+        public void Write32(uint address, uint value, bool bigEndian)
+        {
+            ushort high = (ushort)(value >> 16);
+            ushort low = (ushort)value;
+            Write16(address, bigEndian ? high : low, bigEndian);
+            Write16(address + 2, bigEndian ? low : high, bigEndian);
+        }
+
+        /// <summary>
+        /// A register as a program reads it.
+        /// </summary>
+        /// <remarks>
+        /// "When in the input mode, the contents of registers R16 and/or R17 will follow the signals applied to the I/O
+        /// ports" (GI page 28; R16 and R17 are octal for 14 and 15). Nothing is applied to them here, so the pull-up
+        /// resistors give $FF.
+        /// </remarks>
+        /// <param name="index">
+        /// The register number, 0 to 15.
+        /// </param>
+        /// <returns>
+        /// The register; 0 for a number the chip does not have.
+        /// </returns>
+        public byte GetRegister(int index)
+        {
+            if ((uint)index >= RegisterCount) return 0;
+            if (index == PortALatch && (_registers[Mixer] & PortAIsOutput) == 0) return NothingDriven;
+            if (index == PortBLatch && (_registers[Mixer] & PortBIsOutput) == 0) return NothingDriven;
+            return _registers[index];
         }
 
         /// <inheritdoc/>
-        public void WriteByte(uint address, byte value)
+        public byte PeekIndirectRegister(int channel, int registerIndex) => channel == 0 ? GetRegister(registerIndex) : (byte)0;
+
+        private void WriteRegister(int index, byte value)
         {
-            // The Atari ST glue decodes ONLY address line A1 for the PSG: A1=0 selects
-            // the register-address latch ($FF8800), A1=1 writes the data port ($FF8802).
-            // Every other address bit is ignored, so the two ports mirror every 4 bytes
-            // throughout the whole $FF8800-$FF88FF sound window ($FF8804/$FF8806/... are
-            // valid aliases of $FF8800/$FF8802). Some games (e.g. Monkey Island's sound
-            // driver) poke the PSG through those mirror addresses, so we must honour the
-            // A1-only decode rather than matching the base offsets exactly — otherwise a
-            // mirror write falls through to an unmapped address and bus-errors.
-            if ((address & 0x2) == 0)
+            // The sound up to now was made with the old value. The two port latches have no part in the sound.
+            if (index < PortALatch) _wake?.Invoke();
+            _registers[index] = value;
+
+            switch (index)
             {
-                // Address latch — select register.
-                _addressLatch = (byte)(value & 0x0F);
+                case Mixer:
+                    OnMixerWrite?.Invoke(value);
+                    break;
+                case EnvelopeShape:
+                    StartEnvelope();
+                    break;
+                case PortALatch:
+                    OnPortAWrite?.Invoke(value);
+                    break;
+                case PortBLatch:
+                    OnPortBWrite?.Invoke(value);
+                    break;
             }
-            else
-            {
-                // Data write to selected register.
-                WriteRegister(_addressLatch, value);
-            }
-        }
-
-        /// <summary>
-        /// Direct register write (used internally and for address-port writes on some access patterns).
-        /// </summary>
-        private void WriteRegister(byte reg, byte value)
-        {
-            if (reg >= 16) return;
-
-            _wake?.Invoke();
-            _registers[reg] = value;
-
-            if (reg == 13)
-            {
-                // Writing the envelope-shape register (re)starts the envelope
-                // generator from the beginning of its cycle — even if the value is
-                // unchanged (real hardware restarts on every write to R13).
-                OnEnvelopeShapeWritten(value);
-            }
-            else if (reg == 7)
-            {
-                OnMixerWrite?.Invoke(value);
-            }
-            else if (reg == 14)
-            {
-                OnPortAWrite?.Invoke(value);
-            }
-            else if (reg == 15)
-            {
-                OnPortBWrite?.Invoke(value);
-            }
-        }
-
-        /// <summary>Current value of Port A (R14) — used for floppy drive / side / RS-232 control on Atari ST.</summary>
-        public byte PortA => _registers[14];
-
-        /// <summary>Current value of Port B (R15) — Centronics parallel data on Atari ST.</summary>
-        public byte PortB => _registers[15];
-
-        /// <summary>Read a register by index — useful for debugging and tests.</summary>
-        /// <param name="index">Register index 0..15.</param>
-        /// <returns>The register value, or 0 when <paramref name="index"/> is out of range.</returns>
-        public byte GetRegister(int index)
-        {
-            if (index >= 0 && index < 16)
-                return _registers[index];
-            return 0;
-        }
-
-        /// <summary>
-        /// Read one of the 16 logical registers side-effect free (Cli
-        /// <c>chip.ireg</c> / <see cref="IIndirectRegisterFile"/>). Single
-        /// channel, so <paramref name="channel"/> must be 0.
-        /// </summary>
-        /// <param name="channel">Must be 0 (single-bank chip).</param>
-        /// <param name="registerIndex">Logical register 0..15.</param>
-        /// <returns>Register value, or 0 for out-of-range indices.</returns>
-        public byte PeekIndirectRegister(int channel, int registerIndex)
-        {
-            if (channel != 0) return 0;
-            return GetRegister(registerIndex);
         }
     }
 }

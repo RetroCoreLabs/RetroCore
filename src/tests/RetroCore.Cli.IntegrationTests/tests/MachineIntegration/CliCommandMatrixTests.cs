@@ -581,16 +581,18 @@ public sealed class CliCommandMatrixTests
         h.Attach("dragon32");
 
         h.Ok("chip.ports \"MC6821 PIA\"");
-        Assert.That(h.Sink.Tables, Has.Count.EqualTo(1));
+        // First the four addresses, then the four registers behind them: direction and output of each port.
+        Assert.That(h.Sink.Tables, Has.Count.EqualTo(2));
         ITableModel table = h.Sink.Tables[0];
-        Assert.That(table.RowCount, Is.EqualTo(4), "MC6821 has 4 registers");
+        Assert.That(table.RowCount, Is.EqualTo(4), "MC6821 has 4 addresses");
+        Assert.That(h.Sink.Tables[1].RowCount, Is.EqualTo(4), "MC6821 has 4 registers behind its addresses");
 
         // Column 1 is Name, column 4 is Description.
         Assert.That(table.Cell(0, 1), Is.EqualTo("PeripheralA"));
         Assert.That(table.Cell(1, 1), Is.EqualTo("ControlA"));
         Assert.That(table.Cell(2, 1), Is.EqualTo("PeripheralB"));
         Assert.That(table.Cell(3, 1), Is.EqualTo("ControlB"));
-        Assert.That(table.Cell(1, 4), Does.Contain("IRQ").IgnoreCase, "ControlA description should mention IRQ");
+        Assert.That(table.Cell(1, 4), Does.Contain("interrupt").IgnoreCase, "ControlA description should mention the interrupts");
     }
 
     [Test]

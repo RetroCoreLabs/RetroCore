@@ -468,6 +468,140 @@ namespace RetroCore.Chips.Motorola.Tests.MFP
         }
 
         /// <summary>With the log on, every access is still written, in the same words.</summary>
+        // ── Edges made by a register write (MC68901 data sheet, Motorola, January 1984) ──
+
+        // Section 4.2.2, page 4-2: the transition detector is an exclusive-OR of the edge bit and the input buffer, so a
+        // write to the active edge register can make an interrupt. Figure 4-1(b): 1 = rising edge, 0 = falling edge.
+        // Line 0 is channel 0, bit 0 of IPRB (Table 3-1).
+        [TestCase(true, 0x00, 0x01, 0x01, TestName = "Aer_ToRising_LineHigh_IsAnActiveEdge")]
+        [TestCase(false, 0x00, 0x01, 0x00, TestName = "Aer_ToRising_LineLow_IsNoActiveEdge")]
+        [TestCase(true, 0x01, 0x00, 0x00, TestName = "Aer_ToFalling_LineHigh_IsNoActiveEdge")]
+        [TestCase(false, 0x01, 0x00, 0x01, TestName = "Aer_ToFalling_LineLow_IsAnActiveEdge")]
+        [TestCase(true, 0x01, 0x01, 0x00, TestName = "Aer_SameValueAgain_IsNoActiveEdge")]
+        public void ActiveEdgeRegisterWrite(bool level, int edgeBefore, int edgeAfter, int expectedPending)
+        {
+            _mfp.gpio_input(0, level);
+            _mfp.WriteByte(BaseAddress + OffAER, (byte)edgeBefore);
+            _mfp.WriteByte(BaseAddress + OffIERB, 0xFF);
+
+            _mfp.WriteByte(BaseAddress + OffAER, (byte)edgeAfter);
+
+            Assert.That(_mfp.ReadByte(BaseAddress + OffIPRB), Is.EqualTo((byte)expectedPending));
+        }
+
+        [Test]
+        public void ActiveEdgeRegisterWrite_AllLinesHigh_AsksOnEveryPortChannel()
+        {
+            for (int bit = 0; bit < 8; bit++) _mfp.gpio_input(bit, true);
+            _mfp.WriteByte(BaseAddress + OffIERA, 0xFF);
+            _mfp.WriteByte(BaseAddress + OffIERB, 0xFF);
+
+            _mfp.WriteByte(BaseAddress + OffAER, 0xFF);
+
+            // Lines 7 and 6 are channels 15 and 14, lines 5 and 4 are channels 7 and 6, lines 3 to 0 are channels 3 to 0.
+            Assert.That(_mfp.ReadByte(BaseAddress + OffIPRA), Is.EqualTo(0xC0));
+            Assert.That(_mfp.ReadByte(BaseAddress + OffIPRB), Is.EqualTo(0xCF));
+        }
+
+        [Test]
+        public void ActiveEdgeRegisterWrite_ChannelNotEnabled_IsNotPending()
+        {
+            _mfp.gpio_input(0, true);
+            _mfp.WriteByte(BaseAddress + OffAER, 0x01);
+            _mfp.WriteByte(BaseAddress + OffIERB, 0xFF);
+
+            Assert.That(_mfp.ReadByte(BaseAddress + OffIPRB), Is.EqualTo(0x00));
+        }
+
+        // Section 2.1.5, page 2-3: "As an input, each line can generate an interrupt".
+        [Test]
+        public void ActiveEdgeRegisterWrite_LineIsAnOutput_AsksForNothing()
+        {
+            _mfp.WriteByte(BaseAddress + OffDDR, 0x01);
+            _mfp.WriteByte(BaseAddress + OffGPDR, 0x01);
+            _mfp.WriteByte(BaseAddress + OffIERB, 0xFF);
+
+            _mfp.WriteByte(BaseAddress + OffAER, 0x01);
+
+            Assert.That(_mfp.ReadByte(BaseAddress + OffIPRB), Is.EqualTo(0x00));
+        }
+
+        // Section 4.2.1, page 4-1: a line set as an input stays high-impedance, so a write to the port does not move it.
+        [TestCase(0x00)]
+        [TestCase(0xFF)]
+        public void PortWrite_AsksForNothing(int direction)
+        {
+            _mfp.WriteByte(BaseAddress + OffAER, 0x0F);
+            _mfp.WriteByte(BaseAddress + OffDDR, (byte)direction);
+            _mfp.WriteByte(BaseAddress + OffIERA, 0xC0);
+            _mfp.WriteByte(BaseAddress + OffIERB, 0xCF);
+
+            _mfp.WriteByte(BaseAddress + OffGPDR, 0xFF);
+            _mfp.WriteByte(BaseAddress + OffGPDR, 0x00);
+
+            Assert.That(_mfp.ReadByte(BaseAddress + OffIPRA), Is.EqualTo(0x00));
+            Assert.That(_mfp.ReadByte(BaseAddress + OffIPRB), Is.EqualTo(0x00));
+        }
+
+        // The data sheet does not say what a change of direction does. Chosen: the line that becomes an input goes from
+        // the level the chip gave it to the level from outside, and that is an edge like any other.
+        [TestCase(true, 0x00, 0x01, 0x01, TestName = "Ddr_ToInput_LineRises_RisingEdgeChosen")]
+        [TestCase(true, 0x00, 0x00, 0x00, TestName = "Ddr_ToInput_LineRises_FallingEdgeChosen")]
+        [TestCase(false, 0x01, 0x00, 0x01, TestName = "Ddr_ToInput_LineFalls_FallingEdgeChosen")]
+        [TestCase(true, 0x01, 0x01, 0x00, TestName = "Ddr_ToInput_LineKeepsItsLevel")]
+        public void DirectionRegisterWrite_OutputBecomesInput(bool outside, int latch, int edge, int expectedPending)
+        {
+            _mfp.gpio_input(0, outside);
+            _mfp.WriteByte(BaseAddress + OffGPDR, (byte)latch);
+            _mfp.WriteByte(BaseAddress + OffDDR, 0x01);
+            _mfp.WriteByte(BaseAddress + OffAER, (byte)edge);
+            _mfp.WriteByte(BaseAddress + OffIERB, 0xFF);
+
+            _mfp.WriteByte(BaseAddress + OffDDR, 0x00);
+
+            Assert.That(_mfp.ReadByte(BaseAddress + OffIPRB), Is.EqualTo((byte)expectedPending));
+        }
+
+        [Test]
+        public void DirectionRegisterWrite_InputBecomesOutput_AsksForNothing()
+        {
+            _mfp.WriteByte(BaseAddress + OffGPDR, 0x01);
+            _mfp.WriteByte(BaseAddress + OffAER, 0x01);
+            _mfp.WriteByte(BaseAddress + OffIERB, 0xFF);
+
+            _mfp.WriteByte(BaseAddress + OffDDR, 0x01);
+
+            Assert.That(_mfp.ReadByte(BaseAddress + OffIPRB), Is.EqualTo(0x00));
+        }
+
+        // ── Time-out of a timer (section 5.1.1, pages 5-1 and 5-2) ──────────
+
+        // "When the timer has decremented down to 01, the next count pulse" reloads it and makes the time-out. Loaded with
+        // 01 it times out on every count pulse, loaded with 00 on every 256th.
+        [TestCase(1, 1)]
+        [TestCase(2, 2)]
+        [TestCase(0, 256)]
+        public void TimerA_TimesOutAfterAsManyPulsesAsItWasLoadedWith(int loaded, int pulses)
+        {
+            _mfp.WriteByte(BaseAddress + OffTADR, (byte)loaded);
+            _mfp.WriteByte(BaseAddress + OffTACR, 0x08);   // event count mode: one count for each active edge
+            _mfp.WriteByte(BaseAddress + OffIERA, 0x20);
+
+            for (int round = 0; round < 3; round++)
+            {
+                for (int pulse = 1; pulse <= pulses; pulse++)
+                {
+                    Assert.That(_mfp.ReadByte(BaseAddress + OffIPRA) & 0x20, Is.EqualTo(0x00),
+                        $"no time-out yet before pulse {pulse} of round {round}");
+                    _mfp.TimerInputA(true);
+                    _mfp.TimerInputA(false);
+                }
+                Assert.That(_mfp.ReadByte(BaseAddress + OffIPRA) & 0x20, Is.EqualTo(0x20));
+                Assert.That(_mfp.ReadByte(BaseAddress + OffTADR), Is.EqualTo((byte)loaded), "reloaded from the data register");
+                _mfp.WriteByte(BaseAddress + OffIPRA, 0xDF);
+            }
+        }
+
         [Test]
         public void RegistersPinsAndVectors_LogOn_WritesTheAccess()
         {
