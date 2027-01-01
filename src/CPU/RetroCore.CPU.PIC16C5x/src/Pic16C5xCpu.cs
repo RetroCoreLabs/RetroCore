@@ -13,11 +13,6 @@ using RetroCore.CPU.Base;
 /*
     Microchip / General Instrument PIC16C5x-family CPU core.
 
-    Faithful low-level port of the PIC16C5x core, modelled cycle-for-cycle:
-        semantics, opcode tables, cycles, reset, timer/WDT, ports;
-        device variants, register set, ÷8 divider for the 1654S;
-        disassembler mnemonics/operands/encodings.
-
     Architecture: 12-bit Harvard core. Separate word-wide program ROM and an 8-bit
     data register file with memory-mapped special-function registers. W accumulator,
     ~33 instructions, a 2-level hardware return stack, TMR0 timer + shared prescaler,
@@ -298,11 +293,7 @@ namespace RetroCore.CPU.PIC16C5x
         /// PCL write). Oscillator clocks = return value × <see cref="ClockDivider"/>.
         /// </summary>
         /// <remarks>
-        /// Ports the single iteration of the core's execute loop:
-        /// honour breakpoints, handle SLEEP mode, fetch the word and advance PC, select
-        /// the dispatch table (GI parts and any non-<c>0x00x</c> opcode use the 256-entry
-        /// main table; CMOS <c>0x00x</c> opcodes use the 16-entry system table), execute,
-        /// then tick the timer and watchdog by the instruction's cycle count.
+        /// TO BE WRITTEN.
         /// </remarks>
         /// <returns>
         /// Instruction cycles consumed (≥ 1).
@@ -315,67 +306,7 @@ namespace RetroCore.CPU.PIC16C5x
 
             ref CpuStatePic16C5x s = ref _regs.State;
 
-            // SLEEP mode (PD == 0): the core idles, burning one cycle per call. The
-            // watchdog keeps running so a WDT timeout can wake the part.
-            if ((s.STATUS & StatusBits.PD) == 0)
-            {
-                s.CountCycles = 0;
-                s.InstCycles = 1;
-                if (WatchdogEnabled) UpdateWatchdog(1);
-                AccountInstruction(1);
-                s.TotalInstructionsExecuted = TotalInstructionsExecuted;
-                return 1;
-            }
-
-            uint pc = s.PC;
-            s.PREVPC = (ushort)pc;
-
-            // Fetch the 12-bit program word and advance PC (set_pc masks to program width).
-            ushort opcode = _program[pc & _profile.ProgramMask];
-            s.Opcode = opcode;
-            SetPc((ushort)(pc + 1));
-
-            // Select the dispatch table. GI parts (1650/1654S/1655) ALWAYS use the main
-            // table; on CMOS parts an opcode whose top 8 bits are zero (0x00x) uses the
-            // 16-entry system table instead — that is where OPTION/SLEEP/CLRWDT/TRIS live.
-            Pic16C5xInstruction inst;
-            if (_profile.IsGI || (opcode & 0xFF0) != 0x000)
-            {
-                inst = _inst.MainTable[(opcode >> 4) & 0xFF];
-            }
-            else
-            {
-                // Guard guarantees bits 4-11 are zero, so opcode & 0x0F == opcode & 0x1F.
-                inst = _inst.SpecialTable[opcode & 0x0F];
-            }
-            s.InstCycles = inst.Cycles;
-
-            // Trace hook (one field read + AND when tracing is off).
-            bool trace = TraceActive;
-            CpuTraceEvent evt = default;
-            if (trace)
-            {
-                evt = new CpuTraceEvent(pc, opcode, 1, inst.Flags, this);
-                TraceInstruction(in evt, CpuTraceStage.BeforeExecution);
-            }
-
-            inst.Execute!.Invoke();
-
-            if (trace)
-            {
-                TraceInstruction(in evt, CpuTraceStage.AfterExecution);
-            }
-
-            // Tick TMR0 (by T0CKI edge count in counter mode, else by instruction cycles)
-            // and the watchdog. Handlers may have bumped InstCycles.
-            int instCycles = s.InstCycles;
-            UpdateTimer((s.OPTION & OptionBits.T0CS) != 0 ? s.CountCycles : instCycles);
-            s.CountCycles = 0;
-            if (WatchdogEnabled) UpdateWatchdog(instCycles);
-
-            AccountInstruction(instCycles);
-            s.TotalInstructionsExecuted = TotalInstructionsExecuted;
-            return instCycles;
+            throw new NotImplementedException("to be written from the data sheet: sleep, fetch, execute, timer, watchdog");
         }
 
         /// <summary>
