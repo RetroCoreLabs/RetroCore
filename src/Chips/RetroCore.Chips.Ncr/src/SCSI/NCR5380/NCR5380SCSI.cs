@@ -1307,11 +1307,23 @@ namespace RetroCore.Chips.Ncr.SCSI.Legacy.NCR5380
                         //LOG("phase mismatch %d != %d\n", (ctrl & S_PHASE_MASK), (m_tcmd & TC_PHASE));
                         if (TraceOn(NCR5380Trace.Errors)) TraceLog(NCR5380Trace.Errors, $"phase mismatch {ctrlm} != {tcmdm}");
 
+                        // NCR 5380/53C80 Design Manual (SP-1051, March 1986), section 8.5: a phase mismatch
+                        // prevents the recognition of this REQ, so it makes no data request. One that is
+                        // there stays (section 6.7, bit 6). When sending, the chip has one after every byte
+                        // the target took ("REQ false to DRQ true", section 11.4): REQ has fallen before it
+                        // rose again here, so that request is due although the state machine has not got to
+                        // it yet. With EOP there is no further request.
+                        bool nextByteIsDue = (regs.state == State.DMA_OUT_ACK || regs.state == State.DMA_OUT_DRQ)
+                            && !regs.bas.HasFlag(bas_mask.BAS_ENDOFDMA);
+
                         regs.state = State.IDLE;
                         //m_state_timer->enable(false);
                         regs.DisableTimer();
 
-                        set_drq(true);
+                        if (nextByteIsDue)
+                        {
+                            set_drq(true);
+                        }
                         set_irq(true);
                     }
                 }
