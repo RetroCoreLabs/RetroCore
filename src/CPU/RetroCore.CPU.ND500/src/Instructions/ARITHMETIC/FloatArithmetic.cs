@@ -59,8 +59,38 @@ namespace RetroCore.CPU.ND500
         /// subtract, then ST,SAVF, then the status is ANDed with NOT 0x6000, which clears FU and FO
         /// so no floating trap is left behind. Z and S come from the difference and C is 0.
         /// </summary>
+        /// <remarks>
+        /// Those routines are the ND-5000's. The ND-500 reports a difference that is out of range: ND-05.009.4, 10.9 and 10.10, give
+        /// floating overflow and floating underflow as trap conditions of COMP and COMP2, and Norsk Data's own test program has one
+        /// table of expected status for the ND-500/I and another for the ND-500/II and the ND-5000 (N500-VERIFY, module FLOAT-COMP:
+        /// the program asks for the machine, and the part for the ND-500/I compares with the table at DSEG 29C4 for F and 2B5C for D,
+        /// the other part with 29F8 and 2B90). 004A1B60 against 004A1B90 gives S and FU (2080 hex) on the ND-500/I and S alone on the
+        /// others; 7FEE8AFF against FFEE8AFF gives FO alone (4000 hex) on the ND-500/I and nothing on the others. So on the ND-500 Z
+        /// stays off when the difference is too small, S is the sign of the true difference, and O is not set.
+        /// </remarks>
         protected void FloatCompareStatus(ulong difference, uint exc, bool isDouble)
         {
+            if (cpu.Generation == Servicer.Nd500Generation.ND500)
+            {
+                SetStatusZSFloat(difference, isDouble);
+                regs.ST.FO = false;
+                regs.ST.FU = false;
+                if ((exc & ND500ExactFloat.ExcFo) != 0)
+                {
+                    regs.ST.FO = true;
+                    cpu.TrapFloatingOverflow(regs.PC, "COMP floating overflow");
+                }
+                else if ((exc & ND500ExactFloat.ExcFu) != 0)
+                {
+                    // The stored zero of an underflow is not the answer of a compare: the numbers differ.
+                    regs.ST.Z = false;
+                    regs.ST.FU = true;
+                    cpu.TrapFloatingUnderflow(regs.PC, "COMP floating underflow");
+                }
+
+                return;
+            }
+
             SetStatusZSFloat(difference, isDouble);
             regs.ST.FO = false;
             regs.ST.FU = false;

@@ -239,7 +239,11 @@ namespace RetroCore.CPU.ND500.Tests.Validation.Generators
                     // COMPF @002143, COMPD @002147, COMP2F @002155, COMP2D @002161: ST,SAVF (Z and
                     // S from the difference, C=0, O from floating overflow), then the status is
                     // ANDed with NOT 0x6000, clearing FU and FO - no floating trap is left.
-                    if ((exc & ND500ExactFloat.ExcFo) != 0) st |= O;
+                    // That is the ND-5000. The cases are the ND-500's, which reports both (ND-05.009.4, 10.9 and 10.10; Norsk Data's
+                    // test program N500-VERIFY, module FLOAT-COMP, status table at DSEG 29C4 against 29F8): FO alone for a difference
+                    // that is too large, FU with the sign and without Z for one that is too small.
+                    if ((exc & ND500ExactFloat.ExcFo) != 0) st |= FO;
+                    if ((exc & ND500ExactFloat.ExcFu) != 0) st = (neg ? S : 0) | FU;
                 }
                 else
                 {

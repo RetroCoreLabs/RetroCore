@@ -120,6 +120,24 @@ namespace RetroCore.CPU.ND500.Tests.Validation.Generators
                     row.Changed.Set($"ote{half}", values[v]);
                     Add(cases, row);
                 }
+
+                // A load that the mask refuses: illegal operand value, and the instruction ends as a NOOP (6.5.3.1), so the register and the
+                // data status bits stay. The first operand would give S and the register that stays would give Z; the second the other way round.
+                long[] refusedValues = { 0x80000000, 0 };
+                long[] registerBefore = { 0, 4 };
+                for (int v = 0; v < refusedValues.Length; v++)
+                {
+                    var row = new Row
+                    {
+                        Name = $"Register_Load_ote{half}_{refusedValues[v]:X8}_NotInMask",
+                        Assembly = $"ote{half}:= I2",
+                        Bytes = Code(half == 1 ? 0xFDBB : 0xFDBC, CodeR2),
+                        Decided = IOV,
+                        On = IOV,
+                    };
+                    row.Before.Set("i2", refusedValues[v]).Set($"ote{half}", registerBefore[v]).Set($"temm{half}", 0);
+                    Add(cases, row);
+                }
             }
         }
 
