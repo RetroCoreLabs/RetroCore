@@ -214,7 +214,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
         /// (DESMODUR, TRAP-3, the RET at 45623B).
         /// </summary>
         /// <param name="code">
-        /// RET, RETK, RETB or RETBK, or JUMPG 2100H.
+        /// RET, RETK, RETB or RETBK, or JUMPG 2100H, or GO to the instruction after it.
         /// </param>
         /// <param name="target">
         /// The address in the frame, and at 2100H.
@@ -227,6 +227,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
         [TestCase(new byte[] { 0x80 }, First, TestName = "BranchTrapAtAReturn_RET_ToItself")]
         [TestCase(new byte[] { 0xFE, 0x1C }, First + 2, TestName = "BranchTrapAtAReturn_RETB_ToTheNextInstruction")]
         [TestCase(new byte[] { 0xB4, 0xC4, 0, 0, 0x21, 0 }, First + 6, TestName = "BranchTrapAtAReturn_JUMPG_ToTheNextInstruction")]
+        [TestCase(new byte[] { 0xC0, 0x02 }, First + 2, TestName = "BranchTrapAtAReturn_GO_ToTheNextInstruction")]
         public void BranchTrapAtAReturn(byte[] code, uint target = Target)
         {
             byte[] all = Prepare(18, code, out OracleState seed, out OracleRunner.MemCell[] memory, out uint enable1, out _);
