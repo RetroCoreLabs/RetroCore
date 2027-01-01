@@ -26,7 +26,9 @@ namespace RetroCore.Chips.MOS.Tests
         /// Lines $30 to $F7 can be bad lines and no others, tried by giving every line of the frame the YSCROLL
         /// that fits it ([B] 3.5).
         /// </summary>
-        /// <param name="longLine">65 clocks and not 63.</param>
+        /// <param name="longLine">
+        /// 65 clocks and not 63.
+        /// </param>
         [Test]
         public void OnlyLines30ToF7_CanBeBadLines([Values] bool longLine)
         {
@@ -50,10 +52,18 @@ namespace RetroCore.Chips.MOS.Tests
         /// around it only, there are none ([B] 3.5). The last clock of the line is in the fixture of present
         /// behaviour.
         /// </summary>
-        /// <param name="line">The line of the single clock.</param>
-        /// <param name="from">The first clock tried.</param>
-        /// <param name="to">The last clock tried.</param>
-        /// <param name="badLines">Whether bad lines are expected.</param>
+        /// <param name="line">
+        /// The line of the single clock.
+        /// </param>
+        /// <param name="from">
+        /// The first clock tried.
+        /// </param>
+        /// <param name="to">
+        /// The last clock tried.
+        /// </param>
+        /// <param name="badLines">
+        /// Whether bad lines are expected.
+        /// </param>
         [TestCase(0x30, 2, 62, true)]
         [TestCase(0x2F, 2, 63, false)]
         [TestCase(0x31, 3, 63, false)]
@@ -86,17 +96,27 @@ namespace RetroCore.Chips.MOS.Tests
         /// addresses of the pointer reads, the three columns that read $FF, RC, and the place in the video matrix
         /// where the next row begins ([B] 3.7.2, 3.14.3, 3.14.5, 3.14.6).
         /// </summary>
-        /// <param name="byDen">DEN and not YSCROLL.</param>
+        /// <param name="byDen">
+        /// DEN and not YSCROLL.
+        /// </param>
         [Test]
         public void ConditionComes_InAnyClockOfAnIdleLine([Values] bool byDen)
         {
             Assert.That(ConditionComes(new Vic2Bench(), byDen), Is.Empty);
         }
 
-        /// <summary>The check of the test above, for a chip with any length of line.</summary>
-        /// <param name="bench">The chip.</param>
-        /// <param name="byDen">DEN and not YSCROLL.</param>
-        /// <returns>An empty text, or what differs.</returns>
+        /// <summary>
+        /// The check of the test above, for a chip with any length of line.
+        /// </summary>
+        /// <param name="bench">
+        /// The chip.
+        /// </param>
+        /// <param name="byDen">
+        /// DEN and not YSCROLL.
+        /// </param>
+        /// <returns>
+        /// An empty text, or what differs.
+        /// </returns>
         internal static string ConditionComes(Vic2Bench bench, bool byDen)
         {
             const int Line = 0x30;
@@ -219,14 +239,18 @@ namespace RetroCore.Chips.MOS.Tests
         /// The one graphics read in the clock in which an idle line becomes a bad line goes to $38FF, in every clock;
         /// read off several 6569 and a 6567R8 by the test program vsp-tester (its text).
         /// </summary>
-        /// <param name="longLine">65 clocks and not 63.</param>
+        /// <param name="longLine">
+        /// 65 clocks and not 63.
+        /// </param>
         [Test]
         public void ReadInTheClockOfTheChange_GoesTo38FF([Values] bool longLine)
         {
             Assert.That(ReadsInTheClockOfTheChange(new Vic2Bench(longLine), 0x38FF), Is.Empty);
         }
 
-        /// <summary>The same on most 8565: $3807 (the same text).</summary>
+        /// <summary>
+        /// The same on most 8565: $3807 (the same text).
+        /// </summary>
         [Test]
         public void LaterChip_ReadInTheClockOfTheChange_GoesTo3807()
         {
@@ -259,9 +283,15 @@ namespace RetroCore.Chips.MOS.Tests
             Assert.That(ConditionGoesEarly(new Vic2Bench()), Is.Empty);
         }
 
-        /// <summary>The check of the test above, for a chip with any length of line.</summary>
-        /// <param name="bench">The chip.</param>
-        /// <returns>An empty text, or what differs.</returns>
+        /// <summary>
+        /// The check of the test above, for a chip with any length of line.
+        /// </summary>
+        /// <param name="bench">
+        /// The chip.
+        /// </param>
+        /// <returns>
+        /// An empty text, or what differs.
+        /// </returns>
         internal static string ConditionGoesEarly(Vic2Bench bench)
         {
             const int Line = 0x3B;
@@ -437,7 +467,9 @@ namespace RetroCore.Chips.MOS.Tests
         /// VC has ten bits ([B] 3.7.2): three rows skipped at the top bring it past 1023 at the bottom, where it goes
         /// on at 0, also in the address of a bitmap ([B] 3.7.3.3).
         /// </summary>
-        /// <param name="bitmap">BMM.</param>
+        /// <param name="bitmap">
+        /// BMM.
+        /// </param>
         [Test]
         public void Vc_RunsOverFrom1023To0([Values] bool bitmap)
         {

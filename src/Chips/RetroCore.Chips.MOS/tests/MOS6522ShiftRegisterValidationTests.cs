@@ -92,14 +92,17 @@ namespace RetroCore.Chips.MOS.Tests
         private static bool SrFlagSet(MOS6522VIA via) => (via.PeekByte(IFR) & SR_FLAG) != 0;
 
         /// <summary>
-        /// Drive ONE external CB1 clock pulse: high then low. With PCR bit 4 = 0 the
-        /// ACTIVE (clocking) edge is the falling edge, so this is one full bit-clock
-        /// cycle = two CB1 transitions = the datasheet's T_ICW + I_ICS pair.
+        /// One clock pulse on CB1, which rests high: low, then high, two clocks each. The chip looks
+        /// at the line once in every clock (Rockwell R6522, SR Mode 3: at least one clock).
         /// </summary>
         private static void Cb1Pulse(MOS6522VIA via)
         {
-            via.SetCb1(true);
             via.SetCb1(false);
+            via.Tick();
+            via.Tick();
+            via.SetCb1(true);
+            via.Tick();
+            via.Tick();
         }
 
         // ─────────────────────────────────────────────────────────────────────
@@ -107,9 +110,8 @@ namespace RetroCore.Chips.MOS.Tests
         // ─────────────────────────────────────────────────────────────────────
 
         /// <summary>
-        /// SRC = 000 (disabled). Per the datasheet a disabled SR does not shift and
-        /// never completes eight shifts, so the SR IFR flag must stay clear and
-        /// OnShiftOutput must never fire — regardless of PHI2 ticks or CB1 clock edges.
+        /// SRC = 000 (disabled): the interrupt flag is held at 0 and the chip drives neither
+        /// CB1 nor CB2, whatever the clock and CB1 do.
         /// </summary>
         [Test]
         public void Src000_Disabled_NoShift_NoFlag_NoOutputEvent()
@@ -118,7 +120,8 @@ namespace RetroCore.Chips.MOS.Tests
             via.WriteByte(ACR, ACR_SRC_DISABLED);
 
             int outCount = 0;
-            via.OnShiftOutput += _ => outCount++;
+            via.OnCb1Output += _ => outCount++;
+            via.OnCb2Output += _ => outCount++;
 
             via.WriteByte(SR, 0x55); // write must NOT arm anything in disabled mode
 
@@ -130,37 +133,34 @@ namespace RetroCore.Chips.MOS.Tests
             }
 
             Assert.That(SrFlagSet(via), Is.False, "Disabled SR (SRC=000) must never set the SR IFR flag");
-            Assert.That(outCount, Is.EqualTo(0), "Disabled SR must never raise OnShiftOutput");
+            Assert.That(outCount, Is.EqualTo(0), "Disabled SR must never move CB1 or CB2");
         }
 
         // ─────────────────────────────────────────────────────────────────────
         // 2. SHIFT OUT under EXTERNAL CB1 clock (SRC = 111)
         //    Datasheet: 8 bits clocked out on CB2, MSB first, one bit per CB1
-        //    bit-clock cycle; SR IFR set after eight shifts; OnShiftOutput delivers
-        //    the byte. (Our impl uses the Mac "pending-TX" shortcut: SR flag is set on
-        //    write and the byte is delivered when the SR flag is acknowledged.)
+        //    bit-clock cycle; SR IFR set after eight shifts.
         // ─────────────────────────────────────────────────────────────────────
 
         /// <summary>
-        /// SRC = 111: writing SR must flag the SR IFR bit so the host knows a byte is
-        /// ready to clock out. Datasheet: the SR flag signals shift-register service.
+        /// SRC = 111: the write alone sets no flag; it comes after the eighth falling edge of CB1
+        /// (Rockwell R6522, SR Mode 7, Figure 28).
         /// </summary>
         [Test]
-        public void Src111_ShiftOutExternal_WriteSetsSrFlag()
+        public void Src111_ShiftOutExternal_WriteAloneSetsNoFlag()
         {
             MOS6522VIA via = NewChip();
             via.WriteByte(ACR, ACR_SRC_OUT_EXT);
 
             via.WriteByte(SR, 0x3C);
 
-            Assert.That(SrFlagSet(via), Is.True,
-                "SRC=111 external shift-out: writing SR must set the SR IFR flag");
+            for (int i = 0; i < 100; i++) via.Tick();
+            Assert.That(SrFlagSet(via), Is.False, "no edge on CB1, no flag");
         }
 
         /// <summary>
-        /// SRC = 111: OnShiftOutput must deliver EXACTLY the byte written to SR, and
-        /// exactly once per byte. This validates the data path (no corruption / no
-        /// bit reversal at the byte boundary).
+        /// SRC = 111: CB2 gives exactly the byte written to SR, highest bit first, one bit after
+        /// each falling edge of CB1 (Rockwell R6522, Figure 28).
         /// </summary>
         [Test]
         public void Src111_ShiftOutExternal_DeliversExactByte_Once()
@@ -168,16 +168,19 @@ namespace RetroCore.Chips.MOS.Tests
             MOS6522VIA via = NewChip();
             via.WriteByte(ACR, ACR_SRC_OUT_EXT);
 
-            byte got = 0;
-            int count = 0;
-            via.OnShiftOutput += b => { got = b; count++; };
-
+            int got = 0;
             via.WriteByte(SR, 0xC3);
-            // Acknowledging the SR IFR flag flushes the pending TX byte.
-            via.WriteByte(IFR, SR_FLAG);
+            via.Tick();
+            for (int bit = 0; bit < 8; bit++)
+            {
+                via.SetCb1(false);
+                via.Tick();
+                got = (got << 1) | (via.Cb2OutputLevel ? 1 : 0);
+                via.SetCb1(true);
+                via.Tick();
+            }
 
-            Assert.That(count, Is.EqualTo(1), "External shift-out must deliver exactly one byte per SR write");
-            Assert.That(got, Is.EqualTo((byte)0xC3), "Delivered byte must equal the byte written to SR");
+            Assert.That(got, Is.EqualTo(0xC3), "the byte on CB2");
         }
 
         /// <summary>

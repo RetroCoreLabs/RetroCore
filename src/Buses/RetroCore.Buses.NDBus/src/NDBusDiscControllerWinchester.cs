@@ -1209,11 +1209,17 @@ namespace RetroCore.Buses.NDBus
                 ushort p = TestPatternWord(i);
                 if (regs.deviceOperation == Regs.DeviceOperation.ReadTransfer)
                 {
-                    DMAWrite(coreAddress, p);
+                    // A memory write that nobody answers: the word is lost and status bit 11
+                    // tells (sec 3.5, "FIFO over/under-run or dma channel error"). The manual
+                    // does not say that the transfer stops, so it runs on, as in nd100x.
+                    if (!TryDMAWrite(coreAddress, p))
+                    {
+                        regs.status |= Regs.StatusBits.DMAError;
+                    }
                 }
                 else if (regs.deviceOperation != Regs.DeviceOperation.ReadParity)
                 {
-                    int m = DMARead(coreAddress);
+                    int m = DMAReadOrFail(coreAddress);
                     if (m < 0)
                     {
                         // A failed memory cycle (sec 3.5 bit 11).
@@ -1342,7 +1348,7 @@ namespace RetroCore.Buses.NDBus
                         dma_address = (uint)(regs.memoryAddressHiBits << 16);
                         dma_address |= regs.memoryAddress;
 
-                        int data = DMARead(dma_address);
+                        int data = DMAReadOrFail(dma_address);
                         if (data < 0)
                         {
                             // A failed memory cycle is a DMA channel error (sec 3.5 bit 11).
@@ -1402,7 +1408,12 @@ namespace RetroCore.Buses.NDBus
                             dma_address = (uint)regs.memoryAddressHiBits << 16;
                             dma_address |= regs.memoryAddress;
 
-                            DMAWrite(dma_address, word);
+                            // No memory at the address: the word is lost, status bit 11
+                            // (sec 3.5), and the transfer runs on (see the test mode above).
+                            if (!TryDMAWrite(dma_address, word))
+                            {
+                                regs.status |= Regs.StatusBits.DMAError;
+                            }
 
                             if (regs.memoryAddress == 0xFFFF)
                                 regs.memoryAddressHiBits++;
@@ -1440,7 +1451,7 @@ namespace RetroCore.Buses.NDBus
                         {
                             ushort diskWord = (ushort)((block[offset] << 8) | block[offset + 1]);
                             uint dmaAddr = (uint)(regs.memoryAddress | regs.memoryAddressHiBits << 16);
-                            int compareData = DMARead(dmaAddr);
+                            int compareData = DMAReadOrFail(dmaAddr);
 
                             if (compareData < 0)
                             {
@@ -1506,7 +1517,7 @@ namespace RetroCore.Buses.NDBus
             Span<ushort> words = stackalloc ushort[2 * WDDisk.MaxSectorsPerTrack];
             for (int w = 0; w < 2 * sectors; w++)
             {
-                int v = DMARead(addr++);
+                int v = DMAReadOrFail(addr++);
                 if (v < 0)
                 {
                     regs.status |= Regs.StatusBits.DMAError;

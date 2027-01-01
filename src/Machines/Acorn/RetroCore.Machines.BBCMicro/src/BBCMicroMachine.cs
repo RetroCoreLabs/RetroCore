@@ -1343,9 +1343,9 @@ namespace RetroCore.Machines.BBCMicro
                 // cannot address columns 8 and 9 (they would read as a phantom key).
                 down = _keyboard.PeekKey(col, row);
             }
-            // PA0-6 are CPU outputs; only PA7 (input) reflects the addressed key.
-            // While the clock chip of the Master has the bus, its byte stays there.
-            if (!_clockDrivesBus) _systemVia.SetPortAInput((byte)(down ? 0x80 : 0x00));
+            // PA0-6 are CPU outputs and the keyboard does not pull them low; PA7 (input) is the
+            // addressed key. While the clock chip of the Master has the bus, its byte stays there.
+            if (!_clockDrivesBus) _systemVia.SetPortAInput((byte)(down ? 0xFF : 0x7F));
             KeyUpdate();
         }
 

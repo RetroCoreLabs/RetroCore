@@ -545,9 +545,7 @@ namespace RetroCore.CPU.ND500.Tests.Validation.Generators
             {
                 case "BI": return size != SIZE_SMALL_CONST;
                 // GetConstantInstructionSize says :H for 256..65535, but the ND-500 assembler writes
-                // a BY constant above 255 as :W (AddressingModeEncoder.EncodeConstantValue), which
-                // stays IOS. A BY instruction with a real :H constant (0CEH) is NOT IOS: owner
-                // decision 2026-11-24, against Table 13 - see SignExtendConstant in the CPU.
+                // a BY constant above 255 as :W (AddressingModeEncoder.EncodeConstantValue). Both are IOS.
                 case "BY": return size == SIZE_CE_CONST || size == SIZE_CF_CONST;
                 case "H": return size == SIZE_CF_CONST;
                 default: return false;

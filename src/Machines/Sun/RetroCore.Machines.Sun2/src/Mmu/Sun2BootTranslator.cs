@@ -14,7 +14,8 @@ namespace RetroCore.Machines.Sun2.Mmu
 {
     /// <summary>
     /// Sun-2 boot-aware address translator. Wraps <see cref="Sun2MMU"/> and adds the two
-    /// architecture-level dispatch rules the legacy memory layer applied before the MMU.
+    /// architecture-level dispatch rules that come before the MMU (Sun-2 Architecture Manual,
+    /// pages 4 and 8).
     /// </summary>
     /// <remarks>
     /// <para>Directly modelled on the Sun-3 boot translator
@@ -35,8 +36,9 @@ namespace RetroCore.Machines.Sun2.Mmu
     ///   wrappers live. Note this must OVERRIDE <see cref="Sun2MMU"/>, whose own walk
     ///   returns OBIO for FC=3.</description></item>
     ///   <item><description><b>FC=6 supervisor program while in boot state</b> —
-    ///   physical = <c>promBase | (va &amp; promMask)</c>, space OBIO. The legacy gate
-    ///   (<c>MachineSun2Memory.cs:891-897</c>) makes <b>no</b> instruction/data
+    ///   physical = <c>promBase | (va &amp; promMask)</c>, space OBIO. "Boot state forces
+    ///   all supervisor program fetches to access the onboard PROM device independent of the
+    ///   setting of the memory management" (Sun-2 Architecture Manual, page 8). There is <b>no</b> instruction/data
     ///   distinction, and that matters: the PROM walks its own image with <c>MOVES</c>
     ///   under FC=6 as DATA, so redirecting only instruction fetches would bus-error.
     ///   This is also what makes the reset vector read work, exactly as the hardware
@@ -124,7 +126,7 @@ namespace RetroCore.Machines.Sun2.Mmu
             }
 
             // Rule 2 — supervisor program space while still in boot state goes to the PROM.
-            // No instruction/data distinction, matching the legacy gate.
+            // No instruction/data distinction: the PROM reads its own image with MOVES.
             if (sideChannel == FcSupervisorProgram && _enable.BootState)
             {
                 physicalAddr = _promBase | (virtualAddr & _promMask);
@@ -156,12 +158,8 @@ namespace RetroCore.Machines.Sun2.Mmu
         /// <para>The offset is the whole difficulty, and it was measured rather than assumed. For
         /// VA <c>0x7FFF</c> the PROM read yields <c>promData[0x7FFF] = 0xFC</c>. Two plausible
         /// redirects both give the wrong byte: keeping only the page offset gives
-        /// <c>promData[0x07FF] = 0x79</c>, and the legacy's <c>promBase | (va &amp; 0xF800)</c>
+        /// <c>promData[0x07FF] = 0x79</c>, and <c>promBase | (va &amp; 0xF800)</c>
         /// gives <c>promData[0x7800] = 0x00</c>. Only the full low-16-bit alias matches.</para>
-        /// <para>The legacy has this redirect at
-        /// <c>Emulated.HW/Sun/MMU/Sun2/Sun2MMU.cs:548-551</c> but behind <c>#if _map_rom_</c>, and
-        /// that symbol is defined nowhere in the solution — so it is dead code there, and in the
-        /// buggy form above. That is a plausible reason the legacy Sun-2 was never seen to boot.</para>
         /// <para>Frame 0 is detected as <c>pa &lt; 2048</c>: the MMU forms
         /// <c>pa = (pfn &lt;&lt; 11) | (va &amp; 0x7FF)</c>, so a physical address below one page means
         /// the page frame number was zero.</para>

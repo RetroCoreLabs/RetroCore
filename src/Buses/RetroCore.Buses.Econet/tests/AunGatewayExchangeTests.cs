@@ -36,7 +36,9 @@ namespace RetroCore.Buses.Econet.Tests
 
         private AunGatewayBench _bench = null!;
 
-        /// <summary>A new cable and network.</summary>
+        /// <summary>
+        /// A new cable and network.
+        /// </summary>
         [SetUp]
         public void SetUp()
         {
@@ -62,7 +64,9 @@ namespace RetroCore.Buses.Econet.Tests
             return all;
         }
 
-        /// <summary>The computer sends scout and data to station 2.</summary>
+        /// <summary>
+        /// The computer sends scout and data to station 2.
+        /// </summary>
         private void SendToTwo(byte control, byte[] data)
         {
             _bench.Send(2, 0, 1, 0, control, Port);
@@ -180,7 +184,9 @@ namespace RetroCore.Buses.Econet.Tests
             Assert.That(_bench.Frames.Count, Is.EqualTo(1), "a second answer does nothing");
         }
 
-        /// <summary>The same from the network: one frame to the computer, its answer goes back with the number.</summary>
+        /// <summary>
+        /// The same from the network: one frame to the computer, its answer goes back with the number.
+        /// </summary>
         [TestCase(0x81, 5)]
         [TestCase(0x86, 0)]
         [TestCase(0x87, 0)]
@@ -221,7 +227,9 @@ namespace RetroCore.Buses.Econet.Tests
             Assert.That(_bench.Datagrams[0], Is.EqualTo(AunGatewayBench.Datagram(Data, 0, control, number, 0x00, 0x20, 0x00, 0x00, 0xAA, 0xBB)));
         }
 
-        /// <summary>A peek control byte on another port than 0 is an ordinary scout.</summary>
+        /// <summary>
+        /// A peek control byte on another port than 0 is an ordinary scout.
+        /// </summary>
         [Test]
         public void ControlByteOnAnotherPort_IsNoImmediate([Values(0x81, 0x86, 0x88)] int control)
         {
@@ -252,7 +260,9 @@ namespace RetroCore.Buses.Econet.Tests
             Assert.That(_bench.Datagrams.Count, Is.EqualTo(3), "an ordinary exchange after it");
         }
 
-        /// <summary>A broadcast from the network is one frame to all stations of the cable, and nothing goes back.</summary>
+        /// <summary>
+        /// A broadcast from the network is one frame to all stations of the cable, and nothing goes back.
+        /// </summary>
         [Test]
         public void Broadcast_FromTheNetwork()
         {
@@ -262,7 +272,9 @@ namespace RetroCore.Buses.Econet.Tests
             Assert.That(_bench.Datagrams.Count, Is.EqualTo(0));
         }
 
-        /// <summary>A broadcast that comes in the middle of an exchange does not end it.</summary>
+        /// <summary>
+        /// A broadcast that comes in the middle of an exchange does not end it.
+        /// </summary>
         [Test]
         public void Broadcast_InTheMiddleOfAnExchange()
         {
@@ -401,7 +413,9 @@ namespace RetroCore.Buses.Econet.Tests
             Assert.That(_bench.Datagrams.Count, Is.EqualTo(1), "an exchange after them");
         }
 
-        /// <summary>An answer to an immediate operation does not end an exchange of data, and the other way round.</summary>
+        /// <summary>
+        /// An answer to an immediate operation does not end an exchange of data, and the other way round.
+        /// </summary>
         [Test]
         public void WrongKindOfAnswer_IsIgnored()
         {
@@ -419,7 +433,9 @@ namespace RetroCore.Buses.Econet.Tests
             Assert.That(_bench.Frames.Count, Is.EqualTo(3), "the right one");
         }
 
-        /// <summary>A station that gets a new address is reached there, and known by it.</summary>
+        /// <summary>
+        /// A station that gets a new address is reached there, and known by it.
+        /// </summary>
         [Test]
         public void MapStation_Again_ReplacesTheAddress()
         {

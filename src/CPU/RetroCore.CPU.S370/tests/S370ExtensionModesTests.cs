@@ -14,7 +14,7 @@ namespace RetroCore.CPU.S370.Tests
 {
     /// <summary>
     /// The instruction extension, third pass: BSM, BASSM, TAM, SAM24, SAM31, EPSW and the
-    /// compare-and-trap instructions, as the reference implementation runs them in System/370
+    /// compare-and-trap instructions, as Hercules runs them in System/370
     /// mode (shared doc architecture/s370-tk5-extra-instructions.md). Values worked out by hand.
     /// </summary>
     [TestFixture]

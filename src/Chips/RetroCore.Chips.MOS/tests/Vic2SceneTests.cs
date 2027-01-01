@@ -25,8 +25,12 @@ namespace RetroCore.Chips.MOS.Tests
         /// graphics; the collision registers have the bits of all sprites with a dot on another sprite's or on a foreground
         /// dot ([B] 3.8.2). The first and the later chip show the same.
         /// </summary>
-        /// <param name="longLine">65 clocks and not 63.</param>
-        /// <param name="mode">ECM, BMM, MCM as bits 2, 1, 0.</param>
+        /// <param name="longLine">
+        /// 65 clocks and not 63.
+        /// </param>
+        /// <param name="mode">
+        /// ECM, BMM, MCM as bits 2, 1, 0.
+        /// </param>
         [Test]
         public void EveryDot_OfRandomScenes([Values] bool longLine, [Range(0, 7)] int mode)
         {

@@ -47,7 +47,7 @@ Data alterable addressing modes:
 
 ## Known Limitations
 
-All known MC68000 emulators (Moira, MAME/Musashi, BlastEm, Flamewing) produce incorrect carry/result values for **invalid BCD inputs** (nibble values $A-$F). This is the same industry-wide unsolved problem as ABCD/SBCD. Valid BCD inputs ($0-$9) are correct: all SingleStep test vectors pass 100%. See `KNOWN-ISSUES.md` in the package root for details.
+For **invalid BCD inputs** (nibble values $A-$F) the carry and the result are not always those of the chip. This emulator corrects each digit with the rule for valid BCD, as for ABCD and SBCD. The M68000 Family Programmer's Reference Manual (page 4-141) gives no rule for such digits, and no other document that does was found. Valid BCD inputs ($0-$9) are correct: all SingleStep test vectors pass. See `KNOWN-ISSUES.md` in the package root for details.
 
 ## CPU Differences
 

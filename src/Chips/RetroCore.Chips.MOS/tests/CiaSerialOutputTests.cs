@@ -22,7 +22,9 @@ namespace RetroCore.Chips.MOS.Tests
     [Parallelizable(ParallelScope.All)]
     public class CiaSerialOutputTests
     {
-        /// <summary>Notes what the two serial pins do.</summary>
+        /// <summary>
+        /// Notes what the two serial pins do.
+        /// </summary>
         private sealed class PinLog
         {
             private readonly CiaTestChip _cia;
@@ -52,22 +54,34 @@ namespace RetroCore.Chips.MOS.Tests
                 };
             }
 
-            /// <summary>Level of CNT.</summary>
+            /// <summary>
+            /// Level of CNT.
+            /// </summary>
             public bool Cnt { get; private set; } = true;
 
-            /// <summary>Level of SP.</summary>
+            /// <summary>
+            /// Level of SP.
+            /// </summary>
             public bool Sp { get; private set; } = true;
 
-            /// <summary>Clocks in which CNT changed: fall, rise, fall and so on.</summary>
+            /// <summary>
+            /// Clocks in which CNT changed: fall, rise, fall and so on.
+            /// </summary>
             public List<long> Edges { get; } = new List<long>();
 
-            /// <summary>SP at each rising edge of CNT.</summary>
+            /// <summary>
+            /// SP at each rising edge of CNT.
+            /// </summary>
             public List<bool> Bits { get; } = new List<bool>();
 
-            /// <summary>Clocks in which SP changed.</summary>
+            /// <summary>
+            /// Clocks in which SP changed.
+            /// </summary>
             public List<long> SpChanges { get; } = new List<long>();
 
-            /// <summary>Eight bits put together, bit 7 first.</summary>
+            /// <summary>
+            /// Eight bits put together, bit 7 first.
+            /// </summary>
             public int Byte(int index)
             {
                 int value = 0;
@@ -78,7 +92,9 @@ namespace RetroCore.Chips.MOS.Tests
                 return value;
             }
 
-            /// <summary>Starts again with an empty log.</summary>
+            /// <summary>
+            /// Starts again with an empty log.
+            /// </summary>
             public void Clear()
             {
                 Assert.That(_cia.Now, Is.GreaterThanOrEqualTo(0));
@@ -127,7 +143,9 @@ namespace RetroCore.Chips.MOS.Tests
         /// cia-sdr-delay). The first one that counts is the first at W+2 or later, W being the clock of the write to
         /// register C (study, section 11b). Every phase of the write against the timer.
         /// </summary>
-        /// <param name="latch">Latch of timer A.</param>
+        /// <param name="latch">
+        /// Latch of timer A.
+        /// </param>
         [Test]
         public void Flag_ComesFourClocksAfterTheFifteenthUnderflow([Range(2, 24)] int latch)
         {
@@ -150,7 +168,9 @@ namespace RetroCore.Chips.MOS.Tests
         /// same time after its underflow; that time is one to three clocks, and no document gives it exactly (data sheet,
         /// Serial port). Then CNT stays high.
         /// </summary>
-        /// <param name="latch">Latch of timer A.</param>
+        /// <param name="latch">
+        /// Latch of timer A.
+        /// </param>
         [Test]
         public void Cnt_HasOneEdgeForEachUnderflow([Range(1, 20)] int latch)
         {
@@ -173,7 +193,9 @@ namespace RetroCore.Chips.MOS.Tests
         /// All 256 bytes: bit 7 first, SP changes only in the clock in which CNT falls and keeps the last bit at the end
         /// (data sheet, Serial port).
         /// </summary>
-        /// <param name="part">Which chip.</param>
+        /// <param name="part">
+        /// Which chip.
+        /// </param>
         [Test]
         public void Bits_ComeOutBitSevenFirst_AndChangeWhenCntFalls(
             [Values(DeviceType.CIA6526R1, DeviceType.CIA6526R2, DeviceType.CIA8520)] DeviceType part)
@@ -202,7 +224,9 @@ namespace RetroCore.Chips.MOS.Tests
         /// A byte written while another is sent waits and follows without a gap (data sheet, Serial port; cia-sdr-load):
         /// 32 edges, one for each underflow. All 65536 pairs.
         /// </summary>
-        /// <param name="high">Upper half of the first byte.</param>
+        /// <param name="high">
+        /// Upper half of the first byte.
+        /// </param>
         [Test]
         public void SecondByte_FollowsWithoutAGap([Range(0, 15)] int high)
         {
@@ -227,7 +251,9 @@ namespace RetroCore.Chips.MOS.Tests
             }
         }
 
-        /// <summary>The flag comes for each byte, 16 underflows apart (data sheet, Serial port).</summary>
+        /// <summary>
+        /// The flag comes for each byte, 16 underflows apart (data sheet, Serial port).
+        /// </summary>
         [Test]
         public void SecondByte_GivesItsOwnFlag()
         {
@@ -267,7 +293,9 @@ namespace RetroCore.Chips.MOS.Tests
             Assert.That(pins.Byte(1), Is.EqualTo(0x3C));
         }
 
-        /// <summary>Nothing is sent while timer A stands, and nothing is lost when it starts again (data sheet).</summary>
+        /// <summary>
+        /// Nothing is sent while timer A stands, and nothing is lost when it starts again (data sheet).
+        /// </summary>
         [Test]
         public void StoppedTimer_HoldsTheTransfer()
         {
@@ -355,7 +383,9 @@ namespace RetroCore.Chips.MOS.Tests
             Assert.That(pins.Byte(0), Is.EqualTo(0x99));
         }
 
-        /// <summary>Edges on CNT and SP from outside put nothing into a byte that is being sent.</summary>
+        /// <summary>
+        /// Edges on CNT and SP from outside put nothing into a byte that is being sent.
+        /// </summary>
         [Test]
         public void OutsideEdges_DoNothingInOutputMode()
         {
@@ -387,7 +417,9 @@ namespace RetroCore.Chips.MOS.Tests
         /// In input mode SP is let go (data sheet, Serial port; study, section 5d), whatever the last bit was. The board's
         /// pull-up then makes it high.
         /// </summary>
-        /// <param name="underflows">Underflows counted before the change to input.</param>
+        /// <param name="underflows">
+        /// Underflows counted before the change to input.
+        /// </param>
         [Test]
         public void Sp_IsLetGoInInputMode([Values(1, 2, 9, 16)] int underflows)
         {
@@ -401,8 +433,12 @@ namespace RetroCore.Chips.MOS.Tests
             Assert.That(pins.Sp, Is.True);
         }
 
-        /// <summary>A reset lets both pins go (data sheet, Reset; study, section 11b).</summary>
-        /// <param name="edges">Edges of CNT before the reset.</param>
+        /// <summary>
+        /// A reset lets both pins go (data sheet, Reset; study, section 11b).
+        /// </summary>
+        /// <param name="edges">
+        /// Edges of CNT before the reset.
+        /// </param>
         [Test]
         public void Reset_LetsBothPinsGo([Values(1, 7, 15)] int edges)
         {
@@ -417,8 +453,12 @@ namespace RetroCore.Chips.MOS.Tests
             Assert.That(pins.Sp, Is.True, "SP");
         }
 
-        /// <summary>A reset ends the transfer: no more edges, no flag (study, section 11b).</summary>
-        /// <param name="edges">Edges of CNT before the reset.</param>
+        /// <summary>
+        /// A reset ends the transfer: no more edges, no flag (study, section 11b).
+        /// </summary>
+        /// <param name="edges">
+        /// Edges of CNT before the reset.
+        /// </param>
         [Test]
         public void Reset_StopsTheTransfer([Values(1, 2, 7, 15)] int edges)
         {
@@ -444,7 +484,9 @@ namespace RetroCore.Chips.MOS.Tests
         /// after the eighth it does not (study, section 11b; cia-sdr-icr). The transfer is gone, the byte that waits too,
         /// and CNT is high.
         /// </summary>
-        /// <param name="underflows">Underflows counted before the change; a bit is shifted by the odd ones.</param>
+        /// <param name="underflows">
+        /// Underflows counted before the change; a bit is shifted by the odd ones.
+        /// </param>
         [Test]
         public void ChangeToInput_AfterEachBit([Range(0, 17)] int underflows)
         {
@@ -476,7 +518,9 @@ namespace RetroCore.Chips.MOS.Tests
         /// a bit, so this change gives a flag though nothing was sent; when it was high for long, it gives none (measured by
         /// cia-sdr-icr-test2 on a real machine). The waiting byte does not come back.
         /// </summary>
-        /// <param name="underflows">Underflows counted before the first change.</param>
+        /// <param name="underflows">
+        /// Underflows counted before the first change.
+        /// </param>
         [Test]
         public void ChangeToInputAndBack_CountsTheRiseOfCnt([Range(0, 14)] int underflows)
         {
@@ -499,7 +543,9 @@ namespace RetroCore.Chips.MOS.Tests
             Assert.That(cia.Read(Interrupt) & FromSerial, Is.Zero);
         }
 
-        /// <summary>A write to control A that keeps bit 6 does not disturb a transfer.</summary>
+        /// <summary>
+        /// A write to control A that keeps bit 6 does not disturb a transfer.
+        /// </summary>
         [Test]
         public void ControlWrite_ThatKeepsTheDirection_ChangesNothing()
         {
@@ -514,7 +560,9 @@ namespace RetroCore.Chips.MOS.Tests
             Assert.That(pins.Byte(0), Is.EqualTo(0x9D));
         }
 
-        /// <summary>Timer B has nothing to do with the serial port.</summary>
+        /// <summary>
+        /// Timer B has nothing to do with the serial port.
+        /// </summary>
         [Test]
         public void TimerB_DoesNotClockTheSerialPort()
         {

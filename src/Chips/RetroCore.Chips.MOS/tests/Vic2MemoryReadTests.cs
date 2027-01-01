@@ -23,8 +23,12 @@ namespace RetroCore.Chips.MOS.Tests
         /// Every combination of sprites reads its pointers and bytes in its own clocks, together with bad lines,
         /// other lines of text, or idle lines ([B] 3.6.3, 3.7.2 rule 3, 3.8.1 rule 5).
         /// </summary>
-        /// <param name="longLine">65 clocks and not 63.</param>
-        /// <param name="picture">DEN: true for text with bad lines, false for idle lines only.</param>
+        /// <param name="longLine">
+        /// 65 clocks and not 63.
+        /// </param>
+        /// <param name="picture">
+        /// DEN: true for text with bad lines, false for idle lines only.
+        /// </param>
         [Test]
         public void EveryClock_WithEverySpriteCombination_ReadsAsInTheDiagram([Values] bool longLine, [Values] bool picture)
         {
@@ -71,9 +75,15 @@ namespace RetroCore.Chips.MOS.Tests
         /// Every clock of a whole frame in each of the eight modes with each YSCROLL: refresh, text and bitmap
         /// addresses, idle reads, $39FF with ECM ([B] 3.5, 3.6.3, 3.7.2, 3.7.3, 3.13; the later chips read the same).
         /// </summary>
-        /// <param name="longLine">65 clocks and not 63.</param>
-        /// <param name="later">The later chip.</param>
-        /// <param name="mode">ECM, BMM, MCM as bits 2, 1, 0.</param>
+        /// <param name="longLine">
+        /// 65 clocks and not 63.
+        /// </param>
+        /// <param name="later">
+        /// The later chip.
+        /// </param>
+        /// <param name="mode">
+        /// ECM, BMM, MCM as bits 2, 1, 0.
+        /// </param>
         [Test]
         public void WholeFrame_InEveryMode_ReadsAsInTheDiagram([Values] bool longLine, [Values] bool later, [Range(0, 7)] int mode)
         {
@@ -107,7 +117,9 @@ namespace RetroCore.Chips.MOS.Tests
         /// Every value of $D018 with every byte of memory different: video matrix, character base, bitmap base
         /// and sprite pointers ([B] 3.7.3.1, 3.7.3.3, 3.8.1). Bit 0 has no effect ([B] 3.2).
         /// </summary>
-        /// <param name="bitmap">BMM.</param>
+        /// <param name="bitmap">
+        /// BMM.
+        /// </param>
         [Test]
         public void EveryMemoryPointer_GivesTheAddressesOfTheDocument([Values] bool bitmap)
         {
@@ -241,8 +253,12 @@ namespace RetroCore.Chips.MOS.Tests
             Assert.That(matrix, Is.EqualTo(40));
         }
 
-        /// <summary>The five refresh reads are in clocks 11 to 15 on both lengths of line ([B] 3.6.3).</summary>
-        /// <param name="longLine">65 clocks and not 63.</param>
+        /// <summary>
+        /// The five refresh reads are in clocks 11 to 15 on both lengths of line ([B] 3.6.3).
+        /// </summary>
+        /// <param name="longLine">
+        /// 65 clocks and not 63.
+        /// </param>
         [Test]
         public void RefreshIsNext_BeforeClocks11To15([Values] bool longLine)
         {

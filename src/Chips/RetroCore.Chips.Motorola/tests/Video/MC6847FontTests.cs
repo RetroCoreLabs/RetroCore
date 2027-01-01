@@ -17,6 +17,9 @@ namespace RetroCore.Chips.Motorola.Tests.Video
     [TestFixture]
     public class MC6847FontTests
     {
+        // One line of a block: the 8 dots for a pattern of lit elements and a line of the cell.
+        private delegate byte BlockLine(int elements, int line);
+
         private const int Characters = 64;
         private const int Rows = 12;
 
@@ -97,7 +100,7 @@ namespace RetroCore.Chips.Motorola.Tests.Video
         }
 
         // In every pattern of the table the block is lit when its bit is set, and dark when it is not.
-        private static void CheckBlock(Func<int, int, byte> table, int patterns, int bits, int firstRow, int lastRow, int dots)
+        private static void CheckBlock(BlockLine table, int patterns, int bits, int firstRow, int lastRow, int dots)
         {
             for (int pattern = 0; pattern < patterns; pattern++)
             {

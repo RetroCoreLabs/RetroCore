@@ -46,8 +46,12 @@ namespace RetroCore.Machines.C64.Tests
         /// All sixteen values of the lower four bits: bit 1 pulls EXROM low, bit 0 pulls GAME low when bit 2 is
         /// set, and the switch does when it is not (table 2.4). Bit 3 is reserved and does nothing here.
         /// </summary>
-        /// <param name="control">The value written.</param>
-        /// <param name="lines">EXROM and GAME.</param>
+        /// <param name="control">
+        /// The value written.
+        /// </param>
+        /// <param name="lines">
+        /// EXROM and GAME.
+        /// </param>
         [TestCase(0x00, "high / low")]
         [TestCase(0x01, "high / low")]
         [TestCase(0x02, "low / low")]
@@ -85,7 +89,9 @@ namespace RetroCore.Machines.C64.Tests
             }
         }
 
-        /// <summary>The light (bit 7) and the reserved bits 3 to 6 change neither line (section 2.5).</summary>
+        /// <summary>
+        /// The light (bit 7) and the reserved bits 3 to 6 change neither line (section 2.5).
+        /// </summary>
         [Test]
         public void Control_TheUpperBits_ChangeNoLine()
         {

@@ -1222,9 +1222,11 @@ namespace RetroCore.CPU.ND500.Tests.Validation.Generators
                 scenario.InitialRegisters[sourceReg] = testValue;
             }
 
-            // LL and HL guard an area of the data, LL up to but not with HL, and everything outside it when HL is below LL; the other of the two is 0.
-            // A store into it sets the address trap write condition, bit 23, which is not enabled here (ND-05.009.4, 6.5.3.1; drawing 5108, sheet 4).
-            if ((sourceReg == "hl" && targetAddress < testValue) || (sourceReg == "ll" && testValue != 0 && targetAddress >= testValue))
+            // LL and HL guard an area of the data: above LL, up to and with HL; when HL is below LL, 0 to HL and everything above LL. The other of the
+            // two is 0 here. A store into it sets the address trap write condition, bit 23, which is not enabled here (ND-05.009.4, 6.5.3: "unsigned
+            // greater than the LL register and less than or equal to the HL register"). Until 2027-01-01 this had LL in and HL out.
+            if ((sourceReg == "hl" && targetAddress != 0 && targetAddress <= testValue)
+                || (sourceReg == "ll" && testValue != 0 && (targetAddress > testValue || targetAddress == 0)))
             {
                 scenario.ExpectedFlags |= 1u << 23;
             }

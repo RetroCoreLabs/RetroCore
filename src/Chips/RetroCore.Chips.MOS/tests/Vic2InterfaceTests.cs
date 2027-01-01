@@ -22,7 +22,9 @@ namespace RetroCore.Chips.MOS.Tests
         /// One new picture and one vertical sync in each frame ([B] 3.4, see <see cref="Vic2Bench"/>: 19656 clocks, or 17095);
         /// asking for the new picture clears the sign.
         /// </summary>
-        /// <param name="longLine">65 clocks and not 63.</param>
+        /// <param name="longLine">
+        /// 65 clocks and not 63.
+        /// </param>
         [Test]
         public void EachFrame_GivesOnePictureAndOneSync([Values] bool longLine)
         {
@@ -47,10 +49,18 @@ namespace RetroCore.Chips.MOS.Tests
             Assert.That(pictures, Is.EqualTo(Frames));
         }
 
-        /// <summary>The picture has the size its timing names: 392 by 272, or 392 by 235.</summary>
-        /// <param name="longLine">65 clocks and not 63.</param>
-        /// <param name="width">Dots in a row.</param>
-        /// <param name="height">Rows.</param>
+        /// <summary>
+        /// The picture has the size its timing names: 392 by 272, or 392 by 235.
+        /// </summary>
+        /// <param name="longLine">
+        /// 65 clocks and not 63.
+        /// </param>
+        /// <param name="width">
+        /// Dots in a row.
+        /// </param>
+        /// <param name="height">
+        /// Rows.
+        /// </param>
         [TestCase(false, 392, 272)]
         [TestCase(true, 392, 235)]
         public void Picture_HasItsSize(bool longLine, int width, int height)
@@ -104,7 +114,9 @@ namespace RetroCore.Chips.MOS.Tests
             Assert.That(bench.Chip.ReadTextScreen(), Is.Empty);
         }
 
-        /// <summary>A call of Clock is one clock of the chip, the same as a call of Tick.</summary>
+        /// <summary>
+        /// A call of Clock is one clock of the chip, the same as a call of Tick.
+        /// </summary>
         [Test]
         public void ClockAndTick_DoTheSame()
         {

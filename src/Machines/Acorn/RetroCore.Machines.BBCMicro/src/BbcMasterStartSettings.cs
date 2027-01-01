@@ -17,24 +17,24 @@ namespace RetroCore.Machines.BBCMicro
     /// <remarks>
     /// <para>The defaults are RetroCore's, chosen so that a game disk and a printer work at once. A Master as Acorn
     /// delivered it has other ones (Acorn Application Note 203, "Master Series Configuration Guidelines"):</para>
-    /// <list type="table">
-    /// <listheader><term>Setting</term><description>RetroCore; as delivered by Acorn</description></listheader>
-    /// <item><term>disk-system</term><description>DFS; ADFS</description></item>
-    /// <item><term>start-from-disk</term><description>off; off</description></item>
-    /// <item><term>capitals</term><description>on, SHIFT gives small letters (SHCAPS); on (CAPS)</description></item>
-    /// <item><term>bell</term><description>loud; quiet</description></item>
-    /// <item><term>screen-mode</term><description>7; 7</description></item>
-    /// <item><term>interlace</term><description>on; off</description></item>
-    /// <item><term>second-processor</term><description>on; off</description></item>
-    /// <item><term>printer</term><description>parallel; none</description></item>
-    /// <item><term>serial-speed</term><description>1200; 1200</description></item>
-    /// <item><term>serial-format</term><description>8 bits, no parity, 1 stop bit; 8 bits, no parity, 2 stop bits</description></item>
-    /// </list>
+    /// Each setting, with the value of RetroCore and then the one Acorn delivered:
+    ///  - disk-system: DFS; ADFS
+    ///  - start-from-disk: off; off
+    ///  - capitals: on, SHIFT gives small letters (SHCAPS); on (CAPS)
+    ///  - bell: loud; quiet
+    ///  - screen-mode: 7; 7
+    ///  - interlace: on; off
+    ///  - second-processor: on; off
+    ///  - printer: parallel; none
+    ///  - serial-speed: 1200; 1200
+    ///  - serial-format: 8 bits, no parity, 1 stop bit; 8 bits, no parity, 2 stop bits
     /// <para>Everything else in the memory starts as Acorn delivered it.</para>
-    /// <para><b>The places.</b> The bytes are numbered from 0, register $0E of the clock chip (Advanced Reference
+    /// <para><b>The places</b></para>
+    /// <para>The bytes are numbered from 0, register $0E of the clock chip (Advanced Reference
     /// Manual for the BBC Master, pages 33 to 36). The bits are those *CONFIGURE of the operating system 3.20
     /// writes.</para>
-    /// <para><b>The user's own *CONFIGURE.</b> The battery memory is what the machine reads. A setting is written
+    /// <para><b>The user's own *CONFIGURE</b></para>
+    /// <para>The battery memory is what the machine reads. A setting is written
     /// into it only when its value is another one than the last time; that last value is saved with the memory.
     /// So a change made with *CONFIGURE stays, start after start, until the user picks another value for that same
     /// setting, and the other settings are not touched then. A memory with no last values saved in it counts as
@@ -45,58 +45,94 @@ namespace RetroCore.Machines.BBCMicro
     {
         // ── Constants ──
 
-        /// <summary>The option for the disk system at the start.</summary>
+        /// <summary>
+        /// The option for the disk system at the start.
+        /// </summary>
         public const string DiskSystem = "disk-system";
 
-        /// <summary>The values of <see cref="DiskSystem"/>.</summary>
+        /// <summary>
+        /// The values of <see cref="DiskSystem"/>.
+        /// </summary>
         public const string DiskSystemValues = "dfs|adfs";
 
-        /// <summary>The option for running the start file of a disk (BOOT, NOBOOT).</summary>
+        /// <summary>
+        /// The option for running the start file of a disk (BOOT, NOBOOT).
+        /// </summary>
         public const string StartFromDisk = "start-from-disk";
 
-        /// <summary>The option for the state of CAPS LOCK at the start.</summary>
+        /// <summary>
+        /// The option for the state of CAPS LOCK at the start.
+        /// </summary>
         public const string Capitals = "capitals";
 
-        /// <summary>The values of <see cref="Capitals"/>: SHCAPS, CAPS and NOCAPS.</summary>
+        /// <summary>
+        /// The values of <see cref="Capitals"/>: SHCAPS, CAPS and NOCAPS.
+        /// </summary>
         public const string CapitalsValues = "shift-small|on|off";
 
-        /// <summary>The option for the volume of the bell.</summary>
+        /// <summary>
+        /// The option for the volume of the bell.
+        /// </summary>
         public const string Bell = "bell";
 
-        /// <summary>The values of <see cref="Bell"/>.</summary>
+        /// <summary>
+        /// The values of <see cref="Bell"/>.
+        /// </summary>
         public const string BellValues = "loud|quiet";
 
-        /// <summary>The option for the screen mode at the start.</summary>
+        /// <summary>
+        /// The option for the screen mode at the start.
+        /// </summary>
         public const string ScreenMode = "screen-mode";
 
-        /// <summary>The values of <see cref="ScreenMode"/>.</summary>
+        /// <summary>
+        /// The values of <see cref="ScreenMode"/>.
+        /// </summary>
         public const string ScreenModeValues = "0|1|2|3|4|5|6|7|128|129|130|131|132|133|134|135";
 
-        /// <summary>The option for the interlaced picture.</summary>
+        /// <summary>
+        /// The option for the interlaced picture.
+        /// </summary>
         public const string Interlace = "interlace";
 
-        /// <summary>The option for the use of a second processor.</summary>
+        /// <summary>
+        /// The option for the use of a second processor.
+        /// </summary>
         public const string SecondProcessor = "second-processor";
 
-        /// <summary>The option for the printer at the start.</summary>
+        /// <summary>
+        /// The option for the printer at the start.
+        /// </summary>
         public const string Printer = "printer";
 
-        /// <summary>The values of <see cref="Printer"/>, PRINT 0 to 4.</summary>
+        /// <summary>
+        /// The values of <see cref="Printer"/>, PRINT 0 to 4.
+        /// </summary>
         public const string PrinterValues = "none|parallel|serial|user|network";
 
-        /// <summary>The option for the speed of the serial port.</summary>
+        /// <summary>
+        /// The option for the speed of the serial port.
+        /// </summary>
         public const string SerialSpeed = "serial-speed";
 
-        /// <summary>The values of <see cref="SerialSpeed"/>, BAUD 1 to 8.</summary>
+        /// <summary>
+        /// The values of <see cref="SerialSpeed"/>, BAUD 1 to 8.
+        /// </summary>
         public const string SerialSpeedValues = "75|150|300|1200|2400|4800|9600|19200";
 
-        /// <summary>The option for the data format of the serial port.</summary>
+        /// <summary>
+        /// The option for the data format of the serial port.
+        /// </summary>
         public const string SerialFormat = "serial-format";
 
-        /// <summary>The values of <see cref="SerialFormat"/>, DATA 0 to 7: data bits, parity, stop bits.</summary>
+        /// <summary>
+        /// The values of <see cref="SerialFormat"/>, DATA 0 to 7: data bits, parity, stop bits.
+        /// </summary>
         public const string SerialFormatValues = "7e2|7o2|7e1|7o1|8n2|8n1|8e1|8o1";
 
-        /// <summary>The values of a setting that is on or off.</summary>
+        /// <summary>
+        /// The values of a setting that is on or off.
+        /// </summary>
         public const string OnOffValues = "on|off";
 
         // ── Fields ──
@@ -134,7 +170,9 @@ namespace RetroCore.Machines.BBCMicro
         /// <summary>
         /// Puts RetroCore's defaults into the battery memory of a new machine.
         /// </summary>
-        /// <param name="memory">The clock chip with the battery memory.</param>
+        /// <param name="memory">
+        /// The clock chip with the battery memory.
+        /// </param>
         public BbcMasterStartSettings(BbcMasterCmosRtc memory)
         {
             _memory = memory ?? throw new ArgumentNullException(nameof(memory));
@@ -149,7 +187,9 @@ namespace RetroCore.Machines.BBCMicro
         public string NvramId => _memory.NvramId;
 
         /// <inheritdoc/>
-        /// <remarks>The battery memory, and after it the last values once one of them is not a default.</remarks>
+        /// <remarks>
+        /// The battery memory, and after it the last values once one of them is not a default.
+        /// </remarks>
         public int NvramSize => _memory.NvramSize + (LastAreDefaults() ? 0 : _last.Length);
 
         /// <inheritdoc/>
@@ -161,8 +201,12 @@ namespace RetroCore.Machines.BBCMicro
         /// Takes the settings out of the options given to the machine and writes those with a new value into the
         /// battery memory. A setting that is not among the options stays as it is.
         /// </summary>
-        /// <param name="args">The <c>--name=value</c> options; the ones of other settings are passed over.</param>
-        /// <exception cref="ArgumentException">A setting has a value it does not know. Nothing is written then.</exception>
+        /// <param name="args">
+        /// The <c>--name=value</c> options; the ones of other settings are passed over.
+        /// </param>
+        /// <exception cref="ArgumentException">
+        /// A setting has a value it does not know. Nothing is written then.
+        /// </exception>
         public void Configure(string[] args)
         {
             ArgumentNullException.ThrowIfNull(args);

@@ -28,20 +28,6 @@ namespace RetroCore.Chips.GeneralInstruments.YM2149
         private const int EnvelopeSteps = 32;
         private const byte UseEnvelope = 0x10;    // bit M of the level registers (Yamaha page 7)
 
-        // Bits of register 13 (Yamaha page 7).
-        private const int ShapeHold = 1;
-        private const int ShapeAlternate = 2;
-        private const int ShapeAttack = 4;
-        private const int ShapeContinue = 8;
-
-        // Both manuals call the noise pseudo-random and give no circuit. Maarten ter Huurne worked it out from
-        // recordings of the same sound generator in the MSX turbo R ("PSG noise generator algorithm", MSX mailing
-        // list): a shift register of 17 bits. The bit shifted out is the noise, and the bit shifted in is 1 when
-        // bits 0 and 3 are equal. It repeats after 2^17 - 1 values. No recording of a YM2149 is known to us, and
-        // where in the sequence the chip starts is not known either: here with all bits 0.
-        private const int NoiseLength = 17;
-        private const int NoiseTap = 3;
-
         // The volts on the three outputs, which the board ties together (Drawing, sheet 2: pins 4, 3 and 38) and
         // loads with R24, 1 kilohm to ground (sheet 3). Yamaha gives two numbers for one output: "DC components of
         // approximately 2V" (page 8), and 0.96 to 1.35 V from silence to the highest level into 1 kilohm, "no
@@ -63,18 +49,11 @@ namespace RetroCore.Chips.GeneralInstruments.YM2149
         // The sample value for each combination of three 5-bit levels: A in bits 4-0, B in 9-5, C in 14-10.
         private static readonly float[] s_output = MakeOutputTable();
 
-        private readonly int[] _toneCount = new int[3];
-        private readonly bool[] _toneHigh = new bool[3];
+        // The sources of sound, which the AY-3-8910 has too.
+        private readonly ToneGenerator[] _tones = new ToneGenerator[3];
         private readonly YM2149AtariOutput _board;
-
-        private int _noiseCount;
-        private uint _noiseBits;
-
-        private int _envelopeCount;
-        private int _envelopeStep;
-        private bool _envelopeRising;
-        private bool _envelopeHolds;
-        private int _envelopeLevel;
+        private NoiseGenerator _noise;
+        private EnvelopeGenerator _envelope = new EnvelopeGenerator(EnvelopeSteps);
 
         private int _clockHz = DefaultClockHz;
         private int _sampleRate = DefaultSampleRateHz;
@@ -206,14 +185,8 @@ namespace RetroCore.Chips.GeneralInstruments.YM2149
 
         private void ResetSound()
         {
-            for (int i = 0; i < 3; i++)
-            {
-                _toneCount[i] = 0;
-                _toneHigh[i] = false;
-            }
-
-            _noiseCount = 0;
-            _noiseBits = 0;    // any value but all ones, which the feedback would never leave
+            Array.Clear(_tones);
+            _noise = default;
             StartEnvelope();
             DropSample();
         }
@@ -228,18 +201,7 @@ namespace RetroCore.Chips.GeneralInstruments.YM2149
         /// <summary>
         /// Starts the envelope at the beginning of its shape. Each write of register 13 does this.
         /// </summary>
-        /// <remarks>
-        /// Neither manual says that the write restarts it. A program could otherwise not play a one-time shape a
-        /// second time, which GI's gunshot and explosion need (page 54).
-        /// </remarks>
-        private void StartEnvelope()
-        {
-            _envelopeCount = 0;
-            _envelopeStep = 0;
-            _envelopeHolds = false;
-            _envelopeRising = (_registers[EnvelopeShape] & ShapeAttack) != 0;
-            _envelopeLevel = _envelopeRising ? 0 : EnvelopeSteps - 1;
-        }
+        private void StartEnvelope() => _envelope.Start(_registers[EnvelopeShape]);
 
         /// <summary>
         /// Runs steps until a sample is full.
@@ -264,29 +226,11 @@ namespace RetroCore.Chips.GeneralInstruments.YM2149
         {
             for (int i = 0; i < 3; i++)
             {
-                // The lowest period is 1, "divide by 1" (GI page 18). What a period of 0 does is not said; it counts
-                // as 1.
-                int period = _registers[2 * i] | ((_registers[(2 * i) + 1] & 0x0F) << 8);
-                if (++_toneCount[i] >= period)
-                {
-                    _toneCount[i] = 0;
-                    _toneHigh[i] = !_toneHigh[i];
-                }
+                _tones[i].Advance(1, _registers[2 * i] | ((_registers[(2 * i) + 1] & 0x0F) << 8));
             }
 
-            int noisePeriod = _registers[NoisePeriod] & 0x1F;
-            if (++_noiseCount >= 2 * Math.Max(noisePeriod, 1))
-            {
-                _noiseCount = 0;
-                uint bit = ~(_noiseBits ^ (_noiseBits >> NoiseTap)) & 1;
-                _noiseBits = (_noiseBits >> 1) | (bit << (NoiseLength - 1));
-            }
-
-            if (!_envelopeHolds && ++_envelopeCount >= (_registers[EnvelopeFine] | (_registers[EnvelopeRough] << 8)))
-            {
-                _envelopeCount = 0;
-                StepEnvelope();
-            }
+            _noise.Advance(1, NoiseGenerator.StepsPerBit(_registers[NoisePeriod] & 0x1F));
+            _envelope.Advance(1, _registers[EnvelopeFine] | (_registers[EnvelopeRough] << 8));
 
             _lastLevel = s_output[ChannelLevel(0) | (ChannelLevel(1) << 5) | (ChannelLevel(2) << 10)];
             long units = (long)ClocksPerStep * _sampleRate;
@@ -316,54 +260,21 @@ namespace RetroCore.Chips.GeneralInstruments.YM2149
         }
 
         /// <summary>
-        /// The envelope counter takes its next step (Yamaha page 8, Table 4; GI pages 25 and 26).
-        /// </summary>
-        private void StepEnvelope()
-        {
-            if (++_envelopeStep < EnvelopeSteps)
-            {
-                _envelopeLevel += _envelopeRising ? 1 : -1;
-                return;
-            }
-
-            _envelopeStep = 0;
-            int shape = _registers[EnvelopeShape];
-            if ((shape & ShapeContinue) == 0)
-            {
-                // "Will reset to 0000 after one cycle and hold at that count."
-                _envelopeHolds = true;
-                _envelopeLevel = 0;
-                return;
-            }
-
-            if ((shape & ShapeAlternate) != 0) _envelopeRising = !_envelopeRising;
-            if ((shape & ShapeHold) != 0)
-            {
-                // "Holding the last count". With ALTERNATE too, it "is reset to its initial count before holding".
-                _envelopeHolds = true;
-                if ((shape & ShapeAlternate) != 0) _envelopeLevel = _envelopeLevel == 0 ? EnvelopeSteps - 1 : 0;
-                return;
-            }
-
-            _envelopeLevel = _envelopeRising ? 0 : EnvelopeSteps - 1;
-        }
-
-        /// <summary>
         /// The level one channel plays now, as one of the 32 of the converter.
         /// </summary>
         private int ChannelLevel(int channel)
         {
             // A 0 lets the tone or the noise through (Yamaha page 6). With both shut off the channel stays at its
             // level: "Disabling noise and tone does not turn off a channel. Turning a channel off can only be
-            // accomplished by writing all zeroes into the corresponding Amplitude Control register" (GI page 22),
+            // accomplished by writing all zeroes into the corresponding Amplitude Control register" (GI page 21),
             // and GI's Fig. 9 shows the envelope played that way. Programs play recorded sound with it.
             int off = _registers[Mixer] >> channel;
-            bool tone = (off & 0x01) != 0 || _toneHigh[channel];
-            bool noise = (off & 0x08) != 0 || (_noiseBits & 1) != 0;
+            bool tone = (off & 0x01) != 0 || _tones[channel].Bit != 0;
+            bool noise = (off & 0x08) != 0 || _noise.Bit != 0;
             if (!tone || !noise) return 0;
 
             byte level = _registers[LevelA + channel];
-            if ((level & UseEnvelope) != 0) return _envelopeLevel;
+            if ((level & UseEnvelope) != 0) return _envelope.Level;
 
             // The 16 fixed levels are every second one of the 32: Yamaha's Fig. 1 has 15 at 1 V, 14 at .707, 13 at
             // .5 and 12 at .354 V.

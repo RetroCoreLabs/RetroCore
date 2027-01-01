@@ -146,6 +146,27 @@ namespace RetroCore.Debugger.Dap.Server.Tests.Handlers
             Assert.That(machine.MockCpu.StopMode, Is.EqualTo(StopMode.NONE), "the loaded program is started");
         }
 
+        /// <summary>
+        /// The second program of a client: the load resets the processor, which takes the pause away from it, and
+        /// the host still has to be asked to let the machine run.
+        /// </summary>
+        [Test]
+        public void Launch_OfASecondProgram_LetsAHeldMachineRun_WhenTheLoadResetsIt()
+        {
+            MockProgramMachine machine = MockProgramMachine.Create();
+            machine.ResetsOnLoad = true;
+            Connect(machine);
+            int runs = 0;
+            _session.RunRequested += () => runs++;
+            _client.SendRequest<object>(DapCommands.ConfigurationDone, null);
+            _session.Pause();
+
+            DapResponse answer = Launch("second.bin");
+
+            Assert.That(answer.Success, Is.True, answer.Message);
+            Assert.That(runs, Is.EqualTo(1));
+        }
+
         [Test]
         public void Launch_WithoutAProgram_OnAPausedMachine_LeavesItPaused_AndLoadsNothing()
         {

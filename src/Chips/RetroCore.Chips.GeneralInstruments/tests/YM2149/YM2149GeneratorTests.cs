@@ -33,7 +33,9 @@ namespace RetroCore.Chips.GeneralInstruments.Tests.YM2149
             return highs;
         }
 
-        /// <summary>The places where the output changes.</summary>
+        /// <summary>
+        /// The places where the output changes.
+        /// </summary>
         private static List<int> Changes(bool[] highs)
         {
             List<int> changes = new List<int>();
@@ -48,7 +50,9 @@ namespace RetroCore.Chips.GeneralInstruments.Tests.YM2149
             return changes;
         }
 
-        /// <summary>A bench with one channel at the top level and these mixer bits on (a 1 is on).</summary>
+        /// <summary>
+        /// A bench with one channel at the top level and these mixer bits on (a 1 is on).
+        /// </summary>
         private static YM2149Bench Bench(int channel, int on)
         {
             YM2149Bench bench = new YM2149Bench();
@@ -76,7 +80,9 @@ namespace RetroCore.Chips.GeneralInstruments.Tests.YM2149
             }
         }
 
-        /// <summary>The upper four bits of the rough period are not used.</summary>
+        /// <summary>
+        /// The upper four bits of the rough period are not used.
+        /// </summary>
         [Test]
         public void Tone_PeriodHasTwelveBits()
         {
@@ -89,7 +95,9 @@ namespace RetroCore.Chips.GeneralInstruments.Tests.YM2149
 
         // ---- Noise -------------------------------------------------------------------------
 
-        /// <summary>One value of the noise for each of its steps, with period 1.</summary>
+        /// <summary>
+        /// One value of the noise for each of its steps, with period 1.
+        /// </summary>
         private static bool[] NoiseValues(int channel, int count)
         {
             YM2149Bench bench = Bench(channel, 8 << channel);
@@ -171,7 +179,9 @@ namespace RetroCore.Chips.GeneralInstruments.Tests.YM2149
             Assert.That(highs, Is.EqualTo(isComplement ? 65535 : 65536), "high values in a period");
         }
 
-        /// <summary>There is one noise generator for the three channels.</summary>
+        /// <summary>
+        /// There is one noise generator for the three channels.
+        /// </summary>
         [Test]
         public void Noise_IsTheSameOnEveryChannel()
         {
@@ -243,7 +253,9 @@ namespace RetroCore.Chips.GeneralInstruments.Tests.YM2149
             }
         }
 
-        /// <summary>The peak of channel A at each envelope step, found by going up once.</summary>
+        /// <summary>
+        /// The peak of channel A at each envelope step, found by going up once.
+        /// </summary>
         private static float[] StepPeaks()
         {
             YM2149Bench bench = EnvelopeBench(8, 0x0D);

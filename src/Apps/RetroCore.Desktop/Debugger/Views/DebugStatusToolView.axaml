@@ -5,7 +5,7 @@
              x:DataType="vm:DebugStatusToolViewModel">
 
     <ScrollViewer Background="{DynamicResource WindowBackgroundBrush}">
-        <TextBlock Text="{Binding Dap.StatusReport}" FontFamily="Consolas,Menlo,monospace" FontSize="12"
+        <TextBlock Text="{Binding Dap.StatusReport}" FontFamily="Consolas,Menlo,monospace" FontSize="13"
                    Foreground="{DynamicResource PrimaryTextBrush}" Margin="10" />
     </ScrollViewer>
 

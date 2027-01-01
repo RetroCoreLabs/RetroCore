@@ -52,7 +52,7 @@
   random comparison against an exact rational-number model (`S370BinaryFloatOracleTests`).
 
 - BSM, BASSM, TAM, SAM24, SAM31, EPSW, CRT, CLRT, CIT, CLFIT and CSST function code 1 run
-  (behaviour of the reference implementation in System/370 mode; write-up in
+  (behaviour of Hercules in System/370 mode; write-up in
   `s370-tk5-extra-instructions.md`). Hidden 64-bit register high halves for CSST, zeroed by
   LLILF/LLILH/LLILL. Data-exception code is stored at 144 in EC mode only.
 - Emulator-only extras OFF by default: host TCP/IP instruction 75 (`S370HostTcpIp`) and

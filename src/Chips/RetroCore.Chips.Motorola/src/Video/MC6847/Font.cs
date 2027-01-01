@@ -34,7 +34,9 @@ namespace RetroCore.Chips.Motorola.Video.MC6847
     /// </remarks>
     internal static class Font
     {
-        /// <summary>The lines in a character cell.</summary>
+        /// <summary>
+        /// The lines in a character cell.
+        /// </summary>
         public const int Height = 12;
 
         // The size of a character in the pictures below, and its place in the cell.
@@ -259,29 +261,49 @@ namespace RetroCore.Chips.Motorola.Video.MC6847
             "..... .###. ..... ..... ..... ..... ..... .....",
         };
 
-        /// <summary>The 64 characters of the MC6847, 12 bytes each.</summary>
+        /// <summary>
+        /// The 64 characters of the MC6847, 12 bytes each.
+        /// </summary>
         public static readonly byte[] Mc6847 = ReadPicture(s_picture, Lines, TopLine);
 
-        /// <summary>The 96 characters of the MC6847T1, 12 bytes each; the small letters are the last 32.</summary>
+        /// <summary>
+        /// The 96 characters of the MC6847T1, 12 bytes each; the small letters are the last 32.
+        /// </summary>
         public static readonly byte[] Mc6847T1 = ReadPicture(s_pictureT1, LinesT1, TopLineT1);
 
         /// <summary>
         /// Gives one line of a semigraphics 4 block: two by two elements, each 4 dots wide and 6 lines high.
         /// </summary>
-        /// <remarks>MC6847 data sheet, figure 21 on page 21; L3 is on the top left and L0 on the bottom right.</remarks>
-        /// <param name="elements">L3 to L0.</param>
-        /// <param name="line">The line in the cell, 0 to 11.</param>
-        /// <returns>The 8 dots, bit 7 on the left.</returns>
+        /// <remarks>
+        /// MC6847 data sheet, figure 21 on page 21; L3 is on the top left and L0 on the bottom right.
+        /// </remarks>
+        /// <param name="elements">
+        /// L3 to L0.
+        /// </param>
+        /// <param name="line">
+        /// The line in the cell, 0 to 11.
+        /// </param>
+        /// <returns>
+        /// The 8 dots, bit 7 on the left.
+        /// </returns>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static byte Semigraphics4(int elements, int line) => TwoElements(elements >> (line < 6 ? 2 : 0));
 
         /// <summary>
         /// Gives one line of a semigraphics 6 block: two by three elements, each 4 dots wide and 4 lines high.
         /// </summary>
-        /// <remarks>MC6847 data sheet, figure 21 on page 21; L5 is on the top left and L0 on the bottom right.</remarks>
-        /// <param name="elements">L5 to L0.</param>
-        /// <param name="line">The line in the cell, 0 to 11.</param>
-        /// <returns>The 8 dots, bit 7 on the left.</returns>
+        /// <remarks>
+        /// MC6847 data sheet, figure 21 on page 21; L5 is on the top left and L0 on the bottom right.
+        /// </remarks>
+        /// <param name="elements">
+        /// L5 to L0.
+        /// </param>
+        /// <param name="line">
+        /// The line in the cell, 0 to 11.
+        /// </param>
+        /// <returns>
+        /// The 8 dots, bit 7 on the left.
+        /// </returns>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static byte Semigraphics6(int elements, int line) => TwoElements(elements >> (line < 4 ? 4 : line < 8 ? 2 : 0));
 

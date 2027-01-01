@@ -43,9 +43,15 @@ namespace RetroCore.Chips.MOS.Tests
         /// 8520; the other port of each drives its high outputs hard enough to keep them (program ciaports; 8520
         /// specification, section 1.5.1).
         /// </summary>
-        /// <param name="part">Which chip.</param>
-        /// <param name="port">Which port.</param>
-        /// <param name="outside">Levels the machine puts on the inputs.</param>
+        /// <param name="part">
+        /// Which chip.
+        /// </param>
+        /// <param name="port">
+        /// Which port.
+        /// </param>
+        /// <param name="outside">
+        /// Levels the machine puts on the inputs.
+        /// </param>
         [Test]
         public void Read_GivesThePins_ForEveryLatchAndDirection(
             [Values(DeviceType.CIA6526R1, DeviceType.CIA8520)] DeviceType part,
@@ -77,7 +83,9 @@ namespace RetroCore.Chips.MOS.Tests
         /// The same pairs with nothing connected: inputs read 1 (data sheet, Reset). The other port, which has its
         /// own latch and direction, stays as it is.
         /// </summary>
-        /// <param name="port">Which port.</param>
+        /// <param name="port">
+        /// Which port.
+        /// </param>
         [Test]
         public void UnconnectedInputs_ReadOne([Values] PortType port)
         {
@@ -107,7 +115,9 @@ namespace RetroCore.Chips.MOS.Tests
         /// (data sheet, I/O ports: the pin counts, not the latch). Every latch and direction with sixteen masks,
         /// and every mask.
         /// </summary>
-        /// <param name="port">Which port.</param>
+        /// <param name="port">
+        /// Which port.
+        /// </param>
         [Test]
         public void PinHeldLowFromOutside_ReadsZero([Values] PortType port)
         {
@@ -135,7 +145,9 @@ namespace RetroCore.Chips.MOS.Tests
             Assert.That(cia.Read(LatchOf(port)), Is.EqualTo(0xFF), "let go again");
         }
 
-        /// <summary>One port's outside levels do not reach the other port.</summary>
+        /// <summary>
+        /// One port's outside levels do not reach the other port.
+        /// </summary>
         [Test]
         public void HoldingOnePortLow_LeavesTheOther()
         {
@@ -152,7 +164,9 @@ namespace RetroCore.Chips.MOS.Tests
         /// A latch bit written while its pin is an input comes out when the direction bit becomes 1 (data sheet,
         /// I/O ports). The machine is told the new level: an input counts as 1, by its pull-up.
         /// </summary>
-        /// <param name="port">Which port.</param>
+        /// <param name="port">
+        /// Which port.
+        /// </param>
         [Test]
         public void OutputLevels_AreToldToTheMachine_OnLatchAndDirectionWrites([Values] PortType port)
         {
@@ -197,7 +211,9 @@ namespace RetroCore.Chips.MOS.Tests
             Assert.That(wrongPort, Is.Zero, "the other port did not change");
         }
 
-        /// <summary>The latch of port A can be looked at whatever the direction and the pins are.</summary>
+        /// <summary>
+        /// The latch of port A can be looked at whatever the direction and the pins are.
+        /// </summary>
         [Test]
         public void ReadPortALatch_GivesTheLatch()
         {
@@ -214,7 +230,9 @@ namespace RetroCore.Chips.MOS.Tests
             }
         }
 
-        /// <summary>Port B looked at without an effect gives the same pins as a read, timer outputs too.</summary>
+        /// <summary>
+        /// Port B looked at without an effect gives the same pins as a read, timer outputs too.
+        /// </summary>
         [Test]
         public void PeekPortB_GivesThePins()
         {
@@ -236,7 +254,9 @@ namespace RetroCore.Chips.MOS.Tests
             }
         }
 
-        /// <summary>After a reset both ports are inputs with a latch of 0 (data sheet, Reset).</summary>
+        /// <summary>
+        /// After a reset both ports are inputs with a latch of 0 (data sheet, Reset).
+        /// </summary>
         [Test]
         public void Reset_MakesInputs_AndClearsTheLatches()
         {

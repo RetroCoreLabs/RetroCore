@@ -1,8 +1,10 @@
 # MC68020 Bus Error Exception Stack Frame Formats
 
-Source: `MC68020_32-Bit_Microprocessor_Users_Manual_1984_combined.md`
+Source: Motorola, "MC68020 32-Bit Microprocessor User's Manual", 1984 (http://bitsavers.org/components/motorola/68000/MC68020_Users_Manual_1984.pdf)
 
 This document covers **only the MC68020** as documented in the 1984 User's Manual. The MC68030 is NOT covered in that manual and is therefore NOT documented here.
+
+> **Note:** format $B is described here as the 1984 manual has it: 44 words, with the stage B address at +$20. The M68020 User's Manual of 1992 (page 6-28, table 6-5) gives 46 words (92 bytes), with the stage B address at +$24 and the data input buffer at +$2C. The emulator builds the frame of 1992 (`src/ExceptionHandling.cs`).
 
 ---
 
@@ -192,6 +194,8 @@ For the short format frame, the addresses of the pipe stages are derived from th
 ---
 
 ## 6. Format $B -- Long Bus Cycle Fault Stack Frame (44 Words / 88 Bytes)
+
+> **Note:** format $B is described here as the 1984 manual has it: 44 words, with the stage B address at +$20. The M68020 User's Manual of 1992 (page 6-28, table 6-5) gives 46 words (92 bytes), with the stage B address at +$24 and the data input buffer at +$2C. The emulator builds the frame of 1992.
 
 Created when bus fault occurs mid-instruction.
 

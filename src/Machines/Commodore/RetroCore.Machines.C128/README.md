@@ -38,23 +38,23 @@ The C64 ROMs (used by the C128's C64 mode) are at:
  - `z80bios`   → `z80bios.bin` (optional — CP/M)
 
 **In-repo reference dumps** (used by the unit tests, and the source to copy into the runtime
-folder above) live under the legacy ROM tree:
+folder above) live in these folders:
 
  - C128 set: `Emulated.Machines/ROMS/C128Roms/` (the files named above; regional originals under
    `Emulated.Machines/ROMS/C128Roms/originals/`).
  - **1571 drive ROM** (used by the LLE 1571 over the IEC bus, and required to boot CP/M):
    `Emulated.Machines/ROMS/Drives/1571/1571-rom.310654-05.bin` (32 KiB; `-03` variant alongside it).
 
-**ROM identity (verified SHA-1, vs the MAME `c128`/`c1571` romset names):**
+**ROM identity (SHA-1, by Commodore part number; the file names of the archive are in the table below):**
 
- - `basic-4000-lo-part.bin` = MAME `318018-04.u33` — `d53a7884404f7d18ebd60dd3080c8f8d71067441` ✔ standard.
- - `basic-8000-hi-part.bin` = MAME `318019-04.u34` — `c4fb4a714e48a7bf6c28659de0302183a0e0d6c0` ✔ standard.
- - `1571-rom.310654-05.bin` = MAME `310654-05.u2`  — `f1be619c106641a685f6609e4d43d6fc9eac1e70` ✔ standard.
- - `1571-rom.310654-03.bin` = MAME `310654-03.u2`  — `e649ef4419d65829d2afd65e07d31f3ce147d6eb` ✔ standard.
+ - `basic-4000-lo-part.bin` = 318018-04 (U33) — `d53a7884404f7d18ebd60dd3080c8f8d71067441` ✔ standard.
+ - `basic-8000-hi-part.bin` = 318019-04 (U34) — `c4fb4a714e48a7bf6c28659de0302183a0e0d6c0` ✔ standard.
+ - `1571-rom.310654-05.bin` = 310654-05 (U2)  — `f1be619c106641a685f6609e4d43d6fc9eac1e70` ✔ standard.
+ - `1571-rom.310654-03.bin` = 310654-03 (U2)  — `e649ef4419d65829d2afd65e07d31f3ce147d6eb` ✔ standard.
  - `kernal.bin` (`ff57f6e2…`) and `c128_c64part.kernal.bin` (`4708d667…`) are a
-   **non-standard (Norwegian) variant** — they do NOT match any stock MAME `c128` BIOS dump.
-   For tooling that needs the stock dumps (e.g. a stock MAME `c128` romset) substitute
-   `318020-05.u35` + `251913-01.u32`.
+   **non-standard (Norwegian) variant** — they are not the standard ROMs.
+   For tooling that needs the standard ones use
+   `318020-05` (U35) and `251913-01` (U32).
  - `characters.bin` differs between the two places. The copy in this repository
    (`Emulated.Machines/ROMS/C128Roms/characters.bin`, `8875db19…`) is the Norwegian character ROM.
    The copy the machine loads today, in the runtime `ROMs` folder above, is the **standard**

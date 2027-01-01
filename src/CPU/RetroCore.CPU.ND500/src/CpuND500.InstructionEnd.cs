@@ -143,10 +143,13 @@ namespace RetroCore.CPU.ND500
         /// The logical address.
         /// </param>
         /// <returns>
-        /// True for LL up to but not with HL. HL below LL guards everything outside HL to LL; equal registers guard nothing.
+        /// True above LL up to and with HL. HL below LL guards everything from 0 to HL and everything above LL; equal registers guard nothing.
         /// </returns>
         /// <remarks>
-        /// The manual counts HL in and LL out; the comparators of the board, drawing 5108 sheet 4, decide.
+        /// ND-05.009.4, 6.5.3: "unsigned greater than the LL register and less than or equal to the HL register", and for HL below LL
+        /// "access from 0 to HL or greater than LL will be trapped; access to addresses from HL+1 to LL will not be trapped".
+        /// Norsk Data's own test program DESMODUR, part TRAP-1, agrees with these edges. Until 2027-01-01 LL was counted in and HL out,
+        /// from a reading of the comparators on drawing 5108 sheet 4 that was wrong.
         /// </remarks>
         private bool InGuardedArea(uint address)
         {
@@ -157,7 +160,7 @@ namespace RetroCore.CPU.ND500
                 return false;
             }
 
-            return low < high ? address >= low && address < high : address >= low || address < high;
+            return low < high ? address > low && address <= high : address > low || address <= high;
         }
 
         /// <summary>
@@ -258,8 +261,13 @@ namespace RetroCore.CPU.ND500
         }
 
         /// <summary>
-        /// Notes whether a byte of the instruction lies in the guarded area.
+        /// Notes whether the instruction lies in the guarded area.
         /// </summary>
+        /// <remarks>
+        /// The ND-500 compares the address the instruction starts at and nothing else: "It is the starting address of the access that is
+        /// checked against LL and HL" (ND-05.009.4, 6.5.3), and DESMODUR, part ERBE-ENTT at 41D9H, fails when later bytes count.
+        /// The ND-5000 looks at every byte here; what the real one does has not been read.
+        /// </remarks>
         /// <param name="address">
         /// Where the instruction starts.
         /// </param>
@@ -273,7 +281,8 @@ namespace RetroCore.CPU.ND500
                 return;
             }
 
-            for (uint i = 0; i < length; i++)
+            uint compared = Generation == Servicer.Nd500Generation.ND500 ? 1 : length;
+            for (uint i = 0; i < compared; i++)
             {
                 if (InGuardedArea(address + i))
                 {

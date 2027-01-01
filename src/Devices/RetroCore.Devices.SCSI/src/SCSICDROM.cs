@@ -323,9 +323,11 @@ namespace RetroCore.Devices.SCSI
             byte allocLen = scsi_cmdbuf[4];
             Log($"command REQUEST SENSE alloc_len={allocLen}");
 
-            scsi_sense_buffer.fill(0, 18, 0);
-            scsi_data_in(SBUF.SBUF_SENSE, Math.Min((byte)18, allocLen));
-            scsi_status_complete(HasMedia() ? SCSIStatus.SS_GOOD : SCSIStatus.SS_CHECK_CONDITION);
+            // The sense is used up by REQUEST SENSE (SCSI-2 8.2.14). The bytes are sent after this
+            // method returns, so the buffer must not be cleared here: that sent 18 zeros, and the
+            // computer never learned why a command had failed. The status is GOOD with or without a
+            // disc: CHECK CONDITION would mean that the sense data itself could not be given.
+            send_sense_and_clear(Math.Min((byte)18, allocLen));
         }
 
         private void CommandRead6()

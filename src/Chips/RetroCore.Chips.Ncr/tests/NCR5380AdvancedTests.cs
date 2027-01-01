@@ -18,10 +18,8 @@
 //   * the remaining CDB dispatch ops (REQUEST SENSE, WRITE(6), CHECK CONDITION),
 //   * PeekByte side-effect-free reads, and the AttachTarget validation surface.
 //
-// Bit positions and register semantics are cross-referenced against MAME's
-// ncr5380.cpp (csstat_r at line 343, the bus-and-status equality phase-match,
-// and the state_step / scsi_ctrl_changed handlers) and the NCR 5380 Interface
-// Chip Design Manual (May 1985).
+// Bit positions and register semantics: NCR 5380-53C80 SCSI Interface Chip
+// Design Manual (May 1985), section 6, and section 8 for the interrupts.
 
 using System;
 using NUnit.Framework;
@@ -100,7 +98,7 @@ namespace RetroCore.Chips.Ncr.Tests
         }
 
         // Pump the chip's timer-driven state machine to completion. The in-chip
-        // state machine collapses every legacy nanosecond delay to one tick, so
+        // state machine turns every delay in nanoseconds into one tick, so
         // a handful of Tick()s drains arbitration / DMA chains.
         static void Pump(NCR5380 scsi, int ticks = 64)
         {
@@ -161,7 +159,8 @@ namespace RetroCore.Chips.Ncr.Tests
         public void CurrentStatus_ReflectsBSY_DrivenViaICR()
         {
             // Asserting IC_BSY drives S_BSY onto the in-chip bus; the status
-            // register mirrors it as ST_BSY (0x40). MAME csstat_r line 348.
+            // register mirrors it as ST_BSY (0x40), bit 6 of the Current SCSI Bus Status
+            // Register (NCR 5380-53C80 Design Manual, section 6.5).
             NCR5380 scsi = NewChip();
             scsi.WriteByte(R1, IC_BSY);
             Assert.That(scsi.ReadByte(R4) & ST_BSY, Is.EqualTo(ST_BSY));
@@ -171,15 +170,17 @@ namespace RetroCore.Chips.Ncr.Tests
         [Category("Status")]
         public void CurrentStatus_AfterICR_RST_RstLineSelfClears()
         {
-            // DIVERGENCE FROM LEGACY NCR5380SCSI: in the in-chip variant,
-            // InitiatorCommandWrite(IC_RST) first calls Reset() (wiping the
-            // in-chip _busCtrl snapshot to 0), then BusControlWrite(S_RST,…)
-            // sets RST — but that rising edge re-enters ProcessControlChange,
-            // which calls Reset() AGAIN, wiping _busCtrl back to 0. So the RST
-            // line does NOT linger in the status read (unlike the legacy
-            // SCSIBus-driven port where the separate bus object retains it —
-            // see NCR5380SCSITests.ICR_AssertRST_RaisesIrqAndDrivesSCSIRSTLine).
-            // What DOES survive is the IRQ (set after the re-entrant reset).
+            // What the code does: InitiatorCommandWrite(IC_RST) first calls Reset(), which
+            // clears the in-chip bus snapshot, then BusControlWrite(S_RST, ...) sets RST.
+            // That rising edge runs ProcessControlChange, which calls Reset() AGAIN and
+            // clears the snapshot. So RST is not seen in the status read. What does
+            // survive is the IRQ (set after the second reset).
+            //
+            // THE CHIP DOES NOT DO THIS: RST stays on the bus until the ASSERT RST bit is
+            // reset or the chip gets a hardware reset, and the ASSERT RST bit is not cleared by
+            // the reset (NCR 5380-53C80 Design Manual, page 12, bit 7, and page 23, section 9.3).
+            // NCR5380SCSI keeps the line, see
+            // NCR5380SCSITests.ICR_AssertRST_RaisesIrqAndDrivesSCSIRSTLine.
             NCR5380 scsi = NewChip();
             scsi.WriteByte(R1, IC_RST);
             Assert.That(scsi.ReadByte(R4) & ST_RST, Is.EqualTo(0),
@@ -213,7 +214,7 @@ namespace RetroCore.Chips.Ncr.Tests
         public void BusAndStatus_PhaseMatch_SetWhenTcrPhaseEqualsBusPhase()
         {
             // TCR phase = 0 (DATA OUT). With an idle bus the phase lines are also
-            // 0 → phases EQUAL → BAS_PHASEMATCH set. MAME uses equality, not AND.
+            // 0 → phases EQUAL → BAS_PHASEMATCH set (Design Manual, page 16, section 6.7, bit 3).
             NCR5380 scsi = NewChip();
             scsi.WriteByte(R3, 0x00);
             Assert.That(scsi.ReadByte(R5) & BAS_PHASEMATCH, Is.EqualTo(BAS_PHASEMATCH));
@@ -234,7 +235,7 @@ namespace RetroCore.Chips.Ncr.Tests
         [Category("Status")]
         public void BusAndStatus_PhaseMatch_UsesEquality_NotBitAnd()
         {
-            // Regression for the MAME-cited bug: STATUS phase = C/D|I/O (0x03)
+            // The bits must be equal, an AND is not enough: STATUS phase = C/D|I/O (0x03)
             // and DATA IN phase = I/O only (0x01) share the I/O bit. A bit-AND
             // would falsely report a match. With TCR = DATA IN and the bus in
             // COMMAND phase (C/D only, 0x02) the phases share no bits and must
@@ -351,7 +352,7 @@ namespace RetroCore.Chips.Ncr.Tests
             // DRQ assertion in DMA_IN is gated on the target asserting REQ. The
             // in-chip mini-bus has no autonomous target to raise REQ, so DRQ stays
             // low here — the byte is still available via the InputData latch and
-            // dma_r. (The legacy SCSIBus-driven port CAN observe DRQ because a
+            // dma_r. (NCR5380SCSI CAN observe DRQ because a
             // FakeTargetDevice holds REQ on the shared bus — see
             // NCR5380SCSITests.DmaMode_StartDMAInitiatorReceive_AssertsDRQ_OnPhaseMatch.)
             Assert.That(drq, Is.False, "no autonomous REQ on the in-chip bus → DRQ stays low");

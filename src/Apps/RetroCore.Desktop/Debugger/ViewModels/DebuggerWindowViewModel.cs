@@ -9,7 +9,9 @@ using CommunityToolkit.Mvvm.Input;
 
 using Dock.Model.Controls;
 
+using RetroCore.Debugger.Dap.Protocol.Requests;
 using RetroCore.Hosting;
+using RetroCore.Hosting.Machines.Shell;
 
 using RetroCore.Desktop.Debugger.Services;
 using RetroCore.Desktop.ViewModels;
@@ -94,6 +96,8 @@ namespace RetroCore.Desktop.Debugger.ViewModels
             _layouts = new LayoutService(System.IO.Path.Combine(storageDirectory, "Layouts"));
             _prefs = DebuggerPrefs.Load(storageDirectory);
             _currentPreset = _prefs.Preset;
+            _layoutName = PresetTitle(_currentPreset);
+            RetroCore.Desktop.Themes.ThemeManager.Instance.ThemeChanged += OnThemeChanged;
             _factory = new DebuggerDockFactory(Session);
             Layout = _factory.BuildPreset(_currentPreset);
             ReloadLayouts();
@@ -124,9 +128,166 @@ namespace RetroCore.Desktop.Debugger.ViewModels
         public void Shutdown()
         {
             _timer?.Stop();
+            RetroCore.Desktop.Themes.ThemeManager.Instance.ThemeChanged -= OnThemeChanged;
             _prefs.Preset = _currentPreset;
             _prefs.Save(_storageDirectory);
             Session.Shutdown();
+        }
+
+        /// <summary>The name of the layout: a built-in one, or the user's.</summary>
+        [ObservableProperty]
+        [NotifyPropertyChangedFor(nameof(LayoutAndTheme))]
+        private string _layoutName;
+
+        /// <summary>Gets the name of the layout that is shown and of the theme, for the status bar.</summary>
+        public string LayoutAndTheme => LayoutName + " · " + RetroCore.Desktop.Themes.ThemeManager.Instance.CurrentTheme.DisplayName;
+
+        /// <summary>Gets what Launch does, or why it cannot be used.</summary>
+        public string LaunchTip => Session.IsConnected ? "Load a program file into the machine and start it" : "No machine is connected";
+
+        /// <summary>Gets what Disconnect does, or why it cannot be used.</summary>
+        public string DisconnectTip => Session.CanDisconnect ? "Leave the machine; it runs on" : "No machine is connected";
+
+        /// <summary>Brings a panel to the front, back in its place when it was closed.</summary>
+        /// <param name="id">The panel's id, one of <see cref="DebuggerDockFactory.PanelIds"/>.</param>
+        /// <returns>False when there is no such panel.</returns>
+        public bool ShowPanel(string id)
+        {
+            return Layout != null && _factory.ShowPanel(Layout, id);
+        }
+
+        /// <summary>Gets a panel's title.</summary>
+        /// <param name="id">The panel's id.</param>
+        /// <returns>The title.</returns>
+        public string PanelTitle(string id)
+        {
+            return _factory.TitleOf(id);
+        }
+
+        /// <summary>Gets what the window shows, for <c>ui.state</c>.</summary>
+        public string StateText
+        {
+            get
+            {
+                string text = Session.StateText;
+                if (Session.StopReason.Length != 0) text += " (" + Session.StopReason + ")";
+                if (Session.Location.Length != 0) text += ", " + Session.Location;
+                return text + ", " + Session.ProcessName + ", layout " + LayoutName + ", "
+                    + DapReader.Number(Session.SourceBreakpoints.Count) + " breakpoints, " + DapReader.Number(Session.Watchpoints.Count) + " watchpoints, trace "
+                    + (Session.TraceEnabled ? "on" : "off");
+            }
+        }
+
+        /// <summary>Does what a <c>ui.debugger.*</c> command asks.</summary>
+        /// <param name="action">What to do.</param>
+        /// <param name="value">What to do it with.</param>
+        /// <param name="problem">Is told when it cannot be done, also some time later.</param>
+        public void Carry(DebuggerWindowAction action, string value, DebuggerAnswered problem)
+        {
+            DebuggerAnswered told = text =>
+            {
+                if (text.Length != 0) problem(text);
+            };
+            switch (action)
+            {
+                case DebuggerWindowAction.Panel:
+                    if (!ShowPanel(value)) problem("there is no panel '" + value + "'.");
+                    break;
+                case DebuggerWindowAction.Layout: CarryLayout(value, problem); break;
+                case DebuggerWindowAction.Run: CarryRun(value, problem); break;
+                case DebuggerWindowAction.Connect:
+                    if (DebuggerPlace.TryRead(value, out DebuggerPlace place, out string wrong)) Session.Connect(place, told);
+                    else problem(wrong);
+                    break;
+                case DebuggerWindowAction.Attach:
+                    if (Session.CanAttachHere) Session.AttachHere();
+                    else problem(Session.AttachTip);
+                    break;
+                case DebuggerWindowAction.Launch:
+                case DebuggerWindowAction.LaunchStopped:
+                    Session.Launch(new LaunchRequest { Program = value, StopOnEntry = action == DebuggerWindowAction.LaunchStopped }, told);
+                    break;
+                case DebuggerWindowAction.Disconnect:
+                    if (Session.CanDisconnect) Session.Disconnect();
+                    else problem(DisconnectTip);
+                    break;
+                case DebuggerWindowAction.Trace:
+                    if (value == "on") Session.EnableTrace();
+                    else Session.DisableTrace();
+                    ShowPanel("CpuTrace");
+                    break;
+                case DebuggerWindowAction.Watch:
+                    Session.AddWatch(value);
+                    ShowPanel("Watch");
+                    break;
+                case DebuggerWindowAction.Unwatch: CarryUnwatch(value, problem); break;
+                case DebuggerWindowAction.Evaluate:
+                    ShowPanel("Console");
+                    Session.EvaluateInConsole(value);
+                    break;
+                case DebuggerWindowAction.Memory:
+                    Session.MemoryAddressText = value;
+                    Session.ReadMemory();
+                    ShowPanel("Memory.Full");
+                    break;
+                case DebuggerWindowAction.Terminal:
+                    ShowPanel("Terminal");
+                    Session.SetTerminalCapture(value == "on");
+                    break;
+                case DebuggerWindowAction.Type: Session.SendToTerminal(value, true); break;
+            }
+        }
+
+        private void CarryLayout(string name, DebuggerAnswered problem)
+        {
+            string wanted = name.Trim();
+            if (wanted is "source" or "disasm" or "memory" or "triage")
+            {
+                SwitchPreset(wanted);
+                return;
+            }
+            for (int i = 0; i < SavedLayouts.Count; i++)
+            {
+                if (!string.Equals(SavedLayouts[i].Name, wanted, System.StringComparison.OrdinalIgnoreCase)) continue;
+                ApplyLayout(SavedLayouts[i]);
+                return;
+            }
+            problem("there is no layout '" + wanted + "'.");
+        }
+
+        private void CarryRun(string what, DebuggerAnswered problem)
+        {
+            IRelayCommand command = what == "continue" ? ContinueCommand
+                : what == "break" ? BreakCommand
+                : what == "over" ? StepOverCommand
+                : what == "in" ? StepInCommand
+                : what == "out" ? StepOutCommand
+                : StepBackCommand;
+            if (command.CanExecute(null)) command.Execute(null);
+            else problem(what == "back" && Session.IsStopped ? Session.StepBackTip : "the machine is " + Session.StateText.ToLowerInvariant() + ", so '" + what + "' does nothing.");
+        }
+
+        private void CarryUnwatch(string expression, DebuggerAnswered problem)
+        {
+            bool all = expression == "all";
+            bool found = all;
+            for (int i = Session.Watches.Count - 1; i >= 0; i--)
+            {
+                if (!all && Session.Watches[i].Expression != expression.Trim()) continue;
+                Session.RemoveWatch(Session.Watches[i]);
+                found = true;
+            }
+            if (!found) problem("'" + expression + "' is not in the Watch panel.");
+        }
+
+        private static string PresetTitle(string preset)
+        {
+            return preset == "disasm" ? "Disassembly and CPU" : preset == "memory" ? "Memory and terminal" : preset == "triage" ? "After a crash" : "Source debugging";
+        }
+
+        private void OnThemeChanged()
+        {
+            OnPropertyChanged(nameof(LayoutAndTheme));
         }
 
         private void OnRefreshTick(object? sender, EventArgs e)
@@ -184,6 +345,7 @@ namespace RetroCore.Desktop.Debugger.ViewModels
         private void SwitchPreset(string? name)
         {
             _currentPreset = name ?? "source";
+            LayoutName = PresetTitle(_currentPreset);
             Layout = _factory.BuildPreset(_currentPreset);
         }
 
@@ -197,6 +359,7 @@ namespace RetroCore.Desktop.Debugger.ViewModels
             }
 
             _layouts.Save(NewLayoutName.Trim(), _currentPreset);
+            LayoutName = NewLayoutName.Trim();
             NewLayoutName = string.Empty;
             ReloadLayouts();
         }
@@ -212,6 +375,7 @@ namespace RetroCore.Desktop.Debugger.ViewModels
             }
 
             _currentPreset = layout.Preset;
+            LayoutName = layout.Name;
             Layout = _factory.BuildPreset(_currentPreset);
         }
 
@@ -282,6 +446,12 @@ namespace RetroCore.Desktop.Debugger.ViewModels
                 StepInCommand.NotifyCanExecuteChanged();
                 StepOutCommand.NotifyCanExecuteChanged();
                 StepBackCommand.NotifyCanExecuteChanged();
+            }
+
+            if (e.PropertyName == nameof(DapSession.State) || e.PropertyName == nameof(DapSession.CanDisconnect))
+            {
+                OnPropertyChanged(nameof(LaunchTip));
+                OnPropertyChanged(nameof(DisconnectTip));
             }
         }
     }

@@ -31,6 +31,9 @@ namespace RetroCore.Debugger.Dap.Server.Tests.Fakes
         /// <summary>Loading a program keeps the processor busy for at least this long. 0 = not at all.</summary>
         public int HoldMilliseconds { get; set; }
 
+        /// <summary>Whether a load resets the processor, as on a home computer: it does not stand paused after that.</summary>
+        public bool ResetsOnLoad { get; set; }
+
         private MockProgramMachine(MockMemoryBus bus, MockCpu cpu) : base(bus, cpu)
         {
             MockCpu = cpu;
@@ -59,6 +62,7 @@ namespace RetroCore.Debugger.Dap.Server.Tests.Fakes
                 System.Diagnostics.Stopwatch held = System.Diagnostics.Stopwatch.StartNew();
                 while (held.ElapsedMilliseconds < HoldMilliseconds) System.Threading.Thread.SpinWait(100);
             }
+            if (ResetsOnLoad) MockCpu.EnterStopMode(CPU.Base.StopMode.NONE, "reset");
             Paths.Add(path);
             AutoRuns.Add(autoRun);
             return Accepts;

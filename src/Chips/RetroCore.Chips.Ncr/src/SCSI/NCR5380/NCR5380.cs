@@ -234,10 +234,9 @@ namespace RetroCore.Chips.Ncr.SCSI.NCR5380
     /// the Sun-3 onboard SCSI option, and many other 1985-era systems.
     ///
     /// Targets plug in via <see cref="INcr5380Target"/>; the chip handles the
-    /// arbitration and REQ/ACK handshake internally. A small in-chip mini-bus
-    /// replaces the legacy RetroCore <c>SCSIBus</c>/<c>SCSIDevice</c> infrastructure
-    /// (which lives in <c>Emulated.HW.Common.SCSI</c> and is intentionally NOT
-    /// part of this chip package).
+    /// arbitration and REQ/ACK handshake internally. A small bus inside the chip
+    /// takes the place of <c>SCSIBus</c>/<c>SCSIDevice</c>, which
+    /// <c>NCR5380SCSI</c> uses. They are not used here.
     /// </remarks>
     [Chip(0,
         Name = "NCR 5380",
@@ -271,7 +270,7 @@ namespace RetroCore.Chips.Ncr.SCSI.NCR5380
         /// <summary>Raised when a complete 6-byte CDB has been received in COMMAND phase.</summary>
         public event Ncr5380CommandPhase? OnCommandPhase;
 
-        // Mini in-chip SCSI bus state — replaces legacy SCSIBus.
+        // Mini in-chip SCSI bus state, in place of a SCSIBus.
         // The chip plays the initiator role; the currently selected target is
         // logically the only other device on the bus.
         SCSIControl _busCtrl;
@@ -358,8 +357,8 @@ namespace RetroCore.Chips.Ncr.SCSI.NCR5380
         }
 
         /// <summary>
-        /// Legacy compatibility ctor — same as the name-only ctor from before the
-        /// base-address ctor landed. Equivalent to <c>new NCR5380(0, name)</c>.
+        /// Constructor without a base address. Equivalent to
+        /// <c>new NCR5380(0, name)</c>.
         /// </summary>
         /// <param name="name">Diagnostic instance name shown in logs / UI.</param>
         public NCR5380(string name) : this(0, name) { }
@@ -523,8 +522,10 @@ namespace RetroCore.Chips.Ncr.SCSI.NCR5380
 
                     // Set bits for bus status return value
                     bas_mask bas_data = regs.bas;
-                    // MAME uses equality, not bit-AND. AND falsely reports phase match
-                    // when phases share bits (e.g., STATUS IO+CD vs DATA_IN IO only).
+                    // The PHASE MATCH bit says whether MSG, C/D and I/O match the lower three bits of the
+                    // Target Command Register (NCR 5380-53C80 Design Manual, page 16, section 6.7, bit 3).
+                    // So all three must be equal; an AND would also match phases that share a bit
+                    // (STATUS has I/O and C/D, DATA IN has I/O only).
                     if (pmask == tmask)
                         bas_data |= bas_mask.BAS_PHASEMATCH;
 
@@ -725,8 +726,8 @@ namespace RetroCore.Chips.Ncr.SCSI.NCR5380
 
                     // Selection: SEL asserted with BSY released — pick a target if its ID
                     // bit is set on the data bus (excluding our own initiator ID, which is
-                    // typically 7). The legacy chip leans on the SCSI bus to do this; here we
-                    // perform the selection in-chip against the target table.
+                    // typically 7). NCR5380SCSI leaves this to the SCSI bus; here the chip
+                    // itself selects, from the target table.
                     if (iData.HasFlag(icmd_mask.IC_SEL) && !iData.HasFlag(icmd_mask.IC_BSY))
                         TrySelectTarget();
                 }
@@ -869,7 +870,7 @@ namespace RetroCore.Chips.Ncr.SCSI.NCR5380
             // repeat until idle
             if (regs.state != State.IDLE)
             {
-                // Treat the legacy nanosecond delay as direct tick count — the
+                // Every delay in nanoseconds becomes one tick here: the
                 // host scheduler decides the actual chip clock. Tests can pump
                 // Tick() repeatedly to drain any pending state.
                 int ticks = (delay_ns == 0) ? 0 : 1;
@@ -1128,8 +1129,8 @@ namespace RetroCore.Chips.Ncr.SCSI.NCR5380
         // -- In-chip mini SCSI bus ---------------------------------------------------
 
         /// <summary>
-        /// Update the in-chip SCSI control bus snapshot. Replaces the legacy
-        /// <c>scsi_bus.ControlWrite()</c> call. Keeps the chip self-contained.
+        /// Update the in-chip SCSI control bus snapshot. Keeps the chip
+        /// self-contained.
         /// </summary>
         void BusControlWrite(SCSIControl lines, SCSIControl mask)
         {
@@ -1147,7 +1148,7 @@ namespace RetroCore.Chips.Ncr.SCSI.NCR5380
 
         void ProcessControlChange(SCSIControl previous, SCSIControl current)
         {
-            // Mirror the relevant slice of the legacy scsi_ctrl_changed handler.
+            // What the chip does when the control lines change; NCR5380SCSI does it in scsi_ctrl_changed.
 
             // Bus reset.
             if (current.HasFlag(SCSIControl.S_RST) && !previous.HasFlag(SCSIControl.S_RST))
@@ -1221,7 +1222,10 @@ namespace RetroCore.Chips.Ncr.SCSI.NCR5380
                 }
                 else if (regs.ser != 0)
                 {
-                    // Non-DMA phase change with SER programmed (interrupts expected).
+                    // An interrupt on a phase change without DMA, when the Select Enable Register is not 0.
+                    // THE CHIP DOES NOT DO THIS: a phase mismatch interrupts with the DMA MODE bit set only
+                    // (NCR 5380-53C80 Design Manual, page 22, section 8.5), and the Select Enable Register
+                    // enables the interrupt for selection and reselection only (pages 15 and 19).
                     uint ctrlm = (uint)((uint)current & (uint)SCSIControl.S_PHASE_MASK);
                     uint tcmdm = (uint)((uint)regs.tcmd & (uint)tcmd_mask.TC_PHASE);
                     if (ctrlm != tcmdm)

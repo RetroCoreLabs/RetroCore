@@ -53,7 +53,11 @@ namespace RetroCore.CPU.MOS6502
                 byte opcode = _cpu.ReadByteForDebugger(address);
                 MOS6502Instruction? instr = _inst.Lookup(opcode);
                 int size = (instr != null) ? InstructionSize(instr.AddressingMode) : 1;
-                address = (uint)((address + size) & 0xFFFF);
+                address += (uint)size;
+
+                // The address space ends here. Going on at address 0 would never reach an end address above
+                // $FFFF, which a window of some lines after $FFE4 asks for.
+                if (address > 0xFFFF) break;
 
                 // Defensive: break if we wrap past the end (16-bit address space).
                 if (size == 0) break;

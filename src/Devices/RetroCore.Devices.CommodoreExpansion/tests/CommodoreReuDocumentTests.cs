@@ -34,7 +34,9 @@ namespace RetroCore.Devices.CommodoreExpansion.Tests
         private LoopbackPort _port = null!;
         private CommodoreReu _reu = null!;
 
-        /// <summary>A 1750 plugged into the made-up port.</summary>
+        /// <summary>
+        /// A 1750 plugged into the made-up port.
+        /// </summary>
         [SetUp]
         public void SetUp()
         {
@@ -48,7 +50,9 @@ namespace RetroCore.Devices.CommodoreExpansion.Tests
         /// other half back to what was written before the transfer, for each of the three pairs
         /// and for either half.
         /// </summary>
-        /// <param name="low">Address of the pair's low register.</param>
+        /// <param name="low">
+        /// Address of the pair's low register.
+        /// </param>
         [TestCase(0xDF02u)]
         [TestCase(0xDF04u)]
         [TestCase(0xDF07u)]
@@ -69,7 +73,9 @@ namespace RetroCore.Devices.CommodoreExpansion.Tests
             Assert.That(Pair(low), Is.EqualTo(0x6600 | (start & 0xFF)), "high written, low reloaded");
         }
 
-        /// <summary>REC section 3.2: there is no such coupling between the bank register and <c>$DF04/$DF05</c>.</summary>
+        /// <summary>
+        /// REC section 3.2: there is no such coupling between the bank register and <c>$DF04/$DF05</c>.
+        /// </summary>
         [Test]
         public void TheBankRegister_IsNotCoupledToTheAddressPair()
         {
@@ -124,7 +130,9 @@ namespace RetroCore.Devices.CommodoreExpansion.Tests
 
         // ── Command register ──
 
-        /// <summary>REC section 2.4.2: bits 6, 3 and 2 keep what is written, also through a transfer.</summary>
+        /// <summary>
+        /// REC section 2.4.2: bits 6, 3 and 2 keep what is written, also through a transfer.
+        /// </summary>
         [Test]
         public void ReservedCommandBits_KeepWhatIsWritten()
         {
@@ -135,7 +143,9 @@ namespace RetroCore.Devices.CommodoreExpansion.Tests
             Assert.That(_reu.ReadIo(Command), Is.EqualTo(0x5D));
         }
 
-        /// <summary>REC section 2.3.3: a waiting command is taken back by clearing bit 7.</summary>
+        /// <summary>
+        /// REC section 2.3.3: a waiting command is taken back by clearing bit 7.
+        /// </summary>
         [Test]
         public void AWaitingCommand_CanBeTakenBack()
         {
@@ -152,10 +162,18 @@ namespace RetroCore.Devices.CommodoreExpansion.Tests
         /// QUICK tests 4, 5 and 7: flags, addresses and length for a difference in the last byte, in
         /// the one before it, and in both.
         /// </summary>
-        /// <param name="beforeLast">The byte before the last differs.</param>
-        /// <param name="last">The last byte differs.</param>
-        /// <param name="flags">Status bits 7-5.</param>
-        /// <param name="counted">How far the addresses count.</param>
+        /// <param name="beforeLast">
+        /// The byte before the last differs.
+        /// </param>
+        /// <param name="last">
+        /// The last byte differs.
+        /// </param>
+        /// <param name="flags">
+        /// Status bits 7-5.
+        /// </param>
+        /// <param name="counted">
+        /// How far the addresses count.
+        /// </param>
         [TestCase(false, false, 0x40, 8)]
         [TestCase(false, true, 0x60, 8)]
         [TestCase(true, false, 0x60, 7)]
@@ -190,7 +208,9 @@ namespace RetroCore.Devices.CommodoreExpansion.Tests
             Assert.That(_reu.ReadIo(Status) & 0xE0, Is.EqualTo(0xE0));
         }
 
-        /// <summary>REC section 2.3.9: a transfer after a failed compare leaves the fault flag up.</summary>
+        /// <summary>
+        /// REC section 2.3.9: a transfer after a failed compare leaves the fault flag up.
+        /// </summary>
         [Test]
         public void TheFlags_AreAddedUp_ByAFollowingTransferOfAnotherKind()
         {
@@ -233,8 +253,12 @@ namespace RetroCore.Devices.CommodoreExpansion.Tests
         /// <c>$7FFFF</c>; at the end of every other bank it goes on to the next one. The RAM itself
         /// repeats every two banks.
         /// </summary>
-        /// <param name="bank">The bank the block starts in.</param>
-        /// <param name="next">The bank register after the transfer.</param>
+        /// <param name="bank">
+        /// The bank the block starts in.
+        /// </param>
+        /// <param name="next">
+        /// The bank register after the transfer.
+        /// </param>
         [TestCase(0, 0xF9)]
         [TestCase(1, 0xF8)]
         [TestCase(2, 0xFB)]
@@ -254,7 +278,9 @@ namespace RetroCore.Devices.CommodoreExpansion.Tests
             Assert.That(_reu.Memory[(next & 1) << 16], Is.EqualTo(0xA2));
         }
 
-        /// <summary>FLOAT, floating.prg: a 0 sent to bank 7 of a 256 KB unit is read back, every time.</summary>
+        /// <summary>
+        /// FLOAT, floating.prg: a 0 sent to bank 7 of a 256 KB unit is read back, every time.
+        /// </summary>
         [Test]
         public void Reu1764_AMissingBank_GivesTheByteLastWrittenThere()
         {
@@ -267,7 +293,9 @@ namespace RetroCore.Devices.CommodoreExpansion.Tests
             Assert.That(_reu.Memory[0x30000], Is.Zero, "no bank below took the byte");
         }
 
-        /// <summary>FLOAT, floating-b.prg: after a write to a bank that is there, bank 7 reads as that byte.</summary>
+        /// <summary>
+        /// FLOAT, floating-b.prg: after a write to a bank that is there, bank 7 reads as that byte.
+        /// </summary>
         [Test]
         public void Reu1764_AMissingBank_GivesTheByteLastWrittenToAnotherBank()
         {
@@ -345,7 +373,9 @@ namespace RetroCore.Devices.CommodoreExpansion.Tests
             Assert.That(_reu.ReadIo(Status), Is.EqualTo(0x50));
         }
 
-        /// <summary>A transfer that writes <c>$FF00</c> does not start another one.</summary>
+        /// <summary>
+        /// A transfer that writes <c>$FF00</c> does not start another one.
+        /// </summary>
         [Test]
         public void ATransferOverFF00_DoesNotTriggerItself()
         {

@@ -53,11 +53,11 @@ namespace RetroCore.CPU.ND500
             ulong argBits = ReadOperandValue(fi.Operands[0], fi.DataType, fi.DataWidth);
 
             // 10.35 "The result is rounded": the 7.2.7 rule applied at the integer position, a half
-            // goes to the even neighbour, so 0.5 gives 0, 1.5 gives 2, 2.5 gives 2 (owner decision
-            // 2026-11-24). Worked on the exact operand (ND500ExactFloat.RoundToInteger), no host float:
+            // goes to the even neighbour in the ND-5000, so 0.5 gives 0, 1.5 gives 2, 2.5 gives 2, and away
+            // from zero in the ND-500, so 0.5 gives 1 and 2.5 gives 3. Worked on the exact operand (ND500ExactFloat.RoundToInteger), no host float:
             // an IEEE single has 24 bits against the F format's 23, an IEEE double 53 against D's 55.
             bool isDouble = fi.DataType == DataType.D;
-            System.Numerics.BigInteger magnitude = ND500ExactFloat.RoundToInteger(isDouble ? argBits : (argBits & 0xFFFFFFFF), isDouble, out bool negative);
+            System.Numerics.BigInteger magnitude = ND500ExactFloat.RoundToInteger(isDouble ? argBits : (argBits & 0xFFFFFFFF), isDouble, cpu.Generation == Servicer.Nd500Generation.ND500, out bool negative);
             ulong resultBits = ND500ExactFloat.FromExact(negative, magnitude, 0, isDouble);
 
             // Write result back to register

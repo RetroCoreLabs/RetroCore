@@ -5,6 +5,7 @@
 // RetroCore -- Emulating yesterday's technology with today's code
 //
 
+using System;
 using NUnit.Framework;
 using RetroCore.Chips.Motorola.Video.MC6847;
 
@@ -109,7 +110,7 @@ namespace RetroCore.Chips.Motorola.Tests.Video
             string lines = set[character];
             int line = y - top;
             if (x < 2 || x > 6 || line < 0 || line >= lines.Length / 2) return false;
-            return (System.Convert.ToInt32(lines.Substring(line * 2, 2), 16) & (0x10 >> (x - 2))) != 0;
+            return (Convert.FromHexString(lines.AsSpan(line * 2, 2))[0] & (0x10 >> (x - 2))) != 0;
         }
 
         // Puts all 128 codes with bit 7 low on the screen and compares every dot of them.
@@ -167,7 +168,9 @@ namespace RetroCore.Chips.Motorola.Tests.Video
             CheckAllCodes(VdgPart.MC6847T1, (byte)pins, (pins & Css) != 0 ? Orange : Green);
         }
 
-        /// <summary>MC6847 data sheet, figure 19 on page 20: the letter B, dot by dot.</summary>
+        /// <summary>
+        /// MC6847 data sheet, figure 19 on page 20: the letter B, dot by dot.
+        /// </summary>
         [Test]
         public void Mc6847_LetterB_AsInTheDataSheet()
         {
@@ -179,7 +182,9 @@ namespace RetroCore.Chips.Motorola.Tests.Video
             CheckCell(VdgPart.MC6847, 0, 0x02, cell);
         }
 
-        /// <summary>MC6847T1 data sheet, figures 23 and 24: a capital and a small letter with a tail.</summary>
+        /// <summary>
+        /// MC6847T1 data sheet, figures 23 and 24: a capital and a small letter with a tail.
+        /// </summary>
         [Test]
         public void Mc6847T1_LettersBAndG_AsInTheDataSheet()
         {
@@ -240,7 +245,9 @@ namespace RetroCore.Chips.Motorola.Tests.Video
             Assert.That(picture, Has.Length.EqualTo(256 * 192));
         }
 
-        /// <summary>The graphics modes of the two chips are the same (MC6847T1 data sheet, table 5 on page 22).</summary>
+        /// <summary>
+        /// The graphics modes of the two chips are the same (MC6847T1 data sheet, table 5 on page 22).
+        /// </summary>
         [Test]
         public void GraphicsModes_AreTheSameOnBothChips([Range(0x10, 0x1F)] int pins)
         {
@@ -264,7 +271,9 @@ namespace RetroCore.Chips.Motorola.Tests.Video
             Assert.That(vdg.BorderColor, Is.EqualTo(0xFF000000 | expected));
         }
 
-        /// <summary>The chip is an MC6847 when nothing is said, and the other one can be put in its place.</summary>
+        /// <summary>
+        /// The chip is an MC6847 when nothing is said, and the other one can be put in its place.
+        /// </summary>
         [Test]
         public void Part_IsAnMc6847WhenNothingIsSaid()
         {
@@ -277,7 +286,9 @@ namespace RetroCore.Chips.Motorola.Tests.Video
             Assert.That(vdg.Part, Is.EqualTo(VdgPart.MC6847T1), "a reset does not change the chip");
         }
 
-        /// <summary>The screen as text: figure 20 of the MC6847T1 data sheet, and the capitals of the MC6847.</summary>
+        /// <summary>
+        /// The screen as text: figure 20 of the MC6847T1 data sheet, and the capitals of the MC6847.
+        /// </summary>
         [Test]
         public void ReadTextScreen_GivesSmallLettersOfTheT1Only()
         {
@@ -297,7 +308,9 @@ namespace RetroCore.Chips.Motorola.Tests.Video
             return vdg.ReadTextScreen()[row];
         }
 
-        /// <summary>Drawing takes no memory from the heap.</summary>
+        /// <summary>
+        /// Drawing takes no memory from the heap.
+        /// </summary>
         [Test]
         public void Drawing_AllocatesNothing([Values] VdgPart part)
         {

@@ -89,7 +89,7 @@ models, later) the instruction times.
   a System/370 feature that some models had (page D-4: standard on the 3081, not available on the
   3033). TK5's nucleus uses BAS.
 - BSM, BASSM, TAM, SAM24, SAM31, EPSW, CRT, CLRT, CIT, CLFIT and CSST function code 1 run as
-  the reference implementation runs them in System/370 mode (IBM defines no System/370 mode for
+  Hercules runs them in System/370 mode (IBM defines no System/370 mode for
   them): always the 24-bit mode, no mode change; compare-and-trap is a data exception with code
   FF (stored at 144 in EC mode only). CSST function code 1 compares and swaps 64 bits made of a
   hidden high half (`GetGeneralHigh`) and the 32-bit register, which LLILF/LLILH/LLILL zero.

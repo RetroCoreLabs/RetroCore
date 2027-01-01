@@ -44,10 +44,14 @@ namespace RetroCore.Chips.MOS.Tests
         internal const int SpriteColour11 = 0x26;
         internal const int SpriteColour = 0x27;
 
-        /// <summary>In the record: no read in that half of the clock.</summary>
+        /// <summary>
+        /// In the record: no read in that half of the clock.
+        /// </summary>
         internal const int NoRead = 0xFFFF;
 
-        /// <summary>In a picture: a colour that is none of the sixteen.</summary>
+        /// <summary>
+        /// In a picture: a colour that is none of the sixteen.
+        /// </summary>
         internal const byte NoColour = 0xFF;
 
         private const uint Base = 0xD000;
@@ -66,8 +70,12 @@ namespace RetroCore.Chips.MOS.Tests
         /// Makes a chip, resets it and runs it to clock 1 of line 100, the clock in which the line number goes up
         /// ([B] 3.6.3, 3.12). All registers are 0 then, but for 25 rows and 40 columns, picture off.
         /// </summary>
-        /// <param name="longLine">True for the chip with 65 clocks and 263 lines, false for 63 and 312.</param>
-        /// <param name="later">True for the later chip (8562, 8565).</param>
+        /// <param name="longLine">
+        /// True for the chip with 65 clocks and 263 lines, false for 63 and 312.
+        /// </param>
+        /// <param name="later">
+        /// True for the later chip (8562, 8565).
+        /// </param>
         internal Vic2Bench(bool longLine = false, bool later = false)
         {
             LongLine = longLine;
@@ -108,43 +116,69 @@ namespace RetroCore.Chips.MOS.Tests
             Write(Flags, 0x0F);
         }
 
-        /// <summary>The chip.</summary>
+        /// <summary>
+        /// The chip.
+        /// </summary>
         internal Vic2Base Chip { get; }
 
-        /// <summary>True for the chip with 65 clocks in a line.</summary>
+        /// <summary>
+        /// True for the chip with 65 clocks in a line.
+        /// </summary>
         internal bool LongLine { get; }
 
-        /// <summary>Clocks in a line.</summary>
+        /// <summary>
+        /// Clocks in a line.
+        /// </summary>
         internal int ClocksPerLine { get; }
 
-        /// <summary>Lines in a frame.</summary>
+        /// <summary>
+        /// Lines in a frame.
+        /// </summary>
         internal int Lines { get; }
 
-        /// <summary>The memory the chip sees: bits 7-0 from the memory, bits 11-8 from the colour RAM.</summary>
+        /// <summary>
+        /// The memory the chip sees: bits 7-0 from the memory, bits 11-8 from the colour RAM.
+        /// </summary>
         internal ushort[] Memory { get; } = new ushort[0x4000];
 
-        /// <summary>The byte on the processor's data bus.</summary>
+        /// <summary>
+        /// The byte on the processor's data bus.
+        /// </summary>
         internal byte ProcessorByte { get; set; } = 0xFF;
 
-        /// <summary>The line of the clock just done, counted here and not by the chip.</summary>
+        /// <summary>
+        /// The line of the clock just done, counted here and not by the chip.
+        /// </summary>
         internal int Line { get; private set; }
 
-        /// <summary>The clock just done, 1 to <see cref="ClocksPerLine"/>.</summary>
+        /// <summary>
+        /// The clock just done, 1 to <see cref="ClocksPerLine"/>.
+        /// </summary>
         internal int Clock { get; private set; }
 
-        /// <summary>The first thing found wrong with the reads themselves, or an empty text.</summary>
+        /// <summary>
+        /// The first thing found wrong with the reads themselves, or an empty text.
+        /// </summary>
         internal string ReadFault { get; private set; } = string.Empty;
 
-        /// <summary>The line of the picture's first row: the format of the picture, not a property of the chip.</summary>
+        /// <summary>
+        /// The line of the picture's first row: the format of the picture, not a property of the chip.
+        /// </summary>
         internal int FirstPictureLine => LongLine ? 27 : 15;
 
-        /// <summary>The line after the picture's last row.</summary>
+        /// <summary>
+        /// The line after the picture's last row.
+        /// </summary>
         internal int EndPictureLine => FirstPictureLine + _pictureHeight;
 
-        /// <summary>The line number the chip gives in $D012 and bit 7 of $D011.</summary>
+        /// <summary>
+        /// The line number the chip gives in $D012 and bit 7 of $D011.
+        /// </summary>
         internal int RasterRead => Peek(Raster) | ((Peek(ControlY) & 0x80) << 1);
 
-        /// <summary>Does one clock and keeps what the chip read in it.</summary>
+        /// <summary>
+        /// Does one clock and keeps what the chip read in it.
+        /// </summary>
         internal void Tick()
         {
             _firstNow = NoRead;
@@ -191,8 +225,12 @@ namespace RetroCore.Chips.MOS.Tests
             }
         }
 
-        /// <summary>Does a number of clocks.</summary>
-        /// <param name="count">How many.</param>
+        /// <summary>
+        /// Does a number of clocks.
+        /// </summary>
+        /// <param name="count">
+        /// How many.
+        /// </param>
         internal void Ticks(int count)
         {
             for (int i = 0; i < count; i++)
@@ -201,9 +239,15 @@ namespace RetroCore.Chips.MOS.Tests
             }
         }
 
-        /// <summary>Runs on until a clock of a line has been done; does nothing if that is the clock just done.</summary>
-        /// <param name="line">The line.</param>
-        /// <param name="clock">The clock.</param>
+        /// <summary>
+        /// Runs on until a clock of a line has been done; does nothing if that is the clock just done.
+        /// </summary>
+        /// <param name="line">
+        /// The line.
+        /// </param>
+        /// <param name="clock">
+        /// The clock.
+        /// </param>
         internal void RunTo(int line, int clock)
         {
             while (Line != line || Clock != clock)
@@ -212,7 +256,9 @@ namespace RetroCore.Chips.MOS.Tests
             }
         }
 
-        /// <summary>Runs to clock 10 of line 0 of the next frame.</summary>
+        /// <summary>
+        /// Runs to clock 10 of line 0 of the next frame.
+        /// </summary>
         internal void NextFrame()
         {
             Tick();
@@ -229,34 +275,60 @@ namespace RetroCore.Chips.MOS.Tests
             NextFrame();
         }
 
-        /// <summary>Writes a register.</summary>
-        /// <param name="register">Its number from $D000 up.</param>
-        /// <param name="value">The value.</param>
+        /// <summary>
+        /// Writes a register.
+        /// </summary>
+        /// <param name="register">
+        /// Its number from $D000 up.
+        /// </param>
+        /// <param name="value">
+        /// The value.
+        /// </param>
         internal void Write(int register, int value)
         {
             Chip.Write(Base + (uint)register, (byte)value);
         }
 
-        /// <summary>Reads a register as the processor does.</summary>
-        /// <param name="register">Its number from $D000 up.</param>
-        /// <returns>The value.</returns>
+        /// <summary>
+        /// Reads a register as the processor does.
+        /// </summary>
+        /// <param name="register">
+        /// Its number from $D000 up.
+        /// </param>
+        /// <returns>
+        /// The value.
+        /// </returns>
         internal byte Read(int register)
         {
             return Chip.Read(Base + (uint)register);
         }
 
-        /// <summary>Looks at a register without changing anything.</summary>
-        /// <param name="register">Its number from $D000 up.</param>
-        /// <returns>The value.</returns>
+        /// <summary>
+        /// Looks at a register without changing anything.
+        /// </summary>
+        /// <param name="register">
+        /// Its number from $D000 up.
+        /// </param>
+        /// <returns>
+        /// The value.
+        /// </returns>
         internal byte Peek(int register)
         {
             return Chip.PeekByte(Base + (uint)register);
         }
 
-        /// <summary>Puts a sprite at a place.</summary>
-        /// <param name="sprite">The sprite.</param>
-        /// <param name="x">X, 0 to 511.</param>
-        /// <param name="y">Y, 0 to 255.</param>
+        /// <summary>
+        /// Puts a sprite at a place.
+        /// </summary>
+        /// <param name="sprite">
+        /// The sprite.
+        /// </param>
+        /// <param name="x">
+        /// X, 0 to 511.
+        /// </param>
+        /// <param name="y">
+        /// Y, 0 to 255.
+        /// </param>
         internal void PlaceSprite(int sprite, int x, int y)
         {
             Write(2 * sprite, x & 0xFF);
@@ -265,10 +337,18 @@ namespace RetroCore.Chips.MOS.Tests
             Write(SpriteXHigh, high | ((x >> 8) << sprite));
         }
 
-        /// <summary>The address read in the first half of a clock when that clock was last done.</summary>
-        /// <param name="line">The line.</param>
-        /// <param name="clock">The clock.</param>
-        /// <returns>The address, or <see cref="NoRead"/>.</returns>
+        /// <summary>
+        /// The address read in the first half of a clock when that clock was last done.
+        /// </summary>
+        /// <param name="line">
+        /// The line.
+        /// </param>
+        /// <param name="clock">
+        /// The clock.
+        /// </param>
+        /// <returns>
+        /// The address, or <see cref="NoRead"/>.
+        /// </returns>
         internal int FirstRead(int line, int clock)
         {
             return _first[(line * ClocksPerLine) + clock - 1];
@@ -278,26 +358,46 @@ namespace RetroCore.Chips.MOS.Tests
         /// The address read in the second half of a clock when that clock was last done. The clock after it must
         /// have been done too.
         /// </summary>
-        /// <param name="line">The line.</param>
-        /// <param name="clock">The clock.</param>
-        /// <returns>The address, or <see cref="NoRead"/>.</returns>
+        /// <param name="line">
+        /// The line.
+        /// </param>
+        /// <param name="clock">
+        /// The clock.
+        /// </param>
+        /// <returns>
+        /// The address, or <see cref="NoRead"/>.
+        /// </returns>
         internal int SecondRead(int line, int clock)
         {
             return _second[(line * ClocksPerLine) + clock - 1];
         }
 
-        /// <summary>Whether BA was low in a clock when that clock was last done.</summary>
-        /// <param name="line">The line.</param>
-        /// <param name="clock">The clock.</param>
-        /// <returns>True for low.</returns>
+        /// <summary>
+        /// Whether BA was low in a clock when that clock was last done.
+        /// </summary>
+        /// <param name="line">
+        /// The line.
+        /// </param>
+        /// <param name="clock">
+        /// The clock.
+        /// </param>
+        /// <returns>
+        /// True for low.
+        /// </returns>
         internal bool BaLow(int line, int clock)
         {
             return _ba[(line * ClocksPerLine) + clock - 1];
         }
 
-        /// <summary>BA in the clocks of a line as text, "-" for low, so that a failure shows the whole line.</summary>
-        /// <param name="line">The line.</param>
-        /// <returns>One character for each clock.</returns>
+        /// <summary>
+        /// BA in the clocks of a line as text, "-" for low, so that a failure shows the whole line.
+        /// </summary>
+        /// <param name="line">
+        /// The line.
+        /// </param>
+        /// <returns>
+        /// One character for each clock.
+        /// </returns>
         internal string BaOfLine(int line)
         {
             Span<char> text = stackalloc char[ClocksPerLine];
@@ -308,16 +408,24 @@ namespace RetroCore.Chips.MOS.Tests
             return new string(text);
         }
 
-        /// <summary>Runs one whole frame and gives its picture as colour numbers.</summary>
-        /// <returns>The picture.</returns>
+        /// <summary>
+        /// Runs one whole frame and gives its picture as colour numbers.
+        /// </summary>
+        /// <returns>
+        /// The picture.
+        /// </returns>
         internal Vic2Picture Draw()
         {
             Settle();
             return Finish();
         }
 
-        /// <summary>Runs to the end of the frame under way and gives its picture as colour numbers.</summary>
-        /// <returns>The picture.</returns>
+        /// <summary>
+        /// Runs to the end of the frame under way and gives its picture as colour numbers.
+        /// </summary>
+        /// <returns>
+        /// The picture.
+        /// </returns>
         internal Vic2Picture Finish()
         {
             NextFrame();
@@ -398,7 +506,9 @@ namespace RetroCore.Chips.MOS.Tests
         }
     }
 
-    /// <summary>A finished picture as colour numbers, asked by sprite X and raster line.</summary>
+    /// <summary>
+    /// A finished picture as colour numbers, asked by sprite X and raster line.
+    /// </summary>
     internal sealed class Vic2Picture
     {
         // The row begins 8 dots before X 0, in the last clock of the X count before ([B] 3.6.3).
@@ -408,11 +518,21 @@ namespace RetroCore.Chips.MOS.Tests
         private readonly int _firstLine;
         private readonly int _xValues;
 
-        /// <summary>Wraps the dots.</summary>
-        /// <param name="colours">Colour numbers, row by row.</param>
-        /// <param name="width">Dots in a row.</param>
-        /// <param name="firstLine">Raster line of the first row.</param>
-        /// <param name="xValues">Number of X positions that exist: 504 or 512.</param>
+        /// <summary>
+        /// Wraps the dots.
+        /// </summary>
+        /// <param name="colours">
+        /// Colour numbers, row by row.
+        /// </param>
+        /// <param name="width">
+        /// Dots in a row.
+        /// </param>
+        /// <param name="firstLine">
+        /// Raster line of the first row.
+        /// </param>
+        /// <param name="xValues">
+        /// Number of X positions that exist: 504 or 512.
+        /// </param>
         internal Vic2Picture(byte[] colours, int width, int firstLine, int xValues)
         {
             _colours = colours;
@@ -421,28 +541,52 @@ namespace RetroCore.Chips.MOS.Tests
             _xValues = xValues;
         }
 
-        /// <summary>The first X shown, counted down from 0.</summary>
+        /// <summary>
+        /// The first X shown, counted down from 0.
+        /// </summary>
         internal int Left => -DotsBeforeZero;
 
-        /// <summary>The X after the last one shown.</summary>
+        /// <summary>
+        /// The X after the last one shown.
+        /// </summary>
         internal int Right => _width - DotsBeforeZero;
 
-        /// <summary>The colour at a dot.</summary>
-        /// <param name="x">X on the scale of the sprite positions; the dots before 0 are negative.</param>
-        /// <param name="line">The raster line.</param>
-        /// <returns>The colour number.</returns>
+        /// <summary>
+        /// The colour at a dot.
+        /// </summary>
+        /// <param name="x">
+        /// X on the scale of the sprite positions; the dots before 0 are negative.
+        /// </param>
+        /// <param name="line">
+        /// The raster line.
+        /// </param>
+        /// <returns>
+        /// The colour number.
+        /// </returns>
         internal int At(int x, int line)
         {
             int column = x >= Right ? x - _xValues + DotsBeforeZero : x + DotsBeforeZero;
             return _colours[((line - _firstLine) * _width) + column];
         }
 
-        /// <summary>Compares a run of dots with one colour.</summary>
-        /// <param name="line">The raster line.</param>
-        /// <param name="from">First X.</param>
-        /// <param name="to">X after the last.</param>
-        /// <param name="colour">The colour expected.</param>
-        /// <returns>An empty text, or the first dot that differs.</returns>
+        /// <summary>
+        /// Compares a run of dots with one colour.
+        /// </summary>
+        /// <param name="line">
+        /// The raster line.
+        /// </param>
+        /// <param name="from">
+        /// First X.
+        /// </param>
+        /// <param name="to">
+        /// X after the last.
+        /// </param>
+        /// <param name="colour">
+        /// The colour expected.
+        /// </param>
+        /// <returns>
+        /// An empty text, or the first dot that differs.
+        /// </returns>
         internal string Differs(int line, int from, int to, int colour)
         {
             for (int x = from; x < to; x++)
@@ -456,22 +600,34 @@ namespace RetroCore.Chips.MOS.Tests
         }
     }
 
-    /// <summary>Numbers that look random and are the same in every run.</summary>
+    /// <summary>
+    /// Numbers that look random and are the same in every run.
+    /// </summary>
     internal sealed class Vic2Numbers
     {
         private uint _state;
 
-        /// <summary>Starts a row of numbers.</summary>
-        /// <param name="seed">Which row.</param>
+        /// <summary>
+        /// Starts a row of numbers.
+        /// </summary>
+        /// <param name="seed">
+        /// Which row.
+        /// </param>
         internal Vic2Numbers(int seed)
         {
             _state = ((uint)seed * 2654435761u) ^ 0x9E3779B9u;
             _state = _state == 0 ? 1 : _state;
         }
 
-        /// <summary>The next number.</summary>
-        /// <param name="below">It is smaller than this.</param>
-        /// <returns>The number, 0 or more.</returns>
+        /// <summary>
+        /// The next number.
+        /// </summary>
+        /// <param name="below">
+        /// It is smaller than this.
+        /// </param>
+        /// <returns>
+        /// The number, 0 or more.
+        /// </returns>
         internal int Next(int below)
         {
             _state ^= _state << 13;
@@ -480,8 +636,12 @@ namespace RetroCore.Chips.MOS.Tests
             return (int)((_state >> 4) % (uint)below);
         }
 
-        /// <summary>Fills a memory with 12-bit values.</summary>
-        /// <param name="memory">The memory.</param>
+        /// <summary>
+        /// Fills a memory with 12-bit values.
+        /// </summary>
+        /// <param name="memory">
+        /// The memory.
+        /// </param>
         internal void Fill(ushort[] memory)
         {
             for (int i = 0; i < memory.Length; i++)

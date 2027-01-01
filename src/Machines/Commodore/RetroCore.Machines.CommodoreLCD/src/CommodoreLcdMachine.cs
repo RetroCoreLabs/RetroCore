@@ -347,9 +347,9 @@ namespace RetroCore.Machines.CommodoreLCD
 
             // The two R65C22 VIAs live at $F800 (mirror $70) and $F880 (mirror $70). The MMU forwards
             // the $F800-$F9FF I/O window to them; register selection uses (addr - base) & 0x0F.
-            _via0 = new MOS6522VIA("VIA0");
+            _via0 = new MOS6522VIA("VIA0", Mos6522Model.Cmos);
             _via0.SetAddressRange(0xF800, 0xF87F);
-            _via1 = new MOS6522VIA("VIA1");
+            _via1 = new MOS6522VIA("VIA1", Mos6522Model.Cmos);
             _via1.SetAddressRange(0xF880, 0xF8FF);
 
             // The MOS6551 ACIA lives at $F980 (mirror $7C → $F9FF); the MMU forwards the I/O window
@@ -365,8 +365,7 @@ namespace RetroCore.Machines.CommodoreLCD
             RegisterDeviceByFrequency(_rtc, MSM58321.CrystalHz, "MSM58321 (clock, 32.768 kHz crystal)");
             // The RTC's D0-3 are an OPEN-DRAIN bus on VIA1 Port A: the KERNAL reads the clock while
             // PA0-3 are still configured as OUTPUTS (it never flips DDRA), so the RTC must be able to
-            // pull those driven-high lines low. Model that with the VIA's wired-AND Port A read.
-            _via1.PortAOpenDrainInput = true;
+            // pull those driven-high lines low. A read of port A gives the level on the pins.
             // Drive only PA0-3 from the RTC; keep PA4-7 released (high) so the open-drain wired-AND
             // does not disturb the CPU's strobe outputs (PA4-6) or the unused BUSY input (PA7).
             _rtc.OnDataOut = nibble => _via1.SetPortAInput((byte)(0xF0 | (nibble & 0x0F)));

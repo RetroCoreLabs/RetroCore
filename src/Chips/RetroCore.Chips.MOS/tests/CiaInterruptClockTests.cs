@@ -33,8 +33,12 @@ namespace RetroCore.Chips.MOS.Tests
             return cia;
         }
 
-        /// <summary>Nobody reads: flag at F, bit 7 and pin at F+1.</summary>
-        /// <param name="source">Interrupt bit.</param>
+        /// <summary>
+        /// Nobody reads: flag at F, bit 7 and pin at F+1.
+        /// </summary>
+        /// <param name="source">
+        /// Interrupt bit.
+        /// </param>
         [Test]
         public void NoRead_BitSevenAndPinFollowTheFlag(
             [Values(FromTimerA, FromTimerB, FromAlarm, FromSerial, FromFlagPin)] byte source)
@@ -54,8 +58,12 @@ namespace RetroCore.Chips.MOS.Tests
         /// the interrupt comes; in F it gives the flag alone and there is no interrupt; after F it gives both and lets the
         /// pin go.
         /// </summary>
-        /// <param name="source">Interrupt bit.</param>
-        /// <param name="offset">Clocks from F to the read.</param>
+        /// <param name="source">
+        /// Interrupt bit.
+        /// </param>
+        /// <param name="offset">
+        /// Clocks from F to the read.
+        /// </param>
         [Test]
         public void OneRead_AroundTheFlag(
             [Values(FromTimerA, FromTimerB, FromAlarm, FromSerial, FromFlagPin)] byte source, [Range(-3, 4)] int offset)
@@ -90,9 +98,15 @@ namespace RetroCore.Chips.MOS.Tests
         /// comes in F, and only bit 7 is left (cia-timer; Transactor). Timer A and FLAG never do that. For the alarm and
         /// the serial port it is not known.
         /// </summary>
-        /// <param name="source">Interrupt bit.</param>
-        /// <param name="offset">Clocks from F to the first read.</param>
-        /// <param name="late">Clocks from F to the second read.</param>
+        /// <param name="source">
+        /// Interrupt bit.
+        /// </param>
+        /// <param name="offset">
+        /// Clocks from F to the first read.
+        /// </param>
+        /// <param name="late">
+        /// Clocks from F to the second read.
+        /// </param>
         [Test]
         public void SecondRead_AfterOneBeforeTheFlag(
             [Values(FromTimerA, FromTimerB, FromFlagPin)] byte source, [Values(-3, -2, -1)] int offset, [Values(1, 2, 9)] int late)
@@ -114,8 +128,12 @@ namespace RetroCore.Chips.MOS.Tests
         /// show the old bits for that one clock more (a logic design made from the study of the 8521, compared with real
         /// chips; dd0dtest).
         /// </summary>
-        /// <param name="source">Interrupt bit.</param>
-        /// <param name="late">Clocks from F to the first read.</param>
+        /// <param name="source">
+        /// Interrupt bit.
+        /// </param>
+        /// <param name="late">
+        /// Clocks from F to the first read.
+        /// </param>
         [Test]
         public void ReadAgainInTheNextClock_GivesNothing(
             [Values(FromTimerA, FromTimerB, FromFlagPin)] byte source, [Values(1, 2, 9)] int late)
@@ -131,7 +149,9 @@ namespace RetroCore.Chips.MOS.Tests
         /// Reads at F and F+1, as INC $DD0D,X makes them (dd0dtest): the flag, then bit 7 alone, then nothing. No
         /// interrupt comes.
         /// </summary>
-        /// <param name="source">Interrupt bit.</param>
+        /// <param name="source">
+        /// Interrupt bit.
+        /// </param>
         [Test]
         public void ReadsAtTheFlagAndAfterIt(
             [Values(FromTimerA, FromTimerB, FromAlarm, FromSerial, FromFlagPin)] byte source)
@@ -147,9 +167,15 @@ namespace RetroCore.Chips.MOS.Tests
             Assert.That(cia.LineChanges, Is.Zero);
         }
 
-        /// <summary>Without the mask bit a read in F or later gives the flag alone.</summary>
-        /// <param name="source">Interrupt bit.</param>
-        /// <param name="offset">Clocks from F to the read.</param>
+        /// <summary>
+        /// Without the mask bit a read in F or later gives the flag alone.
+        /// </summary>
+        /// <param name="source">
+        /// Interrupt bit.
+        /// </param>
+        /// <param name="offset">
+        /// Clocks from F to the read.
+        /// </param>
         [Test]
         public void MaskedSource_ShowsItsFlagOnly(
             [Values(FromTimerA, FromTimerB, FromAlarm, FromSerial, FromFlagPin)] byte source, [Range(-2, 3)] int offset)
@@ -165,8 +191,12 @@ namespace RetroCore.Chips.MOS.Tests
         /// The mask bit set in W, every clock from before the flag to after it. The pin goes low at F+1 at the earliest and
         /// two clocks after the write otherwise (imr).
         /// </summary>
-        /// <param name="source">Interrupt bit.</param>
-        /// <param name="offset">Clocks from F to the write.</param>
+        /// <param name="source">
+        /// Interrupt bit.
+        /// </param>
+        /// <param name="offset">
+        /// Clocks from F to the write.
+        /// </param>
         [Test]
         public void MaskSet_ThePinFollowsAfterTwoClocks(
             [Values(FromTimerA, FromTimerB, FromAlarm, FromSerial, FromFlagPin)] byte source, [Range(-5, 6)] int offset)
@@ -187,8 +217,12 @@ namespace RetroCore.Chips.MOS.Tests
         /// The mask bit cleared in W. In the clock of the flag it is too late (cia-icr-test2) and later still more so
         /// (imr); two clocks before the flag it is in time.
         /// </summary>
-        /// <param name="source">Interrupt bit.</param>
-        /// <param name="offset">Clocks from F to the write.</param>
+        /// <param name="source">
+        /// Interrupt bit.
+        /// </param>
+        /// <param name="offset">
+        /// Clocks from F to the write.
+        /// </param>
         [Test]
         public void MaskCleared_AroundTheFlag(
             [Values(FromTimerA, FromTimerB)] byte source, [Values(-6, -5, -4, -3, -2, 0, 1, 2, 3)] int offset)
@@ -211,7 +245,9 @@ namespace RetroCore.Chips.MOS.Tests
         /// clock already (dd0dtest, test 11). The first write leaves the mask, the second one clears it in the clock of the
         /// flag.
         /// </summary>
-        /// <param name="source">Interrupt bit.</param>
+        /// <param name="source">
+        /// Interrupt bit.
+        /// </param>
         [Test]
         public void SecondOfTwoMaskWrites_WorksInItsOwnClock([Values(FromTimerA, FromTimerB)] byte source)
         {

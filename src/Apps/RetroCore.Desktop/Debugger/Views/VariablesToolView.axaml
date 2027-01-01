@@ -6,6 +6,10 @@
              x:DataType="vm:VariablesToolViewModel">
 
     <UserControl.Styles>
+        <!-- From a style and not on the line itself: a colour written there would win over the one below. -->
+        <Style Selector="TextBlock.value">
+            <Setter Property="Foreground" Value="{DynamicResource PrimaryTextBrush}" />
+        </Style>
         <!-- Changed register value: semantic orange (repaints live on a theme-variant switch). -->
         <Style Selector="TextBlock.changed">
             <Setter Property="Foreground" Value="{DynamicResource Debug.ChangedValueBrush}" />
@@ -25,11 +29,12 @@
                 </ItemsControl.ItemsPanel>
                 <ItemsControl.ItemTemplate>
                     <DataTemplate x:DataType="m:RegisterItem">
-                        <Grid ColumnDefinitions="80,*,70" Margin="8,2">
-                            <TextBlock Grid.Column="0" Text="{Binding Name}" FontFamily="Consolas,Menlo,monospace" Foreground="{DynamicResource PrimaryTextBrush}" />
+                        <!-- The name takes the room it needs: some processors have registers with long names. -->
+                        <Grid ColumnDefinitions="Auto,*,Auto" Margin="8,2">
+                            <TextBlock Grid.Column="0" Text="{Binding Name}" MinWidth="72" Margin="0,0,8,0" FontFamily="Consolas,Menlo,monospace" Foreground="{DynamicResource PrimaryTextBrush}" />
                             <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4">
-                                <TextBlock Classes.changed="{Binding Changed}" Text="{Binding Value}" FontFamily="Consolas,Menlo,monospace" Foreground="{DynamicResource PrimaryTextBrush}" />
-                                <TextBlock Classes.changed="{Binding Changed}" Text="*" IsVisible="{Binding Changed}" />
+                                <TextBlock Classes="value" Classes.changed="{Binding Changed}" Text="{Binding Value}" FontFamily="Consolas,Menlo,monospace" />
+                                <TextBlock Classes.changed="{Binding Changed}" Text="*" IsVisible="{Binding Changed}" ToolTip.Tip="Changed since the previous stop" />
                             </StackPanel>
                             <TextBlock Grid.Column="2" Text="{Binding Width}" Foreground="{DynamicResource SecondaryTextBrush}" FontSize="11" />
                         </Grid>

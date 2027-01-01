@@ -45,10 +45,14 @@ namespace RetroCore.Chips.WesternDigital.Floppy.FD179X
     /// </remarks>
     public static class FloppyTiming
     {
-        /// <summary>Nanoseconds in a microsecond.</summary>
+        /// <summary>
+        /// Nanoseconds in a microsecond.
+        /// </summary>
         public const long Microsecond = 1_000L;
 
-        /// <summary>Nanoseconds in a millisecond.</summary>
+        /// <summary>
+        /// Nanoseconds in a millisecond.
+        /// </summary>
         public const long Millisecond = 1_000L * Microsecond;
 
         private const long Second = 1_000L * Millisecond;
@@ -114,9 +118,15 @@ namespace RetroCore.Chips.WesternDigital.Floppy.FD179X
         /// <summary>
         /// The time from one step pulse to the next.
         /// </summary>
-        /// <param name="chip">The chip.</param>
-        /// <param name="rateIndex">The bits r1 r0 of the command; higher bits are not looked at.</param>
-        /// <returns>6, 12, 20 or 30 ms; on the WD1772 6, 12, 2 or 3 ms.</returns>
+        /// <param name="chip">
+        /// The chip.
+        /// </param>
+        /// <param name="rateIndex">
+        /// The bits r1 r0 of the command; higher bits are not looked at.
+        /// </param>
+        /// <returns>
+        /// 6, 12, 20 or 30 ms; on the WD1772 6, 12, 2 or 3 ms.
+        /// </returns>
         public static long StepRateNs(ChipType chip, int rateIndex) =>
             (chip == ChipType.WD1772 ? s_stepMsWd1772 : s_stepMs)[rateIndex & 0b11] * Millisecond;
 
@@ -124,14 +134,20 @@ namespace RetroCore.Chips.WesternDigital.Floppy.FD179X
         /// The time between the last step and the verify of a Type I command with V = 1, on all chips but the WD1772:
         /// 30 ms (179X, pages 6 and 7; 279X, page 118; 1770, page 48; 1986, page 1-6).
         /// </summary>
-        /// <returns>The time.</returns>
+        /// <returns>
+        /// The time.
+        /// </returns>
         public static long PostSeekStabilisationNs() => HeadSettle;
 
         /// <summary>
         /// The time between the last step and the verify of a Type I command with V = 1.
         /// </summary>
-        /// <param name="chip">The chip.</param>
-        /// <returns>The same time as <see cref="SettleTimeNs"/>: the sheets have one settling time for both.</returns>
+        /// <param name="chip">
+        /// The chip.
+        /// </param>
+        /// <returns>
+        /// The same time as <see cref="SettleTimeNs"/>: the sheets have one settling time for both.
+        /// </returns>
         public static long PostSeekStabilisationNs(ChipType chip) => SettleTimeNs(chip);
 
         /// <summary>
@@ -143,19 +159,35 @@ namespace RetroCore.Chips.WesternDigital.Floppy.FD179X
         /// the WD1770 and the WD1772 alike. The controller here does not wait this time: with E = 1 and with E = 0 the
         /// command begins at once.
         /// </remarks>
-        /// <param name="chip">The chip.</param>
-        /// <returns>The time.</returns>
+        /// <param name="chip">
+        /// The chip.
+        /// </param>
+        /// <returns>
+        /// The time.
+        /// </returns>
         public static long SettleTimeNs(ChipType chip) => chip == ChipType.WD1772 ? HeadSettleWd1772 : HeadSettle;
 
         /// <summary>
         /// The time a Type I command takes when its motor is running: its steps, and the settling before the verify.
         /// </summary>
-        /// <remarks>The search for an ID field that a verify does is not in it.</remarks>
-        /// <param name="chip">The chip.</param>
-        /// <param name="rateIndex">The bits r1 r0 of the command.</param>
-        /// <param name="steps">The step pulses; a negative number counts as none.</param>
-        /// <param name="verify">The V flag.</param>
-        /// <returns>The time.</returns>
+        /// <remarks>
+        /// The search for an ID field that a verify does is not in it.
+        /// </remarks>
+        /// <param name="chip">
+        /// The chip.
+        /// </param>
+        /// <param name="rateIndex">
+        /// The bits r1 r0 of the command.
+        /// </param>
+        /// <param name="steps">
+        /// The step pulses; a negative number counts as none.
+        /// </param>
+        /// <param name="verify">
+        /// The V flag.
+        /// </param>
+        /// <returns>
+        /// The time.
+        /// </returns>
         public static long Type1CommandNs(ChipType chip, int rateIndex, int steps, bool verify)
         {
             long time = steps > 0 ? steps * StepRateNs(chip, rateIndex) : 0;
@@ -166,22 +198,34 @@ namespace RetroCore.Chips.WesternDigital.Floppy.FD179X
         /// The time one byte takes under the head of a 5¼-inch drive: 64 µs at 125 kbit/s, 32 µs at 250 kbit/s (1770, page
         /// 43).
         /// </summary>
-        /// <param name="doubleDensity"><see langword="true"/> for MFM, <see langword="false"/> for FM.</param>
-        /// <returns>The time.</returns>
+        /// <param name="doubleDensity">
+        /// <see langword="true"/> for MFM, <see langword="false"/> for FM.
+        /// </param>
+        /// <returns>
+        /// The time.
+        /// </returns>
         public static long ByteTransferNs(bool doubleDensity) => doubleDensity ? ByteMfm : ByteFm;
 
         /// <summary>
         /// The time of one turn of the disk.
         /// </summary>
-        /// <param name="rpm">Turns in a minute.</param>
-        /// <returns>The time, 0 when the disk does not turn.</returns>
+        /// <param name="rpm">
+        /// Turns in a minute.
+        /// </param>
+        /// <returns>
+        /// The time, 0 when the disk does not turn.
+        /// </returns>
         public static long RevolutionNs(int rpm) => rpm > 0 ? 60 * Second / rpm : 0;
 
         /// <summary>
         /// The time from one index pulse to the next: a turn of the disk.
         /// </summary>
-        /// <param name="rpm">Turns in a minute; 300 for a 5¼-inch drive (1770, page 48).</param>
-        /// <returns>The time, 0 when the disk does not turn.</returns>
+        /// <param name="rpm">
+        /// Turns in a minute; 300 for a 5¼-inch drive (1770, page 48).
+        /// </param>
+        /// <returns>
+        /// The time, 0 when the disk does not turn.
+        /// </returns>
         public static long IndexPeriodNs(int rpm = StandardTurnsPerMinute) => RevolutionNs(rpm);
 
         /// <summary>

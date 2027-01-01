@@ -27,14 +27,18 @@ namespace RetroCore.Chips.MOS.Tests
         private const int Rows = 8;
         private const int Background = 6;
 
-        /// <summary>A pattern that differs for each character, set and scan line, never all zeros or ones.</summary>
+        /// <summary>
+        /// A pattern that differs for each character, set and scan line, never all zeros or ones.
+        /// </summary>
         private static int Pattern(int code, int set, int line)
         {
             int value = ((code * 29) + (line * 53) + (set * 101) + 7) & 0xFF;
             return value == 0x00 || value == 0xFF ? 0x5A : value;
         }
 
-        /// <summary>Loads both character sets at the given address.</summary>
+        /// <summary>
+        /// Loads both character sets at the given address.
+        /// </summary>
         private static void LoadCharacters(Vdc8563Bench bench, int address, int bytesEach)
         {
             bench.OpenMemory(address);
@@ -252,7 +256,9 @@ namespace RetroCore.Chips.MOS.Tests
         /// a set is 4096 bytes, above that 32 bytes and 8192. The second set follows the first. Rows
         /// of the picture are R9 plus 1 lines apart.
         /// </summary>
-        /// <remarks>Mapping the Commodore 128, register 28 bits 5-7.</remarks>
+        /// <remarks>
+        /// Mapping the Commodore 128, register 28 bits 5-7.
+        /// </remarks>
         [Test]
         public void CharacterHeight_DecidesTheSizeOfACharacterAndASet([Range(1, 32)] int lines)
         {

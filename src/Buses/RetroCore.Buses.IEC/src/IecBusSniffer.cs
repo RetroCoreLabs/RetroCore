@@ -127,6 +127,7 @@ namespace RetroCore.Buses.IEC
         private int _bitCount;
         private byte _shift;
         private bool _eoi;          // the listener pulled DATA between ready-for-data and bit 0
+        private bool _eoiAnswered;  // and let it go again: the talker's byte is due
         private bool _commandMode;
 
         // Direction: a TALK command (then ATN release) turns the bus around so the addressed device
@@ -188,6 +189,14 @@ namespace RetroCore.Buses.IEC
             _listenerCalled = false;
             StartByte();
         }
+
+        /// <summary>
+        /// Gets a value indicating whether a device that was told to talk owes a byte: it said it was
+        /// ready to send, the listener answered as for a last byte (DATA low, then free again), and no
+        /// bit has come since. A talker with something to send starts its byte at once; one that has
+        /// nothing, a drive asked for a file it does not have, stays like this.
+        /// </summary>
+        public bool TalkerOwesAByte => _eoiAnswered && _talkAddressed && !_commandMode && _phase == Phase.WaitStart;
 
         /// <inheritdoc/>
         public void OnBusEdge(IECLine previous, IECLine current)
@@ -262,6 +271,7 @@ namespace RetroCore.Buses.IEC
             _bitCount = 0;
             _shift = 0;
             _frameClock = 0;
+            _eoiAnswered = false;
         }
 
         // The handshake, one line change at a time. "low" is a line that is pulled.
@@ -320,6 +330,7 @@ namespace RetroCore.Buses.IEC
                     else if (!data)
                     {
                         _eoi = false;
+                        _eoiAnswered = false;
                         _phase = Phase.WaitStart;
                     }
                     break;
@@ -331,11 +342,17 @@ namespace RetroCore.Buses.IEC
                     {
                         _bitCount = 0;
                         _shift = 0;
+                        _eoiAnswered = false;
                         _phase = Phase.BitWaitRelease;
                     }
                     else if (data)
                     {
                         _eoi = true;
+                    }
+                    else if (_eoi && dataWas)
+                    {
+                        // The listener's answer is over; the talker now has to begin its byte.
+                        _eoiAnswered = true;
                     }
                     break;
 

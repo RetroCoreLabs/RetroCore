@@ -96,7 +96,7 @@ namespace RetroCore.Machines.BBCMicro.Tests
         [Test]
         public void Construct_BPlus128_HasFourSidewaysRamBanks_At_0_1_12_13()
         {
-            // MAME bbcbp128: the extra 64 KB is RAM in sockets 0, 1, 12, 13.
+            // Acorn Application Note 030, page 3: the extra 64 KB is RAM with the ROM numbers C, D, 0 and 1.
             BbcModelBPlus128Machine m = new BbcModelBPlus128Machine();
             Assert.That(m.SidewaysRom.IsSlotRam(0), Is.True);
             Assert.That(m.SidewaysRom.IsSlotRam(1), Is.True);
@@ -131,7 +131,7 @@ namespace RetroCore.Machines.BBCMicro.Tests
             Assert.That(m.MasterMemory, Is.Not.Null, "Master must build its banked memory device");
             Assert.That(m.Rtc, Is.Not.Null, "Master must build its CMOS/RTC");
             Assert.That(m.BPlusMemory, Is.Null, "the Master uses MasterMemory, not the B+ banked memory");
-            // Master sideways RAM banks 4-7 (MAME bbcm).
+            // Master sideways RAM banks 4-7 (Advanced Reference Manual, page 30).
             Assert.That(m.SidewaysRom.IsSlotRam(4), Is.True);
             Assert.That(m.SidewaysRom.IsSlotRam(7), Is.True);
         }

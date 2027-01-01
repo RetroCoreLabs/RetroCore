@@ -133,8 +133,12 @@ namespace RetroCore.Chips.MOS.CIA.MOS6526
         /// <summary>
         /// Finds the description of a version.
         /// </summary>
-        /// <param name="device">The version.</param>
-        /// <returns>Its description.</returns>
+        /// <param name="device">
+        /// The version.
+        /// </param>
+        /// <returns>
+        /// Its description.
+        /// </returns>
         public static CiaModel Of(DeviceType device) => device switch
         {
             DeviceType.CIA6526R2 => s_6526A,

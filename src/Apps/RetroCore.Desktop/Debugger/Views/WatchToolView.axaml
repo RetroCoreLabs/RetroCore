@@ -5,11 +5,28 @@
              x:Class="RetroCore.Desktop.Debugger.Views.WatchToolView"
              x:DataType="vm:WatchToolViewModel">
 
+    <UserControl.Styles>
+        <!-- From a style and not on the line itself: a colour written there would win over the one below. -->
+        <Style Selector="TextBlock.value">
+            <Setter Property="Foreground" Value="{DynamicResource PrimaryTextBrush}" />
+        </Style>
+        <!-- A value that changed since the previous stop. -->
+        <Style Selector="TextBlock.changed">
+            <Setter Property="Foreground" Value="{DynamicResource Debug.ChangedValueBrush}" />
+        </Style>
+    </UserControl.Styles>
+
     <DockPanel LastChildFill="True" Background="{DynamicResource WindowBackgroundBrush}">
-        <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto,Auto" Margin="6">
-            <TextBox Grid.Column="0" Text="{Binding Input}" PlaceholderText="register name or *0xADDR" FontFamily="Consolas,Menlo,monospace" />
-            <Button Grid.Column="1" Content="Add" Margin="6,0,0,0" Command="{Binding AddCommand}" />
-            <Button Grid.Column="2" Content="Reg watch…" Margin="6,0,0,0" Click="OnRegisterWatchClick" />
+        <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto,Auto" Margin="8,4">
+            <TextBox Grid.Column="0" Text="{Binding Input}" PlaceholderText="A or *0x400" FontFamily="Consolas,Menlo,monospace" MinWidth="60"
+                     ToolTip.Tip="A register, a byte of memory as *0x400, or a sum such as A + 1">
+                <TextBox.KeyBindings>
+                    <KeyBinding Gesture="Enter" Command="{Binding AddCommand}" />
+                </TextBox.KeyBindings>
+            </TextBox>
+            <Button Grid.Column="1" Content="Add" Margin="4,0,0,0" Command="{Binding AddCommand}" />
+            <Button Grid.Column="2" Content="Stop on…" Margin="4,0,0,0" Click="OnRegisterWatchClick"
+                    ToolTip.Tip="Stop the machine when a register changes or gets a value" />
         </Grid>
         <ScrollViewer>
             <ItemsControl ItemsSource="{Binding Dap.Watches}" x:Name="WatchList" Margin="6,2">
@@ -17,10 +34,15 @@
                     <DataTemplate x:DataType="m:WatchItem">
                         <Grid ColumnDefinitions="*,Auto,Auto" Margin="0,2">
                             <TextBlock Grid.Column="0" Text="{Binding Expression}" FontFamily="Consolas,Menlo,monospace" Foreground="{DynamicResource PrimaryTextBrush}" VerticalAlignment="Center" />
-                            <TextBlock Grid.Column="1" Text="{Binding Value}" FontFamily="Consolas,Menlo,monospace" Foreground="{DynamicResource Debug.ChangedValueBrush}" Margin="8,0" VerticalAlignment="Center" />
-                            <Button Grid.Column="2" Content="✕" Padding="6,0"
+                            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4" Margin="8,0" VerticalAlignment="Center">
+                                <TextBlock Classes="value" Classes.changed="{Binding Changed}" Text="{Binding Value}" FontFamily="Consolas,Menlo,monospace" />
+                                <TextBlock Classes.changed="{Binding Changed}" Text="*" IsVisible="{Binding Changed}" ToolTip.Tip="Changed since the previous stop" />
+                            </StackPanel>
+                            <Button Grid.Column="2" Padding="4,2" AutomationProperties.Name="Remove" ToolTip.Tip="Remove"
                                     Command="{Binding $parent[ItemsControl].((vm:WatchToolViewModel)DataContext).RemoveCommand}"
-                                    CommandParameter="{Binding}" />
+                                    CommandParameter="{Binding}">
+                                <Path Data="M4.5,4.5 L11.5,11.5 M11.5,4.5 L4.5,11.5" Width="16" Height="16" StrokeThickness="1.5" Stroke="{DynamicResource PrimaryTextBrush}" />
+                            </Button>
                         </Grid>
                     </DataTemplate>
                 </ItemsControl.ItemTemplate>

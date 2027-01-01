@@ -21,7 +21,9 @@ namespace RetroCore.Machines.ND100.Tests
     /// </summary>
     internal sealed class ND100InstructionRig
     {
-        /// <summary>Address of the instruction. It is never one of the operands.</summary>
+        /// <summary>
+        /// Address of the instruction. It is never one of the operands.
+        /// </summary>
         public const ushort Code = 0x0400; // 2000 octal, page 1
 
         // Write, read and fetch permitted, ring 3
@@ -30,13 +32,19 @@ namespace RetroCore.Machines.ND100.Tests
 
         private readonly ND100Memory _memory;
 
-        /// <summary>The processor.</summary>
+        /// <summary>
+        /// The processor.
+        /// </summary>
         public CpuND100 Cpu { get; }
 
-        /// <summary>All registers.</summary>
+        /// <summary>
+        /// All registers.
+        /// </summary>
         public Registers Registers { get; }
 
-        /// <summary>The accesses of the last instruction: "r" or "w" and the physical address in octal.</summary>
+        /// <summary>
+        /// The accesses of the last instruction: "r" or "w" and the physical address in octal.
+        /// </summary>
         public List<string> Accesses { get; } = new List<string>();
 
         public ND100InstructionRig(CpuND100.CpuType type)
@@ -51,10 +59,14 @@ namespace RetroCore.Machines.ND100.Tests
             };
         }
 
-        /// <summary>The registers of the running level.</summary>
+        /// <summary>
+        /// The registers of the running level.
+        /// </summary>
         public GeneralRegisters R => Registers.currentRegisters;
 
-        /// <summary>Reads a word of physical memory.</summary>
+        /// <summary>
+        /// Reads a word of physical memory.
+        /// </summary>
         public ushort this[int address]
         {
             get => _memory.Bus.ReadMemory16((uint)address << 1);
@@ -77,7 +89,9 @@ namespace RetroCore.Machines.ND100.Tests
             Registers.PCR[Registers.PIL] = 3 | (1 << 7); // Ring 3, page table 0, alternative page table 1
         }
 
-        /// <summary>Puts a page in memory or takes it away.</summary>
+        /// <summary>
+        /// Puts a page in memory or takes it away.
+        /// </summary>
         public void SetPage(int table, int page, bool present)
         {
             uint entry = (uint)(0xFE00 + (((table * 64) + page) * 2));
@@ -99,7 +113,9 @@ namespace RetroCore.Machines.ND100.Tests
         /// <summary>
         /// Runs one instruction at <see cref="Code"/>.
         /// </summary>
-        /// <returns>True when it ran to its end, false when it stopped at a page fault.</returns>
+        /// <returns>
+        /// True when it ran to its end, false when it stopped at a page fault.
+        /// </returns>
         public bool Run(ushort opcode)
         {
             Registers.fetchedInstructionRef = Cpu.CreateInstruction(Code, opcode, false);
@@ -116,7 +132,9 @@ namespace RetroCore.Machines.ND100.Tests
             }
         }
 
-        /// <summary>The accesses of the last instruction in one line.</summary>
+        /// <summary>
+        /// The accesses of the last instruction in one line.
+        /// </summary>
         public string AccessList => string.Join(" ", Accesses);
     }
 }

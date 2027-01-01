@@ -66,41 +66,52 @@ namespace RetroCore.CPU.ND500.Tests.Instructions
         }
 
         /// <summary>
-        /// Word GETBF of an 8-bit field with its leftmost bit set: S in the ND-500 (manual 10.31), while the ND-5000 leaves the old status (microcode B30, 003364 to 003436).
+        /// Word GETBF of an 8-bit field with its leftmost bit set gives S in both machines (manual 10.31; ND-500 001550B to 001552B, ND-5000 003430B to 003436B).
         /// </summary>
         /// <param name="generation">
         /// The machine.
         /// </param>
-        /// <param name="sign">
-        /// The sign bit afterwards.
-        /// </param>
-        [TestCase(Nd500Generation.ND500, true)]
-        [TestCase(Nd500Generation.ND5000, false)]
-        public void GetBitField_SignFollowsTheMachine(Nd500Generation generation, bool sign)
+        [TestCase(Nd500Generation.ND500)]
+        [TestCase(Nd500Generation.ND5000)]
+        public void GetBitField_SignIsTheLeftmostBitOfTheField(Nd500Generation generation)
         {
             CpuND500 cpu = Run(new byte[] { 0xFD, 0xE8, 0xD1, 0x0B, 0x08 }, 0xFFFFFFFF, 0x7F800, generation);
 
             Assert.That(cpu.regs.I1, Is.EqualTo(0xFFu), "the field");
-            Assert.That(cpu.regs.ST.S, Is.EqualTo(sign), "sign");
+            Assert.That(cpu.regs.ST.S, Is.True, "sign");
         }
 
         /// <summary>
-        /// Word PUTBF of an 8-bit field with its leftmost bit set, put at bit 11: S in the ND-500 (manual 10.32), not in the ND-5000, which takes bit 31 of the word (microcode B30, 003503).
+        /// Word GETBF of all 32 bits is legal in both machines (manual chapter 7; the limit of the ND-5000 is the 32 of 003365B).
         /// </summary>
         /// <param name="generation">
         /// The machine.
         /// </param>
-        /// <param name="sign">
-        /// The sign bit afterwards.
+        [TestCase(Nd500Generation.ND500)]
+        [TestCase(Nd500Generation.ND5000)]
+        public void GetBitField_TakesAWholeWord(Nd500Generation generation)
+        {
+            CpuND500 cpu = Run(new byte[] { 0xFD, 0xE8, 0xD1, 0x00, 0xCD, 0x20 }, 0, 0x87654321, generation);
+
+            Assert.That(cpu.regs.I1, Is.EqualTo(0x87654321u), "the field");
+            Assert.That(cpu.regs.ST.S, Is.True, "sign");
+            Assert.That(cpu.regs.ST.IOV, Is.False, "no illegal operand value");
+        }
+
+        /// <summary>
+        /// Word PUTBF of an 8-bit field with its leftmost bit set, put at bit 11, gives S in both machines (manual 10.32; ND-500 001550B to 001552B, ND-5000 003545B to 003547B).
+        /// </summary>
+        /// <param name="generation">
+        /// The machine.
         /// </param>
-        [TestCase(Nd500Generation.ND500, true)]
-        [TestCase(Nd500Generation.ND5000, false)]
-        public void PutBitField_SignFollowsTheMachine(Nd500Generation generation, bool sign)
+        [TestCase(Nd500Generation.ND500)]
+        [TestCase(Nd500Generation.ND5000)]
+        public void PutBitField_SignIsTheLeftmostBitOfTheField(Nd500Generation generation)
         {
             CpuND500 cpu = Run(new byte[] { 0xFD, 0xF4, 0xD1, 0x0B, 0x08 }, 0x80, 0, generation);
 
             Assert.That(cpu.regs.I2, Is.EqualTo(0x40000u), "the word with the field in it");
-            Assert.That(cpu.regs.ST.S, Is.EqualTo(sign), "sign");
+            Assert.That(cpu.regs.ST.S, Is.True, "sign");
         }
 
         /// <summary>
@@ -162,6 +173,111 @@ namespace RetroCore.CPU.ND500.Tests.Instructions
             CpuND500 cpu = Run(new byte[] { 0xFD, 0x61, 0xD1, 0xD0 }, 0, 0, generation, upper, lower);
 
             Assert.That(cpu.regs.A1, Is.EqualTo(result));
+        }
+
+        /// <summary>
+        /// W LOOP I1 with the step 0. The ND-500 takes Z and S from the index (002332B), in the ND-5000 both are off (003703B).
+        /// </summary>
+        /// <param name="generation">
+        /// The machine.
+        /// </param>
+        /// <param name="index">
+        /// The index, which stays.
+        /// </param>
+        /// <param name="zero">
+        /// The zero bit afterwards.
+        /// </param>
+        /// <param name="sign">
+        /// The sign bit afterwards.
+        /// </param>
+        [TestCase(Nd500Generation.ND500, 0u, true, false)]
+        [TestCase(Nd500Generation.ND500, 0x80000000u, false, true)]
+        [TestCase(Nd500Generation.ND5000, 0u, false, false)]
+        [TestCase(Nd500Generation.ND5000, 0x80000000u, false, false)]
+        public void LoopWithStepZero_StatusFollowsTheMachine(Nd500Generation generation, uint index, bool zero, bool sign)
+        {
+            CpuND500 cpu = Run(new byte[] { 0xFD, 0x2F, 0xD0, 0x00, 0x05, 0xF0 }, index, 0, generation);
+
+            Assert.That(cpu.regs.I1, Is.EqualTo(index), "the index");
+            Assert.That(cpu.regs.ST.IOV, Is.True, "illegal operand value");
+            Assert.That(cpu.regs.ST.Z, Is.EqualTo(zero), "zero");
+            Assert.That(cpu.regs.ST.S, Is.EqualTo(sign), "sign");
+        }
+
+        /// <summary>
+        /// W1 PWCONV of -2147483648. The ND-500 tests the positive sum for overflow before it turns the sign (007253B, 007255B): the word is
+        /// right, with O and K. On the ND-5000 the number fits.
+        /// </summary>
+        /// <param name="generation">
+        /// The machine.
+        /// </param>
+        /// <param name="overflow">
+        /// O and K afterwards.
+        /// </param>
+        [TestCase(Nd500Generation.ND500, true)]
+        [TestCase(Nd500Generation.ND5000, false)]
+        public void PackedToWord_SmallestNumber_FollowsTheMachine(Nd500Generation generation, bool overflow)
+        {
+            RetroCore.SystemBus.SystemBus memory = TestMemory.Create(1024 * 1024);
+            CpuND500 cpu = new CpuND500(new Registers(), memory);
+            cpu.Generation = generation;
+            // W1 PWCONV B.100. The descriptor at B+100 says 11 digits, no scale, at 0x2190; the packed number there is 02147483648 with the sign D.
+            byte[] code = { 0xFE, 0xBC, 0x59 };
+            for (int i = 0; i < code.Length; i++)
+            {
+                memory.WriteMemory(0x1000 + (uint)i, code[i]);
+            }
+            byte[] descriptor = { 0x00, 0x00, 0x00, 0x0B, 0x00, 0x00, 0x21, 0x90 };
+            for (int i = 0; i < descriptor.Length; i++)
+            {
+                memory.WriteMemory(0x2064 + (uint)i, descriptor[i]);
+            }
+            byte[] number = { 0x02, 0x14, 0x74, 0x83, 0x64, 0x8D };
+            for (int i = 0; i < number.Length; i++)
+            {
+                memory.WriteMemory(0x2190 + (uint)i, number[i]);
+            }
+            cpu.regs.B = 0x2000;
+            cpu.regs.PC = 0x1000;
+            cpu.ExecuteOne();
+
+            Assert.That(cpu.regs.I1, Is.EqualTo(0x80000000u), "the word");
+            Assert.That(cpu.regs.ST.S, Is.True, "sign");
+            Assert.That(cpu.regs.ST.O, Is.EqualTo(overflow), "overflow");
+            Assert.That(cpu.regs.ST.K, Is.EqualTo(overflow), "K");
+        }
+
+        /// <summary>
+        /// A number exactly halfway made whole: F1 INTR and F WCONR. The ND-500 adds one at the bit below the last and cuts off, so it goes
+        /// away from zero; the ND-5000 goes to the even neighbour.
+        /// </summary>
+        /// <param name="generation">
+        /// The machine.
+        /// </param>
+        /// <param name="number">
+        /// The float: 0.5, 2.5, -2.5, 1.5.
+        /// </param>
+        /// <param name="whole">
+        /// The whole number afterwards.
+        /// </param>
+        [TestCase(Nd500Generation.ND500, 0x40000000u, 1)]
+        [TestCase(Nd500Generation.ND500, 0x40900000u, 3)]
+        [TestCase(Nd500Generation.ND500, 0xC0900000u, -3)]
+        [TestCase(Nd500Generation.ND500, 0x40600000u, 2)]
+        [TestCase(Nd500Generation.ND5000, 0x40000000u, 0)]
+        [TestCase(Nd500Generation.ND5000, 0x40900000u, 2)]
+        [TestCase(Nd500Generation.ND5000, 0xC0900000u, -2)]
+        [TestCase(Nd500Generation.ND5000, 0x40600000u, 2)]
+        public void HalfwayMadeWhole_FollowsTheMachine(Nd500Generation generation, uint number, int whole)
+        {
+            // F WCONR F2 to W1
+            CpuND500 cpu = Run(new byte[] { 0xFE, 0x74, 0xD1, 0xD0 }, 0x55555555, 0, generation, number);
+            Assert.That((int)cpu.regs.I1, Is.EqualTo(whole), "WCONR");
+
+            // F1 INTR F2: the same number in float format
+            cpu = Run(new byte[] { 0xFE, 0x68, 0xD1 }, 0, 0, generation, number);
+            uint inFloat = (uint)ND500ExactFloat.FromExact(whole < 0, System.Math.Abs(whole), 0, false);
+            Assert.That(cpu.regs.A1, Is.EqualTo(inFloat), "INTR");
         }
 
         private static CpuND500 Run(byte[] code, uint first, uint second, Nd500Generation generation, uint floating = 0, uint extension = 0)

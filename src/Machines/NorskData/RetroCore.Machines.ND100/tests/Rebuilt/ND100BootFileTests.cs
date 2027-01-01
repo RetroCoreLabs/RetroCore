@@ -29,9 +29,10 @@ namespace RetroCore.Machines.ND100.Tests.Rebuilt
 
                 // The scanner may come back after the loader. It lets go in a moment; a loader that keeps the
                 // file does not, and then this fails after two seconds.
-                WaitUntilNobodyHolds(path);
-                // Nobody else may have it open for this to work.
-                using FileStream alone = new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+                // Nobody else may have it open for this to work. The open that is tried again is this
+                // one: a look first and a second open after it leaves a moment for the scanner to come
+                // back in between, and the look itself is an open and close the scanner may answer.
+                using FileStream alone = OpenAlone(path, FileAccess.ReadWrite);
                 Assert.That(alone.Length, Is.EqualTo(64));
             }
             finally
@@ -44,13 +45,21 @@ namespace RetroCore.Machines.ND100.Tests.Rebuilt
 
         private static void WaitUntilNobodyHolds(string path)
         {
+            using FileStream alone = OpenAlone(path, FileAccess.Read);
+        }
+
+        /// <summary>
+        /// Opens the file with nobody else allowed in. While another program holds it, the open is
+        /// tried again for up to two seconds; after that the error of the last try goes on unchanged.
+        /// </summary>
+        private static FileStream OpenAlone(string path, FileAccess access)
+        {
             System.Diagnostics.Stopwatch waited = System.Diagnostics.Stopwatch.StartNew();
             while (true)
             {
                 try
                 {
-                    using FileStream alone = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.None);
-                    return;
+                    return new FileStream(path, FileMode.Open, access, FileShare.None);
                 }
                 catch (IOException error) when (HeldFile.IsHeldByAnother(error) && waited.ElapsedMilliseconds < 2000)
                 {

@@ -21,7 +21,9 @@ namespace RetroCore.Chips.MOS.Tests
 
         private MOS8722 _mmu = null!;
 
-        /// <summary>A chip after reset: no common RAM, pages 0 and 1 in place, block 0.</summary>
+        /// <summary>
+        /// A chip after reset: no common RAM, pages 0 and 1 in place, block 0.
+        /// </summary>
         [SetUp]
         public void SetUp()
         {
@@ -33,8 +35,12 @@ namespace RetroCore.Chips.MOS.Tests
         /// PRG p.469 and MAPPING p.415-416: size and place of the common areas, the last common byte
         /// and the first byte past it on both sides.
         /// </summary>
-        /// <param name="sizeBits">Bits 1-0 of $D506.</param>
-        /// <param name="size">The size in bytes.</param>
+        /// <param name="sizeBits">
+        /// Bits 1-0 of $D506.
+        /// </param>
+        /// <param name="size">
+        /// The size in bytes.
+        /// </param>
         [TestCase(0, 0x0400)]
         [TestCase(1, 0x1000)]
         [TestCase(2, 0x2000)]
@@ -58,7 +64,9 @@ namespace RetroCore.Chips.MOS.Tests
             }
         }
 
-        /// <summary>PRG p.469: bit 7 of the configuration register does nothing with two blocks; four blocks use it.</summary>
+        /// <summary>
+        /// PRG p.469: bit 7 of the configuration register does nothing with two blocks; four blocks use it.
+        /// </summary>
         [Test]
         public void TheBlock_IsOneOfThoseFitted()
         {
@@ -84,7 +92,9 @@ namespace RetroCore.Chips.MOS.Tests
             Assert.That(_mmu.MapRamAddress(0x1400), Is.EqualTo(0x1400u));
         }
 
-        /// <summary>MAPPING p.422, its example: 21 in the pointer of page 1.</summary>
+        /// <summary>
+        /// MAPPING p.422, its example: 21 in the pointer of page 1.
+        /// </summary>
         [Test]
         public void Page1AndItsTarget_ChangePlaces()
         {
@@ -111,7 +121,9 @@ namespace RetroCore.Chips.MOS.Tests
             Assert.That(Page1(0x20), Is.EqualTo(Block1 + 0x0120));
         }
 
-        /// <summary>PRG p.470: bits 1-3 of the block pointer are ignored.</summary>
+        /// <summary>
+        /// PRG p.470: bits 1-3 of the block pointer are ignored.
+        /// </summary>
         [Test]
         public void TheBlockPointer_HasOneBitWithTwoBlocks()
         {
@@ -155,7 +167,9 @@ namespace RetroCore.Chips.MOS.Tests
             Assert.That(_mmu.MapRamAddress(0x3120), Is.EqualTo(0x3120u));
         }
 
-        /// <summary>MAPPING p.414: no access reaches the RAM of block 1 under a common area, a moved page neither.</summary>
+        /// <summary>
+        /// MAPPING p.414: no access reaches the RAM of block 1 under a common area, a moved page neither.
+        /// </summary>
         [Test]
         public void APageMovedIntoTheCommonTop_IsInBlock0()
         {
@@ -166,7 +180,9 @@ namespace RetroCore.Chips.MOS.Tests
             Assert.That(Page0(0x20), Is.EqualTo(Block1 + 0xFB20));
         }
 
-        /// <summary>PRG p.470: addresses 0 and 1 stay where they are; a name the chip does not know moves nothing.</summary>
+        /// <summary>
+        /// PRG p.470: addresses 0 and 1 stay where they are; a name the chip does not know moves nothing.
+        /// </summary>
         [Test]
         public void AddressesThatNeverMove()
         {

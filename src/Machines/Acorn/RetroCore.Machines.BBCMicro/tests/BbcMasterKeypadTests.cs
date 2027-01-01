@@ -13,8 +13,8 @@ using NUnit.Framework;
 namespace RetroCore.Machines.BBCMicro.Tests
 {
     /// <summary>
-    /// Tests for the Master 128 numeric keypad — the extra matrix columns 10-12 (MAME
-    /// bbc_keypad) that only the Master has, and that a host keypad key reaches the
+    /// Tests for the Master 128 numeric keypad — the extra matrix columns 10-12 (Advanced
+    /// Reference Manual, page 40) that only the Master has, and that a host keypad key reaches the
     /// matrix cell so the OS scans it.
     /// </summary>
     [TestFixture]

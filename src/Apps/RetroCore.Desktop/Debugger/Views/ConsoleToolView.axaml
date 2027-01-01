@@ -6,13 +6,20 @@
              x:DataType="vm:ConsoleToolViewModel">
 
     <DockPanel LastChildFill="True" Background="{DynamicResource WindowBackgroundBrush}">
-        <!-- REPL input line (eval wiring lands in P4/P9). -->
-        <Grid DockPanel.Dock="Bottom" ColumnDefinitions="Auto,*,Auto" Margin="6">
-            <TextBlock Grid.Column="0" Text="&gt;" Foreground="{DynamicResource SecondaryTextBrush}" VerticalAlignment="Center" Margin="0,0,6,0" FontFamily="Consolas,Menlo,monospace" />
-            <TextBox Grid.Column="1" PlaceholderText="evaluate (repl)…" FontFamily="Consolas,Menlo,monospace" />
-            <Button Grid.Column="2" Content="Eval" Margin="6,0,0,0" />
+        <!-- One line to work out: a register, a number, memory, a sum. -->
+        <Grid DockPanel.Dock="Bottom" ColumnDefinitions="Auto,*,Auto,Auto,Auto" Margin="8,4">
+            <TextBlock Grid.Column="0" Text="&gt;" Foreground="{DynamicResource SecondaryTextBrush}" VerticalAlignment="Center" Margin="0,0,8,0" FontFamily="Consolas,Menlo,monospace" />
+            <TextBox Grid.Column="1" Name="InputBox" Text="{Binding Input}" PlaceholderText="A + 1 or [0x400]" FontFamily="Consolas,Menlo,monospace" MinWidth="60"
+                     ToolTip.Tip="A register, a number, memory as [0x400], or a sum of them">
+                <TextBox.KeyBindings>
+                    <KeyBinding Gesture="Enter" Command="{Binding EvalCommand}" />
+                </TextBox.KeyBindings>
+            </TextBox>
+            <Button Grid.Column="2" Content="Eval" Margin="4,0,0,0" Command="{Binding EvalCommand}" />
+            <Button Grid.Column="3" Content="Copy" Margin="4,0,0,0" Click="OnCopy" ToolTip.Tip="Copy all lines" />
+            <Button Grid.Column="4" Content="Clear" Margin="4,0,0,0" Command="{Binding ClearCommand}" />
         </Grid>
-        <ScrollViewer>
+        <ScrollViewer Name="LogScroll">
             <ItemsControl ItemsSource="{Binding Dap.ConsoleLog}" Margin="6">
                 <!-- Only the rows in view get a container. Lists here can be long (67,876 stack
                      frames once hung the window), and a plain StackPanel builds every row. -->
@@ -23,7 +30,7 @@
                 </ItemsControl.ItemsPanel>
                 <ItemsControl.ItemTemplate>
                     <DataTemplate x:DataType="m:LogLineItem">
-                        <TextBlock Text="{Binding Text}" FontFamily="Consolas,Menlo,monospace" FontSize="12" Foreground="{DynamicResource PrimaryTextBrush}" />
+                        <TextBlock Text="{Binding Text}" TextWrapping="Wrap" FontFamily="Consolas,Menlo,monospace" FontSize="13" Foreground="{DynamicResource PrimaryTextBrush}" />
                     </DataTemplate>
                 </ItemsControl.ItemTemplate>
             </ItemsControl>

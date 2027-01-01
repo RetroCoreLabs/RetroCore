@@ -48,8 +48,12 @@ namespace RetroCore.Chips.MOS.CIA.MOS6526
         /// <summary>
         /// Sets the level of the TOD pin.
         /// </summary>
-        /// <param name="level">True = high.</param>
-        /// <param name="now">Number of the clock.</param>
+        /// <param name="level">
+        /// True = high.
+        /// </param>
+        /// <param name="now">
+        /// Number of the clock.
+        /// </param>
         public void SetPin(bool level, long now)
         {
             bool rises = level && !_pin;
@@ -83,8 +87,12 @@ namespace RetroCore.Chips.MOS.CIA.MOS6526
         /// Register B is not connected. No document says what a read of it gives; $FF is what an undriven bus with
         /// pull-up resistors gives.
         /// </summary>
-        /// <param name="register">Register, counted from register 8.</param>
-        /// <returns>The value.</returns>
+        /// <param name="register">
+        /// Register, counted from register 8.
+        /// </param>
+        /// <returns>
+        /// The value.
+        /// </returns>
         public override byte Peek(int register) => register == UnusedRegister ? (byte)0xFF : base.Peek(register);
 
         /// <inheritdoc/>

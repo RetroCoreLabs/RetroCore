@@ -66,7 +66,9 @@ namespace RetroCore.Chips.Mullard.Tests
 
         // ── Set-at and set-after ─────────────────────────────────────────────
 
-        /// <summary>A colour works after its own place, so a held block there still has the old colour.</summary>
+        /// <summary>
+        /// A colour works after its own place, so a held block there still has the old colour.
+        /// </summary>
         [Test]
         public void Colour_IsSetAfter()
         {
@@ -75,7 +77,9 @@ namespace RetroCore.Chips.Mullard.Tests
             Assert.That(Block(4), Is.EqualTo(Red), "the next one");
         }
 
-        /// <summary>Hold works at its own place, release after it.</summary>
+        /// <summary>
+        /// Hold works at its own place, release after it.
+        /// </summary>
         [Test]
         public void Hold_IsSetAt_Release_IsSetAfter()
         {
@@ -85,7 +89,9 @@ namespace RetroCore.Chips.Mullard.Tests
             Assert.That(Block(4), Is.EqualTo(Black), "after release");
         }
 
-        /// <summary>A new background takes the colour of the characters, at its own place; black background too.</summary>
+        /// <summary>
+        /// A new background takes the colour of the characters, at its own place; black background too.
+        /// </summary>
         [Test]
         public void Background_IsSetAt()
         {
@@ -96,7 +102,9 @@ namespace RetroCore.Chips.Mullard.Tests
             Assert.That(Block(3), Is.EqualTo(Black), "black background");
         }
 
-        /// <summary>Conceal ends with the next colour code, of letters or graphics, after its place.</summary>
+        /// <summary>
+        /// Conceal ends with the next colour code, of letters or graphics, after its place.
+        /// </summary>
         [TestCase(0x02)]
         [TestCase(0x12)]
         public void Conceal_EndsWithAColour(int colour)
@@ -106,7 +114,9 @@ namespace RetroCore.Chips.Mullard.Tests
             Assert.That(Count(3, 0, Green), Is.GreaterThan(0), "shown again");
         }
 
-        /// <summary>Flash works after its place, steady at its place.</summary>
+        /// <summary>
+        /// Flash works after its place, steady at its place.
+        /// </summary>
         [Test]
         public void Flash_IsSetAfter_Steady_IsSetAt()
         {
@@ -117,7 +127,9 @@ namespace RetroCore.Chips.Mullard.Tests
             Assert.That(Block(5), Is.EqualTo(White), "steady");
         }
 
-        /// <summary>The codes without a meaning, and box, shift out and escape, change nothing.</summary>
+        /// <summary>
+        /// The codes without a meaning, and box, shift out and escape, change nothing.
+        /// </summary>
         [TestCase(0x00)]
         [TestCase(0x0A)]
         [TestCase(0x0B)]
@@ -146,7 +158,9 @@ namespace RetroCore.Chips.Mullard.Tests
             Assert.That(Block(4), Is.EqualTo(White));
         }
 
-        /// <summary>It is a space at the start of a row, and after a change between letters and graphics.</summary>
+        /// <summary>
+        /// It is a space at the start of a row, and after a change between letters and graphics.
+        /// </summary>
         [Test]
         public void Held_IsLostBetweenLettersAndGraphics()
         {
@@ -157,7 +171,9 @@ namespace RetroCore.Chips.Mullard.Tests
             Assert.That(Block(5), Is.EqualTo(Black), "back in graphics");
         }
 
-        /// <summary>A change of height loses it; the height that is there already does not.</summary>
+        /// <summary>
+        /// A change of height loses it; the height that is there already does not.
+        /// </summary>
         [Test]
         public void Held_IsLostByAChangeOfHeight()
         {
@@ -169,7 +185,9 @@ namespace RetroCore.Chips.Mullard.Tests
             Assert.That(Block(8), Is.EqualTo(Black), "normal height works at its place");
         }
 
-        /// <summary>It keeps the form it had, joined or separated, when that changes afterwards.</summary>
+        /// <summary>
+        /// It keeps the form it had, joined or separated, when that changes afterwards.
+        /// </summary>
         [Test]
         public void Held_KeepsItsForm()
         {
@@ -206,7 +224,9 @@ namespace RetroCore.Chips.Mullard.Tests
 
         // ── Flash rate ───────────────────────────────────────────────────────
 
-        /// <summary>0.75 turns a second, three quarters of each on: at 50 pictures a second about 67 and 50.</summary>
+        /// <summary>
+        /// 0.75 turns a second, three quarters of each on: at 50 pictures a second about 67 and 50.
+        /// </summary>
         [Test]
         public void Flash_RateAndRatio()
         {

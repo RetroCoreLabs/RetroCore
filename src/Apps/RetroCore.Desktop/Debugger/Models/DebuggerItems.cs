@@ -1,5 +1,7 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 
+using RetroCore.Debugger.Dap.Protocol.Types;
+
 namespace RetroCore.Desktop.Debugger.Models
 {
     /// <summary>
@@ -94,9 +96,13 @@ namespace RetroCore.Desktop.Debugger.Models
         [ObservableProperty]
         private bool _isCurrent;
 
-        /// <summary>Whether an instruction breakpoint sits on this address (red <c>●</c>).</summary>
+        /// <summary>Whether an instruction breakpoint that is switched on sits on this address (red dot).</summary>
         [ObservableProperty]
         private bool _hasBreakpoint;
+
+        /// <summary>Whether the breakpoint on this address is switched off (a ring instead of the dot).</summary>
+        [ObservableProperty]
+        private bool _hasBreakpointOff;
 
         /// <summary>How sure the line is: <c>x</c> = the instruction ran, <c>?</c> = decoded from a guessed start (may be misaligned), empty = the current line or decoded from a known start.</summary>
         [ObservableProperty]
@@ -126,7 +132,85 @@ namespace RetroCore.Desktop.Debugger.Models
 
         /// <summary>Optional condition expression.</summary>
         [ObservableProperty]
+        [NotifyPropertyChangedFor(nameof(Details))]
+        [NotifyPropertyChangedFor(nameof(HasDetails))]
         private string _condition = string.Empty;
+
+        /// <summary>At which count it stops: a number, or a comparison such as <c>&gt;= 5</c>. Empty: every time.</summary>
+        [ObservableProperty]
+        [NotifyPropertyChangedFor(nameof(Details))]
+        [NotifyPropertyChangedFor(nameof(HasDetails))]
+        private string _hitCondition = string.Empty;
+
+        /// <summary>The text it writes instead of stopping. Empty: it stops.</summary>
+        [ObservableProperty]
+        [NotifyPropertyChangedFor(nameof(Details))]
+        [NotifyPropertyChangedFor(nameof(HasDetails))]
+        private string _logMessage = string.Empty;
+
+        /// <summary>For a watchpoint: on which access it stops, in words.</summary>
+        [ObservableProperty]
+        private string _access = string.Empty;
+
+        /// <summary>Whether it is switched on.</summary>
+        [ObservableProperty]
+        private bool _enabled = true;
+
+        /// <summary>Whether it can be switched off. One on a register can only be removed.</summary>
+        [ObservableProperty]
+        private bool _canSwitch = true;
+
+        /// <summary>How often it was reached, in words.</summary>
+        [ObservableProperty]
+        private string _hits = string.Empty;
+
+        /// <summary>The instruction address, for one of the processor whose code is shown.</summary>
+        public uint? Address { get; set; }
+
+        /// <summary>The path of the source file, for one that was set on a line.</summary>
+        public string? SourcePath { get; set; }
+
+        /// <summary>The line in <see cref="SourcePath"/>.</summary>
+        public int Line { get; set; }
+
+        /// <summary>The breakpoint as the debugger's list has it.</summary>
+        public Breakpoint? Listed { get; set; }
+
+        /// <summary>The condition, the count and the text it writes, in one line.</summary>
+        public string Details
+        {
+            get
+            {
+                string text = Condition.Length == 0 ? string.Empty : "when " + Condition;
+                if (HitCondition.Length != 0) text += (text.Length == 0 ? string.Empty : ", ") + "at count " + HitCondition;
+                if (LogMessage.Length != 0) text += (text.Length == 0 ? string.Empty : ", ") + "writes \"" + LogMessage + "\"";
+                return text;
+            }
+        }
+
+        /// <summary>Whether there is a condition, a count or a text to show.</summary>
+        public bool HasDetails => Details.Length != 0;
+
+        /// <summary>Takes over what a newer picture of the same breakpoint says, so that its row stays.</summary>
+        /// <param name="newer">The newer picture.</param>
+        public void Take(BreakpointItem newer)
+        {
+            Location = newer.Location;
+            BoundTo = newer.BoundTo;
+            Condition = newer.Condition;
+            HitCondition = newer.HitCondition;
+            LogMessage = newer.LogMessage;
+            Access = newer.Access;
+            Enabled = newer.Enabled;
+            CanSwitch = newer.CanSwitch;
+            Hits = newer.Hits;
+            Status = newer.Status;
+            Verified = newer.Verified;
+            Address = newer.Address;
+            SourcePath = newer.SourcePath;
+            Line = newer.Line;
+            Listed = newer.Listed;
+        }
 
         /// <summary>Verified status text (<c>OK</c> / <c>Pend</c>).</summary>
         [ObservableProperty]
@@ -189,7 +273,24 @@ namespace RetroCore.Desktop.Debugger.Models
         /// <summary>The last evaluated value (or <c>(not evaluated)</c>).</summary>
         [ObservableProperty]
         private string _value = "(not evaluated)";
+
+        /// <summary>Whether the value changed since the previous stop.</summary>
+        [ObservableProperty]
+        private bool _changed;
     }
+
+    /// <summary>One line of the Symbols panel: a name and its address.</summary>
+    /// <param name="Name">The name.</param>
+    /// <param name="Address">The address.</param>
+    /// <param name="Type">What it is: function, variable, constant or label.</param>
+    /// <param name="Source">The source file and line, when they are known.</param>
+    public sealed record SymbolItem(string Name, string Address, string Type, string Source);
+
+    /// <summary>One line of the Modules panel: a program or ROM that is loaded.</summary>
+    /// <param name="Name">The name.</param>
+    /// <param name="Range">Where it is in memory.</param>
+    /// <param name="Details">The file and whether its symbols are known.</param>
+    public sealed record ModuleItem(string Name, string Range, string Details);
 
     /// <summary>
     /// One thread row (Threads panel, spec §2.6).

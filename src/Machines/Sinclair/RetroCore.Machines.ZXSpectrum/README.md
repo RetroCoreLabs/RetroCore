@@ -48,9 +48,11 @@ In code: `new ZXSpectrum128Machine()` or `new ZXSpectrumMachine("128k")`.
 
 ## Known limitations
 
-- **Contended memory timing is not modelled** (matches the legacy emulator).
-  Cycle-exact border/raster demos will render incorrectly; the boot banner,
-  BASIC, and ordinary games are unaffected.
+- **The processor does not wait for the picture memory.** Border stripes,
+  multicolour and screen switches are shown as the beam draws, but a change
+  made by an instruction shows at its start, 16 to 24 pixels too far left for
+  an `OUT` to the border, and programs that count on the waits in contended
+  memory come out wrong. Reading the floating bus gives `$FF`.
 
 ## ROM
 

@@ -43,6 +43,9 @@ namespace RetroCore.Buses.IEC
         /// <summary>The RESET line was pulled.</summary>
         public const uint Reset = 19;
 
+        /// <summary>A device that was told to talk sent no byte in the time a listener waits for one.</summary>
+        public const uint NothingSent = 20;
+
         /// <summary>In a line record's Value: the device pulls the line; not set, it lets go.</summary>
         public const uint PullsFlag = 1 << 8;
 

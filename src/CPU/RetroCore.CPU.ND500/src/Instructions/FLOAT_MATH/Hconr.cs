@@ -62,9 +62,9 @@ namespace RetroCore.CPU.ND500
                 case DataType.D:
                 {
                     // 15.3 "The result is rounded": the 7.2.7 rule at the integer position, a half
-                    // goes to the even neighbour (owner decision 2026-11-24, ND500ExactFloat.RoundToInteger, which ToInteger uses).
+                    // goes to the even neighbour in the ND-5000 and away from zero in the ND-500 (ND500ExactFloat.RoundToInteger, which ToInteger uses).
                     bool isDouble = fi.DataType == DataType.D;
-                    halfwordResult = (ushort)ND500ExactFloat.ToInteger(sourceValue, isDouble, rounded: true, 16, out bool fits);
+                    halfwordResult = (ushort)ND500ExactFloat.ToInteger(sourceValue, isDouble, rounded: true, halfAwayFromZero: cpu.Generation == Servicer.Nd500Generation.ND500, 16, out bool fits);
                     overflow = !fits;
                     break;
                 }

@@ -13,7 +13,9 @@ namespace RetroCore.Chips.MOS.Tests
     /// </summary>
     internal sealed class Vic2Documented
     {
-        /// <summary>First line that can be a bad line ([B] 3.5).</summary>
+        /// <summary>
+        /// First line that can be a bad line ([B] 3.5).
+        /// </summary>
         internal const int FirstBadLine = 0x30;
 
         // The clock in which each sprite's pointer is read ([B] 3.6.3, diagrams of the 6569 and the 6567R8).
@@ -27,50 +29,84 @@ namespace RetroCore.Chips.MOS.Tests
         private readonly int _clocks;
         private readonly bool _longLine;
 
-        /// <summary>Makes the tables for one length of line.</summary>
-        /// <param name="longLine">True for 65 clocks, false for 63.</param>
+        /// <summary>
+        /// Makes the tables for one length of line.
+        /// </summary>
+        /// <param name="longLine">
+        /// True for 65 clocks, false for 63.
+        /// </param>
         internal Vic2Documented(bool longLine)
         {
             _longLine = longLine;
             _clocks = longLine ? 65 : 63;
         }
 
-        /// <summary>The three low bits of $D011.</summary>
+        /// <summary>
+        /// The three low bits of $D011.
+        /// </summary>
         internal int ScrollY { get; set; } = 3;
 
-        /// <summary>Extended colour mode.</summary>
+        /// <summary>
+        /// Extended colour mode.
+        /// </summary>
         internal bool Ecm { get; set; }
 
-        /// <summary>Bitmap mode.</summary>
+        /// <summary>
+        /// Bitmap mode.
+        /// </summary>
         internal bool Bmm { get; set; }
 
-        /// <summary>Whether the picture is on, bit 4 of $D011.</summary>
+        /// <summary>
+        /// Whether the picture is on, bit 4 of $D011.
+        /// </summary>
         internal bool Den { get; set; } = true;
 
-        /// <summary>$D018.</summary>
+        /// <summary>
+        /// $D018.
+        /// </summary>
         internal int Pointers { get; set; } = 0x18;
 
-        /// <summary>The sprites with their DMA on.</summary>
+        /// <summary>
+        /// The sprites with their DMA on.
+        /// </summary>
         internal int Sprites { get; set; }
 
-        /// <summary>The line in which that DMA went on, the Y of the sprites.</summary>
+        /// <summary>
+        /// The line in which that DMA went on, the Y of the sprites.
+        /// </summary>
         internal int SpriteTop { get; set; }
 
-        /// <summary>Address of the video matrix ([B] 3.7.3: VM13-VM10).</summary>
+        /// <summary>
+        /// Address of the video matrix ([B] 3.7.3: VM13-VM10).
+        /// </summary>
         internal int Matrix => (Pointers & 0xF0) << 6;
 
-        /// <summary>The clock of a sprite's pointer read.</summary>
-        /// <param name="longLine">True for 65 clocks.</param>
-        /// <param name="sprite">The sprite.</param>
-        /// <returns>The clock.</returns>
+        /// <summary>
+        /// The clock of a sprite's pointer read.
+        /// </summary>
+        /// <param name="longLine">
+        /// True for 65 clocks.
+        /// </param>
+        /// <param name="sprite">
+        /// The sprite.
+        /// </param>
+        /// <returns>
+        /// The clock.
+        /// </returns>
         internal static int PointerClock(bool longLine, int sprite)
         {
             return longLine ? PointerClock65[sprite] : PointerClock63[sprite];
         }
 
-        /// <summary>Whether a line is a bad line in a frame without changes ([B] 3.5).</summary>
-        /// <param name="line">The line.</param>
-        /// <returns>True for a bad line.</returns>
+        /// <summary>
+        /// Whether a line is a bad line in a frame without changes ([B] 3.5).
+        /// </summary>
+        /// <param name="line">
+        /// The line.
+        /// </param>
+        /// <returns>
+        /// True for a bad line.
+        /// </returns>
         internal bool IsBad(int line)
         {
             return Den && line >= FirstBadLine && line <= 0xF7 && (line & 7) == ScrollY;
@@ -80,35 +116,61 @@ namespace RetroCore.Chips.MOS.Tests
         /// Whether the 40 graphics reads of a line are made in display state: 25 rows of 8 lines from the first
         /// bad line on ([B] 3.7.1, 3.7.2 rule 5).
         /// </summary>
-        /// <param name="line">The line.</param>
-        /// <returns>True for display state.</returns>
+        /// <param name="line">
+        /// The line.
+        /// </param>
+        /// <returns>
+        /// True for display state.
+        /// </returns>
         internal bool IsDisplay(int line)
         {
             int since = line - FirstBadLine - ScrollY;
             return Den && since >= 0 && since < 200;
         }
 
-        /// <summary>The position in the video matrix of the first column of a line in display state.</summary>
-        /// <param name="line">The line.</param>
-        /// <returns>VC at the start of the line.</returns>
+        /// <summary>
+        /// The position in the video matrix of the first column of a line in display state.
+        /// </summary>
+        /// <param name="line">
+        /// The line.
+        /// </param>
+        /// <returns>
+        /// VC at the start of the line.
+        /// </returns>
         internal int RowStart(int line)
         {
             return ((line - FirstBadLine - ScrollY) >> 3) * 40;
         }
 
-        /// <summary>The line inside the text row, RC.</summary>
-        /// <param name="line">The line.</param>
-        /// <returns>0 to 7.</returns>
+        /// <summary>
+        /// The line inside the text row, RC.
+        /// </summary>
+        /// <param name="line">
+        /// The line.
+        /// </param>
+        /// <returns>
+        /// 0 to 7.
+        /// </returns>
         internal int RowLine(int line)
         {
             return (line - FirstBadLine - ScrollY) & 7;
         }
 
-        /// <summary>The address of a graphics read in display state ([B] 3.7.3.1, 3.7.3.3, 3.7.3.5).</summary>
-        /// <param name="code">The character code of the column.</param>
-        /// <param name="vc">VC, 10 bits.</param>
-        /// <param name="rc">RC, 3 bits.</param>
-        /// <returns>The address.</returns>
+        /// <summary>
+        /// The address of a graphics read in display state ([B] 3.7.3.1, 3.7.3.3, 3.7.3.5).
+        /// </summary>
+        /// <param name="code">
+        /// The character code of the column.
+        /// </param>
+        /// <param name="vc">
+        /// VC, 10 bits.
+        /// </param>
+        /// <param name="rc">
+        /// RC, 3 bits.
+        /// </param>
+        /// <returns>
+        /// The address.
+        /// </returns>
         internal int GraphicsAddress(int code, int vc, int rc)
         {
             int address = Bmm
@@ -117,11 +179,21 @@ namespace RetroCore.Chips.MOS.Tests
             return Ecm ? address & 0x39FF : address;
         }
 
-        /// <summary>The address read in the first half of a clock ([B] 3.6.3, 3.7.3, 3.8.1, 3.13).</summary>
-        /// <param name="memory">The memory of the chip.</param>
-        /// <param name="line">The line.</param>
-        /// <param name="clock">The clock.</param>
-        /// <returns>The address.</returns>
+        /// <summary>
+        /// The address read in the first half of a clock ([B] 3.6.3, 3.7.3, 3.8.1, 3.13).
+        /// </summary>
+        /// <param name="memory">
+        /// The memory of the chip.
+        /// </param>
+        /// <param name="line">
+        /// The line.
+        /// </param>
+        /// <param name="clock">
+        /// The clock.
+        /// </param>
+        /// <returns>
+        /// The address.
+        /// </returns>
         internal int First(ushort[] memory, int line, int clock)
         {
             if (clock >= 11 && clock <= 15)
@@ -153,11 +225,21 @@ namespace RetroCore.Chips.MOS.Tests
             return 0x3FFF;
         }
 
-        /// <summary>The address read in the second half of a clock ([B] 3.6.3, 3.7.2 rule 3, 3.8.1 rule 5).</summary>
-        /// <param name="memory">The memory of the chip.</param>
-        /// <param name="line">The line.</param>
-        /// <param name="clock">The clock.</param>
-        /// <returns>The address, or <see cref="Vic2Bench.NoRead"/> when the processor has the bus.</returns>
+        /// <summary>
+        /// The address read in the second half of a clock ([B] 3.6.3, 3.7.2 rule 3, 3.8.1 rule 5).
+        /// </summary>
+        /// <param name="memory">
+        /// The memory of the chip.
+        /// </param>
+        /// <param name="line">
+        /// The line.
+        /// </param>
+        /// <param name="clock">
+        /// The clock.
+        /// </param>
+        /// <returns>
+        /// The address, or <see cref="Vic2Bench.NoRead"/> when the processor has the bus.
+        /// </returns>
         internal int Second(ushort[] memory, int line, int clock)
         {
             if (clock >= 15 && clock <= 54)
@@ -177,10 +259,18 @@ namespace RetroCore.Chips.MOS.Tests
             return Vic2Bench.NoRead;
         }
 
-        /// <summary>Whether BA is low in a clock ([B] 2.4.3, 3.6.3, 3.7.2 rule 3).</summary>
-        /// <param name="line">The line.</param>
-        /// <param name="clock">The clock.</param>
-        /// <returns>True for low.</returns>
+        /// <summary>
+        /// Whether BA is low in a clock ([B] 2.4.3, 3.6.3, 3.7.2 rule 3).
+        /// </summary>
+        /// <param name="line">
+        /// The line.
+        /// </param>
+        /// <param name="clock">
+        /// The clock.
+        /// </param>
+        /// <returns>
+        /// True for low.
+        /// </returns>
         internal bool BaLow(int line, int clock)
         {
             if (IsBad(line) && clock >= 12 && clock <= 54)
@@ -211,9 +301,15 @@ namespace RetroCore.Chips.MOS.Tests
             return false;
         }
 
-        /// <summary>BA in the clocks of a line as text, in the form of <see cref="Vic2Bench.BaOfLine"/>.</summary>
-        /// <param name="line">The line.</param>
-        /// <returns>One character for each clock.</returns>
+        /// <summary>
+        /// BA in the clocks of a line as text, in the form of <see cref="Vic2Bench.BaOfLine"/>.
+        /// </summary>
+        /// <param name="line">
+        /// The line.
+        /// </param>
+        /// <returns>
+        /// One character for each clock.
+        /// </returns>
         internal string BaOfLine(int line)
         {
             Span<char> text = stackalloc char[_clocks];
@@ -224,10 +320,18 @@ namespace RetroCore.Chips.MOS.Tests
             return new string(text);
         }
 
-        /// <summary>Compares the reads of one line that has been run with the tables.</summary>
-        /// <param name="bench">The chip after the line and the first clock of the next.</param>
-        /// <param name="line">The line.</param>
-        /// <returns>An empty text, or the first clock that differs.</returns>
+        /// <summary>
+        /// Compares the reads of one line that has been run with the tables.
+        /// </summary>
+        /// <param name="bench">
+        /// The chip after the line and the first clock of the next.
+        /// </param>
+        /// <param name="line">
+        /// The line.
+        /// </param>
+        /// <returns>
+        /// An empty text, or the first clock that differs.
+        /// </returns>
         internal string ReadsDiffer(Vic2Bench bench, int line)
         {
             for (int clock = 1; clock <= _clocks; clock++)
@@ -248,13 +352,27 @@ namespace RetroCore.Chips.MOS.Tests
         /// The colour of a dot of graphics, and whether it is foreground ([B] 3.7.3.1 to 3.7.3.8; for the
         /// foreground also 3.8.2).
         /// </summary>
-        /// <param name="mode">ECM, BMM, MCM as the bits 2, 1, 0.</param>
-        /// <param name="pointer">The 12 bits of the column's pointer.</param>
-        /// <param name="data">The byte of the graphics read.</param>
-        /// <param name="dot">The dot, 0 on the left.</param>
-        /// <param name="background">The four background colours.</param>
-        /// <param name="foreground">True if the dot counts for priority and collisions.</param>
-        /// <returns>The colour number.</returns>
+        /// <param name="mode">
+        /// ECM, BMM, MCM as the bits 2, 1, 0.
+        /// </param>
+        /// <param name="pointer">
+        /// The 12 bits of the column's pointer.
+        /// </param>
+        /// <param name="data">
+        /// The byte of the graphics read.
+        /// </param>
+        /// <param name="dot">
+        /// The dot, 0 on the left.
+        /// </param>
+        /// <param name="background">
+        /// The four background colours.
+        /// </param>
+        /// <param name="foreground">
+        /// True if the dot counts for priority and collisions.
+        /// </param>
+        /// <returns>
+        /// The colour number.
+        /// </returns>
         internal static int GraphicsDot(int mode, int pointer, int data, int dot, ReadOnlySpan<byte> background, out bool foreground)
         {
             bool multicolour = (mode & 1) != 0;

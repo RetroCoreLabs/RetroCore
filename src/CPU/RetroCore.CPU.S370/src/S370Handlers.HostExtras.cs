@@ -130,7 +130,7 @@ namespace RetroCore.CPU.S370
         /// <param name="cpu">The CPU.</param>
         /// <param name="i">The instruction.</param>
         /// <remarks>
-        /// Code 8, as the reference implementation does it:
+        /// Code 8, as Hercules does it (no IBM document describes it):
         ///  - R1 = real address of the EBCDIC command line; R3 bits 0-7 = flags, bits 8-31 = its length. Flag 40: response wanted, in the buffer at the real address in R1+1, length in R3+1.
         ///  - Specification exception when a reserved flag bit (1F) is one, the length is over 256, or a response is wanted and R1 and R3 are next to each other or either is 15.
         ///  - Length 0: the CPU enters the stopped state, CC 0, R3 unchanged.

@@ -1,0 +1,27 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="clr-namespace:RetroCore.Desktop.Debugger.ViewModels"
+             xmlns:m="clr-namespace:RetroCore.Desktop.Debugger.Models"
+             x:Class="RetroCore.Desktop.Debugger.Views.ModulesDocumentView"
+             x:DataType="vm:ModulesDocumentViewModel">
+
+    <DockPanel Background="{DynamicResource WindowBackgroundBrush}">
+        <Button DockPanel.Dock="Top" Content="Read" HorizontalAlignment="Left" Margin="8,4" Command="{Binding ReadCommand}" ToolTip.Tip="Ask the debugger which programs and ROMs are loaded" />
+        <TextBlock DockPanel.Dock="Top" Text="{Binding Dap.ModuleStatus}" Margin="8,0,8,4" TextWrapping="Wrap" Foreground="{DynamicResource SecondaryTextBrush}" />
+        <ScrollViewer>
+            <ItemsControl ItemsSource="{Binding Dap.Modules}">
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="m:ModuleItem">
+                        <StackPanel Margin="8,2">
+                            <TextBlock Text="{Binding Name}" Foreground="{DynamicResource PrimaryTextBrush}" />
+                            <TextBlock Text="{Binding Range}" FontFamily="Consolas,Menlo,monospace" Foreground="{DynamicResource Debug.SymbolBrush}"
+                                       IsVisible="{Binding Range, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                            <TextBlock Text="{Binding Details}" FontSize="11" TextWrapping="Wrap" Foreground="{DynamicResource SecondaryTextBrush}" />
+                        </StackPanel>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+        </ScrollViewer>
+    </DockPanel>
+
+</UserControl>

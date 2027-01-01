@@ -136,7 +136,9 @@ namespace RetroCore.Chips.MOS.CIA.MOS6526
         /// <summary>
         /// Tells whether CNT has risen since the last clock, and starts looking for the next edge.
         /// </summary>
-        /// <returns>True when it has.</returns>
+        /// <returns>
+        /// True when it has.
+        /// </returns>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public bool TakeCntEdge()
         {
@@ -148,9 +150,15 @@ namespace RetroCore.Chips.MOS.CIA.MOS6526
         /// <summary>
         /// One clock.
         /// </summary>
-        /// <param name="cntRose">CNT rose in the clock before.</param>
-        /// <param name="underflow">Timer A has run out in this clock.</param>
-        /// <returns>True when the interrupt flag comes.</returns>
+        /// <param name="cntRose">
+        /// CNT rose in the clock before.
+        /// </param>
+        /// <param name="underflow">
+        /// Timer A has run out in this clock.
+        /// </param>
+        /// <returns>
+        /// True when the interrupt flag comes.
+        /// </returns>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public bool Clock(bool cntRose, bool underflow)
         {
@@ -179,7 +187,9 @@ namespace RetroCore.Chips.MOS.CIA.MOS6526
         /// Writes register C. In output mode the byte is sent; while another is being sent it waits, and a further
         /// write replaces it. In input mode it is only stored.
         /// </summary>
-        /// <param name="value">The byte.</param>
+        /// <param name="value">
+        /// The byte.
+        /// </param>
         public void Write(byte value)
         {
             _data = value;
@@ -194,7 +204,9 @@ namespace RetroCore.Chips.MOS.CIA.MOS6526
         /// Sets the direction. A change clears the transfer; a byte that had begun gives its flag, because the flag
         /// comes when the bit counter becomes 0, for whatever reason (study, section 11b).
         /// </summary>
-        /// <param name="output">True = output.</param>
+        /// <param name="output">
+        /// True = output.
+        /// </param>
         public void SetDirection(bool output)
         {
             if (output == IsOutput)
@@ -219,13 +231,17 @@ namespace RetroCore.Chips.MOS.CIA.MOS6526
         /// <summary>
         /// Sets the level from outside on the SP pin. It is only looked at after a rising edge of CNT.
         /// </summary>
-        /// <param name="level">True = high.</param>
+        /// <param name="level">
+        /// True = high.
+        /// </param>
         public void SetSpInput(bool level) => _spOutside = level;
 
         /// <summary>
         /// Sets the level from outside on the CNT pin.
         /// </summary>
-        /// <param name="level">True = high.</param>
+        /// <param name="level">
+        /// True = high.
+        /// </param>
         public void SetCntInput(bool level)
         {
             if (level && !_cntOutside && _cntReleased)
@@ -240,7 +256,9 @@ namespace RetroCore.Chips.MOS.CIA.MOS6526
         /// Puts a whole byte in, as if its bits had come one by one. This is not a way into the real chip: it is for
         /// machines that hand bytes over whole. The flag comes in the next clock.
         /// </summary>
-        /// <param name="value">The byte.</param>
+        /// <param name="value">
+        /// The byte.
+        /// </param>
         public void ReceiveByte(byte value)
         {
             _data = value;
