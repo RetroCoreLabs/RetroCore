@@ -279,6 +279,27 @@ namespace RetroCore.CPU.MC68K
         /// </summary>
         public uint[] MmuTlbEntry;
 
+        // What the 68040 and 68060 tell about an access that failed. See AccessErrorFrames.
+        /// <summary>
+        /// The logical address of the last access that went through the MMU of a 68040 or 68060.
+        /// </summary>
+        public uint AccessLogical;
+
+        /// <summary>
+        /// The size in bytes of that access.
+        /// </summary>
+        public int AccessBytes;
+
+        /// <summary>
+        /// How many bytes of the same operand came before it, when an operand lies in two pages.
+        /// </summary>
+        public int AccessBytesBefore;
+
+        /// <summary>
+        /// Why the MMU refused it: a bit of <see cref="Mc68040Mmu"/>, or 0 when the error came from the bus.
+        /// </summary>
+        public uint FaultReason;
+
         // 68060 Processor Configuration Register (MOVEC 0x808)
         // Bits 31-16: Revision/ID (read-only in real hardware, 0 in emulation)
         // Bit 5: ESS - Enable Superscalar (0=enabled, 1=disabled)

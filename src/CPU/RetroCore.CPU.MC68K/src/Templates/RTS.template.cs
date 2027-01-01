@@ -49,6 +49,11 @@
                 // Read format nibble from stacked format/vector word
                 ushort formatWord = PopWord(ref cpu);
                 int format = (formatWord >> 12) & 0xF;
+                if (cpu.Is040Plus != 0 && !AccessErrorFrames.IsKnown(ref cpu, format))
+                {
+                    cpu.PendingTrap = TrapVector.FormatError;
+                    return;
+                }
                 cpu.InstructionDetail |= (uint)format;
 
                 switch (format)
@@ -68,6 +73,19 @@
                     case 2: // Format 2: 6-word trap frame
                         // Skip the 32-bit instruction address
                         PopLong(ref cpu);
+                        break;
+
+                    case 3: // Format 3: 6-word floating-point post-instruction frame (68040, 68060)
+                        PopLong(ref cpu);
+                        break;
+
+                    case 4: // Format 4: 8-word access error frame (68060)
+                        PopLong(ref cpu);
+                        PopLong(ref cpu);
+                        break;
+
+                    case 7: // Format 7: 30-word access error frame (68040), 26 after the format word
+                        for (int i = 0; i < 13; i++) PopLong(ref cpu);
                         break;
 
                     case 8: // Format 8: 29-word bus/address error frame (68010)

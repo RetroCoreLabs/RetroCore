@@ -24,7 +24,8 @@ package adds:
 |---|---|
 | CPU models | The **68060**: its new instructions, and traps for the integer and FPU instructions it dropped. |
 | Interrupts | Checked before every instruction. Musashi checks when it starts to run a batch of cycles and when the status register changes. |
-| Bus errors | The frame belongs to the CPU type and holds the fault address and access details: 14 bytes on the 68000, format $8 on the 68010, format $B from the 68020 up. Musashi writes the 68010 frame on every type, with these fields zero. RTE also takes formats $A and $B. |
+| Bus errors | The frame belongs to the CPU type and holds the fault address and access details: 14 bytes on the 68000, format $8 on the 68010, format $B on the 68020 and 68030, format $7 on the 68040 and format $4 with the fault status long word on the 68060. Musashi writes the 68010 frame on every type, with these fields zero. RTE also takes formats $A and $B, and on the 68040 and 68060 only the formats of that chip. |
+| 68040 and 68060 MMU | The three table levels with pages of 4 or 8 KB, the used, modified, write protect, supervisor and global bits, indirect descriptors, the four transparent translation registers, PFLUSH in its four forms, PTEST and the MMU status register (68040), PLPA (68060), and a translation cache. From Motorola's manuals. |
 | 68030 MMU | Four table levels, transparent translation (TT0, TT1), PLOAD, PFLUSH and PTEST, a translation cache, and a bus error for an invalid page. |
 | Other MMUs | A machine can plug in its own MMU. It gets the function code of each access. |
 | FPU | The logarithm, exponential, hyperbolic and remaining trigonometric functions, FDBcc, FTRAPcc, and traps for operand error, overflow, underflow and divide by zero. A 68881 or 68882 can be attached to a 68020 or 68030. |
@@ -38,10 +39,14 @@ Not complete:
 
 - The FPU calculates in 64-bit `double`, not in the 80 bits of the real chip. Musashi's basic FPU
   arithmetic is more exact.
-- The 68040 and 68060 MMU registers can be read and written, but their page tables are not used.
-- The 68030 MMU does not check write protection or table limits and does not set the used and
-  modified bits.
-- The 68040 and 68060 get the bus error frame of the 68020, not their own.
+- After an access error the 68040 here runs the whole instruction again, as the 68060 does. The real
+  68040 leaves a write that failed in the frame for the handler to finish. The frame here tells of no
+  write that waits, and its program counter is the instruction that failed.
+- The size of the access in the frame of a 68040 or 68060 is right only while the MMU is in use.
+- The caches of the 68040 and 68060 for instructions and data are not there; the cache mode bits of a
+  page are kept and not used. The bits of the 68060's TC that choose its default cache modes are kept too.
+- A translation that gave an access error is not kept, so the tables are read again each time. The real
+  68040 keeps it until PFLUSH.
 - Multiply and divide take a fixed number of clocks on the 68000. Musashi counts MULU and MULS by
   their operands.
 - Musashi's 68EC030, 68EC040, 68LC040 and SCC68070 are not separate models here.

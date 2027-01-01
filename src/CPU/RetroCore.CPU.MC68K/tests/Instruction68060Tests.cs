@@ -233,9 +233,10 @@ namespace RetroCore.CPU.MC68K.Tests
         public void MOVEC_WritePCR()
         {
             // MOVEC D0→PCR: opcode=0x4E7B, ext=(D0<<12)|0x808 = 0x0808
-            _cpu.State.D0 = 0x0000002A; // All writable bits set (ESS=1, DFP=1, EBB=1)
+            // M68060 User's Manual, figure 3-5: EDEBUG is bit 7, DFP bit 1, ESS bit 0; bits 31 to 16 tell that it is a 68060.
+            _cpu.State.D0 = 0x00000083;
             Execute(0x4E7B, MovecExt(0, 0x808));
-            Assert.That(_cpu.State.PCR, Is.EqualTo(0x0000002Au));
+            Assert.That(_cpu.State.PCR, Is.EqualTo(0x04300083u));
         }
 
         [Test]
@@ -252,8 +253,8 @@ namespace RetroCore.CPU.MC68K.Tests
         {
             _cpu.State.D0 = 0xFFFFFFFF; // Try to set all bits
             Execute(0x4E7B, MovecExt(0, 0x808));
-            // Only bits 5, 3, 1 (0x2A) should be writable
-            Assert.That(_cpu.State.PCR, Is.EqualTo(0x0000002Au));
+            // Only EDEBUG, DFP and ESS can be written; the identification and the revision are ignored.
+            Assert.That(_cpu.State.PCR, Is.EqualTo(0x04300083u));
         }
 
         [Test]

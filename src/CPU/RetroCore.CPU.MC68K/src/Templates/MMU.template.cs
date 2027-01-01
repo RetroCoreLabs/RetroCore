@@ -105,9 +105,14 @@
                 cpu.PendingTrap = TrapVector.PrivilegeViolation;
                 return;
             }
-            // Drop every cached translation — the OS issues PFLUSH after editing page
-            // descriptors in memory, so the software TLB must re-walk afterwards.
-            MmuTranslator.FlushTlb(ref cpu);
+            uint address = RegisterAccess.ReadA(ref cpu, opcode & 7);
+            switch ((opcode >> 3) & 3)
+            {
+                case 0: Mc68040Mmu.FlushPage(ref cpu, address, isGlobalToo: false); break;
+                case 1: Mc68040Mmu.FlushPage(ref cpu, address, isGlobalToo: true); break;
+                case 2: Mc68040Mmu.FlushNotGlobal(ref cpu); break;
+                default: MmuTranslator.FlushTlb(ref cpu); break;
+            }
         }
 
         /// <summary>
@@ -128,7 +133,7 @@
             bool isRead = (opcode & 0x20) != 0;
             uint addr = RegisterAccess.ReadA(ref cpu, reg);
 
-            MmuTranslator.TestAddress(ref cpu, addr, isRead);
+            Mc68040Mmu.Test(ref cpu, addr, isRead);
         }
 
         // ================================================================

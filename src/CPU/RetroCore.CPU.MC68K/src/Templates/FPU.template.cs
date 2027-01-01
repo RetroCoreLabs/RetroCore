@@ -229,7 +229,10 @@
                 frameSize = 0;
             }
 
-            uint header = ((uint)version << 24) | ((uint)frameSize << 16);
+            // A 68060 always writes three long words, with the format in bits 15 to 8 of the first: $00 for a null
+            // frame, $60 for an idle one (M68060 User's Manual, figures 6-10 and 6-11).
+            if (cpu.Is060 != 0) frameSize = FrameBytesAfterHeader060;
+            uint header = cpu.Is060 != 0 ? (uint)version << 8 : ((uint)version << 24) | ((uint)frameSize << 16);
             int stateWords = frameSize / 4;          // state longwords following the 4-byte header
             int totalFrame = 4 + frameSize;          // header + state = whole frame size in bytes
 
@@ -261,7 +264,7 @@
             const uint NothingPending = 0x5C0E_FFFF;
             for (int i = 1; i <= stateWords; i++)
             {
-                MemoryAccess.WriteLong(ref cpu, baseAddr + (uint)(i * 4), i == stateWords ? NothingPending : 0);
+                MemoryAccess.WriteLong(ref cpu, baseAddr + (uint)(i * 4), i == stateWords && cpu.Is060 == 0 ? NothingPending : 0);
             }
         }
 
@@ -291,7 +294,12 @@
 
             // Read frame header
             uint header = MemoryAccess.ReadLong(ref cpu, ea);
-            if ((header >> 24) == 0)
+            if (cpu.Is060 != 0)
+            {
+                Restore060(ref cpu, header);
+                if (eaMode == AddressingMode.PostIncrement) RegisterAccess.WriteA(ref cpu, eaReg, ea + 4 + FrameBytesAfterHeader060);
+            }
+            else if ((header >> 24) == 0)
             {
                 // Version 0 is a null frame of 4 bytes, whatever the size byte says: the state after a reset.
                 MC68881.ResetFpu(ref cpu);
@@ -314,6 +322,17 @@
         // ================================================================
         // FPU internal helpers
         // ================================================================
+
+        private const byte FrameBytesAfterHeader060 = 8;
+
+        // The format is in bits 15 to 8: null, idle or exception. Any other is a format error.
+        private static void Restore060(ref CpuState cpu, uint header)
+        {
+            uint format = (header >> 8) & 0xFF;
+            if (format == 0) MC68881.ResetFpu(ref cpu);
+            else if (format == 0x60 || format == 0xE0) cpu.Fpu.HasState = 1;
+            else cpu.PendingTrap = TrapVector.FormatError;
+        }
 
         private static double ReadFpuSource(ref CpuState cpu, ushort opcode, int srcFormat, int srcReg)
         {

@@ -227,6 +227,9 @@ namespace RetroCore.CPU.MC68K
             OverwriteByMaskMatch(table, mnemonics, 0xF1F8, 0x0188, Instructions.Op060UnimplInteger, "MOVEP*");
             OverwriteByMaskMatch(table, mnemonics, 0xF1F8, 0x01C8, Instructions.Op060UnimplInteger, "MOVEP*");
 
+            // PTEST: line F, vector 11 (M68060 User's Manual, section 8.2.4).
+            OverwriteByMaskMatch(table, mnemonics, 0xFFD8, 0xF548, Instructions.Op060NoPtest, "PTEST*");
+
             // CAS2.W: fixed opcode 0x0CFC
             table[0x0CFC] = Instructions.Op060UnimplInteger;
             mnemonics[0x0CFC] = "CAS2.W*";

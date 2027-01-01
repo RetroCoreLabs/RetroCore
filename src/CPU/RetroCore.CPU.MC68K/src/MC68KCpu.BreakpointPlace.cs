@@ -26,6 +26,14 @@ namespace RetroCore.CPU.MC68K
             new DebuggerProgramKind("root", "Physical address of the user program's translation table (CRP)", RootMask, uint.MaxValue),
         };
 
+        // A 68040 and a 68060 have a root pointer for the user and one for the supervisor; bits 8 to 0 are zero.
+        private const uint RootMask040 = 0xFFFFFE00u;
+
+        private static readonly DebuggerProgramKind[] s_rootKinds040 =
+        {
+            new DebuggerProgramKind("root", "Physical address of the user program's translation table (URP)", RootMask040, uint.MaxValue),
+        };
+
         private DebuggerProgramKind[]? _contextKinds;
 
         /// <inheritdoc/>
@@ -53,12 +61,13 @@ namespace RetroCore.CPU.MC68K
                         new DebuggerProgramKind("context", "Context number of the MMU", contexts.HighestProgramNumber, contexts.HighestProgramNumber),
                     };
                 }
-                return HasRootPointer ? s_rootKinds : Array.Empty<DebuggerProgramKind>();
+                if (!HasRootPointer) return Array.Empty<DebuggerProgramKind>();
+                return _state.Is040Plus != 0 ? s_rootKinds040 : s_rootKinds;
             }
         }
 
-        // The 68030's own MMU, on a machine that does not put another in its place.
-        private bool HasRootPointer => _level == CpuLevel.M68030 && LogicalAccessWatch.Without(_state.Translator) == null;
+        // The processor's own MMU (68030, 68040, 68060), on a machine that does not put another in its place.
+        private bool HasRootPointer => _level >= CpuLevel.M68030 && LogicalAccessWatch.Without(_state.Translator) == null;
 
         /// <inheritdoc/>
         public override bool TryGetDebuggerProgram(int kind, out ulong value)
@@ -70,6 +79,11 @@ namespace RetroCore.CPU.MC68K
                 bool numbered = contexts.TryGetProgramNumber(out uint number);
                 value = number;
                 return numbered;
+            }
+            if (_state.Is040Plus != 0)
+            {
+                value = _state.URP & RootMask040;
+                return HasRootPointer && Mc68040Mmu.UsesTables(ref _state);
             }
             value = _state.CRP & RootMask;
             return HasRootPointer && _state.MmuEnabled != 0;

@@ -31,6 +31,20 @@
             cpu.PendingTrap = TrapVector.FpuUnimplemented;
         }
 
+        /// <summary>
+        /// Handler for PTEST, which the 68060 does not have: the line F trap.
+        /// </summary>
+        /// <remarks>
+        /// M68060 User's Manual, section 8.2.4, names PTEST as its example of this exception (vector 11, frame of
+        /// format 0, the address of the instruction). Section 11.1.2.2.4 of the same manual says "illegal instruction".
+        /// Which of the two the chip does was not measured.
+        /// </remarks>
+        internal static void Op060NoPtest(ref CpuState cpu, ushort opcode)
+        {
+            cpu.PC = cpu.PPC;
+            cpu.PendingTrap = TrapVector.LineF;
+        }
+
         // ================================================================
         // 68060 New Instructions
         // ================================================================
@@ -105,7 +119,6 @@
         /// PLPAR — Physical Lookup for Physical Address (Read) (68060 only, privileged).
         /// Translates the logical address in (An) to a physical address via the MMU page tables.
         /// The physical address replaces the contents of An.
-        /// Without MMU emulation, this is an identity operation (address unchanged).
         /// Encoding: 0xF5C8 | reg (mask 0xFFF8, match 0xF5C8)
         /// </summary>
         [Opcode(Mask = 0xFFF8, Match = 0xF5C8, Mnemonic = "PLPAR", Cpu = CpuLevel.M68060, BaseCycles = 4)]
@@ -117,10 +130,8 @@
                 return;
             }
 
-            // int aReg = opcode & 7;
-            // Without full MMU: identity mapping (An unchanged)
-            // With MMU: would perform page table walk and replace An with physical address
-
+            uint address = RegisterAccess.ReadA(ref cpu, opcode & 7);
+            RegisterAccess.WriteA(ref cpu, opcode & 7, Mc68040Mmu.LoadPhysicalAddress(ref cpu, address, isRead: true));
             cpu.Cycles += 4;
         }
 
@@ -138,8 +149,7 @@
                 return;
             }
 
-            // int aReg = opcode & 7;
-            // Without full MMU: identity mapping (An unchanged)
-
+            uint address = RegisterAccess.ReadA(ref cpu, opcode & 7);
+            RegisterAccess.WriteA(ref cpu, opcode & 7, Mc68040Mmu.LoadPhysicalAddress(ref cpu, address, isRead: false));
             cpu.Cycles += 4;
         }

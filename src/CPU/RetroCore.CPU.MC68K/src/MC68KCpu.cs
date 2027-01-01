@@ -189,10 +189,10 @@ namespace RetroCore.CPU.MC68K
                 }
             }
 
-            // 68060: PCR defaults to 0 (superscalar enabled, FPU enabled, branch buffer off)
+            // The configuration register starts with one instruction at a time and the FPU on.
             if (level >= CpuLevel.M68060)
             {
-                _state.PCR = 0;
+                _state.PCR = Mc68040Mmu.Identity060;
             }
 
             // The routines of this CPU level
@@ -501,6 +501,7 @@ namespace RetroCore.CPU.MC68K
             // for the reset vector and took a bus error at address 0.
             _state.TC &= 0x7FFFFFFFu;
             _state.MmuEnabled = 0;
+            if (_state.Is040Plus != 0) Mc68040Mmu.Reset(ref _state);
             if (_state.Fpu.FpuEnabled != 0) MC68881.ResetFpu(ref _state);
 
             // A reset empties the instruction cache and switches it off (MC68020 User's Manual,

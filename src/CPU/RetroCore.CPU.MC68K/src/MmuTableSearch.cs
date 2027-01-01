@@ -65,8 +65,7 @@ namespace RetroCore.CPU.MC68K
     /// <remarks>
     /// <para>The rules are those of the MC68030 User's Manual, section 9.5, with the flow charts of figures 9-25 to
     /// 9-29: https://www.nxp.com/docs/en/reference-manual/MC68030UM.pdf</para>
-    /// <para>A 68040 has tables of another shape. It uses this search with the 68030's registers and without
-    /// protection and marks, as it did before.</para>
+    /// <para>A 68040 has tables of another shape: <see cref="Mc68040Mmu"/>.</para>
     /// </remarks>
     internal static class MmuTableSearch
     {
@@ -180,7 +179,6 @@ namespace RetroCore.CPU.MC68K
             uint pageMask = 0xFFFF_FFFFu << (int)((tc >> 20) & 0xF);
             bool supervisor = (functionCode & 4) != 0;
             bool useSupervisorRoot = supervisor && (tc & SupervisorRootEnable) != 0;
-            bool is030 = cpu.Is040Plus == 0;
 
             // The descriptor in hand: first the root pointer, which has the long format.
             uint status = useSupervisorRoot ? cpu.SRPLimit : cpu.CRPLimit;
@@ -188,7 +186,6 @@ namespace RetroCore.CPU.MC68K
             bool isLong = true;
             uint type = status & 3;
             result.PhysicalAddress = logical;
-            if (!is030 && (address == 0 || type <= TypePage)) return;
             if (type == TypeInvalid)
             {
                 result.Status = StatusInvalid;
@@ -208,7 +205,7 @@ namespace RetroCore.CPU.MC68K
                 return;
             }
 
-            bool byFunctionCode = (tc & FunctionCodeLookup) != 0 && is030;
+            bool byFunctionCode = (tc & FunctionCodeLookup) != 0;
             bool isIndirect = false;
             uint count = 0;
             while (true)
@@ -223,7 +220,7 @@ namespace RetroCore.CPU.MC68K
                 }
                 else if ((widths & 0xF000) != 0)
                 {
-                    if (is030 && isLong && IsOutsideLimit(status, logical, bit, widths))
+                    if (isLong && IsOutsideLimit(status, logical, bit, widths))
                     {
                         result.Status |= StatusLimit | StatusInvalid;
                         return;
@@ -254,11 +251,11 @@ namespace RetroCore.CPU.MC68K
                     return;
                 }
 
-                if (is030) CheckAndMark(ref cpu, kind, supervisor, isLong, at, ref status, ref result);
+                CheckAndMark(ref cpu, kind, supervisor, isLong, at, ref status, ref result);
 
                 if (type == TypePage)
                 {
-                    if (is030 && isLong && (widths & 0xF000) != 0 && IsOutsideLimit(status, logical, bit, widths))
+                    if (isLong && (widths & 0xF000) != 0 && IsOutsideLimit(status, logical, bit, widths))
                     {
                         result.Status |= StatusLimit | StatusInvalid;
                     }

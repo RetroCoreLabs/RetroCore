@@ -59,6 +59,9 @@ namespace RetroCore.CPU.MC68K
         /// <param name="isRead">
         /// True for a read or an instruction fetch.
         /// </param>
+        /// <param name="bytes">
+        /// The size of the access. Only the frame of a 68040 or 68060 tells it.
+        /// </param>
         /// <returns>
         /// The physical address.
         /// </returns>
@@ -66,8 +69,10 @@ namespace RetroCore.CPU.MC68K
         /// A bus error: no page, a page for the supervisor only, or a write to a protected page.
         /// </exception>
         [MethodImpl(MethodImplOptions.NoInlining)]
-        internal static uint TranslateAddress(ref CpuState cpu, uint logicalAddr, bool isRead)
+        internal static uint TranslateAddress(ref CpuState cpu, uint logicalAddr, bool isRead, int bytes = 4)
         {
+            if (cpu.Is040Plus != 0) return Mc68040Mmu.Translate(ref cpu, logicalAddr, isRead, bytes);
+
             int fc = cpu.FunctionCode;
             if (cpu.MmuEnabled == 0 || IsTransparent(ref cpu, logicalAddr, fc, isRead)) return logicalAddr;
 
@@ -97,8 +102,6 @@ namespace RetroCore.CPU.MC68K
         {
             uint page = result.PhysicalAddress & (0xFFFFFFFFu << PageBits(ref cpu));
             if (!found) return page | KeptFault;
-            // The search does no protection and no marks for a 68040.
-            if (cpu.Is040Plus != 0) return page | KeptWritable;
             bool isProtected = (result.Status & MmuTableSearch.StatusProtected) != 0;
             bool isModified = (result.Status & MmuTableSearch.StatusModified) != 0;
             if (isProtected) page |= KeptProtected;
@@ -182,6 +185,7 @@ namespace RetroCore.CPU.MC68K
         {
             int fc = (cpu.SupervisorFlag != 0 ? 4 : 0) | (isProgram ? 2 : 1);
             physicalAddr = logicalAddr;
+            if (cpu.Is040Plus != 0) return Mc68040Mmu.TryLook(ref cpu, logicalAddr, fc, out physicalAddr);
             if (cpu.MmuEnabled == 0 || IsTransparent(ref cpu, logicalAddr, fc, isRead: true)) return true;
             if (TryKept(ref cpu, logicalAddr, fc, out uint entry, out uint offsetMask) && (entry & KeptFault) == 0)
             {
@@ -195,7 +199,7 @@ namespace RetroCore.CPU.MC68K
         }
 
         // Called the first time a translation is kept after the processor was made: until then there are no arrays.
-        private static void AllocateTlb(ref CpuState cpu)
+        internal static void AllocateTlb(ref CpuState cpu)
         {
             uint[] tags = new uint[TlbSize];
             System.Array.Fill(tags, TlbEmpty);
@@ -270,7 +274,6 @@ namespace RetroCore.CPU.MC68K
         internal static bool IsTransparent(ref CpuState cpu, uint addr, int fc, bool isRead)
         {
             const uint Enable = 0x8000;
-            if (cpu.Is040Plus != 0) return IsTransparent040(ref cpu, addr, (fc & 4) != 0);
             if (((cpu.ITT0 | cpu.ITT1) & Enable) == 0) return fc == CpuSpace;
             return fc == CpuSpace || MatchesTT(cpu.ITT0, addr, fc, isRead) || MatchesTT(cpu.ITT1, addr, fc, isRead);
         }
@@ -285,19 +288,6 @@ namespace RetroCore.CPU.MC68K
             if ((register & ReadsAndWrites) == 0 && ((register & ReadsOnly) != 0) != isRead) return false;
             if (((((register >> 4) & 7) ^ (uint)fc) & ~register & 7) != 0) return false;
             return (((addr ^ register) >> 24) & ~(register >> 16) & 0xFF) == 0;
-        }
-
-        // ITT0/ITT1 for instructions and DTT0/DTT1 for data; all four are compared for every access.
-        private static bool IsTransparent040(ref CpuState cpu, uint addr, bool isSupervisor)
-            => MatchesTT040(cpu.ITT0, addr, isSupervisor) || MatchesTT040(cpu.ITT1, addr, isSupervisor)
-            || MatchesTT040(cpu.DTT0, addr, isSupervisor) || MatchesTT040(cpu.DTT1, addr, isSupervisor);
-
-        private static bool MatchesTT040(uint ttr, uint addr, bool isSupervisor)
-        {
-            // Bit 15: enable. Bits 14 and 13: 10 is for the supervisor only.
-            if ((ttr & 0x8000) == 0) return false;
-            if (((ttr >> 13) & 3) == 2 && !isSupervisor) return false;
-            return (((addr ^ ttr) >> 24) & ~(ttr >> 16) & 0xFF) == 0;
         }
 
         /// <summary>
@@ -341,34 +331,6 @@ namespace RetroCore.CPU.MC68K
             }
             cpu.MMUSR = status;
             return 0;
-        }
-
-        /// <summary>
-        /// PTEST of a 68040: fills its status register, which holds the physical page and other bits than a 68030's.
-        /// </summary>
-        /// <param name="cpu">
-        /// The CPU state.
-        /// </param>
-        /// <param name="logicalAddr">
-        /// The logical address.
-        /// </param>
-        /// <param name="isRead">
-        /// True for PTESTR.
-        /// </param>
-        internal static void TestAddress(ref CpuState cpu, uint logicalAddr, bool isRead)
-        {
-            const uint PageMask = 0xFFFFF000;
-            const uint BusError = 0x0800;
-            const uint Transparent = 0x0002;
-            const uint Resident = 0x0001;
-            int fc = cpu.SupervisorFlag != 0 ? 5 : 1;
-            if (IsTransparent(ref cpu, logicalAddr, fc, isRead)) cpu.MMUSR = (logicalAddr & PageMask) | Transparent | Resident;
-            else if (cpu.MmuEnabled == 0) cpu.MMUSR = (logicalAddr & PageMask) | Resident;
-            else if (MmuTableSearch.Search(ref cpu, logicalAddr, fc, MmuSearchKind.Test, MmuTableSearch.AllLevels, out MmuSearchResult result))
-            {
-                cpu.MMUSR = (result.PhysicalAddress & PageMask) | Resident;
-            }
-            else cpu.MMUSR = (logicalAddr & PageMask) | BusError;
         }
     }
 }

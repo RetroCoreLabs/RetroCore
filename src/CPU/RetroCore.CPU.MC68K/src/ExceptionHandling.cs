@@ -269,6 +269,14 @@ namespace RetroCore.CPU.MC68K
             // Set FC to supervisor data space for all exception bus cycles
             cpu.FunctionCode = FC_SUPERVISOR_DATA;
 
+            if (cpu.Is040Plus != 0)
+            {
+                if (vector == TrapVector.BusError) AccessErrorFrames.PushAccessError(ref cpu, accessAddress, isRead, faultFC, oldSR);
+                else AccessErrorFrames.PushAddressError(ref cpu, accessAddress, oldSR);
+                EnterFaultHandler(ref cpu, vector, cpu.PPC, accessAddress);
+                return;
+            }
+
             uint sp = RegisterAccess.ReadA(ref cpu, 7);
 
             if (cpu.Is020Plus != 0)
@@ -530,7 +538,11 @@ namespace RetroCore.CPU.MC68K
             }
 
             RegisterAccess.WriteA(ref cpu, 7, sp);
+            EnterFaultHandler(ref cpu, vector, framePC, accessAddress);
+        }
 
+        private static void EnterFaultHandler(ref CpuState cpu, TrapVector vector, uint framePC, uint accessAddress)
+        {
             // Read vector address (no fallback — bus/address errors jump to address 0 if vector is uninitialized)
             uint vectorOffset = (uint)(((byte)vector) * 4);
             uint vectorAddr = cpu.Is010Plus != 0 ? cpu.VBR + vectorOffset : vectorOffset;
