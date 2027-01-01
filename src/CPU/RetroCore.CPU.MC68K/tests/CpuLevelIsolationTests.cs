@@ -536,7 +536,7 @@ namespace RetroCore.CPU.MC68K.Tests
         [Test]
         public void MOVEC_CACR_030_ReadsBackEveryBitThatIsKept()
         {
-            Assert.That(ReadBackCacr030(0xFFFFFFFF), Is.EqualTo(0x3313u));
+            Assert.That(ReadBackCacr(CpuLevel.M68030, 0xFFFFFFFF), Is.EqualTo(0x3313u));
         }
 
         /// <summary>
@@ -546,13 +546,13 @@ namespace RetroCore.CPU.MC68K.Tests
         [Test]
         public void MOVEC_CACR_030_KeepsTheFreezeBitOfTheDataCache()
         {
-            Assert.That(ReadBackCacr030(0x0A09), Is.EqualTo(0x0201u));
+            Assert.That(ReadBackCacr(CpuLevel.M68030, 0x0A09), Is.EqualTo(0x0201u));
         }
 
-        private static uint ReadBackCacr030(uint written)
+        private static uint ReadBackCacr(CpuLevel level, uint written)
         {
             MockSystemBus bus = new MockSystemBus();
-            MC68KCpu cpu = CreateCpu(bus, CpuLevel.M68030);
+            MC68KCpu cpu = CreateCpu(bus, level);
             cpu.State.D0 = written;
             Execute(cpu, bus, 0x4E7B, MovecExt(0, 0x002));
             Execute(cpu, bus, 0x4E7A, MovecExt(1, 0x002));
@@ -560,16 +560,25 @@ namespace RetroCore.CPU.MC68K.Tests
             return cpu.State.D1;
         }
 
-        [Test]
-        public void MOVEC_CACR_040_NoMask()
+        /// <summary>
+        /// Figure 4-4 of the M68040 User's Manual has two bits, figure 5-5 of the M68060 User's Manual eleven, of which the
+        /// two that clear the branch cache always read 0.
+        /// </summary>
+        [TestCase(CpuLevel.M68040, 0x8000_8000u)]
+        [TestCase(CpuLevel.M68060, 0xF880_E000u)]
+        public void MOVEC_CACR_040_And_060_KeepOnlyTheBitsTheyHave(CpuLevel level, uint kept)
         {
-            MockSystemBus bus = new MockSystemBus();
-            MC68KCpu cpu = CreateCpu(bus, CpuLevel.M68040);
-            cpu.State.D0 = 0x80008000;
-            Execute(cpu, bus, 0x4E7B, MovecExt(0, 0x002));
+            Assert.That(ReadBackCacr(level, 0xFFFFFFFF), Is.EqualTo(kept));
+        }
 
-            Assert.That(cpu.State.CACR, Is.EqualTo(0x80008000u),
-                "68040 CACR write should not mask (full 32-bit)");
+        /// <summary>
+        /// Amiga Kickstart 3.1 knows a 68040 and a 68060 by this: it writes 0A09h and looks whether bit 0 reads 0.
+        /// </summary>
+        [TestCase(CpuLevel.M68040)]
+        [TestCase(CpuLevel.M68060)]
+        public void MOVEC_CACR_040_And_060_LoseTheEnableBitOfThe68030(CpuLevel level)
+        {
+            Assert.That(ReadBackCacr(level, 0x0A09), Is.Zero);
         }
     }
 }

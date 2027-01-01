@@ -42,6 +42,7 @@
             }
             else
             {
+                cpu.CacheUse = Mc68040Caches.Locked;
                 uint value = EAExecute.ReadEAWithAddress(ref cpu, eaMode, eaReg, OperationSize.Byte, out uint addr);
 
                 cpu.NotZFlag = (int)(value & 0xFF);

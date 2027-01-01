@@ -37,6 +37,8 @@
             if ((ext & 0x0020) != 0)
                 width = (int)(RegisterAccess.ReadD(ref cpu, width & 7) & 31);
 
+            if ((ext & 0x0820) != 0) cpu.InstructionDetail |= Mc68040Clocks.FieldFromRegister;
+
             // Width 0 means 32
             width = ((width - 1) & 31) + 1;
         }
@@ -95,6 +97,7 @@
                 adjustedOffset = offset - (byteOffset * 8);
             }
             adjustedEa = (uint)((int)ea + byteOffset);
+            if ((int)(adjustedEa & 3) * 8 + adjustedOffset + width > 32) cpu.InstructionDetail |= Mc68040Clocks.FieldInTwoLongs;
 
             // Read 4 bytes at adjusted address
             uint data = MemoryAccess.ReadLong(ref cpu, adjustedEa);
@@ -105,7 +108,7 @@
             // If field spans into 5th byte, read it
             if (adjustedOffset + width > 32)
             {
-                cpu.InstructionDetail = 1;
+                cpu.InstructionDetail |= 1;
                 byte extra = MemoryAccess.ReadByte(ref cpu, adjustedEa + 4);
                 field |= (uint)extra >> (8 - adjustedOffset);
             }
@@ -129,6 +132,7 @@
                 adjOffset = offset - (byteOffset * 8);
             }
             uint adjEa = (uint)((int)ea + byteOffset);
+            if ((int)(adjEa & 3) * 8 + adjOffset + width > 32) cpu.InstructionDetail |= Mc68040Clocks.FieldInTwoLongs;
 
             // Position field value at the correct bit position
             uint mask = 0xFFFFFFFF << (32 - width);
@@ -143,7 +147,7 @@
             // Handle 5th byte if needed
             if (adjOffset + width > 32)
             {
-                cpu.InstructionDetail = 1;
+                cpu.InstructionDetail |= 1;
                 int extraBits = adjOffset + width - 32;
                 byte existing = MemoryAccess.ReadByte(ref cpu, adjEa + 4);
                 uint extraMask = (uint)(0xFF << (8 - extraBits)) & 0xFF;

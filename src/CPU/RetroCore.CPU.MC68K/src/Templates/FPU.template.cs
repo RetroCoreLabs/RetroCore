@@ -36,6 +36,7 @@
 
             ushort ext = MemoryAccess.FetchWord(ref cpu);
             int type = (ext >> 13) & 7;
+            cpu.InstructionDetail = ext;
 
             // FPIAR gets the address of an instruction that can end in a floating point exception. The moves of
             // the control registers (classes 4 and 5) and FMOVEM (classes 6 and 7) cannot, and leave it alone: an
@@ -128,6 +129,7 @@
                 // FDBcc: decrement and branch
                 if (!condResult)
                 {
+                    cpu.InstructionDetail = Mc68040Clocks.FloatConditionFalse;
                     uint dn = RegisterAccess.ReadD(ref cpu, eaReg);
                     int counter = (short)(ushort)(dn & 0xFFFF);
                     counter--;
@@ -283,6 +285,7 @@
             }
 
             MemoryAccess.WriteLong(ref cpu, baseAddr, header);
+            cpu.InstructionDetail = frameSize;
             if (isHandedOver)
             {
                 WriteHandedOverFrame040(ref cpu, baseAddr);
@@ -345,6 +348,7 @@
                 // Skip the frame data (size bytes after the 4-byte header)
                 cpu.Fpu.HasState = 1;
                 int frameSize = (int)((header >> 16) & 0xFF);
+                cpu.InstructionDetail = (uint)frameSize;
                 // For postincrement: advance by header (4) + frameSize
                 if (eaMode == AddressingMode.PostIncrement)
                     RegisterAccess.WriteA(ref cpu, eaReg, ea + 4 + (uint)frameSize);
@@ -1144,6 +1148,7 @@
 
             if (dynamic)
                 regMask = (int)(RegisterAccess.ReadD(ref cpu, (ext >> 4) & 7) & 0xFF);
+            cpu.InstructionDetail |= (uint)CountBits(regMask) << Mc68040Clocks.FloatRegistersShift;
 
             // The register list (MC68881 User's Manual, page 4-76): predecrement has FP7 in bit 7 and FP0 in bit 0, every
             // other form FP0 in bit 7 and FP7 in bit 0. In memory FP0 has the lowest address in both.
@@ -1188,6 +1193,7 @@
 
             if (dynamic)
                 regMask = (int)(RegisterAccess.ReadD(ref cpu, (ext >> 4) & 7) & 0xFF);
+            cpu.InstructionDetail |= (uint)CountBits(regMask) << Mc68040Clocks.FloatRegistersShift;
 
             // Memory to registers is never predecrement: FP0 is bit 7 and comes from the lowest address.
             uint ea = FpuOperandAddress(ref cpu, eaMode, eaReg, 12 * CountBits(regMask), postIncrementAfter: false);

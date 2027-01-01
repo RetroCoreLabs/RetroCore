@@ -34,6 +34,7 @@
         [Opcode(Mask = 0xFFFF, Match = 0x0CFC, Mnemonic = "CAS2", Cpu = CpuLevel.M68020, BaseCycles = 12)]
         internal static void OpCAS2_Word(ref CpuState cpu, ushort opcode)
         {
+            cpu.CacheUse = Mc68040Caches.Locked;
             // Fetch two extension words as a 32-bit value
             uint ext32 = MemoryAccess.FetchLong(ref cpu);
             int rn1Idx = (int)((ext32 >> 28) & 0xF);
@@ -89,12 +90,14 @@
                 RegisterAccess.WriteD(ref cpu, dc2, dest2, OperationSize.Word);
             }
 
+            if (cpu.NotZFlag != 0) cpu.InstructionDetail = 1;       // one of the two was not equal
             cpu.Cycles += 12;
         }
 
         [Opcode(Mask = 0xFFFF, Match = 0x0EFC, Mnemonic = "CAS2", Cpu = CpuLevel.M68020, BaseCycles = 12)]
         internal static void OpCAS2_Long(ref CpuState cpu, ushort opcode)
         {
+            cpu.CacheUse = Mc68040Caches.Locked;
             uint ext32 = MemoryAccess.FetchLong(ref cpu);
             int rn1Idx = (int)((ext32 >> 28) & 0xF);
             int du1 = (int)((ext32 >> 22) & 7);
@@ -143,5 +146,6 @@
                 RegisterAccess.WriteD(ref cpu, dc2, dest2, OperationSize.Long);
             }
 
+            if (cpu.NotZFlag != 0) cpu.InstructionDetail = 1;       // one of the two was not equal
             cpu.Cycles += 12;
         }

@@ -238,7 +238,7 @@ namespace RetroCore.CPU.MC68K
             physical = MmuTranslator.TranslateAddress(ref cpu, logical, isRead, bytes);
             if (cpu.AccessClock == null) return;
             ReportAccess(ref cpu, physical, !isRead);
-            if (i != 0) cpu.ClocksInTable -= ClocksOfCycleInTable;   // the table counts one cycle for the operand
+            if (i != 0) cpu.ClocksInTable -= cpu.TableClocksPerCycle;   // the table counts one cycle for the operand
         }
 
         [MethodImpl(MethodImplOptions.NoInlining)]
@@ -601,9 +601,6 @@ namespace RetroCore.CPU.MC68K
         // of a 68020 bus cycle (MC68020 User's Manual, "Bus operation") are set in AttachAccessClock.
         private const int ClocksBeforeData = 2;
 
-        // What the table of a 68020 counts for a bus cycle (Mc68020Clocks).
-        private const int ClocksOfCycleInTable = 2;
-
         /// <summary>
         /// Tells the clock that a word or byte bus cycle is about to move its data, and takes the
         /// wait clocks.
@@ -625,12 +622,30 @@ namespace RetroCore.CPU.MC68K
         [MethodImpl(MethodImplOptions.NoInlining)]
         private static void ReportAccess(ref CpuState cpu, uint addr, bool isWrite)
         {
+            if (cpu.DataCacheOn != 0) Mc68040Caches.Access(ref cpu, addr, isWrite);
+            else ReportBusCycle(ref cpu, addr, isWrite);
+        }
+
+        /// <summary>
+        /// Tells the clock of one bus cycle, without asking a cache. See <see cref="ReportAccess"/>.
+        /// </summary>
+        /// <param name="cpu">
+        /// CPU state.
+        /// </param>
+        /// <param name="addr">
+        /// Address on the bus.
+        /// </param>
+        /// <param name="isWrite">
+        /// True for a write.
+        /// </param>
+        internal static void ReportBusCycle(ref CpuState cpu, uint addr, bool isWrite)
+        {
             bool first = cpu.BusCycleClocks == 0;
             int clocks = cpu.BusCycleClocks + ClocksBeforeData - cpu.ReportedClocks;
             cpu.ReportedClocks += clocks;
             cpu.BusCycleClocks += cpu.ClocksPerBusCycle;
             if (first) cpu.BusCycleClocks += cpu.OverlapClocks;
-            cpu.ClocksInTable += ClocksOfCycleInTable;
+            cpu.ClocksInTable += cpu.TableClocksPerCycle;
             cpu.WaitClocks += cpu.AccessClock!.BeforeAccess(clocks, addr, isWrite);
         }
 
@@ -710,7 +725,7 @@ namespace RetroCore.CPU.MC68K
             uint high = cpu.Bus.ReadMemory16(addr);
             uint low = (addr + 2) & cpu.AddressMask;
             ReportAccess(ref cpu, low, false);
-            cpu.ClocksInTable -= ClocksOfCycleInTable;
+            cpu.ClocksInTable -= cpu.TableClocksPerCycle;
             return (high << 16) | cpu.Bus.ReadMemory16(low);
         }
 
@@ -737,7 +752,7 @@ namespace RetroCore.CPU.MC68K
                 {
                     ClockedWriteOddWord(ref cpu, addr, (ushort)(value >> 16));
                     ClockedWriteOddWord(ref cpu, low, (ushort)value);
-                    cpu.ClocksInTable -= ClocksOfCycleInTable;
+                    cpu.ClocksInTable -= cpu.TableClocksPerCycle;
                     return;
                 }
                 if ((addr & 2) == 0 && cpu.AccessClock!.Is32BitsWide(addr))
@@ -752,7 +767,7 @@ namespace RetroCore.CPU.MC68K
             ReportAccess(ref cpu, addr, true);
             cpu.Bus.WriteMemory16(addr, (ushort)(value >> 16));
             ReportAccess(ref cpu, low, true);
-            cpu.ClocksInTable -= ClocksOfCycleInTable;
+            cpu.ClocksInTable -= cpu.TableClocksPerCycle;
             cpu.Bus.WriteMemory16(low, (ushort)value);
         }
 
@@ -768,7 +783,7 @@ namespace RetroCore.CPU.MC68K
             if ((low & 3) == 0)
             {
                 ReportAccess(ref cpu, low, false);
-                cpu.ClocksInTable -= ClocksOfCycleInTable;
+                cpu.ClocksInTable -= cpu.TableClocksPerCycle;
             }
             return (ushort)((high << 8) | cpu.Bus.ReadMemory(low));
         }
@@ -791,7 +806,7 @@ namespace RetroCore.CPU.MC68K
         private static uint ReadOddLong(ref CpuState cpu, uint addr)
         {
             uint high = ClockedReadOddWord(ref cpu, addr);
-            cpu.ClocksInTable -= ClocksOfCycleInTable;
+            cpu.ClocksInTable -= cpu.TableClocksPerCycle;
             return (high << 16) | ClockedReadOddWord(ref cpu, (addr + 2) & cpu.AddressMask);
         }
 
@@ -804,7 +819,7 @@ namespace RetroCore.CPU.MC68K
             if ((low & 3) == 0)
             {
                 ReportAccess(ref cpu, low, true);
-                cpu.ClocksInTable -= ClocksOfCycleInTable;
+                cpu.ClocksInTable -= cpu.TableClocksPerCycle;
             }
             cpu.Bus.WriteMemory(low, (byte)value);
         }
@@ -829,13 +844,11 @@ namespace RetroCore.CPU.MC68K
             uint start = addr & ~3u;
             if (cpu.FetchedAddress != start)
             {
-                cpu.ClocksInTable -= ClocksOfCycleInTable;
-                if (!cpu.AccessClock!.Is32BitsWide(start))
-                {
-                    ReportAccess(ref cpu, addr, false);
-                    return cpu.Bus.ReadMemory16(addr);
-                }
-                ReportAccess(ref cpu, start, false);
+                cpu.ClocksInTable -= cpu.TableClocksPerCycle;
+                bool isWide = cpu.AccessClock!.Is32BitsWide(start);
+                if (cpu.InstructionCacheOn != 0) Mc68040Caches.Fetch(ref cpu, isWide ? start : addr);
+                else ReportBusCycle(ref cpu, isWide ? start : addr, false);
+                if (!isWide) return cpu.Bus.ReadMemory16(addr);
                 cpu.FetchedLong = cpu.Bus.ReadMemory32(start);
                 cpu.FetchedAddress = start;
             }

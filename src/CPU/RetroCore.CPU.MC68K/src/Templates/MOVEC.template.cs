@@ -123,8 +123,11 @@
                         }
                         if (cpu.Is040Plus != 0)
                         {
-                            // 68040 CACR: bits 31 (DE), 30 (reserved), 15 (IE), etc.
-                            cpu.CACR = value;
+                            // Only the bits the chip has are kept. The two that clear the branch cache of a 68060 act at
+                            // once; its pipeline finds them in InstructionDetail.
+                            if (cpu.Is060 != 0) cpu.InstructionDetail |= value & Mc68060Pipeline.ClearBranches;
+                            cpu.CACR = value & Mc68040Caches.BitsOfTheControlRegister(ref cpu);
+                            Mc68040Caches.UpdateEnabled(ref cpu);
                         }
                         else if (cpu.CpuLevel >= CpuLevel.M68030)
                         {

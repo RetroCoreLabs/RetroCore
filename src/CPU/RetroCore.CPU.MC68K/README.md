@@ -31,7 +31,8 @@ package adds:
 | Other MMUs | A machine can plug in its own MMU. It gets the function code of each access. |
 | FPU | The logarithm, exponential, hyperbolic and remaining trigonometric functions, FDBcc, FTRAPcc, and traps for operand error, overflow, underflow and divide by zero. A 68881 or 68882 can be attached to a 68020 or 68030. |
 | Instruction cache | The 256-byte cache of the 68020 and 68030, off until the program turns it on. |
-| Clocks | Optional clock tables for the 68020 and 68030 from Motorola's manuals. A machine can be told the clock of each memory access on the 68000, 68010 and 68020. |
+| 68040 and 68060 caches | Counted for time only: with an access clock, a read that the real chip would find in its cache costs no bus cycle, and a line that it would read or push costs four. The data itself always comes from the bus and goes to it. |
+| Clocks | Optional clock tables for the 68020, 68030, 68040 and 68060 from Motorola's manuals. The 68040 also has its pipeline: how instructions overlap, and the floating point unit that works beside the integer unit. The 68060 has its rules for two instructions at the same time, its waits for registers and its branch cache. A machine can be told the clock of each memory access on every type. |
 | Debugging | Breakpoints, data breakpoints on logical addresses, step over, call stack, and hooks for exceptions and interrupts. See [DAP.md](https://github.com/RetroCoreLabs/RetroCore/blob/main/src/CPU/RetroCore.CPU.MC68K/DAP.md). |
 | Instructions | Corrected results for DIVS and DIVS.L overflow and for MOVE16 with unaligned addresses. |
 | Several CPUs | Each CPU is an object with its own state; Musashi has one global CPU. |
@@ -53,8 +54,6 @@ Not complete:
   number, and is there in its normalized form.
 - With the unit of the 68060 off, FSAVE -(An) gives the address 12 below the register for the frame; the
   value of the real chip was not found.
-- The caches of the 68040 and 68060 for instructions and data are not there; the cache mode bits of a
-  page are kept and not used. The bits of the 68060's TC that choose its default cache modes are kept too.
 - A translation that gave an access error is not kept, so the tables are read again each time. The real
   68040 keeps it until PFLUSH.
 - Multiply and divide take a fixed number of clocks on the 68000. Musashi counts MULU and MULS by
