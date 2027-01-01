@@ -1,6 +1,6 @@
 # RetroCore.Machines.ZXSpectrum
 
-**First start:** [the machine's help](src/Help/Spectrum/about.md) has the ROM files, the keys, tapes. In the program:
+**First start:** [the machine's help](src/Help/Spectrum/about.md) has the ROM files, the keys, saved games and tapes. In the program:
 `machine.help zxspectrum`.
 
 📖 **[Read the full API docs on GitHub Pages](https://retrocorelabs.github.io/RetroCore.Machines.ZXSpectrum/)** — auto-generated from the package XML docs by the workflow in `.github/workflows/docs.yml` (lights up after the package moves to its own GitHub repo and Pages is enabled).
@@ -14,8 +14,9 @@ Sinclair ZX Spectrum on the RetroCoreLabs NuGet stack.
   AY-3-8912 from `Chips.GeneralInstruments`.
 - **Input**: 8×5 matrix keyboard, on-screen virtual keyboard, Kempston +
   Sinclair joysticks.
-- **Storage**: `.sna` / `.z80` (48K) snapshots; `.tap` cassette (pulse-level,
-  feeds the ULA EAR pin — `MountTape`). See *Cassette* below.
+- **Storage**: saved games `.sna`, `.z80`, `.szx` (48K and 128K, loaded and written); tapes `.tap`, `.tzx`,
+  `.pzx`, `.csw` (played as pulses into the EAR input of the ULA); `SAVE` recorded to a new `.tap`. See
+  *Saved games* and *Tapes* below.
 
 ## Variants
 
@@ -103,21 +104,47 @@ long as the copyright messages are not changed and the ROMs are not sold, and as
 "Amstrad have kindly given their permission for the redistribution of their copyrighted material
 but retain that copyright".
 
-## Cassette (.tap)
+## Saved games
 
-`MountTape(path)` / `InsertTape(bytes)` insert a `.tap` image; the tape is
-played at the pulse level (`Tape/TapePlayer.cs` — pilot / sync / data bits) into
-the ULA EAR pin, so the real ROM loader decodes it. Then `LOAD ""` (or the 128
-menu's Tape Loader) loads it. Standard header+data blocks load to completion
-(regression test `RomTapeLoad_LoadsBasicProgram`).
+| File | Read | Written | Described in |
+|---|---|---|---|
+| `.sna` | 48K (49,179 bytes), 128K (131,103 and 147,487 bytes) | both | comp.sys.sinclair FAQ, file formats reference, ".SNA" |
+| `.z80` | versions 1, 2 and 3 | version 3 | comp.sys.sinclair FAQ, "Z80 file format" |
+| `.szx` | ZX-State version 1: blocks Z80R, SPCR, RAMP, AY, the rest by their length | version 1.4 | ZX-State file format specification 1.5 |
 
-> Note: each block must emit a trailing edge after its last data bit — the ROM's
-> final `LD-EDGE-2` reads the parity byte using the *next* bit's leading edge as
-> its terminator, and the block's last bit has none, so the player produces it
-> explicitly (`TapePlayer.Phase.BlockGap`). Omitting it makes every byte decode
-> yet the block fail its checksum.
->
-> `.tzx` (turbo / custom loaders) is not yet supported.
+`SnapshotFiles.Read` gives a `SpectrumSnapshot`; `ZXSpectrumMachine.RestoreState` puts it into the machine through the bus
+and the ports ($7FFD, $FFFD, $BFFD, $FE), and `CaptureState` reads it back the same way. A file for hardware the machine
+does not have (a 128K file on a 48K, a +2A or +3, a clone, Interface 1, a disk interface, a paged-in add-on ROM) is refused
+with a message that names it, before anything in the machine is changed. `.sp`, `.zx` and the other old kinds are not
+read: no published description of them was found.
+
+Not restored: the place in the picture frame (the T-state counter in `.z80` version 2 and 3 and in `.szx`). The ULA has no
+way to set it. It is written on save.
+
+In the program: drop the file on the window or `machine.load <file>`; `zxspectrum.save <file>` writes one and never writes
+over a file.
+
+## Tapes
+
+| File | Read | Described in |
+|---|---|---|
+| `.tap` | every block, as a standard speed block with a 1 second pause | comp.sys.sinclair FAQ, file formats reference, ".TAP" |
+| `.tzx` | every block of version 1.20: ID 10 to 15, 18, 19, 20 to 28, 2A, 2B, 30 to 35, 5A, and the old 16, 17, 34, 40; an unknown ID is passed over by its length | TZX format, revision 1.20 |
+| `.pzx` | PZXT, PULS, DATA, PAUS, BRWS, STOP; an unknown tag is passed over | PZX format specification 1.0 |
+| `.csw` | version 1 and 2, RLE and Z-RLE | CSW format specification, versions 1.01 and 2.00 |
+
+`TapeFiles.Read` gives a list of `TapeBlock`; `TapeDeck` plays them as pulses, counted in T-states of the 3.5 MHz clock, and
+a device on the scheduler puts the level on the EAR input of the ULA, so the ROM loader and every custom loader read the
+real signal. `LOAD ""` (or the Tape Loader of the 128 menu) loads it. Blocks that choose between parts of a tape (ID 28)
+show no menu: the tape plays on. A "stop the tape if in 48K mode" block (ID 2A) stops a 48K, a Spectrum+ and a 128 whose
+paging is locked.
+
+`SAVE` is recorded from the MIC output: `TapeRecorder` knows the pilot, sync and bit lengths of the ROM's own routine and
+writes each block that was sent to a new file `saved-NNN.tap` in the tape folder. A custom save routine with other pulse
+lengths is not recorded.
+
+In the program: drop the file on the window, `machine.load <file>` or `machine.mount tape <file>`;
+`zxspectrum.tape play|stop|rewind|status` works the deck.
 
 ## Controller ports
 
