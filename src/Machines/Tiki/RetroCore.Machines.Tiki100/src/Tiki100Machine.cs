@@ -325,6 +325,7 @@ namespace RetroCore.Machines.Tiki100
             _ay = new AY38910(0x14, "AY-3-8912", (uint)CpuClockHz, 44100, 0.5f, AY38910ChipType.AY38912);
             _soundMixer.AddChip(_ay);
             _ctc = new Z80CTC(0x18, "Z80-CTC");
+            ConnectCtc(_ctc);
             _sio = new Z80SIO2(0x04, "Z80-SIO");
 
             // Expose the SIO's two channels as RS-232 console ports. serial0 = channel A (primary),
@@ -388,6 +389,26 @@ namespace RetroCore.Machines.Tiki100
             RegisterScheduledDevices();
 
             Reset();
+        }
+
+        /// <summary>
+        /// Connects the inputs of the CTC as on the board.
+        /// </summary>
+        /// <remarks>
+        /// Source: Kontiki-100 Teknisk Beskrivelse Rev. C, figure 3.1: a 2 MHz clock on the inputs of channels 0 and
+        /// 1, the output of channel 0 on the input of channel 2, and the output of channel 2 on the input of channel
+        /// 3. The outputs 0, 1 and 2 are also the bit clocks of the serial channels, which are not connected here.
+        /// </remarks>
+        /// <param name="ctc">
+        /// The CTC.
+        /// </param>
+        private static void ConnectCtc(Z80CTC ctc)
+        {
+            const int clocksOf2MHz = 2; // of the 4 MHz clock
+            ctc.ConnectClock(channel: 0, clocksOf2MHz);
+            ctc.ConnectClock(channel: 1, clocksOf2MHz);
+            ctc.ConnectOutput(from: 0, to: 2);
+            ctc.ConnectOutput(from: 2, to: 3);
         }
 
         /// <summary>

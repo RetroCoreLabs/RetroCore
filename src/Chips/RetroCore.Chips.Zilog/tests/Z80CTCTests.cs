@@ -333,13 +333,14 @@ namespace RetroCore.Chips.Zilog.Tests
         }
 
         /// <summary>
-        /// Channel 2 counts the zero counts of channel 0, as the Tiki-100 wires them. So a new time constant of
-        /// channel 0 changes how fast channel 2 counts, not where it stands.
+        /// Channel 2 counts the zero counts of channel 0 when the machine connects them, as the Tiki-100 does. So a
+        /// new time constant of channel 0 changes how fast channel 2 counts, not where it stands.
         /// </summary>
         [Test]
         public void ACounterChannel_CountsTheZeroCountsOfItsSource()
         {
             Z80CTC ctc = new Z80CTC(0x20, "CTC0");
+            ctc.ConnectOutput(from: 0, to: 2);
             ctc.WriteChannel(2, 0xC5);  // counter, interrupt, time constant follows
             ctc.WriteChannel(2, 3);
             ctc.WriteChannel(0, 0x05);  // timer / 16
