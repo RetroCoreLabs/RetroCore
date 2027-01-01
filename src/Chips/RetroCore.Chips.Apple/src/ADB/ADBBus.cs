@@ -375,6 +375,10 @@ namespace RetroCore.Chips.Apple.ADB
         /// <param name="adbKeyCode">ADB key code (bit 7 set = key up).</param>
         public void EnqueueKey(byte adbKeyCode)
         {
+            // The key itself is down or up whether or not its code still fits in the buffer,
+            // so register 2 follows it first.
+            TrackModifierKey(adbKeyCode);
+
             byte nextEnd = (byte)((_keyBufEnd + 1) % KeyBufSize);
             if (nextEnd == _keyBufStart)
             {
@@ -383,6 +387,44 @@ namespace RetroCore.Chips.Apple.ADB
 
             _keyBuf[_keyBufEnd] = adbKeyCode;
             _keyBufEnd = nextEnd;
+        }
+
+        /// <summary>
+        /// Keeps the upper byte of keyboard register 2 in step with the modifier keys.
+        /// </summary>
+        /// <remarks>
+        /// Guide to the Macintosh Family Hardware, second edition, chapter 8. Table 8-8, register 2 of
+        /// the Apple Standard Keyboard: bit 14 Delete, 13 Caps Lock, 12 Reset, 11 Control, 10 Shift,
+        /// 9 Option, 8 Command, and "a 0 indicates that a key is down". Figure 8-9 gives the code each
+        /// key sends: Delete $33, Control $36, Command $37, Shift $38 (both Shift keys), Caps Lock $39,
+        /// Option $3A, and $7F for the Reset key (it sends $7F twice). A key going up sends the same
+        /// code with bit 7 set.
+        /// Not in those pages: what the reserved bit 15 reads. It stays 1 here, as at reset.
+        /// </remarks>
+        /// <param name="adbKeyCode">The code the key sends (bit 7 set = key up).</param>
+        void TrackModifierKey(byte adbKeyCode)
+        {
+            int bit;
+            switch (adbKeyCode & 0x7F)
+            {
+                case 0x33: bit = 0x40; break; // Delete, bit 14
+                case 0x39: bit = 0x20; break; // Caps Lock, bit 13
+                case 0x7F: bit = 0x10; break; // Reset, bit 12
+                case 0x36: bit = 0x08; break; // Control, bit 11
+                case 0x38: bit = 0x04; break; // Shift, bit 10
+                case 0x3A: bit = 0x02; break; // Option, bit 9
+                case 0x37: bit = 0x01; break; // Command, bit 8
+                default: return;
+            }
+
+            if ((adbKeyCode & 0x80) != 0)
+            {
+                _modifiers |= bit;   // up: 1
+            }
+            else
+            {
+                _modifiers &= ~bit;  // down: 0
+            }
         }
 
         /// <summary>

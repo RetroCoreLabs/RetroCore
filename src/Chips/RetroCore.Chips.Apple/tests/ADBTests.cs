@@ -150,6 +150,56 @@ namespace RetroCore.Chips.Apple.Tests
             Assert.That(response[1], Is.EqualTo((byte)0x2D), "first popped key lands in buffer[1]");
         }
 
+        // Guide to the Macintosh Family Hardware, second edition, chapter 8: Table 8-8 gives register 2 of
+        // the Apple Standard Keyboard (bit 14 Delete, 13 Caps Lock, 12 Reset, 11 Control, 10 Shift,
+        // 9 Option, 8 Command; "a 0 indicates that a key is down"), and Figure 8-9 the code each key sends.
+        [TestCase((byte)0x33, (byte)0x40, TestName = "Bus_KeyboardReg2_Delete_IsBit14")]
+        [TestCase((byte)0x39, (byte)0x20, TestName = "Bus_KeyboardReg2_CapsLock_IsBit13")]
+        [TestCase((byte)0x7F, (byte)0x10, TestName = "Bus_KeyboardReg2_Reset_IsBit12")]
+        [TestCase((byte)0x36, (byte)0x08, TestName = "Bus_KeyboardReg2_Control_IsBit11")]
+        [TestCase((byte)0x38, (byte)0x04, TestName = "Bus_KeyboardReg2_Shift_IsBit10")]
+        [TestCase((byte)0x3A, (byte)0x02, TestName = "Bus_KeyboardReg2_Option_IsBit9")]
+        [TestCase((byte)0x37, (byte)0x01, TestName = "Bus_KeyboardReg2_Command_IsBit8")]
+        public void Bus_KeyboardReg2_ShowsAModifierKeyWhileItIsDown(byte keyCode, byte bit)
+        {
+            ADBBus bus = new ADBBus();
+            byte[] response = new byte[8];
+
+            Assert.That(bus.QueryTalk(2, 2, response), Is.EqualTo(2));
+            Assert.That(response[0], Is.EqualTo((byte)0xFF), "no key down: every bit is 1");
+
+            bus.EnqueueKey(keyCode);
+            bus.QueryTalk(2, 2, response);
+            Assert.That(response[0], Is.EqualTo((byte)(0xFF & ~bit)), "down: its bit is 0, the others stay 1");
+            Assert.That(response[1], Is.EqualTo((byte)0xFF), "bits 7 to 0 are not used by this keyboard");
+
+            bus.EnqueueKey((byte)(keyCode | 0x80));
+            bus.QueryTalk(2, 2, response);
+            Assert.That(response[0], Is.EqualTo((byte)0xFF), "up again");
+        }
+
+        [Test]
+        public void Bus_KeyboardReg2_AKeyThatIsNoModifier_ChangesNothing()
+        {
+            ADBBus bus = new ADBBus();
+            byte[] response = new byte[8];
+            bus.EnqueueKey(0x00); // the A key
+            bus.QueryTalk(2, 2, response);
+            Assert.That(response[0], Is.EqualTo((byte)0xFF));
+        }
+
+        [Test]
+        public void Bus_KeyboardReg2_TwoModifiersDown_ShowsBoth()
+        {
+            ADBBus bus = new ADBBus();
+            byte[] response = new byte[8];
+            bus.EnqueueKey(0x38); // Shift
+            bus.EnqueueKey(0x37); // Command
+            bus.EnqueueKey(0xB8); // Shift up
+            bus.QueryTalk(2, 2, response);
+            Assert.That(response[0], Is.EqualTo((byte)0xFE), "Command is still down");
+        }
+
         [Test]
         public void Bus_QueryTalk_KeyboardReg0_TwoKeys_PackBothBytes()
         {
