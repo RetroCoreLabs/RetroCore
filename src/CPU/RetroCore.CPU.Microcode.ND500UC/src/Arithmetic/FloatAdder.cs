@@ -62,12 +62,14 @@ namespace RetroCore.CPU.Microcode.ND500UC
             return FloatRounder.Round(aSign, exponent, sum << (63 - Leading), false, single);        // St is the last bit of the sum
         }
 
-        // Exponent 0 is exactly zero whatever the sign and the mantissa are (ND-05.009.4, 7.2.5).
+        // Exponent 0 only takes the leading 1 away: bit 62 of the operand is AEZR, "exponent of A is not 0", and the fraction goes in as it is (5008 sheet 1, 8E). So
+        // a number with exponent 0 and other bits set gives an underflow, as the table in Norsk Data's test program DESMODUR (D FCONR) has it, where the
+        // reference manual calls it zero (ND-05.009.4, 7.2.5).
         private static void Unpack(uint most, uint least, out bool sign, out int exponent, out ulong mantissa)
         {
             exponent = (int)((most & Float500.Exp) >> 22);
-            sign = exponent != 0 && (most & Float500.Sign) != 0;
-            mantissa = exponent == 0 ? 0 : ((1UL << FractionBits) | ((ulong)(most & Float500.Mant) << 32) | least) << ExtraBits;
+            sign = (most & Float500.Sign) != 0;
+            mantissa = ((exponent == 0 ? 0 : 1UL << FractionBits) | ((ulong)(most & Float500.Mant) << 32) | least) << ExtraBits;
         }
 
         // The last bit of the result is the OR of everything that is shifted out (St).

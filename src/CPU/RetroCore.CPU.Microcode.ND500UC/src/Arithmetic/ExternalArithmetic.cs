@@ -77,6 +77,10 @@ namespace RetroCore.CPU.Microcode.ND500UC
                 _regs.ExternalUnitOps++;
                 known = ExecuteExternalOp(in w, a, b, typ, address);
                 _lastResultIsPair = known && PairDelivery;
+
+                // Without XRES the result stays in the unit and the destination gets the ALU, in both halves of a pair: 005522B clears AD#36 while its
+                // DOUBLE EX,SUM runs, and a logarithm of 1 ends with that zero.
+                PairDelivery &= w.XRes != 0;
                 _regs.Fpu.ResultMissing = !known;
             }
             else if (w.XRes != 0 && w.CAlu == 0)

@@ -522,7 +522,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
                 {
                     // Same-word compute or a later collect.
                     result = Regs.Fpu.Result;
-                    Arithmetic.SingleFloat = !Arithmetic.PairDelivery && w.ExAct != 0 && typ == 1;
+                    Arithmetic.SingleFloat = !Arithmetic.PairDelivery && w.ExAct != 0 && w.XRes != 0 && typ == 1;
                 }
             }
             uint aaOut = Slice.AddressUnit(in w, out bool aaActive, address);
