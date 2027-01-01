@@ -723,6 +723,12 @@ namespace RetroCore.CPU.Intel8080
         /// Source: Intel, MCS-80/85 Family User's Manual, January 1983, pages 5-9 (ANA r) and 5-10
         /// (ANA M, ANI), the same sentence for all three: "The CY flag is cleared and AC is set (8085).
         /// The CY flag is cleared and AC is set to the OR'ing of bits 3 of the operands (8080)."
+        /// <para><b>The 8080 and the older manual</b></para>
+        /// Intel's 8080 Microcomputer Systems User's Manual of September 1975, page 4-9, says of ANI: "The
+        /// CY and AC flags are cleared." The 1983 sentence is the one that holds for the 8080: the instruction
+        /// exerciser 8080EXM, whose sums were taken from a real 8080, passes its group "aluop nn" (ANI among
+        /// them, with the flags in the sum) with the OR of bits 3, in the test
+        /// Cpu8080Exerciser_AllInstructionGroups_Pass.
         /// </remarks>
         /// <param name="n">
         /// The value that is ANDed with the accumulator.

@@ -8,6 +8,7 @@
 using System;
 using System.Collections.Generic;
 using RetroCore.Commands.Abstractions;
+using RetroCore.CPU.Intel8080;
 using RetroCore.Commands.Abstractions.Models;
 using RetroCore.Commands.Dispatch;
 using RetroCore.Commands.Registry;
