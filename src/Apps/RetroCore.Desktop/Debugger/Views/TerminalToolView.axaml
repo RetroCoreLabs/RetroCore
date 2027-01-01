@@ -1,0 +1,34 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="clr-namespace:RetroCore.Desktop.Debugger.ViewModels"
+             xmlns:m="clr-namespace:RetroCore.Desktop.Debugger.Models"
+             x:Class="RetroCore.Desktop.Debugger.Views.TerminalToolView"
+             x:DataType="vm:TerminalToolViewModel">
+
+    <DockPanel Background="{DynamicResource WindowBackgroundBrush}">
+        <WrapPanel DockPanel.Dock="Top" Margin="8,4,8,0">
+            <Button Content="Start" Margin="0,0,4,4" Command="{Binding StartCommand}" IsEnabled="{Binding !Dap.TerminalCapture}" ToolTip.Tip="Show what the machine writes on its serial console" />
+            <Button Content="Stop" Margin="0,0,4,4" Command="{Binding StopCommand}" IsEnabled="{Binding Dap.TerminalCapture}" />
+            <Button Content="Copy" Margin="0,0,4,4" Click="OnCopy" ToolTip.Tip="Copy all text" />
+            <Button Content="Clear" Margin="0,0,8,4" Command="{Binding ClearCommand}" />
+            <TextBlock Text="{Binding Dap.TerminalStatus}" VerticalAlignment="Center" TextWrapping="Wrap" Margin="0,0,0,4" Foreground="{DynamicResource SecondaryTextBrush}" />
+        </WrapPanel>
+        <Grid DockPanel.Dock="Bottom" ColumnDefinitions="*,Auto,Auto" Margin="8,4">
+            <TextBox Grid.Column="0" Text="{Binding Input}" PlaceholderText="text for the machine" FontFamily="Consolas,Menlo,monospace" MinWidth="60"
+                     ToolTip.Tip="\r, \n, \t and \u001B stand for Return, Line Feed, Tab and Escape">
+                <TextBox.KeyBindings>
+                    <KeyBinding Gesture="Enter" Command="{Binding SendCommand}" />
+                </TextBox.KeyBindings>
+            </TextBox>
+            <CheckBox Grid.Column="1" Content="with Return" IsChecked="{Binding WithReturn}" Margin="8,0,0,0" ToolTip.Tip="Send Return after the text" />
+            <Button Grid.Column="2" Content="Send" Margin="8,0,0,0" Command="{Binding SendCommand}" />
+        </Grid>
+        <!-- The colours of a terminal, in every theme. -->
+        <Border Background="{DynamicResource Debug.TerminalBg}" Margin="8,0">
+            <ScrollViewer Name="TextScroll">
+                <SelectableTextBlock Text="{Binding Dap.TerminalText}" FontFamily="Consolas,Menlo,monospace" Margin="8,4" Foreground="{DynamicResource Debug.TerminalFg}" />
+            </ScrollViewer>
+        </Border>
+    </DockPanel>
+
+</UserControl>

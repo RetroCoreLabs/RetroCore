@@ -116,6 +116,12 @@ namespace RetroCore.Hosting.Machines.Shell
         /// <returns>The answer line, or null.</returns>
         string? ShowBusTransfers(BusTransferFilter filter, string find);
 
+        /// <summary>Opens, closes or uses the debugger window.</summary>
+        /// <param name="action">What to do.</param>
+        /// <param name="value">The panel, the address or the word of the action; empty when it takes none.</param>
+        /// <returns>The answer line, or null.</returns>
+        string? Debugger(DebuggerWindowAction action, string value);
+
         /// <summary>Opens, closes or changes the page of the IEC bus in the bus activity window.</summary>
         /// <param name="action">What to do.</param>
         /// <param name="number">The transfer to choose; 0 for the newest and for the other actions.</param>

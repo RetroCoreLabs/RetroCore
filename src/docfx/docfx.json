@@ -60,6 +60,7 @@
           "docs/Adding_ROM_Files.md",
           "docs/RetroCore.Cli.UserGuide.md",
           "docs/Debug_Commands_Guide.md",
+          "docs/Debugger_Window.md",
           "docs/Debugging_With_VS_Code.md",
           "docs/MCP.md",
           "docs/Ethernet_Networking_Guide.md",

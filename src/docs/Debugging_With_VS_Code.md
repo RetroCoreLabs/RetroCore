@@ -106,7 +106,7 @@ their file and line.
 
 ## Other editors and programs
 
-Any program that speaks DAP over TCP can connect to the port. Without one, use RetroCore's debugger window, its commands or
+Any program that speaks DAP over TCP can connect to the port. Without one, use RetroCore's [debugger window](Debugger_Window.md), its commands or
 [MCP](MCP.md).
 
 What `launch` understands:

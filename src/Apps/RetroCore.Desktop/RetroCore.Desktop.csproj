@@ -227,6 +227,7 @@
   <!-- DAP command module so dap.* commands work in the console + protocol types. -->
   <ItemGroup>
     <ProjectReference Include="..\..\Debugger\RetroCore.Debugger.Dap.Cli\src\RetroCore.Debugger.Dap.Cli.csproj" />
+    <ProjectReference Include="..\..\Debugger\RetroCore.Debugger.Dap.Client\src\RetroCore.Debugger.Dap.Client.csproj" />
     <ProjectReference Include="..\..\Debugger\RetroCore.Debugger.Dap.Protocol\src\RetroCore.Debugger.Dap.Protocol.csproj" />
     <ProjectReference Include="..\..\Debugger\RetroCore.Debugger.Dap.Server\src\RetroCore.Debugger.Dap.Server.csproj" />
   </ItemGroup>

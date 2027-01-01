@@ -18,8 +18,27 @@ namespace RetroCore.Desktop
     /// <summary>
     /// The main window's help: one window that shows the help of a machine.
     /// </summary>
-    public partial class MainWindow
+    public partial class MainWindow : Debugger.Views.IDebuggerHelp
     {
+        /// <inheritdoc/>
+        void Debugger.Views.IDebuggerHelp.ShowMachineHelp()
+        {
+            OpenMachineHelp();
+        }
+
+        /// <inheritdoc/>
+        void Debugger.Views.IDebuggerHelp.ShowCommandHelp()
+        {
+            OpenCommandHelp();
+        }
+
+        /// <inheritdoc/>
+        void Debugger.Views.IDebuggerHelp.ShowAbout()
+        {
+            OpenSettingsTab("About");
+            Activate();
+        }
+
         /// <summary>
         /// Gets or sets a value indicating whether a machine's help may open by itself at its first start. Off
         /// in a run something else drives (<see cref="MachineHelpAtStart.IsAllowed"/>) and in the tests; a test

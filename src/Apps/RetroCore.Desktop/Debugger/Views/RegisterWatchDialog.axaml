@@ -1,9 +1,10 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         x:Class="RetroCore.Desktop.Debugger.Views.RegisterWatchDialog"
-        Width="440" Height="380" CanResize="False"
+        xmlns:controls="clr-namespace:RetroCore.Desktop.Controls"
+        Width="460" SizeToContent="Height" CanResize="False" ShowInTaskbar="False"
         WindowStartupLocation="CenterOwner"
-        Title="Register Watch">
+        Title="Stop on a register - RetroCore">
 
     <!--
          The visual register-watchpoint builder (AVALONIA_PORT_SPEC.md §2.4). Builds a reg:NAME data
@@ -12,7 +13,9 @@
            [& MASK] OP VALUE  e.g. & 0xFF == 0x10   (OP = == != < > <= >=)
            bit N -> 1 | bit N -> 0 | bit N changed
     -->
-    <Grid RowDefinitions="Auto,Auto,Auto,Auto,*,Auto" Margin="14">
+    <StackPanel Margin="16" Spacing="12">
+    <controls:ErrorStrip x:Name="ProblemStrip" />
+    <Grid RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto">
 
         <Grid Grid.Row="0" ColumnDefinitions="Auto,*" Margin="0,0,0,10">
             <TextBlock Grid.Column="0" Text="Register" VerticalAlignment="Center" Margin="0,0,8,0" />
@@ -20,7 +23,7 @@
         </Grid>
 
         <StackPanel Grid.Row="1" Orientation="Horizontal" Spacing="12" Margin="0,0,0,8">
-            <RadioButton Name="AnyRadio" GroupName="mode" Content="changes (any)" IsChecked="True" />
+            <RadioButton Name="AnyRadio" GroupName="mode" Content="changes" IsChecked="True" />
             <RadioButton Name="ValueRadio" GroupName="mode" Content="matches a value" />
             <RadioButton Name="BitRadio" GroupName="mode" Content="has a bit condition" />
         </StackPanel>
@@ -35,32 +38,33 @@
                 <ComboBoxItem>&lt;=</ComboBoxItem>
                 <ComboBoxItem>&gt;=</ComboBoxItem>
             </ComboBox>
-            <TextBox Name="ValueBox" Width="110" PlaceholderText="value (0x..)" />
-            <TextBlock Text="mask" VerticalAlignment="Center" />
-            <TextBox Name="MaskBox" Width="90" PlaceholderText="opt 0x.." />
+            <TextBox Name="ValueBox" Width="110" PlaceholderText="0x10" />
+            <TextBlock Text="of the bits" VerticalAlignment="Center" />
+            <TextBox Name="MaskBox" Width="90" PlaceholderText="0xFF" />
         </StackPanel>
 
         <!-- Bit mode -->
         <StackPanel Grid.Row="3" Name="BitPanel" Orientation="Horizontal" Spacing="8" IsVisible="False" Margin="0,0,0,8">
             <TextBlock Text="bit" VerticalAlignment="Center" />
             <NumericUpDown Name="BitBox" Minimum="0" Maximum="63" Value="0" Width="90" />
-            <RadioButton Name="RisesRadio" GroupName="bit" Content="-&gt; 1" IsChecked="True" />
-            <RadioButton Name="FallsRadio" GroupName="bit" Content="-&gt; 0" />
-            <RadioButton Name="ChangedRadio" GroupName="bit" Content="changed" />
+            <RadioButton Name="RisesRadio" GroupName="bit" Content="becomes 1" IsChecked="True" />
+            <RadioButton Name="FallsRadio" GroupName="bit" Content="becomes 0" />
+            <RadioButton Name="ChangedRadio" GroupName="bit" Content="changes" />
         </StackPanel>
 
         <Border Grid.Row="4" Background="{DynamicResource SectionBackgroundBrush}" CornerRadius="4" Padding="8" VerticalAlignment="Top">
             <StackPanel>
-                <TextBlock Text="Will arm:" Foreground="{DynamicResource SecondaryTextBrush}" />
+                <TextBlock Text="The machine stops when" Foreground="{DynamicResource SecondaryTextBrush}" />
                 <TextBlock Name="PreviewText" FontFamily="Consolas,Menlo,monospace" Foreground="{DynamicResource AccentBrush}" TextWrapping="Wrap" />
             </StackPanel>
         </Border>
 
         <StackPanel Grid.Row="5" Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8" Margin="0,10,0,0">
-            <Button Name="OkButton" Content="Set" IsDefault="True" />
-            <Button Name="CancelButton" Content="Cancel" IsCancel="True" />
+            <Button Name="OkButton" Content="Set" IsDefault="True" MinWidth="80" HorizontalContentAlignment="Center" />
+            <Button Name="CancelButton" Content="Cancel" IsCancel="True" MinWidth="80" HorizontalContentAlignment="Center" />
         </StackPanel>
 
     </Grid>
+    </StackPanel>
 
 </Window>

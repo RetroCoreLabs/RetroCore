@@ -16,7 +16,7 @@
             </ItemsControl.ItemsPanel>
             <ItemsControl.ItemTemplate>
                 <DataTemplate x:DataType="m:LogLineItem">
-                    <TextBlock Text="{Binding Text}" FontFamily="Consolas,Menlo,monospace" FontSize="12" Foreground="{DynamicResource SecondaryTextBrush}" />
+                    <TextBlock Text="{Binding Text}" FontFamily="Consolas,Menlo,monospace" FontSize="13" Foreground="{DynamicResource SecondaryTextBrush}" />
                 </DataTemplate>
             </ItemsControl.ItemTemplate>
         </ItemsControl>

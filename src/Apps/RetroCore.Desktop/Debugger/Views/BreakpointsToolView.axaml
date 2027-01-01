@@ -5,10 +5,48 @@
              x:Class="RetroCore.Desktop.Debugger.Views.BreakpointsToolView"
              x:DataType="vm:BreakpointsToolViewModel">
 
-    <TabControl>
-        <TabItem Header="Source">
-            <ScrollViewer>
-                <ItemsControl ItemsSource="{Binding Dap.SourceBreakpoints}">
+    <UserControl.Resources>
+        <!-- One breakpoint: its switch, where it is, and under it when it stops. The three lists share it. -->
+        <DataTemplate x:Key="BreakpointRow" x:DataType="m:BreakpointItem">
+            <Grid ColumnDefinitions="Auto,*,Auto,Auto" Margin="4,2">
+                <CheckBox Grid.Column="0" MinWidth="0" Margin="4,0,8,0" VerticalAlignment="Top" IsChecked="{Binding Enabled, Mode=OneWay}" IsEnabled="{Binding CanSwitch}"
+                          Click="OnSwitch" AutomationProperties.Name="Switched on" ToolTip.Tip="On or off. One on a register can only be removed." />
+                <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                    <WrapPanel>
+                        <TextBlock Text="{Binding Location}" Foreground="{DynamicResource PrimaryTextBrush}" FontFamily="Consolas,Menlo,monospace" Margin="0,0,8,0" TextWrapping="Wrap" />
+                        <TextBlock Text="{Binding Access}" Foreground="{DynamicResource PrimaryTextBrush}" Margin="0,0,8,0"
+                                   IsVisible="{Binding Access, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                        <TextBlock Text="{Binding Hits}" Foreground="{DynamicResource SecondaryTextBrush}" />
+                    </WrapPanel>
+                    <TextBlock Text="{Binding Details}" IsVisible="{Binding HasDetails}" TextWrapping="Wrap" Foreground="{DynamicResource Debug.ChangedValueBrush}" FontFamily="Consolas,Menlo,monospace" />
+                    <TextBlock Text="{Binding BoundTo}" TextWrapping="Wrap" FontSize="11" Foreground="{DynamicResource SecondaryTextBrush}"
+                               IsVisible="{Binding BoundTo, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                </StackPanel>
+                <Button Grid.Column="2" Content="Edit" Click="OnEdit" Padding="8,2" Margin="4,0" VerticalAlignment="Top"
+                        ToolTip.Tip="Change its place, its condition or its count" />
+                <Button Grid.Column="3" Click="OnRemove" Padding="4,2" VerticalAlignment="Top"
+                        AutomationProperties.Name="Remove" ToolTip.Tip="Remove">
+                    <Path Data="M4.5,4.5 L11.5,11.5 M11.5,4.5 L4.5,11.5" Width="16" Height="16" StrokeThickness="1.5" Stroke="{DynamicResource PrimaryTextBrush}" />
+                </Button>
+            </Grid>
+        </DataTemplate>
+    </UserControl.Resources>
+
+    <DockPanel Background="{DynamicResource WindowBackgroundBrush}">
+        <TextBlock DockPanel.Dock="Bottom" Text="{Binding Dap.BreakpointMessage}" Margin="8,4" TextWrapping="Wrap" Foreground="{DynamicResource Debug.BreakpointBrush}"
+                   IsVisible="{Binding Dap.BreakpointMessage, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+    <!-- The instruction list comes first: most of the machines here have no source files. -->
+    <TabControl Name="Lists">
+        <TabItem Header="Instruction">
+            <DockPanel>
+                <WrapPanel DockPanel.Dock="Top" Margin="4,4,4,0">
+                    <Button Content="Add…" Click="OnAdd" Tag="Instruction" Margin="0,0,4,4" ToolTip.Tip="Stop when the processor comes to an address" />
+                    <Button Content="Remove all" Click="OnRemoveAll" Tag="Instruction" Margin="0,0,4,4" ToolTip.Tip="Remove all breakpoints, those on source lines too" />
+                </WrapPanel>
+                <TextBlock DockPanel.Dock="Top" Text="None. Add one here, or double-click a line of the disassembly." Margin="8" TextWrapping="Wrap" Foreground="{DynamicResource SecondaryTextBrush}"
+                           IsVisible="{Binding !Dap.SourceBreakpoints.Count}" />
+                <ScrollViewer>
+                    <ItemsControl ItemsSource="{Binding Dap.SourceBreakpoints}" ItemTemplate="{StaticResource BreakpointRow}">
                     <!-- Only the rows in view get a container. Lists here can be long (67,876 stack
                          frames once hung the window), and a plain StackPanel builds every row. -->
                     <ItemsControl.ItemsPanel>
@@ -16,26 +54,55 @@
                             <VirtualizingStackPanel />
                         </ItemsPanelTemplate>
                     </ItemsControl.ItemsPanel>
-                    <ItemsControl.ItemTemplate>
-                        <DataTemplate x:DataType="m:BreakpointItem">
-                            <Grid ColumnDefinitions="60,*,*,60" Margin="8,3">
-                                <TextBlock Grid.Column="0" Text="{Binding Id}" Foreground="{DynamicResource SecondaryTextBrush}" FontFamily="Consolas,Menlo,monospace" />
-                                <TextBlock Grid.Column="1" Text="{Binding Location}" Foreground="{DynamicResource PrimaryTextBrush}" FontFamily="Consolas,Menlo,monospace" />
-                                <TextBlock Grid.Column="2" Text="{Binding BoundTo}" TextWrapping="Wrap" Foreground="{DynamicResource SecondaryTextBrush}" />
-                                <TextBlock Grid.Column="3" Text="{Binding Status}" Foreground="{DynamicResource SuccessBrush}" />
-                            </Grid>
-                        </DataTemplate>
-                    </ItemsControl.ItemTemplate>
-                </ItemsControl>
-            </ScrollViewer>
+                    </ItemsControl>
+                </ScrollViewer>
+            </DockPanel>
         </TabItem>
-        <TabItem Header="Instruction">
-            <TextBlock Text="Instruction breakpoints — P4." Margin="12" Foreground="{DynamicResource SecondaryTextBrush}" />
+        <TabItem Header="Source">
+            <DockPanel>
+                <WrapPanel DockPanel.Dock="Top" Margin="4,4,4,0">
+                    <Button Content="Add…" Click="OnAdd" Tag="Line" Margin="0,0,4,4" ToolTip.Tip="Stop at a line of a source file" />
+                    <Button Content="Remove all" Click="OnRemoveAll" Tag="Line" Margin="0,0,4,4" ToolTip.Tip="Remove all breakpoints on source lines" />
+                </WrapPanel>
+                <TextBlock DockPanel.Dock="Top" Text="None. A breakpoint here is on a line of a source file, and needs symbols that know the lines." Margin="8" TextWrapping="Wrap" Foreground="{DynamicResource SecondaryTextBrush}"
+                           IsVisible="{Binding !Dap.LineBreakpoints.Count}" />
+                <ScrollViewer>
+                    <ItemsControl ItemsSource="{Binding Dap.LineBreakpoints}" ItemTemplate="{StaticResource BreakpointRow}">
+                    <!-- Only the rows in view get a container. Lists here can be long (67,876 stack
+                         frames once hung the window), and a plain StackPanel builds every row. -->
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <VirtualizingStackPanel />
+                        </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    </ItemsControl>
+                </ScrollViewer>
+            </DockPanel>
         </TabItem>
-        <!-- Watchpoints tab shown only when the server reports supportsDataBreakpoints. -->
+        <!-- Shown only when the debugger can stop on memory. -->
         <TabItem Header="Watchpoints" IsVisible="{Binding Dap.SupportsDataBreakpoints}">
-            <TextBlock Text="Watchpoints (register-watch builder) — P4." Margin="12" Foreground="{DynamicResource SecondaryTextBrush}" />
+            <DockPanel>
+                <WrapPanel DockPanel.Dock="Top" Margin="4,4,4,0">
+                    <Button Content="Add…" Click="OnAdd" Tag="Data" Margin="0,0,4,4" ToolTip.Tip="Stop when an address is read or written" />
+                    <Button Content="Register…" Click="OnAddRegister" Tag="Data" Margin="0,0,4,4" ToolTip.Tip="Stop when a register changes or gets a value" />
+                    <Button Content="Remove all" Click="OnRemoveAll" Tag="Data" Margin="0,0,4,4" ToolTip.Tip="Remove all watchpoints" />
+                </WrapPanel>
+                <TextBlock DockPanel.Dock="Top" Text="None. A watchpoint stops the machine when memory is read or written, or when a register changes." Margin="8" TextWrapping="Wrap" Foreground="{DynamicResource SecondaryTextBrush}"
+                           IsVisible="{Binding !Dap.Watchpoints.Count}" />
+                <ScrollViewer>
+                    <ItemsControl ItemsSource="{Binding Dap.Watchpoints}" ItemTemplate="{StaticResource BreakpointRow}">
+                    <!-- Only the rows in view get a container. Lists here can be long (67,876 stack
+                         frames once hung the window), and a plain StackPanel builds every row. -->
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <VirtualizingStackPanel />
+                        </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    </ItemsControl>
+                </ScrollViewer>
+            </DockPanel>
         </TabItem>
     </TabControl>
+    </DockPanel>
 
 </UserControl>

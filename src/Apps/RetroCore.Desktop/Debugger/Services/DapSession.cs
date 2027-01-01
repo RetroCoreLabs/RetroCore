@@ -8,11 +8,10 @@ using RetroCore.Abstractions.Diagnostics;
 using RetroCore.Abstractions.Memory;
 using RetroCore.CPU.Base;
 using RetroCore.CPU.Base.Registers;
-using RetroCore.Debugger.Abstractions;
+using RetroCore.Debugger.Dap.Protocol.Constants;
 using RetroCore.Debugger.Dap.Protocol.Enums;
-using RetroCore.Debugger.Dap.Protocol.Types;
+using RetroCore.Debugger.Dap.Protocol.Requests;
 using RetroCore.Debugger.Dap.Server;
-using RetroCore.Debugger.Dap.Server.Breakpoints;
 using RetroCore.Hosting;
 using RetroCore.Machines.Base;
 
@@ -31,16 +30,14 @@ namespace RetroCore.Desktop.Debugger.Services
     /// engine lock, exactly like the legacy debugger window — so the panels show the actually-running
     /// machine. When constructed without one it seeds static mock data (design-time / preview).
     ///
-    /// In-process is the interim transport that gets live data flowing now; the eventual TCP DAP-client
-    /// transport (the locked decision) fills the same observable surface, so the panels never change.
+    /// A machine in another program is reached with the debug protocol (see <see cref="Connect"/>) and fills the
+    /// same observable surface, so the panels do not know the difference. Breakpoints, the call stack, the trace and
+    /// the console are asked for with the same requests in both cases.
     /// </remarks>
     public partial class DapSession : ObservableObject
     {
         /// <summary>The in-process engine, or <c>null</c> in mock mode.</summary>
         private readonly EmulationEngine? _engine;
-
-        /// <summary>Previous register values, for change highlighting.</summary>
-        private readonly Dictionary<string, ulong> _prevReg = new Dictionary<string, ulong>();
 
         /// <summary>Last PC the disassembly was built for (gates disasm rebuilds).</summary>
         private uint _lastDisasmPc = 0xFFFFFFFF;
@@ -63,8 +60,8 @@ namespace RetroCore.Desktop.Debugger.Services
         /// <summary>How many lines the disassembly view asks for above the current instruction now.</summary>
         public int DisassemblyLinesBefore => _disasmLinesBefore;
 
-        /// <summary>Last breakpoint count (gates disasm rebuilds when a BP is added/removed).</summary>
-        private int _lastBpCount = -1;
+        /// <summary>The breakpoints the shown disassembly was marked with (gates disasm rebuilds when one changes).</summary>
+        private long _lastBreakpointMarks = -1;
 
         /// <summary>Whether the debug panel gate is currently held.</summary>
         private bool _panelEnabled;
@@ -160,7 +157,7 @@ namespace RetroCore.Desktop.Debugger.Services
 
         /// <summary>CPU-trace status line (ring on/off, capacity, total instructions).</summary>
         [ObservableProperty]
-        private string _traceStatus = "Trace ring off.";
+        private string _traceStatus = "Trace is off.";
 
         /// <summary>Debug Status dashboard text (state / capabilities / session stats).</summary>
         [ObservableProperty]
@@ -188,53 +185,20 @@ namespace RetroCore.Desktop.Debugger.Services
             _panelEnabled = true;
             SupportsDataBreakpoints = true;
             SupportsStepBack = false;
-            SubscribeToDapTraffic();
+            ListenToEvents();
+            Listen();
             Refresh();
-        }
-
-        /// <summary>
-        /// Mirror the DAP session's outgoing traffic into <see cref="ProtocolLog"/>.
-        /// </summary>
-        /// <remarks>
-        /// The DAP Protocol Log panel was permanently EMPTY (reported 2026-09-05). The cause was
-        /// mundane: <see cref="ProtocolLog"/> was declared and bound to the view, and had exactly
-        /// ONE reference in the whole codebase — its own declaration. Nothing ever wrote a line.
-        ///
-        /// It is worth being clear about what this panel can and cannot show, because an empty
-        /// log invites the much worse conclusion that DAP has been abandoned. It has not:
-        /// <c>DapDebugSession</c> is live and serves external clients (VS Code) over the TCP
-        /// server behind the <c>DapTcpEnabled</c> setting.
-        ///
-        /// The IN-APP debugger, though, deliberately does NOT round-trip through the protocol.
-        /// <see cref="Refresh"/> reads <c>machine.Cpu</c> / <c>CpuRegisters</c> directly under
-        /// the engine lock, which is why it can repaint at 150 ms without serialising anything.
-        /// So this panel legitimately shows only what the SESSION emits — events and reverse
-        /// requests — and stays quiet while nothing is attached and nothing has happened. That
-        /// is different from "empty for ever", which is what the bug produced.
-        /// </remarks>
-        private void SubscribeToDapTraffic()
-        {
-            DapDebugSession? session = _engine?.Debug?.Session;
-            if (session == null)
-            {
-                return;
-            }
-
-            session.EventEmitted += evt =>
-            {
-                if (evt != null) AppendProtocolLine("event: " + evt.Event);
-            };
-
-            session.ReverseRequestEmitted += request =>
-            {
-                if (request != null) AppendProtocolLine("reverse request: " + request.Command);
-            };
         }
 
         /// <summary>
         /// Append one line to the protocol transcript, trimming it so a long session cannot grow
         /// without bound.
         /// </summary>
+        /// <remarks>
+        /// The window reads the machine in this program directly, not with requests (see <see cref="Refresh"/>), and
+        /// what it looks at several times a second is not written here. So the panel shows the events of the
+        /// debugger, and the requests the user's own actions send; it stays quiet while nothing happens.
+        /// </remarks>
         /// <param name="text">
         /// The line to add.
         /// </param>
@@ -244,14 +208,19 @@ namespace RetroCore.Desktop.Debugger.Services
             // the UI, so marshal before touching it.
             Avalonia.Threading.Dispatcher.UIThread.Post(() =>
             {
-                ProtocolLog.Add(new LogLineItem { Text = text, Category = "dap" });
-
-                const int MaxProtocolLines = 500;
-                while (ProtocolLog.Count > MaxProtocolLines)
-                {
-                    ProtocolLog.RemoveAt(0);
-                }
+                AppendLine(ProtocolLog, text, "dap");
             });
+        }
+
+        private static void AppendLine(ObservableCollection<LogLineItem> log, string text, string category)
+        {
+            log.Add(new LogLineItem { Text = text, Category = category });
+
+            const int MaxLines = 500;
+            while (log.Count > MaxLines)
+            {
+                log.RemoveAt(0);
+            }
         }
 
         // One of the session's steps.
@@ -288,8 +257,14 @@ namespace RetroCore.Desktop.Debugger.Services
         /// <summary>Source lines of the active file (Source panel).</summary>
         public ObservableCollection<SourceLineItem> SourceLines { get; } = new ObservableCollection<SourceLineItem>();
 
-        /// <summary>Source / instruction breakpoints (Breakpoints panel).</summary>
+        /// <summary>All breakpoints on instructions, those set on source lines included (Breakpoints panel, Instruction tab).</summary>
         public BatchObservableCollection<BreakpointItem> SourceBreakpoints { get; } = new BatchObservableCollection<BreakpointItem>();
+
+        /// <summary>The breakpoints that were set on a line of a source file (Breakpoints panel, Source tab).</summary>
+        public BatchObservableCollection<BreakpointItem> LineBreakpoints { get; } = new BatchObservableCollection<BreakpointItem>();
+
+        /// <summary>The breakpoints on memory, I/O ports and registers (Breakpoints panel, Watchpoints tab).</summary>
+        public BatchObservableCollection<BreakpointItem> Watchpoints { get; } = new BatchObservableCollection<BreakpointItem>();
 
         /// <summary>Console + log lines (Console panel).</summary>
         public ObservableCollection<LogLineItem> ConsoleLog { get; } = new ObservableCollection<LogLineItem>();
@@ -306,7 +281,7 @@ namespace RetroCore.Desktop.Debugger.Services
         /// <summary>User watch expressions + live values (Watch panel).</summary>
         public ObservableCollection<WatchItem> Watches { get; } = new ObservableCollection<WatchItem>();
 
-        /// <summary>Threads (RetroCore CPUs are single-threaded — one entry).</summary>
+        /// <summary>The processors of the machine: each is a thread of the debug protocol.</summary>
         public ObservableCollection<ThreadItem> Threads { get; } = new ObservableCollection<ThreadItem>();
 
         // ── Lifecycle / refresh ─────────────────────────────────────────────────────────
@@ -316,6 +291,8 @@ namespace RetroCore.Desktop.Debugger.Services
         /// </summary>
         public void Shutdown()
         {
+            StopListening();
+            LeaveRemote();
             if (_panelEnabled && _engine != null)
             {
                 _engine.Debug.DisableForPanel();
@@ -332,23 +309,19 @@ namespace RetroCore.Desktop.Debugger.Services
         /// </remarks>
         public void Refresh()
         {
-            if (_engine == null)
+            if (_remote != null)
+            {
+                RefreshRemote();
+                return;
+            }
+
+            if (_engine == null || !_panelEnabled)
             {
                 return;
             }
 
-            List<RegisterItem>? regSnap = null;
-            List<DisasmLineItem>? disSnap = null;
-            List<BreakpointItem>? bpSnap = null;
-            List<StackFrameItem>? stackSnap = null;
-            List<MemoryRowItem>? memSnap = null;
-            List<TraceItem>? traceSnap = null;
-            List<string>? watchValues = null;
-            string traceStatusLocal = TraceStatus;
-            bool running = false;
-            bool hasMachine = false;
-            uint pc = 0;
-            string proc = "(no machine)";
+            Listen();
+            DebugPicture picture = new DebugPicture();
 
             // TryInvoke, NOT Invoke. This runs on the UI thread every 150 ms, and Invoke blocks
             // until the emulation thread finishes its current CPU slice — which that thread
@@ -362,55 +335,7 @@ namespace RetroCore.Desktop.Debugger.Services
             // using Invoke, because a dropped reset or breakpoint would be a real bug.
             bool refreshed = _engine.TryInvoke(() =>
             {
-                MachineBase? machine = _engine.CurrentMachine;
-                if (machine == null)
-                {
-                    return;
-                }
-
-                hasMachine = true;
-                running = _engine.AutoRun;
-                CpuBase cpu = machine.Cpu;
-                DapDebugSession? session = _engine.Debug.Session;
-                proc = TrimMachineName(machine.GetType().Name);
-
-                RegistersBase? regs = cpu.CpuRegisters;
-                if (regs != null)
-                {
-                    pc = (uint)regs.PC;
-                    regSnap = SnapshotRegisters(regs);
-                }
-
-                bpSnap = SnapshotBreakpoints(session);
-                int bpCount = bpSnap?.Count ?? 0;
-
-                // Only rebuild the (heavier) disassembly when the PC moved or a breakpoint changed.
-                // The code address is BreakpointAddress, not PC: on the x86 PC is the offset in
-                // the code segment (IP / EIP), while the disassembler, the breakpoints and the
-                // instruction history all name code by its linear address. On every other CPU
-                // the two are the same.
-                uint codeAddr = cpu.BreakpointAddress;
-                if (codeAddr != _lastDisasmPc || bpCount != _lastBpCount || _disasmLinesBefore != _lastDisasmLinesBefore)
-                {
-                    disSnap = SnapshotDisassembly(cpu, session, codeAddr);
-                    _lastDisasmPc = codeAddr;
-                    _lastDisasmLinesBefore = _disasmLinesBefore;
-                    _lastBpCount = bpCount;
-                }
-
-                stackSnap = SnapshotStack(cpu, pc);
-                memSnap = SnapshotMemory(cpu, ParseHex(MemoryAddressText));
-
-                // Read the trace ring only while stopped (it churns constantly while running).
-                if (TraceEnabled && !running)
-                {
-                    traceSnap = SnapshotTrace(cpu);
-                    traceStatusLocal = "ring " + (cpu.TraceRingBufferEnabled ? "on" : "off")
-                        + ", cap " + cpu.TraceRingBufferCapacity.ToString(CultureInfo.InvariantCulture)
-                        + ", " + cpu.TotalInstructionsExecuted.ToString(CultureInfo.InvariantCulture) + " instr";
-                }
-
-                watchValues = EvaluateWatches(regs, cpu);
+                ReadMachine(picture);
             },
             // A slice at 60 fps is ~16 ms of work. Waiting a couple of frames absorbs a normal
             // long instruction; anything past that means the emulation thread is genuinely busy,
@@ -425,62 +350,134 @@ namespace RetroCore.Desktop.Debugger.Services
                 return;
             }
 
-            // Apply the snapshot to the observable surface (UI thread).
-            State = !hasMachine ? DebuggerState.Disconnected : (running ? DebuggerState.Running : DebuggerState.Stopped);
-            ConnectionLabel = hasMachine ? (running ? "Running" : "Connected") : "No machine";
-            ProcessName = proc;
-            StopReason = running ? string.Empty : "paused";
-            Location = hasMachine ? "PC @ 0x" + pc.ToString("X4", CultureInfo.InvariantCulture) : string.Empty;
+            Show(picture);
+        }
 
-            if (regSnap != null)
+        // Reads the machine in this program. Runs under the engine's lock.
+        private void ReadMachine(DebugPicture picture)
+        {
+            MachineBase? machine = _engine!.CurrentMachine;
+            if (machine == null)
             {
-                Replace(Registers, regSnap);
+                return;
             }
 
-            if (disSnap != null)
+            CpuBase cpu = machine.Cpu;
+            DapDebugSession? session = _engine.Debug.Session;
+            picture.HasMachine = true;
+            picture.Running = _engine.AutoRun;
+            picture.Process = TrimMachineName(machine.GetType().Name);
+            picture.Instructions = cpu.TotalInstructionsExecuted;
+            picture.ProcessorStopReason = cpu.LastStopReason;
+            _localStops.Fill(picture);
+
+            RegistersBase? regs = cpu.CpuRegisters;
+            if (regs != null)
             {
-                Replace(Disassembly, disSnap);
+                picture.Pc = (uint)regs.PC;
+                picture.Registers = SnapshotRegisters(regs);
             }
 
-            if (bpSnap != null)
+            if (session != null)
             {
-                Replace(SourceBreakpoints, bpSnap);
+                DapAsk look = session.Look;
+                picture.Breakpoints = DapReader.Breakpoints(look);
+                picture.Watchpoints = DapReader.Watchpoints(look);
+                DapReader.Stack(look, picture);
+                DapReader.Trace(look, picture);
+                picture.Threads = DapReader.Threads(look);
+                if (TerminalCapture) picture.ConsoleOutput = DapReader.Body<RetroCore.Debugger.Dap.Protocol.Responses.ConsoleReadResponseBody>(look, DapCommands.ConsoleRead, null)?.Output ?? string.Empty;
             }
 
-            if (stackSnap != null)
+            // Only rebuild the (heavier) disassembly when the PC moved or a breakpoint changed.
+            // The code address is BreakpointAddress, not PC: on the x86 PC is the offset in
+            // the code segment (IP / EIP), while the disassembler, the breakpoints and the
+            // instruction history all name code by its linear address. On every other CPU
+            // the two are the same.
+            uint codeAddr = cpu.BreakpointAddress;
+            long marks = MarksOf(picture.Breakpoints);
+            if (codeAddr != _lastDisasmPc || marks != _lastBreakpointMarks || _disasmLinesBefore != _lastDisasmLinesBefore)
             {
-                Replace(StackFrames, stackSnap);
+                picture.Disassembly = SnapshotDisassembly(cpu, session, codeAddr);
+                _lastDisasmPc = codeAddr;
+                _lastDisasmLinesBefore = _disasmLinesBefore;
+                _lastBreakpointMarks = marks;
             }
 
-            if (memSnap != null)
+            picture.Memory = SnapshotMemory(cpu, ParseHex(MemoryAddressText));
+            EvaluateWatches(picture, cpu, session);
+        }
+
+        // Applies a picture to the observable surface (UI thread).
+        private void Show(DebugPicture picture)
+        {
+            bool running = picture.Running;
+            NoteStop(picture);
+            State = !picture.HasMachine ? DebuggerState.Disconnected : (running ? DebuggerState.Running : DebuggerState.Stopped);
+            ConnectionLabel = !picture.HasMachine ? "No machine" : (running ? "Running" : "Stopped") + (_remote == null ? string.Empty : ", " + _remote.Place);
+            ProcessName = picture.Process;
+            StopReason = !picture.HasMachine || running ? string.Empty : DescribeStop(picture);
+            Location = picture.HasMachine ? "PC @ 0x" + picture.Pc.ToString("X4", CultureInfo.InvariantCulture) : string.Empty;
+
+            if (picture.Registers != null)
             {
-                Replace(MemoryRows, memSnap);
+                Replace(Registers, picture.Registers);
             }
 
-            if (traceSnap != null)
+            if (picture.Disassembly != null)
             {
-                Replace(TraceEntries, traceSnap);
+                Replace(Disassembly, picture.Disassembly);
             }
 
-            TraceStatus = traceStatusLocal;
-            StatusReport = BuildStatusReport(hasMachine, running, proc, pc, bpSnap?.Count ?? 0);
-
-            if (watchValues != null)
+            if (picture.Breakpoints != null)
             {
-                for (int i = 0; i < watchValues.Count && i < Watches.Count; i++)
+                ShowBreakpoints(picture.Breakpoints);
+            }
+
+            if (picture.Watchpoints != null)
+            {
+                Merge(Watchpoints, picture.Watchpoints);
+            }
+
+            if (picture.Stack != null)
+            {
+                Replace(StackFrames, picture.Stack);
+            }
+
+            if (picture.Memory != null)
+            {
+                Replace(MemoryRows, picture.Memory);
+            }
+
+            TraceEnabled = picture.Tracing;
+            TraceStatus = picture.Tracing ? picture.TraceStatus : "Trace is off.";
+            if (picture.Trace != null)
+            {
+                Replace(TraceEntries, picture.Trace);
+            }
+            else if (!picture.Tracing && TraceEntries.Count != 0)
+            {
+                TraceEntries.Clear();
+            }
+
+            ShowThreads(picture.Threads);
+            ShowSource(picture);
+            AppendTerminal(picture.ConsoleOutput);
+            StatusReport = BuildStatusReport(picture);
+
+            if (picture.WatchValues != null && picture.WatchNames != null)
+            {
+                for (int i = 0; i < picture.WatchValues.Count && i < Watches.Count; i++)
                 {
-                    Watches[i].Value = watchValues[i];
+                    if (Watches[i].Expression != picture.WatchNames[i])
+                    {
+                        // Added or removed since the values were read: the next picture has it.
+                        break;
+                    }
+
+                    Watches[i].Value = picture.WatchValues[i];
+                    Watches[i].Changed = WatchChanged(picture, i);
                 }
-            }
-
-            if (hasMachine && Threads.Count == 0)
-            {
-                Threads.Add(new ThreadItem { Id = 1, Name = "main", IsCurrent = true });
-            }
-
-            if (SourceLines.Count == 0)
-            {
-                SourceLines.Add(new SourceLineItem { LineNumber = 0, Text = "(no source file for this machine — use the Disassembly tab)" });
             }
         }
 
@@ -490,6 +487,12 @@ namespace RetroCore.Desktop.Debugger.Services
         public void Continue()
         {
             StepMessage = string.Empty;
+            if (_remote != null)
+            {
+                Ask(DapCommands.Continue, new ContinueRequest { ThreadId = 1 }, ShowRefusal);
+                return;
+            }
+
             if (_engine == null)
             {
                 SetMockRunning();
@@ -514,6 +517,12 @@ namespace RetroCore.Desktop.Debugger.Services
         /// <summary>Pause a running target.</summary>
         public void Break()
         {
+            if (_remote != null)
+            {
+                Ask(DapCommands.Pause, new PauseRequest { ThreadId = 1 }, ShowRefusal);
+                return;
+            }
+
             if (_engine == null)
             {
                 SetMockStopped("pause");
@@ -538,63 +547,31 @@ namespace RetroCore.Desktop.Debugger.Services
         /// <summary>One instruction, or the whole subroutine when the program stands at a call.</summary>
         public void StepOver()
         {
-            Step((DapDebugSession session, out string? refusal) => session.StepOver(out refusal));
+            Step((DapDebugSession session, out string? refusal) => session.StepOver(out refusal), DapCommands.Next, new NextRequest { ThreadId = 1, Granularity = SteppingGranularity.Instruction });
         }
 
         /// <summary>One instruction.</summary>
         public void StepIn()
         {
-            Step((DapDebugSession session, out string? refusal) => session.StepIn(out refusal));
+            Step((DapDebugSession session, out string? refusal) => session.StepIn(out refusal), DapCommands.StepIn, new StepInRequest { ThreadId = 1, Granularity = SteppingGranularity.Instruction });
         }
 
         /// <summary>Until the subroutine the program is in has returned.</summary>
         public void StepOut()
         {
-            Step((DapDebugSession session, out string? refusal) => session.StepOut(out refusal));
-        }
-
-        /// <summary>Step backward (only when supported; unsupported in-process for now).</summary>
-        public void StepBack()
-        {
+            Step((DapDebugSession session, out string? refusal) => session.StepOut(out refusal), DapCommands.StepOut, new StepOutRequest { ThreadId = 1, Granularity = SteppingGranularity.Instruction });
         }
 
         /// <summary>
-        /// Toggles an instruction breakpoint at <paramref name="addr"/> (clicked in the disassembly).
+        /// One instruction back. Only a debugger that says it can (<see cref="SupportsStepBack"/>) is asked;
+        /// RetroCore's own cannot.
         /// </summary>
-        /// <param name="addr">
-        /// The instruction address.
-        /// </param>
-        public void ToggleBreakpoint(uint addr)
+        public void StepBack()
         {
-            if (_engine == null)
+            if (SupportsStepBack)
             {
-                return;
+                Ask(DapCommands.StepBack, new StepBackRequest { ThreadId = 1 }, ShowRefusal);
             }
-
-            _engine.Invoke(() =>
-            {
-                DapDebugSession? session = _engine.Debug.Session;
-                if (session == null)
-                {
-                    return;
-                }
-
-                if (session.Breakpoints.Contains(addr))
-                {
-                    int id = session.Breakpoints.GetId(addr);
-                    if (id > 0)
-                    {
-                        session.Breakpoints.Remove(id);
-                    }
-                }
-                else
-                {
-                    session.Breakpoints.Add(addr);
-                }
-            });
-
-            _lastBpCount = -1;   // force the disassembly + breakpoint lists to rebuild
-            Refresh();
         }
 
         /// <summary>Re-reads the memory dump at the current <see cref="MemoryAddressText"/>.</summary>
@@ -633,6 +610,12 @@ namespace RetroCore.Desktop.Debugger.Services
             if (pattern == null)
             {
                 MemorySearchStatus = error;
+                return;
+            }
+
+            if (_remote != null)
+            {
+                MemorySearchStatus = "Search works on the machine in this program only.";
                 return;
             }
 
@@ -758,7 +741,10 @@ namespace RetroCore.Desktop.Debugger.Services
             Refresh();
         }
 
-        /// <summary>Adds a watch expression (a register name, or <c>*0xADDR</c> for a memory byte).</summary>
+        /// <summary>
+        /// Adds a watch expression: a register name, <c>*0xADDR</c> for a memory byte, or what a breakpoint's
+        /// condition can hold, such as <c>A + 1</c>.
+        /// </summary>
         /// <param name="expression">The expression to watch.</param>
         public void AddWatch(string expression)
         {
@@ -778,45 +764,17 @@ namespace RetroCore.Desktop.Debugger.Services
             Watches.Remove(item);
         }
 
-        /// <summary>Enables the CPU trace ring buffer (captures retired instructions).</summary>
-        public void EnableTrace()
-        {
-            if (_engine == null)
-            {
-                return;
-            }
-
-            _engine.Invoke(() =>
-            {
-                MachineBase? machine = _engine.CurrentMachine;
-                machine?.Cpu.EnableTraceRingBuffer(4096);
-            });
-            TraceEnabled = true;
-            Refresh();
-        }
-
-        /// <summary>Disables the CPU trace ring buffer.</summary>
-        public void DisableTrace()
-        {
-            if (_engine == null)
-            {
-                return;
-            }
-
-            _engine.Invoke(() =>
-            {
-                MachineBase? machine = _engine.CurrentMachine;
-                machine?.Cpu.DisableTraceRingBuffer();
-            });
-            TraceEnabled = false;
-            TraceEntries.Clear();
-            TraceStatus = "Trace ring off.";
-        }
-
         // The session makes the step, as for a client on the protocol: over a subroutine, out of one,
         // and with the break points left as they are.
-        private void Step(SessionStep step)
+        private void Step(SessionStep step, string command, object arguments)
         {
+            if (_remote != null)
+            {
+                StepMessage = string.Empty;
+                Ask(command, arguments, ShowRefusal);
+                return;
+            }
+
             if (_engine == null)
             {
                 SetMockStopped("step");
@@ -862,21 +820,23 @@ namespace RetroCore.Desktop.Debugger.Services
             foreach (RegisterDetail rd in info.Registers.Values)
             {
                 int digits = rd.registerSize > 0 ? rd.registerSize : 1;
-                string value = "0x" + rd.registerValue.ToString("X" + digits.ToString(CultureInfo.InvariantCulture), CultureInfo.InvariantCulture);
-                bool changed = _prevReg.TryGetValue(rd.registerName, out ulong prev) && prev != rd.registerValue;
-                _prevReg[rd.registerName] = rd.registerValue;
-
+                string value = RegisterText(rd, digits);
                 int bits = rd.registerBits > 0 ? rd.registerBits : digits * 4;
                 list.Add(new RegisterItem
                 {
                     Name = rd.registerName,
                     Value = value,
-                    Width = bits + "-bit",
-                    Changed = changed,
+                    Width = rd.IsStringValue ? "text" : bits + "-bit",
                 });
             }
 
             return list;
+        }
+
+        private static string RegisterText(RegisterDetail register, int digits)
+        {
+            if (register.IsStringValue) return register.registerStringValue;
+            return "0x" + register.registerValue.ToString("X" + digits.ToString(CultureInfo.InvariantCulture), CultureInfo.InvariantCulture);
         }
 
         private List<DisasmLineItem> SnapshotDisassembly(CpuBase cpu, DapDebugSession? session, uint pc)
@@ -896,13 +856,16 @@ namespace RetroCore.Desktop.Debugger.Services
             for (int i = 0; i < lines.Count; i++)
             {
                 uint a = lines[i].Address;
+                bool breakpoint = session != null && session.Breakpoints.IsUserBreakpoint(a);
+                bool on = breakpoint && (session!.Breakpoints.FindUse(a)?.Enabled ?? true);
                 list.Add(new DisasmLineItem
                 {
                     Addr = a,
                     Address = "0x" + a.ToString(a > 0xFFFF ? "X8" : "X4", CultureInfo.InvariantCulture),
                     Text = lines[i].Text,
                     IsCurrent = lines[i].Kind == DisassemblyLineKind.Current,
-                    HasBreakpoint = session != null && session.Breakpoints.Contains(a),
+                    HasBreakpoint = breakpoint && on,
+                    HasBreakpointOff = breakpoint && !on,
                     Origin = OriginMark(lines[i].Kind),
                     OriginTip = OriginTip(lines[i].Kind),
                 });
@@ -939,79 +902,6 @@ namespace RetroCore.Desktop.Debugger.Services
             _ => "? = decoded from a guessed start: may be cut out of other instructions or data",
         };
 
-        private static List<BreakpointItem> SnapshotBreakpoints(DapDebugSession? session)
-        {
-            List<BreakpointItem> list = new List<BreakpointItem>();
-            if (session == null)
-            {
-                return list;
-            }
-
-            IReadOnlyList<Breakpoint> bps = session.DescribeInstructionBreakpoints();
-            for (int i = 0; i < bps.Count; i++)
-            {
-                Breakpoint bp = bps[i];
-                list.Add(new BreakpointItem
-                {
-                    Id = bp.Id ?? 0,
-                    Location = bp.InstructionReference ?? string.Empty,
-                    BoundTo = DescribeBinding(bp),
-                    Condition = bp.InstructionBreakpoint?.Condition ?? string.Empty,
-                    Status = bp.Verified ? "OK" : "Pend",
-                    Verified = bp.Verified,
-                });
-            }
-
-            return list;
-        }
-
-        // The address space, the processor of a machine with several, and the level or program.
-        private static string DescribeBinding(Breakpoint bp)
-        {
-            string text = bp.AddressSpace == DapDataAddressSpace.Physical ? "physical"
-                : bp.AddressSpace == DapDataAddressSpace.ISpace ? "instruction space" : "virtual";
-            if (bp.Processor != null) text += ", " + bp.Processor;
-            if (bp.Pil.HasValue) text += ", level " + bp.Pil.Value.ToString(CultureInfo.InvariantCulture);
-            if (bp.Program != null) text += ", " + bp.Program;
-            return text;
-        }
-
-        private static List<StackFrameItem> SnapshotStack(CpuBase cpu, uint pc)
-        {
-            List<StackFrameItem> list = new List<StackFrameItem>();
-            ICallStackTracker? tracker = cpu.CallStack;
-            if (tracker != null)
-            {
-                System.Collections.Generic.IReadOnlyList<uint> frames = tracker.GetFrames();
-                for (int i = 0; i < frames.Count; i++)
-                {
-                    uint a = frames[frames.Count - 1 - i];
-                    list.Add(new StackFrameItem
-                    {
-                        Index = i,
-                        Function = "(0x" + a.ToString("X4", CultureInfo.InvariantCulture) + ")",
-                        Address = "0x" + a.ToString("X4", CultureInfo.InvariantCulture),
-                        Location = string.Empty,
-                    });
-                }
-            }
-
-            // Innermost frame = current PC.
-            list.Insert(0, new StackFrameItem
-            {
-                Index = 0,
-                Function = "(current)",
-                Address = "0x" + pc.ToString("X4", CultureInfo.InvariantCulture),
-                Location = string.Empty,
-            });
-            for (int i = 0; i < list.Count; i++)
-            {
-                list[i].Index = i;
-            }
-
-            return list;
-        }
-
         /// <summary>
         /// Build the Memory panel rows at <paramref name="start"/> using the panel's current row
         /// width, row count, unit width and number base. Runs under the emulation lock.
@@ -1025,39 +915,55 @@ namespace RetroCore.Desktop.Debugger.Services
             int rows = MemoryRowCount < 1 ? 16 : MemoryRowCount;
             // Auto width is a byte: the CPU description carries no data width.
             int unitBytes = MemoryWidth == MemoryWidthChoice.Word ? 2 : 1;
-            NumberBase numberBase = ToNumberBase(cpu, MemoryRadix);
             int addressBits = cpu.Description != null && cpu.Description.AddressBits > 0 ? cpu.Description.AddressBits : 16;
-            bool bigEndian = cpu.Endian == Endian.BigEndian;
+            byte[] data = new byte[cols * rows];
+            for (int i = 0; i < data.Length; i++)
+            {
+                data[i] = cpu.ReadByteForDebugger(start + (uint)i);
+            }
 
+            return FormatMemory(data, start, cols, unitBytes, 1, addressBits, cpu.Endian == Endian.BigEndian, ToNumberBase(cpu, MemoryRadix));
+        }
+
+        /// <summary>Writes the rows of a memory dump.</summary>
+        /// <param name="data">The bytes.</param>
+        /// <param name="start">The address of the first one.</param>
+        /// <param name="cols">Bytes per row.</param>
+        /// <param name="unitBytes">Bytes per shown number.</param>
+        /// <param name="bytesPerAddress">How many bytes one address holds.</param>
+        /// <param name="addressBits">How wide an address is.</param>
+        /// <param name="bigEndian">Whether the high byte of a word comes first.</param>
+        /// <param name="numberBase">The number base.</param>
+        /// <returns>The rows.</returns>
+        private static List<MemoryRowItem> FormatMemory(byte[] data, uint start, int cols, int unitBytes, int bytesPerAddress, int addressBits, bool bigEndian, NumberBase numberBase)
+        {
+            int rows = data.Length / cols;
             List<MemoryRowItem> list = new List<MemoryRowItem>(rows);
-            System.Text.StringBuilder data = new System.Text.StringBuilder(cols * 4);
+            System.Text.StringBuilder text = new System.Text.StringBuilder(cols * 4);
             System.Text.StringBuilder ascii = new System.Text.StringBuilder(cols);
-            Span<byte> unitBytesBuffer = stackalloc byte[2];
             for (int r = 0; r < rows; r++)
             {
-                uint rowAddr = start + (uint)(r * cols);
-                data.Clear();
+                text.Clear();
                 ascii.Clear();
-                for (int c = 0; c < cols; c += unitBytes)
+                for (int c = 0; c + unitBytes <= cols; c += unitBytes)
                 {
+                    ReadOnlySpan<byte> bytes = data.AsSpan(r * cols + c, unitBytes);
                     for (int k = 0; k < unitBytes; k++)
                     {
-                        byte b = cpu.ReadByteForDebugger(rowAddr + (uint)(c + k));
-                        unitBytesBuffer[k] = b;
-                        ascii.Append(b >= 0x20 && b < 0x7F ? (char)b : '.');
+                        ascii.Append(bytes[k] >= 0x20 && bytes[k] < 0x7F ? (char)bytes[k] : '.');
                     }
 
                     // Joined in the CPU's own byte order, so a 16-bit word reads the way the
                     // machine's documentation writes it.
-                    ulong unit = MemoryDumpFormatter.JoinBytes(unitBytesBuffer.Slice(0, unitBytes), bigEndian);
-                    if (c > 0) data.Append(' ');
-                    data.Append(MemoryDumpFormatter.FormatUnit(unit, unitBytes * 8, numberBase));
+                    ulong unit = MemoryDumpFormatter.JoinBytes(bytes, bigEndian);
+                    if (c > 0) text.Append(' ');
+                    text.Append(MemoryDumpFormatter.FormatUnit(unit, unitBytes * 8, numberBase));
                 }
 
                 list.Add(new MemoryRowItem
                 {
-                    Address = MemoryDumpFormatter.FormatUnit(rowAddr, addressBits, numberBase),
-                    Hex = data.ToString(),
+                    Address = MemoryDumpFormatter.FormatUnit(start + (uint)(r * cols / bytesPerAddress), addressBits, numberBase),
+                    Hex = text.ToString(),
                     Ascii = ascii.ToString(),
                 });
             }
@@ -1083,81 +989,37 @@ namespace RetroCore.Desktop.Debugger.Services
             }
         }
 
-        private List<string> EvaluateWatches(RegistersBase? regs, CpuBase cpu)
+        private void EvaluateWatches(DebugPicture picture, CpuBase cpu, DapDebugSession? session)
         {
-            // Build a register name -> formatted value map from the live snapshot.
-            Dictionary<string, string> regMap = new Dictionary<string, string>();
-            if (regs != null)
-            {
-                RegisterInfo info = regs.GetRegisterInfo();
-                foreach (RegisterDetail rd in info.Registers.Values)
-                {
-                    int digits = rd.registerSize > 0 ? rd.registerSize : 1;
-                    regMap[rd.registerName] = "0x" + rd.registerValue.ToString("X" + digits.ToString(CultureInfo.InvariantCulture), CultureInfo.InvariantCulture);
-                }
-            }
-
-            List<string> vals = new List<string>(Watches.Count);
+            List<string> names = new List<string>(Watches.Count);
+            List<string> values = new List<string>(Watches.Count);
             for (int i = 0; i < Watches.Count; i++)
             {
-                string e = Watches[i].Expression.Trim();
-                string val;
-                if (regMap.TryGetValue(e, out string? rv))
-                {
-                    val = rv;
-                }
-                else if (e.StartsWith("*", System.StringComparison.Ordinal))
-                {
-                    // *0xADDR — a single memory byte.
-                    uint addr = ParseHex(e.Substring(1));
-                    val = "0x" + cpu.ReadByteForDebugger(addr).ToString("X2", CultureInfo.InvariantCulture);
-                }
-                else
-                {
-                    val = "(?)";
-                }
-
-                vals.Add(val);
+                string expression = Watches[i].Expression;
+                names.Add(expression);
+                values.Add(EvaluateWatch(picture, cpu, session, expression.Trim()));
             }
 
-            return vals;
+            picture.WatchNames = names;
+            picture.WatchValues = values;
         }
 
-        private static List<TraceItem> SnapshotTrace(CpuBase cpu)
+        private static string EvaluateWatch(DebugPicture picture, CpuBase cpu, DapDebugSession? session, string expression)
         {
-            List<TraceItem> list = new List<TraceItem>();
-            System.Collections.Generic.IReadOnlyList<ExecutionTrace> ring = cpu.GetTraceRingSnapshot(200);
-            for (int i = 0; i < ring.Count; i++)
+            // The same text as in the list of registers.
+            for (int i = 0; picture.Registers != null && i < picture.Registers.Count; i++)
             {
-                ExecutionTrace t = ring[i];
-                list.Add(new TraceItem
-                {
-                    Pc = "0x" + t.Pc.ToString("X4", CultureInfo.InvariantCulture),
-                    OpCode = "0x" + t.OpCode.ToString("X", CultureInfo.InvariantCulture),
-                    Mnemonic = t.OpCodeName,
-                    Text = t.Text,
-                });
+                if (picture.Registers[i].Name == expression) return picture.Registers[i].Value;
             }
 
-            return list;
-        }
-
-        private string BuildStatusReport(bool hasMachine, bool running, string proc, uint pc, int bpCount)
-        {
-            if (!hasMachine)
+            if (expression.StartsWith('*'))
             {
-                return "No machine attached.";
+                // *0xADDR — a single memory byte.
+                if (!uint.TryParse(DapReader.HexDigits(expression.Substring(1)), NumberStyles.HexNumber, CultureInfo.InvariantCulture, out uint address)) return "(no address)";
+                return "0x" + cpu.ReadByteForDebugger(address).ToString("X2", CultureInfo.InvariantCulture);
             }
 
-            System.Text.StringBuilder sb = new System.Text.StringBuilder();
-            sb.Append("State: ").Append(running ? "Running" : "Stopped").Append('\n');
-            sb.Append("Process: ").Append(proc).Append('\n');
-            sb.Append("PC: 0x").Append(pc.ToString("X4", CultureInfo.InvariantCulture)).Append('\n');
-            sb.Append("Breakpoints: ").Append(bpCount.ToString(CultureInfo.InvariantCulture)).Append('\n');
-            sb.Append("supportsStepBack: ").Append(SupportsStepBack ? "Yes" : "No").Append('\n');
-            sb.Append("supportsDataBreakpoints: ").Append(SupportsDataBreakpoints ? "Yes" : "No").Append('\n');
-            sb.Append("Trace ring: ").Append(TraceEnabled ? "on" : "off");
-            return sb.ToString();
+            return session == null ? "(no value)" : DapReader.Evaluate(session.Look, expression);
         }
 
         private static uint ParseHex(string? text)
@@ -1218,6 +1080,13 @@ namespace RetroCore.Desktop.Debugger.Services
             OnPropertyChanged(nameof(StateText));
         }
 
+        /// <summary>The debugger's own changes of the capabilities go to the buttons that depend on them.</summary>
+        /// <param name="value">Whether a step back can be asked for.</param>
+        partial void OnSupportsStepBackChanged(bool value)
+        {
+            OnPropertyChanged(nameof(StepBackTip));
+        }
+
         private void SetMockRunning()
         {
             StopReason = string.Empty;
@@ -1228,7 +1097,7 @@ namespace RetroCore.Desktop.Debugger.Services
         private void SetMockStopped(string reason)
         {
             StopReason = reason;
-            ConnectionLabel = "Connected";
+            ConnectionLabel = "Stopped";
             State = DebuggerState.Stopped;
         }
 
@@ -1236,7 +1105,7 @@ namespace RetroCore.Desktop.Debugger.Services
         private void SeedMockData()
         {
             State = DebuggerState.Stopped;
-            ConnectionLabel = "Connected";
+            ConnectionLabel = "Stopped";
             ProcessName = "mock";
             StopReason = "breakpoint";
             Location = "READSEC @ 0x0A41";
