@@ -39,7 +39,7 @@ namespace RetroCore.Machines.TDV2200
         Manufacturer = "Tandberg",
         PartNumber = "TD720")]
     [ChipRegisterMap(typeof(Td720PortRegister))]
-    [ChipIndirectRegisterMap(typeof(Td720LatchRegister))]
+    [ChipIndirectRegisterMap(typeof(Td720LatchRegister), RegionName = "Written")]
     public sealed class Td720Ports : ChipBase, IIODevice, IIndirectRegisterFile
     {
         private readonly Td720Link _link;
