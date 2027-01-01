@@ -32,9 +32,9 @@ namespace RetroCore.Chips.Apple.ADB
     /// <remarks>
     /// The transceiver integrates the elapsed delta itself (the HLE model clocks its bus by it, the
     /// firmware model converts it to PIC instructions), so the rate the firmware runs at does not
-    /// depend on how often this shim fires. Register it at the PIC's own instruction rate,
-    /// 921.6 kHz (a 3.6864 MHz crystal divided by four), and each firing advances the firmware by
-    /// about one instruction, the same cadence as the silicon.
+    /// depend on how often this shim fires. Register it at the PIC's own rate of instruction cycles,
+    /// <see cref="AppleADBModemPic.InstructionCycleHz"/> (459 kHz: 3.672 MHz divided by eight), and each
+    /// firing advances the firmware by about one cycle, as the real chip goes.
     /// </remarks>
     public sealed class AppleADBModemScheduler : ISchedulableDevice, IChipHost
     {
