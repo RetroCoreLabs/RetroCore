@@ -378,12 +378,16 @@ namespace RetroCore.CPU.Intelx86.Translation
                 return false;
             }
 
-            // Present check.
+            // The TSS must be marked present: "TSS descriptor is present in memory", NP, error code "New Task's
+            // TSS" (386 DX manual of 1990, Table 7-1, step 1, page 7-10; 80286 manual of 1987, Table 8-1, page
+            // 8-6). Like every check before the state is saved it is a fault in the old task, on the instruction
+            // (see RaiseBeforeSwitch). Until this was changed this fault, and the limit fault below, saved the address of
+            // the instruction AFTER the JMP, CALL or INT n, so a handler that made the TSS present and returned
+            // skipped the switch.
             if ((newAccess & 0x80) == 0)
             {
-                Instructions.Instructions.RaiseFault(ref cpu,
-                    Instructions.Instructions.VectorSegmentNotPresent,
-                    errorCode: (ushort)(newTssSelector & 0xFFFC), hasErrorCode: true);
+                RaiseBeforeSwitch(ref cpu, Instructions.Instructions.VectorSegmentNotPresent, newTssSelector, onInstruction,
+                    "names a TSS that is not present");
                 return false;
             }
 
@@ -426,14 +430,15 @@ namespace RetroCore.CPU.Intelx86.Translation
             uint newTssBase = newDesc.Base;
             uint newTssLimit = newDesc.Limit;
             uint minLimit = new32 ? Tss32MinLimit : Tss16MinLimit;
+            // "TSS segment limit greater than or equal to 103", TS, error code "New Task's TSS" (Table 7-1, step 3);
+            // "Limit of incoming TSS greater than 43" on the 80286 (its Table 8-1). It is the last check made in
+            // the old task: "Check that the TSS descriptor of the new task is marked present and has a valid
+            // limit (greater than or equal to 67H). Any errors up to this point occur in the context of the
+            // current task" (section 7.5, step 2, page 7-9).
             if (newTssLimit < minLimit)
             {
-                Logger.Log(
-                    $"[8086] TaskSwitch: new TSS limit {newTssLimit:X} < {minLimit:X} — #TS",
-                    Logger.LogLevel.CPU);
-                Instructions.Instructions.RaiseFault(ref cpu,
-                    Instructions.Instructions.VectorInvalidTss,
-                    errorCode: (ushort)(newTssSelector & 0xFFFC), hasErrorCode: true);
+                RaiseBeforeSwitch(ref cpu, Instructions.Instructions.VectorInvalidTss, newTssSelector, onInstruction,
+                    "names a TSS whose limit is too small");
                 return false;
             }
 
@@ -484,6 +489,10 @@ namespace RetroCore.CPU.Intelx86.Translation
                 SetBusyBit(ref cpu, newDescAddr);
             }
 
+            // From here on the switch is made, and a fault belongs to the new task: "Load the new task's state
+            // from its TSS and continue execution ... Any errors detected in this step occur in the context of
+            // the new task" (section 7.5, step 5, page 7-9). The checks of the loaded selectors, steps 5 to 17 of
+            // Table 7-1, are NOT made: SegmentLoader.Load looks at the bounds of the descriptor table only.
             // LOAD the new task's state. CR3 changes first so the
             // page tables for the new task are active before segment
             // shadows are populated through SegmentLoader's GDT walk.
