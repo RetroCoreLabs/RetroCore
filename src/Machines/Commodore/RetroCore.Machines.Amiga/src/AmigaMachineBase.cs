@@ -80,6 +80,8 @@ namespace RetroCore.Machines.Amiga
                 if (cpu.State.ResetPending == 0) return;
                 cpu.State.ResetPending = 0;
                 if (!_machine.ChangeProcessor()) _machine.ResetChips();
+                // A system that switched the unit of the 68060 on and now starts Kickstart again.
+                _machine.SwitchFloatingPointOfThe68060Off();
             }
         }
 
@@ -161,6 +163,7 @@ namespace RetroCore.Machines.Amiga
             _timing.Reset();
             _cpu.PendingInterruptLevel = 0;
             _cpu.Reset();
+            SwitchFloatingPointOfThe68060Off();
             RunState = MachineRunState.Stopped;
         }
 

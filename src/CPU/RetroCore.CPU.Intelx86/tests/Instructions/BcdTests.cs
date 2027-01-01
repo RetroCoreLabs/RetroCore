@@ -213,5 +213,110 @@ namespace RetroCore.CPU.Intelx86.Tests.Instructions
             Assert.That(cpu.Registers.AL, Is.EqualTo(0x09));
             Assert.That(cpu.Registers.AF, Is.True);
         }
+
+        // ── DAA / DAS, every AL with every AF and CF ─────────────────────
+
+        // iAPX 286 Programmer's Reference Manual (210498-001, 1983), page 8-34, word for word:
+        // "1. If the lower 4 bits of AL are greater than nine, or if the auxiliary carry flag is 1,
+        // then increment AL by 6, and set the auxiliary carry flag. Otherwise, reset the auxiliary
+        // carry flag. 2. If AL is now greater than 9FH, or if the carry flag is set, then increment
+        // AL by 60H, and set the carry flag. Otherwise, clear the carry flag."
+        // AL is not cut to 8 bits between the steps (measured: FAh gives 60h with CF set).
+        private static (int al, bool af, bool cf) DaaFromTheManual(int al, bool af, bool cf)
+        {
+            if (al % 16 > 9 || af) { al += 6; af = true; } else { af = false; }
+            if (al > 0x9F || cf) { al += 0x60; cf = true; } else { cf = false; }
+            return (al % 256, af, cf);
+        }
+
+        // Pentium Processor Family Developer's Manual, Volume 3 (241430-004, 1995), page 25-79, line
+        // by line. AF is cleared when the first step is not taken ("cleared if there is no decimal
+        // borrow"). The older manuals test AL after the first step; see OpDas_2F.
+        private static (int al, bool af, bool cf) DasFromTheManual(int al, bool af, bool cf)
+        {
+            bool tmpCf = false;
+            int tmpAl = al;
+            bool newAf = false;
+            if (tmpAl % 16 > 9 || af)
+            {
+                newAf = true;
+                al -= 6;
+                tmpCf = al < 0 || cf;
+            }
+            if (tmpAl > 0x99 || cf)
+            {
+                al -= 0x60;
+                tmpCf = true;
+            }
+            return ((al + 512) % 256, newAf, tmpCf);
+        }
+
+        // Measured on the 8086/8088 (SingleStepTests/8088, files 27 and 2F): the second step when
+        // (AL > 99h and not AF) or AL > 9Fh or CF, and CF is set by that step only.
+        private static (int al, bool af, bool cf) Measured8086(int al, bool af, bool cf, int sign)
+        {
+            bool second = (al > 0x99 && !af) || al > 0x9F || cf;
+            bool first = al % 16 > 9 || af;
+            int result = al + (sign * ((first ? 6 : 0) + (second ? 0x60 : 0)));
+            return ((result + 512) % 256, first, second);
+        }
+
+        [Test]
+        public void DaaAndDas_EveryAl_EveryAfAndCf([Values] CpuLevel level, [Values] bool subtract)
+        {
+            TestBus bus = new TestBus();
+            Cpu8086 cpu = new Cpu8086(bus, level);
+            cpu.Reset();
+            bus.Memory[CodeBase] = (byte)(subtract ? 0x2F : 0x27);
+            for (int i = 0; i < 1024; i++)
+            {
+                int al = i & 0xFF;
+                bool af = (i & 0x100) != 0;
+                bool cf = (i & 0x200) != 0;
+                (int al, bool af, bool cf) expected = level < CpuLevel.Intel80286
+                    ? Measured8086(al, af, cf, subtract ? -1 : 1)
+                    : subtract ? DasFromTheManual(al, af, cf) : DaaFromTheManual(al, af, cf);
+
+                cpu.Registers.CS = 0x1000;
+                cpu.Registers.IP = 0;
+                cpu.Registers.AX = (ushort)(0x5A00 | al);
+                cpu.Registers.AF = af;
+                cpu.Registers.CF = cf;
+                cpu.ExecuteOne();
+
+                string what = $"{level} {(subtract ? "DAS" : "DAA")} AL={al:X2} AF={af} CF={cf}: ";
+                Assert.That(cpu.Registers.AX, Is.EqualTo((ushort)(0x5A00 | expected.al)), what + "AX");
+                Assert.That(cpu.Registers.AF, Is.EqualTo(expected.af), what + "AF");
+                Assert.That(cpu.Registers.CF, Is.EqualTo(expected.cf), what + "CF");
+                Assert.That(cpu.Registers.SF, Is.EqualTo(expected.al >= 0x80), what + "SF");
+                Assert.That(cpu.Registers.ZF, Is.EqualTo(expected.al == 0), what + "ZF");
+                Assert.That(cpu.Registers.PF, Is.EqualTo(System.Numerics.BitOperations.PopCount((uint)expected.al) % 2 == 0), what + "PF");
+                // Undefined in the manuals; measured on the 8088, 80286 and 80386EX.
+                bool topBefore = al >= 0x80;
+                bool topAfter = expected.al >= 0x80;
+                Assert.That(cpu.Registers.OF, Is.EqualTo(subtract ? topBefore && !topAfter : !topBefore && topAfter), what + "OF");
+            }
+        }
+
+        // Three cases as the chips gave them (SingleStepTests/80286 and 80386, file 2F): AL = 9Ah
+        // gives 34h with CF, where the 286, 386 and i486 manuals' own text gives 94h without.
+        [TestCase(0x9A, false, 0x34, true)]
+        [TestCase(0x9A, true, 0x34, true)]
+        [TestCase(0x03, true, 0xFD, true)]
+        public void Das_AsMeasuredOn80286And80386(int al, bool af, int expectedAl, bool expectedCf)
+        {
+            TestBus bus = new TestBus();
+            Cpu8086 cpu = new Cpu8086(bus, CpuLevel.Intel80286);
+            cpu.Reset();
+            bus.Memory[CodeBase] = 0x2F;
+            cpu.Registers.CS = 0x1000;
+            cpu.Registers.IP = 0;
+            cpu.Registers.AL = (byte)al;
+            cpu.Registers.AF = af;
+            cpu.Registers.CF = false;
+            cpu.ExecuteOne();
+            Assert.That(cpu.Registers.AL, Is.EqualTo((byte)expectedAl));
+            Assert.That(cpu.Registers.CF, Is.EqualTo(expectedCf));
+        }
     }
 }

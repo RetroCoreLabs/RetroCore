@@ -10,9 +10,9 @@ using NUnit.Framework;
 namespace RetroCore.CPU.PIC16C5x.Tests
 {
     /// <summary>
-    /// Disassembler tests. The mnemonics, operand order, register-file names, and the
-    /// destination/literal/address formatting match the reference PIC16C5x disassembler
-    /// table exactly, so each opcode renders to a known string.
+    /// Disassembler tests. The mnemonics, operand order and register names are those of
+    /// Microchip's PIC16C5X data sheet DS30453D (2002), pages 28 and 51 to 60; column width and number
+    /// format are this package's own.
     /// </summary>
     [TestFixture]
     public class Pic16C5xDisassemblerTests

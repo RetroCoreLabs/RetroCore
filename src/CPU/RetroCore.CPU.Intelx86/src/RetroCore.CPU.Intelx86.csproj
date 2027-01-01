@@ -6,7 +6,6 @@
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <PackageTags>emulation;cpu;intel;8086;8088;80186;80286;80386;80486;x86;retro</PackageTags>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
-    <PackageLicenseExpression>MIT AND BSD-3-Clause</PackageLicenseExpression>
   </PropertyGroup>
   <ItemGroup>
     <None Include="..\README.md" Pack="true" PackagePath="\" />

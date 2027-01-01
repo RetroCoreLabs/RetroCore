@@ -195,8 +195,11 @@ Stop it with `shutdown -y -g0 -i0` before the machine is switched off.
 Kickstart 3.0 (39.106), 3.1 (40.68 and 40.70) and 3.1.4 for the A4000 are known by their checksum. The usual file is
 `kick-a4000.rom`. The Kickstart of the A1200 is another one. The options are `--rom`, `--floppy-drives`, `--keyboard` and:
 
-- `--cpu=68ec030` or `68030`: the machine was sold with a 68EC030, which has no MMU. `68030` puts in the processor with its
-  MMU, at the same 25 MHz.
+- `--cpu=68ec030`, `68030`, `68040` or `68060`: the machine was sold with a 68EC030, which has no MMU. `68030` puts in the
+  processor with its MMU, at the same 25 MHz. `68040` and `68060` have the MMU and the floating point unit inside, so `--fpu`
+  is not used with them; both run at 25 MHz here. The 68060 starts with its floating point unit switched off, after power on,
+  after a reset and after the RESET instruction: Kickstart 3.1 knows nothing of the 68060 and does not get to its first task
+  with the unit on. A system made for the 68060 switches it on (Unix does).
 - `--fpu=none` or `68882`: the floating point chip in the socket beside the processor. The socket was empty in the shop.
 - `--cdrom=on`: a CD drive (ATAPI) as slave on the IDE cable, for `.iso` and `.cue` images. It takes the place of the second
   hard disk. The Amiga 1200 has the same option. Kickstart does not start from it.
@@ -224,6 +227,10 @@ Amiga Unix (System V Release 4) starts from the IDE port with the ready disk "68
 - Network: add `--a2065=on --net=nat`. Unix finds the card by itself, as `aen0`, asks for an address at the start, and
   `apkg update` fetches the package list from the internet. With `--net-forward=tcp:2323:23` a telnet program on the host gets
   the login question of the Amiga on port 2323 (`root` may log in on the Amiga's own screen only).
+- With `--cpu=68040` or `--cpu=68060` take the ready disk for the 68040 and 68060 (the one with `k46` in its name) and no
+  `--fpu`. Seen on both with Kickstart 3.1 and 16 MB: the first set-up, login, `uname`, `df`, `ps`, awk with `exp`, `sin`,
+  `log` and `atan2` right to 16 decimals, and the halt. These two processors leave a part of their floating point
+  instructions to Unix, which has the software for it.
 - Unix writes to its disk. Halt it with `init 0` before the machine is switched off, as on the real one.
 - The first start asks some questions and then works for a long time before it shows the login.
 - On an Amiga 1200 with the Blizzard 1230 IV its loader stops with "no fast memory below 0x40000000": the memory of that

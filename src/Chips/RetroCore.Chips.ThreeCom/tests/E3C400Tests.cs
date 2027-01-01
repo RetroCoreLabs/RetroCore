@@ -69,11 +69,11 @@ namespace RetroCore.Chips.ThreeCom.Tests
             E3C400 chip = CreateChip();
             // Set ABSW (0x40 in high byte)
             chip.Write(0, 0x40);
-            Assert.That(chip.CSR & E3C400.CSR_ABSW, Is.Not.Zero);
+            Assert.That(chip.CSR & (ushort)E3C400CsrBits.BufferAInUse, Is.Not.Zero);
 
             // Try to clear it by writing 0 — should NOT clear
             chip.Write(0, 0x00);
-            Assert.That(chip.CSR & E3C400.CSR_ABSW, Is.Not.Zero, "ABSW is set-only, cannot be cleared by write");
+            Assert.That(chip.CSR & (ushort)E3C400CsrBits.BufferAInUse, Is.Not.Zero, "ABSW is set-only, cannot be cleared by write");
         }
 
         [Test]
@@ -97,6 +97,21 @@ namespace RetroCore.Chips.ThreeCom.Tests
             // RESET bit always reads as 0
             byte hi = chip.Read(0);
             Assert.That(hi & 0x01, Is.EqualTo(0), "RESET bit should always read as 0");
+        }
+
+        /// <summary>
+        /// Writing 1 clears JAM (manual p. 4-5), so it can never set it. The board alone sets RBBA, and bit 9 is not used (p. 4-3).
+        /// </summary>
+        [Test]
+        public void CSR_WritingTheBoardsOwnBits_SetsNone()
+        {
+            E3C400 chip = CreateChip();
+            bool interrupt = false;
+            chip.OnInterrupt += state => interrupt |= state;
+            chip.Write(1, 0x10); // JINTEN
+            chip.Write(0, 0x16); // JAM, RBBA and bit 9
+            Assert.That(chip.CSR, Is.EqualTo(0x10));
+            Assert.That(interrupt, Is.False, "no collision, so no interrupt");
         }
 
         // ── MAC Address Tests ──
@@ -153,7 +168,7 @@ namespace RetroCore.Chips.ThreeCom.Tests
             // Set TBSW to trigger transmit
             chip.Write(0, 0x20); // TBSW = bit 13 = 0x20 in high byte
 
-            Assert.That(chip.CSR & E3C400.CSR_TBSW, Is.Zero, "TBSW should be cleared after transmit");
+            Assert.That(chip.CSR & (ushort)E3C400CsrBits.TransmitBufferInUse, Is.Zero, "TBSW should be cleared after transmit");
             Assert.That(sentPacket, Is.Not.Null, "Packet should have been transmitted");
             Assert.That(sentLen, Is.EqualTo(16));
             Assert.That(sentPacket![0], Is.EqualTo(0x40));
@@ -190,15 +205,15 @@ namespace RetroCore.Chips.ThreeCom.Tests
             bool accepted = chip.ReceivePacket(frame, 0, frame.Length);
 
             Assert.That(accepted, Is.True);
-            Assert.That(chip.CSR & E3C400.CSR_ABSW, Is.Zero, "ABSW should be cleared after receive");
+            Assert.That(chip.CSR & (ushort)E3C400CsrBits.BufferAInUse, Is.Zero, "ABSW should be cleared after receive");
 
             // Check status word in ABUF
             int statusHi = chip.Read(0x1000);
             int statusLo = chip.Read(0x1001);
             int status = (statusHi << 8) | statusLo;
-            Assert.That(status & E3C400.RX_ADDRMATCH, Is.Zero, "0 = the destination is the station address (manual p. 4-6)");
-            Assert.That(status & E3C400.RX_BROADCAST, Is.Not.Zero, "1 = not a broadcast (p. 4-7)");
-            Assert.That(status & E3C400.RX_DOFF, Is.GreaterThan(2), "DOFF should indicate data present");
+            Assert.That(status & (ushort)E3C400ReceiveStatusBits.NotStationAddress, Is.Zero, "0 = the destination is the station address (manual p. 4-6)");
+            Assert.That(status & (ushort)E3C400ReceiveStatusBits.NotBroadcast, Is.Not.Zero, "1 = not a broadcast (p. 4-7)");
+            Assert.That(status & (ushort)E3C400ReceiveStatusBits.FirstFreeByte, Is.GreaterThan(2), "DOFF should indicate data present");
         }
 
         [Test]
@@ -212,7 +227,7 @@ namespace RetroCore.Chips.ThreeCom.Tests
             bool accepted = chip.ReceivePacket(frame, 0, frame.Length);
 
             Assert.That(accepted, Is.True);
-            Assert.That(chip.CSR & E3C400.CSR_BBSW, Is.Zero, "BBSW should be cleared after receive");
+            Assert.That(chip.CSR & (ushort)E3C400CsrBits.BufferBInUse, Is.Zero, "BBSW should be cleared after receive");
         }
 
         [Test]
@@ -243,8 +258,8 @@ namespace RetroCore.Chips.ThreeCom.Tests
             int statusHi = chip.Read(0x1000);
             int statusLo = chip.Read(0x1001);
             int status = (statusHi << 8) | statusLo;
-            Assert.That(status & E3C400.RX_BROADCAST, Is.Zero, "0 = a broadcast (manual p. 4-7)");
-            Assert.That(status & E3C400.RX_ADDRMATCH, Is.Not.Zero, "1 = not the station address (p. 4-6)");
+            Assert.That(status & (ushort)E3C400ReceiveStatusBits.NotBroadcast, Is.Zero, "0 = a broadcast (manual p. 4-7)");
+            Assert.That(status & (ushort)E3C400ReceiveStatusBits.NotStationAddress, Is.Not.Zero, "1 = not the station address (p. 4-6)");
         }
 
         [Test]
@@ -309,7 +324,7 @@ namespace RetroCore.Chips.ThreeCom.Tests
             byte[] frame = BuildFrame(TestMAC, OtherMAC, new byte[46]);
             chip.ReceivePacket(frame, 0, frame.Length);
 
-            int free = ((chip.Read(0x1000) << 8) | chip.Read(0x1001)) & E3C400.RX_DOFF;
+            int free = ((chip.Read(0x1000) << 8) | chip.Read(0x1001)) & (ushort)E3C400ReceiveStatusBits.FirstFreeByte;
             Assert.That(free, Is.EqualTo(2 + 60 + 4));
             // A CRC-32 run over a frame and its own check bytes, low byte first, always ends in this value.
             uint crc = 0xFFFFFFFF;
@@ -382,12 +397,12 @@ namespace RetroCore.Chips.ThreeCom.Tests
 
             // First packet should go to A (A first when both are free: what the board does then is not in the manual)
             chip.ReceivePacket(frame1, 0, frame1.Length);
-            Assert.That(chip.CSR & E3C400.CSR_ABSW, Is.Zero, "First packet to A");
-            Assert.That(chip.CSR & E3C400.CSR_BBSW, Is.Not.Zero, "B still available");
+            Assert.That(chip.CSR & (ushort)E3C400CsrBits.BufferAInUse, Is.Zero, "First packet to A");
+            Assert.That(chip.CSR & (ushort)E3C400CsrBits.BufferBInUse, Is.Not.Zero, "B still available");
 
             // Second packet should go to B
             chip.ReceivePacket(frame2, 0, frame2.Length);
-            Assert.That(chip.CSR & E3C400.CSR_BBSW, Is.Zero, "Second packet to B");
+            Assert.That(chip.CSR & (ushort)E3C400CsrBits.BufferBInUse, Is.Zero, "Second packet to B");
         }
 
         [Test]
@@ -545,7 +560,7 @@ namespace RetroCore.Chips.ThreeCom.Tests
             bool accepted = chip.ReceivePacket(frame, 0, frame.Length);
 
             Assert.That(accepted, Is.True, "frame addressed to our MAC must be accepted");
-            Assert.That(chip.CSR & E3C400.CSR_BBSW, Is.Zero, "BBSW must be cleared after receive into B");
+            Assert.That(chip.CSR & (ushort)E3C400CsrBits.BufferBInUse, Is.Zero, "BBSW must be cleared after receive into B");
             Assert.That(irqFired, Is.True, "BINT must fire interrupt when buffer B receives a packet");
         }
 

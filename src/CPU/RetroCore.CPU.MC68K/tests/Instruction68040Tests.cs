@@ -172,10 +172,12 @@ namespace RetroCore.CPU.MC68K.Tests
         [Test]
         public void MOVEC_68040_WriteTC()
         {
-            _cpu.State.D0 = 0x80000000; // TC enable bit
+            // The register has 16 bits, and only E (bit 15) and P (bit 14) exist: the others read as zero.
+            // M68040 User's Manual, figure 3-4.
+            _cpu.State.D0 = 0xFFFFFFFF;
             Execute(0x4E7B, MovecExt(0, 0x003)); // MOVEC D0,TC
 
-            Assert.That(_cpu.State.TC, Is.EqualTo(0x80000000u));
+            Assert.That(_cpu.State.TC, Is.EqualTo(0xC000u));
         }
 
         [Test]

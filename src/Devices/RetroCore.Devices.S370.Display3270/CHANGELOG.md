@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Greeting file: a text that does not fit on its row is cut there, and one right of the last column
+  is left out, instead of running on into the next row; both are reported through `Problem`.
+
 - Where a 3270's own TN3270 server listens (2026-12-10): `Ibm3270Settings.ListenAddress` takes `all`
   (every network card, now the default), `local` (this computer only), a network card's name (its
   IPv4 addresses) or an IPv4 address (`HostListenAddresses` in Emulation.Abstractions).

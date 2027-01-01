@@ -97,7 +97,7 @@ namespace RetroCore.Machines.Amiga.Tests
         [TestCase("--fastram=512")]
         [TestCase("--fastram=6144")]
         [TestCase("--fastram=32768")]
-        [TestCase("--cpu=68040")]
+        [TestCase("--cpu=68020")]
         [TestCase("--cpu=68030", "--fastram=3")]
         public void OptionsThatCannotBe_AreRefused_AndNothingChanges(params string[] options)
         {
@@ -106,6 +106,86 @@ namespace RetroCore.Machines.Amiga.Tests
             Assert.Throws<ArgumentException>(() => machine.ConfigureFromArgs(options));
             Assert.That(machine.Bus.ReadMemory32(0x07000000), Is.EqualTo(0x12345678u));
             Assert.That(machine.Processor.HasMmu, Is.False);
+        }
+
+        /// <summary>
+        /// The processor card can hold a 68040 or a 68060. Both have the MMU and the floating point unit inside, so
+        /// the socket for the 68882 does not count.
+        /// </summary>
+        [TestCase(CpuLevel.M68040, "--cpu=68040")]
+        [TestCase(CpuLevel.M68060, "--cpu=68060")]
+        [TestCase(CpuLevel.M68040, "--cpu=68040", "--fpu=none")]
+        [TestCase(CpuLevel.M68060, "--cpu=68030", "--cpu=68060")]
+        public void A68040OrA68060_CanBeFitted(CpuLevel level, params string[] options)
+        {
+            Amiga4000Machine machine = new Amiga4000Machine(TestRom.With(s_sixThroughFloatingPoint));
+            machine.ConfigureFromArgs(options);
+            Assert.That(machine.Processor.State.CpuLevel, Is.EqualTo(level));
+            Assert.That(machine.Processor.HasMmu, Is.True);
+            Assert.That(machine.CpuClockHz, Is.EqualTo(25_000_000));
+        }
+
+        /// <summary>
+        /// The floating point unit inside the 68040 works from the first instruction, with or without a 68882.
+        /// </summary>
+        [TestCase("--cpu=68040")]
+        [TestCase("--cpu=68040", "--fpu=none")]
+        public void The68040_HasItsFloatingPointUnitOn(params string[] options)
+        {
+            Amiga4000Machine machine = new Amiga4000Machine(TestRom.With(s_sixThroughFloatingPoint));
+            machine.ConfigureFromArgs(options);
+            machine.Run(3);
+            Assert.That(machine.Processor.State.D0, Is.EqualTo(6u), "the floating point unit inside the processor");
+        }
+
+        /// <summary>
+        /// The 68060 starts with its floating point unit switched off (bit DFP of its configuration register), after
+        /// power on and after each reset. Kickstart 3.1 builds a save frame of 4 bytes for a new task and the 68060
+        /// always reads 12, so with the unit on Kickstart does not get to its first task.
+        /// </summary>
+        [Test]
+        public void The68060_StartsWithItsFloatingPointUnitOff()
+        {
+            Amiga4000Machine machine = new Amiga4000Machine(TestRom.With(s_sixThroughFloatingPoint));
+            machine.ConfigureFromArgs(new[] { "--cpu=68060" });
+            Assert.That(machine.Processor.State.PCR & 2, Is.EqualTo(2u), "after fitting");
+            machine.Processor.State.PCR = 0;
+            machine.Reset();
+            Assert.That(machine.Processor.State.PCR & 2, Is.EqualTo(2u), "after a reset");
+            machine.Run(3);
+            Assert.That(machine.Processor.State.D0, Is.Not.EqualTo(6u), "the floating point instruction did not run");
+        }
+
+        /// <summary>
+        /// The RESET instruction switches the unit of the 68060 off again, as the reset line does: a system that
+        /// switched it on and then starts Kickstart again (a restart from software) must not leave it on.
+        /// </summary>
+        [Test]
+        public void The68060_HasItsFloatingPointUnitOffAgain_AfterTheResetInstruction()
+        {
+            // NOP, RESET, then a branch to itself.
+            Amiga4000Machine machine = new Amiga4000Machine(TestRom.With(0x4E71, 0x4E70, 0x60FE));
+            machine.ConfigureFromArgs(new[] { "--cpu=68060" });
+            machine.Processor.SwitchFloatingPointUnit(true);
+            machine.Run(1);
+            Assert.That(machine.Processor.State.PCR & 2, Is.EqualTo(0u), "still on before the instruction");
+            machine.Run(1);
+            Assert.That(machine.Processor.State.PCR & 2, Is.EqualTo(2u), "off after the instruction");
+        }
+
+        /// <summary>
+        /// The 68EC030 can be put back, and is then as it was: no MMU and no floating point.
+        /// </summary>
+        [Test]
+        public void TheProcessorAsSold_CanBePutBack()
+        {
+            Amiga4000Machine machine = new Amiga4000Machine(TestRom.With(s_sixThroughFloatingPoint));
+            machine.ConfigureFromArgs(new[] { "--cpu=68040" });
+            machine.ConfigureFromArgs(new[] { "--cpu=68ec030" });
+            Assert.That(machine.Processor.State.CpuLevel, Is.EqualTo(CpuLevel.M68030));
+            Assert.That(machine.Processor.HasMmu, Is.False);
+            machine.Run(3);
+            Assert.That(machine.Processor.State.D0, Is.Zero);
         }
 
         [Test]

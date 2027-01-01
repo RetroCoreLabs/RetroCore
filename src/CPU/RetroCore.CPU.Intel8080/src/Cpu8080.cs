@@ -92,7 +92,10 @@ namespace RetroCore.CPU.Intel8080
             /// <summary>Intel 8085 — adds dedicated interrupt pins (RST5.5/6.5/7.5, TRAP) and a handful of new opcodes.</summary>
             CPU8085,
 
-            /// <summary>Special 8085 extended instruction set (not yet implemented).</summary>
+            /// <summary>
+            /// CA80C85B of Calmos, Newbridge and Tundra. It is the same as <see cref="CPU8085"/> here:
+            /// its maker calls it fully compatible and documents the ten extra instructions.
+            /// </summary>
             CPU80C85B
         }
 
@@ -315,7 +318,7 @@ namespace RetroCore.CPU.Intel8080
             // Pick the right cycle table for the silicon variant — branch is
             // branch-predictor friendly because _cpuType is immutable per CPU instance.
             Intel8080Instruction inst = fetched.Instruction!;
-            int cycles = _cpuType == CpuType.CPU8085 ? inst.Cycles8085 : inst.Cycles;
+            int cycles = _cpuType != CpuType.Cpu8080 ? inst.Cycles8085 : inst.Cycles;
             _regs.Cycles = cycles;
 
             // Handle EI delayed interrupt enable - BEFORE executing the fetched instruction.

@@ -43,7 +43,7 @@ THE SOFTWARE.
 2. MAME, m68kmmu.h
 ------------------
 
-The memory management code (MmuTranslator.cs, Mc68030Pmmu.cs and
+The memory management code (MmuTranslator.cs, MmuTableSearch.cs, Mc68030Pmmu.cs and
 MMU.template.cs) follows m68kmmu.h of MAME in places: the decoding of the MMU
 instructions and the address calculation for a page descriptor.
 

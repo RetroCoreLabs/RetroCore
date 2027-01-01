@@ -67,6 +67,47 @@ namespace RetroCore.CPU.MC68K
         /// </remarks>
         public int HasState;
 
+        /// <summary>
+        /// Non-zero when the last instruction was one the 68040 handed to the system: FSAVE then writes the frame
+        /// of 26 words with the fields below (M68040 User's Manual, figure 9-10 (d) and table 9-16).
+        /// </summary>
+        public int HandedOver;
+
+        /// <summary>
+        /// The command word of that instruction (CMDREG1B).
+        /// </summary>
+        public ushort HandedCommand;
+
+        /// <summary>
+        /// Its source operand in extended precision (ETEMP): sign and exponent, then the two halves of the mantissa.
+        /// </summary>
+        public ushort SourceSignExponent;
+
+        /// <summary>
+        /// Bits 63 to 32 of the mantissa of the source operand.
+        /// </summary>
+        public uint SourceHigh;
+
+        /// <summary>
+        /// Bits 31 to 0 of the mantissa of the source operand.
+        /// </summary>
+        public uint SourceLow;
+
+        /// <summary>
+        /// Its destination operand in extended precision (FPTEMP): sign and exponent.
+        /// </summary>
+        public ushort DestinationSignExponent;
+
+        /// <summary>
+        /// Bits 63 to 32 of the mantissa of the destination operand.
+        /// </summary>
+        public uint DestinationHigh;
+
+        /// <summary>
+        /// Bits 31 to 0 of the mantissa of the destination operand.
+        /// </summary>
+        public uint DestinationLow;
+
         // FSAVE frame parameters (set by MC68881.AttachTo)
         /// <summary>
         /// FSAVE frame version byte (<c>0x1F</c>=68881, <c>0x40</c>=68882, <c>0x41</c>=68040).

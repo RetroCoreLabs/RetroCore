@@ -837,61 +837,6 @@ namespace RetroCore.CPU.MC68K.Tests
         }
 
         [Test]
-        public void MMU_PTEST_WithRealTranslation()
-        {
-            // The status register of a 68040 holds the physical page; the 68030's is in Mc68030MmuRulesTests.
-            MC68KCpu cpu = Create040();
-
-            // TC per MC68030 UM 9.5.2: PS@23-20, IS@19-16, TIA@15-12, TIB@11-8, TIC@7-4, TID@3-0
-            // PS=12 (4K page), IS=0, TIA=7, TIB=7, TIC=6 → 7+7+6+12 = 32 bits
-            uint tc = 0x80000000 | (12u << 20) | (0u << 16) | (7u << 12) | (7u << 8) | (6u << 4);
-            cpu.State.TC = tc;
-            cpu.State.MmuEnabled = 1;
-            // CRPLimit DT field (bits 1:0) selects table descriptor size:
-            //   10 = 4-byte descriptors, 11 = 8-byte. The test tables use DT=10
-            //   (4-byte) so CRPLimit DT must match.
-            cpu.State.CRPLimit = 0x80000002;
-            cpu.State.CRP = 0x00008000;
-
-            // Set up page tables for address 0x00001000 → physical 0x00030000
-            _bus.WriteLong(0x8000, 0x00009002);
-            _bus.WriteLong(0x9000, 0x0000A002);
-            _bus.WriteLong(0xA004, 0x00030001); // Page at 0x30000
-
-            // PTEST should populate MMUSR with physical address and R bit
-            MmuTranslator.TestAddress(ref cpu.State, 0x00001000, true);
-
-            Assert.That(cpu.State.MMUSR & 0x0001, Is.EqualTo(1u), "R bit should be set");
-            Assert.That(cpu.State.MMUSR & 0xFFFFF000, Is.EqualTo(0x00030000u),
-                "Physical page frame should be 0x30000");
-        }
-
-        [Test]
-        public void MMU_PTEST_InvalidPage_SetsBBit()
-        {
-            // The status register of a 68040 holds the physical page; the 68030's is in Mc68030MmuRulesTests.
-            MC68KCpu cpu = Create040();
-
-            // TC per MC68030 UM 9.5.2: PS@23-20, IS@19-16, TIA@15-12, TIB@11-8, TIC@7-4, TID@3-0
-            // PS=12 (4K page), IS=0, TIA=7, TIB=7, TIC=6 → 7+7+6+12 = 32 bits
-            uint tc = 0x80000000 | (12u << 20) | (0u << 16) | (7u << 12) | (7u << 8) | (6u << 4);
-            cpu.State.TC = tc;
-            cpu.State.MmuEnabled = 1;
-            // CRPLimit DT field (bits 1:0) selects table descriptor size:
-            //   10 = 4-byte descriptors, 11 = 8-byte. The test tables use DT=10
-            //   (4-byte) so CRPLimit DT must match.
-            cpu.State.CRPLimit = 0x80000002;
-            cpu.State.CRP = 0x00008000;
-
-            _bus.WriteLong(0x8000, 0x00000000); // Invalid descriptor
-
-            MmuTranslator.TestAddress(ref cpu.State, 0x00001000, true);
-
-            Assert.That(cpu.State.MMUSR & 0x0800, Is.Not.EqualTo(0u), "B bit should be set for invalid page");
-            Assert.That(cpu.State.MMUSR & 0x0001, Is.EqualTo(0u), "R bit should be clear");
-        }
-
-        [Test]
         public void MMU_InstructionFetch_Translated()
         {
             // Verify that instruction fetches (FetchWord) also go through MMU translation.

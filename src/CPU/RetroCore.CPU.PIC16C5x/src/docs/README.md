@@ -1,14 +1,10 @@
 # RetroCore.CPU.PIC16C5x
 
-Cycle-faithful PIC16C5x-family (12-bit core) microcontroller CPU for the RetroCoreLabs
-Emulation ecosystem. Primary variant: the GI **PIC1654S** (Apple 342S0440-B ADB
-transceiver). The same model-parameterized core also covers PIC16C54/55/56/57/58 and
-GI PIC1650/1655.
+An emulator of the 12-bit PIC microcontrollers, written from the makers' data sheets: Microchip PIC16C54,
+C55, C56, C57 and C58, and the NMOS parts PIC1650A, PIC1655A and **PIC1654S** (the keyboard line chip of the
+Macintosh II family, Apple 342S0440-B).
 
-Inherits from `CPU.Base` (typed Registers / Instructionset / Disassembler fields — no
-casts, no generics) with attachable debugger, tracer, disassembler, and the
-machine-adaptive perf harness. Modelled on the reference PIC16C5x core.
+It derives from `CPU.Base` and has registers for the debugger, a disassembler, breakpoints and tracing.
 
-See the repository README for the variant table, the I/O-port hook API, and the
-faithfulness notes (notably: the PIC1654S clock divider is ÷8, and the GI parts
-decode `OPTION`/`SLEEP`/`CLRWDT`/`TRIS` as `NOP`).
+The README of the package has the table of the devices, the pins, how the CPU behaves where the data sheets
+leave something open, and the sources.

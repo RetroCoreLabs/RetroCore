@@ -10,7 +10,7 @@ namespace RetroCore.CPU.MC68K.Tests
     /// Tests for 68060-specific features:
     /// - New instructions (HALT, PULSE, LPSTOP, PLPAR, PLPAW)
     /// - Removed integer instructions (MOVEP, CAS2, CHK2/CMP2) → vector 61
-    /// - Removed FPU instructions (transcendentals, FMOVECR) → vector 55
+    /// - FPU instructions the chip does not have (transcendentals, FMOVECR): vector 11
     /// - PCR control register via MOVEC
     /// - CAAR removed on 68060
     /// - Is060 feature flag
@@ -233,9 +233,10 @@ namespace RetroCore.CPU.MC68K.Tests
         public void MOVEC_WritePCR()
         {
             // MOVEC D0→PCR: opcode=0x4E7B, ext=(D0<<12)|0x808 = 0x0808
-            _cpu.State.D0 = 0x0000002A; // All writable bits set (ESS=1, DFP=1, EBB=1)
+            // M68060 User's Manual, figure 3-5: EDEBUG is bit 7, DFP bit 1, ESS bit 0; bits 31 to 16 tell that it is a 68060.
+            _cpu.State.D0 = 0x00000083;
             Execute(0x4E7B, MovecExt(0, 0x808));
-            Assert.That(_cpu.State.PCR, Is.EqualTo(0x0000002Au));
+            Assert.That(_cpu.State.PCR, Is.EqualTo(0x04300083u));
         }
 
         [Test]
@@ -252,8 +253,8 @@ namespace RetroCore.CPU.MC68K.Tests
         {
             _cpu.State.D0 = 0xFFFFFFFF; // Try to set all bits
             Execute(0x4E7B, MovecExt(0, 0x808));
-            // Only bits 5, 3, 1 (0x2A) should be writable
-            Assert.That(_cpu.State.PCR, Is.EqualTo(0x0000002Au));
+            // Only EDEBUG, DFP and ESS can be written; the identification and the revision are ignored.
+            Assert.That(_cpu.State.PCR, Is.EqualTo(0x04300083u));
         }
 
         [Test]
@@ -371,7 +372,7 @@ namespace RetroCore.CPU.MC68K.Tests
         }
 
         // ================================================================
-        // Removed FPU Instructions → vector 55
+        // Removed FPU Instructions: vector 11
         // ================================================================
 
         [Test]
@@ -382,108 +383,111 @@ namespace RetroCore.CPU.MC68K.Tests
             // ext = 0b 0_000_0000_000_01110 = 0x000E
             Execute(0xF200, 0x000E);
 
-            Assert.That(_cpu.State.PC, Is.EqualTo(HANDLER_ADDR + 0x300),
-                "FSIN on 68060 should trigger FpuUnimplemented exception (vector 55)");
+            Assert.That(_cpu.State.PC, Is.EqualTo(HANDLER_ADDR + 0x200),
+                "FSIN on 68060 should trigger the line F exception (vector 11)");
         }
 
         [Test]
         public void FCOS_ThrowsFpuUnimplOn68060()
         {
             Execute(0xF200, 0x001D); // FCOS FP0,FP0
-            Assert.That(_cpu.State.PC, Is.EqualTo(HANDLER_ADDR + 0x300),
-                "FCOS on 68060 should trigger vector 55");
+            Assert.That(_cpu.State.PC, Is.EqualTo(HANDLER_ADDR + 0x200),
+                "FCOS on 68060 should trigger vector 11");
         }
 
         [Test]
         public void FTAN_ThrowsFpuUnimplOn68060()
         {
             Execute(0xF200, 0x000F); // FTAN FP0,FP0
-            Assert.That(_cpu.State.PC, Is.EqualTo(HANDLER_ADDR + 0x300));
+            Assert.That(_cpu.State.PC, Is.EqualTo(HANDLER_ADDR + 0x200));
         }
 
         [Test]
         public void FSINH_ThrowsFpuUnimplOn68060()
         {
             Execute(0xF200, 0x0002); // FSINH FP0,FP0
-            Assert.That(_cpu.State.PC, Is.EqualTo(HANDLER_ADDR + 0x300));
+            Assert.That(_cpu.State.PC, Is.EqualTo(HANDLER_ADDR + 0x200));
         }
 
         [Test]
         public void FCOSH_ThrowsFpuUnimplOn68060()
         {
             Execute(0xF200, 0x0019); // FCOSH FP0,FP0
-            Assert.That(_cpu.State.PC, Is.EqualTo(HANDLER_ADDR + 0x300));
+            Assert.That(_cpu.State.PC, Is.EqualTo(HANDLER_ADDR + 0x200));
         }
 
         [Test]
         public void FATAN_ThrowsFpuUnimplOn68060()
         {
             Execute(0xF200, 0x000A); // FATAN FP0,FP0
-            Assert.That(_cpu.State.PC, Is.EqualTo(HANDLER_ADDR + 0x300));
+            Assert.That(_cpu.State.PC, Is.EqualTo(HANDLER_ADDR + 0x200));
         }
 
         [Test]
         public void FETOX_ThrowsFpuUnimplOn68060()
         {
             Execute(0xF200, 0x0010); // FETOX FP0,FP0
-            Assert.That(_cpu.State.PC, Is.EqualTo(HANDLER_ADDR + 0x300));
+            Assert.That(_cpu.State.PC, Is.EqualTo(HANDLER_ADDR + 0x200));
         }
 
         [Test]
         public void FLOGN_ThrowsFpuUnimplOn68060()
         {
             Execute(0xF200, 0x0014); // FLOGN FP0,FP0
-            Assert.That(_cpu.State.PC, Is.EqualTo(HANDLER_ADDR + 0x300));
+            Assert.That(_cpu.State.PC, Is.EqualTo(HANDLER_ADDR + 0x200));
         }
 
         [Test]
         public void FLOG10_ThrowsFpuUnimplOn68060()
         {
             Execute(0xF200, 0x0015); // FLOG10 FP0,FP0
-            Assert.That(_cpu.State.PC, Is.EqualTo(HANDLER_ADDR + 0x300));
+            Assert.That(_cpu.State.PC, Is.EqualTo(HANDLER_ADDR + 0x200));
         }
 
         [Test]
         public void FLOG2_ThrowsFpuUnimplOn68060()
         {
             Execute(0xF200, 0x0016); // FLOG2 FP0,FP0
-            Assert.That(_cpu.State.PC, Is.EqualTo(HANDLER_ADDR + 0x300));
+            Assert.That(_cpu.State.PC, Is.EqualTo(HANDLER_ADDR + 0x200));
         }
 
         [Test]
         public void FMOD_ThrowsFpuUnimplOn68060()
         {
             Execute(0xF200, 0x0021); // FMOD FP0,FP0
-            Assert.That(_cpu.State.PC, Is.EqualTo(HANDLER_ADDR + 0x300));
+            Assert.That(_cpu.State.PC, Is.EqualTo(HANDLER_ADDR + 0x200));
         }
 
         [Test]
         public void FREM_ThrowsFpuUnimplOn68060()
         {
             Execute(0xF200, 0x0025); // FREM FP0,FP0
-            Assert.That(_cpu.State.PC, Is.EqualTo(HANDLER_ADDR + 0x300));
+            Assert.That(_cpu.State.PC, Is.EqualTo(HANDLER_ADDR + 0x200));
         }
 
         [Test]
         public void FSCALE_ThrowsFpuUnimplOn68060()
         {
             Execute(0xF200, 0x0026); // FSCALE FP0,FP0
-            Assert.That(_cpu.State.PC, Is.EqualTo(HANDLER_ADDR + 0x300));
+            Assert.That(_cpu.State.PC, Is.EqualTo(HANDLER_ADDR + 0x200));
         }
 
         [Test]
         public void FSINCOS_ThrowsFpuUnimplOn68060()
         {
             Execute(0xF200, 0x0030); // FSINCOS FP0,FP0:FP0
-            Assert.That(_cpu.State.PC, Is.EqualTo(HANDLER_ADDR + 0x300));
+            Assert.That(_cpu.State.PC, Is.EqualTo(HANDLER_ADDR + 0x200));
         }
 
         [Test]
-        public void FINT_ThrowsFpuUnimplOn68060()
+        public void FINT_RunsOn68060()
         {
+            // FINT and FINTRZ are not in table 6-11 of the M68060 User's Manual: the chip runs them.
+            _cpu.State.Fpu.FP0 = 2.25;
+            uint pc = _cpu.State.PC;
             Execute(0xF200, 0x0001); // FINT FP0,FP0
-            Assert.That(_cpu.State.PC, Is.EqualTo(HANDLER_ADDR + 0x300),
-                "FINT is removed on 68060 (FINTRZ remains)");
+            Assert.That(_cpu.State.PC, Is.EqualTo(pc + 4));
+            Assert.That(_cpu.State.Fpu.FP0, Is.EqualTo(2.0));
         }
 
         [Test]
@@ -491,8 +495,8 @@ namespace RetroCore.CPU.MC68K.Tests
         {
             // FMOVECR #Pi,FP0: type=0, ext = 0x5C00 | 0x00 = 0x5C00
             Execute(0xF200, 0x5C00);
-            Assert.That(_cpu.State.PC, Is.EqualTo(HANDLER_ADDR + 0x300),
-                "FMOVECR on 68060 should trigger vector 55");
+            Assert.That(_cpu.State.PC, Is.EqualTo(HANDLER_ADDR + 0x200),
+                "FMOVECR on 68060 should trigger vector 11");
         }
 
         // ================================================================

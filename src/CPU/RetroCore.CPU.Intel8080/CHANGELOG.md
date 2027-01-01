@@ -11,8 +11,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 - The constructor takes `CpuOptions` as its last parameter, as every CPU does. The CPU counts its clocks from a table (`Normal`) and
   has no JIT.
 
+### Changed
+
+- The clock states are written new, by kind of instruction, from Intel's MCS-80/85 Family User's Manual (January 1983) and 8080 Microcomputer Systems User's Manual (September 1975). The ten opcodes Intel leaves out of the 8085 have Tundra's counts; the twelve it leaves out of the 8080 take those of the instruction they act as, which is worked out and not documented.
+
 ### Fixed
 
+- 8085: DSUB, ARHL, RDEL, LDHI and LDSI did nothing, SHLX ran RET, LHLX ran CALL, and JNUI and JUI jumped to address 0. They do what the CA80C85B data sheet (Newbridge Microsystems, 1989, page 9-15) says, with their operand bytes, and the flags V and UI are set (page 9-14). On the 8080 the codes CB, DD, ED and FD jump to and call the address after them, not address 0. The listing shows the right names and lengths. `CPU80C85B` takes the 8085's clock states.
 - An interrupt on INTR can be answered with a CALL and its address, as an 8259 does: `Set_INTR_Opcode(opcode, operand)`. A CALL ended in a null reference.
 - After HLT the CPU stands still: `ExecuteOne` lets one clock pass and runs nothing until an interrupt is taken. It ran on with the next instruction.
 - HLT ends only for RESET or an interrupt that is taken. One that was masked or switched off ended it too.

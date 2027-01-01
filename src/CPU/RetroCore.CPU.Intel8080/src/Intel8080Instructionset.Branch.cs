@@ -23,7 +23,7 @@ namespace RetroCore.CPU.Intel8080
 		RST 5 EF
 		RST 6 F7
 		RST 7 FF
-		[RST V] [CB]
+		[RSTV] [CB]
 		*/
 
         /// <summary>
@@ -92,31 +92,22 @@ namespace RetroCore.CPU.Intel8080
 
         /// <summary>
         /// CB
+        /// RSTV, 8085 only: a restart at address 40 when V is set.
         /// </summary>
-        void RST_V()
+        void RSTV()
         {
-            // 8080: Undocumented JMP
-            // 8085: JX nnnn
-
-            if (_cpuType == Cpu8080.CpuType.Cpu8080)
+            if (_regs.VF)
             {
-                JMP();
-            }
-            else
-            {
-                if (_regs.VF)
-                {
-                    // Taken it writes the return address: two machine cycles of 3 states more.
-                    _regs.Cycles += 6;
-                    doRST(8);
-                }
+                // Taken it writes the return address: two machine cycles of 3 states more.
+                _regs.Cycles += 6;
+                doRST(8);
             }
         }
 
         private byte[] vectors = new byte[]
         {
             0x00, 0x08, 0x10, 0x18, 0x20, 0x28, 0x30, 0x38, // RST 0-> RST7
-			0x40,  // RST V, 
+			0x40,  // RSTV
 
 		};
 
@@ -274,44 +265,25 @@ namespace RetroCore.CPU.Intel8080
         {
             _regs.PC = (ushort)(_regs.H << 8 | _regs.L);
         }
+
         /// <summary>
         /// DD
-        /// JNUI
+        /// JNUI a, 8085 only: jump when UI is clear.
         /// </summary>
+        [InstructionMetadata(InstructionFlags.IsConditionalBranch)]
         void JNUI()
         {
-            // 8080: Undocumented CALL
-            // 8085: JNX nnnn
-
-            if (_cpuType == Cpu8080.CpuType.Cpu8080)
-            {
-                CALL();
-            }
-            else
-            {
-                // !JMP
-                doBranch(!_regs.UIF);
-            }
+            doBranch(!_regs.UIF);
         }
 
         /// <summary>
         /// FD
-        /// JUI 
+        /// JUI a, 8085 only: jump when UI is set.
         /// </summary>
+        [InstructionMetadata(InstructionFlags.IsConditionalBranch)]
         void JUI()
         {
-            // 8080: Undocumented CALL
-            // 8085: JX nnnn
-
-            if (_cpuType == Cpu8080.CpuType.Cpu8080)
-            {
-                CALL();
-            }
-            else
-            {
-                // JMP
-                doBranch(_regs.UIF);
-            }
+            doBranch(_regs.UIF);
         }
 
 
@@ -324,7 +296,7 @@ namespace RetroCore.CPU.Intel8080
                 // The 8085 reads the second address byte only when it jumps: 7 states not taken, 10
                 // taken. The 8080 always reads it and always takes 10. (MCS-80/85 Family User's
                 // Manual, January 1983, table 5-1, page 5-19.)
-                if (_cpuType == Cpu8080.CpuType.CPU8085)
+                if (_is8085)
                 {
                     _regs.Cycles += 3;
                 }
@@ -445,7 +417,7 @@ namespace RetroCore.CPU.Intel8080
                     // Not taken / taken: 11/17 on the 8080 and 9/18 on the 8085, which also skips the
                     // read of the second address byte when it does not call. (MCS-80/85 Family User's
                     // Manual, January 1983, table 5-1, page 5-19.)
-                    _regs.Cycles += _cpuType == Cpu8080.CpuType.CPU8085 ? 9 : 6;
+                    _regs.Cycles += _is8085 ? 9 : 6;
                 }
 
                 // At this point _regs.PC has already been advanced past the
