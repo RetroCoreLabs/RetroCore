@@ -75,28 +75,12 @@ namespace RetroCore.Chips.ThreeCom
     ///   0x1000-0x17FF ABUF (2048 bytes, receive buffer A)
     ///   0x1800-0x1FFF BBUF (2048 bytes, receive buffer B)
     ///
-    /// CSR bits (16-bit big-endian):
-    ///   15: BBSW — B buffer belongs to card (ready to receive)
-    ///   14: ABSW — A buffer belongs to card (ready to receive)
-    ///   13: TBSW — T buffer belongs to card (ready to transmit)
-    ///   12: JAM  — collision detected
-    ///   11: AMSW — address RAM belongs to card
-    ///   10: RBBA — B received before A
-    ///    8: RESET — reset card (write-only, reads as 0)
-    ///   7-4: BINT/AINT/TINT/JINT — interrupt enables
-    ///   3:0: PA — packets to accept: 0-2 all, 3-5 mine and multicast, 6-8 mine and broadcast
-    ///
-    /// Bits 15:8 are SET-only by software (cannot be cleared by writing 0).
-    /// Only RESET and the card's own logic can clear them.
-    ///
     /// Reference: 3Com, Model 3C400 Multibus Ethernet (ME) Controller Reference Manual, May 1982 with
     /// the addendum of October 1982, chapter 4. The page numbers below are its pages.
     ///
     /// Not modelled: collisions (JAM never comes, so the backoff counter has no use) and packets with
     /// errors (wrong check bytes, too short, too long), because the host never delivers them. A
     /// transmission takes no time.
-    ///
-    /// Reference: TME tme-0.8/bus/multibus/3c400.c, emulator-sun-2/sim/3c400.c
     /// </remarks>
     [Chip(0,
         Name = "3C400",
@@ -107,48 +91,7 @@ namespace RetroCore.Chips.ThreeCom
     [ChipRegisterMap(typeof(E3C400Register), RegisterWidthBytes = 2, ByteOrder = RegisterByteOrder.BigEndian)]
     public class E3C400 : ChipBase, IMemoryDevice
     {
-        // ── CSR bit masks ──
-        /// <summary>CSR bit 15 — B buffer belongs to card (ready to receive).</summary>
-        public const ushort CSR_BBSW = 0x8000;
-        /// <summary>CSR bit 14 — A buffer belongs to card (ready to receive).</summary>
-        public const ushort CSR_ABSW = 0x4000;
-        /// <summary>CSR bit 13 — T buffer belongs to card (ready to transmit).</summary>
-        public const ushort CSR_TBSW = 0x2000;
-        /// <summary>CSR bit 12 — collision detected.</summary>
-        public const ushort CSR_JAM = 0x1000;
-        /// <summary>CSR bit 11 — address RAM belongs to card.</summary>
-        public const ushort CSR_AMSW = 0x0800;
-        /// <summary>CSR bit 10 — B received before A.</summary>
-        public const ushort CSR_RBBA = 0x0400;
-        /// <summary>CSR bit 8 — reset card (write-only, reads as 0).</summary>
-        public const ushort CSR_RESET = 0x0100;
-        /// <summary>CSR bit 7 — B-buffer interrupt enable.</summary>
-        public const ushort CSR_BINT = 0x0080;
-        /// <summary>CSR bit 6 — A-buffer interrupt enable.</summary>
-        public const ushort CSR_AINT = 0x0040;
-        /// <summary>CSR bit 5 — transmit-buffer interrupt enable.</summary>
-        public const ushort CSR_TINT = 0x0020;
-        /// <summary>CSR bit 4 — jam (collision) interrupt enable.</summary>
-        public const ushort CSR_JINT = 0x0010;
-        /// <summary>CSR bits 3..0 — the packets to accept (p. 4-8).</summary>
-        public const ushort CSR_PA = 0x000F;
-
-        // Low byte (interrupt enables + PA) is freely writable; high byte is set-only
-        const ushort CSR_INTPA = 0x00FF;
-
-        // ── Receive status word bits ──
-        /// <summary>Receive status — frame check sequence error.</summary>
-        public const ushort RX_FCSERR = 0x8000;
-        /// <summary>Receive status — 0 for a broadcast packet, 1 for any other (p. 4-7).</summary>
-        public const ushort RX_BROADCAST = 0x4000;
-        /// <summary>Receive status — range error.</summary>
-        public const ushort RX_RGERR = 0x2000;
-        /// <summary>Receive status — 0 when the destination is the station address, 1 when not (p. 4-6).</summary>
-        public const ushort RX_ADDRMATCH = 0x1000;
-        /// <summary>Receive status — framing error.</summary>
-        public const ushort RX_FRERR = 0x0800;
-        /// <summary>Receive status — DOFF mask (offset of first free byte after payload).</summary>
-        public const ushort RX_DOFF = 0x07FF;
+        // TO BE WRITTEN from 3Com's manual: the bits of MECSR and of the receive status word.
 
         // ── Memory regions ──
         const int MEM_SIZE = 0x2000;
