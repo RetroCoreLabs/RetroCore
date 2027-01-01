@@ -57,14 +57,22 @@ namespace RetroCore.CPU.Intelx86.Tests.Instructions
             { 0x4DD5u, 0x4DD5u, 0x4DD5u, 0x4FD5u },   // CPL 3
         };
 
-        /// <summary>The mode the processor is put in.</summary>
+        /// <summary>
+        /// The mode the processor is put in.
+        /// </summary>
         public enum Mode
         {
-            /// <summary>Real mode.</summary>
+            /// <summary>
+            /// Real mode.
+            /// </summary>
             Real,
-            /// <summary>Protected mode.</summary>
+            /// <summary>
+            /// Protected mode.
+            /// </summary>
             Protected,
-            /// <summary>Virtual-8086 mode.</summary>
+            /// <summary>
+            /// Virtual-8086 mode.
+            /// </summary>
             Virtual8086,
         }
 
@@ -235,7 +243,9 @@ namespace RetroCore.CPU.Intelx86.Tests.Instructions
 
         // ── The tables ───────────────────────────────────────────────────
 
-        /// <summary>Real mode: everything the processor has, whatever IOPL holds.</summary>
+        /// <summary>
+        /// Real mode: everything the processor has, whatever IOPL holds.
+        /// </summary>
         [Test]
         public void RealMode([Values] CpuLevel level, [Range(0, 3)] int iopl)
         {
@@ -247,7 +257,9 @@ namespace RetroCore.CPU.Intelx86.Tests.Instructions
             Check(level, Mode.Real, 0, iopl, RealLowWord(level));
         }
 
-        /// <summary>Protected mode: every level with every IOPL, IRET to every level it can return to.</summary>
+        /// <summary>
+        /// Protected mode: every level with every IOPL, IRET to every level it can return to.
+        /// </summary>
         [Test]
         public void ProtectedMode(
             [Values(CpuLevel.Intel80286, CpuLevel.Intel80386, CpuLevel.Intel80486, CpuLevel.Intel80486DX)] CpuLevel level,
@@ -285,7 +297,9 @@ namespace RetroCore.CPU.Intelx86.Tests.Instructions
             Put(bus, ref at, 0xAAAA8000u, true);
         }
 
-        /// <summary>The return loads all flags of the image, and every register from its own place in the frame.</summary>
+        /// <summary>
+        /// The return loads all flags of the image, and every register from its own place in the frame.
+        /// </summary>
         [TestCase(CpuLevel.Intel80386, 0x00027FD7u)]
         [TestCase(CpuLevel.Intel80486, 0x00067FD7u)]
         [TestCase(CpuLevel.Intel80486DX, 0x00267FD7u)]
@@ -313,7 +327,9 @@ namespace RetroCore.CPU.Intelx86.Tests.Instructions
             Assert.That(s.FaultDepth, Is.EqualTo((byte)0));
         }
 
-        /// <summary>"IF instruction pointer not within code segment limit THEN #GP(0)", before anything is loaded.</summary>
+        /// <summary>
+        /// "IF instruction pointer not within code segment limit THEN #GP(0)", before anything is loaded.
+        /// </summary>
         [Test]
         public void IretdToVirtual8086Mode_OffsetPast64K_IsGeneralProtection()
         {
@@ -331,7 +347,9 @@ namespace RetroCore.CPU.Intelx86.Tests.Instructions
             Assert.That(cpu.Registers.State.SS, Is.EqualTo(StackSelector(0)));
         }
 
-        /// <summary>"IF top 36 bytes of stack not within limits THEN #SS(0)": here the last four are not.</summary>
+        /// <summary>
+        /// "IF top 36 bytes of stack not within limits THEN #SS(0)": here the last four are not.
+        /// </summary>
         [Test]
         public void IretdToVirtual8086Mode_FrameOutsideTheStackLimit_IsStackFault()
         {
@@ -353,7 +371,9 @@ namespace RetroCore.CPU.Intelx86.Tests.Instructions
 
         // ── The task switch ──────────────────────────────────────────────
 
-        /// <summary>A 32-bit TSS loads every flag the processor has, at any level.</summary>
+        /// <summary>
+        /// A 32-bit TSS loads every flag the processor has, at any level.
+        /// </summary>
         [TestCase(CpuLevel.Intel80386, 0x00037FD5u)]
         [TestCase(CpuLevel.Intel80486, 0x00077FD5u)]
         [TestCase(CpuLevel.Intel80486DX, 0x00277FD5u | 0x00040000u)]
