@@ -32,12 +32,7 @@ namespace RetroCore.CPU.Intelx86.Instructions
     ///   <item><description><c>0xC6 / 0xC7</c> — MOV r/m, imm — Group 11 form; on real 8086 silicon the only legal reg-field value is 0, everything else is reserved.</description></item>
     /// </list>
     /// <para>
-    /// <b>Legacy semantic reference:</b> <c>Emulated.HW/Intel/CPU/IX86/Instructions/MOV.cs</c>
-    /// (the legacy InstructionSet.MOV() body). The legacy routes every variant
-    /// through its operand framework (<c>GetOperand8/16</c> + <c>SetOperand8/16</c>);
-    /// the new shape spreads the same semantics across one handler per opcode
-    /// because the dispatch table indexes the opcode byte directly. Behaviour
-    /// is identical.
+    /// One handler per opcode, because the dispatch table indexes the opcode byte directly.
     /// </para>
     /// </remarks>
     internal static partial class Instructions

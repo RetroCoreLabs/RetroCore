@@ -601,8 +601,7 @@ namespace RetroCore.CPU.Intelx86
             // EVERY x86 generation (including 80386+) starts in 16-bit
             // operand / 16-bit address mode — the 0x66 / 0x67 prefixes
             // and the protected-mode segment-descriptor D bit are the
-            // only things that promote them to 32 bits. The legacy
-            // CpuX86 holds the same invariant in its currentMode field.
+            // only things that promote them to 32 bits.
             State.OperandSize = 2;
             State.AddressSize = 2;
         }

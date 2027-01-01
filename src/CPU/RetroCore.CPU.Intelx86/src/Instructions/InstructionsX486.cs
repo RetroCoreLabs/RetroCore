@@ -36,13 +36,9 @@ namespace RetroCore.CPU.Intelx86.Instructions
     /// table-construction time; the hot path never branches on level.
     /// </para>
     /// <para>
-    /// <b>CPUID vendor + feature table</b> mirrored from the legacy
-    /// <c>Emulated.HW/Intel/CPU/IX86/CpuX86.CPUID.cs</c> baseline 486DX
-    /// configuration: vendor string "GenuineIntel", family=4 model=0
-    /// stepping=0, single feature bit FPU=1, max basic function 1. The
-    /// legacy stores these in <c>CpuX86</c> instance fields populated at
-    /// init time; the port hard-codes them as constants. A future Pentium-tier
-    /// port can lift these into per-instance fields the same way the legacy does.
+    /// CPUID vendor and feature table: vendor string "GenuineIntel", family=4 model=0
+    /// stepping=0, single feature bit FPU=1, max basic function 1.
+    /// They are hard-coded as constants.
     /// </para>
     /// <para>
     /// <see cref="CpuLevel.Intel80486"/> is the early i486 SX, which has no CPUID
@@ -57,7 +53,6 @@ namespace RetroCore.CPU.Intelx86.Instructions
         //
         // Vendor ID "GenuineIntel" split into three 32-bit little-endian
         // values: "Genu" = EBX, "ineI" = EDX, "ntel" = ECX (Function 0).
-        // Identical bytes to the legacy CpuX86.CPUID.cs table.
 
         /// <summary>Function 0 EBX — vendor string bytes "Genu".</summary>
         private const uint CpuidVendorId0 = 0x756E6547;
@@ -87,15 +82,14 @@ namespace RetroCore.CPU.Intelx86.Instructions
         /// <para>THE STEPPING DIGIT 5 IS NOT FROM INTEL. The addendum says "Please contact Intel
         /// for stepping ID details", and no Intel document found gives it. 0415h is the value
         /// tables on the web that are not Intel's list for the SL Enhanced Intel486 DX; the
-        /// owner chose it on 2026-12-26 (BUGS.md). Until then this constant was 0400h (family 4,
+        /// owner chose it on 2026-12-26. Until then this constant was 0400h (family 4,
         /// model 0, stepping 0), which the addendum's model number contradicts.</para>
         /// </remarks>
         internal const uint CpuidVersion486DX = 0x00000415;
 
         /// <summary>
         /// Function 1 EDX — feature flags. Bit 0 = FPU on-chip
-        /// (486DX integrated x87). All other features disabled in the
-        /// legacy baseline 486 configuration.
+        /// (486DX integrated x87). All other features are disabled.
         /// </summary>
         /// <remarks>
         /// "EBX[31:0] 00000000, ECX[31:0] 00000000, EDX[31:0] 00000001, bit 0 = FPU"
@@ -120,14 +114,12 @@ namespace RetroCore.CPU.Intelx86.Instructions
         /// vendor string "GenuineIntel" split across EBX:EDX:ECX. Function
         /// 1 returns version info in EAX, brand/etc in EBX (zero for the
         /// baseline 486), extended features in ECX (zero), and feature
-        /// flags in EDX (FPU only). Any other function returns all zeros,
-        /// matching the legacy CPUID.cs default path.
+        /// flags in EDX (FPU only). Any other function returns all zeros.
         /// </para>
         /// <para>
         /// On real Intel 486 silicon, early steppings did NOT support
-        /// CPUID and the encoding raised #UD. The legacy emulator checks
-        /// <c>cpuidInfo.id0 == 0</c> and dispatches INT 6 in that case;
-        /// the port assumes any CpuLevel.Intel80486 instance has CPUID
+        /// CPUID and the encoding raised #UD.
+        /// The port assumes any CpuLevel.Intel80486 instance has CPUID
         /// support (the filter at the dispatch table level already
         /// guarantees 80386 / 80286 / earlier instances never reach this
         /// handler). A future per-instance "early 486 without CPUID" flag
@@ -166,8 +158,8 @@ namespace RetroCore.CPU.Intelx86.Instructions
                     // 00000000, ECX 00000000, EDX 00000000" (SL Enhanced Intel486 data sheet addendum, order number 241696-002, November 1993,
                     // section 5.4.1, page 2-756).
                     // Unsupported function. Intel spec says return the
-                    // highest-basic-leaf data; the legacy returns zeros
-                    // and we mirror to stay byte-identical.
+                    // highest-basic-leaf data; zeros are returned here, as the
+                    // addendum quoted above says for this part.
                     cpu.EAX = 0;
                     cpu.EBX = 0;
                     cpu.ECX = 0;
@@ -197,10 +189,7 @@ namespace RetroCore.CPU.Intelx86.Instructions
         /// FieldOffset aliasing), so a true 32-bit BSWAP is correct.
         /// </para>
         /// <para>
-        /// The legacy BSWAP.cs only swaps the low 16 bits (it predates the
-        /// 32-bit-register Wave 4.5a) and explicitly notes this is a
-        /// limitation. The port supersedes that limitation — the full
-        /// 32-bit swap is the silicon-correct behaviour and now matches
+        /// The full 32-bit swap is the silicon-correct behaviour and matches
         /// what real 486 hardware does.
         /// </para>
         /// </remarks>

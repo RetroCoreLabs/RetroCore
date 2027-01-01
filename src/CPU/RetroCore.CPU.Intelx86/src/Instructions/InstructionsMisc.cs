@@ -20,19 +20,17 @@ namespace RetroCore.CPU.Intelx86.Instructions
     /// <para>
     /// <b>Opcode coverage:</b>
     /// </para>
-    /// <list type="bullet">
-    ///   <item><description><c>0x86</c> — XCHG r/m8, r8.</description></item>
-    ///   <item><description><c>0x87</c> — XCHG r/m16, r16.</description></item>
-    ///   <item><description><c>0x91..0x97</c> — XCHG AX, r16 (CX/DX/BX/SP/BP/SI/DI). <c>0x90</c> is XCHG AX,AX = NOP and stays wired to <c>OpNop</c>.</description></item>
-    ///   <item><description><c>0xD7</c> — XLAT: <c>AL = DS:[BX + AL]</c>.</description></item>
-    ///   <item><description><c>0x8D</c> — LEA r16, m: <c>r16 ← effective address</c> (no memory dereference).</description></item>
-    ///   <item><description><c>0xC5</c> — LDS r16, m: <c>r16 ← [m]</c>, <c>DS ← [m+2]</c>.</description></item>
-    ///   <item><description><c>0xC4</c> — LES r16, m: <c>r16 ← [m]</c>, <c>ES ← [m+2]</c>.</description></item>
-    ///   <item><description><c>0x9B</c> — WAIT: NOP on 8086 (waits for BUSY pin; we don't model the coprocessor).</description></item>
-    ///   <item><description><c>0xD8..0xDF</c> — ESC: reserved for FPU coprocessor; on a bare 8086 it consumes the ModR/M but does nothing. We follow legacy.</description></item>
-    ///   <item><description><c>0x98</c> — CBW: sign-extend AL into AX.</description></item>
-    ///   <item><description><c>0x99</c> — CWD: sign-extend AX into DX:AX.</description></item>
-    /// </list>
+    ///  - <c>0x86</c> — XCHG r/m8, r8.
+    ///  - <c>0x87</c> — XCHG r/m16, r16.
+    ///  - <c>0x91..0x97</c> — XCHG AX, r16 (CX/DX/BX/SP/BP/SI/DI). <c>0x90</c> is XCHG AX,AX = NOP and stays wired to <c>OpNop</c>.
+    ///  - <c>0xD7</c> — XLAT: <c>AL = DS:[BX + AL]</c>.
+    ///  - <c>0x8D</c> — LEA r16, m: <c>r16 ← effective address</c> (no memory dereference).
+    ///  - <c>0xC5</c> — LDS r16, m: <c>r16 ← [m]</c>, <c>DS ← [m+2]</c>.
+    ///  - <c>0xC4</c> — LES r16, m: <c>r16 ← [m]</c>, <c>ES ← [m+2]</c>.
+    ///  - <c>0x9B</c> — WAIT: NOP on 8086 (waits for BUSY pin; we don't model the coprocessor).
+    ///  - <c>0xD8..0xDF</c> — ESC: reserved for FPU coprocessor; on a bare 8086 it consumes the ModR/M but does nothing.
+    ///  - <c>0x98</c> — CBW: sign-extend AL into AX.
+    ///  - <c>0x99</c> — CWD: sign-extend AX into DX:AX.
     /// </remarks>
     internal static partial class Instructions
     {
@@ -387,8 +385,7 @@ namespace RetroCore.CPU.Intelx86.Instructions
         /// <summary>
         /// <c>0xD8..0xDF</c> — ESC: 8087 FPU coprocessor opcode. On a bare
         /// 8086 (no FPU) this consumes the ModR/M byte (and any displacement)
-        /// to keep the instruction stream aligned, then does nothing. The
-        /// legacy <c>ESC.cs</c> follows the same approach.
+        /// to keep the instruction stream aligned, then does nothing.
         /// </summary>
         /// <remarks>
         /// <para>On the 80286 and later an ESC instruction raises the device-not-available
@@ -444,8 +441,7 @@ namespace RetroCore.CPU.Intelx86.Instructions
         /// RCA 2026-05-17: dispatch table previously mapped 0xD6 to
         /// OpInvalid; baseline showed 4 / 100 (4 %) pass — that 4 % was
         /// purely the cases where AL happened to already match the
-        /// expected value by coincidence. Legacy reference: not
-        /// implemented in Emulated.HW (legacy treats as illegal); the
+        /// expected value by coincidence. The
         /// SingleStepTests/8088 trace is the authority here.
         /// </summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]

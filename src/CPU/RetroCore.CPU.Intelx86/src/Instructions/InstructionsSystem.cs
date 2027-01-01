@@ -32,15 +32,14 @@ namespace RetroCore.CPU.Intelx86.Instructions
     ///   <item><description><c>0x0F 0x00 /5</c> — VERW r/m16: verify segment writable.</description></item>
     /// </list>
     /// <para>
-    /// <b>Real-mode semantics.</b> The legacy
-    /// <c>Emulated.HW/Intel/CPU/IX86/Instructions/{SLDT,STR,LLDT,LTR,VERR,VERW}.cs</c>
-    /// stubs implement these in a real-mode-only emulator: the loads (LLDT /
+    /// Real-mode semantics. The first
+    /// stubs implemented these for real mode only: the loads (LLDT /
     /// LTR) accept any selector without affecting state because the CPU has
     /// no LDTR / TR to write to; the stores (SLDT / STR) return synthetic
     /// "valid" values (SLDT returns null, STR returns a placeholder TSS
     /// selector); the verifies (VERR / VERW) set ZF = true for any non-null
-    /// selector and ZF = false for null. This matches the legacy stubs
-    /// verbatim — we are NOT implementing protected mode in Wave 4.5b,
+    /// selector and ZF = false for null.
+    /// We are NOT implementing protected mode in Wave 4.5b,
     /// only ensuring the opcode bytes are recognised so 286+ code that
     /// touches them doesn't trap into <see cref="DispatchTable.OpInvalid"/>.
     /// </para>
@@ -122,9 +121,7 @@ namespace RetroCore.CPU.Intelx86.Instructions
         /// byte and dispatches to the per-reg-field operation.
         /// </summary>
         /// <remarks>
-        /// The reg-field switch matches the legacy
-        /// <c>InstructionSet.Init.cs</c> two-byte-dictionary registrations
-        /// at 0x00..0x05. Reg-field 6 / 7 are empty in the opcode map and
+        /// The reg-field switch covers 0x00..0x05. Reg-field 6 / 7 are empty in the opcode map and
         /// raise #UD.
         /// </remarks>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -191,8 +188,8 @@ namespace RetroCore.CPU.Intelx86.Instructions
         private static void SldtImpl(ref CpuState8086 cpu, in DecodedModRm m)
         {
             // Phase C-2 (2026-05-18) — reads back the stored LDT selector.
-            // After reset LdtrSelector == 0 (matches the legacy null-LDTR
-            // stub); after LLDT writes it, SLDT round-trips that value.
+            // After reset LdtrSelector == 0;
+            // after LLDT writes it, SLDT round-trips that value.
             Operand.WriteRm16(ref cpu, in m, cpu.LdtrSelector);
         }
 
@@ -208,8 +205,7 @@ namespace RetroCore.CPU.Intelx86.Instructions
         {
             // Phase C-6 (2026-05-18) — STR returns the actual stored TR
             // selector. After Reset TrSelector is 0 (null); after LTR
-            // stores a non-null selector, STR round-trips it. The
-            // legacy Emulated.HW STR.cs convention of always returning
+            // stores a non-null selector, STR round-trips it. Always returning
             // 0x08 is dropped — that was a Phase B stub, not silicon.
             Operand.WriteRm16(ref cpu, in m, cpu.TrSelector);
         }
@@ -415,8 +411,7 @@ namespace RetroCore.CPU.Intelx86.Instructions
         //   /6 = LMSW r/m16 — Load Machine Status Word (CR0 low 16 bits).
         //   /7 reserved on 80286 / 80386; INVLPG m on 80486+ (gated separately).
         //
-        // Phase B-5 real-mode stub semantics (Wave 4.5b matches legacy
-        // Emulated.HW/Intel/CPU/IX86/Instructions/{SGDT,SIDT,LGDT,LIDT,SMSW,LMSW}.cs):
+        // Phase B-5 real-mode stub semantics (Wave 4.5b):
         // (Historical: the first stubs had SGDT/SIDT write 6 zeros and LGDT/LIDT
         // discard. Since Phase C-2 they store and load the real GDTR/IDTR, with
         // the 80286's 24-bit base and 0xFF 6th byte - see

@@ -110,8 +110,7 @@ namespace RetroCore.CPU.Intelx86
     /// <b>State of the port (initial scaffold).</b> This drop wires the
     /// CPU base, register dual surface, memory-access path, dispatch
     /// table, and disassembler stub. The 256-opcode handler table and
-    /// per-instruction tests land in subsequent commits; see the package
-    /// <c>TODO.md</c> for status. NOP (<c>0x90</c>) is the one opcode the
+    /// per-instruction tests land in subsequent commits. NOP (<c>0x90</c>) is the one opcode the
     /// scaffold ships handled so the perf gate has something to run.
     /// </para>
     /// </remarks>
@@ -310,8 +309,7 @@ namespace RetroCore.CPU.Intelx86
         /// <see cref="BreakpointAddress"/> and stack frame 0 name code. It becomes EIP =
         /// address - CS base in the CURRENT code segment; CS is never changed, so an address
         /// below the segment base or past its limit (real mode: past 0xFFFF) is refused.
-        /// Before 2026-11-22 the goto wrote the linear address into IP (BUGS.md, "x86
-        /// debugger: goto sets IP to a linear address").
+        /// Before 2026-11-22 the goto wrote the linear address into IP.
         /// </summary>
         /// <param name="address">The linear target address.</param>
         /// <param name="error">Why the move was refused; null on success.</param>
@@ -454,7 +452,7 @@ namespace RetroCore.CPU.Intelx86
             // Phase 1b (2026-09-06): on the 80386+ real-mode addresses go
             // through the cached segment base (hidden descriptor), so the
             // base a protected-mode load installed survives a CR0.PE clear
-            // until the register is reloaded — the Bochs rombios depends on
+            // until the register is reloaded — a freely available PC BIOS that was run as a test depends on
             // it (far jump fetched from 0xF9EAD with CS selector 0x20). Not
             // wired for the 8086 / 80186 / 80286: their real-mode path stays
             // selector << 4 and their corpus numbers must not move.
@@ -720,8 +718,8 @@ namespace RetroCore.CPU.Intelx86
         /// (Intel SDM Vol 3A §9.9.2: if the segment registers are not reloaded, "execution
         /// continues using the descriptor attributes loaded during protected mode"). The
         /// 80386+ real-mode segmenter reads
-        /// those shadows, which is how the Bochs rombios' far jump after
-        /// <c>mov cr0,eax</c> is fetched from the still-cached 0xF0000 base.
+        /// those shadows, which is how the far jump after <c>mov cr0,eax</c> of a freely available
+        /// PC BIOS that was run as a test is fetched from the still-cached 0xF0000 base.
         /// </remarks>
         public void OnCr0Changed()
         {
@@ -931,8 +929,7 @@ namespace RetroCore.CPU.Intelx86
             // clear so we stay in real mode; bits 4..15 set matches the
             // 80286 silicon reset image documented in Intel SDM Vol 3A §9.1.1.
             // True 80386 silicon resets CR0 to 0x00000010 (ET=1 only) but
-            // 0xFFF0 has been the codebase convention since the legacy
-            // Emulated.HW port and we keep it on 80386/80486 too for parity.
+            // 0xFFF0 is the convention of this code and is kept on 80386/80486 too.
             //
             // DR6 = 0xFFFF0FF0 / DR7 = 0x00000400 are the silicon-accurate
             // 80386+ debug-register reset values (Intel SDM Vol 3B §17.2.4).
@@ -963,7 +960,7 @@ namespace RetroCore.CPU.Intelx86
             // Instructions.CpuidVersion486DX. The ID flag is 0 here, as ResetRegs cleared the
             // flags: "This bit is reset to zero upon device reset (RESET or SRESET)" (page 2-755).
             // The other levels keep the 0 ResetRegs left in EDX; what the 80386 and the early
-            // 486 put there is not modelled (BUGS.md).
+            // 486 put there is not modelled.
             if (_level >= CpuLevel.Intel80486DX)
             {
                 _regs.State.EDX = Instructions.Instructions.CpuidVersion486DX;
@@ -1387,8 +1384,7 @@ namespace RetroCore.CPU.Intelx86
             // no per-byte hot-path work. A control-transfer instruction
             // redirects IP, so (IP - start) is NOT its length; clamp out-of-
             // range deltas to a representative length so a taken branch doesn't
-            // get a nonsense fetch cost. Approximation only (no BIU) — see
-            // docs/cycle-timing-good-enough.md.
+            // get a nonsense fetch cost. Approximation only (no BIU).
             // None from the 80286 on (CycleTables.PrefetchBaseFor).
             if (table.HasFetchCost)
             {
@@ -1559,7 +1555,7 @@ namespace RetroCore.CPU.Intelx86
             // the fault reached here (Translation.SegmentLoader.RestoreStack, called from
             // the interrupt and call-gate paths; 80386 Programmer's Reference Manual
             // §9.1), so the old ESP pairs with the old SS. Until 2026-11-08 the new SS was
-            // kept here - BUGS.md "Intel x86, a fault after a stack switch keeps the new SS".
+            // kept here.
             s.ESP = s.InstructionStartEsp;
             // The other general registers and the flags go back too, to where the
             // instruction (or the current REP repetition) began, before the fault pushes

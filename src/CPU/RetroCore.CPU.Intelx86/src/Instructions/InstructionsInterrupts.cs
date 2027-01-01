@@ -36,10 +36,6 @@ namespace RetroCore.CPU.Intelx86.Instructions
     /// <b>HLT</b> sets <see cref="CpuState8086.Halted"/>; the host machine is
     /// expected to lift it on the next interrupt acknowledge.
     /// </para>
-    /// <para>
-    /// <b>Legacy semantic reference:</b>
-    /// <c>Emulated.HW/Intel/CPU/IX86/Instructions/{INT,INTO,HLT}.cs</c>.
-    /// </para>
     /// </remarks>
     internal static partial class Instructions
     {
@@ -203,7 +199,7 @@ namespace RetroCore.CPU.Intelx86.Instructions
         /// <para>
         /// Phase 2 (2026-09-06): the old "no IDT configured (IdtrLimit == 0):
         /// log and continue" fallback is GONE. Measured on pcat386 / pcat486
-        /// with the Bochs rombios: with IDTR limit 0 a #UD was raised 85,788
+        /// with a freely available PC BIOS that was run as a test: with IDTR limit 0 a #UD was raised 85,788
         /// times at the same EIP because the delivery silently returned and the
         /// CPU re-executed the faulting instruction forever. Silicon does
         /// #UD → #GP (gate past the IDT limit) → #DF → shutdown, and the PC/AT
@@ -1152,7 +1148,7 @@ namespace RetroCore.CPU.Intelx86.Instructions
             // TssStack.Read raises #TS(TR selector) when the TSS is too short to hold SS0:ESP0,
             // which is the case with no TSS loaded (TR limit 0). Until 2026-11-10 this path
             // read SS0:ESP0 unchecked, and with no TSS it dropped the interrupt and went on in
-            // virtual-8086 mode (BUGS.md had it as an open defect).
+            // virtual-8086 mode.
             Translation.TssStack.Read(ref cpu, 0, out ushort ss0, out uint esp0);
             if (!Translation.TssStack.CheckNewStack(ref cpu, ss0, esp0, 0, gate32 ? 20u : 10u,
                     NullTssStackVector(ref cpu), ext, ext, false, out byte stackVector, out ushort stackError))

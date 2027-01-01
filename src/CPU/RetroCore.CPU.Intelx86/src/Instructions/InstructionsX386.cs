@@ -16,7 +16,7 @@ namespace RetroCore.CPU.Intelx86.Instructions
     /// <summary>
     /// Intel 80386+ instructions encoded via the <c>0x0F</c> two-byte
     /// escape — the compiler-heavy "top of the queue" from the Phase A
-    /// audit (<c>docs/instruction-set-audit-2026-05-18.md</c>): Jcc near,
+    /// audit: Jcc near,
     /// SETcc, MOVZX, MOVSX.
     /// </summary>
     /// <remarks>
@@ -660,7 +660,7 @@ namespace RetroCore.CPU.Intelx86.Instructions
         //
         // Real-mode stubs: reads return 0 — except CR0, which returns
         // 0xFFF0 to stay consistent with the SMSW stub in InstructionsSystem.cs
-        // (the legacy real-mode emulator's CR0 image). Writes log + discard.
+        // (the real-mode CR0 image). Writes log + discard.
         // When Phase C wires the protected-mode segmenter, these become
         // real CR0/CR3/CR4/DR0..DR7 storage.
         //
@@ -694,8 +694,7 @@ namespace RetroCore.CPU.Intelx86.Instructions
             // (241430-004, 1995, section 23.2.1) says MOV to or from CR4 "is undefined on the Intel486
             // processor, and an invalid opcode exception occurs". No Intel document found for what CR4
             // does on a part without those features. CHOSEN, by the owner's decision: a plain register
-            // that keeps every bit written and refuses no reserved bit. See BUGS.md "CR4 on the
-            // later 486 DX".
+            // that keeps every bit written and refuses no reserved bit.
             bool hasCr4 = cpu.Level >= (byte)CpuLevel.Intel80486DX;
             if (m.Reg != 0 && m.Reg != 2 && m.Reg != 3 && !(hasCr4 && m.Reg == 4))
             {
@@ -759,8 +758,7 @@ namespace RetroCore.CPU.Intelx86.Instructions
             // (241430-004, 1995, section 23.2.1) says MOV to or from CR4 "is undefined on the Intel486
             // processor, and an invalid opcode exception occurs". No Intel document found for what CR4
             // does on a part without those features. CHOSEN, by the owner's decision: a plain register
-            // that keeps every bit written and refuses no reserved bit. See BUGS.md "CR4 on the
-            // later 486 DX".
+            // that keeps every bit written and refuses no reserved bit.
             bool hasCr4 = cpu.Level >= (byte)CpuLevel.Intel80486DX;
             if (m.Reg != 0 && m.Reg != 2 && m.Reg != 3 && !(hasCr4 && m.Reg == 4))
             {
@@ -845,7 +843,7 @@ namespace RetroCore.CPU.Intelx86.Instructions
             // Privileged: "#GP(0) if the current privilege level is not 0", and "#GP(0) if
             // instruction execution is attempted" in virtual-8086 mode (i486 PRM 1992, MOV to/from
             // special registers, 486prm.txt lines 31076-31115). Until 2026-11-10 it ran at any
-            // privilege. What the register does is still not modelled (BUGS.md).
+            // privilege. What the register does is still not modelled.
             if (RaiseGpIfCplNonZero(ref cpu))
             {
                 return;
@@ -864,7 +862,7 @@ namespace RetroCore.CPU.Intelx86.Instructions
             // Privileged: "#GP(0) if the current privilege level is not 0", and "#GP(0) if
             // instruction execution is attempted" in virtual-8086 mode (i486 PRM 1992, MOV to/from
             // special registers, 486prm.txt lines 31076-31115). Until 2026-11-10 it ran at any
-            // privilege. What the register does is still not modelled (BUGS.md).
+            // privilege. What the register does is still not modelled.
             if (RaiseGpIfCplNonZero(ref cpu))
             {
                 return;

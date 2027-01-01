@@ -36,11 +36,9 @@ namespace RetroCore.CPU.Intelx86.Instructions
     ///   <item><description><c>0xFF</c> — Group 5: <c>INC r/m16</c> (reg=0), <c>DEC r/m16</c> (reg=1). reg=2..5 (CALL/JMP variants) + reg=6 (PUSH r/m16) land in Phase 4 / Phase 3 stack file.</description></item>
     /// </list>
     /// <para>
-    /// <b>Legacy semantic reference:</b> the legacy lives at
-    /// <c>Emulated.HW/Intel/CPU/IX86/Instructions/{ADD,ADC,SUB,SBB,CMP,INC,DEC,NEG}.cs</c>.
-    /// Branch-free flag computation here matches the Musashi-style helpers
-    /// already in <see cref="FlagCompute"/>; semantics match the legacy
-    /// per-flag-bit pattern and the SingleStepTests/8088 conformance suite.
+    /// Branch-free flag computation here uses the helpers
+    /// already in <see cref="FlagCompute"/>; semantics are checked against
+    /// the SingleStepTests/8088 conformance suite.
     /// </para>
     /// </remarks>
     internal static partial class Instructions
@@ -865,7 +863,7 @@ namespace RetroCore.CPU.Intelx86.Instructions
         /// <summary>
         /// <c>0x82</c> — On the 8086 this is an alias for <c>0x80</c> (same
         /// encoding, same semantics). Intel reserved the slot but real silicon
-        /// dispatches identically. Treated as 0x80 here per legacy + SS-tests.
+        /// dispatches identically. Treated as 0x80 here per SS-tests.
         /// </summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         // Clock cycles per CPU and ModR/M reg field (SubOp; see CyclesAttribute): Reg = register operand, Mem = memory operand without the address cost (the 80186's is whole); read from Intel's manuals, the page in Source.

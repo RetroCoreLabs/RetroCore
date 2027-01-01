@@ -37,8 +37,6 @@ namespace RetroCore.CPU.Intelx86.Instructions
     ///   <item><description><c>0x62</c> — BOUND r16, m32 (80186+): signed bounds check; raises INT 5 if out of range.</description></item>
     /// </list>
     /// <para>
-    /// <b>Legacy semantic reference:</b>
-    /// <c>Emulated.HW/Intel/CPU/IX86/Instructions/{CallReturn,JMP,ConditionalJumps,JC,JNC,JO,JNO,JCXZ,LOOP,LOOPZ,LOOPNZ,IRET}.cs</c>.
     /// IP-relative targets sign-extend the displacement and add it to the IP
     /// value <i>after</i> the displacement byte(s) are consumed — i.e. to
     /// the offset of the next instruction.
@@ -346,7 +344,7 @@ namespace RetroCore.CPU.Intelx86.Instructions
             // SP on a 16-bit one (i486 PRM 1992, RET: "IF StackAddressSize = 16 THEN SP <- SP +
             // imm16 ELSE ESP <- ESP + imm16"). Until 2026-11-19 SP alone was added, so a RET 8 at
             // ESP 801BFFF8 under Windows 95 left 801B0004 instead of 801C0004 and the next push
-            // faulted (BUGS.md "PC/AT Cirrus: Windows 95 fatal exception 0E").
+            // faulted.
             AddToStackPointer(ref cpu, adj);
         }
 
@@ -668,7 +666,7 @@ namespace RetroCore.CPU.Intelx86.Instructions
         /// <para>Each fault is thrown, and <see cref="Cpu8086.ExecuteOne"/> puts EIP, ESP and
         /// the registers back to the start of the instruction (a fault restores the state,
         /// section 9.2). The checks that the return stack words lie within the stack limits
-        /// (#SS(0)) are not made yet (BUGS.md).</para>
+        /// (#SS(0)) are not made yet.</para>
         /// </remarks>
         /// <param name="cpu">CPU state.</param>
         /// <param name="cs">The return code selector.</param>
@@ -1084,8 +1082,6 @@ namespace RetroCore.CPU.Intelx86.Instructions
         // only when CpuLevel is at least Intel80186 — pre-80186 silicon uses
         // the same opcode bytes for RET aliases (0xC8/0xC9) or undefined (0x62).
         //
-        // Legacy semantic reference:
-        //   Emulated.HW/Intel/CPU/IX86/Instructions/{ENTER,LEAVE,BOUND}.cs
         // Intel 80186 Programmer's Reference Manual.
 
         // ── 0xC8 — ENTER imm16, imm8 (80186+) ───────────────────────────
@@ -1119,8 +1115,7 @@ namespace RetroCore.CPU.Intelx86.Instructions
         /// </para>
         /// <para>
         /// Static-link walks read words from the OLD frame via SS:BP after
-        /// the BP push but before BP is reassigned to Frame_Pointer — exactly
-        /// matching the legacy semantics in <c>Emulated.HW/Intel/CPU/IX86/Instructions/ENTER.cs</c>.
+        /// the BP push but before BP is reassigned to Frame_Pointer.
         /// </para>
         /// </remarks>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -1385,7 +1380,7 @@ namespace RetroCore.CPU.Intelx86.Instructions
         /// <para>
         /// Comparison is SIGNED 16-bit. The memory operand must be a memory
         /// reference (mod != 11); register form is undefined on real silicon.
-        /// We follow the legacy behaviour and treat the register-form encoding
+        /// The register-form encoding is treated
         /// as a memory access through the resolved EA in case any code uses
         /// it (the m.EffectiveAddress is meaningful only when m.IsRegister
         /// is false; for register form we log and skip — see below).
@@ -1394,8 +1389,7 @@ namespace RetroCore.CPU.Intelx86.Instructions
         /// No flags are affected by the in-range case. Exception path goes
         /// through <see cref="Instructions.RaiseInterrupt(ref CpuState8086, byte)"/> which performs the canonical
         /// push-FLAGS / push-CS / push-IP / clear-IF/TF / load-IVT-vector-5
-        /// sequence — matching legacy semantics in
-        /// <c>Emulated.HW/Intel/CPU/IX86/Instructions/BOUND.cs</c>.
+        /// sequence.
         /// </para>
         /// </remarks>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]

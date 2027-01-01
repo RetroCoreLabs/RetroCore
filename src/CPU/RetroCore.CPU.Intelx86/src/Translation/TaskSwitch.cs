@@ -439,10 +439,10 @@ namespace RetroCore.CPU.Intelx86.Translation
         //    maintained" (Intel SDM vol. 3A, Task Management, page 7-16). Intel does not say
         //    what they become. No Intel document found for it. They are set to FFFF, the value
         //    the test program test386.asm expects.
-        //    NOT measured on a real 386 or 486 (owner's decision of 2026-11-10; BUGS.md).
+        //    NOT measured on a real 386 or 486 (owner's decision of 2026-11-10).
         //  - FS and GS: a 16-bit TSS has no fields for them, and no Intel text says what they
         //    hold. They are loaded with the null selector, from the same source as FFFF. NOT
-        //    measured (owner's decision of 2026-11-10; BUGS.md).
+        //    measured (owner's decision of 2026-11-10).
         //  - EIP is the 16-bit IP, zero-extended.
         [MethodImpl(MethodImplOptions.NoInlining)]
         private static void LoadStateFromTss16(ref CpuState8086 cpu, uint tssBase)

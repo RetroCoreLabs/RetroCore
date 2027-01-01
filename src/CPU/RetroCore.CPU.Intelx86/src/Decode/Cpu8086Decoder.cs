@@ -7,8 +7,6 @@
 // References:
 //   Intel 8086 Family User's Manual, October 1979 — Appendix A (opcode chart)
 //   Felix Cloutier mirror — https://www.felixcloutier.com/x86/index.html
-//   Legacy semantic reference (mnemonic strings + format choices preserved
-//   verbatim where they apply): Emulated.HW/Intel/CPU/IX86/DisAssembler.cs
 //
 
 using RetroCore.Abstractions;

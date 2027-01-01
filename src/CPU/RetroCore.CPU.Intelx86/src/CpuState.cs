@@ -35,8 +35,7 @@ namespace RetroCore.CPU.Intelx86
     /// implements. This zero-cost aliasing is the reason for the explicit
     /// layout; the alternative (computed properties returning
     /// <c>(ushort)EAX</c>) would impose a method-call boundary the JIT can
-    /// inline but the debugger's call sites look heavier. Matches the
-    /// approach in the legacy <c>Emulated.HW/Intel/CPU/IX86/Registers.cs</c>.
+    /// inline but the debugger's call sites look heavier.
     /// </para>
     /// <para>
     /// <b>Offset map</b> (byte offsets within the struct; little-endian
@@ -204,7 +203,7 @@ namespace RetroCore.CPU.Intelx86
         [FieldOffset(0x30)] public uint EFLAGS;
 
         // ────────────────────────────────────────────────────────────────
-        //   Individual flag bits — bools, branch-free (Musashi-style).
+        //   Individual flag bits — bools, branch-free.
         //   Bool in .NET = 1 byte; pack them tightly.
         // ────────────────────────────────────────────────────────────────
 
@@ -730,12 +729,10 @@ namespace RetroCore.CPU.Intelx86
         /// Which rule sets the officially "undefined" CF/PF/AF/ZF/SF/OF after a
         /// successful unsigned DIV. Latched by <see cref="Cpu8086"/> from its
         /// <c>CpuLevel</c> at construction and on reset:
-        /// <list type="bullet">
-        ///   <item><description><c>0</c> — 8086 / 8088 / 80186: flags left as they were. This is NOT what the
-        ///   8088 does (its measured flags fit neither rule below); open defect in Nuget/BUGS.md.</description></item>
-        ///   <item><description><c>1</c> — 80286 rule (see <c>InstructionsMulDiv.SetDivFlags286</c>).</description></item>
-        ///   <item><description><c>2</c> — 80386 / 80486 rule (see <c>InstructionsMulDiv.SetDivFlags386</c>).</description></item>
-        /// </list>
+        ///  - <c>0</c> — 8086 / 8088 / 80186: flags left as they were. This is NOT what the
+        ///    8088 does (its measured flags fit neither rule below); an open defect.
+        ///  - <c>1</c> — 80286 rule (see <c>InstructionsMulDiv.SetDivFlags286</c>).
+        ///  - <c>2</c> — 80386 / 80486 rule (see <c>InstructionsMulDiv.SetDivFlags386</c>).
         /// Lives in the last byte of the 0xEA..0xEB gap.
         /// </summary>
         [FieldOffset(0xEB)] public byte DivFlagsRule;
@@ -958,8 +955,7 @@ namespace RetroCore.CPU.Intelx86
         /// moves its chips on by the cycles of each <see cref="Cpu8086.ExecuteOne"/> call
         /// only, so an interrupt can only become pending BETWEEN two calls. Until 2026-11-20
         /// every repetition ran inside one call, the chips stood still for the whole string,
-        /// and the timer interrupt waited until it was done (BUGS.md row "x86 CPU: REP string
-        /// instructions take no interrupt between repetitions").</para>
+        /// and the timer interrupt waited until it was done.</para>
         /// <para>One of the fields reset together (<see cref="ProgressFields"/>).</para>
         /// </remarks>
         [FieldOffset(0x4A)] public bool RepPaused;
@@ -1374,7 +1370,7 @@ namespace RetroCore.CPU.Intelx86
         /// on an 80386 or later. Real silicon addresses real mode through
         /// the hidden descriptor, not through the selector: after
         /// <c>MOV CR0</c> clears PE the CS base stays whatever the last
-        /// protected-mode load put there (the Bochs rombios returns to
+        /// protected-mode load put there (a freely available PC BIOS that was run as a test returns to
         /// real mode from selector 0x20 with base 0xF0000 and expects the
         /// next fetch at 0xF9EAD, not 0x00200 + 0x9EAD), and a data segment
         /// loaded with a 4 GB limit keeps it ("unreal mode", HIMEM / EMM386
