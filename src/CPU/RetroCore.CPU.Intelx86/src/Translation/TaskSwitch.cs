@@ -94,6 +94,17 @@ namespace RetroCore.CPU.Intelx86.Translation
         // that they are "modified" (see LoadStateFromTss16); FFFF is NOT measured.
         private const uint Tss16UpperHalf = 0xFFFF0000u;
 
+        // The way a task switch was asked for. The busy bit, the NT flag and the back link are handled per way
+        // (386 DX manual of 1990, Table 7-2, page 7-11), and so is the fault for a TSS selector that cannot be
+        // used (VectorForUnusableTssSelector).
+        private enum SwitchWay : byte
+        {
+            Jump,       // far JMP to a TSS or through a task gate
+            Call,       // far CALL to a TSS or through a task gate
+            Interrupt,  // INT n, an exception or an interrupt through a task gate in the IDT
+            Return,     // IRET with NT set: back to the task in the back link
+        }
+
         /// <summary>
         /// Attempt to dispatch a far CALL or far JMP as a task
         /// switch. Returns <c>true</c> if the selector named either
@@ -155,7 +166,7 @@ namespace RetroCore.CPU.Intelx86.Translation
             // Direct TSS reference: a 32-bit TSS (9 available, B busy) or a 16-bit one (1, 3).
             if (isTss)
             {
-                SwitchToTss(ref cpu, selector, isCall, callerCs, callerEip, oldNtLinkBack: isCall);
+                SwitchToTss(ref cpu, selector, isCall ? SwitchWay.Call : SwitchWay.Jump, onInstruction: true, callerCs, callerEip);
                 return true;
             }
             // A task gate must be marked present: "Task Gate must be present ELSE #NP(gate selector)" (386 DX
@@ -174,7 +185,7 @@ namespace RetroCore.CPU.Intelx86.Translation
                 byte gateB2 = SystemMemory.ReadByte(ref cpu, descAddr + 2u);
                 byte gateB3 = SystemMemory.ReadByte(ref cpu, descAddr + 3u);
                 ushort tssSel = (ushort)(gateB2 | (gateB3 << 8));
-                SwitchToTss(ref cpu, tssSel, isCall, callerCs, callerEip, oldNtLinkBack: isCall);
+                SwitchToTss(ref cpu, tssSel, isCall ? SwitchWay.Call : SwitchWay.Jump, onInstruction: true, callerCs, callerEip);
                 return true;
             }
         }
@@ -212,6 +223,11 @@ namespace RetroCore.CPU.Intelx86.Translation
         /// <param name="gateTssSelector">The TSS selector held in the task gate.</param>
         /// <param name="errorCode">The exception's error code, pushed when <paramref name="hasErrorCode"/> is set.</param>
         /// <param name="hasErrorCode">True when the exception carries an error code.</param>
+        /// <param name="isSoftwareInt">
+        /// True for INT n, INT 3 and INTO. A fault found before the switch is then a fault on that instruction and
+        /// the saved address is the instruction's. For an exception the address was set by whoever raised it, and
+        /// an interrupt from outside arrives between two instructions; neither is moved.
+        /// </param>
         /// <remarks>
         /// "Some exceptions return an error code. If the task switch is caused by one of these,
         /// the processor pushes the code onto the stack corresponding to the privilege level of
@@ -223,11 +239,11 @@ namespace RetroCore.CPU.Intelx86.Translation
         /// the 80286 has (NOT verified on a real 486). Until 2026-11-10 the code was not pushed.
         /// </remarks>
         [MethodImpl(MethodImplOptions.NoInlining)]
-        public static void DispatchIdtTaskGate(ref CpuState8086 cpu, ushort gateTssSelector, ushort errorCode, bool hasErrorCode)
+        public static void DispatchIdtTaskGate(ref CpuState8086 cpu, ushort gateTssSelector, ushort errorCode, bool hasErrorCode, bool isSoftwareInt)
         {
-            // INT entry is always "call-like" (linkBack=true, NT set).
-            bool switched = SwitchToTss(ref cpu, gateTssSelector, isCall: true,
-                callerCs: cpu.CS, callerEip: cpu.EIP, oldNtLinkBack: true);
+            // Through a task gate in the IDT the new task is always nested: back link written, NT set.
+            bool switched = SwitchToTss(ref cpu, gateTssSelector, SwitchWay.Interrupt, onInstruction: isSoftwareInt,
+                callerCs: cpu.CS, callerEip: cpu.EIP);
             if (!switched || !hasErrorCode)
             {
                 return;
@@ -275,34 +291,83 @@ namespace RetroCore.CPU.Intelx86.Translation
             // Switch to linked task. Do NOT set new busy bit (it's
             // already busy — we're returning into it) and do NOT
             // set NT on the new state.
-            SwitchToTss(ref cpu, prevSel, isCall: false,
-                callerCs: cpu.CS, callerEip: cpu.EIP,
-                oldNtLinkBack: false,
-                forTaskReturn: true);
+            SwitchToTss(ref cpu, prevSel, SwitchWay.Return, onInstruction: true,
+                callerCs: cpu.CS, callerEip: cpu.EIP);
         }
 
         // ── Core switch ─────────────────────────────────────────────────
+
+        // The fault for a TSS selector that cannot be used: its local bit is set, its index is past the end of the
+        // GDT, or the descriptor it names is not a TSS. "TSS descriptors only may reside in the GDT. An attempt to
+        // access a TSS using a selector with a set TI bit (which indicates the current LDT) generates an
+        // exception" (386 DX manual of 1990, section 7.2, page 7-4); which exception is printed on the page of
+        // each instruction, as three lines: "Must specify global in the local/global bit", "Index must be within
+        // GDT limits" and a check of the descriptor's type.
+        //  - JMP (page 17-89): #GP(TSS selector).
+        //  - INT, and an exception or interrupt through a task gate (page 17-76): #TS(TSS selector).
+        //  - IRET with NT set (page 17-79): #TS(new TSS selector).
+        //  - CALL (page 17-44): the page prints #TS(TSS selector). #GP is raised here, the same as for the
+        //    privilege check of CALL in TryDispatchFar, whose comment gives the places in the manual that speak
+        //    for #GP and against the CALL page. The two stay the same until the owner decides; this line is the
+        //    one to change for these three checks. NOT measured on a real 386.
+        //  - 80286 (manual of 1987, 210498-005): #GP (TSS selector) for CALL (page B-25), JMP (page B-57) and INT
+        //    (page B-49); #TS (new TSS selector) for IRET (page B-51).
+        // Until this was written the local bit was not looked at (the descriptor was read from the LDT and the
+        // task was switched), and the other two cases raised #GP for every way.
+        private static byte VectorForUnusableTssSelector(ref CpuState8086 cpu, SwitchWay way)
+        {
+            if (way == SwitchWay.Return
+                || (way == SwitchWay.Interrupt && cpu.Level >= (byte)CpuLevel.Intel80386))
+            {
+                return Instructions.Instructions.VectorInvalidTss;
+            }
+            return Instructions.Instructions.VectorGeneralProtection;
+        }
+
+        // Raises a fault found by a check that is made before the old task's state is saved. Such a fault is
+        // taken in the old task: "Any errors up to this point occur in the context of the current task ... This
+        // lets the return address for the exception handler point to the error-generating instruction" (386 DX
+        // manual of 1990, section 7.5, step 2, page 7-9). onInstruction is false for an exception and for an
+        // interrupt from outside, whose saved address is not an instruction of its own (see DispatchIdtTaskGate).
+        // The error code is the selector of the new TSS with its local bit (section 9.8, page 9-12); the EXT bit
+        // of an error code is not set here for an interrupt from outside.
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static void RaiseBeforeSwitch(ref CpuState8086 cpu, byte vector, ushort newTssSelector, bool onInstruction, string why)
+        {
+            Logger.Log(
+                $"[8086] TaskSwitch: new TSS selector {newTssSelector:X4} {why} — fault {vector}",
+                Logger.LogLevel.CPU);
+            ushort errorCode = (ushort)(newTssSelector & 0xFFFC);
+            if (onInstruction)
+            {
+                Instructions.Instructions.RaiseFaultOnInstruction(ref cpu, vector, errorCode);
+            }
+            else
+            {
+                Instructions.Instructions.RaiseFault(ref cpu, vector, errorCode, hasErrorCode: true);
+            }
+        }
 
         [MethodImpl(MethodImplOptions.NoInlining)]
         private static bool SwitchToTss(
             ref CpuState8086 cpu,
             ushort newTssSelector,
-            bool isCall,
+            SwitchWay way,
+            bool onInstruction,
             ushort callerCs,
-            uint callerEip,
-            bool oldNtLinkBack,
-            bool forTaskReturn = false)
+            uint callerEip)
         {
-            // Resolve new TSS descriptor.
-            if (!ReadDescriptorBytes(ref cpu, newTssSelector, out uint newDescAddr, out System.Span<byte> newRaw,
-                out byte newAccess, out byte _))
+            // CALL and the interrupts nest the new task in the old one; JMP and IRET do not (Table 7-2).
+            bool isCall = way == SwitchWay.Call || way == SwitchWay.Interrupt;
+            bool forTaskReturn = way == SwitchWay.Return;
+
+            // The selector must name a descriptor in the GDT (see VectorForUnusableTssSelector).
+            if ((newTssSelector & 0x4u) != 0
+                || !ReadDescriptorBytes(ref cpu, newTssSelector, out uint newDescAddr, out System.Span<byte> newRaw,
+                    out byte newAccess, out byte _))
             {
-                Logger.Log(
-                    $"[8086] TaskSwitch: new TSS selector {newTssSelector:X4} out of range — #GP",
-                    Logger.LogLevel.CPU);
-                Instructions.Instructions.RaiseFault(ref cpu,
-                    Instructions.Instructions.VectorGeneralProtection,
-                    errorCode: (ushort)(newTssSelector & 0xFFFC), hasErrorCode: true);
+                RaiseBeforeSwitch(ref cpu, VectorForUnusableTssSelector(ref cpu, way), newTssSelector, onInstruction,
+                    "is local, null or past the end of the GDT");
                 return false;
             }
 
@@ -310,14 +375,14 @@ namespace RetroCore.CPU.Intelx86.Translation
             // A TSS: 32-bit (type 9 available, B busy) or 16-bit (1 available, 3 busy; i486 PRM
             // 1992, 486prm.txt lines 7521-7525). Until 2026-11-10 a 16-bit TSS raised #GP here.
             bool new32 = (newType & 0x8) != 0;
-            if (newType != 0x9 && newType != 0xB && newType != 0x1 && newType != 0x3)
+            // Bit 4 of the access byte is clear in a system descriptor. It is looked at first: the type field of
+            // a code or data segment has other meanings, and a writable data segment that was loaded once (type
+            // 3: writable, accessed) has the same four bits as a busy 16-bit TSS. Until this was checked a task
+            // gate that named such a data segment switched to it as if it were a TSS.
+            if ((newAccess & 0x10) != 0 || (newType != 0x9 && newType != 0xB && newType != 0x1 && newType != 0x3))
             {
-                Logger.Log(
-                    $"[8086] TaskSwitch: descriptor type {newType:X1} is not a TSS — #GP",
-                    Logger.LogLevel.CPU);
-                Instructions.Instructions.RaiseFault(ref cpu,
-                    Instructions.Instructions.VectorGeneralProtection,
-                    errorCode: (ushort)(newTssSelector & 0xFFFC), hasErrorCode: true);
+                RaiseBeforeSwitch(ref cpu, VectorForUnusableTssSelector(ref cpu, way), newTssSelector, onInstruction,
+                    "does not name a TSS");
                 return false;
             }
 
@@ -417,7 +482,7 @@ namespace RetroCore.CPU.Intelx86.Translation
             // CALL/INT entry: write old TR selector into the new
             // TSS's Prev-Task-Link slot and set EFLAGS.NT so a
             // future IRET in the new task knows to do a task return.
-            if (oldNtLinkBack && !forTaskReturn)
+            if (isCall)
             {
                 SystemMemory.WriteByte(ref cpu, newTssBase + TssOffPrevLink, (byte)oldTrSelector);
                 SystemMemory.WriteByte(ref cpu, newTssBase + TssOffPrevLink + 1u, (byte)(oldTrSelector >> 8));
