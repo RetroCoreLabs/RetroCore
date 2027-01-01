@@ -16,10 +16,11 @@ namespace RetroCore.CPU.Intelx86
     /// generation-specific opcodes.
     /// </summary>
     /// <remarks>
+    /// <para><b>The order of the values matters</b></para>
     /// <para>
-    /// <b>Ordering is load-bearing.</b> The integer values are monotonically
-    /// increasing so that the comparison "level is at least CpuLevel.Intel80186"
-    /// works as a "this CPU is at least an 80186" predicate.
+    /// The code compares levels with "at least": "level is at least CpuLevel.Intel80186" means
+    /// "this CPU is an 80186 or later". That works only because the integer values rise from
+    /// the oldest processor to the newest.
     /// </para>
     /// <para>
     /// <b>Init-time filtering, not hot-path branching.</b> The dispatch table
