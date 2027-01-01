@@ -360,5 +360,31 @@ namespace RetroCore.Chips.TexasInstruments.Tests
 
             public void Render(float[] outputBuffer, int offset, int frameCount) { }
         }
-    }
+
+        /// <summary>
+        /// The chip has three tone channels, 0 to 2, and a noise channel, 3, that has no period of its own;
+        /// asking for a channel that is not there says so, and is not answered with another channel's value.
+        /// </summary>
+        /// <param name="channel">A channel number the chip does not have a tone period for.</param>
+        [TestCase(3)]
+        [TestCase(4)]
+        [TestCase(-1)]
+        public void GetTonePeriod_OfAChannelWithoutOne_IsRefused(int channel)
+        {
+            ArgumentOutOfRangeException? error = Assert.Throws<ArgumentOutOfRangeException>(() => _psg.GetTonePeriod(channel));
+            Assert.That(error!.ParamName, Is.EqualTo("channel"));
+        }
+
+        /// <summary>
+        /// Channels 0 to 3 have an attenuation; any other number is refused.
+        /// </summary>
+        /// <param name="channel">A channel number the chip does not have.</param>
+        [TestCase(4)]
+        [TestCase(-1)]
+        public void GetAttenuation_OfAChannelThatIsNotThere_IsRefused(int channel)
+        {
+            ArgumentOutOfRangeException? error = Assert.Throws<ArgumentOutOfRangeException>(() => _psg.GetAttenuation(channel));
+            Assert.That(error!.ParamName, Is.EqualTo("channel"));
+        }
+}
 }

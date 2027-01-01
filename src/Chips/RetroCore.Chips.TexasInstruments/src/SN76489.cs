@@ -228,10 +228,40 @@ namespace RetroCore.Chips.TexasInstruments
         // ── Inspection helpers (for the chip CLI / unit tests) ───────────────────
 
         /// <summary>Current 10-bit period of a tone channel (0..2).</summary>
-        public int GetTonePeriod(int channel) => _tonePeriod[channel & 0x03];
+        /// <param name="channel">
+        /// The tone channel, 0 to 2. The noise channel, 3, has no period of its own.
+        /// </param>
+        /// <returns>
+        /// The period.
+        /// </returns>
+        /// <exception cref="ArgumentOutOfRangeException">
+        /// The chip has no tone channel with that number.
+        /// </exception>
+        public int GetTonePeriod(int channel)
+        {
+            // A number outside 0 to 2 is refused by name. It was masked to two bits before, which
+            // answered channel 4 with the period of channel 0 and broke on channel 3.
+            if ((uint)channel >= (uint)_tonePeriod.Length)
+                throw new ArgumentOutOfRangeException(nameof(channel), channel, "The SN76489 has tone channels 0 to 2.");
+            return _tonePeriod[channel];
+        }
 
         /// <summary>Current 4-bit attenuation of a channel (0..2 tones, 3 noise). 0 = loudest, 0xF = silent.</summary>
-        public int GetAttenuation(int channel) => _attenuation[channel & 0x03];
+        /// <param name="channel">
+        /// The channel, 0 to 2 for the tones and 3 for the noise.
+        /// </param>
+        /// <returns>
+        /// The attenuation.
+        /// </returns>
+        /// <exception cref="ArgumentOutOfRangeException">
+        /// The chip has no channel with that number.
+        /// </exception>
+        public int GetAttenuation(int channel)
+        {
+            if ((uint)channel >= (uint)_attenuation.Length)
+                throw new ArgumentOutOfRangeException(nameof(channel), channel, "The SN76489 has channels 0 to 3.");
+            return _attenuation[channel];
+        }
 
         /// <summary>Current noise control register (bits 0-1 = shift rate, bit 2 = white/periodic).</summary>
         public int NoiseControl => _noiseControl;
