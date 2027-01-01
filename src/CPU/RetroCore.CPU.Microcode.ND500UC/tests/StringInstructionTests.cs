@@ -13,7 +13,7 @@ using NUnit.Framework;
 namespace RetroCore.CPU.Microcode.ND500UC.Tests
 {
     /// <summary>
-    /// String instructions and block moves on the new fetch unit. Expected values follow from ND-05.009.4, chapter 14 and
+    /// String instructions and block moves. Expected values follow from ND-05.009.4, chapter 14 and
     /// 15.1.
     /// </summary>
     [TestFixture]
@@ -158,7 +158,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
             long taken = 0;
             OracleState state = OracleRunner.RunMicroOnly(code, seed, memory.ToArray(), check, out uint[] cells,
                 microInspect: cpu => taken = cpu.Prefetch.Board.OperandInstructionsTaken);
-            Assert.That(taken, Is.EqualTo(1), "instructions with an operand on the new unit");
+            Assert.That(taken, Is.EqualTo(1), "instructions with an operand on the prefetch board");
             after = new byte[cells.Length];
             for (int i = 0; i < cells.Length; i++)
             {

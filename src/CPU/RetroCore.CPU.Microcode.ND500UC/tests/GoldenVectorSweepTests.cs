@@ -1140,7 +1140,6 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
             // process. The sweep is the broad measurement the item is waiting for - it exercises the
             // float and string families a single 3START never touches.
             Registers.ResetMemDataLostWritesAllInstances();
-            Prefetch500.ResetFabricatedOperandCountAllInstances();
 
             // Boot the real init path ONCE; every vector restores this state.
             CpuND500UC cpu = new CpuND500UC(TestImage.LoadStore());
@@ -1315,7 +1314,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
                 $"=== golden-vector sweep: {files.Length} files, match={totMatch} diverge={totDiverge} "
                 + $"notfound={totNotFound} unsupported={totUnsup} reserved={totReserved} ===");
             TestContext.Out.WriteLine(
-                $"    instructions on the new fetch unit: {cpu.Prefetch.Board.InstructionsTaken}, "
+                $"    instructions: {cpu.Prefetch.Board.InstructionsTaken}, "
                 + $"with an operand: {cpu.Prefetch.Board.OperandInstructionsTaken}");
 
             // The type split, with its own total printed so it can be RECONCILED against
@@ -2306,7 +2305,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
                 // SWAP's own register write word took the INTEGER bank for every type, so
                 // `F SWAP r1, r2` put the float into I1 and left A1/A2 alone. F and W share one
                 // microword body (002016B/002017B), so the operand type is the only thing that
-                // can pick the bank. See Prefetch500.ExecuteSwapWrite.
+                // can pick the bank. See PrefetchBoard.ResultPlace.
                 { "FLOAT_MATH_biconv.json", 5 },
                 // 2026-09-09e - the A/E accumulator register-assign families (a1:=..e4:= /
                 // a1=:..e4=:, dedicated opcodes 0xFE30+) now generate (the register number is in
@@ -2340,7 +2339,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
                 // JMPREL whose arm index is `3 AND NOT PSTAT` (004266-004276), and Regs.Pstat was
                 // a latch nothing ever wrote, so every register chose the same arm and the fill
                 // value stayed zero. PSTAT's EP field (the COMPLEMENTED opcode, NEC-01 3.17.1) is
-                // now filled in at decode. See Prefetch500's decode path.
+                // now filled in at decode. See PrefetchBoard.PrefetchConnection.
             };
             // Every family that is off, not only the first: one red family used to hide the rest.
             var offCount = new List<string>();
@@ -2698,15 +2697,8 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
             TestContext.Out.WriteLine(
                 "    total counts every value overwritten before a read, including reads nobody wanted; "
                 + "only the STAGED figure is a defect count.");
-            TestContext.Out.WriteLine(
-                $"=== fabricated (re-present placeholder) operands handed back across this sweep: "
-                + $"{Prefetch500.FabricatedOperandCountAllInstances} ===");
-            TestContext.Out.WriteLine(
-                "    zero means this sweep does NOT exercise the re-present path, so it cannot vouch "
-                + "for the guard on it - only the SINTRAN lane (LINKER-B01) does.");
-
-            // ── TWO DEFECT GATES ON THE DIAGNOSTIC COUNTERS (2026-09-28). Unlike the per-family
-            // counts above these are not pins at a measured value - they assert ZERO, because
+            // ── A DEFECT GATE ON THE DIAGNOSTIC COUNTER (2026-09-28). Unlike the per-family
+            // counts above this is not a pin at a measured value - it asserts ZERO, because
             // non-zero means a real defect rather than a changed number.
             //
             // A STAGED MemData loss means the shared latch dropped a value that had an intended
@@ -2718,14 +2710,6 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
                 + "is now losing values that matter. The total loss count is expected to "
                 + "be non-zero; only the staged figure is a defect.");
 
-            // The re-present placeholder handing back operands during the sweep would mean this
-            // corpus now reaches a path only the SINTRAN lane was known to reach. That is worth
-            // knowing either way - it would make the sweep able to vouch for the 3B.1 guard.
-            Assert.That(Prefetch500.FabricatedOperandCountAllInstances, Is.Zero,
-                "the fresh-start re-decode handed back a placeholder operand during the sweep. That is "
-                + "not necessarily a regression - it means the corpus now exercises the path from plan "
-                + "item 3B.1, which until now only the SINTRAN lane reached. Check WHICH family, then "
-                + "decide whether the guard held.");
             TestContext.Out.WriteLine(
                 $"=== notfound gated per family: {notFoundAccounted} of {totNotFound} vectors across "
                 + $"{notFoundByFamily.Count} named families ===");

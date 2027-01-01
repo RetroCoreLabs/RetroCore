@@ -283,7 +283,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
             Assert.That(cpu.Regs.X[0], Is.EqualTo(0x11111111u + 7), "W1");
             Assert.That(cpu.Regs.Imm.TsbMisses, Is.EqualTo(2), "one miss for each page");
             Assert.That(nd3022.Nd100Memory[MsgBase + 14], Is.EqualTo((ushort)0x21), "TRAPN: the 00 at the end");
-            Assert.That(cpu.Prefetch.Board.JumpsTaken, Is.GreaterThan(0), "jumps on the new unit");
+            Assert.That(cpu.Prefetch.Board.JumpsTaken, Is.GreaterThan(0), "jumps on the prefetch board");
         }
 
         /// <summary>
@@ -329,7 +329,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
             Assert.That(cpu.Regs.X[0], Is.EqualTo(0x11111111u - 1 + 5), "W1");
             Assert.That(cpu.Regs.Imm.TsbMisses, Is.EqualTo(2), "one miss for each page");
             Assert.That(nd3022.Nd100Memory[MsgBase + 14], Is.EqualTo((ushort)0x21), "TRAPN: the 00 at the end");
-            Assert.That(cpu.Prefetch.Board.JumpsTaken, Is.GreaterThan(0), "jumps on the new unit");
+            Assert.That(cpu.Prefetch.Board.JumpsTaken, Is.GreaterThan(0), "jumps on the prefetch board");
         }
 
         /// <summary>
@@ -443,7 +443,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
         /// should have seen a program page fault it knows how to service, and
         /// stops the swapper.</para>
         /// <para>MEASURED in the boot at PSEG 0x17FE on
-        /// <c>78 c4 08 02 3f 28</c>; the fix is in Prefetch500.SetMemoryOperand
+        /// <c>78 c4 08 02 3f 28</c>; the fix is in PrefetchBoard.OperandSpecifier
         /// - a faulted decode resolves no effective address at all.</para>
         /// </summary>
         [Test]

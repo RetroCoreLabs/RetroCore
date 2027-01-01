@@ -11,7 +11,7 @@ using NUnit.Framework;
 namespace RetroCore.CPU.Microcode.ND500UC.Tests
 {
     /// <summary>
-    /// CALL, CALLG and the entry point instructions on the new fetch unit (ND-05.009.4, 13.7 to 13.10). The entry point
+    /// CALL, CALLG and the entry point instructions (ND-05.009.4, 13.7 to 13.10). The entry point
     /// instruction fetches the arguments of the caller: 002435B points the prefetch at them, and each comes with PRF,FADC or, the last, PRF,PCONT.
     /// </summary>
     [TestFixture]
@@ -76,7 +76,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
 
         /// <summary>
         /// Twenty arguments: the instruction allows up to 255. The return address is after the last one, and the call, the entry point,
-        /// the instruction after it and the one that is fetched ahead are on the new unit.
+        /// the instruction after it and the one that is fetched ahead are on the prefetch board.
         /// </summary>
         [Test]
         public void TwentyArguments()

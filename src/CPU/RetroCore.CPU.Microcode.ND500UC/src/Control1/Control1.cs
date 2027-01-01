@@ -6,6 +6,7 @@
 //
 
 using System.Runtime.CompilerServices;
+using RetroCore.CPU.Microcode.ND500UC.PrefetchBoard;
 using static RetroCore.CPU.Microcode.ND500UC.BusSelect;
 
 namespace RetroCore.CPU.Microcode.ND500UC
@@ -18,7 +19,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
     {
         private readonly CpuND500UC _cpu;
         private readonly Registers _regs;
-        private readonly Prefetch500 _prefetch;
+        private readonly PrefetchControl _prefetch;
         private readonly ExternalArithmetic _arithmetic;
 
         internal Control1(CpuND500UC cpu)
@@ -34,7 +35,13 @@ namespace RetroCore.CPU.Microcode.ND500UC
         /// </summary>
         internal uint SelectA(ref readonly Microword w, int address)
         {
-            return w.OrA != 0 ? _prefetch.ReadRegisterA(address) : ReadA(in w, address);
+            if (w.OrA == 0)
+            {
+                return ReadA(in w, address);
+            }
+
+            _prefetch.RequireOperands(address);
+            return _prefetch.Board.ReadA();
         }
 
         /// <summary>
@@ -42,10 +49,8 @@ namespace RetroCore.CPU.Microcode.ND500UC
         /// </summary>
         internal uint SelectB(ref readonly Microword w, ref int typ, int address)
         {
-            // The inhibit bits ride along for the DoubleXbl EA advance
-            // (milestone 19, item 97) - every other delivery mode ignores them.
             uint b = w.OrB != 0
-                ? _prefetch.ReadOperandB(address, w.Ea1Inh != 0, w.Ea2Inh != 0, w.Prf == Control2.PrfPcont)
+                ? ReadOperand(address)
                 : w.AluTrue == Alu.FnFZro && w.CAlu == 0 && w.ExAct == 0
                 ? 0                                     // forced zero: nothing looks at the B bus (000563B)
                 : ReadB(w.BSelect, address);
@@ -94,7 +99,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
             // The widened result's TYP: BYTW/HWTW produce a WORD, BYTH a
             // HALFWORD - the entry word's own TYP tags the SOURCE width
             // (TYP,BY on all three) and must not re-truncate the extension. ──
-            typ = w.OrT != 0 ? _prefetch.OrTypSelected(address) : w.Typ;
+            typ = w.OrT != 0 ? _prefetch.OrTyp : w.Typ;
             if (w.OrB != 0)
             {
                 int bsx = (w.BSelect >> 2) & 3;
@@ -122,6 +127,12 @@ namespace RetroCore.CPU.Microcode.ND500UC
             return b;
         }
 
+        private uint ReadOperand(int address)
+        {
+            _prefetch.RequireOperands(address);
+            return _prefetch.Board.ReadB();
+        }
+
         /// <summary>
         /// Whether the B bus carries the result of the arithmetic, with an index register beside it or not.
         /// </summary>
@@ -141,85 +152,20 @@ namespace RetroCore.CPU.Microcode.ND500UC
         {
             // ----- Destination write (ORD dominates: the prefetch delivers the
             // macro instruction's register destination) -----
-            if (w.OrD != 0 && _prefetch.Board.Active && _prefetch.Board.ResultIsDouble)
+            if (w.OrD != 0)
             {
+                _prefetch.RequireOperands(address);
+
                 // A result straight from the float unit is 64 bits wide and fills both halves of the register. One
-                // that comes through the ALU (B,XRESM, B,XRESL and the plain moves) is 32: one half in each word.
-                if (_arithmetic.PairDelivery && w.XRes != 0 && !exUnknown
-                    && !TakesResult(w.BSelect))
+                // that comes through the ALU (B,XRESM, B,XRESL and the plain moves) is 32: one half in each word. It is 32 bits or fewer
+                // also when the float unit worked with 64 and the result has another type: D FCONV, 002755B.
+                if (_prefetch.Board.ResultIsDouble && _arithmetic.PairDelivery && w.XRes != 0 && !exUnknown && !TakesResult(w.BSelect))
                 {
                     _prefetch.Board.WriteDPair(result, _regs.Fpu.ResultLeast);
                 }
                 else
                 {
                     _prefetch.Board.WriteD(result);
-                }
-            }
-            else if (w.OrD != 0 && _prefetch.Board.Active)
-            {
-                // 32 bits or fewer, also when the float unit worked with 64: D FCONV, 002755B.
-                _prefetch.Board.WriteD(result);
-            }
-            else if (w.OrD != 0)
-            {
-                if (w.XRes != 0 && !exUnknown && typ == 1 && w.BSelect == BselExtResultLeast)
-                {
-                    // 2026-09-02, the type-conversion grid's ->D cells: the pair
-                    // arrives in TWO collect words, 002772B (BSEL=700, most) then
-                    // 002773B (BSEL=704, least), both `ORD TYP,F ... DOUBLE XRES`.
-                    // An F-typed ORD that read the external LEAST register writes
-                    // the dest's AL half - without this route the second word
-                    // overwrote AM#n with the least word.
-                    _prefetch.WriteRegisterDLeast(result, address);
-                }
-                else if (_arithmetic.PairDelivery && w.XRes != 0 && !exUnknown
-                    && (_prefetch.DoubleXblShape || typ == 1))
-                {
-                    // Milestone 19: an XRES DOUBLE delivery reaching ORD under
-                    // the D-twin shape writes the 64-bit register pair (D
-                    // MULAD's 002137B / the underflow arm 002141B). A1
-                    // 2026-09-02: the DoublePair shape too - the D EXP/ALOG
-                    // family's single delivery word 006364B `A,AM#21 B,AM#31
-                    // ORD ... EX,MUL DOUBLE XRES` writes Dn as a pair - but
-                    // ONLY when the delivering word is F-typed. The D->BY
-                    // convert's tail 002726B `BSEL=700 ORD TYP,BY ... XRES`
-                    // collects a CTI DOUBLE (a pair function) into a BYTE
-                    // register, and pair-writing there put the byte into the
-                    // float register too (measured 2026-09-02: A2 = 3 where the
-                    // functional leaves it 0). Later the same night the ROW
-                    // shape was dropped from the gate: the convert grid's ->D
-                    // cells (rows typed by their BY/H/W SOURCE) deliver a pair
-                    // through an F-typed word too; the word's type is the rule.
-                    _prefetch.WriteRegisterDPair(result, _regs.Fpu.ResultLeast, address);
-                }
-                else if (_prefetch.SwapShape && w.OrMem != 0 && w.MemWr != 0 && w.AaCtl != 0)
-                {
-                    // SWAP (002016B/002017B): both write words carry ORD as well as
-                    // the ORMEM store, and each names ITS operand by EA latch. The
-                    // register half is delivered by ExecuteSwapWrite under that
-                    // rule; a plain ORD here would write the DESTINATION register
-                    // with whichever value the word carries - measured 2026-09-06:
-                    // 002017B's ORD put operand 2's OLD value back into R1 after
-                    // 002016B had just given R1 the memory value. Skip it.
-                }
-                else if (_prefetch.SwapShape && (address == 0x404 || address == 0x40B))
-                {
-                    // ── BI SWAP's REGISTER ARMS (2026-09-21). 002003B's DATOP test sends
-                    // a MEMORY operand 2 to 002005B/002006B and a REGISTER one to 002004B
-                    // (0x404); 002012B does the same for operand 1, picking 002013B (0x40B).
-                    // Both deliver the BIT VALUE with ORD, and each belongs to a NAMED
-                    // operand - 002004B to operand 2, 002013B to operand 1 - the same rule
-                    // the memory pair follows. The plain ORD write below resolves "the"
-                    // destination instead, which for a SWAP is ill-defined: it wrote
-                    // operand 2 twice and never touched operand 1, leaving both registers
-                    // at their seed values (the sweep's `BI SWAP r1, r2` off-by-1).
-                    // ExecuteSwapWrite already implements the word-names-its-operand rule
-                    // and writes a register target directly, so route them there. ──
-                    _prefetch.ExecuteSwapWrite(result, typ, address, 0);
-                }
-                else
-                {
-                    _prefetch.WriteRegisterD(result, address, typ);
                 }
             }
             else if (w.DSelect != 0)
@@ -338,7 +284,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
                     //    code, so 010506B dispatches on the opcode. The "other polarity" feeding
                     //    the special-MON arms at 010657B+ is simply the arm taken by opcodes whose
                     //    complemented bit 1 differs - not an unexplored privilege state.
-                    //  * IT NO LONGER READS 0. Prefetch500 has written EP (bits 0-10) since
+                    //  * IT NO LONGER READS 0. The prefetch has written EP (bits 0-10) since
                     //    2026-09-22, for D SFILL's `3 AND NOT PSTAT` arm pick. This comment was
                     //    stale by six days and still described the pre-EP latch.
                     //
@@ -364,7 +310,8 @@ namespace RetroCore.CPU.Microcode.ND500UC
                     // A,XD,DISP ("DISPLACEMENT REG", milestone 8): the prefetch's
                     // inline 4-byte address part - CALL's subroutine address
                     // (entry 000317B `A,XD,DISP D,AM#31`).
-                    return _prefetch.ReadInlineAddress(address);
+                    _prefetch.RequireOperands(address);
+                    return _prefetch.Board.ReadDirectAddress();
                 case AselAdNpc:
                     // AD,* are address-DESTINATION routes (handled in Tick); the A bus
                     // reads 0 here.
@@ -587,34 +534,6 @@ namespace RetroCore.CPU.Microcode.ND500UC
                 // the source.
                 // (The manual prints "ADDRESS 1" on the B,EA2 row too - a typo in the row
                 // label; the polarity note is the content.)
-                // 003275B (=1725) is the UNIQUE BMOVE-body source-save word
-                // `ALU,BDIRC B,EA1 D,AL#32 NEXT`; the descriptor-family source
-                // saves (000661B-000663B) carry COND,DATOP JMP SET and are used
-                // by the swapper's LADDR/table walks, which need the generic
-                // both-latch consume - so gate strictly on this one CS word.
-                if (sel == BselEa1 && address == 1725 /* 003275B */
-                    && _prefetch.Ea1HoldsDeliveredMemOperand())
-                {
-                    // EA1 already holds the SOURCE (op0, ORB'd at 000664B). Save
-                    // that source into AL#32 (return old EA1) while consuming the
-                    // DESTINATION into EA2 only, so EA1 stays the loop read pointer
-                    // and PART 1's DATOP hook still fires at the 003277B gate.
-                    uint sourceEa = _regs.Ea1;
-                    if (_prefetch.ConsumeDestEa2Only())
-                        return ~sourceEa;
-                }
-                if (_prefetch.ConsumeEa1Read(out uint operandEa))
-                {
-                    // Milestone 10: a B,EA1 read with a pending mid-list MEMORY
-                    // operand consumes that operand as an ADDRESS delivery
-                    // (RIOM's 005417B - see Prefetch500.ConsumeEa1Read).
-                    // Milestone 14: B,EA2 shares the rule - the BMOVE bodies'
-                    // constant-source arm consumes the DESTINATION operand's
-                    // address through B,EA2 (003260B `ALU,BDIRC B,EA2
-                    // D,AL#31` with op2 still undelivered); the consume
-                    // latches BOTH EA registers (see ConsumeEa1Read).
-                    return ~operandEa;
-                }
                 return ~(sel == BselEa1 ? _regs.Ea1 : _regs.Ea2);
             }
             if (sel == BselBmr)
@@ -683,7 +602,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
 
             if (sel >= DselAmBase && sel < DselAmBase + 32)
             {
-                _regs.Am[sel - DselAmBase] = value; Prefetch500.RegisterWriteTrace?.Invoke($"Am[{sel - DselAmBase}]:={value:X8} at {Convert.ToString(address, 8)}B (D,AM#)");
+                _regs.Am[sel - DselAmBase] = value; Registers.RegisterWriteTrace?.Invoke($"Am[{sel - DselAmBase}]:={value:X8} at {Convert.ToString(address, 8)}B (D,AM#)");
                 // ── WHO WROTE THE CALL-TRANSFER INTERLOCK. AM#37 (DSEL 0637B)
                 // has exactly EIGHT writers in CONT-STORE-10611 and which of
                 // them ran last decides the 002356B/002357B gate outright -
@@ -703,7 +622,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
             }
             if (sel >= DselAlBase && sel < DselAlBase + 32)
             {
-                _regs.Al[sel - DselAlBase] = value; Prefetch500.RegisterWriteTrace?.Invoke($"Al[{sel - DselAlBase}]:={value:X8} at {Convert.ToString(address, 8)}B (D,AL#)");
+                _regs.Al[sel - DselAlBase] = value; Registers.RegisterWriteTrace?.Invoke($"Al[{sel - DselAlBase}]:={value:X8} at {Convert.ToString(address, 8)}B (D,AL#)");
                 return;
             }
             if (sel >= DselAdBase && sel < DselAdBase + 32)
@@ -714,14 +633,14 @@ namespace RetroCore.CPU.Microcode.ND500UC
                 // SARG) correctly. Milestone 12: a DOUBLE XRES delivery splits
                 // the pair - AM := most, AL := least (see Arithmetic.PairDelivery).
                 // After a SINGLE floating function it is what the rounding left (see Arithmetic.SingleFloat).
-                _regs.Am[sel - DselAdBase] = value; Prefetch500.RegisterWriteTrace?.Invoke($"Am[{sel - DselAdBase}]:={value:X8} at {Convert.ToString(address, 8)}B (D,AD#)");
+                _regs.Am[sel - DselAdBase] = value; Registers.RegisterWriteTrace?.Invoke($"Am[{sel - DselAdBase}]:={value:X8} at {Convert.ToString(address, 8)}B (D,AD#)");
                 _regs.Al[sel - DselAdBase] = _arithmetic.PairDelivery ? _regs.Fpu.ResultLeast
                     : _arithmetic.SingleFloat ? (_regs.Fpu.ResultLeastValid ? _regs.Fpu.ResultLeast : 0) : value;
                 return;
             }
             if (sel >= DselXBase && sel < DselXBase + 4)
             {
-                _regs.X[sel - DselXBase] = value; Prefetch500.RegisterWriteTrace?.Invoke($"X[{sel - DselXBase}]:={value:X8} at {Convert.ToString(address, 8)}B (DSEL D,R#)");
+                _regs.X[sel - DselXBase] = value; Registers.RegisterWriteTrace?.Invoke($"X[{sel - DselXBase}]:={value:X8} at {Convert.ToString(address, 8)}B (DSEL D,R#)");
                 return;
             }
             // Milestone 5/6: cells carved OUT of the external no-op group below -

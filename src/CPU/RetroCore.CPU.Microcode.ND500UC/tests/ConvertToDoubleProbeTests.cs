@@ -15,7 +15,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
     /// two collect words 002772B/002773B) delivered A2 = 0 for +127 while the
     /// functional gives 0x41FF0000. Prints the microword path, the FPU result
     /// registers, the two collect words as decoded, and EVERY write to the AM
-    /// register bank (via <see cref="Prefetch500.RegisterWriteTrace"/>), so the
+    /// register bank (via <see cref="Registers.RegisterWriteTrace"/>), so the
     /// reason is read, not guessed.
     /// </summary>
     [TestFixture]
@@ -33,7 +33,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
             string fpu = "";
             string path = "";
             System.Text.StringBuilder writes = new System.Text.StringBuilder();
-            Prefetch500.RegisterWriteTrace = m => writes.Append(m).Append('\n');
+            Registers.RegisterWriteTrace = m => writes.Append(m).Append('\n');
             OracleState r;
             try
             {
@@ -58,7 +58,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
             }
             finally
             {
-                Prefetch500.RegisterWriteTrace = null;
+                Registers.RegisterWriteTrace = null;
             }
             TestContext.Out.WriteLine("CS path: " + path);
             TestContext.Out.WriteLine(fpu);

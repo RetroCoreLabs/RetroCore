@@ -10,7 +10,7 @@ using NUnit.Framework;
 namespace RetroCore.CPU.Microcode.ND500UC.Tests
 {
     /// <summary>
-    /// POLY on the new fetch unit (ND-05.009.4, 12.3): the number of operands is known only when the degree has been read, and
+    /// POLY (ND-05.009.4, 12.3): the number of operands is known only when the degree has been read, and
     /// the microprogram asks for each coefficient but the last with PRF,FADC (002034B, 002057B).
     /// </summary>
     [TestFixture]
@@ -52,7 +52,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
             long taken = 0;
             OracleState after = OracleRunner.RunMicroOnly(program, seed, memory, null, out _, 2, budgetOverride: 1000,
                 microInspect: cpu => taken = cpu.Prefetch.Board.OperandInstructionsTaken);
-            Assert.That(taken, Is.EqualTo(2), "both instructions on the new unit");
+            Assert.That(taken, Is.EqualTo(2), "both instructions on the prefetch board");
             Assert.That(after.X[2], Is.EqualTo(7u), "the instruction after it");
             return after;
         }

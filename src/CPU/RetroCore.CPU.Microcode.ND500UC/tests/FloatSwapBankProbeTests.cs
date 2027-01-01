@@ -31,7 +31,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
     /// <para><b>FOUND AND FIXED 2026-09-22, and it is NOT the declared type.</b>
     /// <c>DestTyp</c> defaults to the operand type, so this row's destination was already
     /// <c>TypF</c> - this was never a fourth type-declaration bug. SWAP writes its register
-    /// destinations through its OWN pair of write words, <c>Prefetch500.ExecuteSwapWrite</c>
+    /// destinations through its OWN pair of write words, the swap code of the first fetch code
     /// (CS 002016B/002017B), which is neither <c>WriteRegisterD</c> nor the ORMEM redirect. That
     /// method wrote <c>_regs.X[]</c> unconditionally - the INTEGER bank for every type. Right for
     /// W/BY/H/BI, wrong for F. It now picks the bank from <c>typ</c>, the same <c>typ == 1</c>
@@ -79,11 +79,11 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
                 // register-write trace still cannot see.
                 seed.X[0] = Sentinel;
 
-                // WHICH write path fires, not just where the value ended up. Prefetch500 traces
+                // WHICH write path fires, not just where the value ended up. The registers trace
                 // every register write with the bank and the CS address it came from, which is
                 // what separates "the destination type is wrong" from "a different arm ran".
                 var writes = new System.Text.StringBuilder();
-                Prefetch500.RegisterWriteTrace = m => writes.Append("      ").Append(m).Append('\n');
+                Registers.RegisterWriteTrace = m => writes.Append("      ").Append(m).Append('\n');
 
                 string line;
                 try
@@ -101,7 +101,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
                     line = "threw: " + (msg.Length > 130 ? msg.Substring(0, 130) : msg);
                 }
 
-                Prefetch500.RegisterWriteTrace = null;
+                Registers.RegisterWriteTrace = null;
                 TestContext.Out.WriteLine($"{name}  (seeded A2 = 0x{Value:X8}, A1 clear)");
                 TestContext.Out.WriteLine($"    {line}");
                 if (writes.Length != 0)

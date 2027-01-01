@@ -120,13 +120,12 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
                         + $"{(cpu.State.MZro ? 1 : 0),-4} {(cpu.State.SavC1 ? 1 : 0),-5} "
                         + $"{(cpu.State.SavC2 ? 1 : 0),-5} {cpu.Regs.MemoryWrites,-3} "
                         // The write ROUTING fields: which arm of the store path this word
-                        // takes is decided by AaSel/AaCtl/AbSel plus OperandDest, and for a
+                        // takes is decided by AaSel/AaCtl/AbSel, and for a
                         // SWAP both operands are destinations - so a destination-operand
                         // redirect cannot pick between them. See CpuND500UC's store arms.
                         + $"aaSel={cpu.Cache.Words[cs].AaSel} aaCtl={cpu.Cache.Words[cs].AaCtl} "
                         + $"abSel={cpu.Cache.Words[cs].AbSel:X} memWr={cpu.Cache.Words[cs].MemWr} "
-                        + $"orMem={cpu.Cache.Words[cs].OrMem} orD={cpu.Cache.Words[cs].OrD} "
-                        + $"dest={(cpu.Regs.Prefetch != null && cpu.Regs.Prefetch.OperandDest ? 1 : 0)}");
+                        + $"orMem={cpu.Cache.Words[cs].OrMem} orD={cpu.Cache.Words[cs].OrD}");
                 });
 
             TestContext.Out.WriteLine($"  -> mem[6098]={memVals[0]:X8} mem[60A0]={memVals[1]:X8}");

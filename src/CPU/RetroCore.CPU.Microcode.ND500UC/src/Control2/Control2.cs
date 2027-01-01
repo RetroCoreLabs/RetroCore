@@ -5,6 +5,7 @@
 // RetroCore -- Emulating yesterday's technology with today's code
 //
 
+using RetroCore.CPU.Microcode.ND500UC.PrefetchBoard;
 using static RetroCore.CPU.Microcode.ND500UC.BusSelect;
 
 namespace RetroCore.CPU.Microcode.ND500UC
@@ -16,7 +17,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
     {
         private readonly CpuND500UC _cpu;
         private readonly Registers _regs;
-        private readonly Prefetch500 _prefetch;
+        private readonly PrefetchControl _prefetch;
 
         internal Control2(CpuND500UC cpu)
         {
@@ -82,15 +83,9 @@ namespace RetroCore.CPU.Microcode.ND500UC
                 switch (w.Prf)
                 {
                     case PrfEop:
-                        _prefetch.Memory = _cpu.Memory;
-                        // Milestone 14: the word's SPAREBIT (bit 142) selects
-                        // the advance-past-fresh-decode EOP flavor (the
-                        // 002325B/002666B out-of-line exit terminators vs the
-                        // in-place 002221B) - INFERRED item 83, see
-                        // Prefetch500.EndOfOperation.
                         // EOP is an interrupt sample too (5107 sheet 3, 19A), and that clears the
                         // index counters: see CpuND500UC.Tick.
-                        _prefetch.EndOfOperation(address, w.SpareBit != 0);
+                        _prefetch.EndOfOperation(address);
                         break;
                     case PrfCeopT:
                     case PrfCeopF:
@@ -101,41 +96,21 @@ namespace RetroCore.CPU.Microcode.ND500UC
                         _prefetch.ConditionalEndOfOperation(condCurrent, w.Prf == PrfCeopT, address);
                         break;
                     case PrfStart:
-                        _prefetch.Memory = _cpu.Memory;
                         _prefetch.Start(address);
                         break;
                     case PrfClear:
                         _prefetch.Clear();
                         break;
                     case PrfPcont:
-                        // PCONT = "next step in prefetch" - REAL since milestone 8:
-                        // advances P past one more consumed operand (CALL's
-                        // return-address capture depends on it), or fetches the
-                        // next CALL argument while the walk is armed (the ENTS
-                        // last-argument idiom 002442B). Clamped no-op when the
-                        // operand list is exhausted (the dispatch word 011401 and
-                        // the D-type second-half fetches).
-                        _prefetch.Memory = _cpu.Memory;
-                        // Milestone 9: a PCONT word that itself selects
-                        // COND,DATOP is an argument FETCH (the ENTS/MON
-                        // last-argument idiom 002442B/010522B) - the re-parse
-                        // mode consumes a walk argument only then (see
-                        // Prefetch500.PcontStep).
-                        _prefetch.PcontStep(address,
-                            w.Set != 0 && w.Cond == Conditions.CondDatop, w.Ea1Inh != 0);
+                        // "Next step in prefetch".
+                        _prefetch.NextStep(w.Ea1Inh != 0);
                         break;
                     case PrfFadc:
-                        // FADC = "fetch address code" (milestone 8): one CALL
-                        // argument operand from the pending walk (the ENTS
-                        // argument loop 002440B; EA -> EA2, DATOP flag).
-                        _prefetch.Memory = _cpu.Memory;
-                        _prefetch.FetchArgOperand(address, w.Ea1Inh != 0);
+                        // "Fetch address code": an argument of a call (002440B) or a coefficient.
+                        _prefetch.NextArgument(w.Ea1Inh != 0, address);
                         break;
                     case PrfWfin:
-                        // WFIN = "wait for previous prefetch finished" - the
-                        // synchronous model has nothing outstanding, but P
-                        // has then moved on to the instruction after a jump.
-                        _prefetch.WaitFinished();
+                        // "Wait for previous prefetch finished". Every step is finished in the word that asks for it here, so there is nothing to wait for.
                         break;
                     case PrfIsamp:
                         // ISAMP = interrupt sample (nothing delivers macro

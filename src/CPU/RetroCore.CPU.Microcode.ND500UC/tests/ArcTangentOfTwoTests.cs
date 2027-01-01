@@ -9,7 +9,9 @@ using NUnit.Framework;
 
 namespace RetroCore.CPU.Microcode.ND500UC.Tests
 {
-    /// <summary>ATAN2 (ND-05.009.4, chapter 12) on the new fetch unit: two operands that are read, and a register for the result.</summary>
+    /// <summary>
+    /// ATAN2 (ND-05.009.4, chapter 12): two operands that are read, and a register for the result.
+    /// </summary>
     [TestFixture]
     public sealed class ArcTangentOfTwoTests
     {

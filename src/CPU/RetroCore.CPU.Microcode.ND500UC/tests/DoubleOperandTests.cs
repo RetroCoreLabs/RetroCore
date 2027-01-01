@@ -10,7 +10,7 @@ using NUnit.Framework;
 namespace RetroCore.CPU.Microcode.ND500UC.Tests
 {
     /// <summary>
-    /// Instructions with one 64-bit operand on the new fetch unit. The microprogram moves the most significant
+    /// Instructions with one 64-bit operand. The microprogram moves the most significant
     /// half first and then the least; two flip-flops on control board 1 (5111 sheet 2, 10F) choose the half.
     /// </summary>
     [TestFixture]
@@ -35,7 +35,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
             long taken = 0;
             OracleState after = OracleRunner.RunMicroOnly(code, seed, memory, memory, out cells,
                 microInspect: cpu => taken = cpu.Prefetch.Board.OperandInstructionsTaken);
-            Assert.That(taken, Is.EqualTo(withOperand), "instructions with an operand on the new unit");
+            Assert.That(taken, Is.EqualTo(withOperand), "instructions with an operand on the prefetch board");
             return after;
         }
 
@@ -223,7 +223,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
             Assert.That(r.Micro, Is.Not.Null, r.UnsupportedReason);
             uint most = engine!.Memory!.Read(0x87FC, 4);
             uint least = engine.Memory.Read(0xA000, 4);
-            Assert.That(engine.Prefetch.Board.OperandInstructionsTaken, Is.GreaterThan(1), "started again on the new unit");
+            Assert.That(engine.Prefetch.Board.OperandInstructionsTaken, Is.GreaterThan(1), "started again on the prefetch board");
             Assert.That(r.Micro!.X[2], Is.EqualTo(descriptor ? 2u : 1u), "the index");
             Assert.That((r.Micro.A[0], r.Micro.E[0], most, least), Is.EqualTo(code switch
             {

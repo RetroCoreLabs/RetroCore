@@ -11,7 +11,7 @@ using RetroCore.CPU.Microcode.ND500UC.PrefetchBoard;
 namespace RetroCore.CPU.Microcode.ND500UC.Tests
 {
     /// <summary>
-    /// Instructions with one operand under the ALT prefix on the new fetch unit. Only the last access, to the data
+    /// Instructions with one operand under the ALT prefix. Only the last access, to the data
     /// itself, goes to the alternative domain; an indirect address and a descriptor come from the current one
     /// (ND-05.009.4, 8.14).
     /// </summary>
@@ -68,7 +68,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
                 });
             if (taken != 1)
             {
-                throw new System.InvalidOperationException($"{taken} instructions with an operand on the new unit");
+                throw new System.InvalidOperationException($"{taken} instructions with an operand on the prefetch board");
             }
 
             if (misses != 2)                            // the two of Map; a write can miss in the last word

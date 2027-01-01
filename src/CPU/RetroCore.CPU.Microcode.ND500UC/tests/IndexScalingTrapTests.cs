@@ -83,7 +83,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
                 // reports to the ND-100, which is not there.
             }
 
-            Assert.That(engine!.Prefetch.Board.InstructionsTaken, Is.GreaterThan(0), "instructions on the new unit");
+            Assert.That(engine!.Prefetch.Board.InstructionsTaken, Is.GreaterThan(0), "instructions on the prefetch board");
             Assert.That((trapped, status & 0xFFu, p), Is.EqualTo((true, IndexScalingError, OracleRunner.Program)));
             Assert.That((register, cell), Is.EqualTo((0x0BAD0001u, 0x11223344u)));
         }

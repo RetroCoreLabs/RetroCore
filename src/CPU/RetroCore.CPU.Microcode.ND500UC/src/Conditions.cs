@@ -5,6 +5,8 @@
 // RetroCore -- Emulating yesterday's technology with today's code
 //
 
+using RetroCore.CPU.Microcode.ND500UC.PrefetchBoard;
+
 namespace RetroCore.CPU.Microcode.ND500UC
 {
     /// <summary>
@@ -276,13 +278,13 @@ namespace RetroCore.CPU.Microcode.ND500UC
                     // microprogram needs it. When the page of a trap handler is missing, the process starts again at P (011377B) with -1 in AM#37
                     // (011370B), and ENTT does not start with that (000330B, 011640B). So P must still be the instruction that trapped, and
                     // that rules out 011631B, which moves P to the handler: 011627B must go on to 011630B.
-                    Prefetch500 p = RequirePrefetch(regs, address);
+                    PrefetchControl p = RequirePrefetch(regs, address);
                     return p.DecodeFaulted || p.IsEnterInstruction;
                 }
                 case CondConop:
-                    return RequirePrefetch(regs, address).NextOperandIsConstant;
+                    return RequirePrefetch(regs, address).OperandIsConstant;
                 case CondDatop:
-                    return RequirePrefetch(regs, address).DatopFlag;
+                    return RequirePrefetch(regs, address).OperandInMemory;
                 case CondIcRdy:
                     // Instruction memory ready: the prefetch has no request to the instruction memory under way (PIDRQ, clocked with the
                     // microword: 18A, 5109 sheet 3; 10D, 5104 sheet 3). The memory takes the request away with its answer (IDRY), also when
@@ -298,7 +300,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
         /// prefetch state). Throws when nothing is wired - a synthetic-word
         /// harness testing these conditions without a prefetch is a setup bug.
         /// </summary>
-        private static Prefetch500 RequirePrefetch(Registers regs, int address)
+        private static PrefetchControl RequirePrefetch(Registers regs, int address)
         {
             if (regs.Prefetch == null)
             {

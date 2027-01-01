@@ -10,7 +10,7 @@ using NUnit.Framework;
 namespace RetroCore.CPU.Microcode.ND500UC.Tests
 {
     /// <summary>
-    /// Instructions with two and three operands on the new fetch unit. Expected values follow from the
+    /// Instructions with two and three operands. Expected values follow from the
     /// descriptions in ND-05.009.4, chapters 10 to 12 and 15.
     /// </summary>
     [TestFixture]
@@ -45,7 +45,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
             long taken = 0;
             OracleState state = OracleRunner.RunMicroOnly(code, seed, memory, memory, out after,
                 microInspect: cpu => taken = cpu.Prefetch.Board.OperandInstructionsTaken);
-            Assert.That(taken, Is.EqualTo(1), "instructions with an operand on the new unit");
+            Assert.That(taken, Is.EqualTo(1), "instructions with an operand on the prefetch board");
             return state;
         }
 
@@ -277,7 +277,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
             OracleRunner.MemCell[] memory = [new OracleRunner.MemCell(0x87FC, 4, 7), new OracleRunner.MemCell(0xA000, 4, 3)];
             OracleRunner.Result r = OracleRunner.RunBoth(code, seed, memory, memory, map, microSetup: cpu => engine = cpu);
             Assert.That(r.Micro, Is.Not.Null, r.UnsupportedReason);
-            Assert.That(engine!.Prefetch.Board.OperandInstructionsTaken, Is.GreaterThan(1), "started again on the new unit");
+            Assert.That(engine!.Prefetch.Board.OperandInstructionsTaken, Is.GreaterThan(1), "started again on the prefetch board");
             Assert.That((engine.Memory!.Read(0x87FC, 4), engine.Memory.Read(0xA000, 4)), Is.EqualTo((first, second)));
         }
     }

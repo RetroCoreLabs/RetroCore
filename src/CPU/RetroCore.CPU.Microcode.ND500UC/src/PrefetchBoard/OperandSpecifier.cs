@@ -105,7 +105,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
     /// </summary>
     /// <remarks>
     /// Source: ND-05.009.4, 8.3 (survey of addressing modes) and appendix A (address
-    /// codes). Written from those tables, not from <see cref="Prefetch500"/>.
+    /// codes).
     /// </remarks>
     public readonly struct OperandSpecifier
     {

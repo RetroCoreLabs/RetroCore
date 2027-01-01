@@ -7,6 +7,8 @@
 
 using System.Runtime.CompilerServices;
 
+using RetroCore.CPU.Microcode.ND500UC.PrefetchBoard;
+
 namespace RetroCore.CPU.Microcode.ND500UC
 {
     /// <summary>
@@ -40,7 +42,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
     /// JMPREL is real since milestone 2 (CAR-relative dispatch - the MICFU function
     /// table; see the case comment for the pinning). JMPMAP/JSRMAP are real since
     /// milestone 3a: the caller passes the opcode-map output (the reconstructed
-    /// <see cref="DispatchMap500"/> table via <see cref="Prefetch500.MapEntry"/>) and
+    /// <see cref="DispatchMap500"/> table via <see cref="PrefetchControl.MapEntry"/>) and
     /// the sequencer selects it as the next CSA - "jump to map address, i.e., start
     /// of next macro instruction" (guide §8.2). HBRET goes to the
     /// hardware branch register (<see cref="HardwareBranch"/>). JMPCAR and JMPWA still throw
@@ -115,7 +117,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
         /// </param>
         /// <param name="mapAddress">
         /// The opcode-map output (the entry address of the prefetched macro
-        /// instruction, from <see cref="Prefetch500.MapEntry"/>), or -1 when no
+        /// instruction, from <see cref="PrefetchControl.MapEntry"/>), or -1 when no
         /// valid map output exists - a JMPMAP/JSRMAP then throws.
         /// </param>
         /// <returns>

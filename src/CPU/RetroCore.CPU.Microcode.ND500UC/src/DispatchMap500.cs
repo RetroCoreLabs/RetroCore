@@ -133,7 +133,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
         /// The LAST general operand is a constant ARGUMENT COUNT and that many
         /// argument operands follow (CALL/CALLG). The arguments are decoded into
         /// the pending walk list the target's ENTS consumes (PRF,FADC loop) -
-        /// see Prefetch500's walk fields.
+        /// see <see cref="PrefetchBoard.PrefetchConnection"/>.
         /// </summary>
         CallArgs = 2,
 
@@ -200,7 +200,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
         /// therefore delivers each memory/register D operand in TWO ORB steps
         /// (most, then least) and advances EA1 to the NEXT operand's EA when
         /// the least step completes - which is what parks EA1 on operand 2
-        /// for the 001323B fetch (see Prefetch500.ReadOperandB). D CONSTANT
+        /// for the 001323B fetch (<see cref="PrefetchBoard.PrefetchConnection.ReadB"/>). D CONSTANT
         /// operands deliver the same two-step way with the least word parked
         /// on the XBL latch at step 1 (milestone 20, INFERRED item 100 -
         /// :D 8-byte NC / :W 32LZ per ND-05.009.4 Table 13; the CDF rows
@@ -307,7 +307,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
         /// (2026-09-04 - the translate-table string family).
         /// </summary>
         /// <remarks>
-        /// <para><see cref="Prefetch500.ConsumeEa1Read"/> refuses to consume an
+        /// <para>The first fetch code of this emulator, which is gone, did not consume an
         /// operand that is LAST in the list, so a B,EA1 read there returned a
         /// STALE EA1 - the previously delivered operand's address - and every
         /// byte then "translated" through whatever happened to be at it.</para>
@@ -451,9 +451,8 @@ namespace RetroCore.CPU.Microcode.ND500UC
         /// <para>The status is operand 1's ORIGINAL value (ST,SAVA on the
         /// entry word) - the manual: "original contents of &lt;op1&gt; = 0 -&gt; Z,
         /// original contents of &lt;op1&gt;.signbit -&gt; S".</para>
-        /// <para>Only MEMORY operands are modeled - see
-        /// Prefetch500.ExecuteSwapWrite for why a register operand is refused
-        /// rather than guessed.</para>
+        /// <para>A register operand makes no memory request: the result goes to the register
+        /// (<see cref="PrefetchBoard.ResultPlace"/>).</para>
         /// </summary>
         SwapOperands = 2048,
 
@@ -501,8 +500,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
         /// True for the STORE instruction shape (`Rn =: &lt;dest&gt;`): the general
         /// operand is the DESTINATION, not a source. The OR-logic then delivers the
         /// REGISTER on the B path (the store entry 000011B is `ALU,BDIR ORB` with
-        /// MEM,WR - only B reaches memory, so B must carry Rn; INFERRED, see
-        /// Prefetch500), delivers NO register destination for ORD ("select register
+        /// MEM,WR - only B reaches memory, so B must carry Rn; INFERRED), delivers NO register destination for ORD ("select register
         /// destination (if any)" - a store has none), and the ORMEM memory request
         /// targets the operand's effective address (or redirects to the operand
         /// register for a register-mode destination).
@@ -836,7 +834,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
             // presenting the second operand overwrites BMR. That save/restore is the
             // PROOF that the operand-presentation hardware owns BMR - the microcode never
             // reloads it itself. Both halves the engine was missing are now in:
-            // BMR follows the presented operand (Prefetch500's PRF,PCONT site) and
+            // BMR follows the presented operand (at PRF,PCONT) and
             // A,XD,BMR reads the raw bit number (ASEL 724B).
             // Body: 001775B op1's bit -> 002000B op2's bit (new BMR) -> 002005B/002006B
             // set-or-clear and write op2 back (AA,EA2) -> 002007B/002010B handle the
@@ -886,7 +884,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
             //      destination-operand redirects.
             //  (3) the ORD register arms 002004B/002013B name one operand each too, and were
             //      writing the destination register twice instead.
-            // See Prefetch500.ExecuteSwapWrite for the word-to-operand table all three share.
+            // See PrefetchBoard.ResultPlace for the choice of destination in each step.
             AddRange(TwoByte, 0x0BD, 0x0BD, new MapRow(0x0A0, MapGrade.SemanticVerified, OperandShape.GeneralOperand, TypBy, false,
                 false, false, true, 2, RowFlags.SwapOperands | RowFlags.BitOperand));             // BI SWAP (176275B) -> 240B
 
@@ -1490,7 +1488,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
             // 1121`), continuation 001121B = `A,AM#20 ORD ORMEM MEM,WR ORT
             // W,MEM` writes it to the SECOND operand - the OperandDest shape
             // with the destination = the LAST decoded operand (see
-            // Prefetch500's dest-index rule). The destination is never
+            // PrefetchBoard.InstructionFormat). The destination is never
             // register-mode per the operand template (register destinations
             // are the `:=` family), but ORD's "if any" rule keeps a register
             // dest harmless. BI MOVE (176013B -> 000017B, bit RMW) and F/D
@@ -1503,7 +1501,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
             TwoByte[0x014] = new MapRow(0x010, MapGrade.SemanticVerified, OperandShape.GeneralOperand, TypHw, false,
                 false, false, true, 2, RowFlags.None);                                          // H MOVE  (176024B) -> 020B
             // BI MOVE (176013B) -> 000017B. MAPPED 2026-09-21, once BMR was fixed to follow the
-            // PRESENTED operand (Prefetch500's PRF,PCONT site) instead of being latched once at
+            // PRESENTED operand (at PRF,PCONT) instead of being latched once at
             // decode. The body is a two-operand bit copy and needs one BMR per operand:
             //   000017B  ALU,AND A,BMR D,AM#20 ORB TYP,BY SET COND,DATOP JMP 001117 PRF,PCONT
             //            -> AM#20 := operand 1's byte AND BMR   (the SOURCE bit), then present op 2
@@ -1669,7 +1667,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
             // THESE ROWS WERE ADDED, REVERTED, AND RE-ADDED. The first attempt
             // corrupted memory - not because the rows were wrong, but because the
             // ENGINE could not deliver a store to a REGISTER destination:
-            // Prefetch500.WriteRegisterD returned unconditionally for StoreShape
+            // the first fetch code returned unconditionally for StoreShape
             // ("a store has no register destination"), so the register was never
             // written AND the memory cycle still fired at an EA that is only
             // latched for MEMORY operands - i.e. a stale EA2. `ote1=: r4` looked

@@ -15,7 +15,7 @@
 //          mapped and our translation failed)?
 //
 // METHOD - no engine-package edits. CpuND500UC.Memory is a public settable
-// IMicroMemory field, and Prefetch500 re-reads it from the engine on every PRF
+// IMicroMemory field, and the prefetch reads it from the engine on every PRF
 // command, so wrapping it here puts a recorder on EVERY memory access the
 // engine makes: macro instruction fetches (IMM), operand reads/writes (DMM),
 // AND the microcode page-table walker's physical table reads (which run with
@@ -212,8 +212,8 @@ namespace RetroCore.CPU.ND500.Tests
             bootCs.LoadImage(TestDataFiles.Require("Nd500Microcode", "CONT-STORE-10611.DATA"));
             _adapter = _nd500if.AttachMicrowordCpu(new CpuND500UC(bootCs));
 
-            // THE HOOK: wrap the adapter's MpmMicroMemory. Prefetch500 picks the
-            // wrapper up automatically (CpuND500UC assigns Prefetch.Memory = Memory
+            // THE HOOK: wrap the adapter's MpmMicroMemory. The prefetch picks the
+            // wrapper up automatically (it reads through CpuND500UC.Memory
             // on every PRF command), so instruction fetches are traced too.
             _rec = new AccessRecorder(_adapter.Cpu.Memory!, _adapter.Cpu);
             _adapter.Cpu.Memory = _rec;
