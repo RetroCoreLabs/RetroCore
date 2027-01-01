@@ -33,6 +33,10 @@ namespace RetroCore.CPU.Intel8080
         private ISystemBus _bus;
         private readonly Cpu8080.CpuType _cpuType;
 
+        // The 8085 has two flags more than the 8080, V and UI, and skips the second address byte of a
+        // jump or call it does not take.
+        private readonly bool _is8085;
+
         /// <summary>
         /// The bus for data. See <see cref="Cpu8080.WatchLogicalAccesses"/>.
         /// </summary>
@@ -73,6 +77,7 @@ namespace RetroCore.CPU.Intel8080
             _regs = regs ?? throw new ArgumentNullException(nameof(regs));
             _bus = bus ?? throw new ArgumentNullException(nameof(bus));
             _cpuType = cpuType;
+            _is8085 = cpuType != Cpu8080.CpuType.Cpu8080;
 
             initializeInstructions();
         }
@@ -129,6 +134,44 @@ namespace RetroCore.CPU.Intel8080
 
 
         /// <summary>
+        /// Registers the ten opcodes that have no line in Intel's manuals. The name stands in brackets
+        /// to show that.
+        /// </summary>
+        /// <remarks>
+        /// They are other instructions, of another length, on each processor:
+        ///  - 8085: Newbridge Microsystems, CA80C85B data sheet, 1989, table 9 on page 9-15, and Tundra, 8000 Series Components Manual, 1996, table 2-10 on page 2-16. Tundra draws LHLX with a data byte, Newbridge without; it is taken without, because the text uses none.
+        ///  - 8080: no document is known. They act as NOP, JMP, CALL and RET.
+        /// </remarks>
+        private void AddUnlistedInstructions()
+        {
+            if (_cpuType == Cpu8080.CpuType.Cpu8080)
+            {
+                AddToDictionary(new Intel8080Instruction(0x08, "[NOP]", NOP, true));
+                AddToDictionary(new Intel8080Instruction(0x10, "[NOP]", NOP, true));
+                AddToDictionary(new Intel8080Instruction(0x18, "[NOP]", NOP, true));
+                AddToDictionary(new Intel8080Instruction(0x28, "[NOP]", NOP, true));
+                AddToDictionary(new Intel8080Instruction(0x38, "[NOP]", NOP, true));
+                AddToDictionary(new Intel8080Instruction(0xCB, "[JMP] a", JMP, true));
+                AddToDictionary(new Intel8080Instruction(0xD9, "[RET]", RET, true));
+                AddToDictionary(new Intel8080Instruction(0xDD, "[CALL] a", CALL, true));
+                AddToDictionary(new Intel8080Instruction(0xED, "[CALL] a", CALL, true));
+                AddToDictionary(new Intel8080Instruction(0xFD, "[CALL] a", CALL, true));
+                return;
+            }
+
+            AddToDictionary(new Intel8080Instruction(0x08, "[DSUB]", DSUB, true));
+            AddToDictionary(new Intel8080Instruction(0x10, "[ARHL]", ARHL, true));
+            AddToDictionary(new Intel8080Instruction(0x18, "[RDEL]", RDEL, true));
+            AddToDictionary(new Intel8080Instruction(0x28, "[LDHI] b", LDHI, true));
+            AddToDictionary(new Intel8080Instruction(0x38, "[LDSI] b", LDSI, true));
+            AddToDictionary(new Intel8080Instruction(0xCB, "[RSTV]", RSTV, true));
+            AddToDictionary(new Intel8080Instruction(0xD9, "[SHLX]", SHLX, true));
+            AddToDictionary(new Intel8080Instruction(0xDD, "[JNUI] a", JNUI, true));
+            AddToDictionary(new Intel8080Instruction(0xED, "[LHLX]", LHLX, true));
+            AddToDictionary(new Intel8080Instruction(0xFD, "[JUI] a", JUI, true));
+        }
+
+        /// <summary>
         /// Main routine to initialize all known instructions for the 8080.
         /// Reference: http://sparksandflames.com/files/x86InstructionChart.html
         /// </summary>
@@ -140,6 +183,8 @@ namespace RetroCore.CPU.Intel8080
             // d = 16b data
             // a = 16b address
 
+            AddUnlistedInstructions();
+
             // ## OpCodes 00-0F
             AddToDictionary(new Intel8080Instruction(0x00, "NOP", NOP));
             AddToDictionary(new Intel8080Instruction(0x01, "LXI B,d", LXI_B));
@@ -149,7 +194,6 @@ namespace RetroCore.CPU.Intel8080
             AddToDictionary(new Intel8080Instruction(0x05, "DCR B", DCR_B));
             AddToDictionary(new Intel8080Instruction(0x06, "MVI B,b", MVI_B));
             AddToDictionary(new Intel8080Instruction(0x07, "RLC", RLC));
-            AddToDictionary(new Intel8080Instruction(0x08, "[DSUB]", DSUB, true)); // Undocumented NOP
             AddToDictionary(new Intel8080Instruction(0x09, "DAD B", DAD_B));
             AddToDictionary(new Intel8080Instruction(0x0A, "LDAX B", LDAX_B));
             AddToDictionary(new Intel8080Instruction(0x0B, "DCX B", DCX_B));
@@ -159,7 +203,6 @@ namespace RetroCore.CPU.Intel8080
             AddToDictionary(new Intel8080Instruction(0x0F, "RRC", RRC));
 
             // ## OpCodes 10-1F
-            AddToDictionary(new Intel8080Instruction(0x10, "[AHRL]", AHRL, true)); // Undocumented NOP
             AddToDictionary(new Intel8080Instruction(0x11, "LXI D,d", LXI_D));
             AddToDictionary(new Intel8080Instruction(0x12, "STAX D", STAX_D));
             AddToDictionary(new Intel8080Instruction(0x13, "INX D", INX_D));
@@ -167,7 +210,6 @@ namespace RetroCore.CPU.Intel8080
             AddToDictionary(new Intel8080Instruction(0x15, "DCR D", DCR_D));
             AddToDictionary(new Intel8080Instruction(0x16, "MVI D,b", MVI_D));
             AddToDictionary(new Intel8080Instruction(0x17, "RAL", RAL));
-            AddToDictionary(new Intel8080Instruction(0x18, "[RDEL]CY,V", NOP, true)); // Undocumented NOP
             AddToDictionary(new Intel8080Instruction(0x19, "DAD D", DAD_D));
             AddToDictionary(new Intel8080Instruction(0x1A, "LDAX D", LDAX_D));
             AddToDictionary(new Intel8080Instruction(0x1B, "DCX D", DCX_D));
@@ -185,7 +227,6 @@ namespace RetroCore.CPU.Intel8080
             AddToDictionary(new Intel8080Instruction(0x25, "DCR H", DCR_H));
             AddToDictionary(new Intel8080Instruction(0x26, "MVI H,b", MVI_H));
             AddToDictionary(new Intel8080Instruction(0x27, "DAA", DAA));
-            AddToDictionary(new Intel8080Instruction(0x28, "[LDHI]", LDHI, true)); // Undocumented NOP
             AddToDictionary(new Intel8080Instruction(0x29, "DAD H", DAD_H));
             AddToDictionary(new Intel8080Instruction(0x2A, "LHLD a", LHLD));
             AddToDictionary(new Intel8080Instruction(0x2B, "DCX H", DCX_H));
@@ -203,7 +244,6 @@ namespace RetroCore.CPU.Intel8080
             AddToDictionary(new Intel8080Instruction(0x35, "DCR M", DCR_M));
             AddToDictionary(new Intel8080Instruction(0x36, "MVI M,b", MVI_M));
             AddToDictionary(new Intel8080Instruction(0x37, "STC", STC));
-            AddToDictionary(new Intel8080Instruction(0x38, "[LDSI]", LDSI, true)); // Undocumented NOP
             AddToDictionary(new Intel8080Instruction(0x39, "DAD SP", DAD_SP));
             AddToDictionary(new Intel8080Instruction(0x3A, "LDA a", LDA));
             AddToDictionary(new Intel8080Instruction(0x3B, "DCX SP", DCX_SP));
@@ -368,7 +408,6 @@ namespace RetroCore.CPU.Intel8080
             AddToDictionary(new Intel8080Instruction(0xC8, "RZ", RZ));
             AddToDictionary(new Intel8080Instruction(0xC9, "RET", RET));
             AddToDictionary(new Intel8080Instruction(0xCA, "JZ a", JZ));
-            AddToDictionary(new Intel8080Instruction(0xCB, "[RST V]", RST_V, true));
             AddToDictionary(new Intel8080Instruction(0xCC, "CZ a", CZ));
             AddToDictionary(new Intel8080Instruction(0xCD, "CALL a", CALL));
             AddToDictionary(new Intel8080Instruction(0xCE, "ACI b", ACI));
@@ -384,11 +423,9 @@ namespace RetroCore.CPU.Intel8080
             AddToDictionary(new Intel8080Instruction(0xD6, "SUI b", SUI));
             AddToDictionary(new Intel8080Instruction(0xD7, "RST 2", RST_2));
             AddToDictionary(new Intel8080Instruction(0xD8, "RC", RC));
-            AddToDictionary(new Intel8080Instruction(0xD9, "[SHLX]", SHLX, true)); // undocumented RET
             AddToDictionary(new Intel8080Instruction(0xDA, "JC a", JC));
             AddToDictionary(new Intel8080Instruction(0xDB, "IN b", IN));
             AddToDictionary(new Intel8080Instruction(0xDC, "CC a", CC));
-            AddToDictionary(new Intel8080Instruction(0xDD, "[JNUI]", JNUI, true));// Undocumented CALL
             AddToDictionary(new Intel8080Instruction(0xDE, "SBI b", SBI));
             AddToDictionary(new Intel8080Instruction(0xDF, "RST 3", RST_3));
 
@@ -406,7 +443,6 @@ namespace RetroCore.CPU.Intel8080
             AddToDictionary(new Intel8080Instruction(0xEA, "JPE a", JPE));
             AddToDictionary(new Intel8080Instruction(0xEB, "XCHG", XCHG));
             AddToDictionary(new Intel8080Instruction(0xEC, "CPE a", CPE));
-            AddToDictionary(new Intel8080Instruction(0xED, "[LHLX]", LHLX, true)); // Undocumented CALL
             AddToDictionary(new Intel8080Instruction(0xEE, "XRI b", XRI));
             AddToDictionary(new Intel8080Instruction(0xEF, "RST 5", RST_5));
 
@@ -424,7 +460,6 @@ namespace RetroCore.CPU.Intel8080
             AddToDictionary(new Intel8080Instruction(0xFA, "JM a", JM));
             AddToDictionary(new Intel8080Instruction(0xFB, "EI", EI));
             AddToDictionary(new Intel8080Instruction(0xFC, "CM a", CM));
-            AddToDictionary(new Intel8080Instruction(0xFD, "[JUI]", JUI, true));  // Undocumented CALL
             AddToDictionary(new Intel8080Instruction(0xFE, "CPI b", CPI));
             AddToDictionary(new Intel8080Instruction(0xFF, "RST 7", RST_7));
 

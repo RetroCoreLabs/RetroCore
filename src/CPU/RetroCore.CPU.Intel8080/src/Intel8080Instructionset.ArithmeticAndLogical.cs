@@ -199,8 +199,40 @@ namespace RetroCore.CPU.Intel8080
             _regs.CF = (sum & 0x100) != 0;
             _regs.AC = (((_regs.A & 0xF) + (n & 0xF) + carry) & 0x10) != 0;
 
+            if (_is8085)
+            {
+                // A subtraction comes here with its operand turned round, as the rule wants it.
+                SetOverflowAndIndicator(_regs.A, n, sum);
+            }
+
             SetZSP(sum);
             return (byte)sum;
+        }
+
+        /// <summary>
+        /// Sets V and UI, the two flags of the 8085 Intel does not describe, after an 8-bit addition or
+        /// subtraction.
+        /// </summary>
+        /// <remarks>
+        /// Source: Newbridge Microsystems, CA80C85B data sheet, 1989, figure 8 on page 9-14 (the same in
+        /// Tundra, 8000 Series Components Manual, 1996, figure 2-9 on page 2-15):
+        ///  - V is the two's complement overflow of 8 and 16-bit arithmetic.
+        ///  - UI is 01*02 + 01*R + 02*R, the signs of the two operands and the result. For subtraction and comparison the sign of operand 2 is turned round.
+        /// Whether the logical and rotate instructions change the two is unknown; they are left alone.
+        /// </remarks>
+        /// <param name="first">
+        /// The first operand.
+        /// </param>
+        /// <param name="second">
+        /// The second operand, with all bits turned round for a subtraction.
+        /// </param>
+        /// <param name="result">
+        /// The result.
+        /// </param>
+        private void SetOverflowAndIndicator(int first, int second, int result)
+        {
+            _regs.VF = (~(first ^ second) & (first ^ result) & 0x80) != 0;
+            _regs.UIF = (((first & second) | (first & result) | (second & result)) & 0x80) != 0;
         }
 
         #endregion
@@ -485,6 +517,11 @@ namespace RetroCore.CPU.Intel8080
         private void setINRFlags(byte n)
         {
             _regs.AC = ((n & 0x0F) == 0x0F);
+            if (_is8085)
+            {
+                // (r) + 1: Intel, MCS-80/85 Family User's Manual, January 1983, page 5-8.
+                SetOverflowAndIndicator(n, 1, n + 1);
+            }
         }
         #endregion INR
 
@@ -589,6 +626,11 @@ namespace RetroCore.CPU.Intel8080
         private void setDCRFlags(byte n)
         {
             _regs.AC = ((n & 0x0F) != 0x00);
+            if (_is8085)
+            {
+                // (r) - 1, the 1 turned round as for every subtraction: Intel, the same page.
+                SetOverflowAndIndicator(n, ~1, n - 1);
+            }
         }
         #endregion DCR
 
@@ -983,11 +1025,7 @@ namespace RetroCore.CPU.Intel8080
         /// </summary>
         void DAD_B()
         {
-            int sum = (_regs.H << 8 | _regs.L) + (_regs.B << 8 | _regs.C);
-
-            _regs.H = (byte)((sum >> 8) & 0xff);
-            _regs.L = (byte)(sum & 0xff);
-            _regs.CF = (sum > 0xffff);
+            AddToHl(_regs.B << 8 | _regs.C);
         }
 
         /// <summary>
@@ -995,11 +1033,7 @@ namespace RetroCore.CPU.Intel8080
         /// </summary>
         void DAD_D()
         {
-            int sum = (_regs.H << 8 | _regs.L) + (_regs.D << 8 | _regs.E);
-
-            _regs.H = (byte)((sum >> 8) & 0xff);
-            _regs.L = (byte)(sum & 0xff);
-            _regs.CF = (sum > 0xffff);
+            AddToHl(_regs.D << 8 | _regs.E);
         }
 
         /// <summary>
@@ -1007,13 +1041,7 @@ namespace RetroCore.CPU.Intel8080
         /// </summary>
         void DAD_H()
         {
-            int sum = (_regs.H << 8 | _regs.L);
-            sum = sum + sum;
-
-            _regs.H = (byte)((sum >> 8) & 0xff);
-            _regs.L = (byte)(sum & 0xff);
-            _regs.CF = (sum > 0xffff);
-
+            AddToHl(_regs.H << 8 | _regs.L);
         }
 
         /// <summary>
@@ -1021,12 +1049,28 @@ namespace RetroCore.CPU.Intel8080
         /// </summary>
         void DAD_SP()
         {
-            int sum = (_regs.H << 8 | _regs.L);
-            sum = sum + _regs.SP;
+            AddToHl(_regs.SP);
+        }
 
-            _regs.H = (byte)((sum >> 8) & 0xff);
-            _regs.L = (byte)(sum & 0xff);
-            _regs.CF = (sum > 0xffff);
+        /// <summary>
+        /// Adds a register pair to HL. On the 8085 V is set too, as for all 16-bit arithmetic (see
+        /// <see cref="SetOverflowAndIndicator"/>). What DAD does to UI is unknown, and it is left alone.
+        /// </summary>
+        /// <param name="pair">
+        /// The value of the register pair.
+        /// </param>
+        private void AddToHl(int pair)
+        {
+            int hl = _regs.H << 8 | _regs.L;
+            int sum = hl + pair;
+
+            _regs.H = (byte)(sum >> 8);
+            _regs.L = (byte)sum;
+            _regs.CF = sum > 0xffff;
+            if (_is8085)
+            {
+                _regs.VF = (~(hl ^ pair) & (hl ^ sum) & 0x8000) != 0;
+            }
         }
 
         #endregion
@@ -1050,6 +1094,7 @@ namespace RetroCore.CPU.Intel8080
 
             _regs.B = (byte)(sum >> 8);
             _regs.C = (byte)sum;
+            SetIndicatorOfPair(sum);
         }
 
         /// <summary>
@@ -1062,6 +1107,7 @@ namespace RetroCore.CPU.Intel8080
 
             _regs.D = (byte)(sum >> 8);
             _regs.E = (byte)sum;
+            SetIndicatorOfPair(sum);
         }
 
         /// <summary>
@@ -1074,6 +1120,7 @@ namespace RetroCore.CPU.Intel8080
 
             _regs.H = (byte)(sum >> 8);
             _regs.L = (byte)sum;
+            SetIndicatorOfPair(sum);
 
         }
 
@@ -1083,7 +1130,9 @@ namespace RetroCore.CPU.Intel8080
         /// </summary>
         void INX_SP()
         {
-            _regs.SP++;
+            int sum = _regs.SP + 1;
+            _regs.SP = (ushort)sum;
+            SetIndicatorOfPair(sum);
         }
 
         #endregion INX
@@ -1106,6 +1155,7 @@ namespace RetroCore.CPU.Intel8080
 
             _regs.B = (byte)(sum >> 8);
             _regs.C = (byte)sum;
+            SetIndicatorOfPair(sum);
         }
 
         /// <summary>
@@ -1118,6 +1168,7 @@ namespace RetroCore.CPU.Intel8080
 
             _regs.D = (byte)(sum >> 8);
             _regs.E = (byte)sum;
+            SetIndicatorOfPair(sum);
         }
 
         /// <summary>
@@ -1130,6 +1181,7 @@ namespace RetroCore.CPU.Intel8080
 
             _regs.H = (byte)(sum >> 8);
             _regs.L = (byte)sum;
+            SetIndicatorOfPair(sum);
 
         }
 
@@ -1139,7 +1191,25 @@ namespace RetroCore.CPU.Intel8080
         /// </summary>
         void DCX_SP()
         {
-            _regs.SP--;
+            int sum = _regs.SP - 1;
+            _regs.SP = (ushort)sum;
+            SetIndicatorOfPair(sum);
+        }
+
+        /// <summary>
+        /// Sets UI after INX or DCX on the 8085: the overflow indicator of INX and the underflow
+        /// indicator of DCX (Newbridge Microsystems, CA80C85B data sheet, 1989, page 9-14). That this
+        /// means the pair wraps round is worked out: for signed numbers there is V.
+        /// </summary>
+        /// <param name="result">
+        /// The pair plus or minus one, before it is cut to 16 bits.
+        /// </param>
+        private void SetIndicatorOfPair(int result)
+        {
+            if (_is8085)
+            {
+                _regs.UIF = (result & 0x10000) != 0;
+            }
         }
         #endregion DCX
 
@@ -1150,12 +1220,31 @@ namespace RetroCore.CPU.Intel8080
 
         /// <summary>
         /// 08
-        /// DSUB - 16 bit subtraction		
+        /// DSUB, 8085 only: HL less BC.
         /// </summary>
-        /// Cycles: 10
+        /// <remarks>
+        /// It changes Z, S, P, CY, AC, UI and V (Newbridge Microsystems, CA80C85B data sheet, 1989,
+        /// table 9 on page 9-15), but the page does not say how for a 16-bit result. Used here is
+        /// Intel's wording for any result (MCS-80/85 Family User's Manual, January 1983, page 5-3): Z
+        /// and P look at all its bits, AC is the carry out of bit 3. That is worked out.
+        /// </remarks>
         void DSUB()
         {
-            //TODO:
+            int hl = _regs.H << 8 | _regs.L;
+            // Subtracting is adding the operand with all bits turned round, and 1.
+            int turned = ~(_regs.B << 8 | _regs.C) & 0xFFFF;
+            int sum = hl + turned + 1;
+            byte high = (byte)(sum >> 8);
+            byte low = (byte)sum;
+
+            _regs.H = high;
+            _regs.L = low;
+            _regs.ZF = (high | low) == 0;
+            _regs.SF = (high & 0x80) != 0;
+            _regs.PF = CalcParity((byte)(high ^ low), 8);
+            _regs.AC = (((hl & 0xF) + (turned & 0xF) + 1) & 0x10) != 0;
+            _regs.CF = (sum & 0x10000) == 0;
+            SetOverflowAndIndicator(hl >> 8, turned >> 8, high);
         }
         #endregion Extended Instruction - DSUB
 
@@ -1173,7 +1262,8 @@ namespace RetroCore.CPU.Intel8080
 		RRC  0F
 		RAL  17
 		RAR  1F
-		[AHRL] [10]
+		[ARHL] [10]
+		[RDEL] [18]
 		*/
 
 
@@ -1244,11 +1334,35 @@ namespace RetroCore.CPU.Intel8080
 
         /// <summary>
         /// 10
-        /// 
+        /// ARHL, 8085 only: shift HL right one bit. The sign stays and L0 goes into carry.
         /// </summary>
-        void AHRL()
+        void ARHL()
         {
-            // TODO: Implement
+            int hl = _regs.H << 8 | _regs.L;
+
+            _regs.CF = (hl & 1) != 0;
+            hl = (hl >> 1) | (hl & 0x8000);
+            _regs.H = (byte)(hl >> 8);
+            _regs.L = (byte)hl;
+        }
+
+        /// <summary>
+        /// 18
+        /// RDEL, 8085 only: rotate DE left one bit through carry.
+        /// </summary>
+        /// <remarks>
+        /// It changes CY and V (Newbridge Microsystems, CA80C85B data sheet, 1989, table 9 on page
+        /// 9-15). When V is set is not said there; the overflow of doubling DE is worked out.
+        /// </remarks>
+        void RDEL()
+        {
+            int de = _regs.D << 8 | _regs.E;
+            int rotated = (de << 1) | (_regs.CF ? 1 : 0);
+
+            _regs.D = (byte)(rotated >> 8);
+            _regs.E = (byte)rotated;
+            _regs.CF = (rotated & 0x10000) != 0;
+            _regs.VF = ((de ^ rotated) & 0x8000) != 0;
         }
 
         #endregion Rotate		
@@ -1345,20 +1459,26 @@ namespace RetroCore.CPU.Intel8080
 
         /// <summary>
         /// 28
-        /// LDHI b
+        /// LDHI b, 8085 only: load DE with HL plus the byte.
         /// </summary>
         void LDHI()
         {
-            //TODO: Implement
+            LoadDe((_regs.H << 8 | _regs.L) + (int)_regs.fetched!.OpcodeArgument);
         }
 
         /// <summary>
         /// 38
-        /// LDSI b
+        /// LDSI b, 8085 only: load DE with SP plus the byte.
         /// </summary>
         void LDSI()
         {
-            //TODO: Implement
+            LoadDe(_regs.SP + (int)_regs.fetched!.OpcodeArgument);
+        }
+
+        private void LoadDe(int value)
+        {
+            _regs.D = (byte)(value >> 8);
+            _regs.E = (byte)value;
         }
 
 

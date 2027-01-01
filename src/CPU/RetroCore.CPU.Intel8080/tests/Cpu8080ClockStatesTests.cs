@@ -227,6 +227,49 @@ namespace RetroCore.CPU.Intel8080.Tests
             Assert.That(CountOf(lines8080, 1), Is.EqualTo(256), "every opcode is checked on the 8080");
         }
 
+        /// <summary>
+        /// The CA80C85B is an 8085 with the same states (Tundra, page 2-1: fully compatible with the
+        /// 8085A), so it is run through every 8085 case.
+        /// </summary>
+        /// <param name="cpuType">
+        /// The processor the case is for.
+        /// </param>
+        /// <param name="opcode">
+        /// The opcode.
+        /// </param>
+        /// <param name="condition">
+        /// The flag that decides a conditional instruction.
+        /// </param>
+        /// <param name="taken">
+        /// Whether the condition is met.
+        /// </param>
+        /// <param name="states">
+        /// The states the manual gives.
+        /// </param>
+        [TestCaseSource(nameof(Cases8085))]
+        public void Ca80C85B_TakesTheStatesOfThe8085(
+            Cpu8080.CpuType cpuType, int opcode, int condition, bool taken, int states)
+        {
+            Assert.That(cpuType, Is.EqualTo(Cpu8080.CpuType.CPU8085), "the list holds 8085 cases only");
+
+            Instruction_TakesTheStatesOfTheManual(Cpu8080.CpuType.CPU80C85B, opcode, condition, taken, states);
+        }
+
+        private static IEnumerable<TestCaseData> Cases8085()
+        {
+            List<TestCaseData> all = (List<TestCaseData>)AllCases();
+            List<TestCaseData> cases = new List<TestCaseData>();
+            for (int i = 0; i < all.Count; i++)
+            {
+                if (all[i].Arguments[0] is Cpu8080.CpuType.CPU8085)
+                {
+                    cases.Add(all[i].SetName("CA80C85B_" + all[i].TestName));
+                }
+            }
+
+            return cases;
+        }
+
         private static IEnumerable<TestCaseData> AllCases()
         {
             List<TestCaseData> cases = new List<TestCaseData>();
