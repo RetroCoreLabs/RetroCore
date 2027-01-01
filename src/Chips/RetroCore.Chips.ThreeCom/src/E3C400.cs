@@ -92,15 +92,18 @@ namespace RetroCore.Chips.ThreeCom
     /// The control and status register, MECSR (figure 4-2, p. 4-3; the bits are <see cref="E3C400CsrBits"/>):
     ///   BBSW, ABSW, TBSW  The software writes 1 to give a buffer to the board. The bit stays 1 as long as the
     ///                     board has the buffer, and the board makes it 0 when the packet is in or sent
-    ///                     (p. 4-4 and 4-5). So a 0 written by the software takes nothing back.
+    ///                     (p. 4-4 and 4-5). What a 0 written by the software does is not in the manual; here
+    ///                     it takes nothing back. For the transmit buffer p. 4-12 says the same: a reset is
+    ///                     "the only way to get the ME to return the transmit buffer to the processor".
     ///   AMSW              Writing 1 gives the address RAM to the board, until a reset (p. 4-3).
     ///   JAM               The board sets it at a collision, and writing 1 clears it (p. 4-5).
     ///   RBBA              Which of two full receive buffers is the older one: 0 is A, 1 is B (p. 4-5). The
     ///                     board sets it. What a write does to it is not in the manual; here it does nothing.
     ///   bit 9             Not used; here it reads 0 and a write does nothing.
     ///   reset             Writing 1 resets, and it reads 0 (p. 4-3). It takes the three buffers from the
-    ///                     board and leaves the memories as they are (p. 4-12). That the low byte becomes 0
-    ///                     as well is not in the manual.
+    ///                     board and leaves the memories as they are (p. 4-12), and the board has the
+    ///                     address RAM only "until reset" (p. 4-3). What a reset does to JAM, RBBA and the
+    ///                     low byte is not in the manual; here they become 0 (the comment in WriteSwitches).
     ///   low byte          The interrupt enables and PA hold what the software last wrote (p. 4-7 to 4-9).
     ///                     An interrupt lasts as long as its condition does, it is no edge (p. 4-8).
     ///
@@ -111,7 +114,9 @@ namespace RetroCore.Chips.ThreeCom
     ///
     /// Not modelled: collisions (JAM never comes, so the backoff counter has no use) and packets with
     /// errors (wrong check bytes, too short, too long), because the host never delivers them. A
-    /// transmission takes no time.
+    /// transmission takes no time. The software is not shut out of a buffer or of the address RAM that
+    /// the board has (the comment in Read). The switch TRB, which swaps the two bytes of MECSR and of
+    /// MEBACK (p. 4-2), is not there: the high byte is always at the even address.
     /// </remarks>
     [Chip(0,
         Name = "3C400",
@@ -200,9 +205,18 @@ namespace RetroCore.Chips.ThreeCom
         /// <summary>Software-set MAC address (6 bytes from ARAM).</summary>
         public ReadOnlySpan<byte> MacAddressRAM => new ReadOnlySpan<byte>(_mem, ARAM_OFF, 6);
 
-        /// <summary>Reset the controller to its power-on state.</summary>
+        /// <summary>
+        /// Puts the board in the state this code takes for power-on: MECSR is 0, all memory is 0, and the
+        /// address of the ROM is copied to the address RAM.
+        /// </summary>
+        /// <remarks>
+        /// The manual says nothing about power-on, so all three are choices of this code. About the address
+        /// RAM the manual says only "Software must write the station address into the RAM" (p. 4-3).
+        /// This does more than the reset bit of MECSR, which leaves the memories as they are (WriteSwitches).
+        /// </remarks>
         public override void Reset()
         {
+            // The same choice for MECSR as for the reset bit: the comment in WriteSwitches.
             _csr = 0;
             Array.Clear(_mem, 0, MEM_SIZE);
             // Copy factory MAC to ARAM (default)
@@ -241,6 +255,18 @@ namespace RetroCore.Chips.ThreeCom
             }
 
             // ARAM, TBUF, ABUF, BBUF — direct memory access
+            //
+            // NOT SETTLED: a read or a write of a buffer, or of the address RAM, while the board has it.
+            // The manual says of the transmit buffer "As long as TBSW remains one, the transmit buffer is
+            // busy and belongs to the controller; (any reference to it is ignored)" (p. 4-4), of receive
+            // buffer A "While ABSW remains a one, any reference to A will be ignored" (p. 4-5, and B
+            // "similarly"), and of the address RAM after AMSW "Any further references to the address
+            // memory are ignored until reset" (p. 4-3). The manual does not say what the software gets
+            // when it reads then, and it does not say what "ignored" is on the bus.
+            // Chosen here: nothing is shut out. A read gives the byte that is in the memory, and a write
+            // (in Write, below) changes it, whoever has the buffer. So a write that the manual calls
+            // ignored goes through here. For the transmit buffer it cannot happen: a transmission takes
+            // no time here, so TBSW is 0 again before the software's next access.
             return _mem[MemoryOffset(offset)];
         }
 
@@ -267,7 +293,9 @@ namespace RetroCore.Chips.ThreeCom
             if (offset < ARAM_OFF)
                 return;
 
-            // ARAM, TBUF, ABUF, BBUF — direct memory write
+            // ARAM, TBUF, ABUF, BBUF — direct memory write.
+            // NOT SETTLED: the write is also done while the board has the buffer or the address RAM,
+            // where the manual says "ignored" (p. 4-3, 4-4, 4-5). The comment in Read has the quotes.
             _mem[MemoryOffset(offset)] = value;
         }
 
@@ -283,6 +311,15 @@ namespace RetroCore.Chips.ThreeCom
             if ((written & E3C400CsrBits.Reset) != 0)
             {
                 // Not kept in the register, because it reads as 0.
+                //
+                // NOT SETTLED: the low byte of MECSR (the interrupt enables and PA) after a reset. All the
+                // manual says of a reset is "This reset merely gives the memory buffers back to the
+                // Multibus (reseting TBSW, ABSW, and BBSW), reset does not affect the contents of any ME
+                // memories" (p. 4-12), and that references to the address memory are ignored "until reset"
+                // (p. 4-3), which is taken as AMSW becoming 0. The manual does not say what the low byte
+                // is after a reset, and it does not say it for JAM and RBBA either.
+                // Chosen here: the whole register becomes 0. So every interrupt enable is off, and PA is
+                // 0, which in the table on p. 4-8 is "all": the board takes every packet.
                 _csr = 0;
                 EvaluateInterrupt();
                 return;
@@ -312,7 +349,8 @@ namespace RetroCore.Chips.ThreeCom
 
         void DoTransmit()
         {
-            // Read transmit status word (big-endian) from TBUF
+            // MEXHDR, the header word of the transmit buffer (figure 4-3, p. 4-4), high byte first: its low
+            // 11 bits are the offset of the first byte of the packet, and the packet ends with the buffer.
             int statusWord = (_mem[TBUF_OFF] << 8) | _mem[TBUF_OFF + 1];
             int firstByte = statusWord & 0x07FF;
 
@@ -363,18 +401,22 @@ namespace RetroCore.Chips.ThreeCom
                 // Both available: A first. The manual does not say which one the board takes.
                 bufOffset = ABUF_OFF;
                 clearBit = E3C400CsrBits.BufferAInUse;
-                _csr |= E3C400CsrBits.BufferBBeforeA; // a packet in B came before this one
+                // B is still empty, so RBBA tells nothing yet (p. 4-5: it counts when both bits are 0).
+                // The packet that fills B makes it 0 again.
+                _csr |= E3C400CsrBits.BufferBBeforeA;
             }
             else if (absw)
             {
                 bufOffset = ABUF_OFF;
                 clearBit = E3C400CsrBits.BufferAInUse;
+                // B is with the software: a packet in it came before this one (p. 4-5).
                 _csr |= E3C400CsrBits.BufferBBeforeA;
             }
             else if (bbsw)
             {
                 bufOffset = BBUF_OFF;
                 clearBit = E3C400CsrBits.BufferBInUse;
+                // A is with the software: a packet in it came before this one (p. 4-5).
                 _csr &= ~E3C400CsrBits.BufferBBeforeA;
             }
             else
@@ -395,8 +437,9 @@ namespace RetroCore.Chips.ThreeCom
             if (!isBroadcast) rxStatus |= E3C400ReceiveStatusBits.NotBroadcast;
             if (!isOurs) rxStatus |= E3C400ReceiveStatusBits.NotStationAddress;
 
-            // DOFF = offset of the first free byte. "The received packet minus the preamble starts
-            // immediately after the buffer header" (p. 4-5), so the check bytes are in the buffer too.
+            // DOFF = offset of the first free byte. "The received packet minus the preample starts
+            // immediately after the buffer header" (p. 4-6, "preample" as printed). Only the preamble is
+            // taken off, so the check bytes are taken to be in the buffer too.
             int doff = 2 + frameLen + EthernetFcs.Bytes;
             rxStatus |= (E3C400ReceiveStatusBits)doff & E3C400ReceiveStatusBits.FirstFreeByte;
 
@@ -430,7 +473,8 @@ namespace RetroCore.Chips.ThreeCom
             // none of those reach the card here. Codes above 8 are not in the table; taken as 6 to 8.
             if (pa <= 2) return true;
             if (MatchesMAC(packet, offset)) return true;
-            // "The multicast bit is the least significant bit of the first byte"; broadcast has it too (p. 4-7).
+            // "The multicast bit of the destination address is the least significant (low order) bit of the
+            // first byte of the packet" (note 1, p. 4-7); a broadcast is a multicast too (note 2, p. 4-7).
             return pa <= 5 ? (packet[offset] & 1) != 0 : IsBroadcast(packet, offset);
         }
 
@@ -471,8 +515,16 @@ namespace RetroCore.Chips.ThreeCom
             }
         }
 
-        /// <summary>Read a byte from the raw card memory (for debug/test).</summary>
-        /// <param name="offset">Chip-local offset; wraps modulo 8 KB.</param>
+        /// <summary>
+        /// Reads a byte of the array that holds the address RAM and the three buffers, for debugging and tests.
+        /// </summary>
+        /// <param name="offset">
+        /// Chip-local offset; wraps modulo 8 KB.
+        /// </param>
+        /// <returns>
+        /// The byte in the array. MECSR and the address ROM are not kept in the array, and of the address RAM
+        /// only the first block (0x600 to 0x607) is, so every other offset below 0x800 gives 0.
+        /// </returns>
         public byte ReadRaw(int offset) => _mem[offset & (MEM_SIZE - 1)];
 
         // ── IMemoryDevice ─────────────────────────────────────────────────

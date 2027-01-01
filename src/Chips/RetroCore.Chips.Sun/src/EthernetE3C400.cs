@@ -18,10 +18,14 @@ namespace RetroCore.Chips.Sun.Ethernet
     public delegate void EthernetE3C400InterruptChanged(bool asserted);
 
     /// <summary>
-    /// Sun-2 Multibus Ethernet adapter wrapping the 3Com 3C400 chip.
+    /// Sun-2 Multibus Ethernet adapter wrapping the 3Com 3C400 Multibus Ethernet controller
+    /// (<see cref="E3C400"/>).
     /// </summary>
     /// <remarks>
-    /// Mapped at MBMEM 0xE0000, 8 KB (0x2000 bytes), IPL 3.
+    /// On the Sun-2 the board is at MBMEM 0xE0000, 8 KB (0x2000 bytes), IPL 3. This class takes its
+    /// window from the constructor and has no interrupt level of its own. The Sun-2 machine in
+    /// RetroCore.Machines.Sun2 does not use this class: it puts an <see cref="E3C400"/> straight
+    /// on its Multibus memory.
     ///
     /// The 3C400 is a memory-mapped controller — no DMA is involved. The CPU reads
     /// and writes the card's CSR, AROM, ARAM and the three packet buffers (TBUF /
@@ -29,7 +33,8 @@ namespace RetroCore.Chips.Sun.Ethernet
     /// every bus access into the embedded <see cref="E3C400"/> silicon and re-raises
     /// the chip's interrupt line to the host.
     ///
-    /// Reference: Emulated.HW/Sun/Ethernet/E3C400/EthernetE3C400.cs.
+    /// Reference: 3Com, Model 3C400 Multibus Ethernet (ME) Controller Reference Manual, 800-0393, May 1982
+    /// with the addendum of July 1982, chapter 4 as revised on 27 October 1982 (memory map: figure 4-1, p. 4-1).
     /// </remarks>
     [Chip(0,
         Name = "Sun-2 3C400 Ethernet Board",
@@ -57,7 +62,7 @@ namespace RetroCore.Chips.Sun.Ethernet
         /// </summary>
         /// <param name="startAddress">
         /// First address of the card's mapped window (typically <c>0xE0000</c> on
-        /// Sun-2 Multibus MBMEM). Defaults to <c>0</c> for tests.
+        /// Sun-2 Multibus MBMEM).
         /// </param>
         /// <param name="length">
         /// Length of the mapped window in bytes — typically <c>0x2000</c> (8 KB —
@@ -171,49 +176,39 @@ namespace RetroCore.Chips.Sun.Ethernet
 }
 
 // ─────────────────────────────────────────────────────────────────────────
-// Known limitations / legacy preservation notes
+// Notes
 // ─────────────────────────────────────────────────────────────────────────
 //
-// 1. Inherits ChipBase + IMemoryDevice — the legacy base class
-//    IOMemoryBase from Emulated.HW.Memory has no NuGet equivalent and
-//    the new ChipBase + IMemoryDevice surface fully replaces its
-//    Read(uint) / Write(uint, byte) / Reset() / Clock(InterruptInfo) /
-//    InterruptAck() contract. The legacy InterruptAck override (which
-//    returned the cached IRQ state) is dropped — the new consumer
-//    pattern is for the host IRQ source to track its own acknowledge
-//    state. OnInterrupt is the only host-side signal.
+// 1. Inherits ChipBase + IMemoryDevice. There is no interrupt
+//    acknowledge call: OnInterrupt is the only host-side signal, and
+//    the host IRQ source tracks its own acknowledge state.
 //
 // 2. Tick() is a no-op because the 3C400 is purely event-driven:
-//    transmit fires on the TBSW edge inside the wrapped E3C400 silicon
-//    and receive fires on E3C400.ReceivePacket() called from the host
-//    network glue. The legacy Clock(InterruptInfo) was likewise empty.
-//    We override Tick() only for symmetry with the other Sun Ethernet
-//    boards (SunLance / SunOBIE) and so the board can be registered
-//    via MachineBuilder.RegisterScheduledChip() if future hardware
-//    variants ever need periodic housekeeping.
+//    transmit runs when the software writes 1 to TBSW inside the
+//    wrapped E3C400, and receive runs when the host network glue
+//    calls E3C400.ReceivePacket(). Tick() is overridden only so that
+//    the class has one like the other Sun Ethernet boards
+//    (SunLance / SunOBIE).
 //
-// 3. The 3C400 has NO DMA — all packet buffers live in the chip's
+// 3. The 3C400 has NO DMA — all packet buffers live in the board's
 //    8 KB memory and are read/written by the CPU through the mapped
-//    window. There is therefore no separate Path C IMemoryDevice for
+//    window. There is therefore no separate IMemoryDevice for
 //    a DMA buffer (unlike Sun3SIBoard / SunESPBoard). The single
-//    8 KB window IS the entire chip surface.
+//    8 KB window IS the entire board.
 //
-// 4. The wrapper forwards Reset() to the chip and also clears its
-//    own cached _irqState. The chip's Reset() additionally fires
-//    OnInterrupt(false), which propagates through Chip_OnInterrupt
-//    to the host via the EthernetE3C400.OnInterrupt event — the
-//    edge-only filter is implicit because the chip only re-raises
-//    OnInterrupt when its own _irqState actually changes.
+// 4. The wrapper forwards Reset() to the E3C400 and also clears its
+//    own cached _irqState. E3C400.Reset() fires OnInterrupt(false)
+//    every time, also when the line was already released, and
+//    Chip_OnInterrupt passes it on, so every Reset() gives the host
+//    one OnInterrupt(false). Outside Reset() the E3C400 fires
+//    OnInterrupt only when the state of its line changes.
 //
-// 5. The legacy constructor signature (startAddress, length, name,
-//    macAddress) is preserved verbatim. The embedded E3C400 silicon
-//    is constructed with only the MAC address; its own startAddress /
-//    length are left at the defaults (0 / 0x2000) because all bus
-//    addressing is done by the wrapper before forwarding to
-//    chip-local offsets via Read(int) / Write(int, byte).
+// 5. The constructor takes (startAddress, length, name, macAddress).
+//    The embedded E3C400 is constructed with only the MAC address;
+//    its own startAddress / length are left at the defaults
+//    (0 / 0x2000) because all bus addressing is done by the wrapper
+//    before forwarding to chip-local offsets via Read(int) /
+//    Write(int, byte).
 //
-// 6. The "Chip" property type changed from the legacy
-//    E3C400Chip (Emulated.HW namespace) to E3C400 (the renamed
-//    silicon in Chips.ThreeCom). All legacy callers that referenced
-//    EthernetE3C400.Chip need to update their using-directives, but
-//    the property name and shape are preserved.
+// 6. The "Chip" property has the type E3C400, from the namespace
+//    RetroCore.Chips.ThreeCom.

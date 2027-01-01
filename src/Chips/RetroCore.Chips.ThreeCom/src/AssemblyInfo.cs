@@ -4,7 +4,7 @@
 // RetroCore Labs — https://github.com/RetroCoreLabs
 // RetroCore -- Emulating yesterday's technology with today's code
 //
-// Empty stub — chips will land in subsequent commits.
+// Lets the tests of this package reach its internal members.
 //
 
 using System.Runtime.CompilerServices;
