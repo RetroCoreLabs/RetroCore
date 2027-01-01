@@ -384,6 +384,24 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
         }
 
         /// <summary>
+        /// <c>OTE1 =:</c> inside a trap handler stores the own enable bits from before the trap, although the enable register holds only the mother's there.
+        /// </summary>
+        /// <remarks>
+        /// Norsk Data's test program (module ERBE-ENTT) stores OTE1 in its handler (228CH) and compares the word with the one it loaded before the trap (the
+        /// check at 2303H to 268DH, word 30 of its block).
+        /// </remarks>
+        [Test]
+        public void OwnEnablesReadInsideAHandler()
+        {
+            const uint Overflow = (uint)S1Status.Overflow;
+            // W1 := largest number, W1 + largest number, an illegal code. The handler: ENTT, OTE1 =: B.40, an illegal code.
+            byte[] program = [0x0C, 0xCF, 0x7F, 0xFF, 0xFF, 0xFF, 0x54, 0xCF, 0x7F, 0xFF, 0xFF, 0xFF, 0];
+            (uint Number, uint P) end = Run(program, [0xBC, 0x10, 0x18, 0xFD, 0xC5, 0xC1, 0x28, 0x00], 9, Overflow, 0, 0, 0x8000u | PhysicalSegment, out CpuND500UC cpu);
+            Assert.That(end, Is.EqualTo((33u, Handler + 7)));
+            Assert.That((InTheFrame(cpu, 0x28).ToString("X"), cpu.Regs.Te.ToString("X")), Is.EqualTo((Overflow.ToString("X"), "0")));
+        }
+
+        /// <summary>
         /// The trap bits that need an event after they are loaded: the handler is entered at the instruction that gives the event, with the two addresses in the
         /// frame that Norsk Data's test program wants.
         /// </summary>
