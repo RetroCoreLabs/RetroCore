@@ -2263,6 +2263,26 @@ namespace RetroCore.CPU.ND500.Tests.Validation.Generators
             scenarios.Add(CreateFloatRemScenario(variant, dataType, -7.0, 2.0));   // q=-3, rem=-1 (S)
             scenarios.Add(CreateFloatRemScenario(variant, dataType, 2.5, 1.0));    // q=2, rem=0.5 (fractional)
 
+            // A divisor of zero (6.5.1, DZ): the largest value with the sign of the dividend goes to <q>, zero when the dividend is
+            // zero too. The register gets zero and Z, as the microprogram of the ND-500 has it (002072B and 002112B).
+            bool isDouble = dataType == "D";
+            ulong seven = isDouble ? 0x40F0000000000000ul : 0x40F00000ul;
+            ulong minusSeven = seven | (isDouble ? 0x8000000000000000ul : 0x80000000ul);
+            ulong largest = isDouble ? 0x7FFFFFFFFFFFFFFFul : 0x7FFFFFFFul;
+            ulong smallest = isDouble ? 0x0040000000000000ul : 0x00400000ul;
+            const uint zero = 0x20, divideByZero = 1u << 12, floatingOverflow = 1u << 14;
+            scenarios.Add(CreateFloatRemBitsScenario(variant, dataType, "DivisorZero", seven, 0, largest, 0, zero | divideByZero, TrapType.DivisionByZero));
+            scenarios.Add(CreateFloatRemBitsScenario(variant, dataType, "DivisorZeroNegative", minusSeven, 0, ND500ExactFloat.Largest(true, isDouble), 0, zero | divideByZero, TrapType.DivisionByZero));
+            scenarios.Add(CreateFloatRemBitsScenario(variant, dataType, "ZeroByZero", 0, 0, 0, 0, zero | divideByZero, TrapType.DivisionByZero));
+
+            // A quotient that is too large (6.5.1, FO): the largest value is stored and the steps of 10.33 go on with it. The largest
+            // value times the smallest is below the dividend by one part in 2**23 (2**55), which the subtraction gives exactly.
+            ulong product = ND500ExactFloat.Op('*', largest, smallest, isDouble, out _);
+            ulong rest = ND500ExactFloat.Op('-', largest, product, isDouble, out _);
+            bool restIsZero = (rest & (isDouble ? 0x7FFFFFFFFFFFFFFFul : 0x7FFFFFFFul)) == 0;
+            scenarios.Add(CreateFloatRemBitsScenario(variant, dataType, "QuotientTooLarge", largest, smallest, largest, rest,
+                (restIsZero ? zero : 0) | floatingOverflow, TrapType.FloatingOverflow));
+
             return scenarios;
         }
 
@@ -2333,6 +2353,72 @@ namespace RetroCore.CPU.ND500.Tests.Validation.Generators
             }
 
             // Instruction size: 2-byte opcode + 3 register operand descriptors = 5 bytes
+            scenario.ExpectedRegisters["pc"] = DefaultPC + 5;
+
+            scenario.Tags.Add("arithmetic");
+            scenario.Tags.Add("float");
+            scenario.Tags.Add("rem");
+            scenario.Tags.Add(dataType.ToLowerInvariant());
+
+            scenario.GenerateId();
+            return scenario;
+        }
+
+        // A remainder case given as the bits of the operands and of the results.
+        private ComprehensiveTestScenario CreateFloatRemBitsScenario(InstructionSpec variant, string dataType, string what, ulong xBits, ulong yBits,
+            ulong qBits, ulong remBits, uint status, TrapType trap)
+        {
+            bool isDouble = dataType == "D";
+            string prefix = isDouble ? "d" : "f";
+            int n = (variant.GetOpcodeValue() & 0x03) + 1;
+            int xReg = (n % 4) + 1;
+            int yReg = (xReg % 4) + 1;
+            int qReg = (yReg % 4) + 1;
+
+            var scenario = new ComprehensiveTestScenario
+            {
+                Name = $"Rem_{dataType}_R{n}_{what}",
+                Category = "Rem",
+                Assembly = $"{prefix}{n} rem a{xReg},a{yReg},a{qReg}",
+                DataType = dataType,
+                Mnemonic = "rem",
+                InstructionClass = "ARITHMETIC",
+                VariantNumber = variant.VariantNumber,
+                Opcode = variant.Opcode,
+                ExpectedFlags = status,
+                ExpectedTrap = trap,
+                ExpectedTrapBits = trap == TrapType.DivisionByZero ? 1u << 12 : 1u << 14,
+                ValidateNoTrap = false,
+            };
+
+            scenario.InitialRegisters["pc"] = DefaultPC;
+            scenario.InitialRegisters["st"] = 0;
+
+            // The register that gets the remainder and the one that gets the quotient start with something in them.
+            scenario.InitialRegisters[$"a{n}"] = 0x40800000;
+            scenario.InitialRegisters[$"a{qReg}"] = 0x12345678;
+            if (isDouble)
+            {
+                scenario.InitialRegisters[$"e{n}"] = 1;
+                scenario.InitialRegisters[$"e{qReg}"] = 0x12345678;
+                scenario.InitialRegisters[$"a{xReg}"] = (uint)(xBits >> 32);
+                scenario.InitialRegisters[$"e{xReg}"] = (uint)(xBits & 0xFFFFFFFF);
+                scenario.InitialRegisters[$"a{yReg}"] = (uint)(yBits >> 32);
+                scenario.InitialRegisters[$"e{yReg}"] = (uint)(yBits & 0xFFFFFFFF);
+                scenario.ExpectedRegisters[$"a{qReg}"] = (uint)(qBits >> 32);
+                scenario.ExpectedRegisters[$"e{qReg}"] = (uint)(qBits & 0xFFFFFFFF);
+                scenario.ExpectedRegisters[$"a{n}"] = (uint)(remBits >> 32);
+                scenario.ExpectedRegisters[$"e{n}"] = (uint)(remBits & 0xFFFFFFFF);
+            }
+            else
+            {
+                scenario.InitialRegisters[$"a{xReg}"] = (uint)xBits;
+                scenario.InitialRegisters[$"a{yReg}"] = (uint)yBits;
+                scenario.ExpectedRegisters[$"a{qReg}"] = (uint)qBits;
+                scenario.ExpectedRegisters[$"a{n}"] = (uint)remBits;
+            }
+
+            scenario.ExpectedRegisters["st"] = status;
             scenario.ExpectedRegisters["pc"] = DefaultPC + 5;
 
             scenario.Tags.Add("arithmetic");

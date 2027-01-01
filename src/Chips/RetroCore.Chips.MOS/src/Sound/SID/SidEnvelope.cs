@@ -30,6 +30,31 @@ namespace RetroCore.Chips.MOS.Sound.SID
     /// </remarks>
     internal sealed class SidEnvelope
     {
+        private readonly int[] _rates = new int[3];   // the period of each phase
+
+        /// <summary>
+        /// The level that sets the loudness of the voice.
+        /// </summary>
+        public byte Level;
+
+        /// <summary>
+        /// The level as register $D41C shows it: that of the start of the clock.
+        /// </summary>
+        public byte Shown;
+
+        private int _phase;
+        private bool _gate;
+        private bool _stopped;         // the level has come to zero and stays there until the next attack
+        private byte _sustain;
+
+        private int _period;           // the rate counter is compared with this
+        private int _clocksToMatch;    // clocks until it gets there
+        private int _countAtMatch;     // its value then; above 32767 when it has to go round first
+        private int _gateClocks;       // clocks until a change of the gate is through
+        private int _work;             // what to do in the next clock
+        private int _slowCount;
+        private int _slowDown;
+
         private const byte Full = 0xFF;
 
         // The rate counter has 15 bits and 32767 states: a period that is set below its value is met only
@@ -60,26 +85,6 @@ namespace RetroCore.Chips.MOS.Sound.SID
         // 0: the level does not change it.
         private static readonly byte[] s_slowDowns = MakeSlowDowns();
 
-        /// <summary>The level that sets the loudness of the voice.</summary>
-        public byte Level;
-
-        /// <summary>The level as register $D41C shows it: that of the start of the clock.</summary>
-        public byte Shown;
-
-        private readonly int[] _rates = new int[3];   // the period of each phase
-        private int _phase;
-        private bool _gate;
-        private bool _stopped;         // the level has come to zero and stays there until the next attack
-        private byte _sustain;
-
-        private int _period;           // the rate counter is compared with this
-        private int _clocksToMatch;    // clocks until it gets there
-        private int _countAtMatch;     // its value then; above 32767 when it has to go round first
-        private int _gateClocks;       // clocks until a change of the gate is through
-        private int _work;             // what to do in the next clock
-        private int _slowCount;
-        private int _slowDown;
-
         /// <summary>
         /// Creates a silent envelope.
         /// </summary>
@@ -109,7 +114,9 @@ namespace RetroCore.Chips.MOS.Sound.SID
         /// <summary>
         /// Writes the attack and decay rates.
         /// </summary>
-        /// <param name="value">Attack in the high four bits, decay in the low four.</param>
+        /// <param name="value">
+        /// Attack in the high four bits, decay in the low four.
+        /// </param>
         public void SetAttackDecay(byte value)
         {
             _rates[Attack] = s_periods[value >> 4];
@@ -120,7 +127,9 @@ namespace RetroCore.Chips.MOS.Sound.SID
         /// <summary>
         /// Writes the sustain level and the release rate.
         /// </summary>
-        /// <param name="value">Sustain in the high four bits, release in the low four.</param>
+        /// <param name="value">
+        /// Sustain in the high four bits, release in the low four.
+        /// </param>
         public void SetSustainRelease(byte value)
         {
             _sustain = (byte)((value >> 4) * 0x11);   // both halves of the level are compared with the four bits
@@ -131,7 +140,9 @@ namespace RetroCore.Chips.MOS.Sound.SID
         /// <summary>
         /// Writes the gate bit: on starts the attack, off the release.
         /// </summary>
-        /// <param name="gate">The gate bit.</param>
+        /// <param name="gate">
+        /// The gate bit.
+        /// </param>
         public void SetGate(bool gate)
         {
             if (gate != _gate)
@@ -161,6 +172,19 @@ namespace RetroCore.Chips.MOS.Sound.SID
                 _countAtMatch = _period;
                 _clocksToMatch = _period;
             }
+        }
+
+        private static byte[] MakeSlowDowns()
+        {
+            byte[] slowDowns = new byte[256];
+            slowDowns[0xFF] = 1;
+            slowDowns[0x5D] = 2;
+            slowDowns[0x36] = 4;
+            slowDowns[0x1A] = 8;
+            slowDowns[0x0E] = 16;
+            slowDowns[0x06] = 30;
+            slowDowns[0x00] = 1;
+            return slowDowns;
         }
 
         private void FollowGate()
@@ -257,19 +281,6 @@ namespace RetroCore.Chips.MOS.Sound.SID
             {
                 SetPhase(Decay);
             }
-        }
-
-        private static byte[] MakeSlowDowns()
-        {
-            byte[] slowDowns = new byte[256];
-            slowDowns[0xFF] = 1;
-            slowDowns[0x5D] = 2;
-            slowDowns[0x36] = 4;
-            slowDowns[0x1A] = 8;
-            slowDowns[0x0E] = 16;
-            slowDowns[0x06] = 30;
-            slowDowns[0x00] = 1;
-            return slowDowns;
         }
     }
 }

@@ -115,5 +115,49 @@ namespace RetroCore.CPU.ND500.Tests
             TestResult r = ND500OpcodeTester.ExecuteTest(test, 0);
             Assert.That(r.Passed, Is.True, r.ToString());
         }
+
+        /// <summary>
+        /// A load that is refused leaves the data status bits alone (6.5.3.1: the instruction "will be terminated (act as a NOOP
+        /// instruction)"): neither the status of the operand nor that of the register that stayed.
+        /// </summary>
+        /// <param name="second">
+        /// The second byte of the instruction: BB for OTE1:=, BC for OTE2:=.
+        /// </param>
+        /// <param name="top">
+        /// The most significant byte of the operand at B.0; the other three are zero. 80 would give S, 00 would give Z.
+        /// </param>
+        /// <param name="before">
+        /// What the register holds before, so that the load would change a bit. 0 would give Z.
+        /// </param>
+        [TestCase(0xBB, 0x80, 0u)]
+        [TestCase(0xBB, 0x00, 4u)]
+        [TestCase(0xBC, 0x80, 0u)]
+        [TestCase(0xBC, 0x00, 4u)]
+        public void OteLoad_Refused_LeavesTheStatusAlone(int second, int top, uint before)
+        {
+            ND500RegisterState init = new ND500RegisterState { B = 0x2000 };
+            ND500RegisterState final = new ND500RegisterState { ST = IovBit };
+            if (second == 0xBB)
+            {
+                init.OTE1 = before;
+                final.OTE1 = before;
+            }
+            else
+            {
+                init.OTE2 = before;
+                final.OTE2 = before;
+            }
+
+            ND500Test test = new ND500Test
+            {
+                Name = "ote load refused",
+                Bytes = new[] { 0xFD, second, 0x40 },
+                Initial = new ND500State { Regs = init, Ram = new[] { new[] { 0x2000, top }, new[] { 0x2001, 0 }, new[] { 0x2002, 0 }, new[] { 0x2003, 0 } } },
+                Final = new ND500State { Regs = final },
+            };
+            init.PC = 0x1000;
+            TestResult r = ND500OpcodeTester.ExecuteTest(test, 0);
+            Assert.That(r.Passed, Is.True, r.ToString());
+        }
     }
 }

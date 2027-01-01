@@ -20,61 +20,9 @@ namespace RetroCore.Chips.MOS.Tests
     public class Sid6581TimesTests
     {
         private const uint Base = 0xD400;
-        private const byte Test = (byte)VoiceControlBits.TEST;
-        private const byte Noise = (byte)VoiceControlBits.NOI;
-        private const byte Pulse = (byte)VoiceControlBits.PUL;
-
-        private static uint Reg(SidRegister register) => Base + (uint)register;
-
-        private static byte Shown(MOS6581 sid) => sid.PeekByte(Reg(SidRegister.OSC3));
-
-        private static void Control(MOS6581 sid, int value) => sid.WriteByte(Reg(SidRegister.VCREG3), (byte)value);
-
-        private static void Run(MOS6581 sid, int clocks)
-        {
-            for (int i = 0; i < clocks; i++)
-            {
-                sid.Tick();
-            }
-        }
-
-        // Noise joined with a pulse that stays low writes zeros into the register until it holds no ones.
-        private static MOS6581 WithEmptyNoiseRegister()
-        {
-            MOS6581 sid = new MOS6581(Base);
-            sid.WriteByte(Reg(SidRegister.FREQ3HI), 0xFF);
-            sid.WriteByte(Reg(SidRegister.PW3LO), 0xFF);
-            sid.WriteByte(Reg(SidRegister.PW3HI), 0x0F);
-            Control(sid, Noise | Pulse);
-            Run(sid, 4000);
-            sid.WriteByte(Reg(SidRegister.FREQ3HI), 0);
-            Control(sid, Noise);
-            Run(sid, 10);
-            Assert.That(Shown(sid), Is.Zero, "the noise register is empty");
-            return sid;
-        }
-
-        // Runs the chip and checks on every clock that $D41B shows the values, each from its clock on.
-        private static void ExpectShown(MOS6581 sid, int clocks, int[] at, int[] values, int before)
-        {
-            int next = 0;
-            int expected = before;
-            List<string> wrong = new List<string>();
-            for (int clock = 1; clock <= clocks; clock++)
-            {
-                sid.Tick();
-                if (next < at.Length && at[next] == clock)
-                {
-                    expected = values[next++];
-                }
-                if (Shown(sid) != expected && wrong.Count < 5)
-                {
-                    wrong.Add($"clock {clock}: ${Shown(sid):X2}, not ${expected:X2}");
-                }
-            }
-            Assert.That(wrong, Is.Empty);
-            Assert.That(next, Is.EqualTo(at.Length), "all steps are inside the run");
-        }
+        private const byte Test = (byte)SidVoiceControlBits.TEST;
+        private const byte Noise = (byte)SidVoiceControlBits.NOI;
+        private const byte Pulse = (byte)SidVoiceControlBits.PUL;
 
         /// <summary>
         /// The register is full 210 ms after the test bit (L. Nini, 2020, 6581R3), in the order of the wf12nsr
@@ -184,7 +132,7 @@ namespace RetroCore.Chips.MOS.Tests
         public void DataBus_KeepsTheLastByte_For1D00Clocks()
         {
             MOS6581 sid = new MOS6581(Base);
-            sid.WriteByte(Reg(SidRegister.PW3LO), 0xA5);
+            sid.WriteByte(AddressOf(SidRegister.PW3LO), 0xA5);
             Run(sid, 0x1D00 - 1);
             Assert.That(sid.ReadByte(Base), Is.EqualTo(0xA5));
             Run(sid, 1);
@@ -202,16 +150,68 @@ namespace RetroCore.Chips.MOS.Tests
             float volume = LevelAfter(step, SidRegister.SIGVOL, 0x0F);
 
             MOS6581 voice = new MOS6581(Base);
-            voice.WriteByte(Reg(SidRegister.SIGVOL), 0x0F);
-            voice.WriteByte(Reg(SidRegister.PW1HI), 0x0F);
-            voice.WriteByte(Reg(SidRegister.PW1LO), 0xFF);
-            voice.WriteByte(Reg(SidRegister.SUREL1), 0xF0);
-            voice.WriteByte(Reg(SidRegister.VCREG1), (byte)(VoiceControlBits.PUL | VoiceControlBits.GATE));
+            voice.WriteByte(AddressOf(SidRegister.SIGVOL), 0x0F);
+            voice.WriteByte(AddressOf(SidRegister.PW1HI), 0x0F);
+            voice.WriteByte(AddressOf(SidRegister.PW1LO), 0xFF);
+            voice.WriteByte(AddressOf(SidRegister.SUREL1), 0xF0);
+            voice.WriteByte(AddressOf(SidRegister.VCREG1), (byte)(SidVoiceControlBits.PUL | SidVoiceControlBits.GATE));
             Run(voice, 300_000);
             float pulse = LevelAfter(voice, SidRegister.VCREG1,
-                (byte)(VoiceControlBits.PUL | VoiceControlBits.GATE | VoiceControlBits.TEST));
+                (byte)(SidVoiceControlBits.PUL | SidVoiceControlBits.GATE | SidVoiceControlBits.TEST));
 
             Assert.That(volume / pulse, Is.EqualTo(1f).Within(0.01f));
+        }
+
+        private static uint AddressOf(SidRegister register) => Base + (uint)register;
+
+        private static byte Shown(MOS6581 sid) => sid.PeekByte(AddressOf(SidRegister.OSC3));
+
+        private static void Control(MOS6581 sid, int value) => sid.WriteByte(AddressOf(SidRegister.VCREG3), (byte)value);
+
+        private static void Run(MOS6581 sid, int clocks)
+        {
+            for (int i = 0; i < clocks; i++)
+            {
+                sid.Tick();
+            }
+        }
+
+        // Noise joined with a pulse that stays low writes zeros into the register until it holds no ones.
+        private static MOS6581 WithEmptyNoiseRegister()
+        {
+            MOS6581 sid = new MOS6581(Base);
+            sid.WriteByte(AddressOf(SidRegister.FREQ3HI), 0xFF);
+            sid.WriteByte(AddressOf(SidRegister.PW3LO), 0xFF);
+            sid.WriteByte(AddressOf(SidRegister.PW3HI), 0x0F);
+            Control(sid, Noise | Pulse);
+            Run(sid, 4000);
+            sid.WriteByte(AddressOf(SidRegister.FREQ3HI), 0);
+            Control(sid, Noise);
+            Run(sid, 10);
+            Assert.That(Shown(sid), Is.Zero, "the noise register is empty");
+            return sid;
+        }
+
+        // Runs the chip and checks on every clock that $D41B shows the values, each from its clock on.
+        private static void ExpectShown(MOS6581 sid, int clocks, int[] at, int[] values, int before)
+        {
+            int next = 0;
+            int expected = before;
+            List<string> wrong = new List<string>();
+            for (int clock = 1; clock <= clocks; clock++)
+            {
+                sid.Tick();
+                if (next < at.Length && at[next] == clock)
+                {
+                    expected = values[next++];
+                }
+                if (Shown(sid) != expected && wrong.Count < 5)
+                {
+                    wrong.Add($"clock {clock}: ${Shown(sid):X2}, not ${expected:X2}");
+                }
+            }
+            Assert.That(wrong, Is.Empty);
+            Assert.That(next, Is.EqualTo(at.Length), "all steps are inside the run");
         }
 
         // The output 60 samples (1.4 ms) after a write, when the ringing of the step is over.
@@ -219,7 +219,7 @@ namespace RetroCore.Chips.MOS.Tests
         {
             LateSample mixer = new LateSample();
             sid.RegisterWithSoundMixer(mixer);
-            sid.WriteByte(Reg(register), value);
+            sid.WriteByte(AddressOf(register), value);
             Run(sid, 2_000);
             return mixer.Level;
         }

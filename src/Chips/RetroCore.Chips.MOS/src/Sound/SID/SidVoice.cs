@@ -22,8 +22,30 @@ namespace RetroCore.Chips.MOS.Sound.SID
     /// all of them have it high, and because the lines are weak, low ones pull their neighbours down.
     /// How far is an analogue matter that differs from chip to chip; the rules here are our own.
     /// </remarks>
-    internal sealed class SidChannel
+    internal sealed class SidVoice
     {
+        /// <summary>
+        /// The envelope of this voice.
+        /// </summary>
+        public readonly SidEnvelope Envelope = new SidEnvelope();
+
+        private int _noiseStep;                // the next step of s_noiseFill
+        private int _fadeStep;                 // the next step of s_fadingLines
+
+        private SidVoice _source = null!;    // the voice that synchronizes and ring-modulates this one
+        private uint _phase = PowerOnPhase;
+        private uint _frequency;
+        private bool _topRose;                 // the top bit of the phase went from 0 to 1 in this clock
+        private int _control;
+        private int _pulseWidth;
+        private bool _pulse;                   // the pulse compare of the last clock
+        private int _output;                   // the twelve lines
+        private uint _noise;
+        private int _noiseLines;               // the noise register on the twelve lines
+        private int _clocksToShift;
+        private int _clocksToFill;
+        private int _clocksToFade;
+
         // The control register.
         private const int GateBit = 0x01;
         private const int SyncBit = 0x02;
@@ -55,8 +77,8 @@ namespace RetroCore.Chips.MOS.Sound.SID
 
         // How long the noise register and the output lines keep what nothing drives.
         private static readonly SidChipTimes s_times = SidChipTimes.InUse;
-        private static readonly int NoiseFillStart = s_times.NoiseStep(0);
-        private static readonly int FadeStart = s_times.FadeStep(0);
+        private static readonly int s_noiseFillStart = s_times.NoiseStep(0);
+        private static readonly int s_fadeStart = s_times.FadeStep(0);
 
         // The bits of the noise register that turn to one together while the test bit is on, step by step.
         // Seen on a real chip (wf12nsr of the C64 test collection, register $1B with noise and pulse): the
@@ -83,9 +105,6 @@ namespace RetroCore.Chips.MOS.Sound.SID
             0x400, 0x800, 0x200, 0x100, 0x040, 0x080, 0x020, 0x01F
         };
 
-        private int _noiseStep;                // the next step of s_noiseFill
-        private int _fadeStep;                 // the next step of s_fadingLines
-
         // The middle of the 12-bit output is silence. Half the swing at full level is 0.5.
         private const int OutputMiddle = 0x800;
         private const float AmplitudeScale = 1f / (0x800 * 512);
@@ -94,39 +113,28 @@ namespace RetroCore.Chips.MOS.Sound.SID
         private static readonly ushort[] s_triangleWithSawtooth = MakeTriangleWithSawtooth();
         private static readonly ushort[] s_withPulse = MakeWithPulse();
 
-        /// <summary>The envelope of this voice.</summary>
-        public readonly SidEnvelope Envelope = new SidEnvelope();
-
-        private SidChannel _source = null!;    // the voice that synchronizes and ring-modulates this one
-        private uint _phase = PowerOnPhase;
-        private uint _frequency;
-        private bool _topRose;                 // the top bit of the phase went from 0 to 1 in this clock
-        private int _control;
-        private int _pulseWidth;
-        private bool _pulse;                   // the pulse compare of the last clock
-        private int _output;                   // the twelve lines
-        private uint _noise;
-        private int _noiseLines;               // the noise register on the twelve lines
-        private int _clocksToShift;
-        private int _clocksToFill;
-        private int _clocksToFade;
-
         /// <summary>
         /// Creates a voice as it is after power-on.
         /// </summary>
-        public SidChannel() => Reset();
+        public SidVoice() => Reset();
 
-        /// <summary>The upper eight of the twelve output lines, as register $D41B shows them.</summary>
+        /// <summary>
+        /// The upper eight of the twelve output lines, as register $D41B shows them.
+        /// </summary>
         public byte Shown => (byte)(_output >> 4);
 
-        /// <summary>The voice's output: the waveform times the level, about -0.5 to 0.5.</summary>
+        /// <summary>
+        /// The voice's output: the waveform times the level, about -0.5 to 0.5.
+        /// </summary>
         public float Amplitude => (_output - OutputMiddle) * Envelope.Level * AmplitudeScale;
 
         /// <summary>
         /// Says which voice this one takes its synchronization and ring modulation from.
         /// </summary>
-        /// <param name="source">That voice.</param>
-        public void SetSource(SidChannel source) => _source = source;
+        /// <param name="source">
+        /// That voice.
+        /// </param>
+        public void SetSource(SidVoice source) => _source = source;
 
         /// <summary>
         /// Clears the registers. The phase stays what it was.
@@ -149,8 +157,12 @@ namespace RetroCore.Chips.MOS.Sound.SID
         /// <summary>
         /// Writes one of the voice's seven registers.
         /// </summary>
-        /// <param name="register">Its number, from 0.</param>
-        /// <param name="value">The byte written.</param>
+        /// <param name="register">
+        /// Its number, from 0.
+        /// </param>
+        /// <param name="value">
+        /// The byte written.
+        /// </param>
         public void Write(int register, byte value)
         {
             switch (register)
@@ -258,6 +270,28 @@ namespace RetroCore.Chips.MOS.Sound.SID
             _pulse = (int)(_phase >> 12) >= _pulseWidth || (_control & TestBit) != 0;
         }
 
+        // Our own rule for the 6581: a line stays high only when the four below it are high as well.
+        private static ushort[] MakeTriangleWithSawtooth()
+        {
+            ushort[] table = new ushort[AllLines + 1];
+            for (int lines = 0; lines < table.Length; lines++)
+            {
+                table[lines] = (ushort)(lines & (lines << 1) & (lines << 2) & (lines << 3) & (lines << 4));
+            }
+            return table;
+        }
+
+        // Our own rule for the 6581: with pulse, a low line pulls down the two above it.
+        private static ushort[] MakeWithPulse()
+        {
+            ushort[] table = new ushort[AllLines + 1];
+            for (int lines = 0; lines < table.Length; lines++)
+            {
+                table[lines] = (ushort)(lines & (lines << 1) & (lines << 2));
+            }
+            return table;
+        }
+
         private void WriteControl(byte value)
         {
             int before = _control;
@@ -270,7 +304,7 @@ namespace RetroCore.Chips.MOS.Sound.SID
                 _topRose = false;
                 _pulse = true;
                 _clocksToShift = 0;
-                _clocksToFill = NoiseFillStart;
+                _clocksToFill = s_noiseFillStart;
                 _noiseStep = 0;
             }
             else if ((before & ~value & TestBit) != 0)
@@ -281,7 +315,7 @@ namespace RetroCore.Chips.MOS.Sound.SID
 
             if (value >> 4 == 0 && before >> 4 != 0)
             {
-                _clocksToFade = FadeStart;
+                _clocksToFade = s_fadeStart;
                 _fadeStep = 0;
             }
         }
@@ -454,28 +488,6 @@ namespace RetroCore.Chips.MOS.Sound.SID
             {
                 _clocksToFade = s_times.FadeStep(_fadeStep);
             }
-        }
-
-        // Our own rule for the 6581: a line stays high only when the four below it are high as well.
-        private static ushort[] MakeTriangleWithSawtooth()
-        {
-            ushort[] table = new ushort[AllLines + 1];
-            for (int lines = 0; lines < table.Length; lines++)
-            {
-                table[lines] = (ushort)(lines & (lines << 1) & (lines << 2) & (lines << 3) & (lines << 4));
-            }
-            return table;
-        }
-
-        // Our own rule for the 6581: with pulse, a low line pulls down the two above it.
-        private static ushort[] MakeWithPulse()
-        {
-            ushort[] table = new ushort[AllLines + 1];
-            for (int lines = 0; lines < table.Length; lines++)
-            {
-                table[lines] = (ushort)(lines & (lines << 1) & (lines << 2));
-            }
-            return table;
         }
     }
 }

@@ -78,11 +78,32 @@ namespace RetroCore.CPU.ND500
             // An exponent field of 0 is exactly zero (7.2.5 / 7.2.6).
             if (((yBits >> mantissaBits) & 0x1FF) == 0)
             {
+                // The quotient is stored as 6.5.1 has it for every division with zero: "A division with zero will leave the largest
+                // possible value in the destination with the sign of the dividend, unless the dividend is also zero. Zero divided by
+                // zero gives a result of zero." The manual does not say what the register gets. The microprogram of the ND-500
+                // puts zero in it and saves the status of that zero, so Z is set and S is not (F: 002071B and 002072B, D: 002110B
+                // to 002112B), and then adds DZ (005221B). Where the two differ the manual is followed: the microprogram also
+                // stores the largest value for zero divided by zero (its test for a zero divisor comes first, 002074B).
+                bool xIsZero = ((xBits >> mantissaBits) & 0x1FF) == 0;
+                bool xIsNegative = ((xBits >> (isDouble ? 63 : 31)) & 1) != 0;
+                ulong quotientAtZero = xIsZero ? 0 : ND500ExactFloat.Largest(xIsNegative, isDouble);
+                if (isDouble)
+                {
+                    WriteOperandValue(fi.Operands[2], quotientAtZero, DataType.D, 8);
+                    WriteDoubleRegister(fi.TargetRegister, 0);
+                }
+                else
+                {
+                    WriteOperandValue(fi.Operands[2], quotientAtZero, DataType.F, 4);
+                    WriteFloatRegister(fi.TargetRegister, 0);
+                }
                 regs.ST.DZ = true;
-                // No remainder, so no sign; C and O are reset as at the normal end. Z stays, as in the microprogram.
+                regs.ST.Z = true;
                 regs.ST.S = false;
                 regs.ST.C = false;
                 regs.ST.O = false;
+                regs.ST.FO = false;
+                regs.ST.FU = false;
                 cpu.TrapDivideByZero(regs.PC, $"REM divide by zero: {DivZeroContext(fi)}");
                 return;
             }
@@ -99,13 +120,9 @@ namespace RetroCore.CPU.ND500
             ulong productBits = ND500ExactFloat.Op('*', qBits, yBits, isDouble, out uint mulExc);
             ulong remBitsExact = ND500ExactFloat.Op('-', xBits, productBits, isDouble, out uint subExc);
 
-            // Overflow check on the quotient (the value being stored to <q>)
-            if ((divExc & ND500ExactFloat.ExcFo) != 0)
-            {
-                regs.ST.FO = true;
-                cpu.TrapFloatingOverflow(regs.PC, "REM overflow");
-                return;
-            }
+            // A quotient that is too large is stored as the largest value with its sign (6.5.1, FO: "The largest possible floating
+            // point value will be stored in the destination"), and the steps go on with that value, as the Note of 10.33 has it for
+            // a large quotient. The status bits FO and FU of the list in 10.33 are set below, after the values are stored.
 
             // Store: integer part of quotient (float format) -> <q> operand,
             // remainder -> float register n (An for F, An:En pair for D)
@@ -121,22 +138,11 @@ namespace RetroCore.CPU.ND500
                 WriteFloatRegister(fi.TargetRegister, (uint)remBits);
             }
 
-            // Data status bits from the ND-format remainder: Z (zero), S (sign).
-            // C and O are not in the list of 10.33, so they are reset (6.5.1).
+            // Data status bits from the ND-format remainder: Z (zero), S (sign), and FO or FU of any of the three steps with its trap
+            // (10.33: "floating underflow -> FU", "floating overflow -> FO"). C and O are not in the list, so they are reset (6.5.1).
             regs.ST.C = false;
             regs.ST.O = false;
-            if (isDouble)
-            {
-                ND500Double r = remBits;
-                regs.ST.Z = r.IsZero;
-                regs.ST.S = r.IsNegative;
-            }
-            else
-            {
-                ND500Float r = (uint)remBits;
-                regs.ST.Z = r.IsZero;
-                regs.ST.S = r.IsNegative;
-            }
+            FloatArithmeticStatus(remBits, divExc | mulExc | subExc, isDouble, "REM");
 
             // DEBUG: Logger.Log($"ND-500: REM at PC={regs.PC:X8} (x={xBits:X}, y={yBits:X} -> q, rem={remBits:X} in R{fi.TargetRegister})", Logger.LogLevel.Machine);
         }
