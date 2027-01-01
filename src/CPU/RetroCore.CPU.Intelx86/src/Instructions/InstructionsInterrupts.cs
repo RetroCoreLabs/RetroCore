@@ -774,11 +774,33 @@ namespace RetroCore.CPU.Intelx86.Instructions
                 return;
             }
 
+            // A software interrupt through a task gate: the gate must not be more privileged than the program.
+            // "IF software interrupt (* i.e. caused by INT n, INT 3, or INTO *) THEN IF gate descriptor DPL <
+            // CPL THEN #GP(vector number * 8+2+EXT)" stands before the split into interrupt, trap and task
+            // gates (Intel 386 DX Programmer's Reference Manual, 1990, INT, page 17-74). The 80286 manual of
+            // 1987 (210498-005): "The DPL controls access to interrupts with the INT n and INT 3 instructions"
+            // (section 9.4, page 9-4) and "Like a trap or an interrupt gate, privilege and presence rules are
+            // applied to accessing a task gate during an interrupt" (section 9.5, page 9-7). An interrupt from
+            // outside and an exception are not checked: "Exceptions, interrupts, and IRET instructions are
+            // permitted to switch tasks regardless of the DPL of the destination task gate" (section 7.5,
+            // page 7-9). Until this check was written INT n at level 3 went through a level 0 task gate. The
+            // interrupt and trap gates have the same check further down.
+            if (isSoftwareInt && gateType == 0x5 && ((access >> 5) & 0x3) < CurrentCpl(ref cpu))
+            {
+                RetroCore.Common.Logger.Log(
+                    $"[8086] Software INT {vector:X2}: task gate DPL {(access >> 5) & 0x3} < CPL {CurrentCpl(ref cpu)} — #GP",
+                    RetroCore.Common.Logger.LogLevel.CPU);
+                RewindForGateFault(ref cpu, isSoftwareInt);
+                RaiseFault(ref cpu, VectorGeneralProtection,
+                    errorCode: (ushort)((vector << 3) | 0x2), hasErrorCode: true);
+                return;
+            }
+
             // Present check — #NP with the gate error code (SDM Vol 3A
             // §6.12.1; 80386 PRM, INT: "Gate must be present, else
-            // #NP(vector number * 8+2+EXT)"). The software-INT DPL check
-            // below runs first per the SDM pseudo-code, except for a task
-            // gate, whose DPL check lives in the task-switch path.
+            // #NP(vector number * 8+2+EXT)"). For a software interrupt the DPL
+            // check runs first, as in the pseudo-code: above for a task gate,
+            // below for an interrupt or trap gate.
             if ((access & 0x80) == 0 && (gateType == 0x5 || !isSoftwareInt))
             {
                 RetroCore.Common.Logger.Log(

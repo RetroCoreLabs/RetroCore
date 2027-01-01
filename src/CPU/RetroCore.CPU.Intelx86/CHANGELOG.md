@@ -4,6 +4,16 @@ All notable changes to this package will be documented in this file.
 
 ## [Unreleased]
 
+### Fixed — a task switch by far JMP, far CALL or INT n checks the privilege level
+
+A far `JMP` or `CALL` to a TSS or through a task gate switched tasks whatever the privilege level of the program, and so
+did `INT n`, `INT 3` and `INTO` through a task gate in the IDT. The DPL of the TSS or of the task gate must now be at
+least the current privilege level and, for `JMP` and `CALL`, at least the RPL of the selector; otherwise the program
+gets #GP with the selector (for an interrupt: vector number * 8 + 2) and the address of the refused instruction
+(Intel 386 DX Programmer's Reference Manual, 1990, sections 7.4 and 7.5, pages 17-74 and 17-89; 80286 manual of 1987,
+pages B-25 and B-57). An interrupt from outside and an exception still go through any task gate. Tests:
+`tests/Instructions/TaskSwitchPrivilegeTests.cs`.
+
 ### Changed — clock counts of the 8086, 80186 and 80286 from Intel's manuals (2027-01-01)
 
 Every count is read from the printed page and names its manual, order number, year and page. On the 8086, 8088 and 80186 a

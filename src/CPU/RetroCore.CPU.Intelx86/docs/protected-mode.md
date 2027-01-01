@@ -257,11 +257,12 @@ interrupt from outside the program (NMI or an interrupt request).
 1. Gate beyond the IDTR limit: #GP(gate error code).
 2. Another gate type: #GP(gate error code).
 3. `INT n` in virtual-8086 mode with IOPL below 3: #GP(0).
-4. A task gate: not present is #NP(gate error code); otherwise it makes a
-   task switch (section 8) and the steps below do not apply.
-5. For `INT n`, `INT 3` and `INTO`: gate DPL below the current privilege
-   level: #GP(gate error code).
-6. Gate not present: #NP(gate error code).
+4. For `INT n`, `INT 3` and `INTO`: gate DPL below the current privilege
+   level: #GP(gate error code). An interrupt from outside and an exception
+   are not checked against the gate DPL.
+5. Gate not present: #NP(gate error code).
+6. A task gate makes a task switch (section 8) and the steps below do not
+   apply.
 7. The code selector in the gate: null is #GP(0); not a code segment or
    outside its table is #GP(selector); not present is #NP(selector);
    non-conforming code with DPL above the current privilege level is
@@ -378,6 +379,15 @@ Both TSS formats are handled: the 32-bit TSS (type `9`, busy `B`) and the
 stops is saved in the format of its own TSS, and the new state is loaded in
 the format of the new one.
 
+Who may switch, for a far `CALL` and a far `JMP`: the DPL of the descriptor
+the selector names (the TSS, or the task gate) must not be below the current
+privilege level and not below the RPL of the selector, else #GP(selector),
+with the address of the `CALL` or `JMP` saved. Behind a task gate the DPL of
+the TSS is not looked at. For a task gate in the IDT see section 5.2; `IRET`
+is not checked. Intel's 386 and 486 manuals print #TS on the `CALL` page and
+#GP on the `JMP` page and in the chapter on exceptions; #GP is used for both,
+as the 80286 manual has it.
+
 Checks on the new TSS:
 
 - Selector outside its table, or not a TSS descriptor: #GP(selector).
@@ -433,10 +443,12 @@ Every task switch sets CR0.TS.
   logged and dropped.
 - **LOADALL** (`0F 05` on the 80286, `0F 07` on the 80386 and later) and
   **ICEBP** (`F1`) only write a line in the log.
-- **Privilege checks on a task switch.** The DPL of a TSS descriptor or of a
-  task gate is not compared with the current privilege level. The segment
-  registers of the new task are loaded with `SegmentLoader.Load`, which checks
-  only that a selector lies inside its table.
+- **Other checks on a task switch.** A task gate named by a far `CALL` or
+  `JMP` is not checked for present, and the TSS selector in a task gate is
+  not required to be in the GDT. A far `JMP` to a TSS that is already busy is
+  accepted. The segment registers of the new task are loaded with
+  `SegmentLoader.Load`, which checks only that a selector lies inside its
+  table.
 - **Stack limit on a return.** Far `RET` and `IRET` do not check that the
   words they pop lie inside the stack segment before they pop them.
 - **`IRET` with NT set and no TSS loaded** writes a line in the log and does
