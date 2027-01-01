@@ -771,8 +771,8 @@ namespace RetroCore.CPU.Intelx86.Instructions
             }
             uint src = Operand.ReadReg32(in cpu, m.Rm);
             // Store the value. A CR0 write tells the owning Cpu8086, which
-            // picks the segmenter for the new PE bit; a CR3 or CR4 write
-            // flushes the TLB.
+            // picks the segmenter for the new PE bit, and flushes the TLB when
+            // PG or PE changed; a CR3 or CR4 write flushes the TLB.
             switch (m.Reg)
             {
                 case 0:
@@ -784,11 +784,9 @@ namespace RetroCore.CPU.Intelx86.Instructions
                     {
                         src |= 0x10u;
                     }
-                    cpu.CR0 = src;
-                    // The PE bit (bit 0) determines whether the
-                    // real-mode or protected-mode segmenter is active.
-                    // Notify the owning Cpu8086 so it can swap Translator.
-                    cpu.OwningCpu?.OnCr0Changed();
+                    // StoreCr0 tells the owning Cpu8086, which swaps the segmenter for the new PE bit,
+                    // and empties the TLB when PG or PE changed.
+                    StoreCr0(ref cpu, src);
                     break;
                 case 2: cpu.CR2 = src; break;
                 case 3:

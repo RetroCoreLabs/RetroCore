@@ -4,6 +4,16 @@ All notable changes to this package will be documented in this file.
 
 ## [Unreleased]
 
+### Fixed — a reset and a CR0 write that changes PG or PE empty the TLB
+
+A translation remembered before `Cpu8086.Reset()` was used after it, and a program that switched paging off, changed
+its page tables and switched paging on again without loading CR3 went on with the old translations. A reset now
+empties the TLB, and so does `MOV CR0` or `LMSW` when it changes PG or PE (Intel Architecture Software Developer's
+Manual, Volume 3, 1997, order number 243192-001, Table 8-1 page 8-4 and section 9.9 page 9-16, for the Intel486 and
+later). The 80386 manuals name only the load of CR3; the 80386 does the same here. A `Cpu8086` that was never reset
+held "linear page 0 is at physical address 0" as a remembered translation; it now starts empty. Tests:
+`tests/Instructions/TlbEmptiedByResetAndCr0Tests.cs`.
+
 ### Fixed — a task switch by far JMP, far CALL or INT n checks the privilege level
 
 A far `JMP` or `CALL` to a TSS or through a task gate switched tasks whatever the privilege level of the program, and so

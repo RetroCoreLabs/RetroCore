@@ -206,7 +206,15 @@ code:
 | `MOV CR3`                      | Every cached translation                  |
 | `MOV CR4`                      | Every cached translation                  |
 | Task switch that changes CR3   | Every cached translation                  |
+| `MOV CR0` or `LMSW` that changes PG or PE | Every cached translation       |
+| Processor reset                | Every cached translation                  |
 | `INVLPG`                       | The translation of that one page          |
+
+The reset and the CR0 write are in Intel's manual of 1997 for the Intel486 and
+later processors (Intel Architecture Software Developer's Manual, Volume 3,
+order number 243192-001, Table 8-1 and section 9.9). The 80386 manuals name
+only the load of CR3; the 80386 of this package does as the 80486. A new
+`Cpu8086` starts with nothing cached.
 
 ---
 
@@ -434,9 +442,6 @@ Every task switch sets CR0.TS.
   uses PSE (bit 4) and PGE (bit 7), and no other CR4 bit has an effect.
 - **Global pages on a CR3 load.** A `MOV CR3` drops every cached translation,
   global ones included.
-- **Dropping cached translations on other events.** A write to CR0 and a
-  processor reset leave the cached translations in place. The next `MOV CR3`
-  drops them.
 - **Hardware breakpoints.** DR0-DR7 are stored and read back. They cause no
   debug exception. The single-step trap (TF) works and sets bit 14 of DR6.
 - **Test registers.** `MOV` from a test register reads 0; `MOV` to one is

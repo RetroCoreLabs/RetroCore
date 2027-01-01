@@ -782,6 +782,19 @@ namespace RetroCore.CPU.Intelx86
         }
 
         /// <summary>
+        /// Empties the TLB after a write to CR0 that changed PG or PE. Called by <c>Instructions.StoreCr0</c>.
+        /// </summary>
+        /// <remarks>
+        /// "The following operations invalidate all TLB entries, irrespective of the setting of the G flag: ...
+        /// Writing to control register CR0 to modify the PG or PE flag" (Intel Architecture Software Developer's
+        /// Manual, Volume 3, 1997, order number 243192-001, section 9.9, page 9-16), so the global entries go too.
+        /// </remarks>
+        internal void OnPagingOrProtectionSwitched()
+        {
+            _protectedSegmenter.Flush(FlushScope.All, context: 0, virtualAddr: 0);
+        }
+
+        /// <summary>
         /// Called by the INVLPG handler (<c>0x0F 0x01 /7</c>)
         /// to invalidate the TLB entry for a single linear address.
         /// </summary>
@@ -900,6 +913,12 @@ namespace RetroCore.CPU.Intelx86
             _regs.State.FloatUnit = _mathUnit;
             _mathUnit?.Reset();
             _regs.State.Translator ??= _segmenter;
+            // A reset leaves nothing in the TLB: "Data and Code Cache, TLBs: Invalid" after power-up and reset,
+            // in the column of the Intel486 processor too (Intel Architecture Software Developer's Manual,
+            // Volume 3, 1997, order number 243192-001, Table 8-1, page 8-4). The 80386 manuals do not say what
+            // a reset does to the TLB; the 80386 is treated the same (a choice, not read in a manual). Until
+            // this line was written a translation remembered before the reset was used after it.
+            _protectedSegmenter.Reset();
             // Re-wire the per-instance dispatch table reference after a
             // ResetRegs() that may have zeroed the struct's reference fields.
             _regs.State.DispatchTable = _table;
