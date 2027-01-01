@@ -84,6 +84,38 @@ namespace RetroCore.Machines.AtariST.Tests
         }
 
         /// <summary>
+        /// The timer's request waits while the more urgent keyboard is in service. It is made when the keyboard's handler
+        /// clears its in-service bit, so the timer's handler runs right after it and no tick is lost.
+        /// </summary>
+        /// <remarks>
+        /// MC68901 data sheet, January 1984, section 3.4.3, page 3-6.
+        /// </remarks>
+        /// <param name="mega">
+        /// The Mega ST instead of the 1040 ST.
+        /// </param>
+        [TestCase(false)]
+        [TestCase(true)]
+        public void TimerThatWaitsForTheKeyboardsHandler_IsTakenRightAfterIt(bool mega)
+        {
+            AtariSTMachine machine = Build(mega);
+            Run(machine, 0.2);
+            machine.Cpu68000.State.InterruptMask = 7;
+            WaitForRequest(machine, TimerCChannel);
+            machine.KeyDown(HostKey.A);
+            WaitForRequest(machine, KeyboardChannel);
+            List<int> vectors = new List<int>();
+            machine.Cpu68000.OnInterruptAcknowledged += (level, vector) =>
+            {
+                if (level == 6) vectors.Add(vector);
+            };
+
+            machine.Cpu68000.State.InterruptMask = 0;
+            Run(machine, 0.0002);   // a handler takes about 10 microseconds, the timer runs out every 5 milliseconds
+
+            Assert.That(vectors, Is.EqualTo(new[] { VectorOfKeyboard, VectorOfTimerC }));
+        }
+
+        /// <summary>
         /// The beam's two interrupts have no chip that names a vector: they use the autovectors of levels 2 and 4.
         /// </summary>
         /// <param name="mega">

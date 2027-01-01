@@ -206,8 +206,6 @@ namespace RetroCore.Chips.Motorola.MFP.MC68901
                 case 0x08:  // Event count mode (Timer A/B only)
                     SetEnable(false);
                     currentDivisor = 0;
-                    // Arm counter from TDDR when entering event mode (TOS often writes TBDR after TCCR).
-                    tmc = tdr;
                     break;
 
                 case 0x09:  // Pulse width /4
@@ -231,15 +229,14 @@ namespace RetroCore.Chips.Motorola.MFP.MC68901
         internal void SetDataRegister(byte data)
         {
             tdr = data;
-            // Stopped: TDDR write loads the counter immediately.
-            if (tcr == 0)
+            // "If the timer is stopped, data is loaded simultaneously into both the timer data register and the main
+            // counter." Otherwise the counter takes the value when it counts through 01 (MC68901 data sheet, January 1984,
+            // section 5.2.1, page 5-5), in the event count mode too. In a pulse width mode the timer is stopped while
+            // its input is not active (section 5.1.2, page 5-2), and a program sets the counter for the next pulse then
+            // (page 5-3).
+            bool pulseWidth = tcr > TCR_STATE.TCR_TIMER_EVENT;
+            if (tcr == 0 || (pulseWidth && !isEnabled))
             {
-                tmc = tdr;
-            }
-            else if (tcr == TCR_STATE.TCR_TIMER_EVENT)
-            {
-                // Event count mode: TOS 2.x enables TB event mode then writes TBDR to set the line count.
-                // Without this, tmc stays 0 and timer_count() underflows the byte — boot stalls at Timer B wait.
                 tmc = tdr;
             }
         }
