@@ -32,6 +32,7 @@ namespace RetroCore.Desktop.Controls
         private const double ComputerWidth = 184;
         private const double BytesWidth = 196;
         private const double CardHeight = 64;
+        private const double LowCardHeight = 28;
         private const double LineStep = 14;
         private const double Gap = 8;
         private const double NarrowestCard = 148;
@@ -47,6 +48,7 @@ namespace RetroCore.Desktop.Controls
         private int _device = -1;
         private bool _isActive;
         private int _perRow = 1;
+        private bool _isLow;
 
         /// <summary>A device was clicked.</summary>
         /// <param name="member">Its number.</param>
@@ -76,8 +78,27 @@ namespace RetroCore.Desktop.Controls
             }
         }
 
+        /// <summary>
+        /// Gets or sets whether there is little height: devices that need more than one row are then one line high
+        /// each, and the rest of their words is in the tip.
+        /// </summary>
+        public bool IsLow
+        {
+            get => _isLow;
+            set
+            {
+                if (_isLow == value) return;
+                _isLow = value;
+                InvalidateMeasure();
+            }
+        }
+
         /// <summary>Gets the newest bytes that are drawn, in hex; empty for none.</summary>
         public string BytesText => _byteCount == 0 ? string.Empty : Convert.ToHexString(_bytes, 0, _byteCount);
+
+        private bool HasLowCards => _isLow && _cards.Count - 1 > _perRow;
+
+        private double DeviceHeight => HasLowCards ? LowCardHeight : CardHeight;
 
         private double CableHeight => _lines.Count > 0 ? (_lines.Count * LineStep) + 12 : 34;
 
@@ -160,9 +181,13 @@ namespace RetroCore.Desktop.Controls
             double width = double.IsInfinity(availableSize.Width) ? 1000 : availableSize.Width;
             Columns(width, out _, out double each);
             _ground.Measure(availableSize);
-            for (int i = 0; i < _cards.Count; i++) _cards[i].Measure(i == 0 ? new Size(ComputerWidth, double.PositiveInfinity) : new Size(each, CardHeight));
+            for (int i = 0; i < _cards.Count; i++)
+            {
+                _cards[i].IsLow = i > 0 && HasLowCards;
+                _cards[i].Measure(i == 0 ? new Size(ComputerWidth, double.PositiveInfinity) : new Size(each, DeviceHeight));
+            }
             int rows = Math.Max(1, (Math.Max(0, _cards.Count - 1) + _perRow - 1) / _perRow);
-            return new Size(width, CableHeight + (rows * (CardHeight + Gap)) - Gap + 10);
+            return new Size(width, CableHeight + (rows * (DeviceHeight + Gap)) - Gap + 10);
         }
 
         /// <inheritdoc/>
@@ -179,7 +204,7 @@ namespace RetroCore.Desktop.Controls
                     continue;
                 }
                 int at = i - 1;
-                _cards[i].Arrange(new Rect(from + ((at % _perRow) * (each + Gap)), CableHeight + 10 + ((at / _perRow) * (CardHeight + Gap)), each, CardHeight));
+                _cards[i].Arrange(new Rect(from + ((at % _perRow) * (each + Gap)), CableHeight + 10 + ((at / _perRow) * (DeviceHeight + Gap)), each, DeviceHeight));
             }
             return finalSize;
         }
@@ -326,6 +351,8 @@ namespace RetroCore.Desktop.Controls
             private readonly TextBlock _state;
             private readonly string _colour;
             private string _stateBrush = string.Empty;
+            private string _name = string.Empty;
+            private bool _isLow;
 
             public Card(BusMemberCard card, string icon, string colour)
             {
@@ -367,17 +394,28 @@ namespace RetroCore.Desktop.Controls
 
             public string Words { get; private set; } = string.Empty;
 
+            /// <summary>Gets or sets whether it is one line high.</summary>
+            public bool IsLow
+            {
+                get => _isLow;
+                set
+                {
+                    if (_isLow == value) return;
+                    _isLow = value;
+                    ShowRows();
+                }
+            }
+
             protected override Type StyleKeyOverride => typeof(Button);
 
             public void Show(BusMemberCard card, bool chosen)
             {
                 Words = card.ToString();
-                _title.Text = card.Title;
                 // What its mechanism does, e.g. the track the head is on, stands behind the name of its disk.
                 _detail.Text = card.Detail.Length > 0 && card.Mechanism.Length > 0 ? card.Detail + ", " + card.Mechanism : card.Detail + card.Mechanism;
-                _detail.IsVisible = _detail.Text.Length > 0;
                 _state.Text = card.Error.Length > 0 ? "Error: " + card.Error : card.State;
-                _state.IsVisible = (_state.Text ?? string.Empty).Length > 0;
+                _name = card.Title;
+                ShowRows();
                 string brush = card.Error.Length > 0 ? "ErrorPanelTextBrush" : card.IsBusy ? _colour : "SecondaryTextBrush";
                 if (brush != _stateBrush)
                 {
@@ -387,6 +425,14 @@ namespace RetroCore.Desktop.Controls
                 Classes.Set("chosen", chosen);
                 AutomationProperties.SetName(this, Words);
                 ToolTip.SetTip(this, Words + (Number < 0 ? string.Empty : chosen ? "\nClick to show the transfers of every device" : "\nClick to show only its transfers"));
+            }
+
+            private void ShowRows()
+            {
+                string detail = _detail.Text ?? string.Empty;
+                _title.Text = _isLow && detail.Length > 0 ? _name + ", " + detail : _name;
+                _detail.IsVisible = !_isLow && detail.Length > 0;
+                _state.IsVisible = !_isLow && (_state.Text ?? string.Empty).Length > 0;
             }
         }
     }

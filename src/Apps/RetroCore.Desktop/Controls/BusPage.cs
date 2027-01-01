@@ -128,7 +128,12 @@ namespace RetroCore.Desktop.Controls
                 root.Children.Add(parts[i]);
             }
             Content = root;
-            SizeChanged += (_, _) => { if (!_foldChosen && Bounds.Height > 0) Folded = Bounds.Height < TimeLineHeight; };
+            SizeChanged += (_, _) =>
+            {
+                if (Bounds.Height <= 0) return;
+                _drawing.IsLow = Bounds.Height < TimeLineHeight;
+                if (!_foldChosen) Folded = _drawing.IsLow;
+            };
         }
 
         /// <summary>Gets the lists and the details.</summary>

@@ -15,7 +15,11 @@ namespace RetroCore.Machines.Base
     {
         private static readonly string[] NoLines = System.Array.Empty<string>();
 
-        private BusMemberCard(int number, BusMemberKind kind, string title)
+        /// <summary>Makes a card.</summary>
+        /// <param name="number">Its number on the bus; -1 for the computer.</param>
+        /// <param name="kind">What sort of thing it is.</param>
+        /// <param name="title">Its name.</param>
+        public BusMemberCard(int number, BusMemberKind kind, string title)
         {
             Number = number;
             Kind = kind;

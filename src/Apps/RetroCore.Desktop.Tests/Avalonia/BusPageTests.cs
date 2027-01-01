@@ -481,6 +481,26 @@ namespace RetroCore.Desktop.Tests.Avalonia
             }
         }
 
+        /// <summary>Many devices in a low window are one line high each, so the story keeps its room.</summary>
+        [AvaloniaTest]
+        public void ManyDevicesInALowWindow_LeaveRoomForTheStory()
+        {
+            List<BusMemberCard> cards = new List<BusMemberCard> { new BusMemberCard(-1, BusMemberKind.Computer, "Computer") };
+            for (int i = 1; i <= 7; i++) cards.Add(new BusMemberCard(i, BusMemberKind.Card, "Slot " + i.ToString(CultureInfo.InvariantCulture)));
+            BusDrawing drawing = new BusDrawing(new BusMemberColours());
+            drawing.Show(BusKind.Isa, cards, new List<BusLineState>(), -1);
+            drawing.Measure(new Size(750, double.PositiveInfinity));
+            double high = drawing.DesiredSize.Height;
+            drawing.IsLow = true;
+            drawing.Measure(new Size(750, double.PositiveInfinity));
+            Assert.That(high, Is.EqualTo(252), "three rows of 64 with 8 between, below the cable");
+            Assert.That(drawing.DesiredSize.Height, Is.EqualTo(144), "three rows of 28");
+
+            drawing.Show(BusKind.Isa, cards.GetRange(0, 3), new List<BusLineState>(), -1);
+            drawing.Measure(new Size(750, double.PositiveInfinity));
+            Assert.That(drawing.DesiredSize.Height, Is.EqualTo(108), "one row keeps its height");
+        }
+
         private void Open(bool tracing)
         {
             _trace.SetTracing(tracing);
