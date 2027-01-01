@@ -410,7 +410,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
             ref readonly MapRow row = ref DispatchMap500.Lookup(Opcode);
             MapEntry = row.Entry;
             OrTyp = row.Typ;
-            IsEnterInstruction = (row.Flags & RowFlags.IsEnter) != 0;
+            IsEnterInstruction = row.IsEnter;
             return true;
         }
 

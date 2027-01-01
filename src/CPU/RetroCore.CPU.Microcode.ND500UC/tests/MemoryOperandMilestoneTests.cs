@@ -452,12 +452,10 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
         public void DispatchMap_Store_Rows()
         {
             Assert.That(DispatchMap500.Lookup(0x20).Entry, Is.EqualTo((ushort)EntryStore), "Wn =: -> 011B");
-            Assert.That(DispatchMap500.Lookup(0x20).StoreShape, Is.True);
             Assert.That(DispatchMap500.Lookup(0x1C).Entry, Is.EqualTo((ushort)EntryStore), "BYn =: -> 011B");
             Assert.That(DispatchMap500.Lookup(0xFC10).Entry, Is.EqualTo((ushort)EntryStore), "Hn =: -> 011B");
             Assert.That(DispatchMap500.Lookup(0x20).Grade, Is.EqualTo(MapGrade.SemanticVerified));
             Assert.That(DispatchMap500.Lookup(0x24).Entry, Is.EqualTo((ushort)EntryStore), "Fn =: -> 011B via ORT (mapped 2026-09-04)");
-            Assert.That(DispatchMap500.Lookup(0x24).StoreShape, Is.True, "Fn =: is a store");
             Assert.That(DispatchMap500.Lookup(0x28).Entry, Is.EqualTo((ushort)0x00A), "Dn =: -> 012B (mapped 2026-09-04)");
         }
     }

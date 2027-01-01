@@ -15,11 +15,13 @@
 // minutes per bit of information, which is why only 60 of 691 rows reached
 // OracleVerified while 69 sat at FamilyInferred indefinitely.
 //
-// But a row does NOT have to be taken on faith. A MapRow declares an
-// OperandShape, a Typ and a StoreShape. The entry microword INDEPENDENTLY
-// encodes the same three facts in its OR-logic bits (ORA/ORB/ORD), its TYP
-// field and its MEMWR bit. Two independent statements of one truth - so a
-// disagreement is a PROVABLE defect, offline, with no hardware involved.
+// But a row does NOT have to be taken on faith. A MapRow declares an entry
+// address and a Typ. The entry microword INDEPENDENTLY states a type in its TYP
+// field, so a disagreement in operand width is a PROVABLE defect, offline, with
+// no hardware involved. (The rows once declared an operand shape and a store
+// shape too, and this file checked them against the OR-logic bits and MEMWR;
+// the rows hold no operand description any more, the microword asks for each
+// operand itself.)
 //
 // WHAT THIS DOES *NOT* CATCH - CORRECTED 2026-08-22, MEASURED.
 // This file previously claimed it would have caught the `ote1=:` defect (a row
@@ -231,30 +233,6 @@ namespace RetroCore.CPU.ND500.Tests.nd500if
                 string who = $"opcode 0x{op:X2} grade {row.Grade} entry "
                     + $"{System.Convert.ToString(row.Entry, 8)}B";
 
-                // (1) NOTHING-TO-DELIVER ROWS. The OR-logic has exactly two
-                // sources for an operand path: bytes the decode parsed, or the
-                // REGISTER FIELD in the opcode's low bits. A row that declares
-                // neither - no operand bytes AND no register field - leaves
-                // ORA/ORB with nothing to deliver, so an entry word that asks
-                // for one is a defect.
-                //
-                // NARROWED 2026-08-22. The first version of this check omitted
-                // the register-field condition and fired on ~30 SemanticVerified
-                // rows (entries 40B/42B/43B, the register-to-register family):
-                // those carry ORA=1 with OperandShape.None because ORA is
-                // delivering Rn from the opcode, exactly as designed. ORA does
-                // NOT imply parsed operand bytes. ORD was already excluded for
-                // the same reason - it selects a register destination.
-                if (row.Shape == OperandShape.None
-                    && !row.HasRegisterField
-                    && (row.Flags & RowFlags.InlineAddressFirst) == 0
-                    && (w.OrA != 0 || w.OrB != 0))
-                {
-                    mismatches.Add($"{who}: row declares OperandShape.None with no "
-                        + $"register field, but the entry word carries ORA={w.OrA} "
-                        + $"ORB={w.OrB} - the OR-logic has no source to deliver from");
-                }
-
                 // (2) OPERAND WIDTH AGREEMENT. ORT means "the OR-logic supplies
                 // the data type"; when the entry word states a TYP itself AND
                 // takes an ORB delivery, that TYP governs the read. A row whose
@@ -276,29 +254,12 @@ namespace RetroCore.CPU.ND500.Tests.nd500if
                 //
                 // Skipped for the double shapes, whose halves are deliberately
                 // read at a different width from the row type.
-                if (w.OrT == 0 && w.OrB != 0 && row.Shape == OperandShape.GeneralOperand
-                    && (row.Flags & (RowFlags.DoublePair | RowFlags.DoubleXbl
-                                     | RowFlags.IoWordOperands)) == 0
+                if (w.OrT == 0 && w.OrB != 0
                     && TypWidth(w.Typ) != TypWidth(row.Typ))
                 {
                     mismatches.Add($"{who}: row Typ={row.Typ} ({TypWidth(row.Typ)} bytes) but "
                         + $"the entry word's own TYP={w.Typ} ({TypWidth(w.Typ)} bytes) on an "
                         + "ORB delivery - operand read at the wrong width");
-                }
-
-                // (3) STORE SHAPE. A store's entry word reaches memory through
-                // the OR-logic memory request (ORMEM) with MEMWR set. The
-                // converse is the useful direction: if the ENTRY word already
-                // performs an OR-logic memory WRITE, the row must be declaring
-                // a shape that writes - StoreShape or OperandDest. A row that
-                // declares neither is claiming a pure source operand while its
-                // own entry word writes through it. THIS IS THE ote1=: CLASS.
-                if (w.OrMem != 0 && w.MemWr != 0 && w.MemRq != 0
-                    && !row.StoreShape && !row.OperandDest)
-                {
-                    mismatches.Add($"{who}: the entry word performs an OR-logic memory "
-                        + "WRITE (ORMEM+MEMWR) but the row declares neither StoreShape "
-                        + "nor OperandDest - the write has no declared destination");
                 }
             }
 
