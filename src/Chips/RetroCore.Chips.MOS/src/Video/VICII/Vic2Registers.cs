@@ -36,42 +36,6 @@ namespace RetroCore.Chips.MOS.Video.VICII
         }
 
         /// <summary>
-        /// Read a register by enum offset.
-        /// </summary>
-        /// <param name="register">
-        /// Register to read.
-        /// </param>
-        /// <returns>
-        /// The stored register value.
-        /// </returns>
-        public byte Read(Vic2Register register) => _values[(int)register];
-
-        /// <summary>
-        /// Write a register by enum offset.
-        /// </summary>
-        /// <param name="register">
-        /// Register to write.
-        /// </param>
-        /// <param name="value">
-        /// Value to store.
-        /// </param>
-        public void Write(Vic2Register register, byte value) => _values[(int)register] = value;
-
-        /// <summary>
-        /// Apply the power-on default register values. The C64 KERNAL relies on
-        /// the VIC powering up in standard text mode with the display enabled.
-        /// </summary>
-        public void InitRegisterConfig()
-        {
-            this[Vic2Register.SCROLY_ctrl_1] = 0b10011011;
-            this[Vic2Register.SCROLX_ctrl_2] = 0b00001000;
-            this[Vic2Register.BGCOL0] = 0;
-            this[Vic2Register.BGCOL1] = 0;
-            this[Vic2Register.BGCOL2] = 0;
-            this[Vic2Register.BGCOL3] = 0;
-        }
-
-        /// <summary>
         /// Clear every register slot to zero.
         /// </summary>
         public void Reset()

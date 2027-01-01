@@ -13,23 +13,8 @@ namespace RetroCore.Chips.MOS.Video.VICII
     public static class Vic2Constants
     {
         /// <summary>
-        /// IRST: the interrupt line was reached ([B] 3.12).
-        /// </summary>
-        public const byte INT_IRST = (byte)Vic2InterruptBits.RST;
-
-        /// <summary>
-        /// IMBC: a sprite touched the foreground ([B] 3.12).
-        /// </summary>
-        public const byte INT_IMBC = (byte)Vic2InterruptBits.MBC;
-
-        /// <summary>
         /// IMMC: two sprites touched ([B] 3.12).
         /// </summary>
         public const byte INT_IMMC = (byte)Vic2InterruptBits.MMC;
-
-        /// <summary>
-        /// ILP: the light pen saw the beam ([B] 3.12).
-        /// </summary>
-        public const byte INT_ILP = (byte)Vic2InterruptBits.LP;
     }
 }
