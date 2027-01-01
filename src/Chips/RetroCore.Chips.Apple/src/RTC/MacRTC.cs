@@ -102,7 +102,7 @@ namespace RetroCore.Chips.Apple.RTC
         byte _dataDir;      // 0 = host→RTC, 1 = RTC→host
         byte _cmd;          // Command byte being processed
         byte _writeProtect; // Write protect flag (bit 7)
-        byte _testMode;     // Test mode flag
+        byte _testRegister; // Test register: bits 7 and 6, the two device control bits
         byte _xpAddr;       // Extended PRAM address
         RTCState _state;    // State machine state
 
@@ -286,7 +286,7 @@ namespace RetroCore.Chips.Apple.RTC
         {
             if (registerIndex < 0 || registerIndex > 31) return 0;
             if (registerIndex < 8) return SecondsByte(registerIndex & 3);
-            if (registerIndex == (int)MacRtcRegister.Test) return (byte)(_testMode << 7);
+            if (registerIndex == (int)MacRtcRegister.Test) return _testRegister;
             if (registerIndex == (int)MacRtcRegister.WriteProtect) return _writeProtect;
             return registerIndex < 12 || registerIndex > 15 ? _pram[registerIndex] : (byte)0;
         }
@@ -604,7 +604,7 @@ namespace RetroCore.Chips.Apple.RTC
             _dataByte = 0;
             _cmd = 0;
             _writeProtect = 0;
-            _testMode = 0;
+            _testRegister = 0;
             _xpAddr = 0;
             _state = RTCState.Normal;
             _clocksIntoSecond = 0;
@@ -770,7 +770,11 @@ namespace RetroCore.Chips.Apple.RTC
                         break;
 
                     case 12: // Test register
-                        _testMode = (byte)((data >> 7) & 1);
+                        // "The two highest-order bits (bits 7 and 6) of the test register are used as
+                        // device control bits during testing" (Inside Macintosh, volume III, page III-37).
+                        // The page says that setting them "will interfere with normal clock counting"
+                        // and not how, so the bits are kept and the clock here counts on.
+                        _testRegister = (byte)(data & 0xC0);
                         break;
 
                     case 13: // Write protect

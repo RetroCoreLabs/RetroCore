@@ -220,6 +220,21 @@ namespace RetroCore.Chips.Apple.Tests
             Assert.That(got, Is.EqualTo((byte)0x5A));
         }
 
+        // Inside Macintosh, volume III, page III-37: "The two highest-order bits (bits 7 and 6) of the test
+        // register are used as device control bits during testing". Command 00110001 is register 12.
+        [TestCase((byte)0xFF, (byte)0xC0)]
+        [TestCase((byte)0x80, (byte)0x80)]
+        [TestCase((byte)0x40, (byte)0x40)]
+        [TestCase((byte)0x3F, (byte)0x00)]
+        public void TestRegister_KeepsBits7And6(byte written, byte kept)
+        {
+            MacRTC rtc = NewChip();
+
+            WriteSmallReg(rtc, 12, written);
+
+            Assert.That(rtc.PeekIndirectRegister(0, (int)MacRtcRegister.Test), Is.EqualTo(kept));
+        }
+
         [Test]
         public void WriteProtect_BlocksFurtherWrites_ExceptToWriteProtectRegister()
         {
