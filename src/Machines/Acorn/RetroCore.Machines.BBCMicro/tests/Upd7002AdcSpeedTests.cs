@@ -19,7 +19,9 @@ namespace RetroCore.Machines.BBCMicro.Tests
     {
         private const int Rounds = 50_000_000;
 
-        /// <summary>Ticks with a new 8-bit conversion started at each end.</summary>
+        /// <summary>
+        /// Ticks with a new 8-bit conversion started at each end.
+        /// </summary>
         [Test, Explicit("Timing, run by hand in Release")]
         public void Tick()
         {
@@ -49,7 +51,9 @@ namespace RetroCore.Machines.BBCMicro.Tests
             Assert.That(ends, Is.EqualTo(2 * Rounds / 4_000));
         }
 
-        /// <summary>Reads of the status register.</summary>
+        /// <summary>
+        /// Reads of the status register.
+        /// </summary>
         [Test, Explicit("Timing, run by hand in Release")]
         public void ReadStatus()
         {

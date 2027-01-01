@@ -82,8 +82,8 @@ namespace RetroCore.CPU.S370.Tests
         [Test]
         public void SAM24_completes_and_changes_nothing()
         {
-            // SAM24 (010C): stopped loudly until Ronny's decision 2026-12-02; now it does what the
-            // reference implementation does in System/370 mode: nothing (see ExtensionModes tests).
+            // SAM24 (010C) does what Hercules does in System/370 mode
+            //: nothing (see ExtensionModes tests).
             R.ConditionCode = 2;
             Run(0x01, 0x0C);
             Assert.That(_cpu.StopMode, Is.EqualTo(StopMode.NONE));

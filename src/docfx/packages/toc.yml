@@ -627,6 +627,8 @@
     href: ../../docs/RetroCore.Cli.UserGuide.md
   - name: Debugger commands
     href: ../../docs/Debug_Commands_Guide.md
+  - name: The debugger window
+    href: ../../docs/Debugger_Window.md
   - name: Debugging with Visual Studio Code
     href: ../../docs/Debugging_With_VS_Code.md
   - name: Controlling RetroCore through MCP

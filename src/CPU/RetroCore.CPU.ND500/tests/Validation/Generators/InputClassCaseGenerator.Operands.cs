@@ -271,7 +271,10 @@ namespace RetroCore.CPU.ND500.Tests.Validation.Generators
         {
             int[] wide = { 0xCC, 1, 2, 3, 4, 5, 6, 7, 8 };
             int[] word = { 0xCF, 1, 2, 3, 4 };
-            // BY with a halfword constant is not here: it takes the low byte, by the owner's decision of 24 November 2026 (InstructionHelpers.cs).
+            AddIllegal(cases, "BY_WideH", "BY1 := 4660:H", 0x04, 0xCE, 0x12, 0x34);
+            // The PLANC-500 compiler G writes BY3 := 128 as 06 CE 00 80. Here it is BY1: a case with the code of BY3 would take away the copies that
+            // are made of the ordinary BY1 := cases for BY3. The compiler's own bytes are in TestND500_Table13Constants.
+            AddIllegal(cases, "BY_WideH128", "BY1 := 128:H", 0x04, 0xCE, 0x00, 0x80);
             AddIllegal(cases, "BY_WideW", "BY1 := 16909060:W", 0x04, word);
             AddIllegal(cases, "H_WideW", "H1 := 16909060:W", 0x08, word);
             AddIllegal(cases, "W_WideD", "W1 := double constant", 0x0C, wide);

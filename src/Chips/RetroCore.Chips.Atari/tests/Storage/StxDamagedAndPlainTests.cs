@@ -111,7 +111,9 @@ namespace RetroCore.Chips.Atari.Tests.Storage
             }
         }
 
-        /// <summary>Section 2.2.5.1: the size of the timing record counts its own header of four bytes.</summary>
+        /// <summary>
+        /// Section 2.2.5.1: the size of the timing record counts its own header of four bytes.
+        /// </summary>
         [TestCase(68, true)]
         [TestCase(66, false)]
         [TestCase(70, false)]
@@ -127,7 +129,9 @@ namespace RetroCore.Chips.Atari.Tests.Storage
             else Assert.That(ErrorOf(file), Does.Contain("timing record").And.Contain(size.ToString()));
         }
 
-        /// <summary>The text of an error says which record, where in the file, and what is wrong.</summary>
+        /// <summary>
+        /// The text of an error says which record, where in the file, and what is wrong.
+        /// </summary>
         [Test]
         public void Errors_SayWhereAndWhat()
         {
@@ -152,7 +156,9 @@ namespace RetroCore.Chips.Atari.Tests.Storage
             Assert.That(ErrorOf(File(0, track)), Does.Contain("4294967295"));
         }
 
-        /// <summary>No byte of a file may make the reader fail in another way than by saying it is damaged.</summary>
+        /// <summary>
+        /// No byte of a file may make the reader fail in another way than by saying it is damaged.
+        /// </summary>
         [Test]
         public void AnyWrongByte_IsReadOrRefused()
         {

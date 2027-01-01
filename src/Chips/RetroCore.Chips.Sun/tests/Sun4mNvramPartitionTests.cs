@@ -29,7 +29,9 @@ namespace RetroCore.Chips.Sun.Tests
             return nvram;
         }
 
-        /// <summary>"Every system NVRAM must contain a System NVRAM partition with the NVRAM partition name = common", here the first in the memory.</summary>
+        /// <summary>
+        /// "Every system NVRAM must contain a System NVRAM partition with the NVRAM partition name = common", here the first in the memory.
+        /// </summary>
         [Test]
         public void SettingsPartition_IsFirst_AndNamedCommon()
         {
@@ -51,7 +53,9 @@ namespace RetroCore.Chips.Sun.Tests
             Assert.That(nvram[1], Is.EqualTo(0xFC));
         }
 
-        /// <summary>"All unused NVRAM space must be included in a signature = 0x7F Free Space NVRAM partition", named 77h twelve times.</summary>
+        /// <summary>
+        /// "All unused NVRAM space must be included in a signature = 0x7F Free Space NVRAM partition", named 77h twelve times.
+        /// </summary>
         [Test]
         public void TheRest_IsOneFreePartition()
         {
@@ -68,7 +72,9 @@ namespace RetroCore.Chips.Sun.Tests
             for (int i = free + 16; i < PartitionsEnd; i++) Assert.That(nvram[i], Is.Zero, "free space at " + i);
         }
 
-        /// <summary>"The data area must be terminated with at least two NULL characters."</summary>
+        /// <summary>
+        /// "The data area must be terminated with at least two NULL characters."
+        /// </summary>
         [Test]
         public void Settings_EndWithTwoZeros()
         {
@@ -77,7 +83,9 @@ namespace RetroCore.Chips.Sun.Tests
             Assert.That(Encoding.ASCII.GetString(nvram, 16, expected.Length), Is.EqualTo(expected));
         }
 
-        /// <summary>The longest list that fits fills the partition up to its two zeros, and one byte more is refused.</summary>
+        /// <summary>
+        /// The longest list that fits fills the partition up to its two zeros, and one byte more is refused.
+        /// </summary>
         [Test]
         public void Settings_FillThePartitionAndNotMore()
         {
@@ -91,8 +99,12 @@ namespace RetroCore.Chips.Sun.Tests
             Assert.That(() => Seeded(longest + "x"), Throws.ArgumentException);
         }
 
-        /// <summary>A name has 1 to 31 printable characters, no capitals and none of / \ : [ ] @; a value has no 00h and no FFh.</summary>
-        /// <param name="setting">A setting the format does not allow.</param>
+        /// <summary>
+        /// A name has 1 to 31 printable characters, no capitals and none of / \ : [ ] @; a value has no 00h and no FFh.
+        /// </summary>
+        /// <param name="setting">
+        /// A setting the format does not allow.
+        /// </param>
         [TestCase("no-equals-sign")]
         [TestCase("=value")]
         [TestCase("Input-device=ttya")]
@@ -107,8 +119,12 @@ namespace RetroCore.Chips.Sun.Tests
             Assert.That(() => Seeded(setting), Throws.ArgumentException);
         }
 
-        /// <summary>The longest name, signs a name may have, and a value with the signs only a name may not have.</summary>
-        /// <param name="setting">A setting the format allows.</param>
+        /// <summary>
+        /// The longest name, signs a name may have, and a value with the signs only a name may not have.
+        /// </summary>
+        /// <param name="setting">
+        /// A setting the format allows.
+        /// </param>
         [TestCase("abcdefghijklmnopqrstuvwxyz-1234=1")]
         [TestCase("screen-#columns=80")]
         [TestCase("boot-device=/iommu/sbus:A[1]@2=3")]
@@ -119,7 +135,9 @@ namespace RetroCore.Chips.Sun.Tests
             Assert.That(Encoding.ASCII.GetString(nvram, 16, setting.Length + 2), Is.EqualTo(setting + "\0\0"));
         }
 
-        /// <summary>The address of the caller and the last three bytes of it as the serial number; the clock is left alone.</summary>
+        /// <summary>
+        /// The address of the caller and the last three bytes of it as the serial number; the clock is left alone.
+        /// </summary>
         [Test]
         public void Idprom_HasTheAddressOfTheCaller()
         {
@@ -133,7 +151,9 @@ namespace RetroCore.Chips.Sun.Tests
             for (int i = 0x1FF8; i < 0x2000; i++) Assert.That(nvram[i], Is.EqualTo(0xEE));
         }
 
-        /// <summary>A memory too small and an address of the wrong length are refused.</summary>
+        /// <summary>
+        /// A memory too small and an address of the wrong length are refused.
+        /// </summary>
         [Test]
         public void WrongSizes_AreRefused()
         {

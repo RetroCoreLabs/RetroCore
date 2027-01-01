@@ -433,6 +433,150 @@ namespace RetroCore.Hosting.Machines.Shell
             Answer(ctx, Window(ctx)?.ShowBusTransfers(new BusTransferFilter(device, BusTransferFilter.Every, errors), find ?? string.Empty));
         }
 
+        /// <summary>Open the debugger window, or bring it to the front.</summary>
+        /// <param name="ctx">Context.</param>
+        [Command("ui.debugger.open", Description = "Open the debugger window, or bring it to the front. Window app only.")]
+        public void DebuggerOpen(ICommandContext ctx)
+        {
+            Answer(ctx, Window(ctx)?.Debugger(DebuggerWindowAction.Open, string.Empty));
+        }
+
+        /// <summary>Close the debugger window.</summary>
+        /// <param name="ctx">Context.</param>
+        [Command("ui.debugger.close", Description = "Close the debugger window. Window app only.")]
+        public void DebuggerClose(ICommandContext ctx)
+        {
+            Answer(ctx, Window(ctx)?.Debugger(DebuggerWindowAction.Close, string.Empty));
+        }
+
+        /// <summary>Bring a panel of the debugger window to the front, also one that was closed.</summary>
+        /// <param name="panel">Source, Disassembly, Memory, Symbols, Location, Modules, Console, DapLog, Memory.Full, Terminal, Variables, Watch, DebugStatus, Stack, Threads, Breakpoints or CpuTrace.</param>
+        /// <param name="ctx">Context.</param>
+        [Command("ui.debugger.panel", Description = "Bring a panel of the debugger window to the front, also one that was closed: ui.debugger.panel Breakpoints. Window app only.")]
+        public void DebuggerPanel([Arg(Name = "panel", Description = "Source, Disassembly, Memory, Symbols, Location, Modules, Console, DapLog, Memory.Full, Terminal, Variables, Watch, DebugStatus, Stack, Threads, Breakpoints or CpuTrace")] string panel, ICommandContext ctx)
+        {
+            DebuggerWord(DebuggerWindowAction.Panel, panel, DebuggerPanels, ctx);
+        }
+
+        /// <summary>Choose a layout of the debugger window.</summary>
+        /// <param name="layout">source, disasm, memory, triage or the name of a saved layout.</param>
+        /// <param name="ctx">Context.</param>
+        [Command("ui.debugger.layout", Description = "Choose a layout of the debugger window: one of the four, or the name of a saved one. Window app only.")]
+        public void DebuggerLayout([Arg(Name = "layout", Description = "source, disasm, memory, triage or the name of a saved layout", Rest = true)] string layout, ICommandContext ctx)
+        {
+            Answer(ctx, Window(ctx)?.Debugger(DebuggerWindowAction.Layout, layout));
+        }
+
+        /// <summary>Press a button of the debugger window's toolbar.</summary>
+        /// <param name="what">continue, break, over, in, out or back.</param>
+        /// <param name="ctx">Context.</param>
+        [Command("ui.debugger.run", Description = "Press a button of the debugger window's toolbar: ui.debugger.run over. Window app only.")]
+        public void DebuggerRun([Arg(Name = "what", Description = "continue, break, over, in, out or back")] string what, ICommandContext ctx)
+        {
+            DebuggerWord(DebuggerWindowAction.Run, what, DebuggerRunWords, ctx);
+        }
+
+        /// <summary>Let the debugger window look at a machine in another program.</summary>
+        /// <param name="place">computer:port, pipe:name or socket:path.</param>
+        /// <param name="ctx">Context.</param>
+        [Command("ui.debugger.connect", Description = "Let the debugger window look at a machine in another program: ui.debugger.connect localhost:4712. Window app only.")]
+        public void DebuggerConnect([Arg(Name = "place", Description = "computer:port, pipe:name or socket:path", Rest = true)] string place, ICommandContext ctx)
+        {
+            Answer(ctx, Window(ctx)?.Debugger(DebuggerWindowAction.Connect, place));
+        }
+
+        /// <summary>Let the debugger window look at the machine of this program again.</summary>
+        /// <param name="ctx">Context.</param>
+        [Command("ui.debugger.attach", Description = "Let the debugger window look at the machine of this program again. Window app only.")]
+        public void DebuggerAttach(ICommandContext ctx)
+        {
+            Answer(ctx, Window(ctx)?.Debugger(DebuggerWindowAction.Attach, string.Empty));
+        }
+
+        /// <summary>Start a program file in the machine the debugger window looks at.</summary>
+        /// <param name="program">The file.</param>
+        /// <param name="stop">Whether to load it and stand still.</param>
+        /// <param name="ctx">Context.</param>
+        [Command("ui.debugger.launch", Description = "Start a program file in the machine the debugger window looks at: ui.debugger.launch game.prg --stop. Window app only.")]
+        public void DebuggerLaunch(
+            [Arg(Name = "program", Description = "The program's file")] string program,
+            [Opt(Name = "stop", Description = "Load it and stand still.")] bool stop,
+            ICommandContext ctx)
+        {
+            Answer(ctx, Window(ctx)?.Debugger(stop ? DebuggerWindowAction.LaunchStopped : DebuggerWindowAction.Launch, program));
+        }
+
+        /// <summary>Let the debugger window leave the machine, which runs on.</summary>
+        /// <param name="ctx">Context.</param>
+        [Command("ui.debugger.disconnect", Description = "Let the debugger window leave the machine, which runs on. Window app only.")]
+        public void DebuggerDisconnect(ICommandContext ctx)
+        {
+            Answer(ctx, Window(ctx)?.Debugger(DebuggerWindowAction.Disconnect, string.Empty));
+        }
+
+        /// <summary>Press Enable or Disable in the CPU Trace panel of the debugger window.</summary>
+        /// <param name="value">on or off.</param>
+        /// <param name="ctx">Context.</param>
+        [Command("ui.debugger.trace", Description = "Press Enable or Disable in the CPU Trace panel of the debugger window. Window app only.")]
+        public void DebuggerTrace([Arg(Name = "value", Description = "on or off")] string value, ICommandContext ctx)
+        {
+            DebuggerWord(DebuggerWindowAction.Trace, value, DebuggerOnOff, ctx);
+        }
+
+        /// <summary>Add a line to the Watch panel of the debugger window.</summary>
+        /// <param name="expression">A register, memory as *0x400, or a sum.</param>
+        /// <param name="ctx">Context.</param>
+        [Command("ui.debugger.watch", Description = "Add a line to the Watch panel of the debugger window: ui.debugger.watch *0x400. Window app only.")]
+        public void DebuggerWatch([Arg(Name = "expression", Description = "A register, memory as *0x400, or a sum", Rest = true)] string expression, ICommandContext ctx)
+        {
+            Answer(ctx, Window(ctx)?.Debugger(DebuggerWindowAction.Watch, expression));
+        }
+
+        /// <summary>Take a line out of the Watch panel of the debugger window.</summary>
+        /// <param name="expression">The line as it was added, or all.</param>
+        /// <param name="ctx">Context.</param>
+        [Command("ui.debugger.unwatch", Description = "Take a line out of the Watch panel of the debugger window. Window app only.")]
+        public void DebuggerUnwatch([Arg(Name = "expression", Description = "The line as it was added, or all", Rest = true)] string expression, ICommandContext ctx)
+        {
+            Answer(ctx, Window(ctx)?.Debugger(DebuggerWindowAction.Unwatch, expression));
+        }
+
+        /// <summary>Work out an expression in the Console panel of the debugger window.</summary>
+        /// <param name="expression">A register, a number, memory as [0x400], or a sum.</param>
+        /// <param name="ctx">Context.</param>
+        [Command("ui.debugger.eval", Description = "Work out an expression in the Console panel of the debugger window. Window app only.")]
+        public void DebuggerEval([Arg(Name = "expression", Description = "A register, a number, memory as [0x400], or a sum", Rest = true)] string expression, ICommandContext ctx)
+        {
+            Answer(ctx, Window(ctx)?.Debugger(DebuggerWindowAction.Evaluate, expression));
+        }
+
+        /// <summary>Show memory from an address in the debugger window.</summary>
+        /// <param name="address">The address, hexadecimal.</param>
+        /// <param name="ctx">Context.</param>
+        [Command("ui.debugger.memory", Description = "Show memory from an address in the debugger window: ui.debugger.memory 0400. Window app only.")]
+        public void DebuggerMemory([Arg(Name = "address", Description = "The address, hexadecimal", Rest = true)] string address, ICommandContext ctx)
+        {
+            Answer(ctx, Window(ctx)?.Debugger(DebuggerWindowAction.Memory, address));
+        }
+
+        /// <summary>Start or stop showing the machine's serial console in the debugger window.</summary>
+        /// <param name="value">on or off.</param>
+        /// <param name="ctx">Context.</param>
+        [Command("ui.debugger.terminal", Description = "Start or stop showing the machine's serial console in the debugger window. Window app only.")]
+        public void DebuggerTerminal([Arg(Name = "value", Description = "on or off")] string value, ICommandContext ctx)
+        {
+            DebuggerWord(DebuggerWindowAction.Terminal, value, DebuggerOnOff, ctx);
+        }
+
+        /// <summary>Type a line at the machine's serial console from the debugger window.</summary>
+        /// <param name="text">The line.</param>
+        /// <param name="ctx">Context.</param>
+        [Command("ui.debugger.type", Description = "Type a line at the machine's serial console from the debugger window. Window app only.")]
+        public void DebuggerType([Arg(Name = "text", Description = "The line", Rest = true)] string text, ICommandContext ctx)
+        {
+            Answer(ctx, Window(ctx)?.Debugger(DebuggerWindowAction.Type, text));
+        }
+
         /// <summary>Open the IEC bus window.</summary>
         /// <param name="ctx">Context.</param>
         [Command("ui.iec.open", Description = "Open the page of the IEC bus (transfers, lines and bytes of the serial bus) in the Bus Activity window, or bring it to the front. Window app only (bus.transfers iec in retrocore-cli).")]
@@ -533,9 +677,28 @@ namespace RetroCore.Hosting.Machines.Shell
             for (int i = 0; i < lines.Count; i++) ctx.Output.WriteLine(lines[i]);
         }
 
+        private static readonly string[] DebuggerRunWords = { "continue", "break", "over", "in", "out", "back" };
+        private static readonly string[] DebuggerOnOff = { "on", "off" };
+        private static readonly string[] DebuggerPanels =
+        {
+            "Source", "Disassembly", "Memory", "Symbols", "Location", "Modules", "Console", "DapLog", "Memory.Full", "Terminal",
+            "Variables", "Watch", "DebugStatus", "Stack", "Threads", "Breakpoints", "CpuTrace",
+        };
         private static readonly string[] BusFreezeWords = { "on", "off" };
         private static readonly string[] BusDetailWords = { "steps", "bytes", "records", "lines", "off" };
         private static readonly string[] BusTimeWords = { "whole", "transfer", "now", "in", "out" };
+
+        // An action of the debugger window that takes one of a few words.
+        private static void DebuggerWord(DebuggerWindowAction action, string word, string[] words, ICommandContext ctx)
+        {
+            for (int i = 0; i < words.Length; i++)
+            {
+                if (!string.Equals(words[i], word, StringComparison.OrdinalIgnoreCase)) continue;
+                Answer(ctx, Window(ctx)?.Debugger(action, words[i]));
+                return;
+            }
+            ctx.Output.WriteError("ui: this takes " + string.Join(", ", words) + ", not '" + word + "'.");
+        }
 
         // A bus action that takes one of a few words.
         private static void BusWord(BusActivityAction action, string word, string allowed, string[] words, ICommandContext ctx)

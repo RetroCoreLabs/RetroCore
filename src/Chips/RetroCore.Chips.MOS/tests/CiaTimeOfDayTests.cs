@@ -109,7 +109,9 @@ namespace RetroCore.Chips.MOS.Tests
         /// Every value of the seconds and of the minutes, also those past 59: a low digit past 9 counts up to 15 and a high
         /// digit past 5 up to 7, and both go to 0 without a carry (fix-sec, fix-min; study, section 14).
         /// </summary>
-        /// <param name="minutes">Try the minutes, else the seconds.</param>
+        /// <param name="minutes">
+        /// Try the minutes, else the seconds.
+        /// </param>
         [Test]
         public void SecondsAndMinutes_FromEveryValue([Values] bool minutes)
         {
@@ -185,8 +187,12 @@ namespace RetroCore.Chips.MOS.Tests
         /// With the clock running, a write of the hours stops it, one of minutes or seconds does not, and one of the tenths
         /// lets it go on (data sheet; write-stop).
         /// </summary>
-        /// <param name="register">Register written.</param>
-        /// <param name="stops">The clock stands afterwards.</param>
+        /// <param name="register">
+        /// Register written.
+        /// </param>
+        /// <param name="stops">
+        /// The clock stands afterwards.
+        /// </param>
         [TestCase(Tenths, false)]
         [TestCase(Seconds, false)]
         [TestCase(Minutes, false)]
@@ -207,7 +213,9 @@ namespace RetroCore.Chips.MOS.Tests
         /// With bit 7 of control B set the four registers write the alarm: the time keeps its value, a running clock goes
         /// on and a stopped one stays stopped (write-stop).
         /// </summary>
-        /// <param name="runs">The clock runs.</param>
+        /// <param name="runs">
+        /// The clock runs.
+        /// </param>
         [Test]
         public void AlarmWrites_NeitherStopNorStart_NorChangeTheTime([Values] bool runs)
         {
@@ -256,8 +264,12 @@ namespace RetroCore.Chips.MOS.Tests
             Assert.That(cia.ReadTime(), Is.EqualTo(Time(0x92, 0, 2, 3)));
         }
 
-        /// <summary>Reading tenths, seconds or minutes freezes nothing (data sheet).</summary>
-        /// <param name="register">Register read.</param>
+        /// <summary>
+        /// Reading tenths, seconds or minutes freezes nothing (data sheet).
+        /// </summary>
+        /// <param name="register">
+        /// Register read.
+        /// </param>
         [Test]
         public void ReadingTheOthers_FreezesNothing([Values(Tenths, Seconds, Minutes)] uint register)
         {
@@ -313,8 +325,12 @@ namespace RetroCore.Chips.MOS.Tests
         /// The alarm flag comes when counting brings the time to the alarm, at each kind of carry, and not before (data
         /// sheet; alarm). It comes once.
         /// </summary>
-        /// <param name="time">Time before, as it is written: hour 12 turns AM/PM over.</param>
-        /// <param name="alarm">Time one tenth later.</param>
+        /// <param name="time">
+        /// Time before, as it is written: hour 12 turns AM/PM over.
+        /// </param>
+        /// <param name="alarm">
+        /// Time one tenth later.
+        /// </param>
         [TestCase(0x01000000u, 0x01000001u)]
         [TestCase(0x01000008u, 0x01000009u)]
         [TestCase(0x01000009u, 0x01000100u)]
@@ -368,7 +384,9 @@ namespace RetroCore.Chips.MOS.Tests
         /// A write of the time that makes it equal to the alarm gives the flag, whichever register is the last (alarm,
         /// alarm-cond).
         /// </summary>
-        /// <param name="last">The register that is written last.</param>
+        /// <param name="last">
+        /// The register that is written last.
+        /// </param>
         [Test]
         public void Alarm_ComesWithAWriteOfTheTime([Values(Tenths, Seconds, Minutes, Hours)] uint last)
         {
@@ -392,8 +410,12 @@ namespace RetroCore.Chips.MOS.Tests
         /// A write of the alarm that makes it equal to the time gives the flag, with the clock running or stopped
         /// (alarm-cond2).
         /// </summary>
-        /// <param name="last">The register that is written last.</param>
-        /// <param name="runs">The clock runs.</param>
+        /// <param name="last">
+        /// The register that is written last.
+        /// </param>
+        /// <param name="runs">
+        /// The clock runs.
+        /// </param>
         [Test]
         public void Alarm_ComesWithAWriteOfTheAlarm([Values(Tenths, Seconds, Minutes, Hours)] uint last, [Values] bool runs)
         {
@@ -422,7 +444,9 @@ namespace RetroCore.Chips.MOS.Tests
         /// As long as time and alarm stay equal there is no second flag, also when the same values are written again
         /// (0alarm, 1alarm, 4tod, 5tod, 6tod). When they part and meet again, it comes again.
         /// </summary>
-        /// <param name="alarmSide">Write the alarm again, else the time.</param>
+        /// <param name="alarmSide">
+        /// Write the alarm again, else the time.
+        /// </param>
         [Test]
         public void Alarm_ComesOnceWhileTheyStayEqual([Values] bool alarmSide)
         {
@@ -454,9 +478,15 @@ namespace RetroCore.Chips.MOS.Tests
         /// Hour 12 written to the alarm keeps its AM/PM bit (hour-test, ampmtest): written to the time with the opposite
         /// bit, it is the same hour.
         /// </summary>
-        /// <param name="alarm">Hours of the alarm.</param>
-        /// <param name="written">Hours written to the time.</param>
-        /// <param name="equal">They meet.</param>
+        /// <param name="alarm">
+        /// Hours of the alarm.
+        /// </param>
+        /// <param name="written">
+        /// Hours written to the time.
+        /// </param>
+        /// <param name="equal">
+        /// They meet.
+        /// </param>
         [TestCase(0x12, 0x92, true)]
         [TestCase(0x92, 0x12, true)]
         [TestCase(0x12, 0x12, false)]
@@ -470,7 +500,9 @@ namespace RetroCore.Chips.MOS.Tests
             Assert.That(cia.Read(Interrupt), Is.EqualTo(equal ? FromAlarm : 0));
         }
 
-        /// <summary>The freezing of the registers does not hold the alarm back: it looks at the running clock.</summary>
+        /// <summary>
+        /// The freezing of the registers does not hold the alarm back: it looks at the running clock.
+        /// </summary>
         [Test]
         public void Alarm_ComesWhileTheRegistersAreFrozen()
         {

@@ -20,8 +20,8 @@ namespace RetroCore.Chips.Mostek
     /// <remarks>
     /// Used on Sun-4c (SS1, SS2) at physical address <c>0xF2000000</c>.
     ///
-    /// Reference: MK48T02 datasheet, SunOS 4.1.x sys/sun4c/clock.h, clock.c
-    ///            QEMU hw/rtc/m48t59.c, TME ic/mk48txx.c
+    /// Reference: M48T02/M48T12 data sheet (STMicroelectronics, Doc ID 2410), table 5: the clock registers.
+    ///            SunOS 4.1.x sys/sun4c/clock.h, clock.c: how the Sun uses them.
     ///
     /// Memory layout (2048 bytes total):
     ///   0x000 - 0x7F7: General-purpose NVRAM (2040 bytes)
@@ -33,7 +33,7 @@ namespace RetroCore.Chips.Mostek
     ///   0x7F8: Control register
     ///          Bit 7: WRITE — must set before writing time regs
     ///          Bit 6: READ  — must set before reading time regs (freezes clock)
-    ///          Bit 5: SIGN  — sign bit (not used)
+    ///          Bit 5: SIGN  — sign of the calibration: 1 = faster, 0 = slower (not emulated)
     ///          Bits 4:0: Calibration (not emulated)
     ///   0x7F9: Seconds (BCD 0x00-0x59)
     ///          Bit 7: Oscillator stop (0=running, 1=stopped)

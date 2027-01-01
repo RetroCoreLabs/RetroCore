@@ -17,40 +17,14 @@ using RetroCore.CPU.PIC16C5x;
 namespace RetroCore.Chips.Apple.ADB
 {
     /// <summary>
-    /// Delegate for the faithful bit-level CB1/CB2 → host shift path: raised once per CB1 active edge
-    /// while the firmware drives CB2 as an output, carrying the single CB2 data bit (MSB first). The
-    /// machine wires this to <c>MOS6522VIA.ExternalShiftInBit</c> so the host VIA shifts the byte in
-    /// exactly as on real hardware — instead of the modem assembling a whole byte and injecting it
-    /// (which could overwrite an un-read byte and was timing-sensitive at the real PIC rate).
-    /// </summary>
-    /// <param name="bit">The CB2 data bit on this CB1 active edge.</param>
-    public delegate void AdbShiftBitToHost(bool bit);
-
-    /// <summary>
-    /// Delegate for the live host→firmware pull: on each firmware CB1 edge, returns the next bit of the host
-    /// VIA's shift-out byte (MSB first, recirculating) for the firmware to read on CB2, or -1 when the VIA is
-    /// not shifting out (the firmware is the SENDER this edge). The machine wires this to
-    /// <c>MOS6522VIA.ExternalShiftOutBit</c>. The host VIA's SR mode is the authoritative sender/receiver
-    /// discriminator because the GI NMOS PIC1654S is a wired-AND port with no real TRIS direction.
-    /// </summary>
-    /// <returns>-1 if the host VIA is not shifting out; otherwise the CB2 data bit (0 or 1).</returns>
-    public delegate int AdbPullHostBit();
-
-    /// <summary>
     /// Low-level-emulation (LLE) variant of the Apple 342S0440-B ADB Modem: it runs the
     /// REAL PIC1654S firmware on a <see cref="Pic16C5xCpu"/> core and bridges the chip's
-    /// host pins (CB1/CB2/IRQ + newaction) onto the SAME byte-level surface the hand-written
-    /// HLE base class (<see cref="AppleADBModem"/>) exposes.
+    /// host pins to the machine: the levels of CB1 and CB2, the interrupt and the two state lines.
     /// </summary>
     /// <remarks>
     /// <para>
-    /// This subclass exists so the Mac IIci machine can be constructed with EITHER the
-    /// hand-written HLE (the base class) OR the firmware-accurate LLE (this class) selected
-    /// at runtime — with NO change to the machine's VIA1 wiring, because both drive the same
-    /// <see cref="AppleADBModem.OnDataToHost"/> / <see cref="AppleADBModem.OnIrqChanged"/>
-    /// events and consume the same <see cref="SetViaState"/> / <see cref="OnByteFromHost"/>
-    /// methods. The HLE-vs-LLE boot comparison itself lives ONLY in unit tests (boot two
-    /// machines, diff the traces) — never in the live machine.
+    /// A machine can have either the hand-written HLE (the base class), connected with an
+    /// <see cref="AdbModemCable"/>, or this class, whose wires go straight to the VIA.
     /// </para>
     ///
     /// <para><b>Pin mapping</b> (verbatim from the reference ADB-modem device model):</para>
@@ -78,24 +52,9 @@ namespace RetroCore.Chips.Apple.ADB
     ///   </item>
     /// </list>
     ///
-    /// <para><b>Pin ↔ byte bridge</b>. The host VIA shift register exchanges whole bytes,
-    /// while the firmware exchanges individual bits on CB1/CB2. Direction is taken from the
-    /// PIC's RB3 (CB2) TRIS bit — the firmware drives CB2 as an OUTPUT when sending a byte to
-    /// the host and configures it as an INPUT when receiving:</para>
-    /// <list type="bullet">
-    ///   <item>
-    ///     <description>
-    ///     CB2 is OUTPUT → on each CB1 rising edge sample the firmware's CB2-out bit (MSB
-    ///     first); after 8 bits raise <see cref="AppleADBModem.OnDataToHost"/> with the byte.
-    ///     </description>
-    ///   </item>
-    ///   <item>
-    ///     <description>
-    ///     CB2 is INPUT → present the next bit (MSB first) of a queued host byte on CB2-in at
-    ///     each CB1 rising edge so the firmware reads it on its following PORTB read.
-    ///     </description>
-    ///   </item>
-    /// </list>
+    /// <para><b>The wires to the VIA.</b> The transceiver always gives the clock on CB1. CB2 is one wire
+    /// that both ends can pull low: the VIA in shift mode 7 when the Macintosh sends, RB3 when the
+    /// transceiver sends. The program leaves RB3 high while it receives.</para>
     ///
     /// <para><b>Bit-level ADB device traffic.</b> The firmware bit-bangs the ADB BUS itself on
     /// RA2 (out) / RA3 (in) at the line-timing level. RA2 transitions are pushed into
@@ -192,33 +151,20 @@ namespace RetroCore.Chips.Apple.ADB
         // timebase ADBBus's AdbShort/AdbLong/AdbSrq thresholds were derived for.
         private ulong _adbStepCounter;
 
-        // ── Output-pin shadows for level-change / edge detection. ──
-        private bool _cb1Out;           // RB2 last driven CB1 level
-        private bool _cb2IsOutput;      // true when RB3 TRIS = output (firmware driving CB2)
-        private bool _havePortB;        // a PORTB write has occurred (shadows valid)
+        // ── Levels on the wires to the VIA. ──
+        private bool _cb1Out = true;    // RB2, the clock on CB1
+        private bool _cb2Out = true;    // RB3, high = let go
 
-        // ── Modem → host byte assembly (CB2 output sampled on CB1 rising edges). ──
-        private byte _txByte;           // byte being shifted out to the host, MSB first
-        private int _txBits;            // number of bits assembled so far (0..7)
-
-        // ── Host → modem byte feed (host byte presented on CB2-in, MSB first). ──
-        private readonly byte[] _rxQueue = new byte[8]; // pending host bytes (ring)
-        private int _rxHead;            // dequeue index
-        private int _rxTail;            // enqueue index
-        private int _rxCount;           // bytes pending
-        private byte _rxByte;           // byte currently being fed out bit-by-bit (HLE-base fallback only)
-        private int _rxBits;            // bits of _rxByte already presented (0..8)
-        private bool _rxActive;         // a byte is mid-feed
-        private int _txInBits;          // FAITHFUL host→fw path: bits pulled from the VIA SR so far (0..7)
-        private byte _txInByte;         // DIAG: the host command byte being reassembled (MSB first)
+        private byte _wireByte;         // the last bits seen on the wire, for the counters
+        private int _wireBits;          // how many of them (0..7)
 
         // ── DIAG: host↔firmware bridge traffic counters (compare real-rate vs over-tick to find why
         //    the firmware idles instead of polling at the real PIC rate). Zero-cost increments. ──
-        /// <summary>DIAG: count of whole bytes the host VIA shifted to the firmware (OnByteFromHost).</summary>
+        /// <summary>DIAG: count of whole bytes the host sent to the firmware.</summary>
         public long DbgHostBytes;
         /// <summary>DIAG: the last whole command byte the host shifted to the firmware (the real command, MSB first).</summary>
         public byte DbgLastHostCommand;
-        /// <summary>DIAG: count of whole bytes the firmware shifted to the host (RaiseDataToHost).</summary>
+        /// <summary>DIAG: count of whole bytes the firmware sent to the host.</summary>
         public long DbgHostBytesOut;
         /// <summary>DIAG: count of CB1 rising edges (the host/firmware serial shift clock).</summary>
         public long DbgCb1Rising;
@@ -228,20 +174,20 @@ namespace RetroCore.Chips.Apple.ADB
         public byte DbgLastNewAction;
 
         /// <summary>
-        /// Faithful bit-level modem→host shift clock: raised once per CB1 active (rising) edge while the
-        /// firmware drives CB2 as an output. The machine wires this to the VIA1 SR external-clock input.
-        /// When subscribed, this is the delivery path; the legacy whole-byte <see cref="AppleADBModem.OnDataToHost"/>
-        /// is still raised (harmless if unsubscribed) so direct unit tests and the HLE base keep working.
+        /// The clock wire, CB1 of the VIA, has a new level.
         /// </summary>
-        public event AdbShiftBitToHost? OnShiftBitToHost;
+        public event ShiftLineLevel? OnCb1Level;
 
         /// <summary>
-        /// Live host→firmware pull (see <see cref="AdbPullHostBit"/>): wired to the VIA1 SR external shift-out.
-        /// When subscribed, the host VIA's SR mode discriminates send vs receive on every firmware CB1 edge and
-        /// the firmware reads the host's command bits straight off the VIA shift register — replacing the
-        /// out-of-band whole-byte RX queue (which could never tell send from receive on the wired-AND port).
+        /// The transceiver puts a new level on the data wire, CB2 of the VIA. High is let go.
         /// </summary>
-        public event AdbPullHostBit? OnPullHostBit;
+        public event ShiftLineLevel? OnCb2Level;
+
+        /// <summary>
+        /// Asks the VIA for its direction. Only the byte counters use it: on the wire itself nobody can
+        /// tell which end sends a 1.
+        /// </summary>
+        public HostSendsQuery? HostSends { get; set; }
 
         #endregion Fields
 
@@ -363,44 +309,25 @@ namespace RetroCore.Chips.Apple.ADB
             _adbStepCounter = 0;
             _picInstrAccum = 0.0;
 
-            _cb1Out = false;
-            _cb2IsOutput = false;
-            _havePortB = false;
+            // The port pins of the PIC are high after a reset.
+            _cb1Out = true;
+            _cb2Out = true;
+            OnCb1Level?.Invoke(true);
+            OnCb2Level?.Invoke(true);
 
-            _txByte = 0;
-            _txBits = 0;
-
-            _rxHead = 0;
-            _rxTail = 0;
-            _rxCount = 0;
-            _rxByte = 0;
-            _rxBits = 0;
-            _rxActive = false;
-            _txInBits = 0;
-            _txInByte = 0;
+            _wireByte = 0;
+            _wireBits = 0;
         }
 
         /// <summary>
-        /// Drive the firmware's CB2-in (RB3) from the host VIA1's CB2 OUTPUT line — the bidirectional
-        /// CB2 data line the firmware samples in its receive loop (PORTB read RB3). This is the
-        /// VIA→modem direction MAME wires as <c>via1.cb2_handler → adbmodem::set_via_data</c>.
+        /// The level the VIA gives to CB2, the data wire that RB3 reads.
         /// </summary>
-        /// <remarks>
-        /// <para>MAME RACE-FIX (adbmodem.cpp set_via_data): on fast CPUs like the IIci, the 68k can write
-        /// the VIA ACR (driving the CB2/data line high) before the PIC has sampled the final shifted bit,
-        /// which made TALK commands land on register 1 instead of 0 — the device then reports "no data"
-        /// wrongly and the InitADB device-scan never settles. The fix: only latch the VIA's CB2 level when
-        /// the LAST CB1 the PIC drove was 0 (the VIA transmits on the clock's falling edge), so a CB2
-        /// change arriving while CB1 is high is ignored until the PIC's sampling phase. <c>_cb1Out</c> is
-        /// our shadow of the PIC's RB2/CB1 output (set in <see cref="WritePort"/>), == MAME m_last_via_clock.</para>
-        /// </remarks>
-        /// <param name="level">The VIA1 CB2 output level (true = high).</param>
+        /// <param name="level">
+        /// The level, high when the VIA lets go.
+        /// </param>
         public void SetVia1Cb2(bool level)
         {
-            if (!_cb1Out)
-            {
-                _cb2In = level;
-            }
+            _cb2In = level;
         }
 
         /// <summary>
@@ -418,26 +345,13 @@ namespace RetroCore.Chips.Apple.ADB
         }
 
         /// <summary>
-        /// Accept a byte the host VIA shifted out, queuing it to be fed to the firmware
-        /// bit-by-bit on CB2-in as the firmware clocks CB1.
+        /// Does nothing: this transceiver takes the bits from the wire itself.
         /// </summary>
         /// <param name="data">
-        /// The byte the host just shifted out of VIA1's shift register.
+        /// Not used.
         /// </param>
         public override void OnByteFromHost(byte data)
         {
-            DbgHostBytes++;
-            if (_rxCount < _rxQueue.Length)
-            {
-                _rxQueue[_rxTail] = data;
-                _rxTail = (_rxTail + 1) % _rxQueue.Length;
-                _rxCount++;
-            }
-            // If nothing is mid-feed, prime the next byte so the first input CB1 edge presents it.
-            if (!_rxActive)
-            {
-                LoadNextRxByte();
-            }
         }
 
         /// <summary>
@@ -492,15 +406,15 @@ namespace RetroCore.Chips.Apple.ADB
             }
             if (port == Pic16C5xPort.PortB)
             {
-                // RB3 = CB2 data in (host → modem).
-                return (byte)(_cb2In ? 0x08 : 0x00);
+                // RB3 is the wire itself: high unless the VIA or the transceiver pulls it low.
+                return (byte)(_cb2In && _cb2Out ? 0x08 : 0x00);
             }
             return 0x00;
         }
 
         /// <summary>
-        /// Observe the firmware driving PORTA/PORTB and translate the pin changes into the
-        /// byte-level host events (data-to-host, IRQ) and the ADB line out.
+        /// The firmware drives PORTA or PORTB: put the levels on the wires to the VIA, the interrupt
+        /// line and the ADB line.
         /// </summary>
         /// <param name="port">
         /// Port index being written.
@@ -540,116 +454,52 @@ namespace RetroCore.Chips.Apple.ADB
 
             // ── PORTB: CB1 (RB2), CB2 (RB3), IRQ (RB4). ──
             bool cb1 = (value & 0x04) != 0;     // RB2 serial clock to the VIA
-            bool cb2Out = (value & 0x08) != 0;  // RB3 driven level (valid only when RB3 is output)
+            bool cb2 = (value & 0x08) != 0;     // RB3 serial data
             bool irq = (value & 0x10) == 0;     // RB4 inverted — IRQ asserted when RB4 low
-            _cb2IsOutput = (trisMask & 0x08) == 0; // RB3 TRIS 0 = output (firmware drives CB2)
 
             // IRQ → VIA1 PB3 (active low), only on a real change (DriveIrq de-dups).
             DriveIrq(irq);
 
-            // Detect a CB1 rising edge — the serial shift clock.
-            bool cb1Rising = _havePortB && !_cb1Out && cb1;
-            _cb1Out = cb1;
-            _havePortB = true;
-
-            if (!cb1Rising)
+            // The data first: a write that changes both must have the bit there when the clock rises.
+            if (cb2 != _cb2Out)
             {
-                return;
-            }
-            DbgCb1Rising++;
-
-            // Sender vs receiver is decided by the HOST VIA's shift-register MODE, NOT by the PIC port
-            // direction: the GI NMOS PIC1654S is a wired-AND port (no real TRIS — _cb2IsOutput is always
-            // "output"), so it cannot tell us which way CB2 is flowing. The host knows: it puts its SR in
-            // shift-OUT mode to send a command (firmware RECEIVES, function_011) and shift-IN mode to read a
-            // reply (firmware SENDS, function_009). OnPullHostBit returns the next host SR bit when the VIA is
-            // shifting out, or -1 when it is not.
-            if (OnPullHostBit != null)
-            {
-                int hostBit = OnPullHostBit();
-                if (hostBit >= 0)
-                {
-                    // Firmware is RECEIVING: present the host's command bit (live off the VIA SR) on CB2-in so
-                    // the firmware samples the REAL byte the host shifted out (not the idle-high line = 0xFF).
-                    _cb2In = hostBit != 0;
-                    // DIAG: reassemble the byte (MSB first, as pulled) so a test can compare the EXACT command
-                    // the host sent against what the firmware bit-bangs / ADBBus decodes (alignment check).
-                    _txInByte = (byte)((_txInByte << 1) | (hostBit != 0 ? 1 : 0));
-                    if (++_txInBits >= 8)
-                    {
-                        _txInBits = 0;
-                        DbgHostBytes++;
-                        DbgLastHostCommand = _txInByte;
-                        _txInByte = 0;
-                    }
-                }
-                else
-                {
-                    // Firmware is SENDING (function_009): push its CB2 bit into the host VIA SR (ExternalShift
-                    // InBit — the VIA completes the byte + fires its SR IRQ on the 8th edge) and assemble the
-                    // whole byte for the HLE-base / direct-test surface.
-                    OnShiftBitToHost?.Invoke(cb2Out);
-                    _txInBits = 0;
-                    _txByte = (byte)((_txByte << 1) | (cb2Out ? 1 : 0));
-                    _txBits++;
-                    if (_txBits >= 8)
-                    {
-                        DbgHostBytesOut++;
-                        RaiseDataToHost(_txByte);
-                        _txByte = 0;
-                        _txBits = 0;
-                    }
-                }
-                return;
+                _cb2Out = cb2;
+                OnCb2Level?.Invoke(cb2);
             }
 
-            // ── Fallback (no live pull wired — HLE base / direct unit tests): the legacy TRIS-driven model. ──
-            if (_cb2IsOutput)
+            if (cb1 != _cb1Out)
             {
-                // Firmware is SENDING: shift this CB2 bit into the host VIA SR + assemble the whole byte.
-                OnShiftBitToHost?.Invoke(cb2Out);
-                _txByte = (byte)((_txByte << 1) | (cb2Out ? 1 : 0));
-                _txBits++;
-                if (_txBits >= 8)
+                _cb1Out = cb1;
+                if (cb1)
                 {
-                    DbgHostBytesOut++;
-                    RaiseDataToHost(_txByte);
-                    _txByte = 0;
-                    _txBits = 0;
+                    CountBit(_cb2In && cb2);
                 }
-            }
-            else
-            {
-                // Firmware is RECEIVING: present the next bit of the queued host byte on CB2-in.
-                if (!_rxActive)
-                {
-                    LoadNextRxByte();
-                }
-                if (_rxActive)
-                {
-                    _cb2In = ((_rxByte >> (7 - _rxBits)) & 0x01) != 0;
-                    _rxBits++;
-                    if (_rxBits >= 8)
-                    {
-                        _rxActive = false;
-                        LoadNextRxByte();
-                    }
-                }
+
+                OnCb1Level?.Invoke(cb1);
             }
         }
 
-        /// <summary>
-        /// Dequeue the next pending host byte into the bit-feed register, if any.
-        /// </summary>
-        private void LoadNextRxByte()
+        // Counts the bytes on the wire. It has no effect on the transfer.
+        private void CountBit(bool bit)
         {
-            if (_rxCount > 0)
+            DbgCb1Rising++;
+            _wireByte = (byte)((_wireByte << 1) | (bit ? 1 : 0));
+            _wireBits++;
+            if (_wireBits < 8)
             {
-                _rxByte = _rxQueue[_rxHead];
-                _rxHead = (_rxHead + 1) % _rxQueue.Length;
-                _rxCount--;
-                _rxBits = 0;
-                _rxActive = true;
+                return;
+            }
+
+            _wireBits = 0;
+            if (HostSends != null && HostSends())
+            {
+                DbgHostBytes++;
+                DbgLastHostCommand = _wireByte;
+            }
+            else
+            {
+                DbgHostBytesOut++;
+                RaiseDataToHost(_wireByte);
             }
         }
 

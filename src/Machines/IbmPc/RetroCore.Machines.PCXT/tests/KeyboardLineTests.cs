@@ -78,7 +78,9 @@ namespace RetroCore.Machines.PCXT.Tests
             return (_machine.Pic.ReadPort(0x20) & 0x02) != 0;
         }
 
-        /// <summary>A code stays until it is cleared. Reading port 60h does not clear it.</summary>
+        /// <summary>
+        /// A code stays until it is cleared. Reading port 60h does not clear it.
+        /// </summary>
         [Test]
         public void Code_StaysUntilTheClear()
         {
@@ -111,7 +113,9 @@ namespace RetroCore.Machines.PCXT.Tests
             Assert.That(_machine.Ppi.ReadPort(0x60), Is.EqualTo(0x9E));
         }
 
-        /// <summary>Every code of a row needs its own time.</summary>
+        /// <summary>
+        /// Every code of a row needs its own time.
+        /// </summary>
         [Test]
         public void EveryCode_NeedsItsOwnTime()
         {
@@ -125,7 +129,9 @@ namespace RetroCore.Machines.PCXT.Tests
             Assert.That(_codes, Is.EqualTo(new byte[] { 1, 2, 3, 4, 5 }));
         }
 
-        /// <summary>A key pressed while a code is on its way comes behind it.</summary>
+        /// <summary>
+        /// A key pressed while a code is on its way comes behind it.
+        /// </summary>
         [Test]
         public void KeyPressedWhileACodeIsSent_ComesAfterIt()
         {
@@ -140,7 +146,9 @@ namespace RetroCore.Machines.PCXT.Tests
             Assert.That(_codes, Is.EqualTo(new byte[] { 0x2A, 0x1E, 0x9E }));
         }
 
-        /// <summary>A key pressed right after the clear, with nothing in the buffer, cannot be there at once.</summary>
+        /// <summary>
+        /// A key pressed right after the clear, with nothing in the buffer, cannot be there at once.
+        /// </summary>
         [Test]
         public void KeyPressedRightAfterTheClear_NeedsItsTimeToo()
         {
@@ -151,7 +159,9 @@ namespace RetroCore.Machines.PCXT.Tests
             Assert.That(TimeUntil(2), Is.GreaterThan(325));
         }
 
-        /// <summary>After the line has been free for a while a key is there at once.</summary>
+        /// <summary>
+        /// After the line has been free for a while a key is there at once.
+        /// </summary>
         [Test]
         public void KeyOnAFreeLine_IsThereAtOnce()
         {
@@ -162,7 +172,9 @@ namespace RetroCore.Machines.PCXT.Tests
             Assert.That(_codes, Has.Count.EqualTo(2));
         }
 
-        /// <summary>"If the host system forces the 'clock' line to an inactive level, keyboard transmission is inhibited."</summary>
+        /// <summary>
+        /// "If the host system forces the 'clock' line to an inactive level, keyboard transmission is inhibited."
+        /// </summary>
         [Test]
         public void NothingIsSent_WhileTheClockLineIsLow()
         {
@@ -181,7 +193,9 @@ namespace RetroCore.Machines.PCXT.Tests
             Assert.That(_codes, Is.EqualTo(new byte[] { 0x1E, 0x9E, 0x1F }));
         }
 
-        /// <summary>A key on a free line waits too while the clock line is low.</summary>
+        /// <summary>
+        /// A key on a free line waits too while the clock line is low.
+        /// </summary>
         [Test]
         public void KeyOnAFreeLine_WaitsForTheClockLine()
         {
@@ -194,7 +208,9 @@ namespace RetroCore.Machines.PCXT.Tests
             Assert.That(_codes, Is.EqualTo(new byte[] { 0x1E }));
         }
 
-        /// <summary>Bit 7 alone clears the register and the request, whatever bit 6 says.</summary>
+        /// <summary>
+        /// Bit 7 alone clears the register and the request, whatever bit 6 says.
+        /// </summary>
         [Test]
         public void Clear_DropsTheCodeAndTheRequest()
         {
@@ -205,7 +221,9 @@ namespace RetroCore.Machines.PCXT.Tests
             Assert.That(KeyboardRequest(), Is.False);
         }
 
-        /// <summary>A code that stood in port A when the machine was reset does not block the first key after it.</summary>
+        /// <summary>
+        /// A code that stood in port A when the machine was reset does not block the first key after it.
+        /// </summary>
         [Test]
         public void KeyAfterAReset_RaisesItsInterrupt()
         {

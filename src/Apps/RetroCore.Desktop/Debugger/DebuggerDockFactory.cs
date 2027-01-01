@@ -13,17 +13,16 @@ using RetroCore.Desktop.Debugger.ViewModels;
 namespace RetroCore.Desktop.Debugger
 {
     /// <summary>
-    /// Builds the debugger window's dock layout (UI-spec §4). This phase builds the default
-    /// "Source debugging" preset (image 01); the other three presets land in P6.
+    /// Builds the debugger window's dock layout (UI-spec §4): one tree of docks for all four presets, which
+    /// differ in the panels that are in front.
     /// </summary>
     /// <remarks>
     /// Layout (spec §4.1): RootDock → horizontal ProportionalDock →
     ///  - left/center vertical column (~0.68): a DocumentDock (Source/Disassembly/Memory/Symbols/
-    ///    Location/Modules tabs) over a bottom logs ToolDock (Console/DAP log).
+    ///    Location/Modules tabs) over a bottom logs ToolDock (Console/DAP log/Memory/Terminal I/O).
     ///  - right vertical column (~0.32): an inspect ToolDock (Variables/Watch/Debug Status) over a
-    ///    call ToolDock (Stack/Threads/Breakpoints).
-    /// CpuTrace / Terminal / Memory.Full exist as panels but are not in the default tree (summoned from
-    /// the View menu / shown in presets B–D).
+    ///    call ToolDock (Stack/Threads/Breakpoints/CPU Trace).
+    /// The View menu brings a panel to the front (<see cref="ShowPanel"/>).
     /// </remarks>
     public sealed class DebuggerDockFactory : Factory
     {
@@ -32,6 +31,24 @@ namespace RetroCore.Desktop.Debugger
 
         /// <summary>All panel view models, keyed by their stable id (for the locators).</summary>
         private readonly Dictionary<string, IDockable> _panels = new Dictionary<string, IDockable>();
+
+        /// <summary>The ids of all panels, in the order of the docks.</summary>
+        internal static readonly string[] PanelIds =
+        {
+            "Source", "Disassembly", "Memory", "Symbols", "Location", "Modules",
+            "Console", "DapLog", "Memory.Full", "Terminal",
+            "Variables", "Watch", "DebugStatus",
+            "Stack", "Threads", "Breakpoints", "CpuTrace",
+        };
+
+        // The dock each panel of PanelIds is made in.
+        private static readonly string[] s_homes =
+        {
+            "SourceDock", "SourceDock", "SourceDock", "SourceDock", "SourceDock", "SourceDock",
+            "LogsDock", "LogsDock", "LogsDock", "LogsDock",
+            "InspectDock", "InspectDock", "InspectDock",
+            "CallDock", "CallDock", "CallDock", "CallDock",
+        };
 
         /// <summary>The root dock (kept for the dockable locator).</summary>
         private IRootDock? _rootDock;
@@ -73,6 +90,83 @@ namespace RetroCore.Desktop.Debugger
             return root;
         }
 
+        /// <summary>
+        /// Brings a panel to the front of the panels it shares a place with. One that was closed comes back in the
+        /// dock it was made in, or in another when that is gone too.
+        /// </summary>
+        /// <param name="root">
+        /// The layout that is shown.
+        /// </param>
+        /// <param name="id">
+        /// The panel's id.
+        /// </param>
+        /// <returns>
+        /// False when there is no such panel.
+        /// </returns>
+        public bool ShowPanel(IRootDock root, string id)
+        {
+            int index = Array.IndexOf(PanelIds, id);
+            if (index < 0 || !_panels.TryGetValue(id, out IDockable? panel))
+            {
+                return false;
+            }
+
+            if (panel.Owner is not IDock owner || owner.VisibleDockables == null || !owner.VisibleDockables.Contains(panel))
+            {
+                IDock? home = FindDock(root, s_homes[index]) ?? FindDock(root, "SourceDock");
+                if (home == null)
+                {
+                    return false;
+                }
+
+                AddDockable(home, panel);
+            }
+
+            SetActiveDockable(panel);
+            SetFocusedDockable(root, panel);
+            return true;
+        }
+
+        /// <summary>
+        /// Gets a panel's title.
+        /// </summary>
+        /// <param name="id">
+        /// The panel's id.
+        /// </param>
+        /// <returns>
+        /// The title.
+        /// </returns>
+        public string TitleOf(string id)
+        {
+            // Two panels show memory; the menu has to tell them apart.
+            if (id == "Memory.Full") return "Memory (below)";
+            return _panels.TryGetValue(id, out IDockable? panel) ? panel.Title ?? id : id;
+        }
+
+        private static IDock? FindDock(IDockable from, string id)
+        {
+            if (from is not IDock dock)
+            {
+                return null;
+            }
+
+            if (dock.Id == id)
+            {
+                return dock;
+            }
+
+            for (int i = 0; dock.VisibleDockables != null && i < dock.VisibleDockables.Count; i++)
+            {
+                IDock? found = FindDock(dock.VisibleDockables[i], id);
+                if (found != null)
+                {
+                    return found;
+                }
+            }
+
+            return null;
+        }
+
         public override IRootDock CreateLayout()
         {
             // A fresh build each time (preset switch discards transient floats, per spec §8.4).
@@ -109,9 +203,10 @@ namespace RetroCore.Desktop.Debugger
                 VisibleDockables = CreateList<IDockable>(
                     Panel(new ConsoleToolViewModel(_session)),
                     Panel(new DapLogToolViewModel(_session)),
-                    Panel(new MemoryFullToolViewModel(_session))),
+                    Panel(new MemoryFullToolViewModel(_session)),
+                    Panel(new TerminalToolViewModel(_session))),
             };
-            logsDock.ActiveDockable = (IDockable)_panels[_preset == "triage" ? "DapLog" : (_preset == "memory" ? "Memory.Full" : "Console")];
+            logsDock.ActiveDockable = (IDockable)_panels[_preset == "triage" ? "DapLog" : (_preset == "memory" ? "Terminal" : "Console")];
 
             ProportionalDock leftColumn = new ProportionalDock
             {
@@ -172,9 +267,6 @@ namespace RetroCore.Desktop.Debugger
                     new ProportionalDockSplitter { Id = "MainSplitter" },
                     rightColumn),
             };
-
-            // Panels that exist but are not in the default tree (presets B–D / View menu).
-            Panel(new TerminalToolViewModel(_session));
 
             IRootDock root = CreateRootDock();
             root.Id = "DebuggerRoot";

@@ -22,7 +22,9 @@ namespace RetroCore.Chips.MOS.Tests
         private const int Foreground = 14;
         private const int Background = 4;
 
-        /// <summary>A screen of 8 by 3 characters, each its own code; the shape depends on code and line.</summary>
+        /// <summary>
+        /// A screen of 8 by 3 characters, each its own code; the shape depends on code and line.
+        /// </summary>
         private static Vdc8563Bench NewScreen(int lines)
         {
             Vdc8563Bench bench = new Vdc8563Bench(16384);

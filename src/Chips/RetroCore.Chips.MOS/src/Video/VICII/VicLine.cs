@@ -26,19 +26,17 @@ namespace RetroCore.Chips.MOS.Video.VICII
     /// <para>The longer lines of the 6567 and 6572 are in <c>VicLine.Ntsc.cs</c>: the same steps, with every row that
     /// differs from this table marked.</para>
     /// <para>Sources, named in the comments of all files of this chip:</para>
-    /// <list type="bullet">
-    /// <item><description>[B]: Christian Bauer, "The MOS 6567/6569 video controller (VIC-II) and its application in the
-    /// Commodore 64", edition of 29 September 2024, with the paragraph. The steps come from the line diagrams in
-    /// 3.6.3.</description></item>
-    /// <item><description>[D]: Commodore, "6567 Video Interface Chip Specification Sheet", drawing 318014, with the
-    /// sheet.</description></item>
-    /// <item><description>[M]: Marko Mäkelä, "The memory accesses of the MOS 6569 VIC-II and MOS 8566
-    /// VIC-IIe".</description></item>
-    /// <item><description>[T]: the text that comes with a program of the public C64 and C128 test program collections,
-    /// with the name of the program.</description></item>
-    /// <item><description>[no document]: no document describes this. Check it on a real chip before relying on
-    /// it.</description></item>
-    /// </list>
+    ///  - [B]: Christian Bauer, "The MOS 6567/6569 video controller (VIC-II) and its application in the
+    ///    Commodore 64", edition of 29 September 2024, with the paragraph. The steps come from the line diagrams in
+    ///    3.6.3.
+    ///  - [D]: Commodore, "6567 Video Interface Chip Specification Sheet", drawing 318014, with the
+    ///    sheet.
+    ///  - [M]: Marko Mäkelä, "The memory accesses of the MOS 6569 VIC-II and MOS 8566
+    ///    VIC-IIe".
+    ///  - [T]: the text that comes with a program of the public C64 and C128 test program collections,
+    ///    with the name of the program.
+    ///  - [no document]: no document describes this. Check it on a real chip before relying on
+    ///    it.
     /// </remarks>
     public sealed partial class VicLine
     {

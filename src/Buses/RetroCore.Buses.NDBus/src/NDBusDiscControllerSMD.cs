@@ -1941,7 +1941,14 @@ namespace RetroCore.Buses.NDBus
                         // own generator, not the disk (see TestPatternWord).
                         for (uint i = 0; wordCounter > 0; i++)
                         {
-                            DMAWrite(coreAddress, TestPatternWord(i));
+                            // No memory at the address: the word is lost and status bit 11
+                            // tells ("FIFO over/underrun or ND-100 Bus error", ND-11.020.01
+                            // sec 2.5). Bit 11 is not among the abnormal ends of sec 3.7.2, so
+                            // the transfer runs on.
+                            if (!TryDMAWrite(coreAddress, TestPatternWord(i)))
+                            {
+                                regs.status |= ControllerRegs.StatusBits.DMAChannelError;
+                            }
                             coreAddress = IncrementCoreAddress();
                             wordCounter = DecrementWordCounter();
                         }
@@ -1967,7 +1974,12 @@ namespace RetroCore.Buses.NDBus
                     while (wordCounter > 0)
                     {
                         ushort word = StreamWord(block, at++, longMode, dataWords);
-                        DMAWrite(coreAddress, word);
+                        // No memory at the address: the word is lost, status bit 11 (sec 2.5),
+                        // and the transfer runs on (see the test mode above).
+                        if (!TryDMAWrite(coreAddress, word))
+                        {
+                            regs.status |= ControllerRegs.StatusBits.DMAChannelError;
+                        }
                         coreAddress = IncrementCoreAddress();
                         wordCounter = DecrementWordCounter();
                     }
@@ -2007,7 +2019,18 @@ namespace RetroCore.Buses.NDBus
                     uint at = 0;
                     while (wordCounter > 0)
                     {
-                        data = DMARead(coreAddress);
+                        data = DMAReadOrFail(coreAddress);
+                        if (data < 0)
+                        {
+                            // Memory did not answer: "ND-100 Bus error", status bit 11 (sec
+                            // 2.5). There is no word to write, so the operation ends here and
+                            // nothing of this transfer goes to the disk. That it ends, with
+                            // abnormal completion, is as nd100x does it: the manual names the
+                            // bit and not what the card does next.
+                            regs.status |= ControllerRegs.StatusBits.DMAChannelError | ControllerRegs.StatusBits.AbnormalCompletion;
+                            HandleError(DiskError.READ_ERROR);
+                            return;
+                        }
                         uint index = at++;
                         bool dataWord = true;
                         if (longMode)
@@ -2077,9 +2100,14 @@ namespace RetroCore.Buses.NDBus
                         // result in the status register should also be the same" - data error b9.
                         for (uint i = 0; wordCounter > 0; i++)
                         {
-                            int memWord = DMARead(coreAddress);
+                            int memWord = DMAReadOrFail(coreAddress);
                             if (memWord < 0 || (ushort)memWord != TestPatternWord(i))
                             {
+                                if (memWord < 0)
+                                {
+                                    // Memory did not answer: also "ND-100 Bus error", bit 11.
+                                    regs.status |= ControllerRegs.StatusBits.DMAChannelError;
+                                }
                                 regs.status |= ControllerRegs.StatusBits.ComparerError | ControllerRegs.StatusBits.DataError;
                                 HandleError(DiskError.COMPARER_ERROR);
                                 return;
@@ -2107,11 +2135,16 @@ namespace RetroCore.Buses.NDBus
                     while (wordCounter > 0)
                     {
                         ushort diskWord = StreamWord(block, at++, longMode, dataWords);
-                        int compareData = DMARead(coreAddress);
+                        int compareData = DMAReadOrFail(coreAddress);
 
                         if (diskWord != compareData)
                         {
                             ReturnBlockBuffer(block);
+                            if (compareData < 0)
+                            {
+                                // Memory did not answer: also "ND-100 Bus error", bit 11 (sec 2.5).
+                                regs.status |= ControllerRegs.StatusBits.DMAChannelError;
+                            }
                             // "A mismatch causes compare error to be set" (M3). HandleError does
                             // not set it, and this path used to end without it.
                             regs.status |= ControllerRegs.StatusBits.ComparerError;
@@ -2180,7 +2213,7 @@ namespace RetroCore.Buses.NDBus
                         {
                             for (int w = 0; w < 2 * spt; w++)
                             {
-                                int v = DMARead(addr++);
+                                int v = DMAReadOrFail(addr++);
                                 if (v < 0)
                                 {
                                     // Memory did not answer the DMA read: "ND-100 Bus error",

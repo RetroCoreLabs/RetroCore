@@ -1128,6 +1128,8 @@ namespace RetroCore.Commands.BuiltIn.Tests
         // (d = a ten-based number). A word the command did not take used to be dropped, so the
         // ring came out as 1024.
         [TestCase("trace on d100", 100)]
+        [TestCase("trace.on 4096", 4096)]
+        [TestCase("trace.on --ring=0x100", 256)]
         [TestCase("trace on 0x20", 32)]
         [TestCase("trace.on d50", 50)]
         [TestCase("trace on", 1024)]
@@ -1159,6 +1161,23 @@ namespace RetroCore.Commands.BuiltIn.Tests
 
             Assert.That(sink.CountFor(DapCommands.SetCpuTracing), Is.EqualTo(0));
             Assert.That(ctx.Sink.Errors, Is.EqualTo(new[] { "Cannot parse the trace ring size: many" }));
+        }
+
+        // A count that could not be read used to be taken as the default, without a word.
+        [TestCase("trace.on --ring=many", "Cannot parse --ring: many")]
+        [TestCase("trace --count=many", "Cannot parse --count: many")]
+        [TestCase("mem.read 0x100 --count=many", "Cannot parse --count: many")]
+        [TestCase("mem.dump 0x100 --count=many", "Cannot parse --count: many")]
+        [TestCase("disasm --addr=0x100 --count=many", "Cannot parse --count: many")]
+        [TestCase("dap.history --count=many", "Cannot parse --count: many")]
+        public void ACountThatIsNoNumber_IsAnError_AndSendsNothing(string line, string expected)
+        {
+            (CommandDispatcher d, RecordingContext ctx, FakeDapSink sink) = Setup();
+
+            d.InvokeText(line, ctx);
+
+            Assert.That(ctx.Sink.Errors, Is.EqualTo(new[] { expected }));
+            Assert.That(sink.Requests, Is.Empty);
         }
 
         // "trace file <name> [append]" / "trace file off" / "trace file" of the older debugger:
@@ -1246,6 +1265,7 @@ namespace RetroCore.Commands.BuiltIn.Tests
 
         // "trace 20" of the older debugger lists the last 20 instructions.
         [TestCase("trace d20", 20)]
+        [TestCase("trace 20", 20)]
         [TestCase("trace 0x10", 16)]
         [TestCase("trace", 0)]
         [TestCase("trace d20 --count=5", 5)]

@@ -22,8 +22,12 @@ namespace RetroCore.Chips.MOS.Tests
     {
         private static CiaTestChip NewChip() => new CiaTestChip(DeviceType.CIA8520);
 
-        /// <summary>The carry into every bit: from one below each power of two (specification, 1.5.10).</summary>
-        /// <param name="bit">The bit that the carry reaches; 24 is past the end.</param>
+        /// <summary>
+        /// The carry into every bit: from one below each power of two (specification, 1.5.10).
+        /// </summary>
+        /// <param name="bit">
+        /// The bit that the carry reaches; 24 is past the end.
+        /// </param>
         [Test]
         public void Counter_CarriesIntoEveryBit([Range(0, 24)] int bit)
         {
@@ -35,7 +39,9 @@ namespace RetroCore.Chips.MOS.Tests
             Assert.That(cia.ReadCount(), Is.EqualTo((1 << bit) + 1 & 0xFFFFFF));
         }
 
-        /// <summary>It goes on by one for each rising edge, with no divider (specification, 1.5.10).</summary>
+        /// <summary>
+        /// It goes on by one for each rising edge, with no divider (specification, 1.5.10).
+        /// </summary>
         [Test]
         public void Counter_CountsEveryPulse()
         {
@@ -65,7 +71,9 @@ namespace RetroCore.Chips.MOS.Tests
             }
         }
 
-        /// <summary>After a reset the counter is 0 and stands (study, section 14b); a write of the low byte starts it.</summary>
+        /// <summary>
+        /// After a reset the counter is 0 and stands (study, section 14b); a write of the low byte starts it.
+        /// </summary>
         [Test]
         public void Reset_StopsTheCounterAtZero()
         {
@@ -89,8 +97,12 @@ namespace RetroCore.Chips.MOS.Tests
         /// Writes while it runs: the high byte stops it, the middle byte does not, the low byte lets it go on
         /// (specification, 1.5.10).
         /// </summary>
-        /// <param name="register">Register written.</param>
-        /// <param name="expected">The counter after the write and three pulses.</param>
+        /// <param name="register">
+        /// Register written.
+        /// </param>
+        /// <param name="expected">
+        /// The counter after the write and three pulses.
+        /// </param>
         [TestCase(Tenths, 0x010277 + 3)]
         [TestCase(Seconds, 0x017705 + 3)]
         [TestCase(Minutes, 0x770205)]
@@ -108,7 +120,9 @@ namespace RetroCore.Chips.MOS.Tests
         /// With control B bit 7 set the three registers write the alarm only: the counter keeps its value, and neither
         /// stops nor starts (specification, 1.5.10).
         /// </summary>
-        /// <param name="runs">The counter runs.</param>
+        /// <param name="runs">
+        /// The counter runs.
+        /// </param>
         [Test]
         public void AlarmWrites_LeaveTheCounter([Values] bool runs)
         {
@@ -155,7 +169,9 @@ namespace RetroCore.Chips.MOS.Tests
             Assert.That(cia.ReadCount(), Is.EqualTo(0x010004));
         }
 
-        /// <summary>With control B bit 7 set a read of the high byte does not freeze (study, section 14b).</summary>
+        /// <summary>
+        /// With control B bit 7 set a read of the high byte does not freeze (study, section 14b).
+        /// </summary>
         [Test]
         public void HighByteRead_WithTheAlarmBitSet_DoesNotFreeze()
         {
@@ -171,7 +187,9 @@ namespace RetroCore.Chips.MOS.Tests
         /// <summary>
         /// The alarm compares all 24 bits (specification, 1.5.10): one that differs in any single bit does not come.
         /// </summary>
-        /// <param name="bit">The bit that differs; 24 for none.</param>
+        /// <param name="bit">
+        /// The bit that differs; 24 for none.
+        /// </param>
         [Test]
         public void Alarm_ComparesEveryBit([Range(0, 24)] int bit)
         {
@@ -190,7 +208,9 @@ namespace RetroCore.Chips.MOS.Tests
         /// The alarm comes at each kind of carry (specification, 1.5.10), and with a write that makes counter and alarm
         /// equal.
         /// </summary>
-        /// <param name="alarm">The alarm.</param>
+        /// <param name="alarm">
+        /// The alarm.
+        /// </param>
         [TestCase(0x000001)]
         [TestCase(0x000100)]
         [TestCase(0x000800)]
@@ -221,7 +241,9 @@ namespace RetroCore.Chips.MOS.Tests
         /// (specification, 1.5.7; Hardware Reference Manual, page 342). The run bit reads 1 afterwards (study, section 8e),
         /// and the timer runs once.
         /// </summary>
-        /// <param name="timer">Which timer.</param>
+        /// <param name="timer">
+        /// Which timer.
+        /// </param>
         [Test]
         public void OneShot_TheHighByteLoadsAndStarts([Values(TimerA, TimerB)] uint timer)
         {
@@ -250,9 +272,15 @@ namespace RetroCore.Chips.MOS.Tests
         /// The clocks of that start are those of a load and start in one write: load in W+2, first count in W+4, underflow
         /// in W + 3 + n (a logic design made from the study of the chip).
         /// </summary>
-        /// <param name="timer">Which timer.</param>
-        /// <param name="latch">Latch value.</param>
-        /// <param name="runs">The timer is running already.</param>
+        /// <param name="timer">
+        /// Which timer.
+        /// </param>
+        /// <param name="latch">
+        /// Latch value.
+        /// </param>
+        /// <param name="runs">
+        /// The timer is running already.
+        /// </param>
         [Test]
         public void OneShot_TheHighByteStartsLikeLoadAndStart(
             [Values(TimerA, TimerB)] uint timer, [Values(1, 2, 5, 300)] int latch, [Values] bool runs)
@@ -282,8 +310,12 @@ namespace RetroCore.Chips.MOS.Tests
         /// The high byte written while the one-shot timer runs starts it again from the new value (study, section 8e), at any
         /// moment of the run. The clock itself is checked by the test before this one.
         /// </summary>
-        /// <param name="timer">Which timer.</param>
-        /// <param name="wait">Clocks between the first start and the second.</param>
+        /// <param name="timer">
+        /// Which timer.
+        /// </param>
+        /// <param name="wait">
+        /// Clocks between the first start and the second.
+        /// </param>
         [Test]
         public void OneShot_TheHighByteStartsItAgain([Values(TimerA, TimerB)] uint timer, [Range(1, 38)] int wait)
         {
@@ -308,7 +340,9 @@ namespace RetroCore.Chips.MOS.Tests
         /// Neither the low byte, nor the high byte in continuous mode, starts a timer; and the high byte of one timer
         /// leaves the other alone (specification, 1.5.7).
         /// </summary>
-        /// <param name="timer">Which timer.</param>
+        /// <param name="timer">
+        /// Which timer.
+        /// </param>
         [Test]
         public void HighByte_StartsOnlyAOneShotTimer([Values(TimerA, TimerB)] uint timer)
         {

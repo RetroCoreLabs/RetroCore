@@ -6,12 +6,16 @@
              x:DataType="vm:CpuTraceToolViewModel">
 
     <DockPanel LastChildFill="True" Background="{DynamicResource WindowBackgroundBrush}">
-        <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Spacing="6" Margin="6">
-            <Button Content="Enable" Command="{Binding EnableCommand}" />
-            <Button Content="Disable" Command="{Binding DisableCommand}" />
-            <Button Content="Refresh" Command="{Binding RefreshCommand}" />
-            <TextBlock Text="{Binding Dap.TraceStatus}" Foreground="{DynamicResource SecondaryTextBrush}" VerticalAlignment="Center" />
-        </StackPanel>
+        <!-- The buttons are narrower than elsewhere: in the column of a small window they stay on one
+             row, and the lines under them are not pushed out of the panel. -->
+        <WrapPanel DockPanel.Dock="Top" Margin="8,4,8,0">
+            <Button Content="Enable" MinWidth="0" Padding="10,0" Margin="0,0,4,4" Command="{Binding EnableCommand}" ToolTip.Tip="Keep the last instructions that ran. The machine is slower while it does." />
+            <Button Content="Disable" MinWidth="0" Padding="10,0" Margin="0,0,4,4" Command="{Binding DisableCommand}" ToolTip.Tip="Keep none, and run at full speed" />
+            <Button Content="Refresh" MinWidth="0" Padding="10,0" Margin="0,0,4,4" Command="{Binding RefreshCommand}" ToolTip.Tip="Read the list again" />
+        </WrapPanel>
+        <TextBlock DockPanel.Dock="Top" Text="{Binding Dap.TraceStatus}" Margin="8,0,8,4" TextWrapping="Wrap" Foreground="{DynamicResource SecondaryTextBrush}" />
+        <TextBlock DockPanel.Dock="Top" Text="{Binding Dap.TraceProblem}" Margin="8,0,8,4" TextWrapping="Wrap" Foreground="{DynamicResource Debug.BreakpointBrush}"
+                   IsVisible="{Binding Dap.TraceProblem, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
         <ScrollViewer>
             <ItemsControl ItemsSource="{Binding Dap.TraceEntries}" Margin="6,2">
                 <!-- Only the rows in view get a container. Lists here can be long (67,876 stack
@@ -24,9 +28,9 @@
                 <ItemsControl.ItemTemplate>
                     <DataTemplate x:DataType="m:TraceItem">
                         <Grid ColumnDefinitions="80,70,*">
-                            <TextBlock Grid.Column="0" Text="{Binding Pc}" FontFamily="Consolas,Menlo,monospace" FontSize="12" Foreground="{DynamicResource Debug.SymbolBrush}" />
-                            <TextBlock Grid.Column="1" Text="{Binding OpCode}" FontFamily="Consolas,Menlo,monospace" FontSize="12" Foreground="{DynamicResource SecondaryTextBrush}" />
-                            <TextBlock Grid.Column="2" Text="{Binding Text}" FontFamily="Consolas,Menlo,monospace" FontSize="12" Foreground="{DynamicResource PrimaryTextBrush}" />
+                            <TextBlock Grid.Column="0" Text="{Binding Pc}" FontFamily="Consolas,Menlo,monospace" FontSize="13" Foreground="{DynamicResource Debug.SymbolBrush}" />
+                            <TextBlock Grid.Column="1" Text="{Binding OpCode}" FontFamily="Consolas,Menlo,monospace" FontSize="13" Foreground="{DynamicResource SecondaryTextBrush}" />
+                            <TextBlock Grid.Column="2" Text="{Binding Text}" FontFamily="Consolas,Menlo,monospace" FontSize="13" Foreground="{DynamicResource PrimaryTextBrush}" />
                         </Grid>
                     </DataTemplate>
                 </ItemsControl.ItemTemplate>

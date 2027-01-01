@@ -85,6 +85,17 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
         /// <summary>The 11-bit operation code (EP of PSTAT, not complemented).</summary>
         public int OperationCode { get; private set; }
 
+        /// <summary>
+        /// The bytes of the operation code as they came from memory: one byte, or two with the first in the upper byte. After a page fault in
+        /// the code, what was read before it.
+        /// </summary>
+        public int CodeBytes { get; private set; }
+
+        /// <summary>
+        /// The operation code is read whole.
+        /// </summary>
+        public bool CodeIsRead { get; private set; }
+
         /// <summary>The direct address of a call or an entry point: the displacement register.</summary>
         public uint DirectAddress { get; private set; }
 
@@ -151,6 +162,8 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
         {
             State = PrefetchState.Cleared;
             _codeTaken = false;
+            CodeIsRead = false;
+            CodeBytes = 0;
             _programCounterClocked = false;
             _operandRunning = false;
             _displacementTaken = false;
@@ -166,6 +179,20 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
             Clear();
             Counters.LoadNext(address);
             State = PrefetchState.Fetching;
+        }
+
+        /// <summary>
+        /// The prefetch was started at an address and has read the operation code there, and the instruction is not taken yet.
+        /// </summary>
+        /// <param name="address">
+        /// The address of the instruction.
+        /// </param>
+        /// <returns>
+        /// True when the code at that address waits to be taken.
+        /// </returns>
+        public bool HoldsCodeAt(uint address)
+        {
+            return State == PrefetchState.Fetching && CodeIsRead && !_codeTaken && Counters.Next == address;
         }
 
         /// <summary>
@@ -371,8 +398,46 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
             // and the registers that say where it goes (4A and 1A, 5104 sheet 5) are clocked by PCONT and EOP only (AMCONT).
             State = PrefetchState.Fetching;
             _codeTaken = false;
+            CodeIsRead = false;
             _programCounterClocked = false;
             _displacementTaken = false;
+        }
+
+        /// <summary>
+        /// Reads the operation code at next P, and nothing more. PRF,START does this: the word that takes the instruction goes on from here.
+        /// </summary>
+        /// <returns>
+        /// False when the page is missing.
+        /// </returns>
+        public bool ReadCode()
+        {
+            if (CodeIsRead)
+            {
+                return true;
+            }
+
+            uint at = Counters.Next;
+            CodeBytes = 0;
+            if (!_ports.ReadInstruction(at, 1, out uint first))
+            {
+                return false;
+            }
+
+            int code = (int)first;
+            if (InstructionFormat.IsLongCode((byte)first))
+            {
+                CodeBytes = code << 8;
+                if (!_ports.ReadInstruction(at + 1, 1, out uint second))
+                {
+                    return false;
+                }
+
+                code = (code << 8) | (int)second;
+            }
+
+            CodeBytes = code;
+            CodeIsRead = true;
+            return true;
         }
 
         private bool TakeCode()
@@ -385,24 +450,13 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
                 _programCounterClocked = true;
             }
 
-            if (!_ports.ReadInstruction(at, 1, out uint first))
+            if (!ReadCode())
             {
                 return false;
             }
 
-            int code = (int)first;
-            uint length = 1;
-            if (InstructionFormat.IsLongCode((byte)first))
-            {
-                if (!_ports.ReadInstruction(at + 1, 1, out uint second))
-                {
-                    return false;
-                }
-
-                code = (code << 8) | (int)second;
-                length = 2;
-            }
-
+            int code = CodeBytes;
+            uint length = code > 0xFF ? 2u : 1u;
             OperationCode = InstructionFormat.OperationCode(code);
             Format = InstructionFormat.Find(OperationCode);
             if (!Format.Known)

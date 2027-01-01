@@ -379,7 +379,7 @@ namespace RetroCore.Chips.Sun.Tests
 
         /// <summary>
         /// Table H-4: for each probe type, what an entry of each type at each level gives. In a row stand, for the levels 0
-        /// to 3, the entry types PTE, reserved, invalid and PTD: "*" the entry, "0" zero, "&gt;" the next level, "-" not
+        /// to 3, the entry types PTE, reserved, invalid and PTD: "*" the entry, "0" zero, ">" the next level, "-" not
         /// reached.
         /// </summary>
         /// <param name="type">

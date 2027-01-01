@@ -403,8 +403,7 @@ namespace RetroCore.Chips.MOS.Tests
         [Test]
         public void Sr_ShiftInExternalCb1_ClockedByCb1Edges_SetsIfr()
         {
-            // SRC = 011: shift IN under external clock on CB1. Each CB1 transition is a
-            // shift sub-phase (two transitions per bit), so 8 bits need 16 phases.
+            // SRC = 011: shift IN under external clock on CB1.
             MOS6522VIA via = NewChip();
             via.WriteByte(IER, (byte)(IER_SET | (byte)IrqFlags.ShiftRegister));
             via.WriteByte(PCR, 0x00);    // CB2 input → drives shifted-in data bit
@@ -412,42 +411,43 @@ namespace RetroCore.Chips.MOS.Tests
             via.SetCb2Input(true);       // data bit = 1
             via.WriteByte(SR, 0x00);     // start (StartShift)
 
-            // ExternalClock fires on each CB1 ACTIVE edge. PCR bit 4 = 0 → active edge is
-            // falling, so only the high→low transitions clock a sub-phase. Each falling
-            // edge is ONE sub-phase and a bit needs two sub-phases, so 8 bits need 16
-            // falling edges. Drive 32 full cycles to comfortably exceed that.
-            for (int i = 0; i < 32; i++)
+            // Eight pulses. CB2 is taken at each rising edge (Rockwell R6522, Figure 24).
+            for (int i = 0; i < 8; i++)
             {
-                via.SetCb1(true);   // rising — not active (PCR bit 4 = 0)
-                via.SetCb1(false);  // falling — active edge, one sub-phase
+                via.SetCb1(false);
+                via.Tick();
+                via.SetCb1(true);
+                via.Tick();
             }
+
+            via.Tick();
 
             Assert.That((via.ReadByte(IFR) & (byte)IrqFlags.ShiftRegister), Is.Not.EqualTo(0),
                 "Shift-in under external CB1 clock must set the SR flag after 8 bits");
         }
 
         [Test]
-        public void Sr_ShiftOutExternalCb1_MacShortcut_SetsIfrImmediately()
+        public void Sr_ShiftOutExternalCb1_SetsIfrAfterTheEighthFallingEdge()
         {
-            // SRC = 111: external-clock shift OUT. ShiftRegister.Write takes the "Mac
-            // compatibility" shortcut: it stores the byte as pending TX and sets IFR.SR
-            // immediately (the host clocks bits out on CB1 / acks via IFR write).
+            // SRC = 111: one bit for each falling edge of CB1 (Rockwell R6522, Figure 28).
             MOS6522VIA via = NewChip();
             via.WriteByte(IER, (byte)(IER_SET | (byte)IrqFlags.ShiftRegister));
             via.WriteByte(ACR, ACR_SRC_OUT_EXT);
 
-            byte txByte = 0;
-            int txCount = 0;
-            via.OnShiftOutput += b => { txByte = b; txCount++; };
-
             via.WriteByte(SR, 0x3C);
-            Assert.That((via.ReadByte(IFR) & (byte)IrqFlags.ShiftRegister), Is.Not.EqualTo(0),
-                "External shift-out must flag the SR immediately (Mac shortcut)");
+            int sent = 0;
+            for (int bit = 0; bit < 8; bit++)
+            {
+                Assert.That((via.PeekByte(IFR) & (byte)IrqFlags.ShiftRegister), Is.EqualTo(0), "no flag before bit " + bit);
+                via.SetCb1(false);
+                via.Tick();
+                via.SetCb1(true);
+                via.Tick();
+                sent = (sent << 1) | (via.Cb2OutputLevel ? 1 : 0);
+            }
 
-            // Acknowledging the SR IFR flag flushes the pending TX byte out via OnShiftOutput.
-            via.WriteByte(IFR, (byte)IrqFlags.ShiftRegister);
-            Assert.That(txCount, Is.EqualTo(1), "Acking SR must emit exactly one TX byte");
-            Assert.That(txByte, Is.EqualTo((byte)0x3C), "Emitted TX byte must equal the SR write");
+            Assert.That((via.PeekByte(IFR) & (byte)IrqFlags.ShiftRegister), Is.Not.EqualTo(0), "flag after eight bits");
+            Assert.That(sent, Is.EqualTo(0x3C), "the byte on CB2");
         }
 
         [Test]
@@ -456,7 +456,16 @@ namespace RetroCore.Chips.MOS.Tests
             MOS6522VIA via = NewChip();
             via.WriteByte(IER, (byte)(IER_SET | (byte)IrqFlags.ShiftRegister));
             via.WriteByte(ACR, ACR_SRC_IN_EXT); // external shift-in
-            via.QueueShiftInput(0x77);          // delivers a byte + sets IFR.SR
+            via.ReadByte(SR);                   // asks for eight bits
+            for (int bit = 0; bit < 8; bit++)
+            {
+                via.SetCb1(false);
+                via.Tick();
+                via.SetCb1(true);
+                via.Tick();
+            }
+
+            via.Tick();
 
             Assert.That((via.PeekByte(IFR) & (byte)IrqFlags.ShiftRegister), Is.Not.EqualTo(0));
             via.ReadByte(SR);                   // reading SR clears the flag

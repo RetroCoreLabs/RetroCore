@@ -68,15 +68,23 @@ namespace RetroCore.Chips.MOS.CIA.MOS6526
         /// <summary>
         /// One clock. It may be left out while <see cref="IsBusy"/> is false and no source comes.
         /// </summary>
-        /// <param name="sources">The sources that come in this clock, a bit for each flag.</param>
-        /// <param name="now">Number of the clock.</param>
+        /// <param name="sources">
+        /// The sources that come in this clock, a bit for each flag.
+        /// </param>
+        /// <param name="now">
+        /// Number of the clock.
+        /// </param>
         public abstract void Clock(int sources, long now);
 
         /// <summary>
         /// The processor reads the register: the flags are cleared and the pin is let go.
         /// </summary>
-        /// <param name="now">Number of the clock.</param>
-        /// <returns>The value.</returns>
+        /// <param name="now">
+        /// Number of the clock.
+        /// </param>
+        /// <returns>
+        /// The value.
+        /// </returns>
         public byte Read(long now)
         {
             byte value = Value;
@@ -90,8 +98,12 @@ namespace RetroCore.Chips.MOS.CIA.MOS6526
         /// The processor writes the register: bit 7 says whether the other bits written as 1 are set or cleared in
         /// the mask.
         /// </summary>
-        /// <param name="value">The byte.</param>
-        /// <param name="now">Number of the clock.</param>
+        /// <param name="value">
+        /// The byte.
+        /// </param>
+        /// <param name="now">
+        /// Number of the clock.
+        /// </param>
         public void Write(byte value, long now)
         {
             int bits = value & (int)IcrFlags.MASK_ALL;
@@ -117,13 +129,17 @@ namespace RetroCore.Chips.MOS.CIA.MOS6526
         /// <summary>
         /// Takes the flags away after a read.
         /// </summary>
-        /// <returns>True when something is still on its way.</returns>
+        /// <returns>
+        /// True when something is still on its way.
+        /// </returns>
         protected abstract bool ClearFlags();
 
         /// <summary>
         /// The mask has been written.
         /// </summary>
-        /// <param name="now">Number of the clock.</param>
+        /// <param name="now">
+        /// Number of the clock.
+        /// </param>
         protected virtual void MaskChanged(long now)
         {
         }
@@ -131,7 +147,9 @@ namespace RetroCore.Chips.MOS.CIA.MOS6526
         /// <summary>
         /// Pulls the pin low or lets it go.
         /// </summary>
-        /// <param name="low">True = pulled low.</param>
+        /// <param name="low">
+        /// True = pulled low.
+        /// </param>
         protected void SetLine(bool low)
         {
             if (low != IsLineLow)
@@ -198,7 +216,9 @@ namespace RetroCore.Chips.MOS.CIA.MOS6526
         /// A write is felt from the next clock on: a request already on its way still comes. The second of two writes
         /// in a row is felt in its own clock (test 11 of dd0dtest).
         /// </summary>
-        /// <param name="now">Number of the clock.</param>
+        /// <param name="now">
+        /// Number of the clock.
+        /// </param>
         protected override void MaskChanged(long now)
         {
             if (WriteClock == now - 1)
@@ -227,7 +247,9 @@ namespace RetroCore.Chips.MOS.CIA.MOS6526
         /// <summary>
         /// Makes the interrupt logic.
         /// </summary>
-        /// <param name="holdsSourcesBack">Each source waits one clock (8520).</param>
+        /// <param name="holdsSourcesBack">
+        /// Each source waits one clock (8520).
+        /// </param>
         public CiaLaterInterrupt(bool holdsSourcesBack)
         {
             _holdsSourcesBack = holdsSourcesBack;

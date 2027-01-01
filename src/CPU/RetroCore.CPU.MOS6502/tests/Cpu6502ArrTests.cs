@@ -21,18 +21,16 @@ namespace RetroCore.CPU.MOS6502.Tests
     /// <remarks>
     /// The expected values follow the description in words in "Documentation for the NMOS 65xx/85xx
     /// Instruction Set" by John West and Marko Mäkelä, section "$6B ARR":
-    /// <list type="bullet">
-    /// <item><description>The accumulator is ANDed with the operand, then rotated right through the
-    /// carry flag. N and Z follow the rotated value.</description></item>
-    /// <item><description>Binary mode: the carry flag is bit 6 of the result, and V is bit 6 of the
-    /// result exclusive-or bit 5 of the result.</description></item>
-    /// <item><description>Decimal mode: N is the old carry flag, Z follows the rotated value before
-    /// any correction, V is set when bit 6 differs between the ANDed and the rotated value.
-    /// When the low digit of the ANDed value plus its own lowest bit is greater than 5, the low
-    /// digit of the result goes up by 6 and nothing is carried into the high digit. When the same
-    /// holds for the high digit, the high digit of the result goes up by 6 and the carry flag is
-    /// set; otherwise the carry flag is cleared.</description></item>
-    /// </list>
+    ///  - The accumulator is ANDed with the operand, then rotated right through the
+    ///    carry flag. N and Z follow the rotated value.
+    ///  - Binary mode: the carry flag is bit 6 of the result, and V is bit 6 of the
+    ///    result exclusive-or bit 5 of the result.
+    ///  - Decimal mode: N is the old carry flag, Z follows the rotated value before
+    ///    any correction, V is set when bit 6 differs between the ANDed and the rotated value.
+    ///    When the low digit of the ANDed value plus its own lowest bit is greater than 5, the low
+    ///    digit of the result goes up by 6 and nothing is carried into the high digit. When the same
+    ///    holds for the high digit, the high digit of the result goes up by 6 and the carry flag is
+    ///    set; otherwise the carry flag is cleared.
     /// </remarks>
     [TestFixture]
     public class Cpu6502ArrTests : Cpu6502TestFixture
@@ -42,7 +40,9 @@ namespace RetroCore.CPU.MOS6502.Tests
         private const string SingleStepArea = "SingleStep6502";
         private const string SingleStepFile = "6b.json";
 
-        /// <summary>The state the instruction must leave behind.</summary>
+        /// <summary>
+        /// The state the instruction must leave behind.
+        /// </summary>
         private struct ArrResult
         {
             public int A;
@@ -52,11 +52,21 @@ namespace RetroCore.CPU.MOS6502.Tests
             public bool C;
         }
 
-        /// <summary>One digit after the correction of decimal mode.</summary>
-        /// <param name="andedDigit">The digit of the ANDed value, which decides.</param>
-        /// <param name="rotatedDigit">The same digit of the rotated value, which is corrected.</param>
-        /// <param name="corrected">True when the digit was corrected.</param>
-        /// <returns>The digit of the result, 0 to 15.</returns>
+        /// <summary>
+        /// One digit after the correction of decimal mode.
+        /// </summary>
+        /// <param name="andedDigit">
+        /// The digit of the ANDed value, which decides.
+        /// </param>
+        /// <param name="rotatedDigit">
+        /// The same digit of the rotated value, which is corrected.
+        /// </param>
+        /// <param name="corrected">
+        /// True when the digit was corrected.
+        /// </param>
+        /// <returns>
+        /// The digit of the result, 0 to 15.
+        /// </returns>
         private static int CorrectDigit(int andedDigit, int rotatedDigit, out bool corrected)
         {
             int rounded = andedDigit + (andedDigit % 2);
@@ -64,12 +74,24 @@ namespace RetroCore.CPU.MOS6502.Tests
             return corrected ? (rotatedDigit + 6) % 16 : rotatedDigit;
         }
 
-        /// <summary>Works out what ARR must give, from the description in words.</summary>
-        /// <param name="a">The accumulator before.</param>
-        /// <param name="operand">The immediate byte.</param>
-        /// <param name="carry">The carry flag before.</param>
-        /// <param name="isDecimal">The decimal flag.</param>
-        /// <returns>The accumulator and the flags after.</returns>
+        /// <summary>
+        /// Works out what ARR must give, from the description in words.
+        /// </summary>
+        /// <param name="a">
+        /// The accumulator before.
+        /// </param>
+        /// <param name="operand">
+        /// The immediate byte.
+        /// </param>
+        /// <param name="carry">
+        /// The carry flag before.
+        /// </param>
+        /// <param name="isDecimal">
+        /// The decimal flag.
+        /// </param>
+        /// <returns>
+        /// The accumulator and the flags after.
+        /// </returns>
         private static ArrResult Expected(int a, int operand, bool carry, bool isDecimal)
         {
             int anded = a & operand;
@@ -116,7 +138,9 @@ namespace RetroCore.CPU.MOS6502.Tests
         /// and C. The flags N, V and Z start as the opposite of what must come out, so a flag that
         /// is not written shows.
         /// </summary>
-        /// <param name="isDecimal">The decimal flag.</param>
+        /// <param name="isDecimal">
+        /// The decimal flag.
+        /// </param>
         [TestCase(false, TestName = "Arr_BinaryMode_All131072Combinations")]
         [TestCase(true, TestName = "Arr_DecimalMode_All131072Combinations")]
         public void Arr_AllCombinations(bool isDecimal)
@@ -172,8 +196,12 @@ namespace RetroCore.CPU.MOS6502.Tests
         /// <summary>
         /// ARR takes two bytes and two clocks, and leaves X, Y, the stack pointer, I and D alone.
         /// </summary>
-        /// <param name="isDecimal">The decimal flag.</param>
-        /// <param name="interruptsOff">The interrupt disable flag.</param>
+        /// <param name="isDecimal">
+        /// The decimal flag.
+        /// </param>
+        /// <param name="interruptsOff">
+        /// The interrupt disable flag.
+        /// </param>
         [Test]
         public void Arr_ChangesNothingButAccumulatorAndFourFlags([Values] bool isDecimal, [Values] bool interruptsOff)
         {

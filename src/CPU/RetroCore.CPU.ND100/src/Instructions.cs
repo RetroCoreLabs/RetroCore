@@ -111,9 +111,6 @@ namespace RetroCore.CPU.ND100
             // https://www.ndwiki.org/wiki/ND-110_CPU
 
 
-            // Instructions from 
-            // https://github.com/tingox/nd100em/blob/master/cpu.c
-
             // Instructions are added to the collection in the order of biggest MASK - to avoid getting a random false hit to early in the decoding process
 
             // Opcodes are listed with Octal values. In the C# code its Hex, as C# doesnt support litteral Octal value

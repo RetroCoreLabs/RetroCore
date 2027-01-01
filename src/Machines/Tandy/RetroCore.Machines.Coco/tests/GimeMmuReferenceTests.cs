@@ -13,20 +13,19 @@ using NUnit.Framework;
 namespace RetroCore.Machines.Coco.Tests
 {
     /// <summary>
-    /// GIME (TCC1014) MMU tests aligned line-for-line with MAME <c>gime.cpp</c>'s
-    /// memory model. These lock the exact translation the real chip performs so the
-    /// CPU's banked writes and the video DMA's reads can never drift apart (the
-    /// failure mode that left gshell rendering a solid colour).
+    /// GIME (TCC1014) MMU tests. They hold the translation from CPU address to RAM, so that the
+    /// CPU's banked writes and the video DMA's reads can never drift apart (if they do, the
+    /// screen shows one solid colour).
     /// </summary>
     /// <remarks>
-    /// <para><b>MAME reference (src/mame/trs/gime.cpp):</b></para>
-    /// Reference rules captured here:
-    ///  - MMU reset map (init): <c>m_mmu[i] = m_mmu[i+8] = 56 + i</c> (lines 308-310).
-    ///  - Task select: <c>bank += (m_gime_registers[1] &amp; 0x01) ? 8 : 0</c> (line 544).
-    ///  - Block lookup: <c>block = m_mmu[bank]</c> (line 547).
-    ///  - 2-8 MB high bits: <c>block |= (($FF9B &gt;&gt; 4) &amp; 3) &lt;&lt; 8</c> (line 550).
-    ///  - RAM address: <c>memory_pointer(block * 0x2000)</c> = <c>ram[(block*0x2000) % ram_size]</c> (lines 588, 611-613).
-    ///  - Video base: <c>($FF9E &lt;&lt; 3) | ($FF9D &lt;&lt; 11)</c> (lines 1220-1221).
+    /// <para><b>Source: Color Computer 3 Service Manual (Tandy, 26-3334), pages 15 and 16:</b></para>
+    ///  - the MMU is 16 registers of 6 bits in two sets of 8 ($FFA0-$FFA7 and $FFA8-$FFAF);
+    ///    the TR bit of $FF91 chooses the set.
+    ///  - bits 5-0 of the register are RAM address bits A18-A13, so one block is 8 KB.
+    ///  - blocks $38-$3F are $70000-$7FFFF, the top 64 KB of a 512 KB machine.
+    /// <para>No document found for the values after a reset (the manual says that software must
+    /// load the registers first), nor for $FF9B as extra address bits for 2 MB.
+    /// Both are our choice.</para>
     /// </remarks>
     [TestFixture]
     [Category("Coco")]
@@ -38,24 +37,24 @@ namespace RetroCore.Machines.Coco.Tests
         private const int Block = 0x2000;     // 8 KB page
         private const int Blocks512K = Ram512K / Block; // 64
 
-        // MAME memory_pointer(block * 0x2000) % ram_size — the authoritative
-        // CPU-visible physical address for a given MMU block on a given RAM size.
-        private static int MamePhysical(int block, int offset, int ramSize)
+        // The physical RAM address of an offset in an MMU block: 8 KB for each block number, and the
+        // number wraps round at the end of the RAM.
+        private static int PhysicalOf(int block, int offset, int ramSize)
             => ((block * Block) % ramSize) + offset;
 
         // ── Reset / standard map ─────────────────────────────────────────────
 
         [Test]
-        public void ResetMap_MatchesMame_TopEightBlocks()
+        public void ResetMap_IsTheTopEightBlocks()
         {
-            // MAME init: m_mmu[i] = m_mmu[i+8] = 56 + i. With the MMU disabled the
-            // standard map is the top 64 KB (blocks 56-63) of physical RAM.
+            // With the MMU disabled the standard map is the top 64 KB (blocks 56-63) of physical RAM:
+            // blocks $38-$3F (service manual, page 16).
             Gime g = new Gime(Ram512K);
             for (int page = 0; page < 8; page++)
             {
                 int expectedBlock = 56 + page;
                 Assert.That(g.MapCpuToPhysical((ushort)(page * Block)),
-                    Is.EqualTo(MamePhysical(expectedBlock, 0, Ram512K)),
+                    Is.EqualTo(PhysicalOf(expectedBlock, 0, Ram512K)),
                     $"standard-map page {page}");
             }
         }
@@ -63,12 +62,12 @@ namespace RetroCore.Machines.Coco.Tests
         // ── High bank values (the values EOU actually writes) ────────────────
 
         [Test]
-        public void HighBankValues_FoldByModulo_LikeMame()
+        public void HighBankValues_FoldByModulo()
         {
             // NitrOS-9 EOU writes 8-bit bank values whose top bits exceed the 64
-            // blocks a 512 KB machine has (observed live: $94, $FD, $BE). MAME folds
-            // these with `(block * 0x2000) % ram_size`; for a power-of-two RAM size
-            // that equals `(block % 64) * 0x2000`. Verify our decode agrees.
+            // blocks a 512 KB machine has (seen: $94, $FD, $BE). The register has 6 bits (service manual,
+            // page 15), so bits 7-6 cannot move the address: `(block % 64) * 0x2000`, which is the same
+            // as `(block * 0x2000) % ram_size` here.
             int[] liveBankValues = { 0x94, 0xFD, 0xBE, 0x37, 0x00, 0x3B };
             Gime g = new Gime(Ram512K);
             g.WriteRegister(0xFF90, 0x40); // INIT0 MMU enable, task 0
@@ -77,7 +76,7 @@ namespace RetroCore.Machines.Coco.Tests
                 int bank = liveBankValues[i];
                 g.WriteRegister(0xFFA0, (byte)bank);   // task0 page0
                 Assert.That(g.MapCpuToPhysical(0x0000),
-                    Is.EqualTo(MamePhysical(bank, 0, Ram512K)),
+                    Is.EqualTo(PhysicalOf(bank, 0, Ram512K)),
                     $"bank value ${bank:X2}");
             }
         }
@@ -124,22 +123,22 @@ namespace RetroCore.Machines.Coco.Tests
             Assert.That(g.ActiveTask, Is.EqualTo(1));
 
             int physical = g.MapCpuToPhysical(0x0000);
-            Assert.That(physical, Is.EqualTo(MamePhysical(0xFB, 0, Ram512K)));
+            Assert.That(physical, Is.EqualTo(PhysicalOf(0xFB, 0, Ram512K)));
             Assert.That(physical, Is.EqualTo(0x76000), "$FB folds to block $3B on 512 KB");
 
             g.WriteCpu(0x0010, 0x5A);
             Assert.That(g.ReadPhysical((uint)(physical + 0x10)), Is.EqualTo(0x5A));
         }
 
-        // ── $FF9B 2 MB bank bits fold away on 512 KB (MAME parity) ────────────
+        // ── $FF9B 2 MB bank bits fold away on 512 KB ──────────────────────────
 
         [Test]
         public void Ff9bBankBits_DoNotChangePhysical_On512K()
         {
-            // MAME ORs ($FF9B>>4 & 3)<<8 into the block, then takes % ram_size.
+            // On a 2 MB machine bits 5-4 of $FF9B are bits 9-8 of the block number (no document found).
             // 256 (one $FF9B step) is a multiple of the 64-block count, so on 512 KB
-            // it folds away. Our MMU ignores $FF9B for 512 KB — verify that matches
-            // MAME's folded result (so we never read the wrong 512 KB bank).
+            // it folds away. Our MMU ignores $FF9B for 512 KB: that must give
+            // the same address (so we never read the wrong 512 KB bank).
             Gime g = new Gime(Ram512K);
             g.WriteRegister(0xFFA0, 0x05);
             g.WriteRegister(0xFF90, 0x40);
@@ -149,9 +148,9 @@ namespace RetroCore.Machines.Coco.Tests
             Assert.That(g.MapCpuToPhysical(0x0000), Is.EqualTo(baseline),
                 "$FF9B 2 MB bank bits must not move the 512 KB physical address");
 
-            // And the MAME formula for the same inputs lands at the same place.
+            // The block number with the $FF9B bits in it lands at the same place.
             int blockWithFf9b = 0x05 | (((0x30 >> 4) & 3) << 8); // 0x305
-            Assert.That(baseline, Is.EqualTo(MamePhysical(blockWithFf9b, 0, Ram512K)));
+            Assert.That(baseline, Is.EqualTo(PhysicalOf(blockWithFf9b, 0, Ram512K)));
         }
 
         // ── Page boundary across the whole 64 KB window ──────────────────────
@@ -171,8 +170,8 @@ namespace RetroCore.Machines.Coco.Tests
             {
                 ushort lo = (ushort)(page * Block);
                 ushort hi = (ushort)(page * Block + 0x1FFF);
-                Assert.That(g.MapCpuToPhysical(lo), Is.EqualTo(MamePhysical(banks[page], 0, Ram512K)), $"page {page} first byte");
-                Assert.That(g.MapCpuToPhysical(hi), Is.EqualTo(MamePhysical(banks[page], 0x1FFF, Ram512K)), $"page {page} last byte");
+                Assert.That(g.MapCpuToPhysical(lo), Is.EqualTo(PhysicalOf(banks[page], 0, Ram512K)), $"page {page} first byte");
+                Assert.That(g.MapCpuToPhysical(hi), Is.EqualTo(PhysicalOf(banks[page], 0x1FFF, Ram512K)), $"page {page} last byte");
             }
         }
 
@@ -199,19 +198,20 @@ namespace RetroCore.Machines.Coco.Tests
 
             for (int page = 0; page < 8; page++)
             {
-                int physical = MamePhysical(banks[page], 0x55, Ram512K);
+                int physical = PhysicalOf(banks[page], 0x55, Ram512K);
                 Assert.That(g.ReadPhysical((uint)physical), Is.EqualTo((byte)(0xC0 + page)),
                     $"video DMA must see the CPU write for page {page}");
             }
         }
 
-        // ── MMU register read-back is 6-bit (MAME read_mmu_register) ─────────
+        // ── MMU register read-back is 6-bit ──────────────────────────────────
 
         [Test]
         public void MmuRegister_ReadBack_IsMaskedToSixBits()
         {
-            // The GIME's 8 MMU bank registers are 6-bit: reading one returns only the
-            // low-6 block number (MAME gime.cpp read_mmu_register: m_mmu & 0x3f). EOU
+            // The GIME's MMU registers have 6 bits (service manual, page 15), so reading one returns only
+            // the low-6 block number. The manual calls the registers write only; no document found for
+            // what a read gives. EOU
             // writes 8-bit values (e.g. $94, $FD, $BE, $40) whose high bits must NOT
             // survive the read-back, or code that reads a bank register computes the
             // wrong block.
@@ -228,7 +228,7 @@ namespace RetroCore.Machines.Coco.Tests
             // (so the read-back masking does NOT change where memory actually lands).
             g.WriteRegister(0xFFA0, 0x40);
             g.WriteRegister(0xFF90, 0x40); // MMU enable
-            Assert.That(g.MapCpuToPhysical(0x0000), Is.EqualTo(MamePhysical(0x40, 0, Ram512K)),
+            Assert.That(g.MapCpuToPhysical(0x0000), Is.EqualTo(PhysicalOf(0x40, 0, Ram512K)),
                 "$40 still folds to block 0 for the actual mapping");
         }
 

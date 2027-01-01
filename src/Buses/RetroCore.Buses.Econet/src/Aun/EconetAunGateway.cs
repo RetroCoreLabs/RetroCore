@@ -40,18 +40,30 @@ namespace RetroCore.Buses.Econet.Aun
         /// <summary>
         /// Told about every AUN message the gateway sends, for diagnosis.
         /// </summary>
-        /// <param name="type">The type of the message.</param>
-        /// <param name="port">The Econet port.</param>
-        /// <param name="control">The Econet control byte, with bit 7 set as on the cable.</param>
-        /// <param name="payloadLength">Data bytes in the message.</param>
+        /// <param name="type">
+        /// The type of the message.
+        /// </param>
+        /// <param name="port">
+        /// The Econet port.
+        /// </param>
+        /// <param name="control">
+        /// The Econet control byte, with bit 7 set as on the cable.
+        /// </param>
+        /// <param name="payloadLength">
+        /// Data bytes in the message.
+        /// </param>
         /// <param name="stage">
         /// Where the gateway stands when the message leaves: 0 no exchange is open; 1 the machine's scout is
         /// acknowledged, its data are awaited; 2 the machine's data are sent, the answer of the far side is
         /// awaited; 3 the same for an immediate operation; 4 a scout is given to the machine, its acknowledge is
         /// awaited; 5 the same for data; 6 an immediate operation is given to the machine, its answer is awaited.
         /// </param>
-        /// <param name="firstPayloadByte">The first data byte, FFFFh when there is none.</param>
-        /// <param name="secondPayloadByte">The second data byte, FFFFh when there is none.</param>
+        /// <param name="firstPayloadByte">
+        /// The first data byte, FFFFh when there is none.
+        /// </param>
+        /// <param name="secondPayloadByte">
+        /// The second data byte, FFFFh when there is none.
+        /// </param>
         public delegate void AunSendObserver(
             AunPacketType type, byte port, byte control, int payloadLength, byte stage, int firstPayloadByte, int secondPayloadByte);
 
@@ -149,16 +161,26 @@ namespace RetroCore.Buses.Econet.Aun
         private TimeProvider _clock = TimeProvider.System;
         private long _clockStart;
 
-        /// <summary>Raised for every AUN message sent, before it leaves. Not raised in raw mode.</summary>
+        /// <summary>
+        /// Raised for every AUN message sent, before it leaves. Not raised in raw mode.
+        /// </summary>
         public event AunSendObserver? OnAunSend;
 
         /// <summary>
         /// Makes a gateway and puts it on the bus.
         /// </summary>
-        /// <param name="bus">The bus of the machine.</param>
-        /// <param name="channel">What carries the UDP messages.</param>
-        /// <param name="localStation">The station number of the machine, 1 to 254. Only its frames are carried.</param>
-        /// <param name="format">AUN messages or whole frames.</param>
+        /// <param name="bus">
+        /// The bus of the machine.
+        /// </param>
+        /// <param name="channel">
+        /// What carries the UDP messages.
+        /// </param>
+        /// <param name="localStation">
+        /// The station number of the machine, 1 to 254. Only its frames are carried.
+        /// </param>
+        /// <param name="format">
+        /// AUN messages or whole frames.
+        /// </param>
         public EconetAunGateway(
             EconetBus bus, IAunDatagramChannel channel, int localStation, EconetWireFormat format = EconetWireFormat.Aun)
             : base(EconetStation.None)
@@ -178,7 +200,9 @@ namespace RetroCore.Buses.Econet.Aun
             channel.OnDatagram += OnDatagram;
         }
 
-        /// <summary>The clock for the time limits. Normally that of the computer.</summary>
+        /// <summary>
+        /// The clock for the time limits. Normally that of the computer.
+        /// </summary>
         public TimeProvider Clock
         {
             get => _clock;
@@ -200,9 +224,15 @@ namespace RetroCore.Buses.Econet.Aun
         /// The IP address of the subnet, such as "192.168.140.0"; the last number does not count and may be left
         /// out. Null or blank switches this off.
         /// </param>
-        /// <param name="port">The UDP port of these stations. Answers are taken from any port.</param>
-        /// <exception cref="ArgumentException">The text is not such an address.</exception>
-        /// <exception cref="ArgumentOutOfRangeException">The port is not 1 to 65535.</exception>
+        /// <param name="port">
+        /// The UDP port of these stations. Answers are taken from any port.
+        /// </param>
+        /// <exception cref="ArgumentException">
+        /// The text is not such an address.
+        /// </exception>
+        /// <exception cref="ArgumentOutOfRangeException">
+        /// The port is not 1 to 65535.
+        /// </exception>
         public void SetSubnet(string? subnetBase, int port)
         {
             if (string.IsNullOrWhiteSpace(subnetBase))
@@ -231,7 +261,9 @@ namespace RetroCore.Buses.Econet.Aun
         /// <summary>
         /// Gives one station an address of its own. It goes before the subnet.
         /// </summary>
-        /// <param name="station">The station number, 1 to 254.</param>
+        /// <param name="station">
+        /// The station number, 1 to 254.
+        /// </param>
         /// <param name="endpoint">
         /// Its address and port. For messages from it to be known, this must be the IP address and not a name.
         /// </param>
@@ -242,7 +274,9 @@ namespace RetroCore.Buses.Econet.Aun
             _hasPeer[station] = true;
         }
 
-        /// <summary>Forgets the open exchange and all waiting messages.</summary>
+        /// <summary>
+        /// Forgets the open exchange and all waiting messages.
+        /// </summary>
         public override void Reset()
         {
             _stage = Stage.Idle;
@@ -252,7 +286,9 @@ namespace RetroCore.Buses.Econet.Aun
         /// <summary>
         /// Takes a broadcast of the machine from the bus. All other frames come by <see cref="EconetBus.OnFrameRouted"/>.
         /// </summary>
-        /// <param name="frame">The frame.</param>
+        /// <param name="frame">
+        /// The frame.
+        /// </param>
         protected override void OnFrameReceived(ReadOnlySpan<byte> frame)
         {
             if (frame.Length < AddressLength || frame[0] != EconetStation.Broadcast || frame[2] != _localStation) return;

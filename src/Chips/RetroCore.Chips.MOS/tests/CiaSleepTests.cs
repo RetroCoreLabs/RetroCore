@@ -25,7 +25,9 @@ namespace RetroCore.Chips.MOS.Tests
     {
         private const double ClockHz = 1_000_000;
 
-        /// <summary>What happens to a chip, with the clock it happened in.</summary>
+        /// <summary>
+        /// What happens to a chip, with the clock it happened in.
+        /// </summary>
         private sealed class Watched
         {
             private readonly List<long> _log = new List<long>();
@@ -67,8 +69,12 @@ namespace RetroCore.Chips.MOS.Tests
         /// wrong easily: short timers, both timers coupled, the serial port turned round, edges on CNT and FLAG, time and
         /// alarm close together.
         /// </summary>
-        /// <param name="part">Which chip.</param>
-        /// <param name="seed">Start of the random numbers.</param>
+        /// <param name="part">
+        /// Which chip.
+        /// </param>
+        /// <param name="seed">
+        /// Start of the random numbers.
+        /// </param>
         [Test]
         public void AsleepOrNot_EverythingIsTheSame(
             [Values(DeviceType.CIA6526R1, DeviceType.CIA6526R2, DeviceType.CIA8520)] DeviceType part, [Range(0, 15)] int seed)
@@ -210,8 +216,12 @@ namespace RetroCore.Chips.MOS.Tests
         /// A timer that counts steadily and shows v may be left alone for v - 1 clocks: in the clock after them it comes to
         /// its underflow.
         /// </summary>
-        /// <param name="part">Which chip.</param>
-        /// <param name="timer">Which timer.</param>
+        /// <param name="part">
+        /// Which chip.
+        /// </param>
+        /// <param name="timer">
+        /// Which timer.
+        /// </param>
         [Test]
         public void CountingTimer_SleepsUntilItsUnderflow(
             [Values(DeviceType.CIA6526R1, DeviceType.CIA8520)] DeviceType part, [Values(TimerA, TimerB)] uint timer)
@@ -248,8 +258,12 @@ namespace RetroCore.Chips.MOS.Tests
         /// <summary>
         /// Timers that stand, or count CNT or timer A, and a stopped clock of day never need a clock by themselves.
         /// </summary>
-        /// <param name="controlA">Control A.</param>
-        /// <param name="controlB">Control B.</param>
+        /// <param name="controlA">
+        /// Control A.
+        /// </param>
+        /// <param name="controlB">
+        /// Control B.
+        /// </param>
         [TestCase(0x00, 0x00)]
         [TestCase(0x21, 0x21)]
         [TestCase(0x21, 0x41)]
@@ -264,7 +278,9 @@ namespace RetroCore.Chips.MOS.Tests
             Assert.That(cia.Chip.ClocksUntilWork(), Is.EqualTo(IWakeableDevice.NoWorkUntilWoken));
         }
 
-        /// <summary>The TOD pin is looked after also while the clock is stopped: the answer goes up to its next pulse.</summary>
+        /// <summary>
+        /// The TOD pin is looked after also while the clock is stopped: the answer goes up to its next pulse.
+        /// </summary>
         [Test]
         public void TodPin_IsCalledForEachPulse()
         {
@@ -282,7 +298,9 @@ namespace RetroCore.Chips.MOS.Tests
         /// A call for several clocks does what as many calls do. The chip that gets it is never asked for more clocks than
         /// it says it can do without, and one.
         /// </summary>
-        /// <param name="part">Which chip.</param>
+        /// <param name="part">
+        /// Which chip.
+        /// </param>
         [Test]
         public void OneCallForManyClocks_IsTheSame([Values(DeviceType.CIA6526R1, DeviceType.CIA8520)] DeviceType part)
         {

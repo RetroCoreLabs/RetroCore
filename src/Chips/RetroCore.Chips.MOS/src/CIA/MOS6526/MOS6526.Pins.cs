@@ -49,25 +49,33 @@ namespace RetroCore.Chips.MOS.CIA.MOS6526
         /// <summary>
         /// Connects pins of port A to ground, or takes the connection away. A pin held low reads 0, an output too.
         /// </summary>
-        /// <param name="mask">One bit for each pin: 0 = held low.</param>
+        /// <param name="mask">
+        /// One bit for each pin: 0 = held low.
+        /// </param>
         public void SetPortAInputMask(byte mask) => _portA.OutsideMask = mask;
 
         /// <summary>
         /// Connects pins of port B to ground, or takes the connection away. A pin held low reads 0, an output too.
         /// </summary>
-        /// <param name="mask">One bit for each pin: 0 = held low.</param>
+        /// <param name="mask">
+        /// One bit for each pin: 0 = held low.
+        /// </param>
         public void SetPortBInputMask(byte mask) => _portB.OutsideMask = mask;
 
         /// <summary>
         /// The pins of port B, without the effects of a read.
         /// </summary>
-        /// <returns>The levels.</returns>
+        /// <returns>
+        /// The levels.
+        /// </returns>
         public byte PeekPortB() => PeekByte((uint)Register.PRB);
 
         /// <summary>
         /// The output latch of port A, whatever the direction of its pins.
         /// </summary>
-        /// <returns>The latch.</returns>
+        /// <returns>
+        /// The latch.
+        /// </returns>
         public byte ReadPortALatch() => _portA.Latch;
 
         // ── FLAG and TOD ────────────────────────────────────────────────────
@@ -75,7 +83,9 @@ namespace RetroCore.Chips.MOS.CIA.MOS6526
         /// <summary>
         /// Sets the level of the FLAG pin. Its falling edge is an interrupt source.
         /// </summary>
-        /// <param name="level">True = high.</param>
+        /// <param name="level">
+        /// True = high.
+        /// </param>
         public void SetFlagInput(bool level)
         {
             if (_flagPin && !level)
@@ -90,7 +100,9 @@ namespace RetroCore.Chips.MOS.CIA.MOS6526
         /// Sets the level of the TOD pin of an 8520, whose counter counts the rising edges. The time of day of the other
         /// chips gets its pulses through <see cref="SetTodPinRate"/>, and this call does nothing there.
         /// </summary>
-        /// <param name="level">True = high.</param>
+        /// <param name="level">
+        /// True = high.
+        /// </param>
         public void SetTodInput(bool level)
         {
             if (_eventCounter != null)
@@ -118,8 +130,12 @@ namespace RetroCore.Chips.MOS.CIA.MOS6526
         /// <summary>
         /// Puts the mains frequency on the TOD pin of a chip with a time of day.
         /// </summary>
-        /// <param name="clockRate">Clocks of the chip in a second.</param>
-        /// <param name="pulseRate">Pulses on the pin in a second, 50 or 60.</param>
+        /// <param name="clockRate">
+        /// Clocks of the chip in a second.
+        /// </param>
+        /// <param name="pulseRate">
+        /// Pulses on the pin in a second, 50 or 60.
+        /// </param>
         public void SetTodPinRate(uint clockRate, uint pulseRate)
         {
             _wake?.Invoke();
@@ -129,7 +145,9 @@ namespace RetroCore.Chips.MOS.CIA.MOS6526
         /// <summary>
         /// Lets the time of day count straight from the clock of the chip, without the pin and its divider.
         /// </summary>
-        /// <param name="cyclesPerTenth">Clocks for a tenth of a second.</param>
+        /// <param name="cyclesPerTenth">
+        /// Clocks for a tenth of a second.
+        /// </param>
         public void SetTodCyclesPerTenth(uint cyclesPerTenth)
         {
             _wake?.Invoke();
@@ -206,14 +224,18 @@ namespace RetroCore.Chips.MOS.CIA.MOS6526
         /// <summary>
         /// Sets the level from outside on the SP pin.
         /// </summary>
-        /// <param name="level">True = high.</param>
+        /// <param name="level">
+        /// True = high.
+        /// </param>
         public void SetSpInput(bool level) => _serial.SetSpInput(level);
 
         /// <summary>
         /// Sets the level from outside on the CNT pin. A rising edge takes a bit into the serial port and counts in a
         /// timer that counts CNT.
         /// </summary>
-        /// <param name="level">True = high.</param>
+        /// <param name="level">
+        /// True = high.
+        /// </param>
         public void SetCntInput(bool level)
         {
             _wake?.Invoke();
@@ -223,7 +245,9 @@ namespace RetroCore.Chips.MOS.CIA.MOS6526
         /// <summary>
         /// Puts a whole byte into the serial data register, with its interrupt flag, whatever the direction.
         /// </summary>
-        /// <param name="data">The byte.</param>
+        /// <param name="data">
+        /// The byte.
+        /// </param>
         public void QueueSerialInput(byte data)
         {
             _wake?.Invoke();
@@ -233,8 +257,12 @@ namespace RetroCore.Chips.MOS.CIA.MOS6526
         /// <summary>
         /// The same for a byte another chip has sent. Only a port that receives takes it.
         /// </summary>
-        /// <param name="data">The byte.</param>
-        /// <returns>True when the port has taken the byte.</returns>
+        /// <param name="data">
+        /// The byte.
+        /// </param>
+        /// <returns>
+        /// True when the port has taken the byte.
+        /// </returns>
         public bool DeliverFastSerialByte(byte data)
         {
             if (_serial.IsOutput)
@@ -281,8 +309,12 @@ namespace RetroCore.Chips.MOS.CIA.MOS6526
         /// <summary>
         /// Sets the block of addresses the chip is selected in.
         /// </summary>
-        /// <param name="startAddress">First address.</param>
-        /// <param name="endAddress">Last address.</param>
+        /// <param name="startAddress">
+        /// First address.
+        /// </param>
+        /// <param name="endAddress">
+        /// Last address.
+        /// </param>
         public void SetAddressRange(uint startAddress, uint endAddress)
         {
             StartAddress = startAddress;

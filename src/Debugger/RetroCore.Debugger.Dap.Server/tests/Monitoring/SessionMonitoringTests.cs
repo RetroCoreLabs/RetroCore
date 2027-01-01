@@ -161,6 +161,19 @@ namespace RetroCore.Debugger.Dap.Server.Tests.Monitoring
             Assert.That(_session.ActivityLog.Count, Is.EqualTo(4), "nor in the activity log");
         }
 
+        /// <summary>A window of the same program that looks all the time gets the same answers and leaves no lines.</summary>
+        [Test]
+        public void Looking_GivesTheAnswer_AndIsNotNoted()
+        {
+            DapResponse asked = _client.SendRequest(DapCommands.Threads, new { });
+            DapResponse looked = _session.Look(DapCommands.Threads);
+
+            Assert.That(looked.Success, Is.EqualTo(asked.Success));
+            Assert.That(looked.Body, Is.TypeOf(asked.Body!.GetType()));
+            Assert.That(AskForHistory().TotalEntries, Is.EqualTo(2), "only what was asked");
+            Assert.That(_session.ActivityLog.Count, Is.EqualTo(2));
+        }
+
         [Test]
         public void TheFilter_LooksAtTheNameAndTheErrorMessage_WhateverTheCase()
         {

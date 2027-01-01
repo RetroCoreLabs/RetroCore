@@ -266,7 +266,9 @@ namespace RetroCore.Devices.IEC.Lle
             _cpu.ClearInterrupt(IrqType.IRQ);
             ReleaseAllBusLines();
             // Put the device-number jumpers and the idle bus levels on VIA1's pins, so the ROM
-            // reads the right jumpers before the first bus edge arrives.
+            // reads the right jumpers before the first bus edge arrives. CA1 (ATN IN) is low at
+            // rest; the VIA must know that level to see the first ATN as an edge.
+            _via1.SetCa1(false);
             PresentBusToVia1();
         }
 

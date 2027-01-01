@@ -151,14 +151,19 @@ namespace RetroCore.CPU.ND500
         /// bits below G; "if G=1 and (St=1 or L=1) then add one". So 0.5 gives 0, 1.5 gives 2,
         /// 2.5 gives 2, above a half rounds up and below a half rounds down. The format is sign and
         /// magnitude (7.2.5), so the rule works on the magnitude and the sign is put back after:
-        /// -0.5 gives 0, -1.5 gives -2, -2.5 gives -2. Owner decision 2026-11-24 for the "The result
+        /// -0.5 gives 0, -1.5 gives -2, -2.5 gives -2. That is the ND-5000, for the "The result
         /// is rounded" of INTR (10.35) and WCONR, BYCONR, HCONR (15.3).
+        /// <para>
+        /// The ND-500 adds one at the bit below the last one and cuts off (ND-500 binder with drawings, pages 121 and 137 to 141), so a number
+        /// exactly halfway goes away from zero: 0.5 gives 1, 2.5 gives 3, -2.5 gives -3. Owner decision 2027-01-01.
+        /// </para>
         /// </summary>
         /// <param name="bits">The F (low 32 bits) or D operand.</param>
         /// <param name="isDouble">True for D.</param>
+        /// <param name="halfAwayFromZero">True for the ND-500: a number exactly halfway goes away from zero. False for the ND-5000: it goes to the even neighbour.</param>
         /// <param name="negative">The operand's sign bit (false for an operand of exponent field 0).</param>
         /// <returns>The rounded magnitude.</returns>
-        public static BigInteger RoundToInteger(ulong bits, bool isDouble, out bool negative)
+        public static BigInteger RoundToInteger(ulong bits, bool isDouble, bool halfAwayFromZero, out bool negative)
         {
             Decode(bits, isDouble ? DoubleMantissaBits : SingleMantissaBits, out negative, out BigInteger sig, out int scale);
             if (sig.IsZero)
@@ -175,7 +180,7 @@ namespace RetroCore.CPU.ND500
             bool l = !(kept & 1).IsZero;
             bool g = !((sig >> (drop - 1)) & 1).IsZero;
             bool st = !(sig & ((BigInteger.One << (drop - 1)) - 1)).IsZero;
-            if (g && (st || l))
+            if (g && (st || l || halfAwayFromZero))
             {
                 kept += 1;
             }
@@ -198,6 +203,9 @@ namespace RetroCore.CPU.ND500
         /// <param name="rounded">
         /// True for the nearest whole number, as <see cref="RoundToInteger"/>; false for the one towards zero.
         /// </param>
+        /// <param name="halfAwayFromZero">
+        /// With <paramref name="rounded"/>: true for the ND-500, false for the ND-5000; see <see cref="RoundToInteger"/>.
+        /// </param>
         /// <param name="width">
         /// The number of bits of the target: 8, 16 or 32.
         /// </param>
@@ -207,14 +215,14 @@ namespace RetroCore.CPU.ND500
         /// <returns>
         /// The low 32 bits.
         /// </returns>
-        public static uint ToInteger(ulong bits, bool isDouble, bool rounded, int width, out bool fits)
+        public static uint ToInteger(ulong bits, bool isDouble, bool rounded, bool halfAwayFromZero, int width, out bool fits)
         {
             ulong operand = isDouble ? bits : bits & 0xFFFFFFFF;
             BigInteger whole;
             bool negative;
             if (rounded)
             {
-                whole = RoundToInteger(operand, isDouble, out negative);
+                whole = RoundToInteger(operand, isDouble, halfAwayFromZero, out negative);
             }
             else
             {

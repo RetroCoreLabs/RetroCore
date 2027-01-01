@@ -38,10 +38,14 @@ namespace RetroCore.CPU.Intelx86.Tests.Instructions
         private const int FlagOverflow = 0x0800;
         private const int AllSix = FlagCarry | FlagParity | FlagAuxiliary | FlagZero | FlagSign | FlagOverflow;
 
-        /// <summary>AH values for the whole-AX checks: both ends, where a count up or down wraps, and one in between.</summary>
+        /// <summary>
+        /// AH values for the whole-AX checks: both ends, where a count up or down wraps, and one in between.
+        /// </summary>
         private static readonly byte[] s_highBytes = { 0x00, 0x01, 0x12, 0xFE, 0xFF };
 
-        /// <summary>What the instruction must leave behind.</summary>
+        /// <summary>
+        /// What the instruction must leave behind.
+        /// </summary>
         private struct Expected
         {
             public int Ax;
@@ -50,7 +54,9 @@ namespace RetroCore.CPU.Intelx86.Tests.Instructions
 
         // ── All inputs ───────────────────────────────────────────────────
 
-        /// <summary>All 256 AL values, CF and AF clear and set, five AH values: AX and the flags the manual defines.</summary>
+        /// <summary>
+        /// All 256 AL values, CF and AF clear and set, five AH values: AX and the flags the manual defines.
+        /// </summary>
         [Test]
         public void EveryInput_GivesWhatTheStepsGive(
             [Values(CpuLevel.Intel8086, CpuLevel.Intel8088, CpuLevel.Intel80186, CpuLevel.Intel80286,
@@ -62,7 +68,9 @@ namespace RetroCore.CPU.Intelx86.Tests.Instructions
             CheckEveryInput(level, opcode, defined);
         }
 
-        /// <summary>The same inputs, with the flags the manual leaves undefined, for the processors that were recorded.</summary>
+        /// <summary>
+        /// The same inputs, with the flags the manual leaves undefined, for the processors that were recorded.
+        /// </summary>
         [Test]
         public void EveryInput_UndefinedFlagsAreThoseOfTheByteAddition(
             [Values(CpuLevel.Intel8086, CpuLevel.Intel8088, CpuLevel.Intel80286, CpuLevel.Intel80386)] CpuLevel level,
@@ -73,7 +81,9 @@ namespace RetroCore.CPU.Intelx86.Tests.Instructions
 
         // ── What the instructions are for ────────────────────────────────
 
-        /// <summary>ADD and then DAA on every pair of two-digit decimal numbers gives the decimal sum, with CF as the hundreds.</summary>
+        /// <summary>
+        /// ADD and then DAA on every pair of two-digit decimal numbers gives the decimal sum, with CF as the hundreds.
+        /// </summary>
         [Test]
         public void AddThenDaa_AddsDecimalNumbers([Values(CpuLevel.Intel8086, CpuLevel.Intel80286)] CpuLevel level)
         {
@@ -93,7 +103,9 @@ namespace RetroCore.CPU.Intelx86.Tests.Instructions
             }
         }
 
-        /// <summary>SUB and then DAS on every pair of two-digit decimal numbers gives the decimal difference, with CF as the borrow.</summary>
+        /// <summary>
+        /// SUB and then DAS on every pair of two-digit decimal numbers gives the decimal difference, with CF as the borrow.
+        /// </summary>
         [Test]
         public void SubThenDas_SubtractsDecimalNumbers([Values(CpuLevel.Intel8086, CpuLevel.Intel80286)] CpuLevel level)
         {
@@ -112,7 +124,9 @@ namespace RetroCore.CPU.Intelx86.Tests.Instructions
             }
         }
 
-        /// <summary>ADD then AAA, and SUB then AAS, on every pair of digits: one digit in AL, the carry or borrow in AH and CF.</summary>
+        /// <summary>
+        /// ADD then AAA, and SUB then AAS, on every pair of digits: one digit in AL, the carry or borrow in AH and CF.
+        /// </summary>
         [Test]
         public void AsciiAdjust_WorksOnEveryPairOfDigits([Values(CpuLevel.Intel8086, CpuLevel.Intel80286)] CpuLevel level)
         {
@@ -218,7 +232,9 @@ namespace RetroCore.CPU.Intelx86.Tests.Instructions
 
         // ── Everything else stays as it was ──────────────────────────────
 
-        /// <summary>Only AX and the six result flags change: not the top half of EAX, the other registers, TF, IF, DF or memory.</summary>
+        /// <summary>
+        /// Only AX and the six result flags change: not the top half of EAX, the other registers, TF, IF, DF or memory.
+        /// </summary>
         [Test]
         public void NothingElseChanges([Values(Daa, Das, Aaa, Aas)] byte opcode)
         {
@@ -255,7 +271,9 @@ namespace RetroCore.CPU.Intelx86.Tests.Instructions
                 : AsciiSteps(from286, opcode == Aas, ax, af);
         }
 
-        /// <summary>SDM Vol. 2A, "DAA" and "DAS", Operation.</summary>
+        /// <summary>
+        /// SDM Vol. 2A, "DAA" and "DAS", Operation.
+        /// </summary>
         private static Expected DecimalSteps(bool from286, bool subtract, int ax, bool cf, bool af)
         {
             int oldAl = ax & 0xFF;              // old_AL := AL
@@ -297,7 +315,9 @@ namespace RetroCore.CPU.Intelx86.Tests.Instructions
             return Result((ax & 0xFF00) | al, al, cf, af, oldAl, subtract ? -taken : taken);
         }
 
-        /// <summary>SDM Vol. 2A, "AAA" and "AAS", Operation; for the 8086 the 80C186XL User's Manual, table C-4.</summary>
+        /// <summary>
+        /// SDM Vol. 2A, "AAA" and "AAS", Operation; for the 8086 the 80C186XL User's Manual, table C-4.
+        /// </summary>
         private static Expected AsciiSteps(bool from286, bool subtract, int ax, bool af)
         {
             int oldAl = ax & 0xFF;
@@ -321,7 +341,9 @@ namespace RetroCore.CPU.Intelx86.Tests.Instructions
             return Result(ax & 0xFF0F, alBeforeMask, adjust, adjust, oldAl, adjust ? 6 * sign : 0);
         }
 
-        /// <summary>Puts AX and the flags together. OF: the signed sum of the old AL and the correction does not fit in a byte.</summary>
+        /// <summary>
+        /// Puts AX and the flags together. OF: the signed sum of the old AL and the correction does not fit in a byte.
+        /// </summary>
         private static Expected Result(int ax, int flagByte, bool cf, bool af, int oldAl, int correction)
         {
             int signedSum = (sbyte)oldAl + correction;
@@ -392,7 +414,9 @@ namespace RetroCore.CPU.Intelx86.Tests.Instructions
             cpu.ExecuteOne();
         }
 
-        /// <summary>Runs the two instructions at the start of the code with AX and BL set.</summary>
+        /// <summary>
+        /// Runs the two instructions at the start of the code with AX and BL set.
+        /// </summary>
         private static void RunTwo(Cpu8086 cpu, int ax, int bl)
         {
             cpu.Registers.BX = (ushort)bl;

@@ -91,13 +91,14 @@ namespace RetroCore.Machines.BBCMicro
         // these bits are 01 ($FE34-$FE37), or, with bit 2 alone, where it is 1.
         private uint _accconMask = 0x0C;
 
-        // Econet interrupt gate (MAME bbcb.cpp): reading $FE20-$FE2F turns the Econet IRQ
-        // ON, reading $FE18-$FE1F turns it OFF — the BBC's "dummy read" interrupt enable.
+        // Econet interrupt gate (Service Manual, October 1985, 5.11 and IC39): reading $FE20-$FE2F turns the
+        // Econet interrupt ON, reading $FE18-$FE1F turns it OFF — the BBC's "dummy read" interrupt enable.
         private bool _econetIntEnabled;
 
         /// <summary>
         /// The Econet station number returned from <c>$FE18-$FE1F</c> (the STATID links).
-        /// Default <c>$FE</c> (254) matches the MAME BBC DIP default; set per machine config.
+        /// The links can make any value from 0 to 255 (Service Manual, October 1985, IC80). The default
+        /// <c>$FE</c> (254) is a choice of this emulator; set per machine config.
         /// </summary>
         public byte EconetStationId { get; set; } = 0xFE;
 

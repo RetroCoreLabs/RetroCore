@@ -24,6 +24,18 @@ namespace RetroCore.CPU.MOS6502.Tests
             Assert.That(Cpu.Disassembler.DisassembleSingleInstruction(0x8000), Is.EqualTo("NOP"));
         }
 
+        /// <summary>
+        /// A window of lines that starts near the top of memory ends at $FFFF. It used to begin again at $0000 and
+        /// never ended, which hung the program when a debugger looked at a machine that stood there.
+        /// </summary>
+        [Test]
+        public void RangeOverTheTopOfMemory_EndsThere()
+        {
+            System.Threading.Tasks.Task<Dictionary<uint, string>> lines = System.Threading.Tasks.Task.Run(() => Cpu.Disassembler.Disassemble(0xFFF0, 0x10060));
+            Assert.That(lines.Wait(10000), Is.True, "it does not end");
+            foreach (uint address in lines.Result.Keys) Assert.That(address, Is.InRange(0xFFF0u, 0xFFFFu));
+        }
+
         [Test]
         public void Accumulator_EmitsA()
         {

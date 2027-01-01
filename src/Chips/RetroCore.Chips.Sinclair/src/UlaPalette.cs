@@ -20,11 +20,13 @@ namespace RetroCore.Chips.Sinclair
     ///  - Bright  (BRIGHT=1): the lit primaries use 0xFF (255) intensity.
     ///
     /// Black is identical at both intensities (there is no "bright black").
-    /// Intensity values match the legacy port table at Chips/Screen.cs:102-127.
+    /// The two levels 0xCD and 0xFF are a choice of this emulator; no document gives them.
     /// </remarks>
     public static class UlaPalette
     {
-        /// <summary>Number of entries in the full palette (8 normal + 8 bright).</summary>
+        /// <summary>
+        /// Number of entries in the full palette (8 normal + 8 bright).
+        /// </summary>
         public const int ColourCount = 16;
 
         // Index layout: [bright*8 + colour], colour bits are (G R B).
@@ -54,9 +56,15 @@ namespace RetroCore.Chips.Sinclair
         /// <summary>
         /// ARGB colour for a 3-bit Spectrum colour value at the given brightness.
         /// </summary>
-        /// <param name="colour">3-bit colour value (0..7), GRB order.</param>
-        /// <param name="bright">true for the BRIGHT intensity level.</param>
-        /// <returns>Packed 0xAARRGGBB colour.</returns>
+        /// <param name="colour">
+        /// 3-bit colour value (0..7), GRB order.
+        /// </param>
+        /// <param name="bright">
+        /// true for the BRIGHT intensity level.
+        /// </param>
+        /// <returns>
+        /// Packed 0xAARRGGBB colour.
+        /// </returns>
         public static uint Argb(int colour, bool bright)
         {
             int index = (bright ? 8 : 0) + (colour & 0x07);
@@ -67,6 +75,12 @@ namespace RetroCore.Chips.Sinclair
         /// ARGB colour by absolute palette index (0..15). Index 0..7 = normal,
         /// 8..15 = bright.
         /// </summary>
+        /// <param name="index">
+        /// Palette index; only its lowest 4 bits count.
+        /// </param>
+        /// <returns>
+        /// Packed 0xAARRGGBB colour.
+        /// </returns>
         public static uint ArgbByIndex(int index) => s_colours[index & 0x0F];
     }
 }

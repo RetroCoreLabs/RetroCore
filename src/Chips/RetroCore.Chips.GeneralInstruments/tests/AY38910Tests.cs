@@ -14,8 +14,7 @@ namespace RetroCore.Chips.GeneralInstruments.Tests
     /// <summary>
     /// Functional tests for the AY-3-8910 port — register round-trip, I/O port
     /// dispatch, Port A write callback (Tiki-100 scroll pattern), mixer
-    /// integration. Sample-generation correctness is validated against the
-    /// MAME reference at the machine integration level.
+    /// integration. The sound itself is tested in AY38910SoundTests.
     /// </summary>
     [TestFixture]
     public class AY38910Tests

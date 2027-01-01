@@ -6,8 +6,12 @@
              x:DataType="vm:SourceDocumentViewModel">
 
     <UserControl.Styles>
+        <!-- Transparent, so the whole line takes the double-click and not only its letters. -->
+        <Style Selector="Border.sourceRow">
+            <Setter Property="Background" Value="Transparent" />
+        </Style>
         <!-- Current execution line: semantic wash (repaints live on a theme-variant switch). -->
-        <Style Selector="Border.current">
+        <Style Selector="Border.sourceRow.current">
             <Setter Property="Background" Value="{DynamicResource Debug.CurrentLineBackground}" />
         </Style>
     </UserControl.Styles>
@@ -23,17 +27,16 @@
             </ItemsControl.ItemsPanel>
             <ItemsControl.ItemTemplate>
                 <DataTemplate x:DataType="m:SourceLineItem">
-                    <Border Classes.current="{Binding IsCurrent}" Padding="0,1">
+                    <Border Classes="sourceRow" Classes.current="{Binding IsCurrent}" Padding="0,1" DoubleTapped="OnLineDoubleTapped"
+                                ToolTip.Tip="Double-click to set or remove a breakpoint">
                         <Grid ColumnDefinitions="16,44,*">
                             <!-- Gutter: red breakpoint dot. -->
-                            <TextBlock Grid.Column="0" Text="●" Foreground="{DynamicResource Debug.BreakpointBrush}" FontSize="11"
-                                       HorizontalAlignment="Center" VerticalAlignment="Center"
-                                       IsVisible="{Binding HasBreakpoint}" />
+                            <Ellipse Grid.Column="0" Width="8" Height="8" Fill="{DynamicResource Debug.BreakpointBrush}" IsVisible="{Binding HasBreakpoint}" />
                             <!-- Current-line marker + line number. -->
-                            <TextBlock Grid.Column="1" FontFamily="Consolas,Menlo,monospace" FontSize="12"
+                            <TextBlock Grid.Column="1" FontFamily="Consolas,Menlo,monospace" FontSize="13"
                                        Foreground="{DynamicResource SecondaryTextBrush}" TextAlignment="Right" Margin="0,0,6,0"
                                        Text="{Binding LineNumber}" />
-                            <TextBlock Grid.Column="2" FontFamily="Consolas,Menlo,monospace" FontSize="12"
+                            <TextBlock Grid.Column="2" FontFamily="Consolas,Menlo,monospace" FontSize="13"
                                        Foreground="{DynamicResource PrimaryTextBrush}" Text="{Binding Text}" />
                         </Grid>
                     </Border>

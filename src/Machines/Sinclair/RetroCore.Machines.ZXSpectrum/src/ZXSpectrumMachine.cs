@@ -253,12 +253,16 @@ namespace RetroCore.Machines.ZXSpectrum
             // 50 Hz IM 1. The ULA holds the line for a short time only; a program with interrupts off then misses it.
             _ula.OnInterruptRaised += () => _cpu.SetIntLine(active: true);
             _ula.OnInterruptEnded += () => _cpu.SetIntLine(active: false);
-            _ula.OnBeeperBitsChanged += (ear, mic) => _beeper.SetSound(ear); // bit 4 = speaker
+            _ula.OnBeeperBitsChanged += (ear, mic) => _beeper.SetOutput(ear, mic); // bit 4 = loudspeaker, bit 3 = cassette output; both are on one pin of the ULA
 
             // ── 128K: AY-3-8912 + $7FFD paging. ──
             if (cfg.IsAtLeast128K && _pagedC000 != null && _banks != null)
             {
                 _ay = new AY38910(0xFFFD, "AY-3-8912", cfg.ClockHz, 44100, 0.5f, AY38910ChipType.AY38912);
+                // The 128 has a resistor from each output of the sound chip to transistor TR15 (R139 to R143), and its
+                // sound goes to the television, not to a loudspeaker in the case (service manual of the 128, pages 1.13, 1.17).
+                _ay.OutputWiring = AY38910OutputWiring.OwnResistors;
+                _beeper.Circuit = BeeperCircuit.Television;
                 _soundMixer.AddChip(_ay);
                 _ayPorts = new Ay128PortAdapter(_ay);
 

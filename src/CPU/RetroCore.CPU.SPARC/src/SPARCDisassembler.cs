@@ -80,6 +80,9 @@ public sealed class SPARCDisassembler : DisassemblerBase
         for (uint address = startAddress; address < endAddress; address += 4)
         {
             result[address] = DisassembleSingleInstruction(address);
+
+            // At the top of the address space the sum starts again at 0, which is below any end address.
+            if (address > uint.MaxValue - 4) break;
         }
         return result;
     }

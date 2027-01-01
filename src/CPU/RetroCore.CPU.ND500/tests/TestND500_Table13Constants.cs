@@ -149,8 +149,7 @@ namespace RetroCore.CPU.ND500.Tests
         }
 
         // ---- integer rows of Table 13: a constant wider than the operand type is IOS
-        // (BY with :W/:F/:D, H with :W/:F/:D, W with :D, BI with anything but :S).
-        // BY with :H is NOT IOS: owner decision 2026-11-24, against the table (see below).
+        // (BY with :H/:W/:F/:D, H with :W/:F/:D, W with :D, BI with anything but :S).
         // IOS is ND-05.009.4 trap condition bit 34 (illegal operand specifier).
 
         private const ulong IosBit = 1UL << 34;
@@ -172,26 +171,22 @@ namespace RetroCore.CPU.ND500.Tests
         }
 
         /// <summary>
-        /// BY1 + $0x1234 (:H constant, 0CEH). Table 13 says IOS; owner decision 2026-11-24, against
-        /// the table: a BY instruction takes a :H constant and uses its low byte (0x34), because the
-        /// real PLANC-500 G compiler writes such constants. 0x7F + 0x34 = 0xB3.
+        /// BY1 + $0x1234 (:H constant, 0CEH): Table 13 BY row, :H is IOS and the register keeps its value.
         /// </summary>
         [Test]
-        public void By_Add_HalfwordConstant_Uses_Low_Byte()
+        public void By_Add_HalfwordConstant_Is_Ios()
         {
-            AssertPasses(Case("BY1 + $4660:H", new[] { 0xFC, 0x34, 0xCE, 0x12, 0x34 },
-                i => i.I1 = 0x7F, f => f.I1 = 0xB3));
+            AssertIos("BY1 + $4660:H", new[] { 0xFC, 0x34, 0xCE, 0x12, 0x34 });
         }
 
         /// <summary>
         /// The exact bytes the real PLANC-500 G compiler writes for BY := 128 (ABS of a set,
-        /// nd-lang probe be/BE22): 06 CE 00 80, BY3 := halfword constant 128. I3 gets 128.
+        /// nd-lang probe be/BE22): 06 CE 00 80, BY3 := halfword constant 128. A fault of the compiler: Table 13 makes it IOS.
         /// </summary>
         [Test]
-        public void By_Assign_HalfwordConstant_128_From_Real_Compiler()
+        public void By_Assign_HalfwordConstant_128_From_Real_Compiler_Is_Ios()
         {
-            AssertPasses(Case("BY3 := $128:H", new[] { 0x06, 0xCE, 0x00, 0x80 },
-                null, f => f.I3 = 0x80));
+            AssertIos("BY3 := $128:H", new[] { 0x06, 0xCE, 0x00, 0x80 });
         }
 
         /// <summary>H1 + $0x12345678 (:W constant): Table 13 H row, :W is IOS.</summary>
@@ -313,8 +308,6 @@ namespace RetroCore.CPU.ND500.Tests
         private static readonly string[] FilesOfTheNd5000 =
         {
             "COMPARE_test.json",        // BI TEST: C
-            "bitfield_getbf.json",      // a field of 32 bits, and Z, S, C, O
-            "bitfield_putbf.json",      // S
             "FLOAT_MATH_biconv.json",   // S of a bit that is 1
         };
 

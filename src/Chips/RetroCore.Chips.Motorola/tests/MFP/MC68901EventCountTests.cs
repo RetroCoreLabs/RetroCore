@@ -65,7 +65,9 @@ namespace RetroCore.Chips.Motorola.Tests.MFP
             return isTimerB ? Tbcr : Tacr;
         }
 
-        /// <summary>Pending bit of the timer in IPRA: bit 0 for B (channel 8), bit 5 for A (channel 13).</summary>
+        /// <summary>
+        /// Pending bit of the timer in IPRA: bit 0 for B (channel 8), bit 5 for A (channel 13).
+        /// </summary>
         private static byte Bit(bool isTimerB)
         {
             return isTimerB ? (byte)0x01 : (byte)0x20;
@@ -83,7 +85,9 @@ namespace RetroCore.Chips.Motorola.Tests.MFP
             }
         }
 
-        /// <summary>Sets the timer up, stopped first, then event count mode, with its input at rest.</summary>
+        /// <summary>
+        /// Sets the timer up, stopped first, then event count mode, with its input at rest.
+        /// </summary>
         private void Start(bool isTimerB, bool isRising, byte count)
         {
             // AER bit 3 is the edge of timer B's input, bit 4 of timer A's (section 6.1.3).

@@ -38,8 +38,8 @@ namespace RetroCore.Machines.Sun2.Mmu
 
     /// <summary>
     /// Bus-error cause bits in the low byte of the latch, as named by the
-    /// <c>BusErr*</c> constants in the Sun-2 machine (from the legacy
-    /// <c>SUN2_BUSERROR</c> flags).
+    /// <c>BusErr*</c> constants in the Sun-2 machine (Sun-2 Architecture Manual, page 6,
+    /// section 4.4).
     /// </summary>
     /// <remarks>
     /// Only the two bits the machine names as constants are listed; nothing
@@ -64,12 +64,12 @@ namespace RetroCore.Machines.Sun2.Mmu
     /// <summary>
     /// Sun-2 FC=3 bus-error latch. Captured by hardware on every bus-fault
     /// (timeout, invalid PMEG, write-to-read-only, etc.) and read by the
-    /// 68010's exception handler to identify the failure mode. Per the
-    /// legacy <c>SunDevices.cs:73-79</c>, reading the low byte
-    /// auto-clears the latch.
+    /// 68010's exception handler to identify the failure mode. The manual
+    /// (Sun-2 Architecture Manual, page 6, section 4.4) says "Initialization: software read
+    /// of register"; here reading the low byte clears the latch.
     ///
-    /// <para>Address decoded from <c>SunDevices.cs:258-264</c> in the legacy
-    /// emulator (BUSERR = 6 in ((addr right-shifted by 1) AND 7) → byte addresses
+    /// <para>Address (A3-A1 = 110 chooses the bus error register, page 4,
+    /// section 4.1 → byte addresses
     /// 0xC / 0xD inside the FC=3 control space).</para>
     /// </summary>
     [Chip(0,
@@ -80,7 +80,7 @@ namespace RetroCore.Machines.Sun2.Mmu
     [ChipRegisterMap(typeof(Sun2BusErrWideRegister), RegisterWidthBytes = 2, ByteOrder = RegisterByteOrder.BigEndian)]
     public sealed class Sun2BusErrRegister : ChipBase, IMemoryDevice
     {
-        // FC=3 byte addresses for the bus-err register (legacy: (addr>>1)&7 == 6).
+        // FC=3 byte addresses for the bus-err register (A3-A1 = 110).
         private const uint AddrHi = 0x0C;
         private const uint AddrLo = 0x0D;
 
@@ -142,7 +142,7 @@ namespace RetroCore.Machines.Sun2.Mmu
             else
             {
                 b = (byte)(_value & 0xFF);
-                // Per legacy SunDevices.cs:73-79 — clear the latch after the
+                // Clear the latch after the
                 // low byte is read so the next fault can latch fresh state.
                 if (!peek)
                 {

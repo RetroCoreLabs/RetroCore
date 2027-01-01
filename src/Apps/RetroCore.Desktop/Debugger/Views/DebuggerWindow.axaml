@@ -6,7 +6,7 @@
         x:Class="RetroCore.Desktop.Debugger.Views.DebuggerWindow"
         x:DataType="vm:DebuggerWindowViewModel"
         Width="1200" Height="720" MinWidth="800" MinHeight="480"
-        Title="DAP Debugger">
+        Title="Debugger - RetroCore">
 
     <!-- Execution-control keyboard shortcuts (UI-spec §5.2 / AVALONIA_PORT_SPEC §1.7). -->
     <Window.KeyBindings>
@@ -25,14 +25,19 @@
     -->
     <Grid RowDefinitions="Auto,Auto,*,Auto">
 
-        <!-- Menu bar (UI-spec §5.2). View menu items / dialogs land in later phases. -->
+        <!-- Menu bar (UI-spec §5.2). An entry that cannot be used now is grey and its tip says why. -->
         <Menu Grid.Row="0">
             <MenuItem Header="_File">
-                <MenuItem Header="_Connect…" />
-                <MenuItem Header="_Attach to Running…" />
-                <MenuItem Header="_Launch…" />
+                <MenuItem Header="_Connect…" Name="ConnectItem" Click="OnConnect" ToolTip.Tip="Look at a machine in another program: another RetroCore, nd100x" />
+                <MenuItem Header="_Attach to Running Machine" Name="AttachItem" Click="OnAttachHere" IsEnabled="{Binding Session.CanAttachHere}"
+                          ToolTip.Tip="{Binding Session.AttachTip}" ToolTip.ShowOnDisabled="True" />
+                <MenuItem Header="_Launch…" Name="LaunchItem" Click="OnLaunch" IsEnabled="{Binding Session.IsConnected}"
+                          ToolTip.Tip="{Binding LaunchTip}" ToolTip.ShowOnDisabled="True" />
                 <Separator />
-                <MenuItem Header="_Disconnect" />
+                <MenuItem Header="_Disconnect" Name="DisconnectItem" Click="OnDisconnect" IsEnabled="{Binding Session.CanDisconnect}"
+                          ToolTip.Tip="{Binding DisconnectTip}" ToolTip.ShowOnDisabled="True" />
+                <Separator />
+                <MenuItem Header="C_lose" Click="OnCloseWindow" />
             </MenuItem>
             <MenuItem Header="_Debug">
                 <MenuItem Header="_Run" InputGesture="F5" Command="{Binding ContinueCommand}" />
@@ -41,60 +46,84 @@
                 <MenuItem Header="Step _Over" InputGesture="F10" Command="{Binding StepOverCommand}" />
                 <MenuItem Header="Step _In" InputGesture="F11" Command="{Binding StepInCommand}" />
                 <MenuItem Header="Step O_ut" InputGesture="Shift+F11" Command="{Binding StepOutCommand}" />
-                <MenuItem Header="Step _Back" InputGesture="F9" Command="{Binding StepBackCommand}" />
+                <MenuItem Header="Step _Back" InputGesture="F9" Command="{Binding StepBackCommand}"
+                          ToolTip.Tip="{Binding Session.StepBackTip}" ToolTip.ShowOnDisabled="True" />
             </MenuItem>
+            <!-- Brings a panel to the front, and back when it was closed. Filled by the window. -->
+            <MenuItem Header="_View" Name="ViewMenu" />
             <!-- No theme menu. The debugger used to offer Dark, Light and Amber here, and saved the
                  pick in its own prefs. The app has one theme, chosen in Preferences, and this window
                  follows it like every other window. -->
-            <MenuItem Header="_Help" />
+            <MenuItem Header="_Help">
+                <MenuItem Header="Help for This _Machine…" Name="MachineHelpItem" Click="OnMachineHelp" />
+                <MenuItem Header="Help for the _Commands…" Name="CommandHelpItem" Click="OnCommandHelp" />
+                <Separator />
+                <MenuItem Header="_About RetroCore…" Name="AboutItem" Click="OnAbout" />
+            </MenuItem>
         </Menu>
 
-        <!-- Toolbar (UI-spec §5.3). -->
-        <Border Grid.Row="1" Height="44" Background="{DynamicResource PanelBackgroundBrush}" Padding="8,4">
-            <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-                <!-- Connected-state badge. Deliberately not themed: like an LED, the green ground IS
-                     the signal, and recolouring it per theme would erase what it says. -->
-                <Border Background="#1F3D24" CornerRadius="4" Padding="8,4" VerticalAlignment="Center">
-                    <StackPanel Orientation="Horizontal" Spacing="6">
-                        <TextBlock Text="●" Foreground="{DynamicResource SuccessBrush}" VerticalAlignment="Center" />
+        <!-- Toolbar (UI-spec §5.3). In a narrow window its groups go on a second line. -->
+        <Border Grid.Row="1" Background="{DynamicResource PanelBackgroundBrush}" Padding="8,4,8,0">
+            <WrapPanel Name="Toolbar">
+                <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,0,8,4">
+                <!-- State badge: the dot has the colour of the state, and the word says it too. -->
+                <Border Background="{DynamicResource SectionBackgroundBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1" CornerRadius="4" Padding="8,4" VerticalAlignment="Center">
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <Panel Width="8" Height="8" VerticalAlignment="Center">
+                            <Ellipse Fill="{DynamicResource SecondaryTextBrush}" IsVisible="{Binding !Session.IsConnected}" />
+                            <Ellipse Fill="{DynamicResource Debug.VerifiedBrush}" IsVisible="{Binding Session.IsRunning}" />
+                            <Ellipse Fill="{DynamicResource Debug.PendingBrush}" IsVisible="{Binding Session.IsStopped}" />
+                        </Panel>
                         <TextBlock Text="{Binding Session.ConnectionLabel}" Foreground="{DynamicResource PrimaryTextBrush}" VerticalAlignment="Center" />
                     </StackPanel>
                 </Border>
-                <Border Width="1" Background="{DynamicResource BorderBrush}" Margin="2,4" />
-                <Button Content="▶ Continue  F5" Command="{Binding ContinueCommand}" />
-                <Button Content="⏸ Break  F6" Command="{Binding BreakCommand}" />
-                <Border Width="1" Background="{DynamicResource BorderBrush}" Margin="2,4" />
-                <Button Content="Step Over" Command="{Binding StepOverCommand}" />
-                <Button Content="Step In" Command="{Binding StepInCommand}" />
-                <Button Content="Step Out" Command="{Binding StepOutCommand}" />
+                <Button Command="{Binding ContinueCommand}" AutomationProperties.Name="Continue" ToolTip.Tip="Let the machine run (F5)">
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <Path Data="M4,3 L13,8 L4,13 Z" Width="16" Height="16" Fill="{DynamicResource Debug.VerifiedBrush}" />
+                        <TextBlock Text="Continue" />
+                    </StackPanel>
+                </Button>
+                <Button Command="{Binding BreakCommand}" AutomationProperties.Name="Break" ToolTip.Tip="Stop the machine (F6)">
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <Path Data="M4,3 L7,3 L7,13 L4,13 Z M9,3 L12,3 L12,13 L9,13 Z" Width="16" Height="16" Fill="{DynamicResource Debug.PendingBrush}" />
+                        <TextBlock Text="Break" />
+                    </StackPanel>
+                </Button>
+                </StackPanel>
+                <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,0,8,4">
+                <Border Width="1" Background="{DynamicResource BorderBrush}" Margin="0,4" />
+                <Button Content="Step Over" Command="{Binding StepOverCommand}" ToolTip.Tip="One instruction; a subroutine is run as a whole (F10)" />
+                <Button Content="Step In" Command="{Binding StepInCommand}" ToolTip.Tip="One instruction (F11)" />
+                <Button Content="Step Out" Command="{Binding StepOutCommand}" ToolTip.Tip="Until the subroutine returns (Shift+F11)" />
                 <Button Content="Step Back" Command="{Binding StepBackCommand}"
-                        ToolTip.Tip="Server does not support reverse execution" />
-                <Border Width="1" Background="{DynamicResource BorderBrush}" Margin="2,4" />
-                <!-- Layout segmented control + Layouts flyout + Theme tokens land in P5/P6/P8. -->
-                <TextBlock Text="LAYOUT" Foreground="{DynamicResource SecondaryTextBrush}" VerticalAlignment="Center" />
-                <Button Content="Source" Command="{Binding SwitchPresetCommand}" CommandParameter="source" />
-                <Button Content="Disasm" Command="{Binding SwitchPresetCommand}" CommandParameter="disasm" />
-                <Button Content="Memory" Command="{Binding SwitchPresetCommand}" CommandParameter="memory" />
-                <Button Content="Triage" Command="{Binding SwitchPresetCommand}" CommandParameter="triage" />
-                <Button Content="Layouts ▾">
-                    <Button.Flyout>
+                        ToolTip.Tip="{Binding Session.StepBackTip}" ToolTip.ShowOnDisabled="True" />
+                </StackPanel>
+                <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,0,0,4">
+                <Border Width="1" Background="{DynamicResource BorderBrush}" Margin="0,4" />
+                <TextBlock Text="Layout" Foreground="{DynamicResource SecondaryTextBrush}" VerticalAlignment="Center" />
+                <Button Content="Source" Command="{Binding SwitchPresetCommand}" CommandParameter="source" ToolTip.Tip="Code, registers and the call stack" />
+                <Button Content="Disasm" Command="{Binding SwitchPresetCommand}" CommandParameter="disasm" ToolTip.Tip="Code with the trace of the processor" />
+                <Button Content="Memory" Command="{Binding SwitchPresetCommand}" CommandParameter="memory" ToolTip.Tip="Memory, twice" />
+                <Button Content="Triage" Command="{Binding SwitchPresetCommand}" CommandParameter="triage" ToolTip.Tip="After a crash: the trace and the debugger's messages" />
+                <DropDownButton Content="Layouts" ToolTip.Tip="Keep the layout under a name, and get it back">
+                    <DropDownButton.Flyout>
                         <Flyout>
                             <!-- Reflection bindings inside the flyout (its own namescope). -->
                             <StackPanel Width="270" Spacing="4" x:CompileBindings="False">
-                                <TextBlock Text="BUILT-IN PRESETS" Foreground="{DynamicResource SecondaryTextBrush}" FontSize="11" />
+                                <TextBlock Text="Built in" Foreground="{DynamicResource SecondaryTextBrush}" FontSize="11" />
                                 <Button Content="Source debugging" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Command="{Binding SwitchPresetCommand}" CommandParameter="source" />
-                                <Button Content="Disassembly · CPU" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Command="{Binding SwitchPresetCommand}" CommandParameter="disasm" />
-                                <Button Content="Memory · Terminal" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Command="{Binding SwitchPresetCommand}" CommandParameter="memory" />
-                                <Button Content="Triage · crash" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Command="{Binding SwitchPresetCommand}" CommandParameter="triage" />
+                                <Button Content="Disassembly and CPU" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Command="{Binding SwitchPresetCommand}" CommandParameter="disasm" />
+                                <Button Content="Memory and terminal" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Command="{Binding SwitchPresetCommand}" CommandParameter="memory" />
+                                <Button Content="After a crash" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Command="{Binding SwitchPresetCommand}" CommandParameter="triage" />
                                 <Separator />
-                                <TextBlock Text="YOUR LAYOUTS" Foreground="{DynamicResource SecondaryTextBrush}" FontSize="11" />
+                                <TextBlock Text="Yours" Foreground="{DynamicResource SecondaryTextBrush}" FontSize="11" />
                                 <ItemsControl ItemsSource="{Binding SavedLayouts}">
                                     <ItemsControl.ItemTemplate>
                                         <DataTemplate>
                                             <Grid ColumnDefinitions="*,Auto" Margin="0,1">
                                                 <Button Grid.Column="0" Content="{Binding Name}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
                                                         Command="{Binding $parent[ItemsControl].DataContext.ApplyLayoutCommand}" CommandParameter="{Binding}" />
-                                                <Button Grid.Column="1" Content="✕"
+                                                <Button Grid.Column="1" Content="Delete" Margin="4,0,0,0"
                                                         Command="{Binding $parent[ItemsControl].DataContext.DeleteLayoutCommand}" CommandParameter="{Binding}" />
                                             </Grid>
                                         </DataTemplate>
@@ -102,33 +131,33 @@
                                 </ItemsControl>
                                 <Separator />
                                 <Grid ColumnDefinitions="*,Auto">
-                                    <TextBox Grid.Column="0" Text="{Binding NewLayoutName}" PlaceholderText="＋ Save current arrangement…" />
+                                    <TextBox Grid.Column="0" Text="{Binding NewLayoutName}" PlaceholderText="a name for this layout" />
                                     <Button Grid.Column="1" Content="Save" Margin="4,0,0,0" Command="{Binding SaveLayoutCommand}" />
                                 </Grid>
                             </StackPanel>
                         </Flyout>
-                    </Button.Flyout>
-                </Button>
-            </StackPanel>
+                    </DropDownButton.Flyout>
+                </DropDownButton>
+                </StackPanel>
+            </WrapPanel>
         </Border>
 
         <!-- Dock host. -->
         <dock:DockControl Grid.Row="2" Layout="{Binding Layout}" />
 
-        <!-- Status bar (UI-spec §5.4). State color by phase lands with the theme phase. -->
-        <Border Grid.Row="3" Height="26" Background="{DynamicResource SectionBackgroundBrush}">
-            <Grid ColumnDefinitions="Auto,*,Auto">
-                <!-- Connected-state badge, deliberately not themed (see above). -->
-                <Border Grid.Column="0" Background="#1F3D24" CornerRadius="3" Padding="8,1" Margin="6,2" VerticalAlignment="Center">
-                    <TextBlock Text="{Binding Session.StateText}" Foreground="{DynamicResource SuccessBrush}" />
-                </Border>
-                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-                    <TextBlock Text="{Binding Session.StopReason}" Foreground="{DynamicResource SecondaryTextBrush}" />
-                    <TextBlock Text="{Binding Session.Location}" Foreground="{DynamicResource PrimaryTextBrush}" FontFamily="Consolas,Menlo,monospace" />
-                    <TextBlock Text="{Binding Session.ProcessName}" Foreground="{DynamicResource SecondaryTextBrush}" />
-                    <TextBlock Text="{Binding Session.StepMessage}" Foreground="{DynamicResource PrimaryTextBrush}" />
-                </StackPanel>
-                <TextBlock Grid.Column="2" Text="Source debugging · Fluent Dark" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,0,8,0" VerticalAlignment="Center" />
+        <!-- Status bar (UI-spec §5.4). A long reason goes on a second line. -->
+        <Border Grid.Row="3" MinHeight="26" Background="{DynamicResource SectionBackgroundBrush}">
+            <Grid ColumnDefinitions="*,Auto">
+                <WrapPanel Name="StatusWords" Grid.Column="0" Margin="8,4" VerticalAlignment="Center">
+                    <TextBlock Text="{Binding Session.StateText}" FontWeight="SemiBold" Foreground="{DynamicResource PrimaryTextBrush}" Margin="0,0,8,0" />
+                    <TextBlock Text="{Binding Session.StopReason, StringFormat='({0})'}" TextWrapping="Wrap" Foreground="{DynamicResource PrimaryTextBrush}" Margin="0,0,12,0"
+                               IsVisible="{Binding Session.StopReason, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                    <TextBlock Text="{Binding Session.Location}" Foreground="{DynamicResource PrimaryTextBrush}" FontFamily="Consolas,Menlo,monospace" Margin="0,0,12,0" />
+                    <TextBlock Text="{Binding Session.ProcessName}" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,0,12,0" />
+                    <TextBlock Text="{Binding Session.StepMessage}" TextWrapping="Wrap" Foreground="{DynamicResource PrimaryTextBrush}" />
+                </WrapPanel>
+                <TextBlock Name="LayoutText" Grid.Column="1" Text="{Binding LayoutAndTheme}" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,4,8,4" VerticalAlignment="Center"
+                           ToolTip.Tip="The layout of the panels, and the theme of RetroCore" />
             </Grid>
         </Border>
 

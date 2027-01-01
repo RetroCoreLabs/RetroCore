@@ -20,7 +20,9 @@ namespace RetroCore.Chips.MOS.CIA.MOS6526
         /// <summary>
         /// Makes a port.
         /// </summary>
-        /// <param name="givesWay">High outputs that a part outside can pull low (<see cref="CiaModel"/>).</param>
+        /// <param name="givesWay">
+        /// High outputs that a part outside can pull low (<see cref="CiaModel"/>).
+        /// </param>
         public CiaPort(byte givesWay)
         {
             _givesWay = givesWay;
@@ -59,10 +61,18 @@ namespace RetroCore.Chips.MOS.CIA.MOS6526
         /// <summary>
         /// The level of the pins, chip and outside together. This is what a read of the port gives.
         /// </summary>
-        /// <param name="driven">The pins as the chip drives them.</param>
-        /// <param name="outputs">The pins the chip drives: 1 = output.</param>
-        /// <param name="outside">The levels the machine puts on the pins.</param>
-        /// <returns>The levels.</returns>
+        /// <param name="driven">
+        /// The pins as the chip drives them.
+        /// </param>
+        /// <param name="outputs">
+        /// The pins the chip drives: 1 = output.
+        /// </param>
+        /// <param name="outside">
+        /// The levels the machine puts on the pins.
+        /// </param>
+        /// <returns>
+        /// The levels.
+        /// </returns>
         public byte Pins(byte driven, byte outputs, byte outside)
         {
             int holds = outputs & ~_givesWay;

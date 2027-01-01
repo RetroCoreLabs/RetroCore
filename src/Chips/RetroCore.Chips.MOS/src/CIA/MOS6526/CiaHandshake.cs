@@ -27,7 +27,9 @@ namespace RetroCore.Chips.MOS.CIA.MOS6526
         /// <summary>
         /// Makes the pin.
         /// </summary>
-        /// <param name="clocksToPulse">Clocks from the access to the pulse.</param>
+        /// <param name="clocksToPulse">
+        /// Clocks from the access to the pulse.
+        /// </param>
         public CiaHandshake(int clocksToPulse)
         {
             _pulseBit = 1 << (clocksToPulse - 1);

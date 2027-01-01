@@ -67,6 +67,9 @@ namespace RetroCore.Buses.IEC
         private const int KindShortcut = 2;
         private const int KindBytes = 4;
 
+        /// <summary>A listener has given up a byte that is owed after this part of a second: 1 ms.</summary>
+        private const int ListenerWaitsPerSecond = 1000;
+
         private static readonly string[] s_lineNames = { "ATN", "CLK", "DATA", "SRQ", "RESET" };
 
         private readonly IECBus _bus;
@@ -79,6 +82,11 @@ namespace RetroCore.Buses.IEC
         // What each device pulled when last looked at, to see who changed what.
         private readonly List<IECDevice> _known = new List<IECDevice>();
         private readonly List<IECLine> _pulled = new List<IECLine>();
+
+        private readonly IecTraceWaitOver _waitOver;
+
+        // A device that was told to talk owes a byte, and the wait for it runs.
+        private bool _waitsForByte;
 
         private int _kindMask = KindLines | KindShortcut | KindBytes;
         private bool _feeding;
@@ -95,6 +103,7 @@ namespace RetroCore.Buses.IEC
             _bus = bus ?? throw new ArgumentNullException(nameof(bus));
             _handler = OnEdge;
             _outputsHandler = OnOutputs;
+            _waitOver = OnWaitOver;
             _bytes.OnCommand += OnCommandByte;
             _bytes.OnData += OnDataByte;
             _bytes.OnOtherTraffic += OnOtherTraffic;
@@ -246,6 +255,8 @@ namespace RetroCore.Buses.IEC
                     return record.Member < 0 ? "nobody on the bus answered ATN" : "device " + Number(record.Member) + " was called and nobody answered";
                 case IecTraceAddress.Reset:
                     return "RESET pulled low: every transfer is broken off";
+                case IecTraceAddress.NothingSent:
+                    return "the device that was told to talk sent nothing in the time a listener waits: it has nothing to send";
                 default:
                     return DescribeLine(in record);
             }
@@ -350,6 +361,7 @@ namespace RetroCore.Buses.IEC
             _bus.OnBusActivity -= _handler;
             _bus.LineWatcher = null;
             _feeding = false;
+            StopWaitingForAByte();
         }
 
         /// <inheritdoc/>
@@ -424,10 +436,12 @@ namespace RetroCore.Buses.IEC
                 {
                     Record(IecTraceAddress.Reset, 0, BusActivityKind.Control, -1);
                 }
+                WaitForAByte(_bytes.TalkerOwesAByte);
             }
             else
             {
                 _feeding = false;
+                StopWaitingForAByte();
             }
             for (int bit = 0; bit < LineCount; bit++)
             {
@@ -593,6 +607,50 @@ namespace RetroCore.Buses.IEC
         private void OnNoAnswer(int device)
         {
             Record(IecTraceAddress.NoAnswer, 0, BusActivityKind.Control, device);
+        }
+
+        // A talker that owes a byte and does not send it has nothing to send: a drive does that for a
+        // file it does not have. Nothing on the lines says when the listener gives up, so the bus counts
+        // the time. The C64 KERNAL waits for the byte with timer B of CIA 1 set to a high byte of 1, which
+        // is 256 to 511 cycles, once before its answer and once after (ROM EE20h to EE4Dh); when the second
+        // wait runs out it sets status bit 1, read time-out (EE42h, EDB2h), and LOAD says FILE NOT FOUND.
+        // A recording of 2027-01-01 has 531 us from ready-for-data to the answer. A thousandth of a
+        // second after the answer is past that for every such wait.
+        private void WaitForAByte(bool owed)
+        {
+            if (owed == _waitsForByte)
+            {
+                return;
+            }
+            if (!owed)
+            {
+                StopWaitingForAByte();
+                return;
+            }
+            _waitsForByte = _bus.TellTraceAfter(Math.Max(1, _bus.ClocksPerSecond / ListenerWaitsPerSecond), _waitOver);
+        }
+
+        private void StopWaitingForAByte()
+        {
+            if (_waitsForByte)
+            {
+                _waitsForByte = false;
+                _bus.ForgetTraceWait();
+            }
+        }
+
+        // The wait is over and no line has moved: the talker sent nothing.
+        private void OnWaitOver()
+        {
+            if (!_waitsForByte)
+            {
+                return;
+            }
+            _waitsForByte = false;
+            if (IsTracing && _feeding && _bytes.TalkerOwesAByte)
+            {
+                Record(IecTraceAddress.NothingSent, 0, BusActivityKind.Control, -1);
+            }
         }
 
         // ── Events ──

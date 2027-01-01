@@ -24,7 +24,9 @@ namespace RetroCore.Machines.BBCMicro.Tests
     {
         private const int FirstSetting = 14;
 
-        /// <summary>The defaults of Application Note 203, setting by setting.</summary>
+        /// <summary>
+        /// The defaults of Application Note 203, setting by setting.
+        /// </summary>
         [TestCase(1, 0xFF, 254, "FS 0.254, station")]
         [TestCase(2, 0xFF, 0, "FS 0.254, network")]
         [TestCase(4, 0xFF, 0, "PS 0.235, network")]
@@ -50,7 +52,9 @@ namespace RetroCore.Machines.BBCMicro.Tests
         /// The Econet station number is 1, ROMs 0 to 7 and 9 to 15 are inserted, ROM 8 is not, and the bytes for
         /// ROMs and users are 0.
         /// </summary>
-        /// <remarks>No document was found for these: they are what RetroCore does.</remarks>
+        /// <remarks>
+        /// No document was found for these: they are what RetroCore does.
+        /// </remarks>
         [Test]
         public void Default_WithoutADocument()
         {
@@ -64,7 +68,9 @@ namespace RetroCore.Machines.BBCMicro.Tests
             }
         }
 
-        /// <summary>The 50 settings are 50 bytes of their own, read and written by their address.</summary>
+        /// <summary>
+        /// The 50 settings are 50 bytes of their own, read and written by their address.
+        /// </summary>
         [Test]
         public void Settings_AreFiftyBytes()
         {
@@ -92,7 +98,9 @@ namespace RetroCore.Machines.BBCMicro.Tests
             }
         }
 
-        /// <summary>Registers C and D of the clock chip can only be read (HD146818 data sheet, "Registers").</summary>
+        /// <summary>
+        /// Registers C and D of the clock chip can only be read (HD146818 data sheet, "Registers").
+        /// </summary>
         [TestCase(0x0C)]
         [TestCase(0x0D)]
         public void RegistersCAndD_AreReadOnly(int register)

@@ -398,8 +398,7 @@ namespace RetroCore.Devices.IEC.Lle
                     }
                     if (track.TakeByteReadyEdge())
                     {
-                        // The guest reads (DDRA AND ORA) OR (NOT DDRA AND these pins); the ROM
-                        // keeps DDRA 0 while reading.
+                        // The read circuit drives the port only while the head reads.
                         _via.SetPortAInput(track.LastByte);
                         SignalByteReady();
                     }
@@ -513,6 +512,9 @@ namespace RetroCore.Devices.IEC.Lle
             _writeBitsLeft = 0;
             if (!state)
             {
+                // The read circuit lets go of port A; the VIA drives it now.
+                _via.SetPortAInput(0xFF);
+
                 // The head starts to write. After a pause this is a new piece of work, and
                 // the write-back notes what the image held before it.
                 if (_sinceLastWrite >= WritePauseQuarterMicroseconds)

@@ -186,9 +186,9 @@ namespace RetroCore.Chips.Apple.SCSI
         /// </summary>
         /// <remarks>
         /// <para>
-        /// The 5380 latches only ONE input byte at a time and, on real hardware, the SCSI glue halts
-        /// the CPU in wait states until the chip raises DRQ for each byte (MAME models this as
-        /// <c>mac_scsi_helper_device</c> with a FIFO + CPU-halt). Reading <see cref="NCR5380SCSI.dma_r"/>
+        /// The 5380 latches only ONE input byte at a time. In every Macintosh after the Plus the general
+        /// logic does not acknowledge the transfer to the CPU until the SCSI controller is ready with the
+        /// byte, so the CPU waits (Guide to the Macintosh Family Hardware, 2nd edition, page 79). Reading <see cref="NCR5380SCSI.dma_r"/>
         /// per host access without first waiting for DRQ races ahead of the per-byte REQ/ACK latch and
         /// returns zero — which made the IIci boot Driver-Descriptor read come back all zeros and the
         /// disk be rejected.

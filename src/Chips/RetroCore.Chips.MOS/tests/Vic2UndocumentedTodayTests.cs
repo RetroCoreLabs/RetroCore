@@ -20,7 +20,9 @@ namespace RetroCore.Chips.MOS.Tests
     {
         private const int CellZeroClock = 14;       // the eight dots of clock n begin at X 8 x (n - 14)
 
-        /// <summary>Registers after a reset, line 0. No document gives them.</summary>
+        /// <summary>
+        /// Registers after a reset, line 0. No document gives them.
+        /// </summary>
         [Test]
         public void RegistersAfterReset()
         {
@@ -57,7 +59,9 @@ namespace RetroCore.Chips.MOS.Tests
             }
         }
 
-        /// <summary>DEN set only for the last clock of line $30 still gives bad lines. No document names that clock.</summary>
+        /// <summary>
+        /// DEN set only for the last clock of line $30 still gives bad lines. No document names that clock.
+        /// </summary>
         [Test]
         public void Den_InTheLastClockOfLine30_StillCounts()
         {
@@ -71,7 +75,9 @@ namespace RetroCore.Chips.MOS.Tests
             Assert.That(bench.Chip.BaActive, Is.True);
         }
 
-        /// <summary>The interrupt output follows a write to the flags or to the mask at once. No document gives a delay.</summary>
+        /// <summary>
+        /// The interrupt output follows a write to the flags or to the mask at once. No document gives a delay.
+        /// </summary>
         [Test]
         public void InterruptOutput_FollowsTheWriteAtOnce()
         {
@@ -176,10 +182,18 @@ namespace RetroCore.Chips.MOS.Tests
         /// The dot, counted in the eight dots of the clock of the write, at which a mode bit changes the colour. Notes about
         /// pictures of real chips made with the programs videomode and modesplit; the pictures were not measured for this test.
         /// </summary>
-        /// <param name="later">The later chip.</param>
-        /// <param name="before">ECM, BMM, MCM before, as bits 2, 1, 0.</param>
-        /// <param name="after">The same after.</param>
-        /// <param name="dot">The first dot in the new mode; 8 and 9 are in the next clock.</param>
+        /// <param name="later">
+        /// The later chip.
+        /// </param>
+        /// <param name="before">
+        /// ECM, BMM, MCM before, as bits 2, 1, 0.
+        /// </param>
+        /// <param name="after">
+        /// The same after.
+        /// </param>
+        /// <param name="dot">
+        /// The first dot in the new mode; 8 and 9 are in the next clock.
+        /// </param>
         [TestCase(false, 0, 1, 4)]
         [TestCase(false, 2, 3, 4)]
         [TestCase(false, 4, 5, 4)]
@@ -268,10 +282,18 @@ namespace RetroCore.Chips.MOS.Tests
         /// the multicolour from notes about the program spritesplit. In the first chip multicolour goes on at dot 7, which counts
         /// as the second half of a wide dot and so keeps the colour of the dot before it; the change is seen at dot 8.
         /// </summary>
-        /// <param name="later">The later chip.</param>
-        /// <param name="register">$D01B or $D01C.</param>
-        /// <param name="on">The bit goes on and not off.</param>
-        /// <param name="dot">The first dot after the change.</param>
+        /// <param name="later">
+        /// The later chip.
+        /// </param>
+        /// <param name="register">
+        /// $D01B or $D01C.
+        /// </param>
+        /// <param name="on">
+        /// The bit goes on and not off.
+        /// </param>
+        /// <param name="dot">
+        /// The first dot after the change.
+        /// </param>
         [TestCase(false, Vic2Bench.SpriteBehind, true, 6)]
         [TestCase(false, Vic2Bench.SpriteBehind, false, 6)]
         [TestCase(true, Vic2Bench.SpriteBehind, true, 6)]
@@ -318,7 +340,9 @@ namespace RetroCore.Chips.MOS.Tests
         /// X expansion changed while a sprite is shown counts from dot 6 of the clock, and a wide dot under way is finished; seen
         /// in the width of a solid sprite. No document gives the dot.
         /// </summary>
-        /// <param name="on">The bit goes on and not off.</param>
+        /// <param name="on">
+        /// The bit goes on and not off.
+        /// </param>
         [Test]
         public void SpriteExpansion_ChangesTheWidthOfTheRest([Values] bool on)
         {
@@ -411,7 +435,9 @@ namespace RetroCore.Chips.MOS.Tests
             Assert.That(wrong, Is.Empty);
         }
 
-        /// <summary>A light pen edge in the last line, after its first clock, is ignored. No document.</summary>
+        /// <summary>
+        /// A light pen edge in the last line, after its first clock, is ignored. No document.
+        /// </summary>
         [Test]
         public void LightPenEdge_InTheLastLine_IsIgnored()
         {

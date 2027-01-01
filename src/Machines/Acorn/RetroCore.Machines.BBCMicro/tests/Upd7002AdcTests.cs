@@ -60,7 +60,9 @@ namespace RetroCore.Machines.BBCMicro.Tests
             return (_adc.ReadByte(HighAddress) << 8) | _adc.ReadByte(LowAddress);
         }
 
-        /// <summary>A voltage in the middle of the given step out of so many.</summary>
+        /// <summary>
+        /// A voltage in the middle of the given step out of so many.
+        /// </summary>
         private static long MiddleOfStep(int step, int steps)
         {
             return ((2L * step) + 1) * Upd7002Adc.ReferenceMicrovolts / (2L * steps);
@@ -74,7 +76,9 @@ namespace RetroCore.Machines.BBCMicro.Tests
         /// 6-66, note 1). Afterwards bit 6 = 1 and bit 7 = 0, with the new channel and resolution. Bits 7 to
         /// 4 of the value do nothing (AUG 26.1.2, 26.1.3).
         /// </summary>
-        /// <remarks>Bit 2, "not used" when read, is left out.</remarks>
+        /// <remarks>
+        /// Bit 2, "not used" when read, is left out.
+        /// </remarks>
         [Test]
         public void Status_ForEveryStartValue()
         {
@@ -179,7 +183,9 @@ namespace RetroCore.Machines.BBCMicro.Tests
             }
         }
 
-        /// <summary>The ends: 0 V gives 0, and the reference voltage the highest number.</summary>
+        /// <summary>
+        /// The ends: 0 V gives 0, and the reference voltage the highest number.
+        /// </summary>
         [TestCase(0, 0x0000, 0xFF00)]
         [TestCase(TenBits, 0x0000, 0xFFC0)]
         public void EndsOfTheRange(int mode, int lowest, int highest)
@@ -235,7 +241,9 @@ namespace RetroCore.Machines.BBCMicro.Tests
         /// <summary>
         /// The converter of the Master takes 8 ms in 8 bits and 10 ms in 10 bits, at address $FE18.
         /// </summary>
-        /// <remarks>Source: BBC Microcomputer System Master Series Reference Manual, F.4-3 and F.6.</remarks>
+        /// <remarks>
+        /// Source: BBC Microcomputer System Master Series Reference Manual, F.4-3 and F.6.
+        /// </remarks>
         [TestCase(0, 8_000)]
         [TestCase(TenBits, 10_000)]
         public void ConversionTime_OfTheMaster(int mode, int ticks)
@@ -279,7 +287,9 @@ namespace RetroCore.Machines.BBCMicro.Tests
         /// The voltage is taken when the conversion starts; a change while it runs is seen by the next
         /// one.
         /// </summary>
-        /// <remarks>This is what RetroCore does; no document was found that says when.</remarks>
+        /// <remarks>
+        /// This is what RetroCore does; no document was found that says when.
+        /// </remarks>
         [Test]
         public void Voltage_IsTakenAtTheStart()
         {
@@ -459,7 +469,9 @@ namespace RetroCore.Machines.BBCMicro.Tests
             }
         }
 
-        /// <summary>A channel or a voltage that does not exist is refused.</summary>
+        /// <summary>
+        /// A channel or a voltage that does not exist is refused.
+        /// </summary>
         [Test]
         public void SetChannel_RefusesWhatDoesNotExist()
         {

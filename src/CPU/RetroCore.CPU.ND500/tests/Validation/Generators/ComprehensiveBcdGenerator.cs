@@ -357,7 +357,9 @@ namespace RetroCore.CPU.ND500.Tests.Validation.Generators
                 (BigInteger mant, int sc) = ValueOf(src);
                 BigInteger whole = sc >= 0 ? BigInteger.Divide(mant, BigInteger.Pow(10, sc))
                                            : mant * BigInteger.Pow(10, -sc);
-                bool overflow = whole < int.MinValue || whole > int.MaxValue;
+                // The recorded cases are those of the ND-500, which tests the positive sum before it turns the sign (007253B, 007255B):
+                // -2147483648 is the right word with O and K. On the ND-5000 that number fits; see TestND500_PartialRegistersAndGeneration.
+                bool overflow = BigInteger.Abs(whole) > int.MaxValue;
                 uint value = (uint)(ulong)(whole & uint.MaxValue);
                 uint st = 0;
                 if (value == 0) st |= ND500Decimal.StZ;

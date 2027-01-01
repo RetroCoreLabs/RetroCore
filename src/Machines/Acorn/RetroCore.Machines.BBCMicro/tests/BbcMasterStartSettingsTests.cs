@@ -40,12 +40,24 @@ namespace RetroCore.Machines.BBCMicro.Tests
         /// Each value of each setting gives its bits, and changes no other bit of the memory. The last text is the
         /// *CONFIGURE command that means the same.
         /// </summary>
-        /// <param name="name">The setting.</param>
-        /// <param name="value">Its value.</param>
-        /// <param name="number">The byte.</param>
-        /// <param name="mask">The bits of the setting.</param>
-        /// <param name="bits">What they must be.</param>
-        /// <param name="command">The command.</param>
+        /// <param name="name">
+        /// The setting.
+        /// </param>
+        /// <param name="value">
+        /// Its value.
+        /// </param>
+        /// <param name="number">
+        /// The byte.
+        /// </param>
+        /// <param name="mask">
+        /// The bits of the setting.
+        /// </param>
+        /// <param name="bits">
+        /// What they must be.
+        /// </param>
+        /// <param name="command">
+        /// The command.
+        /// </param>
         [TestCaseSource(nameof(EveryValue))]
         public void Value_GivesItsBits(string name, string value, int number, int mask, int bits, string command)
         {
@@ -67,7 +79,9 @@ namespace RetroCore.Machines.BBCMicro.Tests
             }
         }
 
-        /// <summary>A new machine starts with RetroCore's defaults, and there is nothing to save.</summary>
+        /// <summary>
+        /// A new machine starts with RetroCore's defaults, and there is nothing to save.
+        /// </summary>
         [Test]
         public void NewMachine_HasTheDefaults()
         {
@@ -81,7 +95,9 @@ namespace RetroCore.Machines.BBCMicro.Tests
             Assert.That(machine.GetNonVolatileMemories()[0].NvramSize, Is.EqualTo(MemorySize));
         }
 
-        /// <summary>What no setting names starts as Acorn delivered it, and the settings can be put that way too.</summary>
+        /// <summary>
+        /// What no setting names starts as Acorn delivered it, and the settings can be put that way too.
+        /// </summary>
         [Test]
         public void AcornsValues_GiveTheMemoryOfADeliveredMachine()
         {
@@ -126,7 +142,9 @@ namespace RetroCore.Machines.BBCMicro.Tests
             for (int i = 0; i < modelB.Count; i++) Assert.That(IsSetting(modelB[i].Name), Is.False, modelB[i].Name);
         }
 
-        /// <summary>A value the setting does not have is refused by name, and nothing is written.</summary>
+        /// <summary>
+        /// A value the setting does not have is refused by name, and nothing is written.
+        /// </summary>
         [Test]
         public void UnknownValue_IsRefused()
         {
@@ -235,7 +253,9 @@ namespace RetroCore.Machines.BBCMicro.Tests
             }
         }
 
-        /// <summary>With the saved memory deleted, a new one is filled with every setting as it is chosen.</summary>
+        /// <summary>
+        /// With the saved memory deleted, a new one is filled with every setting as it is chosen.
+        /// </summary>
         [Test]
         public void DeletedMemory_IsFilledAgain()
         {
@@ -258,10 +278,18 @@ namespace RetroCore.Machines.BBCMicro.Tests
 
         // ── With the machine's own ROMs ──
 
-        /// <summary>The machine starts in the disk system that was chosen.</summary>
-        /// <param name="value">The setting.</param>
-        /// <param name="there">What the first screen says.</param>
-        /// <param name="notThere">What it does not say.</param>
+        /// <summary>
+        /// The machine starts in the disk system that was chosen.
+        /// </summary>
+        /// <param name="value">
+        /// The setting.
+        /// </param>
+        /// <param name="there">
+        /// What the first screen says.
+        /// </param>
+        /// <param name="notThere">
+        /// What it does not say.
+        /// </param>
         [TestCase("dfs", "Acorn 1770 DFS", "Acorn ADFS")]
         [TestCase("adfs", "Acorn ADFS", "1770 DFS")]
         public void Machine_StartsInTheDiskSystem(string value, string there, string notThere)
@@ -273,9 +301,15 @@ namespace RetroCore.Machines.BBCMicro.Tests
             Assert.That(screen, Does.Contain(">"));
         }
 
-        /// <summary>The letters come as the setting says, with SHIFT and without.</summary>
-        /// <param name="value">The setting.</param>
-        /// <param name="expected">What the keys A and SHIFT-A give.</param>
+        /// <summary>
+        /// The letters come as the setting says, with SHIFT and without.
+        /// </summary>
+        /// <param name="value">
+        /// The setting.
+        /// </param>
+        /// <param name="expected">
+        /// What the keys A and SHIFT-A give.
+        /// </param>
         [TestCase("shift-small", "Aa")]
         [TestCase("on", "AA")]
         [TestCase("off", "aA")]
@@ -291,9 +325,15 @@ namespace RetroCore.Machines.BBCMicro.Tests
             Assert.That(Screen(machine), Does.Contain(">" + expected + " "));
         }
 
-        /// <summary>The start file of the disk is run when the setting says so, with no key held.</summary>
-        /// <param name="value">The setting.</param>
-        /// <param name="runs">Whether the file is run.</param>
+        /// <summary>
+        /// The start file of the disk is run when the setting says so, with no key held.
+        /// </summary>
+        /// <param name="value">
+        /// The setting.
+        /// </param>
+        /// <param name="runs">
+        /// Whether the file is run.
+        /// </param>
         [TestCase("on", true)]
         [TestCase("off", false)]
         public void Machine_StartsFromTheDisk(string value, bool runs)

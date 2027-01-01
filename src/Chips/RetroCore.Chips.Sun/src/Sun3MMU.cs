@@ -78,25 +78,11 @@ namespace RetroCore.Chips.Sun
           find it at virtual address 0x0FEF0000 (mon/sunromvec.h).
           All other accesses go through normal MMU translation.
 
-        ──────────────────────────────────────────────────────────────────────
-        Port note (2026-05): lifted from Emulated.HW/Sun/MMU/Sun3/Sun3MMU.cs as
-        a sealed IAddressTranslator implementation for the Option E plug-in
-        architecture (src/docs/architecture/mmu-bus-pattern-review.md, skill
-        retrocore-cpu-mmu). The translation algorithm is preserved verbatim;
-        only the dispatch shell changed:
-          - Inheritance from IOMemoryBase dropped (the FC=3 control-space
-            chip wrappers land separately when the Sun-3 machine port
-            arrives — see "FC=3 control-space access" section below).
-          - MapCpuAddress(va, CpuFunctionCode, isRead) became
-            Translate(va, kind, fc, out pa, out space, out fault).
-          - PageFault / ProtectionError properties replaced by the
-            TranslationFault out enum on the interface.
-          - The "boot mode redirect" (FC=6 + Enable.NOTBOOT=0 → PROM
-            bypass) is NOT in this translator — it lives in the Sun-3
-            machine's Enable register chip wrapper, which gates whether
-            instruction fetches reach the MMU at all. Keeping it out of
-            the translator means tests can exercise pure translation
-            semantics without faking the Enable register.
+        The "boot mode redirect" (FC=6 + Enable.NOTBOOT=0 → PROM
+        bypass) is NOT in this translator — it lives in the Sun-3
+        machine's Sun3BootTranslator. Keeping it out of
+        the translator means tests can exercise pure translation
+        semantics without faking the Enable register.
     */
 
     /// <summary>

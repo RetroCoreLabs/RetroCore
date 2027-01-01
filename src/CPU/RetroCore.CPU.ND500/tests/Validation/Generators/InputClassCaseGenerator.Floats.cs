@@ -492,8 +492,12 @@ namespace RetroCore.CPU.ND500.Tests.Validation.Generators
         }
 
         /// <summary>
-        /// The whole number next to the value: towards zero, or the nearest with a tie to the even one.
+        /// The whole number next to the value: towards zero, or the nearest with a tie away from zero.
         /// </summary>
+        /// <remarks>
+        /// The tie is that of the ND-500, whose cases these are: it adds one at the bit below the last one and cuts off (ND-500 binder with drawings,
+        /// pages 121 and 137 to 141; owner decision 2027-01-01). The ND-5000 takes the even one (7.2.7); that is tested in TestND500_PartialRegistersAndGeneration.
+        /// </remarks>
         private static BigInteger WholeOf(Fraction value, bool rounded)
         {
             Fraction size = value.Abs();
@@ -501,7 +505,7 @@ namespace RetroCore.CPU.ND500.Tests.Validation.Generators
             if (rounded)
             {
                 int compared = Fraction.Compare(size - new Fraction(whole, 1), new Fraction(1, 2));
-                if (compared > 0 || compared == 0 && !whole.IsEven)
+                if (compared >= 0)
                 {
                     whole += 1;
                 }
@@ -564,7 +568,7 @@ namespace RetroCore.CPU.ND500.Tests.Validation.Generators
         }
 
         /// <summary>
-        /// The 8 conversions with rounding, 15.3: the nearest number, and the even one of two that are as near (7.2.7).
+        /// The 8 conversions with rounding, 15.3: the nearest number. Of two that are as near, a float result is the even one (7.2.7) and a whole number the one away from zero (<see cref="WholeOf"/>).
         /// </summary>
         private static void AddRoundingConversionCases(List<JObject> cases)
         {

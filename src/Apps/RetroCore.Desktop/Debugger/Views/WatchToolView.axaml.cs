@@ -1,10 +1,7 @@
-using System.Collections.Generic;
-
 using Avalonia.Controls;
 using Avalonia.Interactivity;
 using Avalonia.Markup.Xaml;
 
-using RetroCore.Desktop.Debugger.Models;
 using RetroCore.Desktop.Debugger.ViewModels;
 
 namespace RetroCore.Desktop.Debugger.Views
@@ -19,7 +16,7 @@ namespace RetroCore.Desktop.Debugger.Views
         }
 
         /// <summary>
-        /// Opens the visual register-watch builder and adds the resulting <c>reg:NAME</c> watch.
+        /// Opens the visual register-watch builder, which stops the machine when a register changes or gets a value.
         /// </summary>
         /// <param name="sender">
         /// The button.
@@ -34,23 +31,8 @@ namespace RetroCore.Desktop.Debugger.Views
                 return;
             }
 
-            // Live register names from the session.
-            List<string> names = new List<string>();
-            for (int i = 0; i < vm.Dap.Registers.Count; i++)
-            {
-                names.Add(vm.Dap.Registers[i].Name);
-            }
-
-            RegisterWatchDialog dialog = new RegisterWatchDialog(names);
-            Window? owner = TopLevel.GetTopLevel(this) as Window;
-            string? result = owner != null
-                ? await dialog.ShowDialog<string?>(owner)
-                : null;
-
-            if (!string.IsNullOrWhiteSpace(result))
-            {
-                vm.Dap.AddWatch(result!);
-            }
+            // The stop is a breakpoint of the debugger and is listed with the watchpoints.
+            if (TopLevel.GetTopLevel(this) is Window owner) await new RegisterWatchDialog(vm.Dap, null).ShowDialog(owner);
         }
     }
 }

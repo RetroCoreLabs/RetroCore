@@ -22,7 +22,9 @@ namespace RetroCore.Chips.MOS.Tests
     [Parallelizable(ParallelScope.All)]
     public class CiaTimerClockTests
     {
-        /// <summary>What a counter does in one clock.</summary>
+        /// <summary>
+        /// What a counter does in one clock.
+        /// </summary>
         private enum Step
         {
             Keep,
@@ -42,11 +44,21 @@ namespace RetroCore.Chips.MOS.Tests
         /// counter and the latch hold different values. The sweep moves the counter over a border between its two
         /// bytes.
         /// </summary>
-        /// <param name="part">Which chip.</param>
-        /// <param name="timer">Which timer.</param>
-        /// <param name="before">Run bit before.</param>
-        /// <param name="after">Load and run bit written.</param>
-        /// <param name="steps">What happens at W+1, W+2, W+3 and W+4: k keep, c count, l load.</param>
+        /// <param name="part">
+        /// Which chip.
+        /// </param>
+        /// <param name="timer">
+        /// Which timer.
+        /// </param>
+        /// <param name="before">
+        /// Run bit before.
+        /// </param>
+        /// <param name="after">
+        /// Load and run bit written.
+        /// </param>
+        /// <param name="steps">
+        /// What happens at W+1, W+2, W+3 and W+4: k keep, c count, l load.
+        /// </param>
         [Test]
         public void StartStopLoad_ClockByClock(
             [Values(DeviceType.CIA6526R1, DeviceType.CIA8520)] DeviceType part,
@@ -92,8 +104,12 @@ namespace RetroCore.Chips.MOS.Tests
         /// The clock source changes over two clocks after the write, as a stop and a start do (cnto2). The other
         /// source gives no counts: CNT stays high and timer A stands.
         /// </summary>
-        /// <param name="timer">Which timer.</param>
-        /// <param name="source">Bits 5 and 6 of the other source.</param>
+        /// <param name="timer">
+        /// Which timer.
+        /// </param>
+        /// <param name="source">
+        /// Bits 5 and 6 of the other source.
+        /// </param>
         [TestCase(TimerA, 0x20)]
         [TestCase(TimerB, 0x20)]
         [TestCase(TimerB, 0x40)]
@@ -129,8 +145,12 @@ namespace RetroCore.Chips.MOS.Tests
         /// Two control writes in clocks that follow each other: the load bit of the second one counts. The source is
         /// a logic design made from the study of the 8521, checked on real chips.
         /// </summary>
-        /// <param name="timer">Which timer.</param>
-        /// <param name="secondLoads">The load bit is in the second write, else in the first.</param>
+        /// <param name="timer">
+        /// Which timer.
+        /// </param>
+        /// <param name="secondLoads">
+        /// The load bit is in the second write, else in the first.
+        /// </param>
         [Test]
         public void LoadBit_TheSecondOfTwoWritesCounts([Values(TimerA, TimerB)] uint timer, [Values] bool secondLoads)
         {
@@ -150,9 +170,15 @@ namespace RetroCore.Chips.MOS.Tests
         /// (measured by cia-sdr-init and cia-sdr-delay with n = 50). After U the counter gives latch, latch, latch - 1
         /// and so on down to 1; the zero is never seen (Lorenz). The flag comes in U on a 6526.
         /// </summary>
-        /// <param name="part">Which chip.</param>
-        /// <param name="timer">Which timer.</param>
-        /// <param name="load">Load and start in one write.</param>
+        /// <param name="part">
+        /// Which chip.
+        /// </param>
+        /// <param name="timer">
+        /// Which timer.
+        /// </param>
+        /// <param name="load">
+        /// Load and start in one write.
+        /// </param>
         [Test]
         public void Underflow_ComesInItsClock_ForEveryLatch(
             [Values(DeviceType.CIA6526R1, DeviceType.CIA8520)] DeviceType part,
@@ -185,8 +211,12 @@ namespace RetroCore.Chips.MOS.Tests
             }
         }
 
-        /// <summary>All 16 bits count: from $FFFF down to 1 and back to $FFFF, a period of latch + 1 (Lorenz).</summary>
-        /// <param name="timer">Which timer.</param>
+        /// <summary>
+        /// All 16 bits count: from $FFFF down to 1 and back to $FFFF, a period of latch + 1 (Lorenz).
+        /// </summary>
+        /// <param name="timer">
+        /// Which timer.
+        /// </param>
         [Test]
         public void Counter_GoesThroughAllItsValues([Values(TimerA, TimerB)] uint timer)
         {
@@ -210,8 +240,12 @@ namespace RetroCore.Chips.MOS.Tests
         /// Latch bytes with the timer stopped: the low byte goes into the latch only, the high byte takes the whole
         /// latch into the counter (data sheet, Input mode). All values of both bytes. The counter is read from W+2 on.
         /// </summary>
-        /// <param name="part">Which chip.</param>
-        /// <param name="timer">Which timer.</param>
+        /// <param name="part">
+        /// Which chip.
+        /// </param>
+        /// <param name="timer">
+        /// Which timer.
+        /// </param>
         [Test]
         public void LatchWrite_Stopped_TheHighByteLoadsTheCounter(
             [Values(DeviceType.CIA6526R1, DeviceType.CIA8520)] DeviceType part, [Values(TimerA, TimerB)] uint timer)
@@ -246,10 +280,18 @@ namespace RetroCore.Chips.MOS.Tests
         /// the byte is in the counter after U; written later, it waits for the next underflow (data sheet, Input mode;
         /// cia1ta and reload0). The low byte, the high byte and the whole following period.
         /// </summary>
-        /// <param name="part">Which chip.</param>
-        /// <param name="timer">Which timer.</param>
-        /// <param name="high">Write the high byte.</param>
-        /// <param name="offset">Clocks from U to the write.</param>
+        /// <param name="part">
+        /// Which chip.
+        /// </param>
+        /// <param name="timer">
+        /// Which timer.
+        /// </param>
+        /// <param name="high">
+        /// Write the high byte.
+        /// </param>
+        /// <param name="offset">
+        /// Clocks from U to the write.
+        /// </param>
         [Test]
         public void LatchWrite_Running_AroundTheUnderflow(
             [Values(DeviceType.CIA6526R1, DeviceType.CIA8520)] DeviceType part,
@@ -287,8 +329,12 @@ namespace RetroCore.Chips.MOS.Tests
         /// The same at a load asked for with the load bit: the counter is loaded in W+2, and a latch byte written in
         /// that clock goes in, one written a clock later does not (cia1ta, reload0).
         /// </summary>
-        /// <param name="timer">Which timer.</param>
-        /// <param name="late">Clocks from W to the latch write.</param>
+        /// <param name="timer">
+        /// Which timer.
+        /// </param>
+        /// <param name="late">
+        /// Clocks from W to the latch write.
+        /// </param>
         [Test]
         public void LatchWrite_AroundAForcedLoad([Values(TimerA, TimerB)] uint timer, [Range(0, 5)] int late)
         {
@@ -306,7 +352,9 @@ namespace RetroCore.Chips.MOS.Tests
         /// Latch 0 on phi2 underflows in every clock (Lorenz): the flag is back one clock after each read, from W + 3
         /// on at the latest, and the counter stays 0.
         /// </summary>
-        /// <param name="timer">Which timer.</param>
+        /// <param name="timer">
+        /// Which timer.
+        /// </param>
         [Test]
         public void LatchZero_UnderflowsInEveryClock([Values(TimerA, TimerB)] uint timer)
         {
@@ -334,7 +382,9 @@ namespace RetroCore.Chips.MOS.Tests
         /// The first of these underflows after a load and start: U = W + 3 + n, taken for n = 0 as it stands. The programs it
         /// was measured with use other latch values.
         /// </summary>
-        /// <param name="timer">Which timer.</param>
+        /// <param name="timer">
+        /// Which timer.
+        /// </param>
         [Test]
         public void LatchZero_TheFirstUnderflowIsInTheThirdClock([Values(TimerA, TimerB)] uint timer)
         {
@@ -353,7 +403,9 @@ namespace RetroCore.Chips.MOS.Tests
         /// A new latch value written while a timer with latch 0 runs is counted at once (reload0): the write clock is
         /// the underflow clock, and the next one is latch + 1 clocks later.
         /// </summary>
-        /// <param name="timer">Which timer.</param>
+        /// <param name="timer">
+        /// Which timer.
+        /// </param>
         [Test]
         public void LatchZero_ANewValueIsCountedFromItsWrite([Values(TimerA, TimerB)] uint timer)
         {
@@ -384,8 +436,12 @@ namespace RetroCore.Chips.MOS.Tests
         /// One-shot: the timer runs once. The run bit reads 0 from U on, and the counter stays at the latch value
         /// (data sheet, One-shot/continuous; oneshot).
         /// </summary>
-        /// <param name="part">Which chip.</param>
-        /// <param name="timer">Which timer.</param>
+        /// <param name="part">
+        /// Which chip.
+        /// </param>
+        /// <param name="timer">
+        /// Which timer.
+        /// </param>
         [Test]
         public void OneShot_StopsInTheClockOfItsUnderflow(
             [Values(DeviceType.CIA6526R1, DeviceType.CIA8520)] DeviceType part, [Values(TimerA, TimerB)] uint timer)
@@ -425,9 +481,15 @@ namespace RetroCore.Chips.MOS.Tests
         /// before, the timer stops at this underflow; in the underflow clock it is too late and the timer stops at the
         /// next one (Lorenz; oneshot).
         /// </summary>
-        /// <param name="part">Which chip.</param>
-        /// <param name="timer">Which timer.</param>
-        /// <param name="offset">Clocks from U to the write.</param>
+        /// <param name="part">
+        /// Which chip.
+        /// </param>
+        /// <param name="timer">
+        /// Which timer.
+        /// </param>
+        /// <param name="offset">
+        /// Clocks from U to the write.
+        /// </param>
         [Test]
         public void OneShotBit_SetNearTheUnderflow(
             [Values(DeviceType.CIA6526R1, DeviceType.CIA8520)] DeviceType part,
@@ -457,9 +519,15 @@ namespace RetroCore.Chips.MOS.Tests
         /// The one-shot bit cleared while the timer runs. Two clocks before the underflow and earlier the timer runs
         /// on; one clock before is too late and it stops (Lorenz; flipos).
         /// </summary>
-        /// <param name="part">Which chip.</param>
-        /// <param name="timer">Which timer.</param>
-        /// <param name="offset">Clocks from U to the write.</param>
+        /// <param name="part">
+        /// Which chip.
+        /// </param>
+        /// <param name="timer">
+        /// Which timer.
+        /// </param>
+        /// <param name="offset">
+        /// Clocks from U to the write.
+        /// </param>
         [Test]
         public void OneShotBit_ClearedBeforeTheUnderflow(
             [Values(DeviceType.CIA6526R1, DeviceType.CIA8520)] DeviceType part,
@@ -488,8 +556,12 @@ namespace RetroCore.Chips.MOS.Tests
         /// flipos). With the run bit 0 in the same write it stays so; with a 1 it is a new start in W, whose
         /// underflow is at W + 2 + n and not at the end of an unbroken period.
         /// </summary>
-        /// <param name="timer">Which timer.</param>
-        /// <param name="run">Run bit written.</param>
+        /// <param name="timer">
+        /// Which timer.
+        /// </param>
+        /// <param name="run">
+        /// Run bit written.
+        /// </param>
         [Test]
         public void OneShotBit_ClearedInTheUnderflowClock([Values(TimerA, TimerB)] uint timer, [Values] bool run)
         {

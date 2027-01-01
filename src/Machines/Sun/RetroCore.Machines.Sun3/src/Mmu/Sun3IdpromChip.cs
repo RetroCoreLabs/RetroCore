@@ -142,13 +142,13 @@ namespace RetroCore.Machines.Sun3.Mmu
     /// (read-only on real silicon).
     /// </summary>
     /// <remarks>
-    /// <para>Per legacy <c>Emulated.Machines/Sun/Sun3/MachineSun3Memory.cs:2479-2483</c>
+    /// <para>Sun-3 Architecture Manual (Revision 2.0), page 11, section 4.7:
     /// the IDPROM is indexed by (address AND 0x1F) -- a flat 32-byte
     /// window that the PROM reads byte by byte ((address right-shifted by 2) AND 0x1F
     /// in some PROM call sites, but the FC=3 dispatch itself is the simpler
     /// byte-mask form below).</para>
     ///
-    /// <para>Layout (per legacy <c>MachineSun3Memory.cs:446-491</c>, lifted verbatim):</para>
+    /// <para>Layout (same page):</para>
     /// <list type="bullet">
     ///   <item><description>Byte 0 -- Format (always 0x01).</description></item>
     ///   <item><description>Byte 1 -- Machine type (per-variant; see <c>Sun3MachineConfig.IdpromMachineType</c>).</description></item>
@@ -159,8 +159,7 @@ namespace RetroCore.Machines.Sun3.Mmu
     ///   <item><description>Bytes 16..31 -- Reserved (zero).</description></item>
     /// </list>
     ///
-    /// <para>PROM usage of machine type (from legacy comment block in
-    /// <c>MachineSun3Memory.cs:470-479</c>):</para>
+    /// <para>PROM usage of machine type:</para>
     /// <list type="bullet">
     ///   <item><description><c>init_display_system</c> -- reads byte 1; type 0x10/0x11 = HEADLESS, skip display.</description></item>
     ///   <item><description><c>print_banner</c> -- reads byte 1 for model-name suffix.</description></item>
@@ -219,7 +218,7 @@ namespace RetroCore.Machines.Sun3.Mmu
             blob[6] = suffix[1];
             blob[7] = suffix[2];
             // Bytes 8..14 stay zero (date + serial). Byte 15 = XOR(bytes 0..14)
-            // matches the Sun-3 IDPROM checksum slot per legacy.
+            // is the checksum: the XOR of all 16 bytes is 0 (Sun-3 Architecture Manual, page 11).
             byte sum = 0;
             for (int i = 0; i < 15; i++) sum ^= blob[i];
             blob[15] = sum;
@@ -250,8 +249,7 @@ namespace RetroCore.Machines.Sun3.Mmu
         /// <inheritdoc/>
         public void WriteByte(uint address, byte value)
         {
-            // Read-only on real silicon -- per legacy MachineSun3Memory.cs:2526
-            // ("IDPROM -- read-only on real hardware, silently ignore writes").
+            // Read-only (Sun-3 Architecture Manual, page 11): a write is ignored.
         }
 
         /// <summary>Direct read access to a single IDPROM byte (test/diagnostic helper).</summary>
