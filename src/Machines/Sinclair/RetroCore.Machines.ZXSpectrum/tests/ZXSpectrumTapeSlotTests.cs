@@ -37,14 +37,14 @@ namespace RetroCore.Machines.ZXSpectrum.Tests
             Assert.That(slots.Count, Is.EqualTo(1));
             Assert.That(slots[0].SlotId, Is.EqualTo(ZXSpectrumMachine.TapeSlotId));
             Assert.That(slots[0].MediaCategory, Is.EqualTo(MachineMediaType.Tapes));
-            Assert.That(slots[0].FileExtensions, Is.EqualTo(new[] { ".tap" }), "only .tap is read by this machine");
+            Assert.That(slots[0].FileExtensions, Is.EqualTo(new[] { ".tap", ".tzx", ".pzx", ".csw" }), "the four kinds of tape file this machine reads");
         }
 
         [Test]
         public void MountFile_InsertsAndPlaysTheTape_UnmountTakesItOut()
         {
             string path = Path.Combine(Path.GetTempPath(), "RetroCoreZxTapeSlot-" + Guid.NewGuid().ToString("N") + ".tap");
-            File.WriteAllBytes(path, TapImage.BuildBlock(0xFF, new byte[16]));
+            File.WriteAllBytes(path, TapFile.Write(new[] { TapFile.MakeBlock(0xFF, new byte[16]) }));
             try
             {
                 ZXSpectrumMachine spectrum = new ZXSpectrumMachine();
@@ -53,13 +53,13 @@ namespace RetroCore.Machines.ZXSpectrum.Tests
                 Assert.That(machine.IsMounted(ZXSpectrumMachine.TapeSlotId, 0), Is.False, "no tape at power-on");
                 Assert.That(machine.MountFile(ZXSpectrumMachine.TapeSlotId, 0, path, false, null), Is.True);
                 Assert.That(machine.IsMounted(ZXSpectrumMachine.TapeSlotId, 0), Is.True);
-                Assert.That(spectrum.Tape, Is.Not.Null);
-                Assert.That(spectrum.Tape!.IsPlaying, Is.True, "inserted the same way as a dropped .tap, which starts playing");
+                Assert.That(spectrum.HasTape, Is.True);
+                Assert.That(spectrum.TapeDeck.IsPlaying, Is.True, "inserted the same way as a dropped .tap, which starts playing");
                 Assert.That(machine.GetMountInfo(ZXSpectrumMachine.TapeSlotId, 0), Is.Not.Null);
 
                 Assert.That(machine.Unmount(ZXSpectrumMachine.TapeSlotId, 0), Is.True);
                 Assert.That(machine.IsMounted(ZXSpectrumMachine.TapeSlotId, 0), Is.False);
-                Assert.That(spectrum.Tape, Is.Null);
+                Assert.That(spectrum.HasTape, Is.False);
             }
             finally
             {

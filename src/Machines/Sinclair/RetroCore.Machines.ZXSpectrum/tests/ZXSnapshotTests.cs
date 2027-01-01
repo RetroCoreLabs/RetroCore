@@ -18,7 +18,7 @@ namespace RetroCore.Machines.ZXSpectrum.Tests
         // Build a synthetic 48K .sna with known register values and a PC stashed on the stack.
         private static byte[] BuildSna(ushort sp, ushort pc, byte border, byte fillByte)
         {
-            byte[] d = new byte[SnaSnapshot.FileSize];
+            byte[] d = new byte[SnaFile.Size48K];
             d[0] = 0x3F;                  // I
             Put(d, 9, 0x1234);            // HL
             Put(d, 11, 0x5678);           // DE
@@ -48,7 +48,7 @@ namespace RetroCore.Machines.ZXSpectrum.Tests
         public void Sna_Parse_RestoresRegistersAndPopsPc()
         {
             byte[] sna = BuildSna(sp: 0x8000, pc: 0xABCD, border: 5, fillByte: 0xAA);
-            ZXSnapshotState s = SnaSnapshot.Parse(sna);
+            SpectrumSnapshot s = SnaFile.Read(sna);
 
             Assert.That(s.I, Is.EqualTo(0x3F));
             Assert.That(s.HL, Is.EqualTo(0x1234));
@@ -65,7 +65,7 @@ namespace RetroCore.Machines.ZXSpectrum.Tests
         [Test]
         public void Sna_WrongSize_Throws()
         {
-            Assert.Throws<ArgumentException>(() => SnaSnapshot.Parse(new byte[100]));
+            Assert.Throws<ArgumentException>(() => SnaFile.Read(new byte[100]));
         }
 
         [Test]
@@ -75,9 +75,9 @@ namespace RetroCore.Machines.ZXSpectrum.Tests
             // Overwrite a known RAM cell ($6000) with a sentinel.
             sna[27 + (0x6000 - 0x4000)] = 0x99;
 
-            ZXSnapshotState s = SnaSnapshot.Parse(sna);
+            SpectrumSnapshot s = SnaFile.Read(sna);
             ZXSpectrumMachine m = new ZXSpectrumMachine();
-            ZXSnapshotLoader.Apply(s, m.Bus, (Z80Registers)m.Z80.Registers, m.Ula);
+            m.RestoreState(s);
 
             Assert.That(m.Bus.ReadMemory(0x6000), Is.EqualTo(0x99), "RAM image restored to the bus");
             Assert.That(((Z80Registers)m.Z80.Registers).PC, Is.EqualTo(0xABCD));
@@ -88,7 +88,7 @@ namespace RetroCore.Machines.ZXSpectrum.Tests
         [Test]
         public void Z80V1_Raw_ParsesRegistersAndMemory()
         {
-            byte[] d = new byte[30 + ZXSnapshotState.Ram48kSize];
+            byte[] d = new byte[30 + (3 * SpectrumSnapshot.BankSize)];
             d[0] = 0x12;                 // A
             d[1] = 0x34;                 // F
             d[6] = 0x00; d[7] = 0x40;    // PC = 0x4000 (nonzero → v1)
@@ -98,11 +98,11 @@ namespace RetroCore.Machines.ZXSpectrum.Tests
             // RAM: sentinel at $C000.
             d[30 + (0xC000 - 0x4000)] = 0x77;
 
-            ZXSnapshotState s = Z80SnapshotFile.Parse(d);
+            SpectrumSnapshot s = Z80File.Read(d);
             Assert.That(s.AF, Is.EqualTo(0x1234));
             Assert.That(s.PC, Is.EqualTo(0x4000));
             Assert.That(s.SP, Is.EqualTo(0x8000));
-            Assert.That(s.Ram48k[0xC000 - 0x4000], Is.EqualTo(0x77));
+            Assert.That(s.ReadMemory(0x4000 + 0xC000 - 0x4000), Is.EqualTo(0x77));
         }
 
         [Test]
@@ -125,11 +125,11 @@ namespace RetroCore.Machines.ZXSpectrum.Tests
             full[p++] = 0xED; full[p++] = 0xED; full[p++] = 0x04; full[p++] = 0xAA;
             full[p++] = 0x00; full[p++] = 0xED; full[p++] = 0xED; full[p++] = 0x00;
 
-            ZXSnapshotState s = Z80SnapshotFile.Parse(full);
-            Assert.That(s.Ram48k[0], Is.EqualTo(0x01), "literal byte");
-            Assert.That(s.Ram48k[1], Is.EqualTo(0xAA));
-            Assert.That(s.Ram48k[4], Is.EqualTo(0xAA), "4-byte run expanded");
-            Assert.That(s.Ram48k[5], Is.EqualTo(0x00), "stops after the run");
+            SpectrumSnapshot s = Z80File.Read(full);
+            Assert.That(s.ReadMemory(0x4000 + 0), Is.EqualTo(0x01), "literal byte");
+            Assert.That(s.ReadMemory(0x4000 + 1), Is.EqualTo(0xAA));
+            Assert.That(s.ReadMemory(0x4000 + 4), Is.EqualTo(0xAA), "4-byte run expanded");
+            Assert.That(s.ReadMemory(0x4000 + 5), Is.EqualTo(0x00), "stops after the run");
         }
 
         [Test]
@@ -193,10 +193,10 @@ namespace RetroCore.Machines.ZXSpectrum.Tests
             page[0] = 0x99;                              // first byte of $C000
             byte[] d = BuildZ80V2(realPc: 0x6000, hwMode: 0, page: 5, blockLen: 0xFFFF, blockData: page);
 
-            ZXSnapshotState s = Z80SnapshotFile.Parse(d);
+            SpectrumSnapshot s = Z80File.Read(d);
             Assert.That(s.PC, Is.EqualTo(0x6000), "PC comes from the v2 additional header");
             Assert.That(s.InterruptMode, Is.EqualTo(1));
-            Assert.That(s.Ram48k[0x8000], Is.EqualTo(0x99), "page 5 → $C000 (RAM offset 0x8000)");
+            Assert.That(s.ReadMemory(0x4000 + 0x8000), Is.EqualTo(0x99), "page 5 → $C000 (RAM offset 0x8000)");
         }
 
         [Test]
@@ -206,18 +206,18 @@ namespace RetroCore.Machines.ZXSpectrum.Tests
             byte[] block = { 0x01, 0xED, 0xED, 0x04, 0xAA };
             byte[] d = BuildZ80V2(realPc: 0x4000, hwMode: 0, page: 8, blockLen: block.Length, blockData: block);
 
-            ZXSnapshotState s = Z80SnapshotFile.Parse(d);
-            Assert.That(s.Ram48k[0], Is.EqualTo(0x01), "literal");
-            Assert.That(s.Ram48k[1], Is.EqualTo(0xAA));
-            Assert.That(s.Ram48k[4], Is.EqualTo(0xAA), "4-byte run expanded");
-            Assert.That(s.Ram48k[5], Is.EqualTo(0x00), "stops at block end");
+            SpectrumSnapshot s = Z80File.Read(d);
+            Assert.That(s.ReadMemory(0x4000 + 0), Is.EqualTo(0x01), "literal");
+            Assert.That(s.ReadMemory(0x4000 + 1), Is.EqualTo(0xAA));
+            Assert.That(s.ReadMemory(0x4000 + 4), Is.EqualTo(0xAA), "4-byte run expanded");
+            Assert.That(s.ReadMemory(0x4000 + 5), Is.EqualTo(0x00), "stops at block end");
         }
 
         [Test]
         public void Z80V2_128kMode_Declines()
         {
             byte[] d = BuildZ80V2(realPc: 0x6000, hwMode: 4, page: 5, blockLen: 0xFFFF, blockData: new byte[0x4000]);
-            Assert.Throws<NotSupportedException>(() => Z80SnapshotFile.Parse(d),
+            Assert.Throws<NotSupportedException>(() => Z80File.Read(d),
                 "128K-mode .z80 needs the 128K machine");
         }
 
