@@ -46,6 +46,11 @@ namespace RetroCore.CPU.ND500.Tests
                 RunFor(1_000);
                 string text = ConsoleText().Substring(from);
                 GateLine(text);
+                if (found < 0)
+                {
+                    DumpTraps(line);
+                }
+
                 if (found < 0 || text.Contains(Monitor, StringComparison.Ordinal))
                 {
                     break;
