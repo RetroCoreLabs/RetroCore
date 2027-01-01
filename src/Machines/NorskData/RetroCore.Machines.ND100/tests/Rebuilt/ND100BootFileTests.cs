@@ -27,6 +27,9 @@ namespace RetroCore.Machines.ND100.Tests.Rebuilt
                 WaitUntilNobodyHolds(path);
                 new BPUN().LoadBPUN(path);
 
+                // The scanner may come back after the loader. It lets go in a moment; a loader that keeps the
+                // file does not, and then this fails after two seconds.
+                WaitUntilNobodyHolds(path);
                 // Nobody else may have it open for this to work.
                 using FileStream alone = new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
                 Assert.That(alone.Length, Is.EqualTo(64));
