@@ -32,15 +32,11 @@ namespace RetroCore.CPU.Intel8080
 
     /// <summary>
     /// Intel 8080 / 8085 instruction descriptor — one entry per decoded opcode. Extends
-    /// the generic <see cref="InstructionBase"/> with the 8085 cycle table and operand
+    /// the generic <see cref="InstructionBase"/> with the 8085 clock count and operand
     /// kind so the dispatcher and disassembler can share a single source of truth.
     /// </summary>
     public class Intel8080Instruction : InstructionBase
     {
-        // TO BE WRITTEN from Intel's manuals: the clock states of each opcode on the 8080 and on the
-        // 8085. A conditional instruction has the count for "not taken" here; its handler adds the
-        // rest when it is taken.
-
         /// <summary>Kind of operand bytes that follow this opcode — populated from the mnemonic suffix at table-build time.</summary>
         public OpcodeDataType OpcodeData { get; internal set; }
 
@@ -54,7 +50,7 @@ namespace RetroCore.CPU.Intel8080
         /// Build an instruction descriptor from its opcode, mnemonic, and execute callback.
         /// The mnemonic's trailing two characters (<c>,b</c>, <c>,d</c>, <c>,a</c>) are
         /// stripped into <see cref="OpcodeData"/> so the disassembler knows how to format
-        /// the operand bytes, and cycle counts are looked up from the per-CPU tables.
+        /// the operand bytes, and the clock states come from <see cref="Intel8080ClockStates"/>.
         /// The <see cref="InstructionMetadataAttribute"/> on the delegate's method is
         /// consumed once here — zero runtime cost per instruction dispatched.
         /// </summary>
@@ -74,8 +70,9 @@ namespace RetroCore.CPU.Intel8080
 
             OpCodeName = opcodeName;
             Execute = operationsLogic;
-            Cycles = throw new NotImplementedException();
-            Cycles8085 = throw new NotImplementedException();
+            Intel8080ClockStates states = Intel8080ClockStates.Of(opcode);
+            Cycles = states.On8080;
+            Cycles8085 = states.On8085;
             Illegal = illegal;
 
             // Extract flags from [InstructionMetadata] attribute - only at init, zero runtime cost
