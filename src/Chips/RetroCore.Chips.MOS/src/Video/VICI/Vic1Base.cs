@@ -147,8 +147,9 @@ namespace RetroCore.Chips.MOS.Video.VICI
             switch (reg)
             {
                 case Vic1Register.ROWS:
-                    // bit 0 is the raster LSB (live); bits 1-7 are the stored value.
-                    return (byte)((Regs[Vic1Register.ROWS] & 0xFE) | (_rasterLine & 0x01));
+                    // Bit 7 is bit 0 of the raster line, as it is now; bits 6 to 0 are the stored value
+                    // (MOS 6560/6561 data sheet, February 1980, "Explanation of control register functions", CR3).
+                    return (byte)((Regs[Vic1Register.ROWS] & 0x7F) | ((_rasterLine & 0x01) << 7));
                 case Vic1Register.RASTER:
                     // raster bits 8-1 (i.e. the line counter shifted right by one).
                     return (byte)((_rasterLine >> 1) & 0xFF);
@@ -195,7 +196,7 @@ namespace RetroCore.Chips.MOS.Video.VICI
             switch (reg)
             {
                 case Vic1Register.ROWS:
-                    return (byte)((Regs[Vic1Register.ROWS] & 0xFE) | (_rasterLine & 0x01));
+                    return (byte)((Regs[Vic1Register.ROWS] & 0x7F) | ((_rasterLine & 0x01) << 7));
                 case Vic1Register.RASTER:
                     return (byte)((_rasterLine >> 1) & 0xFF);
                 default:

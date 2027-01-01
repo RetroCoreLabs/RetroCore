@@ -39,7 +39,7 @@ namespace RetroCore.Chips.MOS.Video.VICI
         [ChipRegisterBits(typeof(Vic1ColumnsBits), Access = RegisterAccess.ReadWrite)]
         COLUMNS = 0x02,
 
-        /// <summary>$9003 — raster bit 0 (read), rows (bits 1-6), character size 8x8/8x16 (bit 7).</summary>
+        /// <summary>$9003 — character size 8x8/8x16 (bit 0), rows (bits 1-6), raster bit 0 (bit 7, read).</summary>
         [Description("Number of rows, and the height of a character")]
         [ChipRegisterBits(typeof(Vic1RowsBits), Access = RegisterAccess.ReadWrite)]
         ROWS = 0x03,
@@ -138,8 +138,8 @@ namespace RetroCore.Chips.MOS.Video.VICI
         /// <summary>Number of displayed character rows (bits 1-6 of $9003).</summary>
         public int Rows => (_reg[(int)Vic1Register.ROWS] >> 1) & 0x3F;
 
-        /// <summary>True when characters are 8x16 (double height), false for 8x8.</summary>
-        public bool DoubleHeight => (_reg[(int)Vic1Register.ROWS] & 0x80) != 0;
+        /// <summary>True when characters are 8x16 (double height), false for 8x8 (bit 0 of $9003).</summary>
+        public bool DoubleHeight => (_reg[(int)Vic1Register.ROWS] & 0x01) != 0;
 
         /// <summary>Character cell height in scan lines (8 or 16).</summary>
         public int CharHeight => DoubleHeight ? 16 : 8;

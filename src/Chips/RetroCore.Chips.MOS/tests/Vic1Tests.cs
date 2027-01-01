@@ -14,7 +14,7 @@ namespace RetroCore.Chips.MOS.Tests
 {
     /// <summary>
     /// Validation of the MOS 6560/6561 VIC-I: register read/write + masks, the
-    /// raster counter (register 4 + register 3 bit 0), the character-cell renderer
+    /// raster counter (register 4 + register 3 bit 7), the character-cell renderer
     /// (normal and multicolour decode), the analog (paddle / light-pen) reads, the
     /// sound enable/volume gating, and the PAL/NTSC geometry.
     /// </summary>
@@ -73,36 +73,115 @@ namespace RetroCore.Chips.MOS.Tests
 
         /// <summary>
         /// Register 4 returns the raster line shifted right by one, and register 3
-        /// bit 0 holds the raster LSB; together they reconstruct the line.
+        /// bit 7 holds bit 0 of the raster line; together they give the line.
         /// </summary>
+        /// <remarks>
+        /// MOS 6560/6561 data sheet, February 1980, "Explanation of control register functions": "CR3: ... Bit 7 is
+        /// part of the RASTER value found in CR4." The line is odd here, so the bit is 1.
+        /// </remarks>
         [Test]
-        public void Raster_Reg4PlusReg3Bit0()
+        public void Raster_Register4PlusRegister3Bit7()
         {
             MOS6561 vic = new MOS6561(Base);
             vic.Reset();
 
-            // Advance ~100 raster lines (71 cycles/line PAL).
-            for (int i = 0; i < 71 * 100; i++)
+            // Advance 101 raster lines (71 cycles/line PAL).
+            for (int i = 0; i < 71 * 101; i++)
             {
                 vic.Tick();
             }
 
-            int reg4 = vic.Read(Reg(Vic1Register.RASTER));
-            int reg3Bit0 = vic.Read(Reg(Vic1Register.ROWS)) & 0x01;
-            int reconstructed = (reg4 << 1) | reg3Bit0;
-            Assert.That(reconstructed, Is.EqualTo(vic.RasterLine & 0x1FF));
-            Assert.That(vic.RasterLine, Is.EqualTo(100));
+            int register4 = vic.Read(Reg(Vic1Register.RASTER));
+            int register3Bit7 = vic.Read(Reg(Vic1Register.ROWS)) >> 7;
+            int line = (register4 << 1) | register3Bit7;
+            Assert.That(line, Is.EqualTo(vic.RasterLine & 0x1FF));
+            Assert.That(vic.RasterLine, Is.EqualTo(101));
         }
 
-        /// <summary>Register 3's row/char-size bits survive the live raster-bit merge.</summary>
+        /// <summary>
+        /// The number of rows and the height of a character in register 3 read back as written, under the bit of the
+        /// raster line.
+        /// </summary>
         [Test]
-        public void Reg3_RowsBitsPreservedUnderRasterMerge()
+        public void Register3_RowsAndHeightReadBackUnderTheRasterBit()
         {
             MOS6561 vic = new MOS6561(Base);
             vic.Reset();
-            vic.Write(Reg(Vic1Register.ROWS), 0xAE); // rows + char-size bits, bit0 irrelevant on write
+            vic.Write(Reg(Vic1Register.ROWS), 0x2F); // 23 rows, characters of 16 lines
             byte read = vic.Read(Reg(Vic1Register.ROWS));
-            Assert.That(read & 0xFE, Is.EqualTo(0xAE & 0xFE), "stored bits 1-7 preserved");
+            Assert.That(read & 0x7F, Is.EqualTo(0x2F), "stored bits 0-6 read back");
+        }
+
+        /// <summary>
+        /// The example of the data sheet: $2E in register 3 is 23 rows of characters 8 lines high, and bit 7 reads
+        /// as bit 0 of the raster line.
+        /// </summary>
+        /// <remarks>
+        /// MOS 6560/6561 data sheet, February 1980, "Example of VIC control register use": "CR3 2E X/010 111/0 Sets
+        /// 010111 (=23 base 10) rows in Video Matrix. 8 x 8 character matrices are selected (D=0)."
+        /// </remarks>
+        [Test]
+        public void Register3_DataSheetExample_Bit7FollowsTheRasterLine()
+        {
+            MOS6561 vic = new MOS6561(Base);
+            vic.Reset();
+            vic.Write(Reg(Vic1Register.ROWS), 0x2E);
+
+            Assert.That(vic.Read(Reg(Vic1Register.ROWS)), Is.EqualTo(0x2E), "line 0: bit 7 is 0");
+
+            for (int i = 0; i < 71; i++)
+            {
+                vic.Tick();
+            }
+
+            Assert.That(vic.RasterLine, Is.EqualTo(1));
+            Assert.That(vic.Read(Reg(Vic1Register.ROWS)), Is.EqualTo(0xAE), "line 1: bit 7 is 1");
+            IMemoryDevice device = vic;
+            Assert.That(device.PeekByte(Reg(Vic1Register.ROWS)), Is.EqualTo(0xAE), "a look shows the same");
+        }
+
+        /// <summary>
+        /// Bit 0 of register 3 selects characters 16 lines high; bit 7 does not.
+        /// </summary>
+        /// <remarks>
+        /// MOS 6560/6561 data sheet, February 1980, "Explanation of control register functions": "CR3: Bits 1-6 set
+        /// the number of rows in the Video Matrix. Bit 0 is used to select either 8 x 8 character matrices (D=0) or
+        /// 16 x 8 character matrices (D=1)."
+        /// </remarks>
+        /// <param name="register3">
+        /// The value written to register 3: one row, with bit 0 or bit 7 set or neither.
+        /// </param>
+        /// <param name="expectedHeight">
+        /// The lines a character must cover.
+        /// </param>
+        [TestCase(0x02, 8)]
+        [TestCase(0x03, 16)]
+        [TestCase(0x82, 8)]
+        public void Register3_Bit0_SelectsCharactersOfDoubleHeight(int register3, int expectedHeight)
+        {
+            MOS6561 vic = new MOS6561(Base);
+            vic.Reset();
+            vic.Write(Reg(Vic1Register.ORIGIN_X), 0x00);
+            vic.Write(Reg(Vic1Register.ORIGIN_Y), 0x00);
+            vic.Write(Reg(Vic1Register.COLUMNS), 1);
+            vic.Write(Reg(Vic1Register.ROWS), (byte)register3);
+            vic.Write(Reg(Vic1Register.MEMORY), 0x01);   // screen base 0, char base $0400
+            vic.Write(Reg(Vic1Register.COLORS), 0x0A);   // border 2 (red), normal video, background 0
+
+            // Screen code 0; every line of its character is $FF.
+            vic.SetMemoryFetcher(addr => addr >= 0x0400 ? (byte)0xFF : (byte)0x00);
+            vic.SetColorFetcher(cell => 0x01);            // foreground white
+
+            vic.RenderFrame();
+
+            uint white = Vic1Palette.Colors[1];
+            uint[]? fb = vic.GetDisplayBuffer();
+            int height = 0;
+            while (height < 32 && fb![height * 256] == white)
+            {
+                height++;
+            }
+            Assert.That(height, Is.EqualTo(expectedHeight));
         }
 
         // ── Renderer ──
