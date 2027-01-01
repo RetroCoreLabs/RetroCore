@@ -165,7 +165,7 @@ namespace RetroCore.CPU.Intelx86.Decode
                 }
 
                 // 0x60-0x6F are second copies of the conditional jumps 0x70-0x7F on these CPUs
-                // (the CPU runs them so; see CycleTables, the level-dependent alias region).
+                // (the CPU runs them so; see DispatchTable.RegisterControlFlowOpcodes).
                 if (op >= 0x60 && op <= 0x6F) op = (byte)(op + 0x10);
             }
 

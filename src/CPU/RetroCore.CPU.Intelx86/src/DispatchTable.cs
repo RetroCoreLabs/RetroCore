@@ -79,14 +79,6 @@ namespace RetroCore.CPU.Intelx86
         public readonly OpHandler[][] Groups = new OpHandler[5][];
 
         /// <summary>
-        /// Per-level instruction-cycle base table for the "good-enough" timing
-        /// model, indexed by <see cref="CycleTiming.CycleSlot"/>. Selected from
-        /// <see cref="CycleTiming.CycleTables.For"/> at construction.
-        /// Instruction handlers read it via <see cref="CycleTiming.Timing"/>.
-        /// </summary>
-        public readonly byte[] Timing;
-
-        /// <summary>
         /// Cost of each primary opcode with register operands or no operand, from the
         /// instruction handlers' <see cref="CycleTiming.CyclesAttribute"/> labels for this CPU
         /// (built once by <see cref="CycleTiming.CycleLabels.Build"/>).
@@ -226,19 +218,6 @@ namespace RetroCore.CPU.Intelx86
         public readonly byte[] Ea;
 
         /// <summary>
-        /// Per-level opcode → timing slot, register / no-memory operand form.
-        /// Built once at construction (the alias region 0x60-0x6F / 0xC0-0xC9
-        /// is level-dependent — see <see cref="CycleTiming.CycleTables.BuildOpSlotMap"/>).
-        /// </summary>
-        public readonly CycleTiming.CycleSlot[] OpReg;
-
-        /// <summary>
-        /// Per-level opcode → timing slot, memory operand form (the effective-
-        /// address cost is added on top by <c>ExecuteOne</c>).
-        /// </summary>
-        public readonly CycleTiming.CycleSlot[] OpMem;
-
-        /// <summary>
         /// Per-level 0x0F two-byte EU cycle table, indexed by the second opcode
         /// byte. Corpus-derived for the 80386 / 80486; all-zero otherwise. See
         /// <see cref="CycleTiming.CycleTables.SecondaryEuFor"/>.
@@ -273,16 +252,13 @@ namespace RetroCore.CPU.Intelx86
         {
             Level = level;
 
-            // "Good-enough" timing tables for this silicon level — selected
-            // once at construction; read on the hot path with no per-
-            // instruction CpuLevel branch (see docs/cycle-timing-good-enough.md).
-            Timing = CycleTiming.CycleTables.For(level);
+            // What the instruction loop adds to a handler's own count on this
+            // processor — selected once at construction, so the loop has no
+            // per-instruction CpuLevel branch.
             Ea = CycleTiming.CycleTables.EaFor(level);
             PrefetchBase = CycleTiming.CycleTables.PrefetchBaseFor(level);
             PrefetchPerByte = CycleTiming.CycleTables.PrefetchPerByteFor(level);
             HasFetchCost = PrefetchBase != 0 || PrefetchPerByte != 0;
-            OpReg = CycleTiming.CycleTables.BuildOpSlotMap(memoryForm: false, level);
-            OpMem = CycleTiming.CycleTables.BuildOpSlotMap(memoryForm: true, level);
             SecondaryEu = CycleTiming.CycleTables.SecondaryEuFor(level);
             HasExtraClocks = level >= CpuLevel.Intel80486;
 

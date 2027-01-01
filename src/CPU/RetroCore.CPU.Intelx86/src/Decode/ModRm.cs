@@ -275,9 +275,9 @@ namespace RetroCore.CPU.Intelx86.Decode
             byte rm = (byte)(b & 0x7);
 
             // Stash the reg sub-op field so the central timing path can index
-            // the Group 1/3/5 sub-op cost tables (see CycleTables groups), and
+            // the Group 1/3/5 sub-op costs (DispatchTable.Clocks), and
             // record whether this is a memory operand (mod != 3) so the central
-            // timing path picks the reg vs mem slot WITHOUT inferring it from
+            // timing path picks the reg vs mem cost WITHOUT inferring it from
             // the EA cost (which is legitimately 0 for some 80286+ operands).
             cpu.ModRmReg = reg;
             cpu.MemoryOperand = mod != 0b11;
@@ -358,10 +358,10 @@ namespace RetroCore.CPU.Intelx86.Decode
             ushort seg = Translation.SegmentRegisterIndex.SelectorOf(ref cpu, segReg);
 
             // "Good-enough" timing: record the effective-address calculation
-            // cost for this (mod,rm) so memory-operand handlers can add it via
-            // Timing.AddMem. Register-direct (mod=3) returns above with
+            // cost for this (mod,rm) so the instruction loop can add it to
+            // the handler's count. Register-direct (mod=3) returns above with
             // EaCycles left at its per-instruction reset value of 0. The
-            // segment-override surcharge (+2) is added once by ExecuteOne, not
+            // segment-override surcharge is added once by ExecuteOne, not
             // folded in here. (No-op when no timing table is wired.)
             byte[]? eaTable = cpu.DispatchTable?.Ea;
             if (eaTable != null)
