@@ -59,7 +59,7 @@ namespace RetroCore.Chips.Zilog
         Year = 1976)]
     [ChipRegisterMap(typeof(Z80PioStandardPort), RegionName = StandardRegion)]
     [ChipRegisterMap(typeof(Z80PioAlternatePort), RegionName = AlternateRegion)]
-    [ChipIndirectRegisterMap(typeof(Z80PioRegister), ChannelCount = PortCount)]
+    [ChipIndirectRegisterMap(typeof(Z80PioRegister), RegionName = "Written to the port", ChannelCount = PortCount)]
     public class Z80PIO : ChipBase, IIODevice, IIndirectRegisterFile, IRegisterRegionFilter
     {
         // Names of the two register maps.

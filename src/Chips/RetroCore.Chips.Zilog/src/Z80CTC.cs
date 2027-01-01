@@ -65,7 +65,7 @@ namespace RetroCore.Chips.Zilog
         PartNumber = "Z8430",
         Year = 1976)]
     [ChipRegisterMap(typeof(Z80CtcPort))]
-    [ChipIndirectRegisterMap(typeof(Z80CtcRegister), ChannelCount = MaxChannels)]
+    [ChipIndirectRegisterMap(typeof(Z80CtcRegister), RegionName = "Written to the channel", ChannelCount = MaxChannels)]
     public class Z80CTC : ChipBase, IIODevice, IIndirectRegisterFile
     {
         private readonly Channel[] _channels = new Channel[MaxChannels];

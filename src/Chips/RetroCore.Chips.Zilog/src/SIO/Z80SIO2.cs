@@ -59,7 +59,7 @@ namespace RetroCore.Chips.Zilog.SIO
         PartNumber = "Z8440",
         Year = 1977)]
     [ChipRegisterMap(typeof(Z80SioPort))]
-    [ChipIndirectRegisterMap(typeof(Z80SioRegister), ChannelCount = 2)]
+    [ChipIndirectRegisterMap(typeof(Z80SioRegister), RegionName = "Channel registers", ChannelCount = 2)]
     public class Z80SIO2 : ChipBase, IIODevice, IIndirectRegisterFile
     {
 
