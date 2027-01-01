@@ -488,6 +488,8 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
             // 16.8 L, HL, LL, ST1, TOS, THA, P, CED, CAD and PS are registers.
             One(t, 0xFDC0, W, Wr); One(t, 0xFDC1, W, Wr); One(t, 0xFDC2, W, Wr); One(t, 0xFDC3, W, Wr); One(t, 0xFDC9, W, Wr);
             One(t, 0xFDCB, W, Wr); One(t, 0xFD62, W, Wr); One(t, 0xFE54, W, Wr); One(t, 0xFE55, W, Wr); One(t, 0xFE7C, W, Wr);
+            // CES and CAS, the segment of P (012560B); not in the reference manual.
+            One(t, 0xFE56, W, Wr); One(t, 0xFE57, W, Wr);
             // OTE, MTE, CTE and TEMM are read from the table of the process before the PCONT that brings the operand (012470B). The other
             // order cannot be: with a register as operand the reads would be stopped (REGCON, 5109 sheet 2).
             InstructionFormat fromTable = new InstructionFormat(false, 1, [new OperandFormat(Wr, W)], 0, ArgumentPlace.None);

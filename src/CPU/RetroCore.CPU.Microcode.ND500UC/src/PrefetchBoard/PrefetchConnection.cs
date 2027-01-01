@@ -365,7 +365,10 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
             _toPresent = false;
             OperandUnit operand = _unit.Operand;
             _presented = _unit.HasOperand;
-            bool first = !_unit.HasOperand || (_unit.Step.Operand == 0 && _unit.Format.OwnOperands != 0);
+
+            // PFIRST: the operand of the first step is there before the jump through the map. INIT, CALL and the entry points begin with steps without
+            // an operand, and their first operand comes to a microprogram that is running.
+            bool first = !_unit.HasOperand || (_unit.Step.Operand == 0 && _unit.Format.OwnOperands != 0 && !_unit.Format.Steps[0].Empty);
             if (OperandIsIllegal || IndexDoesNotFit)
             {
                 // The trap comes when the next word is loaded: STRAP stops its destination clocks (5107
