@@ -155,25 +155,6 @@ namespace RetroCore.Chips.Atari.Tests.Rtc
             Assert.That(Number(Seconds, Seconds10), Is.EqualTo(0), "second after");
         }
 
-        /// <summary>
-        /// A write to a time digit in bank 0 does not set the clock: the chip shows the time of the
-        /// host.
-        /// </summary>
-        /// <remarks>
-        /// This is what RetroCore does on purpose. The chip itself can be set; see the data sheet's
-        /// mode register, "BANK0: setting and reading of time".
-        /// </remarks>
-        [Test]
-        public void TimeDigits_AWriteDoesNotSetTheHostTime()
-        {
-            for (int register = Seconds; register <= Years10; register++)
-            {
-                int before = Digit(register);
-                Write(register, before ^ 0x07);
-                Assert.That(Digit(register), Is.EqualTo(before), "register " + register.ToString("X"));
-            }
-        }
-
         // ---- Mode register -----------------------------------------------------------------
 
         /// <summary>
@@ -226,61 +207,7 @@ namespace RetroCore.Chips.Atari.Tests.Rtc
 
         // ---- Bank 1: the alarm minutes -----------------------------------------------------
 
-        /// <summary>
-        /// In bank 1 registers 2 and 3 are the alarm minutes, which are read and written: each keeps
-        /// what was put in, the other does not change, and the time is not touched. TOS looks for the
-        /// chip with these two registers.
-        /// </summary>
-        [Test]
-        public void AlarmMinutes_KeepWhatIsWritten([Range(0, 9)] int minutes)
-        {
-            Write(Mode, Bank1);
-            for (int minutes10 = 0; minutes10 < 8; minutes10++)
-            {
-                Write(Minutes, minutes);
-                Write(Minutes10, minutes10);
-                Assert.That(Digit(Minutes), Is.EqualTo(minutes), "alarm minutes");
-                Assert.That(Digit(Minutes10), Is.EqualTo(minutes10), "alarm ten minutes");
-
-                Write(Mode, 0x00);
-                Assert.That(Number(Minutes, Minutes10), Is.EqualTo(59), "the time in bank 0");
-                Write(Minutes, 0x0);
-                Write(Minutes10, 0x0);
-
-                Write(Mode, Bank1);
-                Assert.That(Digit(Minutes), Is.EqualTo(minutes), "alarm minutes after a look at bank 0");
-                Assert.That(Digit(Minutes10), Is.EqualTo(minutes10), "alarm ten minutes after a look at bank 0");
-            }
-        }
-
         // ---- What the data sheet does not say ----------------------------------------------
-
-        /// <summary>
-        /// The upper four data lines: 0 with a time digit, 1 with the mode register and the alarm
-        /// minutes.
-        /// </summary>
-        /// <remarks>
-        /// The chip has no such lines, so what the computer reads there is up to the computer. This is
-        /// what RetroCore does; no document was found.
-        /// </remarks>
-        [Test]
-        public void UpperDataLines()
-        {
-            for (int register = Seconds; register <= Years10; register++)
-            {
-                Assert.That(_rtc.ReadByte(Address(register)) & 0xF0, Is.EqualTo(0x00), "time register " + register.ToString("X"));
-            }
-
-            Assert.That(_rtc.ReadByte(Address(Mode)) & 0xF0, Is.EqualTo(0xF0), "mode register");
-            Write(Mode, Bank1);
-            for (int value = 0; value < 256; value += 15)
-            {
-                Write(Minutes, value);
-                Write(Minutes10, value & 0xF7);
-                Assert.That(_rtc.ReadByte(Address(Minutes)), Is.EqualTo((byte)(0xF0 | (value & 0x0F))), "alarm minutes");
-                Assert.That(_rtc.ReadByte(Address(Minutes10)), Is.EqualTo((byte)(0xF0 | (value & 0x07))), "alarm ten minutes");
-            }
-        }
 
         /// <summary>
         /// The even bytes of the window read $FF and take no writes, in both banks.

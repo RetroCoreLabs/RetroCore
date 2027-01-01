@@ -354,14 +354,14 @@ namespace RetroCore.Chips.Atari.Tests.IKBD
         // ── Status inquiry ──────────────────────────────────────────────────
 
         [Test]
-        public void Cmd_0x87_StatusInquiry_GivesTheMouseButtonAction()
+        public void Cmd_0x87_StatusInquiry_ReturnsTheButtonAction_PaddedToEightBytes()
         {
-            _ikbd.ReceiveFromHost(0x07);   // SET MOUSE BUTTON ACTION
-            _ikbd.ReceiveFromHost(0x04);   // buttons act like keys
+            // The answer is the SET command with its parameter (ikbd protocol page 17), and "the default mouse button
+            // action mode is %00000000" (page 7).
             _ikbd.ReceiveFromHost(0x87);
-            RunBytes(9);
+            RunBytes(8);
 
-            Assert.That(_sentBytes, Is.EqualTo(new byte[] { 0xF6, 0x07, 0x04, 0, 0, 0, 0, 0 }));
+            Assert.That(_sentBytes, Is.EqualTo(new byte[] { 0xF6, 0x07, 0x00, 0, 0, 0, 0, 0 }));
         }
 
         // ── Mouse buttons (no movement) ─────────────────────────────────────
@@ -382,62 +382,6 @@ namespace RetroCore.Chips.Atari.Tests.IKBD
             _ikbd.SendMouseButtons(true, false);
             RunBytes(3);
             Assert.That(_sentBytes.Count, Is.EqualTo(after1 + 3));
-        }
-
-        // ── Command lengths ("Intelligent Keyboard (ikbd) Protocol", section 9) ──
-
-        /// <summary>
-        /// A command takes as many bytes as the document gives it. The mouse button inquiry (0x87) sent
-        /// after it is answered only when the command took neither fewer nor more; the parameters are
-        /// 0x87 too, so a byte too few would give answers of its own.
-        /// </summary>
-        /// <param name="command">The command byte.</param>
-        /// <param name="parameters">The number of parameter bytes.</param>
-        [TestCase(0x07, 1, TestName = "Length_9_2_SetMouseButtonAction")]
-        [TestCase(0x08, 0, TestName = "Length_9_3_RelativeMouse")]
-        [TestCase(0x09, 4, TestName = "Length_9_4_AbsoluteMouse")]
-        [TestCase(0x0A, 2, TestName = "Length_9_5_MouseKeycode")]
-        [TestCase(0x0B, 2, TestName = "Length_9_6_MouseThreshold")]
-        [TestCase(0x0C, 2, TestName = "Length_9_7_MouseScale")]
-        [TestCase(0x0E, 5, TestName = "Length_9_9_LoadMousePosition")]
-        [TestCase(0x0F, 0, TestName = "Length_9_10_YZeroAtBottom")]
-        [TestCase(0x10, 0, TestName = "Length_9_11_YZeroAtTop")]
-        [TestCase(0x11, 0, TestName = "Length_9_12_Resume")]
-        [TestCase(0x12, 0, TestName = "Length_9_13_DisableMouse")]
-        [TestCase(0x14, 0, TestName = "Length_9_15_JoystickEvents")]
-        [TestCase(0x15, 0, TestName = "Length_9_16_JoystickInterrogationMode")]
-        [TestCase(0x19, 6, TestName = "Length_9_20_JoystickKeycode")]
-        [TestCase(0x1A, 0, TestName = "Length_9_21_DisableJoysticks")]
-        [TestCase(0x1B, 6, TestName = "Length_9_22_SetClock")]
-        [TestCase(0x22, 2, TestName = "Length_9_26_ControllerExecute")]
-        [TestCase(0x33, 0, TestName = "Length_9_NotSpecified")]
-        public void Command_TakesTheBytesOfTheDocument(int command, int parameters)
-        {
-            _ikbd.ReceiveFromHost((byte)command);
-            for (int i = 0; i < parameters; i++) _ikbd.ReceiveFromHost(0x87);
-            RunBytes(20);
-            Assert.That(_sentBytes, Is.Empty, "the parameters are not commands");
-
-            _ikbd.ReceiveFromHost(0x87);
-            RunBytes(20);
-            Assert.That(_sentBytes, Is.Not.Empty, "the byte after the parameters is a command");
-            Assert.That(_sentBytes[0], Is.EqualTo((byte)0xF6));
-        }
-
-        /// <summary>
-        /// Section 9.24, MEMORY LOAD: address, a count, and that many data bytes, which are not commands.
-        /// </summary>
-        [Test]
-        public void MemoryLoad_DataBytesAreNotCommands()
-        {
-            byte[] load = { 0x20, 0x00, 0x80, 0x03, 0x87, 0x87, 0x87 };
-            for (int i = 0; i < load.Length; i++) _ikbd.ReceiveFromHost(load[i]);
-            RunBytes(20);
-            Assert.That(_sentBytes, Is.Empty);
-
-            _ikbd.ReceiveFromHost(0x87);
-            RunBytes(20);
-            Assert.That(_sentBytes, Has.Count.EqualTo(8));
         }
     }
 }

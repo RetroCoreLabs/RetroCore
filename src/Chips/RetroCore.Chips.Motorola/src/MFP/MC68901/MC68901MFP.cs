@@ -437,7 +437,6 @@ namespace RetroCore.Chips.Motorola.MFP.MC68901
                 case MFPRegister.TBDR:
                     _wake?.Invoke();
                     retval = regs.timerB.tmc;
-
                     break;
 
                 case MFPRegister.TCDR:
@@ -508,26 +507,28 @@ namespace RetroCore.Chips.Motorola.MFP.MC68901
             switch (reg)
             {
                 case MFPRegister.GPDR:
-                // Only the output register changes. The interrupts watch the input buffer (manual 5.1.2),
-                // and a write here does not move an input pin.
-                regs.gpip = value;
-                gpio_output();
-                break;
+                    // No interrupt can come from this write. A line set as an input stays high-impedance,
+                    // so its level does not change (MC68901 data sheet, January 1984, section 4.2.1, page 4-1),
+                    // and only a line used as an input makes interrupts (section 2.1.5, page 2-3).
+                    regs.gpip = value;
+                    gpio_output();
+                    break;
                 case MFPRegister.AER:
                 {
                     byte aerOld = regs.aer;
                     regs.aer = value;
-                    // Re-evaluate GPIO interrupt conditions after AER change.
-                    // The MFP uses GPIP XOR AER to detect transitions. When AER changes,
-                    // the effective state changes even if GPIP is unchanged — this can
-                    // trigger an interrupt (MC68901 User's Manual, 5.1.2, note on writing the AER).
-                    UpdateGpipInterrupts(regs.gpio_input, regs.gpio_input, aerOld, value);
+                    byte levels = GetGpipLineLevels();
+                    UpdateGpipInterrupts(levels, levels, aerOld, value);
                 }
                 break;
                 case MFPRegister.DDR:
+                {
+                    byte levelsOld = GetGpipLineLevels();
                     regs.ddr = value;
                     gpio_output();
-                    break;
+                    UpdateGpipInterrupts(levelsOld, GetGpipLineLevels(), regs.aer, regs.aer);
+                }
+                break;
                 case MFPRegister.IERA:
                     regs.ierA = value;
                     regs.ipr &= regs.ier;
@@ -1261,8 +1262,9 @@ namespace RetroCore.Chips.Motorola.MFP.MC68901
         //
         // Some GPIP input pins are not simple latched levels — they are LIVE
         // combinations of several hardware signals, recomputed every time the
-        // GPDR ($FFFA01) is read. The Atari ST family has these (the wiring is the machine's; it is not
-        // in the MC68901 manual):
+        // GPDR ($FFFA01) is read. On the Atari ST family the canonical examples
+        // are (per the MC68901 + machine schematics, cross-checked against the
+        // reference emulator's MFP_Main_Compute_GPIP7 / MFP_Main_Compute_GPIP_LINE_ACIA):
         //   - bit 7 : monochrome-monitor detect — and on STE/TT it is XORed with
         //             the DMA-sound XSINT line; on Falcon it is the DMA-sound line
         //             alone. (Pure STF: just the mono strap.)
@@ -1366,32 +1368,58 @@ namespace RetroCore.Chips.Motorola.MFP.MC68901
         public bool GPIO_7 { get => GetGpioPinStatus(7); set => gpio_input(7, value); }
 
         /// <summary>
-        /// Raises the interrupts of the GPIP inputs after a change of the pins or of the active edge
-        /// register.
+        /// Level of the eight GPIP lines: the data register for an output, the level from outside for an input.
+        /// </summary>
+        /// <returns>
+        /// One bit for each line, 1 = high.
+        /// </returns>
+        private byte GetGpipLineLevels()
+        {
+            return (byte)((regs.gpip & regs.ddr) | (regs.gpio_input & ~regs.ddr));
+        }
+
+        /// <summary>
+        /// Ask for the interrupts of the input lines on which a change of a register made an active edge.
         /// </summary>
         /// <remarks>
-        /// MC68901 User's Manual, 5.1.2 (active edge register): each input goes through an exclusive-OR
-        /// with its edge bit, and the output of that gate going from one to zero is the interrupt. With
-        /// the edge bit 1 that is a rising pin, with 0 a falling one. "Writing the AER may cause an
-        /// interrupt-producing transition, depending upon the state of the input."
+        /// <para><b>What the data sheet says</b></para>
+        /// MC68901 data sheet, Motorola, January 1984:
+        ///  - Section 4.2.2, page 4-2: the transition detector is an exclusive-OR gate with the edge bit and the input
+        ///    buffer as its inputs, so a write to the active edge register can make an interrupt too.
+        ///  - Figure 4-1(b), page 4-2: edge bit 1 = interrupt on the rising edge, 0 = on the falling edge.
+        ///  - Section 2.1.5, page 2-3: a line makes interrupts as an input.
+        /// The rising edge with edge bit 1 and the falling edge with edge bit 0 both take the output of that gate from
+        /// 1 to 0. That step is the active transition, whichever of the two inputs of the gate changed.
+        /// <para><b>What the data sheet does not say</b></para>
+        /// It is silent on a line that is set as an output, and on a change of the data direction register. Chosen here:
+        ///  - A line that is an output after the change makes no interrupt, because section 2.1.5 speaks of inputs only.
+        ///  - A line turned from output to input goes from the level of the data register to the level from outside. When
+        ///    the two differ, that is a transition of the input like any other.
         /// </remarks>
-        /// <param name="gpipOld">The pins before the change.</param>
-        /// <param name="gpipNew">The pins after it.</param>
-        /// <param name="aerOld">The active edge register before the change.</param>
-        /// <param name="aerNew">The active edge register after it.</param>
+        /// <param name="gpipOld">
+        /// Level of the lines before the change.
+        /// </param>
+        /// <param name="gpipNew">
+        /// Level of the lines after the change.
+        /// </param>
+        /// <param name="aerOld">
+        /// Active edge register before the change.
+        /// </param>
+        /// <param name="aerNew">
+        /// Active edge register after the change.
+        /// </param>
         private void UpdateGpipInterrupts(byte gpipOld, byte gpipNew, byte aerOld, byte aerNew)
         {
-            int before = gpipOld ^ aerOld;
-            int after = gpipNew ^ aerNew;
-            // Only pins that are inputs count (5.1.3, data direction register: 0 = input).
-            int fallen = before & ~after & ~regs.ddr & 0xFF;
+            int detectorOld = gpipOld ^ aerOld;
+            int detectorNew = gpipNew ^ aerNew;
+            int active = detectorOld & ~detectorNew & ~regs.ddr & 0xFF;
 
-            for (int bit = 0; fallen != 0; bit++, fallen >>= 1)
+            for (int bit = 0; active != 0; bit++, active >>= 1)
             {
-                if ((fallen & 1) != 0 && (regs.ier & Mapper.INT_MASK_GPIO[bit]) != 0)
-                {
-                    take_interrupt(Mapper.INT_MASK_GPIO[bit]);
-                }
+                if ((active & 1) == 0) continue;
+
+                if (LogOn) Logger.Log($"Edge Transition Detected on GPIO{bit} after a register write", Logger.LogLevel.Device);
+                tryTakeInterrupt(Mapper.INT_MASK_GPIO[bit]);
             }
         }
 

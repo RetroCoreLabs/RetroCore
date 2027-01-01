@@ -10,493 +10,365 @@ using RetroCore.Abstractions.Chips;
 
 namespace RetroCore.Chips.GeneralInstruments.YM2149
 {
-    /// <summary>
-    /// YM2149 / AY-3-8910 sound synthesis — the <see cref="ISoundChip"/> half of
-    /// the PSG. Renders the 3 square-wave tone channels, the noise generator and
-    /// the hardware envelope from the chip's live register state.
-    /// </summary>
-    /// <remarks>
-    /// <para>
-    /// <b>Timing model.</b> The PSG's internal generators are clocked at
-    /// <c>masterClock / 8</c> (250 kHz for the Atari ST's 2 MHz YM2149). A tone
-    /// channel's square output toggles every <c>TP</c> internal ticks (TP = the
-    /// 12-bit tone period), giving the datasheet tone frequency
-    /// <c>f = clock / (16 * TP)</c>. The noise LFSR shifts every <c>2 * NP</c> ticks
-    /// (<c>clock / (16 * NP)</c>) and the envelope advances one of its 32 levels
-    /// every <c>EP</c> ticks, a whole turn in <c>256 * EP</c> clocks. <see cref="Render"/>
-    /// is pull-driven by the host audio callback: for each output frame it advances
-    /// the generators by the (fractional) number of internal ticks per output sample
-    /// and box-averages the gated output to reduce aliasing.
-    /// </para>
-    /// <para>
-    /// <b>Mixing.</b> Per channel the tone and noise bits are gated together (a
-    /// disabled source is held high, per the AY mixer register R7), the result
-    /// selects between 0 and the channel amplitude (fixed 4-bit volume or the shared
-    /// 5-bit envelope level). The three outputs share one load resistor in the Atari ST,
-    /// so three channels are about twice as loud as one, not three times. <see cref="Render"/>
-    /// applies volume, pan and mute from <see cref="SoundChipState"/>; samples pushed to an
-    /// <see cref="ISoundMixer"/> get volume and pan there.
-    /// </para>
-    /// </remarks>
-    public partial class YM2149
+    // The sound: three square waves, noise, the envelope, and the three outputs tied together as on the Atari ST.
+    //
+    // Everything in the chip moves on an eighth of the master clock, called a step here:
+    //  - a tone has the frequency master / 16 TP (Yamaha page 5), so its square wave turns over every TP steps.
+    //  - the noise has the frequency master / 16 NP (Yamaha page 6): a new noise bit every 2 NP steps.
+    //  - the envelope repeats at master / 256 EP and has 32 levels (Yamaha page 7): a new level every EP steps.
+    public sealed partial class YM2149
     {
-        // ── ISoundChip plumbing ─────────────────────────────────────────────
-        private readonly SoundChipState _soundState = new SoundChipState
-        {
-            Volume = 1.0f,
-            Pan = 0.0f,
-        };
+        private const int ClocksPerStep = 8;
 
-        // Master clock feeding the PSG. The Atari ST drives the YM2149 at 2 MHz
-        // (the [Chip] nominal). Other hosts (Amstrad CPC 1 MHz, ZX Spectrum 128
-        // ~1.7734 MHz) set this so the generator timing matches their board.
-        private int _clockHz = 2_000_000;
-        private int _sampleRate = 44100;
+        // CLK on pin 22 is the board's 2 MHz clock, and SEL on pin 26 is left open (Drawing, sheet 2). Open means
+        // high by its pull-up resistor, and then "the input clock is taken as the master clock" (Yamaha page 3).
+        private const int DefaultClockHz = 2_000_000;
+        private const int DefaultSampleRateHz = 44_100;
 
-        // Render() path: number of internal (clock/8) generator ticks per output
-        // sample, plus the running fractional remainder so no ticks are lost.
-        private double _ticksPerSample = (2_000_000.0 / 8.0) / 44100.0;
-        private double _tickAccum;
+        private const int EnvelopeSteps = 32;
+        private const byte UseEnvelope = 0x10;    // bit M of the level registers (Yamaha page 7)
 
-        // Live mixer path (Tick → PushSample). The scheduler ticks this chip at its
-        // clock rate (PsgClockHz). Tick() steps the generators at clock/8 and pushes
-        // one mono sample into the bound ISoundMixer every _tickSamplePeriod ticks —
-        // the same model the sibling AY38910 uses (the SoundMixer reads the per-chip
-        // ring buffer that PushSample fills; it does NOT call Render()).
-        private int _clockDiv8;                // 0..7 divider for the clock/8 step
-        private double _tickSampleAccum;       // tick position within the current output sample
-        private double _tickSamplePeriod = 2_000_000.0 / 44100.0;
-        private float _heldSample;             // current 250 kHz generator output (held between steps)
-        private float _resampleAccum;          // running box-integral toward the current output sample
+        // Bits of register 13 (Yamaha page 7).
+        private const int ShapeHold = 1;
+        private const int ShapeAlternate = 2;
+        private const int ShapeAttack = 4;
+        private const int ShapeContinue = 8;
 
-        // ── Output circuit of the Atari ST (circuit diagram C100166, sheets 2 and 3) ─
-        // The three outputs of the chip are tied together. R24 (1 kilohm) and C38 (0.1 microfarad) go from there
-        // to ground, C37 (100 microfarad) to the base of the transistor Q1, which has R22 (5.1 kilohm, to +12 V)
-        // and R25 (10 kilohm, to ground) for its bias and R26 (470 ohm) at its emitter. Q1 passes the voltage on
-        // unchanged. Its own input resistance is R26 times its current gain; 100 is taken for the gain (assumed,
-        // the diagram gives none) and matters little beside R22 and R25.
-        private const double LoadOhms = 1_000.0;
-        private const double BaseOhms = 1.0 / (1.0 / 5_100.0 + 1.0 / 10_000.0 + 1.0 / (470.0 * 100.0));
-        private const double LoadFarads = 0.1e-6;
-        private const double CouplingFarads = 100e-6;
+        // Both manuals call the noise pseudo-random and give no circuit. Maarten ter Huurne worked it out from
+        // recordings of the same sound generator in the MSX turbo R ("PSG noise generator algorithm", MSX mailing
+        // list): a shift register of 17 bits. The bit shifted out is the noise, and the bit shifted in is 1 when
+        // bits 0 and 3 are equal. It repeats after 2^17 - 1 values. No recording of a YM2149 is known to us, and
+        // where in the sequence the chip starts is not known either: here with all bits 0.
+        private const int NoiseLength = 17;
+        private const int NoiseTap = 3;
 
-        // The base circuit as a load on the chip, in units of R24's.
-        private const double BaseLoad = LoadOhms / BaseOhms;
+        // The volts on the three outputs, which the board ties together (Drawing, sheet 2: pins 4, 3 and 38) and
+        // loads with R24, 1 kilohm to ground (sheet 3). Yamaha gives two numbers for one output: "DC components of
+        // approximately 2V" (page 8), and 0.96 to 1.35 V from silence to the highest level into 1 kilohm, "no
+        // mixing" (page 9). The middle of the second is used.
+        //
+        // An output pulls the common wire up to the 5 V supply and the resistor pulls it down. An output that alone
+        // makes V volts over 1 kilohm therefore conducts V / (5 - V) millisiemens, and three of them together give
+        // 5 S / (1 + S) volts, where S is the sum. Two loud channels are so less than twice as loud as one. GI's
+        // photo of three mixed tones (page 31, Fig. 13) shows the same: its levels stand at 1, 1.58 and 1.98 above
+        // the lowest, and this sum gives 1, 1.59 and 1.98.
+        private const double SupplyVolts = 5.0;
+        private const double SilentVolts = 2.0;
+        private const double LoudestSwingVolts = (0.96 + 1.35) / 2;
 
-        // One output sample in units of R24 x C38, and the part of its voltage that C37 keeps over one sample.
-        private double _loadStep = LoadStep(44100);
-        private double _couplingKeep = CouplingKeep(44100);
+        // No document can say how many volts are a sample of 1.0. One channel at its highest level is a quarter of
+        // full scale, so all three stay below half of it.
+        private const float OneChannelSample = 0.25f;
 
-        // The voltages on C38 and C37 as parts of the 5 V supply; the one on C37 without the steady base bias.
-        private double _loadVoltage;
-        private double _couplingVoltage;
+        // The sample value for each combination of three 5-bit levels: A in bits 4-0, B in 9-5, C in 14-10.
+        private static readonly float[] s_output = MakeOutputTable();
 
-        // ── Tone generators (3 channels) ────────────────────────────────────
-        private readonly int[] _toneCounter = new int[3];
-        private readonly int[] _toneOutput = new int[3];   // current square level 0/1
+        private readonly int[] _toneCount = new int[3];
+        private readonly bool[] _toneHigh = new bool[3];
+        private readonly YM2149AtariOutput _board;
 
-        // ── Noise generator ─────────────────────────────────────────────────
-        private int _noiseCounter;
-        private int _noisePrescale;        // /2 divider so the LFSR shifts at clock/(16×NP)
-        private uint _noiseRng = 1;        // 17-bit LFSR (must never be all-zero)
-        private int _noiseOutput;          // current noise level 0/1
+        private int _noiseCount;
+        private uint _noiseBits;
 
-        // ── Envelope generator ──────────────────────────────────────────────
-        private int _envCounter;
-        private int _envStep;              // 0..31 position within the current ramp
-        private int _envVolume;            // 0..31 current envelope output level
-        private bool _envHolding;          // ramp finished and held
-        private bool _envCurAttack;        // current ramp direction (true = rising)
-        private bool _envContinue;         // R13 bit 3
-        private bool _envAttack0;          // R13 bit 2 (initial direction)
-        private bool _envAlternate;        // R13 bit 1
-        private bool _envHold;             // R13 bit 0
+        private int _envelopeCount;
+        private int _envelopeStep;
+        private bool _envelopeRising;
+        private bool _envelopeHolds;
+        private int _envelopeLevel;
 
-        // ── Levels ──────────────────────────────────────────────────────────
-        // The output of one channel at full level into 1 kilohm as a part of the 5 V supply: 1.15 V, the middle of
-        // the 0.96 to 1.35 V in the YM2149 data sheet (electrical characteristics, "Maximum output voltage").
-        private const double FullLevel = 1.15 / 5.0;
+        private int _clockHz = DefaultClockHz;
+        private int _sampleRate = DefaultSampleRateHz;
 
-        // The conductance of one channel towards the supply for each of the 32 levels, in units of 1 / LoadOhms.
-        private static readonly float[] LevelConductance = BuildLevelConductance();
+        // The sample being made. A step lasts ClocksPerStep * _sampleRate units and a sample _clockHz units, both
+        // whole numbers, so the samples never drift against the clock.
+        private long _sampleUnits;
+        private double _sampleSum;
 
-        // YM2149 data sheet, section 2 and Fig. 1: every level is 0.841 times the one above it (1.5 dB, four steps
-        // to one half), and the lowest level is 0. A voltage v at the load of a divider, as a part of the supply,
-        // needs the conductance v / (1 - v).
-        private static float[] BuildLevelConductance()
-        {
-            float[] table = new float[32];
-            for (int level = 1; level < table.Length; level++)
-            {
-                double voltage = FullLevel * Math.Pow(2.0, (level - 31) / 4.0);
-                table[level] = (float)(voltage / (1.0 - voltage));
-            }
-            return table;
-        }
+        // What the last step played: the part of that step that belongs to the next sample has this level.
+        private float _lastLevel;
 
         /// <inheritdoc/>
-        public SoundChipState SoundState => _soundState;
+        public SoundChipState SoundState { get; } = new SoundChipState();
 
         /// <summary>
-        /// Master clock fed to the PSG, in Hz. Defaults to the Atari ST's 2 MHz;
-        /// other host boards set their own rate so the tone / noise / envelope
-        /// timing is correct. Updating it recomputes the internal step rate.
+        /// The master clock in Hz: the clock on pin 22 while SEL is high. Values of 0 and less are ignored.
         /// </summary>
         public int PsgClockHz
         {
             get => _clockHz;
             set
             {
-                if (value > 0)
-                {
-                    _wake?.Invoke();
-                    _clockHz = value;
-                    RecomputeStepRate();
-                }
+                if (value <= 0) return;
+                _wake?.Invoke();
+                _clockHz = value;
+                DropSample();
             }
         }
 
-        /// <inheritdoc/>
+        /// <summary>
+        /// Sets the rate of the samples. The one being made is dropped, because its length changes.
+        /// </summary>
+        /// <param name="hz">
+        /// The rate in Hz. Values of 0 and less are ignored.
+        /// </param>
         public void SetSampleRate(int hz)
         {
             if (hz <= 0) return;
             _wake?.Invoke();
             _sampleRate = hz;
-            RecomputeStepRate();
+            _board.SetSampleRate(hz);
+            DropSample();
         }
 
         /// <inheritdoc/>
         public void RegisterWithSoundMixer(ISoundMixer mixer)
         {
-            _soundState.RegisterWithSoundMixer(mixer);
+            _wake?.Invoke();
+            SoundState.RegisterWithSoundMixer(mixer);
         }
 
-        /// <inheritdoc/>
+        /// <summary>
+        /// Runs the chip for a number of samples and gives them for both sides, with the volume, pan and mute of
+        /// <see cref="SoundState"/>.
+        /// </summary>
+        /// <remarks>
+        /// This is the voltage on the chip's pins. The capacitors of the board work on the samples that go to the
+        /// mixer (<see cref="YM2149AtariOutput"/>).
+        /// </remarks>
+        /// <param name="buffer">
+        /// Takes the samples: left, right, left, right.
+        /// </param>
+        /// <param name="offset">
+        /// Where the first one goes.
+        /// </param>
+        /// <param name="length">
+        /// The number of pairs.
+        /// </param>
+        /// <returns>
+        /// The number of pairs made.
+        /// </returns>
         public int Render(float[] buffer, int offset, int length)
         {
-            bool silent = _soundState.Muted || !_soundState.Enabled;
-            float vol = _soundState.Volume;
-            float pan = _soundState.Pan;
-            // Equal-power-ish linear pan: pan -1 → full left, +1 → full right.
-            float leftGain = 1.0f - Math.Max(0.0f, pan);
-            float rightGain = 1.0f + Math.Min(0.0f, pan);
+            ArgumentNullException.ThrowIfNull(buffer);
+            float volume = SoundState.Enabled && !SoundState.Muted ? SoundState.Volume : 0f;
+            float pan = SoundState.Pan;
 
-            int idx = offset;
-            for (int f = 0; f < length; f++)
+            // The same rule as the mixer: panning to one side turns the other side down.
+            float left = pan > 0f ? volume * (1f - pan) : volume;
+            float right = pan < 0f ? volume * (1f + pan) : volume;
+
+            for (int i = 0; i < length; i++)
             {
-                // Advance the generators by the (fractional) ticks for this frame,
-                // box-averaging the gated output across the sub-steps (cheap
-                // anti-aliasing for the square waves).
-                _tickAccum += _ticksPerSample;
-                int steps = (int)_tickAccum;
-                _tickAccum -= steps;
-
-                float mono;
-                if (silent)
-                {
-                    for (int s = 0; s < steps; s++) StepGenerators();
-                    mono = 0f;
-                }
-                else if (steps <= 0)
-                {
-                    mono = ComputeSample();
-                }
-                else
-                {
-                    float acc = 0f;
-                    for (int s = 0; s < steps; s++)
-                    {
-                        StepGenerators();
-                        acc += ComputeSample();
-                    }
-                    mono = acc / steps;
-                }
-
-                float amp = mono * vol;
-                buffer[idx++] = amp * leftGain;
-                buffer[idx++] = amp * rightGain;
+                float sample = NextSample();
+                buffer[offset + (2 * i)] = sample * left;
+                buffer[offset + (2 * i) + 1] = sample * right;
             }
+
             return length;
         }
 
         /// <summary>
-        /// Scheduler tick — the machine ticks this chip at its clock rate
-        /// (<see cref="PsgClockHz"/>). Advances the generators at clock/8, box-
-        /// integrates the 250 kHz waveform down to the audio rate (anti-aliasing),
-        /// runs the analog output stage, and pushes one mono sample to the mixer.
+        /// Works out the 32 levels of one output and what three of them give together.
         /// </summary>
-        /// <remarks>
-        /// The generators run on a 250 kHz grid (clock/8) and the audio rate is far
-        /// lower (44.1 kHz), so several generator states fall within each output
-        /// sample. Rather than POINT-sampling whichever state lands on the output
-        /// boundary (which aliases — high tones beat against the sample clock), each
-        /// output sample is the AVERAGE of the waveform over its whole period: every
-        /// chip tick adds the currently-held generator value to an accumulator, and
-        /// the boundary tick is split by its fractional overlap so exactly one
-        /// output-period's worth of signal is integrated.
-        /// </remarks>
-        public override void Tick()
+        private static float[] MakeOutputTable()
         {
-            // Advance the 250 kHz generator grid; the output value is constant
-            // between steps, so (re)compute it only when the generators change.
-            if (++_clockDiv8 >= 8)
+            // Yamaha page 8, Fig. 1, with the highest level as 1 V: 1, .841, .707, .595, .5 and so on, a quarter of
+            // a factor 2 for each of the 32 steps. The figure reaches the zero line at step 0, and GI says of the
+            // same code that "the all zeroes code is used to turn a channel off" (page 23).
+            Span<double> conducts = stackalloc double[EnvelopeSteps];
+            for (int level = 0; level < EnvelopeSteps; level++)
             {
-                _clockDiv8 = 0;
-                StepGenerators();
-                _heldSample = (_soundState.Muted || !_soundState.Enabled) ? 0f : ComputeSample();
+                double part = level == 0 ? 0.0 : Math.Pow(2.0, (level - (EnvelopeSteps - 1)) / 4.0);
+                double volts = SilentVolts + (LoudestSwingVolts * part);
+                conducts[level] = volts / (SupplyVolts - volts);
             }
 
-            // Box-integrate the held value into the current output sample.
-            _resampleAccum += _heldSample;
-            _tickSampleAccum += 1.0;
-            if (_tickSampleAccum < _tickSamplePeriod) return;
+            double silence = Together(3 * conducts[0]);
+            double scale = OneChannelSample / (Together((2 * conducts[0]) + conducts[EnvelopeSteps - 1]) - silence);
+            float[] table = new float[EnvelopeSteps * EnvelopeSteps * EnvelopeSteps];
+            for (int c = 0; c < EnvelopeSteps; c++)
+            {
+                for (int b = 0; b < EnvelopeSteps; b++)
+                {
+                    for (int a = 0; a < EnvelopeSteps; a++)
+                    {
+                        double sum = conducts[a] + conducts[b] + conducts[c];
+                        table[(c << 10) | (b << 5) | a] = (float)((Together(sum) - silence) * scale);
+                    }
+                }
+            }
 
-            // The boundary tick straddles two output samples — give this sample only
-            // its share so it integrates EXACTLY one output period, and carry the
-            // remainder into the next sample.
-            double over = _tickSampleAccum - _tickSamplePeriod;
-            float avg = (float)((_resampleAccum - _heldSample * over) / _tickSamplePeriod);
-            _resampleAccum = (float)(_heldSample * over);
-            _tickSampleAccum = over;
-
-            ISoundMixer? mixer = _soundState.Mixer;
-            if (mixer == null) return;
-
-            mixer.PushSample(this, OutputCircuit(avg));
+            table[0] = 0f;    // exact silence, without the rounding of the sum
+            return table;
         }
 
-        /// <summary>Reset all sound-generator state to power-on defaults.</summary>
+        private static double Together(double conductance) => SupplyVolts * conductance / (1.0 + conductance);
+
         private void ResetSound()
         {
-            _clockDiv8 = 0;
-            _tickSampleAccum = 0.0;
-            _heldSample = 0f;
-            _resampleAccum = 0f;
-            _loadVoltage = 0.0;
-            _couplingVoltage = 0.0;
             for (int i = 0; i < 3; i++)
             {
-                _toneCounter[i] = 0;
-                _toneOutput[i] = 0;
+                _toneCount[i] = 0;
+                _toneHigh[i] = false;
             }
-            _noiseCounter = 0;
-            _noisePrescale = 0;
-            _noiseRng = 1;            // LFSR seed — never all-zero (would lock up)
-            _noiseOutput = 0;
-            _envCounter = 0;
-            _envStep = 0;
-            _envVolume = 0;
-            _envHolding = false;
-            _envCurAttack = false;
-            _envContinue = _envAttack0 = _envAlternate = _envHold = false;
-            _tickAccum = 0.0;
-            RecomputeStepRate();
+
+            _noiseCount = 0;
+            _noiseBits = 0;    // any value but all ones, which the feedback would never leave
+            StartEnvelope();
+            DropSample();
         }
 
-        /// <summary>
-        /// Works out everything that depends on the clock of the chip or on the sample rate.
-        /// </summary>
-        private void RecomputeStepRate()
+        private void DropSample()
         {
-            _ticksPerSample = _clockHz / 8.0 / _sampleRate;
-            _tickSamplePeriod = (double)_clockHz / _sampleRate;
-            _loadStep = LoadStep(_sampleRate);
-            _couplingKeep = CouplingKeep(_sampleRate);
+            _sampleUnits = 0;
+            _sampleSum = 0.0;
+            _lastLevel = 0f;
         }
 
-        private static double LoadStep(int sampleRate) => 1.0 / (sampleRate * LoadOhms * LoadFarads);
-
-        private static double CouplingKeep(int sampleRate) => Math.Exp(-1.0 / (sampleRate * BaseOhms * CouplingFarads));
-
         /// <summary>
-        /// The output circuit of the ST over one output sample.
+        /// Starts the envelope at the beginning of its shape. Each write of register 13 does this.
         /// </summary>
         /// <remarks>
-        /// C38 takes the high tones away. The chip charges it through its own resistance, which is lower the
-        /// louder it plays, so the corner frequency goes up with the level: 2.1 kHz in silence, 2.6 kHz with one
-        /// channel at full level, 3.5 kHz with three. These follow from the parts and the data sheet's output
-        /// voltage. That the outputs act as resistors towards the supply is an assumption: the data sheet does
-        /// not show their inside. C37 takes the steady part of the voltage away, below 0.4 Hz. The level of the
-        /// chip is taken as steady over one output sample.
+        /// Neither manual says that the write restarts it. A program could otherwise not play a one-time shape a
+        /// second time, which GI's gunshot and explosion need (page 54).
         /// </remarks>
-        /// <param name="level">The mean of <see cref="ComputeSample"/> over the sample.</param>
-        /// <returns>The alternating voltage at the base of Q1, as a part of the 5 V supply.</returns>
-        private float OutputCircuit(float level)
+        private void StartEnvelope()
         {
-            // C38 goes towards the voltage at which the currents of the chip, R24 and the base circuit cancel.
-            double chip = level / (1.0 - level);    // the conductance that gives this level, see ComputeSample
-            double all = chip + 1.0 + BaseLoad;
-            double target = (chip + BaseLoad * _couplingVoltage) / all;
-            _loadVoltage = target + (_loadVoltage - target) * Math.Exp(-_loadStep * all);
-
-            _couplingVoltage = _loadVoltage + (_couplingVoltage - _loadVoltage) * _couplingKeep;
-            return (float)(_loadVoltage - _couplingVoltage);
+            _envelopeCount = 0;
+            _envelopeStep = 0;
+            _envelopeHolds = false;
+            _envelopeRising = (_registers[EnvelopeShape] & ShapeAttack) != 0;
+            _envelopeLevel = _envelopeRising ? 0 : EnvelopeSteps - 1;
         }
 
         /// <summary>
-        /// (Re)start the envelope generator from the shape register (R13). Real
-        /// hardware restarts on every write to R13, even when the value is unchanged.
+        /// Runs steps until a sample is full.
         /// </summary>
-        /// <param name="shape">The envelope-shape register value (low 4 bits used).</param>
-        private void OnEnvelopeShapeWritten(byte shape)
+        private float NextSample()
         {
-            _envContinue = (shape & 0x08) != 0;
-            _envAttack0 = (shape & 0x04) != 0;
-            _envAlternate = (shape & 0x02) != 0;
-            _envHold = (shape & 0x01) != 0;
-
-            _envCurAttack = _envAttack0;
-            _envHolding = false;
-            _envStep = 0;
-            _envCounter = 0;
-            _envVolume = _envCurAttack ? 0 : 31;
+            // A rate above the step rate would need more than one sample from a step; the rest of the step is then
+            // still waiting in _sampleUnits.
+            float sample;
+            while (!TakeSample(out sample)) Step();
+            return sample;
         }
 
-        /// <summary>Advance every generator by one internal (clock/8) tick.</summary>
-        private void StepGenerators()
+        /// <summary>
+        /// Moves everything on by one step and adds what it plays to the sample being made.
+        /// </summary>
+        /// <remarks>
+        /// A sample is the mean of the wave over the time the sample lasts, so a pulse shorter than a sample still
+        /// counts for as long as it lasted.
+        /// </remarks>
+        private void Step()
         {
-            StepTone(0, 0);
-            StepTone(1, 2);
-            StepTone(2, 4);
-            StepNoise();
-            StepEnvelope();
-        }
-
-        /// <summary>Step one tone channel's square-wave counter.</summary>
-        /// <param name="ch">Channel index 0..2.</param>
-        /// <param name="fineReg">Register index of the channel's fine-period byte (coarse is +1).</param>
-        private void StepTone(int ch, int fineReg)
-        {
-            int period = ((_registers[fineReg + 1] & 0x0F) << 8) | _registers[fineReg];
-            if (period == 0) period = 1;   // period 0 behaves as 1 on real hardware
-            if (++_toneCounter[ch] >= period)
+            for (int i = 0; i < 3; i++)
             {
-                _toneCounter[ch] = 0;
-                _toneOutput[ch] ^= 1;
+                // The lowest period is 1, "divide by 1" (GI page 18). What a period of 0 does is not said; it counts
+                // as 1.
+                int period = _registers[2 * i] | ((_registers[(2 * i) + 1] & 0x0F) << 8);
+                if (++_toneCount[i] >= period)
+                {
+                    _toneCount[i] = 0;
+                    _toneHigh[i] = !_toneHigh[i];
+                }
             }
+
+            int noisePeriod = _registers[NoisePeriod] & 0x1F;
+            if (++_noiseCount >= 2 * Math.Max(noisePeriod, 1))
+            {
+                _noiseCount = 0;
+                uint bit = ~(_noiseBits ^ (_noiseBits >> NoiseTap)) & 1;
+                _noiseBits = (_noiseBits >> 1) | (bit << (NoiseLength - 1));
+            }
+
+            if (!_envelopeHolds && ++_envelopeCount >= (_registers[EnvelopeFine] | (_registers[EnvelopeRough] << 8)))
+            {
+                _envelopeCount = 0;
+                StepEnvelope();
+            }
+
+            _lastLevel = s_output[ChannelLevel(0) | (ChannelLevel(1) << 5) | (ChannelLevel(2) << 10)];
+            long units = (long)ClocksPerStep * _sampleRate;
+            _sampleUnits += units;
+            _sampleSum += (double)_lastLevel * units;
         }
 
         /// <summary>
-        /// Counts the noise period and shifts the noise register when it is over.
+        /// Takes the sample being made if it is full.
         /// </summary>
-        /// <remarks>
-        /// The noise frequency is clock / (16 x NP) (YM2149 data sheet, "Setting of noise generator",
-        /// register 6), so there is a shift every 2 x NP of these ticks. The data sheet calls the noise only
-        /// "pseudo-random". The register has 17 bits, its lowest bit is the output, and the new top bit is bit 0
-        /// exclusive-or bit 3; it runs through 131071 states.
-        /// </remarks>
-        private void StepNoise()
+        /// <param name="sample">
+        /// The sample.
+        /// </param>
+        /// <returns>
+        /// False when it needs more steps.
+        /// </returns>
+        private bool TakeSample(out float sample)
         {
-            _noisePrescale ^= 1;
-            if (_noisePrescale != 0) return;
+            sample = 0f;
+            if (_sampleUnits < _clockHz) return false;
 
-            int period = Math.Max(_registers[6] & 0x1F, 1);
-            if (++_noiseCounter < period) return;
-
-            _noiseCounter = 0;
-            uint newBit = (_noiseRng ^ (_noiseRng >> 3)) & 1;
-            _noiseRng = (_noiseRng >> 1) | (newBit << 16);
-            _noiseOutput = (int)(_noiseRng & 1);
+            _sampleUnits -= _clockHz;
+            double rest = (double)_lastLevel * _sampleUnits;
+            sample = (float)((_sampleSum - rest) / _clockHz);
+            _sampleSum = rest;
+            return true;
         }
 
-        /// <summary>Step the envelope counter and advance its 32-step ramp.</summary>
-        /// <remarks>
-        /// The envelope advances ONE level every EP internal (clock/8 = 250 kHz)
-        /// ticks — EP is the raw 16-bit period register (R11 low / R12 high), with NO
-        /// extra multiplier (Hatari sound.c: <c>Env_count >= Env_per</c> at 250 kHz,
-        /// <c>Env_per = (rHigh&lt;&lt;8)+rLow</c>). The full 32-step cycle therefore
-        /// takes 32·EP ticks = <c>clock/(256·EP)</c> — which is the envelope REPEAT
-        /// frequency, not the per-step rate. (A previous <c>32·EP</c> here made the
-        /// envelope 32× too slow, so the system bell rang for ~5 s instead of ~0.15 s.)
-        /// </remarks>
+        /// <summary>
+        /// The envelope counter takes its next step (Yamaha page 8, Table 4; GI pages 25 and 26).
+        /// </summary>
         private void StepEnvelope()
         {
-            int period = (_registers[12] << 8) | _registers[11];
-            if (period == 0) period = 1;
-            if (++_envCounter >= period)
+            if (++_envelopeStep < EnvelopeSteps)
             {
-                _envCounter = 0;
-                AdvanceEnvelope();
-            }
-        }
-
-        /// <summary>Advance the envelope one level, applying the shape state machine.</summary>
-        private void AdvanceEnvelope()
-        {
-            if (_envHolding) return;
-
-            if (_envStep < 31)
-            {
-                _envStep++;
-            }
-            else
-            {
-                // A full 0..31 ramp just completed.
-                if (!_envContinue)
-                {
-                    // Shapes 0x0-0x7: single ramp, then silence held.
-                    _envHolding = true;
-                    _envVolume = 0;
-                    return;
-                }
-
-                if (_envHold)
-                {
-                    // Ramp once, then hold. Alternate flips which end we hold at.
-                    if (_envAlternate) _envCurAttack = !_envCurAttack;
-                    _envHolding = true;
-                    _envStep = 31;
-                }
-                else
-                {
-                    // Repeating: alternate → triangle (flip direction), else sawtooth.
-                    if (_envAlternate) _envCurAttack = !_envCurAttack;
-                    _envStep = 0;
-                }
+                _envelopeLevel += _envelopeRising ? 1 : -1;
+                return;
             }
 
-            _envVolume = _envCurAttack ? _envStep : (31 - _envStep);
+            _envelopeStep = 0;
+            int shape = _registers[EnvelopeShape];
+            if ((shape & ShapeContinue) == 0)
+            {
+                // "Will reset to 0000 after one cycle and hold at that count."
+                _envelopeHolds = true;
+                _envelopeLevel = 0;
+                return;
+            }
+
+            if ((shape & ShapeAlternate) != 0) _envelopeRising = !_envelopeRising;
+            if ((shape & ShapeHold) != 0)
+            {
+                // "Holding the last count". With ALTERNATE too, it "is reset to its initial count before holding".
+                _envelopeHolds = true;
+                if ((shape & ShapeAlternate) != 0) _envelopeLevel = _envelopeLevel == 0 ? EnvelopeSteps - 1 : 0;
+                return;
+            }
+
+            _envelopeLevel = _envelopeRising ? 0 : EnvelopeSteps - 1;
         }
 
         /// <summary>
-        /// The voltage of the three joined outputs as they stand now, as a part of the 5 V supply.
+        /// The level one channel plays now, as one of the 32 of the converter.
         /// </summary>
-        /// <remarks>
-        /// The ST ties the three outputs to one load resistor (circuit diagram C100166), so they do not add up:
-        /// each is a resistance towards the supply, and all share the load. With s the sum of their conductances
-        /// in units of the load's, the voltage is s / (1 + s). One channel at full level gives 0.230, two 0.374
-        /// (1.62 times one) and three 0.473 (2.05 times one). Quiet channels nearly add up.
-        /// </remarks>
-        /// <returns>0 for silence, up to 0.473.</returns>
-        private float ComputeSample()
+        private int ChannelLevel(int channel)
         {
-            int mixer = _registers[7];
-            float sum = ChannelConductance(0, mixer) + ChannelConductance(1, mixer) + ChannelConductance(2, mixer);
-            return sum / (1f + sum);
+            // A 0 lets the tone or the noise through (Yamaha page 6). With both shut off the channel stays at its
+            // level: "Disabling noise and tone does not turn off a channel. Turning a channel off can only be
+            // accomplished by writing all zeroes into the corresponding Amplitude Control register" (GI page 22),
+            // and GI's Fig. 9 shows the envelope played that way. Programs play recorded sound with it.
+            int off = _registers[Mixer] >> channel;
+            bool tone = (off & 0x01) != 0 || _toneHigh[channel];
+            bool noise = (off & 0x08) != 0 || (_noiseBits & 1) != 0;
+            if (!tone || !noise) return 0;
+
+            byte level = _registers[LevelA + channel];
+            if ((level & UseEnvelope) != 0) return _envelopeLevel;
+
+            // The 16 fixed levels are every second one of the 32: Yamaha's Fig. 1 has 15 at 1 V, 14 at .707, 13 at
+            // .5 and 12 at .354 V.
+            int four = level & 0x0F;
+            return four == 0 ? 0 : (2 * four) + 1;
         }
-
-        /// <summary>
-        /// The conductance of one output as it stands now.
-        /// </summary>
-        /// <remarks>
-        /// A mixer bit of 1 switches a source off, which holds it high: with both off the output stays at the level
-        /// of the volume register, and programs play recorded sound that way. The 4-bit volume n is the 5-bit
-        /// envelope level 2n + 1, and volume 0 is silence (data sheet, Fig. 1, the numbers on both halves).
-        /// </remarks>
-        /// <param name="channel">0 to 2.</param>
-        /// <param name="mixer">Register 7: bits 0 to 2 for the tones, 3 to 5 for the noise.</param>
-        /// <returns>The conductance in units of the load's.</returns>
-        private float ChannelConductance(int channel, int mixer)
-        {
-            int tone = _toneOutput[channel] | (mixer >> channel);
-            int noise = _noiseOutput | (mixer >> (channel + 3));
-            if ((tone & noise & 1) == 0) return 0f;
-
-            int volume = _registers[8 + channel];
-            int level = (volume & 0x10) != 0 ? _envVolume : volume & 0x0F;
-            if ((volume & 0x10) == 0 && level != 0) level = 2 * level + 1;
-            return LevelConductance[level];
-        }
-
     }
 }

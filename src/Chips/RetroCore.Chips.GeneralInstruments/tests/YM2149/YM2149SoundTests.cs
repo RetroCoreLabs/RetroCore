@@ -5,6 +5,7 @@
 // RetroCore -- Emulating yesterday's technology with today's code
 //
 
+using RetroCore.Abstractions.Chips;
 using RetroCore.Chips.GeneralInstruments.YM2149;
 using NUnit.Framework;
 
@@ -15,6 +16,10 @@ namespace RetroCore.Chips.GeneralInstruments.Tests.YM2149
     /// generation + frequency, the mixer/volume gate, the hardware envelope, and
     /// the stereo / pan / mute output path.
     /// </summary>
+    /// <remarks>
+    /// "Yamaha" in the comments is the YM2149 catalog LSI-2121492 of September 1992, "GI" the AY-3-8910/8912 Data Manual
+    /// of February 1979.
+    /// </remarks>
     [TestFixture]
     public class YM2149SoundTests
     {
@@ -125,8 +130,8 @@ namespace RetroCore.Chips.GeneralInstruments.Tests.YM2149
         [Test]
         public void Render_ToneDisabledAndNoiseDisabled_HoldsDcAtVolume()
         {
-            // Both tone+noise disabled on channel A → the gate is held high, so the
-            // channel is a constant DC level = its volume (the sample-playback path).
+            // "Disabling noise and tone does not turn off a channel" (GI page 22): it stays at the
+            // level of its volume register, the way programs play recorded sound.
             WriteReg(7, 0x3F);          // ALL tone + noise disabled
             WriteReg(8, 0x0F);          // channel A full volume
 
@@ -158,8 +163,8 @@ namespace RetroCore.Chips.GeneralInstruments.Tests.YM2149
         [Test]
         public void Render_FixedVolume_MonotonicAcrossAll16Levels()
         {
-            // The 16 volumes are every second envelope level (data sheet, Fig. 1) and must be monotonic:
-            // 0 = silence, each step louder, 15 = full scale.
+            // Yamaha page 8, Fig. 1: the 16 fixed levels are steps of the same curve, each higher than
+            // the one before; GI page 23: "the all zeroes code is used to turn a channel off".
             float prev = -1f;
             for (int v = 0; v <= 15; v++)
             {
@@ -178,8 +183,8 @@ namespace RetroCore.Chips.GeneralInstruments.Tests.YM2149
         [Test]
         public void Render_Noise_IsDeterministicFromSeed()
         {
-            // The LFSR is seeded to 1 on reset, so two fresh chips produce the
-            // identical noise sequence (a maximal-length, repeatable generator).
+            // The noise is pseudo-random (GI page 19) and starts at the same place after each reset, so a
+            // run of the machine can be repeated.
             WriteReg(6, 0x03); WriteReg(7, 0x37); WriteReg(8, 0x0F);
             float[] a = Render(2048);
 
@@ -287,9 +292,9 @@ namespace RetroCore.Chips.GeneralInstruments.Tests.YM2149
             WriteReg(8, 0x0F);
             float one = Render(32)[0];
 
-            // ...vs all three at full volume. The ST sums the voices through a
-            // resistor-divider network, so three voices are LOUDER than one but
-            // compress SUB-linearly (well below 3x) — not a linear sum.
+            // ...vs all three at full volume. The ST ties the three outputs together over one
+            // resistor (Mega ST drawing C100166, sheets 2 and 3), so three voices are louder than
+            // one and less than three times as loud.
             WriteReg(9, 0x0F);
             WriteReg(10, 0x0F);
             float three = Render(32)[0];
@@ -299,20 +304,158 @@ namespace RetroCore.Chips.GeneralInstruments.Tests.YM2149
         }
 
         [Test]
-        public void Render_DividerMix_MatchesDerivedFormula()
+        public void Render_ThreeOutputsOnOneWire_FollowTheVoltageDivider()
         {
-            // out = S/(S+1), S = Σ dₙ/(1−dₙ); one voice at full level gives 1.15 V of the 5 V supply at
-            // 1 kilohm (data sheet, middle of 0.96 to 1.35 V), so d = 0.23.
-            // One voice → 0.230; two → 2d/(1+d) = 0.374; three → 0.473.
+            // One output makes V volts over 1 kilohm, so it conducts V / (5 - V) millisiemens from the 5 V
+            // supply: 2 V in silence (Yamaha page 8) is 0.6667, and 2 + 1.155 V at the highest level (page 9,
+            // the middle of 0.96 to 1.35 V) is 1.7100. Together they give 5 S / (1 + S) volts over 1 kilohm:
+            // 3.3333 V in silence, then 0.4301, 0.6837 and 0.8510 V above it for one, two and three voices.
+            // One voice is 0.25 by choice, so two are 0.3974 and three 0.4947. The second sample is looked at,
+            // because the first still has a piece of the step before the change.
             WriteReg(7, 0x3F);
             WriteReg(8, 0x0F);
-            Assert.That(Render(16)[0], Is.EqualTo(0.230f).Within(0.001f), "one voice → 0.230");
+            Assert.That(Render(16)[2], Is.EqualTo(0.25f).Within(0.0005f), "one voice");
 
             WriteReg(9, 0x0F);
-            Assert.That(Render(16)[0], Is.EqualTo(0.374f).Within(0.001f), "two voices → 0.374");
+            Assert.That(Render(16)[2], Is.EqualTo(0.3974f).Within(0.0005f), "two voices");
 
             WriteReg(10, 0x0F);
-            Assert.That(Render(16)[0], Is.EqualTo(0.473f).Within(0.001f), "three voices → 0.473");
+            Assert.That(Render(16)[2], Is.EqualTo(0.4947f).Within(0.0005f), "three voices");
+        }
+
+        /// <summary>
+        /// The levels of one output are the ones of Yamaha's Fig. 1 (page 8): 1 V, .707, .5, .354, .25, .177 and .125 for
+        /// the fixed levels 15 down to 9.
+        /// </summary>
+        [Test]
+        public void FixedLevels_AreTheOnesOfTheFigure()
+        {
+            double[] figure = { 1.0, 0.707, 0.5, 0.354, 0.25, 0.177, 0.125 };
+            WriteReg(7, 0x3F);
+            for (int i = 0; i < figure.Length; i++)
+            {
+                WriteReg(8, (byte)(15 - i));
+
+                // Back from the sample to the volts of the one output, by the divider of the test above.
+                double together = (10.0 / 3) + (Render(16)[2] / 0.25 * 0.430071);
+                double conducts = (together / (5 - together)) - (2 * 2.0 / 3);
+                double volts = 5 * conducts / (1 + conducts);
+                Assert.That((volts - 2) / 1.155, Is.EqualTo(figure[i]).Within(0.001), $"level {15 - i}");
+            }
+        }
+
+        /// <summary>
+        /// The frequencies of Yamaha pages 5 to 7 at a 2 MHz clock: tone f / 16 TP, envelope f / 256 EP.
+        /// </summary>
+        [Test]
+        public void ToneAndEnvelope_TurnOverOnTheStepTheFormulaGives()
+        {
+            // At 250 000 samples a second one sample is one eighth of the 2 MHz clock.
+            _psg.SetSampleRate(250_000);
+            WriteReg(0, 5);
+            WriteReg(7, 0x3E);
+            WriteReg(8, 0x0F);
+            float[] tone = Render(1000);
+            int turns = 0;
+            for (int i = 1; i < 1000; i++)
+            {
+                if (tone[2 * i] == tone[2 * (i - 1)]) continue;
+                turns++;
+            }
+
+            Assert.That(turns, Is.EqualTo(199).Within(1), "one turn every 5 eighths, 100 waves in 1000");
+
+            _psg.Reset();
+            _psg.SetSampleRate(250_000);
+            WriteReg(7, 0x3F);
+            WriteReg(8, 0x10);
+            WriteReg(11, 3);
+            WriteReg(13, 0x08);
+            float[] saw = Render(3 * 32 * 4);
+            for (int i = 0; i < 3 * 32 * 3; i++)
+                Assert.That(saw[2 * (i + (3 * 32))], Is.EqualTo(saw[2 * i]), $"sample {i}: 32 levels of 3 eighths each");
+            Assert.That(saw[2 * 40], Is.Not.EqualTo(saw[0]), "and it moves in between");
+        }
+
+        /// <summary>
+        /// The ten shapes of Yamaha's Table 4 (page 8), looked at in the middle of the first four periods.
+        /// </summary>
+        /// <param name="shape">
+        /// Register 13.
+        /// </param>
+        /// <param name="picture">
+        /// For each period: \ down, / up, _ held at the lowest level, ~ held at the highest.
+        /// </param>
+        [TestCase(0x00, "\\___")]
+        [TestCase(0x03, "\\___")]
+        [TestCase(0x04, "/___")]
+        [TestCase(0x07, "/___")]
+        [TestCase(0x08, "\\\\\\\\")]
+        [TestCase(0x09, "\\___")]
+        [TestCase(0x0A, "\\/\\/")]
+        [TestCase(0x0B, "\\~~~")]
+        [TestCase(0x0C, "////")]
+        [TestCase(0x0D, "/~~~")]
+        [TestCase(0x0E, "/\\/\\")]
+        [TestCase(0x0F, "/___")]
+        public void EnvelopeShapes_AreTheOnesOfTheTable(byte shape, string picture)
+        {
+            _psg.SetSampleRate(250_000);
+            WriteReg(7, 0x3F);
+            WriteReg(8, 0x10);
+            WriteReg(11, 4);
+            WriteReg(13, shape);
+            const int Period = 4 * 32;
+            float[] sound = Render(4 * Period);
+
+            string seen = "";
+            for (int period = 0; period < 4; period++)
+            {
+                float early = sound[2 * ((period * Period) + (Period / 4))];
+                float late = sound[2 * ((period * Period) + (3 * Period / 4))];
+                seen += early > late ? "\\" : early < late ? "/" : late > 0.2f ? "~" : "_";
+            }
+
+            Assert.That(seen, Is.EqualTo(picture));
+        }
+
+        /// <summary>
+        /// A mixer gets the samples after the capacitors of the board: a level that stands still fades out, and a tone
+        /// far above 4.8 kHz comes out weaker than a low one.
+        /// </summary>
+        [Test]
+        public void BoardFilter_TakesAwayTheSteadyLevelAndTheHighestTones()
+        {
+            _psg.SetSampleRate(48_000);
+            IStereoFilter filter = _psg.SoundState.OutputFilter!;
+            float left = 0;
+            for (int i = 0; i < 48_000 * 4; i++)
+            {
+                left = 0.25f;
+                float right = left;
+                filter.Process(ref left, ref right);
+                if (i == 100) Assert.That(left, Is.EqualTo(0.25f).Within(0.01f), "the level comes through at first");
+            }
+
+            Assert.That(left, Is.EqualTo(0f).Within(0.001f), "and is gone after 4 seconds");
+
+            Assert.That(PeakAfterFilter(filter, 200), Is.GreaterThan(0.95));
+            Assert.That(PeakAfterFilter(filter, 4_775), Is.EqualTo(0.707).Within(0.02), "1 / (2 pi 333 ohm 0.1 uF)");
+            Assert.That(PeakAfterFilter(filter, 15_000), Is.LessThan(0.35));
+        }
+
+        private static double PeakAfterFilter(IStereoFilter filter, double hz)
+        {
+            double peak = 0;
+            for (int i = 0; i < 96_000; i++)
+            {
+                float left = (float)System.Math.Sin(2 * System.Math.PI * hz * i / 48_000);
+                float right = left;
+                filter.Process(ref left, ref right);
+                if (i > 48_000) peak = System.Math.Max(peak, System.Math.Abs(left));
+            }
+
+            return peak;
         }
 
         [Test]
@@ -359,8 +502,7 @@ namespace RetroCore.Chips.GeneralInstruments.Tests.YM2149
             WriteReg(13, 0x0B);         // continue+alternate+hold, attack=0 → hold at MAX
 
             float[] buf = Render(SampleRate);
-            // The last samples must be held high (near the single-voice maximum,
-            // MixHeadroom = 0.245).
+            // The last samples must be held high, near the 0.25 of one voice at its highest level.
             for (int i = buf.Length - 512; i < buf.Length; i += 2)
                 Assert.That(buf[i], Is.GreaterThan(0.2f), "shape 0x0B holds at maximum");
         }

@@ -16,6 +16,10 @@ namespace RetroCore.Chips.GeneralInstruments.Tests.YM2149
     /// Port A / Port B write events (the Atari ST's floppy + parallel control
     /// path).
     /// </summary>
+    /// <remarks>
+    /// "Yamaha" in the comments is the YM2149 catalog LSI-2121492 of September 1992, "GI" the AY-3-8910/8912 Data Manual
+    /// of February 1979.
+    /// </remarks>
     [TestFixture]
     public class YM2149Tests
     {
@@ -49,8 +53,11 @@ namespace RetroCore.Chips.GeneralInstruments.Tests.YM2149
         // ── Reset state ─────────────────────────────────────────────────────
 
         [Test]
-        public void Reset_ClearsAllRegisters_ExceptPortADefaultsToFF()
+        public void Reset_ClearsAllRegisters_AndBothPortsReadTheirPullUps()
         {
+            // "The contents of all registers in the array are reset to 0" (Yamaha page 3). Register 7 is one of them, and
+            // its bits 6 and 7 at 0 make both ports inputs (page 6). An input reads its pins (GI page 28), which have
+            // pull-up resistors (Yamaha page 4).
             _psg.WriteByte(AddressPort, 0);
             _psg.WriteByte(DataPort, 0xAB);   // R0 = 0xAB
 
@@ -58,20 +65,88 @@ namespace RetroCore.Chips.GeneralInstruments.Tests.YM2149
 
             for (int i = 0; i < 14; i++)
                 Assert.That(_psg.GetRegister(i), Is.EqualTo((byte)0), $"R{i} should reset to 0.");
-            Assert.That(_psg.GetRegister(14), Is.EqualTo((byte)0xFF),
-                "Port A defaults to 0xFF — all drives deselected (active-low) on Atari ST.");
-            Assert.That(_psg.GetRegister(15), Is.EqualTo((byte)0));
+            Assert.That(_psg.GetRegister(14), Is.EqualTo((byte)0xFF), "port A is an input with pull-ups");
+            Assert.That(_psg.GetRegister(15), Is.EqualTo((byte)0xFF), "port B is an input with pull-ups");
+            Assert.That(_psg.PortA, Is.EqualTo((byte)0), "the latch behind port A");
+            Assert.That(_psg.PortB, Is.EqualTo((byte)0), "the latch behind port B");
         }
 
         // ── Address latch + data write ─────────────────────────────────────
 
         [Test]
-        public void AddressLatch_LowNibbleOnly_IsLatched()
+        public void AddressLatch_UpperNibbleNotZero_IsAnotherChip()
         {
-            _psg.WriteByte(AddressPort, 0xF0);   // upper nibble must be ignored
+            // The upper four address bits choose the chip. With another value than the chip's own "the bidirectional
+            // bus formed from DA7 through DA0 is driven to high impedance" (Yamaha page 5).
+            _psg.WriteByte(AddressPort, 0xF0);
             _psg.WriteByte(DataPort, 0x42);
-            // Latch should be 0 (0xF0 & 0x0F), so R0 = 0x42.
-            Assert.That(_psg.GetRegister(0), Is.EqualTo((byte)0x42));
+            Assert.That(_psg.GetRegister(0), Is.EqualTo((byte)0), "the write is not for this chip");
+            Assert.That(_psg.ReadByte(AddressPort), Is.EqualTo((byte)0xFF), "nothing drives the bus");
+
+            _psg.WriteByte(AddressPort, 0x00);
+            _psg.WriteByte(DataPort, 0x42);
+            Assert.That(_psg.GetRegister(0), Is.EqualTo((byte)0x42), "chosen again");
+        }
+
+        /// <summary>
+        /// "When in the input mode, the contents of registers R16 and/or R17 will follow the signals applied to the I/O
+        /// ports" (GI page 28); as an output the port reads its latch.
+        /// </summary>
+        /// <param name="port">
+        /// Register 14 or 15.
+        /// </param>
+        /// <param name="output">
+        /// The bit of register 7 that makes the port an output.
+        /// </param>
+        [TestCase(14, 0x40)]
+        [TestCase(15, 0x80)]
+        public void Port_ReadsItsLatchAsOutput_AndItsPinsAsInput(byte port, byte output)
+        {
+            _psg.WriteByte(AddressPort, port);
+            _psg.WriteByte(DataPort, 0x5A);
+            Assert.That(_psg.ReadByte(AddressPort), Is.EqualTo((byte)0xFF), "input");
+
+            _psg.WriteByte(AddressPort, 7);
+            _psg.WriteByte(DataPort, output);
+            _psg.WriteByte(AddressPort, port);
+            Assert.That(_psg.ReadByte(AddressPort), Is.EqualTo((byte)0x5A), "output");
+        }
+
+        /// <summary>
+        /// The debugger's look at a register gives what a program reads and leaves the selected register alone.
+        /// </summary>
+        [Test]
+        public void PeekIndirectRegister_LeavesTheAddressLatchAlone()
+        {
+            _psg.WriteByte(AddressPort, 3);
+            _psg.WriteByte(DataPort, 0x0C);
+            _psg.WriteByte(AddressPort, 5);
+
+            Assert.That(_psg.PeekIndirectRegister(0, 3), Is.EqualTo((byte)0x0C));
+            Assert.That(_psg.PeekIndirectRegister(0, 14), Is.EqualTo((byte)0xFF));
+            Assert.That(_psg.PeekIndirectRegister(0, 16), Is.EqualTo((byte)0));
+
+            _psg.WriteByte(DataPort, 0x07);
+            Assert.That(_psg.GetRegister(5), Is.EqualTo((byte)0x07), "register 5 is still selected");
+        }
+
+        // ── Words and longs: the chip is on D15-D8 (Mega ST drawing C100166, sheet 2) ──
+
+        [Test]
+        public void Word_ReachesTheChipWithItsHighByteOnly()
+        {
+            _psg.Write16(AddressPort, 0x02FF, bigEndian: true);
+            _psg.Write16(DataPort, 0x34FF, bigEndian: true);
+
+            Assert.That(_psg.GetRegister(2), Is.EqualTo((byte)0x34));
+            Assert.That(_psg.Read16(AddressPort, bigEndian: true), Is.EqualTo((ushort)0x34FF), "nothing drives D7-D0");
+        }
+
+        [Test]
+        public void Long_SelectsARegisterAndWritesIt()
+        {
+            _psg.Write32(AddressPort, 0x04005600, bigEndian: true);
+            Assert.That(_psg.GetRegister(4), Is.EqualTo((byte)0x56));
         }
 
         [Test]

@@ -11,27 +11,27 @@ using System.ComponentModel;
 namespace RetroCore.Chips.Atari.Rtc
 {
     /// <summary>
-    /// Mode register of the Mega ST clock. New; the register map itself is good.
+    /// The bits of the mode register, address D (Ricoh data sheet, page 7).
     /// </summary>
     [Flags]
     public enum AtariMegaStRtcModeBits : byte
     {
         /// <summary>
-        /// 1 = the alarm and set-up registers, 0 = the clock.
+        /// The bank at addresses 0 to C.
         /// </summary>
-        [Description("1 = the alarm and set-up registers, 0 = the clock")]
-        Bank = 1 << 0,
+        [Description("Bank: 0 = time, 1 = alarm and settings")]
+        Bank1 = 1 << 0,
 
         /// <summary>
-        /// 1 = the alarm goes to the alarm pin.
+        /// The alarm output is on.
         /// </summary>
-        [Description("1 = the alarm goes to the alarm pin")]
+        [Description("Alarm output enabled")]
         AlarmEnable = 1 << 2,
 
         /// <summary>
-        /// 1 = the clock runs.
+        /// The clock runs.
         /// </summary>
-        [Description("1 = the clock runs")]
+        [Description("Timer enabled: 0 stops the seconds and everything above")]
         TimerEnable = 1 << 3,
     }
 }

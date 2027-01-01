@@ -57,12 +57,14 @@ namespace RetroCore.Machines.AtariST.Tests
         public void MegaST_Rtc_IsReadableThroughTheBus()
         {
             // The RTC window is acknowledged on the Mega ST: a CPU read of the
-            // seconds-units register ($FFFC21) returns a valid BCD digit (0-9), not
-            // the open-bus $FF a plain ST would float there.
+            // seconds-units register ($FFFC21) returns a valid BCD digit (0-9) on D0-D3, not
+            // the open-bus $FF a plain ST would float there. The chip has only those four data
+            // lines (Ricoh RP5C15 data sheet, page 2), so D4-D7 read 1.
             AtariMegaSTMachine machine = new AtariMegaSTMachine("MEGA2", null);
             SystemBus.SystemBus bus = (SystemBus.SystemBus)machine.Bus;
             byte secondsUnits = bus.ReadPhysical(0xFFFC21, Space);
-            Assert.That(secondsUnits, Is.LessThanOrEqualTo(9), "seconds-units must be a single BCD digit from the RTC");
+            Assert.That(secondsUnits & 0x0F, Is.LessThanOrEqualTo(9), "seconds-units must be a single BCD digit from the RTC");
+            Assert.That(secondsUnits & 0xF0, Is.EqualTo(0xF0), "nothing drives D4-D7");
         }
 
         [Test]

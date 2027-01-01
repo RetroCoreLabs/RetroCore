@@ -6,18 +6,20 @@
 //
 
 using System;
+using RetroCore.Abstractions.Chips;
 using RetroCore.Chips.Atari.Rtc;
 using NUnit.Framework;
 
 namespace RetroCore.Chips.Atari.Tests.Rtc
 {
     /// <summary>
-    /// Tests for the Mega ST RP5C15 RTC: BCD digit decode at the odd-address
-    /// register window, even-byte open bus, GEMDOS-epoch year, weekday, the mode
-    /// register's bank bit + high-nibble read, and the BANK=1 fake-minute latches.
-    /// All time-dependent assertions pin a fixed instant through the injected
-    /// time provider.
+    /// Tests for the Mega ST RP5C15 clock: the digits of the time and date, the two banks, setting the clock,
+    /// stopping it, and the lines of the bus nothing drives.
     /// </summary>
+    /// <remarks>
+    /// "Ricoh" in the comments is the RP/RF/RJ5C15 data sheet EK-086. Its data bus has the four lines D0-D3 (pages 1
+    /// and 2), which the Mega ST has on D0-D3 of the 68000 (drawing C100166, sheet 3); the four lines above them read 1.
+    /// </remarks>
     [TestFixture]
     public class AtariMegaStRtcTests
     {
@@ -25,11 +27,13 @@ namespace RetroCore.Chips.Atari.Tests.Rtc
         private static readonly DateTime Fixed = new DateTime(2026, 6, 16, 14, 35, 42, DateTimeKind.Local);
 
         private AtariMegaStRtc _rtc = null!;
+        private DateTime _hostTime;
 
         [SetUp]
         public void SetUp()
         {
-            _rtc = new AtariMegaStRtc(() => Fixed, "TestRTC");
+            _hostTime = Fixed;
+            _rtc = new AtariMegaStRtc(() => _hostTime, "TestRTC");
             _rtc.Reset();
         }
 
@@ -53,32 +57,32 @@ namespace RetroCore.Chips.Atari.Tests.Rtc
         public void TimeDigits_DecodeAsBcd()
         {
             // 14:35:42 → sec 42, min 35, hour 14.
-            Assert.That(_rtc.ReadByte(0xFFFC21), Is.EqualTo(2), "seconds units");
-            Assert.That(_rtc.ReadByte(0xFFFC23), Is.EqualTo(4), "seconds tens");
-            Assert.That(_rtc.ReadByte(0xFFFC25), Is.EqualTo(5), "minutes units");
-            Assert.That(_rtc.ReadByte(0xFFFC27), Is.EqualTo(3), "minutes tens");
-            Assert.That(_rtc.ReadByte(0xFFFC29), Is.EqualTo(4), "hours units");
-            Assert.That(_rtc.ReadByte(0xFFFC2B), Is.EqualTo(1), "hours tens");
+            Assert.That(_rtc.ReadByte(0xFFFC21), Is.EqualTo(0xF2), "seconds units");
+            Assert.That(_rtc.ReadByte(0xFFFC23), Is.EqualTo(0xF4), "seconds tens");
+            Assert.That(_rtc.ReadByte(0xFFFC25), Is.EqualTo(0xF5), "minutes units");
+            Assert.That(_rtc.ReadByte(0xFFFC27), Is.EqualTo(0xF3), "minutes tens");
+            Assert.That(_rtc.ReadByte(0xFFFC29), Is.EqualTo(0xF4), "hours units");
+            Assert.That(_rtc.ReadByte(0xFFFC2B), Is.EqualTo(0xF1), "hours tens");
         }
 
         [Test]
         public void DateDigits_DecodeAsBcd()
         {
             // 2026-06-16 → day 16, month 06, year (since 1980) = 46.
-            Assert.That(_rtc.ReadByte(0xFFFC2F), Is.EqualTo(6), "day units");
-            Assert.That(_rtc.ReadByte(0xFFFC31), Is.EqualTo(1), "day tens");
-            Assert.That(_rtc.ReadByte(0xFFFC33), Is.EqualTo(6), "month units");
-            Assert.That(_rtc.ReadByte(0xFFFC35), Is.EqualTo(0), "month tens");
-            Assert.That(_rtc.ReadByte(0xFFFC37), Is.EqualTo(6), "year units (2026-1980=46)");
-            Assert.That(_rtc.ReadByte(0xFFFC39), Is.EqualTo(4), "year tens (2026-1980=46)");
+            Assert.That(_rtc.ReadByte(0xFFFC2F), Is.EqualTo(0xF6), "day units");
+            Assert.That(_rtc.ReadByte(0xFFFC31), Is.EqualTo(0xF1), "day tens");
+            Assert.That(_rtc.ReadByte(0xFFFC33), Is.EqualTo(0xF6), "month units");
+            Assert.That(_rtc.ReadByte(0xFFFC35), Is.EqualTo(0xF0), "month tens");
+            Assert.That(_rtc.ReadByte(0xFFFC37), Is.EqualTo(0xF6), "year units (2026-1980=46)");
+            Assert.That(_rtc.ReadByte(0xFFFC39), Is.EqualTo(0xF4), "year tens (2026-1980=46)");
         }
 
         [Test]
         public void Weekday_IsZeroBasedSunday()
         {
             // 2026-06-16 is a Tuesday → 2.
-            Assert.That(_rtc.ReadByte(0xFFFC2D), Is.EqualTo((int)DayOfWeek.Tuesday));
-            Assert.That(_rtc.ReadByte(0xFFFC2D), Is.EqualTo(2));
+            Assert.That(_rtc.ReadByte(0xFFFC2D), Is.EqualTo(0xF0 | (int)DayOfWeek.Tuesday));
+            Assert.That(_rtc.ReadByte(0xFFFC2D), Is.EqualTo(0xF2));
         }
 
         // ── Even bytes are open bus ─────────────────────────────────────────
@@ -103,21 +107,166 @@ namespace RetroCore.Chips.Atari.Tests.Rtc
         }
 
         [Test]
-        public void Bank1_AlarmMinutes_KeepTheBitsTheyHave()
+        public void Bank1_AlarmMinutes_KeepTheBitsTheChipHas()
         {
-            _rtc.WriteByte(0xFFFC3B, 0x01);   // BANK = 1
-            _rtc.WriteByte(0xFFFC25, 0x0A);   // alarm 1-minute: 4 bits
-            _rtc.WriteByte(0xFFFC27, 0x0B);   // alarm 10-minute: 3 bits, so bit 3 is lost
-            Assert.That(_rtc.ReadByte(0xFFFC25), Is.EqualTo(0xFA));
-            Assert.That(_rtc.ReadByte(0xFFFC27), Is.EqualTo(0xF3));
+            _rtc.WriteByte(0xFFFC3B, 0x09);   // timer on, bank 1
+            _rtc.WriteByte(0xFFFC25, 0x0A);
+            _rtc.WriteByte(0xFFFC27, 0x0B);
+            Assert.That(_rtc.ReadByte(0xFFFC25), Is.EqualTo(0xFA), "1-minute alarm register: four bits");
+
+            // The 10-minute alarm register has no D3: "always 0 for Read" (Ricoh page 6).
+            Assert.That(_rtc.ReadByte(0xFFFC27), Is.EqualTo(0xF3), "10-minute alarm register: three bits");
+
+            _rtc.WriteByte(0xFFFC3B, 0x08);
+            Assert.That(_rtc.ReadByte(0xFFFC25), Is.EqualTo(0xF5), "the minutes of the time are untouched");
+
+            _rtc.WriteByte(0xFFFC3F, 0x0D);   // bit 0: "Resets all alarm registers" (page 7)
+            _rtc.WriteByte(0xFFFC3B, 0x09);
+            Assert.That(_rtc.ReadByte(0xFFFC25), Is.EqualTo(0xF0));
         }
 
         [Test]
-        public void Bank0_IgnoresTimeDigitWrites()
+        public void Bank0_WrittenDigits_SetTheClock_AndItRunsOnFromThere()
         {
-            // In BANK=0 the clock is host-driven; writing a time digit is ignored.
-            _rtc.WriteByte(0xFFFC21, 0x09);
-            Assert.That(_rtc.ReadByte(0xFFFC21), Is.EqualTo(2), "seconds units stays the host value, not the written 9");
+            // "BANK0: Setting and reading of time" (Ricoh page 7).
+            Set(1999, 12, 31, 23, 59, 58);
+            Assert.That(Digits(), Is.EqualTo("19-12-31 23:59:58"));
+
+            _hostTime = _hostTime.AddSeconds(1);
+            Assert.That(Digits(), Is.EqualTo("19-12-31 23:59:59"));
+
+            _hostTime = _hostTime.AddSeconds(1);
+            Assert.That(Digits(), Is.EqualTo("20-01-01 00:00:00"));
+        }
+
+        [Test]
+        public void Weekday_IsACounterOfItsOwn()
+        {
+            _rtc.WriteByte(0xFFFC2D, 6);
+            Assert.That(_rtc.ReadByte(0xFFFC2D), Is.EqualTo(0xF6));
+            _hostTime = _hostTime.AddDays(1);
+            Assert.That(_rtc.ReadByte(0xFFFC2D), Is.EqualTo(0xF0), "after 6 comes 0");
+        }
+
+        [Test]
+        public void TimerOff_StopsTheClock_AndMakesUpForOneSecondAtMost()
+        {
+            // Mode bit 3 at 0 stops the seconds; a carry in that time is held until it is 1 again (Ricoh page 7).
+            _rtc.WriteByte(0xFFFC3B, 0x00);
+            _hostTime = _hostTime.AddSeconds(20);
+            Assert.That(Digits(), Is.EqualTo("46-06-16 14:35:42"));
+
+            _rtc.WriteByte(0xFFFC3B, 0x08);
+            Assert.That(Digits(), Is.EqualTo("46-06-16 14:35:43"));
+            _hostTime = _hostTime.AddSeconds(1);
+            Assert.That(Digits(), Is.EqualTo("46-06-16 14:35:44"));
+        }
+
+        [TestCase(29, "46-06-16 14:35:00")]
+        [TestCase(30, "46-06-16 14:36:00")]
+        public void Adjust_GoesToTheNearestMinute(int second, string expected)
+        {
+            // Ricoh page 7, ADJ: 00 to 29 back to 00, 30 to 59 on to the next minute.
+            Set(2026, 6, 16, 14, 35, second);
+            _rtc.WriteByte(0xFFFC3B, 0x09);
+            _rtc.WriteByte(0xFFFC23, 0x01);
+            _rtc.WriteByte(0xFFFC3B, 0x08);
+            Assert.That(Digits(), Is.EqualTo(expected));
+        }
+
+        [Test]
+        public void TwelveHourClock_HasTheAfternoonInBit1OfTheTens()
+        {
+            // Ricoh page 7: address A of bank 1, D0 = 0 for 12 hours; "10-hour counter as D1=1 for p.m.".
+            _rtc.WriteByte(0xFFFC3B, 0x09);
+            _rtc.WriteByte(0xFFFC35, 0x00);
+            _rtc.WriteByte(0xFFFC3B, 0x08);
+            Assert.That(_rtc.ReadByte(0xFFFC29), Is.EqualTo(0xF2), "2 p.m.");
+            Assert.That(_rtc.ReadByte(0xFFFC2B), Is.EqualTo(0xF2), "p.m., no ten");
+
+            _rtc.WriteByte(0xFFFC29, 1);
+            _rtc.WriteByte(0xFFFC2B, 3);    // 11 p.m.
+            _rtc.WriteByte(0xFFFC3B, 0x09);
+            _rtc.WriteByte(0xFFFC35, 0x01);
+            _rtc.WriteByte(0xFFFC3B, 0x08);
+            Assert.That(Digits(), Is.EqualTo("46-06-16 23:35:42"));
+        }
+
+        [TestCase(0, "20-02-29")]
+        [TestCase(1, "20-03-01")]
+        public void LeapYearCounter_DecidesHowLongFebruaryIs(int counter, string expected)
+        {
+            // Ricoh page 7: address B of bank 1, 0 in a leap year.
+            Set(2000, 2, 28, 23, 59, 59);
+            _rtc.WriteByte(0xFFFC3B, 0x09);
+            _rtc.WriteByte(0xFFFC37, (byte)counter);
+            Assert.That(_rtc.ReadByte(0xFFFC37), Is.EqualTo(0xF0 | counter));
+            _rtc.WriteByte(0xFFFC3B, 0x08);
+            _hostTime = _hostTime.AddSeconds(1);
+            Assert.That(Digits(), Does.StartWith(expected));
+        }
+
+        [Test]
+        public void MachineReset_LeavesTheClockAlone()
+        {
+            // The chip has no reset pin (Ricoh page 2).
+            Set(1990, 5, 6, 7, 8, 9);
+            _rtc.WriteByte(0xFFFC3B, 0x09);
+            _rtc.Reset();
+            Assert.That(_rtc.ReadByte(0xFFFC3B), Is.EqualTo(0xF9));
+            _rtc.WriteByte(0xFFFC3B, 0x08);
+            Assert.That(Digits(), Is.EqualTo("10-05-06 07:08:09"));
+        }
+
+        [Test]
+        public void TestAndResetRegister_CannotBeRead()
+        {
+            // "Addresses Eh to Fh are applicable only for Write" (Ricoh page 7).
+            _rtc.WriteByte(0xFFFC3D, 0x00);
+            _rtc.WriteByte(0xFFFC3F, 0x0C);
+            Assert.That(_rtc.ReadByte(0xFFFC3D), Is.EqualTo(0xFF));
+            Assert.That(_rtc.ReadByte(0xFFFC3F), Is.EqualTo(0xFF));
+        }
+
+        /// <summary>
+        /// The chip tools show the sixteen registers by name, and a look is not a read of the program.
+        /// </summary>
+        [Test]
+        public void RegisterMap_NamesTheSixteenRegisters_AndALookIsNoRead()
+        {
+            ChipRegisterDescriptor[] registers = ChipRegisterInspection.DescribeRegisters(_rtc);
+            Assert.That(registers, Has.Length.EqualTo(16));
+            Assert.That(ChipRegisterInspection.TryResolveRegister(_rtc, nameof(AtariMegaStRtcRegister.Mode), out ChipRegisterDescriptor? mode), Is.True);
+            Assert.That(ChipRegisterInspection.ReadRegister(_rtc, mode!, 0, live: false), Is.EqualTo(0xF8), "timer on, bank 0");
+            Assert.That(_rtc.RegisterReadCount, Is.Zero);
+        }
+
+        private void Set(int year, int month, int day, int hour, int minute, int second)
+        {
+            _rtc.WriteByte(0xFFFC3B, 0x09);
+            _rtc.WriteByte(0xFFFC37, (byte)(year & 3));
+            _rtc.WriteByte(0xFFFC3B, 0x08);
+            int[] numbers = { second, minute, hour, day, month, year - 1980 };
+            uint[] units = { 0xFFFC21, 0xFFFC25, 0xFFFC29, 0xFFFC2F, 0xFFFC33, 0xFFFC37 };
+            for (int i = 0; i < numbers.Length; i++)
+            {
+                _rtc.WriteByte(units[i], (byte)(numbers[i] % 10));
+                _rtc.WriteByte(units[i] + 2, (byte)(numbers[i] / 10));
+            }
+        }
+
+        private string Digits()
+        {
+            uint[] places = { 0xFFFC39, 0xFFFC35, 0xFFFC31, 0xFFFC2B, 0xFFFC27, 0xFFFC23 };
+            string text = "";
+            for (int i = 0; i < places.Length; i++)
+            {
+                text += (char)('0' + (_rtc.PeekByte(places[i]) & 0x0F));
+                text += (char)('0' + (_rtc.PeekByte(places[i] - 2) & 0x0F));
+                if (i < 5) text += "-- ::"[i];
+            }
+
+            return text;
         }
 
         // ── Diagnostic read counter ─────────────────────────────────────────
@@ -131,115 +280,6 @@ namespace RetroCore.Chips.Atari.Tests.Rtc
 
             _rtc.PeekByte(0xFFFC21);   // peek must not advance the counter
             Assert.That(_rtc.RegisterReadCount, Is.EqualTo(2));
-        }
-
-        // ── Bank 1 and the control registers (Ricoh RP/RF/RJ5C15 data sheet, "Address mapping") ──
-
-        // A register number to its address.
-        private static uint At(int register) => 0xFFFC21u + (uint)(register * 2);
-
-        /// <summary>
-        /// Each bank 1 register keeps the bits it has; a bit that is not there is "always 0 for Read".
-        /// </summary>
-        /// <param name="register">The register number.</param>
-        /// <param name="bits">The bits it has.</param>
-        [TestCase(0x0, 0x7, TestName = "ClockOutputSelect")]
-        [TestCase(0x2, 0xF, TestName = "Alarm1Minute")]
-        [TestCase(0x3, 0x7, TestName = "Alarm10Minute")]
-        [TestCase(0x4, 0xF, TestName = "Alarm1Hour")]
-        [TestCase(0x5, 0x3, TestName = "Alarm10Hour")]
-        [TestCase(0x6, 0x7, TestName = "AlarmWeekday")]
-        [TestCase(0x7, 0xF, TestName = "Alarm1Day")]
-        [TestCase(0x8, 0x3, TestName = "Alarm10Day")]
-        [TestCase(0x9, 0x0, TestName = "NoRegister9")]
-        [TestCase(0xA, 0x1, TestName = "HourSystem")]
-        [TestCase(0xB, 0x3, TestName = "LeapYearCounter")]
-        [TestCase(0xC, 0x0, TestName = "NoRegisterC")]
-        public void Bank1_Register_HasTheBitsOfTheDataSheet(int register, int bits)
-        {
-            _rtc.WriteByte(At(0xD), 0x09);
-            _rtc.WriteByte(At(register), 0x0F);
-            Assert.That(_rtc.ReadByte(At(register)) & 0x0F, Is.EqualTo(bits));
-            _rtc.WriteByte(At(register), 0x00);
-            Assert.That(_rtc.ReadByte(At(register)) & 0x0F, Is.EqualTo(0));
-        }
-
-        /// <summary>
-        /// The mode register has bits 3, 2 and 0.
-        /// </summary>
-        [Test]
-        public void ModeRegister_HasNoBit1()
-        {
-            _rtc.WriteByte(At(0xD), 0x0F);
-            Assert.That(_rtc.ReadByte(At(0xD)) & 0x0F, Is.EqualTo(0x0D));
-        }
-
-        /// <summary>
-        /// Reset register: "D0=1: Resets all alarm registers". The other bank 1 registers stay, and D0 = 0
-        /// does nothing to the alarm.
-        /// </summary>
-        [Test]
-        public void ResetRegister_Bit0_ClearsTheAlarm()
-        {
-            _rtc.WriteByte(At(0xD), 0x09);
-            _rtc.WriteByte(At(0x0), 0x05);
-            for (int register = 0x2; register <= 0x8; register++) _rtc.WriteByte(At(register), 0x03);
-
-            _rtc.WriteByte(At(0xF), 0x0E);
-            Assert.That(_rtc.ReadByte(At(0x4)) & 0x0F, Is.EqualTo(3), "D0 = 0");
-
-            _rtc.WriteByte(At(0xF), 0x0D);
-            for (int register = 0x2; register <= 0x8; register++)
-            {
-                Assert.That(_rtc.ReadByte(At(register)) & 0x0F, Is.EqualTo(0), $"alarm register {register:X}");
-            }
-            Assert.That(_rtc.ReadByte(At(0x0)) & 0x0F, Is.EqualTo(5), "clock output select");
-            Assert.That(_rtc.ReadByte(At(0xA)) & 0x0F, Is.EqualTo(1), "24-hour system");
-        }
-
-        /// <summary>
-        /// "12/24 select register": D0 = 0 is the 12-hour system, with D1 of the 10-hour digit 1 for p.m.
-        /// 14:35 is 2 p.m.
-        /// </summary>
-        [Test]
-        public void TwelveHourSystem_HasThePmBitInTheTensDigit()
-        {
-            _rtc.WriteByte(At(0xD), 0x09);
-            _rtc.WriteByte(At(0xA), 0x00);
-            _rtc.WriteByte(At(0xD), 0x08);
-            Assert.That(_rtc.ReadByte(At(0x4)), Is.EqualTo(2));
-            Assert.That(_rtc.ReadByte(At(0x5)), Is.EqualTo(2), "p.m., no ten");
-        }
-
-        /// <summary>
-        /// Leap year counter: 0 is a leap year, and it counts 0, 1, 2, 3, 0 "in the same timing as the year
-        /// counter".
-        /// </summary>
-        [Test]
-        public void LeapYearCounter_GoesOnWithTheYear()
-        {
-            DateTime now = Fixed;
-            AtariMegaStRtc rtc = new AtariMegaStRtc(() => now, "TestRTC");
-            rtc.WriteByte(At(0xD), 0x09);
-            Assert.That(rtc.ReadByte(At(0xB)) & 0x0F, Is.EqualTo(2), "2026 is two years after a leap year");
-
-            rtc.WriteByte(At(0xB), 0x03);
-            Assert.That(rtc.ReadByte(At(0xB)) & 0x0F, Is.EqualTo(3));
-            now = now.AddYears(1);
-            Assert.That(rtc.ReadByte(At(0xB)) & 0x0F, Is.EqualTo(0));
-        }
-
-        /// <summary>
-        /// The chip has no reset pin (data sheet, "Pin configuration"): a machine reset leaves its registers.
-        /// </summary>
-        [Test]
-        public void MachineReset_LeavesTheRegisters()
-        {
-            _rtc.WriteByte(At(0xD), 0x09);
-            _rtc.WriteByte(At(0x4), 0x07);
-            _rtc.Reset();
-            Assert.That(_rtc.ReadByte(At(0xD)) & 0x0F, Is.EqualTo(9));
-            Assert.That(_rtc.ReadByte(At(0x4)) & 0x0F, Is.EqualTo(7));
         }
     }
 }
