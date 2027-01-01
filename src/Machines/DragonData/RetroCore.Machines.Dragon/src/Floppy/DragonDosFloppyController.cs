@@ -9,334 +9,360 @@ using RetroCore.Abstractions.Chips;
 using RetroCore.Abstractions.Scheduling;
 using RetroCore.Chips.Base;
 using RetroCore.Chips.WesternDigital.Floppy.FD179X;
-using RetroCore.Common;
 
 namespace RetroCore.Machines.Dragon.Floppy
 {
     /// <summary>
-    /// Raised when the DragonDOS NMI-enabled /INTRQ line transitions; cartridge wires it to CPU NMI.
+    /// The /NMI line of the cartridge connector changed.
     /// </summary>
     /// <param name="asserted">
-    /// <c>true</c> when the line is active.
+    /// True when the cartridge pulls the line.
     /// </param>
     public delegate void DragonDosNmiHandler(bool asserted);
 
     /// <summary>
-    /// Raised when the DragonDOS /DRQ line transitions; cartridge wires it to CPU FIRQ.
+    /// The CART line of the cartridge connector changed; the computer's PIA turns it into FIRQ.
     /// </summary>
     /// <param name="asserted">
-    /// <c>true</c> when the line is active.
+    /// True when the floppy chip asks for a byte.
     /// </param>
     public delegate void DragonDosFirqHandler(bool asserted);
 
     /// <summary>
-    /// Memory-mapped DragonDOS floppy controller (WD2797 + 4 drives + hardware control register).
+    /// The electronics of the DragonDOS cartridge: a WD2797 floppy chip at $FF40 to $FF43 and a latch at $FF48 for
+    /// drive, motor, density, write precompensation and NMI.
     /// </summary>
     /// <remarks>
-    /// Register layout:
-    /// - $FF40 — WD2797 command/status register
-    /// - $FF41 — WD2797 track register
-    /// - $FF42 — WD2797 sector register
-    /// - $FF43 — WD2797 data register
-    /// - $FF48 — DragonDOS hardware control register (drive select, motor, density, precomp, NMI enable)
-    ///
-    /// References:
-    /// - DragonDOS 1.0 disassembly: http://www.dragondata.co.uk/tech/Code/DragonDOS/ddos12.asm.txt
-    /// - Disk format reference: https://archive.worldofdragon.org/index.php?title=Tape%5CDisk_Preservation
-    /// - Prime6809 DragonDOS source: https://github.com/prime6809/DragonDOS
+    /// <para><b>Source</b></para>
+    /// "Circuit diagram for Dragon disc controller", redrawn for the National Dragon User Group from the original of
+    /// 20 June 1983. IC numbers below are those of that drawing.
+    /// <para><b>Addresses</b></para>
+    /// Half of IC2 (74LS139) decodes P2 ($FF40 to $FF5F), A3 and R/W:
+    ///  - A3 low: read and write strobes of the WD2797 (IC7). A2 is its chip select, active low, so the chip answers at
+    ///    offsets 0 to 3 and nothing answers at 4 to 7.
+    ///  - A3 high and a write: the clock of the latch IC1 (74LS174).
+    ///  - A3 high and a read: an output of IC2 that goes nowhere.
+    /// <para><b>Latch</b></para>
+    /// D0 to D5; the reset line clears all six:
+    ///  - D0 and D1: drive number, to the other half of IC2, whose four outputs are the drive select lines.
+    ///  - D2: inverted it is the motor line of the drive cable and also the enable of that decoder, so with the motor
+    ///    off no drive is selected at all.
+    ///  - D3: /DDEN of the WD2797; 1 is single density.
+    ///  - D4: ENP of the WD2797, write precompensation. A disk image holds no pulse positions, so it changes nothing.
+    ///  - D5: together with INTRQ in a NAND gate (IC3) it drives /NMI.
+    /// <para><b>Other lines</b></para>
+    /// DRQ goes straight to CART, past the latch. READY is tied to +5 V, so the chip never sees a drive that is not
+    /// ready. SSO, which the U bit of a command sets, is the side select line. The chip runs on 4 MHz divided by four.
+    /// <para><b>Four chip objects for one chip</b></para>
+    /// A <see cref="WD17XXFDC"/> is a chip together with one drive, and the cartridge has one chip and four drives.
+    /// When the drive number changes the track, sector and data registers are therefore carried over to the chip object
+    /// of the new drive.
     /// </remarks>
-    [Chip(2_000_000,
+    [Chip(1_000_000,
         Name = "DragonDOS controller",
-        Description = "DragonDOS cartridge: WD2797 floppy chip and a control register for drive, motor and density",
         Manufacturer = "Dragon Data",
-        PartNumber = "DragonDOS")]
+        PartNumber = "DragonDOS",
+        Description = "DragonDOS cartridge: WD2797 floppy chip and a control register for drive, motor and density")]
     [ChipRegisterMap(typeof(DragonDosRegister))]
     public sealed class DragonDosFloppyController : ChipBase, IMemoryDevice
     {
+        private readonly uint _startAddress;
+        private readonly uint _length;
+        private readonly WD17XXFDC[] _drives = new WD17XXFDC[MaxDrives];
+
+        // The outputs of the 74LS174.
+        private byte _latch;
+        private int _selectedDrive;
+
+        // INTRQ of the floppy chip, and the two lines as last reported.
+        private bool _intrq;
+        private bool _nmi;
+        private bool _drq;
+
+        // Emulated time of the newest clock, for a drive object that was not clocked while it was idle or another was
+        // selected.
+        private long _nowNs;
+
+        // The time the chip object of the selected drive was last brought to.
+        private long _chipNs;
+
+        // The chip object of the selected drive.
+        private WD17XXFDC _chip;
+
+        // Whether a drive object that is not selected may still have a command running.
+        private bool _otherDriveRuns;
+
         /// <summary>
-        /// Maximum drives multiplexed via the drive-select bits of the hardware control register.
+        /// Drives the decoder IC2 can select.
         /// </summary>
         public const byte MaxDrives = 4;
 
-        private readonly WD17XXFDC[] _drives;
-        private WD17XXFDC _currentDrive;
-        private byte _controlRegister;
+        // Offsets from $FF40. A3 chooses latch or chip, A2 is the chip select.
+        private const uint LatchAddressBit = 0x08;
+        private const uint ChipDeselectBit = 0x04;
+        private const uint ChipRegisterMask = 0x03;
 
-        private readonly uint _startAddress;
-        private readonly uint _endAddress;
-        private ushort _memoryType;
-
-        // Current /INTRQ and /DRQ line levels from the selected WD2797. The lines
-        // are routed to the CPU the instant the chip changes them (real hardware is
-        // not polled), so we only keep the levels to re-evaluate the NMI gate when
-        // the control register's NMI-enable bit changes.
-        private bool _intrqLine;
-        private bool _drqLine;
-
-        // Hardware-control-register shadow (from legacy State).
-        private byte _oldConfig;
-        private int _driveSelect;
-        private bool _motorEnable;
-        private bool _precompEnable;
-        private bool _density;
-        private bool _nmiEnable;
+        // What a read gives where nothing drives the bus. CHOICE: the diagram shows no pull-up resistors; 0xFF is what
+        // the rest of the machine uses for an open bus.
+        private const byte OpenBus = 0xFF;
 
         /// <summary>
-        /// Fires on NMI-gated /INTRQ transitions; cartridge routes to <see cref="Base.Expansion.IExpansionHost.RaiseNMI"/>.
+        /// Raised when the /NMI line changes: INTRQ of the floppy chip, let through by bit 5 of the latch.
         /// </summary>
         public event DragonDosNmiHandler? OnNmi;
 
         /// <summary>
-        /// Fires on /DRQ transitions; cartridge routes to <see cref="Base.Expansion.IExpansionHost.RaiseFIRQ"/>.
+        /// Raised when the CART line changes: DRQ of the floppy chip.
         /// </summary>
         public event DragonDosFirqHandler? OnFirq;
 
         /// <summary>
-        /// The underlying FDC for a given drive — used by the cartridge for insert/eject on behalf of the storage slot handlers.
+        /// Creates the controller with four empty drives, in the state after a reset.
         /// </summary>
-        /// <param name="drive">
-        /// Drive number 0..<see cref="MaxDrives"/>-1.
+        /// <param name="startAddress">
+        /// Address of the first register.
         /// </param>
-        /// <returns>
-        /// The WD17XX instance, or <c>null</c> when out of range.
-        /// </returns>
-        public WD17XXFDC? GetDrive(byte drive)
+        /// <param name="length">
+        /// Number of addresses the controller answers at.
+        /// </param>
+        /// <param name="name">
+        /// Name shown in logs and in the user interface.
+        /// </param>
+        public DragonDosFloppyController(uint startAddress = 0xFF40, uint length = 9, string name = "DragonDOS-FDC")
         {
-            if (drive >= MaxDrives) return null;
-            return _drives[drive];
+            _startAddress = startAddress;
+            _length = length;
+            Name = name;
+            for (int i = 0; i < MaxDrives; i++)
+            {
+                WD17XXFDC chip = new WD17XXFDC(0, 4, "WD2797-" + (char)('0' + i), Chips.WesternDigital.Floppy.FD179X.ChipType.WD2797)
+                {
+                    TimingMode = FdcTimingMode.Accurate,
+                    // A byte the processor does not take in time is lost and the command goes on, to end with LOST DATA
+                    // (data sheet, READ SECTOR).
+                    LosesBytesNotTaken = true,
+                };
+                chip.SetReady(true);
+                chip.OnIrqtRequest += ChipLineChanged;
+                _drives[i] = chip;
+            }
+            _chip = _drives[0];
+            Reset();
         }
 
         /// <summary>
-        /// True when the hardware control register's NMI-enable bit (bit 5) is set.
+        /// Whether the floppy chip's INTRQ reaches the processor's NMI (bit 5 of the latch).
         /// </summary>
-        public bool NmiEnabled => _nmiEnable;
+        public bool NmiEnabled => (_latch & (byte)DragonDosControlBits.NmiEnable) != 0;
 
         /// <summary>
-        /// True when the motor-enable bit (bit 2) is set.
+        /// Whether the motor line is on (bit 2 of the latch). Off, no drive is selected.
         /// </summary>
-        public bool MotorEnabled => _motorEnable;
+        public bool MotorEnabled => (_latch & (byte)DragonDosControlBits.Motor) != 0;
 
         /// <summary>
-        /// Currently-selected drive index (0..3, from hardware control register bits 0-1).
+        /// Drive number in the latch, 0 to 3.
         /// </summary>
-        public int SelectedDrive => _driveSelect;
+        public int SelectedDrive => _selectedDrive;
 
         /// <summary>
-        /// Timing fidelity applied to every WD2797 drive. Defaults to
-        /// <see cref="FdcTimingMode.Accurate"/> (datasheet-timed /INTRQ — needs the
-        /// controller ticked by the scheduler). Set to <see cref="FdcTimingMode.Instant"/>
-        /// for zero-latency full-speed operation (e.g. headless tests).
+        /// Whether commands take the time of a real drive (the default) or are done at once.
         /// </summary>
         public FdcTimingMode TimingMode
         {
             get => _drives[0].TimingMode;
             set
             {
-                for (byte i = 0; i < MaxDrives; i++)
-                    _drives[i].TimingMode = value;
+                for (int i = 0; i < _drives.Length; i++) _drives[i].TimingMode = value;
             }
         }
-
-        /// <summary>
-        /// Construct the controller. DragonDOS maps at $FF40 with length 9 (registers 0-3 plus the hardware-control register at offset 8).
-        /// </summary>
-        /// <param name="startAddress">
-        /// Base address — typically <c>0xFF40</c>.
-        /// </param>
-        /// <param name="length">
-        /// Byte length of the window — typically 9.
-        /// </param>
-        /// <param name="name">
-        /// Diagnostic name.
-        /// </param>
-        public DragonDosFloppyController(uint startAddress = 0xFF40, uint length = 9, string name = "DragonDOS-FDC")
-        {
-            Name = name;
-            _startAddress = startAddress;
-            _endAddress = startAddress + length - 1;
-
-            _drives = new WD17XXFDC[MaxDrives];
-            for (byte i = 0; i < MaxDrives; i++)
-            {
-                _drives[i] = new WD17XXFDC(name: "WD2797-" + i.ToString(),
-                    chip: RetroCore.Chips.WesternDigital.Floppy.FD179X.ChipType.WD2797);
-                _drives[i].Reset();
-                _drives[i].OnIrqtRequest += Drive_OnIrqtRequest;
-                _drives[i].SetReady(true); // The DragonDOS cartridge ties the READY pin to HIGH
-                // DragonDOS drives its disk operations off the WD2797 timed /INTRQ
-                // (command-complete → NMI), so model the real seek/settle latency.
-                // Requires the controller to be ticked by the machine scheduler.
-                _drives[i].TimingMode = FdcTimingMode.Accurate;
-            }
-
-            _currentDrive = _drives[0];
-            Reset();
-        }
-
-        // ── IMemoryDevice ───────────────────────────────────────────────────
 
         /// <inheritdoc/>
         public uint StartAddress => _startAddress;
 
         /// <inheritdoc/>
-        public uint EndAddress => _endAddress;
+        public uint EndAddress => _startAddress + _length - 1;
 
         /// <inheritdoc/>
-        public uint Size => _endAddress - _startAddress + 1;
+        public uint Size => _length;
 
         /// <inheritdoc/>
-        public bool IsMappedAddress(uint address) => address >= _startAddress && address <= _endAddress;
+        public ushort MemoryType { get; set; }
+
+        /// <summary>
+        /// The floppy chip object of one drive, for putting disks in and out.
+        /// </summary>
+        /// <param name="drive">
+        /// Drive number, 0 to 3.
+        /// </param>
+        /// <returns>
+        /// The chip object, or null when there is no such drive.
+        /// </returns>
+        public WD17XXFDC? GetDrive(byte drive) => drive < MaxDrives ? _drives[drive] : null;
+
+        #region IMemoryDevice
 
         /// <inheritdoc/>
-        public ushort MemoryType { get => _memoryType; set => _memoryType = value; }
+        public bool IsMappedAddress(uint address) => address - _startAddress < _length;
 
         /// <inheritdoc/>
         public byte ReadByte(uint address)
         {
-            ushort offset = (ushort)(address - _startAddress);
-            if (_currentDrive is null) return 0xFF;
+            uint offset = address - _startAddress;
+            // CHOICE: the latch has no way back to the data bus. What a real read gives is not in any document;
+            // the byte last written is given, which is also what a debugger wants to see.
+            if ((offset & LatchAddressBit) != 0) return _latch;
+            if ((offset & ChipDeselectBit) != 0) return OpenBus;
 
-            if (offset <= 3)
-                return _currentDrive.ReadPort(offset);
-
-            if (offset == 0x08)
-                return _controlRegister;
-
-            Logger.Log($"DragonDOS: unknown read {address:X4}/{offset}", Logger.LogLevel.Device);
-            return 0xFF;
+            return Chip().Read(offset & ChipRegisterMask);
         }
 
-        /// <summary>
-        /// Reads one register for a debugger, without what a read does to the WD2797: the status
-        /// register's read takes the interrupt line down and the data register's read takes the byte.
-        /// </summary>
-        /// <param name="address">
-        /// The bus address, $FF40 to $FF48.
-        /// </param>
-        /// <returns>
-        /// The byte <see cref="ReadByte"/> would return.
-        /// </returns>
+        /// <inheritdoc/>
         public byte PeekByte(uint address)
         {
-            ushort offset = (ushort)(address - _startAddress);
-            if (_currentDrive is null) return 0xFF;
-            if (offset <= 3) return _currentDrive.PeekPort(offset);
-            return offset == 0x08 ? _controlRegister : (byte)0xFF;
+            uint offset = address - _startAddress;
+            if ((offset & LatchAddressBit) != 0) return _latch;
+            if ((offset & ChipDeselectBit) != 0) return OpenBus;
+            return Chip().PeekPort(offset & ChipRegisterMask);
         }
 
         /// <inheritdoc/>
         public void WriteByte(uint address, byte value)
         {
-            ushort offset = (ushort)(address - _startAddress);
-            if (_currentDrive is null) return;
-
-            if (offset <= 3)
+            uint offset = address - _startAddress;
+            if ((offset & LatchAddressBit) != 0)
             {
-                _currentDrive.WritePort(offset, value);
+                _latch = value;
+                ApplyLatch();
                 return;
             }
-
-            if (offset == 0x08)
-            {
-                WriteHardwareControl(value);
-                return;
-            }
-
-            Logger.Log($"DragonDOS: unknown write {address:X4}/{offset} 0x{value:X2}", Logger.LogLevel.Device);
+            if ((offset & ChipDeselectBit) != 0) return;
+            Chip().Write(offset & ChipRegisterMask, value);
         }
 
-        /// <inheritdoc/>
+        #endregion
+
+        /// <summary>
+        /// The reset line of the cartridge connector: it clears the latch and resets the floppy chip.
+        /// </summary>
         public override void Reset()
         {
-            for (byte i = 0; i < MaxDrives; i++)
-                _drives[i].Reset();
-            _oldConfig = 0x00;
-            WriteHardwareControl(0x00);
+            _latch = 0;
+            for (int i = 0; i < _drives.Length; i++) _drives[i].Reset();
+            _intrq = false;
+            ApplyLatch();
+            SetDrq(false);
         }
 
         /// <summary>
-        /// Advance the currently-selected drive by one scheduler tick (no emulated
-        /// time). Kept for the legacy parameterless tick path; the machine drives
-        /// the WD2797 through <see cref="Clock"/> so its Accurate /INTRQ timing
-        /// actually advances.
+        /// One clock without a time: passed on to the floppy chip.
         /// </summary>
         public override void Tick()
         {
-            _currentDrive?.Tick();
+            for (int i = 0; i < _drives.Length; i++) _drives[i].Tick();
         }
 
         /// <summary>
-        /// Scheduler tick carrying emulated time. Forwards to the selected WD2797 so
-        /// its deferred /INTRQ (Accurate timing) fires at the right emulated time;
-        /// when it does, the chip raises <see cref="WD17XXFDC.OnIrqtRequest"/>, which
-        /// <see cref="Drive_OnIrqtRequest"/> routes straight to NMI/FIRQ.
+        /// Moves the floppy chip on to the time in <paramref name="tick"/>.
         /// </summary>
-        /// <param name="tick">Per-tick payload (emulated nanoseconds + CPU-tick counter).</param>
+        /// <param name="tick">
+        /// The clock, with the emulated time.
+        /// </param>
         public override void Clock(in SchedulerTick tick)
         {
-            _currentDrive?.Clock(tick);
+            _nowNs = tick.EmulatedNanoseconds;
+            // An idle chip has nothing to do but turn the disk, and that is made up for at the next access: see Chip().
+            if (!_chip.IsIdle)
+            {
+                _chipNs = _nowNs;
+                _chip.Clock(in tick);
+            }
+            if (_otherDriveRuns) ClockOtherDrives(in tick);
         }
 
-        // ── Internals ───────────────────────────────────────────────────────
-
-        /// <summary>
-        /// The WD2797 changed a line. DragonDOS wires /INTRQ to the CPU NMI (gated by
-        /// the control-register NMI-enable bit) and /DRQ to FIRQ. We route the edge
-        /// to the CPU immediately — the line follows the chip with no polling delay,
-        /// exactly like the real cartridge logic.
-        /// </summary>
-        /// <param name="it">Which line changed.</param>
-        /// <param name="value">New line level (true = asserted).</param>
-        private void Drive_OnIrqtRequest(InterruptType it, bool value)
+        // The chip object of the selected drive, brought up to the newest clock.
+        private WD17XXFDC Chip()
         {
-            switch (it)
+            if (_chipNs != _nowNs) CatchUp();
+            return _chip;
+        }
+
+        private void CatchUp()
+        {
+            _chipNs = _nowNs;
+            _chip.Clock(new SchedulerTick(_nowNs, 0));
+        }
+
+        // A drive that is not selected only has work left when the number was changed while its command was running.
+        private void ClockOtherDrives(in SchedulerTick tick)
+        {
+            _otherDriveRuns = false;
+            for (int i = 0; i < _drives.Length; i++)
             {
-                case InterruptType.Interrupt:
-                    _intrqLine = value;
-                    // /INTRQ → NMI, but only when the cartridge's NMI-enable bit is set.
-                    OnNmi?.Invoke(value && _nmiEnable);
-                    break;
-                case InterruptType.DataRequest:
-                    _drqLine = value;
-                    // /DRQ → FIRQ (ungated on DragonDOS).
-                    OnFirq?.Invoke(value);
-                    break;
+                if (i == _selectedDrive || _drives[i].IsIdle) continue;
+                _drives[i].Clock(in tick);
+                _otherDriveRuns = true;
             }
         }
 
-        private void WriteHardwareControl(byte controlByte)
+        // Puts the outputs of the latch on the lines they go to.
+        private void ApplyLatch()
         {
-            _controlRegister = controlByte;
+            int drive = _latch & (byte)DragonDosControlBits.Drive;
+            if (drive != _selectedDrive) CarryRegistersTo(drive);
 
-            if (controlByte != _oldConfig)
-                Logger.Log($"DragonDOS: Write $FF48 → ${controlByte:X2} (DS={controlByte & 0x03} MOTOR={((controlByte & 0x04) != 0 ? "ON" : "OFF")} DENSITY={((controlByte & 0x08) != 0 ? "SD" : "DD")} NMI={((controlByte & 0x20) != 0 ? "ON" : "OFF")})", Logger.LogLevel.Device);
-            _oldConfig = controlByte;
-
-            _driveSelect = controlByte & 0x03;
-            if (_driveSelect < MaxDrives)
+            bool doubleDensity = (_latch & (byte)DragonDosControlBits.SingleDensity) == 0;
+            for (int i = 0; i < _drives.Length; i++)
             {
-                _currentDrive = _drives[_driveSelect];
+                _drives[i].SetDoubleDensity(doubleDensity);
+                _drives[i].SetDrivePresent(MotorEnabled && i == _selectedDrive);
             }
-            else
+            UpdateNmi();
+        }
+
+        // The registers belong to the one chip, not to the drive: see the remarks of the class.
+        private void CarryRegistersTo(int drive)
+        {
+            WD17XXFDC from = _drives[_selectedDrive];
+            WD17XXFDC to = _drives[drive];
+            _selectedDrive = drive;
+            if (!from.IsIdle) _otherDriveRuns = true;
+            bool idle = to.IsIdle;
+            _chip = to;
+            CatchUp();
+            if (!idle) return;
+            for (uint register = (uint)DragonDosRegister.Track; register <= (uint)DragonDosRegister.Data; register++)
+                to.Write(register, from.PeekPort(register));
+        }
+
+        // The lines are those of one chip, so what the drive object last used says is what they are: a status read or a
+        // command lowers INTRQ also when it rose before the drive number was changed.
+        private void ChipLineChanged(InterruptType line, bool level)
+        {
+            if (line == InterruptType.DataRequest)
             {
-                _driveSelect = 0;
-                _currentDrive = _drives[0];
+                SetDrq(level);
+                return;
             }
+            if (line != InterruptType.Interrupt) return;
+            _intrq = level;
+            UpdateNmi();
+        }
 
-            _motorEnable = (controlByte & 0x04) != 0;
-            _density = (controlByte & 0x08) != 0;
-            _precompEnable = (controlByte & 0x10) != 0;
+        private void SetDrq(bool level)
+        {
+            if (level == _drq) return;
+            _drq = level;
+            OnFirq?.Invoke(level);
+        }
 
-            bool nmiEnabledNow = (controlByte & 0x20) != 0;
-            bool nmiEnableChanged = nmiEnabledNow != _nmiEnable;
-            _nmiEnable = nmiEnabledNow;
-
-            // DragonDOS arms the NMI by setting bit 5 AFTER issuing the command. If
-            // the WD2797 has already finished (e.g. a fast Force-Interrupt) its
-            // /INTRQ is latched high, so enabling NMI here must deliver it now.
-            // Likewise clearing the bit releases NMI.
-            if (nmiEnableChanged)
-                OnNmi?.Invoke(_nmiEnable && _intrqLine);
+        // IC3 pins 1 to 3: INTRQ NAND latch bit 5, through an open collector buffer to /NMI.
+        private void UpdateNmi()
+        {
+            bool nmi = _intrq && NmiEnabled;
+            if (nmi == _nmi) return;
+            _nmi = nmi;
+            OnNmi?.Invoke(nmi);
         }
     }
 }

@@ -15,7 +15,8 @@ namespace RetroCore.Machines.Dragon.Floppy
     /// The registers of the DragonDOS cartridge, as offsets from $FF40.
     /// </summary>
     /// <remarks>
-    /// No document was found; the layout is the one the cartridge code decodes.
+    /// From "Circuit diagram for Dragon disc controller", redrawn for the National Dragon User Group from the original
+    /// of 20 June 1983: the WD2797 is at the first four addresses and a 74LS174 latch at $FF48.
     /// </remarks>
     public enum DragonDosRegister
     {
@@ -68,9 +69,9 @@ namespace RetroCore.Machines.Dragon.Floppy
         Drive = 0x03,
 
         /// <summary>
-        /// Motor on.
+        /// Motor on, and the selected drive answers. With 0 no drive is selected.
         /// </summary>
-        [Description("Motor on")]
+        [Description("Motor on, and the selected drive answers")]
         Motor = 1 << 2,
 
         /// <summary>

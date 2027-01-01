@@ -36,10 +36,11 @@ namespace RetroCore.Machines.Dragon.Tests
         private const long CpuHz = 894_886;
         private const int SampleRate = 44100;
 
-        // Sound line levels as a fraction of 4.70 V (see DragonSoundChip).
-        private const float DacFullNoSingleBit = (1.0f * 4.50f + 0.20f) / 4.70f;   // DAC 63, PB1 an input
-        private const float DacZeroNoSingleBit = 0.20f / 4.70f;                     // DAC 0, PB1 an input
-        private const float SingleBitHigh = 3.90f / 4.70f;                          // mux off, PB1 driven high
+        // Sound line levels as a part of the 5 V supply, from the resistors of the circuit diagram (Dragon Data drawing
+        // SA 2120, sheet 2); the calculation is at DragonSoundChip.ComputeOutputLevel.
+        private const float DacFullNoSingleBit = 0.9533295f;   // DAC 63, PB1 an input: 4.77 V
+        private const float DacZeroNoSingleBit = 0.0463745f;   // DAC 0, PB1 an input: 0.23 V
+        private const float SingleBitHigh = 4.0f / 5.0f;       // mux off, PB1 driven high
 
         // Collects every sample a chip pushes, in order.
         private sealed class CaptureMixer : ISoundMixer
@@ -304,8 +305,8 @@ namespace RetroCore.Machines.Dragon.Tests
             mixer.Samples.Clear();
             m.Run((int)(CpuHz / 3));
 
-            // One whole tone cycle to each upward crossing of the wave's middle: 0.5 x 0.50 V + 2.05 V.
-            const float Middle = ((0.5f * 0.50f) + 2.05f) / 4.70f;
+            // One whole tone cycle to each upward crossing of the wave's middle: the 2.5 V of R30 and R31.
+            const float Middle = 2.5f / 5.0f;
             int first = -1;
             int last = -1;
             int crossings = 0;
