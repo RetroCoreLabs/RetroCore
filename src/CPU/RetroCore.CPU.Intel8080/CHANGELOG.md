@@ -17,6 +17,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ### Fixed
 
+- 8085: DSUB, ARHL, RDEL, LDHI and LDSI did nothing, SHLX ran RET, LHLX ran CALL, and JNUI and JUI jumped to address 0. They do what the CA80C85B data sheet (Newbridge Microsystems, 1989, page 9-15) says, with their operand bytes, and the flags V and UI are set (page 9-14). On the 8080 the codes CB, DD, ED and FD jump to and call the address after them, not address 0. The listing shows the right names and lengths. `CPU80C85B` takes the 8085's clock states.
 - An interrupt on INTR can be answered with a CALL and its address, as an 8259 does: `Set_INTR_Opcode(opcode, operand)`. A CALL ended in a null reference.
 - After HLT the CPU stands still: `ExecuteOne` lets one clock pass and runs nothing until an interrupt is taken. It ran on with the next instruction.
 - HLT ends only for RESET or an interrupt that is taken. One that was masked or switched off ended it too.
