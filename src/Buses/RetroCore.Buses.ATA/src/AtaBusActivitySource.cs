@@ -466,6 +466,7 @@ namespace RetroCore.Buses.ATA
         private int _lastStep;
         private long _placeRecord;      // the first register written for the next command; 0 for none
         private ulong _placeTime;
+        private int _placeWritten;      // one bit for each register written since then
 
         /// <summary>Builds a reader.</summary>
         /// <param name="trace">The channel's trace.</param>
@@ -517,11 +518,15 @@ namespace RetroCore.Buses.ATA
                 if (register != 7)
                 {
                     _registers[register] = (byte)value;
-                    if (_placeRecord == 0)
+                    // A register written a second time takes the place of what was there: a command that starts later is
+                    // about the last of each. A drive that is not there gives no reads to tell a look for drives by.
+                    if (_placeRecord == 0 || (_placeWritten & (1 << register)) != 0)
                     {
+                        _placeWritten = 0;
                         _placeRecord = record;
                         _placeTime = time;
                     }
+                    _placeWritten |= 1 << register;
                     return;
                 }
                 if (_now != 0) End(ResultNotSeen, record, time);
@@ -782,7 +787,7 @@ namespace RetroCore.Buses.ATA
             _book.FollowClear();
             into.Clear();
             bool works = _now != 0 && _book.Store.Has(_now);
-            into.Add(new BusMember(-1, "Computer", string.Empty, works ? "talks with " + MemberName(_drive) : "nothing on the cable", works) { Kind = BusMemberKind.Computer });
+            into.Add(new BusMember(-1, "Computer", string.Empty, works ? "talks with " + MemberName(_drive) : "asks for nothing now", works) { Kind = BusMemberKind.Computer });
             for (int i = 0; i < 2; i++)
             {
                 if (!bus.HasDevice(i)) continue;

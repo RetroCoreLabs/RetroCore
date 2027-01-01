@@ -81,6 +81,22 @@ namespace RetroCore.Buses.ATA.Tests
             Assert.That(read.Steps[0].Text, Is.EqualTo("says where and how much: 1 block from block 5"));
         }
 
+        /// <summary>
+        /// Patterns written to a second drive that is not there, as a PC's start-up program does, are no part of the
+        /// command that comes long after them: it begins with the registers written for it.
+        /// </summary>
+        [Test]
+        public void ALookForADriveThatIsNotThere_IsNoPartOfTheCommandAfterIt()
+        {
+            _bus.WriteRegister(AtaRegister.DriveHead, 0xB0);
+            _bus.WriteRegister(AtaRegister.SectorCount, 0x55);
+            _bus.WriteRegister(AtaRegister.LbaLow, 0xAA);
+            long before = _trace.Recorder.Get(_trace.Recorder.Count - 1).Number;
+            Command(0xE0, 5, 1, AtaCommand.ReadSectors);
+            Assert.That(_trace.Transfers[0].FirstRecord, Is.EqualTo(before + 1), string.Join(" | ", Steps(_trace.Transfers[0])));
+            Assert.That(_trace.Transfers[0].What, Does.Contain("block 5"));
+        }
+
         /// <summary>A command the drive does not know ends as a problem, with the reason of the Error register.</summary>
         [Test]
         public void ACommandThatIsRefused_IsAProblem()
