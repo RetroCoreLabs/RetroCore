@@ -13,12 +13,12 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
     /// ST1 =: stores the status register: the flags it starts with are in the stored word.
     /// </summary>
     /// <remarks>
-    /// The name is from the time when the sweep over the recorded cases loaded only Z, C, S and O of the start status, so that the 108 cases of
-    /// <c>MOVE_st1=_</c> stored <c>2E0</c> where the record has the whole word. The sweep loads all of it now, and the cases say something about the
-    /// store. What is left here is the sum of those four bits, and the store itself on the engine.
+    /// The sweep over the recorded cases once loaded only Z, C, S and O of the start status, so that the 108 cases of <c>MOVE_st1=_</c> stored
+    /// <c>2E0</c> where the record has the whole word. The sweep loads all of it now, and the cases say something about the store. What is left here
+    /// is the sum of those four bits, and the store itself on the engine.
     /// </remarks>
     [TestFixture]
-    public sealed class St1StoreIsAHarnessLimitTests
+    public sealed class StoreOfTheStatusRegisterTests
     {
         private const uint Base = 0x2000;
 
@@ -34,7 +34,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
         /// with it on those bits and differs everywhere else.
         /// </summary>
         [Test]
-        public void The_stored_value_is_exactly_the_four_bits_the_sweep_can_seed()
+        public void FourFlags_AreBits5To7And9()
         {
             const uint Stored = 0x000002E0;                     // what the sweep reports
 
@@ -55,7 +55,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
         /// the claim about the engine rather than about arithmetic.
         /// </summary>
         [Test]
-        public void St1_store_writes_the_live_status_register_the_harness_seeded()
+        public void StoresTheStatusItStartsWith()
         {
             // ST1 =: B.0 - opcode 176703B = 0xFD 0xC3, then the short local operand byte 0x40.
             byte[] code = { 0xFD, 0xC3, 0x40 };
