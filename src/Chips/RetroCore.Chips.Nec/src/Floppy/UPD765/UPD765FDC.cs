@@ -52,7 +52,7 @@ namespace RetroCore.Chips.Nec.Floppy.UPD765
         PartNumber = "uPD765A",
         Year = 1980)]
     [ChipRegisterMap(typeof(Upd765Register))]
-    [ChipIndirectRegisterMap(typeof(Upd765InternalRegister))]
+    [ChipIndirectRegisterMap(typeof(Upd765InternalRegister), RegionName = "Internal registers")]
     public class UPD765FDC : ChipBase, IIODevice, IWakeableDevice, IStorageCallbackReceiver, IIndirectRegisterFile
     {
         // ── Fields ───────────────────────────────────────────────────────────────
