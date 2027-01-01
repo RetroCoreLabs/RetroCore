@@ -603,8 +603,8 @@ namespace RetroCore.CPU.Intelx86.Instructions
         /// <summary><c>0xF1</c> — ICEBP (80386+). One-byte INT 1 equivalent; here a log + no-op stub.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         // 80386 and 80486 (see CyclesAttribute): copied from Intel's manuals; Mem is the WHOLE memory-form count, address included.
-        [Cycles(CpuLevel.Intel80386, Source = "80386 PRM (1986), not in 386INTEL.PT2; not printed (BUGS.md, Intel x86 386/486 counts the manuals do not print)")]
-        [Cycles(CpuLevel.Intel80486, Source = "i486 PRM (1992), not in 486prm.txt; not printed (BUGS.md, Intel x86 386/486 counts the manuals do not print)")]
+        [Cycles(CpuLevel.Intel80386, Source = "80386 PRM (1986), not in 386INTEL.PT2; not printed in the manual")]
+        [Cycles(CpuLevel.Intel80486, Source = "i486 PRM (1992), not in 486prm.txt; not printed in the manual")]
         internal static void OpIcebp_F1(ref CpuState8086 cpu)
         {
             Logger.Log(
@@ -624,9 +624,9 @@ namespace RetroCore.CPU.Intelx86.Instructions
         /// <summary><c>0x0F 0x05</c> — LOADALL286 (80286 only). Undocumented.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         // 80386 and 80486 (see CyclesAttribute): copied from Intel's manuals; Mem is the WHOLE memory-form count, address included.
-        [Cycles(CpuLevel.Intel80286, Source = "Intel, Undocumented iAPX 286 Test Instruction (undated), page 2 prints both 195 clocks and 190 clocks with no wait states; not printed (BUGS.md, Intel x86 80186 and 80286 counts the manuals do not print)")]
-        [Cycles(CpuLevel.Intel80386, Source = "80386 PRM (1986), not in 386INTEL.PT2; not printed (BUGS.md, Intel x86 386/486 counts the manuals do not print)")]
-        [Cycles(CpuLevel.Intel80486, Source = "i486 PRM (1992), not in 486prm.txt; not printed (BUGS.md, Intel x86 386/486 counts the manuals do not print)")]
+        [Cycles(CpuLevel.Intel80286, Source = "Intel, Undocumented iAPX 286 Test Instruction (undated), page 2 prints both 195 clocks and 190 clocks with no wait states; not printed in the manual")]
+        [Cycles(CpuLevel.Intel80386, Source = "80386 PRM (1986), not in 386INTEL.PT2; not printed in the manual")]
+        [Cycles(CpuLevel.Intel80486, Source = "i486 PRM (1992), not in 486prm.txt; not printed in the manual")]
         internal static void OpLoadall286_0F05(ref CpuState8086 cpu)
         {
             Logger.Log(
@@ -637,8 +637,8 @@ namespace RetroCore.CPU.Intelx86.Instructions
         /// <summary><c>0x0F 0x07</c> — LOADALL386 (80386 only). Undocumented; replaced LOADALL286 on the 386.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         // 80386 and 80486 (see CyclesAttribute): copied from Intel's manuals; Mem is the WHOLE memory-form count, address included.
-        [Cycles(CpuLevel.Intel80386, Source = "80386 PRM (1986), not in 386INTEL.PT2; not printed (BUGS.md, Intel x86 386/486 counts the manuals do not print)")]
-        [Cycles(CpuLevel.Intel80486, Source = "i486 PRM (1992), not in 486prm.txt; not printed (BUGS.md, Intel x86 386/486 counts the manuals do not print)")]
+        [Cycles(CpuLevel.Intel80386, Source = "80386 PRM (1986), not in 386INTEL.PT2; not printed in the manual")]
+        [Cycles(CpuLevel.Intel80486, Source = "i486 PRM (1992), not in 486prm.txt; not printed in the manual")]
         internal static void OpLoadall386_0F07(ref CpuState8086 cpu)
         {
             Logger.Log(

@@ -128,7 +128,7 @@ namespace RetroCore.CPU.Intelx86.Instructions
         /// </remarks>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         // 80386 and 80486 (see CyclesAttribute): copied from Intel's manuals; Mem is the WHOLE memory-form count, address included.
-        [Cycles(CpuLevel.Intel80486, Source = "i486 PRM (1992), not in 486prm.txt (the 1992 manual has no CPUID page and no App E row); not printed (BUGS.md, Intel x86 386/486 counts the manuals do not print)")]
+        [Cycles(CpuLevel.Intel80486, Source = "i486 PRM (1992), not in 486prm.txt (the 1992 manual has no CPUID page and no App E row); not printed in the manual")]
         internal static void OpCpuid_0FA2(ref CpuState8086 cpu)
         {
             uint function = cpu.EAX;

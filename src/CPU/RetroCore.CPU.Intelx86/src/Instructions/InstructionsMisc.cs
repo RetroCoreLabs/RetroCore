@@ -404,10 +404,10 @@ namespace RetroCore.CPU.Intelx86.Instructions
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         // 80386 and 80486 (see CyclesAttribute): copied from Intel's manuals; Mem is the WHOLE memory-form count, address included.
         [Cycles(CpuLevel.Intel8086, Reg = 2, Mem = 8, Source = "8086 Family User's Manual (9800722-03, Oct 1979), Table 2-21 page 2-54; printed as 2 (register) and 8+EA (memory)")]
-        [Cycles(CpuLevel.Intel80186, Source = "iAPX 86,88,186,188 Programmer's Reference (210911-001, 1983) page 3-73 prints 2 (register) and 6 (memory, address included); 80186/80188 data sheet (272430-002, Nov 1994) page 31 prints 6 for every form; not printed (BUGS.md, Intel x86 80186 and 80286 counts the manuals do not print)")]
+        [Cycles(CpuLevel.Intel80186, Source = "iAPX 86,88,186,188 Programmer's Reference (210911-001, 1983) page 3-73 prints 2 (register) and 6 (memory, address included); 80186/80188 data sheet (272430-002, Nov 1994) page 31 prints 6 for every form; not printed in the manual")]
         [Cycles(CpuLevel.Intel80286, Reg = 15, Mem = 28, Source = "80286 PRM (210498-005, 1987): no ESC page in Appendix B; the M80C286 data sheet (271103-001, 1990) page 58 prints only a range, 9-20. Measured on a real 80286 (SingleStepTests hardware recordings, D8, every address form): 15 clocks for the register form and 28 plus the address cost for the memory form, against MOV (2,mem=5, page B-73) and TEST (2,mem=6, page B-110) of the same length. The time includes the processor's own I/O writes to the coprocessor ports 00F8h and 00FCh, answered without wait states")]
-        [Cycles(CpuLevel.Intel80386, Source = "80386 PRM (1986), 386INTEL.PT2: no ESC timing row (coprocessor timing is in the 80387 manual, not supplied); not printed (BUGS.md, Intel x86 386/486 counts the manuals do not print)")]
-        [Cycles(CpuLevel.Intel80486, Source = "i486 PRM (1992), 486prm.txt App E Table 10.3 (line 36152 on, PDF p.828-832) and the ch26 F... pages give one time per floating-point instruction, not one ESC figure; not printed (BUGS.md, Intel x86 386/486 counts the manuals do not print)")]
+        [Cycles(CpuLevel.Intel80386, Source = "80386 PRM (1986), 386INTEL.PT2: no ESC timing row (coprocessor timing is in the 80387 manual, not supplied); not printed in the manual")]
+        [Cycles(CpuLevel.Intel80486, Source = "i486 PRM (1992), 486prm.txt App E Table 10.3 (line 36152 on, PDF p.828-832) and the ch26 F... pages give one time per floating-point instruction, not one ESC figure; not printed in the manual")]
         internal static void OpEsc_D8(ref CpuState8086 cpu)
         {
             if (cpu.Level >= (byte)CpuLevel.Intel80286 && (cpu.CR0 & (Cr0Em | Cr0Ts)) != 0)
@@ -447,10 +447,10 @@ namespace RetroCore.CPU.Intelx86.Instructions
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         // 80386 and 80486 (see CyclesAttribute): copied from Intel's manuals; Mem is the WHOLE memory-form count, address included.
         [Cycles(CpuLevel.Intel8086, Reg = 3, Taken = 4, Source = "8086 Family User's Manual (9800722-03, Oct 1979), Table 4-13 page 4-34 lists D6 as (not used), so no printed count; measured on a real 8086 and 8088 (SingleStepTests hardware recordings, D6): 3 clocks with carry clear, 4 with carry set (Taken); NOP 3 and CLC 2 measure as Intel prints them in the same recordings")]
-        [Cycles(CpuLevel.Intel80186, Source = "80C186 User's Manual (272164-001, 1992), Table C.2 page C-14 lists D6 as (not used); not printed (BUGS.md, Intel x86 80186 and 80286 counts the manuals do not print)")]
+        [Cycles(CpuLevel.Intel80186, Source = "80C186 User's Manual (272164-001, 1992), Table C.2 page C-14 lists D6 as (not used); not printed in the manual")]
         [Cycles(CpuLevel.Intel80286, Reg = 4, Taken = 3, Source = "80286 PRM (210498-005, 1987), not in Appendix B, so no printed count; measured on a real 80286 (SingleStepTests hardware recordings, D6): 4 clocks with carry clear, 3 with carry set (Taken), against NOP (3, page B-78) and CLC (2, page B-28) in the same recordings")]
-        [Cycles(CpuLevel.Intel80386, Source = "80386 PRM (1986), not in 386INTEL.PT2; not printed (BUGS.md, Intel x86 386/486 counts the manuals do not print)")]
-        [Cycles(CpuLevel.Intel80486, Source = "i486 PRM (1992), not in 486prm.txt; not printed (BUGS.md, Intel x86 386/486 counts the manuals do not print)")]
+        [Cycles(CpuLevel.Intel80386, Source = "80386 PRM (1986), not in 386INTEL.PT2; not printed in the manual")]
+        [Cycles(CpuLevel.Intel80486, Source = "i486 PRM (1992), not in 486prm.txt; not printed in the manual")]
         internal static void OpSalc_D6(ref CpuState8086 cpu)
         {
             byte al = cpu.CF ? (byte)0xFF : (byte)0x00;

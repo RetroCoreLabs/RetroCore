@@ -561,8 +561,8 @@ namespace RetroCore.CPU.Intelx86.Instructions
         // 80386 and 80486 (see CyclesAttribute): copied from Intel's manuals; Mem is the WHOLE memory-form count, address included.
         [Cycles(CpuLevel.Intel80386, SubOp = 0, Reg = 2, Mem = 5, Source = "80386 PRM (1986), 386INTEL.PT2 line 9606")]
         [Cycles(CpuLevel.Intel80486, SubOp = 0, Reg = 1, Mem = 2, Source = "i486 PRM (1992), ch26 486prm.txt line 33883 (TEST table); App E 486prm.txt line 35186 (page E-4, PDF p.816)")]
-        [Cycles(CpuLevel.Intel80386, SubOp = 1, Source = "80386 PRM (1986), 386INTEL.PT2: /1 not listed (TEST table line 9601); not printed (BUGS.md, Intel x86 386/486 counts the manuals do not print)")]
-        [Cycles(CpuLevel.Intel80486, SubOp = 1, Source = "i486 PRM (1992), 486prm.txt: /1 not listed (ch26 line 33883, App E line 35186); not printed (BUGS.md, Intel x86 386/486 counts the manuals do not print)")]
+        [Cycles(CpuLevel.Intel80386, SubOp = 1, Source = "80386 PRM (1986), 386INTEL.PT2: /1 not listed (TEST table line 9601); not printed in the manual")]
+        [Cycles(CpuLevel.Intel80486, SubOp = 1, Source = "i486 PRM (1992), 486prm.txt: /1 not listed (ch26 line 33883, App E line 35186); not printed in the manual")]
         [Cycles(CpuLevel.Intel80386, SubOp = 2, Reg = 2, Mem = 6, Source = "80386 PRM (1986), 386INTEL.PT2 line 7363")]
         [Cycles(CpuLevel.Intel80486, SubOp = 2, Reg = 1, Mem = 3, Source = "i486 PRM (1992), ch26 486prm.txt line 31471 (NOT table); App E 486prm.txt line 35186 (page E-4, PDF p.816)")]
         [Cycles(CpuLevel.Intel80386, SubOp = 3, Reg = 2, Mem = 6, Source = "80386 PRM (1986), 386INTEL.PT2 line 7287")]
@@ -644,8 +644,8 @@ namespace RetroCore.CPU.Intelx86.Instructions
         // 80386 and 80486 (see CyclesAttribute): copied from Intel's manuals; Mem is the WHOLE memory-form count, address included.
         [Cycles(CpuLevel.Intel80386, SubOp = 0, Reg = 2, Mem = 5, Source = "80386 PRM (1986), 386INTEL.PT2 line 9607")]
         [Cycles(CpuLevel.Intel80486, SubOp = 0, Reg = 1, Mem = 2, Source = "i486 PRM (1992), ch26 486prm.txt line 33883 (TEST table); App E 486prm.txt line 35186 (page E-4, PDF p.816)")]
-        [Cycles(CpuLevel.Intel80386, SubOp = 1, Source = "80386 PRM (1986), 386INTEL.PT2: /1 not listed (TEST table line 9601); not printed (BUGS.md, Intel x86 386/486 counts the manuals do not print)")]
-        [Cycles(CpuLevel.Intel80486, SubOp = 1, Source = "i486 PRM (1992), 486prm.txt: /1 not listed (ch26 line 33883, App E line 35186); not printed (BUGS.md, Intel x86 386/486 counts the manuals do not print)")]
+        [Cycles(CpuLevel.Intel80386, SubOp = 1, Source = "80386 PRM (1986), 386INTEL.PT2: /1 not listed (TEST table line 9601); not printed in the manual")]
+        [Cycles(CpuLevel.Intel80486, SubOp = 1, Source = "i486 PRM (1992), 486prm.txt: /1 not listed (ch26 line 33883, App E line 35186); not printed in the manual")]
         [Cycles(CpuLevel.Intel80386, SubOp = 2, Reg = 2, Mem = 6, Source = "80386 PRM (1986), 386INTEL.PT2 line 7364")]
         [Cycles(CpuLevel.Intel80486, SubOp = 2, Reg = 1, Mem = 3, Source = "i486 PRM (1992), ch26 486prm.txt line 31471 (NOT table); App E 486prm.txt line 35186 (page E-4, PDF p.816)")]
         [Cycles(CpuLevel.Intel80386, SubOp = 3, Reg = 2, Mem = 6, Source = "80386 PRM (1986), 386INTEL.PT2 line 7288")]

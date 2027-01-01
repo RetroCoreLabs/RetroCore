@@ -401,7 +401,7 @@ namespace RetroCore.CPU.Intelx86.Instructions
         [Cycles(CpuLevel.Intel80186, Reg = 10, Mem = 20, Source = "iAPX 86,88,186,188 Programmer's Reference (210911-001, 1983) page 3-128, printed as 8(10) and 17(20)+EA, the EA for the 8086 only; iAPX 186 data sheet (210451-002, Dec 1982) page 48")]
         [Cycles(CpuLevel.Intel80286, Mem = 5, Source = "80286 PRM (210498-005, 1987), page B-83")]
         // 80386 and 80486 (see CyclesAttribute): copied from Intel's manuals; Mem is the WHOLE memory-form count, address included.
-        [Cycles(CpuLevel.Intel80386, Mem = 5, Source = "80386 PRM (1986), 386INTEL.PT2 line 7623; one form not printed (BUGS.md, Intel x86 386/486 counts the manuals do not print)")]
+        [Cycles(CpuLevel.Intel80386, Mem = 5, Source = "80386 PRM (1986), 386INTEL.PT2 line 7623; one form not printed in the manual")]
         [Cycles(CpuLevel.Intel80486, Reg = 4, Mem = 5, Source = "i486 PRM (1992), App E 486prm.txt line 35113 (page E-3, PDF p.815); ch26 486prm.txt line 31771 prints 6 for m16")]
         internal static void OpPop_8F_RmWord(ref CpuState8086 cpu)
         {
