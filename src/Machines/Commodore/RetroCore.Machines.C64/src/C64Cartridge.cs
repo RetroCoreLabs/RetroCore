@@ -56,6 +56,7 @@ namespace RetroCore.Machines.C64
         internal C64Cartridge(C64IoBlock ioBlock)
         {
             _ioBlock = ioBlock;
+            FreezeClock = new C64FreezeButtonClock(this);
         }
 
         /// <summary>Raised when the bank or the pins changed, so the memory map must be worked out again.</summary>
@@ -85,6 +86,9 @@ namespace RetroCore.Machines.C64
 
         /// <summary>Gets the freeze button, for its pins on the interrupt lines.</summary>
         internal C64FreezeButton FreezeButton { get; } = new C64FreezeButton();
+
+        /// <summary>Gets the part that gives the freeze button its clocks; the board puts it on the scheduler.</summary>
+        internal C64FreezeButtonClock FreezeClock { get; }
 
         /// <summary>Gets the names of the buttons on the cartridge.</summary>
         internal string[] Buttons => _board != null && _board.HasFreezeButton ? new[] { FreezeButtonName } : Array.Empty<string>();
@@ -172,12 +176,13 @@ namespace RetroCore.Machines.C64
             }
             FreezeButton.Press();
             _board.IsFreezeButtonDown = true;
+            FreezeClock.ButtonPressed();
             return true;
         }
 
         /// <summary>
         /// One clock of the freeze button, before the bus access of that clock. Only needed while
-        /// <see cref="C64FreezeButton.NeedsClock"/>.
+        /// <see cref="C64FreezeButton.NeedsClock"/>. Called by <see cref="C64FreezeButtonClock"/>.
         /// </summary>
         /// <param name="processorWrites">Whether the processor writes in this clock.</param>
         internal void ClockFreezeButton(bool processorWrites)

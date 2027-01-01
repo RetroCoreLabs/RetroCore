@@ -45,7 +45,7 @@ namespace RetroCore.CPU.MOS6502.Tests
             Bus.Load(NmiHandler, 0xEA, 0xEA, 0xEA);
             Cpu.Registers.State.PC = Program;
             Cpu.Registers.State.I = false;
-            Cpu.AttachBusClock(OneClock);
+            Cpu.AttachBusClock(new TestBusClock(Cpu, OneClock));
         }
 
         private bool OneClock()
@@ -79,7 +79,7 @@ namespace RetroCore.CPU.MOS6502.Tests
                 }
                 return true;
             }
-            Cpu.AttachBusClock(OnClock);
+            Cpu.AttachBusClock(new TestBusClock(Cpu, OnClock));
 
             Assert.That(Cpu.ExecuteOne(), Is.EqualTo(4));
             Assert.That(clockOfWrite, Is.EqualTo(4));
@@ -105,6 +105,61 @@ namespace RetroCore.CPU.MOS6502.Tests
             _rdyLowTo = 6;
             Assert.That(Cpu.ExecuteOne(), Is.EqualTo(6));
             Assert.That(Bus.Memory[0x0400], Is.EqualTo(1));
+        }
+
+        /// <summary>
+        /// The CPU reports one clock before each of its bus accesses, and each instruction once at its end,
+        /// with no clock left over: the other side and the CPU stand at the same clock then.
+        /// </summary>
+        [Test]
+        public void EveryClock_IsReportedOnce_AndEachInstructionAtItsEnd()
+        {
+            Start(0xAD, 0x00, 0x04, 0xEA);   // LDA $0400 (4 clocks), NOP (2 clocks)
+            TestBusClock clock = new TestBusClock();
+            Cpu.AttachBusClock(clock);
+
+            Assert.That(Cpu.ExecuteOne(), Is.EqualTo(4));
+            Assert.That(clock.ClocksReported, Is.EqualTo(4));
+            Assert.That(clock.InstructionsFinished, Is.EqualTo(1));
+
+            Assert.That(Cpu.ExecuteOne(), Is.EqualTo(2));
+            Assert.That(clock.ClocksReported, Is.EqualTo(6));
+            Assert.That(clock.InstructionsFinished, Is.EqualTo(2));
+        }
+
+        /// <summary>
+        /// Clocks the other side answers a report with have passed there, so they are part of the instruction.
+        /// </summary>
+        [Test]
+        public void ClocksTheOtherSideAnswersWith_AreAddedToTheInstruction()
+        {
+            Start(0x8D, 0x00, 0x04);   // STA $0400: three reads and a write
+            Cpu.AttachBusClock(new TestBusClock { Wait = 2 });
+
+            Assert.That(Cpu.ExecuteOne(), Is.EqualTo(4 + 4 * 2));
+        }
+
+        /// <summary>
+        /// The RDY pin is a level that stays as it was set: low before the instruction holds its first read
+        /// until the pin goes high, and the interrupt line is looked at in each of those clocks.
+        /// </summary>
+        [Test]
+        public void RdyPin_SetLowFromOutside_HoldsTheReadUntilItIsHigh_AndAnIrqInTheWaitIsSeen()
+        {
+            Start(0xEA, 0xEA);
+            int clocks = 0;
+            bool OnClock()
+            {
+                clocks++;
+                // The IRQ comes in the second clock of the wait, which is before the NOP's last clock.
+                if (clocks == 2) Cpu.RaiseInterrupt(IrqType.IRQ);
+                return clocks >= 4;
+            }
+            Cpu.AttachBusClock(new TestBusClock(Cpu, OnClock));
+
+            Assert.That(Cpu.ExecuteOne(), Is.EqualTo(2 + 3), "three clocks held, then the NOP");
+            Assert.That(Cpu.ExecuteOne(), Is.EqualTo(7), "the interrupt is taken right after it");
+            Assert.That(Cpu.Registers.State.PC, Is.EqualTo(IrqHandler));
         }
 
         /// <summary>
@@ -323,7 +378,7 @@ namespace RetroCore.CPU.MOS6502.Tests
         public void AttachBusClock_OnA65C02_IsRefused()
         {
             CpuMOS6502 cmos = new CpuMOS6502(new TestBus6502(), CpuLevel6502.CMOS_65C02);
-            Assert.That(() => cmos.AttachBusClock(() => true), Throws.TypeOf<System.NotSupportedException>());
+            Assert.That(() => cmos.AttachBusClock(new TestBusClock()), Throws.TypeOf<System.NotSupportedException>());
         }
 
         // Runs until the program counter is at the handler; returns the instructions run before the
