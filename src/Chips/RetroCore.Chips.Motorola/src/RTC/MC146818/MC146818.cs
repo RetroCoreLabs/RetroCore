@@ -62,7 +62,7 @@ namespace RetroCore.Chips.Motorola.RTC.MC146818
         PartNumber = "MC146818",
         Year = 1984)]
     [ChipRegisterMap(typeof(MC146818Port))]
-    [ChipIndirectRegisterMap(typeof(MC146818Register))]
+    [ChipIndirectRegisterMap(typeof(MC146818Register), RegionName = "Internal registers")]
     public class MC146818 : ChipBase, IIODevice, IBatteryBackedMemory, IIndirectRegisterFile
     {
         // ── Register indices (mirrors MC146818Register; named for hot use) ──

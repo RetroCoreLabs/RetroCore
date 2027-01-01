@@ -141,15 +141,15 @@ namespace RetroCore.Chips.Motorola.DUART.SCN2681
         Overrun = 1 << 4,
 
         /// <summary>Bit 5 — parity error on the character at the top of the FIFO.</summary>
-        [Description("PARITY ERROR")]
+        [Description("Parity error on the character at the top of the FIFO")]
         ParityError = 1 << 5,
 
         /// <summary>Bit 6 — framing error on the character at the top of the FIFO.</summary>
-        [Description("FRAMING ERROR")]
+        [Description("Framing error on the character at the top of the FIFO")]
         FramingError = 1 << 6,
 
         /// <summary>Bit 7 — a break condition was received.</summary>
-        [Description("RECEIVED BREAK")]
+        [Description("A break condition was received")]
         ReceivedBreak = 1 << 7,
     }
 
