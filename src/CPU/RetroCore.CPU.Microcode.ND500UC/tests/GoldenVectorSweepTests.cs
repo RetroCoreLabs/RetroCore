@@ -302,7 +302,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
         /// <summary>Registers that live in the process context block, with their offset.</summary>
         internal static readonly (string Name, uint Offset)[] ContextRegisters =
         {
-            ("ote1", 0x74), ("ote2", 0x78), ("temm1", 0x8C), ("temm2", 0x90),
+            ("ote1", 0x74), ("ote2", 0x78), ("cte1", 0x7C), ("cte2", 0x80), ("mte1", 0x84), ("mte2", 0x88), ("temm1", 0x8C), ("temm2", 0x90),
         };
 
         /// <summary>
@@ -509,6 +509,9 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
             // (octal 17 = Al[15]).
             r.Hl = RegU(iRegs, "hl", 0);
             r.Ll = RegU(iRegs, "ll", 0);
+
+            // Where the microprogram loads the limits it also chooses what is watched: with HL under LL all that is outside them (012556B, 012557B).
+            r.WatchesOutsideLimits = r.Hl < r.Ll;
             r.Am[12] = RegU(iRegs, "cad", 0);
             r.Al[15] = RegU(iRegs, "ps", 0);
             ulong iSt = iRegs.ValueKind == JsonValueKind.Object && iRegs.TryGetProperty("st", out JsonElement stE)
@@ -562,6 +565,10 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
                 }
             }
             r.Te = RegU(iRegs, "ote1", 0);
+
+            // Each side has its own memory for the marks; the instructions that read and clear them look at both. The marks of a case go to the data side.
+            LoadPageMarks(v.GetProperty("initial"), "pgu", r.Dmm.PguTable);
+            LoadPageMarks(v.GetProperty("initial"), "wip", r.Dmm.WipTable);
 
             int maxInstr = v.TryGetProperty("maxInstructions", out JsonElement mi) && mi.GetInt32() > 0
                 ? mi.GetInt32() : 1;
@@ -731,6 +738,8 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
                 }
             }
             DiffRam(diff, mem, final);
+            DiffPageMarks(diff, final, "pgu", r.Imm.PguTable, r.Dmm.PguTable);
+            DiffPageMarks(diff, final, "wip", r.Imm.WipTable, r.Dmm.WipTable);
 
             return diff.Length == 0 ? (Bucket.Match, "") : (Bucket.Diverge, diff.ToString());
         }
@@ -754,6 +763,42 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
             return word.SeqTrue == Sequencer.CodeJmpMap && word.Prf == PrefetchContinue;
         }
 
+        private static void LoadPageMarks(JsonElement initial, string name, ushort[] table)
+        {
+            if (!initial.TryGetProperty(name, out JsonElement marks))
+            {
+                return;
+            }
+
+            for (int i = 0; i < marks.GetArrayLength(); i++)
+            {
+                int page = marks[i][0].GetInt32();
+                if (marks[i][1].GetInt32() != 0)
+                {
+                    table[page >> 4] |= (ushort)(1 << (page & 15));
+                }
+            }
+        }
+
+        private static void DiffPageMarks(StringBuilder diff, JsonElement final, string name, ushort[] program, ushort[] data)
+        {
+            if (!final.TryGetProperty(name, out JsonElement marks))
+            {
+                return;
+            }
+
+            for (int i = 0; i < marks.GetArrayLength(); i++)
+            {
+                int page = marks[i][0].GetInt32();
+                int expected = marks[i][1].GetInt32();
+                int mark = (program[page >> 4] | data[page >> 4]) >> (page & 15) & 1;
+                if (mark != expected)
+                {
+                    Append(diff, $"{name}[{page}]={expected}!={mark}");
+                }
+            }
+        }
+
         private static (Bucket Bucket, string Detail) RunRecord(string json)
         {
             CpuND500UC cpu = new CpuND500UC(TestImage.LoadStore());
@@ -774,6 +819,76 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
                 {"bytes":[3],"initial":{"regs":{"pc":4096}},"final":{"regs":{"pc":4097,"st":0}},"expectedTrapBits":17179869184}
                 """);
             Assert.That((bucket, detail), Is.EqualTo((Bucket.Diverge, "TRAP=IOS!=none")));
+        }
+
+        /// <summary>
+        /// A record can start with pages that are marked as used or written. BI1 RPGU I2 and BI1 RWIP I2 of page 20 read the mark, and the marks are
+        /// compared at the end.
+        /// </summary>
+        /// <param name="code">
+        /// The second byte of the instruction.
+        /// </param>
+        /// <param name="marks">
+        /// The name of the marks in the record.
+        /// </param>
+        /// <param name="after">
+        /// The mark of page 21 that the record has at the end. It was off and stays off.
+        /// </param>
+        /// <param name="difference">
+        /// What the comparison says.
+        /// </param>
+        [TestCase(0x88, "pgu", 0, "")]
+        [TestCase(0x94, "wip", 0, "")]
+        [TestCase(0x88, "pgu", 1, "pgu[21]=1!=0")]
+        [TestCase(0x94, "wip", 1, "wip[21]=1!=0")]
+        public void Compare_PageMarks(int code, string marks, int after, string difference)
+        {
+            (_, string detail) = RunRecord(
+                "{\"bytes\":[254," + code + ",209],\"initial\":{\"regs\":{\"pc\":4096,\"i2\":20,\"st\":2},\"" + marks + "\":[[20,1],[21,0]]},"
+                + "\"final\":{\"regs\":{\"i1\":1,\"st\":2},\"" + marks + "\":[[20,1],[21," + after + "]]}}");
+            Assert.That(detail, Is.EqualTo(difference));
+        }
+
+        /// <summary>
+        /// LL =: B.8 with HL under LL: everything outside the limits is watched, so the write gives the address trap bit. With HL = LL nothing is.
+        /// </summary>
+        /// <param name="high">
+        /// HL. LL is 1234 hexadecimal.
+        /// </param>
+        /// <param name="status">
+        /// The status in the record: bit 23 or nothing.
+        /// </param>
+        [TestCase(0, 8388608)]
+        [TestCase(4660, 0)]
+        public void Compare_LimitsTheOtherWayAround(int high, int status)
+        {
+            (_, string detail) = RunRecord(
+                "{\"bytes\":[253,194,66],\"initial\":{\"regs\":{\"pc\":4096,\"b\":65536,\"ll\":4660,\"hl\":" + high + "}},\"final\":{\"regs\":{\"st\":" + status + "}}}");
+            Assert.That(detail, Is.Empty);
+        }
+
+        /// <summary>
+        /// The trap enable registers of the child and the mother are words in the table of the process: CTE1 =: R2 and MTE1 =: R2.
+        /// </summary>
+        /// <param name="first">
+        /// The first byte of the instruction.
+        /// </param>
+        /// <param name="second">
+        /// The second byte.
+        /// </param>
+        /// <param name="register">
+        /// The name of the register.
+        /// </param>
+        [TestCase(0xFE, 0x50, "cte1")]
+        [TestCase(0xFE, 0x51, "cte2")]
+        [TestCase(0xFD, 0x70, "mte1")]
+        [TestCase(0xFD, 0x71, "mte2")]
+        public void Compare_TrapEnableOfOtherDomains(int first, int second, string register)
+        {
+            (_, string detail) = RunRecord(
+                "{\"bytes\":[" + first + "," + second + ",209],\"initial\":{\"regs\":{\"pc\":4096,\"st\":2,\"" + register + "\":4660}},"
+                + "\"final\":{\"regs\":{\"i2\":4660,\"" + register + "\":4660}}}");
+            Assert.That(detail, Is.Empty);
         }
 
         /// <summary>BP without the breakpoint trap enabled is an illegal instruction (ND-05.009.4 6.5.2).</summary>
