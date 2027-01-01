@@ -178,6 +178,8 @@ namespace RetroCore.Machines.BBCMicro
         private readonly BbcMasterMemory? _masterMem;
         // Master 128 only: the HD146818 CMOS/RTC, bit-banged via the system VIA.
         private readonly BbcMasterCmosRtc? _rtc;
+        // Master 128 only: the start-up settings the user can choose, in the battery memory of _rtc.
+        private readonly BbcMasterStartSettings? _startSettings;
         // Master RTC bit-bang state: the previous IC32 data-strobe level, for edge detect.
         private bool _rtcDataStrobePrev;
         private readonly MC6845CRTC _crtc;
@@ -368,7 +370,8 @@ namespace RetroCore.Machines.BBCMicro
             // battery-backed, so the post-load Reset below does not wipe it).
             if (_rtc != null)
             {
-                RegisterNonVolatileMemory(_rtc);
+                _startSettings = new BbcMasterStartSettings(_rtc);
+                RegisterNonVolatileMemory(_startSettings);
                 LoadNonVolatileMemory();
             }
 
@@ -446,11 +449,15 @@ namespace RetroCore.Machines.BBCMicro
         /// Applies the generic machine options — the host calls this after construction with the
         /// saved <c>--econet-*</c> tokens. Econet networking is machine-owned: any host (Sdl3 / Avalonia
         /// / CLI) brings it up just by passing these options; nothing host-specific is required.
+        /// On a Master 128 the start-up settings are taken first (<see cref="BbcMasterStartSettings"/>).
         /// </summary>
         /// <param name="args">The validated <c>--name=value</c> tokens.</param>
+        /// <exception cref="ArgumentException">A start-up setting of the Master 128 has a value it does not know.</exception>
         public void ConfigureFromArgs(string[] args)
         {
             if (args == null) return;
+
+            _startSettings?.Configure(args);
 
             string host = string.Empty;
             int port = 32768;
@@ -1236,7 +1243,9 @@ namespace RetroCore.Machines.BBCMicro
                 };
 
                 // B+ paging control through SHEILA: ROMSEL bit 7 = private-RAM select
-                // (MemSel), the $FE34 ACCCON bit 7 = shadow-display enable.
+                // (MemSel), the $FE34 bit 7 = shadow-display enable. Address bit 2 chooses
+                // between the two in all of $FE30-$FE3F (Service Manual, IC36 and IC39).
+                _sheila.PagingChosenByA2 = true;
                 _sheila.OnRomSelWrite += value => _bplusMem.MemSel = (value & 0x80) != 0;
                 _sheila.OnAccconWrite += value => _bplusMem.ShadowDisplay = (value & 0x80) != 0;
             }
@@ -1668,9 +1677,10 @@ namespace RetroCore.Machines.BBCMicro
             bool master = variant == BBCMicroMachineVariant.Master128;
 
             // ROM bank layout. The Master places BASIC IV at bank 12 and DFS at bank 9
-            // so they match its CMOS *CONFIGURE defaults (language ROM = 12, filing
-            // system ROM = 9 — beebwiki CMOS allocation / Roms.cfg), or it would boot to
-            // "Language?". The B+ 128K keeps ADFS off its RAM banks (0, 1, 12, 13).
+            // and ADFS at bank 13, as in the machine Acorn sold: its settings name ROM 12 as the
+            // language and ROM 13 as the filing system (Application Note 203); the start-up settings
+            // here choose between ROM 9 and ROM 13 (BbcMasterStartSettings). Without the language it
+            // would boot to "Language?". The B+ 128K keeps ADFS off its RAM banks (0, 1, 12, 13).
             int basicSlot = master ? 12 : 15;
             int dfsSlot = master ? 9 : 14;
             int adfsSlot = master ? 13 : (bPlus128 ? 11 : 13);

@@ -119,6 +119,32 @@ Master 128 (all from the `M128` folder):
 
 Each ROM is 16,384 bytes. `dfs09_8k.rom` (DFS 0.9, 8 KB) in the folder is used by no slot.
 
+## Start-up settings of the Master 128
+
+The Master 128 has these settings, in the settings window, with `machine.option NAME VALUE` and as `--NAME=VALUE` at the
+start. They count from the next start of the machine.
+
+| Setting | Values | Default | As Acorn delivered it | `*CONFIGURE` |
+|---|---|---|---|---|
+| `disk-system` | `dfs`, `adfs` | `dfs` | `adfs` | `FILE 9`, `FILE 13` |
+| `start-from-disk` | `on`, `off` | `off` | `off` | `BOOT`, `NOBOOT` |
+| `capitals` | `shift-small`, `on`, `off` | `shift-small` | `on` | `SHCAPS`, `CAPS`, `NOCAPS` |
+| `bell` | `loud`, `quiet` | `loud` | `quiet` | `LOUD`, `QUIET` |
+| `screen-mode` | `0` to `7`, `128` to `135` | `7` | `7` | `MODE` |
+| `interlace` | `on`, `off` | `on` | `off` | `TV 0,0`, `TV 0,1` |
+| `second-processor` | `on`, `off` | `on` | `off` | `TUBE`, `NOTUBE` |
+| `printer` | `none`, `parallel`, `serial`, `user`, `network` | `parallel` | `none` | `PRINT 0` to `PRINT 4` |
+| `serial-speed` | `75`, `150`, `300`, `1200`, `2400`, `4800`, `9600`, `19200` | `1200` | `1200` | `BAUD 1` to `BAUD 8` |
+| `serial-format` | `7e2`, `7o2`, `7e1`, `7o1`, `8n2`, `8n1`, `8e1`, `8o1` | `8n1` | `8n2` | `DATA 0` to `DATA 7` |
+
+The defaults are RetroCore's. Acorn's are in its Application Note 203, "Master Series Configuration Guidelines".
+
+The settings are kept in the battery memory of the machine, which `*CONFIGURE` changes too. A change made with
+`*CONFIGURE` stays. A setting is written into the memory only when another value is chosen for it, and then only that one.
+The settings window shows what was last chosen there, `*STATUS` in the machine shows what is in the memory.
+
+A second processor and a device on the serial port are not there in RetroCore.
+
 ## License
 
 MIT — see the repository root.

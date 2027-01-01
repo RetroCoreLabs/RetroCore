@@ -17,28 +17,27 @@ namespace RetroCore.Machines.BBCMicro
     /// the address — it also depends on WHERE the current instruction is executing.
     /// </summary>
     /// <remarks>
-    /// The B+ has 64 KB of RAM: the usual 32 KB main RAM at <c>$0000-$7FFF</c>, plus
-    /// 20 KB of "shadow" / private RAM that is paged in by two control bits:
-    ///  - <see cref="ShadowDisplay"/> (ACCCON-style bit, written to <c>$FE34-$FE37</c>) routes the screen region.
-    ///  - <see cref="MemSel"/> (ROMSEL bit 7, written to <c>$FE30-$FE33</c>) pages 12 KB of private RAM into <c>$8000-$AFFF</c>.
+    /// The B+ has 64 KB of RAM: the usual 32 KB main RAM at <c>$0000-$7FFF</c>, 20 KB of shadow RAM
+    /// and 12 KB of paged ("private") RAM. Two control bits switch the last two in:
+    ///  - <see cref="ShadowDisplay"/> (bit 7 of <c>$FE34</c>) routes the screen region.
+    ///  - <see cref="MemSel"/> (ROMSEL bit 7, <c>$FE30</c>) pages 12 KB of private RAM into <c>$8000-$AFFF</c>.
     ///
-    /// <para><b>Shadow screen — why the program counter matters.</b> When shadow
-    /// display is on, the OS's VDU drivers (which live in the MOS at
-    /// <c>$C000-$DFFF</c>) write the screen into the SEPARATE shadow RAM, while a
-    /// user program executing elsewhere still sees its own main RAM at the same
-    /// <c>$3000-$7FFF</c> addresses. The hardware distinguishes the two by decoding
-    /// the address of the instruction doing the access: a screen access counts as
-    /// "shadow" only while the executing code sits in the MOS (<c>$C000-$DFFF</c>),
-    /// or — when private RAM is also paged — in the filing-system ROM window
-    /// (<c>$A000-$B000</c>). <see cref="CurrentInstructionAddress"/> carries that PC;
-    /// the owning machine refreshes it before each instruction.</para>
-    ///
-    /// Decode (clean-room, from BeebEm <c>BeebMem.cpp</c> <c>BeebReadMem</c> /
-    /// <c>BeebWriteMem</c>, the <c>MachineType == Model::BPlus</c> branches):
-    ///  - <c>$0000-$2FFF</c> — always main RAM.
-    ///  - <c>$3000-$7FFF</c> — shadow RAM when shadow display is on AND the current instruction is in <c>$C000-$DFFF</c> (or <c>$A000-$B000</c> with private RAM selected); otherwise main RAM.
-    ///  - <c>$8000-$AFFF</c> — private RAM when <see cref="MemSel"/> is set; otherwise the active sideways ROM bank.
-    ///  - <c>$B000-$BFFF</c> — always the active sideways ROM bank.
+        /// The memory map, from the Acorn "BBC Microcomputer Service Manual", October 1985, section 5.4:
+        ///  - <c>$0000-$2FFF</c>: main RAM, always (5.4.3).
+        ///  - <c>$3000-$7FFF</c>: main RAM, or the 20 KB of shadow RAM (5.4.3).
+        ///  - <c>$8000-$AFFF</c>: the chosen sideways ROM, or the 12 KB of paged RAM while <see cref="MemSel"/> is set (5.4.2).
+        ///  - <c>$B000-$BFFF</c>: the chosen sideways ROM, always (5.4.2).
+        ///
+        /// Who gets the shadow RAM (5.4.3). While <see cref="ShadowDisplay"/> is clear, nobody: the program
+        /// and the picture both use main RAM. While it is set, the picture comes from the shadow RAM, and
+        /// for the program the address of the opcode decides, for every read and write of that instruction:
+        ///  - opcode at <c>$C000-$DFFF</c>, the screen part of the operating system: shadow RAM.
+        ///  - opcode at <c>$A000-$AFFF</c> while the paged RAM is switched in: shadow RAM.
+        ///  - opcode anywhere else, also at <c>$A000-$AFFF</c> of a sideways ROM or sideways RAM: main RAM.
+        ///
+        /// The four sideways RAM pages of the 128 KB machine (Acorn Application Note 030, 10 July 1992) are
+        /// chosen like a ROM and belong to the <see cref="SidewaysRomBank"/>. The paged RAM covers the lower
+        /// 12 KB of such a page as it covers a ROM; that follows from section 5.4.2, the note does not speak of it.
     /// </remarks>
     public sealed class BbcBPlusMemory : ChipBase, IMemoryDevice
     {
@@ -58,12 +57,12 @@ namespace RetroCore.Machines.BBCMicro
         private readonly byte[] _mainRam = new byte[MainRamSize];
 
         // Shadow screen RAM. Allocated full 32 KB and indexed by the same address as
-        // main RAM, so only $3000-$7FFF (20 KB) is ever touched — matching BeebEm's
-        // ShadowRAM[Address] indexing and keeping the index arithmetic branch-free.
+        // main RAM, so the index needs no arithmetic. The program reaches only $3000-$7FFF
+        // of it, the 20 KB the machine has (Service Manual, section 5.4.3).
         private readonly byte[] _shadowRam = new byte[MainRamSize];
 
-        // 12 KB private RAM paged into $8000-$AFFF when MemSel is set (filing-system
-        // workspace on the B+). Indexed by (address - 0x8000).
+        // 12 KB private RAM paged into $8000-$AFFF when MemSel is set (Service Manual,
+        // section 5.4.2). Indexed by (address - 0x8000).
         private readonly byte[] _privateRam = new byte[PrivateRamSize];
 
         // The active sideways ROM/RAM banks ($8000-$BFFF). Owned by the machine and
@@ -83,14 +82,14 @@ namespace RetroCore.Machines.BBCMicro
         }
 
         /// <summary>
-        /// Shadow-screen display enable (ACCCON-style bit 7 at <c>$FE34-$FE37</c>).
-        /// When set, the screen region is fetched from the shadow bank and VDU-driver
-        /// writes land there instead of main RAM.
+        /// Shadow mode (bit 7 of <c>$FE34</c>). When set, the picture comes from the shadow RAM, and
+        /// the screen code of the operating system and code in the paged RAM at <c>$A000-$AFFF</c>
+        /// read and write it instead of main RAM (Service Manual, section 5.4.3).
         /// </summary>
         public bool ShadowDisplay { get; set; }
 
         /// <summary>
-        /// Private-RAM select (ROMSEL bit 7 at <c>$FE30-$FE33</c>). When set, 12 KB of
+        /// Private-RAM select (ROMSEL bit 7, <c>$FE30</c>). When set, 12 KB of
         /// private RAM is paged into <c>$8000-$AFFF</c> in place of the sideways ROM.
         /// </summary>
         public bool MemSel { get; set; }
@@ -98,8 +97,9 @@ namespace RetroCore.Machines.BBCMicro
         /// <summary>
         /// Address of the instruction currently executing — the B+ paging decode's
         /// "PrePC". The owning machine refreshes this before each instruction so the
-        /// shadow-screen window can tell a VDU-driver access (MOS code) from a user
-        /// access. Defaults to 0 (a user-code region) until the machine drives it.
+        /// shadow-screen window can tell which code makes the access: what counts is the address
+        /// of the opcode (Service Manual, section 5.4.3). Defaults to 0, a region that gets main
+        /// RAM, until the machine drives it.
         /// </summary>
         public ushort CurrentInstructionAddress { get; set; }
 
@@ -135,53 +135,43 @@ namespace RetroCore.Machines.BBCMicro
         /// <inheritdoc/>
         public byte ReadByte(uint address)
         {
-            // $0000-$2FFF: always main RAM (the bottom 12 KB is never shadowed).
-            if (address < 0x3000) return _mainRam[address];
+            // $0000-$2FFF is never moved (Service Manual, section 5.4.3).
+            if (address < ShadowStart) return _mainRam[address];
 
-            // $3000-$7FFF: shadow or main, depending on shadow display + where the
-            // current instruction is executing (see the class remarks).
-            if (address < 0x8000)
-            {
-                if (ShadowDisplay && IsScreenAccessShadowed())
-                    return _shadowRam[address];
-                return _mainRam[address];
-            }
+            // $3000-$7FFF: main RAM or shadow RAM (5.4.3).
+            if (address < PagedStart)
+                return UsesShadowRam() ? _shadowRam[address] : _mainRam[address];
 
-            // $8000-$AFFF: private RAM when MemSel, else the active sideways ROM.
-            if (address < 0xB000 && MemSel)
-                return _privateRam[address - 0x8000];
+            // $8000-$AFFF: the paged RAM when it is switched in (5.4.2).
+            if (address < PagedRamEnd && MemSel) return _privateRam[address - PagedStart];
 
-            // $8000-$BFFF: the active sideways ROM/RAM bank.
+            // $B000-$BFFF always, and $8000-$AFFF without the paged RAM: the chosen sideways page (5.4.2).
             return _sideways.ReadByte(address);
         }
 
         /// <inheritdoc/>
         public void WriteByte(uint address, byte value)
         {
-            if (address < 0x3000)
+            // The same choice as for a read: the paged RAM is read and written (Service Manual, section 5.4.2), and
+            // all reads and writes of an instruction follow its opcode address (5.4.3).
+            if (address < ShadowStart)
             {
                 _mainRam[address] = value;
-                return;
             }
-
-            if (address < 0x8000)
+            else if (address < PagedStart)
             {
-                if (ShadowDisplay && IsScreenAccessShadowed())
-                    _shadowRam[address] = value;
-                else
-                    _mainRam[address] = value;
-                return;
+                if (UsesShadowRam()) _shadowRam[address] = value;
+                else _mainRam[address] = value;
             }
-
-            if (address < 0xB000 && MemSel)
+            else if (address < PagedRamEnd && MemSel)
             {
-                _privateRam[address - 0x8000] = value;
-                return;
+                _privateRam[address - PagedStart] = value;
             }
-
-            // $8000-$BFFF sideways window: writes go to the bank (a no-op for ROM
-            // banks; the writable sideways-RAM path lands with the B+ 128K work).
-            _sideways.WriteByte(address, value);
+            else
+            {
+                // A write to a ROM does nothing; a sideways RAM page of the 128 KB machine keeps it.
+                _sideways.WriteByte(address, value);
+            }
         }
 
         // ── Display / debug access ───────────────────────────────────────────────
@@ -202,19 +192,33 @@ namespace RetroCore.Machines.BBCMicro
 
         // ── Helpers ──────────────────────────────────────────────────────────────
 
+        // First address that can be shadow RAM (Service Manual, section 5.4.3).
+        private const uint ShadowStart = 0x3000;
+
+        // First address of the sideways window and of the paged RAM (5.4.2).
+        private const uint PagedStart = 0x8000;
+
+        // First address after the paged RAM: $B000 (5.4.2).
+        private const uint PagedRamEnd = PagedStart + PrivateRamSize;
+
         /// <summary>
-        /// True when a <c>$3000-$7FFF</c> access by the CURRENT instruction should be
-        /// routed to the shadow bank: the executing code is in the MOS
-        /// (<c>$C000-$DFFF</c>), or — when private RAM is also paged — in the
-        /// filing-system ROM window (<c>$A000-$B000</c>). Mirrors the two
-        /// <c>PrePC</c> tests in BeebEm <c>BeebReadMem</c> / <c>BeebWriteMem</c>.
+        /// Tells whether the running instruction reaches the shadow RAM at <c>$3000-$7FFF</c>
+        /// (Acorn BBC Microcomputer Service Manual, October 1985, section 5.4.3).
         /// </summary>
-        private bool IsScreenAccessShadowed()
+        /// <returns><c>true</c> for the shadow RAM, <c>false</c> for main RAM.</returns>
+        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+        private bool UsesShadowRam()
         {
-            ushort pc = CurrentInstructionAddress;
-            if (pc >= 0xC000 && pc < 0xE000) return true;
-            if (MemSel && pc >= 0xA000 && pc < 0xB000) return true;
-            return false;
+            // Shadow mode off: the shadow RAM is out of reach for every program.
+            if (!ShadowDisplay) return false;
+
+            uint opcodeAddress = CurrentInstructionAddress;
+
+            // $C000-$DFFF, the screen part of the operating system: the top three address bits are 110.
+            if ((opcodeAddress & 0xE000) == 0xC000) return true;
+
+            // $A000-$AFFF counts only when the code runs from the paged RAM, not from a ROM.
+            return MemSel && (opcodeAddress & 0xF000) == 0xA000;
         }
     }
 }

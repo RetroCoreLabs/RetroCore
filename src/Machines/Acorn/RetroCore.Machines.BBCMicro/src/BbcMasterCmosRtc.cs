@@ -32,10 +32,11 @@ namespace RetroCore.Machines.BBCMicro
     /// <see cref="SetChipEnable"/>, <see cref="WriteAddress"/>, <see cref="WriteData"/>
     /// and <see cref="ReadData"/> from those VIA lines.
     ///
-    /// The default CMOS contents are the Acorn factory settings (beebwiki CMOS
-    /// allocation / Acorn AN203): byte 19 = <c>$C9</c> (language ROM 12 = BASIC IV,
-    /// filing-system ROM 9 = DFS), byte 24 = <c>$07</c> (default MODE 7). Spec read
-    /// (not ported) from the HD146818 datasheet + BeebEm <c>Rtc.cpp</c> for alignment.
+        /// The settings start with the values a Master has "when the computer is supplied by Acorn" (Acorn
+        /// Application Note 203, "Master Series Configuration Guidelines"). *CONFIGURE changes them, and they
+        /// count from the next CTRL-BREAK or start of the machine. The language is BASIC in ROM 12 and the filing
+        /// system ADFS in ROM 13. The machine puts the start-up settings the user can choose over them
+        /// (<see cref="BbcMasterStartSettings"/>).
     /// </remarks>
     [Chip(32_768,
         Name = "Clock and CMOS RAM",
@@ -52,27 +53,29 @@ namespace RetroCore.Machines.BBCMicro
         private const int RegB = 0x0B;
         private const int RegBBinary = 0x04;
 
-        // The Acorn factory CMOS defaults, indexed from byte 14 ($0E) upward — the user
-        // RAM region. Anything past this list defaults to 0. (beebwiki CMOS allocation.)
+        // The settings as Acorn delivers the machine: values from Application Note 203, places in the bytes from
+        // the Advanced Reference Manual for the BBC Master, pages 33 to 36, and from what *CONFIGURE of the
+        // operating system stores. The first one is register $0E.
         private static readonly byte[] DefaultUserRam =
         {
-            0x01, // 14 $0E  Econet station number = 1
-            0xFE, // 15 $0F  File server number = 254
-            0x00, // 16 $10  File server network = 0
-            0xEA, // 17 $11  Printer server number = 235
-            0x00, // 18 $12  Printer server network = 0
-            0xC9, // 19 $13  Default language ROM = 12 (BASIC IV), filing system ROM = 9 (DFS)
-            0xFF, // 20 $14  ROMs 0-7 inserted
-            0xFE, // 21 $15  ROMs 8-F inserted (8 unplugged)
-            0x32, // 22 $16  EDIT mode
-            0x00, // 23 $17
-            0x07, // 24 $18  Default screen MODE 7, TV 0,0
-            0xC0, // 25 $19  Floppy speed, Floppy/NoDir/Caps
-            0x1E, // 26 $1A  Keyboard auto-repeat delay = 30cs
-            0x08, // 27 $1B  Keyboard auto-repeat rate = 8cs
-            0x00, // 28 $1C  Printer ignore character
-            0x31, // 29 $1D  Parallel printer, RS232 1200 baud, Tube enabled
-            0xA2  // 30 $1E  Serial 8N1, no boot on reset, scroll enabled, external Tube, loud
+            0x01,           //  0: Econet station. Acorn gives none, the network manager sets it (Application
+                            //     Note 037); 1 is the lowest number allowed
+            0xFE, 0x00,     //  1: file server, station 254 on network 0
+            0xEB, 0x00,     //  3: printer server, station 235 on network 0
+            0xCD,           //  5: language ROM 12 (BASIC) in bits 4-7, filing system ROM 13 (ADFS) in bits 0-3
+            0xFF, 0xFE,     //  6: ROMs 0-7 and 8-15, a 1 for each one in use. The Note lists nothing in socket 8;
+                            //     the network ROM that stands there comes into use with *INSERT 8
+            0x00,           //  8: start-up settings of EDIT
+            0x00,           //  9: for telecommunications software
+            0x17,           // 10: MODE 7; TV 0,1: picture not shifted, interlace off
+            0xE0,           // 11: FDRIVE 0, CAPS, NODIR, FLOPPY
+            30,             // 12: DELAY, 0.30 s before a key repeats
+            8,              // 13: REPEAT, 0.08 s between repeats
+            0x00,           // 14: IGNORE 0, the character not sent to the printer
+            0x0C,           // 15: NOTUBE, BAUD 4 (1200), PRINT 0 (no printer)
+            0x80,           // 16: QUIET, INTUBE, SCROLL, NOBOOT, DATA 4 (8 bits, no parity, 2 stop bits)
+            0x00,           // 17: NOSPACE and the other network settings
+            // 18 to 49 are 0, as after a reset of this memory (R held down while the power comes on).
         };
 
         // First user-RAM byte ($0E). The defaults above start here.
@@ -150,6 +153,21 @@ namespace RetroCore.Machines.BBCMicro
             // A write to the battery-backed user-RAM region marks the CMOS dirty so the
             // framework persists it (the *CONFIGURE settings); clock writes are volatile.
             if (_address >= UserRamStart) _dirty = true;
+        }
+
+        /// <summary>
+        /// Changes bits of one byte of the battery memory from outside the machine, with the latched address left
+        /// alone.
+        /// </summary>
+        /// <param name="number">The byte, 0 to 49; byte 0 is register $0E.</param>
+        /// <param name="mask">The bits to change.</param>
+        /// <param name="bits">Their new values.</param>
+        internal void SetSettingBits(int number, byte mask, byte bits)
+        {
+            byte value = (byte)((_registers[UserRamStart + number] & ~mask) | (bits & mask));
+            if (value == _registers[UserRamStart + number]) return;
+            _registers[UserRamStart + number] = value;
+            _dirty = true;
         }
 
         // ── IBatteryBackedMemory (transparent *CONFIGURE persistence) ────────────

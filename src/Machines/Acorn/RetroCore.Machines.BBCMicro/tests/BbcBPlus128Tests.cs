@@ -48,6 +48,32 @@ namespace RetroCore.Machines.BBCMicro.Tests
             Assert.That(m.Bus.ReadMemory(0x8000), Is.EqualTo(0x5A));
         }
 
+        // Acorn BBC Microcomputer Service Manual, October 1985, IC36 and IC39: address bit 2 chooses the register
+        // in $FE30-$FE3F. Sections 5.4.1 to 5.4.3: the ROM number is bits 3-0 and the paged RAM bit 7 of $FE30,
+        // shadow mode is bit 7 of $FE34.
+        [Test]
+        public void PagingRegisters_AreChosenByAddressBit2()
+        {
+            BbcModelBPlus128Machine m = new BbcModelBPlus128Machine();
+            m.Reset();
+            for (uint address = 0xFE30; address <= 0xFE3F; address++)
+            {
+                bool romNumber = (address & 4) == 0;
+                m.Bus.WriteMemory(0xFE30, 0x00);
+                m.Bus.WriteMemory(0xFE34, 0x00);
+
+                m.Bus.WriteMemory(address, 0x8C);
+                Assert.That(m.SidewaysRom.ActiveBank, Is.EqualTo(romNumber ? 12 : 0), $"Service Manual, IC36: ROM number, ${address:X4}");
+                Assert.That(m.BPlusMemory!.MemSel, Is.EqualTo(romNumber), $"Service Manual 5.4.2: paged RAM bit, ${address:X4}");
+                Assert.That(m.BPlusMemory!.ShadowDisplay, Is.EqualTo(!romNumber), $"Service Manual 5.4.3, IC39: shadow bit, ${address:X4}");
+
+                m.Bus.WriteMemory(address, 0x70);
+                Assert.That(m.SidewaysRom.ActiveBank, Is.EqualTo(0), $"Service Manual 5.4.1: only bits 3-0 are the ROM number, ${address:X4}");
+                Assert.That(m.BPlusMemory!.MemSel, Is.False, $"Service Manual 5.4.2: bits 6-4 are not the paged RAM bit, ${address:X4}");
+                Assert.That(m.BPlusMemory!.ShadowDisplay, Is.False, $"Service Manual 5.4.3: bits 6-0 are not the shadow bit, ${address:X4}");
+            }
+        }
+
         [Test]
         public void NonRamBank_IgnoresWrites_ThroughTheBus()
         {
