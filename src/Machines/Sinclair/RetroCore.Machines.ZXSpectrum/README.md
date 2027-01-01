@@ -114,8 +114,10 @@ but retain that copyright".
 
 `SnapshotFiles.Read` gives a `SpectrumSnapshot`; `ZXSpectrumMachine.RestoreState` puts it into the machine through the bus
 and the ports ($7FFD, $FFFD, $BFFD, $FE), and `CaptureState` reads it back the same way. A file for hardware the machine
-does not have (a 128K file on a 48K, a +2A or +3, a clone, Interface 1, a disk interface, a paged-in add-on ROM) is refused
-with a message that names it, before anything in the machine is changed. `.sp`, `.zx` and the other old kinds are not
+does not have (a 128K file on a 48K, a +2A or +3, a clone, a disk interface, a paged-in add-on ROM) is refused
+with a message that names it, before anything in the machine is changed. Two cases load with a warning instead: the
+values of an AY sound chip in a 48K file on a machine without the chip, and a file made with the ZX Interface 1 plugged in.
+They are left out, one line of the log says so, and `TryLoadProgramFile` gives the same sentence back. `.sp`, `.zx` and the other old kinds are not
 read: no published description of them was found.
 
 Not restored: the place in the picture frame (the T-state counter in `.z80` version 2 and 3 and in `.szx`). The ULA has no
@@ -145,6 +147,10 @@ lengths is not recorded.
 
 In the program: drop the file on the window, `machine.load <file>` or `machine.mount tape <file>`;
 `zxspectrum.tape play|stop|rewind|status` works the deck.
+
+The deck is an `ITapeDeck` (`ZXSpectrumMachine.GetTapeDeck`), so the storage window shows its tape row: rewind, a bar,
+wind to the end and a counter. The counter is in bytes of the tape file; the bar moves the tape to the start of the
+block at that place. `TapeDeck` says in its remarks what the numbers mean for each kind of file.
 
 ## Controller ports
 

@@ -21,8 +21,10 @@ A saved game is for one model:
 
 - A file saved on a 128 loads only on the ZX Spectrum 128. The 48K machines refuse it and say so.
 - A file saved on a 48K loads on all three machines. The 128 is a 48K machine afterwards, until "Power Off" and "Power On".
-- A file that needs something this machine does not have (a disk drive, Interface 1, a Spectrum +2A or +3, a clone) is
+- A file that needs something this machine does not have (a disk drive, a Spectrum +2A or +3, a clone) is
   refused, and the message names what is missing. Nothing of the file is loaded then.
+- A 48K file with values of an AY sound chip on a machine without the chip, and a file made with the ZX Interface 1
+  plugged in, are loaded without them. The log says "Loaded without ..." and names what was left out.
 
 ## Load a tape
 
@@ -71,10 +73,31 @@ R and Enter (`RUN`).
 ### The tape was in too early
 
 A tape that was put in before `LOAD ""` has played past its start. Wind it back: it then plays from the start again.
+Press "Disks" and then the rewind key in the row under the tape, or in the console:
 
 ```
 zxspectrum.tape rewind
 ```
+
+### The tape row
+
+The window "Disks" has a row under the tape with the tape counter:
+
+| In the row | What it does |
+|---|---|
+| the rewind key (left) | winds the tape back to its start; it plays from there |
+| the bar | shows where the tape is. Drag it to move the tape: the tape goes to the start of the block at that place and plays from there |
+| the wind-to-end key (right) | winds the tape to its end, where it stops |
+| the counter | the place and the length in bytes of the tape file, and as time |
+| the box "byte offset" and "Set" | moves the tape to a place typed as a number |
+
+- The row has no keys for play and stop: use `zxspectrum.tape play` and `zxspectrum.tape stop`. A tape that was stopped
+  with `zxspectrum.tape stop` stays stopped when it is moved.
+- The time of the whole tape is right. The time in between is only near: a block starts with some seconds of tone that
+  count no bytes, so the time shown at the start of a block is too short, by about six seconds for each header before it.
+- In a `.csw` file, which is one long recording, the bar moves to the very place.
+
+The keys and the bar were not tried by hand in the window; the deck behind them is tested.
 
 | Command | What it does |
 |---|---|
