@@ -781,7 +781,10 @@ namespace RetroCore.Machines.MacClassic
             // edges) only comes out right at this rate. Until 2026-11-01 the VIA was ticked
             // at the CPU clock, ten times too fast.
             const double MacViaClockHz = MacCpuClockHz / 10.0;
-            const double AdbPicInstrHz = 3_686_400.0 / 4.0; // 342S0440-B: 3.6864 MHz crystal, one instruction per four clocks
+            // 342S0440-B: 3.672 MHz from the BBU chip, eight clocks for an instruction cycle (Guide to the
+            // Macintosh Family Hardware, second edition, 1990, page 112 and Figure 8-2, page 293; the
+            // number and the data sheet page are with the chip).
+            const double AdbPicInstrHz = AppleADBModemPic.InstructionCycleHz;
             // The SCC's clock. Apple Technical Note DV 16 gives the internal serial clock as
             // 3.672 MHz, and the 128K/512K schematic (sheet 2) feeds the SCC's RTxCA/RTxCB pins from
             // the timing PAL's RTxC output and its PCLK pin from the SCC.CLK line. ASSUMPTION: PCLK
@@ -825,7 +828,7 @@ namespace RetroCore.Machines.MacClassic
             if (_scsiController != null) RegisterDeviceByFrequency(_scsiController, MacBoardStepHz, "SCSI (stepped on the 0.9792 MHz board line)");
             if (_adbModem != null)
             {
-                // The ADB transceiver runs at the PIC's own instruction rate; the shim advances the
+                // The ADB transceiver runs at the PIC's own rate of instruction cycles; the shim advances the
                 // live transceiver by the elapsed host ticks so a firmware swap is transparent.
                 RegisterDeviceByFrequency(new AppleADBModemScheduler(() => _adbModem!), AdbPicInstrHz,
                     "ADB transceiver (342S0440-B)");
@@ -1741,9 +1744,9 @@ namespace RetroCore.Machines.MacClassic
 
             // The PIC is Harvard: its program lives inside; the bus only satisfies the CPU base class.
             ISystemBus picBus = new SystemBus.SystemBus();
-            // The transceiver converts elapsed scheduler ticks into its own instructions, so it
+            // The transceiver converts elapsed scheduler ticks into its own instruction cycles, so it
             // needs to know what a tick is worth (see the scheduler set-up in the constructor).
-            const double AdbPicInstrHz = 3_686_400.0 / 4.0;
+            const double AdbPicInstrHz = AppleADBModemPic.InstructionCycleHz;
             AppleADBModemPic pic = new AppleADBModemPic(picBus, _adbBus, firmware,
                 picInstrPerHostTick: AdbPicInstrHz / _schedulerTickHz, name: "AppleADBModemPic");
             _adbCable.Connect(null);

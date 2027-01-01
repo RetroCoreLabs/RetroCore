@@ -14,8 +14,8 @@ namespace RetroCore.CPU.Intelx86.Instructions
 {
     /// <summary>
     /// MUL / IMUL / DIV / IDIV — the four Group-3 sub-ops at reg=4..7 of
-    /// <c>0xF6</c> (byte) and <c>0xF7</c> (word). Phase 3 left placeholder
-    /// log lines at these reg-field values; this file completes the wiring.
+    /// <c>0xF6</c> (byte) and <c>0xF7</c> (word). The Group-3 entry handlers in
+    /// InstructionsLogical.cs call in here for these reg-field values.
     /// </summary>
     /// <remarks>
     /// <para>
@@ -319,7 +319,7 @@ namespace RetroCore.CPU.Intelx86.Instructions
             cpu.EDX = (uint)remainder;
         }
 
-        // ── 80186+ three-operand IMUL (Wave 4.5b.2) ─────────────────────
+        // ── 80186+ three-operand IMUL ─────────────────────
         //
         // The 80186 added immediate-multiplier forms of IMUL:
         //   0x69 — IMUL r16, r/m16, imm16
@@ -329,14 +329,11 @@ namespace RetroCore.CPU.Intelx86.Instructions
         // signed 16-bit (i.e. truncated value would not sign-extend back to
         // the full product).
         //
-        // FLAG FINDING (Wave 4.6): although the Intel manual marks SF/ZF/AF/PF
-        // "undefined" for three-operand IMUL, the 80286 and 80386 silicon DO
-        // set SF/ZF/PF from the truncated 16-bit destination result; only AF is
-        // genuinely undefined. The earlier 8088 port left SF/ZF/PF untouched,
-        // which is why 0x69/0x6B mismatched real silicon. We now compute
-        // SF/ZF/PF from the result to match the chip; AF is left untouched
-        // (undefined). No 80186 measurement exists, so the 186 inherits the
-        // same SF/ZF/PF-from-result behaviour.
+        // FLAGS: the Intel manual marks SF/ZF/AF/PF "undefined" for
+        // three-operand IMUL. The two handlers below set SF/ZF/PF from the HIGH
+        // half of the product (bits 16..31 of the 32-bit product; the high dword
+        // of the 64-bit product under a 32-bit operand size) and leave AF
+        // untouched, at every CPU level.
 
         /// <summary>
         /// <c>0x69</c> — <c>IMUL r16, r/m16, imm16</c> (80186+ only).
@@ -568,7 +565,7 @@ namespace RetroCore.CPU.Intelx86.Instructions
         // NOT measured; the 32-bit loop is the same loop at the wider width,
         // and NetBSD's 486 check (CF=1 for 0x5555/2) agrees with the rule.
         // 8086/8088/80186 keep the flags (rule 0): the 8088 captures fit
-        // neither rule, open defect in Nuget/BUGS.md.
+        // neither rule, an open defect.
 
         /// <summary>
         /// Set the flags a successful DIV leaves, per the silicon level latched
@@ -707,8 +704,8 @@ namespace RetroCore.CPU.Intelx86.Instructions
         /// <remarks>
         /// The 80286 and 80386 test the sign of the finished quotient, and a first step that already
         /// overflows can end in exactly 80h. It happens when the signs differ and |dividend| lies in
-        /// the one stretch below. The rule comes from the study in SingleStepTests/80286
-        /// (286_DIVISION.md); it gives the measured result in all cases of files F6.7 and F7.7 for the
+        /// the one stretch below. The rule comes from the study in SingleStepTests/80286;
+        /// it gives the measured result in all cases of files F6.7 and F7.7 for the
         /// 80286 and the 80386. The 80486 is not measured, so there the manual holds: a quotient that
         /// does not fit is interrupt 0.
         /// </remarks>

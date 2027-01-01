@@ -95,8 +95,8 @@ namespace RetroCore.CPU.Intelx86.Decode
         /// Computed effective address for 32-bit addressing modes (80386+
         /// with <see cref="CpuState8086.AddressSize"/>=4). Undefined when
         /// <see cref="IsRegister"/> is true or when <see cref="Is32Bit"/>
-        /// is false. Wave 4.5b handlers consume this when running on
-        /// 80386+ paths; the 8086 / 80186 / 80286 paths never see it.
+        /// is false. Handlers read it under a 32-bit address size
+        /// (80386+); the 8086 / 80186 / 80286 paths never see it.
         /// </summary>
         public readonly uint EffectiveAddress32;
         /// <summary>Segment selector for the memory access, with override prefix applied. Undefined when <see cref="IsRegister"/> is true.</summary>

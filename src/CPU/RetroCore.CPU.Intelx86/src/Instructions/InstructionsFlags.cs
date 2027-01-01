@@ -28,9 +28,7 @@ namespace RetroCore.CPU.Intelx86.Instructions
     ///   <item><description><c>0x9C / 0x9D</c> — PUSHF / POPF: round-trip the packed 16-bit FLAGS word with the 8086 reserved-bit baseline (<see cref="FlagCompute.F_8086_BASELINE"/>) applied on PUSHF.</description></item>
     /// </list>
     /// <para>
-    /// <b>Legacy semantic reference:</b> the legacy lives at
-    /// <c>Emulated.HW/Intel/CPU/IX86/Instructions/{CLC,STC,CMC,CLI,STI,CLD,STD,LAHF,SAHF,PUSHF,POPF}.cs</c>.
-    /// LAHF's bit positions verbatim — bit 7 SF, bit 6 ZF, bit 5 always 0,
+    /// LAHF's bit positions — bit 7 SF, bit 6 ZF, bit 5 always 0,
     /// bit 4 AF, bit 3 always 0, bit 2 PF, bit 1 always 1, bit 0 CF.
     /// </para>
     /// </remarks>

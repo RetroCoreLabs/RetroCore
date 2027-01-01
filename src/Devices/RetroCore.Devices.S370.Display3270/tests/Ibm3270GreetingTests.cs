@@ -179,10 +179,10 @@ namespace RetroCore.Devices.S370.Display3270.Tests
             Assert.That(ScreenText.Row(client, 11), Does.StartWith(" on TESTHOST"));
             Assert.That(client.GetByte(11 * 80) & 0x20, Is.EqualTo(0), "@SF I: unprotected");
 
-            // @ALIGN CENTER: (80 - 6) / 2 = 37 is the attribute; RIGHT: 80 - 4 = 76; each on its own row.
+            // @ALIGN CENTER: (80 - 6) / 2 = 37 is the attribute; RIGHT: 80 - 4 - 1 = 75, so the text ends in the last column; each on its own row.
             Assert.That(ScreenText.Row(client, 11).Substring(37, 7), Is.EqualTo(" MIDDLE"), "same row: CENTER takes the row the position is on");
-            Assert.That(ScreenText.Row(client, 12).Substring(76), Is.EqualTo(" EDG"), "the text runs to the row's end and on");
-            Assert.That(ScreenText.Row(client, 13)[0], Is.EqualTo('E'));
+            Assert.That(ScreenText.Row(client, 12).Substring(75), Is.EqualTo(" EDGE"), "the whole text stands against the right edge");
+            Assert.That(ScreenText.Row(client, 13).Trim(), Is.Empty, "nothing runs on into the next row");
             Assert.That(screen.Unfilled, Is.Empty);
         }
 
@@ -252,8 +252,8 @@ namespace RetroCore.Devices.S370.Display3270.Tests
             Assert.That(ScreenText.Row(client, 6).Trim(), Is.Empty, "nothing runs on into the next row");
             Assert.That(ScreenText.Row(client, 7).Substring(75), Is.EqualTo(" AB  "));
             Assert.That(ScreenText.Row(client, 9), Is.EqualTo(" " + new string('L', 79)));
-            Assert.That(ScreenText.Row(client, 23).Substring(76), Is.EqualTo(" LAS"));
-            Assert.That(screen.Problems, Has.Count.EqualTo(8), "five left out, three cut; the lost blanks are not worth a word");
+            Assert.That(ScreenText.Row(client, 23).Substring(75), Is.EqualTo(" LAST"), "right-aligned text fits on the last row too");
+            Assert.That(screen.Problems, Has.Count.EqualTo(7), "five left out, two cut; the lost blanks are not worth a word");
         }
 
         [Test]

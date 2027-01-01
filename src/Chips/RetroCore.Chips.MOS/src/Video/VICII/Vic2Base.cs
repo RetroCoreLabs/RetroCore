@@ -53,6 +53,10 @@ namespace RetroCore.Chips.MOS.Video.VICII
         private VicMemoryFetch _lookInSecondHalf = NoMemory;
         private VicProcessorBus _processorBus = NoProcessor;
 
+        // The wire on BA, and the level it was last told.
+        private VicBaOutput? _baOutput;
+        private bool _baOutputLow;
+
         // The byte on the chip's data pins in the second half, when the chip does not have the bus: $FF, or the byte of the
         // processor's access to one of the chip's own registers.
         private int _pins = NobodyAnswers;
@@ -223,6 +227,19 @@ namespace RetroCore.Chips.MOS.Video.VICII
         {
             _addresses.SetCharacterRom(characterRom);
             _processorBus = cpuData;
+        }
+
+        /// <summary>
+        /// Connects the BA output, which a board wires to the RDY pin of its processor ([B] 2.4.3).
+        /// </summary>
+        /// <param name="output">
+        /// Called with the level now, and after that in the clock in which the level changes.
+        /// </param>
+        public void SetBaOutput(VicBaOutput output)
+        {
+            _baOutput = output;
+            _baOutputLow = _bus.BaLow;
+            output(_baOutputLow);
         }
 
         /// <summary>

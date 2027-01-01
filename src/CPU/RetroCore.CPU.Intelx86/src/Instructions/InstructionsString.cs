@@ -28,7 +28,7 @@ namespace RetroCore.CPU.Intelx86.Instructions
     /// <b>REP semantics:</b>
     /// </para>
     ///   - <c>RepPrefix == 0xF3</c> (REP / REPE / REPZ): loop while the count is non-zero. For CMPS / SCAS additionally require <c>ZF == 1</c>.
-    ///   - <c>RepPrefix == 0xF2</c> (REPNE / REPNZ): loop while the count is non-zero AND <c>ZF == 0</c> (only meaningful with CMPS / SCAS; on MOVS / STOS / LODS it degenerates to a plain count-only loop, matching the legacy <c>REPNE.cs</c>).
+    ///   - <c>RepPrefix == 0xF2</c> (REPNE / REPNZ): loop while the count is non-zero AND <c>ZF == 0</c> (only meaningful with CMPS / SCAS; on MOVS / STOS / LODS it degenerates to a plain count-only loop).
     ///   - Decrement the count before each iteration's condition check.
     ///   - One repetition per <see cref="Cpu8086.ExecuteOne"/> call: when more are left the
     ///     handler marks the instruction stopped (<see cref="StrRepeatPause"/>) and ExecuteOne
@@ -51,10 +51,6 @@ namespace RetroCore.CPU.Intelx86.Instructions
     /// spec the ES (destination) segment of MOVS / STOS / CMPS / SCAS cannot be
     /// overridden. <see cref="ResolveSourceSegment"/> picks the override if
     /// present (ES/CS/SS/DS/FS/GS), else DS.
-    /// </para>
-    /// <para>
-    /// <b>Legacy semantic reference:</b>
-    /// <c>Emulated.HW/Intel/CPU/IX86/Instructions/{MOVS,CMPS,SCAS,LODS,STOS,REP,REPNE}.cs</c>.
     /// </para>
     /// </remarks>
     internal static partial class Instructions

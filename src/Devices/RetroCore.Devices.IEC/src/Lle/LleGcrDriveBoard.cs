@@ -5,6 +5,7 @@
 // RetroCore -- Emulating yesterday's technology with today's code
 //
 
+using RetroCore.Abstractions.Scheduling;
 using System;
 using System.IO;
 using RetroCore.Abstractions.Iec;
@@ -42,7 +43,7 @@ namespace RetroCore.Devices.IEC.Lle
     /// </para>
     ///
     /// <para><b>Clock.</b> The CPU reads or writes in every one of its clocks. Before each access it
-    /// calls <see cref="ClockChips"/>, which gives the chips on the <see cref="DeviceScheduler"/> one clock
+    /// reports that clock, and the board gives the chips on the <see cref="DeviceScheduler"/> one clock
     /// and lets the disk turn for the same time (<see cref="GcrDriveMechanism.Advance"/>). So a register
     /// is read or written in the clock in which the instruction does it.</para>
     /// </remarks>
@@ -323,7 +324,7 @@ namespace RetroCore.Devices.IEC.Lle
 
         /// <summary>
         /// Runs one drive CPU instruction, or one interrupt entry. The chips and the disk go along clock by
-        /// clock (<see cref="ClockChips"/>).
+        /// clock: the CPU reports each of its clocks before the bus access of that clock.
         /// </summary>
         /// <returns>The number of drive CPU cycles it took.</returns>
         public override int Step()
@@ -361,7 +362,7 @@ namespace RetroCore.Devices.IEC.Lle
         {
             _bus = bus;
             _cpu = new CpuMOS6502(bus, CpuLevel6502.NMOS, new CpuOptions { Timing = CpuTiming.Accurate });
-            _cpu.AttachBusClock(ClockChips);
+            _cpu.AttachBusClock(new BoardClock(this));
             _mechanism = new GcrDriveMechanism(_via2, _cpu);
         }
 
@@ -523,15 +524,24 @@ namespace RetroCore.Devices.IEC.Lle
             SetIrqSource(Via2IrqSource, asserted);
         }
 
-        /// <summary>
-        /// One clock of the drive for everything but the CPU, which calls this before each of its bus accesses.
-        /// </summary>
-        /// <returns>The RDY pin of the CPU, which nothing pulls low here.</returns>
-        private bool ClockChips()
+        // The clock the drive's CPU reports its bus accesses to: the drive's own scheduler gets each clock, and
+        // the disk mechanism, which is not a part on that scheduler, moves with it. Nothing pulls the RDY pin low.
+        private sealed class BoardClock : ICpuAccessClock
         {
-            _scheduler.ProcessTick();
-            _mechanism.Advance(1, ClockMultiplier);
-            return true;
+            private readonly LleGcrDriveBoard _board;
+
+            public BoardClock(LleGcrDriveBoard board) => _board = board;
+
+            public int BeforeAccess(int clocks, uint address, bool isWrite)
+            {
+                _board._scheduler.ProcessTicks(clocks);
+                _board._mechanism.Advance(clocks, _board.ClockMultiplier);
+                return 0;
+            }
+
+            public void AfterInstruction(int clocks)
+            {
+            }
         }
     }
 }

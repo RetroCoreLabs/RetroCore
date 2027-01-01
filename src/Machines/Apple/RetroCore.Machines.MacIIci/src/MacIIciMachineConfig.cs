@@ -127,14 +127,15 @@ namespace RetroCore.Machines.MacIIci
         public double AdbModemSchedulerHz { get; init; }
 
         /// <summary>
-        /// PIC instructions to advance per ADB-modem scheduler tick. <c>0</c> (the default) uses the
-        /// legacy over-tick of <c>4.0</c> (4 PIC instructions per 68030 cycle) — required for InitADB.
+        /// Instruction cycles of the PIC in the ADB transceiver for one clock of the 68030. <c>0</c> (the
+        /// default) gives the rate of the real chip.
         /// </summary>
         /// <remarks>
-        /// Running the PIC at its real 921.6 kHz silicon rate is <c>AdbPicInstrHz / AdbModemSchedulerHz</c>
-        /// (≈ 0.0369 at a 25 MHz tick). That is more accurate and faster but currently BREAKS InitADB —
-        /// the LLE ADB device-scan does not drain the ROM's pending-address mask at the real rate. This
-        /// override exists for the LLE-ADB real-rate bring-up diagnostics; leave at 0 for normal operation.
+        /// The real rate is 459 000 cycles a second (3.672 MHz, eight clocks for a cycle; see
+        /// <c>AppleADBModemPic.InstructionCycleHz</c> for the sources), which is 0.01836 for one clock of
+        /// the 25 MHz processor. Another value is for the tests that look at the timing between the
+        /// transceiver and the Macintosh, for example <c>4.0</c> for the old behaviour of four cycles in
+        /// every clock; leave at 0 for normal operation.
         /// </remarks>
         public double AdbPicInstrPerHostTick { get; init; }
 

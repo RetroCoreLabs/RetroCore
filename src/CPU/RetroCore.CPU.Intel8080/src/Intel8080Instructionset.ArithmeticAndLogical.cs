@@ -715,11 +715,29 @@ namespace RetroCore.CPU.Intel8080
             doANA(mem);
         }
 
+        /// <summary>
+        /// The AND of ANA r, ANA M and ANI: A becomes A AND <paramref name="n"/>, CY is cleared, and AC
+        /// is set as the processor at hand does it.
+        /// </summary>
+        /// <remarks>
+        /// Source: Intel, MCS-80/85 Family User's Manual, January 1983, pages 5-9 (ANA r) and 5-10
+        /// (ANA M, ANI), the same sentence for all three: "The CY flag is cleared and AC is set (8085).
+        /// The CY flag is cleared and AC is set to the OR'ing of bits 3 of the operands (8080)."
+        /// <para><b>The 8080 and the older manual</b></para>
+        /// Intel's 8080 Microcomputer Systems User's Manual of September 1975, page 4-9, says of ANI: "The
+        /// CY and AC flags are cleared." The 1983 sentence is the one that holds for the 8080: the instruction
+        /// exerciser 8080EXM, whose sums were taken from a real 8080, passes its group "aluop nn" (ANI among
+        /// them, with the flags in the sum) with the OR of bits 3, in the test
+        /// Cpu8080Exerciser_AllInstructionGroups_Pass.
+        /// </remarks>
+        /// <param name="n">
+        /// The value that is ANDed with the accumulator.
+        /// </param>
         private void doANA(byte n)
         {
             int sum = _regs.A & n;
             SetZSP(sum);
-            _regs.AC = ((n | _regs.A) & 0x08) != 0;
+            _regs.AC = _is8085 || ((n | _regs.A) & 0x08) != 0;
 
             // Update accumulator
             _regs.A = (byte)sum;
@@ -1549,6 +1567,13 @@ namespace RetroCore.CPU.Intel8080
                 }
             }
 
+            // Not settled, 8085 only: what DAA does to V and UI. The correction goes through the adder
+            // of ADD, so the two come out as for the addition of 0x00, 0x06, 0x60 or 0x66. No printed
+            // page says so: figure 8 on page 9-14 of the CA80C85B data sheet (Newbridge Microsystems,
+            // 1989) gives V for "8 and 16-bit arithmetic operations" without a list of instructions,
+            // and Intel's MCS-80/85 Family User's Manual (January 1983, page 5-9) does not know the two
+            // flags. The adder is used because the manual describes DAA as two additions of 6 ("6 is
+            // added to the accumulator"); leaving the two flags alone would be as good a guess.
             doAddWithCarry(tmpa, false);
 
             SetZSP(_regs.A);

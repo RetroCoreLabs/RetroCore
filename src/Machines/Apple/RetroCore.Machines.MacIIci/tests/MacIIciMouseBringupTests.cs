@@ -38,7 +38,7 @@ namespace RetroCore.Machines.MacIIci.Tests
         private static bool RomAvailable() => Directory.Exists(Path.Combine(RomRoot, "ROMs"));
 
         /// <summary>
-        /// LLE-ADB real-rate bring-up: boot with the PIC firmware advanced at its REAL 921.6 kHz rate
+        /// LLE-ADB real-rate bring-up: boot with the PIC firmware advanced at its REAL rate of 459 kHz
         /// (the rate that breaks InitADB) and locate where the ADB device-scan chain stalls — does the
         /// firmware drive RA2 at all, does the ROM reach/stick at the InitADB busy-wait (ROM+0xA8E6),
         /// and what do the ADB funnel counters show. This is the data that must drive the LLE fix so the
@@ -56,7 +56,7 @@ namespace RetroCore.Machines.MacIIci.Tests
             // Run to InitADB at BOTH the over-tick (boot-working) and the real PIC rate, and compare the
             // host↔firmware bridge traffic — this shows WHAT the ROM sends the firmware and where the two
             // diverge (why the firmware polls at the over-tick but idles at the real rate).
-            const double RealPicInstrPerHostTick = (3_686_400.0 / 4.0) / 25_000_000.0; // 921.6 kHz / 25 MHz
+            const double RealPicInstrPerHostTick = AppleADBModemPic.InstructionCycleHz / 25_000_000.0; // 459 kHz / 25 MHz
             TestContext.Out.WriteLine("=== over-tick (4.0/cycle, boot WORKS) ===");
             RunToInitAdbAndDump(fw, 4.0);
             TestContext.Out.WriteLine("");
@@ -197,7 +197,7 @@ namespace RetroCore.Machines.MacIIci.Tests
             if (!File.Exists(FwPath)) { Assert.Ignore($"ADB PIC firmware not found at {FwPath}."); }
             byte[] fw = File.ReadAllBytes(FwPath);
 
-            const double RealPicInstrPerHostTick = (3_686_400.0 / 4.0) / 25_000_000.0;
+            const double RealPicInstrPerHostTick = AppleADBModemPic.InstructionCycleHz / 25_000_000.0;
             MacIIciMachine machine = new MacIIciMachine(new MacIIciMachineConfig
             {
                 AdbModem = AdbModemImplementation.PicFirmware,
@@ -242,7 +242,7 @@ namespace RetroCore.Machines.MacIIci.Tests
             if (!RomAvailable()) { Assert.Ignore($"ROM directory not present at {RomRoot}\\ROMs."); }
             if (!File.Exists(FwPath)) { Assert.Ignore($"ADB PIC firmware not found at {FwPath}."); }
             byte[] fw = File.ReadAllBytes(FwPath);
-            const double RealPicInstrPerHostTick = (3_686_400.0 / 4.0) / 25_000_000.0;
+            const double RealPicInstrPerHostTick = AppleADBModemPic.InstructionCycleHz / 25_000_000.0;
             foreach (double rate in new[] { 4.0, RealPicInstrPerHostTick })
             {
                 MacIIciMachine machine = new MacIIciMachine(new MacIIciMachineConfig
@@ -298,7 +298,7 @@ namespace RetroCore.Machines.MacIIci.Tests
             if (!RomAvailable()) { Assert.Ignore($"ROM directory not present at {RomRoot}\\ROMs."); }
             if (!File.Exists(FwPath)) { Assert.Ignore($"ADB PIC firmware not found at {FwPath}."); }
             byte[] fw = File.ReadAllBytes(FwPath);
-            const double RealPicInstrPerHostTick = (3_686_400.0 / 4.0) / 25_000_000.0;
+            const double RealPicInstrPerHostTick = AppleADBModemPic.InstructionCycleHz / 25_000_000.0;
             MacIIciMachine machine = new MacIIciMachine(new MacIIciMachineConfig
             {
                 AdbModem = AdbModemImplementation.PicFirmware,
@@ -351,7 +351,7 @@ namespace RetroCore.Machines.MacIIci.Tests
             if (!RomAvailable()) { Assert.Ignore($"ROM directory not present at {RomRoot}\\ROMs."); }
             if (!File.Exists(FwPath)) { Assert.Ignore($"ADB PIC firmware not found at {FwPath}."); }
             byte[] fw = File.ReadAllBytes(FwPath);
-            const double RealPicInstrPerHostTick = (3_686_400.0 / 4.0) / 25_000_000.0;
+            const double RealPicInstrPerHostTick = AppleADBModemPic.InstructionCycleHz / 25_000_000.0;
             MacIIciMachine machine = new MacIIciMachine(new MacIIciMachineConfig
             {
                 AdbModem = AdbModemImplementation.PicFirmware,
@@ -411,7 +411,7 @@ namespace RetroCore.Machines.MacIIci.Tests
             if (!RomAvailable()) { Assert.Ignore($"ROM directory not present at {RomRoot}\\ROMs."); }
             if (!File.Exists(FwPath)) { Assert.Ignore($"ADB PIC firmware not found at {FwPath}."); }
             byte[] fw = File.ReadAllBytes(FwPath);
-            const double RealPicInstrPerHostTick = (3_686_400.0 / 4.0) / 25_000_000.0;
+            const double RealPicInstrPerHostTick = AppleADBModemPic.InstructionCycleHz / 25_000_000.0;
             foreach (double rate in new[] { 4.0, RealPicInstrPerHostTick })
             {
                 MacIIciMachine machine = new MacIIciMachine(new MacIIciMachineConfig
@@ -457,7 +457,7 @@ namespace RetroCore.Machines.MacIIci.Tests
             if (!RomAvailable()) { Assert.Ignore($"ROM directory not present at {RomRoot}\\ROMs."); }
             if (!File.Exists(FwPath)) { Assert.Ignore($"ADB PIC firmware not found at {FwPath}."); }
             byte[] fw = File.ReadAllBytes(FwPath);
-            const double RealPicInstrPerHostTick = (3_686_400.0 / 4.0) / 25_000_000.0;
+            const double RealPicInstrPerHostTick = AppleADBModemPic.InstructionCycleHz / 25_000_000.0;
             foreach (double rate in new[] { 4.0, RealPicInstrPerHostTick })
             {
                 MacIIciMachine machine = new MacIIciMachine(new MacIIciMachineConfig
@@ -497,7 +497,7 @@ namespace RetroCore.Machines.MacIIci.Tests
             if (!File.Exists(FwPath)) { Assert.Ignore($"ADB PIC firmware not found at {FwPath}."); }
             byte[] fw = File.ReadAllBytes(FwPath);
 
-            const double RealPicInstrPerHostTick = (3_686_400.0 / 4.0) / 25_000_000.0;
+            const double RealPicInstrPerHostTick = AppleADBModemPic.InstructionCycleHz / 25_000_000.0;
             MacIIciMachine machine = new MacIIciMachine(new MacIIciMachineConfig
             {
                 AdbModem = AdbModemImplementation.PicFirmware,
@@ -552,7 +552,7 @@ namespace RetroCore.Machines.MacIIci.Tests
             if (!File.Exists(FwPath)) { Assert.Ignore($"ADB PIC firmware not found at {FwPath}."); }
             byte[] fw = File.ReadAllBytes(FwPath);
 
-            const double RealPicInstrPerHostTick = (3_686_400.0 / 4.0) / 25_000_000.0;
+            const double RealPicInstrPerHostTick = AppleADBModemPic.InstructionCycleHz / 25_000_000.0;
             foreach (double rate in new[] { 4.0, RealPicInstrPerHostTick })
             {
                 TestContext.Out.WriteLine(rate == 4.0 ? "=== OVER-TICK (boots) ===" : "=== REAL RATE (hangs) ===");
@@ -706,7 +706,7 @@ namespace RetroCore.Machines.MacIIci.Tests
             if (!File.Exists(FwPath)) { Assert.Ignore($"ADB PIC firmware not found at {FwPath}."); }
             byte[] fw = File.ReadAllBytes(FwPath);
 
-            const double RealPicInstrPerHostTick = (3_686_400.0 / 4.0) / 25_000_000.0;
+            const double RealPicInstrPerHostTick = AppleADBModemPic.InstructionCycleHz / 25_000_000.0;
             MacIIciMachine machine = new MacIIciMachine(new MacIIciMachineConfig
             {
                 AdbModem = AdbModemImplementation.PicFirmware,
@@ -787,7 +787,7 @@ namespace RetroCore.Machines.MacIIci.Tests
             if (!File.Exists(FwPath)) { Assert.Ignore($"ADB PIC firmware not found at {FwPath}."); }
             byte[] fw = File.ReadAllBytes(FwPath);
 
-            const double RealPicInstrPerHostTick = (3_686_400.0 / 4.0) / 25_000_000.0;
+            const double RealPicInstrPerHostTick = AppleADBModemPic.InstructionCycleHz / 25_000_000.0;
             MacIIciMachine machine = new MacIIciMachine(new MacIIciMachineConfig
             {
                 AdbModem = AdbModemImplementation.PicFirmware,
@@ -868,7 +868,7 @@ namespace RetroCore.Machines.MacIIci.Tests
             if (!File.Exists(FwPath)) { Assert.Ignore($"ADB PIC firmware not found at {FwPath}."); }
             byte[] fw = File.ReadAllBytes(FwPath);
 
-            const double RealPicInstrPerHostTick = (3_686_400.0 / 4.0) / 25_000_000.0;
+            const double RealPicInstrPerHostTick = AppleADBModemPic.InstructionCycleHz / 25_000_000.0;
             MacIIciMachine machine = new MacIIciMachine(new MacIIciMachineConfig
             {
                 AdbModem = AdbModemImplementation.PicFirmware,
@@ -940,7 +940,7 @@ namespace RetroCore.Machines.MacIIci.Tests
             if (!RomAvailable()) { Assert.Ignore($"ROM directory not present at {RomRoot}\\ROMs."); }
             if (!File.Exists(FwPath)) { Assert.Ignore($"ADB PIC firmware not found at {FwPath}."); }
             byte[] fw = File.ReadAllBytes(FwPath);
-            const double RealPicInstrPerHostTick = (3_686_400.0 / 4.0) / 25_000_000.0;
+            const double RealPicInstrPerHostTick = AppleADBModemPic.InstructionCycleHz / 25_000_000.0;
             foreach (double rate in new[] { 4.0, RealPicInstrPerHostTick })
             {
                 MacIIciMachine machine = new MacIIciMachine(new MacIIciMachineConfig
@@ -1006,7 +1006,7 @@ namespace RetroCore.Machines.MacIIci.Tests
             if (!RomAvailable()) { Assert.Ignore($"ROM directory not present at {RomRoot}\\ROMs."); }
             if (!File.Exists(FwPath)) { Assert.Ignore($"ADB PIC firmware not found at {FwPath}."); }
             byte[] fw = File.ReadAllBytes(FwPath);
-            const double RealPicInstrPerHostTick = (3_686_400.0 / 4.0) / 25_000_000.0;
+            const double RealPicInstrPerHostTick = AppleADBModemPic.InstructionCycleHz / 25_000_000.0;
             TestContext.Out.WriteLine("(host sends Talk R3 = 0x0F 0x1F 0x2F .. 0xFF — a correct decode reproduces those)");
             // LOW-EDGE decode + SMALL Tsync (the firmware's sync high is only ~22, so a high Tsync misses it
             // and the framing slips). Sweep the Tsync threshold; fresh machine per value.
@@ -1050,7 +1050,7 @@ namespace RetroCore.Machines.MacIIci.Tests
         }
 
         /// <summary>
-        /// REGRESSION: the LIVE MOUSE works at the real PIC rate. Boots with the firmware at 921.6 kHz (the
+        /// REGRESSION: the LIVE MOUSE works at the real PIC rate. Boots with the firmware at 459 kHz (the
         /// shipping default), injects mouse deltas the way the SDL host / the new <c>mouse.*</c> CLI commands
         /// do, and asserts the full ADB chain lights up: the host's Talk-R3 scan DECODES correctly (the mouse
         /// at addr 3 is addressed, <c>lastCmd</c> reaches 0x3C = Talk mouse reg0), the mouse RETURNS movement
@@ -1075,7 +1075,7 @@ namespace RetroCore.Machines.MacIIci.Tests
             if (!File.Exists(FwPath)) { Assert.Ignore($"ADB PIC firmware not found at {FwPath}."); }
             byte[] fw = File.ReadAllBytes(FwPath);
 
-            const double RealPicInstrPerHostTick = (3_686_400.0 / 4.0) / 25_000_000.0;
+            const double RealPicInstrPerHostTick = AppleADBModemPic.InstructionCycleHz / 25_000_000.0;
             MacIIciMachine machine = new MacIIciMachine(new MacIIciMachineConfig
             {
                 AdbModem = AdbModemImplementation.PicFirmware,
@@ -1138,7 +1138,7 @@ namespace RetroCore.Machines.MacIIci.Tests
             if (!File.Exists(scsiImg)) { Assert.Ignore($"SCSI image not present: {scsiImg}"); }
             byte[] fw = File.ReadAllBytes(FwPath);
 
-            const double RealPicInstrPerHostTick = (3_686_400.0 / 4.0) / 25_000_000.0;
+            const double RealPicInstrPerHostTick = AppleADBModemPic.InstructionCycleHz / 25_000_000.0;
             MacIIciMachine machine = new MacIIciMachine(new MacIIciMachineConfig
             {
                 AdbModem = AdbModemImplementation.PicFirmware,

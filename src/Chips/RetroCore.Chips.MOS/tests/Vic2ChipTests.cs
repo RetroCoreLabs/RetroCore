@@ -213,6 +213,47 @@ namespace RetroCore.Chips.MOS.Tests
         }
 
         /// <summary>
+        /// The wire on BA is told the level when it is connected, and then in each clock in which BA changes: it always
+        /// shows what <see cref="Vic2Base.BaActive"/> shows, also after a reset.
+        /// </summary>
+        [Test]
+        public void BaOutput_FollowsBa_InTheClockItChanges()
+        {
+            Vic2Base chip = NewChip("6569");
+            int calls = 0;
+            bool low = true;
+            chip.SetBaOutput(level => { calls++; low = level; });
+            Assert.That(calls, Is.EqualTo(1), "told at once");
+            Assert.That(low, Is.False);
+
+            chip.Write(ControlY, 0x1B);
+            int changes = 0;
+            bool before = chip.BaActive;
+            for (int clock = 0; clock < 63 * 60; clock++)
+            {
+                chip.Tick();
+                if (chip.BaActive != before) changes++;
+                before = chip.BaActive;
+                Assert.That(low, Is.EqualTo(chip.BaActive), "clock " + clock);
+            }
+            Assert.That(changes, Is.GreaterThan(2), "BA went low for bad lines");
+            Assert.That(calls, Is.EqualTo(1 + changes), "one call for each change, none between");
+
+            RunUntilBaIsLow(chip);
+            chip.Reset();
+            Assert.That(low, Is.False, "a reset lets BA go");
+        }
+
+        private static void RunUntilBaIsLow(Vic2Base chip)
+        {
+            for (int clock = 0; clock < 63 * 312 && !chip.BaActive; clock++)
+            {
+                chip.Tick();
+            }
+            Assert.That(chip.BaActive, Is.True);
+        }
+
+        /// <summary>
         /// The number of the present line written into $D012 interrupts in the next clock, but not a second time in the same line
         /// ([B] 3.12).
         /// </summary>

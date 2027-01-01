@@ -282,13 +282,13 @@ namespace RetroCore.Machines.MacIIci
         // C7M = 31.3344 MHz / 4 = 7.8336 MHz — the SCC (SCC85C30) and ADB modem clock
         // (MAME: SCC85C30(config, m_scc, C7M); ADBMODEM(config, m_adbmodem, C7M)).
         private const double C7MHz = 31_334_400.0 / 4.0;
-        // The ADB modem's INTERNAL PIC1654S runs off its OWN 3.6864 MHz crystal, NOT the C7M device
-        // clock above (MAME adbmodem.cpp: PIC1654S(config, m_maincpu, 3.6864_MHz_XTAL)). PIC16C5x
-        // instruction time = 4 oscillator periods, so the firmware executes at 3.6864 MHz / 4 =
-        // 921.6 kHz. The modem is ticked once per 68030 cycle (fine sync) but advances the firmware at
-        // THIS rate via a fractional accumulator — running it at the CPU clock (the old behaviour) ran
-        // the PIC ~100x too fast and cost ~half the machine's whole CPU budget.
-        private const double AdbPicInstrHz = 3_686_400.0 / 4.0;
+        // The PIC1654S inside the ADB transceiver gets 3.672 MHz from the RBV chip, not the C7M clock
+        // above (Guide to the Macintosh Family Hardware, second edition, 1990, page 116, and Figure 8-3,
+        // page 294), and needs eight clocks for an instruction cycle: 459 000 cycles a second. The
+        // number and its sources are with the chip, AppleADBModemPic.InstructionCycleHz. The transceiver
+        // is advanced at THIS rate through a fraction counter; at the processor's clock the PIC ran
+        // about a hundred times too fast and took about half of the machine's time.
+        private const double AdbPicInstrHz = AppleADBModemPic.InstructionCycleHz;
         // C15M = 31.3344 MHz / 2 = 15.6672 MHz — the SWIM1 floppy and ASC sound clock
         // (MAME: SWIM1(config, m_fdc, C15M); ASC(config, m_asc, C15M, ...)).
         private const double C15MHz = 31_334_400.0 / 2.0;
@@ -1046,29 +1046,23 @@ namespace RetroCore.Machines.MacIIci
             // ADB-PIC modem scheduler rate. HISTORY: this used to tick at the CPU clock (every cycle)
             // because the OLD modem ran 4 PIC instructions per tick — so a coarser rate ran the firmware
             // too fast and diverged the InitADB shift handshake. That is NO LONGER the case: the modem
-            // now advances the PIC at its real 921.6 kHz silicon rate via a fractional accumulator
+            // now advances the PIC at its real rate of 459 000 cycles a second via a fractional accumulator
             // (AppleADBModemPic.Clock), which makes the handshake RATE-INDEPENDENT — Diag_AdbHandshake_
             // LockstepVsRealRate shows the same modem→host byte count (≈103) at 25 MHz / 6.25 MHz /
             // 1.96 MHz tick rates. Ticking every cycle is therefore pure waste: it forced the device
             // scheduler to run a full device scan EVERY cycle (the fast-path skip never engaged), which
             // — multiplied by the VIA E-clock penalty — dropped the machine below real time (audio
-            // under-runs). Tick at ~2× the PIC rate instead (≈1.84 MHz, still ≥2 modem ticks per PIC
-            // instruction for fine sync) so the scheduler can skip ~13 cycles between ADB ticks.
-            // config.AdbModemSchedulerHz still overrides for the ADB-timing diagnostics.
+            // under-runs). config.AdbModemSchedulerHz still overrides for the ADB-timing diagnostics.
             //
-            // DEFAULT = the real PIC instruction rate (AdbPicInstrHz = 921.6 kHz), matching MAME's
-            // reference model: apple/adbmodem.cpp:50 instantiates PIC1654S(config, m_maincpu,
-            // 3.6864_MHz_XTAL) and the PIC executes at XTAL/4 = 921.6 kHz, ONE instruction per device
-            // step on the shared timeline — there is NO host-side oversampling, and ADB line timing is
-            // measured in PIC cycles (adbmodem.cpp:168, m_maincpu->total_cycles()). Our shim advances
-            // the modem by the real elapsed-cycle delta (AdbModemSchedulerShim.Clock), so firing it
-            // once per PIC instruction (≈ every NominalCpuClockHz/AdbPicInstrHz ≈ 27 host cycles) reproduces
-            // exactly one PIC step per firing — the same cadence as MAME. The previous NominalCpuClockHz
-            // default fired a full device-scan EVERY 68030 cycle (25M/s) just to nudge the PIC ~0.0369
-            // of an instruction, which dropped the machine far below real time. (A coarser/finer
-            // firing rate is correctness-neutral now — Diag_AdbHandshake_LockstepVsRealRate shows the
-            // modem->host byte count is unchanged across rates — but 1x the PIC rate is the faithful
-            // one.)
+            // DEFAULT = the PIC's own rate of instruction cycles (AdbPicInstrHz = 459 kHz): the
+            // scheduler calls the transceiver once for each cycle of the PIC, about every
+            // NominalCpuClockHz/AdbPicInstrHz = 54 processor clocks, and AppleADBModemScheduler hands
+            // it the clocks that really passed. The previous NominalCpuClockHz default made the
+            // scheduler look at every device in EVERY 68030 clock (25 million times a second) only to
+            // move the PIC on by a small part of a cycle, which dropped the machine far below real
+            // time. (A coarser or finer rate does not change the result:
+            // Diag_AdbHandshake_LockstepVsRealRate shows the same count of bytes from the transceiver
+            // to the Macintosh at every rate.)
             double adbModemHz = _config.AdbModemSchedulerHz > 0.0 ? _config.AdbModemSchedulerHz : AdbPicInstrHz;
             RegisterDeviceByFrequency(new AppleADBModemScheduler(() => _adbModem), adbModemHz,
                 $"ADB modem PIC (342S0440-B @ {adbModemHz / 1_000_000.0:F3} MHz scheduler tick)");
@@ -1293,9 +1287,9 @@ namespace RetroCore.Machines.MacIIci
                 // The PIC1654S is Harvard (internal program ROM); give it a dedicated empty
                 // bus purely to satisfy CpuBase — it is never used for instruction fetch.
                 ISystemBus picBus = new RetroCore.SystemBus.SystemBus();
-                // PIC step rate. DEFAULT = the REAL 921.6 kHz silicon rate (AdbPicInstrHz / NominalCpuClockHz ≈
-                // 0.0369 PIC instructions per 68030 cycle) — accurate, real-time, and ~2-3x faster than the
-                // old over-tick band-aid. InitADB now COMPLETES at this real rate: the ROM's ADB-busy wait
+                // PIC step rate. DEFAULT = the REAL rate of 459 000 cycles a second (AdbPicInstrHz /
+                // NominalCpuClockHz = 0.01836 PIC cycles per 68030 clock) — accurate, real-time, and faster
+                // than the old over-tick band-aid. InitADB now COMPLETES at this real rate: the ROM's ADB-busy wait
                 // (ROM+0xA8E6, btst #5 of low-mem 0x15D) clears because ADB_ServiceDeviceScan drains its
                 // pending-address mask. The fix that unblocked it: the host VIA shift-register holds its
                 // shift-out WINDOW open until the firmware has clocked all 8 command bits out (the SR
@@ -1542,7 +1536,7 @@ namespace RetroCore.Machines.MacIIci
         /// bit-bang pulse widths, measured in PIC-instruction-step units — the timebase the LLE modem feeds
         /// <c>LineChangeW</c> (1 PIC step = 1 ADB tick in <c>AppleADBModemPic.Clock</c>). The chip's default
         /// thresholds are 2 MHz-tick-derived and far too wide to ever frame the firmware's command at the real
-        /// 921.6 kHz rate, so the keyboard/mouse never respond.
+        /// rate of the PIC, so the keyboard/mouse never respond.
         /// </summary>
         /// <remarks>
         /// Measured widths (RealRom_Boot_AdbCommandDecodeTrace / _EngagedAdbEdgeWidths): attention-low ≈489,
@@ -1598,7 +1592,7 @@ namespace RetroCore.Machines.MacIIci
             // The PIC1654S is Harvard (internal program ROM); a dedicated empty bus satisfies
             // CpuBase and is never used for instruction fetch.
             ISystemBus picBus = new RetroCore.SystemBus.SystemBus();
-            // Real 921.6 kHz silicon rate (InitADB completes at the real rate now — see the build-time
+            // The PIC's real rate, 459 000 cycles a second (InitADB completes at the real rate now — see the build-time
             // construction site for the full explanation of the shift-out-window fix).
             AppleADBModemPic pic = new AppleADBModemPic(picBus, _adbBus, firmware,
                 picInstrPerHostTick: AdbPicInstrHz / NominalCpuClockHz, name: "AppleADBModemPic");

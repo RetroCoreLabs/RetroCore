@@ -5,6 +5,8 @@
 // RetroCore -- Emulating yesterday's technology with today's code
 //
 
+using System.Collections.Generic;
+
 using RetroCore.CPU.Base;
 using RetroCore.CPU.Base.Registers;
 
@@ -25,6 +27,13 @@ namespace RetroCore.CPU.PIC16C5x
     /// - 05h and up: the ports, then RAM.
     ///
     /// W, OPTION, TRIS and the return stack have no file address.
+    ///
+    /// The debugger is shown port C, port D and TRISC only on a device that has them:
+    ///
+    /// - Port C: PIC16C55 and PIC16C57 (DS30453D, 7.3, page 35), PIC1650A and PIC1655A (General Instrument
+    ///   "PIC Series Microcomputer Data Manual", April 1983, page 34).
+    /// - Port D: PIC1650A only (the same page 34: registers A, B, C and D at F5 to F8).
+    /// - TRISC: PIC16C55 and PIC16C57 (DS30453D, 7.4, page 35). The NMOS parts have no TRIS register.
     /// </remarks>
     [RegisterGroup("Core", "== Program Counter and Status ==", 1)]
     [RegisterGroup("Main", "== Main Registers ==", 2)]
@@ -151,16 +160,34 @@ namespace RetroCore.CPU.PIC16C5x
         public byte PORTB { get => State.LatchB; set => State.LatchB = value; }
 
         /// <summary>
+        /// Output latch of port C (PIC16C55, PIC16C57, PIC1650A and PIC1655A).
+        /// </summary>
+        [Register("PORTC", Group = "Control", DisplayOrder = 4, Description = "PORTC output latch", BitWidth = 8)]
+        public byte PORTC { get => State.LatchC; set => State.LatchC = value; }
+
+        /// <summary>
+        /// Output latch of port D (PIC1650A).
+        /// </summary>
+        [Register("PORTD", Group = "Control", DisplayOrder = 5, Description = "PORTD output latch", BitWidth = 8)]
+        public byte PORTD { get => State.LatchD; set => State.LatchD = value; }
+
+        /// <summary>
         /// Direction of port A, a 1 for an input (CMOS parts).
         /// </summary>
-        [Register("TRISA", Group = "Control", DisplayOrder = 4, Description = "PORTA direction (1=input)", BitWidth = 8)]
+        [Register("TRISA", Group = "Control", DisplayOrder = 6, Description = "PORTA direction (1=input)", BitWidth = 8)]
         public byte TRISA { get => State.TrisA; set => State.TrisA = value; }
 
         /// <summary>
         /// Direction of port B, a 1 for an input (CMOS parts).
         /// </summary>
-        [Register("TRISB", Group = "Control", DisplayOrder = 5, Description = "PORTB direction (1=input)", BitWidth = 8)]
+        [Register("TRISB", Group = "Control", DisplayOrder = 7, Description = "PORTB direction (1=input)", BitWidth = 8)]
         public byte TRISB { get => State.TrisB; set => State.TrisB = value; }
+
+        /// <summary>
+        /// Direction of port C, a 1 for an input (PIC16C55 and PIC16C57).
+        /// </summary>
+        [Register("TRISC", Group = "Control", DisplayOrder = 8, Description = "PORTC direction (1=input)", BitWidth = 8)]
+        public byte TRISC { get => State.TrisC; set => State.TrisC = value; }
 
         #endregion
 
@@ -253,13 +280,71 @@ namespace RetroCore.CPU.PIC16C5x
         }
 
         /// <summary>
-        /// The registers for the debugger, with the flags as letters.
+        /// The registers for the debugger, with the flags as letters. Port C, port D and TRISC are left out
+        /// on a device that has none.
         /// </summary>
+        /// <returns>
+        /// The registers of this device with their values.
+        /// </returns>
         public override RegisterInfo GetRegisterInfo()
         {
-            RegisterInfo ri = base.GetRegisterInfo();
+            RegisterInfo all = base.GetRegisterInfo();
+            if (HasPortC && HasPortD && HasTrisC)
+            {
+                all.Flags = GetFlagsAsString();
+                return all;
+            }
+
+            // Made again and not taken out of the first one: the list numbers its registers as they are
+            // added, and a hole in the numbers would be a register that is not there.
+            RegisterInfo ri = new RegisterInfo();
             ri.Flags = GetFlagsAsString();
+            Dictionary<string, RegisterDetail>.Enumerator e = all.Registers.GetEnumerator();
+            while (e.MoveNext())
+            {
+                if (IsOnThisDevice(e.Current.Key)) ri.AddRegister(e.Current.Value);
+            }
             return ri;
+        }
+
+        /// <summary>
+        /// The registers in their groups for the debugger. Port C, port D and TRISC are left out on a device
+        /// that has none.
+        /// </summary>
+        /// <returns>
+        /// The groups with the registers of this device.
+        /// </returns>
+        public override RegisterLayout GetRegisterLayout()
+        {
+            RegisterLayout layout = base.GetRegisterLayout();
+            for (int g = 0; g < layout.Groups.Count; g++)
+            {
+                List<RegisterEntry> entries = layout.Groups[g].Registers;
+                for (int i = entries.Count - 1; i >= 0; i--)
+                {
+                    if (!IsOnThisDevice(entries[i].Metadata?.Name ?? entries[i].Name)) entries.RemoveAt(i);
+                }
+            }
+            return layout;
+        }
+
+        // Ports are counted from port A: three is up to port C, four up to port D.
+        private bool HasPortC => _profile.PortCount >= 3;
+
+        private bool HasPortD => _profile.PortCount >= 4;
+
+        // TRIS is an instruction of the CMOS parts only.
+        private bool HasTrisC => HasPortC && !_profile.IsNmos;
+
+        private bool IsOnThisDevice(string register)
+        {
+            switch (register)
+            {
+                case "PORTC": return HasPortC;
+                case "PORTD": return HasPortD;
+                case "TRISC": return HasTrisC;
+                default: return true;
+            }
         }
 
         #endregion

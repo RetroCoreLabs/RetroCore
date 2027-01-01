@@ -11,13 +11,12 @@ using System.Runtime.CompilerServices;
 namespace RetroCore.CPU.Intelx86.Translation
 {
     /// <summary>
-    /// Phase C-3 (2026-05-18) — parser for the 8-byte segment / system
+    /// Parser for the 8-byte segment / system
     /// descriptor format documented in Intel SDM Vol 3A §3.4.5 (data /
     /// code segments) and §3.5 (LDT / TSS / gate descriptors). Pure data,
-    /// no CPU state — consumed by the GDT / LDT walk (Phase C-4) and by
-    /// the <c>ProtectedModeSegmenter</c> (Phase C-5) when populating the
+    /// no CPU state — used by <c>SegmentLoader</c> when it fills the
     /// shadow descriptor cache (<c>CpuState8086.CsBase</c> / <c>CsLimit</c>
-    /// / <c>CsAccess</c> family).
+    /// / <c>CsAccess</c> family), and by <c>DescriptorReader</c>.
     /// </summary>
     /// <remarks>
     /// <para>

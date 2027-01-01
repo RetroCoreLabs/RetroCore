@@ -26,8 +26,7 @@ namespace RetroCore.CPU.Intelx86.MathUnit
     /// it cannot be run here. These methods compute the function in <see cref="WideFloat"/> (about
     /// 126 good bits) from series, and round once to 64 bits with the rounding control. The answer
     /// is therefore the correctly rounded value in almost every case, where a real 486 can be one
-    /// unit in the last place away. Recorded as a known difference: Nuget/BUGS.md, "Intel x87
-    /// transcendental instructions do not run Intel's algorithm".</para>
+    /// unit in the last place away. Recorded as a known difference.</para>
     /// <para>The 66-bit pi value C90FDAA22168C234C (times 2^-66) is the one Intel's description
     /// implies; it is Intel 64 and IA-32 Software Developer's Manual vol. 1 material (section on
     /// transcendental instruction accuracy) as quoted in public write-ups, NOT YET read in a 486

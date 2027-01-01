@@ -96,6 +96,8 @@ namespace RetroCore.Machines.C64
                     // 512-clock paddle conversion (1351 manual 2.3; 6581 specification).
                     .Chip(Mouse, "1351 mouse", PalClock / Commodore1351Mouse.CyclesPerSample)
                     .Unclocked(Keyboard)
+                    // After the chips: it looks at the R/W pin of the access the processor is about to make.
+                    .Chip(Cartridge.FreezeClock, "Freeze button")
                     // Last, so a drive sees the lines as the CIAs left them in the same clock.
                     .Last(SerialBus, "IEC bus")
 
@@ -104,12 +106,14 @@ namespace RetroCore.Machines.C64
                     .Nmi(Cia2, RestoreKey, Cartridge.FreezeButton.Nmi)
                 .Build();
 
-            // The chips move at every clock of the CPU; the machine gives it the clock (AttachBusClock).
+            // The chips move at every clock of the CPU: it reports each bus access to the scheduler
+            // (C64Machine connects the two), and the VIC's BA output holds it through its RDY pin.
             Cpu = new CpuMOS6502(Bus, CpuLevel6502.NMOS, new CpuOptions { Timing = CpuTiming.Accurate });
             Cpu.ClockSpeed = (float)PalClock;
             // The constant most programs that use ANE count on, as the notes of the ane program in the
             // C64 test collection work out from the programs themselves; not every C64 has it.
             Cpu.AneConstant = 0xEF;
+            Cartridge.FreezeClock.Processor = Cpu;
 
             Expansion = new C64ExpansionPort(Bus, IoBlock, ExpansionIrq);
             Memory = new C64MemoryMap(Bus, CpuPort, IoBlock, Vic, Cartridge, Expansion, roms.CharGen);
@@ -276,6 +280,8 @@ namespace RetroCore.Machines.C64
             Vic.SetMemoryFetcher(Memory.ReadForVic, Memory.ReadForVicInSecondHalf,
                 Memory.PeekForVic, Memory.PeekForVicInSecondHalf);
             Vic.SetBusCallbacks(Memory.IsCharacterRomForVic, () => Cpu.PeekDataBus());
+            // BA goes to the RDY pin of the 6510: low stops the processor at its next read.
+            Vic.SetBaOutput(low => Cpu.SetReady(!low));
             IoBlock.OpenBus = Vic.FirstHalfByte;
         }
 

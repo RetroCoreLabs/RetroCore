@@ -2579,7 +2579,7 @@ namespace RetroCore.Machines.MacIIci.Tests
         }
 
         /// <summary>
-        /// Full IIci SCSI boot with the PIC ADB firmware running at its TRUE 921.6 kHz silicon rate (NOT the
+        /// Full IIci SCSI boot with the PIC ADB firmware running at its TRUE silicon rate of 459 kHz (NOT the
         /// over-tick band-aid). This is the real-time-accurate boot that the ADB real-rate fix unblocked: with
         /// the host VIA shift-out window held open until the firmware reads each command (the deferred SR
         /// interrupt), InitADB completes at the real rate. Reports SCSI reads + first non-gray display + any
@@ -2587,7 +2587,7 @@ namespace RetroCore.Machines.MacIIci.Tests
         /// non-gray Finder/boot screen just as the over-tick run does.
         /// </summary>
         [Test]
-        [Explicit("Full IIci SCSI boot with the PIC ADB firmware at the REAL 921.6 kHz rate (the real-rate fix).")]
+        [Explicit("Full IIci SCSI boot with the PIC ADB firmware at the REAL rate of 459 kHz (the real-rate fix).")]
         [Timeout(1_800_000)]
         public void Diag_FullBoot_PicFirmware_WithScsi_RealRate()
         {
@@ -2598,7 +2598,7 @@ namespace RetroCore.Machines.MacIIci.Tests
             if (!File.Exists(scsiImg)) { Assert.Ignore($"SCSI image not present: {scsiImg}"); }
             byte[] firmware = File.ReadAllBytes(FwPath);
 
-            const double RealPicInstrPerHostTick = (3_686_400.0 / 4.0) / 25_000_000.0; // 921.6 kHz / 25 MHz
+            const double RealPicInstrPerHostTick = AppleADBModemPic.InstructionCycleHz / 25_000_000.0; // 459 kHz / 25 MHz
             MacIIciMachineConfig config = new MacIIciMachineConfig
             {
                 AdbModem = AdbModemImplementation.PicFirmware,
@@ -2675,7 +2675,7 @@ namespace RetroCore.Machines.MacIIci.Tests
             if (!File.Exists(scsiImg)) { Assert.Ignore($"SCSI image not present: {scsiImg}"); }
             byte[] firmware = File.ReadAllBytes(FwPath);
 
-            const double RealPicInstrPerHostTick = (3_686_400.0 / 4.0) / 25_000_000.0;
+            const double RealPicInstrPerHostTick = AppleADBModemPic.InstructionCycleHz / 25_000_000.0;
             MacIIciMachineConfig config = new MacIIciMachineConfig
             {
                 AdbModem = AdbModemImplementation.PicFirmware,
@@ -2741,7 +2741,7 @@ namespace RetroCore.Machines.MacIIci.Tests
             if (!File.Exists(scsiImg)) { Assert.Ignore($"SCSI image not present: {scsiImg}"); }
             byte[] firmware = File.ReadAllBytes(FwPath);
 
-            const double RealPicInstrPerHostTick = (3_686_400.0 / 4.0) / 25_000_000.0;
+            const double RealPicInstrPerHostTick = AppleADBModemPic.InstructionCycleHz / 25_000_000.0;
             MacIIciMachineConfig config = new MacIIciMachineConfig
             {
                 AdbModem = AdbModemImplementation.PicFirmware,

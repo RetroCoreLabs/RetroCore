@@ -11,7 +11,7 @@ using RetroCore.Common;
 namespace RetroCore.CPU.Intelx86.Translation
 {
     /// <summary>
-    /// Phase C-14 (2026-05-19) — far CALL through a call gate
+    /// Far CALL through a call gate
     /// (Intel SDM Vol 3A §5.8.3). Call gates allow controlled
     /// transfer of execution between privilege levels: the caller
     /// supplies a selector pointing at a system descriptor whose
@@ -24,15 +24,14 @@ namespace RetroCore.CPU.Intelx86.Translation
     /// <para>
     /// <b>Privilege rules</b> per Intel SDM Vol 3A §5.8.3.1:
     /// </para>
-    /// <list type="bullet">
-    ///   <item><description>Gate DPL must be ≥ max(CPL, selector RPL) — otherwise #GP(selector).</description></item>
-    ///   <item><description>Target code segment DPL must be ≤ CPL — otherwise #GP(selector).</description></item>
-    ///   <item><description>If target.DPL is less than CPL the call switches to the new ring's stack from the TSS, copies <c>paramCount</c> parameters from the caller stack, and pushes old SS/ESP before the return CS/EIP.</description></item>
-    ///   <item><description>If target.DPL == CPL no stack switch occurs; just CS:return-IP is pushed.</description></item>
-    ///   <item><description>Conforming target: CPL is preserved (Phase C-13 rule).</description></item>
-    /// </list>
+    ///  - Gate DPL must be ≥ max(CPL, selector RPL) — otherwise #GP(selector).
+    ///  - Target code segment DPL must be ≤ CPL — otherwise #GP(selector).
+    ///  - If target.DPL is less than CPL the call switches to the new ring's stack from the TSS, copies <c>paramCount</c> parameters from the caller stack, and pushes old SS/ESP before the return CS/EIP.
+    ///  - If target.DPL == CPL no stack switch occurs; just CS:return-IP is pushed.
+    ///  - Conforming target: CPL is preserved.
+    /// <para><b>Scope</b></para>
     /// <para>
-    /// <b>Scope:</b> Phase C-14 v1 supports 16-bit and 32-bit call
+    /// The code supports 16-bit and 32-bit call
     /// gates via a single shared code path. Width is keyed off the
     /// gate type's bit 3 (0xC = 32-bit). 32-bit gates push CS/EIP
     /// as dwords and copy <c>paramCount</c> dwords; 16-bit gates use

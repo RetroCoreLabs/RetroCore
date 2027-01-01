@@ -50,7 +50,7 @@ namespace RetroCore.CPU.MOS6502.Tests.SingleStep
             _cpu = new CpuMOS6502(_bus, cpuLevel);
             if (busClocked)
             {
-                _cpu.AttachBusClock(() => true);
+                _cpu.AttachBusClock(new TestBusClock());
             }
             _regs = _cpu.Registers;
         }

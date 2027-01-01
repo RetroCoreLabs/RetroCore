@@ -70,23 +70,63 @@ namespace RetroCore.Chips.Apple.ADB
     {
         #region Fields
 
+        /// <summary>
+        /// The clock on the pin OSC of the chip in the Macintosh, in Hz: 3.672 MHz.
+        /// </summary>
+        /// <remarks>
+        /// <para>
+        /// Apple, "Guide to the Macintosh Family Hardware", second edition, 1990. Macintosh IIci, page 116:
+        /// the RBV chip "generates the 3.672 MHz clock used by the microprocessor in the ADB transceiver and
+        /// used by the SCC to set communication rates". Macintosh SE, page 112, says the same of the BBU chip.
+        /// The circuit diagrams of the ADB interface show 3.672 MHz going into the pin OSC of the transceiver:
+        /// Figure 8-2, page 293 (Macintosh SE and SE/30), and Figure 8-3, page 294 (Macintosh II, IIx, IIcx
+        /// and IIci).
+        /// </para>
+        /// <para>
+        /// The data sheet of the PIC1654S allows 0.5 to 4.0 MHz (Microchip DS33013A, "1990 Data Book",
+        /// page 4-47), so 3.672 MHz is inside what the part can take.
+        /// </para>
+        /// </remarks>
+        public const double OscillatorHz = 3_672_000.0;
+
+        /// <summary>
+        /// Instruction cycles of the chip in one second: 459 000, one cycle for eight clocks.
+        /// </summary>
+        /// <remarks>
+        /// <para>
+        /// "Instruction cycle period (tCY) equals eight times the input oscillator time base period"
+        /// (DS33013A, page 4-47, note 1). An instruction takes one cycle, or two when it skips or changes the
+        /// program counter (page 4-39).
+        /// </para>
+        /// <para>
+        /// The program in the chip agrees with this clock. Counted in the program image 342s0440-b.bin, from
+        /// one write of port A (file 5) to the next in the loop that sends a byte (program addresses 09Eh to
+        /// 0C4h): the line is low for 16 cycles for a 1 and for 30 cycles for a 0, and a whole bit takes
+        /// 46 cycles (47 after a 1). At 459 000 cycles a second that is 34.9, 65.4 and 100.2 microseconds.
+        /// Apple's Table 8-14, "ADB timing specifications" (page 319 of the guide), asks for 35, 65 and
+        /// 100 microseconds, the last within 3 percent. The attention pulse before a command is 365 cycles
+        /// (366 before a listen command, program addresses 165h to 16Fh), 795 and 797 microseconds, and the
+        /// sync time after it 30 cycles, 65.4 microseconds; the table asks for 800 and 65. The same numbers
+        /// come out when the program is run: the test EveryCommandOfTheHost_GoesOutOnTheKeyboardLine of
+        /// the package RetroCore.CPU.PIC16C5x checks them for all 256 commands.
+        /// </para>
+        /// </remarks>
+        public const double InstructionCycleHz = OscillatorHz / 8.0;
+
         // ── The real silicon: a PIC1654S running 342S0440-B firmware. ──
         private readonly Pic16C5xCpu _pic;
 
-        // How many PIC INSTRUCTIONS to advance per host Clock(1) tick — a FRACTIONAL rate so the
-        // firmware runs at the real 342S0440 silicon speed (PIC1654S @ 3.6864 MHz xtal / 4 = 921.6 kHz
-        // instruction rate, per MAME ADBMODEM(config, m_adbmodem, ...) + PIC1654S(...,3.6864_MHz_XTAL)).
-        // The machine ticks this modem ONCE PER 68030 CYCLE (fine CPU↔PIC sync — the equivalent of
-        // MAME's set_perfect_quantum, and what keeps the CB1/CB2 shift-register handshake correct),
-        // so the rate is 921600 / CpuClockHz ≈ 0.0369 — i.e. one PIC instruction every ~27 cycles.
-        // (Default 4.0 reproduces the legacy "4 instructions every tick" behaviour for unit tests that
-        // construct the modem directly.) The OLD code ran 4 instructions EVERY cycle = ~100 MHz =
-        // ~100x the real PIC, which was half the machine's entire CPU budget. See Clock().
+        // How many instruction CYCLES of the PIC pass in one host Clock(1) tick: a fraction, so that the
+        // program runs at the speed of the real chip. A machine gives InstructionCycleHz divided by the
+        // rate of its own ticks: 459 000 / 25 000 000 = 0.01836 on the Macintosh IIci, one cycle about
+        // every 54 processor clocks. The chip is advanced in such small steps because the Macintosh and
+        // the chip answer each other bit by bit on the CB1 and CB2 lines of the VIA.
+        // The default of 4.0 (four cycles every tick, far faster than the real chip) is kept for tests
+        // that make the chip directly and only want the program to get on. See Clock().
         private readonly double _picInstrPerHostTick;
 
-        // Fractional-instruction accumulator: carries the sub-instruction remainder between the fine
-        // per-cycle ticks so the PIC advances at exactly _picInstrPerHostTick instructions/tick on
-        // average without drifting. Executes one PIC instruction each time it crosses 1.0.
+        // Cycles owed to the PIC: each tick adds its share, each instruction takes away the one or two
+        // cycles it used. So the chip keeps its rate exactly over a long run, whatever the tick size.
         private double _picInstrAccum;
 
         // ── Host/bus input pins presented to the firmware via ReadPort. ──
@@ -168,10 +208,10 @@ namespace RetroCore.Chips.Apple.ADB
         /// The raw <c>342s0440-b.bin</c> image (little-endian 12-bit words, 1024 bytes).
         /// </param>
         /// <param name="picInstrPerHostTick">
-        /// PIC instructions to advance per host <see cref="Clock(int)"/> tick — a FRACTIONAL rate.
-        /// The machine passes <c>921600 / CpuClockHz</c> (≈ 0.0369) so the firmware runs at the real
-        /// 921.6 kHz silicon rate while being ticked once per 68030 cycle (fine sync). Defaults to
-        /// <c>4.0</c> (the legacy "4 instructions per tick" behaviour) for direct unit-test construction.
+        /// Instruction cycles of the PIC in one host <see cref="Clock(int)"/> tick; a fraction. A machine
+        /// passes <see cref="InstructionCycleHz"/> divided by the rate of its ticks (0.01836 at 25 MHz), so
+        /// that the program runs at the speed of the real chip. The default of <c>4.0</c> is far faster than
+        /// the real chip and is for tests that make the chip directly.
         /// </param>
         /// <param name="name">
         /// Optional debug name.
@@ -238,9 +278,10 @@ namespace RetroCore.Chips.Apple.ADB
         /// Total PIC firmware instructions executed since construction (one per <c>_pic.ExecuteOne</c>).
         /// </summary>
         /// <remarks>
-        /// Used by the real-time-rate regression test to assert the firmware runs at its true 921.6 kHz
-        /// silicon speed, not ~100x too fast. The legacy code ran 4 instructions every 68030 cycle
-        /// (~100 MHz), which silently cost ~half the machine's CPU budget and pushed it below real time.
+        /// Used by the test that checks the program runs at the speed of the real chip and not about a
+        /// hundred times too fast, as it did when four instructions ran in every 68030 clock. These are
+        /// instructions, not cycles: an instruction that skips or jumps takes two cycles, so at
+        /// <see cref="InstructionCycleHz"/> fewer than 459 000 instructions run in a second.
         /// </remarks>
         public ulong PicInstructionsExecuted => _adbStepCounter;
 
@@ -327,19 +368,19 @@ namespace RetroCore.Chips.Apple.ADB
             // firmware's bit-bang loop rate. We interleave one bus tick per PIC step: the bus may drive
             // a response bit onto _adbIn (RA3), then the firmware executes one instruction and may drive
             // RA2 (handled in WritePort → LineChangeW).
-            // Advance the PIC at its REAL instruction rate via the fractional accumulator: add this
-            // tick's worth of PIC-instruction "credit" and execute one instruction each time the
-            // accumulator crosses 1.0. At the machine's rate (≈0.0369 instr/cycle) that is one PIC
-            // instruction roughly every 27 cycles — the true 921.6 kHz silicon speed — instead of the
-            // old 4 instructions EVERY cycle (~100 MHz, ~100x too fast, half the CPU budget). Fine
-            // per-cycle ticking is preserved, so the CB1/CB2 shift-register handshake stays in sync.
+            // The PIC runs at its real rate: this tick adds its share of instruction cycles, and an
+            // instruction runs whenever a whole cycle is owed. The instruction then takes away what it
+            // used: one cycle, or two when it skips or changes the program counter (DS33013A, page 4-39).
+            // The bus of the devices still counts one tick for an instruction, not for a cycle; its
+            // pulse lengths (ADBBus.ApplyPicFirmwareCalibration) were measured in that unit.
             _picInstrAccum += elapsedTicks * _picInstrPerHostTick;
             while (_picInstrAccum >= 1.0)
             {
-                _picInstrAccum -= 1.0;
                 _adbStepCounter++;
                 _adbBusRef.Clock(1);   // advance the ADB response timer one tick; may update _adbIn
-                _pic.ExecuteOne();     // firmware samples RA3 (_adbIn) and may drive RA2 (_adbOut)
+                int cycles = _pic.ExecuteOne();     // firmware samples RA3 (_adbIn) and may drive RA2 (_adbOut)
+                // A CPU the debugger has stopped reports 0 cycles; time passes for it all the same.
+                _picInstrAccum -= cycles > 0 ? cycles : 1;
             }
         }
 

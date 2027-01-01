@@ -8,6 +8,7 @@
 using System;
 using System.Collections.Generic;
 using RetroCore.Commands.Abstractions;
+using RetroCore.CPU.Intel8080;
 using RetroCore.Commands.Abstractions.Models;
 using RetroCore.Commands.Dispatch;
 using RetroCore.Commands.Registry;
@@ -55,6 +56,27 @@ namespace RetroCore.Machines.Generic8080.Tests
             Assert.That(ctx.Sink.Tables, Has.Count.EqualTo(1));
             // 8 rows: RunState, PC, SP, A, BC, DE, HL, Flags
             Assert.That(ctx.Sink.Tables[0].RowCount, Is.EqualTo(8));
+        }
+
+        /// <summary>
+        /// The Flags row shows the five flags of the 8080 with the auxiliary carry, as the processor names them.
+        /// </summary>
+        [Test]
+        public void Info_FlagsRow_ShowsTheFiveFlagsOfThe8080()
+        {
+            (CommandDispatcher d, RecordingContext ctx, Generic8080Machine machine) = Setup(attached: true);
+            Intel8080Registers regs = (Intel8080Registers)machine.Intel8080.Registers;
+            regs.SF = true;
+            regs.ZF = false;
+            regs.AC = true;
+            regs.PF = false;
+            regs.CF = true;
+
+            d.InvokeText("generic8080.info", ctx);
+
+            ITableModel table = ctx.Sink.Tables[0];
+            Assert.That(table.Cell(7, 0), Is.EqualTo("Flags"));
+            Assert.That(table.Cell(7, 1), Is.EqualTo("SzApC"));
         }
 
         [Test]

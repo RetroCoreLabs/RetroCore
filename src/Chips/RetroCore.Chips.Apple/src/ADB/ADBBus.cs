@@ -163,7 +163,7 @@ namespace RetroCore.Chips.Apple.ADB
 
         // ── Calibration thresholds (dtime, in the caller's timebase units) ──────────────────────────────
         // These were inline 2 MHz-derived constants. They are now instance fields so a host whose timebase
-        // differs (the Mac IIci LLE modem feeds dtime in PIC-instruction-step units at 921.6 kHz, NOT 2 MHz
+        // differs (the Mac IIci LLE modem feeds dtime in PIC-instruction-step units, NOT 2 MHz
         // ticks) can calibrate them to the firmware's ACTUAL bit-bang widths. Defaults reproduce the original
         // constants exactly, so every existing caller is unchanged.
         /// <summary>RECEIVE: line-low ≥ this (on a rising edge in Idle) = bus reset.</summary>

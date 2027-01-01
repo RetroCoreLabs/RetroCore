@@ -45,7 +45,7 @@ namespace RetroCore.CPU.MOS6502
         {
             if (clock != null && _busClock != null)
             {
-                throw new InvalidOperationException("The CPU already gives the chips every clock (AttachBusClock).");
+                throw new InvalidOperationException("The CPU already reports every clock (AttachBusClock).");
             }
             _accessClock = clock;
         }

@@ -116,8 +116,10 @@ namespace RetroCore.CPU.PIC16C5x.Tests
         [Test]
         public void Instructionset_Exposes33Mnemonics()
         {
-            // 18 byte ops + 4 bit ops + 11 literal/control = 33, plus the illegal sentinel.
-            Assert.That(_cpu.Instructionset.InstructionCount, Is.GreaterThanOrEqualTo(33));
+            // "Only 33 single word instructions to learn" (DS30453D, page 1); Table 10-2, page 50, lists them:
+            // 18 for a byte of a file register, 4 for a bit and 11 with a number or for control. A word
+            // that is none of them is not in the list.
+            Assert.That(_cpu.Instructionset.InstructionCount, Is.EqualTo(33));
         }
     }
 }
