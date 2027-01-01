@@ -589,270 +589,358 @@ namespace RetroCore.Chips.MOS.Video.VDC
         // ── Frame renderer: text mode here, bitmap mode in RenderBitmap ──
 
         /// <summary>
-        /// Render the current screen into the ARGB framebuffer, using the
-        /// register-driven geometry (R1 columns, R6 rows, R9 scan-lines/char). With
-        /// register 25 bit 7 clear this is the text screen (screen, attribute and
-        /// character-definition pointers in VRAM); with it set the frame is a bitmap,
-        /// drawn by <see cref="RenderBitmap"/>.
+        /// Draws the whole frame the registers describe into the framebuffer.
         /// </summary>
         /// <remarks>
-        /// This is a per-frame text snapshot for the C128's secondary (80-column)
-        /// display, not a cycle-exact rasteriser. The register/attribute decode
-        /// is as follows (not measured):
+        /// PRG is the "Commodore 128 Programmer's Reference Guide" (1986), chapter 10; MAPPING is
+        /// "Mapping the Commodore 128" (1986), registers 22 to 29. Rules:
+        ///  - Registers 1 and 6 give the columns and rows, register 9 bits 4-0 plus 1 the scan lines
+        ///    of a row, register 22 the width of a column (PRG p.328, see <see cref="CellShape"/>).
+        ///  - Each row starts register 1 plus register 27 bytes after the one before, for the screen
+        ///    and for the attributes (PRG p.323).
+        ///  - Register 24 bits 4-0 move the picture up by that many lines; part of one more row comes
+        ///    in at the bottom (PRG p.328-329).
+        ///  - A character takes 16 bytes, or 32 when it has more than 16 lines. The second set of 256
+        ///    follows the first. With 32 bytes only bits 7 and 6 of register 28 give the place (PRG
+        ///    p.332).
+        ///  - Lines after the one register 23 names show no pattern (PRG p.328).
+        ///  - With attributes on, a character has its own foreground colour, set, underline, blinking
+        ///    and reverse (PRG p.301-304); with attributes off register 26 gives the colour and only
+        ///    the first set is there (MAPPING p.451).
+        ///  - The reverse attribute, the cursor and register 24 bit 6 each exchange the two colours
+        ///    once more (PRG p.329).
         ///
-        /// - Screen RAM base = (R12 &lt;&lt; 8) | R13; one screen-code byte per cell.
-        /// - Attribute RAM base = (R20 &lt;&lt; 8) | R21; one attribute byte per cell
-        ///   when attribute mode is enabled (R25 bit 6). Low nibble = foreground
-        ///   colour; bit 4 = flash/blink, bit 5 = underline, bit 6 = reverse,
-        ///   bit 7 = alternate character set.
-        /// - When attributes are off, the global R26 register supplies fg (high
-        ///   nibble) and bg (low nibble).
-        /// - Character-definition base = (R28 &lt;&lt; 8) &amp; 0xE000. Each glyph occupies
-        ///   <c>bytes_per_char</c> bytes (16 for ≤16-line chars, 32 above), and the
-        ///   alternate charset lives <c>0x100 * bytes_per_char</c> bytes further on.
-        /// - Visible glyph height = (R9 &amp; 0x1F) + 1 scan-lines; rows beyond R23
-        ///   (vertical character size) are blanked, the underline is forced at the
-        ///   R29 scan-line, and the whole screen reverses when R24 bit 6 is set.
-        /// - The cursor (R14/R15 position, R10/R11 start/end scan-line + blink rate
-        ///   in R10 bits 5-6) reverses the cell it sits on.
-        ///
-        /// - From one row to the next the screen and attribute addresses step by
-        ///   R1 + R27 (R27 = extra address step per row; oxyron.de VDC register table, not
-        ///   measured).
-        ///
-        /// Blink/flash and the cursor blink are driven by a free-running frame
-        /// counter so a long-lived host sees the editor cursor pulse. Smooth scroll
-        /// (R24/R25 low bits), interlace (R8), double width pixels and gap fill
-        /// (R25 bits 4 and 5) are not built.
-        ///
-        /// The frame holds only the displayed area: R1 x 8 pixels wide and
-        /// R6 x (R9 + 1) lines high, with no border. So GEOS 128 gives 640x200, and
-        /// 640x176 in its colour mode 1 (22 rows). Hosts read the size from
-        /// <c>Capabilities.Width</c> / <c>Height</c> after the frame is drawn.
+        /// Choices, no document says it: the underline and the exchange of colours cover the whole
+        /// cell with its empty pixels and lines; the underline of a blinking character stays while
+        /// the character is hidden. More columns or lines than <see cref="MaxColumns"/> and
+        /// <see cref="MaxFrameLines"/> are taken as registers not set up yet and give 80 or 25.
         /// </remarks>
         public void RenderFrame()
         {
-            // ── Geometry from the registers ──
-            int columns = _regs[VdcRegister.HD];                 // R1  horizontal displayed
-            int rows = _regs[VdcRegister.VD];                    // R6  vertical displayed
-
-            // Display-enable / blank gate. A VDC that has not been programmed to display anything (no
-            // displayed columns or rows — R1 or R6 = 0) is NOT driving a text screen. The reference VDC
-            // blanks such a screen to the idle background colour; we must do the same rather than INVENT
-            // an 80x25 screen and paint it from un-cleared VRAM. That invented-from-garbage path is what
-            // produced the "blue noise" on the C128's VDC when CP/M runs on the 40-column VIC console and
-            // never sets the VDC up. (When CP/M / BASIC 80-column DOES program the VDC, R1/R6 are the real
-            // 80/25 and this gate is not taken, so the normal text render is unaffected.)
-            if (columns < 1 || rows < 1)
+            int columns = _regs[VdcRegister.HD];
+            int rows = _regs[VdcRegister.VD];
+            if (columns == 0 || rows == 0)
             {
                 BlankFramebuffer();
                 return;
             }
-            // Defensive clamp for an over-large (mis-)programmed geometry — keeps the framebuffer bounded
-            // without inventing a screen from a ZERO geometry (which the gate above already handled).
+
+            int charHeight = (_regs[VdcRegister.CTV] & 0x1F) + 1;
             if (columns > MaxColumns)
             {
                 columns = DefaultColumns;
-            }
-            int charHeight = (_regs[VdcRegister.CTV] & 0x1F) + 1; // R9  scan-lines per char
-            if (charHeight < 1 || charHeight > MaxCharHeight)
-            {
-                charHeight = DefaultCharHeight;
             }
             if (rows * charHeight > MaxFrameLines)
             {
                 rows = DefaultRows;
             }
 
-            int width = columns * GlyphWidth;
-            int height = rows * charHeight;
-            uint[] buffer = EnsureFramebuffer(width, height);
+            byte mode = _regs[VdcRegister.HSS];
+            bool isBitmap = (mode & ModeBitmap) != 0;
+            CellShape shape = ReadCellShape();
+            uint[] buffer = EnsureFramebuffer(columns * shape.Dots, rows * charHeight);
+            SetVideoModeText(isBitmap, _fbWidth, _fbHeight);
+            ClearMovedEdge(buffer, shape.FirstDot);
 
-            // R27: extra address step from one row (text) or one line (bitmap) to the next.
             int rowStep = columns + _regs[VdcRegister.AI];
-
-            bool bitmap = (_regs[VdcRegister.HSS] & ModeBitmap) != 0;   // R25 bit 7
-            SetVideoModeText(bitmap, width, height);
-            if (bitmap)
+            if (isBitmap)
             {
                 RenderBitmap(buffer, columns, rows, charHeight, rowStep);
                 return;
             }
 
-            // ── Address / mode pointers ──
-            int screenBase = (_regs[VdcRegister.DS_HI] << 8) | _regs[VdcRegister.DS_LO];
-            int attrBase = (_regs[VdcRegister.AA_HI] << 8) | _regs[VdcRegister.AA_LO];
-            // Character set address = (R28 << 8) & 0xE000: bits 5-7 of R28.
-            int charBase = (_regs[VdcRegister.CB] << 8) & 0xE000;
-            // Bytes per character: 16 for glyphs up to 16 lines tall, 32 above.
-            int bytesPerChar = charHeight <= 16 ? 16 : 32;
-            int altCharOffset = 0x100 * bytesPerChar;
+            bool hasAttributes = (mode & ModeAttributes) != 0;
+            bool isScreenReversed = (_regs[VdcRegister.VSS] & ReverseScreen) != 0;
+            bool isBlinkShown = AttributeBlinkVisible();
+            int underlineLine = _regs[VdcRegister.UL] & 0x1F;
+            int lastShownLine = _regs[VdcRegister.CDV] & 0x1F;
 
-            bool attrEnable = (_regs[VdcRegister.HSS] & ModeAttributes) != 0;   // R25 bit 6
-            bool screenReverse = (_regs[VdcRegister.VSS] & ReverseScreen) != 0; // R24 bit 6 (whole-screen reverse)
-            int verticalCharSize = _regs[VdcRegister.CDV] & 0x1F;      // R23 — blank beyond this line
-            int underlineLine = _regs[VdcRegister.UL] & 0x1F;          // R29 — underline scan-line
+            int cursorStart = _regs[VdcRegister.CM] & 0x1F;
+            int cursorEnd = _regs[VdcRegister.CE] & 0x1F;
+            int cursorAddress = CursorBlinkVisible((_regs[VdcRegister.CM] >> 5) & 0x03)
+                ? (_regs[VdcRegister.CP_HI] << 8) | _regs[VdcRegister.CP_LO]
+                : -1;
 
-            int bg = _regs[VdcRegister.FG] & 0x0F;                 // R26 low nibble — background
-            int fgDefault = (_regs[VdcRegister.FG] >> 4) & 0x0F;   // R26 high nibble — foreground
+            int bytesEach = charHeight > 16 ? 32 : 16;
+            int setBase = (_regs[VdcRegister.CB] & (charHeight > 16 ? 0xC0 : 0xE0)) << 8;
+            int screenRow = (_regs[VdcRegister.DS_HI] << 8) | _regs[VdcRegister.DS_LO];
+            int attributeRow = (_regs[VdcRegister.AA_HI] << 8) | _regs[VdcRegister.AA_LO];
 
-            // ── Cursor: position + blink + scan-line span ──
-            int cursorAddr = (_regs[VdcRegister.CP_HI] << 8) | _regs[VdcRegister.CP_LO];
-            int cursorCell = (cursorAddr - screenBase) & 0xFFFF;   // cell offset within the screen
-            int cursorStart = _regs[VdcRegister.CM] & 0x1F;        // R10 bits 0-4 — start scan-line
-            int cursorEnd = _regs[VdcRegister.CE] & 0x1F;          // R11 bits 0-4 — end scan-line
-            int cursorMode = (_regs[VdcRegister.CM] >> 5) & 0x03;  // R10 bits 5-6 — blink rate
-            bool cursorPhaseOn = CursorBlinkVisible(cursorMode);
+            uint background = VdcPalette.Colors[_regs[VdcRegister.FG] & AttrColorMask];
+            uint commonForeground = VdcPalette.Colors[_regs[VdcRegister.FG] >> 4];
+            int cellCount = columns + shape.ExtraColumns;
 
-            // ── Render every visible cell ──
-            for (int row = 0; row < rows; row++)
+            // The first line of the row in the picture; above it when the picture has moved up.
+            for (int top = -(_regs[VdcRegister.VSS] & 0x1F); top < _fbHeight; top += charHeight)
             {
-                for (int col = 0; col < columns; col++)
+                int firstLine = top < 0 ? -top : 0;
+                int endLine = Math.Min(charHeight, _fbHeight - top);
+                for (int column = 0; firstLine < endLine && column < cellCount; column++)
                 {
-                    int cell = row * rowStep + col;
-                    byte screenCode = _vram[MapVideoRamAddress(screenBase + cell)];
+                    int cellAddress = (screenRow + column) & 0xFFFF;
+                    int code = _vram[MapVideoRamAddress(cellAddress)];
+                    int attribute = hasAttributes ? _vram[MapVideoRamAddress(attributeRow + column)] : 0;
+                    uint foreground = hasAttributes ? VdcPalette.Colors[attribute & AttrColorMask] : commonForeground;
 
-                    int fg = fgDefault;
-                    bool reverse = screenReverse;
-                    bool underline = false;
-                    bool blank = false;
-                    bool altSet = false;
-                    if (attrEnable)
+                    int pattern = setBase + (code * bytesEach) + ((attribute & AttrAltCharset) != 0 ? 256 * bytesEach : 0);
+                    int endPattern = (attribute & AttrFlash) != 0 && !isBlinkShown ? 0 : lastShownLine + 1;
+                    int underline = (attribute & AttrUnderline) != 0 ? underlineLine : -1;
+                    bool isReversed = ((attribute & AttrReverse) != 0) != isScreenReversed;
+                    bool hasCursor = cellAddress == cursorAddress;
+
+                    int place = ((top + firstLine) * _fbWidth) + shape.FirstDot + (column * shape.Dots);
+                    for (int line = firstLine; line < endLine; line++)
                     {
-                        byte attr = _vram[MapVideoRamAddress(attrBase + cell)];
-                        fg = attr & AttrColorMask;
-                        // The reverse attribute is XORed with the whole-screen reverse. Not measured.
-                        reverse = ((attr & AttrReverse) != 0) ^ screenReverse;
-                        underline = (attr & AttrUnderline) != 0;
-                        altSet = (attr & AttrAltCharset) != 0;
-                        // Flash: the cell blanks to background on the "off" blink phase.
-                        if ((attr & AttrFlash) != 0 && !AttributeBlinkVisible())
+                        int pixels = line < endPattern ? shape.Widen(_vram[MapVideoRamAddress(pattern + line)]) : 0;
+                        if (line == underline)
                         {
-                            blank = true;
+                            pixels = 0xFFFF;
                         }
-                    }
-
-                    int glyphBase = charBase + screenCode * bytesPerChar + (altSet ? altCharOffset : 0);
-                    bool isCursorCell = cell == cursorCell;
-
-                    for (int line = 0; line < charHeight; line++)
-                    {
-                        // Glyph pixel bits for this scan-line, blanked beyond R23.
-                        byte bits;
-                        if (blank || line > verticalCharSize)
+                        if (isReversed != (hasCursor && CursorCoversLine(line, cursorStart, cursorEnd)))
                         {
-                            bits = 0x00;
+                            pixels ^= 0xFFFF;
                         }
-                        else
-                        {
-                            bits = _vram[MapVideoRamAddress(glyphBase + line)];
-                        }
-
-                        // Underline: force a solid line at the R29 scan-line (it still
-                        // obeys reverse/cursor below).
-                        if (underline && line == underlineLine)
-                        {
-                            bits = 0xFF;
-                        }
-
-                        if (reverse)
-                        {
-                            bits = (byte)~bits;
-                        }
-
-                        // The cursor reverses the cell on the scan-lines it spans, on
-                        // its visible blink phase.
-                        if (isCursorCell && cursorPhaseOn && CursorCoversLine(line, cursorStart, cursorEnd))
-                        {
-                            bits = (byte)~bits;
-                        }
-
-                        int py = row * charHeight + line;
-                        int rowBase = py * width + col * GlyphWidth;
-                        for (int px = 0; px < GlyphWidth; px++)
-                        {
-                            int colorIndex = (bits & (0x80 >> px)) != 0 ? fg : bg;
-                            buffer[rowBase + px] = VdcPalette.Colors[colorIndex];
-                        }
+                        PaintCellLine(buffer, place, top + line, pixels, in shape, foreground, background);
+                        place += _fbWidth;
                     }
                 }
+                screenRow += rowStep;
+                attributeRow += rowStep;
             }
         }
 
         /// <summary>
-        /// Draw a bitmap frame: one bit per pixel straight from video RAM, 8 pixels per
-        /// byte, leftmost pixel in bit 7.
+        /// The size of a character cell and what the chip makes of the eight pixels of a byte in it:
+        /// registers 22 and 25 and the version of the chip.
         /// </summary>
-        /// <param name="buffer">Frame buffer, already sized columns x 8 by rows x charHeight.</param>
-        /// <param name="columns">Bytes shown per line (R1).</param>
-        /// <param name="rows">Rows shown (R6). A row is one cell of attribute colour high.</param>
-        /// <param name="charHeight">Scan-lines per row (R9 + 1).</param>
-        /// <param name="rowStep">Address step from one line to the next (R1 + R27).</param>
         /// <remarks>
-        /// Source: the oxyron.de VDC register table; not measured.
+        /// Rules, from PRG p.328-331 and MAPPING p.448-451:
+        ///  - Register 22 bits 7-4 give the width of the cell in pixels minus 1; with double width
+        ///    pixels (register 25 bit 4) the width itself, and the displayed part in bits 3-0 is then
+        ///    one larger too.
+        ///  - Bits 3-0 above the width minus 1: no empty pixels.
+        ///  - Otherwise bits 3-0 are (displayed pixels plus register 25 bits 3-0) modulo the width.
+        ///    So the displayed pixels are the difference of the two, modulo the width. For a picture
+        ///    at rest on version 1 that is bits 3-0 plus 1, on version 0 bits 3-0 themselves. The
+        ///    values of PRG, 7 and 4 for 5 of 8 pixels, are those of version 1. For version 0 the
+        ///    rule is a choice: MAPPING calls bits 3-0 the number of pixels, which agrees with it.
+        ///  - A byte has eight pixels; what the cell has beyond them is empty.
+        ///  - Register 25 bit 5 repeats the last displayed pixel through the empty ones, not in a
+        ///    bitmap.
+        ///  - Version 1 and up: the picture is at rest when register 25 bits 3-0 equal register 22
+        ///    bits 7-4, and each one less moves it a pixel to the left. Version 0: at rest at 0, and
+        ///    each one more moves it a pixel to the right.
         ///
-        ///  - The first line starts at the display start address (R12/R13). Every
-        ///    scan-line, of every row, steps on by R1 + R27 bytes.
-        ///  - Attributes off (R25 bit 6 clear): a 1 bit takes the R26 high nibble
-        ///    (foreground), a 0 bit the R26 low nibble (background).
-        ///  - Attributes on: one attribute byte per 8 pixel wide, R9 + 1 line high cell,
-        ///    from the attribute start address (R20/R21), stepping R1 + R27 bytes per row.
-        ///    Low nibble = colour of 1 bits (foreground), high nibble = colour of 0 bits
-        ///    (background). The blink, underline, reverse and character set bits that the
-        ///    high nibble means in text mode do not exist in bitmap mode.
-        ///  - Reverse screen (R24 bit 6) flips the 8 bits before the colour is chosen.
-        ///    GEOS 128 runs with it on, so there a 1 bit shows the background colour.
-        ///  - On scan-lines of a row after line R23, the byte counts as 0 (and is then
-        ///    still flipped by reverse screen).
-        ///  - No cursor is drawn in bitmap mode.
-        ///
-        /// The pixel shift of horizontal smooth scroll (R25 bits 0-3) is not built: the
-        /// frame is drawn at the rest position. GEOS writes the rest value on chips of
-        /// version 1 and 2.
+        /// Choices, no document says it: register 22 bits 7-4 at 0, as after a reset, give the usual 8
+        /// pixels; a scroll value above the one for rest does not move the picture (version 1); what
+        /// comes in at the left is the background colour of register 26 (version 0).
         /// </remarks>
+        private readonly struct CellShape
+        {
+            /// <summary>
+            /// Width of the cell in dots of the picture.
+            /// </summary>
+            public readonly int Dots;
+
+            /// <summary>
+            /// Where the first cell of a line starts: below 0 when the picture has moved to the left.
+            /// </summary>
+            public readonly int FirstDot;
+
+            /// <summary>
+            /// 1 when a cell comes in at the right of the line, 0 when not.
+            /// </summary>
+            public readonly int ExtraColumns;
+
+            /// <summary>
+            /// Dots of one pixel: 2 in double width, else 1.
+            /// </summary>
+            public readonly int DotsOfAPixel;
+
+            private readonly int _shown;     // the pixels of a byte that are displayed
+            private readonly int _lastShown; // the last of them, or 0 when it is not repeated
+            private readonly int _empty;     // the pixels after it, of a cell of up to 16
+
+            /// <summary>
+            /// Works out the shape of a cell.
+            /// </summary>
+            /// <param name="size">
+            /// Register 22.
+            /// </param>
+            /// <param name="mode">
+            /// Register 25.
+            /// </param>
+            /// <param name="version">
+            /// The version of the chip, bits 2-0 of its status.
+            /// </param>
+            public CellShape(byte size, byte mode, byte version)
+            {
+                int total = size >> 4;
+                int displayed = size & 0x0F;
+                int scroll = mode & 0x0F;
+                bool isDouble = (mode & ModeDoubleWidth) != 0;
+                int width = isDouble ? total : total + 1;
+                if (total == 0)
+                {
+                    width = GlyphWidth;
+                    displayed = 0x0F;
+                }
+
+                int lessOne = isDouble ? 1 : 0;
+                int moved;
+                int shown;
+                if (version == 0)
+                {
+                    moved = scroll;
+                    shown = displayed - lessOne - scroll;
+                }
+                else
+                {
+                    moved = Math.Min(scroll - total, 0);
+                    shown = displayed - scroll;
+                }
+
+                shown = displayed - lessOne >= width ? width : ((shown % width) + width) % width;
+                shown = Math.Min(shown, GlyphWidth);
+
+                DotsOfAPixel = isDouble ? 2 : 1;
+                Dots = width * DotsOfAPixel;
+                FirstDot = moved * DotsOfAPixel;
+                ExtraColumns = moved < 0 ? 1 : 0;
+                _shown = (0xFF00 >> shown) & 0xFF;
+                _lastShown = (mode & (ModeSemigraphic | ModeBitmap)) == ModeSemigraphic && shown > 0 ? 0x100 >> shown : 0;
+                _empty = 0xFFFF >> shown;
+            }
+
+            /// <summary>
+            /// Gives the pixels of the whole cell for a byte of a pattern or of the bitmap.
+            /// </summary>
+            /// <param name="pattern">
+            /// The byte; bit 7 is the leftmost pixel.
+            /// </param>
+            /// <returns>
+            /// The pixels, the leftmost in bit 15.
+            /// </returns>
+            public int Widen(byte pattern)
+            {
+                int pixels = (pattern & _shown) << 8;
+                return (pattern & _lastShown) != 0 ? pixels | _empty : pixels;
+            }
+        }
+
+        // Register 25: bit 4 makes every pixel two dots wide, bit 5 repeats the last displayed pixel
+        // (PRG p.331, MAPPING p.450-451).
+        private const byte ModeDoubleWidth = 0x10;
+        private const byte ModeSemigraphic = 0x20;
+
+        private CellShape ReadCellShape()
+        {
+            return new CellShape(_regs[VdcRegister.CTH], _regs[VdcRegister.HSS], _version);
+        }
+
+        // A picture that has moved to the right leaves dots at the left that no character covers.
+        private void ClearMovedEdge(uint[] buffer, int dots)
+        {
+            if (dots <= 0)
+            {
+                return;
+            }
+            uint background = VdcPalette.Colors[_regs[VdcRegister.FG] & AttrColorMask];
+            for (int start = 0; start < buffer.Length; start += _fbWidth)
+            {
+                buffer.AsSpan(start, Math.Min(dots, _fbWidth)).Fill(background);
+            }
+        }
+
+        // One scan line of one cell. The place is that of its first dot; for a picture moved sideways
+        // it can lie outside the line, and then only the dots inside are drawn.
+        private void PaintCellLine(uint[] buffer, int place, int line, int pixels, in CellShape shape, uint foreground, uint background)
+        {
+            if (shape.Dots == GlyphWidth && shape.DotsOfAPixel == 1 && shape.FirstDot == 0)
+            {
+                // The usual cell: 8 dots, nothing cut off.
+                Span<uint> dots = buffer.AsSpan(place, GlyphWidth);
+                dots[7] = (pixels & 0x0100) != 0 ? foreground : background;
+                dots[0] = (pixels & 0x8000) != 0 ? foreground : background;
+                dots[1] = (pixels & 0x4000) != 0 ? foreground : background;
+                dots[2] = (pixels & 0x2000) != 0 ? foreground : background;
+                dots[3] = (pixels & 0x1000) != 0 ? foreground : background;
+                dots[4] = (pixels & 0x0800) != 0 ? foreground : background;
+                dots[5] = (pixels & 0x0400) != 0 ? foreground : background;
+                dots[6] = (pixels & 0x0200) != 0 ? foreground : background;
+                return;
+            }
+
+            int lineStart = line * _fbWidth;
+            int first = Math.Max(lineStart - place, 0);
+            int end = Math.Min(lineStart + _fbWidth - place, shape.Dots);
+            int shift = shape.DotsOfAPixel - 1;
+            for (int dot = first; dot < end; dot++)
+            {
+                buffer[place + dot] = ((pixels << (dot >> shift)) & 0x8000) != 0 ? foreground : background;
+            }
+        }
+
+        /// <summary>
+        /// Draws a bitmap frame: every byte of the screen memory is eight pixels of a scan line.
+        /// </summary>
+        /// <remarks>
+        /// Rules, from PRG p.326 and the description of registers 25 and 27 there:
+        ///  - The bytes of a scan line follow each other, and a line starts
+        ///    <paramref name="rowStep"/> bytes after the one before. The attributes do the same, one
+        ///    for each character cell.
+        ///  - An attribute has the foreground colour in bits 3-0 and the background colour in bits
+        ///    7-4, so there is no underline, blinking or reverse here. With attributes off register
+        ///    26 gives both colours.
+        ///  - There is no cursor and no semigraphic mode (MAPPING p.451, p.452).
+        ///  - Register 23 and register 24 bits 6 and 4-0 work as for text.
+        /// </remarks>
+        /// <param name="buffer">
+        /// The framebuffer.
+        /// </param>
+        /// <param name="columns">
+        /// Bytes shown in a scan line.
+        /// </param>
+        /// <param name="rows">
+        /// Character rows shown.
+        /// </param>
+        /// <param name="charHeight">
+        /// Scan lines in a character row.
+        /// </param>
+        /// <param name="rowStep">
+        /// Bytes from one scan line, or one row of attributes, to the next.
+        /// </param>
         private void RenderBitmap(uint[] buffer, int columns, int rows, int charHeight, int rowStep)
         {
-            int width = columns * GlyphWidth;
-            int bitmapBase = (_regs[VdcRegister.DS_HI] << 8) | _regs[VdcRegister.DS_LO];
-            int attrBase = (_regs[VdcRegister.AA_HI] << 8) | _regs[VdcRegister.AA_LO];
+            CellShape shape = ReadCellShape();
+            bool hasAttributes = (_regs[VdcRegister.HSS] & ModeAttributes) != 0;
+            int reversed = (_regs[VdcRegister.VSS] & ReverseScreen) != 0 ? 0xFFFF : 0;
+            int lastShownLine = _regs[VdcRegister.CDV] & 0x1F;
+            int bitmap = (_regs[VdcRegister.DS_HI] << 8) | _regs[VdcRegister.DS_LO];
+            int attributes = (_regs[VdcRegister.AA_HI] << 8) | _regs[VdcRegister.AA_LO];
+            uint foreground = VdcPalette.Colors[_regs[VdcRegister.FG] >> 4];
+            uint background = VdcPalette.Colors[_regs[VdcRegister.FG] & AttrColorMask];
 
-            bool attrEnable = (_regs[VdcRegister.HSS] & ModeAttributes) != 0;   // R25 bit 6
-            bool screenReverse = (_regs[VdcRegister.VSS] & ReverseScreen) != 0; // R24 bit 6
-            int lastDataLine = _regs[VdcRegister.CDV] & 0x1F;                   // R23
-
-            uint fg = VdcPalette.Colors[(_regs[VdcRegister.FG] >> 4) & 0x0F];   // R26 high nibble
-            uint bg = VdcPalette.Colors[_regs[VdcRegister.FG] & 0x0F];          // R26 low nibble
-
-            for (int row = 0; row < rows; row++)
+            int cellCount = columns + shape.ExtraColumns;
+            int lines = rows * charHeight;
+            int moved = _regs[VdcRegister.VSS] & 0x1F;
+            for (int y = 0; y < lines; y++)
             {
-                int attrRowAddress = attrBase + (row * rowStep);
-                for (int line = 0; line < charHeight; line++)
+                (int row, int line) = Math.DivRem(y + moved, charHeight);
+                int data = bitmap + ((y + moved) * rowStep);
+                int colours = attributes + (row * rowStep);
+                int place = (y * _fbWidth) + shape.FirstDot;
+                for (int column = 0; column < cellCount; column++)
                 {
-                    int py = (row * charHeight) + line;
-                    int lineAddress = bitmapBase + (py * rowStep);
-                    bool showData = line <= lastDataLine;
-                    int pixel = py * width;
-
-                    for (int col = 0; col < columns; col++)
+                    if (hasAttributes)
                     {
-                        byte bits = showData ? _vram[MapVideoRamAddress(lineAddress + col)] : (byte)0x00;
-                        if (screenReverse)
-                        {
-                            bits = (byte)~bits;
-                        }
-                        if (attrEnable)
-                        {
-                            byte attr = _vram[MapVideoRamAddress(attrRowAddress + col)];
-                            fg = VdcPalette.Colors[attr & 0x0F];
-                            bg = VdcPalette.Colors[(attr >> 4) & 0x0F];
-                        }
-
-                        for (int px = 0; px < GlyphWidth; px++)
-                        {
-                            buffer[pixel + px] = (bits & (0x80 >> px)) != 0 ? fg : bg;
-                        }
-                        pixel += GlyphWidth;
+                        int attribute = _vram[MapVideoRamAddress(colours + column)];
+                        foreground = VdcPalette.Colors[attribute & AttrColorMask];
+                        background = VdcPalette.Colors[attribute >> 4];
                     }
+                    int pixels = line <= lastShownLine ? shape.Widen(_vram[MapVideoRamAddress(data + column)]) : 0;
+                    PaintCellLine(buffer, place, y, pixels ^ reversed, in shape, foreground, background);
+                    place += shape.Dots;
                 }
             }
         }
@@ -924,42 +1012,38 @@ namespace RetroCore.Chips.MOS.Video.VDC
             return _displayBuffer;
         }
 
-        /// <summary>
-        /// True when the per-cell flash (blink) attribute is currently on its visible
-        /// phase. The rate used is one change every 16 frames, off the free-running frame
-        /// counter. Not measured.
-        /// </summary>
-        /// <returns><see langword="true"/> when flashing cells are shown this frame.</returns>
-        private bool AttributeBlinkVisible() => (_frameCounter & 0x10) != 0;
+        // Blinking characters are shown for half of the time: 8 of 16 frames, or 16 of 32 with
+        // register 24 bit 5 set (PRG p.329, MAPPING p.449). That both halves are as long is a choice,
+        // and so is that the hidden half comes first after a reset.
+        private bool AttributeBlinkVisible()
+        {
+            int half = (_regs[VdcRegister.VSS] & SlowCharacterBlink) != 0 ? 16 : 8;
+            return (_frameCounter & half) != 0;
+        }
 
-        /// <summary>
-        /// Resolve whether the cursor is on its visible blink phase for the current
-        /// R10 cursor mode (bits 5-6): 0 = solid (always on), 1 = invisible,
-        /// 2 = blink fast (~1/16 frames), 3 = blink slow (~1/32 frames).
-        /// </summary>
-        /// <param name="cursorMode">The two-bit cursor mode from R10 bits 5-6.</param>
-        /// <returns><see langword="true"/> when the cursor is drawn this frame.</returns>
+        // Register 24 bit 5: characters blink at 1/32 of the frame rate, not 1/16.
+        private const byte SlowCharacterBlink = 0x20;
+
+        // Register 10 bits 6-5 (PRG p.326): 0 steady, 1 no cursor, 2 blinks at 1/16 of the frame rate,
+        // 3 at 1/32. It is shown for half of the time; that the shown half comes first after a reset
+        // is a choice.
         private bool CursorBlinkVisible(int cursorMode)
         {
             switch (cursorMode)
             {
-                case 0: return true;                       // non-blink, always on
-                case 1: return false;                      // cursor disabled
-                case 2: return (_frameCounter & 0x10) != 0; // fast blink
-                default: return (_frameCounter & 0x20) != 0; // slow blink
+                case 0:
+                    return true;
+                case 1:
+                    return false;
+                default:
+                    return (_frameCounter & (cursorMode == 2 ? 8 : 16)) == 0;
             }
         }
 
-        /// <summary>
-        /// True when the given glyph scan-line falls inside the cursor's start/end
-        /// span. Handles the wrap-around case (start &gt; end) exactly as the VDC does
-        /// (the cursor spans from start to the bottom and wraps to the top through
-        /// end).
-        /// </summary>
-        /// <param name="line">Glyph scan-line being drawn.</param>
-        /// <param name="start">Cursor start scan-line (R10 bits 0-4).</param>
-        /// <param name="end">Cursor end scan-line (R11 bits 0-4).</param>
-        /// <returns><see langword="true"/> when the cursor covers this scan-line.</returns>
+        // The cursor covers the lines from register 10 bits 4-0 up to, not with, register 11: that one
+        // holds "the last (bottom) scan line, plus 1" (PRG p.326). Choices, no document says it: two
+        // equal values give that one line; a start past the end goes on to the bottom of the cell and
+        // covers the lines from the top to the end too.
         private static bool CursorCoversLine(int line, int start, int end)
         {
             if (start == end)
@@ -968,10 +1052,9 @@ namespace RetroCore.Chips.MOS.Video.VDC
             }
             if (start < end)
             {
-                return line >= start && line <= end;
+                return line >= start && line < end;
             }
-            // Wrap-around: start > end → cover [start, bottom] ∪ [top, end].
-            return line >= start || line <= end;
+            return line >= start || line < end;
         }
     }
 }

@@ -153,7 +153,9 @@ namespace RetroCore.Chips.MOS.Tests
         }
 
         // kernal/hw/hw1b.s _DoFirstInitIO: InitVDC, then SetColorMode with the wanted mode.
-        private static MOS8563 StartGeosScreen(int mode, int vramSize = 16384, byte version = 0)
+        // Version 1: GEOS writes $87 to register 25 in mode 0 whatever the version, and 7 is the value
+        // for a picture at rest on version 1 only (Programmer's Reference Guide, page 331).
+        private static MOS8563 StartGeosScreen(int mode, int vramSize = 16384, byte version = 1)
         {
             MOS8563 vdc = new MOS8563(vramSize: vramSize, version: version);
             vdc.Reset();
@@ -921,7 +923,7 @@ namespace RetroCore.Chips.MOS.Tests
             vdc.RenderFrame();
             Assert.That(Pixel(vdc, 0, 0), Is.EqualTo(VdcPalette.Colors[15]), "bitmap: byte $FF is 8 set pixels");
 
-            SetVdcRegister(vdc, 25, 0x00);
+            SetVdcRegister(vdc, 25, 0x07);             // text, at rest on version 1
             vdc.RenderFrame();
             AssertFrameSize(vdc, 640, 200);
             Assert.That(Pixel(vdc, 0, 0), Is.EqualTo(VdcPalette.Colors[Black]), "text: character $FF, left pixel clear");

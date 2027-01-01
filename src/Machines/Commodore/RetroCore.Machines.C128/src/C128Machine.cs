@@ -175,8 +175,9 @@ namespace RetroCore.Machines.C128
     [MachineOption(Name = VdcRamOption, Kind = MachineOptionKind.Enum, Default = "16", Values = "16|64",
         ValueLabels = "16=16 KB (C128)|64=64 KB (C128DCR, or a C128 with the RAM upgrade)",
         Description = "Video RAM of the 80-column chip: 16 KB or 64 KB. GEOS 128 colour modes 2-4 need 64. The machine restarts when the size changes, because the new RAM is empty.")]
-    [MachineOption(Name = VdcVersionOption, Kind = MachineOptionKind.Enum, Default = "0", Values = "0|1|2", RequiresReset = false,
-        Description = "The version number the 80-column chip shows in its status port (bits 0-2). Programs read it: GEOS 128 sets up the screen differently when it is not 0.")]
+    [MachineOption(Name = VdcVersionOption, Kind = MachineOptionKind.Enum, Default = "1", Values = "0|1|2", RequiresReset = false,
+        ValueLabels = "0=First version (8563-R7A)|1=Later version (8563-R8)|2=Version 2",
+        Description = "The version of the 80-column chip. Programs read it in the status port. Some set the screen for the later version only; on the first version the picture is then moved to the right, as with GEOS 128 in black and white.")]
     // The C128's built-in C64-mode ROM: a single 16 KB image holding the C64 BASIC V2
     // (first 8 KB, mapped at $A000-$BFFF) and the C64 KERNAL (second 8 KB, mapped at
     // $E000-$FFFF). GO64 banks these in place of the C128 ROMs. Required only to boot
@@ -379,6 +380,11 @@ namespace RetroCore.Machines.C128
         // The names of the two options of the 80-column chip, and their switches.
         internal const string VdcRamOption = "vdc-ram";
         internal const string VdcVersionOption = "vdc-version";
+
+        // The 8563-R8. Programs made for it look wrong on the 8563-R7A (version 0): Commodore 128 Programmer's
+        // Reference Guide, pages 330 and 331. GEOS 128 writes the later chip's value to register 25 on every
+        // version when its screen is black and white.
+        private const byte DefaultVdcVersion = 1;
         private const string VdcRamArg = "--" + VdcRamOption + "=";
         private const string VdcVersionArg = "--" + VdcVersionOption + "=";
 
@@ -1578,8 +1584,8 @@ namespace RetroCore.Machines.C128
         /// <para><c>--vdc-ram=16|64</c> fits that many KB of video RAM to the 80-column chip. When
         /// the size changes the machine restarts: it stands for changing the RAM chips with the
         /// power off, the new RAM is empty, and the KERNAL writes its 80-column font into that RAM
-        /// at start. <c>--vdc-version=0|1|2</c> sets the number the chip shows in status bits
-        /// 0-2; it takes effect at once.</para>
+        /// at start. <c>--vdc-version=0|1|2</c> chooses the version of the chip, which it
+        /// shows in status bits 0-2 (1 when not given); it takes effect at once.</para>
         /// <para><c>--mouse=none|port1|port2</c> plugs the 1351 mouse into that control port, or
         /// pulls it out; it takes effect at once.</para>
         /// <para><c>--expansion=NAME</c> plugs a device into the expansion port: <c>none</c>, a RAM
@@ -3639,7 +3645,7 @@ namespace RetroCore.Machines.C128
             mmu.SetMemBanks(2);   // 128 KB = 2 × 64 KB banks (native default)
 
             MOS6569 vic = new MOS6569(0xD000);
-            MOS8563 vdc = new MOS8563(0xD600);
+            MOS8563 vdc = new MOS8563(0xD600, version: DefaultVdcVersion);
             MOS6581 sid = new MOS6581(0xD400);
             MOS6526 cia1 = new MOS6526("CIA1");
             cia1.SetAddressRange(0xDC00, 0xDCFF);
