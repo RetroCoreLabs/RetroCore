@@ -1140,7 +1140,6 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
             // process. The sweep is the broad measurement the item is waiting for - it exercises the
             // float and string families a single 3START never touches.
             Registers.ResetMemDataLostWritesAllInstances();
-            Prefetch500.ResetFabricatedOperandCountAllInstances();
 
             // Boot the real init path ONCE; every vector restores this state.
             CpuND500UC cpu = new CpuND500UC(TestImage.LoadStore());
@@ -1315,7 +1314,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
                 $"=== golden-vector sweep: {files.Length} files, match={totMatch} diverge={totDiverge} "
                 + $"notfound={totNotFound} unsupported={totUnsup} reserved={totReserved} ===");
             TestContext.Out.WriteLine(
-                $"    instructions on the new fetch unit: {cpu.Prefetch.Board.InstructionsTaken}, "
+                $"    instructions: {cpu.Prefetch.Board.InstructionsTaken}, "
                 + $"with an operand: {cpu.Prefetch.Board.OperandInstructionsTaken}");
 
             // The type split, with its own total printed so it can be RECONCILED against
@@ -1826,57 +1825,18 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
                 { "FLOAT_MATH_sin.json", 8 }, // 2026-10-19: was 16, D-constant goldens corrected from ND-05.009.4 Table 13 and 6.5.1
                 { "FLOAT_MATH_cos.json", 4 }, // 2026-10-19: was 16, D-constant goldens corrected from ND-05.009.4 Table 13 and 6.5.1
                 { "FLOAT_MATH_tan.json", 4 }, // 2026-12-31: was 12, products on 54 + 1 bits (FloatMultiplier); 2026-10-19: was 20, D-constant goldens corrected from ND-05.009.4 Table 13 and 6.5.1
-                // WRONG-GOLDEN packed decimal (A3, 2026-09-04). ND-05.009.4 p.339-340 puts the
-                // BCD/ASCII descriptor's FIELD WIDTH in bits 15-0 (range 0..31) and the scaling
-                // factor in bits 23-16; StringDescriptor.cs:80-85 reads FW from bits 17-13 and SC
-                // from 23-18, and the corpus generator seeds to match
-                // (TestND500_GenerateComprehensiveTests.cs:1922, `fieldWidth << 13`). Under the
-                // REAL layout every one of these vectors has FW = 0, which p.340 EMPTY OPERANDS
-                // makes a descriptor-range condition - so the goldens' Z/S come from a BCD sum the
-                // machine never performs. The microcode reads the same low five bits the manual
-                // does (001022B `AND 37B B,DATA SET COND,MZRO`).
-                // NOTE, do not read these as "the engine is right": the engine retires them with
-                // Z=C=S=O=0 and no write, but through an error tail it reaches for its OWN reason -
-                // the packed rows never deliver the descriptor word to the DATA latch (ADJ-A3 1.2,
-                // engine gap A), and the BCD unit is unmodeled on top of that (gap B). Regenerating
-                // these vectors needs BOTH fixed, not just the descriptor layout.
-                // ALL REGENERATED 2026-09-22 with a READABLE descriptor. The FW=0 diagnosis above
-                // was right, and the generator wrote FW into bits 17-13 where §17.1 and
-                // DecLoadDesc both put it in the low five bits. With that fixed (and the field
-                // right justified, sign included in FW) these vectors finally carry real BCD:
-                // a padd golden now records 848 + 19 = 000867. The engine does not model the BCD
-                // unit, so it stops at the first BCD word and every one reports notfound - which
-                // is the honest answer, and replaces a flag comparison on a field nobody read.
-                { "ARITHMETIC_padd.json",      0 },
-                { "ARITHMETIC_paddr.json",     0 },
-                { "ARITHMETIC_pmpy.json",      0 },
-                { "ARITHMETIC_pmpyr.json",     0 },
-                // PSUB/PSUBR used to need no line because their 360 goldens all recorded st=0 and
-                // so "matched" the same non-execution - 720 vacuous passes, called out as such at
-                // the time. Regenerated, they report notfound like the rest. That is where most of
-                // the deliberate MatchFloor drop at the bottom of this file comes from.
-                { "ARITHMETIC_psub.json",      0 },
-                { "ARITHMETIC_psubr.json",     0 },
-                // Same defect, harder: these vectors seed NO memory at all ("ram": []) and B=0, so
-                // both descriptor words are zero - FW=0 under any layout - yet the golden records
-                // st = 2080 = Z + IVO (bit 11). p.341 makes IVO a bad code IN A DIGIT POSITION;
-                // a zero-width field has none, and p.340 checks the width first.
-                // PPACK and PUPACK REGENERATED 2026-09-22 with real operands and a readable
-                // descriptor (the note above called for exactly this). The generator now seeds the
-                // ASCII side too, and writes FW in bits 4-0 with the field right justified, so
-                // these vectors finally carry a value: a PPACK/PUPACK round trip of -848 is
-                // verified in both directions.
-                //   ppack   still diverges 36 - the engine RUNS it and gets it wrong. Honest.
-                //   pupack  is now notfound=36 - the engine stops at the first BCD word instead of
-                //           silently agreeing about a flag on a field it never read. Also honest,
-                //           and strictly better than the divergence it replaced.
-                // ppackr and pupackr were regenerated too (2026-09-22): ppackr still diverges 36,
-                // pupackr joins pupack at notfound.
-                { "ARITHMETIC_ppack.json",   36 },
-                { "ARITHMETIC_ppackr.json",  36 },
+                // The decimal instructions, chapter 17: every case matches.
+                { "ARITHMETIC_padd.json",     0 },
+                { "ARITHMETIC_paddr.json",    0 },
+                { "ARITHMETIC_pmpy.json",     0 },
+                { "ARITHMETIC_pmpyr.json",    0 },
+                { "ARITHMETIC_psub.json",     0 },
+                { "ARITHMETIC_psubr.json",    0 },
+                { "ARITHMETIC_ppack.json",    0 },
+                { "ARITHMETIC_ppackr.json",   0 },
                 { "ARITHMETIC_pupack.json",   0 },
                 { "ARITHMETIC_pupackr.json",  0 },
-                { "COMPARE_pcomp.json",      0 },
+                { "COMPARE_pcomp.json",       0 },
                 // WRONG-GOLDEN PSUM carry (A3, 2026-09-04). 11.20: "carry from most significant
                 // bit -> C (integer)" - the MSB of the DATA TYPE. The microcode multiplies
                 // (002143B EX,MUL) then adds at the macro type with a plain ST,SAVA (002145B), so
@@ -2345,7 +2305,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
                 // SWAP's own register write word took the INTEGER bank for every type, so
                 // `F SWAP r1, r2` put the float into I1 and left A1/A2 alone. F and W share one
                 // microword body (002016B/002017B), so the operand type is the only thing that
-                // can pick the bank. See Prefetch500.ExecuteSwapWrite.
+                // can pick the bank. See PrefetchBoard.ResultPlace.
                 { "FLOAT_MATH_biconv.json", 5 },
                 // 2026-09-09e - the A/E accumulator register-assign families (a1:=..e4:= /
                 // a1=:..e4=:, dedicated opcodes 0xFE30+) now generate (the register number is in
@@ -2363,12 +2323,6 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
                 { "MOVE_a2_=.json", 0 },
                 { "MOVE_a3_=.json", 0 },
                 { "MOVE_a4_=.json", 0 },
-                // 2026-09-09: SHIFT_pshift / SHIFT_pshiftr generated for the first time ("PSHIFT
-                // B.100, B.200", packed source at B+400 -> dest at B+500, both scale 0 = a packed
-                // move). The golden writes the dest digits and Z/S (e.g. m[21F5..7]=08 49 0D for
-                // -849, S=1); the microword leaves the seeded zero (00 .. 0C) and sets no flags -
-                // the same 100%-diverge shape as ppack/ppackr/pupack/pupackr above. One packed-BCD
-                // descriptor-operand adjudication for the whole cluster.
                 // 2026-09-09: STRING_sfill regenerated as "tn SFILL B.100" - 168 vectors that used to
                 // be ONE opcode (0xFD7C, BI1) now cover all 24 SFILL opcodes (BI/BY/H/W/F/D x r1-4).
                 // 132 match; 36 diverge, sample "F1 SFILL B.100": golden fills 3F 80 00 00 (float
@@ -2385,7 +2339,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
                 // JMPREL whose arm index is `3 AND NOT PSTAT` (004266-004276), and Regs.Pstat was
                 // a latch nothing ever wrote, so every register chose the same arm and the fill
                 // value stayed zero. PSTAT's EP field (the COMPLEMENTED opcode, NEC-01 3.17.1) is
-                // now filled in at decode. See Prefetch500's decode path.
+                // now filled in at decode. See PrefetchBoard.PrefetchConnection.
             };
             // Every family that is off, not only the first: one red family used to hide the rest.
             var offCount = new List<string>();
@@ -2688,16 +2642,6 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
             // ND500UC docs/ISLAND-FIX-PLAN-ND500UC-2026-09-27.md.
             Dictionary<string, int> notFoundByFamily = new Dictionary<string, int>(StringComparer.Ordinal)
             {
-                // ── THE PACKED-BCD UNIT IS NOT MODELLED AT ALL. Listed are the two families that do not run;
-                // the others run and give wrong answers, so they are counted as diverging.
-                // EXUNIT 2 returns false and the caller raises "not modeled yet" - which is the
-                // CORRECT handling of an unimplemented path (RULE #M0: fail loudly, never return a
-                // plausible value). These counts are honest refusals, not wrong answers. The 2026-09-22
-                // regeneration gave these families real BCD descriptors (field width in the low five
-                // bits per §17.1), which is why they moved from vacuous "matches" to notfound.
-                { "FLOAT_MATH_pwconv.json", 36 },
-                { "FLOAT_MATH_wpconv.json", 36 },
-
                 // ── THE CALL / ENTER FAMILY: ENTB only, the others run.
                 // ENTT itself is green on a REAL trap frame
                 // (EnttRettMilestoneTests.EnttRett_LocalTrapHandler_FullCycle), so these are the
@@ -2753,15 +2697,8 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
             TestContext.Out.WriteLine(
                 "    total counts every value overwritten before a read, including reads nobody wanted; "
                 + "only the STAGED figure is a defect count.");
-            TestContext.Out.WriteLine(
-                $"=== fabricated (re-present placeholder) operands handed back across this sweep: "
-                + $"{Prefetch500.FabricatedOperandCountAllInstances} ===");
-            TestContext.Out.WriteLine(
-                "    zero means this sweep does NOT exercise the re-present path, so it cannot vouch "
-                + "for the guard on it - only the SINTRAN lane (LINKER-B01) does.");
-
-            // ── TWO DEFECT GATES ON THE DIAGNOSTIC COUNTERS (2026-09-28). Unlike the per-family
-            // counts above these are not pins at a measured value - they assert ZERO, because
+            // ── A DEFECT GATE ON THE DIAGNOSTIC COUNTER (2026-09-28). Unlike the per-family
+            // counts above this is not a pin at a measured value - it asserts ZERO, because
             // non-zero means a real defect rather than a changed number.
             //
             // A STAGED MemData loss means the shared latch dropped a value that had an intended
@@ -2773,14 +2710,6 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
                 + "is now losing values that matter. The total loss count is expected to "
                 + "be non-zero; only the staged figure is a defect.");
 
-            // The re-present placeholder handing back operands during the sweep would mean this
-            // corpus now reaches a path only the SINTRAN lane was known to reach. That is worth
-            // knowing either way - it would make the sweep able to vouch for the 3B.1 guard.
-            Assert.That(Prefetch500.FabricatedOperandCountAllInstances, Is.Zero,
-                "the fresh-start re-decode handed back a placeholder operand during the sweep. That is "
-                + "not necessarily a regression - it means the corpus now exercises the path from plan "
-                + "item 3B.1, which until now only the SINTRAN lane reached. Check WHICH family, then "
-                + "decide whether the guard held.");
             TestContext.Out.WriteLine(
                 $"=== notfound gated per family: {notFoundAccounted} of {totNotFound} vectors across "
                 + $"{notFoundByFamily.Count} named families ===");

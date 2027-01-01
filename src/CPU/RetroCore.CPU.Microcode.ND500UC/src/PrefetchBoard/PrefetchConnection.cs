@@ -10,8 +10,7 @@ using System;
 namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
 {
     /// <summary>
-    /// Connects <see cref="PrefetchUnit"/> to the engine while the old fetch code
-    /// (<see cref="Prefetch500"/>) is still there. An instruction runs wholly on one of the two.
+    /// Connects <see cref="PrefetchUnit"/> to the registers and the memory of the processor.
     /// </summary>
     /// <remarks>
     /// <para>What the OR bits of a microword select follows from the manual's operand list alone
@@ -27,8 +26,6 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
     /// those of the first operand (multiplexer 6A, 5104 sheet 5). The source on the B bus is always the
     /// operand of the step (2A, and BREG on 5111 sheet 2). So W ADD2 reads one and writes the other in
     /// the same word, 001150B.</para>
-    /// <para>The unit is not finished. An instruction without a format is refused before anything in the engine has changed, and then the
-    /// old code runs it: see <see cref="CanRun"/>.</para>
     /// </remarks>
     public sealed class PrefetchConnection : IOperandPorts
     {
@@ -77,6 +74,9 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
             }
         }
 
+        // A count and an address.
+        private const uint DescriptorBytes = 8;
+
         /// <summary>Creates the connection.</summary>
         /// <param name="regs">The registers of the engine.</param>
         /// <param name="engine">The engine, for its memory channels.</param>
@@ -87,19 +87,22 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
             _unit = new PrefetchUnit(this);
         }
 
-        /// <summary>False sends every instruction to the old code; for comparing the two.</summary>
-        public bool Enabled = true;
-
-        /// <summary>Instructions the new unit has taken.</summary>
+        /// <summary>
+        /// Instructions the prefetch has taken.
+        /// </summary>
         public long InstructionsTaken;
 
         /// <summary>Those of them that have an operand.</summary>
         public long OperandInstructionsTaken;
 
-        /// <summary>Jumps the new unit has ended, taken or not.</summary>
+        /// <summary>
+        /// Jumps that have ended, taken or not.
+        /// </summary>
         public long JumpsTaken;
 
-        /// <summary>True while the instruction being executed belongs to the new unit.</summary>
+        /// <summary>
+        /// The prefetch has an instruction with its operands. Not after a page fault in its code, and not before the word that takes it.
+        /// </summary>
         public bool Active { get; private set; }
 
         /// <summary>
@@ -206,11 +209,26 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
             return _this.Alternative && _unit.RequestsFollowPrefix(stepEnds);
         }
 
-        /// <summary>True for an address inside the data of an operand with the ALT prefix.</summary>
-        /// <param name="address">Logical data address.</param>
-        /// <returns>False for its descriptor and for everything else.</returns>
+        /// <summary>
+        /// True for an address inside the data of an operand with the ALT prefix.
+        /// </summary>
+        /// <remarks>
+        /// The prefetch does not know how long a string or a decimal field is. Its microprogram reads the second word of the descriptor and the data, and
+        /// nothing else, so everything outside the two words of the descriptor is data.
+        /// </remarks>
+        /// <param name="address">
+        /// Logical data address.
+        /// </param>
+        /// <returns>
+        /// False for its descriptor and for everything else.
+        /// </returns>
         public bool IsAlternativeData(uint address)
         {
+            if (_unit.HasOperand && _unit.Operand.ImplicitDescriptor && _this.Alternative)
+            {
+                return address - _unit.Operand.Address >= DescriptorBytes;
+            }
+
             return _unit.HasOperand && ((_this.Alternative && _this.Holds(address)) || (_first.Alternative && _first.Holds(address)));
         }
 
@@ -259,7 +277,9 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
         // What the instruction does with the operand of this step.
         private OperandAccess Access => _unit.Format.Operands[_unit.Step.Operand].Access;
 
-        /// <summary>The old code has the instruction.</summary>
+        /// <summary>
+        /// The prefetch lets go of the instruction.
+        /// </summary>
         public void Release()
         {
             Active = false;
@@ -292,25 +312,20 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
         }
 
         /// <summary>
-        /// Takes the instruction at an address if the new unit can run it.
+        /// Takes the instruction at an address.
         /// </summary>
-        /// <param name="address">Program address of the operation code.</param>
-        /// <param name="operationCode">The code there, already read by the engine.</param>
-        /// <param name="faulted">True when a program or address word read faulted.</param>
-        /// <returns>True when the new unit has it.</returns>
-        public bool TryTake(uint address, int operationCode, out bool faulted)
+        /// <param name="address">
+        /// Program address of the operation code.
+        /// </param>
+        /// <returns>
+        /// <c>false</c> when a page with the instruction or with an address is missing.
+        /// </returns>
+        public bool Take(uint address)
         {
             Release();
-            faulted = false;
-            if (!Enabled || !CanRun(InstructionFormat.Find(InstructionFormat.OperationCode(operationCode))))
-            {
-                return false;
-            }
-
             _unit.Start(address);
             if (!_unit.TakeNext(false))
             {
-                faulted = true;
                 return false;
             }
 
@@ -501,7 +516,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
         /// <returns>1, 2 or 4.</returns>
         public int OperandBytes(int type)
         {
-            return _unit.HasOperand ? BytesOf(Selected.Type) : Prefetch500.ElementSize(type);
+            return BytesOf(_unit.HasOperand ? Selected.Type : (OperandType)type);
         }
 
         /// <summary>PRF,PCONT or PRF,FADC inside an instruction: the next step.</summary>
@@ -693,14 +708,6 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
             _resultLeast = true;
         }
 
-        /// <summary>True when the parts an instruction needs are built.</summary>
-        /// <param name="format">The format.</param>
-        /// <returns>False for what still belongs to the old code.</returns>
-        private static bool CanRun(InstructionFormat format)
-        {
-            return format.Known;
-        }
-
         private void FetchOperand(bool ea1Inhibited)
         {
             uint address = _unit.Operand.Address;
@@ -714,7 +721,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
             {
                 // "Only the byte string is found in the alternative domain" (14.1). The words that read and write the strings have no
                 // ORMEM. The prefetch keeps one prefix for such requests (12A, 5018 sheet 5), and with two operands it is not known which.
-                throw new NotImplementedException($"a string with the ALT prefix and another operand at P {Convert.ToString(_regs.P, 8)}B: the microprogram moves it with requests without ORMEM, and which of the prefixes they follow is not known");
+                throw new NotImplementedException($"a string or a decimal number with the ALT prefix and another operand at P {Convert.ToString(_regs.P, 8)}B: the microprogram moves it with requests without ORMEM, and which of the prefixes they follow is not known");
             }
 
             if (_unit.Operand.Descriptor || _unit.Operand.ImplicitDescriptor)

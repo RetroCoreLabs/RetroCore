@@ -126,7 +126,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
             // those two and nothing else). 004266 is supposed to load them from the macro
             // register pair via a JMPREL table. Watch the writes rather than guess.
             var writes = new System.Text.StringBuilder();
-            Prefetch500.RegisterWriteTrace = m =>
+            Registers.RegisterWriteTrace = m =>
             {
                 // THE LISTING NUMBERS THESE REGISTERS IN OCTAL, THE ENGINE INDEXES IN DECIMAL.
                 // AM#21 octal = index 17; AM#20 octal = index 16. Filtering on "[21]" watches
@@ -138,7 +138,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
             };
             OracleRunner.RunMicroOnly(D1Sfill, seed, pre, cells, out uint[] got,
                 microCompletions: 1, budgetOverride: 8192);
-            Prefetch500.RegisterWriteTrace = null;
+            Registers.RegisterWriteTrace = null;
 
             TestContext.Out.WriteLine(
                 $"D1 SFILL  A1(most)=0x{Most:X8}  E1(least)=0x{Least:X8}  I1=0xEE");

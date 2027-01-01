@@ -10,7 +10,7 @@ using NUnit.Framework;
 namespace RetroCore.CPU.Microcode.ND500UC.Tests
 {
     /// <summary>
-    /// LOOPI, LOOPD and LOOP on the new fetch unit (ND-05.009.4, 13.4 to 13.6). The microprogram takes the jump first
+    /// LOOPI, LOOPD and LOOP (ND-05.009.4, 13.4 to 13.6). The microprogram takes the jump first
     /// (PRF,CEOPT in 002254B) and stores the index after it (002323B), so the prefetch must keep where the
     /// result goes until the next instruction is taken.
     /// </summary>
@@ -73,7 +73,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
                 taken = cpu.Prefetch.Board.OperandInstructionsTaken;
                 jumps = cpu.Prefetch.Board.JumpsTaken;
             });
-            Assert.That((taken, jumps), Is.EqualTo((1L, 1L)), "the loop and its jump on the new unit");
+            Assert.That((taken, jumps), Is.EqualTo((1L, 1L)), "the loop and its jump on the prefetch board");
             Assert.That((cells[2], cells[4]), Is.EqualTo((Encode(type, second), Encode(type, third))), "the operands that are only read");
             cell = cells[0];
             least = cells[1];
@@ -303,7 +303,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
             OracleRunner.MemCell[] memory = [new OracleRunner.MemCell(0x87FC, 4, 3), new OracleRunner.MemCell(0xA000, 4, 7)];
             OracleRunner.Result r = OracleRunner.RunBoth(code, seed, memory, memory, map, microSetup: cpu => engine = cpu);
             Assert.That(r.Micro, Is.Not.Null, r.UnsupportedReason);
-            Assert.That(engine!.Prefetch.Board.OperandInstructionsTaken, Is.GreaterThan(1), "started again on the new unit");
+            Assert.That(engine!.Prefetch.Board.OperandInstructionsTaken, Is.GreaterThan(1), "started again on the prefetch board");
             Assert.That((engine.Memory!.Read(0x87FC, 4), engine.Memory.Read(0xA000, 4)), Is.EqualTo((first, second)));
         }
     }

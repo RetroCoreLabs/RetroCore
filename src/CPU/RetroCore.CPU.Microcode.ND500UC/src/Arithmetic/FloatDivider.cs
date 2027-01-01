@@ -26,15 +26,28 @@ namespace RetroCore.CPU.Microcode.ND500UC
     /// <para><b>The correcting bits</b></para>
     /// SP is used with every bit turned round, which is the two's complement less one unit. The course says that the two's complement is used, and the
     /// PROM 038-00 on 5009 sheet 4 adds what is missing: its address has the 4 highest bits of the multiplier, and bits 5 to 8 of the product are where
-    /// one unit of SP times those bits falls. NOT KNOWN: what it adds in the last step to make up for the error of the method. That is left out here, and the
-    /// last bit of a quotient can be wrong for it.
+    /// one unit of SP times those bits falls.
+    /// <para><b>The correcting bits of the last step: CALCULATED, not read from the chip</b></para>
+    /// Nobody has read the PROM. In the last step its address is the 3 highest bits of the product, the highest bit of B below the leading 1, the two bits of B
+    /// below the table address, and SINGLE (5009 sheet 4). Those are the numbers that the error of the method depends on: it is largest at the ends of a table step, and NEC-01 says
+    /// that it always goes the same way "and therefore compensation has been introduced". So an entry here is the largest error there is at its address, rounded up:
+    ///  - the missing unit of SP, which is one more than the 3 bits of the product in units of bit 5.
+    ///  - the error of the method, the quotient times the distance from 1 of SP, squared once (32 bits, units of bit 33) or twice (64 bits, units of bit 5).
+    /// Norsk Data's own quotients (test program DESMODUR) limit nine of the entries, and the calculated ones are inside all nine. Other amounts are inside them
+    /// too, so the last bit of a 64-bit quotient can still be another than that of the machine.
     /// </remarks>
     public static class FloatDivider
     {
         // The exponent field of the numbers from 1.0 up to 2.0.
         private const int OneExponent = Float500.ExpBias + 1;
 
+        // SA and SP have 56 bits.
+        private const ulong SavedBits = 0xFFFF_FFFF_FFFF_FF00;
+
         private static readonly ushort[] s_table = CreateTable();
+
+        // What the last step adds: bits 0 to 2 of the index are bits 60 to 62 of the product, 3 and 4 the bits of B below the table address, 5 the highest bit of B, 6 SINGLE.
+        private static readonly ulong[] s_lastStep = CreateLastStep();
 
         /// <summary>
         /// Steps 1 and 2: a number times the table value for 1/B.
@@ -84,6 +97,9 @@ namespace RetroCore.CPU.Microcode.ND500UC
         /// <param name="p">
         /// SP.
         /// </param>
+        /// <param name="bMost">
+        /// B, most significant half.
+        /// </param>
         /// <param name="negative">
         /// The sign.
         /// </param>
@@ -96,9 +112,11 @@ namespace RetroCore.CPU.Microcode.ND500UC
         /// <returns>
         /// The quotient and its status.
         /// </returns>
-        public static FloatResult Last(ulong a, ulong p, bool negative, int exponent, bool single)
+        public static FloatResult Last(ulong a, ulong p, uint bMost, bool negative, int exponent, bool single)
         {
-            ulong product = TimesComplement(a, p, out bool sticky);
+            ulong product = FloatMultiplier.Product(~p & SavedBits, a, out bool sticky);
+            uint address = (uint)(product >> 60) & 7 | (bMost >> 7 & 3) << 3 | (bMost >> 21 & 1) << 5 | (single ? 0x40u : 0);
+            product += s_lastStep[address];
             return Normalize(product, sticky, negative, exponent, single);
         }
 
@@ -156,6 +174,32 @@ namespace RetroCore.CPU.Microcode.ND500UC
             return table;
         }
 
+        private static ulong[] CreateLastStep()
+        {
+            ulong[] table = new ulong[128];
+            for (int address = 0; address < table.Length; address++)
+            {
+                int product = address & 7;
+                if (product == 0)
+                {
+                    continue;                       // only 0 divided by something: any other product is at least a quarter
+                }
+
+                // The largest quotient at this address is (product + 1) / 4. SP is at most 2 to the minus 14th from 1 at the ends of a table step when B is 1.0, and half that
+                // in the two quarters round the middle. It goes down with B, which is at least 1.5 when its highest bit is on.
+                bool ends = ((address >> 3) & 3) is 0 or 3;
+                bool single = (address & 0x40) != 0;
+                double distance = (ends ? 1.0 : 0.5) / ((address & 0x20) != 0 ? 1.5 : 1.0);
+                double squared = distance * distance;
+                double method = (product + 1) * 0.5 * (single ? squared : squared * squared);
+                table[address] = single
+                    ? ((ulong)Math.Ceiling(method) << 33) + ((ulong)(product + 1) << 5)
+                    : (ulong)Math.Ceiling(product + 1 + method) << 5;
+            }
+
+            return table;
+        }
+
         private static ulong Entry(uint bMost)
         {
             return (ulong)s_table[(bMost >> 9) & 0x1FFF] << 48;
@@ -169,8 +213,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
 
         private static ulong TimesComplement(ulong saved, ulong p, out bool sticky)
         {
-            const ulong Bits = 0xFFFF_FFFF_FFFF_FF00;
-            ulong product = FloatMultiplier.Product(~p & Bits, saved, out sticky);
+            ulong product = FloatMultiplier.Product(~p & SavedBits, saved, out sticky);
 
             // One unit of SP times the 4 highest bits of the other number falls in bits 4 to 7. The PROM has bit 5 as its lowest.
             return product + ((((saved >> 60) + 1) >> 1) << 5);

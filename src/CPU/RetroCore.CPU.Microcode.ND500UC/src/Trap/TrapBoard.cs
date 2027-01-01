@@ -5,6 +5,7 @@
 // RetroCore -- Emulating yesterday's technology with today's code
 //
 
+using RetroCore.CPU.Microcode.ND500UC.PrefetchBoard;
 using static RetroCore.CPU.Microcode.ND500UC.BusSelect;
 
 namespace RetroCore.CPU.Microcode.ND500UC
@@ -20,7 +21,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
 
         private readonly CpuND500UC _cpu;
         private readonly Registers _regs;
-        private readonly Prefetch500 _prefetch;
+        private readonly PrefetchControl _prefetch;
 
         internal TrapBoard(CpuND500UC cpu)
         {
@@ -710,7 +711,28 @@ namespace RetroCore.CPU.Microcode.ND500UC
                         break;
                     }
                     default:                    // ST,SAVB - BCD status
-                        throw NotBuilt.At("ST,SAVB (BCD status save) at CS ", address, ": the BCD unit's status is not modeled yet");
+                    {
+                        // Trap board 5019 sheet 3: zero (4E), sign (7A) and BCD overflow (21D) come from the decimal unit. C (9C) and O (8D) are off. "Invalid
+                        // operation" comes only from a write to the status register (8F), and the microprogram does that (007453B).
+                        uint s1 = _regs.S1 & ~Registers.S1DataStatusMask;
+                        if (_regs.Decimal.Zero)
+                        {
+                            s1 |= Registers.S1Zero;
+                        }
+
+                        if (_regs.Decimal.Negative)
+                        {
+                            s1 |= Registers.S1Sign;
+                        }
+
+                        if (_regs.Decimal.Overflow)
+                        {
+                            s1 |= (uint)S1Status.BcdOverflow;
+                        }
+
+                        _regs.S1 = s1;
+                        break;
+                    }
                 }
             }
             else if (w.StCtl != 0)

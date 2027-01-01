@@ -223,7 +223,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
                 $"addr0={((uint)m[MsgBase + 32] << 16) | m[MsgBase + 33]:X} addr1={((uint)m[MsgBase + 34] << 16) | m[MsgBase + 35]:X} " +
                 $"val0={((uint)m[MsgBase + 64] << 16) | m[MsgBase + 65]:X} val1={((uint)m[MsgBase + 66] << 16) | m[MsgBase + 67]:X} " +
                 $"hw5={m[MsgBase + 5]:X} hw6={m[MsgBase + 6]:X}");
-            TestContext.Out.WriteLine($"reparse: {cpu.Prefetch.ReparseDiag} DP={cpu.Regs.Dp:X}");
+            TestContext.Out.WriteLine($"DP={cpu.Regs.Dp:X}");
 
             Assert.That(m[MsgBase + 2], Is.EqualTo((ushort)3), "N5STA = 3 (ANSWER) at the stop");
             Assert.That(m[MsgBase + 9], Is.EqualTo((ushort)1), "STOPR (HW 11B) = 1 - MOCALL");

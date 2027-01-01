@@ -203,8 +203,8 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
         }
 
         /// <summary>
-        /// The first half of <see cref="EndWithBranch"/>: sets next P. While the old fetch code is there the engine
-        /// starts the next instruction, which may belong to it.
+        /// The first half of <see cref="EndWithBranch"/>: sets next P. The engine
+        /// starts the next instruction in the word with PRF,EOP.
         /// </summary>
         /// <param name="branch">True when the jump is taken.</param>
         public void TakeJump(bool branch)

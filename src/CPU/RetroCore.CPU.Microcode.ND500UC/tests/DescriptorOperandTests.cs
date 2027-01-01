@@ -56,7 +56,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
                     _onNewUnit = cpu.Prefetch.Board.OperandInstructionsTaken;
                 });
             array = all[3..];
-            Assert.That(_onNewUnit, Is.EqualTo(1), "instructions with an operand on the new unit");
+            Assert.That(_onNewUnit, Is.EqualTo(1), "instructions with an operand on the prefetch board");
             return after;
         }
 
@@ -221,7 +221,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
                 microSetup: cpu => engine = cpu);
             Assert.That(r.Micro, Is.Not.Null, r.UnsupportedReason);
             Assert.That(engine!.ExecCount[0x142F], Is.GreaterThan(0), "the undo at 012057B");
-            Assert.That(engine.Prefetch.Board.OperandInstructionsTaken, Is.GreaterThan(1), "started again on the new unit");
+            Assert.That(engine.Prefetch.Board.OperandInstructionsTaken, Is.GreaterThan(1), "started again on the prefetch board");
             uint cell = engine.Memory!.Read(0xA044, 4);
             Assert.That((r.Micro!.X[0], r.Micro.X[2], cell), Is.EqualTo(code switch
             {

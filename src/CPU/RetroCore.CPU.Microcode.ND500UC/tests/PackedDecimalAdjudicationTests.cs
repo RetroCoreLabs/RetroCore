@@ -17,44 +17,13 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
     /// all eleven files came out VERDICT 3, the functional golden is wrong.
     /// </summary>
     /// <remarks>
-    /// <para><b>The packed families never execute on this corpus, and they should
-    /// not.</b> ND-05.009.4 p.339 puts the BCD/ASCII descriptor's FIELD WIDTH in
-    /// bits 15-0 (range 0..31) and the scaling factor in bits 23-16.
-    /// <c>StringDescriptor.cs:80-85</c> reads FW from bits 17-13 and SC from
-    /// bits 23-18, and the corpus generator seeds to match
-    /// (<c>TestND500_GenerateComprehensiveTests.cs:1922</c>, <c>fieldWidth &lt;&lt; 13</c>).
-    /// Under the REAL layout every packed vector carries FW = 0, and p.340 EMPTY
-    /// OPERANDS makes that a descriptor-range condition: "The address is not
-    /// checked; no addressing traps will occur from the address part of the
-    /// descriptor."</para>
-    /// <para>The microcode tests it in the entry word itself - 001022B
-    /// <c>ALU,AND A,XD,SARG SARG=000037 B,DATA ... SET COND,MZRO</c>, i.e. the low
-    /// five bits of the descriptor word the DATA latch holds - and 007170B branches
-    /// on it into the operand-count-matched prefetch flush 007442B/007443B/007444B,
-    /// the plain <c>ST,SAVA</c> over <c>BM#0 + 1</c> at 007445B, and the K:=1 exit
-    /// at 007454B. Z=C=S=O=0, nothing written, no address resolved.</para>
-    /// <para><b>What the sweep numbers do and do not say.</b> For all eleven files
-    /// <c>match</c> equals exactly the number of vectors whose golden <c>st</c> is
-    /// 0, and <c>unsupported</c> is 0 - so the engine sets no flag and throws
-    /// nothing. That proves only that it never reached <c>ST,SAVB</c> (007437B, and
-    /// 007212B for PCOMP - STSAVA=1 with STCTL=3, the only words in this block that
-    /// throw today). It does NOT prove it stayed out of the body: decoding the raw
-    /// words shows every <c>BCD? EX,*</c> word is a silent no-op (EXACT=1,
-    /// EXUNIT=2, XRES=0, so no macro destination consumes the unmodeled result),
-    /// and the field writers' <c>B,XRESM</c> + <c>MEM,WR4</c> at 007421B has
-    /// ORMEM=0, which slips past the XRES macro-destination guard and writes zeros
-    /// silently. There are three no-throw exits (007445B and 007452B, both plain
-    /// ST,SAVA over <c>ALU,A+1 A,BM#0</c>, both funnelling to 007454B -&gt; 000266B
-    /// PRF,EOP) and every one of them leaves Z=C=S=O=0. See ADJ-A3 §1.2.</para>
-    /// <para><b>Engine gap A.</b> The entry word takes FW from <c>B,DATA</c> =
-    /// <c>Regs.MemData</c> (CpuND500UC.cs:116 and :4061), but 001022B has ORMEM=0,
-    /// MEMRQ=0 and no OR bus at all, and <c>OperandShape.GeneralOperand</c> only
-    /// decodes the operand specifier - nothing loads the descriptor word into that
-    /// latch. So the engine's FW extract reads a stale value.
-    /// <see cref="Padd_DataLatchDiscriminator_DescriptorNeverReachesTheEntryWord"/>
-    /// measures it.</para>
-    /// <para>PSUB/PSUBR "matching" 360 of 360 is the same non-execution: their
-    /// goldens all record st=0. It is not evidence that the packed path works.</para>
+    /// <para><b>A field of width zero</b></para>
+    /// ND-05.009.4 puts the width of a decimal field in bits 15-0 of the descriptor (0 to 31) and the scale in bits 23-16. The recorded cases were once made with the
+    /// width in bits 17-13, so all of them had a width of zero here. They are made again since, but that layout is still a good test of an empty field: "the address is
+    /// not checked; no addressing traps will occur from the address part of the descriptor".
+    /// The microprogram tests it in the first word, 001022B, with the low five bits of the word that the prefetch brought. 007170B then goes to 007442B, 007443B or
+    /// 007444B, which take the steps of the operands that are left. 007445B saves the status of 1 + 1 (Z, C, S and O are 0) and 007454B sets K. Nothing is
+    /// written and no address is used. Fields with a width are in DecimalInstructionTests.
     /// </remarks>
     [TestFixture]
     public sealed class PackedDecimalAdjudicationTests
@@ -82,12 +51,9 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
         private static readonly byte[] PaddProgram = { 0xFE, 0xB0, 0x59, 0x72, 0xC2, 0x01, 0x2C };
 
         /// <summary>
-        /// <c>PCOMP I1, I2</c> = 0FEB3H (177263B, §17.5) with two register
-        /// operands - the exact four bytes of every <c>COMPARE_pcomp.json</c>
-        /// vector. Those vectors seed NO memory and leave B=0, so both descriptor
-        /// words are zero: FW = 0 under any layout.
+        /// PCOMP B.100, B.200, 177263B.
         /// </summary>
-        private static readonly byte[] PcompProgram = { 0xFE, 0xB3, 0xD0, 0xD1 };
+        private static readonly byte[] PcompProgram = { 0xFE, 0xB3, 0x59, 0x72 };
 
         /// <summary>
         /// The three descriptor pairs the CORPUS builds: word 0 = FieldWidth &lt;&lt; 13
@@ -170,17 +136,13 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
         }
 
         /// <summary>
-        /// PCOMP's 10 vectors seed no memory at all, so both descriptor words are
-        /// zero - FW=0 under ANY reading. The golden records st = 2080 = Z (bit 5)
-        /// + IVO (bit 11). p.341 makes IVO "a code representing anything other
-        /// than a digit encountered in a digit position"; a zero-width field has
-        /// no digit positions, and p.340 checks the width first. Entry 001030B ->
-        /// 007201B takes the same abort, to 007443B (2 operands).
+        /// PCOMP with two descriptors of zero. 001030B goes to 007201B, and that to 007443B: an empty field, before any digit is looked at. So it is no
+        /// "invalid operation", which needs a code that is no digit in the place of one.
         /// </summary>
         [Test]
         public void Pcomp_EmptyDescriptors_DoesNotSetZeroOrCompare()
         {
-            OracleState seed = new OracleState();       // B = 0, no memory, as the corpus
+            OracleState seed = new OracleState { B = BaseB };       // the memory is zero
 
             OracleState final = OracleRunner.RunMicroOnly(
                 PcompProgram, seed, null, null, out _);
@@ -194,15 +156,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
             });
         }
 
-        // ---- CS-ring capture: a measurement, not a prediction ----------------
-        //
-        // Run 1 of this file (2026-09-04) carried a test that PREDICTED a throw on a
-        // manual-layout descriptor and got none. Decoding the raw words afterwards
-        // showed why: 001022B reads FW from B,DATA = Regs.MemData, and nothing in
-        // the packed rows ever loads the descriptor word into that latch (ADJ-A3
-        // 1.2, engine gap A). The prediction was untested, not refuted. These two
-        // replace it with the path itself, through CpuND500UC.CsRing()
-        // (CpuND500UC.cs:485), which records unconditionally.
+        // ---- The words that ran, from CpuND500UC.CsRing() ----------------
 
         /// <summary>Microword address from its octal spelling, the way the listing
         /// prints it - so the constants below can be read against the CFG dump.</summary>
@@ -317,11 +271,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
         }
 
         /// <summary>
-        /// Records which tail the corpus descriptors actually reach, so it stops
-        /// being an inference. 007437B is the writer tail's <c>ST,SAVB</c>
-        /// (STSAVA=1, STCTL=3) and is the only word in the block that throws today -
-        /// its absence is exactly what the sweep's <c>unsupported = 0</c> proves,
-        /// and no more. The path is printed either way.
+        /// An empty field ends without ST,SAVB (007437B), which would take the status of the decimal unit, and through 007454B and 000266B.
         /// </summary>
         [Test]
         public void Padd_CorpusDescriptor_CsPathEndsOnAnErrorTail()
@@ -333,7 +283,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
             {
                 Assert.That(ring, Does.Contain(Oct("1022")), "PADD dispatches to entry 001022B");
                 Assert.That(ring, Does.Not.Contain(Oct("7437")),
-                    "007437B is ST,SAVB and would throw; the sweep's unsupported=0 says it is never reached");
+                    "007437B is ST,SAVB: the status of a number, and there is none");
                 Assert.That(ring, Does.Contain(Oct("266")),
                     "every error tail funnels through 007454B to 000266B, which carries PRF,EOP");
             });
@@ -494,12 +444,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
         /// leftmost nibble insignificant for odd FW that reads as digits "01" with
         /// sign nibble C (positive) = +1. A coherent operand.</item>
         /// </list>
-        /// <para>So the corpus was built to the functional CpuND500's layout, which
-        /// puts FW at bits 17-13, and the manual and microcode put it at 15-0. Until
-        /// the engine actually LOADS the descriptor word (it does not - see
-        /// <see cref="Padd_FieldWidthNonZero_StillTakesTheEmptyOperandArm"/>) our
-        /// abort is the right answer for the WRONG reason, so it is not yet evidence
-        /// either way.</para>
+        /// <para>So these cases were made for the layout the ordinary processor had then. The cases in use now have the width where the manual and the microprogram have it.</para>
         /// </remarks>
         [Test]
         public void CorpusDescriptor_PutsFieldWidthAtBits17To13_NotTheManualsBits15To0()

@@ -1154,7 +1154,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
             // LIVES in page 236 and is handed to SINTRAN rather than
             // dereferenced. So the page fault was an engine defect, not a
             // missing page: the decode-time EA probe was translating for real.
-            // A3 fixed it 2026-08-18 (LADDR address-only, Prefetch500/Mms).
+            // A3 fixed it 2026-08-18 (LADDR address-only, fetch code and Mms).
             // Joint grade INFERRED (strong), not PROVEN - the listing constrains
             // the MICROCODE; that the real 5018 prefetch does not fault while
             // presenting the address is the inferred step.

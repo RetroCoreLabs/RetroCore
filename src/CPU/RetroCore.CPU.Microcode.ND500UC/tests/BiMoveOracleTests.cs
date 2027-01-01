@@ -14,7 +14,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
     /// TWO-OPERAND bit instruction the engine can run.
     ///
     /// <para><b>What was actually wrong, and it was not a missing feature.</b> The engine
-    /// latched BMR ONCE, at decode, from operand 1 (<c>Prefetch500</c>: <c>_regs.Bmr =
+    /// latched BMR ONCE, at decode, from operand 1 (the first fetch code: <c>_regs.Bmr =
     /// _ops[0].BitNumber</c>), and a comment concluded that a two-bit-operand instruction
     /// "would need the microcode's own per-operand reload words ... so that case cannot arise
     /// yet". That model is wrong, and the microcode says so itself. BI SWAP's body:</para>

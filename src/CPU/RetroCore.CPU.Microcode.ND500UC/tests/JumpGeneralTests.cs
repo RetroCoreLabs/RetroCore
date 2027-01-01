@@ -10,7 +10,7 @@ using NUnit.Framework;
 namespace RetroCore.CPU.Microcode.ND500UC.Tests
 {
     /// <summary>
-    /// JUMPG, the jump to the address in an operand (ND-05.009.4, 13.2), on the new fetch unit, also through a table.
+    /// JUMPG, the jump to the address in an operand (ND-05.009.4, 13.2),, also through a table.
     /// </summary>
     [TestFixture]
     public sealed class JumpGeneralTests
@@ -74,7 +74,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
                     s1 = cpu.Regs.S1;
                     taken = cpu.Prefetch.Board.OperandInstructionsTaken;
                 });
-            Assert.That(taken, Is.EqualTo(1), "instructions with an operand on the new unit");
+            Assert.That(taken, Is.EqualTo(1), "instructions with an operand on the prefetch board");
             status = s1;
             return after.P;
         }

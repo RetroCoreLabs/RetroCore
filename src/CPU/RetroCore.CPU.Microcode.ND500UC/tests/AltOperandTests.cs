@@ -11,7 +11,7 @@ using RetroCore.CPU.Microcode.ND500UC.PrefetchBoard;
 namespace RetroCore.CPU.Microcode.ND500UC.Tests
 {
     /// <summary>
-    /// Instructions with one operand under the ALT prefix on the new fetch unit. Only the last access, to the data
+    /// Instructions with one operand under the ALT prefix. Only the last access, to the data
     /// itself, goes to the alternative domain; an indirect address and a descriptor come from the current one
     /// (ND-05.009.4, 8.14).
     /// </summary>
@@ -68,7 +68,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
                 });
             if (taken != 1)
             {
-                throw new System.InvalidOperationException($"{taken} instructions with an operand on the new unit");
+                throw new System.InvalidOperationException($"{taken} instructions with an operand on the prefetch board");
             }
 
             if (misses != 2)                            // the two of Map; a write can miss in the last word
@@ -245,8 +245,8 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
             }
 
             Assert.That(wrong.ToString(), Is.Empty);
-            Assert.That(stopped.ToString(), Is.EqualTo("FC85 FC86 FD40 FD70 FD71 FDC5 FDC6 FE50 FE51 FE52 FE53 FEA0 "));
-            Assert.That(right, Is.EqualTo(472));
+            Assert.That(stopped.ToString(), Is.EqualTo("FC85 FC86 FD40 FD70 FD71 FDC5 FDC6 FE50 FE51 FE52 FE53 FEA0 FEBC "));
+            Assert.That(right, Is.EqualTo(476));
         }
     }
 }

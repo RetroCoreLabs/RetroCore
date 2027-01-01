@@ -55,15 +55,20 @@ namespace RetroCore.Machines.Amiga
         Files = new[] { "blizzard-1230-iv.rom" },
         Sizes = new[] { 0x8000 })]
     [MachineRomVariant("blizzard1230", "iv", Label = "Blizzard 1230 IV", Sha1 = "4d3e7fd0a1a4c3aee17c5de3cbe1af03447aff92")]
+    // The chip on the card holds 32 KB; copies read by a program on the Amiga can be shorter or longer.
+    [MachineRom("blizzard1230iii", Required = false,
+        Description = "ROM of the Blizzard 1230 III processor card. The card works without it.",
+        Files = new[] { "blizzard-1230-iii.rom" },
+        Sizes = new[] { 0x4000, 0x8000, 0x10000 })]
     [MachineOption(Name = "rom", RomVariants = "kickstart", Default = RomVariantCatalogue.DefaultChoice,
         Description = "Which Kickstart the machine uses: the usual file, or another version found in the ROMs folder. In an .ini script: machine.start amiga1200 --args \"--rom=3.0\".")]
     [MachineOption(Name = "chipram", Values = "2048|4096|8192", ValueLabels = "2048=2 MB|4096=4 MB (not possible on a real Amiga)|8192=8 MB (not possible on a real Amiga)", Default = "2048",
         Description = "Chip memory. No real Amiga has more than 2 MB. 4 and 8 MB leave no room for fast memory on a card. In an .ini script: machine.start amiga1200 --args \"--chipram=8192\".")]
     [MachineOption(Name = "fastram", Values = "0|1024|2048|4096|6144|8192", ValueLabels = "0=None|1024=1 MB|2048=2 MB|4096=4 MB|6144=6 MB|8192=8 MB", Default = "0",
         Description = "Fast memory on a card in the trapdoor, which the chips cannot reach. Not together with a processor card. In an .ini script: machine.start amiga1200 --args \"--fastram=8192\".")]
-    [MachineOption(Name = "cpucard", Values = "none|blizzard1230-1|blizzard1230-2|blizzard1230-4|blizzard1230-8|blizzard1230-16|blizzard1230-32|blizzard1230-64|blizzard1230-128",
-        ValueLabels = "none=None|blizzard1230-1=Blizzard 1230 IV, 1 MB|blizzard1230-2=Blizzard 1230 IV, 2 MB|blizzard1230-4=Blizzard 1230 IV, 4 MB|blizzard1230-8=Blizzard 1230 IV, 8 MB|blizzard1230-16=Blizzard 1230 IV, 16 MB|blizzard1230-32=Blizzard 1230 IV, 32 MB|blizzard1230-64=Blizzard 1230 IV, 64 MB|blizzard1230-128=Blizzard 1230 IV, 128 MB", Default = "none",
-        Description = "A processor card in the trapdoor, in place of the fast memory: 68030 at 50 MHz with its own memory. Needs the card's ROM. In an .ini script: machine.start amiga1200 --args \"--cpucard=blizzard1230-64\".")]
+    [MachineOption(Name = "cpucard", Values = "none|blizzard1230-1|blizzard1230-2|blizzard1230-4|blizzard1230-8|blizzard1230-16|blizzard1230-32|blizzard1230-64|blizzard1230-128|blizzard1230iii-4|blizzard1230iii-8|blizzard1230iii-16|blizzard1230iii-32",
+        ValueLabels = "none=None|blizzard1230-1=Blizzard 1230 IV, 1 MB|blizzard1230-2=Blizzard 1230 IV, 2 MB|blizzard1230-4=Blizzard 1230 IV, 4 MB|blizzard1230-8=Blizzard 1230 IV, 8 MB|blizzard1230-16=Blizzard 1230 IV, 16 MB|blizzard1230-32=Blizzard 1230 IV, 32 MB|blizzard1230-64=Blizzard 1230 IV, 64 MB|blizzard1230-128=Blizzard 1230 IV, 128 MB|blizzard1230iii-4=Blizzard 1230 III, 4 MB|blizzard1230iii-8=Blizzard 1230 III, 8 MB|blizzard1230iii-16=Blizzard 1230 III, 16 MB|blizzard1230iii-32=Blizzard 1230 III, 32 MB", Default = "none",
+        Description = "A processor card in the trapdoor, in place of the fast memory: 68030 at 50 MHz with its own memory. The 1230 IV needs its ROM. The memory of the 1230 III is where Amiga Unix can use it. In an .ini script: machine.start amiga1200 --args \"--cpucard=blizzard1230-64\".")]
     [MachineOption(Name = "fpu", Values = "none|68882", ValueLabels = "none=None (as sold)|68882=68882", Default = "none",
         Description = "The floating point chip in the socket of the processor card. Needs the card. In an .ini script: machine.start amiga1200 --args \"--cpucard=blizzard1230-64 --fpu=68882\".")]
     [MachineOption(Name = FloppyDrivesOption, Values = "1|2|3|4", ValueLabels = "1=DF0|2=DF0 and DF1|3=DF0 to DF2|4=DF0 to DF3", Default = "1", Tab = MachineOptionTab.Media,

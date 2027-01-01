@@ -36,7 +36,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
             OracleState after = OracleRunner.RunMicroOnly(code, seed, memory, memory, out uint[] values,
                 microInspect: cpu => taken = cpu.Prefetch.Board.OperandInstructionsTaken);
             cellAfter = values[0];
-            Assert.That(taken, Is.EqualTo(onNewUnit), "instructions with an operand on the new unit");
+            Assert.That(taken, Is.EqualTo(onNewUnit), "instructions with an operand on the prefetch board");
             return after;
         }
 
@@ -152,7 +152,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
             OracleRunner.MemCell[] memory = [new OracleRunner.MemCell(Local + 8, 4, 0x05000000)];
             OracleState after = OracleRunner.RunMicroOnly(code, seed, memory, memory, out _,
                 microSetup: setup, microInspect: cpu => taken = cpu.Prefetch.Board.JumpsTaken);
-            Assert.That(taken, Is.EqualTo(1), "jumps on the new unit");
+            Assert.That(taken, Is.EqualTo(1), "jumps on the prefetch board");
             return after.P - OracleRunner.Program;
         }
 

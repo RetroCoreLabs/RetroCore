@@ -666,7 +666,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
         /// </param>
         public void ApiMul(bool single)
         {
-            Deliver(FloatDivider.Last(_a, _p, _negative, _exponent, single));
+            Deliver(FloatDivider.Last(_a, _p, _bMost, _negative, _exponent, single));
         }
 
         /// <summary>
@@ -796,7 +796,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
         public bool ResultLeastValid;
 
         /// <summary>
-        /// The last function the microprogram started is one that is not built (the decimal arithmetic, or a function code), so there is no result.
+        /// The last function the microprogram started is one that is not built, or gives no result (a word that only brings something to the decimal unit).
         /// The words that take one stop.
         /// </summary>
         public bool ResultMissing;

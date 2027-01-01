@@ -5,6 +5,7 @@
 // RetroCore -- Emulating yesterday's technology with today's code
 //
 
+using System;
 using RetroCore.Abstractions.Chips;
 
 namespace RetroCore.Chips.Yamaha
@@ -16,14 +17,20 @@ namespace RetroCore.Chips.Yamaha
     /// <remarks>
     /// <para><b>Sources</b></para>
     /// What the Application Manual says is cited by page. Where the manual says nothing, the
-    /// behaviour below follows chip-level descriptions traced from the die, and the comment
-    /// says "not in Yamaha's documents". The envelope design in particular is not in the
-    /// manual; the tests check it against the manual's own attack and decay time table
-    /// (Table 3-6, p.16), which it matches to within a few samples on every rate.
+    /// behaviour below follows published measurements of real chips, named where they are used:
+    ///  - "OPLx decapsulated", Matthew Gambrell and Olli Niemitalo, 2008: the two ROMs of a YM3812.
+    ///  - "Yamaha OPL-3 research", forums.submarine.org.uk, posts by carbon14 and opl3, 2010 to
+    ///    2012: a YMF262, which plays YM3812 music unchanged.
+    ///  - "YM2413 Reverse Engineering Notes", Wouter Vermaelen, 2015 to 2020: a YM2413, the small
+    ///    member of the family.
+    /// The manual does not describe how the envelope steps, but its attack and decay time table
+    /// (Table 3-6, p.16) checks it: with the shared counter at 1 on the first sample of the note,
+    /// every time of the 0 dB - 96 dB columns comes out to the sample.
     /// <para><b>One sample</b></para>
-    /// The slots are worked in order 1 to 18 (manual p.7: the 18 slots pass one operator cell
-    /// in turn), so a channel's modulator (its first slot) is done before its carrier. For
-    /// each slot: feedback, envelope, phase, then the operator output. The channel outputs are
+    /// One sample period is 72 master clocks (p.17), four for each slot. The slots are worked in
+    /// order 1 to 18 (manual p.7: the 18 slots pass one operator cell in turn), so a channel's
+    /// modulator (its first slot) is done before its carrier. For each slot: level,
+    /// envelope, phase, modulation, then the operator output. The channel outputs are
     /// summed, converted to the 3-bit exponent and 10-bit mantissa the MO pin carries
     /// (p.22, Fig. 3-4), and handed to the host's mixer.
     /// <para><b>Rhythm mode</b></para>
@@ -31,9 +38,9 @@ namespace RetroCore.Chips.Yamaha
     /// drum on slots 13 and 16, the high hat on 14, the tom tom on 15, the snare drum on 17 and
     /// the top cymbal on 18, each keyed by its own bit of register BD. The manual gives only
     /// the slots and the key bits. How the high hat, snare drum and top cymbal take their phase
-    /// from slots 14 and 18 and from a noise generator, and that the drum channels are heard
-    /// twice as loud, are not in Yamaha's documents; they follow chip-level descriptions of
-    /// the real part (see the BUGS row on the YM3812).
+    /// from slots 14 and 18 and from a noise generator follows measurements of a YM2413 and a
+    /// YMF262. That the drums are heard twice as loud is what Yamaha prints for the YM2413
+    /// (YM2413 Application Manual, 3-4: "the same percussion sounds are output twice").
     /// </remarks>
     public sealed partial class YM3812
     {
@@ -44,33 +51,19 @@ namespace RetroCore.Chips.Yamaha
         // The master clock in Hz; the sample rate is this divided by 72 (p.17).
         private readonly int _masterClockHz;
 
-        // ── Low-frequency counters (not in Yamaha's documents) ───────────
+        // ── The shared counter ───────────────────────────────────────────
 
-        // Sample periods since reset. Tremolo steps every 64 and vibrato every 1024.
-        private uint _lfoCounter;
+        // Sample periods since reset. All slots share it: its bits time the envelope steps
+        // (StepSize), the tremolo steps (every 64) and the eight vibrato positions (every 1024,
+        // so 6.1 Hz at 3.6 MHz; the manual, p.13, says 6.4 Hz, but 1024 was measured on both a
+        // YMF262 and a YM2413).
+        private uint _clock;
 
-        // Tremolo: a triangle of 210 steps (up 0..104, then down), one step every 64 sample
-        // periods, so one cycle is 13440 sample periods: 3.7 Hz at 3.6 MHz (manual p.12 says
-        // 3.7 Hz). The value in envelope steps is the position shifted right 2 (DEP-AM = 1,
-        // up to 26 steps = 4.875 dB; the manual says 4.8 dB) or 4 (DEP-AM = 0, up to 6 steps
-        // = 1.125 dB; the manual says 1 dB). Worked out at the end of a sample period and used
-        // in the next one.
+        // Tremolo: the position of an up and down counter, 0 to 105, which way it goes, and
+        // the attenuation it gives in envelope steps (AdvanceCounters).
         private int _tremoloPosition;
+        private bool _tremoloFalling;
         private int _tremolo;
-
-        // Vibrato: 8 positions, one every 1024 sample periods (6.1 Hz at 3.6 MHz; the manual,
-        // p.12, says 6.4 Hz - see the BUGS row).
-        private int _vibratoPosition;
-
-        // ── Envelope clock (not in Yamaha's documents) ───────────────────
-
-        // The envelope generators step on every second sample period; _envelopeHalf says which
-        // half this is. _envelopeTimer counts the stepping periods; the number of trailing
-        // zero bits of its low 13 bits (plus 1) sets which rates step on this period.
-        private bool _envelopeHalf;
-        private uint _envelopeTimer;
-        private int _envelopeTimerShift;
-        private int _envelopeTimerLow;
 
         // ── Output ───────────────────────────────────────────────────────
 
@@ -85,21 +78,15 @@ namespace RetroCore.Chips.Yamaha
         private long _resampleSum;
         private int _resampleCount;
 
-        // ── Rhythm (not in Yamaha's documents) ───────────────────────────
+        // ── Rhythm ───────────────────────────────────────────────────────
 
-        // The noise generator: a 23-bit shift register that steps once for every slot worked
-        // (18 times a sample period). Its output bit is bit 22 XOR bit 9 XOR bit 8 XOR bit 0,
-        // and that bit is shifted in at the bottom.
+        // The noise generator: a 23-bit shift register, the newest bit at the bottom (StepNoise).
         private uint _noise;
 
-        // Phase bits the high hat, snare drum and top cymbal are built from: bits 2, 3, 7 and 8
-        // of slot 14's phase and bits 3 and 5 of slot 18's, as last worked.
-        private int _highHatBit2;
-        private int _highHatBit3;
-        private int _highHatBit7;
-        private int _highHatBit8;
-        private int _cymbalBit3;
-        private int _cymbalBit5;
+        // The 10-bit phases of slots 14 and 18 as last worked; the high hat, the snare drum and
+        // the top cymbal are made from them (DrumPhase).
+        private int _highHatPhase;
+        private int _cymbalPhase;
 
         // ── Composite sine speech mode ───────────────────────────────────
 
@@ -126,6 +113,12 @@ namespace RetroCore.Chips.Yamaha
         // Envelope attenuation is 9 bits of 0.1875 dB: 0 is full level, 0x1FF is 96 dB down
         // (manual p.21: "dynamic range 96dB (resolution of 0.1875)").
         private const int EnvelopeMaximum = 0x1FF;
+
+        // From this rate after key scaling on, the attack takes no time (manual p.16, Table 3-6).
+        private const int InstantAttackRate = 60;
+
+        // Where in each half of the cycle the top cymbal reads the wave. A choice: see DrumPhase.
+        private const int CymbalPhasePlace = 0x080;
 
         // The operator's log-domain sum saturates at 13 bits; anything that large is silent.
         private const int LevelMaximum = 0x1FFF;
@@ -161,15 +154,21 @@ namespace RetroCore.Chips.Yamaha
             0x0B, 0x0C, 0x0D, 0x10, 0x11, 0x12, 0x13, 0x14, 0x15,
         };
 
-        // For rates of 12 and above: how much the step size grows on each of the four
-        // envelope periods, by the low two bits of the rate (not in Yamaha's documents).
-        private static readonly byte[,] s_rateStep =
-        {
-            { 0, 0, 0, 0 },
-            { 1, 0, 0, 0 },
-            { 1, 0, 1, 0 },
-            { 1, 1, 1, 0 },
-        };
+        // When a rate moves the envelope (Application Manual p.16, Table 3-6, and the step
+        // patterns measured on real parts of the family; see StepSize). One byte for each of
+        // the two low bits of the rate; bit n of the byte says whether place n of the pattern
+        // steps.
+        //  - Rates 4 to 47: eight places, 0 1 0 1 0 1 0 1, 0 1 0 1 1 1 0 1, 0 1 1 1 0 1 1 1 and
+        //    0 1 1 1 1 1 1 1: 4, 5, 6 or 7 steps in 8 ("YM2413 Reverse Engineering Notes",
+        //    Wouter Vermaelen, 2016-02-10, measured; carbon14 measured the same step lengths
+        //    on a YMF262, forums.submarine.org.uk, "Envelopes", 2012-05-21).
+        //  - Rates 48 and up: four places of two sample periods each, 0 0 0 0, 1 0 0 0, 1 0 1 0
+        //    and 1 1 1 0. Yamaha prints no pattern for these. Of the patterns with one place
+        //    for 1, 2, 4 or 8 sample periods, only two-period places give every attack and
+        //    decay time of Table 3-6 for rates 48 to 59 when all start on the same count.
+        private static ReadOnlySpan<byte> SlowStepPattern => new byte[] { 0xAA, 0xBA, 0xEE, 0xFE };
+
+        private static ReadOnlySpan<byte> FastStepPattern => new byte[] { 0x00, 0x01, 0x05, 0x07 };
 
         // ── Properties ───────────────────────────────────────────────────
 
@@ -383,28 +382,19 @@ namespace RetroCore.Chips.Yamaha
                 op.PhaseOut = 0;
                 op.Envelope = EnvelopeMaximum;
                 op.EnvelopeState = EnvelopeRelease;
-                op.EnvelopeOut = EnvelopeMaximum;
                 op.Key = 0;
-                op.PhaseReset = false;
                 op.Output = 0;
                 op.PreviousOutput = 0;
-                op.FeedbackModulation = 0;
             }
-            _lfoCounter = 0;
+            _clock = 0;
             _tremoloPosition = 0;
+            _tremoloFalling = false;
             _tremolo = 0;
-            _vibratoPosition = 0;
-            _envelopeHalf = false;
-            _envelopeTimer = 0;
-            _envelopeTimerShift = 0;
-            _envelopeTimerLow = 0;
+            // Any value but 0 would do: a register of all zeros makes zeros for ever. What the
+            // real part starts with is not known.
             _noise = 1;
-            _highHatBit2 = 0;
-            _highHatBit3 = 0;
-            _highHatBit7 = 0;
-            _highHatBit8 = 0;
-            _cymbalBit3 = 0;
-            _cymbalBit5 = 0;
+            _highHatPhase = 0;
+            _cymbalPhase = 0;
             _csmKeyed = false;
             _lastOutput = 0;
             _resampleAccumulator = 0;
@@ -502,7 +492,7 @@ namespace RetroCore.Chips.Yamaha
             }
             if (rhythm)
             {
-                // The drums, each heard twice (not in Yamaha's documents): the bass drum is its
+                // The drums, each heard twice (see the class remarks): the bass drum is its
                 // carrier alone, whatever the connection bit; the other four are their slots.
                 sum += 2 * _operators[SlotBassDrumCarrier].Output;
                 sum += 2 * (_operators[SlotHighHat].Output + _operators[SlotSnareDrum].Output);
@@ -525,7 +515,7 @@ namespace RetroCore.Chips.Yamaha
             PushToMixer(_lastOutput);
         }
 
-        // Feedback, envelope, phase and output of one slot.
+        // One slot's turn in the operator cell: level, envelope, phase, modulation, operator.
         private void ProcessSlot(int slot, bool noteSelect, bool waveSelectEnable, bool rhythm)
         {
             ref Operator op = ref _operators[slot];
@@ -533,356 +523,373 @@ namespace RetroCore.Chips.Yamaha
             int channel = YM3812Tables.SlotToChannel[slot];
             byte r20 = _registers[0x20 + offset];
             byte r40 = _registers[0x40 + offset];
-            byte r60 = _registers[0x60 + offset];
-            byte r80 = _registers[0x80 + offset];
-            byte rA0 = _registers[0xA0 + channel];
-            byte rB0 = _registers[0xB0 + channel];
-            byte rC0 = _registers[0xC0 + channel];
-            int fnum = rA0 | ((rB0 & 0x03) << 8);
-            int block = (rB0 >> 2) & 0x07;
-            bool isModulator = (slot % 6) < 3;
-            // In rhythm mode the high hat, tom tom, snare drum and top cymbal take no
-            // modulation and no feedback (not in Yamaha's documents).
-            bool unmodulated = rhythm && channel >= FirstDrumChannel && slot != SlotBassDrumModulator && slot != SlotBassDrumCarrier;
+            int octave = _registers[0xB0 + channel];
+            int fnum = ((octave & 0x03) << 8) | _registers[0xA0 + channel];
+            int block = (octave >> 2) & 0x07;
 
-            // Feedback (C0-C8 D3-D1, manual p.19, Table 3-8): the sum of the slot's last two
-            // outputs, shifted so FB = 1 is a modulation of pi/16 and FB = 7 of 4 pi. An output
-            // of 4096 is a phase of 4 cycles (4096 / 1024), so (2 x 4096) >> 8 = 32 phase
-            // steps = pi/16 for FB = 1. Using the last two outputs is not in Yamaha's documents.
-            int feedback = (rC0 >> 1) & 0x07;
-            op.FeedbackModulation = feedback != 0 ? (op.PreviousOutput + op.Output) >> (9 - feedback) : 0;
-            op.PreviousOutput = op.Output;
-
-            StepEnvelope(ref op, r20, r40, r60, r80, fnum, block, noteSelect);
-            StepPhase(ref op, r20, fnum, block);
-            if (slot == SlotHighHat || slot == SlotSnareDrum || slot == SlotTopCymbal)
+            // The level the operator gets: the envelope, total level (0.75 dB = 4 steps a unit,
+            // manual p.13), key scale level (p.14) and tremolo (p.13), added as attenuations
+            // ("The effects of total level, level key scaling, and amplitude modulation are
+            // added", p.21). The sum stops at the bottom of the range (measured on the YM2413:
+            // the total attenuation never passes its maximum; Vermaelen, 2016-07-16).
+            // A new envelope level reaches the operator one sample period after the envelope
+            // generator made it. That puts the envelope's steps 1 sample past a multiple of 8
+            // after the tremolo's steps, as measured on a YMF262 (carbon14, "Envelopes",
+            // 2012-06-13).
+            int level = op.Envelope + ((r40 & 0x3F) << 2) + KeyScaleAttenuation(fnum, block, r40 >> 6);
+            if ((r20 & 0x80) != 0)
             {
-                DrumPhase(ref op, slot, rhythm);
+                level += _tremolo;
             }
-
-            // The modulating input: a modulator takes its own feedback; a carrier takes the
-            // modulator's output in FM connection (C0 D0 = 0) and nothing in parallel (p.19).
-            int modulation;
-            if (unmodulated)
+            if (level > EnvelopeMaximum)
             {
+                level = EnvelopeMaximum;
+            }
+            StepEnvelope(ref op, r20, _registers[0x60 + offset], _registers[0x80 + offset], fnum, block, noteSelect);
+
+            // The phase counter's top ten bits address the wave (manual p.17-18: 2^19 to a
+            // cycle, 2^10 places in the sine). The counter moves on after it is used, so the
+            // first sample of a note is at phase 0.
+            int phase = (int)(op.Phase >> 9);
+            StepPhase(ref op, r20, fnum, block);
+
+            if (slot >= SlotHighHat)
+            {
+                phase = DrumPhase(slot, phase, rhythm);
+            }
+            op.PhaseOut = phase;
+
+            // What is added to the phase (manual p.19).
+            int connection = _registers[0xC0 + channel];
+            int modulation = 0;
+            if (rhythm && slot >= SlotHighHat && slot != SlotBassDrumCarrier)
+            {
+                // A drum made from one slot takes none: it is made from the phase and noise
+                // generators alone (p.28).
                 modulation = 0;
             }
-            else if (isModulator)
+            else if (slot == YM3812Tables.ChannelFirstSlot[channel])
             {
-                modulation = op.FeedbackModulation;
+                // First slot: feedback. The slot's last two outputs are added and shifted down
+                // together by the FB setting, so both are kept whole whatever FB is (measured
+                // on a YMF262: carbon14, "FM Synthesis", 2011-07-06 and 2011-08-09). Two full
+                // outputs are 8168; shifted down 2 for FB = 7 that is two cycles of 1024 = 4 pi,
+                // and each FB step below halves it, down to pi/16 (p.19, Table 3-8).
+                int feedback = (connection >> 1) & 0x07;
+                if (feedback != 0)
+                {
+                    modulation = (op.Output + op.PreviousOutput) >> (9 - feedback);
+                }
             }
-            else
+            else if ((connection & 0x01) == 0)
             {
-                modulation = (rC0 & 0x01) == 0 ? _operators[slot - 3].Output : 0;
+                // Second slot in the FM connection: the first slot's output of this same sample
+                // period, added to the phase as it is (measured on a YMF262: carbon14,
+                // "FM Synthesis", 2011-06-14 and 2011-06-22). The first slot went through the
+                // operator three turns ago.
+                modulation = _operators[slot - 3].Output;
             }
+
             int waveform = waveSelectEnable ? _registers[0xE0 + offset] & 0x03 : 0;
-            op.Output = OperatorOutput((op.PhaseOut + modulation) & 0x3FF, waveform, op.EnvelopeOut);
+            op.PreviousOutput = op.Output;
+            op.Output = OperatorOutput(phase + modulation, waveform, level);
         }
 
-        // The phase of the high hat, snare drum and top cymbal (not in Yamaha's documents).
-        //  - The high hat and top cymbal share a select bit: (bit 2 XOR bit 7 of slot 14's
-        //    phase) OR (bit 3 of slot 14 XOR bit 5 of slot 18) OR (bit 3 XOR bit 5 of slot 18).
-        //  - High hat: the select bit on top, and 0xD0 or 0x34 below it by the select bit XOR
-        //    the noise bit.
-        //  - Snare drum: bit 8 of slot 14's phase on top, and that bit XOR the noise bit below.
-        //  - Top cymbal: the select bit on top, and 0x80 below it.
-        // Slot 18 is worked after slot 14, so the high hat uses slot 18's bits from the sample
-        // period before. The bits are taken whether or not rhythm mode is on.
-        private void DrumPhase(ref Operator op, int slot, bool rhythm)
+        // The phase a slot of the rhythm section hands to the operator. Yamaha says only that
+        // the drums combine the phases of channels 8 and 9 with white noise (manual p.28).
+        //  - In and out of rhythm mode the phases of slots 14 and 18 are kept as they pass,
+        //    each until its slot comes round again. Slot 14 is worked before slot 18, so the
+        //    high hat meets slot 18's phase of the sample period before.
+        //  - High hat: 034 or 0D0 in the first half of the cycle, 2D0 or 234 in the second. The
+        //    select signal picks the half and the noise picks which of the two (measured on a
+        //    YMF262: carbon14, "Rhythm mode", 2012-08-01; and on a YM2413: Vermaelen, "YM2413
+        //    Rhythm mode").
+        //  - Snare drum: bit 8 of slot 14's phase picks the half of the cycle; the noise turns
+        //    the wave between nothing and its peak (YM2413, the same article).
+        //  - Top cymbal: one place in the first half of the cycle or the same place in the
+        //    second, by the select signal. CHOICE: the place is 080 (3 dB below the peak). No
+        //    Yamaha document gives it, and on the YM2413 it was measured to be the peak (100).
+        //  - Tom tom and bass drum: the slot's own phase.
+        private int DrumPhase(int slot, int phase, bool rhythm)
         {
-            int noise = NoiseBit();
             if (slot == SlotHighHat)
             {
-                _highHatBit2 = (op.PhaseOut >> 2) & 1;
-                _highHatBit3 = (op.PhaseOut >> 3) & 1;
-                _highHatBit7 = (op.PhaseOut >> 7) & 1;
-                _highHatBit8 = (op.PhaseOut >> 8) & 1;
-                if (rhythm)
+                _highHatPhase = phase;
+                if (!rhythm)
                 {
-                    int select = DrumSelect();
-                    op.PhaseOut = (select << 9) | ((select ^ noise) != 0 ? 0xD0 : 0x34);
+                    return phase;
                 }
+                if (DrumSelect() == 0)
+                {
+                    return NoiseBit() == 0 ? 0x034 : 0x0D0;
+                }
+                return NoiseBit() == 0 ? 0x2D0 : 0x234;
             }
-            else if (slot == SlotSnareDrum)
+            if (slot == SlotTopCymbal)
             {
-                if (rhythm)
-                {
-                    op.PhaseOut = (_highHatBit8 << 9) | ((_highHatBit8 ^ noise) << 8);
-                }
+                _cymbalPhase = phase;
+                return rhythm ? (DrumSelect() << 9) | CymbalPhasePlace : phase;
             }
-            else
+            if (slot == SlotSnareDrum && rhythm)
             {
-                _cymbalBit3 = (op.PhaseOut >> 3) & 1;
-                _cymbalBit5 = (op.PhaseOut >> 5) & 1;
-                if (rhythm)
-                {
-                    op.PhaseOut = (DrumSelect() << 9) | 0x80;
-                }
+                int half = (_highHatPhase >> 8) & 1;
+                return (half << 9) | ((half ^ NoiseBit()) << 8);
             }
+            return phase;
         }
 
+        // The signal the high hat and the top cymbal share: 1 when bits 7 and 2 of slot 14's
+        // phase differ, or bit 3 of slot 14 and bit 5 of slot 18 differ, or bits 3 and 5 of slot
+        // 18 differ. Found by Vermaelen ("YM2413 Rhythm mode") by trying every function of these
+        // five bits against recordings of a YM2413. His recordings fit sixteen of them equally
+        // well, as they cannot show where the phases start; this is the one that gives 0 for
+        // two phases of 0.
         private int DrumSelect()
         {
-            return (_highHatBit2 ^ _highHatBit7) | (_highHatBit3 ^ _cymbalBit5) | (_cymbalBit3 ^ _cymbalBit5);
+            int differs = (_highHatPhase >> 7) ^ (_highHatPhase >> 2);
+            differs |= (_highHatPhase >> 3) ^ (_cymbalPhase >> 5);
+            differs |= (_cymbalPhase >> 3) ^ (_cymbalPhase >> 5);
+            return differs & 1;
         }
 
-        // The noise generator's output bit.
+        // The noise generator's newest bit.
         private int NoiseBit()
         {
-            return (int)(((_noise >> 22) ^ (_noise >> 9) ^ (_noise >> 8) ^ _noise) & 1);
+            return (int)(_noise & 1);
         }
 
-        // One step of the noise generator.
+        // One step of the noise generator: a 23-bit shift register whose next bit is the
+        // exclusive OR of its 9th and 23rd last bits (x^23 + x^9 + 1), stepped after every slot.
+        // Measured on a YM2413 (Vermaelen, "YM2413 Rhythm mode", update of 2020-01-02): the high
+        // hat and the snare drum, three slots apart, hear the same sequence three steps apart.
+        // A drum hears every 18th bit, and those follow x^23 + x^9 + x^8 + x + 1, the sequence
+        // that was also read out of a YMF262 (forums.submarine.org.uk, "Rhythm mode", 2012).
         private void StepNoise()
         {
-            _noise = ((_noise << 1) | (uint)NoiseBit()) & 0x7FFFFF;
+            uint next = ((_noise >> 22) ^ (_noise >> 8)) & 1;
+            _noise = ((_noise << 1) | next) & 0x7FFFFF;
         }
 
-        // The envelope generator of one slot for one sample period.
-        private void StepEnvelope(ref Operator op, byte r20, byte r40, byte r60, byte r80, int fnum, int block, bool noteSelect)
+        // The envelope generator of one slot for one sample period (manual p.13 Fig. 3-1, p.16
+        // Table 3-6 and p.21).
+        //  - Key on starts the attack from the level the envelope is at, and the phase from 0.
+        //  - The attack ends at level 0, the decay at the sustain level. The sample period that
+        //    finds the end reached only changes the state, so the level stands still for one
+        //    period there (measured on a YMF262: at least two samples at the peak and at least
+        //    two at the sustain level; carbon14, "Envelopes", 2012-07-03).
+        //  - From the sustain level on, a continuing sound (EG-TYP 1) stands still and a
+        //    diminishing one falls at the release rate. EG-TYP is looked at all the time, so
+        //    clearing it in a held note lets the note fall (same thread, 2012-07-11).
+        //  - Key off goes to the release from any state.
+        //  - CHOICE: key on and key off use their new rate in the sample period they are seen in.
+        //    No document says whether the first step waits one period more.
+        private void StepEnvelope(ref Operator op, byte r20, byte r60, byte r80, int fnum, int block, bool noteSelect)
         {
-            // Key scale number (p.11 and p.13, Table 3-2): BLOCK x 2 plus one F-number bit,
-            // bit 9 (the MSB) when NOTE SEL is 1 and bit 8 when it is 0 (see the BUGS row).
-            int keyScaleNumber = (block << 1) | ((fnum >> (noteSelect ? 9 : 8)) & 1);
-            int rks = (r20 & 0x10) != 0 ? keyScaleNumber : keyScaleNumber >> 2;
-
-            // Total level (p.13: 0.75 dB steps = 4 envelope steps) and key scale level
-            // (p.14). The sum is what the envelope output adds to the envelope.
-            int keyScaleAttenuation = KeyScaleAttenuation(fnum, block, r40 >> 6);
-            int totalLevel = (r40 & 0x3F) << 2;
-            int tremolo = (r20 & 0x80) != 0 ? _tremolo : 0;
-
-            // The envelope output for this sample period uses the attenuation before this
-            // period's step (not in Yamaha's documents).
-            op.EnvelopeOut = op.Envelope + totalLevel + keyScaleAttenuation + tremolo;
-
-            // A key on reaches a slot that is in release: it starts the attack and resets the
-            // phase (not in Yamaha's documents).
-            bool reset = op.Key != 0 && op.EnvelopeState == EnvelopeRelease;
-            op.PhaseReset = reset;
-
-            // The rate register of the state the slot is in (p.15): AR, DR, then RR in sustain
-            // for a diminishing sound (EG-TYP = 0) or nothing for a continuing one, RR in release.
-            int state = reset ? EnvelopeAttack : op.EnvelopeState;
-            int rateRegister;
-            if (state == EnvelopeAttack)
-            {
-                rateRegister = r60 >> 4;
-            }
-            else if (state == EnvelopeDecay)
-            {
-                rateRegister = r60 & 0x0F;
-            }
-            else if (state == EnvelopeSustain)
-            {
-                rateRegister = (r20 & 0x20) != 0 ? 0 : r80 & 0x0F;
-            }
-            else
-            {
-                rateRegister = r80 & 0x0F;
-            }
-
-            // RATE = 4R + Rks, and 0 when R = 0 (p.13); the top part stops at 15.
-            int rate = (rateRegister << 2) + rks;
-            int rateHigh = rate >> 2;
-            if (rateHigh > 15)
-            {
-                rateHigh = 15;
-            }
-            int rateLow = rate & 0x03;
-
-            // How big this period's step is, as a shift: 0 means no step (not in Yamaha's
-            // documents; checked against Table 3-6 by the tests).
-            int shift = 0;
-            if (rateRegister != 0)
-            {
-                if (rateHigh < 12)
-                {
-                    if (_envelopeHalf)
-                    {
-                        int timed = rateHigh + _envelopeTimerShift;
-                        if (timed == 12)
-                        {
-                            shift = 1;
-                        }
-                        else if (timed == 13)
-                        {
-                            shift = (rateLow >> 1) & 1;
-                        }
-                        else if (timed == 14)
-                        {
-                            shift = rateLow & 1;
-                        }
-                    }
-                }
-                else
-                {
-                    shift = (rateHigh & 0x03) + s_rateStep[rateLow, _envelopeTimerLow];
-                    if ((shift & 0x04) != 0)
-                    {
-                        shift = 3;
-                    }
-                    if (shift == 0)
-                    {
-                        shift = _envelopeHalf ? 1 : 0;
-                    }
-                }
-            }
-
-            int envelope = op.Envelope;
-            int increment = 0;
-
-            // Rate 15.x attack takes no time (Table 3-6: 0.00 ms for 15.0 to 15.3).
-            if (reset && rateHigh == 15)
-            {
-                envelope = 0;
-            }
-            // Once the top six bits are all 1 (93 dB down) a falling envelope goes straight to
-            // the bottom (not in Yamaha's documents).
-            bool off = (op.Envelope & 0x1F8) == 0x1F8;
-            if (op.EnvelopeState != EnvelopeAttack && !reset && off)
-            {
-                envelope = EnvelopeMaximum;
-            }
-
-            switch (op.EnvelopeState)
-            {
-                case EnvelopeAttack:
-                    if (op.Envelope == 0)
-                    {
-                        // Attack ends at 0 dB (p.21: "The crossover from attack to decay
-                        // occurs at the 0dB point").
-                        op.EnvelopeState = EnvelopeDecay;
-                    }
-                    else if (op.Key != 0 && shift > 0 && rateHigh != 15)
-                    {
-                        // The attack is exponential (p.21): each step takes off a part of
-                        // what is left. ~x is -(x + 1), so this moves toward 0.
-                        increment = ~op.Envelope >> (4 - shift);
-                    }
-                    break;
-                case EnvelopeDecay:
-                    // Decay ends at the sustain level (p.15; SL 15 is 93 dB, p.15).
-                    if ((op.Envelope >> 4) == SustainLevel(r80))
-                    {
-                        op.EnvelopeState = EnvelopeSustain;
-                    }
-                    else if (!off && !reset && shift > 0)
-                    {
-                        // Decay, sustain and release are linear (p.21).
-                        increment = 1 << (shift - 1);
-                    }
-                    break;
-                default:
-                    if (!off && !reset && shift > 0)
-                    {
-                        increment = 1 << (shift - 1);
-                    }
-                    break;
-            }
-            op.Envelope = (envelope + increment) & EnvelopeMaximum;
-
-            if (reset)
-            {
-                op.EnvelopeState = EnvelopeAttack;
-            }
+            int rate;
             if (op.Key == 0)
             {
                 op.EnvelopeState = EnvelopeRelease;
+                if (op.Envelope == EnvelopeMaximum)
+                {
+                    return;
+                }
+                rate = r80 & 0x0F;
             }
+            else
+            {
+                switch (op.EnvelopeState)
+                {
+                    case EnvelopeRelease:
+                        op.EnvelopeState = EnvelopeAttack;
+                        op.Phase = 0;
+                        if (ScaledRate(r60 >> 4, r20, fnum, block, noteSelect) >= InstantAttackRate)
+                        {
+                            // "0.00 ms" in Table 3-6: the note starts at its peak.
+                            op.Envelope = 0;
+                            return;
+                        }
+                        rate = r60 >> 4;
+                        break;
+
+                    case EnvelopeAttack:
+                        if (op.Envelope == 0)
+                        {
+                            op.EnvelopeState = EnvelopeDecay;
+                            return;
+                        }
+                        rate = r60 >> 4;
+                        break;
+
+                    case EnvelopeDecay:
+                        // Only the top five bits are compared, and for equality: a fast decay
+                        // cannot jump over the level, and a level set above the envelope while
+                        // it falls is not met (measured on the YM2413: Vermaelen, "envelope",
+                        // 2015-12-31, experiments b2 and b3). CHOICE: a note on the YMF262
+                        // ("Envelopes", 2012) says a changed level is met or exceeded instead;
+                        // the two differ only when 80-95 is written during the decay.
+                        if ((op.Envelope >> 4) == SustainLevel(r80))
+                        {
+                            op.EnvelopeState = EnvelopeSustain;
+                            return;
+                        }
+                        rate = r60 & 0x0F;
+                        break;
+
+                    default:
+                        if ((r20 & 0x20) != 0)
+                        {
+                            return;
+                        }
+                        rate = r80 & 0x0F;
+                        break;
+                }
+            }
+
+            int scaled = ScaledRate(rate, r20, fnum, block, noteSelect);
+            int step = StepSize(scaled);
+            if (step == 0)
+            {
+                return;
+            }
+            if (op.EnvelopeState != EnvelopeAttack)
+            {
+                // A straight line in dB (p.21), down to the last step (the release of a YM2413
+                // ends at the last step too: Vermaelen, 2017-01-26, section 2.9).
+                op.Envelope = Math.Min(op.Envelope + step, EnvelopeMaximum);
+            }
+            else if (scaled < InstantAttackRate)
+            {
+                // The attack takes away an eighth (a quarter and a half for the double and the
+                // fourfold step) of the level, and one more, so it slows down towards the peak:
+                // "exponential" (p.21). Measured on a YMF262 (opl3 and carbon14, "Envelopes",
+                // 2012-01-16, 2012-03-19 and 2012-06-13); from 511 it takes 35 steps, or 19
+                // double ones, which is Table 3-6.
+                op.Envelope -= ((op.Envelope * step) >> 3) + 1;
+            }
+            // An attack already under way stands still when its rate becomes 60 or more: only
+            // key on looks for the attack that takes no time (measured on the YM2413: Vermaelen,
+            // 2017-01-26, section 2.8).
         }
 
-        // SL (80-95 D7-D4) in the envelope's top five bits: 3 dB steps, and all ones is
-        // 93 dB (p.15), which is 31 x 3 dB.
+        // The rate after key scaling: 4 x R + Rks, at most 63, and 0 when R is 0 (manual p.12
+        // and Table 3-2). Rks is the key scaling number N, or a quarter of it when KSR is 0. N is
+        // twice the block plus the F-number's second bit, or its first bit when NOTE SEL is 1
+        // (p.11).
+        private static int ScaledRate(int rate, byte r20, int fnum, int block, bool noteSelect)
+        {
+            if (rate == 0)
+            {
+                return 0;
+            }
+            int scaling = (block << 1) | ((fnum >> (noteSelect ? 9 : 8)) & 1);
+            if ((r20 & 0x10) == 0)
+            {
+                scaling >>= 2;
+            }
+            return Math.Min((rate << 2) + scaling, 63);
+        }
+
+        // How far a rate moves the envelope in this sample period: 0, 1, 2 or 4 steps of
+        // 0.1875 dB. All slots share one free-running counter, so the first step after a key on
+        // comes sooner or later with the count (measured: Vermaelen, 2016-02-10; carbon14,
+        // "Envelopes", 2012-07-03).
+        //  - The top four bits of the rate say which bit of the counter has to roll over: every
+        //    2048 sample periods for rates 4 to 7, half of that for each four rates above, and
+        //    every 2 for rates 44 to 47.
+        //  - The next three counter bits pick a place in the pattern of the two low rate bits.
+        //  - Rates 48 to 51 step on every even count and where the fast pattern has a 1. Rates 52
+        //    to 55 step every period by 1, and by 2 where it has a 1; 56 to 59 twice that; 60 to
+        //    63 are all 4 (Table 3-6: the same time for all four).
+        private int StepSize(int rate)
+        {
+            int group = rate >> 2;
+            if (group < 12)
+            {
+                int shift = 12 - group;
+                if (group == 0 || (_clock & ((1u << shift) - 1)) != 0)
+                {
+                    return 0;
+                }
+                return (SlowStepPattern[rate & 3] >> (int)((_clock >> shift) & 7)) & 1;
+            }
+            if (group == 15)
+            {
+                return 4;
+            }
+            int more = (FastStepPattern[rate & 3] >> (int)((_clock >> 1) & 3)) & 1;
+            if (group == 12)
+            {
+                return more | (int)(~_clock & 1);
+            }
+            return (group - 12) << more;
+        }
+
+        // The sustain level (80-95 D7-D4) as the top five bits of the envelope: 3 dB = 16
+        // envelope steps a unit, and 93 dB when all four bits are 1 (manual p.15).
         private static int SustainLevel(byte r80)
         {
             int level = r80 >> 4;
-            return level == 0x0F ? 0x1F : level;
+            return level == 15 ? 31 : level;
         }
 
-        // The phase generator of one slot for one sample period (p.17-18 and p.21).
+        // The phase generator: dP = F-NUM x 2^(BLOCK-1) x MULTI, added up in 19 bits (manual
+        // p.17-18).
+        //  - Bits are lost in two places: block 0 drops the F-number's lowest bit before the
+        //    multiplication, and MULTI 0 (one half) drops the lowest bit after it (seen on a
+        //    YMF262: opl3, "Phase Generator", forums.submarine.org.uk, 2011). The table holds
+        //    twice the multiple, which is the last shift.
+        //  - Vibrato (20-35 D6) adds to the F-number or takes away from it. The change is the
+        //    F-number's own top bits: the top three at the far ends of the swing and the top two
+        //    half way with the 14 cent depth, one bit fewer with the 7 cent depth (BD D6, p.20).
+        //    Eight positions of 1024 sample periods: none, half, far, half, and the same below.
+        //    Measured on a YMF262 (carbon14, "Phase Generator", 2011-10-03) and on a YM2413
+        //    (Vermaelen, 2015-12-01).
         private void StepPhase(ref Operator op, byte r20, int fnum, int block)
         {
             if ((r20 & 0x40) != 0)
             {
-                // Vibrato (p.12): the F-number moves by up to 1/128 of itself (14 cents) or
-                // 1/256 (7 cents, DEP-VIB = 0). The 8-position pattern is 0, half, full, half,
-                // 0, -half, -full, -half (not in Yamaha's documents).
-                int range = (fnum >> 7) & 0x07;
-                if ((_vibratoPosition & 0x03) == 0)
+                int position = (int)(_clock >> 10) & 7;
+                if ((position & 3) != 0)
                 {
-                    range = 0;
+                    int shift = (position & 1) != 0 ? 8 : 7;
+                    if ((_registers[RegisterRhythm] & 0x40) == 0)
+                    {
+                        shift++;
+                    }
+                    int change = fnum >> shift;
+                    fnum += (position & 4) != 0 ? -change : change;
                 }
-                else if ((_vibratoPosition & 0x01) != 0)
-                {
-                    range >>= 1;
-                }
-                if ((_registers[RegisterRhythm] & 0x40) == 0)
-                {
-                    range >>= 1;
-                }
-                if ((_vibratoPosition & 0x04) != 0)
-                {
-                    range = -range;
-                }
-                fnum += range;
             }
-
-            // dP = F-NUM x 2^(BLOCK - 1) x MULTI, with 2^19 to a cycle (p.17-18). In whole
-            // numbers: (F-NUM shifted left BLOCK, halved), times twice MULTI, halved.
-            uint increment = (uint)((((fnum << block) >> 1) * YM3812Tables.MultipleTimesTwo[r20 & 0x0F]) >> 1);
-
-            // The operator uses the phase from before this period's step.
-            op.PhaseOut = (int)(op.Phase >> 9);
-            if (op.PhaseReset)
-            {
-                op.Phase = 0;
-            }
+            uint increment = (uint)(((fnum << block) >> 1) * YM3812Tables.MultipleTimesTwo[r20 & 0x0F]) >> 1;
             op.Phase = (op.Phase + increment) & 0x7FFFF;
         }
 
-        // The counters that run once per sample period, after every slot is done (not in
-        // Yamaha's documents).
+        // The end of a sample period: the counter that the envelopes, the vibrato and the tremolo
+        // share moves on, and the tremolo level for the next period is worked out. That the
+        // tremolo runs in step with the envelopes was measured on a YMF262 (carbon14,
+        // "Envelopes", 2012-06-13).
+        //  - Tremolo position: up from 0 to 105 and down again, one step every 64 sample periods,
+        //    so 210 steps or 13440 sample periods a cycle: 3.7 Hz at 3.6 MHz (manual p.13).
+        //  - Level: the position without its two low bits, 0 to 26 envelope steps = 4.9 dB (4.8 dB,
+        //    p.20), or a quarter of that, 0 to 6 = 1.1 dB (1 dB), while BD D7 is 0. That gives 0 for
+        //    7 steps, 26 for 3 and the others for 4, as measured (opl3, "AM LFO - Tremolo",
+        //    2011-09-14, on a YMF262; Vermaelen, 2015-11-28, on a YM2413).
         private void AdvanceCounters()
         {
-            if ((_lfoCounter & 0x3F) == 0x3F)
+            _clock++;
+            if ((_clock & 63) == 0)
             {
-                _tremoloPosition++;
-                if (_tremoloPosition == 210)
+                _tremoloPosition += _tremoloFalling ? -1 : 1;
+                if (_tremoloPosition == 105)
                 {
-                    _tremoloPosition = 0;
+                    _tremoloFalling = true;
+                }
+                else if (_tremoloPosition == 0)
+                {
+                    _tremoloFalling = false;
                 }
             }
-            int tremoloShift = (_registers[RegisterRhythm] & 0x80) != 0 ? 2 : 4;
-            _tremolo = (_tremoloPosition < 105 ? _tremoloPosition : 210 - _tremoloPosition) >> tremoloShift;
-
-            if ((_lfoCounter & 0x3FF) == 0x3FF)
-            {
-                _vibratoPosition = (_vibratoPosition + 1) & 0x07;
-            }
-            _lfoCounter++;
-
-            if (_envelopeHalf)
-            {
-                // Only the low 13 bits of the envelope timer are read.
-                uint low = _envelopeTimer & 0x1FFF;
-                if (low == 0)
-                {
-                    _envelopeTimerShift = 0;
-                }
-                else
-                {
-                    int zeros = 0;
-                    while (((low >> zeros) & 1) == 0)
-                    {
-                        zeros++;
-                    }
-                    _envelopeTimerShift = zeros + 1;
-                }
-                _envelopeTimerLow = (int)(_envelopeTimer & 0x03);
-                _envelopeTimer++;
-            }
-            _envelopeHalf = !_envelopeHalf;
+            _tremolo = _tremoloPosition >> ((_registers[RegisterRhythm] & 0x80) != 0 ? 2 : 4);
         }
 
         // Hands the sample to the mixer at the mixer's rate: the average of the chip samples in
@@ -926,21 +933,13 @@ namespace RetroCore.Chips.Yamaha
             // Attack, decay, sustain or release.
             public int EnvelopeState;
 
-            // Envelope plus total level, key scale level and tremolo for this sample period.
-            public int EnvelopeOut;
-
             // Which sources hold the key on (bit 0: KEY-ON of the channel).
             public byte Key;
 
-            // Set on the sample period a key on starts the attack: the phase goes back to 0.
-            public bool PhaseReset;
-
-            // The operator's output for the last sample period and the one before.
+            // The operator's output for the last sample period and the one before. A first slot
+            // feeds on the sum of the two.
             public int Output;
             public int PreviousOutput;
-
-            // The feedback this slot feeds itself (used when it is a modulator).
-            public int FeedbackModulation;
         }
     }
 }

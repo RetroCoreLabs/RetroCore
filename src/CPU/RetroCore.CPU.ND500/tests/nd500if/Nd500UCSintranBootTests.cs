@@ -3641,25 +3641,6 @@ namespace RetroCore.CPU.ND500.Tests
                     }
                 }
 
-                // ── RE-PARSE LOG P-WINDOW (2026-09-02): ND500UC_REPARSE_WINDOW=lo-hi
-                // pins the CALL re-parse log to one code region so the loader's
-                // re-parse at 0xB001DD6F is not evicted by the swapper re-parses the
-                // crash's trap handler triggers afterwards.
-                string rw = Environment.GetEnvironmentVariable("ND500UC_REPARSE_WINDOW");
-                if (!string.IsNullOrWhiteSpace(rw))
-                {
-                    int dash = rw.IndexOf('-');
-                    if (dash > 0
-                        && uint.TryParse(rw.Substring(0, dash).Trim().Replace("0x", "").Replace("0X", ""),
-                            System.Globalization.NumberStyles.HexNumber, System.Globalization.CultureInfo.InvariantCulture, out uint rlo)
-                        && uint.TryParse(rw.Substring(dash + 1).Trim().Replace("0x", "").Replace("0X", ""),
-                            System.Globalization.NumberStyles.HexNumber, System.Globalization.CultureInfo.InvariantCulture, out uint rhi))
-                    {
-                        _adapter.Cpu.Prefetch.ReparseLogWindowLow = rlo;
-                        _adapter.Cpu.Prefetch.ReparseLogWindowHigh = rhi;
-                        TestContext.Out.WriteLine($"[gate5] re-parse log P-window armed on 0x{rlo:X8}..0x{rhi:X8} (ND500UC_REPARSE_WINDOW)");
-                    }
-                }
             }
 
             // ── ANY RANGE (2026-09-02): ND500UC_WATCH_RANGE=lo-hi, hex logical
@@ -4217,15 +4198,6 @@ namespace RetroCore.CPU.ND500.Tests
                 }
             }
 
-            if (_adapter.Cpu.Prefetch.ReparseLog.Count != 0)
-            {
-                TestContext.Out.WriteLine("----- CALL re-parse entries -----");
-                for (int i = 0; i < _adapter.Cpu.Prefetch.ReparseLog.Count; i++)
-                {
-                    TestContext.Out.WriteLine("  " + _adapter.Cpu.Prefetch.ReparseLog[i]);
-                }
-            }
-
             if (_adapter.Cpu.PChanges.Count != 0)
             {
                 TestContext.Out.WriteLine("----- P changes (last 64) -----");
@@ -4453,19 +4425,6 @@ namespace RetroCore.CPU.ND500.Tests
             //   FAULT  - what the restart looked up, and whose tag held the slot
             // Compare the slot and tag fields down the three line kinds; every
             // register that feeds either computation is on each line.
-            // The PRF,START sequence around the illegal dispatches. Matched to the
-            // illegal-entry trail by tick: this shows WHICH start ran with P
-            // mid-instruction and whether the anchor was still pending then.
-            System.Collections.Generic.IReadOnlyList<string> startLog = _adapter.Cpu.Prefetch.StartLog;
-            if (startLog.Count != 0)
-            {
-                TestContext.Out.WriteLine($"----- PRF,START sequence (first {startLog.Count}) -----");
-                for (int i = 0; i < startLog.Count; i++)
-                {
-                    TestContext.Out.WriteLine("  " + startLog[i]);
-                }
-            }
-
             // CALL return-address writes taken with P still on the anchor.
             System.Collections.Generic.IReadOnlyList<string> retTrail = _adapter.Cpu.RetAddrTrail;
             if (retTrail.Count != 0)

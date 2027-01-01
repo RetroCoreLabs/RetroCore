@@ -5,6 +5,7 @@
 // RetroCore -- Emulating yesterday's technology with today's code
 //
 
+using RetroCore.CPU.Microcode.ND500UC.PrefetchBoard;
 using static RetroCore.CPU.Microcode.ND500UC.BusSelect;
 
 namespace RetroCore.CPU.Microcode.ND500UC
@@ -93,7 +94,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
         /// selects, and feeds the opcode-map output to JMPMAP. Its memory reference
         /// is synced from <see cref="Memory"/> at every PRF command that needs it.
         /// </summary>
-        public readonly Prefetch500 Prefetch;
+        public readonly PrefetchControl Prefetch;
 
         /// <summary>
         /// Control of the external arithmetic unit.
@@ -139,7 +140,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
         {
             Cs = controlStore;
             Cache = new MicrowordCache(controlStore);
-            Prefetch = new Prefetch500(Regs, this);
+            Prefetch = new PrefetchControl(Regs, this);
             // Milestone 8: the prefetch-driven test conditions (COND,ENTER /
             // COND,CONOP / COND,DATOP) are evaluated live through the registers.
             Regs.Prefetch = Prefetch;
@@ -209,7 +210,6 @@ namespace RetroCore.CPU.Microcode.ND500UC
             _illegalTrail.Clear();
             _capGateTrail.Clear();
             _retAddrTrail.Clear();
-            _pAnchorTrail.Clear();
             _watchLog.Clear();
             _physWatchLog.Clear();
 
@@ -329,13 +329,6 @@ namespace RetroCore.CPU.Microcode.ND500UC
                 NoteCapabilityGate(address);
             }
 
-            // ── P-BECOMES-THE-ANCHOR PROBE (2026-08-22). Three specific paths
-            // have been refuted by measurement - the AM#37 restart arm, an early
-            // anchor retire, and the CALL return address - so instead of naming a
-            // fourth suspect, this catches WHOEVER writes it. The failure
-            // precondition is exactly "P became the re-parse anchor", and the
-            // microword address that did it names the path outright.
-            uint _pBeforeWord = Regs.P;
             TickCount++;
             if (watched)
             {
@@ -661,7 +654,6 @@ namespace RetroCore.CPU.Microcode.ND500UC
                     State.Mpc = entry;
                 }
             }
-            NoteAnchor(_pBeforeWord, address);
         }
     }
 }

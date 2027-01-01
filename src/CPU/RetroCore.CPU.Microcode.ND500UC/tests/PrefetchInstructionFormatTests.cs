@@ -228,11 +228,9 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
             }
         }
 
-        // The decimal instructions are 177205B to 177207B,
-        // 177221B to 177223B and 177260B to 177266B.
-        private const string Decimal = "FE85 FE86 FE87 FE91 FE92 FE93 FEB0 FEB1 FEB2 FEB3 FEB4 FEB5 FEB6 ";
-
-        /// <summary>Every code that has an entry in the microprogram has a row, except the decimal ones.</summary>
+        /// <summary>
+        /// Every code that has an entry in the microprogram has a row.
+        /// </summary>
         [Test]
         public void EveryCodeWithAnEntry_HasARow()
         {
@@ -252,7 +250,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
                 }
             }
 
-            Assert.That(without.ToString(), Is.EqualTo(Decimal));
+            Assert.That(without.ToString(), Is.Empty);
         }
 
         [TestCase(0x04, 0x004)]

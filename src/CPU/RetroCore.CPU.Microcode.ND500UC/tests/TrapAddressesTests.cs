@@ -19,7 +19,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
     /// The microprogram differs from table 10 in three: 011052B has the illegal index (26, "during") and the programmed trap (29, "before") among those
     /// after the instruction, and 011062B has the error with the process switch disabled (31, "after") among those before it. A trap in the
     /// entry point instruction of a subroutine gives the CALL: 002344B puts it in saved P, and it stays there until the entry is done.
-    /// Not here: BCD overflow (15), since the decimal instructions do not run; and 36 to 41, which are reported to the ND-100.
+    /// Not here: 36 to 41, which are reported to the ND-100.
     /// </remarks>
     [TestFixture]
     public sealed class TrapAddressesTests
@@ -48,6 +48,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
             yield return Trap(12, "divide by zero", [0x78, 0x00], First, First + 2);
             yield return Trap(13, "floating underflow", [0x10, 0xCF, 0, 0x40, 0, 0, 0x70, 0xCF, 0, 0x40, 0, 0], First + 6, First + 12);
             yield return Trap(14, "floating overflow", [0x10, 0xCF, 0x7F, 0xC0, 0, 0, 0x70, 0xCF, 0x7F, 0xC0, 0, 0], First + 6, First + 12);
+            yield return Trap(15, "BCD overflow, PSHIFT of 1234 to 3 digits", [0xFE, 0xB2, 0x44, 0x46], First, First + 4);
             yield return Trap(16, "illegal operand value, W LOOP with step 0", [0xFD, 0x2F, 0x42, 0x00, 0x05, 0x10], First, First + 6);
             yield return Trap(17, "single instruction", [0x0D, 0x05], Program, First);
             yield return Trap(18, "branch", [0xC0, 0x1E], First, Target);
@@ -431,6 +432,10 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
                 new OracleRunner.MemCell(TrapHandlers + (uint)number * 4, 4, Handler),
                 new OracleRunner.MemCell(Handler, 4, 0xBC10200C), new OracleRunner.MemCell(Handler + 4, 4, 0x1AC00000),
                 new OracleRunner.MemCell(Data, 4, number == 25 ? 2u : number == 19 ? 0x6000u : 0), new OracleRunner.MemCell(Data + 4, 4, 0x2100),
+
+                // Two descriptors of decimal fields at B.16 and B.24, and the number +1234.
+                new OracleRunner.MemCell(Local + 16, 4, 6), new OracleRunner.MemCell(Local + 20, 4, 0x2300),
+                new OracleRunner.MemCell(Local + 24, 4, 4), new OracleRunner.MemCell(Local + 28, 4, 0x2310), new OracleRunner.MemCell(0x2300, 4, 0x01234CFF),
             ];
             return all;
         }

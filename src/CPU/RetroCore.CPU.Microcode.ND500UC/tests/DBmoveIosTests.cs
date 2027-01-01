@@ -164,7 +164,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
                       .Append(" Dp=0x").Append(cpu.Regs.Dp.ToString("X"))
                       .Append(" AM11=0x").Append(cpu.Regs.Am[9].ToString("X"))
                       .Append(" AM23=0x").Append(cpu.Regs.Am[19].ToString("X"))
-                      .Append(" Datop=").Append(cpu.Prefetch.DatopFlag)
+                      .Append(" Datop=").Append(cpu.Prefetch.OperandInMemory)
                       .Append('\n');
                 }
             };
@@ -245,8 +245,8 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
                 if (mpc >= 0x6BD && mpc <= 0x6E6)
                 {
                     sb.Append(System.Convert.ToString(mpc, 8))
-                      .Append(": Datop=").Append(cpu.Prefetch.DatopFlag)
-                      .Append(" NextConst=").Append(cpu.Prefetch.NextOperandIsConstant)
+                      .Append(": Datop=").Append(cpu.Prefetch.OperandInMemory)
+                      .Append(" NextConst=").Append(cpu.Prefetch.OperandIsConstant)
                       .Append(" Ea1=0x").Append(cpu.Regs.Ea1.ToString("X"))
                       .Append('\n');
                 }

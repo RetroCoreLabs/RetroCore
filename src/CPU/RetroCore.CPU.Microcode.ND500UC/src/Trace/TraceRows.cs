@@ -173,86 +173,20 @@ namespace RetroCore.CPU.Microcode.ND500UC
     }
 
     /// <summary>
-    /// What the old fetch unit holds for reading the arguments of a CALL again.
-    /// </summary>
-    internal struct ReparseState
-    {
-        internal bool Pending;
-        internal uint Anchor;
-        internal uint ArgumentsStart;
-        internal bool Mode;
-        internal int WalkCursor;
-        internal int WalkCount;
-        internal uint LastStart;
-
-        /// <summary>
-        /// Makes the text.
-        /// </summary>
-        /// <returns>
-        /// The text.
-        /// </returns>
-        internal readonly string Text()
-        {
-            return $"pending={Pending} anchor={Anchor:X} argsStart={ArgumentsStart:X} "
-                + $"mode={Mode} walk={WalkCursor}/{WalkCount} lastStartDp={LastStart:X}";
-        }
-    }
-
-    /// <summary>
     /// A CALL wrote its return address to L.
     /// </summary>
     internal struct ReturnAddressRow : ITraceRow
     {
         internal uint P;
-        internal ReparseState Reparse;
+        internal uint Anchor;           // AM#36
         internal long Tick;
 
         /// <inheritdoc/>
         public readonly string Text()
         {
-            return $"L:=P at 002345B: P=0x{P:X8} anchor=0x{Reparse.Anchor:X8} "
-                + (P == Reparse.Anchor ? "SHORT-BY-ONE " : "ok ")
-                + $"[{Reparse.Text()}] tick={Tick}";
-        }
-    }
-
-    /// <summary>
-    /// The old fetch unit starts to read the arguments of a CALL again.
-    /// </summary>
-    internal struct ReparseRow : ITraceRow
-    {
-        internal ushort Address;
-        internal ReparseState Reparse;
-        internal uint P;
-        internal ushort Entry;
-        internal long Tick;
-
-        /// <inheritdoc/>
-        public readonly string Text()
-        {
-            return $"RE-PARSE entered at CS {Convert.ToString(Address, 8)}B: "
-                + $"DP=anchor=0x{Reparse.Anchor:X8} argsStart=0x{Reparse.ArgumentsStart:X8} P was 0x{P:X8} "
-                + $"walk={Reparse.WalkCursor}/{Reparse.WalkCount} entry={Convert.ToString(Entry, 8)}B tick={Tick}";
-        }
-    }
-
-    /// <summary>
-    /// The old fetch unit got or dropped an address where the arguments of a CALL can be read again.
-    /// </summary>
-    internal struct PendingRow : ITraceRow
-    {
-        internal int Process;           // the process whose state came back, or -1: a CALL was decoded
-        internal bool Old;
-        internal bool New;
-        internal uint Anchor;
-        internal uint P;
-        internal long Tick;
-
-        /// <inheritdoc/>
-        public readonly string Text()
-        {
-            string site = Process < 0 ? "CallArgs-decode" : $"RestoreReparseState(proc {Process})";
-            return $"{site}: pending {Old} -> {New} anchor=0x{Anchor:X8} P=0x{P:X8} tick={Tick}";
+            return $"L:=P at 002345B: P=0x{P:X8} anchor=0x{Anchor:X8} "
+                + (P == Anchor ? "SHORT-BY-ONE " : "ok ")
+                + $"tick={Tick}";
         }
     }
 

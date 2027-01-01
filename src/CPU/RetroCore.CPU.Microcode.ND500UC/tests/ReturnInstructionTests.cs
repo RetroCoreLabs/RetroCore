@@ -10,7 +10,7 @@ using NUnit.Framework;
 namespace RetroCore.CPU.Microcode.ND500UC.Tests
 {
     /// <summary>
-    /// GO (ND-05.009.4, 13.1) and the returns (13.11) on the new fetch unit. GO is a jump of the prefetch alone: its only microword is
+    /// GO (ND-05.009.4, 13.1) and the returns (13.11). GO is a jump of the prefetch alone: its only microword is
     /// 000266B with PRF,EOP. The returns start the prefetch at the return address themselves (002545B and 002546B, 002557B and 002220B).
     /// </summary>
     [TestFixture]
@@ -56,7 +56,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
         {
             OracleState after = Run([code], Seed(k), Memory(OldB, Return), 2);
             Assert.That((after.X[1], after.P, after.L, after.B, (int)after.K), Is.EqualTo((7u, Return + 2, Return, OldB, kAfter)));
-            Assert.That(_taken, Is.EqualTo(2), "instructions on the new unit");
+            Assert.That(_taken, Is.EqualTo(2), "instructions on the prefetch board");
         }
 
         /// <summary>IF K RET with K clear: "control goes to the next instruction".</summary>
