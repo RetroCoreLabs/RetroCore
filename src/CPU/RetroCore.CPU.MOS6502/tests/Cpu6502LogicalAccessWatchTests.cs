@@ -45,7 +45,7 @@ namespace RetroCore.CPU.MOS6502.Tests
             cpu.Registers.State.X = 0x20;
             cpu.Registers.State.Y = 0x20;
             cpu.Registers.State.SP = 0xFD;
-            if (clocked) cpu.AttachBusClock(() => true);
+            if (clocked) cpu.AttachBusClock(new TestBusClock());
             LogicalAccessNotes notes = new LogicalAccessNotes();
             cpu.WatchLogicalAccesses(notes.Note);
 

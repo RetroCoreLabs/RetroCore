@@ -39,7 +39,7 @@ namespace RetroCore.CPU.MOS6502.Tests
             CpuMOS6502 cpu = new CpuMOS6502(new TestBus6502(), CpuLevel6502.NMOS, s_accurate);
             Assert.That(cpu.PrepareToRun, Throws.InvalidOperationException);
 
-            cpu.AttachBusClock(() => true);
+            cpu.AttachBusClock(new TestBusClock());
 
             Assert.That(cpu.PrepareToRun, Throws.Nothing);
         }

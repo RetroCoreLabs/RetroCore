@@ -5,6 +5,7 @@
 // RetroCore -- Emulating yesterday's technology with today's code
 //
 
+using RetroCore.Abstractions.Scheduling;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -881,7 +882,7 @@ namespace RetroCore.Machines.C128
             // sees on its colour lines when it reads the screen before the processor has let
             // go of the bus, and at 2 MHz always. The Z80's byte is not known: $FF is given.
             _vic.SetBusCallbacks(IsCharacterRomForVic, () => _z80Active ? (byte)0xFF : _cpu.PeekDataBus());
-            _cpu.AttachBusClock(ClockChips);
+            _cpu.AttachBusClock(new ProcessorClock(this));
 
             // ── IEC serial bus (controller side) ──
             // Created here so the CIA2 port-A handler below can capture the controller.
@@ -2032,8 +2033,33 @@ namespace RetroCore.Machines.C128
         /// can hold the processor. At 2 MHz there are two accesses in one clock of the chips, and nothing
         /// holds the processor but the two waits of <see cref="WaitsForSecondHalf"/>.
         /// </summary>
-        /// <returns>The RDY pin of the 8502, wired to the VIC's BA output; low holds a read.</returns>
-        private bool ClockChips()
+        /// <remarks>Sets the RDY pin of the 8502, wired to the VIC's BA output; low holds a read.</remarks>
+        private void ClockChips()
+        {
+            _cpu.SetReady(ClockChipsForOneAccess());
+        }
+
+        // The clock the 8502 reports its bus accesses to. The 8502 can have two accesses in one clock of the
+        // chips, so the scheduler does not get a clock for each: ClockChips has the rule.
+        // ASSUMPTION kept from before: the rule stays in this class; only the way in is the shared one.
+        private sealed class ProcessorClock : ICpuAccessClock
+        {
+            private readonly C128Machine _machine;
+
+            public ProcessorClock(C128Machine machine) => _machine = machine;
+
+            public int BeforeAccess(int clocks, uint address, bool isWrite)
+            {
+                _machine.ClockChips();
+                return 0;
+            }
+
+            public void AfterInstruction(int clocks)
+            {
+            }
+        }
+
+        private bool ClockChipsForOneAccess()
         {
             if (_twoAccesses)
             {

@@ -36,4 +36,12 @@ namespace RetroCore.Chips.MOS.Video.VICII
     /// The byte.
     /// </returns>
     public delegate byte VicProcessorBus();
+
+    /// <summary>
+    /// Gets the level of the chip's BA output when it changes ([B] 2.4.3).
+    /// </summary>
+    /// <param name="low">
+    /// True while BA is low: the processor stops at its next read.
+    /// </param>
+    public delegate void VicBaOutput(bool low);
 }
