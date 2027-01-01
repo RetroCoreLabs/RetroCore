@@ -541,6 +541,276 @@ namespace RetroCore.Chips.ThreeCom.Tests
             Assert.That(chip.CSR & 0xFF, Is.EqualTo(0x27));
         }
 
+        // ── Writes to memory the board has (manual p. 4-3, 4-4 and 4-5) ────
+
+        // The first and the last byte of a region, and one in between. The address RAM is one block of
+        // eight bytes that repeats (p. 4-9), so its four offsets are four different bytes of the block.
+        private static readonly int[] AddressRamOffsets = { 0x600, 0x605, 0x7F9, 0x7FC };
+        private static readonly int[] TransmitBufferOffsets = { 0x800, 0x801, 0xC00, 0xFFF };
+        private static readonly int[] BufferAOffsets = { 0x1000, 0x1001, 0x1400, 0x17FF };
+        private static readonly int[] BufferBOffsets = { 0x1800, 0x1801, 0x1C00, 0x1FFF };
+
+        private const byte HighAmsw = (byte)((ushort)E3C400CsrBits.AddressRamInUse >> 8);
+        private const byte HighTbsw = (byte)((ushort)E3C400CsrBits.TransmitBufferInUse >> 8);
+        private const byte HighAbsw = (byte)((ushort)E3C400CsrBits.BufferAInUse >> 8);
+        private const byte HighBbsw = (byte)((ushort)E3C400CsrBits.BufferBInUse >> 8);
+        private const byte HighReset = (byte)((ushort)E3C400CsrBits.Reset >> 8);
+
+        private static void WriteAll(E3C400 chip, int[] offsets, byte first)
+        {
+            for (int i = 0; i < offsets.Length; i++)
+                chip.Write(offsets[i], (byte)(first + i));
+        }
+
+        private static void AssertAll(E3C400 chip, int[] offsets, byte first, string what)
+        {
+            for (int i = 0; i < offsets.Length; i++)
+                Assert.That(chip.Read(offsets[i]), Is.EqualTo((byte)(first + i)), what + ", offset 0x" + offsets[i].ToString("X"));
+        }
+
+        /// <summary>
+        /// "Software must write the station address into the RAM" (p. 4-3): with AMSW 0 the write is done.
+        /// </summary>
+        [Test]
+        public void AddressRam_AmswZero_WriteIsDone()
+        {
+            E3C400 chip = CreateChip();
+            WriteAll(chip, AddressRamOffsets, 0x51);
+            Assert.That(chip.CSR & (ushort)E3C400CsrBits.AddressRamInUse, Is.Zero);
+            AssertAll(chip, AddressRamOffsets, 0x51, "AMSW 0");
+            Assert.That(chip.ReadRaw(0x601), Is.EqualTo(0x53), "0x7F9 is byte 1 of the block that repeats (p. 4-9)");
+            Assert.That(chip.ReadRaw(0x604), Is.EqualTo(0x54), "0x7FC is byte 4 of the block that repeats (p. 4-9)");
+        }
+
+        /// <summary>
+        /// After a 1 in AMSW "Any further references to the address memory are ignored until reset" (p. 4-3).
+        /// </summary>
+        [Test]
+        public void AddressRam_AmswOne_WriteIsDropped_UntilReset()
+        {
+            E3C400 chip = CreateChip();
+            WriteAll(chip, AddressRamOffsets, 0x51);
+            chip.Write(0, HighAmsw);
+            Assert.That(chip.CSR & (ushort)E3C400CsrBits.AddressRamInUse, Is.Not.Zero);
+
+            WriteAll(chip, AddressRamOffsets, 0xA1);
+            AssertAll(chip, AddressRamOffsets, 0x51, "AMSW 1");
+            Assert.That(chip.MacAddressRAM.ToArray(), Is.EqualTo(new byte[] { 0x51, 0x53, TestMAC[2], TestMAC[3], 0x54, 0x52 }),
+                "the address the board compares with is unchanged");
+
+            // The other regions are not the address memory.
+            WriteAll(chip, TransmitBufferOffsets, 0x21);
+            WriteAll(chip, BufferAOffsets, 0x31);
+            WriteAll(chip, BufferBOffsets, 0x41);
+            AssertAll(chip, TransmitBufferOffsets, 0x21, "transmit buffer with AMSW 1");
+            AssertAll(chip, BufferAOffsets, 0x31, "buffer A with AMSW 1");
+            AssertAll(chip, BufferBOffsets, 0x41, "buffer B with AMSW 1");
+
+            chip.Write(0, HighReset);
+            Assert.That(chip.CSR & (ushort)E3C400CsrBits.AddressRamInUse, Is.Zero);
+            AssertAll(chip, AddressRamOffsets, 0x51, "the reset bit leaves the memories (p. 4-12)");
+            WriteAll(chip, AddressRamOffsets, 0xA1);
+            AssertAll(chip, AddressRamOffsets, 0xA1, "after the reset");
+        }
+
+        /// <summary>
+        /// With TBSW 0 "the transmit buffer is available to software" (p. 4-4): the write is done.
+        /// </summary>
+        [Test]
+        public void TransmitBuffer_TbswZero_WriteIsDone()
+        {
+            E3C400 chip = CreateChip();
+            WriteAll(chip, TransmitBufferOffsets, 0x21);
+            Assert.That(chip.CSR & (ushort)E3C400CsrBits.TransmitBufferInUse, Is.Zero);
+            AssertAll(chip, TransmitBufferOffsets, 0x21, "TBSW 0");
+            for (int i = 0; i < TransmitBufferOffsets.Length; i++)
+                Assert.That(chip.ReadRaw(TransmitBufferOffsets[i]), Is.EqualTo((byte)(0x21 + i)));
+        }
+
+        /// <summary>
+        /// "As long as TBSW remains one, the transmit buffer is busy and belongs to the controller; (any
+        /// reference to it is ignored)" (p. 4-4). TBSW is 1 only while the packet is handed to the network.
+        /// </summary>
+        [Test]
+        public void TransmitBuffer_TbswOne_WriteIsDropped()
+        {
+            E3C400 chip = CreateChip();
+            // Header 0x07FC: a packet of the last four bytes of the buffer.
+            chip.Write(0x800, 0x07);
+            chip.Write(0x801, 0xFC);
+            chip.Write(0xC00, 0x23);
+            for (int i = 0; i < 4; i++)
+                chip.Write(0xFFC + i, (byte)(0x60 + i));
+
+            int calls = 0;
+            ushort csrWhileSending = 0;
+            byte[]? sent = null;
+            chip.OnPacketTransmit += (packet, offset, length) =>
+            {
+                calls++;
+                csrWhileSending = chip.CSR;
+                WriteAll(chip, TransmitBufferOffsets, 0xA1);
+                // The other regions are not the transmit buffer.
+                WriteAll(chip, AddressRamOffsets, 0x51);
+                WriteAll(chip, BufferAOffsets, 0x31);
+                WriteAll(chip, BufferBOffsets, 0x41);
+                sent = new byte[length];
+                Array.Copy(packet, offset, sent, 0, length);
+            };
+            chip.Write(0, HighTbsw);
+
+            Assert.That(calls, Is.EqualTo(1));
+            Assert.That(csrWhileSending & (ushort)E3C400CsrBits.TransmitBufferInUse, Is.Not.Zero, "TBSW is 1 while the packet is sent");
+            Assert.That(chip.CSR & (ushort)E3C400CsrBits.TransmitBufferInUse, Is.Zero, "TBSW is 0 when the packet is sent");
+            Assert.That(sent, Is.EqualTo(new byte[] { 0x60, 0x61, 0x62, 0x63 }));
+            Assert.That(chip.Read(0x800), Is.EqualTo(0x07), "header, high byte");
+            Assert.That(chip.Read(0x801), Is.EqualTo(0xFC), "header, low byte");
+            Assert.That(chip.Read(0xC00), Is.EqualTo(0x23), "middle of the buffer");
+            Assert.That(chip.Read(0xFFF), Is.EqualTo(0x63), "last byte of the buffer");
+            AssertAll(chip, AddressRamOffsets, 0x51, "address RAM with TBSW 1");
+            AssertAll(chip, BufferAOffsets, 0x31, "buffer A with TBSW 1");
+            AssertAll(chip, BufferBOffsets, 0x41, "buffer B with TBSW 1");
+
+            // The buffer belongs to the software again.
+            WriteAll(chip, TransmitBufferOffsets, 0xB1);
+            AssertAll(chip, TransmitBufferOffsets, 0xB1, "TBSW 0 again");
+        }
+
+        /// <summary>
+        /// With ABSW 0 buffer A "belongs to the software" (p. 4-5): the write is done.
+        /// </summary>
+        [Test]
+        public void ReceiveBufferA_AbswZero_WriteIsDone()
+        {
+            E3C400 chip = CreateChip();
+            // B is with the board, A is not.
+            chip.Write(0, HighBbsw);
+            WriteAll(chip, BufferAOffsets, 0x31);
+            Assert.That(chip.CSR & (ushort)E3C400CsrBits.BufferAInUse, Is.Zero);
+            AssertAll(chip, BufferAOffsets, 0x31, "ABSW 0");
+            for (int i = 0; i < BufferAOffsets.Length; i++)
+                Assert.That(chip.ReadRaw(BufferAOffsets[i]), Is.EqualTo((byte)(0x31 + i)));
+        }
+
+        /// <summary>
+        /// "While ABSW remains a one, any reference to A will be ignored" (p. 4-5).
+        /// </summary>
+        [Test]
+        public void ReceiveBufferA_AbswOne_WriteIsDropped_UntilAPacketIsIn()
+        {
+            E3C400 chip = CreateChip();
+            WriteAll(chip, BufferAOffsets, 0x31);
+            chip.Write(0, HighAbsw);
+            Assert.That(chip.CSR & (ushort)E3C400CsrBits.BufferAInUse, Is.Not.Zero);
+
+            WriteAll(chip, BufferAOffsets, 0xA1);
+            AssertAll(chip, BufferAOffsets, 0x31, "ABSW 1");
+
+            // The other regions are not buffer A.
+            WriteAll(chip, AddressRamOffsets, 0x51);
+            WriteAll(chip, TransmitBufferOffsets, 0x21);
+            WriteAll(chip, BufferBOffsets, 0x41);
+            AssertAll(chip, AddressRamOffsets, 0x51, "address RAM with ABSW 1");
+            AssertAll(chip, TransmitBufferOffsets, 0x21, "transmit buffer with ABSW 1");
+            AssertAll(chip, BufferBOffsets, 0x41, "buffer B with ABSW 1");
+
+            // "when ABSW becomes zero the buffer contains a packet and belongs to the software" (p. 4-5).
+            byte[] frame = BuildFrame(BroadcastMAC, OtherMAC, new byte[46]);
+            Assert.That(chip.ReceivePacket(frame, 0, frame.Length), Is.True);
+            Assert.That(chip.CSR & (ushort)E3C400CsrBits.BufferAInUse, Is.Zero);
+            Assert.That(chip.Read(0x1002), Is.EqualTo(0xFF), "the board itself did write the packet");
+            WriteAll(chip, BufferAOffsets, 0xB1);
+            AssertAll(chip, BufferAOffsets, 0xB1, "ABSW 0 again");
+        }
+
+        /// <summary>
+        /// The reset bit gives buffer A back, "reseting TBSW, ABSW, and BBSW" (p. 4-12), so a write is done again.
+        /// </summary>
+        [Test]
+        public void ReceiveBuffers_AfterTheResetBit_WriteIsDone()
+        {
+            E3C400 chip = CreateChip();
+            WriteAll(chip, BufferAOffsets, 0x31);
+            WriteAll(chip, BufferBOffsets, 0x41);
+            chip.Write(0, (byte)(HighAbsw | HighBbsw));
+            WriteAll(chip, BufferAOffsets, 0xA1);
+            WriteAll(chip, BufferBOffsets, 0xC1);
+            AssertAll(chip, BufferAOffsets, 0x31, "ABSW 1");
+            AssertAll(chip, BufferBOffsets, 0x41, "BBSW 1");
+
+            chip.Write(0, HighReset);
+            AssertAll(chip, BufferAOffsets, 0x31, "the reset bit leaves the memories (p. 4-12)");
+            AssertAll(chip, BufferBOffsets, 0x41, "the reset bit leaves the memories (p. 4-12)");
+            WriteAll(chip, BufferAOffsets, 0xA1);
+            WriteAll(chip, BufferBOffsets, 0xC1);
+            AssertAll(chip, BufferAOffsets, 0xA1, "after the reset");
+            AssertAll(chip, BufferBOffsets, 0xC1, "after the reset");
+        }
+
+        /// <summary>
+        /// With BBSW 0 buffer B belongs to the software (p. 4-5, "similarly" to A): the write is done.
+        /// </summary>
+        [Test]
+        public void ReceiveBufferB_BbswZero_WriteIsDone()
+        {
+            E3C400 chip = CreateChip();
+            // A is with the board, B is not.
+            chip.Write(0, HighAbsw);
+            WriteAll(chip, BufferBOffsets, 0x41);
+            Assert.That(chip.CSR & (ushort)E3C400CsrBits.BufferBInUse, Is.Zero);
+            AssertAll(chip, BufferBOffsets, 0x41, "BBSW 0");
+            for (int i = 0; i < BufferBOffsets.Length; i++)
+                Assert.That(chip.ReadRaw(BufferBOffsets[i]), Is.EqualTo((byte)(0x41 + i)));
+        }
+
+        /// <summary>
+        /// "To receive a packet in B, the software manipulates BBSW similarly" (p. 4-5), so what the page
+        /// says of A, "While ABSW remains a one, any reference to A will be ignored", holds for B and BBSW.
+        /// </summary>
+        [Test]
+        public void ReceiveBufferB_BbswOne_WriteIsDropped_UntilAPacketIsIn()
+        {
+            E3C400 chip = CreateChip();
+            WriteAll(chip, BufferBOffsets, 0x41);
+            chip.Write(0, HighBbsw);
+            Assert.That(chip.CSR & (ushort)E3C400CsrBits.BufferBInUse, Is.Not.Zero);
+
+            WriteAll(chip, BufferBOffsets, 0xA1);
+            AssertAll(chip, BufferBOffsets, 0x41, "BBSW 1");
+
+            // The other regions are not buffer B.
+            WriteAll(chip, AddressRamOffsets, 0x51);
+            WriteAll(chip, TransmitBufferOffsets, 0x21);
+            WriteAll(chip, BufferAOffsets, 0x31);
+            AssertAll(chip, AddressRamOffsets, 0x51, "address RAM with BBSW 1");
+            AssertAll(chip, TransmitBufferOffsets, 0x21, "transmit buffer with BBSW 1");
+            AssertAll(chip, BufferAOffsets, 0x31, "buffer A with BBSW 1");
+
+            byte[] frame = BuildFrame(BroadcastMAC, OtherMAC, new byte[46]);
+            Assert.That(chip.ReceivePacket(frame, 0, frame.Length), Is.True);
+            Assert.That(chip.CSR & (ushort)E3C400CsrBits.BufferBInUse, Is.Zero);
+            Assert.That(chip.Read(0x1802), Is.EqualTo(0xFF), "the board itself did write the packet");
+            WriteAll(chip, BufferBOffsets, 0xB1);
+            AssertAll(chip, BufferBOffsets, 0xB1, "BBSW 0 again");
+        }
+
+        /// <summary>
+        /// A write that comes over the bus is dropped the same way: the bus hands it to the board, and the
+        /// board leaves its memory as it is (p. 4-5).
+        /// </summary>
+        [Test]
+        public void ReceiveBufferA_AbswOne_WriteOverTheBusIsDropped()
+        {
+            E3C400 chip = new E3C400(TestMAC, Sun2E3C400Base);
+            RetroCore.SystemBus.SystemBus bus = new MachineBuilder().Build();
+            bus.AttachMemoryDevice(chip);
+
+            bus.WriteMemory(Sun2E3C400Base + 0x1400, 0x31);
+            bus.WriteMemory(Sun2E3C400Base, HighAbsw);
+            bus.WriteMemory(Sun2E3C400Base + 0x1400, 0xA1);
+            Assert.That(bus.ReadMemory(Sun2E3C400Base + 0x1400), Is.EqualTo((byte)0x31));
+        }
+
         // ─────────────────────────────────────────────────────────────────────
         // Targeted gap coverage (audit 2026-05-16). See:
         //   DOCS/Worklog_2026-05-15_Wave3_Chips.md

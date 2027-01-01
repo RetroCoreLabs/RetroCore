@@ -27,6 +27,7 @@ using RetroCore.Devices.CommodoreExpansion;
 using RetroCore.Devices.IEC;
 using RetroCore.Devices.IEC.Lle;
 using RetroCore.Machines.Base;
+using RetroCore.Machines.Base.Scheduler;
 using RetroCore.Machines.Base.Help;
 using RetroCore.Machines.Base.Expansion;
 using RetroCore.Machines.C64.Keyboard;
@@ -210,7 +211,8 @@ namespace RetroCore.Machines.C64
 
             // ── Clocks and interrupt lines, as written in C64Board ──
             ConnectBoard();
-            _cpu.AttachBusClock(ClockChips);
+            // The 6510 reports each bus access to the scheduler, which gives every chip that clock first.
+            _cpu.AttachBusClock(new CpuAccessClock(DeviceScheduler!));
             board.Keyboard.MachineTicks = () => DeviceScheduler!.CurrentTick;
 
             // ── Control ports ──
@@ -249,25 +251,6 @@ namespace RetroCore.Machines.C64
             _programStart = new C64ProgramStart(board, roms.Kernal, PowerCycle);
 
             Reset();
-        }
-
-        /// <summary>
-        /// Gives every chip on the board one clock. The CPU calls it before each of its bus accesses, so a
-        /// register read or written in the fourth clock of an instruction sees the chip as it is in that
-        /// clock.
-        /// </summary>
-        /// <returns>
-        /// The RDY pin of the 6510, which is wired to the VIC's BA output: low while the VIC is about to
-        /// take, or has taken, the bus from the CPU.
-        /// </returns>
-        private bool ClockChips()
-        {
-            DeviceScheduler!.ProcessTick();
-            if (_board.Cartridge.FreezeButton.NeedsClock)
-            {
-                _board.Cartridge.ClockFreezeButton(_cpu.IsBusWrite);
-            }
-            return !_vic.BaActive;
         }
 
         /// <summary>Read a byte from the CPU's view of memory (honours the current banking).</summary>
@@ -880,7 +863,8 @@ namespace RetroCore.Machines.C64
             [MethodImpl(MethodImplOptions.AggressiveInlining)]
             public void Execute()
             {
-                // The chips are advanced inside this call, one clock per bus access: see ClockChips.
+                // The chips are advanced inside this call, one clock per bus access: the 6510 reports each
+                // one to the scheduler.
                 _machine._cpu.ExecuteOne();
                 // The chips' clock, not the CPU's cycles: it goes on while the video chip holds the CPU.
                 _machine._speedLimiter.FollowClock(_machine.DeviceScheduler!.CurrentTick);

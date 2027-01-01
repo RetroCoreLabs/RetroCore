@@ -36,8 +36,7 @@ namespace RetroCore.CPU.Intelx86.Instructions
     /// <para>
     /// <b>8086 quirk:</b> CL is <b>NOT</b> masked to 5 bits — the shift count
     /// is whatever CL holds (up to 255). The 80186 added the modulo-32 mask.
-    /// We follow the legacy <c>InstructionSet.Shift.cs</c> verbatim and the
-    /// SingleStepTests/8088 dataset enforces this behaviour.
+    /// The SingleStepTests/8088 dataset enforces this behaviour.
     /// </para>
     /// <para>
     /// <b>Count == 0 quirk:</b> on real 8086 silicon a shift / rotate with
@@ -46,10 +45,7 @@ namespace RetroCore.CPU.Intelx86.Instructions
     /// zero. SingleStepTests/8088 catches this.
     /// </para>
     /// <para>
-    /// <b>Legacy semantic reference:</b>
-    /// <c>Emulated.HW/Intel/CPU/IX86/Instructions/ShiftRotate.cs</c> +
-    /// <c>InstructionSet.Shift.cs</c>. Flag tables matched verbatim against
-    /// the 8086tiny reference and the SingleStepTests/8088 dataset.
+    /// Flag tables are checked against the SingleStepTests/8088 dataset.
     /// </para>
     /// </remarks>
     internal static partial class Instructions
@@ -75,8 +71,8 @@ namespace RetroCore.CPU.Intelx86.Instructions
         [Cycles(CpuLevel.Intel80486, SubOp = 4, Reg = 3, Mem = 4, Source = "i486 PRM (1992), ch26 486prm.txt line 32838; App E 486prm.txt line 35342 (page E-6, PDF p.818)")]
         [Cycles(CpuLevel.Intel80386, SubOp = 5, Reg = 3, Mem = 7, Source = "80386 PRM (1986), 386INTEL.PT2 line 8648")]
         [Cycles(CpuLevel.Intel80486, SubOp = 5, Reg = 3, Mem = 4, Source = "i486 PRM (1992), ch26 486prm.txt line 32838; App E 486prm.txt line 35342 (page E-6, PDF p.818)")]
-        [Cycles(CpuLevel.Intel80386, SubOp = 6, Source = "80386 PRM (1986), 386INTEL.PT2: /6 not listed (shift tables lines 8036, 8602); not printed (BUGS.md, Intel x86 386/486 counts the manuals do not print)")]
-        [Cycles(CpuLevel.Intel80486, SubOp = 6, Source = "i486 PRM (1992), 486prm.txt: /6 not listed (ch26 lines 32250, 32838; App E line 35342); not printed (BUGS.md, Intel x86 386/486 counts the manuals do not print)")]
+        [Cycles(CpuLevel.Intel80386, SubOp = 6, Source = "80386 PRM (1986), 386INTEL.PT2: /6 not listed (shift tables lines 8036, 8602); not printed in the manual")]
+        [Cycles(CpuLevel.Intel80486, SubOp = 6, Source = "i486 PRM (1992), 486prm.txt: /6 not listed (ch26 lines 32250, 32838; App E line 35342); not printed in the manual")]
         [Cycles(CpuLevel.Intel80386, SubOp = 7, Reg = 3, Mem = 7, Source = "80386 PRM (1986), 386INTEL.PT2 line 8617")]
         [Cycles(CpuLevel.Intel80486, SubOp = 7, Reg = 3, Mem = 4, Source = "i486 PRM (1992), ch26 486prm.txt line 32838; App E 486prm.txt line 35342 (page E-6, PDF p.818)")]
         internal static void OpShift_D0_Rm8_1(ref CpuState8086 cpu)
@@ -104,8 +100,8 @@ namespace RetroCore.CPU.Intelx86.Instructions
         [Cycles(CpuLevel.Intel80486, SubOp = 4, Reg = 3, Mem = 4, Source = "i486 PRM (1992), ch26 486prm.txt line 32838; App E 486prm.txt line 35342 (page E-6, PDF p.818)")]
         [Cycles(CpuLevel.Intel80386, SubOp = 5, Reg = 3, Mem = 7, Source = "80386 PRM (1986), 386INTEL.PT2 line 8648")]
         [Cycles(CpuLevel.Intel80486, SubOp = 5, Reg = 3, Mem = 4, Source = "i486 PRM (1992), ch26 486prm.txt line 32838; App E 486prm.txt line 35342 (page E-6, PDF p.818)")]
-        [Cycles(CpuLevel.Intel80386, SubOp = 6, Source = "80386 PRM (1986), 386INTEL.PT2: /6 not listed (shift tables lines 8036, 8602); not printed (BUGS.md, Intel x86 386/486 counts the manuals do not print)")]
-        [Cycles(CpuLevel.Intel80486, SubOp = 6, Source = "i486 PRM (1992), 486prm.txt: /6 not listed (ch26 lines 32250, 32838; App E line 35342); not printed (BUGS.md, Intel x86 386/486 counts the manuals do not print)")]
+        [Cycles(CpuLevel.Intel80386, SubOp = 6, Source = "80386 PRM (1986), 386INTEL.PT2: /6 not listed (shift tables lines 8036, 8602); not printed in the manual")]
+        [Cycles(CpuLevel.Intel80486, SubOp = 6, Source = "i486 PRM (1992), 486prm.txt: /6 not listed (ch26 lines 32250, 32838; App E line 35342); not printed in the manual")]
         [Cycles(CpuLevel.Intel80386, SubOp = 7, Reg = 3, Mem = 7, Source = "80386 PRM (1986), 386INTEL.PT2 line 8617")]
         [Cycles(CpuLevel.Intel80486, SubOp = 7, Reg = 3, Mem = 4, Source = "i486 PRM (1992), ch26 486prm.txt line 32838; App E 486prm.txt line 35342 (page E-6, PDF p.818)")]
         internal static void OpShift_D1_Rm16_1(ref CpuState8086 cpu)
@@ -138,8 +134,8 @@ namespace RetroCore.CPU.Intelx86.Instructions
         [Cycles(CpuLevel.Intel80486, SubOp = 4, Reg = 3, Mem = 4, Source = "i486 PRM (1992), ch26 486prm.txt line 32838; App E 486prm.txt line 35342 (page E-6, PDF p.818)")]
         [Cycles(CpuLevel.Intel80386, SubOp = 5, Reg = 3, Mem = 7, Source = "80386 PRM (1986), 386INTEL.PT2 line 8650")]
         [Cycles(CpuLevel.Intel80486, SubOp = 5, Reg = 3, Mem = 4, Source = "i486 PRM (1992), ch26 486prm.txt line 32838; App E 486prm.txt line 35342 (page E-6, PDF p.818)")]
-        [Cycles(CpuLevel.Intel80386, SubOp = 6, Source = "80386 PRM (1986), 386INTEL.PT2: /6 not listed (shift tables lines 8036, 8602); not printed (BUGS.md, Intel x86 386/486 counts the manuals do not print)")]
-        [Cycles(CpuLevel.Intel80486, SubOp = 6, Source = "i486 PRM (1992), 486prm.txt: /6 not listed (ch26 lines 32250, 32838; App E line 35342); not printed (BUGS.md, Intel x86 386/486 counts the manuals do not print)")]
+        [Cycles(CpuLevel.Intel80386, SubOp = 6, Source = "80386 PRM (1986), 386INTEL.PT2: /6 not listed (shift tables lines 8036, 8602); not printed in the manual")]
+        [Cycles(CpuLevel.Intel80486, SubOp = 6, Source = "i486 PRM (1992), 486prm.txt: /6 not listed (ch26 lines 32250, 32838; App E line 35342); not printed in the manual")]
         [Cycles(CpuLevel.Intel80386, SubOp = 7, Reg = 3, Mem = 7, Source = "80386 PRM (1986), 386INTEL.PT2 line 8619")]
         [Cycles(CpuLevel.Intel80486, SubOp = 7, Reg = 3, Mem = 4, Source = "i486 PRM (1992), ch26 486prm.txt line 32838; App E 486prm.txt line 35342 (page E-6, PDF p.818)")]
         internal static void OpShift_D2_Rm8_Cl(ref CpuState8086 cpu)
@@ -170,8 +166,8 @@ namespace RetroCore.CPU.Intelx86.Instructions
         [Cycles(CpuLevel.Intel80486, SubOp = 4, Reg = 3, Mem = 4, Source = "i486 PRM (1992), ch26 486prm.txt line 32838; App E 486prm.txt line 35342 (page E-6, PDF p.818)")]
         [Cycles(CpuLevel.Intel80386, SubOp = 5, Reg = 3, Mem = 7, Source = "80386 PRM (1986), 386INTEL.PT2 line 8650")]
         [Cycles(CpuLevel.Intel80486, SubOp = 5, Reg = 3, Mem = 4, Source = "i486 PRM (1992), ch26 486prm.txt line 32838; App E 486prm.txt line 35342 (page E-6, PDF p.818)")]
-        [Cycles(CpuLevel.Intel80386, SubOp = 6, Source = "80386 PRM (1986), 386INTEL.PT2: /6 not listed (shift tables lines 8036, 8602); not printed (BUGS.md, Intel x86 386/486 counts the manuals do not print)")]
-        [Cycles(CpuLevel.Intel80486, SubOp = 6, Source = "i486 PRM (1992), 486prm.txt: /6 not listed (ch26 lines 32250, 32838; App E line 35342); not printed (BUGS.md, Intel x86 386/486 counts the manuals do not print)")]
+        [Cycles(CpuLevel.Intel80386, SubOp = 6, Source = "80386 PRM (1986), 386INTEL.PT2: /6 not listed (shift tables lines 8036, 8602); not printed in the manual")]
+        [Cycles(CpuLevel.Intel80486, SubOp = 6, Source = "i486 PRM (1992), 486prm.txt: /6 not listed (ch26 lines 32250, 32838; App E line 35342); not printed in the manual")]
         [Cycles(CpuLevel.Intel80386, SubOp = 7, Reg = 3, Mem = 7, Source = "80386 PRM (1986), 386INTEL.PT2 line 8619")]
         [Cycles(CpuLevel.Intel80486, SubOp = 7, Reg = 3, Mem = 4, Source = "i486 PRM (1992), ch26 486prm.txt line 32838; App E 486prm.txt line 35342 (page E-6, PDF p.818)")]
         internal static void OpShift_D3_Rm16_Cl(ref CpuState8086 cpu)
@@ -186,7 +182,7 @@ namespace RetroCore.CPU.Intelx86.Instructions
             DispatchShiftWord(ref cpu, in m, count);
         }
 
-        // ── 80186+ shift-by-immediate (Wave 4.5b.2) ─────────────────────
+        // ── 80186+ shift-by-immediate ───────────────────────────────────
 
         /// <summary>
         /// <c>0xC0</c> — <c>OP r/m8, imm8</c> (80186+ only).
@@ -196,9 +192,7 @@ namespace RetroCore.CPU.Intelx86.Instructions
         /// at <c>0xC0</c> (r/m8) and <c>0xC1</c> (r/m16). On 8088 silicon these
         /// opcode bytes were RET aliases (DispatchTable wires the alias only
         /// for levels below Intel80186). The immediate count is
-        /// <b>masked to 5 bits</b> per legacy <c>GetShiftCount</c> rule for
-        /// imm8 (matches Intel 80186 silicon — see
-        /// <c>Emulated.HW/Intel/CPU/IX86/InstructionSet.Shift.cs:31-35</c>).
+        /// masked to 5 bits, as Intel 80186 silicon does.
         /// Sub-op dispatch (reg field 0..7) is identical to <c>0xD0..0xD3</c>.
         /// </remarks>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -218,15 +212,15 @@ namespace RetroCore.CPU.Intelx86.Instructions
         [Cycles(CpuLevel.Intel80486, SubOp = 4, Reg = 2, Mem = 4, Source = "i486 PRM (1992), ch26 486prm.txt line 32838; App E 486prm.txt line 35342 (page E-6, PDF p.818)")]
         [Cycles(CpuLevel.Intel80386, SubOp = 5, Reg = 3, Mem = 7, Source = "80386 PRM (1986), 386INTEL.PT2 line 8652")]
         [Cycles(CpuLevel.Intel80486, SubOp = 5, Reg = 2, Mem = 4, Source = "i486 PRM (1992), ch26 486prm.txt line 32838; App E 486prm.txt line 35342 (page E-6, PDF p.818)")]
-        [Cycles(CpuLevel.Intel80386, SubOp = 6, Source = "80386 PRM (1986), 386INTEL.PT2: /6 not listed (shift tables lines 8036, 8602); not printed (BUGS.md, Intel x86 386/486 counts the manuals do not print)")]
-        [Cycles(CpuLevel.Intel80486, SubOp = 6, Source = "i486 PRM (1992), 486prm.txt: /6 not listed (ch26 lines 32250, 32838; App E line 35342); not printed (BUGS.md, Intel x86 386/486 counts the manuals do not print)")]
+        [Cycles(CpuLevel.Intel80386, SubOp = 6, Source = "80386 PRM (1986), 386INTEL.PT2: /6 not listed (shift tables lines 8036, 8602); not printed in the manual")]
+        [Cycles(CpuLevel.Intel80486, SubOp = 6, Source = "i486 PRM (1992), 486prm.txt: /6 not listed (ch26 lines 32250, 32838; App E line 35342); not printed in the manual")]
         [Cycles(CpuLevel.Intel80386, SubOp = 7, Reg = 3, Mem = 7, Source = "80386 PRM (1986), 386INTEL.PT2 line 8621")]
         [Cycles(CpuLevel.Intel80486, SubOp = 7, Reg = 2, Mem = 4, Source = "i486 PRM (1992), ch26 486prm.txt line 32838; App E 486prm.txt line 35342 (page E-6, PDF p.818)")]
         internal static void OpShift_C0_Rm8_Imm8(ref CpuState8086 cpu)
         {
             DecodedModRm m = ModRm.Decode(ref cpu);
             byte imm = MemoryAccess.FetchByte(ref cpu);
-            // 80186+ immediate shifts mask to 5 bits (legacy GetShiftCount).
+            // 80186+ immediate shifts mask to 5 bits.
             uint count = (uint)(imm & 0x1F);
             DispatchShiftByte(ref cpu, in m, count);
         }
@@ -252,8 +246,8 @@ namespace RetroCore.CPU.Intelx86.Instructions
         [Cycles(CpuLevel.Intel80486, SubOp = 4, Reg = 2, Mem = 4, Source = "i486 PRM (1992), ch26 486prm.txt line 32838; App E 486prm.txt line 35342 (page E-6, PDF p.818)")]
         [Cycles(CpuLevel.Intel80386, SubOp = 5, Reg = 3, Mem = 7, Source = "80386 PRM (1986), 386INTEL.PT2 line 8652")]
         [Cycles(CpuLevel.Intel80486, SubOp = 5, Reg = 2, Mem = 4, Source = "i486 PRM (1992), ch26 486prm.txt line 32838; App E 486prm.txt line 35342 (page E-6, PDF p.818)")]
-        [Cycles(CpuLevel.Intel80386, SubOp = 6, Source = "80386 PRM (1986), 386INTEL.PT2: /6 not listed (shift tables lines 8036, 8602); not printed (BUGS.md, Intel x86 386/486 counts the manuals do not print)")]
-        [Cycles(CpuLevel.Intel80486, SubOp = 6, Source = "i486 PRM (1992), 486prm.txt: /6 not listed (ch26 lines 32250, 32838; App E line 35342); not printed (BUGS.md, Intel x86 386/486 counts the manuals do not print)")]
+        [Cycles(CpuLevel.Intel80386, SubOp = 6, Source = "80386 PRM (1986), 386INTEL.PT2: /6 not listed (shift tables lines 8036, 8602); not printed in the manual")]
+        [Cycles(CpuLevel.Intel80486, SubOp = 6, Source = "i486 PRM (1992), 486prm.txt: /6 not listed (ch26 lines 32250, 32838; App E line 35342); not printed in the manual")]
         [Cycles(CpuLevel.Intel80386, SubOp = 7, Reg = 3, Mem = 7, Source = "80386 PRM (1986), 386INTEL.PT2 line 8621")]
         [Cycles(CpuLevel.Intel80486, SubOp = 7, Reg = 2, Mem = 4, Source = "i486 PRM (1992), ch26 486prm.txt line 32838; App E 486prm.txt line 35342 (page E-6, PDF p.818)")]
         internal static void OpShift_C1_Rm16_Imm8(ref CpuState8086 cpu)
@@ -526,7 +520,6 @@ namespace RetroCore.CPU.Intelx86.Instructions
             // shift sets AF in hardware). For count > 1 the 8088 silicon
             // CLEARS AF -- SingleStepTests/8088 D2.4 failures (~50%) traced
             // 2026-05-18 to AF differing between count=1 and count>1.
-            // Legacy reference: Emulated.HW/Intel/CPU/IX86/InstructionSet.Shift.cs:542.
             cpu.AF = count == 1 && (original & 0x08) != 0;
             // OF = MSB-of-result XOR CF, for ALL counts.
             cpu.OF = ((r & 0x80) != 0) != cpu.CF;
@@ -593,9 +586,9 @@ namespace RetroCore.CPU.Intelx86.Instructions
             }
             // RCA 2026-05-17: SHL/SHR/SAR clear AF per 8088 silicon trace
             // (Intel spec says undefined; SingleStepTests/8088 always shows
-            // AF=0). Legacy clears it too (ShiftRotate.cs:335 / 353).
+            // AF=0).
             cpu.AF = false;
-            // OF: count=1 → MSB of original; count>1 → cleared (per legacy + 8086tiny).
+            // OF: count=1 → MSB of original; count>1 → cleared.
             if (count == 1) cpu.OF = (original & 0x80) != 0;
             else cpu.OF = false;
             FlagCompute.SetSzp8(ref cpu, r);
@@ -619,7 +612,7 @@ namespace RetroCore.CPU.Intelx86.Instructions
             }
             // RCA 2026-05-17: SHL/SHR/SAR clear AF per 8088 silicon trace
             // (Intel spec says undefined; SingleStepTests/8088 always shows
-            // AF=0). Legacy clears it too (ShiftRotate.cs:335 / 353).
+            // AF=0).
             cpu.AF = false;
             if (count == 1) cpu.OF = (original & 0x8000) != 0;
             else cpu.OF = false;
@@ -655,10 +648,10 @@ namespace RetroCore.CPU.Intelx86.Instructions
             }
             // RCA 2026-05-17: SHL/SHR/SAR clear AF per 8088 silicon trace
             // (Intel spec says undefined; SingleStepTests/8088 always shows
-            // AF=0). Legacy clears it too (ShiftRotate.cs:335 / 353).
+            // AF=0).
             cpu.AF = false;
             // OF cleared on count=1 (arithmetic shift never overflows that way);
-            // also cleared on count>1 per legacy.
+            // also cleared on count>1.
             cpu.OF = false;
             FlagCompute.SetSzp8(ref cpu, r);
             return r;
@@ -689,7 +682,7 @@ namespace RetroCore.CPU.Intelx86.Instructions
             }
             // RCA 2026-05-17: SHL/SHR/SAR clear AF per 8088 silicon trace
             // (Intel spec says undefined; SingleStepTests/8088 always shows
-            // AF=0). Legacy clears it too (ShiftRotate.cs:335 / 353).
+            // AF=0).
             cpu.AF = false;
             cpu.OF = false;
             FlagCompute.SetSzp16(ref cpu, r);

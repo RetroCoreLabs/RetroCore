@@ -26,8 +26,7 @@ namespace RetroCore.CPU.Intelx86.MathUnit
     /// host double holds 53 bits, fewer than the 64 the result needs.</para>
     /// <para>Why this exists: Intel does not publish how the 486 computes its transcendental
     /// instructions, only how far the result may be from the exact value. This type gives a
-    /// result close to the exact value (see Nuget/BUGS.md, "Intel x87 transcendental
-    /// instructions do not run Intel's algorithm").</para>
+    /// result close to the exact value.</para>
     /// </remarks>
     internal readonly struct WideFloat
     {

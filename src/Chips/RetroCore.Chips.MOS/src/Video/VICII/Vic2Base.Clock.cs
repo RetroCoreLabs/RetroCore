@@ -233,6 +233,15 @@ namespace RetroCore.Chips.MOS.Video.VICII
             _readingPointers &= step.BaForBadLine;
             bool wanted = (step.BaForBadLine && (_badLine.Condition || _readingPointers)) || (_sprites.Dma & step.BaForSprites) != 0;
             _bus.Set(wanted && !CpuHasWholeBus);
+            DriveBaOutput();
+        }
+
+        // Tells the wire on BA when its level has changed.
+        private void DriveBaOutput()
+        {
+            if (_bus.BaLow == _baOutputLow) return;
+            _baOutputLow = _bus.BaLow;
+            _baOutput?.Invoke(_baOutputLow);
         }
 
         private void SecondHalfOf(in VicStep step)
@@ -420,6 +429,7 @@ namespace RetroCore.Chips.MOS.Video.VICII
             _rows.Reset();
             _pointers.Reset();
             _bus.Reset();
+            DriveBaOutput();
             _addresses.Reset();
             _graphics.Reset();
             _sprites.Reset();

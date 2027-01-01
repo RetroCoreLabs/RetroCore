@@ -20,19 +20,17 @@ namespace RetroCore.CPU.Intelx86.Instructions
     /// <para>
     /// <b>Opcode coverage:</b>
     /// </para>
-    /// <list type="bullet">
-    ///   <item><description><c>0x86</c> — XCHG r/m8, r8.</description></item>
-    ///   <item><description><c>0x87</c> — XCHG r/m16, r16.</description></item>
-    ///   <item><description><c>0x91..0x97</c> — XCHG AX, r16 (CX/DX/BX/SP/BP/SI/DI). <c>0x90</c> is XCHG AX,AX = NOP and stays wired to <c>OpNop</c>.</description></item>
-    ///   <item><description><c>0xD7</c> — XLAT: <c>AL = DS:[BX + AL]</c>.</description></item>
-    ///   <item><description><c>0x8D</c> — LEA r16, m: <c>r16 ← effective address</c> (no memory dereference).</description></item>
-    ///   <item><description><c>0xC5</c> — LDS r16, m: <c>r16 ← [m]</c>, <c>DS ← [m+2]</c>.</description></item>
-    ///   <item><description><c>0xC4</c> — LES r16, m: <c>r16 ← [m]</c>, <c>ES ← [m+2]</c>.</description></item>
-    ///   <item><description><c>0x9B</c> — WAIT: NOP on 8086 (waits for BUSY pin; we don't model the coprocessor).</description></item>
-    ///   <item><description><c>0xD8..0xDF</c> — ESC: reserved for FPU coprocessor; on a bare 8086 it consumes the ModR/M but does nothing. We follow legacy.</description></item>
-    ///   <item><description><c>0x98</c> — CBW: sign-extend AL into AX.</description></item>
-    ///   <item><description><c>0x99</c> — CWD: sign-extend AX into DX:AX.</description></item>
-    /// </list>
+    ///  - <c>0x86</c> — XCHG r/m8, r8.
+    ///  - <c>0x87</c> — XCHG r/m16, r16.
+    ///  - <c>0x91..0x97</c> — XCHG AX, r16 (CX/DX/BX/SP/BP/SI/DI). <c>0x90</c> is XCHG AX,AX = NOP and stays wired to <c>OpNop</c>.
+    ///  - <c>0xD7</c> — XLAT: <c>AL = DS:[BX + AL]</c>.
+    ///  - <c>0x8D</c> — LEA r16, m: <c>r16 ← effective address</c> (no memory dereference).
+    ///  - <c>0xC5</c> — LDS r16, m: <c>r16 ← [m]</c>, <c>DS ← [m+2]</c>.
+    ///  - <c>0xC4</c> — LES r16, m: <c>r16 ← [m]</c>, <c>ES ← [m+2]</c>.
+    ///  - <c>0x9B</c> — WAIT: NOP on 8086 (waits for BUSY pin; we don't model the coprocessor).
+    ///  - <c>0xD8..0xDF</c> — ESC: reserved for FPU coprocessor; on a bare 8086 it consumes the ModR/M but does nothing.
+    ///  - <c>0x98</c> — CBW: sign-extend AL into AX.
+    ///  - <c>0x99</c> — CWD: sign-extend AX into DX:AX.
     /// </remarks>
     internal static partial class Instructions
     {
@@ -228,9 +226,9 @@ namespace RetroCore.CPU.Intelx86.Instructions
             // m32:16 (offset dword, selector at +4) under a 32-bit one, at a 16- or 32-bit EA
             // (Operand.ReadFarPointer; before 2026-11-04 a 32-bit EA above 64 KB was cut to 16 bits).
             Operand.ReadFarPointer(ref cpu, in m, out uint farOffset, out ushort farSelector);
-            // Phase C-4: route through the segment loader so the DS shadow
+            // Route through the segment loader so the DS shadow
             // descriptor (DsBase / DsLimit / DsAccess) stays in sync with the
-            // visible selector. Phase 3: WriteSeg adds protected-mode descriptor
+            // visible selector. WriteSeg adds protected-mode descriptor
             // validation (#GP/#NP) for this explicit data-segment load.
             Operand.WriteSeg(ref cpu, 3, farSelector);
             // The segment register is loaded FIRST: a load that faults throws, so the
@@ -387,8 +385,7 @@ namespace RetroCore.CPU.Intelx86.Instructions
         /// <summary>
         /// <c>0xD8..0xDF</c> — ESC: 8087 FPU coprocessor opcode. On a bare
         /// 8086 (no FPU) this consumes the ModR/M byte (and any displacement)
-        /// to keep the instruction stream aligned, then does nothing. The
-        /// legacy <c>ESC.cs</c> follows the same approach.
+        /// to keep the instruction stream aligned, then does nothing.
         /// </summary>
         /// <remarks>
         /// <para>On the 80286 and later an ESC instruction raises the device-not-available
@@ -407,10 +404,10 @@ namespace RetroCore.CPU.Intelx86.Instructions
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         // 80386 and 80486 (see CyclesAttribute): copied from Intel's manuals; Mem is the WHOLE memory-form count, address included.
         [Cycles(CpuLevel.Intel8086, Reg = 2, Mem = 8, Source = "8086 Family User's Manual (9800722-03, Oct 1979), Table 2-21 page 2-54; printed as 2 (register) and 8+EA (memory)")]
-        [Cycles(CpuLevel.Intel80186, Source = "iAPX 86,88,186,188 Programmer's Reference (210911-001, 1983) page 3-73 prints 2 (register) and 6 (memory, address included); 80186/80188 data sheet (272430-002, Nov 1994) page 31 prints 6 for every form; not printed (BUGS.md, Intel x86 80186 and 80286 counts the manuals do not print)")]
+        [Cycles(CpuLevel.Intel80186, Source = "iAPX 86,88,186,188 Programmer's Reference (210911-001, 1983) page 3-73 prints 2 (register) and 6 (memory, address included); 80186/80188 data sheet (272430-002, Nov 1994) page 31 prints 6 for every form; not printed in the manual")]
         [Cycles(CpuLevel.Intel80286, Reg = 15, Mem = 28, Source = "80286 PRM (210498-005, 1987): no ESC page in Appendix B; the M80C286 data sheet (271103-001, 1990) page 58 prints only a range, 9-20. Measured on a real 80286 (SingleStepTests hardware recordings, D8, every address form): 15 clocks for the register form and 28 plus the address cost for the memory form, against MOV (2,mem=5, page B-73) and TEST (2,mem=6, page B-110) of the same length. The time includes the processor's own I/O writes to the coprocessor ports 00F8h and 00FCh, answered without wait states")]
-        [Cycles(CpuLevel.Intel80386, Source = "80386 PRM (1986), 386INTEL.PT2: no ESC timing row (coprocessor timing is in the 80387 manual, not supplied); not printed (BUGS.md, Intel x86 386/486 counts the manuals do not print)")]
-        [Cycles(CpuLevel.Intel80486, Source = "i486 PRM (1992), 486prm.txt App E Table 10.3 (line 36152 on, PDF p.828-832) and the ch26 F... pages give one time per floating-point instruction, not one ESC figure; not printed (BUGS.md, Intel x86 386/486 counts the manuals do not print)")]
+        [Cycles(CpuLevel.Intel80386, Source = "80386 PRM (1986), 386INTEL.PT2: no ESC timing row (coprocessor timing is in the 80387 manual, not supplied); not printed in the manual")]
+        [Cycles(CpuLevel.Intel80486, Source = "i486 PRM (1992), 486prm.txt App E Table 10.3 (line 36152 on, PDF p.828-832) and the ch26 F... pages give one time per floating-point instruction, not one ESC figure; not printed in the manual")]
         internal static void OpEsc_D8(ref CpuState8086 cpu)
         {
             if (cpu.Level >= (byte)CpuLevel.Intel80286 && (cpu.CR0 & (Cr0Em | Cr0Ts)) != 0)
@@ -444,17 +441,16 @@ namespace RetroCore.CPU.Intelx86.Instructions
         /// RCA 2026-05-17: dispatch table previously mapped 0xD6 to
         /// OpInvalid; baseline showed 4 / 100 (4 %) pass — that 4 % was
         /// purely the cases where AL happened to already match the
-        /// expected value by coincidence. Legacy reference: not
-        /// implemented in Emulated.HW (legacy treats as illegal); the
+        /// expected value by coincidence. The
         /// SingleStepTests/8088 trace is the authority here.
         /// </summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         // 80386 and 80486 (see CyclesAttribute): copied from Intel's manuals; Mem is the WHOLE memory-form count, address included.
         [Cycles(CpuLevel.Intel8086, Reg = 3, Taken = 4, Source = "8086 Family User's Manual (9800722-03, Oct 1979), Table 4-13 page 4-34 lists D6 as (not used), so no printed count; measured on a real 8086 and 8088 (SingleStepTests hardware recordings, D6): 3 clocks with carry clear, 4 with carry set (Taken); NOP 3 and CLC 2 measure as Intel prints them in the same recordings")]
-        [Cycles(CpuLevel.Intel80186, Source = "80C186 User's Manual (272164-001, 1992), Table C.2 page C-14 lists D6 as (not used); not printed (BUGS.md, Intel x86 80186 and 80286 counts the manuals do not print)")]
+        [Cycles(CpuLevel.Intel80186, Source = "80C186 User's Manual (272164-001, 1992), Table C.2 page C-14 lists D6 as (not used); not printed in the manual")]
         [Cycles(CpuLevel.Intel80286, Reg = 4, Taken = 3, Source = "80286 PRM (210498-005, 1987), not in Appendix B, so no printed count; measured on a real 80286 (SingleStepTests hardware recordings, D6): 4 clocks with carry clear, 3 with carry set (Taken), against NOP (3, page B-78) and CLC (2, page B-28) in the same recordings")]
-        [Cycles(CpuLevel.Intel80386, Source = "80386 PRM (1986), not in 386INTEL.PT2; not printed (BUGS.md, Intel x86 386/486 counts the manuals do not print)")]
-        [Cycles(CpuLevel.Intel80486, Source = "i486 PRM (1992), not in 486prm.txt; not printed (BUGS.md, Intel x86 386/486 counts the manuals do not print)")]
+        [Cycles(CpuLevel.Intel80386, Source = "80386 PRM (1986), not in 386INTEL.PT2; not printed in the manual")]
+        [Cycles(CpuLevel.Intel80486, Source = "i486 PRM (1992), not in 486prm.txt; not printed in the manual")]
         internal static void OpSalc_D6(ref CpuState8086 cpu)
         {
             byte al = cpu.CF ? (byte)0xFF : (byte)0x00;

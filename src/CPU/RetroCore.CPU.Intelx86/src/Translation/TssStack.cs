@@ -127,8 +127,7 @@ namespace RetroCore.CPU.Intelx86.Translation
         /// segment allows.</para>
         /// <para>NOT VERIFIED: the manual does not say what "room" means when SP minus the room
         /// wraps below 0 of the stack width. This code counts such a stack as having no room (a
-        /// wrapped run of offsets is not "room"); it is our reading, not a quoted rule, and it is
-        /// written in BUGS.md.</para>
+        /// wrapped run of offsets is not "room"); it is our reading, not a quoted rule.</para>
         /// </remarks>
         /// <param name="cpu">CPU state.</param>
         /// <param name="ss">The stack selector read from the TSS.</param>

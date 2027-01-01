@@ -32,7 +32,7 @@ namespace RetroCore.CPU.MOS6502.Tests
             cpu.Reset();
             for (int i = 0; i < 2; i++) cpu.ExecuteOne();    // the reset, and one NOP
             cpu.Registers.State.I = false;
-            if (clockPerAccess) cpu.AttachBusClock(() => true);
+            if (clockPerAccess) cpu.AttachBusClock(new TestBusClock());
             cpu.Debugger = new OneBreakpoint(0x9000);
             cpu.RaiseInterrupt(type);
 

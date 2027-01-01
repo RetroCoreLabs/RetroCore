@@ -11,7 +11,7 @@ using RetroCore.Common;
 namespace RetroCore.CPU.Intelx86.Translation
 {
     /// <summary>
-    /// Phase C-16 (2026-05-19) — hardware task switching (Intel SDM
+    /// Hardware task switching (Intel SDM
     /// Vol 3A §7.3). A task switch is triggered by:
     /// <list type="bullet">
     ///   <item><description>Far CALL / far JMP through a TSS descriptor (type 0x9 available / 0xB busy).</description></item>
@@ -212,7 +212,7 @@ namespace RetroCore.CPU.Intelx86.Translation
             // Clear current task's busy bit and EFLAGS.NT BEFORE
             // saving state, so the saved EFLAGS reflects NT=0.
             ClearBusyBit(ref cpu, cpu.TrSelector);
-            // Phase 1 (mode-handling fix): NT is a typed field now.
+            // NT is a typed field.
             cpu.Nt = false;
 
             // Switch to linked task. Do NOT set new busy bit (it's
@@ -364,7 +364,7 @@ namespace RetroCore.CPU.Intelx86.Translation
             {
                 SystemMemory.WriteByte(ref cpu, newTssBase + TssOffPrevLink, (byte)oldTrSelector);
                 SystemMemory.WriteByte(ref cpu, newTssBase + TssOffPrevLink + 1u, (byte)(oldTrSelector >> 8));
-                // Phase 1 (mode-handling fix): set the typed NT field so a
+                // Set the typed NT field so a
                 // future IRET in the new task takes the task-return path.
                 cpu.Nt = true;
             }
@@ -382,8 +382,8 @@ namespace RetroCore.CPU.Intelx86.Translation
         private static void SaveStateToTss(ref CpuState8086 cpu, uint tssBase, ushort callerCs, uint callerEip)
         {
             WriteDword(ref cpu, tssBase + TssOffEip, callerEip);
-            // Phase 1 (mode-handling fix): derive the saved EFLAGS image from
-            // the live flag fields (PackEFlags) rather than the stale shadow.
+            // Derive the saved EFLAGS image from
+            // the live flag fields (PackEFlags).
             WriteDword(ref cpu, tssBase + TssOffEflags, RetroCore.CPU.Intelx86.FlagCompute.PackEFlags(ref cpu));
             WriteDword(ref cpu, tssBase + TssOffEax + 0,  cpu.EAX);
             WriteDword(ref cpu, tssBase + TssOffEax + 4,  cpu.ECX);
@@ -439,10 +439,10 @@ namespace RetroCore.CPU.Intelx86.Translation
         //    maintained" (Intel SDM vol. 3A, Task Management, page 7-16). Intel does not say
         //    what they become. No Intel document found for it. They are set to FFFF, the value
         //    the test program test386.asm expects.
-        //    NOT measured on a real 386 or 486 (owner's decision of 2026-11-10; BUGS.md).
+        //    NOT measured on a real 386 or 486 (owner's decision of 2026-11-10).
         //  - FS and GS: a 16-bit TSS has no fields for them, and no Intel text says what they
         //    hold. They are loaded with the null selector, from the same source as FFFF. NOT
-        //    measured (owner's decision of 2026-11-10; BUGS.md).
+        //    measured (owner's decision of 2026-11-10).
         //  - EIP is the 16-bit IP, zero-extended.
         [MethodImpl(MethodImplOptions.NoInlining)]
         private static void LoadStateFromTss16(ref CpuState8086 cpu, uint tssBase)
@@ -510,7 +510,7 @@ namespace RetroCore.CPU.Intelx86.Translation
 
             cpu.EIP = ReadDword(ref cpu, tssBase + TssOffEip);
             MemoryAccess.DropFetchBlock(ref cpu);
-            // Phase 1 (mode-handling fix): unpack the TSS EFLAGS image into the
+            // Unpack the TSS EFLAGS image into the
             // typed flag fields (including IOPL/NT/VM) — the source of truth.
             // Every flag this processor has; its reserved bits do not take the image's value.
             RetroCore.CPU.Intelx86.FlagCompute.SetFlagsMasked(ref cpu, ReadDword(ref cpu, tssBase + TssOffEflags),

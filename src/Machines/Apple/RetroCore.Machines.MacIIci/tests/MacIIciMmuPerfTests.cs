@@ -193,16 +193,22 @@ namespace RetroCore.Machines.MacIIci.Tests
         }
 
         /// <summary>
-        /// REGRESSION (machine-independent): the ADB-PIC firmware must run at its real ~921.6 kHz
-        /// silicon rate, NOT ~100x too fast. This is the gate that was missing — the old code ran 4 PIC
+        /// REGRESSION (machine-independent): the ADB-PIC firmware must run at its real rate of 459 000
+        /// instruction cycles a second, NOT ~100x too fast. This is the gate that was missing — the old code ran 4 PIC
         /// instructions every 68030 cycle (~100 MHz), which silently cost ~half the machine's CPU budget
         /// and dropped it below real time (→ the live audio under-ran / the startup chord was gapped).
         /// </summary>
         /// <remarks>
         /// Asserts in EMULATED time (PIC instructions vs CPU instructions over a fixed run), so it does
-        /// not depend on the host's wall-clock speed and is safe on any CI box. The real PIC executes
-        /// ~921,600 instr/s while the 68030 retires several million; so PIC instructions MUST be far
-        /// fewer than CPU instructions. The over-ticked bug produced ~14x MORE PIC than CPU instructions.
+        /// not depend on the host's wall-clock speed and is safe on any CI box. The real PIC runs
+        /// 459 000 cycles a second while the 68030 retires several million instructions; so PIC instructions
+        /// MUST be far fewer than CPU instructions. The over-ticked bug produced ~14x MORE PIC than CPU
+        /// instructions.
+        /// <para>
+        /// The clock: 3.672 MHz on the pin OSC (Apple, "Guide to the Macintosh Family Hardware", second
+        /// edition, 1990, page 116 and Figure 8-3, page 294), eight clocks for a cycle (Microchip DS33013A,
+        /// "1990 Data Book", page 4-47). The cycles of the PIC are compared with the machine's own time.
+        /// </para>
         /// </remarks>
         [Test]
         [Explicit("Regression: the ADB PIC must run at real silicon rate, not ~100x too fast.")]
@@ -229,6 +235,9 @@ namespace RetroCore.Machines.MacIIci.Tests
                 machine.AdbModem as RetroCore.Chips.Apple.ADB.AppleADBModemPic;
             Assert.That(pic, Is.Not.Null, "the default IIci config must use the PIC-firmware modem.");
 
+            long cyclesAtStart = pic!.Pic.TotalCycles;
+            double secondsAtStart = machine.DeviceScheduler!.CurrentTime.Nanoseconds / 1e9;
+
             const long CpuInstructions = 4_000_000L;
             long n = 0;
             while (n < CpuInstructions)
@@ -241,13 +250,24 @@ namespace RetroCore.Machines.MacIIci.Tests
             double picPerCpu = n > 0 ? (double)picInstr / n : 0.0;
             TestContext.Out.WriteLine(
                 $"CPU instr={n:N0}  PIC instr={picInstr:N0}  PIC/CPU ratio={picPerCpu:F3} " +
-                $"(real silicon ≈ 0.04; the old over-ticked bug was ≈ 14)");
+                $"(the old over-ticked bug was ≈ 14)");
 
             Assert.That(picInstr, Is.GreaterThan(0uL), "the PIC firmware must actually be running.");
             Assert.That(picPerCpu, Is.LessThan(1.0),
                 "ADB PIC over-ticking regression: the PIC must execute FAR FEWER instructions than the " +
-                "68030 (it is a ~921 kHz part vs a 25 MHz CPU). A ratio >= 1 means it is being ticked " +
+                "68030 (it is a 459 kHz part vs a 25 MHz CPU). A ratio >= 1 means it is being ticked " +
                 "~100x too fast again, which costs ~half the CPU budget and drops the IIci below real time.");
+
+            long picCycles = pic.Pic.TotalCycles - cyclesAtStart;
+            double seconds = machine.DeviceScheduler!.CurrentTime.Nanoseconds / 1e9 - secondsAtStart;
+            double wanted = seconds * RetroCore.Chips.Apple.ADB.AppleADBModemPic.InstructionCycleHz;
+            TestContext.Out.WriteLine($"PIC cycles={picCycles:N0} in {seconds:F6} s of machine time; 459 000 a second gives {wanted:F1}");
+            Assert.That(RetroCore.Chips.Apple.ADB.AppleADBModemPic.InstructionCycleHz, Is.EqualTo(459_000.0),
+                "3.672 MHz divided by eight");
+            // Two cycles of room: the last instruction may have taken two, and the scheduler calls the
+            // transceiver once for a cycle, so the last call may not have come yet.
+            Assert.That(picCycles, Is.EqualTo(wanted).Within(2.0),
+                "the PIC must run 459 000 instruction cycles in a second of machine time");
         }
     }
 }

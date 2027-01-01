@@ -77,7 +77,9 @@ namespace RetroCore.Machines.Generic8080
             table.AddRow("BC", Hex8(regs.B) + Hex8(regs.C).Substring(2));
             table.AddRow("DE", Hex8(regs.D) + Hex8(regs.E).Substring(2));
             table.AddRow("HL", Hex8(regs.H) + Hex8(regs.L).Substring(2));
-            table.AddRow("Flags", FlagString(regs));
+            // The flag letters come from the processor itself, so that there is one text for them: S, Z, A (auxiliary
+            // carry), P and C on the 8080, upper case when set.
+            table.AddRow("Flags", regs.GetFlagsAsString());
             ctx.Output.WriteTable(table);
         }
 
@@ -125,16 +127,5 @@ namespace RetroCore.Machines.Generic8080
         private static string Hex8(byte v) => "0x" + v.ToString("X2", CultureInfo.InvariantCulture);
         private static string Hex16(ushort v) => "0x" + v.ToString("X4", CultureInfo.InvariantCulture);
         private static string Hex16(uint v) => "0x" + ((ushort)v).ToString("X4", CultureInfo.InvariantCulture);
-
-        private static string FlagString(Intel8080Registers r)
-        {
-            System.Text.StringBuilder sb = new System.Text.StringBuilder();
-            sb.Append(r.SF ? 'S' : '-');
-            sb.Append(r.ZF ? 'Z' : '-');
-            sb.Append(r.VF ? 'V' : '-');
-            sb.Append(r.PF ? 'P' : '-');
-            sb.Append(r.CF ? 'C' : '-');
-            return sb.ToString();
-        }
     }
 }

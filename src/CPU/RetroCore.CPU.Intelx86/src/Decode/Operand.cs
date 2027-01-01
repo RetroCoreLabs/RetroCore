@@ -146,14 +146,14 @@ namespace RetroCore.CPU.Intelx86.Decode
         /// <see cref="Translation.SegmentLoader.Load"/> so the hidden
         /// shadow descriptor (Base/Limit/Access cached on CpuState) stays
         /// consistent with the visible selector — required by the
-        /// Phase C-5 protected-mode segmenter. SS writes still engage the
+        /// protected-mode segmenter. SS writes still engage the
         /// 8086 one-instruction interrupt-inhibit errata; SegmentLoader
         /// applies the latch.
         /// </summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static void WriteSeg(ref CpuState8086 cpu, int index, ushort value)
         {
-            // Phase 3 (mode-handling fix): explicit data/stack segment loads go
+            // Explicit data/stack segment loads go
             // through the validating path so protected mode enforces the
             // descriptor type / DPL / RPL / CPL / present rules (#GP/#NP/#SS).
             // CS far transfers / IRET / INT delivery call SegmentLoader.Load
@@ -225,28 +225,17 @@ namespace RetroCore.CPU.Intelx86.Decode
 
         // ── ModR/M-resolved 32-bit operand (80386+) ──────────────────────
         //
-        // Used by 32-bit-operand-size handlers (the 0x66 prefix in 16-bit
-        // mode). The memory form reads / writes a dword at the resolved
-        // effective address. For a 16-bit address size the offset is the
-        // 16-bit EffectiveAddress; for a 32-bit address size (0x67) the EA was
-        // computed full-width by Decode32 but the real-mode memory accessor
-        // takes a 16-bit offset, so an EA above 0xFFFF (which real silicon
-        // faults on as a segment-limit violation) is truncated here — those
-        // out-of-limit cases are a separate fault-delivery gap.
-        //
-        // Phase 1b (2026-09-06): the paragraph above describes the pre-1b
-        // state. GuardEa32 now checks the operand against the CACHED limit
-        // on the 80386+ (a real-mode segment that kept a 4 GB limit from a
-        // protected-mode load — "unreal mode"), and an addr32 EA that
-        // passes the guard but lies above 0xFFFF goes through the 32-bit
-        // offset accessors (ReadByte32 / ReadWord32 / ReadDword32 and the
-        // write twins) instead of being truncated to 16 bits. The same
-        // routing fixes 32-bit protected-mode operands above 64 KB, which
-        // used to alias into the low 64 KB of the segment. Since 2026-11-18
-        // the test is on the LAST byte of the operand (MemoryAccess.
-        // NeedsOffset32), so a dword at FFFD also ends at 10000. The 16-bit
-        // address path (the common case) is untouched. All six ModR/M
-        // helpers below share this rule.
+        // Used by 32-bit-operand-size handlers. The memory form reads / writes
+        // a dword at the resolved effective address. For a 16-bit address size
+        // the offset is the 16-bit EffectiveAddress. For a 32-bit address size
+        // GuardEa32 first checks a real-mode operand against the segment limit
+        // (on the 80386+ the CACHED limit, so a segment that kept a 4 GB limit
+        // from a protected-mode load — "unreal mode" — passes), and an operand
+        // whose LAST byte lies above 0xFFFF (MemoryAccess.NeedsOffset32, so a
+        // dword at FFFD counts) goes through the 32-bit offset accessors
+        // (ReadByte32 / ReadWord32 / ReadDword32 and the write twins) instead
+        // of being cut to 16 bits. The 16-bit address path (the common case)
+        // does not use them. All six ModR/M helpers below share this rule.
 
         /// <summary>Read the 32-bit operand selected by a decoded ModR/M (register-direct via <c>rm</c>, or a dword in memory at the resolved EA).</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]

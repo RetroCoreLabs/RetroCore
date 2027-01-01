@@ -24,25 +24,18 @@ namespace RetroCore.CPU.Intelx86.Instructions
     ///   <item><description><c>0x0F 0xA2</c> — CPUID: returns processor identification and feature flags in EAX/EBX/ECX/EDX based on the function number passed in EAX.</description></item>
     ///   <item><description><c>0x0F 0xC8 + rd</c> — BSWAP r32: byte-swap the 32-bit register encoded by the low 3 bits of the second opcode byte.</description></item>
     /// </list>
+    /// <para><b>CpuLevel filter</b></para>
     /// <para>
-    /// <b>CpuLevel filter.</b> Both handlers are wired into
-    /// <c>DispatchTable.Secondary[...]</c> only when the constructed
-    /// <see cref="Cpu8086"/> reports
-    /// <see cref="CpuLevel"/> as at least <see cref="CpuLevel.Intel80486"/>. On
-    /// 80286 / 80386 silicon those Secondary slots stay at
-    /// <see cref="DispatchTable.OpInvalid"/> — matching real silicon, which
-    /// would raise #UD if these encodings appeared in the instruction
-    /// stream on pre-486 hardware. The per-CpuLevel filter happens once at
-    /// table-construction time; the hot path never branches on level.
+    /// <c>DispatchTable</c> wires BSWAP into its <c>Secondary</c> table when the level is at
+    /// least <see cref="CpuLevel.Intel80486"/>, and CPUID only when it is at least
+    /// <see cref="CpuLevel.Intel80486DX"/>. Below those levels the slots stay at
+    /// <see cref="DispatchTable.OpInvalid"/>. The filter runs once, when the table is
+    /// constructed; the two handlers do not test the level.
     /// </para>
     /// <para>
-    /// <b>CPUID vendor + feature table</b> mirrored from the legacy
-    /// <c>Emulated.HW/Intel/CPU/IX86/CpuX86.CPUID.cs</c> baseline 486DX
-    /// configuration: vendor string "GenuineIntel", family=4 model=0
-    /// stepping=0, single feature bit FPU=1, max basic function 1. The
-    /// legacy stores these in <c>CpuX86</c> instance fields populated at
-    /// init time; the port hard-codes them as constants. A future Pentium-tier
-    /// port can lift these into per-instance fields the same way the legacy does.
+    /// CPUID answers: vendor string "GenuineIntel", highest function 1, version
+    /// <see cref="CpuidVersion486DX"/> (0415h: family 4, model 1, stepping 5) and the one
+    /// feature bit FPU. They are constants of this class.
     /// </para>
     /// <para>
     /// <see cref="CpuLevel.Intel80486"/> is the early i486 SX, which has no CPUID
@@ -57,7 +50,6 @@ namespace RetroCore.CPU.Intelx86.Instructions
         //
         // Vendor ID "GenuineIntel" split into three 32-bit little-endian
         // values: "Genu" = EBX, "ineI" = EDX, "ntel" = ECX (Function 0).
-        // Identical bytes to the legacy CpuX86.CPUID.cs table.
 
         /// <summary>Function 0 EBX — vendor string bytes "Genu".</summary>
         private const uint CpuidVendorId0 = 0x756E6547;
@@ -87,15 +79,14 @@ namespace RetroCore.CPU.Intelx86.Instructions
         /// <para>THE STEPPING DIGIT 5 IS NOT FROM INTEL. The addendum says "Please contact Intel
         /// for stepping ID details", and no Intel document found gives it. 0415h is the value
         /// tables on the web that are not Intel's list for the SL Enhanced Intel486 DX; the
-        /// owner chose it on 2026-12-26 (BUGS.md). Until then this constant was 0400h (family 4,
+        /// owner chose it on 2026-12-26. Until then this constant was 0400h (family 4,
         /// model 0, stepping 0), which the addendum's model number contradicts.</para>
         /// </remarks>
         internal const uint CpuidVersion486DX = 0x00000415;
 
         /// <summary>
         /// Function 1 EDX — feature flags. Bit 0 = FPU on-chip
-        /// (486DX integrated x87). All other features disabled in the
-        /// legacy baseline 486 configuration.
+        /// (486DX integrated x87). All other features are disabled.
         /// </summary>
         /// <remarks>
         /// "EBX[31:0] 00000000, ECX[31:0] 00000000, EDX[31:0] 00000001, bit 0 = FPU"
@@ -111,8 +102,8 @@ namespace RetroCore.CPU.Intelx86.Instructions
         /// <summary>
         /// <c>0x0F 0xA2</c> — CPUID. Returns CPU identification and feature
         /// information in EAX/EBX/ECX/EDX based on the function number in
-        /// EAX. 80486+ only — wired into Secondary[0xA2] only when the
-        /// constructed CPU is 80486 or later. No flags affected.
+        /// EAX. Wired into Secondary[0xA2] only when the
+        /// constructed CPU is at least <see cref="CpuLevel.Intel80486DX"/>. No flags affected.
         /// </summary>
         /// <remarks>
         /// <para>
@@ -120,23 +111,17 @@ namespace RetroCore.CPU.Intelx86.Instructions
         /// vendor string "GenuineIntel" split across EBX:EDX:ECX. Function
         /// 1 returns version info in EAX, brand/etc in EBX (zero for the
         /// baseline 486), extended features in ECX (zero), and feature
-        /// flags in EDX (FPU only). Any other function returns all zeros,
-        /// matching the legacy CPUID.cs default path.
+        /// flags in EDX (FPU only). Any other function returns all zeros.
         /// </para>
         /// <para>
-        /// On real Intel 486 silicon, early steppings did NOT support
-        /// CPUID and the encoding raised #UD. The legacy emulator checks
-        /// <c>cpuidInfo.id0 == 0</c> and dispatches INT 6 in that case;
-        /// the port assumes any CpuLevel.Intel80486 instance has CPUID
-        /// support (the filter at the dispatch table level already
-        /// guarantees 80386 / 80286 / earlier instances never reach this
-        /// handler). A future per-instance "early 486 without CPUID" flag
-        /// can be added if a target machine requires it.
+        /// <see cref="CpuLevel.Intel80486"/> has no CPUID: the dispatch table wires this handler
+        /// only from <see cref="CpuLevel.Intel80486DX"/> on, so the handler has no level test of
+        /// its own.
         /// </para>
         /// </remarks>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         // 80386 and 80486 (see CyclesAttribute): copied from Intel's manuals; Mem is the WHOLE memory-form count, address included.
-        [Cycles(CpuLevel.Intel80486, Source = "i486 PRM (1992), not in 486prm.txt (the 1992 manual has no CPUID page and no App E row); not printed (BUGS.md, Intel x86 386/486 counts the manuals do not print)")]
+        [Cycles(CpuLevel.Intel80486, Source = "i486 PRM (1992), not in 486prm.txt (the 1992 manual has no CPUID page and no App E row); not printed in the manual")]
         internal static void OpCpuid_0FA2(ref CpuState8086 cpu)
         {
             uint function = cpu.EAX;
@@ -166,8 +151,8 @@ namespace RetroCore.CPU.Intelx86.Instructions
                     // 00000000, ECX 00000000, EDX 00000000" (SL Enhanced Intel486 data sheet addendum, order number 241696-002, November 1993,
                     // section 5.4.1, page 2-756).
                     // Unsupported function. Intel spec says return the
-                    // highest-basic-leaf data; the legacy returns zeros
-                    // and we mirror to stay byte-identical.
+                    // highest-basic-leaf data; zeros are returned here, as the
+                    // addendum quoted above says for this part.
                     cpu.EAX = 0;
                     cpu.EBX = 0;
                     cpu.ECX = 0;
@@ -190,17 +175,12 @@ namespace RetroCore.CPU.Intelx86.Instructions
         /// </summary>
         /// <remarks>
         /// <para>
-        /// Real 486 silicon swaps all four bytes of the 32-bit register:
-        /// <c>0x12345678 → 0x78563412</c>. The port honours that —
-        /// Wave 4.5a added the 32-bit register file (EAX / EBX / etc. as
-        /// uint, overlapping the 16-bit silicon names via Explicit-layout
-        /// FieldOffset aliasing), so a true 32-bit BSWAP is correct.
+        /// All four bytes of the 32-bit register are swapped:
+        /// <c>0x12345678 → 0x78563412</c>. The register is read and written whole, as a 32-bit
+        /// value (<c>Operand.ReadReg32</c> / <c>Operand.WriteReg32</c>).
         /// </para>
         /// <para>
-        /// The legacy BSWAP.cs only swaps the low 16 bits (it predates the
-        /// 32-bit-register Wave 4.5a) and explicitly notes this is a
-        /// limitation. The port supersedes that limitation — the full
-        /// 32-bit swap is the silicon-correct behaviour and now matches
+        /// The full 32-bit swap is the silicon-correct behaviour and matches
         /// what real 486 hardware does.
         /// </para>
         /// </remarks>

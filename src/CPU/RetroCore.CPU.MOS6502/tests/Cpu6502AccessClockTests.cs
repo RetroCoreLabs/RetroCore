@@ -85,7 +85,7 @@ namespace RetroCore.CPU.MOS6502.Tests
         {
             Cpu.AttachAccessClock(new Notes());
 
-            Assert.That(() => Cpu.AttachBusClock(() => true), Throws.TypeOf<InvalidOperationException>());
+            Assert.That(() => Cpu.AttachBusClock(new TestBusClock()), Throws.TypeOf<InvalidOperationException>());
         }
 
         /// <summary>

@@ -266,17 +266,52 @@ namespace RetroCore.Chips.Motorola.MFP.MC68901
                 OnTakeInterrupt(ivn);
         }
 
+        /// <summary>
+        /// The state at power-on: everything at its starting value, also what a reset keeps. The data sheet gives no
+        /// values for power-on; the timer data registers, the counters and the data register of the serial port start at 0.
+        /// </summary>
         public void Clear()
         {
             usart.Clear();
-
-            ipr = imr = 0;
 
             for (int i = 0; i < timers.Length; i++)
             {
                 timers[i].Clear();
             }
 
+            ClearOwnRegisters();
+        }
+
+        /// <summary>
+        /// The RESET pin. "All internal MFP registers are cleared except for the timer data registers (TADR, TBDR, TCDR,
+        /// and TDDR), the USART data register (UDR), the transmitter status register (TSR) and the interrupt vector
+        /// register. All timers are stopped and the USART receiver and transmitter are disabled." (MC68901 data sheet,
+        /// Motorola, January 1984, section 2.2.3, page 2-8.) The same section: "the timer outputs are driven low".
+        /// </summary>
+        /// <remarks>
+        /// The outputs TAO, TBO, TCO and TDO go low last, when every register has its reset value, because each
+        /// output that was high raises <see cref="OnTimerOutput"/> and a listener may read the chip from there.
+        /// </remarks>
+        public void Reset()
+        {
+            usart.Reset();
+
+            for (int i = 0; i < timers.Length; i++)
+            {
+                timers[i].Reset();
+            }
+
+            ClearOwnRegisters();
+
+            for (int i = 0; i < timers.Length; i++)
+            {
+                timers[i].DriveOutputLowAtReset();
+            }
+        }
+
+        // The registers that power-on and the RESET pin set alike.
+        private void ClearOwnRegisters()
+        {
             gpip = 0;
             aer = 0;
             ddr = 0;
@@ -284,6 +319,11 @@ namespace RetroCore.Chips.Motorola.MFP.MC68901
             ipr = 0;
             isr = 0;
             imr = 0;
+            // The data sheet gives two values for the vector register after a reset. Figure 3-2 (page 3-2) lists
+            // "Reset" as a way V7-V4 and S are cleared and says the unused bits 2 to 0 "are read as zero": $00.
+            // Section 2.2.3 (page 2-8) says "The interrupt vector register is initialized to a $0F", which would set S
+            // and the three bits that read as zero. Both agree on V7-V4 = 0. The value of the figure is used, because
+            // it is the one given bit by bit; which of the two a real chip has is not known from the data sheet.
             vr = 0;
             gpio_input = 0;
             gpio_output = 0xff;  // Outputs default high (per MAME reference)

@@ -52,9 +52,8 @@ namespace RetroCore.Devices.S370.Display3270
     ///    come out in a place the file did not ask for.
     ///  - A text longer than its row is cut at the row's end, for the same reason. It is
     ///    listed too, unless only blanks are lost.
-    ///  - <c>@ALIGN RIGHT</c> puts the attribute as many columns from the right edge as the
-    ///    text is long. The attribute takes a column itself, so the last character stands in the first
-    ///    column of the next row, or is cut on the last row.
+    ///  - <c>@ALIGN RIGHT</c> puts the last character of the text in the last column of its
+    ///    row. The attribute takes a column itself, so it stands one column left of the text.
     ///  - A text too long to be put in the middle or at the right starts at column 0.
     ///  - Anything after <c>@NL</c> on its line is not looked at; more than the one value after
     ///    another order is a bad value.
@@ -387,7 +386,7 @@ namespace RetroCore.Devices.S370.Display3270
 
                         if (shown)
                         {
-                            AddText(screen, row, column, attribute, text, align);
+                            AddText(screen, row, column, attribute, text);
                         }
 
                         if (align != Alignment.None)
@@ -435,8 +434,8 @@ namespace RetroCore.Devices.S370.Display3270
             switch (align)
             {
                 case Alignment.Right:
-                    // An empty text still needs a column for its attribute.
-                    return Math.Min(free, Ibm3270GreetingScreen.Columns - 1);
+                    // The attribute takes the column left of the text, so that the text ends in the last column.
+                    return Math.Max(0, free - 1);
                 case Alignment.Center:
                     return free / 2;
                 default:
@@ -462,10 +461,7 @@ namespace RetroCore.Devices.S370.Display3270
         /// <param name="text">
         /// The text.
         /// </param>
-        /// <param name="align">
-        /// How the text was put there.
-        /// </param>
-        private static void AddText(Ibm3270GreetingScreen screen, int row, int column, byte attribute, string text, Alignment align)
+        private static void AddText(Ibm3270GreetingScreen screen, int row, int column, byte attribute, string text)
         {
             if (row >= Ibm3270GreetingScreen.Rows || column >= Ibm3270GreetingScreen.Columns)
             {
@@ -475,11 +471,6 @@ namespace RetroCore.Devices.S370.Display3270
             }
 
             int room = Ibm3270GreetingScreen.Columns - column - 1;
-            if (align == Alignment.Right && row < Ibm3270GreetingScreen.Rows - 1)
-            {
-                room++;
-            }
-
             if (text.Length > room)
             {
                 if (!text.AsSpan(room).IsWhiteSpace())

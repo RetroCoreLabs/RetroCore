@@ -125,7 +125,7 @@ namespace RetroCore.CPU.Intelx86
         }
 
         /// <summary>
-        /// Phase 1b (2026-09-06) — real-mode linear address for the inline
+        /// Real-mode linear address for the inline
         /// flat-bus fast path. On an 80386 or later the base is the cached
         /// segment base (<see cref="CpuState8086.RealModeBase"/>: the hidden
         /// descriptor survives a CR0.PE clear until the register is reloaded,
@@ -194,7 +194,7 @@ namespace RetroCore.CPU.Intelx86
             Logger.Log(
                 $"[8086 MMU] Data access fault at SEG:{s.ActiveSegment:X4} OFF:{offset:X4} {(isWrite ? "WRITE" : "READ")} fault={fault}",
                 Logger.LogLevel.CPU);
-            // Phase C-8 (2026-05-18) — route to the protected-mode fault
+            // Route to the protected-mode fault
             // delivery path. Page faults → #PF with CR2 already set by
             // the segmenter, error code per Intel SDM Vol 3A §6.15:
             //   bit 0 P: 0 = not-present, 1 = protection violation
@@ -237,16 +237,13 @@ namespace RetroCore.CPU.Intelx86
         }
 
         /// <summary>
-        /// Raise the instruction-fetch fault. Phase C-8 mirrors
-        /// <see cref="RaiseDataFault"/> with the InstructionFetch error-
-        /// code bit cleared. 32-bit-EIP Phase 1 (2026-09-06): in protected
-        /// mode the fault is THROWN as a <see cref="Cpu8086FaultException"/>
+        /// Raise the instruction-fetch fault. With CR0.PE set
+        /// the fault is THROWN as a <see cref="Cpu8086FaultException"/>
+        /// (#PF for a page fault, #GP(0) for every other fault)
         /// rather than delivered inline, so the instruction whose bytes could
         /// not be fetched is abandoned by <see cref="Cpu8086.ExecuteOne"/>
-        /// (EIP rewound to the instruction start, fault delivered once). The
-        /// old inline delivery returned 0 to the caller, which then kept
-        /// decoding at the HANDLER's EIP and double-faulted. Real mode keeps
-        /// the log-only behaviour (no segment-limit faults on the 8086).
+        /// (EIP rewound to the instruction start, fault delivered once).
+        /// With CR0.PE clear the fault is only logged.
         /// </summary>
         [MethodImpl(MethodImplOptions.NoInlining)]
         private static void RaiseInstructionFault(ref CpuState8086 s, uint eip, TranslationFault fault)
@@ -355,7 +352,7 @@ namespace RetroCore.CPU.Intelx86
         /// 32-bit memory accessors below. The advance wraps per
         /// <see cref="CpuState8086.EipMaskHigh"/> (0xFFFF in a 16-bit code
         /// segment, full 32 bits in a 32-bit one); IP is the low half of EIP
-        /// at the same struct offset (Wave 4.5a.2 alias).
+        /// at the same struct offset.
         /// </summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static uint FetchDword(ref CpuState8086 s)
@@ -524,11 +521,10 @@ namespace RetroCore.CPU.Intelx86
         /// (the prefix loop / opcode handler) increments EIP as it consumes
         /// bytes. Sets <see cref="CpuState8086.ActiveSegment"/> to CS so the
         /// translator side-channel is correct for instruction fetch. The full
-        /// 32-bit EIP is handed to the translator (Phase 1 of the 32-bit-EIP
-        /// work): a 16-bit code segment always keeps EIP's high half at zero
-        /// (every advance is masked by <see cref="CpuState8086.EipMaskHigh"/>), so
-        /// this is the same address as before there, while a flat 32-bit code
-        /// segment now fetches above 64 KB instead of aliasing into low RAM.
+        /// 32-bit EIP is handed to the translator:
+        /// a 16-bit code segment always keeps EIP's high half at zero
+        /// (every advance is masked by <see cref="CpuState8086.EipMaskHigh"/>), while a flat
+        /// 32-bit code segment fetches above 64 KB.
         /// The protected-mode segmenter limit-checks the offset against
         /// CsLimit and raises #GP(0) past it (Intel SDM Vol 3A §5.3).
         /// </summary>
@@ -547,7 +543,7 @@ namespace RetroCore.CPU.Intelx86
                 return (byte)(s.FetchBlockIsHeld ? HeldBytes(ref s, next, 1) : ReadPhysicalValue(ref s, next, s.FetchBlockSpace, 1));
             }
             IAddressTranslator? t = s.Translator;
-            // Phase C-5 (2026-05-18): route through translator whenever
+            // Route through the translator whenever
             // PhysicalBus is set OR CR0.PE is 1 (protected mode demands
             // the segmenter's descriptor walk). When PhysicalBus is null
             // (CPU-only tests in protected mode) the post-translation
@@ -560,7 +556,7 @@ namespace RetroCore.CPU.Intelx86
 
             // Flat-bus fallback (CPU-only tests + perf gate; PE=0 only).
             // Real mode: EIP's high half is zero (16-bit CS mask), so
-            // (CS base) + EIP is the classic 20-bit address. Phase 1b: on
+            // (CS base) + EIP is the classic 20-bit address. On
             // the 80386+ the CS base is the cached one (CodeLinear).
             uint linear = CodeLinear(ref s, s.EIP);
             if (s.Level >= (byte)CpuLevel.Intel80486 && s.CS == s.CsShadowSelector && EnterCodeBlock(ref s, linear, 0))
@@ -784,7 +780,7 @@ namespace RetroCore.CPU.Intelx86
         [MethodImpl(MethodImplOptions.NoInlining)]
         private static void CheckEa32PastSegment(ref CpuState8086 s, uint ea32, int accessBytes)
         {
-            // Phase 1b (2026-09-06): on the 80386+ the real-mode limit is
+            // On the 80386+ the real-mode limit is
             // the CACHED one, not a fixed 64 KB. A segment loaded in
             // protected mode with a 4 GB limit keeps it after CR0.PE is
             // cleared ("unreal mode"), so an operand that fits under that
@@ -942,7 +938,7 @@ namespace RetroCore.CPU.Intelx86
             return (linear & 0x000FFFFFu) + length <= 0x00100000u;
         }
 
-        // ── 32-bit-offset access (Phase 4.2 — 32-bit "big" stack) ────────
+        // ── 32-bit-offset access (32-bit "big" stack) ────────────────────
         //
         // These mirror the byte/word/dword helpers but take a full 32-bit
         // segment offset. They are used ONLY by the stack primitives when the
@@ -1129,7 +1125,7 @@ namespace RetroCore.CPU.Intelx86
             // Real mode (PE=0): the fixed 64 KB limit of the 80286 and later.
             if (s.SegmentLimitFaults && (s.CR0 & 0x1u) == 0)
             {
-                // Phase 1b (2026-09-06): an 80386+ "unreal mode" segment whose
+                // An 80386+ "unreal mode" segment whose
                 // cached limit is above 64 KB does not fault on a word that
                 // runs past offset 0xFFFF — the cached limit is the real one
                 // (see GuardEa32). Resolved only on this rare straddle path.
@@ -1260,20 +1256,10 @@ namespace RetroCore.CPU.Intelx86
 
         // ── Dword access (32-bit, little-endian — 80386+) ────────────────
         //
-        // Real-mode 80386+ segmentation still produces a 20-bit linear
-        // address (segment selector treated as a 16-bit base shifted left
-        // 4). 80386+ protected-mode flat code uses the segmenter's
-        // descriptor-driven translation — wiring a ProtectedModeSegmenter
-        // : IAddressTranslator is the future expansion path; the call
-        // sites here are unchanged because they already route through the
-        // pluggable Translator. The 16-bit ushort offset parameter is
-        // preserved on the 16-bit-address-mode paths (Wave 4.5a 8086 /
-        // 80186 / 80286); 80386+ 32-bit-address-mode handlers will use
-        // ReadDwordAt32 / WriteDwordAt32 added in Wave 4.5b once those
-        // handlers land. For Wave 4.5a the 16-bit-offset surface is
-        // sufficient — protected-mode 32-bit addresses simply pass an
-        // address that happens to fit in 16 bits within the segment, and
-        // the segmenter handles the linear arithmetic.
+        // ReadDword / WriteDword take a 16-bit segment offset, like the byte
+        // and word helpers above; the translator in CpuState8086.Translator
+        // does the segment arithmetic. The helpers that take a full 32-bit
+        // offset are ReadByte32 / ReadWord32 / ReadDword32 above.
 
         /// <summary>
         /// Read a 32-bit little-endian dword at <paramref name="offset"/>.

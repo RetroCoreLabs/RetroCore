@@ -181,10 +181,32 @@ namespace RetroCore.Chips.Motorola.MFP.MC68901
         {
 
         }
+
+        // Power-on: the buffer of the transmitter is empty and the data register holds 0 (the data sheet gives no
+        // value), the rest as after a reset.
         internal void Clear()
         {
-            rsr = 0;
             tsr = TSR_FLAGS.TSR_BUFFER_EMPTY;
+            transmit_buffer = 0;
+            receive_buffer = 0;
+            Reset();
+        }
+
+        // The RESET pin. The data register (UDR) and the transmitter status register (TSR) are not cleared, and "the
+        // USART receiver and transmitter are disabled" (MC68901 data sheet, Motorola, January 1984, section 2.2.3,
+        // page 2-8).
+        internal void Reset()
+        {
+            // Of the TSR only TE has "Reset" in its list (Figure 6-4, page 6-7). A transmitter that was enabled is
+            // disabled by that, and the same figure gives what the disabling does: UE and AT are cleared, END is set.
+            // The sending stops here, so END is set at once. BE, B, H and L stay.
+            if ((tsr & TSR_FLAGS.TSR_XMIT_ENABLE) != 0)
+            {
+                tsr &= ~(TSR_FLAGS.TSR_XMIT_ENABLE | TSR_FLAGS.TSR_UNDERRUN_ERROR | TSR_FLAGS.TSR_AUTO_TURNAROUND);
+                tsr |= TSR_FLAGS.TSR_END_OF_XMIT;
+            }
+
+            rsr = 0;
             underrun = false;
             rclk = 0;
             tclk = 0;
@@ -203,8 +225,6 @@ namespace RetroCore.Chips.Motorola.MFP.MC68901
             osr = 0;
             rparity = false;
             tparity = false;
-            transmit_buffer = 0;
-            receive_buffer = 0;
         }
 
         #endregion CTOR and CLEAR

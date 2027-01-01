@@ -9,6 +9,8 @@ All notable changes to this package are documented here.
   the PIC1654S has four pins; its high bits read as 0. Bits 3 to 7 of STATUS read as 1 on the NMOS parts also after a reset.
 
 ### Added
+- The debugger's register list has `PORTC`, `PORTD` and `TRISC`, each only on the devices that have it (port C: PIC16C55, C57,
+  PIC1650A, PIC1655A; port D: PIC1650A; TRISC: PIC16C55, C57).
 - The constructor takes `CpuOptions` as its last parameter, as every CPU does. The CPU counts its clocks from a table (`Normal`) and
   has no JIT.
 - First version of the PIC16C5x family.

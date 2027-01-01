@@ -23,24 +23,20 @@ namespace RetroCore.CPU.Intelx86.Instructions
     /// <para>
     /// <b>Opcode coverage:</b>
     /// </para>
-    /// <list type="bullet">
-    ///   <item><description><c>0x00..0x05</c> — ADD (r/m,r byte/word; r,r/m byte/word; AL,imm8; AX,imm16).</description></item>
-    ///   <item><description><c>0x10..0x15</c> — ADC (six-variant — same shape as ADD, uses CF as carry-in).</description></item>
-    ///   <item><description><c>0x28..0x2D</c> — SUB (six-variant).</description></item>
-    ///   <item><description><c>0x18..0x1D</c> — SBB (six-variant, uses CF as borrow-in).</description></item>
-    ///   <item><description><c>0x38..0x3D</c> — CMP (six-variant — performs SUB without writeback).</description></item>
-    ///   <item><description><c>0x40..0x47</c> — INC r16 (AX/CX/DX/BX/SP/BP/SI/DI). <b>CF unchanged</b> (Intel manual §3.7.2).</description></item>
-    ///   <item><description><c>0x48..0x4F</c> — DEC r16, same set. <b>CF unchanged</b>.</description></item>
-    ///   <item><description><c>0x80..0x83</c> — Group 1: ADD / OR / ADC / SBB / AND / SUB / XOR / CMP <c>r/m, imm</c>. ModR/M reg field selects the sub-opcode (0..7). 0x83 sign-extends an imm8 to imm16.</description></item>
-    ///   <item><description><c>0xFE</c> — Group 4: <c>INC r/m8</c> (reg=0), <c>DEC r/m8</c> (reg=1). Other reg values are illegal and remain <c>OpInvalid</c>.</description></item>
-    ///   <item><description><c>0xFF</c> — Group 5: <c>INC r/m16</c> (reg=0), <c>DEC r/m16</c> (reg=1). reg=2..5 (CALL/JMP variants) + reg=6 (PUSH r/m16) land in Phase 4 / Phase 3 stack file.</description></item>
-    /// </list>
+    ///  - <c>0x00..0x05</c> — ADD (r/m,r byte/word; r,r/m byte/word; AL,imm8; AX,imm16).
+    ///  - <c>0x10..0x15</c> — ADC (six-variant — same shape as ADD, uses CF as carry-in).
+    ///  - <c>0x28..0x2D</c> — SUB (six-variant).
+    ///  - <c>0x18..0x1D</c> — SBB (six-variant, uses CF as borrow-in).
+    ///  - <c>0x38..0x3D</c> — CMP (six-variant — performs SUB without writeback).
+    ///  - <c>0x40..0x47</c> — INC r16 (AX/CX/DX/BX/SP/BP/SI/DI). CF unchanged (Intel manual §3.7.2).
+    ///  - <c>0x48..0x4F</c> — DEC r16, same set. CF unchanged.
+    ///  - <c>0x80..0x83</c> — Group 1: ADD / OR / ADC / SBB / AND / SUB / XOR / CMP <c>r/m, imm</c>. ModR/M reg field selects the sub-opcode (0..7). 0x83 sign-extends an imm8 to imm16.
+    ///  - <c>0xFE</c> — Group 4: <c>INC r/m8</c> (reg=0), <c>DEC r/m8</c> (reg=1). Other reg values are illegal and remain <c>OpInvalid</c>.
+    ///  - <c>0xFF</c> — Group 5: <c>INC r/m16</c> (reg=0), <c>DEC r/m16</c> (reg=1). reg=2..5 (CALL / JMP variants) go on to <c>Group5_CallJmp</c> in InstructionsControlFlow.cs; reg=6 is PUSH r/m16.
     /// <para>
-    /// <b>Legacy semantic reference:</b> the legacy lives at
-    /// <c>Emulated.HW/Intel/CPU/IX86/Instructions/{ADD,ADC,SUB,SBB,CMP,INC,DEC,NEG}.cs</c>.
-    /// Branch-free flag computation here matches the Musashi-style helpers
-    /// already in <see cref="FlagCompute"/>; semantics match the legacy
-    /// per-flag-bit pattern and the SingleStepTests/8088 conformance suite.
+    /// Branch-free flag computation here uses the helpers
+    /// already in <see cref="FlagCompute"/>; semantics are checked against
+    /// the SingleStepTests/8088 conformance suite.
     /// </para>
     /// </remarks>
     internal static partial class Instructions
@@ -684,7 +680,7 @@ namespace RetroCore.CPU.Intelx86.Instructions
         [Cycles(CpuLevel.Intel80186, Reg = 3, Source = "iAPX 86,88,186,188 Programmer's Reference (210911-001, 1983) page 3-79, printed as 3(3); iAPX 186 data sheet (210451-002, Dec 1982) page 49")]
         [Cycles(CpuLevel.Intel80286, Reg = 2, Source = "80286 PRM (210498-005, 1987), page B-46")]
         // 80386 and 80486 (see CyclesAttribute): copied from Intel's manuals; Mem is the WHOLE memory-form count, address included.
-        [Cycles(CpuLevel.Intel80386, Source = "80386 PRM (1986), 386INTEL.PT2 line 4920 (INC table: Clocks column is blank); not printed (BUGS.md, Intel x86 386/486 counts the manuals do not print)")]
+        [Cycles(CpuLevel.Intel80386, Source = "80386 PRM (1986), 386INTEL.PT2 line 4920 (INC table: Clocks column is blank); not printed in the manual")]
         [Cycles(CpuLevel.Intel80486, Reg = 1, Source = "i486 PRM (1992), ch26 486prm.txt line 28753; App E 486prm.txt line 35186 (page E-4, PDF p.816)")]
         internal static void OpInc_40_R16(ref CpuState8086 cpu)
         {
@@ -865,7 +861,7 @@ namespace RetroCore.CPU.Intelx86.Instructions
         /// <summary>
         /// <c>0x82</c> — On the 8086 this is an alias for <c>0x80</c> (same
         /// encoding, same semantics). Intel reserved the slot but real silicon
-        /// dispatches identically. Treated as 0x80 here per legacy + SS-tests.
+        /// dispatches identically. Treated as 0x80 here per SS-tests.
         /// </summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         // Clock cycles per CPU and ModR/M reg field (SubOp; see CyclesAttribute): Reg = register operand, Mem = memory operand without the address cost (the 80186's is whole); read from Intel's manuals, the page in Source.
@@ -894,21 +890,21 @@ namespace RetroCore.CPU.Intelx86.Instructions
         [Cycles(CpuLevel.Intel80286, SubOp = 6, Reg = 3, Mem = 7, Source = "80286 PRM (210498-005, 1987), page B-116 (XOR) and 80286 data sheet in the iAPX 286 PRM (210498-001, 1983) page C-46 do not list 82 /6, so no count is printed for it; measured on a real 80286 (SingleStepTests hardware recordings, 82) it takes the same clocks as 82 /0, printed as 3,mem=7 (page C-45)")]
         [Cycles(CpuLevel.Intel80286, SubOp = 7, Reg = 3, Mem = 6, Source = "80286 data sheet in the iAPX 286 PRM (210498-001, 1983) page C-45 (CMP), printed as 3,6 (bit pattern 100000sw covers 82: s=1, w=0); 80286 PRM (210498-005, 1987), page B-33 does not list 82")]
         // 80386 and 80486 (see CyclesAttribute): copied from Intel's manuals; Mem is the WHOLE memory-form count, address included.
-        [Cycles(CpuLevel.Intel80386, SubOp = 0, Source = "80386 PRM (1986), 386INTEL.PT2: opcode 82 not listed (lines 2954-2957 list only 80/81/83); not printed (BUGS.md, Intel x86 386/486 counts the manuals do not print)")]
+        [Cycles(CpuLevel.Intel80386, SubOp = 0, Source = "80386 PRM (1986), 386INTEL.PT2: opcode 82 not listed (lines 2954-2957 list only 80/81/83); not printed in the manual")]
         [Cycles(CpuLevel.Intel80486, SubOp = 0, Reg = 1, Mem = 3, Source = "i486 PRM (1992), App E 486prm.txt line 35186 (page E-4, PDF p.816) (bit pattern 100000sw covers 82h: s=1,w=0)")]
-        [Cycles(CpuLevel.Intel80386, SubOp = 1, Source = "80386 PRM (1986), 386INTEL.PT2: opcode 82 not listed (lines 7405-7408 list only 80/81/83); not printed (BUGS.md, Intel x86 386/486 counts the manuals do not print)")]
+        [Cycles(CpuLevel.Intel80386, SubOp = 1, Source = "80386 PRM (1986), 386INTEL.PT2: opcode 82 not listed (lines 7405-7408 list only 80/81/83); not printed in the manual")]
         [Cycles(CpuLevel.Intel80486, SubOp = 1, Reg = 1, Mem = 3, Source = "i486 PRM (1992), App E 486prm.txt line 35186 (page E-4, PDF p.816) (bit pattern 100000sw covers 82h: s=1,w=0)")]
-        [Cycles(CpuLevel.Intel80386, SubOp = 2, Source = "80386 PRM (1986), 386INTEL.PT2: opcode 82 not listed (lines 2891-2897 list only 80/81/83); not printed (BUGS.md, Intel x86 386/486 counts the manuals do not print)")]
+        [Cycles(CpuLevel.Intel80386, SubOp = 2, Source = "80386 PRM (1986), 386INTEL.PT2: opcode 82 not listed (lines 2891-2897 list only 80/81/83); not printed in the manual")]
         [Cycles(CpuLevel.Intel80486, SubOp = 2, Reg = 1, Mem = 3, Source = "i486 PRM (1992), App E 486prm.txt line 35186 (page E-4, PDF p.816) (bit pattern 100000sw covers 82h: s=1,w=0)")]
-        [Cycles(CpuLevel.Intel80386, SubOp = 3, Source = "80386 PRM (1986), 386INTEL.PT2: opcode 82 not listed (lines 8768-8774 list only 80/81/83); not printed (BUGS.md, Intel x86 386/486 counts the manuals do not print)")]
+        [Cycles(CpuLevel.Intel80386, SubOp = 3, Source = "80386 PRM (1986), 386INTEL.PT2: opcode 82 not listed (lines 8768-8774 list only 80/81/83); not printed in the manual")]
         [Cycles(CpuLevel.Intel80486, SubOp = 3, Reg = 1, Mem = 3, Source = "i486 PRM (1992), App E 486prm.txt line 35186 (page E-4, PDF p.816) (bit pattern 100000sw covers 82h: s=1,w=0)")]
-        [Cycles(CpuLevel.Intel80386, SubOp = 4, Source = "80386 PRM (1986), 386INTEL.PT2: opcode 82 not listed (lines 3011-3014 list only 80/81/83); not printed (BUGS.md, Intel x86 386/486 counts the manuals do not print)")]
+        [Cycles(CpuLevel.Intel80386, SubOp = 4, Source = "80386 PRM (1986), 386INTEL.PT2: opcode 82 not listed (lines 3011-3014 list only 80/81/83); not printed in the manual")]
         [Cycles(CpuLevel.Intel80486, SubOp = 4, Reg = 1, Mem = 3, Source = "i486 PRM (1992), App E 486prm.txt line 35186 (page E-4, PDF p.816) (bit pattern 100000sw covers 82h: s=1,w=0)")]
-        [Cycles(CpuLevel.Intel80386, SubOp = 5, Source = "80386 PRM (1986), 386INTEL.PT2: opcode 82 not listed (lines 9543-9547 list only 80/81/83); not printed (BUGS.md, Intel x86 386/486 counts the manuals do not print)")]
+        [Cycles(CpuLevel.Intel80386, SubOp = 5, Source = "80386 PRM (1986), 386INTEL.PT2: opcode 82 not listed (lines 9543-9547 list only 80/81/83); not printed in the manual")]
         [Cycles(CpuLevel.Intel80486, SubOp = 5, Reg = 1, Mem = 3, Source = "i486 PRM (1992), App E 486prm.txt line 35186 (page E-4, PDF p.816) (bit pattern 100000sw covers 82h: s=1,w=0)")]
-        [Cycles(CpuLevel.Intel80386, SubOp = 6, Source = "80386 PRM (1986), 386INTEL.PT2: opcode 82 not listed (lines 9863-9869 list only 80/81/83); not printed (BUGS.md, Intel x86 386/486 counts the manuals do not print)")]
+        [Cycles(CpuLevel.Intel80386, SubOp = 6, Source = "80386 PRM (1986), 386INTEL.PT2: opcode 82 not listed (lines 9863-9869 list only 80/81/83); not printed in the manual")]
         [Cycles(CpuLevel.Intel80486, SubOp = 6, Reg = 1, Mem = 3, Source = "i486 PRM (1992), App E 486prm.txt line 35186 (page E-4, PDF p.816) (bit pattern 100000sw covers 82h: s=1,w=0)")]
-        [Cycles(CpuLevel.Intel80386, SubOp = 7, Source = "80386 PRM (1986), 386INTEL.PT2: opcode 82 not listed (lines 4150-4156 list only 80/81/83); not printed (BUGS.md, Intel x86 386/486 counts the manuals do not print)")]
+        [Cycles(CpuLevel.Intel80386, SubOp = 7, Source = "80386 PRM (1986), 386INTEL.PT2: opcode 82 not listed (lines 4150-4156 list only 80/81/83); not printed in the manual")]
         [Cycles(CpuLevel.Intel80486, SubOp = 7, Reg = 1, Mem = 2, Source = "i486 PRM (1992), App E 486prm.txt line 35186 (page E-4, PDF p.816) (bit pattern 100000sw covers 82h: s=1,w=0)")]
         internal static void OpGroup1_82_RmImm_Byte_Alias(ref CpuState8086 cpu)
         {
@@ -1000,7 +996,7 @@ namespace RetroCore.CPU.Intelx86.Instructions
         [Cycles(CpuLevel.Intel80186, Reg = 3, Mem = 15, Source = "iAPX 86,88,186,188 Programmer's Reference (210911-001, 1983) page 3-79 (INC) and page 3-68 (DEC), both printed as 3(3) and 15(15)+EA, the EA for the 8086 only; iAPX 186 data sheet (210451-002, Dec 1982) page 49, printed as 3/15")]
         [Cycles(CpuLevel.Intel80286, Reg = 2, Mem = 7, Source = "80286 PRM (210498-005, 1987), page B-46 (INC) and page B-38 (DEC); both printed as 2,mem=7")]
         // 80386 and 80486 (see CyclesAttribute): copied from Intel's manuals; Mem is the WHOLE memory-form count, address included.
-        [Cycles(CpuLevel.Intel80386, SubOp = 0, Source = "80386 PRM (1986), 386INTEL.PT2 line 4917 (INC table: Clocks column is blank); not printed (BUGS.md, Intel x86 386/486 counts the manuals do not print)")]
+        [Cycles(CpuLevel.Intel80386, SubOp = 0, Source = "80386 PRM (1986), 386INTEL.PT2 line 4917 (INC table: Clocks column is blank); not printed in the manual")]
         [Cycles(CpuLevel.Intel80486, SubOp = 0, Reg = 1, Mem = 3, Source = "i486 PRM (1992), ch26 486prm.txt line 28750; App E 486prm.txt line 35186 (page E-4, PDF p.816)")]
         [Cycles(CpuLevel.Intel80386, SubOp = 1, Reg = 2, Mem = 6, Source = "80386 PRM (1986), 386INTEL.PT2 line 4464")]
         [Cycles(CpuLevel.Intel80486, SubOp = 1, Reg = 1, Mem = 3, Source = "i486 PRM (1992), ch26 486prm.txt line 25537; App E 486prm.txt line 35186 (page E-4, PDF p.816)")]
@@ -1035,9 +1031,10 @@ namespace RetroCore.CPU.Intelx86.Instructions
         /// <summary>
         /// <c>0xFF</c> — Group 5 dispatch: <c>INC r/m16</c> (reg=0),
         /// <c>DEC r/m16</c> (reg=1). reg=2..5 (CALL near / CALL far / JMP
-        /// near / JMP far) land in Phase 4; reg=6 (PUSH r/m16) lives in
-        /// <c>InstructionsStack.cs</c> and is wired into the same dispatch
-        /// from there. reg=7 is reserved.
+        /// near / JMP far) go on to <c>Group5_CallJmp</c> in
+        /// <c>InstructionsControlFlow.cs</c>; reg=6 is PUSH r/m16, done here with <c>PushWord</c> of
+        /// <c>InstructionsStack.cs</c>. reg=7 raises #UD on the 80186 and later and is PUSH r/m16 on
+        /// the 8086 / 8088.
         /// </summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         // Clock cycles per CPU and ModR/M reg field (SubOp; see CyclesAttribute): Reg = register operand, Mem = memory operand without the address cost (the 80186's is whole); read from Intel's manuals, the page in Source.
@@ -1063,7 +1060,7 @@ namespace RetroCore.CPU.Intelx86.Instructions
         [Cycles(CpuLevel.Intel80286, SubOp = 5, Mem = 15, Protected = 26, Source = "80286 PRM (210498-005, 1987), page B-56 (JMP); printed as 15,pm=26; one clock for each byte of the next instruction is not charged")]
         [Cycles(CpuLevel.Intel80286, SubOp = 6, Mem = 5, Source = "80286 PRM (210498-005, 1987), page B-87 (PUSH mw)")]
         // 80386 and 80486 (see CyclesAttribute): copied from Intel's manuals; Mem is the WHOLE memory-form count, address included.
-        [Cycles(CpuLevel.Intel80386, SubOp = 0, Source = "80386 PRM (1986), 386INTEL.PT2 line 4918 (INC table: Clocks column is blank); not printed (BUGS.md, Intel x86 386/486 counts the manuals do not print)")]
+        [Cycles(CpuLevel.Intel80386, SubOp = 0, Source = "80386 PRM (1986), 386INTEL.PT2 line 4918 (INC table: Clocks column is blank); not printed in the manual")]
         [Cycles(CpuLevel.Intel80486, SubOp = 0, Reg = 1, Mem = 3, Source = "i486 PRM (1992), ch26 486prm.txt line 28751; App E 486prm.txt line 35186 (page E-4, PDF p.816)")]
         [Cycles(CpuLevel.Intel80386, SubOp = 1, Reg = 2, Mem = 6, Source = "80386 PRM (1986), 386INTEL.PT2 line 4465")]
         [Cycles(CpuLevel.Intel80486, SubOp = 1, Reg = 1, Mem = 3, Source = "i486 PRM (1992), ch26 486prm.txt line 25538; App E 486prm.txt line 35186 (page E-4, PDF p.816)")]
@@ -1075,7 +1072,7 @@ namespace RetroCore.CPU.Intelx86.Instructions
         [Cycles(CpuLevel.Intel80486, SubOp = 4, Reg = 5, Mem = 5, Source = "i486 PRM (1992), ch26 486prm.txt line 29787; App E 486prm.txt line 35437 (page E-7, PDF p.819)")]
         [Cycles(CpuLevel.Intel80386, SubOp = 5, Mem = 43, Taken = 43, Source = "80386 PRM (1986), 386INTEL.PT2 line 5774; printed as 43+m, the +m (parts of the next instruction) is not charged")]
         [Cycles(CpuLevel.Intel80486, SubOp = 5, Mem = 13, Source = "i486 PRM (1992), ch26 486prm.txt line 29792 (OCR rows shifted; value 13,pm=18); App E 486prm.txt line 35617 (page E-9, PDF p.821)")]
-        [Cycles(CpuLevel.Intel80386, SubOp = 6, Mem = 5, Source = "80386 PRM (1986), 386INTEL.PT2 line 7857; one form not printed (BUGS.md, Intel x86 386/486 counts the manuals do not print)")]
+        [Cycles(CpuLevel.Intel80386, SubOp = 6, Mem = 5, Source = "80386 PRM (1986), 386INTEL.PT2 line 7857; one form not printed in the manual")]
         [Cycles(CpuLevel.Intel80486, SubOp = 6, Reg = 4, Mem = 4, Source = "i486 PRM (1992), ch26 486prm.txt line 32043; App E 486prm.txt line 35113 (page E-3, PDF p.815)")]
         internal static void OpGroup5_FF_Rm_Word(ref CpuState8086 cpu)
         {
@@ -1151,7 +1148,7 @@ namespace RetroCore.CPU.Intelx86.Instructions
                             // Honours the same silicon-variant rule as the single-
                             // byte 0x54 encoding: 8086 / 8088 push the post-decrement
                             // SP (PushSpAdjust = 2), 80186+ push the original SP
-                            // (PushSpAdjust = 0). Wave 4.5b.2.
+                            // (PushSpAdjust = 0).
                             v = (ushort)(cpu.SP - cpu.PushSpAdjust);
                         }
                         PushWord(ref cpu, v);

@@ -20,13 +20,11 @@ namespace RetroCore.CPU.Intelx86
     /// indirection.
     /// </summary>
     /// <remarks>
+    /// <para><b>Why per-instance, not static</b></para>
     /// <para>
-    /// <b>Why per-instance, not static.</b> Wave 4.5b.1 (2026-05-18) converted
-    /// the original static-shared table into per-instance tables so each
-    /// <see cref="Cpu8086"/> can carry an opcode map tuned for its
-    /// <see cref="CpuLevel"/> at construction time. The legacy
-    /// <c>Emulated.HW/Intel/CPU/IX86/InstructionSet.Init.cs</c> registers a
-    /// number of opcode slots only when CpuType is at least CPU80186
+    /// Each <see cref="Cpu8086"/> has its own table, so the table can carry an opcode map for its
+    /// <see cref="CpuLevel"/>, filled in at construction time. A
+    /// number of opcode slots exist only from the 80186 on
     /// (PUSHA / POPA / BOUND / ENTER / LEAVE / PUSH imm / three-operand IMUL /
     /// INSB / INSW / OUTSB / OUTSW / shift-by-imm8). On 8086 / 8088 silicon
     /// those same opcode bytes either alias other instructions (the 8088 RET
@@ -52,10 +50,7 @@ namespace RetroCore.CPU.Intelx86
     /// <b>Backing store rationale.</b> The arrays are plain <c>OpHandler[]</c>
     /// indexed directly by the opcode byte. We do NOT use a
     /// <see cref="System.Collections.Generic.Dictionary{TKey, TValue}"/> keyed by opcode byte — that would add a hash + probe
-    /// + boxed-key dance on every instruction dispatch. The legacy used a
-    /// dictionary; that's a documented future-perf TODO (see
-    /// <c>intel8086-decoder-performance-research.md</c>) which this refactor
-    /// inherits the right answer for.
+    /// + boxed-key dance on every instruction dispatch.
     /// </para>
     /// </remarks>
     internal sealed class DispatchTable
@@ -67,7 +62,7 @@ namespace RetroCore.CPU.Intelx86
         /// Secondary opcode → handler delegate; 256 entries. Reached via
         /// the 0x0F escape (80286+). On 8086 / 80186 silicon the byte
         /// 0x0F is the POP CS instruction; on 80286+ it becomes a two-
-        /// byte instruction escape. Wave 4.5b.1 wires
+        /// byte instruction escape. The constructor wires
         /// <see cref="Primary"/>[0x0F] to <see cref="OpTwoByteEscape"/>
         /// only for <see cref="CpuLevel.Intel80286"/> and later — pre-286
         /// the slot stays at <see cref="OpInvalid"/> (silicon-correct
@@ -303,7 +298,7 @@ namespace RetroCore.CPU.Intelx86
 
             // ── 80286+: the 0x0F two-byte instruction escape ──────────
             // On 8086 / 80186 silicon byte 0x0F was POP CS (undocumented
-            // on 8086/8088/80186; left as OpInvalid per fidelity audit).
+            // on 8086/8088/80186; left as OpInvalid).
             // On 80286+ it becomes the two-byte instruction escape and
             // routes through the Secondary table.
             if (level >= CpuLevel.Intel80286)
@@ -312,29 +307,31 @@ namespace RetroCore.CPU.Intelx86
 
                 // Group 6 — 0x0F 0x00 sub-dispatch on ModR/M.reg:
                 // /0=SLDT, /1=STR, /2=LLDT, /3=LTR, /4=VERR, /5=VERW.
-                // Wave 4.5b — InstructionsSystem.cs ships the real
+                // InstructionsSystem.cs has the
                 // handler (a single primary that switches on the reg
                 // field, matching the Group 1/3/4/5 pattern used
                 // elsewhere in this dispatch table).
                 Secondary[0x00] = Instructions.Instructions.OpGroup6_0F00_Rm16;
 
                 // Group 7 — 0x0F 0x01 sub-dispatch on ModR/M.reg:
-                // /0=SGDT, /1=SIDT, /2=LGDT, /3=LIDT, /4=SMSW, /6=LMSW
-                // (Phase B-5, 2026-05-18). Real-mode stubs; Phase C wires
-                // the real GDTR/IDTR/CR0 when ProtectedModeSegmenter lands.
+                // /0=SGDT, /1=SIDT, /2=LGDT, /3=LIDT, /4=SMSW, /6=LMSW,
+                // /7=INVLPG (the handler raises #UD for it below the 80486).
+                // They store and load GdtrBase / GdtrLimit, IdtrBase /
+                // IdtrLimit and CR0 of CpuState8086.
                 Secondary[0x01] = Instructions.Instructions.OpGroup7_0F01_Rm;
 
-                // Phase B-10 (2026-05-18) — 80286 cleanup family.
+                // LAR, LSL and CLTS (80286+).
                 Secondary[0x02] = Instructions.Instructions.OpLar_0F02;   // LAR r16, r/m16
                 Secondary[0x03] = Instructions.Instructions.OpLsl_0F03;   // LSL r16, r/m16
                 Secondary[0x06] = Instructions.Instructions.OpClts_0F06;  // CLTS
-                // ARPL is a Primary-table opcode (0x63), not Secondary;
-                // it was OpInvalid on 8086 (DispatchTable.cs:470 audit
-                // confirms). Wired here so it picks up the 80286 gate.
+                // ARPL is a Primary-table opcode (0x63), not Secondary.
+                // Wired here so it is present only from the 80286 on:
+                // RegisterControlFlowOpcodes makes 0x63 a Jcc alias on the
+                // 8086 / 8088 and leaves it at OpInvalid on the 80186.
                 Primary[0x63] = Instructions.Instructions.OpArpl_63;
             }
 
-            // ── 80286-ONLY: LOADALL286 at Secondary[0x05] (Phase B-11) ─
+            // ── 80286-ONLY: LOADALL286 at Secondary[0x05] ──────────────
             // Intel dropped LOADALL286 on the 80386; the 0x0F 0x05 slot
             // became reserved (and SYSCALL on later Intel + AMD silicon).
             // We wire ONLY on exact CpuLevel.Intel80286 to match
@@ -344,7 +341,7 @@ namespace RetroCore.CPU.Intelx86
                 Secondary[0x05] = Instructions.Instructions.OpLoadall286_0F05;
             }
 
-            // ── 80386+: ICEBP + LOADALL386 (Phase B-11) ───────────────
+            // ── 80386+: ICEBP + LOADALL386 ────────────────────────────
             if (level >= CpuLevel.Intel80386)
             {
                 Primary[0xF1] = Instructions.Instructions.OpIcebp_F1;        // ICEBP
@@ -352,8 +349,7 @@ namespace RetroCore.CPU.Intelx86
             }
 
             // ── 80386+: compiler-emitted secondary opcodes ───────────
-            // Phase B-1 (2026-05-18, docs/instruction-set-audit-2026-05-18.md
-            // top-3 priorities). InstructionsX386.cs hosts the handlers.
+            // InstructionsX386.cs hosts the handlers.
             // All handlers gate on level >= Intel80386 — pre-386 silicon
             // raises #UD on these encodings.
             if (level >= CpuLevel.Intel80386)
@@ -378,7 +374,7 @@ namespace RetroCore.CPU.Intelx86
                 Secondary[0xBE] = Instructions.Instructions.OpMovsx_0FBE_RRm8;
                 Secondary[0xBF] = Instructions.Instructions.OpMovsx_0FBF_R32Rm16;
 
-                // Phase B-3 (2026-05-18) — bit-test family + bit-scan + double-shift.
+                // Bit-test family + bit-scan + double-shift.
                 // Register-form bit-test ops (bit index from r):
                 Secondary[0xA3] = Instructions.Instructions.OpBt_0FA3_RmR;
                 Secondary[0xAB] = Instructions.Instructions.OpBts_0FAB_RmR;
@@ -394,9 +390,9 @@ namespace RetroCore.CPU.Intelx86
                 Secondary[0xA5] = Instructions.Instructions.OpShld_0FA5_RmRCl;
                 Secondary[0xAC] = Instructions.Instructions.OpShrd_0FAC_RmRImm;
                 Secondary[0xAD] = Instructions.Instructions.OpShrd_0FAD_RmRCl;
-                // Two-operand IMUL r, r/m — Phase B-4.
+                // Two-operand IMUL r, r/m.
                 Secondary[0xAF] = Instructions.Instructions.OpImul_0FAF_RRm;
-                // Phase B-8 (2026-05-18) — FS/GS PUSH/POP + LFS/LGS/LSS.
+                // FS/GS PUSH/POP + LFS/LGS/LSS.
                 Secondary[0xA0] = Instructions.Instructions.OpPush_0FA0_Fs;
                 Secondary[0xA1] = Instructions.Instructions.OpPop_0FA1_Fs;
                 Secondary[0xA8] = Instructions.Instructions.OpPush_0FA8_Gs;
@@ -404,7 +400,7 @@ namespace RetroCore.CPU.Intelx86
                 Secondary[0xB2] = Instructions.Instructions.OpLss_0FB2;
                 Secondary[0xB4] = Instructions.Instructions.OpLfs_0FB4;
                 Secondary[0xB5] = Instructions.Instructions.OpLgs_0FB5;
-                // Phase B-9 (2026-05-18) — MOV r, CRn / DRn (TR variants below).
+                // MOV r, CRn / DRn (TR variants below).
                 Secondary[0x20] = Instructions.Instructions.OpMovRegFromCr_0F20;
                 Secondary[0x21] = Instructions.Instructions.OpMovRegFromDr_0F21;
                 Secondary[0x22] = Instructions.Instructions.OpMovCrFromReg_0F22;
@@ -412,14 +408,13 @@ namespace RetroCore.CPU.Intelx86
             }
 
             // ── 80486+: CPUID + BSWAP r32 + MOV r, TRn ───────────────
-            // Wave 4.5b — InstructionsX486.cs ships the real handlers
-            // (replacing the Wave 4.5b.1 Op486Placeholder stubs). CPUID
-            // returns "GenuineIntel" + baseline 486DX feature flags;
-            // BSWAP r32 byte-swaps the full 32-bit register encoded in
-            // the low 3 bits of the secondary opcode.
+            // InstructionsX486.cs has the CPUID and BSWAP handlers. CPUID
+            // answers "GenuineIntel", the version 0415h and the one
+            // feature bit FPU; BSWAP r32 byte-swaps the full 32-bit
+            // register encoded in the low 3 bits of the secondary opcode.
             if (level >= CpuLevel.Intel80486)
             {
-                // Phase B-9 (2026-05-18) — TR access. 80386 had TR6/TR7
+                // TR access. 80386 had TR6/TR7
                 // but the test-register interface stabilised on 486.
                 Secondary[0x24] = Instructions.Instructions.OpMovRegFromTr_0F24;
                 Secondary[0x26] = Instructions.Instructions.OpMovTrFromReg_0F26;
@@ -439,16 +434,15 @@ namespace RetroCore.CPU.Intelx86
                 {
                     Secondary[op] = Instructions.Instructions.OpBswap_0FC8; // BSWAP r32
                 }
-                // Phase B-6 (2026-05-18) — locking primitives.
+                // Locking primitives: CMPXCHG and XADD.
                 Secondary[0xB0] = Instructions.Instructions.OpCmpxchg_0FB0_RmR_Byte;
                 Secondary[0xB1] = Instructions.Instructions.OpCmpxchg_0FB1_RmR_Word;
                 Secondary[0xC0] = Instructions.Instructions.OpXadd_0FC0_RmR_Byte;
                 Secondary[0xC1] = Instructions.Instructions.OpXadd_0FC1_RmR_Word;
-                // Phase B-7 (2026-05-18) — cache management. INVLPG (/7 of
-                // Group 7 at 0x0F 0x01) is routed inside the Group 7 handler;
-                // it lights up at level >= Intel80286 in the existing wiring
-                // but is documented as 486+ in Intel SDM. INVD / WBINVD have
-                // their own Secondary slots.
+                // Cache management. INVLPG (/7 of Group 7 at 0x0F 0x01) is
+                // routed inside the Group 7 handler, which is wired from the
+                // 80286 on; its INVLPG branch raises #UD below the 80486.
+                // INVD / WBINVD have their own Secondary slots.
                 Secondary[0x08] = Instructions.Instructions.OpInvd_0F08;
                 Secondary[0x09] = Instructions.Instructions.OpWbinvd_0F09;
             }
@@ -482,8 +476,8 @@ namespace RetroCore.CPU.Intelx86
             Primary[0x8A] = Instructions.Instructions.OpMov_8A_RRm_Byte;
             Primary[0x8B] = Instructions.Instructions.OpMov_8B_RRm_Word;
 
-            // 0x8C — MOV r/m16, sreg.  0x8D is LEA (Phase 4).
-            // 0x8E — MOV sreg, r/m16.  0x8F is POP r/m16 (Phase 3).
+            // 0x8C — MOV r/m16, sreg.  0x8D is LEA (RegisterMiscOpcodes).
+            // 0x8E — MOV sreg, r/m16.  0x8F is POP r/m16 (RegisterStackOpcodes).
             Primary[0x8C] = Instructions.Instructions.OpMov_8C_RmSeg;
             Primary[0x8E] = Instructions.Instructions.OpMov_8E_SegRm;
 
@@ -511,7 +505,7 @@ namespace RetroCore.CPU.Intelx86
         }
 
         /// <summary>
-        /// Wire every Phase-3 arithmetic-family opcode (ADD/ADC/SUB/SBB/CMP/
+        /// Wire every arithmetic-family opcode (ADD/ADC/SUB/SBB/CMP/
         /// INC/DEC/NEG and the Group-1/4/5 ModR/M.reg sub-dispatch entry
         /// handlers) into the primary table. The reg-field sub-dispatch
         /// happens inside the per-group handler itself (the canonical 8086
@@ -581,9 +575,9 @@ namespace RetroCore.CPU.Intelx86
         }
 
         /// <summary>
-        /// Wire the Phase-3 logical-family opcodes — AND / OR / XOR / TEST
+        /// Wire the logical-family opcodes — AND / OR / XOR / TEST
         /// and the unary Group-3 (TEST imm / NOT / NEG) entry points.
-        /// MUL/IMUL/DIV/IDIV (Group-3 reg=4..7) are Phase 4.
+        /// MUL/IMUL/DIV/IDIV (Group-3 reg=4..7) are reached through the same two entry points.
         /// </summary>
         private void RegisterLogicalOpcodes()
         {
@@ -617,13 +611,13 @@ namespace RetroCore.CPU.Intelx86
             Primary[0xA8] = Instructions.Instructions.OpTest_A8_AlImm;
             Primary[0xA9] = Instructions.Instructions.OpTest_A9_AxImm;
 
-            // Group 3 — 0xF6/0xF7 — TEST/NOT/NEG entry; reg=4..7 (mul/div) Phase 4.
+            // Group 3 — 0xF6/0xF7 — TEST/NOT/NEG entry; reg=4..7 (mul/div) go on to InstructionsMulDiv.cs.
             Primary[0xF6] = Instructions.Instructions.OpGroup3_F6_Rm_Byte;
             Primary[0xF7] = Instructions.Instructions.OpGroup3_F7_Rm_Word;
         }
 
         /// <summary>
-        /// Wire the Phase-3 flag-control single-byte opcodes — CLC/STC/CMC,
+        /// Wire the flag-control single-byte opcodes — CLC/STC/CMC,
         /// CLI/STI, CLD/STD, LAHF/SAHF, PUSHF/POPF.
         /// </summary>
         private void RegisterFlagsOpcodes()
@@ -642,7 +636,7 @@ namespace RetroCore.CPU.Intelx86
         }
 
         /// <summary>
-        /// Wire the Phase-3 stack-family opcodes — PUSH/POP register, segment,
+        /// Wire the stack-family opcodes — PUSH/POP register, segment,
         /// memory variants. 80186+ <c>0x68</c> / <c>0x6A</c> (PUSH imm) and
         /// PUSHA / POPA are wired in <see cref="RegisterControlFlowOpcodes"/>
         /// where the per-CpuLevel filter for the <c>0x60..0x6F</c> range
@@ -679,10 +673,10 @@ namespace RetroCore.CPU.Intelx86
         }
 
         /// <summary>
-        /// Wire the Phase-4 shift / rotate family — Group 2 entry points
+        /// Wire the shift / rotate family — Group 2 entry points
         /// <c>0xD0..0xD3</c>. The ModR/M reg field selects ROL / ROR / RCL /
         /// RCR / SHL / SHR / SETMO / SAR inside the handler — same canonical
-        /// 8086 shape Phase 3 used for Groups 1, 3, 4, 5.
+        /// 8086 shape used for Groups 1, 3, 4, 5.
         /// </summary>
         private void RegisterShiftOpcodes()
         {
@@ -691,12 +685,9 @@ namespace RetroCore.CPU.Intelx86
             Primary[0xD2] = Instructions.Instructions.OpShift_D2_Rm8_Cl;
             Primary[0xD3] = Instructions.Instructions.OpShift_D3_Rm16_Cl;
 
-            // Wave 4.5b.1 — 80186+ shift-by-imm8 placeholder slots. On 8088
-            // 0xC0 / 0xC1 are RET aliases (wired by RegisterControlFlowOpcodes
-            // for level < Intel80186). For 80186+ the same bytes encode
-            // "shift / rotate r/m by imm8" — the real handlers land in a
-            // later Wave 4.5b sub-wave; until then the filter just verifies
-            // the slot is NOT a RET alias on 80186+ silicon.
+            // 80186+ shift-by-imm8: on 8088 0xC0 / 0xC1 are RET aliases, on
+            // 80186+ the same bytes encode "shift / rotate r/m by imm8".
+            // RegisterControlFlowOpcodes wires the slots for both cases.
             //
             // Note: this method is unconditional (it always runs in the
             // ctor). The 80186+ branch lives in RegisterControlFlowOpcodes
@@ -705,7 +696,7 @@ namespace RetroCore.CPU.Intelx86
         }
 
         /// <summary>
-        /// Wire the Phase-4 control-flow opcodes — unconditional JMP / CALL /
+        /// Wire the control-flow opcodes — unconditional JMP / CALL /
         /// RET / IRET, the sixteen Jcc variants <c>0x70..0x7F</c>, the LOOP
         /// family + JCXZ. Group-5 reg=2..5 (indirect CALL/JMP) is wired
         /// inside the existing Group-5 primary handler via Group5_CallJmp.
@@ -746,11 +737,8 @@ namespace RetroCore.CPU.Intelx86
             // reads `cpu.CurrentOpcode & 0x0F` which works identically for
             // 0x60-0x6F.
             //
-            // Wave 4.5b.1: on 80186+ those slots become PUSHA / POPA /
-            // BOUND / new PUSH-imm / three-operand IMUL / INSB/INSW/OUTSB/
-            // OUTSW instead — wire the placeholder so a per-CpuLevel test
-            // can see the difference. Actual handlers land later in Wave
-            // 4.5b.
+            // On 80186+ those slots are PUSHA / POPA / BOUND / PUSH imm /
+            // three-operand IMUL / INSB / INSW / OUTSB / OUTSW instead.
             if (level < CpuLevel.Intel80186)
             {
                 for (int op = 0x60; op <= 0x6F; op++)
@@ -760,28 +748,20 @@ namespace RetroCore.CPU.Intelx86
             }
             else
             {
-                // 80186+ replaces the Jcc aliases with brand-new instructions.
-                // Wave 4.5b.1 wires a discriminating placeholder so callers
-                // (and the per-CpuLevel test) can see the slot is no longer
-                // a Jcc handler. Real handlers (PUSHA / POPA / BOUND / ENTER
-                // / LEAVE / PUSH imm / IMUL imm / INSB / INSW / OUTSB /
-                // OUTSW) replace these as their Wave 4.5b sub-waves land.
-                // Wave 4.5b.2 (MOV + Stack) — real PUSHA / POPA handlers.
+                // 80186+ replaces the Jcc aliases with instructions of its own.
                 Primary[0x60] = Instructions.Instructions.OpPusha_60;  // PUSHA
                 Primary[0x61] = Instructions.Instructions.OpPopa_61;   // POPA
-                Primary[0x62] = Instructions.Instructions.OpBound_62;  // BOUND r16, m32 — Wave 4.5b.2
-                // 0x63 — ARPL r/m16, r16 (80286+) — leave OpInvalid until 286 sub-wave.
+                Primary[0x62] = Instructions.Instructions.OpBound_62;  // BOUND r16, m32
+                // 0x63 — ARPL r/m16, r16 (80286+) — stays OpInvalid here; the constructor wires it from the 80286 on.
                 // 0x64 / 0x65 — FS / GS overrides; consumed in Cpu8086.ExecuteOne
                 // prefix loop, never reach dispatch. Slots stay OpInvalid.
                 // 0x66 / 0x67 — operand-size / address-size overrides; same.
-                // Wave 4.5b.2 (MOV + Stack) — PUSH imm16 handler.
                 Primary[0x68] = Instructions.Instructions.OpPush_68_Imm16;  // PUSH imm16
-                // Wave 4.5b.3 (Shift / MulDiv) — three-operand IMUL forms (80186+).
+                // Three-operand IMUL forms (80186+).
                 Primary[0x69] = Instructions.Instructions.OpImul_69_R16_Rm16_Imm16; // IMUL r16, r/m16, imm16
-                // Wave 4.5b.2 (MOV + Stack) — PUSH imm8 sign-extended handler.
                 Primary[0x6A] = Instructions.Instructions.OpPush_6A_Imm8;  // PUSH imm8 (sign-extended)
                 Primary[0x6B] = Instructions.Instructions.OpImul_6B_R16_Rm16_Imm8;  // IMUL r16, r/m16, imm8
-                // Wave 4.5b — block-I/O handlers from InstructionsIo.cs.
+                // Block-I/O handlers from InstructionsIo.cs.
                 // REP-prefixable, DF-aware; ES destination on INS not
                 // overridable, DS source on OUTS is.
                 Primary[0x6C] = Instructions.Instructions.OpIns_6C_Byte;   // INSB
@@ -797,8 +777,7 @@ namespace RetroCore.CPU.Intelx86
             // imm8 but on 8088 they are pure RET aliases. SingleStepTests/
             // 8088 enforces.
             //
-            // Wave 4.5b.1: filter on CpuLevel so on 80186+ the slots become
-            // the real new instructions (Op186Placeholder for now).
+            // On 80186+ the slots are shift-by-imm8 and ENTER / LEAVE.
             if (level < CpuLevel.Intel80186)
             {
                 Primary[0xC0] = Instructions.Instructions.OpRet_C2_NearImm16;
@@ -808,11 +787,11 @@ namespace RetroCore.CPU.Intelx86
             }
             else
             {
-                // Wave 4.5b.3 (Shift / MulDiv) — shift-by-imm8 forms (80186+).
+                // Shift-by-imm8 forms (80186+).
                 Primary[0xC0] = Instructions.Instructions.OpShift_C0_Rm8_Imm8;   // shift / rotate r/m8, imm8
                 Primary[0xC1] = Instructions.Instructions.OpShift_C1_Rm16_Imm8;  // shift / rotate r/m16, imm8
-                Primary[0xC8] = Instructions.Instructions.OpEnter_C8;  // ENTER imm16, imm8 — Wave 4.5b.2
-                Primary[0xC9] = Instructions.Instructions.OpLeave_C9;  // LEAVE — Wave 4.5b.2
+                Primary[0xC8] = Instructions.Instructions.OpEnter_C8;  // ENTER imm16, imm8
+                Primary[0xC9] = Instructions.Instructions.OpLeave_C9;  // LEAVE
             }
 
             Primary[0xE0] = Instructions.Instructions.OpLoopnz_E0;
@@ -822,7 +801,7 @@ namespace RetroCore.CPU.Intelx86
         }
 
         /// <summary>
-        /// Wire the Phase-4 string-primitive opcodes — MOVS / CMPS / SCAS /
+        /// Wire the string-primitive opcodes — MOVS / CMPS / SCAS /
         /// LODS / STOS, byte and word forms. REP / REPE / REPNE prefix
         /// handling is baked into each handler.
         /// </summary>
@@ -841,7 +820,7 @@ namespace RetroCore.CPU.Intelx86
         }
 
         /// <summary>
-        /// Wire the Phase-4 software-interrupt + halt opcodes — INT 3,
+        /// Wire the software-interrupt + halt opcodes — INT 3,
         /// INT imm8, INTO, HLT. IRET is wired with the control-flow family.
         /// </summary>
         private void RegisterInterruptsOpcodes()
@@ -852,7 +831,9 @@ namespace RetroCore.CPU.Intelx86
             Primary[0xF4] = Instructions.Instructions.OpHlt_F4;
         }
 
-        /// <summary>Wire the Phase-4 I/O-port opcodes — <c>0xE4..0xE7</c>, <c>0xEC..0xEF</c>.</summary>
+        /// <summary>
+        /// Wire the I/O-port opcodes — <c>0xE4..0xE7</c>, <c>0xEC..0xEF</c>.
+        /// </summary>
         private void RegisterIoOpcodes()
         {
             Primary[0xE4] = Instructions.Instructions.OpIn_E4_AlImm;
@@ -865,7 +846,9 @@ namespace RetroCore.CPU.Intelx86
             Primary[0xEF] = Instructions.Instructions.OpOut_EF_DxAx;
         }
 
-        /// <summary>Wire the Phase-4 BCD / ASCII adjust opcodes — AAA / AAS / AAM / AAD / DAA / DAS.</summary>
+        /// <summary>
+        /// Wire the BCD / ASCII adjust opcodes — AAA / AAS / AAM / AAD / DAA / DAS.
+        /// </summary>
         private void RegisterBcdOpcodes()
         {
             Primary[0x37] = Instructions.Instructions.OpAaa_37;
@@ -877,9 +860,9 @@ namespace RetroCore.CPU.Intelx86
         }
 
         /// <summary>
-        /// Wire the Phase-4 miscellaneous opcodes — XCHG / XLAT / LEA /
-        /// LDS / LES / CBW / CWD / WAIT / ESC. 0x90 stays NOP from the
-        /// scaffold (== XCHG AX,AX).
+        /// Wire the miscellaneous opcodes — XCHG / XLAT / LEA /
+        /// LDS / LES / CBW / CWD / WAIT / ESC. 0x90 stays NOP, as the
+        /// constructor wired it (== XCHG AX,AX).
         /// </summary>
         private void RegisterMiscOpcodes()
         {
@@ -908,10 +891,10 @@ namespace RetroCore.CPU.Intelx86
         }
 
         /// <summary>
-        /// Fallback handler for opcodes that have not been wired up yet.
-        /// Real 8086 silicon treats most invalid encodings as silent NOP or
-        /// hang depending on the encoding; the briefing chose the safer
-        /// "log + treat as NOP" route. Advances IP by zero — the prefix /
+        /// Fallback handler for opcodes that have no handler wired. Logs the opcode.
+        /// On the 80186 and later (<see cref="CpuState8086.IllegalFormRaisesUd"/>) it then rewinds
+        /// EIP to the start of the instruction and raises the invalid-opcode interrupt 6; on the
+        /// 8086 / 8088 it does nothing more, so the opcode acts as a NOP. Advances IP by zero — the prefix /
         /// fetch loop already consumed the opcode byte.
         /// </summary>
         internal static void OpInvalid(ref CpuState8086 state)
@@ -947,15 +930,15 @@ namespace RetroCore.CPU.Intelx86
         {
             // Single-byte NOP — fetch already advanced IP past the opcode.
             // Timing is applied CENTRALLY in Cpu8086.ExecuteOne from the
-            // opcode→slot map (see docs/cycle-timing-good-enough.md); handlers
+            // opcode→slot map; handlers
             // carry NO timing code except the few runtime-variable ones.
             _ = state;
         }
 
         /// <summary>
-        /// Wave 4.5b.1 placeholder for opcode slots that exist on 80186 and
-        /// later silicon but whose real handler has not yet been ported
-        /// from the legacy in this sub-wave. Distinct from
+        /// Placeholder for opcode slots that exist on 80186 and
+        /// later silicon but whose real handler is not written yet.
+        /// Distinct from
         /// <see cref="OpInvalid"/> so the per-CpuLevel dispatch-table test
         /// can see "a 80186+ table has SOMETHING at 0x60 (PUSHA), an 8088
         /// table has the Jcc-alias handler". Behaviour at runtime is the
@@ -970,11 +953,11 @@ namespace RetroCore.CPU.Intelx86
         }
 
         /// <summary>
-        /// Wave 4.5b.1 placeholder for 80486+ Secondary-table opcode slots
+        /// Placeholder for 80486+ Secondary-table opcode slots
         /// (CPUID at <c>0x0F 0xA2</c>, BSWAP r32 at <c>0x0F 0xC8..0xCF</c>).
-        /// Distinct from <see cref="OpInvalid"/> so the per-CpuLevel
-        /// dispatch-table test can verify the filter populated the slot
-        /// for 80486 instances and left it OpInvalid for 80386 / 80286.
+        /// Distinct from <see cref="OpInvalid"/> so a dispatch-table test can tell the two apart.
+        /// The constructor wires no slot to it: CPUID and BSWAP have their handlers in
+        /// InstructionsX486.cs.
         /// </summary>
         internal static void Op486Placeholder(ref CpuState8086 state)
         {
@@ -993,8 +976,8 @@ namespace RetroCore.CPU.Intelx86
         /// POP CS on the original 8086 but no production code uses it).
         /// </summary>
         /// <remarks>
-        /// <b>Per-instance Secondary lookup.</b> Wave 4.5b.1 moved the
-        /// Secondary array off the static class onto the
+        /// <para><b>Per-instance Secondary lookup</b></para>
+        /// The Secondary array belongs to the
         /// <see cref="DispatchTable"/> instance, so this dispatcher needs
         /// the per-instance table. It's resolved by reading
         /// <see cref="CpuState8086.DispatchTable"/> — Cpu8086's constructor

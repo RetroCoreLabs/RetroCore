@@ -19,10 +19,19 @@ faithful HLE.
 
 - **CPU:** PIC1654S — 12-bit core, ~33 instructions, **512-word** program ROM, small
   data register file, 2-level call stack, TMR0/OPTION/WDT.
-- **Clock:** oscillator **÷8** to the instruction cycle (NOT ÷4 — the PIC1654S
-  overrides the 16C5x ÷4; MAME's `pic1654s_device` does the same). At 3.6864 MHz →
-  **460.8 kHz** instruction rate. (Confirmed by the macseadb88 README and the
-  RetroCore PIC core build.)
+- **Clock:** **3.672 MHz** on the pin OSC, from the RBV chip of the Macintosh IIci and the BBU
+  chip of the Macintosh SE (Apple, *Guide to the Macintosh Family Hardware*, second edition,
+  1990, pages 112 and 116; Figures 8-2 and 8-3, pages 293 and 294). The PIC1654S needs **eight**
+  clocks for an instruction cycle (Microchip DS33013A, *1990 Data Book*, page 4-47), not four as
+  the PIC16C5x: **459 kHz**, 2.18 microseconds a cycle. An instruction takes one cycle, or two
+  when it skips or changes the program counter.
+- **Check against the program:** in the loop that sends a byte (addresses 09Eh to 0C4h) the line
+  is low for 16 cycles for a 1 and 30 cycles for a 0, and a bit takes 46 cycles (47 after a 1):
+  34.9, 65.4 and 100.2 microseconds. Apple's Table 8-14 (page 319 of the guide) asks for 35, 65
+  and 100 microseconds. The attention pulse is 365 or 366 cycles (795 or 797 microseconds; the
+  table: 800), the sync time 30 cycles (65.4; the table: 65), a reset 1826 cycles (3.98
+  milliseconds; the table: 3 at least). The low time of the stop bit is 31 cycles, 67.5
+  microseconds, where the table asks for 70 within 3 percent.
 
 ## 2. Pin map (host side = VIA1, bus side = ADB)
 

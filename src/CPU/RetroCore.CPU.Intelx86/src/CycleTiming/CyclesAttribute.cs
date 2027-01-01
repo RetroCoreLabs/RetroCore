@@ -62,8 +62,7 @@ namespace RetroCore.CPU.Intelx86.CycleTiming
     /// <see cref="CpuState8086.BranchTaken"/> and the instruction loop then charges Taken instead
     /// of <see cref="Reg"/>. A REP-prefixed string instruction is charged <see cref="Repeated"/>
     /// plus its repetitions times <see cref="PerRepeat"/>. The other parts that vary at run time
-    /// (<see cref="PerBit"/>, <see cref="Protected"/>) can be written but are not charged yet
-    /// (BUGS.md "Intel x86, the run-time parts of a cycle count are not charged").
+    /// (<see cref="PerBit"/>, <see cref="Protected"/>) can be written but are not charged yet.
     /// </para>
     /// </remarks>
     [AttributeUsage(AttributeTargets.Method, AllowMultiple = true, Inherited = false)]
@@ -139,8 +138,7 @@ namespace RetroCore.CPU.Intelx86.CycleTiming
         /// jumps (70-7F and 0F 80-8F), JCXZ, LOOP, LOOPE, LOOPNE and INTO. A label without a
         /// Taken count costs its <see cref="Reg"/> count when taken. The 80386 and 80486 manuals
         /// write a taken branch as "7+m", where m is the number of parts (bytes, displacement,
-        /// immediate) of the instruction at the target; that part is not charged (BUGS.md "Intel
-        /// x86, the run-time parts of a cycle count are not charged").
+        /// immediate) of the instruction at the target; that part is not charged.
         /// </remarks>
         public int Taken { get; set; } = -1;
 

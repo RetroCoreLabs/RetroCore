@@ -24,14 +24,15 @@ namespace RetroCore.Machines.C64.Tests
         /// <summary>
         /// Every chip gets each clock of the processor, in a fixed order with the serial bus last, so a
         /// drive sees the lines as the CIAs left them in the same clock. The 1351 mouse sends its position
-        /// every 512 clocks (1351 manual 2.3).
+        /// every 512 clocks (1351 manual 2.3). The freeze button of a cartridge comes after the chips: it looks
+        /// at the R/W pin of the access the processor is about to make.
         /// </summary>
         [Test]
         public void EveryPart_HasItsClock_InTheRightOrder()
         {
             BoardWiring wiring = new C64Machine(null, null, null).Bus.Wiring!;
-            string[] names = { "VIC-II", "SID", "CIA1", "CIA2", "CPU port", "1351 mouse", "IEC bus" };
-            double[] rates = { PalClock, PalClock, PalClock, PalClock, PalClock, PalClock / 512, PalClock };
+            string[] names = { "VIC-II", "SID", "CIA1", "CIA2", "CPU port", "1351 mouse", "Freeze button", "IEC bus" };
+            double[] rates = { PalClock, PalClock, PalClock, PalClock, PalClock, PalClock / 512, PalClock, PalClock };
 
             Assert.That(wiring.ClockHz, Is.EqualTo(PalClock));
             Assert.That(wiring.Clocked, Has.Count.EqualTo(names.Length));

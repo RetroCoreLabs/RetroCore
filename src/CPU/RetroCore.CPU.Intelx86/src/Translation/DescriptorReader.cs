@@ -10,8 +10,8 @@ using System.Runtime.CompilerServices;
 namespace RetroCore.CPU.Intelx86.Translation
 {
     /// <summary>
-    /// Phase C-6 (2026-05-18) — read-only descriptor accessor used by
-    /// the LAR / LSL / VERR / VERW / ARPL handlers. Resolves a selector
+    /// Read-only descriptor accessor used by
+    /// the LAR / LSL / VERR / VERW / LLDT / LTR handlers, far transfers, gates and task switches. Resolves a selector
     /// to its descriptor in the GDT or LDT, parses the 8 bytes via
     /// <see cref="SegmentDescriptor"/>, and returns the result without
     /// mutating any CPU shadow state.

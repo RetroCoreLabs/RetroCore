@@ -10,7 +10,7 @@ using System.Runtime.CompilerServices;
 namespace RetroCore.CPU.Intelx86
 {
     /// <summary>
-    /// Branch-free, Musashi-style flag-bit computation helpers for the
+    /// Branch-free flag-bit computation helpers for the
     /// Intel 8086. Every helper is <see cref="MethodImplOptions.AggressiveInlining"/>
     /// so the JIT folds the computation into the caller's basic block.
     /// </summary>
@@ -361,9 +361,7 @@ namespace RetroCore.CPU.Intelx86
             // RCA 2026-05-17: AF must be CLEARED after AND/OR/XOR/TEST.
             // SingleStepTests/8088 (real-silicon trace) encodes AF=0 across
             // the entire logical-op family; the original "AF is undefined"
-            // pre-comment was wrong for 8088 hardware. Legacy reference:
-            // Emulated.HW/Intel/CPU/IX86/Instructions/OR.cs:47, AND.cs and
-            // XOR.cs follow the same pattern.
+            // pre-comment was wrong for 8088 hardware.
             s.CF = false;
             s.OF = false;
             s.AF = false;
@@ -423,9 +421,8 @@ namespace RetroCore.CPU.Intelx86
 
         // ── 80286+ system / 80386+ extended EFLAGS bit constants ──────────
         // These are the bits the 8086/80186 do not have (bits 12-15 are forced
-        // 1 by the baseline on those parts). Phase 1 of the mode-handling fix
-        // (docs/protected-mode.md) models them as typed fields on
-        // CpuState8086 and packs/unpacks them here. Positions: i486 Programmer's Reference
+        // 1 by the baseline on those parts). They are typed fields on
+        // CpuState8086, packed and unpacked here. Positions: i486 Programmer's Reference
         // Manual (1992), figure 4-1, page 4-2 (IOPL to AC). Bits 19-21 are reserved there; ID
         // is in the SL Enhanced Intel486 data sheet addendum (241696-002), section 5.4.1.
 

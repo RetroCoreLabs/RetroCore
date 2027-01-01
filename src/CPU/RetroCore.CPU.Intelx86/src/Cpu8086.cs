@@ -107,12 +107,9 @@ namespace RetroCore.CPU.Intelx86
     /// <see cref="AttachTranslator"/> after construction.
     /// </para>
     /// <para>
-    /// <b>State of the port (initial scaffold).</b> This drop wires the
-    /// CPU base, register dual surface, memory-access path, dispatch
-    /// table, and disassembler stub. The 256-opcode handler table and
-    /// per-instruction tests land in subsequent commits; see the package
-    /// <c>TODO.md</c> for status. NOP (<c>0x90</c>) is the one opcode the
-    /// scaffold ships handled so the perf gate has something to run.
+    /// The constructor builds a dispatch table for the requested <see cref="CpuLevel"/>, a
+    /// real-mode and a protected-mode segmenter and the disassembler.
+    /// <see cref="ExecuteOne"/> runs one instruction through that table.
     /// </para>
     /// </remarks>
     [CpuDescription(
@@ -146,8 +143,8 @@ namespace RetroCore.CPU.Intelx86
         private CycleTiming.MemoryClock486? _memoryClock;
 
         // Per-instance dispatch table populated for the requested CpuLevel
-        // at construction. Wave 4.5b.1 moved this off a shared static so
-        // 8086 keeps POP CS at 0x0F while 80286+ gets OpTwoByteEscape, and
+        // at construction. It is per instance, not a shared static, so the
+        // 8086 keeps OpInvalid at 0x0F while 80286+ gets OpTwoByteEscape, and
         // so the 8088 RET aliases at 0xC0/0xC1/0xC8/0xC9 don't bleed into
         // 80186+ instances (where those slots are shift-by-imm8 / ENTER /
         // LEAVE). ~2 KB of references per instance; one indirection on the
@@ -155,14 +152,11 @@ namespace RetroCore.CPU.Intelx86
         // single addressing-mode operation).
         private readonly DispatchTable _table;
 
-        // Per-CPU default operand / address size, captured at construction
-        // and re-applied at the top of every ExecuteOne so the previous
-        // instruction's 0x66 / 0x67 prefix never leaks forward. Both are 2
-        // on every silicon variant we model — real-mode reset always boots
-        // in 16-bit operand / 16-bit address mode regardless of generation.
-        // 80386+ protected-mode 32-bit code path will adjust these via a
-        // CpuMode promotion in Wave 4.5b. Stored as bytes so the per-
-        // instruction reset is a single byte write.
+        // The operand size an instruction starts with when the code segment
+        // is not a 32-bit one: BeginInstruction takes _defaultOperandSize and
+        // uses 4 instead for a 32-bit code segment in protected mode on the
+        // 80386+. Both fields are 2 on every silicon variant.
+        // _defaultAddressSize is read nowhere.
         private readonly byte _defaultOperandSize = 2;
         private readonly byte _defaultAddressSize = 2;
 
@@ -191,7 +185,7 @@ namespace RetroCore.CPU.Intelx86
         public SoftwareInterruptHandler? OnSoftwareInterrupt { get; set; }
 
         /// <summary>
-        /// Phase 2 (2026-09-06) — fired when the CPU enters shutdown after a
+        /// Fired when the CPU enters shutdown after a
         /// triple fault. See <see cref="CpuShutdownHandler"/>. Null when no
         /// machine is listening — the CPU then just stays in shutdown (an
         /// <see cref="ExecuteOne"/> that retires nothing) until <see cref="Reset"/>.
@@ -310,8 +304,7 @@ namespace RetroCore.CPU.Intelx86
         /// <see cref="BreakpointAddress"/> and stack frame 0 name code. It becomes EIP =
         /// address - CS base in the CURRENT code segment; CS is never changed, so an address
         /// below the segment base or past its limit (real mode: past 0xFFFF) is refused.
-        /// Before 2026-11-22 the goto wrote the linear address into IP (BUGS.md, "x86
-        /// debugger: goto sets IP to a linear address").
+        /// Before 2026-11-22 the goto wrote the linear address into IP.
         /// </summary>
         /// <param name="address">The linear target address.</param>
         /// <param name="error">Why the move was refused; null on success.</param>
@@ -451,10 +444,10 @@ namespace RetroCore.CPU.Intelx86
             // flat-bus fallback inside MemoryAccess covers that path.
             _segmenter = new RealModeSegmenter();
             _segmenter.AddressMask = AddressMask;   // the A20 line starts high, so nothing more
-            // Phase 1b (2026-09-06): on the 80386+ real-mode addresses go
+            // On the 80386+ real-mode addresses go
             // through the cached segment base (hidden descriptor), so the
             // base a protected-mode load installed survives a CR0.PE clear
-            // until the register is reloaded — the Bochs rombios depends on
+            // until the register is reloaded — a freely available PC BIOS that was run as a test depends on
             // it (far jump fetched from 0xF9EAD with CS selector 0x20). Not
             // wired for the 8086 / 80186 / 80286: their real-mode path stays
             // selector << 4 and their corpus numbers must not move.
@@ -465,14 +458,14 @@ namespace RetroCore.CPU.Intelx86
             _protectedSegmenter = new ProtectedModeSegmenter(this);
             _regs.State.Translator = _segmenter;
 
-            // Wave 4.5b.1 — per-instance dispatch table populated for the
+            // Per-instance dispatch table populated for the
             // requested silicon variant. CpuLevel-specific filtering happens
             // here ONCE, never on the hot path.
             _table = new DispatchTable(level);
             _regs.State.DispatchTable = _table;
             _regs.State.OwningCpu = this;
 
-            // Wave 4.5b.2 — pre-compute the PUSH SP quirk adjustment
+            // Pre-compute the PUSH SP quirk adjustment
             // so the PUSH SP hot paths can branch-free decide whether to
             // push the post-decrement SP value (8086 quirk) or the original
             // SP value (80186+ — quirk fixed in silicon).
@@ -519,14 +512,14 @@ namespace RetroCore.CPU.Intelx86
             // 286 corpus by ~29k — the 286 does NOT #UD invalid real-mode LOCK).
             _regs.State.LockUdChecks = level >= CpuLevel.Intel80386;
 
-            // Phase 1 (mode-handling fix): latch the silicon level as a byte so
+            // Latch the silicon level as a byte so
             // FlagCompute.SetFlagsMasked can apply the generation-specific
             // IOPL/NT rule (286 = protected-mode only, 386+ = real mode too).
             _regs.State.Level = (byte)level;
             // Canonical mode authority starts in real mode (CR0.PE = 0 at reset).
             _regs.State.Pmode = false;
-            // 32-bit-EIP Phase 1: the EIP wrap mask starts 16-bit (real mode).
-            // Set here AND in Reset() — the mode-gate rule from REMAINING-WORK §X.
+            // The EIP wrap mask starts 16-bit (real mode).
+            // Set here AND in Reset().
             CpuState8086.RefreshEipMask(ref _regs.State);
 
             _disasm = new Intel8086Disassembler(this, _regs, systemBus);
@@ -700,7 +693,7 @@ namespace RetroCore.CPU.Intelx86
         }
 
         /// <summary>
-        /// Phase C-5 (2026-05-18) — called by the CR0 write paths
+        /// Called by the CR0 write paths
         /// (<c>MOV CR0, r32</c> / <c>LMSW</c>) after the new CR0 value has
         /// landed in <see cref="CpuState8086.CR0"/>. Inspects the PE bit
         /// (bit 0) and installs the matching translator: real-mode
@@ -714,19 +707,19 @@ namespace RetroCore.CPU.Intelx86
         /// installed a custom translator via <see cref="AttachTranslator"/>
         /// override this default switch — we only flip between the two
         /// built-in segmenters, never replace a third-party translator.
-        /// Phase 1b (2026-09-06): this handler must NOT touch the shadow
+        /// This handler must NOT touch the shadow
         /// descriptors (bases / limits). On silicon a CR0 write leaves the
         /// hidden parts alone; only a segment-register load rewrites them
         /// (Intel SDM Vol 3A §9.9.2: if the segment registers are not reloaded, "execution
         /// continues using the descriptor attributes loaded during protected mode"). The
         /// 80386+ real-mode segmenter reads
-        /// those shadows, which is how the Bochs rombios' far jump after
-        /// <c>mov cr0,eax</c> is fetched from the still-cached 0xF0000 base.
+        /// those shadows, which is how the far jump after <c>mov cr0,eax</c> of a freely available
+        /// PC BIOS that was run as a test is fetched from the still-cached 0xF0000 base.
         /// </remarks>
         public void OnCr0Changed()
         {
             bool peSet = (_regs.State.CR0 & 0x1u) != 0;
-            // Single mode authority (docs/protected-mode.md Finding 4):
+            // Single mode authority:
             // CR0.PE is reflected into the canonical Pmode flag in exactly this
             // one place. Every mode decision reads Pmode; the translator swap
             // below is a performance MIRROR of it, never a second source.
@@ -746,7 +739,7 @@ namespace RetroCore.CPU.Intelx86
         }
 
         /// <summary>
-        /// Phase C-5b (2026-05-18) — called by the <c>MOV CR3, r32</c>
+        /// Called by the <c>MOV CR3, r32</c>
         /// handler after the new CR3 value has been stored. Flushes the
         /// protected-mode segmenter's software TLB so the next access
         /// walks the page tables under the new page-directory base. Per
@@ -759,7 +752,7 @@ namespace RetroCore.CPU.Intelx86
         }
 
         /// <summary>
-        /// Phase C-5b — called by the INVLPG handler (<c>0x0F 0x01 /7</c>)
+        /// Called by the INVLPG handler (<c>0x0F 0x01 /7</c>)
         /// to invalidate the TLB entry for a single linear address.
         /// </summary>
         public void InvalidatePage(uint linearAddr)
@@ -913,26 +906,24 @@ namespace RetroCore.CPU.Intelx86
             _regs.State.DivideErrorPushesStartIp = _level >= CpuLevel.Intel80286;
             _regs.State.BcdStandardAdjust = _level >= CpuLevel.Intel80286;
             _regs.State.LockUdChecks = _level >= CpuLevel.Intel80386;
-            // Phase 1 (mode-handling fix): re-latch the silicon level byte and
+            // Re-latch the silicon level byte and
             // the canonical mode flag (OnCr0Changed below re-derives Pmode from
             // the reset CR0.PE, but set a safe default here first).
             _regs.State.Level = (byte)_level;
             _regs.State.Pmode = false;
-            // 32-bit-EIP Phase 1: back to the 16-bit wrap mask on reset (real
+            // Back to the 16-bit wrap mask on reset (real
             // mode, CS shadow re-primed below). OnCr0Changed refreshes it again.
             CpuState8086.RefreshEipMask(ref _regs.State);
 
-            // Phase C-2 (2026-05-18) — system-register reset values.
+            // System-register reset values.
             //
-            // CR0 = 0xFFF0 preserves the legacy real-mode CR0 image used by
-            // both 8086 family compatibility code AND the existing Phase B
-            // tests (Smsw_0F01_4_ReturnsRealModeImage / MovRegFromCr0_0F20_
-            // ReturnsRealModeCr0Image both assert this value). PE bit (0) is
+            // CR0 = 0xFFF0 is the real-mode CR0 image the tests
+            // Smsw_0F01_4_ReturnsRealModeImage and MovRegFromCr0_0F20_
+            // ReturnsRealModeCr0Image assert. PE bit (0) is
             // clear so we stay in real mode; bits 4..15 set matches the
             // 80286 silicon reset image documented in Intel SDM Vol 3A §9.1.1.
             // True 80386 silicon resets CR0 to 0x00000010 (ET=1 only) but
-            // 0xFFF0 has been the codebase convention since the legacy
-            // Emulated.HW port and we keep it on 80386/80486 too for parity.
+            // 0xFFF0 is the convention of this code and is kept on 80386/80486 too.
             //
             // DR6 = 0xFFFF0FF0 / DR7 = 0x00000400 are the silicon-accurate
             // 80386+ debug-register reset values (Intel SDM Vol 3B §17.2.4).
@@ -963,7 +954,7 @@ namespace RetroCore.CPU.Intelx86
             // Instructions.CpuidVersion486DX. The ID flag is 0 here, as ResetRegs cleared the
             // flags: "This bit is reset to zero upon device reset (RESET or SRESET)" (page 2-755).
             // The other levels keep the 0 ResetRegs left in EDX; what the 80386 and the early
-            // 486 put there is not modelled (BUGS.md).
+            // 486 put there is not modelled.
             if (_level >= CpuLevel.Intel80486DX)
             {
                 _regs.State.EDX = Instructions.Instructions.CpuidVersion486DX;
@@ -971,31 +962,31 @@ namespace RetroCore.CPU.Intelx86
             _regs.State.DR6 = 0xFFFF0FF0u;
             _regs.State.DR7 = 0x00000400u;
 
-            // Phase 0 (mode-handling fix, Finding 7) — descriptor-table reset
+            // Descriptor-table reset
             // limits. Reset leaves IDTR at base 0 / limit 0x3FF (the 256-vector
             // real-mode IVT image): 80286 PRM section 10.4, 80386 PRM section 10.1,
             // i486 PRM Table 10-1. For GDTR the 80386 and i486 manuals say undefined
             // after reset; base 0 / limit 0xFFFF is used, the values of the later
             // processors (Intel SDM Vol 3A Table 9-1).
-            // ResetRegs zeroed both; without the 0x3FF IDT limit
-            // the first protected-mode exception falls into the degraded
-            // "no IDT wired" fallback instead of the real IDT path.
+            // ResetRegs zeroed both; with an IDT limit of 0 an interrupt
+            // on the 80286+ finds its entry beyond the limit and raises #GP
+            // (RaiseInterruptInternal, real mode and protected mode).
             _regs.State.IdtrBase = 0u;
             _regs.State.IdtrLimit = 0x3FF;
             _regs.State.GdtrBase = 0u;
             _regs.State.GdtrLimit = 0xFFFF;
 
-            // Phase C-4 (2026-05-18) — populate the segment-descriptor
-            // shadow cache for the reset segment values. ResetRegs above
+            // Populate the segment-descriptor shadow cache for the reset
+            // segment values. ResetRegs above
             // wrote CS=0xFFFF and SS/DS/ES/FS/GS=0 directly into the
             // selector fields, which left the shadow Base/Limit/Access
-            // at default-zero. SegmentLoader.Load with CR0.PE=0 (we just
-            // set CR0=0xFFF0 — PE bit clear) installs the real-mode
-            // synthetic descriptors (base = selector<<4, limit = 0xFFFF,
-            // access = 0x93). Required by the Phase C-5 segmenter so the
+            // at default-zero. SegmentLoader.Load with CR0.PE=0 (both
+            // reset values of CR0 set above have the PE bit clear) installs
+            // the real-mode synthetic descriptors (base = selector<<4, limit
+            // = 0xFFFF, access = 0x93). The segmenters need them so the
             // first instruction fetch at FFFF:0000 finds CsBase = 0xFFFF0.
             //
-            // Phase 1b (2026-09-06): the reset limits are set here EXPLICITLY
+            // The reset limits are set here EXPLICITLY
             // because on the 80386+ a real-mode load keeps the cached limit
             // (unreal mode), and ResetRegs() zeroed the whole struct. Reset
             // sets every hidden limit to 0xFFFF: 80286 PRM section 10.4, Intel
@@ -1021,7 +1012,7 @@ namespace RetroCore.CPU.Intelx86
             _regs.State.RepContinuing = false;
             _regs.State.RepPaused = false;
 
-            // Phase C-5: reset CR0 has PE=0, so install the real-mode
+            // Reset CR0 has PE=0, so install the real-mode
             // segmenter. This is a no-op when ResetRegs() already nulled
             // Translator (the ??= path above set _segmenter), but matters
             // if a custom translator was installed via AttachTranslator —
@@ -1063,12 +1054,12 @@ namespace RetroCore.CPU.Intelx86
         }
 
         /// <summary>
-        /// Retire exactly one 8086 instruction. <b>Scaffold implementation —
-        /// minimal prefix loop + primary-table dispatch only.</b> The full
-        /// fetch-decode-execute pipeline (ModR/M decode, EA computation,
-        /// per-instruction handlers) lands in subsequent commits.
+        /// Retire exactly one instruction: fetch the prefixes and the opcode, call the handler the
+        /// dispatch table holds for it, and add up its clock cycles.
         /// </summary>
-        /// <returns>Cycles consumed by this instruction — v1 always 1.</returns>
+        /// <returns>
+        /// The clock cycles the instruction took.
+        /// </returns>
         /// <remarks>
         /// Almost every instruction follows the one before it with nothing in between: no interrupt, no
         /// debugger, no trap. Those run here, in one straight piece, after three tests that say so; the
@@ -1161,7 +1152,7 @@ namespace RetroCore.CPU.Intelx86
             // 2026-11-09 it was set on every SS load and never read (tests
             // InterruptShadowTests). NMI is held off too: section 9.3 says
             // "interrupts" without excepting NMI.
-            // Phase 2 (2026-09-06): both go through RaiseExternalInterrupt so a
+            // Both go through RaiseExternalInterrupt so a
             // bad IDT gate reports the EXT bit in its #GP/#NP error code
             // (Intel SDM Vol 3A §6.13, bit 0 = external event). The fault latch
             // is cleared first — this is a new "instruction" boundary.
@@ -1179,8 +1170,8 @@ namespace RetroCore.CPU.Intelx86
             s.RepContinuing = false;
             byte defaultSize = BeginInstruction(ref s, continuing);
 
-            // 32-bit-EIP Phase 1 (2026-09-06): a code-fetch fault (#GP past the
-            // CS limit, #PF on a not-present code page) now unwinds via
+            // A code-fetch fault (#GP past the
+            // CS limit, #PF on a not-present code page) unwinds via
             // Cpu8086FaultException from INSIDE MemoryAccess.FetchInstruction, so
             // the prefix / opcode fetch below sits in the same try region as the
             // handler dispatch. Before, the fault was delivered inline and the
@@ -1272,7 +1263,7 @@ namespace RetroCore.CPU.Intelx86
             // faults (CpuState8086.RestartEax: i486 PRM 1992, section 9.2). ESP is copied with them.
             CpuState8086.SaveRestartState(ref s);
 
-            // Phase 4 (mode-handling fix): the default operand / address size is
+            // The default operand / address size is
             // driven by the current code segment's D/B bit (CsAccess high-byte
             // bit 2 — set by the descriptor's flags G/D nibble). A 32-bit code
             // segment in protected mode defaults to 32-bit operands + addresses;
@@ -1286,7 +1277,7 @@ namespace RetroCore.CPU.Intelx86
                 defaultSize = 4;
                 eipMaskHigh = CpuState8086.EipMaskHigh32;
             }
-            // 32-bit-EIP Phase 1: the EIP wrap mask is the same D-bit decision,
+            // The EIP wrap mask is the same D-bit decision,
             // so refresh it here for free (one store). SegmentLoader and
             // OnCr0Changed also refresh it, but a test that pokes CsAccess
             // straight into the shadow would otherwise run with a stale mask.
@@ -1387,8 +1378,7 @@ namespace RetroCore.CPU.Intelx86
             // no per-byte hot-path work. A control-transfer instruction
             // redirects IP, so (IP - start) is NOT its length; clamp out-of-
             // range deltas to a representative length so a taken branch doesn't
-            // get a nonsense fetch cost. Approximation only (no BIU) — see
-            // docs/cycle-timing-good-enough.md.
+            // get a nonsense fetch cost. Approximation only (no BIU).
             // None from the 80286 on (CycleTables.PrefetchBaseFor).
             if (table.HasFetchCost)
             {
@@ -1499,8 +1489,8 @@ namespace RetroCore.CPU.Intelx86
                         // FS: override — 80386+ only. On 8086/8088/80186/80286,
                         // 0x64 is an UNDEFINED opcode (no prefix meaning). Fall
                         // through to dispatch where Primary[0x64] is OpInvalid.
-                        // RCA 2026-05-18: Wave 4.5a accepted these prefixes
-                        // unconditionally; SST/8088 caught the regression on
+                        // RCA 2026-05-18: when these prefixes were accepted
+                        // unconditionally, SST/8088 failed on
                         // opcode group "64" (1/200 pass) because the byte was
                         // swallowed as a prefix instead of raising as invalid.
                         if (_level >= CpuLevel.Intel80386) { s.SegmentOverride = 4; continue; }
@@ -1559,7 +1549,7 @@ namespace RetroCore.CPU.Intelx86
             // the fault reached here (Translation.SegmentLoader.RestoreStack, called from
             // the interrupt and call-gate paths; 80386 Programmer's Reference Manual
             // §9.1), so the old ESP pairs with the old SS. Until 2026-11-08 the new SS was
-            // kept here - BUGS.md "Intel x86, a fault after a stack switch keeps the new SS".
+            // kept here.
             s.ESP = s.InstructionStartEsp;
             // The other general registers and the flags go back too, to where the
             // instruction (or the current REP repetition) began, before the fault pushes

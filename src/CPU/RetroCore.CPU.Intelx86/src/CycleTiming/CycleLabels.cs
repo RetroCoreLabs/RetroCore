@@ -182,8 +182,7 @@ namespace RetroCore.CPU.Intelx86.CycleTiming
             reg[op] = RegOf(label, method, -1, missing);
             mem[op] = MemOf(label);
             // A label without a Taken count (an instruction that never branches, or a branch
-            // whose taken count is not written yet: BUGS.md "Intel x86, the run-time parts of a
-            // cycle count are not charged") costs its register count when taken.
+            // whose taken count is not written yet) costs its register count when taken.
             taken[op] = label != null && label.Taken >= 0 ? label.Taken : reg[op];
         }
 

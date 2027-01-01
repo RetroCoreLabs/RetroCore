@@ -77,8 +77,7 @@ namespace RetroCore.CPU.Intelx86.CycleTiming
         /// Programmer's Reference Manual (1992) 26.2.2.3, p. 26-11, the same; its Appendix E (data
         /// sheet excerpt, assumptions 4, 5 and 8) adds one clock for an index register, for a
         /// displacement used with an immediate, and for a base register written by the previous
-        /// instruction. Those three 486 clocks are not charged yet (BUGS.md "Intel x86, the run-time
-        /// parts of a cycle count are not charged").
+        /// instruction. Those three 486 clocks are not charged yet.
         /// </remarks>
         public static readonly byte[] EaNone = new byte[32];
 

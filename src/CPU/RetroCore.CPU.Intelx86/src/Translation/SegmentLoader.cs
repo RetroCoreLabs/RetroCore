@@ -11,7 +11,7 @@ using RetroCore.Common;
 namespace RetroCore.CPU.Intelx86.Translation
 {
     /// <summary>
-    /// Phase C-4 (2026-05-18) — central segment-register load path. Every
+    /// Central segment-register load path. Every
     /// segment-register write (MOV seg,r/m; POP seg; far CALL/JMP/RET;
     /// LDS/LES/LFS/LGS/LSS; INT/IRET; task switch) routes through
     /// <see cref="Load"/> so that the hidden shadow descriptor cached on
@@ -24,12 +24,10 @@ namespace RetroCore.CPU.Intelx86.Translation
     /// 64 KB read/write/execute data segment whose base is
     /// the selector shifted left 4. The shadow is populated with that base
     /// and a 0xFFFF byte limit (on the 80386+ the limit is KEPT — see
-    /// <see cref="LoadRealMode"/>, Phase 1b), and a synthetic access byte
+    /// <see cref="LoadRealMode"/>), and a synthetic access byte
     /// of 0x93 (Present, DPL=0, S=1, Data/RW/Accessed). The
     /// <c>ProtectedModeSegmenter</c> can then use the same hot-path code
-    /// it uses for protected mode. Before Phase 1b the real-mode segmenter
-    /// did not need the shadow because it derived the base itself from the
-    /// selector; since Phase 1b (2026-09-06) the 80386+ real-mode address
+    /// it uses for protected mode. The 80386+ real-mode address
     /// path reads the cached base too (<see cref="CpuState8086.RealModeBase"/>),
     /// which is what lets the base survive a CR0.PE clear as on silicon.
     /// </para>
@@ -40,20 +38,19 @@ namespace RetroCore.CPU.Intelx86.Translation
     /// current LDT at <see cref="CpuState8086.LdtrBase"/>. The 8-byte
     /// descriptor at the selected slot is parsed via
     /// <see cref="SegmentDescriptor.Parse(System.ReadOnlySpan{byte})"/>
-    /// and the Base / Limit / Access fields populate the shadow. Phase
-    /// C-4 does NOT yet enforce DPL / null-segment / present checks or
-    /// raise #GP — that work lands in Phase C-5 alongside the
-    /// <c>ProtectedModeSegmenter</c> consuming the shadow. For now invalid
-    /// loads log + leave the shadow unchanged.
+    /// and the Base / Limit / Access fields populate the shadow.
+    /// <see cref="Load"/> itself checks only that the selector lies inside its table
+    /// (#GP with the selector as error code, otherwise). The privilege, type and present
+    /// checks of an explicit data or stack segment load are in
+    /// <see cref="LoadDataChecked"/>.
     /// </para>
     /// <para>
     /// <b>Null-selector handling.</b> Real silicon allows loading a null
     /// selector (index 0, TI=0) into DS / ES / FS / GS without faulting;
-    /// the segment becomes unusable (any access raises #GP). Phase C-4
-    /// stores the null selector and zeroes the shadow Access byte so a
-    /// future segmenter can detect unusable-segment via the not-present
-    /// bit. Loading null into CS or SS in protected mode is a fault per
-    /// the SDM; we log for now.
+    /// the segment becomes unusable (any access raises #GP). The loader
+    /// stores the null selector and zeroes the shadow, so the
+    /// segmenter finds the present bit clear. Loading null into CS or SS
+    /// in protected mode raises #GP(0).
     /// </para>
     /// </remarks>
     internal static class SegmentLoader
@@ -82,7 +79,7 @@ namespace RetroCore.CPU.Intelx86.Translation
             // never cleared, or never set at all on DOS-style code).
             bool protectedMode = (cpu.CR0 & 0x1u) != 0;
 
-            // Phase 6 (mode-handling fix): in virtual-8086 mode the segment
+            // In virtual-8086 mode the segment
             // bases are real-mode-style (base = selector << 4, limit 0xFFFF, no
             // descriptor lookup) even though PE = 1; the linear address is still
             // paged (80386 PRM section 15.1.2).
@@ -96,7 +93,7 @@ namespace RetroCore.CPU.Intelx86.Translation
         }
 
         /// <summary>
-        /// Phase 3 (mode-handling fix, docs/protected-mode.md) — validating
+        /// Validating
         /// entry point for an EXPLICIT data / stack segment-register load
         /// (MOV Sreg, POP Sreg, LDS / LES / LFS / LGS / LSS). Enforces the
         /// protected-mode descriptor rules and raises #GP / #NP / #SS on a
@@ -265,7 +262,7 @@ namespace RetroCore.CPU.Intelx86.Translation
         /// </summary>
         /// <remarks>
         /// <para>
-        /// Phase 1b (2026-09-06) — what the load does to the LIMIT depends
+        /// What the load does to the LIMIT depends
         /// on the part. On the 80386 and later a real-mode load rewrites
         /// only the base (and the access byte); the cached limit is left
         /// alone. That is how "unreal mode" works on silicon: a data
@@ -280,8 +277,8 @@ namespace RetroCore.CPU.Intelx86.Translation
         /// demands for a virtual-8086 guest (Vol 3C §26.3.1.2).
         /// </para>
         /// <para>
-        /// The 8086 / 80186 / 80286 keep the pre-1b behaviour (limit reset to
-        /// 0xFFFF on every load): the 286 cannot leave protected mode
+        /// The 8086 / 80186 / 80286 reset the limit to
+        /// 0xFFFF on every load: the 286 cannot leave protected mode
         /// without a reset, so a real-mode load there can never see a
         /// non-64 KB limit, and the corpus numbers for those parts must
         /// stay byte-identical. The access byte is the real-mode synthetic
@@ -315,7 +312,7 @@ namespace RetroCore.CPU.Intelx86.Translation
                     cpu.CS = selector;
                     cpu.CsBase = baseAddr; cpu.CsAccess = RealModeAccessByte; cpu.CsShadowSelector = selector;
                     if (!keepLimit) cpu.CsLimit = 0xFFFFu;
-                    // 32-bit-EIP Phase 1: every CS shadow store refreshes the
+                    // Every CS shadow store refreshes the
                     // EIP wrap mask.
                     CpuState8086.RefreshEipMask(ref cpu);
                     break;
@@ -357,17 +354,12 @@ namespace RetroCore.CPU.Intelx86.Translation
         {
             // Null selector handling per Intel SDM Vol 3A §3.4.2 / §3.5.
             // For DS/ES/FS/GS a null selector is legal; segment becomes
-            // not-present. For CS/SS it is #GP(0). Phase C-8 raises a
-            // real fault on CS/SS null when the IDT is wired; falls
-            // back to log + continue otherwise so test fixtures without
-            // IDT setup still operate.
+            // not-present. For CS/SS it is #GP(0), raised below.
             if ((selector & 0xFFFCu) == 0)
             {
                 if (segIndex == 1 || segIndex == 2)
                 {
-                    // CS/SS null in PE mode is #GP(0). Phase C-8
-                    // delivers; legacy log path retained inside the
-                    // RaiseFault → IdtrLimit==0 fallback.
+                    // CS/SS null in PE mode is #GP(0).
                     Instructions.Instructions.RaiseFault(ref cpu,
                         Instructions.Instructions.VectorGeneralProtection,
                         errorCode: 0, hasErrorCode: true);
@@ -386,9 +378,8 @@ namespace RetroCore.CPU.Intelx86.Translation
 
             // Selector index must fit within the table. SDM says slotOffset
             // + 7 must be <= tableLimit (the limit is "size minus one"
-            // expressed as a byte count). Phase C-8: out-of-range selector
-            // raises #GP(selector); legacy log + leave shadow unchanged
-            // path retained inside the IdtrLimit==0 fallback.
+            // expressed as a byte count). An out-of-range selector
+            // raises #GP(selector).
             if (slotOffset + 7u > tableLimit)
             {
                 // #GP with the selector as the error code, for SS as for every other segment
@@ -434,8 +425,7 @@ namespace RetroCore.CPU.Intelx86.Translation
             // restoration of it with the A-bit set is an indivisible operation"), so the 80286
             // is treated like the 80386. With paging on, the write sets the dirty bit of the
             // page that holds the table, which is how the difference shows.
-            // The selector test instructions (LAR, LSL, VERR, VERW) are not covered here; see
-            // Nuget/BUGS.md "x86 CPU: the accessed bit of a descriptor is never written back".
+            // The selector test instructions (LAR, LSL, VERR, VERW) are not covered here.
             // The hidden part of the segment register keeps the access byte as it was read; no
             // instruction reads the hidden part back, so the bit there cannot be seen.
             if ((d.AccessByte & 0x10) != 0
@@ -444,7 +434,7 @@ namespace RetroCore.CPU.Intelx86.Translation
                 SystemMemory.WriteByte(ref cpu, addr + 5u, (byte)(d.AccessByte | 0x01));
             }
 
-            // Phase 3 (mode-handling fix, Finding 9): on an 80286 the descriptor
+            // On an 80286 the descriptor
             // base is 24-bit (byte 7 — base bits 24..31 — is reserved) and the
             // granularity (G) bit does not exist (a real 286 descriptor leaves
             // the flags nibble zero, so Parse performs no G expansion). Mask the
@@ -485,7 +475,7 @@ namespace RetroCore.CPU.Intelx86.Translation
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         private static void StoreShadow(ref CpuState8086 cpu, int segIndex, uint baseAddr, uint limit, ushort access)
         {
-            // Phase 1b: tag the shadow with the selector it was loaded from
+            // Tag the shadow with the selector it was loaded from
             // (the visible selector was stored by StoreSelector just before)
             // so a later real-mode access on an 80386+ can trust the cached
             // base after CR0.PE is cleared. See CpuState8086.CsShadowSelector.
@@ -494,7 +484,7 @@ namespace RetroCore.CPU.Intelx86.Translation
                 case 0: cpu.EsBase = baseAddr; cpu.EsLimit = limit; cpu.EsAccess = access; cpu.EsShadowSelector = cpu.ES; break;
                 case 1:
                     cpu.CsBase = baseAddr; cpu.CsLimit = limit; cpu.CsAccess = access; cpu.CsShadowSelector = cpu.CS;
-                    // 32-bit-EIP Phase 1: refresh the EIP wrap mask from the new
+                    // Refresh the EIP wrap mask from the new
                     // CS descriptor's D bit.
                     CpuState8086.RefreshEipMask(ref cpu);
                     break;

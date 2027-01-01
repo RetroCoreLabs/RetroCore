@@ -9,13 +9,14 @@ using System;
 using System.Runtime.CompilerServices;
 using RetroCore.Abstractions;
 using RetroCore.Abstractions.Memory;
+using RetroCore.Abstractions.Scheduling;
 using RetroCore.CPU.Base;
 
 namespace RetroCore.CPU.MOS6502
 {
     /// <summary>
-    /// The bus-clocked way of running the NMOS 6502: every clock is one bus access, and the rest of
-    /// the machine is advanced one clock before each of them.
+    /// The bus-clocked way of running the NMOS 6502: every clock is one bus access, and the CPU reports
+    /// each of them before it is made, so the rest of the machine is one clock further by then.
     /// </summary>
     /// <remarks>
     /// The normal <see cref="ExecuteOne"/> does all bus accesses of an instruction at once and
@@ -30,6 +31,11 @@ namespace RetroCore.CPU.MOS6502
     ///
     /// The instruction handlers are shared with the normal path. Only the order of the bus accesses,
     /// the RDY pin and the moment the interrupt lines are looked at live here.
+    ///
+    /// The CPU knows nothing of the machine or its chips. It reports its clocks to an
+    /// <see cref="ICpuAccessClock"/>, and it has a RDY pin (<see cref="SetReady"/>) that the board wires to
+    /// whatever holds the CPU, as it wires the interrupt lines. A wait that comes as a level on a pin can be
+    /// followed clock by clock, which the interrupt lines need: they are looked at in every clock of a wait.
     /// </remarks>
     public partial class CpuMOS6502
     {
@@ -38,7 +44,10 @@ namespace RetroCore.CPU.MOS6502
         private ISystemBus _dataBus;
 
         // Null while the machine uses the normal, instruction-stepped path.
-        private BusClock? _busClock;
+        private ICpuAccessClock? _busClock;
+
+        // The RDY pin: low holds the CPU in a read clock.
+        private bool _ready = true;
 
         // Clocks spent since the current ExecuteOne call began, with the ones lost to RDY.
         private int _clocksThisStep;
@@ -65,15 +74,6 @@ namespace RetroCore.CPU.MOS6502
         private bool _nmiEdge;
 
         /// <summary>
-        /// Advances everything outside the CPU by one clock.
-        /// </summary>
-        /// <returns>
-        /// The level of the RDY pin in that clock: <see langword="false"/> stops the CPU if the
-        /// clock is a read.
-        /// </returns>
-        public delegate bool BusClock();
-
-        /// <summary>
         /// The bits the undocumented opcode ANE ($8B) mixes into the accumulator: A = (A | this) AND
         /// X AND operand. They differ from chip to chip, so the machine says which it wants.
         /// </summary>
@@ -82,7 +82,11 @@ namespace RetroCore.CPU.MOS6502
         /// <summary>
         /// Switches the CPU to bus-clocked execution.
         /// </summary>
-        /// <param name="clock">Called once per clock, before the bus access of that clock.</param>
+        /// <param name="clock">
+        /// Gets <see cref="ICpuAccessClock.BeforeAccess"/> with one clock before the bus access of each clock,
+        /// and <see cref="ICpuAccessClock.AfterInstruction"/> with 0 when an instruction is finished. Clocks
+        /// it answers with are added as clocks in which the CPU was held.
+        /// </param>
         /// <remarks>
         /// The machine must not advance its devices by the value <see cref="ExecuteOne"/> returns
         /// any more: they have already been advanced. The IRQ flag of the CPU is then the level of
@@ -95,7 +99,7 @@ namespace RetroCore.CPU.MOS6502
         /// <exception cref="InvalidOperationException">
         /// Thrown when <see cref="AttachAccessClock"/> is in use.
         /// </exception>
-        public void AttachBusClock(BusClock clock)
+        public void AttachBusClock(ICpuAccessClock clock)
         {
             if (_cpuLevel != CpuLevel6502.NMOS)
             {
@@ -107,6 +111,14 @@ namespace RetroCore.CPU.MOS6502
             }
             _busClock = clock ?? throw new ArgumentNullException(nameof(clock));
         }
+
+        /// <summary>
+        /// Sets the level of the RDY pin. Low stops the CPU in its next read clock, and it repeats that
+        /// clock until the pin is high; a write clock is not stopped (MCS6500 Hardware Manual, 1.4.1.2.6
+        /// "Ready"). Used in bus-clocked execution only.
+        /// </summary>
+        /// <param name="high">True for high: the CPU runs.</param>
+        public void SetReady(bool high) => _ready = high;
 
         /// <inheritdoc/>
         public override void RaiseInterrupt(IrqType type)
@@ -195,13 +207,16 @@ namespace RetroCore.CPU.MOS6502
             _clockAddress = address;
             _clockWrites = false;
             LastReadWasHeld = false;
-            while (!_busClock!())
+            ICpuAccessClock clock = _busClock!;
+            int waited = clock.BeforeAccess(1, address, false);
+            while (!_ready)
             {
                 LastReadWasHeld = true;
                 _clocksThisStep++;
                 SampleInterrupts();
+                waited += clock.BeforeAccess(1, address, false);
             }
-            _clocksThisStep++;
+            _clocksThisStep += 1 + waited;
             SampleInterrupts();
         }
 
@@ -223,8 +238,7 @@ namespace RetroCore.CPU.MOS6502
             _clockAddress = address;
             _clockWrites = true;
             _clockWriteValue = value;
-            _busClock!();
-            _clocksThisStep++;
+            _clocksThisStep += 1 + _busClock!.BeforeAccess(1, address, true);
             SampleInterrupts();
             _lastBusByte = value;
         }
@@ -232,8 +246,7 @@ namespace RetroCore.CPU.MOS6502
         // A clock with nothing on the bus that the machine could notice (halted CPU, host trap).
         private void IdleClock()
         {
-            _busClock!();
-            _clocksThisStep++;
+            _clocksThisStep += 1 + _busClock!.BeforeAccess(1, _clockAddress, _clockWrites);
             SampleInterrupts();
         }
 
@@ -250,8 +263,8 @@ namespace RetroCore.CPU.MOS6502
         }
 
         /// <summary>
-        /// The byte the access of the current clock has on the data bus. Meant for the machine's
-        /// <see cref="BusClock"/> callback, which runs before the access itself; it reads without
+        /// The byte the access of the current clock has on the data bus: the data pins, for a chip that
+        /// looks at them in its own clock, which runs before the access itself. It reads without
         /// side effects.
         /// </summary>
         /// <returns>The byte written, or the byte at the address being read.</returns>
@@ -261,14 +274,12 @@ namespace RetroCore.CPU.MOS6502
         }
 
         /// <summary>
-        /// The address of the access of the current clock. Meant for the machine's <see cref="BusClock"/>
-        /// callback, for a machine that gives some addresses more time than others.
+        /// The address of the access of the current clock: the address pins, while that clock is reported.
         /// </summary>
         public uint BusAddress => _clockAddress;
 
         /// <summary>
-        /// Whether the access of the current clock is a write: the R/W pin, for a machine's
-        /// <see cref="BusClock"/> callback.
+        /// Whether the access of the current clock is a write: the R/W pin, while that clock is reported.
         /// </summary>
         public bool IsBusWrite => _clockWrites;
 
@@ -302,6 +313,14 @@ namespace RetroCore.CPU.MOS6502
 
         // One instruction or one interrupt entry, with every bus access in its own clock.
         private int ExecuteOneClocked()
+        {
+            int clocks = RunOneClocked();
+            // Every clock was reported before its access, so none is left.
+            _busClock!.AfterInstruction(0);
+            return clocks;
+        }
+
+        private int RunOneClocked()
         {
             _clocksThisStep = 0;
 

@@ -18,7 +18,7 @@
 | `RetroCore.Chips.Sun` | Chips | Sun Microsystems custom chips and Sun-specific glue around third-party silicon. Currently ships Sun-4c Counter/Timer. | 0.1.0 | In Development | monorepo |
 | `RetroCore.Chips.Amd` | Chips | AMD silicon (planned: Am7990 LANCE Ethernet, Am9513 System Timing Controller) — empty skeleton | 0.1.0 | In Development | monorepo |
 | `RetroCore.Chips.Ncr` | Chips | NCR silicon (planned: NCR5380 SCSI, NCR53C9x ESP SCSI) — empty skeleton | 0.1.0 | In Development | monorepo |
-| `RetroCore.Chips.ThreeCom` | Chips | 3Com silicon (planned: 3C400 Ethernet) — empty skeleton | 0.1.0 | In Development | monorepo |
+| `RetroCore.Chips.ThreeCom` | Chips | 3Com 3C400 Multibus Ethernet controller (1982), the Ethernet board of the Multibus Sun-2: control and status register, address ROM and RAM, one transmit and two receive buffers in 8 KB of memory, and `E3C400EthernetController`, which joins it to a machine's network. Collisions and packets with errors are not modelled. | 0.1.0 | In Development | monorepo |
 | `RetroCore.Chips.NationalSemi` | Chips | National Semiconductor silicon (planned: MM58167B RTC) — empty skeleton | 0.1.0 | In Development | monorepo |
 | `RetroCore.Chips.Intel` | Chips | Intel silicon (planned: i82586 Ethernet) — empty skeleton | 0.1.0 | In Development | monorepo |
 
