@@ -569,6 +569,24 @@ namespace RetroCore.Debugger.Dap.Server
         /// <inheritdoc/>
         public DapResponse SendRequest(DapRequest request)
         {
+            return Answer(request, noted: true);
+        }
+
+        /// <summary>
+        /// Answers a request as <see cref="SendRequest"/> does, without a note of it in the history and the activity
+        /// log: for a window in the same program that looks several times a second and would fill both with its own
+        /// questions.
+        /// </summary>
+        /// <param name="command">The request, one of <see cref="DapCommands"/>.</param>
+        /// <param name="arguments">Its arguments, or null.</param>
+        /// <returns>The answer.</returns>
+        public DapResponse Look(string command, object? arguments = null)
+        {
+            return Answer(new DapRequest { Command = command, Arguments = arguments }, noted: false);
+        }
+
+        private DapResponse Answer(DapRequest request, bool noted)
+        {
             if (_disposed) throw new ObjectDisposedException(nameof(DapDebugSession));
             if (request == null) throw new ArgumentNullException(nameof(request));
 
@@ -584,7 +602,7 @@ namespace RetroCore.Debugger.Dap.Server
             // time the request took (the host's clock - it is the person at the debugger who waits).
             // The two requests that read those lists are not noted in them: a window that asks
             // once a second would fill the lists with its own questions.
-            bool noted = request.Command != DapCommands.GetServerHistory && request.Command != DapCommands.GetServerStatistics;
+            noted &= request.Command != DapCommands.GetServerHistory && request.Command != DapCommands.GetServerStatistics;
             if (noted) NoteRequestIn(request);
             long started = System.Diagnostics.Stopwatch.GetTimestamp();
             try
@@ -2843,6 +2861,7 @@ namespace RetroCore.Debugger.Dap.Server
                 DescribePlace(line, entry.Place);
                 // Set on a line of this file by an editor.
                 line.Source = SourceOfBreakpoint(entry.Place);
+                if (line.Source != null && TryGetSourceLine(entry.Place.Address, out SourceLocation at)) line.Line = at.Line;
                 // On or off, count and last time - for a client's break point, not for the
                 // one-time stop of a step.
                 if (!entry.IsOneShot)
