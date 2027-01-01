@@ -14,11 +14,11 @@ using RetroCore.Chips.Base;
 namespace RetroCore.Chips.ThreeCom
 {
     /// <summary>
-    /// 3C400 control-register window (the first 4 bytes of the 8 KB card). The
-    /// rest of the address space is the factory MAC ROM (0x400), the soft MAC
-    /// RAM (0x600) and the transmit/receive buffers (0x800+) — bulk memory, not
-    /// register-mapped. The CSR and BACKOFF are 16-bit registers accessed as a
-    /// high/low byte pair.
+    /// 3C400 control-register window (the first 4 bytes of the 8 KB card) and the
+    /// header word of each receive buffer. The rest of the address space is the
+    /// factory MAC ROM (0x400), the soft MAC RAM (0x600) and the transmit/receive
+    /// buffers (0x800+) — bulk memory, not register-mapped. The CSR and BACKOFF are
+    /// 16-bit registers accessed as a high/low byte pair.
     /// </summary>
     public enum E3C400Register
     {
@@ -29,7 +29,7 @@ namespace RetroCore.Chips.ThreeCom
         CsrHigh = 0,
 
         /// <summary>CSR low byte (bits 0-7): interrupt enables and the classes of packets to accept.</summary>
-        [System.ComponentModel.Description("CSR low byte — BINT/AINT/TINT/JINT interrupt enables and PA[3:0], the packets to accept.")]
+        [System.ComponentModel.Description("CSR low byte — BINTEN/AINTEN/TINTEN/JINTEN interrupt enables and PA[3:0], the packets to accept.")]
         [ChipRegisterBits(Access = RegisterAccess.ReadWrite)]
         [System.ComponentModel.Browsable(false)] // half of Csr
         CsrLow = 1,
@@ -59,6 +59,20 @@ namespace RetroCore.Chips.ThreeCom
         [System.ComponentModel.Description("MEBACK: slot times to wait after a collision, two's complement; a read gives MECSR")]
         [ChipRegisterBits(Access = RegisterAccess.WriteOnly)]
         Backoff = 0x002,
+
+        /// <summary>
+        /// MEAHDR.
+        /// </summary>
+        [System.ComponentModel.Description("MEAHDR: status of the packet in receive buffer A")]
+        [ChipRegisterBits(typeof(E3C400ReceiveStatusBits), Access = RegisterAccess.ReadWrite)]
+        ReceiveHeaderA = 0x1000,
+
+        /// <summary>
+        /// MEBHDR.
+        /// </summary>
+        [System.ComponentModel.Description("MEBHDR: status of the packet in receive buffer B")]
+        [ChipRegisterBits(typeof(E3C400ReceiveStatusBits), Access = RegisterAccess.ReadWrite)]
+        ReceiveHeaderB = 0x1800,
     }
 
     /// <summary>
@@ -75,28 +89,29 @@ namespace RetroCore.Chips.ThreeCom
     ///   0x1000-0x17FF ABUF (2048 bytes, receive buffer A)
     ///   0x1800-0x1FFF BBUF (2048 bytes, receive buffer B)
     ///
-    /// CSR bits (16-bit big-endian):
-    ///   15: BBSW — B buffer belongs to card (ready to receive)
-    ///   14: ABSW — A buffer belongs to card (ready to receive)
-    ///   13: TBSW — T buffer belongs to card (ready to transmit)
-    ///   12: JAM  — collision detected
-    ///   11: AMSW — address RAM belongs to card
-    ///   10: RBBA — B received before A
-    ///    8: RESET — reset card (write-only, reads as 0)
-    ///   7-4: BINT/AINT/TINT/JINT — interrupt enables
-    ///   3:0: PA — packets to accept: 0-2 all, 3-5 mine and multicast, 6-8 mine and broadcast
+    /// The control and status register, MECSR (figure 4-2, p. 4-3; the bits are <see cref="E3C400CsrBits"/>):
+    ///   BBSW, ABSW, TBSW  The software writes 1 to give a buffer to the board. The bit stays 1 as long as the
+    ///                     board has the buffer, and the board makes it 0 when the packet is in or sent
+    ///                     (p. 4-4 and 4-5). So a 0 written by the software takes nothing back.
+    ///   AMSW              Writing 1 gives the address RAM to the board, until a reset (p. 4-3).
+    ///   JAM               The board sets it at a collision, and writing 1 clears it (p. 4-5).
+    ///   RBBA              Which of two full receive buffers is the older one: 0 is A, 1 is B (p. 4-5). The
+    ///                     board sets it. What a write does to it is not in the manual; here it does nothing.
+    ///   bit 9             Not used; here it reads 0 and a write does nothing.
+    ///   reset             Writing 1 resets, and it reads 0 (p. 4-3). It takes the three buffers from the
+    ///                     board and leaves the memories as they are (p. 4-12). That the low byte becomes 0
+    ///                     as well is not in the manual.
+    ///   low byte          The interrupt enables and PA hold what the software last wrote (p. 4-7 to 4-9).
+    ///                     An interrupt lasts as long as its condition does, it is no edge (p. 4-8).
     ///
-    /// Bits 15:8 are SET-only by software (cannot be cleared by writing 0).
-    /// Only RESET and the card's own logic can clear them.
+    /// The header word of a receive buffer (figure 4-4, p. 4-6) is <see cref="E3C400ReceiveStatusBits"/>.
     ///
-    /// Reference: 3Com, Model 3C400 Multibus Ethernet (ME) Controller Reference Manual, May 1982 with
-    /// the addendum of October 1982, chapter 4. The page numbers below are its pages.
+    /// Reference: 3Com, Model 3C400 Multibus Ethernet (ME) Controller Reference Manual, 800-0393, May 1982
+    /// with the addendum of July 1982, chapter 4 as revised on 27 October 1982. The page numbers are its pages.
     ///
     /// Not modelled: collisions (JAM never comes, so the backoff counter has no use) and packets with
     /// errors (wrong check bytes, too short, too long), because the host never delivers them. A
     /// transmission takes no time.
-    ///
-    /// Reference: TME tme-0.8/bus/multibus/3c400.c, emulator-sun-2/sim/3c400.c
     /// </remarks>
     [Chip(0,
         Name = "3C400",
@@ -107,48 +122,9 @@ namespace RetroCore.Chips.ThreeCom
     [ChipRegisterMap(typeof(E3C400Register), RegisterWidthBytes = 2, ByteOrder = RegisterByteOrder.BigEndian)]
     public class E3C400 : ChipBase, IMemoryDevice
     {
-        // ── CSR bit masks ──
-        /// <summary>CSR bit 15 — B buffer belongs to card (ready to receive).</summary>
-        public const ushort CSR_BBSW = 0x8000;
-        /// <summary>CSR bit 14 — A buffer belongs to card (ready to receive).</summary>
-        public const ushort CSR_ABSW = 0x4000;
-        /// <summary>CSR bit 13 — T buffer belongs to card (ready to transmit).</summary>
-        public const ushort CSR_TBSW = 0x2000;
-        /// <summary>CSR bit 12 — collision detected.</summary>
-        public const ushort CSR_JAM = 0x1000;
-        /// <summary>CSR bit 11 — address RAM belongs to card.</summary>
-        public const ushort CSR_AMSW = 0x0800;
-        /// <summary>CSR bit 10 — B received before A.</summary>
-        public const ushort CSR_RBBA = 0x0400;
-        /// <summary>CSR bit 8 — reset card (write-only, reads as 0).</summary>
-        public const ushort CSR_RESET = 0x0100;
-        /// <summary>CSR bit 7 — B-buffer interrupt enable.</summary>
-        public const ushort CSR_BINT = 0x0080;
-        /// <summary>CSR bit 6 — A-buffer interrupt enable.</summary>
-        public const ushort CSR_AINT = 0x0040;
-        /// <summary>CSR bit 5 — transmit-buffer interrupt enable.</summary>
-        public const ushort CSR_TINT = 0x0020;
-        /// <summary>CSR bit 4 — jam (collision) interrupt enable.</summary>
-        public const ushort CSR_JINT = 0x0010;
-        /// <summary>CSR bits 3..0 — the packets to accept (p. 4-8).</summary>
-        public const ushort CSR_PA = 0x000F;
-
-        // Low byte (interrupt enables + PA) is freely writable; high byte is set-only
-        const ushort CSR_INTPA = 0x00FF;
-
-        // ── Receive status word bits ──
-        /// <summary>Receive status — frame check sequence error.</summary>
-        public const ushort RX_FCSERR = 0x8000;
-        /// <summary>Receive status — 0 for a broadcast packet, 1 for any other (p. 4-7).</summary>
-        public const ushort RX_BROADCAST = 0x4000;
-        /// <summary>Receive status — range error.</summary>
-        public const ushort RX_RGERR = 0x2000;
-        /// <summary>Receive status — 0 when the destination is the station address, 1 when not (p. 4-6).</summary>
-        public const ushort RX_ADDRMATCH = 0x1000;
-        /// <summary>Receive status — framing error.</summary>
-        public const ushort RX_FRERR = 0x0800;
-        /// <summary>Receive status — DOFF mask (offset of first free byte after payload).</summary>
-        public const ushort RX_DOFF = 0x07FF;
+        // What the software can give to the board by writing 1, and only the board or a reset gives back.
+        const E3C400CsrBits SwitchBits = E3C400CsrBits.BufferBInUse | E3C400CsrBits.BufferAInUse
+            | E3C400CsrBits.TransmitBufferInUse | E3C400CsrBits.AddressRamInUse;
 
         // ── Memory regions ──
         const int MEM_SIZE = 0x2000;
@@ -165,7 +141,7 @@ namespace RetroCore.Chips.ThreeCom
         readonly byte[] _arom = new byte[6];       // factory MAC (read-only)
         readonly uint _startAddress;
         readonly uint _length;
-        ushort _csr;
+        E3C400CsrBits _csr;
         ushort _memoryType;
         bool _irqState;
 
@@ -216,7 +192,7 @@ namespace RetroCore.Chips.ThreeCom
         }
 
         /// <summary>Current CSR value.</summary>
-        public ushort CSR => _csr;
+        public ushort CSR => (ushort)_csr;
 
         /// <summary>Factory MAC address (6 bytes).</summary>
         public ReadOnlySpan<byte> MacAddressROM => _arom;
@@ -252,8 +228,8 @@ namespace RetroCore.Chips.ThreeCom
             if (offset < AROM_OFF)
             {
                 // "If the software attempts to read MEBACK, it will read MECSR instead" (p. 4-9).
-                if ((offset & 1) == 0) return (byte)((_csr & ~CSR_RESET) >> 8); // RESET always reads 0
-                return (byte)(_csr & 0xFF);
+                if ((offset & 1) == 0) return (byte)((ushort)_csr >> 8);
+                return (byte)_csr;
             }
 
             // AROM region (0x400-0x5FF) — factory MAC, read-only, repeats
@@ -281,11 +257,8 @@ namespace RetroCore.Chips.ThreeCom
             if (offset < AROM_OFF)
             {
                 int regOff = offset & 0x03;
-                if (regOff == 0 || regOff == 1)
-                {
-                    WriteCSR(regOff, value);
-                    return;
-                }
+                if (regOff == 0) WriteSwitches((E3C400CsrBits)(value << 8));
+                else if (regOff == 1) WriteEnables(value);
                 // The backoff counter counts slot times after a collision, and there are none here.
                 return;
             }
@@ -304,40 +277,32 @@ namespace RetroCore.Chips.ThreeCom
             return offset < TBUF_OFF ? ARAM_OFF + (offset & (ADDRESS_BLOCK - 1)) : offset;
         }
 
-        void WriteCSR(int byteOffset, byte value)
+        // The high byte of MECSR: a 1 does something, a 0 does nothing (class remarks).
+        void WriteSwitches(E3C400CsrBits written)
         {
-            ushort oldCsr = _csr;
-            ushort newCsr;
-
-            if (byteOffset == 0)
-                newCsr = (ushort)((value << 8) | (_csr & 0xFF));
-            else
-                newCsr = (ushort)((_csr & 0xFF00) | value);
-
-            // Bits 15:8 are SET-only by software — can only set, never clear
-            // Bits 7:0 (INTPA) are freely writable
-            _csr = (ushort)((newCsr & CSR_INTPA) | (oldCsr & ~CSR_INTPA) | (newCsr & ~CSR_INTPA));
-
-            // RESET edge detection: if RESET was just set
-            if ((_csr & CSR_RESET) != 0 && (oldCsr & CSR_RESET) == 0)
+            if ((written & E3C400CsrBits.Reset) != 0)
             {
-                _csr = 0; // full reset clears everything
-                _irqState = false;
-                OnInterrupt?.Invoke(false);
+                // Not kept in the register, because it reads as 0.
+                _csr = 0;
+                EvaluateInterrupt();
                 return;
             }
 
-            // AMSW: if just set, latch ARAM as the active MAC
-            if ((_csr & CSR_AMSW) != 0 && (oldCsr & CSR_AMSW) == 0)
-            {
-                // ARAM is already in _mem at ARAM_OFF — nothing extra needed
-                // The card now uses ARAM for address matching
-            }
+            E3C400CsrBits given = written & SwitchBits & ~_csr;
+            _csr |= given;
+            _csr &= ~(written & E3C400CsrBits.Jam);
 
-            // TBSW: if just set, card owns transmit buffer — trigger transmit
-            if ((_csr & CSR_TBSW) != 0 && (oldCsr & CSR_TBSW) == 0)
+            // A buffer that is already being sent is not sent a second time.
+            if ((given & E3C400CsrBits.TransmitBufferInUse) != 0)
                 DoTransmit();
 
+            EvaluateInterrupt();
+        }
+
+        // The low byte of MECSR: interrupt enables and PA, as written.
+        void WriteEnables(byte value)
+        {
+            _csr = (E3C400CsrBits)(((ushort)_csr & 0xFF00) | value);
             EvaluateInterrupt();
         }
 
@@ -362,7 +327,7 @@ namespace RetroCore.Chips.ThreeCom
             }
 
             // Transmit complete — clear TBSW (buffer back to host)
-            _csr &= unchecked((ushort)~CSR_TBSW);
+            _csr &= ~E3C400CsrBits.TransmitBufferInUse;
             EvaluateInterrupt();
         }
 
@@ -388,29 +353,29 @@ namespace RetroCore.Chips.ThreeCom
 
             // Select receive buffer
             int bufOffset;
-            ushort clearBit;
+            E3C400CsrBits clearBit;
 
-            bool absw = (_csr & CSR_ABSW) != 0;
-            bool bbsw = (_csr & CSR_BBSW) != 0;
+            bool absw = (_csr & E3C400CsrBits.BufferAInUse) != 0;
+            bool bbsw = (_csr & E3C400CsrBits.BufferBInUse) != 0;
 
             if (absw && bbsw)
             {
                 // Both available: A first. The manual does not say which one the board takes.
                 bufOffset = ABUF_OFF;
-                clearBit = CSR_ABSW;
-                _csr |= CSR_RBBA; // next time use B
+                clearBit = E3C400CsrBits.BufferAInUse;
+                _csr |= E3C400CsrBits.BufferBBeforeA; // a packet in B came before this one
             }
             else if (absw)
             {
                 bufOffset = ABUF_OFF;
-                clearBit = CSR_ABSW;
-                _csr |= CSR_RBBA;
+                clearBit = E3C400CsrBits.BufferAInUse;
+                _csr |= E3C400CsrBits.BufferBBeforeA;
             }
             else if (bbsw)
             {
                 bufOffset = BBUF_OFF;
-                clearBit = CSR_BBSW;
-                _csr &= unchecked((ushort)~CSR_RBBA);
+                clearBit = E3C400CsrBits.BufferBInUse;
+                _csr &= ~E3C400CsrBits.BufferBBeforeA;
             }
             else
             {
@@ -423,21 +388,21 @@ namespace RetroCore.Chips.ThreeCom
             if (frameLen > roomForFrame) frameLen = roomForFrame;
 
             // Build receive status word
-            ushort rxStatus = 0;
+            E3C400ReceiveStatusBits rxStatus = 0;
             bool isBroadcast = IsBroadcast(packet, offset);
             bool isOurs = MatchesMAC(packet, offset);
 
-            if (!isBroadcast) rxStatus |= RX_BROADCAST;
-            if (!isOurs) rxStatus |= RX_ADDRMATCH;
+            if (!isBroadcast) rxStatus |= E3C400ReceiveStatusBits.NotBroadcast;
+            if (!isOurs) rxStatus |= E3C400ReceiveStatusBits.NotStationAddress;
 
             // DOFF = offset of the first free byte. "The received packet minus the preamble starts
             // immediately after the buffer header" (p. 4-5), so the check bytes are in the buffer too.
-            ushort doff = (ushort)(2 + frameLen + EthernetFcs.Bytes);
-            rxStatus |= (ushort)(doff & RX_DOFF);
+            int doff = 2 + frameLen + EthernetFcs.Bytes;
+            rxStatus |= (E3C400ReceiveStatusBits)doff & E3C400ReceiveStatusBits.FirstFreeByte;
 
             // Write status word (big-endian)
-            _mem[bufOffset] = (byte)(rxStatus >> 8);
-            _mem[bufOffset + 1] = (byte)(rxStatus & 0xFF);
+            _mem[bufOffset] = (byte)((ushort)rxStatus >> 8);
+            _mem[bufOffset + 1] = (byte)rxStatus;
 
             // Copy frame data after status word
             int copyLen = Math.Min(length, frameLen);
@@ -450,7 +415,7 @@ namespace RetroCore.Chips.ThreeCom
             BinaryPrimitives.WriteUInt32LittleEndian(new Span<byte>(_mem, bufOffset + 2 + frameLen, EthernetFcs.Bytes), fcs);
 
             // Clear the buffer switch bit (buffer now belongs to host)
-            _csr &= unchecked((ushort)~clearBit);
+            _csr &= ~clearBit;
             EvaluateInterrupt();
             return true;
         }
@@ -459,7 +424,7 @@ namespace RetroCore.Chips.ThreeCom
         {
             if (length < 14) return false; // too short for Ethernet header
 
-            int pa = _csr & CSR_PA;
+            int pa = (int)(_csr & E3C400CsrBits.AddressMode);
 
             // The table on p. 4-8. The codes of one group differ only in the packets with errors, and
             // none of those reach the card here. Codes above 8 are not in the table; taken as 6 to 8.
@@ -494,10 +459,10 @@ namespace RetroCore.Chips.ThreeCom
             // Interrupt when: enabled bit is set AND corresponding status bit is CLEAR
             // (status clear = buffer belongs to host = event completed)
             bool asserted =
-                ((_csr & CSR_BINT) != 0 && (_csr & CSR_BBSW) == 0) ||
-                ((_csr & CSR_AINT) != 0 && (_csr & CSR_ABSW) == 0) ||
-                ((_csr & CSR_TINT) != 0 && (_csr & CSR_TBSW) == 0) ||
-                ((_csr & CSR_JINT) != 0 && (_csr & CSR_JAM) != 0);
+                ((_csr & E3C400CsrBits.BufferBInterruptEnable) != 0 && (_csr & E3C400CsrBits.BufferBInUse) == 0) ||
+                ((_csr & E3C400CsrBits.BufferAInterruptEnable) != 0 && (_csr & E3C400CsrBits.BufferAInUse) == 0) ||
+                ((_csr & E3C400CsrBits.TransmitInterruptEnable) != 0 && (_csr & E3C400CsrBits.TransmitBufferInUse) == 0) ||
+                ((_csr & E3C400CsrBits.JamInterruptEnable) != 0 && (_csr & E3C400CsrBits.Jam) != 0);
 
             if (asserted != _irqState)
             {

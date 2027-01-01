@@ -48,7 +48,7 @@ namespace RetroCore.Chips.ThreeCom
         /// </remarks>
         public bool TryGetStationAddress(Span<byte> address)
         {
-            if ((_board.CSR & E3C400.CSR_AMSW) == 0) return false;
+            if ((_board.CSR & (ushort)E3C400CsrBits.AddressRamInUse) == 0) return false;
             _board.MacAddressRAM.CopyTo(address);
             return true;
         }
