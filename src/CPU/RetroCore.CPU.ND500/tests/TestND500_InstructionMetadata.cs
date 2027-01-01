@@ -108,7 +108,7 @@ namespace RetroCore.CPU.ND500.Tests
         }
 
         [Test]
-        public void All_241_Instruction_Families_Are_Present()
+        public void All_243_Instruction_Families_Are_Present()
         {
             // Group by family (class + mnemonic)
             var families = _instructions
@@ -124,8 +124,8 @@ namespace RetroCore.CPU.ND500.Tests
                 Console.WriteLine($"  {classGroup.Key}: {classGroup.Count()} families");
             }
 
-            Assert.That(families.Count, Is.EqualTo(241),
-                $"Expected 241 instruction families, found {families.Count}");
+            Assert.That(families.Count, Is.EqualTo(243),
+                $"Expected 243 instruction families, found {families.Count}");
         }
 
         [Test]

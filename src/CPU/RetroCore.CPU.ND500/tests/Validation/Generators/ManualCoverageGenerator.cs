@@ -45,7 +45,7 @@ namespace RetroCore.CPU.ND500.Tests.Validation.Generators
             "lind", "cind", "rladdr", "bladdr", "bmove", "if-stgo",
             "smvwh", "smvun", "smvtr", "smvtu", "scotr", "sloca",
             "st1=:", "ote1=:", "ote2=:", "mte1=:", "mte2=:", "cte1=:", "cte2=:", "temm1=:", "temm2=:",
-            "ced=:", "cad=:", "ps=:", "tos=:", "tha=:", "p=:", "cad:=",
+            "ced=:", "cad=:", "ces=:", "cas=:", "ps=:", "tos=:", "tha=:", "p=:", "cad:=",
             "a1:=", "a2:=", "a3:=", "a4:=", "a1=:", "a2=:", "a3=:", "a4=:",
             "rdus", "wdus", "phyladr", "rwip", "rpgu", "zwip", "zpgu", "sregbl", "lregbl", "scntxt", "lcntxt", "svers", "scpuno", "ps:=", "rphs", "wphs",
         };
@@ -634,6 +634,16 @@ namespace RetroCore.CPU.ND500.Tests.Validation.Generators
                 list.Add(Case(v, "StoreSpecial_ST1", asm,
                     new Dictionary<string, uint> { ["i1"] = 0xDEADBEEF, ["st"] = st },
                     new Dictionary<string, uint> { ["i1"] = st, ["st"] = st }));
+                return list;
+            }
+            if (reg == "ces" || reg == "cas")
+            {
+                // Not in the manual. The microprogram of the ND-500 (10611, 000511B and 000512B, then 012560B and 012561B) stores
+                // P shifted 27 places to the right, the number of the segment the program runs in, and saves Z and S. The
+                // cases run in segment 0, so the number is 0. Other segments are in TestND500_ExecutingSegment.
+                list.Add(Case(v, $"StoreSpecial_{reg.ToUpperInvariant()}_Segment0", asm,
+                    new Dictionary<string, uint> { ["i1"] = 0xDEADBEEF, ["st"] = PIA | C | O },
+                    new Dictionary<string, uint> { ["i1"] = DefaultPC >> 27, ["st"] = PIA | Z }));
                 return list;
             }
             bool domain = reg == "ced" || reg == "cad";

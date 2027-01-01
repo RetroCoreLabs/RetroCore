@@ -53,7 +53,9 @@ namespace RetroCore.Machines.AppleII.Tests
             Command(machine, via, 0x06);
         }
 
-        /// <summary>The first 6522 works the left sound chip and the second one the right.</summary>
+        /// <summary>
+        /// The first 6522 works the left sound chip and the second one the right.
+        /// </summary>
         [Test]
         public void ThePrimaryRoutines_SetTheRegistersOfEachChip()
         {
@@ -74,7 +76,9 @@ namespace RetroCore.Machines.AppleII.Tests
             Assert.That(Card(machine).RightSound.PeekIndirectRegister(0, 8), Is.Zero, "bit 2 of port B resets the chip");
         }
 
-        /// <summary>With BC1 alone high the sound chip puts the chosen register on port A.</summary>
+        /// <summary>
+        /// With BC1 alone high the sound chip puts the chosen register on port A.
+        /// </summary>
         [Test]
         public void ARegister_CanBeReadBack()
         {
@@ -88,7 +92,9 @@ namespace RetroCore.Machines.AppleII.Tests
             Assert.That(machine.Bus.ReadMemory(Left + Ora), Is.EqualTo(0x3E));
         }
 
-        /// <summary>A tone on the first chip is heard on the left side only.</summary>
+        /// <summary>
+        /// A tone on the first chip is heard on the left side only.
+        /// </summary>
         [Test]
         public void ATone_IsHeardOnItsOwnSide()
         {
@@ -209,7 +215,9 @@ namespace RetroCore.Machines.AppleII.Tests
             Assert.That(machine.Memory.MainRam[7], Is.InRange(28, 36));
         }
 
-        /// <summary>The RESET key stops the timers, not the tone. Power off stops both.</summary>
+        /// <summary>
+        /// The RESET key stops the timers, not the tone. Power off stops both.
+        /// </summary>
         [Test]
         public void Reset_LeavesTheTone()
         {
@@ -226,7 +234,9 @@ namespace RetroCore.Machines.AppleII.Tests
             Assert.That(Card(machine).LeftSound.PeekIndirectRegister(0, 8), Is.Zero);
         }
 
-        /// <summary>A card taken out is gone from the bus, the sound and the interrupt line.</summary>
+        /// <summary>
+        /// A card taken out is gone from the bus, the sound and the interrupt line.
+        /// </summary>
         [Test]
         public void ACardTakenOut_LeavesNothingBehind()
         {
@@ -238,7 +248,12 @@ namespace RetroCore.Machines.AppleII.Tests
             Assert.That(machine.Bus.ReadMemory(Left + Ddra), Is.Not.EqualTo(0xFF));
         }
 
-        /// <summary>A name that is no card, and slot 6, are refused.</summary>
+        /// <summary>
+        /// A name that is no card, and slot 6, are refused.
+        /// </summary>
+        /// <param name="arg">
+        /// The command line option that must be refused.
+        /// </param>
         [TestCase("--slot4=nothing")]
         [TestCase("--slot6=mockingboard")]
         public void AWrongChoice_IsRefused(string arg)

@@ -324,6 +324,179 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
         }
 
         /// <summary>
+        /// Every word of the frame that Norsk Data's test program checks after a trap, and the registers inside the handler.
+        /// </summary>
+        /// <remarks>
+        /// The test program (module ERBE-ENTT, the check at 2303H to 268DH) compares 38 words of the frame, from word 20 on, with a block it filled before the
+        /// trap: the trapping address, the restart address, and then the registers in the order of the process block: L, B, R, W1 to W4, the four A and the four E
+        /// registers, ST1, a word it does not check, PS, TOS, LL, HL, THA, CED, CAD, two words it overwrites, two it does not check, OTE1, OTE2, CTE1, CTE2, MTE1,
+        /// MTE2, TEMM1 and TEMM2. TOS in the frame is the one from before the trap. In the handler it wants the registers as before, apart from L, B, TOS and the
+        /// status. The words 0, 4, 8 and 16 of the frame are in <see cref="TrapBitLoadedIntoTheStatus"/>.
+        /// </remarks>
+        /// <param name="bit">
+        /// The number of the trap and of its status bit.
+        /// </param>
+        [TestCase(9)]
+        [TestCase(26)]
+        public void WholeFrameOfATrap(int bit)
+        {
+            const uint TheFrame = TrapHandlers + 0x100;
+            uint mask = 1u << bit;
+            uint value = 0x1E0 | mask;
+            byte[] program =
+            [
+                0x0C, 0xCF, 0x11, 0x11, 0x11, 0x11,                 // W1 := 11111111H
+                0x0D, 0xCF, 0x22, 0x22, 0x22, 0x22,                 // W2 := 22222222H
+                0x0E, 0xCF, 0x33, 0x33, 0x33, 0x33,                 // W3 := 33333333H
+                0x0F, 0xCF, 0x44, 0x44, 0x44, 0x44,                 // W4 := 44444444H
+                0x18, 0xCF, 0x08, 0x00, 0x23, 0x00,                 // R := 08002300H
+                0xFD, 0x3B, 0xCF, 0x00, 0x00, 0x06, 0x55,           // L := 655H
+                0xFD, 0xB8, 0xCF, 0x00, 0x00, 0x70, 0x00,           // LL := 7000H
+                0xFD, 0xB7, 0xCF, 0x00, 0x00, 0x70, 0x01,           // HL := 7001H
+                0xFD, 0xB9, 0xCF, (byte)(value >> 24), (byte)(value >> 16), (byte)(value >> 8), (byte)value,
+                0x0D, 0x07, 0,
+            ];
+            const uint Load = Program + 51;
+            (uint Number, uint P) end = Run(program, [0xBC, 0x10, 0x18, 0x00], bit, mask, 0, 0, 0x8000u | PhysicalSegment, out CpuND500UC cpu, modify: 0xFFFFFFFF);
+            Assert.That(end, Is.EqualTo((33u, Handler + 3)));
+            uint[] expected =
+            [
+                Load, Load + 7, 0x655, Frame, 0x08002300, 0x11111111, 0x22222222, 0x33333333, 0x44444444,
+                0, 0, 0, 0, 0, 0, 0, 0,
+                0x1E0, 0, (MmsChannel.ProccPon << 16) | 1, Frame + 0x400, 0x7000, 0x7001, TrapHandlers, 0, 0, 0, 0, 0, 0,
+                mask, 0, 0, 0, 0, 0, 0xFFFFFFFF, 0,
+            ];
+            Assert.That(expected, Has.Length.EqualTo(38));
+            for (uint word = 0; word < expected.Length; word++)
+            {
+                // The word after ST1, CES and CAS, and the two words after them are the ones the test program leaves out.
+                if (word == 18 || (word >= 26 && word <= 29))
+                {
+                    continue;
+                }
+
+                Assert.That(InTheFrame(cpu, 0x14 + word * 4).ToString("X"), Is.EqualTo(expected[word].ToString("X")), $"word {20 + word * 4} of the frame");
+            }
+
+            Assert.That((cpu.Regs.L, cpu.Regs.B, cpu.Regs.Am[7], cpu.Regs.S1.ToString("X")), Is.EqualTo((0u, TheFrame, TheFrame + 0x18, "1E0")), "L, B, TOS and ST1 in the handler");
+            Assert.That((cpu.Regs.R, cpu.Regs.X[0], cpu.Regs.X[1], cpu.Regs.X[2], cpu.Regs.X[3], cpu.Regs.Ll, cpu.Regs.Hl),
+                Is.EqualTo((0x08002300u, 0x11111111u, 0x22222222u, 0x33333333u, 0x44444444u, 0x7000u, 0x7001u)), "R, W1 to W4, LL and HL in the handler");
+        }
+
+        /// <summary>
+        /// <c>OTE1 =:</c> inside a trap handler stores the own enable bits from before the trap, although the enable register holds only the mother's there.
+        /// </summary>
+        /// <remarks>
+        /// Norsk Data's test program (module ERBE-ENTT) stores OTE1 in its handler (228CH) and compares the word with the one it loaded before the trap (the
+        /// check at 2303H to 268DH, word 30 of its block).
+        /// </remarks>
+        [Test]
+        public void OwnEnablesReadInsideAHandler()
+        {
+            const uint Overflow = (uint)S1Status.Overflow;
+            // W1 := largest number, W1 + largest number, an illegal code. The handler: ENTT, OTE1 =: B.40, an illegal code.
+            byte[] program = [0x0C, 0xCF, 0x7F, 0xFF, 0xFF, 0xFF, 0x54, 0xCF, 0x7F, 0xFF, 0xFF, 0xFF, 0];
+            (uint Number, uint P) end = Run(program, [0xBC, 0x10, 0x18, 0xFD, 0xC5, 0xC1, 0x28, 0x00], 9, Overflow, 0, 0, 0x8000u | PhysicalSegment, out CpuND500UC cpu);
+            Assert.That(end, Is.EqualTo((33u, Handler + 7)));
+            Assert.That((InTheFrame(cpu, 0x28).ToString("X"), cpu.Regs.Te.ToString("X")), Is.EqualTo((Overflow.ToString("X"), "0")));
+        }
+
+        /// <summary>
+        /// <c>OTE1 :=</c> inside a trap handler writes the kept own enable bits, not the register the trap test looks at: the register stays at the mother's
+        /// bits until RETT, and after RETT the program reads the value the handler loaded.
+        /// </summary>
+        /// <remarks>
+        /// Microprogram 10611: the load writes the word at 164B of the process block (012516B) and builds the register again (012517B to 011575B), which
+        /// takes the own bits only when the word at 234B is 0 (011602B, 011603B). RETT clears 234B (011757B) and builds the register again (011763B).
+        /// </remarks>
+        [Test]
+        public void OwnEnablesLoadedInsideAHandler()
+        {
+            const uint Overflow = (uint)S1Status.Overflow;
+            const uint Loaded = 0x1000;
+            // W1 := largest number, W1 + largest number, OTE1 =: B.40, an illegal code. The handler: ENTT, OTE1 := 1000H, OTE1 =: B.44, RETT.
+            byte[] program = [0x0C, 0xCF, 0x7F, 0xFF, 0xFF, 0xFF, 0x54, 0xCF, 0x7F, 0xFF, 0xFF, 0xFF, 0xFD, 0xC5, 0xC1, 0x28, 0];
+            byte[] handler = [0xBC, 0x10, 0x18, 0xFD, 0xBB, 0xCF, 0x00, 0x00, 0x10, 0x00, 0xFD, 0xC5, 0xC1, 0x2C, 0x83];
+            (uint Number, uint P) end = Run(program, handler, 9, Overflow, 0, 0, 0x8000u | PhysicalSegment, out CpuND500UC cpu, modify: 0xFFFFFFFF);
+            Assert.That(end, Is.EqualTo((33u, Program + 16)));
+            Assert.That((InTheFrame(cpu, 0x2C).ToString("X"), cpu.Memory!.Read(Moved * 2048 + (Frame & 0xFFFF) + 0x28, 4).ToString("X"), cpu.Regs.Te.ToString("X")),
+                Is.EqualTo((Loaded.ToString("X"), Loaded.ToString("X"), Loaded.ToString("X"))));
+        }
+
+        /// <summary>
+        /// The trap bits that need an event after they are loaded: the handler is entered at the instruction that gives the event, with the two addresses in the
+        /// frame that Norsk Data's test program wants.
+        /// </summary>
+        /// <remarks>
+        /// The test program has two parts for each trap, chosen by the kind of processor. These are the values of the first part, the one without status bit 29.
+        /// For the fetch trap the second part expects the trap one instruction earlier.
+        /// <para>
+        /// The test program (module ERBE-ENTT) loads the bit with <c>ST1 :=</c> like the others and then does what the trap is for. The two addresses it expects
+        /// in words 20 and 24 of the frame:
+        ///  - single instruction (17), enabled by an <c>OTE1 :=</c> after the load: that instruction and the one after it, and the status is the one it left.
+        ///  - branch (18), a GO: the GO and where it goes.
+        ///  - call (19), a CALL of a routine that starts with ENTD: the CALL and the instruction after the ENTD.
+        ///  - breakpoint (20), a BP: the BP twice.
+        ///  - fetch in the watched area (21), with LL at the <c>ST1 :=</c> and HL at the instruction after it: the instruction after it and the one after
+        ///    that. LL is not in the area and HL is, so the second instruction is the watched one, and it has run when the trap comes.
+        ///  - descriptor range (25), a load through a descriptor of length 0: that instruction twice.
+        ///  - stack overflow (27), a CALL of a routine whose ENTS asks for more than there is, after the stack pointer of the frame is set: the CALL twice.
+        ///  - stack underflow (28), a RET with no frame to return to: the RET twice, and the status has lost the flag K.
+        /// </para>
+        /// </remarks>
+        /// <param name="bit">
+        /// The number of the trap and of its status bit.
+        /// </param>
+        /// <param name="after">
+        /// The instructions after the <c>ST1 :=</c>.
+        /// </param>
+        /// <param name="trapping">
+        /// The trapping address in the frame, counted from the <c>ST1 :=</c>.
+        /// </param>
+        /// <param name="restart">
+        /// The restart address in the frame, counted from the <c>ST1 :=</c>. Not used for the call trap, where it is the address after the ENTD.
+        /// </param>
+        /// <param name="status">
+        /// The status in the frame and in the handler.
+        /// </param>
+        [TestCase(17, new byte[] { 0xFD, 0xBB, 0xCF, 0x00, 0x02, 0x00, 0x00, 0x0D, 0x07, 0 }, 7u, 14u, 0x100u, Description = "single instruction, enabled afterwards")]
+        [TestCase(18, new byte[] { 0xC0, 0x02, 0x0D, 0x07, 0 }, 7u, 9u, 0x1E0u, Description = "branch, GO")]
+        [TestCase(19, new byte[] { 0xC3, 0x00, 0x00, 0x06, 0x40, 0x00, 0x0D, 0x07, 0 }, 7u, 0u, 0x1E0u, Description = "call, CALL of ENTD")]
+        [TestCase(20, new byte[] { 0x02, 0x0D, 0x07, 0 }, 7u, 7u, 0x1E0u, Description = "breakpoint, BP")]
+        [TestCase(21, new byte[] { 0x0D, 0x07, 0x0E, 0x09, 0 }, 7u, 9u, 0x100u, Description = "fetch in the watched area; the W2 := 7 that is watched leaves only K")]
+        [TestCase(25, new byte[] { 0x0C, 0xF0, 0x42, 0x0D, 0x07, 0 }, 7u, 7u, 0x1E0u, Description = "descriptor range")]
+        [TestCase(27, new byte[] { 0x0C, 0xCF, 0x08, 0x00, 0x21, 0x00, 0x20, 0x42, 0xC3, 0x00, 0x00, 0x06, 0x50, 0x00, 0x0D, 0x07, 0 }, 15u, 15u, 0x100u, Description = "stack overflow, CALL of ENTS; the W1 := before it leaves only K")]
+        [TestCase(28, new byte[] { 0x80, 0x0D, 0x07, 0 }, 7u, 7u, 0xE0u, Description = "stack underflow, RET")]
+        public void TrapBitThatNeedsAnEvent(int bit, byte[] after, uint trapping, uint restart, uint status)
+        {
+            uint mask = 1u << bit;
+            uint value = 0x1E0 | mask;
+            // W1 := 5, ST1 := the value, then the instructions of the case. For bit 21 two instructions stand in front: LL := the address of the ST1 := and
+            // HL := the address after it.
+            uint start = bit == 21 ? 14u : 0u;
+            uint load = Program + start + 2;
+            byte[] program = new byte[0x60];
+            if (bit == 21)
+            {
+                byte[] limits = [0xFD, 0xB8, 0xCF, 0, 0, (byte)(load >> 8), (byte)(load & 0xFF), 0xFD, 0xB7, 0xCF, 0, 0, (byte)((load + 7) >> 8), (byte)((load + 7) & 0xFF)];
+                limits.CopyTo(program, 0);
+            }
+
+            byte[] head = [0x0C, 0x05, 0xFD, 0xB9, 0xCF, (byte)(value >> 24), (byte)(value >> 16), (byte)(value >> 8), (byte)value];
+            head.CopyTo(program, (int)start);
+            after.CopyTo(program, (int)start + head.Length);
+            program[0x40] = 0x9C;                                                   // ENTD
+            program[0x41] = 0x82;                                                   // RETD
+            byte[] stack = [0xB8, 0xCF, 0x00, 0x10, 0x00, 0x00, 0x01, 0x00];        // ENTS that asks for a megabyte
+            stack.CopyTo(program, 0x50);
+            bool call = bit == 19;
+            (uint Number, uint P) end = Run(program, [0xBC, 0x10, 0x18, 0x00], bit, bit == 17 ? 0 : mask, 0, 0, 0x8000u | PhysicalSegment, out CpuND500UC cpu, modify: 0xFFFFFFFF);
+            Assert.That((end, cpu.Regs.X[bit == 21 ? 2 : 1]), Is.EqualTo(((33u, Handler + 3), 0u)), "the handler ran, the instruction after the trap did not");
+            Assert.That((InTheFrame(cpu, 0x14).ToString("X"), InTheFrame(cpu, 0x18).ToString("X"), InTheFrame(cpu, 0x58).ToString("X"), cpu.Regs.S1.ToString("X")),
+                Is.EqualTo(((load + trapping).ToString("X"), (call ? Program + 0x41 : load + restart).ToString("X"), status.ToString("X"), status.ToString("X"))));
+        }
+
+        /// <summary>
         /// The programmed trap (29) already on in the status when the process starts: taken before the first instruction, which is both the trapping and the restart address.
         /// </summary>
         /// <param name="enabled">

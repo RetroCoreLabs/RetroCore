@@ -24,12 +24,14 @@ namespace RetroCore.Machines.CommodoreLCD
     /// subclass only defines the keys and drives the machine-specific serial scan.
     /// </summary>
     /// <remarks>
-    /// <para><b>Matrix layout.</b> Rows 0-7 are the physical key matrix (one bit per column); row 8
+    /// <para><b>Matrix layout</b></para>
+    /// <para>Rows 0-7 are the physical key matrix (one bit per column); row 8
     /// holds the SPECIAL modifier byte — STOP (col 0), CAPS-LOCK (col 1), SHIFT (col 2), CONTROL
     /// (col 3) and the Commodore key (col 4). The electrical wiring is scrambled relative to the
     /// physical keyboard, so every key carries display coordinates and the layout is built from those.</para>
     ///
-    /// <para><b>Scan protocol</b> (reproduced from the hardware behaviour):
+    /// <para><b>Scan protocol</b></para>
+    /// <para>Reproduced from the hardware behaviour:
     ///  - VIA0 port A = the active-low row select (a 0 bit selects that row to be read).
     ///  - VIA0 port B bit 0 = SL: a rising edge latches a 16-bit shift value — high byte = AND of the
     ///    selected rows' (active-low) column states, low byte = the SPECIAL modifier byte.
@@ -88,35 +90,53 @@ namespace RetroCore.Machines.CommodoreLCD
         public bool ColdStart { get; set; } = true;
 
         // ── DIAG counters (used by the live boot regressions) ──────────────
-        /// <summary>DIAG: total SL (shift-load) rising edges seen — proves the KERNAL is scanning.</summary>
+        /// <summary>
+        /// DIAG: total SL (shift-load) rising edges seen — proves the KERNAL is scanning.
+        /// </summary>
         public long DbgSlPulses;
 
-        /// <summary>DIAG: total serial bits clocked out on CB2 (8 per SR read).</summary>
+        /// <summary>
+        /// DIAG: total serial bits clocked out on CB2 (8 per SR read).
+        /// </summary>
         public long DbgShiftBits;
 
-        /// <summary>DIAG: the most recent 16-bit value latched on an SL pulse (high=columns, low=special).</summary>
+        /// <summary>
+        /// DIAG: the most recent 16-bit value latched on an SL pulse (high=columns, low=special).
+        /// </summary>
         public int DbgLastKeyShift;
 
-        /// <summary>DIAG: the most recent row-select value seen on VIA0 port A.</summary>
+        /// <summary>
+        /// DIAG: the most recent row-select value seen on VIA0 port A.
+        /// </summary>
         public byte DbgLastKeyRow;
 
-        /// <summary>DIAG: PeekKeyboardRow(2) as read from inside the SL-latch computation.</summary>
+        /// <summary>
+        /// DIAG: PeekKeyboardRow(2) as read from inside the SL-latch computation.
+        /// </summary>
         public byte DbgScanRow2;
 
-        /// <summary>DIAG: PeekKey(1,2) ('A' cell) as read from inside the SL-latch computation.</summary>
+        /// <summary>
+        /// DIAG: PeekKey(1,2) ('A' cell) as read from inside the SL-latch computation.
+        /// </summary>
         public bool DbgScanKeyA;
 
-        /// <summary>DIAG: the 16-bit latch captured specifically on an all-rows full scan (keyRow=0).</summary>
+        /// <summary>
+        /// DIAG: the 16-bit latch captured specifically on an all-rows full scan (keyRow=0).
+        /// </summary>
         public int DbgFullScanKeyShift = -1;
 
-        /// <summary>DIAG: remaining cold-start force-format snapshots.</summary>
+        /// <summary>
+        /// DIAG: remaining cold-start force-format snapshots.
+        /// </summary>
         public int DbgForceFormatRemaining => _forceFormatCount;
 
         // ── Constructors ───────────────────────────────────────────────────
         /// <summary>
         /// Construct the keyboard, define the matrix, and wire it to VIA0's scan lines.
         /// </summary>
-        /// <param name="via0">VIA0 — port A row select, port B SL line, shift register CB1/CB2.</param>
+        /// <param name="via0">
+        /// VIA0 — port A row select, port B SL line, shift register CB1/CB2.
+        /// </param>
         public CommodoreLcdKeyboard(MOS6522VIA via0)
             : base(MatrixColumns, MatrixRows)
         {
@@ -153,7 +173,9 @@ namespace RetroCore.Machines.CommodoreLCD
         }
 
         // ── Public methods ─────────────────────────────────────────────────
-        /// <summary>Reset the matrix, paste queue, scan state, and re-arm the cold-start force-format.</summary>
+        /// <summary>
+        /// Reset the matrix, paste queue, scan state, and re-arm the cold-start force-format.
+        /// </summary>
         public override void Reset()
         {
             base.Reset();
@@ -167,7 +189,9 @@ namespace RetroCore.Machines.CommodoreLCD
         /// Scheduled tick at the KERNAL's 60 Hz keyboard-scan rate — advances the paste queue exactly
         /// once per logical scan.
         /// </summary>
-        /// <param name="tick">Scheduler timing for this tick (unused — the registered 60 Hz rate is the contract).</param>
+        /// <param name="tick">
+        /// Scheduler timing for this tick (unused — the registered 60 Hz rate is the contract).
+        /// </param>
         /// <remarks>
         /// The queue must be advanced once per logical keyboard scan, but the serial scan issues a
         /// variable, row-dependent number of SL pulses per scan, so it cannot be driven from
@@ -206,7 +230,9 @@ namespace RetroCore.Machines.CommodoreLCD
         /// </remarks>
         public long ScanCount { get; private set; }
 
-        /// <summary>DIAG: when non-null, each scheduled scan appends the pressed cells (used by paste-timing tests).</summary>
+        /// <summary>
+        /// DIAG: when non-null, each scheduled scan appends the pressed cells (used by paste-timing tests).
+        /// </summary>
         public System.Text.StringBuilder? DbgCaptureCells;
 
         // ── Private methods ────────────────────────────────────────────────
@@ -357,7 +383,9 @@ namespace RetroCore.Machines.CommodoreLCD
             DbgScanLog?.Append($"PA{keyRow:X2}=col{(~(_keyShift >> 8)) & 0xFF:X2} ");
         }
 
-        /// <summary>DIAG: when non-null, logs (PORTA row select, inverted column read) per SL pulse.</summary>
+        /// <summary>
+        /// DIAG: when non-null, logs (PORTA row select, inverted column read) per SL pulse.
+        /// </summary>
         public System.Text.StringBuilder? DbgScanLog;
 
         // Drive the next serial bit onto CB2 (inverted MSB) and shift the latch left. Called by the

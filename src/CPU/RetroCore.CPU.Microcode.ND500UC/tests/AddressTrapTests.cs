@@ -36,7 +36,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
         private int _cyclesDisabled;
 
         // Runs the code until the first trap or the end, with the limits set by hand.
-        private void Run(byte[] code, uint enable, uint low, uint high, bool outside = false, int instructions = 2)
+        private void Run(byte[] code, uint enable, uint low, uint high, bool outside = false, int instructions = 2, uint limit = 0)
         {
             _trapped = false;
             _status = 0;
@@ -51,7 +51,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
             code.CopyTo(all, 0);
             try
             {
-                OracleRunner.RunMicroOnly(all, new OracleState { B = Local }, [new OracleRunner.MemCell(Data, 4, 7), new OracleRunner.MemCell(0, 4, 0x0C070C07)], null, out _,
+                OracleRunner.RunMicroOnly(all, new OracleState { B = Local }, [new OracleRunner.MemCell(Data, 4, 7), new OracleRunner.MemCell(Data + 4, 4, limit), new OracleRunner.MemCell(0, 4, 0x0C070C07)], null, out _,
                     microCompletions: instructions, budgetOverride: 4000,
                     microSetup: cpu =>
                     {
@@ -360,6 +360,18 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
             code[1] = 0x00;
             Run(code, 0, 0, 0, instructions: 290);
             Assert.That((_trapped, _status & (TimeOut | SwitchError), _p), Is.EqualTo((true, TimeOut, Program + 0x101)));
+        }
+
+        /// <summary>
+        /// SOLO and then a loop instruction that jumps to itself, counting from 7 to 40H: the time-out comes while it still loops, and the program counter
+        /// for the restart is the loop instruction (Norsk Data's test program DESMODUR, TRAP-N-1: SOLO at 2654H, the loop at 2656H with the limit 40H for the
+        /// first ND-500, trapping P and restart P both 2656H).
+        /// </summary>
+        [Test]
+        public void TimeOut_IsInTheLoop()
+        {
+            Run([0xFE, 0x00, 0xBF, 0x42, 0x43, 0x00, 0x00, 0x00], 0, 0, 0, instructions: 200, limit: 0x40);
+            Assert.That((_trapped, _status & (TimeOut | SwitchError), _p), Is.EqualTo((true, TimeOut, Program + 2)));
         }
 
         /// <summary>

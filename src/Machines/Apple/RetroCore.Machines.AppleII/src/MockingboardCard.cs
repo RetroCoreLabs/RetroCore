@@ -32,7 +32,9 @@ namespace RetroCore.Machines.AppleII
         private readonly Voice _right;
         private AppleIISlot? _slot;
 
-        /// <summary>Makes the card.</summary>
+        /// <summary>
+        /// Makes the card.
+        /// </summary>
         public MockingboardCard()
         {
             _left = new Voice(this, "Mockingboard left", pan: -1f);
@@ -42,16 +44,22 @@ namespace RetroCore.Machines.AppleII
         /// <inheritdoc/>
         public string Name => "Mockingboard A";
 
-        /// <summary>None: the 6522s are where other cards have it.</summary>
+        /// <summary>
+        /// None: the 6522s are where other cards have it.
+        /// </summary>
         public byte[]? SlotRom => null;
 
         /// <inheritdoc/>
         public byte[]? ExpansionRom => null;
 
-        /// <summary>The sound chip of the left loudspeaker.</summary>
+        /// <summary>
+        /// The sound chip of the left loudspeaker.
+        /// </summary>
         public AY38910 LeftSound => _left.Sound;
 
-        /// <summary>The sound chip of the right loudspeaker.</summary>
+        /// <summary>
+        /// The sound chip of the right loudspeaker.
+        /// </summary>
         public AY38910 RightSound => _right.Sound;
 
         /// <inheritdoc/>

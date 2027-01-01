@@ -59,16 +59,14 @@ namespace RetroCore.Machines.MacIIci
     /// <see cref="LoadRom(byte[])"/> after construction to install it.</para>
     ///
     /// <para>Memory map (from legacy <c>MacIIciMemory.cs</c>):</para>
-    /// <list type="bullet">
-    ///   <item><description>RAM 0x00000000–RamBytes-1 (default 8 MB)</description></item>
-    ///   <item><description>ROM 0x40000000–0x4007FFFF (mirrored across 0x40000000–0x4FFFFFFF per MAME maciici.cpp)</description></item>
-    ///   <item><description>Boot-mode overlay: ROM also visible at 0x00000000 until first read of 0x40000000+ disables it</description></item>
-    ///   <item><description>VIA1 0x50000000–0x50001FFF (stride 0x200 — register select = (addr - start) shifted right 9)</description></item>
-    ///   <item><description>SCC  0x50004000–0x50005FFF (read) / 0x50016000–0x50017FFF (write window)</description></item>
-    ///   <item><description>ASC  0x50014000–0x50015FFF</description></item>
-    ///   <item><description>SCSI 0x50010000–0x50013FFF + 0x50018000–0x5001FFFF (IIci decode: reg = (offset shifted right 4) bitwise-and 7)</description></item>
-    ///   <item><description>RBV  0x50024000–0x50027FFF (video framebuffer + pseudo-VIA interrupt aggregator)</description></item>
-    /// </list>
+    ///  - RAM 0x00000000–RamBytes-1 (default 8 MB)
+    ///  - ROM 0x40000000–0x4007FFFF (mirrored across 0x40000000–0x4FFFFFFF per MAME maciici.cpp)
+    ///  - Boot-mode overlay: ROM also visible at 0x00000000 until first read of 0x40000000+ disables it
+    ///  - VIA1 0x50000000–0x50001FFF (stride 0x200 — register select = (addr - start) shifted right 9)
+    ///  - SCC  0x50004000–0x50005FFF (read) / 0x50016000–0x50017FFF (write window)
+    ///  - ASC  0x50014000–0x50015FFF
+    ///  - SCSI 0x50010000–0x50013FFF + 0x50018000–0x5001FFFF (IIci decode: reg = (offset shifted right 4) bitwise-and 7)
+    ///  - RBV  0x50024000–0x50027FFF (video framebuffer + pseudo-VIA interrupt aggregator)
     ///
     /// <para>Interrupt priority (per MAME <c>field_interrupts</c>):
     /// SCC = 4 above RBV/VIA2 = 2 above VIA1 = 1.</para>
@@ -410,31 +408,45 @@ namespace RetroCore.Machines.MacIIci
         /// </summary>
         private readonly bool[] _floppyMounted;
 
-        /// <summary>Legacy big-endian uint32 of the first four bytes of the Mac IIci ROM (per <c>MacRomLoader.CHECKSUM_MAC_IIci</c>).</summary>
+        /// <summary>
+        /// Legacy big-endian uint32 of the first four bytes of the Mac IIci ROM (per <c>MacRomLoader.CHECKSUM_MAC_IIci</c>).
+        /// </summary>
         public const uint MacIIciRomChecksum = 0x368CADFEu;
 
         #endregion Fields
 
         #region Properties
 
-        /// <summary>Resolved configuration.</summary>
+        /// <summary>
+        /// Resolved configuration.
+        /// </summary>
         public MacIIciMachineConfig Config => _config;
 
-        /// <summary>Strongly-typed CPU accessor.</summary>
+        /// <summary>
+        /// Strongly-typed CPU accessor.
+        /// </summary>
         public MC68KCpu Cpu68030 => _cpu;
 
-        /// <summary>VIA1 (6522) — handles ADB, RTC pins, mouse, sound buffer select.</summary>
+        /// <summary>
+        /// VIA1 (6522) — handles ADB, RTC pins, mouse, sound buffer select.
+        /// </summary>
         public MOS6522VIA Via1 => _via1;
 
-        /// <summary>Z8530 SCC for serial ports.</summary>
+        /// <summary>
+        /// Z8530 SCC for serial ports.
+        /// </summary>
         public Z8530SCC Scc => _scc;
 
-        /// <summary>The modem port (SCC channel A) and the printer port (SCC channel B).</summary>
+        /// <summary>
+        /// The modem port (SCC channel A) and the printer port (SCC channel B).
+        /// </summary>
         public MacSccSerialPorts SerialPorts => _serialPorts;
 
         /// <inheritdoc/>
-        /// <remarks>The modem port: the machine's screen is its own display, so a host shows this
-        /// only when asked.</remarks>
+        /// <remarks>
+        /// The modem port: the machine's screen is its own display, so a host shows this
+        /// only when asked.
+        /// </remarks>
         IMachineConsole IConsoleHost.PrimaryConsole => _serialPorts.ModemPort;
 
         /// <inheritdoc/>
@@ -470,7 +482,9 @@ namespace RetroCore.Machines.MacIIci
             remove => _serialPorts.PrintersChanged -= value;
         }
 
-        /// <summary>RBV chip — combined video framebuffer + pseudo-VIA interrupt aggregator.</summary>
+        /// <summary>
+        /// RBV chip — combined video framebuffer + pseudo-VIA interrupt aggregator.
+        /// </summary>
         public RBV Rbv => _rbv;
 
         /// <summary>
@@ -510,7 +524,9 @@ namespace RetroCore.Machines.MacIIci
         /// </summary>
         private bool _showHostCursor;
 
-        /// <summary>Apple Sound Chip.</summary>
+        /// <summary>
+        /// Apple Sound Chip.
+        /// </summary>
         public AppleSoundChip Asc => _asc;
 
         /// <summary>
@@ -522,10 +538,14 @@ namespace RetroCore.Machines.MacIIci
         /// <inheritdoc/>
         ISoundMixer IAudioMachine.Mixer => _soundMixer;
 
-        /// <summary>On-board NCR5380 SCSI host adapter (faithful SCSIBus-driven variant, IIci stride-0x10 decode).</summary>
+        /// <summary>
+        /// On-board NCR5380 SCSI host adapter (faithful SCSIBus-driven variant, IIci stride-0x10 decode).
+        /// </summary>
         public NCR5380SCSI Scsi => _scsi;
 
-        /// <summary>Shared SCSI bus the host adapter + target devices live on.</summary>
+        /// <summary>
+        /// Shared SCSI bus the host adapter + target devices live on.
+        /// </summary>
         public SCSIBus ScsiBus => _scsiBus;
 
         /// <summary>
@@ -534,16 +554,24 @@ namespace RetroCore.Machines.MacIIci
         /// </summary>
         public MacScsiController ScsiController => _scsiController;
 
-        /// <summary>SCSI ID reserved for the host adapter (initiator).</summary>
+        /// <summary>
+        /// SCSI ID reserved for the host adapter (initiator).
+        /// </summary>
         public const byte HostScsiId = 7;
 
-        /// <summary>Maximum SCSI target IDs (8 slots, 0-7 — host occupies 7).</summary>
+        /// <summary>
+        /// Maximum SCSI target IDs (8 slots, 0-7 — host occupies 7).
+        /// </summary>
         public const int MaxScsiTargets = 8;
 
-        /// <summary>Slot ID exposed by <see cref="MachineBase.Storage"/> for SCSI HDD mounts.</summary>
+        /// <summary>
+        /// Slot ID exposed by <see cref="MachineBase.Storage"/> for SCSI HDD mounts.
+        /// </summary>
         public const string ScsiSlotId = "scsi";
 
-        /// <summary>Slot ID exposed by <see cref="MachineBase.Storage"/> for floppy mounts (SWIM1).</summary>
+        /// <summary>
+        /// Slot ID exposed by <see cref="MachineBase.Storage"/> for floppy mounts (SWIM1).
+        /// </summary>
         public const string FloppySlotId = "floppy";
 
         /// <summary>
@@ -552,13 +580,19 @@ namespace RetroCore.Machines.MacIIci
         /// </summary>
         public const int MaxFloppyDrives = 2;
 
-        /// <summary>IWM floppy controller at $50016000–$50017FFF.</summary>
+        /// <summary>
+        /// IWM floppy controller at $50016000–$50017FFF.
+        /// </summary>
         public SWIM1Controller Iwm => _iwm;
 
-        /// <summary>ADB bus state machine (HLE keyboard + mouse).</summary>
+        /// <summary>
+        /// ADB bus state machine (HLE keyboard + mouse).
+        /// </summary>
         public ADBBus AdbBus => _adbBus;
 
-        /// <summary>Apple 342S0440-B ADB Modem — bridges VIA1 newaction (PB4-5) + shift register (CB1/CB2) + PB3 IRQ to the ADB bus.</summary>
+        /// <summary>
+        /// Apple 342S0440-B ADB Modem — bridges VIA1 newaction (PB4-5) + shift register (CB1/CB2) + PB3 IRQ to the ADB bus.
+        /// </summary>
         public AppleADBModem AdbModem => _adbModem;
 
         /// <summary>
@@ -569,24 +603,37 @@ namespace RetroCore.Machines.MacIIci
         /// </summary>
         public MacRTC Rtc => _rtc;
 
-        /// <summary>68882 FPU attached to the 030 CPU.</summary>
+        /// <summary>
+        /// 68882 FPU attached to the 030 CPU.
+        /// </summary>
         public MC68881 Fpu => _fpu;
 
-        /// <summary>True while the ROM overlay maps over 0x00000000.</summary>
+        /// <summary>
+        /// True while the ROM overlay maps over 0x00000000.
+        /// </summary>
         public bool OverlayEnabled => _overlayEnabled;
 
 
-        /// <summary>Boot-patch state — exposed for tests.</summary>
+        /// <summary>
+        /// Boot-patch state — exposed for tests.
+        /// </summary>
         public MacIIciBootPatches BootPatches => _bootPatches;
 
         #endregion Properties
 
         #region Constructors
 
-        /// <summary>Default constructor — 8 MB RAM, 13" RGB monitor.</summary>
+        /// <summary>
+        /// Default constructor — 8 MB RAM, 13" RGB monitor.
+        /// </summary>
         public MacIIciMachine() : this(new MacIIciMachineConfig()) { }
 
-        /// <summary>Construct with explicit configuration.</summary>
+        /// <summary>
+        /// Construct with explicit configuration.
+        /// </summary>
+        /// <param name="config">
+        /// The memory size, the monitor and the other choices of the machine.
+        /// </param>
         public MacIIciMachine(MacIIciMachineConfig config) : this(config, Build(config)) { }
 
         private MacIIciMachine(MacIIciMachineConfig config, BuildBundle b)
@@ -1406,6 +1453,15 @@ namespace RetroCore.Machines.MacIIci
         /// and as a toggleable overlay at 0x00000000 while
         /// <see cref="OverlayEnabled"/> is true. Supported sizes: 512 KB.
         /// </summary>
+        /// <param name="romBytes">
+        /// The contents of the ROM.
+        /// </param>
+        /// <returns>
+        /// <c>true</c> when the ROM is in place.
+        /// </returns>
+        /// <exception cref="ArgumentNullException">
+        /// Thrown when <paramref name="romBytes"/> is null.
+        /// </exception>
         public bool LoadRom(byte[] romBytes)
         {
             if (romBytes == null) throw new ArgumentNullException(nameof(romBytes));
@@ -1456,9 +1512,13 @@ namespace RetroCore.Machines.MacIIci
         /// <see cref="MachineBase.TryLoadFirmwareByChecksum"/>
         /// loader landed by commit <c>5d1e4c89d</c>.
         /// </summary>
-        /// <param name="romsRoot">Filesystem root chosen by the host
-        /// (typically the player's machine-config directory).</param>
-        /// <returns>True if a Mac IIci ROM was located and installed.</returns>
+        /// <param name="romsRoot">
+        /// Filesystem root chosen by the host
+        /// (typically the player's machine-config directory).
+        /// </param>
+        /// <returns>
+        /// True if a Mac IIci ROM was located and installed.
+        /// </returns>
         public bool TryLoadRomFromDirectory(string romsRoot)
         {
             // 1) Honour an explicit ROM Manager override (roms.override.json) first — the user pinned
@@ -1498,8 +1558,12 @@ namespace RetroCore.Machines.MacIIci
         /// Look for the 342S0440-B ADB-modem firmware image (<c>342s0440-b.bin</c>) next to the
         /// ROM and, if found, swap the HLE ADB modem for the real PIC firmware in place.
         /// </summary>
-        /// <param name="dir">Directory to search (and a few common sub-folders).</param>
-        /// <returns><see langword="true"/> when the firmware was found and the PIC modem is active.</returns>
+        /// <param name="dir">
+        /// Directory to search (and a few common sub-folders).
+        /// </param>
+        /// <returns>
+        /// <see langword="true"/> when the firmware was found and the PIC modem is active.
+        /// </returns>
         public bool TryLoadAdbFirmwareFromDirectory(string dir)
         {
             const string FwName = "342s0440-b.bin";
@@ -1544,7 +1608,9 @@ namespace RetroCore.Machines.MacIIci
         /// "0" = long-low/short-high). The RECEIVE thresholds frame those; the SEND half-cell widths
         /// (CalShort/CalLong) drive the device RESPONSE back at the same cell rate the firmware samples.
         /// </remarks>
-        /// <param name="adb">The ADB bus whose calibration to set.</param>
+        /// <param name="adb">
+        /// The ADB bus whose calibration to set.
+        /// </param>
         private static void ApplyFirmwareRateAdbCalibration(ADBBus adb)
         {
             // The measured firmware bit widths live with the bus so every Mac with this transceiver
@@ -1582,8 +1648,12 @@ namespace RetroCore.Machines.MacIIci
         /// modem→VIA1 events onto the new instance. The VIA1→modem direction reads the
         /// <see cref="_adbModem"/> field on every access, so it auto-routes to the new modem.
         /// </summary>
-        /// <param name="firmware">The 342S0440-B PIC1654S program image (1024 bytes).</param>
-        /// <returns><see langword="true"/> when the PIC modem is now active (or already was).</returns>
+        /// <param name="firmware">
+        /// The 342S0440-B PIC1654S program image (1024 bytes).
+        /// </param>
+        /// <returns>
+        /// <see langword="true"/> when the PIC modem is now active (or already was).
+        /// </returns>
         public bool TryEnablePicFirmware(byte[] firmware)
         {
             if (firmware == null || firmware.Length == 0) return false;
@@ -1627,7 +1697,9 @@ namespace RetroCore.Machines.MacIIci
 
         #region SCSI storage-slot handlers
 
-        /// <summary>Mount handler for stream-based SCSI HDD images.</summary>
+        /// <summary>
+        /// Mount handler for stream-based SCSI HDD images.
+        /// </summary>
         private bool MountScsiStream(int unit, System.IO.Stream image, string name, bool readOnly)
         {
             // A disk going on or off the bus is outside work for the sleeping SCSI card.
@@ -1645,7 +1717,9 @@ namespace RetroCore.Machines.MacIIci
             return true;
         }
 
-        /// <summary>Mount handler for file-path-based SCSI HDD images — file-backed through the StorageManager so guest writes persist.</summary>
+        /// <summary>
+        /// Mount handler for file-path-based SCSI HDD images — file-backed through the StorageManager so guest writes persist.
+        /// </summary>
         private bool MountScsiFile(int unit, string path, bool readOnly)
         {
             // A disk going on or off the bus is outside work for the sleeping SCSI card.
@@ -1710,7 +1784,9 @@ namespace RetroCore.Machines.MacIIci
             return true;
         }
 
-        /// <summary>Query handler — true when a target is mounted at <paramref name="unit"/>.</summary>
+        /// <summary>
+        /// Query handler — true when a target is mounted at <paramref name="unit"/>.
+        /// </summary>
         private bool IsScsiTargetMounted(int unit)
         {
             if (unit < 0 || unit >= MaxScsiTargets) return false;
@@ -1787,7 +1863,9 @@ namespace RetroCore.Machines.MacIIci
             return true;
         }
 
-        /// <summary>Mount handler for file-path-based floppy images — file-backed through the StorageManager so guest writes persist.</summary>
+        /// <summary>
+        /// Mount handler for file-path-based floppy images — file-backed through the StorageManager so guest writes persist.
+        /// </summary>
         private bool MountFloppyFile(int unit, string path, bool readOnly)
         {
             if (!System.IO.File.Exists(path)) return false;
@@ -1809,7 +1887,9 @@ namespace RetroCore.Machines.MacIIci
             _iwm.NotifyMediaChanged(unit);
         }
 
-        /// <summary>Unmount handler — releases the StorageManager image and clears the tracking slot.</summary>
+        /// <summary>
+        /// Unmount handler — releases the StorageManager image and clears the tracking slot.
+        /// </summary>
         private bool UnmountFloppyDrive(int unit)
         {
             if (unit < 0 || unit >= MaxFloppyDrives) return false;
@@ -1830,7 +1910,9 @@ namespace RetroCore.Machines.MacIIci
             Storage.Unmount(FloppySlotId, drive);
         }
 
-        /// <summary>Query handler — true when a floppy is mounted at <paramref name="unit"/>.</summary>
+        /// <summary>
+        /// Query handler — true when a floppy is mounted at <paramref name="unit"/>.
+        /// </summary>
         private bool IsFloppyDriveMounted(int unit)
         {
             if (unit < 0 || unit >= MaxFloppyDrives) return false;
@@ -1936,7 +2018,7 @@ namespace RetroCore.Machines.MacIIci
         /// next boot.
         /// </summary>
         /// <remarks>
-        /// NOTE: PA0 is a <b>reserved</b> Port A pin in both MAME (<c>via_in_a</c> always
+        /// NOTE: PA0 is a reserved Port A pin in both MAME (<c>via_in_a</c> always
         /// returns the model-ID constant) and the Apple "Guide to Macintosh Family Hardware"
         /// (Table 4-6) — it is NOT a diagnostic strap. The old "ground PA0 to force the
         /// serial Test Manager" belief was not grounded in the reference; the real
@@ -2083,9 +2165,13 @@ namespace RetroCore.Machines.MacIIci
         /// accept; VIA1 / RBV / SCC IRQs are LEVEL signals, so the IPL must be
         /// re-evaluated or a still-asserted source would be lost.
         /// </summary>
-        /// <param name="level">The interrupt level the CPU just accepted (unused — we
-        /// simply re-evaluate the full aggregate state).</param>
-        /// <param name="vector">The vector the CPU just dispatched (unused).</param>
+        /// <param name="level">
+        /// The interrupt level the CPU just accepted (unused — we
+        /// simply re-evaluate the full aggregate state).
+        /// </param>
+        /// <param name="vector">
+        /// The vector the CPU just dispatched (unused).
+        /// </param>
         private void OnCpuInterruptAcknowledged(int level, int vector)
         {
             FieldInterrupts();
@@ -2170,10 +2256,18 @@ namespace RetroCore.Machines.MacIIci
         /// Mouse at ADB address 3). The ADB bus accumulates the relative deltas and reports
         /// them on the next mouse TALK poll.
         /// </summary>
-        /// <param name="deltaX">Horizontal movement in host pixels (positive = right).</param>
-        /// <param name="deltaY">Vertical movement in host pixels (positive = down).</param>
-        /// <param name="button1">True while the primary (left) button is held.</param>
-        /// <param name="button2">True while the secondary button is held (the 1-button ADB mouse ignores it).</param>
+        /// <param name="deltaX">
+        /// Horizontal movement in host pixels (positive = right).
+        /// </param>
+        /// <param name="deltaY">
+        /// Vertical movement in host pixels (positive = down).
+        /// </param>
+        /// <param name="button1">
+        /// True while the primary (left) button is held.
+        /// </param>
+        /// <param name="button2">
+        /// True while the secondary button is held (the 1-button ADB mouse ignores it).
+        /// </param>
         public void MovePointer(int deltaX, int deltaY, bool button1, bool button2)
         {
             _adbBus.SetMouseDelta(deltaX, deltaY, button1, button2);
@@ -2334,16 +2428,18 @@ namespace RetroCore.Machines.MacIIci
 
         /// <summary>
         /// The folder under the machine's data folder that holds its symbol lists
-        /// (<c>&lt;data folder&gt;/Machines/Macintosh/Symbols</c>).
+        /// (<c>Machines/Macintosh/Symbols</c>).
         /// </summary>
         public const string SymbolsSubfolder = "Symbols";
 
-        /// <summary>The file name of the Mac IIci ROM symbol list in <see cref="SymbolsSubfolder"/>.</summary>
+        /// <summary>
+        /// The file name of the Mac IIci ROM symbol list in <see cref="SymbolsSubfolder"/>.
+        /// </summary>
         public const string RomSymbolFileName = "MacintoshIIci.symmap";
 
         /// <summary>
         /// Gets the full path the machine reads its ROM symbol list from:
-        /// <c>&lt;data folder&gt;/Machines/Macintosh/Symbols/MacintoshIIci.symmap</c>, in the data folder
+        /// <c>Machines/Macintosh/Symbols/MacintoshIIci.symmap</c>, in the data folder
         /// in use. The file need not be there.
         /// </summary>
         public static string RomSymbolFilePath =>
@@ -2360,7 +2456,9 @@ namespace RetroCore.Machines.MacIIci
         /// debugger shows plain addresses), and says so in one log line that names the file.
         /// A file that is there but is not a symbol list is an error: it is not passed over.
         /// </remarks>
-        /// <returns>The loaded symbol list, or the empty one when the file is not installed.</returns>
+        /// <returns>
+        /// The loaded symbol list, or the empty one when the file is not installed.
+        /// </returns>
         /// <exception cref="System.IO.InvalidDataException">
         /// Thrown when the file is there but is not a good <c>.symmap</c> file; the text names the file.
         /// </exception>

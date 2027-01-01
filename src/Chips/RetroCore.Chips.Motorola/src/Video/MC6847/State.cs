@@ -40,8 +40,8 @@ namespace RetroCore.Chips.Motorola.Video.MC6847
     }
 
     /// <summary>
-    /// Base VDG colour values (used for BLACK; the rendered palette below is the
-    /// Dragon-measured colours_array).
+    /// Fixed colour values: BLACK is what a dark dot is drawn with, GREEN the power-on fill.
+    /// The rendered palette is the colours_array below.
     /// </summary>
     internal enum Colours
     {
@@ -88,34 +88,68 @@ namespace RetroCore.Chips.Motorola.Video.MC6847
         const int FONT_HEIGHT = Font.Height;
         const int FONT_WIDTH = 8;
 
-        // MC6847 VDG palette. These are the colours XRoar actually DISPLAYS for a
-        // Dragon (its composite/NTSC render path), sampled pixel-for-pixel from
-        // XRoar output — they are more muted than the raw "ideal" data-sheet
-        // table (e.g. green is a medium 0x1DAA1D, not neon 0x0AFF0A). The four
-        // CSS=0 colours (green/yellow/blue/red) are exact samples; the CSS=1 set
-        // (buff/cyan/magenta/orange) and the alpha extras are NOT yet sampled
-        // from XRoar (no reference screen using them) and remain best-effort.
-        uint[] colors_array = new uint[]
-        {
-            0x1DAA1D, /* GREEN   — XRoar-sampled */
-			0xFFFF83, /* YELLOW  — XRoar-sampled */
-			0x1B166B, /* BLUE    — XRoar-sampled */
-			0x6B0F1B, /* RED     — XRoar-sampled */
-			0xFFFFFF, /* BUFF (white)  — best-effort (not sampled) */
-			0x0AD470, /* CYAN          — best-effort */
-			0xFF1CFF, /* MAGENTA       — best-effort */
-			0xFF430A, /* ORANGE        — best-effort */
+        // The colours of the MC6847 and the MC6847T1, worked out from the voltages on the chip's three video pins
+        // as a colour television does it.
+        //
+        // Voltages, typical values, here in millivolts (MC6847 data sheet, 1984, table "DC (static)
+        // characteristics" on page 3; the MC6847T1 data sheet, 1985, pages 3 and 4, gives the same numbers):
+        //   Y, where a lower voltage is brighter: black 0.72, white low 0.65, white medium 0.54, white high 0.42 V
+        //   phase A and phase B: low 1.0, middle 1.5, high 2.0 V; the burst is 1.25 V on phase B
+        // Phase A is R-Y and phase B is B-Y (MC6847 data sheet, page 15).
+        //
+        // Which colour has which level (MC6847 data sheet, figure 10 on page 9; the MC6847T1 data sheet,
+        // figure 13 on page 10, shows the same):
+        //                Y       A       B
+        //     green      medium  low     low
+        //     yellow     high    middle  low
+        //     blue       low     middle  high
+        //     red        low     high    middle
+        //     buff       high    middle  middle
+        //     cyan       medium  low     middle
+        //     magenta    medium  high    high
+        //     orange     medium  high    low
+        //
+        // Brightness: CHOICE, no document gives it. Black is drawn as no light and white high as full light, the
+        // levels between them in proportion: a television whose brightness and contrast knobs are set for this
+        // chip.
+        //
+        // Strength of the colour: a television measures it against the burst. The FCC standard (47 CFR 73.699,
+        // figure 6) gives the levels as parts of the peak carrier: blanking 0.75, reference white 0.125, so
+        // blanking to white is 0.625; the sync pulse is what is left above blanking, 0.25; and the burst is as
+        // high from peak to peak as the sync pulse (0.90 to 1.1 of it), so 0.125 to each side. That is 0.2 of
+        // blanking to white. Black lies 0.075 of that range from blanking (47 CFR 73.682(a)(17)), so the burst is
+        // 0.2 / 0.925 of black to white. The chip gives the burst 0.25 V and a colour 0.5 V, so a colour signal
+        // is twice as strong as the burst.
+        //
+        // From the two colour signals to red, green and blue (47 CFR 73.682(a)(20) and 73.699, figure 8): the
+        // signal carries (R-Y) / 1.14 and (B-Y) / 2.03, with the burst at minus B-Y as on the chip, and
+        // Y = 0.30 R + 0.59 G + 0.11 B. (The 2001 print of 73.682 shows the last factor as "0.-1"; it is what is
+        // left of 1.)
+        //
+        // The colour strength scales the two colour signals before this step, as the colour knob of a television
+        // does: 1 is the chip's own signal, 0 leaves the brightness alone and gives greys.
+        //
+        // The rasteriser draws with entries 0 to 7 only. The last four are the colours of the text modes:
+        // figure 10 gives orange text white high. CHOICE: for the dark green and the dark orange behind the text
+        // (MC6847 data sheet, page 18) the data sheets give no voltage; black with the colour signals of green
+        // and orange is used.
+        private const int YBlack = 720;
+        private const int YWhiteLow = 650;
+        private const int YWhiteMedium = 540;
+        private const int YWhiteHigh = 420;
+        private const int ChromaLow = 1000;
+        private const int ChromaMiddle = 1500;
+        private const int ChromaHigh = 2000;
+        private const int ChromaBurst = 1250;
+        private const double BurstInTheStandard = 0.2 / 0.925;
+        private const double FullLight = 255.0;
 
-			0x090909, /* BLACK */
-			0x1DAA1D, /* GREEN */
-			0x090909, /* BLACK */
-			0xFFFFFF, /* BUFF */
+        readonly uint[] colors_array = new uint[16];
 
-			0x004100, /* ALPHANUMERIC DARK GREEN */
-			0x1DAA1D, /* ALPHANUMERIC BRIGHT GREEN */
-			0x6B0000, /* ALPHANUMERIC DARK ORANGE */
-			0xFFB543  /* ALPHANUMERIC BRIGHT ORANGE */
-		};
+        // The strength the table is worked out for, and the one asked for. The second becomes the first at the
+        // top of a picture, so a picture is never drawn with two strengths.
+        double colour_strength = 1.0;
+        double requested_colour_strength = 1.0;
 
         const int SCREEN_HEIGHT_CHAR = 16;
 
@@ -162,8 +196,97 @@ namespace RetroCore.Chips.Motorola.Video.MC6847
         public State()
         {
             rgba8_buffer = new uint[256 * 192];
+            BuildColours(colour_strength);
             Reset();
         }
+
+        /// <summary>
+        /// How strong the colours are: 1 as the chip gives them, 0 for greys of the same brightness.
+        /// </summary>
+        /// <remarks>
+        /// A new value is used from the top of the next picture on.
+        /// </remarks>
+        /// <exception cref="ArgumentOutOfRangeException">
+        /// The value is below 0 or is not a number.
+        /// </exception>
+        internal double ColourStrength
+        {
+            get => System.Threading.Volatile.Read(ref requested_colour_strength);
+            set
+            {
+                if (!(value >= 0.0) || double.IsInfinity(value))
+                {
+                    throw new ArgumentOutOfRangeException(nameof(value), value, "The colour strength is 0 or more.");
+                }
+                System.Threading.Volatile.Write(ref requested_colour_strength, value);
+            }
+        }
+
+        /// <summary>
+        /// Works the sixteen colours out for one colour strength. Called when the chip is made and when the
+        /// strength has changed, never while a line is drawn.
+        /// </summary>
+        /// <param name="strength">
+        /// The colour strength, 1 for the chip's own signal.
+        /// </param>
+        void BuildColours(double strength)
+        {
+            colors_array[0] = DecodeColour(YWhiteMedium, ChromaLow, ChromaLow, strength);        /* GREEN */
+            colors_array[1] = DecodeColour(YWhiteHigh, ChromaMiddle, ChromaLow, strength);       /* YELLOW */
+            colors_array[2] = DecodeColour(YWhiteLow, ChromaMiddle, ChromaHigh, strength);       /* BLUE */
+            colors_array[3] = DecodeColour(YWhiteLow, ChromaHigh, ChromaMiddle, strength);       /* RED */
+            colors_array[4] = DecodeColour(YWhiteHigh, ChromaMiddle, ChromaMiddle, strength);    /* BUFF (white) */
+            colors_array[5] = DecodeColour(YWhiteMedium, ChromaLow, ChromaMiddle, strength);     /* CYAN */
+            colors_array[6] = DecodeColour(YWhiteMedium, ChromaHigh, ChromaHigh, strength);      /* MAGENTA */
+            colors_array[7] = DecodeColour(YWhiteMedium, ChromaHigh, ChromaLow, strength);       /* ORANGE */
+
+            colors_array[8] = DecodeColour(YBlack, ChromaMiddle, ChromaMiddle, strength);        /* BLACK */
+            colors_array[9] = DecodeColour(YWhiteMedium, ChromaLow, ChromaLow, strength);        /* GREEN */
+            colors_array[10] = DecodeColour(YBlack, ChromaMiddle, ChromaMiddle, strength);       /* BLACK */
+            colors_array[11] = DecodeColour(YWhiteHigh, ChromaMiddle, ChromaMiddle, strength);   /* BUFF */
+
+            colors_array[12] = DecodeColour(YBlack, ChromaLow, ChromaLow, strength);             /* ALPHANUMERIC DARK GREEN */
+            colors_array[13] = DecodeColour(YWhiteMedium, ChromaLow, ChromaLow, strength);       /* ALPHANUMERIC BRIGHT GREEN */
+            colors_array[14] = DecodeColour(YBlack, ChromaHigh, ChromaLow, strength);            /* ALPHANUMERIC DARK ORANGE */
+            colors_array[15] = DecodeColour(YWhiteHigh, ChromaHigh, ChromaLow, strength);        /* ALPHANUMERIC BRIGHT ORANGE */
+            colour_strength = strength;
+        }
+
+        /// <summary>
+        /// Works one colour out from the voltages on the Y, phase A and phase B pins.
+        /// </summary>
+        /// <param name="y">
+        /// The voltage on Y, in millivolts.
+        /// </param>
+        /// <param name="phaseA">
+        /// The voltage on phase A (R-Y), in millivolts.
+        /// </param>
+        /// <param name="phaseB">
+        /// The voltage on phase B (B-Y), in millivolts.
+        /// </param>
+        /// <param name="strength">
+        /// The colour strength, 1 for the chip's own signal.
+        /// </param>
+        /// <returns>
+        /// The colour as 0xRRGGBB.
+        /// </returns>
+        private static uint DecodeColour(int y, int phaseA, int phaseB, double strength)
+        {
+            // All levels are in steps of 1/255 of full light. The brightness is worked out from whole
+            // millivolts so that a level that lies exactly between two steps (white low is 59.5) stays there.
+            double brightness = (YBlack - y) * FullLight / (YBlack - YWhiteHigh);
+            double perMillivolt = strength * FullLight * BurstInTheStandard / (ChromaMiddle - ChromaBurst);
+            double redDifference = (phaseA - ChromaMiddle) * perMillivolt * 1.14;
+            double blueDifference = (phaseB - ChromaMiddle) * perMillivolt * 2.03;
+            double greenDifference = -((0.30 * redDifference) + (0.11 * blueDifference)) / 0.59;
+
+            return (ToByte(brightness + redDifference) << 16)
+                | (ToByte(brightness + greenDifference) << 8)
+                | ToByte(brightness + blueDifference);
+        }
+
+        // A picture tube gives no light below black and none above full drive.
+        private static uint ToByte(double level) => (uint)(Math.Clamp(level, 0.0, FullLight) + 0.5);
 
         internal void Reset()
         {
@@ -198,6 +321,10 @@ namespace RetroCore.Chips.Motorola.Video.MC6847
 		 */
         internal void BeginFrame()
         {
+            // A colour strength asked for since the last picture is taken over here.
+            double asked = System.Threading.Volatile.Read(ref requested_colour_strength);
+            if (asked != colour_strength) BuildColours(asked);
+
             fetch_addr = video_ram_offset << 9;
             row_sub_line = 0;
             row_cell_height = 0;   // force a fetch on the first scanline

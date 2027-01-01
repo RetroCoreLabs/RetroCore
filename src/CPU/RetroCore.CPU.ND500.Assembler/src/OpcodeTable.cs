@@ -2086,6 +2086,9 @@ namespace RetroCore.CPU.ND500.Assembler
             AddInstruction(0xFE31, "cad=:", DataTypePrefixes.None, 1, 0, 6);
             AddInstruction(0xFE32, "cad=:", DataTypePrefixes.None, 1, 0, 7);
             AddInstruction(0xFE33, "cad=:", DataTypePrefixes.None, 1, 0, 8);
+            // Not in ND-05.009.4; from the microprogram of the ND-500 (10611, 000511B and 000512B).
+            AddInstruction(0xFE56, "ces=:", DataTypePrefixes.None, 1, 0, 0);
+            AddInstruction(0xFE57, "cas=:", DataTypePrefixes.None, 1, 0, 0);
             AddInstruction(0xFE7C, "ps=:", DataTypePrefixes.None, 1, 0, 0);
             AddInstruction(0xFDC9, "ps=:", DataTypePrefixes.None, 1, 0, 1);
             AddInstruction(0xFDCB, "ps=:", DataTypePrefixes.None, 1, 0, 2);

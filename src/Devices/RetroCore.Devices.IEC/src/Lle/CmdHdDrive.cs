@@ -159,7 +159,9 @@ namespace RetroCore.Devices.IEC.Lle
 
         // ── Constants ──
 
-        /// <summary>The device number the boot ROM itself answers as (ROM $D27A).</summary>
+        /// <summary>
+        /// The device number the boot ROM itself answers as (ROM $D27A).
+        /// </summary>
         public const int BootRomDeviceNumber = 30;
 
         /// <summary>
@@ -168,13 +170,19 @@ namespace RetroCore.Devices.IEC.Lle
         /// </summary>
         public const int DefaultDeviceNumber = 12;
 
-        /// <summary>The SCSI ID of the hard disk (ROM $D1BA).</summary>
+        /// <summary>
+        /// The SCSI ID of the hard disk (ROM $D1BA).
+        /// </summary>
         public const byte DiskScsiId = 0;
 
-        /// <summary>The SCSI ID of the drive's own controller (ROM $D267).</summary>
+        /// <summary>
+        /// The SCSI ID of the drive's own controller (ROM $D267).
+        /// </summary>
         public const byte HostScsiId = 7;
 
-        /// <summary>Drive CPU cycles per second.</summary>
+        /// <summary>
+        /// Drive CPU cycles per second.
+        /// </summary>
         public const int CpuHz = 2_000_000;
 
         /// <summary>
@@ -198,7 +206,9 @@ namespace RetroCore.Devices.IEC.Lle
 
         private const int RomSize = 0x4000;
 
-        /// <summary>Size of the boot ROM file in bytes: the 16 KB ROM twice.</summary>
+        /// <summary>
+        /// Size of the boot ROM file in bytes: the 16 KB ROM twice.
+        /// </summary>
         public const int RomImageSize = 0x8000;
 
         // Heads and sectors a track of the disk as FORMAT UNIT and MODE SENSE see it: our choice.
@@ -226,7 +236,9 @@ namespace RetroCore.Devices.IEC.Lle
 
         private const uint PpiBase = 0x8800;
 
-        /// <summary>The drive's name, as the message about a missing ROM gives it.</summary>
+        /// <summary>
+        /// The drive's name, as the message about a missing ROM gives it.
+        /// </summary>
         public const string DriveDisplayName = "CMD HD hard drive";
 
         private const string DriveFolder = "CMDHD";
@@ -308,24 +320,34 @@ namespace RetroCore.Devices.IEC.Lle
 
         // ── Events ──
 
-        /// <summary>Raised before each drive CPU instruction with its address. For traces.</summary>
+        /// <summary>
+        /// Raised before each drive CPU instruction with its address. For traces.
+        /// </summary>
         public event DriveStepObserved? OnDriveStep;
 
         // ── Constructors ──
 
-        /// <summary>Makes a drive with the boot ROM from the data folder and no disk.</summary>
+        /// <summary>
+        /// Makes a drive with the boot ROM from the data folder and no disk.
+        /// </summary>
         public CmdHdDrive()
             : this(FindRom(), null, DefaultDeviceNumber)
         {
         }
 
-        /// <summary>Makes a drive.</summary>
+        /// <summary>
+        /// Makes a drive.
+        /// </summary>
         /// <param name="romImage">
         /// The boot ROM: the 32768-byte file (the 16 KB ROM twice) or the 16 KB alone. Null or
         /// another size gives a board with no ROM, whose CPU runs nothing useful.
         /// </param>
-        /// <param name="image">The hard disk, or null for a drive with no disk mounted.</param>
-        /// <param name="labelDeviceNumber">The number shown for the drive in the bus list.</param>
+        /// <param name="image">
+        /// The hard disk, or null for a drive with no disk mounted.
+        /// </param>
+        /// <param name="labelDeviceNumber">
+        /// The number shown for the drive in the bus list.
+        /// </param>
         public CmdHdDrive(byte[]? romImage, CmdHdDiskImage? image, int labelDeviceNumber = DefaultDeviceNumber)
             : base(labelDeviceNumber, LowestLabelNumber, HighestLabelNumber)
         {
@@ -406,43 +428,67 @@ namespace RetroCore.Devices.IEC.Lle
 
         // ── Properties ──
 
-        /// <summary>True when a boot ROM of the right size was given.</summary>
+        /// <summary>
+        /// True when a boot ROM of the right size was given.
+        /// </summary>
         public bool HasRom => _hasRom;
 
-        /// <summary>The drive CPU's program counter.</summary>
+        /// <summary>
+        /// The drive CPU's program counter.
+        /// </summary>
         public ushort ProgramCounter => _cpu.Registers.State.PC;
 
         /// <inheritdoc/>
         public override CpuMOS6502 Cpu => _cpu;
 
-        /// <summary>VIA1 at $8000: the IEC side.</summary>
+        /// <summary>
+        /// VIA1 at $8000: the IEC side.
+        /// </summary>
         public MOS6522VIA Via1 => _via1;
 
-        /// <summary>VIA2 at $8400: the SCSI side.</summary>
+        /// <summary>
+        /// VIA2 at $8400: the SCSI side.
+        /// </summary>
         public MOS6522VIA Via2 => _via2;
 
-        /// <summary>The 8255 at $8800.</summary>
+        /// <summary>
+        /// The 8255 at $8800.
+        /// </summary>
         public I8255PPI Ppi => _ppi;
 
-        /// <summary>The clock chip at $8C00.</summary>
+        /// <summary>
+        /// The clock chip at $8C00.
+        /// </summary>
         public RTC72421 Clock => _rtc;
 
-        /// <summary>The SCSI bus inside the drive.</summary>
+        /// <summary>
+        /// The SCSI bus inside the drive.
+        /// </summary>
         public SCSIBus ScsiBus => _scsiBus;
 
-        /// <summary>The hard disk on the SCSI bus (its <c>OnCommand</c> event shows each command).</summary>
+        /// <summary>
+        /// The hard disk on the SCSI bus (its <c>OnCommand</c> event shows each command).
+        /// </summary>
         public SCSIFullDevice ScsiDisk => _scsiDisk;
 
-        /// <summary>The mounted disk file, or null.</summary>
+        /// <summary>
+        /// The mounted disk file, or null.
+        /// </summary>
         public CmdHdDiskImage? Image => _image;
 
-        /// <summary>The lamp latch at $8F00 as last written (a lamp is lit while its bit is 0).</summary>
+        /// <summary>
+        /// The lamp latch at $8F00 as last written (a lamp is lit while its bit is 0).
+        /// </summary>
         public byte LampLatch => _latch;
 
-        /// <summary>The ACTIVITY lamp.</summary>
+        /// <summary>
+        /// The ACTIVITY lamp.
+        /// </summary>
         public bool ActivityLamp => (_latch & LatchActivity) == 0;
 
-        /// <summary>The ERROR lamp.</summary>
+        /// <summary>
+        /// The ERROR lamp.
+        /// </summary>
         public bool ErrorLamp => (_latch & LatchError) == 0;
 
         /// <inheritdoc/>
@@ -454,28 +500,44 @@ namespace RetroCore.Devices.IEC.Lle
             return new IecDriveState { LightOn = ActivityLamp, ErrorLightOn = ErrorLamp };
         }
 
-        /// <summary>The SWAP 8 lamp.</summary>
+        /// <summary>
+        /// The SWAP 8 lamp.
+        /// </summary>
         public bool Swap8Lamp => (_latch & LatchSwap8) == 0;
 
-        /// <summary>The SWAP 9 lamp.</summary>
+        /// <summary>
+        /// The SWAP 9 lamp.
+        /// </summary>
         public bool Swap9Lamp => (_latch & LatchSwap9) == 0;
 
-        /// <summary>The GEOS lamp.</summary>
+        /// <summary>
+        /// The GEOS lamp.
+        /// </summary>
         public bool GeosLamp => (_latch & LatchGeos) == 0;
 
-        /// <summary>The WRITE PROTECT lamp.</summary>
+        /// <summary>
+        /// The WRITE PROTECT lamp.
+        /// </summary>
         public bool WriteProtectLamp => (_latch & LatchWriteProtect) == 0;
 
-        /// <summary>True while the boot ROM is switched in at $C000-$FFFF; false once the DOS runs from RAM.</summary>
+        /// <summary>
+        /// True while the boot ROM is switched in at $C000-$FFFF; false once the DOS runs from RAM.
+        /// </summary>
         public bool RomSwitchedIn => (_portCPins & PortCRomIn) != 0;
 
-        /// <summary>True while the SWAP 8 button is held down.</summary>
+        /// <summary>
+        /// True while the SWAP 8 button is held down.
+        /// </summary>
         public bool Swap8Down => _swap8Down;
 
-        /// <summary>True while the SWAP 9 button is held down.</summary>
+        /// <summary>
+        /// True while the SWAP 9 button is held down.
+        /// </summary>
         public bool Swap9Down => _swap9Down;
 
-        /// <summary>True while the WRITE PROTECT button is held down.</summary>
+        /// <summary>
+        /// True while the WRITE PROTECT button is held down.
+        /// </summary>
         public bool WriteProtectDown => _writeProtectDown;
 
         /// <inheritdoc/>
@@ -484,8 +546,12 @@ namespace RetroCore.Devices.IEC.Lle
 
         // ── Public methods ──
 
-        /// <summary>Finds the boot ROM file in the data folder (<c>Drives/CMDHD/ROMs</c>).</summary>
-        /// <returns>The file's bytes, or null when it is not there.</returns>
+        /// <summary>
+        /// Finds the boot ROM file in the data folder (<c>Drives/CMDHD/ROMs</c>).
+        /// </summary>
+        /// <returns>
+        /// The file's bytes, or null when it is not there.
+        /// </returns>
         public static byte[]? FindRom()
         {
             return LleDriveRoms.Find(DriveFolder, s_romFileNames, RomImageSize);
@@ -495,35 +561,57 @@ namespace RetroCore.Devices.IEC.Lle
         /// Says in plain words that the boot ROM is not installed: the drive, the file name wanted, the
         /// size and the folder searched.
         /// </summary>
-        /// <returns>The text.</returns>
+        /// <returns>
+        /// The text.
+        /// </returns>
         public static string DescribeMissingRom()
         {
             return LleDriveRoms.DescribeMissingRom(DriveDisplayName, DriveFolder, s_romFileNames, RomImageSize);
         }
 
-        /// <summary>Whether the disk in the drive is this file.</summary>
-        /// <param name="path">A file.</param>
-        /// <returns><c>true</c> when it is.</returns>
+        /// <summary>
+        /// Whether the disk in the drive is this file.
+        /// </summary>
+        /// <param name="path">
+        /// A file.
+        /// </param>
+        /// <returns>
+        /// <c>true</c> when it is.
+        /// </returns>
         public bool HoldsFile(string path)
         {
             return _image?.FilePath != null && System.IO.Path.GetFullPath(_image.FilePath) == System.IO.Path.GetFullPath(path);
         }
 
-        /// <summary>Reads a byte of the drive's memory as its CPU sees it.</summary>
-        /// <param name="address">The address.</param>
-        /// <returns>The byte.</returns>
+        /// <summary>
+        /// Reads a byte of the drive's memory as its CPU sees it.
+        /// </summary>
+        /// <param name="address">
+        /// The address.
+        /// </param>
+        /// <returns>
+        /// The byte.
+        /// </returns>
         public byte Peek(uint address) => _bus.ReadMemory(address & 0xFFFF);
 
-        /// <summary>Writes a byte of the drive's memory as its CPU would.</summary>
-        /// <param name="address">The address.</param>
-        /// <param name="value">The byte.</param>
+        /// <summary>
+        /// Writes a byte of the drive's memory as its CPU would.
+        /// </summary>
+        /// <param name="address">
+        /// The address.
+        /// </param>
+        /// <param name="value">
+        /// The byte.
+        /// </param>
         public void Poke(uint address, byte value) => _bus.WriteMemory(address & 0xFFFF, value);
 
         /// <summary>
         /// Puts a disk in the drive, or takes it out with null. The disk that was mounted is
         /// closed. The drive is not reset: do that with <see cref="PressReset"/>.
         /// </summary>
-        /// <param name="image">The disk file, or null.</param>
+        /// <param name="image">
+        /// The disk file, or null.
+        /// </param>
         public void MountImage(CmdHdDiskImage? image)
         {
             if (_image != null && !ReferenceEquals(_image, image))
@@ -576,9 +664,15 @@ namespace RetroCore.Devices.IEC.Lle
         /// cannot be right for both cases, so the hold is counted from the ROM's read. Our
         /// choice, standing in for a person who lets go when the drive has started.
         /// </remarks>
-        /// <param name="swap8">Hold SWAP 8.</param>
-        /// <param name="swap9">Hold SWAP 9.</param>
-        /// <param name="writeProtect">Hold WRITE PROTECT.</param>
+        /// <param name="swap8">
+        /// Hold SWAP 8.
+        /// </param>
+        /// <param name="swap9">
+        /// Hold SWAP 9.
+        /// </param>
+        /// <param name="writeProtect">
+        /// Hold WRITE PROTECT.
+        /// </param>
         public void ResetHolding(bool swap8, bool swap9, bool writeProtect)
         {
             _swap8Down = swap8;
@@ -606,38 +700,54 @@ namespace RetroCore.Devices.IEC.Lle
             ResetHolding(swap8: false, swap9: false, writeProtect: true);
         }
 
-        /// <summary>Holds or lets go of the SWAP 8 button.</summary>
-        /// <param name="down">True = held down.</param>
+        /// <summary>
+        /// Holds or lets go of the SWAP 8 button.
+        /// </summary>
+        /// <param name="down">
+        /// True = held down.
+        /// </param>
         public void SetSwap8Button(bool down)
         {
             _swap8Down = down;
             PresentPanel();
         }
 
-        /// <summary>Holds or lets go of the SWAP 9 button.</summary>
-        /// <param name="down">True = held down.</param>
+        /// <summary>
+        /// Holds or lets go of the SWAP 9 button.
+        /// </summary>
+        /// <param name="down">
+        /// True = held down.
+        /// </param>
         public void SetSwap9Button(bool down)
         {
             _swap9Down = down;
             PresentPanel();
         }
 
-        /// <summary>Holds or lets go of the WRITE PROTECT button.</summary>
-        /// <param name="down">True = held down.</param>
+        /// <summary>
+        /// Holds or lets go of the WRITE PROTECT button.
+        /// </summary>
+        /// <param name="down">
+        /// True = held down.
+        /// </param>
         public void SetWriteProtectButton(bool down)
         {
             _writeProtectDown = down;
             PresentPanel();
         }
 
-        /// <summary>Presses SWAP 8 and lets it go after <see cref="ButtonPressCycles"/>.</summary>
+        /// <summary>
+        /// Presses SWAP 8 and lets it go after <see cref="ButtonPressCycles"/>.
+        /// </summary>
         public void PressSwap8()
         {
             SetSwap8Button(true);
             _buttonReleaseCycles = ButtonPressCycles;
         }
 
-        /// <summary>Presses SWAP 9 and lets it go after <see cref="ButtonPressCycles"/>.</summary>
+        /// <summary>
+        /// Presses SWAP 9 and lets it go after <see cref="ButtonPressCycles"/>.
+        /// </summary>
         public void PressSwap9()
         {
             SetSwap9Button(true);
@@ -740,14 +850,18 @@ namespace RetroCore.Devices.IEC.Lle
         /// the host's clock, so the clock chip and the drive's CPU never drift apart: the ROM
         /// times a held button by the seconds digit (ROM $D0DE).
         /// </summary>
-        /// <param name="start">The time the clock shows now.</param>
+        /// <param name="start">
+        /// The time the clock shows now.
+        /// </param>
         public void SetClockStart(DateTime start)
         {
             _clockStart = start;
             _clockCycles = 0;
         }
 
-        /// <summary>Closes the mounted disk file.</summary>
+        /// <summary>
+        /// Closes the mounted disk file.
+        /// </summary>
         public void Dispose()
         {
             if (_image != null)

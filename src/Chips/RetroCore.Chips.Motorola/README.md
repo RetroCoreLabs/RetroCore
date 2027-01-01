@@ -30,6 +30,31 @@ is the default. The MC6847T1 differs in the text modes only:
 Its characters stand two lines higher in their cell, and it has no semigraphics 6. `BorderColor` gives
 the colour of the border; the border is not part of the picture.
 
+### Colours
+
+The eight colours are worked out from the voltages on the chip's three video pins, as a colour television
+turns them into red, green and blue. The voltages are the typical values of the data sheet (MC6847, 1984,
+page 3 and figure 10; the MC6847T1 sheet gives the same). The strength of the colour is measured against
+the chip's colour burst, and the burst, the black level and the step from the two colour signals to red,
+green and blue are those of the American television standard (47 CFR 73.682 and 73.699, figures 6 and 8).
+Black is drawn as no light and the brightest level as full light.
+
+| Colour | Y | Phase A (R-Y) | Phase B (B-Y) | As drawn |
+|---|---|---|---|---|
+| green | 0.54 V | 1.0 V | 1.0 V | `1BFF00` |
+| yellow | 0.42 V | 1.5 V | 1.0 V | `FFFF1F` |
+| blue | 0.65 V | 1.5 V | 2.0 V | `3C12FF` |
+| red | 0.65 V | 2.0 V | 1.5 V | `B9003C` |
+| buff | 0.42 V | 1.5 V | 1.5 V | `FFFFFF` |
+| cyan | 0.54 V | 1.0 V | 1.5 V | `1BD999` |
+| magenta | 0.54 V | 2.0 V | 2.0 V | `FF2FFF` |
+| orange | 0.54 V | 2.0 V | 1.0 V | `FF8300` |
+
+`ColourStrength` is the colour knob of the television: the two colour signals are multiplied by it before
+they become red, green and blue. 1 is the chip's own signal, 0 gives greys of the same brightness. A new
+value is used from the next picture on. `VdgColour` holds the machine setting `colour` with its three steps:
+`full` (1), `soft` (0.5) and `none` (0). No document gives a value for a softer picture; half is a choice.
+
 See the [API reference](https://retrocorelabs.github.io/RetroCore/api/RetroCore.Chips.Motorola.html) for the full surface area exposed by this NuGet package.
 
 <!-- BEGIN nuget-template-sections (auto-managed by src/eng/scripts/sync-package-readme-template-sections.ps1) -->

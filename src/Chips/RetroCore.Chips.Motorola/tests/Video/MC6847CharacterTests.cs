@@ -25,9 +25,9 @@ namespace RetroCore.Chips.Motorola.Tests.Video
     {
         private const uint Rgb = 0x00FFFFFF;
         private const uint Black = 0x000000;
-        private const uint Green = 0x1DAA1D;
+        private const uint Green = 0x1BFF00;
         private const uint Buff = 0xFFFFFF;
-        private const uint Orange = 0xFF430A;
+        private const uint Orange = 0xFF8300;
 
         private const byte Css = 0x01;
         private const byte Gm0 = 0x02;
@@ -220,7 +220,7 @@ namespace RetroCore.Chips.Motorola.Tests.Video
         [Test]
         public void Semigraphics([Values] VdgPart part, [Values(0, Gm0, Gm1, Gm2, Gm0 | Gm1 | Gm2)] int pins)
         {
-            uint[] colours = { Green, 0xFFFF83, 0x1B166B, 0x6B0F1B, Buff, 0x0AD470, 0xFF1CFF, Orange };
+            uint[] colours = { Green, 0xFFFF1F, 0x3C12FF, 0xB9003C, Buff, 0x1BD999, 0xFF2FFF, Orange };
             for (int c = 0; c < 0x200; c++) _memory[0x400 + c] = (byte)(0x80 | c);
             uint[] picture = Draw(part, (byte)pins);
             bool six = part == VdgPart.MC6847 && (pins & Gm0) != 0;

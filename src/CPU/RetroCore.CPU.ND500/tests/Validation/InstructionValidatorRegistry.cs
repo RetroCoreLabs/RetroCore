@@ -428,6 +428,8 @@ namespace RetroCore.CPU.ND500.Tests.Validation
             InitializeValidator("cad:=", "MOVE", null);
             InitializeValidator("cad=:", "MOVE", null);
             InitializeValidator("ced=:", "MOVE", null);
+            InitializeValidator("ces=:", "MOVE", null);
+            InitializeValidator("cas=:", "MOVE", null);
             InitializeValidator("st1:=", "MOVE", null);
             InitializeValidator("st1=:", "MOVE", null);
 

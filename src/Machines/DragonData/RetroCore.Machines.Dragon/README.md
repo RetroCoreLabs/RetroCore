@@ -100,6 +100,16 @@ device **2049** (swapping to disk over DriveWire uses the same numbering).
   the MOOH cartridge below. The NX32 card above does not use them yet.
 - ✅ The **becker / DriveWire** port is modelled on the Dragon 32 and the Dragon 64 (see "Becker port" below).
 
+## Colours
+
+The colours are worked out from the voltages in Motorola's data sheet of the video chip (see the README of
+`RetroCore.Chips.Motorola`). The setting **Colour** is the colour knob of the television: "As the chip gives
+it", "Soft" (the colour turned down to half) or "Black and white". It can be changed while the machine runs.
+
+```
+machine.start dragon64 --args "--colour=soft"
+```
+
 ## MOOH cartridge (Dragon 64)
 
 The MOOH is a cartridge with 512 KB of RAM behind a DAT (task registers at

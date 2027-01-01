@@ -20,7 +20,7 @@ namespace RetroCore.Chips.MOS.Tests
     ///  - Timer 2 "exactly one interrupt per T2CH write" gate.
     ///  - All eight shift-register ACR modes (bits 4:2) — disabled, T2, PHI2, external CB1.
     ///  - The IIci/ADB special case: SR clocked by Timer 2 (SRC = 001/101) — what the
-    ///    standalone T2 *timed* interrupt does while T2 is the shift-rate generator.
+    ///    standalone T2 timed interrupt does while T2 is the shift-rate generator.
     ///  - CA1/CA2/CB1/CB2 edge detection + PCR edge-polarity decode and the IFR flags.
     ///  - Port A/B DDR direction, write-back, and ACR input latching (ACR bits 0/1).
     ///

@@ -59,6 +59,11 @@ namespace RetroCore.Machines.Coco
     // slot on each model (CocoVariants.cs), given with --rom:cart=FILE.
     [MachineOption(Tab = MachineOptionTab.Ports, Name = "becker", RequiresReset = false,
         Description = "Becker port: connect $FF41 (status) and $FF42 (data) to a DriveWire server over TCP. Give HOST:PORT, a PORT, or nothing for 127.0.0.1:65504. Off by default.")]
+    // The colour knob of the television. The colours are worked out from the chip's voltages; the softer step
+    // turns the colour signal down, see VdgColour.
+    [MachineOption(Name = VdgColour.Option, Kind = MachineOptionKind.Enum, Default = VdgColour.Full, RequiresReset = false,
+        Values = VdgColour.Values, ValueLabels = VdgColour.Labels, ValueDescriptions = VdgColour.ValueDescriptions,
+        Description = VdgColour.Description)]
     public abstract class Coco12MachineBase : CocoMachineBase, IGraphicsMachine, IInputMachine, IMatrixKeyboardMachine, IVirtualKeyboardMachine, IConfigurableMachine, IScreenTextMachine
     {
         /// <summary>The machine option that picks the video chip of a CoCo 2.</summary>
@@ -338,6 +343,8 @@ namespace RetroCore.Machines.Coco
         /// Supports:
         ///
         /// - <c>--vdg=mc6847t1</c> or <c>--vdg=mc6847</c> picks the video chip of a CoCo 2.
+        /// - <c>--colour=full|soft|none</c> sets how strong the colours of the picture are, from the next picture
+        ///   on; see <see cref="VdgColour"/>.
         /// - <c>--becker[=HOST:PORT]</c> connects the Becker port ($FF41/$FF42) to a DriveWire server; see
         ///   <see cref="BeckerPort.ApplyOption"/>.
         /// - <c>--rom:cart=FILE</c> puts a cartridge ROM (8 or 16 KB) in the slot at $C000 and power-cycles the
@@ -349,7 +356,8 @@ namespace RetroCore.Machines.Coco
         /// The option switches.
         /// </param>
         /// <exception cref="System.ArgumentException">
-        /// The becker value is wrong or its server cannot be reached; there is no such video chip in the model; a
+        /// The becker value is wrong or its server cannot be reached; there is no such video chip in the model or
+        /// no such colour choice; a
         /// <c>--rom:</c> override names a slot other than
         /// <c>cart</c> (the BASIC ROMs are read when the machine is built); or the cartridge file cannot be used.
         /// </exception>
@@ -357,6 +365,7 @@ namespace RetroCore.Machines.Coco
         {
             if (args == null) return;
 
+            VdgColour.Apply(_vdg, args);
             _becker.ApplyOption(args);
 
             bool cartChanged = false;

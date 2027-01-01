@@ -25,7 +25,7 @@ namespace RetroCore.Chips.Motorola.Tests.Video
     ///
     /// Probe trick: <see cref="MC6847VDG"/> resets its framebuffer to
     /// <c>0x08FF08</c> (a bright green that is NOT in the render palette), while a
-    /// rendered green pixel is <c>0x30D200</c>. Any pixel still equal to the reset
+    /// rendered green pixel is <c>0x1BFF00</c>. Any pixel still equal to the reset
     /// fill was never drawn — a coverage hole.
     ///
     /// Mode is driven exactly as the Dragon hardware drives it: PIA1 Port B bits
@@ -46,16 +46,17 @@ namespace RetroCore.Chips.Motorola.Tests.Video
         // Render palette (the chip's colours_array). These are the values the VDG
         // writes; the power-on fill (0x08FF08) is deliberately different so an
         // un-rendered pixel is detectable.
-        // VDG palette as XRoar actually displays it (composite path), sampled
-        // pixel-for-pixel from XRoar output.
-        private const uint GREEN = 0x1DAA1D;
-        private const uint YELLOW = 0xFFFF83;
-        private const uint BLUE = 0x1B166B;
-        private const uint RED = 0x6B0F1B;
+        // The colours are worked out from the voltages in the MC6847 data sheet, page 3 and
+        // figure 10, as a television shows them; the calculation is with colours_array, and
+        // MC6847ColourTests works each one out again.
+        private const uint GREEN = 0x1BFF00;
+        private const uint YELLOW = 0xFFFF1F;
+        private const uint BLUE = 0x3C12FF;
+        private const uint RED = 0xB9003C;
         private const uint BUFF = 0xFFFFFF;   // "white"/buff
-        private const uint CYAN = 0x0AD470;
-        private const uint MAGENTA = 0xFF1CFF;
-        private const uint ORANGE = 0xFF430A;
+        private const uint CYAN = 0x1BD999;
+        private const uint MAGENTA = 0xFF2FFF;
+        private const uint ORANGE = 0xFF8300;
         private const uint BLACK = 0x000000;
         private const uint RESET_FILL = 0x08FF08;   // power-on fill, never rendered (distinct from rendered green)
 
