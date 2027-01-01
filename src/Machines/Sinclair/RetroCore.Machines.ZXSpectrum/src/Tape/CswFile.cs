@@ -126,11 +126,13 @@ namespace RetroCore.Machines.ZXSpectrum.Tape
                 throw new ArgumentException("The .csw file has a sample rate of 0.", nameof(data));
             }
             uint[] pulses = ReadPulses(packed, packing, pulseCount);
+
+            // The recording is the whole file: one block from the first byte to the last.
             return new TapeBlock[]
             {
                 new TapeRunLengthBlock(
                     pulses, rate, startsHigh ? TapeStartLevel.High : TapeStartLevel.Low,
-                    "CSW recording, " + pulses.Length + " pulses at " + rate + " Hz"),
+                    "CSW recording, " + pulses.Length + " pulses at " + rate + " Hz").PlaceInFile(0, data.Length),
             };
         }
 

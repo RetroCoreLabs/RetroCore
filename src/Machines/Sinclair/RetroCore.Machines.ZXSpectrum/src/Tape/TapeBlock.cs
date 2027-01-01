@@ -42,6 +42,44 @@ namespace RetroCore.Machines.ZXSpectrum.Tape
         public virtual int ControlValue => 0;
 
         /// <summary>
+        /// Gets where the block starts in the tape file, counted in bytes from the start of the file. 0 for a block
+        /// that was not read from a file.
+        /// </summary>
+        public long FileOffset { get; private set; }
+
+        /// <summary>
+        /// Gets how many bytes of the tape file the block takes, with its own header. 0 for a block that was not read
+        /// from a file.
+        /// </summary>
+        public long FileLength { get; private set; }
+
+        /// <summary>
+        /// Gets a value indicating whether the tape can be moved to a place inside the block. False for a block with a
+        /// pilot tone and data, which only loads from its start; true for a recording, which is one long row of
+        /// pulses with no start of its own.
+        /// </summary>
+        public virtual bool CanStartInside => false;
+
+        /// <summary>
+        /// Says where in the tape file the block was read from.
+        /// </summary>
+        /// <param name="offset">
+        /// The first byte of the block in the file.
+        /// </param>
+        /// <param name="length">
+        /// The number of bytes the block takes in the file.
+        /// </param>
+        /// <returns>
+        /// The block itself.
+        /// </returns>
+        public TapeBlock PlaceInFile(long offset, long length)
+        {
+            FileOffset = offset;
+            FileLength = length;
+            return this;
+        }
+
+        /// <summary>
         /// Puts the block back at its first pulse.
         /// </summary>
         public abstract void Restart();

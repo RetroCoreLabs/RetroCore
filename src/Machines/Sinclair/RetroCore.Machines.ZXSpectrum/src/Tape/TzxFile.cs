@@ -82,8 +82,9 @@ namespace RetroCore.Machines.ZXSpectrum.Tape
             int at = HeaderSize;
             while (at < data.Length)
             {
+                int start = at;
                 int id = data[at++];
-                blocks.Add(ReadBlock(id, data, ref at, blocks.Count));
+                blocks.Add(ReadBlock(id, data, ref at, blocks.Count).PlaceInFile(start, at - start));
             }
             return blocks.ToArray();
         }

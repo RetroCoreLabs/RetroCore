@@ -28,8 +28,11 @@ namespace RetroCore.Machines.ZXSpectrum.Snapshot
     ///  - <c>RAMP</c>: one memory bank of 16 KB, packed with zlib when bit 0 of its flags is set.
     ///  - <c>AY</c> and two zero bytes: the sound chip.
     /// <para><b>Blocks that stop the load</b></para>
-    /// A block for an add-on that changes what the processor sees and that is not built: ZX Interface 1, Multiface,
-    /// Beta 128, Plus D, Opus Discovery, a ROM of the user's own, an Interface 2 cartridge.
+    /// A block for an add-on that changes what the processor sees and that is not built: Multiface, Beta 128, Plus D,
+    /// Opus Discovery, a ROM of the user's own, an Interface 2 cartridge, and a ZX Interface 1 whose ROM is switched in.
+    /// <para><b>Left out, and named</b></para>
+    /// A ZX Interface 1 that is plugged in with its ROM switched out: the game is loaded without it, and
+    /// <see cref="SpectrumSnapshot.DroppedAddOn"/> names it.
     /// </remarks>
     public static class SzxFile
     {
@@ -156,7 +159,8 @@ namespace RetroCore.Machines.ZXSpectrum.Snapshot
                 }
                 else
                 {
-                    RefuseAddOn(id, block);
+                    string? dropped = CheckAddOn(id, block);
+                    if (dropped != null) state.DroppedAddOn = dropped;
                 }
             }
 
@@ -377,14 +381,20 @@ namespace RetroCore.Machines.ZXSpectrum.Snapshot
             block.Slice(2, SpectrumSnapshot.SoundRegisterCount).CopyTo(state.SoundRegisters);
         }
 
-        // The blocks of add-ons that change what the processor sees. Every other block is passed over.
-        private static void RefuseAddOn(uint id, ReadOnlySpan<byte> block)
+        // The blocks of add-ons that change what the processor sees. Every other block is passed over. An Interface 1
+        // that is plugged in with its ROM switched out is left out and named in the answer: the game is loaded
+        // without it.
+        private static string? CheckAddOn(uint id, ReadOnlySpan<byte> block)
         {
             string? addOn = null;
             if (id == Id('I', 'F', '1', '\0'))
             {
-                // ZXSTIF1F_ENABLED (1) in wFlags.
-                if (block.Length >= 2 && (block[0] & 0x01) != 0) addOn = "the ZX Interface 1";
+                // wFlags: ZXSTIF1F_ENABLED (1), ZXSTIF1F_PAGED (4) "the Interface 1 ROM is currently paged in".
+                if (block.Length >= 2 && (block[0] & 0x01) != 0)
+                {
+                    if ((block[0] & 0x04) == 0) return "the ZX Interface 1";
+                    addOn = "the ROM of the ZX Interface 1, which was switched in when the file was saved";
+                }
             }
             else if (id == Id('M', 'F', 'C', 'E'))
             {
@@ -417,6 +427,7 @@ namespace RetroCore.Machines.ZXSpectrum.Snapshot
             {
                 throw new NotSupportedException("The .szx file needs " + addOn + ", which is not built.");
             }
+            return null;
         }
 
         // ZXSTRAMPAGE: "For 48k Spectrums ... pages 5, 2 and 0 are saved. For 128k Spectrums ... all pages (0-7)".

@@ -30,7 +30,7 @@ namespace RetroCore.Machines.ZXSpectrum
     /// The files of the ZX Spectrum: saved games (snapshots) that are loaded and saved, the tape deck with the tapes
     /// that are played into the EAR input, and the recorder that keeps what SAVE sends to the tape output.
     /// </content>
-    public partial class ZXSpectrumMachine
+    public partial class ZXSpectrumMachine : ITapeDeckMachine
     {
         // The value port $7FFD gets when a saved game of a 48K is loaded into the 128: bit 4 switches in ROM 1, the
         // 48 BASIC, and bit 5 locks the paging, with bank 0 at $C000 and the normal screen. It is the value the 128
@@ -222,6 +222,24 @@ namespace RetroCore.Machines.ZXSpectrum
         }
 
         /// <summary>
+        /// Gives the cassette deck to the tape row of the storage window: its counter, its rewind key and its bar move
+        /// this machine's tape. <see cref="Tape.TapeDeck"/> says what the numbers mean for a Spectrum tape.
+        /// </summary>
+        /// <param name="slotId">
+        /// The slot id.
+        /// </param>
+        /// <param name="unit">
+        /// The unit within the slot.
+        /// </param>
+        /// <returns>
+        /// The deck for the tape slot, unit 0; otherwise null.
+        /// </returns>
+        public ITapeDeck? GetTapeDeck(string slotId, int unit)
+        {
+            return unit == 0 && string.Equals(slotId, TapeSlotId, StringComparison.OrdinalIgnoreCase) ? _deck : null;
+        }
+
+        /// <summary>
         /// Takes the tape out of the deck. The EAR input goes low.
         /// </summary>
         /// <returns>
@@ -356,12 +374,37 @@ namespace RetroCore.Machines.ZXSpectrum
                 return "The file is a saved game of a ZX Spectrum 128, and this machine is a " + _config.DisplayName
                     + ". Start the ZX Spectrum 128 and open the file there.";
             }
-            if (state.HasSoundRegisters && _ay == null)
-            {
-                return "The file is a saved game of a 48K with an AY sound chip added, and this machine has no such chip. "
-                    + "Start the ZX Spectrum 128 and open the file there.";
-            }
             return null;
+        }
+
+        /// <summary>
+        /// Says what of a saved game this machine leaves out when it loads it: the values of an AY sound chip on a
+        /// machine without one, and an add-on the file was saved with that is not built.
+        /// </summary>
+        /// <param name="state">
+        /// The state read from a file.
+        /// </param>
+        /// <returns>
+        /// One sentence in plain words, or null when nothing is left out.
+        /// </returns>
+        public string? WhatIsDropped(SpectrumSnapshot state)
+        {
+            ArgumentNullException.ThrowIfNull(state);
+            bool sound = state.HasSoundRegisters && _ay == null;
+            string? addOn = state.DroppedAddOn;
+            if (!sound && addOn == null) return null;
+
+            string text = string.Empty;
+            if (sound)
+            {
+                text = "Loaded without the values of the AY sound chip: this machine has no such chip, so the game has no AY sound. "
+                    + "The ZX Spectrum 128 has the chip.";
+            }
+            if (addOn != null)
+            {
+                text += (sound ? " " : string.Empty) + "Loaded without " + addOn + ": it is not built, so what the game does with it will not work.";
+            }
+            return text;
         }
 
         /// <summary>
@@ -372,6 +415,8 @@ namespace RetroCore.Machines.ZXSpectrum
         /// The three banks of the file go to the banks the 128 has at the same addresses (5, 2 and 0), and the paging
         /// port gets the value of 48K mode: the 48 BASIC ROM, locked.
         /// <para><b>Not loaded</b></para>
+        /// The values of an AY sound chip on a machine without one, and an add-on that the reader left out
+        /// (<see cref="SpectrumSnapshot.DroppedAddOn"/>): <see cref="WhatIsDropped"/> says so in words.
         /// The T-state of the frame at which the file was made: the ULA has no way to be set to it, so the frame goes
         /// on from where it stands.
         /// </remarks>
@@ -581,7 +626,8 @@ namespace RetroCore.Machines.ZXSpectrum
         /// Not used.
         /// </param>
         /// <param name="problem">
-        /// The reason; empty when the file was taken.
+        /// The reason when the file was not taken. When it was taken: empty, or for a saved game one sentence that says
+        /// what was left out (<see cref="WhatIsDropped"/>).
         /// </param>
         /// <returns>
         /// True when the file was taken.
@@ -614,6 +660,10 @@ namespace RetroCore.Machines.ZXSpectrum
 
             // A tape block "stop the tape if in 48K mode" asks this when the deck comes to it.
             _deck.Is48KModeAsked = IsIn48KMode;
+
+            // The tape is played one T-state for each T-state of the processor, so the processor clock turns the
+            // playing time of a tape into seconds for the tape counter.
+            _deck.TStatesPerSecond = (int)_config.ClockHz;
 
             _micLevel = _ula.MicBit;
             _ula.OnBeeperBitsChanged += OnTapeOutputChanged;
@@ -682,6 +732,14 @@ namespace RetroCore.Machines.ZXSpectrum
             }
 
             RestoreState(state);
+            string? dropped = WhatIsDropped(state);
+            if (dropped != null)
+            {
+                // Loaded, and the caller gets the sentence too: it says what will not work.
+                problem = dropped;
+                Logger.Log("[ZXSpectrum] Saved game loaded: " + (fileName ?? "(no name)") + ". " + dropped, Logger.LogLevel.Warning);
+                return true;
+            }
             problem = string.Empty;
             Logger.Log("[ZXSpectrum] Saved game loaded: " + (fileName ?? "(no name)"), Logger.LogLevel.Information);
             return true;

@@ -163,6 +163,13 @@ namespace RetroCore.Machines.ZXSpectrum.Snapshot
         public byte Port7FFD { get; set; }
 
         /// <summary>
+        /// Gets or sets the add-on the file was saved with that this program does not build and that the reader left
+        /// out, such as "the ZX Interface 1"; null when there was none. The game is loaded without it, so what the
+        /// game does with the add-on will not work.
+        /// </summary>
+        public string? DroppedAddOn { get; set; }
+
+        /// <summary>
         /// Gets or sets a value indicating whether the file holds the registers of the sound chip.
         /// </summary>
         public bool HasSoundRegisters { get; set; }

@@ -154,10 +154,11 @@ namespace RetroCore.Machines.ZXSpectrum.Snapshot
             }
 
             bool version3 = extra != Version2ExtraSize;
-            SpectrumSnapshotModel model = ModelOf(data[HardwareAt], version3, data[OptionsAt]);
+            SpectrumSnapshotModel model = ModelOf(data[HardwareAt], version3, data[OptionsAt], out string? dropped);
             RefuseAddOns(data, version3, model);
 
             SpectrumSnapshot state = new SpectrumSnapshot(model);
+            state.DroppedAddOn = dropped;
             ReadBaseHeader(data, state);
             state.PC = Word(data, ProgramCounterAt);
             if (model == SpectrumSnapshotModel.Spectrum128K)
@@ -478,9 +479,13 @@ namespace RetroCore.Machines.ZXSpectrum.Snapshot
             file.Write(packed);
         }
 
-        // The table of byte 34, with the values other programs added.
-        private static SpectrumSnapshotModel ModelOf(int hardware, bool version3, int options)
+        // The table of byte 34, with the values other programs added. A machine "+ If.1" is the same machine with the
+        // ZX Interface 1 plugged in: the file is loaded as that machine, and the interface is named as left out. The
+        // file holds nothing of the interface but whether its ROM is switched in, and that case is refused.
+        private static SpectrumSnapshotModel ModelOf(int hardware, bool version3, int options, out string? dropped)
         {
+            const string Interface1 = "the ZX Interface 1";
+            dropped = null;
             bool modified = (options & ModifyHardwareBit) != 0;
             string? notBuilt = null;
             SpectrumSnapshotModel model = SpectrumSnapshotModel.Spectrum48K;
@@ -490,7 +495,7 @@ namespace RetroCore.Machines.ZXSpectrum.Snapshot
                     if (modified) notBuilt = "the ZX Spectrum 16K";
                     break;
                 case 1:
-                    notBuilt = "a 48K with the ZX Interface 1";
+                    dropped = Interface1;
                     break;
                 case 2:
                     notBuilt = "a 48K with the SamRam";
@@ -500,11 +505,19 @@ namespace RetroCore.Machines.ZXSpectrum.Snapshot
                     else model = SpectrumSnapshotModel.Spectrum128K;
                     break;
                 case 4:
-                    if (version3) model = SpectrumSnapshotModel.Spectrum128K;
-                    else notBuilt = "a 128K with the ZX Interface 1";
+                    model = SpectrumSnapshotModel.Spectrum128K;
+                    if (!version3) dropped = Interface1;
                     break;
                 case 5:
-                    notBuilt = version3 ? "a 128K with the ZX Interface 1" : "a machine this program does not know (hardware 5)";
+                    if (version3)
+                    {
+                        model = SpectrumSnapshotModel.Spectrum128K;
+                        dropped = Interface1;
+                    }
+                    else
+                    {
+                        notBuilt = "a machine this program does not know (hardware 5)";
+                    }
                     break;
                 case 6:
                     notBuilt = version3 ? "a 128K with an M.G.T. disk interface" : "a machine this program does not know (hardware 6)";

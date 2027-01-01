@@ -118,9 +118,13 @@ namespace RetroCore.Machines.ZXSpectrum.Tape
         {
             ArgumentNullException.ThrowIfNull(blocks);
             TapeBlock[] tape = new TapeBlock[blocks.Length];
+            long offset = 0;
             for (int i = 0; i < blocks.Length; i++)
             {
-                tape[i] = TapeGroupBlock.RomBlock(blocks[i], TapeTiming.PauseMilliseconds);
+                // In the file each block is its length of two bytes and then its bytes, one after the other.
+                long length = 2 + blocks[i].Length;
+                tape[i] = TapeGroupBlock.RomBlock(blocks[i], TapeTiming.PauseMilliseconds).PlaceInFile(offset, length);
+                offset += length;
             }
             return tape;
         }

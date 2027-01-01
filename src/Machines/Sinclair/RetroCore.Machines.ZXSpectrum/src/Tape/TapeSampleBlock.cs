@@ -48,6 +48,12 @@ namespace RetroCore.Machines.ZXSpectrum.Tape
             _tStatesPerSample = tStatesPerSample;
         }
 
+        /// <summary>
+        /// Gets a value indicating whether the tape can be moved to a place inside the block: true, a recording has no
+        /// pilot tone of its own to start from.
+        /// </summary>
+        public override bool CanStartInside => true;
+
         /// <inheritdoc/>
         public override void Restart()
         {

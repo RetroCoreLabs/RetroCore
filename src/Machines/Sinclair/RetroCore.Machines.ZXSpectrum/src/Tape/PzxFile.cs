@@ -83,6 +83,8 @@ namespace RetroCore.Machines.ZXSpectrum.Tape
                         nameof(data));
                 }
                 ReadOnlySpan<byte> body = data.Slice(at, (int)size);
+                int start = at - BlockHeaderSize;
+                int before = blocks.Count;
                 at += (int)size;
 
                 if (tag.SequenceEqual("PZXT"u8))
@@ -127,6 +129,7 @@ namespace RetroCore.Machines.ZXSpectrum.Tape
                 {
                     blocks.Add(new TapeMarkBlock("block " + Encoding.ASCII.GetString(tag) + " (not known, passed over)"));
                 }
+                for (int i = before; i < blocks.Count; i++) blocks[i].PlaceInFile(start, at - start);
             }
             return blocks.ToArray();
         }
