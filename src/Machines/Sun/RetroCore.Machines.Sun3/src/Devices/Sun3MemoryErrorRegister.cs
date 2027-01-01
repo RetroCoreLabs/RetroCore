@@ -14,47 +14,6 @@ using RetroCore.Chips.Base;
 namespace RetroCore.Machines.Sun3.Devices
 {
     /// <summary>
-    /// The bytes of <see cref="Sun3MemoryErrorRegister"/>.
-    /// </summary>
-    public enum Sun3MemoryErrorRegisterMap
-    {
-        /// <summary>
-        /// The control register.
-        /// </summary>
-        [Description("Control -- which bytes were wrong, and the parity enables; the interrupt bit and the error bits are read only")]
-        [ChipRegisterBits(typeof(Sun3MemoryErrorBits), Access = RegisterAccess.ReadWrite)]
-        Csr = 0,
-
-        /// <summary>
-        /// The address register, bits 31 to 24.
-        /// </summary>
-        [Description("Error address, bits 31-24: DVMA, context, address. A write to this byte clears the error")]
-        [ChipRegisterBits(Access = RegisterAccess.ReadWrite)]
-        FaultAddress0 = 4,
-
-        /// <summary>
-        /// The address register, bits 23 to 16.
-        /// </summary>
-        [Description("Error address, bits 23-16; a write does nothing")]
-        [ChipRegisterBits(Access = RegisterAccess.ReadOnly)]
-        FaultAddress1 = 5,
-
-        /// <summary>
-        /// The address register, bits 15 to 8.
-        /// </summary>
-        [Description("Error address, bits 15-8; a write does nothing")]
-        [ChipRegisterBits(Access = RegisterAccess.ReadOnly)]
-        FaultAddress2 = 6,
-
-        /// <summary>
-        /// The address register, bits 7 to 0.
-        /// </summary>
-        [Description("Error address, bits 7-0; a write does nothing")]
-        [ChipRegisterBits(Access = RegisterAccess.ReadOnly)]
-        FaultAddress3 = 7,
-    }
-
-    /// <summary>
     /// The bits of the control register on a machine with parity memory (Sun-3 Architecture Manual
     /// 2.0, section 5.5.1, page 24).
     /// </summary>
