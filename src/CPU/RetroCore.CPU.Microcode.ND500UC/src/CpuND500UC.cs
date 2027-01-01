@@ -14,18 +14,15 @@ namespace RetroCore.CPU.Microcode.ND500UC
     /// CONT-STORE-10611 one per tick against the register files.
     /// </summary>
     /// <remarks>
-    /// <para><b>Scope</b> (see <c>docs\TICK-MODEL.md</c>): milestone 1 = the real
-    /// power-on init path (CS address 0 through the IDLE loop at 011014-011021
-    /// octal); milestone 2 = the real activate/mailbox path against a modeled 3022
-    /// (<see cref="Nd3022Model"/>); milestone 3a = real MACRO INSTRUCTION execution:
-    /// the <see cref="Prefetch500"/> model fetches/decodes instructions from
-    /// <see cref="Memory"/>, JMPMAP dispatches through the reconstructed
-    /// <see cref="DispatchMap500"/>, the OR-logic bits deliver operands, and
-    /// ST,SAVA + the main-status conditions carry the macro flag pipeline.
-    /// External units (cache, TSB, MMS scratch) remain counted no-ops. Everything
-    /// else throws <see cref="NotImplementedException"/> with the octal field value
-    /// and CS address - the ND5000 pattern: real-microcode runs surface what is
-    /// missing; never guess silently.</para>
+    /// <para><b>The parts</b></para>
+    /// The engine is divided as the boards of the machine are:
+    ///  - <see cref="Control1"/>: the operand buses and the destination of a result.
+    ///  - <see cref="Control2"/>: the waits and the commands to the fetch unit.
+    ///  - <see cref="SliceBoard"/>: addresses and program counters.
+    ///  - <see cref="ExternalArithmetic"/>: shifts, multiply, divide and floating point.
+    ///  - <see cref="MemorySystem"/>: memory management and memory.
+    ///  - <see cref="TrapBoard"/>: traps and the program status.
+    /// A microword that uses something that is not built throws <see cref="NotImplementedException"/> with its address, so nothing is guessed.
     /// <para><b>Condition pipeline</b> (guide ND-05.012.01 §9, verified against the
     /// IDLE loop and the init cache/TSB polls): SET latches the COND code; a word
     /// with C,SEQ tests the SELECTED condition evaluated against the state as it
@@ -344,39 +341,6 @@ namespace RetroCore.CPU.Microcode.ND500UC
             {
                 NoteWord(address);
             }
-
-            // ── WHY cpu-stat stops, measured 2026-08-20 (the probe that
-            // established it has been removed; the finding is written up in
-            // $RETRO_REPOS\ND500UC\docs\CPU-STAT-B-REGISTER-ZERO-2026-08-20.md).
-            //
-            // The program dies on its THIRD instruction, `w1 =: b.0xC` at
-            // 0x08000010, with B = 0, so the store goes to logical 0x0000000C.
-            // The microcode makes that fatal by construction: the TSB walker
-            // takes the segment straight off the logical address (012075B
-            // `AM#34 := LA >> 27`), NOT from CSEG - and CSEG's segment field is
-            // always 0 anyway, because the only word that writes it (012137B)
-            // builds its value from the capability's protect bits with 012136B
-            // masking everything but bits 5-7. So a B-relative address with
-            // B=0 is segment 0, whose capability is zero, and the sorter
-            // reports PROTECT VIOLATION (TRAPN 44B).
-            //
-            // B=0 cannot be what the machine intends: CALL never touches B
-            // (002341B-002347B set AM#36, L, AM#37 only), ENTD with argument
-            // count zero builds no frame (000323B -> 002412B), and ENTER
-            // derives every frame from `[B + 8]` (002416B/002417B/002451B).
-            // A one-run probe that forced B to a mapped data address carried
-            // the program through two further CALLs, so B is the whole blocker
-            // at this point.
-            //
-            // Where it SHOULD come from is OPEN. SINTRAN's 44-register image
-            // (MICFU 21B, then two 17B deposits) carries only P (reg 0),
-            // PS (18), THA (22), and two extended cells - B (2), R (3),
-            // TOS (19), LL (20) and HL (21) are all zero. The numbering is
-            // cross-verified: reg 22 THA is the trap-handler base 011623B
-            // reads through AL#7, reg 19 TOS is the AM#7 that ENTER's overflow
-            // check compares against (002421B), and regs 23/24 CED/CAD are the
-            // AM#15/AM#14 that 011502B-011505B feed to DOMR/ADOM. So the whole
-            // stack-and-limits group is missing UPSTREAM of the microcode.
 
             // Nothing of the fetch unit goes with a process switch. The microprogram saves the address to start at: that of the CALL when the switch comes
             // inside one (AM#36, 011076B and 012426B), else P. It throws away what was fetched (PRF,CLEAR in 011370B) and starts there (011400B).
