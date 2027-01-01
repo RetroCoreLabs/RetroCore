@@ -13,8 +13,7 @@ namespace RetroCore.Chips.WesternDigital.Tests
 {
     /// <summary>
     /// Regression tests for the three WD17XX bugs that prevented floppy boot
-    /// on the TIKI-100. Found by comparing against the reference C emulator
-    /// (disk.c by Asbjorn Djupdal). Each test names the exact bug it guards.
+    /// on the TIKI-100. Each test names the exact bug it guards.
     /// </summary>
     [TestFixture]
     public class WD17XXFloppyBootTests

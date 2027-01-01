@@ -12,12 +12,12 @@ using FdcChipType = RetroCore.Chips.WesternDigital.Floppy.FD179X.ChipType;
 namespace RetroCore.Chips.WesternDigital.Tests
 {
     /// <summary>
-    /// Timing-accuracy tests for <see cref="WD17XXFDC"/>, validated against the
-    /// MAME-derived reference <c>mame/WD17XX_FDC_Timing_Analysis.md</c>.
+    /// Timing-accuracy tests for <see cref="WD17XXFDC"/>, against the times in
+    /// Western Digital's data sheets.
     ///
     /// Three layers:
     ///  1. CONSTANT tests pin the <see cref="FloppyTiming"/> oracle values against
-    ///     the datasheet/MAME figures (so the numbers themselves can't silently drift).
+    ///     the data sheets' figures (so the numbers themselves can't silently drift).
     ///  2. INSTANT-mode tests lock in the legacy zero-latency behaviour (full speed).
     ///  3. ACCURATE-mode tests drive the <see cref="FloppyTimingHarness"/> nanosecond
     ///     clock and assert /INTRQ lands at the spec'd emulated time.
@@ -28,13 +28,13 @@ namespace RetroCore.Chips.WesternDigital.Tests
         private const long Ms = FloppyTiming.Millisecond;
 
         // ==================================================================
-        // 1. Constant oracle — pin the datasheet/MAME values
+        // 1. Constant oracle — pin the data sheets' values
         // ==================================================================
 
         [Test]
         public void Const_Fd179xStepRates_Are_6_12_20_30ms()
         {
-            // wd_fdc.h:116  fd179x_step_times = { 6000, 12000, 20000, 30000 } us
+            // FD179X-02 data sheet, page 6, table 1, with a 1 MHz clock.
             Assert.That(FloppyTiming.StepRateNs(FdcChipType.FD1793, 0), Is.EqualTo(6 * Ms));
             Assert.That(FloppyTiming.StepRateNs(FdcChipType.FD1793, 1), Is.EqualTo(12 * Ms));
             Assert.That(FloppyTiming.StepRateNs(FdcChipType.FD1793, 2), Is.EqualTo(20 * Ms));
@@ -74,31 +74,31 @@ namespace RetroCore.Chips.WesternDigital.Tests
         }
 
         [Test]
-        public void Const_SettleTime_Wd1770_UsesDefault60ms()
+        public void Const_SettleTime_Wd1770_Is30ms()
         {
-            // The WD1770 does NOT override settle_time (only the WD1772 does → 30 ms).
-            Assert.That(FloppyTiming.SettleTimeNs(FdcChipType.WD1770), Is.EqualTo(60 * Ms));
+            // WD1770/1772 data sheet, page 48 and the chart on page 51; WD177X-00 data sheet of 1986, page 1-6.
+            Assert.That(FloppyTiming.SettleTimeNs(FdcChipType.WD1770), Is.EqualTo(30 * Ms));
         }
 
         [Test]
         public void Const_PostSeekStabilisation_Is30ms()
         {
-            // wd_fdc.cpp:416,472 — Type I verify-bit stabilisation.
+            // FD179X-02 data sheet, pages 6 and 7, with a 1 MHz clock; WD1770/1772 data sheet, page 48.
             Assert.That(FloppyTiming.PostSeekStabilisationNs(), Is.EqualTo(30 * Ms));
         }
 
         [Test]
-        public void Const_SettleTime_DefaultIs60ms_Wd1772Is30ms()
+        public void Const_SettleTime_Fd179xIs30ms_Wd1772Is15ms()
         {
-            // wd_fdc.cpp:2422 (60 ms default), 3119 (WD1772 30 ms).
-            Assert.That(FloppyTiming.SettleTimeNs(FdcChipType.FD1797), Is.EqualTo(60 * Ms));
-            Assert.That(FloppyTiming.SettleTimeNs(FdcChipType.WD1772), Is.EqualTo(30 * Ms));
+            // FD179X-02 data sheet, page 11, note under the chart (1 MHz clock); WD1772-02 data sheet, page 1-32.
+            Assert.That(FloppyTiming.SettleTimeNs(FdcChipType.FD1797), Is.EqualTo(30 * Ms));
+            Assert.That(FloppyTiming.SettleTimeNs(FdcChipType.WD1772), Is.EqualTo(15 * Ms));
         }
 
         [Test]
         public void Const_WorkedExample_RestoreFd1793_40Tracks_Verify_Is510ms()
         {
-            // analysis doc §6.2: 40 steps * 12 ms + 30 ms stabilisation = 510 ms.
+            // 40 steps of 12 ms and 30 ms before the verify (FD179X-02 data sheet, page 6) are 510 ms.
             long t = FloppyTiming.Type1CommandNs(FdcChipType.FD1793, rateIndex: 1, steps: 40, verify: true);
             Assert.That(t, Is.EqualTo(510 * Ms));
         }
@@ -106,7 +106,7 @@ namespace RetroCore.Chips.WesternDigital.Tests
         [Test]
         public void Const_RevolutionAt300Rpm_Is200ms()
         {
-            // floppy.cpp:454  m_rev_time = 60 / RPM.  300 RPM -> 200 ms.
+            // 60 seconds by the turns in a minute.
             Assert.That(FloppyTiming.RevolutionNs(300), Is.EqualTo(200 * Ms));
             Assert.That(FloppyTiming.RevolutionNs(360), Is.EqualTo(60L * 1_000_000_000L / 360));
         }
@@ -170,7 +170,7 @@ namespace RetroCore.Chips.WesternDigital.Tests
         [Test]
         public void Accurate_Restore_DefersIntrq_UntilWorkedExampleTime()
         {
-            // Reproduce the doc's worked example end-to-end through the controller:
+            // The worked example above, end-to-end through the controller:
             // FD1793, head at track 40, 12 ms step (rate idx 1), verify on -> 510 ms.
             FloppyTimingHarness h = AccurateAtTrack(FdcChipType.FD1793, atTrack: 40);
 

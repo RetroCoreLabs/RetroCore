@@ -362,11 +362,12 @@ namespace RetroCore.Chips.WesternDigital.Tests
 
         /// <summary>
         /// V = 1 compares the track number on the disk with the track register. Without a match in five turns the seek error is
-        /// set (179X pages 6 and 10, 279X page 119, 177X page 48).
+        /// set (179X pages 6 and 10, 279X page 119, 177X page 48). The WD1772 waits 15 ms for the head (WD1772-02 data
+        /// sheet, page 1-32).
         /// </summary>
         [TestCase(ChipType.FD1793, 30)]
         [TestCase(ChipType.WD2797, 30)]
-        [TestCase(ChipType.WD1772, 30)]
+        [TestCase(ChipType.WD1772, 15)]
         public void Verify_OfTheWrongTrack(ChipType chip, int settle)
         {
             Create(chip, isAccurate: true);
@@ -499,7 +500,8 @@ namespace RetroCore.Chips.WesternDigital.Tests
             Assert.That(Status() & MotorOn, Is.Zero, "h = 1 leaves it off");
 
             _fdc.Write(0, 0x00);
-            TimeToInterrupt(Turn);
+            Assert.That(Status() & MotorOn, Is.EqualTo(MotorOn));
+            TimeToInterrupt(7 * Turn); // six of them for the spin-up
             Assert.That(Status() & MotorOn, Is.EqualTo(MotorOn));
             Run(8 * Turn);
             Assert.That(Status() & MotorOn, Is.EqualTo(MotorOn), "8 turns");
@@ -574,7 +576,7 @@ namespace RetroCore.Chips.WesternDigital.Tests
         }
 
         /// <summary>
-        /// On the 177X bit 5 says that the disk is at its speed (page 60). RetroCore's disks always are.
+        /// On the 177X bit 5 says that the spin-up has ended (page 60). In the Instant mode it ends at once.
         /// </summary>
         [Test]
         public void Bit5_IsTheSpeed([Values(ChipType.WD1770, ChipType.WD1772)] ChipType chip)

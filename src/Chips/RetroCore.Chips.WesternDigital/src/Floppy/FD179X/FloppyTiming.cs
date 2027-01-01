@@ -1,245 +1,202 @@
 //
-// SPDX-License-Identifier: MIT AND BSD-3-Clause
+// SPDX-License-Identifier: MIT
 // Copyright (c) 1985-2026 Ronny Hansen
 // RetroCore Labs — https://github.com/RetroCoreLabs
 // RetroCore -- Emulating yesterday's technology with today's code
-//
-// The timing values come from MAME:
-//   https://github.com/mamedev/mame/blob/master/src/devices/machine/wd_fdc.cpp
-//   https://github.com/mamedev/mame/blob/master/src/devices/machine/wd_fdc.h
-//   license:BSD-3-Clause, copyright-holders:Olivier Galibert
-// The licence text is in THIRD-PARTY-NOTICES.txt of this package.
 //
 
 namespace RetroCore.Chips.WesternDigital.Floppy.FD179X
 {
     /// <summary>
-    /// Selects how faithfully the <see cref="WD17XXFDC"/> models the real chip's
-    /// timing.
+    /// Whether the commands of the floppy controller take time.
     /// </summary>
-    /// <remarks>
-    /// <para>
-    /// <see cref="Instant"/> is the historical behaviour: a command completes and
-    /// raises /INTRQ (or /DRQ) on the same bus cycle it was issued — zero emulated
-    /// latency. This is correct for guests that always poll BUSY or take the
-    /// interrupt without caring how long the seek took, and it is the fastest path
-    /// (no scheduler tick is even required). It is the DEFAULT so every existing
-    /// machine keeps running full-speed.
-    /// </para>
-    /// <para>
-    /// <see cref="Accurate"/> defers /INTRQ to the emulated time the real FD179X
-    /// would have produced it, derived from <see cref="FloppyTiming"/>. A machine
-    /// selects this only when its guest software depends on the delay — e.g. a
-    /// busy-loop that measures step time, or a driver that arms a timer and expects
-    /// the interrupt to land later, not on the next instruction. Accurate mode
-    /// REQUIRES the controller to be ticked by the scheduler
-    /// (<c>WD17XXFDC.Clock(in SchedulerTick)</c>) so emulated time advances.
-    /// </para>
-    /// </remarks>
     public enum FdcTimingMode
     {
-        /// <summary>Commands complete with zero emulated latency (full speed). Default.</summary>
+        /// <summary>
+        /// A command does its work when it is written, and each byte of data is there at once. Needs no clock.
+        /// </summary>
         Instant = 0,
 
-        /// <summary>Commands complete after the datasheet-derived delay, scheduled in emulated nanoseconds.</summary>
+        /// <summary>
+        /// Steps, head settling, spin-up, searches and bytes take the time of the data sheets, in emulated time. The
+        /// chip has to be given the time through its clock.
+        /// </summary>
         Accurate = 1
     }
 
     /// <summary>
-    /// Datasheet-derived timing oracle for the FD179X / WD279X / WD1772 family.
-    /// This is the SINGLE SOURCE OF TRUTH for how long each operation takes; both
-    /// the controller (when scheduling /INTRQ in <see cref="FdcTimingMode.Accurate"/>)
-    /// and the timing test harness consume these values, so a passing harness test
-    /// proves the chip fires at the time the spec says — and the spec values
-    /// themselves are pinned by their own constant tests.
+    /// The times of Western Digital's floppy disk controllers, in nanoseconds of emulated time.
     /// </summary>
     /// <remarks>
     /// <para>
-    /// All public values are in NANOSECONDS so they compose directly with
-    /// <c>SchedulerTick.EmulatedNanoseconds</c>.
+    /// Sources, by the short names used below:
     /// </para>
     /// <para>
-    /// Values and source lines are taken from MAME's reference WD-FDC implementation,
-    /// cross-checked against the WD179X-02 datasheet. See
-    /// <c>mame/WD17XX_FDC_Timing_Analysis.md</c> and the cited
-    /// <c>src/devices/machine/wd_fdc.{cpp,h}</c> line numbers next to each constant.
+    ///  - 179X: FD179X-02 data sheet, May 1980.
+    ///  - 279X: WD279X-02 data sheet, in the Storage Management Products Handbook of 1984, pages 111-132.
+    ///  - 1770: WD1770/1772 data sheet, same handbook, pages 43-66.
+    ///  - 1986: data sheet WD177X-00, in the Storage Management Products Handbook of 1986, pages 1-1 and up.
+    ///  - 1772-02: data sheet WD1772-02, same handbook, pages 1-27 and up.
     /// </para>
     /// <para>
-    /// IMPORTANT — split of responsibility (per the analysis doc §1): the
-    /// controller owns step rate, post-seek stabilisation and head settle (the
-    /// constants below). Rotational latency and the per-byte /DRQ cadence are
-    /// properties of the spinning DRIVE + flux image (RPM, cell spacing, FM/MFM)
-    /// and are NOT yet modelled here — the byte/revolution helpers below are
-    /// first-order approximations provided for the future drive-model slice, not
-    /// the flux-accurate PLL MAME uses.
-    /// </para>
-    /// <para>
-    /// Assumed master clock: the step-rate figures assume the standard 1/2 MHz CLK
-    /// for the analog FD179X / WD279X parts and the 8 MHz CLK for the digital
-    /// WD1772. The 2 MHz / 8-inch variants halve the analog step rates; when that
-    /// matters, extend <see cref="StepRateNs"/> with a clock-frequency parameter
-    /// rather than adding a second table — keep ONE oracle.
+    /// The times of the 179X and 279X are those with a 1 MHz clock, which is the clock for 5¼-inch drives (179X, page
+    /// 2, pin 24). With the 2 MHz of 8-inch drives they are half as long.
     /// </para>
     /// </remarks>
     public static class FloppyTiming
     {
-        // ----- unit helpers ------------------------------------------------
-        private const long NsPerMicrosecond = 1_000L;
-        private const long NsPerMillisecond = 1_000_000L;
+        /// <summary>Nanoseconds in a microsecond.</summary>
+        public const long Microsecond = 1_000L;
 
-        /// <summary>One millisecond expressed in nanoseconds (convenience for callers/tests).</summary>
-        public const long Millisecond = NsPerMillisecond;
+        /// <summary>Nanoseconds in a millisecond.</summary>
+        public const long Millisecond = 1_000L * Microsecond;
 
-        /// <summary>One microsecond expressed in nanoseconds (convenience for callers/tests).</summary>
-        public const long Microsecond = NsPerMicrosecond;
+        private const long Second = 1_000L * Millisecond;
 
-        // ----- stepping motor rates (Type I r1r0 field, values 0..3) -------
-        //
-        // The two low bits of a Type I command are the step rate, at a clock of 1 MHz for the 179X and 279X:
-        //  - 179X: 6, 12, 20 and 30 ms (FD179X-02 data sheet, page 6, table 1); the 279X the same (WD279X-02 data
-        //    sheet, page 118, table 3).
-        //  - WD1770: 6, 12, 20 and 30 ms (WD1770/1772 data sheet, page 48; WD177X-00 data sheet of 1986).
-        //  - WD1772: 6, 12, 2 and 3 ms (WD177X-00 data sheet of 1986; WD1772-02 data sheet, page 1-32). The sheet of 1984
-        //    still has 2, 3, 5 and 6 ms.
-        private static readonly long[] Fd179XStepMs = { 6, 12, 20, 30 };
-        private static readonly long[] Wd1772StepUs = { 6_000, 12_000, 2_000, 3_000 };
-        private static readonly long[] Wd1770StepUs = { 6_000, 12_000, 20_000, 30_000 };
+        // Milliseconds from one step pulse to the next, by the bits r1 r0.
 
-        // ----- post-seek stabilisation (Type I verify bit 0x04) ------------
-        //
-        // When a Type I command has the V (verify / head-load-after-seek) bit set,
-        // the controller asserts HLD and waits a fixed 30 ms stabilisation before
-        // completing, so the head is steady before the ID field is verified.
-        // Chip-independent. (wd_fdc.cpp:416, 472)
-        private const long PostSeekStabilisationMs = 30;
+        // 179X, page 6, table "Stepping rates", and 279X, page 118, both at 1 MHz; 1770, page 48, and 1986, page 1-6,
+        // for the WD1770.
+        private static readonly byte[] s_stepMs = { 6, 12, 20, 30 };
 
-        // ----- head settle (settle_time(), Type II/III data transfer) ------
-        //
-        // Distinct from the Type I stabilisation above: this is the head-settle the
-        // data-transfer commands apply. Default 60 ms (wd_fdc.cpp:2422); the WD1772
-        // overrides it to 30 ms (wd_fdc.cpp:3119).
-        private const long SettleDefaultMs = 60;
-        private const long SettleWd1772Ms = 30;
+        // 1986, page 1-6, and 1772-02, page 1-32. The sheet of 1984 has 2, 3, 5 and 6 (page 48).
+        private static readonly byte[] s_stepMsWd1772 = { 6, 12, 2, 3 };
 
-        // ----- byte-cell (data-transfer) timing — APPROXIMATION -------------
-        //
-        // MAME does NOT use a fixed per-byte timer; bytes arrive as flux cells pass
-        // the head (RPM + cell spacing + PLL). As a first-order stand-in until the
-        // drive/flux model lands, we approximate the standard 5.25"/300 RPM rates:
-        //   Single density (FM)  125 kbit/s -> 64 us/byte
-        //   Double density (MFM) 250 kbit/s -> 32 us/byte
-        // FM is exactly half the MFM rate, matching the doubled FM cell time
-        // (wd_fdc.cpp:2433-2441). (analysis doc §6.5, §7)
-        private const long SingleDensityByteUs = 64;
-        private const long DoubleDensityByteUs = 32;
+        private const long HeadSettle = 30 * Millisecond;
+        private const long HeadSettleWd1772 = 15 * Millisecond;
 
-        // ----- index-bounded counts (fixed pulse counts, not times) --------
-        //
-        // These are COUNTS of index pulses; their wall-clock duration scales with
-        // drive RPM (analysis doc §6.3, §6.6, §8.2). Provided for the future
-        // drive-model slice; not yet wired into the controller.
-        /// <summary>Index pulses the WD177x waits before declaring the disk up to speed (~1.2 s @300 RPM). wd_fdc.cpp:1515.</summary>
+        // The data rates for 5¼-inch drives: 125 kbit/s in single and 250 kbit/s in double density (1770, page 43;
+        // 279X, page 118, has the 250).
+        private const long BitsPerSecondFm = 125_000;
+        private const long BitsPerSecondMfm = 250_000;
+        private const long ByteFm = 8 * Second / BitsPerSecondFm;
+        private const long ByteMfm = 8 * Second / BitsPerSecondMfm;
+
+        private const int StandardTurnsPerMinute = 300;
+
+        /// <summary>
+        /// Index pulses a WD1770 or WD1772 waits for after it has switched the motor on: 6 (1770, page 48 and the charts
+        /// on pages 49 and 51; 1986, page 1-7; 1772-02, page 1-32).
+        /// </summary>
         public const int MotorSpinupIndexPulses = 6;
 
-        /// <summary>Idle revolutions before the WD177x spins the motor down. wd_fdc.cpp:1495.</summary>
-        public const int MotorSpindownIdleRevs = 8;
+        /// <summary>
+        /// Turns without a command after which a WD1770 or WD1772 switches the motor off: 9 (1986, page 1-7; 1772-02,
+        /// page 1-32). The sheet of 1984 has 10 (1770, page 48).
+        /// </summary>
+        public const int MotorSpindownIdleRevs = 9;
 
-        /// <summary>Index pulses after motor-on before the DRIVE asserts READY. floppy.cpp:798.</summary>
+        /// <summary>
+        /// Index pulses without a command after which an FD179X or WD279X unloads the head: 15 (179X, page 6; 279X, page
+        /// 119).
+        /// </summary>
+        public const int HeadUnloadIdleIndexPulses = 15;
+
+        /// <summary>
+        /// Index pulses until a drive that has been switched on says that it is ready: 2.
+        /// </summary>
+        /// <remarks>
+        /// NOT FROM A DATA SHEET: READY comes from the drive, and the sheets of the controllers say nothing of when. The
+        /// controller here does not use the value.
+        /// </remarks>
         public const int DriveReadyIndexPulses = 2;
 
-        /// <summary>Index pulses (revolutions) the controller searches for an address mark before RECORD NOT FOUND. wd_fdc.cpp:1543.</summary>
+        /// <summary>
+        /// Index pulses after which the search for an ID field is given up: 5 (179X, page 6, the chart on page 11 and
+        /// page 12; 279X, pages 119, 121 and 122; 1770, pages 48 and 51; 1986, page 1-7).
+        /// </summary>
+        /// <remarks>
+        /// The text on Type II commands says four turns in two of the sheets (179X, page 11; 1770, page 50), against the
+        /// chart beside it and the example of sector 27.
+        /// </remarks>
         public const int AddressMarkSearchGiveupIndexPulses = 5;
 
         /// <summary>
-        /// Time for ONE step pulse, in nanoseconds, for the given chip and the
-        /// Type I command's r1r0 stepping-rate field (0..3).
+        /// The time from one step pulse to the next.
         /// </summary>
-        /// <param name="chip">Concrete chip variant (selects the rate table).</param>
-        /// <param name="rateIndex">The two-bit r1r0 stepping-rate field (0..3); higher bits are ignored.</param>
-        /// <returns>Nanoseconds the real chip takes to issue one stepping pulse.</returns>
-        public static long StepRateNs(ChipType chip, int rateIndex)
-        {
-            int idx = rateIndex & 0x03;     // r1r0 is a two-bit field
-            if (chip == ChipType.WD1772)
-                return Wd1772StepUs[idx] * NsPerMicrosecond;
-            if (chip == ChipType.WD1770)
-                return Wd1770StepUs[idx] * NsPerMicrosecond;
-            return Fd179XStepMs[idx] * NsPerMillisecond;
-        }
+        /// <param name="chip">The chip.</param>
+        /// <param name="rateIndex">The bits r1 r0 of the command; higher bits are not looked at.</param>
+        /// <returns>6, 12, 20 or 30 ms; on the WD1772 6, 12, 2 or 3 ms.</returns>
+        public static long StepRateNs(ChipType chip, int rateIndex) =>
+            (chip == ChipType.WD1772 ? s_stepMsWd1772 : s_stepMs)[rateIndex & 0b11] * Millisecond;
 
         /// <summary>
-        /// Post-seek stabilisation delay in nanoseconds, added to a Type I command
-        /// when the V (verify) bit is set. Chip-independent 30 ms.
+        /// The time between the last step and the verify of a Type I command with V = 1, on all chips but the WD1772:
+        /// 30 ms (179X, pages 6 and 7; 279X, page 118; 1770, page 48; 1986, page 1-6).
         /// </summary>
-        public static long PostSeekStabilisationNs() => PostSeekStabilisationMs * NsPerMillisecond;
+        /// <returns>The time.</returns>
+        public static long PostSeekStabilisationNs() => HeadSettle;
 
         /// <summary>
-        /// Head-settle time in nanoseconds for the data-transfer commands
-        /// (<c>settle_time()</c>): 60 ms default, 30 ms on the WD1772.
+        /// The time between the last step and the verify of a Type I command with V = 1.
         /// </summary>
-        /// <param name="chip">Concrete chip variant.</param>
-        public static long SettleTimeNs(ChipType chip)
-            => (chip == ChipType.WD1772 ? SettleWd1772Ms : SettleDefaultMs) * NsPerMillisecond;
+        /// <param name="chip">The chip.</param>
+        /// <returns>The same time as <see cref="SettleTimeNs"/>: the sheets have one settling time for both.</returns>
+        public static long PostSeekStabilisationNs(ChipType chip) => SettleTimeNs(chip);
 
         /// <summary>
-        /// Total time to complete a Type I seek/restore/step command, in
-        /// nanoseconds: <paramref name="steps"/> stepping pulses plus, when the V
-        /// (verify) bit is set, the 30 ms post-seek stabilisation.
+        /// The head settling time of a Type II or Type III command with E = 1.
         /// </summary>
         /// <remarks>
-        /// Worked example from the analysis doc §6.2 — RESTORE on an FD1793 at the
-        /// 12 ms step rate (command bits = 01), head at track 40, verify on:
-        /// <c>40 * 12 ms + 30 ms = 510 ms</c>.
+        /// 30 ms (179X, page 6 and the chart on page 11; 279X, pages 117 to 121; 1770, pages 48, 50 and 51; 1986, page
+        /// 1-6). On the WD1772 15 ms (1772-02, page 1-32; 1986, page 1-6: "1772 Add 15ms Delay"); the sheet of 1984 has
+        /// the WD1770 and the WD1772 alike. The controller here does not wait this time: with E = 1 and with E = 0 the
+        /// command begins at once.
         /// </remarks>
-        /// <param name="chip">Concrete chip variant.</param>
-        /// <param name="rateIndex">The r1r0 stepping-rate field (0..3).</param>
-        /// <param name="steps">Number of stepping pulses the command issues (0 for an in-place verify).</param>
-        /// <param name="verify">True when the Type I V (verify) bit 0x04 is set.</param>
-        /// <returns>Total emulated nanoseconds from command commit to /INTRQ assertion.</returns>
+        /// <param name="chip">The chip.</param>
+        /// <returns>The time.</returns>
+        public static long SettleTimeNs(ChipType chip) => chip == ChipType.WD1772 ? HeadSettleWd1772 : HeadSettle;
+
+        /// <summary>
+        /// The time a Type I command takes when its motor is running: its steps, and the settling before the verify.
+        /// </summary>
+        /// <remarks>The search for an ID field that a verify does is not in it.</remarks>
+        /// <param name="chip">The chip.</param>
+        /// <param name="rateIndex">The bits r1 r0 of the command.</param>
+        /// <param name="steps">The step pulses; a negative number counts as none.</param>
+        /// <param name="verify">The V flag.</param>
+        /// <returns>The time.</returns>
         public static long Type1CommandNs(ChipType chip, int rateIndex, int steps, bool verify)
         {
-            long t = (steps < 0 ? 0 : steps) * StepRateNs(chip, rateIndex);
-            if (verify) t += PostSeekStabilisationNs();
-            return t;
+            long time = steps > 0 ? steps * StepRateNs(chip, rateIndex) : 0;
+            return verify ? time + PostSeekStabilisationNs(chip) : time;
         }
 
         /// <summary>
-        /// Approximate per-byte data-transfer period in nanoseconds (drives the
-        /// future /DRQ cadence). See the byte-cell note above — this is a stand-in
-        /// for the flux-accurate model, not MAME's PLL.
+        /// The time one byte takes under the head of a 5¼-inch drive: 64 µs at 125 kbit/s, 32 µs at 250 kbit/s (1770, page
+        /// 43).
         /// </summary>
-        /// <param name="doubleDensity">True for MFM (double density), false for FM (single density).</param>
-        public static long ByteTransferNs(bool doubleDensity)
-            => (doubleDensity ? DoubleDensityByteUs : SingleDensityByteUs) * NsPerMicrosecond;
+        /// <param name="doubleDensity"><see langword="true"/> for MFM, <see langword="false"/> for FM.</param>
+        /// <returns>The time.</returns>
+        public static long ByteTransferNs(bool doubleDensity) => doubleDensity ? ByteMfm : ByteFm;
 
         /// <summary>
-        /// Revolution period in nanoseconds for a given drive RPM
-        /// (<c>m_rev_time = 60/RPM</c>, floppy.cpp:454). 300 RPM → 200 ms.
+        /// The time of one turn of the disk.
         /// </summary>
-        /// <param name="rpm">Drive rotation speed in revolutions per minute (e.g. 300, 360).</param>
-        public static long RevolutionNs(int rpm) => rpm <= 0 ? 0 : 60L * 1_000_000_000L / rpm;
-
-        /// <summary>Index-pulse recurrence period in nanoseconds for a given RPM (one pulse per revolution on soft-sectored media).</summary>
-        /// <param name="rpm">Drive rotation speed in RPM (defaults to the common 300 RPM).</param>
-        public static long IndexPeriodNs(int rpm = 300) => RevolutionNs(rpm);
+        /// <param name="rpm">Turns in a minute.</param>
+        /// <returns>The time, 0 when the disk does not turn.</returns>
+        public static long RevolutionNs(int rpm) => rpm > 0 ? 60 * Second / rpm : 0;
 
         /// <summary>
-        /// Length of the index pulse in nanoseconds: 3.25 ms.
+        /// The time from one index pulse to the next: a turn of the disk.
+        /// </summary>
+        /// <param name="rpm">Turns in a minute; 300 for a 5¼-inch drive (1770, page 48).</param>
+        /// <returns>The time, 0 when the disk does not turn.</returns>
+        public static long IndexPeriodNs(int rpm = StandardTurnsPerMinute) => RevolutionNs(rpm);
+
+        /// <summary>
+        /// The time the index pulse lasts: 3.25 ms.
         /// </summary>
         /// <remarks>
-        /// The pulse comes from the drive. A 3.5 inch drive gives 1 to 5.5 ms (TEAC FD-35HFN specification,
-        /// section 8.3.10), and this is the middle of that. The controller needs 20 microseconds (WD177x data
-        /// sheet, timing table).
+        /// NOT FROM A DATA SHEET OF THE CONTROLLER: the drive makes the pulse. The sheets only say how short it may be: 20
+        /// µs at 1 MHz (179X, page 22, and 279X, page 130: 10 µs at 2 MHz, doubled at 1 MHz), and 20 µs on the WD1770 and
+        /// WD1772 (1770, page 64).
         /// </remarks>
-        public const long IndexPulseWidthNs = 3_250 * NsPerMicrosecond;
+        public const long IndexPulseWidthNs = 3_250 * Microsecond;
 
         /// <summary>
-        /// Bytes on one turn of a double-density track: 6250.
+        /// The bytes that go by in one turn in double density: 6250, which is 250 kbit/s at 300 turns a minute.
         /// </summary>
-        /// <remarks>
-        /// Worked out from 250000 bits a second (WD177x data sheet, double density) and 300 turns a minute (TEAC
-        /// FD-35HFN specification): 200 ms at 32 microseconds a byte.
-        /// </remarks>
-        public const int TrackBytesStandardDD = (int)(60 * 1_000_000L / 300 / DoubleDensityByteUs);
+        public const int TrackBytesStandardDD = (int)(60 * Second / StandardTurnsPerMinute / ByteMfm);
     }
 }

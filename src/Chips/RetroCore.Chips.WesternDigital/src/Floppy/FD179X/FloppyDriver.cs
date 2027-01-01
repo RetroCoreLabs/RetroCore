@@ -170,6 +170,18 @@ namespace RetroCore.Chips.WesternDigital.Floppy.FD179X
         /// <param name="nowNs">Current emulated time in nanoseconds (monotonic).</param>
         internal void Clock(long nowNs)
         {
+            // A command that waits for the motor begins at the sixth index pulse, also when one call covers more time.
+            if (_isWaitingForSpinUp)
+            {
+                long spinUpEndNs = _lastIndexAdvanceNs + (_spinUpPulsesLeft * s_turnNs) - _indexPhaseNs;
+                if (nowNs > spinUpEndNs) AdvanceTo(spinUpEndNs);
+            }
+
+            AdvanceTo(nowNs);
+        }
+
+        private void AdvanceTo(long nowNs)
+        {
             // Advance the disk-rotation phase by the elapsed emulated time so the index
             // pulse tracks real time on a scheduler-ticked machine (e.g. the ST FDC at
             // 250 kHz), independent of Instant/Accurate timing mode.
@@ -181,11 +193,11 @@ namespace RetroCore.Chips.WesternDigital.Floppy.FD179X
         }
 
         /// <summary>
-        /// Whether the clock has nothing to do but turn the disk: no command is running, no /DRQ or
+        /// Whether the clock has nothing to do but turn the disk: no command is running or waits for the motor, no /DRQ or
         /// /INTRQ edge is on its way and none is asked for at the index pulse. The turning is elapsed
         /// time, so one later call makes up for it.
         /// </summary>
-        internal bool IsIdle => !_drqPending && !_intrqPending && !IrqIndexPulse && currentFloppyCommand == ExecutingCommand.NoActiveCommand;
+        internal bool IsIdle => !_isWaitingForSpinUp && !_drqPending && !_intrqPending && !IrqIndexPulse && currentFloppyCommand == ExecutingCommand.NoActiveCommand;
 
         /// <summary>Fire any pending Type I completion whose scheduled due time has arrived.</summary>
         /// <param name="nowNs">Current emulated time in nanoseconds.</param>
@@ -196,6 +208,11 @@ namespace RetroCore.Chips.WesternDigital.Floppy.FD179X
                 && nowNs >= _drqDueNs + FloppyTiming.ByteTransferNs(doubleDensityActivated))
             {
                 LoseReadByte();
+            }
+
+            if (currentFloppyCommand == ExecutingCommand.WriteSector && _isNextSectorByteAwaited && nowNs >= _nextSectorByteLimitNs)
+            {
+                LoseNextSectorWrite();
             }
 
             // Per-byte /DRQ cadence (Accurate Type II read): assert the next byte's
@@ -668,6 +685,7 @@ namespace RetroCore.Chips.WesternDigital.Floppy.FD179X
             SideSelectOutput = 0;
             currentFloppySide = 0;
             _motorOn = false;
+            _spinUpPulsesLeft = 0;
             _headLoaded = false;
             _idleIndexPulses = 0;
             StatusType1 = true;
@@ -758,14 +776,6 @@ namespace RetroCore.Chips.WesternDigital.Floppy.FD179X
 
         // ── The turning disk ─────────────────
 
-        // Turns of an idle controller after which the head is unloaded: 15 (FD179X-02 data sheet, page 6; WD279X,
-        // page 119).
-        private const int IdleTurnsToUnloadHead = 15;
-
-        // Turns of an idle controller after which the motor is switched off: 9 (WD177X-00 data sheet, 1986, page 1-7,
-        // and WD1772-02, page 1-32). The sheet of 1984 has 10 (pages 48-49).
-        private const int IdleTurnsToStopMotor = 9;
-
         // How far the disk turns with a read of the status when the clock has not moved since the last one: less than
         // the index pulse is long, so that a loop of reads sees the pulse. It is no part of the chip. A machine that
         // gives the chip no clock would wait for the pulse for ever without it.
@@ -782,6 +792,12 @@ namespace RetroCore.Chips.WesternDigital.Floppy.FD179X
 
         // Motor output (MO) of the WD1770 and WD1772.
         private bool _motorOn;
+
+        // Index pulses still to come until the motor that was switched on is at its speed.
+        private int _spinUpPulsesLeft;
+
+        // The command in the command register is to begin when they have come.
+        private bool _isWaitingForSpinUp;
 
         private int _idleIndexPulses;
 
@@ -807,12 +823,16 @@ namespace RetroCore.Chips.WesternDigital.Floppy.FD179X
             }
             else
             {
-                _idleIndexPulses = (int)Math.Min(_idleIndexPulses + count, IdleTurnsToUnloadHead);
-                if (_idleIndexPulses >= IdleTurnsToUnloadHead) _headLoaded = false;
-                if (_idleIndexPulses >= IdleTurnsToStopMotor) _motorOn = false;
+                _idleIndexPulses = (int)Math.Min(_idleIndexPulses + count, FloppyTiming.HeadUnloadIdleIndexPulses);
+                if (_idleIndexPulses >= FloppyTiming.HeadUnloadIdleIndexPulses) _headLoaded = false;
+                if (_idleIndexPulses >= FloppyTiming.MotorSpindownIdleRevs) _motorOn = false;
             }
 
             if (IrqIndexPulse) SetIntrq();
+
+            if (_spinUpPulsesLeft == 0) return;
+            _spinUpPulsesLeft = (int)Math.Max(_spinUpPulsesLeft - count, 0);
+            if (_spinUpPulsesLeft == 0 && _isWaitingForSpinUp) ExecuteCommand();
         }
 
         internal void SetDataRegister(byte value)
@@ -824,12 +844,19 @@ namespace RetroCore.Chips.WesternDigital.Floppy.FD179X
             {
                 case ExecutingCommand.WriteSector:
 
+                    _isNextSectorByteAwaited = false;
                     sectorData[dataPointer++] = DataRegister;
                     if (dataPointer >= insertedFloppy.actualSectorSize)
                     {
                         // Flush the full sector to the offset the write command
                         // computed, via the block-write callback (was a Seek+Write).
                         insertedFloppy.WriteAt(_writeOffset, sectorData);
+                        if (multiple_record_flag)
+                        {
+                            WriteNextSector();
+                            break;
+                        }
+
                         currentFloppyCommand = ExecutingCommand.NoActiveCommand;
 
                         if (TimingMode == FdcTimingMode.Accurate)
@@ -994,7 +1021,12 @@ namespace RetroCore.Chips.WesternDigital.Floppy.FD179X
             byte actualCommand = (byte)((CommandRegister & 0xF0) >> 4);
 
             // Force Interrupt leaves the kind of status as it is when a command is running.
-            if (actualCommand != 0b1101) StatusType1 = false;
+            if (actualCommand != 0b1101)
+            {
+                StatusType1 = false;
+                if (!HasReadyInput && !StartMotor()) return;
+            }
+
             switch (actualCommand)
             {
                 #region Command Type I
@@ -1145,7 +1177,8 @@ namespace RetroCore.Chips.WesternDigital.Floppy.FD179X
             EndType1Command(StepUnlessAtTrack0() ? 1 : 0, false);
         }
 
-        // The first boxes of the chart: flags, no error, no data request, and the head load output or the motor.
+        // The first boxes of the chart: flags, no error, no data request, and the head load output. The motor is running
+        // by now (StartMotor).
         private void BeginType1Command()
         {
             DecodeCommandType1Bits();
@@ -1153,7 +1186,6 @@ namespace RetroCore.Chips.WesternDigital.Floppy.FD179X
 
             // h = 1 loads the head now and V = 1 before the verify; with neither it is unloaded (FD179X-02, page 7).
             if (HasReadyInput) _headLoaded = t1_head_load_flag || t1_verify_flag;
-            else StartMotor(t1_head_load_flag);
         }
 
         // What all commands but Force Interrupt begin with.
@@ -1165,12 +1197,48 @@ namespace RetroCore.Chips.WesternDigital.Floppy.FD179X
             if (DriveRequestInterrupt) ResetDRQ();
         }
 
-        // h = 0 switches the motor on (WD177X-00 data sheet, 1986, pages 1-6 and 1-7, in all commands but Force
-        // Interrupt; the chart of 1984, page 49, has the two answers the wrong way round). The wait of six turns for a
-        // motor that was off is not modelled: the disk is always at its speed.
-        private void StartMotor(bool isSpinUpDisabled)
+        /// <summary>
+        /// The first thing a WD1770 or WD1772 does with a command, Force Interrupt excepted: the spin-up of the motor.
+        /// </summary>
+        /// <remarks>
+        /// <para>
+        /// "If the h Flag is not set and the MO signal is low when a command is received", the chip "forces MO to a logic 1
+        /// and waits 6 revolutions before executing the command". With the motor running the command begins at once
+        /// (WD177X-00 data sheet, 1986, pages 1-7 and 1-8; WD1772-02, pages 1-32 and 1-33; the charts for Type I and Type
+        /// II, 1986, pages 1-7 and 1-9, with "wait 6 index pulses" before the steps, the E delay and the write protect
+        /// check). BUSY is set during the wait. The sheet of 1984 has the two answers of h the wrong way round (pages 48,
+        /// 49 and 51).
+        /// </para>
+        /// <para>
+        /// The pulses are counted, so the wait has no end while none come: with no disk in the drive, unless
+        /// <see cref="AllowEmptyDrivePresent"/> is set, or with a chip that is given no clock. Force Interrupt ends it. With
+        /// <see cref="FdcTimingMode.Instant"/> the motor is at its speed at once.
+        /// </para>
+        /// <para>
+        /// CHOICE: the count goes on when Force Interrupt ends the wait, and the spin-up bit comes on at its end. No
+        /// document tells.
+        /// </para>
+        /// </remarks>
+        /// <returns><see langword="true"/> when the command can begin.</returns>
+        private bool StartMotor()
         {
-            if (!isSpinUpDisabled) _motorOn = true;
+            bool isSpinUpDisabled = (CommandRegister & 0b0000_1000) != 0;
+            if (isSpinUpDisabled || _motorOn) return true;
+
+            _motorOn = true;
+            if (TimingMode == FdcTimingMode.Instant)
+            {
+                _spinUpPulsesLeft = 0;
+                return true;
+            }
+
+            BeginCommand();
+            _spinUpPulsesLeft = FloppyTiming.MotorSpinupIndexPulses;
+            _isWaitingForSpinUp = true;
+            StatusType1 = (CommandRegister & 0b1000_0000) == 0;
+            StatusRegister = (byte)StatusForType1Commands.BUSY;
+            if (StatusType1) StatusRegister = WithDriveBits(StatusRegister);
+            return false;
         }
 
         // Restore is a Seek from track FFh to track 0 that ends at the track 0 signal.
@@ -1330,7 +1398,7 @@ namespace RetroCore.Chips.WesternDigital.Floppy.FD179X
         }
 
         /// <summary>
-        /// Begins a Type II or Type III command: flags, side, motor or head, and the checks it can fail at.
+        /// Begins a Type II or Type III command: flags, side, head, and the checks it can fail at.
         /// </summary>
         /// <remarks>
         /// A chip with a READY input does nothing when it is low but set NOT READY and /INTRQ (FD179X-02 data sheet,
@@ -1356,10 +1424,6 @@ namespace RetroCore.Chips.WesternDigital.Floppy.FD179X
                     return false;
                 }
                 _headLoaded = true;
-            }
-            else
-            {
-                StartMotor((CommandRegister & 0b0000_1000) != 0);
             }
 
             if (!ValidatePosition(cmdType == 2))
@@ -1504,18 +1568,14 @@ namespace RetroCore.Chips.WesternDigital.Floppy.FD179X
 
             if (!initCommand(2, ExecutingCommand.WriteSector)) return;
 
-            long offset = calculateSectorStartOffset();
+            _isNextSectorByteAwaited = false;
+            RequestSectorForWrite();
+        }
 
-            // Validate the target lies within the image, then remember the offset
-            // so the data-register transfer flushes the full sector to it.
-            if (offset + insertedFloppy.actualSectorSize > insertedFloppy.fileSize)
-            {
-                StatusRegister = (byte)StatusForType23Commands.RECORD_NOT_FOUND;
-                currentFloppyCommand = ExecutingCommand.NoActiveCommand;
-                return;
-            }
-
-            _writeOffset = offset;
+        // Asks the host for the first byte of the sector in the sector register, which ValidatePosition has found.
+        private void RequestSectorForWrite()
+        {
+            _writeOffset = calculateSectorStartOffset();
             dataPointer = 0;
 
             if (TimingMode == FdcTimingMode.Accurate)
@@ -1534,6 +1594,60 @@ namespace RetroCore.Chips.WesternDigital.Floppy.FD179X
                 SetDRQ();
             }
         }
+
+        // The first byte of the second or a later sector of a Write Sector with the m flag is asked for and not there yet.
+        private bool _isNextSectorByteAwaited;
+
+        // When the chip gives up waiting for it.
+        private long _nextSectorByteLimitNs;
+
+        // From the last data byte of a sector to the look at the data register for the next one, in double density: two
+        // CRC bytes and FFh; 24 bytes of gap, 12 zeros, three A1h, the mark, four bytes and two of CRC; then 2 bytes, the
+        // request, and 9 bytes (WD1770/1772 data sheet, page 54, chart, and page 60, recommended format).
+        private const int BytesToNextSectorWrite = 3 + 24 + 12 + 3 + 1 + 4 + 2 + 2 + 9;
+
+        /// <summary>
+        /// Goes on with the next sector of a Write Sector with the m flag set.
+        /// </summary>
+        /// <remarks>
+        /// "+1 to sector reg", and back to the write protect check and the search for the ID field (FD179X-02 data sheet,
+        /// charts on pages 11 and 12; WD1770/1772, pages 51 to 54). Past the last sector of the track the command ends
+        /// with RECORD NOT FOUND, after the search that every missing sector takes (FD179X-02, page 12; WD279X, pages 121
+        /// and 122; WD1770/1772, page 51). CHOICE: the next sector comes under the head at once, as with Read Sector; the
+        /// images do not say how long the gap between two sectors is.
+        /// </remarks>
+        private void WriteNextSector()
+        {
+            _drqPending = false;
+            SectorRegister++;
+            if (writeProtectActivated)
+            {
+                RefuseWriteProtected();
+            }
+            else if (!ValidatePosition())
+            {
+                EndWithoutSector();
+            }
+            else
+            {
+                _isNextSectorByteAwaited = true;
+                _nextSectorByteLimitNs = _nowNs + BytesToNextSectorWrite * FloppyTiming.ByteTransferNs(doubleDensityActivated);
+                RequestSectorForWrite();
+            }
+        }
+
+        // "Has DR been loaded by computer? No: INTRQ, reset BUSY, set LOST DATA" (FD179X-02 data sheet, page 12;
+        // WD1770/1772, page 54). It is how the command ends for a host that has no more sectors and does not stop it with
+        // Force Interrupt. CHOICE: only between two sectors. For the first one the host has all the time it wants, because
+        // the time the disk takes to bring that sector is not modelled. A chip without a clock waits for ever.
+        private void LoseNextSectorWrite()
+        {
+            StopCommand();
+            if (DriveRequestInterrupt) ResetDRQ();
+            StatusRegister = (byte)StatusForType23Commands.LOST_DATA;
+            SetIntrq();
+        }
+
         #endregion Execute Type II commands
 
         #region Execute Type III commands
@@ -2161,6 +2275,8 @@ namespace RetroCore.Chips.WesternDigital.Floppy.FD179X
             _intrqPending = false;
             _drqPending = false;
             _sectorLoadPending = false;
+            _isNextSectorByteAwaited = false;
+            _isWaitingForSpinUp = false;
         }
 
         #endregion Execute Type IV commands
@@ -2183,8 +2299,8 @@ namespace RetroCore.Chips.WesternDigital.Floppy.FD179X
         /// <remarks>
         /// Bits 6, 2 and 1 are inverted copies of the write protect, track 0 and index inputs. On the FD179X and WD279X
         /// bit 7 is the inverted READY input and bit 5 the head, loaded and engaged (FD179X-02 data sheet, page 23;
-        /// WD279X, page 131). On the WD1770 and WD1772 bit 7 is the motor output, and bit 5 says that the spin-up has
-        /// ended (page 60); the disk is always at its speed here, so bit 5 is always set. Bits 4, 3 and 0 are the
+        /// WD279X, page 131). On the WD1770 and WD1772 bit 7 is the motor output, and bit 5 says that the spin-up of six
+        /// turns has ended (page 60). CHOICE: bit 5 goes away with the motor; no document tells. Bits 4, 3 and 0 are the
         /// command's own. CHOICE: with no disk in the drive write protect reads 0.
         /// </remarks>
         /// <param name="status">The status, of which bits 4, 3 and 0 are kept.</param>
@@ -2201,7 +2317,7 @@ namespace RetroCore.Chips.WesternDigital.Floppy.FD179X
             else
             {
                 if (_motorOn) bits |= MotorOnBit;
-                bits |= SpinUpDoneBit;
+                if (_motorOn && _spinUpPulsesLeft == 0) bits |= SpinUpDoneBit;
             }
 
             if (DriveAnswers)
