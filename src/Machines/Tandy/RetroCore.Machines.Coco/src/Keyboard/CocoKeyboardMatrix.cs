@@ -90,7 +90,7 @@ namespace RetroCore.Machines.Coco.Keyboard
             // lookups know which cell to co-press.
             SetShiftKey(HostKey.LeftShift);
 
-            // The CoCo character ROM is uppercase-only (the CoCo 2's MC6847T1
+            // The CoCo character ROM is uppercase-only (the MC6847T1 of the last CoCo 2s
             // adds lowercase, handled at the VDG, not the matrix). Alias
             // lowercase a-z to the uppercase cells so clipboard paste types the
             // same keystrokes.

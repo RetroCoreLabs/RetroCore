@@ -9,7 +9,7 @@ emulation framework.
 | Model | CPU | Video | RAM | Notes |
 |-------|-----|-------|-----|-------|
 | CoCo 1 | MC6809E | MC6847 VDG | 16 KB | Original 1980 machine |
-| CoCo 2 | MC6809E | MC6847T1 VDG | 64 KB | 1983 revision, lowercase |
+| CoCo 2 | MC6809E | MC6847T1 VDG, or MC6847 | 64 KB | 1983; the MC6847T1 with small letters is in the last models |
 | CoCo 3 | MC6809E (HD6309 optional) | **GIME / TCC1014** | 128–512 KB | Banking MMU + enhanced video + interrupt/timer |
 
 Built on the canonical `SystemBus` + `MachineBuilder`. CoCo 1/2 reuse the same
@@ -17,6 +17,30 @@ chip set as the Dragon (`MC6883 SAM`, `MC6821 PIA` ×2, `MC6847 VDG`). The CoCo 
 adds the **GIME**, which owns the physical RAM and presents it to the bus as a
 banked memory device (8 × 8 KB pages into 512 KB/2 MB) — no MC6809 hot-path
 changes, fault-free bank switching.
+
+### Small letters on the CoCo 2
+
+The CoCo 2 was made with two video chips. The MC6847T1, which has small letters, is in the last models only:
+26-3127B, 26-3134B and 26-3136B (Radio Shack Technical Bulletin CC:28, 1984). The others have the MC6847 of the
+CoCo 1. This machine has the MC6847T1; `--vdg=mc6847` puts the other one in:
+
+```
+machine.start coco2 --args "--vdg=mc6847"
+```
+
+A program switches the MC6847T1 with port B of the second PIA, at `$FF22`:
+
+| Bit | Value | What it does on a text screen |
+|---|---|---|
+| 4 | 16 | small letters, instead of the inverse capital letters that BASIC uses for them |
+| 5 | 32 | the whole screen inverse |
+| 6 | 64 | a green or orange border instead of a black one (the window does not show the border) |
+
+BASIC puts the bits back when it prints, unless it is told not to:
+
+```
+POKE 359,57: POKE 65314,PEEK(65314) OR 16
+```
 
 ### Goal
 

@@ -4,24 +4,31 @@ Motorola peripheral chip family. Currently ships: MC6821 PIA (Peripheral Interfa
 
 ## ROM data
 
-The MC6847 video chip has a character ROM inside it. This package keeps that font as a byte table
-in the source (`src/Video/MC6847/Font.cs`); it loads no file. The checksums are of the arrays.
+The MC6847 video chip has a character ROM inside it. This package draws those characters in the
+source (`src/Video/MC6847/Font.cs`), where they can be seen as pictures; it loads no file.
 `MC6847VDG.ReadTextScreen()` reads the 32 x 16 alphanumeric screen back as text, in the order of
-that font (semigraphics as `?`), for `machine.screen.text`.
+those characters (semigraphics as `?`), for `machine.screen.text`.
 
-| Table | Size | MD5 | SHA-1 |
-|---|---|---|---|
-| `font_6847` (the internal character font) | 768 | `eaa4934b7d90e5d40f87313d90f2e445` | `dda3df661811f9857f56c4db8e40cb8eb0a19bd9` |
-| `font_6847t1` (the MC6847T1 font) | 1,536 | `5c7868a2ad44caa70b68edce72d86e93` | `35b0a1d97d360e952842502bf9cb7027f904d8ec` |
-| `font_img5x7` (older table, marked deprecated) | 768 | `049f10159032369dd35db30001f6e794` | - |
-| `semi_graph_4`, `semi_graph_6` (block graphics tables) | 192, 768 | `ac6e4db05b8685b8f6b0e075bf556936`, `2d22e03357b77b9c8d16bea71550845a` | - |
+| Chip | Characters | Where the dots were read |
+|---|---|---|
+| MC6847 | 64 | A photograph of the chip: [MC6847 Base Layer](https://commons.wikimedia.org/wiki/File:MC6847_Base_Layer.jpg) by Sean Riddle, CC BY 3.0. The data sheet (Motorola, 1984) shows the dots of the letter B only |
+| MC6847T1 | 96, with small letters | Figure 24, "Character ROM pattern", of the MC6847T1 data sheet (Motorola, ADI-1048, 1985) |
 
-**Where it came from:** the comment in `Font.cs` says the font was taken from the XRoar source
-(`https://github.com/jedie/XRoar`, which no longer answers), and also names the World of Dragon
-CharMap page and DragonPy's `dragon_font.py`; `font_6847t1` says it was made by a `font2c` tool.
-`font_img5x7` is from <https://github.com/eyalabraham/Dragon32-RPi-Bare-Metal>. The bytes were not
-compared with any of those. **Licence: not known.** XRoar's own site says GPL version 3 or later;
-if these bytes did come from it, that licence would apply rather than this package's MIT licence.
+The semigraphic blocks are calculated from figure 21 of the MC6847 data sheet.
+
+## MC6847 and MC6847T1
+
+`MC6847VDG` is either chip: `new MC6847VDG(part: VdgPart.MC6847T1)`, or the property `Part`. The MC6847
+is the default. The MC6847T1 differs in the text modes only:
+
+| Pin | MC6847 | MC6847T1 |
+|---|---|---|
+| GM0 | joined to INT/EXT: semigraphics 6 instead of 4 | small letters for codes 00 to 1F |
+| GM1 | nothing | every character inverse |
+| GM2 | nothing | border green or orange instead of black, with GM1 low |
+
+Its characters stand two lines higher in their cell, and it has no semigraphics 6. `BorderColor` gives
+the colour of the border; the border is not part of the picture.
 
 See the [API reference](https://retrocorelabs.github.io/RetroCore/api/RetroCore.Chips.Motorola.html) for the full surface area exposed by this NuGet package.
 

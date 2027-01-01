@@ -72,14 +72,20 @@ namespace RetroCore.Chips.Motorola.Video.MC6847
         const byte CHAR_INVERSE = 0x40;
 
         const byte SEMI_GRAPH4_MASK = 0x0f;
-        const byte SEMI_GRAPH6_MASK = 0x3f;   // SG6 luminance is 6 bits (L5..L0); semi_graph_6 has 64 entries
+        const byte SEMI_GRAPH6_MASK = 0x3f;   // SG6 luminance is 6 bits (L5..L0)
 
+        // The mode pins, in the order of vdg_set_mode_pia.
         const byte PIA_COLOR_SET = 0x01;
+        const byte PIN_GM0 = 0x02;
+        const byte PIN_GM1 = 0x04;
+        const byte PIN_GM2 = 0x08;
+        const byte PIN_GRAPHICS = 0x10;
 
         const byte DEF_COLOR_CSS_0 = 0;
         const byte DEF_COLOR_CSS_1 = 4;
+        const byte COLOR_ORANGE = 7;
 
-        const int FONT_HEIGHT = 12;
+        const int FONT_HEIGHT = Font.Height;
         const int FONT_WIDTH = 8;
 
         // MC6847 VDG palette. These are the colours XRoar actually DISPLAYS for a
@@ -122,6 +128,9 @@ namespace RetroCore.Chips.Motorola.Video.MC6847
 
         int sam_video_mode;
         byte pia_video_mode;
+
+        /// <summary>Which chip this is.</summary>
+        internal VdgPart Part;
 
         // ── Scanline rasteriser state ────────────────────────────────────────
         // The VDG renders one active scanline at a time. The mode / CSS / colour
@@ -236,7 +245,8 @@ namespace RetroCore.Chips.Motorola.Video.MC6847
                 else
                 {
                     row_bpp = 0;                                 // text / semigraphics
-                    row_ext = (pia_video_mode & 0x02) != 0;      // ¬INT/EXT: SG4 vs SG6
+                    // ¬INT/EXT, joined to GM0: SG4 vs SG6. The MC6847T1 has no SG6, and its pin is low.
+                    row_ext = (pia_video_mode & PIN_GM0) != 0 && Part == VdgPart.MC6847;
                     row_bytes_per_row = SCREEN_WIDTH_CHAR;       // 32 character cells
                     row_cell_height = FONT_HEIGHT;               // 12 lines per char cell
                 }
@@ -354,6 +364,9 @@ namespace RetroCore.Chips.Motorola.Video.MC6847
 		 *  external character generator, so alpha always uses the internal font
 		 *  and the EXT pin only selects SG4 vs SG6.
 		 *
+		 *  The MC6847T1 has 96 characters, and GM0 and GM1 change its text: see
+		 *  T1Character.
+		 *
 		 *  param:  y        active scanline 0..191
 		 *          fontRow  pixel row 0..11 within the 8×12 cell
 		 *          ext      ¬INT/EXT pin state (false = SG4/internal, true = SG6)
@@ -378,28 +391,40 @@ namespace RetroCore.Chips.Motorola.Video.MC6847
                         // Semigraphics-4: colour from bits 6-4 (8 colours), 2×2
                         // block from bits 3-0.
                         fg = colors_array[(c & 0b0111_0000) >> 4];
-                        pattern = Font.semi_graph_4[c & SEMI_GRAPH4_MASK, fontRow];
+                        pattern = Font.Semigraphics4(c & SEMI_GRAPH4_MASK, fontRow);
                     }
                     else
                     {
                         // Semigraphics-6: colour from bits 7-6 + CSS set (4
                         // colours), 2×3 block from bits 5-0.
                         fg = colors_array[((c & 0b1100_0000) >> 6) + (4 * css)];
-                        pattern = Font.semi_graph_6[c & SEMI_GRAPH6_MASK, fontRow];
+                        pattern = Font.Semigraphics6(c & SEMI_GRAPH6_MASK, fontRow);
                     }
+                }
+                else if (Part == VdgPart.MC6847T1)
+                {
+                    // Green (CSS=0) or orange (CSS=1) on black, or the inverse of that: MC6847T1 data
+                    // sheet, table 5 on page 22.
+                    fg = colors_array[css != 0 ? COLOR_ORANGE : DEF_COLOR_CSS_0];
+                    int character = T1Character(c, pia_video_mode, out bool inverse);
+                    if (inverse)
+                    {
+                        uint t = fg; fg = bg; bg = t;
+                    }
+                    pattern = Font.Mc6847T1[(character * FONT_HEIGHT) + fontRow];
                 }
                 else
                 {
                     // Alphanumeric internal font: green (CSS=0) / orange (CSS=1)
                     // foreground on black; bit 6 = inverse video. The glyph rows
-                    // come from the authentic MC6847 internal character ROM
-                    // (font_6847, 64 glyphs × 12 rows, flat: glyph*12 + row).
+                    // come from the MC6847 internal character ROM
+                    // (Font.Mc6847, 64 glyphs × 12 rows, flat: glyph*12 + row).
                     fg = colors_array[css != 0 ? DEF_COLOR_CSS_1 : DEF_COLOR_CSS_0];
                     if ((c & CHAR_INVERSE) != 0)
                     {
                         uint t = fg; fg = bg; bg = t;
                     }
-                    pattern = Font.font_6847[((c & 0x3f) * FONT_HEIGHT) + fontRow];
+                    pattern = Font.Mc6847[((c & 0x3f) * FONT_HEIGHT) + fontRow];
                 }
 
                 byte pix = 0x80;
@@ -408,6 +433,59 @@ namespace RetroCore.Chips.Motorola.Video.MC6847
                     rgba8_buffer[fbBase + px + cc] = ((pattern & pix) != 0 ? fg : bg) | ALPHA_CHANNEL;
                     pix >>= 1;
                 }
+            }
+        }
+
+        /// <summary>
+        /// Finds the character an MC6847T1 shows for a display byte, and whether it is dark on a bright cell.
+        /// </summary>
+        /// <remarks>
+        /// <para>
+        /// Source: MC6847T1 data sheet, pages 13 and 15 and figure 20 on page 17. With GM0 low, bit 6 makes the
+        /// character inverse, as on the MC6847. With GM0 high, codes 00 to 1F are the small letters: they and codes
+        /// 40 to 7F are inverse, and only codes 20 to 3F (digits and signs) are not. GM1 high turns all of it round.
+        /// </para>
+        /// <para>
+        /// Table 2 on page 16 of the sheet calls codes 00 to 1F "noninverted uppercase" in every mode. The text on
+        /// page 15 and figure 20 say otherwise for GM0 high, and they are followed here.
+        /// </para>
+        /// </remarks>
+        /// <param name="c">The display byte, 00 to 7F.</param>
+        /// <param name="pins">The mode pins, as in <see cref="vdg_set_mode_pia"/>.</param>
+        /// <param name="inverse">True for a black character on green or orange.</param>
+        /// <returns>The place in <see cref="Font.Mc6847T1"/>, 0 to 95.</returns>
+        internal static int T1Character(int c, byte pins, out bool inverse)
+        {
+            bool smallLetters = (pins & PIN_GM0) != 0;
+            inverse = (c & CHAR_INVERSE) != 0;
+            int character = c & 0x3f;
+            if (smallLetters && c < 0x20)
+            {
+                inverse = true;
+                character += 0x40;
+            }
+            if ((pins & PIN_GM1) != 0) inverse = !inverse;
+            return character;
+        }
+
+        /// <summary>
+        /// The colour of the border round the picture for the present mode pins, as 0xAARRGGBB.
+        /// </summary>
+        /// <remarks>
+        /// In a graphics mode it is green, or buff with CSS high (MC6847 data sheet, figure 22 on page 21; MC6847T1,
+        /// table 5 on page 22). In a text mode it is black (MC6847, page 18), but the MC6847T1 makes it green or
+        /// orange when GM2 is high and GM1 low (table 3 on page 16).
+        /// </remarks>
+        internal uint BorderColor
+        {
+            get
+            {
+                bool css = (pia_video_mode & PIA_COLOR_SET) != 0;
+                if ((pia_video_mode & PIN_GRAPHICS) != 0)
+                    return colors_array[css ? DEF_COLOR_CSS_1 : DEF_COLOR_CSS_0] | ALPHA_CHANNEL;
+                if (Part == VdgPart.MC6847T1 && (pia_video_mode & (PIN_GM2 | PIN_GM1)) == PIN_GM2)
+                    return colors_array[css ? COLOR_ORANGE : DEF_COLOR_CSS_0] | ALPHA_CHANNEL;
+                return (uint)Colours.BLACK | ALPHA_CHANNEL;
             }
         }
 
@@ -516,12 +594,17 @@ namespace RetroCore.Chips.Motorola.Video.MC6847
         }
 
         // A display byte as a character. Bit 7 set is a semigraphics block ('?'). Otherwise the
-        // low six bits pick a glyph of the internal character ROM, in the order of Font.font_6847:
+        // low six bits pick a glyph of the internal character ROM, in the order of Font.Mc6847:
         // 00h-1Fh are @, A-Z, [, \, ], up arrow ('^') and left arrow ('?'), 20h-3Fh are space to
-        // '?' as in ASCII. Bit 6 (inverse video) does not change the character.
-        private static char CodeToChar(byte c)
+        // '?' as in ASCII. Bit 6 (inverse video) does not change the character. On the MC6847T1
+        // with GM0 high, 00h-1Fh are ^, a-z, {, |, }, ~ and _.
+        private char CodeToChar(byte c)
         {
             if ((c & CHAR_SEMI_GRAPHICS) != 0) return '?';
+            if (Part == VdgPart.MC6847T1 && (pia_video_mode & PIN_GM0) != 0 && c < 0x20)
+            {
+                return c == 0 ? '^' : c == 0x1F ? '_' : (char)(c + 0x60);
+            }
             int code = c & 0x3F;
             if (code == 0x1F) return '?';
             return code < 0x20 ? (char)(code + 0x40) : (char)code;

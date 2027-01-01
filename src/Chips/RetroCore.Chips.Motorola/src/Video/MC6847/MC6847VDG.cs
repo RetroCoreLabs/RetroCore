@@ -125,6 +125,31 @@ namespace RetroCore.Chips.Motorola.Video.MC6847
         private const int AddedLines = 25;                  // twice in a field
         private const int LinesToFirstAdded = 24;           // from the fall of FS
 
+        // What video.info shows for each part: the modes the mode pins select.
+        private static readonly string[] s_modes =
+        {
+            "Alphanumeric / Semigraphics-4",
+            "Alphanumeric / Semigraphics-6 (external)",
+            "Semigraphics-4 (internal)",
+            "Semigraphics-6 (external)",
+            "Graphics G1C — 64×64 colour",
+            "Graphics R1 — 128×64 resolution (2 colours)",
+            "Graphics G1R — 128×64 colour (4 colours)",
+            "Graphics R2 — 128×96 resolution (2 colours)",
+        };
+
+        private static readonly string[] s_modesT1 =
+        {
+            "Alphanumeric / Semigraphics-4",
+            "Alphanumeric with small letters / Semigraphics-4 (GM0)",
+            "Alphanumeric inverse / Semigraphics-4 (GM1)",
+            "Alphanumeric with small letters, inverse / Semigraphics-4 (GM0 and GM1)",
+            "Graphics G1C — 64×64 colour",
+            "Graphics R1 — 128×64 resolution (2 colours)",
+            "Graphics G1R — 128×64 colour (4 colours)",
+            "Graphics R2 — 128×96 resolution (2 colours)",
+        };
+
         private readonly VdgFieldPadding _padding;
         private readonly int _fieldSyncEnd;     // the line at whose start FS rises
         private readonly int _linesInField;
@@ -138,7 +163,9 @@ namespace RetroCore.Chips.Motorola.Video.MC6847
         /// <param name="length">Dummy region length — use 0 (or 1) for a minimal surface.</param>
         /// <param name="name">Diagnostic name for logging / UI.</param>
         /// <param name="padding">How the board makes a European field out of the chip's 262 lines.</param>
-        public MC6847VDG(uint startAddress = 0, uint length = 0, string name = "MC6847 VDG", VdgFieldPadding padding = VdgFieldPadding.None)
+        /// <param name="part">Which chip it is: the MC6847, or the MC6847T1 with small letters.</param>
+        public MC6847VDG(uint startAddress = 0, uint length = 0, string name = "MC6847 VDG", VdgFieldPadding padding = VdgFieldPadding.None,
+            VdgPart part = VdgPart.MC6847)
             : base(startAddress, length, name)
         {
             _padding = padding;
@@ -163,17 +190,7 @@ namespace RetroCore.Chips.Motorola.Video.MC6847
                 // The 8 hardware modes selected by V0/V1/V2 + A/G pins
                 // (wired on the Dragon to PIA1 Port B bits 3-7). Surfaced
                 // by Cli `video.info`.
-                SupportedVideoModes = new[]
-                {
-                    "Alphanumeric / Semigraphics-4",
-                    "Alphanumeric / Semigraphics-6 (external)",
-                    "Semigraphics-4 (internal)",
-                    "Semigraphics-6 (external)",
-                    "Graphics G1C — 64×64 colour",
-                    "Graphics R1 — 128×64 resolution (2 colours)",
-                    "Graphics G1R — 128×64 colour (4 colours)",
-                    "Graphics R2 — 128×96 resolution (2 colours)",
-                },
+                SupportedVideoModes = s_modes,
                 // Dragon NTSC master crystal: 14.31818 MHz. The VDG runs at
                 // /4 of that (3.579545 MHz). Exposed so the Cli + Avalonia
                 // inspectors can show the upstream oscillator separately
@@ -182,6 +199,7 @@ namespace RetroCore.Chips.Motorola.Video.MC6847
             };
 
             state = new State();
+            Part = part;
             Reset();
 
             state.OnReadMemory += State_OnReadMemory;
@@ -190,6 +208,28 @@ namespace RetroCore.Chips.Motorola.Video.MC6847
             // callers can also reach it via base.GetDisplayBuffer() / the span.
             Framebuffer = state.rgba8_buffer;
         }
+
+        /// <summary>
+        /// Which chip this is. Setting it is putting the other chip in the socket: the picture changes from the
+        /// next line on.
+        /// </summary>
+        public VdgPart Part
+        {
+            get => state.Part;
+            set
+            {
+                state.Part = value;
+                bool t1 = value == VdgPart.MC6847T1;
+                _capabilities.DisplayName = t1 ? "MC6847T1 VDG" : "MC6847 VDG";
+                _capabilities.SupportedVideoModes = t1 ? s_modesT1 : s_modes;
+            }
+        }
+
+        /// <summary>
+        /// The colour the chip gives the border round the picture now, as 0xAARRGGBB. The border is not in the
+        /// framebuffer, which holds the 256 by 192 dots of the picture only.
+        /// </summary>
+        public uint BorderColor => state.BorderColor;
 
         private void State_OnReadMemory(ushort address, ref byte value)
         {
@@ -217,7 +257,7 @@ namespace RetroCore.Chips.Motorola.Video.MC6847
         /// Apply a PIA1 Port-B snapshot: CSS, GM0, GM1, GM2 and !A/G on bits
         /// 3-7 drive the VDG's mode decoder through this path on a real Dragon.
         /// </summary>
-        /// <param name="piaMode">Raw PIA1 Port-B byte; the VDG uses bits 3-7 (shifted internally).</param>
+        /// <param name="piaMode">PIA1 port B shifted three to the right: CSS is bit 0, GM0 to GM2 are bits 1 to 3 and !A/G is bit 4.</param>
         public void UpdateFromPia(byte piaMode)
         {
             state.vdg_set_mode_pia(piaMode);
@@ -293,7 +333,7 @@ namespace RetroCore.Chips.Motorola.Video.MC6847
         /// </summary>
         /// <returns>16 rows of 32 characters, or an empty array while the screen is in a graphics
         /// mode. A semigraphics block and the left-arrow glyph read as '?', the up arrow as '^';
-        /// inverse video is ignored.</returns>
+        /// inverse video is ignored. Small letters of the MC6847T1 read as small letters.</returns>
         public string[] ReadTextScreen() => state.ReadTextScreen();
 
         /// <summary>Direct accessor to the raw ARGB framebuffer — the same pointer <see cref="GetDisplayBuffer"/> returns but without the "has new frame" side-effect.</summary>

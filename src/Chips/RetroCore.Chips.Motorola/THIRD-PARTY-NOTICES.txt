@@ -77,7 +77,6 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 Used in src/:
     Video/MC6847/State.cs
-    Video/MC6847/Font.cs
 
 Copyright (c) 2018 Eyal Abraham
 
