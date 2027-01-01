@@ -13,37 +13,33 @@ using RetroCore.Common;
 namespace RetroCore.CPU.Intelx86
 {
     /// <summary>
-    /// Little-endian memory access for the Intel 8086 / 8088, with Option-E
-    /// MMU dispatch wired from day one (mirrors the canonical SPARC and
-    /// MC68K shape).
+    /// Little-endian memory access for the Intel x86 processors of this package, with the
+    /// Option-E translator dispatch.
     /// </summary>
     /// <remarks>
+    /// <para><b>Dispatch order</b></para>
+    /// Each fetch, read and write goes one of two ways:
+    ///  - Through <see cref="CpuState8086.Translator"/>, when one is set and either CR0.PE is 1
+    ///    or <see cref="CpuState8086.PhysicalBus"/> is set. The translator turns the segment
+    ///    and offset into a physical address; the access then goes to <c>PhysicalBus</c> when
+    ///    there is one, and to the CPU's bus otherwise.
+    ///  - Otherwise (real mode, no physical bus) the address is worked out here: segment base
+    ///    plus offset, masked to the processor's address width and by the A20 line. The access
+    ///    goes to the CPU's bus.
+    /// <para><b>Faults</b></para>
     /// <para>
-    /// Dispatch precedence:
+    /// In real mode a fault the translator reports is only logged. On the 80286 and later a
+    /// word or doubleword that ends past its segment limit in real mode raises interrupt 13
+    /// or 12 (<see cref="GuardSegmentEndStraddle"/>, <see cref="GuardEa32"/>); the 8086 and
+    /// 80186 wrap to offset 0. In protected mode a refused access throws
+    /// <see cref="Cpu8086FaultException"/> with #PF, #GP or #SS:
+    /// <see cref="Cpu8086.ExecuteOne"/> abandons the instruction and delivers the fault.
     /// </para>
-    /// <list type="number">
-    ///   <item><description>If <see cref="CpuState8086.Translator"/> is non-null
-    ///   and <see cref="CpuState8086.PhysicalBus"/> is set, route through the
-    ///   translator with <see cref="CpuState8086.ActiveSegment"/> as the
-    ///   side-channel; dispatch the resulting <c>(pa, space)</c> to
-    ///   <c>PhysicalBus.ReadPhysical*</c> / <c>WritePhysical*</c>.</description></item>
-    ///   <item><description>Otherwise fall through to
-    ///   <c>cpu.Bus.ReadMemory*</c> / <c>WriteMemory*</c> directly with the
-    ///   linear address computed inline. CPU-only tests and the perf gate
-    ///   exercise this path.</description></item>
-    /// </list>
+    /// <para><b>Words at the end of a segment</b></para>
     /// <para>
-    /// <b>Real-mode never faults.</b> The 8086's segmentation produces a
-    /// 20-bit linear address with silent wrap; the translator's
-    /// <c>fault</c> output stays <see cref="TranslationFault.None"/>. The
-    /// fault-handling code is a stub for the eventual 80286 follow-up.
-    /// </para>
-    /// <para>
-    /// <b>Cross-segment wraps on 16-bit accesses.</b> A word access at offset
-    /// 0xFFFF wraps to offset 0x0000 of the same segment (8086 silicon
-    /// behaviour). <see cref="ReadWord"/> and <see cref="WriteWord"/> split
-    /// into two single-byte accesses when <c>(offset == 0xFFFF)</c> so the
-    /// translator sees each byte individually.
+    /// A word at offset 0xFFFF that does not fault is read and written as two single bytes, at
+    /// offset 0xFFFF and at offset 0x0000 of the same segment (<see cref="ReadWord"/>,
+    /// <see cref="WriteWord"/>).
     /// </para>
     /// </remarks>
     internal static class MemoryAccess

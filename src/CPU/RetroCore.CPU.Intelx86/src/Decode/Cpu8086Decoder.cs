@@ -1363,16 +1363,29 @@ namespace RetroCore.CPU.Intelx86.Decode
 
         // ── 0x0F two-byte escape decode ──────────────────────────────────
         //
-        // Routes the second opcode byte to the right per-family decoder
-        // for everything the package wires execution handlers for today:
+        // Routes the second opcode byte to the decoder of its instruction:
         //
-        //   0x00      → Group 6 (SLDT / STR / LLDT / LTR / VERR / VERW)   — 80286+
-        //   0x80..8F  → Jcc near rel16 / rel32                             — 80386+
-        //   0x90..9F  → SETcc r/m8                                          — 80386+
-        //   0xA2      → CPUID                                               — 80486+
-        //   0xB6/B7   → MOVZX r16/32, r/m8 — MOVZX r32, r/m16              — 80386+
-        //   0xBE/BF   → MOVSX r16/32, r/m8 — MOVSX r32, r/m16              — 80386+
-        //   0xC8..CF  → BSWAP r32                                           — 80486+
+        //   0x00            → Group 6 (SLDT / STR / LLDT / LTR / VERR / VERW)
+        //   0x01            → Group 7 (SGDT / SIDT / LGDT / LIDT / SMSW / LMSW / INVLPG)
+        //   0x02 / 0x03     → LAR / LSL
+        //   0x05 / 0x07     → LOADALL (the 80286 form / the 80386 form)
+        //   0x06            → CLTS
+        //   0x08 / 0x09     → INVD / WBINVD
+        //   0x20..24, 0x26  → MOV to and from CRn / DRn / TRn
+        //   0x80..8F        → Jcc near
+        //   0x90..9F        → SETcc r/m8
+        //   0xA0 / 0xA1     → PUSH FS / POP FS;  0xA8 / 0xA9 → PUSH GS / POP GS
+        //   0xA2            → CPUID
+        //   0xA3/AB/B3/BB   → BT / BTS / BTR / BTC r/m, r
+        //   0xA4/A5, AC/AD  → SHLD / SHRD
+        //   0xAF            → IMUL r, r/m
+        //   0xB0 / 0xB1     → CMPXCHG
+        //   0xB2 / B4 / B5  → LSS / LFS / LGS
+        //   0xB6 / 0xB7     → MOVZX;  0xBE / 0xBF → MOVSX
+        //   0xBA            → Group 8 (BT / BTS / BTR / BTC r/m, imm8)
+        //   0xBC / 0xBD     → BSF / BSR
+        //   0xC0 / 0xC1     → XADD
+        //   0xC8..CF        → BSWAP r32
         //
         // Unknown second bytes fall through to a length-2 Invalid decode
         // so the disassembler emits "db 0x0F, 0xXX".
