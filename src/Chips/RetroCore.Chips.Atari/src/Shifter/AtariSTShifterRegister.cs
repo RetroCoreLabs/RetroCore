@@ -70,121 +70,121 @@ namespace RetroCore.Chips.Atari.Shifter
         Color0 = 0x40,
 
         /// <summary>
-        /// Colour 1.
+        /// Colour 1 of the palette of 16.
         /// </summary>
-        [Description("Colour 1")]
+        [Description("Colour 1 of the palette of 16")]
         [ChipRegisterBits(typeof(ShifterColorBits), Access = RegisterAccess.ReadWrite)]
         [ChipRegisterWidth(2)]
         Color1 = 0x42,
 
         /// <summary>
-        /// Colour 2.
+        /// Colour 2 of the palette of 16.
         /// </summary>
-        [Description("Colour 2")]
+        [Description("Colour 2 of the palette of 16")]
         [ChipRegisterBits(typeof(ShifterColorBits), Access = RegisterAccess.ReadWrite)]
         [ChipRegisterWidth(2)]
         Color2 = 0x44,
 
         /// <summary>
-        /// Colour 3.
+        /// Colour 3 of the palette of 16.
         /// </summary>
-        [Description("Colour 3")]
+        [Description("Colour 3 of the palette of 16")]
         [ChipRegisterBits(typeof(ShifterColorBits), Access = RegisterAccess.ReadWrite)]
         [ChipRegisterWidth(2)]
         Color3 = 0x46,
 
         /// <summary>
-        /// Colour 4.
+        /// Colour 4 of the palette of 16.
         /// </summary>
-        [Description("Colour 4")]
+        [Description("Colour 4 of the palette of 16")]
         [ChipRegisterBits(typeof(ShifterColorBits), Access = RegisterAccess.ReadWrite)]
         [ChipRegisterWidth(2)]
         Color4 = 0x48,
 
         /// <summary>
-        /// Colour 5.
+        /// Colour 5 of the palette of 16.
         /// </summary>
-        [Description("Colour 5")]
+        [Description("Colour 5 of the palette of 16")]
         [ChipRegisterBits(typeof(ShifterColorBits), Access = RegisterAccess.ReadWrite)]
         [ChipRegisterWidth(2)]
         Color5 = 0x4A,
 
         /// <summary>
-        /// Colour 6.
+        /// Colour 6 of the palette of 16.
         /// </summary>
-        [Description("Colour 6")]
+        [Description("Colour 6 of the palette of 16")]
         [ChipRegisterBits(typeof(ShifterColorBits), Access = RegisterAccess.ReadWrite)]
         [ChipRegisterWidth(2)]
         Color6 = 0x4C,
 
         /// <summary>
-        /// Colour 7.
+        /// Colour 7 of the palette of 16.
         /// </summary>
-        [Description("Colour 7")]
+        [Description("Colour 7 of the palette of 16")]
         [ChipRegisterBits(typeof(ShifterColorBits), Access = RegisterAccess.ReadWrite)]
         [ChipRegisterWidth(2)]
         Color7 = 0x4E,
 
         /// <summary>
-        /// Colour 8.
+        /// Colour 8 of the palette of 16.
         /// </summary>
-        [Description("Colour 8")]
+        [Description("Colour 8 of the palette of 16")]
         [ChipRegisterBits(typeof(ShifterColorBits), Access = RegisterAccess.ReadWrite)]
         [ChipRegisterWidth(2)]
         Color8 = 0x50,
 
         /// <summary>
-        /// Colour 9.
+        /// Colour 9 of the palette of 16.
         /// </summary>
-        [Description("Colour 9")]
+        [Description("Colour 9 of the palette of 16")]
         [ChipRegisterBits(typeof(ShifterColorBits), Access = RegisterAccess.ReadWrite)]
         [ChipRegisterWidth(2)]
         Color9 = 0x52,
 
         /// <summary>
-        /// Colour 10.
+        /// Colour 10 of the palette of 16.
         /// </summary>
-        [Description("Colour 10")]
+        [Description("Colour 10 of the palette of 16")]
         [ChipRegisterBits(typeof(ShifterColorBits), Access = RegisterAccess.ReadWrite)]
         [ChipRegisterWidth(2)]
         Color10 = 0x54,
 
         /// <summary>
-        /// Colour 11.
+        /// Colour 11 of the palette of 16.
         /// </summary>
-        [Description("Colour 11")]
+        [Description("Colour 11 of the palette of 16")]
         [ChipRegisterBits(typeof(ShifterColorBits), Access = RegisterAccess.ReadWrite)]
         [ChipRegisterWidth(2)]
         Color11 = 0x56,
 
         /// <summary>
-        /// Colour 12.
+        /// Colour 12 of the palette of 16.
         /// </summary>
-        [Description("Colour 12")]
+        [Description("Colour 12 of the palette of 16")]
         [ChipRegisterBits(typeof(ShifterColorBits), Access = RegisterAccess.ReadWrite)]
         [ChipRegisterWidth(2)]
         Color12 = 0x58,
 
         /// <summary>
-        /// Colour 13.
+        /// Colour 13 of the palette of 16.
         /// </summary>
-        [Description("Colour 13")]
+        [Description("Colour 13 of the palette of 16")]
         [ChipRegisterBits(typeof(ShifterColorBits), Access = RegisterAccess.ReadWrite)]
         [ChipRegisterWidth(2)]
         Color13 = 0x5A,
 
         /// <summary>
-        /// Colour 14.
+        /// Colour 14 of the palette of 16.
         /// </summary>
-        [Description("Colour 14")]
+        [Description("Colour 14 of the palette of 16")]
         [ChipRegisterBits(typeof(ShifterColorBits), Access = RegisterAccess.ReadWrite)]
         [ChipRegisterWidth(2)]
         Color14 = 0x5C,
 
         /// <summary>
-        /// Colour 15.
+        /// Colour 15 of the palette of 16.
         /// </summary>
-        [Description("Colour 15")]
+        [Description("Colour 15 of the palette of 16")]
         [ChipRegisterBits(typeof(ShifterColorBits), Access = RegisterAccess.ReadWrite)]
         [ChipRegisterWidth(2)]
         Color15 = 0x5E,

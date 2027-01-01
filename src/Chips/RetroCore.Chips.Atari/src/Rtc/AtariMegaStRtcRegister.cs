@@ -121,7 +121,7 @@ namespace RetroCore.Chips.Atari.Rtc
         /// <summary>
         /// The test register of the maker, in both banks.
         /// </summary>
-        [Description("Test")]
+        [Description("Test register of the maker, in both banks")]
         [ChipRegisterBits(Access = RegisterAccess.WriteOnly)]
         Test = 28,
 
