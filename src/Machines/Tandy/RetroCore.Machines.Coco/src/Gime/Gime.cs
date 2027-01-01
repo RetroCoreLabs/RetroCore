@@ -437,44 +437,54 @@ namespace RetroCore.Machines.Coco.Chips
         }
 
         /// <summary>
-        /// Write a CPU-visible byte to <c>$0000-$FEFF</c> through the MMU, honouring
-        /// the ROM-overlay write protection.
+        /// A write of the CPU to <c>0x0000</c> to <c>0xFEFF</c>.
         /// </summary>
         /// <remarks>
-        /// <para><b>ROM-overlay write protection (critical).</b> The top four physical
-        /// blocks of the standard map — <c>[stdMapBase+4 .. stdMapBase+7]</c>, i.e.
-        /// the four pages the GIME overlays with ROM — are READ-ONLY whenever the
-        /// machine is in ROM mode (SAM TY = 0). A CPU write whose translated block
-        /// lands in that range while ROM is showing there is <b>discarded</b>: the
-        /// page presents read-only ROM and the RAM physically underneath it is NOT
-        /// modified. Two cases bypass the guard and always write RAM:</para>
-        ///  - all-RAM mode (SAM TY = 1): every block is writable RAM.
-        ///  - the MC3 constant-RAM vector page (<c>$FE00-$FEFF</c> with INIT0 MC3 set):
-        ///    this page is always writable RAM (the OS keeps its vector stubs there).
-        /// <para>Without this guard, a write that briefly maps to a top block while
-        /// ROM is showing would scribble on the RAM the OS uses for its system data /
-        /// stack / vectors in all-RAM mode — silently corrupting state that real
-        /// hardware leaves untouched.</para>
+        /// The byte goes to the RAM block the memory management unit gives for the address, with two exceptions:
+        ///  - With MC3 set the page <c>0xFE00</c> to <c>0xFEFF</c> is constant RAM: always the last block the machine uses
+        ///    with the memory management unit off (block <c>0x3F</c>), also while ROM is in the map.
+        ///  - In ROM mode the blocks <c>0x3C</c> to <c>0x3F</c> are ROM and do not reach the RAM at all, so a write there is
+        ///    lost. The ROMs do not take it either: they are only selected on a read.
+        /// <para><b>Sources</b></para>
+        ///  - Color Computer 3 service manual: page 11 (register <c>0xFF90</c>, bit 3, "DRAM at XFEXX is constant"), page 15
+        ///    (the six bits of a task register are address lines A13 to A18), page 36 ("the ROMs are enabled only during
+        ///    the E portion of a read cycle") and page 49 (the cartridge select is not active while writing).
+        ///  - John Kowalski, "GIME register reference", section on the memory management unit, found on real machines: "In
+        ///    ROM/RAM mode, MMU blocks $3C-$3F don't access RAM."
+        /// <para><b>Other sizes of RAM</b></para>
+        /// The chip compares the six bits of its own register. With more than 512 KB the bits above the sixth, which a latch
+        /// beside the chip holds, play no part. With 128 KB the registers here keep only the bits that RAM has, so the block
+        /// is compared with the ROM blocks folded the same way: a write to the mirror of a ROM block, <c>0x0C</c> for
+        /// example, is lost like one to <c>0x3C</c>, while the real machine would take it.
         /// </remarks>
-        /// <param name="address">16-bit CPU address.</param>
-        /// <param name="value">Byte to store.</param>
+        /// <param name="address">
+        /// Address on the CPU bus.
+        /// </param>
+        /// <param name="value">
+        /// Byte to store.
+        /// </param>
         public void WriteCpu(ushort address, byte value)
         {
-            int block = ResolveBlock(address, out _, out int offset);
-            int maskedBlock = block & _blockMask;
+            // Eight pages of 8 KB in the 64 KB the CPU sees, and eight registers of six bits for each of the two tasks
+            // (service manual, page 15). With the unit off page 4 (0x8000) is block 0x3C, the first ROM block.
+            const int PagesPerTask = 8;
+            const int FirstRomPage = 4;
+            const int RegisterMask = 0x3F;
 
-            // The MC3 constant-RAM vector page is always writable (the OS writes its
-            // $FE00-$FEFF vector stubs even while ROM is mapped at the top).
-            bool ramVectors = address >= FeConstantBase && (_init0 & Init0Mc3) != 0;
+            int block = ResolveBlock(address, out int page, out int offset);
 
-            // Write predicate (RAM-write allowed) — matches the GIME's behaviour:
-            //   all-RAM mode, OR the target block is OUTSIDE the four ROM-overlay
-            //   pages [stdMapBase+4 .. stdMapBase+7]. Otherwise the write is dropped.
-            if (!ramVectors && !_samTy
-                && maskedBlock >= _stdMapBase + 4 && maskedBlock <= _stdMapBase + 7)
-                return; // write to a ROM-overlaid top page in ROM mode → discarded
+            if (address >= FeConstantBase && (_init0 & Init0Mc3) != 0)
+            {
+                block = (_stdMapBase + PagesPerTask - 1) & _blockMask;
+            }
+            else if (!_samTy)
+            {
+                int register = MmuEnabled ? _mmuBanks[(ActiveTask * PagesPerTask) + page] : RomBlockFirst - FirstRomPage + page;
+                int kept = RegisterMask & _blockMask;
+                if ((register & kept) >= (RomBlockFirst & kept)) return;
+            }
 
-            _ram[((maskedBlock << PageShift) | offset) & _ramMask] = value;
+            _ram[((block << PageShift) | offset) & _ramMask] = value;
         }
 
         /// <summary>Read a byte straight from physical RAM (used by the video DMA path).</summary>
