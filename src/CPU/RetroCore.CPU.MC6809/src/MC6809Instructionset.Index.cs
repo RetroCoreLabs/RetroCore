@@ -28,7 +28,7 @@ namespace RetroCore.CPU.MC6809
         /// </summary>
         public void CMPS()
         {
-            DoCMPW(_regs.State.S);
+            throw new NotImplementedException("to be written from Motorola's manual");
         }
 
         /// <summary>
@@ -36,7 +36,7 @@ namespace RetroCore.CPU.MC6809
         /// </summary>
         public void CMPU()
         {
-            DoCMPW(_regs.State.U);
+            throw new NotImplementedException("to be written from Motorola's manual");
         }
 
         /// <summary>
@@ -44,7 +44,7 @@ namespace RetroCore.CPU.MC6809
         /// </summary>
         public void CMPX()
         {
-            DoCMPW(_regs.State.X);
+            throw new NotImplementedException("to be written from Motorola's manual");
         }
 
         /// <summary>
@@ -52,38 +52,7 @@ namespace RetroCore.CPU.MC6809
         /// </summary>
         public void CMPY()
         {
-            DoCMPW(_regs.State.Y);
-        }
-
-        /// <summary>
-        /// CMP — These instructions subtract the contents of a double-byte value in memory from the value contained in one of the 16-bit accumulators (D, W)
-        /// or one of the Index/Stack registers (X, Y, U, S) and set the Condition Codes accordingly.
-        /// </summary>
-        /// <param name="input">16-bit register value to compare against the fetched word.</param>
-        private void DoCMPW(ushort input)
-        {
-            ushort m = FetchW();
-
-            uint t = (uint)input - m;
-
-            // The Half-Carry flag is not affected by these instructions.
-
-            // The Zero flag is set if the resulting value is zero; cleared otherwise.
-            SetFlag(CCFlags.Z, (t & 0xffff) == 0);
-
-            // The Negative flag is set equal to the value of bit 15 of the result.
-            SetFlag(CCFlags.N, (t & 0x00008000) != 0);
-
-            // The Carry flag is set if a borrow into bit 15 was needed; cleared otherwise.
-            SetFlag(CCFlags.C, (t & 0x00010000) != 0);
-
-            // The Overflow flag is set if a signed overflow occurred. Use the
-            // branch-free carry-chain form on bit 15 (a^b^result^(result>>1)),
-            // exactly as the 8-bit subtract/compare handlers do on bit 7 — the
-            // earlier `& 0x0080` masked bit 7 of a 16-bit result (an 8-bit-mask-
-            // on-16-bit bug), which broke V for every CMPD/CMPX/CMPY/CMPU/CMPS
-            // and therefore every signed 16-bit branch that follows them.
-            SetFlag(CCFlags.V, ((input ^ m ^ t ^ (t >> 1)) & 0x8000) != 0);
+            throw new NotImplementedException("to be written from Motorola's manual");
         }
 
         /// <summary>
@@ -258,38 +227,7 @@ namespace RetroCore.CPU.MC6809
         /// <param name="w">Post-byte selecting which registers to push.</param>
         private void DoPush(Stack stack, byte w)
         {
-            if (BitTest(w, 7))
-                StackPushWord(stack, _regs.State.PC);
-
-            if (BitTest(w, 6))
-            {
-                if (stack == Stack.SystemStack)
-                {
-                    StackPushWord(stack, _regs.State.U);
-                }
-                else
-                {
-                    StackPushWord(stack, _regs.State.S);
-                }
-            }
-
-            if (BitTest(w, 5))
-                StackPushWord(stack, _regs.State.Y);
-
-            if (BitTest(w, 4))
-                StackPushWord(stack, _regs.State.X);
-
-            if (BitTest(w, 3))
-                StackPushByte(stack, _regs.State.DP);
-
-            if (BitTest(w, 2))
-                StackPushByte(stack, _regs.State.B);
-
-            if (BitTest(w, 1))
-                StackPushByte(stack, _regs.State.A);
-
-            if (BitTest(w, 0))
-                StackPushByte(stack, _regs.CalculateFlagsToByte());
+            throw new NotImplementedException("to be written from Motorola's manual");
         }
 
         /// <summary>
@@ -300,52 +238,21 @@ namespace RetroCore.CPU.MC6809
         /// <param name="selector">Post-byte selecting which registers to pull.</param>
         private void DoPull(Stack stack, byte selector)
         {
-            if (BitTest(selector, 0))
-                _regs.SetFlagsFromByte(StackPullByte(stack));
-
-            if (BitTest(selector, 1))
-                _regs.State.A = StackPullByte(stack);
-
-            if (BitTest(selector, 2))
-                _regs.State.B = StackPullByte(stack);
-
-            if (BitTest(selector, 3))
-                _regs.State.DP = StackPullByte(stack);
-
-            if (BitTest(selector, 4))
-                _regs.State.X = StackPullWord(stack);
-
-            if (BitTest(selector, 5))
-                _regs.State.Y = StackPullWord(stack);
-
-            if (BitTest(selector, 6))
-            {
-                if (stack == Stack.SystemStack)
-                {
-                    _regs.State.U = StackPullWord(stack);
-                }
-                else
-                {
-                    _regs.State.S = StackPullWord(stack);
-                }
-            }
-
-            if (BitTest(selector, 7))
-            {
-                _regs.State.PC = StackPullWord(stack);
-
-                // Pulling PC off the SYSTEM stack is a subroutine return — the
-                // dominant 6809 / OS-9 return idiom (`PULS …,PC` paired with an
-                // entry `PSHS …`). Notify the call-stack tracker so it pops the
-                // frame, exactly as RTS / RTI do. Without this every `PULS …,PC`
-                // leaks an un-popped OnCall frame and the DAP stack trace grows
-                // without bound (see DOCS/BUG_MC6809_CallStack_PulsPC_Leak.md).
-                // Gate on the system stack: `PULU …,PC` is legal but is not the
-                // subroutine-return path. The tracker no-ops an underflowing
-                // OnReturn (a PC pull with no matching tracked call).
-                if (stack == Stack.SystemStack)
-                    _cpu.CallStack?.OnReturnFromStack(_regs.State.PC, _regs.State.S);
-            }
+            // When PC is pulled, this belongs to it (RetroCore's own, keep it):
+            //
+            //
+            //// Pulling PC off the SYSTEM stack is a subroutine return — the
+            //// dominant 6809 / OS-9 return idiom (`PULS …,PC` paired with an
+            //// entry `PSHS …`). Notify the call-stack tracker so it pops the
+            //// frame, exactly as RTS / RTI do. Without this every `PULS …,PC`
+            //// leaks an un-popped OnCall frame and the DAP stack trace grows
+            //// without bound (see DOCS/BUG_MC6809_CallStack_PulsPC_Leak.md).
+            //// Gate on the system stack: `PULU …,PC` is legal but is not the
+            //// subroutine-return path. The tracker no-ops an underflowing
+            //// OnReturn (a PC pull with no matching tracked call).
+            //if (stack == Stack.SystemStack)
+            //    _cpu.CallStack?.OnReturnFromStack(_regs.State.PC, _regs.State.S);
+            throw new NotImplementedException("to be written from Motorola's manual");
         }
 
         /// <summary>

@@ -48,29 +48,7 @@ namespace RetroCore.CPU.MC6809
             SWI3 = 0xFFF2,
         }
 
-        // ── Sign extension helpers ────────────────────────────────────────────
-
-        /// <summary>Sign-extend an 8-bit byte to a 16-bit signed short.</summary>
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        internal static short Extend8(byte b) => (short)(sbyte)b;
-
-        /// <summary>Sign-extend a 5-bit field (low 5 bits of byte) to a 16-bit signed short.</summary>
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        internal static short Extend5(byte x)
-        {
-            if ((x & 0x10) != 0) return (short)(x | 0xFFF0);
-            return (short)(x & 0x1F);
-        }
-
-        // ── Bit test helpers ──────────────────────────────────────────────────
-
-        /// <summary>True when bit <paramref name="n"/> of <paramref name="b"/> is set.</summary>
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        internal static bool BitTest(byte b, int n) => (b & (1 << n)) != 0;
-
-        /// <summary>True when bit <paramref name="n"/> of <paramref name="w"/> is set.</summary>
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        internal static bool BitTestW(uint w, int n) => (w & (1u << n)) != 0;
+        // TO BE WRITTEN: sign extension of 8 bit and 5 bit offsets, and what the instructions need.
 
         // ── Flag helpers ──────────────────────────────────────────────────────
 
