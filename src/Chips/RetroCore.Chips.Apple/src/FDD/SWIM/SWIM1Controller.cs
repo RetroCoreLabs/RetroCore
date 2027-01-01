@@ -151,7 +151,7 @@ namespace RetroCore.Chips.Apple.FDD.SWIM
         PartNumber = "344-0062 (IWM) / 344S0061 (SWIM)",
         Year = 1986)]
     [ChipRegisterMap(typeof(SwimRegister), Stride = 0x200)]
-    [ChipIndirectRegisterMap(typeof(SwimInternalRegister))]
+    [ChipIndirectRegisterMap(typeof(SwimInternalRegister), RegionName = "Internal registers")]
     public class SWIM1Controller : ChipBase, IMemoryDevice, IWakeableDevice, IIndirectRegisterFile
     {
         #region Fields
