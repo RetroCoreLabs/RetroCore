@@ -85,8 +85,9 @@ namespace RetroCore.Machines.Amiga
             _shownFolder = _chosenFolder;
             _isShownReadOnly = _isChosenReadOnly;
             IAutoconfigCard[] trapdoor = TrapdoorCards();
-            IAutoconfigCard[] cards = new IAutoconfigCard[trapdoor.Length + (_shownFolder == null ? 0 : 1)];
+            IAutoconfigCard[] cards = new IAutoconfigCard[trapdoor.Length + (NetworkCard == null ? 0 : 1) + (_shownFolder == null ? 0 : 1)];
             Array.Copy(trapdoor, cards, trapdoor.Length);
+            if (NetworkCard != null) cards[trapdoor.Length] = NetworkCard;
             if (_shownFolder != null)
             {
                 FolderVolume volume = new FolderVolume(_shownFolder, FolderChangesHome, _isShownReadOnly, MachineTime);

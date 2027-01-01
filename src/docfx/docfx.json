@@ -101,7 +101,8 @@
           "docs/images/readme/vscode.gif",
           "docs/images/readme/chips.gif",
           "docs/images/readme/bus.gif",
-          "docs/images/readme/keyboards.gif"
+          "docs/images/readme/keyboards.gif",
+          "docs/images/readme/amiga-unix.gif"
         ],
         "exclude": [
           "**/bin/**",

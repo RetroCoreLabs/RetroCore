@@ -8,6 +8,7 @@
 using RetroCore.Abstractions.Machines;
 using RetroCore.Chips.Commodore.Denise;
 using RetroCore.Machines.Amiga.Board;
+using RetroCore.Machines.Base.Network;
 
 namespace RetroCore.Machines.Amiga
 {
@@ -23,7 +24,7 @@ namespace RetroCore.Machines.Amiga
         Description = "Commodore Amiga 4000/030 (PAL): MC68EC030 at 25 MHz, advanced chip set, 2 MB chip memory, 16 MB fast memory, IDE.",
         Vendor = "Commodore",
         Family = "MC68K",
-        CpuClockHz = A4000Clock.ProcessorHz,
+        CpuClockHz = FatGaryClock.ProcessorHz,
         ScreenWidth = DeniseBase.PictureWidth,
         ScreenHeight = DeniseBase.PictureHeight,
         XFactor = 1,
@@ -32,6 +33,7 @@ namespace RetroCore.Machines.Amiga
     [MediaDirectory(MachineMediaType.Firmware, "ROMs", "Kickstart ROM files, 512 KB (kick-a4000.rom)")]
     [MediaDirectory(MachineMediaType.Disks, "Disks", "Floppy disk images, 880 KB (.adf)")]
     [MediaDirectory(MachineMediaType.HardDisks, "HardDisks", "Hard disk images for the IDE port (.hdf, .img, .vhd, .hda, .hdd, .dsk)")]
+    [MediaDirectory(MachineMediaType.OpticalDisks, "CD", "CD images for the IDE CD drive (.iso, .cue)")]
     // The folder is shared with the other Amigas.
     [MachineRom("kickstart", Required = true,
         Description = "Kickstart for the Amiga 4000, 512 KB (3.0 and later), at $F80000-$FFFFFF.",
@@ -60,6 +62,20 @@ namespace RetroCore.Machines.Amiga
         Description = "Fast memory on the board, which the chips cannot reach. In an .ini script: machine.start amiga4000 --args \"--fastram=4096\".")]
     [MachineOption(Name = FloppyDrivesOption, Values = "1|2|3|4", ValueLabels = "1=DF0|2=DF0 and DF1|3=DF0 to DF2|4=DF0 to DF3", Default = "1", Tab = MachineOptionTab.Media,
         Description = "How many floppy drives the machine has. In an .ini script: machine.start amiga4000 --args \"--floppy-drives=2\".")]
+    [MachineOption(Name = "cdrom", Values = "off|on", ValueLabels = "off=Not fitted|on=Fitted", Default = "off", Tab = MachineOptionTab.Media,
+        Description = "A CD drive as slave on the IDE cable, in the place of the second hard disk. Kickstart does not start from it. In an .ini script: machine.start amiga4000 --args \"--cdrom=on\".")]
+    [MachineOption(Name = "a2065", Values = "off|on", ValueLabels = "off=Not fitted|on=Fitted", Default = "off", Tab = MachineOptionTab.Cards,
+        Description = "Commodore's A2065 Ethernet card. Choose what it is connected to with net. In an .ini script: machine.start amiga4000 --args \"--a2065=on --net=nat\".")]
+    [MachineOption(Name = HostNetworkOptions.Net, Default = HostNetworkOptions.None, Tab = MachineOptionTab.Ports, RequiresReset = false,
+        Values = HostNetworkOptions.NetValues, ValueLabels = HostNetworkOptions.NetValueLabels,
+        ValueDescriptions = HostNetworkOptions.NetValueDescriptions, ValueParameters = HostNetworkOptions.NetValueParameters,
+        Description = "What the cable of the A2065 network card is connected to." + HostNetworkOptions.PcapHelp)]
+    [MachineOption(Name = HostNetworkOptions.NetDevice, Default = "", Tab = MachineOptionTab.Ports, RequiresReset = false,
+        DynamicValues = "ethernet-adapters",
+        Description = "With net=pcap: the network card of this computer to use. Empty takes the first one.")]
+    [MachineOption(Name = HostNetworkOptions.NetForward, Default = "", Tab = MachineOptionTab.Ports, RequiresReset = false,
+        Repeatable = true, Kind = MachineOptionKind.PortForwards, ValueCheck = typeof(PortForwardRuleCheck),
+        Description = HostNetworkOptions.NetForwardHelp)]
     [MachineOption(Name = "keyboard", Values = "us|gb|no|dk|se",
         ValueLabels = "us=American|gb=British|no=Norwegian|dk=Danish|se=Swedish and Finnish", Default = "us",
         Description = "Which keyboard the on-screen keyboard shows. In an .ini script: machine.start amiga4000 --args \"--keyboard=no\".")]

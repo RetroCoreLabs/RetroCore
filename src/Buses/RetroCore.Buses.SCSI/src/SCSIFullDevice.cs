@@ -122,6 +122,9 @@ namespace RetroCore.Buses.SCSI
         // The sense data a REQUEST SENSE is sending (SBUF_SENSE_REPLY).
         private readonly Buffer _senseReply = new(18);
 
+        // REQUEST SENSE has been answered, so the report in the buffer is used up.
+        private bool _isSenseFetched;
+
 
         #region Internal Enums
 
@@ -938,6 +941,24 @@ namespace RetroCore.Buses.SCSI
             scsi_data_in(SBUF.SBUF_SENSE_REPLY, size);
             scsi_status_complete(SCSIStatus.SS_GOOD);
             sense_without_information(SCSI_SK.SK_NO_SENSE, SCSIAdditionalSenseCodes.SKC_NO_ADDITIONAL_SENSE_INFORMATION);
+        }
+
+        /// <summary>
+        /// Takes away the report of the last error when the command that starts now ends its life. A device calls
+        /// this at the start of each command.
+        /// </summary>
+        /// <remarks>
+        /// SCSI-2, section 8.2.14: the report is kept until REQUEST SENSE has fetched it or until another command
+        /// comes; INQUIRY does not count. It cannot be cleared by REQUEST SENSE itself, because the bytes are taken
+        /// from the buffer while they go over the bus.
+        /// </remarks>
+        internal void ForgetOldSense()
+        {
+            SCSICommands command = (SCSICommands)scsi_cmdbuf[0];
+            if (command == SCSICommands.SC_INQUIRY) return;
+            bool isRequestSense = command == SCSICommands.SC_REQUEST_SENSE;
+            if (!isRequestSense || _isSenseFetched) sense(false, SCSI_SK.SK_NO_SENSE);
+            _isSenseFetched = isRequestSense;
         }
 
         internal void report_condition(SCSI_SK sense_key, SCSIAdditionalSenseCodes sense_key_code, sense_data? data = null)

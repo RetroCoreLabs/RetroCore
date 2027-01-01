@@ -59,7 +59,7 @@ namespace RetroCore.Devices.SCSI
         /// <summary>
         /// The image extensions a tape target accepts.
         /// </summary>
-        public static readonly string[] TapeExtensions = { ".tap", ".cptp", ".tpc" };
+        public static readonly string[] TapeExtensions = { ".tap", ".cptp", ".tpc", ".tape" };
 
         /// <summary>
         /// The image extensions a CD-ROM target accepts.

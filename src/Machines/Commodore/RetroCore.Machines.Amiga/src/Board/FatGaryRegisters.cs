@@ -26,15 +26,19 @@ namespace RetroCore.Machines.Amiga.Board
         private const uint Last = 0xDE7FFF;
         private const byte Bit = 0x80;
 
-        // RAMSEY marked -07.
-        private const byte RamseyVersion = 0x0F;
+        // What the version register of RAMSEY reads as: marked -04 in the Amiga 3000, -07 in the Amiga 4000.
+        public const byte Ramsey4 = 0x0D;
+        public const byte Ramsey7 = 0x0F;
+
+        private readonly byte _ramseyVersion;
 
         // TIMEOUT, TOENB* and COLDSTART.
         private readonly byte[] _bits = new byte[3];
         private byte _ramseyControl;
 
-        public FatGaryRegisters()
+        public FatGaryRegisters(byte ramseyVersion)
         {
+            _ramseyVersion = ramseyVersion;
             PowerOn();
         }
 
@@ -78,7 +82,7 @@ namespace RetroCore.Machines.Amiga.Board
             return (address & 0xC0) switch
             {
                 0x00 => _ramseyControl,
-                0x40 => RamseyVersion,
+                0x40 => _ramseyVersion,
                 _ => 0xFF,
             };
         }

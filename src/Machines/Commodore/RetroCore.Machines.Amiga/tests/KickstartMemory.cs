@@ -16,6 +16,16 @@ namespace RetroCore.Machines.Amiga.Tests
     internal static class KickstartMemory
     {
         /// <summary>
+        /// What Kickstart takes the processor for: 1 a 68010 or better, 2 a 68020 or better, 4 a 68030, 8 a 68040, 16 a
+        /// 68881 or better, 32 a 68882.
+        /// </summary>
+        /// <remarks>
+        /// exec/execbase.h: AttnFlags is a word 296 bytes into ExecBase. The higher bits are not the same thing in every
+        /// Kickstart and are left out.
+        /// </remarks>
+        public static int ProcessorFlags(AmigaMachineBase machine) => machine.Bus.ReadMemory16(machine.Bus.ReadMemory32(4) + 296) & 0x3F;
+
+        /// <summary>
         /// Adds up the fast memory in the list, and writes every entry to the test's output.
         /// </summary>
         /// <remarks>

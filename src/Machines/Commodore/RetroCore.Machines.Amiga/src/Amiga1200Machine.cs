@@ -33,6 +33,7 @@ namespace RetroCore.Machines.Amiga
     [MediaDirectory(MachineMediaType.Firmware, "ROMs", "Kickstart ROM files, 512 KB (kick-a1200.rom)")]
     [MediaDirectory(MachineMediaType.Disks, "Disks", "Floppy disk images, 880 KB (.adf)")]
     [MediaDirectory(MachineMediaType.HardDisks, "HardDisks", "Hard disk images for the IDE port (.hdf, .img, .vhd, .hda, .hdd, .dsk)")]
+    [MediaDirectory(MachineMediaType.OpticalDisks, "CD", "CD images for the IDE CD drive (.iso, .cue)")]
     // The folder is shared with the Amiga 500, whose usual file is kickstart.rom, so this one has another name.
     [MachineRom("kickstart", Required = true,
         Description = "Kickstart for the Amiga 1200, 512 KB (3.0 and later), at $F80000-$FFFFFF.",
@@ -67,6 +68,8 @@ namespace RetroCore.Machines.Amiga
         Description = "The floating point chip in the socket of the processor card. Needs the card. In an .ini script: machine.start amiga1200 --args \"--cpucard=blizzard1230-64 --fpu=68882\".")]
     [MachineOption(Name = FloppyDrivesOption, Values = "1|2|3|4", ValueLabels = "1=DF0|2=DF0 and DF1|3=DF0 to DF2|4=DF0 to DF3", Default = "1", Tab = MachineOptionTab.Media,
         Description = "How many floppy drives the machine has. In an .ini script: machine.start amiga1200 --args \"--floppy-drives=2\".")]
+    [MachineOption(Name = "cdrom", Values = "off|on", ValueLabels = "off=Not fitted|on=Fitted", Default = "off", Tab = MachineOptionTab.Media,
+        Description = "A CD drive as slave on the IDE cable, in the place of the second hard disk. Kickstart does not start from it. In an .ini script: machine.start amiga1200 --args \"--cdrom=on\".")]
     [MachineOption(Name = "keyboard", Values = "us|gb|no|dk|se",
         ValueLabels = "us=American|gb=British|no=Norwegian|dk=Danish|se=Swedish and Finnish", Default = "us",
         Description = "Which keyboard the on-screen keyboard shows. In an .ini script: machine.start amiga1200 --args \"--keyboard=no\".")]

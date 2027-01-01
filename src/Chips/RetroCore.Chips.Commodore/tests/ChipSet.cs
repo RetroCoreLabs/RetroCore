@@ -14,8 +14,28 @@ using RetroCore.Chips.Commodore.Paula;
 namespace RetroCore.Chips.Commodore.Tests
 {
     /// <summary>
-    /// The three chips on one register bus, stepped one colour clock at a time: those of the original chip
-    /// set with 512 KB of memory, or those of the advanced one with 2 MB.
+    /// Which generation of the chips.
+    /// </summary>
+    public enum ChipGeneration
+    {
+        /// <summary>
+        /// Agnus 8371 and Denise 8362, 512 KB of memory.
+        /// </summary>
+        Original,
+
+        /// <summary>
+        /// Agnus 8372B and Denise 8373, 2 MB.
+        /// </summary>
+        Enhanced,
+
+        /// <summary>
+        /// Alice and Lisa, 2 MB.
+        /// </summary>
+        Advanced
+    }
+
+    /// <summary>
+    /// The three chips on one register bus, stepped one colour clock at a time.
     /// </summary>
     internal sealed class ChipSet
     {
@@ -27,14 +47,27 @@ namespace RetroCore.Chips.Commodore.Tests
         public readonly Paula8364 Paula;
         public readonly AmigaRegisterBus Bus;
 
-        public ChipSet(bool advanced = false)
+        public ChipSet(ChipGeneration generation = ChipGeneration.Original)
         {
             AmigaRegisterBus? bus = null;
             Lisa? lisa = null;
             RegisterWriter write = (offset, value) => bus!.WriteFromChip(offset, value);
-            Ram = new byte[advanced ? 0x200000 : 0x80000];
-            Agnus = advanced ? new Alice8374(Ram, write, (offset, data) => lisa!.WriteWide(offset, data)) : new Agnus8371(Ram, write);
-            Denise = advanced ? lisa = new Lisa(Agnus.Beam) : new Denise8362(Agnus.Beam);
+            Ram = new byte[generation == ChipGeneration.Original ? 0x80000 : 0x200000];
+            switch (generation)
+            {
+                case ChipGeneration.Original:
+                    Agnus = new Agnus8371(Ram, write);
+                    Denise = new Denise8362(Agnus.Beam);
+                    break;
+                case ChipGeneration.Enhanced:
+                    Agnus = new Agnus8372B(Ram, write);
+                    Denise = new Denise8373(Agnus.Beam);
+                    break;
+                default:
+                    Agnus = new Alice8374(Ram, write, (offset, data) => lisa!.WriteWide(offset, data));
+                    Denise = lisa = new Lisa(Agnus.Beam);
+                    break;
+            }
             Paula = new Paula8364();
             bus = new AmigaRegisterBus(new IAmigaRegisterTarget[] { Agnus, Denise, Paula }, (Window, Window + 0xFFF));
             Bus = bus;

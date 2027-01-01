@@ -36,6 +36,32 @@ shows the drives of the unit after it is fitted.
 A new disk is empty: it must be prepared on the Amiga with HDToolBox before Workbench can use it. Not tested by hand; a
 Workbench 3.1.4 disk on the IDE port starts.
 
+## A CD
+
+The Amiga 1200 and the Amiga 4000 can have a CD drive on the IDE cable, beside one hard disk. Set `cdrom` = on in
+"Configure", put `.iso` or `.cue` files in <!--=folder:Media/CD-->`Machines/Amiga/Media/CD`<!--/-->, and mount one in the row of the CD drive.
+
+- Kickstart does not start from a CD, and Workbench needs a CD file system of its own to read one.
+- With the CD drive fitted there is no second IDE hard disk.
+
+## Disks, tapes and CDs of the Amiga 3000
+
+The Amiga 3000 has a SCSI port on its board, with the addresses 0 to 6. A hard disk is usually at 6. The console says what a drive is:
+
+```
+machine.mount scsi "disk.hdf" --unit 6
+machine.mount scsi "index.tape" --unit 4 --type tape
+machine.mount scsi "disc.iso" --unit 2 --type cdrom
+```
+
+Commodore's Amiga Unix 2.1 installs from its two floppies and a tape at address 4, on a disk at address 6.
+
+## The network
+
+The Amiga 3000 and the Amiga 4000 can have Commodore's A2065 Ethernet card. In "Configure" set `a2065` = on, and `net` = nat for a network that needs
+no set-up on your computer. The program on the Amiga must know the card: Amiga Unix does, Workbench needs a driver and a
+network program (not tested).
+
 ## A folder of your computer as a disk
 
 The Amiga 1200 and the Amiga 4000 show a folder of your computer as a disk on the Workbench, with nothing to install on the Amiga.

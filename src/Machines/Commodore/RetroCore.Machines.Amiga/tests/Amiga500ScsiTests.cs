@@ -21,6 +21,7 @@ namespace RetroCore.Machines.Amiga.Tests
     public class Amiga500ScsiTests
     {
         private const uint Board = 0xE90000;
+        private const uint ScsiPort = Board + 0x91;
         private const uint Istr = Board + 0x40;
         private const uint Control = Board + 0x42;
         private const uint Buffer = 0xC10000;
@@ -84,7 +85,7 @@ namespace RetroCore.Machines.Amiga.Tests
         [Test]
         public void ReadBlock_ArrivesInMemory_ByteForByte()
         {
-            byte[] image = Image();
+            byte[] image = ScsiChipDriver.Image();
             Amiga500Machine machine = Machine();
             Mount(machine, 3, image);
             Settle(machine);
@@ -98,7 +99,7 @@ namespace RetroCore.Machines.Amiga.Tests
         public void WrittenBlock_CanBeReadBack()
         {
             Amiga500Machine machine = Machine();
-            Mount(machine, 0, Image());
+            Mount(machine, 0, ScsiChipDriver.Image());
             Settle(machine);
             for (uint i = 0; i < 512; i += 2) machine.Bus.WriteMemory16(Buffer + i, (ushort)(0xA500 + i));
             Transfer(machine, 0, 0x0A, 9, Dma | InterruptOn | ToDisk, Buffer);
@@ -111,7 +112,7 @@ namespace RetroCore.Machines.Amiga.Tests
         public void WithoutTheStartStrobe_NothingMoves()
         {
             Amiga500Machine machine = Machine();
-            Mount(machine, 0, Image());
+            Mount(machine, 0, ScsiChipDriver.Image());
             Settle(machine);
             machine.Bus.WriteMemory16(Control, Dma | InterruptOn);
             Command(machine, 0, 0x08, 5);
@@ -144,10 +145,10 @@ namespace RetroCore.Machines.Amiga.Tests
             Amiga500Machine machine = Machine();
             for (int id = 0; id < 7; id++)
             {
-                Mount(machine, id, Image());
+                Mount(machine, id, ScsiChipDriver.Image());
                 Assert.That(machine.A590!.GetSCSIDevice(id), Is.Not.Null);
             }
-            Assert.That(machine.Storage.Mount("scsi", 7, new MemoryStream(Image()), "disk.hdf", readOnly: false), Is.False);
+            Assert.That(machine.Storage.Mount("scsi", 7, new MemoryStream(ScsiChipDriver.Image()), "disk.hdf", readOnly: false), Is.False);
             Assert.That(machine.Storage.Unmount("scsi", 2), Is.True);
             Assert.That(machine.Storage.IsMounted("scsi", 2), Is.False);
         }
@@ -159,7 +160,7 @@ namespace RetroCore.Machines.Amiga.Tests
         public void ADisk_IsNotCalledASunDisk()
         {
             Amiga500Machine machine = Machine();
-            Mount(machine, 3, Image());
+            Mount(machine, 3, ScsiChipDriver.Image());
             Assert.That(machine.Storage.DescribeUnit("scsi", 3)![1].Value, Is.EqualTo("GenericDisk"));
         }
 
@@ -168,13 +169,6 @@ namespace RetroCore.Machines.Amiga.Tests
             Amiga500Machine machine = Amiga500AutoconfigTests.Machine("--a590ram=0");
             Amiga500AutoconfigTests.Place(machine, Board);
             return machine;
-        }
-
-        private static byte[] Image()
-        {
-            byte[] image = new byte[64 * 512];
-            for (int i = 0; i < image.Length; i++) image[i] = (byte)((i * 7) + (i / 512));
-            return image;
         }
 
         private static void Mount(Amiga500Machine machine, int id, byte[] image) =>
@@ -208,29 +202,8 @@ namespace RetroCore.Machines.Amiga.Tests
             Assert.That(ReadScsi(machine, 0x17), Is.EqualTo(0x85));
         }
 
-        // READ(6) or WRITE(6) of one block, by Select-with-ATN-and-Transfer.
-        private static void Command(Amiga500Machine machine, int id, byte operation, byte block)
-        {
-            byte[] registers = { 0x80, 25, operation, 0, 0, block, 1, 0 };
-            for (int i = 0; i < registers.Length; i++) WriteScsi(machine, (byte)(i + 1), registers[i]);
-            WriteScsi(machine, 0x0F, 0);
-            WriteScsi(machine, 0x12, 0);
-            WriteScsi(machine, 0x13, 2);
-            WriteScsi(machine, 0x14, 0);
-            WriteScsi(machine, 0x15, (byte)(id | (operation == 0x08 ? 0x40 : 0)));
-            WriteScsi(machine, 0x18, 0x08);
-        }
+        private static void Command(Amiga500Machine machine, int id, byte operation, byte block) => ScsiChipDriver.Command(machine, ScsiPort, id, operation, block);
 
-        private static void WriteScsi(Amiga500Machine machine, byte register, byte value)
-        {
-            machine.Bus.WriteMemory(Board + 0x91, register);
-            machine.Bus.WriteMemory(Board + 0x93, value);
-        }
-
-        private static byte ReadScsi(Amiga500Machine machine, byte register)
-        {
-            machine.Bus.WriteMemory(Board + 0x91, register);
-            return machine.Bus.ReadMemory(Board + 0x93);
-        }
+        private static byte ReadScsi(Amiga500Machine machine, byte register) => ScsiChipDriver.Read(machine, ScsiPort, register);
     }
 }

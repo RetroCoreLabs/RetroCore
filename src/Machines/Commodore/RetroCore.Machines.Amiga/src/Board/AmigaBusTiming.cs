@@ -45,7 +45,7 @@ namespace RetroCore.Machines.Amiga.Board
         {
             _scheduler = scheduler;
             _agnus = agnus;
-            _is32Bits = model.HasAgaChips;
+            _is32Bits = model.Has32DataLines;
             _isFatGary = model.BoardChip == AmigaBoardChip.FatGary;
             _colorClock = model.ClocksPerColorClock;
             _scale = _colorClock / 2;

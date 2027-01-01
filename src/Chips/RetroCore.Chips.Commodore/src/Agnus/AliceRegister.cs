@@ -419,9 +419,9 @@ namespace RetroCore.Chips.Commodore.Agnus
         LongLine = 1 << 7,
 
         /// <summary>
-        /// Kind of chip: $23 = PAL Alice.
+        /// Kind of chip: $20 = PAL Agnus 8372B, $23 = PAL Alice.
         /// </summary>
-        [Description("Kind of chip: $23 = PAL Alice")]
+        [Description("Kind of chip: $20 = PAL Agnus 8372B, $23 = PAL Alice")]
         Identity = 0x7F00,
 
         /// <summary>

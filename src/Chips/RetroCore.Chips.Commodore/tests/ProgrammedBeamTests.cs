@@ -27,7 +27,7 @@ namespace RetroCore.Chips.Commodore.Tests
         // 640 x 480: 122 clocks a line, 506 lines, one more in a long picture.
         private static ChipSet Productivity(int control = Multiscan)
         {
-            ChipSet set = new ChipSet(advanced: true);
+            ChipSet set = new ChipSet(ChipGeneration.Advanced);
             set.Set(AmigaRegister.HTOTAL, 0x79);
             set.Set(AmigaRegister.HBSTRT, 0x01);
             set.Set(AmigaRegister.HBSTOP, 0x21);
@@ -72,7 +72,7 @@ namespace RetroCore.Chips.Commodore.Tests
         [Test]
         public void WithoutThePalBit_TheCountsAreThoseOfNtsc()
         {
-            ChipSet set = new ChipSet(advanced: true);
+            ChipSet set = new ChipSet(ChipGeneration.Advanced);
             set.Set(AmigaRegister.BEAMCON0, 0);
             Assert.That(ClocksOfOnePicture(set) + ClocksOfOnePicture(set), Is.EqualTo(263 * 455));
         }
@@ -80,7 +80,7 @@ namespace RetroCore.Chips.Commodore.Tests
         [Test]
         public void NtscLongLine_ShowsInThePositionRegister()
         {
-            ChipSet set = new ChipSet(advanced: true);
+            ChipSet set = new ChipSet(ChipGeneration.Advanced);
             set.Set(AmigaRegister.BEAMCON0, 0);
             set.RunTo(100, 50);
             int first = set.Get(AmigaRegister.VPOSR) & 0x80;
@@ -180,7 +180,7 @@ namespace RetroCore.Chips.Commodore.Tests
         [Test]
         public void NtscPicture_Has241Lines()
         {
-            ChipSet set = new ChipSet(advanced: true);
+            ChipSet set = new ChipSet(ChipGeneration.Advanced);
             set.Set(AmigaRegister.BEAMCON0, 0);
             _ = set.WholePicture();
             _ = set.WholePicture();
@@ -192,7 +192,7 @@ namespace RetroCore.Chips.Commodore.Tests
         [Test]
         public void InterlacedNtscPicture_LeavesTheLastClockOfALongLineOut()
         {
-            ChipSet set = new ChipSet(advanced: true);
+            ChipSet set = new ChipSet(ChipGeneration.Advanced);
             set.Set(AmigaRegister.BEAMCON0, 0);
             set.Set(AmigaRegister.BPLCON0, 0x0204);
             Assert.That(() =>
@@ -290,7 +290,7 @@ namespace RetroCore.Chips.Commodore.Tests
         [Test]
         public void SpriteOnTheRightHalf_WithoutDoubling_FetchesEveryLine()
         {
-            ChipSet set = new ChipSet(advanced: true);
+            ChipSet set = new ChipSet(ChipGeneration.Advanced);
             set.Set(AmigaRegister.COLOR00 + (17 * 2), 0xF00);
             set.Set(AmigaRegister.BPLCON0, 0x0201);
             set.Set(AmigaRegister.BPLCON2, 0x0024);

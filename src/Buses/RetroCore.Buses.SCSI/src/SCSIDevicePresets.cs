@@ -341,6 +341,14 @@ namespace RetroCore.Buses.SCSI
                 SeekTimeMs = 0
             };
 
+            // --- QIC-150 tape drive that shows its state in the sense data (required for Amiga Unix) ---
+
+            SCSIDeviceConfig qic150 = _presets["GenericTape"].Clone();
+            qic150.DensityCode = 0x10; // QIC-150, SCSI-2 density codes
+            qic150.WriteProtected = true;
+            qic150.DriveStatusInSense = true;
+            _presets["QIC150Tape"] = qic150;
+
             // Build sorted name array
             var keys = _presets.Keys;
             _presetNames = new string[keys.Count];
@@ -378,6 +386,11 @@ namespace RetroCore.Buses.SCSI
 
         /// <summary>Generic tape â€” 512-byte default block, sequential access.</summary>
         public static SCSIDeviceConfig GenericTape => _presets["GenericTape"].Clone();
+
+        /// <summary>
+        /// Cartridge drive for 150 MB tapes that shows its state in the sense data. For Amiga Unix.
+        /// </summary>
+        public static SCSIDeviceConfig QIC150Tape => _presets["QIC150Tape"].Clone();
 
         /// <summary>Adaptec ACB-4000 â€” no INQUIRY, non-extended sense. Required for SunOS on Sun-2/Sun-3.</summary>
         public static SCSIDeviceConfig AdaptecACB4000 => _presets["AdaptecACB4000"].Clone();

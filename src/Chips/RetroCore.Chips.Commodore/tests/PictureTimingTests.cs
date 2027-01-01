@@ -15,16 +15,17 @@ namespace RetroCore.Chips.Commodore.Tests
     /// At which dot of the line a register written in the middle of it is seen. The numbers are not in the
     /// Commodore manuals. H is the count (as in VHPOSR) in which Denise gets the word.
     /// </summary>
-    [TestFixture(false)]
-    [TestFixture(true)]
+    [TestFixture(ChipGeneration.Original)]
+    [TestFixture(ChipGeneration.Enhanced)]
+    [TestFixture(ChipGeneration.Advanced)]
     public class PictureTimingTests
     {
-        // The same picture is asked of the original and of the advanced chip set.
-        private readonly bool _advanced;
+        // The same picture is asked of all three chip sets.
+        private readonly ChipGeneration _chips;
 
-        public PictureTimingTests(bool advanced)
+        public PictureTimingTests(ChipGeneration chips)
         {
-            _advanced = advanced;
+            _chips = chips;
         }
 
         private const int Line = 100;
@@ -40,7 +41,7 @@ namespace RetroCore.Chips.Commodore.Tests
         // A black screen with a window, colour 1 white and sprite colour 17 red.
         private ChipSet Screen(int control)
         {
-            ChipSet set = new ChipSet(_advanced);
+            ChipSet set = new ChipSet(_chips);
             set.Set(AmigaRegister.BPLCON0, control);
             set.Set(AmigaRegister.BPLCON2, 0x24);
             set.Set(AmigaRegister.DIWSTRT, 0x2C81);
@@ -96,7 +97,7 @@ namespace RetroCore.Chips.Commodore.Tests
             uint[] picture = WriteAtH(Screen(0x0200), AmigaRegister.COLOR00, 0xF00);
             Assert.That(Dot(picture, (2 * H) - 9), Is.EqualTo(Black));
             // Lisa shows it one high resolution dot later (not in the Commodore documents).
-            Assert.That(ChipSet.Dot(picture, Line, (2 * H) - 8, 0), Is.EqualTo(_advanced ? Black : Red));
+            Assert.That(ChipSet.Dot(picture, Line, (2 * H) - 8, 0), Is.EqualTo(_chips == ChipGeneration.Advanced ? Black : Red));
             Assert.That(ChipSet.Dot(picture, Line, (2 * H) - 8, 1), Is.EqualTo(Red));
         }
 

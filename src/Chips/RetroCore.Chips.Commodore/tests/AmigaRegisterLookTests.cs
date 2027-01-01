@@ -30,70 +30,81 @@ namespace RetroCore.Chips.Commodore.Tests
         /// <summary>
         /// Every word that a program writes comes back on the tools. The values have only bits that the chip keeps.
         /// </summary>
-        [TestCase(false, "Agnus", "COPCON", AmigaRegister.COPCON, 0x0002)]
-        [TestCase(false, "Agnus", "BLTCON0", AmigaRegister.BLTCON0, 0x1234)]
-        [TestCase(false, "Agnus", "BLTCON1", AmigaRegister.BLTCON1, 0x5678)]
-        [TestCase(false, "Agnus", "BLTAFWM", AmigaRegister.BLTAFWM, 0x0FF1)]
-        [TestCase(false, "Agnus", "BLTALWM", AmigaRegister.BLTALWM, 0x0FF2)]
-        [TestCase(false, "Agnus", "BLTAMOD", AmigaRegister.BLTAMOD, 0xFFF0)]
-        [TestCase(false, "Agnus", "BLTBMOD", AmigaRegister.BLTBMOD, 0x0012)]
-        [TestCase(false, "Agnus", "BLTCMOD", AmigaRegister.BLTCMOD, 0x0014)]
-        [TestCase(false, "Agnus", "BLTDMOD", AmigaRegister.BLTDMOD, 0x0016)]
-        [TestCase(false, "Agnus", "BLTADAT", AmigaRegister.BLTADAT, 0xA001)]
-        [TestCase(false, "Agnus", "BLTBDAT", AmigaRegister.BLTBDAT, 0xB002)]
-        [TestCase(false, "Agnus", "BLTCDAT", AmigaRegister.BLTCDAT, 0xC003)]
-        [TestCase(false, "Agnus", "DIWSTRT", AmigaRegister.DIWSTRT, 0x2C81)]
-        [TestCase(false, "Agnus", "DIWSTOP", AmigaRegister.DIWSTOP, 0x2CC1)]
-        [TestCase(false, "Agnus", "DDFSTRT", AmigaRegister.DDFSTRT, 0x0038)]
-        [TestCase(false, "Agnus", "DDFSTOP", AmigaRegister.DDFSTOP, 0x00D0)]
-        [TestCase(false, "Agnus", "BPLCON0", AmigaRegister.BPLCON0, 0x5204)]
-        [TestCase(false, "Agnus", "BPL1MOD", AmigaRegister.BPL1MOD, 0xFFD8)]
-        [TestCase(false, "Agnus", "BPL2MOD", AmigaRegister.BPL2MOD, 0x0028)]
-        [TestCase(true, "Agnus", "DIWHIGH", AmigaRegister.DIWHIGH, 0x2101)]
-        [TestCase(true, "Agnus", "HTOTAL", AmigaRegister.HTOTAL, 0x0071)]
-        [TestCase(true, "Agnus", "VTOTAL", AmigaRegister.VTOTAL, 0x020C)]
-        [TestCase(true, "Agnus", "VBSTRT", AmigaRegister.VBSTRT, 0x0201)]
-        [TestCase(true, "Agnus", "VBSTOP", AmigaRegister.VBSTOP, 0x001C)]
-        [TestCase(true, "Agnus", "BEAMCON0", AmigaRegister.BEAMCON0, 0x1880)]
-        [TestCase(true, "Agnus", "FMODE", AmigaRegister.FMODE, 0xC00F)]
-        [TestCase(false, "Denise", "DIWSTRT", AmigaRegister.DIWSTRT, 0x2C81)]
-        [TestCase(false, "Denise", "DIWSTOP", AmigaRegister.DIWSTOP, 0x2CC1)]
-        [TestCase(false, "Denise", "CLXCON", AmigaRegister.CLXCON, 0xF3C5)]
-        [TestCase(false, "Denise", "BPLCON0", AmigaRegister.BPLCON0, 0x5204)]
-        [TestCase(false, "Denise", "BPLCON1", AmigaRegister.BPLCON1, 0x0042)]
-        [TestCase(false, "Denise", "BPLCON2", AmigaRegister.BPLCON2, 0x0024)]
-        [TestCase(false, "Denise", "BPL1DAT", AmigaRegister.BPL1DAT, 0x8001)]
-        [TestCase(false, "Denise", "BPL6DAT", AmigaRegister.BPL6DAT, 0x8006)]
-        [TestCase(false, "Denise", "SPR0POS", AmigaRegister.SPR0POS, 0x5A40)]
-        [TestCase(false, "Denise", "SPR1CTL", AmigaRegister.SPR0POS + 0xA, 0x6A87)]
-        [TestCase(false, "Denise", "SPR7DATA", AmigaRegister.SPR0POS + 0x3C, 0x7004)]
-        [TestCase(false, "Denise", "SPR7DATB", AmigaRegister.SPR7DATB, 0x7006)]
-        [TestCase(false, "Denise", "COLOR01", AmigaRegister.COLOR00 + 2, 0x0ABC)]
-        [TestCase(false, "Denise", "COLOR31", AmigaRegister.COLOR31, 0x0123)]
-        [TestCase(true, "Denise", "BPLCON0", AmigaRegister.BPLCON0, 0x0211)]
-        [TestCase(true, "Denise", "BPLCON1", AmigaRegister.BPLCON1, 0x5342)]
-        [TestCase(true, "Denise", "BPLCON3", AmigaRegister.BPLCON3, 0x0C00)]
-        [TestCase(true, "Denise", "BPLCON4", AmigaRegister.BPLCON4, 0x3321)]
-        [TestCase(true, "Denise", "CLXCON2", AmigaRegister.CLXCON2, 0x00C1)]
-        [TestCase(true, "Denise", "HBSTRT", AmigaRegister.HBSTRT, 0x0008)]
-        [TestCase(true, "Denise", "HBSTOP", AmigaRegister.HBSTOP, 0x001E)]
-        [TestCase(true, "Denise", "DIWHIGH", AmigaRegister.DIWHIGH, 0x2101)]
-        [TestCase(true, "Denise", "FMODE", AmigaRegister.FMODE, 0xC00F)]
-        [TestCase(true, "Denise", "BPL1DAT", AmigaRegister.BPL1DAT, 0x8001)]
-        [TestCase(true, "Denise", "BPL8DAT", AmigaRegister.BPL8DAT, 0x8008)]
-        [TestCase(true, "Denise", "SPR7DATA", AmigaRegister.SPR0POS + 0x3C, 0x7004)]
-        [TestCase(true, "Denise", "COLOR01", AmigaRegister.COLOR00 + 2, 0x0ABC)]
-        [TestCase(false, "Paula", "DSKLEN", AmigaRegister.DSKLEN, 0x5234)]
-        [TestCase(false, "Paula", "SERPER", AmigaRegister.SERPER, 0x8170)]
-        [TestCase(false, "Paula", "POTGO", AmigaRegister.POTGO, 0x0F00)]
-        [TestCase(false, "Paula", "DSKSYNC", AmigaRegister.DSKSYNC, 0x4489)]
-        [TestCase(false, "Paula", "AUD0LEN", AmigaRegister.AUD0LCH + 0x4, 0x1001)]
-        [TestCase(false, "Paula", "AUD1PER", AmigaRegister.AUD0LCH + 0x16, 0x01AC)]
-        [TestCase(false, "Paula", "AUD2VOL", AmigaRegister.AUD0LCH + 0x28, 0x0021)]
-        [TestCase(false, "Paula", "AUD3DAT", AmigaRegister.AUD3DAT, 0x7F81)]
-        public void WhatAProgramWrites_IsShown(bool advanced, string chip, string register, int offset, int value)
+        [TestCase(ChipGeneration.Original, "Agnus", "COPCON", AmigaRegister.COPCON, 0x0002)]
+        [TestCase(ChipGeneration.Original, "Agnus", "BLTCON0", AmigaRegister.BLTCON0, 0x1234)]
+        [TestCase(ChipGeneration.Original, "Agnus", "BLTCON1", AmigaRegister.BLTCON1, 0x5678)]
+        [TestCase(ChipGeneration.Original, "Agnus", "BLTAFWM", AmigaRegister.BLTAFWM, 0x0FF1)]
+        [TestCase(ChipGeneration.Original, "Agnus", "BLTALWM", AmigaRegister.BLTALWM, 0x0FF2)]
+        [TestCase(ChipGeneration.Original, "Agnus", "BLTAMOD", AmigaRegister.BLTAMOD, 0xFFF0)]
+        [TestCase(ChipGeneration.Original, "Agnus", "BLTBMOD", AmigaRegister.BLTBMOD, 0x0012)]
+        [TestCase(ChipGeneration.Original, "Agnus", "BLTCMOD", AmigaRegister.BLTCMOD, 0x0014)]
+        [TestCase(ChipGeneration.Original, "Agnus", "BLTDMOD", AmigaRegister.BLTDMOD, 0x0016)]
+        [TestCase(ChipGeneration.Original, "Agnus", "BLTADAT", AmigaRegister.BLTADAT, 0xA001)]
+        [TestCase(ChipGeneration.Original, "Agnus", "BLTBDAT", AmigaRegister.BLTBDAT, 0xB002)]
+        [TestCase(ChipGeneration.Original, "Agnus", "BLTCDAT", AmigaRegister.BLTCDAT, 0xC003)]
+        [TestCase(ChipGeneration.Original, "Agnus", "DIWSTRT", AmigaRegister.DIWSTRT, 0x2C81)]
+        [TestCase(ChipGeneration.Original, "Agnus", "DIWSTOP", AmigaRegister.DIWSTOP, 0x2CC1)]
+        [TestCase(ChipGeneration.Original, "Agnus", "DDFSTRT", AmigaRegister.DDFSTRT, 0x0038)]
+        [TestCase(ChipGeneration.Original, "Agnus", "DDFSTOP", AmigaRegister.DDFSTOP, 0x00D0)]
+        [TestCase(ChipGeneration.Original, "Agnus", "BPLCON0", AmigaRegister.BPLCON0, 0x5204)]
+        [TestCase(ChipGeneration.Original, "Agnus", "BPL1MOD", AmigaRegister.BPL1MOD, 0xFFD8)]
+        [TestCase(ChipGeneration.Original, "Agnus", "BPL2MOD", AmigaRegister.BPL2MOD, 0x0028)]
+        [TestCase(ChipGeneration.Advanced, "Agnus", "DIWHIGH", AmigaRegister.DIWHIGH, 0x2101)]
+        [TestCase(ChipGeneration.Advanced, "Agnus", "HTOTAL", AmigaRegister.HTOTAL, 0x0071)]
+        [TestCase(ChipGeneration.Advanced, "Agnus", "VTOTAL", AmigaRegister.VTOTAL, 0x020C)]
+        [TestCase(ChipGeneration.Advanced, "Agnus", "VBSTRT", AmigaRegister.VBSTRT, 0x0201)]
+        [TestCase(ChipGeneration.Advanced, "Agnus", "VBSTOP", AmigaRegister.VBSTOP, 0x001C)]
+        [TestCase(ChipGeneration.Advanced, "Agnus", "BEAMCON0", AmigaRegister.BEAMCON0, 0x1880)]
+        [TestCase(ChipGeneration.Advanced, "Agnus", "FMODE", AmigaRegister.FMODE, 0xC00F)]
+        [TestCase(ChipGeneration.Original, "Denise", "DIWSTRT", AmigaRegister.DIWSTRT, 0x2C81)]
+        [TestCase(ChipGeneration.Original, "Denise", "DIWSTOP", AmigaRegister.DIWSTOP, 0x2CC1)]
+        [TestCase(ChipGeneration.Original, "Denise", "CLXCON", AmigaRegister.CLXCON, 0xF3C5)]
+        [TestCase(ChipGeneration.Original, "Denise", "BPLCON0", AmigaRegister.BPLCON0, 0x5204)]
+        [TestCase(ChipGeneration.Original, "Denise", "BPLCON1", AmigaRegister.BPLCON1, 0x0042)]
+        [TestCase(ChipGeneration.Original, "Denise", "BPLCON2", AmigaRegister.BPLCON2, 0x0024)]
+        [TestCase(ChipGeneration.Original, "Denise", "BPL1DAT", AmigaRegister.BPL1DAT, 0x8001)]
+        [TestCase(ChipGeneration.Original, "Denise", "BPL6DAT", AmigaRegister.BPL6DAT, 0x8006)]
+        [TestCase(ChipGeneration.Original, "Denise", "SPR0POS", AmigaRegister.SPR0POS, 0x5A40)]
+        [TestCase(ChipGeneration.Original, "Denise", "SPR1CTL", AmigaRegister.SPR0POS + 0xA, 0x6A87)]
+        [TestCase(ChipGeneration.Original, "Denise", "SPR7DATA", AmigaRegister.SPR0POS + 0x3C, 0x7004)]
+        [TestCase(ChipGeneration.Original, "Denise", "SPR7DATB", AmigaRegister.SPR7DATB, 0x7006)]
+        [TestCase(ChipGeneration.Original, "Denise", "COLOR01", AmigaRegister.COLOR00 + 2, 0x0ABC)]
+        [TestCase(ChipGeneration.Original, "Denise", "COLOR31", AmigaRegister.COLOR31, 0x0123)]
+        [TestCase(ChipGeneration.Advanced, "Denise", "BPLCON0", AmigaRegister.BPLCON0, 0x0211)]
+        [TestCase(ChipGeneration.Advanced, "Denise", "BPLCON1", AmigaRegister.BPLCON1, 0x5342)]
+        [TestCase(ChipGeneration.Advanced, "Denise", "BPLCON3", AmigaRegister.BPLCON3, 0x0C00)]
+        [TestCase(ChipGeneration.Advanced, "Denise", "BPLCON4", AmigaRegister.BPLCON4, 0x3321)]
+        [TestCase(ChipGeneration.Advanced, "Denise", "CLXCON2", AmigaRegister.CLXCON2, 0x00C1)]
+        [TestCase(ChipGeneration.Advanced, "Denise", "HBSTRT", AmigaRegister.HBSTRT, 0x0008)]
+        [TestCase(ChipGeneration.Advanced, "Denise", "HBSTOP", AmigaRegister.HBSTOP, 0x001E)]
+        [TestCase(ChipGeneration.Advanced, "Denise", "DIWHIGH", AmigaRegister.DIWHIGH, 0x2101)]
+        [TestCase(ChipGeneration.Advanced, "Denise", "FMODE", AmigaRegister.FMODE, 0xC00F)]
+        [TestCase(ChipGeneration.Advanced, "Denise", "BPL1DAT", AmigaRegister.BPL1DAT, 0x8001)]
+        [TestCase(ChipGeneration.Advanced, "Denise", "BPL8DAT", AmigaRegister.BPL8DAT, 0x8008)]
+        [TestCase(ChipGeneration.Advanced, "Denise", "SPR7DATA", AmigaRegister.SPR0POS + 0x3C, 0x7004)]
+        [TestCase(ChipGeneration.Advanced, "Denise", "COLOR01", AmigaRegister.COLOR00 + 2, 0x0ABC)]
+        [TestCase(ChipGeneration.Enhanced, "Agnus", "DIWHIGH", AmigaRegister.DIWHIGH, 0x2101)]
+        [TestCase(ChipGeneration.Enhanced, "Agnus", "HTOTAL", AmigaRegister.HTOTAL, 0x0071)]
+        [TestCase(ChipGeneration.Enhanced, "Agnus", "BEAMCON0", AmigaRegister.BEAMCON0, 0x1880)]
+        [TestCase(ChipGeneration.Enhanced, "Denise", "BPLCON0", AmigaRegister.BPLCON0, 0x0241)]
+        [TestCase(ChipGeneration.Enhanced, "Denise", "BPLCON2", AmigaRegister.BPLCON2, 0x0224)]
+        [TestCase(ChipGeneration.Enhanced, "Denise", "BPLCON3", AmigaRegister.BPLCON3, 0x0021)]
+        [TestCase(ChipGeneration.Enhanced, "Denise", "HBSTRT", AmigaRegister.HBSTRT, 0x0008)]
+        [TestCase(ChipGeneration.Enhanced, "Denise", "HBSTOP", AmigaRegister.HBSTOP, 0x001E)]
+        [TestCase(ChipGeneration.Enhanced, "Denise", "DIWHIGH", AmigaRegister.DIWHIGH, 0x2101)]
+        [TestCase(ChipGeneration.Enhanced, "Denise", "BPL1DAT", AmigaRegister.BPL1DAT, 0x8001)]
+        [TestCase(ChipGeneration.Enhanced, "Denise", "COLOR31", AmigaRegister.COLOR31, 0x0123)]
+        [TestCase(ChipGeneration.Original, "Paula", "DSKLEN", AmigaRegister.DSKLEN, 0x5234)]
+        [TestCase(ChipGeneration.Original, "Paula", "SERPER", AmigaRegister.SERPER, 0x8170)]
+        [TestCase(ChipGeneration.Original, "Paula", "POTGO", AmigaRegister.POTGO, 0x0F00)]
+        [TestCase(ChipGeneration.Original, "Paula", "DSKSYNC", AmigaRegister.DSKSYNC, 0x4489)]
+        [TestCase(ChipGeneration.Original, "Paula", "AUD0LEN", AmigaRegister.AUD0LCH + 0x4, 0x1001)]
+        [TestCase(ChipGeneration.Original, "Paula", "AUD1PER", AmigaRegister.AUD0LCH + 0x16, 0x01AC)]
+        [TestCase(ChipGeneration.Original, "Paula", "AUD2VOL", AmigaRegister.AUD0LCH + 0x28, 0x0021)]
+        [TestCase(ChipGeneration.Original, "Paula", "AUD3DAT", AmigaRegister.AUD3DAT, 0x7F81)]
+        public void WhatAProgramWrites_IsShown(ChipGeneration chips, string chip, string register, int offset, int value)
         {
-            ChipSet set = new ChipSet(advanced);
+            ChipSet set = new ChipSet(chips);
             object target = chip == "Agnus" ? set.Agnus : chip == "Denise" ? set.Denise : set.Paula;
             set.Set(offset, value);
             Assert.That(Look(target, register), Is.EqualTo((ulong)value), "at once");
@@ -119,7 +130,7 @@ namespace RetroCore.Chips.Commodore.Tests
         [TestCase("SPR7PT", AmigaRegister.SPR0PTH + 0x1C)]
         public void APointer_IsShownWhole(string register, int offset)
         {
-            ChipSet set = new ChipSet(advanced: true);
+            ChipSet set = new ChipSet(ChipGeneration.Advanced);
             set.SetPointer(offset, 0x123456);
             Assert.That(Look(set.Agnus, register), Is.EqualTo(0x123456));
         }
@@ -145,7 +156,7 @@ namespace RetroCore.Chips.Commodore.Tests
         [Test]
         public void Lisa_AColourRegister_ShowsTheBankAndTheHalfThatIsPicked()
         {
-            ChipSet set = new ChipSet(advanced: true);
+            ChipSet set = new ChipSet(ChipGeneration.Advanced);
             set.Set(AmigaRegister.COLOR00 + 2, 0x0111);
             set.Clock(2);
             set.Set(AmigaRegister.BPLCON3, 0x2000);
@@ -167,14 +178,15 @@ namespace RetroCore.Chips.Commodore.Tests
         /// A look at every register of the three chips goes to no register as an access of the processor: that would be a
         /// write to each register that can only be written.
         /// </summary>
-        /// <param name="advanced">
-        /// True for the advanced chip set.
+        /// <param name="chips">
+        /// Which chip set.
         /// </param>
-        [TestCase(false)]
-        [TestCase(true)]
-        public void ALookAtEveryRegister_LeavesTheChips(bool advanced)
+        [TestCase(ChipGeneration.Original)]
+        [TestCase(ChipGeneration.Enhanced)]
+        [TestCase(ChipGeneration.Advanced)]
+        public void ALookAtEveryRegister_LeavesTheChips(ChipGeneration chips)
         {
-            ChipSet set = new ChipSet(advanced);
+            ChipSet set = new ChipSet(chips);
             set.Set(AmigaRegister.BPLCON0, 0x1200);
             set.Set(AmigaRegister.INTENA, 0xC008);
             set.Set(AmigaRegister.DMACON, 0x8380);
@@ -183,10 +195,10 @@ namespace RetroCore.Chips.Commodore.Tests
             bool used = false;
             set.Bus.OnProcessorAccess += (offset, value, isWrite) => used = true;
 
-            object[] chips = { set.Agnus, set.Denise, set.Paula };
-            string before = All(chips);
+            object[] all = { set.Agnus, set.Denise, set.Paula };
+            string before = All(all);
             Assert.That(before, Does.Contain("BPLCON0=1200").And.Contain("COP1LC=1000").And.Contain("INTENAR=4008").And.Contain("DMACONR=380"));
-            Assert.That(All(chips), Is.EqualTo(before));
+            Assert.That(All(all), Is.EqualTo(before));
             Assert.That(used, Is.False);
         }
 
