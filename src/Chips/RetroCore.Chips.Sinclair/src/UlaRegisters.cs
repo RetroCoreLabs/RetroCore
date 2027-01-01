@@ -19,7 +19,7 @@ namespace RetroCore.Chips.Sinclair
     /// canonical one and the offset used by the Cli chip browser (StartPort is 0,
     /// so offset 0x00FE addresses port $FE). The port's read and write meanings
     /// differ completely — see <see cref="UlaReadBits"/> (read) and
-    /// <see cref="UlaWriteBits"/> (write).
+    /// <see cref="UlaPortWriteBits"/> (write).
     /// Source of the bits: comp.sys.sinclair FAQ, "Port 0xfe",
     /// https://worldofspectrum.org/faq/reference/48kreference.htm.
     /// </remarks>
@@ -86,42 +86,5 @@ namespace RetroCore.Chips.Sinclair
         /// </summary>
         [Description("Unused (reads 1)")]
         Unused7 = 1 << 7,
-    }
-
-    /// <summary>
-    /// Bit meanings when port $FE is WRITTEN (border / tape / beeper).
-    /// </summary>
-    [Flags]
-    public enum UlaWriteBits : byte
-    {
-        /// <summary>
-        /// Border colour bit 0.
-        /// </summary>
-        [Description("Border colour bit 0")]
-        Border0 = 1 << 0,
-
-        /// <summary>
-        /// Border colour bit 1.
-        /// </summary>
-        [Description("Border colour bit 1")]
-        Border1 = 1 << 1,
-
-        /// <summary>
-        /// Border colour bit 2.
-        /// </summary>
-        [Description("Border colour bit 2")]
-        Border2 = 1 << 2,
-
-        /// <summary>
-        /// MIC output (tape save) bit.
-        /// </summary>
-        [Description("MIC — tape output bit")]
-        Mic = 1 << 3,
-
-        /// <summary>
-        /// EAR / speaker bit — drives the beeper.
-        /// </summary>
-        [Description("EAR / speaker — drives the 1-bit beeper")]
-        Ear = 1 << 4,
     }
 }
