@@ -269,7 +269,8 @@ namespace RetroCore.Chips.Commodore.Tests
             set.Set(AmigaRegister.INTREQ, 0x7FFF);
             Bits(set, Sync, 16);
             Assert.That(Requests(set), Is.EqualTo(SyncFound));
-            Assert.That(set.Get(AmigaRegister.DSKBYTR), Is.EqualTo(0x8000 | WordEqual | (Sync & 0xFF)));
+            Assert.That(set.Get(AmigaRegister.DSKBYTR), Is.EqualTo(0x8000 | 0x4000 | WordEqual | (Sync & 0xFF)),
+                "DMAON stays until DSKLEN is cleared (Hardware Reference Manual, page 278)");
             set.Clock(227);
             Assert.That(set.Peek(Buffer), Is.Zero);
         }
