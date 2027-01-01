@@ -2723,16 +2723,11 @@ namespace RetroCore.Machines.MacIIci.Tests
         /// motion, and compares the TWO independent fw→host byte assemblers on the reply path:
         ///  - the MODEM's own assembler (<c>AppleADBModemPic.DbgHostBytesOut</c>) — what the previous session
         ///    cited as proof "the host received the bytes".
-        ///  - the HOST VIA shift register (<c>Via1.DbgExtShiftInBytes</c>) — the byte the 68030 actually reads.
+        ///  - the VIA shift register — the byte the 68030 actually reads.
         /// </summary>
         /// <remarks>
-        /// The hypothesis under test:
-        ///  - If <c>DbgExtShiftInDropped</c> is non-zero during the reply window, the firmware shifts reply bits
-        ///    before the host enables shift-in mode; the VIA drops them but the modem still counts them, so the
-        ///    two byte counts diverge and the host latches mis-framed mouse packets — a TRANSPORT bug.
-        ///  - If <c>DbgExtShiftInDropped</c> stays 0 and the host-latched byte ring carries clean mouse packets
-        ///    (status byte + 2 movement bytes) yet <c>RawMouse</c> still never moves, the bug is genuinely
-        ///    HOST-SIDE (the ROM ADB Manager mouse service routine), as the handoff concluded.
+        /// When the two counts differ, the VIA misses bits or takes too many: a fault on the wires. When they
+        /// agree and the last 16 bytes are clean mouse packets, the fault is behind the VIA.
         /// </remarks>
         [Test]
         [Explicit("Real-rate: compare modem-side vs host-VIA byte assemblers on the ADB reply path to localize the cursor-tracking bug.")]
@@ -2774,7 +2769,10 @@ namespace RetroCore.Machines.MacIIci.Tests
             // below the 850M of the trajectory test so this run is shorter while still covering a wide
             // injection window.
             long step = 0; long nextInject = 150_000_000L; long nextDump = 25_000_000L; int toggle = 0;
-            byte[] ring = new byte[16];
+            byte[] ring = new byte[16]; // the last bytes that came into the VIA's shift register
+            int ringNext = 0;
+            long bytesIn = 0;
+            bool wasFull = false;
             while (step < 450_000_000L)
             {
                 if (step >= nextInject)
@@ -2791,20 +2789,25 @@ namespace RetroCore.Machines.MacIIci.Tests
                     uint mouse = ReadLongCpuVisible(machine, 0x0830u);
                     var adb = machine.AdbBus;
                     var picm = machine.AdbModem as AppleADBModemPic;
-                    var via = machine.Via1;
-                    int ringLen = via.DbgCopyExtShiftInRing(ring);
                     System.Text.StringBuilder ringHex = new System.Text.StringBuilder(48);
-                    for (int i = 0; i < ringLen; i++) { ringHex.Append(ring[i].ToString("X2")); ringHex.Append(' '); }
+                    for (int i = 0; i < ring.Length; i++) { ringHex.Append(ring[(ringNext + i) % ring.Length].ToString("X2")); ringHex.Append(' '); }
                     TestContext.Out.WriteLine(
                         $"@{step / 1_000_000}M Mouse=({(short)(mouse >> 16)},{(short)mouse}) RawMouse=0x{rawm:X8} | " +
                         $"MouseTalks={adb.DbgMouseTalks} RespBits={adb.DbgResponseBits} | " +
-                        $"modem fw->HOST bytes={picm?.DbgHostBytesOut} | " +
-                        $"VIA latched bytes={via.DbgExtShiftInBytes} accepted={via.DbgExtShiftInAccepted} DROPPED={via.DbgExtShiftInDropped} | " +
+                        $"modem fw->HOST bytes={picm?.DbgHostBytesOut} | bytes in the VIA={bytesIn} | " +
                         $"last16=[{ringHex}]");
                     nextDump += 25_000_000L;
                 }
                 if (machine.Run(1) == 0 || machine.Cpu68030.State.HaltedFlag != 0) { break; }
                 step++;
+                bool isFull = !machine.Via1.SrModeIsShiftOut && (machine.Via1.PeekByte(13) & 0x04) != 0;
+                if (isFull && !wasFull)
+                {
+                    ring[ringNext] = machine.Via1.PeekByte(10);
+                    ringNext = (ringNext + 1) % ring.Length;
+                    bytesIn++;
+                }
+                wasFull = isFull;
             }
             Assert.Pass("reply-byte framing comparison captured");
         }
@@ -3611,7 +3614,7 @@ namespace RetroCore.Machines.MacIIci.Tests
 
         /// <summary>
         /// Captures the ADB byte sequences in BOTH directions (modem→host via OnDataToHost,
-        /// host→modem via VIA1.OnShiftOutput) around the InitADB window at lockstep vs the real PIC
+        /// host→modem as the transceiver sees them) around the InitADB window at lockstep vs the real PIC
         /// rate, and reports the FIRST index where the two rates' sequences diverge. That index
         /// localises whether the rate-dependent corruption is in the host command stream, the modem
         /// response stream, or earlier — so the bit-level fix can target the right spot.
@@ -3659,7 +3662,8 @@ namespace RetroCore.Machines.MacIIci.Tests
                 int rr = r; // capture index for the lambdas
                 bool recording = false;
                 machine.AdbModem.OnDataToHost += b => { if (recording && m2hCnt[rr] < N) { m2h[m2hCnt[rr]++] = b; } };
-                machine.Via1.OnShiftOutput += b => { if (recording && h2mCnt[rr] < N) { h2m[h2mCnt[rr]++] = b; } };
+                AppleADBModemPic picModem = (AppleADBModemPic)machine.AdbModem;
+                long hostBytes = 0;
 
                 long step = 0;
                 while (step < Budget)
@@ -3667,6 +3671,11 @@ namespace RetroCore.Machines.MacIIci.Tests
                     recording = step >= RecordFromStep;
                     if (recording && m2hCnt[rr] >= N && h2mCnt[rr] >= N) { break; }
                     if (machine.Run(1) == 0 || machine.Cpu68030.State.HaltedFlag != 0) { break; }
+                    if (picModem.DbgHostBytes != hostBytes)
+                    {
+                        hostBytes = picModem.DbgHostBytes;
+                        if (recording && h2mCnt[rr] < N) { h2m[h2mCnt[rr]++] = picModem.DbgLastHostCommand; }
+                    }
                     step++;
                 }
 

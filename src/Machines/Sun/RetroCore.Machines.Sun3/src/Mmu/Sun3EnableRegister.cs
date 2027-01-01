@@ -91,7 +91,7 @@ namespace RetroCore.Machines.Sun3.Mmu
     /// and MMU-mediated paths.
     /// </summary>
     /// <remarks>
-    /// <para>Bit layout (from legacy <c>Emulated.Machines/Sun/Sun3/MachineSun3Memory.cs:493-499</c>):</para>
+    /// <para>Bit layout (Sun-3 Architecture Manual, Revision 2.0, page 12, section 4.8; SunOS 4.1.3 <c>sys/sun3/enable.h</c>):</para>
     /// <list type="bullet">
     ///   <item><description>Bit 7 <c>ENA_NOTBOOT</c> -- when 0, FC=6 supervisor instruction fetches bypass the MMU and read directly from PROM. When 1, MMU translates as normal.</description></item>
     ///   <item><description>Bit 6 <c>ENA_FPP</c> -- floating-point processor present.</description></item>
@@ -101,8 +101,8 @@ namespace RetroCore.Machines.Sun3.Mmu
     ///   <item><description>Bit 0 <c>ENA_DIAG</c> -- diagnostic mode. Read-only from software writes (the bit comes from a front-panel jumper on real silicon).</description></item>
     /// </list>
     ///
-    /// <para>Legacy write semantics (preserved verbatim from
-    /// <c>MachineSun3Memory.cs:2536-2538</c>):</para>
+    /// <para>A write leaves the DIAG bit alone, because it reads back the external switch
+    /// (page 12, EN.DIAG):</para>
     /// <code>
     /// _enableReg = (byte)((oldEnable AND ENA_DIAG) OR (value AND NOT ENA_DIAG));
     /// </code>
@@ -231,7 +231,7 @@ namespace RetroCore.Machines.Sun3.Mmu
         public void WriteByte(uint address, byte value)
         {
             byte old = _reg;
-            // Preserve DIAG sticky-bit semantics from legacy MachineSun3Memory.cs:2538.
+            // The DIAG bit reads back the switch (Sun-3 Architecture Manual, page 12): a write keeps it.
             _reg = (byte)((old & ENA_DIAG) | (value & unchecked((byte)~ENA_DIAG)));
 
             bool oldNotBoot = (old & ENA_NOTBOOT) != 0;

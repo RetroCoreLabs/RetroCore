@@ -8,89 +8,133 @@
 namespace RetroCore.Chips.Sinclair
 {
     /// <summary>
-    /// Screen geometry, memory-layout, and frame-timing constants for the ULA.
+    /// The size of the picture, the layout of the picture memory and the lengths of lines and frames.
     /// </summary>
     /// <remarks>
-    /// Screen memory layout (relative to the screen bank base, $4000 on 48K):
-    ///  - $0000..$17FF (6144 bytes) bitmap: 192 lines x 32 bytes; lines are NOT linear.
-    ///  - $1800..$1AFF (768 bytes) attributes: 32 x 24 cells, 1 byte/cell
-    ///    (bits 0-2 INK, bits 3-5 PAPER, bit 6 BRIGHT, bit 7 FLASH).
-    ///
-    /// The non-linear bitmap row address is:
-    ///   rowOffset(y) = ((y &amp; 0xC0) &lt;&lt; 5) | ((y &amp; 0x07) &lt;&lt; 8) | ((y &amp; 0x38) &lt;&lt; 2)
-    /// and the byte for pixel (x,y) is rowOffset(y) + (x >> 3).
-    ///
-    /// Source: http://www.breakintoprogram.co.uk/computers/zx-spectrum/screen-memory-layout
-    /// (preserved from the legacy port, Chips/Screen.cs:35-52).
+    /// <para><b>Picture memory</b></para>
+    /// The 6144 bytes of the bitmap come first, 32 bytes for each of the 192 lines, one bit for each pixel. The lines
+    /// are not in order: first the top lines of text rows 0 to 7, then the second lines of those rows, and so on for
+    /// each third of the picture. After the bitmap come 768 attribute bytes in reading order, one for each cell of
+    /// 8 by 8 pixels: bits 0 to 2 INK, 3 to 5 PAPER, 6 BRIGHT, 7 FLASH.
+    /// Source: Sinclair ZX Spectrum BASIC programming, chapters 16 and 24,
+    /// https://worldofspectrum.org/ZXBasicManual/zxmanchap24.html.
+    /// <para><b>Lines and frames</b></para>
+    /// Source: comp.sys.sinclair FAQ, sections "48K Spectrum" and "128K Spectrum",
+    /// https://worldofspectrum.org/faq/reference/48kreference.htm and
+    /// https://worldofspectrum.org/faq/reference/128kreference.htm.
     /// </remarks>
     public static class UlaConstants
     {
-        /// <summary>Visible inner screen width in pixels.</summary>
+        /// <summary>
+        /// Width of the picture inside the border, in pixels.
+        /// </summary>
         public const int ScreenWidth = 256;
 
-        /// <summary>Visible inner screen height in pixels.</summary>
+        /// <summary>
+        /// Height of the picture inside the border, in pixels.
+        /// </summary>
         public const int ScreenHeight = 192;
 
-        /// <summary>Attribute cells across (32).</summary>
+        /// <summary>
+        /// Attribute cells in a row.
+        /// </summary>
         public const int CellsWide = ScreenWidth / 8;
 
-        /// <summary>Attribute cells down (24).</summary>
+        /// <summary>
+        /// Rows of attribute cells.
+        /// </summary>
         public const int CellsHigh = ScreenHeight / 8;
 
-        /// <summary>Bitmap data size in bytes (6144).</summary>
+        /// <summary>
+        /// Bytes in the bitmap.
+        /// </summary>
         public const int BitmapBytes = 6144;
 
-        /// <summary>Attribute data offset within the screen bank (0x1800).</summary>
+        /// <summary>
+        /// Where the attribute bytes start, counted from the start of the bitmap.
+        /// </summary>
         public const int AttributeOffset = 0x1800;
 
-        /// <summary>Attribute data size in bytes (768).</summary>
+        /// <summary>
+        /// Number of attribute bytes.
+        /// </summary>
         public const int AttributeBytes = 768;
 
-        /// <summary>Total screen-display footprint in bytes (bitmap + attributes = 6912).</summary>
+        /// <summary>
+        /// Bytes of bitmap and attributes together.
+        /// </summary>
         public const int DisplayBytes = BitmapBytes + AttributeBytes;
 
-        /// <summary>Default border width on every side, in pixels (legacy default — real PAL is wider).</summary>
+        /// <summary>
+        /// Border shown on every side, in pixels, when the machine asks for no other width.
+        /// </summary>
+        /// <remarks>
+        /// A choice of this emulator, a cut of the real border: see <see cref="MaximumBorder"/>.
+        /// </remarks>
         public const int DefaultBorder = 20;
 
-        /// <summary>Number of frames between FLASH-attribute inversions (the FLASH bit toggles INK/PAPER every 16 frames).</summary>
+        /// <summary>
+        /// The widest border that can be shown: the ULA makes 48 pixels of border at each side of a line.
+        /// </summary>
+        /// <remarks>
+        /// The FAQ also says that at least the last 48 lines before the picture are border.
+        /// </remarks>
+        public const int MaximumBorder = 48;
+
+        /// <summary>
+        /// Frames between two changes of the FLASH phase.
+        /// </summary>
         public const int FlashPeriodFrames = 16;
 
         /// <summary>
-        /// How long the ULA holds the Z80's INT line low at the start of each frame, in T-states.
+        /// How long the ULA holds the INT line of the Z80 low at the start of each frame, in T-states.
         /// </summary>
         /// <remarks>
-        /// The 48K value comes from a quote of a book, not from the book itself: Chris Smith, "The
-        /// ZX Spectrum ULA", p. 226, as quoted at
-        /// https://spectrumcomputing.co.uk/forums/viewtopic.php?p=134320.
-        /// The 128K value is not known; the 48K value is used there too.
+        /// C. Smith's page "Spectrum compatible interrupts" gives 32 T-states for "the ZX Spectrum" and names no
+        /// source (zxdesign.info, interrupts.shtml, read in the Internet Archive). The value of the 128K is not
+        /// documented in any source used here; the value of the 48K is used there too.
         /// </remarks>
         public const int InterruptTStates = 32;
 
-        // ── 48K timing ──
-        /// <summary>48K T-states per scanline.</summary>
+        /// <summary>
+        /// T-states in a line of the 48K.
+        /// </summary>
         public const int TStatesPerLine48K = 224;
 
-        /// <summary>48K scanlines per frame.</summary>
+        /// <summary>
+        /// Lines in a frame of the 48K.
+        /// </summary>
         public const int LinesPerFrame48K = 312;
 
-        /// <summary>48K T-states per frame (224 x 312 = 69888).</summary>
+        /// <summary>
+        /// T-states in a frame of the 48K: 69888.
+        /// </summary>
         public const int TStatesPerFrame48K = TStatesPerLine48K * LinesPerFrame48K;
 
-        // ── 128K timing ──
-        /// <summary>128K T-states per scanline.</summary>
+        /// <summary>
+        /// T-states in a line of the 128K.
+        /// </summary>
         public const int TStatesPerLine128K = 228;
 
-        /// <summary>128K scanlines per frame.</summary>
+        /// <summary>
+        /// Lines in a frame of the 128K.
+        /// </summary>
         public const int LinesPerFrame128K = 311;
 
-        /// <summary>128K T-states per frame (228 x 311 = 70908).</summary>
+        /// <summary>
+        /// T-states in a frame of the 128K: 70908.
+        /// </summary>
         public const int TStatesPerFrame128K = TStatesPerLine128K * LinesPerFrame128K;
 
         /// <summary>
-        /// Non-linear bitmap row offset within the screen bank for a given pixel row.
+        /// Gives the place in the bitmap of the first byte of a line.
         /// </summary>
-        /// <param name="y">Pixel row 0..191.</param>
-        /// <returns>Byte offset of the start of that row's 32 bitmap bytes.</returns>
+        /// <param name="y">
+        /// Line of the picture, 0 to 191.
+        /// </param>
+        /// <returns>
+        /// The offset from the start of the bitmap; the 32 bytes of the line follow each other from there.
+        /// </returns>
         public static int RowOffset(int y)
         {
             return ((y & 0xC0) << 5) | ((y & 0x07) << 8) | ((y & 0x38) << 2);

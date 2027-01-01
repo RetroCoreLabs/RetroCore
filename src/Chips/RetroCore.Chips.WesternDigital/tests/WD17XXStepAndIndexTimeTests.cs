@@ -64,7 +64,9 @@ namespace RetroCore.Chips.WesternDigital.Tests
             _fdc.Clock(new SchedulerTick(time, 0));
         }
 
-        /// <summary>Runs in steps until the interrupt comes, and gives its time.</summary>
+        /// <summary>
+        /// Runs in steps until the interrupt comes, and gives its time.
+        /// </summary>
         private long TimeOfInterrupt(long step, long limit)
         {
             while (_interruptAt < 0 && _now < limit)
@@ -210,7 +212,9 @@ namespace RetroCore.Chips.WesternDigital.Tests
         /// <summary>
         /// The index bit is the drive's: it comes with an empty drive too, and not without a drive.
         /// </summary>
-        /// <remarks>That an empty drive turns is what RetroCore does; no document was found.</remarks>
+        /// <remarks>
+        /// That an empty drive turns is what RetroCore does; no document was found.
+        /// </remarks>
         [TestCase(true)]
         [TestCase(false)]
         public void IndexPulse_NeedsADrive(bool isPresent)

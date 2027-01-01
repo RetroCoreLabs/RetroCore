@@ -69,7 +69,11 @@ namespace RetroCore.CPU.MC68K
                 int size = FormatAt(address, sb);
                 if (size <= 0) break;
                 result[address] = sb.ToString();
+                uint here = address;
                 address += (uint)size;
+
+                // At the top of the address space the sum starts again at 0, which is below any end address.
+                if (address < here) break;
             }
 
             return result;

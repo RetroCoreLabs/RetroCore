@@ -4216,6 +4216,7 @@ namespace RetroCore.Desktop
             }
 
             _debuggerWindow = new DapDebuggerWindow(_host.Engine);
+            _debuggerWindow.Help = this;
             _debuggerWindow.Closed += OnDebuggerClosed;
             _debuggerWindow.Show(this);
         }

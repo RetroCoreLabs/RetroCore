@@ -27,6 +27,28 @@ namespace RetroCore.Desktop.Debugger.Views
         {
             AvaloniaXamlLoader.Load(this);
             DataContextChanged += OnDataContextChanged;
+            this.FindControl<ScrollViewer>("DisasmScroll")!.SizeChanged += OnListSizeChanged;
+        }
+
+        // A list that becomes lower would hide the current instruction under its edge. One that was scrolled
+        // out of sight before the change stays where the user has it.
+        private void OnListSizeChanged(object? sender, SizeChangedEventArgs e)
+        {
+            if (e.PreviousSize.Height == 0)
+            {
+                // A new view, after another layout was chosen: nobody has scrolled it, and the list is filled already.
+                Dispatcher.UIThread.Post(ScrollCurrentIntoView, DispatcherPriority.Background);
+                return;
+            }
+            if (sender is not ScrollViewer list || e.NewSize.Height >= e.PreviousSize.Height || DataContext is not DisassemblyDocumentViewModel vm) return;
+            ItemsControl items = this.FindControl<ItemsControl>("DisasmItems")!;
+            for (int i = 0; i < vm.Dap.Disassembly.Count; i++)
+            {
+                if (!vm.Dap.Disassembly[i].IsCurrent) continue;
+                double? top = items.ContainerFromIndex(i)?.Bounds.Top;
+                if (top >= list.Offset.Y && top < list.Offset.Y + e.PreviousSize.Height) Dispatcher.UIThread.Post(ScrollCurrentIntoView, DispatcherPriority.Background);
+                return;
+            }
         }
 
         private void OnDataContextChanged(object? sender, EventArgs e)

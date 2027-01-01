@@ -738,21 +738,13 @@ namespace RetroCore.CPU.ND500
                         // Values 0-31 are positive, values 32-63 are negative (-32 to -1)
                         return (ulong)(byte)((int)(constantValue << 26) >> 26);
                     }
-                    // Table 13, type BI: every constant longer than :S is IOS. Type BY: :B is NC;
-                    // :W, :F and :D are IOS.
+                    // Table 13 (ND-05.009.4 page 119), type BI: every constant longer than :S is IOS. Type BY: :B is NC;
+                    // :H, :W, :F and :D are IOS, on the ND-500 and on the ND-5000. The ND-5000 description (ND-05.020.01,
+                    // hardware reasons for IOS) has "illegal constant", and its microprogram converts only to F and D
+                    // (000060B-000062B, all other entries of the constant mismatch go to ILL_OP_SPEC).
                     //
-                    // BY with a :H constant: Table 13 (ND-05.009.4 page 119) says IOS. Owner
-                    // decision 2026-11-24: NOT IOS here, against the table, because the real
-                    // PLANC-500 G compiler writes BY := 128 as 06 CE 00 80 (a :H constant) for an
-                    // ordinary ABS of a set, so its own programs would trap under the strict rule.
-                    // The manual says nothing about the value; the byte operand takes the LOW byte
-                    // of the halfword (the only part a byte destination can hold). Flags then come
-                    // from that byte as for any byte operand. To be checked again once a working
-                    // ND-500 / ND-5000 microcode CPU exists. BI keeps only :S.
-                    if (dataType == DataType.BY && constantSize == DataPartSize.HALFWORD)
-                    {
-                        return (ulong)(byte)constantValue;
-                    }
+                    // The PLANC-500 G compiler writes BY := 128 as 06 CE 00 80 (a :H constant) for an ABS of a set. That
+                    // is a fault of the compiler: such a program stops here with trap 34.
                     if (dataType == DataType.BI || constantSize != DataPartSize.BYTE)
                     {
                         cpu.TrapIllegalOperand(regs.PC, "Constant wider than the instruction's operand type (Table 13: IOS)");

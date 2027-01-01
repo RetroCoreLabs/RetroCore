@@ -24,16 +24,14 @@ read callback, like the MC6847 VDG) and pulls an ARGB framebuffer.
 `ReadTextScreen()` reads the same 40&times;25 codes back as text (control codes as spaces,
 mosaics as `?`) for `machine.screen.text`.
 
-The teletext *logic* (control parsing, mosaics, character rounding) is a
-clean-room reimplementation (behaviour cross-checked against MAME
-`saa5050.cpp`; no code or ROM copied). The alphanumeric **glyph shapes** reuse
-the in-repo MIT `FontVT100` rather than copying the copyrighted SAA5050
+The teletext *logic* (control parsing, mosaics, character rounding) is our own code; the
+chip is described in the SAA5050 data sheet (Philips data book, 1979, part 6b). The alphanumeric **glyph shapes**
+come from `FontBedstead` in `RetroCore.Chips.Terminal`, not from the copyrighted SAA5050
 character ROM.
 
 #### ROM
 
-No SAA5050 character ROM is used or needed. The sentence above is out of date on one point: the
-glyphs now come from `FontBedstead` in `RetroCore.Chips.Terminal`, not `FontVT100`.
+No SAA5050 character ROM is used or needed. The glyphs come from `FontBedstead`.
 That is the Bedstead font 3.261 by Ben Harris (<https://bjh21.me.uk/bedstead/>, mirror
 <https://github.com/glxxyz/bedstead>), public domain (mirror: CC0-1.0); see that package's
 `docs/FontBedstead.md`.

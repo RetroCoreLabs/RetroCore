@@ -21,15 +21,13 @@ namespace RetroCore.Chips.Intel
     /// </summary>
     /// <remarks>
     /// The parts are in files of their own, in the order of the reference manual:
-    /// <list type="bullet">
-    /// <item><description><c>Intel82586.cs</c>: the pins and the reset (RM 5.2, 2.6.4).</description></item>
-    /// <item><description><c>Intel82586.ControlBlock.cs</c>: initialization, the SCB and the interrupt (RM 2.3, 2.6, 3.1).</description></item>
-    /// <item><description><c>Intel82586.CommandUnit.cs</c>: the command list and the eight commands (RM 2.4, chapter 4).</description></item>
-    /// <item><description><c>Intel82586.ReceiveUnit.cs</c>: address check, frame descriptors and buffers (RM 2.5, 7.2.2).</description></item>
-    /// <item><description><c>Intel82586.Configuration.cs</c>: the values of CONFIGURE (RM 3.2, 4.3).</description></item>
-    /// <item><description><c>Intel82586.Dump.cs</c>: the 170 bytes of DUMP (DS figure 19).</description></item>
-    /// <item><description><c>Intel82586.Memory.cs</c>: the accesses to memory (RM 2.2).</description></item>
-    /// </list>
+    ///  - <c>Intel82586.cs</c>: the pins and the reset (RM 5.2, 2.6.4).
+    ///  - <c>Intel82586.ControlBlock.cs</c>: initialization, the SCB and the interrupt (RM 2.3, 2.6, 3.1).
+    ///  - <c>Intel82586.CommandUnit.cs</c>: the command list and the eight commands (RM 2.4, chapter 4).
+    ///  - <c>Intel82586.ReceiveUnit.cs</c>: address check, frame descriptors and buffers (RM 2.5, 7.2.2).
+    ///  - <c>Intel82586.Configuration.cs</c>: the values of CONFIGURE (RM 3.2, 4.3).
+    ///  - <c>Intel82586.Dump.cs</c>: the 170 bytes of DUMP (DS figure 19).
+    ///  - <c>Intel82586.Memory.cs</c>: the accesses to memory (RM 2.2).
     /// <para><b>Time</b></para>
     /// Intel gives no times for the commands. Here a command takes none: what a channel attention starts is done when
     /// <see cref="SignalCA"/> returns. A command list that is a ring without an end has no end in the chip either;

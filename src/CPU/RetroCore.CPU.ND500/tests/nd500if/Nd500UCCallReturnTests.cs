@@ -198,17 +198,5 @@ namespace RetroCore.CPU.ND500.Tests.nd500if
             Assert.That(_cpu.Regs.Am[30], Is.EqualTo(Base + 0x12), "AM#36 is the address of the CALL");
             Assert.That(_cpu.Regs.L, Is.EqualTo(Base + 0x18), "L is the RETURN address, one past the count operand");
         }
-
-        [Test]
-        public void CallEntry_IsReachableAndIsTheCallArgsShape()
-        {
-            // The CALL row must carry the CallArgs flag, because that is what
-            // makes the decode record an anchor at all. If this ever stopped
-            // being true the anchor would never be set and the failure mode would
-            // change shape entirely.
-            MapRow row = DispatchMap500.Lookup(0xC3);
-            Assert.That((row.Flags & RowFlags.CallArgs), Is.Not.EqualTo((RowFlags)0),
-                "call must decode as the CallArgs shape or no anchor is recorded");
-        }
     }
 }

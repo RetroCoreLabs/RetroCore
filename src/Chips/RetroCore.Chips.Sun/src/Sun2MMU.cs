@@ -77,26 +77,10 @@ namespace RetroCore.Chips.Sun
           0x007        = context low byte     (contextUser, used by user)
 
         See also:
-          https://github.com/mamedev/mame/blob/master/src/mame/sun/sun2.cpp
+          Sun-2 Architecture Manual (Sun Microsystems, 15 December 1983), chapter 5.
 
-        ──────────────────────────────────────────────────────────────────────
-        Port note (2026-05): lifted from Emulated.HW/Sun/MMU/Sun2/Sun2MMU.cs
-        as a sealed IAddressTranslator implementation for the Option E plug-in
-        architecture. Companion to Sun3MMU.cs (same package, same shape).
-
-        Differences from the legacy class:
-          - Inheritance from IOMemoryBase dropped (FC=3 control-space chip
-            wrappers will live in the Sun-2 machine port).
-          - MapCpuAddress(va, CpuFunctionCode, isRead) became
-            Translate(va, kind, fc, out pa, out space, out fault).
-          - PageFault / ProtectionError mutable properties replaced by the
-            canonical TranslationFault enum on the interface.
-          - Sun-3 uses a single context register; Sun-2 has two
-            (contextUser, contextSystem) — preserved here verbatim.
-          - The PROM redirect (#if _map_rom_ block in legacy) is NOT in this
-            translator. PROM-on-OBIO-page-0 routing lives in the Sun-2
-            machine's bus dispatch (analogous to Sun-3's Enable register
-            bootstrap PTEs).
+        The PROM that answers at OBIO page 0 is NOT in this
+        translator. It lives in the Sun-2 machine's Sun2BootTranslator.
     */
 
     /// <summary>
@@ -278,8 +262,7 @@ namespace RetroCore.Chips.Sun
         /// <inheritdoc/>
         /// <remarks>
         /// No software TLB — translation walks the table on every access.
-        /// PFLUSH-equivalent (no Sun-2 instruction maps to it; the legacy
-        /// emulator uses context-register writes as implicit invalidations)
+        /// PFLUSH-equivalent (no Sun-2 instruction maps to it)
         /// is a no-op at this layer.
         /// </remarks>
         public void Flush(FlushScope scope, int context, uint virtualAddr)
@@ -437,8 +420,9 @@ namespace RetroCore.Chips.Sun
 
         // ── FC=3 control-space access (called by chip wrappers in the Sun-2 machine package) ──
         // Sun-2 segmap / pagemap accesses use the USER context register
-        // (per the legacy code, contextUser & 0x07) regardless of which FC
-        // the access came in on. This is a Sun-2 hardware quirk — Sun-3
+        // regardless of which FC the access came in on: "the content of the user
+        // context register determines which context's map will be modified" (Sun-2
+        // Architecture Manual, page 10, section 5.2). Sun-3
         // and later use the active context.
 
         /// <summary>Read the segment map entry for a virtual address (FC=3 SEGMAP register access). Uses USER context per Sun-2 hardware behaviour.</summary>

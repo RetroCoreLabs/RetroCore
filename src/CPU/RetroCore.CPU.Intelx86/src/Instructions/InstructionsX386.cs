@@ -14,9 +14,11 @@ using RetroCore.CPU.Intelx86.CycleTiming;
 namespace RetroCore.CPU.Intelx86.Instructions
 {
     /// <summary>
-    /// Intel 80386+ instructions encoded via the <c>0x0F</c> two-byte
-    /// escape: Jcc near,
-    /// SETcc, MOVZX, MOVSX.
+    /// Instructions the 80386 added, most of them behind the <c>0x0F</c> two-byte escape: Jcc
+    /// near, SETcc, MOVZX, MOVSX, BT / BTS / BTR / BTC, BSF, BSR, SHLD, SHRD, two-operand IMUL,
+    /// PUSH and POP of FS and GS, LSS, LFS, LGS and MOV to and from the control and debug
+    /// registers. The file also holds ICEBP (<c>0xF1</c>), the two LOADALL forms and the
+    /// 80486's MOV to and from the test registers.
     /// </summary>
     /// <remarks>
     /// <para><b>Opcode coverage</b></para>
@@ -28,18 +30,17 @@ namespace RetroCore.CPU.Intelx86.Instructions
     ///   <item><description><c>0x0F 0xBE</c> — MOVSX r16/r32, r/m8: same shape as <c>0xB6</c> but sign-extend.</description></item>
     ///   <item><description><c>0x0F 0xBF</c> — MOVSX r32, r/m16: same shape as <c>0xB7</c> but sign-extend.</description></item>
     /// </list>
+    /// <para><b>CpuLevel filter</b></para>
     /// <para>
-    /// <b>CpuLevel filter.</b> All handlers are wired into
-    /// <c>DispatchTable.Secondary[...]</c> only when the constructed
-    /// <see cref="Cpu8086"/> reports
-    /// <see cref="CpuLevel"/> as at least <see cref="CpuLevel.Intel80386"/>. On
-    /// 80286 / 80186 / 8086 silicon those Secondary slots stay at
-    /// <see cref="DispatchTable.OpInvalid"/> — matching real silicon, which
-    /// raises #UD if these encodings appear in the instruction stream on
-    /// pre-386 hardware. (On 8086 / 80186 the primary <c>0x0F</c> slot is
-    /// itself <see cref="DispatchTable.OpInvalid"/> so the second byte
-    /// never even reaches the Secondary table; on 80286 only Group 6
-    /// at Secondary[0x00] is wired.)
+    /// <c>DispatchTable</c> wires the handlers of this file when the level is at least
+    /// <see cref="CpuLevel.Intel80386"/>, except LOADALL286 (<c>0x0F 0x05</c>), wired only on
+    /// <see cref="CpuLevel.Intel80286"/>, and the two test-register moves (<c>0x0F 0x24</c> and
+    /// <c>0x0F 0x26</c>), wired from <see cref="CpuLevel.Intel80486"/> on. Below those levels the
+    /// slots stay at <see cref="DispatchTable.OpInvalid"/>. On the 8086 and 80186 the primary
+    /// <c>0x0F</c> slot is itself <see cref="DispatchTable.OpInvalid"/>, so the second byte
+    /// never reaches the Secondary table. The 80286 has Group 6 (<c>0x00</c>), Group 7
+    /// (<c>0x01</c>), LAR (<c>0x02</c>), LSL (<c>0x03</c>), LOADALL286 (<c>0x05</c>) and CLTS
+    /// (<c>0x06</c>) in its Secondary table.
     /// </para>
     /// <para>
     /// <b>Condition-code dispatch.</b> Jcc-near and SETcc both index the
@@ -666,7 +667,10 @@ namespace RetroCore.CPU.Intelx86.Instructions
         // 0x0F 0x24 — MOV r32, TR  (read TRn into r32, 80486+)
         // 0x0F 0x26 — MOV TR, r32  (write r32 into TRn, 80486+)
 
-        /// <summary><c>0x0F 0x20</c> — MOV r32, CRn: reads CR0, CR2 or CR3; any other index is #UD.</summary>
+        /// <summary>
+        /// <c>0x0F 0x20</c> — MOV r32, CRn: reads CR0, CR2 or CR3, and CR4 on the later 486 DX
+        /// (<see cref="CpuLevel.Intel80486DX"/>); any other index is #UD.
+        /// </summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         // 80386 and 80486 (see CyclesAttribute): copied from Intel's manuals; Mem is the WHOLE memory-form count, address included.
         [Cycles(CpuLevel.Intel80386, Reg = 6, Source = "80386 PRM (1986), 386INTEL.PT2 line 6980")]
@@ -732,7 +736,10 @@ namespace RetroCore.CPU.Intelx86.Instructions
             Operand.WriteReg32(ref cpu, m.Rm, value);
         }
 
-        /// <summary><c>0x0F 0x22</c> — MOV CRn, r32: writes CR0, CR2 or CR3; any other index is #UD.</summary>
+        /// <summary>
+        /// <c>0x0F 0x22</c> — MOV CRn, r32: writes CR0, CR2 or CR3, and CR4 on the later 486 DX
+        /// (<see cref="CpuLevel.Intel80486DX"/>); any other index is #UD.
+        /// </summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         // 80386 and 80486 (see CyclesAttribute): copied from Intel's manuals; Mem is the WHOLE memory-form count, address included.
         [Cycles(CpuLevel.Intel80386, Reg = 10, Source = "80386 PRM (1986), 386INTEL.PT2 line 6982")]

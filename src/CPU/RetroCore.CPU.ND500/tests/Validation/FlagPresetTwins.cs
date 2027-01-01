@@ -115,17 +115,11 @@ namespace RetroCore.CPU.ND500.Tests.Validation
         /// The flags that the instruction leaves alone.
         /// </summary>
         /// <remarks>
-        /// Two entries of <see cref="DataStatusSpec"/> are not what an ND-500 does:
-        ///  - W GETBF. The entry keeps every flag, from the microprogram of the ND-5000 (003431B to 003436B). Manual 10.31 gives Z and S for all types, and the
-        ///    ND-500 sets them (001522B, 001550B to 001552B).
+        /// One entry of <see cref="DataStatusSpec"/> is not what an ND-500 does:
         ///  - BMOVE. The entry keeps K, because K is not named in 15.1 ("All cleared"). The ND-500 puts K off before the first element (003016B, 003020B, K,ZRO).
         /// </remarks>
         private static uint Kept(DataStatusSpec.Entry entry, string dataType)
         {
-            if (entry.Mnemonic == "getbf")
-            {
-                return entry.Unaffected;
-            }
             if (entry.Mnemonic == "bmove")
             {
                 return 0;

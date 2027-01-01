@@ -65,7 +65,7 @@ namespace RetroCore.Chips.Apple.ADB
     /// (newaction → shift register exchange → IRQ pulse). Bytes flow:
     /// <list type="number">
     ///   <item><description>Host transitions PB4-5 to <c>0x01</c> → modem listens for command byte from VIA1 SR</description></item>
-    ///   <item><description>Host writes command byte to VIA1 SR → <c>OnShiftOutput</c> event delivers it to us</description></item>
+    ///   <item><description>Host writes command byte to VIA1 SR → <see cref="AdbModemCable"/> clocks it out and gives it to us</description></item>
     ///   <item><description>We decode address+command: TALK reg → query <see cref="ADBBus"/>; LISTEN reg → accept payload bytes; FLUSH/RESET → bus admin</description></item>
     ///   <item><description>For TALK with a response: push response bytes back into VIA1 SR via <see cref="OnDataToHost"/>, pulse PB3 IRQ via <see cref="OnIrqChanged"/></description></item>
     /// </list>
@@ -155,8 +155,7 @@ namespace RetroCore.Chips.Apple.ADB
 
         /// <summary>
         /// Fires when we have a byte to push into VIA1's shift register
-        /// (TALK response or polled mouse/keyboard data). The host machine
-        /// subscribes and calls <c>via1.sr.ReceiveSerialData(data)</c>.
+        /// (TALK response or polled mouse/keyboard data). An <see cref="AdbModemCable"/> clocks it in.
         /// </summary>
         public event AppleADBModemDataToHost? OnDataToHost;
 
@@ -299,8 +298,7 @@ namespace RetroCore.Chips.Apple.ADB
 
         /// <summary>
         /// Called when VIA1's shift register clocks OUT a byte (host → modem).
-        /// The host machine subscribes to <c>via1.OnShiftOutput</c> and
-        /// forwards each byte here.
+        /// An <see cref="AdbModemCable"/> makes the byte from the bits and gives it here.
         /// </summary>
         /// <param name="data">Byte the host just shifted out of VIA1's SR.</param>
         /// <remarks>

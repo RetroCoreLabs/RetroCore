@@ -713,6 +713,17 @@ namespace RetroCore.Buses.NDBus
             return true;
         }
 
+        /// <summary>
+        /// Reads a word from memory, for a card that has a DMA error of its own and tells a failed
+        /// cycle by a negative value.
+        /// </summary>
+        /// <param name="coreAddress">Physical word address</param>
+        /// <returns>The word, or -1 when no memory answers at the address.</returns>
+        internal int DMAReadOrFail(uint coreAddress)
+        {
+            return TryDMARead(coreAddress, out ushort data) ? data : -1;
+        }
+
         #endregion DMA Memory Access
 
 

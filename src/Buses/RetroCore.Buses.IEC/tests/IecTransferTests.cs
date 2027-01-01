@@ -9,6 +9,7 @@ using System.Collections.Generic;
 using System.Text;
 using NUnit.Framework;
 using RetroCore.Abstractions.Diagnostics;
+using RetroCore.Abstractions.Scheduling;
 
 namespace RetroCore.Buses.IEC.Tests;
 
@@ -95,6 +96,43 @@ public class IecTransferTests
         BusTransfer load = _source.Transfers[0];
         Assert.That(load.IsFailed, Is.True);
         Assert.That(load.Result, Is.EqualTo("nothing came: file not found"));
+    }
+
+    /// <summary>
+    /// A LOAD of a file a 1541 does not have, as recorded from a C64: the drive lets go of CLK and sends
+    /// nothing, the C64 answers once and gives up, and nothing more moves on the bus. The LOAD ends when
+    /// the time the computer waits has passed, not when the bus is next used.
+    /// </summary>
+    [Test]
+    public void ALoadTheDriveAnswersWithNothing_EndsWhenTheComputerHasGivenUp()
+    {
+        _bus.AttachWake(NoWake, 985248);
+        IecRecording.Load("c64-1541-file-not-found").Drive(_traffic.Computer);
+
+        Assert.That(_source.Transfers, Has.Count.EqualTo(1));
+        Assert.That(_source.Transfers[0].IsFinished, Is.False, "the computer still waits");
+        _bus.Clock(new SchedulerTick(0, 0, 400));
+        Assert.That(_source.Transfers[0].IsFinished, Is.False, "0.4 ms: the computer may still wait");
+        _bus.Clock(new SchedulerTick(0, 0, 700));
+
+        BusTransfer load = _source.Transfers[0];
+        Assert.That((load.What, load.IsFinished, load.IsFailed, load.Result),
+            Is.EqualTo(("LOAD \"NOTHING\" from drive 8", true, true, "nothing came: file not found")));
+    }
+
+    /// <summary>A LOAD whose bytes came is not ended by the wait: its last byte followed the computer's answer.</summary>
+    [Test]
+    public void ALoadWithBytes_IsNotEndedByTheWait()
+    {
+        _bus.AttachWake(NoWake, 985248);
+        _traffic.Load("A", new byte[] { 0x01, 0x08, 0x00 });
+        BusTransfer load = _source.Transfers[0];
+        string result = load.Result;
+        int count = _trace.Recorder.Count;
+
+        _bus.Clock(new SchedulerTick(0, 0, 5000));
+
+        Assert.That((load.IsFailed, load.Result, _trace.Recorder.Count), Is.EqualTo((false, result, count)));
     }
 
     /// <summary>A SAVE counts the bytes that go to the drive, not its name.</summary>
@@ -313,6 +351,10 @@ public class IecTransferTests
         {
             _bus.NoteFastByte(8, values[i], true);
         }
+    }
+
+    private static void NoWake()
+    {
     }
 
     private List<string> Steps(BusTransfer transfer)

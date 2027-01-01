@@ -9,15 +9,21 @@ using NUnit.Framework;
 
 namespace RetroCore.Chips.Mullard.Tests
 {
-    /// <summary>Puts teletext codes on the screen of an <see cref="SAA5050"/> and gives back the picture of a cell.</summary>
+    /// <summary>
+    /// Puts teletext codes on the screen of an <see cref="SAA5050"/> and gives back the picture of a cell.
+    /// </summary>
     internal sealed class TeletextBench
     {
-        /// <summary>The space that rows are filled with.</summary>
+        /// <summary>
+        /// The space that rows are filled with.
+        /// </summary>
         public const int Space = 0x20;
 
         private readonly byte[] _screen = new byte[SAA5050.Columns * SAA5050.Rows];
 
-        /// <summary>Makes an empty screen.</summary>
+        /// <summary>
+        /// Makes an empty screen.
+        /// </summary>
         public TeletextBench()
         {
             for (int i = 0; i < _screen.Length; i++)
@@ -26,12 +32,20 @@ namespace RetroCore.Chips.Mullard.Tests
             }
         }
 
-        /// <summary>The chip.</summary>
+        /// <summary>
+        /// The chip.
+        /// </summary>
         public SAA5050 Chip { get; } = new SAA5050();
 
-        /// <summary>The colours by their three bits: bit 0 red, bit 1 green, bit 2 blue.</summary>
-        /// <param name="colour">The number of the colour.</param>
-        /// <returns>The colour of a pixel.</returns>
+        /// <summary>
+        /// The colours by their three bits: bit 0 red, bit 1 green, bit 2 blue.
+        /// </summary>
+        /// <param name="colour">
+        /// The number of the colour.
+        /// </param>
+        /// <returns>
+        /// The colour of a pixel.
+        /// </returns>
         public static uint Colour(int colour)
         {
             uint red = (colour & 1) != 0 ? 0xFF0000u : 0;
@@ -40,10 +54,18 @@ namespace RetroCore.Chips.Mullard.Tests
             return 0xFF000000u | red | green | blue;
         }
 
-        /// <summary>Puts codes on a row, from its start, and draws the screen.</summary>
-        /// <param name="row">The row.</param>
-        /// <param name="codes">The codes.</param>
-        /// <returns>This bench.</returns>
+        /// <summary>
+        /// Puts codes on a row, from its start, and draws the screen.
+        /// </summary>
+        /// <param name="row">
+        /// The row.
+        /// </param>
+        /// <param name="codes">
+        /// The codes.
+        /// </param>
+        /// <returns>
+        /// This bench.
+        /// </returns>
         public TeletextBench Show(int row, params int[] codes)
         {
             for (int i = 0; i < SAA5050.Columns; i++)
@@ -55,10 +77,18 @@ namespace RetroCore.Chips.Mullard.Tests
             return this;
         }
 
-        /// <summary>The pixels of a cell, line by line.</summary>
-        /// <param name="column">The column.</param>
-        /// <param name="row">The row.</param>
-        /// <returns>The colours.</returns>
+        /// <summary>
+        /// The pixels of a cell, line by line.
+        /// </summary>
+        /// <param name="column">
+        /// The column.
+        /// </param>
+        /// <param name="row">
+        /// The row.
+        /// </param>
+        /// <returns>
+        /// The colours.
+        /// </returns>
         public uint[] Cell(int column, int row = 0)
         {
             uint[] picture = Chip.GetDisplayBuffer()!;
@@ -75,13 +105,27 @@ namespace RetroCore.Chips.Mullard.Tests
             return cell;
         }
 
-        /// <summary>The cell a code gives alone, in given colours: in the alphanumeric set or as graphics.</summary>
-        /// <param name="code">The code.</param>
-        /// <param name="isGraphics">Whether it comes after a graphics colour.</param>
-        /// <param name="colour">The colour of the character.</param>
-        /// <param name="background">The colour behind it.</param>
-        /// <param name="isSeparated">Whether the blocks are separated.</param>
-        /// <returns>The colours.</returns>
+        /// <summary>
+        /// The cell a code gives alone, in given colours: in the alphanumeric set or as graphics.
+        /// </summary>
+        /// <param name="code">
+        /// The code.
+        /// </param>
+        /// <param name="isGraphics">
+        /// Whether it comes after a graphics colour.
+        /// </param>
+        /// <param name="colour">
+        /// The colour of the character.
+        /// </param>
+        /// <param name="background">
+        /// The colour behind it.
+        /// </param>
+        /// <param name="isSeparated">
+        /// Whether the blocks are separated.
+        /// </param>
+        /// <returns>
+        /// The colours.
+        /// </returns>
         public static uint[] Alone(int code, bool isGraphics, int colour, int background, bool isSeparated = false)
         {
             // In white on black, then with the two colours put in.
@@ -97,9 +141,15 @@ namespace RetroCore.Chips.Mullard.Tests
             return cell;
         }
 
-        /// <summary>A cell of one colour.</summary>
-        /// <param name="colour">The colour.</param>
-        /// <returns>The colours.</returns>
+        /// <summary>
+        /// A cell of one colour.
+        /// </summary>
+        /// <param name="colour">
+        /// The colour.
+        /// </param>
+        /// <returns>
+        /// The colours.
+        /// </returns>
         public static uint[] Blank(int colour)
         {
             uint[] cell = new uint[SAA5050.CellWidth * SAA5050.CellHeight];

@@ -21,13 +21,11 @@ namespace RetroCore.Chips.Sun
     /// </summary>
     /// <remarks>
     /// It sends a block of five bytes, and only when something changed:
-    /// <list type="number">
-    /// <item><description>1000 0LMR: the buttons, 0 for a pressed one.</description></item>
-    /// <item><description>The movement to the right.</description></item>
-    /// <item><description>The movement up.</description></item>
-    /// <item><description>The movement to the right since byte 2 was made.</description></item>
-    /// <item><description>The movement up since byte 3 was made.</description></item>
-    /// </list>
+    ///  - 1000 0LMR: the buttons, 0 for a pressed one.
+    ///  - The movement to the right.
+    ///  - The movement up.
+    ///  - The movement to the right since byte 2 was made.
+    ///  - The movement up since byte 3 was made.
     /// One <see cref="Tick"/> is the time of one block: fifty bits with start and stop bits, so 24 in a second.
     /// </remarks>
     [Chip(24, Description = "MouseSystems 5-byte serial mouse encoder feeding Z8530 SCC Channel B at 1200 baud",

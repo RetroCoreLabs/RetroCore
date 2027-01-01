@@ -246,7 +246,8 @@ namespace RetroCore.Commands.BuiltIn.Modules
             ICommandContext ctx)
         {
             if (!TryParseMemoryAddr(addr, out uint start, out bool physical)) { ctx.Output.WriteError("Cannot parse address: " + addr); return; }
-            int n = ClampCount(TryParseIntOr(count, 64), min: 1, max: 65536);
+            if (!TryReadCount(ctx, count, "--count", 64, out int n)) return;
+            n = ClampCount(n, min: 1, max: 65536);
             if (!SendOk<ReadMemoryResponseBody>(ctx, DapCommands.ReadMemory, MakeReadMemory(start, n, physical), "readMemory", out ReadMemoryResponseBody? body)) return;
             if (body == null) { ctx.Output.WriteLine("(no data)"); return; }
             byte[] data = DecodeBase64(body.Data);
@@ -306,7 +307,8 @@ namespace RetroCore.Commands.BuiltIn.Modules
             physical |= physicalOption;
             bool asWrite = string.Equals(form, "write", StringComparison.OrdinalIgnoreCase);
             if (!asWrite && !string.IsNullOrWhiteSpace(form)) { ctx.Output.WriteError("mem.dump --as takes 'write', not '" + form + "'."); return; }
-            int n = ClampCount(TryParseIntOr(count, 64), min: 1, max: 4096);
+            if (!TryReadCount(ctx, count, "--count", 64, out int n)) return;
+            n = ClampCount(n, min: 1, max: 4096);
             if (words) n *= 2;
             if (!SendOk<ReadMemoryResponseBody>(ctx, DapCommands.ReadMemory, MakeReadMemory(start, n, physical), "readMemory", out ReadMemoryResponseBody? body)) return;
             byte[] data = DecodeBase64(body?.Data);
@@ -347,7 +349,8 @@ namespace RetroCore.Commands.BuiltIn.Modules
                 return;
             }
             // The screen gets 256 at most; a file can take a whole 64 K address space.
-            int n = ClampCount(TryParseIntOr(count, 10), min: 1, max: string.IsNullOrWhiteSpace(file) ? 256 : 65536);
+            if (!TryReadCount(ctx, count, "--count", 10, out int n)) return;
+            n = ClampCount(n, min: 1, max: string.IsNullOrWhiteSpace(file) ? 256 : 65536);
 
             DisassembleRequest req = new DisassembleRequest
             {
@@ -877,24 +880,15 @@ namespace RetroCore.Commands.BuiltIn.Modules
         /// <summary>Turn CPU execution tracing on; optionally resize the ring buffer and set a single-PC filter (DAP <c>setCpuTracing</c>, RetroCore extension).</summary>
         [Command("trace.on", Description = "Enable CPU execution tracing. --ring N to (re-)allocate the ring buffer (default 1024). --pc ADDR to trace only that PC; omit --pc to clear the filter.", RequiresMachineThread = true)]
         public void TraceOn(
-            [Arg(Name = "size", Description = "Ring-buffer capacity as a plain word, the way older set-up files write it: 'trace on d100' (Numeric-parseable). --ring wins when both are given.", Required = false)] string size,
+            [Arg(Name = "size", Description = "Ring-buffer capacity as a plain word, the way older set-up files write it: 'trace on d100'. Ten-based without a mark. --ring wins when both are given.", Required = false)] string size,
             [Opt(Name = "ring", Description = "Ring-buffer capacity to allocate. 0 disables the ring.")] string ring,
             [Opt(Name = "pc", Description = "Trace only the instruction fetched at this PC (Numeric-parseable). Omit to clear the filter.")] string pc,
             ICommandContext ctx)
         {
-            int cap = TryParseIntOr(ring, 1024);
-            // "trace on d100" of the older set-up files: the size as a plain word. It is read the
-            // way an address is (d = ten-based, 0x = sixteen-based, else the machine's own number
-            // base), as the older debugger read it.
-            if (string.IsNullOrWhiteSpace(ring) && !string.IsNullOrWhiteSpace(size))
-            {
-                if (!TryParseAddr(size, out uint sizeValue) || sizeValue > int.MaxValue)
-                {
-                    ctx.Output.WriteError("Cannot parse the trace ring size: " + size);
-                    return;
-                }
-                cap = (int)sizeValue;
-            }
+            // "trace on d100" of the older set-up files: the size as a plain word. It is a count like
+            // --ring, so 4096 means 4096 whatever radix says.
+            bool plainWord = string.IsNullOrWhiteSpace(ring);
+            if (!TryReadCount(ctx, plainWord ? size : ring, plainWord ? "the trace ring size" : "--ring", 1024, out int cap)) return;
             SetCpuTracingRequest req = new SetCpuTracingRequest { Enabled = true, RingCapacity = cap };
             if (!string.IsNullOrWhiteSpace(pc))
             {
@@ -996,22 +990,14 @@ namespace RetroCore.Commands.BuiltIn.Modules
         /// <summary>Dump the CPU trace ring (DAP <c>getCpuTraceRing</c>, RetroCore extension).</summary>
         [Command("trace", Description = "Dump the CPU trace ring buffer.  --count N to limit.", RequiresMachineThread = true)]
         public void Trace(
-            [Arg(Name = "lines", Description = "Max entries to show as a plain word, the way the older debugger took it: 'trace d20' (Numeric-parseable). --count wins when both are given.", Required = false)] string lines,
+            [Arg(Name = "lines", Description = "Max entries to show as a plain word, the way the older debugger took it: 'trace d20'. Ten-based without a mark. --count wins when both are given.", Required = false)] string lines,
             [Opt(Name = "count", Description = "Max entries to show (default: all).")] string count,
             ICommandContext ctx)
         {
-            int n = TryParseIntOr(count, 0);
-            // "trace 20" of the older debugger: the number of lines as a plain word, read the way
-            // an address is.
-            if (string.IsNullOrWhiteSpace(count) && !string.IsNullOrWhiteSpace(lines))
-            {
-                if (!TryParseAddr(lines, out uint linesValue) || linesValue > int.MaxValue)
-                {
-                    ctx.Output.WriteError("Cannot parse the number of trace lines: " + lines);
-                    return;
-                }
-                n = (int)linesValue;
-            }
+            // "trace 20" of the older debugger: the number of lines as a plain word. It is a count
+            // like --count, so 20 means 20 whatever radix says.
+            bool plainWord = string.IsNullOrWhiteSpace(count);
+            if (!TryReadCount(ctx, plainWord ? lines : count, plainWord ? "the number of trace lines" : "--count", 0, out int n)) return;
             if (!SendOk<GetCpuTraceRingResponseBody>(ctx, DapCommands.GetCpuTraceRing, new GetCpuTraceRingRequest { MaxEntries = n }, "getCpuTraceRing", out GetCpuTraceRingResponseBody? body)) return;
             if (body == null || body.Entries == null || body.Entries.Count == 0)
             {
@@ -1033,7 +1019,7 @@ namespace RetroCore.Commands.BuiltIn.Modules
             [Opt(Name = "filter", Description = "Show only lines whose name or error message holds this text.")] string filter,
             ICommandContext ctx)
         {
-            int n = TryParseIntOr(count, 20);
+            if (!TryReadCount(ctx, count, "--count", 20, out int n)) return;
             GetServerHistoryRequest request = new GetServerHistoryRequest { MaxEntries = n, Filter = string.IsNullOrWhiteSpace(filter) ? null : filter };
             if (!SendOk<GetServerHistoryResponseBody>(ctx, DapCommands.GetServerHistory, request, "getServerHistory", out GetServerHistoryResponseBody? body)) return;
             if (body == null || body.TotalEntries == 0)
@@ -1551,27 +1537,29 @@ namespace RetroCore.Commands.BuiltIn.Modules
         }
 
         /// <summary>
-        /// Parse a count / size option. Always strict-decimal so that
-        /// <c>--count=64</c> and <c>--ring=1024</c> mean what the user
-        /// typed regardless of the current <c>radix</c> setting. Addresses
-        /// and register values go through <see cref="TryParseAddr"/> which
-        /// DOES respect radix / the <c>0x</c> / <c>$</c> prefix overrides.
+        /// Reads a count or a size. A number with no mark is ten-based, so that <c>--count=64</c>,
+        /// <c>--ring=1024</c> and <c>trace.on 4096</c> mean what the user typed regardless of the
+        /// current <c>radix</c> setting; the marks (<c>0x20</c>, <c>d100</c>) work as in
+        /// <see cref="NumberText.TryParse"/>. Addresses and register values go through
+        /// <see cref="TryParseAddr"/>, which does follow <c>radix</c>.
         /// </summary>
-        private static int TryParseIntOr(string s, int fallback)
+        /// <param name="ctx">Where the error goes.</param>
+        /// <param name="text">What was typed.</param>
+        /// <param name="what">What it counts, for the error.</param>
+        /// <param name="fallback">The count when nothing was typed.</param>
+        /// <param name="value">Receives the count.</param>
+        /// <returns>False when it cannot be read; the error is written then.</returns>
+        private static bool TryReadCount(ICommandContext ctx, string text, string what, int fallback, out int value)
         {
-            if (string.IsNullOrWhiteSpace(s)) return fallback;
-            if (int.TryParse(s.Trim(), System.Globalization.NumberStyles.Integer,
-                System.Globalization.CultureInfo.InvariantCulture, out int v)) return v;
-            return fallback;
-        }
-
-        /// <summary>Strict-decimal integer parser — see <see cref="TryParseIntOr"/>.</summary>
-        private static bool TryParseInt(string s, out int value)
-        {
-            value = 0;
-            if (string.IsNullOrWhiteSpace(s)) return false;
-            return int.TryParse(s.Trim(), System.Globalization.NumberStyles.Integer,
-                System.Globalization.CultureInfo.InvariantCulture, out value);
+            value = fallback;
+            if (string.IsNullOrWhiteSpace(text)) return true;
+            if (!NumberText.TryParse(text, out ulong number) || number > int.MaxValue)
+            {
+                ctx.Output.WriteError("Cannot parse " + what + ": " + text);
+                return false;
+            }
+            value = (int)number;
+            return true;
         }
 
         /// <summary>Decode a base64 string to bytes, returning an empty array on null/empty.</summary>

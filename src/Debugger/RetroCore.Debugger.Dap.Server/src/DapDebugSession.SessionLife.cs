@@ -192,7 +192,8 @@ namespace RetroCore.Debugger.Dap.Server
         // that stood paused runs on, and the clients are told.
         private void StartLaunchedProgram()
         {
-            if (DebugCpu!.StopMode != StopMode.PAUSED) return;
+            // A load that resets the processor takes its pause away, but the host still holds the machine.
+            if (DebugCpu!.StopMode != StopMode.PAUSED && !Front._holdsMachine) return;
             Continue();
         }
     }

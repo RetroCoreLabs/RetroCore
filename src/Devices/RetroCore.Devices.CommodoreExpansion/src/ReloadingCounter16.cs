@@ -22,7 +22,9 @@ namespace RetroCore.Devices.CommodoreExpansion
     /// </remarks>
     internal struct ReloadingCounter16
     {
-        /// <summary>What the processor reads and the transfer counts.</summary>
+        /// <summary>
+        /// What the processor reads and the transfer counts.
+        /// </summary>
         public ushort Count;
 
         private ushort _start;

@@ -29,7 +29,9 @@ namespace RetroCore.Chips.MOS.Tests
         /// The recorded table of cia1tab, one clock per case, each read on a chip of its own: reading register D
         /// clears it, and the recording was made with one read per run.
         /// </summary>
-        /// <param name="clock">Column of the table.</param>
+        /// <param name="clock">
+        /// Column of the table.
+        /// </param>
         [Test]
         public void RecordedTable_BothTimersWithLatchTwo([Range(0, 11)] int clock)
         {
@@ -54,8 +56,12 @@ namespace RetroCore.Chips.MOS.Tests
         /// A. When it stands at 0, the next underflow loads it, and it shows its latch and its flag one clock after
         /// that underflow (cia1tab).
         /// </summary>
-        /// <param name="source">Bits 5 and 6 of control B: $40 every underflow, $60 while CNT is high, which it is.</param>
-        /// <param name="latchB">Latch of timer B.</param>
+        /// <param name="source">
+        /// Bits 5 and 6 of control B: $40 every underflow, $60 while CNT is high, which it is.
+        /// </param>
+        /// <param name="latchB">
+        /// Latch of timer B.
+        /// </param>
         [Test]
         public void TimerB_CountsUnderflowsOfTimerA([Values(0x40, 0x60)] int source, [Range(0, 6)] int latchB)
         {
@@ -107,8 +113,12 @@ namespace RetroCore.Chips.MOS.Tests
         /// Both together are one long timer: the flag of timer B comes after (latch A + 1) x (latch B + 1) counts, the
         /// first one counted from the start of timer A (data sheet, Interval timers).
         /// </summary>
-        /// <param name="latchA">Latch of timer A.</param>
-        /// <param name="latchB">Latch of timer B.</param>
+        /// <param name="latchA">
+        /// Latch of timer A.
+        /// </param>
+        /// <param name="latchB">
+        /// Latch of timer B.
+        /// </param>
         [TestCase(1, 0x0123)]
         [TestCase(99, 0x0100)]
         [TestCase(0x0101, 0x00FF)]
@@ -135,9 +145,15 @@ namespace RetroCore.Chips.MOS.Tests
             }
         }
 
-        /// <summary>The flag of a long period, seen without a read before it.</summary>
-        /// <param name="latchA">Latch of timer A.</param>
-        /// <param name="latchB">Latch of timer B.</param>
+        /// <summary>
+        /// The flag of a long period, seen without a read before it.
+        /// </summary>
+        /// <param name="latchA">
+        /// Latch of timer A.
+        /// </param>
+        /// <param name="latchB">
+        /// Latch of timer B.
+        /// </param>
         [TestCase(9, 0x0123)]
         [TestCase(2, 0x1000)]
         public void LongPeriods_TheFlagComesInItsClock(int latchA, int latchB)
@@ -156,7 +172,9 @@ namespace RetroCore.Chips.MOS.Tests
             Assert.That(cia.Read(ControlB) & 1, Is.Zero, "one-shot has stopped it");
         }
 
-        /// <summary>Timer A in one-shot mode gives timer B one count.</summary>
+        /// <summary>
+        /// Timer A in one-shot mode gives timer B one count.
+        /// </summary>
         [Test]
         public void OneShotTimerA_GivesOneCount()
         {
@@ -172,7 +190,9 @@ namespace RetroCore.Chips.MOS.Tests
             }
         }
 
-        /// <summary>A timer B that does not run takes no counts.</summary>
+        /// <summary>
+        /// A timer B that does not run takes no counts.
+        /// </summary>
         [Test]
         public void StoppedTimerB_DoesNotCount()
         {

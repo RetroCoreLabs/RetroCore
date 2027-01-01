@@ -149,12 +149,11 @@ namespace RetroCore.Machines.Sun2.Mmu
     /// <c>0x01</c> for Multibus. Without this chip the read returns whatever flat memory
     /// holds, the compare fails, and the PROM branches to its LED-blink error loop at
     /// <c>0xEF0C42</c> and never leaves it. That is a machine that looks hung.</para>
-    /// <para><b>Addressing</b>, from the legacy emulator (<c>SunDevices.cs:55-69</c>):
+    /// <para><b>Addressing</b> (Sun-2 Architecture Manual, page 4, sections 4.1 and 4.2):
     /// selector <c>((address &gt;&gt; 1) &amp; 7) == 4</c> picks the IDPROM; the byte index is
-    /// <c>(address &gt;&gt; 11) &amp; 0x1F</c>; and only EVEN byte addresses return data —
-    /// legacy calls that the "high byte" and leaves odd addresses undriven.</para>
-    /// <para>Contents mirror <c>SunDevices.cs:183-191</c>, with byte 1 patched to the
-    /// machine type as <c>SetIdProm</c> does (<c>SunDevices.cs:198-201</c>).</para>
+    /// <c>(address &gt;&gt; 11) &amp; 0x1F</c> (addresses 0x0008, 0x0808, 0x1008 ... 0xF808);
+    /// only EVEN byte addresses return data.</para>
+    /// <para>Layout of the contents: same manual, pages 4 and 5. Byte 1 is the machine type.</para>
     /// </remarks>
     [Chip(0,
         Name = "Sun-2 IDPROM",
@@ -188,9 +187,9 @@ namespace RetroCore.Machines.Sun2.Mmu
         {
             Name = "Sun-2 IDPROM";
 
-            // Legacy content, SunDevices.cs:183-191. The date and serial are the legacy's own
+            // Format 1 and the fields: Sun-2 Architecture Manual, pages 4 and 5. The date and serial are
             // fixed values rather than "today": a machine identity that changes every run would
-            // make boot traces irreproducible, which is exactly what this port needs them for.
+            // make boot traces irreproducible.
             _bytes[0] = 0x01;               // format
             _bytes[1] = machineType;        // 1 = Multibus, 2 = VMEbus
             _bytes[2] = 0x08; _bytes[3] = 0x00; _bytes[4] = 0x20;   // Ethernet address, 6 bytes
@@ -199,9 +198,8 @@ namespace RetroCore.Machines.Sun2.Mmu
             _bytes[12] = 0x00; _bytes[13] = 0x00; _bytes[14] = 0x01;                   // serial
 
             // Checksum: "the longitudinal XOR of the first 16 bytes of the PROM including the
-            // checksum yields 0" (Sun-2 ID PROM description, quoted in legacy SunDevices.cs).
-            // It used to be the fixed byte 0xF7, which the legacy only ever overwrote: its
-            // SetIdProm recomputes it after patching the type and date. Kept fixed, it matched
+            // checksum yields 0" (Sun-2 Architecture Manual, page 5).
+            // It used to be the fixed byte 0xF7. Kept fixed, it matched
             // neither machine type, the PROM printed "ID PROM INVALID" at boot, and its disk
             // and tape drivers - which read the machine type from the ID PROM to choose between
             // the Multibus and the VMEbus SCSI board address - fell back to the VMEbus address
@@ -237,7 +235,7 @@ namespace RetroCore.Machines.Sun2.Mmu
 
         /// <inheritdoc/>
         /// <remarks>
-        /// Matches the legacy selector rule: A3 set, selector 4, and an EVEN byte address.
+        /// The address rule of the manual: A3 set, selector 4, and an EVEN byte address.
         /// Odd addresses are deliberately NOT claimed so they fall through rather than
         /// returning a byte the hardware never drove.
         /// </remarks>

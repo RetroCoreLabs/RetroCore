@@ -107,7 +107,7 @@ the bytes, and why it went wrong. It knows the Commodore serial bus, SCSI, ATA, 
 </p>
 
 RetroCore has a **built-in debugger**: disassembly, registers, memory, breakpoints, watches, call stack and a trace of
-the last instructions, on every machine. Open it with **View > Debugger**.
+the last instructions, on every machine. Open it with **View > Debugger** ([what is in it](src/docs/Debugger_Window.md)).
 
 The same debugger answers to other programs through **DAP** (Debug Adapter Protocol), the protocol Visual Studio Code
 uses. An editor can then do the whole round: build, send the program into the running machine, stop at a breakpoint,

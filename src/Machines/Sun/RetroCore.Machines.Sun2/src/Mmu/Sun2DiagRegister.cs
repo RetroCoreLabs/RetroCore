@@ -41,8 +41,8 @@ namespace RetroCore.Machines.Sun2.Mmu
     /// front-panel diagnostic LEDs; we model it as a simple latch so PROM
     /// writes don't bus-error.
     ///
-    /// <para>Address decoded from <c>SunDevices.cs:258-264</c> in the legacy
-    /// emulator (DIAGREG = 5 in ((addr right-shifted by 1) AND 7) → byte addresses
+    /// <para>Address (A3-A1 = 101 chooses the diagnostic register, Sun-2 Architecture
+    /// Manual, pages 4 and 5 → byte addresses
     /// 0xA / 0xB inside the FC=3 control space). Stored as a single
     /// 16-bit register; the high byte is at 0xA, low at 0xB.</para>
     /// </summary>
@@ -54,7 +54,7 @@ namespace RetroCore.Machines.Sun2.Mmu
     [ChipRegisterMap(typeof(Sun2DiagWideRegister), RegisterWidthBytes = 2, ByteOrder = RegisterByteOrder.BigEndian)]
     public sealed class Sun2DiagRegister : ChipBase, IMemoryDevice
     {
-        // FC=3 byte addresses for the diag register (legacy: (addr>>1)&7 == 5).
+        // FC=3 byte addresses for the diag register (A3-A1 = 101).
         private const uint AddrHi = 0x0A;
         private const uint AddrLo = 0x0B;
 

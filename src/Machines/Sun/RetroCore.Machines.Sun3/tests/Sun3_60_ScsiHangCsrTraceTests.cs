@@ -29,8 +29,8 @@ namespace RetroCore.Machines.Sun3.Tests
     ///   * <c>Sun3_Hang_CSR_UniqueReads.tsv</c>  -- distinct (offset, value) reads with counts
     /// The unique-value summaries reveal the exact bit pattern the kernel
     /// is reading/writing during the hang, which we can match against
-    /// either the TME-derived layout (what our chip implements) or the
-    /// NetBSD <c>sireg.h</c> layout to decide which is correct.
+    /// the register layout of our chip class and the one of SunOS 4.1.3
+    /// <c>sundev/sireg.h</c>.
     /// </remarks>
     [TestFixture]
     public sealed class Sun3_60_ScsiHangCsrTraceTests

@@ -35,8 +35,12 @@ namespace RetroCore.Chips.MOS.Tests
         /// A rising edge in clock E: the counter shows the count in E+3 and not before (study, sections 8c and 12). A
         /// falling edge does nothing (data sheet, Control registers).
         /// </summary>
-        /// <param name="part">Which chip.</param>
-        /// <param name="timer">Which timer.</param>
+        /// <param name="part">
+        /// Which chip.
+        /// </param>
+        /// <param name="timer">
+        /// Which timer.
+        /// </param>
         [Test]
         public void RisingEdge_IsCountedThreeClocksLater(
             [Values(DeviceType.CIA6526R1, DeviceType.CIA8520)] DeviceType part, [Values(TimerA, TimerB)] uint timer)
@@ -61,8 +65,12 @@ namespace RetroCore.Chips.MOS.Tests
         /// The counter stands at 0 until the next edge, and that one loads it: 2, 1, 0, 2 (Lorenz). The flag comes with
         /// the edge that loads, not with the one that gives the 0.
         /// </summary>
-        /// <param name="timer">Which timer.</param>
-        /// <param name="latch">Latch value.</param>
+        /// <param name="timer">
+        /// Which timer.
+        /// </param>
+        /// <param name="latch">
+        /// Latch value.
+        /// </param>
         [Test]
         public void Zero_StandsUntilTheNextEdge([Values(TimerA, TimerB)] uint timer, [Range(0, 5)] int latch)
         {
@@ -82,9 +90,15 @@ namespace RetroCore.Chips.MOS.Tests
             }
         }
 
-        /// <summary>A pin that does not move gives no counts, high or low.</summary>
-        /// <param name="timer">Which timer.</param>
-        /// <param name="level">Level of CNT.</param>
+        /// <summary>
+        /// A pin that does not move gives no counts, high or low.
+        /// </summary>
+        /// <param name="timer">
+        /// Which timer.
+        /// </param>
+        /// <param name="level">
+        /// Level of CNT.
+        /// </param>
         [Test]
         public void StandingPin_DoesNotCount([Values(TimerA, TimerB)] uint timer, [Values] bool level)
         {
@@ -102,8 +116,12 @@ namespace RetroCore.Chips.MOS.Tests
         /// Timer B with bits 6 and 5 both 1 counts timer A only while CNT is high (data sheet, Control registers); with
         /// bit 5 at 0 the pin does not matter.
         /// </summary>
-        /// <param name="source">Bits 5 and 6 of control B.</param>
-        /// <param name="level">Level of CNT.</param>
+        /// <param name="source">
+        /// Bits 5 and 6 of control B.
+        /// </param>
+        /// <param name="level">
+        /// Level of CNT.
+        /// </param>
         [Test]
         public void TimerB_CountsTimerA_OnlyWhileCntIsHigh([Values(0x40, 0x60)] int source, [Values] bool level)
         {
@@ -122,8 +140,12 @@ namespace RetroCore.Chips.MOS.Tests
         /// The level of CNT in the clock before the underflow decides (study, section 9c). The pin changes in the clock
         /// given; the clock before the underflow itself is left out, since the pin is in the middle of its change.
         /// </summary>
-        /// <param name="offset">Clocks from the underflow to the change of the pin.</param>
-        /// <param name="rises">The pin goes high.</param>
+        /// <param name="offset">
+        /// Clocks from the underflow to the change of the pin.
+        /// </param>
+        /// <param name="rises">
+        /// The pin goes high.
+        /// </param>
         [Test]
         public void TimerB_TakesTheLevelBeforeTheUnderflow([Values(-6, -4, -3, -2, 0, 1, 2, 4)] int offset, [Values] bool rises)
         {

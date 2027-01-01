@@ -85,14 +85,14 @@ namespace RetroCore.Machines.Sun3.Mmu
     /// <summary>
     /// Sun-3 Bus Error register -- FC=3 control space, register type
     /// <c>0x6</c> (upper nibble of the 32-bit FC=3 address). 8-bit CSR
-    /// recording the most recent bus-error cause; auto-clears on read
-    /// AND on any software write per the legacy hardware behaviour.
+    /// recording the most recent bus-error cause. Here it clears on read
+    /// AND on any software write. The Sun-3 Architecture Manual (Revision 2.0, page 14,
+    /// section 4.10) does not say so: there the register is read only and
+    /// always holds the cause of the latest bus error.
     /// </summary>
     /// <remarks>
-    /// <para>Ported verbatim from <c>Emulated.Machines/Sun/Sun3/MachineSun3Memory.cs</c>
-    /// line 401 (<c>_busErrReg</c> declaration -- "auto-clears on read/write"),
-    /// the FC=3 dispatch at lines 2496-2501 (read), and lines 2568-2569
-    /// (write).</para>
+    /// <para>Bits: Sun-3 Architecture Manual, page 14, and SunOS 4.1.3
+    /// <c>sys/sun3/buserr.h</c>.</para>
     ///
     /// <para>The cold-boot value is <c>0</c>. The Sun-3/60 v3.0.1 PROM
     /// cold-init at PC=0x0FEF0126 reads BUSERR byte and tests bit 0
@@ -170,7 +170,7 @@ namespace RetroCore.Machines.Sun3.Mmu
         public bool IsMappedAddress(uint address) => ((address >> 28) & 0xF) == 0x6;
 
         /// <inheritdoc/>
-        /// <remarks>Reads return the latched cause byte AND auto-clear the register, matching the legacy <c>ReadControlSpace</c> case 0x6 at <c>MachineSun3Memory.cs:2496-2501</c>.</remarks>
+        /// <remarks>Reads return the latched cause byte AND auto-clear the register. No document found for the clear.</remarks>
         public byte ReadByte(uint address) => ReadByteImpl(peek: false);
 
         /// <summary>
@@ -198,7 +198,7 @@ namespace RetroCore.Machines.Sun3.Mmu
         }
 
         /// <inheritdoc/>
-        /// <remarks>Writes clear the register regardless of <paramref name="value"/>, matching the legacy <c>WriteControlSpace</c> case 0x6 at <c>MachineSun3Memory.cs:2568-2569</c>.</remarks>
+        /// <remarks>Writes clear the register regardless of <paramref name="value"/>. The Sun-3 Architecture Manual (page 14) calls the register read only.</remarks>
         public void WriteByte(uint address, byte value) => _reg = 0;
 
         // ── Wiring notes ────────────────────────────────────────────────
@@ -206,7 +206,7 @@ namespace RetroCore.Machines.Sun3.Mmu
         //  * Sun3BootTranslator calls RaiseBusError(BUSERR_INVALID/0x80) on
         //    PageFault and RaiseBusError(BUSERR_PROTERR/0x40) on
         //    SupervisorViolation / WriteToReadOnly before returning false
-        //    from Translate(). Matches legacy MachineSun3Memory.cs:2236.
+        //    from Translate().
         //  * The Sun3Machine unmapped-access handler latches the unmapped
         //    causes (BUSERR_TIMEOUT/0x20 for OBMEM, BUSERR_VMEBUSERR/0x10
         //    for VME) directly before throwing BusErrorException. See

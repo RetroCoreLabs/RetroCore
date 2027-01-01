@@ -51,7 +51,9 @@ namespace RetroCore.Chips.MOS.CIA.MOS6526
         /// <summary>
         /// Makes a 6526 of the first version.
         /// </summary>
-        /// <param name="name">Name of this chip in the machine.</param>
+        /// <param name="name">
+        /// Name of this chip in the machine.
+        /// </param>
         public MOS6526(string name = "MOS6526")
             : this(name, DeviceType.CIA6526R1)
         {
@@ -60,8 +62,12 @@ namespace RetroCore.Chips.MOS.CIA.MOS6526
         /// <summary>
         /// Makes a chip of the given version.
         /// </summary>
-        /// <param name="name">Name of this chip in the machine.</param>
-        /// <param name="device">The version.</param>
+        /// <param name="name">
+        /// Name of this chip in the machine.
+        /// </param>
+        /// <param name="device">
+        /// The version.
+        /// </param>
         public MOS6526(string name, DeviceType device)
         {
             Name = name;
@@ -145,7 +151,9 @@ namespace RetroCore.Chips.MOS.CIA.MOS6526
         /// <summary>
         /// Runs the clocks a call of the scheduler stands for. Those in which the chip only counts are done at once.
         /// </summary>
-        /// <param name="tick">The call; <see cref="SchedulerTick.Clocks"/> is the number of clocks.</param>
+        /// <param name="tick">
+        /// The call; <see cref="SchedulerTick.Clocks"/> is the number of clocks.
+        /// </param>
         public override void Clock(in SchedulerTick tick)
         {
             long clocks = tick.Clocks;
@@ -179,7 +187,9 @@ namespace RetroCore.Chips.MOS.CIA.MOS6526
         /// <summary>
         /// Clocks in which the chip does nothing but count.
         /// </summary>
-        /// <returns>How many; <see cref="IWakeableDevice.NoWorkUntilWoken"/> for no end.</returns>
+        /// <returns>
+        /// How many; <see cref="IWakeableDevice.NoWorkUntilWoken"/> for no end.
+        /// </returns>
         public long ClocksUntilWork()
         {
             if (_flagFell || _interrupt.IsBusy || _serial.IsBusy || _handshake.IsBusy

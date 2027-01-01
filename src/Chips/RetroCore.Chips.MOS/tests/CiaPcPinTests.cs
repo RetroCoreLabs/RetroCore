@@ -52,9 +52,15 @@ namespace RetroCore.Chips.MOS.Tests
         /// A read or write of port B in clock N: low in N+1 on the 6526 and 8521, in the third clock after it on the 8520,
         /// one clock long.
         /// </summary>
-        /// <param name="part">Which chip.</param>
-        /// <param name="delay">Clocks from the access to the low level.</param>
-        /// <param name="write">A write, else a read.</param>
+        /// <param name="part">
+        /// Which chip.
+        /// </param>
+        /// <param name="delay">
+        /// Clocks from the access to the low level.
+        /// </param>
+        /// <param name="write">
+        /// A write, else a read.
+        /// </param>
         [Test]
         [TestCase(DeviceType.CIA6526R1, 1, false)]
         [TestCase(DeviceType.CIA6526R1, 1, true)]
@@ -76,8 +82,12 @@ namespace RetroCore.Chips.MOS.Tests
             }
         }
 
-        /// <summary>No other register does it, nor does a look at port B without an effect.</summary>
-        /// <param name="part">Which chip.</param>
+        /// <summary>
+        /// No other register does it, nor does a look at port B without an effect.
+        /// </summary>
+        /// <param name="part">
+        /// Which chip.
+        /// </param>
         [Test]
         public void OtherRegisters_DoNothing([Values(DeviceType.CIA6526R1, DeviceType.CIA8520)] DeviceType part)
         {
@@ -116,7 +126,9 @@ namespace RetroCore.Chips.MOS.Tests
             Assert.That(changes, Is.EqualTo(new[] { access + 1, access + 3 }));
         }
 
-        /// <summary>Two accesses with one clock between them give only the first pulse (the same source).</summary>
+        /// <summary>
+        /// Two accesses with one clock between them give only the first pulse (the same source).
+        /// </summary>
         [Test]
         public void AccessesWithOneClockBetween_GiveTheFirstPulseOnly()
         {

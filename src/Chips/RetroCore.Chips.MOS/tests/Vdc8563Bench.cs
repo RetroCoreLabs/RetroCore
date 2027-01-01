@@ -23,91 +23,131 @@ namespace RetroCore.Chips.MOS.Tests
         private const uint SelectPort = 0xD600;
         private const uint DataPort = 0xD601;
 
-        /// <summary>Attribute bit: the second character set.</summary>
+        /// <summary>
+        /// Attribute bit: the second character set.
+        /// </summary>
         public const int AttributeAlternateSet = 0x80;
 
-        /// <summary>Attribute bit: reversed character.</summary>
+        /// <summary>
+        /// Attribute bit: reversed character.
+        /// </summary>
         public const int AttributeReverse = 0x40;
 
-        /// <summary>Attribute bit: underlined character.</summary>
+        /// <summary>
+        /// Attribute bit: underlined character.
+        /// </summary>
         public const int AttributeUnderline = 0x20;
 
-        /// <summary>Attribute bit: blinking character.</summary>
+        /// <summary>
+        /// Attribute bit: blinking character.
+        /// </summary>
         public const int AttributeBlink = 0x10;
 
-        /// <summary>Address of the characters used by <see cref="ProgramScreen"/>.</summary>
+        /// <summary>
+        /// Address of the characters used by <see cref="ProgramScreen"/>.
+        /// </summary>
         public const int CharacterBase = 0x2000;
 
-        /// <summary>Address of the screen used by <see cref="ProgramScreen"/>.</summary>
+        /// <summary>
+        /// Address of the screen used by <see cref="ProgramScreen"/>.
+        /// </summary>
         public const int ScreenBase = 0x0000;
 
-        /// <summary>Address of the attributes used by <see cref="ProgramScreen"/>.</summary>
+        /// <summary>
+        /// Address of the attributes used by <see cref="ProgramScreen"/>.
+        /// </summary>
         public const int AttributeBase = 0x0800;
 
-        /// <summary>The chip under test.</summary>
+        /// <summary>
+        /// The chip under test.
+        /// </summary>
         public MOS8563 Chip { get; }
 
-        /// <summary>Characters in a line of the screen.</summary>
+        /// <summary>
+        /// Characters in a line of the screen.
+        /// </summary>
         public int Columns { get; private set; }
 
-        /// <summary>Scan lines of a character.</summary>
+        /// <summary>
+        /// Scan lines of a character.
+        /// </summary>
         public int Lines { get; private set; }
 
-        /// <summary>Makes a chip that has been reset.</summary>
-        /// <param name="videoRamSize">Bytes of video memory fitted: 16384 or 65536.</param>
+        /// <summary>
+        /// Makes a chip that has been reset.
+        /// </summary>
+        /// <param name="videoRamSize">
+        /// Bytes of video memory fitted: 16384 or 65536.
+        /// </param>
         public Vdc8563Bench(int videoRamSize)
         {
             Chip = new MOS8563(vramSize: videoRamSize);
             Chip.Reset();
         }
 
-        /// <summary>Writes one register through the ports.</summary>
+        /// <summary>
+        /// Writes one register through the ports.
+        /// </summary>
         public void Write(VdcRegister register, int value)
         {
             Chip.Write(SelectPort, (byte)register);
             Chip.Write(DataPort, (byte)value);
         }
 
-        /// <summary>Reads one register through the ports.</summary>
+        /// <summary>
+        /// Reads one register through the ports.
+        /// </summary>
         public int Read(VdcRegister register)
         {
             Chip.Write(SelectPort, (byte)register);
             return Chip.Read(DataPort);
         }
 
-        /// <summary>Writes a register pair, high byte first.</summary>
+        /// <summary>
+        /// Writes a register pair, high byte first.
+        /// </summary>
         public void WritePair(VdcRegister high, VdcRegister low, int value)
         {
             Write(high, (value >> 8) & 0xFF);
             Write(low, value & 0xFF);
         }
 
-        /// <summary>Reads a register pair.</summary>
+        /// <summary>
+        /// Reads a register pair.
+        /// </summary>
         public int ReadPair(VdcRegister high, VdcRegister low)
         {
             return (Read(high) << 8) | Read(low);
         }
 
-        /// <summary>Sets the update address and selects the data register, ready for bytes.</summary>
+        /// <summary>
+        /// Sets the update address and selects the data register, ready for bytes.
+        /// </summary>
         public void OpenMemory(int address)
         {
             WritePair(VdcRegister.UA_HI, VdcRegister.UA_LO, address);
             Chip.Write(SelectPort, (byte)VdcRegister.DR);
         }
 
-        /// <summary>Writes the next byte of video memory (after <see cref="OpenMemory"/>).</summary>
+        /// <summary>
+        /// Writes the next byte of video memory (after <see cref="OpenMemory"/>).
+        /// </summary>
         public void WriteNext(int value)
         {
             Chip.Write(DataPort, (byte)value);
         }
 
-        /// <summary>Reads the next byte of video memory (after <see cref="OpenMemory"/>).</summary>
+        /// <summary>
+        /// Reads the next byte of video memory (after <see cref="OpenMemory"/>).
+        /// </summary>
         public int ReadNext()
         {
             return Chip.Read(DataPort);
         }
 
-        /// <summary>Writes one byte of video memory.</summary>
+        /// <summary>
+        /// Writes one byte of video memory.
+        /// </summary>
         public void Poke(int address, int value)
         {
             OpenMemory(address);
@@ -118,11 +158,21 @@ namespace RetroCore.Chips.MOS.Tests
         /// Programs a text screen: screen at $0000, attributes at $0800, characters at $2000, no
         /// cursor, slow blink, every scan line shown.
         /// </summary>
-        /// <param name="columns">Characters in a line.</param>
-        /// <param name="rows">Lines of characters.</param>
-        /// <param name="lines">Scan lines of a character.</param>
-        /// <param name="useAttributes">Register 25 bit 6.</param>
-        /// <param name="colours">Register 26: foreground in the high half, background in the low.</param>
+        /// <param name="columns">
+        /// Characters in a line.
+        /// </param>
+        /// <param name="rows">
+        /// Lines of characters.
+        /// </param>
+        /// <param name="lines">
+        /// Scan lines of a character.
+        /// </param>
+        /// <param name="useAttributes">
+        /// Register 25 bit 6.
+        /// </param>
+        /// <param name="colours">
+        /// Register 26: foreground in the high half, background in the low.
+        /// </param>
         public void ProgramScreen(int columns, int rows, int lines, bool useAttributes, int colours)
         {
             Columns = columns;
@@ -143,7 +193,9 @@ namespace RetroCore.Chips.MOS.Tests
             Write(VdcRegister.CM, 0x20);
         }
 
-        /// <summary>Runs the chip for one whole frame, which draws the picture.</summary>
+        /// <summary>
+        /// Runs the chip for one whole frame, which draws the picture.
+        /// </summary>
         public void RunFrame()
         {
             for (int i = 0; i < MOS8563.TicksPerFrame; i++)
@@ -152,8 +204,12 @@ namespace RetroCore.Chips.MOS.Tests
             }
         }
 
-        /// <summary>One scan line of one character cell, leftmost pixel first.</summary>
-        /// <returns>The eight colours in the picture.</returns>
+        /// <summary>
+        /// One scan line of one character cell, leftmost pixel first.
+        /// </summary>
+        /// <returns>
+        /// The eight colours in the picture.
+        /// </returns>
         public uint[] CellLine(int column, int row, int line)
         {
             uint[]? picture = Chip.GetDisplayBuffer();
@@ -190,12 +246,24 @@ namespace RetroCore.Chips.MOS.Tests
         /// <summary>
         /// The pattern of one scan line of a character after its attributes.
         /// </summary>
-        /// <param name="pattern">The byte of the character definition, or 0 on a line past R23.</param>
-        /// <param name="line">The scan line.</param>
-        /// <param name="attribute">The attribute byte, or 0 with attributes off.</param>
-        /// <param name="underlineLine">Register 29.</param>
-        /// <param name="isScreenReversed">Register 24 bit 6.</param>
-        /// <returns>The pattern: a one bit is shown in the foreground colour.</returns>
+        /// <param name="pattern">
+        /// The byte of the character definition, or 0 on a line past R23.
+        /// </param>
+        /// <param name="line">
+        /// The scan line.
+        /// </param>
+        /// <param name="attribute">
+        /// The attribute byte, or 0 with attributes off.
+        /// </param>
+        /// <param name="underlineLine">
+        /// Register 29.
+        /// </param>
+        /// <param name="isScreenReversed">
+        /// Register 24 bit 6.
+        /// </param>
+        /// <returns>
+        /// The pattern: a one bit is shown in the foreground colour.
+        /// </returns>
         public static int Decorate(int pattern, int line, int attribute, int underlineLine, bool isScreenReversed)
         {
             int result = pattern;

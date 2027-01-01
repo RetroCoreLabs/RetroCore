@@ -193,6 +193,31 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
         }
 
         /// <summary>
+        /// Inside a trap handler the enable register holds the mother's bits only, and the own bits stay in the process block for the return.
+        /// </summary>
+        /// <remarks>
+        /// ENTT sets the word at 234B of the process block to 1 (011731B to 011733B) and loads the enable register again (011734B, 011575B): 011603B gives it
+        /// MTE or OTE when that word is 0 and MTE alone when it is not. The word OTE at 164B is not written. ENTT also clears L (011703B).
+        /// </remarks>
+        /// <param name="mother">
+        /// True when the mother has overflow enabled too.
+        /// </param>
+        [TestCase(false)]
+        [TestCase(true)]
+        public void OwnEnablesAreOffInsideAHandler(bool mother)
+        {
+            const uint Overflow = (uint)S1Status.Overflow;
+            // W1 := largest number, W1 + largest number, an illegal code. The handler: ENTT, an illegal code.
+            byte[] program = [0x0C, 0xCF, 0x7F, 0xFF, 0xFF, 0xFF, 0x54, 0xCF, 0x7F, 0xFF, 0xFF, 0xFF, 0];
+            (uint Number, uint P) end = Run(program, [0xBC, 0x10, 0x20, 0x00], 9, Overflow, 0, 0, 0, out CpuND500UC cpu, mother ? Overflow : 0);
+            Assert.That(end, Is.EqualTo((33u, Handler + 3)));
+            Assert.That(cpu.Regs.Te, Is.EqualTo(mother ? Overflow : 0u), "the enable register");
+            Assert.That(cpu.Memory!.Read(Context + 29 * 4, 4), Is.EqualTo(Overflow), "OTE1 in the process block");
+            Assert.That(cpu.Memory!.Read(Context + 0x9C, 4), Is.EqualTo(1u), "the word at 234B");
+            Assert.That(cpu.Memory!.Read(Context + 1 * 4, 4), Is.EqualTo(0u), "L");
+        }
+
+        /// <summary>
         /// The programmed trap (29) already on in the status when the process starts: taken before the first instruction, which is both the trapping and the restart address.
         /// </summary>
         /// <param name="enabled">

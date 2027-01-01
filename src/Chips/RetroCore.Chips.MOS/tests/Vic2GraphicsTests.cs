@@ -23,10 +23,18 @@ namespace RetroCore.Chips.MOS.Tests
         private const int WindowEnd = 251;
         private const int SpriteLines = 21;
 
-        /// <summary>Tells whether a dot is foreground.</summary>
-        /// <param name="line">The raster line.</param>
-        /// <param name="x">X on the scale of the sprites.</param>
-        /// <returns>True for foreground.</returns>
+        /// <summary>
+        /// Tells whether a dot is foreground.
+        /// </summary>
+        /// <param name="line">
+        /// The raster line.
+        /// </param>
+        /// <param name="x">
+        /// X on the scale of the sprites.
+        /// </param>
+        /// <returns>
+        /// True for foreground.
+        /// </returns>
         private delegate bool ForegroundAt(int line, int x);
 
         /// <summary>
@@ -34,8 +42,12 @@ namespace RetroCore.Chips.MOS.Tests
         /// bitmap bytes, and all 16 values in each background register. The lines above the first row and below the last
         /// are idle ([B] 3.7.3.1 to 3.7.3.9; the shift register is loaded XSCROLL dots later, 3.7.3).
         /// </summary>
-        /// <param name="longLine">65 clocks and not 63.</param>
-        /// <param name="mode">ECM, BMM, MCM as bits 2, 1, 0.</param>
+        /// <param name="longLine">
+        /// 65 clocks and not 63.
+        /// </param>
+        /// <param name="mode">
+        /// ECM, BMM, MCM as bits 2, 1, 0.
+        /// </param>
         [Test]
         public void EveryDot_InEveryMode_WithEveryScroll([Values] bool longLine, [Range(0, 7)] int mode)
         {
@@ -109,7 +121,9 @@ namespace RetroCore.Chips.MOS.Tests
         /// at other places in every line: a collision shows a foreground dot, also in the three modes that show black
         /// ([B] 3.8.2, 3.7.3.2, 3.7.3.5 to 3.7.3.8).
         /// </summary>
-        /// <param name="mode">ECM, BMM, MCM as bits 2, 1, 0.</param>
+        /// <param name="mode">
+        /// ECM, BMM, MCM as bits 2, 1, 0.
+        /// </param>
         [Test]
         public void ForegroundDots_InEveryMode([Range(0, 7)] int mode)
         {
@@ -138,7 +152,9 @@ namespace RetroCore.Chips.MOS.Tests
         /// counts as twelve zeros, and with ECM the byte comes from $39FF ([B] 3.7.3.9). The picture is on, but DEN
         /// was 0 in line $30, so there is no bad line ([B] 3.5).
         /// </summary>
-        /// <param name="mode">ECM, BMM, MCM as bits 2, 1, 0.</param>
+        /// <param name="mode">
+        /// ECM, BMM, MCM as bits 2, 1, 0.
+        /// </param>
         [Test]
         public void IdleState_ShowsEveryByte_InEveryMode([Range(0, 7)] int mode)
         {
@@ -186,7 +202,9 @@ namespace RetroCore.Chips.MOS.Tests
         /// <summary>
         /// Idle state gives foreground dots like any other data ([B] 3.7.3.9: the modes work as usual; 3.8.2).
         /// </summary>
-        /// <param name="mode">ECM, BMM, MCM as bits 2, 1, 0.</param>
+        /// <param name="mode">
+        /// ECM, BMM, MCM as bits 2, 1, 0.
+        /// </param>
         [Test]
         public void IdleState_ForegroundDots_InEveryMode([Range(0, 7)] int mode)
         {
@@ -335,8 +353,12 @@ namespace RetroCore.Chips.MOS.Tests
             Assert.That(wrong, Is.Empty);
         }
 
-        /// <summary>Text of solid blocks: column c in colour 1 + c mod 15 on black.</summary>
-        /// <param name="bench">The chip.</param>
+        /// <summary>
+        /// Text of solid blocks: column c in colour 1 + c mod 15 on black.
+        /// </summary>
+        /// <param name="bench">
+        /// The chip.
+        /// </param>
         internal static void PlainColumns(Vic2Bench bench)
         {
             for (int row = 0; row < 25; row++)

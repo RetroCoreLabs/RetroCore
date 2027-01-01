@@ -260,6 +260,39 @@ namespace RetroCore.Devices.IEC.Tests
         }
 
         // A new disk with one program on it.
+        /// <summary>
+        /// A file that is cut off inside its tracks still opens. The tracks that are missing are listed with their
+        /// number and the reason, the drive finds them unformatted, and the tracks before the cut are as they were.
+        /// </summary>
+        [Test]
+        public void FileCutOffInsideItsTracks_ListsTheDamagedTracks_AndKeepsTheRest()
+        {
+            byte[] whole = FileOf(NewDisk());
+            Assert.That(G64Disk.DamagedTracks(G64Image.Read(whole)), Is.Empty, "a whole file has none");
+
+            // Cut in the middle of the file: the tracks after the cut are in its table but not in its bytes.
+            byte[] cut = new byte[whole.Length / 2];
+            Array.Copy(whole, cut, cut.Length);
+            GcrDisk disk = G64Disk.Read(cut, out G64Image image);
+            string[] damaged = G64Disk.DamagedTracks(image);
+
+            Assert.That(damaged, Is.Not.Empty);
+            int firstDamaged = -1;
+            int count = 0;
+            for (int place = 0; place < image.HalfTracks; place++)
+            {
+                if (image.ProblemAt(place).Length == 0) continue;
+                if (firstDamaged < 0) firstDamaged = place;
+                count++;
+            }
+            Assert.That(damaged, Has.Length.EqualTo(count));
+            Assert.That(firstDamaged % 2, Is.EqualTo(0), "the disk of the test has whole tracks only");
+            Assert.That(damaged[0], Does.StartWith("track " + (firstDamaged / 2 + 1) + ": "));
+            Assert.That(damaged[0], Does.EndWith(image.ProblemAt(firstDamaged)));
+            Assert.That(image.TrackAt(0), Is.Not.Null, "track 1 is before the cut");
+            Assert.That(disk.GetTrack(1).RawData.ToArray(), Is.EqualTo(G64Image.Read(whole).TrackAt(0)!.Data.ToArray()));
+        }
+
         private static byte[] FileWith(string name, byte[] content)
         {
             CbmDiskImage source = new CbmDiskImage(BlankCbmDisk.Build35());

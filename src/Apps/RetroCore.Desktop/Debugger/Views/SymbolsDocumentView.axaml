@@ -1,0 +1,38 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="clr-namespace:RetroCore.Desktop.Debugger.ViewModels"
+             xmlns:m="clr-namespace:RetroCore.Desktop.Debugger.Models"
+             x:Class="RetroCore.Desktop.Debugger.Views.SymbolsDocumentView"
+             x:DataType="vm:SymbolsDocumentViewModel">
+
+    <DockPanel Background="{DynamicResource WindowBackgroundBrush}">
+        <Grid DockPanel.Dock="Top" ColumnDefinitions="Auto,*" Margin="8,4">
+            <Button Grid.Column="0" Content="Read" Command="{Binding ReadCommand}" ToolTip.Tip="Read the names from the debugger" />
+            <TextBox Grid.Column="1" Margin="4,0,0,0" Text="{Binding Dap.SymbolFilter}" PlaceholderText="part of a name, an address or a kind" />
+        </Grid>
+        <TextBlock DockPanel.Dock="Top" Text="{Binding Dap.SymbolStatus}" Margin="8,0,8,4" TextWrapping="Wrap" Foreground="{DynamicResource SecondaryTextBrush}" />
+        <ScrollViewer>
+            <ItemsControl ItemsSource="{Binding Dap.Symbols}">
+                    <!-- Only the rows in view get a container. Lists here can be long (67,876 stack
+                         frames once hung the window), and a plain StackPanel builds every row. -->
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <VirtualizingStackPanel />
+                        </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="m:SymbolItem">
+                        <Grid ColumnDefinitions="96,*,80,Auto" Margin="8,1" Background="Transparent" DoubleTapped="OnSymbolDoubleTapped"
+                              ToolTip.Tip="Double-click to show its address in the Memory panel">
+                            <TextBlock Grid.Column="0" Text="{Binding Address}" FontFamily="Consolas,Menlo,monospace" Foreground="{DynamicResource Debug.SymbolBrush}" />
+                            <TextBlock Grid.Column="1" Text="{Binding Name}" FontFamily="Consolas,Menlo,monospace" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource PrimaryTextBrush}" />
+                            <TextBlock Grid.Column="2" Text="{Binding Type}" Foreground="{DynamicResource SecondaryTextBrush}" />
+                            <TextBlock Grid.Column="3" Text="{Binding Source}" FontFamily="Consolas,Menlo,monospace" Foreground="{DynamicResource SecondaryTextBrush}" />
+                        </Grid>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+        </ScrollViewer>
+    </DockPanel>
+
+</UserControl>

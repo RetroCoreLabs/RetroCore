@@ -12,9 +12,10 @@ using RetroCore.CPU.Intelx86.Decode;
 namespace RetroCore.CPU.Intelx86.Instructions
 {
     /// <summary>
-    /// Intel 80486+ instructions encoded via the <c>0x0F</c> two-byte
-    /// escape — CPUID (<c>0x0F 0xA2</c>) and BSWAP r32
-    /// (<c>0x0F 0xC8 .. 0x0F 0xCF</c>).
+    /// Intel 80486+ instructions encoded via the <c>0x0F</c> two-byte escape: CPUID
+    /// (<c>0x0F 0xA2</c>), BSWAP r32 (<c>0x0F 0xC8 .. 0x0F 0xCF</c>), CMPXCHG (<c>0x0F 0xB0</c>
+    /// and <c>0xB1</c>), XADD (<c>0x0F 0xC0</c> and <c>0xC1</c>), INVD (<c>0x0F 0x08</c>) and
+    /// WBINVD (<c>0x0F 0x09</c>).
     /// </summary>
     /// <remarks>
     /// <para>

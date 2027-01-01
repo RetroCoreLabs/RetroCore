@@ -315,12 +315,7 @@ namespace RetroCore.Machines.CommodoreLCD
             if (sl == 0) return;
             DbgSlPulses++;
 
-            // The SL rising edge triggers the keyboard controller to begin a fresh 16-bit serial frame
-            // (columns byte then modifier byte). Reset the VIA shift register so any shift still in
-            // flight from the previous byte stops here — otherwise it keeps consuming the freshly
-            // latched data and the very first column byte is read one bit out of position (e.g. a key
-            // resolved on the first per-row scan reads its column shifted up by one).
-            _via0.ResetShiftInTransfer();
+            // The SL rising edge loads a fresh 16-bit serial frame (columns byte, then modifier byte).
 
             // Read the row select LIVE from VIA0 port A. The cached OnPortAOutput value is unreliable
             // because the VIA only fires that event when ORA *changes* — and the KERNAL's full scan

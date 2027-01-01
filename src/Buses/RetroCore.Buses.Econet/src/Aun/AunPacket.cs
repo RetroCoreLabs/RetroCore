@@ -10,12 +10,12 @@ using System;
 namespace RetroCore.Buses.Econet.Aun
 {
     /// <summary>
-    /// AUN packet type (the first header byte). Values are the standard Acorn AUN numbering,
-    /// as used by RISC OS, BeebEm (AUN mode), and PiEconetBridge.
+    /// AUN packet type (the first header byte). Values are the standard Acorn AUN numbering.
     /// </summary>
     /// <remarks>
-    /// Verified against PiEconetBridge <c>include/econet-gpio-consumer.h</c> (the
-    /// <c>ECONET_AUN_*</c> defines): BCAST=1, DATA=2, ACK=3, NAK=4, IMM=5, IMMREP=6, INK=7.
+    /// Values 1 to 6: "Econet over IP" (J.G. Harston, mdfs.net), the table of the UDP data, "Transaction Type".
+    /// Acorn's own chapter on AUN (RISC OS Programmer's Reference Manual, volume 5a, chapter 122) tells
+    /// what the messages do, but gives no numbers. Value 7 is not an Acorn value, see <see cref="ImmediateNak"/>.
     /// </remarks>
     public enum AunPacketType : byte
     {
@@ -37,7 +37,7 @@ namespace RetroCore.Buses.Econet.Aun
         /// <summary>Immediate reply — the response to an <see cref="Immediate"/> (ECONET_AUN_IMMREP).</summary>
         ImmediateReply = 0x06,
 
-        /// <summary>Immediate NAK — a PiEconetBridge extension; the immediate target was not listening (ECONET_AUN_INK).</summary>
+        /// <summary>Immediate NAK: the immediate target was not listening. Not in the Acorn numbering; an addition of today's Econet bridges on the Raspberry Pi. No document found for it.</summary>
         ImmediateNak = 0x07,
     }
 
@@ -49,8 +49,8 @@ namespace RetroCore.Buses.Econet.Aun
     /// sender's address via the station map.
     /// </summary>
     /// <remarks>
-    /// Clean-room from the AUN field notes (BeebEm / aund / PiEconetBridge); see
-    /// <c>src/docs/architecture/bbcmicro-econet-port-briefing.md</c> and the RetroDocs AUN spec.
+    /// Layout: "Econet over IP" (J.G. Harston, mdfs.net). No document found for the byte order of the
+    /// sequence number: that text says only that it is a 32-bit number that goes up by 4.
     /// </remarks>
     public static class AunPacket
     {
@@ -76,8 +76,8 @@ namespace RetroCore.Buses.Econet.Aun
             destination[0] = (byte)type;
             destination[1] = port;
             // Econet carries the control byte with bit 7 set; AUN strips it on the UDP wire
-            // (PiEconetBridge econet-gpio-consumer.h: "Internally, this will have high bit set.
-            // On the UDP packet it is stripped off"). Decode restores it.
+            // ("Econet over IP", mdfs.net: "from Econet packet header with bit 7 cleared",
+            // and it is set again in the receive block). Decode restores it.
             destination[2] = (byte)(control & 0x7F);
             destination[3] = 0;                       // pad / retry
             destination[4] = (byte)sequence;

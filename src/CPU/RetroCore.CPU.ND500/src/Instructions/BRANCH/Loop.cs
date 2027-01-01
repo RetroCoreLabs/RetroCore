@@ -266,8 +266,8 @@ namespace RetroCore.CPU.ND500
         /// LOOP with the step 0: an illegal operand value. The index stays as it was and the next instruction follows.
         /// </summary>
         /// <remarks>
-        /// The ND-500 takes Z and S from the index (002330B-002333B, 002335B-002340B), as the manual says in 13.6. The ND-5000 always
-        /// sets Z and resets S (000637B, 000643B).
+        /// The ND-500 takes Z and S from the index (002330B-002333B, 002335B-002340B), as the manual says in 13.6. In the ND-5000
+        /// both are off: 000637B and 000643B save the status of a zero, but LOOP_IOV saves it again, from the constant 1 (003676B, 003703B).
         /// </remarks>
         /// <param name="index">
         /// The index, by its bits.
@@ -277,7 +277,14 @@ namespace RetroCore.CPU.ND500
         /// </param>
         private void LoopStepIsZero(ulong index, DataType dataType)
         {
-            SetStatusZS(cpu.Generation == Servicer.Nd500Generation.ND500 ? index : 0, dataType);
+            if (cpu.Generation == Servicer.Nd500Generation.ND500)
+            {
+                SetStatusZS(index, dataType);
+            }
+            else
+            {
+                SetStatusZS(1, DataType.W);
+            }
             cpu.RaiseTrap(CpuND500.TrapCondition.IOV, regs.PC, 0, "LOOP step cannot be zero");
         }
     }

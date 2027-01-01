@@ -121,7 +121,7 @@ namespace RetroCore.CPU.ND500.Tests.Validation.Generators
         /// "An illegal operand value trap condition is caused if [bit No.] is negative, if [field size] is zero or negative, or if [bit No.] or
         /// [bit No.] + [field size] is greater than the number of bits in the data type." GETBF then gives 0 (MC 001516B, MC5000 003353B), PUTBF leaves the
         /// operand (MC 001524B to 001526B, MC5000 003473B). Z and S after PUTBF are not compared: the ND-500 takes them from the register, and what the ND-5000
-        /// does at 003474B is not proved. A legal field is not tried here: the ND-5000 sets S and Z differently.
+        /// does at 003474B is not proved. A legal field is tried by the bit field generator.
         /// </remarks>
         private static void AddBitFieldCases(List<JObject> cases)
         {
@@ -635,7 +635,7 @@ namespace RetroCore.CPU.ND500.Tests.Validation.Generators
         /// </summary>
         /// <remarks>
         /// Z and S follow the new index. The step 0 is an illegal operand value and the next instruction follows; Z and S are not compared then, because the ND-500 takes them from the
-        /// index (MC 002332B) as the manual says, and the ND-5000 always sets Z (000637B, 000643B). The branch trap bit is not compared after a jump, see <see cref="AddJumpOnStatusCases"/>.
+        /// index (MC 002332B) as the manual says, and in the ND-5000 both are off (003676B, 003703B). The branch trap bit is not compared after a jump, see <see cref="AddJumpOnStatusCases"/>.
         /// </remarks>
         private static void AddLoopCases(List<JObject> cases)
         {

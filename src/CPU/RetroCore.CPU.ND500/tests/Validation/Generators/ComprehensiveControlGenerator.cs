@@ -474,11 +474,14 @@ namespace RetroCore.CPU.ND500.Tests.Validation.Generators
             };
 
             scenario.InitialRegisters["pc"] = DefaultPC;
-            scenario.InitialRegisters["st"] = 0x12345678;
+            // The process switch is not disabled before (bit 4 is off), so this is the first SOLO of a region. A SOLO inside an
+            // open region is not the same in the two machines (a switch error in the ND-500, nothing in the ND-5000) and is
+            // tested for each machine in TestND500_SoloTuttiRules.
+            scenario.InitialRegisters["st"] = 0x12345668;
             scenario.InitialRegisters["i1"] = 0xCAFEBABE;
 
             scenario.ExpectedRegisters["pc"] = DefaultPC + SIZE_CONTROL;
-            scenario.ExpectedRegisters["st"] = 0x12105678; // Preserved, but for the trace conditions 18 and 21, which are made new at the end
+            scenario.ExpectedRegisters["st"] = 0x12105678; // Bit 4 is on now; the rest is preserved, but for the trace conditions 18 and 21, which are made new at the end
             scenario.ExpectedRegisters["i1"] = 0xCAFEBABE; // Preserved
 
             scenario.Tags.Add("control");

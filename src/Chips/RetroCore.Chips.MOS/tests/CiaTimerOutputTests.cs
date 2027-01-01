@@ -38,10 +38,18 @@ namespace RetroCore.Chips.MOS.Tests
         /// pins and both registers alone (data sheet, PB on/off). All latch and direction values, with the timer
         /// output low (pulse) and high (toggle, after a start).
         /// </summary>
-        /// <param name="controlA">Control A.</param>
-        /// <param name="controlB">Control B.</param>
-        /// <param name="timerPins">The pins the timers have.</param>
-        /// <param name="levels">What the timers put there.</param>
+        /// <param name="controlA">
+        /// Control A.
+        /// </param>
+        /// <param name="controlB">
+        /// Control B.
+        /// </param>
+        /// <param name="timerPins">
+        /// The pins the timers have.
+        /// </param>
+        /// <param name="levels">
+        /// What the timers put there.
+        /// </param>
         [TestCase(0x02, 0x00, 0x40, 0x00)]
         [TestCase(0x00, 0x02, 0x80, 0x00)]
         [TestCase(0x02, 0x02, 0xC0, 0x00)]
@@ -79,7 +87,9 @@ namespace RetroCore.Chips.MOS.Tests
             Assert.That(cia.Read(PortB), Is.EqualTo(0x96), "the latch bits come back");
         }
 
-        /// <summary>Port A never shows a timer.</summary>
+        /// <summary>
+        /// Port A never shows a timer.
+        /// </summary>
         [Test]
         public void PortA_HasNoTimerOutput()
         {
@@ -97,8 +107,12 @@ namespace RetroCore.Chips.MOS.Tests
         /// Pulse mode: low, and high for exactly one clock at each underflow, the clock in which the counter has
         /// its latch value back (data sheet, Toggle/pulse; cia1pb6, cia1pb7).
         /// </summary>
-        /// <param name="part">Which chip.</param>
-        /// <param name="timer">Which timer.</param>
+        /// <param name="part">
+        /// Which chip.
+        /// </param>
+        /// <param name="timer">
+        /// Which timer.
+        /// </param>
         [Test]
         public void Pulse_IsHighForTheClockOfTheUnderflow(
             [Values(DeviceType.CIA6526R1, DeviceType.CIA8520)] DeviceType part, [Values(TimerA, TimerB)] uint timer)
@@ -121,8 +135,12 @@ namespace RetroCore.Chips.MOS.Tests
         /// Toggle mode: starting gives high, every underflow turns the level over, the first one to low
         /// (data sheet, Toggle/pulse; cia1pb6, cia1pb7).
         /// </summary>
-        /// <param name="part">Which chip.</param>
-        /// <param name="timer">Which timer.</param>
+        /// <param name="part">
+        /// Which chip.
+        /// </param>
+        /// <param name="timer">
+        /// Which timer.
+        /// </param>
         [Test]
         public void Toggle_StartsHigh_AndTurnsAtEachUnderflow(
             [Values(DeviceType.CIA6526R1, DeviceType.CIA8520)] DeviceType part, [Values(TimerA, TimerB)] uint timer)
@@ -145,9 +163,15 @@ namespace RetroCore.Chips.MOS.Tests
         /// Latch 0 underflows in every clock (Lorenz). In toggle mode the pin changes in every clock, in pulse mode it
         /// stays high.
         /// </summary>
-        /// <param name="part">Which chip.</param>
-        /// <param name="timer">Which timer.</param>
-        /// <param name="toggle">Toggle mode.</param>
+        /// <param name="part">
+        /// Which chip.
+        /// </param>
+        /// <param name="timer">
+        /// Which timer.
+        /// </param>
+        /// <param name="toggle">
+        /// Toggle mode.
+        /// </param>
         [Test]
         public void LatchZero_ChangesEveryClock_OrStaysHigh(
             [Values(DeviceType.CIA6526R1, DeviceType.CIA8520)] DeviceType part, [Values(TimerA, TimerB)] uint timer, [Values] bool toggle)
@@ -169,8 +193,12 @@ namespace RetroCore.Chips.MOS.Tests
         /// The toggle level turns over at every underflow also while bits 1 and 2 are 0; it shows when they are set
         /// later (Lorenz; cia1pb6).
         /// </summary>
-        /// <param name="timer">Which timer.</param>
-        /// <param name="underflows">Underflows that nobody sees.</param>
+        /// <param name="timer">
+        /// Which timer.
+        /// </param>
+        /// <param name="underflows">
+        /// Underflows that nobody sees.
+        /// </param>
         [Test]
         public void Toggle_GoesOnUnseen([Values(TimerA, TimerB)] uint timer, [Range(0, 5)] int underflows)
         {
@@ -187,8 +215,12 @@ namespace RetroCore.Chips.MOS.Tests
         /// A write that is not a change of the run bit from 0 to 1 leaves the toggle level: run again while
         /// running, a load, a change of bits 1 and 2, stopping (data sheet, Toggle/pulse; Lorenz).
         /// </summary>
-        /// <param name="timer">Which timer.</param>
-        /// <param name="first">What is written.</param>
+        /// <param name="timer">
+        /// Which timer.
+        /// </param>
+        /// <param name="first">
+        /// What is written.
+        /// </param>
         [Test]
         public void Toggle_OnlyAStartSetsIt([Values(TimerA, TimerB)] uint timer, [Values(0x07, 0x17, 0x01, 0x03, 0x05, 0x06, 0x16, 0x00)] int first)
         {
@@ -207,8 +239,12 @@ namespace RetroCore.Chips.MOS.Tests
             Assert.That(Pin(cia, timer), Is.True, "started again");
         }
 
-        /// <summary>A reset makes the toggle level low (data sheet, Reset).</summary>
-        /// <param name="timer">Which timer.</param>
+        /// <summary>
+        /// A reset makes the toggle level low (data sheet, Reset).
+        /// </summary>
+        /// <param name="timer">
+        /// Which timer.
+        /// </param>
         [Test]
         public void Toggle_IsLowAfterAReset([Values(TimerA, TimerB)] uint timer)
         {
@@ -222,9 +258,15 @@ namespace RetroCore.Chips.MOS.Tests
             Assert.That(Pin(cia, timer), Is.False);
         }
 
-        /// <summary>A one-shot run gives one pulse, or one toggle to low, and the pin then stays.</summary>
-        /// <param name="timer">Which timer.</param>
-        /// <param name="toggle">Toggle mode.</param>
+        /// <summary>
+        /// A one-shot run gives one pulse, or one toggle to low, and the pin then stays.
+        /// </summary>
+        /// <param name="timer">
+        /// Which timer.
+        /// </param>
+        /// <param name="toggle">
+        /// Toggle mode.
+        /// </param>
         [Test]
         public void OneShot_GivesOneChange([Values(TimerA, TimerB)] uint timer, [Values] bool toggle)
         {
@@ -242,7 +284,9 @@ namespace RetroCore.Chips.MOS.Tests
         /// The pin itself moves with the timer (data sheet, PB on/off), so what is connected to it must hear of it:
         /// one message for each change, in the clock of the underflow.
         /// </summary>
-        /// <param name="timer">Which timer.</param>
+        /// <param name="timer">
+        /// Which timer.
+        /// </param>
         [Test]
         public void ThePinItself_MovesWithTheTimer([Values(TimerA, TimerB)] uint timer)
         {

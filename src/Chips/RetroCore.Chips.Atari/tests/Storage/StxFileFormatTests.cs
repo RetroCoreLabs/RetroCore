@@ -40,7 +40,9 @@ namespace RetroCore.Chips.Atari.Tests.Storage
             return track;
         }
 
-        /// <summary>A track of sectors with descriptors, their data one after the other.</summary>
+        /// <summary>
+        /// A track of sectors with descriptors, their data one after the other.
+        /// </summary>
         private static StxTestTrack DescribedTrack(params byte[] sizeCodes)
         {
             StxTestTrack track = new StxTestTrack();
@@ -93,7 +95,9 @@ namespace RetroCore.Chips.Atari.Tests.Storage
             Assert.That(image.TrackCount, Is.EqualTo(3), "tracks");
         }
 
-        /// <summary>2.1: a file starts with "RSY" and a zero; with any one of them wrong it is refused.</summary>
+        /// <summary>
+        /// 2.1: a file starts with "RSY" and a zero; with any one of them wrong it is refused.
+        /// </summary>
         [Test]
         public void FileIdentifier_EveryByteCounts([Values(0, 1, 2, 3)] int place)
         {
@@ -132,7 +136,9 @@ namespace RetroCore.Chips.Atari.Tests.Storage
             Assert.That(image.FindTrack(0, 0), Is.Null, "a track that is not in the file");
         }
 
-        /// <summary>2.2.1: the track length is two bytes, low byte first; the type byte is kept.</summary>
+        /// <summary>
+        /// 2.2.1: the track length is two bytes, low byte first; the type byte is kept.
+        /// </summary>
         [Test]
         public void TrackLengthAndType()
         {
@@ -167,7 +173,9 @@ namespace RetroCore.Chips.Atari.Tests.Storage
             }
         }
 
-        /// <summary>2.2.1: a sector count of 0 is an empty track.</summary>
+        /// <summary>
+        /// 2.2.1: a sector count of 0 is an empty track.
+        /// </summary>
         [Test]
         public void EmptyTrack([Values(0, StxTestTrack.HasDescriptors)] int flags)
         {
@@ -240,7 +248,9 @@ namespace RetroCore.Chips.Atari.Tests.Storage
             Assert.That(read.Data.ToArray(), Is.EqualTo(Part(track.SectorImages, 0x10203, 128)), "data");
         }
 
-        /// <summary>2.2.2: a sector is 128 bytes shifted left by its size, 0 to 3.</summary>
+        /// <summary>
+        /// 2.2.2: a sector is 128 bytes shifted left by its size, 0 to 3.
+        /// </summary>
         [Test]
         public void SectorSizes()
         {
@@ -328,7 +338,9 @@ namespace RetroCore.Chips.Atari.Tests.Storage
         /// Two sectors with the same number (a common protection): the first one in the track is found by
         /// its number, both by their place.
         /// </summary>
-        /// <remarks>Which one is found is what RetroCore does; the document does not say.</remarks>
+        /// <remarks>
+        /// Which one is found is what RetroCore does; the document does not say.
+        /// </remarks>
         [Test]
         public void SameNumberTwice()
         {
@@ -413,7 +425,9 @@ namespace RetroCore.Chips.Atari.Tests.Storage
             Assert.That(read[1].Data.ToArray(), Is.EqualTo(track.SectorImages), "after the image");
         }
 
-        /// <summary>A track image without any sector: a track that only a read of the whole track sees.</summary>
+        /// <summary>
+        /// A track image without any sector: a track that only a read of the whole track sees.
+        /// </summary>
         [Test]
         public void TrackImage_WithoutSectors([Values] bool hasSyncOffset)
         {
@@ -426,7 +440,9 @@ namespace RetroCore.Chips.Atari.Tests.Storage
             Assert.That(read.TrackImage.ToArray(), Is.EqualTo(track.Image));
         }
 
-        /// <summary>The track image comes after the fuzzy mask record (chapter 2.2, the order).</summary>
+        /// <summary>
+        /// The track image comes after the fuzzy mask record (chapter 2.2, the order).
+        /// </summary>
         [Test]
         public void TrackImage_ComesAfterTheFuzzyMask()
         {
@@ -506,7 +522,9 @@ namespace RetroCore.Chips.Atari.Tests.Storage
 
         // ---- Cut and damaged files ---------------------------------------------------------
 
-        /// <summary>A file with one track of every kind.</summary>
+        /// <summary>
+        /// A file with one track of every kind.
+        /// </summary>
         private static byte[] MixedFile()
         {
             StxTestTrack full = DescribedTrack(1, 0);
@@ -544,7 +562,9 @@ namespace RetroCore.Chips.Atari.Tests.Storage
             }
         }
 
-        /// <summary>More tracks promised than there are: refused as damaged.</summary>
+        /// <summary>
+        /// More tracks promised than there are: refused as damaged.
+        /// </summary>
         [Test]
         public void MoreTracksThanInTheFile_IsRefused()
         {
@@ -553,7 +573,9 @@ namespace RetroCore.Chips.Atari.Tests.Storage
             Assert.That(delegate { StxDiskImage.Parse(file); }, Throws.InstanceOf<InvalidDataException>());
         }
 
-        /// <summary>Sizes and offsets in a track record that lead out of the file: refused as damaged.</summary>
+        /// <summary>
+        /// Sizes and offsets in a track record that lead out of the file: refused as damaged.
+        /// </summary>
         [TestCase("record size")]
         [TestCase("image size")]
         [TestCase("data offset")]

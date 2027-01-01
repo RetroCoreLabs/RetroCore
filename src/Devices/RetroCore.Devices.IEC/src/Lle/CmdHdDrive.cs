@@ -684,8 +684,8 @@ namespace RetroCore.Devices.IEC.Lle
             _cpu.RaiseInterrupt(IrqType.RESET);
             _cpu.ClearInterrupt(IrqType.IRQ);
 
-            // CA1 is the ATN line, high while nobody pulls it. The VIA model comes out of its
-            // reset with the pin low, and would then not see the first ATN as a falling edge.
+            // CA1 is the ATN line, high while nobody pulls it. The VIA must know that level to see
+            // the first ATN as a falling edge.
             _via1.SetCa1(true);
             ReleaseAllBusLines();
             PresentBus();
@@ -793,7 +793,8 @@ namespace RetroCore.Devices.IEC.Lle
                 pb |= Pb7AtnIn;
             }
             _via1.SetPortBInput(pb);
-            _via1.SetPortAInput(Pa6BusResetIn);
+            // Nobody pulls a pin of this port low; bit 6 is the bus RESET line (Pa6BusResetIn).
+            _via1.SetPortAInput(0xFF);
 
             if (AtnChanged(atn))
             {
@@ -993,9 +994,8 @@ namespace RetroCore.Devices.IEC.Lle
 
         // Puts VIA2 port A on the SCSI data lines. The bus is inverted between the VIA and
         // the SCSI connector (the ROM does EOR #$FF on every byte), and a pin that is an
-        // input pulls nothing. The byte is read from the VIA's register, not taken from the
-        // port event: on a write of port A the VIA model pulses CA2 (ACK) before it raises
-        // the port event, and the target must find the new byte at that ACK.
+        // input pulls nothing. The byte is read from the VIA's register, which is new before the
+        // VIA pulses CA2 (ACK): the target must find the new byte at that ACK.
         private void DriveScsiData()
         {
             byte driven = (byte)(~_via2.PortAOutputRegister & _via2.PortADirection);
@@ -1067,9 +1067,8 @@ namespace RetroCore.Devices.IEC.Lle
             _via2.SetPortBInput(pb);
             if ((control & SCSIControl.S_REQ) != 0)
             {
-                // The byte is taken while REQ is on. A read of port A pulses ACK before the
-                // VIA model works out the value read, and the target may let go of the data
-                // lines once REQ is off, so the pins keep the byte of the last REQ.
+                // The byte is taken while REQ is on. The target may let go of the data lines once
+                // REQ is off, so the pins keep the byte of the last REQ.
                 _via2.SetPortAInput((byte)~_scsiHost.Data);
             }
             PresentPanel();

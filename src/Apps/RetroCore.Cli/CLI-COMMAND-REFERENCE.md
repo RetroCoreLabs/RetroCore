@@ -1087,7 +1087,7 @@ Dump the CPU trace ring buffer.  --count N to limit.
 
 Arguments:
 
- - `lines` (optional) — Max entries to show as a plain word, the way the older debugger took it: 'trace d20' (Numeric-parseable). --count wins when both are given.
+ - `lines` (optional) — Max entries to show as a plain word, the way the older debugger took it: 'trace d20'. Ten-based without a mark. --count wins when both are given.
 
 Options:
 
@@ -1120,7 +1120,7 @@ Enable CPU execution tracing. --ring N to (re-)allocate the ring buffer (default
 
 Arguments:
 
- - `size` (optional) — Ring-buffer capacity as a plain word, the way older set-up files write it: 'trace on d100' (Numeric-parseable). --ring wins when both are given.
+ - `size` (optional) — Ring-buffer capacity as a plain word, the way older set-up files write it: 'trace on d100'. Ten-based without a mark. --ring wins when both are given.
 
 Options:
 
@@ -2792,6 +2792,122 @@ Choose what the Bus Activity window shows: activity (the selected bus), timeline
 Arguments:
 
  - `view` (optional) — activity, timeline, story or records
+
+### `ui.debugger.attach`
+
+Let the debugger window look at the machine of this program again. Window app only.
+
+### `ui.debugger.close`
+
+Close the debugger window. Window app only.
+
+### `ui.debugger.connect`
+
+Let the debugger window look at a machine in another program: ui.debugger.connect localhost:4712. Window app only.
+
+Arguments:
+
+ - `place` (optional) — computer:port, pipe:name or socket:path
+
+### `ui.debugger.disconnect`
+
+Let the debugger window leave the machine, which runs on. Window app only.
+
+### `ui.debugger.eval`
+
+Work out an expression in the Console panel of the debugger window. Window app only.
+
+Arguments:
+
+ - `expression` (optional) — A register, a number, memory as [0x400], or a sum
+
+### `ui.debugger.launch`
+
+Start a program file in the machine the debugger window looks at: ui.debugger.launch game.prg --stop. Window app only.
+
+Arguments:
+
+ - `program` (optional) — The program's file
+
+Options:
+
+ - `--stop` — Load it and stand still.
+
+### `ui.debugger.layout`
+
+Choose a layout of the debugger window: one of the four, or the name of a saved one. Window app only.
+
+Arguments:
+
+ - `layout` (optional) — source, disasm, memory, triage or the name of a saved layout
+
+### `ui.debugger.memory`
+
+Show memory from an address in the debugger window: ui.debugger.memory 0400. Window app only.
+
+Arguments:
+
+ - `address` (optional) — The address, hexadecimal
+
+### `ui.debugger.open`
+
+Open the debugger window, or bring it to the front. Window app only.
+
+### `ui.debugger.panel`
+
+Bring a panel of the debugger window to the front, also one that was closed: ui.debugger.panel Breakpoints. Window app only.
+
+Arguments:
+
+ - `panel` (optional) — Source, Disassembly, Memory, Symbols, Location, Modules, Console, DapLog, Memory.Full, Terminal, Variables, Watch, DebugStatus, Stack, Threads, Breakpoints or CpuTrace
+
+### `ui.debugger.run`
+
+Press a button of the debugger window's toolbar: ui.debugger.run over. Window app only.
+
+Arguments:
+
+ - `what` (optional) — continue, break, over, in, out or back
+
+### `ui.debugger.terminal`
+
+Start or stop showing the machine's serial console in the debugger window. Window app only.
+
+Arguments:
+
+ - `value` (optional) — on or off
+
+### `ui.debugger.trace`
+
+Press Enable or Disable in the CPU Trace panel of the debugger window. Window app only.
+
+Arguments:
+
+ - `value` (optional) — on or off
+
+### `ui.debugger.type`
+
+Type a line at the machine's serial console from the debugger window. Window app only.
+
+Arguments:
+
+ - `text` (optional) — The line
+
+### `ui.debugger.unwatch`
+
+Take a line out of the Watch panel of the debugger window. Window app only.
+
+Arguments:
+
+ - `expression` (optional) — The line as it was added, or all
+
+### `ui.debugger.watch`
+
+Add a line to the Watch panel of the debugger window: ui.debugger.watch *0x400. Window app only.
+
+Arguments:
+
+ - `expression` (optional) — A register, memory as *0x400, or a sum
 
 ### `ui.dialog.list`
 

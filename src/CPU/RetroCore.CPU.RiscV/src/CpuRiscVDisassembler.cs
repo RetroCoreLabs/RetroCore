@@ -175,7 +175,11 @@ namespace RetroCore.CPU.RiscV
             {
                 uint ir = ReadInstruction(pc);
                 result[pc] = DisassembleSingleInstruction(pc, ir);
+                uint here = pc;
                 pc += (ir & 0x3u) == 0x3u ? 4u : 2u;
+
+                // At the top of the address space the sum starts again at 0, which is below any end address.
+                if (pc < here) break;
             }
             return result;
         }

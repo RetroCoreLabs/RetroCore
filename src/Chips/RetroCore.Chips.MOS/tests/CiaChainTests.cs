@@ -95,8 +95,12 @@ namespace RetroCore.Chips.MOS.Tests
         /// <summary>
         /// A byte written in clock W is sent with an underflow in W + 2, not with one in W + 1.
         /// </summary>
-        /// <param name="early">Clocks from the write to an underflow.</param>
-        /// <param name="counts">Whether that underflow is the first of the byte.</param>
+        /// <param name="early">
+        /// Clocks from the write to an underflow.
+        /// </param>
+        /// <param name="counts">
+        /// Whether that underflow is the first of the byte.
+        /// </param>
         [TestCase(1, false)]
         [TestCase(2, true)]
         public void SerialOutput_FirstUnderflowThatCounts(int early, bool counts)
@@ -124,7 +128,9 @@ namespace RetroCore.Chips.MOS.Tests
             Assert.That(_log, Is.EqualTo(new[] { "0 SP 0" }));
         }
 
-        /// <summary>A byte written in input mode stays in the register and is not sent later either.</summary>
+        /// <summary>
+        /// A byte written in input mode stays in the register and is not sent later either.
+        /// </summary>
         [Test]
         public void SerialData_WrittenInInputMode_IsNeverSent()
         {
@@ -139,8 +145,12 @@ namespace RetroCore.Chips.MOS.Tests
         /// <summary>
         /// Turning the port round gives the flag when a byte had begun, and only then.
         /// </summary>
-        /// <param name="bits">Bits sent before the change.</param>
-        /// <param name="flag">Whether the flag comes.</param>
+        /// <param name="bits">
+        /// Bits sent before the change.
+        /// </param>
+        /// <param name="flag">
+        /// Whether the flag comes.
+        /// </param>
         [TestCase(0, false)]
         [TestCase(1, true)]
         [TestCase(7, true)]
@@ -205,7 +215,9 @@ namespace RetroCore.Chips.MOS.Tests
             Assert.That(_cia.PeekByte(Interrupt), Is.EqualTo(8));
         }
 
-        /// <summary>An edge that comes before the bit of the last one is taken is lost.</summary>
+        /// <summary>
+        /// An edge that comes before the bit of the last one is taken is lost.
+        /// </summary>
         [Test]
         public void SerialInput_SecondEdgeTooSoon_IsLost()
         {
@@ -240,10 +252,18 @@ namespace RetroCore.Chips.MOS.Tests
 
         // ── PC pin ──────────────────────────────────────────────────────────
 
-        /// <summary>One pulse of one clock for each access to port B.</summary>
-        /// <param name="device">The version.</param>
-        /// <param name="late">Clocks from the access to the pulse.</param>
-        /// <param name="write">Write and not read.</param>
+        /// <summary>
+        /// One pulse of one clock for each access to port B.
+        /// </summary>
+        /// <param name="device">
+        /// The version.
+        /// </param>
+        /// <param name="late">
+        /// Clocks from the access to the pulse.
+        /// </param>
+        /// <param name="write">
+        /// Write and not read.
+        /// </param>
         [TestCase(DeviceType.CIA6526R1, 1, false)]
         [TestCase(DeviceType.CIA6526R2, 1, true)]
         [TestCase(DeviceType.CIA8520, 3, false)]
@@ -264,8 +284,12 @@ namespace RetroCore.Chips.MOS.Tests
         /// <summary>
         /// Accesses in two clocks in a row give one long pulse; with a clock between them the second gives none.
         /// </summary>
-        /// <param name="gap">Clocks between the accesses.</param>
-        /// <param name="expected">What the pin does.</param>
+        /// <param name="gap">
+        /// Clocks between the accesses.
+        /// </param>
+        /// <param name="expected">
+        /// What the pin does.
+        /// </param>
         [TestCase(1, "11 PC 0,13 PC 1")]
         [TestCase(2, "11 PC 0,12 PC 1")]
         [TestCase(3, "11 PC 0,12 PC 1,14 PC 0,15 PC 1")]
@@ -297,9 +321,15 @@ namespace RetroCore.Chips.MOS.Tests
         /// <summary>
         /// The clock of flag and pin in each version. Latch 5 without the load bit: the timer runs out in clock 7.
         /// </summary>
-        /// <param name="device">The version.</param>
-        /// <param name="flag">Clock of the flag.</param>
-        /// <param name="pin">Clock of bit 7 and the pin.</param>
+        /// <param name="device">
+        /// The version.
+        /// </param>
+        /// <param name="flag">
+        /// Clock of the flag.
+        /// </param>
+        /// <param name="pin">
+        /// Clock of bit 7 and the pin.
+        /// </param>
         [TestCase(DeviceType.CIA6526R1, 7, 8)]
         [TestCase(DeviceType.CIA6526R2, 7, 7)]
         [TestCase(DeviceType.CIA8520, 8, 8)]
@@ -363,9 +393,15 @@ namespace RetroCore.Chips.MOS.Tests
         /// reads the pull, port B does not (ciaports of the C64 test programs); with an 8520 it is the other way round,
         /// by the drivers of its ports (8520 specification 1.5.1). A pin connected to ground reads 0 always.
         /// </summary>
-        /// <param name="device">The version.</param>
-        /// <param name="register">Port register.</param>
-        /// <param name="expected">What the read gives.</param>
+        /// <param name="device">
+        /// The version.
+        /// </param>
+        /// <param name="register">
+        /// Port register.
+        /// </param>
+        /// <param name="expected">
+        /// What the read gives.
+        /// </param>
         [TestCase(DeviceType.CIA6526R1, 0u, 0x70)]
         [TestCase(DeviceType.CIA6526R1, 1u, 0x7F)]
         [TestCase(DeviceType.CIA6526R2, 0u, 0x70)]
@@ -387,7 +423,9 @@ namespace RetroCore.Chips.MOS.Tests
 
         // ── Counter of the 8520 ─────────────────────────────────────────────
 
-        /// <summary>The upper 12 bits change one clock after the lower ones.</summary>
+        /// <summary>
+        /// The upper 12 bits change one clock after the lower ones.
+        /// </summary>
         [Test]
         public void EventCounter_CarryTakesOneClock()
         {
@@ -414,8 +452,12 @@ namespace RetroCore.Chips.MOS.Tests
         /// One chip gets every clock; the other gets the clocks it sleeps through in one call, and is woken by what
         /// comes from outside. Registers, pins and events are the same in every clock.
         /// </summary>
-        /// <param name="device">The version.</param>
-        /// <param name="seed">Start of the random numbers.</param>
+        /// <param name="device">
+        /// The version.
+        /// </param>
+        /// <param name="seed">
+        /// Start of the random numbers.
+        /// </param>
         [Test]
         public void Asleep_IsTheSameAsAwake([Values] DeviceType device, [Range(1, 20)] int seed)
         {

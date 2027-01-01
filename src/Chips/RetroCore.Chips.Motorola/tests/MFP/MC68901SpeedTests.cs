@@ -62,7 +62,9 @@ namespace RetroCore.Chips.Motorola.Tests.MFP
             }
         }
 
-        /// <summary>Edges on timer B's input in event count mode, from a count of 200.</summary>
+        /// <summary>
+        /// Edges on timer B's input in event count mode, from a count of 200.
+        /// </summary>
         [Test, Explicit("Timing, run by hand in Release")]
         public void TimerBEdge()
         {

@@ -1,268 +1,372 @@
 //
-// SPDX-License-Identifier: MIT AND Zlib
+// SPDX-License-Identifier: MIT
 // Copyright (c) 1985-2026 Ronny Hansen
 // RetroCore Labs — https://github.com/RetroCoreLabs
 // RetroCore -- Emulating yesterday's technology with today's code
 //
-// The sample counter and the DC filter are ported, and changed since, from chips, chips/beeper.h:
-//   https://github.com/floooh/chips
-//   Copyright (c) 2018 Andre Weissflog, Zlib licence
-// The licence text is in THIRD-PARTY-NOTICES.txt of this package.
-//
 
+using System;
 using RetroCore.Abstractions.Chips;
+using RetroCore.Abstractions.Scheduling;
 using RetroCore.Chips.Base;
 
 namespace RetroCore.Chips.Sinclair
 {
     /// <summary>
-    /// Simple square-wave beeper for 1-bit sound systems.
+    /// What the sound pin of the ULA drives.
+    /// </summary>
+    public enum BeeperCircuit
+    {
+        /// <summary>
+        /// The loudspeaker of the 16K and 48K Spectrum, behind two silicon junctions.
+        /// </summary>
+        Loudspeaker = 0,
+
+        /// <summary>
+        /// The sound modulator of the Spectrum 128, which has no loudspeaker.
+        /// </summary>
+        Television,
+    }
+
+    /// <summary>
+    /// The sound of the ZX Spectrum's ULA: one pin that two bits of port $FE set to one of four voltages.
     /// </summary>
     /// <remarks>
-    /// Used by: ZX Spectrum, Apple II, and other simple 1-bit speaker systems.
-    ///
-    /// How it works:
-    ///  - Converts CPU-rate state changes (speaker ON/OFF at ~MHz) to audio samples (~44 kHz).
-    ///  - Uses fixed-point arithmetic (16x scale) for precision when downsampling.
-    ///  - Applies DC offset removal to centre the waveform (prevents speaker damage / distortion).
-    ///  - Generates bipolar audio samples from a unipolar speaker state:
-    ///     * Unipolar input: speaker state 0/1 scaled to 0.0/0.25 (always positive).
-    ///     * Bipolar output: DC-adjusted to -0.125/+0.125 (centred around zero).
-    ///     * Why: speakers need signals that oscillate above/below zero to push the cone forward/backward.
-    ///     * A DC offset (always-positive signal) would damage speakers by holding the cone to one side.
-    ///
-    /// Integration with the machine Run loop:
-    ///  - <see cref="Tick"/> MUST be called at the CPU frequency (e.g. 3.5 MHz for ZX Spectrum) —
-    ///    one call per emulated T-state. The beeper counts down internally and pushes one audio
-    ///    sample into its <see cref="ISoundMixer"/> every <c>cpuFrequency / sampleRate</c> ticks.
-    ///  - <see cref="SetSound"/> is called when the emulated machine writes the speaker bit
-    ///    (port $FE bit 4 on the Spectrum); the ULA drives this via its beeper-bits event.
+    /// <para>
+    /// Written from these documents, named in the comments by the words in front:
+    /// </para>
+    ///  - Manual 48: Sinclair, "Servicing Manual for ZX Spectrum".
+    ///  - Manual 128: Sinclair, "Servicing Manual for Spectrum 128".
+    ///  - Drawing: the circuit diagram of the ZX Spectrum, issue 3B.
+    ///  - Reference: World of Spectrum, "48K ZX Spectrum Reference", the section on port $FE. It has the voltages, which
+    ///    Sinclair does not give.
+    /// <para>
+    /// Bit 4 of the port is the loudspeaker bit (EAR), and bit 3 is the bit for the cassette recorder (MIC). Both work on
+    /// the same pin, so the cassette bit is heard as far as the circuit behind the pin lets it through.
+    /// </para>
     /// </remarks>
     [Chip(0,
         Name = "Beeper",
-        Description = "1-bit speaker — square-wave tone driven by port $FE bit 4, with DC-removal filter",
         Manufacturer = "Sinclair Research",
+        Description = "1-bit loudspeaker of the ZX Spectrum, driven by the ULA",
         PartNumber = "1-bit speaker",
         Year = 1982,
-        Channels = 1,
-        HasNoiseGenerator = false,
-        HasEnvelopeGenerator = false)]
-    public sealed class Beeper : ChipBase, ISoundChip
+        Channels = 1)]
+    public sealed class Beeper : ChipBase, ISoundChip, IWakeableDevice
     {
-        /// <summary>
-        /// Fixed-point precision multiplier for accurate tick counting.
-        /// Multiplies CPU ticks by 16 to avoid rounding errors when downsampling from MHz to kHz.
-        /// </summary>
-        private const int FIXED_POINT_SCALE_FACTOR = 16;
+        private const int DefaultClockHz = 3_500_000;
+        private const int DefaultSampleRateHz = 44_100;
+
+        // The sample value is summed in whole numbers, so it does not matter in how many parts a sample is made.
+        private const int LevelOne = 1 << 20;
+
+        private const int Mic = 1;
+        private const int Ear = 2;
+
+        // A silicon junction takes about 0.65 V. That is the usual round number for silicon and not a measurement on this
+        // board. There are two of them between the pin and the loudspeaker: diode D9 and the base of TR7, which only
+        // follows its base (Drawing).
+        private const double TwoJunctionsVolts = 2 * 0.65;
+
+        // The Spectrum 128 has C123, 1 microfarad, and R112, 68 kilohm, between the ULA and the modulator (Manual 128,
+        // pages 1.13 and 5.7). What the input of the modulator adds to the resistor is not known.
+        //
+        // The 48K has no capacitor there, and its loudspeaker moves but makes no sound on a steady level. The same filter
+        // takes the steady level away for it.
+        private const double SteadyCornerHz = 1 / (2 * Math.PI * 68_000 * 1e-6);    // 2.3 Hz
+
+        // The voltage on the pin of an issue 3 board for each setting of the two bits (Reference): MIC is bit 0 of the
+        // index, EAR bit 1. An issue 2 board has 0.39, 0.73, 3.66 and 3.79 V. No measurement of the Spectrum 128 is known
+        // to us; the same values are used for it.
+        private static ReadOnlySpan<double> PinVolts => [0.34, 0.66, 3.56, 3.70];
+
+        // The level for each setting of the bits. EAR alone is LevelOne.
+        private readonly int[] _levels = new int[4];
+
+        private DeviceWake? _wake;
+        private FilterStage _steady = FilterStage.HighPass(SteadyCornerHz, DefaultSampleRateHz);
+        private BeeperCircuit _circuit;
+        private int _clockHz = DefaultClockHz;
+        private int _sampleRate = DefaultSampleRateHz;
+        private float _magnitude = 1f;
+        private int _bits;
+
+        // The sample being made. A clock lasts _sampleRate units and a sample _clockHz units, both whole numbers, so the
+        // samples never drift against the clock.
+        private long _unitsDone;
+        private long _sum;
+
+        // Clocks that have gone by and are not played yet, and how many of them fill the sample.
+        private long _clocksOwed;
+        private long _clocksToSample = 1;
 
         /// <summary>
-        /// DC offset filter buffer size (number of samples in moving average window).
-        /// Larger buffer = smoother filtering but slower response to signal changes.
-        /// Must be a power of two so the circular-buffer wrap is a bit mask.
+        /// Makes the loudspeaker. <see cref="Initialize"/> sets its clock.
         /// </summary>
-        private const int DC_FILTER_BUFFER_SIZE = 512;
-
-        /// <summary>
-        /// Object to keep the beeper's internal state.
-        /// </summary>
-        private sealed class BeeperState
-        {
-            /// <summary>Speaker state: 1 = ON, 0 = OFF.</summary>
-            public int SpeakerState { get; set; }
-
-            /// <summary>CPU ticks per audio sample (fixed-point scaled by 16x for precision).</summary>
-            public int CpuTicksPerSample { get; set; }
-
-            /// <summary>Countdown of CPU ticks until next audio sample is generated.</summary>
-            public int TicksUntilNextSample { get; set; }
-
-            /// <summary>Volume magnitude (typically 0.25).</summary>
-            public float Magnitude { get; set; }
-
-            /// <summary>Current audio sample value after DC adjustment.</summary>
-            public float CurrentSample { get; set; }
-
-            /// <summary>Running sum for DC adjustment filter.</summary>
-            public float DcAdjustmentSum { get; set; }
-
-            /// <summary>Current position in DC adjustment circular buffer.</summary>
-            public uint DcBufferPosition { get; set; }
-
-            /// <summary>Circular buffer for DC adjustment (removes DC offset from signal).</summary>
-            public float[] DcAdjustmentBuffer { get; set; } = new float[DC_FILTER_BUFFER_SIZE];
-
-            public BeeperState()
-            {
-                Clear();
-            }
-
-            public void Clear()
-            {
-                SpeakerState = 0;
-                CpuTicksPerSample = 0;
-                TicksUntilNextSample = 0;
-                Magnitude = 0f;
-                CurrentSample = 0f;
-                DcAdjustmentSum = 0f;
-                DcBufferPosition = 0;
-                DcAdjustmentBuffer = new float[DC_FILTER_BUFFER_SIZE];
-            }
-        }
-
-        private readonly BeeperState _state;
-        private ISoundMixer? _soundMixer;
-
-        // Cached so SetSampleRate (called by SoundMixer.AddChip after Initialize)
-        // can recompute CpuTicksPerSample against the original CPU frequency.
-        // SoundChipState.SampleRate is internal-set (Abstractions-only), so the
-        // chip keeps its own copy of the audio rate.
-        private int _cpuFrequencyHz;
-        private int _sampleRateHz = 44100;
-        private float _magnitude = 0.25f;
-
-        /// <summary>Construct the beeper. <paramref name="name"/> is the diagnostic instance label.</summary>
+        /// <param name="name">
+        /// The name shown in logs and chip lists.
+        /// </param>
         public Beeper(string name = "Beeper")
         {
             Name = name;
-            _state = new BeeperState();
+            MakeLevels();
         }
 
-        /// <summary>ISoundChip runtime state (volume / pan / mute / mixer binding).</summary>
+        /// <inheritdoc/>
         public SoundChipState SoundState { get; } = new SoundChipState();
 
         /// <summary>
-        /// Initialize the beeper with machine parameters. Calculates how many CPU
-        /// ticks must pass before generating each audio sample, using fixed-point
-        /// arithmetic (16x scale) for precision when downsampling from CPU rate to
-        /// audio rate.
+        /// The last sample, without its steady part.
         /// </summary>
-        /// <param name="cpuFrequencyHz">CPU clock frequency in Hz (e.g. 3500000 for ZX Spectrum).</param>
-        /// <param name="audioSampleRate">Audio sample rate in Hz (typically 44100).</param>
-        /// <param name="magnitude">Volume level (0.25 is the conventional 1-bit-speaker level).</param>
-        public void Initialize(int cpuFrequencyHz, int audioSampleRate, float magnitude)
+        public float CurrentSample { get; private set; }
+
+        /// <summary>
+        /// What the pin drives.
+        /// </summary>
+        public BeeperCircuit Circuit
         {
-            _cpuFrequencyHz = cpuFrequencyHz;
-            _magnitude = magnitude;
-            _sampleRateHz = audioSampleRate;
-            RecomputeSamplePeriod();
+            get => _circuit;
+            set
+            {
+                CatchUp();
+                _circuit = value;
+                MakeLevels();
+            }
         }
 
         /// <summary>
-        /// Set the beeper state ON or OFF. Typically called when the emulated
-        /// system writes to the speaker I/O port (Spectrum: port $FE bit 4).
+        /// Sets the clock, the sample rate and the loudness.
         /// </summary>
-        /// <param name="soundOn">true = speaker ON (1), false = speaker OFF (0).</param>
-        public void SetSound(bool soundOn)
+        /// <param name="cpuFrequencyHz">
+        /// How often <see cref="Tick"/> is called in a second.
+        /// </param>
+        /// <param name="audioSampleRate">
+        /// The sample rate in Hz.
+        /// </param>
+        /// <param name="magnitude">
+        /// The step that the loudspeaker bit alone makes in the samples.
+        /// </param>
+        public void Initialize(int cpuFrequencyHz, int audioSampleRate, float magnitude)
         {
-            _state.SpeakerState = soundOn ? 1 : 0;
+            ArgumentOutOfRangeException.ThrowIfNegativeOrZero(cpuFrequencyHz);
+            ArgumentOutOfRangeException.ThrowIfNegativeOrZero(audioSampleRate);
+            CatchUp();
+            _clockHz = cpuFrequencyHz;
+            _magnitude = magnitude;
+            SetSampleRate(audioSampleRate);
         }
 
-        // ── ISoundChip ──────────────────────────────────────────────────────
+        /// <summary>
+        /// Sets the loudspeaker bit, with the cassette bit off.
+        /// </summary>
+        /// <param name="soundOn">
+        /// Bit 4 of port $FE.
+        /// </param>
+        public void SetSound(bool soundOn) => SetOutput(soundOn, false);
 
-        /// <summary>The mixer sets the chip's sample rate to match its own; recompute the sample period.</summary>
+        /// <summary>
+        /// Sets both bits that work on the sound pin.
+        /// </summary>
+        /// <param name="ear">
+        /// Bit 4 of port $FE, the loudspeaker.
+        /// </param>
+        /// <param name="mic">
+        /// Bit 3 of port $FE as a level: true is the higher voltage on the pin.
+        /// </param>
+        public void SetOutput(bool ear, bool mic)
+        {
+            int bits = (ear ? Ear : 0) | (mic ? Mic : 0);
+            if (bits == _bits) return;
+            CatchUp();
+            _bits = bits;
+        }
+
+        /// <summary>
+        /// Sets the rate of the samples. The one being made is dropped, because its length changes.
+        /// </summary>
+        /// <param name="hz">
+        /// The rate in Hz. Values of 0 and less are ignored.
+        /// </param>
         public void SetSampleRate(int hz)
         {
-            _sampleRateHz = hz;
-            RecomputeSamplePeriod();
+            if (hz <= 0) return;
+            CatchUp();
+            _sampleRate = hz;
+            _steady = FilterStage.HighPass(SteadyCornerHz, hz);
+            DropSample();
         }
 
-        /// <summary>Register with a mixer so the chip can push samples directly during its tick.</summary>
+        /// <inheritdoc/>
         public void RegisterWithSoundMixer(ISoundMixer mixer)
         {
-            _soundMixer = mixer;
+            CatchUp();
             SoundState.RegisterWithSoundMixer(mixer);
         }
 
         /// <summary>
-        /// Pull-based rendering is unused — the beeper is push-based: <see cref="Tick"/>
-        /// pushes samples into the mixer. Always returns 0 frames.
+        /// Runs the loudspeaker for a number of samples and gives them for both sides, with the volume, pan and mute of
+        /// <see cref="SoundState"/>.
         /// </summary>
-        public int Render(float[] buffer, int offset, int length) => 0;
+        /// <param name="buffer">
+        /// Takes the samples: left, right, left, right.
+        /// </param>
+        /// <param name="offset">
+        /// Where the first one goes.
+        /// </param>
+        /// <param name="length">
+        /// The number of pairs.
+        /// </param>
+        /// <returns>
+        /// The number of pairs made.
+        /// </returns>
+        public int Render(float[] buffer, int offset, int length)
+        {
+            ArgumentNullException.ThrowIfNull(buffer);
+            CatchUp();
+            float volume = SoundState.Enabled && !SoundState.Muted ? SoundState.Volume : 0f;
+            float pan = SoundState.Pan;
 
-        // ── ChipBase ────────────────────────────────────────────────────────
+            // The same rule as the mixer: panning to one side turns the other side down.
+            float left = pan > 0f ? volume * (1f - pan) : volume;
+            float right = pan < 0f ? volume * (1f + pan) : volume;
+
+            for (int i = 0; i < length; i++)
+            {
+                while (!PlayClocks(long.MaxValue, out _))
+                {
+                }
+
+                buffer[offset + (2 * i)] = CurrentSample * left;
+                buffer[offset + (2 * i) + 1] = CurrentSample * right;
+            }
+
+            _clocksToSample = 1;
+            return length;
+        }
 
         /// <summary>
-        /// Reset the beeper: silence the speaker and clear the DC-removal filter so a
-        /// machine reset cannot leave a stuck tone or a biased filter window.
+        /// Turns both bits off and empties the capacitor.
         /// </summary>
         public override void Reset()
         {
-            _state.Clear();
-            RecomputeSamplePeriod();
+            CatchUp();
+            _bits = 0;
+            _steady.Reset();
+            CurrentSample = 0f;
+            DropSample();
         }
 
         /// <summary>
-        /// Tick the beeper one CPU clock cycle. MUST be called at the CPU frequency
-        /// (e.g. 3.5 MHz for ZX Spectrum). Generates audio samples at the configured
-        /// sample rate by counting down CPU ticks, then pushes each finished sample
-        /// into the registered mixer.
+        /// Lets one clock of the processor go by.
         /// </summary>
         public override void Tick()
         {
-            // Count down CPU ticks (using fixed-point arithmetic for precision).
-            _state.TicksUntilNextSample -= FIXED_POINT_SCALE_FACTOR;
-
-            // Time to generate a new audio sample?
-            if (_state.TicksUntilNextSample <= 0)
-            {
-                // Reset counter for next sample.
-                _state.TicksUntilNextSample += _state.CpuTicksPerSample;
-
-                // Generate sample: convert speaker state (0/1) to volume, then apply DC adjustment.
-                // Step 1: SpeakerState (0 or 1) * Magnitude (0.25) = unipolar signal (0.0 or 0.25).
-                float unipolarSample = _state.SpeakerState * _state.Magnitude;
-
-                // Step 2: DC adjustment converts to bipolar signal (-0.125 to +0.125).
-                _state.CurrentSample = ApplyDcAdjustment(unipolarSample);
-
-                // Direct push to the mixer when a sample is ready.
-                _soundMixer?.PushSample(this, _state.CurrentSample);
-            }
+            if (IsEnabled && ++_clocksOwed >= _clocksToSample) Play(0);
         }
 
-        /// <summary>Most recent DC-adjusted sample — exposed for unit tests.</summary>
-        public float CurrentSample => _state.CurrentSample;
-
-        // ── Private helpers ─────────────────────────────────────────────────
-
-        private void RecomputeSamplePeriod()
+        /// <inheritdoc/>
+        public override void Clock(in SchedulerTick tick)
         {
-            int sampleRate = _sampleRateHz;
-            if (_cpuFrequencyHz > 0 && sampleRate > 0)
-            {
-                // CPU ticks per audio sample with 16x precision boost.
-                _state.CpuTicksPerSample = (_cpuFrequencyHz * FIXED_POINT_SCALE_FACTOR) / sampleRate;
-                _state.TicksUntilNextSample = _state.CpuTicksPerSample;
-            }
-            _state.Magnitude = _magnitude;
+            if (IsEnabled) Play(tick.Clocks);
         }
+
+        /// <inheritdoc/>
+        public void AttachWake(DeviceWake wake, double clockHz)
+        {
+            _wake = wake;
+        }
+
+        /// <inheritdoc/>
+        public long ClocksUntilWork()
+        {
+            if (!IsEnabled) return 0;    // it can be enabled again without a wake
+
+            long clocks = ClocksToSample() - _clocksOwed - 1;
+            return clocks > 0 ? clocks : 0;
+        }
+
+        private void DropSample()
+        {
+            _clocksToSample = 1;
+            _unitsDone = 0;
+            _sum = 0;
+        }
+
+        private void MakeLevels()
+        {
+            // Manual 48, page 1.10: saving to tape is barely heard from the loudspeaker, and the loudspeaker bit "boosts"
+            // the pin. With these voltages the cassette bit alone stays below the two junctions and is silent; together
+            // with the loudspeaker bit it is a step of 6 %. In the Spectrum 128 nothing is in the way, and the cassette
+            // bit alone is 10 % of the loudspeaker bit: "barely sufficient to modulate the sound carrier" (Manual 128,
+            // page 1.17).
+            double lost = _circuit == BeeperCircuit.Loudspeaker ? TwoJunctionsVolts : 0.0;
+            double silence = Math.Max(PinVolts[0] - lost, 0.0);
+            double ear = Math.Max(PinVolts[Ear] - lost, 0.0) - silence;
+            for (int bits = 0; bits < _levels.Length; bits++)
+            {
+                double volts = Math.Max(PinVolts[bits] - lost, 0.0) - silence;
+                _levels[bits] = (int)Math.Round(volts / ear * LevelOne);
+            }
+        }
+
+        // Plays all clocks up to now with the pin as it is. Whatever changes the sound calls this first, and the scheduler
+        // then hands over the clocks the loudspeaker slept through.
+        private void CatchUp()
+        {
+            _wake?.Invoke();
+            if (_clocksOwed != 0) Play(0);
+        }
+
+        private void Play(long clocks)
+        {
+            clocks += _clocksOwed;
+            _clocksOwed = 0;
+
+            // The mixer puts in the volume, pan and mute of SoundState.
+            while (PlayClocks(clocks, out clocks)) SoundState.Mixer?.PushSample(this, CurrentSample);
+
+            _clocksToSample = ClocksToSample();
+        }
+
+        private long ClocksToSample() => (_clockHz - _unitsDone + _sampleRate - 1) / _sampleRate;
 
         /// <summary>
-        /// DC adjustment filter (from StSound) — removes DC offset to centre the signal
-        /// around zero. Converts a unipolar signal (always positive: 0.0 or 0.25) to a
-        /// bipolar audio sample (centred around zero: -0.125 to +0.125).
-        ///
-        /// Uses a 512-sample moving-average filter to calculate the DC offset (average
-        /// value), then subtracts it from each sample to centre the waveform. This is
-        /// critical because a unipolar signal keeps the speaker cone pushed to one side
-        /// (can damage the speaker), while a bipolar signal makes the cone oscillate
-        /// forward/backward for proper sound generation, and audio equipment expects
-        /// signals centred at zero.
+        /// Runs until a sample is full or the clocks are used up, whichever comes first.
         /// </summary>
-        /// <param name="inputSample">Raw unipolar input sample (0.0 when OFF, magnitude when ON).</param>
-        /// <returns>DC-adjusted bipolar sample centred around zero.</returns>
-        private float ApplyDcAdjustment(float inputSample)
+        /// <remarks>
+        /// A sample is the mean of the voltage over the time the sample lasts. Programs that make several tones, or levels
+        /// in between, switch the bit many times within a sample.
+        /// </remarks>
+        /// <param name="clocks">
+        /// The clocks to run.
+        /// </param>
+        /// <param name="clocksLeft">
+        /// The clocks not run.
+        /// </param>
+        /// <returns>
+        /// True when <see cref="CurrentSample"/> is a new sample.
+        /// </returns>
+        private bool PlayClocks(long clocks, out long clocksLeft)
         {
-            // Remove oldest sample from running sum.
-            _state.DcAdjustmentSum -= _state.DcAdjustmentBuffer[_state.DcBufferPosition];
-            // Add new sample to running sum.
-            _state.DcAdjustmentSum += inputSample;
-            // Store new sample in circular buffer.
-            _state.DcAdjustmentBuffer[_state.DcBufferPosition] = inputSample;
-            // Advance position in circular buffer (wraps around using bit mask).
-            _state.DcBufferPosition = (_state.DcBufferPosition + 1) & (DC_FILTER_BUFFER_SIZE - 1);
-            // Return centred sample (input minus average).
-            return inputSample - (_state.DcAdjustmentSum / DC_FILTER_BUFFER_SIZE);
+            // At a sample rate above the clock one clock can fill more than one sample, and nothing is to run then.
+            long part = 0;
+            if (_unitsDone < _clockHz)
+            {
+                part = Math.Min(clocks, ClocksToSample());
+                _sum += _levels[_bits] * (part * _sampleRate);
+                _unitsDone += part * _sampleRate;
+            }
+
+            clocksLeft = clocks - part;
+            if (_unitsDone < _clockHz) return false;
+
+            // What the last clock has too much belongs to the next sample.
+            _unitsDone -= _clockHz;
+            long rest = _levels[_bits] * _unitsDone;
+            double mean = (double)(_sum - rest) / _clockHz;
+            _sum = rest;
+            CurrentSample = (float)_steady.Next(mean * _magnitude / LevelOne);
+            return true;
         }
     }
 }

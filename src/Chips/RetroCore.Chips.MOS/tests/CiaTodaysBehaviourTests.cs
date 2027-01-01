@@ -22,7 +22,9 @@ namespace RetroCore.Chips.MOS.Tests
     [Parallelizable(ParallelScope.All)]
     public class CiaTodaysBehaviourTests
     {
-        /// <summary>CNT changes three clocks after its underflow, as a logic design of the chip has it. Nobody has measured the pin.</summary>
+        /// <summary>
+        /// CNT changes three clocks after its underflow, as a logic design of the chip has it. Nobody has measured the pin.
+        /// </summary>
         [Test]
         public void SerialOutput_CntChangesThreeClocksAfterTheUnderflow()
         {
@@ -42,7 +44,9 @@ namespace RetroCore.Chips.MOS.Tests
         /// The flag of a change of direction in the middle of a byte comes in the first clock after the write, as a logic
         /// design of the chip has it. Nobody has measured the clock.
         /// </summary>
-        /// <param name="underflows">Underflows before the change.</param>
+        /// <param name="underflows">
+        /// Underflows before the change.
+        /// </param>
         [Test]
         public void DirectionChange_TheFlagComesInTheNextClock([Range(1, 14)] int underflows)
         {
@@ -57,7 +61,9 @@ namespace RetroCore.Chips.MOS.Tests
         /// A change of direction just after the first underflow of a byte: from the fourth clock on the bit has been counted
         /// and the flag comes.
         /// </summary>
-        /// <param name="late">Clocks from the underflow to the change.</param>
+        /// <param name="late">
+        /// Clocks from the underflow to the change.
+        /// </param>
         [Test]
         public void DirectionChange_JustAfterTheFirstFall([Range(0, 8)] int late)
         {
@@ -70,7 +76,9 @@ namespace RetroCore.Chips.MOS.Tests
         /// <summary>
         /// A byte written after the flag of the one before it, while the last bit is still on its way, goes out too.
         /// </summary>
-        /// <param name="late">Clocks from the 15th underflow to the write.</param>
+        /// <param name="late">
+        /// Clocks from the 15th underflow to the write.
+        /// </param>
         [Test]
         public void SerialOutput_ByteWrittenDuringTheLastBit([Range(0, 45)] int late)
         {
@@ -95,8 +103,12 @@ namespace RetroCore.Chips.MOS.Tests
             Assert.That(bits & 0xFF, Is.EqualTo(0xA6));
         }
 
-        /// <summary>A start with 0 in the counter, without a load, underflows two clocks after the write.</summary>
-        /// <param name="timer">Which timer.</param>
+        /// <summary>
+        /// A start with 0 in the counter, without a load, underflows two clocks after the write.
+        /// </summary>
+        /// <param name="timer">
+        /// Which timer.
+        /// </param>
         [Test]
         public void Start_FromZero([Values(TimerA, TimerB)] uint timer)
         {
@@ -114,7 +126,9 @@ namespace RetroCore.Chips.MOS.Tests
         /// A stop whose last count brings the counter to 0: it stands at 0 without a flag, and the next start underflows two
         /// clocks after its write.
         /// </summary>
-        /// <param name="timer">Which timer.</param>
+        /// <param name="timer">
+        /// Which timer.
+        /// </param>
         [Test]
         public void Stop_WithTheLastCountToZero([Values(TimerA, TimerB)] uint timer)
         {
@@ -132,8 +146,12 @@ namespace RetroCore.Chips.MOS.Tests
             Assert.That(cia.Peek(Interrupt), Is.EqualTo(FlagOf(timer)));
         }
 
-        /// <summary>On the first 6526 a mask bit cleared one clock before the flag holds the interrupt back.</summary>
-        /// <param name="timer">Which timer.</param>
+        /// <summary>
+        /// On the first 6526 a mask bit cleared one clock before the flag holds the interrupt back.
+        /// </summary>
+        /// <param name="timer">
+        /// Which timer.
+        /// </param>
         [Test]
         public void MaskClearedInTheClockBeforeTheFlag([Values(TimerA, TimerB)] uint timer)
         {
@@ -151,7 +169,9 @@ namespace RetroCore.Chips.MOS.Tests
         /// <summary>
         /// The alarm and the serial port do not have the fault of timer B: a read in the clock before the flag leaves it.
         /// </summary>
-        /// <param name="source">Interrupt bit.</param>
+        /// <param name="source">
+        /// Interrupt bit.
+        /// </param>
         [Test]
         public void ReadBeforeTheFlag_OfAlarmAndSerialPort([Values(FromAlarm, FromSerial)] byte source)
         {
@@ -165,7 +185,9 @@ namespace RetroCore.Chips.MOS.Tests
             Assert.That(cia.Read(Interrupt), Is.EqualTo(0x80 | source));
         }
 
-        /// <summary>Register B of the 8520 is not connected and reads $FF, whatever is written to it.</summary>
+        /// <summary>
+        /// Register B of the 8520 is not connected and reads $FF, whatever is written to it.
+        /// </summary>
         [Test]
         public void Cia8520_RegisterBReadsAllOnes()
         {
@@ -183,7 +205,9 @@ namespace RetroCore.Chips.MOS.Tests
         /// The carry fault of the 8520, when it is switched on: as the lower twelve bits run over, an alarm at the old upper
         /// half with twelve zeros comes. All 4096 upper halves; any other alarm of that half does not come.
         /// </summary>
-        /// <param name="fault">Whether it is switched on.</param>
+        /// <param name="fault">
+        /// Whether it is switched on.
+        /// </param>
         [Test]
         public void Cia8520_CarryFault([Values] bool fault)
         {
@@ -208,7 +232,9 @@ namespace RetroCore.Chips.MOS.Tests
             }
         }
 
-        /// <summary>A whole byte given to the serial port is in register C with its flag, for all 256 values.</summary>
+        /// <summary>
+        /// A whole byte given to the serial port is in register C with its flag, for all 256 values.
+        /// </summary>
         [Test]
         public void QueueSerialInput_PutsAWholeByteIn()
         {
@@ -226,7 +252,9 @@ namespace RetroCore.Chips.MOS.Tests
             }
         }
 
-        /// <summary>A fast serial byte is taken in input mode only, and the answer says whether it was.</summary>
+        /// <summary>
+        /// A fast serial byte is taken in input mode only, and the answer says whether it was.
+        /// </summary>
         [Test]
         public void DeliverFastSerialByte_IsTakenInInputModeOnly()
         {
@@ -245,7 +273,9 @@ namespace RetroCore.Chips.MOS.Tests
             Assert.That(cia.Read(Interrupt), Is.Zero);
         }
 
-        /// <summary>The mask bit of the serial port can be asked for.</summary>
+        /// <summary>
+        /// The mask bit of the serial port can be asked for.
+        /// </summary>
         [Test]
         public void SerialInterruptEnabled_FollowsTheMask()
         {
@@ -289,7 +319,9 @@ namespace RetroCore.Chips.MOS.Tests
             Assert.That(told, Is.EqualTo(new[] { "1", "0", "1", "0", "0", "0", "0", "1", "received A1" }));
         }
 
-        /// <summary>A register read is told with its number and value. A look with <c>PeekByte</c> is not.</summary>
+        /// <summary>
+        /// A register read is told with its number and value. A look with <c>PeekByte</c> is not.
+        /// </summary>
         [Test]
         public void OnRegisterRead_TellsReadsOnly()
         {

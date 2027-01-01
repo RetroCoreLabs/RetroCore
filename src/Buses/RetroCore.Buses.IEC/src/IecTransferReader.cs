@@ -243,6 +243,9 @@ namespace RetroCore.Buses.IEC
                 case IecTraceAddress.Reset:
                     BrokenOff("broken off by RESET", true, in record);
                     break;
+                case IecTraceAddress.NothingSent:
+                    NothingSent(in record);
+                    break;
             }
         }
 
@@ -752,6 +755,17 @@ namespace RetroCore.Buses.IEC
             {
                 LastStep(transfer)!.End = record.Time;
                 Finish(transfer, "bytes not read, " + record.Value.ToString("N0", CultureInfo.InvariantCulture) + " CLK pulses", false, record.Number, record.Time);
+            }
+        }
+
+        // The device that was told to talk sent no byte and the listener has given up. With nothing
+        // sent in the whole turn that is a file the drive does not have, and the turn is over: the
+        // computer says nothing more on the bus. After bytes it is left as it is: that was not seen.
+        private void NothingSent(in BusTraceRecord record)
+        {
+            if (_turn == Turn.Talk && _turnBytes == 0)
+            {
+                EndTurn(in record);
             }
         }
 

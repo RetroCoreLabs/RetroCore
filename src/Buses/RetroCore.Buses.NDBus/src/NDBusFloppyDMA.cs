@@ -246,6 +246,13 @@ namespace RetroCore.Buses.NDBus
             MICROPROGRAM_OUT_OF_RANGE = 0x15, // oct 25: the Z80 ran into FFH = RST 38H (ROM 0038H -> 1EAEH)
             TIMEOUT = 0x16,                   // oct 26: the NMI watchdog (ROM 0066H-0075H -> 1EB0H)
             TRACK_OUT_OF_RANGE = 0x18, // oct 30
+            // The three bus errors: the ND-100's memory did not answer a cycle of the card. The
+            // numbers are 40, 41 and 42 octal in the error code tables of ND-06.015.02 (ND-100
+            // Functional Description), ND-60.128.5 (SINTRAN III Reference Manual) and the Monitor
+            // Calls manual; the list in the comment below is one too high for them.
+            BUS_ERROR_COMMAND_FETCH = 0x20,   // oct 40
+            BUS_ERROR_STATUS_TRANSFER = 0x21, // oct 41
+            BUS_ERROR_DATA_TRANSFER = 0x22,   // oct 42
             ILLEGAL_COMMAND = 0x23,    // oct 43: a function code the firmware does not know (ND-11.021.1 section 3.9)
             /*
 			COMPARE ERROR(DURING COMPARE OF DATA) = oct 32
@@ -762,7 +769,12 @@ namespace RetroCore.Buses.NDBus
             for (int i = 0; i < buf.Length; i += 2)
             {
                 ushort w = (ushort)((buf[i] << 8) | (i + 1 < buf.Length ? buf[i + 1] : 0));
-                DMAWrite(address + (uint)(i >> 1), w);
+                // A machine with no memory at its first page has nowhere to take the message.
+                if (!TryDMAWrite(address + (uint)(i >> 1), w))
+                {
+                    Log("Autoload: no memory for the boot error image");
+                    break;
+                }
             }
 
             Log($"Autoload: DMA'd boot error image (code {Numeric.Num2Str((ushort)c, 2)}, {buf.Length} bytes) to ND-100 first page");
@@ -894,11 +906,21 @@ namespace RetroCore.Buses.NDBus
                 int i = idx + 2 * w;
                 if (toNd100)
                 {
-                    DMAWrite(ndAddress + (uint)w, (ushort)((z80Ram[i] << 8) | z80Ram[i + 1]));
+                    // No memory at the address: the move stops. For the ND-100 that is silent
+                    // (tests 13 and 14: the failure is kept in Z80 RAM only).
+                    if (!TryDMAWrite(ndAddress + (uint)w, (ushort)((z80Ram[i] << 8) | z80Ram[i + 1])))
+                    {
+                        return true;
+                    }
                 }
                 else
                 {
-                    ushort word = (ushort)DMARead(ndAddress + (uint)w);
+                    int read = DMAReadOrFail(ndAddress + (uint)w);
+                    if (read < 0)
+                    {
+                        return true;
+                    }
+                    ushort word = (ushort)read;
                     z80Ram[i] = (byte)(word >> 8);
                     z80Ram[i + 1] = (byte)(word & 0xFF);
                 }
@@ -1169,9 +1191,20 @@ namespace RetroCore.Buses.NDBus
                     // only (error 040/042, class 0) and the test still ends with NFINI = 0:
                     // silent for the ND-100.
                     StageBootBlock(CurrentUnit);
-                    ushort ndAddress = (ushort)DMARead(pointer);
-                    ushort z80Address = (ushort)DMARead(pointer + 1);
-                    int byteCount = (ushort)DMARead(pointer + 2);
+                    int field0 = DMAReadOrFail(pointer);
+                    int field1 = DMAReadOrFail(pointer + 1);
+                    int field2 = DMAReadOrFail(pointer + 2);
+                    if (field0 < 0 || field1 < 0 || field2 < 0)
+                    {
+                        // No memory at the field: the DMA failure is kept in Z80 RAM only and
+                        // the test ends silently (see above). Nothing is moved here. Whether the
+                        // ROM goes on to the move with what it got has not been read in it.
+                        Log($"test {test}: no memory at the parameter field {Numeric.Num2Str((int)pointer)}");
+                        break;
+                    }
+                    ushort ndAddress = (ushort)field0;
+                    ushort z80Address = (ushort)field1;
+                    int byteCount = (ushort)field2;
                     if (byteCount == 0)
                         byteCount = 0x10000;
                     Log($"test {test}: ND-100 {Numeric.Num2Str(ndAddress)} <-> Z80 {z80Address:X4}H, {byteCount} bytes");
@@ -1450,6 +1483,42 @@ namespace RetroCore.Buses.NDBus
 
 
 
+        /// <summary>
+        /// Set when a command block word could not be fetched: no memory answered at the address.
+        /// </summary>
+        private bool commandFetchFailed;
+
+        /// <summary>Fetches one word of the command block.</summary>
+        /// <param name="address">Physical word address.</param>
+        /// <returns>The word. 0 when no memory answers; <see cref="commandFetchFailed"/> is then
+        /// set and the command ends with error 40 before the value is used.</returns>
+        private uint FetchCommandWord(uint address)
+        {
+            int word = DMAReadOrFail(address);
+            if (word < 0)
+            {
+                commandFetchFailed = true;
+                return 0;
+            }
+            return (uint)word;
+        }
+
+        /// <summary>
+        /// Writes one word of the status block after the command block. When no memory answers it
+        /// is error 41 "ND-100 bus error status transfer"; the block cannot tell then, so the hard
+        /// error bit (7) of the status register does, with the code in the data register.
+        /// </summary>
+        /// <param name="address">Physical word address.</param>
+        /// <param name="data">The word.</param>
+        private void WriteStatusWord(uint address, ushort data)
+        {
+            if (!TryDMAWrite(address, data))
+            {
+                errorCode = ErrorCode.BUS_ERROR_STATUS_TRANSFER;
+                rsr1 |= StatusRegister1Bits.HardError;
+            }
+        }
+
         private void ExecuteFloppyGo()
         {
 
@@ -1487,26 +1556,43 @@ namespace RetroCore.Buses.NDBus
 
 
             // Read COMMAND WORD
-            uint commandWord = (uint)DMARead(commandBlockAddress);
+            commandFetchFailed = false;
+            uint commandWord = FetchCommandWord(commandBlockAddress);
 
 
             // Indicates the start address of the floppydisk. This is given as a logical sector address, starting with track 00, Side 0, Sector 1
             // Which is address 0 and increase to the maximum number of sectors
             // block = > address = 0, block 1 = > adddess = 4 (or 2 for 1024 B/sect)
-            uint diskAddress = (uint)DMARead(commandBlockAddress + 1);
+            uint diskAddress = FetchCommandWord(commandBlockAddress + 1);
 
             //Mem address - indicates where to start in the ND-100 memory
-            uint memAddressHi = (uint)(DMARead(commandBlockAddress + 2) & 0xFF); // Bits 23-16
-            uint memAddress = (uint)DMARead(commandBlockAddress + 3); // Bits 15-0
+            uint memAddressHi = FetchCommandWord(commandBlockAddress + 2) & 0xFF; // Bits 23-16
+            uint memAddress = FetchCommandWord(commandBlockAddress + 3); // Bits 15-0
             memAddress = memAddress | memAddressHi << 16;
 
 
-            uint wordCountHi = (uint)DMARead(commandBlockAddress + 4); // Bit 15 = 1 => WordCount, 0=SectorCount. Bit 7-0 WordCountHi
+            uint wordCountHi = FetchCommandWord(commandBlockAddress + 4); // Bit 15 = 1 => WordCount, 0=SectorCount. Bit 7-0 WordCountHi
             bool isWC = (wordCountHi & 1 << 15) != 0;
             wordCountHi &= 0xFF;
 
-            uint wordCount = (uint)DMARead(commandBlockAddress + 5); // Word count / Sector count
+            uint wordCount = FetchCommandWord(commandBlockAddress + 5); // Word count / Sector count
             wordCount |= wordCountHi << 16;
+
+            if (commandFetchFailed)
+            {
+                // Error 40, "ND-100 bus error command fetch": no memory at the command block.
+                // Nothing in the block can be used, and no status can be written to an address
+                // that does not answer, so only the registers tell: not active, ready, the code
+                // in status word 1 in the data register, and the interrupt.
+                Log($"No memory at the command block {Numeric.Num2Str((int)commandBlockAddress)}: error 040");
+                errorCode = ErrorCode.BUS_ERROR_COMMAND_FETCH;
+                rsr1 &= ~StatusRegister1Bits.DeviceActive;
+                rsr1 |= StatusRegister1Bits.ReadyForTransfer;
+                dataOut = CalculateStatusWord1();
+                SetInterruptBit((rsr1 & StatusRegister1Bits.InterruptEnabled) != 0
+                    && (rsr1 & StatusRegister1Bits.ReadyForTransfer) != 0);
+                return;
+            }
 
 #if DEBUG_COMMAND_BLOCK
 			Log($"Command block received from memory at {commandBlockAddress:X8}");
@@ -1550,9 +1636,9 @@ namespace RetroCore.Buses.NDBus
                 rsr1 &= ~StatusRegister1Bits.DeviceActive;
                 rsr1 |= StatusRegister1Bits.ReadyForTransfer;
                 ushort errStatus = CalculateStatusWord1();
-                DMAWrite(commandBlockAddress + 6, errStatus);
-                DMAWrite(commandBlockAddress + 7, (ushort)(unit << 8));
-                dataOut = errStatus;
+                WriteStatusWord(commandBlockAddress + 6, errStatus);
+                WriteStatusWord(commandBlockAddress + 7, (ushort)(unit << 8));
+                dataOut = CalculateStatusWord1(); // again: the status transfer itself may have failed (error 41)
                 SetInterruptBit((rsr1 & StatusRegister1Bits.InterruptEnabled) != 0
                     && (rsr1 & StatusRegister1Bits.ReadyForTransfer) != 0);
                 return;
@@ -1635,9 +1721,9 @@ namespace RetroCore.Buses.NDBus
                     rsr1 &= ~StatusRegister1Bits.DeviceActive;
                     rsr1 |= StatusRegister1Bits.ReadyForTransfer;
                     ushort wpStatus = CalculateStatusWord1();
-                    DMAWrite(commandBlockAddress + 6, wpStatus);
-                    DMAWrite(commandBlockAddress + 7, (ushort)(unit << 8));
-                    dataOut = wpStatus;
+                    WriteStatusWord(commandBlockAddress + 6, wpStatus);
+                    WriteStatusWord(commandBlockAddress + 7, (ushort)(unit << 8));
+                    dataOut = CalculateStatusWord1(); // again: the status transfer itself may have failed (error 41)
                     SetInterruptBit((rsr1 & StatusRegister1Bits.InterruptEnabled) != 0
                         && (rsr1 & StatusRegister1Bits.ReadyForTransfer) != 0);
                     return;
@@ -1683,9 +1769,9 @@ namespace RetroCore.Buses.NDBus
                             rsr1 |= StatusRegister1Bits.ReadyForTransfer;
                             // Write error status to command block so SINTRAN sees the failure
                             ushort errStatus = CalculateStatusWord1();
-                            DMAWrite(commandBlockAddress + 6, errStatus);
-                            DMAWrite(commandBlockAddress + 7, (ushort)(unit << 8));
-                            dataOut = errStatus;
+                            WriteStatusWord(commandBlockAddress + 6, errStatus);
+                            WriteStatusWord(commandBlockAddress + 7, (ushort)(unit << 8));
+                            dataOut = CalculateStatusWord1(); // again: the status transfer itself may have failed (error 41)
                             SetInterruptBit((rsr1 & StatusRegister1Bits.InterruptEnabled) != 0
                                 && (rsr1 & StatusRegister1Bits.ReadyForTransfer) != 0);
                             return;
@@ -1695,7 +1781,13 @@ namespace RetroCore.Buses.NDBus
                         while (wordsToRead > 0)
                         {
                             ushort word = (ushort)((block[offset] << 8) | block[offset + 1]); // big-endian
-                            DMAWrite(memAddress, word);
+                            if (!TryDMAWrite(memAddress, word))
+                            {
+                                // Error 42, "ND-100 bus error data transfer": no memory at the
+                                // address. The command ends here; the status block tells.
+                                errorCode = ErrorCode.BUS_ERROR_DATA_TRANSFER;
+                                break;
+                            }
                             memAddress++;
                             wordsToRead--;
                             wordsTransfered++;
@@ -1723,13 +1815,27 @@ namespace RetroCore.Buses.NDBus
                         int offset = 0;
                         while (wordsToRead > 0)
                         {
-                            data = DMARead(memAddress);
+                            data = DMAReadOrFail(memAddress);
+                            if (data < 0)
+                            {
+                                // Error 42, "ND-100 bus error data transfer": no memory at the
+                                // address. There is no word to write, so nothing of this
+                                // command goes to the diskette.
+                                errorCode = ErrorCode.BUS_ERROR_DATA_TRANSFER;
+                                break;
+                            }
                             block[offset] = (byte)((data >> 8) & 0xFF);     // big-endian high byte
                             block[offset + 1] = (byte)(data & 0xFF);         // big-endian low byte
                             memAddress++;
                             wordsToRead--;
                             wordsTransfered++;
                             offset += 2;
+                        }
+
+                        if (errorCode == ErrorCode.BUS_ERROR_DATA_TRANSFER)
+                        {
+                            QueueIODelay(IODELAY_FLOPPY, ReadEnd, unit, InterruptLevel);
+                            break;
                         }
 
                         if (!WriteBlockToStorage(unit, position, block, byteCount))
@@ -1739,9 +1845,9 @@ namespace RetroCore.Buses.NDBus
                             rsr1 |= StatusRegister1Bits.ReadyForTransfer;
                             // Write error status to command block so SINTRAN sees the failure
                             ushort errStatus = CalculateStatusWord1();
-                            DMAWrite(commandBlockAddress + 6, errStatus);
-                            DMAWrite(commandBlockAddress + 7, (ushort)(unit << 8));
-                            dataOut = errStatus;
+                            WriteStatusWord(commandBlockAddress + 6, errStatus);
+                            WriteStatusWord(commandBlockAddress + 7, (ushort)(unit << 8));
+                            dataOut = CalculateStatusWord1(); // again: the status transfer itself may have failed (error 41)
                             SetInterruptBit((rsr1 & StatusRegister1Bits.InterruptEnabled) != 0
                                 && (rsr1 & StatusRegister1Bits.ReadyForTransfer) != 0);
                             return;
@@ -1776,7 +1882,11 @@ namespace RetroCore.Buses.NDBus
                             n = ExtStatusWords;
                         for (uint w = 0; w < n; w++)
                         {
-                            DMAWrite(memAddress, ext[w]);
+                            if (!TryDMAWrite(memAddress, ext[w]))
+                            {
+                                errorCode = ErrorCode.BUS_ERROR_DATA_TRANSFER; // 42, as a read
+                                break;
+                            }
                             memAddress++;
                             wordsTransfered++;
                         }
@@ -1933,18 +2043,18 @@ namespace RetroCore.Buses.NDBus
 
                 // Status 1
                 Status1 = CalculateStatusWord1();
-                DMAWrite(commandBlockAddress + 6, Status1);
+                WriteStatusWord(commandBlockAddress + 6, Status1);
 
                 // Status 2
-                DMAWrite(commandBlockAddress + 7, Status2);
+                WriteStatusWord(commandBlockAddress + 7, Status2);
 
                 // Send back last mem address
-                DMAWrite(commandBlockAddress + 8, (ushort)((memAddress >> 16) & 0xFF)); // HI
-                DMAWrite(commandBlockAddress + 9, (ushort)(memAddress & 0xFFFF)); // LO
+                WriteStatusWord(commandBlockAddress + 8, (ushort)((memAddress >> 16) & 0xFF)); // HI
+                WriteStatusWord(commandBlockAddress + 9, (ushort)(memAddress & 0xFFFF)); // LO
 
                 // Update words to read
-                DMAWrite(commandBlockAddress + 10, (ushort)((wordsTransfered >> 16) & 0xFF)); // HI
-                DMAWrite(commandBlockAddress + 11, (ushort)(wordsTransfered & 0xFFFF)); //LO
+                WriteStatusWord(commandBlockAddress + 10, (ushort)((wordsTransfered >> 16) & 0xFF)); // HI
+                WriteStatusWord(commandBlockAddress + 11, (ushort)(wordsTransfered & 0xFFFF)); //LO
 
 
 #if DEBUG_COMMAND_BLOCK
@@ -1985,7 +2095,8 @@ namespace RetroCore.Buses.NDBus
             uint commandBlockAddress = pointerLO | (pointerHI << 16);
 
             ushort Status1 = CalculateStatusWord1();
-            DMAWrite(commandBlockAddress + 6, Status1);
+            WriteStatusWord(commandBlockAddress + 6, Status1);
+            Status1 = CalculateStatusWord1(); // again: the status transfer itself may have failed (error 41)
             // Command completion (ROM 06B3H): after the status block DMA the firmware writes the
             // error code to DHI (071CH) and the low status byte to DLO (0721H), so IOX +0 reads
             // status word 1 after every command. TPE FLOPPY-STREA reads it there.

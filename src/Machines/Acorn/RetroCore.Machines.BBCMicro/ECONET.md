@@ -160,7 +160,8 @@ hosts to `:32768` explicitly.
 (scout → scout-ack → data → data-ack) into one DATA + one ACK; `EconetAunGateway` synthesises the
 missing halves locally — auto-acking the ROM's scout, sending the data as one AUN DATA, and
 releasing the ROM's final ack when the remote AUN ACK returns (and the mirror image inbound).
-This is modelled on BeebEm's `Econet.cpp` `fourwaystage`. **Proven over real UDP** between two
+Sources: Acorn's *Econet Advanced User Guide* (the four frames) and *AUN Manager's Guide* (the one
+message), and J. G. Harston's *Econet over IP* (the layout of the message). **Proven over real UDP** between two
 instances (`EconetUdpLinkTests.AunFourWay_OverRealUdp_BetweenTwoInstances`), plus unit tests of
 each direction.
 
@@ -259,8 +260,7 @@ is the bridge still to build, alongside the HLE file server.
 ## What's next
 
 1. **HLE file server** — a virtual station answering the file-server port so `*I AM`,
-   `*CAT`, `*LOAD`, `*SAVE` work against a folder of files. (BeebEm's `Src/Econet.cpp`
-   is the reference model.)
+   `*CAT`, `*LOAD`, `*SAVE` work against a folder of files.
 2. **Host wiring** — a way to connect two running RetroCore machines to one bus, or to
    AUN peers over the network, from the desktop rather than in code.
 

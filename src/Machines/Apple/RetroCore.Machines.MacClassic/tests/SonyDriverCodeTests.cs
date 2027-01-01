@@ -43,7 +43,9 @@ namespace RetroCore.Machines.MacClassic.Tests
         private List<uint> _retraceTasks = null!;
         private int _blocksLeft;
 
-        /// <summary>Puts the driver at an even address, as the ROM has it, and the caller's return addresses.</summary>
+        /// <summary>
+        /// Puts the driver at an even address, as the ROM has it, and the caller's return addresses.
+        /// </summary>
         [SetUp]
         public void SetUp()
         {
@@ -73,7 +75,9 @@ namespace RetroCore.Machines.MacClassic.Tests
         /// Open makes the variables, a drive for each connector with one, one timer task that is not started and
         /// a retrace task, and answers noErr in D0 and ioResult (II-193: for Open D0 alone is not enough).
         /// </summary>
-        /// <param name="drives">Number of drives the host has.</param>
+        /// <param name="drives">
+        /// Number of drives the host has.
+        /// </param>
         [TestCase(2)]
         [TestCase(1)]
         [TestCase(0)]
@@ -106,8 +110,12 @@ namespace RetroCore.Machines.MacClassic.Tests
             Assert.That(Read16(task + 12), Is.Zero, "vblPhase");
         }
 
-        /// <summary>A full heap gives openErr, no tasks, no drives, and everything back (II-193, II-201).</summary>
-        /// <param name="blocks">Number of blocks the heap can give.</param>
+        /// <summary>
+        /// A full heap gives openErr, no tasks, no drives, and everything back (II-193, II-201).
+        /// </summary>
+        /// <param name="blocks">
+        /// Number of blocks the heap can give.
+        /// </param>
         [TestCase(0)]
         [TestCase(1)]
         [TestCase(2)]
@@ -131,12 +139,24 @@ namespace RetroCore.Machines.MacClassic.Tests
         /// An immediate call ends with RTS and the result in D0 and ioResult; a queued one goes to IODone with the
         /// result in D0; when the host says "in progress" both return, with 0 (Devices 1-30; II-193).
         /// </summary>
-        /// <param name="entry">1 Prime, 2 Control, 3 Status.</param>
-        /// <param name="request">What the host must be asked.</param>
-        /// <param name="immediate">The immediate form of the call.</param>
-        /// <param name="answer">The host's answer.</param>
-        /// <param name="result">Expected in D0.</param>
-        /// <param name="ioDone">The driver ends in IODone.</param>
+        /// <param name="entry">
+        /// 1 Prime, 2 Control, 3 Status.
+        /// </param>
+        /// <param name="request">
+        /// What the host must be asked.
+        /// </param>
+        /// <param name="immediate">
+        /// The immediate form of the call.
+        /// </param>
+        /// <param name="answer">
+        /// The host's answer.
+        /// </param>
+        /// <param name="result">
+        /// Expected in D0.
+        /// </param>
+        /// <param name="ioDone">
+        /// The driver ends in IODone.
+        /// </param>
         [TestCase(1, 2, true, 0, 0, false)]
         [TestCase(1, 2, true, -65, -65, false)]
         [TestCase(1, 2, true, 1, 0, false)]
@@ -164,8 +184,12 @@ namespace RetroCore.Machines.MacClassic.Tests
             Assert.That(Read16(ParameterBlock + 16), Is.EqualTo(immediate ? (ushort)result : (ushort)0x7777), "ioResult of a queued call belongs to IODone");
         }
 
-        /// <summary>KillIO goes back to its caller, also when the call is not immediate (II-194).</summary>
-        /// <param name="immediate">The immediate form of the call.</param>
+        /// <summary>
+        /// KillIO goes back to its caller, also when the call is not immediate (II-194).
+        /// </summary>
+        /// <param name="immediate">
+        /// The immediate form of the call.
+        /// </param>
         [TestCase(true)]
         [TestCase(false)]
         public void KillIO_ReturnsToTheCaller(bool immediate)
@@ -175,8 +199,12 @@ namespace RetroCore.Machines.MacClassic.Tests
             Assert.That((short)_cpu.State.D0, Is.Zero);
         }
 
-        /// <summary>The periodic Control call, accRun = 65, posts an event for each drive that got a disk (II-68, II-189).</summary>
-        /// <param name="disks">Number of drives with a new disk.</param>
+        /// <summary>
+        /// The periodic Control call, accRun = 65, posts an event for each drive that got a disk (II-68, II-189).
+        /// </summary>
+        /// <param name="disks">
+        /// Number of drives with a new disk.
+        /// </param>
         [TestCase(0)]
         [TestCase(1)]
         [TestCase(2)]
@@ -193,7 +221,9 @@ namespace RetroCore.Machines.MacClassic.Tests
         /// The retrace task does the same, sets its count again (II-350), and changes no register but A0 to A3 and
         /// D0 to D3 (II-351).
         /// </summary>
-        /// <param name="disks">Number of drives with a new disk.</param>
+        /// <param name="disks">
+        /// Number of drives with a new disk.
+        /// </param>
         [TestCase(0)]
         [TestCase(1)]
         [TestCase(2)]
@@ -254,7 +284,9 @@ namespace RetroCore.Machines.MacClassic.Tests
             Assert.Fail("the call does not end");
         }
 
-        /// <summary>The disk driver cannot be closed: closErr (II-193, II-212).</summary>
+        /// <summary>
+        /// The disk driver cannot be closed: closErr (II-193, II-212).
+        /// </summary>
         [Test]
         public void Close_AnswersCloseErr()
         {

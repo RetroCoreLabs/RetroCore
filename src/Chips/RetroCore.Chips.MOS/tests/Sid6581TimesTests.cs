@@ -155,7 +155,9 @@ namespace RetroCore.Chips.MOS.Tests
                 new[] { 0xBF, 0x3F, 0x1F, 0x0F, 0x0B, 0x03, 0x01, 0x00 }, before: 0xFF);
         }
 
-        /// <summary>A waveform selected again and taken away again starts the time anew (osc3-wave0 of the C64 test collection).</summary>
+        /// <summary>
+        /// A waveform selected again and taken away again starts the time anew (osc3-wave0 of the C64 test collection).
+        /// </summary>
         [Test]
         public void NoWaveform_SelectedAgain_StartsTheTimeAgain()
         {

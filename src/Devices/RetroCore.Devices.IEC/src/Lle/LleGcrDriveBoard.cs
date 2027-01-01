@@ -266,7 +266,9 @@ namespace RetroCore.Devices.IEC.Lle
             _cpu.ClearInterrupt(IrqType.IRQ);
             ReleaseAllBusLines();
             // Put the device-number jumpers and the idle bus levels on VIA1's pins, so the ROM
-            // reads the right jumpers before the first bus edge arrives.
+            // reads the right jumpers before the first bus edge arrives. CA1 (ATN IN) is low at
+            // rest; the VIA must know that level to see the first ATN as an edge.
+            _via1.SetCa1(false);
             PresentBusToVia1();
         }
 
@@ -305,6 +307,13 @@ namespace RetroCore.Devices.IEC.Lle
         public void MountG64(ReadOnlySpan<byte> file, string? path, bool writeProtected)
         {
             GcrDisk disk = G64Disk.Read(file, out G64Image image);
+            string[] damaged = G64Disk.DamagedTracks(image);
+            for (int i = 0; i < damaged.Length; i++)
+            {
+                RetroCore.Common.Logger.Log(
+                    $"GCR disk: '{path ?? "(no file)"}' has a damaged track, which the drive finds unformatted: {damaged[i]}",
+                    RetroCore.Common.Logger.LogLevel.Warning);
+            }
             bool canWrite = !writeProtected && path != null && !new FileInfo(path).IsReadOnly;
             _mechanism.Mount(disk, canWrite ? new G64WriteBack(disk, image, path!) : null, !canWrite);
         }

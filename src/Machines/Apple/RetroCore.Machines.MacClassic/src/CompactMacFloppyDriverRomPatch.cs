@@ -31,8 +31,9 @@ namespace RetroCore.Machines.MacClassic
     /// stub at the same place) is accepted too: the driver region is rewritten and the earlier
     /// checksum work-around in the power-on test is put back to the stock instruction.
     /// </para>
+    /// <para><b>Where the driver lives</b></para>
     /// <para>
-    /// <b>Where the driver lives.</b> In the Mac Plus V3 ROM (checksum <c>4D1F8172</c>) the
+    /// In the Mac Plus V3 ROM (checksum <c>4D1F8172</c>) the
     /// <c>.Sony</c> DRVR header sits at ROM offset <c>0x17D30</c> (Mac address <c>$417D30</c>):
     /// flags <c>$4F00</c>, then the Open/Prime/Control/Status/Close offsets, then the name
     /// <c>.Sony</c>. Its Prime routine is the furthest entry at <c>+$33A</c>, so the stock driver
@@ -40,8 +41,9 @@ namespace RetroCore.Machines.MacClassic
     /// stock image for long words in that range). The replacement is 296 bytes and stays well
     /// inside the first <c>$33A</c>.
     /// </para>
+    /// <para><b>What the driver does</b></para>
     /// <para>
-    /// <b>What the driver does.</b> The work is done by the host. The driver keeps the rules of the Device
+    /// The work is done by the host. The driver keeps the rules of the Device
     /// Manager and makes what the System expects a disk driver to have:
     ///  - Open makes the driver's variables ($310 bytes in the system heap, address in the low-memory variable
     ///    SonyVars), a drive status record and a place in the drive queue for each drive the host has, a timer
@@ -54,15 +56,17 @@ namespace RetroCore.Machines.MacClassic
     ///    does not call SystemTask.
     ///  - Close answers <c>closErr</c>.
     /// </para>
+    /// <para><b>How it calls the host</b></para>
     /// <para>
-    /// <b>How it calls the host.</b> All of them go through one routine. It puts D0, D1, A0 and A1 on the stack,
+    /// All of them go through one routine. It puts D0, D1, A0 and A1 on the stack,
     /// which is the call record (<see cref="HostFloppyCallRecord"/>), and writes the address of the record to
     /// <see cref="HostCallAddress"/>. The host does the work before that write ends and puts the answer into the
     /// record, from where the routine takes D0. A record belongs to one call, so an interrupt between two
     /// instructions can make a call of its own.
     /// </para>
+    /// <para><b>Checksum</b></para>
     /// <para>
-    /// <b>Checksum.</b> The first long word of a Macintosh ROM is the 32-bit sum of every 16-bit
+    /// The first long word of a Macintosh ROM is the 32-bit sum of every 16-bit
     /// word after it; the power-on test recomputes it and compares. The stock image gives
     /// <c>4D1F8172</c>. After the driver is replaced the sum is recomputed and stored, so the test
     /// passes with the real instruction in place rather than a patched-out compare.
@@ -72,25 +76,39 @@ namespace RetroCore.Machines.MacClassic
     {
         #region Constants
 
-        /// <summary>Size of a Macintosh Plus ROM image.</summary>
+        /// <summary>
+        /// Size of a Macintosh Plus ROM image.
+        /// </summary>
         public const int PlusRomSize = 128 * 1024;
 
-        /// <summary>Size of a Macintosh SE ROM image.</summary>
+        /// <summary>
+        /// Size of a Macintosh SE ROM image.
+        /// </summary>
         public const int SeRomSize = 256 * 1024;
 
-        /// <summary>Checksum (first long word) of the stock Mac Plus V3 ROM.</summary>
+        /// <summary>
+        /// Checksum (first long word) of the stock Mac Plus V3 ROM.
+        /// </summary>
         public const uint StockChecksum = 0x4D1F8172;
 
-        /// <summary>ROM offset of the <c>.Sony</c> DRVR header in the Mac Plus V3 ROM (what <see cref="FindSonyDriver"/> returns for it).</summary>
+        /// <summary>
+        /// ROM offset of the <c>.Sony</c> DRVR header in the Mac Plus V3 ROM (what <see cref="FindSonyDriver"/> returns for it).
+        /// </summary>
         public const int PlusSonyDriverOffset = 0x17D30;
 
-        /// <summary>ROM offset of the <c>.Sony</c> DRVR header in the Mac SE ROM (what <see cref="FindSonyDriver"/> returns for it).</summary>
+        /// <summary>
+        /// ROM offset of the <c>.Sony</c> DRVR header in the Mac SE ROM (what <see cref="FindSonyDriver"/> returns for it).
+        /// </summary>
         public const int SeSonyDriverOffset = 0x34680;
 
-        /// <summary>Length of the DRVR header up to and including the name: 18 bytes of fields, then the 6-byte name.</summary>
+        /// <summary>
+        /// Length of the DRVR header up to and including the name: 18 bytes of fields, then the 6-byte name.
+        /// </summary>
         private const int DriverHeaderLength = 24;
 
-        /// <summary>The DRVR name field: length 5, <c>.Sony</c>.</summary>
+        /// <summary>
+        /// The DRVR name field: length 5, <c>.Sony</c>.
+        /// </summary>
         private static readonly byte[] SonyName = { 0x05, 0x2E, 0x53, 0x6F, 0x6E, 0x79 };
 
         /// <summary>
@@ -111,7 +129,9 @@ namespace RetroCore.Machines.MacClassic
         /// </summary>
         private const int ChecksumCompareOffset = 0x00D92;
 
-        /// <summary>Stock <c>eor.l d3,d1</c>.</summary>
+        /// <summary>
+        /// Stock <c>eor.l d3,d1</c>.
+        /// </summary>
         private static readonly byte[] StockChecksumCompare = { 0xB7, 0x81 };
 
         /// <summary>
@@ -303,8 +323,12 @@ namespace RetroCore.Machines.MacClassic
         /// Is <paramref name="rom"/> a Mac Plus V3 image this patch can be applied to — either the
         /// stock ROM, or one that already carries a replacement floppy driver at the same place?
         /// </summary>
-        /// <param name="rom">ROM image bytes.</param>
-        /// <returns><c>true</c> when <see cref="Apply"/> will accept the image.</returns>
+        /// <param name="rom">
+        /// ROM image bytes.
+        /// </param>
+        /// <returns>
+        /// <c>true</c> when <see cref="Apply"/> will accept the image.
+        /// </returns>
         public static bool CanApply(byte[] rom)
         {
             return FindSonyDriver(rom) >= 0;
@@ -348,9 +372,15 @@ namespace RetroCore.Machines.MacClassic
         /// over the ROM's own, put back the Plus power-on checksum compare if an earlier patch
         /// had defeated it, and store the recomputed checksum in the first long word.
         /// </summary>
-        /// <param name="rom">The source image (left untouched).</param>
-        /// <param name="patched">The patched copy.</param>
-        /// <returns><c>false</c> when the image has no <c>.Sony</c> driver header; <paramref name="patched"/> is then null.</returns>
+        /// <param name="rom">
+        /// The source image (left untouched).
+        /// </param>
+        /// <param name="patched">
+        /// The patched copy.
+        /// </param>
+        /// <returns>
+        /// <c>false</c> when the image has no <c>.Sony</c> driver header; <paramref name="patched"/> is then null.
+        /// </returns>
         public static bool Apply(byte[] rom, out byte[]? patched)
         {
             patched = null;
@@ -381,8 +411,12 @@ namespace RetroCore.Machines.MacClassic
         /// The ROM's own checksum: the 32-bit sum of every big-endian 16-bit word after the first
         /// long word. The stock Mac Plus V3 image sums to <see cref="StockChecksum"/>.
         /// </summary>
-        /// <param name="rom">ROM image bytes (even length).</param>
-        /// <returns>The sum the power-on test expects to find at offset 0.</returns>
+        /// <param name="rom">
+        /// ROM image bytes (even length).
+        /// </param>
+        /// <returns>
+        /// The sum the power-on test expects to find at offset 0.
+        /// </returns>
         public static uint ComputeRomSum(byte[] rom)
         {
             uint sum = 0;
@@ -399,8 +433,12 @@ namespace RetroCore.Machines.MacClassic
         /// <see cref="Apply"/> and for a file changed by another program: each has a DRVR header whose name is
         /// <c>.Sony</c>, and the address of its host call somewhere in the first <c>$33A</c> bytes of the driver.
         /// </summary>
-        /// <param name="rom">ROM image bytes.</param>
-        /// <returns><c>true</c> when a replacement floppy driver is present.</returns>
+        /// <param name="rom">
+        /// ROM image bytes.
+        /// </param>
+        /// <returns>
+        /// <c>true</c> when a replacement floppy driver is present.
+        /// </returns>
         public static bool IsPatchedDriver(byte[] rom)
         {
             int driver = FindSonyDriver(rom);
