@@ -512,7 +512,9 @@ namespace RetroCore.CPU.Intelx86.Translation
             MemoryAccess.DropFetchBlock(ref cpu);
             // Phase 1 (mode-handling fix): unpack the TSS EFLAGS image into the
             // typed flag fields (including IOPL/NT/VM) — the source of truth.
-            RetroCore.CPU.Intelx86.FlagCompute.UnpackEFlags(ref cpu, ReadDword(ref cpu, tssBase + TssOffEflags));
+            // Every flag this processor has; its reserved bits do not take the image's value.
+            RetroCore.CPU.Intelx86.FlagCompute.SetFlagsMasked(ref cpu, ReadDword(ref cpu, tssBase + TssOffEflags),
+                RetroCore.CPU.Intelx86.FlagCompute.TaskSwitchFlags(in cpu));
 
             // LDTR — load LDT selector then walk GDT to populate
             // LdtrBase/Limit/Access (mirrors what LLDT does).
