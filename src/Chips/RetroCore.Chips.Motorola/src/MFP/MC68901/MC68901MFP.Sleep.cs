@@ -28,7 +28,7 @@ namespace RetroCore.Chips.Motorola.MFP.MC68901
         /// </returns>
         public long ClocksUntilWork()
         {
-            long clocks = SeparateTimerClock ? long.MaxValue : regs.ClocksUntilTimeout();
+            long clocks = SeparateTimerClock ? long.MaxValue : ClocksToNextTimeOut();
             return clocks == long.MaxValue ? IWakeableDevice.NoWorkUntilWoken : clocks - 1;
         }
 
@@ -46,8 +46,8 @@ namespace RetroCore.Chips.Motorola.MFP.MC68901
             {
                 // The clock on which a timer runs out is taken by Tick, which also keeps the order of
                 // timers that run out together.
-                long idle = Math.Min(regs.ClocksUntilTimeout(), left) - 1;
-                if (idle > 0) regs.SkipClocks(idle);
+                long idle = Math.Min(ClocksToNextTimeOut(), left) - 1;
+                if (idle > 0) PassQuietClocks(idle);
                 Tick();
                 left -= idle + 1;
             }
