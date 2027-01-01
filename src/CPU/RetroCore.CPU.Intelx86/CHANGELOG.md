@@ -4,6 +4,12 @@ All notable changes to this package will be documented in this file.
 
 ## [Unreleased]
 
+### Changed — clock counts of the 8086, 80186 and 80286 from Intel's manuals (2027-01-01)
+
+Every count is read from the printed page and names its manual, order number, year and page. On the 8086, 8088 and 80186 a
+taken jump or loop and a repeated string instruction now cost what the page prints for them; until now they cost the count
+of the jump not taken and of one plain string instruction. `CycleTiming.Timing` and the tables it read are gone.
+
 ### Added — options in the constructor
 
 The constructor takes `CpuOptions` as its last parameter, as every CPU does. Every instruction counts one clock (`Fast`), and

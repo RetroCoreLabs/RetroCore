@@ -23,8 +23,8 @@ namespace RetroCore.CPU.Intelx86.CycleTiming
     /// Example, on the handler for ADD r/m8,r8 (opcode 00):
     /// </para>
     /// <code>
-    /// [Cycles(CpuLevel.Intel8086, Reg = 0, Mem = 0, Source = "TODO")]
-    /// [Cycles(CpuLevel.Intel80286, Reg = 0, Mem = 0, Source = "TODO")]
+    /// [Cycles(CpuLevel.Intel8086, Reg = 3, Mem = 16, Source = "...")]
+    /// [Cycles(CpuLevel.Intel80286, Reg = 2, Mem = 7, Source = "...")]
     /// </code>
     /// <para>
     /// This reads: on an 8086, 3 clocks when both operands are registers, and 16 clocks plus the
@@ -122,9 +122,10 @@ namespace RetroCore.CPU.Intelx86.CycleTiming
         /// <see cref="Reg"/> (an instruction without a memory form, such as MOV r16,imm16).
         /// </summary>
         /// <remarks>
-        /// The number right of the slash in Intel's "Clocks" column. On the 8086, 8088, 80186
-        /// and 80286 it is WITHOUT the effective-address cost, as those manuals print it ("+EA"),
-        /// and the loop adds that cost. On the 80386 and 80486 it is the whole cost, address
+        /// The number right of the slash in Intel's "Clocks" column. On the 8086 and 8088 it
+        /// is WITHOUT the effective-address cost, as the manual prints it ("+EA"), and the loop adds
+        /// that cost; on the 80286 the loop adds the one clock for base + index + displacement. On
+        /// the 80186, 80386 and 80486 it is the whole cost, address
         /// included, as those manuals print it, and the loop adds nothing.
         /// </remarks>
         public int Mem { get; set; } = -1;
@@ -215,8 +216,7 @@ namespace RetroCore.CPU.Intelx86.CycleTiming
         /// </summary>
         /// <remarks>
         /// The default is <see cref="CycleSource.NotChecked"/>, so a label without a Source is
-        /// one whose numbers have not been checked against a manual. Every label written on
-        /// 2026-11-09, when the old tables moved onto the handlers, is such a label.
+        /// one whose numbers have not been checked against a manual. CycleLabelTests keeps such labels out.
         /// </remarks>
         public string Source { get; set; } = CycleSource.NotChecked;
     }
@@ -228,12 +228,9 @@ namespace RetroCore.CPU.Intelx86.CycleTiming
     public static class CycleSource
     {
         /// <summary>
-        /// The number came from the per-form tables this core used before the labels
-        /// (<see cref="CycleTables"/>, "the published 8086 / 80186 / 80286 instruction-timing
-        /// table"); the manual and page it was copied from were never written down, so it has
-        /// not been checked against a manual.
+        /// Nobody wrote down where the number came from, so it has not been checked against a manual.
         /// </summary>
-        public const string NotChecked = "Not checked against a manual: copied from CycleTables, which names no page";
+        public const string NotChecked = "Not checked against a manual";
 
         /// <summary>
         /// The number was derived from the SingleStepTests 80386 test data (mean measured total

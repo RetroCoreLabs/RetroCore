@@ -4,50 +4,88 @@
 // RetroCore Labs — https://github.com/RetroCoreLabs
 // RetroCore -- Emulating yesterday's technology with today's code
 //
-// "Good-enough" table-driven per-CPU instruction-cycle timing data.
+// What the instruction loop adds to the clock counts written on the instruction handlers
+// (CyclesAttribute). It is an ESTIMATE, not a model of the prefetch queue.
 //
-// Authoritative design: docs/cycle-timing-good-enough.md. This is a
-// table-driven cycle ESTIMATE, NOT a cycle-exact prefetch-queue model — see
-// that doc for the honest accuracy statement. Cycle-EXACT (the BIU docs) is
-// parked.
-//
-// NB: the 8088 uses the SAME timing table as the 8086; the 8088's 8-bit-bus
+// NB: the 8088 uses the SAME counts as the 8086; the 8088's 8-bit-bus
 // penalty comes from its narrower bus (each 16-bit memory access is two byte
-// transfers), modelled separately, NOT in the table.
+// transfers), modelled separately, NOT in the counts.
 //
 
 using RetroCore.Common;
 
 namespace RetroCore.CPU.Intelx86.CycleTiming
 {
-    /// <summary>TO BE WRITTEN: what this class holds.</summary>
+    /// <summary>
+    /// The clocks the instruction loop adds to the count on an instruction handler's
+    /// <see cref="CyclesAttribute"/> label, per processor: the address of a memory operand, a
+    /// segment prefix, and fetching the instruction.
+    /// </summary>
+    /// <remarks>
+    /// The instruction counts themselves are not here; each one stands on its handler, with the
+    /// manual page it was read from.
+    /// </remarks>
     public static class CycleTables
     {
-        // TO BE WRITTEN from Intel's manuals: the address cost of the 8086/8088/80186 and the 80286,
-        // 32 entries, index mod * 8 + rm.
-        public static readonly byte[] Ea8086 = new byte[32];
-        public static readonly byte[] Ea286 = new byte[32];
+        /// <summary>
+        /// The clocks the 8086 and 8088 take to work out the address of a memory operand, indexed
+        /// <c>[mod * 8 + rm]</c>; 0 for a register (mod 3).
+        /// </summary>
+        /// <remarks>
+        /// 8086 Family User's Manual (9800722-03, Oct 1979), Table 2-20 page 2-51, where the
+        /// instruction counts are printed as "9+EA": displacement only 6; base or index only 5;
+        /// displacement with base or index 9; base with index 7 (BP+DI, BX+SI) or 8 (BP+SI, BX+DI);
+        /// displacement with base and index 11 (BP+DI, BX+SI) or 12 (BP+SI, BX+DI). The iAPX
+        /// 86,88,186,188 Programmer's Reference (210911-001, 1983) page 3-41 prints the same table.
+        /// </remarks>
+        public static readonly byte[] Ea8086 =
+        {
+            // rm: BX+SI, BX+DI, BP+SI, BP+DI, SI, DI, BP (mod 0: displacement only), BX
+            7, 8, 8, 7, 5, 5, 6, 5,           // mod 0: no displacement
+            11, 12, 12, 11, 9, 9, 9, 9,       // mod 1: 8-bit displacement
+            11, 12, 12, 11, 9, 9, 9, 9,       // mod 2: 16-bit displacement
+            0, 0, 0, 0, 0, 0, 0, 0,           // mod 3: register
+        };
 
         /// <summary>
-        /// No effective-address cost, for the 80386 and 80486, whose manuals print the memory
+        /// The clocks the 80286 adds for the address of a memory operand, indexed
+        /// <c>[mod * 8 + rm]</c>: one when base, index and displacement are all used, otherwise
+        /// none.
+        /// </summary>
+        /// <remarks>
+        /// 80286 and 80287 Programmer's Reference Manual (210498-005, 1987), chapter 8 "Clocks",
+        /// page 8-6.
+        /// </remarks>
+        public static readonly byte[] Ea286 =
+        {
+            0, 0, 0, 0, 0, 0, 0, 0,           // mod 0: no displacement with a base and an index
+            1, 1, 1, 1, 0, 0, 0, 0,           // mod 1: rm 0-3 are base + index
+            1, 1, 1, 1, 0, 0, 0, 0,           // mod 2
+            0, 0, 0, 0, 0, 0, 0, 0,           // mod 3: register
+        };
+
+        /// <summary>
+        /// No effective-address cost, for the 80186, 80386 and 80486, whose manuals print the memory
         /// form of an instruction WHOLE, address calculation included.
         /// </summary>
         /// <remarks>
-        /// 80386 Programmer's Reference Manual (1986) 17.2.2.3: the count to the right of the
-        /// slash "is used for a memory operand", with no separate address cost. i486
-        /// Programmer's Reference Manual (1992) 26.2.2.3, p. 26-11, the same; its Appendix E
-        /// (data sheet excerpt, assumptions 4, 5 and 8) adds one clock for an index register, for
-        /// a displacement used with an immediate, and for a base register written by the
-        /// previous instruction. Those three 486 clocks are not charged yet (BUGS.md "Intel x86,
-        /// the run-time parts of a cycle count are not charged").
+        /// 80186: the iAPX 86,88,186,188 Programmer's Reference (210911-001, 1983) heads its address
+        /// table "8086,88 ONLY" (page 3-41) and says the 80186 works the address out in hardware; the
+        /// iAPX 186 data sheet (210451-002, Dec 1982, pages 48 to 52) prints memory forms as one
+        /// number with no "+EA". 80386 Programmer's Reference Manual (1986) 17.2.2.3: the count to
+        /// the right of the slash "is used for a memory operand", with no separate address cost. i486
+        /// Programmer's Reference Manual (1992) 26.2.2.3, p. 26-11, the same; its Appendix E (data
+        /// sheet excerpt, assumptions 4, 5 and 8) adds one clock for an index register, for a
+        /// displacement used with an immediate, and for a base register written by the previous
+        /// instruction. Those three 486 clocks are not charged yet (BUGS.md "Intel x86, the run-time
+        /// parts of a cycle count are not charged").
         /// </remarks>
         public static readonly byte[] EaNone = new byte[32];
 
         /// <summary>
-        /// Resolve the effective-address cost table for a CPU level. 8086 /
-        /// 8088 / 80186 use the classic <see cref="Ea8086"/> table; the 80286
-        /// uses the near-free <see cref="Ea286"/> model; the 80386 and 80486 use
-        /// <see cref="EaNone"/>, because their manuals count the memory form whole.
+        /// Resolve the effective-address cost table for a CPU level. The 8086 and
+        /// 8088 use <see cref="Ea8086"/>; the 80286 uses <see cref="Ea286"/>; the
+        /// 80186, 80386 and 80486 use <see cref="EaNone"/>, because their manuals count the memory form whole.
         /// </summary>
         /// <param name="level">Silicon variant.</param>
         /// <returns>The EA cost table, indexed <c>[mod * 8 + rm]</c>.</returns>
@@ -56,10 +94,11 @@ namespace RetroCore.CPU.Intelx86.CycleTiming
             switch (level)
             {
                 case CpuLevel.Intel80286: return Ea286;
+                case CpuLevel.Intel80186:
                 case CpuLevel.Intel80386:
                 case CpuLevel.Intel80486DX:   // the later 486 DX: the 486's counts (CpuLevel remarks)
                 case CpuLevel.Intel80486: return EaNone;
-                default: return Ea8086;   // 8086 / 8088 / 80186
+                default: return Ea8086;   // 8086 / 8088
             }
         }
 
@@ -67,7 +106,10 @@ namespace RetroCore.CPU.Intelx86.CycleTiming
         /// The cost of a segment-override prefix for a CPU level.
         /// </summary>
         /// <remarks>
-        /// 8086 to 80286: the Override slot of the per-level table, as before. 80386: 0; its
+        /// 8086 and 8088: 2 (8086 Family User's Manual, 9800722-03, Oct 1979, page 2-51 note and
+        /// page 2-65 SEGMENT). 80186: 2 (iAPX 186 data sheet, 210451-002, Dec 1982, page 48).
+        /// 80286: 0 (80286 data sheet in the iAPX 286 Programmer's Reference Manual, 210498-001,
+        /// 1983, page C-49, "Segment Override Prefix", 0 in both modes). 80386: 0; its
         /// manual's counts assume the instruction "has been prefetched and decoded and is ready
         /// for execution" (17.2.2.3) and give a prefix no clocks of its own. 80486: 0 here; its
         /// manual (Appendix G.8 and G.10) gives a prefix one decode clock that overlaps with an
@@ -80,16 +122,17 @@ namespace RetroCore.CPU.Intelx86.CycleTiming
         {
             switch (level)
             {
+                case CpuLevel.Intel80286:
                 case CpuLevel.Intel80386:
                 case CpuLevel.Intel80486DX:   // the later 486 DX: the 486's counts (CpuLevel remarks)
                 case CpuLevel.Intel80486: return 0;
-                default: throw new System.NotImplementedException("to be written from Intel's manuals: clocks of a segment prefix, per processor");
+                default: return 2;   // 8086 / 8088 / 80186
             }
         }
 
         // ── Prefetch / instruction-fetch correction (the "floor") ────────
         //
-        // The per-slot tables above are EU EXECUTION clocks, which assume the
+        // The counts on the handlers are EXECUTION clocks, which assume the
         // instruction's bytes are already in the prefetch queue. Real silicon
         // also spends bus cycles FETCHING those bytes. We approximate that as a
         // cheap, pre-calculated cost added ONCE per instruction in
@@ -162,10 +205,8 @@ namespace RetroCore.CPU.Intelx86.CycleTiming
         // Direct per-(second-byte) EU cycle values for the 0x0F escape opcodes,
         // DERIVED from the SingleStepTests/80386 corpus (mean captured total
         // minus the model's fetch floor — see the MooCycleAccuracy386 report's
-        // "derived EU" column). These bypass the slot enum (the 386-only 0F
-        // operations — IMUL/BSF/BSR/SHLD/SHRD/BT-group/MOVZX/MOVSX/SETcc/
-        // Jcc-near/LSS-LFS-LGS — don't map onto the 8086 slots). The
-        // per-instruction fetch floor (and EA cost for memory forms) is added on
+        // "derived EU" column), for IMUL/BSF/BSR/SHLD/SHRD/BT-group/MOVZX/
+        // MOVSX/SETcc/Jcc-near/LSS-LFS-LGS. The per-instruction fetch floor (and EA cost for memory forms) is added on
         // top in ExecuteOne. 0 = not wired (falls back to DefaultEuCycles).
         // VALUES ARE CORPUS-DERIVED ESTIMATES (some 0F ops are data-dependent —
         // IMUL/BSF/BSR — so a fixed figure is a mid-estimate); refine against
