@@ -37,7 +37,7 @@ namespace RetroCore.Machines.AppleII
         Description = "Switches of the display, the memory and the game connector at $C000-$C08F",
         Manufacturer = "Apple Computer")]
     [ChipRegisterMap(typeof(AppleIISoftSwitch))]
-    [ChipIndirectRegisterMap(typeof(AppleIISwitchStateRegister))]
+    [ChipIndirectRegisterMap(typeof(AppleIISwitchStateRegister), RegionName = "State of the switches")]
     public sealed class AppleIISoftSwitches : RetroCore.Abstractions.Chips.IMemoryDevice, IIndirectRegisterFile, IChipHost
     {
         private ushort _memoryType;
