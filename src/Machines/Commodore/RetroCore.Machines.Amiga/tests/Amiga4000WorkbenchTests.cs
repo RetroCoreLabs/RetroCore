@@ -60,6 +60,10 @@ namespace RetroCore.Machines.Amiga.Tests
         [TestCase("3.1", Amiga1200WorkbenchTests.Workbench31, "68ec030", 0)]
         [TestCase("3.1.4", Workbench314, "68ec030", 16384)]
         [TestCase("3.1.4", Workbench314, "68030", 16384)]
+        [TestCase("3.1", Amiga1200WorkbenchTests.Workbench31, "68040", 16384)]
+        [TestCase("3.1", Amiga1200WorkbenchTests.Workbench31, "68060", 16384)]
+        [TestCase("3.1.4", Workbench314, "68040", 16384)]
+        [TestCase("3.1.4", Workbench314, "68060", 16384)]
         public void WorkbenchStarts(string kickstart, string disk, string processor, int kilobytes)
         {
             Amiga4000Machine machine = Machine(kickstart);
@@ -69,9 +73,29 @@ namespace RetroCore.Machines.Amiga.Tests
             Stopwatch watch = Stopwatch.StartNew();
             long clocks = machine.Cpu.TotalCycles;
             Amiga500WorkbenchTests.RunUntilTheDrivesRest(machine, 120);
-            TestContext.Out.WriteLine($"{(machine.Cpu.TotalCycles - clocks) / watch.Elapsed.TotalSeconds / 1e6:F0} of 25 MHz");
+            TestContext.Out.WriteLine($"{(machine.Cpu.TotalCycles - clocks) / watch.Elapsed.TotalSeconds / 1e6:F0} of {machine.CpuClockHz / 1e6:F0} MHz");
             AssertWorkbench(machine, "Workbench with a " + processor + " and " + kilobytes + " KB of fast memory");
             Assert.That(KickstartMemory.FastBytes(machine, out _), Is.EqualTo((uint)kilobytes * 1024));
+        }
+
+        /// <summary>
+        /// Kickstart knows a 68040 by what it reads back from the cache control register, and then sets that processor up
+        /// (3.1 for the Amiga 4000, from $F80C48): the first 16 MB are not cached for data, and its instruction cache is on. It
+        /// takes a 68060 for a 68040.
+        /// </summary>
+        [TestCase("3.0", "68040")]
+        [TestCase("3.1", "68040")]
+        [TestCase("3.1", "68060")]
+        [TestCase("3.1.4", "68040")]
+        [TestCase("3.1.4", "68060")]
+        public void KickstartKnowsA68040(string kickstart, string processor)
+        {
+            Amiga4000Machine machine = Machine(kickstart);
+            machine.ConfigureFromArgs(new[] { "--cpu=" + processor });
+            TestRom.RunClocks(machine, 5 * (long)machine.CpuClockHz);
+            Assert.That(KickstartMemory.ProcessorFlags(machine), Is.EqualTo(0x0F), "a 68040");
+            Assert.That(machine.Processor.State.DTT0, Is.EqualTo(0x0000_C040u), "the first 16 MB are not cached for data");
+            Assert.That(machine.Processor.State.CACR, Is.EqualTo(0x0000_8000u), "the instruction cache is on, the data cache is off");
         }
 
         /// <summary>

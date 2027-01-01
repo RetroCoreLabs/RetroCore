@@ -44,7 +44,8 @@ namespace RetroCore.CPU.MC68K
         private const uint ClearUserBranches = 0x0020_0000;
 
         /// <summary>
-        /// The bits of CACR that clear the branch cache. On a 68040 they are not used.
+        /// The bits of CACR that clear the branch cache. They act when they are written and always read 0 (M68060
+        /// User's Manual, figure 5-5).
         /// </summary>
         internal const uint ClearBranches = ClearBranchCache | ClearUserBranches;
 
@@ -253,8 +254,8 @@ namespace RetroCore.CPU.MC68K
         {
             if (opcode == WriteControlRegister && (cpu.InstructionDetail & 0xFFF) == CacheControlRegister)
             {
-                if ((cpu.CACR & ClearBranchCache) != 0) _branches.Clear(onlyUser: false);
-                else if ((cpu.CACR & ClearUserBranches) != 0) _branches.Clear(onlyUser: true);
+                if ((cpu.InstructionDetail & ClearBranchCache) != 0) _branches.Clear(onlyUser: false);
+                else if ((cpu.InstructionDetail & ClearUserBranches) != 0) _branches.Clear(onlyUser: true);
             }
             else if ((opcode & 0xFF80) == 0xF480)
             {

@@ -72,6 +72,23 @@ namespace RetroCore.CPU.MC68K
         private const uint KeepPushed = 0x1000_0000;
         private const uint HalfData = 0x0800_0000;
         private const uint HalfInstructions = 0x0000_2000;
+        private const uint KeptBits060 = 0xF880_E000;
+
+        /// <summary>
+        /// Gives the bits of CACR that the chip keeps; all others read 0.
+        /// </summary>
+        /// <remarks>
+        /// The 68060: figure 5-5 of its manual, without the two bits that clear the branch cache. The manual of the 68040
+        /// calls the other bits undefined (figure 4-4). Not in that manual: they read 0. Kickstart 3.1 for the Amiga 4000
+        /// counts on it: from F80C48h it writes 0A09h, reads it back, and takes the processor for a 68040 when bit 0 is 0.
+        /// </remarks>
+        /// <param name="cpu">
+        /// The CPU state.
+        /// </param>
+        /// <returns>
+        /// A mask with a 1 for each bit.
+        /// </returns>
+        internal static uint BitsOfTheControlRegister(ref CpuState cpu) => cpu.Is060 != 0 ? KeptBits060 : DataOn | InstructionsOn;
 
         /// <summary>
         /// Brings the switches up to date after a change of CACR or of the access clock. The lines stay as they are: a
