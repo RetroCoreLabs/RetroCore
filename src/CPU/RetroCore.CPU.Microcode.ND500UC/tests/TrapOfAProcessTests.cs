@@ -424,6 +424,33 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
         }
 
         /// <summary>
+        /// A CALL with one argument that has an illegal operand specifier: both program counters in the trap frame are that of the CALL.
+        /// </summary>
+        /// <remarks>
+        /// Source: Norsk Data's test program DESMODUR, module TRAP-N-4, cases 40 to 42 and 45 to 47 of the table for the ND-500/I (INIT, then CALLG or CALL
+        /// of a routine that starts with ENTS, with a register, a constant or an alternative address as the argument).
+        /// </remarks>
+        /// <param name="argument">
+        /// The bytes of the argument.
+        /// </param>
+        [TestCase(new byte[] { 0xD0 }, Description = "case 45: a register")]
+        [TestCase(new byte[] { 0xCF, 0x00, 0x00, 0x00, 0x02 }, Description = "case 46: a constant")]
+        [TestCase(new byte[] { 0xC8, 0xC4, 0x08, 0x00, 0x20, 0x08 }, Description = "case 47: an address with the prefix C8")]
+        public void IllegalArgumentOfACall(byte[] argument)
+        {
+            // INIT 08002500H, 14H, 64H; CALL the routine with one argument; an illegal code. The routine at 40H: ENTS 28H, NOOP, RET.
+            byte[] program = new byte[0x48];
+            byte[] start = [0xDC, 0x08, 0x00, 0x25, 0x00, 0xCF, 0x00, 0x00, 0x00, 0x14, 0xCF, 0x00, 0x00, 0x00, 0x64, 0xC3, 0x00, 0x00, 0x06, 0x40, 0xCD, 0x01];
+            start.CopyTo(program, 0);
+            argument.CopyTo(program, start.Length);
+            byte[] routine = [0xB8, 0xCF, 0x00, 0x00, 0x00, 0x28, 0x03, 0x80];
+            routine.CopyTo(program, 0x40);
+            (uint Number, uint P) end = Run(program, [0xBC, 0x10, 0x18, 0x00], 34, 0, 1u << 2, 0, 0x8000u | PhysicalSegment, out CpuND500UC cpu);
+            Assert.That(end, Is.EqualTo((33u, Handler + 3)));
+            Assert.That((InTheFrame(cpu, 0x14).ToString("X"), InTheFrame(cpu, 0x18).ToString("X")), Is.EqualTo(((Program + 15).ToString("X"), (Program + 15).ToString("X"))));
+        }
+
+        /// <summary>
         /// The trap bits that need an event after they are loaded: the handler is entered at the instruction that gives the event, with the two addresses in the
         /// frame that Norsk Data's test program wants.
         /// </summary>
