@@ -10,7 +10,7 @@ using System.Runtime.CompilerServices;
 namespace RetroCore.CPU.Intelx86
 {
     /// <summary>
-    /// Branch-free, Musashi-style flag-bit computation helpers for the
+    /// Branch-free flag-bit computation helpers for the
     /// Intel 8086. Every helper is <see cref="MethodImplOptions.AggressiveInlining"/>
     /// so the JIT folds the computation into the caller's basic block.
     /// </summary>
@@ -361,9 +361,7 @@ namespace RetroCore.CPU.Intelx86
             // RCA 2026-05-17: AF must be CLEARED after AND/OR/XOR/TEST.
             // SingleStepTests/8088 (real-silicon trace) encodes AF=0 across
             // the entire logical-op family; the original "AF is undefined"
-            // pre-comment was wrong for 8088 hardware. Legacy reference:
-            // Emulated.HW/Intel/CPU/IX86/Instructions/OR.cs:47, AND.cs and
-            // XOR.cs follow the same pattern.
+            // pre-comment was wrong for 8088 hardware.
             s.CF = false;
             s.OF = false;
             s.AF = false;

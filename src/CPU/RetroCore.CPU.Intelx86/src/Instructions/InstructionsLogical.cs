@@ -31,10 +31,9 @@ namespace RetroCore.CPU.Intelx86.Instructions
     /// </list>
     /// <para>
     /// <b>Flag effects:</b> AND / OR / XOR / TEST clear CF and OF, compute SF
-    /// / ZF / PF from the result, and leave AF undefined (silicon-observed —
-    /// the legacy preserves AF, matching the SingleStepTests/8088 dataset).
-    /// NOT touches <b>no flags</b> — the legacy <c>NOT.cs</c> is explicit on
-    /// this. NEG computes flags per <see cref="FlagCompute.Neg8"/> /
+    /// / ZF / PF from the result, and leave AF undefined (the SingleStepTests/8088 dataset
+    /// shows what the silicon does).
+    /// NOT touches no flags. NEG computes flags per <see cref="FlagCompute.Neg8"/> /
     /// <see cref="FlagCompute.Neg16"/>.
     /// </para>
     /// </remarks>
@@ -592,7 +591,7 @@ namespace RetroCore.CPU.Intelx86.Instructions
                     }
                 case 2:
                     {
-                        // NOT r/m8 — bitwise complement; NO FLAG EFFECTS (legacy NOT.cs).
+                        // NOT r/m8 — bitwise complement; NO FLAG EFFECTS.
                         byte v = Operand.ReadRm8(ref cpu, in m);
                         Operand.WriteRm8(ref cpu, in m, (byte)~v);
                         break;

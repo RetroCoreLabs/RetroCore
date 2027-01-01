@@ -104,8 +104,7 @@ namespace RetroCore.CPU.Intelx86
         /// turn). The core counts an instruction's clocks as one sum, not clock by clock, so
         /// where inside the instruction the bus cycle really starts is not known; that only
         /// moves the start against a bus clock that is not the CPU's, by less than the
-        /// instruction's own count (BUGS.md, "Intel x86, what the clocks leave out of instruction
-        /// fetch and memory").
+        /// instruction's own count.
         /// </remarks>
         /// <param name="s">CPU state.</param>
         /// <param name="port">The first port of the access.</param>

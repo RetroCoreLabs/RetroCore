@@ -7,10 +7,6 @@
 // References:
 //   Intel 8086 Family User's Manual, October 1979 — Appendix A
 //   Felix Cloutier mirror — https://www.felixcloutier.com/x86/index.html
-//   Legacy semantic reference: Emulated.HW/Intel/CPU/IX86/DisAssembler.cs
-//   (mnemonic strings, ModR/M EA brackets, byte ptr / word ptr disambiguation,
-//   and segment-override formatting are lifted from the legacy where they
-//   apply; 80286+ paths are dropped.)
 //
 
 using System.Collections.Generic;
@@ -26,38 +22,26 @@ namespace RetroCore.CPU.Intelx86.Disassembler
     /// <summary>
     /// Intel 8086 / 8088 disassembler. Consumes <see cref="Cpu8086Decoder.Decode(ISystemBus, uint, bool, bool)"/>
     /// and formats the resulting <see cref="DecodedInstruction8086"/> as
-    /// Intel-syntax text (destination first, source second). Drops the
-    /// legacy disassembler's 80286 / 80386 / 80486 paths — only opcodes
+    /// Intel-syntax text (destination first, source second). Only opcodes
     /// the 8086 / 8088 silicon can actually decode are formatted here.
     /// </summary>
     /// <remarks>
-    /// <para>
-    /// <b>Formatting conventions</b> (matching the legacy
-    /// <c>Emulated.HW/Intel/CPU/IX86/DisAssembler.cs</c> where applicable):
-    /// </para>
-    /// <list type="bullet">
-    ///   <item><description>Mnemonics are lowercase (legacy uses lowercase throughout).</description></item>
-    ///   <item><description>Memory operands are wrapped in <c>[...]</c>; size-prefix <c>byte ptr</c> / <c>word ptr</c> is emitted for ambiguous immediates (e.g., <c>mov byte ptr [bx], 5</c>).</description></item>
-    ///   <item><description>Segment overrides render before the bracket: <c>mov al, ds:[bx]</c>.</description></item>
-    ///   <item><description>Relative jumps render as absolute hexadecimal addresses (16-bit wrap honoured): <c>jmp 0x1234</c>.</description></item>
-    ///   <item><description>Hexadecimal immediates use the legacy <c>NNh</c> suffix style.</description></item>
-    ///   <item><description><c>REP</c> / <c>REPNE</c> prefixes are emitted before string mnemonics; <c>LOCK</c> prefixes precede everything.</description></item>
-    /// </list>
-    /// <para>
-    /// <b>Why a fresh implementation instead of a textual port.</b> The
-    /// legacy disassembler is built on the legacy <c>CpuContext</c> /
-    /// <c>InstructionSet</c> framework which the new NuGet ecosystem
-    /// deliberately deleted (per <c>nuget_cpu_construction_pattern.md</c>);
-    /// porting it textually is structurally impossible. The shape used here
+    /// <para><b>Formatting conventions</b></para>
+    ///  - Mnemonics are lowercase.
+    ///  - Memory operands are wrapped in <c>[...]</c>; size-prefix <c>byte ptr</c> / <c>word ptr</c> is emitted for ambiguous immediates (e.g., <c>mov byte ptr [bx], 5</c>).
+    ///  - Segment overrides render before the bracket: <c>mov al, ds:[bx]</c>.
+    ///  - Relative jumps render as absolute hexadecimal addresses (16-bit wrap honoured): <c>jmp 0x1234</c>.
+    ///  - Hexadecimal immediates use the <c>NNh</c> suffix style.
+    ///  - <c>REP</c> / <c>REPNE</c> prefixes are emitted before string mnemonics; <c>LOCK</c> prefixes precede everything.
+    /// <para><b>Shape</b></para>
+    /// The shape used here
     /// mirrors the RV32I disassembler at
     /// <c>src/CPU/RetroCore.CPU.RiscV/src/CpuRiscVDisassembler.cs</c>
     /// — share the decoder with execute, render off the structured payload.
-    /// Mnemonic strings and operand format choices come from the legacy.
-    /// </para>
     /// </remarks>
     public sealed class Intel8086Disassembler : DisassemblerBase
     {
-        // ── Register-name tables (lowercase, legacy convention) ─────────
+        // ── Register-name tables (lowercase) ─────────
 
         private static readonly string[] Reg8Names =
         {
@@ -203,7 +187,7 @@ namespace RetroCore.CPU.Intelx86.Disassembler
                 return sb.ToString();
             }
 
-            // x87 (D8-DF): the FPU mnemonic and operands (BUGS.md, "x87 instructions show as esc").
+            // x87 (D8-DF): the FPU mnemonic and operands.
             if (d.Mnemonic == Mnemonic8086.Esc && FormatX87(sb, in d))
             {
                 return sb.ToString();
@@ -315,7 +299,9 @@ namespace RetroCore.CPU.Intelx86.Disassembler
             return MnemonicName(d.Mnemonic);
         }
 
-        /// <summary>Map a <see cref="Mnemonic8086"/> to its lowercase Intel-syntax text. The legacy file's mnemonic strings dictate the spelling.</summary>
+        /// <summary>
+        /// Map a <see cref="Mnemonic8086"/> to its lowercase Intel-syntax text.
+        /// </summary>
         private static string MnemonicName(Mnemonic8086 m) => m switch
         {
             Mnemonic8086.Aaa => "aaa",
@@ -779,7 +765,7 @@ namespace RetroCore.CPU.Intelx86.Disassembler
         /// <summary>
         /// Decide whether to prefix a memory operand with <c>byte ptr</c> /
         /// <c>word ptr</c>. Required when the other operand is an immediate
-        /// (the assembler cannot otherwise infer the size — legacy convention).
+        /// (the assembler cannot otherwise infer the size).
         /// </summary>
         private static bool NeedsSizePrefix(in DecodedInstruction8086 d, bool isFirstSlot)
         {
@@ -787,7 +773,7 @@ namespace RetroCore.CPU.Intelx86.Disassembler
             if (d.ModRm.IsRegister) return false;
             OperandKind8086 other = isFirstSlot ? d.Op2Kind : d.Op1Kind;
             // Immediate-on-the-other-side, or zero-operand unary forms (NOT/NEG/MUL/...)
-            // need explicit sizing on real-mode 8086 disassembly per legacy.
+            // need explicit sizing on real-mode 8086 disassembly.
             switch (other)
             {
                 case OperandKind8086.Imm8:

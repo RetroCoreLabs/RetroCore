@@ -1327,8 +1327,8 @@ namespace RetroCore.CPU.Intelx86.MathUnit
         /// below 64 the reduction is complete (C2 = 0); otherwise C2 = 1 and the exponent of
         /// ST(0) is reduced by N, N being "a number between 32 and 63" (i486 PRM 1992, FPREM
         /// page 26-113: the exponent drops by at least 32 and by no more than 63 per pass). Which
-        /// N the 486 picks is not in Intel's text. N = 32 + (D mod 32) here: other
-        /// implementations agree, not measured on a real 486 DX. A program loops on C2, so the
+        /// N the 486 picks is not in Intel's text. N = 32 + (D mod 32) here, a choice
+        /// not measured on a real 486 DX. A program loops on C2, so the
         /// final remainder is the same for every N; only the partial remainder of a pass
         /// depends on it.
         /// </remarks>
@@ -2217,7 +2217,7 @@ namespace RetroCore.CPU.Intelx86.MathUnit
             {
                 // The packed BCD indefinite. Bytes 9 and 8 = FFh: i486 PRM (1992) packed decimal
                 // table, page 16-15, which calls bytes 7-0 "undefined". Byte 7 = C0h and bytes 6-0
-                // = 0: other implementations agree, not measured on a real 486 DX.
+                // = 0 are a choice, not measured on a real 486 DX.
                 bytes[9] = 0xFF;
                 bytes[8] = 0xFF;
                 bytes[7] = 0xC0;
@@ -2322,8 +2322,7 @@ namespace RetroCore.CPU.Intelx86.MathUnit
                 return 14;
             }
             // The reserved upper halves: the i486 PRM (1992) figures 15-6 and 15-7 show them as
-            // "RESERVED" with no value. FFFFh is written: other implementations disagree (some
-            // FFFFh, one 0000h), not measured on a real 486 DX (Nuget/BUGS.md, "Intel x87").
+            // "RESERVED" with no value. FFFFh is written; not measured on a real 486 DX.
             WriteDword(ref cpu, in m, 0, 0xFFFF0000u | fpu.ControlWord);
             WriteDword(ref cpu, in m, 4, 0xFFFF0000u | fpu.StatusWordWithTop);
             WriteDword(ref cpu, in m, 8, 0xFFFF0000u | fpu.TagWord);
@@ -2743,7 +2742,7 @@ namespace RetroCore.CPU.Intelx86.MathUnit
                 int pc = (fpu.ControlWord >> 8) & 3;
                 // PC 00 = 24-bit significand, 10 = 53-bit, 11 = 64-bit. 01 is "(reserved)" in
                 // the i486 Programmer's Reference Manual (1992), figure 15-3, which does not say
-                // what the unit does with it. It is taken as 64-bit: other implementations agree,
+                // what the unit does with it. It is taken as 64-bit, a choice
                 // not measured on a real 486 DX.
                 state.ExtF80RoundingPrecision = pc == 0 ? (byte)32 : (pc == 2 ? (byte)64 : (byte)80);
             }

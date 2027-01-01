@@ -434,8 +434,7 @@ namespace RetroCore.CPU.Intelx86.Translation
             // restoration of it with the A-bit set is an indivisible operation"), so the 80286
             // is treated like the 80386. With paging on, the write sets the dirty bit of the
             // page that holds the table, which is how the difference shows.
-            // The selector test instructions (LAR, LSL, VERR, VERW) are not covered here; see
-            // Nuget/BUGS.md "x86 CPU: the accessed bit of a descriptor is never written back".
+            // The selector test instructions (LAR, LSL, VERR, VERW) are not covered here.
             // The hidden part of the segment register keeps the access byte as it was read; no
             // instruction reads the hidden part back, so the bit there cannot be seen.
             if ((d.AccessByte & 0x10) != 0

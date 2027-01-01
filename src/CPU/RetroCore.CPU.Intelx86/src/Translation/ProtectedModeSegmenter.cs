@@ -79,7 +79,7 @@ namespace RetroCore.CPU.Intelx86.Translation
         // B2 = 0 picks L2, else L3. Every hit or fill sets B0 = 1 for L0 or L1 and 0 for L2 or L3,
         // B1 = 1 for L0 and 0 for L1, B2 = 1 for L2 and 0 for L3. A flush clears every valid bit
         // and every LRU bit. Index of an entry = set * 4 + way. Used from the 80486 on; the 80386
-        // keeps the single entry below (Nuget/BUGS.md, "80386 TLB").
+        // keeps the single entry below.
         private const int TlbSets = 8;
         private const int TlbWays = 4;
         private readonly uint[] _tlb486VPage = new uint[TlbSets * TlbWays];     // linear >> 12 (tag and set bits)
@@ -102,7 +102,7 @@ namespace RetroCore.CPU.Intelx86.Translation
         private uint _usedPPage;
 
         // Phase C-5b (2026-05-18) — a single entry: the 80386's 4 KB pages (its 32-entry TLB is
-        // not modelled, BUGS.md "80386 TLB"), and on any level the 4 MB pages of CR4.PSE (a
+        // not modelled), and on any level the 4 MB pages of CR4.PSE (a
         // Pentium feature; that CPU's own 4 MB TLB is not modelled either).
         private uint _tlbVPage;          // Virtual page number (linear >> 12); 0xFFFFFFFF = empty
         private uint _tlbPPage;          // Physical page number (frame << 12)
@@ -850,7 +850,7 @@ namespace RetroCore.CPU.Intelx86.Translation
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         private static bool WriteNeedsRw(bool user, ref CpuState8086 s)
         {
-            // NOT SETTLED for the 486 (Nuget/BUGS.md, "CR0.WP on the 486"): this follows the
+            // NOT SETTLED for the 486: this follows the
             // current Intel SDM, where WP protects every read-only page. The i486 PRM 1992 says
             // WP protects "user-mode, write-protected pages" (486prm.txt lines 8586-8589), which
             // would leave read-only supervisor pages writable by supervisor code.

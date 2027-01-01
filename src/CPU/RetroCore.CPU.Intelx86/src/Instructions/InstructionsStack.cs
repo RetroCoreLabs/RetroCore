@@ -36,8 +36,7 @@ namespace RetroCore.CPU.Intelx86.Instructions
     /// (post-decrement) SP value. The 80286 fixed this to push the original
     /// value. SingleStepTests/8088 enforces the 8086 behaviour. Both
     /// encodings (single-byte <c>0x54</c> and Group-5 <c>0xFF /6</c> with
-    /// MOD=11 RM=4) honour the quirk — see the legacy
-    /// <c>Emulated.HW/Intel/CPU/IX86/Instructions/PUSH.cs</c> commentary.
+    /// MOD=11 RM=4) honour the quirk.
     /// </para>
     /// <para>
     /// <b>POP SS interrupt inhibit:</b> per Intel manual §2.7.5 the 8086
@@ -458,8 +457,7 @@ namespace RetroCore.CPU.Intelx86.Instructions
         /// <remarks>
         /// <para>
         /// <b>Algorithm</b> (Intel Architecture Software Developer's Manual,
-        /// Volume 2B; matches the legacy <c>Emulated.HW/Intel/CPU/IX86/
-        /// Instructions/PUSHA.cs</c> body byte-for-byte):
+        /// Volume 2B):
         /// </para>
         /// <code>
         /// temp_SP = SP
@@ -539,8 +537,7 @@ namespace RetroCore.CPU.Intelx86.Instructions
         /// SP after eight POPA pops is already exactly the pre-PUSHA SP —
         /// restoring the saved value would be a no-op AND would re-introduce
         /// the failure mode where a corrupted stack frame restores a bogus
-        /// SP. Matches the legacy <c>Emulated.HW/Intel/CPU/IX86/Instructions/
-        /// POPA.cs</c> body byte-for-byte.
+        /// SP.
         /// </para>
         /// <para>
         /// <b>Wired only on 80186+</b> dispatch tables. On 8086 / 8088 byte
@@ -654,8 +651,7 @@ namespace RetroCore.CPU.Intelx86.Instructions
                 return;
             }
             // Sign-extend byte -> word: cast via sbyte preserves the sign bit
-            // before the widening to ushort. Matches the legacy
-            // `(ushort)(sbyte)imm8` idiom in PUSH.cs.
+            // before the widening to ushort.
             ushort imm = (ushort)(sbyte)imm8;
             PushWord(ref cpu, imm);
         }

@@ -30,19 +30,14 @@ namespace RetroCore.CPU.Intelx86.Instructions
     /// <para>
     /// <b>MUL / IMUL flag rules:</b> CF and OF reflect "upper-half-non-zero"
     /// (for MUL) or "upper half not a sign-extension of lower" (for IMUL).
-    /// SF / ZF / AF / PF are spec-undefined; we leave them touched per legacy
-    /// (matching the 8088 silicon-observed values that SingleStepTests/8088
-    /// records — AF derived from AL bit 4 in legacy).
+    /// SF / ZF / AF / PF are spec-undefined; they are set by the rules written at each
+    /// handler below (AF from AL bit 4 for MUL).
     /// </para>
     /// <para>
     /// <b>DIV / IDIV faults</b> (Intel 8086 manual §3.7.6): divide by zero
     /// and quotient overflow both raise INT 0 (#DE divide-error). The handler
     /// invokes <see cref="Instructions.RaiseInterrupt(ref CpuState8086, byte)"/>; the caller does not write back
     /// any quotient / remainder when the fault fires.
-    /// </para>
-    /// <para>
-    /// <b>Legacy semantic reference:</b>
-    /// <c>Emulated.HW/Intel/CPU/IX86/Instructions/{MUL,IMUL,DIV,IDIV}.cs</c>.
     /// </para>
     /// </remarks>
     internal static partial class Instructions
@@ -96,20 +91,17 @@ namespace RetroCore.CPU.Intelx86.Instructions
 
         // ── MUL ─────────────────────────────────────────────────────────
         //
-        // Legacy semantic source: Emulated.HW/Intel/CPU/IX86/Instructions/MUL.cs.
-        // Wave 4.5b.2 (2026-05-18) re-ported these to match the legacy flag rules
-        // VERBATIM. Intel spec marks SF/ZF/AF/PF as undefined after MUL — but the
-        // legacy chose specific silicon-observed values that the SingleStepTests/
-        // 8088 dataset partially honours (F6.4 ~99%, F6.5 ~93%, F7.4 ~similar).
-        // FINDING: SST occasionally records SF/ZF/PF differing from the legacy
-        // rule (the 8086tiny rule "ZF based on upper-half == 0" diverges from
-        // some SST traces that show ZF from the full result). Matching legacy
+        // Intel spec marks SF/ZF/AF/PF as undefined after MUL. The rules used here
+        // are honoured only in part by the SingleStepTests/
+        // 8088 dataset (F6.4 ~99%, F6.5 ~93%, F7.4 ~similar).
+        // FINDING: SST occasionally records SF/ZF/PF differing from the
+        // rule used here (some SST traces show ZF from the full result). Keeping the rule
         // keeps existing Phase-6 boot regressions stable; SST refinement is a
         // later wave.
 
         /// <summary>
         /// 8-bit unsigned multiply: <c>AX = AL * r/m8</c>.
-        /// Flag rules (legacy MUL.cs verbatim):
+        /// Flag rules:
         /// CF/OF = (AH != 0); SF = false (cleared);
         /// ZF = (AH == 0) — INVERSE of CF, NOT (AX == 0);
         /// AF = AL bit 4; PF computed from AH (NOT AL).
@@ -128,22 +120,21 @@ namespace RetroCore.CPU.Intelx86.Instructions
             cpu.CF = significantBits;
             cpu.OF = significantBits;
 
-            // Legacy rule: SF cleared, ZF = !significantBits (inverse of CF).
-            // FINDING: differs from "ZF = (full result == 0)" — legacy MUL.cs:79-80
-            // chose the AH-based ZF to match silicon-observed 8088 traces.
+            // SF cleared, ZF = !significantBits (inverse of CF).
+            // FINDING: differs from "ZF = (full result == 0)".
             cpu.SF = false;
             cpu.ZF = !significantBits;
 
-            // AF = AL bit 4 (legacy approximation per MUL.cs:84).
+            // AF = AL bit 4 (an approximation).
             cpu.AF = (cpu.AX & 0x10) != 0;
 
-            // PF computed from AH (HIGH byte), not AL. Legacy MUL.cs:87-93.
+            // PF computed from AH (HIGH byte), not AL.
             cpu.PF = FlagCompute.ParityLut[ah];
         }
 
         /// <summary>
         /// 16-bit unsigned multiply: <c>DX:AX = AX * r/m16</c>.
-        /// Flag rules (legacy MUL.cs verbatim):
+        /// Flag rules:
         /// CF/OF = (DX != 0); SF = false; ZF = (DX == 0); AF = AL bit 4;
         /// PF computed from AL (the low byte of the 32-bit result).
         /// </summary>
@@ -160,27 +151,26 @@ namespace RetroCore.CPU.Intelx86.Instructions
             cpu.CF = significantBits;
             cpu.OF = significantBits;
 
-            // Legacy rule: SF cleared, ZF = !significantBits (inverse of CF).
-            // FINDING: legacy MUL.cs:120-121 chose DX-based ZF, not full-result.
+            // SF cleared, ZF = !significantBits (inverse of CF).
+            // FINDING: DX-based ZF, not full-result.
             cpu.SF = false;
             cpu.ZF = !significantBits;
 
-            // AF = AL bit 4 (legacy MUL.cs:125 approximation).
+            // AF = AL bit 4 (an approximation).
             cpu.AF = (cpu.AX & 0x10) != 0;
 
-            // PF computed from AL (low byte of DX:AX). Legacy MUL.cs:128-134.
+            // PF computed from AL (low byte of DX:AX).
             cpu.PF = FlagCompute.ParityLut[cpu.AX & 0xFF];
         }
 
         // ── IMUL ────────────────────────────────────────────────────────
         //
-        // Legacy semantic source: Emulated.HW/Intel/CPU/IX86/Instructions/IMUL.cs.
-        // SF/ZF/PF computed from the FULL result (per 8086tiny). AF = nibble-
-        // multiply-overflow approximation (legacy IMUL.cs:125 / :149).
+        // SF/ZF/PF computed from the FULL result. AF = nibble-
+        // multiply-overflow approximation.
 
         /// <summary>
         /// 8-bit signed multiply: <c>AX = (sbyte)AL * (sbyte)r/m8</c>.
-        /// Flag rules (legacy IMUL.cs verbatim):
+        /// Flag rules:
         /// CF/OF = overflow out of signed 8-bit range;
         /// SF/ZF from full 16-bit result; PF from low byte of result;
         /// AF = nibble-multiply-overflow approximation.
@@ -198,12 +188,12 @@ namespace RetroCore.CPU.Intelx86.Instructions
             cpu.CF = overflow;
             cpu.OF = overflow;
 
-            // SF/ZF computed from the FULL 16-bit result (per 8086tiny).
+            // SF/ZF computed from the FULL 16-bit result.
             cpu.SF = (result & 0x8000) != 0;
             cpu.ZF = result == 0;
             cpu.PF = FlagCompute.ParityLut[result & 0xFF];
 
-            // AF nibble-multiply-overflow approximation (legacy IMUL.cs:125).
+            // AF nibble-multiply-overflow approximation.
             // FINDING: not silicon-correct in all cases; Intel spec says
             // undefined and SST traces vary.
             cpu.AF = ((al & 0x0F) * (src & 0x0F)) > 0x0F;
@@ -211,7 +201,7 @@ namespace RetroCore.CPU.Intelx86.Instructions
 
         /// <summary>
         /// 16-bit signed multiply: <c>DX:AX = (short)AX * (short)r/m16</c>.
-        /// Flag rules (legacy IMUL.cs verbatim):
+        /// Flag rules:
         /// CF/OF set if DX is not the sign-extension of AX;
         /// SF/ZF from full 32-bit result; PF from low byte; AF = nibble approx.
         /// </summary>
@@ -224,7 +214,7 @@ namespace RetroCore.CPU.Intelx86.Instructions
             cpu.AX = (ushort)(result & 0xFFFF);
             cpu.DX = (ushort)((result >> 16) & 0xFFFF);
 
-            // Overflow if DX is not the sign-extension of AX (legacy IMUL.cs:138).
+            // Overflow if DX is not the sign-extension of AX.
             bool overflow = cpu.DX != (cpu.AX >= 0x8000 ? 0xFFFF : 0x0000);
             cpu.CF = overflow;
             cpu.OF = overflow;
@@ -234,7 +224,7 @@ namespace RetroCore.CPU.Intelx86.Instructions
             cpu.ZF = result == 0;
             cpu.PF = FlagCompute.ParityLut[result & 0xFF];
 
-            // AF nibble-multiply-overflow approximation (legacy IMUL.cs:149).
+            // AF nibble-multiply-overflow approximation.
             cpu.AF = ((axBefore & 0x0F) * (src & 0x0F)) > 0x0F;
         }
 
@@ -354,9 +344,7 @@ namespace RetroCore.CPU.Intelx86.Instructions
         /// CF/OF reflect signed-16-bit overflow.
         /// </summary>
         /// <remarks>
-        /// Legacy reference: <c>Emulated.HW/Intel/CPU/IX86/Instructions/IMUL.cs</c>
-        /// case 0x69 (three-operand path). The legacy also exposes a two-
-        /// operand form (<c>IMUL r16, imm16</c>) on the same opcode; modern
+        /// For the two-operand form (<c>IMUL r16, imm16</c>) modern
         /// assemblers emit the three-operand form with REG==RM for that case,
         /// so a single code path suffices.
         /// </remarks>
@@ -398,7 +386,7 @@ namespace RetroCore.CPU.Intelx86.Instructions
             ushort truncated = (ushort)(result & 0xFFFF);
             Operand.WriteReg16(ref cpu, m.Reg, truncated);
 
-            // CF/OF set if signed product overflows 16-bit (legacy IMUL.cs:175).
+            // CF/OF set if signed product overflows 16-bit.
             bool overflow = result < -32768 || result > 32767;
             cpu.CF = overflow;
             cpu.OF = overflow;
@@ -467,26 +455,25 @@ namespace RetroCore.CPU.Intelx86.Instructions
 
         // ── DIV — unsigned ──────────────────────────────────────────────
         //
-        // Legacy semantic source: Emulated.HW/Intel/CPU/IX86/Instructions/DIV.cs.
         // Successful division: Intel documents the flags as undefined; the
         // chips' real values are set by SetDivFlags (see "DIV flags" below).
-        // Quotient overflow (#DE): legacy sets SF/ZF/PF from the truncated
-        // 8-/16-bit quotient and CLEARS CF/OF/AF before INT 0 (DIV.cs:93-101 /
-        // :134-141). Divide-by-zero: legacy leaves flags untouched per 8086tiny.
+        // Quotient overflow (#DE): SF/ZF/PF are set from the truncated
+        // 8-/16-bit quotient and CF/OF/AF are CLEARED before INT 0.
+        // Divide-by-zero: flags are left untouched.
 
         /// <summary>
         /// 8-bit unsigned divide: <c>AX / r/m8 → AL=quotient, AH=remainder</c>.
         /// On #DE (divisor==0 OR quotient > 0xFF) raises INT 0. The overflow
         /// path sets SF/ZF/PF from the truncated quotient and clears CF/OF/AF
-        /// per legacy DIV.cs:93-101 (silicon-observed AMD 8088 behaviour).
+        /// (silicon-observed AMD 8088 behaviour).
         /// </summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         private static void Div8(ref CpuState8086 cpu, byte src)
         {
             if (src == 0)
             {
-                // Legacy DIV.cs:79: flags left UNTOUCHED on divide-by-zero
-                // (per 8086tiny). Just raise INT 0.
+                // Flags left UNTOUCHED on divide-by-zero.
+                // Just raise INT 0.
                 RaiseDivideError(ref cpu);
                 return;
             }
@@ -495,7 +482,7 @@ namespace RetroCore.CPU.Intelx86.Instructions
             uint remainder = dividend % src;
             if (quotient > 0xFF)
             {
-                // Quotient overflow — legacy DIV.cs:93-101 sets flags from
+                // Quotient overflow — flags are set from the
                 // truncated quotient before INT 0.
                 byte quotient8 = (byte)(quotient & 0xFF);
                 cpu.SF = (quotient8 & 0x80) != 0;
@@ -520,7 +507,7 @@ namespace RetroCore.CPU.Intelx86.Instructions
         {
             if (src == 0)
             {
-                // Flags untouched (legacy DIV.cs:120-122).
+                // Flags untouched.
                 RaiseDivideError(ref cpu);
                 return;
             }
@@ -529,7 +516,7 @@ namespace RetroCore.CPU.Intelx86.Instructions
             uint remainder = dividend % src;
             if (quotient > 0xFFFF)
             {
-                // Quotient overflow — legacy DIV.cs:134-141.
+                // Quotient overflow.
                 ushort quotient16 = (ushort)(quotient & 0xFFFF);
                 cpu.SF = (quotient16 & 0x8000) != 0;
                 cpu.ZF = quotient16 == 0;
@@ -580,7 +567,7 @@ namespace RetroCore.CPU.Intelx86.Instructions
         // NOT measured; the 32-bit loop is the same loop at the wider width,
         // and NetBSD's 486 check (CF=1 for 0x5555/2) agrees with the rule.
         // 8086/8088/80186 keep the flags (rule 0): the 8088 captures fit
-        // neither rule, open defect in Nuget/BUGS.md.
+        // neither rule, an open defect.
 
         /// <summary>
         /// Set the flags a successful DIV leaves, per the silicon level latched
@@ -627,26 +614,24 @@ namespace RetroCore.CPU.Intelx86.Instructions
 
         // ── IDIV — signed ───────────────────────────────────────────────
         //
-        // Legacy semantic source: Emulated.HW/Intel/CPU/IX86/Instructions/IDIV.cs.
         // BOTH divide-by-zero AND quotient overflow paths CLEAR all six
-        // arithmetic flags (CF/PF/AF/ZF/SF/OF) before INT 0 — see
-        // IDIV.cs:80-86 / :99-104 / :124-129 / :143-148. This is the "best
-        // approach" the legacy committed to (39.31% SST pass rate vs 24.3%
-        // for the leave-untouched approach). FINDING: the remaining ~60%
-        // SST failures are undocumented silicon behaviour the legacy could
-        // not match; we inherit the same limitation.
+        // arithmetic flags (CF/PF/AF/ZF/SF/OF) before INT 0. This gave a
+        // 39.31% SST pass rate vs 24.3%
+        // for the leave-untouched approach. FINDING: the remaining ~60%
+        // SST failures are undocumented silicon behaviour that is
+        // not matched.
 
         /// <summary>
         /// 8-bit signed divide: <c>AX / r/m8 → AL=quotient, AH=remainder</c>
         /// (signed). On #DE (divisor==0 OR quotient outside -128..+127) raises
-        /// INT 0 with all six arithmetic flags CLEARED per legacy IDIV.cs.
+        /// INT 0 with all six arithmetic flags CLEARED.
         /// </summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         private static void Idiv8(ref CpuState8086 cpu, byte src)
         {
             if (src == 0)
             {
-                // Legacy IDIV.cs:80-86: clear all six arithmetic flags before
+                // Clear all six arithmetic flags before
                 // INT 0 (silicon-observed AMD 8088 behaviour).
                 ClearIdivFlags(ref cpu);
                 RaiseDivideError(ref cpu);
@@ -659,14 +644,13 @@ namespace RetroCore.CPU.Intelx86.Instructions
             // Signed-quotient range for 8-bit IDIV: -128..127.
             if ((quotient > 127 || quotient < -128) && !SignedDivideSlips(ref cpu, dividend, divisor, 128, ref quotient, ref remainder))
             {
-                // Legacy IDIV.cs:99-104.
                 ClearIdivFlags(ref cpu);
                 RaiseDivideError(ref cpu);
                 return;
             }
             if (cpu.RepPrefix != 0) quotient = RepeatedQuotient(in cpu, quotient);
             cpu.AX = (ushort)(((remainder & 0xFF) << 8) | (quotient & 0xFF));
-            // Successful divide: flags untouched per legacy IDIV.cs (undefined).
+            // Successful divide: flags untouched (undefined).
         }
 
         /// <summary>
@@ -722,8 +706,8 @@ namespace RetroCore.CPU.Intelx86.Instructions
         /// <remarks>
         /// The 80286 and 80386 test the sign of the finished quotient, and a first step that already
         /// overflows can end in exactly 80h. It happens when the signs differ and |dividend| lies in
-        /// the one stretch below. The rule comes from the study in SingleStepTests/80286
-        /// (286_DIVISION.md); it gives the measured result in all cases of files F6.7 and F7.7 for the
+        /// the one stretch below. The rule comes from the study in SingleStepTests/80286;
+        /// it gives the measured result in all cases of files F6.7 and F7.7 for the
         /// 80286 and the 80386. The 80486 is not measured, so there the manual holds: a quotient that
         /// does not fit is interrupt 0.
         /// </remarks>
@@ -754,8 +738,8 @@ namespace RetroCore.CPU.Intelx86.Instructions
 
         /// <summary>
         /// Shared helper: clear CF/PF/AF/ZF/SF/OF before raising INT 0 on
-        /// IDIV divide-error. Mirrors legacy IDIV.cs which performs the same
-        /// six-flag clear at every #DE call site.
+        /// IDIV divide-error. The same
+        /// six-flag clear is done at every #DE call site.
         /// </summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         private static void ClearIdivFlags(ref CpuState8086 cpu)

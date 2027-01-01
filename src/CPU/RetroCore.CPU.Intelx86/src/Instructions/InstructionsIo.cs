@@ -28,14 +28,10 @@ namespace RetroCore.CPU.Intelx86.Instructions
     /// element size based on DF); <c>0x6E</c> OUTSB, <c>0x6F</c> OUTSW
     /// (transfer <c>DS:[SI]</c> to port DX; SI auto-adjusts). These are
     /// REP-prefixable (REP only — REPE / REPNE degenerate to plain CX
-    /// loops, matching the legacy <c>REPNE.cs</c> behaviour for non-CMPS /
-    /// SCAS string ops). The <see cref="DispatchTable"/> wires these
+    /// loops, as for the other string operations that are not CMPS /
+    /// SCAS). The <see cref="DispatchTable"/> wires these
     /// handlers ONLY when <see cref="CpuLevel"/> is at least <see cref="CpuLevel.Intel80186"/>;
     /// on 8086 / 8088 silicon those opcode bytes alias to Jcc rel8.
-    /// </para>
-    /// <para>
-    /// <b>Legacy semantic reference:</b>
-    /// <c>Emulated.HW/Intel/CPU/IX86/Instructions/{IN,OUT,INS,OUTS}.cs</c>.
     /// </para>
     /// </remarks>
     internal static partial class Instructions
@@ -278,7 +274,7 @@ namespace RetroCore.CPU.Intelx86.Instructions
         }
 
         // ── 80186+ block I/O — INSB / INSW / OUTSB / OUTSW ────────────────
-        // INS / OUTS are REP-prefixable. Per the legacy REPNE.cs comment,
+        // INS / OUTS are REP-prefixable.
         // REPNE on non-CMPS / SCAS string ops degenerates to a plain CX
         // countdown — same shape as the MOVS / STOS / LODS handlers above.
         // The DispatchTable wires these slots ONLY on CpuLevel >= Intel80186;

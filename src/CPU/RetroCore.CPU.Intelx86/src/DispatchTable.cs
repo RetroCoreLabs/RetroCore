@@ -24,9 +24,8 @@ namespace RetroCore.CPU.Intelx86
     /// <b>Why per-instance, not static.</b> Wave 4.5b.1 (2026-05-18) converted
     /// the original static-shared table into per-instance tables so each
     /// <see cref="Cpu8086"/> can carry an opcode map tuned for its
-    /// <see cref="CpuLevel"/> at construction time. The legacy
-    /// <c>Emulated.HW/Intel/CPU/IX86/InstructionSet.Init.cs</c> registers a
-    /// number of opcode slots only when CpuType is at least CPU80186
+    /// <see cref="CpuLevel"/> at construction time. A
+    /// number of opcode slots exist only from the 80186 on
     /// (PUSHA / POPA / BOUND / ENTER / LEAVE / PUSH imm / three-operand IMUL /
     /// INSB / INSW / OUTSB / OUTSW / shift-by-imm8). On 8086 / 8088 silicon
     /// those same opcode bytes either alias other instructions (the 8088 RET
@@ -52,10 +51,7 @@ namespace RetroCore.CPU.Intelx86
     /// <b>Backing store rationale.</b> The arrays are plain <c>OpHandler[]</c>
     /// indexed directly by the opcode byte. We do NOT use a
     /// <see cref="System.Collections.Generic.Dictionary{TKey, TValue}"/> keyed by opcode byte — that would add a hash + probe
-    /// + boxed-key dance on every instruction dispatch. The legacy used a
-    /// dictionary; that's a documented future-perf TODO (see
-    /// <c>intel8086-decoder-performance-research.md</c>) which this refactor
-    /// inherits the right answer for.
+    /// + boxed-key dance on every instruction dispatch.
     /// </para>
     /// </remarks>
     internal sealed class DispatchTable
@@ -352,8 +348,7 @@ namespace RetroCore.CPU.Intelx86
             }
 
             // ── 80386+: compiler-emitted secondary opcodes ───────────
-            // Phase B-1 (2026-05-18, docs/instruction-set-audit-2026-05-18.md
-            // top-3 priorities). InstructionsX386.cs hosts the handlers.
+            // Phase B-1 (2026-05-18). InstructionsX386.cs hosts the handlers.
             // All handlers gate on level >= Intel80386 — pre-386 silicon
             // raises #UD on these encodings.
             if (level >= CpuLevel.Intel80386)
@@ -947,15 +942,15 @@ namespace RetroCore.CPU.Intelx86
         {
             // Single-byte NOP — fetch already advanced IP past the opcode.
             // Timing is applied CENTRALLY in Cpu8086.ExecuteOne from the
-            // opcode→slot map (see docs/cycle-timing-good-enough.md); handlers
+            // opcode→slot map; handlers
             // carry NO timing code except the few runtime-variable ones.
             _ = state;
         }
 
         /// <summary>
-        /// Wave 4.5b.1 placeholder for opcode slots that exist on 80186 and
-        /// later silicon but whose real handler has not yet been ported
-        /// from the legacy in this sub-wave. Distinct from
+        /// Placeholder for opcode slots that exist on 80186 and
+        /// later silicon but whose real handler is not written yet.
+        /// Distinct from
         /// <see cref="OpInvalid"/> so the per-CpuLevel dispatch-table test
         /// can see "a 80186+ table has SOMETHING at 0x60 (PUSHA), an 8088
         /// table has the Jcc-alias handler". Behaviour at runtime is the

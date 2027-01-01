@@ -12,18 +12,14 @@ namespace RetroCore.CPU.Intelx86
     /// <c>Intelx86</c> (renamed from <c>Intel8086</c> in Phase 8 of the port)
     /// because the enum spans the full Intel x86 line from the original 1978
     /// 8086 through the 1989 80486 so the per-instruction
-    /// handler tables can branch on silicon generation when the legacy
-    /// <c>Emulated.HW/Intel/CPU/IX86/InstructionSet.Init.cs</c> registers
+    /// handler tables can branch on silicon generation for the
     /// generation-specific opcodes.
     /// </summary>
     /// <remarks>
     /// <para>
     /// <b>Ordering is load-bearing.</b> The integer values are monotonically
     /// increasing so that the comparison "level is at least CpuLevel.Intel80186"
-    /// works as a "this CPU is at least an 80186" predicate. Mirrors the legacy
-    /// <c>Emulated.HW/Intel/CPU/IX86/Enums.cs</c> <c>CpuType</c> enum which
-    /// uses the same ordering and the same at-least comparison idiom
-    /// throughout <c>CpuX86.Fetch.cs</c>.
+    /// works as a "this CPU is at least an 80186" predicate.
     /// </para>
     /// <para>
     /// <b>Init-time filtering, not hot-path branching.</b> The dispatch table
@@ -39,8 +35,7 @@ namespace RetroCore.CPU.Intelx86
         /// <summary>
         /// Intel 8086 — the original 1978 16-bit part with 16-bit registers,
         /// 20-bit addressing (1 MB), 4 segment registers, and ~90 base
-        /// instructions. Matches legacy <c>CpuType.CPU8086</c> at
-        /// <c>Emulated.HW/Intel/CPU/IX86/Enums.cs</c>.
+        /// instructions.
         /// </summary>
         Intel8086 = 0,
 
@@ -58,7 +53,7 @@ namespace RetroCore.CPU.Intelx86
         /// Intel 80186 (1982) — adds PUSHA / POPA / BOUND / ENTER / LEAVE,
         /// shift / rotate by imm8, PUSH imm, three-operand IMUL, INSB/INSW/
         /// OUTSB/OUTSW string I/O. New opcode ranges: 0x60-0x6F, 0xC0-0xC1,
-        /// 0xC8-0xC9. Matches legacy <c>CpuType.CPU80186</c>.
+        /// 0xC8-0xC9.
         /// </summary>
         Intel80186 = 2,
 
@@ -67,7 +62,6 @@ namespace RetroCore.CPU.Intelx86
         /// addressing (16 MB), an MMU with privilege levels, and the
         /// 0x0F two-byte instruction escape (which on 8086/80186 was POP CS).
         /// New instructions: ARPL, LAR, LSL, SLDT, STR, LLDT, LTR, VERR, VERW.
-        /// Matches legacy <c>CpuType.CPU80286</c>.
         /// </summary>
         Intel80286 = 3,
 
@@ -78,7 +72,6 @@ namespace RetroCore.CPU.Intelx86
         /// protected mode, virtual 8086 mode, the operand-size (0x66) and
         /// address-size (0x67) override prefixes, the SIB byte for complex
         /// addressing, and 32-bit instruction variants of most opcodes.
-        /// Matches legacy <c>CpuType.CPU80386</c>.
         /// </summary>
         Intel80386 = 4,
 
@@ -90,7 +83,7 @@ namespace RetroCore.CPU.Intelx86
         /// No CPUID, no ID flag, no CR4 and no math unit, as the i486 Programmer's Reference
         /// Manual (1992) describes the processor (owner's decision of 2026-11-10, tests
         /// <c>Early486Tests</c>). A later 486 DX with CPUID, CR4 and a math unit is planned as a
-        /// separate value in src/docs/architecture/i486dx-later-cpu-plan.md.
+        /// separate value.
         /// </remarks>
         Intel80486 = 5,
 
@@ -110,7 +103,7 @@ namespace RetroCore.CPU.Intelx86
         /// family (241731-002, January 1995, section 4.2.3.1, page 2-56) describes CR4 with VME, PVI
         /// and PSE, for particular models only. What CR4 does on a part without those features is in
         /// no Intel document found; here it keeps every bit written. See
-        /// <c>Instructions.OpMovCrFromReg_0F22</c> and BUGS.md.</para>
+        /// <c>Instructions.OpMovCrFromReg_0F22</c>.</para>
         /// <para>The math unit: the addendum's CPUID answer says "bit 0 = FPU", so this type
         /// always has the unit fitted (<c>Cpu8086.FitMathUnit</c> refuses to take it out).</para>
         /// <para>Cycle counts are the 486's: the labels are keyed by level and a higher level

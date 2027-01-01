@@ -15,8 +15,7 @@ namespace RetroCore.CPU.Intelx86.Decode
     /// </summary>
     /// <remarks>
     /// <para>
-    /// Enum membership mirrors the legacy <c>Emulated.HW/Intel/CPU/IX86</c>
-    /// mnemonic list, restricted to 8086 / 8088 — all 80286+ entries
+    /// Enum membership is restricted to 8086 / 8088 — all 80286+ entries
     /// (BOUND, ENTER, LEAVE, IMUL r,r/m,imm, etc.) are omitted because
     /// they would never decode from real-8086 silicon. Adding 80186 / 80286
     /// later means appending entries — existing ordinals stay stable.
