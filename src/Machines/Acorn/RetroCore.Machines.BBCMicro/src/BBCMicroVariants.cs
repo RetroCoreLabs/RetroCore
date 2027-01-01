@@ -73,7 +73,7 @@ namespace RetroCore.Machines.BBCMicro
         Sizes = new[] { 0x4000 },
         TestedMd5 = "03371d224a8f048c129335682434d025")]
     [MachineRom("nfs", Required = false,
-        Description = "Acorn DNFS / NFS ROM (16 KB) — the Model B Econet client (DFS + NET, *NET / *I AM). DNFS is what BeebEm loads for the Model B.",
+        Description = "Acorn DNFS / NFS ROM (16 KB) — the Model B Econet client (DFS + NET, *NET / *I AM).",
         Files = new[] { "dnfs.rom", "DNFS.rom", "DNFS_8271_reference.rom", "nfs.rom", "NFS.ROM" },
         Sizes = new[] { 0x4000 },
         TestedMd5 = "5daed103918277e2065dd7e8d23e57a5")]

@@ -35,9 +35,9 @@ namespace RetroCore.Machines.BBCMicro
     /// <see cref="MatrixKeyboardBase.KeyDown(HostKey)"/> / <c>KeyUp</c>.
     /// </para>
     /// <para>
-    /// Matrix layout taken verbatim from the documented BBC Model B keyboard map
-    /// (cross-checked against MAME <c>acorn/bbc_kbd.cpp</c> and b-em
-    /// <c>scan2bbc.h</c>). Row 0 col 0 is SHIFT, col 1 is CTRL; row 0 of columns
+    /// Matrix layout: key numbers in the Advanced User Guide, and the matrix drawn in the
+    /// Advanced Reference Manual for the Master (page 40), which has the same columns 0-9.
+    /// Row 0 col 0 is SHIFT, col 1 is CTRL; row 0 of columns
     /// 2-9 are the keyboard-link DIP switches (start-up options), driven separately
     /// by the machine, not registered as keys here. BBC shifted symbols differ from
     /// a PC: <c>:</c>→<c>*</c>, <c>;</c>→<c>+</c>, <c>-</c>→<c>=</c>, <c>@</c>→<c>'</c>,
@@ -80,7 +80,7 @@ namespace RetroCore.Machines.BBCMicro
             // The BBC is interrupt-scanned, not polled: the OS only reads the matrix
             // (via the CA2 keyboard interrupt) once it sees a key, and those reads PEEK
             // the matrix without advancing this queue. So the machine advances the
-            // queue once per 50 Hz frame (b-em key_check cadence): a queued key is held
+            // queue once per 50 Hz frame (a rate chosen here): a queued key is held
             // "pressed" for ScansPerQueuedKey frames — long enough for the OS to take
             // the interrupt, scan, and buffer it — then released for
             // IdleScansBetweenPresses frames so the next character reads as a fresh key.
@@ -217,7 +217,7 @@ namespace RetroCore.Machines.BBCMicro
 
             // ── Physical row 4: SHIFT-LOCK SHIFT Z X C V B N M , . / SHIFT DELETE COPY ──
             // SHIFT LOCK is a real matrix cell ($50 = col 0, row 5) with no standard PC
-            // key, so it is bound to Left-Alt (matching MAME's SHIFTLOCK mapping). To the
+            // key, so it is bound to Left-Alt (a choice made here). To the
             // OS it is a momentary key: pressing it toggles the lock and lights the
             // shift-lock LED (addressable-latch output 7). Both SHIFT keys are the SAME
             // electrical cell ($00 = col 0, row 0); the right one is a wider second keycap.
@@ -244,8 +244,8 @@ namespace RetroCore.Machines.BBCMicro
         }
 
         /// <summary>
-        /// Add the Master 128 numeric keypad — matrix columns 10-12, rows 1-7 (taken
-        /// from MAME <c>acorn/bbc_kbd.cpp</c> <c>bbc_keypad</c>). The keys carry no direct
+        /// Add the Master 128 numeric keypad — matrix columns 10-12, rows 1-7 (Advanced
+        /// Reference Manual, page 40, and Acorn drawing 0143,201). The keys carry no direct
         /// character (the MOS converts the keypad matrix position to the right code), so
         /// typing a digit still uses the MAIN number key, not the keypad. They are drawn
         /// as a calculator block below the main keyboard (display rows 6-9).

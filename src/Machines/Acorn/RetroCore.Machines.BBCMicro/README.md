@@ -67,7 +67,7 @@ the RomManager resolves them by filename + size. **The DFS ROM must be a Model B
 `$FE24/$FE28` and will not work on a Model B. Disc filing system is selected with
 **`*DISC`**.
 
-ROM choice is **machine-type-specific** (matching BeebEm's `Roms.cfg`): the Model A/B
+ROM choice is **machine-type-specific**: the Model A/B
 Econet client is **DNFS** (`dnfs.rom`, the `nfs` slot — `*NET` / `*I AM`); **ANFS**
 (`anfs.rom`, the `anfs` slot) is a Master-128 ROM and de-registers itself on a Model B,
 so it is loaded only for the Master variant. See the machine-home `README.md` for the

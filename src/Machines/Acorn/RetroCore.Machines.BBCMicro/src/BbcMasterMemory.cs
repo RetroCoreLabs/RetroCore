@@ -17,8 +17,7 @@ namespace RetroCore.Machines.BBCMicro
     /// shadow screen) the executing instruction's address.
     /// </summary>
     /// <remarks>
-    /// Decode (clean-room, aligned to BeebEm <c>BeebMem.cpp</c> Master branch + MAME
-    /// <c>bbcm</c>):
+    /// Decode (Advanced Reference Manual for the Master, pages 27-30):
     ///  - <c>$0000-$2FFF</c> — main RAM (never shadowed).
     ///  - <c>$3000-$7FFF</c> — shadow RAM when <see cref="ShadowCpuX"/>, or when
     ///    <see cref="ShadowCpuE"/> and the current instruction is in the MOS
