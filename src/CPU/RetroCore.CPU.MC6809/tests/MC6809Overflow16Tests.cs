@@ -11,17 +11,16 @@ namespace RetroCore.CPU.MC6809.Tests
 {
     /// <summary>
     /// Locks in the 16-bit signed-overflow (V) flag for the double-byte
-    /// add/subtract/compare instructions (ADDD, SUBD, and CMPD — which shares the
-    /// DoCMPW path with CMPX/CMPY/CMPU/CMPS).
+    /// add/subtract/compare instructions (ADDD, SUBD, and CMPD — which shares its
+    /// subtraction with CMPX/CMPY/CMPU/CMPS).
     ///
     /// Regression guard: these previously masked bit 7 (`& 0x0080`) or shifted by
     /// 8 (`>> 8`) — an 8-bit-overflow test applied to a 16-bit result — so V was
     /// wrong for a large fraction of operand pairs. That silently broke EVERY
     /// signed 16-bit branch (BGT/BLE/BGE/BLT and their long forms) that follows a
     /// CMPD/CMPX/CMPY/CMPU/CMPS/SUBD, which NitrOS-9 uses pervasively for pointer
-    /// and range comparisons. Expected V values below were cross-checked against
-    /// the MAME 6809 overflow formula. Correct form is the bit-15 carry-chain
-    /// (a^b^result^(result>>1)) & 0x8000, matching the 8-bit handlers.
+    /// and range comparisons. Expected V values below follow from the signed
+    /// range of 16 bits: V is set when the true result is below -32768 or above 32767.
     /// </summary>
     [TestFixture]
     public class MC6809Overflow16Tests : CpuMC6809TestFixture

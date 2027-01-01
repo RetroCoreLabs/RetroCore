@@ -6,29 +6,29 @@
 //
 
 // Copyright Ronny Hansen 2021
-// Implementation of 6809 8-bit accumulator and memory instructions
+// Implementation of 6809 8-bit accumulator and memory instructions (DS Table 4, page 27)
 //
-// Finished November 2021
+// Sources:
+//   MAN  Motorola, MC6809-MC6809E Microprocessor Programming Manual, M6809PM(AD), 1981
+//   DS   Motorola, MC6809 data sheet, DS9845-R2, 1983
+//   DSE  Motorola, MC6809E data sheet
 //
-// Reference: Motorola 6809 and Hitachi 6309 Programming Reference (Darren Atkinson)
-//   https://colorcomputerarchive.com/repo/Documents/Books/Motorola%206809%20and%20Hitachi%206309%20Programming%20Reference%20(Darren%20Atkinson).pdf
+// What an instruction does and how it sets each flag: MAN Appendix A, one page for each name.
+//   ADC A-4, ADD A-5, AND A-7, ASL A-9, ASR A-10, BIT A-18, CLR A-31, CMP A-32, COM A-34, DAA A-36, DEC A-37,
+//   EOR A-38, INC A-40, LD A-43, LSL A-46, LSR A-47, MUL A-48, NEG A-49, OR A-51, ROL A-57, ROR A-58, SBC A-61,
+//   ST A-63, SUB A-65, TST A-72.
+// Which bytes are read and written, and in which order: DSE Figure 17, sheet 5. An instruction that changes
+// memory reads the byte once and writes it once. CLR reads before it writes; TST only reads.
 //
-// Table 4 - page 27 in MC6809.pdf
+// H after CMP, NEG, SBC, SUB, ASL and ASR: the manual calls it undefined. These instructions leave H as it was.
 //
-// Handler layout: each mnemonic has up to three entry points — a memory
-// variant (`OP`) that fetches / stores through the current effective
-// address, and two accumulator variants (`OPA` and `OPB`). All variants
-// share a common `DoXXX(ref byte inout)` helper so flag semantics stay
-// identical across the operand forms. The memory variant calls
-// <see cref="Fetch"/> before the helper and <see cref="Store"/> after it;
-// the accumulator variants pass `ref _regs.State.A` or `ref _regs.State.B`
-// directly so there's no extra temporary.
+// A name without A or B at its end works on memory, the other two on the accumulator. The work and the flags are in
+// one helper for all three (MC6809Instructionset.Helpers.cs).
 
 namespace RetroCore.CPU.MC6809
 {
     /// <summary>
     /// Implementation of 8-bit accumulator and memory instructions.
-    /// Table 4 - page 27 in MC6809.pdf.
     /// </summary>
     public partial class MC6809Instructionset
     {
@@ -37,7 +37,7 @@ namespace RetroCore.CPU.MC6809
         /// </summary>
         public void ADCA()
         {
-            DoADC(ref _regs.State.A);
+            _regs.State.A = Add8(_regs.State.A, Fetch(), CarryIn);
         }
 
         /// <summary>
@@ -45,35 +45,7 @@ namespace RetroCore.CPU.MC6809
         /// </summary>
         public void ADCB()
         {
-            DoADC(ref _regs.State.B);
-        }
-
-        /// <summary>
-        /// These instructions add the contents of a byte in memory plus the contents of the Carry
-        /// flag with either Accumulator A or B. The 8-bit result is placed back into the specified accumulator.
-        /// </summary>
-        /// <param name="inout">Accumulator to update in place.</param>
-        private void DoADC(ref byte inout)
-        {
-            byte mem = Fetch();
-
-            ushort outW = (ushort)(inout + mem + (CheckFlag(CCFlags.C) ? 1 : 0));
-
-            // Calculate CC register "Half carry".
-            byte tmpB = (byte)((inout & 0x0f) + (mem & 0x0f) + (CheckFlag(CCFlags.C) ? 1 : 0));
-            // The Half-Carry flag is set if a carry into bit 4 occurred; cleared otherwise.
-            SetFlag(CCFlags.H, BitTest(tmpB, 4));
-
-            // The Overflow flag is set if an overflow occurred; cleared otherwise.
-            SetFlag(CCFlags.V, BitTest((byte)(inout ^ mem ^ outW ^ (outW >> 1)), 7));
-
-            // The Carry flag is set if a carry out of bit 7 occurred; cleared otherwise.
-            SetFlag(CCFlags.C, BitTestW(outW, 8));
-
-            // Set calculated sum.
-            inout = (byte)outW;
-
-            SetNZ(inout);
+            _regs.State.B = Add8(_regs.State.B, Fetch(), CarryIn);
         }
 
         /// <summary>
@@ -81,7 +53,7 @@ namespace RetroCore.CPU.MC6809
         /// </summary>
         public void ADDA()
         {
-            DoADD(ref _regs.State.A);
+            _regs.State.A = Add8(_regs.State.A, Fetch(), 0);
         }
 
         /// <summary>
@@ -89,32 +61,7 @@ namespace RetroCore.CPU.MC6809
         /// </summary>
         public void ADDB()
         {
-            DoADD(ref _regs.State.B);
-        }
-
-        /// <summary>
-        /// These instructions add the contents of a byte in memory with one of the 8-bit
-        /// accumulators (A, B, E, F). The 8-bit result is placed back into the specified accumulator.
-        /// </summary>
-        /// <param name="inout">Accumulator to update in place.</param>
-        private void DoADD(ref byte inout)
-        {
-            byte mem = Fetch();
-            ushort outW = (ushort)(inout + mem);
-
-            // Calculate CC register "Half carry" (NO carry added for ADDA — only for ADCA).
-            byte tmpB = (byte)((inout & 0x0f) + (mem & 0x0f));
-            // The Half-Carry flag is set if a carry into bit 4 occurred; cleared otherwise.
-            SetFlag(CCFlags.H, BitTest(tmpB, 4));
-
-            // The Overflow flag is set if an overflow occurred; cleared otherwise.
-            SetFlag(CCFlags.V, BitTest((byte)(inout ^ mem ^ outW ^ (outW >> 1)), 7));
-
-            // The Carry flag is set if a carry out of bit 7 occurred; cleared otherwise.
-            SetFlag(CCFlags.C, BitTestW(outW, 8));
-
-            inout = (byte)outW;
-            SetNZ(inout);
+            _regs.State.B = Add8(_regs.State.B, Fetch(), 0);
         }
 
         /// <summary>
@@ -122,7 +69,7 @@ namespace RetroCore.CPU.MC6809
         /// </summary>
         public void ANDA()
         {
-            DoAND(ref _regs.State.A);
+            _regs.State.A = Logic(_regs.State.A & Fetch());
         }
 
         /// <summary>
@@ -130,29 +77,16 @@ namespace RetroCore.CPU.MC6809
         /// </summary>
         public void ANDB()
         {
-            DoAND(ref _regs.State.B);
+            _regs.State.B = Logic(_regs.State.B & Fetch());
         }
 
         /// <summary>
-        /// These instructions logically AND the contents of a byte in memory with either Accumulator A or B.
-        /// The 8-bit result is then placed in the specified accumulator.
-        /// </summary>
-        /// <param name="inout">Accumulator to update in place.</param>
-        private void DoAND(ref byte inout)
-        {
-            inout = (byte)(inout & Fetch());
-            ClearFlag(CCFlags.V);
-            SetNZ(inout);
-        }
-
-        /// <summary>
-        /// Arithmetic shift of accumulator or memory right
+        /// Arithmetic shift of memory right
         /// </summary>
         public void ASR()
         {
-            byte input = Fetch();
-            DoASR(ref input);
-            Store(input);
+            byte operand = Fetch();
+            Store(ShiftRight(operand, operand & 0x80));
         }
 
         /// <summary>
@@ -160,7 +94,7 @@ namespace RetroCore.CPU.MC6809
         /// </summary>
         public void ASRA()
         {
-            DoASR(ref _regs.State.A);
+            _regs.State.A = ShiftRight(_regs.State.A, _regs.State.A & 0x80);
         }
 
         /// <summary>
@@ -168,28 +102,7 @@ namespace RetroCore.CPU.MC6809
         /// </summary>
         public void ASRB()
         {
-            DoASR(ref _regs.State.B);
-        }
-
-        /// <summary>
-        /// These instructions arithmetically shift the contents of the A or B accumulator or a specified byte in memory to the right by one bit.
-        /// Bit 0 is shifted into the Carry flag of the Condition Codes register. The value of bit 7 is not changed.
-        ///
-        /// CC_H - The affect on the Half-Carry flag is undefined for these instructions.
-        /// CC_V - The Overflow flag is not affected by these instructions.
-        /// </summary>
-        /// <param name="inout">Byte to shift in place.</param>
-        private void DoASR(ref byte inout)
-        {
-            // The Carry flag receives the value shifted out of bit 0.
-            SetFlag(CCFlags.C, BitTest(inout, 0));
-
-            // Do the shift, but keep bit 7.
-            byte outV = (byte)((inout >> 1) | (inout & 0x80));
-            inout = outV;
-
-            // Set NZ flags.
-            SetNZ(inout);
+            _regs.State.B = ShiftRight(_regs.State.B, _regs.State.B & 0x80);
         }
 
         /// <summary>
@@ -197,7 +110,7 @@ namespace RetroCore.CPU.MC6809
         /// </summary>
         public void BITA()
         {
-            DoBIT(_regs.State.A);
+            Logic(_regs.State.A & Fetch());
         }
 
         /// <summary>
@@ -205,21 +118,7 @@ namespace RetroCore.CPU.MC6809
         /// </summary>
         public void BITB()
         {
-            DoBIT(_regs.State.B);
-        }
-
-        /// <summary>
-        /// These instructions logically AND the contents of a byte in memory with either Accumulator A or B.
-        /// The 8-bit result is tested to set or clear the appropriate flags in the CC register.
-        /// Neither the accumulator nor the memory byte are modified.
-        /// </summary>
-        /// <param name="input">Accumulator value to AND against the fetched memory byte.</param>
-        private void DoBIT(byte input)
-        {
-            byte tmpB = (byte)(input & Fetch());
-
-            ClearFlag(CCFlags.V);
-            SetNZ(tmpB);
+            Logic(_regs.State.B & Fetch());
         }
 
         /// <summary>
@@ -228,9 +127,10 @@ namespace RetroCore.CPU.MC6809
         /// </summary>
         public void CLR()
         {
-            byte mem = Fetch();
-            DoCLR(ref mem);
-            Store(mem);
+            // The manual has the byte read first (A-31: "Note that the EA is read during this operation"). On a chip's
+            // register that read can have an effect of its own.
+            Fetch();
+            Store(Clear());
         }
 
         /// <summary>
@@ -238,7 +138,7 @@ namespace RetroCore.CPU.MC6809
         /// </summary>
         public void CLRA()
         {
-            DoCLR(ref _regs.State.A);
+            _regs.State.A = Clear();
         }
 
         /// <summary>
@@ -246,26 +146,7 @@ namespace RetroCore.CPU.MC6809
         /// </summary>
         public void CLRB()
         {
-            DoCLR(ref _regs.State.B);
-        }
-
-        /// <summary>
-        /// Load Zero into Accumulator/Memory and set CC flags.
-        /// </summary>
-        /// <param name="inout">Byte to zero in place.</param>
-        private void DoCLR(ref byte inout)
-        {
-            // The Carry flag is cleared.
-            ClearFlag(CCFlags.C);
-            // The Negative flag is cleared.
-            ClearFlag(CCFlags.N);
-            // The Zero flag is set.
-            SetFlag(CCFlags.Z, true);
-            // The Overflow flag is cleared.
-            ClearFlag(CCFlags.V);
-
-            // CLR
-            inout = 0;
+            _regs.State.B = Clear();
         }
 
         /// <summary>
@@ -273,7 +154,7 @@ namespace RetroCore.CPU.MC6809
         /// </summary>
         public void CMPA()
         {
-            DoCMP(_regs.State.A);
+            Subtract8(_regs.State.A, Fetch(), 0);
         }
 
         /// <summary>
@@ -281,28 +162,7 @@ namespace RetroCore.CPU.MC6809
         /// </summary>
         public void CMPB()
         {
-            DoCMP(_regs.State.B);
-        }
-
-        /// <summary>
-        /// These instructions subtract the contents of a byte in memory from the value contained in one of the 8-bit accumulators (A, B, E, F)
-        /// and set the Condition Codes accordingly.
-        ///
-        /// Neither the memory byte nor the accumulator are modified.
-        /// </summary>
-        /// <param name="input">Accumulator value to compare against the fetched memory byte.</param>
-        private void DoCMP(byte input)
-        {
-            byte mem = Fetch();
-            int tmp = input - mem;
-
-            // The Overflow flag is set if an overflow occurred; cleared otherwise.
-            SetFlag(CCFlags.V, BitTest((byte)(input ^ mem ^ tmp ^ (tmp >> 1)), 7));
-
-            // The Carry flag is set if a borrow into bit-7 was needed; cleared otherwise.
-            SetFlag(CCFlags.C, BitTestW((ushort)tmp, 8));
-
-            SetNZ((byte)tmp);
+            Subtract8(_regs.State.B, Fetch(), 0);
         }
 
         /// <summary>
@@ -310,9 +170,7 @@ namespace RetroCore.CPU.MC6809
         /// </summary>
         public void COM()
         {
-            byte mem = Fetch();
-            DoCOM(ref mem);
-            Store(mem);
+            Store(Complement(Fetch()));
         }
 
         /// <summary>
@@ -320,7 +178,7 @@ namespace RetroCore.CPU.MC6809
         /// </summary>
         public void COMA()
         {
-            DoCOM(ref _regs.State.A);
+            _regs.State.A = Complement(_regs.State.A);
         }
 
         /// <summary>
@@ -328,57 +186,35 @@ namespace RetroCore.CPU.MC6809
         /// </summary>
         public void COMB()
         {
-            DoCOM(ref _regs.State.B);
+            _regs.State.B = Complement(_regs.State.B);
         }
 
         /// <summary>
-        /// This instruction performs a ones-complement operation.
+        /// Decimal adjust A accumulator: makes the sum that ADDA or ADCA left of two BCD bytes a BCD byte again.
         /// </summary>
-        /// <param name="inout">Byte to complement in place.</param>
-        private void DoCOM(ref byte inout)
-        {
-            inout = (byte)~inout;
-
-            // The Carry flag is always set.
-            SetFlag(CCFlags.C, true);
-            // The Overflow flag is always cleared.
-            ClearFlag(CCFlags.V);
-
-            SetNZ(inout);
-        }
-
-        /// <summary>
-        /// Decimal adjust A accumulator.
-        ///
-        /// The DAA instruction is used after performing an 8-bit addition of Binary Coded Decimal values using either the ADDA or ADCA instructions.
-        /// DAA adjusts the value resulting from the binary addition in accumulator A so that it contains the desired BCD result instead.
-        ///
-        /// The Carry flag is also updated to properly reflect BCD addition.
-        /// </summary>
+        /// <remarks>
+        /// <para>The correction is 6 or 0 for each digit (A-36). The low digit gets 6 after a carry out of bit 3 or when it
+        /// is above 9. The high digit gets 6 after a carry out of bit 7, when it is above 9, or when it is 9 and the low
+        /// digit is above 9, because the low digit's correction then carries into it.</para>
+        /// <para>Page A-36 prints "C = 1" as the first condition of the low digit too. That must be H: page 1-5, and DS
+        /// page 6, say DAA uses H, and with C the sum 90 + 90 would give 86 and not the 80 the same page promises.</para>
+        /// <para>C is set if the correction carries or if C was set before; it is never cleared by DAA when it was set.
+        /// H is not affected. V: A-36 calls it undefined, Table D-1 (page D-3) prints 0. It is cleared here.</para>
+        /// </remarks>
         public void DAA()
         {
-            // Extract lower and upper nibbles from original A value.
-            byte lsn = (byte)(_regs.State.A & 0x0F);
-            byte msn = (byte)((_regs.State.A & 0xF0) >> 4);
-            byte cf = 0;
+            int sum = _regs.State.A;
+            int low = sum & 0x0F;
+            int high = sum >> 4;
+            bool carry = CheckFlag(CCFlags.C);
 
-            // Adjust lower nibble if > 9 or if half-carry set.
-            if (CheckFlag(CCFlags.H) || lsn > 0x09)
-                cf += 0x06;
+            int correction = 0;
+            if (CheckFlag(CCFlags.H) || low > 9) correction = 0x06;
+            if (carry || high > 9 || (high > 8 && low > 9)) correction |= 0x60;
 
-            // Adjust upper nibble — THREE conditions.
-            if (CheckFlag(CCFlags.C) || msn > 0x09 || (msn > 0x08 && lsn > 0x09))
-                cf += 0x60;
-
-            // Apply correction factor once.
-            uint temp16 = (uint)(_regs.State.A + cf);
-
-            // Set carry if result exceeds 8 bits (matches C reference: only sets, never clears).
-            if (temp16 > 0xFF)
-                SetFlag(CCFlags.C, true);
-
-            _regs.State.A = (byte)temp16;
-            SetNZ(_regs.State.A);
+            sum += correction;
+            _regs.State.A = Logic(sum);
+            SetFlag(CCFlags.C, carry || sum > 0xFF);
         }
 
         /// <summary>
@@ -386,9 +222,7 @@ namespace RetroCore.CPU.MC6809
         /// </summary>
         public void DEC()
         {
-            byte memByte = Fetch();
-            DoDEC(ref memByte);
-            Store(memByte);
+            Store(Decrement(Fetch()));
         }
 
         /// <summary>
@@ -396,7 +230,7 @@ namespace RetroCore.CPU.MC6809
         /// </summary>
         public void DECA()
         {
-            DoDEC(ref _regs.State.A);
+            _regs.State.A = Decrement(_regs.State.A);
         }
 
         /// <summary>
@@ -404,20 +238,7 @@ namespace RetroCore.CPU.MC6809
         /// </summary>
         public void DECB()
         {
-            DoDEC(ref _regs.State.B);
-        }
-
-        /// <summary>
-        /// Decrement byte; The Overflow flag is set if the original value
-        /// was <c>0x80</c> (signed minimum); cleared otherwise.
-        /// </summary>
-        /// <param name="inout">Byte to decrement in place.</param>
-        private void DoDEC(ref byte inout)
-        {
-            // The Overflow flag is set if the original value was 80 (8-bit) or 8000 (16-bit); cleared otherwise.
-            SetFlag(CCFlags.V, (inout == 0x80));
-            inout--;
-            SetNZ(inout);
+            _regs.State.B = Decrement(_regs.State.B);
         }
 
         /// <summary>
@@ -425,7 +246,7 @@ namespace RetroCore.CPU.MC6809
         /// </summary>
         public void EORA()
         {
-            DoEOR(ref _regs.State.A);
+            _regs.State.A = Logic(_regs.State.A ^ Fetch());
         }
 
         /// <summary>
@@ -433,21 +254,7 @@ namespace RetroCore.CPU.MC6809
         /// </summary>
         public void EORB()
         {
-            DoEOR(ref _regs.State.B);
-        }
-
-        /// <summary>
-        /// These instructions exclusively-OR the contents of a byte in memory with either Accumulator A or B.
-        /// The 8-bit result is then placed in the specified accumulator.
-        /// </summary>
-        /// <param name="inout">Accumulator to update in place.</param>
-        private void DoEOR(ref byte inout)
-        {
-            inout = (byte)(inout ^ Fetch());
-            // The Overflow flag is cleared by this instruction.
-            ClearFlag(CCFlags.V);
-            // Set N and Z flags.
-            SetNZ(inout);
+            _regs.State.B = Logic(_regs.State.B ^ Fetch());
         }
 
         /// <summary>
@@ -455,9 +262,7 @@ namespace RetroCore.CPU.MC6809
         /// </summary>
         public void INC()
         {
-            byte mem = Fetch();
-            DoINC(ref mem);
-            Store(mem);
+            Store(Increment(Fetch()));
         }
 
         /// <summary>
@@ -465,7 +270,7 @@ namespace RetroCore.CPU.MC6809
         /// </summary>
         public void INCA()
         {
-            DoINC(ref _regs.State.A);
+            _regs.State.A = Increment(_regs.State.A);
         }
 
         /// <summary>
@@ -473,21 +278,7 @@ namespace RetroCore.CPU.MC6809
         /// </summary>
         public void INCB()
         {
-            DoINC(ref _regs.State.B);
-        }
-
-        /// <summary>
-        /// This instruction adds 1 to the contents of a registry/memory byte.
-        /// </summary>
-        /// <param name="inout">Byte to increment in place.</param>
-        private void DoINC(ref byte inout)
-        {
-            // The Overflow flag is set if the original value of the memory byte was 0x7F; cleared otherwise.
-            SetFlag(CCFlags.V, (inout == 0x7F));
-            // Increment.
-            inout++;
-            // Set N and Z flags.
-            SetNZ(inout);
+            _regs.State.B = Increment(_regs.State.B);
         }
 
         /// <summary>
@@ -517,9 +308,7 @@ namespace RetroCore.CPU.MC6809
         /// </summary>
         public void ASL()
         {
-            byte memByte = Fetch();
-            DoLSL(ref memByte);
-            Store(memByte);
+            Store(ShiftLeft(Fetch(), 0));
         }
 
         /// <summary>
@@ -527,7 +316,7 @@ namespace RetroCore.CPU.MC6809
         /// </summary>
         public void LSLA()
         {
-            DoLSL(ref _regs.State.A);
+            _regs.State.A = ShiftLeft(_regs.State.A, 0);
         }
 
         /// <summary>
@@ -535,28 +324,7 @@ namespace RetroCore.CPU.MC6809
         /// </summary>
         public void LSLB()
         {
-            DoLSL(ref _regs.State.B);
-        }
-
-        /// <summary>
-        /// These instructions shift the contents of the A or B accumulator or a specified byte in
-        /// memory to the left by one bit, clearing bit 0. Bit 7 is shifted into the Carry flag of the
-        /// Condition Codes register.
-        ///
-        /// The affect on the Half-Carry flag is undefined for these instructions.
-        /// </summary>
-        /// <param name="input">Byte to shift in place.</param>
-        private void DoLSL(ref byte input)
-        {
-            // The Carry flag receives the value shifted out of bit 7.
-            SetFlag(CCFlags.C, BitTest(input, 7));
-
-            // The Overflow flag is set to the Exclusive-OR of the original values of bits 6 and 7.
-            SetFlag(CCFlags.V, BitTest(input, 7) ^ BitTest(input, 6));
-
-            input <<= 1;
-
-            SetNZ(input);
+            _regs.State.B = ShiftLeft(_regs.State.B, 0);
         }
 
         /// <summary>
@@ -564,9 +332,7 @@ namespace RetroCore.CPU.MC6809
         /// </summary>
         public void LSR()
         {
-            byte memByte = Fetch();
-            DoLSR(ref memByte);
-            Store(memByte);
+            Store(ShiftRight(Fetch(), 0));
         }
 
         /// <summary>
@@ -574,7 +340,7 @@ namespace RetroCore.CPU.MC6809
         /// </summary>
         public void LSRA()
         {
-            DoLSR(ref _regs.State.A);
+            _regs.State.A = ShiftRight(_regs.State.A, 0);
         }
 
         /// <summary>
@@ -582,20 +348,7 @@ namespace RetroCore.CPU.MC6809
         /// </summary>
         public void LSRB()
         {
-            DoLSR(ref _regs.State.B);
-        }
-
-        /// <summary>
-        /// These instructions logically shift the contents of the A or B accumulator or a specified
-        /// byte in memory to the right by one bit, clearing bit 7. Bit 0 is shifted into the Carry flag
-        /// of the Condition Codes register.
-        /// </summary>
-        /// <param name="inout">Byte to shift in place.</param>
-        private void DoLSR(ref byte inout)
-        {
-            SetFlag(CCFlags.C, BitTest(inout, 0));
-            inout >>= 1;   // Shift right.
-            SetNZ(inout);
+            _regs.State.B = ShiftRight(_regs.State.B, 0);
         }
 
         /// <summary>
@@ -603,16 +356,12 @@ namespace RetroCore.CPU.MC6809
         /// </summary>
         public void MUL()
         {
-            ushort d = (ushort)(_regs.State.A * _regs.State.B);
-            // D = A:B — write the halves back.
-            _regs.State.A = (byte)(d >> 8);
-            _regs.State.B = (byte)(d & 0xFF);
+            int product = _regs.State.A * _regs.State.B;
+            _regs.D = (ushort)product;
 
-            // The Carry flag is set equal to the new value of bit 7 in Accumulator B.
-            SetFlag(CCFlags.C, BitTest(_regs.State.B, 7));
-
-            // The Zero flag is set if the 16-bit result is zero; cleared otherwise.
-            SetFlag(CCFlags.Z, (d == 0));
+            // C is bit 7 of the low byte, so that MUL, ADCA #0 rounds the high byte (A-48). N and V are not affected.
+            SetFlag(CCFlags.Z, product == 0);
+            SetFlag(CCFlags.C, (product & 0x80) != 0);
         }
 
         /// <summary>
@@ -620,9 +369,13 @@ namespace RetroCore.CPU.MC6809
         /// </summary>
         public void NEG()
         {
-            byte memByte = Fetch();
-            DoNEG(ref memByte);
-            Store(memByte);
+            // NEG is 0 - M, and every flag follows that subtraction for every operand (A-49). $80 negates to $80 itself: the
+            // value does not change, but N, V and C are set and Z is cleared, as for any other operand.
+            //
+            // NitrOS-9 depends on it. Its RBF works out "bytes left in the sector buffer" as NEGB / SBCA #$FF with the
+            // buffer offset in B. When NEG of $80 left C as it was, 128 became 384, RBF copied 256 bytes past its
+            // 256-byte buffer, and the MOOH Level 2 boot loaded half of CMDS/utilpak1 (instruction trace, 2026-10-21).
+            Store(Subtract8(0, Fetch(), 0));
         }
 
         /// <summary>
@@ -630,7 +383,7 @@ namespace RetroCore.CPU.MC6809
         /// </summary>
         public void NEGA()
         {
-            DoNEG(ref _regs.State.A);
+            _regs.State.A = Subtract8(0, _regs.State.A, 0);
         }
 
         /// <summary>
@@ -638,35 +391,7 @@ namespace RetroCore.CPU.MC6809
         /// </summary>
         public void NEGB()
         {
-            DoNEG(ref _regs.State.B);
-        }
-
-        /// <summary>
-        /// Each of these instructions change the value of the specified accumulator to that of its twos-complement;
-        /// that is the value which when added to the original value produces a sum of zero.
-        /// </summary>
-        /// <param name="inout">Byte to negate in place.</param>
-        private void DoNEG(ref byte inout)
-        {
-            // NEG is 0 - M, and every flag follows that subtraction for every operand (Motorola MC6809 datasheet,
-            // NEG: N = bit 7 of the result, Z = result zero, V = set if the operand was $80, C = set if a borrow is
-            // generated, which is every operand except 0).
-            //
-            // An operand of $80 negates to $80 itself, so the value does not change, but its flags still do: N = 1,
-            // Z = 0, V = 1, C = 1. This used to return early after setting only V, leaving C, N and Z from the previous
-            // instruction. NitrOS-9 RBF computes "bytes left in the sector buffer" as NEGB / SBCA #$FF with the buffer
-            // offset in B; at offset $80 the stale C turned 128 into 384, RBF copied 256 bytes past its 256-byte buffer,
-            // and the MOOH Level 2 boot loaded half of CMDS/utilpak1 (found with an instruction trace, 2026-10-21).
-            int t = 0 - inout;
-
-            // The Overflow flag is set if the original value was $80 (the only operand whose negation overflows).
-            SetFlag(CCFlags.V, (inout == 0x80));
-
-            // The Carry flag is cleared if the original value was 0; set otherwise.
-            SetFlag(CCFlags.C, (inout != 0));
-
-            inout = (byte)t;
-            SetNZ(inout);
+            _regs.State.B = Subtract8(0, _regs.State.B, 0);
         }
 
         /// <summary>
@@ -674,7 +399,7 @@ namespace RetroCore.CPU.MC6809
         /// </summary>
         public void ORA()
         {
-            DoOR(ref _regs.State.A);
+            _regs.State.A = Logic(_regs.State.A | Fetch());
         }
 
         /// <summary>
@@ -682,75 +407,31 @@ namespace RetroCore.CPU.MC6809
         /// </summary>
         public void ORB()
         {
-            DoOR(ref _regs.State.B);
+            _regs.State.B = Logic(_regs.State.B | Fetch());
         }
 
         /// <summary>
-        /// These instructions logically OR the contents of Accumulator A or B with either an 8-bit
-        /// immediate value or the contents of a memory byte. The 8-bit result is then placed back in
-        /// the specified accumulator.
-        /// </summary>
-        /// <param name="inout">Accumulator to update in place.</param>
-        private void DoOR(ref byte inout)
-        {
-            inout = (byte)(inout | Fetch());
-
-            // The Overflow flag is cleared by this instruction.
-            ClearFlag(CCFlags.V);
-            SetNZ(inout);
-        }
-
-        /// <summary>
-        /// Rotate accumulator or memory left
+        /// Rotate memory left
         /// </summary>
         public void ROL()
         {
-            byte memByte = Fetch();
-            DoROL(ref memByte);
-            Store(memByte);
+            Store(ShiftLeft(Fetch(), (int)CarryIn));
         }
 
         /// <summary>
-        /// Rotate accumulator or memory left
+        /// Rotate accumulator A left
         /// </summary>
         public void ROLA()
         {
-            DoROL(ref _regs.State.A);
+            _regs.State.A = ShiftLeft(_regs.State.A, (int)CarryIn);
         }
 
         /// <summary>
-        /// Rotate accumulator or memory left
+        /// Rotate accumulator B left
         /// </summary>
         public void ROLB()
         {
-            DoROL(ref _regs.State.B);
-        }
-
-        /// <summary>
-        /// These instructions rotate the contents of the A or B accumulator or a specified byte in memory to the left by one bit,
-        /// through the Carry bit of the CC register (effectively a 9-bit rotation).
-        ///
-        /// Bit 0 receives the original value of the Carry flag, while the Carry flag receives the original value of bit 7.
-        /// </summary>
-        /// <param name="inout">Byte to rotate in place.</param>
-        private void DoROL(ref byte inout)
-        {
-            bool carryIn = CheckFlag(CCFlags.C);
-
-            // The Overflow flag is set equal to the exclusive-OR of the original values of bits 6 and 7.
-            SetFlag(CCFlags.V, BitTest(inout, 7) ^ BitTest(inout, 6));
-
-            // The Carry flag receives the value shifted out of bit 7.
-            SetFlag(CCFlags.C, BitTest(inout, 7));
-
-            inout = (byte)(inout << 1);
-
-            // Bit 0 receives the original value of the Carry flag.
-            if (carryIn)
-            {
-                inout |= 0x01;
-            }
-            SetNZ(inout);
+            _regs.State.B = ShiftLeft(_regs.State.B, (int)CarryIn);
         }
 
         /// <summary>
@@ -758,9 +439,7 @@ namespace RetroCore.CPU.MC6809
         /// </summary>
         public void ROR()
         {
-            byte memByte = Fetch();
-            DoROR(ref memByte);
-            Store(memByte);
+            Store(ShiftRight(Fetch(), (int)CarryIn << 7));
         }
 
         /// <summary>
@@ -768,7 +447,7 @@ namespace RetroCore.CPU.MC6809
         /// </summary>
         public void RORA()
         {
-            DoROR(ref _regs.State.A);
+            _regs.State.A = ShiftRight(_regs.State.A, (int)CarryIn << 7);
         }
 
         /// <summary>
@@ -776,32 +455,7 @@ namespace RetroCore.CPU.MC6809
         /// </summary>
         public void RORB()
         {
-            DoROR(ref _regs.State.B);
-        }
-
-        /// <summary>
-        /// These instructions rotate the contents of the A or B accumulator or a specified byte in memory to the right by one bit,
-        /// through the Carry bit of the CC register (effectively a 9-bit rotation).
-        ///
-        /// Bit 7 receives the original value of the Carry flag, while the Carry flag receives the original value of bit 0.
-        /// </summary>
-        /// <param name="inout">Byte to rotate in place.</param>
-        private void DoROR(ref byte inout)
-        {
-            bool carryIn = CheckFlag(CCFlags.C);
-
-            // The Carry flag receives the value shifted out of bit 0.
-            SetFlag(CCFlags.C, BitTest(inout, 0));
-
-            // Shift.
-            inout = (byte)(inout >> 1);
-
-            // Bit 7 receives the original value of the Carry flag.
-            if (carryIn)
-            {
-                inout |= 0x80;
-            }
-            SetNZ(inout);
+            _regs.State.B = ShiftRight(_regs.State.B, (int)CarryIn << 7);
         }
 
         /// <summary>
@@ -809,7 +463,7 @@ namespace RetroCore.CPU.MC6809
         /// </summary>
         public void SBCA()
         {
-            DoSBC(ref _regs.State.A);
+            _regs.State.A = Subtract8(_regs.State.A, Fetch(), CarryIn);
         }
 
         /// <summary>
@@ -817,29 +471,7 @@ namespace RetroCore.CPU.MC6809
         /// </summary>
         public void SBCB()
         {
-            DoSBC(ref _regs.State.B);
-        }
-
-        /// <summary>
-        /// These instructions subtract either an 8-bit immediate value or the contents of a memory byte,
-        /// plus the value of the Carry flag from the A or B accumulator.
-        ///
-        /// The 8-bit result is placed back into the specified accumulator.
-        /// </summary>
-        /// <param name="inout">Accumulator to update in place.</param>
-        private void DoSBC(ref byte inout)
-        {
-            byte mem = Fetch();
-            int tmp = inout - mem - (CheckFlag(CCFlags.C) ? 1 : 0);
-
-            // The Overflow flag is set if an overflow occurred; cleared otherwise.
-            SetFlag(CCFlags.V, BitTest((byte)(inout ^ mem ^ tmp ^ (tmp >> 1)), 7));
-
-            // The Carry flag is set if a borrow into bit-7 was needed; cleared otherwise.
-            SetFlag(CCFlags.C, BitTestW((ushort)tmp, 8));
-
-            inout = (byte)tmp;
-            SetNZ(inout);
+            _regs.State.B = Subtract8(_regs.State.B, Fetch(), CarryIn);
         }
 
         /// <summary>
@@ -869,7 +501,7 @@ namespace RetroCore.CPU.MC6809
         /// </summary>
         public void SUBA()
         {
-            DoSUB(ref _regs.State.A);
+            _regs.State.A = Subtract8(_regs.State.A, Fetch(), 0);
         }
 
         /// <summary>
@@ -877,30 +509,7 @@ namespace RetroCore.CPU.MC6809
         /// </summary>
         public void SUBB()
         {
-            DoSUB(ref _regs.State.B);
-        }
-
-        /// <summary>
-        /// These instructions subtract either an 8-bit immediate value or the contents of a byte in
-        /// memory from one of the 8-bit accumulators (A, B, E, F). The 8-bit result is placed back into
-        /// the specified accumulator.
-        ///
-        /// Note that since subtraction is performed, the purpose of the Carry flag is to represent a Borrow.
-        /// </summary>
-        /// <param name="inout">Accumulator to update in place.</param>
-        private void DoSUB(ref byte inout)
-        {
-            byte mem = Fetch();
-            int tmp = inout - mem;
-
-            // The Overflow flag is set if an overflow occurred; cleared otherwise.
-            SetFlag(CCFlags.V, BitTest((byte)(inout ^ mem ^ tmp ^ (tmp >> 1)), 7));
-
-            // The Carry flag is set if a borrow into bit-7 was needed; cleared otherwise.
-            SetFlag(CCFlags.C, BitTestW((ushort)tmp, 8));
-
-            inout = (byte)tmp;
-            SetNZ(inout);
+            _regs.State.B = Subtract8(_regs.State.B, Fetch(), 0);
         }
 
         /// <summary>
@@ -908,8 +517,7 @@ namespace RetroCore.CPU.MC6809
         /// </summary>
         public void TST()
         {
-            byte memByte = Fetch();
-            DoTST(memByte);
+            Logic(Fetch());
         }
 
         /// <summary>
@@ -917,7 +525,7 @@ namespace RetroCore.CPU.MC6809
         /// </summary>
         public void TSTA()
         {
-            DoTST(_regs.State.A);
+            Logic(_regs.State.A);
         }
 
         /// <summary>
@@ -925,20 +533,8 @@ namespace RetroCore.CPU.MC6809
         /// </summary>
         public void TSTB()
         {
-            DoTST(_regs.State.B);
+            Logic(_regs.State.B);
         }
 
-        /// <summary>
-        /// The TST instructions test the value in an accumulator/memory to set up the Condition Codes
-        /// register with minimal status for that value.
-        ///
-        /// The accumulator/memory itself is not modified by these instructions.
-        /// </summary>
-        /// <param name="input">Byte to test.</param>
-        private void DoTST(byte input)
-        {
-            ClearFlag(CCFlags.V);
-            SetNZ(input);
-        }
     }
 }

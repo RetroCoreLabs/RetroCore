@@ -6,6 +6,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [0.1.0] - Unreleased
 
+### Changed
+
+- The arithmetic, logic, shift, compare, push and pull instructions are written new from Motorola's programming manual and data sheets.
+  The register list of a PSH or PUL postbyte names Y for bit 5, and S for bit 6 on the user stack.
+
 ### Added
 
 - The constructor takes `CpuOptions` as its last parameter, as every CPU does. The CPU counts its clocks from a table (`Normal`) and
