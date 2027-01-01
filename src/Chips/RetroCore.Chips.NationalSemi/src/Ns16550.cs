@@ -140,7 +140,7 @@ namespace RetroCore.Chips.NationalSemi
     // it cannot follow an instance built with a larger shift: such a machine needs the map's
     // Stride per instance before chip.read can be trusted on it.
     [ChipRegisterMap(typeof(Ns16550Register))]
-    [ChipIndirectRegisterMap(typeof(Ns16550LatchRegister))]
+    [ChipIndirectRegisterMap(typeof(Ns16550LatchRegister), RegionName = "Behind the shared addresses")]
     public sealed class Ns16550 : ChipBase, IMemoryDevice, IIndirectRegisterFile
     {
         /// <summary>

@@ -175,19 +175,19 @@ namespace RetroCore.Chips.NationalSemi
         /// <summary>
         /// Data terminal ready.
         /// </summary>
-        [Description("DTR")]
+        [Description("Data terminal ready output (DTR)")]
         Dtr = 1 << 0,
 
         /// <summary>
         /// Request to send.
         /// </summary>
-        [Description("RTS")]
+        [Description("Request to send output (RTS)")]
         Rts = 1 << 1,
 
         /// <summary>
         /// Output 1.
         /// </summary>
-        [Description("OUT1")]
+        [Description("Output 1 (OUT1)")]
         Out1 = 1 << 2,
 
         /// <summary>
@@ -236,13 +236,13 @@ namespace RetroCore.Chips.NationalSemi
         /// <summary>
         /// Break received.
         /// </summary>
-        [Description("Break interrupt")]
+        [Description("Break received")]
         Break = 1 << 4,
 
         /// <summary>
         /// Transmit holding register empty.
         /// </summary>
-        [Description("THR empty")]
+        [Description("Transmit holding register (THR) empty")]
         ThrEmpty = 1 << 5,
 
         /// <summary>
@@ -267,49 +267,49 @@ namespace RetroCore.Chips.NationalSemi
         /// <summary>
         /// CTS changed.
         /// </summary>
-        [Description("Delta CTS")]
+        [Description("CTS changed since the last read of this register")]
         DeltaCts = 1 << 0,
 
         /// <summary>
         /// DSR changed.
         /// </summary>
-        [Description("Delta DSR")]
+        [Description("DSR changed since the last read of this register")]
         DeltaDsr = 1 << 1,
 
         /// <summary>
         /// RI went from on to off.
         /// </summary>
-        [Description("Trailing edge RI")]
+        [Description("RI went from on to off since the last read of this register")]
         TrailingRi = 1 << 2,
 
         /// <summary>
         /// DCD changed.
         /// </summary>
-        [Description("Delta DCD")]
+        [Description("DCD changed since the last read of this register")]
         DeltaDcd = 1 << 3,
 
         /// <summary>
         /// Clear to send.
         /// </summary>
-        [Description("CTS")]
+        [Description("Clear to send input (CTS)")]
         Cts = 1 << 4,
 
         /// <summary>
         /// Data set ready.
         /// </summary>
-        [Description("DSR")]
+        [Description("Data set ready input (DSR)")]
         Dsr = 1 << 5,
 
         /// <summary>
         /// Ring indicator.
         /// </summary>
-        [Description("RI")]
+        [Description("Ring indicator input (RI)")]
         Ri = 1 << 6,
 
         /// <summary>
         /// Data carrier detect.
         /// </summary>
-        [Description("DCD")]
+        [Description("Data carrier detect input (DCD)")]
         Dcd = 1 << 7,
     }
 }
