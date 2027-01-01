@@ -87,6 +87,26 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
         }
 
         /// <summary>
+        /// W1 =: B.8 into the area, then ST1 =: B.16 outside it. The stored status still has the bit of the first store. The write of ST1 =: is the
+        /// first request after the end of that instruction and takes it away (ACLR, 5109 sheet 4; "set/reset at the end of each instruction with
+        /// data memory reference", ND-05.009.4, 6.5.3).
+        /// </summary>
+        [Test]
+        public void StoreOutsideTheArea_ClearsTheBitOfTheStoreBefore()
+        {
+            uint after = Write;
+            OracleRunner.RunMicroOnly([0x20, 0x42, 0xFD, 0xC3, 0x44], new OracleState { B = Local }, null, [new OracleRunner.MemCell(Local + 16, 4, 0)],
+                out uint[] cells, microCompletions: 2,
+                microSetup: cpu =>
+                {
+                    cpu.Regs.Ll = Data;
+                    cpu.Regs.Hl = Data + 4;
+                },
+                microInspect: cpu => after = cpu.Regs.S1);
+            Assert.That((cells[0] & Bits, after & Bits), Is.EqualTo((Write, 0u)));
+        }
+
+        /// <summary>
         /// The edges of the area: LL is inside and HL is not. With HL under LL it is everything else, and with HL = LL nothing.
         /// </summary>
         /// <param name="low">

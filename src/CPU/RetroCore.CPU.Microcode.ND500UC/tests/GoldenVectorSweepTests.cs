@@ -577,7 +577,13 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
                 cpu.State.Mpc = DispatchEntry;          // 011377 DP:=P / 011400 PRF,START / 011401 JMPMAP
                 cpu.Tick();
                 cpu.Tick();
+
+                // The case stands for an instruction in a program, and there the word in the place of 011401B ends the instruction before it. Then
+                // the address bits are old until the first request for data (ACLR, 5109 sheet 4): the operand that this word asks for, or a later one.
+                r.AddressBitsAreOld = true;
+                r.PrefetchAskedForData = false;
                 cpu.Tick();
+                r.AddressBitsAreOld = !r.PrefetchAskedForData;
                 int guard = 0;
                 while (cpu.Prefetch.InstructionsCompleted + handedOver < target)
                 {
@@ -1402,28 +1408,6 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
                 // D compare; the 12 are the generator artifact, not a regression.
                 // COMPARE_comp.json REACHED 0 on 2026-10-19 (was 16) after the D-constant goldens were corrected from ND-05.009.4 Table 13.
                 // The pin is retired: the family is green, so any future divergence must fail the gate.
-                // RET and RETK with PREVB and RETA 0 and the stack underflow trap not enabled: the microprogram (002543B on) sets S1 bit 34B and
-                // completes the return, to address 0 (CallFrameFamilyOracleTests.Ret_UnderflowDisabled_CompletesTheReturn). The record has that; it lacks
-                // only AZ (bit 24), on because the program address is 0.
-                { "CALL_ret.json", 1 },                 // AZ
-                { "CALL_retk.json", 1 },                // AZ
-                // WRONG-GOLDEN stack-underflow RETB/RETBK (adjudicated
-                // 2026-08-18, milestone 17 - the buddy twins of the ret/retk
-                // vectors above): the single retb/retbk vectors run with
-                // B = 0, so LOG (mem[B+14B]), PREVB and RETA all read 0. The
-                // golden records the functional Retb.cs abort (STU trap, stay
-                // at pc+2, no heap touch); the REAL microcode's carved tail
-                // (000334B/000335B -> 002560B-002562B + the free sub 002642B-
-                // 002650B) links block 0 into FLOG[0] REGARDLESS and then
-                // joins the same RET underflow arm that COMPLETES the return
-                // (B := 0, restart at RETA = 0 - final P = 0, not pc+2).
-                // The microcode is the authority; the working paths are
-                // oracle-verified in BuddyFrameFamilyOracleTests. Exactly 1
-                // each so a corpus regen forces re-adjudication. (These two
-                // vectors were UNSUPPORTED before milestone 17 mapped
-                // RETB/RETBK - the count move is unsupported -> diverge.)
-                { "CALL_retb.json", 1 },                // RETB underflow - golden aborts, microcode frees + completes
-                { "CALL_retbk.json", 1 },               // RETBK - the K,ONE twin
                 // WRONG-GOLDEN integer divide (adjudicated 2026-08-17,
                 // milestone 12): the single `W1 / -1 [MIN overflow]` vector
                 // (INT_MIN / -1 = +2^31). The RESULT agrees - the quotient
@@ -1535,7 +1519,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
                 // F HCONV of about -5.8e76: overflow, the halfword stored is 0 and so Z is on (ND-05.009.4, 6.5.1); the record has it off.
                 // D HCONV of 32768 less 2 to the power -40: the microprogram adds 1 to the last bit of a 64-bit number before it cuts the fraction off
                 // (002746B, 002760B, 002747B) and gets 32768, so 8000 with S and O. The record has 7FFF, as the manual says (15.2, not rounded).
-                { "FLOAT_MATH_hconv.json", 2 },
+                { "FLOAT_MATH_hconv.json", 1 },
                 // WRONG-GOLDEN special-register-load flags (adjudicated
                 // 2026-09-03). Every MOVE_ote1_=/ote2_= diverge is FLAGS-ONLY
                 // (Z/S) - the OTE1/OTE2 (Own Trap Enable) register is written
@@ -1809,15 +1793,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
                 // 0xCAFEBABE - the microcode's 0x3FE7FFE0 mask INCLUDES bit 6, so C comes from the
                 // operand and is 1; the functional CPU reports 0 because it preserved the old C
                 // (0xCAFEBABE bit 6 = 0). Engine right, golden wrong, exactly as recorded.
-                // The STORE half is a HARNESS LIMIT, not a lane disagreement (2026-09-22).
-                // The sweep cannot seed ST1 - it copies FOUR bits out of the vector's `st` field
-                // (bit 5 -> S1Zero, 6 -> S1Carry, 7 -> S1Sign, 9 -> S1Overflow) and nothing else.
-                // 0xDEADBEEF carries all four, and the value the engine stores, 0x2E0, is bits
-                // 5, 6, 7 and 9 and NOTHING else: it stored exactly the register it was handed.
-                // The golden's premise never reached this lane, so these 108 are evidence about
-                // the store path in neither direction. Widening the seeding is NOT the fix - ST1
-                // carries PIA, which p.2250 says may not be changed by instructions.
-                // Pinned by St1StoreIsAHarnessLimitTests.
+                // The STORE half is tested with the same start status (RunCase loads all of it) and in MaskableTrapTests.
                 { "MOVE_st1=_.json",  0 },   // value - the former "control"
                 // ── ADJUDICATED 2026-09-04, and the golden is the wrong one.
                 // LOOP general step (176455B-176466B -> entries 000314B/315B/316B,
