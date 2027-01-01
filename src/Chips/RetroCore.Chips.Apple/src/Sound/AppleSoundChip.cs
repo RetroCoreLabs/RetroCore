@@ -987,28 +987,6 @@ namespace RetroCore.Chips.Apple.Sound
             Ardbeg = 7
         }
 
-        /// <summary>
-        /// FIFO IRQ status bits (register 0x804).
-        /// </summary>
-        [Flags]
-        public enum FifoStatusBits : byte
-        {
-            /// <summary>No FIFO events.</summary>
-            None = 0,
-
-            /// <summary>Bit 0: FIFO A half-empty.</summary>
-            ChannelAHalf = 1 << 0,
-
-            /// <summary>Bit 1: FIFO A empty/full.</summary>
-            ChannelAFull = 1 << 1,
-
-            /// <summary>Bit 2: FIFO B half-empty.</summary>
-            ChannelBHalf = 1 << 2,
-
-            /// <summary>Bit 3: FIFO B empty/full.</summary>
-            ChannelBFull = 1 << 3
-        }
-
         #endregion Nested types
     }
 }

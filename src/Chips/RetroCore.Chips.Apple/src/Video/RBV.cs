@@ -86,12 +86,6 @@ namespace RetroCore.Chips.Apple.Video
         [System.ComponentModel.Description("Slot interrupt enable; bit 7 of a write says whether the bits are set or cleared")]
         [ChipRegisterBits(typeof(RbvSlotInterruptBits), Access = RegisterAccess.ReadWrite)]
         SlotInterruptEnable = 0x12,
-        /// <summary>AIV3-mode interrupt enable (bit 7 reads 0).</summary>
-        [System.ComponentModel.Description("AIV3-mode interrupt enable (W1S/W1C; bit7 reads 0).")]
-        [ChipRegisterBits(Access = RegisterAccess.ReadWrite)]
-        [System.ComponentModel.Browsable(false)] // the same register as InterruptEnable
-        Aiv3InterruptEnable = 0x13,
-
         /// <summary>
         /// Chip test register.
         /// </summary>
@@ -1094,59 +1088,6 @@ namespace RetroCore.Chips.Apple.Video
 
             /// <summary>8-bit per pixel — 256 colors. Direct palette lookup.</summary>
             EightBit = 3
-        }
-
-        /// <summary>
-        /// Pseudo-VIA Interrupt Flag Register bits (register 0x03).
-        /// </summary>
-        [Flags]
-        public enum IFRBits : byte
-        {
-            /// <summary>No interrupts pending.</summary>
-            None = 0,
-
-            /// <summary>Bit 0: SCSI DRQ (DMA request).</summary>
-            SCSIDrq = 1 << 0,
-
-            /// <summary>Bit 1: Any slot interrupt pending.</summary>
-            AnySlot = 1 << 1,
-
-            /// <summary>Bit 3: SCSI interrupt (CB2).</summary>
-            SCSI = 1 << 3,
-
-            /// <summary>Bit 4: ASC audio interrupt (CB1).</summary>
-            ASC = 1 << 4,
-
-            /// <summary>Bit 7: Master IRQ — set when any unmasked interrupt is pending.</summary>
-            MasterIRQ = 1 << 7
-        }
-
-        /// <summary>
-        /// Slot IRQ status bits (register 0x02). Inverted logic: 0 = asserted, 1 = negated.
-        /// </summary>
-        [Flags]
-        public enum SlotBits : byte
-        {
-            /// <summary>All slots negated (reset state).</summary>
-            AllNegated = 0x7F,
-
-            /// <summary>Bit 6: Vertical blanking interrupt.</summary>
-            VBL = 1 << 6,
-
-            /// <summary>Bit 5: NuBus Slot E.</summary>
-            SlotE = 1 << 5,
-
-            /// <summary>Bit 4: NuBus Slot D.</summary>
-            SlotD = 1 << 4,
-
-            /// <summary>Bit 3: NuBus Slot C.</summary>
-            SlotC = 1 << 3,
-
-            /// <summary>Bit 2: NuBus Slot B.</summary>
-            SlotB = 1 << 2,
-
-            /// <summary>Bit 1: NuBus Slot A.</summary>
-            SlotA = 1 << 1
         }
 
         #endregion Nested types
