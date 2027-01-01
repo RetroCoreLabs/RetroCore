@@ -138,7 +138,7 @@ namespace RetroCore.CPU.MC68K
         /// <summary>
         /// A trap, and every other exception (TRAP and ILLEGAL on pages 10-11 and 10-12).
         /// </summary>
-        internal const int Exception = 16;
+        private const int Trap = 16;
 
         // A line for each of the 65,536 first words, with brief-format addresses; built when the first machine asks.
         private static readonly Lazy<Line[]> s_lines = new Lazy<Line[]>(BuildLines);
@@ -159,20 +159,20 @@ namespace RetroCore.CPU.MC68K
         }
 
         /// <summary>
-        /// The clocks of the entry into an instruction's trap.
+        /// The clocks of the entry into an exception.
         /// </summary>
-        /// <param name="vector">The trap.</param>
+        /// <param name="vector">The exception.</param>
         /// <returns>
         /// The clocks.
         /// </returns>
-        internal static int Trap(TrapVector vector)
+        internal static int Exception(TrapVector vector)
         {
             switch (vector)
             {
                 case TrapVector.TrapVInstruction: return 19;
                 // Page 10-20: about 16 and the <ea> calculate time of the DIV, which is 8 for most modes.
                 case TrapVector.DivideByZero: return 24;
-                default: return Exception;
+                default: return Trap;
             }
         }
 
@@ -455,7 +455,7 @@ namespace RetroCore.CPU.MC68K
             {
                 case 0: return isAddressRegister ? new Line(3, 2, 1) : words.In(s_negateDecimal);                // LINK.L
                 case 1:
-                    if (isAddressRegister) return new Line(Exception, 0, Exception, true);                       // BKPT
+                    if (isAddressRegister) return new Line(Trap, 0, Trap, true);                       // BKPT
                     return words.IsRegister ? new Line(1, 0, 2) : words.In(s_pushAddress);                       // SWAP
                 default:
                     if (words.IsRegister) return new Line(1, 0, words.Size == 2 ? 2 : 1);                        // EXT

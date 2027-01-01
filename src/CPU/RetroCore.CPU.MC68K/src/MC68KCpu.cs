@@ -44,11 +44,11 @@ namespace RetroCore.CPU.MC68K
         private Mc68030Clocks.Line[]? _tableClocks;
         private int _tail;
 
-        // The pipeline of a 68040 that reports each access, which has its own tables, or null.
-        private Mc68040Pipeline? _pipeline040;
+        // The pipeline of a 68040 or 68060 that reports each access, which has its own tables, or null.
+        private Mc68KPipeline? _pipeline;
 
         // Whether the clocks come from the tables of a manual.
-        private bool CountsTables => _tableClocks != null || _pipeline040 != null;
+        private bool CountsTables => _tableClocks != null || _pipeline != null;
         private MC68KDisassembler? _disassembler;
         private readonly MC68KRegisters _regs;
         private readonly object _watchGate = new object();
@@ -534,7 +534,7 @@ namespace RetroCore.CPU.MC68K
             // Manual, section 3.2.2.5).
             if (_state.Is060 != 0) Instructions.WriteConfiguration060(ref _state, 0);
             _state.LineFFrame = 0;
-            _pipeline040?.Reset();
+            _pipeline?.Reset();
             if (_state.Fpu.FpuEnabled != 0) MC68881.ResetFpu(ref _state);
 
             // A reset empties the instruction cache and switches it off (MC68020 User's Manual,
@@ -753,7 +753,9 @@ namespace RetroCore.CPU.MC68K
                 _state.Cycles += ExceptionHandling.ProcessInterrupt(ref _state, level, vector);
                 if (CountsTables)
                 {
-                    _state.Cycles = CountTableException(onMasterStack ? Mc68030Clocks.InterruptFromMasterStack : Mc68030Clocks.Interrupt);
+                    _state.Cycles = CountTableException(
+                        onMasterStack ? Mc68030Clocks.InterruptFromMasterStack : Mc68030Clocks.Interrupt,
+                        Mc68KPipeline.Interrupt);
                 }
                 return EndWithoutInstruction();
             }
@@ -793,7 +795,7 @@ namespace RetroCore.CPU.MC68K
 
             if (_state.PendingTrap != 0) return EnterTrap(_state.PendingTrap);
             if (_tableClocks != null) _state.Cycles = CountTableClocks(_tableClocks, opcode);
-            else if (_pipeline040 != null) _state.Cycles = CountPipelineClocks(_pipeline040, opcode);
+            else if (_pipeline != null) _state.Cycles = CountPipelineClocks(_pipeline, opcode);
 
             // Handle trace exceptions after instruction
             // T1: trace every instruction
@@ -811,7 +813,7 @@ namespace RetroCore.CPU.MC68K
             if (doTrace)
             {
                 ExceptionHandling.ProcessException(ref _state, TrapVector.Trace);
-                _state.Cycles += CountsTables ? CountTableException(Mc68030Clocks.Trace) : 34;
+                _state.Cycles += CountsTables ? CountTableException(Mc68030Clocks.Trace, TrapVector.Trace) : 34;
             }
 
             // Retire the instruction on the base counters. Without this the base
@@ -868,29 +870,22 @@ namespace RetroCore.CPU.MC68K
             return clocks;
         }
 
-        // The same for a 68040: its tables have other columns.
-        private int CountPipelineClocks(Mc68040Pipeline pipeline, ushort opcode)
+        // The same for a 68040 or 68060, which have more to remember.
+        private int CountPipelineClocks(Mc68KPipeline pipeline, ushort opcode)
         {
-            Mc68040Clocks.Line line = Mc68040Clocks.Lines[opcode];
-            uint detail = _state.InstructionDetail;
-            bool hasFullFormat = (_state.IndexWords & 0x01000100) != 0;
-            if (line.Varies != Mc68030Clocks.Varies.No || hasFullFormat)
-            {
-                line = Mc68040Clocks.Find(opcode, _state.IndexWords, detail, _state.FlowChangeFlag != 0);
-            }
+            int clocks = pipeline.Count(ref _state, opcode);
             _state.InstructionDetail = 0;
             _state.IndexWords = 0;
-            return pipeline.Count(in line, opcode, detail);
+            return clocks;
         }
 
-        // The clocks of an exception that ended an instruction, after which nothing of it overlaps. The manual of the 68040
-        // has one number for an interrupt, a trace and a fault.
-        private int CountTableException(int clocks, int clocks040 = Mc68040Clocks.Exception)
+        // The clocks of an exception that ended an instruction, after which nothing of it overlaps.
+        private int CountTableException(int clocks, TrapVector vector)
         {
             _state.InstructionDetail = 0;
             _state.IndexWords = 0;
             _tail = 0;
-            if (_pipeline040 != null) return _pipeline040.CountException(clocks040);
+            if (_pipeline != null) return _pipeline.CountException(vector);
             return _level == CpuLevel.M68020 ? Mc68020Clocks.OfException(clocks) : clocks;
         }
 
@@ -900,7 +895,7 @@ namespace RetroCore.CPU.MC68K
         // traps take the 50 clocks they have always had here.
         private int TrapClocks(TrapVector vector)
         {
-            if (CountsTables) return CountTableException(Mc68030Clocks.Trap(vector), Mc68040Clocks.Trap(vector));
+            if (CountsTables) return CountTableException(Mc68030Clocks.Trap(vector), vector);
             if (_state.Is010Plus != 0) return 50;
             switch (vector)
             {
@@ -991,7 +986,7 @@ namespace RetroCore.CPU.MC68K
                     _state.StopFlag = 1;
                 }
 
-                _state.Cycles += CountsTables ? CountTableException(Mc68030Clocks.BusFault) : 50;
+                _state.Cycles += CountsTables ? CountTableException(Mc68030Clocks.BusFault, TrapVector.BusError) : 50;
                 return EndWithoutInstruction();
             }
             catch (BusErrorException busError)
@@ -1015,7 +1010,7 @@ namespace RetroCore.CPU.MC68K
                     _state.StopFlag = 1;
                 }
 
-                _state.Cycles += CountsTables ? CountTableException(Mc68030Clocks.BusFault) : 50;
+                _state.Cycles += CountsTables ? CountTableException(Mc68030Clocks.BusFault, TrapVector.BusError) : 50;
                 return EndWithoutInstruction();
             }
         }
@@ -1113,8 +1108,10 @@ namespace RetroCore.CPU.MC68K
                 return System.Math.Max(_state.Cycles + _state.OverlapClocks, _state.BusCycleClocks);
             }
 
-            // A step is never without clocks, or it would look like a stop at a breakpoint.
-            return System.Math.Max(1, _state.BusCycleClocks + System.Math.Max(0, _state.Cycles - _state.ClocksInTable));
+            // Only a 68060 has steps without clocks: an instruction that ran beside the one before it. For the others it
+            // would be a fault in a table. A stop at a breakpoint is told by StopMode, not by the clocks.
+            int least = _state.Is060 != 0 && _pipeline != null ? 0 : 1;
+            return System.Math.Max(least, _state.BusCycleClocks + System.Math.Max(0, _state.Cycles - _state.ClocksInTable));
         }
 
         /// <summary>
@@ -1130,9 +1127,9 @@ namespace RetroCore.CPU.MC68K
         /// The address is the physical one, after the processor's own translation. Reads of the translation tables and hits in
         /// its data cache are not reported.
         /// <para>A 68040 and a 68060 have bus cycles of two clocks, C1 and C2 (M68040 User's Manual, section 7.4.1), and the
-        /// time beside them comes from the tables and the pipeline of the 68040 (<see cref="Mc68040Pipeline"/>).
-        /// ASSUMPTION: the 68060 takes the clocks of the 68040, because its own tables are not built. It can do two
-        /// instructions in a clock, so it runs slower here than the real one at the same crystal.</para>
+        /// time beside them comes from their own tables and pipelines (<see cref="Mc68040Pipeline"/>,
+        /// <see cref="Mc68060Pipeline"/>). An instruction of a 68060 that runs beside the one before it takes 0
+        /// clocks.</para>
         /// </remarks>
         /// <param name="clock">
         /// Receives the clocks. It moves the chips itself, so the machine's run loop must not.
@@ -1157,7 +1154,8 @@ namespace RetroCore.CPU.MC68K
             };
             if (_level == CpuLevel.M68020) _tableClocks = clock != null ? Mc68020Clocks.Lines : null;
             if (_level == CpuLevel.M68030 && clock != null) _tableClocks = Mc68030Clocks.Lines;
-            _pipeline040 = _level >= CpuLevel.M68040 && clock != null ? new Mc68040Pipeline() : null;
+            _pipeline = clock == null || _level < CpuLevel.M68040 ? null
+                : _level == CpuLevel.M68040 ? new Mc68040Pipeline() : new Mc68060Pipeline();
             _tail = 0;
             _state.FetchedAddress = CpuState.NothingFetched;
             _state.BusCycleClocks = 0;

@@ -33,8 +33,10 @@ namespace RetroCore.CPU.MC68K
     ///    manual says so for FMOVEM (section 10.7); for the others it is an ASSUMPTION, as they need its flags or state.
     /// The times are those for normal numbers, and for results in extended precision.
     /// </remarks>
-    internal sealed class Mc68040Pipeline
+    internal sealed class Mc68040Pipeline : Mc68KPipeline
     {
+        private readonly Mc68040Clocks.Line[] _lines = Mc68040Clocks.Lines;
+
         // All times are clocks from the end of the last instruction in the last stage; those before it are negative.
         private int _calculateFree;
         private int _fetchFree;
@@ -63,10 +65,8 @@ namespace RetroCore.CPU.MC68K
             _fetchFree = -1;
         }
 
-        /// <summary>
-        /// Forgets the work of the floating point unit as well.
-        /// </summary>
-        public void Reset()
+        /// <inheritdoc/>
+        public override void Reset()
         {
             Clear();
             _convertFree = 0;
@@ -76,32 +76,27 @@ namespace RetroCore.CPU.MC68K
             _floatResultReady = 0;
         }
 
-        /// <summary>
-        /// Counts an exception.
-        /// </summary>
-        /// <param name="clocks">Its clocks.</param>
-        /// <returns>
-        /// The same clocks.
-        /// </returns>
-        public int CountException(int clocks)
+        /// <inheritdoc/>
+        public override int CountException(TrapVector vector)
         {
+            int clocks = Mc68040Clocks.Exception(vector);
             Clear();
             MoveOn(clocks);
             Clear();
             return clocks;
         }
 
-        /// <summary>
-        /// Counts an instruction.
-        /// </summary>
-        /// <param name="line">Its line of the tables.</param>
-        /// <param name="opcode">Its first word.</param>
-        /// <param name="detail">What it left in <see cref="CpuState.InstructionDetail"/>.</param>
-        /// <returns>
-        /// The clocks it makes the stream longer, at least 1.
-        /// </returns>
-        public int Count(in Mc68040Clocks.Line line, ushort opcode, uint detail)
+        /// <inheritdoc/>
+        public override int Count(ref CpuState cpu, ushort opcode)
         {
+            uint detail = cpu.InstructionDetail;
+            Mc68040Clocks.Line line = _lines[opcode];
+            bool hasFullFormat = (cpu.IndexWords & 0x01000100) != 0;
+            if (line.Varies != Mc68030Clocks.Varies.No || hasFullFormat)
+            {
+                line = Mc68040Clocks.Find(opcode, cpu.IndexWords, detail, cpu.FlowChangeFlag != 0);
+            }
+
             int start = _calculateFree;
             // It cannot go to the second stage while the one before it waits there.
             int calculated = Math.Max(start + line.Calculate, _fetchFree);

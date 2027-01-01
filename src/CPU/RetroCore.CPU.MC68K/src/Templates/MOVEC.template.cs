@@ -307,7 +307,8 @@
                         if (cpu.CpuLevel >= CpuLevel.M68030)
                         {
                             // The bits that only act were left out when it was written.
-                            value = cpu.CACR;
+                            // The bits that clear the branch cache of a 68060 always read 0 (M68060 User's Manual, figure 5-5).
+                            value = cpu.CACR & ~Mc68060Pipeline.ClearBranches;
                         }
                         else
                         {
