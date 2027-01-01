@@ -403,6 +403,34 @@ namespace RetroCore.Desktop.Tests.Avalonia
             }));
         }
 
+        /// <summary>In the smallest window every box of the Memory panel's top row can be reached, and the memory itself still has room.</summary>
+        /// <returns>The running test.</returns>
+        [AvaloniaTest]
+        public Task The_memory_panel_shows_all_its_boxes_at_800_by_480()
+        {
+            return DebuggerStage.WithStyles(() => WithWindow(async (host, window, debugger) =>
+            {
+                window.Width = 800;
+                window.Height = 480;
+                debugger.SwitchPresetCommand.Execute("memory");
+                await DebuggerStage.Until(() => Children<MemoryFullToolView>(window).Count > 0, "the memory panel is there");
+                await DebuggerStage.PumpFor(200);
+                window.UpdateLayout();
+                MemoryFullToolView memory = Child<MemoryFullToolView>(window);
+                List<ComboBox> boxes = Children<ComboBox>(memory);
+                Assert.That(boxes.Count, Is.EqualTo(5), "rows, bytes per row, width, base and the kind of search");
+                for (int i = 0; i < boxes.Count; i++)
+                {
+                    Point end = boxes[i].TranslatePoint(new Point(boxes[i].Bounds.Width, boxes[i].Bounds.Height), memory)!.Value;
+                    Assert.That(end.X, Is.LessThanOrEqualTo(memory.Bounds.Width + 0.5), "box " + i + " ends inside the panel");
+                    Assert.That(end.Y, Is.LessThanOrEqualTo(memory.Bounds.Height + 0.5), "box " + i + " is not below the panel");
+                }
+
+                ScrollViewer dump = Child<ScrollViewer>(memory);
+                Assert.That(dump.Bounds.Height, Is.GreaterThanOrEqualTo(80), "room for rows of memory below the boxes");
+            }));
+        }
+
         /// <summary>The status bar names the layout and the theme that are shown.</summary>
         /// <returns>The running test.</returns>
         [AvaloniaTest]
