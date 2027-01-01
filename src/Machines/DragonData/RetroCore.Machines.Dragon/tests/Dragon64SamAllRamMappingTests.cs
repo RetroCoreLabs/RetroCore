@@ -5,7 +5,11 @@
 // RetroCore -- Emulating yesterday's technology with today's code
 //
 
+using System.Collections.Generic;
 using System.IO;
+using RetroCore.Abstractions;
+using RetroCore.Abstractions.Chips;
+using RetroCore.Chips.Motorola.PIA.MC6821;
 using RetroCore.Machines.Dragon.Cartridge;
 using NUnit.Framework;
 
@@ -79,6 +83,35 @@ namespace RetroCore.Machines.Dragon.Tests
         }
 
         // ── The fix: cart ROM must vanish in all-RAM mode ───────────────────
+
+        /// <summary>
+        /// A write to port B of PIA 1, which also chooses the BASIC ROM, leaves an interrupt that waits at CB1 alone:
+        /// only a read of the port clears its flag (MC6821 data sheet, control register bit 7).
+        /// </summary>
+        [Test]
+        public void WriteToTheRomSwitch_KeepsAWaitingInterrupt()
+        {
+            Dragon64Machine machine = new Dragon64Machine();
+            ISystemBus bus = machine.Bus;
+            MC6821PIA? pia = null;
+            IReadOnlyList<IMemoryDevice> devices = bus.GetMemoryDevices();
+            for (int i = 0; i < devices.Count; i++)
+            {
+                if (devices[i] is MC6821PIA found && found.StartAddress == 0xFF20) pia = found;
+            }
+
+            bus.WriteMemory(0xFF23, 0x00);
+            bus.WriteMemory(0xFF22, 0xFC);     // PB2 to PB7 are outputs
+            bus.WriteMemory(0xFF23, 0x04);
+            pia!.SetControlLine(ControlPin.CB1, SignalEdge.LOW_HIGH);
+            pia!.SetControlLine(ControlPin.CB1, SignalEdge.HIGH_LOW);
+            Assert.That(bus.ReadMemory(0xFF23) & 0x80, Is.EqualTo(0x80), "the interrupt waits");
+            bus.WriteMemory(0xFF22, 0x04);
+            bus.WriteMemory(0xFF22, 0x00);
+            Assert.That(bus.ReadMemory(0xFF23) & 0x80, Is.EqualTo(0x80), "and waits still");
+            _ = bus.ReadMemory(0xFF22);
+            Assert.That(bus.ReadMemory(0xFF23) & 0x80, Is.Zero, "a read takes it");
+        }
 
         [Test]
         public void AllRam_TY1_DisablesCartRom_C000ReadsRam()

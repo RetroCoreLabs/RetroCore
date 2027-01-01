@@ -714,7 +714,7 @@ namespace RetroCore.Machines.Dragon
                         // graphics PMODEs rendered as alphanumeric garbage) and
                         // dropped CSS entirely.
                         _vdg.UpdateFromPia((byte)((value >> 3) & 0x1F));
-                        UpdateRomBankFromPia();
+                        UpdateRomBankFromPia(value);
                         break;
                 }
             };
@@ -839,10 +839,9 @@ namespace RetroCore.Machines.Dragon
         //
         // We install IC18 + a separate IC18 vector mirror once, and toggle
         // overlay enables on every PIA1 Port B write.
-        private void UpdateRomBankFromPia()
+        private void UpdateRomBankFromPia(byte pbValue)
         {
             byte ddrB = _pia1.GetDataDirection(PortType.PORT_B);
-            byte pbValue = _pia1.ReadByte(0xFF22);
             bool ddrOutput = (ddrB & 0x04) != 0;
             bool pb2High = (pbValue & 0x04) != 0;
             // DDR=input → pull-up → IC17 active (32K-compat).
