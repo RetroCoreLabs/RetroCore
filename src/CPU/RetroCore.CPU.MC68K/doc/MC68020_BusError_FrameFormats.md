@@ -1,6 +1,6 @@
 # MC68020 Bus Error Exception Stack Frame Formats
 
-Source: `MC68020_32-Bit_Microprocessor_Users_Manual_1984_combined.md`
+Source: Motorola, "MC68020 32-Bit Microprocessor User's Manual", 1984 (http://bitsavers.org/components/motorola/68000/MC68020_Users_Manual_1984.pdf)
 
 This document covers **only the MC68020** as documented in the 1984 User's Manual. The MC68030 is NOT covered in that manual and is therefore NOT documented here.
 
