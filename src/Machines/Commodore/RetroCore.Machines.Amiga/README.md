@@ -226,7 +226,8 @@ Amiga Unix (System V Release 4) starts from the IDE port with the ready disk "68
 - Unix writes to its disk. Halt it with `init 0` before the machine is switched off, as on the real one.
 - The first start asks some questions and then works for a long time before it shows the login.
 - On an Amiga 1200 with the Blizzard 1230 IV its loader stops with "no fast memory below 0x40000000": the memory of that
-  card is above. The makers list the card as not supported. With the Blizzard 1230 III it starts:
+  card is above. The makers list the card as not supported. With the Blizzard 1230 III it works,
+  seen from the first set-up to login and `init 0`:
   `--cpucard=blizzard1230iii-32 --fpu=68882`, the same IDE disk and Kickstart 3.1.
 
 **From the install CD.** Give the machine a CD drive (`--cdrom=on`), an empty disk image of 200 MB or more on the IDE port, the
