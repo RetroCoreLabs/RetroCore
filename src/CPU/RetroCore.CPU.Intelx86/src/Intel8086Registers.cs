@@ -167,7 +167,7 @@ namespace RetroCore.CPU.Intelx86
 
         // ── Segment registers ───────────────────────────────────────────
 
-        // Phase C-5 design note (2026-05-18): segment property setters
+        // Design note: segment property setters
         // remain direct writes (no SegmentLoader route). Rationale:
         // ─ Real-mode tests pin InterruptInhibit semantics on the SS
         //   write only when it comes from MOV SS / POP SS opcode dispatch

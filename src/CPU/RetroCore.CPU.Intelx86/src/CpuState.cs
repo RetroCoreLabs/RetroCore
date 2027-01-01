@@ -41,23 +41,21 @@ namespace RetroCore.CPU.Intelx86
     /// <b>Offset map</b> (byte offsets within the struct; little-endian
     /// platforms only — same as every supported .NET runtime):
     /// </para>
-    /// <list type="bullet">
-    ///   <item><description><c>0x00</c>: <c>AX</c> (ushort) / <c>EAX</c> (uint) — 4 bytes reserved.</description></item>
-    ///   <item><description><c>0x04</c>: <c>BX</c> / <c>EBX</c>.</description></item>
-    ///   <item><description><c>0x08</c>: <c>CX</c> / <c>ECX</c>.</description></item>
-    ///   <item><description><c>0x0C</c>: <c>DX</c> / <c>EDX</c>.</description></item>
-    ///   <item><description><c>0x10</c>: <c>SI</c> / <c>ESI</c>.</description></item>
-    ///   <item><description><c>0x14</c>: <c>DI</c> / <c>EDI</c>.</description></item>
-    ///   <item><description><c>0x18</c>: <c>BP</c> / <c>EBP</c>.</description></item>
-    ///   <item><description><c>0x1C</c>: <c>SP</c> / <c>ESP</c>.</description></item>
-    ///   <item><description><c>0x20</c>: <c>IP</c> / <c>EIP</c>.</description></item>
-    ///   <item><description><c>0x24</c> .. <c>0x2B</c>: segment registers CS / DS / ES / SS (ushort each; FS / GS placed in the 80386+ slots that follow).</description></item>
-    ///   <item><description><c>0x2C</c>: <c>FS</c> (ushort, 80386+).</description></item>
-    ///   <item><description><c>0x2E</c>: <c>GS</c> (ushort, 80386+).</description></item>
-    ///   <item><description><c>0x30</c>: cycle / exec / flag scalars (no overlap).</description></item>
-    ///   <item><description><c>0x58</c> .. <c>0xFF</c>: Phase C control / system registers — CR0..CR4, GDTR/IDTR base+limit, LDTR/TR selector+shadow, DR0..DR7, per-segment shadow descriptors (CS/DS/ES/SS/FS/GS).</description></item>
-    ///   <item><description><c>0x100</c> onward: reference fields (Bus, Translator, PhysicalBus, DispatchTable) — non-overlapping (Explicit-layout rule).</description></item>
-    /// </list>
+    ///  - <c>0x00</c>: <c>AX</c> (ushort) / <c>EAX</c> (uint) — 4 bytes reserved.
+    ///  - <c>0x04</c>: <c>BX</c> / <c>EBX</c>.
+    ///  - <c>0x08</c>: <c>CX</c> / <c>ECX</c>.
+    ///  - <c>0x0C</c>: <c>DX</c> / <c>EDX</c>.
+    ///  - <c>0x10</c>: <c>SI</c> / <c>ESI</c>.
+    ///  - <c>0x14</c>: <c>DI</c> / <c>EDI</c>.
+    ///  - <c>0x18</c>: <c>BP</c> / <c>EBP</c>.
+    ///  - <c>0x1C</c>: <c>SP</c> / <c>ESP</c>.
+    ///  - <c>0x20</c>: <c>IP</c> / <c>EIP</c>.
+    ///  - <c>0x24</c> .. <c>0x2B</c>: segment registers CS / DS / ES / SS (ushort each; FS / GS placed in the 80386+ slots that follow).
+    ///  - <c>0x2C</c>: <c>FS</c> (ushort, 80386+).
+    ///  - <c>0x2E</c>: <c>GS</c> (ushort, 80386+).
+    ///  - <c>0x30</c>: cycle / exec / flag scalars (no overlap).
+    ///  - <c>0x58</c> .. <c>0xFF</c>: control / system registers — CR0..CR4, GDTR/IDTR base+limit, LDTR/TR selector+shadow, DR0..DR7, per-segment shadow descriptors (CS/DS/ES/SS/FS/GS).
+    ///  - <c>0x100</c> onward: reference fields (Bus, Translator, PhysicalBus, DispatchTable) — non-overlapping (Explicit-layout rule).
     /// <para>
     /// <b>Cache-locality packing:</b> the general-purpose registers and
     /// segment registers — hit by almost every instruction — sit at the
@@ -191,14 +189,11 @@ namespace RetroCore.CPU.Intelx86
         // ────────────────────────────────────────────────────────────────
 
         /// <summary>
-        /// 32-bit shadow of the EFLAGS register for 80386+ system code that
-        /// reads / writes EFLAGS as a packed dword (PUSHFD / POPFD,
-        /// PUSHAD / POPAD, system instructions). The individual flag bools
-        /// (<see cref="CF"/>, <see cref="ZF"/>, ...) remain the canonical
-        /// source of truth on the hot path; this dword is recomputed on
-        /// demand by <c>FlagCompute</c> for the 80386+ paths and kept here
-        /// so PUSHFD-style instructions don't have to allocate. Reserved
-        /// for Wave 4.5b — currently unused on 8086 / 80186 / 80286 paths.
+        /// A 32-bit field for a packed EFLAGS image. No code under this package's
+        /// <c>src</c> folder reads or writes it: the individual flag fields
+        /// (<see cref="CF"/>, <see cref="ZF"/>, ...) are the source of truth, and
+        /// <c>FlagCompute.PackEFlags</c> builds the packed image from them when an
+        /// instruction needs it.
         /// </summary>
         [FieldOffset(0x30)] public uint EFLAGS;
 
@@ -406,7 +401,7 @@ namespace RetroCore.CPU.Intelx86
         /// Latched once by <see cref="Cpu8086"/>'s constructor so the PUSH
         /// SP / Group-5 PUSH r/m16 (rm=4) hot paths can do
         /// <c>v = (ushort)(cpu.SP - cpu.PushSpAdjust)</c> with ZERO per-
-        /// instruction <see cref="CpuLevel"/> branch. Wave 4.5b.2 (2026-05-18).
+        /// instruction <see cref="CpuLevel"/> branch.
         /// </summary>
         [FieldOffset(0x8F)] public byte PushSpAdjust;
 
@@ -422,21 +417,15 @@ namespace RetroCore.CPU.Intelx86
         [FieldOffset(0x50)] public long TotalInstructionsExecuted;
 
         // ════════════════════════════════════════════════════════════════
-        //   Phase C — Protected-mode control / system registers (80286+).
+        //   Protected-mode control / system registers (80286+).
         //
-        //   Storage-only landing (Phase C-1, 2026-05-18). These fields
-        //   default to zero on reset (matching real silicon for everything
-        //   except CR0 — see CR0 below). They are not yet read by any
-        //   instruction handler; the existing Phase B stubs for
-        //   SGDT / SIDT / LGDT / LIDT / SMSW / LMSW / MOV-CR / MOV-DR /
-        //   MOV-TR / SLDT / STR / LLDT / LTR / VERR / VERW / LAR / LSL /
-        //   CLTS / ARPL still log + discard. Phase C-2 wires those stubs
-        //   to actually load and store these fields.
+        //   The system instructions (SGDT / SIDT / LGDT / LIDT / SMSW / LMSW /
+        //   MOV CR / MOV DR / SLDT / STR / LLDT / LTR / CLTS) load and store
+        //   these fields; Cpu8086.Reset sets their reset values.
         //
         //   Layout convention: value-typed control / system registers occupy
-        //   0x58..0xFF. Reference fields move from the legacy 0x60 base
-        //   down to 0x100 so the new value block can grow without
-        //   colliding with the Explicit-layout reference slots.
+        //   0x58..0xFF. Reference fields start at 0x100 so the value block
+        //   can grow without colliding with the Explicit-layout reference slots.
         // ════════════════════════════════════════════════════════════════
 
         // ─── Control registers (CR0, CR2, CR3, CR4) — 80286+ ───────────
@@ -469,9 +458,8 @@ namespace RetroCore.CPU.Intelx86
 
         /// <summary>
         /// Control Register 4 (80486+). VME / PVI / PSE / DE / PAE / etc.
-        /// Reset value = 0. The page walker only honours CR4.PSE
-        /// (4 MB pages) on 80486+ once Phase C-stretch lands; v1
-        /// page walks are 4 KB only.
+        /// Reset value = 0. The page walker reads CR4.PSE (bit 4,
+        /// 4 MB pages) and CR4.PGE (bit 7, global pages).
         /// </summary>
         [FieldOffset(0x64)] public uint CR4;
 
@@ -628,7 +616,7 @@ namespace RetroCore.CPU.Intelx86
         // directly — no GDT walk per access. We mirror that: a 12-byte
         // shadow per segment (Base32 + Limit32 + Access16 + pad16), six
         // segments × 12 = 72 bytes occupying 0xB0..0xF7. The
-        // ProtectedModeSegmenter (Phase C-5) reads these on every access;
+        // ProtectedModeSegmenter reads these on every access;
         // segment-load instructions (MOV seg,r/m; POP seg; far branches;
         // LDS/LES/LFS/LGS/LSS; task switch) write them after the GDT/LDT
         // walk.
@@ -803,12 +791,11 @@ namespace RetroCore.CPU.Intelx86
         /// push the faulting-instruction address on the stack — x86 faults
         /// (unlike traps such as INT n) save the address of the instruction
         /// that faulted, not the address of the next one.
-        /// Phase 1 of the 32-bit-EIP work (2026-09-06): this is now the LOW
+        /// This is the LOW
         /// HALF of <see cref="InstructionStartEip"/> at the same offset
         /// (0x134), exactly like <see cref="IP"/> aliases the low half of
-        /// <see cref="EIP"/>. Readers that only care about 16-bit code keep
-        /// working unchanged; 32-bit code must use the wide twin. The old
-        /// slot at 0xFE is free again.
+        /// <see cref="EIP"/>. Readers that only care about 16-bit code can use it;
+        /// 32-bit code must use the wide twin.
         /// </summary>
         [FieldOffset(0x134)] public ushort InstructionStartIp;
 
@@ -844,7 +831,7 @@ namespace RetroCore.CPU.Intelx86
         /// </summary>
         [FieldOffset(0x138)] public uint EipMaskHigh;
 
-        // ─── Shadow-descriptor selector tags (Phase 1b, 2026-09-06) ─────
+        // ─── Shadow-descriptor selector tags ────────────────────────────
         //
         // The selector value each hidden descriptor (CsBase/CsLimit/...,
         // DsBase/..., ...) was loaded FROM. Silicon has no such tag — the
@@ -853,9 +840,9 @@ namespace RetroCore.CPU.Intelx86
         // unit tests, the corpus harnesses and the debugger register
         // setters poke `State.CS = x` straight into the selector field
         // (134 sites across the repo; see the design note above the
-        // segment-register properties in Intel8086Registers.cs). Before
-        // Phase 1b that was harmless in real mode, since every real-mode
-        // address was computed as `selector << 4`. Now that 80386+ real
+        // segment-register properties in Intel8086Registers.cs). That
+        // would be harmless if every real-mode address were computed as
+        // `selector << 4`. Because 80386+ real
         // mode addresses through the cached base (so the base survives a
         // CR0.PE clear until CS is reloaded, Intel SDM Vol 3A §9.9.2),
         // a poked selector would otherwise be paired with a stale base.
@@ -867,25 +854,37 @@ namespace RetroCore.CPU.Intelx86
         // a real-mode load of that selector would have produced.
         //
         // Six ushorts at 0x13C..0x147, past every earlier field (0x138 +
-        // 4 = 0x13C is the first free byte; REMAINING-WORK §X.1: verify an
+        // 4 = 0x13C is the first free byte; verify an
         // offset is unused before adding one).
 
-        /// <summary>Selector the CS shadow descriptor was loaded from (see the block comment above; Phase 1b).</summary>
+        /// <summary>
+        /// Selector the CS shadow descriptor was loaded from (see the block comment above).
+        /// </summary>
         [FieldOffset(0x13C)] public ushort CsShadowSelector;
 
-        /// <summary>Selector the DS shadow descriptor was loaded from (Phase 1b).</summary>
+        /// <summary>
+        /// Selector the DS shadow descriptor was loaded from.
+        /// </summary>
         [FieldOffset(0x13E)] public ushort DsShadowSelector;
 
-        /// <summary>Selector the ES shadow descriptor was loaded from (Phase 1b).</summary>
+        /// <summary>
+        /// Selector the ES shadow descriptor was loaded from.
+        /// </summary>
         [FieldOffset(0x140)] public ushort EsShadowSelector;
 
-        /// <summary>Selector the SS shadow descriptor was loaded from (Phase 1b).</summary>
+        /// <summary>
+        /// Selector the SS shadow descriptor was loaded from.
+        /// </summary>
         [FieldOffset(0x142)] public ushort SsShadowSelector;
 
-        /// <summary>Selector the FS shadow descriptor was loaded from (Phase 1b).</summary>
+        /// <summary>
+        /// Selector the FS shadow descriptor was loaded from.
+        /// </summary>
         [FieldOffset(0x144)] public ushort FsShadowSelector;
 
-        /// <summary>Selector the GS shadow descriptor was loaded from (Phase 1b).</summary>
+        /// <summary>
+        /// Selector the GS shadow descriptor was loaded from.
+        /// </summary>
         [FieldOffset(0x146)] public ushort GsShadowSelector;
 
         /// <summary>
@@ -1157,7 +1156,7 @@ namespace RetroCore.CPU.Intelx86
         // ────────────────────────────────────────────────────────────────
         //   Reference fields — non-overlapping per Explicit-layout rules.
         //   IntPtr-sized slot per reference; 0x100 base leaves padding
-        //   above the Phase C system-register block at 0x58..0xFF.
+        //   above the system-register block at 0x58..0xFF.
         // ────────────────────────────────────────────────────────────────
 
         /// <summary>
@@ -1217,7 +1216,7 @@ namespace RetroCore.CPU.Intelx86
         [FieldOffset(0x118)] internal DispatchTable? DispatchTable;
 
         /// <summary>
-        /// Phase C-5 (2026-05-18) — back-reference to the owning Cpu8086
+        /// Back-reference to the owning Cpu8086
         /// instance. Reachable from <c>ref CpuState8086</c>-only handlers
         /// so that the <c>MOV CR0, r32</c> and <c>LMSW</c> handlers can
         /// invoke <see cref="Cpu8086.OnCr0Changed"/> after writing the
@@ -1229,7 +1228,6 @@ namespace RetroCore.CPU.Intelx86
         [FieldOffset(0x120)] internal Cpu8086? OwningCpu;
 
         // ════════════════════════════════════════════════════════════════
-        //   Phase 1 (mode-handling fix, docs/protected-mode.md) —
         //   80286+ system / 80386+ extended EFLAGS fields + the single mode
         //   authority. Placed as a contiguous COLD block after the reference
         //   slots (0x128+) so they never displace the hot register/flag area.
@@ -1287,7 +1285,7 @@ namespace RetroCore.CPU.Intelx86
         [FieldOffset(0x131)] public bool Id;
 
         /// <summary>
-        /// Phase C-8 (2026-05-18) — a count of CPU faults raised minus IRETs
+        /// A count of CPU faults raised minus IRETs
         /// executed while it is above zero. DIAGNOSTIC ONLY: it decides
         /// nothing. Real-mode interrupts and INT n software interrupts do
         /// NOT touch it — only CPU-raised faults.
@@ -1308,7 +1306,7 @@ namespace RetroCore.CPU.Intelx86
         [FieldOffset(0x132)] public byte FaultDepth;
 
         /// <summary>
-        /// Phase 2 (2026-09-06) — the class of the fault whose delivery is in
+        /// The class of the fault whose delivery is in
         /// progress right now, or <see cref="FaultClassNone"/> when no
         /// delivery is under way. Set by <c>Instructions.RaiseFault</c> just
         /// before it walks the IDT, cleared when the walk lands in the handler
@@ -1323,7 +1321,7 @@ namespace RetroCore.CPU.Intelx86
         [FieldOffset(0x48)] public byte DeliveringFaultClass;
 
         /// <summary>
-        /// Phase 2 (2026-09-06) — the CPU has entered SHUTDOWN (a fault raised
+        /// The CPU has entered SHUTDOWN (a fault raised
         /// while delivering #DF: the "triple fault"). Intel SDM Vol 3A §6.15
         /// "#DF": the processor stops fetching and executing until RESET#. On
         /// a PC/AT the board wires shutdown to the CPU reset line, so the
@@ -1366,7 +1364,7 @@ namespace RetroCore.CPU.Intelx86
         }
 
         /// <summary>
-        /// Phase 1b (2026-09-06) — the linear base of a real-mode segment
+        /// The linear base of a real-mode segment
         /// on an 80386 or later. Real silicon addresses real mode through
         /// the hidden descriptor, not through the selector: after
         /// <c>MOV CR0</c> clears PE the CS base stays whatever the last
@@ -1476,7 +1474,7 @@ namespace RetroCore.CPU.Intelx86
         }
 
         /// <summary>
-        /// Phase 1b (2026-09-06) — the byte limit of a real-mode segment on
+        /// The byte limit of a real-mode segment on
         /// an 80386 or later: the cached limit when the shadow's selector
         /// tag matches (a 4 GB "unreal mode" limit survives the PE clear,
         /// Intel SDM Vol 3A §9.9.2 — see <see cref="RealModeBase"/>),

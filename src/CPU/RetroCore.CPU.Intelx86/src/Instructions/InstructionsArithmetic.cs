@@ -23,18 +23,16 @@ namespace RetroCore.CPU.Intelx86.Instructions
     /// <para>
     /// <b>Opcode coverage:</b>
     /// </para>
-    /// <list type="bullet">
-    ///   <item><description><c>0x00..0x05</c> — ADD (r/m,r byte/word; r,r/m byte/word; AL,imm8; AX,imm16).</description></item>
-    ///   <item><description><c>0x10..0x15</c> — ADC (six-variant — same shape as ADD, uses CF as carry-in).</description></item>
-    ///   <item><description><c>0x28..0x2D</c> — SUB (six-variant).</description></item>
-    ///   <item><description><c>0x18..0x1D</c> — SBB (six-variant, uses CF as borrow-in).</description></item>
-    ///   <item><description><c>0x38..0x3D</c> — CMP (six-variant — performs SUB without writeback).</description></item>
-    ///   <item><description><c>0x40..0x47</c> — INC r16 (AX/CX/DX/BX/SP/BP/SI/DI). <b>CF unchanged</b> (Intel manual §3.7.2).</description></item>
-    ///   <item><description><c>0x48..0x4F</c> — DEC r16, same set. <b>CF unchanged</b>.</description></item>
-    ///   <item><description><c>0x80..0x83</c> — Group 1: ADD / OR / ADC / SBB / AND / SUB / XOR / CMP <c>r/m, imm</c>. ModR/M reg field selects the sub-opcode (0..7). 0x83 sign-extends an imm8 to imm16.</description></item>
-    ///   <item><description><c>0xFE</c> — Group 4: <c>INC r/m8</c> (reg=0), <c>DEC r/m8</c> (reg=1). Other reg values are illegal and remain <c>OpInvalid</c>.</description></item>
-    ///   <item><description><c>0xFF</c> — Group 5: <c>INC r/m16</c> (reg=0), <c>DEC r/m16</c> (reg=1). reg=2..5 (CALL/JMP variants) + reg=6 (PUSH r/m16) land in Phase 4 / Phase 3 stack file.</description></item>
-    /// </list>
+    ///  - <c>0x00..0x05</c> — ADD (r/m,r byte/word; r,r/m byte/word; AL,imm8; AX,imm16).
+    ///  - <c>0x10..0x15</c> — ADC (six-variant — same shape as ADD, uses CF as carry-in).
+    ///  - <c>0x28..0x2D</c> — SUB (six-variant).
+    ///  - <c>0x18..0x1D</c> — SBB (six-variant, uses CF as borrow-in).
+    ///  - <c>0x38..0x3D</c> — CMP (six-variant — performs SUB without writeback).
+    ///  - <c>0x40..0x47</c> — INC r16 (AX/CX/DX/BX/SP/BP/SI/DI). CF unchanged (Intel manual §3.7.2).
+    ///  - <c>0x48..0x4F</c> — DEC r16, same set. CF unchanged.
+    ///  - <c>0x80..0x83</c> — Group 1: ADD / OR / ADC / SBB / AND / SUB / XOR / CMP <c>r/m, imm</c>. ModR/M reg field selects the sub-opcode (0..7). 0x83 sign-extends an imm8 to imm16.
+    ///  - <c>0xFE</c> — Group 4: <c>INC r/m8</c> (reg=0), <c>DEC r/m8</c> (reg=1). Other reg values are illegal and remain <c>OpInvalid</c>.
+    ///  - <c>0xFF</c> — Group 5: <c>INC r/m16</c> (reg=0), <c>DEC r/m16</c> (reg=1). reg=2..5 (CALL / JMP variants) go on to <c>Group5_CallJmp</c> in InstructionsControlFlow.cs; reg=6 is PUSH r/m16.
     /// <para>
     /// Branch-free flag computation here uses the helpers
     /// already in <see cref="FlagCompute"/>; semantics are checked against
@@ -1033,9 +1031,10 @@ namespace RetroCore.CPU.Intelx86.Instructions
         /// <summary>
         /// <c>0xFF</c> — Group 5 dispatch: <c>INC r/m16</c> (reg=0),
         /// <c>DEC r/m16</c> (reg=1). reg=2..5 (CALL near / CALL far / JMP
-        /// near / JMP far) land in Phase 4; reg=6 (PUSH r/m16) lives in
-        /// <c>InstructionsStack.cs</c> and is wired into the same dispatch
-        /// from there. reg=7 is reserved.
+        /// near / JMP far) go on to <c>Group5_CallJmp</c> in
+        /// <c>InstructionsControlFlow.cs</c>; reg=6 is PUSH r/m16, done here with <c>PushWord</c> of
+        /// <c>InstructionsStack.cs</c>. reg=7 raises #UD on the 80186 and later and is PUSH r/m16 on
+        /// the 8086 / 8088.
         /// </summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         // Clock cycles per CPU and ModR/M reg field (SubOp; see CyclesAttribute): Reg = register operand, Mem = memory operand without the address cost (the 80186's is whole); read from Intel's manuals, the page in Source.
@@ -1149,7 +1148,7 @@ namespace RetroCore.CPU.Intelx86.Instructions
                             // Honours the same silicon-variant rule as the single-
                             // byte 0x54 encoding: 8086 / 8088 push the post-decrement
                             // SP (PushSpAdjust = 2), 80186+ push the original SP
-                            // (PushSpAdjust = 0). Wave 4.5b.2.
+                            // (PushSpAdjust = 0).
                             v = (ushort)(cpu.SP - cpu.PushSpAdjust);
                         }
                         PushWord(ref cpu, v);

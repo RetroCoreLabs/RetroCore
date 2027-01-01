@@ -197,7 +197,7 @@ namespace RetroCore.CPU.Intelx86.Instructions
             IOAccess.WritePort16(ref cpu, cpu.DX, cpu.AX);
         }
 
-        // ── Phase 2 (mode-handling fix) — I/O privilege gate ─────────────
+        // ── I/O privilege gate ──────────────────────────────────────────
         // 80386 PRM sections 8.3.1 (IOPL) and 8.3.2 (I/O permission bit map).
 
         /// <summary>

@@ -26,8 +26,7 @@ namespace RetroCore.CPU.Intelx86.Decode
     /// <b>Shape rationale.</b> Modelled on the shared decoder of
     /// <c>RetroCore.CPU.RiscV</c> (today its
     /// <c>RiscVInstructionset</c>, one table for execute and disassembly) so the
-    /// 8086 disassembler (and any future fused decode-and-dispatch hot
-    /// path — see the execution plan's Phase 7 perf roadmap) can share one
+    /// 8086 disassembler and any other reader of instructions can share one
     /// decode tree.
     /// </para>
     /// <para>
@@ -35,9 +34,7 @@ namespace RetroCore.CPU.Intelx86.Decode
     /// dispatches off the opcode byte through <see cref="DispatchTable.Primary"/>
     /// and lets each handler decode its own ModR/M / immediate inline —
     /// that produces measurably better hot-path throughput than driving
-    /// the same handlers from a structured payload. Switching the hot
-    /// path to consume <see cref="DecodedInstruction8086"/> is a Phase 7
-    /// decision conditional on a less-than-1 percent overhead measurement.
+    /// the same handlers from a structured payload.
     /// </para>
     /// <para>
     /// <b>Prefix handling.</b> Segment-override prefixes (0x26 / 0x2E /
@@ -51,7 +48,7 @@ namespace RetroCore.CPU.Intelx86.Decode
     {
         // ── Address-size flag for the duration of a single Decode call ──
         //
-        // Wave 4.5b item 5b (2026-05-18) — the disassembler-side DecodeModRm
+        // The disassembler-side DecodeModRm
         // needs to know whether the encoding has a 0x67 address-size override
         // so it can pick the 32-bit ModR/M+SIB table over the 16-bit table.
         // Threading a boolean through every per-opcode helper (~14 sites)
@@ -307,7 +304,7 @@ namespace RetroCore.CPU.Intelx86.Decode
         /// the disassembler doesn't have register values).
         /// </summary>
         /// <remarks>
-        /// 32-bit decode (Wave 4.5b item 5b, 2026-05-18) is activated when
+        /// 32-bit decode is activated when
         /// the prefix loop observed a 0x67 byte. The <see cref="_is32BitAddressing"/>
         /// flag is set at the top of <see cref="Decode(ISystemBus, uint, bool, bool)"/> and cleared on
         /// return so each Decode call is self-contained.
@@ -896,26 +893,19 @@ namespace RetroCore.CPU.Intelx86.Decode
                 case 0xFF: return DecodeGroup45(bus, baseAddr, ref length, op, isByte: false, segOv, repPrefix, lockPrefix);
 
                 // 0x0F — two-byte instruction escape (80286+).
-                // Phase B-2 (2026-05-18) routes the second byte to per-family
-                // decoders for the secondary opcodes that have execution
-                // handlers wired today: Group 6 (80286), Jcc-near + SETcc +
-                // MOVZX/MOVSX (80386), CPUID + BSWAP (80486). Unknown second
-                // bytes still render as 'db 0x0F, 0xXX' so newly-added
+                // DecodeTwoByteEscape routes the second byte to per-family
+                // decoders (the list stands above that routine). Unknown second
+                // bytes render as 'db 0x0F, 0xXX' so newly-added
                 // execution handlers without a matching decoder branch are
                 // unambiguous in the listing.
                 case 0x0F:
                     return DecodeTwoByteEscape(bus, baseAddr, ref length, segOv, repPrefix, lockPrefix);
 
-                // ── 80186+ Primary disasm gap closeout — Phase B-12 ───
-                // These execution handlers were wired in Wave 4.5b but the
-                // disassembler still rendered them as 'db 0xNN'. On 8086 /
-                // 8088 the SAME byte positions were Jcc/RET aliases — the
-                // disassembler renders what was encoded, so on a real
-                // 8086 binary these would still want to render as the
-                // alias form, but since the DispatchTable filter is the
-                // CpuLevel gate at EXECUTION time, the disasm here
-                // unconditionally picks the 80186+ mnemonic. A 8086-mode
-                // disasm path could fork later if needed.
+                // ── 80186+ Primary opcodes ─────────────────────────────
+                // On 8086 / 8088 the SAME byte positions are Jcc/RET aliases.
+                // The DispatchTable filter is the CpuLevel gate at EXECUTION
+                // time; the decoder here takes no CpuLevel and always picks
+                // the 80186+ mnemonic.
 
                 case 0x60:
                     return new DecodedInstruction8086(
@@ -993,7 +983,7 @@ namespace RetroCore.CPU.Intelx86.Decode
                         segOv, repPrefix, lockPrefix,
                         op, false, 0, default, 0, 0, length);
 
-                // 0xF1 — ICEBP (80386+; Phase B-11). One-byte INT 1 alias.
+                // 0xF1 — ICEBP (80386+). One-byte INT 1 alias.
                 // On 8086/186/286 this slot was undocumented / unused;
                 // from 80386 it's documented as the in-circuit-emulator
                 // breakpoint.
@@ -1005,8 +995,9 @@ namespace RetroCore.CPU.Intelx86.Decode
                         default, 0, 0,
                         length);
 
-                // 0x63 — ARPL r/m16, r16 (80286+; Phase B-10). On 8086 this
-                // primary slot was OpInvalid; from 80286 it's ARPL.
+                // 0x63 — ARPL r/m16, r16 (80286+). In the dispatch table the
+                // slot is a Jcc alias on the 8086 / 8088, OpInvalid on the
+                // 80186, and ARPL from the 80286 on.
                 case 0x63:
                 {
                     DecodedModRm m = DecodeModRm(bus, baseAddr, ref length, out _);
@@ -1370,7 +1361,7 @@ namespace RetroCore.CPU.Intelx86.Decode
                 length);
         }
 
-        // ── 0x0F two-byte escape decode (Phase B-2, 2026-05-18) ──────────
+        // ── 0x0F two-byte escape decode ──────────────────────────────────
         //
         // Routes the second opcode byte to the right per-family decoder
         // for everything the package wires execution handlers for today:
@@ -1384,8 +1375,7 @@ namespace RetroCore.CPU.Intelx86.Decode
         //   0xC8..CF  → BSWAP r32                                           — 80486+
         //
         // Unknown second bytes fall through to a length-2 Invalid decode
-        // so the disassembler still emits "db 0x0F, 0xXX" — matching the
-        // pre-Phase-B-2 behaviour for unimplemented secondary opcodes.
+        // so the disassembler emits "db 0x0F, 0xXX".
         // The decoder is CpuLevel-agnostic; whether a given encoding
         // actually executes is controlled by the DispatchTable filter
         // (which sets unsupported slots to OpInvalid). The disassembler
@@ -1404,13 +1394,13 @@ namespace RetroCore.CPU.Intelx86.Decode
                 return DecodeGroup6(bus, baseAddr, ref length, op2, segOv, repPrefix, lockPrefix);
             }
 
-            // Group 7 — 0x0F 0x01 — ModR/M.reg selects sub-op (Phase B-5).
+            // Group 7 — 0x0F 0x01 — ModR/M.reg selects sub-op.
             if (op2 == 0x01)
             {
                 return DecodeGroup7(bus, baseAddr, ref length, op2, segOv, repPrefix, lockPrefix);
             }
 
-            // LOADALL286 / LOADALL386 — 0x0F 0x05 / 0x0F 0x07 — Phase B-11.
+            // LOADALL286 / LOADALL386 — 0x0F 0x05 / 0x0F 0x07.
             // Both encodings carry zero operands (the source memory is
             // implicit — fixed address for 286, [ES:EDI] for 386).
             if (op2 == 0x05 || op2 == 0x07)
@@ -1423,7 +1413,7 @@ namespace RetroCore.CPU.Intelx86.Decode
                     length);
             }
 
-            // 80286 cleanup — LAR / LSL / CLTS — 0x0F 0x02 / 0x03 / 0x06 (Phase B-10).
+            // LAR / LSL / CLTS — 0x0F 0x02 / 0x03 / 0x06 (80286+).
             if (op2 == 0x02 || op2 == 0x03)
             {
                 DecodedModRm m = DecodeModRm(bus, baseAddr, ref length, out _);
@@ -1445,7 +1435,7 @@ namespace RetroCore.CPU.Intelx86.Decode
                     length);
             }
 
-            // MOV r, CRn / DRn / TRn — 0x0F 0x20..0x26 — Phase B-9 (80386+, TR on 80486+).
+            // MOV r, CRn / DRn / TRn — 0x0F 0x20..0x26 (80386+, TR on 80486+).
             // ModR/M.mod is ignored (see ModRm.DecodeRegister); reg field selects the special
             // register; rm field is the GPR. Disassembler renders as "mov cr0, eax" /
             // "mov eax, cr0" / etc. — Reg32 paired with ControlReg/DebugReg/TestReg.
@@ -1492,7 +1482,7 @@ namespace RetroCore.CPU.Intelx86.Decode
                     length);
             }
 
-            // FS / GS PUSH / POP — 0x0F 0xA0 / 0xA1 / 0xA8 / 0xA9 — Phase B-8.
+            // FS / GS PUSH / POP — 0x0F 0xA0 / 0xA1 / 0xA8 / 0xA9.
             if (op2 == 0xA0 || op2 == 0xA1 || op2 == 0xA8 || op2 == 0xA9)
             {
                 bool isPush = (op2 & 0x01) == 0;         // 0xA0/A8 = PUSH, 0xA1/A9 = POP
@@ -1506,7 +1496,7 @@ namespace RetroCore.CPU.Intelx86.Decode
                     length);
             }
 
-            // LSS / LFS / LGS — 0x0F 0xB2 / 0xB4 / 0xB5 — Phase B-8.
+            // LSS / LFS / LGS — 0x0F 0xB2 / 0xB4 / 0xB5.
             if (op2 == 0xB2 || op2 == 0xB4 || op2 == 0xB5)
             {
                 DecodedModRm m = DecodeModRm(bus, baseAddr, ref length, out _);
@@ -1524,7 +1514,7 @@ namespace RetroCore.CPU.Intelx86.Decode
                     length);
             }
 
-            // INVD / WBINVD — 0x0F 0x08 / 0x09 — zero-operand cache ops (Phase B-7, 80486+).
+            // INVD / WBINVD — 0x0F 0x08 / 0x09 — zero-operand cache ops (80486+).
             if (op2 == 0x08 || op2 == 0x09)
             {
                 Mnemonic8086 mn = op2 == 0x08 ? Mnemonic8086.Invd : Mnemonic8086.Wbinvd;
@@ -1691,7 +1681,7 @@ namespace RetroCore.CPU.Intelx86.Decode
                     length);
             }
 
-            // CMPXCHG r/m, r — 0x0F 0xB0 (byte) / 0xB1 (word) — Phase B-6.
+            // CMPXCHG r/m, r — 0x0F 0xB0 (byte) / 0xB1 (word).
             if (op2 == 0xB0 || op2 == 0xB1)
             {
                 DecodedModRm m = DecodeModRm(bus, baseAddr, ref length, out _);
@@ -1706,7 +1696,7 @@ namespace RetroCore.CPU.Intelx86.Decode
                     length);
             }
 
-            // XADD r/m, r — 0x0F 0xC0 (byte) / 0xC1 (word) — Phase B-6.
+            // XADD r/m, r — 0x0F 0xC0 (byte) / 0xC1 (word).
             if (op2 == 0xC0 || op2 == 0xC1)
             {
                 DecodedModRm m = DecodeModRm(bus, baseAddr, ref length, out _);
@@ -1721,7 +1711,7 @@ namespace RetroCore.CPU.Intelx86.Decode
                     length);
             }
 
-            // Two-operand IMUL r, r/m — 0x0F 0xAF — Phase B-4.
+            // Two-operand IMUL r, r/m — 0x0F 0xAF.
             if (op2 == 0xAF)
             {
                 DecodedModRm m = DecodeModRm(bus, baseAddr, ref length, out _);
@@ -1769,7 +1759,7 @@ namespace RetroCore.CPU.Intelx86.Decode
                 3 => Mnemonic8086.Lidt,
                 4 => Mnemonic8086.Smsw,
                 6 => Mnemonic8086.Lmsw,
-                7 => Mnemonic8086.Invlpg,     // 80486+ INVLPG (Phase B-7); /7 was reserved on 286/386
+                7 => Mnemonic8086.Invlpg,     // 80486+ INVLPG; /7 was reserved on 286/386
                 _ => Mnemonic8086.Invalid,    // /5 reserved
             };
             // SGDT/SIDT/LGDT/LIDT take an m48 operand; SMSW/LMSW take r/m16.
@@ -1851,7 +1841,7 @@ namespace RetroCore.CPU.Intelx86.Decode
             _   => Mnemonic8086.Setg,
         };
 
-        // ── 32-bit ModR/M + SIB decode (Wave 4.5b item 5b, 2026-05-18) ──
+        // ── 32-bit ModR/M + SIB decode ──────────────────────────────────
         //
         // 80386 32-bit addressing-mode table per Intel SDM Vol 2 §2.1.5:
         //

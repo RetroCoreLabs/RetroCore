@@ -22,13 +22,11 @@ namespace RetroCore.CPU.Intelx86.Instructions
     /// <para>
     /// <b>Opcode coverage:</b>
     /// </para>
-    /// <list type="bullet">
-    ///   <item><description><c>0x50..0x57</c> — PUSH r16 (AX/CX/DX/BX/SP/BP/SI/DI).</description></item>
-    ///   <item><description><c>0x58..0x5F</c> — POP r16, same order.</description></item>
-    ///   <item><description><c>0x06 / 0x0E / 0x16 / 0x1E</c> — PUSH ES / CS / SS / DS.</description></item>
-    ///   <item><description><c>0x07 / 0x17 / 0x1F</c> — POP ES / SS / DS. <b>POP CS (0x0F)</b> is reserved / undefined on 8086 silicon — left wired as <c>OpInvalid</c> via the Phase 2 default.</description></item>
-    ///   <item><description><c>0x8F</c> — POP r/m16 (Group 1A — only reg=0 valid).</description></item>
-    /// </list>
+    ///  - <c>0x50..0x57</c> — PUSH r16 (AX/CX/DX/BX/SP/BP/SI/DI).
+    ///  - <c>0x58..0x5F</c> — POP r16, same order.
+    ///  - <c>0x06 / 0x0E / 0x16 / 0x1E</c> — PUSH ES / CS / SS / DS.
+    ///  - <c>0x07 / 0x17 / 0x1F</c> — POP ES / SS / DS. POP CS (0x0F) is reserved / undefined on 8086 silicon — on the 8086 to the 80186 the slot stays at the <c>OpInvalid</c> the dispatch table first fills every slot with.
+    ///  - <c>0x8F</c> — POP r/m16 (Group 1A — only reg=0 valid).
     /// <para>
     /// <b>8086 PUSH SP quirk (Intel manual erratum):</b> the 8086 / 8088
     /// silicon decrements SP <i>before</i> reading the source operand when
@@ -45,8 +43,9 @@ namespace RetroCore.CPU.Intelx86.Instructions
     /// already sets <see cref="CpuState8086.InterruptInhibit"/> when index
     /// 2 (SS) is written; POP SS uses the same writer.
     /// </para>
+    /// <para><b>80186+ opcodes</b></para>
     /// <para>
-    /// <b>80186+ opcodes (Wave 4.5b.2):</b> <c>0x68</c> (PUSH imm16),
+    /// <c>0x68</c> (PUSH imm16),
     /// <c>0x6A</c> (PUSH imm8 sign-extended), <c>0x60</c> PUSHA, and
     /// <c>0x61</c> POPA are wired conditionally by <see cref="DispatchTable"/>
     /// when the requested <see cref="CpuLevel"/> is 80186 or later — on
@@ -54,8 +53,9 @@ namespace RetroCore.CPU.Intelx86.Instructions
     /// (Jcc rel8 at 0x60..0x6F) and the per-instance dispatch table keeps
     /// the Jcc handlers in place for those CPUs.
     /// </para>
+    /// <para><b>PUSH SP CpuLevel dispatch</b></para>
     /// <para>
-    /// <b>PUSH SP CpuLevel dispatch:</b> from Wave 4.5b.2 the 8086 PUSH SP
+    /// The 8086 PUSH SP
     /// quirk is honoured branch-free via
     /// <see cref="CpuState8086.PushSpAdjust"/> (2 on 8086 / 8088, 0 on
     /// 80186+). The handler computes <c>(ushort)(SP - PushSpAdjust - 2)</c>
@@ -77,7 +77,7 @@ namespace RetroCore.CPU.Intelx86.Instructions
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         internal static void PushWord(ref CpuState8086 cpu, ushort value)
         {
-            // Phase 4.2 (mode-handling fix): a 32-bit "big" stack (SS.B = 1 in
+            // A 32-bit "big" stack (SS.B = 1 in
             // 80386+ protected mode) uses the full 32-bit ESP + a 32-bit offset.
             // The 16-bit path below is byte-identical to before — SS.B is never
             // set by real-mode / 16-bit-PM code, so existing tests are
@@ -129,7 +129,7 @@ namespace RetroCore.CPU.Intelx86.Instructions
         }
 
         /// <summary>
-        /// Phase C-10 (2026-05-18) — push a 32-bit dword onto the stack
+        /// Push a 32-bit dword onto the stack
         /// (SP -= 4, [SS:SP] = value). Used by 32-bit gate INT delivery
         /// to push EFLAGS/CS/EIP dwords. SP is still 16-bit; ESP is the
         /// 32-bit twin via the FieldOffset alias. The dword is ONE
@@ -152,7 +152,7 @@ namespace RetroCore.CPU.Intelx86.Instructions
         }
 
         /// <summary>
-        /// Phase C-10 — pop a 32-bit dword from SS:SP and advance SP by 4.
+        /// Pop a 32-bit dword from SS:SP and advance SP by 4.
         /// (ESP-wide on a 32-bit stack.)
         /// </summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]

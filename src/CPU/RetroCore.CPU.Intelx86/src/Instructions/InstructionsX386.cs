@@ -15,14 +15,11 @@ namespace RetroCore.CPU.Intelx86.Instructions
 {
     /// <summary>
     /// Intel 80386+ instructions encoded via the <c>0x0F</c> two-byte
-    /// escape — the compiler-heavy "top of the queue" from the Phase A
-    /// audit: Jcc near,
+    /// escape: Jcc near,
     /// SETcc, MOVZX, MOVSX.
     /// </summary>
     /// <remarks>
-    /// <para>
-    /// <b>Opcode coverage (Phase B-1, 2026-05-18):</b>
-    /// </para>
+    /// <para><b>Opcode coverage</b></para>
     /// <list type="bullet">
     ///   <item><description><c>0x0F 0x80..0x8F</c> — Jcc near rel16/rel32: 16-variant conditional jump with a 16-bit (or 32-bit under <c>0x66</c> override) PC-relative displacement. Same 4-bit condition selector as the 8086 <c>0x70..0x7F</c> Jcc-short family.</description></item>
     ///   <item><description><c>0x0F 0x90..0x9F</c> — SETcc r/m8: 16-variant "set byte on condition". Writes 1 to the destination byte when the condition is true, 0 otherwise. ModR/M reg field is ignored (must be 0 on canonical encoding).</description></item>
@@ -658,11 +655,9 @@ namespace RetroCore.CPU.Intelx86.Instructions
         //   destination/source GPR. Memory r/m forms are reserved and on
         //   real silicon raise #UD.
         //
-        // Real-mode stubs: reads return 0 — except CR0, which returns
-        // 0xFFF0 to stay consistent with the SMSW stub in InstructionsSystem.cs
-        // (the real-mode CR0 image). Writes log + discard.
-        // When Phase C wires the protected-mode segmenter, these become
-        // real CR0/CR3/CR4/DR0..DR7 storage.
+        // MOV CR and MOV DR read and write the CR0 / CR2 / CR3 (and CR4 on the
+        // later 486 DX) and DR0..DR7 fields of the CPU state. MOV r32, TRn
+        // reads 0; MOV TRn, r32 logs the value and drops it.
         //
         // 0x0F 0x20 — MOV r32, CR  (read CRn into r32)
         // 0x0F 0x21 — MOV r32, DR  (read DRn into r32)
@@ -711,7 +706,9 @@ namespace RetroCore.CPU.Intelx86.Instructions
             Operand.WriteReg32(ref cpu, m.Rm, value);
         }
 
-        /// <summary><c>0x0F 0x21</c> — MOV r32, DRn. Phase C-2: reads from CpuState DR0..DR7 storage.</summary>
+        /// <summary>
+        /// <c>0x0F 0x21</c> — MOV r32, DRn. Reads from CpuState DR0..DR7 storage.
+        /// </summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         // 80386 and 80486 (see CyclesAttribute): copied from Intel's manuals; Mem is the WHOLE memory-form count, address included.
         [Cycles(CpuLevel.Intel80386, Reg = 22, Source = "80386 PRM (1986), 386INTEL.PT2 line 6984")]
@@ -766,10 +763,9 @@ namespace RetroCore.CPU.Intelx86.Instructions
                 return;
             }
             uint src = Operand.ReadReg32(in cpu, m.Rm);
-            // Phase C-2 — storage-only write. ProtectedModeSegmenter
-            // (Phase C-5) will hook the PE-flip on CR0 writes to switch
-            // cpu.Translator. Privilege check (#GP if CPL != 0) is not
-            // modelled until Phase C-7 wires protected-mode fault delivery.
+            // Store the value. A CR0 write tells the owning Cpu8086, which
+            // picks the segmenter for the new PE bit; a CR3 or CR4 write
+            // flushes the TLB.
             switch (m.Reg)
             {
                 case 0:
@@ -782,7 +778,7 @@ namespace RetroCore.CPU.Intelx86.Instructions
                         src |= 0x10u;
                     }
                     cpu.CR0 = src;
-                    // Phase C-5: the PE bit (bit 0) determines whether the
+                    // The PE bit (bit 0) determines whether the
                     // real-mode or protected-mode segmenter is active.
                     // Notify the owning Cpu8086 so it can swap Translator.
                     cpu.OwningCpu?.OnCr0Changed();
@@ -790,7 +786,7 @@ namespace RetroCore.CPU.Intelx86.Instructions
                 case 2: cpu.CR2 = src; break;
                 case 3:
                     cpu.CR3 = src;
-                    // Phase C-5b: CR3 reload flushes the TLB.
+                    // CR3 reload flushes the TLB.
                     cpu.OwningCpu?.OnCr3Changed();
                     break;
                 case 4:
@@ -804,7 +800,9 @@ namespace RetroCore.CPU.Intelx86.Instructions
             }
         }
 
-        /// <summary><c>0x0F 0x23</c> — MOV DRn, r32. Phase C-2: writes to CpuState DR0..DR7 storage.</summary>
+        /// <summary>
+        /// <c>0x0F 0x23</c> — MOV DRn, r32. Writes to CpuState DR0..DR7 storage.
+        /// </summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         // 80386 and 80486 (see CyclesAttribute): copied from Intel's manuals; Mem is the WHOLE memory-form count, address included.
         [Cycles(CpuLevel.Intel80386, Reg = 22, Source = "80386 PRM (1986), 386INTEL.PT2 line 6988")]

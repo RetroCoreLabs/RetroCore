@@ -39,7 +39,7 @@ namespace RetroCore.CPU.Intelx86.Instructions
     /// </remarks>
     internal static partial class Instructions
     {
-        // ── Phase C-8 (2026-05-18) — fault vectors ──────────────────────
+        // ── Fault vectors ───────────────────────────────────────────────
         //
         // Intel SDM Vol 3A §6.15 enumerates the architectural exception
         // vectors. We expose the ones we deliver from protected-mode
@@ -62,12 +62,6 @@ namespace RetroCore.CPU.Intelx86.Instructions
         /// <summary>#AC — alignment check (80486+). Pushed with error code 0. Raised only when CR0.AM &amp; EFLAGS.AC &amp; CPL==3.</summary>
         internal const byte VectorAlignmentCheck = 17;
 
-        /// <summary>
-        /// Phase C-8 — true if the vector represents a CPU fault (as
-        /// opposed to a software interrupt or external IRQ). Used to
-        /// scope the FaultDepth diagnostic count and the
-        /// log-and-continue fallback when no IDT is wired.
-        /// </summary>
         /// <summary>
         /// Current Privilege Level. Real mode and (by convention) the
         /// no-protection paths are CPL 0; V86 mode is pinned to CPL 3; protected
@@ -158,7 +152,7 @@ namespace RetroCore.CPU.Intelx86.Instructions
             vector == VectorPageFault || vector == VectorAlignmentCheck;
 
         /// <summary>
-        /// Phase 2 (2026-09-06) — the Intel SDM Vol 3A §6.15 Table 6-4 class
+        /// The Intel SDM Vol 3A §6.15 Table 6-4 class
         /// of an exception vector, as a <c>CpuState8086.FaultClass*</c> value.
         /// #DE / #TS / #NP / #SS / #GP are contributory, #PF is its own class,
         /// #DF is its own class (so a fault during #DF delivery can be told
@@ -186,7 +180,7 @@ namespace RetroCore.CPU.Intelx86.Instructions
         }
 
         /// <summary>
-        /// Phase C-8 — deliver a CPU fault. Dispatches through
+        /// Deliver a CPU fault. Dispatches through
         /// <see cref="RaiseInterrupt(ref CpuState8086, byte, ushort, bool)"/>
         /// with the appropriate error code, in real mode (IVT) or protected
         /// mode (IDT). Increments <see cref="CpuState8086.FaultDepth"/> (a
@@ -197,13 +191,11 @@ namespace RetroCore.CPU.Intelx86.Instructions
         /// </summary>
         /// <remarks>
         /// <para>
-        /// Phase 2 (2026-09-06): the old "no IDT configured (IdtrLimit == 0):
-        /// log and continue" fallback is GONE. Measured on pcat386 / pcat486
-        /// with a freely available PC BIOS that was run as a test: with IDTR limit 0 a #UD was raised 85,788
-        /// times at the same EIP because the delivery silently returned and the
-        /// CPU re-executed the faulting instruction forever. Silicon does
-        /// #UD → #GP (gate past the IDT limit) → #DF → shutdown, and the PC/AT
-        /// board turns shutdown into a reset. That chain is now modelled here:
+        /// With an IDTR limit of 0 the chain is #UD → #GP (gate past the IDT limit) → #DF →
+        /// shutdown, and the PC/AT board turns shutdown into a reset. (Measured on pcat386 /
+        /// pcat486 with a freely available PC BIOS that was run as a test: when the delivery only
+        /// logged and returned, a #UD was raised 85,788 times at the same EIP, the CPU running the
+        /// faulting instruction again for ever.)
         /// </para>
         /// <para>
         /// A fault raised WHILE another fault is being delivered (the
@@ -248,7 +240,7 @@ namespace RetroCore.CPU.Intelx86.Instructions
                 (delivering == CpuState8086.FaultClassPageFault &&
                     (newClass == CpuState8086.FaultClassContributory || newClass == CpuState8086.FaultClassPageFault));
 
-            // No other escalation. The Phase C-8 "handler-nesting" rule (a
+            // No other escalation. A "handler-nesting" rule (a
             // fault raised while FaultDepth was 1 became #DF, at 2 a shutdown)
             // was removed 2026-11-02: it is not in the Intel manuals, and
             // because FaultDepth only falls on IRET it stayed up after every
@@ -331,7 +323,7 @@ namespace RetroCore.CPU.Intelx86.Instructions
         }
 
         /// <summary>
-        /// Phase 2 (2026-09-06) — before raising the #GP / #NP for an unusable
+        /// Before raising the #GP / #NP for an unusable
         /// IDT gate during INT n / INT 3 / INTO delivery, point EIP back at the
         /// INT instruction: that #GP / #NP is a FAULT on the INT (Intel SDM Vol
         /// 3A §6.5: the saved address is the faulting instruction, so it can be
@@ -355,12 +347,12 @@ namespace RetroCore.CPU.Intelx86.Instructions
         }
 
         /// <summary>
-        /// Phase 2 (2026-09-06) — enter CPU shutdown after a triple fault.
+        /// Enter CPU shutdown after a triple fault.
         /// Intel SDM Vol 3A §6.15 "#DF": "the processor enters shutdown mode",
         /// leaving it only on RESET# (later parts also NMI / INIT#, not
         /// modelled). Sets <see cref="CpuState8086.Shutdown"/> (which makes
         /// <c>Cpu8086.ExecuteOne</c> retire nothing) and <see cref="CpuState8086.Halted"/>
-        /// (kept for the Phase C-8 behaviour older tests and the PCAT run loop
+        /// (which older tests and the PCAT run loop
         /// observe), logs one line, then fires <see cref="Cpu8086.OnShutdown"/>
         /// so the machine can pulse its reset line — on a PC/AT the board
         /// wires shutdown to CPU RESET, which is how an AT BIOS gets back to
@@ -544,7 +536,7 @@ namespace RetroCore.CPU.Intelx86.Instructions
         }
 
         /// <summary>
-        /// Phase C-7 (2026-05-18) — protected-mode aware interrupt entry.
+        /// Protected-mode aware interrupt entry.
         /// CR0.PE=0 uses the real-mode IVT path; CR0.PE=1 consults the IDT
         /// at <see cref="CpuState8086.IdtrBase"/> and parses the gate
         /// descriptor (interrupt or trap gate) to fetch the target
@@ -553,30 +545,24 @@ namespace RetroCore.CPU.Intelx86.Instructions
         /// Vol 3A §6.13.
         /// </summary>
         /// <remarks>
+        /// <para><b>Protected-mode scope</b></para>
         /// <para>
-        /// <b>Protected-mode scope:</b> Phase C-7 v1 handles interrupt
-        /// and trap gates with no privilege transition (CPL stays 0).
-        /// Task gates, call gates, conforming-CS descriptors, and the
-        /// SS:ESP switch on CPL change are deferred — they require the
-        /// TSS machinery that Phase C-4 stubbed but didn't fully wire.
-        /// Both 16-bit (gate type 0x6 / 0x7) and 32-bit (gate type 0xE
-        /// / 0xF) gates are accepted; the 32-bit variants are handled
-        /// identically to 16-bit because the CPU's EIP and EFLAGS
-        /// already share storage with IP and FLAGS on
-        /// <see cref="CpuState8086"/>, and the push paths use 16-bit
-        /// PushWord. A future enhancement can push EFLAGS/EIP/ECS as
-        /// dwords when the active CS descriptor's D bit indicates a
-        /// 32-bit code segment.
+        /// Interrupt gates, trap gates and task gates are handled. A 32-bit gate (type 0xE /
+        /// 0xF) pushes EFLAGS / CS / EIP as dwords, a 16-bit gate (type 0x6 / 0x7) as words. A
+        /// task gate (type 0x5) makes a task switch. When the handler runs at a more privileged
+        /// level than the interrupted code, the stack is switched to the SS:ESP the TSS holds for
+        /// that level and the old SS:ESP is pushed first. An interrupt taken in virtual-8086 mode
+        /// goes to <c>DeliverV86Interrupt</c>.
         /// </para>
+        /// <para><b>Bad-IDT handling</b></para>
         /// <para>
-        /// <b>Bad-IDT handling:</b> (Phase 2, 2026-09-06) if the IDT walk
+        /// If the IDT walk
         /// fails — gate past IDTR.Limit or wrong gate type → #GP, gate not
         /// present → #NP, each with error code <c>(vector &lt;&lt; 3) | 2</c>
         /// (| 1 for an external event) — the fault is raised through
         /// <see cref="RaiseFault"/>, which escalates to #DF and then to CPU
         /// shutdown when those cannot be delivered either (Intel SDM Vol 3A
-        /// §6.15 Table 6-5). The Phase B "log and continue" fallback that let
-        /// the faulting instruction re-run forever is gone.
+        /// §6.15 Table 6-5).
         /// </para>
         /// </remarks>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -586,7 +572,7 @@ namespace RetroCore.CPU.Intelx86.Instructions
         }
 
         /// <summary>
-        /// Phase 2 (2026-09-06) — entry for an EXTERNAL event (NMI, or a
+        /// Entry for an EXTERNAL event (NMI, or a
         /// maskable IRQ acknowledged from the PIC). Same delivery as
         /// <see cref="RaiseInterrupt(ref CpuState8086, byte)"/>, but a #GP / #NP
         /// raised because the IDT gate is unusable carries the EXT bit (bit 0)
@@ -613,7 +599,7 @@ namespace RetroCore.CPU.Intelx86.Instructions
             }
 
             // Real-mode IVT path (8086 / DOS).
-            // Phase 2 (2026-09-06): the 80286+ has a real IDTR in real mode too
+            // The 80286+ has a real IDTR in real mode too
             // (reset: base 0, limit 0x3FF), and a vector whose 4-byte IVT entry
             // lies past the limit is #GP — Intel SDM Vol 2A "INT n", Real-
             // Address-Mode Exceptions: "#GP if the interrupt vector number is
@@ -658,7 +644,7 @@ namespace RetroCore.CPU.Intelx86.Instructions
         }
 
         /// <summary>
-        /// Phase C-9 (2026-05-18) — call site for software INT (INT 3,
+        /// Call site for software INT (INT 3,
         /// INT imm8, INTO). Performs the DPL ≥ CPL check that
         /// hardware/fault entries bypass per Intel SDM Vol 3A §6.12.1.
         /// </summary>
@@ -678,15 +664,15 @@ namespace RetroCore.CPU.Intelx86.Instructions
         }
 
         /// <summary>
-        /// Phase C-7 — protected-mode interrupt delivery through the IDT.
+        /// Protected-mode interrupt delivery through the IDT.
         /// Reads the 8-byte gate descriptor at IDTR.Base + vector*8,
         /// validates Present + gate type, pushes FLAGS / CS / IP (and
         /// the error code if applicable), and jumps to the gate's
         /// target CS:Offset via <see cref="Translation.SegmentLoader.Load"/>
-        /// so the CS shadow is correctly populated. Phase C-9 adds CPL
-        /// transition handling: SS:ESP switch from TSS when the target
-        /// CPL is lower (more privileged) than the current CPL.
-        /// Phase 2 (2026-09-06): <paramref name="isSoftwareInt"/> marks INT n /
+        /// so the CS shadow is correctly populated. When the target
+        /// CPL is lower (more privileged) than the current CPL it switches to the SS:ESP
+        /// from the TSS.
+        /// <paramref name="isSoftwareInt"/> marks INT n /
         /// INT 3 / INTO (gate DPL check, EIP rewind on a bad gate);
         /// <paramref name="isExternal"/> marks an NMI / IRQ so a bad-gate
         /// #GP / #NP carries the EXT error-code bit.
@@ -698,9 +684,8 @@ namespace RetroCore.CPU.Intelx86.Instructions
         }
 
         /// <summary>
-        /// Phase 2 (2026-09-06) — the IDT walk. The three "unusable gate"
-        /// cases that used to log and silently <c>return</c> (which left the
-        /// faulting instruction to run again, forever) now raise the fault the
+        /// The IDT walk. The three "unusable gate"
+        /// cases raise the fault the
         /// SDM prescribes, with the selector-style error code
         /// <c>(vector &lt;&lt; 3) | IDT(bit 1) | EXT(bit 0)</c> (Intel SDM Vol 3A
         /// §6.13): gate past IDTR.Limit → #GP; gate not an interrupt / trap /
@@ -745,9 +730,9 @@ namespace RetroCore.CPU.Intelx86.Instructions
             byte offHi0 = Translation.SystemMemory.ReadByte(ref cpu, gateAddr + 6);
             byte offHi1 = Translation.SystemMemory.ReadByte(ref cpu, gateAddr + 7);
 
-            // Gate type — bits 0..3 of access byte. Phase C-7 v1 accepts
-            // 16/32-bit interrupt + trap gates only.
-            // Phase 2 (2026-09-06): the type check comes BEFORE the present
+            // Gate type — bits 0..3 of access byte: 16/32-bit interrupt
+            // and trap gates and the task gate are accepted.
+            // The type check comes BEFORE the present
             // check — SDM Vol 2A "INT n": "IF ... selected IDT descriptor is
             // not an interrupt-, trap-, or task-gate type THEN #GP", and only
             // after the DPL check "IF gate not present THEN #NP". Any other
@@ -765,7 +750,7 @@ namespace RetroCore.CPU.Intelx86.Instructions
                 return;
             }
 
-            // Phase 6 (mode-handling fix): a software INT n in virtual-8086 mode
+            // A software INT n in virtual-8086 mode
             // requires IOPL == 3, else #GP — so the V86 monitor can intercept
             // INT n when IOPL < 3.
             // The error code is 0: "#GP(0) fault if IOPL is less than 3, for the INT n
@@ -803,7 +788,7 @@ namespace RetroCore.CPU.Intelx86.Instructions
                 return;
             }
 
-            // Phase C-16 (2026-05-19) — task gate (type 0x5) in the
+            // Task gate (type 0x5) in the
             // IDT triggers a hardware task switch to the TSS named
             // by the gate's selector field (bytes 2..3 of the
             // descriptor).
@@ -814,7 +799,7 @@ namespace RetroCore.CPU.Intelx86.Instructions
                 return;
             }
 
-            // Decode target selector + offset. Phase C-10 (2026-05-18) —
+            // Decode target selector + offset.
             // 32-bit gates (type 0xE / 0xF) push 4-byte EFLAGS/CS/EIP
             // frames; 16-bit gates (type 0x6 / 0x7) push 2-byte words.
             ushort targetSelector = (ushort)(selLo | (selHi << 8));
@@ -828,7 +813,7 @@ namespace RetroCore.CPU.Intelx86.Instructions
                 ? (uint)(offLo0 | (offLo1 << 8) | (offHi0 << 16) | (offHi1 << 24))
                 : (uint)(offLo0 | (offLo1 << 8));
 
-            // Phase C-9 (2026-05-18) — DPL check for software interrupts.
+            // DPL check for software interrupts.
             // Hardware/fault entries bypass this check per Intel SDM
             // Vol 3A §6.12.1.2.
             byte gateDpl = (byte)((access >> 5) & 0x3);
@@ -914,7 +899,7 @@ namespace RetroCore.CPU.Intelx86.Instructions
                 return;
             }
 
-            // Phase 6 (mode-handling fix): an interrupt/exception taken in
+            // An interrupt/exception taken in
             // virtual-8086 mode is always delivered to the CPL-0 monitor with
             // the extended V86 frame (GS/FS/DS/ES + SS/ESP), clearing VM. The
             // monitor then runs in protected mode (80386 PRM section 15.3.2).
@@ -1005,12 +990,11 @@ namespace RetroCore.CPU.Intelx86.Instructions
                     }
                 }
 
-                // Push FLAGS / CS / IP. Phase C-10: 32-bit gate pushes 4
+                // Push FLAGS / CS / IP. A 32-bit gate pushes 4
                 // bytes per slot (EFLAGS / CS-padded-to-dword / EIP).
-                // Phase 1 (mode-handling fix): the pushed image is the freshly
-                // derived EFLAGS (PackEFlags) — including the live IOPL/NT — not the
-                // stale CpuState8086.EFLAGS shadow (which the old "!= 0 ? : " hack
-                // almost always discarded). A 16-bit gate pushes the low word.
+                // The pushed image is the freshly
+                // derived EFLAGS (PackEFlags) — including the live IOPL/NT.
+                // A 16-bit gate pushes the low word.
                 uint packedEflags = FlagCompute.PackEFlags(ref cpu);
                 ushort packedFlags = (ushort)packedEflags;
                 if (gate32)
@@ -1087,7 +1071,7 @@ namespace RetroCore.CPU.Intelx86.Instructions
         }
 
         /// <summary>
-        /// Phase 6 (mode-handling fix) — deliver an interrupt/exception that was
+        /// Deliver an interrupt/exception that was
         /// taken while in virtual-8086 mode to the CPL-0 monitor. Switches to the
         /// monitor stack (SS0:ESP0 from the 32-bit TSS), pushes the extended V86
         /// frame as dwords (GS, FS, DS, ES, old SS, old ESP, EFLAGS, CS, EIP, and

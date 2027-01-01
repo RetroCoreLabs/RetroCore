@@ -48,7 +48,7 @@ namespace RetroCore.CPU.Intelx86.Translation
         public uint AddressMask = 0x000FFFFFu;
 
         /// <summary>
-        /// Phase 1b (2026-09-06) — the CPU whose shadow descriptors this
+        /// The CPU whose shadow descriptors this
         /// segmenter reads on an 80386 or later. Null for a stand-alone
         /// segmenter (the smoke tests build one without a CPU) and for
         /// every pre-386 part, in which case every address is the classic
@@ -61,7 +61,7 @@ namespace RetroCore.CPU.Intelx86.Translation
         public event MemoryAccessedHandler? VirtualMemoryAccessed;
 
         /// <summary>
-        /// Phase 1b (2026-09-06) — make an 80386+ CPU's hidden descriptors
+        /// Make an 80386+ CPU's hidden descriptors
         /// the source of real-mode segment bases. Called once by the
         /// <see cref="Cpu8086"/> constructor for parts at
         /// <see cref="CpuLevel.Intel80386"/> and above; pre-386 parts never
@@ -77,7 +77,7 @@ namespace RetroCore.CPU.Intelx86.Translation
         /// <summary>
         /// Hot-path translation. Pre-386 (or no owning CPU):
         /// pa = (((sideChannel AND 0xFFFF) shifted left 4) plus (vaddr AND 0xFFFF))
-        /// masked to the part's bus width. 80386+ (Phase 1b): pa = cached
+        /// masked to the part's bus width. 80386+: pa = cached
         /// segment base plus the FULL offset — the base comes from the
         /// hidden descriptor the selector was last loaded with
         /// (<see cref="CpuState8086.RealModeBase"/>), so it survives a
@@ -97,7 +97,7 @@ namespace RetroCore.CPU.Intelx86.Translation
             Cpu8086? owner = _cachedBaseOwner;
             if (owner != null)
             {
-                // 80386+ real mode: cached base + full offset (Phase 1b).
+                // 80386+ real mode: cached base + full offset.
                 physicalAddr = (CpuState8086.RealModeBase(ref owner.Registers.State, sideChannel) + virtualAddr) & AddressMask;
             }
             else
