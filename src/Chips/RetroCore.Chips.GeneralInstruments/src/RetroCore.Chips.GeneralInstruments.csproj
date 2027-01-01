@@ -6,7 +6,7 @@
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <PackageTags>emulation;chip;ay-3-8910;ay-3-8912;ym2149;sound;psg;general-instrument;yamaha;atari-st;retro</PackageTags>
     <!-- The parts that come from others are listed in THIRD-PARTY-NOTICES.txt. -->
-    <PackageLicenseExpression>MIT AND Zlib</PackageLicenseExpression>
+    <PackageLicenseExpression>MIT AND Zlib AND BSD-3-Clause</PackageLicenseExpression>
   </PropertyGroup>
   <ItemGroup>
     <None Include="..\README.md" Pack="true" PackagePath="\" />

@@ -1,5 +1,5 @@
 //
-// SPDX-License-Identifier: MIT AND Zlib
+// SPDX-License-Identifier: MIT AND Zlib AND BSD-3-Clause
 // Copyright (c) 1985-2026 Ronny Hansen
 // RetroCore Labs — https://github.com/RetroCoreLabs
 // RetroCore -- Emulating yesterday's technology with today's code
@@ -7,10 +7,13 @@
 // Ported, and changed since, from chips, chips/ay38910.h:
 //   https://github.com/floooh/chips
 //   Copyright (c) 2018 Andre Weissflog, Zlib licence
+// The envelope, the tone counters and the noise prescaler are ported, and changed since, from MAME:
+//   https://github.com/mamedev/mame/blob/master/src/devices/sound/ay8910.cpp
+//   https://github.com/mamedev/mame/blob/master/src/devices/sound/ay8910.h
+//   license:BSD-3-Clause, copyright-holders:Couriersud
 // The licence text is in THIRD-PARTY-NOTICES.txt of this package.
 //
-// AY-3-8910/8912/8913 sample generation engine. Algorithms validated
-// against MAME ay8910.cpp (BSD-3-Clause, Couriersud). Volume table from
+// AY-3-8910/8912/8913 sample generation engine. Volume table from
 // real-chip measurements by Matthew Westcott (2001). DC-adjust filter
 // from StSound / ayumi.
 //

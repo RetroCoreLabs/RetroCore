@@ -26,3 +26,10 @@ and is reused by the ZX Spectrum 128 machine.
 ## Used by
 
 - `RetroCore.Machines.ZXSpectrum`
+
+## License
+
+MIT License — see [LICENSE](LICENSE).
+
+Parts of this package come from [chips](https://github.com/floooh/chips), each under its own licence: see
+`THIRD-PARTY-NOTICES.txt`.
