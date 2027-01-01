@@ -108,8 +108,7 @@ namespace RetroCore.Chips.Motorola.Tests.PIA
 
             byte readValue = _pia.ReadByte(RegPA);
 
-            // Port A (all inputs) returns the external value AND'd with the pin sinks;
-            // out_sink = 0xFF, in_sink = 0xFF, so the external 0x3C drops through unchanged.
+            // A read of port A gives the levels on the pins, and an input does not hold its pin low.
             Assert.That(readValue, Is.EqualTo(0x3C));
         }
 
