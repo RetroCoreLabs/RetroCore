@@ -371,6 +371,57 @@ namespace RetroCore.Machines.C128.Tests
             Assert.That(c128.CapsLockKeyDown, Is.False, "second press");
         }
 
+        /// <summary>
+        /// The PC keys F2, F4, F6 and F8 are SHIFT and the function key beside them on a C128, whose four
+        /// function keys are marked F1/F2, F3/F4, F5/F6 and F7/F8. Both cells go down, and both come up.
+        /// </summary>
+        /// <param name="key">The PC key.</param>
+        /// <param name="under">The C128 key it is with SHIFT.</param>
+        [TestCase(HostKey.F2, HostKey.F1)]
+        [TestCase(HostKey.F4, HostKey.F3)]
+        [TestCase(HostKey.F6, HostKey.F5)]
+        [TestCase(HostKey.F8, HostKey.F7)]
+        public void AnEvenFunctionKeyOfThePc_IsShiftAndTheOddOne_AndLetsGoOfBoth(HostKey key, HostKey under)
+        {
+            C128Machine c128 = new C128Machine();
+            IInputMachine input = c128;
+            C128KeyboardMatrix kb = c128.Keyboard;
+
+            input.KeyDown(key);
+            Assert.That(IsCellDown(kb, under), Is.True, "the function key");
+            Assert.That(IsCellDown(kb, HostKey.LeftShift), Is.True, "SHIFT");
+            Assert.That(CellsDown(kb), Is.EqualTo(2), "nothing else");
+
+            input.KeyUp(key);
+            Assert.That(CellsDown(kb), Is.EqualTo(0));
+
+            input.KeyDown(under);
+            Assert.That(CellsDown(kb), Is.EqualTo(1), "the odd key alone is without SHIFT");
+            input.KeyUp(under);
+        }
+
+        private static bool IsCellDown(C128KeyboardMatrix kb, HostKey key)
+        {
+            RetroCore.Chips.Base.MatrixKey cell = kb.GetKey(key)!;
+            kb.SetKeyboardColumn((byte)~(1 << cell.Column));
+            return (kb.ReadKeyboardRow() & (1 << cell.Row)) == 0;
+        }
+
+        private static int CellsDown(C128KeyboardMatrix kb)
+        {
+            int down = 0;
+            for (int col = 0; col < 8; col++)
+            {
+                kb.SetKeyboardColumn((byte)~(1 << col));
+                byte rows = kb.ReadKeyboardRow();
+                for (int row = 0; row < 8; row++)
+                {
+                    if ((rows & (1 << row)) == 0) down++;
+                }
+            }
+            return down;
+        }
+
         private static KeyDefinition? FindKey(KeyboardLayout layout, string label)
         {
             for (int s = 0; s < layout.Sections.Count; s++)
