@@ -1168,8 +1168,9 @@ namespace RetroCore.Buses.SCSI
             _book.FollowClear();
             into.Clear();
             bool works = _now != 0 && _book.Store.Has(_now);
-            string other = works ? MemberName(_target) : string.Empty;
-            into.Add(new BusMember(-1, "Computer", string.Empty, works ? "talks with " + other : "nothing on the bus", works) { Kind = BusMemberKind.Computer });
+            // Until the device answers the selection there is nobody to talk with.
+            string doing = !works ? "asks for nothing now" : (_answered ? "talks with " : "calls ") + MemberName(_target);
+            into.Add(new BusMember(-1, "Computer", string.Empty, doing, works) { Kind = BusMemberKind.Computer });
             for (int i = 0; i < Targets; i++)
             {
                 if (!_seen[i]) continue;

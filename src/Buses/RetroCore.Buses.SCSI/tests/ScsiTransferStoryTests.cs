@@ -131,6 +131,9 @@ namespace RetroCore.Buses.SCSI.Tests
             _computer.SetData(0x82);
             _computer.SetControl(0, SCSIControl.S_BSY);
             Assert.That(_trace.Transfers[0].What, Is.EqualTo("The computer calls number 1"), "while it waits");
+            List<BusMember> members = new List<BusMember>();
+            _trace.ReadMembers(members);
+            Assert.That(members[0].State, Is.EqualTo("calls device 1"), "nobody answered yet, so it talks with nobody");
             _computer.ReleaseAll();
 
             BusTransfer call = _trace.Transfers[0];
