@@ -23,13 +23,27 @@ namespace RetroCore.Machines.MacClassic.Tests
         /// <summary>
         /// Makes one call and checks that the host changes nothing in the record but the answer.
         /// </summary>
-        /// <param name="driver">The host side.</param>
-        /// <param name="ram">The memory it was given.</param>
-        /// <param name="request">The request.</param>
-        /// <param name="block">Parameter block or drive status record.</param>
-        /// <param name="deviceControlEntry">Device control entry.</param>
-        /// <param name="connector">The connector, for Open.</param>
-        /// <returns>The answer.</returns>
+        /// <param name="driver">
+        /// The host side.
+        /// </param>
+        /// <param name="ram">
+        /// The memory it was given.
+        /// </param>
+        /// <param name="request">
+        /// The request.
+        /// </param>
+        /// <param name="block">
+        /// Parameter block or drive status record.
+        /// </param>
+        /// <param name="deviceControlEntry">
+        /// Device control entry.
+        /// </param>
+        /// <param name="connector">
+        /// The connector, for Open.
+        /// </param>
+        /// <returns>
+        /// The answer.
+        /// </returns>
         public static uint Make(HostFloppyDriver driver, byte[] ram, HostFloppyRequest request, uint block, uint deviceControlEntry, uint connector = 0)
         {
             Span<byte> record = ram.AsSpan(Record, HostFloppyCallRecord.Length);

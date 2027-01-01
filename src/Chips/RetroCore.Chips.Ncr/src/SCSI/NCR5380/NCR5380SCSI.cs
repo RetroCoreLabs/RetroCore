@@ -27,15 +27,14 @@ using SCSIControl = RetroCore.Buses.SCSI.SCSIControl;
 //	https://github.com/mamedev/mame/blob/master/src/devices/machine/ncr5380.cpp
 //	https://github.com/mamedev/mame/blob/master/src/devices/machine/ncr5380.h
 //
-// This is the LEGACY SCSIBus-driven NCR 5380 implementation — it inherits
+// This NCR 5380 sits on a SCSI bus: it inherits
 // RetroCore.Buses.SCSI.SCSIDevice and drives a real SCSIBus
-// via ControlRead/Write/Wait and DataRead/Write. The sibling "modern"
-// NCR5380 class in the same namespace uses the INcr5380Target plug-in
-// model and does not involve a SCSIBus — both coexist intentionally.
+// via ControlRead/Write/Wait and DataRead/Write. The sibling
+// NCR5380 class uses the INcr5380Target plug-in model and does
+// not involve a SCSIBus. Both exist on purpose.
 //
 // Sun-3 / Mac / Sun-2 host adapters that speak the Buses.SCSI bus model
-// require this NCR5380SCSI variant (the Sun3SIBoard wrapper is the
-// canonical consumer).
+// need this NCR5380SCSI variant (the Sun3SIBoard wrapper is an example).
 
 #region SCSI Documentation
 
@@ -309,21 +308,20 @@ namespace RetroCore.Chips.Ncr.SCSI.Legacy.NCR5380
     public delegate void Ncr5380ScsiDmaRequestChanged(bool asserted);
 
     /// <summary>
-    /// Legacy SCSIBus-driven NCR 5380 SCSI controller — 8 registers, plugs
+    /// NCR 5380 SCSI controller for a SCSI bus: 8 registers, plugs
     /// onto a <see cref="SCSIBus"/> as a <see cref="SCSIDevice"/>.
     /// </summary>
     /// <remarks>
-    /// This is the verbatim MAME-style port that the Sun-3 / Sun-2 / Mac SE
-    /// host adapters need. The sibling <c>NCR5380</c> class in the same
-    /// namespace is the modern <c>INcr5380Target</c>-based re-architected
-    /// chip — both intentionally coexist.
+    /// The Sun-3 / Sun-2 / Mac host adapters use this class. The sibling
+    /// <c>NCR5380</c> class drives <c>INcr5380Target</c> objects inside the
+    /// chip instead of a bus. Both exist on purpose.
     ///
     /// Exposes <see cref="IMemoryDevice"/> so the host machine can attach the
     /// chip's 8-register window onto the SystemBus via
     /// <c>SystemBus.AttachMemoryDevice()</c>. Also implements
     /// <see cref="ISchedulableDevice"/> so the chip's internal timer can be
     /// driven by <c>MachineBuilder.RegisterScheduledChip()</c> in addition
-    /// to (or instead of) the legacy <c>SCSIBus.Clock()</c> pump.
+    /// to (or instead of) the <c>SCSIBus.Clock()</c> pump.
     /// </remarks>
     [Chip(40_000_000,
         Name = "NCR 5380 (SCSI)",
@@ -351,9 +349,8 @@ namespace RetroCore.Chips.Ncr.SCSI.Legacy.NCR5380
         /// <summary>Runtime-configurable trace verbosity. Change without recompiling.</summary>
         public NCR5380Trace Trace { get; set; } = NCR5380Trace.Default;
 
-        // Diagnostic counters for the SER-based non-DMA phase-change IRQ
-        // workaround at scsi_ctrl_changed line ~1162. MAME's NCR5380 does NOT
-        // have this code path. We need to know if/when it fires during boot.
+        // Counters for the interrupt on a phase change without DMA. The chip does not make that
+        // interrupt; see the comment where SerIrqFireCount is counted.
 
         /// <summary>
         /// Number of times the SER-based non-DMA phase-change IRQ workaround has fired.
@@ -652,8 +649,10 @@ namespace RetroCore.Chips.Ncr.SCSI.Legacy.NCR5380
 
                     // Set bits for bus status return value
                     bas_mask bas_data = regs.bas;
-                    // MAME uses equality, not bit-AND. AND falsely reports phase match
-                    // when phases share bits (e.g., STATUS IO+CD vs DATA_IN IO only).
+                    // The PHASE MATCH bit says whether MSG, C/D and I/O match the lower three bits of the
+                    // Target Command Register (NCR 5380-53C80 Design Manual, page 16, section 6.7, bit 3).
+                    // So all three must be equal; an AND would also match phases that share a bit
+                    // (STATUS has I/O and C/D, DATA IN has I/O only).
                     if (pmask == tmask)
                         bas_data |= bas_mask.BAS_PHASEMATCH;
 
@@ -1329,24 +1328,17 @@ namespace RetroCore.Chips.Ncr.SCSI.Legacy.NCR5380
                 }
                 else if (regs.ser != 0)
                 {
-                    // Non-DMA phase change with SER programmed (interrupts expected).
-                    // SunOS si driver uses interrupt-driven mode: after sending CDB,
-                    // it enables interrupts (CSR_INTR_EN) and returns. The interrupt
-                    // handler (siintr → SYNCHRONIZE_PHASE) detects the bus phase and
-                    // sets up DMA. Without this IRQ, the driver hangs waiting for an
-                    // interrupt that never comes.
+                    // An interrupt on a phase change without DMA, when the Select Enable Register is not 0.
+                    // THE CHIP DOES NOT DO THIS. By the NCR 5380-53C80 Design Manual (page 19, section 8)
+                    // the interrupts are selection or reselection, EOP, bus reset, parity, phase mismatch
+                    // and loss of BSY. A phase mismatch interrupts with the DMA MODE bit set only (page 22,
+                    // section 8.5), and the Select Enable Register enables the interrupt for selection and
+                    // reselection only (pages 15 and 19).
                     //
-                    // Real SCSI targets would disconnect/reconnect, triggering an IRQ
-                    // via the SER reselection mechanism. Our targets go directly to
-                    // DATA_IN without disconnecting, so we generate the IRQ here.
-                    //
-                    // 2026-05-23 INVESTIGATION: removing this branch did NOT change
-                    // the BAS=0x02 poll-loop pattern at multi-user (still 1.5M reads).
-                    // Branch is retained because the original "driver hangs without IRQ"
-                    // condition may still apply for earlier boot paths. MAME's ncr5380
-                    // does NOT have this — a future re-port via MAME-verbatim would
-                    // resolve the architectural divergence properly via reselection
-                    // support in the targets.
+                    // Why it is here: the SunOS si driver sends the command, turns interrupts on and
+                    // returns. It expects the target to disconnect and to reselect, which interrupts through
+                    // the Select Enable Register. Our targets go straight to the data phase without a
+                    // disconnect, so without this the driver would wait for an interrupt that never comes.
                     uint ctrlm = (uint)((uint)ctrl & (uint)SCSIControl.S_PHASE_MASK);
                     uint tcmdm = (uint)((uint)regs.tcmd & (uint)tcmd_mask.TC_PHASE);
                     if (ctrlm != tcmdm)
@@ -1380,45 +1372,42 @@ namespace RetroCore.Chips.Ncr.SCSI.Legacy.NCR5380
 }
 
 // ─────────────────────────────────────────────────────────────────────────
-// Known limitations / legacy preservation notes
+// Notes
 // ─────────────────────────────────────────────────────────────────────────
 //
 // 1. The class deliberately does NOT inherit ChipBase — the chip MUST derive
 //    from Buses.SCSI.SCSIDevice in order to plug onto the SCSIBus. IChip /
 //    ISchedulableDevice / IMemoryDevice are implemented manually instead.
-//    Same shape as the NCR53C90 port in the same package.
+//    NCR53C90 in the same package does the same.
 //
-// 2. The constructor signature (bus, controller_id, clockspeed, hasLbs)
-//    matches the legacy verbatim. Sun-3 SI variants pass hasLbs=true so
-//    the TCR exposes the "last byte sent" status bit.
+// 2. Sun-3 SI boards pass hasLbs=true so the Target Command Register shows
+//    the "last byte sent" status bit.
 //
-// 3. NotifyHostDmaAcknowledge is preserved as a public no-op. The Sun-3
-//    SI board legacy code calls it; the 5380 protocol uses MR.DMA so the
-//    method has nothing to do here, but the entry point exists so VME-style
-//    host adapters can still hook it.
+// 3. NotifyHostDmaAcknowledge is a public method that does nothing: the 5380
+//    knows from MR.DMA that it is in DMA mode. Host adapters can still call it.
 //
-// 4. The state-machine "delay" values (1700ns bus-free settle, 2200ns
-//    arbitration evaluate) are ported verbatim from the MAME C++ source.
-//    Buses.SCSI's CalcTimeToTicks compiles to 0 when NO_SCSI_DELAY is
-//    defined on the bus side, so the chip runs as fast as the bus pump
-//    allows under tests.
+// 4. The state machine waits 1700 ns on a free bus and 2200 ns before it looks at
+//    the arbitration. The arbitration delay of 2.2 microseconds is in the NCR
+//    5380-53C80 Design Manual, page 18. No document found for 1700 ns: the manual
+//    says only that the bus is free when BSY is off for at least 400 ns, and that
+//    the other delays come from gates and vary (page 18).
+//    Buses.SCSI's CalcTimeToTicks gives 0 when NO_SCSI_DELAY is
+//    defined on the bus side, so the chip then runs as fast as the bus is
+//    clocked.
 //
-// 5. The DEBUG_DETAIL conditional block is preserved (logs every register
-//    read/write through Numeric.Num2Str). It's compile-time gated via the
-//    file-local `#define DEBUG_DETAIL` at the top — match the legacy.
+// 5. The DEBUG_DETAIL block logs every register read and write. It is switched
+//    with the `#define DEBUG_DETAIL` at the top of the file.
 //
-// 6. The internal RegistersSCSI class shadows the legacy "Registers" class;
-//    it's renamed to avoid colliding with the existing NCR53C90 Registers
-//    type that already lives in the Chips.Ncr package.
+// 6. The register class is called RegistersSCSI because the package already has a
+//    Registers class, for the NCR53C90.
 //
-// 7. m_irq_handler / m_drq_handler retain the MAME-derived underscore-m
-//    naming. They forward to the new named delegates
+// 7. m_irq_handler / m_drq_handler forward to the named delegates
 //    (Ncr5380ScsiInterruptChanged / Ncr5380ScsiDmaRequestChanged) so host
 //    code never wires up bare Action<bool>.
 //
-// 8. SCSIControl is aliased to Buses.SCSI.SCSIControl because the modern
+// 8. SCSIControl is aliased to Buses.SCSI.SCSIControl because the
 //    NCR5380 sibling at Chips.Ncr.SCSI.NCR5380 also defines a self-contained
-//    SCSIControl enum (with identical bit positions). The legacy port lives
-//    in the parallel namespace Chips.Ncr.SCSI.Legacy.NCR5380 so the modern
+//    SCSIControl enum (with identical bit positions). This class lives
+//    in the namespace Chips.Ncr.SCSI.Legacy.NCR5380 so the sibling
 //    namespace's SCSIControl is not automatically in scope; the alias then
 //    disambiguates against the enum imported via the explicit using.

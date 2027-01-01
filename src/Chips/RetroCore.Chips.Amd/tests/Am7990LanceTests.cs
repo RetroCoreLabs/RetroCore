@@ -6,12 +6,10 @@
 //
 //
 // ═════════════════════════════════════════════════════════════════════════════
-// STATUS (2026-05-16): NEEDS COMPREHENSIVE DATASHEET-BASED TESTS.
+// STATUS: NEEDS COMPREHENSIVE DATASHEET-BASED TESTS.
 //
-// The legacy `Emulated.HW/AMD/LANCE/Am7990/Am2990Lance.cs` was never tested
-// to 100% behavioural correctness against the AMD Am7990 datasheet, so
-// neither a legacy-vs-NuGet port-fidelity audit nor the targeted gap tests
-// below are a sufficient validation strategy.
+// The chip has not been tested in full against the AMD Am7990 data sheet.
+// The targeted tests below are not enough to prove it right.
 //
 // What this suite currently covers (good for catching regressions, NOT for
 // proving the chip is correct):
@@ -368,8 +366,8 @@ namespace RetroCore.Chips.Amd.Tests
         public void Write_STOP_AfterRunning_ResetsChip()
         {
             // Build a minimal init so we can leave STOP, then write STOP again
-            // — that 2nd transition triggers the chip-level Reset() per legacy
-            // WriteCSR0 ("device reset").
+            // — that 2nd transition resets the chip (Reset(), from
+            // WriteCSR0).
             uint initBlockAddr = 0x1000;
             DmaWrite(initBlockAddr + 0x00, 0x0002); // MODE = DTX (no TX poll)
             SelectCSR(1); WriteRDP((ushort)(initBlockAddr & 0xFFFF));
@@ -1051,14 +1049,11 @@ namespace RetroCore.Chips.Amd.Tests
             // Pick a multicast MAC (bit 0 of first byte set) and compute the
             // LADRF bit it hashes to — then program exactly that bit.
             //
-            // The (crc>>26) orientation is the one the real SunOS/Sun-3 `le`
-            // driver uses: NetBSD sys/dev/ic/lance.c:lance_setladrf sets
+            // The bit number is crc >> 26, as the drivers set it: SunOS 4.1.3
+            // sys/sunif/if_le.c and NetBSD sys/dev/ic/lance.c (lance_setladrf) do
             // af[(crc>>26)>>4] |= 1<<((crc>>26)&0xf), i.e. linear bit (crc>>26).
-            // This test therefore locks in driver-compatible behaviour: a chip
-            // that instead checked bit 63-(crc>>26) (as MAME's am79c90 does)
-            // would NOT see this bit set and would WRONGLY reject the frame,
-            // failing the assertion below. So this guards against accidentally
-            // "fixing" AddressFilter to match MAME (which diverges from the driver).
+            // A chip that looked at bit 63-(crc>>26) would NOT see this bit
+            // and would WRONGLY reject the frame, failing the assertion below.
             byte[] mcastAccept = { 0x01, 0x00, 0x5E, 0x01, 0x02, 0x03 };
             uint crc = Lance_Crc32(mcastAccept, 0, 6);
             int filterBit = (int)(crc >> 26);

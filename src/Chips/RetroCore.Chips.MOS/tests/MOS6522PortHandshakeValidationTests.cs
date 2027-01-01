@@ -122,12 +122,12 @@ namespace RetroCore.Chips.MOS.Tests
         [Test]
         public void Ddr_MixedDirection_MixesOrAndPins_PortA()
         {
-            // (DDRA & ORA) | (~DDRA & pin) — datasheet/MAME port-read mix.
+            // Inputs read the pin. Outputs read the pin too, which has the level of the output
+            // register as long as the board does not pull it low (Rockwell R6522, Figure 6).
             MOS6522VIA via = NewChip();
             via.WriteByte(DDRA, 0xF0);   // high nibble output, low nibble input
             via.WriteByte(RA, 0xCC);     // ORA = 0xCC, only high nibble driven
-            via.SetPortAInput(0x0F);     // input pins read 0x0F on the low nibble
-            // (0xF0 & 0xCC) | (0x0F & 0x0F) = 0xC0 | 0x0F = 0xCF
+            via.SetPortAInput(0xFF);     // nothing pulls a pin low
             Assert.That(via.ReadByte(RA), Is.EqualTo((byte)0xCF),
                 "Mixed-direction Port A read must mix ORA (outputs) and pins (inputs)");
         }
@@ -162,7 +162,7 @@ namespace RetroCore.Chips.MOS.Tests
             MOS6522VIA via = NewChip();
             via.WriteByte(DDRA, 0xF0);
             via.WriteByte(RA, 0xCC);
-            via.SetPortAInput(0x0F);
+            via.SetPortAInput(0xFF);
             Assert.That(via.ReadByte(RA_ALT), Is.EqualTo((byte)0xCF),
                 "RA_ALT must read the same mixed port value as RA");
         }
@@ -374,7 +374,9 @@ namespace RetroCore.Chips.MOS.Tests
                 else if (sawLow) sawHighAfterLow = true;
             };
 
-            via.WriteByte(RA, 0x00);     // pulse: low then back high
+            via.WriteByte(RA, 0x00);     // pulse: low for one clock, then high
+            Assert.That(sawHighAfterLow, Is.False, "still low at the write");
+            via.Tick();
             Assert.That(sawLow, Is.True, "Pulse CA2 must go LOW on ORA write");
             Assert.That(sawHighAfterLow, Is.True, "Pulse CA2 must return HIGH after the low pulse");
         }
@@ -495,6 +497,8 @@ namespace RetroCore.Chips.MOS.Tests
             };
 
             via.WriteByte(RB, 0x00);
+            Assert.That(sawHighAfterLow, Is.False, "still low at the write");
+            via.Tick();
             Assert.That(sawLow, Is.True, "Pulse CB2 must go LOW on ORB write");
             Assert.That(sawHighAfterLow, Is.True, "Pulse CB2 must return HIGH after the low pulse");
         }

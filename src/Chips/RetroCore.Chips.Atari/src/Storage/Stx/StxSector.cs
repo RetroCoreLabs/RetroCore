@@ -19,7 +19,9 @@ namespace RetroCore.Chips.Atari.Storage.Stx
     /// </remarks>
     public sealed class StxSector
     {
-        /// <summary>Flag bit 0: the width of the bits changes inside the sector (<see cref="TimingData"/>).</summary>
+        /// <summary>
+        /// Flag bit 0: the width of the bits changes inside the sector (<see cref="TimingData"/>).
+        /// </summary>
         public const byte FlagVariableTime = 0x01;
 
         /// <summary>
@@ -27,13 +29,19 @@ namespace RetroCore.Chips.Atari.Storage.Stx
         /// </summary>
         public const byte FlagCrc = 0x08;
 
-        /// <summary>Flag bit 4: record not found, an address field without data.</summary>
+        /// <summary>
+        /// Flag bit 4: record not found, an address field without data.
+        /// </summary>
         public const byte FlagRnf = 0x10;
 
-        /// <summary>Flag bit 5: the data have the mark for deleted data.</summary>
+        /// <summary>
+        /// Flag bit 5: the data have the mark for deleted data.
+        /// </summary>
         public const byte FlagDeleted = 0x20;
 
-        /// <summary>Flag bit 7: some bits read differently each time (<see cref="FuzzyMask"/>).</summary>
+        /// <summary>
+        /// Flag bit 7: some bits read differently each time (<see cref="FuzzyMask"/>).
+        /// </summary>
         public const byte FlagFuzzy = 0x80;
 
         // The address field of an ordinary sector starts with three A1h sync bytes and the mark FEh, and its
@@ -47,19 +55,45 @@ namespace RetroCore.Chips.Atari.Storage.Stx
         /// <summary>
         /// Makes a sector from the fields of a sector descriptor.
         /// </summary>
-        /// <param name="dataOffset">Where the data start, in bytes from the start of the track data.</param>
-        /// <param name="bitPosition">Place on the track in data bits from the index pulse.</param>
-        /// <param name="readTime">Time to read the data in microseconds, 0 for the ordinary time.</param>
-        /// <param name="idTrack">Track number in the address field.</param>
-        /// <param name="idHead">Side number in the address field.</param>
-        /// <param name="idSector">Sector number in the address field.</param>
-        /// <param name="idSize">Size code in the address field.</param>
-        /// <param name="idCrc">Checksum of the address field as it stands on the disk.</param>
-        /// <param name="fdcStatus">The flags, see the Flag constants.</param>
-        /// <param name="reserved">The last byte of the descriptor.</param>
-        /// <param name="data">The data, <see cref="SectorSize"/> bytes, or null for a sector without data.</param>
-        /// <param name="fuzzyMask">One byte for each data byte, a 1 bit for a stable bit; null when all are stable.</param>
-        /// <exception cref="ArgumentException">The data or the mask do not have the length of the sector.</exception>
+        /// <param name="dataOffset">
+        /// Where the data start, in bytes from the start of the track data.
+        /// </param>
+        /// <param name="bitPosition">
+        /// Place on the track in data bits from the index pulse.
+        /// </param>
+        /// <param name="readTime">
+        /// Time to read the data in microseconds, 0 for the ordinary time.
+        /// </param>
+        /// <param name="idTrack">
+        /// Track number in the address field.
+        /// </param>
+        /// <param name="idHead">
+        /// Side number in the address field.
+        /// </param>
+        /// <param name="idSector">
+        /// Sector number in the address field.
+        /// </param>
+        /// <param name="idSize">
+        /// Size code in the address field.
+        /// </param>
+        /// <param name="idCrc">
+        /// Checksum of the address field as it stands on the disk.
+        /// </param>
+        /// <param name="fdcStatus">
+        /// The flags, see the Flag constants.
+        /// </param>
+        /// <param name="reserved">
+        /// The last byte of the descriptor.
+        /// </param>
+        /// <param name="data">
+        /// The data, <see cref="SectorSize"/> bytes, or null for a sector without data.
+        /// </param>
+        /// <param name="fuzzyMask">
+        /// One byte for each data byte, a 1 bit for a stable bit; null when all are stable.
+        /// </param>
+        /// <exception cref="ArgumentException">
+        /// The data or the mask do not have the length of the sector.
+        /// </exception>
         public StxSector(
             uint dataOffset,
             ushort bitPosition,
@@ -99,12 +133,24 @@ namespace RetroCore.Chips.Atari.Storage.Stx
         /// <summary>
         /// Makes an ordinary sector: right checksum, normal data mark, ordinary speed, no fuzzy bits.
         /// </summary>
-        /// <param name="idTrack">Track number.</param>
-        /// <param name="idHead">Side number.</param>
-        /// <param name="idSector">Sector number.</param>
-        /// <param name="idSize">Size code: 0 to 3 for 128, 256, 512 and 1024 bytes.</param>
-        /// <param name="data">The data, as many bytes as the size code says.</param>
-        /// <returns>The sector. Its place on the track is 0.</returns>
+        /// <param name="idTrack">
+        /// Track number.
+        /// </param>
+        /// <param name="idHead">
+        /// Side number.
+        /// </param>
+        /// <param name="idSector">
+        /// Sector number.
+        /// </param>
+        /// <param name="idSize">
+        /// Size code: 0 to 3 for 128, 256, 512 and 1024 bytes.
+        /// </param>
+        /// <param name="data">
+        /// The data, as many bytes as the size code says.
+        /// </param>
+        /// <returns>
+        /// The sector. Its place on the track is 0.
+        /// </returns>
         public static StxSector CreateSimple(byte idTrack, byte idHead, byte idSector, byte idSize, byte[] data)
         {
             ArgumentNullException.ThrowIfNull(data);
@@ -122,7 +168,9 @@ namespace RetroCore.Chips.Atari.Storage.Stx
             return new StxSector(dataOffset, bitPosition, 0, idTrack, idHead, idSector, idSize, crc, 0, 0, data, null);
         }
 
-        /// <summary>Where the data start, in bytes from the start of the track data.</summary>
+        /// <summary>
+        /// Where the data start, in bytes from the start of the track data.
+        /// </summary>
         public uint DataOffset { get; }
 
         /// <summary>
@@ -137,19 +185,29 @@ namespace RetroCore.Chips.Atari.Storage.Stx
         /// </summary>
         public ushort ReadTime { get; }
 
-        /// <summary>Track number in the address field; it need not be the track the sector is on.</summary>
+        /// <summary>
+        /// Track number in the address field; it need not be the track the sector is on.
+        /// </summary>
         public byte IdTrack { get; }
 
-        /// <summary>Side number in the address field.</summary>
+        /// <summary>
+        /// Side number in the address field.
+        /// </summary>
         public byte IdHead { get; }
 
-        /// <summary>Sector number in the address field.</summary>
+        /// <summary>
+        /// Sector number in the address field.
+        /// </summary>
         public byte IdSector { get; }
 
-        /// <summary>Size code in the address field, see <see cref="SectorSize"/>.</summary>
+        /// <summary>
+        /// Size code in the address field, see <see cref="SectorSize"/>.
+        /// </summary>
         public byte IdSize { get; }
 
-        /// <summary>Checksum of the address field as it stands on the disk; it may be wrong on purpose.</summary>
+        /// <summary>
+        /// Checksum of the address field as it stands on the disk; it may be wrong on purpose.
+        /// </summary>
         public ushort IdCrc { get; }
 
         /// <summary>
@@ -157,7 +215,9 @@ namespace RetroCore.Chips.Atari.Storage.Stx
         /// </summary>
         public byte FdcStatus { get; }
 
-        /// <summary>The last byte of the descriptor, usually 0.</summary>
+        /// <summary>
+        /// The last byte of the descriptor, usually 0.
+        /// </summary>
         public byte Reserved { get; }
 
         /// <summary>
@@ -166,19 +226,29 @@ namespace RetroCore.Chips.Atari.Storage.Stx
         /// </summary>
         public int SectorSize => 128 << (IdSize & 0x03);
 
-        /// <summary>The sector has an address field but no data.</summary>
+        /// <summary>
+        /// The sector has an address field but no data.
+        /// </summary>
         public bool IsRecordNotFound => (FdcStatus & FlagRnf) != 0;
 
-        /// <summary>A checksum is wrong: of the address field when there are no data, else of the data.</summary>
+        /// <summary>
+        /// A checksum is wrong: of the address field when there are no data, else of the data.
+        /// </summary>
         public bool HasCrcError => (FdcStatus & FlagCrc) != 0;
 
-        /// <summary>Some bits of the data read differently each time. False for a sector without data.</summary>
+        /// <summary>
+        /// Some bits of the data read differently each time. False for a sector without data.
+        /// </summary>
         public bool HasFuzzyBits => (FdcStatus & (FlagFuzzy | FlagRnf)) == FlagFuzzy;
 
-        /// <summary>The width of the bits changes inside the sector.</summary>
+        /// <summary>
+        /// The width of the bits changes inside the sector.
+        /// </summary>
         public bool HasVariableTime => (FdcStatus & FlagVariableTime) != 0;
 
-        /// <summary>The data, empty for a sector without data.</summary>
+        /// <summary>
+        /// The data, empty for a sector without data.
+        /// </summary>
         public ReadOnlySpan<byte> Data => _data;
 
         /// <summary>
@@ -196,7 +266,9 @@ namespace RetroCore.Chips.Atari.Storage.Stx
         /// <summary>
         /// Sets <see cref="TimingData"/>, which stands behind all sectors in the file.
         /// </summary>
-        /// <param name="timing">Two bytes for each 16 data bytes.</param>
+        /// <param name="timing">
+        /// Two bytes for each 16 data bytes.
+        /// </param>
         internal void SetTimingData(byte[] timing) => _timing = timing;
 
         // CRC-CCITT, x^16 + x^12 + x^5 + 1, high bit first (FD179X data sheet, "CRC").

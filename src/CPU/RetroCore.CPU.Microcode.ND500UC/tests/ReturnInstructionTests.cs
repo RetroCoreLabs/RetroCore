@@ -103,6 +103,45 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
             Assert.That((cells[0], cells[1], _taken), Is.EqualTo((Frame, 0x7000u, 2L)));
         }
 
+        /// <summary>
+        /// RETB and RETBK from a frame without a caller (PREVB and RETA are 0): K is cleared or set by the first word all the same, and B, L and P become 0.
+        /// </summary>
+        /// <remarks>
+        /// The entry words write K before anything is read: 000334B clears it, 000335B sets it. The old B comes from the frame (002554B, 002555B), L from the
+        /// frame it points to (002556B), and P from L (002557B). The new B is checked against the stack limits (012615B to 012622B), which sets the stack
+        /// underflow bit of the status.
+        /// </remarks>
+        /// <param name="second">
+        /// The second byte of the code.
+        /// </param>
+        /// <param name="kBefore">
+        /// K before.
+        /// </param>
+        /// <param name="kAfter">
+        /// K after.
+        /// </param>
+        [TestCase((byte)0x1C, 1, 0, Description = "RETB")]
+        [TestCase((byte)0x1D, 0, 1, Description = "RETBK")]
+        public void Return_WithoutACaller(byte second, int kBefore, int kAfter)
+        {
+            OracleState seed = Seed(kBefore);
+            seed.Tos = 0x6000;
+            int atEntry = -1;
+            int ticks = 0;
+            uint status = 0;
+            OracleState after = OracleRunner.RunMicroOnly([0xFE, second], seed, [new OracleRunner.MemCell(Frame, 4, 0), new OracleRunner.MemCell(Frame + 4, 4, 0)], [], out _,
+                microInspect: cpu => status = cpu.Regs.S1,
+                microPerTick: cpu =>
+                {
+                    if (ticks++ == 1)
+                    {
+                        atEntry = (int)((cpu.Regs.S1 >> 8) & 1);
+                    }
+                });
+            Assert.That((atEntry, (int)after.K, after.B, after.L, after.P), Is.EqualTo((kAfter, kAfter, 0u, 0u, 0u)));
+            Assert.That((status & (uint)S1Status.StackUnderflow) != 0, Is.True, "stack underflow");
+        }
+
         private static OracleState Seed(int k)
         {
             return new OracleState { B = Frame, L = OldL, K = (byte)k };

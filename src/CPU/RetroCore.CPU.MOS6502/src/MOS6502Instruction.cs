@@ -70,8 +70,8 @@ namespace RetroCore.CPU.MOS6502
         /// an indexed RMW (<c>$nnnn,X</c>) always performs the extra "un-fixed-up" bus
         /// read at <c>(base&amp;$FF00)|((base+X)&amp;$FF)</c> — even when no page boundary is
         /// crossed — whereas a pure indexed READ only does so on a page cross. This
-        /// matches the MAME m6502 microcode (<c>asl_abx</c> reads unconditionally;
-        /// <c>lda_abx</c> guards the read with <c>page_changing</c>). The Accumulator-mode
+        /// is the cycle table of "64doc" (J. West, M. Makela), "Absolute indexed addressing": a read
+        /// instruction has its second read only after a page cross, a read-modify-write always. The Accumulator-mode
         /// shifts (<c>ASL A</c> etc.) are NOT flagged — they touch no memory.
         /// </summary>
         public bool IsReadModifyWrite { get; internal set; }

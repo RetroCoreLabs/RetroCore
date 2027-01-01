@@ -92,7 +92,7 @@ namespace RetroCore.Chips.Sun
             MmuRunList runs = new MmuRunList();
             if (IsEnabled)
             {
-                Func<uint, uint> read = PhysicalPeekUInt32 ?? Reader();
+                PhysicalWordRead read = PhysicalPeekUInt32 ?? Reader();
                 AddEntry(runs, read, EntryAddress(ContextTablePointer, ContextNumber), 0, 0);
             }
             return runs.ToMappings(ReferenceMmuText.Pte);
@@ -116,7 +116,7 @@ namespace RetroCore.Chips.Sun
         }
 
         // Adds what one table word maps, through the tables below it. False when the list is full.
-        private static bool AddEntry(MmuRunList runs, Func<uint, uint> read, ulong address, int level, uint virtualAddr)
+        private static bool AddEntry(MmuRunList runs, PhysicalWordRead read, ulong address, int level, uint virtualAddr)
         {
             if (address > uint.MaxValue)
             {

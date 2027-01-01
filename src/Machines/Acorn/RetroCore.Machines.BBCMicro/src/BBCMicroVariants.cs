@@ -140,7 +140,7 @@ namespace RetroCore.Machines.BBCMicro
     /// <remarks>
     /// Everything the B+ 64K has (shadow + private RAM paging via
     /// <see cref="BbcBPlusMemory"/>) plus four writable 16 KB sideways-RAM banks at
-    /// sockets 0, 1, 12, 13 (MAME <c>bbcbp128</c>), selectable through ROMSEL and
+    /// ROM numbers 0, 1, 12 and 13 (Acorn Application Note 030, page 3), selectable through ROMSEL and
     /// loadable with <c>*SRLOAD</c>. Shares the B+ MOS ROM set.
     /// </remarks>
     [Machine(

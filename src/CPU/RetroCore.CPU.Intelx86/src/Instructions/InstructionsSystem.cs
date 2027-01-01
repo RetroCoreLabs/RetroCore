@@ -13,9 +13,10 @@ using RetroCore.CPU.Intelx86.Decode;
 namespace RetroCore.CPU.Intelx86.Instructions
 {
     /// <summary>
-    /// 80286+ system / descriptor-table instructions encoded as the
-    /// two-byte escape <c>0x0F 0x00</c> Group-6 (ModR/M.reg-field
-    /// sub-dispatch) — SLDT / STR / LLDT / LTR / VERR / VERW.
+    /// 80286+ system and descriptor-table instructions: Group 6 at <c>0x0F 0x00</c> (SLDT, STR,
+    /// LLDT, LTR, VERR, VERW), Group 7 at <c>0x0F 0x01</c> (SGDT, SIDT, LGDT, LIDT, SMSW, LMSW
+    /// and the 80486's INVLPG), LAR (<c>0x0F 0x02</c>), LSL (<c>0x0F 0x03</c>), CLTS
+    /// (<c>0x0F 0x06</c>) and ARPL (<c>0x63</c>).
     /// </summary>
     /// <remarks>
     /// <para>
@@ -412,16 +413,10 @@ namespace RetroCore.CPU.Intelx86.Instructions
 
         /// <summary><c>0x0F 0x01</c> — Group 7 primary handler; ModR/M.reg sub-dispatch.</summary>
         /// <remarks>
-        /// <para>
-        /// On 80286 / 80386 silicon <c>/7</c> was reserved and raised #UD;
-        /// on 80486+ it became INVLPG. The DispatchTable filter wires
-        /// Secondary[0x01] starting at level >= Intel80286, so a 286/386
-        /// CPU could in theory reach the /7 branch here. We treat /7 as
-        /// the INVLPG stub unconditionally (no-op + log + memory read for
-        /// side-effects) — well-formed 286/386 code would never encode
-        /// /7 anyway, and this avoids a per-CpuLevel branch in the hot
-        /// dispatcher.
-        /// </para>
+        /// <c>/7</c> is INVLPG, an 80486 instruction. The dispatch table wires this handler from
+        /// the 80286 on, so <c>/7</c> reaches <see cref="InvlpgImpl"/> on every level; that
+        /// method raises #UD below the 80486 and for a register operand. <c>/5</c> raises #UD on
+        /// every level.
         /// </remarks>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         // 80386 and 80486 (see CyclesAttribute): copied from Intel's manuals; Mem is the WHOLE memory-form count, address included.
@@ -580,11 +575,9 @@ namespace RetroCore.CPU.Intelx86.Instructions
                 cpu.ZF = false;
                 return;
             }
-            // System descriptors of type 0/8/A/D and conforming/non-code
-            // require finer checks per SDM; for v1 we accept any present
-            // visible segment-like descriptor.
-            // (2026-11-08: the type check is now LslAcceptsType above. Gates and the
-            // invalid types 0, 8, A and D clear ZF.)
+            // The descriptor passed the type check (LslAcceptsType) and the privilege check
+            // (SelectorVisibleAtCpl) above; gates and the invalid types 0, 8, A and D cleared
+            // ZF there.
             cpu.ZF = true;
             // LSL loads the descriptor's effective (G-bit-expanded) limit:
             // all 32 bits into r32, the low 16 into r16.
@@ -687,7 +680,12 @@ namespace RetroCore.CPU.Intelx86.Instructions
             }
         }
 
-        /// <summary><c>0x0F 0x01 /7</c> — INVLPG m (80486+). Invalidate the TLB entry for the byte at the supplied memory address. We have no TLB to model so this is a no-op + log. The memory operand is decoded so any side-effecting memory access still happens.</summary>
+        /// <summary>
+        /// <c>0x0F 0x01 /7</c> — INVLPG m (80486+). Drops the TLB entry of the page the memory
+        /// operand names, through <see cref="Cpu8086.InvalidatePage"/>; the byte there is not read.
+        /// Raises #UD below the 80486 and for a register operand, and #GP(0) when the privilege
+        /// level is not 0.
+        /// </summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         private static void InvlpgImpl(ref CpuState8086 cpu, in DecodedModRm m)
         {

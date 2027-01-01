@@ -30,10 +30,18 @@ namespace RetroCore.Machines.MacClassic.Tests
         /// Every step is one edge of the interrupt signal of its direction, with the other signal at the
         /// level of the table, and as many steps come as the host moved.
         /// </summary>
-        /// <param name="x">Movement to the right.</param>
-        /// <param name="y">Movement down.</param>
-        /// <param name="sameX">X2 is at the level of X1 after an edge.</param>
-        /// <param name="sameY">Y2 is at the level of Y1 after an edge.</param>
+        /// <param name="x">
+        /// Movement to the right.
+        /// </param>
+        /// <param name="y">
+        /// Movement down.
+        /// </param>
+        /// <param name="sameX">
+        /// X2 is at the level of X1 after an edge.
+        /// </param>
+        /// <param name="sameY">
+        /// Y2 is at the level of Y1 after an edge.
+        /// </param>
         [TestCase(6, 0, true, false)]
         [TestCase(-6, 0, false, false)]
         [TestCase(0, 6, false, false)]

@@ -26,7 +26,9 @@ namespace RetroCore.Chips.MOS.Tests
         /// The line number goes up in clock 1 of every line but line 0; there it still shows the last line in
         /// clock 1 and becomes 0 in clock 2 ([B] 3.6.3, 3.12).
         /// </summary>
-        /// <param name="longLine">65 clocks and not 63.</param>
+        /// <param name="longLine">
+        /// 65 clocks and not 63.
+        /// </param>
         [Test]
         public void LineNumber_InEveryClockOfTheFrame([Values] bool longLine)
         {
@@ -48,7 +50,9 @@ namespace RetroCore.Chips.MOS.Tests
         /// For each of the 512 values of the interrupt line: the flag comes once in a frame, in clock 1 of that
         /// line, for line 0 in clock 2, and never for a line that does not exist ([B] 3.12).
         /// </summary>
-        /// <param name="longLine">65 clocks and not 63.</param>
+        /// <param name="longLine">
+        /// 65 clocks and not 63.
+        /// </param>
         [Test]
         public void EveryInterruptLine_GivesOneInterrupt_InItsClock([Values] bool longLine)
         {
@@ -96,9 +100,15 @@ namespace RetroCore.Chips.MOS.Tests
         /// ([B] 3.12), through $D012 as well as through bit 7 of $D011.
         /// A write in the last clock is compared with the line that begins (program rasterirq_hold of the C64 test programs).
         /// </summary>
-        /// <param name="ninthBit">Change bit 8 only, with $D011.</param>
-        /// <param name="from">The first clock tried.</param>
-        /// <param name="to">The last clock tried.</param>
+        /// <param name="ninthBit">
+        /// Change bit 8 only, with $D011.
+        /// </param>
+        /// <param name="from">
+        /// The first clock tried.
+        /// </param>
+        /// <param name="to">
+        /// The last clock tried.
+        /// </param>
         [TestCase(false, 1, 62)]
         [TestCase(true, 1, 62)]
         public void PresentLine_WrittenInAnyClock_InterruptsAtOnce(bool ninthBit, int from, int to)
@@ -250,8 +260,12 @@ namespace RetroCore.Chips.MOS.Tests
         /// the register is read; reading the register does not clear the flag ([B] 3.8.2, 3.12; for the last also
         /// the text of the test program spritecollclear, "read of the register does not clear the interrupt").
         /// </summary>
-        /// <param name="register">$D01E or $D01F.</param>
-        /// <param name="flag">Its flag.</param>
+        /// <param name="register">
+        /// $D01E or $D01F.
+        /// </param>
+        /// <param name="flag">
+        /// Its flag.
+        /// </param>
         [TestCase(Vic2Bench.SpriteHitSprite, SpriteFlag)]
         [TestCase(Vic2Bench.SpriteHitGraphics, GraphicsFlag)]
         public void CollisionFlag_ComesOnce_UntilTheRegisterIsRead(int register, int flag)
@@ -274,7 +288,9 @@ namespace RetroCore.Chips.MOS.Tests
             Assert.That(bench.Peek(Vic2Bench.Flags) & flag, Is.EqualTo(flag), "reading leaves the flag");
         }
 
-        /// <summary>The flags come without their mask bits too; the mask only cuts the output ([B] 3.12).</summary>
+        /// <summary>
+        /// The flags come without their mask bits too; the mask only cuts the output ([B] 3.12).
+        /// </summary>
         [Test]
         public void FlagsComeWithoutTheMask()
         {

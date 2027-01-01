@@ -47,9 +47,10 @@ namespace RetroCore.CPU.MC68K.Tests
         private const ushort NOP = 0x4E71;
 
         // Addresses of known BCD fail checks (bne * = $66FE or beq * = $67FE).
-        // All known MC68000 emulators (Moira, MAME/Musashi, BlastEm, Flamewing) produce
-        // the same wrong carry/result counts for invalid BCD inputs — this is an unsolved
-        // industry-wide problem. Our SingleStep tests (valid BCD cases) pass 100%.
+        // The figures in the test program are those of a real MC68000. This emulator gives
+        // other carry counts and results for invalid BCD digits ($A-$F): it uses the rule for
+        // valid BCD, and no document found gives the rule for the others (KNOWN-ISSUES.md).
+        // The SingleStep tests with valid BCD digits pass.
         private static readonly uint[] BcdPatchAddresses_ABCD =
         {
             // ABCD X=0 checks: carry count, result sum, memory sum

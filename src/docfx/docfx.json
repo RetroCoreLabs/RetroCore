@@ -60,6 +60,7 @@
           "docs/Adding_ROM_Files.md",
           "docs/RetroCore.Cli.UserGuide.md",
           "docs/Debug_Commands_Guide.md",
+          "docs/Debugger_Window.md",
           "docs/Debugging_With_VS_Code.md",
           "docs/MCP.md",
           "docs/Ethernet_Networking_Guide.md",
@@ -101,6 +102,7 @@
           "docs/images/readme/vscode.gif",
           "docs/images/readme/chips.gif",
           "docs/images/readme/bus.gif",
+          "docs/images/readme/debugger.gif",
           "docs/images/readme/keyboards.gif",
           "docs/images/readme/amiga-unix.gif"
         ],

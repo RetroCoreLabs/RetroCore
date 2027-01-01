@@ -29,7 +29,9 @@ namespace RetroCore.Machines.BBCMicro.Tests
         private const ushort ScreenCode = 0xC000;
         private const ushort UserCode = 0x1900;
 
-        /// <summary>Makes the memory over one full 16 KB ROM in slot 5, which is the chosen one.</summary>
+        /// <summary>
+        /// Makes the memory over one full 16 KB ROM in slot 5, which is the chosen one.
+        /// </summary>
         private static BbcBPlusMemory NewMemory(out SidewaysRomBank sideways)
         {
             byte[] rom = new byte[SidewaysRomBank.BankSize];
@@ -40,7 +42,9 @@ namespace RetroCore.Machines.BBCMicro.Tests
             return new BbcBPlusMemory(sideways);
         }
 
-        /// <summary>Puts a different value at the same address of main RAM and shadow RAM.</summary>
+        /// <summary>
+        /// Puts a different value at the same address of main RAM and shadow RAM.
+        /// </summary>
         private static void MarkMainAndShadow(BbcBPlusMemory mem, uint address)
         {
             mem.MemSel = false;
@@ -52,7 +56,9 @@ namespace RetroCore.Machines.BBCMicro.Tests
             mem.WriteByte(address, InShadow);
         }
 
-        /// <summary>Reads main RAM or shadow RAM the way the picture does, so no program address matters.</summary>
+        /// <summary>
+        /// Reads main RAM or shadow RAM the way the picture does, so no program address matters.
+        /// </summary>
         private static byte Look(BbcBPlusMemory mem, bool shadow, uint address)
         {
             bool before = mem.ShadowDisplay;

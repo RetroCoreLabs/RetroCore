@@ -201,6 +201,36 @@ namespace RetroCore.Hosting.Machines.Tests
             Assert.That(window.Calls, Has.Count.EqualTo(good.Length));
         }
 
+        /// <summary>Every action of the debugger window is a command, and a wrong word never reaches the window.</summary>
+        [Test]
+        public void The_debugger_window_is_driven_by_commands()
+        {
+            FakeWindow window = new FakeWindow();
+            CliBootstrapResult r = Boot(window, out TestSink sink);
+            string[] good =
+            {
+                "ui.debugger.open", "ui.debugger.panel breakpoints", "ui.debugger.layout My own", "ui.debugger.run OVER", "ui.debugger.connect localhost:4712",
+                "ui.debugger.attach", "ui.debugger.launch game.prg", "ui.debugger.launch game.prg --stop", "ui.debugger.disconnect", "ui.debugger.trace on",
+                "ui.debugger.watch A + 1", "ui.debugger.unwatch all", "ui.debugger.eval X", "ui.debugger.memory 0400", "ui.debugger.terminal off", "ui.debugger.type DIR A", "ui.debugger.close",
+            };
+            for (int i = 0; i < good.Length; i++) r.Dispatcher.InvokeText(good[i], r.Context);
+            Assert.That(sink.Errors, Is.Empty);
+            Assert.That(window.Calls, Is.EqualTo(new[]
+            {
+                "debugger Open ", "debugger Panel Breakpoints", "debugger Layout My own", "debugger Run over", "debugger Connect localhost:4712",
+                "debugger Attach ", "debugger Launch game.prg", "debugger LaunchStopped game.prg", "debugger Disconnect ", "debugger Trace on",
+                "debugger Watch A + 1", "debugger Unwatch all", "debugger Evaluate X", "debugger Memory 0400", "debugger Terminal off", "debugger Type DIR A", "debugger Close ",
+            }));
+
+            string[] wrong = { "ui.debugger.panel Nothing", "ui.debugger.run fast", "ui.debugger.trace maybe", "ui.debugger.terminal open" };
+            for (int i = 0; i < wrong.Length; i++)
+            {
+                r.Dispatcher.InvokeText(wrong[i], r.Context);
+                Assert.That(sink.Errors, Has.Count.EqualTo(i + 1), wrong[i]);
+            }
+            Assert.That(window.Calls, Has.Count.EqualTo(good.Length));
+        }
+
         /// <summary>Without a window the new window commands say so; the kinds list works in both programs.</summary>
         [Test]
         public void Without_a_window_the_kinds_are_printed_and_the_window_commands_say_there_is_none()
@@ -296,6 +326,8 @@ namespace RetroCore.Hosting.Machines.Tests
             public string? BusActivity(BusActivityAction action, string value) => Note("bus " + action + " " + value);
 
             public string? ShowBusTransfers(RetroCore.Machines.Base.BusTransferFilter filter, string find) => Note("bus show " + filter.Device + " " + filter.ErrorsOnly + " " + find);
+
+            public string? Debugger(DebuggerWindowAction action, string value) => Note("debugger " + action + " " + value);
 
             public string? IecBus(IecBusAction action, int number) => Note("iec " + action + " " + number);
 

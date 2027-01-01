@@ -15,13 +15,13 @@ namespace RetroCore.CPU.S370
     /// whose code IBM stores in a location System/370 uses for something else.
     /// </summary>
     /// <remarks>
-    /// <para><b>Source.</b> Ronny's decision 2026-12-02: "check with the oracle". IBM defines
-    /// no System/370 mode for these instructions, so each one does what the reference
-    /// implementation (the emulator MVS 3.8J turnkey 5 was built for) does in System/370 mode;
+    /// <para><b>Source.</b> IBM defines
+    /// no System/370 mode for these instructions, so each one does what Hercules
+    /// does in System/370 mode (MVS 3.8J turnkey 5 was built for it);
     /// its source was read as a specification only. The per-instruction write-up is in the
     /// shared doc <c>architecture/s370-tk5-extra-instructions.md</c>. Where IBM's definition
     /// applies unchanged, the SA22-7832-13 page is given.</para>
-    /// <para>In System/370 mode the reference implementation is always in the 24-bit
+    /// <para>In System/370 mode Hercules is always in the 24-bit
     /// addressing mode and never changes it: no instruction here changes the mode, and every
     /// branch address is 24 bits.</para>
     /// </remarks>

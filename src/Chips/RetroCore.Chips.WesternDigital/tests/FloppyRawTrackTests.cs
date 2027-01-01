@@ -39,7 +39,9 @@ namespace RetroCore.Chips.WesternDigital.Tests
             return track.AsSpan(0, count).ToArray();
         }
 
-        /// <summary>300 turns a minute at 250000 bits a second are 6250 bytes; the pulse is within the drive's limits.</summary>
+        /// <summary>
+        /// 300 turns a minute at 250000 bits a second are 6250 bytes; the pulse is within the drive's limits.
+        /// </summary>
         [Test]
         public void OneTurn()
         {
@@ -80,7 +82,9 @@ namespace RetroCore.Chips.WesternDigital.Tests
             Expect(track, ref at, 0x4E, track.Length - at);
         }
 
-        /// <summary>18 sectors of 512 bytes are written at twice the speed: 12500 bytes in one turn.</summary>
+        /// <summary>
+        /// 18 sectors of 512 bytes are written at twice the speed: 12500 bytes in one turn.
+        /// </summary>
         [Test]
         public void HighDensity_IsTwiceAsLong()
         {

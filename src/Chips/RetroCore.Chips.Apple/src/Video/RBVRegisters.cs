@@ -7,7 +7,7 @@
 // References:
 //   Guide to the Macintosh Family Hardware, 2nd edition, chapter 4, tables 4-9 (data register A: the slot interrupts), 4-15 (data register B) and 4-27 (interrupt flags), and chapter 12 (built-in video of the IIci)
 //   Brooktree Bt478 data sheet, tables 1 and 2: control inputs and the address register
-//   mac_via.h of the m68k port of the Linux kernel: addresses of the eight RBV registers and the bits of the monitor register
+//   sys/arch/mac68k/include/viareg.h of NetBSD: addresses of the RBV registers (rBufB 0x00, rBufA 0x02, rIFR 0x03, rMonitor 0x10, rSlotInt 0x12, rIER 0x13) and the bits of the monitor register
 //
 
 using System;

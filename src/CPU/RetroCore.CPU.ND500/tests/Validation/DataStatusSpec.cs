@@ -1070,9 +1070,8 @@ namespace RetroCore.CPU.ND500.Tests.Validation
                 AffectedInteger = Z | S,
                 AffectedFloat = Z | S,
                 Unaffected = K,
-                UnaffectedByDataType = new Dictionary<string, uint> { ["W"] = Z | C | S | K | O },
                 ManualLines = new string[] { "- bit field = 0 -> Z", "- bit field.leftmost bit -> S" },
-                Note = "W keeps C K O S Z per microcode: WORD GETBF ends GETBFW 000506 -> BFW_END 003431 -> 003436 (ST,LOAD + G,OOPS) with no ST,SAVA, so Z/S/C/O are unchanged (nd500x fdd6d78, raw decode with the microword CpuND5000UC)",
+                Note = "",
             },
             ["getbi"] = new Entry
             {

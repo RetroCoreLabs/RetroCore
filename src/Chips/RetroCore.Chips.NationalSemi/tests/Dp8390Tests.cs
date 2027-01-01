@@ -657,8 +657,8 @@ namespace RetroCore.Chips.NationalSemi.Tests
         [Test]
         public void Page_0_read_of_0Bh_returns_00h()
         {
-            // Reserved for reads (page 17). No National document gives a value; 00h chosen by
-            // Ronny 2026-11-16, not measured on a real chip. Linux 2.0.30's WD80x3 probe
+            // Reserved for reads (page 17). No document found for the value; 00h is a choice,
+            // not measured on a real chip. Linux 2.0.30's WD80x3 probe
             // (drivers/net/wd.c lines 119-120) reads it with CR = 21h (page 0, stopped). Load
             // RBCR1 (the write register at the same address) so a value that leaks through
             // would show.

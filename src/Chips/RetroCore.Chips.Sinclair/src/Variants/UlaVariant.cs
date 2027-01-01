@@ -8,24 +8,22 @@
 namespace RetroCore.Chips.Sinclair
 {
     /// <summary>
-    /// ULA timing / decoding variant. Selects the per-line and per-frame T-state
-    /// geometry that differs between the original 48K machine and the 128K family.
+    /// Which ULA: the two families have lines and frames of different lengths.
     /// </summary>
     /// <remarks>
-    /// Frame geometry (PAL):
-    ///  - <see cref="Ula48K"/>:  224 T-states/line x 312 lines = 69888 T-states/frame -> 3_500_000 / 69888 ~= 50.08 Hz.
-    ///  - <see cref="Ula128K"/>: 228 T-states/line x 311 lines = 70908 T-states/frame -> 3_546_900 / 70908 ~= 50.02 Hz.
-    ///
-    /// Sources (preserved from the legacy port, Chips/Screen.cs:21-35):
-    ///  - http://rk.nvg.ntnu.no/sinclair/faq/tech_48.html#48K
-    ///  - http://rk.nvg.ntnu.no/sinclair/faq/tech_128.html
+    /// The numbers are in <see cref="UlaTiming"/>, with their sources. The gate array of the +2A and +3 is a different
+    /// chip and is not one of these.
     /// </remarks>
     public enum UlaVariant
     {
-        /// <summary>48K timing: 224 T-states per line, 312 lines, 69888 T-states per frame.</summary>
+        /// <summary>
+        /// The ULA of the 48K: 312 lines of 224 T-states, 50.08 frames in a second at 3.5 MHz.
+        /// </summary>
         Ula48K,
 
-        /// <summary>128K timing: 228 T-states per line, 311 lines, 70908 T-states per frame.</summary>
+        /// <summary>
+        /// The ULA of the 128K: 311 lines of 228 T-states, 50.02 frames in a second at 3.5469 MHz.
+        /// </summary>
         Ula128K
     }
 }

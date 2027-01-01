@@ -5,17 +5,8 @@
 // RetroCore -- Emulating yesterday's technology with today's code
 //
 
-// Behavioural tests for the legacy SCSIBus-driven NCR 5380 (NCR5380SCSI)
-// in its new NuGet home. The legacy fixture at
-// Emulated.Tests\SCSI\NCR5380_test.cs depended on Emulated.HW types that
-// do NOT exist in the new ecosystem (Emulated.HW.Common.SCSI.SCSIBus,
-// SCSIHDDMicropolis from NCR5386, Emulated.MachineConfigurations); only
-// one test was implemented there (`TestArbitrationAndSelection`), and
-// the data-phase transfer path was `#if __not_done__`-gated.
-//
-// This fixture is therefore a fresh equivalent — same wiring pattern as
-// NCR53C90Tests.cs (its sibling Buses.SCSI-driven port in this
-// package), exercising every documented register, Reset, ICR / MR / TCR
+// Behavioural tests for NCR5380SCSI, the NCR 5380 on a SCSI bus:
+// every documented register, Reset, ICR / MR / TCR
 // / BSR / CSR / IRR semantics, arbitration / selection / phase mismatch,
 // IRQ assertion + ack + re-arm, DMA mode, IMemoryDevice surface, and a
 // MachineBuilder integration test wiring the chip onto Buses.SCSI +
@@ -33,14 +24,14 @@ using NUnit.Framework;
 namespace RetroCore.Chips.Ncr.Tests
 {
     /// <summary>
-    /// Behavioural tests for <see cref="NCR5380SCSI"/> — the legacy
-    /// SCSIBus-driven NCR 5380 used by Sun-3 / Mac / Sun-2 host adapters.
+    /// Behavioural tests for <see cref="NCR5380SCSI"/> — the
+    /// NCR 5380 on a SCSI bus, used by Sun-3 / Mac / Sun-2 host adapters.
     /// </summary>
     [TestFixture]
     [Category("SCSI")]
     public class NCR5380SCSITests
     {
-        const int ClockSpeed = 40_000_000; // 40 MHz (matches legacy fixture)
+        const int ClockSpeed = 40_000_000; // 40 MHz
         const byte OwnId = 7;
         const byte TargetId = 0;
 

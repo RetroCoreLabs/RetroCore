@@ -33,6 +33,9 @@ namespace RetroCore.Buses.IEC
     /// <param name="current">The wired-OR bus state after this change.</param>
     public delegate void IECBusActivity(IECLine previous, IECLine current);
 
+    /// <summary>Is told that the clocks the bus's trace asked to wait have passed.</summary>
+    internal delegate void IecTraceWaitOver();
+
     /// <summary>
     /// The passive, signal-level Commodore IEC serial bus. Every attached device
     /// (the controller and the peripherals) contributes a set of lines it is
@@ -60,6 +63,10 @@ namespace RetroCore.Buses.IEC
         // which they only count.
         private DeviceWake? _wake;
         private bool _dirty;
+
+        // A wait the trace asked for: the clocks left of it, and whom to tell when it is over.
+        private long _traceWait;
+        private IecTraceWaitOver? _traceWaitOver;
 
         // Optional high-level protocol sniffer (commands/data bytes). Null until attached; the bus
         // is the right owner because a passive sniffer reconstructs the byte stream from the wire,
@@ -233,9 +240,20 @@ namespace RetroCore.Buses.IEC
         public void Clock(in SchedulerTick tick)
         {
             long clocks = tick.Clocks;
+            if (_traceWait > 0)
+            {
+                _traceWait -= clocks;
+                if (_traceWait <= 0)
+                {
+                    IecTraceWaitOver? over = _traceWaitOver;
+                    _traceWait = 0;
+                    _traceWaitOver = null;
+                    over?.Invoke();
+                }
+            }
             while (clocks > 0)
             {
-                long idle = clocks == 1 ? 0 : Math.Min(ClocksUntilWork(), clocks);
+                long idle = clocks == 1 ? 0 : Math.Min(DeviceClocksUntilWork(), clocks);
                 if (idle > 0)
                 {
                     for (int i = 0; i < _devices.Count; i++)
@@ -268,6 +286,39 @@ namespace RetroCore.Buses.IEC
         /// <summary>The clocks until the first device on the bus has something to do by itself.</summary>
         /// <returns>The clocks that only count; until woken when every device waits for a line.</returns>
         public long ClocksUntilWork()
+        {
+            long clocks = DeviceClocksUntilWork();
+
+            // The clock on which a wait of the trace ends is work: the clocks before it only count.
+            return _traceWait > 0 ? Math.Min(clocks, _traceWait - 1) : clocks;
+        }
+
+        /// <summary>
+        /// Has the bus tell the trace when so many of its clocks have passed. One wait at a time: a
+        /// new one takes the place of the one before.
+        /// </summary>
+        /// <param name="clocks">The clocks to wait, at least 1.</param>
+        /// <param name="over">Called on the machine's thread when they have passed.</param>
+        /// <returns>False when no scheduler clocks the bus, so it cannot count: nothing is waited for.</returns>
+        internal bool TellTraceAfter(long clocks, IecTraceWaitOver over)
+        {
+            if (ClocksPerSecond <= 0)
+            {
+                return false;
+            }
+            _traceWait = Math.Max(1, clocks);
+            _traceWaitOver = over;
+            return true;
+        }
+
+        /// <summary>Drops the wait of the trace, if one runs.</summary>
+        internal void ForgetTraceWait()
+        {
+            _traceWait = 0;
+            _traceWaitOver = null;
+        }
+
+        private long DeviceClocksUntilWork()
         {
             long clocks = IWakeableDevice.NoWorkUntilWoken;
             for (int i = 0; i < _devices.Count && clocks > 0; i++)

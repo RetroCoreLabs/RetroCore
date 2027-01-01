@@ -29,7 +29,7 @@
     <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Spacing="8" Margin="4,2">
         <Button Content="Show earlier code" Padding="6,1" FontSize="11" Click="OnShowEarlierClicked"
                 ToolTip.Tip="Show more instructions above the current one" />
-        <TextBlock VerticalAlignment="Center" FontSize="11" Foreground="{DynamicResource FluentTextSecondaryBrush}"
+        <TextBlock VerticalAlignment="Center" FontSize="11" Foreground="{DynamicResource SecondaryTextBrush}"
                    Text="x = ran   ? = start guessed, may be misaligned" />
     </StackPanel>
     <ScrollViewer x:Name="DisasmScroll">
@@ -47,19 +47,19 @@
                             DoubleTapped="OnLineDoubleTapped"
                             ToolTip.Tip="Double-click to toggle a breakpoint">
                         <Grid ColumnDefinitions="16,12,12,88,*">
-                            <TextBlock Grid.Column="0" Text="●" Foreground="{DynamicResource Debug.BreakpointBrush}" FontSize="11"
-                                       HorizontalAlignment="Center" VerticalAlignment="Center" IsVisible="{Binding HasBreakpoint}" />
+                            <Ellipse Grid.Column="0" Width="8" Height="8" Fill="{DynamicResource Debug.BreakpointBrush}" IsVisible="{Binding HasBreakpoint}" />
+                            <Ellipse Grid.Column="0" Width="8" Height="8" StrokeThickness="1.5" Stroke="{DynamicResource Debug.BreakpointBrush}" IsVisible="{Binding HasBreakpointOff}" />
                             <!-- Program-counter arrow. The wash alone is easy to miss on a busy
                                  listing, and the model's own doc calls for "yellow + >". -->
                             <TextBlock Grid.Column="1" Text="&gt;" Foreground="{DynamicResource Debug.CurrentLineBrush}"
-                                       FontFamily="Consolas,Menlo,monospace" FontSize="12" FontWeight="Bold"
+                                       FontFamily="Consolas,Menlo,monospace" FontSize="13" FontWeight="Bold"
                                        VerticalAlignment="Center" IsVisible="{Binding IsCurrent}" />
                             <TextBlock Grid.Column="2" Text="{Binding Origin}" ToolTip.Tip="{Binding OriginTip}"
-                                       FontFamily="Consolas,Menlo,monospace" FontSize="12"
-                                       Foreground="{DynamicResource FluentTextSecondaryBrush}" VerticalAlignment="Center" />
-                            <TextBlock Grid.Column="3" Text="{Binding Address}" FontFamily="Consolas,Menlo,monospace" FontSize="12"
+                                       FontFamily="Consolas,Menlo,monospace" FontSize="13"
+                                       Foreground="{DynamicResource SecondaryTextBrush}" VerticalAlignment="Center" />
+                            <TextBlock Grid.Column="3" Text="{Binding Address}" FontFamily="Consolas,Menlo,monospace" FontSize="13"
                                        Foreground="{DynamicResource Debug.SymbolBrush}" Margin="2,0,8,0" />
-                            <TextBlock Grid.Column="4" Text="{Binding Text}" FontFamily="Consolas,Menlo,monospace" FontSize="12" Foreground="{DynamicResource PrimaryTextBrush}" />
+                            <TextBlock Grid.Column="4" Text="{Binding Text}" FontFamily="Consolas,Menlo,monospace" FontSize="13" Foreground="{DynamicResource PrimaryTextBrush}" />
                         </Grid>
                     </Border>
                 </DataTemplate>

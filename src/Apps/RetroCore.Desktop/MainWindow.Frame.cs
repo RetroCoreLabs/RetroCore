@@ -285,6 +285,24 @@ namespace RetroCore.Desktop
         }
 
         /// <inheritdoc/>
+        string? IShellWindow.Debugger(DebuggerWindowAction action, string value)
+        {
+            OnUi(() =>
+            {
+                if (action == DebuggerWindowAction.Close)
+                {
+                    _debuggerWindow?.Close();
+                    return;
+                }
+
+                // What one of these cannot do is said on the output, as the answer to the command is gone by then.
+                OpenDebugger();
+                _debuggerWindow!.Carry(action, value, problem => _host.Output.WriteError("ui: the debugger: " + problem));
+            });
+            return "ui: the debugger window " + (action == DebuggerWindowAction.Close ? "closes." : "is open; 'ui.state' tells what it shows.");
+        }
+
+        /// <inheritdoc/>
         string? IShellWindow.ShowBusTransfers(BusTransferFilter filter, string find)
         {
             OnUi(() =>
@@ -336,6 +354,7 @@ namespace RetroCore.Desktop
                 "coloured icons: " + (FrameThemes.Instance.ColouredIcons ? "on" : "off"),
                 "settings: " + (settings == null ? "closed" : settings.HasChanges ? "open, with changes not saved" : "open"),
                 "MCP: " + _host.McpText,
+                "debugger window: " + (_debuggerWindow?.StateText ?? "closed"),
                 "bus activity window: " + (_busActivityWindow?.StateText ?? "closed"),
                 "IEC bus page: " + (_busActivityWindow?.IecStateText ?? "closed"),
                 "help window: " + (_machineHelpWindow?.StateText ?? "closed"),

@@ -409,6 +409,64 @@ namespace RetroCore.Devices.SCSI.Tests
         }
 
         // ----------------------------------------------------------
+        // REQUEST SENSE (SCSI-2, X3.131-1994, section 8.2.14)
+        // ----------------------------------------------------------
+
+        /// <summary>The 18 sense bytes as the computer is handed them in the data-in phase.</summary>
+        private byte[] SenseBytesDelivered()
+        {
+            byte[] delivered = new byte[18];
+            for (int i = 0; i < delivered.Length; i++)
+            {
+                delivered[i] = _cdrom.scsi_get_data(SBUF.SBUF_SENSE_REPLY, i);
+            }
+            return delivered;
+        }
+
+        /// <summary>
+        /// A read outside the disc fails, and REQUEST SENSE then tells why: the bytes that go over
+        /// the bus hold the sense key. They were all zero, because the buffer was cleared before it
+        /// was sent.
+        /// </summary>
+        [Test]
+        public void RequestSense_AfterAFailedRead_DeliversTheSenseBytes()
+        {
+            _backend.Mounted = true;
+            SendCommand(0x28, 0, 0x00, 0xFF, 0xFF, 0xFF, 0, 0, 1, 0); // READ (10) far past the end
+            Assert.That(LastStatus(), Is.EqualTo(SCSIStatus.SS_CHECK_CONDITION));
+
+            SendCommand(0x03, 0, 0, 0, 18, 0);
+            Assert.That(LastStatus(), Is.EqualTo(SCSIStatus.SS_GOOD));
+            byte[] delivered = SenseBytesDelivered();
+            Assert.That(delivered[0] & 0x7F, Is.EqualTo(0x70), "current error");
+            Assert.That(delivered[2] & 0x0F, Is.EqualTo((byte)SCSI_SK.SK_ILLEGAL_REQUEST), "the sense key");
+        }
+
+        /// <summary>The sense is used up by REQUEST SENSE: the next one has nothing to report.</summary>
+        [Test]
+        public void RequestSense_Twice_TheSecondHasNoSense()
+        {
+            _backend.Mounted = true;
+            SendCommand(0x28, 0, 0x00, 0xFF, 0xFF, 0xFF, 0, 0, 1, 0);
+            SendCommand(0x03, 0, 0, 0, 18, 0);
+            SendCommand(0x03, 0, 0, 0, 18, 0);
+            Assert.That(LastStatus(), Is.EqualTo(SCSIStatus.SS_GOOD));
+            Assert.That(SenseBytesDelivered()[2] & 0x0F, Is.EqualTo((byte)SCSI_SK.SK_NO_SENSE));
+        }
+
+        /// <summary>
+        /// CHECK CONDITION for a REQUEST SENSE would mean that the sense data itself could not be
+        /// given. A drive with no disc in it can give it, so the status is GOOD.
+        /// </summary>
+        [Test]
+        public void RequestSense_NoMedia_ReturnsGood()
+        {
+            _backend.Mounted = false;
+            SendCommand(0x03, 0, 0, 0, 18, 0);
+            Assert.That(LastStatus(), Is.EqualTo(SCSIStatus.SS_GOOD));
+        }
+
+        // ----------------------------------------------------------
         // Helpers
         // ----------------------------------------------------------
 

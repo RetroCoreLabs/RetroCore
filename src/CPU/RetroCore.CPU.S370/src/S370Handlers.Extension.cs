@@ -111,7 +111,7 @@ namespace RetroCore.CPU.S370
         /// <summary>
         /// LLILH R1,I2 (A5xE): the immediate into bits 0-15, zeros elsewhere. CC unchanged. Page
         /// 7-284. "Zeros elsewhere" covers the hidden high half too (bits 0-31 of the 64-bit
-        /// register, <see cref="CpuStateS370.GPRH0"/>), as the reference implementation does in
+        /// register, <see cref="CpuStateS370.GPRH0"/>), as Hercules does in
         /// System/370 mode; only CSST function code 1 can see it.
         /// </summary>
         /// <param name="cpu">The CPU.</param>

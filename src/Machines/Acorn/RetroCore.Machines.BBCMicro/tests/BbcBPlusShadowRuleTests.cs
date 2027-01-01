@@ -106,7 +106,9 @@ namespace RetroCore.Machines.BBCMicro.Tests
             }
         }
 
-        /// <summary>A write goes to the same memory as a read, and to no other.</summary>
+        /// <summary>
+        /// A write goes to the same memory as a read, and to no other.
+        /// </summary>
         [TestCase(0xDFFF, false, true)]
         [TestCase(0xE000, false, false)]
         [TestCase(0xBFFF, true, false)]
@@ -164,7 +166,9 @@ namespace RetroCore.Machines.BBCMicro.Tests
             }
         }
 
-        /// <summary>The picture comes from the shadow memory in shadow mode, whatever program runs.</summary>
+        /// <summary>
+        /// The picture comes from the shadow memory in shadow mode, whatever program runs.
+        /// </summary>
         [Test]
         public void Picture_FollowsTheMode()
         {

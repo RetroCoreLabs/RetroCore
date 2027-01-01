@@ -11,5 +11,13 @@ namespace RetroCore.Desktop.Debugger.Views
         {
             AvaloniaXamlLoader.Load(this);
         }
+
+        private void OnLineDoubleTapped(object? sender, Avalonia.Input.TappedEventArgs e)
+        {
+            if ((sender as Control)?.DataContext is Models.SourceLineItem line && DataContext is ViewModels.SourceDocumentViewModel vm)
+            {
+                vm.Dap.ToggleSourceBreakpoint(line.LineNumber);
+            }
+        }
     }
 }

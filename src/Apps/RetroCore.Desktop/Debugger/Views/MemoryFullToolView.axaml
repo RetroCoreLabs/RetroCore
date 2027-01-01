@@ -64,9 +64,9 @@
                 <ItemsControl.ItemTemplate>
                     <DataTemplate x:DataType="m:MemoryRowItem">
                         <StackPanel Orientation="Horizontal" Spacing="10">
-                            <TextBlock Text="{Binding Address}" FontFamily="Consolas,Menlo,monospace" FontSize="12" Foreground="{DynamicResource Debug.SymbolBrush}" />
-                            <TextBlock Text="{Binding Hex}" FontFamily="Consolas,Menlo,monospace" FontSize="12" Foreground="{DynamicResource PrimaryTextBrush}" />
-                            <TextBlock Text="{Binding Ascii}" FontFamily="Consolas,Menlo,monospace" FontSize="12" Foreground="{DynamicResource SecondaryTextBrush}" />
+                            <TextBlock Text="{Binding Address}" FontFamily="Consolas,Menlo,monospace" FontSize="13" Foreground="{DynamicResource Debug.SymbolBrush}" />
+                            <TextBlock Text="{Binding Hex}" FontFamily="Consolas,Menlo,monospace" FontSize="13" Foreground="{DynamicResource PrimaryTextBrush}" />
+                            <TextBlock Text="{Binding Ascii}" FontFamily="Consolas,Menlo,monospace" FontSize="13" Foreground="{DynamicResource SecondaryTextBrush}" />
                         </StackPanel>
                     </DataTemplate>
                 </ItemsControl.ItemTemplate>

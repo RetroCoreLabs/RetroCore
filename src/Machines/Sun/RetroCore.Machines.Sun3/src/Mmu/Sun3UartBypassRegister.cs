@@ -18,8 +18,9 @@ namespace RetroCore.Machines.Sun3.Mmu
     /// uses to talk to the serial console before the MMU is fully programmed.
     /// </summary>
     /// <remarks>
-    /// <para>Verbatim port of <c>Emulated.Machines/Sun/Sun3/MachineSun3Memory.cs</c>
-    /// lines 2512-2513 (read) and 2587-2591 (write):</para>
+    /// <para>Register type 0xF, "UART bypass": an optional path in Control Space to the UART
+    /// (Sun-3 Architecture Manual, Revision 2.0, page 6, section 4.1; SunOS 4.1.3
+    /// <c>sys/sun3/mmu.h</c>, UART_BYPASS). What it does:</para>
     /// <code>
     /// case 0xF: // UART Bypass -- direct access to zs0 at obio 0x020000
     ///     return _sccConsole.Read(OBIO_ZS0 OR (address AND 0xF));

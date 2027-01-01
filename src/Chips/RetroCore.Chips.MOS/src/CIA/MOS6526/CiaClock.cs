@@ -38,8 +38,12 @@ namespace RetroCore.Chips.MOS.CIA.MOS6526
         /// <summary>
         /// Makes the counter.
         /// </summary>
-        /// <param name="highestRegister">The register that stops and freezes, counted from register 8.</param>
-        /// <param name="firstCount">The count after a reset.</param>
+        /// <param name="highestRegister">
+        /// The register that stops and freezes, counted from register 8.
+        /// </param>
+        /// <param name="firstCount">
+        /// The count after a reset.
+        /// </param>
         protected CiaClock(int highestRegister, uint firstCount)
         {
             _highestRegister = highestRegister;
@@ -66,7 +70,9 @@ namespace RetroCore.Chips.MOS.CIA.MOS6526
         /// <summary>
         /// Stops the count, sets its first value and clears the alarm.
         /// </summary>
-        /// <param name="now">Number of the clock.</param>
+        /// <param name="now">
+        /// Number of the clock.
+        /// </param>
         public void Reset(long now)
         {
             Count = _firstCount;
@@ -81,33 +87,49 @@ namespace RetroCore.Chips.MOS.CIA.MOS6526
         /// <summary>
         /// Does the work of a clock. Called when <see cref="Due"/> has come.
         /// </summary>
-        /// <param name="now">Number of the clock.</param>
-        /// <returns>True when count and alarm have become equal.</returns>
+        /// <param name="now">
+        /// Number of the clock.
+        /// </param>
+        /// <returns>
+        /// True when count and alarm have become equal.
+        /// </returns>
         public abstract bool Clock(long now);
 
         /// <summary>
         /// Clocks in which nothing happens here.
         /// </summary>
-        /// <param name="now">Number of the present clock.</param>
-        /// <returns>How many; <see cref="IWakeableDevice.NoWorkUntilWoken"/> for no end.</returns>
+        /// <param name="now">
+        /// Number of the present clock.
+        /// </param>
+        /// <returns>
+        /// How many; <see cref="IWakeableDevice.NoWorkUntilWoken"/> for no end.
+        /// </returns>
         public long ClocksUntilWork(long now) => Due == Never ? IWakeableDevice.NoWorkUntilWoken : Due - now - 1;
 
         /// <summary>
         /// Reads a register without an effect.
         /// </summary>
-        /// <param name="register">Register, counted from register 8.</param>
-        /// <returns>The value.</returns>
+        /// <param name="register">
+        /// Register, counted from register 8.
+        /// </param>
+        /// <returns>
+        /// The value.
+        /// </returns>
         public virtual byte Peek(int register) => (byte)((_isFrozen ? _frozenCount : Count) >> (register * 8));
 
         /// <summary>
         /// Reads a register. The alarm cannot be read.
         /// </summary>
-        /// <param name="register">Register, counted from register 8.</param>
+        /// <param name="register">
+        /// Register, counted from register 8.
+        /// </param>
         /// <param name="alarmSelected">
         /// Bit 7 of control register B. While it is 1, reading neither freezes nor lets go (study of the 8521R1 and
         /// of the 8520R4, sections 14b).
         /// </param>
-        /// <returns>The value.</returns>
+        /// <returns>
+        /// The value.
+        /// </returns>
         public byte Read(int register, bool alarmSelected)
         {
             byte value = Peek(register);
@@ -130,10 +152,18 @@ namespace RetroCore.Chips.MOS.CIA.MOS6526
         /// <summary>
         /// Writes a register of the count or of the alarm.
         /// </summary>
-        /// <param name="register">Register, counted from register 8.</param>
-        /// <param name="value">The byte.</param>
-        /// <param name="alarmSelected">Bit 7 of control register B: 1 = the alarm.</param>
-        /// <param name="now">Number of the clock.</param>
+        /// <param name="register">
+        /// Register, counted from register 8.
+        /// </param>
+        /// <param name="value">
+        /// The byte.
+        /// </param>
+        /// <param name="alarmSelected">
+        /// Bit 7 of control register B: 1 = the alarm.
+        /// </param>
+        /// <param name="now">
+        /// Number of the clock.
+        /// </param>
         public void Write(int register, byte value, bool alarmSelected, long now)
         {
             value &= WritableBits(register);
@@ -151,7 +181,9 @@ namespace RetroCore.Chips.MOS.CIA.MOS6526
         /// <summary>
         /// Compares count and alarm.
         /// </summary>
-        /// <returns>True when they are equal and were not the last time.</returns>
+        /// <returns>
+        /// True when they are equal and were not the last time.
+        /// </returns>
         protected bool CompareWithAlarm()
         {
             bool isEqual = Count == _alarm;
@@ -163,20 +195,28 @@ namespace RetroCore.Chips.MOS.CIA.MOS6526
         /// <summary>
         /// The bits of a register that exist.
         /// </summary>
-        /// <param name="register">Register, counted from register 8.</param>
-        /// <returns>The bits.</returns>
+        /// <param name="register">
+        /// Register, counted from register 8.
+        /// </param>
+        /// <returns>
+        /// The bits.
+        /// </returns>
         protected abstract byte WritableBits(int register);
 
         /// <summary>
         /// Count or alarm have been written: the comparison is due again.
         /// </summary>
-        /// <param name="now">Number of the clock.</param>
+        /// <param name="now">
+        /// Number of the clock.
+        /// </param>
         protected abstract void LookAgain(long now);
 
         /// <summary>
         /// The count has been started.
         /// </summary>
-        /// <param name="now">Number of the clock.</param>
+        /// <param name="now">
+        /// Number of the clock.
+        /// </param>
         protected virtual void Started(long now)
         {
         }
@@ -191,9 +231,15 @@ namespace RetroCore.Chips.MOS.CIA.MOS6526
         /// <summary>
         /// Something about the count that is written is not as the program wrote it.
         /// </summary>
-        /// <param name="register">Register, counted from register 8.</param>
-        /// <param name="value">The byte.</param>
-        /// <returns>The byte that is stored.</returns>
+        /// <param name="register">
+        /// Register, counted from register 8.
+        /// </param>
+        /// <param name="value">
+        /// The byte.
+        /// </param>
+        /// <returns>
+        /// The byte that is stored.
+        /// </returns>
         protected virtual byte AsStored(int register, byte value) => value;
 
         private static uint WithByte(uint all, int register, byte value)

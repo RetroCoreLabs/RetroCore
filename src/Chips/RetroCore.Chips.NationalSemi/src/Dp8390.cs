@@ -47,9 +47,9 @@ namespace RetroCore.Chips.NationalSemi
     /// moves past it (pages 10-11).</para>
     /// <para><b>Things not built</b> throw <see cref="NotSupportedException"/> so they are noticed:
     /// the page 2 address counter, reserved register addresses (all but the page 0 reads of 0Ah and 0Bh,
-    /// which return 00h by Ronny's decision of 2026-11-16), page 3, word transfers in the
+    /// which return 00h; no document gives a value), page 3, word transfers in the
     /// 68000 byte order, loopback with word transfers, and a transmit command while the chip is
-    /// stopped. Each is a row in <c>Nuget/BUGS.md</c>.</para>
+    /// stopped.</para>
     /// </remarks>
     // Frequency: the 10 MHz transmit clock of 10 Mbit/s Ethernet (TXC, page 6). Year 0: the year
     // the DP8390 came out was not found in a National document.
@@ -718,10 +718,10 @@ namespace RetroCore.Chips.NationalSemi
                     return (byte)(_rsar >> 8);
                 case 0x0A:
                 case 0x0B:
-                    // Reserved for reads (page 17). No National document gives a value; 00h
-                    // chosen by Ronny 2026-11-16, not measured on a real chip. The Linux 2.0.30
-                    // WD80x3 probe (drivers/net/wd.c lines 119-120) reads both at 300h while it
-                    // sums 308h-30Fh.
+                    // Reserved for reads (page 17). No document found for the value: no National document
+                    // gives one and it is not measured on a real chip. 00h is a choice. It matters to the
+                    // Linux 2.0.30 WD80x3 probe (drivers/net/wd.c lines 119-120), which reads both at 300h
+                    // while it sums 308h-30Fh.
                     return 0x00;
                 case 0x0C:
                     return RsrValue();
@@ -852,7 +852,7 @@ namespace RetroCore.Chips.NationalSemi
         //   MINIX 2.0.4 dp8390.h:  #define CR_DM_NOP 0x00 /* DMA: No Operation */
         //   ELKS 0.9.2 elks/arch/i86/drivers/net/ne2k-asm.S line 827, before it writes CR:
         //     xor %ax,%ax // Switch back to page 0, don't touch the other bits
-        // and the drivers ran on real NE2000 boards; chosen by Ronny 2026-11-16, not measured on
+        // and the drivers ran on real NE2000 boards. Not measured on
         // a real chip. So: the value is stored as written (CR reads the RD field back as 000),
         // the other bits of the same write (STP, STA, TXP, page select) act as in any other
         // write, and a remote DMA that is already running is left as it is - no new command,
@@ -1165,9 +1165,9 @@ namespace RetroCore.Chips.NationalSemi
 
         // The remote address moves by a transfer and the count drops by one (page 28: "incremented
         // by two for word transfers and by one for byte transfers"). The address wraps from PSTOP
-        // to PSTART: page 15 says so for the send packet command; that a plain remote read wraps
-        // as well is cross-checked only (Linux 2.0.30 ne.c reads a ring packet that wraps in one
-        // remote read).
+        // to PSTART: page 15 says so for the send packet command. No National document found that
+        // says it for a plain remote read; the Linux 2.0.30 driver ne.c counts on it (it reads a ring
+        // packet that wraps in one remote read).
         private void AdvanceRemote()
         {
             int step = WordTransfers ? 2 : 1;

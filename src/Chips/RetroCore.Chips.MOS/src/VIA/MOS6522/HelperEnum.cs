@@ -31,17 +31,10 @@ namespace RetroCore.Chips.MOS.VIA.MOS6522
     public delegate void Mos6522PortOutput(byte data, byte mask);
 
     /// <summary>
-    /// Raised when CA2 or CB2 (in any output mode) toggles state.
+    /// Raised when the chip changes the level it gives to CA2, CB1 or CB2.
     /// </summary>
     /// <param name="state">New logical state of the control line.</param>
     public delegate void Mos6522ControlOutput(bool state);
-
-    /// <summary>
-    /// Raised when the shift register completes a full 8-bit serial transfer
-    /// out via CB2.
-    /// </summary>
-    /// <param name="data">Byte clocked out of the shift register.</param>
-    public delegate void Mos6522ShiftOutput(byte data);
 
     /// <summary>
     /// Raised when the guest READS Port A (RA or RA_ALT, real bus access only — not a debug peek).
@@ -59,10 +52,8 @@ namespace RetroCore.Chips.MOS.VIA.MOS6522
     /// shift-IN under the VIA's own clock (SR modes 001 / 010). A peripheral that feeds the
     /// VIA serially while the VIA generates the bit clock (a matrix keyboard scanned over the
     /// SR, e.g. the Commodore LCD) subscribes and drives the next data bit onto CB2 via
-    /// <see cref="MOS6522VIA.SetCb2Input"/> in the handler — the faithful model of the chip
-    /// clocking CB1 out and the device answering on CB2. Fires once per shifted bit; has no
-    /// subscribers (and therefore no effect) for VIA users that shift under an external clock
-    /// or inject whole bytes.
+    /// <see cref="MOS6522VIA.SetCb2Input"/> in the handler. Fires once per shifted bit, just
+    /// before the chip raises CB1.
     /// </summary>
     public delegate void Mos6522ShiftInClock();
 

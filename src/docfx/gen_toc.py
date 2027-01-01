@@ -50,6 +50,7 @@ GUIDES = [
     ("docs/Adding_ROM_Files.md", "Adding ROM files"),
     ("docs/RetroCore.Cli.UserGuide.md", "The command window"),
     ("docs/Debug_Commands_Guide.md", "Debugger commands"),
+    ("docs/Debugger_Window.md", "The debugger window"),
     ("docs/Debugging_With_VS_Code.md", "Debugging with Visual Studio Code"),
     ("docs/MCP.md", "Controlling RetroCore through MCP"),
     ("docs/Ethernet_Networking_Guide.md", "Ethernet networking"),

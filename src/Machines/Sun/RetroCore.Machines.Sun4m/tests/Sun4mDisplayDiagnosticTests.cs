@@ -296,11 +296,23 @@ namespace RetroCore.Machines.Sun4m.Tests
                 "GetDisplayBuffer() (what SDL3 reads) must have non-black pixels. If 0 but VRAM has " +
                 "non-zero bytes: the CMAP entries at the painted VRAM indices map to black colour " +
                 "(R=G=B=0). Check that OpenBIOS programmed sensible CMAP entries.");
+            // The picture must show the colours OpenBIOS programs, not the chip's grey start-up
+            // table. OpenBIOS writes pale yellow (255, 255, 204) into colour 0 and leaves its paper
+            // at byte 0, so the first pixel is that yellow; its text is byte 0xFF, which it makes
+            // black. A picture of white text on black, as the one saved here until 2027-01-01,
+            // does not show these colours; why that one was drawn so is not known.
+            Assert.That(hostBuf, Is.Not.Null, "the card hands out a picture");
+            Assert.That(hostBuf![0] & 0x00FFFFFFu,
+                Is.EqualTo(((uint)cmapRAfter[0] << RedShift) | ((uint)cmapGAfter[0] << GreenShift) | ((uint)cmapBAfter[0] << BlueShift)),
+                "the paper (byte 0 in the picture memory) is drawn in colour 0 of the colour table as OpenBIOS left it");
+            Assert.That((cmapRAfter[0], cmapGAfter[0], cmapBAfter[0]), Is.EqualTo(((byte)255, (byte)255, (byte)204)),
+                "OpenBIOS programs colour 0 as pale yellow; the chip's start-up value is black");
+
             // A non-zero count passes on one stray pixel; the saved and measured frame does not.
-            // OpenBIOS draws white text on black: its banner, "Trying disk" lines and the "0 >"
-            // prompt light 3113 of 786432 pixels (0.40%, measured 2026-10-29). 0.2% is about three
-            // full text lines, so the banner must be on screen; a blank screen or a few stray
-            // pixels fails.
+            // OpenBIOS draws black text on pale yellow: its banner, "Trying disk" lines and the
+            // "0 >" prompt are 3113 of 786432 pixels (0.40%, measured 2026-10-29 and 2027-01-01).
+            // The measure counts every pixel that is not black, so with the yellow paper it is
+            // far above its 0.2%; the two checks above are what tell a right picture from a wrong one.
             FrameProof.AssertShowsSomething(display, "SS5_FullDisplayChain", 0.002, screenshot: "ss5-openbios-boot");
         }
 

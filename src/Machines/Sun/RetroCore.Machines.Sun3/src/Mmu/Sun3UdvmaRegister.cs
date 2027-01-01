@@ -35,15 +35,12 @@ namespace RetroCore.Machines.Sun3.Mmu
     /// transfers.
     /// </summary>
     /// <remarks>
-    /// <para>Ported verbatim from <c>Emulated.Machines/Sun/Sun3/MachineSun3Memory.cs</c>
-    /// line 403 (<c>_udvmaReg</c> declaration), the FC=3 dispatch at line
-    /// 2493 (read returns the byte directly), and lines 2564-2566 (write
-    /// stores the byte verbatim).</para>
+    /// <para>Sun-3 Architecture Manual (Revision 2.0), page 13, section 4.9: one enable bit for
+    /// each of the contexts 0 to 7. All bits are 0 after a reset, so all user DVMA is
+    /// disabled.</para>
     ///
-    /// <para>The legacy emulator never inspects this byte itself -- it
-    /// simply records what the PROM wrote so subsequent reads round-trip.
-    /// The cold-boot value is 0 (no user contexts have DVMA enabled),
-    /// matching the real-silicon power-on convention.</para>
+    /// <para>This emulator never looks at the byte itself -- it
+    /// records what the PROM wrote so subsequent reads round-trip.</para>
     /// </remarks>
     [Chip(0,
         Name = "Sun-3 UDVMA",
@@ -97,14 +94,11 @@ namespace RetroCore.Machines.Sun3.Mmu
         /// <inheritdoc/>
         public void WriteByte(uint address, byte value) => _reg = value;
 
-        // ── Known limitations / legacy preservation notes ────────────────
+        // ── Known limitations ────────────────
         //
         //  * The Sun-3 MMU implementation in Chips.Sun does not currently
         //    consult this byte when deciding whether to permit DVMA from a
-        //    given user context. Real silicon gates DVMA via UDVMA bits;
-        //    the legacy emulator did not enforce this either (the byte was
-        //    write-once / read-back without functional effect). Wiring the
-        //    enforcement lands alongside the DMA controller port that
-        //    actually drives user-context DVMA.
+        //    given user context. The real machine does (Sun-3 Architecture Manual,
+        //    page 13, section 4.9).
     }
 }

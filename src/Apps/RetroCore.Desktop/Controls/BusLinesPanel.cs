@@ -28,7 +28,7 @@ namespace RetroCore.Desktop.Controls
         private readonly BusMemberColours _colours;
         private readonly BusLinesView _view;
         private readonly ScrollBar _scroll;
-        private readonly StackPanel _legend;
+        private readonly WrapPanel _legend;
         private readonly TextBlock _under;
         private readonly TextBlock _note;
         private readonly TextBlock _part;
@@ -55,7 +55,8 @@ namespace RetroCore.Desktop.Controls
             AutomationProperties.SetName(_scroll, "Time");
             _scroll.PropertyChanged += OnScrollChanged;
 
-            _legend = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12, VerticalAlignment = VerticalAlignment.Center };
+            // The names go on to a next row when the panel is narrow, rather than over the text at their right.
+            _legend = new WrapPanel { Orientation = Orientation.Horizontal, ItemSpacing = 12, LineSpacing = 2, VerticalAlignment = VerticalAlignment.Center };
             _part = UiParts.Text(string.Empty, "SecondaryTextBrush");
             _earlier = UiParts.IconOnlyButton(LineIcons.ChevronLeft, "Earlier part of the transfer");
             _earlier.Click += (_, _) => Ask(-1);
@@ -66,13 +67,13 @@ namespace RetroCore.Desktop.Controls
             Button narrower = UiParts.IconOnlyButton("M3,8 L13,8", "Zoom out (Ctrl and the mouse wheel)");
             narrower.Click += (_, _) => _view.Zoom(0.5, 0);
 
-            StackPanel right = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4 };
+            StackPanel right = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4, VerticalAlignment = VerticalAlignment.Top, Height = 28 };
             right.Children.Add(_part);
             right.Children.Add(_earlier);
             right.Children.Add(_later);
             right.Children.Add(narrower);
             right.Children.Add(wider);
-            Grid head = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), Height = 28 };
+            Grid head = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), MinHeight = 28 };
             Grid.SetColumn(right, 1);
             head.Children.Add(_legend);
             head.Children.Add(right);
@@ -100,6 +101,12 @@ namespace RetroCore.Desktop.Controls
 
         /// <summary>Gets what is said in place of a picture, or above one that lacks its start.</summary>
         public string Note => _note.Text ?? string.Empty;
+
+        /// <summary>Gets the row of colours and names above the drawing (for tests).</summary>
+        public Panel Legend => _legend;
+
+        /// <summary>Gets the text that says which part is shown, at the right of that row (for tests).</summary>
+        public Control PartText => _part;
 
         /// <summary>Gets the view, for scrolling and zooming by a command.</summary>
         public BusLinesView View => _view;

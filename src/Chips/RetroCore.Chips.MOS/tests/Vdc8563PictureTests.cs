@@ -210,7 +210,9 @@ namespace RetroCore.Chips.MOS.Tests
 
         // ── Helpers ──
 
-        /// <summary>A screen of 6 by 2 characters, each its own code.</summary>
+        /// <summary>
+        /// A screen of 6 by 2 characters, each its own code.
+        /// </summary>
         private static Vdc8563Bench NewScreen(int register25)
         {
             Vdc8563Bench bench = new Vdc8563Bench(16384);

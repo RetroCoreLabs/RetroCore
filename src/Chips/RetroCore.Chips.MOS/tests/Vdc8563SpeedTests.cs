@@ -19,7 +19,9 @@ namespace RetroCore.Chips.MOS.Tests
     {
         private const int Frames = 300;
 
-        /// <summary>A full text screen, drawn frame after frame.</summary>
+        /// <summary>
+        /// A full text screen, drawn frame after frame.
+        /// </summary>
         [Test, Explicit("Timing, run by hand in Release")]
         public void TextFrame([Values] bool useAttributes)
         {

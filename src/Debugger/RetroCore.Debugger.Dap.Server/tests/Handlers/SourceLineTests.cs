@@ -336,6 +336,7 @@ namespace RetroCore.Debugger.Dap.Server.Tests.Handlers
             DapResponse list = _client.SendRequest(DapCommands.ListInstructionBreakpoints, new ListInstructionBreakpointsRequest());
             Breakpoint only = ((ListInstructionBreakpointsResponseBody)list.Body!).Breakpoints[0];
             Assert.That(only.Source?.Path, Is.EqualTo(MainPath));
+            Assert.That(only.Line, Is.EqualTo(11));
         }
 
         private static SymbolEntry Function(string name, uint address)

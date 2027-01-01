@@ -72,8 +72,7 @@ namespace RetroCore.Chips.Sun.SCSI
     /// architecturally-identical Sun-2 single-board variant).
     /// </summary>
     /// <remarks>
-    /// Ported from the legacy <c>Emulated.HW.Sun.SCSI.Sun2.SCSIHostAdapter</c>
-    /// class. The Sun-2 host adapter is NOT a third-party silicon wrapper —
+    /// The Sun-2 host adapter is NOT a third-party silicon wrapper —
     /// it is a custom Sun-built initiator state machine
     /// (<see cref="Sun2SCSIController"/>) that talks directly to a
     /// <see cref="SCSIBus"/>. The board exposes a 16-byte programmer-visible

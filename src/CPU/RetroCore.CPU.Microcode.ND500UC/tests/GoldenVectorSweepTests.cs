@@ -1684,7 +1684,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
                 //    as ARITHMETIC__sub_ (the const's high word is 0 -> the D
                 //    source reads as native 0.0 -> int/intr = 0, golden Z=1).
                 { "SYSTEM_int.json", 0 },               // F: functional ToInt32 clamp vs microword integral-unchanged; D: synthetic const // 2026-10-19: was 12, D-constant goldens corrected from ND-05.009.4 Table 13 and 6.5.1; 2026-10-19: was 4, Int.cs now truncates in the float's own format (10.34) and the four F int $1431655765 goldens are corrected to 0x55555555 (F has 23 mantissa bits, exponent 85, no fraction bit; 7.2.5)
-                { "SYSTEM_intr.json", 4 },              // F: functional banker's round vs microword half-away; D: synthetic const // 2026-10-19: was 12, D-constant goldens corrected from ND-05.009.4 Table 13 and 6.5.1
+                { "SYSTEM_intr.json", 0 },              // 2027-01-01: was 4; the records round a half away from 0 now, as the microprogram does // F: functional banker's round vs microword half-away; D: synthetic const // 2026-10-19: was 12, D-constant goldens corrected from ND-05.009.4 Table 13 and 6.5.1
                 // WRONG-GOLDEN bit-field flags (adjudicated 2026-08-17,
                 // milestone 13): every getbf/putbf diverge is FLAGS-ONLY
                 // (S=0!=1 / Z=0!=1 - values, registers, memory and P all
@@ -1723,8 +1723,8 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
                 // UNSUPPORTED before P4 mapped 101B - the count move is
                 // unsupported -> diverge, so the file's match count rose too.
                 { "COMPARE_test.json", 36 },           // 2026-12-30: was 48; 12 were illegal constants, which now trap // BIn TEST - classic carries, B30 golden does not // 2026-10-19: was 64, D-constant goldens corrected from ND-05.009.4 Table 13 and 6.5.1
-                { "bitfield_getbf.json", 94 },          // classic S = field top bit / W SAVA vs B30 flags
-                { "bitfield_putbf.json", 60 },          // classic S = merged-field bit pos+size-1
+                { "bitfield_getbf.json", 0 },          // 2027-01-01: was 94; the records have the status of the ND-500 now // classic S = field top bit / W SAVA vs B30 flags
+                { "bitfield_putbf.json", 0 },          // 2027-01-01: was 60; the records have the status of the ND-500 now // classic S = merged-field bit pos+size-1
                 // Milestone 14: one F MULAD vector whose INTERMEDIATE product
                 // (Rn * x) underflows the ND float range - the classic
                 // 000257B/002130B COND,MFUFO arm flushes the product and

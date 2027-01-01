@@ -32,8 +32,8 @@ namespace RetroCore.CPU.S370
     ///  - MOVE LONG UNICODE takes the "some models" rule that odd lengths are a specification exception (page 7-301).
     ///  - The compare-and-swap-and-store facility 2 is not installed: CSST function code 2 and store characteristic 4 are specification exceptions (page 7-149).
     /// <para><b>CSST function code 1</b> compares and swaps a 64-bit register (bits 0-63 of
-    /// R3). A System/370 register has 32 bits; this core does what the reference implementation
-    /// does in System/370 mode (Ronny's decision 2026-12-02, "check with the oracle"): every
+    /// R3). A System/370 register has 32 bits; this core does what Hercules
+    /// does in System/370 mode: every
     /// register has a hidden high half (<see cref="CpuStateS370.GPRH0"/>, zero after power-on)
     /// that no System/370 instruction sees. Function code 1 compares the doubleword with hidden
     /// half and R3 together; on a mismatch the doubleword goes back into both, so a retry loop
@@ -598,7 +598,7 @@ namespace RetroCore.CPU.S370
         /// zeros appended. Function code 1: the same on a doubleword (doubleword boundary,
         /// replacement value parameter-list bytes 0-7), compared with the hidden high half of R3
         /// (bits 0-31) and R3 (bits 32-63); unequal: bytes 0-3 into the hidden half and bytes
-        /// 4-7 into R3 (the reference implementation's System/370 behaviour, see the class
+        /// 4-7 into R3 (what Hercules does in System/370 mode, see the class
         /// remarks).
         /// </summary>
         /// <param name="cpu">The CPU.</param>

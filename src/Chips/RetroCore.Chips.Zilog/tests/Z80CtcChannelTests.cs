@@ -17,6 +17,8 @@ namespace RetroCore.Chips.Zilog.Tests
     [TestFixture]
     public sealed class Z80CtcChannelTests
     {
+        private delegate void NoteTaker(string text);
+
         private const int Constant = 3;
 
         private static Z80CTC New() => new Z80CTC(0x18, "CTC");
@@ -218,7 +220,7 @@ namespace RetroCore.Chips.Zilog.Tests
             }
         }
 
-        private static void Listen(Z80CTC ctc, Action<string> note)
+        private static void Listen(Z80CTC ctc, NoteTaker note)
         {
             ctc.ConnectClock(0, 2);
             ctc.ConnectZeroCount(0, 2);

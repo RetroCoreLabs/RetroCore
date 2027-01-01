@@ -44,7 +44,9 @@ namespace RetroCore.Chips.Mullard.Tests
 
         private TeletextBench _bench = null!;
 
-        /// <summary>A new screen.</summary>
+        /// <summary>
+        /// A new screen.
+        /// </summary>
         [SetUp]
         public void SetUp()
         {
@@ -147,7 +149,9 @@ namespace RetroCore.Chips.Mullard.Tests
             }
         }
 
-        /// <summary>Codes 40 to 5F stay letters in graphics mode ("blast-through alphanumerics").</summary>
+        /// <summary>
+        /// Codes 40 to 5F stay letters in graphics mode ("blast-through alphanumerics").
+        /// </summary>
         [Test]
         public void Graphics_CapitalsStayLetters([Values(Contiguous, Separated)] int form)
         {

@@ -98,13 +98,14 @@ namespace RetroCore.CPU.Intelx86
     /// and declares its architectural metadata via <see cref="CpuDescriptionAttribute"/>.
     /// </summary>
     /// <remarks>
+    /// <para><b>Option-E plug-in</b></para>
     /// <para>
-    /// <b>Option-E plug-in wired from day one.</b> The constructor installs a
-    /// <see cref="RealModeSegmenter"/> as <see cref="CpuState8086.Translator"/>
-    /// so <see cref="MemoryAccess"/> uses the three-tier dispatch even on
-    /// CPU-only tests. Machines that want a different translator
-    /// (a hypothetical 80286-protected-mode follow-up) call
-    /// <see cref="AttachTranslator"/> after construction.
+    /// The constructor installs a <see cref="RealModeSegmenter"/> as
+    /// <see cref="CpuState8086.Translator"/>, and <see cref="OnCr0Changed"/> puts the
+    /// <see cref="ProtectedModeSegmenter"/> there while CR0.PE is set.
+    /// <see cref="MemoryAccess"/> calls the translator in protected mode, and in real mode only
+    /// when a physical bus is attached. <see cref="AttachTranslator"/> replaces the translator
+    /// and attaches that bus; no machine in the repository calls it.
     /// </para>
     /// <para>
     /// The constructor builds a dispatch table for the requested <see cref="CpuLevel"/>, a
@@ -160,7 +161,10 @@ namespace RetroCore.CPU.Intelx86
         private readonly byte _defaultOperandSize = 2;
         private readonly byte _defaultAddressSize = 2;
 
-        /// <summary>Silicon variant — Intel 8086 or Intel 8088 (software-identical).</summary>
+        /// <summary>
+        /// The processor this CPU was constructed as: any <see cref="CpuLevel"/>, from the 8086
+        /// to the later 486 DX.
+        /// </summary>
         public CpuLevel Level => _level;
 
         /// <summary>Strongly-typed accessor for the 8086 register file.</summary>

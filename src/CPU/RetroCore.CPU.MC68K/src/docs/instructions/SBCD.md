@@ -45,7 +45,7 @@ No other EA modes are permitted.
 
 ## Known Limitations
 
-All known MC68000 emulators (Moira, MAME/Musashi, BlastEm, Flamewing) produce incorrect borrow counts for **invalid BCD inputs** (nibble values $A-$F). This is the same industry-wide unsolved problem as ABCD — approximately 135 input pairs out of 65,536 diverge from real silicon. Valid BCD inputs ($0-$9) are correct: all 8,065 SingleStep test vectors pass 100%. See `KNOWN-ISSUES.md` in the package root for details.
+For **invalid BCD inputs** (nibble values $A-$F) the borrow is not always the one of the chip. This emulator corrects each digit with the rule for valid BCD, as for ABCD; approximately 135 input pairs out of 65,536 differ from the real chip. The M68000 Family Programmer's Reference Manual (page 4-170) gives no rule for such digits, and no other document that does was found. Valid BCD inputs ($0-$9) are correct: all 8,065 SingleStep test vectors pass. See `KNOWN-ISSUES.md` in the package root for details.
 
 ## CPU Differences
 

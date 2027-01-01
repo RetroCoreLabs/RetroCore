@@ -36,7 +36,9 @@ namespace RetroCore.Chips.Atari.Tests.IKBD
         private const byte EventReporting = 0x14;
         private const int AnswerLength = 8;
 
-        /// <summary>The parameters of a command as the document lists them.</summary>
+        /// <summary>
+        /// The parameters of a command as the document lists them.
+        /// </summary>
         private static int ParametersOf(int command)
         {
             switch (command)

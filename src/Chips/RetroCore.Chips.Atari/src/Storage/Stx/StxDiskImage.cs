@@ -28,7 +28,9 @@ namespace RetroCore.Chips.Atari.Storage.Stx
     /// </remarks>
     public sealed class StxDiskImage
     {
-        /// <summary>The first four bytes of the file: "RSY" and a zero.</summary>
+        /// <summary>
+        /// The first four bytes of the file: "RSY" and a zero.
+        /// </summary>
         public static readonly byte[] MagicRsy = { 0x52, 0x53, 0x59, 0x00 };
 
         private const int FileDescriptorLength = 16;
@@ -81,7 +83,9 @@ namespace RetroCore.Chips.Atari.Storage.Stx
             }
         }
 
-        /// <summary>The version of the format, always 3.</summary>
+        /// <summary>
+        /// The version of the format, always 3.
+        /// </summary>
         public ushort Version { get; }
 
         /// <summary>
@@ -90,23 +94,39 @@ namespace RetroCore.Chips.Atari.Storage.Stx
         /// </summary>
         public ushort ImagingTool { get; }
 
-        /// <summary>The revision of the format: 0 old, 2 new, with timing records.</summary>
+        /// <summary>
+        /// The revision of the format: 0 old, 2 new, with timing records.
+        /// </summary>
         public byte Revision { get; }
 
-        /// <summary>Number of track records; a side of a track counts as one.</summary>
+        /// <summary>
+        /// Number of track records; a side of a track counts as one.
+        /// </summary>
         public int TrackCount => _tracks.Length;
 
-        /// <summary>A track by its place in the file.</summary>
-        /// <param name="index">0 to <see cref="TrackCount"/> - 1.</param>
-        /// <returns>The track.</returns>
+        /// <summary>
+        /// A track by its place in the file.
+        /// </summary>
+        /// <param name="index">
+        /// 0 to <see cref="TrackCount"/> - 1.
+        /// </param>
+        /// <returns>
+        /// The track.
+        /// </returns>
         public StxTrack this[int index] => _tracks[index];
 
         /// <summary>
         /// Finds a track by its number and side. The records may stand in any order in the file.
         /// </summary>
-        /// <param name="track">The track, 0 to 127.</param>
-        /// <param name="side">The side, 0 or 1.</param>
-        /// <returns>The track, or null when the file does not have it.</returns>
+        /// <param name="track">
+        /// The track, 0 to 127.
+        /// </param>
+        /// <param name="side">
+        /// The side, 0 or 1.
+        /// </param>
+        /// <returns>
+        /// The track, or null when the file does not have it.
+        /// </returns>
         public StxTrack? FindTrack(int track, int side)
         {
             if ((uint)track > 0x7F || (uint)side > 1) return null;
@@ -116,16 +136,26 @@ namespace RetroCore.Chips.Atari.Storage.Stx
         /// <summary>
         /// Tells whether a file is a Pasti image, by its first four bytes.
         /// </summary>
-        /// <param name="data">The file, or its start.</param>
-        /// <returns>True when it starts with <see cref="MagicRsy"/>.</returns>
+        /// <param name="data">
+        /// The file, or its start.
+        /// </param>
+        /// <returns>
+        /// True when it starts with <see cref="MagicRsy"/>.
+        /// </returns>
         public static bool LooksLikeStx(ReadOnlySpan<byte> data) => data.StartsWith(MagicRsy);
 
         /// <summary>
         /// Reads an image.
         /// </summary>
-        /// <param name="data">The whole file.</param>
-        /// <returns>The image. It keeps copies, so the array may be used again.</returns>
-        /// <exception cref="ArgumentException">The file is not a Pasti image.</exception>
+        /// <param name="data">
+        /// The whole file.
+        /// </param>
+        /// <returns>
+        /// The image. It keeps copies, so the array may be used again.
+        /// </returns>
+        /// <exception cref="ArgumentException">
+        /// The file is not a Pasti image.
+        /// </exception>
         /// <exception cref="InvalidDataException">
         /// The file is damaged or of an unknown version. The text says where and what.
         /// </exception>
@@ -180,9 +210,15 @@ namespace RetroCore.Chips.Atari.Storage.Stx
             /// <summary>
             /// Makes the reader.
             /// </summary>
-            /// <param name="record">The whole record, at least its descriptor.</param>
-            /// <param name="index">Which record of the file it is, for error texts.</param>
-            /// <param name="fileOffset">Where it starts in the file, for error texts.</param>
+            /// <param name="record">
+            /// The whole record, at least its descriptor.
+            /// </param>
+            /// <param name="index">
+            /// Which record of the file it is, for error texts.
+            /// </param>
+            /// <param name="fileOffset">
+            /// Where it starts in the file, for error texts.
+            /// </param>
             public TrackReader(ReadOnlySpan<byte> record, int index, int fileOffset)
             {
                 _record = record;
@@ -193,8 +229,12 @@ namespace RetroCore.Chips.Atari.Storage.Stx
             /// <summary>
             /// Reads the track.
             /// </summary>
-            /// <param name="revision">The revision of the file.</param>
-            /// <returns>The track.</returns>
+            /// <param name="revision">
+            /// The revision of the file.
+            /// </param>
+            /// <returns>
+            /// The track.
+            /// </returns>
             public StxTrack Read(byte revision)
             {
                 uint fuzzyCount = BinaryPrimitives.ReadUInt32LittleEndian(_record.Slice(4));

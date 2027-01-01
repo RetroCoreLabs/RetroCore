@@ -905,6 +905,35 @@ namespace RetroCore.Buses.NDBus.Tests.ControllerDiscSMD
             Assert.That(Rd(RStatus) & StActive, Is.EqualTo(0), "the transfer had ended");
         }
 
+        // ---- memory that does not answer ------------------------------------------------------
+
+        private const ushort StBusError = 1 << 11;
+
+        /// <summary>
+        /// The card in a machine whose memory is 64 K words, and a transfer to the word after it.
+        /// Status bit 11 is "FIFO over/underrun or ND-100 Bus error" (ND-11.020.01 sec 2.5); the
+        /// operation ends, and it is not a program error.
+        /// </summary>
+        /// <param name="op">The operation.</param>
+        /// <param name="also">Status bits that must be set with bit 11.</param>
+        /// <param name="more">Extra control word bits.</param>
+        [TestCase(OpRead, (ushort)0, (ushort)0)]
+        [TestCase(OpWrite, StAbnormalCompletion, (ushort)0)]
+        [TestCase(OpCompare, StCompareError, (ushort)0)]
+        [TestCase(OpRead, (ushort)0, CwTestMode)]
+        [TestCase(OpCompare, StCompareError, CwTestMode)]
+        public void InAMachine_NoMemoryAtTheAddress_IsBit11(int op, ushort also, ushort more)
+        {
+            var memory = new RetroCore.Machines.ND100.ND100Memory(2 * MemWords, RetroCore.CPU.ND100.CpuND100.CpuType.ND110, MachineEnvironment.Test);
+            memory.RegisterIODevice(_card);
+            ushort before = FileWord(LbaOf(0, 0, 2), 0);
+            ushort st = Transfer(op, 0, 0, 2, MemWords, Words, more);
+            Assert.That(st, Is.Not.EqualTo(0xFFFF), "the operation ended");
+            Assert.That(st & StBusError, Is.Not.Zero, "bit 11");
+            Assert.That(st & also, Is.EqualTo(also), "the other bits of this operation");
+            Assert.That(FileWord(LbaOf(0, 0, 2), 0), Is.EqualTo(before), "nothing is written to the disk");
+        }
+
         // ---- test mode leaves the arm alone ----------------------------------------------------
 
         [Test]

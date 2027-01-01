@@ -74,7 +74,9 @@ namespace RetroCore.Machines.Coco.Tests
             "........" + "........" + "........" + "...###.." + "......#." + "...####." +
             "..#...#." + "...####." + "........" + "........" + "........" + "........";
 
-        /// <summary>Code 01 with every setting of bits 3 to 6 of $FF22 (figure 20 of the data sheet).</summary>
+        /// <summary>
+        /// Code 01 with every setting of bits 3 to 6 of $FF22 (figure 20 of the data sheet).
+        /// </summary>
         [Test]
         public void Coco2_PortBPicksLettersInverseColourAndBorder([Range(0, 15)] int setting)
         {
@@ -92,7 +94,9 @@ namespace RetroCore.Machines.Coco.Tests
             Assert.That(machine.Vdg.BorderColor & Rgb, Is.EqualTo(border));
         }
 
-        /// <summary>The first CoCo 2s and the CoCo 1 have the MC6847: bits 4 to 6 change no letter.</summary>
+        /// <summary>
+        /// The first CoCo 2s and the CoCo 1 have the MC6847: bits 4 to 6 change no letter.
+        /// </summary>
         [Test]
         public void Mc6847_HasNoSmallLetters([Values("coco1", "coco2")] string model, [Range(0, 7)] int gm)
         {
@@ -118,7 +122,9 @@ namespace RetroCore.Machines.Coco.Tests
             CheckFourColours(machine.Vdg, machine.Bus);
         }
 
-        /// <summary>The same on the CoCo 3, in the screens it takes from the older models.</summary>
+        /// <summary>
+        /// The same on the CoCo 3, in the screens it takes from the older models.
+        /// </summary>
         [Test]
         public void Coco3_PortBGraphicsModeReachesTheChip()
         {
@@ -141,7 +147,9 @@ namespace RetroCore.Machines.Coco.Tests
             Assert.That(picture[6] & Rgb, Is.EqualTo(Red));
         }
 
-        /// <summary>The option: the MC6847T1 when nothing is said, and only the CoCo 2 has a choice.</summary>
+        /// <summary>
+        /// The option: the MC6847T1 when nothing is said, and only the CoCo 2 has a choice.
+        /// </summary>
         [Test]
         public void VdgOption_PicksTheChip()
         {

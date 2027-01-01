@@ -59,9 +59,15 @@ namespace RetroCore.Chips.MOS.CIA.MOS6526
         /// <summary>
         /// Puts the mains frequency on the pin.
         /// </summary>
-        /// <param name="clockRate">Clocks of the chip in a second.</param>
-        /// <param name="pulseRate">Pulses on the pin in a second; 0 = none.</param>
-        /// <param name="now">Number of the clock.</param>
+        /// <param name="clockRate">
+        /// Clocks of the chip in a second.
+        /// </param>
+        /// <param name="pulseRate">
+        /// Pulses on the pin in a second; 0 = none.
+        /// </param>
+        /// <param name="now">
+        /// Number of the clock.
+        /// </param>
         public void SetPinRate(uint clockRate, uint pulseRate, long now)
         {
             _clocksPerTenth = 0;
@@ -81,8 +87,12 @@ namespace RetroCore.Chips.MOS.CIA.MOS6526
         /// <summary>
         /// Counts tenths straight from the clock of the chip, without a pin.
         /// </summary>
-        /// <param name="clocks">Clocks for a tenth, at least 1.</param>
-        /// <param name="now">Number of the clock.</param>
+        /// <param name="clocks">
+        /// Clocks for a tenth, at least 1.
+        /// </param>
+        /// <param name="now">
+        /// Number of the clock.
+        /// </param>
         public void SetClocksPerTenth(uint clocks, long now)
         {
             _clocksPerTenth = clocks == 0 ? 1 : clocks;
@@ -94,7 +104,9 @@ namespace RetroCore.Chips.MOS.CIA.MOS6526
         /// Says which mains frequency the program has chosen. The divider goes on; only the state it is compared with
         /// changes.
         /// </summary>
-        /// <param name="is50Hz">Bit 7 of control register A: five pulses make a tenth, not six.</param>
+        /// <param name="is50Hz">
+        /// Bit 7 of control register A: five pulses make a tenth, not six.
+        /// </param>
         public void SetMains(bool is50Hz) => _lastDividerState = is50Hz ? 4 : 5;
 
         /// <inheritdoc/>
@@ -134,9 +146,15 @@ namespace RetroCore.Chips.MOS.CIA.MOS6526
         /// <summary>
         /// Writing hour 12 to the time turns AM/PM over (hour-test and ampmtest on a real C64).
         /// </summary>
-        /// <param name="register">Register, counted from register 8.</param>
-        /// <param name="value">The byte.</param>
-        /// <returns>The byte that is stored.</returns>
+        /// <param name="register">
+        /// Register, counted from register 8.
+        /// </param>
+        /// <param name="value">
+        /// The byte.
+        /// </param>
+        /// <returns>
+        /// The byte that is stored.
+        /// </returns>
         protected override byte AsStored(int register, byte value)
         {
             return register == HoursRegister && (value & ~AfterNoon) == Twelve ? (byte)(value ^ AfterNoon) : value;

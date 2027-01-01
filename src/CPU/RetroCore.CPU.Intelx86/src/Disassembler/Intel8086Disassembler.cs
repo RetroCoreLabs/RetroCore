@@ -96,6 +96,7 @@ namespace RetroCore.CPU.Intelx86.Disassembler
             uint addr = startAddress;
             while (addr < endAddress)
             {
+                uint here = addr;
                 DecodedInstruction8086 d = DecodeAt(addr);
                 dict[addr] = Format(addr, in d);
                 if (d.Length == 0)
@@ -107,6 +108,9 @@ namespace RetroCore.CPU.Intelx86.Disassembler
                 {
                     addr += d.Length;
                 }
+
+                // At the top of the address space the sum starts again at 0, which is below any end address.
+                if (addr < here) break;
             }
             return dict;
         }

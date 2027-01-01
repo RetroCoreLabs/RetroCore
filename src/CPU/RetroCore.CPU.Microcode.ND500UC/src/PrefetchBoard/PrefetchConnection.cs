@@ -235,6 +235,32 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
         /// <summary>The operand is a constant (COND,CONOP).</summary>
         public bool OperandIsConstant => _unit.HasOperand && Selected.Constant;
 
+        /// <summary>
+        /// The bytes of the operation code that <see cref="Take"/> read: one byte, or two with the first in the upper byte.
+        /// </summary>
+        public int CodeBytes => _unit.CodeBytes;
+
+        /// <summary>
+        /// <see cref="Take"/> read the operation code whole. False after a page fault in it.
+        /// </summary>
+        public bool CodeIsRead => _unit.CodeIsRead;
+
+        /// <summary>
+        /// PRF,START: the prefetch begins at an address and reads the operation code. <see cref="Take"/> goes on with the rest.
+        /// </summary>
+        /// <param name="address">
+        /// The address of the instruction.
+        /// </param>
+        /// <returns>
+        /// False when the page is missing.
+        /// </returns>
+        public bool StartCode(uint address)
+        {
+            Release();
+            _unit.Start(address);
+            return _unit.ReadCode();
+        }
+
         /// <summary>Next P: the first byte not used yet, or where a jump goes.</summary>
         public uint Next => _unit.Counters.Next;
 
@@ -323,7 +349,11 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
         public bool Take(uint address)
         {
             Release();
-            _unit.Start(address);
+            if (!_unit.HoldsCodeAt(address))
+            {
+                _unit.Start(address);
+            }
+
             if (!_unit.TakeNext(false))
             {
                 return false;
