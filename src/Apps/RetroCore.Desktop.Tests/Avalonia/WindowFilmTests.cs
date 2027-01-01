@@ -165,7 +165,7 @@ namespace RetroCore.Desktop.Tests.Avalonia
                 Command(host, "kb.queue LOAD\"NOTHING\",8\\r");
                 await Until(() => page.Area.Story.Count > 0, "the LOAD is seen");
                 await film.Scene(window, "Bus Activity", "Commodore 64: LOAD of a file that is not on the disk", 2600);
-                // The KERNAL gives up without a word on the cable, so the LOAD ends in the story when the next one begins.
+                // The KERNAL gives up without a word on the cable; the trace ends the LOAD a thousandth of a second after the drive stays silent.
                 Command(host, "kb.queue LOAD\"DEMO\",8\\r");
                 await Until(() => window.StatusText.Contains("1 problem", StringComparison.Ordinal), "the LOAD failed");
                 page.Area.NextProblem();
