@@ -18,7 +18,7 @@ namespace RetroCore.CPU.ND500.Tests.Instructions
     /// cleared - so the pair compiled, ran, and meant nothing. Ported from nd500x, which
     /// carries the same rules with the same reasoning:
     ///
-    ///   1. A repeat SOLO must NOT trap immediately and must NOT restart the clock.
+    ///   1. On the ND-5000 a repeat SOLO must NOT trap immediately and must NOT restart the clock. On the ND-500 it is a switch error (002670B).
     ///      Solo.cs raised DT the moment unprivileged code executed SOLO inside an open
     ///      region - two instructions into a region ch.16.1 allows to run for 256.
     ///   2. The 256-cycle DT timeout must exist. ProcessSwitchTimeoutCounter was written
@@ -40,25 +40,28 @@ namespace RetroCore.CPU.ND500.Tests.Instructions
     {
         private static readonly byte[] SOLO = { 0xFE, 0x00 };
         private static readonly byte[] TUTTI = { 0xFE, 0x01 };
+        private static readonly byte[] NEG = { 0x90 };     // W1 NEG, and W1 is 0
 
         /// <summary>Run SOLO once at the standard test address, unprivileged.</summary>
-        private void RunSolo()
+        private void RunSolo() => Run(SOLO);
+
+        private void Run(byte[] instruction)
         {
-            WriteInstruction(TEST_CODE_ADDRESS, SOLO);
+            WriteInstruction(TEST_CODE_ADDRESS, instruction);
             ExecuteInstruction(TEST_CODE_ADDRESS);
         }
 
         /// <summary>
-        /// Run SOLO until the region times out. There is no trap handler here (THA is 0), so the
+        /// Run instructions until the region times out. There is no trap handler here (THA is 0), so the
         /// time-out, which is non-ignorable, stops the processor.
         /// </summary>
-        private void RunSoloUntilTimeOut()
+        private void RunUntilTimeOut(byte[] filler)
         {
             Assert.Throws<CPUException>(() =>
             {
                 for (int i = 0; i < 300; i++)
                 {
-                    RunSolo();
+                    Run(filler);
                 }
             }, "the region must time out, and a switch time-out is non-ignorable");
         }
@@ -102,11 +105,12 @@ namespace RetroCore.CPU.ND500.Tests.Instructions
 
         /// <summary>
         /// RULE 1. The bug: a nested SOLO raised DT immediately. It must not - the region is
-        /// allowed 256 cycles however many SOLOs are executed inside it.
+        /// allowed 256 cycles however many SOLOs are executed inside it. ND-5000.
         /// </summary>
         [Test]
         public void RepeatSolo_DoesNotTrapImmediately()
         {
+            cpu.Generation = RetroCore.CPU.ND500.Servicer.Nd500Generation.ND5000;
             regs.ST.PIA = false;
             regs.ST.PSD = false;
             regs.ST.DT = false;
@@ -120,7 +124,22 @@ namespace RetroCore.CPU.ND500.Tests.Instructions
         }
 
         /// <summary>
-        /// RULE 1, second half. The repeat must not RESTART the clock either: if it did,
+        /// RULE 1 on the ND-500: the repeat is a switch error at once, bit 31, and the region stays open (002661B, 002662B, 002667B, 002670B).
+        /// </summary>
+        [Test]
+        public void RepeatSolo_OnTheNd500_IsASwitchError()
+        {
+            regs.ST.PIA = false;
+            RunSolo();
+            Assert.Throws<CPUException>(() => RunSolo());
+
+            Assert.That(regs.ST.DE, Is.True);
+            Assert.That(regs.ST.DT, Is.False);
+            Assert.That(regs.ST.PSD, Is.True);
+        }
+
+        /// <summary>
+        /// RULE 1, second half, ND-5000. The repeat must not RESTART the clock either: if it did,
         /// unprivileged code could hold the process switch disabled forever by issuing SOLO
         /// every 200 instructions, which is precisely what ch.16.1 forbids. An OR is a level
         /// set and there is no counter reset anywhere in the microcode's SOLO path.
@@ -128,6 +147,7 @@ namespace RetroCore.CPU.ND500.Tests.Instructions
         [Test]
         public void RepeatSolo_DoesNotRestartTheClock()
         {
+            cpu.Generation = RetroCore.CPU.ND500.Servicer.Nd500Generation.ND5000;
             regs.ST.PIA = false;
             regs.ST.PSD = false;
             regs.ST.DT = false;
@@ -137,7 +157,7 @@ namespace RetroCore.CPU.ND500.Tests.Instructions
             // Burn most of the allowance with TUTTI-free filler, then repeat SOLO.
             // NOOP-equivalent: re-executing SOLO is itself the filler here, so run the
             // region right up to the limit and check the repeat did not buy more time.
-            RunSoloUntilTimeOut();
+            RunUntilTimeOut(SOLO);
 
             Assert.That(regs.ST.DT, Is.True,
                 "the region must still time out despite the repeats - the clock runs from the FIRST SOLO");
@@ -157,10 +177,10 @@ namespace RetroCore.CPU.ND500.Tests.Instructions
 
             RunSolo();
 
-            // TUTTI would end the region, so the filler must be something else. Executing
-            // SOLO again is legal inside the region (see RepeatSolo tests) and counts as a
+            // TUTTI would end the region, so the filler must be something else, and SOLO again
+            // is an error on the ND-500 (see RepeatSolo tests). Any other instruction counts as a
             // macroinstruction, which is what the limit is measured in.
-            RunSoloUntilTimeOut();
+            RunUntilTimeOut(NEG);
 
             Assert.That(regs.ST.DT, Is.True, "DT must be raised once the region passes 256 cycles");
             Assert.That(regs.ST.PSD, Is.True, "ENTT of the handler clears PSD, not the time-out: the saved status has it");
@@ -180,7 +200,7 @@ namespace RetroCore.CPU.ND500.Tests.Instructions
             RunSolo();
             for (int i = 0; i < 400; i++)
             {
-                RunSolo();
+                Run(NEG);
             }
 
             Assert.That(regs.ST.DT, Is.False, "a privileged SOLO region has no time limit");
@@ -252,6 +272,9 @@ namespace RetroCore.CPU.ND500.Tests.Instructions
 
             // Overflow (O) is ignorable. Set the bit and run an instruction: the end-of-
             // instruction check must not vector anywhere while PSD is set.
+            // SOLO again leaves O alone, and on the ND-5000 it is no error.
+            cpu.Generation = RetroCore.CPU.ND500.Servicer.Nd500Generation.ND5000;
+            regs.OTE1 = 1u << 9;
             regs.ST.O = true;
             RunSolo();
 

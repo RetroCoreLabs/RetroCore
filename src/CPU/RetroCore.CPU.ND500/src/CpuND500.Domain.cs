@@ -518,6 +518,36 @@ namespace RetroCore.CPU.ND500
             return (byte)ReadMemory8(entryAddr + DIT_MD_OFFSET);
         }
 
+        /// <summary>
+        /// Makes THA and the right to privileged instructions those of the domain now executing. To be called after a trap, a return from one or a
+        /// register block has changed CED; nothing is done without a domain information table.
+        /// </summary>
+        internal void TakeStateOfDomain()
+        {
+            if (regs.DitConfigured)
+            {
+                regs.THA = ReadDIT_THA((byte)regs.CED);
+                regs.ST.PIA = ReadDIT_PrivilegedAllowed((byte)regs.CED);
+            }
+        }
+
+        /// <summary>
+        /// Notes in the table of the executing domain that it is, or is not any more, in a trap handler.
+        /// </summary>
+        /// <param name="inside">
+        /// True at the entry of the handler, false at its end.
+        /// </param>
+        /// <remarks>
+        /// ND-5000: SET_IN_TRAP (013733B) and RETT (014435B, 014436B), byte 273B. The ND-500 has the flag in the register block of the process.
+        /// </remarks>
+        internal void WriteDomainInsideTrapHandler(bool inside)
+        {
+            if (regs.DitConfigured && Generation != Servicer.Nd500Generation.ND500)
+            {
+                WriteMemory8(regs.DITBASE + (regs.CED & 0xFF) * DIT_ENTRY_SIZE + DIT_ITH_OFFSET, inside ? (byte)1 : (byte)0);
+            }
+        }
+
         /// <summary>Read a domain's Inside Trap Handler flag (pcb_ith)</summary>
         private byte ReadDIT_InsideTrapHandler(byte domain)
         {
@@ -542,37 +572,36 @@ namespace RetroCore.CPU.ND500
         /// Find the domain that handles <paramref name="trapBit"/> for a trap taken in
         /// <paramref name="startDomain"/>, or null if nothing up the chain handles it.
         ///
-        /// OTE means "handle it in this domain". MTE means "MY MOTHER HANDLES THIS" -
-        /// and the mother does NOT have to own-enable it as well. Requiring an OTE match
-        /// somewhere up the chain makes three traps undispatchable under NDIX, because
-        /// user PCBs own-enable nothing (vm_machdep.c:53 sets pcb_ote1 = pcb_ote2 = 0)
-        /// while the kernel's T_KOTE1 = 0xD601D800 lacks exactly SIT, BPT and PRT - the
-        /// three that the child's T_CMTE1 = 0xF413D800 delegates.
+        /// The walk of the ND-5000 microprogram (MICRO-5800-B30 013730B-014007B):
+        ///  - the domain itself handles it when its OWN enable is on and it is not in a handler;
+        ///  - else its mother, when she is not in a handler and her CHILD enable (CTE) has the bit;
+        ///  - else her mother in turn. A domain that is its own mother is the top: nobody handles it.
+        /// It asks the mother's CTE and not the child's MTE, which was used here until 2027-01-01. The manual has it the same way: "A bit set in the
+        /// CTE indicates that this domain has a trap handler routine to be used when the corresponding trap condition occurs in child domains"
+        /// (ND-05.009.4 6.3). The mother does NOT have to own-enable it as well. NDIX: user PCBs own-enable nothing (vm_machdep.c:53 sets
+        /// pcb_ote1 = pcb_ote2 = 0), the kernel's CTE is T_CMTE1 = 0xF413D800, and its own T_KOTE1 = 0xD601D800 lacks exactly SIT, BPT and PRT.
         ///
         /// PRT is the load-bearing one: it is how NDIX delivers every pending signal,
-        /// profiling tick and reschedule. Mirrors nd500x nd500_trap_maybe_cross_domain().
+        /// profiling tick and reschedule. The same as nd500x nd500_trap_maybe_cross_domain().
         /// </summary>
         private byte? FindTrapHandlerDomain(byte startDomain, ulong trapBit)
         {
             if (!regs.DitConfigured)
                 return null;
 
+            // The enables of the running domain are the live registers too: they are 0 in a handler.
             byte d = startDomain;
+            ulong own = ReadDIT_OTE(d) | ((ulong)regs.OTE2 << 32) | regs.OTE1;
+            if ((own & trapBit) != 0 && ReadDIT_InsideTrapHandler(d) == 0)
+                return d;                          // this domain handles it itself
+
             for (int hops = 0; hops < MAX_DOMAINS; hops++)
             {
-                if ((ReadDIT_OTE(d) & trapBit) != 0 && ReadDIT_InsideTrapHandler(d) == 0)
-                    return d;                      // this domain handles it itself
-
-                if ((ReadDIT_MTE(d) & trapBit) == 0)
-                    return null;                   // not delegated either - nobody handles it
-
                 byte mother = ReadDIT_MotherDomain(d);
                 if (mother == d)
                     return null;                   // top of the tree
                 d = mother;
-                // Delegated: the mother is the handler even if it does not own-enable
-                // the trap. Keep walking in case the mother delegates further up.
-                if ((ReadDIT_MTE(d) & trapBit) == 0)
+                if (ReadDIT_InsideTrapHandler(d) == 0 && (ReadDIT_CTE(d) & trapBit) != 0)
                     return d;
             }
             return null;
@@ -603,23 +632,29 @@ namespace RetroCore.CPU.ND500
         ///     [MMU] No data capability! domain=3 segment=29 vaddr=0xE80007B0
         ///     [TRAP] No trap handler at THA[29]
         ///
-        /// Deliberately does NOT reload THA/TOS/LL/HL from the handler's DIT. Only the
-        /// kernel ever sets THA and a user domain never overwrites it, so the live THA is
-        /// already the correct handler vector; and leaving the stack registers as the
-        /// trapping program's values is what lets the register block ENTT saves - and
-        /// RETT restores - carry that program's stack state. Mirrors nd500x
-        /// nd500_trap_maybe_cross_domain().
+        /// THA is the one in the table of the handling domain (014011B, 014012B: word 266B). NDIX sets it for each process and nesting level with THA:= in
+        /// the kernel's __resume, and THA:= writes the table. TOS, LL and HL stay those of the trapping program: that is what lets the register block ENTT
+        /// saves - and RETT restores - carry that program's stack state. The same as nd500x nd500_trap_maybe_cross_domain().
         /// </summary>
-        private void SwitchToTrapHandlerDomain(ulong trapBit)
+        /// <param name="trapBit">
+        /// The trap.
+        /// </param>
+        /// <returns>
+        /// False when no domain handles it, so that it is to be reported. True without a domain information table, where there is nobody else to ask, and
+        /// for the ND-500, which has looked at the own enable already and has the flag of the handler in the register block of the process.
+        /// </returns>
+        private bool SwitchToTrapHandlerDomain(ulong trapBit)
         {
             _handlingDomainChanged = false;
-            if (!regs.DitConfigured)
-                return;
+            if (!regs.DitConfigured || TrapEnablesAreInProcessBlock)
+                return true;
 
             byte current = (byte)regs.CED;
             byte? handler = FindTrapHandlerDomain(current, trapBit);
-            if (handler == null || handler.Value == current)
-                return;
+            if (handler == null)
+                return false;
+            if (handler.Value == current)
+                return true;
 
             byte h = handler.Value;
             uint entryAddr = regs.DITBASE + (uint)(h * DIT_ENTRY_SIZE);
@@ -637,12 +672,15 @@ namespace RetroCore.CPU.ND500
             // CAD <- trapping domain, CED <- handling mother domain
             regs.CAD = current;
             regs.CED = h;
+            TakeStateOfDomain();
 
             if (Logger.IsLogEnabled(Logger.LogLevel.CPU))
             {
                 Logger.Log($"[ND-500] Trap 0x{trapBit:X} delegated: domain {current} -> mother {h} (THA=0x{regs.THA:X8})",
                     Logger.LogLevel.CPU);
             }
+
+            return true;
         }
 
         /// <summary>

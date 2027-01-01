@@ -207,11 +207,22 @@ namespace RetroCore.CPU.ND500
                 }
             }
 
+            uint domainBefore = regs.CED;
             for (int word = 0; word <= RegBlockLastWord; word++)
             {
                 if ((loaded >> word & 1) != 0)
                 {
                     WriteRegBlockWord(word, values[word]);
+                }
+            }
+
+            // THA and PIA belong to the domain: after a change of domain they are those in her table. A THA that the block brought (word 22) stays.
+            if (regs.CED != domainBefore)
+            {
+                cpu.TakeStateOfDomain();
+                if ((loaded >> 22 & 1) != 0)
+                {
+                    regs.THA = values[22];
                 }
             }
         }

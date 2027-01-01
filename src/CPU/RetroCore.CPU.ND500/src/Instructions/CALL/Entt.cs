@@ -234,9 +234,9 @@ namespace RetroCore.CPU.ND500
             WriteMemory(trapFrameBase + 108, regs.HL, 4);
             // arg24 (B+112): THA
             WriteMemory(trapFrameBase + 112, regs.THA, 4);
-            // arg25-26 (B+116..B+120): CED, CAD
-            WriteMemory(trapFrameBase + 116, regs.CED, 4);
-            WriteMemory(trapFrameBase + 120, regs.CAD, 4);
+            // arg25-26 (B+116..B+120): CED, CAD of the program that trapped, which is where RETT goes back to. The mother executes when she handles it.
+            WriteMemory(trapFrameBase + 116, pcb.TrappedDomain, 4);
+            WriteMemory(trapFrameBase + 120, pcb.TrapAlternativeDomain, 4);
             // arg27-30 (B+124..B+136): mic scratch - set to 0
             WriteMemory(trapFrameBase + 124, 0, 4);
             WriteMemory(trapFrameBase + 128, 0, 4);
@@ -311,6 +311,9 @@ namespace RetroCore.CPU.ND500
             regs.OTE1 = 0;
             regs.OTE2 = 0;
 
+
+            // The status as it is in the frame, kept once more where the handler cannot change it (ND-500 011711B to 011714B).
+            cpu.KeepTrapStatus(pcb);
 
             // The handler runs without the process switch bits: DT, DE and PSD are off in it, and only the saved status keeps them (ND-500 011700B,
             // 011736B; ND-5000 014134B, 014135B).

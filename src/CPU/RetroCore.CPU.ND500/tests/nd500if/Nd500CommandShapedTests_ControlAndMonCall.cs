@@ -302,7 +302,7 @@ namespace RetroCore.CPU.ND500.Tests
             // The bridge-composed status: STATE bits 31-29 = 101 (write) + the
             // latched MMWHERE low byte 0x0D (zero PST entry, data side).
             // Failing physical segment 0x0042.
-            bool posted = nd500IF.Servicer.AnswerTrapStop(0x26, 0x00012345, 0x00543210,
+            bool posted = nd500IF.Servicer.AnswerTrapStop(0x26, 0x00012345, 0x00012345, 0x00543210,
                 mmsStatus: 0xA000000D, physicalSegment: 0x0042);
             Assert.That(posted, Is.True, "an active process message must take the trap record");
 
@@ -368,11 +368,16 @@ namespace RetroCore.CPU.ND500.Tests
             WriteMsgWord(N5MessageOffsets.MICFU, (ushort)N5MicroFunction.StartProcess);
             Act50(MSG_ADDR, 0x0005);
 
-            bool posted = nd500IF.Servicer.AnswerTrapStop(0x0C, 0x00001000, 0x00220044,
+            bool posted = nd500IF.Servicer.AnswerTrapStop(0x0C, 0x00001000, 0x00001002, 0x00220044,
                 mmsStatus: 0x80000000, physicalSegment: 0x0007);
             Assert.That(posted, Is.True);
 
             Assert.That(ReadMsgWord(N5MessageOffsets.TRAPN), Is.EqualTo(0x0C), "TRAPN@16B = 14B");
+            // A trap handled after its instruction: the instruction, and the next one where the process goes on.
+            Assert.That(((uint)ReadMsgWord(N5MessageOffsets.NUMPA) << 16) | ReadMsgWord(N5MessageOffsets.MCNO),
+                Is.EqualTo(0x00001000u), "trapping P at HW 0o12-0o13");
+            Assert.That(((uint)ReadMsgWord(N5MessageOffsets.MSWMC) << 16) | ReadMsgWord(N5MessageOffsets.MSWMC + 1),
+                Is.EqualTo(0x00001002u), "restart P at HW 0o14-0o15");
             // The whole fault-parameter area stays unwritten:
             for (int hw = 0x0F; hw <= 0x18; hw++)
             {

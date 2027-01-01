@@ -153,6 +153,27 @@ namespace RetroCore.CPU.ND500.Tests
             Assert.That(servicer.ActiveProcessMessageAddress, Is.EqualTo(0), "process no longer active");
         }
 
+        /// <summary>
+        /// A trap that is handled after its instruction: that instruction is done, so the process goes on at the next one. The message names both
+        /// (ND-500 011243B, 011274B, 011276B; ND-5000 012636B, 012637B).
+        /// </summary>
+        [Test]
+        public void TrapAfterAnInstruction_ProcessGoesOnAtTheNextOne()
+        {
+            TakeStart();
+            uint first = cpu.regs.PC;
+            cpu.WritePhysical32(first, 0x90909090);      // W1 NEG
+            cpu.regs.I1 = 0x80000000;                    // its negation overflows
+            cpu.regs.OTE1 = 1u << 9;
+            cpu.regs.THA = 0;
+            cpu.ExecuteOne();
+
+            Assert.That(Rd(MSG23, N5MessageOffsets.TRAPN), Is.EqualTo(9), "integer overflow");
+            Assert.That(Rd(MSG23, N5MessageOffsets.MCNO), Is.EqualTo((ushort)first), "the instruction that gave it @ 0o13");
+            Assert.That(Rd(MSG23, N5MessageOffsets.MSWMC + 1), Is.EqualTo((ushort)(first + 1)), "where the process goes on @ 0o15");
+            Assert.That(cpu.regs.PC, Is.EqualTo(first + 1), "and P is there");
+        }
+
         [Test]
         public void UnhandledTrap_NoActiveProcess_LegacyCpuExceptionPreserved()
         {

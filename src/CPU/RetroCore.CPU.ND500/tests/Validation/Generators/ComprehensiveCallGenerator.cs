@@ -939,13 +939,15 @@ namespace RetroCore.CPU.ND500.Tests.Validation.Generators
 
         private ComprehensiveTestScenario CreateRettScenario(InstructionSpec variant)
         {
-            // RETT returns from trap handler - requires trap handler context
-            // Without proper context, it will trap with ISE (Instruction Sequence Error)
+            // RETT loads the register block from B and goes on at arg2. It does not ask whether a handler is active: neither microprogram has such a
+            // test (ND-500 011737B to 012024B, ND-5000 014347B to 014516B). This case expected an instruction sequence error until 2027-01-01.
             string assembly = "rett";
+            const uint NewB = STACK_BASE + 0x400;
+            const uint NewP = 0x2000;
 
             var scenario = new ComprehensiveTestScenario
             {
-                Name = $"rett_NoTrapContext_ISE",
+                Name = "rett_LoadsTheRegisterBlock",
                 Category = "rett",
                 Assembly = assembly,
                 DataType = "W",
@@ -954,21 +956,37 @@ namespace RetroCore.CPU.ND500.Tests.Validation.Generators
                 VariantNumber = variant.VariantNumber,
                 Opcode = variant.Opcode,
                 ExpectedFlags = 0,
-                ExpectedTrap = TrapType.InstructionSequenceError, // RETT outside trap handler causes ISE
-                ValidateNoTrap = false,
+                ExpectedTrap = TrapType.None,
+                ValidateNoTrap = true,
             };
 
             scenario.InitialRegisters["pc"] = DefaultPC;
             scenario.InitialRegisters["st"] = 0;
             scenario.InitialRegisters["b"] = STACK_BASE;
 
-            // PC stays at trap location when trap occurs
-            scenario.ExpectedRegisters["pc"] = DefaultPC;
+            // The register block of table 5: arg2 at B + 24, and a word for each of the next. arg1, the trapping P, is not loaded.
+            SetWord(scenario.InitialMemory, STACK_BASE + 20, 0x3000);
+            SetWord(scenario.InitialMemory, STACK_BASE + 24, NewP);
+            SetWord(scenario.InitialMemory, STACK_BASE + 32, NewB);
+            string[] names = { "i1", "i2", "i3", "i4", "a1", "a2", "a3", "a4", "e1", "e2", "e3", "e4" };
+            for (int i = 0; i < names.Length; i++)
+            {
+                uint value = 0x11110000u * (uint)(i % 4 + 1) + (uint)i;
+                SetWord(scenario.InitialMemory, STACK_BASE + 40 + (uint)i * 4, value);
+                scenario.ExpectedRegisters[names[i]] = value;
+            }
+
+            // Carry and K come from the frame. Privilege (bit 1) and process switch disabled (bit 4) do not: a handler cannot give them.
+            SetWord(scenario.InitialMemory, STACK_BASE + 88, 0x00000152);
+            SetWord(scenario.InitialMemory, STACK_BASE + 100, STACK_BASE + 0x800);
+
+            scenario.ExpectedRegisters["pc"] = NewP;
+            scenario.ExpectedRegisters["b"] = NewB;
+            scenario.ExpectedRegisters["tos"] = STACK_BASE + 0x800;
+            scenario.ExpectedRegisters["st"] = 0x00000140;
 
             scenario.Tags.Add("call");
             scenario.Tags.Add("return");
-            scenario.Tags.Add("trap");
-            scenario.Tags.Add("ise");
 
             scenario.GenerateId();
             return scenario;

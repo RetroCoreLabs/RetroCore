@@ -67,12 +67,12 @@ namespace RetroCore.CPU.ND500
         internal uint PendingCallOldL { get; set; }
 
         /// <summary>
-        /// The address where a process goes on after a trap that is reported to the ND-100, or 0 when none is being reported.
+        /// The address where a process goes on after a trap that is reported to the ND-100, or null when none is being reported.
         /// </summary>
         /// <remarks>
         /// The instruction itself for a trap that is handled before the instruction, the next one for a trap that is handled after it.
         /// </remarks>
-        internal uint ReportedRestartP { get; private set; }
+        internal uint? ReportedRestartP { get; private set; }
 
         /// <summary>
         /// Called by the instructions that load P: the branch condition, bit 18, can come at the end of this one.
@@ -466,14 +466,6 @@ namespace RetroCore.CPU.ND500
 
             // The ND-500 looks at the own enable of the program, and reports a trap that only its mother has enabled (011606B to 011622B).
             bool notOwn = TrapEnablesAreInProcessBlock && !IsTrapEnabled(trapBit);
-            if (noTable || secondLevel || notOwn)
-            {
-                uint restartP = ComputeResumePC(trapBit, trappingP);
-                regs.ST.ST1 &= ~(uint)trapBit;
-                ReportTrap(trap, trappingP, restartP, dataAddress, description);
-                return;
-            }
-
             ChooseClearedStatus(trapBit);
 
             // An MTE-delegated trap is handled by the MOTHER domain, so switch
@@ -482,7 +474,15 @@ namespace RetroCore.CPU.ND500
             // capability for. Without the switch, dispatching PRT from user
             // domain 3 failed with "No data capability ... vaddr=0xE80007B0"
             // and then "No trap handler at THA[29]".
-            SwitchToTrapHandlerDomain(trapBit);
+            // When no domain up the chain handles it, it is reported (ND-5000 013737B, 013741B).
+            if (noTable || secondLevel || notOwn || !SwitchToTrapHandlerDomain(trapBit))
+            {
+                uint restartP = ComputeResumePC(trapBit, trappingP);
+                regs.ST.ST1 &= ~(uint)trapBit;
+                ReportTrap(trap, trappingP, restartP, dataAddress, description);
+                return;
+            }
+
             if (InvokeTrapHandler(trapBit, trappingP) == HandlerEntry.Missing)
             {
                 ReportMissingHandler(trapBit, trappingP);
@@ -498,6 +498,7 @@ namespace RetroCore.CPU.ND500
             {
                 regs.CED = _domainBeforeTrap;
                 regs.CAD = _alternativeDomainBeforeTrap;
+                TakeStateOfDomain();
                 _handlingDomainChanged = false;
             }
         }

@@ -312,8 +312,8 @@ namespace RetroCore.CPU.ND500
         /// <summary>RETT returns that ran to completion.</summary>
         public int TrapReturnsCount;
 
-        /// <summary>RETT attempts refused because the domain was not inside a trap handler.</summary>
-        public int TrapReturnsRefusedCount;
+        /// <summary>RETT returns that ran while the domain was not inside a trap handler.</summary>
+        public int TrapReturnsOutsideHandlerCount;
 
         /// <summary>One RETT, with the base it used and the raw word it found there.</summary>
         private struct TrapReturnRecord
@@ -363,7 +363,7 @@ namespace RetroCore.CPU.ND500
               .Append(System.Environment.NewLine);
             sb.Append("ENTT=").Append(TrapEntersCount)
               .Append(" RETT=").Append(TrapReturnsCount)
-              .Append(" RETT-refused=").Append(TrapReturnsRefusedCount);
+              .Append(" RETT-outside-handler=").Append(TrapReturnsOutsideHandlerCount);
             if (TrapEntersCount != TrapReturnsCount)
                 sb.Append("  <- IMBALANCE: a RETT with no matching ENTT pops a frame nobody built");
             sb.Append(System.Environment.NewLine);
@@ -1050,6 +1050,15 @@ namespace RetroCore.CPU.ND500
                 localTrapEnable &= ~0x1FFul;        // 011036: bits 8..0 never local
                 bool locallyEnabled = (localTrapEnable & trapBit) != 0;
 
+                // The trap may belong to the mother, and then it is her table and her handler. The flag of the handler is that of the domain that is
+                // to handle it. When no domain up the chain does, it is reported.
+                if (locallyEnabled && !_handlerFetchInFlight)
+                {
+                    locallyEnabled = SwitchToTrapHandlerDomain(trapBit);
+                    currentDomain = (byte)regs.CAD;
+                    pcb = GetPCB(currentDomain);
+                }
+
                 if (TrapDispatchEnabled && locallyEnabled && regs.THA != 0 && !pcb.InsideTrapHandler
                     && !_handlerFetchInFlight)
                 {
@@ -1092,6 +1101,7 @@ namespace RetroCore.CPU.ND500
                     }
                 }
 
+                LeaveHandlingDomain();
                 ReportTrap(trap, trapAddress, ComputeResumePC(trapBit, trapAddress), dataAddress, description);
                 StopInstructionHere(trap, dataAddress);
                 return;
@@ -1187,7 +1197,7 @@ namespace RetroCore.CPU.ND500
                     }
                     finally
                     {
-                        ReportedRestartP = 0;
+                        ReportedRestartP = null;
                         _trapDispatchDepth--;
                         // The sink (bridge) reads the MMU fault latch (MmuFaultWhere/
                         // IsWrite/Psn) DURING the call to build the trap record's MMS
@@ -1671,6 +1681,12 @@ namespace RetroCore.CPU.ND500
 
             // STEP 6: Mark inside trap handler (MUST be set before ENTT checks it)
             pcb.InsideTrapHandler = true;
+            WriteDomainInsideTrapHandler(true);
+
+            // The domain that trapped, for the frame: the executing one is the handling one now.
+            pcb.TrappedDomain = (byte)(_handlingDomainChanged ? _domainBeforeTrap : regs.CED);
+            pcb.TrapAlternativeDomain = (byte)(_handlingDomainChanged ? _alternativeDomainBeforeTrap : regs.CAD);
+            _handlingDomainChanged = false;
 
             // STEP 7: Clear OTE to prevent recursive traps during handler execution
             regs.OTE1 = 0;

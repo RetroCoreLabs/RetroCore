@@ -99,6 +99,10 @@ namespace RetroCore.CPU.ND500
             public uint SavedOTE1;                  // Saved OTE1 before trap
             public uint SavedOTE2;                  // Saved OTE2 before trap
 
+            // The status that ENTT keeps outside the trap frame; RETT takes the bits a handler may not change from it
+            public uint KeptST1;
+            public uint KeptST2;
+
             // Trap propagation context (Feature 2)
             // Reference: COMPLETE_TRAP_SYSTEM_IMPLEMENTATION_ROADMAP.md Feature 2
             public DomainContext SavedContext;      // Complete saved context during propagation

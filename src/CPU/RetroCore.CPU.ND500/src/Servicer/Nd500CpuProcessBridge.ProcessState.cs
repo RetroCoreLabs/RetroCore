@@ -258,15 +258,15 @@ namespace RetroCore.CPU.ND500.Servicer
         /// block current, so a later load resumes where the process actually was.
         /// </summary>
         /// <param name="why">Why the process parked - goes in the diagnostic line.</param>
-        /// <param name="retryFaultingInstruction">
-        /// True for a park on a RETRYABLE fault (page fault, protect violation): the process must
+        /// <param name="overrideP">
+        /// Where the process goes on after a trap, or null for regs.PC. After a RETRYABLE fault (page fault, protect violation) the process must
         /// resume ON the instruction that failed, so P1 - not regs.PC - is what goes in the context
         /// block's P slot. See SaveProcessContextBlock's overrideP for the measurement; in short,
         /// saving regs.PC made CPU-STAT skip the CALL at its own entry point, which left B=0 and
         /// turned into a bogus segment-0 protect violation two instructions later.
-        /// False for a MON-call park, which resumes AFTER the CALLG and must keep regs.PC.
+        /// Null for a MON-call park, which resumes AFTER the CALLG and must keep regs.PC.
         /// </param>
-        private void SaveLoadedProcessContextOnStop(string why, bool retryFaultingInstruction = false)
+        private void SaveLoadedProcessContextOnStop(string why, uint? overrideP = null)
         {
             if (_loadedX5Cpu < 0)
             {
@@ -286,18 +286,14 @@ namespace RetroCore.CPU.ND500.Servicer
                     + $"regs.PC=0x{cpu.regs.PC:X8} IS BEING DISCARDED ({why})");
                 return;
             }
-            // P1 is only meaningful when a trap actually latched it; fall back to regs.PC rather
-            // than write a zero P, which would restart the process at address 0.
-            uint? overrideP = retryFaultingInstruction && cpu.Registers.P1 != 0
-                ? cpu.Registers.P1
-                : (uint?)null;
+
             cpu.SaveProcessContextBlock(servicer.GetProcessContextAddress((ushort)_loadedX5Cpu), overrideP);
             // The program's own trap enables into its domain information table, where SINTRAN's
             // swapper reads bit 29 (PRT) after a page fault - see StoreOwnTrapEnablesInDIT.
             cpu.StoreOwnTrapEnablesInDIT();
             SaveTravelState(_loadedX5Cpu);   // the next message for it may go to another CPU
             NoteMonCall($"  CONTEXT SAVE X5CPU={_loadedX5Cpu} P=0x{overrideP ?? cpu.regs.PC:X8} "
-                + $"(regs.PC=0x{cpu.regs.PC:X8} P1=0x{cpu.Registers.P1:X8} retry={retryFaultingInstruction}) ({why})");
+                + $"(regs.PC=0x{cpu.regs.PC:X8} P1=0x{cpu.Registers.P1:X8}) ({why})");
         }
 
         /// <summary>
