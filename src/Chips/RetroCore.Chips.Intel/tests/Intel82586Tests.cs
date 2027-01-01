@@ -144,12 +144,9 @@ namespace RetroCore.Chips.Intel.Tests
         }
 
         [Test]
-        public void Reset_ClearsPromiscuous_ButPreservesMacBuffer()
+        public void Reset_ClearsPromiscuous_AndTheIndividualAddress()
         {
-            // Legacy semantic preserved verbatim: Reset() clears CU/RU state,
-            // promiscuous + alloc-mode flags and error counters, but does NOT
-            // wipe the MAC byte buffer — the buffer is allocated once at
-            // construction and only the IA-SETUP command writes to it.
+            // Reference manual 4.2: after a reset the individual address is the broadcast address.
             Intel82586 chip = InitAndRun(out uint scbAddr);
             uint cbAddr = 0x3000;
             byte[] mac = { 0x08, 0x00, 0x20, 0xDE, 0xAD, 0xBE };
@@ -159,9 +156,7 @@ namespace RetroCore.Chips.Intel.Tests
             Assert.That(chip.MacAddress[0], Is.EqualTo((byte)0x08));
 
             chip.Reset();
-            // MAC buffer survives reset.
-            Assert.That(chip.MacAddress[0], Is.EqualTo((byte)0x08));
-            // Promiscuous mode does not.
+            Assert.That(chip.MacAddress.ToArray(), Is.All.EqualTo((byte)0xFF));
             Assert.That(chip.Promiscuous, Is.False);
         }
 
@@ -330,19 +325,17 @@ namespace RetroCore.Chips.Intel.Tests
         }
 
         [Test]
-        public void Command_Unknown_Opcode_SetsAbortBit()
+        public void Command_Dump_Completes()
         {
             Intel82586 chip = InitAndRun(out uint scbAddr);
             uint cbAddr = 0x3000;
-            // Opcode 6 = CMD_DUMP — falls into the default branch in the legacy code path.
-            SetupCommand(scbAddr, cbAddr, R.CMD_DUMP);
+            SetupCommand(scbAddr, cbAddr, R.CMD_DUMP, [0x00, 0x60]);
             DmaWrite(scbAddr + R.SCB_COMMAND, R.CUC_START);
             chip.SignalCA();
 
             ushort cbStatus = DmaRead(cbAddr + R.CB_STATUS);
-            Assert.That(cbStatus & R.CB_C, Is.Not.Zero, "unknown command should complete");
-            Assert.That(cbStatus & R.CB_A, Is.Not.Zero, "unknown command should be aborted");
-            Assert.That(cbStatus & R.CB_OK, Is.Zero, "unknown command must not set OK");
+            Assert.That(cbStatus, Is.EqualTo(R.CB_C | R.CB_OK));
+            Assert.That(DmaRead(0x8000), Is.EqualTo(0x0800), "the FIFO limit, at the base 2000H plus the offset 6000H");
         }
 
         // ══════════════════════════════════════════════════════════════════
@@ -657,11 +650,11 @@ namespace RetroCore.Chips.Intel.Tests
             RetroCore.SystemBus.SystemBus bus = new MachineBuilder().Build();
             bus.AttachMemoryDevice(chip);
 
-            // Write 1 to the RESET strobe — must reset and clear the MAC.
+            // Write 1 to the RESET strobe: the individual address is the broadcast address again.
             bus.WriteMemory(0x0C0001, 0x01);
 
             for (int i = 0; i < 6; i++)
-                Assert.That(chip.MacAddress[i], Is.EqualTo((byte)0x00), $"MAC byte {i} cleared by bus-driven RESET");
+                Assert.That(chip.MacAddress[i], Is.EqualTo((byte)0xFF), $"MAC byte {i} after bus-driven RESET");
 
             // ReadByte returns 0 (chip has no readable registers).
             Assert.That(bus.ReadMemory(0x0C0000), Is.EqualTo((byte)0));
@@ -845,10 +838,20 @@ namespace RetroCore.Chips.Intel.Tests
                 "STAT_RNR must be raised when RU runs out of resources");
         }
 
-        [Test, Ignore("MC-SETUP filtering is a stub in Intel82586 — the chip accepts the CMD_SETUP_MC command but does not build or consult a multicast filter list, so multicast frames either pass through unconditionally (promiscuous) or are dropped because they fail the unicast-or-broadcast filter. Implement when a real driver programs the multicast list and expects per-group filtering.")]
+        [Test]
         public void CMD_SETUP_MC_FiltersMulticastByList()
         {
-            Assert.Fail("Implement when MC-SETUP builds an actual multicast filter list.");
+            byte[] station = { 0x08, 0x00, 0x20, 0x01, 0x02, 0x03 };
+            byte[] group = { 0x01, 0x00, 0x5E, 0x00, 0x00, 0x01 };
+            Intel82586 chip = InitWithMacAndRu(station, 0x5000, 0x5100, 0x5200, 256, out uint scbAddr);
+            byte[] frame = new byte[60];
+            group.CopyTo(frame, 0);
+            Assert.That(chip.ReceivePacket(frame, 0, frame.Length), Is.False, "no list yet");
+
+            SetupCommand(scbAddr, 0x3000, R.CMD_MC_SETUP, [6, 0, .. group]);
+            DmaWrite(scbAddr + R.SCB_COMMAND, R.CUC_START);
+            chip.SignalCA();
+            Assert.That(chip.ReceivePacket(frame, 0, frame.Length), Is.True);
         }
     }
 }
