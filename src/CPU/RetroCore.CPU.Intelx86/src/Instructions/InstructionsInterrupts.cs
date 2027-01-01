@@ -591,7 +591,8 @@ namespace RetroCore.CPU.Intelx86.Instructions
         [MethodImpl(MethodImplOptions.NoInlining)]   // rare: not copied into the instruction handlers
         private static void RaiseInterruptInternal(ref CpuState8086 cpu, byte vector, ushort errorCode, bool hasErrorCode, bool isSoftwareInt, bool isExternal, bool isIntN)
         {
-            Cpu8086.DebugVectorRaised?.Invoke(vector);   // TEMPORARY DIAGNOSTIC — remove
+            // Tell a listening test or debugging tool which vector is being delivered (see the member for when).
+            Cpu8086.DebugVectorRaised?.Invoke(vector);
             if ((cpu.CR0 & 0x1u) != 0)
             {
                 RaiseProtectedInterrupt(ref cpu, vector, errorCode, hasErrorCode, isSoftwareInt, isExternal, isIntN);

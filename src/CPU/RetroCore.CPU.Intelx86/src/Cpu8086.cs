@@ -233,11 +233,37 @@ namespace RetroCore.CPU.Intelx86
         }
 
         /// <summary>
-        /// TEMPORARY DIAGNOSTIC — fired with every vector dispatched through
-        /// <c>Instructions.RaiseInterrupt</c> (CPU exceptions + interrupt entries). Used to
-        /// pinpoint which exception a BIOS POST expects but the CPU does not generate.
-        /// REMOVE once the diagnosis is done. Static so the static instruction code can reach it.
+        /// Reports the number of every interrupt and exception the processor starts to deliver, for a test or a
+        /// debugging tool that wants to know which vectors a program raises. Null, the normal state, reports nothing.
         /// </summary>
+        /// <remarks>
+        /// <para>
+        /// The handler gets the vector number, 0 to 255. It is called for:
+        /// </para>
+        ///  - an exception the processor raises itself (divide error, invalid opcode, general protection, page
+        ///    fault and the others), the single-step trap included.
+        ///  - a software interrupt: INT n, INT 3 and INTO.
+        ///  - an external interrupt: NMI, and a maskable interrupt the board's interrupt controller hands over.
+        /// <para>
+        /// The call is the first thing the delivery does, in real mode and in protected mode alike: before the
+        /// interrupt table is read, before a gate is checked and before anything is pushed. So the vector is also
+        /// reported when the delivery then fails. A fault found during a delivery (a gate that cannot be used, a
+        /// stack push that faults) is delivered in its turn and reported with its own number, and a fault that is
+        /// turned into a double fault is reported as 8, not as the number it started with. A fault that shuts the
+        /// processor down (a fault during the delivery of a double fault) is not reported, and no fault is
+        /// reported while the processor is shut down.
+        /// </para>
+        /// <para>
+        /// The field is static: ONE handler is shared by every <see cref="Cpu8086"/> object in the process, and
+        /// the handler is not told which processor called. Tests that run at the same time and each set it
+        /// disturb each other. Whoever sets it sets it back to null when done.
+        /// </para>
+        /// <para>
+        /// The handler runs inside the delivery, on the thread that runs the processor. It must be fast, must not
+        /// throw and must not touch the processor: no register, no memory, no reset, no run. Count or note the
+        /// number and return.
+        /// </para>
+        /// </remarks>
         public static System.Action<byte>? DebugVectorRaised;
 
         /// <summary>Strongly-typed accessor for the 8086 disassembler.</summary>
