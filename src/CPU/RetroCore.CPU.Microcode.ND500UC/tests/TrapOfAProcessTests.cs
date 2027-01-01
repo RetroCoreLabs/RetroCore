@@ -591,10 +591,12 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
         /// it returns, the trap for that error (31) comes, with the bit off and both program counters at the same instruction again.
         /// </summary>
         /// <remarks>
-        /// Source: Norsk Data's test program DESMODUR, module TRAP-N-7, table for the ND-500/I (data 5600H), cases 0 to 3 and 5 to 11, with the
+        /// Source: Norsk Data's test program DESMODUR, module TRAP-N-7, table for the ND-500/I (data 5600H), cases 0 to 11, with the
         /// program's own bytes but for the addresses. The program wants two entries of a handler for each case and compares the trap number, the two program
         /// counters and the status of both (not bits 5 to 7). Cases 0, 5 and 10 have the instructions the program runs before SOLO, and its data at
-        /// 08002E00H on. Not here: cases 4, 12 and 13 (another segment, trap 36; <c>ProtectViolationAfterSolo</c> has the first entry of that).
+        /// 08002E00H on. In case 4 the program works out an address in a segment after its own; here it is segment 3, which the process has no capability
+        /// for. Not compared here: the segment number that the program reads with CES before and in the handler. Not here: cases 12 and 13, a CALLG and a
+        /// CALL into a program segment the process does not have; the instructions of these tests are not paged, so such a call cannot be refused.
         /// </remarks>
         /// <param name="number">
         /// The trap of the instruction.
@@ -622,6 +624,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
         [TestCase(32, new byte[] { 0x0D, 0xCF, 0x10, 0x00, 0x00, 0x00, 0x84, 0x86, 0x87, 0xFC, 0x08, 0xCF, 0x08, 0x00, 0x2E, 0x00 }, new byte[] { 0x28, 0xE5, 0x00 }, 0u,
             Description = "case 5: D1 =: through an address, with R2 = 10000000H as the index")]
         [TestCase(34, new byte[] { 0x84 }, new byte[] { 0xFD, 0xB2, 0xC4, 0x08, 0x00, 0x2E, 0x40, 0xC4, 0x08, 0x00, 0x2E, 0x3C, 0x00 }, 0u, Description = "case 10: BY SSPAN to a constant")]
+        [TestCase(36, new byte[] { 0xFC, 0x08, 0xCF, 0x18, 0x00, 0x2E, 0x00 }, new byte[] { 0x0C, 0x40 }, 0u, Description = "case 4: W1 := B.0 with B in a segment the process does not have")]
         public void TrapAfterSolo_ThenTheSwitchError(int number, byte[] before, byte[] instruction, uint more)
         {
             const uint Error = (uint)S1Status.DisableProcessSwitchError;
@@ -635,13 +638,15 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
                 0x0E, 0xC1, 0x18, 0x22, 0xC4, 0x08, 0x00, 0x2F, 0x08,
                 0x83,
             ];
-            // The handler of trap 31: ENTT, then a load from segment 0, which the process may not read: the ND-100 gets trap 36 from there.
-            byte[] last = [0xBC, 0x10, 0x18, 0x0C, 0xC4, 0x00, 0x00, 0x00, 0x04];
-            (uint Number, uint P) end = Run([.. before, 0xFE, 0x00, .. instruction, 0x03, 0xFE, 0x01, 0x03], first, number, Error | TimeOut, 0x1F & ~(1u << 4), 0, 0,
+            // The handler of trap 31: ENTT, then something no handler takes, so that the ND-100 gets it: a load from segment 0, which the process may not
+            // read (trap 36), or, when trap 36 is the one under test, an instruction code that does not exist (trap 33).
+            bool protect = number == 36;
+            byte[] last = protect ? [0xBC, 0x10, 0x18, 0x00] : [0xBC, 0x10, 0x18, 0x0C, 0xC4, 0x00, 0x00, 0x00, 0x04];
+            (uint Number, uint P) end = Run([.. before, 0xFE, 0x00, .. instruction, 0x03, 0xFE, 0x01, 0x03], first, number, Error | TimeOut, 0x1F & ~(protect ? 1u << 1 : 1u << 4), 0, 0,
                 out CpuND500UC cpu, second: 31, secondHandler: last, data: [0x08002E00, 0x08002E00, 0x08002E40, 2, 0x08002E44, 0x08002E48]);
             uint at = Program + (uint)before.Length + 2;
             uint kept = Moved * 2048 + 0x2F00;
-            Assert.That(end, Is.EqualTo((36u, Handler + 0x83)));
+            Assert.That(end, Is.EqualTo((protect ? 33u : 36u, Handler + 0x83)));
             Assert.That(((cpu.Memory!.Read(kept, 4) & 0xFFFFFF1F).ToString("X"), cpu.Memory.Read(kept + 4, 4), cpu.Memory.Read(kept + 8, 4)),
                 Is.EqualTo(((Error | more).ToString("X"), at, at)), "the first entry");
             Assert.That(((InTheFrame(cpu, 0x58) & 0xFFFFFF1F).ToString("X"), InTheFrame(cpu, 0x14), InTheFrame(cpu, 0x18)), Is.EqualTo((more.ToString("X"), at, at)),
