@@ -178,9 +178,8 @@ and emulates the coprocessor in its #NM handler. Tests:
 The 80386 manual: with a 16-bit operand LGDT/LIDT load a 24-bit base and the
 6th byte is not used. The emulator used all 32 bits, so the SCO Xenix 386
 boot loader (6th byte 0x92) got GDT base 0x9209BE1A and triple-faulted on its
-first far jump. The test that pinned the old 386 behaviour (written earlier
-the same day) is replaced by one for each operand size in
-`DescriptorTableRegister286Tests.cs`.
+first far jump. The test that pinned the old 386 behaviour is replaced by one
+for each operand size in `DescriptorTableRegister286Tests.cs`.
 
 ### Fixed — the 80286 SGDT/SIDT store 0xFF in the 6th byte; LGDT/LIDT keep a 24-bit base (2026-11-02)
 
@@ -211,123 +210,62 @@ Real mode keeps the old behaviour (store the selector). A real CPU raises #UD
 there instead; that gap is open. New tests are in
 `tests/Instructions/LldtProtectedModeTests.cs`.
 
-### Phase C v2 COMPLETE — protected-mode finish line (2026-05-19)
+### Added — protected mode: gates, privilege levels, large pages and task switching
 
-All six v2 stretch items landed; the Intel x86 protected-mode CPU
-is feature-complete for every architectural item in scope. Test
-count **714** (+125 over the 589 Phase B baseline). Zero
-SingleStepTests regressions — PE=0 hot path retained the flat-bus
-shortcut throughout.
+The protected mode of the 80286, 80386 and 80486 has these parts:
 
-| Commit      | Phase  | What landed                                                                                                                                                                              |
-|-------------|--------|-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| `53a5b6a10` | C-11/12 | 32-bit IRET dword pop (width keyed off CS.D bit) + CPL restore (pop SS:(E)SP when popped CS RPL > current CPL).                                                                          |
-| `abdf432a7` | C-13   | Conforming code segments. New `SegmentDescriptor.IsConforming` probe. INT into conforming target preserves caller's CPL (no stack switch); loaded CS RPL OR'd with caller's CPL.          |
-| `feb96876e` | C-14   | Call gates (16-bit type 0x4 + 32-bit type 0xC). New `Translation/CallGate.cs`. DPL checks, TSS-based stack switch on CPL drop, parameter copy from caller stack, conforming-target rules. |
-| `4a69995c3` | C-15   | TLB superpages (CR4.PSE + PDE.PS = 4 MB page) and global pages (CR4.PGE + PTE.G survives `FlushScope.NonGlobal`). TLB gained `_tlbPageMask` + `_tlbGlobal`.                                |
-| `715f8281d` | C-16   | Hardware task switching (32-bit TSS, type 0x9/0xB). New `Translation/TaskSwitch.cs`. Triggers: far CALL/JMP, INT via IDT task gate (type 0x5), IRET-NT. Full Intel SDM Vol 3A §7.3 state. |
+- **IRET** in protected mode pops doublewords with a 32-bit operand size, and on a return to a less privileged level
+  it pops SS:(E)SP as well.
+- **Conforming code segments.** An interrupt into a conforming segment keeps the privilege level of the interrupted
+  code and does not switch the stack. `SegmentDescriptor.IsConforming` tells whether a descriptor is one.
+- **Call gates**, 16-bit (type 4) and 32-bit (type C): the privilege checks, the change to the inner stack the TSS
+  names, the copy of the parameters from the caller's stack, and the rules for a conforming target
+  (`Translation/CallGate.cs`).
+- **4 MB pages** (CR4.PSE with the PS bit of the page directory entry) and **global pages** (CR4.PGE with the G bit of
+  the page table entry).
+- **Task switching** with the 32-bit TSS (type 9 and B): a far CALL or JMP to a TSS or to a task gate, an interrupt
+  through a task gate (type 5) in the IDT, and IRET with the NT flag set (`Translation/TaskSwitch.cs`). The 16-bit TSS
+  of the 80286 (type 1 and 3) was not part of this change.
 
-Sub-deferral: 16-bit TSS form (descriptor type 0x1/0x3) inside
-C-16's task switch. Pick up when a target machine actually needs it.
+`docs/protected-mode.md` describes how the parts work together and what a machine has to set up.
 
-See `docs/protected-mode.md` for the architectural overview that
-downstream consumers / porting agents need to wire up a protected-
-mode target machine.
+### Added — protected mode: segments, paging and faults
 
-### Phase C v1 — protected-mode core (2026-05-18)
+Segment descriptors are read from the GDT and the LDT, and `ProtectedModeSegmenter` translates addresses while CR0.PE
+is set. With CR0.PG set the 32-bit page tables are walked, and the result is kept in a TLB. Faults are delivered as the
+processor does it, a double fault included. Interrupts go through the IDT, with the change of privilege level and of
+the stack, and a 32-bit gate pushes doublewords.
 
-C-1 through C-10 landed earlier: descriptor parser, GDT/LDT walk,
-`ProtectedModeSegmenter`, 32-bit page walk with software TLB,
-real fault delivery with #DF detection, IDT-based interrupt
-delivery, CPL transitions, 32-bit gate push width.
+### Changed — the package is named `RetroCore.CPU.Intelx86`
 
-### Phase 8 — Package rename `CPU.Intel8086` → `CPU.Intelx86` (2026-05-18)
+The package, its folder, its project and solution files and its root namespace were named `CPU.Intel8086`. The new
+name says what the package holds: the 8086, 8088, 80186, 80286, 80386 and 80486, chosen with the `CpuLevel` parameter
+of the constructor. The type names that name one chip (`Cpu8086`, `Intel8086Registers`, `Intel8086Disassembler`,
+`RealModeSegmenter`, `DecodedInstruction8086`, `Cpu8086Decoder`, `Mnemonic8086`, `OperandKind8086`,
+`SingleStepTests8088Harness`) are kept. Nothing behaves differently.
 
-Folder, csproj, sln, and root namespace renamed to reflect the family
-scope now supported (8086 / 8088 / 80186 / 80286 / 80386 / 80486
-selected via the `CpuLevel` ctor parameter). Silicon-specific type
-names (`Cpu8086`, `Intel8086Registers`, `Intel8086Disassembler`,
-`RealModeSegmenter`, `DecodedInstruction8086`, `Cpu8086Decoder`,
-`Mnemonic8086`, `OperandKind8086`, `SingleStepTests8088Harness`) are
-deliberately preserved — they each refer to specific silicon, the way
-`Chips.MC68K` ships `CpuMc68000` and `CpuMc68020` and `Mc68030Pmmu`
-side by side inside one family package. All 446 + SST harness tests
-green post-rename; no behaviour change. See
-`src/docs/architecture/intel8086-port-execution-plan.md` §"Phase 8" for
-the full rationale.
+### Fixed — the 8088 single-step test harness compares only what a test names
 
-### Phase 6b — SingleStepTests baseline measurement (2026-05-17)
+`SingleStepTests8088Harness` compared every register a test did not list with 0, so every case failed: the test files
+list only the registers that CHANGED. The final values are now laid over the initial ones before the comparison.
 
-Initial pass rate across all 323 opcode files at 100 cases / opcode
-(`SSTEST_MAX_CASES=100`): **26 385 / 32 300 = 81.7 %**. Groups all-fail =
-21. Groups perfect = 171.
+The harness reads these optional environment variables:
 
-Failure clusters (Phase 6c will fix these in order):
-
-| Cluster                                  | Opcodes                                                                            | Symptom                                              | Suspected RCA                                                                                                              |
-|------------------------------------------|------------------------------------------------------------------------------------|------------------------------------------------------|----------------------------------------------------------------------------------------------------------------------------|
-| 8088 conditional-jump aliases            | 60-6F (15 opcodes), excluding 62                                                   | IP off-by-1 or wrong — every case fails              | 8088 silicon aliases 60-6F to 70-7F; dispatch table maps them to OpInvalid                                                 |
-| 8088 RET aliases                         | C0, C1, C8, C9                                                                     | SP delta wrong — every case fails                    | C0/C1 alias RETN imm16/RETN; C8/C9 alias RETF imm16/RETF                                                                   |
-| AF bit on logical ops                    | 08-0D OR; 20-25 AND; 30-35 XOR; A8 A9 TEST; 80/81/82/83 .1/.4/.6; 84 85 TEST       | FLAGS exp ...x02 got ...x12 (AF bit set wrongly)     | Logical ops should CLEAR AF; current FlagCompute logical helper preserves the previous AF                                  |
-| Shift/Rotate flag oddities               | D0-D3 .0-.7 partially; SHL/SHR/SAR ~50 %                                           | FLAGS AF off-by-one + OF on count > 1                | 8088 leaves AF UNDEFINED but real silicon always sets AF in the documented pattern; the suite encodes that                 |
-| BCD adjust opcodes                       | 27 DAA / 2F DAS / 37 AAA / 3F AAS / D4 AAM / D5 AAD                                | FLAGS / CF / AF wrong                                | Legacy uses Intel's published algorithm; new port likely diverges on AF/CF condition order                                  |
-| MUL / IMUL / DIV / IDIV                  | F6.4-7, F7.4-7                                                                     | FLAGS undefined-bit handling                          | 8088 leaves PF/AF/ZF undefined for MUL family; real silicon sets them — suite encodes the silicon values                   |
-| Segment-override applied to writes       | 88, 89, 8A, 8C, C4 LES, 8E MOV sreg, FF.2 CALL [m], FF.3 CALLF [m], FF.5 JMPF [m]  | mem[...] expected != written; sometimes register=0   | The CS:/SS:/ES: prefix is being applied to the SRC but not the DST OR is being cleared before the dispatch handler runs    |
-| PUSH [m] width                           | FF.6, FF.7                                                                         | SP delta = 2 (should be 0 / wrong target)            | PUSH r/m16 width path                                                                                                       |
-| INC/DEC byte AF                          | FE.0, FE.1                                                                         | AF bit off-by-one                                    | INC/DEC do not update CF but DO update AF; current code may swap                                                            |
-| SALC / undocumented 0xD6                 | D6                                                                                 | AX expected differs                                  | Pre-Phase-6 dispatch table maps D6 to OpInvalid; legacy implements as SALC                                                 |
-
-Perfect groups (no work needed): 01 04 05 06 07 0E 14 15 16 17 19 1B 1C
-1D 1E 1F 2A 2C 2D 3C 3D 40-47 48-4F 50-57 58-5F 70-7F 90 91-97 98 99
-9A 9B 9C 9D 9E 9F A0-A7 AA-AF B0-BF C2 C3 CA CB CC CD CE CF D7-DF
-E0-E3 E4-EB EC-EF F0 F1 F4 F5 F8-FD plus dozens of group entries that
-share their byte handler. (171 of 323.)
-
-Report file path: ` Nuget/RetroCore.CPU.Intel8086/sstest-baseline.txt `
-(generated via `SSTEST_REPORT_FILE`; checked in for cross-session
-continuity).
-
-### Phase 6a — SingleStepTests harness activated (2026-05-17)
-
-- **Critical harness bug fixed**: `RegsDoc` in `SingleStepTests8088Harness.cs`
-  used non-nullable `int` fields, so the JSON deserializer defaulted missing
-  fields to `0`. The SingleStepTests v2 schema only lists CHANGED registers
-  in `final.regs`; the old harness therefore compared every untouched
-  register against `0` and reported 0 / 3 007 000 pass (groups-all-fail =
-  323). Made every field `int?` and overlay `final` on `initial` before
-  comparison. NOP / CLC / CLD / MOV reg, imm / INC reg now show ≥ 99 % pass
-  on a 100-case spot-check.
-- Harness now honours optional environment knobs:
-  `SSTEST_MAX_CASES` (cap per opcode), `SSTEST_OPCODE_FILTER` (regex),
-  `SSTEST_REPORT_FILE` (absolute path for the per-group report),
-  `SSTEST_FIRST_FAIL_DETAIL=1` (emit the first failing case per group).
-  Operators kick the harness with a small `SSTEST_MAX_CASES` for quick
-  baselines and the full 10 000-per-file run for release validation.
-- Spot-check baseline (100 cases / opcode across `00,40,90,B0,F8-FD`):
-  `990 / 1000` pass = 99.0 %; the only failures are flag-table edges in
-  the byte ADD path (opcode `00`) that Phase 6c will RCA.
+- `SSTEST_MAX_CASES`: the most cases to run for each opcode (not set: all of them).
+- `SSTEST_OPCODE_FILTER`: a regular expression; only the files whose name matches are run.
+- `SSTEST_REPORT_FILE`: the absolute path of a file that gets the report for each group.
+- `SSTEST_FIRST_FAIL_DETAIL=1`: the report shows the first failing case of each group.
 
 ### Added
 
-- Package scaffolding: csproj, README, Directory.Build.props, global.json,
-  nuget.config.
-- `CpuState8086` mutable-struct fast surface (public fields,
-  cache-locality packing, dual-surface companion to
-  `Intel8086Registers`).
-- `Intel8086Registers : RegistersBase` slow surface with `[Register]`-
-  decorated properties for every architectural register (16-bit GPRs,
-  8-bit halves AL/AH/BL/BH/CL/CH/DL/DH, segment registers CS/DS/ES/SS,
-  IP, packed FLAGS).
-- Option-E `IAddressTranslator` plug-in: `RealModeSegmenter` computes
-  `(seg << 4) + off` and is wired by `Cpu8086` at construction so the
-  translator is non-null from day one.
-- `MemoryAccess` three-tier dispatch (Translator → PhysicalBus →
-  flat-bus) mirroring the SPARC shape.
-- `IOAccess` wrapper around `ISystemBus.ReadIO` / `WriteIO`.
-- `FlagCompute` branch-free flag-bit helpers + 256-byte parity LUT.
-- `Cpu8086` shell inheriting `CpuBase` with `[CpuDescription]` metadata
-  (`endian=LittleEndian, addressBits=20`).
-- Smoke tests, segmenter tests, inheritance test, perf-gate stub.
-- SingleStepTests/8088 harness ported from `Emulated.Tests/I8088/` and
-  flagged `[Explicit]`; data files at
-  `Emulated.Tests/I8088/SingleStepTests/*.json`.
+- The package: project file, README, Directory.Build.props, nuget.config.
+- `CpuState8086`, a struct with public fields that the instruction code works on, and
+  `Intel8086Registers : RegistersBase`, which shows the same registers as properties marked `[Register]` (the 16-bit
+  registers, the 8-bit halves AL/AH/BL/BH/CL/CH/DL/DH, the segment registers CS/DS/ES/SS, IP and the packed FLAGS).
+- `RealModeSegmenter`, an `IAddressTranslator` that computes `(seg << 4) + off`. `Cpu8086` installs it in its
+  constructor, so the translator is never null.
+- `MemoryAccess` for memory and `IOAccess` for ports (`ISystemBus.ReadIO` / `WriteIO`).
+- `FlagCompute`: flag bits computed without branches, and a 256-byte parity table.
+- `Cpu8086`, which inherits `CpuBase` and carries `[CpuDescription]` (`endian=LittleEndian, addressBits=20`).
+- Tests: smoke tests, segmenter tests, an inheritance test and a speed test.
+- The SingleStepTests/8088 harness, marked `[Explicit]`.

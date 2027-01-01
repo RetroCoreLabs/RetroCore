@@ -1,7 +1,0 @@
-  27: pass=200 fail=0
-  2F: pass=200 fail=0
-  37: pass=41 fail=159
-  3F: pass=41 fail=159
-  D4: pass=26 fail=174
-  D5: pass=23 fail=177
-SingleStepTests/8088 totals: pass=531 fail=669 groups-all-fail=0
