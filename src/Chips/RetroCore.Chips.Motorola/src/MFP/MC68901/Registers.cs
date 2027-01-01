@@ -286,8 +286,12 @@ namespace RetroCore.Chips.Motorola.MFP.MC68901
         /// The RESET pin. "All internal MFP registers are cleared except for the timer data registers (TADR, TBDR, TCDR,
         /// and TDDR), the USART data register (UDR), the transmitter status register (TSR) and the interrupt vector
         /// register. All timers are stopped and the USART receiver and transmitter are disabled." (MC68901 data sheet,
-        /// Motorola, January 1984, section 2.2.3, page 2-8.)
+        /// Motorola, January 1984, section 2.2.3, page 2-8.) The same section: "the timer outputs are driven low".
         /// </summary>
+        /// <remarks>
+        /// The outputs TAO, TBO, TCO and TDO go low last, when every register has its reset value, because each
+        /// output that was high raises <see cref="OnTimerOutput"/> and a listener may read the chip from there.
+        /// </remarks>
         public void Reset()
         {
             usart.Reset();
@@ -298,6 +302,11 @@ namespace RetroCore.Chips.Motorola.MFP.MC68901
             }
 
             ClearOwnRegisters();
+
+            for (int i = 0; i < timers.Length; i++)
+            {
+                timers[i].DriveOutputLowAtReset();
+            }
         }
 
         // The registers that power-on and the RESET pin set alike.
