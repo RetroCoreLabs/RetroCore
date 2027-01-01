@@ -138,7 +138,8 @@ Layout on the default 24 by 80 screen:
   cuu, DEVN, CPUMODEL, CPUSERIAL, DATE, TIME. Not filled, shown by name and reported through
   `Problem`: CSS and SUBCHAN (a System/370 has neither), BTIME (BDATE carries the time), and
   environment variables (never read). A file with an order the format does not have is not drawn
-  at all (reported); a field below row 23 is left out (reported). The file is only read, at each
+  at all (reported); a text below row 23 or right of column 79 is left out (reported), and a text
+  too long for its row is cut at the row's end (reported). The file is only read, at each
   connection.
 
 ## Where the screen is (changed 2026-12-07)
