@@ -48,7 +48,9 @@ namespace RetroCore.Chips.MOS.Tests
         private const int ModeLow = 6;
         private const int ModeHigh = 7;
 
-        /// <summary>One of the control lines, driven from outside.</summary>
+        /// <summary>
+        /// One of the control lines, driven from outside.
+        /// </summary>
         private enum Line
         {
             Ca1,
@@ -131,7 +133,9 @@ namespace RetroCore.Chips.MOS.Tests
             return (byte)(_via.PeekByte(RegIfr) & 0x7F);
         }
 
-        /// <summary>Sets the flags of all four lines, with the lines as falling edge inputs.</summary>
+        /// <summary>
+        /// Sets the flags of all four lines, with the lines as falling edge inputs.
+        /// </summary>
         private void SetAllFourFlags()
         {
             _via.WriteByte(RegPcr, Pcr(ModeInputFalling, false, ModeInputFalling, false));
@@ -161,7 +165,9 @@ namespace RetroCore.Chips.MOS.Tests
         /// CA1 and CB1 set their flag on the edge PCR bit 0 (CA1) or bit 4 (CB1) selects, never on
         /// the other edge, whatever the other seven bits of the PCR say. All 256 values.
         /// </summary>
-        /// <param name="isPortB">False for CA1, true for CB1.</param>
+        /// <param name="isPortB">
+        /// False for CA1, true for CB1.
+        /// </param>
         [Test]
         public void Ca1AndCb1_SetTheirFlagOnTheSelectedEdgeOnly_ForAllPcrValues([Values] bool isPortB)
         {
@@ -200,9 +206,15 @@ namespace RetroCore.Chips.MOS.Tests
         /// no edge; that nothing happens there is what RetroCore does, no document was found that
         /// says so in words.
         /// </remarks>
-        /// <param name="isPortB">False for CA2, true for CB2.</param>
-        /// <param name="mode">The mode of the line under test.</param>
-        /// <param name="otherMode">The mode of the other port's line, which must not matter.</param>
+        /// <param name="isPortB">
+        /// False for CA2, true for CB2.
+        /// </param>
+        /// <param name="mode">
+        /// The mode of the line under test.
+        /// </param>
+        /// <param name="otherMode">
+        /// The mode of the other port's line, which must not matter.
+        /// </param>
         [Test]
         public void Ca2AndCb2_SetTheirFlagOnTheEdgeOfTheirMode(
             [Values] bool isPortB, [Range(0, 7)] int mode, [Range(0, 7)] int otherMode)
@@ -238,7 +250,9 @@ namespace RetroCore.Chips.MOS.Tests
         /// 15 clears nothing, and nor does any other register. All 64 pairs of modes with every
         /// register, both ways.
         /// </summary>
-        /// <param name="isWrite">True for a write, false for a read.</param>
+        /// <param name="isWrite">
+        /// True for a write, false for a read.
+        /// </param>
         [Test]
         public void Access_ClearsExactlyTheFlagsOfItsPort_InEveryMode([Values] bool isWrite)
         {
@@ -463,7 +477,9 @@ namespace RetroCore.Chips.MOS.Tests
             Assert.That(output[output.Count - 1], Is.True, "and high again");
         }
 
-        /// <summary>Port A has the handshake for reads as well: "data taken" (section 2.3).</summary>
+        /// <summary>
+        /// Port A has the handshake for reads as well: "data taken" (section 2.3).
+        /// </summary>
         [Test]
         public void HandshakeOutput_PortARead_IsLowUntilTheNextActiveEdge([Values] bool isRising)
         {
@@ -535,7 +551,9 @@ namespace RetroCore.Chips.MOS.Tests
             _via.WriteByte(RegPcr, isPortB ? Pcr(0, false, mode, false) : Pcr(mode, false, 0, false));
         }
 
-        /// <summary>The PCR reads back all eight bits as written.</summary>
+        /// <summary>
+        /// The PCR reads back all eight bits as written.
+        /// </summary>
         [Test]
         public void Pcr_ReadsBackEveryValue()
         {

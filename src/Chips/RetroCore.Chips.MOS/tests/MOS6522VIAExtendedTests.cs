@@ -12,24 +12,24 @@ namespace RetroCore.Chips.MOS.Tests
 {
     /// <summary>
     /// Extended behavioural tests for the MOS 6522 VIA, focused on the areas the
-    /// base <see cref="MOS6522VIATests"/> fixture does not cover yet:
-    /// <list type="bullet">
-    ///   <item>Timer 1 latch/counter read-back and one-shot PB7 (go-high-on-underflow).</item>
-    ///   <item>Timer 2 "exactly one interrupt per T2CH write" gate (MAME <c>m_t2_active</c>).</item>
-    ///   <item>All eight shift-register ACR modes (bits 4:2) — disabled, T2, PHI2, external CB1.</item>
-    ///   <item>The IIci/ADB special case: SR clocked by Timer 2 (SRC = 001/101) — what the
-    ///         standalone T2 *timed* interrupt does while T2 is the shift-rate generator.</item>
-    ///   <item>CA1/CA2/CB1/CB2 edge detection + PCR edge-polarity decode and the IFR flags.</item>
-    ///   <item>Port A/B DDR direction, write-back, and ACR input latching (ACR bits 0/1).</item>
-    /// </list>
+    /// base <see cref="MOS6522VIATests"/> fixture does not cover.
+    /// </summary>
+    /// <remarks>
+    /// What is covered:
+    ///  - Timer 1 latch/counter read-back and one-shot PB7 (go-high-on-underflow).
+    ///  - Timer 2 "exactly one interrupt per T2CH write" gate.
+    ///  - All eight shift-register ACR modes (bits 4:2) — disabled, T2, PHI2, external CB1.
+    ///  - The IIci/ADB special case: SR clocked by Timer 2 (SRC = 001/101) — what the
+    ///    standalone T2 *timed* interrupt does while T2 is the shift-rate generator.
+    ///  - CA1/CA2/CB1/CB2 edge detection + PCR edge-polarity decode and the IFR flags.
+    ///  - Port A/B DDR direction, write-back, and ACR input latching (ACR bits 0/1).
     ///
     /// Register offsets (same layout as the base fixture):
     ///   0=RB  1=RA  2=DDRB 3=DDRA 4=T1CL 5=T1CH 6=T1LL 7=T1LH
     ///   8=T2CL 9=T2CH A=SR  B=ACR  C=PCR  D=IFR  E=IER  F=RA_ALT
     ///
-    /// MAME reference (semantics oracle):
-    ///   mame/src/devices/machine/6522via.cpp
-    /// </summary>
+    /// Source: Rockwell R6522 data sheet.
+    /// </remarks>
     [TestFixture]
     public class MOS6522VIAExtendedTests
     {
@@ -236,7 +236,7 @@ namespace RetroCore.Chips.MOS.Tests
         }
 
         // ─────────────────────────────────────────────────────────────────────
-        // Timer 2 — "one interrupt per T2CH write" gate (MAME m_t2_active)
+        // Timer 2 — "one interrupt per T2CH write" gate (data sheet, Timer 2 One-Shot Mode)
         // ─────────────────────────────────────────────────────────────────────
 
         [Test]
@@ -275,9 +275,8 @@ namespace RetroCore.Chips.MOS.Tests
         [Test]
         public void Timer2_PulseCounting_FiresOncePerT2chWrite()
         {
-            // PB6 pulse-counting mode (ACR bit 5 = 1). MAME counter2_decrement()
-            // (6522via.cpp:129-150) raises INT_T2 only while m_t2_active is set, then
-            // clears it — one interrupt per T2CH write even though PB6 keeps pulsing.
+            // PB6 pulse-counting mode (ACR bit 5 = 1). Each write of T2CH gives one
+            // interrupt (data sheet, Timer 2 One-Shot Mode), even though PB6 keeps pulsing.
             MOS6522VIA via = NewChip();
             via.WriteByte(IER, (byte)(IER_SET | (byte)IrqFlags.Timer2));
             via.WriteByte(ACR, 0x20);    // PB6 pulse-counting

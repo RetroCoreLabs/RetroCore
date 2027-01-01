@@ -55,7 +55,7 @@ namespace RetroCore.Chips.MOS.Tests
             };
             for (int i = 0; i < 16; i++)
             {
-                Assert.That(VicPalette.Colors[i] & 0x00FFFFFF, Is.EqualTo(colours[i]), "colour " + i);
+                Assert.That(Vic2Palette.Colors[i] & 0x00FFFFFF, Is.EqualTo(colours[i]), "colour " + i);
             }
         }
 

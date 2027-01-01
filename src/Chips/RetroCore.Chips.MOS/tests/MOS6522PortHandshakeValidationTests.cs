@@ -12,27 +12,20 @@ namespace RetroCore.Chips.MOS.Tests
 {
     /// <summary>
     /// Deep validation of the MOS 6522 VIA PORTS + HANDSHAKE behaviour against
-    /// BOTH the Rockwell R6522 datasheet AND MAME (the semantics oracle).
-    ///
-    /// Scope (datasheet/MAME-correct behaviour only — every Assert encodes what
-    /// the silicon does, NOT what our implementation currently does):
-    /// <list type="bullet">
-    ///   <item>DDR direction: output bits drive ORB/ORA, input bits read the pin.</item>
-    ///   <item>Port read mixing: <c>(DDR &amp; OR) | (~DDR &amp; pin)</c> for A and B.</item>
-    ///   <item>RA (handshake, reg 1) vs RA_ALT (no handshake, reg F) difference.</item>
-    ///   <item>Input latching: ACR0 (PA) / ACR1 (PB) capture the pin on the CA1/CB1
-    ///         active edge; the port read returns the latched value.</item>
-    ///   <item>CA1/CB1 active edge sets IFR; reading OR writing the matching port
-    ///         clears it; RA_ALT does NOT.</item>
-    ///   <item>CA2/CB2 output modes (PCR): handshake, pulse, manual high/low —
-    ///         OnCa2Output/OnCb2Output must fire with the correct level/timing.</item>
-    ///   <item>The CA2 "read OR write of ORA" rule (datasheet PCR table, MAME
-    ///         read()/write() VIA_PA cases) vs CB2 "write of ORB only".</item>
-    /// </list>
-    ///
-    /// Reference oracles:
-    ///   Datasheet : $RETRO_EMULATORS\Apple\docs\Rockwell_6522_VIA_datasheet.pdf
-    ///   MAME      : mame/src/devices/machine/6522via.cpp
+    /// the Rockwell R6522 data sheet.
+    /// </summary>
+    /// <remarks>
+    /// Scope (every Assert encodes what the data sheet says):
+    ///  - DDR direction: output bits drive ORB/ORA, input bits read the pin.
+    ///  - Port read mixing: an output bit gives the output register, an input bit the pin, for A and B.
+    ///  - RA (handshake, reg 1) vs RA_ALT (no handshake, reg F) difference.
+    ///  - Input latching: ACR0 (PA) / ACR1 (PB) capture the pin on the CA1/CB1
+    ///    active edge; the port read returns the latched value.
+    ///  - CA1/CB1 active edge sets IFR; reading OR writing the matching port
+    ///    clears it; RA_ALT does NOT.
+    ///  - CA2/CB2 output modes (PCR): handshake, pulse, manual high/low —
+    ///    OnCa2Output/OnCb2Output must fire with the correct level/timing.
+    ///  - The CA2 "read OR write of ORA" rule (datasheet PCR table) vs CB2 "write of ORB only".
     ///
     /// DATASHEET PCR table (CA2 control, PCR3:PCR1):
     ///   100 Handshake : CA2 → LOW on a READ OR WRITE of ORA; restored HIGH by an
@@ -41,12 +34,12 @@ namespace RetroCore.Chips.MOS.Tests
     ///   110 Manual    : CA2 held LOW.
     ///   111 Manual    : CA2 held HIGH.
     /// (CB2 control PCR7:PCR5 is symmetric over ORB, but the auto handshake/pulse
-    ///  fires only on a WRITE of ORB — MAME read() VIA_PB does not pulse CB2.)
+    ///  fires only on a WRITE of ORB.)
     ///
     /// Register offsets (chip mapped at base 0):
     ///   0=RB 1=RA 2=DDRB 3=DDRA 4=T1CL 5=T1CH 6=T1LL 7=T1LH
     ///   8=T2CL 9=T2CH A=SR B=ACR C=PCR D=IFR E=IER F=RA_ALT
-    /// </summary>
+    /// </remarks>
     [TestFixture]
     public class MOS6522PortHandshakeValidationTests
     {
@@ -80,7 +73,9 @@ namespace RetroCore.Chips.MOS.Tests
 
         private const byte IER_SET = 0x80;
 
-        /// <summary>Build a fresh VIA at base 0 (offset == address) and reset it.</summary>
+        /// <summary>
+        /// Build a fresh VIA at base 0 (offset == address) and reset it.
+        /// </summary>
         private static MOS6522VIA NewChip()
         {
             MOS6522VIA via = new MOS6522VIA("via-port-hs-test");
@@ -96,7 +91,7 @@ namespace RetroCore.Chips.MOS.Tests
         [Test]
         public void Ddr_AllOutput_PortReadsOrRegister_NotPins()
         {
-            // MAME read_pb (6522via.cpp:615): (m_out_b & m_ddr_b) | ~m_ddr_b.
+            // Data sheet, Figure 5: an output bit of port B reads the output register.
             // With DDR = 0xFF every bit is an output → read returns ORB regardless
             // of the external pin levels.
             MOS6522VIA via = NewChip();
@@ -172,7 +167,6 @@ namespace RetroCore.Chips.MOS.Tests
         {
             // Datasheet OPERATION SUMMARY: ORA reg 1 "Controls Handshake";
             // ORA reg F (RA_ALT) "No Effect on Handshake".
-            // MAME read() VIA_PANH (6522via.cpp:682-692) does NOT call CLR_PA_INT().
             MOS6522VIA via = NewChip();
             via.WriteByte(PCR, 0x00);    // CA1 falling-edge active
             via.SetCa1(true);
@@ -195,9 +189,8 @@ namespace RetroCore.Chips.MOS.Tests
         [Test]
         public void PortA_Latch_CapturesPinOnCa1ActiveEdge_ReadReturnsLatched()
         {
-            // MAME write_ca1 (6522via.cpp:1099-1101): on the active edge, if
-            // PA_LATCH_ENABLE, m_latch_a = input_pa(). read() VIA_PA then returns
-            // m_latch_a while INT_CA1 is pending.
+            // Data sheet, Figure 6: with latching on, a read of ORA gives the pins as they were at the
+            // active CA1 edge for as long as the CA1 flag is set.
             MOS6522VIA via = NewChip();
             via.WriteByte(DDRA, 0x00);   // all inputs
             via.WriteByte(ACR, 0x01);    // ACR0 = PA latch enable
@@ -306,8 +299,7 @@ namespace RetroCore.Chips.MOS.Tests
         [Test]
         public void Ca2_Handshake_WriteRa_PullsCa2Low()
         {
-            // MAME write() VIA_PA (6522via.cpp:869-873): on ORA write, if AUTO_HS,
-            // m_out_ca2 → 0 and the handler fires.
+            // Datasheet PCR table, 100: a write of ORA takes CA2 low.
             MOS6522VIA via = NewChip();
             via.WriteByte(PCR, PCR_CA2_HANDSHAKE);
 
@@ -322,7 +314,6 @@ namespace RetroCore.Chips.MOS.Tests
         public void Ca2_Handshake_ReadRa_PullsCa2Low()
         {
             // DATASHEET: handshake CA2 goes low on a READ *or* write of ORA.
-            // MAME read() VIA_PA (6522via.cpp:670-674) lowers CA2 on the read too.
             MOS6522VIA via = NewChip();
             via.WriteByte(PCR, PCR_CA2_HANDSHAKE);
 
@@ -339,8 +330,7 @@ namespace RetroCore.Chips.MOS.Tests
         [Test]
         public void Ca2_Handshake_RestoredHighByCa1ActiveEdge()
         {
-            // MAME write_ca1 (6522via.cpp:1107-1110): active CA1 edge restores CA2
-            // high in AUTO_HS mode.
+            // Datasheet PCR table, 100: the active CA1 edge takes CA2 high again.
             MOS6522VIA via = NewChip();
             via.WriteByte(PCR, PCR_CA2_HANDSHAKE);   // CA1 falling-edge active
 
@@ -404,8 +394,7 @@ namespace RetroCore.Chips.MOS.Tests
         [Test]
         public void Ca2_ManualLow_PcrWriteDrivesCa2Low()
         {
-            // MAME write() VIA_PCR (6522via.cpp:999-1003): CA2_FIX_OUTPUT and the
-            // level changed → m_out_ca2 = level (0), handler fires.
+            // Datasheet PCR table, 110: CA2 is held low from the write of the PCR on.
             MOS6522VIA via = NewChip();   // reset leaves CA2 high
 
             bool sawLow = false;
@@ -448,14 +437,13 @@ namespace RetroCore.Chips.MOS.Tests
 
         // ─────────────────────────────────────────────────────────────────────
         // CB2 output — HANDSHAKE / PULSE / MANUAL (PCR7:5)
-        //   CB2 auto handshake/pulse fires on a WRITE of ORB only (MAME read() VIA_PB
-        //   does NOT pulse CB2).
+        //   CB2 auto handshake/pulse fires on a WRITE of ORB only.
         // ─────────────────────────────────────────────────────────────────────
 
         [Test]
         public void Cb2_Handshake_WriteRb_PullsCb2Low()
         {
-            // MAME write() VIA_PB (6522via.cpp:846-850): ORB write → CB2 low in AUTO_HS.
+            // Datasheet PCR table, 100: a write of ORB takes CB2 low.
             MOS6522VIA via = NewChip();
             via.WriteByte(PCR, PCR_CB2_HANDSHAKE);
 
@@ -469,7 +457,7 @@ namespace RetroCore.Chips.MOS.Tests
         [Test]
         public void Cb2_Handshake_RestoredHighByCb1ActiveEdge()
         {
-            // MAME write_cb1 (6522via.cpp:1178-1182): active CB1 edge restores CB2 high.
+            // Datasheet PCR table, 100: the active CB1 edge takes CB2 high again.
             MOS6522VIA via = NewChip();
             via.WriteByte(PCR, PCR_CB2_HANDSHAKE);   // CB1 falling-edge active
             via.WriteByte(RB, 0x00);     // CB2 → low
@@ -507,7 +495,7 @@ namespace RetroCore.Chips.MOS.Tests
         public void Cb2_Handshake_ReadRb_DoesNotPulse()
         {
             // ASYMMETRY: CB2 auto handshake fires on WRITE only — a READ of ORB must
-            // NOT pulse CB2 (MAME read() VIA_PB does not touch CB2).
+            // NOT pulse CB2.
             MOS6522VIA via = NewChip();
             via.WriteByte(PCR, PCR_CB2_HANDSHAKE);
 
@@ -522,7 +510,7 @@ namespace RetroCore.Chips.MOS.Tests
         [Test]
         public void Cb2_ManualLow_PcrWriteDrivesCb2Low()
         {
-            // MAME write() VIA_PCR (6522via.cpp:1005-1008): CB2_FIX_OUTPUT → drive level.
+            // Datasheet PCR table, 110: CB2 is held low from the write of the PCR on.
             MOS6522VIA via = NewChip();   // reset leaves CB2 high
 
             bool sawLow = false;
@@ -568,8 +556,7 @@ namespace RetroCore.Chips.MOS.Tests
         public void Ca2_IndependentInputMode_EdgeSetsIfr_ReadRaDoesNotClear()
         {
             // PCR3:1 = 001 (independent IRQ input). Datasheet: "Reading or writing
-            // ORA does not clear the CA2 interrupt flag." MAME CLR_PA_INT masks out
-            // CA2 when CA2_IND_IRQ (6522via.cpp:99).
+            // ORA does not clear the CA2 interrupt flag."
             MOS6522VIA via = NewChip();
             via.WriteByte(PCR, 0x02);             // 001: independent IRQ, falling-edge
             via.SetCa2Input(true);
@@ -602,7 +589,8 @@ namespace RetroCore.Chips.MOS.Tests
         [Test]
         public void Pb7_TimerOutput_OverridesPortBBit7()
         {
-            // MAME read_pb (6522via.cpp:619-620): T1_SET_PB7 forces bit 7 from m_t1_pb7.
+            // With the timer output on, bit 7 of port B reads the level of timer 1, whatever the
+            // direction bit says (measured on real chips by the test program via_pb7).
             MOS6522VIA via = NewChip();
             via.WriteByte(ACR, 0x80);    // ACR bit 7 → PB7 timer output enabled, one-shot
             via.WriteByte(DDRB, 0x00);   // bit 7 nominally an input

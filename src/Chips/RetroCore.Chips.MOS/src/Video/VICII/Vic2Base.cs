@@ -17,24 +17,42 @@ namespace RetroCore.Chips.MOS.Video.VICII
     /// lines to the other chips.
     /// </summary>
     /// <remarks>
-    /// <para>The centre of the chip is the raster line, a table with one step for each clock: <see cref="VicLine"/>. The part
+    /// <para>The centre of the chip is the raster line, a table with one step for each clock: <see cref="Vic2Line"/>. The part
     /// of this class in <c>Vic2Base.Clock.cs</c> carries the steps out. Around it stand small parts with one job each:</para>
-    ///  - <see cref="RasterCounter"/>: the line number and the raster interrupt;
-    ///    <see cref="VicInterrupts"/>: flags, mask, output.
-    ///  - <see cref="BadLineDetector"/>, <see cref="RowCounters"/>, <see cref="CharacterPointers"/>: when the
+    ///  - <see cref="Vic2RasterCounter"/>: the line number and the raster interrupt;
+    ///    <see cref="Vic2Interrupts"/>: flags, mask, output.
+    ///  - <see cref="Vic2BadLineDetector"/>, <see cref="Vic2RowCounters"/>, <see cref="Vic2CharacterPointers"/>: when the
     ///    video matrix is read, where, and the store for one row of it.
-    ///  - <see cref="BusRequest"/>: BA and AEC; <see cref="MemoryAddresses"/>: the
+    ///  - <see cref="Vic2BusRequest"/>: BA and AEC; <see cref="Vic2MemoryAddresses"/>: the
     ///    addresses.
-    ///  - <see cref="GraphicsSequencer"/>, <see cref="SpriteCounters"/>, <see cref="SpriteSequencers"/>,
-    ///    <see cref="BorderUnit"/>: what a dot shows; <see cref="CollisionDetector"/>, <see cref="LightPen"/>;
-    ///    <see cref="PictureOutput"/>: colours and the finished picture.
+    ///  - <see cref="Vic2GraphicsSequencer"/>, <see cref="Vic2SpriteCounters"/>, <see cref="Vic2SpriteSequencers"/>,
+    ///    <see cref="Vic2BorderUnit"/>: what a dot shows; <see cref="Vic2CollisionDetector"/>, <see cref="Vic2LightPen"/>;
+    ///    <see cref="Vic2PictureOutput"/>: colours and the finished picture.
     /// <para>In each clock of the machine the chip is called first (<see cref="Tick"/>), then the machine looks at
     /// <see cref="BaActive"/>, and then the processor makes its access, which can be one to these registers.</para>
-    /// <para>The sources named in the comments are listed at <see cref="VicLine"/>.</para>
+    /// <para>The sources named in the comments are listed at <see cref="Vic2Line"/>.</para>
     /// </remarks>
     public abstract partial class Vic2Base : DisplayChipBase, IMemoryDevice, IInterruptSource, ISchedulableDevice
     {
-        private const uint RegisterMask = VicRegisters.Count - 1;
+        private readonly Vic2Registers _registers = new Vic2Registers();
+        private Vic2MemoryFetch _readFirstHalf = NoMemory;
+        private Vic2MemoryFetch _readSecondHalf = NoMemory;
+
+        // The same two for a look from outside, which is not a read of the chip.
+        private Vic2MemoryFetch _lookInFirstHalf = NoMemory;
+        private Vic2MemoryFetch _lookInSecondHalf = NoMemory;
+        private Vic2ProcessorBus _processorBus = NoProcessor;
+
+        // The wire on BA, and the level it was last told.
+        private Vic2BaOutput? _baOutput;
+        private bool _baOutputLow;
+
+        // The byte on the chip's data pins in the second half, when the chip does not have the bus: $FF, or the byte of the
+        // processor's access to one of the chip's own registers.
+        private int _pins = NobodyAnswers;
+        private bool _isLaterChip;
+
+        private const uint RegisterMask = Vic2Registers.Count - 1;
         private const byte NobodyAnswers = 0xFF;
 
         // State at power-on. The chip has no reset pin and no document gives register values: [no document].
@@ -44,23 +62,8 @@ namespace RetroCore.Chips.MOS.Video.VICII
         // The bits a register does not have read 1 ([B] 3.2).
         private static readonly byte[] s_unusedBits = MakeUnusedBits();
 
-        private readonly VicRegisters _registers = new VicRegisters();
-        private VicMemoryFetch _readFirstHalf = NoMemory;
-        private VicMemoryFetch _readSecondHalf = NoMemory;
-
-        // The same two for a look from outside, which is not a read of the chip.
-        private VicMemoryFetch _lookInFirstHalf = NoMemory;
-        private VicMemoryFetch _lookInSecondHalf = NoMemory;
-        private VicProcessorBus _processorBus = NoProcessor;
-
-        // The wire on BA, and the level it was last told.
-        private VicBaOutput? _baOutput;
-        private bool _baOutputLow;
-
-        // The byte on the chip's data pins in the second half, when the chip does not have the bus: $FF, or the byte of the
-        // processor's access to one of the chip's own registers.
-        private int _pins = NobodyAnswers;
-        private bool _isLaterChip;
+        /// <inheritdoc/>
+        public event InterruptLineChanged? OnInterruptChanged;
 
         /// <summary>
         /// Makes a chip.
@@ -74,22 +77,22 @@ namespace RetroCore.Chips.MOS.Video.VICII
         /// <param name="name">
         /// The name shown to the user.
         /// </param>
-        protected Vic2Base(uint startAddress, VicTiming timing, string name)
-            : base(startAddress, VicRegisters.Count, name)
+        protected Vic2Base(uint startAddress, Vic2Timing timing, string name)
+            : base(startAddress, Vic2Registers.Count, name)
         {
             Timing = timing;
             _steps = timing.Line.StepArray;
-            _raster = new RasterCounter(timing.Lines, _interrupts);
-            _pen = new LightPen(_interrupts);
-            _collisions = new CollisionDetector(_interrupts);
-            _spriteDots = new SpriteSequencers(timing.Line);
-            _picture = new PictureOutput(timing);
+            _raster = new Vic2RasterCounter(timing.Lines, _interrupts);
+            _pen = new Vic2LightPen(_interrupts);
+            _collisions = new Vic2CollisionDetector(_interrupts);
+            _spriteDots = new Vic2SpriteSequencers(timing.Line);
+            _picture = new Vic2PictureOutput(timing);
             _displayBuffer = _picture.Picture;
             _interrupts.OutputChanged += on => OnInterruptChanged?.Invoke(on);
             _capabilities = new DisplayCapabilities
             {
-                Width = timing.VisibleW,
-                Height = timing.VisibleH,
+                Width = timing.VisibleWidth,
+                Height = timing.VisibleHeight,
                 ScaleFactor = 2,
                 RefreshRate = timing.RefreshRate,
                 ColorDepth = 16,
@@ -103,13 +106,10 @@ namespace RetroCore.Chips.MOS.Video.VICII
             Reset();
         }
 
-        /// <inheritdoc/>
-        public event InterruptLineChanged? OnInterruptChanged;
-
         /// <summary>
         /// The line, the frame and the picture of this chip.
         /// </summary>
-        public VicTiming Timing { get; }
+        public Vic2Timing Timing { get; }
 
         /// <summary>
         /// The interrupt output: true while the chip asks for an interrupt ([B] 3.12).
@@ -124,7 +124,7 @@ namespace RetroCore.Chips.MOS.Video.VICII
         /// <summary>
         /// True if the first half of the next clock is a refresh read ([B] 3.13).
         /// </summary>
-        public bool RefreshIsNext => _steps[_index + 1 == _steps.Length ? 0 : _index + 1].First == FirstHalf.Refresh;
+        public bool RefreshIsNext => _steps[_index + 1 == _steps.Length ? 0 : _index + 1].First == Vic2FirstHalf.Refresh;
 
         /// <summary>
         /// False for the 6567 and 6569, true for the later 8562 and 8565, which show some register changes at other dots. It
@@ -158,12 +158,12 @@ namespace RetroCore.Chips.MOS.Video.VICII
         /// <summary>
         /// The step of the line that was done last.
         /// </summary>
-        public VicStep CurrentStep => _steps[_index];
+        public Vic2Step CurrentStep => _steps[_index];
 
         /// <summary>
         /// The inside of the chip now, for the debugger. Reading it changes nothing.
         /// </summary>
-        public VicState State => new VicState
+        public Vic2State State => new Vic2State
         {
             Step = _steps[_index],
             RasterLine = _raster.Line,
@@ -185,6 +185,19 @@ namespace RetroCore.Chips.MOS.Video.VICII
             SpriteAdvanceLine = _sprites.AdvanceLine,
         };
 
+        private Vic2GraphicsMode Mode
+        {
+            get
+            {
+                Vic2GraphicsMode mode = Vic2GraphicsMode.Text;
+                int controlY = _registers[Vic2Register.SCROLY_ctrl_1];
+                mode |= (controlY & (int)Vic2Control1Bits.ECM) != 0 ? Vic2GraphicsMode.Ecm : 0;
+                mode |= (controlY & (int)Vic2Control1Bits.BMM) != 0 ? Vic2GraphicsMode.Bmm : 0;
+                mode |= (_registers[Vic2Register.SCROLX_ctrl_2] & (int)Vic2Control2Bits.MCM) != 0 ? Vic2GraphicsMode.Mcm : 0;
+                return mode;
+            }
+        }
+
         /// <summary>
         /// Gives the chip the machine's function for reading its 16 K.
         /// </summary>
@@ -205,8 +218,8 @@ namespace RetroCore.Chips.MOS.Video.VICII
         /// Gives what <paramref name="secondHalf"/> gives, without a read; without it the function for reads in the second half is
         /// used.
         /// </param>
-        public void SetMemoryFetcher(VicMemoryFetch fetcher, VicMemoryFetch? secondHalf = null, VicMemoryFetch? look = null,
-            VicMemoryFetch? lookInSecondHalf = null)
+        public void SetMemoryFetcher(Vic2MemoryFetch fetcher, Vic2MemoryFetch? secondHalf = null, Vic2MemoryFetch? look = null,
+            Vic2MemoryFetch? lookInSecondHalf = null)
         {
             _readFirstHalf = fetcher;
             _readSecondHalf = secondHalf ?? fetcher;
@@ -223,7 +236,7 @@ namespace RetroCore.Chips.MOS.Video.VICII
         /// <param name="cpuData">
         /// Gives the byte on the data bus of the processor.
         /// </param>
-        public void SetBusCallbacks(VicAddressCheck characterRom, VicProcessorBus cpuData)
+        public void SetBusCallbacks(Vic2AddressCheck characterRom, Vic2ProcessorBus cpuData)
         {
             _addresses.SetCharacterRom(characterRom);
             _processorBus = cpuData;
@@ -235,7 +248,7 @@ namespace RetroCore.Chips.MOS.Video.VICII
         /// <param name="output">
         /// Called with the level now, and after that in the clock in which the level changes.
         /// </param>
-        public void SetBaOutput(VicBaOutput output)
+        public void SetBaOutput(Vic2BaOutput output)
         {
             _baOutput = output;
             _baOutputLow = _bus.BaLow;
@@ -281,12 +294,12 @@ namespace RetroCore.Chips.MOS.Video.VICII
             ResetVideoChip();
             ResetParts();
             _registers.Reset();
-            for (int register = 0; register < VicRegisters.Count; register++)
+            for (int register = 0; register < Vic2Registers.Count; register++)
             {
-                Store((VReg)register, 0);
+                Store((Vic2Register)register, 0);
             }
-            Store(VReg.SCROLY_ctrl_1, ControlYAtStart);
-            Store(VReg.SCROLX_ctrl_2, ControlXAtStart);
+            Store(Vic2Register.SCROLY_ctrl_1, ControlYAtStart);
+            Store(Vic2Register.SCROLX_ctrl_2, ControlXAtStart);
             ResetParts();
             _raster.Reset(((ControlYAtStart & 0x80) << 1));
             _interrupts.Reset();
@@ -303,11 +316,11 @@ namespace RetroCore.Chips.MOS.Video.VICII
         /// </returns>
         public override byte Read(uint address)
         {
-            VReg register = (VReg)(address & RegisterMask);
+            Vic2Register register = (Vic2Register)(address & RegisterMask);
             byte value = register switch
             {
-                VReg.SPSPCL_mcm => (byte)_collisions.TakeWithSprites(),
-                VReg.SPFGCL_mcd => (byte)_collisions.TakeWithForeground(),
+                Vic2Register.SPSPCL_mcm => (byte)_collisions.TakeWithSprites(),
+                Vic2Register.SPFGCL_mcd => (byte)_collisions.TakeWithForeground(),
                 _ => PeekByte(address),
             };
             _pins = value;
@@ -325,17 +338,17 @@ namespace RetroCore.Chips.MOS.Video.VICII
         /// </returns>
         public byte PeekByte(uint address)
         {
-            VReg register = (VReg)(address & RegisterMask);
+            Vic2Register register = (Vic2Register)(address & RegisterMask);
             int value = register switch
             {
-                VReg.SCROLY_ctrl_1 => (_registers[register] & 0x7F) | ((_raster.Line >> 1) & 0x80),
-                VReg.RASTER => _raster.Line & 0xFF,
-                VReg.LPENX => _pen.X,
-                VReg.LPENY => _pen.Y,
-                VReg.VICIRQ_int_latch => _interrupts.Flags,
-                VReg.IRQMSK_int_mask => _interrupts.Mask,
-                VReg.SPSPCL_mcm => _collisions.WithSprites,
-                VReg.SPFGCL_mcd => _collisions.WithForeground,
+                Vic2Register.SCROLY_ctrl_1 => (_registers[register] & 0x7F) | ((_raster.Line >> 1) & 0x80),
+                Vic2Register.RASTER => _raster.Line & 0xFF,
+                Vic2Register.LPENX => _pen.X,
+                Vic2Register.LPENY => _pen.Y,
+                Vic2Register.VICIRQ_int_latch => _interrupts.Flags,
+                Vic2Register.IRQMSK_int_mask => _interrupts.Mask,
+                Vic2Register.SPSPCL_mcm => _collisions.WithSprites,
+                Vic2Register.SPFGCL_mcd => _collisions.WithForeground,
                 _ => _registers[register],
             };
             return (byte)(value | s_unusedBits[(int)register]);
@@ -353,34 +366,50 @@ namespace RetroCore.Chips.MOS.Video.VICII
         public override void Write(uint address, byte value)
         {
             _pins = value;
-            Store((VReg)(address & RegisterMask), value);
+            Store((Vic2Register)(address & RegisterMask), value);
         }
 
+        private static byte[] MakeUnusedBits()
+        {
+            byte[] bits = new byte[Vic2Registers.Count];
+            bits[(int)Vic2Register.SCROLX_ctrl_2] = 0xC0;
+            bits[(int)Vic2Register.VMCSB_mem_ptrs] = 0x01;
+            bits[(int)Vic2Register.VICIRQ_int_latch] = 0x70;
+            bits[(int)Vic2Register.IRQMSK_int_mask] = 0xF0;
+            Array.Fill(bits, (byte)0xF0, (int)Vic2Register.EXTCOL_ec, Vic2Register.SP7COL - Vic2Register.EXTCOL_ec + 1);
+            Array.Fill(bits, (byte)0xFF, (int)Vic2Register.XSCAN, Vic2Register.Unused3F - Vic2Register.XSCAN + 1);
+            return bits;
+        }
+
+        private static ushort NoMemory(ushort address) => 0;
+
+        private static byte NoProcessor() => NobodyAnswers;
+
         // Keeps a value and tells the parts it is for. When a part shows the change is its own business.
-        private void Store(VReg register, byte value)
+        private void Store(Vic2Register register, byte value)
         {
             int number = (int)register;
-            if (number >= (int)VReg.EXTCOL_ec)
+            if (number >= (int)Vic2Register.EXTCOL_ec)
             {
-                if (number <= (int)VReg.SP7COL)
+                if (number <= (int)Vic2Register.SP7COL)
                 {
                     _registers[register] = (byte)(value & 0x0F);
                     _picture.SetColour(number, value & 0x0F);
                 }
                 return;
             }
-            if (register == VReg.VICIRQ_int_latch)
+            if (register == Vic2Register.VICIRQ_int_latch)
             {
                 _interrupts.Acknowledge(value);
                 return;
             }
-            if (register == VReg.IRQMSK_int_mask)
+            if (register == Vic2Register.IRQMSK_int_mask)
             {
                 _interrupts.SetMask(value);
                 return;
             }
             _registers[register] = value;
-            if (number < (int)VReg.MSIGX_mx8)
+            if (number < (int)Vic2Register.MSIGX_mx8)
             {
                 if ((number & 1) == 0)
                 {
@@ -394,43 +423,43 @@ namespace RetroCore.Chips.MOS.Video.VICII
             }
             switch (register)
             {
-                case VReg.MSIGX_mx8:
-                    for (int sprite = 0; sprite < SpriteCounters.Count; sprite++)
+                case Vic2Register.MSIGX_mx8:
+                    for (int sprite = 0; sprite < Vic2SpriteCounters.Count; sprite++)
                     {
                         StoreSpriteX(sprite);
                     }
                     break;
-                case VReg.SCROLY_ctrl_1:
-                    bool displayEnabled = (value & (int)Ctrl1Bits.DEN) != 0;
-                    _raster.SetHigh((value & (int)Ctrl1Bits.RST8) != 0);
-                    _badLine.SetControl(value & (int)Ctrl1Bits.YSCROLL, displayEnabled);
-                    _border.SetRows((value & (int)Ctrl1Bits.RSEL) != 0, displayEnabled);
+                case Vic2Register.SCROLY_ctrl_1:
+                    bool displayEnabled = (value & (int)Vic2Control1Bits.DEN) != 0;
+                    _raster.SetHigh((value & (int)Vic2Control1Bits.RST8) != 0);
+                    _badLine.SetControl(value & (int)Vic2Control1Bits.YSCROLL, displayEnabled);
+                    _border.SetRows((value & (int)Vic2Control1Bits.RSEL) != 0, displayEnabled);
                     StoreMode();
                     break;
-                case VReg.RASTER:
+                case Vic2Register.RASTER:
                     _raster.SetLow(value);
                     break;
-                case VReg.SPENA_me:
+                case Vic2Register.SPENA_me:
                     _sprites.SetEnabled(value);
                     break;
-                case VReg.SCROLX_ctrl_2:
-                    _graphics.SetScroll(value & (int)Ctrl2Bits.XSCROLL);
-                    _border.SetColumns((value & (int)Ctrl2Bits.CSEL) != 0);
+                case Vic2Register.SCROLX_ctrl_2:
+                    _graphics.SetScroll(value & (int)Vic2Control2Bits.XSCROLL);
+                    _border.SetColumns((value & (int)Vic2Control2Bits.CSEL) != 0);
                     StoreMode();
                     break;
-                case VReg.XPAND_mye:
-                    _sprites.SetExpandY(value, (_steps[_index].Actions & StepActions.ExpansionWriteDisturbs) != 0);
+                case Vic2Register.XPAND_mye:
+                    _sprites.SetExpandY(value, (_steps[_index].Actions & Vic2StepActions.ExpansionWriteDisturbs) != 0);
                     break;
-                case VReg.VMCSB_mem_ptrs:
+                case Vic2Register.VMCSB_mem_ptrs:
                     _addresses.SetPointers(value);
                     break;
-                case VReg.SPBGPR_mdp:
+                case Vic2Register.SPBGPR_mdp:
                     _spriteDots.SetBehind(value);
                     break;
-                case VReg.SPMC_mmc:
+                case Vic2Register.SPMC_mmc:
                     _spriteDots.SetMulticolour(value);
                     break;
-                case VReg.XXPAND_mxe:
+                case Vic2Register.XXPAND_mxe:
                     _spriteDots.SetExpandX(value);
                     break;
                 default:
@@ -440,44 +469,15 @@ namespace RetroCore.Chips.MOS.Video.VICII
 
         private void StoreSpriteX(int sprite)
         {
-            int high = (_registers[VReg.MSIGX_mx8] >> sprite) & 1;
-            _spriteDots.SetX(sprite, _registers[(VReg)(2 * sprite)] | (high << 8));
+            int high = (_registers[Vic2Register.MSIGX_mx8] >> sprite) & 1;
+            _spriteDots.SetX(sprite, _registers[(Vic2Register)(2 * sprite)] | (high << 8));
         }
 
         private void StoreMode()
         {
-            GraphicsMode mode = Mode;
+            Vic2GraphicsMode mode = Mode;
             _addresses.SetMode(mode);
             _graphics.SetMode(mode);
         }
-
-        private GraphicsMode Mode
-        {
-            get
-            {
-                GraphicsMode mode = GraphicsMode.Text;
-                int controlY = _registers[VReg.SCROLY_ctrl_1];
-                mode |= (controlY & (int)Ctrl1Bits.ECM) != 0 ? GraphicsMode.Ecm : 0;
-                mode |= (controlY & (int)Ctrl1Bits.BMM) != 0 ? GraphicsMode.Bmm : 0;
-                mode |= (_registers[VReg.SCROLX_ctrl_2] & (int)Ctrl2Bits.MCM) != 0 ? GraphicsMode.Mcm : 0;
-                return mode;
-            }
-        }
-
-        private static byte[] MakeUnusedBits()
-        {
-            byte[] bits = new byte[VicRegisters.Count];
-            bits[(int)VReg.SCROLX_ctrl_2] = 0xC0;
-            bits[(int)VReg.VMCSB_mem_ptrs] = 0x01;
-            bits[(int)VReg.VICIRQ_int_latch] = 0x70;
-            bits[(int)VReg.IRQMSK_int_mask] = 0xF0;
-            Array.Fill(bits, (byte)0xF0, (int)VReg.EXTCOL_ec, VReg.SP7COL - VReg.EXTCOL_ec + 1);
-            Array.Fill(bits, (byte)0xFF, (int)VReg.XSCAN, VReg.Unused3F - VReg.XSCAN + 1);
-            return bits;
-        }
-
-        private static ushort NoMemory(ushort address) => 0;
-
-        private static byte NoProcessor() => NobodyAnswers;
     }
 }

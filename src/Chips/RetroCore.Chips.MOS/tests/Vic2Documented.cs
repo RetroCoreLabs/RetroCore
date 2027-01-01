@@ -13,6 +13,9 @@ namespace RetroCore.Chips.MOS.Tests
     /// </summary>
     internal sealed class Vic2Documented
     {
+        private readonly int _clocks;
+        private readonly bool _longLine;
+
         /// <summary>
         /// First line that can be a bad line ([B] 3.5).
         /// </summary>
@@ -25,9 +28,6 @@ namespace RetroCore.Chips.MOS.Tests
         // The first of the five clocks with BA low for each sprite (the same diagrams).
         private static readonly int[] BaClock63 = { 55, 57, 59, 61, 63, 2, 4, 6 };
         private static readonly int[] BaClock65 = { 56, 58, 60, 62, 64, 1, 3, 5 };
-
-        private readonly int _clocks;
-        private readonly bool _longLine;
 
         /// <summary>
         /// Makes the tables for one length of line.
@@ -96,6 +96,65 @@ namespace RetroCore.Chips.MOS.Tests
         internal static int PointerClock(bool longLine, int sprite)
         {
             return longLine ? PointerClock65[sprite] : PointerClock63[sprite];
+        }
+
+        /// <summary>
+        /// The colour of a dot of graphics, and whether it is foreground ([B] 3.7.3.1 to 3.7.3.8; for the
+        /// foreground also 3.8.2).
+        /// </summary>
+        /// <param name="mode">
+        /// ECM, BMM, MCM as the bits 2, 1, 0.
+        /// </param>
+        /// <param name="pointer">
+        /// The 12 bits of the column's pointer.
+        /// </param>
+        /// <param name="data">
+        /// The byte of the graphics read.
+        /// </param>
+        /// <param name="dot">
+        /// The dot, 0 on the left.
+        /// </param>
+        /// <param name="background">
+        /// The four background colours.
+        /// </param>
+        /// <param name="foreground">
+        /// True if the dot counts for priority and collisions.
+        /// </param>
+        /// <returns>
+        /// The colour number.
+        /// </returns>
+        internal static int GraphicsDot(int mode, int pointer, int data, int dot, ReadOnlySpan<byte> background, out bool foreground)
+        {
+            bool multicolour = (mode & 1) != 0;
+            bool bitmap = (mode & 2) != 0;
+            bool wide = multicolour && (bitmap || (pointer & 0x800) != 0);
+            int colour = pointer >> 8;
+            int bits;
+            if (wide)
+            {
+                bits = (data >> (6 - (dot & 6))) & 3;
+                foreground = bits >= 2;
+            }
+            else
+            {
+                bits = (data >> (7 - dot)) & 1;
+                foreground = bits != 0;
+            }
+            switch (mode)
+            {
+                case 0:
+                    return foreground ? colour : background[0];
+                case 1:
+                    return bits == 0 ? background[0] : foreground && (!wide || bits == 3) ? colour & 7 : background[bits];
+                case 2:
+                    return foreground ? (pointer >> 4) & 15 : pointer & 15;
+                case 3:
+                    return bits == 0 ? background[0] : bits == 1 ? (pointer >> 4) & 15 : bits == 2 ? pointer & 15 : colour;
+                case 4:
+                    return foreground ? colour : background[(pointer >> 6) & 3];
+                default:
+                    return 0;       // the invalid modes are black
+            }
         }
 
         /// <summary>
@@ -346,65 +405,6 @@ namespace RetroCore.Chips.MOS.Tests
                 }
             }
             return bench.ReadFault;
-        }
-
-        /// <summary>
-        /// The colour of a dot of graphics, and whether it is foreground ([B] 3.7.3.1 to 3.7.3.8; for the
-        /// foreground also 3.8.2).
-        /// </summary>
-        /// <param name="mode">
-        /// ECM, BMM, MCM as the bits 2, 1, 0.
-        /// </param>
-        /// <param name="pointer">
-        /// The 12 bits of the column's pointer.
-        /// </param>
-        /// <param name="data">
-        /// The byte of the graphics read.
-        /// </param>
-        /// <param name="dot">
-        /// The dot, 0 on the left.
-        /// </param>
-        /// <param name="background">
-        /// The four background colours.
-        /// </param>
-        /// <param name="foreground">
-        /// True if the dot counts for priority and collisions.
-        /// </param>
-        /// <returns>
-        /// The colour number.
-        /// </returns>
-        internal static int GraphicsDot(int mode, int pointer, int data, int dot, ReadOnlySpan<byte> background, out bool foreground)
-        {
-            bool multicolour = (mode & 1) != 0;
-            bool bitmap = (mode & 2) != 0;
-            bool wide = multicolour && (bitmap || (pointer & 0x800) != 0);
-            int colour = pointer >> 8;
-            int bits;
-            if (wide)
-            {
-                bits = (data >> (6 - (dot & 6))) & 3;
-                foreground = bits >= 2;
-            }
-            else
-            {
-                bits = (data >> (7 - dot)) & 1;
-                foreground = bits != 0;
-            }
-            switch (mode)
-            {
-                case 0:
-                    return foreground ? colour : background[0];
-                case 1:
-                    return bits == 0 ? background[0] : foreground && (!wide || bits == 3) ? colour & 7 : background[bits];
-                case 2:
-                    return foreground ? (pointer >> 4) & 15 : pointer & 15;
-                case 3:
-                    return bits == 0 ? background[0] : bits == 1 ? (pointer >> 4) & 15 : bits == 2 ? pointer & 15 : colour;
-                case 4:
-                    return foreground ? colour : background[(pointer >> 6) & 3];
-                default:
-                    return 0;       // the invalid modes are black
-            }
         }
 
         // The row of a sprite's data that a clock belongs to, or -1 without DMA. The DMA goes on in clock 55 of the

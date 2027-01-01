@@ -14,9 +14,9 @@ namespace RetroCore.Chips.MOS.Video.VICII
     /// The 6569R1 and 6567R56A are said to set the flag only if the input is low in the first clock of a frame
     /// [no document]; that is not done here.
     /// </remarks>
-    internal sealed class LightPen
+    internal sealed class Vic2LightPen
     {
-        private readonly VicInterrupts _interrupts;
+        private readonly Vic2Interrupts _interrupts;
         private bool _low;
         private bool _usedInThisFrame;
 
@@ -26,7 +26,7 @@ namespace RetroCore.Chips.MOS.Video.VICII
         /// <param name="interrupts">
         /// Where an edge reports.
         /// </param>
-        internal LightPen(VicInterrupts interrupts)
+        internal Vic2LightPen(Vic2Interrupts interrupts)
         {
             _interrupts = interrupts;
         }
@@ -105,7 +105,7 @@ namespace RetroCore.Chips.MOS.Video.VICII
             _usedInThisFrame = true;
             X = (x >> 1) & 0xFF;
             Y = line & 0xFF;
-            _interrupts.Raise(InterruptBits.LP);
+            _interrupts.Raise(Vic2InterruptBits.LP);
         }
     }
 }

@@ -200,6 +200,8 @@ Kickstart 3.0 (39.106), 3.1 (40.68 and 40.70) and 3.1.4 for the A4000 are known 
   is not used with them. The 68040 runs at 25 MHz and the 68060 at 50 MHz, with the same board memory. The 68060 starts with its floating point unit switched off, after power on,
   after a reset and after the RESET instruction: Kickstart 3.1 knows nothing of the 68060 and does not get to its first task
   with the unit on. A system made for the 68060 switches it on (Unix does).
+  Workbench 3.1 restarts without end on the 68060, as on a real machine: Commodore's `68040.library` on its disk
+  uses an instruction the 68060 lacks. Use Workbench 3.1.4, or rename the library on the disk.
 - `--fpu=none` or `68882`: the floating point chip in the socket beside the processor. The socket was empty in the shop.
 - `--cdrom=on`: a CD drive (ATAPI) as slave on the IDE cable, for `.iso` and `.cue` images. It takes the place of the second
   hard disk. The Amiga 1200 has the same option. Kickstart does not start from it.

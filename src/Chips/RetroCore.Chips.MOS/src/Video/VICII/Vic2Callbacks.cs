@@ -16,7 +16,7 @@ namespace RetroCore.Chips.MOS.Video.VICII
     /// <returns>
     /// The byte in bits 7-0 and the colour RAM in bits 11-8: the chip has 12 data lines ([B] 2.4.2).
     /// </returns>
-    public delegate ushort VicMemoryFetch(ushort address);
+    public delegate ushort Vic2MemoryFetch(ushort address);
 
     /// <summary>
     /// Tells whether the chip sees the character ROM at an address.
@@ -27,7 +27,7 @@ namespace RetroCore.Chips.MOS.Video.VICII
     /// <returns>
     /// True for the character ROM.
     /// </returns>
-    public delegate bool VicAddressCheck(ushort address);
+    public delegate bool Vic2AddressCheck(ushort address);
 
     /// <summary>
     /// Gives the byte on the data bus of the processor.
@@ -35,7 +35,7 @@ namespace RetroCore.Chips.MOS.Video.VICII
     /// <returns>
     /// The byte.
     /// </returns>
-    public delegate byte VicProcessorBus();
+    public delegate byte Vic2ProcessorBus();
 
     /// <summary>
     /// Gets the level of the chip's BA output when it changes ([B] 2.4.3).
@@ -43,5 +43,5 @@ namespace RetroCore.Chips.MOS.Video.VICII
     /// <param name="low">
     /// True while BA is low: the processor stops at its next read.
     /// </param>
-    public delegate void VicBaOutput(bool low);
+    public delegate void Vic2BaOutput(bool low);
 }

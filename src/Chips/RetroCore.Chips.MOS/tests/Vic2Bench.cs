@@ -21,6 +21,15 @@ namespace RetroCore.Chips.MOS.Tests
     /// </remarks>
     internal sealed class Vic2Bench
     {
+        private readonly ushort[] _first;
+        private readonly ushort[] _second;
+        private readonly bool[] _ba;
+        private readonly int _pictureWidth;
+        private readonly int _pictureHeight;
+        private int _firstNow;
+        private int _secondNow;
+        private int _secondBefore;
+
         // Register numbers, from $D000 up ([B] 3.2).
         internal const int SpriteXHigh = 0x10;
         internal const int ControlY = 0x11;
@@ -57,15 +66,6 @@ namespace RetroCore.Chips.MOS.Tests
         private const uint Base = 0xD000;
         private const int StartLine = 100;
 
-        private readonly ushort[] _first;
-        private readonly ushort[] _second;
-        private readonly bool[] _ba;
-        private readonly int _pictureWidth;
-        private readonly int _pictureHeight;
-        private int _firstNow;
-        private int _secondNow;
-        private int _secondBefore;
-
         /// <summary>
         /// Makes a chip, resets it and runs it to clock 1 of line 100, the clock in which the line number goes up
         /// ([B] 3.6.3, 3.12). All registers are 0 then, but for 25 rows and 40 columns, picture off.
@@ -82,9 +82,9 @@ namespace RetroCore.Chips.MOS.Tests
             Chip = longLine ? new MOS6567(Base) : new MOS6569(Base);
             ClocksPerLine = longLine ? 65 : 63;
             Lines = longLine ? 263 : 312;
-            VicTiming timing = longLine ? VicTiming.Ntsc() : VicTiming.Pal();
-            _pictureWidth = timing.VisibleW;
-            _pictureHeight = timing.VisibleH;
+            Vic2Timing timing = longLine ? Vic2Timing.Ntsc() : Vic2Timing.Pal();
+            _pictureWidth = timing.VisibleWidth;
+            _pictureHeight = timing.VisibleHeight;
             _first = new ushort[Lines * ClocksPerLine];
             _second = new ushort[Lines * ClocksPerLine];
             _ba = new bool[Lines * ClocksPerLine];
@@ -446,7 +446,7 @@ namespace RetroCore.Chips.MOS.Tests
         {
             for (int i = 0; i < 16; i++)
             {
-                if (((VicPalette.Colors[i] ^ dot) & 0x00FFFFFF) == 0)
+                if (((Vic2Palette.Colors[i] ^ dot) & 0x00FFFFFF) == 0)
                 {
                     return (byte)i;
                 }
@@ -502,151 +502,6 @@ namespace RetroCore.Chips.MOS.Tests
             if (ReadFault.Length == 0)
             {
                 ReadFault = "line " + Line + " clock " + Clock + ": " + text;
-            }
-        }
-    }
-
-    /// <summary>
-    /// A finished picture as colour numbers, asked by sprite X and raster line.
-    /// </summary>
-    internal sealed class Vic2Picture
-    {
-        // The row begins 8 dots before X 0, in the last clock of the X count before ([B] 3.6.3).
-        private const int DotsBeforeZero = 8;
-        private readonly byte[] _colours;
-        private readonly int _width;
-        private readonly int _firstLine;
-        private readonly int _xValues;
-
-        /// <summary>
-        /// Wraps the dots.
-        /// </summary>
-        /// <param name="colours">
-        /// Colour numbers, row by row.
-        /// </param>
-        /// <param name="width">
-        /// Dots in a row.
-        /// </param>
-        /// <param name="firstLine">
-        /// Raster line of the first row.
-        /// </param>
-        /// <param name="xValues">
-        /// Number of X positions that exist: 504 or 512.
-        /// </param>
-        internal Vic2Picture(byte[] colours, int width, int firstLine, int xValues)
-        {
-            _colours = colours;
-            _width = width;
-            _firstLine = firstLine;
-            _xValues = xValues;
-        }
-
-        /// <summary>
-        /// The first X shown, counted down from 0.
-        /// </summary>
-        internal int Left => -DotsBeforeZero;
-
-        /// <summary>
-        /// The X after the last one shown.
-        /// </summary>
-        internal int Right => _width - DotsBeforeZero;
-
-        /// <summary>
-        /// The colour at a dot.
-        /// </summary>
-        /// <param name="x">
-        /// X on the scale of the sprite positions; the dots before 0 are negative.
-        /// </param>
-        /// <param name="line">
-        /// The raster line.
-        /// </param>
-        /// <returns>
-        /// The colour number.
-        /// </returns>
-        internal int At(int x, int line)
-        {
-            int column = x >= Right ? x - _xValues + DotsBeforeZero : x + DotsBeforeZero;
-            return _colours[((line - _firstLine) * _width) + column];
-        }
-
-        /// <summary>
-        /// Compares a run of dots with one colour.
-        /// </summary>
-        /// <param name="line">
-        /// The raster line.
-        /// </param>
-        /// <param name="from">
-        /// First X.
-        /// </param>
-        /// <param name="to">
-        /// X after the last.
-        /// </param>
-        /// <param name="colour">
-        /// The colour expected.
-        /// </param>
-        /// <returns>
-        /// An empty text, or the first dot that differs.
-        /// </returns>
-        internal string Differs(int line, int from, int to, int colour)
-        {
-            for (int x = from; x < to; x++)
-            {
-                if (At(x, line) != colour)
-                {
-                    return "line " + line + " X " + x + ": colour " + At(x, line) + ", expected " + colour + "; ";
-                }
-            }
-            return string.Empty;
-        }
-    }
-
-    /// <summary>
-    /// Numbers that look random and are the same in every run.
-    /// </summary>
-    internal sealed class Vic2Numbers
-    {
-        private uint _state;
-
-        /// <summary>
-        /// Starts a row of numbers.
-        /// </summary>
-        /// <param name="seed">
-        /// Which row.
-        /// </param>
-        internal Vic2Numbers(int seed)
-        {
-            _state = ((uint)seed * 2654435761u) ^ 0x9E3779B9u;
-            _state = _state == 0 ? 1 : _state;
-        }
-
-        /// <summary>
-        /// The next number.
-        /// </summary>
-        /// <param name="below">
-        /// It is smaller than this.
-        /// </param>
-        /// <returns>
-        /// The number, 0 or more.
-        /// </returns>
-        internal int Next(int below)
-        {
-            _state ^= _state << 13;
-            _state ^= _state >> 17;
-            _state ^= _state << 5;
-            return (int)((_state >> 4) % (uint)below);
-        }
-
-        /// <summary>
-        /// Fills a memory with 12-bit values.
-        /// </summary>
-        /// <param name="memory">
-        /// The memory.
-        /// </param>
-        internal void Fill(ushort[] memory)
-        {
-            for (int i = 0; i < memory.Length; i++)
-            {
-                memory[i] = (ushort)Next(0x1000);
             }
         }
     }

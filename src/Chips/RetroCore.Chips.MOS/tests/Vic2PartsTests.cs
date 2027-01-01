@@ -12,7 +12,7 @@ using RetroCore.Chips.MOS.Video.VICII;
 namespace RetroCore.Chips.MOS.Tests
 {
     /// <summary>
-    /// The small parts of the VIC-II, each on its own. The paragraphs are those of [B], named at <see cref="VicLine"/>.
+    /// The small parts of the VIC-II, each on its own. The paragraphs are those of [B], named at <see cref="Vic2Line"/>.
     /// </summary>
     [TestFixture]
     public sealed class Vic2PartsTests
@@ -23,11 +23,11 @@ namespace RetroCore.Chips.MOS.Tests
         [Test]
         public void Interrupts_OutputFollowsFlagsAndMask()
         {
-            VicInterrupts interrupts = new VicInterrupts();
+            Vic2Interrupts interrupts = new Vic2Interrupts();
             List<bool> told = new List<bool>();
             interrupts.OutputChanged += told.Add;
 
-            interrupts.Raise(InterruptBits.RST);
+            interrupts.Raise(Vic2InterruptBits.RST);
             Assert.That(interrupts.Output, Is.False);
             Assert.That(interrupts.Flags, Is.EqualTo(0x01));
 
@@ -35,7 +35,7 @@ namespace RetroCore.Chips.MOS.Tests
             Assert.That(interrupts.Output, Is.True);
             Assert.That(interrupts.Flags, Is.EqualTo(0x81));
 
-            interrupts.Raise(InterruptBits.MMC);
+            interrupts.Raise(Vic2InterruptBits.MMC);
             interrupts.Acknowledge(0x01);
             Assert.That(interrupts.Output, Is.True, "the other source is still there");
             interrupts.Acknowledge(0x04);
@@ -49,7 +49,7 @@ namespace RetroCore.Chips.MOS.Tests
         [Test]
         public void Raster_AfterTheLastLine_WaitsForTheFrame()
         {
-            RasterCounter raster = new RasterCounter(3, new VicInterrupts());
+            Vic2RasterCounter raster = new Vic2RasterCounter(3, new Vic2Interrupts());
             raster.Reset(100);
             raster.Next();
             raster.Next();
@@ -69,8 +69,8 @@ namespace RetroCore.Chips.MOS.Tests
         [Test]
         public void Raster_LineMetTwice_InterruptsOnce()
         {
-            VicInterrupts interrupts = new VicInterrupts();
-            RasterCounter raster = new RasterCounter(312, interrupts);
+            Vic2Interrupts interrupts = new Vic2Interrupts();
+            Vic2RasterCounter raster = new Vic2RasterCounter(312, interrupts);
             raster.Reset(1);
             raster.Next();
             raster.Compare();
@@ -95,8 +95,8 @@ namespace RetroCore.Chips.MOS.Tests
         [Test]
         public void Raster_WrittenInTheLastClock_MissesTheLine()
         {
-            VicInterrupts interrupts = new VicInterrupts();
-            RasterCounter raster = new RasterCounter(312, interrupts);
+            Vic2Interrupts interrupts = new Vic2Interrupts();
+            Vic2RasterCounter raster = new Vic2RasterCounter(312, interrupts);
             raster.Reset(5);
             raster.Next();
             raster.Compare();
@@ -112,8 +112,8 @@ namespace RetroCore.Chips.MOS.Tests
         [Test]
         public void Raster_NinthBit_IsCompared()
         {
-            VicInterrupts interrupts = new VicInterrupts();
-            RasterCounter raster = new RasterCounter(312, interrupts);
+            Vic2Interrupts interrupts = new Vic2Interrupts();
+            Vic2RasterCounter raster = new Vic2RasterCounter(312, interrupts);
             raster.Reset(0);
             raster.SetHigh(true);
             for (int line = 1; line < 256; line++)
@@ -133,7 +133,7 @@ namespace RetroCore.Chips.MOS.Tests
         [Test]
         public void BadLine_NeedsLineScrollAndDisplayEnable()
         {
-            BadLineDetector detector = new BadLineDetector();
+            Vic2BadLineDetector detector = new Vic2BadLineDetector();
             detector.Reset();
             detector.SetControl(3, displayEnabled: false);
             detector.SetLine(0x30);
@@ -155,7 +155,7 @@ namespace RetroCore.Chips.MOS.Tests
         [Test]
         public void Rows_EightLines_MakeATextRow()
         {
-            RowCounters rows = new RowCounters();
+            Vic2RowCounters rows = new Vic2RowCounters();
             rows.Reset();
             rows.StartFrame();
             rows.EnterDisplay();
@@ -183,7 +183,7 @@ namespace RetroCore.Chips.MOS.Tests
         [Test]
         public void Rows_BadLineAtTheEnd_StartsTheRowAgain()
         {
-            RowCounters rows = new RowCounters();
+            Vic2RowCounters rows = new Vic2RowCounters();
             rows.Reset();
             rows.EnterDisplay();
             rows.Load(true);
@@ -203,7 +203,7 @@ namespace RetroCore.Chips.MOS.Tests
         [Test]
         public void Bus_IsGrantedInTheFourthClock()
         {
-            BusRequest bus = new BusRequest();
+            Vic2BusRequest bus = new Vic2BusRequest();
             for (int round = 0; round < 2; round++)
             {
                 for (int clock = 1; clock < 50; clock++)
@@ -224,7 +224,7 @@ namespace RetroCore.Chips.MOS.Tests
         [Test]
         public void Addresses_FollowTheMode()
         {
-            MemoryAddresses addresses = new MemoryAddresses();
+            Vic2MemoryAddresses addresses = new Vic2MemoryAddresses();
             addresses.Reset();
             addresses.SetPointers(0x1D);
             Assert.That(addresses.CharacterPointer(0x3E7), Is.EqualTo(0x07E7));
@@ -233,11 +233,11 @@ namespace RetroCore.Chips.MOS.Tests
             Assert.That(addresses.NextRefresh(), Is.EqualTo(0x3FFE));
             Assert.That(addresses.Graphics(0xFFF, 0x123, 5), Is.EqualTo(0x3000 | 0x7F8 | 5), "text");
             Assert.That(addresses.IdleGraphics(), Is.EqualTo(0x3FFF));
-            addresses.SetMode(GraphicsMode.Ecm);
+            addresses.SetMode(Vic2GraphicsMode.Ecm);
             addresses.EndClock();
             Assert.That(addresses.Graphics(0xFFF, 0x123, 5), Is.EqualTo(0x3000 | 0x1F8 | 5), "ECM");
             Assert.That(addresses.IdleGraphics(), Is.EqualTo(0x39FF));
-            addresses.SetMode(GraphicsMode.Bmm);
+            addresses.SetMode(Vic2GraphicsMode.Bmm);
             addresses.EndClock();
             Assert.That(addresses.Graphics(0xFFF, 0x123, 5), Is.EqualTo(0x2000 | (0x123 << 3) | 5), "bitmap");
         }
@@ -251,14 +251,14 @@ namespace RetroCore.Chips.MOS.Tests
         [Test]
         public void Dots_ShowTheBitsFromTheLeft([Values(0x00, 0x1B, 0x80, 0xA7, 0xFF)] int bits)
         {
-            for (int dot = 0; dot < Dots.InCell; dot++)
+            for (int dot = 0; dot < Vic2Dots.InCell; dot++)
             {
                 int pair = (bits >> (6 - (dot & 6))) & 3;
                 ulong place = 0xFFUL << (dot * 8);
-                Assert.That((Dots.Single((byte)bits) & place) != 0, Is.EqualTo((bits & (0x80 >> dot)) != 0));
-                Assert.That((Dots.PairHigh((byte)bits) & place) != 0, Is.EqualTo((pair & 2) != 0));
-                Assert.That((Dots.PairLow((byte)bits) & place) != 0, Is.EqualTo((pair & 1) != 0));
-                Assert.That((Dots.Before(dot) & place) != 0, Is.False);
+                Assert.That((Vic2Dots.Single((byte)bits) & place) != 0, Is.EqualTo((bits & (0x80 >> dot)) != 0));
+                Assert.That((Vic2Dots.PairHigh((byte)bits) & place) != 0, Is.EqualTo((pair & 2) != 0));
+                Assert.That((Vic2Dots.PairLow((byte)bits) & place) != 0, Is.EqualTo((pair & 1) != 0));
+                Assert.That((Vic2Dots.Before(dot) & place) != 0, Is.False);
             }
         }
 
@@ -285,15 +285,15 @@ namespace RetroCore.Chips.MOS.Tests
         [TestCase(7, "00000000", "....####")]
         public void Graphics_EachMode_HasItsColours(int mode, string expected, string foreground)
         {
-            GraphicsSequencer graphics = new GraphicsSequencer();
-            graphics.SetMode((GraphicsMode)mode);
+            Vic2GraphicsSequencer graphics = new Vic2GraphicsSequencer();
+            graphics.SetMode((Vic2GraphicsMode)mode);
             graphics.Reset();
             graphics.Read(0x1B, 0xCA5);
             graphics.NextCell(shutOff: false);
             ulong cell = graphics.NextCell(shutOff: false);
             Assert.That(CodesOf(cell), Is.EqualTo(expected));
             string front = string.Empty;
-            for (int dot = 0; dot < Dots.InCell; dot++)
+            for (int dot = 0; dot < Vic2Dots.InCell; dot++)
             {
                 front += ((graphics.ForegroundDots >> (dot * 8)) & 0xFF) != 0 ? '#' : '.';
             }
@@ -309,7 +309,7 @@ namespace RetroCore.Chips.MOS.Tests
         [Test]
         public void Graphics_Scroll_LoadsLater([Range(0, 7)] int scroll)
         {
-            GraphicsSequencer graphics = new GraphicsSequencer();
+            Vic2GraphicsSequencer graphics = new Vic2GraphicsSequencer();
             graphics.SetScroll(scroll);
             graphics.Reset();
             graphics.Read(0xFF, 0x100);
@@ -327,7 +327,7 @@ namespace RetroCore.Chips.MOS.Tests
         [Test]
         public void Graphics_ShutOff_IsBackground()
         {
-            GraphicsSequencer graphics = new GraphicsSequencer();
+            Vic2GraphicsSequencer graphics = new Vic2GraphicsSequencer();
             graphics.Reset();
             graphics.Read(0xFF, 0x500);
             graphics.NextCell(true);
@@ -341,13 +341,13 @@ namespace RetroCore.Chips.MOS.Tests
         [Test]
         public void Graphics_PairAtTheRightEdge_IsCutOff()
         {
-            GraphicsSequencer graphics = new GraphicsSequencer();
-            graphics.SetMode(GraphicsMode.Bmm);
+            Vic2GraphicsSequencer graphics = new Vic2GraphicsSequencer();
+            graphics.SetMode(Vic2GraphicsMode.Bmm);
             graphics.SetScroll(1);
             graphics.Reset();
             graphics.Read(0xFF, 0x21);
             graphics.NextCell(false);
-            graphics.SetMode(GraphicsMode.Bmm | GraphicsMode.Mcm);
+            graphics.SetMode(Vic2GraphicsMode.Bmm | Vic2GraphicsMode.Mcm);
             graphics.NextCell(false);
             Assert.That(CodesOf(graphics.NextCell(false)), Is.EqualTo("1aaaaaaa"));
         }
@@ -361,7 +361,7 @@ namespace RetroCore.Chips.MOS.Tests
         [Test]
         public void SpriteCounters_ReadAllBytes([Values] bool expanded)
         {
-            SpriteCounters counters = new SpriteCounters();
+            Vic2SpriteCounters counters = new Vic2SpriteCounters();
             counters.Reset();
             counters.SetY(2, 50);
             counters.SetEnabled(1 << 2);
@@ -404,7 +404,7 @@ namespace RetroCore.Chips.MOS.Tests
         [TestCase(1, 3, 7)]
         public void SpriteCounters_ExpansionClearedInTheClockBefore_MixesTheCounters(int lines, int before, int after)
         {
-            SpriteCounters counters = new SpriteCounters();
+            Vic2SpriteCounters counters = new Vic2SpriteCounters();
             counters.Reset();
             counters.SetY(0, 50);
             counters.SetEnabled(1);
@@ -435,7 +435,7 @@ namespace RetroCore.Chips.MOS.Tests
         [Test]
         public void SpriteSequencers_ShowTheBitsAtX([Values(24, 27, 31, 200)] int x, [Values] bool wide)
         {
-            SpriteSequencers sprites = NewSprites();
+            Vic2SpriteSequencers sprites = NewSprites();
             sprites.SetX(0, x);
             sprites.SetExpandX(wide ? 1 : 0);
             string dots = LineOf(sprites, 0xA0, 0x00, 0x01);
@@ -455,7 +455,7 @@ namespace RetroCore.Chips.MOS.Tests
         [Test]
         public void SpriteSequencers_Multicolour_ShowsPairs()
         {
-            SpriteSequencers sprites = NewSprites();
+            Vic2SpriteSequencers sprites = NewSprites();
             sprites.SetX(0, 100);
             sprites.SetMulticolour(1);
             string dots = LineOf(sprites, 0x1B, 0xE4, 0xC0);
@@ -472,23 +472,23 @@ namespace RetroCore.Chips.MOS.Tests
         /// <param name="colour">
         /// The colour register of that dot, for the pair 11.
         /// </param>
-        [TestCase(false, (int)VReg.SPMC1)]
-        [TestCase(true, (int)VReg.SP0COL)]
+        [TestCase(false, (int)Vic2Register.SPMC1)]
+        [TestCase(true, (int)Vic2Register.SP0COL)]
         public void SpriteSequencers_LastDotBeforeTheGap(bool isLaterChip, int colour)
         {
             const int Cell = 16;
-            SpriteSequencers sprites = NewSprites();
+            Vic2SpriteSequencers sprites = NewSprites();
             sprites.IsLaterChip = isLaterChip;
-            sprites.SetX(0, (Cell - 13) * Dots.InCell);
+            sprites.SetX(0, (Cell - 13) * Vic2Dots.InCell);
             sprites.SetMulticolour(1);
             Fill(sprites, 0, 0xFF, 0xFF, 0xFF);
             sprites.CheckDisplay(1, 1);
             sprites.NextCell(0, -1, -1);
             Assert.That(sprites.NextCell(Cell, 0, -1), Is.True);
-            for (int dot = 0; dot < Dots.InCell; dot++)
+            for (int dot = 0; dot < Vic2Dots.InCell; dot++)
             {
                 int code = (int)(sprites.Cells[0].Codes >> (dot * 8)) & 0xFF;
-                Assert.That(code, Is.EqualTo(dot < 2 ? (int)VReg.SPMC1 : colour), "dot " + dot);
+                Assert.That(code, Is.EqualTo(dot < 2 ? (int)Vic2Register.SPMC1 : colour), "dot " + dot);
             }
         }
 
@@ -498,7 +498,7 @@ namespace RetroCore.Chips.MOS.Tests
         [Test]
         public void SpriteSequencers_FrontSpriteDecides()
         {
-            SpriteSequencers sprites = NewSprites();
+            Vic2SpriteSequencers sprites = NewSprites();
             sprites.SetX(0, 24);
             sprites.SetX(1, 24);
             sprites.SetBehind(1);
@@ -507,12 +507,12 @@ namespace RetroCore.Chips.MOS.Tests
             sprites.CheckDisplay(3, 3);
             sprites.NextCell(20, -1, -1);
             Assert.That(sprites.NextCell(16, -1, -1), Is.True);
-            ulong foreground = Dots.Before(6) & ~Dots.Before(2);
-            ulong cell = sprites.Over(Dots.Fill(5), foreground);
-            uint first = (uint)VReg.SP0COL;
+            ulong foreground = Vic2Dots.Before(6) & ~Vic2Dots.Before(2);
+            ulong cell = sprites.Over(Vic2Dots.Fill(5), foreground);
+            uint first = (uint)Vic2Register.SP0COL;
             uint second = first + 1;
             uint[] expected = [first, first, 5, 5, second, second, second, second];
-            for (int dot = 0; dot < Dots.InCell; dot++)
+            for (int dot = 0; dot < Vic2Dots.InCell; dot++)
             {
                 Assert.That((cell >> (dot * 8)) & 0xFF, Is.EqualTo(expected[dot]), "dot " + dot);
             }
@@ -525,9 +525,9 @@ namespace RetroCore.Chips.MOS.Tests
         [Test]
         public void Collisions_AreKeptUntilRead()
         {
-            VicInterrupts interrupts = new VicInterrupts();
-            CollisionDetector collisions = new CollisionDetector(interrupts);
-            SpriteCell[] cells = new SpriteCell[8];
+            Vic2Interrupts interrupts = new Vic2Interrupts();
+            Vic2CollisionDetector collisions = new Vic2CollisionDetector(interrupts);
+            Vic2SpriteCell[] cells = new Vic2SpriteCell[8];
             cells[1].Dots = 0xFFFF;
             cells[4].Dots = 0xFF00;
             cells[7].Dots = 0xFF_0000;
@@ -553,7 +553,7 @@ namespace RetroCore.Chips.MOS.Tests
         [Test]
         public void Border_OpensBetweenTopAndBottom([Values] bool rows25)
         {
-            BorderUnit border = new BorderUnit();
+            Vic2BorderUnit border = new Vic2BorderUnit();
             border.Reset();
             border.SetRows(rows25, displayEnabled: true);
             border.SetColumns(columns40: true);
@@ -579,7 +579,7 @@ namespace RetroCore.Chips.MOS.Tests
         [Test]
         public void LightPen_KeepsTheFirstEdge()
         {
-            LightPen pen = new LightPen(new VicInterrupts());
+            Vic2LightPen pen = new Vic2LightPen(new Vic2Interrupts());
             pen.Reset();
             pen.SetLevel(true, 100, 60, isListening: true);
             pen.SetLevel(false, 110, 61, isListening: true);
@@ -595,15 +595,15 @@ namespace RetroCore.Chips.MOS.Tests
         private static string CodesOf(ulong cell)
         {
             string text = string.Empty;
-            for (int dot = 0; dot < Dots.InCell; dot++)
+            for (int dot = 0; dot < Vic2Dots.InCell; dot++)
             {
                 int code = (int)(cell >> (dot * 8)) & 0xFF;
-                text += code < 16 ? code.ToString("X") : ((char)('a' + code - (int)VReg.BGCOL0)).ToString();
+                text += code < 16 ? code.ToString("X") : ((char)('a' + code - (int)Vic2Register.BGCOL0)).ToString();
             }
             return text;
         }
 
-        private static void ReadLine(SpriteCounters counters, int line)
+        private static void ReadLine(Vic2SpriteCounters counters, int line)
         {
             counters.LoadMc(line);
             counters.NextAddress(0);
@@ -611,14 +611,14 @@ namespace RetroCore.Chips.MOS.Tests
             counters.NextAddress(0);
         }
 
-        private static SpriteSequencers NewSprites()
+        private static Vic2SpriteSequencers NewSprites()
         {
-            SpriteSequencers sprites = new SpriteSequencers(VicLine.Clocks63);
+            Vic2SpriteSequencers sprites = new Vic2SpriteSequencers(Vic2Line.Clocks63);
             sprites.Reset();
             return sprites;
         }
 
-        private static void Fill(SpriteSequencers sprites, int sprite, int first, int second, int third)
+        private static void Fill(Vic2SpriteSequencers sprites, int sprite, int first, int second, int third)
         {
             sprites.SetData(sprite, 0, first);
             sprites.SetData(sprite, 1, second);
@@ -627,7 +627,7 @@ namespace RetroCore.Chips.MOS.Tests
         }
 
         // Runs sprite 0 through a line from X 0 on: "." for transparent dots, 1 to 3 for the bit pairs.
-        private static string LineOf(SpriteSequencers sprites, int first, int second, int third)
+        private static string LineOf(Vic2SpriteSequencers sprites, int first, int second, int third)
         {
             Fill(sprites, 0, first, second, third);
             sprites.CheckDisplay(1, 1);
@@ -636,14 +636,14 @@ namespace RetroCore.Chips.MOS.Tests
             for (int cell = 13; cell < 57; cell++)
             {
                 ulong codes = sprites.NextCell(cell, -1, -1) ? sprites.Cells[0].Codes : 0;
-                for (int dot = 0; dot < Dots.InCell; dot++)
+                for (int dot = 0; dot < Vic2Dots.InCell; dot++)
                 {
                     int code = (int)(codes >> (dot * 8)) & 0xFF;
                     line += code switch
                     {
                         0 => '.',
-                        (int)VReg.SPMCO => '1',
-                        (int)VReg.SPMC1 => '3',
+                        (int)Vic2Register.SPMC0 => '1',
+                        (int)Vic2Register.SPMC1 => '3',
                         _ => '2',
                     };
                 }

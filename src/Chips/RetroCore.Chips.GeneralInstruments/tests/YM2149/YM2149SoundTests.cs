@@ -44,7 +44,9 @@ namespace RetroCore.Chips.GeneralInstruments.Tests.YM2149
             _psg.WriteByte(DataPort, value);
         }
 
-        /// <summary>Render <paramref name="frames"/> stereo frames into a fresh buffer.</summary>
+        /// <summary>
+        /// Render <paramref name="frames"/> stereo frames into a fresh buffer.
+        /// </summary>
         private float[] Render(int frames)
         {
             float[] buf = new float[frames * 2];
@@ -53,7 +55,9 @@ namespace RetroCore.Chips.GeneralInstruments.Tests.YM2149
             return buf;
         }
 
-        /// <summary>Count rising edges (silence → tone) on the LEFT channel.</summary>
+        /// <summary>
+        /// Count rising edges (silence → tone) on the LEFT channel.
+        /// </summary>
         private static int CountRisingEdges(float[] interleaved)
         {
             int edges = 0;
@@ -74,8 +78,8 @@ namespace RetroCore.Chips.GeneralInstruments.Tests.YM2149
         {
             // All registers 0 → volumes 0 → no output even though channels are enabled.
             float[] buf = Render(1024);
-            foreach (float s in buf)
-                Assert.That(s, Is.EqualTo(0f), "reset PSG renders silence");
+            for (int i = 0; i < buf.Length; i++)
+                Assert.That(buf[i], Is.EqualTo(0f), "reset PSG renders silence");
         }
 
         [Test]
@@ -89,8 +93,8 @@ namespace RetroCore.Chips.GeneralInstruments.Tests.YM2149
             _psg.SoundState.Muted = true;
 
             float[] buf = Render(1024);
-            foreach (float s in buf)
-                Assert.That(s, Is.EqualTo(0f));
+            for (int i = 0; i < buf.Length; i++)
+                Assert.That(buf[i], Is.EqualTo(0f));
         }
 
         // ── Tone generation + frequency ─────────────────────────────────────

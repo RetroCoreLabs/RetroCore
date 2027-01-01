@@ -6,9 +6,9 @@
 //
 
 using System;
-using static RetroCore.Chips.MOS.Video.VICII.FirstHalf;
-using static RetroCore.Chips.MOS.Video.VICII.SecondHalf;
-using static RetroCore.Chips.MOS.Video.VICII.StepActions;
+using static RetroCore.Chips.MOS.Video.VICII.Vic2FirstHalf;
+using static RetroCore.Chips.MOS.Video.VICII.Vic2SecondHalf;
+using static RetroCore.Chips.MOS.Video.VICII.Vic2StepActions;
 
 namespace RetroCore.Chips.MOS.Video.VICII
 {
@@ -23,7 +23,7 @@ namespace RetroCore.Chips.MOS.Video.VICII
     /// <para>What happens in every clock is not in the rows: the bad line condition is looked at ([B] 3.5), the sprite
     /// positions are compared with the beam ([B] 3.8.1 rule 6), the lines of the border are compared, and collisions are
     /// noted ([B] 3.8.2).</para>
-    /// <para>The longer lines of the 6567 and 6572 are in <c>VicLine.Ntsc.cs</c>: the same steps, with every row that
+    /// <para>The longer lines of the 6567 and 6572 are in <c>Vic2Line.Ntsc.cs</c>: the same steps, with every row that
     /// differs from this table marked.</para>
     /// <para>Sources, named in the comments of all files of this chip:</para>
     ///  - [B]: Christian Bauer, "The MOS 6567/6569 video controller (VIC-II) and its application in the
@@ -38,12 +38,33 @@ namespace RetroCore.Chips.MOS.Video.VICII
     ///  - [no document]: no document describes this. Check it on a real chip before relying on
     ///    it.
     /// </remarks>
-    public sealed partial class VicLine
+    public sealed partial class Vic2Line
     {
+        private readonly Vic2Step[] _steps;
+        private readonly short[] _placeOfX = new short[XValues];
+
+        /// <summary>
+        /// Says that the beam is never at an X.
+        /// </summary>
+        public const int NoPlace = -1;
+
+        private const int XValues = 512;
+        private const int DotsInHalf = 4;
+
+        // The words of the table.
+        private const int BadLine = 1 << 8;
+        private const int Nobody = 0;
+
+        private Vic2Line(Vic2Step[] steps)
+        {
+            _steps = steps;
+            FindPlaces();
+        }
+
         /// <summary>
         /// The line of the 6569, 8565 and 8566: 63 clocks. X runs from $194 to $1F7 and from $000 to $193.
         /// </summary>
-        public static VicLine Clocks63 { get; } = new VicLine(new VicStep[]
+        public static Vic2Line Clocks63 { get; } = new Vic2Line(new Vic2Step[]
         {
             //   clock  X of both halves  first half   second half       BA low for        counters, flip-flops, border comparisons
             Step( 1, 0x194, 0x198, Pointer(3),  SpriteByte1,      Sprites(3, 4),    NextLine),                   // [B 3.12] RASTER +1, compared with the interrupt line
@@ -112,23 +133,6 @@ namespace RetroCore.Chips.MOS.Video.VICII
         });
 
         /// <summary>
-        /// Says that the beam is never at an X.
-        /// </summary>
-        public const int NoPlace = -1;
-
-        private const int XValues = 512;
-        private const int DotsInHalf = 4;
-
-        private readonly VicStep[] _steps;
-        private readonly short[] _placeOfX = new short[XValues];
-
-        private VicLine(VicStep[] steps)
-        {
-            _steps = steps;
-            FindPlaces();
-        }
-
-        /// <summary>
         /// Number of clocks in the line.
         /// </summary>
         public int Clocks => _steps.Length;
@@ -136,12 +140,12 @@ namespace RetroCore.Chips.MOS.Video.VICII
         /// <summary>
         /// The steps, in their order; the step of clock n is at n - 1.
         /// </summary>
-        public ReadOnlySpan<VicStep> Steps => _steps;
+        public ReadOnlySpan<Vic2Step> Steps => _steps;
 
         /// <summary>
         /// The steps as the array the chip runs on.
         /// </summary>
-        internal VicStep[] StepArray => _steps;
+        internal Vic2Step[] StepArray => _steps;
 
         /// <summary>
         /// Gives the place in the line at which the beam reaches an X.
@@ -157,6 +161,23 @@ namespace RetroCore.Chips.MOS.Video.VICII
         /// Eight times (n - 1) plus the dot in the cell of clock n, or <see cref="NoPlace"/> if the beam is never there.
         /// </returns>
         public int PlaceOfX(int x) => _placeOfX[x & (XValues - 1)];
+
+        private static FirstRead Pointer(int sprite) => new FirstRead(SpritePointer, sprite);
+
+        private static FirstRead Byte2(int sprite) => new FirstRead(SpriteByte2, sprite);
+
+        private static int Sprites(int sprite) => 1 << sprite;
+
+        private static int Sprites(int sprite, int second) => (1 << sprite) | (1 << second);
+
+        private static int Sprites(int sprite, int second, int third) => (1 << sprite) | (1 << second) | (1 << third);
+
+        private static Vic2Step Step(int clock, int firstX, int secondX, FirstRead first, Vic2SecondHalf second, int baLowFor,
+            Vic2StepActions actions)
+        {
+            return new Vic2Step(clock, firstX, secondX, first.What, second, first.Sprite, baLowFor & 0xFF,
+                (baLowFor & BadLine) != 0, actions);
+        }
 
         // Walks along the line as the X counter does. It counts up dot by dot and takes the X of the next half where
         // that differs. Two halves in a row with the same X in the table mean that the counter stands still for the
@@ -183,39 +204,18 @@ namespace RetroCore.Chips.MOS.Video.VICII
             }
         }
 
-        // The words of the table.
-        private const int BadLine = 1 << 8;
-        private const int Nobody = 0;
-
         private readonly struct FirstRead
         {
-            internal readonly FirstHalf What;
+            internal readonly Vic2FirstHalf What;
             internal readonly int Sprite;
 
-            internal FirstRead(FirstHalf what, int sprite)
+            internal FirstRead(Vic2FirstHalf what, int sprite)
             {
                 What = what;
                 Sprite = sprite;
             }
 
-            public static implicit operator FirstRead(FirstHalf what) => new FirstRead(what, 0);
-        }
-
-        private static FirstRead Pointer(int sprite) => new FirstRead(SpritePointer, sprite);
-
-        private static FirstRead Byte2(int sprite) => new FirstRead(SpriteByte2, sprite);
-
-        private static int Sprites(int sprite) => 1 << sprite;
-
-        private static int Sprites(int sprite, int second) => (1 << sprite) | (1 << second);
-
-        private static int Sprites(int sprite, int second, int third) => (1 << sprite) | (1 << second) | (1 << third);
-
-        private static VicStep Step(int clock, int firstX, int secondX, FirstRead first, SecondHalf second, int baLowFor,
-            StepActions actions)
-        {
-            return new VicStep(clock, firstX, secondX, first.What, second, first.Sprite, baLowFor & 0xFF,
-                (baLowFor & BadLine) != 0, actions);
+            public static implicit operator FirstRead(Vic2FirstHalf what) => new FirstRead(what, 0);
         }
     }
 }

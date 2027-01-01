@@ -149,6 +149,9 @@ namespace RetroCore.Chips.GeneralInstruments.YM2149
         /// <summary>
         /// Works out the 32 levels of one output and what three of them give together.
         /// </summary>
+        /// <returns>
+        /// The table of the converter's levels.
+        /// </returns>
         private static float[] MakeOutputTable()
         {
             // Yamaha page 8, Fig. 1, with the highest level as 1 V: 1, .841, .707, .595, .5 and so on, a quarter of
@@ -206,6 +209,9 @@ namespace RetroCore.Chips.GeneralInstruments.YM2149
         /// <summary>
         /// Runs steps until a sample is full.
         /// </summary>
+        /// <returns>
+        /// The sample.
+        /// </returns>
         private float NextSample()
         {
             // A rate above the step rate would need more than one sample from a step; the rest of the step is then
@@ -262,6 +268,12 @@ namespace RetroCore.Chips.GeneralInstruments.YM2149
         /// <summary>
         /// The level one channel plays now, as one of the 32 of the converter.
         /// </summary>
+        /// <param name="channel">
+        /// The channel, 0 for A to 2 for C.
+        /// </param>
+        /// <returns>
+        /// The level, 0 to 31.
+        /// </returns>
         private int ChannelLevel(int channel)
         {
             // A 0 lets the tone or the noise through (Yamaha page 6). With both shut off the channel stays at its

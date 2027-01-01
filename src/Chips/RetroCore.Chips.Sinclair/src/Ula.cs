@@ -503,6 +503,9 @@ namespace RetroCore.Chips.Sinclair
         /// Makes the table of a line with picture: border, 16 groups of two cells, border, and nothing while the beam goes
         /// back.
         /// </summary>
+        /// <returns>
+        /// One entry for each T-state of the line.
+        /// </returns>
         private UlaStep[] BuildPictureLine()
         {
             UlaStep[] steps = new UlaStep[_tStatesPerLine];
@@ -524,6 +527,9 @@ namespace RetroCore.Chips.Sinclair
         /// <summary>
         /// Makes the table of a line above or below the picture: border from side to side.
         /// </summary>
+        /// <returns>
+        /// One entry for each T-state of the line.
+        /// </returns>
         private UlaStep[] BuildBorderLine()
         {
             UlaStep[] steps = new UlaStep[_tStatesPerLine];
@@ -534,6 +540,15 @@ namespace RetroCore.Chips.Sinclair
         /// <summary>
         /// Puts a border output in every fourth T-state, but only where the picture that is shown has some of its 8 pixels.
         /// </summary>
+        /// <param name="steps">
+        /// The table of the line that is filled in.
+        /// </param>
+        /// <param name="from">
+        /// The first T-state of the border part.
+        /// </param>
+        /// <param name="to">
+        /// The T-state after its last one.
+        /// </param>
         private void AddBorder(UlaStep[] steps, int from, int to)
         {
             for (int t = from; t < to; t += TStatesPerCell)
@@ -546,6 +561,12 @@ namespace RetroCore.Chips.Sinclair
         /// <summary>
         /// Place in a row of the picture of the pixel that the beam shows at the start of a T-state.
         /// </summary>
+        /// <param name="lineTState">
+        /// The T-state, counted from the start of the line.
+        /// </param>
+        /// <returns>
+        /// The pixel; outside the picture it is negative or beyond its width.
+        /// </returns>
         private int PixelOf(int lineTState) => _border + ((lineTState - UlaTiming.LeftBorderTStates) * UlaTiming.PixelsPerTState);
 
         private void DoStep(UlaStep step)
@@ -718,6 +739,15 @@ namespace RetroCore.Chips.Sinclair
         /// tape plays is an assumption; the page does not say it. An Issue 2 machine, where bit 3 counts too, is not
         /// modelled, nor the short time that the level needs to fall.
         /// </remarks>
+        /// <param name="port">
+        /// The port address; its high byte selects the rows of the keyboard.
+        /// </param>
+        /// <param name="keyboard">
+        /// Gives the keys of the selected rows, or null when no keyboard is connected.
+        /// </param>
+        /// <returns>
+        /// The byte the processor reads.
+        /// </returns>
         private byte ReadPort(uint port, UlaKeyboardScanHandler? keyboard)
         {
             int value = keyboard != null ? keyboard((byte)(port >> 8)) & NoKeys : NoKeys;

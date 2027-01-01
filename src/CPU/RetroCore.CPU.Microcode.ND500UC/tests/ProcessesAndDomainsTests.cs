@@ -102,15 +102,24 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
         /// <summary>
         /// CES=: and CAS=: store the number of the segment that the program is in. The microprogram takes it from P (012560B), for both (000511B and 000512B).
         /// </summary>
-        [Test]
-        public void ExecutingSegment()
+        /// <remarks>
+        /// 000511B and 000512B are the same word: P to AM#20. 012560B shifts it with <c>EX,SHL</c> and the count 177745B, which is 27 places to the right, so
+        /// bits 27 to 31 of P are left as a number from 0 to 31. 012561B stores that word and saves the status.
+        /// </remarks>
+        /// <param name="number">
+        /// The segment the program runs in.
+        /// </param>
+        [TestCase(3u)]
+        [TestCase(2u)]
+        [TestCase(30u)]
+        public void ExecutingSegment(uint number)
         {
             (CpuND500UC cpu, Nd3022Model card, ArrayMicroMemory memory) = Machine();
             const uint Capabilities = 41;
             const uint Index = 61;
             const uint Pages = 81;
             const uint Context = 0x200;
-            const uint Segment = 3;
+            uint Segment = number;
 
             // CES=: R1, CAS=: R2 and an illegal code, which stops the process
             byte[] program = [0xFE, 0x56, 0xD0, 0xFE, 0x57, 0xD1, 0x00];

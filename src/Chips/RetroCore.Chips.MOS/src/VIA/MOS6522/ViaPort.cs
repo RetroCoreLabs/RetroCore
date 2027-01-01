@@ -66,6 +66,9 @@ namespace RetroCore.Chips.MOS.VIA.MOS6522
         /// <summary>
         /// What a read of the port gives.
         /// </summary>
+        /// <returns>
+        /// The byte the processor reads.
+        /// </returns>
         public byte Read()
         {
             if (!_isHeld)

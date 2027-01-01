@@ -12,14 +12,14 @@ namespace RetroCore.Chips.MOS.Video.VICII
     /// <summary>
     /// The line number RASTER and its comparison with the interrupt line ([B] 3.12).
     /// </summary>
-    internal sealed class RasterCounter
+    internal sealed class Vic2RasterCounter
     {
-        private const int HighBit = 0x100;
-
         private readonly int _lastLine;
-        private readonly VicInterrupts _interrupts;
+        private readonly Vic2Interrupts _interrupts;
         private bool _isEqual;
         private bool _hasInterrupted;
+
+        private const int HighBit = 0x100;
 
         /// <summary>
         /// Makes the counter.
@@ -30,7 +30,7 @@ namespace RetroCore.Chips.MOS.Video.VICII
         /// <param name="interrupts">
         /// Where the comparison reports.
         /// </param>
-        internal RasterCounter(int lines, VicInterrupts interrupts)
+        internal Vic2RasterCounter(int lines, Vic2Interrupts interrupts)
         {
             _lastLine = lines - 1;
             _interrupts = interrupts;
@@ -132,7 +132,7 @@ namespace RetroCore.Chips.MOS.Video.VICII
                 if (isEqual && !_hasInterrupted)
                 {
                     _hasInterrupted = true;
-                    _interrupts.Raise(InterruptBits.RST);
+                    _interrupts.Raise(Vic2InterruptBits.RST);
                 }
             }
         }

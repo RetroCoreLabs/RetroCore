@@ -10,33 +10,29 @@ using System.Runtime.CompilerServices;
 namespace RetroCore.Chips.MOS.Video.VICII
 {
     /// <summary>
-    /// What a sprite shows in one cell.
-    /// </summary>
-    internal struct SpriteCell
-    {
-        /// <summary>
-        /// The dots that are not transparent.
-        /// </summary>
-        internal ulong Dots;
-
-        /// <summary>
-        /// The code of the colour of each of these dots, 0 elsewhere.
-        /// </summary>
-        internal ulong Codes;
-
-        /// <summary>
-        /// The dots at which the sprite stands behind the foreground.
-        /// </summary>
-        internal ulong Behind;
-    }
-
-    /// <summary>
     /// The picture side of the sprites: eight shift registers of 24 bits, started by the beam ([B] 3.8.1 rule 6), and the
     /// choice of the sprite in front ([B] 3.8.2).
     /// </summary>
-    internal sealed class SpriteSequencers
+    internal sealed class Vic2SpriteSequencers
     {
-        private const int Count = SpriteCounters.Count;
+        private readonly Vic2Line _line;
+        private readonly Sequencer[] _sequencers = new Sequencer[Count];
+        private readonly Vic2SpriteCell[] _cells = new Vic2SpriteCell[Count];
+
+        // For each cell of the line the sprites whose X the beam meets in it.
+        private readonly byte[] _startsIn;
+        private int _moved;
+        private int _running;
+        private int _display;
+        private int _displayNext;
+        private int _expandX;
+        private int _expandXNext;
+        private int _multicolour;
+        private int _multicolourNext;
+        private int _behind;
+        private int _behindNext;
+
+        private const int Count = Vic2SpriteCounters.Count;
         private const int TopBit = 1 << 23;
         private const int RegisterMask = 0xFFFFFF;
 
@@ -59,30 +55,13 @@ namespace RetroCore.Chips.MOS.Video.VICII
         private const int MulticolourChangesAt = 7;
         private const int MulticolourChangesAtLaterChip = 6;
 
-        private readonly VicLine _line;
-        private readonly Sequencer[] _sequencers = new Sequencer[Count];
-        private readonly SpriteCell[] _cells = new SpriteCell[Count];
-
-        // For each cell of the line the sprites whose X the beam meets in it.
-        private readonly byte[] _startsIn;
-        private int _moved;
-        private int _running;
-        private int _display;
-        private int _displayNext;
-        private int _expandX;
-        private int _expandXNext;
-        private int _multicolour;
-        private int _multicolourNext;
-        private int _behind;
-        private int _behindNext;
-
         /// <summary>
         /// Makes the sequencers.
         /// </summary>
         /// <param name="line">
         /// The line, for the place at which the beam meets an X.
         /// </param>
-        internal SpriteSequencers(VicLine line)
+        internal Vic2SpriteSequencers(Vic2Line line)
         {
             _line = line;
             _startsIn = new byte[line.Clocks];
@@ -111,7 +90,7 @@ namespace RetroCore.Chips.MOS.Video.VICII
         /// <summary>
         /// What each sprite showed in the last cell; only those in <see cref="Shown"/> count.
         /// </summary>
-        internal SpriteCell[] Cells => _cells;
+        internal Vic2SpriteCell[] Cells => _cells;
 
         /// <summary>
         /// The bits left in the shift register of a sprite, for the debugger.
@@ -312,11 +291,11 @@ namespace RetroCore.Chips.MOS.Video.VICII
             bool multicolour = (_multicolour & bit) != 0;
             bool expanded = (_expandX & bit) != 0;
             int multicolourDot = IsLaterChip ? MulticolourChangesAtLaterChip : MulticolourChangesAt;
-            int start = s.Place - (cell * Dots.InCell);
-            uint own = (uint)VReg.SP0COL + (uint)sprite;
+            int start = s.Place - (cell * Vic2Dots.InCell);
+            uint own = (uint)Vic2Register.SP0COL + (uint)sprite;
             ulong dots = 0;
             ulong codes = 0;
-            for (int dot = 0; dot < Dots.InCell; dot++)
+            for (int dot = 0; dot < Vic2Dots.InCell; dot++)
             {
                 if (dot == DisplayChangesAt)
                 {
@@ -363,7 +342,7 @@ namespace RetroCore.Chips.MOS.Video.VICII
                 }
                 if (running && s.Held != 0)
                 {
-                    uint code = s.Held == 2 ? own : (s.Held == 1 ? (uint)VReg.SPMCO : (uint)VReg.SPMC1);
+                    uint code = s.Held == 2 ? own : (s.Held == 1 ? (uint)Vic2Register.SPMC0 : (uint)Vic2Register.SPMC1);
                     dots |= 0xFFUL << (dot * 8);
                     codes |= (ulong)code << (dot * 8);
                 }
@@ -372,8 +351,8 @@ namespace RetroCore.Chips.MOS.Video.VICII
             if (dots != 0)
             {
                 Shown |= bit;
-                ulong before = (_behind & bit) != 0 ? Dots.Before(PriorityChangesAt) : 0;
-                ulong after = (_behindNext & bit) != 0 ? ~Dots.Before(PriorityChangesAt) : 0;
+                ulong before = (_behind & bit) != 0 ? Vic2Dots.Before(PriorityChangesAt) : 0;
+                ulong after = (_behindNext & bit) != 0 ? ~Vic2Dots.Before(PriorityChangesAt) : 0;
                 _cells[sprite].Dots = dots;
                 _cells[sprite].Codes = codes;
                 _cells[sprite].Behind = before | after;
@@ -404,9 +383,9 @@ namespace RetroCore.Chips.MOS.Video.VICII
                 _startsIn[cell] &= (byte)~bit;
             }
             s.Place = _line.PlaceOfX(s.X);
-            if (s.Place != VicLine.NoPlace)
+            if (s.Place != Vic2Line.NoPlace)
             {
-                _startsIn[s.Place / Dots.InCell] |= bit;
+                _startsIn[s.Place / Vic2Dots.InCell] |= bit;
             }
         }
 
@@ -426,6 +405,8 @@ namespace RetroCore.Chips.MOS.Video.VICII
 
             private bool _secondOfWideDot;
             private bool _secondOfPair;
+
+            private readonly int Single => (Shift & TopBit) != 0 ? 2 : 0;
 
             internal void Start()
             {
@@ -498,8 +479,6 @@ namespace RetroCore.Chips.MOS.Video.VICII
                     _secondOfPair = multicolour;
                 }
             }
-
-            private readonly int Single => (Shift & TopBit) != 0 ? 2 : 0;
         }
     }
 }

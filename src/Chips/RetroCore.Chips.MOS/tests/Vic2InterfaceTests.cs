@@ -65,9 +65,9 @@ namespace RetroCore.Chips.MOS.Tests
         [TestCase(true, 392, 235)]
         public void Picture_HasItsSize(bool longLine, int width, int height)
         {
-            VicTiming timing = longLine ? VicTiming.Ntsc() : VicTiming.Pal();
-            Assert.That(timing.VisibleW, Is.EqualTo(width));
-            Assert.That(timing.VisibleH, Is.EqualTo(height));
+            Vic2Timing timing = longLine ? Vic2Timing.Ntsc() : Vic2Timing.Pal();
+            Assert.That(timing.VisibleWidth, Is.EqualTo(width));
+            Assert.That(timing.VisibleHeight, Is.EqualTo(height));
             Vic2Bench bench = new Vic2Bench(longLine);
             bench.Settle();
             uint[]? dots = bench.Chip.GetDisplayBuffer();

@@ -127,6 +127,53 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
             Assert.That((_trapped, _status2 & IllegalOperandSpecifier, _status & IllegalValue), Is.EqualTo((true, IllegalOperandSpecifier, expected)));
         }
 
+        /// <summary>
+        /// W MOVE to a constant: the zero and sign bits that the trap saves are those of the first operand, not the ones from before the instruction.
+        /// </summary>
+        /// <remarks>
+        /// 000020B takes the first operand and saves the status (<c>ST,SAVA</c>) before 001121B comes to the second operand, which cannot be stored to.
+        /// </remarks>
+        /// <param name="value">
+        /// The first operand, the word at B.8.
+        /// </param>
+        /// <param name="zero">
+        /// The zero bit before the instruction.
+        /// </param>
+        /// <param name="negative">
+        /// The sign bit before the instruction.
+        /// </param>
+        /// <param name="expected">
+        /// Zero (20) and sign (80) at the trap, hexadecimal.
+        /// </param>
+        [TestCase(0x80001234u, 1, 0, 0x80u)]
+        [TestCase(0u, 0, 1, 0x20u)]
+        [TestCase(0x1234u, 1, 1, 0u)]
+        public void Move_StatusIsThatOfTheFirstOperand(uint value, int zero, int negative, uint expected)
+        {
+            bool trapped = false;
+            uint status = 0;
+            uint status2 = 0;
+            try
+            {
+                OracleRunner.RunMicroOnly([0x1A, 0x42, 0x07], new OracleState { B = Local, Zro = zero, Sgn = negative }, [new OracleRunner.MemCell(Local + 8, 4, value)], null, out _,
+                    microPerTick: cpu =>
+                    {
+                        if (!trapped && cpu.ExecCount[TrapEntry] != 0)
+                        {
+                            trapped = true;
+                            status = cpu.Regs.S1;
+                            status2 = cpu.Regs.S2;
+                        }
+                    });
+            }
+            catch (Exception) when (trapped)
+            {
+                // The trap routine has nobody to report to here.
+            }
+
+            Assert.That((trapped, status2 & IllegalOperandSpecifier, (status & 0xA0).ToString("X")), Is.EqualTo((true, IllegalOperandSpecifier, expected.ToString("X"))));
+        }
+
         /// <summary>The widest constant of each type, and registers where they are legal.</summary>
         /// <param name="code">The instruction.</param>
         [TestCase(new byte[] { 0x04, 0xCD, 0x12 })]

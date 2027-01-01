@@ -38,7 +38,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
         private const uint Moved = 8;
 
         // Runs the process until it stops. Gives the number of the trap that the ND-100 gets and P.
-        private static (uint Number, uint P) Run(byte[] program, byte[] handler, int number, uint enable1, uint enable2, uint status, uint capabilityOfSegment0, out CpuND500UC cpu, uint mother = 0, uint count = 0)
+        private static (uint Number, uint P) Run(byte[] program, byte[] handler, int number, uint enable1, uint enable2, uint status, uint capabilityOfSegment0, out CpuND500UC cpu, uint mother = 0, uint count = 0, uint modify = 0)
         {
             cpu = new CpuND500UC(TestImage.LoadStore());
             cpu.Reset();
@@ -68,6 +68,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
             memory.Write(Context + 30 * 4, 4, enable2);
             memory.Write(Context + 33 * 4, 4, mother);
             memory.Write(Context + 0xA8, 4, count);
+            memory.Write(Context + 35 * 4, 4, modify);
             memory.Write(Moved * 2048 + (TrapHandlers & 0xFFFF) + (uint)number * 4, 4, Handler);
             program.CopyTo(memory.Bytes, (int)Program);
             handler.CopyTo(memory.Bytes, (int)Handler);
@@ -239,6 +240,87 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
             Assert.That(end, Is.EqualTo((33u, Handler + 3)));
             Assert.That((InTheFrame(cpu, 0x10), InTheFrame(cpu, 8)), Is.EqualTo((0u, TrapHandlers + 0x100 + 0x10)));
             Assert.That(cpu.Memory!.Read(Context + 0xA8, 4), Is.EqualTo(0u), "the word at 250B");
+        }
+
+        /// <summary>
+        /// The overflow trap switched on by SETE while the overflow bit is already on: the trap is taken before the next instruction runs. Without a handler address
+        /// the ND-100 gets trap handler missing (37), and the overflow bit stays on.
+        /// </summary>
+        /// <remarks>
+        /// A handler address of 0 sends the microprogram from 011626B to 011633B and 011162B. There it reads the word at 224B of the process block (011164B, 011165B)
+        /// while paging is still on for the read of the handler address (011340B to 011342B), so the read goes through the data segment of the process. When the
+        /// process may not read that segment, the protect violation (36) is what the ND-100 gets.
+        /// </remarks>
+        /// <param name="handler">
+        /// True when trap 9 has a handler.
+        /// </param>
+        /// <param name="readable">
+        /// True when the process has a capability for data segment 0.
+        /// </param>
+        /// <param name="number">
+        /// The trap that the ND-100 gets.
+        /// </param>
+        /// <param name="place">
+        /// Where the process stopped.
+        /// </param>
+        /// <param name="left">
+        /// True when the overflow bit is still on.
+        /// </param>
+        [TestCase(true, true, 33u, Handler + 3, false)]
+        [TestCase(false, true, 37u, Program + 16, true)]
+        [TestCase(false, false, 36u, Program + 16, true)]
+        public void TrapSwitchedOnWithItsBitAlreadyOn(bool handler, bool readable, uint number, uint place, bool left)
+        {
+            const uint Overflow = (uint)S1Status.Overflow;
+            // W1 := largest number, W1 + largest number, SETE 9, W2 := 7, an illegal code
+            byte[] program = [0x0C, 0xCF, 0x7F, 0xFF, 0xFF, 0xFF, 0x54, 0xCF, 0x7F, 0xFF, 0xFF, 0xFF, 0xFD, 0x39, 0xCD, 9, 0x0D, 0x07, 0];
+            (uint Number, uint P) end = Run(program, [0xBC, 0x10, 0x20, 0x00], handler ? 9 : 10, 0, 0, 0, readable ? 0x8000u | PhysicalSegment : 0, out CpuND500UC cpu, modify: Overflow);
+            Assert.That((end.Number, end.P, (cpu.Regs.S1 & Overflow) != 0, cpu.Regs.X[1], cpu.Memory!.Read(Context + 29 * 4, 4)), Is.EqualTo((number, place, left, 0u, Overflow)));
+        }
+
+        /// <summary>
+        /// A trap bit loaded into the status register with <c>ST1 :=</c> while its trap is enabled: the handler is entered after that instruction, and the frame is as
+        /// Norsk Data's test program wants it.
+        /// </summary>
+        /// <remarks>
+        /// The test program (module ERBE-ENTT) does this for one bit at a time: it enables the trap, loads 1E0 hexadecimal with the bit, and checks in the handler
+        /// that L is 0, B is the frame, TOS is the frame plus an operand of ENTT, and the status is 1E0 without the bit; and in the frame that words 0 and 4
+        /// are 0, word 8 is the stack pointer, word 16 is 0, word 20 the address of the <c>ST1 :=</c>, word 24 the address after it, and then the registers from
+        /// before the trap, with the status 1E0. The bits here are the ones that <c>ST1 :=</c> can turn on and that trap by that alone.
+        /// <para>
+        /// The test program gives ENTT the same number twice, so it cannot tell the operands apart. The microprogram can: word 8 of the frame is the frame plus the
+        /// first operand (011642B, stored by 011644B and 011645B), and TOS is the frame plus the second (011643B, 011727B). The handler here has 16 and 24.
+        /// </para>
+        /// </remarks>
+        /// <param name="bit">
+        /// The number of the trap and of its status bit.
+        /// </param>
+        [TestCase(9)]
+        [TestCase(11)]
+        [TestCase(12)]
+        [TestCase(13)]
+        [TestCase(14)]
+        [TestCase(15)]
+        [TestCase(16)]
+        [TestCase(22)]
+        [TestCase(23)]
+        [TestCase(24)]
+        [TestCase(26)]
+        [TestCase(29)]
+        public void TrapBitLoadedIntoTheStatus(int bit)
+        {
+            const uint Rest = 0x1E0;
+            const uint TheFrame = TrapHandlers + 0x100;
+            uint mask = 1u << bit;
+            uint value = Rest | mask;
+            // W1 := 5, ST1 := the value, W2 := 7, an illegal code. The handler: ENTT with 16 and 24, an illegal code.
+            byte[] program = [0x0C, 0x05, 0xFD, 0xB9, 0xCF, (byte)(value >> 24), (byte)(value >> 16), (byte)(value >> 8), (byte)value, 0x0D, 0x07, 0];
+            (uint Number, uint P) end = Run(program, [0xBC, 0x10, 0x18, 0x00], bit, mask, 0, 0, 0x8000u | PhysicalSegment, out CpuND500UC cpu, modify: 0xFFFFFFFF);
+            Assert.That((end, cpu.Regs.X[1]), Is.EqualTo(((33u, Handler + 3), 0u)), "the handler ran, the next instruction did not");
+            Assert.That((cpu.Regs.L, cpu.Regs.B, cpu.Regs.Am[7], cpu.Regs.S1.ToString("X")), Is.EqualTo((0u, TheFrame, TheFrame + 0x18, Rest.ToString("X"))), "in the handler");
+            Assert.That((InTheFrame(cpu, 0), InTheFrame(cpu, 4), InTheFrame(cpu, 8), InTheFrame(cpu, 16)), Is.EqualTo((0u, 0u, TheFrame + 0x10, 0u)), "the head of the frame");
+            Assert.That((InTheFrame(cpu, 0x14), InTheFrame(cpu, 0x18), InTheFrame(cpu, 0x20), InTheFrame(cpu, 0x28), InTheFrame(cpu, 0x58).ToString("X")),
+                Is.EqualTo((Program + 2, Program + 9, Frame, 5u, Rest.ToString("X"))), "the two addresses, B, W1 and the status from before the trap");
         }
 
         /// <summary>

@@ -12,22 +12,12 @@ using RetroCore.Chips.MOS.Video.VICII;
 namespace RetroCore.Chips.MOS.Tests
 {
     /// <summary>
-    /// The table of the steps of a raster line (<see cref="VicLine"/>) against the rules of the documents named there.
+    /// The table of the steps of a raster line (<see cref="Vic2Line"/>) against the rules of the documents named there.
     /// </summary>
     [TestFixture]
     public sealed class Vic2LineTests
     {
         private const int Sprites = 8;
-
-        private static VicLine LineOf(int clocks)
-        {
-            return clocks switch
-            {
-                63 => VicLine.Clocks63,
-                64 => VicLine.Clocks64,
-                _ => VicLine.Clocks65,
-            };
-        }
 
         /// <summary>
         /// The table has one step for each clock, in their order.
@@ -38,7 +28,7 @@ namespace RetroCore.Chips.MOS.Tests
         [Test]
         public void Steps_AreNumberedFromOne([Values(63, 64, 65)] int clocks)
         {
-            VicLine line = LineOf(clocks);
+            Vic2Line line = LineOf(clocks);
             Assert.That(line.Clocks, Is.EqualTo(clocks));
             for (int i = 0; i < clocks; i++)
             {
@@ -56,14 +46,14 @@ namespace RetroCore.Chips.MOS.Tests
         [Test]
         public void ReadsOfThePicture_StandAtTheirClocks([Values(63, 64, 65)] int clocks)
         {
-            VicLine line = LineOf(clocks);
+            Vic2Line line = LineOf(clocks);
             for (int i = 0; i < clocks; i++)
             {
-                VicStep step = line.Steps[i];
+                Vic2Step step = line.Steps[i];
                 int clock = step.Clock;
-                Assert.That(step.First == FirstHalf.Refresh, Is.EqualTo(clock is >= 11 and <= 15), step.ToString());
-                Assert.That(step.First == FirstHalf.Graphics, Is.EqualTo(clock is >= 16 and <= 55), step.ToString());
-                Assert.That(step.Second == SecondHalf.CharacterPointer, Is.EqualTo(clock is >= 15 and <= 54), step.ToString());
+                Assert.That(step.First == Vic2FirstHalf.Refresh, Is.EqualTo(clock is >= 11 and <= 15), step.ToString());
+                Assert.That(step.First == Vic2FirstHalf.Graphics, Is.EqualTo(clock is >= 16 and <= 55), step.ToString());
+                Assert.That(step.Second == Vic2SecondHalf.CharacterPointer, Is.EqualTo(clock is >= 15 and <= 54), step.ToString());
                 Assert.That(step.BaForBadLine, Is.EqualTo(clock is >= 12 and <= 54), step.ToString());
             }
         }
@@ -83,16 +73,16 @@ namespace RetroCore.Chips.MOS.Tests
         [TestCase(65, 59)]
         public void Sprites_ReadInTwoClocks_WithBaLowThreeClocksBefore(int clocks, int first)
         {
-            VicLine line = LineOf(clocks);
+            Vic2Line line = LineOf(clocks);
             for (int sprite = 0; sprite < Sprites; sprite++)
             {
                 int pointer = (first - 1 + (2 * sprite)) % clocks;
-                VicStep one = line.Steps[pointer];
-                VicStep two = line.Steps[(pointer + 1) % clocks];
-                Assert.That(one.First, Is.EqualTo(FirstHalf.SpritePointer));
-                Assert.That(one.Second, Is.EqualTo(SecondHalf.SpriteByte1));
-                Assert.That(two.First, Is.EqualTo(FirstHalf.SpriteByte2));
-                Assert.That(two.Second, Is.EqualTo(SecondHalf.SpriteByte3));
+                Vic2Step one = line.Steps[pointer];
+                Vic2Step two = line.Steps[(pointer + 1) % clocks];
+                Assert.That(one.First, Is.EqualTo(Vic2FirstHalf.SpritePointer));
+                Assert.That(one.Second, Is.EqualTo(Vic2SecondHalf.SpriteByte1));
+                Assert.That(two.First, Is.EqualTo(Vic2FirstHalf.SpriteByte2));
+                Assert.That(two.Second, Is.EqualTo(Vic2SecondHalf.SpriteByte3));
                 Assert.That(one.Sprite, Is.EqualTo(sprite));
                 Assert.That(two.Sprite, Is.EqualTo(sprite));
                 for (int i = 0; i < clocks; i++)
@@ -116,24 +106,24 @@ namespace RetroCore.Chips.MOS.Tests
         /// <param name="last">
         /// Its last clock, if it comes in two.
         /// </param>
-        [TestCase(StepActions.NextLine, 1, 1)]
-        [TestCase(StepActions.StartFrame, 2, 2)]
-        [TestCase(StepActions.LoadVideoCounter, 14, 14)]
-        [TestCase(StepActions.ExpansionWriteDisturbs, 15, 15)]
-        [TestCase(StepActions.AdvanceSprites, 16, 16)]
-        [TestCase(StepActions.LeftBorder40, 16, 16)]
-        [TestCase(StepActions.LeftBorder38, 17, 17)]
-        [TestCase(StepActions.CheckSpriteDma, 55, 56)]
-        [TestCase(StepActions.RightBorder38, 55, 55)]
-        [TestCase(StepActions.RightBorder40, 56, 56)]
-        [TestCase(StepActions.TurnExpansion, 56, 56)]
-        [TestCase(StepActions.EndTextLine, 58, 58)]
-        [TestCase(StepActions.CheckSpriteDisplay, 58, 58)]
-        public void Actions_StandAtTheirClocks(StepActions action, int first, int last)
+        [TestCase(Vic2StepActions.NextLine, 1, 1)]
+        [TestCase(Vic2StepActions.StartFrame, 2, 2)]
+        [TestCase(Vic2StepActions.LoadVideoCounter, 14, 14)]
+        [TestCase(Vic2StepActions.ExpansionWriteDisturbs, 15, 15)]
+        [TestCase(Vic2StepActions.AdvanceSprites, 16, 16)]
+        [TestCase(Vic2StepActions.LeftBorder40, 16, 16)]
+        [TestCase(Vic2StepActions.LeftBorder38, 17, 17)]
+        [TestCase(Vic2StepActions.CheckSpriteDma, 55, 56)]
+        [TestCase(Vic2StepActions.RightBorder38, 55, 55)]
+        [TestCase(Vic2StepActions.RightBorder40, 56, 56)]
+        [TestCase(Vic2StepActions.TurnExpansion, 56, 56)]
+        [TestCase(Vic2StepActions.EndTextLine, 58, 58)]
+        [TestCase(Vic2StepActions.CheckSpriteDisplay, 58, 58)]
+        public void Actions_StandAtTheirClocks(Vic2StepActions action, int first, int last)
         {
-            for (int i = 0; i < VicLine.Clocks63.Clocks; i++)
+            for (int i = 0; i < Vic2Line.Clocks63.Clocks; i++)
             {
-                VicStep step = VicLine.Clocks63.Steps[i];
+                Vic2Step step = Vic2Line.Clocks63.Steps[i];
                 Assert.That((step.Actions & action) != 0, Is.EqualTo(step.Clock >= first && step.Clock <= last), step.ToString());
             }
         }
@@ -151,14 +141,14 @@ namespace RetroCore.Chips.MOS.Tests
         [TestCase(65, 59)]
         public void LongerLines_HaveTheSameActions(int clocks, int display)
         {
-            const StepActions Moved = StepActions.CheckSpriteDma | StepActions.CheckSpriteDisplay;
-            VicLine line = LineOf(clocks);
+            const Vic2StepActions Moved = Vic2StepActions.CheckSpriteDma | Vic2StepActions.CheckSpriteDisplay;
+            Vic2Line line = LineOf(clocks);
             for (int i = 0; i < clocks; i++)
             {
-                VicStep step = line.Steps[i];
-                StepActions expected = i < 63 ? VicLine.Clocks63.Steps[i].Actions & ~Moved : StepActions.None;
-                expected |= step.Clock is 56 or 57 ? StepActions.CheckSpriteDma : StepActions.None;
-                expected |= step.Clock == display ? StepActions.CheckSpriteDisplay : StepActions.None;
+                Vic2Step step = line.Steps[i];
+                Vic2StepActions expected = i < 63 ? Vic2Line.Clocks63.Steps[i].Actions & ~Moved : Vic2StepActions.None;
+                expected |= step.Clock is 56 or 57 ? Vic2StepActions.CheckSpriteDma : Vic2StepActions.None;
+                expected |= step.Clock == display ? Vic2StepActions.CheckSpriteDisplay : Vic2StepActions.None;
                 Assert.That(step.Actions, Is.EqualTo(expected), step.ToString());
             }
         }
@@ -181,14 +171,14 @@ namespace RetroCore.Chips.MOS.Tests
         [TestCase(65, 0x19C, 512)]
         public void X_CountsTheDots(int clocks, int firstX, int values)
         {
-            VicLine line = LineOf(clocks);
+            Vic2Line line = LineOf(clocks);
             Assert.That(line.Steps[0].FirstX, Is.EqualTo(firstX));
             Assert.That(line.Steps[12].SecondX, Is.Zero);
             Assert.That(line.Steps[13].FirstX, Is.EqualTo(4));
             int found = 0;
             for (int x = 0; x < 512; x++)
             {
-                found += line.PlaceOfX(x) != VicLine.NoPlace ? 1 : 0;
+                found += line.PlaceOfX(x) != Vic2Line.NoPlace ? 1 : 0;
             }
             Assert.That(found, Is.EqualTo(values));
         }
@@ -214,10 +204,10 @@ namespace RetroCore.Chips.MOS.Tests
         [Test]
         public void PlaceOfX_NotOnTheLine_IsNoPlace()
         {
-            Assert.That(VicLine.Clocks63.PlaceOfX(0x1F7), Is.EqualTo((13 * 8) - 1));
+            Assert.That(Vic2Line.Clocks63.PlaceOfX(0x1F7), Is.EqualTo((13 * 8) - 1));
             for (int x = 0x1F8; x < 0x200; x++)
             {
-                Assert.That(VicLine.Clocks63.PlaceOfX(x), Is.EqualTo(VicLine.NoPlace));
+                Assert.That(Vic2Line.Clocks63.PlaceOfX(x), Is.EqualTo(Vic2Line.NoPlace));
             }
         }
 
@@ -230,10 +220,10 @@ namespace RetroCore.Chips.MOS.Tests
         [Test]
         public void Bus_IsWantedByFew([Values(63, 64, 65)] int clocks)
         {
-            VicLine line = LineOf(clocks);
+            Vic2Line line = LineOf(clocks);
             for (int i = 0; i < clocks; i++)
             {
-                VicStep step = line.Steps[i];
+                Vic2Step step = line.Steps[i];
                 Assert.That(BitOperations.PopCount(step.BaForSprites), Is.LessThanOrEqualTo(3));
                 Assert.That(step.BaForBadLine && step.BaForSprites != 0, Is.False);
             }
@@ -245,8 +235,18 @@ namespace RetroCore.Chips.MOS.Tests
         [Test]
         public void ToString_NamesTheReadsAndActions()
         {
-            Assert.That(VicLine.Clocks63.Steps[57].ToString(),
+            Assert.That(Vic2Line.Clocks63.Steps[57].ToString(),
                 Is.EqualTo("clock 58: SpritePointer / SpriteByte1, sprite 0; EndTextLine, CheckSpriteDisplay"));
+        }
+
+        private static Vic2Line LineOf(int clocks)
+        {
+            return clocks switch
+            {
+                63 => Vic2Line.Clocks63,
+                64 => Vic2Line.Clocks64,
+                _ => Vic2Line.Clocks65,
+            };
         }
     }
 }

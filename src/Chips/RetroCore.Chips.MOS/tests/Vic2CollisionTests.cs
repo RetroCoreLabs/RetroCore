@@ -19,23 +19,6 @@ namespace RetroCore.Chips.MOS.Tests
         private const int Top = 100;
         private const int Data = 0x800;
 
-        private static Vic2Bench NewBench(int spriteByte, bool foreground)
-        {
-            Vic2Bench bench = new Vic2Bench();
-            Array.Fill(bench.Memory, (ushort)(foreground ? 0x1FF : 0));
-            for (int sprite = 0; sprite < 8; sprite++)
-            {
-                bench.Memory[0x7F8 + sprite] = Data >> 6;
-            }
-            for (int i = 0; i < 64; i++)
-            {
-                bench.Memory[Data + i] = (ushort)(i % 3 == 0 ? spriteByte : 0);
-            }
-            bench.Write(Vic2Bench.Pointers, 0x18);
-            bench.Write(Vic2Bench.ControlY, 0x1B);
-            return bench;
-        }
-
         /// <summary>
         /// All 256 sets of sprites at one place: $D01E holds the set if it has two or more sprites, $D01F holds it if they stand
         /// on foreground. Reading empties the register, and it fills again in the next frame.
@@ -150,6 +133,23 @@ namespace RetroCore.Chips.MOS.Tests
             bench.RunTo(Top + 70, 1);
             Assert.That(bench.Read(Vic2Bench.SpriteHitSprite), Is.EqualTo(0xC3));
             Assert.That(bench.Read(Vic2Bench.SpriteHitGraphics), Is.EqualTo(0xC3));
+        }
+
+        private static Vic2Bench NewBench(int spriteByte, bool foreground)
+        {
+            Vic2Bench bench = new Vic2Bench();
+            Array.Fill(bench.Memory, (ushort)(foreground ? 0x1FF : 0));
+            for (int sprite = 0; sprite < 8; sprite++)
+            {
+                bench.Memory[0x7F8 + sprite] = Data >> 6;
+            }
+            for (int i = 0; i < 64; i++)
+            {
+                bench.Memory[Data + i] = (ushort)(i % 3 == 0 ? spriteByte : 0);
+            }
+            bench.Write(Vic2Bench.Pointers, 0x18);
+            bench.Write(Vic2Bench.ControlY, 0x1B);
+            return bench;
         }
     }
 }

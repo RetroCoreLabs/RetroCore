@@ -12,18 +12,12 @@ namespace RetroCore.Chips.MOS.Video.VICII
     /// <summary>
     /// The colour registers and the television behind the chip: turns cells into the dots of the picture.
     /// </summary>
-    internal sealed class PictureOutput
+    internal sealed class Vic2PictureOutput
     {
-        // The picture begins in the cell of clock 13, eight dots before X 0 ([B] 3.6.3).
-        private const int FirstCell = 12;
-        private const int CodeMask = 0x3F;
-        private const int FirstColourRegister = (int)VReg.EXTCOL_ec;
-        private const int LightGrey = 15;
-
-        private readonly VicTiming _timing;
+        private readonly Vic2Timing _timing;
         private readonly uint[] _dots;
 
-        // Screen colour for each code of a dot (see Dots): 0-15 the colours, $20-$2E the colour registers.
+        // Screen colour for each code of a dot (see Vic2Dots): 0-15 the colours, $20-$2E the colour registers.
         private readonly uint[] _colours = new uint[CodeMask + 1];
         private readonly uint[] _coloursAtWrite = new uint[CodeMask + 1];
 
@@ -33,19 +27,25 @@ namespace RetroCore.Chips.MOS.Video.VICII
         private int _rowStart;
         private int _clocksInSync;
 
+        // The picture begins in the cell of clock 13, eight dots before X 0 ([B] 3.6.3).
+        private const int FirstCell = 12;
+        private const int CodeMask = 0x3F;
+        private const int FirstColourRegister = (int)Vic2Register.EXTCOL_ec;
+        private const int LightGrey = 15;
+
         /// <summary>
         /// Makes the picture.
         /// </summary>
         /// <param name="timing">
         /// The size of frame and picture.
         /// </param>
-        internal PictureOutput(VicTiming timing)
+        internal Vic2PictureOutput(Vic2Timing timing)
         {
             _timing = timing;
-            _dots = new uint[timing.VisibleW * timing.VisibleH];
-            Array.Fill(_colours, VicPalette.Colors[0]);
-            Array.Fill(_dots, VicPalette.Colors[0]);
-            VicPalette.Colors.CopyTo(_colours, 0);
+            _dots = new uint[timing.VisibleWidth * timing.VisibleHeight];
+            Array.Fill(_colours, Vic2Palette.Colors[0]);
+            Array.Fill(_dots, Vic2Palette.Colors[0]);
+            Vic2Palette.Colors.CopyTo(_colours, 0);
             _colours.CopyTo(_coloursAtWrite, 0);
         }
 
@@ -85,7 +85,7 @@ namespace RetroCore.Chips.MOS.Video.VICII
         internal void SetColour(int register, int colour)
         {
             _written |= 1 << (register - FirstColourRegister);
-            _coloursAtWrite[register] = VicPalette.Colors[colour];
+            _coloursAtWrite[register] = Vic2Palette.Colors[colour];
         }
 
         /// <summary>
@@ -130,8 +130,8 @@ namespace RetroCore.Chips.MOS.Video.VICII
         /// </param>
         internal void ShowCell(int cell, ulong codes)
         {
-            int x = (cell - FirstCell) * Dots.InCell;
-            bool visible = _rowStart >= 0 && (uint)x < (uint)_timing.VisibleW;
+            int x = (cell - FirstCell) * Vic2Dots.InCell;
+            bool visible = _rowStart >= 0 && (uint)x < (uint)_timing.VisibleWidth;
             if (_written != 0)
             {
                 uint first = FirstDot((int)codes & CodeMask);
@@ -151,7 +151,7 @@ namespace RetroCore.Chips.MOS.Video.VICII
 
         private void Put(int x, ulong codes)
         {
-            Span<uint> dots = _dots.AsSpan(_rowStart + x, Dots.InCell);
+            Span<uint> dots = _dots.AsSpan(_rowStart + x, Vic2Dots.InCell);
             uint[] colours = _colours;
             dots[0] = colours[(int)codes & CodeMask];
             dots[1] = colours[(int)(codes >> 8) & CodeMask];
@@ -166,7 +166,7 @@ namespace RetroCore.Chips.MOS.Video.VICII
         private uint FirstDot(int code)
         {
             bool justWritten = code >= FirstColourRegister && (_written & (1 << (code - FirstColourRegister))) != 0;
-            return justWritten && IsLaterChip ? VicPalette.Colors[LightGrey] : _colours[code];
+            return justWritten && IsLaterChip ? Vic2Palette.Colors[LightGrey] : _colours[code];
         }
 
         private void TakeWrittenColours()
@@ -185,7 +185,7 @@ namespace RetroCore.Chips.MOS.Video.VICII
         {
             _line = line;
             int row = line - _timing.FirstVisibleLine;
-            _rowStart = (uint)row < (uint)_timing.VisibleH ? row * _timing.VisibleW : -1;
+            _rowStart = (uint)row < (uint)_timing.VisibleHeight ? row * _timing.VisibleWidth : -1;
         }
     }
 }

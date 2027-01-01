@@ -273,6 +273,65 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
             ExpectIllegalOperand([0xB4, 0xC8, 0x42], 1);
         }
 
+        /// <summary>
+        /// The call writes L before it knows what is at the subroutine address: the address after the number of arguments. The entry point instruction moves L
+        /// past the arguments. With no entry point instruction there, the instruction sequence error comes with L at the first argument, and the saved address is that of the call.
+        /// </summary>
+        /// <remarks>
+        /// 002345B is <c>A,P D,L SET COND,ENTER PRF,START</c>: L is loaded from P, which stands after the number of arguments, in the same word that starts the
+        /// fetch at the subroutine. 002346B tests whether an entry point instruction came; if not, 002350B, 002351B and 002353B set bit 3 of S2 and go to the
+        /// trap entry 000627B.
+        /// </remarks>
+        /// <param name="call">
+        /// The call with its number of arguments and the arguments.
+        /// </param>
+        /// <param name="entry">
+        /// Whether ENTS is at the subroutine address.
+        /// </param>
+        /// <param name="link">
+        /// L afterwards, as a distance from the call.
+        /// </param>
+        [TestCase(new byte[] { 0xB5, 0xCF, 0x00, 0x00, 0x51, 0x00, 0x00 }, false, 7u, Description = "CALLG, no argument, no entry point")]
+        [TestCase(new byte[] { 0xB5, 0xCF, 0x00, 0x00, 0x51, 0x00, 0x02, 0x44, 0x45 }, false, 7u, Description = "CALLG, 2 arguments, no entry point")]
+        [TestCase(new byte[] { 0xC3, 0x00, 0x00, 0x51, 0x00, 0x02, 0x44, 0x45 }, false, 6u, Description = "CALL, 2 arguments, no entry point")]
+        [TestCase(new byte[] { 0xB5, 0xCF, 0x00, 0x00, 0x51, 0x00, 0x00 }, true, 7u, Description = "CALLG, no argument, ENTS")]
+        [TestCase(new byte[] { 0xB5, 0xCF, 0x00, 0x00, 0x51, 0x00, 0x02, 0x44, 0x45 }, true, 9u, Description = "CALLG, 2 arguments, ENTS")]
+        public void LinkRegister(byte[] call, bool entry, uint link)
+        {
+            const uint InstructionSequenceError = 1u << 3;
+            byte[] code = new byte[Target - Program + 6];
+            Array.Fill(code, (byte)0x03);
+            call.CopyTo(code, 0);
+            (entry ? new byte[] { 0xB8, Demand, 0x01, 0x00, 0x0C, 0x07 } : [0x0C, 0x07, 0x0D, 0x07, 0x03, 0x03]).CopyTo(code, (int)(Target - Program));
+            bool trapped = false;
+            uint status = 0;
+            uint l = 0;
+            uint p = 0;
+            try
+            {
+                OracleState after = OracleRunner.RunMicroOnly(code, new OracleState { B = OldB, L = 0x1234, Tos = TopOfStack }, [new OracleRunner.MemCell(OldB + 8, 4, NewB)], null, out _, 2,
+                    microPerTick: cpu =>
+                    {
+                        if (!trapped && cpu.ExecCount[TrapEntry] != 0)
+                        {
+                            trapped = true;
+                            status = cpu.Regs.S2;
+                            l = cpu.Regs.L;
+                            p = cpu.Regs.Am[30];                // AM#36, the address the trap routine reports (002341B, 002342B)
+                        }
+                    });
+                l = after.L;
+                p = after.P;
+            }
+            catch (Exception) when (trapped)
+            {
+                // The trap routine has nobody to report to here.
+            }
+
+            Assert.That((trapped, status & InstructionSequenceError, l, p),
+                Is.EqualTo((!entry, entry ? 0u : InstructionSequenceError, Program + link, entry ? Target + 6 : Program)));
+        }
+
         private static void ExpectIllegalOperand(byte[] code, long instructions)
         {
             bool trapped = false;

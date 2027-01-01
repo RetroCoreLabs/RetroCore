@@ -119,7 +119,7 @@ namespace RetroCore.Machines.C64.Tests.TestPrograms
             string? referencePath = program.ReferencePicture;
             Assert.That(referencePath, Is.Not.Null, "the collection has no reference picture for this program");
             C64ColourPicture reference = C64ColourPicture.FromPng(referencePath!);
-            C64ColourPicture picture = C64ColourPicture.FromFrameBuffer(machine.Framebuffer!, VicTiming.Pal().VisibleW, VicPalette.Colors);
+            C64ColourPicture picture = C64ColourPicture.FromFrameBuffer(machine.Framebuffer!, Vic2Timing.Pal().VisibleWidth, Vic2Palette.Colors);
             // Asked for with C64_TEST_PICTURES: our picture as colour numbers, one byte a dot.
             string? pictureFolder = Environment.GetEnvironmentVariable(PicturesVariable);
             if (!string.IsNullOrEmpty(pictureFolder))

@@ -84,10 +84,10 @@ namespace RetroCore.Devices.IEC.Lle
     /// drive model (the Port-B read bit layout) and the reference bus model (the ATN→CA1 edge + the
     /// ATN-acknowledge gate):</para>
     /// <para>
-    /// VIA1 Port B (read_prb): bit0 = DATA IN, bit1 = DATA OUT, bit2 = CLK IN, bit3 = CLK OUT,
+    /// VIA1 Port B, as the drive reads it: bit0 = DATA IN, bit1 = DATA OUT, bit2 = CLK IN, bit3 = CLK OUT,
     /// bit4 = ATNA (ATN-acknowledge OUT), bits5-6 = device-number jumpers (00=#8…11=#11),
-    /// bit7 = ATN IN. The input bits are active-low on the wire: the drive reads
-    /// <c>(drv_port ^ 0x85)</c> so a bus line pulled low (asserted) reads as a 1 on the
+    /// bit7 = ATN IN. The three input bits (DATA IN, CLK IN, ATN IN) are active-low on
+    /// the wire and read inverted, so a bus line pulled low (asserted) reads as a 1 on the
     /// corresponding IN pin. CA1 = ATN IN: an ATN edge on the bus drives CA1 so the ROM's
     /// ATN-service IRQ fires (the drive jumps to its ATN handler at $E85B/$E853 on the genuine
     /// image). The hardware ATN-acknowledge logic pulls DATA low whenever the incoming ATN and

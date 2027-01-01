@@ -12,13 +12,13 @@ namespace RetroCore.Chips.MOS.Video.VICII
     /// <summary>
     /// The interrupt flags of $D019, the mask of $D01A and the interrupt output ([B] 3.12).
     /// </summary>
-    internal sealed class VicInterrupts
+    internal sealed class Vic2Interrupts
     {
-        private const int Sources = 0x0F;
-        private const int OutputFlag = 0x80;
-
         private int _flags;
         private int _mask;
+
+        private const int Sources = 0x0F;
+        private const int OutputFlag = 0x80;
 
         /// <summary>
         /// Raised when the output changes, and only then.
@@ -56,7 +56,7 @@ namespace RetroCore.Chips.MOS.Video.VICII
         /// <param name="source">
         /// The source.
         /// </param>
-        internal void Raise(InterruptBits source)
+        internal void Raise(Vic2InterruptBits source)
         {
             _flags |= (int)source;
             Update();

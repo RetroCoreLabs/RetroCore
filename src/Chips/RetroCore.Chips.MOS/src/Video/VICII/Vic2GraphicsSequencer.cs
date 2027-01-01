@@ -13,10 +13,8 @@ namespace RetroCore.Chips.MOS.Video.VICII
     /// The graphics sequencer: a shift register of eight bits that turns the bytes of the graphics reads into dots
     /// ([B] 3.7.3).
     /// </summary>
-    internal sealed class GraphicsSequencer
+    internal sealed class Vic2GraphicsSequencer
     {
-        private const int MulticolourCell = 0x800;
-
         // The shift register, the pointer data that belong to its bits, and the pair of bits a wide dot shows.
         private int _shift;
         private int _pointer;
@@ -32,9 +30,11 @@ namespace RetroCore.Chips.MOS.Video.VICII
         private int _scrollX;
         private int _scrollXWritten;
 
-        private GraphicsMode _mode;
-        private GraphicsMode _modeShown;
-        private GraphicsMode _modeShownBefore;
+        private Vic2GraphicsMode _mode;
+        private Vic2GraphicsMode _modeShown;
+        private Vic2GraphicsMode _modeShownBefore;
+
+        private const int MulticolourCell = 0x800;
 
         /// <summary>
         /// True for the 8562 and 8565.
@@ -74,7 +74,7 @@ namespace RetroCore.Chips.MOS.Video.VICII
         /// <param name="mode">
         /// ECM, BMM and MCM.
         /// </param>
-        internal void SetMode(GraphicsMode mode)
+        internal void SetMode(Vic2GraphicsMode mode)
         {
             _mode = mode;
         }
@@ -142,15 +142,15 @@ namespace RetroCore.Chips.MOS.Video.VICII
             if (_scrollX == 0)
             {
                 Load(column, shutOff);
-                ulong whole = Shift(Dots.InCell, _mode, _mode, out ulong wholeForeground);
+                ulong whole = Shift(Vic2Dots.InCell, _mode, _mode, out ulong wholeForeground);
                 ForegroundDots = wholeForeground;
                 return whole;
             }
             int scroll = _scrollX;
-            ulong before = Dots.Before(scroll);
+            ulong before = Vic2Dots.Before(scroll);
             ulong left = Shift(scroll, _mode, _mode, out ulong leftForeground);
             Load(column, shutOff);
-            ulong right = Shift(Dots.InCell - scroll, _mode, _mode, out ulong rightForeground);
+            ulong right = Shift(Vic2Dots.InCell - scroll, _mode, _mode, out ulong rightForeground);
             ForegroundDots = (leftForeground & before) | (rightForeground << (scroll * 8));
             return (left & before) | (right << (scroll * 8));
         }
@@ -160,7 +160,7 @@ namespace RetroCore.Chips.MOS.Video.VICII
         {
             ulong cell = 0;
             ulong foreground = 0;
-            for (int dot = 0; dot < Dots.InCell; dot++)
+            for (int dot = 0; dot < Vic2Dots.InCell; dot++)
             {
                 if (dot == _scrollX)
                 {
@@ -179,37 +179,37 @@ namespace RetroCore.Chips.MOS.Video.VICII
         // MCM, all chips:   on at dot 4, off at dot 4; 6567 and 6569 with ECM at dot 5.
         // 6567 and 6569:    ECM and BMM on at dot 4. BMM off at dot 6, or 5 with ECM or MCM. ECM off at dot 6.
         // 8562 and 8565:    in the cell after it, ECM and BMM on at dot 0, off at dot 1.
-        private GraphicsMode ModeAtDot(int dot)
+        private Vic2GraphicsMode ModeAtDot(int dot)
         {
-            GraphicsMode mode = _modeShown;
-            GraphicsMode on = _mode & ~_modeShown;
-            GraphicsMode off = _modeShown & ~_mode;
-            bool ecm = (_mode & GraphicsMode.Ecm) != 0;
+            Vic2GraphicsMode mode = _modeShown;
+            Vic2GraphicsMode on = _mode & ~_modeShown;
+            Vic2GraphicsMode off = _modeShown & ~_mode;
+            bool ecm = (_mode & Vic2GraphicsMode.Ecm) != 0;
             if (dot >= 4)
             {
-                mode |= on & GraphicsMode.Mcm;
+                mode |= on & Vic2GraphicsMode.Mcm;
             }
             if (dot >= (ecm && !IsLaterChip ? 5 : 4))
             {
-                mode &= ~(off & GraphicsMode.Mcm);
+                mode &= ~(off & Vic2GraphicsMode.Mcm);
             }
             if (IsLaterChip)
             {
-                const GraphicsMode Late = GraphicsMode.Ecm | GraphicsMode.Bmm;
-                GraphicsMode leaving = _modeShownBefore & ~_modeShown & Late;
+                const Vic2GraphicsMode Late = Vic2GraphicsMode.Ecm | Vic2GraphicsMode.Bmm;
+                Vic2GraphicsMode leaving = _modeShownBefore & ~_modeShown & Late;
                 return dot == 0 ? mode | leaving : mode;
             }
             if (dot >= 4)
             {
                 mode |= on;
             }
-            if (dot >= ((mode & (GraphicsMode.Ecm | GraphicsMode.Mcm)) != 0 ? 5 : 6))
+            if (dot >= ((mode & (Vic2GraphicsMode.Ecm | Vic2GraphicsMode.Mcm)) != 0 ? 5 : 6))
             {
-                mode &= ~(off & GraphicsMode.Bmm);
+                mode &= ~(off & Vic2GraphicsMode.Bmm);
             }
             if (dot >= 6)
             {
-                mode &= ~(off & GraphicsMode.Ecm);
+                mode &= ~(off & Vic2GraphicsMode.Ecm);
             }
             return mode;
         }
@@ -217,11 +217,11 @@ namespace RetroCore.Chips.MOS.Video.VICII
         // Which mode decides whether the shift register gives its bits in pairs. MCM works on it from dot 7 on; in a 6567 or 6569
         // MCM that goes off with ECM set works one dot later still ([T] videomode, modesplit). BMM works at the same dot as on the
         // colours [no document].
-        private GraphicsMode PairModeAtDot(int dot)
+        private Vic2GraphicsMode PairModeAtDot(int dot)
         {
-            const GraphicsMode Mcm = GraphicsMode.Mcm;
-            GraphicsMode mcm = (dot == 7 ? _mode : _modeShown) & Mcm;
-            if (!IsLaterChip && (_mode & GraphicsMode.Ecm) != 0)
+            const Vic2GraphicsMode Mcm = Vic2GraphicsMode.Mcm;
+            Vic2GraphicsMode mcm = (dot == 7 ? _mode : _modeShown) & Mcm;
+            if (!IsLaterChip && (_mode & Vic2GraphicsMode.Ecm) != 0)
             {
                 mcm |= _modeShown & Mcm;
             }
@@ -244,7 +244,7 @@ namespace RetroCore.Chips.MOS.Video.VICII
 
         // Shifts out a number of dots in one mode. The dots after that number in the result mean nothing.
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        private ulong Shift(int count, GraphicsMode mode, GraphicsMode pairMode, out ulong foreground)
+        private ulong Shift(int count, Vic2GraphicsMode mode, Vic2GraphicsMode pairMode, out ulong foreground)
         {
             ulong high;
             ulong low;
@@ -253,23 +253,23 @@ namespace RetroCore.Chips.MOS.Video.VICII
                 if (_secondOfPair)
                 {
                     byte rest = (byte)(_shift << 1);
-                    high = (Dots.PairHigh(rest) << 8) | ((_held & 2) != 0 ? 0xFFUL : 0);
-                    low = (Dots.PairLow(rest) << 8) | ((_held & 1) != 0 ? 0xFFUL : 0);
+                    high = (Vic2Dots.PairHigh(rest) << 8) | ((_held & 2) != 0 ? 0xFFUL : 0);
+                    low = (Vic2Dots.PairLow(rest) << 8) | ((_held & 1) != 0 ? 0xFFUL : 0);
                 }
                 else
                 {
-                    high = Dots.PairHigh((byte)_shift);
-                    low = Dots.PairLow((byte)_shift);
+                    high = Vic2Dots.PairHigh((byte)_shift);
+                    low = Vic2Dots.PairLow((byte)_shift);
                 }
                 _secondOfPair ^= (count & 1) != 0;
             }
             else
             {
-                high = Dots.Single((byte)_shift);
+                high = Vic2Dots.Single((byte)_shift);
                 low = 0;
                 // "1" stands for "10". Without MCM the flip-flop that counts the pairs is held: a dot that follows a change to MCM
                 // is the second of a pair ([T] modesplit). In a character with single dots it goes on counting [no document].
-                _secondOfPair = (pairMode & GraphicsMode.Mcm) == 0 || (_secondOfPair ^ ((count & 1) != 0));
+                _secondOfPair = (pairMode & Vic2GraphicsMode.Mcm) == 0 || (_secondOfPair ^ ((count & 1) != 0));
             }
             int last = (count - 1) * 8;
             _held = ((int)(high >> last) & 2) | ((int)(low >> last) & 1);
@@ -277,52 +277,52 @@ namespace RetroCore.Chips.MOS.Video.VICII
             foreground = high;
 
             ColoursOf(mode, out uint c00, out uint c01, out uint c10, out uint c11);
-            return Dots.Fill(c00)
-                ^ (low & Dots.Fill(c00 ^ c01))
-                ^ (high & Dots.Fill(c00 ^ c10))
-                ^ (high & low & Dots.Fill(c00 ^ c01 ^ c10 ^ c11));
+            return Vic2Dots.Fill(c00)
+                ^ (low & Vic2Dots.Fill(c00 ^ c01))
+                ^ (high & Vic2Dots.Fill(c00 ^ c10))
+                ^ (high & low & Vic2Dots.Fill(c00 ^ c01 ^ c10 ^ c11));
         }
 
         // Pairs come in multicolour bitmaps, and in multicolour text for the characters with bit 11 of the pointer data set
         // ([B] 3.7.3.2, 3.7.3.4).
-        private bool GivesPairs(GraphicsMode mode)
+        private bool GivesPairs(Vic2GraphicsMode mode)
         {
-            return (mode & GraphicsMode.Mcm) != 0 && ((mode & GraphicsMode.Bmm) != 0 || (_pointer & MulticolourCell) != 0);
+            return (mode & Vic2GraphicsMode.Mcm) != 0 && ((mode & Vic2GraphicsMode.Bmm) != 0 || (_pointer & MulticolourCell) != 0);
         }
 
         // The colours of the bit pairs, or of "0" and "1" as 00 and 11 ([B] 3.7.3.1 to 3.7.3.8).
-        private void ColoursOf(GraphicsMode mode, out uint c00, out uint c01, out uint c10, out uint c11)
+        private void ColoursOf(Vic2GraphicsMode mode, out uint c00, out uint c01, out uint c10, out uint c11)
         {
-            const uint Background = (uint)VReg.BGCOL0;
+            const uint Background = (uint)Vic2Register.BGCOL0;
             uint pointer = (uint)_pointer;
             uint colour = pointer >> 8;
             switch (mode)
             {
-                case GraphicsMode.Text:
+                case Vic2GraphicsMode.Text:
                     c00 = Background;
                     c01 = Background;
                     c10 = colour;
                     c11 = colour;
                     break;
-                case GraphicsMode.Mcm:
+                case Vic2GraphicsMode.Mcm:
                     c00 = Background;
                     c01 = Background + 1;
                     c11 = colour & 7;
                     c10 = (pointer & MulticolourCell) != 0 ? Background + 2 : c11;
                     break;
-                case GraphicsMode.Bmm:
+                case Vic2GraphicsMode.Bmm:
                     c00 = pointer & 0x0F;
                     c01 = c00;
                     c10 = (pointer >> 4) & 0x0F;
                     c11 = c10;
                     break;
-                case GraphicsMode.Bmm | GraphicsMode.Mcm:
+                case Vic2GraphicsMode.Bmm | Vic2GraphicsMode.Mcm:
                     c00 = Background;
                     c01 = (pointer >> 4) & 0x0F;
                     c10 = pointer & 0x0F;
                     c11 = colour;
                     break;
-                case GraphicsMode.Ecm:
+                case Vic2GraphicsMode.Ecm:
                     c00 = Background + ((pointer >> 6) & 3);
                     c01 = c00;
                     c10 = colour;

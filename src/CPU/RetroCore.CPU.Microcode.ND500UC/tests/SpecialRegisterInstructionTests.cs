@@ -6,6 +6,7 @@
 //
 
 using System;
+using System.Text;
 using NUnit.Framework;
 
 namespace RetroCore.CPU.Microcode.ND500UC.Tests
@@ -130,6 +131,71 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
             Assert.That((cells[0], _taken), Is.EqualTo((after, 1L)), "constant");
             Run(code, [0xD2], table, out cells, ote, bit);
             Assert.That((cells[0], _taken), Is.EqualTo((after, 1L)), "register");
+        }
+
+        /// <summary>
+        /// SETE and CLTE of a bit that the modify mask does not allow: the register keeps its value and the illegal operand value bit of the status goes on.
+        /// </summary>
+        /// <remarks>
+        /// 012533B and 012534B compare the new value with the old one under the mask, and 012537B sends every difference outside the mask to 005224B, which sets
+        /// bit 16 of the status. The reference manual says the same (ND-05.009.4, SETE: "will cause an illegal operand value trap condition").
+        /// </remarks>
+        /// <param name="second">
+        /// The second byte of the code: SETE or CLTE.
+        /// </param>
+        /// <param name="before">
+        /// OTE1 before and after.
+        /// </param>
+        [TestCase((byte)0x39, 0x800u)]
+        [TestCase((byte)0x3A, 0xA00u)]
+        public void TrapEnableBit_NotInTheModifyMask(byte second, uint before)
+        {
+            uint status = 0;
+            StringBuilder path = new StringBuilder();
+            OracleRunner.RunMicroOnly([0xFD, second, 0xCD, 9], new OracleState { B = Local }, [new OracleRunner.MemCell(Temm1, 4, 0), new OracleRunner.MemCell(Ote1, 4, before)],
+                [new OracleRunner.MemCell(Ote1, 4, 0)], out uint[] cells, microInspect: cpu => status = cpu.Regs.S1,
+                microPerTick: cpu => path.Append(Convert.ToString(cpu.State.Mpc, 8)).Append(' '));
+            Assert.That(path.ToString(), Does.EndWith(" 12533 12534 12535 12536 12544 7773 12545 7604 7605 7606 7767 12546 12547 12550 12551 12552 12553 12554 12555 7766 12556 12557 12537 5224 266 "));
+            Assert.That((cells[0], status & (uint)S1Status.IllegalOperandValue), Is.EqualTo((before, (uint)S1Status.IllegalOperandValue)));
+        }
+
+        /// <summary>
+        /// <c>OTE1 :=</c> is all or nothing: when the new value differs from the old one in a bit that the modify mask does not allow, nothing is written, the
+        /// illegal operand value bit goes on, and zero and sign are those of the old value.
+        /// </summary>
+        /// <remarks>
+        /// 012507B saves the status of the old value (<c>ST,SAVA</c>). 012533B and 012534B test the bits that differ against the mask. Only when none is outside it
+        /// does 012511B save the status of the new value and 012516B write it; otherwise 012537B goes to 005224B, which sets bit 16 of the status.
+        /// </remarks>
+        /// <param name="mask">
+        /// The modify mask TEMM1.
+        /// </param>
+        /// <param name="before">
+        /// OTE1 before.
+        /// </param>
+        /// <param name="value">
+        /// The operand.
+        /// </param>
+        /// <param name="after">
+        /// OTE1 after.
+        /// </param>
+        /// <param name="status">
+        /// Zero (20), sign (80) and illegal operand value (10000) afterwards, hexadecimal.
+        /// </param>
+        [TestCase(0u, 0u, 0xDEADBEEFu, 0u, 0x10020u)]
+        [TestCase(0u, 0x800u, 0xDEADBEEFu, 0x800u, 0x10000u)]
+        [TestCase(0x0000FFFFu, 0x80000000u, 0x7FFF0000u, 0x80000000u, 0x10080u)]
+        [TestCase(0x0000FFFFu, 0x800u, 0x7FFF0800u, 0x800u, 0x10000u)]
+        [TestCase(0xFFFFFFFFu, 0x800u, 0xDEADBEEFu, 0xDEADBEEFu, 0x80u)]
+        [TestCase(0xFFFFFFFFu, 0x800u, 0u, 0u, 0x20u)]
+        [TestCase(0x0000FFFFu, 0x80000800u, 0x80000200u, 0x80000200u, 0x80u)]
+        public void LoadOfTheTrapEnableRegister(uint mask, uint before, uint value, uint after, uint status)
+        {
+            uint s1 = 0;
+            OracleRunner.RunMicroOnly([0xFD, 0xBB, 0x42], new OracleState { B = Local },
+                [new OracleRunner.MemCell(Temm1, 4, mask), new OracleRunner.MemCell(Ote1, 4, before), new OracleRunner.MemCell(Local + 8, 4, value)],
+                [new OracleRunner.MemCell(Ote1, 4, 0)], out uint[] cells, microInspect: cpu => s1 = cpu.Regs.S1, budgetOverride: 400);
+            Assert.That((cells[0].ToString("X"), (s1 & 0x100A0).ToString("X")), Is.EqualTo((after.ToString("X"), status.ToString("X"))));
         }
 
         /// <summary>16.8, to memory and to R2. The registers that are in the table come from there.</summary>

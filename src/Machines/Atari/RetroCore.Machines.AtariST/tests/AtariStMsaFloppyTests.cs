@@ -162,9 +162,14 @@ namespace RetroCore.Machines.AtariST.Tests
             DmaWord(machine, 0xFF8606, 0x184);
             DmaWord(machine, 0xFF8604, sector);
             DmaWord(machine, 0xFF8606, 0x180);
+            // Status of the DMA chip ($FF8606 read; Concise Atari ST 68000 Programmer's Reference Guide,
+            // page B.3): bit 0 is 1 without an error, bit 1 is 1 while sectors are still to be moved,
+            // bit 2 is 1 while the controller asks for a byte.
+            Assert.That(machine.DMA.ReadStatus() & 0x07, Is.EqualTo(0x03), "one sector to move, nothing asked for yet");
             DmaWord(machine, 0xFF8604, 0xA0);  // Write Sector
 
             Assert.That(ReadDisk(path), Is.EqualTo(sectors));
+            Assert.That(machine.DMA.ReadStatus() & 0x07, Is.EqualTo(0x01), "the sector is moved and the controller asks no more");
         }
 
         // Past the processor's address translation, as the DMA chip itself reads the RAM.

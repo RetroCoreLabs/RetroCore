@@ -10,12 +10,12 @@ namespace RetroCore.Chips.MOS.Video.VICII
     /// <summary>
     /// The lines BA and AEC, with which the chip takes the second half of the clock from the processor ([B] 2.4.3).
     /// </summary>
-    internal sealed class BusRequest
+    internal sealed class Vic2BusRequest
     {
+        private int _clocksLow;
+
         // The processor may still write three times after BA went low; the bus is the chip's from the fourth clock on.
         private const int ClocksBeforeTheBusIsFree = 3;
-
-        private int _clocksLow;
 
         /// <summary>
         /// True while BA is low.

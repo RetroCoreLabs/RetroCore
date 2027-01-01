@@ -15,13 +15,17 @@ namespace RetroCore.Chips.Apple.ADB
     /// <summary>
     /// Active-low IRQ output delegate for the ADB Modem's PB3 line.
     /// </summary>
-    /// <param name="asserted">True when the modem asserts IRQ (PB3 pulled low).</param>
+    /// <param name="asserted">
+    /// True when the modem asserts IRQ (PB3 pulled low).
+    /// </param>
     public delegate void AppleADBModemIrqChanged(bool asserted);
 
     /// <summary>
     /// One byte ready for VIA1's shift register, sourced by the modem.
     /// </summary>
-    /// <param name="data">The byte to inject into VIA1's SR.</param>
+    /// <param name="data">
+    /// The byte to inject into VIA1's SR.
+    /// </param>
     public delegate void AppleADBModemDataToHost(byte data);
 
     /// <summary>
@@ -29,49 +33,45 @@ namespace RetroCore.Chips.Apple.ADB
     /// </summary>
     /// <remarks>
     /// <para>This is the OLDER ADB controller, used by:
-    /// <list type="bullet">
-    ///   <item><description>Macintosh II, IIx, IIcx, IIci, IIfx</description></item>
-    ///   <item><description>Macintosh SE, SE/30, Classic, Portable</description></item>
-    /// </list>
+    ///  - Macintosh II, IIx, IIcx, IIci, IIfx
+    ///  - Macintosh SE, SE/30, Classic, Portable
     /// Later machines (IIsi, LC, Quadra, PowerBook 1xx) replaced it with the
     /// CUDA controller — see <see cref="ADBModem"/>.</para>
     ///
-    /// <para><b>Real-hardware interface</b> (per the reference ADB-modem device model):
-    /// <list type="bullet">
-    ///   <item><description>Pin 27 RA0 ← VIA1 PB4 — newaction bit 0</description></item>
-    ///   <item><description>Pin 28 RA1 ← VIA1 PB5 — newaction bit 1</description></item>
-    ///   <item><description>Pin  3 RTCC ← ADB line</description></item>
-    ///   <item><description>Pin  2 RA3  ← ADB line input</description></item>
-    ///   <item><description>Pin  1 RA2  → ADB out (inverted, open-drain)</description></item>
-    ///   <item><description>Pin 13 RB2  → VIA1 CB1 (serial shift clock to VIA1)</description></item>
-    ///   <item><description>Pin 14 RB3  → VIA1 CB2 (serial shift data, bidirectional)</description></item>
-    ///   <item><description>Pin 16 RB4  → VIA1 PB3 (IRQ, active low)</description></item>
-    /// </list>
+    /// <para><b>Real-hardware interface</b></para>
+    /// <para>Per the reference ADB-modem device model:
+    ///  - Pin 27 RA0 ← VIA1 PB4 — newaction bit 0
+    ///  - Pin 28 RA1 ← VIA1 PB5 — newaction bit 1
+    ///  - Pin  3 RTCC ← ADB line
+    ///  - Pin  2 RA3  ← ADB line input
+    ///  - Pin  1 RA2  → ADB out (inverted, open-drain)
+    ///  - Pin 13 RB2  → VIA1 CB1 (serial shift clock to VIA1)
+    ///  - Pin 14 RB3  → VIA1 CB2 (serial shift data, bidirectional)
+    ///  - Pin 16 RB4  → VIA1 PB3 (IRQ, active low)
     /// </para>
     ///
-    /// <para><b>Newaction protocol</b> (host-driven via VIA1 PB4-PB5):
-    /// <list type="bullet">
-    ///   <item><description><c>0x00</c> — IDLE / wait state</description></item>
-    ///   <item><description><c>0x01</c> — CMD: host will send command + LISTEN payload via VIA SR</description></item>
-    ///   <item><description><c>0x02</c> — EVEN: even-byte transfer phase (mid-transaction)</description></item>
-    ///   <item><description><c>0x03</c> — SYNC: end of transaction / abort</description></item>
-    /// </list>
+    /// <para><b>Newaction protocol</b></para>
+    /// <para>Host-driven via VIA1 PB4-PB5:
+    ///  - <c>0x00</c> — IDLE / wait state
+    ///  - <c>0x01</c> — CMD: host will send command + LISTEN payload via VIA SR
+    ///  - <c>0x02</c> — EVEN: even-byte transfer phase (mid-transaction)
+    ///  - <c>0x03</c> — SYNC: end of transaction / abort
     /// Exact semantics are derived from the firmware ROM
     /// (<c>342s0440-b.bin</c>) and Tashtari's reverse-engineering
     /// project <c>macseadb88</c> (https://github.com/lampmerchant/macseadb88).</para>
     ///
-    /// <para><b>This implementation is HLE</b> — we skip the PIC1654S
+    /// <para><b>High-level emulation</b></para>
+    /// <para>This implementation is HLE: we skip the PIC1654S
     /// microcontroller emulation and synthesise the observable behaviour
     /// (newaction → shift register exchange → IRQ pulse). Bytes flow:
-    /// <list type="number">
-    ///   <item><description>Host transitions PB4-5 to <c>0x01</c> → modem listens for command byte from VIA1 SR</description></item>
-    ///   <item><description>Host writes command byte to VIA1 SR → <see cref="AdbModemCable"/> clocks it out and gives it to us</description></item>
-    ///   <item><description>We decode address+command: TALK reg → query <see cref="ADBBus"/>; LISTEN reg → accept payload bytes; FLUSH/RESET → bus admin</description></item>
-    ///   <item><description>For TALK with a response: push response bytes back into VIA1 SR via <see cref="OnDataToHost"/>, pulse PB3 IRQ via <see cref="OnIrqChanged"/></description></item>
-    /// </list>
+    ///  - Host transitions PB4-5 to <c>0x01</c> → modem listens for command byte from VIA1 SR
+    ///  - Host writes command byte to VIA1 SR → <see cref="AdbModemCable"/> clocks it out and gives it to us
+    ///  - We decode address+command: TALK reg → query <see cref="ADBBus"/>; LISTEN reg → accept payload bytes; FLUSH/RESET → bus admin
+    ///  - For TALK with a response: push response bytes back into VIA1 SR via <see cref="OnDataToHost"/>, pulse PB3 IRQ via <see cref="OnIrqChanged"/>
     /// </para>
     ///
-    /// <para><b>STATUS:</b> Initial scaffold — implements the data path
+    /// <para><b>Status</b></para>
+    /// <para>Initial scaffold — implements the data path
     /// from <c>SetViaState</c> + <c>OnByteFromHost</c>, but the actual ADB
     /// device polling logic is still skeletal. Expect iterative refinement
     /// as we observe Mac IIci ROM behaviour against this implementation.</para>
@@ -95,7 +95,7 @@ namespace RetroCore.Chips.Apple.ADB
         // Values per the reference adbmodem firmware analysis + lampmerchant docs.
         /// <summary>
         /// ADB transceiver state reported on VIA1 PB4-7 before ADB init (reference
-        /// <c>ADB_STATE_NOTINIT</c>). Shifted left 4 -&gt; 0x40 (PB6), part of the IIci POST
+        /// <c>ADB_STATE_NOTINIT</c>). Shifted left 4 -> 0x40 (PB6), part of the IIci POST
         /// classifier signature. See <see cref="TransceiverState"/>.
         /// </summary>
         public const byte AdbStateNotInit = 4;
@@ -166,8 +166,12 @@ namespace RetroCore.Chips.Apple.ADB
         /// <summary>
         /// Create an Apple 342S0440-B ADB Modem bound to the given ADB bus.
         /// </summary>
-        /// <param name="adbBus">Bus carrying ADB devices (keyboard, mouse).</param>
-        /// <param name="name">Optional debug name.</param>
+        /// <param name="adbBus">
+        /// Bus carrying ADB devices (keyboard, mouse).
+        /// </param>
+        /// <param name="name">
+        /// Optional debug name.
+        /// </param>
         public AppleADBModem(ADBBus adbBus, string name = "AppleADBModem")
         {
             Name = name;
@@ -179,13 +183,19 @@ namespace RetroCore.Chips.Apple.ADB
 
         #region Properties
 
-        /// <summary>The ADB bus this modem bridges to.</summary>
+        /// <summary>
+        /// The ADB bus this modem bridges to.
+        /// </summary>
         public ADBBus Bus => _adbBus;
 
-        /// <summary>True while our IRQ line is asserted (PB3 driven low).</summary>
+        /// <summary>
+        /// True while our IRQ line is asserted (PB3 driven low).
+        /// </summary>
         public bool IrqAsserted => _irqAsserted;
 
-        /// <summary>The current newaction value last set by the host (PB4-5).</summary>
+        /// <summary>
+        /// The current newaction value last set by the host (PB4-5).
+        /// </summary>
         public byte Newaction => _newaction;
 
         /// <summary>
@@ -194,7 +204,7 @@ namespace RetroCore.Chips.Apple.ADB
         /// </summary>
         /// <remarks>
         /// Equivalent to the reference <c>macadb::get_adb_state()</c>, whose value the IIci VIA1 Port B
-        /// input handler shifts into PB4-7 (<c>val |= get_adb_state() &lt;&lt; 4</c>). Before the
+        /// input handler shifts into PB4-7 (the state, shifted left 4). Before the
         /// ROM runs ADB initialisation the transceiver state is <see cref="AdbStateNotInit"/>
         /// (4), so PB6 reads 1 — the bit the classifier requires (signature byte s2 = 0x48 = ADB
         /// NOTINIT 0x40 | ADB-IRQ-clear 0x08). The HLE does not yet drive the post-init ADB state
@@ -230,7 +240,9 @@ namespace RetroCore.Chips.Apple.ADB
         /// The 2-bit value is the "newaction" signal — host's intent about
         /// the current ADB transaction phase.
         /// </summary>
-        /// <param name="newaction">Newaction value (0..3) extracted from PB4-5.</param>
+        /// <param name="newaction">
+        /// Newaction value (0..3) extracted from PB4-5.
+        /// </param>
         /// <remarks>
         /// <c>virtual</c>: <see cref="AppleADBModemPic"/> overrides this to drive the
         /// real firmware's newaction input (RA0/RA1) instead of the HLE state machine.
@@ -300,7 +312,9 @@ namespace RetroCore.Chips.Apple.ADB
         /// Called when VIA1's shift register clocks OUT a byte (host → modem).
         /// An <see cref="AdbModemCable"/> makes the byte from the bits and gives it here.
         /// </summary>
-        /// <param name="data">Byte the host just shifted out of VIA1's SR.</param>
+        /// <param name="data">
+        /// Byte the host just shifted out of VIA1's SR.
+        /// </param>
         /// <remarks>
         /// <c>virtual</c>: <see cref="AppleADBModemPic"/> overrides this to feed the
         /// byte's bits to the firmware over CB2 as the PIC clocks CB1.
@@ -382,7 +396,9 @@ namespace RetroCore.Chips.Apple.ADB
         /// <summary>
         /// Decode the command byte and set up the appropriate phase.
         /// </summary>
-        /// <param name="cmd">Command byte — high nibble = device address, low nibble = command code.</param>
+        /// <param name="cmd">
+        /// Command byte — high nibble = device address, low nibble = command code.
+        /// </param>
         private void DispatchCommand(byte cmd)
         {
             byte address = (byte)((cmd >> 4) & 0x0F);
@@ -439,10 +455,18 @@ namespace RetroCore.Chips.Apple.ADB
         /// Query the ADB bus for a TALK response from the addressed device.
         /// Delegates to <see cref="ADBBus.QueryTalk(int, int, byte[])"/>.
         /// </summary>
-        /// <param name="address">ADB device address (0-15).</param>
-        /// <param name="register">Register index (0-3) the host wants to read.</param>
-        /// <param name="buffer">Output buffer for the response bytes.</param>
-        /// <returns>Number of bytes the device wants to send (0-8).</returns>
+        /// <param name="address">
+        /// ADB device address (0-15).
+        /// </param>
+        /// <param name="register">
+        /// Register index (0-3) the host wants to read.
+        /// </param>
+        /// <param name="buffer">
+        /// Output buffer for the response bytes.
+        /// </param>
+        /// <returns>
+        /// Number of bytes the device wants to send (0-8).
+        /// </returns>
         private int QueryDevice(byte address, byte register, byte[] buffer)
         {
             return _adbBus.QueryTalk(address, register, buffer);
@@ -495,16 +519,24 @@ namespace RetroCore.Chips.Apple.ADB
         /// </summary>
         enum ModemPhase : byte
         {
-            /// <summary>No transaction in progress.</summary>
+            /// <summary>
+            /// No transaction in progress.
+            /// </summary>
             Idle,
 
-            /// <summary>Host has signalled CMD newaction — waiting for command byte.</summary>
+            /// <summary>
+            /// Host has signalled CMD newaction — waiting for command byte.
+            /// </summary>
             AwaitingCommand,
 
-            /// <summary>LISTEN command — accepting payload bytes from host.</summary>
+            /// <summary>
+            /// LISTEN command — accepting payload bytes from host.
+            /// </summary>
             ReceivingPayload,
 
-            /// <summary>TALK command — sending response bytes to host.</summary>
+            /// <summary>
+            /// TALK command — sending response bytes to host.
+            /// </summary>
             SendingResponse,
         }
 

@@ -27,11 +27,11 @@ namespace RetroCore.Chips.MOS.Video.VICII
         /// </returns>
         public string[] ReadTextScreen()
         {
-            if ((Mode & GraphicsMode.Bmm) != 0)
+            if ((Mode & Vic2GraphicsMode.Bmm) != 0)
             {
                 return [];
             }
-            bool smallLetters = (_registers[VReg.VMCSB_mem_ptrs] & SecondCharacterSet) != 0;
+            bool smallLetters = (_registers[Vic2Register.VMCSB_mem_ptrs] & SecondCharacterSet) != 0;
             string[] lines = new string[TextRows];
             char[] line = new char[TextColumns];
             for (int row = 0; row < TextRows; row++)

@@ -106,106 +106,6 @@ namespace RetroCore.Chips.MOS.Tests
         }
 
         /// <summary>
-        /// The check of the test above, for a chip with any length of line.
-        /// </summary>
-        /// <param name="bench">
-        /// The chip.
-        /// </param>
-        /// <param name="byDen">
-        /// DEN and not YSCROLL.
-        /// </param>
-        /// <returns>
-        /// An empty text, or what differs.
-        /// </returns>
-        internal static string ConditionComes(Vic2Bench bench, bool byDen)
-        {
-            const int Line = 0x30;
-            new Vic2Numbers(30).Fill(bench.Memory);
-            bench.Write(Vic2Bench.Pointers, 0x18);
-            string wrong = string.Empty;
-            for (int comes = 1; comes <= LastPointerClock && wrong.Length < 500; comes++)
-            {
-                bench.Write(Vic2Bench.ControlY, 0x1B);
-                bench.Settle();
-                bench.RunTo(0x2F, 20);
-                bench.Write(Vic2Bench.ControlY, byDen ? 0x08 : 0x1B);
-                if (comes == 1)
-                {
-                    bench.RunTo(Line - 1, bench.ClocksPerLine);
-                }
-                else
-                {
-                    bench.RunTo(Line, comes - 1);
-                }
-                bench.Write(Vic2Bench.ControlY, 0x18);
-                bench.RunTo(Line + 9, 1);
-
-                string at = "condition from clock " + comes + ", ";
-                int firstLow = Math.Max(comes, 12);
-                int firstRead = Math.Max(comes, 15);
-                int hasBus = firstLow + 3;
-                int rowLine = comes <= 14 ? 0 : 7;      // RC is cleared in clock 14 only
-                for (int clock = 1; clock <= bench.ClocksPerLine; clock++)
-                {
-                    bool low = clock >= firstLow && clock <= LastPointerClock;
-                    wrong += bench.BaLow(Line, clock) == low ? string.Empty : at + "BA in clock " + clock + "; ";
-                }
-                for (int clock = 15; clock <= LastPointerClock; clock++)
-                {
-                    int found = bench.SecondRead(Line, clock);
-                    int address = Matrix + clock - firstRead;
-                    bool right = clock < firstRead ? found == Vic2Bench.NoRead
-                        : clock < hasBus ? found == Vic2Bench.NoRead || found == address
-                        : found == address;
-                    wrong += right ? string.Empty : at + "pointer read in clock " + clock + ": " + found.ToString("X4") + "; ";
-                }
-                for (int clock = 16; clock <= 55; clock++)
-                {
-                    if (clock == comes)
-                    {
-                        continue;       // that one read has its own test
-                    }
-                    int expected = 0x3FFF;
-                    if (clock > comes)
-                    {
-                        int column = clock - 1 - firstRead;
-                        int code = firstRead + column < hasBus ? 0xFF : bench.Memory[Matrix + column] & 0xFF;
-                        expected = Characters + (code * 8) + rowLine;
-                    }
-                    int found = bench.FirstRead(Line, clock);
-                    wrong += found == expected ? string.Empty : at + "graphics read in clock " + clock + ": " + found.ToString("X4") + "; ";
-                }
-                // VC has gone up by the columns shown; with RC 7 that is where the next row begins, otherwise 40.
-                int next = comes <= 15 ? 40 : 55 - comes;
-                int nextRow = bench.SecondRead(Line + 8, 15);
-                wrong += nextRow == Matrix + next ? string.Empty : at + "next row begins at " + nextRow.ToString("X4") + "; ";
-                wrong += LinesAfterDelayDiffer(bench, Line, comes, at);
-            }
-            return wrong;
-        }
-
-        // The seven lines after a late start show the row from its first line on, with the pointers read. The last 16
-        // columns are left out: there two columns of the store can mix, with a result that differs from chip to chip.
-        private static string LinesAfterDelayDiffer(Vic2Bench bench, int line, int comes, string at)
-        {
-            string wrong = string.Empty;
-            int firstRead = Math.Max(comes, 15);
-            int hasBus = Math.Max(comes, 12) + 3;
-            for (int after = 1; after <= 7 && comes <= 38; after++)
-            {
-                int rowLine = comes <= 14 ? after : after - 1;
-                for (int column = 0; column <= LastPointerClock - firstRead; column++)
-                {
-                    int code = firstRead + column < hasBus ? 0xFF : bench.Memory[Matrix + column] & 0xFF;
-                    int found = bench.FirstRead(line + after, 16 + column);
-                    wrong += found == Characters + (code * 8) + rowLine ? string.Empty
-                        : at + "line " + after + " after it, column " + column + ": " + found.ToString("X4") + "; ";
-                }
-            }
-            return wrong;
-        }
-
-        /// <summary>
         /// The colour of a column read before the chip has the bus is the low four bits of the byte on the processor's
         /// bus, for all 16 values ([B] 3.14.6; text of the test program flibug).
         /// </summary>
@@ -257,22 +157,6 @@ namespace RetroCore.Chips.MOS.Tests
             Assert.That(ReadsInTheClockOfTheChange(new Vic2Bench(false, true), 0x3807), Is.Empty);
         }
 
-        private static string ReadsInTheClockOfTheChange(Vic2Bench bench, int expected)
-        {
-            string wrong = string.Empty;
-            for (int comes = 16; comes <= 54; comes++)
-            {
-                bench.Write(Vic2Bench.ControlY, 0x1B);
-                bench.Settle();
-                bench.RunTo(0x30, comes - 1);
-                bench.Write(Vic2Bench.ControlY, 0x18);
-                bench.Tick();
-                int found = bench.FirstRead(0x30, comes);
-                wrong += found == expected ? string.Empty : "clock " + comes + ": " + found.ToString("X4") + "; ";
-            }
-            return wrong;
-        }
-
         /// <summary>
         /// The condition goes before clock 14 of a line that was a bad line: no pointers are read, RC is not cleared
         /// and stays 7, and the next row begins after a single line ("line crunch", [B] 3.14.4).
@@ -281,44 +165,6 @@ namespace RetroCore.Chips.MOS.Tests
         public void ConditionGoes_BeforeClock14_SkipsTheRow()
         {
             Assert.That(ConditionGoesEarly(new Vic2Bench()), Is.Empty);
-        }
-
-        /// <summary>
-        /// The check of the test above, for a chip with any length of line.
-        /// </summary>
-        /// <param name="bench">
-        /// The chip.
-        /// </param>
-        /// <returns>
-        /// An empty text, or what differs.
-        /// </returns>
-        internal static string ConditionGoesEarly(Vic2Bench bench)
-        {
-            const int Line = 0x3B;
-            new Vic2Numbers(31).Fill(bench.Memory);
-            bench.Write(Vic2Bench.Pointers, 0x18);
-            string wrong = string.Empty;
-            for (int goes = 2; goes <= 14; goes++)
-            {
-                bench.Write(Vic2Bench.ControlY, 0x1B);
-                bench.Settle();
-                bench.RunTo(Line, goes - 1);
-                bench.Write(Vic2Bench.ControlY, 0x1C);
-                bench.RunTo(Line + 2, 1);
-                string at = "condition up to clock " + (goes - 1) + ", ";
-                for (int clock = 15; clock <= 54; clock++)
-                {
-                    int column = clock - 15;
-                    wrong += bench.SecondRead(Line, clock) == Vic2Bench.NoRead ? string.Empty : at + "pointer read in " + clock + "; ";
-                    int code = bench.Memory[Matrix + column] & 0xFF;     // still those of the first row
-                    int found = bench.FirstRead(Line, clock + 1);
-                    wrong += found == Characters + (code * 8) + 7 ? string.Empty : at + "column " + column + ": " + found.ToString("X4") + "; ";
-                    found = bench.SecondRead(Line + 1, clock);
-                    wrong += found == Matrix + 80 + column ? string.Empty : at + "next line, pointer " + column + ": " + found.ToString("X4") + "; ";
-                    wrong += goes <= 12 && bench.BaLow(Line, clock) ? at + "BA low in " + clock + "; " : string.Empty;
-                }
-            }
-            return wrong;
         }
 
         /// <summary>
@@ -521,6 +367,160 @@ namespace RetroCore.Chips.MOS.Tests
                 wrong += documented.ReadsDiffer(bench, line);
             }
             Assert.That(wrong, Is.Empty);
+        }
+
+        /// <summary>
+        /// The check of the test above, for a chip with any length of line.
+        /// </summary>
+        /// <param name="bench">
+        /// The chip.
+        /// </param>
+        /// <param name="byDen">
+        /// DEN and not YSCROLL.
+        /// </param>
+        /// <returns>
+        /// An empty text, or what differs.
+        /// </returns>
+        internal static string ConditionComes(Vic2Bench bench, bool byDen)
+        {
+            const int Line = 0x30;
+            new Vic2Numbers(30).Fill(bench.Memory);
+            bench.Write(Vic2Bench.Pointers, 0x18);
+            string wrong = string.Empty;
+            for (int comes = 1; comes <= LastPointerClock && wrong.Length < 500; comes++)
+            {
+                bench.Write(Vic2Bench.ControlY, 0x1B);
+                bench.Settle();
+                bench.RunTo(0x2F, 20);
+                bench.Write(Vic2Bench.ControlY, byDen ? 0x08 : 0x1B);
+                if (comes == 1)
+                {
+                    bench.RunTo(Line - 1, bench.ClocksPerLine);
+                }
+                else
+                {
+                    bench.RunTo(Line, comes - 1);
+                }
+                bench.Write(Vic2Bench.ControlY, 0x18);
+                bench.RunTo(Line + 9, 1);
+
+                string at = "condition from clock " + comes + ", ";
+                int firstLow = Math.Max(comes, 12);
+                int firstRead = Math.Max(comes, 15);
+                int hasBus = firstLow + 3;
+                int rowLine = comes <= 14 ? 0 : 7;      // RC is cleared in clock 14 only
+                for (int clock = 1; clock <= bench.ClocksPerLine; clock++)
+                {
+                    bool low = clock >= firstLow && clock <= LastPointerClock;
+                    wrong += bench.BaLow(Line, clock) == low ? string.Empty : at + "BA in clock " + clock + "; ";
+                }
+                for (int clock = 15; clock <= LastPointerClock; clock++)
+                {
+                    int found = bench.SecondRead(Line, clock);
+                    int address = Matrix + clock - firstRead;
+                    bool right = clock < firstRead ? found == Vic2Bench.NoRead
+                        : clock < hasBus ? found == Vic2Bench.NoRead || found == address
+                        : found == address;
+                    wrong += right ? string.Empty : at + "pointer read in clock " + clock + ": " + found.ToString("X4") + "; ";
+                }
+                for (int clock = 16; clock <= 55; clock++)
+                {
+                    if (clock == comes)
+                    {
+                        continue;       // that one read has its own test
+                    }
+                    int expected = 0x3FFF;
+                    if (clock > comes)
+                    {
+                        int column = clock - 1 - firstRead;
+                        int code = firstRead + column < hasBus ? 0xFF : bench.Memory[Matrix + column] & 0xFF;
+                        expected = Characters + (code * 8) + rowLine;
+                    }
+                    int found = bench.FirstRead(Line, clock);
+                    wrong += found == expected ? string.Empty : at + "graphics read in clock " + clock + ": " + found.ToString("X4") + "; ";
+                }
+                // VC has gone up by the columns shown; with RC 7 that is where the next row begins, otherwise 40.
+                int next = comes <= 15 ? 40 : 55 - comes;
+                int nextRow = bench.SecondRead(Line + 8, 15);
+                wrong += nextRow == Matrix + next ? string.Empty : at + "next row begins at " + nextRow.ToString("X4") + "; ";
+                wrong += LinesAfterDelayDiffer(bench, Line, comes, at);
+            }
+            return wrong;
+        }
+
+        /// <summary>
+        /// The check of the test above, for a chip with any length of line.
+        /// </summary>
+        /// <param name="bench">
+        /// The chip.
+        /// </param>
+        /// <returns>
+        /// An empty text, or what differs.
+        /// </returns>
+        internal static string ConditionGoesEarly(Vic2Bench bench)
+        {
+            const int Line = 0x3B;
+            new Vic2Numbers(31).Fill(bench.Memory);
+            bench.Write(Vic2Bench.Pointers, 0x18);
+            string wrong = string.Empty;
+            for (int goes = 2; goes <= 14; goes++)
+            {
+                bench.Write(Vic2Bench.ControlY, 0x1B);
+                bench.Settle();
+                bench.RunTo(Line, goes - 1);
+                bench.Write(Vic2Bench.ControlY, 0x1C);
+                bench.RunTo(Line + 2, 1);
+                string at = "condition up to clock " + (goes - 1) + ", ";
+                for (int clock = 15; clock <= 54; clock++)
+                {
+                    int column = clock - 15;
+                    wrong += bench.SecondRead(Line, clock) == Vic2Bench.NoRead ? string.Empty : at + "pointer read in " + clock + "; ";
+                    int code = bench.Memory[Matrix + column] & 0xFF;     // still those of the first row
+                    int found = bench.FirstRead(Line, clock + 1);
+                    wrong += found == Characters + (code * 8) + 7 ? string.Empty : at + "column " + column + ": " + found.ToString("X4") + "; ";
+                    found = bench.SecondRead(Line + 1, clock);
+                    wrong += found == Matrix + 80 + column ? string.Empty : at + "next line, pointer " + column + ": " + found.ToString("X4") + "; ";
+                    wrong += goes <= 12 && bench.BaLow(Line, clock) ? at + "BA low in " + clock + "; " : string.Empty;
+                }
+            }
+            return wrong;
+        }
+
+        // The seven lines after a late start show the row from its first line on, with the pointers read. The last 16
+        // columns are left out: there two columns of the store can mix, with a result that differs from chip to chip.
+        private static string LinesAfterDelayDiffer(Vic2Bench bench, int line, int comes, string at)
+        {
+            string wrong = string.Empty;
+            int firstRead = Math.Max(comes, 15);
+            int hasBus = Math.Max(comes, 12) + 3;
+            for (int after = 1; after <= 7 && comes <= 38; after++)
+            {
+                int rowLine = comes <= 14 ? after : after - 1;
+                for (int column = 0; column <= LastPointerClock - firstRead; column++)
+                {
+                    int code = firstRead + column < hasBus ? 0xFF : bench.Memory[Matrix + column] & 0xFF;
+                    int found = bench.FirstRead(line + after, 16 + column);
+                    wrong += found == Characters + (code * 8) + rowLine ? string.Empty
+                        : at + "line " + after + " after it, column " + column + ": " + found.ToString("X4") + "; ";
+                }
+            }
+            return wrong;
+        }
+
+        private static string ReadsInTheClockOfTheChange(Vic2Bench bench, int expected)
+        {
+            string wrong = string.Empty;
+            for (int comes = 16; comes <= 54; comes++)
+            {
+                bench.Write(Vic2Bench.ControlY, 0x1B);
+                bench.Settle();
+                bench.RunTo(0x30, comes - 1);
+                bench.Write(Vic2Bench.ControlY, 0x18);
+                bench.Tick();
+                int found = bench.FirstRead(0x30, comes);
+                wrong += found == expected ? string.Empty : "clock " + comes + ": " + found.ToString("X4") + "; ";
+            }
+            return wrong;
         }
     }
 }

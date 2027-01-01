@@ -12,26 +12,25 @@ namespace RetroCore.Chips.MOS.Tests
 {
     /// <summary>
     /// Deep validation of the MOS 6522 VIA TIMER subsystem (Timer 1 + Timer 2),
-    /// cross-checked against BOTH the Rockwell R6522 datasheet AND MAME
-    /// (src/devices/machine/6522via.cpp).
-    ///
+    /// checked against the Rockwell R6522 data sheet.
+    /// </summary>
+    /// <remarks>
     /// Authoritative references used for each assertion:
-    ///   • Datasheet "Writing the Timer 1 Register" table (page 2): writing T1C-H
+    ///   - Datasheet "Writing the Timer 1 Register" table (page 2): writing T1C-H
     ///     transfers the low latch into the low counter and RESETS the T1 interrupt
     ///     flag; writing T1L-H ALSO resets the T1 interrupt flag; writing T1L-L does
     ///     NOT touch the flag and does NOT start the timer.
-    ///   • Datasheet "Reading the Timer 1 Registers" table (page 2): reading T1C-L
+    ///   - Datasheet "Reading the Timer 1 Registers" table (page 2): reading T1C-L
     ///     RESETS the T1 interrupt flag; reading the latches does not.
-    ///   • Datasheet "Timer 2 Control" table (page 2): writing T2C-H transfers
+    ///   - Datasheet "Timer 2 Control" table (page 2): writing T2C-H transfers
     ///     T2L-L → T2C-L and CLEARS the T2 interrupt flag; reading T2C-L clears it.
-    ///   • Datasheet "Timer 1 Operating Modes" table (page 4): ACR7/ACR6 select
+    ///   - Datasheet "Timer 1 Operating Modes" table (page 4): ACR7/ACR6 select
     ///     one-shot vs free-run and PB7 disabled vs square-wave.
-    ///   • Datasheet "T2 Control" (page 4): ACR5=0 → one-shot interval timer,
+    ///   - Datasheet "T2 Control" (page 4): ACR5=0 → one-shot interval timer,
     ///     ACR5=1 → count PB6 pulses.
-    ///   • MAME t1_tick (6522via.cpp:528-550): one-shot clears m_t1_active (stops),
-    ///     drives PB7 high; continuous toggles PB7 and re-arms. Both raise INT_T1.
-    ///   • MAME write T1CH (6522via.cpp:919-935): clears INT_T1, PB7→0, arms timer.
-    ///   • MAME write T1LH (6522via.cpp:913-917): clears INT_T1 only.
+    ///   - Datasheet Figures 15 and 16: one-shot gives one interrupt for each write of T1C-H and
+    ///     PB7 is low from that write to the time-out; free-run toggles PB7 and gives an interrupt
+    ///     at each time-out.
     ///
     /// Clocks: the counter still shows N in the clock after the write, and times out when it goes from 0 to
     /// $FFFF, N+2 clocks after the write (data sheet, Figures 15, 16 and 18). Real 1541 drives read the same
@@ -40,7 +39,7 @@ namespace RetroCore.Chips.MOS.Tests
     /// Register offsets (chip mapped at base 0x0000, 16-byte window):
     ///   0=RB  1=RA  2=DDRB 3=DDRA 4=T1CL 5=T1CH 6=T1LL 7=T1LH
     ///   8=T2CL 9=T2CH A=SR  B=ACR  C=PCR  D=IFR  E=IER  F=RA_ALT
-    /// </summary>
+    /// </remarks>
     [TestFixture]
     public class MOS6522TimerValidationTests
     {
@@ -265,7 +264,7 @@ namespace RetroCore.Chips.MOS.Tests
 
         /// <summary>
         /// Free-run with PB7 output (ACR = 0xC0): PB7 toggles on each underflow,
-        /// producing a square wave. MAME t1_tick toggles m_t1_pb7 in continuous mode.
+        /// producing a square wave (data sheet, Figure 16).
         /// </summary>
         [Test]
         public void T1_FreeRun_Pb7_TogglesEachUnderflow_SquareWave()
@@ -374,8 +373,7 @@ namespace RetroCore.Chips.MOS.Tests
 
         /// <summary>
         /// Datasheet "Writing the Timer 1 Register": writing T1L-L does NOT reset the
-        /// T1 interrupt flag (only T1C-H and T1L-H do). MAME write T1LL
-        /// (6522via.cpp:909-911) only stores m_t1ll.
+        /// T1 interrupt flag (only T1C-H and T1L-H do).
         /// </summary>
         [Test]
         public void T1_WritingT1ll_DoesNotClearT1Ifr()
@@ -391,19 +389,16 @@ namespace RetroCore.Chips.MOS.Tests
         }
 
         /// <summary>
-        /// DATASHEET-CORRECT (and MAME-correct) behavior: writing T1L-H (the
-        /// high-order latch, register offset 7) RESETS the T1 interrupt flag.
-        ///
-        /// NOTE: the task brief claimed "T1LH does NOT clear IFR" — that claim is
-        /// WRONG. The Rockwell datasheet "Writing the Timer 1 Register" table
-        /// (page 2) lists, for the T1L-H address: "Write high order latch / Reset T1
-        /// interrupt flag". MAME write T1LH (6522via.cpp:913-917) calls
-        /// clear_int(INT_T1). Our implementation (MOS6522VIA.cs:511) also clears it.
-        /// This test therefore asserts the datasheet/MAME truth, not the brief's
-        /// mistaken claim.
+        /// Writing T1L-H (the high-order latch, register offset 7) RESETS the T1 interrupt flag.
         /// </summary>
+        /// <remarks>
+        /// The Rockwell datasheet "Writing the Timer 1 Register" table (page 2) lists, for the T1L-H
+        /// address: "Write high order latch / Reset T1 interrupt flag". MOS Technology's data sheet of
+        /// 1977 (pages 6 and 13) says the same. Synertek's application note AN5 (page 2) says that it
+        /// does not clear the flag; chips of MOS and Synertek clear it (test program via_t1irqack).
+        /// </remarks>
         [Test]
-        public void T1_WritingT1lh_ClearsT1Ifr_PerDatasheetAndMame()
+        public void T1_WritingT1lh_ClearsT1Ifr_PerDatasheet()
         {
             MOS6522VIA via = NewChip();
             via.TriggerIrq(IrqFlags.Timer1);
@@ -412,7 +407,7 @@ namespace RetroCore.Chips.MOS.Tests
             via.WriteByte(T1LH, 0x00); // high-order latch write
 
             Assert.That((via.PeekByte(IFR) & T1_FLAG), Is.EqualTo(0),
-                "writing T1L-H MUST clear the T1 IFR flag (datasheet page 2 + MAME clear_int)");
+                "writing T1L-H MUST clear the T1 IFR flag (datasheet page 2)");
         }
 
         // ─────────────────────────────────────────────────────────────────────
@@ -560,7 +555,9 @@ namespace RetroCore.Chips.MOS.Tests
         /// <summary>
         /// Timer 1 goes on from its latch in one-shot mode as well (via1 and via2 programs).
         /// </summary>
-        /// <param name="mode">The ACR.</param>
+        /// <param name="mode">
+        /// The ACR.
+        /// </param>
         [TestCase(ACR_T1_ONESHOT)]
         [TestCase(ACR_T1_FREERUN)]
         public void T1_AfterTheTimeOut_CountsDownFromTheLatchAgain(byte mode)

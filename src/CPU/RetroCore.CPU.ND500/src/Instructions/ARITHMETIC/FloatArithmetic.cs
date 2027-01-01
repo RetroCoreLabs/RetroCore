@@ -70,33 +70,34 @@ namespace RetroCore.CPU.ND500
         /// </remarks>
         protected void FloatCompareStatus(ulong difference, uint exc, bool isDouble)
         {
-            if (cpu.Generation == Servicer.Nd500Generation.ND500)
-            {
-                SetStatusZSFloat(difference, isDouble);
-                regs.ST.FO = false;
-                regs.ST.FU = false;
-                if ((exc & ND500ExactFloat.ExcFo) != 0)
-                {
-                    regs.ST.FO = true;
-                    cpu.TrapFloatingOverflow(regs.PC, "COMP floating overflow");
-                }
-                else if ((exc & ND500ExactFloat.ExcFu) != 0)
-                {
-                    // The stored zero of an underflow is not the answer of a compare: the numbers differ.
-                    regs.ST.Z = false;
-                    regs.ST.FU = true;
-                    cpu.TrapFloatingUnderflow(regs.PC, "COMP floating underflow");
-                }
-
-                return;
-            }
-
             SetStatusZSFloat(difference, isDouble);
             regs.ST.FO = false;
             regs.ST.FU = false;
-            if ((exc & ND500ExactFloat.ExcFo) != 0)
+            bool tooLarge = (exc & ND500ExactFloat.ExcFo) != 0;
+            bool tooSmall = !tooLarge && (exc & ND500ExactFloat.ExcFu) != 0;
+            if (tooSmall)
             {
-                regs.ST.O = true;
+                // The stored zero of an underflow is not the answer of a compare: the numbers differ. Both tables have S alone here.
+                regs.ST.Z = false;
+            }
+
+            // The ND-5000 saves the floating status and then clears FU and FO (002144B and 002145B, 002151B and 002152B of
+            // MICRO-5800-A30: the mask 060000B); no word of the routine sets O. Its table in N500-VERIFY (DSEG 29F8, 2B90) has
+            // neither O nor a trap bit.
+            if (cpu.Generation != Servicer.Nd500Generation.ND500)
+            {
+                return;
+            }
+
+            if (tooLarge)
+            {
+                regs.ST.FO = true;
+                cpu.TrapFloatingOverflow(regs.PC, "COMP floating overflow");
+            }
+            else if (tooSmall)
+            {
+                regs.ST.FU = true;
+                cpu.TrapFloatingUnderflow(regs.PC, "COMP floating underflow");
             }
         }
 

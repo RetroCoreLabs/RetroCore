@@ -1132,7 +1132,9 @@ namespace RetroCore.Machines.AtariST
                 switch (it)
                 {
                     case InterruptType.DataRequest:
-                        if (value) _dma.HandleDRQ();
+                        // Both edges: the DMA chip shows the line in bit 2 of its status, and
+                        // moves the bytes when the line goes active.
+                        _dma.SetDataRequest(value);
                         break;
                     case InterruptType.Interrupt:
                         // On the RISING edge, let the DMA finish its data phase

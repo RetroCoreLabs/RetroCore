@@ -142,6 +142,37 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
             Assert.That((status & (uint)S1Status.StackUnderflow) != 0, Is.True, "stack underflow");
         }
 
+        /// <summary>
+        /// RETT when no trap is being handled: nothing is checked. The registers are loaded from the block at B + 30B, the word at 234B of the process block is
+        /// cleared, and the program goes on at the P of that block.
+        /// </summary>
+        /// <remarks>
+        /// 000337B and 011737B take B as it is. 011747B loads the block (010340B), 011756B and 011757B clear the word at 234B, 011760B to 011763B take the status
+        /// from 274B and 270B of the process block, and 012014B to 012024B start the program at the loaded P. No word asks whether ENTT came before. The reference
+        /// manual agrees: "PREVB and RETA are not used or tested" (ND-05.009.4, RETT).
+        /// </remarks>
+        [Test]
+        public void ReturnFromTrap_WithoutATrap()
+        {
+            const uint Next = 0x5100;
+            const uint InsideAHandler = 0x9C;               // 234B
+            OracleRunner.MemCell[] memory = new OracleRunner.MemCell[43];
+            for (int i = 0; i < 40; i++)
+            {
+                // The trapping P, then P, L, B, R, the four index registers, and the floating registers.
+                memory[i] = new OracleRunner.MemCell((uint)(Frame + 0x14 + 4 * i), 4, i < 17 ? (uint)(0xA000 + i) : 0u);
+            }
+
+            memory[1] = new OracleRunner.MemCell(Frame + 0x18, 4, Next);
+            memory[40] = new OracleRunner.MemCell(Next, 2, 0x0D07);          // W2 := 7
+            memory[41] = new OracleRunner.MemCell(InsideAHandler, 4, 0x55);
+            memory[42] = new OracleRunner.MemCell(0xB8, 4, 0);
+            OracleState after = OracleRunner.RunMicroOnly([0x83], Seed(0), memory, [new OracleRunner.MemCell(InsideAHandler, 4, 0)], out uint[] cells,
+                microCompletions: 2, budgetOverride: 3000);
+            Assert.That((after.P, after.L, after.B, after.R, after.X[0], after.X[1], after.X[3], after.A[0], after.E[0], cells[0]),
+                Is.EqualTo((Next + 2, 0xA002u, 0xA003u, 0xA004u, 0xA005u, 7u, 0xA008u, 0xA009u, 0xA00Du, 0u)));
+        }
+
         private static OracleState Seed(int k)
         {
             return new OracleState { B = Frame, L = OldL, K = (byte)k };

@@ -13,8 +13,16 @@ namespace RetroCore.Chips.MOS.Video.VICII
     /// <remarks>
     /// $D018 has no copy inside the chip: each read takes the value of that moment ([B] 3.14.3).
     /// </remarks>
-    internal sealed class MemoryAddresses
+    internal sealed class Vic2MemoryAddresses
     {
+        private Vic2AddressCheck? _isCharacterRom;
+        private int _matrix;
+        private int _characters;
+        private int _bitmap;
+        private int _refresh;
+        private Vic2GraphicsMode _mode;
+        private Vic2GraphicsMode _modeBefore;
+
         /// <summary>
         /// Where idle accesses read ([B] 3.6.2).
         /// </summary>
@@ -30,14 +38,6 @@ namespace RetroCore.Chips.MOS.Video.VICII
         // give others.
         private const int LateBadLine = 0x38FF;
         private const int LateBadLineLaterChip = 0x3807;
-
-        private VicAddressCheck? _isCharacterRom;
-        private int _matrix;
-        private int _characters;
-        private int _bitmap;
-        private int _refresh;
-        private GraphicsMode _mode;
-        private GraphicsMode _modeBefore;
 
         /// <summary>
         /// True for the 8562 and 8565.
@@ -59,7 +59,7 @@ namespace RetroCore.Chips.MOS.Video.VICII
         /// <param name="isCharacterRom">
         /// The function.
         /// </param>
-        internal void SetCharacterRom(VicAddressCheck isCharacterRom)
+        internal void SetCharacterRom(Vic2AddressCheck isCharacterRom)
         {
             _isCharacterRom = isCharacterRom;
         }
@@ -83,7 +83,7 @@ namespace RetroCore.Chips.MOS.Video.VICII
         /// <param name="mode">
         /// ECM, BMM and MCM.
         /// </param>
-        internal void SetMode(GraphicsMode mode)
+        internal void SetMode(Vic2GraphicsMode mode)
         {
             _mode = mode;
         }
@@ -146,7 +146,7 @@ namespace RetroCore.Chips.MOS.Video.VICII
         /// <returns>
         /// The address.
         /// </returns>
-        internal int IdleGraphics() => (AddressMode() & GraphicsMode.Ecm) != 0 ? EcmLines : Idle;
+        internal int IdleGraphics() => (AddressMode() & Vic2GraphicsMode.Ecm) != 0 ? EcmLines : Idle;
 
         /// <summary>
         /// The address of the graphics read in the clock in which an idle line becomes a bad line.
@@ -178,12 +178,12 @@ namespace RetroCore.Chips.MOS.Video.VICII
                 : AddressAfterChange(pointer, vc, rc);
         }
 
-        private int Address(GraphicsMode mode, int pointer, int vc, int rc)
+        private int Address(Vic2GraphicsMode mode, int pointer, int vc, int rc)
         {
-            int address = (mode & GraphicsMode.Bmm) != 0
+            int address = (mode & Vic2GraphicsMode.Bmm) != 0
                 ? _bitmap | (vc << 3) | rc
                 : _characters | ((pointer & 0xFF) << 3) | rc;
-            return (mode & GraphicsMode.Ecm) != 0 ? address & EcmLines : address;
+            return (mode & Vic2GraphicsMode.Ecm) != 0 ? address & EcmLines : address;
         }
 
         // The read after a change of ECM or BMM.
@@ -200,22 +200,22 @@ namespace RetroCore.Chips.MOS.Video.VICII
             int address = Address(_mode, pointer, vc, rc);
             int before = Address(_modeBefore, pointer, vc, rc);
             bool toRom = IsCharacterRom(address);
-            GraphicsMode off = _modeBefore & ~_mode;
+            Vic2GraphicsMode off = _modeBefore & ~_mode;
             if (toRom && !IsCharacterRom(before))
             {
                 // From RAM into the character ROM: the ROM still sees the low 8 bits of the old address [no document].
                 address = (address & 0x3F00) | (before & 0xFF);
             }
-            else if ((off & GraphicsMode.Bmm) != 0)
+            else if ((off & Vic2GraphicsMode.Bmm) != 0)
             {
-                address = Address(_mode | GraphicsMode.Bmm, pointer, vc, rc);
+                address = Address(_mode | Vic2GraphicsMode.Bmm, pointer, vc, rc);
             }
-            bool bitmap = ((_mode | off) & GraphicsMode.Bmm) != 0;
-            return (off & GraphicsMode.Ecm) != 0 && (toRom || bitmap) ? address & EcmLines : address;
+            bool bitmap = ((_mode | off) & Vic2GraphicsMode.Bmm) != 0;
+            return (off & Vic2GraphicsMode.Ecm) != 0 && (toRom || bitmap) ? address & EcmLines : address;
         }
 
         private bool IsCharacterRom(int address) => _isCharacterRom != null && _isCharacterRom((ushort)address);
 
-        private GraphicsMode AddressMode() => IsLaterChip ? _modeBefore : _mode;
+        private Vic2GraphicsMode AddressMode() => IsLaterChip ? _modeBefore : _mode;
     }
 }
