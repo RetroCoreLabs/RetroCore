@@ -1106,7 +1106,7 @@ namespace RetroCore.CPU.Intelx86.Instructions
                     }
                 case 7:
                     // FF /7 is an UNDEFINED Group-5 form. On the 80186+ it is an
-                    // invalid opcode and raises #UD (INT 6). This is load-bearing:
+                    // invalid opcode and raises #UD (INT 6). A BIOS depends on that fault:
                     // the Award AT BIOS "TESTING PROCESSOR EXCEPTION INTERRUPTS"
                     // POST plants an `FF FF` (FF /7) immediately after the BOUND
                     // #BR to chain into the #UD sub-test — on a real 286 it faults
