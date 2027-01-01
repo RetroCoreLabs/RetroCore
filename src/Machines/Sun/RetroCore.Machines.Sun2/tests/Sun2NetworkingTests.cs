@@ -47,7 +47,7 @@ namespace RetroCore.Machines.Sun2.Tests
             machine.SystemEnable.WriteByte(0x0F, Sun2SystemEnableRegister.FlagNotBoot | Sun2SystemEnableRegister.FlagEnableInterrupts);
             Assert.That(machine.Cpu68010.PendingInterruptLevel, Is.Zero);
             // The interrupt for a free transmit buffer comes at once when none is in use (manual p. 4-9).
-            Write(machine, Board + 1, (byte)E3C400.CSR_TINT);
+            Write(machine, Board + 1, (byte)E3C400CsrBits.TransmitInterruptEnable);
             Assert.That(machine.Cpu68010.PendingInterruptLevel, Is.EqualTo(3));
             Write(machine, Board + 1, 0);
             Assert.That(machine.Cpu68010.PendingInterruptLevel, Is.Zero);
@@ -69,16 +69,16 @@ namespace RetroCore.Machines.Sun2.Tests
             Write(machine, Board + 0x801, (byte)first);
             for (int i = 0; i < frame.Length; i++)
                 Write(machine, Board + 0x800 + (uint)(first + i), frame[i]);
-            Write(machine, Board, (byte)(E3C400.CSR_TBSW >> 8));
+            Write(machine, Board, (byte)((ushort)E3C400CsrBits.TransmitBufferInUse >> 8));
             Assert.That(backend.Sent.Count, Is.EqualTo(1));
             Assert.That(backend.Sent[0], Is.EqualTo(frame));
 
             // The host's answer waits until the machine looks for it.
-            Write(machine, Board, (byte)(E3C400.CSR_ABSW >> 8));
+            Write(machine, Board, (byte)((ushort)E3C400CsrBits.BufferAInUse >> 8));
             backend.Waiting = frame;
             machine.Ethernet.Poll();
             Assert.That(Read(machine, Board + 0x1002), Is.EqualTo(1), "first byte in receive buffer A");
-            Assert.That(Read(machine, Board) & (E3C400.CSR_ABSW >> 8), Is.Zero, "the buffer belongs to the software");
+            Assert.That(Read(machine, Board) & ((ushort)E3C400CsrBits.BufferAInUse >> 8), Is.Zero, "the buffer belongs to the software");
         }
 
         [Test]

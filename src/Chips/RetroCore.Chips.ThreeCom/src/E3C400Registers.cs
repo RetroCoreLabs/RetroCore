@@ -5,7 +5,8 @@
 // RetroCore -- Emulating yesterday's technology with today's code
 //
 // References:
-//   3Com, Model 3C400 Multibus Ethernet Controller Reference Manual, May 1982 with addendum October 1982, chapter 4, as cited in E3C400.cs; the manual itself was NOT found again for this list
+//   3Com, Model 3C400 Multibus Ethernet (ME) Controller Reference Manual, 800-0393, May 1982 with the addendum of July 1982,
+//   chapter 4 as revised on 27 October 1982: figure 4-2 on page 4-3 (MECSR), figure 4-4 on page 4-6 (receive buffer headers)
 //
 
 using System;
@@ -27,27 +28,27 @@ namespace RetroCore.Chips.ThreeCom
         AddressMode = 15 << 0,
 
         /// <summary>
-        /// JINT.
+        /// JINTEN.
         /// </summary>
-        [Description("JINT: interrupt on a collision")]
+        [Description("JINTEN: interrupt on a collision")]
         JamInterruptEnable = 1 << 4,
 
         /// <summary>
-        /// TINT.
+        /// TINTEN.
         /// </summary>
-        [Description("TINT: interrupt when the transmit buffer is free")]
+        [Description("TINTEN: interrupt when the transmit buffer is free")]
         TransmitInterruptEnable = 1 << 5,
 
         /// <summary>
-        /// AINT.
+        /// AINTEN.
         /// </summary>
-        [Description("AINT: interrupt when buffer A holds a packet")]
+        [Description("AINTEN: interrupt when buffer A holds a packet")]
         BufferAInterruptEnable = 1 << 6,
 
         /// <summary>
-        /// BINT.
+        /// BINTEN.
         /// </summary>
-        [Description("BINT: interrupt when buffer B holds a packet")]
+        [Description("BINTEN: interrupt when buffer B holds a packet")]
         BufferBInterruptEnable = 1 << 7,
 
         /// <summary>
@@ -65,13 +66,13 @@ namespace RetroCore.Chips.ThreeCom
         /// <summary>
         /// AMSW.
         /// </summary>
-        [Description("AMSW: the board compares with the address in its address RAM")]
+        [Description("AMSW: the address RAM belongs to the board, until a reset")]
         AddressRamInUse = 1 << 11,
 
         /// <summary>
         /// JAM.
         /// </summary>
-        [Description("JAM: a collision, the software has to set the wait and clear it")]
+        [Description("JAM: a collision; the software writes the wait to MEBACK, then 1 here to clear it")]
         Jam = 1 << 12,
 
         /// <summary>
@@ -91,5 +92,48 @@ namespace RetroCore.Chips.ThreeCom
         /// </summary>
         [Description("BBSW: receive buffer B belongs to the board")]
         BufferBInUse = 1 << 15,
+    }
+
+    /// <summary>
+    /// The header word the board writes in front of a received packet, MEAHDR and MEBHDR.
+    /// </summary>
+    [Flags]
+    public enum E3C400ReceiveStatusBits : ushort
+    {
+        /// <summary>
+        /// First free byte.
+        /// </summary>
+        [Description("first free byte: offset in the buffer of the first byte after the packet")]
+        FirstFreeByte = 0x7FF << 0,
+
+        /// <summary>
+        /// Framing error.
+        /// </summary>
+        [Description("framing error: the packet has an alignment error")]
+        FramingError = 1 << 11,
+
+        /// <summary>
+        /// Address match, which is 0 for a match (note on page 4-6).
+        /// </summary>
+        [Description("address match, inverted: 0 when the packet is for the station address, 1 when it is not")]
+        NotStationAddress = 1 << 12,
+
+        /// <summary>
+        /// Range error.
+        /// </summary>
+        [Description("range error: the packet is too short or too long")]
+        RangeError = 1 << 13,
+
+        /// <summary>
+        /// Broadcast, which is 0 for a broadcast (note on page 4-7).
+        /// </summary>
+        [Description("broadcast, inverted: 0 when the packet is a broadcast, 1 when it is not")]
+        NotBroadcast = 1 << 14,
+
+        /// <summary>
+        /// FCS error.
+        /// </summary>
+        [Description("fcs error: the check bytes of the packet are wrong")]
+        FcsError = 1 << 15,
     }
 }
