@@ -18,7 +18,7 @@ namespace RetroCore.CPU.ND500.Tests.Instructions
     /// The program asks which machine it runs on and has one table of expected status for the ND-500/I (DSEG 29C4 for F, 2B5C for D)
     /// and another for the ND-500/II and the ND-5000 (29F8, 2B90). The operands are at DSEG 295C and 2990 for F, 2A9C and 2AFC for D.
     /// The two tables differ in two rows: a difference that is too small and one that is too large. ND-05.009.4, 10.9, gives
-    /// floating overflow and floating underflow as trap conditions of COMP. These are the rows of the ND-500/I.
+    /// floating overflow and floating underflow as trap conditions of COMP.
     /// </remarks>
     [TestFixture]
     public class TestND500_FloatCompareOutOfRange
@@ -37,20 +37,24 @@ namespace RetroCore.CPU.ND500.Tests.Instructions
         /// <param name="nd500">
         /// The status the ND-500/I leaves.
         /// </param>
-        [TestCase(0x00000000u, 0x00000000u, 0x0020u)]
-        [TestCase(0x40000000u, 0x40000000u, 0x0020u)]
-        [TestCase(0x40000000u, 0xC0000000u, 0x0000u)]
-        [TestCase(0xC0000000u, 0x40000000u, 0x0080u)]
-        [TestCase(0x41200000u, 0x40E00000u, 0x0000u)]
-        [TestCase(0xC1200000u, 0x40E00000u, 0x0080u)]
-        [TestCase(0x40BC0000u, 0x40BC0000u, 0x0020u)]
-        [TestCase(0xC0BC0000u, 0x40BC0000u, 0x0080u)]
-        [TestCase(0x004A1B60u, 0x004A1B90u, 0x2080u)]
-        [TestCase(0x7FEE8AFFu, 0x7FEE8AFFu, 0x0020u)]
-        [TestCase(0x7FEE8AFFu, 0xFFEE8AFFu, 0x4000u)]
-        public void Float_StatusOfTheTable(uint a, uint b, uint nd500)
+        /// <param name="nd5000">
+        /// The status the ND-500/II and the ND-5000 leave.
+        /// </param>
+        [TestCase(0x00000000u, 0x00000000u, 0x0020u, 0x0020u)]
+        [TestCase(0x40000000u, 0x40000000u, 0x0020u, 0x0020u)]
+        [TestCase(0x40000000u, 0xC0000000u, 0x0000u, 0x0000u)]
+        [TestCase(0xC0000000u, 0x40000000u, 0x0080u, 0x0080u)]
+        [TestCase(0x41200000u, 0x40E00000u, 0x0000u, 0x0000u)]
+        [TestCase(0xC1200000u, 0x40E00000u, 0x0080u, 0x0080u)]
+        [TestCase(0x40BC0000u, 0x40BC0000u, 0x0020u, 0x0020u)]
+        [TestCase(0xC0BC0000u, 0x40BC0000u, 0x0080u, 0x0080u)]
+        [TestCase(0x004A1B60u, 0x004A1B90u, 0x2080u, 0x0080u)]
+        [TestCase(0x7FEE8AFFu, 0x7FEE8AFFu, 0x0020u, 0x0020u)]
+        [TestCase(0x7FEE8AFFu, 0xFFEE8AFFu, 0x4000u, 0x0000u)]
+        public void Float_StatusOfTheTable(uint a, uint b, uint nd500, uint nd5000)
         {
             Assert.That(Compare(Nd500Generation.ND500, 0x39, a, 0, b, 0), Is.EqualTo(nd500), "ND-500");
+            Assert.That(Compare(Nd500Generation.ND5000, 0x39, a, 0, b, 0), Is.EqualTo(nd5000), "ND-5000");
         }
 
         /// <summary>
@@ -65,15 +69,22 @@ namespace RetroCore.CPU.ND500.Tests.Instructions
         /// <param name="nd500">
         /// The status the ND-500/I leaves.
         /// </param>
-        [TestCase(0x004A1B603B064372ul, 0x004A1B90CC1AF9FAul, 0x2080u)]
-        [TestCase(0x7FEE8AFF4357FD6Dul, 0xFFEE8AFF4357FD6Dul, 0x4000u)]
-        [TestCase(0x7FEE8AFF4357FD6Dul, 0x7FEE8AFF4357FD6Dul, 0x0020u)]
-        public void Double_StatusOfTheTable(ulong a, ulong b, uint nd500)
+        /// <param name="nd5000">
+        /// The status the ND-500/II and the ND-5000 leave.
+        /// </param>
+        [TestCase(0x004A1B603B064372ul, 0x004A1B90CC1AF9FAul, 0x2080u, 0x0080u)]
+        [TestCase(0x7FEE8AFF4357FD6Dul, 0xFFEE8AFF4357FD6Dul, 0x4000u, 0x0000u)]
+        [TestCase(0x7FEE8AFF4357FD6Dul, 0x7FEE8AFF4357FD6Dul, 0x0020u, 0x0020u)]
+        public void Double_StatusOfTheTable(ulong a, ulong b, uint nd500, uint nd5000)
         {
             Assert.That(
                 Compare(Nd500Generation.ND500, 0x3D, (uint)(a >> 32), (uint)a, (uint)(b >> 32), (uint)b),
                 Is.EqualTo(nd500),
                 "ND-500");
+            Assert.That(
+                Compare(Nd500Generation.ND5000, 0x3D, (uint)(a >> 32), (uint)a, (uint)(b >> 32), (uint)b),
+                Is.EqualTo(nd5000),
+                "ND-5000");
         }
 
         // Runs the compare of register 2 with register 3 and gives the status, under the mask of the test program (00017AE0).
