@@ -9,8 +9,8 @@ What is in the menus, and what it is good for.
 | **View > Debugger** | The program in the processor: disassembly or your own source, registers, memory, breakpoints, watches, the call stack and the last instructions |
 | **View > Chip Inspector…** | Every chip of the machine. Where the registers of a chip are described: their values at this moment, what each bit means, and a button to change a value |
 | **View > Memory Map…** | How the address space is laid out: RAM, ROM, chips and I/O ports, and which banks are switched in now |
-| **View > Bus Activity…** | What the machine reads and writes on its buses: memory, IEC, SCSI, ATA, ISA and Econet |
-| **View > IEC Bus…** | On a Commodore: each LOAD, SAVE and directory as one line, with its steps, the signal lines and the bytes. "File not found" is there in words |
+| **View > Bus Activity…** | What goes over the buses of the machine, a page for each: IEC, SCSI, ATA, ISA, Econet and the memory. It draws the bus with what hangs on it and tells each piece of work in plain words, for example "Disk 3: read 64 blocks from block 0", with its steps, its bytes and why it went wrong. One more page puts all buses in one order |
+| **View > IEC Bus…** | The same window with the page of the Commodore serial bus: each LOAD, SAVE and directory as one line, with its steps, the signal lines and the bytes. "File not found" is there in words |
 | **View > MMU Inspector…** | On machines with a memory management unit, such as the SPARCstations, RISC-V and the Color Computer 3: which address leads where |
 | **View > Serial Byte Trace…** | The bytes in and out of each serial port, in hex and as text |
 | **View > Log Messages…** | What the chips and controllers themselves have to say |

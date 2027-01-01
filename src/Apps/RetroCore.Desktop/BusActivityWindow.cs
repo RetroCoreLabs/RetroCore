@@ -1,4 +1,4 @@
-﻿//
+//
 // SPDX-License-Identifier: MIT
 // Copyright (c) 1985-2026 Ronny Hansen
 // RetroCore Labs — https://github.com/RetroCoreLabs
@@ -7,1279 +7,574 @@
 
 using System;
 using System.Collections.Generic;
-using System.Collections.ObjectModel;
 using System.Globalization;
-using System.Text;
-
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
+using Avalonia.Interactivity;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Threading;
-
 using RetroCore.Abstractions.Diagnostics;
-using RetroCore.Hosting;
-using RetroCore.Machines.Base;
 using RetroCore.Desktop.Controls;
+using RetroCore.Hosting;
+using RetroCore.Hosting.Machines.Shell;
+using RetroCore.Machines.Base;
+using RetroFrame.Avalonia.Controls;
 
 namespace RetroCore.Desktop
 {
     /// <summary>
-    /// Live activity on any bus the running machine registers: memory, IEC, SCSI, ATA, Econet.
-    /// Pick a bus, watch its positions light up as the machine touches them, filter by what kind of
-    /// access, hover for the position and its counts, and read the last events as text.
+    /// What goes over the buses of the running machine: a page for each bus, and one for all of them in order.
     /// </summary>
     /// <remarks>
-    /// <para>Replaces the memory-only activity heat map of the old <c>Emulated.UI.Avalon</c> front
-    /// end. All the knowledge lives in the shared layer: <see cref="BusActivitySources"/> maps the
-    /// machine's registered buses to <see cref="IBusActivitySource"/>s, each bus package knows its
-    /// own events and names, and <see cref="BusActivityMap"/> does the folding and counting. This
-    /// window only owns a timer, a picker and the painting.</para>
-    /// <para>Bus events arrive on the emulation thread and are queued by the source; this window
-    /// pumps them into the map on its own timer, on the UI thread, so the map and the bitmap are
-    /// never touched from two threads.</para>
+    /// It only looks. Everything is read from the recorders the commands bus.* use, under the lock of the
+    /// machine and never waiting long for it, so the machine runs the same with and without the window. What
+    /// the user does here is a command (bus.trace, bus.stop, bus.mark, bus.save, bus.clear, machine.run); what
+    /// the window shows is set with ui.bus.*.
     /// </remarks>
     public sealed class BusActivityWindow : Window
     {
-        /// <summary>
-        /// Pump and repaint interval.
-        /// </summary>
-        private const int RefreshMilliseconds = 100;
+        /// <summary>The name of the page of all buses.</summary>
+        public const string AllKey = "all";
 
-        /// <summary>
-        /// Heat subtracted per repaint: a touched cell fades over about three seconds.
-        /// </summary>
-        private const int DecayPerTick = 8;
+        private const int RefreshMilliseconds = 200;
 
-        /// <summary>
-        /// Most recent events kept in the list.
-        /// </summary>
-        private const int RecentCapacity = 200;
+        // The memory has far more accesses, and its store between two refreshes is small.
+        private const int MemoryRefreshMilliseconds = 100;
 
-        /// <summary>
-        /// Newest merged records the Timeline tab shows.
-        /// </summary>
-        private const int TimelineCapacity = 500;
+        // How long a refresh waits for the machine: the next one comes soon and shows the same.
+        private const int WaitMilliseconds = 20;
+        private const int MostWaitMilliseconds = 250;
+
+        private const string RunIcon = "M4,2.5 L13,8 L4,13.5 Z";
 
         private readonly EmulationEngine _engine;
+        private readonly RunCommandLine _run;
         private readonly DispatcherTimer _timer;
-        private readonly RecentSink _recent = new RecentSink(RecentCapacity);
-
-        private readonly ComboBox _picker;
-        private readonly StackPanel _filters;
-        private readonly CheckBox _pause;
-        private readonly CheckBox _record;
-        private readonly Button _transfers;
-        private volatile string _state = "open";
+        private readonly PageTabs _tabs;
+        private readonly ErrorStrip _error = new ErrorStrip();
+        private readonly Border _stopped;
+        private readonly TextBlock _stoppedWords;
+        private readonly TextBlock _nothing;
         private readonly TextBlock _status;
-        private readonly TextBlock _axisText;
-        private readonly TextBlock _hoverText;
-        private readonly TextBlock _totalsText;
-        private readonly BusActivityHeatmapControl _heatmap;
-        private readonly ListBox _recentList;
-        private readonly ObservableCollection<string> _recentRows = new ObservableCollection<string>();
-        private readonly TabControl _tabs;
-        private readonly TabItem _timelineTab;
-        private readonly ListBox _timelineList;
-        private readonly TextBlock _timelineStatus;
-        private readonly ObservableCollection<Control> _timelineItems = new ObservableCollection<Control>();
-        private readonly List<string> _timelineRows = new List<string>();
-        private readonly List<BusTraceTimelineEntry> _timelineEntries = new List<BusTraceTimelineEntry>();
-        private readonly List<string> _timelineBusIds = new List<string>();   // bus ids in colour order
-        private readonly StackPanel _treeRows;
-        private readonly TextBlock _treeError;
-        private readonly List<BusTraceTreeRow> _treeData = new List<BusTraceTreeRow>();
-        private readonly List<TreeRowControls> _treeControls = new List<TreeRowControls>();
-        private readonly List<string> _treeTexts = new List<string>();
-        private bool _syncingTree;               // true while the window itself sets a tree box or field
-        private long _timelineLastNumber = -1;   // newest record number shown, to skip a rebuild when nothing changed
-        private int _timelineLastTotal = -1;
+        private readonly TextBlock _answer;
+        private readonly TextBlock _kept;
+        private readonly TextBlock _running;
+        private readonly Dictionary<string, IBusPage> _pages = new Dictionary<string, IBusPage>();
+        private readonly List<DebugBusEntry> _buses = new List<DebugBusEntry>();
+        private readonly List<string> _details = new List<string>();
+        private readonly List<bool> _records = new List<bool>();
+        private MachineBase? _machine;
+        private string _stopReason = string.Empty;
+        private string _lastBus = string.Empty;
+        private MachineBase? _tabsMachine;
+        private IBusPage? _pageRead;
+        private int _misses;
+        private bool _isRunning;
+        private bool _refreshing;
+        private bool _isFrozen;
+        private bool _userChose;
+        private bool _filling;
+        private volatile string _state = "closed";
+        private volatile string _iecState = "closed";
 
-        private MachineBase? _scannedMachine;
-        private List<IBusActivitySource> _sources = new List<IBusActivitySource>();
-        private IBusActivitySource? _source;
-        private IBusTraceSource? _trace;        // the selected bus's recorder switch, when it has one
-        private BusActivityMap? _map;
-        private int _kindMask;
-        private bool _syncingRecord;            // true while the window itself sets the Record box
+        /// <summary>Runs a command line.</summary>
+        /// <param name="commandLine">The line.</param>
+        /// <param name="answer">What it said.</param>
+        /// <returns>False when it failed.</returns>
+        public delegate bool RunCommandLine(string commandLine, out string answer);
 
-        /// <summary>
-        /// The user asks for the window with the transfers of the selected bus.
-        /// </summary>
-        public delegate void TransfersAsked();
-
-        /// <summary>
-        /// Raised by the Transfers button.
-        /// </summary>
-        public event TransfersAsked? TransfersWanted;
-
-        /// <summary>
-        /// Builds the window against <paramref name="engine"/>, which owns the machine.
-        /// </summary>
-        /// <param name="engine">
-        /// The emulation engine; its current machine's buses are offered.
-        /// </param>
-        public BusActivityWindow(EmulationEngine engine)
+        /// <summary>Makes the window.</summary>
+        /// <param name="engine">The engine with the machine.</param>
+        /// <param name="run">Runs the commands of the buttons.</param>
+        public BusActivityWindow(EmulationEngine engine, RunCommandLine run)
         {
             _engine = engine ?? throw new ArgumentNullException(nameof(engine));
-
-            Title = "RetroCore — Bus Activity";
-            Width = 1100;
-            Height = 720;
-            MinWidth = 760;
-            MinHeight = 480;
+            _run = run ?? throw new ArgumentNullException(nameof(run));
+            Title = "Bus Activity - RetroCore";
+            Width = 1200;
+            Height = 800;
+            MinWidth = 800;
+            MinHeight = 600;
             WindowStartupLocation = WindowStartupLocation.CenterOwner;
-            Background = Themes.ThemeBrushes.WindowBackground;
+            UiParts.Themed(this, BackgroundProperty, "WindowBackgroundBrush");
 
-            _picker = new ComboBox { MinWidth = 160, VerticalAlignment = VerticalAlignment.Center };
-            _picker.SelectionChanged += OnPickerChanged;
+            _tabs = new PageTabs { PageMargin = new Thickness(12, 8, 12, 0) };
+            _tabs.Selected += OnPageSelected;
+            _nothing = UiParts.Text(string.Empty, "SecondaryTextBrush");
+            _nothing.HorizontalAlignment = HorizontalAlignment.Center;
+            _nothing.TextWrapping = TextWrapping.Wrap;
 
-            _pause = new CheckBox
+            // Why the machine stands still, when a bus event stopped it.
+            _stoppedWords = UiParts.Text(string.Empty);
+            _stoppedWords.TextWrapping = TextWrapping.Wrap;
+            _stoppedWords.TextTrimming = TextTrimming.None;
+            Button show = new Button { Content = "Show the newest transfer" };
+            ToolTip.SetTip(show, "Open what went over the bus when the machine stopped");
+            show.Click += (_, _) => ShowNewest();
+            Button goOn = UiParts.IconButton(RunIcon, "Go on", "Let the machine run on (F5, command machine.run)");
+            goOn.Click += (_, _) => Do("machine.run");
+            Grid stoppedRow = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*,Auto,Auto"), ColumnSpacing = 8 };
+            Control[] stoppedParts = { UiParts.Icon(LineIcons.InfoSign), _stoppedWords, show, goOn };
+            for (int i = 0; i < stoppedParts.Length; i++)
             {
-                Content = "Pause",
-                IsChecked = false,
-                VerticalAlignment = VerticalAlignment.Center,
-                Foreground = Themes.ThemeBrushes.PrimaryText,
-            };
+                Grid.SetColumn(stoppedParts[i], i);
+                stoppedRow.Children.Add(stoppedParts[i]);
+            }
+            _stopped = new Border { Child = stoppedRow, IsVisible = false, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(6), Padding = new Thickness(12, 8), Margin = new Thickness(12, 8, 12, 0) };
+            UiParts.Themed(_stopped, Border.BackgroundProperty, "SectionBackgroundBrush");
+            UiParts.Themed(_stopped, Border.BorderBrushProperty, "AccentBrush");
+            _error.Margin = new Thickness(12, 8, 12, 0);
 
-            // The bus's own recording switch, for a bus that has one (the ISA bus): the same switch
-            // bus.trace and the MCP's bus_trace_on/off use, so the three always agree.
-            _record = new CheckBox
+            _status = UiParts.Text(string.Empty);
+            _answer = UiParts.Text(string.Empty, "SecondaryTextBrush");
+            _kept = UiParts.Text(string.Empty, "SecondaryTextBrush");
+            _running = UiParts.Text(string.Empty, "SecondaryTextBrush");
+            Grid statusRow = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*,Auto,Auto"), ColumnSpacing = 16, Height = 20, Margin = new Thickness(12, 6, 12, 6) };
+            Control[] statusParts = { _status, _answer, _kept, _running };
+            for (int i = 0; i < statusParts.Length; i++)
             {
-                Content = "Record",
-                IsChecked = false,
-                IsVisible = false,
-                VerticalAlignment = VerticalAlignment.Center,
-                Foreground = Themes.ThemeBrushes.PrimaryText,
-            };
-            ToolTip.SetTip(_record, "Switch this bus's trace on or off. The same switch as the bus.trace command and the MCP bus_trace_on tool.");
-            _record.IsCheckedChanged += OnRecordChanged;
+                Grid.SetColumn(statusParts[i], i);
+                statusRow.Children.Add(statusParts[i]);
+            }
 
-            Button clear = new Button { Content = "Clear" };
-            clear.Click += (s, e) => { _map?.Clear(); _recent.Clear(); _recentRows.Clear(); Repaint(); };
-
-            Button rescan = new Button { Content = "Rescan buses" };
-            rescan.Click += (s, e) => RescanBuses();
-
-            _transfers = new Button { Content = "Transfers\u2026", IsVisible = false };
-            ToolTip.SetTip(_transfers, "Open the window with the transfers, lines and bytes of this bus");
-            _transfers.Click += (s, e) => TransfersWanted?.Invoke();
-
-            _filters = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, VerticalAlignment = VerticalAlignment.Center };
-
-            // On a line of its own under the controls, and both break into more lines in a narrow
-            // window: beside the controls the text ran out of the window at its smallest size.
-            _status = UiParts.Caption(string.Empty);
-            _status.TextWrapping = TextWrapping.Wrap;
-            _status.Margin = new Thickness(10, 0, 10, 6);
-
-            WrapPanel toolbar = new WrapPanel { Orientation = Orientation.Horizontal, ItemSpacing = 8, LineSpacing = 4, Margin = new Thickness(10, 8, 10, 4) };
-            toolbar.Children.Add(UiParts.Caption("Bus"));
-            toolbar.Children.Add(_picker);
-            toolbar.Children.Add(rescan);
-            toolbar.Children.Add(_record);
-            toolbar.Children.Add(_pause);
-            toolbar.Children.Add(clear);
-            toolbar.Children.Add(_transfers);
-            toolbar.Children.Add(UiParts.Caption("Show"));
-            toolbar.Children.Add(_filters);
-            StackPanel top = new StackPanel();
-            top.Children.Add(toolbar);
-            top.Children.Add(_status);
-
-            // Created before the heatmap so its PointerExited handler never sees an unset field.
-            _hoverText = UiParts.Mono(string.Empty);
-
-            _heatmap = new BusActivityHeatmapControl();
-            _heatmap.PointerMoved += OnHeatmapPointerMoved;
-            _heatmap.PointerExited += (s, e) => _hoverText.Text = string.Empty;
-
-            Border heatBorder = new Border
+            Grid middle = new Grid();
+            middle.Children.Add(_tabs);
+            middle.Children.Add(_nothing);
+            Grid root = new Grid { RowDefinitions = new RowDefinitions("Auto,Auto,*,Auto") };
+            Control[] parts = { _error, _stopped, middle, statusRow };
+            for (int i = 0; i < parts.Length; i++)
             {
-                BorderBrush = Themes.ThemeBrushes.Border,
-                BorderThickness = new Thickness(1),
-                Background = Themes.ThemeBrushes.PanelBackground,
-                Margin = new Thickness(10, 0, 0, 0),
-                Child = _heatmap,
-            };
-
-            _axisText = UiParts.Caption(string.Empty);
-            _totalsText = UiParts.Mono(string.Empty);
-            _totalsText.TextWrapping = TextWrapping.Wrap;
-
-            _recentList = new ListBox
-            {
-                ItemsSource = _recentRows,
-                Background = Themes.ThemeBrushes.PanelBackground,
-                FontFamily = UiParts.MonoFont,
-                FontSize = 11,
-            };
-
-            StackPanel sideTop = new StackPanel { Spacing = 6, Margin = new Thickness(0, 0, 0, 6) };
-            sideTop.Children.Add(BuildLegend());
-            sideTop.Children.Add(_axisText);
-            sideTop.Children.Add(_hoverText);
-            sideTop.Children.Add(_totalsText);
-            sideTop.Children.Add(new TextBlock { Text = "Recent events", FontWeight = FontWeight.Bold, Foreground = Themes.ThemeBrushes.Accent });
-
-            Grid side = new Grid { RowDefinitions = new RowDefinitions("Auto,*"), Margin = new Thickness(0, 0, 10, 0) };
-            Grid.SetRow(sideTop, 0);
-            Grid.SetRow(_recentList, 1);
-            side.Children.Add(sideTop);
-            side.Children.Add(_recentList);
-
-            Grid body = new Grid { ColumnDefinitions = new ColumnDefinitions("*,6,360") };
-            GridSplitter splitter = new GridSplitter { Background = Themes.ThemeBrushes.Border, ResizeDirection = GridResizeDirection.Columns };
-            Grid.SetColumn(heatBorder, 0);
-            Grid.SetColumn(splitter, 1);
-            Grid.SetColumn(side, 2);
-            body.Children.Add(heatBorder);
-            body.Children.Add(splitter);
-            body.Children.Add(side);
-
-            // Timeline: every bus that records, and the CPU trace, merged by record number
-            // (BusTraceTimeline, shared with bus.dump all), one line per record coloured by bus.
-            _timelineStatus = UiParts.Caption(string.Empty);
-            _timelineStatus.Margin = new Thickness(10, 6, 10, 6);
-            _timelineList = new ListBox
-            {
-                ItemsSource = _timelineItems,
-                Background = Themes.ThemeBrushes.PanelBackground,
-                FontFamily = UiParts.MonoFont,
-                FontSize = 11,
-                Margin = new Thickness(10, 0, 10, 0),
-            };
-            Grid timeline = new Grid { RowDefinitions = new RowDefinitions("Auto,*") };
-            Grid.SetRow(_timelineStatus, 0);
-            Grid.SetRow(_timelineList, 1);
-            timeline.Children.Add(_timelineStatus);
-            timeline.Children.Add(_timelineList);
-
-            _tabs = new TabControl { Margin = new Thickness(0) };
-            _timelineTab = new TabItem { Header = "Timeline", Content = timeline };
-            _tabs.Items.Add(new TabItem { Header = "Selected bus", Content = body });
-            _tabs.Items.Add(_timelineTab);
-            _tabs.SelectionChanged += (s, e) => { if (ReferenceEquals(_tabs.SelectedItem, _timelineTab)) RefreshTimeline(); };
-
-            // Left: the tree of the machine's buses (BusTraceTree, shared with bus.list), each with
-            // its on/off box, filter field and counts; the same switch and filter as bus.trace and
-            // bus.filter.
-            _treeRows = new StackPanel { Spacing = 4, Margin = new Thickness(10, 6, 6, 6) };
-            _treeError = UiParts.Caption(string.Empty);
-            _treeError.Foreground = Themes.ThemeBrushes.Error;
-            _treeError.TextWrapping = TextWrapping.Wrap;
-            StackPanel treePanel = new StackPanel { Spacing = 6 };
-            treePanel.Children.Add(new TextBlock { Text = "Buses", FontWeight = FontWeight.Bold, Foreground = Themes.ThemeBrushes.Accent, Margin = new Thickness(10, 6, 0, 0) });
-            treePanel.Children.Add(_treeRows);
-            treePanel.Children.Add(_treeError);
-            ScrollViewer treeScroll = new ScrollViewer { Content = treePanel };
-
-            Grid main = new Grid { ColumnDefinitions = new ColumnDefinitions("300,6,*") };
-            GridSplitter treeSplitter = new GridSplitter { Background = Themes.ThemeBrushes.Border, ResizeDirection = GridResizeDirection.Columns };
-            Grid.SetColumn(treeScroll, 0);
-            Grid.SetColumn(treeSplitter, 1);
-            Grid.SetColumn(_tabs, 2);
-            main.Children.Add(treeScroll);
-            main.Children.Add(treeSplitter);
-            main.Children.Add(_tabs);
-
-            Grid root = new Grid { RowDefinitions = new RowDefinitions("Auto,*"), Margin = new Thickness(0, 0, 0, 10) };
-            Grid.SetRow(top, 0);
-            Grid.SetRow(main, 1);
-            root.Children.Add(top);
-            root.Children.Add(main);
+                Grid.SetRow(parts[i], i);
+                root.Children.Add(parts[i]);
+            }
             Content = root;
 
             _timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(RefreshMilliseconds) };
-            _timer.Tick += OnTick;
-
-            Opened += (s, e) => { RescanBuses(); _timer.Start(); };
-            Closed += (s, e) => { _timer.Stop(); DetachSource(); };
-        }
-
-        /// <summary>
-        /// Names of the buses offered in the picker. Exposed for tests.
-        /// </summary>
-        public IReadOnlyList<string> SourceNames
-        {
-            get
+            _timer.Tick += (_, _) => RefreshNow();
+            Opened += (_, _) => { _state = "open"; RefreshNow(); _timer.Start(); };
+            Closed += (_, _) =>
             {
-                List<string> names = new List<string>(_sources.Count);
-                for (int i = 0; i < _sources.Count; i++) names.Add(_sources[i].Name);
-                return names;
-            }
+                _timer.Stop();
+                LeaveMemory(string.Empty);
+                _state = "closed";
+                _iecState = "closed";
+            };
+            AddHandler(KeyDownEvent, OnKey, RoutingStrategies.Tunnel);
         }
 
-        /// <summary>
-        /// The map being painted, or null with no bus selected. Exposed for tests.
-        /// </summary>
-        public BusActivityMap? CurrentMap
-        {
-            get { return _map; }
-        }
-
-        /// <summary>
-        /// Rows in the recent-events list. Exposed for tests.
-        /// </summary>
-        public int RecentCount
-        {
-            get { return _recentRows.Count; }
-        }
-
-        /// <summary>
-        /// Whether the Record box is shown (the selected bus has a recorder). Exposed for tests.
-        /// </summary>
-        public bool RecordVisible
-        {
-            get { return _record.IsVisible; }
-        }
-
-        /// <summary>
-        /// Whether the Record box is ticked. Exposed for tests.
-        /// </summary>
-        public bool RecordChecked
-        {
-            get { return _record.IsChecked == true; }
-        }
-
-        /// <summary>
-        /// Ticks or clears the Record box as a user would. Exposed for tests.
-        /// </summary>
-        /// <param name="on">
-        /// True to tick it.
-        /// </param>
-        public void SetRecord(bool on)
-        {
-            _record.IsChecked = on;
-        }
-
-        /// <summary>
-        /// The Timeline tab's lines, oldest first, as text. Exposed for tests.
-        /// </summary>
-        public IReadOnlyList<string> TimelineRows
-        {
-            get { return _timelineRows; }
-        }
-
-        /// <summary>
-        /// The colour of the bar in front of a Timeline line, which tells the buses apart. Exposed for tests.
-        /// </summary>
-        /// <param name="index">
-        /// Zero-based line.
-        /// </param>
-        /// <returns>
-        /// The line's brush.
-        /// </returns>
-        public IBrush? TimelineRowBrush(int index)
-        {
-            return ((Border)((StackPanel)_timelineItems[index]).Children[0]).Background;
-        }
-
-        /// <summary>
-        /// The left-hand tree's rows as text: the name moved in two spaces a step, then on or
-        /// off and the counts. Exposed for tests.
-        /// </summary>
-        public IReadOnlyList<string> BusTreeRows
-        {
-            get { return _treeTexts; }
-        }
-
-        /// <summary>
-        /// Whether a tree row's on/off box is ticked. Exposed for tests.
-        /// </summary>
-        /// <param name="row">
-        /// Zero-based row.
-        /// </param>
-        /// <returns>
-        /// True when ticked.
-        /// </returns>
-        public bool BusTreeChecked(int row)
-        {
-            return _treeControls[row].Box.IsChecked == true;
-        }
-
-        /// <summary>
-        /// Ticks or clears a tree row's on/off box as a user would. Exposed for tests.
-        /// </summary>
-        /// <param name="row">
-        /// Zero-based row.
-        /// </param>
-        /// <param name="on">
-        /// True to tick it.
-        /// </param>
-        public void SetBusTreeTracing(int row, bool on)
-        {
-            _treeControls[row].Box.IsChecked = on;
-        }
-
-        /// <summary>
-        /// The text in a tree row's filter field. Exposed for tests.
-        /// </summary>
-        /// <param name="row">
-        /// Zero-based row.
-        /// </param>
-        /// <returns>
-        /// The text.
-        /// </returns>
-        public string BusTreeFilterField(int row)
-        {
-            return _treeControls[row].Filter.Text ?? string.Empty;
-        }
-
-        /// <summary>
-        /// Types a filter into a tree row's field and applies it as Enter would. Exposed for tests.
-        /// </summary>
-        /// <param name="row">
-        /// Zero-based row.
-        /// </param>
-        /// <param name="text">
-        /// The filter terms.
-        /// </param>
-        /// <returns>
-        /// The error shown under the tree; empty when the filter was taken.
-        /// </returns>
-        public string SetBusTreeFilter(int row, string text)
-        {
-            _treeControls[row].Filter.Text = text;
-            ApplyTreeFilter(_treeControls[row]);
-            return _treeError.Text ?? string.Empty;
-        }
-
-        /// <summary>
-        /// Shows the Timeline tab and rebuilds it now, as the timer would. Exposed for tests.
-        /// </summary>
-        public void ShowTimelineNow()
-        {
-            _tabs.SelectedItem = _timelineTab;
-            _timelineLastTotal = -1;
-            RefreshTimeline();
-        }
-
-        /// <summary>
-        /// Gets what the window shows, in words, for <c>ui.state</c>.
-        /// </summary>
+        /// <summary>Gets what the window shows, for the command ui.state.</summary>
         public string StateText => _state;
 
-        /// <summary>
-        /// Runs one timer tick now. Exposed for tests.
-        /// </summary>
-        public void TickNow()
+        /// <summary>Gets what the page of the serial bus shows, for the command ui.state.</summary>
+        public string IecStateText => _iecState;
+
+        /// <summary>Gets the ids of the pages in order, the page of all buses last.</summary>
+        public IReadOnlyList<string> PageIds => _tabs.Keys;
+
+        /// <summary>Gets the id of the page in front.</summary>
+        public string SelectedId => _tabs.SelectedKey ?? string.Empty;
+
+        /// <summary>Gets the page in front; null without a machine.</summary>
+        public IBusPage? Page => PageOf(SelectedId);
+
+        /// <summary>Gets what the red strip says; empty when it is not there.</summary>
+        public string ErrorText => _error.Text;
+
+        /// <summary>Gets why the machine stands still; empty when no bus event stopped it.</summary>
+        public string StoppedText => _stopped.IsVisible ? _stoppedWords.Text ?? string.Empty : string.Empty;
+
+        /// <summary>Gets the left words of the bottom row.</summary>
+        public string StatusText => _status.Text ?? string.Empty;
+
+        /// <summary>Gets what stands in the window when there is no page.</summary>
+        public string NothingText => _nothing.IsVisible ? _nothing.Text ?? string.Empty : string.Empty;
+
+        /// <summary>Gets or sets whether the pages stand still while the machine and the recording go on.</summary>
+        public bool IsFrozen
         {
-            OnTick(null, EventArgs.Empty);
+            get => _isFrozen;
+            set
+            {
+                _isFrozen = value;
+                RefreshNow();
+            }
         }
 
-        /// <summary>
-        /// Selects a bus by its name, as the picker does. A name that is not in the picker changes nothing.
-        /// </summary>
-        /// <param name="name">
-        /// The name shown in the picker, or the id <c>bus.list</c> prints.
-        /// </param>
-        public void SelectBus(string name)
+        /// <summary>Gives a page.</summary>
+        /// <param name="id">The id of its bus, or <see cref="AllKey"/>.</param>
+        /// <returns>The page; null when there is none.</returns>
+        public IBusPage? PageOf(string id) => _pages.TryGetValue(id, out IBusPage? page) ? page : null;
+
+        /// <summary>Brings a page to the front.</summary>
+        /// <param name="bus">The name or the id of the bus, or <see cref="AllKey"/>.</param>
+        /// <returns>False when the machine has no such bus.</returns>
+        public bool SelectBus(string bus)
         {
-            for (int i = 0; i < _sources.Count; i++)
+            RefreshNow();
+            string id = BusDebugRegistry.IdOf(bus.Trim());
+            if (!_pages.ContainsKey(id)) return false;
+            _userChose = true;
+            _tabs.Show(id);
+            RefreshNow();
+            return true;
+        }
+
+        /// <summary>Brings the page of the serial bus to the front.</summary>
+        /// <returns>False when the machine has none.</returns>
+        public bool SelectIec()
+        {
+            RefreshNow();
+            for (int i = 0; i < _buses.Count; i++)
             {
-                if (string.Equals(_sources[i].Name, name, StringComparison.OrdinalIgnoreCase)
-                    || string.Equals(BusDebugRegistry.IdOf(_sources[i].Name), name, StringComparison.OrdinalIgnoreCase))
-                {
-                    SelectSource(i);
+                if (_buses[i].Kind == BusKind.Iec) return SelectBus(_buses[i].Id);
+            }
+            return false;
+        }
+
+        /// <summary>Chooses which transfers the page in front shows.</summary>
+        /// <param name="filter">The filter.</param>
+        /// <param name="find">Words a line must hold; empty for all.</param>
+        public void SetFilter(BusTransferFilter filter, string find)
+        {
+            BusStoryArea? lists = Page?.Lists;
+            if (lists == null)
+            {
+                _error.Show(Page == null ? "No machine is running, so there is nothing to choose from." : "The memory has no transfers to choose from. Choose another bus first.");
+                return;
+            }
+            lists.Filter = filter;
+            lists.Find = find;
+            RefreshNow();
+        }
+
+        /// <summary>Does what a command ui.bus.* asks.</summary>
+        /// <param name="action">What to do; opening and closing are the owner's.</param>
+        /// <param name="value">The bus, the number or the word.</param>
+        public void Carry(BusActivityAction action, string value)
+        {
+            RefreshNow();
+            BusStoryArea? lists = Page?.Lists;
+            switch (action)
+            {
+                case BusActivityAction.Select:
+                    if (!SelectBus(value)) _error.Show("This machine has no bus '" + value + "'.");
                     break;
-                }
+                case BusActivityAction.ShowTimeline: SelectBus(AllKey); break;
+                case BusActivityAction.ShowSelectedBus: if (_lastBus.Length > 0) SelectBus(_lastBus); break;
+                case BusActivityAction.Freeze: IsFrozen = value == "on"; break;
+                case BusActivityAction.NextProblem: NextProblem(); break;
+                case BusActivityAction.ShowStory: if (lists != null) lists.ShowRecords = false; break;
+                case BusActivityAction.ShowRecords: if (lists != null) lists.ShowRecords = true; break;
+                case BusActivityAction.Transfer:
+                    if (SelectedId == AllKey) _error.Show("A number belongs to one bus. Choose the bus first.");
+                    else lists?.Choose(SelectedId, int.Parse(value, CultureInfo.InvariantCulture));
+                    break;
+                case BusActivityAction.Detail:
+                    if (value == "off") lists?.CloseDetail();
+                    else if (lists != null && Enum.TryParse(value, true, out BusDetailPart part)) lists.Detail.Part = part;
+                    break;
+                case BusActivityAction.Time: (Page as BusPage)?.MoveTime(value); break;
             }
-            NoteState();
+            RefreshNow();
         }
 
-        /// <summary>
-        /// Shows the timeline of every bus, or the picture of the selected one, as the tabs do.
-        /// </summary>
-        /// <param name="timeline">
-        /// True for the timeline.
-        /// </param>
-        public void ShowTimeline(bool timeline)
+        /// <summary>Does what a command ui.iec.* asks. The page of the serial bus is in front.</summary>
+        /// <param name="action">What to do.</param>
+        /// <param name="number">The transfer.</param>
+        public void Carry(IecBusAction action, int number)
         {
-            _tabs.SelectedIndex = timeline ? 1 : 0;
-            NoteState();
-        }
-
-        /// <summary>
-        /// Picks a bus by its position in the picker. Exposed for tests.
-        /// </summary>
-        /// <param name="index">
-        /// Zero-based position.
-        /// </param>
-        public void SelectSource(int index)
-        {
-            if (index < 0 || index >= _sources.Count) return;
-            _picker.SelectedIndex = index;
-        }
-
-        /// <summary>
-        /// Drains the queued events and repaints now, as the timer would. Exposed for tests.
-        /// </summary>
-        /// <returns>
-        /// Samples drained.
-        /// </returns>
-        public int PumpNow()
-        {
-            if (_source == null || _map == null) return 0;
-            int drained = _source.Pump(_recent);
-            if (drained > 0) AppendRecentRows();
-            Repaint();
-            return drained;
-        }
-
-        /// <summary>
-        /// The pixel colour painted for <paramref name="cell"/>, for tests that check the map is drawn.
-        /// </summary>
-        /// <param name="cell">
-        /// Cell index.
-        /// </param>
-        /// <returns>
-        /// The ARGB pixel, 0 when nothing is painted.
-        /// </returns>
-        public uint PixelOfCell(int cell)
-        {
-            return _heatmap.PixelOfCell(cell);
-        }
-
-        // ── Buses ───────────────────────────────────────────────────────────
-
-        /// <summary>
-        /// Asks the shared layer which buses the current machine has and fills the picker.
-        /// </summary>
-        private void RescanBuses()
-        {
-            DetachSource();
-            MachineBase? machine = _engine.CurrentMachine;
-            _scannedMachine = machine;
-            _sources = machine == null ? new List<IBusActivitySource>() : BusActivitySources.ForMachine(machine);
-
-            List<string> names = new List<string>(_sources.Count);
-            for (int i = 0; i < _sources.Count; i++) names.Add(_sources[i].Name);
-            _picker.ItemsSource = names;
-
-            if (_sources.Count == 0)
+            if (!(Page is BusPage page)) return;
+            BusDetailPanel detail = page.Area.Detail;
+            switch (action)
             {
-                SetStatus(machine == null ? "No machine running" : "This machine registers no bus this host can watch");
-                _axisText.Text = string.Empty;
-                _totalsText.Text = string.Empty;
-                _filters.Children.Clear();
-                _heatmap.SetMap(null, 0);
-                return;
+                case IecBusAction.Choose: page.Area.Choose(SelectedId, number); break;
+                case IecBusAction.ShowData:
+                case IecBusAction.ShowCommands:
+                    detail.BytesPanel.ShowCommands = action == IecBusAction.ShowCommands;
+                    detail.Part = BusDetailPart.Bytes;
+                    break;
+                case IecBusAction.Earlier: detail.LinesPanel.Ask(-1); break;
+                case IecBusAction.Later: detail.LinesPanel.Ask(1); break;
+                case IecBusAction.ZoomIn: detail.LinesPanel.View.Zoom(2, 0); break;
+                case IecBusAction.ZoomOut: detail.LinesPanel.View.Zoom(0.5, 0); break;
             }
-
-            _picker.SelectedIndex = 0;
+            RefreshNow();
         }
 
-        /// <summary>
-        /// The user picked another bus.
-        /// </summary>
-        /// <param name="sender">
-        /// The picker.
-        /// </param>
-        /// <param name="e">
-        /// Event data.
-        /// </param>
-        private void OnPickerChanged(object? sender, SelectionChangedEventArgs e)
+        /// <summary>Goes to the next thing that went wrong on the page in front.</summary>
+        public void NextProblem()
         {
-            int index = _picker.SelectedIndex;
-            if (index < 0 || index >= _sources.Count) return;
-            AttachSource(_sources[index]);
+            if (Page?.Lists?.NextProblem() == false) _answer.Text = "Nothing in the list went wrong.";
         }
 
-        /// <summary>
-        /// Starts watching a bus: builds its map, hooks it, builds its filters.
-        /// </summary>
-        /// <param name="source">
-        /// The bus.
-        /// </param>
-        private void NoteState()
+        /// <summary>Opens the details of the transfer that came last on any bus.</summary>
+        public void ShowNewest()
         {
-            _state = "open, " + (ReferenceEquals(_tabs.SelectedItem, _timelineTab) ? "timeline" : "selected bus") + ", bus: " + (_source?.Name ?? "none");
-        }
-
-        private void AttachSource(IBusActivitySource source)
-        {
-            DetachSource();
-            _source = source;
-            _map = new BusActivityMap(source.Extent);
-            _recent.Clear();
-            _recentRows.Clear();
-
-            BuildFilters(source.Kinds);
-            _heatmap.SetMap(_map, _kindMask);
-            _axisText.Text = source.PositionLabel + " axis: " + source.Extent.ToString("N0", CultureInfo.InvariantCulture)
-                + " positions in " + _map.CellCount.ToString("N0", CultureInfo.InvariantCulture) + " cells"
-                + (_map.Shift > 0 ? ", " + _map.PositionsPerCell.ToString("N0", CultureInfo.InvariantCulture) + " per cell" : string.Empty);
-
-            source.Attach(_map);
-            _trace = source as IBusTraceSource;
-            _record.IsVisible = _trace != null;
-            _transfers.IsVisible = _trace is IBusTransferSource;
-            SyncRecordBox();
-            Repaint();
-        }
-
-        /// <summary>
-        /// Stops watching the current bus and hands its hooks back.
-        /// </summary>
-        private void DetachSource()
-        {
-            if (_source != null)
-            {
-                _source.Detach();
-                _source = null;
-            }
-
-            // The bus's trace is left as it is: the CLI or the MCP may be using it.
-            _trace = null;
-            _record.IsVisible = false;
-            _transfers.IsVisible = false;
-            _map = null;
-        }
-
-        /// <summary>
-        /// The user ticked or cleared Record: switch the bus's one trace, under the engine's lock
-        /// so it never changes in the middle of a CPU slice.
-        /// </summary>
-        /// <param name="sender">
-        /// The check box.
-        /// </param>
-        /// <param name="e">
-        /// Event data.
-        /// </param>
-        private void OnRecordChanged(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
-        {
-            if (_syncingRecord) return;
-            IBusTraceSource? trace = _trace;
-            if (trace == null) return;
-            bool on = _record.IsChecked == true;
-            _engine.Invoke(() => trace.SetTracing(on));
-            SyncRecordBox();
-        }
-
-        /// <summary>
-        /// Shows the selected bus's recording state in the Record box and the status text; the
-        /// CLI or the MCP may have switched it since the last look.
-        /// </summary>
-        private void SyncRecordBox()
-        {
-            if (_source == null) return;
-            if (_trace == null)
-            {
-                SetStatus("Watching " + _source.Name);
-                return;
-            }
-
-            bool on = _trace.IsTracing;
-            if ((_record.IsChecked == true) != on)
-            {
-                _syncingRecord = true;
-                _record.IsChecked = on;
-                _syncingRecord = false;
-            }
-
-            SetStatus(on
-                ? "Watching " + _source.Name + ", recording"
-                : "Watching " + _source.Name + ", not recording: tick Record (or run bus.trace on " + BusDebugRegistry.IdOf(_source.Name) + ")");
-        }
-
-        /// <summary>
-        /// Rebuilds the Timeline tab: the newest merged records of every bus that records and of
-        /// the CPU trace, read under the engine's lock, one line each, coloured by bus. Nothing is
-        /// rebuilt when no record was added since the last look.
-        /// </summary>
-        private void RefreshTimeline()
-        {
-            MachineBase? machine = _engine.CurrentMachine;
-            if (machine == null)
-            {
-                _timelineStatus.Text = "No machine running";
-                ClearTimeline();
-                return;
-            }
-
-            int total = 0;
-            int streams = 0;
-            _timelineEntries.Clear();
-            _engine.Invoke(() =>
-            {
-                BusTraceTimeline merged = new BusTraceTimeline(machine.DebugBuses.Buses, machine.Cpu);
-                streams = merged.StreamCount;
-                total = merged.Count(0);
-                int take = total < TimelineCapacity ? total : TimelineCapacity;
-                merged.Read(0, false, total - take, take, _timelineEntries);
-            });
-
-            long newest = _timelineEntries.Count > 0 ? _timelineEntries[_timelineEntries.Count - 1].Number : 0;
-            if (total == _timelineLastTotal && newest == _timelineLastNumber)
-            {
-                return;
-            }
-            _timelineLastTotal = total;
-            _timelineLastNumber = newest;
-
-            _timelineStatus.Text = streams == 0
-                ? "No bus on this machine records yet."
-                : total == 0
-                    ? "Nothing recorded: tick Record on a bus (or run bus.trace on <bus>, trace.on for the CPU), then watch here."
-                    : "Every bus that records, and the CPU trace, merged by record number: "
-                        + total.ToString("N0", CultureInfo.InvariantCulture) + " records"
-                        + (total > TimelineCapacity ? ", the newest " + TimelineCapacity.ToString(CultureInfo.InvariantCulture) + " shown." : ".");
-
-            ClearTimeline();
-            StringBuilder line = new StringBuilder(96);
-            for (int i = 0; i < _timelineEntries.Count; i++)
-            {
-                BusTraceTimelineEntry e = _timelineEntries[i];
-                line.Clear();
-                line.Append('#').Append(e.Number.ToString(CultureInfo.InvariantCulture))
-                    .Append("  t=").Append(e.Time.ToString(CultureInfo.InvariantCulture)).Append("  ");
-                if (e.IsMarker)
+            string bus = string.Empty;
+            int id = 0;
+            _engine.TryInvoke(
+                () =>
                 {
-                    line.Append("mark: ").Append(e.Text).Append(" (on ").Append(e.MarkerBuses).Append(')');
-                }
-                else
-                {
-                    line.Append(e.BusId).Append("  ").Append(e.Text);
-                }
-                string text = line.ToString();
-                _timelineRows.Add(text);
-                _timelineItems.Add(TimelineRow(text, TimelineBrush(e), e.IsMarker));
-            }
-            if (_timelineItems.Count > 0)
-            {
-                _timelineList.ScrollIntoView(_timelineItems[_timelineItems.Count - 1]);
-            }
-        }
-
-        /// <summary>
-        /// Reads the tree of buses under the engine's lock and shows it: the rows are built again
-        /// when the buses change, otherwise each row's box, field and counts are brought up to
-        /// date (the CLI or the MCP may have switched or filtered a trace since the last look).
-        /// </summary>
-        private void RefreshTree()
-        {
-            MachineBase? machine = _engine.CurrentMachine;
-            _treeData.Clear();
-            if (machine != null)
-            {
-                _engine.Invoke(() => BusTraceTree.Read(machine.DebugBuses, _treeData));
-            }
-
-            bool same = _treeData.Count == _treeControls.Count;
-            for (int i = 0; same && i < _treeData.Count; i++)
-            {
-                same = _treeControls[i].Id == _treeData[i].Id;
-            }
-            if (!same)
-            {
-                BuildTreeRows();
-            }
-
-            _syncingTree = true;
-            _treeTexts.Clear();
-            for (int i = 0; i < _treeData.Count; i++)
-            {
-                BusTraceTreeRow row = _treeData[i];
-                TreeRowControls c = _treeControls[i];
-                string counts = row.HasTrace
-                    ? (row.IsTracing ? "on, " : "off, ") + row.Count.ToString(CultureInfo.InvariantCulture) + " kept, "
-                        + row.Lost.ToString(CultureInfo.InvariantCulture) + " lost"
-                    : "no recorder yet";
-                c.Counts.Text = counts;
-                if (row.HasTrace)
-                {
-                    if ((c.Box.IsChecked == true) != row.IsTracing)
+                    long newest = -1;
+                    for (int i = 0; i < _buses.Count; i++)
                     {
-                        c.Box.IsChecked = row.IsTracing;
+                        IReadOnlyList<BusTransfer>? all = (_buses[i].Trace as IBusTransferSource)?.Transfers;
+                        if (all == null || all.Count == 0 || all[all.Count - 1].LastRecord <= newest) continue;
+                        newest = all[all.Count - 1].LastRecord;
+                        bus = _buses[i].Id;
+                        id = all[all.Count - 1].Id;
                     }
-                    // Leave a field alone while the user is typing in it, or while it shows a filter
-                    // the bus refused, so the user can mend it.
-                    if (!c.Filter.IsFocused && !c.ShowsRefused(row.FilterText) && (c.Filter.Text ?? string.Empty) != row.FilterText)
-                    {
-                        c.Filter.Text = row.FilterText;
-                    }
-                }
-                _treeTexts.Add(new string(' ', 2 * row.Depth) + row.Entry.Name + ": " + counts);
-            }
-            _syncingTree = false;
+                },
+                1000);
+            if (id != 0 && SelectBus(bus)) Page!.Lists!.Choose(bus, id);
         }
 
-        // Builds one row of controls per bus: the on/off box named for the bus, moved in by its
-        // depth, then the filter field and the counts under it.
-        private void BuildTreeRows()
+        /// <summary>Runs a command and shows its answer: in the bottom row, or in the red strip when it failed.</summary>
+        /// <param name="commandLine">The command.</param>
+        public void Do(string commandLine) => ShowAnswer(_run(commandLine, out string answer), answer);
+
+        /// <summary>Runs a command on any thread.</summary>
+        /// <param name="commandLine">The command.</param>
+        /// <param name="answer">What it said.</param>
+        /// <returns>False when it failed.</returns>
+        public bool Run(string commandLine, out string answer) => _run(commandLine, out answer);
+
+        /// <summary>Shows what a command said.</summary>
+        /// <param name="worked">Whether it worked.</param>
+        /// <param name="answer">What it said.</param>
+        public void ShowAnswer(bool worked, string answer)
         {
-            _treeRows.Children.Clear();
-            _treeControls.Clear();
-            for (int i = 0; i < _treeData.Count; i++)
+            if (worked)
             {
-                BusTraceTreeRow row = _treeData[i];
-                CheckBox box = new CheckBox
-                {
-                    Content = row.Entry.Name,
-                    IsEnabled = row.HasTrace,
-                    Foreground = Themes.ThemeBrushes.PrimaryText,
-                };
-                ToolTip.SetTip(box, row.HasTrace
-                    ? "Switch the " + row.Entry.Name + " trace on or off (bus.trace on|off " + row.Id + ")."
-                    : "The " + row.Entry.Name + " bus has no recorder yet.");
-                TextBox filter = new TextBox
-                {
-                    PlaceholderText = row.HasTrace ? "filter (Enter to set)" : string.Empty,
-                    IsEnabled = row.HasTrace,
-                    FontFamily = UiParts.MonoFont,
-                    FontSize = 11,
-                };
-                ToolTip.SetTip(filter, row.HasTrace ? "What the trace records: " + row.FilterHelp : string.Empty);
-                TextBlock counts = UiParts.Caption(string.Empty);
+                _error.Clear();
+                _answer.Text = answer.Trim().Replace('\n', ' ').Replace("\r", string.Empty);
+                ToolTip.SetTip(_answer, _answer.Text);
+            }
+            else
+            {
+                _answer.Text = string.Empty;
+                _error.Show(answer.Trim());
+            }
+            RefreshNow();
+        }
 
-                StackPanel panel = new StackPanel { Spacing = 2, Margin = new Thickness(16 * row.Depth, 0, 0, 0) };
-                panel.Children.Add(box);
-                panel.Children.Add(filter);
-                panel.Children.Add(counts);
-                _treeRows.Children.Add(panel);
-
-                TreeRowControls controls = new TreeRowControls(row.Id, box, filter, counts);
-                _treeControls.Add(controls);
-                box.IsCheckedChanged += (s, e) => OnTreeBoxChanged(controls);
-                filter.KeyDown += (s, e) =>
+        /// <summary>Reads the machine and draws.</summary>
+        public void RefreshNow()
+        {
+            // Drawing sets fields, and a field that changes asks for a refresh.
+            if (_refreshing) return;
+            _refreshing = true;
+            try
+            {
+                TimeSpan interval = TimeSpan.FromMilliseconds(Page is BusMemoryPage ? MemoryRefreshMilliseconds : RefreshMilliseconds);
+                if (_timer.Interval != interval) _timer.Interval = interval;
+                // One wait for all of it. The longer nothing was read, the longer the next wait: a machine that runs
+                // as fast as it goes holds itself for long stretches, and the page would stay empty.
+                int wait = Math.Min(MostWaitMilliseconds, WaitMilliseconds << Math.Min(_misses, 4));
+                if (!_engine.TryInvoke(ReadAll, Page == null || !ReferenceEquals(Page, _pageRead) ? MostWaitMilliseconds : wait))
                 {
-                    if (e.Key == Key.Enter)
-                    {
-                        ApplyTreeFilter(controls);
-                        e.Handled = true;
-                    }
-                };
-                filter.LostFocus += (s, e) => ApplyTreeFilter(controls);
+                    _misses++;
+                    return;
+                }
+                _misses = 0;
+                FillTabs();
+                IBusPage? page = Page;
+                if (page != null && SelectedId != AllKey) _lastBus = SelectedId;
+                // A page that came to the front only now.
+                if (page != null && !ReferenceEquals(page, _pageRead) && !_engine.TryInvoke(ReadAll, MostWaitMilliseconds)) return;
+                if (page != null) page.Draw();
+                Draw(page);
+            }
+            finally
+            {
+                _refreshing = false;
             }
         }
 
-        // The user ticked or cleared a tree box: switch that bus's trace under the engine's lock.
-        private void OnTreeBoxChanged(TreeRowControls controls)
+        // ── Reading, under the engine's lock ──
+
+        private void ReadAll()
         {
-            if (_syncingTree) return;
+            ReadBuses();
+            IBusPage? page = Page;
+            if (page == null || _machine == null || !HasTabsOfItsBuses()) return;
+            page.Read(_machine, _buses, _isRunning);
+            _pageRead = page;
+        }
+
+        private bool HasTabsOfItsBuses()
+        {
+            // Another machine with the same buses starts with pages of its own: nothing of the one before stays.
+            bool same = ReferenceEquals(_machine, _tabsMachine) && _tabs.Keys.Count == (_buses.Count == 0 ? 0 : _buses.Count + 1);
+            for (int i = 0; same && i < _buses.Count; i++) same = _tabs.Keys[i] == _buses[i].Id;
+            return same;
+        }
+
+        private void ReadBuses()
+        {
             MachineBase? machine = _engine.CurrentMachine;
+            _machine = machine;
+            _isRunning = _engine.AutoRun;
+            _buses.Clear();
+            _details.Clear();
+            _records.Clear();
+            _stopReason = string.Empty;
             if (machine == null) return;
-            bool on = controls.Box.IsChecked == true;
-            string id = controls.Id;
-            _engine.Invoke(() => BusTraceTree.SetTracing(machine.DebugBuses, id, on));
-            SyncRecordBox();
-        }
-
-        // The user set a tree filter: hand it to the bus under the engine's lock. When the bus refuses
-        // it, the field keeps what was typed so it can be mended, and the text under the tree says why
-        // and what the trace goes on recording (the old filter stays).
-        private void ApplyTreeFilter(TreeRowControls controls)
-        {
-            if (_syncingTree) return;
-            MachineBase? machine = _engine.CurrentMachine;
-            if (machine == null) return;
-            string text = controls.Filter.Text ?? string.Empty;
-            string id = controls.Id;
-            bool taken = false;
-            string error = string.Empty;
-            _engine.Invoke(() => taken = BusTraceTree.TrySetFilter(machine.DebugBuses, id, text, out error));
-            controls.SetRefused(taken ? null : text, FilterInForce(id));
-            _treeError.Text = taken
-                ? string.Empty
-                : id + ": " + error + " Not changed: it goes on recording "
-                    + (controls.InForce.Length > 0 ? "only " + controls.InForce : "everything") + ".";
-            RefreshTree();
-        }
-
-        // The filter the tree last read from this bus, which a refused filter leaves in force.
-        private string FilterInForce(string id)
-        {
-            for (int i = 0; i < _treeData.Count; i++)
+            IReadOnlyList<DebugBusEntry> buses = machine.DebugBuses.Buses;
+            for (int i = 0; i < buses.Count; i++)
             {
-                if (_treeData[i].Id == id) return _treeData[i].FilterText;
+                IBusTraceSource? trace = buses[i].Trace;
+                bool on = trace != null && trace.IsTracing;
+                _buses.Add(buses[i]);
+                _records.Add(on);
+                _details.Add(trace == null ? "no recorder yet" : on ? "recording" : trace.Recorder.Count > 0 ? "off, " + trace.Recorder.Count.ToString("N0", CultureInfo.InvariantCulture) + " kept" : "not recording");
             }
-            return string.Empty;
+            _stopReason = machine.DebugBuses.Stops.Reason;
         }
 
-        // Empties the Timeline lines.
-        private void ClearTimeline()
-        {
-            _timelineRows.Clear();
-            _timelineItems.Clear();
-        }
+        // ── Drawing ──
 
-        // One Timeline line: a bar in the bus's colour and the text in the theme's text colour. The
-        // text itself was in the bus's colour before; the accent then had a contrast of 3.77 to 1 in the
-        // dark theme and 4.22 in the light one, where text needs 4.5 (WCAG 2.1 AA). The line names its
-        // bus, so the bar is never the only sign.
-        private static Control TimelineRow(string text, IBrush colour, bool isMarker)
+        // A tab for each bus. They are made anew only when the machine has other buses than before.
+        private void FillTabs()
         {
-            StackPanel row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
-            row.Children.Add(new Border { Width = 4, CornerRadius = new CornerRadius(2), Background = colour });
-            TextBlock words = UiParts.Mono(text);
-            words.FontWeight = isMarker ? FontWeight.Bold : FontWeight.Normal;
-            row.Children.Add(words);
-            return row;
-        }
-
-        // The colour of a Timeline line's bar: markers in the warning colour, the CPU in the secondary
-        // text colour, and each bus in its own colour from the theme, in the order the buses are
-        // first seen.
-        private IBrush TimelineBrush(in BusTraceTimelineEntry entry)
-        {
-            if (entry.IsMarker)
+            if (!HasTabsOfItsBuses())
             {
-                return Themes.ThemeBrushes.Warning;
-            }
-            if (entry.IsCpu)
-            {
-                return Themes.ThemeBrushes.SecondaryText;
-            }
-            int slot = _timelineBusIds.IndexOf(entry.BusId);
-            if (slot < 0)
-            {
-                slot = _timelineBusIds.Count;
-                _timelineBusIds.Add(entry.BusId);
-            }
-            switch (slot % 6)
-            {
-                case 0: return Themes.ThemeBrushes.Accent;
-                case 1: return Themes.ThemeBrushes.Success;
-                case 2: return Themes.ThemeBrushes.Get("SectionHeader1Brush", Color.FromRgb(0x56, 0x9C, 0xD6));
-                case 3: return Themes.ThemeBrushes.Get("SectionHeader2Brush", Color.FromRgb(0xC5, 0x86, 0xC0));
-                case 4: return Themes.ThemeBrushes.Get("SectionHeader3Brush", Color.FromRgb(0x4E, 0xC9, 0xB0));
-                default: return Themes.ThemeBrushes.PrimaryText;
-            }
-        }
-
-        /// <summary>
-        /// One check box per kind the bus can record, all on by default.
-        /// </summary>
-        /// <param name="kinds">
-        /// The bus's kinds.
-        /// </param>
-        private void BuildFilters(BusActivityKind kinds)
-        {
-            _filters.Children.Clear();
-            _kindMask = (int)kinds;
-            for (int i = 0; i < BusActivityKinds.Count; i++)
-            {
-                BusActivityKind kind = BusActivityKinds.All[i];
-                if ((kinds & kind) == 0) continue;
-
-                CheckBox box = new CheckBox
+                string was = SelectedId;
+                _filling = true;
+                LeaveMemory(string.Empty);
+                while (_tabs.Keys.Count > 0) _tabs.Close(_tabs.Keys[_tabs.Keys.Count - 1]);
+                _pages.Clear();
+                _pageRead = null;
+                _tabsMachine = _machine;
+                for (int i = 0; i < _buses.Count; i++)
                 {
-                    Content = KindLabel(kind, Themes.ThemeBrushes.PrimaryText),
-                    IsChecked = true,
-                    Tag = kind,
-                    VerticalAlignment = VerticalAlignment.Center,
-                };
-                box.IsCheckedChanged += OnFilterChanged;
-                _filters.Children.Add(box);
-            }
-        }
-
-        /// <summary>
-        /// A kind filter was ticked or cleared.
-        /// </summary>
-        /// <param name="sender">
-        /// The check box.
-        /// </param>
-        /// <param name="e">
-        /// Event data.
-        /// </param>
-        private void OnFilterChanged(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
-        {
-            if (!(sender is CheckBox box) || !(box.Tag is BusActivityKind kind)) return;
-            if (box.IsChecked == true) _kindMask |= (int)kind;
-            else _kindMask &= ~(int)kind;
-            _heatmap.SetMap(_map, _kindMask);
-            Repaint();
-        }
-
-        // ── Timer ───────────────────────────────────────────────────────────
-
-        /// <summary>
-        /// Pumps, fades and repaints.
-        /// </summary>
-        /// <param name="sender">
-        /// The timer.
-        /// </param>
-        /// <param name="e">
-        /// Event data.
-        /// </param>
-        private void OnTick(object? sender, EventArgs e)
-        {
-            NoteState();
-            if (!ReferenceEquals(_engine.CurrentMachine, _scannedMachine))
-            {
-                RescanBuses();
-                return;
-            }
-
-            RefreshTree();
-
-            if (ReferenceEquals(_tabs.SelectedItem, _timelineTab) && _pause.IsChecked != true)
-            {
-                RefreshTimeline();
-            }
-
-            if (_source == null || _map == null) return;
-
-            // The CLI or the MCP may have switched the bus's trace since the last tick.
-            SyncRecordBox();
-
-            if (_pause.IsChecked == true)
-            {
-                // Paused: throw away what the bus queued so the ring does not fill with stale events,
-                // but leave the picture alone.
-                _source.Pump(null);
-                return;
-            }
-
-            int drained = _source.Pump(_recent);
-            _map.Decay(DecayPerTick);
-            if (drained > 0) AppendRecentRows();
-            Repaint();
-        }
-
-        /// <summary>
-        /// Repaints the heat map and the totals.
-        /// </summary>
-        private void Repaint()
-        {
-            _heatmap.Repaint();
-            if (_map == null || _source == null) return;
-
-            StringBuilder sb = new StringBuilder();
-            sb.Append(_map.TotalRecords.ToString("N0", CultureInfo.InvariantCulture)).Append(" events");
-            if (_source.Dropped > 0) sb.Append(", ").Append(_source.Dropped.ToString("N0", CultureInfo.InvariantCulture)).Append(" dropped");
-            for (int i = 0; i < BusActivityKinds.Count; i++)
-            {
-                BusActivityKind kind = BusActivityKinds.All[i];
-                if ((_source.Kinds & kind) == 0) continue;
-                sb.Append("   ").Append(BusActivityKinds.NameOf(kind)).Append(' ').Append(_map.TotalOf(kind).ToString("N0", CultureInfo.InvariantCulture));
-            }
-
-            _totalsText.Text = sb.ToString();
-        }
-
-        /// <summary>
-        /// Moves the newest samples from the sink into the visible list, newest at the bottom.
-        /// </summary>
-        private void AppendRecentRows()
-        {
-            if (_source == null) return;
-            BusActivitySample[] fresh = _recent.TakeNew();
-            for (int i = 0; i < fresh.Length; i++)
-            {
-                _recentRows.Add(_source.DescribeSample(fresh[i]));
-            }
-
-            while (_recentRows.Count > RecentCapacity) _recentRows.RemoveAt(0);
-            if (_recentRows.Count > 0) _recentList.ScrollIntoView(_recentRows.Count - 1);
-        }
-
-        /// <summary>
-        /// Shows the position and counts under the pointer.
-        /// </summary>
-        /// <param name="sender">
-        /// The heat map.
-        /// </param>
-        /// <param name="e">
-        /// Pointer data.
-        /// </param>
-        private void OnHeatmapPointerMoved(object? sender, PointerEventArgs e)
-        {
-            if (_map == null || _source == null) return;
-            Point p = e.GetPosition(_heatmap);
-            int cell = _heatmap.CellAt(p);
-            if (cell < 0)
-            {
-                _hoverText.Text = string.Empty;
-                return;
-            }
-
-            ulong first = _map.FirstPositionOf(cell);
-            StringBuilder sb = new StringBuilder();
-            sb.Append(_source.DescribePosition(first));
-            if (_map.Shift > 0)
-            {
-                ulong last = first + _map.PositionsPerCell - 1;
-                sb.Append(" .. ").Append(_source.DescribePosition(last));
-            }
-
-            bool any = false;
-            for (int i = 0; i < BusActivityKinds.Count; i++)
-            {
-                BusActivityKind kind = BusActivityKinds.All[i];
-                uint hits = _map.HitsAt(cell, kind);
-                if (hits == 0) continue;
-                sb.Append(any ? ", " : ":  ").Append(hits.ToString("N0", CultureInfo.InvariantCulture)).Append(' ').Append(BusActivityKinds.NameOf(kind));
-                any = true;
-            }
-
-            if (!any) sb.Append(":  untouched");
-            _hoverText.Text = sb.ToString();
-        }
-
-        // ── Helpers ─────────────────────────────────────────────────────────
-
-        /// <summary>
-        /// Puts <paramref name="message"/> in the toolbar status text.
-        /// </summary>
-        /// <param name="message">
-        /// The message.
-        /// </param>
-        private void SetStatus(string message)
-        {
-            _status.Text = message;
-        }
-
-        /// <summary>
-        /// The legend: one swatch per kind, in the heat map's colours.
-        /// </summary>
-        /// <returns>
-        /// The legend panel.
-        /// </returns>
-        private static WrapPanel BuildLegend()
-        {
-            WrapPanel legend = new WrapPanel { Orientation = Orientation.Horizontal };
-            for (int i = 0; i < BusActivityKinds.Count; i++)
-            {
-                StackPanel item = KindLabel(BusActivityKinds.All[i], Themes.ThemeBrushes.SecondaryText);
-                item.Margin = new Thickness(0, 0, 10, 2);
-                legend.Children.Add(item);
-            }
-
-            return legend;
-        }
-
-        /// <summary>
-        /// A kind's name beside a small square in the heat map's colour for it. The name is never
-        /// written in that colour: the colours are made for the heat map's black ground, and "control"
-        /// in cyan on the light theme had a contrast of 1.62 to 1 where text needs 4.5 (WCAG 2.1 AA).
-        /// </summary>
-        /// <param name="kind">
-        /// The kind.
-        /// </param>
-        /// <param name="text">
-        /// The theme's brush for the name.
-        /// </param>
-        /// <returns>
-        /// The square and the name.
-        /// </returns>
-        private static StackPanel KindLabel(BusActivityKind kind, IBrush text)
-        {
-            StackPanel label = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4 };
-            label.Children.Add(new Border
-            {
-                Width = 12,
-                Height = 12,
-                CornerRadius = new CornerRadius(2),
-                Background = BusActivityHeatmapControl.LegendBrush(kind),
-                BorderBrush = Themes.ThemeBrushes.SecondaryText,
-                BorderThickness = new Thickness(1),
-                VerticalAlignment = VerticalAlignment.Center,
-            });
-            TextBlock name = UiParts.Caption(BusActivityKinds.NameOf(kind));
-            name.Foreground = text;
-            label.Children.Add(name);
-            return label;
-        }
-
-        /// <summary>
-        /// Collects drained samples so the newest can be listed; bounded.
-        /// </summary>
-        /// <summary>
-        /// The controls of one row of the bus tree, and the id of the bus they act on.
-        /// </summary>
-        private sealed class TreeRowControls
-        {
-            public TreeRowControls(string id, CheckBox box, TextBox filter, TextBlock counts)
-            {
-                Id = id;
-                Box = box;
-                Filter = filter;
-                Counts = counts;
-            }
-
-            public string Id { get; }
-
-            public CheckBox Box { get; }
-
-            public TextBox Filter { get; }
-
-            public TextBlock Counts { get; }
-
-            // The typed filter the bus refused, null when it took the last one, and the filter that
-            // was in force then.
-            public string? Refused { get; private set; }
-
-            public string InForce { get; private set; } = string.Empty;
-
-            public void SetRefused(string? typed, string inForce)
-            {
-                Refused = typed;
-                InForce = inForce;
-            }
-
-            // True while the field still shows the refused text and nobody has set another filter.
-            public bool ShowsRefused(string filterNow)
-            {
-                return Refused != null && Filter.Text == Refused && filterNow == InForce;
-            }
-        }
-
-        private sealed class RecentSink : IBusActivityRecentSink
-        {
-            private readonly BusActivitySample[] _ring;
-            private int _count;
-            private int _next;
-
-            /// <summary>
-            /// Builds the sink holding at most <paramref name="capacity"/> entries.
-            /// </summary>
-            /// <param name="capacity">
-            /// Samples kept.
-            /// </param>
-            public RecentSink(int capacity)
-            {
-                _ring = new BusActivitySample[capacity];
-            }
-
-            /// <inheritdoc/>
-            public void Add(BusActivitySample sample)
-            {
-                _ring[_next] = sample;
-                _next = (_next + 1) % _ring.Length;
-                if (_count < _ring.Length) _count++;
-            }
-
-            /// <summary>
-            /// Hands over everything collected since the last call, oldest first, and starts again.
-            /// </summary>
-            /// <returns>
-            /// The samples.
-            /// </returns>
-            public BusActivitySample[] TakeNew()
-            {
-                BusActivitySample[] result = new BusActivitySample[_count];
-                int start = (_next - _count + _ring.Length) % _ring.Length;
-                for (int i = 0; i < _count; i++)
-                {
-                    result[i] = _ring[(start + i) % _ring.Length];
+                    DebugBusEntry bus = _buses[i];
+                    IBusPage page = bus.Kind == BusKind.Memory || !(bus.Trace is IBusTransferSource) ? new BusMemoryPage(this, _engine, bus) : new BusPage(this, _engine, bus);
+                    AddTab(bus.Id, bus.Name, page, IconOf(bus.Kind));
                 }
-
-                Clear();
-                return result;
+                if (_buses.Count > 0)
+                {
+                    AddTab(AllKey, "All buses", new BusAllPage(this, _engine), LineIcons.Lines);
+                    _tabs.SetDetail(AllKey, "one story, in order");
+                }
+                _filling = false;
+                if (_userChose && _pages.ContainsKey(was)) _tabs.Show(was);
+                else ShowFirst();
             }
-
-            /// <summary>
-            /// Forgets everything collected.
-            /// </summary>
-            public void Clear()
+            else if (!_userChose && _buses.Count > 0)
             {
-                _count = 0;
-                _next = 0;
+                ShowFirst();
             }
+            for (int i = 0; i < _buses.Count; i++)
+            {
+                _tabs.SetDetail(_buses[i].Id, _details[i]);
+                _tabs.SetStatus(_buses[i].Id, _records[i] ? ItemStatus.On : ItemStatus.Off);
+            }
+        }
+
+        // Until the user chooses, the first bus that records is in front; else the first beside the memory.
+        private void ShowFirst()
+        {
+            int best = -1;
+            for (int i = 0; i < _buses.Count; i++)
+            {
+                bool memory = _buses[i].Kind == BusKind.Memory;
+                if (best < 0 || (_records[i] && !memory && !_records[best]) || (!memory && !_records[best] && _buses[best].Kind == BusKind.Memory)) best = i;
+            }
+            if (best < 0 || _tabs.SelectedKey == _buses[best].Id) return;
+            _filling = true;
+            _tabs.Show(_buses[best].Id);
+            _filling = false;
+            LeaveMemory(_buses[best].Id);
+        }
+
+        private void AddTab(string id, string title, IBusPage page, string icon)
+        {
+            _pages.Add(id, page);
+            _tabs.Open(id, title, page, pinned: false, userCanClose: false);
+            _tabs.SetIcon(id, UiParts.Icon(icon));
+        }
+
+        private static string IconOf(BusKind kind)
+        {
+            switch (kind)
+            {
+                case BusKind.Memory: return LineIcons.Chip;
+                case BusKind.Iec: return LineIcons.Floppy;
+                case BusKind.Scsi: return LineIcons.HardDisk;
+                case BusKind.Ata: return LineIcons.HardDisk;
+                case BusKind.Econet: return LineIcons.Network;
+                default: return LineIcons.Modules;
+            }
+        }
+
+        private void Draw(IBusPage? page)
+        {
+            _nothing.IsVisible = _pages.Count == 0;
+            _nothing.Text = _machine == null ? "No machine is running. Start one, and its buses show here." : "This machine tells of no bus.";
+            _stopped.IsVisible = _stopReason.Length > 0;
+            _stoppedWords.Text = _stopReason.Length > 0 ? "The machine stands still: " + _stopReason : string.Empty;
+            _status.Text = page?.StatusText() ?? string.Empty;
+            _kept.Text = page?.KeptText() ?? string.Empty;
+            _running.Text = _machine == null ? string.Empty : _isRunning ? "Machine running" : "Machine stands still";
+            _state = "open, " + (page == null ? "no bus" : "page: " + SelectedId + Describe(page)) + (_isFrozen ? ", frozen" : string.Empty)
+                + (_error.Text.Length > 0 ? ", ERROR: " + _error.Text : string.Empty);
+            string iec = "closed";
+            for (int i = 0; i < _buses.Count; i++)
+            {
+                if (_buses[i].Kind == BusKind.Iec && PageOf(_buses[i].Id) is BusPage serial) iec = "open" + Describe(serial);
+            }
+            _iecState = iec;
+        }
+
+        private static string Describe(IBusPage page)
+        {
+            BusStoryArea? lists = page.Lists;
+            if (lists == null) return ", " + page.StatusText();
+            BusTransferFilter filter = lists.Filter;
+            return ", " + page.StatusText() + ", " + (lists.ShowRecords ? "records" : "story") + ", " + (lists.ShowRecords ? lists.Records.Count : lists.Story.Count).ToString(CultureInfo.InvariantCulture)
+                + " lines, chosen: " + (lists.Chosen == 0 ? "none" : lists.Chosen.ToString(CultureInfo.InvariantCulture)) + (lists.FollowsNewest ? " (follows the newest)" : string.Empty)
+                + (lists.IsDetailOpen ? ", detail: " + lists.Detail.Part.ToString().ToLowerInvariant() : string.Empty)
+                + ", device: " + (filter.Device < 0 ? "all" : filter.Device.ToString(CultureInfo.InvariantCulture))
+                + ", channel: " + (filter.Channel < 0 ? "all" : filter.Channel.ToString(CultureInfo.InvariantCulture))
+                + (filter.ErrorsOnly ? ", errors only" : string.Empty) + ", bytes: " + (lists.Detail.BytesPanel.ShowCommands ? "commands" : "data")
+                + (lists.Find.Length > 0 ? ", find: " + lists.Find : string.Empty);
+        }
+
+        // ── What the user does ──
+
+        private void OnPageSelected(string? key)
+        {
+            if (_filling) return;
+            _userChose = true;
+            LeaveMemory(key ?? string.Empty);
+            RefreshNow();
+        }
+
+        // The memory is watched only while its page is in front.
+        private void LeaveMemory(string front)
+        {
+            for (int i = 0; i < _tabs.Keys.Count; i++)
+            {
+                if (_tabs.Keys[i] != front && PageOf(_tabs.Keys[i]) is BusMemoryPage memory) memory.Leave();
+            }
+        }
+
+        private void OnKey(object? sender, KeyEventArgs e)
+        {
+            BusStoryArea? lists = Page?.Lists;
+            switch (e.Key)
+            {
+                case Key.Escape when lists != null && lists.IsDetailOpen: lists.CloseDetail(); break;
+                case Key.F8: NextProblem(); break;
+                case Key.F5: Do("machine.run"); break;
+                case Key.Pause: IsFrozen = !IsFrozen; break;
+                case Key.F when e.KeyModifiers == KeyModifiers.Control && lists != null: lists.FocusFind(); break;
+                default: return;
+            }
+            e.Handled = true;
         }
     }
 }

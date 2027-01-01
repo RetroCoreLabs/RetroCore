@@ -53,7 +53,7 @@ namespace RetroCore.Desktop.Controls
             _colours = colours;
             ClipToBounds = true;
             Focusable = true;
-            MinHeight = 160;
+            MinHeight = 136;
         }
 
         /// <summary>Gets how far to the right the part shown starts.</summary>

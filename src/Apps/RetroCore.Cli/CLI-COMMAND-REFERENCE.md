@@ -197,7 +197,7 @@ Options:
 
 ### `bus.transfers`
 
-List what a bus did in the words of its user, the newest last: LOAD, SAVE, directory, disk command, status, print. bus.transfers iec 50 gives the last 50 (default 20, 0 = all); --errors only those that went wrong. Each line: number, time, what, result, bytes, how long, how, records. The bus's trace must have been on. The IEC bus has it. --json gives {clockHz, transfers:[...]}.
+List what a bus did in the words of its user, the newest last: LOAD, SAVE, directory, disk command, status and print on the IEC bus; reads, writes and questions to the disks on SCSI and ATA; messages on Econet; the work of each card on ISA. bus.transfers iec 50 gives the last 50 (default 20, 0 = all); --errors only those that went wrong. Each line: number, time, what, result, bytes, how long, how, records. The bus's trace must have been on. The memory has none. --json gives {clockHz, transfers:[...]}.
 
 Arguments:
 
@@ -2722,9 +2722,29 @@ Show keyboard, clipboard, drag-drop, debugging, and machine-specific hints.
 
 Close the Bus Activity window. Window app only.
 
+### `ui.bus.detail`
+
+Show a part of the chosen transfer in the Bus Activity window: steps, bytes, records or lines; off closes it. Window app only.
+
+Arguments:
+
+ - `part` (optional) — steps, bytes, records, lines or off
+
+### `ui.bus.freeze`
+
+Let the Bus Activity window stand still while the machine and the recording go on: ui.bus.freeze on, or off. Window app only.
+
+Arguments:
+
+ - `value` (optional) — on or off
+
 ### `ui.bus.open`
 
 Open the Bus Activity window, or bring it to the front. Window app only (bus.list and bus.read in retrocore-cli).
+
+### `ui.bus.problem`
+
+Go to the next transfer that went wrong on the page in front of the Bus Activity window (F8 there). Window app only.
 
 ### `ui.bus.select`
 
@@ -2734,13 +2754,39 @@ Arguments:
 
  - `bus` (optional) — The bus id or name
 
-### `ui.bus.view`
+### `ui.bus.show`
 
-Choose the tab of the Bus Activity window: activity (the selected bus) or timeline (every bus that records). Window app only.
+Choose which transfers the page in front of the Bus Activity window shows: ui.bus.show --device 3 --errors --find READ. An option that is left out means all. Window app only.
+
+Options:
+
+ - `--device` — Only this device; -1 for all.
+ - `--errors` — Only transfers that went wrong.
+ - `--find` — Only lines with these words.
+
+### `ui.bus.time`
+
+Move the time line of the Bus Activity window: whole, transfer (the chosen one across the width), now (go along with the machine), in or out. Window app only.
 
 Arguments:
 
- - `view` (optional) — activity or timeline
+ - `what` (optional) — whole, transfer, now, in or out
+
+### `ui.bus.transfer`
+
+Choose a transfer on the page in front of the Bus Activity window by its number, or 'newest' to follow the newest: ui.bus.transfer 3. Window app only (bus.transfer prints it).
+
+Arguments:
+
+ - `which` (optional) — The number, or newest
+
+### `ui.bus.view`
+
+Choose what the Bus Activity window shows: activity (the selected bus), timeline (every bus that records, in order), story (transfers in words) or records (every single record). Window app only.
+
+Arguments:
+
+ - `view` (optional) — activity, timeline, story or records
 
 ### `ui.dialog.list`
 
@@ -2793,7 +2839,7 @@ Arguments:
 
 ### `ui.iec.bytes`
 
-Choose which bytes of the transfer the IEC Bus window shows: data or commands. Window app only.
+Choose which bytes of the chosen transfer of the IEC bus the Bus Activity window shows: data or commands. Window app only.
 
 Arguments:
 
@@ -2801,11 +2847,11 @@ Arguments:
 
 ### `ui.iec.close`
 
-Close the IEC Bus window. Window app only.
+Close the Bus Activity window, where the page of the IEC bus is. Window app only.
 
 ### `ui.iec.lines`
 
-The picture of the lines in the IEC Bus window: in or out zooms, earlier or later shows the next part of a transfer too long for one picture. Window app only (bus.lines iec prints the lines now).
+The picture of the lines of the IEC bus in the Bus Activity window: in or out zooms, earlier or later shows the next part of a transfer too long for one picture. Window app only (bus.lines iec prints the lines now).
 
 Arguments:
 
@@ -2813,11 +2859,11 @@ Arguments:
 
 ### `ui.iec.open`
 
-Open the IEC Bus window (transfers, lines and bytes of the serial bus), or bring it to the front. Window app only (bus.transfers iec in retrocore-cli).
+Open the page of the IEC bus (transfers, lines and bytes of the serial bus) in the Bus Activity window, or bring it to the front. Window app only (bus.transfers iec in retrocore-cli).
 
 ### `ui.iec.show`
 
-Choose which transfers the IEC Bus window shows: ui.iec.show --device 8 --channel 0 --errors. An option that is left out means all. Window app only.
+Choose which transfers of the IEC bus the Bus Activity window shows: ui.iec.show --device 8 --channel 0 --errors. An option that is left out means all. Window app only.
 
 Options:
 
@@ -2827,7 +2873,7 @@ Options:
 
 ### `ui.iec.transfer`
 
-Choose a transfer in the IEC Bus window by its number, or 'newest' to follow the newest: ui.iec.transfer 3. Window app only (bus.transfer iec 3 prints it).
+Choose a transfer of the IEC bus in the Bus Activity window by its number, or 'newest' to follow the newest: ui.iec.transfer 3. Window app only (bus.transfer iec 3 prints it).
 
 Arguments:
 
