@@ -12,5 +12,5 @@ at the start.
 <!--end-->
 
 1. [First start](start.md): the ROM files and the keys.
-2. [Tapes](media.md).
+2. [Saved games and tapes](media.md): which files work, how to open them, the keys that start a tape, how to save.
 3. [Problems](problems.md).

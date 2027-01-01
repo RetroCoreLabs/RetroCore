@@ -32,10 +32,31 @@ The menu is on the screen: choose with the arrow keys and Enter.
 | Spectrum | PC |
 |---|---|
 | CAPS SHIFT | left Shift |
-| SYMBOL SHIFT | right Shift, Ctrl or Alt |
+| SYMBOL SHIFT | right Shift, left Ctrl, right Ctrl or left Alt |
+| ENTER | Enter |
+| BREAK SPACE | Space |
+| DELETE | left Shift and 0 |
+| cursor left, down, up, right | left Shift and 5, 6, 7, 8 |
 
 <!--only: zxspectrum, zxspectrumplus-->
-At the start of a line each key is a whole word: J is `LOAD`, P is `PRINT`, R is `RUN`. The on-screen keyboard shows them.
+At the start of a line each key is a whole word: J is `LOAD`, S is `SAVE`, P is `PRINT`, R is `RUN`. The on-screen keyboard
+shows them.
 <!--end-->
 
-A game pad is the joystick. The option `joystick` chooses the interface: Kempston, Sinclair or cursor keys.
+A sign such as `"` can be typed as on the PC keyboard. On the Spectrum itself `"` is SYMBOL SHIFT and P.
+
+## Joystick
+
+Game pad 1 is the joystick. The option `joystick` chooses the interface that is plugged in, and it can be changed while the
+machine runs:
+
+| Option | The game calls it | Read by the game as |
+|---|---|---|
+| `kempston` | Kempston | port 31 |
+| `sinclair` | Sinclair, Interface 2 | joystick 1: the keys 6 7 8 9 0; joystick 2: the keys 1 2 3 4 5 |
+| `cursor` | Cursor | the keys 5 6 7 8 and 0 |
+
+Without a game pad: Ctrl+Alt+J makes keys of the PC the joystick, and the same keys make them a keyboard again. Not tested by
+hand on this machine.
+
+[Saved games and tapes](media.md) says how to load a game.

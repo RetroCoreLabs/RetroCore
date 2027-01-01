@@ -5,6 +5,7 @@
   <ItemGroup>
     <ProjectReference Include="..\src\RetroCore.Machines.ZXSpectrum.csproj" />
     <ProjectReference Include="..\..\..\..\Media\RetroCore.Media.Catalogue\src\RetroCore.Media.Catalogue.csproj" />
+    <ProjectReference Include="..\..\..\..\Commands\RetroCore.Commands\src\RetroCore.Commands.csproj" />
   </ItemGroup>
   <ItemGroup>
     <!-- The check that the machine's own speed limiter holds it. -->
