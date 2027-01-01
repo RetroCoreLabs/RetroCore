@@ -209,23 +209,31 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
         }
 
         /// <summary>
-        /// The four returns are branches too (trap 18): trapping P is the return, saved P the address after the call.
+        /// The four returns are branches too (trap 18): trapping P is the return, saved P the address after the call. They are also when that address is the next one in the program
+        /// (DESMODUR, TRAP-3, the RET at 45623B).
         /// </summary>
         /// <param name="code">
-        /// RET, RETK, RETB or RETBK.
+        /// RET, RETK, RETB or RETBK, or JUMPG 2100H.
+        /// </param>
+        /// <param name="target">
+        /// The address in the frame, and at 2100H.
         /// </param>
         [TestCase(new byte[] { 0x80 }, TestName = "BranchTrapAtAReturn_RET")]
         [TestCase(new byte[] { 0x81 }, TestName = "BranchTrapAtAReturn_RETK")]
         [TestCase(new byte[] { 0xFE, 0x1C }, TestName = "BranchTrapAtAReturn_RETB")]
         [TestCase(new byte[] { 0xFE, 0x1D }, TestName = "BranchTrapAtAReturn_RETBK")]
-        public void BranchTrapAtAReturn(byte[] code)
+        [TestCase(new byte[] { 0x80 }, First + 1, TestName = "BranchTrapAtAReturn_RET_ToTheNextInstruction")]
+        [TestCase(new byte[] { 0x80 }, First, TestName = "BranchTrapAtAReturn_RET_ToItself")]
+        [TestCase(new byte[] { 0xFE, 0x1C }, First + 2, TestName = "BranchTrapAtAReturn_RETB_ToTheNextInstruction")]
+        [TestCase(new byte[] { 0xB4, 0xC4, 0, 0, 0x21, 0 }, First + 6, TestName = "BranchTrapAtAReturn_JUMPG_ToTheNextInstruction")]
+        public void BranchTrapAtAReturn(byte[] code, uint target = Target)
         {
             byte[] all = Prepare(18, code, out OracleState seed, out OracleRunner.MemCell[] memory, out uint enable1, out _);
             // The frame: B of the caller, the return address, SP and the size of the element (3), which RETB puts back in the list of the heap.
-            OracleRunner.MemCell[] frame = [new(Local, 4, 0x2800), new(Local + 4, 4, Target), new(Local + 8, 4, 0x2900), new(Local + 12, 4, 3)];
+            OracleRunner.MemCell[] frame = [new(Local, 4, 0x2800), new(Local + 4, 4, target), new(Local + 8, 4, 0x2900), new(Local + 12, 4, 3), new(0x2100, 4, target)];
             OracleState after = OracleRunner.RunMicroOnly(all, seed, [.. memory, .. frame], [new OracleRunner.MemCell(Frame + 20, 4, 0), new OracleRunner.MemCell(Frame + 24, 4, 0)], out uint[] cells,
                 microCompletions: 400, budgetOverride: 4000, microSetup: cpu => cpu.Regs.Te = enable1);
-            Assert.That((cells[0], cells[1], after.X[0]), Is.EqualTo((First, Target, 26u)));
+            Assert.That((cells[0], cells[1], after.X[0]), Is.EqualTo((First, target, 26u)));
         }
 
         /// <summary>
@@ -272,6 +280,46 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
         }
 
         /// <summary>
+        /// RET with B = 0 and a previous B of 0 meets several trap conditions: stack underflow, address zero, branch, and the address traps when the limits are around it. Each of them gets its
+        /// handler when it alone is enabled.
+        /// </summary>
+        /// <param name="number">
+        /// The number of the trap that is enabled.
+        /// </param>
+        /// <param name="low">
+        /// The low limit.
+        /// </param>
+        /// <param name="high">
+        /// The high limit.
+        /// </param>
+        /// <remarks>
+        /// Source: DESMODUR, TRAP-3, the instruction at 45623B and its table. The limits 782CH and 0 watch address 0 alone.
+        /// </remarks>
+        [TestCase(28, 0u, 0u)]
+        [TestCase(24, 0u, 0u)]
+        [TestCase(18, 0u, 0u)]
+        [TestCase(21, First - 1, First)]
+        [TestCase(22, 0x782Cu, 0u)]
+        [TestCase(22, 3u, 4u)]
+        public void ReturnFromTheLastFrame(int number, uint low, uint high)
+        {
+            byte[] all = Prepare(number, [0x80], out OracleState seed, out OracleRunner.MemCell[] memory, out uint enable1, out _);
+            seed.B = 0;
+            OracleState after = OracleRunner.RunMicroOnly(all, seed, [.. memory, new(0, 4, 0), new(4, 4, Target)],
+                [new(Frame + 20, 4, 0), new(Frame + 24, 4, 0), new(Frame + 88, 4, 0)], out uint[] frame, microCompletions: 400, budgetOverride: 6000,
+                microSetup: cpu =>
+                {
+                    cpu.Regs.Te = enable1;
+                    cpu.Regs.Ll = low;
+                    cpu.Regs.Hl = high;
+                    cpu.Regs.WatchesOutsideLimits = high < low;
+                });
+            uint restart = number == 28 ? First : Target;
+            Assert.That((frame[0], frame[1], after.X[0]), Is.EqualTo((First, restart, 26u)), $"ST1 {frame[2]:X8}, trapping P {frame[0]:X}, saved P {frame[1]:X}");
+            TestContext.Out.WriteLine($"DBG {number}: ST1 {frame[2]:X8}");
+        }
+
+        /// <summary>
         /// The handler returns with RETT, and the instruction that trapped after it was done does not trap a second time: ENTT 10,20 ; W INCR 2200H ; RETT.
         /// </summary>
         /// <param name="next">
@@ -289,6 +337,26 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
             OracleState after = OracleRunner.RunMicroOnly(all, seed, cells, [new OracleRunner.MemCell(0x2200, 4, 0)], out uint[] count, microCompletions: 8, budgetOverride: 4000,
                 microSetup: cpu => cpu.Regs.Te = enable1);
             Assert.That((count[0], after.X[3]), Is.EqualTo((1u, 5u)));
+        }
+
+        /// <summary>
+        /// Without a jump there is no branch trap: JUMPG with an index outside its descriptor goes on with the next instruction (13.2), and so does IF K RET without K.
+        /// </summary>
+        /// <param name="code">
+        /// The instruction.
+        /// </param>
+        /// <param name="after1">
+        /// W1 afterwards. The handler would have put 26 there.
+        /// </param>
+        [TestCase(new byte[] { 0xB4, 0xF0, 0xC4, 0, 0, 0x21, 0x10 }, 6u, Description = "JUMPG DESC(2110H)(W1), which counts W1")]
+        [TestCase(new byte[] { 0x9D }, 5u, Description = "IF K RET")]
+        public void NoJump_NoBranchTrap(byte[] code, uint after1)
+        {
+            byte[] all = Prepare(18, code, out OracleState seed, out OracleRunner.MemCell[] memory, out uint enable1, out _);
+            seed.X[0] = 5;
+            OracleState after = OracleRunner.RunMicroOnly(all, seed, [.. memory, new(0x2110, 4, 2), new(0x2114, 4, 0x2100)], null, out _, microCompletions: 3, budgetOverride: 4000,
+                microSetup: cpu => cpu.Regs.Te = enable1);
+            Assert.That(after.X[0], Is.EqualTo(after1), "no handler has run");
         }
 
         /// <summary>

@@ -186,7 +186,10 @@ namespace RetroCore.CPU.Microcode.ND500UC
             // still clocks P, unless the trap is one that can be switched off or a data fault on a write (PCINH: gate 12G, 5109 sheet 5),
             // or the prefetch was stopped from the start of the word. While a program page is missing the prefetch has no next instruction to take:
             // the bytes it waits for belong to this one or are the next one. The routine for that fault starts again at P (011377B) and never at saved P.
-            bool clockStops = TrapAtSample() || (now & (StopsPrefetchAtOnce | (uint)S2TrapStatus.InstructionFailure)) != 0
+            // The flip-flop that stops it (16H, AFTER, 5019 sheet 5) takes TOFF at the edge of the sampled condition. With the process switch disabled, TOFF lets go by the same error bit
+            // that this condition has just set, so it is still held at that edge. The drawing leaves the two a race; Norsk Data's test program (DESMODUR, TRAP-N-7) expects that P is clocked.
+            bool heldAtTheEdge = now != 0 && (_regs.S1 & (uint)S1Status.ProcessSwitchDisable) != 0;
+            bool clockStops = (TrapAtSample() && !heldAtTheEdge) || (now & (StopsPrefetchAtOnce | (uint)S2TrapStatus.InstructionFailure)) != 0
                 || ((now & (uint)S2TrapStatus.DataFailure) != 0 && _regs.LastRequestWasWrite);
             if (stoppedAtEop && !clockStops)
             {

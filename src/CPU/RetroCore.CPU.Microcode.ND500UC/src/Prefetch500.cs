@@ -94,6 +94,10 @@ namespace RetroCore.CPU.Microcode.ND500UC
         private int _runningOpcode;
         private bool _jumpTaken;
 
+        // The microprogram has started the prefetch in this instruction while P was still at it. When it goes on after the instruction instead (JUMPG with an index outside its
+        // descriptor, 002224B and 002225B), it first moves P there and starts from P.
+        private bool _startedElsewhere;
+
         /// <summary>
         /// The last PRF,EOP ended an instruction, so the prefetch clocked P (CLKP) and with it the trace bits (LCK, 5109 sheet 4). It
         /// is false for the one in the middle of RETT (012020B), where the prefetch is cleared.
@@ -1199,6 +1203,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
         /// </summary>
         public void Start(int csAddress)
         {
+            _startedElsewhere |= _regs.P != _lastDispatchEnd;
             // Milestone 9: the MON-call writer's argument RE-PARSE (010504B
             // PRF,START with DP = the CALL's count-operand address, see the
             // reparse fields). Do NOT run a normal instruction decode - the
@@ -1462,6 +1467,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
                 _lastDispatchEnd = ByteEnd;
                 _runningOpcode = Opcode;
                 _jumpTaken = false;
+                _startedElsewhere = false;
             }
             // Milestone 9: dispatch accounting for the pending MON re-parse
             // anchor. The FIRST JMPMAP after the CALL's decode is the CALL's
@@ -1520,14 +1526,15 @@ namespace RetroCore.CPU.Microcode.ND500UC
             }
         }
 
-        // The instruction that runs has ended, and the next one is at "next".
-        private void EndInstruction(uint next)
+        // The instruction that runs has ended.
+        private void EndInstruction()
         {
             CountCompleted();
             PrefetchBoard.InstructionFormat format = PrefetchBoard.InstructionFormat.Find(PrefetchBoard.InstructionFormat.OperationCode(_runningOpcode));
 
-            // JUMPG with an index outside its descriptor, and IF K RET without K, go on after the instruction.
-            EndedWithJump = _jumpTaken || format.JumpsAlone || (format.JumpsByMicroprogram && next != _lastDispatchEnd);
+            // JUMPG with an index outside its descriptor, and IF K RET without K, go on after the instruction. A jump to that same address is a jump all the same
+            // (DESMODUR, TRAP-3: a RET to the next instruction has the branch trap).
+            EndedWithJump = _jumpTaken || format.JumpsAlone || (format.JumpsByMicroprogram && _startedElsewhere);
             InstructionEnded = true;
         }
 
@@ -1612,7 +1619,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
             {
                 _freshStart = false;
                 _branchArmed = false;
-                EndInstruction(_lastDispatchEnd);
+                EndInstruction();
                 Decode(_lastDispatchEnd, csAddress);
                 return;
             }
@@ -1621,7 +1628,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
                 TakeStarted(clock: true, csAddress);
                 _freshStart = false;
                 _branchArmed = false;
-                EndInstruction(InstructionStart);
+                EndInstruction();
                 return;
             }
             if (Board.JumpWanted)
@@ -1638,7 +1645,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
             uint next = _branchArmed && _branchTake ? _branchTarget : FallThrough;
             _branchArmed = false;
             bool keepsP = PrefetchBoard.InstructionFormat.Find(PrefetchBoard.InstructionFormat.OperationCode(_runningOpcode)).KeepsProgramCounter;
-            EndInstruction(next);
+            EndInstruction();
             Decode(next, csAddress, keepsP: keepsP);
         }
 
