@@ -6,20 +6,22 @@
 //
 
 // Copyright Ronny Hansen 2021
-// Implementation of 6809 Index Register / Stack pointer instructions
+// Implementation of 6809 Index Register / Stack pointer instructions (DS Table 6, page 28)
 //
-// Finished November 2021
+// Sources:
+//   MAN  Motorola, MC6809-MC6809E Microprocessor Programming Manual, M6809PM(AD), 1981
+//   DS   Motorola, MC6809 data sheet, DS9845-R2, 1983
+//   DSE  Motorola, MC6809E data sheet
 //
-// Reference: Motorola 6809 and Hitachi 6309 Programming Reference (Darren Atkinson)
-//   https://colorcomputerarchive.com/repo/Documents/Books/Motorola%206809%20and%20Hitachi%206309%20Programming%20Reference%20(Darren%20Atkinson).pdf
-//
-// Table 6 - page 28 in MC6809.pdf.
+// What an instruction does and how it sets each flag: MAN Appendix A.
+//   ABX A-3, CMP A-33, LD A-44, LEA A-45, PSHS A-53, PSHU A-54, PULS A-55, PULU A-56, ST A-64.
+
+using System.Numerics;
 
 namespace RetroCore.CPU.MC6809
 {
     /// <summary>
     /// Implementation of Index Register / Stack pointer instructions.
-    /// Table 6 - page 28 in MC6809.pdf.
     /// </summary>
     public partial class MC6809Instructionset
     {
@@ -28,7 +30,7 @@ namespace RetroCore.CPU.MC6809
         /// </summary>
         public void CMPS()
         {
-            throw new NotImplementedException("to be written from Motorola's manual");
+            Subtract16(_regs.State.S, FetchW());
         }
 
         /// <summary>
@@ -36,7 +38,7 @@ namespace RetroCore.CPU.MC6809
         /// </summary>
         public void CMPU()
         {
-            throw new NotImplementedException("to be written from Motorola's manual");
+            Subtract16(_regs.State.U, FetchW());
         }
 
         /// <summary>
@@ -44,7 +46,7 @@ namespace RetroCore.CPU.MC6809
         /// </summary>
         public void CMPX()
         {
-            throw new NotImplementedException("to be written from Motorola's manual");
+            Subtract16(_regs.State.X, FetchW());
         }
 
         /// <summary>
@@ -52,7 +54,7 @@ namespace RetroCore.CPU.MC6809
         /// </summary>
         public void CMPY()
         {
-            throw new NotImplementedException("to be written from Motorola's manual");
+            Subtract16(_regs.State.Y, FetchW());
         }
 
         /// <summary>
@@ -138,7 +140,7 @@ namespace RetroCore.CPU.MC6809
         /// </summary>
         public void PSHS()
         {
-            DoPush(Stack.SystemStack, Fetch());
+            PushRegisters(Stack.SystemStack, Fetch());
         }
 
         /// <summary>
@@ -146,7 +148,7 @@ namespace RetroCore.CPU.MC6809
         /// </summary>
         public void PSHU()
         {
-            DoPush(Stack.UserStack, Fetch());
+            PushRegisters(Stack.UserStack, Fetch());
         }
 
         /// <summary>
@@ -154,7 +156,7 @@ namespace RetroCore.CPU.MC6809
         /// </summary>
         public void PULS()
         {
-            DoPull(Stack.SystemStack, Fetch());
+            PullRegisters(Stack.SystemStack, Fetch());
         }
 
         /// <summary>
@@ -162,7 +164,7 @@ namespace RetroCore.CPU.MC6809
         /// </summary>
         public void PULU()
         {
-            DoPull(Stack.UserStack, Fetch());
+            PullRegisters(Stack.UserStack, Fetch());
         }
 
         /// <summary>
@@ -220,77 +222,137 @@ namespace RetroCore.CPU.MC6809
         #region Helper functions
 
         /// <summary>
-        /// PSHS / PSHU implementation. Push order (top of frame last): PC, U-or-S,
-        /// Y, X, DP, B, A, CC. Only bits set in <paramref name="w"/> are pushed.
+        /// The registers a PSH or PUL postbyte names, one bit for each (MAN Figure 2-1 B, page 2-2).
         /// </summary>
-        /// <param name="stack">Target stack — S (hardware) or U (user).</param>
-        /// <param name="w">Post-byte selecting which registers to push.</param>
-        private void DoPush(Stack stack, byte w)
+        [Flags]
+        private enum StackedRegisters : byte
         {
-            throw new NotImplementedException("to be written from Motorola's manual");
+            CC = 0x01,
+            A = 0x02,
+            B = 0x04,
+            DP = 0x08,
+            X = 0x10,
+            Y = 0x20,
+
+            /// <summary>
+            /// U on the hardware stack, S on the user stack: a stack pointer cannot go onto its own stack.
+            /// </summary>
+            OtherStackPointer = 0x40,
+
+            PC = 0x80,
         }
 
         /// <summary>
-        /// PULS / PULU implementation. Pull order is the reverse of push —
-        /// CC first, PC last. Only bits set in <paramref name="selector"/> are popped.
+        /// PSHS and PSHU: pushes the named registers from bit 7 of the postbyte down to bit 0, so PC first and CC last
+        /// (A-53, A-54). Of a 16-bit register the low byte goes first, which leaves it high byte first in memory.
         /// </summary>
-        /// <param name="stack">Target stack — S (hardware) or U (user).</param>
-        /// <param name="selector">Post-byte selecting which registers to pull.</param>
-        private void DoPull(Stack stack, byte selector)
+        /// <param name="stack">
+        /// The stack that is pushed onto.
+        /// </param>
+        /// <param name="postByte">
+        /// The postbyte with one bit for each register.
+        /// </param>
+        private void PushRegisters(Stack stack, byte postByte)
         {
-            // When PC is pulled, this belongs to it (RetroCore's own, keep it):
-            //
-            //
-            //// Pulling PC off the SYSTEM stack is a subroutine return — the
-            //// dominant 6809 / OS-9 return idiom (`PULS …,PC` paired with an
-            //// entry `PSHS …`). Notify the call-stack tracker so it pops the
-            //// frame, exactly as RTS / RTI do. Without this every `PULS …,PC`
-            //// leaks an un-popped OnCall frame and the DAP stack trace grows
-            //// without bound (see DOCS/BUG_MC6809_CallStack_PulsPC_Leak.md).
-            //// Gate on the system stack: `PULU …,PC` is legal but is not the
-            //// subroutine-return path. The tracker no-ops an underflowing
-            //// OnReturn (a PC pull with no matching tracked call).
-            //if (stack == Stack.SystemStack)
-            //    _cpu.CallStack?.OnReturnFromStack(_regs.State.PC, _regs.State.S);
-            throw new NotImplementedException("to be written from Motorola's manual");
+            StackedRegisters named = (StackedRegisters)postByte;
+
+            if ((named & StackedRegisters.PC) != 0) StackPushWord(stack, _regs.State.PC);
+            if ((named & StackedRegisters.OtherStackPointer) != 0)
+                StackPushWord(stack, stack == Stack.SystemStack ? _regs.State.U : _regs.State.S);
+            if ((named & StackedRegisters.Y) != 0) StackPushWord(stack, _regs.State.Y);
+            if ((named & StackedRegisters.X) != 0) StackPushWord(stack, _regs.State.X);
+            if ((named & StackedRegisters.DP) != 0) StackPushByte(stack, _regs.State.DP);
+            if ((named & StackedRegisters.B) != 0) StackPushByte(stack, _regs.State.B);
+            if ((named & StackedRegisters.A) != 0) StackPushByte(stack, _regs.State.A);
+            if ((named & StackedRegisters.CC) != 0) StackPushByte(stack, _regs.CalculateFlagsToByte());
+
+            _regs.State.extraCycles += StackedBytes(postByte);
         }
 
         /// <summary>
-        /// Format a PSH/PUL post-byte for disassembly — returns a space-separated
-        /// list of selected register names (<c>CC A B DP X Y S/U PC</c>).
+        /// PULS and PULU: pulls the named registers from bit 0 of the postbyte up to bit 7, so CC first and PC last
+        /// (A-55, A-56). Of a 16-bit register the high byte comes first.
         /// </summary>
-        /// <param name="s">Target stack (determines whether bit 6 renders as "U" or "S").</param>
-        /// <param name="b">Post-byte to decode.</param>
+        /// <param name="stack">
+        /// The stack that is pulled from.
+        /// </param>
+        /// <param name="postByte">
+        /// The postbyte with one bit for each register.
+        /// </param>
+        private void PullRegisters(Stack stack, byte postByte)
+        {
+            StackedRegisters named = (StackedRegisters)postByte;
+
+            if ((named & StackedRegisters.CC) != 0) _regs.SetFlagsFromByte(StackPullByte(stack));
+            if ((named & StackedRegisters.A) != 0) _regs.State.A = StackPullByte(stack);
+            if ((named & StackedRegisters.B) != 0) _regs.State.B = StackPullByte(stack);
+            if ((named & StackedRegisters.DP) != 0) _regs.State.DP = StackPullByte(stack);
+            if ((named & StackedRegisters.X) != 0) _regs.State.X = StackPullWord(stack);
+            if ((named & StackedRegisters.Y) != 0) _regs.State.Y = StackPullWord(stack);
+            if ((named & StackedRegisters.OtherStackPointer) != 0)
+            {
+                ushort pointer = StackPullWord(stack);
+                if (stack == Stack.SystemStack) _regs.State.U = pointer;
+                else _regs.State.S = pointer;
+            }
+
+            _regs.State.extraCycles += StackedBytes(postByte);
+
+            if ((named & StackedRegisters.PC) == 0) return;
+            _regs.State.PC = StackPullWord(stack);
+
+            // Pulling PC off the SYSTEM stack is a subroutine return: the dominant 6809 / OS-9 return idiom is
+            // PULS ...,PC paired with an entry PSHS .... Tell the call-stack tracker, exactly as RTS and RTI do, so that
+            // it drops the frame. Without this every PULS ...,PC leaves a frame behind and the debugger's stack trace
+            // grows without bound. PULU ...,PC is legal but is not the way back from a subroutine. The tracker ignores
+            // a return that has no call.
+            if (stack == Stack.SystemStack)
+                _cpu.CallStack?.OnReturnFromStack(_regs.State.PC, _regs.State.S);
+        }
+
+        /// <summary>
+        /// The bytes a PSH or PUL moves. Each takes one cycle on top of the five of the instruction (MAN page D-4,
+        /// note 4).
+        /// </summary>
+        /// <param name="postByte">
+        /// The postbyte with one bit for each register.
+        /// </param>
+        /// <returns>
+        /// 0 to 12.
+        /// </returns>
+        private static byte StackedBytes(byte postByte)
+        {
+            // Bits 4 to 7 are the 16-bit registers: they count twice.
+            return (byte)(BitOperations.PopCount(postByte) + BitOperations.PopCount(postByte & 0xF0u));
+        }
+
+        // The register of each postbyte bit, bit 0 first. Bit 6 is the stack pointer of the other stack.
+        private static readonly string[] _hardwareStackNames = { "CC", "A", "B", "DP", "X", "Y", "U", "PC" };
+        private static readonly string[] _userStackNames = { "CC", "A", "B", "DP", "X", "Y", "S", "PC" };
+
+        /// <summary>
+        /// The registers a PSH or PUL postbyte names, for a listing: <c>CC A B DP X Y U PC</c>, with S in the place of U
+        /// for the user stack.
+        /// </summary>
+        /// <param name="s">
+        /// The stack the instruction works on.
+        /// </param>
+        /// <param name="b">
+        /// The postbyte.
+        /// </param>
+        /// <returns>
+        /// The names with a space between them; empty when no bit is set.
+        /// </returns>
         public static string DecodePullPushPostByte(Stack s, byte b)
         {
-            string retval = "";
-            string[] registers = new string[] {
-                "CC", "A", "B", "DP", "X", "U", "STACK", "PC"
-            };
-
-            if (s == Stack.UserStack)
+            string[] names = s == Stack.SystemStack ? _hardwareStackNames : _userStackNames;
+            string list = "";
+            for (int bit = 0; bit < names.Length; bit++)
             {
-                // Default is SystemStack(S); change to UserStack(U).
-                registers[6] = "U";
+                if ((b & (1 << bit)) == 0) continue;
+                list = list.Length == 0 ? names[bit] : list + " " + names[bit];
             }
-            else
-            {
-                registers[6] = "S";
-            }
-
-            for (int i = 0; i < 8; i++)
-            {
-                if (BitTest(b, i))
-                {
-                    if (retval.Length > 0)
-                    {
-                        retval += " ";
-                    }
-                    retval += registers[i];
-                }
-            }
-
-            return retval;
+            return list;
         }
 
         #endregion

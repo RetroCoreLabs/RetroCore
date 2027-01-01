@@ -48,7 +48,233 @@ namespace RetroCore.CPU.MC6809
             SWI3 = 0xFFF2,
         }
 
-        // TO BE WRITTEN: sign extension of 8 bit and 5 bit offsets, and what the instructions need.
+        // Pages with A-, D- or 1- are of Motorola's MC6809-MC6809E Microprocessor Programming Manual, M6809PM(AD), 1981.
+
+        // ── Addition and subtraction ─────────────────────────────────────────
+
+        private const uint ByteSign = 0x80;
+        private const uint WordSign = 0x8000;
+
+        /// <summary>
+        /// C as the number that ADC adds, SBC subtracts and the rotates shift in.
+        /// </summary>
+        private uint CarryIn => (uint)(_regs.State.CC & CCFlags.C);
+
+        /// <summary>
+        /// left + right + carry with N, Z, V and C, for 8 and for 16 bits.
+        /// </summary>
+        /// <param name="left">
+        /// The register.
+        /// </param>
+        /// <param name="right">
+        /// The operand.
+        /// </param>
+        /// <param name="carry">
+        /// 1 to add one more, else 0.
+        /// </param>
+        /// <param name="sign">
+        /// The top bit: <see cref="ByteSign"/> or <see cref="WordSign"/>.
+        /// </param>
+        /// <returns>
+        /// The sum; the bits above the top bit are for the caller to drop.
+        /// </returns>
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private uint Add(uint left, uint right, uint carry, uint sign)
+        {
+            uint sum = left + right + carry;
+
+            // Two numbers of the same sign cannot have a sum of the other sign: then the signed result did not fit.
+            uint overflow = ~(left ^ right) & (left ^ sum) & sign;
+            SetArithmeticFlags(sum, overflow, sign);
+            return sum;
+        }
+
+        /// <summary>
+        /// left - right - borrow with N, Z, V and C, for 8 and for 16 bits.
+        /// </summary>
+        /// <param name="left">
+        /// The register.
+        /// </param>
+        /// <param name="right">
+        /// The operand.
+        /// </param>
+        /// <param name="borrow">
+        /// 1 to subtract one more, else 0.
+        /// </param>
+        /// <param name="sign">
+        /// The top bit: <see cref="ByteSign"/> or <see cref="WordSign"/>.
+        /// </param>
+        /// <returns>
+        /// The difference; the bits above the top bit are for the caller to drop.
+        /// </returns>
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private uint Subtract(uint left, uint right, uint borrow, uint sign)
+        {
+            // Below zero every bit above the top bit becomes 1, so the bit next to it is the borrow. C is that borrow,
+            // the inverse of the carry of an adder (A-65).
+            uint difference = left - right - borrow;
+
+            // Numbers of different signs: the difference must have the sign of the first, else it did not fit.
+            uint overflow = (left ^ right) & (left ^ difference) & sign;
+            SetArithmeticFlags(difference, overflow, sign);
+            return difference;
+        }
+
+        /// <summary>
+        /// N, Z, V and C of an addition or a subtraction (page 1-5). The other flags stay.
+        /// </summary>
+        /// <param name="result">
+        /// The result with its carry or borrow in the bit above the top bit.
+        /// </param>
+        /// <param name="overflow">
+        /// Not 0 when the signed result did not fit.
+        /// </param>
+        /// <param name="sign">
+        /// The top bit of the result.
+        /// </param>
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private void SetArithmeticFlags(uint result, uint overflow, uint sign)
+        {
+            uint carryBit = sign << 1;
+            CCFlags flags = _regs.State.CC & ~(CCFlags.N | CCFlags.Z | CCFlags.V | CCFlags.C);
+            if ((result & sign) != 0) flags |= CCFlags.N;
+            if ((result & (carryBit - 1)) == 0) flags |= CCFlags.Z;
+            if (overflow != 0) flags |= CCFlags.V;
+            if ((result & carryBit) != 0) flags |= CCFlags.C;
+            _regs.State.CC = flags;
+        }
+
+        /// <summary>
+        /// An 8-bit addition. It is the only kind that sets H, for DAA (page 1-5).
+        /// </summary>
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private byte Add8(byte left, byte right, uint carry)
+        {
+            SetFlag(CCFlags.H, (left & 0x0Fu) + (right & 0x0Fu) + carry > 0x0F);
+            return (byte)Add(left, right, carry, ByteSign);
+        }
+
+        /// <summary>
+        /// A 16-bit addition. H is not affected (A-6).
+        /// </summary>
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private ushort Add16(ushort left, ushort right) => (ushort)Add(left, right, 0, WordSign);
+
+        /// <summary>
+        /// An 8-bit subtraction; a compare drops the result. The manual calls H undefined (A-65); it stays as it was.
+        /// </summary>
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private byte Subtract8(byte left, byte right, uint borrow) => (byte)Subtract(left, right, borrow, ByteSign);
+
+        /// <summary>
+        /// A 16-bit subtraction; a compare drops the result. H is not affected (A-66).
+        /// </summary>
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private ushort Subtract16(ushort left, ushort right) => (ushort)Subtract(left, right, 0, WordSign);
+
+        // ── The other work on one byte ───────────────────────────────────────
+
+        /// <summary>
+        /// Flags of AND, BIT, EOR, OR and TST: N and Z from the result, V cleared, H and C not affected.
+        /// </summary>
+        /// <param name="result">
+        /// The result in the low 8 bits.
+        /// </param>
+        /// <returns>
+        /// The low 8 bits.
+        /// </returns>
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private byte Logic(int result)
+        {
+            byte value = (byte)result;
+            ClearFlag(CCFlags.V);
+            SetNZ(value);
+            return value;
+        }
+
+        /// <summary>
+        /// CLR: the value 0, with Z set and N, V and C cleared (A-31).
+        /// </summary>
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private byte Clear()
+        {
+            ClearFlag(CCFlags.C);
+            return Logic(0);
+        }
+
+        /// <summary>
+        /// COM: every bit turned over. C is always set (A-34).
+        /// </summary>
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private byte Complement(byte operand)
+        {
+            SetFlag(CCFlags.C, true);
+            return Logic(~operand);
+        }
+
+        /// <summary>
+        /// INC: V when $7F becomes $80. C is not affected, so that a loop can count between two ADC (A-40).
+        /// </summary>
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private byte Increment(byte operand)
+        {
+            byte result = (byte)(operand + 1);
+            SetFlag(CCFlags.V, operand == 0x7F);
+            SetNZ(result);
+            return result;
+        }
+
+        /// <summary>
+        /// DEC: V when $80 becomes $7F. C is not affected, as for INC (A-37).
+        /// </summary>
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private byte Decrement(byte operand)
+        {
+            byte result = (byte)(operand - 1);
+            SetFlag(CCFlags.V, operand == 0x80);
+            SetNZ(result);
+            return result;
+        }
+
+        /// <summary>
+        /// ASL, LSL and ROL: C takes bit 7, V is bit 7 exclusive-or bit 6 of the operand (A-46, A-57).
+        /// </summary>
+        /// <param name="operand">
+        /// The byte to shift.
+        /// </param>
+        /// <param name="bit0">
+        /// What comes in at the right: 0 or 1.
+        /// </param>
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private byte ShiftLeft(byte operand, int bit0)
+        {
+            byte result = (byte)((operand << 1) | bit0);
+            SetFlag(CCFlags.C, (operand & 0x80) != 0);
+            SetFlag(CCFlags.V, ((operand ^ result) & 0x80) != 0);   // bit 6 is now bit 7
+            SetNZ(result);
+            return result;
+        }
+
+        /// <summary>
+        /// ASR, LSR and ROR: C takes bit 0, V is not affected (A-10, A-47, A-58).
+        /// </summary>
+        /// <param name="operand">
+        /// The byte to shift.
+        /// </param>
+        /// <param name="bit7">
+        /// What comes in at the left: 0 or $80.
+        /// </param>
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private byte ShiftRight(byte operand, int bit7)
+        {
+            byte result = (byte)((operand >> 1) | bit7);
+            SetFlag(CCFlags.C, (operand & 0x01) != 0);
+            SetNZ(result);
+            return result;
+        }
+
+        // ── Flags ────────────────────────────────────────────────────────────
+
 
         // ── Flag helpers ──────────────────────────────────────────────────────
 
@@ -205,8 +431,7 @@ namespace RetroCore.CPU.MC6809
             // 5-bit offset (bit 7 = 0).
             if ((post & 0x80) == 0)
             {
-                short off5 = Extend5((byte)(post & 0x1F));
-                ea = (ushort)(indexReg + off5);
+                ea = (ushort)(indexReg + FiveBitOffset(post));
                 // The 5-bit offset costs one cycle more than the base indexed count
                 // (MC6809 datasheet, indexed addressing table: "n,R 5-bit offset ~ 1").
                 // The bus spends it as a dummy cycle while the offset is added. So
@@ -254,13 +479,13 @@ namespace RetroCore.CPU.MC6809
                     break;
 
                 case 0x5: // B,R
-                    // Legacy matches: +2 extra cycles for accumulator-offset.
+                    // 2 cycles are counted. Motorola's MC6809E data sheet, Table 2, says 1.
                     ea = (ushort)(indexReg + (sbyte)_regs.State.B);
                     _regs.extraCycles += 2;
                     break;
 
                 case 0x6: // A,R
-                    // Legacy matches: +2 extra cycles for accumulator-offset.
+                    // 2 cycles are counted. Motorola's MC6809E data sheet, Table 2, says 1.
                     ea = (ushort)(indexReg + (sbyte)_regs.State.A);
                     _regs.extraCycles += 2;
                     break;
@@ -309,6 +534,22 @@ namespace RetroCore.CPU.MC6809
             }
 
             return ea;
+        }
+
+        /// <summary>
+        /// The offset in bits 4 to 0 of an indexed postbyte, a twos complement number from -16 to +15 (page 2-3).
+        /// </summary>
+        /// <param name="postByte">
+        /// The postbyte.
+        /// </param>
+        /// <returns>
+        /// The signed offset.
+        /// </returns>
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private static int FiveBitOffset(byte postByte)
+        {
+            // Bit 4 is the sign: move it to bit 7 of a signed byte, and the shift back copies it into the bits above.
+            return (sbyte)(postByte << 3) >> 3;
         }
 
         /// <summary>Read the indexed register (bits 6..5 of the post-byte select X, Y, U, or S).</summary>
