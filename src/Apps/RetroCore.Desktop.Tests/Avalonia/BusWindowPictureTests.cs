@@ -123,7 +123,7 @@ namespace RetroCore.Desktop.Tests.Avalonia
         /// <returns>The running test.</returns>
         [AvaloniaTest]
         [Explicit("Measures speed; only worth something in a Release build on a quiet computer.")]
-        [TestCase("sun4m-ss5", typeof(RetroCore.Machines.Sun4m.Sun4mSs5Machine), "scsi", "machine.mount scsi0 \"{0}sun4m.img\" --unit 3 --type disk --keep=false", 40)]
+        [TestCase("sun4m-ss5", typeof(RetroCore.Machines.Sun4m.Sun4mSs5Machine), "scsi", "machine.mount scsi0 \"{0}sun4m.img\" --unit 3 --type disk --keep=false", 3)]
         [TestCase("pcat486", typeof(RetroCore.Machines.PCAT.PcAt486Machine), "ide", "machine.mount hdd \"{0}pcat.img\" --unit 0 --keep=false", 20)]
         [TestCase("c64", typeof(RetroCore.Machines.C64.C64Machine), "iec", "machine.mount drive \"{0}c64.d64\" --unit 0 --keep=false", 30)]
         public async Task RecordingCost(string machineId, Type machineType, string bus, string mount, int machineSeconds)
@@ -138,8 +138,18 @@ namespace RetroCore.Desktop.Tests.Avalonia
                     Command(host, "machine.create " + machineId, false);
                     Command(host, string.Format(System.Globalization.CultureInfo.InvariantCulture, mount, media), false);
                     if (machineId == "c64") Command(host, "machine.iec.mode bitlevel", false);
-                    if (on) Command(host, "bus.trace on " + bus + " --mode newest", false);
                     Command(host, "machine.speed full", false);
+                    if (bus == "scsi")
+                    {
+                        // Measured while it reads its disk: before that nothing goes over the bus.
+                        Command(host, "machine.run", false);
+                        await MachineSeconds(host, 45);
+                        Command(host, "kb.keys F11 A", false);
+                        await MachineSeconds(host, 5);
+                        Command(host, "machine.pause", false);
+                        Command(host, "kb.queue boot disk\\r", false);
+                    }
+                    if (on) Command(host, "bus.trace on " + bus + " --mode newest", false);
                     if (machineId == "c64") Command(host, "kb.queue LOAD\"*\",8,1\\r", false);
                     RetroCore.Machines.Base.BusDebugRegistry buses = host.Engine.CurrentMachine!.DebugBuses;
                     double clockHz = host.Engine.CurrentMachine!.CpuClockHz;

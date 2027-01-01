@@ -327,6 +327,21 @@ namespace RetroCore.Desktop.Tests.Avalonia
             Assert.That(_page.Area.Detail.LinesPanel.Note, Does.StartWith("No line change of this transfer is kept. It went this way: shortcut"));
         }
 
+        /// <summary>Lines whose every change was dropped from the full store are not drawn as if they had been quiet.</summary>
+        [AvaloniaTest]
+        public void LinesThatAreGone_AreNotDrawnAsQuiet()
+        {
+            Open(true);
+            _traffic.Load("ONE", new byte[] { 1 });
+            _traffic.Load("BIG", new byte[6000]);
+            Assert.That(_trace.LineRecorder!.Get(0).Number, Is.GreaterThan(((IBusTransferSource)_trace).Transfers[0].LastRecord), "the store ran over");
+            _page.Area.Detail.Part = BusDetailPart.Lines;
+            _page.Area.Choose("iec", 1);
+            Refresh();
+            Assert.That(_page.Area.Detail.LinesPanel.Picture, Is.Null);
+            Assert.That(_page.Area.Detail.LinesPanel.Note, Is.EqualTo("The line changes of this transfer are gone: the store was full and the oldest were dropped."));
+        }
+
         /// <summary>The buttons run the commands of the same meaning, and an error stands in the red strip.</summary>
         [AvaloniaTest]
         public void TheButtons_RunCommands_AndAnErrorStandsOut()

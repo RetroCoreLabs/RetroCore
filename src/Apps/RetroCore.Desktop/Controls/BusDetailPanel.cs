@@ -465,8 +465,11 @@ namespace RetroCore.Desktop.Controls
                 return;
             }
             BusLinePicture picture = BusLinePicture.Read(trace, (IBusLineSource)trace, transfer, _firstChange);
-            bool nothing = picture.ChangesInAll == 0 && picture.Bytes.Count == 0;
-            string note = nothing
+            // Without one change kept nobody knows how the lines stood: they are not drawn as if they were quiet.
+            bool allGone = picture.ChangesInAll == 0 && picture.StartIsLost;
+            bool nothing = allGone || (picture.ChangesInAll == 0 && picture.Bytes.Count == 0);
+            string note = allGone ? "The line changes of this transfer are gone: the store was full and the oldest were dropped."
+                : nothing
                 ? "No line change of this transfer is kept. It went this way: " + (row.How.Length > 0 ? row.How : "not known") + "."
                 : picture.StartIsLost ? "The start is gone: the store was full and the oldest line changes were dropped." : string.Empty;
             _lines.Show(nothing ? null : picture, clockHz, samePart, note);
