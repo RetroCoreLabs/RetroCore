@@ -5,6 +5,7 @@
 // RetroCore -- Emulating yesterday's technology with today's code
 //
 
+using System.Collections.Generic;
 using NUnit.Framework;
 using RetroCore.Chips.Motorola.MFP.MC68901;
 
@@ -12,12 +13,13 @@ namespace RetroCore.Chips.Motorola.Tests.MFP
 {
     /// <summary>
     /// Three points of the MC68901 checked against the data sheet: the unused bits of the vector register, what a
-    /// write to a timer control register does to the timer's counter, and what the RESET pin keeps.
+    /// write to a timer control register does to the timer's counter, and what the RESET pin keeps and does to the
+    /// timer outputs.
     /// </summary>
     /// <remarks>
-    /// Source: Motorola, MC68901 Multi-Function Peripheral, data sheet of January 1984: section 2.2.3 (page 2-8),
-    /// Table 3-1 (page 3-1), Figures 3-1 and 3-2 (page 3-2), section 5.2.1 and Figure 5-3 (pages 5-5 and 5-6) and
-    /// Figure 6-4 (page 6-7).
+    /// Source: Motorola, MC68901 Multi-Function Peripheral, data sheet of January 1984: section 2.1.6.3 (page 2-4),
+    /// section 2.2.3 (page 2-8), Table 3-1 (page 3-1), Figures 3-1 and 3-2 (page 3-2), section 5.2.1 and Figure 5-3
+    /// (pages 5-5 and 5-6) and Figure 6-4 (page 6-7).
     /// </remarks>
     [TestFixture]
     public class MC68901ResetAndVectorRegisterTests
@@ -292,6 +294,151 @@ namespace RetroCore.Chips.Motorola.Tests.MFP
             Assert.That(_mfp.ReadByte(Tbdr), Is.EqualTo((byte)0x33), "TBDR");
             Assert.That(_mfp.ReadByte(Tcdr), Is.EqualTo((byte)0x55), "TCDR");
             Assert.That(_mfp.ReadByte(Tddr), Is.EqualTo((byte)0x77), "TDDR");
+        }
+
+        /// <summary>
+        /// Starts one timer in the delay mode with the smallest count, so that its output toggles on every fourth
+        /// clock (section 2.1.6.3, page 2-4: the output "toggles when its main counter counts through 01").
+        /// </summary>
+        /// <param name="timer">
+        /// The timer to start.
+        /// </param>
+        private void StartWithCountOfOne(MfpTimerName timer)
+        {
+            switch (timer)
+            {
+                case MfpTimerName.A:
+                    _mfp.WriteByte(Tadr, 0x01);
+                    _mfp.WriteByte(Tacr, DelayBy4);
+                    break;
+                case MfpTimerName.B:
+                    _mfp.WriteByte(Tbdr, 0x01);
+                    _mfp.WriteByte(Tbcr, DelayBy4);
+                    break;
+                case MfpTimerName.C:
+                    _mfp.WriteByte(Tcdr, 0x01);
+                    _mfp.WriteByte(Tcdcr, DelayBy4 << 4);
+                    break;
+                default:
+                    _mfp.WriteByte(Tddr, 0x01);
+                    _mfp.WriteByte(Tcdcr, DelayBy4);
+                    break;
+            }
+        }
+
+        /// <summary>
+        /// "The timer outputs are driven low" by a reset (section 2.2.3, page 2-8); each of the four timers has an
+        /// output pin, TAO, TBO, TCO and TDO (section 2.1.6.3, page 2-4). A timer whose output is high at the reset
+        /// tells its listeners once that the output went low, and no other timer tells anything.
+        /// </summary>
+        /// <param name="timer">
+        /// The timer whose output is high before the reset.
+        /// </param>
+        [Test]
+        public void Reset_TellsOnceThatAHighTimerOutputWentLow([Values] MfpTimerName timer)
+        {
+            StartWithCountOfOne(timer);
+            List<(MfpTimerName Timer, bool Level)> events = new List<(MfpTimerName Timer, bool Level)>();
+            _mfp.OnTimerOutput += (MfpTimerName name, bool level) => events.Add((name, level));
+            Ticks(4);
+            Assert.That(events, Is.EqualTo(new[] { (timer, true) }), "the output is high before the reset");
+            events.Clear();
+
+            _mfp.Reset();
+
+            Assert.That(events, Is.EqualTo(new[] { (timer, false) }), "one event, level low, for this timer");
+
+            Ticks(100);
+            _mfp.Reset();
+            Assert.That(events, Has.Count.EqualTo(1), "stopped and low: nothing more, also at a second reset");
+        }
+
+        /// <summary>
+        /// A timer whose output is low at the reset tells nothing: the pin does not change (section 2.2.3,
+        /// page 2-8). The output is low here after two toggles, so the timer has run and is running.
+        /// </summary>
+        /// <param name="timer">
+        /// The timer that runs before the reset.
+        /// </param>
+        [Test]
+        public void Reset_TellsNothingForATimerOutputThatIsLow([Values] MfpTimerName timer)
+        {
+            StartWithCountOfOne(timer);
+            List<(MfpTimerName Timer, bool Level)> events = new List<(MfpTimerName Timer, bool Level)>();
+            _mfp.OnTimerOutput += (MfpTimerName name, bool level) => events.Add((name, level));
+            Ticks(8);
+            Assert.That(events, Is.EqualTo(new[] { (timer, true), (timer, false) }), "low again before the reset");
+            events.Clear();
+
+            _mfp.Reset();
+
+            Assert.That(events, Is.Empty);
+        }
+
+        /// <summary>
+        /// A chip that was never started has all four outputs low: a reset tells nothing.
+        /// </summary>
+        [Test]
+        public void Reset_TellsNothingWhenNoTimerHasRun()
+        {
+            int events = 0;
+            _mfp.OnTimerOutput += (MfpTimerName name, bool level) => events++;
+
+            _mfp.Reset();
+
+            Assert.That(events, Is.EqualTo(0));
+        }
+
+        /// <summary>
+        /// All four outputs high at the reset: four events, one for each timer, each with the level low.
+        /// </summary>
+        [Test]
+        public void Reset_TellsEachOfFourHighTimerOutputsOnce()
+        {
+            _mfp.WriteByte(Tadr, 0x01);
+            _mfp.WriteByte(Tbdr, 0x01);
+            _mfp.WriteByte(Tcdr, 0x01);
+            _mfp.WriteByte(Tddr, 0x01);
+            _mfp.WriteByte(Tacr, DelayBy4);
+            _mfp.WriteByte(Tbcr, DelayBy4);
+            _mfp.WriteByte(Tcdcr, (DelayBy4 << 4) | DelayBy4);
+            Ticks(4);
+            List<(MfpTimerName Timer, bool Level)> events = new List<(MfpTimerName Timer, bool Level)>();
+            _mfp.OnTimerOutput += (MfpTimerName name, bool level) => events.Add((name, level));
+
+            _mfp.Reset();
+
+            Assert.That(events, Is.EquivalentTo(new[]
+            {
+                (MfpTimerName.A, false),
+                (MfpTimerName.B, false),
+                (MfpTimerName.C, false),
+                (MfpTimerName.D, false),
+            }));
+        }
+
+        /// <summary>
+        /// The listener is told when the whole chip has its reset values: the control registers read 0 from inside
+        /// the event (section 2.2.3, page 2-8: the registers are cleared and the timers stopped by the same reset).
+        /// </summary>
+        [Test]
+        public void Reset_TellsTheListenerWhenTheRegistersAreAlreadyCleared()
+        {
+            StartWithCountOfOne(MfpTimerName.A);
+            StartWithCountOfOne(MfpTimerName.D);
+            _mfp.WriteByte(Iera, 0x20);
+            Ticks(4);
+            List<int> seen = new List<int>();
+            _mfp.OnTimerOutput += (MfpTimerName name, bool level) =>
+            {
+                seen.Add(_mfp.PeekByte(Tacr));
+                seen.Add(_mfp.PeekByte(Tcdcr));
+                seen.Add(_mfp.PeekByte(Iera));
+            };
+
+            _mfp.Reset();
+
+            Assert.That(seen, Is.EqualTo(new[] { 0, 0, 0, 0, 0, 0 }), "two events, three registers each");
         }
 
         /// <summary>

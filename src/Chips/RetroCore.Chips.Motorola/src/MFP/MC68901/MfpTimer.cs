@@ -245,26 +245,44 @@ namespace RetroCore.Chips.Motorola.MFP.MC68901
         }
 
         // Power-on: the data register and the main counter start at 0 (the data sheet gives no value), the rest as
-        // after a reset.
+        // after a reset. The output starts low without an event: before power-on the pin had no level to change from.
         internal void Clear()
         {
             tmc = 0;
             tdr = 0;
             Reset();
+            out_latch = false;
         }
 
-        // The RESET pin: the timer is stopped and its output is driven low, and the control register is cleared. The
-        // data register is one of the registers a reset does not clear (MC68901 data sheet, Motorola, January 1984,
-        // section 2.2.3, page 2-8), and the main counter, which is what a read of the data register gives (section
-        // 5.2.1, page 5-5), is not changed by stopping the timer (page 5-6).
+        // The RESET pin, first half: the timer is stopped and the control register is cleared. The data register is
+        // one of the registers a reset does not clear (MC68901 data sheet, Motorola, January 1984, section 2.2.3,
+        // page 2-8), and the main counter, which is what a read of the data register gives (section 5.2.1, page 5-5),
+        // is not changed by stopping the timer (page 5-6). The output pin is the second half, DriveOutputLowAtReset:
+        // the chip calls it when all its registers have their reset values, so that a listener never sees a chip
+        // that is half reset.
         internal void Reset()
         {
             tcr = 0;
             isEnabled = false;
             in_latch = false;
-            out_latch = false;
             prescalerCount = 0;
             currentDivisor = 0;
+        }
+
+        // The RESET pin, second half: "the timer outputs are driven low" (MC68901 data sheet, Motorola, January 1984,
+        // section 2.2.3, page 2-8); "a device reset forces all timer outputs low" (section 2.1.6.3, page 2-4, which
+        // names the four pins TAO, TBO, TCO and TDO). An output that was high goes low, and the listeners are told as
+        // for every other change of the pin; an output that was already low does not change, so nothing is told.
+        internal void DriveOutputLowAtReset()
+        {
+            if (!out_latch)
+            {
+                return;
+            }
+
+            out_latch = false;
+            if (OnTimerOutput != null)
+                OnTimerOutput(timerName, false);
         }
     }
 }
