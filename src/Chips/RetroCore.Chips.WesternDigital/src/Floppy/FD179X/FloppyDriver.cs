@@ -439,8 +439,8 @@ namespace RetroCore.Chips.WesternDigital.Floppy.FD179X
         /// Externally-driven head side (0 or 1) for 28-pin parts (WD1770 / WD1772)
         /// that have NO side-select pin of their own — the board selects the side.
         /// On the Atari ST this is YM2149 PSG port A bit 0 (active low: bit0=1 → side
-        /// 0, bit0=0 → side 1), matching MAME atarist.cpp <c>floppy-&gt;ss_w(BIT(data,0)?0:1)</c>
-        /// and Hatari <c>Side = (~io_porta) &amp; 1</c>. Ignored by 40-pin parts, which
+        /// 0, bit0=0 → side 1; Atari ST Engineering Hardware Specification, page 29,
+        /// "Floppy Side0/_Side1 Select"). Ignored by 40-pin parts, which
         /// take the side from their command's side-select bit instead.
         /// </summary>
         private byte externalSide = 0;
@@ -842,7 +842,7 @@ namespace RetroCore.Chips.WesternDigital.Floppy.FD179X
                         // Last byte of the sector consumed: the command completes.
                         // Reading the data register clears /DRQ; then /INTRQ asserts
                         // — the real "command complete" interrupt the WD179x raises
-                        // at end-of-transfer (XRoar read_sector_3). On the Dragon
+                        // at end-of-transfer (FD179X data sheet, page 3). On the Dragon
                         // this is the /NMI that breaks DragonDOS's SYNC read loop.
                         Logger.Log("!", Logger.LogLevel.Device);
                         ResetDRQ();
@@ -1016,14 +1016,15 @@ namespace RetroCore.Chips.WesternDigital.Floppy.FD179X
             if (restoreFails)
             {
                 // No disk OR the selected drive isn't connected: the WD1772 attempts
-                // 255 step-out pulses, never sees the TR00 line go active, so it sets
-                // SEEK_ERROR (bit 4) and clears TRACK_00 (bit 2). The !DrivePresent
+                // 255 step-out pulses, never sees the TR00 line go active, so it
+                // clears TRACK_00 (bit 2) and, when asked to verify, sets SEEK_ERROR (bit 4). The !DrivePresent
                 // case is how a multi-drive board (Atari ST) reports an absent drive
                 // when EmuTOS probes it via flop_detect_drive — no phantom drive B:.
-                // (MAME: wd_fdc.cpp counter==255 → S_RNF; Hatari: fdc.c:2265 FDC_STR_BIT_RNF)
+                // (WD1770/1772 data sheet, page 50, Restore: 255 pulses, then Seek Error if the
+                // V flag of the command is set.)
                 TrackRegister = 0;
                 DataRegister = 0x00;
-                StatusRegister = (byte)StatusForType1Commands.SEEK_ERROR;
+                StatusRegister = t1_verify_flag ? (byte)StatusForType1Commands.SEEK_ERROR : (byte)0;
                 SetIntrq();
                 currentFloppyCommand = ExecutingCommand.NoActiveCommand;
                 return;
@@ -1302,7 +1303,7 @@ namespace RetroCore.Chips.WesternDigital.Floppy.FD179X
             // Side out of range → no matching sector ID on that side (e.g. side 1 of a
             // single-sided disk), so the command must fail RECORD_NOT_FOUND. This is
             // how TOS distinguishes a single-sided disk (its side-1 probe fails) from a
-            // double-sided one — matching MAME (no IDAM on the absent side).
+            // double-sided one (data sheet, page 50: Record Not Found when no ID field matches).
             // actualSides is 0 for single-sided, 1 for double-sided, so the head side
             // (0/1) is valid only when it does not exceed actualSides.
             // (The previous check compared the side against actualTracks — a bug: it
@@ -1502,9 +1503,8 @@ namespace RetroCore.Chips.WesternDigital.Floppy.FD179X
             //
             // CRITICAL: /INTRQ is NOT asserted here. On the real WD179x /INTRQ
             // fires ONLY at the END of the command — after the last data byte —
-            // not at the start (datasheet: "INTRQ ... set at the completion of
-            // any command"; XRoar wd279x.c state read_sector_3 does
-            // `status &= ~BUSY; SET_INTRQ` only once bytes_left hits 0). Asserting
+            // not at the start (FD179X data sheet, page 3: INTRQ is set at the
+            // completion of any command). BUSY goes away at the same time. Asserting
             // it at the start fired a premature /NMI on the Dragon (DragonDOS wires
             // /INTRQ → NMI) and aborted the boot-sector read with ?BT ERROR.
             StatusRegister = (byte)StatusForType23Commands.BUSY;
@@ -1514,7 +1514,7 @@ namespace RetroCore.Chips.WesternDigital.Floppy.FD179X
                 // Pulse /DRQ once per byte at the data-transfer rate. The first byte's
                 // /DRQ is scheduled one byte-time out; the guest detects it (DragonDOS
                 // polls the PIA CB1 latch) then transfers each byte via the SYNC/DRQ
-                // handshake (XRoar pulses SET_DRQ per byte in read_sector_2). Holding
+                // handshake (FD179X data sheet, pages 11-12: one DRQ per byte). Holding
                 // /DRQ level-high instead would give only ONE CB1 edge and hang the
                 // guest's SYNC loop after the first byte.
                 _drqPending = true;
@@ -1668,7 +1668,7 @@ namespace RetroCore.Chips.WesternDigital.Floppy.FD179X
             _idField[5] = (byte)(crc & 0xFF);
 
             // The real WD177x copies the ID's TRACK byte into the Sector Register during
-            // Read Address (MAME wd_fdc.cpp READ_ID_BLOCK_TO_DMA).
+            // Read Address (WD1770/1772 data sheet, page 55).
             SectorRegister = track;
 
             dataPointer = 0;

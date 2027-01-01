@@ -21,6 +21,13 @@ src/devices/machine/z80sio.cpp
     SIO/SioChannel.cs
     SIO/Z80SIO2.cs
 
+src/devices/machine/z80scc.cpp, src/devices/machine/z80scc.h
+    Copyright Joakim Larsson Edstrom
+  used in src/:
+    SCC/Z8530/Channel.cs
+    SCC/Z8530/HelperEnum.cs
+    SCC/Z8530/Z8530SCC.cs
+
 src/devices/machine/z80pio.cpp
     Copyright Curt Coder
   used in src/:

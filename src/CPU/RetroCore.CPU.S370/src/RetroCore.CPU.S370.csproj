@@ -5,6 +5,7 @@
     <Description>IBM System/360 and System/370 CPU core for the RetroCore emulation framework, built from IBM's Principles of Operation (System/360 GA22-6821-8, System/370 GA22-7000-4). One core with a model setting: each model has its own instruction groups, registers, reset values and timing.</Description>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <PackageTags>emulation;cpu;ibm;mainframe;system360;system370;s360;s370;retro</PackageTags>
+    <PackageLicenseExpression>MIT AND BSD-2-Clause</PackageLicenseExpression>
   </PropertyGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="RetroCore.CPU.S370.Tests" />

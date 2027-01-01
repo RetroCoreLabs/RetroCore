@@ -5,6 +5,7 @@
     <Description>Macintosh IIci emulator — 68030 @ 25 MHz + 68882 FPU, RBV built-in video, NCR5380 SCSI, ASC, ADB/CUDA, SWIM1 floppy. 8 MB RAM default. Built on canonical SystemBus + MachineBuilder.</Description>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <PackageTags>emulation;machine;apple;mac;macintosh;macIIci;mc68030;68882;retro</PackageTags>
+    <PackageLicenseExpression>MIT AND BSD-3-Clause</PackageLicenseExpression>
   </PropertyGroup>
   <ItemGroup>
     <None Include="..\README.md" Pack="true" PackagePath="\" />
