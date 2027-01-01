@@ -202,6 +202,44 @@ namespace RetroCore.Chips.Commodore.Tests
             Assert.That(used, Is.False);
         }
 
+        /// <summary>
+        /// A register is marked write only exactly when no chip answers a program that reads its address, so the mark
+        /// on the list of the tools says what the chips do. (Amiga Hardware Reference Manual, appendix B, column R/W.)
+        /// </summary>
+        /// <param name="chips">
+        /// Which chip set.
+        /// </param>
+        [TestCase(ChipGeneration.Original)]
+        [TestCase(ChipGeneration.Enhanced)]
+        [TestCase(ChipGeneration.Advanced)]
+        public void ARegisterNoChipAnswersAReadOf_IsMarkedWriteOnly(ChipGeneration chips)
+        {
+            ChipSet set = new ChipSet(chips);
+            IAmigaRegisterTarget[] targets = { set.Agnus, set.Denise, set.Paula };
+            string wrong = "";
+            int marked = 0;
+            for (int chip = 0; chip < targets.Length; chip++)
+            {
+                ChipRegisterDescriptor[] registers = ChipRegisterInspection.DescribeRegisters(targets[chip]);
+                Assert.That(registers, Is.Not.Empty);
+                for (int i = 0; i < registers.Length; i++)
+                {
+                    bool answered = false;
+                    for (int t = 0; t < targets.Length; t++)
+                    {
+                        if (targets[t].ReadRegister(registers[i].Index, peek: true, out _)) answered = true;
+                    }
+
+                    bool writeOnly = registers[i].Access == RegisterAccess.WriteOnly;
+                    if (writeOnly) marked++;
+                    if (writeOnly == answered) wrong += targets[chip].GetType().Name + "." + registers[i].Name + (answered ? " is read by programs" : " is not marked") + "\n";
+                }
+            }
+
+            Assert.That(wrong, Is.Empty);
+            Assert.That(marked, Is.GreaterThan(100));
+        }
+
         private static string All(object[] chips)
         {
             string text = "";

@@ -17,63 +17,63 @@ namespace RetroCore.Chips.Commodore.Bus
     public enum AmigaDmaBits : ushort
     {
         /// <summary>
-        /// Sound channel 0.
+        /// DMA for sound channel 0 is on.
         /// </summary>
-        [Description("Sound channel 0")]
+        [Description("DMA for sound channel 0 is on")]
         AUD0EN = 1 << 0,
 
         /// <summary>
-        /// Sound channel 1.
+        /// DMA for sound channel 1 is on.
         /// </summary>
-        [Description("Sound channel 1")]
+        [Description("DMA for sound channel 1 is on")]
         AUD1EN = 1 << 1,
 
         /// <summary>
-        /// Sound channel 2.
+        /// DMA for sound channel 2 is on.
         /// </summary>
-        [Description("Sound channel 2")]
+        [Description("DMA for sound channel 2 is on")]
         AUD2EN = 1 << 2,
 
         /// <summary>
-        /// Sound channel 3.
+        /// DMA for sound channel 3 is on.
         /// </summary>
-        [Description("Sound channel 3")]
+        [Description("DMA for sound channel 3 is on")]
         AUD3EN = 1 << 3,
 
         /// <summary>
-        /// Disk.
+        /// Disk DMA is on.
         /// </summary>
-        [Description("Disk")]
+        [Description("Disk DMA is on")]
         DSKEN = 1 << 4,
 
         /// <summary>
-        /// Sprites.
+        /// Sprite DMA is on.
         /// </summary>
-        [Description("Sprites")]
+        [Description("Sprite DMA is on")]
         SPREN = 1 << 5,
 
         /// <summary>
-        /// Blitter.
+        /// Blitter DMA is on.
         /// </summary>
-        [Description("Blitter")]
+        [Description("Blitter DMA is on")]
         BLTEN = 1 << 6,
 
         /// <summary>
-        /// Copper.
+        /// Copper DMA is on.
         /// </summary>
-        [Description("Copper")]
+        [Description("Copper DMA is on")]
         COPEN = 1 << 7,
 
         /// <summary>
-        /// Bitplanes.
+        /// Bitplane DMA is on.
         /// </summary>
-        [Description("Bitplanes")]
+        [Description("Bitplane DMA is on")]
         BPLEN = 1 << 8,
 
         /// <summary>
-        /// Main switch for all of the above.
+        /// Main switch: the DMA of bits 8 to 0 runs only while this bit is 1.
         /// </summary>
-        [Description("Main switch for all of the above")]
+        [Description("Main switch: the DMA of bits 8 to 0 runs only while this bit is 1")]
         DMAEN = 1 << 9,
 
         /// <summary>

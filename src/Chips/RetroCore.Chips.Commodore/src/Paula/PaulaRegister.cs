@@ -80,134 +80,147 @@ namespace RetroCore.Chips.Commodore.Paula
         /// Disk: words left, direction, on. Write only; shows what the chip holds.
         /// </summary>
         [Description("Disk: words left, direction, on. Write only; shows what the chip holds")]
-        [ChipRegisterBits(typeof(PaulaDiskLengthBits))]
+        [ChipRegisterBits(typeof(PaulaDiskLengthBits), Access = RegisterAccess.WriteOnly)]
         DSKLEN = 0x24,
 
         /// <summary>
         /// Serial port: speed and word length. Write only; shows what the chip holds.
         /// </summary>
         [Description("Serial port: speed and word length. Write only; shows what the chip holds")]
-        [ChipRegisterBits(typeof(PaulaSerialPeriodBits))]
+        [ChipRegisterBits(typeof(PaulaSerialPeriodBits), Access = RegisterAccess.WriteOnly)]
         SERPER = 0x32,
 
         /// <summary>
         /// Pins of the second and third buttons: direction and level. Write only; shows what the chip holds.
         /// </summary>
         [Description("Pins of the second and third buttons: direction and level. Write only; shows what the chip holds")]
-        [ChipRegisterBits(typeof(PaulaPotBits))]
+        [ChipRegisterBits(typeof(PaulaPotBits), Access = RegisterAccess.WriteOnly)]
         POTGO = 0x34,
 
         /// <summary>
         /// Disk: the word that marks the start of a sector. Write only; shows what the chip holds.
         /// </summary>
         [Description("Disk: the word that marks the start of a sector. Write only; shows what the chip holds")]
+        [ChipRegisterBits(Access = RegisterAccess.WriteOnly)]
         DSKSYNC = 0x7E,
 
         /// <summary>
         /// The disk and sound DMA switches, as Paula has them. Write only; shows what the chip holds.
         /// </summary>
         [Description("The disk and sound DMA switches, as Paula has them. Write only; shows what the chip holds")]
-        [ChipRegisterBits(typeof(AmigaDmaBits))]
+        [ChipRegisterBits(typeof(AmigaDmaBits), Access = RegisterAccess.WriteOnly)]
         DMACON = 0x96,
 
         /// <summary>
         /// Sound channel 0: length in words. Write only; shows what the chip holds.
         /// </summary>
         [Description("Sound channel 0: length in words. Write only; shows what the chip holds")]
+        [ChipRegisterBits(Access = RegisterAccess.WriteOnly)]
         AUD0LEN = 0xA4,
 
         /// <summary>
         /// Sound channel 0: colour clocks for each sample. Write only; shows what the chip holds.
         /// </summary>
         [Description("Sound channel 0: colour clocks for each sample. Write only; shows what the chip holds")]
+        [ChipRegisterBits(Access = RegisterAccess.WriteOnly)]
         AUD0PER = 0xA6,
 
         /// <summary>
         /// Sound channel 0: volume, 0 to 64. Write only; shows what the chip holds.
         /// </summary>
         [Description("Sound channel 0: volume, 0 to 64. Write only; shows what the chip holds")]
-        [ChipRegisterBits(typeof(PaulaVolumeBits))]
+        [ChipRegisterBits(typeof(PaulaVolumeBits), Access = RegisterAccess.WriteOnly)]
         AUD0VOL = 0xA8,
 
         /// <summary>
         /// Sound channel 0: the two samples held. Write only; shows what the chip holds.
         /// </summary>
         [Description("Sound channel 0: the two samples held. Write only; shows what the chip holds")]
+        [ChipRegisterBits(Access = RegisterAccess.WriteOnly)]
         AUD0DAT = 0xAA,
 
         /// <summary>
         /// Sound channel 1: length in words. Write only; shows what the chip holds.
         /// </summary>
         [Description("Sound channel 1: length in words. Write only; shows what the chip holds")]
+        [ChipRegisterBits(Access = RegisterAccess.WriteOnly)]
         AUD1LEN = 0xB4,
 
         /// <summary>
         /// Sound channel 1: colour clocks for each sample. Write only; shows what the chip holds.
         /// </summary>
         [Description("Sound channel 1: colour clocks for each sample. Write only; shows what the chip holds")]
+        [ChipRegisterBits(Access = RegisterAccess.WriteOnly)]
         AUD1PER = 0xB6,
 
         /// <summary>
         /// Sound channel 1: volume, 0 to 64. Write only; shows what the chip holds.
         /// </summary>
         [Description("Sound channel 1: volume, 0 to 64. Write only; shows what the chip holds")]
-        [ChipRegisterBits(typeof(PaulaVolumeBits))]
+        [ChipRegisterBits(typeof(PaulaVolumeBits), Access = RegisterAccess.WriteOnly)]
         AUD1VOL = 0xB8,
 
         /// <summary>
         /// Sound channel 1: the two samples held. Write only; shows what the chip holds.
         /// </summary>
         [Description("Sound channel 1: the two samples held. Write only; shows what the chip holds")]
+        [ChipRegisterBits(Access = RegisterAccess.WriteOnly)]
         AUD1DAT = 0xBA,
 
         /// <summary>
         /// Sound channel 2: length in words. Write only; shows what the chip holds.
         /// </summary>
         [Description("Sound channel 2: length in words. Write only; shows what the chip holds")]
+        [ChipRegisterBits(Access = RegisterAccess.WriteOnly)]
         AUD2LEN = 0xC4,
 
         /// <summary>
         /// Sound channel 2: colour clocks for each sample. Write only; shows what the chip holds.
         /// </summary>
         [Description("Sound channel 2: colour clocks for each sample. Write only; shows what the chip holds")]
+        [ChipRegisterBits(Access = RegisterAccess.WriteOnly)]
         AUD2PER = 0xC6,
 
         /// <summary>
         /// Sound channel 2: volume, 0 to 64. Write only; shows what the chip holds.
         /// </summary>
         [Description("Sound channel 2: volume, 0 to 64. Write only; shows what the chip holds")]
-        [ChipRegisterBits(typeof(PaulaVolumeBits))]
+        [ChipRegisterBits(typeof(PaulaVolumeBits), Access = RegisterAccess.WriteOnly)]
         AUD2VOL = 0xC8,
 
         /// <summary>
         /// Sound channel 2: the two samples held. Write only; shows what the chip holds.
         /// </summary>
         [Description("Sound channel 2: the two samples held. Write only; shows what the chip holds")]
+        [ChipRegisterBits(Access = RegisterAccess.WriteOnly)]
         AUD2DAT = 0xCA,
 
         /// <summary>
         /// Sound channel 3: length in words. Write only; shows what the chip holds.
         /// </summary>
         [Description("Sound channel 3: length in words. Write only; shows what the chip holds")]
+        [ChipRegisterBits(Access = RegisterAccess.WriteOnly)]
         AUD3LEN = 0xD4,
 
         /// <summary>
         /// Sound channel 3: colour clocks for each sample. Write only; shows what the chip holds.
         /// </summary>
         [Description("Sound channel 3: colour clocks for each sample. Write only; shows what the chip holds")]
+        [ChipRegisterBits(Access = RegisterAccess.WriteOnly)]
         AUD3PER = 0xD6,
 
         /// <summary>
         /// Sound channel 3: volume, 0 to 64. Write only; shows what the chip holds.
         /// </summary>
         [Description("Sound channel 3: volume, 0 to 64. Write only; shows what the chip holds")]
-        [ChipRegisterBits(typeof(PaulaVolumeBits))]
+        [ChipRegisterBits(typeof(PaulaVolumeBits), Access = RegisterAccess.WriteOnly)]
         AUD3VOL = 0xD8,
 
         /// <summary>
         /// Sound channel 3: the two samples held. Write only; shows what the chip holds.
         /// </summary>
         [Description("Sound channel 3: the two samples held. Write only; shows what the chip holds")]
+        [ChipRegisterBits(Access = RegisterAccess.WriteOnly)]
         AUD3DAT = 0xDA,
     }
 
