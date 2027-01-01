@@ -32,6 +32,10 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
         private const int Microwords = 1_000_000;
         private const int Rounds = 5;
 
+        // The processor time of a thread comes in steps of 1/64 second, so it needs a long run to say anything.
+        private const int LongRun = 8_000_000;
+        private const int LongRounds = 3;
+
         // Each loop ends with GO:B back to its start. The displacement counts from the GO.
         private static readonly byte[] s_registers =
         [
@@ -131,14 +135,61 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
 
             words = cpu.TickCount - words;
             double share = (double)(cpu.Prefetch.InstructionsCompleted - before) / words;
+            double byProcessorTime = ByProcessorTime(cpu);
             Assert.That(cpu.Regs.S2, Is.Zero, "no trap came");
             Assert.That(share, Is.GreaterThan(0.05), "the loop runs");
 
             int instructions = (int)(Microwords * share);
             TestContext.Out.WriteLine($"{loop}: {Microwords / best.TotalSeconds:N0} microwords/s, {instructions / best.TotalSeconds:N0} instructions/s, "
-                + $"{1 / share:F2} microwords for each");
+                + $"{1 / share:F2} microwords for each; by processor time {byProcessorTime:N0} microwords/s, {1e9 / byProcessorTime:F1} ns for each");
             Record(loop, instructions, best);
             Record(loop + "Microwords", Microwords, best);
+        }
+
+        /// <summary>
+        /// The speed of the idle loop of the microprogram (011014B to 011021B): microwords alone, with no instruction and no memory.
+        /// </summary>
+        [Test]
+        public void SpeedOfTheIdleLoop()
+        {
+            CpuND500UC cpu = new CpuND500UC(TestImage.LoadStore());
+            cpu.Reset();
+            cpu.Run(Microwords / 4);
+            TimeSpan best = TimeSpan.MaxValue;
+            for (int round = 0; round < Rounds; round++)
+            {
+                PerfHarness.MeasureWork(() => cpu.Run(Microwords), Microwords, out TimeSpan wall);
+                if (wall < best)
+                {
+                    best = wall;
+                }
+            }
+
+            double byProcessorTime = ByProcessorTime(cpu);
+            Assert.That(cpu.State.Mpc, Is.InRange(0x120C, 0x1211), "still in the idle loop");
+            TestContext.Out.WriteLine($"Idle: {Microwords / best.TotalSeconds:N0} microwords/s; by processor time {byProcessorTime:N0} microwords/s, "
+                + $"{1e9 / byProcessorTime:F1} ns for each");
+            Record("IdleMicrowords", Microwords, best);
+        }
+
+        // The wall clock moves with everything else the computer does. The processor time of the thread moves much less, so that is the
+        // number to compare two versions by. The best round is kept. A Debug build gives 0.
+        private static double ByProcessorTime(CpuND500UC cpu)
+        {
+            double best = 0;
+#if !DEBUG
+            for (int round = 0; round < LongRounds; round++)
+            {
+                double perSecond = PerfHarness.MeasureWork(() => cpu.Run(LongRun), LongRun, out _);
+                if (perSecond > best)
+                {
+                    best = perSecond;
+                }
+            }
+#else
+            _ = cpu;
+#endif
+            return best;
         }
 
         private static void Record(string name, int count, TimeSpan time)
