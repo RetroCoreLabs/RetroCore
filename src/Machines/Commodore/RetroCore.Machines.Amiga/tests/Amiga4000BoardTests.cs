@@ -18,6 +18,8 @@ namespace RetroCore.Machines.Amiga.Tests
     [TestFixture]
     public class Amiga4000BoardTests
     {
+        private const uint FastMemory = 0x07000000;
+
         private const uint CiaADirection = 0xBFE201;
         private const uint CiaAPort = 0xBFE001;
         private const uint BusErrorVector = 8;
@@ -112,17 +114,61 @@ namespace RetroCore.Machines.Amiga.Tests
         /// The processor card can hold a 68040 or a 68060. Both have the MMU and the floating point unit inside, so
         /// the socket for the 68882 does not count.
         /// </summary>
-        [TestCase(CpuLevel.M68040, "--cpu=68040")]
-        [TestCase(CpuLevel.M68060, "--cpu=68060")]
-        [TestCase(CpuLevel.M68040, "--cpu=68040", "--fpu=none")]
-        [TestCase(CpuLevel.M68060, "--cpu=68030", "--cpu=68060")]
-        public void A68040OrA68060_CanBeFitted(CpuLevel level, params string[] options)
+        [TestCase(CpuLevel.M68040, 25, "--cpu=68040")]
+        [TestCase(CpuLevel.M68060, 50, "--cpu=68060")]
+        [TestCase(CpuLevel.M68040, 25, "--cpu=68040", "--fpu=none")]
+        [TestCase(CpuLevel.M68060, 50, "--cpu=68030", "--cpu=68060")]
+        [TestCase(CpuLevel.M68040, 25, "--cpu=68060", "--cpu=68040")]
+        public void A68040OrA68060_CanBeFitted(CpuLevel level, int megahertz, params string[] options)
         {
             Amiga4000Machine machine = new Amiga4000Machine(TestRom.With(s_sixThroughFloatingPoint));
             machine.ConfigureFromArgs(options);
             Assert.That(machine.Processor.State.CpuLevel, Is.EqualTo(level));
             Assert.That(machine.Processor.HasMmu, Is.True);
-            Assert.That(machine.CpuClockHz, Is.EqualTo(25_000_000));
+            Assert.That(machine.CpuClockHz, Is.EqualTo(megahertz * 1_000_000L));
+        }
+
+        /// <summary>
+        /// The 68060 runs at 50 MHz while the chips and the memory of the board keep their speed: one access to the
+        /// fast memory takes 200 ns (A3000+ System Specification, section 2.2.2: five clocks of 25 MHz), which is ten
+        /// clocks of the 68060.
+        /// </summary>
+        [TestCase("--cpu=68040", 25_000_000, 3)]
+        [TestCase("--cpu=68060", 50_000_000, 8)]
+        public void AFasterProcessor_WaitsLongerForTheSameMemory_AndTheChipsKeepTheirTime(string option, long processorHz, int waits)
+        {
+            Amiga4000Machine machine = new Amiga4000Machine(TestRom.With(0x4EF9, 0x0700, 0x0000));   // JMP $07000000
+            machine.ConfigureFromArgs(new[] { option });
+            machine.Bus.WriteMemory16(FastMemory, 0x4E71);          // NOP
+            machine.Bus.WriteMemory16(FastMemory + 2, 0x60FC);      // BRA back to it
+            machine.Run(10);
+            Assert.That(machine.Processor.State.PC, Is.GreaterThanOrEqualTo(FastMemory));
+
+            long clocks = machine.Cpu.TotalCycles;
+            long ticks = machine.DeviceScheduler!.CurrentTick;
+            TestRom.RunClocks(machine, 1_000_000);
+            double boardHz = machine.DeviceScheduler.CpuClockSpeed;
+            Assert.That(machine.DeviceScheduler.CurrentTick - ticks, Is.EqualTo((machine.Cpu.TotalCycles - clocks) * boardHz / processorHz).Within(1));
+            Assert.That(machine.Processor.State.AccessClock!.BeforeAccess(0, FastMemory, false), Is.EqualTo(waits));
+        }
+
+        /// <summary>
+        /// A register must be read from the chip each time, and the chips write to their memory too. The other memory and
+        /// the ROM may stay in the processor's caches.
+        /// </summary>
+        [TestCase(0x0000_1000u, true, false)]
+        [TestCase(0x0020_0000u, true, true)]
+        [TestCase(0x00BF_E000u, false, false)]
+        [TestCase(0x00DF_F000u, false, false)]
+        [TestCase(0x00E9_0000u, false, false)]
+        [TestCase(0x00F8_0000u, true, true)]
+        [TestCase(FastMemory, true, true)]
+        public void TheBoardTellsWhatMayBeCached(uint address, bool instructions, bool data)
+        {
+            Amiga4000Machine machine = new Amiga4000Machine(TestRom.With(0x4E71));
+            RetroCore.Abstractions.Scheduling.ICpuAccessClock clock = machine.Processor.State.AccessClock!;
+            Assert.That(clock.MayCache(address, isInstruction: true), Is.EqualTo(instructions));
+            Assert.That(clock.MayCache(address, isInstruction: false), Is.EqualTo(data));
         }
 
         /// <summary>

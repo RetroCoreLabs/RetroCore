@@ -63,7 +63,7 @@
             RegisterAccess.WriteA(ref cpu, reg, ea);
 
             cpu.Cycles += 8 + count * 4;
-            cpu.InstructionDetail = (uint)count;
+            cpu.InstructionDetail = RegistersMoved(count, regList & 0xFF);
         }
 
         // Word, register-to-memory (normal addressing modes)
@@ -91,7 +91,7 @@
             // EA address calculation overhead: displacement/index/absolute add extra cycles
             int eaOverhead = EACycles.GetCycles(mode, reg, OperationSize.Word) - 4;
             cpu.Cycles += 8 + eaOverhead + count * 4;
-            cpu.InstructionDetail = (uint)count;
+            cpu.InstructionDetail = RegistersMoved(count, regList >> 8);
         }
 
         // Long, pre-decrement (reversed register order)
@@ -116,7 +116,7 @@
             RegisterAccess.WriteA(ref cpu, reg, ea);
 
             cpu.Cycles += 8 + count * 8;
-            cpu.InstructionDetail = (uint)count;
+            cpu.InstructionDetail = RegistersMoved(count, regList & 0xFF);
         }
 
         // Long, register-to-memory (normal addressing modes)
@@ -144,7 +144,7 @@
             // EA address calculation overhead (same as word — address calc is size-independent)
             int eaOverhead = EACycles.GetCycles(mode, reg, OperationSize.Word) - 4;
             cpu.Cycles += 8 + eaOverhead + count * 8;
-            cpu.InstructionDetail = (uint)count;
+            cpu.InstructionDetail = RegistersMoved(count, regList >> 8);
         }
 
         // ===== Memory-to-Register (direction=1) =====
@@ -172,7 +172,7 @@
             RegisterAccess.WriteA(ref cpu, reg, ea);
 
             cpu.Cycles += 12 + count * 4;
-            cpu.InstructionDetail = (uint)count;
+            cpu.InstructionDetail = RegistersMoved(count, regList >> 8);
         }
 
         // Word, memory-to-register (normal addressing modes)
@@ -201,7 +201,7 @@
             // EA address calculation overhead: displacement/index/absolute add extra cycles
             int eaOverhead = EACycles.GetCycles(mode, reg, OperationSize.Word) - 4;
             cpu.Cycles += 12 + eaOverhead + count * 4;
-            cpu.InstructionDetail = (uint)count;
+            cpu.InstructionDetail = RegistersMoved(count, regList >> 8);
         }
 
         // Long, post-increment
@@ -227,7 +227,7 @@
             RegisterAccess.WriteA(ref cpu, reg, ea);
 
             cpu.Cycles += 12 + count * 8;
-            cpu.InstructionDetail = (uint)count;
+            cpu.InstructionDetail = RegistersMoved(count, regList >> 8);
         }
 
         // Long, memory-to-register (normal addressing modes)
@@ -256,7 +256,13 @@
             // EA address calculation overhead (same as word — address calc is size-independent)
             int eaOverhead = EACycles.GetCycles(mode, reg, OperationSize.Word) - 4;
             cpu.Cycles += 12 + eaOverhead + count * 8;
-            cpu.InstructionDetail = (uint)count;
+            cpu.InstructionDetail = RegistersMoved(count, regList >> 8);
+        }
+
+        // What the tables of clocks need: the number of registers, and in bits 15-8 how many of them are address registers.
+        private static uint RegistersMoved(int count, int addressRegisters)
+        {
+            return (uint)(count | (System.Numerics.BitOperations.PopCount((uint)addressRegisters) << 8));
         }
 
         // ===== Helper: read/write register by DA index (0-7=D0-D7, 8-15=A0-A7) =====

@@ -26,6 +26,8 @@
             uint srcAddr = RegisterAccess.ReadA(ref cpu, ax) & 0xFFFFFFF0; // Align to 16-byte boundary
             uint dstAddr = RegisterAccess.ReadA(ref cpu, ay) & 0xFFFFFFF0;
 
+            cpu.CacheUse = Mc68040Caches.LineMove;
+
             // Move 16 bytes (4 longwords)
             MemoryAccess.WriteLong(ref cpu, dstAddr, MemoryAccess.ReadLong(ref cpu, srcAddr));
             MemoryAccess.WriteLong(ref cpu, dstAddr + 4, MemoryAccess.ReadLong(ref cpu, srcAddr + 4));
@@ -40,22 +42,21 @@
         }
 
         // ================================================================
-        // Cache Operations (68040+) — Stubbed
-        // These are supervisor-only cache management instructions.
-        // In emulation, caches are not modeled, so these are no-ops.
+        // Cache Operations (68040+), supervisor only.
+        // The caches hold no data here, only the lines that are inside: see Mc68040Caches.
         // ================================================================
 
         /// <summary>
         /// CINVL/CINVP/CINVA — Cache Invalidate (68040+).
         /// CPUSHL/CPUSHP/CPUSHA — Cache Push and Invalidate (68040+).
         ///
-        /// Encoding: 1111 0100 cc oo orrr
+        /// Encoding: 1111 0100 ccps srrr
         ///   cc = cache select (00=none, 01=data, 10=instruction, 11=both)
-        ///   ooo = operation (001=line, 010=page, 011=all for CINV; 101=line, 110=page, 111=all for CPUSH)
+        ///   p = 1 for CPUSH
+        ///   ss = scope (01=line, 10=page, 11=all)
         ///   rrr = address register (for line/page operations)
         ///
         /// Supervisor only. No condition codes affected.
-        /// In emulation: no-op (no cache to invalidate/push).
         /// </summary>
         [Opcode(Mask = 0xFF20, Match = 0xF400, Mnemonic = "CINV", Cpu = CpuLevel.M68040, BaseCycles = 4)]
         internal static void OpCINV(ref CpuState cpu, ushort opcode)
@@ -65,7 +66,7 @@
                 cpu.PendingTrap = TrapVector.PrivilegeViolation;
                 return;
             }
-            // No-op in emulation — no cache to invalidate
+            Mc68040Caches.Clear(ref cpu, opcode, isPush: false);
 
             cpu.Cycles += 4;
         }
@@ -78,7 +79,7 @@
                 cpu.PendingTrap = TrapVector.PrivilegeViolation;
                 return;
             }
-            // No-op in emulation — no cache to push
+            Mc68040Caches.Clear(ref cpu, opcode, isPush: true);
 
             cpu.Cycles += 4;
         }

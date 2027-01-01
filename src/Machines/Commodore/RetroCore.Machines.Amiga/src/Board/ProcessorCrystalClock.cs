@@ -75,6 +75,8 @@ namespace RetroCore.Machines.Amiga.Board
 
         public bool Is32BitsWide(uint address) => WaitForOwn(address) >= 0 || _board.Is32BitsWide(address);
 
+        public virtual bool MayCache(uint address, bool isInstruction) => true;
+
         public int WhileWaiting(int most)
         {
             CatchUp();

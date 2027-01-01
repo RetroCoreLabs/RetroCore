@@ -197,7 +197,7 @@ Kickstart 3.0 (39.106), 3.1 (40.68 and 40.70) and 3.1.4 for the A4000 are known 
 
 - `--cpu=68ec030`, `68030`, `68040` or `68060`: the machine was sold with a 68EC030, which has no MMU. `68030` puts in the
   processor with its MMU, at the same 25 MHz. `68040` and `68060` have the MMU and the floating point unit inside, so `--fpu`
-  is not used with them; both run at 25 MHz here. The 68060 starts with its floating point unit switched off, after power on,
+  is not used with them. The 68040 runs at 25 MHz and the 68060 at 50 MHz, with the same board memory. The 68060 starts with its floating point unit switched off, after power on,
   after a reset and after the RESET instruction: Kickstart 3.1 knows nothing of the 68060 and does not get to its first task
   with the unit on. A system made for the 68060 switches it on (Unix does).
 - `--fpu=none` or `68882`: the floating point chip in the socket beside the processor. The socket was empty in the shop.

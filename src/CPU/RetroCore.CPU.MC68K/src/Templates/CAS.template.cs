@@ -22,6 +22,7 @@
             SourceEA = ValidEA.MemoryAlterable)]
         internal static void OpCAS_Byte(ref CpuState cpu, ushort opcode)
         {
+            cpu.CacheUse = Mc68040Caches.Locked;
             ushort ext = MemoryAccess.FetchWord(ref cpu);
             int dc = ext & 7;
             int du = (ext >> 6) & 7;
@@ -60,6 +61,7 @@
             SourceEA = ValidEA.MemoryAlterable)]
         internal static void OpCAS_Word(ref CpuState cpu, ushort opcode)
         {
+            cpu.CacheUse = Mc68040Caches.Locked;
             ushort ext = MemoryAccess.FetchWord(ref cpu);
             int dc = ext & 7;
             int du = (ext >> 6) & 7;
@@ -96,6 +98,7 @@
             SourceEA = ValidEA.MemoryAlterable)]
         internal static void OpCAS_Long(ref CpuState cpu, ushort opcode)
         {
+            cpu.CacheUse = Mc68040Caches.Locked;
             ushort ext = MemoryAccess.FetchWord(ref cpu);
             int dc = ext & 7;
             int du = (ext >> 6) & 7;
