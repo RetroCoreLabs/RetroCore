@@ -206,7 +206,7 @@ namespace RetroCore.Desktop.Debugger
                     Panel(new MemoryFullToolViewModel(_session)),
                     Panel(new TerminalToolViewModel(_session))),
             };
-            logsDock.ActiveDockable = (IDockable)_panels[_preset == "triage" ? "DapLog" : (_preset == "memory" ? "Memory.Full" : "Console")];
+            logsDock.ActiveDockable = (IDockable)_panels[_preset == "triage" ? "DapLog" : (_preset == "memory" ? "Terminal" : "Console")];
 
             ProportionalDock leftColumn = new ProportionalDock
             {

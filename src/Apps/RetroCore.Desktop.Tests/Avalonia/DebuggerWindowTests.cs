@@ -511,6 +511,11 @@ namespace RetroCore.Desktop.Tests.Avalonia
                 window.Carry(DebuggerWindowAction.Watch, "A", note);
                 window.Carry(DebuggerWindowAction.Evaluate, "1 + 2", note);
                 window.Carry(DebuggerWindowAction.Layout, "memory", note);
+                // The memory layout shows memory once, above, and the terminal below it.
+                Dock.Model.Core.IDockable terminal = DebuggerStage.Find(debugger.Layout!, "Terminal")!;
+                Assert.That(((Dock.Model.Core.IDock)terminal.Owner!).ActiveDockable, Is.SameAs(terminal), "the terminal is in front below");
+                Dock.Model.Core.IDockable memoryAbove = DebuggerStage.Find(debugger.Layout!, "Memory")!;
+                Assert.That(((Dock.Model.Core.IDock)memoryAbove.Owner!).ActiveDockable, Is.SameAs(memoryAbove), "memory is in front above");
                 window.Carry(DebuggerWindowAction.Memory, "D000", note);
                 debugger.Session.Refresh();
                 Assert.That(problems, Is.Empty);
