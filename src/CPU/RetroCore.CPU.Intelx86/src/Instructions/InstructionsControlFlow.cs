@@ -106,9 +106,9 @@ namespace RetroCore.CPU.Intelx86.Instructions
         /// </summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         // Clock cycles per CPU (see CyclesAttribute): Reg = register operands or none, Mem = memory operand without the address cost; not yet checked against a manual.
-        [Cycles(CpuLevel.Intel8086, Reg = 15)]
-        [Cycles(CpuLevel.Intel80186, Reg = 14)]
-        [Cycles(CpuLevel.Intel80286, Reg = 7)]
+        [Cycles(CpuLevel.Intel8086, Reg = 0, Source = "TODO")]
+        [Cycles(CpuLevel.Intel80186, Reg = 0, Source = "TODO")]
+        [Cycles(CpuLevel.Intel80286, Reg = 0, Source = "TODO")]
         // 80386 and 80486 (see CyclesAttribute): copied from Intel's manuals; Mem is the WHOLE memory-form count, address included.
         [Cycles(CpuLevel.Intel80386, Reg = 7, Taken = 7, Source = "80386 PRM (1986), 386INTEL.PT2 line 5765; printed as 7+m, the +m (parts of the next instruction) is not charged")]
         [Cycles(CpuLevel.Intel80486, Reg = 3, Source = "i486 PRM (1992), ch26 486prm.txt line 29785; App E 486prm.txt line 35437 (page E-7, PDF p.819)")]
@@ -127,9 +127,9 @@ namespace RetroCore.CPU.Intelx86.Instructions
         /// <summary><c>0xEB</c> — JMP short rel8.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         // Clock cycles per CPU (see CyclesAttribute): Reg = register operands or none, Mem = memory operand without the address cost; not yet checked against a manual.
-        [Cycles(CpuLevel.Intel8086, Reg = 15)]
-        [Cycles(CpuLevel.Intel80186, Reg = 14)]
-        [Cycles(CpuLevel.Intel80286, Reg = 7)]
+        [Cycles(CpuLevel.Intel8086, Reg = 0, Source = "TODO")]
+        [Cycles(CpuLevel.Intel80186, Reg = 0, Source = "TODO")]
+        [Cycles(CpuLevel.Intel80286, Reg = 0, Source = "TODO")]
         // 80386 and 80486 (see CyclesAttribute): copied from Intel's manuals; Mem is the WHOLE memory-form count, address included.
         [Cycles(CpuLevel.Intel80386, Reg = 7, Taken = 7, Source = "80386 PRM (1986), 386INTEL.PT2 line 5764; printed as 7+m, the +m (parts of the next instruction) is not charged")]
         [Cycles(CpuLevel.Intel80486, Reg = 3, Source = "i486 PRM (1992), ch26 486prm.txt line 29784; App E 486prm.txt line 35437 (page E-7, PDF p.819)")]
@@ -150,9 +150,9 @@ namespace RetroCore.CPU.Intelx86.Instructions
         /// </summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         // Clock cycles per CPU (see CyclesAttribute): Reg = register operands or none, Mem = memory operand without the address cost; not yet checked against a manual.
-        [Cycles(CpuLevel.Intel8086, Reg = 15)]
-        [Cycles(CpuLevel.Intel80186, Reg = 14)]
-        [Cycles(CpuLevel.Intel80286, Reg = 11)]
+        [Cycles(CpuLevel.Intel8086, Reg = 0, Source = "TODO")]
+        [Cycles(CpuLevel.Intel80186, Reg = 0, Source = "TODO")]
+        [Cycles(CpuLevel.Intel80286, Reg = 0, Source = "TODO")]
         // 80386 and 80486 (see CyclesAttribute): copied from Intel's manuals; Mem is the WHOLE memory-form count, address included.
         [Cycles(CpuLevel.Intel80386, Reg = 12, Taken = 12, Source = "80386 PRM (1986), 386INTEL.PT2 line 5768; printed as 12+m, the +m (parts of the next instruction) is not charged")]
         [Cycles(CpuLevel.Intel80486, Reg = 17, Source = "i486 PRM (1992), ch26 486prm.txt line 29788 prints 17pm=19; App E 486prm.txt line 35617 (page E-9, PDF p.821)")]
@@ -203,9 +203,9 @@ namespace RetroCore.CPU.Intelx86.Instructions
         /// </summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         // Clock cycles per CPU (see CyclesAttribute): Reg = register operands or none, Mem = memory operand without the address cost; not yet checked against a manual.
-        [Cycles(CpuLevel.Intel8086, Reg = 19)]
-        [Cycles(CpuLevel.Intel80186, Reg = 15)]
-        [Cycles(CpuLevel.Intel80286, Reg = 7)]
+        [Cycles(CpuLevel.Intel8086, Reg = 0, Source = "TODO")]
+        [Cycles(CpuLevel.Intel80186, Reg = 0, Source = "TODO")]
+        [Cycles(CpuLevel.Intel80286, Reg = 0, Source = "TODO")]
         // 80386 and 80486 (see CyclesAttribute): copied from Intel's manuals; Mem is the WHOLE memory-form count, address included.
         [Cycles(CpuLevel.Intel80386, Reg = 7, Taken = 7, Source = "80386 PRM (1986), 386INTEL.PT2 line 3586; printed as 7+m, the +m (parts of the next instruction) is not charged")]
         [Cycles(CpuLevel.Intel80486, Reg = 3, Source = "i486 PRM (1992), ch26 486prm.txt line 24528; App E 486prm.txt line 35437 (page E-7, PDF p.819)")]
@@ -237,9 +237,9 @@ namespace RetroCore.CPU.Intelx86.Instructions
         /// </remarks>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         // Clock cycles per CPU (see CyclesAttribute): Reg = register operands or none, Mem = memory operand without the address cost; not yet checked against a manual.
-        [Cycles(CpuLevel.Intel8086, Reg = 28)]
-        [Cycles(CpuLevel.Intel80186, Reg = 23)]
-        [Cycles(CpuLevel.Intel80286, Reg = 13)]
+        [Cycles(CpuLevel.Intel8086, Reg = 0, Source = "TODO")]
+        [Cycles(CpuLevel.Intel80186, Reg = 0, Source = "TODO")]
+        [Cycles(CpuLevel.Intel80286, Reg = 0, Source = "TODO")]
         // 80386 and 80486 (see CyclesAttribute): copied from Intel's manuals; Mem is the WHOLE memory-form count, address included.
         [Cycles(CpuLevel.Intel80386, Reg = 17, Taken = 17, Source = "80386 PRM (1986), 386INTEL.PT2 line 3590; printed as 17+m, the +m (parts of the next instruction) is not charged")]
         [Cycles(CpuLevel.Intel80486, Reg = 18, Source = "i486 PRM (1992), ch26 486prm.txt line 24530; App E 486prm.txt line 35529 (page E-8, PDF p.820)")]
@@ -292,9 +292,9 @@ namespace RetroCore.CPU.Intelx86.Instructions
         /// </summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         // Clock cycles per CPU (see CyclesAttribute): Reg = register operands or none, Mem = memory operand without the address cost; not yet checked against a manual.
-        [Cycles(CpuLevel.Intel8086, Reg = 20)]
-        [Cycles(CpuLevel.Intel80186, Reg = 16)]
-        [Cycles(CpuLevel.Intel80286, Reg = 11)]
+        [Cycles(CpuLevel.Intel8086, Reg = 0, Source = "TODO")]
+        [Cycles(CpuLevel.Intel80186, Reg = 0, Source = "TODO")]
+        [Cycles(CpuLevel.Intel80286, Reg = 0, Source = "TODO")]
         // 80386 and 80486 (see CyclesAttribute): copied from Intel's manuals; Mem is the WHOLE memory-form count, address included.
         [Cycles(CpuLevel.Intel80386, Reg = 10, Taken = 10, Source = "80386 PRM (1986), 386INTEL.PT2 line 8372; printed as 10+m, the +m (parts of the next instruction) is not charged")]
         [Cycles(CpuLevel.Intel80486, Reg = 5, Source = "i486 PRM (1992), ch26 486prm.txt line 32578; App E 486prm.txt line 35437 (page E-7, PDF p.819)")]
@@ -321,9 +321,9 @@ namespace RetroCore.CPU.Intelx86.Instructions
         /// </summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         // Clock cycles per CPU (see CyclesAttribute): Reg = register operands or none, Mem = memory operand without the address cost; not yet checked against a manual.
-        [Cycles(CpuLevel.Intel8086, Reg = 24)]
-        [Cycles(CpuLevel.Intel80186, Reg = 18)]
-        [Cycles(CpuLevel.Intel80286, Reg = 11)]
+        [Cycles(CpuLevel.Intel8086, Reg = 0, Source = "TODO")]
+        [Cycles(CpuLevel.Intel80186, Reg = 0, Source = "TODO")]
+        [Cycles(CpuLevel.Intel80286, Reg = 0, Source = "TODO")]
         // 80386 and 80486 (see CyclesAttribute): copied from Intel's manuals; Mem is the WHOLE memory-form count, address included.
         [Cycles(CpuLevel.Intel80386, Reg = 10, Taken = 10, Source = "80386 PRM (1986), 386INTEL.PT2 line 8377; printed as 10+m, the +m (parts of the next instruction) is not charged")]
         [Cycles(CpuLevel.Intel80486, Reg = 5, Source = "i486 PRM (1992), ch26 486prm.txt line 32581; App E 486prm.txt line 35437 (page E-7, PDF p.819)")]
@@ -357,9 +357,9 @@ namespace RetroCore.CPU.Intelx86.Instructions
         /// </summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         // Clock cycles per CPU (see CyclesAttribute): Reg = register operands or none, Mem = memory operand without the address cost; not yet checked against a manual.
-        [Cycles(CpuLevel.Intel8086, Reg = 32)]
-        [Cycles(CpuLevel.Intel80186, Reg = 22)]
-        [Cycles(CpuLevel.Intel80286, Reg = 15)]
+        [Cycles(CpuLevel.Intel8086, Reg = 0, Source = "TODO")]
+        [Cycles(CpuLevel.Intel80186, Reg = 0, Source = "TODO")]
+        [Cycles(CpuLevel.Intel80286, Reg = 0, Source = "TODO")]
         // 80386 and 80486 (see CyclesAttribute): copied from Intel's manuals; Mem is the WHOLE memory-form count, address included.
         [Cycles(CpuLevel.Intel80386, Reg = 18, Taken = 18, Source = "80386 PRM (1986), 386INTEL.PT2 line 8373; printed as 18+m, the +m (parts of the next instruction) is not charged")]
         [Cycles(CpuLevel.Intel80486, Reg = 13, Source = "i486 PRM (1992), App E 486prm.txt line 35529 (page E-8, PDF p.820); ch26 486prm.txt line 32579 (PDF p.745)")]
@@ -374,9 +374,9 @@ namespace RetroCore.CPU.Intelx86.Instructions
         /// </summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         // Clock cycles per CPU (see CyclesAttribute): Reg = register operands or none, Mem = memory operand without the address cost; not yet checked against a manual.
-        [Cycles(CpuLevel.Intel8086, Reg = 31)]
-        [Cycles(CpuLevel.Intel80186, Reg = 25)]
-        [Cycles(CpuLevel.Intel80286, Reg = 15)]
+        [Cycles(CpuLevel.Intel8086, Reg = 0, Source = "TODO")]
+        [Cycles(CpuLevel.Intel80186, Reg = 0, Source = "TODO")]
+        [Cycles(CpuLevel.Intel80286, Reg = 0, Source = "TODO")]
         // 80386 and 80486 (see CyclesAttribute): copied from Intel's manuals; Mem is the WHOLE memory-form count, address included.
         [Cycles(CpuLevel.Intel80386, Reg = 18, Taken = 18, Source = "80386 PRM (1986), 386INTEL.PT2 line 8379; printed as 18+m, the +m (parts of the next instruction) is not charged")]
         [Cycles(CpuLevel.Intel80486, Reg = 14, Source = "i486 PRM (1992), App E 486prm.txt line 35529 (page E-8, PDF p.820); ch26 486prm.txt line 32582 (PDF p.745)")]
@@ -765,9 +765,9 @@ namespace RetroCore.CPU.Intelx86.Instructions
         /// </remarks>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         // Clock cycles per CPU (see CyclesAttribute): Reg = register operands or none, Mem = memory operand without the address cost; not yet checked against a manual.
-        [Cycles(CpuLevel.Intel8086, Reg = 32)]
-        [Cycles(CpuLevel.Intel80186, Reg = 28)]
-        [Cycles(CpuLevel.Intel80286, Reg = 17)]
+        [Cycles(CpuLevel.Intel8086, Reg = 0, Source = "TODO")]
+        [Cycles(CpuLevel.Intel80186, Reg = 0, Source = "TODO")]
+        [Cycles(CpuLevel.Intel80286, Reg = 0, Source = "TODO")]
         // 80386 and 80486 (see CyclesAttribute): copied from Intel's manuals; Mem is the WHOLE memory-form count, address included.
         [Cycles(CpuLevel.Intel80386, Reg = 22, Source = "80386 PRM (1986), 386INTEL.PT2 line 5320")]
         [Cycles(CpuLevel.Intel80486, Reg = 15, Source = "i486 PRM (1992), ch26 486prm.txt line 29311; App E 486prm.txt line 35952 (page E-13, PDF p.825)")]
@@ -946,8 +946,8 @@ namespace RetroCore.CPU.Intelx86.Instructions
         /// </summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         // Clock cycles per CPU (see CyclesAttribute): Reg = register operands or none, Mem = memory operand without the address cost; not yet checked against a manual.
-        [Cycles(CpuLevel.Intel8086, Reg = 4)]
-        [Cycles(CpuLevel.Intel80186, Reg = 4)]
+        [Cycles(CpuLevel.Intel8086, Reg = 0, Source = "TODO")]
+        [Cycles(CpuLevel.Intel80186, Reg = 0, Source = "TODO")]
         [Cycles(CpuLevel.Intel80286, Reg = 3, Taken = 7, Source = "80286 PRM (210498-005, 1987), page B-54; printed as 7,noj=3")]
         // 80386 and 80486 (see CyclesAttribute): copied from Intel's manuals; Mem is the WHOLE memory-form count, address included.
         [Cycles(CpuLevel.Intel80386, Reg = 3, Taken = 7, Source = "80386 PRM (1986), 386INTEL.PT2 line 5591; printed as 7+m,3 (taken, not taken)")]
@@ -993,8 +993,8 @@ namespace RetroCore.CPU.Intelx86.Instructions
         /// <summary><c>0xE0</c> — LOOPNZ rel8: decrement CX; if CX is nonzero and ZF==0 then branch.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         // Clock cycles per CPU (see CyclesAttribute): Reg = register operands or none, Mem = memory operand without the address cost; not yet checked against a manual.
-        [Cycles(CpuLevel.Intel8086, Reg = 6)]
-        [Cycles(CpuLevel.Intel80186, Reg = 6)]
+        [Cycles(CpuLevel.Intel8086, Reg = 0, Source = "TODO")]
+        [Cycles(CpuLevel.Intel80186, Reg = 0, Source = "TODO")]
         [Cycles(CpuLevel.Intel80286, Reg = 4, Taken = 8, Source = "80286 PRM (210498-005, 1987), page B-70; printed as 8,noj=4")]
         // 80386 and 80486 (see CyclesAttribute): copied from Intel's manuals; Mem is the WHOLE memory-form count, address included.
         [Cycles(CpuLevel.Intel80386, Reg = 11, Taken = 11, Source = "80386 PRM (1986), 386INTEL.PT2 line 6687; printed as 11+m, the +m (parts of the next instruction) is not charged")]
@@ -1012,8 +1012,8 @@ namespace RetroCore.CPU.Intelx86.Instructions
         /// <summary><c>0xE1</c> — LOOPZ rel8: decrement CX; if CX is nonzero and ZF==1 then branch.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         // Clock cycles per CPU (see CyclesAttribute): Reg = register operands or none, Mem = memory operand without the address cost; not yet checked against a manual.
-        [Cycles(CpuLevel.Intel8086, Reg = 6)]
-        [Cycles(CpuLevel.Intel80186, Reg = 6)]
+        [Cycles(CpuLevel.Intel8086, Reg = 0, Source = "TODO")]
+        [Cycles(CpuLevel.Intel80186, Reg = 0, Source = "TODO")]
         [Cycles(CpuLevel.Intel80286, Reg = 4, Taken = 8, Source = "80286 PRM (210498-005, 1987), page B-70; printed as 8,noj=4")]
         // 80386 and 80486 (see CyclesAttribute): copied from Intel's manuals; Mem is the WHOLE memory-form count, address included.
         [Cycles(CpuLevel.Intel80386, Reg = 11, Taken = 11, Source = "80386 PRM (1986), 386INTEL.PT2 line 6685; printed as 11+m, the +m (parts of the next instruction) is not charged")]
@@ -1031,8 +1031,8 @@ namespace RetroCore.CPU.Intelx86.Instructions
         /// <summary><c>0xE2</c> — LOOP rel8: <c>--CX; if CX!=0 branch</c>.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         // Clock cycles per CPU (see CyclesAttribute): Reg = register operands or none, Mem = memory operand without the address cost; not yet checked against a manual.
-        [Cycles(CpuLevel.Intel8086, Reg = 5)]
-        [Cycles(CpuLevel.Intel80186, Reg = 6)]
+        [Cycles(CpuLevel.Intel8086, Reg = 0, Source = "TODO")]
+        [Cycles(CpuLevel.Intel80186, Reg = 0, Source = "TODO")]
         [Cycles(CpuLevel.Intel80286, Reg = 4, Taken = 8, Source = "80286 PRM (210498-005, 1987), page B-70; printed as 8,noj=4")]
         // 80386 and 80486 (see CyclesAttribute): copied from Intel's manuals; Mem is the WHOLE memory-form count, address included.
         [Cycles(CpuLevel.Intel80386, Reg = 11, Taken = 11, Source = "80386 PRM (1986), 386INTEL.PT2 line 6684; printed as 11+m, the +m (parts of the next instruction) is not charged")]
@@ -1050,8 +1050,8 @@ namespace RetroCore.CPU.Intelx86.Instructions
         /// <summary><c>0xE3</c> — JCXZ rel8: branch if CX==0. CX is NOT modified.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         // Clock cycles per CPU (see CyclesAttribute): Reg = register operands or none, Mem = memory operand without the address cost; not yet checked against a manual.
-        [Cycles(CpuLevel.Intel8086, Reg = 6)]
-        [Cycles(CpuLevel.Intel80186, Reg = 5)]
+        [Cycles(CpuLevel.Intel8086, Reg = 0, Source = "TODO")]
+        [Cycles(CpuLevel.Intel80186, Reg = 0, Source = "TODO")]
         [Cycles(CpuLevel.Intel80286, Reg = 4, Taken = 8, Source = "80286 PRM (210498-005, 1987), page B-54; printed as 8,noj=4")]
         // 80386 and 80486 (see CyclesAttribute): copied from Intel's manuals; Mem is the WHOLE memory-form count, address included.
         [Cycles(CpuLevel.Intel80386, Reg = 5, Taken = 9, Source = "80386 PRM (1986), 386INTEL.PT2 line 5599; printed as 9+m,5 (taken, not taken)")]
@@ -1146,8 +1146,8 @@ namespace RetroCore.CPU.Intelx86.Instructions
         /// </remarks>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         // Clock cycles per CPU (see CyclesAttribute): Reg = register operands or none, Mem = memory operand without the address cost; not yet checked against a manual.
-        [Cycles(CpuLevel.Intel80186, Reg = 15)]
-        [Cycles(CpuLevel.Intel80286, Reg = 11)]
+        [Cycles(CpuLevel.Intel80186, Reg = 0, Source = "TODO")]
+        [Cycles(CpuLevel.Intel80286, Reg = 0, Source = "TODO")]
         // 80386 and 80486 (see CyclesAttribute): copied from Intel's manuals; Mem is the WHOLE memory-form count, address included.
         [Cycles(CpuLevel.Intel80386, Reg = 10, Source = "80386 PRM (1986), 386INTEL.PT2 line 4571")]
         [Cycles(CpuLevel.Intel80486, Reg = 14, Source = "i486 PRM (1992), ch26 486prm.txt line 25657; App E 486prm.txt line 35529 (page E-8, PDF p.820)")]
@@ -1330,8 +1330,8 @@ namespace RetroCore.CPU.Intelx86.Instructions
         /// </remarks>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         // Clock cycles per CPU (see CyclesAttribute): Reg = register operands or none, Mem = memory operand without the address cost; not yet checked against a manual.
-        [Cycles(CpuLevel.Intel80186, Reg = 8)]
-        [Cycles(CpuLevel.Intel80286, Reg = 5)]
+        [Cycles(CpuLevel.Intel80186, Reg = 0, Source = "TODO")]
+        [Cycles(CpuLevel.Intel80286, Reg = 0, Source = "TODO")]
         // 80386 and 80486 (see CyclesAttribute): copied from Intel's manuals; Mem is the WHOLE memory-form count, address included.
         [Cycles(CpuLevel.Intel80386, Reg = 4, Source = "80386 PRM (1986), 386INTEL.PT2 line 6203")]
         [Cycles(CpuLevel.Intel80486, Reg = 5, Source = "i486 PRM (1992), ch26 486prm.txt line 30260; App E 486prm.txt line 35529 (page E-8, PDF p.820)")]
@@ -1421,8 +1421,8 @@ namespace RetroCore.CPU.Intelx86.Instructions
         /// </remarks>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         // Clock cycles per CPU (see CyclesAttribute): Reg = register operands or none, Mem = memory operand without the address cost; not yet checked against a manual.
-        [Cycles(CpuLevel.Intel80186, Reg = 33)]
-        [Cycles(CpuLevel.Intel80286, Reg = 13)]
+        [Cycles(CpuLevel.Intel80186, Reg = 0, Source = "TODO")]
+        [Cycles(CpuLevel.Intel80286, Reg = 0, Source = "TODO")]
         // 80386 and 80486 (see CyclesAttribute): copied from Intel's manuals; Mem is the WHOLE memory-form count, address included.
         [Cycles(CpuLevel.Intel80386, Mem = 10, Source = "80386 PRM (1986), 386INTEL.PT2 line 3116")]
         [Cycles(CpuLevel.Intel80486, Mem = 7, Source = "i486 PRM (1992), ch26 486prm.txt line 24001; App E 486prm.txt line 35952 (page E-13, PDF p.825)")]

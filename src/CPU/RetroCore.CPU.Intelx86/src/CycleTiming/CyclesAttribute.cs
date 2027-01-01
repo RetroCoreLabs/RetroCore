@@ -23,8 +23,8 @@ namespace RetroCore.CPU.Intelx86.CycleTiming
     /// Example, on the handler for ADD r/m8,r8 (opcode 00):
     /// </para>
     /// <code>
-    /// [Cycles(CpuLevel.Intel8086, Reg = 3, Mem = 16)]
-    /// [Cycles(CpuLevel.Intel80286, Reg = 2, Mem = 7)]
+    /// [Cycles(CpuLevel.Intel8086, Reg = 0, Mem = 0, Source = "TODO")]
+    /// [Cycles(CpuLevel.Intel80286, Reg = 0, Mem = 0, Source = "TODO")]
     /// </code>
     /// <para>
     /// This reads: on an 8086, 3 clocks when both operands are registers, and 16 clocks plus the

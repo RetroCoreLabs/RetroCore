@@ -21,54 +21,6 @@ namespace RetroCore.CPU.Intelx86.Tests
     public class CycleLabelTests
     {
         /// <summary>
-        /// The labels hold the same numbers as the per-form tables the core used before them
-        /// (<see cref="CycleTables"/>), opcode by opcode, on the 8086, 8088, 80186 and 80286.
-        /// </summary>
-        /// <remarks>
-        /// One correction is expected: before the labels, 0x80, 0x82 and 0x83 were charged the
-        /// word-immediate form and 0xF7 the byte forms of TEST, NOT, NEG, MUL, IMUL, DIV and IDIV;
-        /// the labels carry the form each opcode really is (byte immediate, sign-extended
-        /// immediate, word). An opcode the old tables had no form for is not compared: until
-        /// 2026-11-11 it cost <see cref="CycleLabels.FallbackCycles"/>, and its label now holds the
-        /// count Intel prints, pinned by The_8086_80186_80286_costs_added_from_the_manuals.
-        /// </remarks>
-        /// <param name="level">
-        /// The CPU.
-        /// </param>
-        [TestCase(CpuLevel.Intel8086)]
-        [TestCase(CpuLevel.Intel8088)]
-        [TestCase(CpuLevel.Intel80186)]
-        [TestCase(CpuLevel.Intel80286)]
-        public void Labels_hold_the_numbers_of_the_old_tables(CpuLevel level)
-        {
-            DispatchTable t = new DispatchTable(level);
-            byte[] timing = CycleTables.For(level);
-            StringBuilder diff = new StringBuilder();
-            for (int b = 0; b < 256; b++)
-            {
-                if (b == 0x0F)
-                {
-                    continue;
-                }
-                byte g = CycleTables.OpGroup[b];
-                if (g != 0)
-                {
-                    Assert.That(t.IsGroup[b], Is.True, "0x" + b.ToString("X2") + " is a group opcode");
-                    for (int r = 0; r < 8; r++)
-                    {
-                        Check(diff, b, r, "reg", t.GroupCostReg[b * 8 + r], Old(timing, Fix(b, CycleTables.GroupSlotReg[g - 1][r])));
-                        Check(diff, b, r, "mem", t.GroupCostMem[b * 8 + r], Old(timing, Fix(b, CycleTables.GroupSlotMem[g - 1][r])));
-                    }
-                    continue;
-                }
-                Assert.That(t.IsGroup[b], Is.False, "0x" + b.ToString("X2") + " is not a group opcode");
-                Check(diff, b, -1, "reg", t.CostReg[b], Old(timing, t.OpReg[b]));
-                Check(diff, b, -1, "mem", t.CostMem[b], Old(timing, t.OpMem[b]));
-            }
-            Assert.That(diff.ToString(), Is.Empty, "costs that differ from the old tables on " + level);
-        }
-
-        /// <summary>
         /// On the 80386 and 80486 an instruction costs the count Intel's manual prints for it,
         /// read from the handler's label, for the register and the memory form.
         /// </summary>
@@ -509,59 +461,6 @@ namespace RetroCore.CPU.Intelx86.Tests
                 return;
             }
             without.Add(name);
-        }
-
-        // The old tables' cost, or -1 for an opcode they had no form for: that opcode's label
-        // holds the count Intel prints (pinned by The_8086_80186_80286_costs_added_from_the_manuals)
-        // or none, so there is nothing old to compare it with.
-        private static int Old(byte[] timing, CycleSlot slot)
-        {
-            return slot == CycleTables.Unmapped ? -1 : timing[(int)slot];
-        }
-
-        private static void Check(StringBuilder diff, int op, int sub, string form, int actual, int expected)
-        {
-            if (expected >= 0 && actual != expected)
-            {
-                diff.Append("0x").Append(op.ToString("X2")).Append(sub >= 0 ? " /" + sub : "").Append(' ').Append(form)
-                    .Append(": ").Append(actual).Append(" instead of ").Append(expected).Append('\n');
-            }
-        }
-
-        // The form each group opcode really is (see the remarks of the first test).
-        private static CycleSlot Fix(int b, CycleSlot x)
-        {
-            if (b == 0x80 || b == 0x82)
-            {
-                if (x == CycleSlot.AluRI16) return CycleSlot.AluRI8;
-                if (x == CycleSlot.AluMI16) return CycleSlot.AluMI8;
-                if (x == CycleSlot.AluMI16Ro) return CycleSlot.AluMI8Ro;
-            }
-            if (b == 0x83)
-            {
-                if (x == CycleSlot.AluRI16) return CycleSlot.AluR16I8;
-                if (x == CycleSlot.AluMI16) return CycleSlot.AluM16I8;
-                if (x == CycleSlot.AluMI16Ro) return CycleSlot.AluM16I8Ro;
-            }
-            if (b == 0xF7)
-            {
-                switch (x)
-                {
-                    case CycleSlot.AluRI8: return CycleSlot.AluRI16;
-                    case CycleSlot.AluMI8Ro: return CycleSlot.AluMI16Ro;
-                    case CycleSlot.NegNotR8: return CycleSlot.NegNotR16;
-                    case CycleSlot.NegNotM8: return CycleSlot.NegNotM16;
-                    case CycleSlot.MulR8: return CycleSlot.MulR16;
-                    case CycleSlot.MulM8: return CycleSlot.MulM16;
-                    case CycleSlot.ImulR8: return CycleSlot.ImulR16;
-                    case CycleSlot.ImulM8: return CycleSlot.ImulM16;
-                    case CycleSlot.DivR8: return CycleSlot.DivR16;
-                    case CycleSlot.DivM8: return CycleSlot.DivM16;
-                    case CycleSlot.IdivR8: return CycleSlot.IdivR16;
-                    case CycleSlot.IdivM8: return CycleSlot.IdivM16;
-                }
-            }
-            return x;
         }
     }
 }
