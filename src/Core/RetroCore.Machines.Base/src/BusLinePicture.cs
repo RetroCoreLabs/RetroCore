@@ -86,8 +86,13 @@ namespace RetroCore.Machines.Base
             BusLinePicture picture = new BusLinePicture { LineNames = lines.LineNames };
             BusTraceRecorder store = trace.LineRecorder ?? trace.Recorder;
             int begin = store.FirstAtOrAfter(transfer.FirstRecord);
-            int end = LetGo(store, lines, store.FirstAtOrAfter(transfer.LastRecord + 1));
-            begin = CallBefore(store, lines, begin);
+            int end = store.FirstAtOrAfter(transfer.LastRecord + 1);
+            if (end > begin)
+            {
+                // With no change of its own kept, the changes beside it belong to others.
+                end = LetGo(store, lines, end);
+                begin = CallBefore(store, lines, begin);
+            }
             picture.ChangesInAll = end - begin;
             picture.FirstChange = System.Math.Clamp(first, 0, System.Math.Max(0, picture.ChangesInAll - 1));
             picture.StartIsLost = begin == 0 && store.Count > 0 && store.Lost > 0

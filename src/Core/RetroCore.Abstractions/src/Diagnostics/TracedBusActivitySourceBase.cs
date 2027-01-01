@@ -215,9 +215,43 @@ namespace RetroCore.Abstractions.Diagnostics
         /// </param>
         protected void Record(uint address, uint value, BusActivityKind kind, int member)
         {
-            BusTraceClock? clock = Clock;
-            ulong time = clock != null ? clock() : 0;
+            _recorder!.Add(Now(), address, value, kind, member);
+        }
+
+        /// <summary>
+        /// Stores one event of a moment already read with <see cref="Now"/>, for a bus that makes more than
+        /// one thing of an event: they then have one time, and the clock is read once.
+        /// </summary>
+        /// <param name="time">
+        /// The moment.
+        /// </param>
+        /// <param name="address">
+        /// Where on the bus.
+        /// </param>
+        /// <param name="value">
+        /// The value carried.
+        /// </param>
+        /// <param name="kind">
+        /// What happened.
+        /// </param>
+        /// <param name="member">
+        /// Which device did it.
+        /// </param>
+        protected void RecordAt(ulong time, uint address, uint value, BusActivityKind kind, int member)
+        {
             _recorder!.Add(time, address, value, kind, member);
+        }
+
+        /// <summary>
+        /// Reads the clock the records are stamped with.
+        /// </summary>
+        /// <returns>
+        /// The moment; 0 without a clock.
+        /// </returns>
+        protected ulong Now()
+        {
+            BusTraceClock? clock = Clock;
+            return clock != null ? clock() : 0;
         }
 
         /// <summary>
