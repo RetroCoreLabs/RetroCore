@@ -10,7 +10,7 @@ using NUnit.Framework;
 namespace RetroCore.CPU.Microcode.ND500UC.Tests
 {
     /// <summary>
-    /// Divisions, and rounding to 32 bits, with the results that Norsk Data expects of the machine: tables in the modules FLOAT-ARIT and FLOAT-CONR of the test program
+    /// Divisions, powers, and rounding to 32 bits, with the results that Norsk Data expects of the machine: tables in the modules FLOAT-ARIT, FLOAT-CONR and FLOAT-FUNC of the test program
     /// DESMODUR, version 88.02.01.
     /// </summary>
     /// <remarks>
@@ -144,11 +144,52 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
             Assert.That((after.A[0].ToString("X8"), (s1 & Looked).ToString("X")), Is.EqualTo((result.ToString("X8"), status.ToString("X"))));
         }
 
+        /// <summary>
+        /// D1 AXI, a number in memory to an integer power, from the module FLOAT-FUNC. The negative powers end with a division.
+        /// </summary>
+        /// <param name="number">
+        /// The number.
+        /// </param>
+        /// <param name="power">
+        /// The power.
+        /// </param>
+        /// <param name="result">
+        /// The result in the table.
+        /// </param>
+        /// <param name="status">
+        /// The status in the table.
+        /// </param>
+        [TestCase(0x4040000000000000ul, 1, 0x4040000000000000ul, 0x0u)]
+        [TestCase(0x4090000000000000ul, 3, 0x413D000000000000ul, 0x0u)]
+        [TestCase(0xC090000000000000ul, 3, 0xC13D000000000000ul, 0x80u)]
+        [TestCase(0x4090000000000000ul, -3, 0x3F4189374BC6A7F0ul, 0x0u)]
+        [TestCase(0xC090000000000000ul, -3, 0xBF4189374BC6A7F0ul, 0x80u)]
+        [TestCase(0x40D8000000000000ul, 1, 0x40D8000000000000ul, 0x0u)]
+        [TestCase(0x40E0000000000000ul, 100, 0x7FFFFFFFFFFFFFFFul, 0x4000u)]
+        [TestCase(0x4000000000000000ul, 1, 0x4000000000000000ul, 0x0u)]
+        [TestCase(0x3F91EB851EB851ECul, 100, 0x0000000000000000ul, 0x2020u)]
+        [TestCase(0x0000000000000000ul, -1, 0x7FFFFFFFFFFFFFFFul, 0x10000u)]
+        [TestCase(0x4040000000000000ul, 0, 0x4040000000000000ul, 0x0u)]
+        [TestCase(0x0000000000000000ul, 0, 0x4040000000000000ul, 0x0u)]
+        [TestCase(0x4040000000000000ul, 2147483647, 0x4040000000000000ul, 0x0u)]
+        [TestCase(0x4080000000000000ul, -1, 0x4000000000000000ul, 0x0u)]
+        [TestCase(0x40D8000000000000ul, 100, 0x7DBB0E21DE398D6Cul, 0x0u)]
+        [TestCase(0x3F9C28F500000000ul, 100, 0x026177EAA3C125F0ul, 0x0u)]
+        [TestCase(0x3F9C28F5C28F5C29ul, 100, 0x0261783B048D7370ul, 0x0u)]
+        public void Power(ulong number, int power, ulong result, uint status)
+        {
+            OracleState seed = new OracleState { B = Local };
+            byte[] code = [0xFC, 0xC4, 0x42, 0xCF, (byte)(power >> 24), (byte)(power >> 16), (byte)(power >> 8), (byte)power];
+            OracleState after = Run(code, seed, [new OracleRunner.MemCell(Local + 8, 4, (uint)(number >> 32)), new OracleRunner.MemCell(Local + 12, 4, (uint)number)], out uint s1);
+            ulong got = ((ulong)after.A[0] << 32) | after.E[0];
+            Assert.That((got.ToString("X16"), (s1 & Looked).ToString("X")), Is.EqualTo((result.ToString("X16"), status.ToString("X"))));
+        }
+
         // B.8 holds the operand.
         private static OracleState Run(byte[] code, OracleState seed, OracleRunner.MemCell[] operand, out uint status)
         {
             uint s1 = 0;
-            OracleState after = OracleRunner.RunMicroOnly(code, seed, operand, [], out _, microInspect: cpu => s1 = cpu.Regs.S1);
+            OracleState after = OracleRunner.RunMicroOnly(code, seed, operand, [], out _, microInspect: cpu => s1 = cpu.Regs.S1, budgetOverride: 1000);
             status = s1;
             return after;
         }
