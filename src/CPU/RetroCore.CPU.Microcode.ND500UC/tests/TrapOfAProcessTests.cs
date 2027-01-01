@@ -38,7 +38,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
         private const uint Moved = 8;
 
         // Runs the process until it stops. Gives the number of the trap that the ND-100 gets and P.
-        private static (uint Number, uint P) Run(byte[] program, byte[] handler, int number, uint enable1, uint enable2, uint status, uint capabilityOfSegment0, out CpuND500UC cpu, uint mother = 0, uint count = 0)
+        private static (uint Number, uint P) Run(byte[] program, byte[] handler, int number, uint enable1, uint enable2, uint status, uint capabilityOfSegment0, out CpuND500UC cpu, uint mother = 0, uint count = 0, uint modify = 0)
         {
             cpu = new CpuND500UC(TestImage.LoadStore());
             cpu.Reset();
@@ -68,6 +68,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
             memory.Write(Context + 30 * 4, 4, enable2);
             memory.Write(Context + 33 * 4, 4, mother);
             memory.Write(Context + 0xA8, 4, count);
+            memory.Write(Context + 35 * 4, 4, modify);
             memory.Write(Moved * 2048 + (TrapHandlers & 0xFFFF) + (uint)number * 4, 4, Handler);
             program.CopyTo(memory.Bytes, (int)Program);
             handler.CopyTo(memory.Bytes, (int)Handler);
@@ -239,6 +240,42 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
             Assert.That(end, Is.EqualTo((33u, Handler + 3)));
             Assert.That((InTheFrame(cpu, 0x10), InTheFrame(cpu, 8)), Is.EqualTo((0u, TrapHandlers + 0x100 + 0x10)));
             Assert.That(cpu.Memory!.Read(Context + 0xA8, 4), Is.EqualTo(0u), "the word at 250B");
+        }
+
+        /// <summary>
+        /// The overflow trap switched on by SETE while the overflow bit is already on: the trap is taken before the next instruction runs. Without a handler address
+        /// the ND-100 gets trap handler missing (37), and the overflow bit stays on.
+        /// </summary>
+        /// <remarks>
+        /// A handler address of 0 sends the microprogram from 011626B to 011633B and 011162B. There it reads the word at 224B of the process block (011164B, 011165B)
+        /// while paging is still on for the read of the handler address (011340B to 011342B), so the read goes through the data segment of the process. When the
+        /// process may not read that segment, the protect violation (36) is what the ND-100 gets.
+        /// </remarks>
+        /// <param name="handler">
+        /// True when trap 9 has a handler.
+        /// </param>
+        /// <param name="readable">
+        /// True when the process has a capability for data segment 0.
+        /// </param>
+        /// <param name="number">
+        /// The trap that the ND-100 gets.
+        /// </param>
+        /// <param name="place">
+        /// Where the process stopped.
+        /// </param>
+        /// <param name="left">
+        /// True when the overflow bit is still on.
+        /// </param>
+        [TestCase(true, true, 33u, Handler + 3, false)]
+        [TestCase(false, true, 37u, Program + 16, true)]
+        [TestCase(false, false, 36u, Program + 16, true)]
+        public void TrapSwitchedOnWithItsBitAlreadyOn(bool handler, bool readable, uint number, uint place, bool left)
+        {
+            const uint Overflow = (uint)S1Status.Overflow;
+            // W1 := largest number, W1 + largest number, SETE 9, W2 := 7, an illegal code
+            byte[] program = [0x0C, 0xCF, 0x7F, 0xFF, 0xFF, 0xFF, 0x54, 0xCF, 0x7F, 0xFF, 0xFF, 0xFF, 0xFD, 0x39, 0xCD, 9, 0x0D, 0x07, 0];
+            (uint Number, uint P) end = Run(program, [0xBC, 0x10, 0x20, 0x00], handler ? 9 : 10, 0, 0, 0, readable ? 0x8000u | PhysicalSegment : 0, out CpuND500UC cpu, modify: Overflow);
+            Assert.That((end.Number, end.P, (cpu.Regs.S1 & Overflow) != 0, cpu.Regs.X[1], cpu.Memory!.Read(Context + 29 * 4, 4)), Is.EqualTo((number, place, left, 0u, Overflow)));
         }
 
         /// <summary>

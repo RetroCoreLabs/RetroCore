@@ -6,6 +6,7 @@
 //
 
 using System;
+using System.Text;
 using NUnit.Framework;
 
 namespace RetroCore.CPU.Microcode.ND500UC.Tests
@@ -130,6 +131,32 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
             Assert.That((cells[0], _taken), Is.EqualTo((after, 1L)), "constant");
             Run(code, [0xD2], table, out cells, ote, bit);
             Assert.That((cells[0], _taken), Is.EqualTo((after, 1L)), "register");
+        }
+
+        /// <summary>
+        /// SETE and CLTE of a bit that the modify mask does not allow: the register keeps its value and the illegal operand value bit of the status goes on.
+        /// </summary>
+        /// <remarks>
+        /// 012533B and 012534B compare the new value with the old one under the mask, and 012537B sends every difference outside the mask to 005224B, which sets
+        /// bit 16 of the status. The reference manual says the same (ND-05.009.4, SETE: "will cause an illegal operand value trap condition").
+        /// </remarks>
+        /// <param name="second">
+        /// The second byte of the code: SETE or CLTE.
+        /// </param>
+        /// <param name="before">
+        /// OTE1 before and after.
+        /// </param>
+        [TestCase((byte)0x39, 0x800u)]
+        [TestCase((byte)0x3A, 0xA00u)]
+        public void TrapEnableBit_NotInTheModifyMask(byte second, uint before)
+        {
+            uint status = 0;
+            StringBuilder path = new StringBuilder();
+            OracleRunner.RunMicroOnly([0xFD, second, 0xCD, 9], new OracleState { B = Local }, [new OracleRunner.MemCell(Temm1, 4, 0), new OracleRunner.MemCell(Ote1, 4, before)],
+                [new OracleRunner.MemCell(Ote1, 4, 0)], out uint[] cells, microInspect: cpu => status = cpu.Regs.S1,
+                microPerTick: cpu => path.Append(Convert.ToString(cpu.State.Mpc, 8)).Append(' '));
+            Assert.That(path.ToString(), Does.EndWith(" 12533 12534 12535 12536 12544 7773 12545 7604 7605 7606 7767 12546 12547 12550 12551 12552 12553 12554 12555 7766 12556 12557 12537 5224 266 "));
+            Assert.That((cells[0], status & (uint)S1Status.IllegalOperandValue), Is.EqualTo((before, (uint)S1Status.IllegalOperandValue)));
         }
 
         /// <summary>16.8, to memory and to R2. The registers that are in the table come from there.</summary>
