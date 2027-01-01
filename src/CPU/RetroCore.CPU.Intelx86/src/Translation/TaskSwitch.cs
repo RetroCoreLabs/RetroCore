@@ -158,6 +158,17 @@ namespace RetroCore.CPU.Intelx86.Translation
                 SwitchToTss(ref cpu, selector, isCall, callerCs, callerEip, oldNtLinkBack: isCall);
                 return true;
             }
+            // A task gate must be marked present: "Task Gate must be present ELSE #NP(gate selector)" (386 DX
+            // manual of 1990, JMP page 17-89 and CALL page 17-44, under TASK-GATE, after the two privilege
+            // lines; 80286 manual of 1987, "Task Gate must be PRESENT else #NP (gate selector)", pages B-25 and
+            // B-57). Section 9.9.11 (page 9-17) names "a gate descriptor which is marked segment-not-present" as
+            // a cause of this fault. It is a fault on the instruction. Until this check was written a task gate
+            // with its present bit clear switched tasks.
+            if ((access5 & 0x80) == 0)
+            {
+                RaiseGateNotPresent(ref cpu, selector);
+                return true;
+            }
             // Task gate — read embedded TSS selector at bytes 2..3 and dispatch.
             {
                 byte gateB2 = SystemMemory.ReadByte(ref cpu, descAddr + 2u);
@@ -177,6 +188,18 @@ namespace RetroCore.CPU.Intelx86.Translation
                 Logger.LogLevel.CPU);
             Instructions.Instructions.RaiseFaultOnInstruction(ref cpu,
                 Instructions.Instructions.VectorGeneralProtection,
+                errorCode: (ushort)(selector & 0xFFFC));
+        }
+
+        // The other refusal of TryDispatchFar, kept out of it for the same reason.
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static void RaiseGateNotPresent(ref CpuState8086 cpu, ushort selector)
+        {
+            Logger.Log(
+                $"[8086] TaskSwitch: task gate {selector:X4} is not present — #NP",
+                Logger.LogLevel.CPU);
+            Instructions.Instructions.RaiseFaultOnInstruction(ref cpu,
+                Instructions.Instructions.VectorSegmentNotPresent,
                 errorCode: (ushort)(selector & 0xFFFC));
         }
 

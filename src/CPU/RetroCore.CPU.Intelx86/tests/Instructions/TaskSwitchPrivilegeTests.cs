@@ -6,7 +6,7 @@
 //
 
 using NUnit.Framework;
-using RetroCore.CPU.Intelx86.Translation;
+using static RetroCore.CPU.Intelx86.Tests.Instructions.TaskSwitchBench;
 
 namespace RetroCore.CPU.Intelx86.Tests.Instructions
 {
@@ -52,178 +52,6 @@ namespace RetroCore.CPU.Intelx86.Tests.Instructions
     [TestFixture]
     public class TaskSwitchPrivilegeTests
     {
-        private const uint GdtBase = 0x00020000u;
-        private const uint IdtBase = 0x00080000u;
-        private const uint TssBaseA = 0x000C0000u;     // the running task
-        private const uint TssBaseB = 0x000C1000u;     // the wanted task, descriptor DPL 0
-        private const uint TssBaseC = 0x000C2000u;     // a wanted task whose descriptor has DPL 3
-        private const uint Ring0DataBase = 0x000B0000u;
-        private const uint Ring3CodeBase = 0x000E0000u;
-        private const uint Ring0CodeBase = 0x000A0000u;
-
-        private const ushort SelCode0 = 0x0008;
-        private const ushort SelData0 = 0x0010;
-        private const ushort SelCode3 = 0x0018;
-        private const ushort SelData3 = 0x0020;
-        private const ushort SelTssA = 0x0028;
-        private const ushort SelTssB = 0x0030;         // TSS, DPL 0
-        private const ushort SelGate0 = 0x0038;        // task gate to B, DPL 0
-        private const ushort SelGate3 = 0x0040;        // task gate to B, DPL 3
-        private const ushort SelTssC = 0x0048;         // TSS, DPL 3
-
-        private const ushort GpHandler = 0xAABB;
-        private const ushort TsHandler = 0xCCDD;
-        private const ushort NewTaskIp = 0x1234;
-        private const ushort CodeStart = 0x0200;
-        private const ushort Ring0StackTop = 0x1000;
-
-        private const byte IntGateDpl0 = 0x60;         // IDT task gate, DPL 0
-        private const byte IntGateDpl3 = 0x61;         // IDT task gate, DPL 3
-
-        // One fixture for the 80286 and the 80386: 16-bit code and 16-bit interrupt gates on both, and the TSS of the
-        // processor (80286: type 1, the 44-byte layout of Figure 8-1 of its manual; 80386: type 9, 104 bytes).
-        private static Cpu8086 MakeCpu(CpuLevel level, out TestBus bus)
-        {
-            bool tss32 = level >= CpuLevel.Intel80386;
-            byte tssType = tss32 ? (byte)0x09 : (byte)0x01;
-            uint tssLimit = tss32 ? 0x67u : 0x2Bu;
-
-            bus = new TestBus();
-            Cpu8086 cpu = new Cpu8086(bus, level);
-            cpu.Reset();
-            SeedSeg(bus, GdtBase + SelCode0, 0xFFFF, Ring0CodeBase, 0x9A);
-            SeedSeg(bus, GdtBase + SelData0, 0xFFFF, Ring0DataBase, 0x92);
-            SeedSeg(bus, GdtBase + SelCode3, 0xFFFF, Ring3CodeBase, 0xFA);
-            SeedSeg(bus, GdtBase + SelData3, 0xFFFF, 0x000F0000, 0xF2);
-            SeedSeg(bus, GdtBase + SelTssA, tssLimit, TssBaseA, (byte)(0x80 | tssType));
-            SeedSeg(bus, GdtBase + SelTssB, tssLimit, TssBaseB, (byte)(0x80 | tssType));           // DPL 0
-            SeedGate(bus, GdtBase + SelGate0, 0, SelTssB, 0x85);                                   // task gate, DPL 0
-            SeedGate(bus, GdtBase + SelGate3, 0, SelTssB, 0xE5);                                   // task gate, DPL 3
-            SeedSeg(bus, GdtBase + SelTssC, tssLimit, TssBaseC, (byte)(0xE0 | tssType));           // DPL 3
-
-            // The stack of privilege level 0 in the running task's TSS, for the fault handler.
-            if (tss32)
-            {
-                WriteDword(bus, TssBaseA + 0x04, Ring0StackTop);
-                WriteWord(bus, TssBaseA + 0x08, SelData0);
-            }
-            else
-            {
-                WriteWord(bus, TssBaseA + 0x02, Ring0StackTop);
-                WriteWord(bus, TssBaseA + 0x04, SelData0);
-            }
-            SeedTask(bus, TssBaseB, tss32);
-            SeedTask(bus, TssBaseC, tss32);
-
-            SeedGate(bus, IdtBase + 10 * 8, TsHandler, SelCode0, 0x86);                            // #TS, 16-bit interrupt gate
-            SeedGate(bus, IdtBase + 13 * 8, GpHandler, SelCode0, 0x86);                            // #GP
-            SeedGate(bus, IdtBase + (uint)IntGateDpl0 * 8, 0, SelTssB, 0x85);
-            SeedGate(bus, IdtBase + (uint)IntGateDpl3 * 8, 0, SelTssB, 0xE5);
-
-            ref CpuState8086 s = ref cpu.Registers.State;
-            s.GdtrBase = GdtBase;
-            s.GdtrLimit = 0xFFFF;
-            s.IdtrBase = IdtBase;
-            s.IdtrLimit = 0x07FF;
-            s.CR0 |= 0x1u;
-            cpu.OnCr0Changed();
-            s.TrSelector = SelTssA;
-            s.TrBase = TssBaseA;
-            s.TrLimit = tssLimit;
-            s.TrAccess = (ushort)(0x80 | tssType | 0x02);
-            return cpu;
-        }
-
-        // A task that can run: privilege level 0 code at NewTaskIp.
-        private static void SeedTask(TestBus bus, uint tss, bool tss32)
-        {
-            if (tss32)
-            {
-                WriteDword(bus, tss + 0x20, NewTaskIp);
-                WriteDword(bus, tss + 0x24, 0x00000002u);
-                WriteDword(bus, tss + 0x38, 0x00004000u);
-                WriteWord(bus, tss + 0x48, SelData0);
-                WriteWord(bus, tss + 0x4C, SelCode0);
-                WriteWord(bus, tss + 0x50, SelData0);
-                WriteWord(bus, tss + 0x54, SelData0);
-                return;
-            }
-            WriteWord(bus, tss + 0x0E, NewTaskIp);
-            WriteWord(bus, tss + 0x10, 0x0002);
-            WriteWord(bus, tss + 0x1A, 0x4000);
-            WriteWord(bus, tss + 0x22, SelData0);
-            WriteWord(bus, tss + 0x24, SelCode0);
-            WriteWord(bus, tss + 0x26, SelData0);
-            WriteWord(bus, tss + 0x28, SelData0);
-        }
-
-        private static void SeedSeg(TestBus bus, uint addr, uint limit, uint baseAddr, byte access)
-        {
-            bus.Memory[addr] = (byte)limit;
-            bus.Memory[addr + 1] = (byte)(limit >> 8);
-            bus.Memory[addr + 2] = (byte)baseAddr;
-            bus.Memory[addr + 3] = (byte)(baseAddr >> 8);
-            bus.Memory[addr + 4] = (byte)(baseAddr >> 16);
-            bus.Memory[addr + 5] = access;
-            bus.Memory[addr + 6] = 0;
-            bus.Memory[addr + 7] = 0;
-        }
-
-        private static void SeedGate(TestBus bus, uint addr, ushort offset, ushort selector, byte access)
-        {
-            bus.Memory[addr] = (byte)offset;
-            bus.Memory[addr + 1] = (byte)(offset >> 8);
-            bus.Memory[addr + 2] = (byte)selector;
-            bus.Memory[addr + 3] = (byte)(selector >> 8);
-            bus.Memory[addr + 4] = 0;
-            bus.Memory[addr + 5] = access;
-            bus.Memory[addr + 6] = 0;
-            bus.Memory[addr + 7] = 0;
-        }
-
-        private static void WriteWord(TestBus bus, uint addr, ushort v)
-        {
-            bus.Memory[addr] = (byte)v;
-            bus.Memory[addr + 1] = (byte)(v >> 8);
-        }
-
-        private static void WriteDword(TestBus bus, uint addr, uint v)
-        {
-            WriteWord(bus, addr, (ushort)v);
-            WriteWord(bus, addr + 2, (ushort)(v >> 16));
-        }
-
-        private static ushort ReadWord(TestBus bus, uint addr)
-        {
-            return (ushort)(bus.Memory[addr] | (bus.Memory[addr + 1] << 8));
-        }
-
-        // Puts the processor at privilege level 3 (or 0) at CodeStart and lays down one instruction there.
-        private static void PlaceCode(Cpu8086 cpu, TestBus bus, bool ring3, byte b0, byte b1, byte b2, byte b3, byte b4)
-        {
-            ref CpuState8086 s = ref cpu.Registers.State;
-            SegmentLoader.Load(ref s, 1, ring3 ? (ushort)(SelCode3 | 3) : SelCode0);
-            SegmentLoader.Load(ref s, 2, ring3 ? (ushort)(SelData3 | 3) : SelData0);
-            cpu.Registers.SP = ring3 ? (ushort)0x0100 : Ring0StackTop;
-            cpu.Registers.IP = CodeStart;
-            uint at = (ring3 ? Ring3CodeBase : Ring0CodeBase) + CodeStart;
-            bus.Memory[at] = b0;
-            bus.Memory[at + 1] = b1;
-            bus.Memory[at + 2] = b2;
-            bus.Memory[at + 3] = b3;
-            bus.Memory[at + 4] = b4;
-            // FIXTURE control: the checks under test compare with this level.
-            Assert.That(RetroCore.CPU.Intelx86.Instructions.Instructions.CurrentCpl(ref s), Is.EqualTo(ring3 ? 3 : 0),
-                "FIXTURE BROKEN, not the code under test: the privilege level is not the one the test needs");
-        }
-
-        private static void PlaceFar(Cpu8086 cpu, TestBus bus, bool ring3, bool call, ushort selector)
-        {
-            // JMP ptr16:16 is EA, CALL ptr16:16 is 9A; offset first, then the selector. The offset is not used
-            // for a task.
-            PlaceCode(cpu, bus, ring3, call ? (byte)0x9A : (byte)0xEA, 0x00, 0x00, (byte)selector, (byte)(selector >> 8));
-        }
-
         // The switch was refused with #GP(selector) and nothing of the task state changed.
         private static void AssertRefused(Cpu8086 cpu, TestBus bus, bool fromRing3, ushort errorCode, ushort tssSelector, byte tssAccess)
         {
@@ -241,20 +69,6 @@ namespace RetroCore.CPU.Intelx86.Tests.Instructions
             Assert.That(s.TrSelector, Is.EqualTo(SelTssA), "TR still names the running task");
             Assert.That(bus.Memory[GdtBase + tssSelector + 5], Is.EqualTo(tssAccess), "the wanted TSS is not marked busy");
             Assert.That(s.Nt, Is.False, "NT is not set");
-        }
-
-        private static void AssertSwitched(Cpu8086 cpu, ushort tssSelector, bool nested)
-        {
-            ref CpuState8086 s = ref cpu.Registers.State;
-            Assert.That(s.TrSelector, Is.EqualTo(tssSelector), "TR names the new task");
-            Assert.That(cpu.Registers.IP, Is.EqualTo(NewTaskIp), "the new task runs from the IP in its TSS");
-            Assert.That(s.CS, Is.EqualTo(SelCode0));
-            Assert.That(s.Nt, Is.EqualTo(nested));
-        }
-
-        private static byte AvailableTss(CpuLevel level, int dpl)
-        {
-            return (byte)(0x80 | (dpl << 5) | (level >= CpuLevel.Intel80386 ? 0x09 : 0x01));
         }
 
         // ── Refused: the descriptor is more privileged than the program ──────────────────
