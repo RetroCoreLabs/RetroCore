@@ -170,7 +170,7 @@ namespace RetroCore.Chips.Sun
         Year = 1988)]
     [ChipRegisterMap(typeof(SunCgFourDacPort), RegionName = "Colour chip")]
     [ChipRegisterMap(typeof(SunP4Register), BaseOffset = 0x10_0000, RegionName = "P4", RegisterWidthBytes = 4, ByteOrder = RegisterByteOrder.BigEndian)]
-    [ChipIndirectRegisterMap(typeof(SunRamdacRegister))]
+    [ChipIndirectRegisterMap(typeof(SunRamdacRegister), RegionName = "Colour chip registers")]
     public sealed class SunCgFour : SunP4ColourCard, IIndirectRegisterFile
     {
         /// <summary>P4 type byte for 8-bit color + overlay (CG4 / CG8).</summary>

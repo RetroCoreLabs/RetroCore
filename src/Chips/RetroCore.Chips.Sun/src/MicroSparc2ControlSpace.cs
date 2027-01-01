@@ -95,7 +95,7 @@ namespace RetroCore.Chips.Sun
         PartNumber = "microSPARC-II",
         Year = 1994)]
     [ChipRegisterMap(typeof(MicroSparc2ControlRegister), RegisterWidthBytes = 4, ByteOrder = RegisterByteOrder.BigEndian)]
-    [ChipIndirectRegisterMap(typeof(MicroSparc2MmuRegister), RegisterWidthBytes = 4)]
+    [ChipIndirectRegisterMap(typeof(MicroSparc2MmuRegister), RegionName = "Memory management registers", RegisterWidthBytes = 4)]
     public sealed partial class MicroSparc2ControlSpace : MmioRegisterAdapter
     {
         private readonly MicroSparc2Mmu _mmu;

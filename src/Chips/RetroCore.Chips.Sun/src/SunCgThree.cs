@@ -197,7 +197,7 @@ namespace RetroCore.Chips.Sun
         PartNumber = "501-1415",
         Year = 1989)]
     [ChipRegisterMap(typeof(SunCgThreeRegister))]
-    [ChipIndirectRegisterMap(typeof(SunRamdacRegister))]
+    [ChipIndirectRegisterMap(typeof(SunRamdacRegister), RegionName = "Colour chip registers")]
     public sealed class SunCgThree : ChipBase, IDisplayChip, IMemoryDevice, IIndirectRegisterFile
     {
         /// <summary>

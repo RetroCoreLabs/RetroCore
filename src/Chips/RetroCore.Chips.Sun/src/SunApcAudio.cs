@@ -40,7 +40,7 @@ namespace RetroCore.Chips.Sun
         PartNumber = "APC",
         Year = 1994)]
     [ChipRegisterMap(typeof(SunApcAudioRegister), RegisterWidthBytes = 4, ByteOrder = RegisterByteOrder.BigEndian)]
-    [ChipIndirectRegisterMap(typeof(Cs4231Register))]
+    [ChipIndirectRegisterMap(typeof(Cs4231Register), RegionName = "CS4231A registers")]
     public sealed class SunApcAudio : ChipBase, IMemoryDevice, IIndirectRegisterFile
     {
         private readonly Cs4231Codec _codec;

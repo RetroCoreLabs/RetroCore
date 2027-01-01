@@ -49,7 +49,7 @@ namespace RetroCore.Chips.Sun
         PartNumber = "501-1101",
         Year = 1985)]
     [ChipRegisterMap(typeof(SunCgTwoRegister), RegionName = "Board", RegisterWidthBytes = 2, ByteOrder = RegisterByteOrder.BigEndian)]
-    [ChipIndirectRegisterMap(typeof(SunCgTwoRasterRegister), ChannelCount = 9, RegisterWidthBytes = 2)]
+    [ChipIndirectRegisterMap(typeof(SunCgTwoRasterRegister), RegionName = "Raster chip registers", ChannelCount = 9, RegisterWidthBytes = 2)]
     public sealed class SunCgTwoBoard : ChipBase, IDisplayChip, IMemoryDevice, IIndirectRegisterFile
     {
         private uint _baseAddress;

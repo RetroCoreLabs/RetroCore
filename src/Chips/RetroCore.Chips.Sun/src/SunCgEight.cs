@@ -32,7 +32,7 @@ namespace RetroCore.Chips.Sun
         Year = 1989)]
     [ChipRegisterMap(typeof(SunCgEightDacPort), RegionName = "Colour chips", RegisterWidthBytes = 4, ByteOrder = RegisterByteOrder.BigEndian)]
     [ChipRegisterMap(typeof(SunP4Register), BaseOffset = 0x10_0000, RegionName = "P4", RegisterWidthBytes = 4, ByteOrder = RegisterByteOrder.BigEndian)]
-    [ChipIndirectRegisterMap(typeof(SunRamdacRegister), ChannelCount = 3)]
+    [ChipIndirectRegisterMap(typeof(SunRamdacRegister), RegionName = "Colour chip registers", ChannelCount = 3)]
     public sealed class SunCgEight : SunP4ColourCard, IIndirectRegisterFile
     {
         private readonly SunBt457 _red = new SunBt457();

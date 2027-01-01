@@ -95,7 +95,7 @@ namespace RetroCore.Chips.Sun
     [ChipRegisterMap(typeof(SunCgSixThcRegister), BaseOffset = 0x10_1000, RegionName = "THC, timing and cursor", RegisterWidthBytes = 4, ByteOrder = RegisterByteOrder.BigEndian)]
     [ChipRegisterMap(typeof(SunCgSixFbcRegister), BaseOffset = 0x50_0000, RegionName = "FBC, drawing", RegisterWidthBytes = 4, ByteOrder = RegisterByteOrder.BigEndian)]
     [ChipRegisterMap(typeof(SunCgSixTecRegister), BaseOffset = 0x50_1000, RegionName = "TEC, transforms", RegisterWidthBytes = 4, ByteOrder = RegisterByteOrder.BigEndian)]
-    [ChipIndirectRegisterMap(typeof(SunRamdacRegister))]
+    [ChipIndirectRegisterMap(typeof(SunRamdacRegister), RegionName = "Colour chip registers")]
     public sealed class SunCgSix : ChipBase, IDisplayChip, IMemoryDevice, IIndirectRegisterFile
     {
         // ── Region offsets from device base (cg6reg.h) ──

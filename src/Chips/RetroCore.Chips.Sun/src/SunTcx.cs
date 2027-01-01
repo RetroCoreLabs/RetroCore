@@ -70,7 +70,7 @@ namespace RetroCore.Chips.Sun
     [ChipRegisterMap(typeof(SunTcxDacPort), RegionName = "Colour chip")]
     [ChipRegisterMap(typeof(SunTcxClockRegister), BaseOffset = 0x08_0000, RegionName = "Clock chip")]
     [ChipRegisterMap(typeof(SunTcxRegister), BaseOffset = 0x50_0000, RegionName = "Video chip", RegisterWidthBytes = 4, ByteOrder = RegisterByteOrder.BigEndian)]
-    [ChipIndirectRegisterMap(typeof(SunRamdacRegister))]
+    [ChipIndirectRegisterMap(typeof(SunRamdacRegister), RegionName = "Colour chip registers")]
     public sealed class SunTcx : ChipBase, IDisplayChip, IMemoryDevice, IIndirectRegisterFile
     {
         private readonly uint _slotBase;

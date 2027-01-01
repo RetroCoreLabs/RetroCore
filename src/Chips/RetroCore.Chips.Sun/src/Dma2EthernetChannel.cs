@@ -1014,7 +1014,7 @@ namespace RetroCore.Chips.Sun
             Manufacturer = "NCR",
             PartNumber = "NCR89C100")]
         [ChipRegisterMap(typeof(Dma2EnetWindowRegister), RegisterWidthBytes = 2, ByteOrder = RegisterByteOrder.BigEndian)]
-        [ChipIndirectRegisterMap(typeof(CSRAddress), RegisterWidthBytes = 2)]
+        [ChipIndirectRegisterMap(typeof(CSRAddress), RegionName = "LANCE registers", RegisterWidthBytes = 2)]
         private sealed class EnetSlaveWindow : IMemoryDevice, IWrongWidthAccessDevice, IIndirectRegisterFile
         {
             private readonly Dma2EthernetChannel _owner;

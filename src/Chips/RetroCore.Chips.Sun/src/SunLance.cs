@@ -39,7 +39,7 @@ namespace RetroCore.Chips.Sun.Ethernet
         PartNumber = "LANCE/OBIO",
         Year = 1986)]
     [ChipRegisterMap(typeof(SunLanceWideRegister), RegisterWidthBytes = 2, ByteOrder = RegisterByteOrder.BigEndian)]
-    [ChipIndirectRegisterMap(typeof(CSRAddress), RegisterWidthBytes = 2)]
+    [ChipIndirectRegisterMap(typeof(CSRAddress), RegionName = "LANCE registers", RegisterWidthBytes = 2)]
     public class SunLance : ChipBase, IMemoryDevice, IWakeableDevice, IIndirectRegisterFile
     {
         // ── State ──
