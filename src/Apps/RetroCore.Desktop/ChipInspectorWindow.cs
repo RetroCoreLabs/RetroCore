@@ -14,7 +14,6 @@ using System.Text;
 
 using Avalonia;
 using Avalonia.Controls;
-using Avalonia.Controls.Primitives;
 using Avalonia.Controls.Templates;
 using Avalonia.Interactivity;
 using Avalonia.Layout;
@@ -69,18 +68,19 @@ namespace RetroCore.Desktop
         private const int ReadTimeoutMilliseconds = 40;
 
         /// <summary>
-        /// Column widths of the register table: toggle, offset, name, hex, dec, binary, access,
-        /// description. A string, not a shared <see cref="ColumnDefinitions"/> instance: a
-        /// definitions collection belongs to exactly one grid, and handing the same one to a second
-        /// grid (or a second window) makes layout fail with a null reference. Each grid parses its
-        /// own copy.
+        /// How long the first look at a chip waits, and one look after <see cref="MissesBeforeLongWait"/> that got no answer.
+        /// A machine that is slower than the real one hands over between two long pieces of work only, and the short wait
+        /// can miss every one of them: the window then never showed a value.
         /// </summary>
-        private const string RegisterColumnSpec = "26,90,170,90,84,240,110,*";
+        private const int LongReadTimeoutMilliseconds = 400;
+
+        private const int MissesBeforeLongWait = 3;
+
+        private const string HintText = "Looking never changes the machine. Click a register to see its bits.";
 
         private readonly EmulationEngine _engine;
 
-        // The value column's header: Hex, or Octal on a machine whose processor counts in octal.
-        private readonly TextBlock _valueHeader;
+        // True on a machine whose processor counts in octal: addresses and values are shown so.
         private bool _octal;
         private readonly DispatcherTimer _timer;
 
@@ -100,7 +100,10 @@ namespace RetroCore.Desktop
         private readonly TextBlock _registerCountText;
         private readonly TextBlock _typeText;
 
-        private readonly Border _displaySection;
+        private readonly TextBlock _changedText;
+
+        private readonly Border _header;
+        private readonly WrapPanel _displaySection;
         private readonly TextBlock _displayModeText;
         private readonly TextBlock _displaySizeText;
         private readonly TextBlock _displayRefreshText;
@@ -109,8 +112,7 @@ namespace RetroCore.Desktop
         private readonly TextBlock _displayTypeText;
         private readonly TextBlock _displayStatsText;
 
-        private readonly StackPanel _registersPanel;
-        private readonly TextBlock _registersEmptyText;
+        private readonly ChipRegisterTable _table;
 
         /// <summary>
         /// Rows of the chip list. Replaced wholesale on every rescan.
@@ -123,7 +125,26 @@ namespace RetroCore.Desktop
         private MachineBase? _scannedMachine;
 
         private ChipRow? _selected;
-        private RegisterRow[] _registerRows = Array.Empty<RegisterRow>();
+
+        /// <summary>
+        /// The registers the table was built from, to tell whether a rescan has to build it again.
+        /// </summary>
+        private ChipRegisterDescriptor[] _shownRegisters = Array.Empty<ChipRegisterDescriptor>();
+
+        // Set while the list gets new rows: the list then drops its selection for a moment, which is not the user's doing.
+        private bool _fillingList;
+
+        // The machine did not answer when its bus was to be scanned; the next tick tries again.
+        private bool _scanPending;
+
+        // Looks in a row that got no answer from the machine.
+        private int _misses;
+
+        // The registers of the chip on screen have been read at least once.
+        private bool _everRead;
+
+        // The status text says that the machine is busy, and goes away with the next good read.
+        private bool _busyShown;
 
         /// <summary>
         /// Scratch buffer the lock-held read fills, sized to the register rows.
@@ -147,7 +168,7 @@ namespace RetroCore.Desktop
             MinWidth = 820;
             MinHeight = 480;
             WindowStartupLocation = WindowStartupLocation.CenterOwner;
-            Background = Themes.ThemeBrushes.WindowBackground;
+            UiParts.Themed(this, BackgroundProperty, "WindowBackgroundBrush");
 
             // ── Toolbar ──
             Button refresh = new Button { Content = "Refresh" };
@@ -161,7 +182,6 @@ namespace RetroCore.Desktop
                 Content = "Show bus plumbing",
                 IsChecked = false,
                 VerticalAlignment = VerticalAlignment.Center,
-                Foreground = Themes.ThemeBrushes.PrimaryText,
             };
             _showPlumbing.IsCheckedChanged += (s, e) => RescanChips();
 
@@ -170,7 +190,6 @@ namespace RetroCore.Desktop
                 Content = "Auto refresh",
                 IsChecked = true,
                 VerticalAlignment = VerticalAlignment.Center,
-                Foreground = Themes.ThemeBrushes.PrimaryText,
             };
             _autoRefresh.IsCheckedChanged += (s, e) => ApplyTimerSettings();
 
@@ -189,187 +208,118 @@ namespace RetroCore.Desktop
             Button export = new Button { Content = "Export…" };
             export.Click += OnExportClicked;
 
-            _status = new TextBlock
-            {
-                VerticalAlignment = VerticalAlignment.Center,
-                Foreground = Themes.ThemeBrushes.SecondaryText,
-                Margin = new Thickness(12, 0, 0, 0),
-            };
-
-            StackPanel toolbar = new StackPanel
+            // Wraps in a narrow window, so that no button is cut off.
+            WrapPanel toolbar = new WrapPanel
             {
                 Orientation = Orientation.Horizontal,
-                Spacing = 8,
-                Margin = new Thickness(10, 8, 10, 8),
+                ItemSpacing = 8,
+                LineSpacing = 8,
+                Margin = new Thickness(12, 8),
             };
             toolbar.Children.Add(refresh);
             toolbar.Children.Add(resetTracking);
-            toolbar.Children.Add(_showPlumbing);
-            toolbar.Children.Add(_autoRefresh);
-            toolbar.Children.Add(UiParts.Caption("every"));
-            toolbar.Children.Add(_rate);
-            toolbar.Children.Add(UiParts.Caption("ms"));
             toolbar.Children.Add(export);
-            toolbar.Children.Add(_status);
+            toolbar.Children.Add(_autoRefresh);
+            toolbar.Children.Add(UiParts.Text("every", "SecondaryTextBrush"));
+            toolbar.Children.Add(_rate);
+            toolbar.Children.Add(UiParts.Text("ms", "SecondaryTextBrush"));
+            toolbar.Children.Add(_showPlumbing);
 
             // ── Chip list (left) ──
             _chipList = new ListBox
             {
                 ItemsSource = _chips,
-                Background = Themes.ThemeBrushes.PanelBackground,
                 ItemTemplate = BuildChipTemplate(),
             };
+            UiParts.Themed(_chipList, BackgroundProperty, "PanelBackgroundBrush");
             _chipList.SelectionChanged += OnChipSelected;
 
             Border listBorder = new Border
             {
-                BorderBrush = Themes.ThemeBrushes.Border,
                 BorderThickness = new Thickness(1),
-                Margin = new Thickness(10, 0, 0, 0),
+                Margin = new Thickness(12, 0, 0, 0),
                 Child = _chipList,
             };
+            UiParts.Themed(listBorder, Border.BorderBrushProperty, "BorderBrush");
 
             // ── Chip header (right, top) ──
-            _nameText = new TextBlock { FontSize = 18, FontWeight = FontWeight.Bold, Foreground = Themes.ThemeBrushes.Accent };
-            _summaryText = new TextBlock { Foreground = Themes.ThemeBrushes.PrimaryText };
-            _descriptionText = new TextBlock { Foreground = Themes.ThemeBrushes.SecondaryText, TextWrapping = TextWrapping.Wrap };
-            _windowText = UiParts.Mono(string.Empty);
-            _frequencyText = UiParts.Mono(string.Empty);
-            _registerCountText = UiParts.Mono(string.Empty);
-            _typeText = UiParts.Mono(string.Empty);
+            _nameText = UiParts.Text(string.Empty, "AccentBrush", size: 20, bold: true);
+            _summaryText = UiParts.Text(string.Empty);
+            _descriptionText = UiParts.Text(string.Empty, "SecondaryTextBrush");
+            _descriptionText.TextTrimming = TextTrimming.None;
+            _descriptionText.TextWrapping = TextWrapping.Wrap;
+            _windowText = UiParts.Text(string.Empty, mono: true);
+            _frequencyText = UiParts.Text(string.Empty);
+            _registerCountText = UiParts.Text(string.Empty);
+            _changedText = UiParts.Text(string.Empty);
+            _typeText = UiParts.Text(string.Empty, mono: true);
 
-            Grid facts = new Grid
-            {
-                ColumnDefinitions = new ColumnDefinitions("Auto,*"),
-                RowDefinitions = new RowDefinitions("Auto,Auto,Auto,Auto"),
-                ColumnSpacing = 10,
-                RowSpacing = 2,
-            };
-            UiParts.AddFact(facts, 0, "Address window", _windowText);
-            UiParts.AddFact(facts, 1, "Frequency", _frequencyText);
-            UiParts.AddFact(facts, 2, "Registers", _registerCountText);
-            UiParts.AddFact(facts, 3, "Class", _typeText);
-
-            StackPanel headerLeft = new StackPanel { Spacing = 4 };
-            headerLeft.Children.Add(_nameText);
-            headerLeft.Children.Add(_summaryText);
-            headerLeft.Children.Add(_descriptionText);
-
-            Grid headerGrid = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), ColumnSpacing = 20 };
-            Grid.SetColumn(headerLeft, 0);
-            Grid.SetColumn(facts, 1);
-            headerGrid.Children.Add(headerLeft);
-            headerGrid.Children.Add(facts);
+            // The facts wrap to the next line in a narrow window instead of pushing the name away.
+            WrapPanel facts = FactLine();
+            AddFact(facts, "Addresses", _windowText);
+            AddFact(facts, "Clock", _frequencyText);
+            AddFact(facts, "Registers", _registerCountText);
+            AddFact(facts, "Changed", _changedText);
+            AddFact(facts, "Class", _typeText);
 
             // ── Display chip section (only for IDisplayChip) ──
-            _displayModeText = UiParts.Mono(string.Empty);
-            _displaySizeText = UiParts.Mono(string.Empty);
-            _displayRefreshText = UiParts.Mono(string.Empty);
-            _displayColoursText = UiParts.Mono(string.Empty);
-            _displayRenderingText = UiParts.Mono(string.Empty);
-            _displayTypeText = UiParts.Mono(string.Empty);
-            _displayStatsText = UiParts.Mono(string.Empty);
+            _displayModeText = UiParts.Text(string.Empty);
+            _displaySizeText = UiParts.Text(string.Empty);
+            _displayRefreshText = UiParts.Text(string.Empty);
+            _displayColoursText = UiParts.Text(string.Empty);
+            _displayRenderingText = UiParts.Text(string.Empty);
+            _displayTypeText = UiParts.Text(string.Empty);
+            _displayStatsText = UiParts.Text(string.Empty);
 
-            Grid displayGrid = new Grid
-            {
-                ColumnDefinitions = new ColumnDefinitions("Auto,*,Auto,*"),
-                RowDefinitions = new RowDefinitions("Auto,Auto,Auto,Auto"),
-                ColumnSpacing = 10,
-                RowSpacing = 2,
-            };
-            UiParts.AddFact(displayGrid, 0, "Video mode", _displayModeText, 0);
-            UiParts.AddFact(displayGrid, 0, "Colours", _displayColoursText, 2);
-            UiParts.AddFact(displayGrid, 1, "Frame buffer", _displaySizeText, 0);
-            UiParts.AddFact(displayGrid, 1, "Refresh", _displayRefreshText, 2);
-            UiParts.AddFact(displayGrid, 2, "Rendering", _displayRenderingText, 0);
-            UiParts.AddFact(displayGrid, 2, "Type", _displayTypeText, 2);
-            UiParts.AddFact(displayGrid, 3, "Live", _displayStatsText, 0);
-            Grid.SetColumnSpan(_displayStatsText, 3);
+            _displaySection = FactLine();
+            _displaySection.IsVisible = false;
+            AddFact(_displaySection, "Video mode", _displayModeText);
+            AddFact(_displaySection, "Picture", _displaySizeText);
+            AddFact(_displaySection, "Colours", _displayColoursText);
+            AddFact(_displaySection, "Refresh", _displayRefreshText);
+            AddFact(_displaySection, "Drawn by", _displayRenderingText);
+            AddFact(_displaySection, "Screen", _displayTypeText);
+            // Last on its line: its numbers grow while the machine runs, and nothing may move with them.
+            AddFact(_displaySection, "Frames", _displayStatsText);
 
-            StackPanel displayPanel = new StackPanel { Spacing = 4 };
-            displayPanel.Children.Add(new TextBlock { Text = "Display", FontWeight = FontWeight.Bold, Foreground = Themes.ThemeBrushes.Accent });
-            displayPanel.Children.Add(displayGrid);
-
-            _displaySection = new Border
-            {
-                IsVisible = false,
-                Background = Themes.ThemeBrushes.PanelBackground,
-                BorderBrush = Themes.ThemeBrushes.Border,
-                BorderThickness = new Thickness(1),
-                CornerRadius = new CornerRadius(4),
-                Padding = new Thickness(10, 6),
-                Margin = new Thickness(0, 8, 0, 0),
-                Child = displayPanel,
-            };
-
-            StackPanel headerStack = new StackPanel();
-            headerStack.Children.Add(headerGrid);
+            StackPanel headerStack = new StackPanel { Spacing = 4 };
+            headerStack.Children.Add(_nameText);
+            headerStack.Children.Add(_summaryText);
+            headerStack.Children.Add(_descriptionText);
+            headerStack.Children.Add(facts);
             headerStack.Children.Add(_displaySection);
 
-            Border header = new Border
+            _header = new Border
             {
-                Background = Themes.ThemeBrushes.SectionBackground,
-                BorderBrush = Themes.ThemeBrushes.Border,
                 BorderThickness = new Thickness(0, 0, 0, 1),
-                Padding = new Thickness(14, 10),
+                Padding = new Thickness(12, 10),
                 Child = headerStack,
             };
+            UiParts.Themed(_header, BackgroundProperty, "SectionBackgroundBrush");
+            UiParts.Themed(_header, Border.BorderBrushProperty, "BorderBrush");
 
             // ── Register table (right, bottom) ──
-            Grid columnHeader = new Grid { ColumnDefinitions = new ColumnDefinitions(RegisterColumnSpec) };
-            AddHeaderCell(columnHeader, 1, "Offset");
-            AddHeaderCell(columnHeader, 2, "Register");
-            _valueHeader = AddHeaderCell(columnHeader, 3, ChipNumberText.Caption(octal: false));
-            AddHeaderCell(columnHeader, 4, "Dec");
-            AddHeaderCell(columnHeader, 5, "Binary");
-            AddHeaderCell(columnHeader, 6, "Access");
-            AddHeaderCell(columnHeader, 7, "Description");
-            Border columnHeaderBorder = new Border
-            {
-                Background = Themes.ThemeBrushes.SectionBackground,
-                BorderBrush = Themes.ThemeBrushes.Border,
-                BorderThickness = new Thickness(0, 0, 0, 1),
-                Padding = new Thickness(8, 6),
-                Child = columnHeader,
-            };
+            _table = new ChipRegisterTable();
 
-            _registersPanel = new StackPanel();
-            _registersEmptyText = new TextBlock
-            {
-                Text = "Select a chip to see its registers.",
-                Foreground = Themes.ThemeBrushes.SecondaryText,
-                Margin = new Thickness(12),
-            };
-            StackPanel registersHost = new StackPanel();
-            registersHost.Children.Add(_registersEmptyText);
-            registersHost.Children.Add(_registersPanel);
-
-            ScrollViewer registersScroll = new ScrollViewer
-            {
-                Content = registersHost,
-                HorizontalScrollBarVisibility = ScrollBarVisibility.Auto,
-                VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
-                Background = Themes.ThemeBrushes.PanelBackground,
-            };
-
-            Grid right = new Grid { RowDefinitions = new RowDefinitions("Auto,Auto,*") };
-            Grid.SetRow(header, 0);
-            Grid.SetRow(columnHeaderBorder, 1);
-            Grid.SetRow(registersScroll, 2);
-            right.Children.Add(header);
-            right.Children.Add(columnHeaderBorder);
-            right.Children.Add(registersScroll);
+            Grid right = new Grid { RowDefinitions = new RowDefinitions("Auto,*") };
+            Grid.SetRow(_header, 0);
+            Grid.SetRow(_table, 1);
+            right.Children.Add(_header);
+            right.Children.Add(_table);
 
             Border rightBorder = new Border
             {
-                BorderBrush = Themes.ThemeBrushes.Border,
                 BorderThickness = new Thickness(1),
-                Margin = new Thickness(0, 0, 10, 0),
+                Margin = new Thickness(0, 0, 12, 0),
                 Child = right,
             };
+            UiParts.Themed(rightBorder, Border.BorderBrushProperty, "BorderBrush");
 
-            Grid body = new Grid { ColumnDefinitions = new ColumnDefinitions("340,6,*") };
-            GridSplitter splitter = new GridSplitter { Background = Themes.ThemeBrushes.Border, ResizeDirection = GridResizeDirection.Columns };
+            Grid body = new Grid();
+            body.ColumnDefinitions.Add(new ColumnDefinition(22, GridUnitType.Star) { MinWidth = 160 });
+            body.ColumnDefinitions.Add(new ColumnDefinition(6, GridUnitType.Pixel));
+            body.ColumnDefinitions.Add(new ColumnDefinition(78, GridUnitType.Star) { MinWidth = 320 });
+            GridSplitter splitter = new GridSplitter { Background = Brushes.Transparent, ResizeDirection = GridResizeDirection.Columns };
             Grid.SetColumn(listBorder, 0);
             Grid.SetColumn(splitter, 1);
             Grid.SetColumn(rightBorder, 2);
@@ -378,13 +328,21 @@ namespace RetroCore.Desktop
             body.Children.Add(rightBorder);
 
             // ── Status bar ──
-            _chipCount = new TextBlock { Foreground = Themes.ThemeBrushes.SecondaryText, VerticalAlignment = VerticalAlignment.Center };
-            _lastUpdate = new TextBlock { Foreground = Themes.ThemeBrushes.SecondaryText, VerticalAlignment = VerticalAlignment.Center };
-            Grid statusBar = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto,Auto"), ColumnSpacing = 16, Margin = new Thickness(10, 6, 10, 8) };
-            TextBlock hint = UiParts.Caption("Values are debug-safe peeks. Click ▸ to decode bits, Edit… to write a register.");
-            Grid.SetColumn(hint, 0);
-            Grid.SetColumn(_chipCount, 1);
-            Grid.SetColumn(_lastUpdate, 2);
+            _status = UiParts.Text(string.Empty);
+            _chipCount = UiParts.Text(string.Empty, "SecondaryTextBrush");
+            _lastUpdate = UiParts.Text(string.Empty, "SecondaryTextBrush");
+            Grid statusBar = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*,Auto,Auto"), Margin = new Thickness(12, 6, 12, 8) };
+            TextBlock hint = UiParts.Text(HintText, "SecondaryTextBrush");
+            ToolTip.SetTip(hint, HintText);
+            // A margin and not a column gap: without a status text the hint starts at the edge.
+            _status.Margin = new Thickness(0, 0, 16, 0);
+            _chipCount.Margin = new Thickness(16, 0, 0, 0);
+            _lastUpdate.Margin = new Thickness(16, 0, 0, 0);
+            Grid.SetColumn(_status, 0);
+            Grid.SetColumn(hint, 1);
+            Grid.SetColumn(_chipCount, 2);
+            Grid.SetColumn(_lastUpdate, 3);
+            statusBar.Children.Add(_status);
             statusBar.Children.Add(hint);
             statusBar.Children.Add(_chipCount);
             statusBar.Children.Add(_lastUpdate);
@@ -423,7 +381,7 @@ namespace RetroCore.Desktop
         /// </summary>
         public int RegisterRowCount
         {
-            get { return _registerRows.Length; }
+            get { return _table.Rows.Length; }
         }
 
         /// <summary>
@@ -449,8 +407,30 @@ namespace RetroCore.Desktop
         /// </returns>
         public string RegisterHexText(int row)
         {
-            if (row < 0 || row >= _registerRows.Length) return string.Empty;
-            return _registerRows[row].Hex.Text ?? string.Empty;
+            if (row < 0 || row >= _table.Rows.Length) return string.Empty;
+            return _table.Rows[row].Hex.Text ?? string.Empty;
+        }
+
+        /// <summary>
+        /// The register table. Exposed for tests.
+        /// </summary>
+        public ChipRegisterTable Table
+        {
+            get { return _table; }
+        }
+
+        /// <summary>
+        /// Opens or closes the bits of a register, as a click on its line does.
+        /// </summary>
+        /// <param name="row">
+        /// Row index, in the order the chip names its registers.
+        /// </param>
+        /// <param name="show">
+        /// True to open them.
+        /// </param>
+        public void ShowBits(int row, bool show)
+        {
+            if (row >= 0 && row < _table.Rows.Length) _table.Rows[row].ShowBits(show);
         }
 
         /// <summary>
@@ -459,16 +439,17 @@ namespace RetroCore.Desktop
         public void RefreshSelected()
         {
             if (_selected == null) return;
-            if (_registerRows.Length == 0 && !(_selected.Chip is IDisplayChip)) return;
+            if (_table.Rows.Length == 0 && !(_selected.Chip is IDisplayChip)) return;
 
             object chip = _selected.Chip;
-            RegisterRow[] rows = _registerRows;
+            ChipRegisterRow[] rows = _table.Rows;
             ulong[] values = _readBuffer;
             string?[] reasons = _reasonBuffer;
             DisplayCapabilities caps = default;
             DisplayStatistics stats = default;
             bool isDisplay = chip is IDisplayChip;
 
+            bool longWait = _misses >= MissesBeforeLongWait;
             bool read = _engine.TryInvoke(() =>
             {
                 for (int i = 0; i < rows.Length; i++)
@@ -483,21 +464,31 @@ namespace RetroCore.Desktop
                     caps = display.Capabilities;
                     stats = display.GetDisplayStatistics();
                 }
-            }, ReadTimeoutMilliseconds);
+            }, longWait ? LongReadTimeoutMilliseconds : ReadTimeoutMilliseconds);
 
+            // Until the first answer there is nothing to see at all, so every second look is a patient one.
+            _misses = read ? 0 : !longWait ? _misses + 1 : _everRead ? 1 : MissesBeforeLongWait - 1;
+            _everRead |= read;
             if (!read)
             {
                 // The machine held the lock for the whole wait. Nothing is wrong; the next tick
-                // tries again. Shown so a window that never updates says why.
+                // tries again. Shown so a window that never updates says why, but only after the long
+                // wait: one missed look in between is normal, and the text would come and go all the time.
+                if (!longWait) return;
                 SetStatus("Machine busy — waiting for the next refresh");
+                _busyShown = true;
                 return;
             }
+
+            if (_busyShown) SetStatus(string.Empty);
 
             for (int i = 0; i < rows.Length; i++)
             {
                 if (reasons[i] != null) rows[i].ApplyNotKnown(reasons[i]!);
                 else rows[i].Apply(values[i]);
             }
+
+            CountChanged();
 
             if (isDisplay)
             {
@@ -550,7 +541,7 @@ namespace RetroCore.Desktop
         private void OnTimerTick(object? sender, EventArgs e)
         {
             // A machine swap or power-off while the window is open: the old chips are gone.
-            if (!ReferenceEquals(_engine.CurrentMachine, _scannedMachine))
+            if (_scanPending || !ReferenceEquals(_engine.CurrentMachine, _scannedMachine))
             {
                 RescanChips();
                 return;
@@ -590,8 +581,7 @@ namespace RetroCore.Desktop
             _scannedMachine = machine;
             _octal = machine != null
                 && MemoryDumpFormatter.FromDeclaredPresentation(machine.Cpu?.Description?.NumericPresentation) == NumberBase.Octal;
-            _valueHeader.Text = ChipNumberText.Caption(_octal);
-            object? keep = _selected?.Chip;
+            _scanPending = false;
 
             List<ChipRow> fresh = new List<ChipRow>();
             if (machine == null)
@@ -610,13 +600,23 @@ namespace RetroCore.Desktop
 
                 if (!ok || found == null)
                 {
-                    SetStatus("Machine busy — could not scan the bus; press Refresh");
+                    // A slow machine is often in the middle of a piece of work when the window opens.
+                    _scanPending = true;
+                    SetStatus(_autoRefresh.IsChecked == true
+                        ? "Machine busy — looking for its chips again"
+                        : "Machine busy — could not scan the bus; press Refresh");
+                    if (_selected == null) ShowChip(null);
                     return;
                 }
 
-                for (int i = 0; i < found.Count; i++)
+                // The chips with registers first, each group in the order of the bus: address decoders and memory
+                // have nothing to look at and must not hide the rest.
+                for (int pass = 0; pass < 2; pass++)
                 {
-                    fresh.Add(new ChipRow(found[i], _octal));
+                    for (int i = 0; i < found.Count; i++)
+                    {
+                        if (ChipRegisterInspection.HasRegisterMap(found[i].Chip) == (pass == 0)) fresh.Add(new ChipRow(found[i], _octal));
+                    }
                 }
 
                 SetStatus(fresh.Count == 0
@@ -624,33 +624,68 @@ namespace RetroCore.Desktop
                     : "Found " + fresh.Count.ToString(CultureInfo.InvariantCulture) + " chips");
             }
 
-            // One swap, one change notification, instead of a clear plus one add per chip.
-            _chips = new ObservableCollection<ChipRow>(fresh);
-            _chipList.ItemsSource = _chips;
             _chipCount.Text = fresh.Count.ToString(CultureInfo.InvariantCulture) + (fresh.Count == 1 ? " chip" : " chips");
 
-            int reselect = -1;
-            if (keep != null)
+            int reselect = _selected == null ? -1 : IndexOf(fresh, _selected.Chip);
+            if (!IsSameList(fresh))
             {
-                for (int i = 0; i < fresh.Count; i++)
+                // One swap, one change notification, instead of a clear plus one add per chip.
+                _fillingList = true;
+                try
                 {
-                    if (ReferenceEquals(fresh[i].Chip, keep))
-                    {
-                        reselect = i;
-                        break;
-                    }
+                    _chips = new ObservableCollection<ChipRow>(fresh);
+                    _chipList.ItemsSource = _chips;
+                    _chipList.SelectedIndex = reselect;
+                }
+                finally
+                {
+                    _fillingList = false;
                 }
             }
 
             if (reselect >= 0)
             {
-                _chipList.SelectedIndex = reselect;
+                // The chip that was on screen: its rows, open bits and scroll position stay.
+                _selected = _chips[reselect];
+                if (!HasSameRegisters(_selected.Chip)) ShowChip(_selected);
+                return;
             }
-            else
+
+            _selected = null;
+            ShowChip(null);
+            // Start on a chip with something to see.
+            if (_chips.Count > 0 && _chips[0].HasRegisters) _chipList.SelectedIndex = 0;
+        }
+
+        private static int IndexOf(List<ChipRow> rows, object chip)
+        {
+            for (int i = 0; i < rows.Count; i++)
             {
-                _selected = null;
-                ShowChip(null);
+                if (ReferenceEquals(rows[i].Chip, chip)) return i;
             }
+            return -1;
+        }
+
+        private bool IsSameList(List<ChipRow> fresh)
+        {
+            if (fresh.Count != _chips.Count) return false;
+            for (int i = 0; i < fresh.Count; i++)
+            {
+                if (!ReferenceEquals(fresh[i].Chip, _chips[i].Chip) || fresh[i].Detail != _chips[i].Detail) return false;
+            }
+            return true;
+        }
+
+        // A card can show more or fewer banks after a change of its set-up; then the table must be built again.
+        private bool HasSameRegisters(object chip)
+        {
+            ChipRegisterDescriptor[] now = ChipRegisterInspection.DescribeRegisters(chip);
+            if (now.Length != _shownRegisters.Length) return false;
+            for (int i = 0; i < now.Length; i++)
+            {
+                if (now[i].Name != _shownRegisters[i].Name || now[i].Bank != _shownRegisters[i].Bank || now[i].Offset != _shownRegisters[i].Offset) return false;
+            }
+            return true;
         }
 
         /// <summary>
@@ -664,6 +699,7 @@ namespace RetroCore.Desktop
         /// </param>
         private void OnChipSelected(object? sender, SelectionChangedEventArgs e)
         {
+            if (_fillingList) return;
             ChipRow? row = _chipList.SelectedItem as ChipRow;
             _selected = row;
             ShowChip(row);
@@ -681,10 +717,10 @@ namespace RetroCore.Desktop
         /// </param>
         private void ShowChip(ChipRow? row)
         {
-            _registersPanel.Children.Clear();
-            _registerRows = Array.Empty<RegisterRow>();
+            _shownRegisters = Array.Empty<ChipRegisterDescriptor>();
             _readBuffer = Array.Empty<ulong>();
             _reasonBuffer = Array.Empty<string?>();
+            _header.IsVisible = row != null;
 
             if (row == null)
             {
@@ -695,55 +731,47 @@ namespace RetroCore.Desktop
                 _frequencyText.Text = string.Empty;
                 _registerCountText.Text = string.Empty;
                 _typeText.Text = string.Empty;
+                _changedText.Text = string.Empty;
                 _displaySection.IsVisible = false;
-                _registersEmptyText.Text = "Select a chip to see its registers.";
-                _registersEmptyText.IsVisible = true;
+                if (_chips.Count > 0) _table.ShowEmpty("No chip chosen", "Choose a chip in the list to see its registers.");
+                else if (_scanPending) _table.ShowEmpty("The machine is busy", "Its chips are shown as soon as it answers.");
+                else _table.ShowEmpty("No chips to show", "Start a machine to see the chips in it.");
                 return;
             }
 
             object chip = row.Chip;
             _nameText.Text = row.Name;
             _summaryText.Text = row.Summary;
+            _summaryText.IsVisible = row.Summary.Length > 0;
             _descriptionText.Text = row.Description;
+            _descriptionText.IsVisible = row.Description.Length > 0;
             _windowText.Text = row.Window + (row.SpaceName != null ? "  in " + row.SpaceName : string.Empty);
             _frequencyText.Text = row.Frequency;
             _typeText.Text = chip.GetType().FullName ?? chip.GetType().Name;
 
             ChipRegisterDescriptor[] registers = ChipRegisterInspection.DescribeRegisters(chip);
-            List<RegisterRow> rows = new List<RegisterRow>(registers.Length);
-            int offsetDigits = OffsetDigits(chip, registers);
-            for (int i = 0; i < registers.Length; i++)
+            _shownRegisters = registers;
+            if (registers.Length == 0)
             {
-                ChipRegisterDescriptor r = registers[i];
-                // A multi-channel indirect register (SCC channel A and B) gets one row per channel.
-                for (int ch = 0; ch < r.ChannelCount; ch++)
-                {
-                    RegisterRow rr = new RegisterRow(this, chip, r, ch, offsetDigits);
-                    rows.Add(rr);
-                    _registersPanel.Children.Add(rr.Root);
-                }
-            }
-
-            _registerRows = rows.ToArray();
-            _readBuffer = new ulong[_registerRows.Length];
-            _reasonBuffer = new string?[_registerRows.Length];
-            _registerCountText.Text = registers.Length.ToString(CultureInfo.InvariantCulture)
-                + (registers.Length == 1 ? " register" : " registers");
-
-            if (_registerRows.Length == 0)
-            {
-                _registersEmptyText.Text = ChipRegisterInspection.CanAccessByOffset(chip)
-                    ? "This chip declares no register map. Decorate it with [ChipRegisterMap] to see its registers here, or read it by offset with chip.read in the console."
-                    : "This chip declares no register map and has no bus window.";
-                _registersEmptyText.IsVisible = true;
+                _table.ShowEmpty("No registers to show", ChipRegisterInspection.CanAccessByOffset(chip)
+                    ? "No registers are described for this part of the machine. The bytes at its addresses can be read with the command chip.read in the console."
+                    : "No registers are described for this part of the machine, and it has no addresses on the bus.");
             }
             else
             {
-                _registersEmptyText.IsVisible = false;
+                _table.ShowRegisters(chip, registers, OffsetDigits(chip, registers), _octal, EditRegister);
             }
+
+            _readBuffer = new ulong[_table.Rows.Length];
+            _reasonBuffer = new string?[_table.Rows.Length];
+            _registerCountText.Text = registers.Length == 0 ? "none" : registers.Length.ToString(CultureInfo.InvariantCulture);
 
             _displaySection.IsVisible = chip is IDisplayChip;
 
+            // The user waits for this one.
+            _misses = MissesBeforeLongWait;
+            _everRead = false;
+            _lastUpdate.Text = string.Empty;
             RefreshSelected();
             ResetTracking();
         }
@@ -753,12 +781,24 @@ namespace RetroCore.Desktop
         /// </summary>
         private void ResetTracking()
         {
-            for (int i = 0; i < _registerRows.Length; i++)
+            for (int i = 0; i < _table.Rows.Length; i++)
             {
-                _registerRows[i].ResetBaseline();
+                _table.Rows[i].ResetBaseline();
             }
 
-            if (_registerRows.Length > 0) SetStatus("Change tracking reset");
+            CountChanged();
+            if (_table.Rows.Length > 0) SetStatus("Change tracking reset");
+        }
+
+        // How many registers hold something else than when the tracking began.
+        private void CountChanged()
+        {
+            int changed = 0;
+            for (int i = 0; i < _table.Rows.Length; i++)
+            {
+                if (_table.Rows[i].IsChanged) changed++;
+            }
+            _changedText.Text = _table.Rows.Length == 0 ? "—" : changed.ToString(CultureInfo.InvariantCulture);
         }
 
         /// <summary>
@@ -781,7 +821,7 @@ namespace RetroCore.Desktop
             _displayStatsText.Text = stats.CurrentFPS.ToString("0.0", CultureInfo.InvariantCulture) + " fps, "
                 + stats.FrameCount.ToString(CultureInfo.InvariantCulture) + " frames, "
                 + stats.DroppedFrames.ToString(CultureInfo.InvariantCulture) + " dropped"
-                + (string.IsNullOrEmpty(stats.VideoMode) ? string.Empty : ", " + stats.VideoMode);
+                + (string.IsNullOrEmpty(stats.VideoMode) || stats.VideoMode == caps.VideoMode || stats.VideoMode == "Unknown" ? string.Empty : ", " + stats.VideoMode);
         }
 
         // ── Editing ─────────────────────────────────────────────────────────
@@ -792,7 +832,7 @@ namespace RetroCore.Desktop
         /// <param name="row">
         /// The register row.
         /// </param>
-        private async void EditRegister(RegisterRow row)
+        private async void EditRegister(ChipRegisterRow row)
         {
             if (_selected == null) return;
             if (!row.Register.IsWritable) return;
@@ -873,15 +913,15 @@ namespace RetroCore.Desktop
             if (csv)
             {
                 sb.AppendLine("Offset,Name,Channel,Hex,Dec,Binary,Access,Description");
-                for (int i = 0; i < _registerRows.Length; i++)
+                for (int i = 0; i < _table.Rows.Length; i++)
                 {
-                    RegisterRow r = _registerRows[i];
+                    ChipRegisterRow r = _table.Rows[i];
                     sb.Append(r.OffsetText).Append(',')
                       .Append(r.Register.Name).Append(',')
                       .Append(r.Channel.ToString(CultureInfo.InvariantCulture)).Append(',')
                       .Append(r.Hex.Text).Append(',')
                       .Append(r.Dec.Text).Append(',')
-                      .Append(r.Binary.Text).Append(',')
+                      .Append(r.BinaryText).Append(',')
                       .Append(r.Register.Access).Append(',')
                       .Append('"').Append(r.Register.Description.Replace("\"", "\"\"")).Append('"')
                       .AppendLine();
@@ -901,14 +941,14 @@ namespace RetroCore.Desktop
             sb.AppendLine();
             sb.AppendLine("REGISTERS");
             sb.AppendLine(new string('-', 70));
-            for (int i = 0; i < _registerRows.Length; i++)
+            for (int i = 0; i < _table.Rows.Length; i++)
             {
-                RegisterRow r = _registerRows[i];
+                ChipRegisterRow r = _table.Rows[i];
                 sb.Append(r.OffsetText.PadRight(8))
                   .Append(r.DisplayName.PadRight(20))
                   .Append((r.Hex.Text ?? string.Empty).PadRight(8))
                   .Append((r.Dec.Text ?? string.Empty).PadRight(7))
-                  .Append((r.Binary.Text ?? string.Empty).PadRight(20))
+                  .Append((r.BinaryText).PadRight(20))
                   .Append(r.Register.Access.ToString().PadRight(20))
                   .AppendLine(r.Register.Description);
 
@@ -932,7 +972,7 @@ namespace RetroCore.Desktop
         // ── Small helpers ───────────────────────────────────────────────────
 
         /// <summary>
-        /// Puts <paramref name="message"/> in the toolbar status text.
+        /// Puts <paramref name="message"/> in the status text at the bottom.
         /// </summary>
         /// <param name="message">
         /// The message.
@@ -940,6 +980,8 @@ namespace RetroCore.Desktop
         private void SetStatus(string message)
         {
             _status.Text = message;
+            _status.IsVisible = message.Length > 0;
+            _busyShown = false;
         }
 
         /// <summary>
@@ -1007,57 +1049,39 @@ namespace RetroCore.Desktop
         {
             return new FuncDataTemplate<ChipRow>((row, _) =>
             {
-                StackPanel panel = new StackPanel { Spacing = 2, Margin = new Thickness(4, 4) };
-                panel.Children.Add(new TextBlock
-                {
-                    Text = row?.Name ?? string.Empty,
-                    FontWeight = FontWeight.Bold,
-                    Foreground = Themes.ThemeBrushes.Accent,
-                });
-                panel.Children.Add(new TextBlock
-                {
-                    Text = row?.Summary ?? string.Empty,
-                    Foreground = Themes.ThemeBrushes.PrimaryText,
-                    FontSize = 11,
-                });
-                panel.Children.Add(new TextBlock
-                {
-                    Text = row?.Detail ?? string.Empty,
-                    Foreground = Themes.ThemeBrushes.SecondaryText,
-                    FontFamily = UiParts.MonoFont,
-                    FontSize = 11,
-                });
+                StackPanel panel = new StackPanel { Spacing = 2 };
+                panel.Children.Add(UiParts.Text(row?.Name ?? string.Empty, row != null && row.HasRegisters ? "PrimaryTextBrush" : "SecondaryTextBrush", bold: true));
+                if (row != null && row.Summary.Length > 0) panel.Children.Add(UiParts.Text(row.Summary, "SecondaryTextBrush", size: 11));
+                panel.Children.Add(UiParts.Text(row?.Detail ?? string.Empty, "SecondaryTextBrush", size: 11, mono: true));
                 return panel;
             });
         }
 
-        /// <summary>
-        /// Adds <paramref name="text"/> as a bold heading in column <paramref name="column"/> of the register header <paramref name="grid"/>.
-        /// </summary>
-        /// <param name="grid">
-        /// The header grid.
-        /// </param>
-        /// <param name="column">
-        /// Column index.
-        /// </param>
-        /// <param name="text">
-        /// Heading text.
-        /// </param>
-        /// <returns>
-        /// The cell.
-        /// </returns>
-        private static TextBlock AddHeaderCell(Grid grid, int column, string text)
+        private static WrapPanel FactLine()
         {
-            TextBlock cell = new TextBlock
-            {
-                Text = text,
-                FontWeight = FontWeight.Bold,
-                Foreground = Themes.ThemeBrushes.SecondaryText,
-                FontSize = 11,
-            };
-            Grid.SetColumn(cell, column);
-            grid.Children.Add(cell);
-            return cell;
+            return new WrapPanel { Orientation = Orientation.Horizontal, ItemSpacing = 28, LineSpacing = 6, Margin = new Thickness(0, 6, 0, 0) };
+        }
+
+        /// <summary>
+        /// Adds a value with a small caption over it.
+        /// </summary>
+        /// <param name="line">
+        /// The line of facts.
+        /// </param>
+        /// <param name="caption">
+        /// What the value is.
+        /// </param>
+        /// <param name="value">
+        /// The value.
+        /// </param>
+        private static void AddFact(WrapPanel line, string caption, TextBlock value)
+        {
+            StackPanel fact = new StackPanel { Spacing = 1 };
+            fact.Children.Add(UiParts.Text(caption, "SecondaryTextBrush", size: 11));
+            // The letters of the two fonts do not stand on the same line by themselves.
+            if (ReferenceEquals(value.FontFamily, UiParts.MonoFont)) value.Margin = new Thickness(0, 2, 0, 0);
+            fact.Children.Add(value);
+            line.Children.Add(fact);
         }
 
         // ── Nested types ────────────────────────────────────────────────────
@@ -1087,25 +1111,28 @@ namespace RetroCore.Desktop
                 StringBuilder summary = new StringBuilder();
                 if (attr != null)
                 {
-                    if (attr.PartNumber.Length > 0) summary.Append(attr.PartNumber);
+                    if (attr.PartNumber.Length > 0 && attr.PartNumber != "N/A") summary.Append(attr.PartNumber);
                     if (attr.Manufacturer.Length > 0) summary.Append(summary.Length > 0 ? " · " : string.Empty).Append(attr.Manufacturer);
                     if (attr.Year > 1970) summary.Append(summary.Length > 0 ? " · " : string.Empty).Append(attr.Year.ToString(CultureInfo.InvariantCulture));
                 }
 
-                if (summary.Length == 0) summary.Append(Chip.GetType().Name);
+                // A class without data about the part is named after the class; saying it twice helps nobody.
+                if (summary.Length == 0 && Name != Chip.GetType().Name) summary.Append(Chip.GetType().Name);
                 Summary = summary.ToString();
 
                 if (ChipRegisterInspection.TryGetAddressWindow(Chip, out uint start, out uint end))
                 {
                     int bits = end > 0xFFFF ? 32 : 16;
-                    Window = ChipNumberText.Format(start, bits, octal) + ".." + ChipNumberText.Format(end, bits, octal);
+                    Window = start == 0 && end == uint.MaxValue
+                        ? "all addresses"
+                        : ChipNumberText.Format(start, bits, octal) + ".." + ChipNumberText.Format(end, bits, octal);
                 }
                 else
                 {
-                    Window = "no bus window";
+                    Window = "no addresses";
                 }
 
-                if (found.ScheduledFrequency.HasValue)
+                if (found.ScheduledFrequency > 0)
                 {
                     Frequency = FormatHz(found.ScheduledFrequency.Value) + " (scheduled)";
                 }
@@ -1115,10 +1142,11 @@ namespace RetroCore.Desktop
                 }
                 else
                 {
-                    Frequency = "not scheduled";
+                    Frequency = "not stated";
                 }
 
-                Detail = Window + "   " + Frequency;
+                Detail = Window;
+                HasRegisters = ChipRegisterInspection.HasRegisterMap(Chip);
             }
 
             /// <summary>
@@ -1152,9 +1180,14 @@ namespace RetroCore.Desktop
             public string Frequency { get; }
 
             /// <summary>
-            /// Window and frequency on one line for the list.
+            /// The addresses, which tell two chips of the same kind apart in the list.
             /// </summary>
             public string Detail { get; }
+
+            /// <summary>
+            /// True when the registers of the chip are described.
+            /// </summary>
+            public bool HasRegisters { get; }
 
             /// <summary>
             /// Memory space name, or null.
@@ -1175,320 +1208,6 @@ namespace RetroCore.Desktop
                 if (hz >= 1_000_000) return (hz / 1_000_000).ToString("0.###", CultureInfo.InvariantCulture) + " MHz";
                 if (hz >= 1_000) return (hz / 1_000).ToString("0.###", CultureInfo.InvariantCulture) + " kHz";
                 return hz.ToString("0.##", CultureInfo.InvariantCulture) + " Hz";
-            }
-        }
-
-        /// <summary>
-        /// One register line in the table, with its live value cells and an expandable bit decode.
-        /// </summary>
-        private sealed class RegisterRow
-        {
-            private readonly ChipInspectorWindow _owner;
-            private readonly StackPanel? _bitsPanel;
-            private readonly Button? _toggle;
-
-            private ulong _baseline;
-            private bool _hasBaseline;
-            private bool _known = true;
-
-            /// <summary>
-            /// Builds the row and its controls.
-            /// </summary>
-            /// <param name="owner">
-            /// The window, for the editor.
-            /// </param>
-            /// <param name="chip">
-            /// The chip the register belongs to.
-            /// </param>
-            /// <param name="register">
-            /// The register.
-            /// </param>
-            /// <param name="channel">
-            /// Channel for indirect registers, else 0.
-            /// </param>
-            /// <param name="offsetDigits">
-            /// Hex digits to pad the offset to.
-            /// </param>
-            public RegisterRow(ChipInspectorWindow owner, object chip, ChipRegisterDescriptor register, int channel, int offsetDigits)
-            {
-                _owner = owner;
-                Register = register;
-                Channel = channel;
-
-                OffsetText = register.IsIndirect
-                    ? "#" + register.Index.ToString(CultureInfo.InvariantCulture)
-                    : ChipNumberText.Format(register.Offset, offsetDigits * 4, owner._octal);
-                DisplayName = register.Name + (register.ChannelCount > 1 ? " ch" + channel.ToString(CultureInfo.InvariantCulture) : string.Empty)
-                    + (register.Bank != null ? "  [" + register.Bank + "]" : string.Empty);
-
-                Grid grid = new Grid { ColumnDefinitions = new ColumnDefinitions(RegisterColumnSpec) };
-
-                if (register.BitsEnum != null && register.IsReadable)
-                {
-                    _toggle = new Button
-                    {
-                        Content = "▸",
-                        Padding = new Thickness(4, 0),
-                        MinWidth = 0,
-                        FontSize = 11,
-                        VerticalAlignment = VerticalAlignment.Center,
-                    };
-                    _toggle.Click += (s, e) => ToggleBits();
-                    Grid.SetColumn(_toggle, 0);
-                    grid.Children.Add(_toggle);
-                }
-
-                TextBlock offset = Cell(OffsetText, mono: true);
-                offset.FontWeight = FontWeight.Bold;
-                Grid.SetColumn(offset, 1);
-                grid.Children.Add(offset);
-
-                TextBlock name = Cell(DisplayName, mono: false);
-                name.FontWeight = FontWeight.Bold;
-                name.Foreground = Themes.ThemeBrushes.Accent;
-                Grid.SetColumn(name, 2);
-                grid.Children.Add(name);
-
-                Hex = Cell(string.Empty, mono: true);
-                Grid.SetColumn(Hex, 3);
-                grid.Children.Add(Hex);
-
-                Dec = Cell(string.Empty, mono: true);
-                Grid.SetColumn(Dec, 4);
-                grid.Children.Add(Dec);
-
-                Binary = Cell(string.Empty, mono: true);
-                Grid.SetColumn(Binary, 5);
-                grid.Children.Add(Binary);
-
-                TextBlock access = Cell(register.Access == RegisterAccess.Unspecified ? "—" : register.Access.ToString(), mono: false);
-                access.Foreground = Themes.ThemeBrushes.SecondaryText;
-                access.FontSize = 11;
-                Grid.SetColumn(access, 6);
-                grid.Children.Add(access);
-
-                StackPanel tail = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
-                TextBlock description = Cell(register.Description, mono: false);
-                description.TextWrapping = TextWrapping.Wrap;
-                description.FontSize = 11;
-                tail.Children.Add(description);
-                if (register.IsWritable && ChipRegisterInspection.CanAccessByOffset(chip))
-                {
-                    Button edit = new Button { Content = "Edit…", FontSize = 11, Padding = new Thickness(6, 1) };
-                    edit.Click += (s, e) => _owner.EditRegister(this);
-                    tail.Children.Add(edit);
-                }
-
-                Grid.SetColumn(tail, 7);
-                grid.Children.Add(tail);
-
-                StackPanel stack = new StackPanel();
-                stack.Children.Add(grid);
-                if (_toggle != null)
-                {
-                    _bitsPanel = new StackPanel { IsVisible = false, Margin = new Thickness(116, 2, 0, 4), Spacing = 1 };
-                    stack.Children.Add(_bitsPanel);
-                }
-
-                Root = new Border
-                {
-                    BorderBrush = Themes.ThemeBrushes.Border,
-                    BorderThickness = new Thickness(0, 0, 0, 1),
-                    Padding = new Thickness(8, 4),
-                    Child = stack,
-                };
-
-                if (!register.IsReadable)
-                {
-                    Hex.Text = "—";
-                    Dec.Text = "write-only";
-                    Binary.Text = string.Empty;
-                }
-            }
-
-            /// <summary>
-            /// The whole row control.
-            /// </summary>
-            public Border Root { get; }
-
-            /// <summary>
-            /// The register.
-            /// </summary>
-            public ChipRegisterDescriptor Register { get; }
-
-            /// <summary>
-            /// Channel this row shows.
-            /// </summary>
-            public int Channel { get; }
-
-            /// <summary>
-            /// Offset column text.
-            /// </summary>
-            public string OffsetText { get; }
-
-            /// <summary>
-            /// Name column text (with channel and bank when relevant).
-            /// </summary>
-            public string DisplayName { get; }
-
-            /// <summary>
-            /// Hex value cell.
-            /// </summary>
-            public TextBlock Hex { get; }
-
-            /// <summary>
-            /// Decimal value cell.
-            /// </summary>
-            public TextBlock Dec { get; }
-
-            /// <summary>
-            /// Binary value cell.
-            /// </summary>
-            public TextBlock Binary { get; }
-
-            /// <summary>
-            /// False while the chip cannot say what the register holds.
-            /// </summary>
-            public bool IsKnown
-            {
-                get { return _known; }
-            }
-
-            /// <summary>
-            /// Last value read.
-            /// </summary>
-            public ulong Value { get; private set; }
-
-            /// <summary>
-            /// Shows <paramref name="value"/>, freshly read, highlighting it when it differs from the baseline.
-            /// </summary>
-            /// <param name="value">
-            /// The value.
-            /// </param>
-            public void Apply(ulong value)
-            {
-                Value = value;
-                if (!Register.IsReadable) return;
-                if (!_known)
-                {
-                    _known = true;
-                    ToolTip.SetTip(Hex, null);
-                }
-
-                int bits = Register.WidthBytes * 8;
-                Hex.Text = ChipNumberText.Format(value, bits, _owner._octal);
-                Dec.Text = value.ToString(CultureInfo.InvariantCulture);
-                Binary.Text = Convert.ToString((long)value, 2).PadLeft(bits, '0');
-
-                bool changed = _hasBaseline && value != _baseline;
-                // The changed colour is the theme's warning colour, resolved per use so a theme
-                // switch while the window is open recolours the next refresh.
-                IBrush valueBrush = changed ? Themes.ThemeBrushes.Warning : Themes.ThemeBrushes.PrimaryText;
-                FontWeight weight = changed ? FontWeight.Bold : FontWeight.Normal;
-                Hex.Foreground = valueBrush;
-                Hex.FontWeight = weight;
-                Dec.Foreground = valueBrush;
-                Dec.FontWeight = weight;
-                Binary.Foreground = valueBrush;
-                Binary.FontWeight = weight;
-
-                if (_bitsPanel != null && _bitsPanel.IsVisible)
-                {
-                    FillBits();
-                }
-            }
-
-            /// <summary>
-            /// Shows that the chip cannot say what the register holds right now, with its reason as the tooltip.
-            /// </summary>
-            /// <param name="reason">
-            /// Why there is no value.
-            /// </param>
-            public void ApplyNotKnown(string reason)
-            {
-                _known = false;
-                Value = 0;
-                Hex.Text = "not known";
-                Dec.Text = string.Empty;
-                Binary.Text = string.Empty;
-                Hex.Foreground = Themes.ThemeBrushes.SecondaryText;
-                Hex.FontWeight = FontWeight.Normal;
-                ToolTip.SetTip(Hex, reason);
-                _bitsPanel?.Children.Clear();
-            }
-
-            /// <summary>
-            /// Takes the current value as the baseline for change highlighting.
-            /// </summary>
-            public void ResetBaseline()
-            {
-                if (!_known) return;
-                _baseline = Value;
-                _hasBaseline = true;
-                Apply(Value);
-            }
-
-            /// <summary>
-            /// Shows or hides the bit decode under the row.
-            /// </summary>
-            private void ToggleBits()
-            {
-                if (_bitsPanel == null || _toggle == null) return;
-                _bitsPanel.IsVisible = !_bitsPanel.IsVisible;
-                _toggle.Content = _bitsPanel.IsVisible ? "▾" : "▸";
-                if (_bitsPanel.IsVisible) FillBits();
-            }
-
-            /// <summary>
-            /// Rebuilds the bit decode lines from the current value.
-            /// </summary>
-            private void FillBits()
-            {
-                if (_bitsPanel == null || Register.BitsEnum == null) return;
-                _bitsPanel.Children.Clear();
-                if (!_known) return;
-                ChipBitDecode[] bits = ChipRegisterInspection.DecodeBits(Value, Register.BitsEnum);
-                for (int i = 0; i < bits.Length; i++)
-                {
-                    ChipBitDecode bit = bits[i];
-                    string label = bit.BitIndex >= 0
-                        ? "bit " + bit.BitIndex.ToString(CultureInfo.InvariantCulture).PadRight(3)
-                        : "mask " + ChipNumberText.FormatMask(bit.Mask, _owner._octal);
-                    TextBlock line = new TextBlock
-                    {
-                        FontFamily = UiParts.MonoFont,
-                        FontSize = 11,
-                        Text = label.PadRight(10) + (bit.IsSet ? "1  " : "0  ") + bit.Name.PadRight(14) + bit.Description,
-                        Foreground = bit.IsSet ? Themes.ThemeBrushes.PrimaryText : Themes.ThemeBrushes.SecondaryText,
-                        FontWeight = bit.IsSet ? FontWeight.Bold : FontWeight.Normal,
-                    };
-                    _bitsPanel.Children.Add(line);
-                }
-            }
-
-            /// <summary>
-            /// A table cell.
-            /// </summary>
-            /// <param name="text">
-            /// Initial text.
-            /// </param>
-            /// <param name="mono">
-            /// Monospace or proportional.
-            /// </param>
-            /// <returns>
-            /// The text block.
-            /// </returns>
-            private static TextBlock Cell(string text, bool mono)
-            {
-                TextBlock cell = new TextBlock
-                {
-                    Text = text,
-                    VerticalAlignment = VerticalAlignment.Center,
-                    Foreground = Themes.ThemeBrushes.PrimaryText,
-                    FontSize = 12,
-                };
-                if (mono) cell.FontFamily = UiParts.MonoFont;
-                return cell;
             }
         }
     }
