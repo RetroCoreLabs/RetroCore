@@ -68,23 +68,6 @@ namespace RetroCore.Chips.Intel.PIT
         SelectCounter = 0xC0,
     }
 
-    /// <summary>Counter-select field (bits 6-7) of the control word, masked in place.</summary>
-    [Flags]
-    public enum CounterSelect : byte
-    {
-        /// <summary>Select counter 0.</summary>
-        Counter0 = 0b00 << 6,
-
-        /// <summary>Select counter 1.</summary>
-        Counter1 = 0b01 << 6,
-
-        /// <summary>Select counter 2.</summary>
-        Counter2 = 0b10 << 6,
-
-        /// <summary>Mask covering the counter-select field.</summary>
-        CounterSelectMask = 0b11 << 6,
-    }
-
     /// <summary>Read/load order field (bits 4-5) of the control word, masked in place.</summary>
     public enum ReadLoad : byte
     {

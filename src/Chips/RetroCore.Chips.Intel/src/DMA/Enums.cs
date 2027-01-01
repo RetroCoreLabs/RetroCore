@@ -171,11 +171,6 @@ namespace RetroCore.Chips.Intel.DMA
         [Description("Extended write (0 = late write)")]
         ExtendedWrite = 1 << 5,
 
-        /// <summary>Bit 6 — DREQ sense active high.</summary>
-        [Description("DREQ sense active high")]
-        [System.ComponentModel.Browsable(false)] // shown under the name of what a 1 means, DreqActiveLow
-        DreqActiveHigh = 1 << 6,
-
         /// <summary>Bit 7 — DACK sense active high.</summary>
         [Description("DACK outputs are active high (0 = active low)")]
         DackActiveHigh = 1 << 7,

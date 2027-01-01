@@ -522,12 +522,6 @@ namespace RetroCore.Chips.Zilog.SCC.Z8530
         ZERO_MASK = ~(Zero0)
     }
 
-    [Flags]
-    internal enum WR15Flags : byte
-    {
-
-    }
-
     internal enum Register : byte
     {
 

@@ -1332,65 +1332,6 @@ namespace RetroCore.Chips.Sun
     }
 
     /// <summary>
-    /// The parallel port registers, by offset from P_CSR (Table 2-7).
-    /// </summary>
-    public enum Dma2ParallelRegister
-    {
-        /// <summary>
-        /// P_CSR.
-        /// </summary>
-        [System.ComponentModel.Description("P_CSR - parallel port DMA control/status")]
-        [ChipRegisterBits(typeof(Dma2ParallelCsrBits), Access = RegisterAccess.ReadWrite)]
-        [ChipRegisterAccessWidth(4, AccessWidths.Bits32)]
-        ControlStatus = 0x00,
-
-        /// <summary>
-        /// P_ADDR.
-        /// </summary>
-        [System.ComponentModel.Description("P_ADDR - DMA address (P_NEXT_ADDR on a write with P_EN_NEXT)")]
-        [ChipRegisterAccessWidth(4, AccessWidths.Bits32)]
-        Address = 0x04,
-
-        /// <summary>
-        /// P_BCNT.
-        /// </summary>
-        [System.ComponentModel.Description("P_BCNT - 24-bit DMA byte count (P_NEXT_BCNT on a write with P_EN_NEXT)")]
-        [ChipRegisterAccessWidth(4, AccessWidths.Bits32)]
-        ByteCount = 0x08,
-
-        /// <summary>
-        /// P_TST_CSR.
-        /// </summary>
-        [System.ComponentModel.Description("P_TST_CSR - P-FIFO test control/status (not modelled)")]
-        [ChipRegisterAccessWidth(4, AccessWidths.Bits32)]
-        TestControlStatus = 0x0C,
-
-        /// <summary>
-        /// P_HCR.
-        /// </summary>
-        [System.ComponentModel.Description("P_HCR - 16-bit hardware configuration: DSS, DSW, TEST")]
-        HardwareConfiguration = 0x10,
-
-        /// <summary>
-        /// P_OCR.
-        /// </summary>
-        [System.ComponentModel.Description("P_OCR - 16-bit operation configuration")]
-        OperationConfiguration = 0x12,
-
-        /// <summary>
-        /// P_DR, P_TCR, P_OR and P_IR, one byte each.
-        /// </summary>
-        [System.ComponentModel.Description("P_DR, P_TCR, P_OR, P_IR - data, transfer control, output, input (8 bits each)")]
-        Interface = 0x14,
-
-        /// <summary>
-        /// P_ICR.
-        /// </summary>
-        [System.ComponentModel.Description("P_ICR - 16-bit interrupt control, at +0x18")]
-        InterruptControl = 0x18,
-    }
-
-    /// <summary>
     /// P_CSR bits (pages 3-40, 3-41).
     /// </summary>
     [Flags]

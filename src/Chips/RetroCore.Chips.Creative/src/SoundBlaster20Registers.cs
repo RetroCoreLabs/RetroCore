@@ -153,17 +153,4 @@ namespace RetroCore.Chips.Creative
         [Description("At base + Ch the DSP is busy or has not taken the last byte, at base + Eh a byte waits for the PC")]
         Bit7 = 0x80,
     }
-
-    /// <summary>
-    /// An empty bit enum, for ports that carry a byte but need an access mark.
-    /// </summary>
-    [Flags]
-    public enum SoundBlaster20NoBits : byte
-    {
-        /// <summary>
-        /// No bits.
-        /// </summary>
-        [Description("No bits")]
-        None = 0,
-    }
 }

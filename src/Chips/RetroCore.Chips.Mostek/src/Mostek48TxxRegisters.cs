@@ -65,38 +65,4 @@ namespace RetroCore.Chips.Mostek
         [ChipRegisterBits(Access = RegisterAccess.ReadWrite)]
         Year = 7,
     }
-
-    /// <summary>Bit-decode for the <see cref="Mostek48TxxClockRegister.Control"/> register.</summary>
-    [Flags]
-    public enum Mostek48TxxControlBits : byte
-    {
-        /// <summary>No bits set.</summary>
-        [Description("No control bits set")]
-        None = 0,
-
-        /// <summary>Bit 5 — sign of the clock calibration (bits 4-0). Not used in emulation.</summary>
-        [Description("SIGN — sign of the clock calibration: 1 = positive, 0 = negative; not emulated")]
-        Sign = 0x20,
-
-        /// <summary>Bit 6 — set to freeze the clock snapshot so all 7 time bytes can be read atomically.</summary>
-        [Description("READ — freezes clock snapshot for atomic multi-byte read")]
-        ReadFreeze = 0x40,
-
-        /// <summary>Bit 7 — set to enable writes to the clock registers.</summary>
-        [Description("WRITE — enables writes to the seconds..year registers")]
-        WriteEnable = 0x80,
-    }
-
-    /// <summary>Bit-decode for the <see cref="Mostek48TxxClockRegister.Seconds"/> register.</summary>
-    [Flags]
-    public enum Mostek48TxxSecondsBits : byte
-    {
-        /// <summary>No bits set; clock running normally.</summary>
-        [Description("Clock running")]
-        None = 0,
-
-        /// <summary>Bit 7 — when set, the on-chip oscillator is stopped.</summary>
-        [Description("OST — oscillator-stop (1 = clock halted)")]
-        OscillatorStop = 0x80,
-    }
 }

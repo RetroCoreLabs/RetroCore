@@ -248,7 +248,7 @@ namespace RetroCore.Chips.Zilog.SIO
         /// clear status, or touch the WR0 register pointer.
         /// </summary>
         /// <param name="channel">0 = channel A, 1 = channel B.</param>
-        /// <param name="registerIndex">Logical register 0..2 (see <see cref="Z80SioReadRegister"/>).</param>
+        /// <param name="registerIndex">Logical register 0..2 (see <see cref="Z80SioRegister"/>).</param>
         /// <returns>Register value, side-effect free; 0 for out-of-range indices.</returns>
         public byte PeekIndirectRegister(int channel, int registerIndex)
         {

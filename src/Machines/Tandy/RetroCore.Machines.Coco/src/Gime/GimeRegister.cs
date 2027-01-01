@@ -287,67 +287,6 @@ namespace RetroCore.Machines.Coco.Chips
     }
 
     /// <summary>
-    /// INIT0 (<c>$FF90</c>) control bits. MC1:MC0 (the two low bits) form the ROM
-    /// map field; they are decoded individually here.
-    /// </summary>
-    [System.Flags]
-    public enum GimeInit0Bits : byte
-    {
-        /// <summary>No bits set.</summary>
-        None = 0,
-
-        /// <summary>MC0 — ROM map bit 0 (with MC1: 00/01 = 16K internal + cart, 10 = 32K internal, 11 = 32K cartridge).</summary>
-        [System.ComponentModel.Description("MC0 — ROM map bit 0 (with MC1: 00/01=16K int+cart, 10=32K int, 11=32K cart)")]
-        RomMapMc0 = 1 << 0,
-
-        /// <summary>MC1 — ROM map bit 1.</summary>
-        [System.ComponentModel.Description("MC1 — ROM map bit 1")]
-        RomMapMc1 = 1 << 1,
-
-        /// <summary>MC2 — external SCS / I/O chip select.</summary>
-        [System.ComponentModel.Description("MC2 — external SCS / I/O chip-select enable")]
-        ExternalScs = 1 << 2,
-
-        /// <summary>MC3 — $FE00-$FEFF constant-RAM enable.</summary>
-        [System.ComponentModel.Description("MC3 — $FE00-$FEFF constant-RAM enable")]
-        ConstantRam = 1 << 3,
-
-        /// <summary>FEN — master FIRQ output enable.</summary>
-        [System.ComponentModel.Description("FEN — master FIRQ output enable")]
-        FirqEnable = 1 << 4,
-
-        /// <summary>IEN — master IRQ output enable.</summary>
-        [System.ComponentModel.Description("IEN — master IRQ output enable")]
-        IrqEnable = 1 << 5,
-
-        /// <summary>MMUEN — banking MMU enable.</summary>
-        [System.ComponentModel.Description("MMUEN — banking MMU enable")]
-        MmuEnable = 1 << 6,
-
-        /// <summary>COCO — CoCo 1/2 compatibility (legacy video) when set.</summary>
-        [System.ComponentModel.Description("COCO — CoCo 1/2 compatibility (legacy video) when set")]
-        CocoCompat = 1 << 7,
-    }
-
-    /// <summary>
-    /// INIT1 (<c>$FF91</c>) control bits.
-    /// </summary>
-    [System.Flags]
-    public enum GimeInit1Bits : byte
-    {
-        /// <summary>No bits set.</summary>
-        None = 0,
-
-        /// <summary>TR — MMU task-register select (0 or 1).</summary>
-        [System.ComponentModel.Description("TR — MMU task-register select (0 or 1)")]
-        TaskRegister = 1 << 0,
-
-        /// <summary>TINS — timer clock select: 1 = ~279 ns (fast), 0 = ~63.5 µs (slow).</summary>
-        [System.ComponentModel.Description("TINS — timer clock: 1 = ~279 ns (fast), 0 = ~63.5 µs (slow)")]
-        TimerInput = 1 << 5,
-    }
-
-    /// <summary>
     /// GIME interrupt sources, in the bit layout used by both the IRQ enable
     /// register (<c>$FF92</c>) and the FIRQ enable register (<c>$FF93</c>).
     /// </summary>

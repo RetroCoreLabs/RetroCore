@@ -11,32 +11,6 @@ using RetroCore.Chips.Base;
 namespace RetroCore.Machines.Sun2.Mmu
 {
     /// <summary>
-    /// Register map of the Sun-2 bus-error latch for the Cli chip browser.
-    /// </summary>
-    /// <remarks>
-    /// The 16-bit latch sits at FC=3 byte addresses 0x0C (high byte) and
-    /// 0x0D (low byte); the chip's window starts at 0x0C, so the rows are
-    /// offsets 0 and 1. A live read of the low byte clears the whole latch,
-    /// so the chip browser peeks by default.
-    /// </remarks>
-    public enum Sun2BusErrRegisterMap
-    {
-        /// <summary>
-        /// High byte of the latch.
-        /// </summary>
-        [System.ComponentModel.Description("Bus error latch, high byte (FC=3 0x0C) -- reading it does not clear the latch")]
-        [ChipRegisterBits(Access = RegisterAccess.ReadWrite)]
-        High = 0,
-
-        /// <summary>
-        /// Low byte of the latch -- the cause byte.
-        /// </summary>
-        [System.ComponentModel.Description("Bus error cause, low byte (FC=3 0x0D) -- reading it clears the whole latch")]
-        [ChipRegisterBits(typeof(Sun2BusErrBits), Access = RegisterAccess.ReadHasSideEffects)]
-        Low = 1,
-    }
-
-    /// <summary>
     /// Bus-error cause bits in the low byte of the latch, as named by the
     /// <c>BusErr*</c> constants in the Sun-2 machine (Sun-2 Architecture Manual, page 6,
     /// section 4.4).

@@ -34,30 +34,6 @@ using RetroCore.Abstractions.Chips;
 
 namespace RetroCore.Chips.Zilog.SIO
 {
-    /// <summary>
-    /// Z80 SIO logical READ registers (RR0..RR2), selected indirectly via the
-    /// WR0 register pointer — same scheme as the Z8530 SCC. Used by
-    /// <see cref="ChipIndirectRegisterMapAttribute"/> so the Cli chip browser
-    /// can read each by name per channel.
-    /// </summary>
-    public enum Z80SioReadRegister : byte
-    {
-        /// <summary>RR0 — buffer/external status.</summary>
-        [System.ComponentModel.Description("RR0 — Rx/Tx buffer + external status (RxCharAvail, TxBufferEmpty, DCD, CTS, ...).")]
-        [ChipRegisterBits(typeof(RR0), Access = RegisterAccess.ReadOnly)]
-        RR0 = 0,
-
-        /// <summary>RR1 — special receive condition status.</summary>
-        [System.ComponentModel.Description("RR1 — special receive condition (parity/overrun/framing error, end-of-frame, residue code, all-sent).")]
-        [ChipRegisterBits(Access = RegisterAccess.ReadOnly)]
-        RR1 = 1,
-
-        /// <summary>RR2 — interrupt vector (channel B reflects status-modified vector).</summary>
-        [System.ComponentModel.Description("RR2 — interrupt vector (channel A: as written to WR2; channel B: vector modified with status).")]
-        [ChipRegisterBits(Access = RegisterAccess.ReadOnly)]
-        RR2 = 2
-    }
-
     /// <summary>Variant of the Z80 SIO/DART/MPSC family.</summary>
     public enum DeviceType
     {
