@@ -136,9 +136,14 @@ namespace RetroCore.Chips.Motorola.MFP.MC68901
             OnTimerOutput?.Invoke((MfpTimerName)timer, t.Output);
 
             int channel = ChannelOfTimer[timer];
-            if (!IsEnabledChannel(channel)) return;
-            Receive(channel);
-            OnTimerInterrupt?.Invoke((MfpTimerName)timer);
+            if (IsEnabledChannel(channel))
+            {
+                Receive(channel);
+                OnTimerInterrupt?.Invoke((MfpTimerName)timer);
+            }
+
+            // The board wired this output to the transmitter clock pin: its rising edge is one cycle of TC.
+            if (timer == _transmitClockTimer && t.Output) TransmitClockCycle();
         }
 
         // A write to TACR or TBCR (Figure 5-3(a) and (b), page 5-5).

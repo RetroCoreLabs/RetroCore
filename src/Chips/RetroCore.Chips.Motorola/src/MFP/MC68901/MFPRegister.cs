@@ -178,8 +178,8 @@ namespace RetroCore.Chips.Motorola.MFP.MC68901
         /// <summary>
         /// Transmitter status register.
         /// </summary>
-        [Description("Transmitter status and control")]
-        [ChipRegisterBits(typeof(MfpTransmitterBits), Access = RegisterAccess.ReadWrite)]
+        [Description("Transmitter status and control; a read clears the underrun flag")]
+        [ChipRegisterBits(typeof(MfpTransmitterBits), Access = RegisterAccess.ReadHasSideEffects)]
         TSR = 22,
 
         /// <summary>

@@ -32,8 +32,9 @@ namespace RetroCore.Chips.Motorola.MFP.MC68901
     /// <para><b>Not modelled</b></para>
     /// What the chip does not do here:
     ///  - The bus timing (DTACK, the 80 clock limit of a cycle) of sections 2.2 and 7.7.
-    ///  - The serial channel at the level of bits: the pins SI, SO, RC and TC, the divide-by-16 sampling, start and
-    ///    stop bits, parity, break, and the time a character takes. See <c>MC68901MFP.SerialChannel.cs</c>.
+    ///  - The serial channel at the level of bits: the pins SI, SO and RC, the divide-by-16 sampling, parity and
+    ///    frame errors, and break. The transmitter has the time a character takes when the board names the timer
+    ///    output on pin TC. See <c>MC68901MFP.SerialChannel.cs</c>.
     ///  - The DMA pins RR and TR of section 6.4; their states are the BF bit of RSR and the BE bit of TSR.
     /// </remarks>
     [Chip(2_457_600,
@@ -285,7 +286,7 @@ namespace RetroCore.Chips.Motorola.MFP.MC68901
                 case MFPRegister.SCR: return _syncCharacter;
                 case MFPRegister.UCR: return _serialControl;
                 case MFPRegister.RSR: return ReadReceiverStatus(look);
-                case MFPRegister.TSR: return _transmitterStatus;
+                case MFPRegister.TSR: return ReadTransmitterStatus(look);
                 case MFPRegister.UDR: return ReadSerialData(look);
                 default:
                     // Register numbers 24 to 31: the data sheet names no register there and does not say what a
