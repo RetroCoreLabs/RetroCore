@@ -117,7 +117,7 @@ command line `#` starts a comment, so there it is `--program=3`. All parts are d
 
 | Command                          | DAP request          | What it does                                              |
 |----------------------------------|----------------------|-----------------------------------------------------------|
-| `trace.on [N] [--ring=N]`        | `setCpuTracing`      | Enable trace + allocate ring buffer (default 1024 entries). The size may be a plain word: `trace on d100`. |
+| `trace.on [N] [--ring=N]`        | `setCpuTracing`      | Enable trace + allocate ring buffer (default 1024 entries). The size may be a plain word, ten-based without a mark: `trace on 4096`. |
 | `trace.off`                      | `setCpuTracing`      | Disable trace.                                            |
 | `trace.file [name\|off] [append]` | `setCpuTraceFile`    | Write every trace line to a file while tracing is on. `append` adds to the end; without it the file is emptied first. `trace.file off` closes it; no word tells whether one is open. |
 | `trace [N] [--count=N]`          | `getCpuTraceRing`    | Dump the most-recent N (default: all retained) trace lines. The number may be a plain word: `trace d20`. |
