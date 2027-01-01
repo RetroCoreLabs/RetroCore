@@ -861,9 +861,9 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
             return _engine.Mem.ChannelRead(_regs.Dmm, address, 4, out value, _engine.Mem.DataAltDefault);
         }
 
-        void IOperandPorts.ProgramBytesUsed(uint address)
+        void IOperandPorts.InstructionBegins(uint address)
         {
-            _engine.Trap.ProgramBytesUsed(address);
+            _engine.Trap.InstructionBegins(address);
         }
 
         uint IOperandPorts.B => _regs.B;

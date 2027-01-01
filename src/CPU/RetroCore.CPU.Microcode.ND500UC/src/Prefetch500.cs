@@ -3116,7 +3116,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
                 return;
             }
 
-            _engine.Trap.ProgramBytesUsed(InstructionStart);
+            _engine.Trap.InstructionBegins(InstructionStart);
             if (_decodeFault)
             {
                 AbortDecode(at);
@@ -3805,7 +3805,6 @@ namespace RetroCore.CPU.Microcode.ND500UC
         {
             op = default;
             op.Typ = (byte)typ;         // decode type - drives the ORB access width (see DecodedOperand.Typ)
-            _engine.Trap.ProgramBytesUsed(at);
             int code = (int)ReadInstr(at, 1);
             at++;
             if (_decodeFault)

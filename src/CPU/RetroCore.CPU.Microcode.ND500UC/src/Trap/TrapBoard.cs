@@ -440,12 +440,13 @@ namespace RetroCore.CPU.Microcode.ND500UC
         }
 
         /// <summary>
-        /// The address traps for the program (13F, 5109 sheet 4). They wait there until the instruction ends.
+        /// The address traps for the program (the two halves of 7F, 5019 sheet 4). They wait there until the instruction ends. The address of the instruction counts, not those of its
+        /// operands: Norsk Data's test program (DESMODUR, ERBE-ENTT) has an instruction that begins at the low limit, which is outside the area, with the rest of it inside, and no trap.
         /// </summary>
         /// <param name="address">
-        /// Next P before its clock.
+        /// The address of the instruction.
         /// </param>
-        internal void ProgramBytesUsed(uint address)
+        internal void InstructionBegins(uint address)
         {
             if (address == 0)
             {

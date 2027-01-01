@@ -52,7 +52,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
             yield return Trap(17, "single instruction", [0x0D, 0x05], Program, First);
             yield return Trap(18, "branch", [0xC0, 0x1E], First, Target);
             yield return Trap(19, "call", [0xC3, 0, 0, 0x50, 0x20, 0], First, Target + 2);
-            yield return Trap(21, "address trap fetch", [0x0D, 0x05], First, First + 2, First, First + 1);
+            yield return Trap(21, "address trap fetch", [0x0D, 0x05], First, First + 2, First - 1, First + 1);
             yield return Trap(22, "address trap read", [0x0C, 0x42], First, First + 2, Data - 1, Data + 1);
             yield return Trap(23, "address trap write", [0x20, 0x42], First, First + 2, Data - 1, Data + 1);
             yield return Trap(24, "address zero", [0x0C, 0xC4, 0, 0, 0, 0], First, First + 6);
@@ -337,6 +337,31 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
             OracleState after = OracleRunner.RunMicroOnly(all, seed, cells, [new OracleRunner.MemCell(0x2200, 4, 0)], out uint[] count, microCompletions: 8, budgetOverride: 4000,
                 microSetup: cpu => cpu.Regs.Te = enable1);
             Assert.That((count[0], after.X[3]), Is.EqualTo((1u, 5u)));
+        }
+
+        /// <summary>
+        /// ST1 := 2100H, ST1 =: 2110H with the fetch trap (21) enabled, and an area that holds the first byte of the second instruction only as its high limit: the trap belongs to the
+        /// second instruction. That the first one puts the status bit of the trap on makes no difference.
+        /// </summary>
+        /// <param name="status">
+        /// What the first instruction puts in ST1.
+        /// </param>
+        /// <remarks>
+        /// Source: DESMODUR, ERBE-ENTT, the fragment at 41D9H for the ND-500/1.
+        /// </remarks>
+        [TestCase(0x000001E0u)]
+        [TestCase(0x002001E0u)]
+        public void FetchTrapAtTheHighLimit(uint status)
+        {
+            byte[] all = Prepare(21, [0xFD, 0xB9, 0xC4, 0, 0, 0x21, 0, 0xFD, 0xC3, 0xC4, 0, 0, 0x21, 0x10], out OracleState seed, out OracleRunner.MemCell[] memory, out uint enable1, out _);
+            OracleState after = OracleRunner.RunMicroOnly(all, seed, [.. memory, new(0x2100, 4, status)], [new(Frame + 20, 4, 0), new(Frame + 24, 4, 0)], out uint[] frame, microCompletions: 400,
+                budgetOverride: 6000, microSetup: cpu =>
+                {
+                    cpu.Regs.Te = enable1;
+                    cpu.Regs.Ll = First;
+                    cpu.Regs.Hl = First + 7;
+                });
+            Assert.That((frame[0], frame[1], after.X[0]), Is.EqualTo((First + 7, First + 14, 26u)));
         }
 
         /// <summary>

@@ -421,7 +421,13 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
                 length += 4;
             }
 
-            UseBytes(length, _keepSaved);
+            // The trap board looks at next P when an instruction begins, and not again at its operands (5019 sheet 4, 7F: LIMCK comes with the clock of P).
+            if (!Counters.PrefetchClocksStopped)
+            {
+                _ports.InstructionBegins(Counters.Next);
+            }
+
+            Counters.PrefetchClock(length, false, _keepSaved);
             _codeTaken = true;
             HasOperand = false;
             _step = 0;
@@ -431,17 +437,6 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
             }
 
             return true;
-        }
-
-        // The trap board looks at next P as it was before the clock (5109 sheet 4, 13F).
-        private void UseBytes(uint bytes, bool keepSaved)
-        {
-            if (!Counters.PrefetchClocksStopped)
-            {
-                _ports.ProgramBytesUsed(Counters.Next);
-            }
-
-            Counters.PrefetchClock(bytes, false, keepSaved);
         }
 
         private void StartOperand()
@@ -464,7 +459,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
             }
 
             _operandRunning = false;
-            UseBytes(Operand.NextByte - _at, false);
+            Counters.PrefetchClock(Operand.NextByte - _at, false, false);
             return true;
         }
 
@@ -484,7 +479,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
 
             _displacementTaken = true;
             _displacement = bytes == 1 ? (uint)(sbyte)value : bytes == 2 ? (uint)(short)value : value;
-            UseBytes((uint)bytes, false);
+            Counters.PrefetchClock((uint)bytes, false, false);
             AfterDisplacement = Counters.Next;
             if (Format.JumpsAlone)
             {

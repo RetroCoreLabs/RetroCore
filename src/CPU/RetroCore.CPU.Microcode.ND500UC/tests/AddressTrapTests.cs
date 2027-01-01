@@ -257,6 +257,16 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
         }
 
         /// <summary>
+        /// An area that holds only the last byte of W1 ADD2 B.8,1 gives no fetch trap: the address of an instruction is that of its first byte.
+        /// </summary>
+        [Test]
+        public void FetchTrap_NotForAnOperand()
+        {
+            Run([0x0C, 0x07, 0x0D, 0x05, 0x53, 0x42, 0x01], Fetch, Program + 5, Program + 6, instructions: 3);
+            Assert.That((_trapped, _status & Bits), Is.EqualTo((false, 0u)));
+        }
+
+        /// <summary>
         /// The fetch trap comes after the instruction that is in the area.
         /// </summary>
         /// <param name="low">
@@ -270,7 +280,6 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
         /// </param>
         [TestCase(Program - 1, Program + 4, Program + 2)]
         [TestCase(Program + 1, Program + 2, Program + 4)]
-        [TestCase(Program + 5, Program + 6, Program + 7, Description = "the second operand of ADD2 B.8,1")]
         public void FetchTrap(uint low, uint high, uint next)
         {
             Run([0x0C, 0x07, 0x0D, 0x05, 0x53, 0x42, 0x01], Fetch, low, high, instructions: 4);
