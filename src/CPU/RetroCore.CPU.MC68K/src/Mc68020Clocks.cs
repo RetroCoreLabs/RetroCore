@@ -91,7 +91,7 @@ namespace RetroCore.CPU.MC68K
 
             if (opcode == 0x4E73) return -3;                                 // RTE (9.2.18)
             if ((opcode & 0xFFF0) == 0x4E60) return -2;                      // MOVE USP (9.2.7)
-            if ((opcode & 0xFF80) == 0x4C80 && mode != 0) return -(int)detail; // MOVEM from memory: 4 for a register (9.2.7)
+            if ((opcode & 0xFF80) == 0x4C80 && mode != 0) return -(int)(detail & 0xFF); // MOVEM from memory: 4 for a register (9.2.7)
             if ((opcode & 0xFFC0) == 0x4C00) return -1;                      // MUL.L (9.2.8)
             if (group == 0xC && ((opcode & 0x1F8) == 0x140 || (opcode & 0x1F8) == 0x148 || (opcode & 0x1F8) == 0x188)) return -2; // EXG (9.2.7)
             if (group == 0xB && (opcode & 0x138) == 0x108 && (opcode & 0xC0) != 0xC0) return -1; // CMPM (9.2.10)

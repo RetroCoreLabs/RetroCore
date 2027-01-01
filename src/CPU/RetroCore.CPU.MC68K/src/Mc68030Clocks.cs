@@ -524,7 +524,7 @@ namespace RetroCore.CPU.MC68K
                         int divide = (words.Detail & 0x0800) != 0 ? 90 : 78;
                         return s_fetchImmediateWord[words.Source].Then(new Line(inMemory ? 0 : 6, 0, divide, Varies.Detail));
                     }
-                    return MoveMultiple(in words, new Line(2, 0, 8 + 4 * (int)words.Detail, Varies.Detail));
+                    return MoveMultiple(in words, new Line(2, 0, 8 + 4 * (int)(words.Detail & 0xFF), Varies.Detail));
                 case 0xE: return Control(in words);
                 default: return default;
             }
@@ -552,7 +552,7 @@ namespace RetroCore.CPU.MC68K
                     return inMemory ? s_calculate[words.Source].Then(new Line(0, 2, 4)) : new Line(4, 0, 4);       // PEA, SWAP
                 default:
                     if (!inMemory) return new Line(4, 0, 4);                 // EXT
-                    return MoveMultiple(in words, new Line(2, 0, 4 + 2 * (int)words.Detail, Varies.Detail));
+                    return MoveMultiple(in words, new Line(2, 0, 4 + 2 * (int)(words.Detail & 0xFF), Varies.Detail));
             }
         }
 
@@ -736,7 +736,7 @@ namespace RetroCore.CPU.MC68K
                 default: (inRegister, inMemory, fiveBytes) = (14, 14, 22); break;     // BFCHG, BFCLR, BFSET
             }
             if (words.IsRegister) return new Line(inRegister, 0, inRegister);
-            return s_calculateImmediate[words.Source].Then(new Line(6, 0, words.Detail != 0 ? fiveBytes : inMemory, Varies.Detail));
+            return s_calculateImmediate[words.Source].Then(new Line(6, 0, (words.Detail & 1) != 0 ? fiveBytes : inMemory, Varies.Detail));
         }
 
         // First hexadecimal digit F: the memory management unit (11.7.2, page 11-60), told apart by the second
