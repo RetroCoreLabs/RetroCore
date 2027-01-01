@@ -309,31 +309,51 @@ namespace RetroCore.CPU.Intel8080
             set => setFlags((ushort)value);
         }
 
-        /// <summary>Get FLAGS as an ASCII-friendly string (uppercase=set, lowercase=clear). Overrides the base to emit the 8080/8085 layout.</summary>
+        /// <summary>
+        /// The flags as letters, a capital for a flag that is set and a small letter for one that is clear.
+        /// </summary>
+        /// <remarks>
+        /// The 8080 has five flags and gives five letters, as "SzAPc": sign, zero, auxiliary carry, parity, carry.
+        /// The 8085 has V and UI as well and gives seven, in the order of the bits, as "SzuAPvc": sign, zero, UI, auxiliary carry, parity, V, carry.
+        /// On the 8080 the bits of V and UI are no flags (bit 1 is always 1 and bit 5 always 0), so they have no letter there.
+        /// It is the same text as the register list of the debugger shows.
+        /// </remarks>
+        /// <returns>
+        /// Five letters on the 8080, seven on the 8085.
+        /// </returns>
         public override string GetFlagsAsString()
         {
-            // 8080/8085 flags: S(ign), Z(ero), A(uxiliary carry), P(arity), C(arry)
-            string flags = "";
-            flags += State.SF ? "S" : "s";  // Sign flag (bit 7)
-            flags += State.ZF ? "Z" : "z";  // Zero flag (bit 6)
-            flags += State.AC ? "A" : "a";  // Auxiliary carry flag (bit 4)
-            flags += State.PF ? "P" : "p";  // Parity flag (bit 2)
-            flags += State.CF ? "C" : "c";  // Carry flag (bit 0)
-            return flags;
+            return CalculateFlagsAsString();
         }
 
-        /// <summary>Parse a flag string written by <see cref="GetFlagsAsString"/> and apply it to the individual flag fields.</summary>
+        /// <summary>
+        /// Sets the flags from the letters of <see cref="GetFlagsAsString"/>.
+        /// </summary>
+        /// <remarks>
+        /// Every flag is cleared first, then each capital letter sets its flag: S, Z, A, P and C, and on the 8085 also V and U (UI).
+        /// Small letters and all other characters change nothing, so a flag without a capital ends up clear.
+        /// On the 8080 V and U are not taken: the two bits are no flags there and stay as they are.
+        /// An empty text changes nothing.
+        /// </remarks>
+        /// <param name="flagsString">
+        /// The letters, in any order.
+        /// </param>
         public override void SetFlagsFromString(string flagsString)
         {
             // Input validation
             if (string.IsNullOrEmpty(flagsString))
                 return;
 
+            bool hasOverflowAndIndicator = _cpuType != Cpu8080.CpuType.Cpu8080;
+
             // Clear all flags first (consistent with other CPU implementations)
             State.SF = State.ZF = State.AC = State.PF = State.CF = false;
+            if (hasOverflowAndIndicator)
+            {
+                State.VF = State.UIF = false;
+            }
 
-            // 8080/8085 flags: S(ign), Z(ero), A(uxiliary carry), P(arity), C(arry)
-            // Only process uppercase characters to set flags (lowercase = already cleared)
+            // Only capital letters set flags (a small letter means clear, which is done above)
             for (int i = 0; i < flagsString.Length; i++)
             {
                 switch (flagsString[i])
@@ -343,7 +363,8 @@ namespace RetroCore.CPU.Intel8080
                     case 'A': State.AC = true; break;
                     case 'P': State.PF = true; break;
                     case 'C': State.CF = true; break;
-                        // lowercase letters mean flag is clear (already handled by clearing all flags)
+                    case 'V': if (hasOverflowAndIndicator) State.VF = true; break;
+                    case 'U': if (hasOverflowAndIndicator) State.UIF = true; break;
                 }
             }
         }
