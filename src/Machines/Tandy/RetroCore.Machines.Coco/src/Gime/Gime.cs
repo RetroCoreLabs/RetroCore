@@ -644,8 +644,10 @@ namespace RetroCore.Machines.Coco.Chips
                     break;
 
                 case GimeRegister.TimerLsb:
+                    // Kept for the next start; the count that is running goes on. "Writing to $FF95
+                    // does not restart the timer, but the value does save" (C. Lomont, Color Computer
+                    // 1/2/3 Hardware Programming, version 0.82, page 62).
                     _timerReload = (ushort)((_timerReload & 0x0F00) | value);
-                    ReloadTimer();
                     break;
 
                 default:
@@ -662,16 +664,23 @@ namespace RetroCore.Machines.Coco.Chips
         /// <summary>
         /// Advance the GIME programmable timer by <paramref name="ticks"/> timer
         /// units. Each underflow latches a <see cref="GimeInterruptSource.Timer"/>
-        /// interrupt and reloads the counter. A reload value of 0 disables the
-        /// timer (the count never reaches an underflow).
+        /// interrupt and reloads the counter. A count of 0 does not run: "Storing a
+        /// zero to both registers stops the timer from operating" (C. Lomont, Color
+        /// Computer 1/2/3 Hardware Programming, version 0.82, page 62).
         /// </summary>
+        /// <remarks>
+        /// Not in that document: whether a timer started with 0 begins to count when only
+        /// $FF95 is written afterwards. Here it stays stopped until $FF94 is written, since
+        /// $FF94 is the one write the document names as the start.
+        /// </remarks>
         /// <param name="ticks">Number of timer units elapsed (the machine derives this from CPU cycles and the TINS rate).</param>
         public void TimerTick(int ticks)
         {
-            if (_timerReload == 0 || ticks <= 0) return;
+            if (ticks <= 0) return;
 
             for (int i = 0; i < ticks; i++)
             {
+                if (_timerCounter <= 0) return; // stopped: nothing to count down
                 _timerCounter--;
                 if (_timerCounter <= 0)
                 {
@@ -683,7 +692,9 @@ namespace RetroCore.Machines.Coco.Chips
 
         private void ReloadTimer()
         {
-            // Writing either timer byte reloads the down-counter from the latch.
+            // A write to $FF94 starts the count again from the value in the two registers ("The timer
+            // resets and restarts counting down as soon as a number is written to $FF94", C. Lomont,
+            // Color Computer 1/2/3 Hardware Programming, version 0.82, page 62).
             _timerCounter = _timerReload;
         }
 

@@ -211,14 +211,58 @@ namespace RetroCore.Machines.Coco.Tests
 
             g.WriteRegister(0xFF92, (byte)GimeInterruptSource.Timer); // IRQ enable: timer
             g.WriteRegister(0xFF90, 0x20);                            // INIT0 IEN (master IRQ)
-            g.WriteRegister(0xFF94, 0x00);
-            g.WriteRegister(0xFF95, 0x03);                            // reload = 3
+            g.WriteRegister(0xFF95, 0x03);                            // 3
+            g.WriteRegister(0xFF94, 0x00);                            // the write to $FF94 starts it (Lomont, page 62)
 
             g.TimerTick(2);
             Assert.That(g.IrqAsserted, Is.False, "no underflow yet");
             g.TimerTick(1);                                          // 3rd tick → underflow
             Assert.That(g.IrqAsserted, Is.True);
             Assert.That(irqLine, Is.True, "OnIrq should have fired");
+        }
+
+        // C. Lomont, Color Computer 1/2/3 Hardware Programming, version 0.82, page 62: "The timer resets
+        // and restarts counting down as soon as a number is written to $FF94. Writing to $FF95 does not
+        // restart the timer, but the value does save."
+        [Test]
+        public void Timer_AWriteToFF95_IsKeptButDoesNotStartTheCountAgain()
+        {
+            Gime g = new Gime(512 * 1024);
+            g.WriteRegister(0xFF90, 0x20);                            // interrupts to the processor
+            g.WriteRegister(0xFF92, (byte)GimeInterruptSource.Timer);
+            g.WriteRegister(0xFF95, 0x05);
+            g.WriteRegister(0xFF94, 0x00);                            // start: 5 to go
+            g.TimerTick(3);                                           // 2 to go
+
+            g.WriteRegister(0xFF95, 0x09);                            // the new value waits for the next start
+            Assert.That(g.ReadRegister(0xFF95), Is.EqualTo((byte)0x09), "the value is kept");
+            g.TimerTick(1);
+            Assert.That(g.IrqAsserted, Is.False, "1 to go");
+            g.TimerTick(1);
+            Assert.That(g.IrqAsserted, Is.True, "the count that was running ends after its own 5");
+
+            g.ReadRegister(0xFF92);                                   // acknowledged
+            g.TimerTick(8);
+            Assert.That(g.IrqAsserted, Is.False, "the next round has the new 9");
+            g.TimerTick(1);
+            Assert.That(g.IrqAsserted, Is.True);
+        }
+
+        [Test]
+        public void Timer_AWriteToFF94_StartsTheCountAgain()
+        {
+            Gime g = new Gime(512 * 1024);
+            g.WriteRegister(0xFF90, 0x20);
+            g.WriteRegister(0xFF92, (byte)GimeInterruptSource.Timer);
+            g.WriteRegister(0xFF95, 0x05);
+            g.WriteRegister(0xFF94, 0x00);
+            g.TimerTick(3);
+
+            g.WriteRegister(0xFF94, 0x00);                            // again from 5
+            g.TimerTick(4);
+            Assert.That(g.IrqAsserted, Is.False);
+            g.TimerTick(1);
+            Assert.That(g.IrqAsserted, Is.True);
         }
 
         [Test]
@@ -228,6 +272,7 @@ namespace RetroCore.Machines.Coco.Tests
             g.WriteRegister(0xFF92, (byte)GimeInterruptSource.Timer); // source enabled
             // INIT0 IEN left clear → no master enable.
             g.WriteRegister(0xFF95, 0x02);
+            g.WriteRegister(0xFF94, 0x00);                            // the write to $FF94 starts it
             g.TimerTick(2);
 
             Assert.That(g.IrqAsserted, Is.False);
@@ -240,6 +285,7 @@ namespace RetroCore.Machines.Coco.Tests
             g.WriteRegister(0xFF92, (byte)GimeInterruptSource.Timer);
             g.WriteRegister(0xFF90, 0x20);
             g.WriteRegister(0xFF95, 0x01);
+            g.WriteRegister(0xFF94, 0x00);                            // the write to $FF94 starts it
             g.TimerTick(1);                                          // underflow → IRQ
             Assert.That(g.IrqAsserted, Is.True);
 
@@ -258,6 +304,7 @@ namespace RetroCore.Machines.Coco.Tests
             g.WriteRegister(0xFF93, (byte)GimeInterruptSource.Timer); // FIRQ enable: timer
             g.WriteRegister(0xFF90, 0x10);                           // INIT0 FEN (master FIRQ)
             g.WriteRegister(0xFF95, 0x01);
+            g.WriteRegister(0xFF94, 0x00);                            // the write to $FF94 starts it
             g.TimerTick(1);
 
             Assert.That(g.FirqAsserted, Is.True);

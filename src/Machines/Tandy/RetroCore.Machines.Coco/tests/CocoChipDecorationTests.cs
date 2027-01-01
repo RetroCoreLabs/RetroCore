@@ -78,6 +78,7 @@ namespace RetroCore.Machines.Coco.Tests
             facet.WriteByte(0xFF92, (byte)GimeInterruptSource.Timer);
             facet.WriteByte(0xFF90, 0x20);          // INIT0 IEN
             facet.WriteByte(0xFF95, 0x01);          // timer reload = 1
+            facet.WriteByte(0xFF94, 0x00);          // the write to $FF94 starts the timer
             gime.TimerTick(1);                       // underflow → IRQ latched
             Assert.That(gime.IrqAsserted, Is.True);
 
