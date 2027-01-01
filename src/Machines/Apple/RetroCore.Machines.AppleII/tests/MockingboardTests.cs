@@ -114,6 +114,42 @@ namespace RetroCore.Machines.AppleII.Tests
         }
 
         /// <summary>
+        /// The sound chips get the clock of the processor, so tone period 145 is 1,020,484 / (16 x 145) = 440 Hz.
+        /// </summary>
+        /// <remarks>
+        /// The drawing of the card (B. Garber, revision 1, 13 January 2004) has Phi1 of the slot on the clock pin of
+        /// both chips. 4000 samples at 44,100 a second are 90.7 ms, which is 39.9 waves of 440 Hz.
+        /// </remarks>
+        [Test]
+        public void ATone_HasThePitchOfTheProcessorClock()
+        {
+            AppleIIPlusMachine machine = Machine();
+            Loop(machine);
+            Init(machine, Left);
+            Set(machine, Left, 0, 145);
+            Set(machine, Left, 7, 0x3E);    // tone of voice A
+            Set(machine, Left, 8, 0x0F);
+
+            machine.Run(400_000);
+
+            float[] sound = new float[2 * 4000];
+            ((RetroCore.Machines.Base.IAudioMachine)machine).Mixer!.Render(sound, 0, 4000);
+            float low = float.MaxValue, high = float.MinValue;
+            for (int i = 0; i < 4000; i++)
+            {
+                low = Math.Min(low, sound[2 * i]);
+                high = Math.Max(high, sound[2 * i]);
+            }
+            float middle = (low + high) / 2;
+            int waves = 0;
+            for (int i = 1; i < 4000; i++)
+            {
+                if (sound[2 * (i - 1)] < middle && sound[2 * i] >= middle) waves++;
+            }
+            Assert.That(waves, Is.InRange(39, 41));
+        }
+
+        /// <summary>
         /// A timer counts the clocks of the CPU: programs find the card by reading a timer twice. LDA absolute
         /// takes four clocks, so two of them read values four apart.
         /// </summary>

@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [0.1.0] - Unreleased
 
+### Fixed - Mockingboard pitch
+
+- The Mockingboard played one octave too low. Its two sound chips now get the clock of the processor, as on the card.
+
 ### Added - registers by name (2026-12-31)
 
 - The soft switches, the keyboard and the cards in the slots (Disk II, Super Serial, Videoterm, SCSI) are shown by the Chip

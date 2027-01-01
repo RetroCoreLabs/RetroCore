@@ -132,7 +132,7 @@ namespace RetroCore.Machines.AppleII
                 Via = new MOS6522VIA(name + " 6522");
                 Via.SetPortAInput(0xFF);
                 Via.SetPortBInput(0xFF);
-                Sound = new AY38910(0, name + " AY-3-8913", (float)AppleIIClock.CpuHz, chipType: AY38910ChipType.AY38913);
+                Sound = new AY38910(0, name + " AY-3-8913", (float)(2 * AppleIIClock.CpuHz), chipType: AY38910ChipType.AY38913);
                 Sound.SoundState.Pan = pan;
                 Via.OnPortBOutput += (data, mask) => SetLines((byte)(data | ~mask));
                 Via.OnPortBDirection += (data, mask) => SetLines((byte)(data | ~mask));
@@ -152,7 +152,7 @@ namespace RetroCore.Machines.AppleII
             public void Connect(AppleIISlot slot)
             {
                 slot.Schedule(Via, AppleIIClock.CpuHz, Via.Name);
-                slot.Schedule(Sound, AppleIIClock.CpuHz / 2, Sound.Name);   // the chip is stepped at half its clock
+                slot.Schedule(Sound, AppleIIClock.CpuHz, Sound.Name);   // Phi1 of the slot is the clock of the chip (drawing of the card, B. Garber, 2004)
                 slot.AddSound(Sound);
             }
 
