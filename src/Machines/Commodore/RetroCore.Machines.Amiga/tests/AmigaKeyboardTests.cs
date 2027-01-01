@@ -104,6 +104,7 @@ namespace RetroCore.Machines.Amiga.Tests
             Assert.That(falls, Has.Count.EqualTo(3), "one bit after each 143 milliseconds");
             Assert.That(falls[2] - falls[1], Is.EqualTo(143.06 * 7093.79).Within(150));
             reader.Answer();
+            Assert.That(reader.NextWithoutAnswer(1), Is.Not.EqualTo(KeyboardReader.NoCode), "the answer ends the byte the single bits had begun");
             Assert.That(reader.Next(), Is.EqualTo(0xF9));
             Assert.That(reader.Next(), Is.EqualTo(KeyB));
             machine.ReleaseKey(KeyB);

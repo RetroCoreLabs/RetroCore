@@ -141,11 +141,10 @@ namespace RetroCore.Chips.MOS.Tests
                 bool level = ((value >> bit) & 1) != 0;
                 cia.SetSpInput(level);
                 cia.SetCntInput(false);   // ensure low
+                cia.Tick();
                 cia.SetCntInput(true);    // rising edge clocks the bit in
+                for (int clock = 0; clock < 4; clock++) cia.Tick();   // SP is taken two clocks after the edge
             }
-
-            // Propagate the serial IRQ into the ICR.
-            cia.Tick();
 
             byte sdr = cia.ReadByte(SDR);
             Assert.That(sdr, Is.EqualTo(value), "the assembled byte must be readable in SDR");

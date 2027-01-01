@@ -10,13 +10,10 @@ using RetroCore.Abstractions.Chips;
 namespace RetroCore.Chips.MOS.CIA.MOS6526
 {
     /// <summary>
-    /// The MOS 8520 of the Amiga: a 6526 with a 24-bit event counter in place of the clock of day.
+    /// The 8520: a 6526 with an event counter of 24 bits in place of the time of day. <see cref="CiaModel"/> lists all
+    /// the differences.
     /// </summary>
-    /// <remarks>
-    /// The three differences (Amiga Hardware Reference Manual, appendix F) are in <see cref="MOS6526"/>, which works as an
-    /// 8520 when its part is <see cref="DeviceType.CIA8520"/>. This class gives that part its own name and register list.
-    /// </remarks>
-    [Chip(1000000,
+    [Chip(1_000_000,
         Name = "MOS 8520 CIA",
         Description = "Complex Interface Adapter (CIA) of the Amiga: two ports, two timers, 24-bit event counter, serial shift register",
         Manufacturer = "MOS Technology",
@@ -26,11 +23,9 @@ namespace RetroCore.Chips.MOS.CIA.MOS6526
     public class MOS8520 : MOS6526
     {
         /// <summary>
-        /// Makes the chip.
+        /// Makes an 8520.
         /// </summary>
-        /// <param name="name">
-        /// Diagnostic name shown in logs and in the chip tools.
-        /// </param>
+        /// <param name="name">Name of this chip in the machine.</param>
         public MOS8520(string name = "MOS8520")
             : base(name, DeviceType.CIA8520)
         {

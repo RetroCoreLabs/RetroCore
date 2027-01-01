@@ -25,8 +25,8 @@ using RetroCore.Chips.MOS;
 
 MIT License — see [LICENSE](LICENSE).
 
-The VIC-II and the CIA are based on [chips](https://github.com/floooh/chips) by Andre Weissflog, and the SID filter on
-[Old School Engine 2](https://github.com/cadaver/oldschoolengine2) by Lasse Oorni and jsSID by Hermit. See
+The SID filter is based on [Old School Engine 2](https://github.com/cadaver/oldschoolengine2) by Lasse Oorni and
+jsSID by Hermit. See
 [THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt).
 
 <!-- END nuget-template-sections -->
