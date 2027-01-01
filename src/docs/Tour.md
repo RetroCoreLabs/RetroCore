@@ -32,6 +32,11 @@ Load a program straight into the machine and stop at a breakpoint. With Visual S
 Commodore 64, starts it and stops at your line. [Debugging with Visual Studio Code](Debugging_With_VS_Code.md) shows how, and
 [Debugger commands](Debug_Commands_Guide.md) lists what the console can do.
 
+RetroCore has its own debugger window too, on every machine: breakpoints with conditions, steps, registers, memory, the call stack,
+watches and the last instructions that ran. [The debugger window](Debugger_Window.md) describes it.
+
+![The built-in debugger on a small Commodore 64 program: a breakpoint, steps with registers and memory changing, the call stack, watches, the last instructions, and a breakpoint with a condition](images/readme/debugger.gif)
+
 ![Visual Studio Code: a 6502 program is built, started in a Commodore 64 and debugged on its own source lines](images/readme/vscode.gif)
 
 An AI assistant can do it too, through [MCP](MCP.md).
