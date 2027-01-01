@@ -33,12 +33,16 @@ namespace RetroCore.Machines.MacClassic
     /// </summary>
     /// <remarks>
     /// <para><b>How a call gets here</b></para>
-    /// The small driver that <see cref="CompactMacFloppyDriverRomPatch"/> puts into the ROM writes one
-    /// byte, the function, to this device's address and takes the result from D0:
-    ///  - 0, open a drive: A2 = its cleared status record, D3 = connector; the result is the drive number, or 0.
-    ///  - 1, prime: a Read or Write call; A0 = parameter block, A1 = device control entry.
-    ///  - 2, control and 3, status: A0 = parameter block.
-    ///  - 4, poll: the result is the number of a drive that got a disk, or 0. The small driver posts the disk-inserted event.
+    /// The device is one long word that can only be written. The small driver that
+    /// <see cref="CompactMacFloppyDriverRomPatch"/> puts into the ROM makes a call record in memory
+    /// (<see cref="HostFloppyCallRecord"/>) and writes the address of the record here. The write of the last byte
+    /// carries out the request (<see cref="HostFloppyRequest"/>); the answer is in the record, in place of the
+    /// request, before the processor's next instruction:
+    ///  - Open: block = the drive's cleared status record, connector = 0 or 1; the answer is the drive number, or 0.
+    ///  - Transfer: a Read or Write call; block = parameter block, and the device control entry.
+    ///  - Control and Status: block = parameter block.
+    ///  - Poll: the answer is the number of a drive that got a disk, or 0. The small driver posts the disk-inserted event.
+    /// Everything a call needs is in its record, so nothing has to be known about the processor.
     /// <para><b>What the calls do</b></para>
     /// Written from Inside Macintosh volume II, chapter 7 "The Disk Driver" (II-209 to II-219) and
     /// chapter 6 "The Device Manager", volume IV pages IV-223 and IV-224, volume V pages V-469 to V-472,
@@ -52,15 +56,11 @@ namespace RetroCore.Machines.MacClassic
     {
         private readonly HostFloppyDrive[] _drives;
         private readonly byte[] _block = new byte[HostFloppyDisk.BlockBytes];
-        private readonly long[] _calls = new long[FunctionNames.Length];
+        private readonly long[] _calls = new long[RequestNames.Length];
         private readonly long[] _controlCalls = new long[HighestCountedControlCode + 1];
 
-        private const byte FunctionOpen = 0;
-        private const byte FunctionPrime = 1;
-        private const byte FunctionControl = 2;
-        private const byte FunctionStatus = 3;
-        private const byte FunctionPoll = 4;
-        private static readonly string[] FunctionNames = { "open", "prime", "control", "status", "poll" };
+        // By HostFloppyRequest, from Open on.
+        private static readonly string[] RequestNames = { "open", "transfer", "control", "status", "poll" };
 
         private const int HighestCountedControlCode = 255;
 
@@ -78,12 +78,9 @@ namespace RetroCore.Machines.MacClassic
         private GuestMemory? _memory;
         private uint _startAddress;
         private uint _endAddress;
-        private uint _a0;
-        private uint _a1;
-        private uint _a2;
-        private uint _d3;
-        private uint _result;
-        private bool _hasResult;
+        private uint _recordAddress;   // the bytes written so far, the last one lowest
+        private uint _a0;   // the call's parameter block, or the drive status record
+        private uint _a1;   // the call's device control entry
         private uint _tagBuffer;
         private bool _formatListWasRead;
 
@@ -116,14 +113,14 @@ namespace RetroCore.Machines.MacClassic
         public int DriveCount => _drives.Length;
 
         /// <summary>
-        /// How often each function was called, for a test's report.
+        /// How often each request was made, for a test's report.
         /// </summary>
         public string DispatchCounts
         {
             get
             {
                 StringBuilder text = new StringBuilder();
-                for (int i = 0; i < _calls.Length; i++) text.Append(i == 0 ? "" : " ").Append(FunctionNames[i]).Append('=').Append(_calls[i]);
+                for (int i = 0; i < _calls.Length; i++) text.Append(i == 0 ? "" : " ").Append(RequestNames[i]).Append('=').Append(_calls[i]);
                 return text.ToString();
             }
         }
@@ -159,7 +156,7 @@ namespace RetroCore.Machines.MacClassic
         #region IMemoryDevice
 
         /// <summary>
-        /// Says where the function byte is.
+        /// Says where the long word is.
         /// </summary>
         /// <param name="startAddress">First address.</param>
         /// <param name="endAddress">Last address, included.</param>
@@ -174,48 +171,60 @@ namespace RetroCore.Machines.MacClassic
         public bool IsMappedAddress(uint address) => address >= _startAddress && address <= _endAddress;
 
         /// <summary>
-        /// Reads the function byte: there is nothing to read.
+        /// Reads a byte of the long word: there is nothing to read.
         /// </summary>
         /// <param name="address">The address.</param>
         /// <returns>0.</returns>
         public byte ReadByte(uint address) => 0;
 
         /// <summary>
-        /// Carries out a function of the small driver in the ROM.
+        /// Takes a byte of the address of a call record. The last byte carries out the request.
         /// </summary>
         /// <param name="address">The address.</param>
-        /// <param name="value">The function.</param>
+        /// <param name="value">The byte.</param>
         public void WriteByte(uint address, byte value)
         {
-            if (value < _calls.Length) _calls[value]++;
+            _recordAddress = (_recordAddress << 8) | value;
+            if (address == _endAddress) CarryOut(_recordAddress);
+        }
+
+        private void CarryOut(uint record)
+        {
             GuestMemory memory = _memory ?? throw new InvalidOperationException("The floppy driver was called before it was given the Macintosh's memory.");
-            switch (value)
+            uint request = memory.Read32(record + HostFloppyCallRecord.Request);
+            uint index = request - (uint)HostFloppyRequest.Open;
+            if (index < (uint)_calls.Length) _calls[index]++;
+            _a0 = memory.Read32(record + HostFloppyCallRecord.Block);
+            _a1 = memory.Read32(record + HostFloppyCallRecord.DeviceControlEntry);
+            int answer;
+            switch ((HostFloppyRequest)request)
             {
-                case FunctionOpen:
-                    Finish((uint)Open(memory));
+                case HostFloppyRequest.Open:
+                    answer = Open(memory, memory.Read32(record + HostFloppyCallRecord.Connector));
                     break;
-                case FunctionPrime:
-                    FinishCall(memory, Prime(memory));
+                case HostFloppyRequest.Transfer:
+                    answer = Finish(memory, Prime(memory));
                     break;
-                case FunctionControl:
-                    FinishCall(memory, Control(memory));
+                case HostFloppyRequest.Control:
+                    answer = Finish(memory, Control(memory));
                     break;
-                case FunctionStatus:
-                    FinishCall(memory, Status(memory));
+                case HostFloppyRequest.Status:
+                    answer = Finish(memory, Status(memory));
                     break;
-                case FunctionPoll:
-                    Finish((uint)Poll());
+                case HostFloppyRequest.Poll:
+                    answer = Poll();
                     break;
                 default:
-                    Logger.Log($"[{Name}] unknown function {value} written to the floppy driver's address.", Logger.LogLevel.Warning);
-                    Finish(DiskDriverResult.ControlError);
+                    Logger.Log($"[{Name}] unknown request {request} in the call record at ${record:X6}.", Logger.LogLevel.Warning);
+                    answer = (int)DiskDriverResult.ControlError;
                     break;
             }
+            memory.Write32(record + HostFloppyCallRecord.Request, unchecked((uint)answer));
         }
 
         #endregion IMemoryDevice
 
-        #region The processor's side
+        #region The Macintosh's side
 
         /// <summary>
         /// Gives the driver access to the Macintosh's memory.
@@ -225,45 +234,17 @@ namespace RetroCore.Machines.MacClassic
         public void SetMemoryAccessors(GuestByteReader read, GuestByteWriter write) => _memory = new GuestMemory(read, write);
 
         /// <summary>
-        /// Notes the registers that carry the parameters of the next function.
-        /// </summary>
-        /// <param name="a0">A0, the parameter block.</param>
-        /// <param name="a1">A1, the device control entry.</param>
-        /// <param name="a2">A2, the drive status record, for open.</param>
-        /// <param name="d3">D3, the connector, for open; its low word counts.</param>
-        public void SetCpuRegisters(uint a0, uint a1, uint a2, uint d3)
-        {
-            _a0 = a0;
-            _a1 = a1;
-            _a2 = a2;
-            _d3 = d3;
-        }
-
-        /// <summary>
-        /// Takes the result of the last function, for D0.
-        /// </summary>
-        /// <param name="d0">The value for D0.</param>
-        /// <returns>False when no function was carried out since the last time.</returns>
-        public bool TryTakeResult(out uint d0)
-        {
-            d0 = _result;
-            bool had = _hasResult;
-            _hasResult = false;
-            return had;
-        }
-
-        /// <summary>
         /// Forgets what the Macintosh set up. The disks stay in the drives.
         /// </summary>
         public override void Reset()
         {
-            _hasResult = false;
+            _recordAddress = 0;
             _tagBuffer = 0;
             _formatListWasRead = false;
             for (int unit = 0; unit < _drives.Length; unit++) _drives[unit].Close();
         }
 
-        #endregion The processor's side
+        #endregion The Macintosh's side
 
         #region Disks
 
@@ -322,29 +303,20 @@ namespace RetroCore.Machines.MacClassic
 
         #endregion Disks
 
-        private void Finish(uint d0)
-        {
-            _result = d0;
-            _hasResult = true;
-        }
-
-        // A result code is a word; the small driver's TST needs it with its sign in all of D0.
-        private void Finish(DiskDriverResult result) => Finish(unchecked((uint)(int)result));
-
-        private void FinishCall(GuestMemory memory, DiskDriverResult result)
+        private static int Finish(GuestMemory memory, DiskDriverResult result)
         {
             // A call that goes well leaves the last error there (measured on the Macintosh Plus ROM).
             if (result != DiskDriverResult.NoError) memory.Write16(DiskDriverLayout.DiskErrorVariable, unchecked((ushort)result));
-            Finish(result);
+            return (int)result;
         }
 
-        private int Open(GuestMemory memory)
+        private int Open(GuestMemory memory, uint connector)
         {
-            int unit = (int)(_d3 & 0xFFFF);
-            if (unit >= _drives.Length) return 0;
+            if (connector >= (uint)_drives.Length) return 0;
+            int unit = (int)connector;
             int number = FreeDriveNumber(memory, unit);
             memory.Write32(_a1 + DiskDriverLayout.DcePosition, 0);
-            _drives[unit].Open(memory, _a2, number);
+            _drives[unit].Open(memory, _a0, number);
             return number;
         }
 
