@@ -753,6 +753,10 @@ namespace RetroCore.Chips.Motorola.Tests.MFP
         {
             _mfp.WriteByte(BaseAddress + OffAER, (byte)edgeBefore);
             _mfp.TimerInputB(level);
+            // Line I3 shares the edge bit and keeps its own interrupt in the event count mode. It stands at the level of
+            // TBI here, so the pending bit below is set by the same change of the edge bit and by no other.
+            _mfp.gpio_input(3, level);
+            _mfp.WriteByte(BaseAddress + OffIPRB, 0x00);
             _mfp.WriteByte(BaseAddress + OffTBDR, 9);
             _mfp.WriteByte(BaseAddress + OffTBCR, 0x08);
             _mfp.WriteByte(BaseAddress + OffIERB, 0x08);
@@ -763,11 +767,11 @@ namespace RetroCore.Chips.Motorola.Tests.MFP
             Assert.That(_mfp.ReadByte(BaseAddress + OffIPRB), Is.EqualTo(counts ? 0x08 : 0x00));
         }
 
-        // Section 2.1.6.2, page 2-3: I4 and I3 "do not have interrupt capability when the timers are operated in the pulse
-        // width measurement mode or the event count mode", but "may still be used for I/O".
-        [TestCase(true, 0x08)]
+        // Pulse width mode, section 5.1.2, page 5-2: the interrupt channels of I4 and I3 answer to TAI and TBI, and the lines
+        // "may still be used for I/O". For the event count mode the data sheet says two things (section 2.1.6.2, page 2-3:
+        // no interrupt capability; section 5.1.3, page 5-3: the lines "still function normally"); there the line keeps its
+        // interrupt, see MC68901EventCountTests.Pins3And4_StillInterrupt.
         [TestCase(true, 0x09)]
-        [TestCase(false, 0x08)]
         [TestCase(false, 0x0F)]
         public void TimerUsesItsInput_PortLineHasNoInterruptButCanBeRead(bool timerA, int mode)
         {

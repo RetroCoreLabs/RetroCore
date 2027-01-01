@@ -1066,9 +1066,10 @@ namespace RetroCore.Chips.Motorola.MFP.MC68901
         #region Timer Inputs
 
         // TAI and TBI steer timers A and B in the pulse width measurement mode and the event count mode. In those two
-        // modes the interrupt channel of I4 (timer A) or I3 (timer B) listens to TAI or TBI instead of to the line of the
-        // port, and the line itself can only be used for I/O. MC68901 data sheet, Motorola, January 1984, section
-        // 2.1.6.2, page 2-3, and sections 5.1.2 and 5.1.3, pages 5-2 to 5-4.
+        // modes the interrupt channel of I4 (timer A) or I3 (timer B) listens to TAI or TBI. In the pulse width mode the
+        // line of the port can then only be used for I/O; in the event count mode it keeps its interrupt on the same
+        // channel (see LinesWithoutInterrupt). MC68901 data sheet, Motorola, January 1984, section 2.1.6.2, page 2-3,
+        // and sections 5.1.2 and 5.1.3, pages 5-2 to 5-4.
 
         /// <summary>
         /// Timer Input A
@@ -1102,14 +1103,22 @@ namespace RetroCore.Chips.Motorola.MFP.MC68901
         /// <summary>
         /// The port lines that have lost their interrupt channel to TAI or TBI.
         /// </summary>
+        /// <remarks>
+        /// Pulse width mode: the lines "may still be used for I/O" (MC68901 data sheet, January 1984, section 5.1.2,
+        /// page 5-2), so not for an interrupt. Event count mode: the same data sheet says two things. Section 2.1.6.2
+        /// (page 2-3): the lines "do not have interrupt capability" in both modes. Section 5.1.3 (page 5-3): the lines
+        /// "still function normally". The MC68HC901 User's Manual, section 6.1.3, has them as interrupt inputs in the
+        /// event count mode too. The line keeps its interrupt here in the event count mode; which of the two the real
+        /// chip does is not measured.
+        /// </remarks>
         /// <returns>
-        /// Bit 4 while timer A is in the pulse width or event count mode, bit 3 while timer B is.
+        /// Bit 4 while timer A is in a pulse width mode, bit 3 while timer B is.
         /// </returns>
         private int LinesWithoutInterrupt()
         {
             int lines = 0;
-            if (UsesInput(regs.timerA.tcr)) lines |= 1 << (int)Mapper.GPIO_TIMER[0];
-            if (UsesInput(regs.timerB.tcr)) lines |= 1 << (int)Mapper.GPIO_TIMER[1];
+            if (IsPulseWidth(regs.timerA.tcr)) lines |= 1 << (int)Mapper.GPIO_TIMER[0];
+            if (IsPulseWidth(regs.timerB.tcr)) lines |= 1 << (int)Mapper.GPIO_TIMER[1];
             return lines;
         }
 
@@ -1499,7 +1508,7 @@ namespace RetroCore.Chips.Motorola.MFP.MC68901
             if (LogOn) Logger.Log($"gpio_input({bit}, {state}): current={current_state} gpio_input_before=0x{regs.gpio_input:X2}", Logger.LogLevel.Device);
             if (state != current_state)
             {
-                // I4 and I3 have no interrupt of their own while timer A or B uses its input (section 2.1.6.2, page 2-3).
+                // I4 and I3 have no interrupt of their own while timer A or B measures a pulse (see LinesWithoutInterrupt).
                 if (state == aer_stat && (LinesWithoutInterrupt() & (1 << bit)) == 0)
                 {
                     if (LogOn) Logger.Log($"Edge Transition Detected on GPIO{bit}", Logger.LogLevel.Device);
