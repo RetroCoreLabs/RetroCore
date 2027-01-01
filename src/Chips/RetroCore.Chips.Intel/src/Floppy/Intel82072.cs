@@ -142,7 +142,7 @@ namespace RetroCore.Chips.Intel.Floppy
         PartNumber = "82072",
         Year = 1987)]
     [ChipRegisterMap(typeof(Intel82072Register))]
-    [ChipIndirectRegisterMap(typeof(Intel82072InternalRegister))]
+    [ChipIndirectRegisterMap(typeof(Intel82072InternalRegister), RegionName = "Internal registers")]
     public sealed class Intel82072 : FloppyControllerCore, IIndirectRegisterFile
     {
         /// <summary>

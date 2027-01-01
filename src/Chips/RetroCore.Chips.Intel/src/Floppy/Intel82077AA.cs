@@ -59,7 +59,7 @@ namespace RetroCore.Chips.Intel.Floppy
         PartNumber = "82077AA",
         Year = 1990)]
     [ChipRegisterMap(typeof(Intel82077AARegister))]
-    [ChipIndirectRegisterMap(typeof(Intel82077AAInternalRegister))]
+    [ChipIndirectRegisterMap(typeof(Intel82077AAInternalRegister), RegionName = "Internal registers")]
     public sealed class Intel82077AA : FloppyControllerCore, IIndirectRegisterFile
     {
         // ── Register offsets (page 8-32) ──────────────────────────────────

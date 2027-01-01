@@ -70,7 +70,7 @@ namespace RetroCore.Chips.Intel.Keyboard.I8042
         PartNumber = "8042",
         Year = 1984)]
     [ChipRegisterMap(typeof(I8042Register))]
-    [ChipIndirectRegisterMap(typeof(I8042InternalRegister))]
+    [ChipIndirectRegisterMap(typeof(I8042InternalRegister), RegionName = "Internal registers")]
     public class I8042Controller : ChipBase, IIODevice, IIndirectRegisterFile
     {
         /// <summary>

@@ -37,7 +37,7 @@ namespace RetroCore.Chips.Intel.DMA
         Year = 1976)]
     [ChipRegisterMap(typeof(I8237Register), RegionName = PortsRegion)]
     [ChipRegisterMap(typeof(I8237Register), RegionName = SpacedPortsRegion, Stride = 2)]
-    [ChipIndirectRegisterMap(typeof(I8237InternalRegister), RegisterWidthBytes = 2)]
+    [ChipIndirectRegisterMap(typeof(I8237InternalRegister), RegionName = "Internal registers", RegisterWidthBytes = 2)]
     public class I8237A : ChipBase, IIODevice, IWakeableDevice, IIndirectRegisterFile, IRegisterRegionFilter
     {
         private const string PortsRegion = "Ports";

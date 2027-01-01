@@ -35,7 +35,7 @@ namespace RetroCore.Chips.Intel.PPI
         PartNumber = "8255A",
         Year = 1976)]
     [ChipRegisterMap(typeof(I8255Register))]
-    [ChipIndirectRegisterMap(typeof(I8255InternalRegister))]
+    [ChipIndirectRegisterMap(typeof(I8255InternalRegister), RegionName = "Internal registers")]
     public class I8255PPI : ChipBase, IIODevice, IIndirectRegisterFile
     {
         private readonly uint _startPort;

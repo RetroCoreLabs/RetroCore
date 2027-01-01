@@ -58,49 +58,49 @@ namespace RetroCore.Chips.Intel.PIC
         /// <summary>
         /// Input IR0.
         /// </summary>
-        [Description("IR0 — request (IRR) / in service (ISR) / masked (IMR)")]
+        [Description("Interrupt input IR0")]
         Ir0 = 1 << 0,
 
         /// <summary>
         /// Input IR1.
         /// </summary>
-        [Description("IR1 — request (IRR) / in service (ISR) / masked (IMR)")]
+        [Description("Interrupt input IR1")]
         Ir1 = 1 << 1,
 
         /// <summary>
         /// Input IR2.
         /// </summary>
-        [Description("IR2 — request (IRR) / in service (ISR) / masked (IMR)")]
+        [Description("Interrupt input IR2")]
         Ir2 = 1 << 2,
 
         /// <summary>
         /// Input IR3.
         /// </summary>
-        [Description("IR3 — request (IRR) / in service (ISR) / masked (IMR)")]
+        [Description("Interrupt input IR3")]
         Ir3 = 1 << 3,
 
         /// <summary>
         /// Input IR4.
         /// </summary>
-        [Description("IR4 — request (IRR) / in service (ISR) / masked (IMR)")]
+        [Description("Interrupt input IR4")]
         Ir4 = 1 << 4,
 
         /// <summary>
         /// Input IR5.
         /// </summary>
-        [Description("IR5 — request (IRR) / in service (ISR) / masked (IMR)")]
+        [Description("Interrupt input IR5")]
         Ir5 = 1 << 5,
 
         /// <summary>
         /// Input IR6.
         /// </summary>
-        [Description("IR6 — request (IRR) / in service (ISR) / masked (IMR)")]
+        [Description("Interrupt input IR6")]
         Ir6 = 1 << 6,
 
         /// <summary>
         /// Input IR7.
         /// </summary>
-        [Description("IR7 — request (IRR) / in service (ISR) / masked (IMR)")]
+        [Description("Interrupt input IR7")]
         Ir7 = 1 << 7,
     }
 
@@ -130,7 +130,7 @@ namespace RetroCore.Chips.Intel.PIC
         PartNumber = "8259A",
         Year = 1976)]
     [ChipRegisterMap(typeof(I8259Register))]
-    [ChipIndirectRegisterMap(typeof(I8259InternalRegister))]
+    [ChipIndirectRegisterMap(typeof(I8259InternalRegister), RegionName = "Internal registers")]
     public class I8259 : ChipBase, IIODevice, IIndirectRegisterFile
     {
         private readonly uint _startPort;

@@ -44,7 +44,7 @@ namespace RetroCore.Chips.Intel.PIT
         PartNumber = "8253",
         Year = 1977)]
     [ChipRegisterMap(typeof(I8253Register))]
-    [ChipIndirectRegisterMap(typeof(I8253InternalRegister), RegisterWidthBytes = 2)]
+    [ChipIndirectRegisterMap(typeof(I8253InternalRegister), RegionName = "Internal registers", RegisterWidthBytes = 2)]
     public class I8253 : ChipBase, IIODevice, IWakeableDevice, IIndirectRegisterFile
     {
         private readonly uint _startPort;
