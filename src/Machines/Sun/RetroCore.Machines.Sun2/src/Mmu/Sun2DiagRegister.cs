@@ -11,31 +11,6 @@ using RetroCore.Chips.Base;
 namespace RetroCore.Machines.Sun2.Mmu
 {
     /// <summary>
-    /// Register map of the Sun-2 diagnostic register for the Cli chip browser.
-    /// </summary>
-    /// <remarks>
-    /// The 16-bit register sits at FC=3 byte addresses 0x0A (high byte) and
-    /// 0x0B (low byte); the chip's window starts at 0x0A, so the rows are
-    /// offsets 0 and 1.
-    /// </remarks>
-    public enum Sun2DiagRegisterMap
-    {
-        /// <summary>
-        /// High byte of the register.
-        /// </summary>
-        [System.ComponentModel.Description("Diagnostic register, high byte (FC=3 0x0A) -- reads back the last value written")]
-        [ChipRegisterBits(Access = RegisterAccess.ReadWrite)]
-        High = 0,
-
-        /// <summary>
-        /// Low byte of the register.
-        /// </summary>
-        [System.ComponentModel.Description("Diagnostic register, low byte (FC=3 0x0B) -- reads back the last value written")]
-        [ChipRegisterBits(Access = RegisterAccess.ReadWrite)]
-        Low = 1,
-    }
-
-    /// <summary>
     /// Sun-2 FC=3 diagnostic register — a single byte the boot PROM toggles
     /// during POST as a heartbeat. On real hardware this drives the
     /// front-panel diagnostic LEDs; we model it as a simple latch so PROM

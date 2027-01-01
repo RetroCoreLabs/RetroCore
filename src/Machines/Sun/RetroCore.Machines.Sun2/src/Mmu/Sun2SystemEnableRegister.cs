@@ -12,32 +12,6 @@ using RetroCore.Chips.Base;
 namespace RetroCore.Machines.Sun2.Mmu
 {
     /// <summary>
-    /// Register map of the Sun-2 system-enable register for the Cli chip browser.
-    /// </summary>
-    /// <remarks>
-    /// The 16-bit register sits at FC=3 byte addresses 0x0E (high byte) and
-    /// 0x0F (low byte); the chip's window starts at 0x0E, so the rows are
-    /// offsets 0 and 1. Every flag this code names is in the low byte.
-    /// Reads change nothing; a write raises the register's Written event.
-    /// </remarks>
-    public enum Sun2SystemEnableRegisterMap
-    {
-        /// <summary>
-        /// High byte of the register.
-        /// </summary>
-        [System.ComponentModel.Description("System enable, high byte (FC=3 0x0E) -- no bit here is named in this code")]
-        [ChipRegisterBits(Access = RegisterAccess.ReadWrite)]
-        High = 0,
-
-        /// <summary>
-        /// Low byte of the register: boot state and the interrupt enables.
-        /// </summary>
-        [System.ComponentModel.Description("System enable, low byte (FC=3 0x0F) -- boot state, EN.INT and the three software interrupt requests")]
-        [ChipRegisterBits(typeof(Sun2SystemEnableBits), Access = RegisterAccess.ReadWrite)]
-        Low = 1,
-    }
-
-    /// <summary>
     /// Bits of the Sun-2 system-enable low byte, as named by the
     /// <c>Flag*</c> constants on <see cref="Sun2SystemEnableRegister"/>.
     /// </summary>
