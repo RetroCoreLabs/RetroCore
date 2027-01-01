@@ -163,7 +163,7 @@ namespace RetroCore.Machines.TdvFamily
         PartNumber = "74LS377/74LS240/74LS173",
         Year = 1982)]
     [ChipRegisterMap(typeof(TdvControlRegister))]
-    [ChipIndirectRegisterMap(typeof(TdvLatchRegister))]
+    [ChipIndirectRegisterMap(typeof(TdvLatchRegister), RegionName = "Written")]
     public sealed class TdvControlPorts : ChipBase, IIODevice, IIndirectRegisterFile
     {
         private const uint BasePort = 0x50;
