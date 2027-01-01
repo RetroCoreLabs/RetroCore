@@ -144,7 +144,7 @@ namespace RetroCore.Desktop.Controls
                 kept += _readings[i].Kept;
                 lost += _readings[i].Lost;
             }
-            return Number(kept) + " records kept" + (lost > 0 ? ", " + Number(lost) + " dropped" : string.Empty);
+            return Number(kept) + " records kept" + (lost > 0 ? ", " + Number(lost) + " not kept" : string.Empty);
         }
 
         private static string Number(long value) => value.ToString("N0", CultureInfo.InvariantCulture);

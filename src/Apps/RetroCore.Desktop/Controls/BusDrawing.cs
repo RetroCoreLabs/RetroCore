@@ -373,8 +373,9 @@ namespace RetroCore.Desktop.Controls
             {
                 Words = card.ToString();
                 _title.Text = card.Title;
-                _detail.Text = card.Detail;
-                _detail.IsVisible = card.Detail.Length > 0;
+                // What its mechanism does, e.g. the track the head is on, stands behind the name of its disk.
+                _detail.Text = card.Detail.Length > 0 && card.Mechanism.Length > 0 ? card.Detail + ", " + card.Mechanism : card.Detail + card.Mechanism;
+                _detail.IsVisible = _detail.Text.Length > 0;
                 _state.Text = card.Error.Length > 0 ? "Error: " + card.Error : card.State;
                 _state.IsVisible = (_state.Text ?? string.Empty).Length > 0;
                 string brush = card.Error.Length > 0 ? "ErrorPanelTextBrush" : card.IsBusy ? _colour : "SecondaryTextBrush";

@@ -516,7 +516,7 @@ namespace RetroCore.Desktop.Controls
                 if (entries.Count > MostRecords) entries.RemoveRange(0, entries.Count - MostRecords);
             }
             StringBuilder words = new StringBuilder(Number(reading.Kept)).Append(" kept");
-            if (reading.Lost > 0) words.Append(", ").Append(Number(reading.Lost)).Append(" older dropped");
+            words.Append(reading.LostText);
             if (counted < reading.Kept) words.Append("; of the newest ").Append(Number(counted));
             for (int i = 0; i < totals.Length; i++)
             {

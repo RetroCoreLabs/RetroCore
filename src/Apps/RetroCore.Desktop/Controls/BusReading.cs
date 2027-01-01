@@ -7,6 +7,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using RetroCore.Abstractions.Diagnostics;
 using RetroCore.Machines.Base;
 
@@ -65,8 +66,22 @@ namespace RetroCore.Desktop.Controls
         /// <summary>Gets how many records are kept.</summary>
         public int Kept { get; private set; }
 
-        /// <summary>Gets how many were dropped to make room.</summary>
+        /// <summary>Gets how many were not kept because the store was full.</summary>
         public long Lost { get; private set; }
+
+        /// <summary>Gets how many were not kept and which, e.g. ", 120 older dropped"; empty when all were kept.</summary>
+        public string LostText => LostWords(Trace, Lost);
+
+        /// <summary>Says how many records were not kept, and which: a full store drops the oldest, or takes no newer ones.</summary>
+        /// <param name="trace">The bus.</param>
+        /// <param name="lost">How many.</param>
+        /// <returns>The words, with a comma in front; empty for none.</returns>
+        public static string LostWords(IBusTraceSource? trace, long lost)
+        {
+            if (trace == null || lost == 0) return string.Empty;
+            return ", " + lost.ToString("N0", CultureInfo.InvariantCulture)
+                + (trace.Recorder.Mode == BusTraceFullMode.KeepNewest ? " older dropped" : " newer not kept, the store is full");
+        }
 
         /// <summary>Gets the moment it was read.</summary>
         public ulong Now { get; private set; }

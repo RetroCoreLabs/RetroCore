@@ -48,6 +48,8 @@ namespace RetroCore.Desktop.Tests.Avalonia
                 Command(host, "machine.iec.mode bitlevel");
                 Command(host, "machine.iec.list");
                 Command(host, "bus.trace on iec");
+                Command(host, "kb.queue LOAD\"NOTHING\",8\\r");
+                await PumpFor(5000);
                 Command(host, "kb.queue LOAD\"$\",8\\r");
                 await PumpFor(9000);
                 Command(host, "kb.queue LOAD\"*\",8,1\\r");
@@ -105,6 +107,7 @@ namespace RetroCore.Desktop.Tests.Avalonia
                 Command(host, "machine.run");
                 await PumpFor(Seconds("PcSeconds", 30) * 1000);
                 await Pictures(host, folder, "pcat-ide", "ide");
+                await Pictures(host, folder, "pcat-isa", "isa");
             });
         }
 
@@ -197,6 +200,12 @@ namespace RetroCore.Desktop.Tests.Avalonia
                 page.Area.Detail.Part = BusDetailPart.Steps;
                 page.Area.Choose(bus, MiddleTransfer(host, bus));
                 await Picture(window, folder, name + "-transfer" + theme);
+                if (page.Area.NextProblem())
+                {
+                    await Picture(window, folder, name + "-problem" + theme);
+                    page.Area.Choose(bus, MiddleTransfer(host, bus));
+                    await PumpFor(300);
+                }
                 page.TimeLine.ShowTransfer(page.Area.Chosen);
                 page.Area.Detail.Part = bus == "iec" ? BusDetailPart.Lines : BusDetailPart.Bytes;
                 await Picture(window, folder, name + (bus == "iec" ? "-lines" : "-bytes") + theme);

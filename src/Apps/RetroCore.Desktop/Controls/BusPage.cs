@@ -225,7 +225,7 @@ namespace RetroCore.Desktop.Controls
         /// <inheritdoc/>
         public string KeptText()
         {
-            return Number(_reading.Kept) + " records kept" + (_reading.Lost > 0 ? ", " + Number(_reading.Lost) + " older dropped" : string.Empty);
+            return Number(_reading.Kept) + " records kept" + _reading.LostText;
         }
 
         private static string Number(long value) => value.ToString("N0", CultureInfo.InvariantCulture);

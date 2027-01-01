@@ -152,6 +152,27 @@ namespace RetroCore.Desktop.Tests.Avalonia
             Assert.That(_page.Area.Detail.Title, Does.Contain("F14"), "what was chosen is still open");
         }
 
+        /// <summary>A transfer far down the list that is chosen elsewhere is brought into sight, also when its details take part of the height.</summary>
+        [AvaloniaTest]
+        public void ATransferChosenElsewhere_IsInSight([Values(1200, 800)] double width)
+        {
+            Open(true);
+            _window.Width = width;
+            for (int i = 0; i < 60; i++) _traffic.Load("F" + i.ToString(CultureInfo.InvariantCulture), new byte[] { 1 });
+            Refresh();
+            _page.Area.Choose("iec", 30);
+            Refresh();
+            global::Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+
+            global::Avalonia.Controls.ListBox list = BusWindowParts.Of<global::Avalonia.Controls.ListBox>(_page.Area.Story)[0];
+            global::Avalonia.Controls.Control? line = list.ContainerFromIndex(list.SelectedIndex);
+            Assert.That(_page.Area.Story.ChosenLine!.Text, Does.Contain("F29\""));
+            Assert.That(line, Is.Not.Null, "the line is drawn");
+            double top = global::Avalonia.VisualExtensions.TranslatePoint(line!, default, list)!.Value.Y;
+            Assert.That(top, Is.GreaterThanOrEqualTo(0));
+            Assert.That(top + line!.Bounds.Height, Is.LessThanOrEqualTo(list.Bounds.Height));
+        }
+
         /// <summary>A chosen transfer stays chosen while others come; "follow the newest" goes along with each.</summary>
         [AvaloniaTest]
         public void AChosenTransfer_StaysChosen_UnlessTheNewestIsFollowed()

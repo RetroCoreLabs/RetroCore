@@ -58,7 +58,7 @@ namespace RetroCore.Desktop.Controls
         private int _clears;
         private bool _isTracing;
         private int _kept;
-        private long _lost;
+        private string _lost = string.Empty;
 
         /// <summary>Makes the page.</summary>
         /// <param name="window">The window.</param>
@@ -202,7 +202,7 @@ namespace RetroCore.Desktop.Controls
                 IBusTraceSource? trace = buses[i].Trace;
                 _isTracing = trace != null && trace.IsTracing;
                 _kept = trace?.Recorder.Count ?? 0;
-                _lost = trace?.Recorder.Lost ?? 0;
+                _lost = BusReading.LostWords(trace, trace?.Recorder.Lost ?? 0);
                 if (!ReferenceEquals(machine, _machine) || !_isTracing) Detach();
                 _machine = machine;
                 if (_isTracing && _source == null) Attach(buses[i], machine);
@@ -268,7 +268,7 @@ namespace RetroCore.Desktop.Controls
         public string StatusText() => _isTracing ? "Recording every access" : "Recording is off";
 
         /// <inheritdoc/>
-        public string KeptText() => Number(_kept) + " records kept" + (_lost > 0 ? ", " + Number(_lost) + " older dropped" : string.Empty);
+        public string KeptText() => Number(_kept) + " records kept" + _lost;
 
         private static string Number(long value) => value.ToString("N0", CultureInfo.InvariantCulture);
 

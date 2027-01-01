@@ -207,6 +207,22 @@ namespace RetroCore.Desktop.Tests.Avalonia
             Assert.That(_isa.SwitchCount, Is.EqualTo(2), "the window never switches by itself");
         }
 
+        /// <summary>A store that is full takes no newer records, or drops the oldest: the bottom row says which.</summary>
+        [AvaloniaTest]
+        public void AFullStore_SaysWhichRecordsAreNotThere()
+        {
+            _isa.SetTracing(true);
+            Open();
+            _window.SelectBus("isa");
+            for (int i = 0; i < 20; i++) _isa.Recorder.Add(10, 0x3F8, 0x41, BusActivityKind.IoWrite, 1);
+            BusWindowParts.Refresh(_window);
+            Assert.That(_window.Page!.KeptText(), Is.EqualTo("16 records kept, 4 newer not kept, the store is full"));
+            _isa.Recorder.Mode = BusTraceFullMode.KeepNewest;
+            _isa.Recorder.Add(10, 0x3F8, 0x41, BusActivityKind.IoWrite, 1);
+            BusWindowParts.Refresh(_window);
+            Assert.That(_window.Page!.KeptText(), Is.EqualTo("16 records kept, 5 older dropped"));
+        }
+
         /// <summary>A filter the bus refuses stays in its field to be mended, with the reason; one set elsewhere shows.</summary>
         [AvaloniaTest]
         public void ARefusedFilter_StaysInTheField()
