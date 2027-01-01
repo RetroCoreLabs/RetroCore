@@ -96,9 +96,18 @@ takes the place of `--fastram`; the two together are refused.
 - Its memory lies round `$48000000`, half below and half above: 128 MB is `$44000000-$4BFFFFFF`.
 - Hold the key `2` while the machine starts to switch the card off, for old programs. The 68EC020 then runs, without the
   card's memory. Power off brings the card back, and so do Ctrl and both Amiga keys held for more than 10 seconds.
-- `--fpu=68882` puts a floating point chip in the socket of the card, which was sold empty.
+- `--fpu=68882` puts a floating point chip in the socket of either card, which was sold empty.
 - Not there: the battery clock and the SCSI kit.
-- How long the card waits for the main board and for its own memory is an assumption. No source for it was found.
+
+`--cpucard=blizzard1230iii-32` puts the older Blizzard 1230 III (1995) in its place, with 4, 8, 16 or 32 MB: the same
+processor, and memory round `$1E000000`, below 1 GB, where Amiga Unix can use it.
+
+- It works with the normal Kickstart and without a ROM file of its own: a small program written for RetroCore puts
+  Kickstart in the last 512 KB of the card's memory, where it is read faster, and gives the rest to the system. With the card's
+  own ROM in the `ROMs` folder as `blizzard-1230-iii.rom` (16, 32 or 64 KB) that is used instead. No copy of it was at
+  hand, so this has not been tried.
+- The addresses have not been seen on a real card. Holding the key `2` does nothing here.
+- How long either card waits for the main board and for its own memory is an assumption. No source for it was found.
 
 A folder of the host can be a disk (`PC0:`): `machine.mount folder <path>`, then a reset. Archives (`.lha`, `.lzh`) in it are
 shown as open drawers. The folder is never written to: changes go to `Saves` in the machine's home. It is a made-up
@@ -218,13 +227,17 @@ Amiga Unix (System V Release 4) starts from the IDE port with the ready disk "68
 - Unix writes to its disk. Halt it with `init 0` before the machine is switched off, as on the real one.
 - The first start asks some questions and then works for a long time before it shows the login.
 - On an Amiga 1200 with the Blizzard 1230 IV its loader stops with "no fast memory below 0x40000000": the memory of that
-  card is above. The makers list the card as not supported.
+  card is above. The makers list the card as not supported. With the Blizzard 1230 III it works,
+  seen from the first set-up to login and `init 0`:
+  `--cpucard=blizzard1230iii-32 --fpu=68882`, the same IDE disk and Kickstart 3.1.
 
 **From the install CD.** Give the machine a CD drive (`--cdrom=on`), an empty disk image of 200 MB or more on the IDE port, the
 first of the two boot floppies of amigaux.org in DF0 and the CD in its drive. The program asks for the second floppy, and
 then for the disk.
 At its first look it may not find the CD: press RETURN, and answer the question again. When it is done, take the floppy and the
 CD out and reset the machine.
+On the Amiga 3000 the CD drive is a unit on the SCSI bus (address 2) and the disk is unit 6. With Kickstart 2.04, `--fastram=16384` and
+a disk image of 900 MB the install ran through, and Unix started from that disk to the login.
 
 Not there: high density floppies (the drive reads 880 KB disks) and Zorro III cards. The burst and
 page modes of RAMSEY are not counted: each long from the fast memory takes the five clocks of its plain cycle. How long

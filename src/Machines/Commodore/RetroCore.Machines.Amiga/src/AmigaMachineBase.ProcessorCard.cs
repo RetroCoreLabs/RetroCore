@@ -14,18 +14,20 @@ using RetroCore.Machines.Base.Scheduler;
 
 namespace RetroCore.Machines.Amiga
 {
-    // A processor card in the trapdoor of the Amiga 1200: the Blizzard 1230 IV, with a 68030 at 50 MHz and its own memory.
+    // A processor card in the trapdoor of the Amiga 1200: a Blizzard 1230 IV or 1230 III, with a 68030 at 50 MHz and its own memory.
     public abstract partial class AmigaMachineBase
     {
         private const string ProcessorCardOption = "--cpucard=";
         private const string NoProcessorCard = "none";
         private const string BlizzardPrefix = "blizzard1230-";
         private const string BlizzardSlot = "blizzard1230";
+        private const string BlizzardMk3Prefix = "blizzard1230iii-";
+        private const string BlizzardMk3Slot = "blizzard1230iii";
 
-        private Blizzard1230Card? _blizzard;
+        private BlizzardCard? _blizzard;
         private Blizzard1230Registers? _blizzardRegisters;
         private RomSlotResult? _blizzardRom;
-        private int _blizzardMegabytes;
+        private ProcessorCardChoice _processorCard;
 
         // The key 2 at the start switches the card off, and an ordinary reset leaves it so. Power off brings it back, and so
         // does the reset with the three keys when they are held for more than 10 seconds (phase5, "Blizzard 1230-IV
@@ -36,27 +38,37 @@ namespace RetroCore.Machines.Amiga
         private bool _isCardComing;
         private long _resetHeldAt;
 
-        internal Blizzard1230Card? Blizzard => _isCardOff ? null : _blizzard;
+        internal BlizzardCard? Blizzard => _isCardOff ? null : _blizzard;
 
-        private static int MegabytesOfProcessorCard(string value)
+        // Which card, and how much memory is on it. No memory means no card.
+        private readonly record struct ProcessorCardChoice(bool IsMk3, int Megabytes)
         {
-            if (string.Equals(value, NoProcessorCard, StringComparison.OrdinalIgnoreCase)) return 0;
-            for (int megabytes = 1; megabytes <= 128; megabytes *= 2)
-            {
-                if (string.Equals(value, BlizzardPrefix + megabytes, StringComparison.OrdinalIgnoreCase)) return megabytes;
-            }
-            throw new ArgumentException("--cpucard must be none or blizzard1230-1, -2, -4, -8, -16, -32, -64 or -128, not " + value);
+            public bool IsFitted => Megabytes != 0;
         }
 
-        // Without its ROM the card would have a processor and no memory, so it is not fitted then.
-        private RomSlotResult BlizzardRom()
+        private static ProcessorCardChoice ReadProcessorCard(string value)
         {
+            if (string.Equals(value, NoProcessorCard, StringComparison.OrdinalIgnoreCase)) return default;
+            for (int megabytes = 1; megabytes <= 128; megabytes *= 2)
+            {
+                if (string.Equals(value, BlizzardPrefix + megabytes, StringComparison.OrdinalIgnoreCase)) return new ProcessorCardChoice(false, megabytes);
+                if (megabytes >= 4 && megabytes <= Blizzard1230Mk3Card.MostMegabytes
+                    && string.Equals(value, BlizzardMk3Prefix + megabytes, StringComparison.OrdinalIgnoreCase)) return new ProcessorCardChoice(true, megabytes);
+            }
+            throw new ArgumentException("--cpucard must be none, blizzard1230-1, -2, -4, -8, -16, -32, -64 or -128, or blizzard1230iii-4, -8, -16 or -32, not " + value);
+        }
+
+        // Without its ROM the 1230 IV would have a processor and no memory, so it is not fitted then. The 1230 III has a
+        // program of RetroCore in the place of a missing ROM.
+        private RomSlotResult BlizzardRom(ProcessorCardChoice card)
+        {
+            if (card.IsMk3) return FindRom(BlizzardMk3Slot, RomVariantCatalogue.DefaultChoice);
             RomSlotResult rom = FindRom(BlizzardSlot, RomVariantCatalogue.DefaultChoice);
             if (!rom.IsSatisfied) throw new ArgumentException("The Blizzard 1230 IV needs its ROM. Put blizzard-1230-iv.rom in the ROMs folder.");
             return rom;
         }
 
-        private void FitProcessorCard(int megabytes, RomSlotResult rom)
+        private void FitProcessorCard(ProcessorCardChoice card, RomSlotResult rom)
         {
             RemoveProcessorCard();
             if (_blizzardRegisters == null)
@@ -66,9 +78,11 @@ namespace RetroCore.Machines.Amiga
                 _blizzardRegisters.OnCardOff += AskForTheCardOff;
                 _board.Bus.AttachMemoryDevice(_blizzardRegisters);
             }
-            _blizzard = new Blizzard1230Card(_board.Bus, _board.Rom, rom.Data, megabytes);
+            _blizzard = card.IsMk3
+                ? new Blizzard1230Mk3Card(_board.Bus, _board.Rom, rom.IsSatisfied ? rom.Data : Array.Empty<byte>(), card.Megabytes)
+                : new Blizzard1230Card(_board.Bus, _board.Rom, rom.Data, card.Megabytes);
             _blizzardRom = rom;
-            _blizzardMegabytes = megabytes;
+            _processorCard = card;
             PlugIn();
             ReportRoms();
         }
@@ -79,14 +93,14 @@ namespace RetroCore.Machines.Amiga
             if (!_isCardOff) PullOut();
             _blizzard = null;
             _blizzardRom = null;
-            _blizzardMegabytes = 0;
+            _processorCard = default;
             _isCardOff = false;
             ReportRoms();
         }
 
         private void PlugIn()
         {
-            Blizzard1230Card card = _blizzard!;
+            BlizzardCard card = _blizzard!;
             _isCardOff = false;
             card.Fit();
             _blizzardRegisters!.IsEnabled = true;
@@ -108,6 +122,7 @@ namespace RetroCore.Machines.Amiga
         // The processor cannot be changed in the middle of an instruction. The machine looks at this mark after each one.
         private void AskForTheCardOff()
         {
+            if (!_blizzard!.CanBeSwitchedOff) return;
             _isCardLeaving = true;
             _cpu.State.ResetPending = 1;
         }
