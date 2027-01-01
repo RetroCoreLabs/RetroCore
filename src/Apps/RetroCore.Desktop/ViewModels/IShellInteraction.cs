@@ -162,12 +162,12 @@ namespace RetroCore.Desktop.ViewModels
         void OpenMemoryMap();
 
         /// <summary>
-        /// Opens the bus activity window: a live heat map of any bus the running machine registers
-        /// (memory, IEC, SCSI, ATA, Econet), with a picker and per-kind filters.
+        /// Opens the bus activity window: what goes over every bus the running machine registers (memory, IEC,
+        /// SCSI, ATA, Econet, ISA), a page for each and one for all of them in order.
         /// </summary>
         void OpenBusActivity();
 
-        /// <summary>Opens the window with the transfers, lines and bytes of the IEC bus.</summary>
+        /// <summary>Opens the bus activity window with the page of the IEC bus (transfers, lines and bytes) in front.</summary>
         void OpenIecBus();
 
         /// <summary>

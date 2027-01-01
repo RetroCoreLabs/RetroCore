@@ -231,8 +231,8 @@ namespace RetroCore.Chips.Intel.Tests
         //
         // 8259A datasheet: in edge-triggered mode the IRR bit is set by the rising
         // edge of the IR input and is NOT re-armed until the input first returns low.
-        // Cross-checked vs MAME pic8259.cpp set_irq_line() (`state && !(m_irq_lines &
-        // mask)`) and dosbox-x pic.cpp raise_irq() (`if (bit&edge&input) return;`).
+        // Intel 8259A data sheet (231468), page 17, Edge and Level Triggered Modes: "The IR input
+        // can remain high without generating another interrupt."
 
         [Test]
         public void Irq0_held_high_after_eoi_does_not_refire_without_a_new_edge()

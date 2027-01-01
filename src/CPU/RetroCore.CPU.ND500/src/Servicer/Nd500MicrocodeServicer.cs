@@ -2000,8 +2000,8 @@ namespace RetroCore.CPU.ND500.Servicer
         /// offset table §3.10):
         ///   STOPR@11B := 2 (TRAPCODE) [V 013513/013571];
         ///   TRAPN@16B := trap number (page fault = 46B) [V TRAP_GEN1C/4C];
-        ///   saved P into the status-word slots HW 0o12 and 0o14 (the
-        ///   TRAP_GEN4B shape [V 013572/013573] - trap stops do NOT write P at
+        ///   trapping P and restart P into the status-word slots HW 0o12 and
+        ///   0o14 (one P twice for a page fault, the TRAP_GEN4B shape [V 013572/013573] - trap stops do NOT write P at
         ///   HW 7; the NUMPA/FUNCV area is unused for STOPR=2). The 32-bit
         ///   write WIDTH at those slots is [D] - the listing shows two writes,
         ///   halfword-vs-word not pinned;
@@ -2034,7 +2034,7 @@ namespace RetroCore.CPU.ND500.Servicer
             // The ITrapSink seam carries only (trap, P, LA); the extra record
             // fields go in as 0 = "not collected" until the MMU fault path is
             // plumbed through (see the carve doc for what each slot needs).
-            return AnswerTrapStop(trapNumber, trappingPc, trapAddress, mmsStatus: 0, physicalSegment: 0);
+            return AnswerTrapStop(trapNumber, trappingPc, trappingPc, trapAddress, mmsStatus: 0, physicalSegment: 0);
         }
 
         /// <summary>
@@ -2042,11 +2042,32 @@ namespace RetroCore.CPU.ND500.Servicer
         /// failing physical segment (DMM,CAP low 13 bits) supply them here and
         /// they land in the carved per-trap slots. 0 = slot written as 0.
         /// </summary>
-        public bool AnswerTrapStop(ushort trapNumber, uint trappingPc, uint trapAddress, uint mmsStatus, ushort physicalSegment)
+        /// <param name="trapNumber">
+        /// Number of the trap.
+        /// </param>
+        /// <param name="trappingPc">
+        /// Address of the instruction that gave the trap, or of the CALL when inside a call.
+        /// </param>
+        /// <param name="restartPc">
+        /// Address where the process goes on: the same for a fault, the next instruction for a trap handled after its instruction.
+        /// </param>
+        /// <param name="trapAddress">
+        /// The address it failed on.
+        /// </param>
+        /// <param name="mmsStatus">
+        /// Status word of the memory management.
+        /// </param>
+        /// <param name="physicalSegment">
+        /// The physical segment.
+        /// </param>
+        /// <returns>
+        /// False when no message of the process is active.
+        /// </returns>
+        public bool AnswerTrapStop(ushort trapNumber, uint trappingPc, uint restartPc, uint trapAddress, uint mmsStatus, ushort physicalSegment)
         {
             lock (_engineLock) // serialize vs a concurrent ND500 IOX-thread activate (R2)
             {
-                return AnswerTrapStopLocked(trapNumber, trappingPc, trapAddress, mmsStatus, physicalSegment);
+                return AnswerTrapStopLocked(trapNumber, trappingPc, restartPc, trapAddress, mmsStatus, physicalSegment);
             }
         }
 
@@ -2159,7 +2180,7 @@ namespace RetroCore.CPU.ND500.Servicer
             return accessClass == 1 || accessClass == 2 || accessClass == 5 || accessClass == 7;
         }
 
-        private bool AnswerTrapStopLocked(ushort trapNumber, uint trappingPc, uint trapAddress, uint mmsStatus, ushort physicalSegment)
+        private bool AnswerTrapStopLocked(ushort trapNumber, uint trappingPc, uint restartPc, uint trapAddress, uint mmsStatus, ushort physicalSegment)
         {
             // Counted BEFORE anything can refuse, so the decline below is never silent.
             TrapStopsAttempted++;
@@ -2217,7 +2238,7 @@ namespace RetroCore.CPU.ND500.Servicer
                 + $"pc=0x{trappingPc:X8} addr=0x{trapAddress:X8} -> msgByte=0x{msgBase:X8}"
                 + $" [seq={++_trapStopSeq}]");
 
-            WriteTrapRecordHead(msgBase, trapNumber, trappingPc, trapAddress);
+            WriteTrapRecordHead(msgBase, trapNumber, trappingPc, restartPc, trapAddress);
 
             // The trap-dependent area (HW 0o17+) is GENERATION-SPECIFIC - settled
             // 2026-08-11 by carving the ND500 writer at CS 011271-011337 of

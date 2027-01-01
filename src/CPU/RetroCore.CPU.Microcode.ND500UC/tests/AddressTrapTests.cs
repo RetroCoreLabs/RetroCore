@@ -41,7 +41,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
             _trapped = false;
             _status = 0;
             _cyclesDisabled = 0;
-            byte[] all = new byte[0x20];
+            byte[] all = new byte[Math.Max(0x20, code.Length + 8)];
             for (int i = 0; i < all.Length; i += 2)
             {
                 all[i] = 0x0E;                              // W3 := 5
@@ -87,7 +87,29 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
         }
 
         /// <summary>
-        /// The edges of the area: LL is inside and HL is not. With HL under LL it is everything else, and with HL = LL nothing.
+        /// W1 =: B.8 into the area, then ST1 =: B.16 outside it. The stored status still has the bit of the first store. The write of ST1 =: is the
+        /// first request after the end of that instruction and takes it away (ACLR, 5109 sheet 4; "set/reset at the end of each instruction with
+        /// data memory reference", ND-05.009.4, 6.5.3).
+        /// </summary>
+        [Test]
+        public void StoreOutsideTheArea_ClearsTheBitOfTheStoreBefore()
+        {
+            uint after = Write;
+            OracleRunner.RunMicroOnly([0x20, 0x42, 0xFD, 0xC3, 0x44], new OracleState { B = Local }, null, [new OracleRunner.MemCell(Local + 16, 4, 0)],
+                out uint[] cells, microCompletions: 2,
+                microSetup: cpu =>
+                {
+                    cpu.Regs.Ll = Data - 1;
+                    cpu.Regs.Hl = Data;
+                },
+                microInspect: cpu => after = cpu.Regs.S1);
+            Assert.That((cells[0] & Bits, after & Bits), Is.EqualTo((Write, 0u)));
+        }
+
+        /// <summary>
+        /// The edges of the area: LL is not in it and HL is ("greater than the LL register and less than or equal to the HL register", ND-05.009.4, 6.5.3). With HL
+        /// under LL it is everything above LL and everything up to HL, and with HL = LL nothing. The last ten are the addresses that Norsk Data's test program
+        /// DESMODUR, module TRAP-1, reads with LL = 6439H and HL = 643DH, and with LL = 6443H and HL = 643CH.
         /// </summary>
         /// <param name="low">
         /// LL.
@@ -101,15 +123,25 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
         /// <param name="inside">
         /// The address B.8 is in the area.
         /// </param>
-        [TestCase(Data, Data + 4, false, true)]
-        [TestCase(Data - 4, Data + 1, false, true)]
-        [TestCase(Data + 1, Data + 4, false, false)]
-        [TestCase(Data - 4, Data, false, false)]
+        [TestCase(Data, Data + 4, false, false)]
+        [TestCase(Data - 1, Data + 4, false, true)]
+        [TestCase(Data - 4, Data - 1, false, false)]
+        [TestCase(Data - 4, Data, false, true)]
         [TestCase(Data, Data, false, false)]
-        [TestCase(Data + 16, Data, true, false)]
-        [TestCase(Data + 16, Data + 1, true, true)]
-        [TestCase(Data, 0u, true, true)]
-        [TestCase(Data + 1, 0u, true, false)]
+        [TestCase(Data + 16, Data, true, true)]
+        [TestCase(Data + 16, Data - 1, true, false)]
+        [TestCase(Data, 0u, true, false)]
+        [TestCase(Data - 1, 0u, true, true)]
+        [TestCase(Data + 1, Data + 5, false, false, Description = "6438H")]
+        [TestCase(Data - 5, Data - 1, false, false, Description = "643EH")]
+        [TestCase(Data - 6, Data - 2, false, false, Description = "643FH")]
+        [TestCase(Data - 1, Data + 3, false, true, Description = "643AH, the first that traps")]
+        [TestCase(Data + 5, Data - 2, true, false, Description = "643EH of the second area")]
+        [TestCase(Data + 1, Data - 6, true, false, Description = "6442H")]
+        [TestCase(Data + 6, Data - 1, true, false, Description = "643DH")]
+        [TestCase(Data, Data - 7, true, false, Description = "6443H")]
+        [TestCase(Data + 7, Data, true, true, Description = "643CH, the first that traps")]
+        [TestCase(Data - 1, Data - 8, true, true, Description = "6444H")]
         public void Edges(uint low, uint high, bool outside, bool inside)
         {
             Run([0x0C, 0x42], Read, low, high, outside);                                       // W1 := B.8
@@ -122,7 +154,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
         [Test]
         public void Store()
         {
-            Run([0x20, 0x42], Write, Data, Data + 4);                                          // W1 =: B.8
+            Run([0x20, 0x42], Write, Data - 1, Data);                                          // W1 =: B.8
             Assert.That((_trapped, _p, _status & Bits), Is.EqualTo((true, Program + 2, Write)));
         }
 
@@ -161,7 +193,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
                 ];
                 for (uint i = 0; i < length + 3; i++)
                 {
-                    uint low = start + i;
+                    uint low = start + i - 1;
                     OracleState after = OracleRunner.RunMicroOnly(all, new OracleState { B = 0x2000, Tos = 0x7000, Tha = 0x3000 }, memory, null, out _, microCompletions: 100, budgetOverride: 4000, microSetup: cpu =>
                     {
                         cpu.Regs.Te = 1u << (int)number;
@@ -183,7 +215,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
         [TestCase((byte)0x44)]
         public void OperandOfTheNextInstruction(byte first)
         {
-            Run([0x0C, first, 0x0D, 0x42], Read, Data, Data + 4, instructions: 3);
+            Run([0x0C, first, 0x0D, 0x42], Read, Data - 1, Data + 3, instructions: 3);
             Assert.That((_trapped, _p, _status & Bits), Is.EqualTo((true, Program + 4, Read)));
         }
 
@@ -193,7 +225,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
         [Test]
         public void TheNextRequestWaits()
         {
-            Run([0x0C, 0x42, 0x0D, 0x44], Read, Data, Data + 4, instructions: 3);
+            Run([0x0C, 0x42, 0x0D, 0x44], Read, Data - 1, Data + 3, instructions: 3);
             Assert.That((_trapped, _p, _status & Bits), Is.EqualTo((true, Program + 2, Read)));
         }
 
@@ -210,7 +242,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
         [TestCase((byte)0x44, 0u)]
         public void NotEnabled(byte next, uint bits)
         {
-            Run([0x0C, 0x42, 0x0D, next], 0, Data, Data + 4);
+            Run([0x0C, 0x42, 0x0D, next], 0, Data - 1, Data + 3);
             Assert.That((_trapped, _status & Bits), Is.EqualTo((false, bits)));
         }
 
@@ -220,7 +252,17 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
         [Test]
         public void FetchGoesBeforeData()
         {
-            Run([0x0C, 0x42, 0x20, 0x42], Fetch | Read | Write, Data, Data + 4);
+            Run([0x0C, 0x42, 0x20, 0x42], Fetch | Read | Write, Data - 1, Data + 3);
+            Assert.That((_trapped, _status & Bits), Is.EqualTo((false, 0u)));
+        }
+
+        /// <summary>
+        /// An area that holds only the last byte of W1 ADD2 B.8,1 gives no fetch trap: the address of an instruction is that of its first byte.
+        /// </summary>
+        [Test]
+        public void FetchTrap_NotForAnOperand()
+        {
+            Run([0x0C, 0x07, 0x0D, 0x05, 0x53, 0x42, 0x01], Fetch, Program + 5, Program + 6, instructions: 3);
             Assert.That((_trapped, _status & Bits), Is.EqualTo((false, 0u)));
         }
 
@@ -236,9 +278,8 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
         /// <param name="next">
         /// P after the instruction that traps.
         /// </param>
-        [TestCase(Program, Program + 4, Program + 2, Description = "as TST17")]
-        [TestCase(Program + 2, Program + 3, Program + 4)]
-        [TestCase(Program + 6, Program + 7, Program + 7, Description = "the second operand of ADD2 B.8,1")]
+        [TestCase(Program - 1, Program + 4, Program + 2)]
+        [TestCase(Program + 1, Program + 2, Program + 4)]
         public void FetchTrap(uint low, uint high, uint next)
         {
             Run([0x0C, 0x07, 0x0D, 0x05, 0x53, 0x42, 0x01], Fetch, low, high, instructions: 4);
@@ -277,6 +318,20 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
         }
 
         /// <summary>
+        /// SOLO and then NOOP, one microword each: the time-out comes in NOOP number 255 (Norsk Data's test program DESMODUR, TRAP-N-1: SOLO at 2743H, trapping P 2843H).
+        /// </summary>
+        [Test]
+        public void TimeOut_IsInTheNoop255()
+        {
+            byte[] code = new byte[300];
+            Array.Fill(code, (byte)0x03);
+            code[0] = 0xFE;
+            code[1] = 0x00;
+            Run(code, 0, 0, 0, instructions: 290);
+            Assert.That((_trapped, _status & (TimeOut | SwitchError), _p), Is.EqualTo((true, TimeOut, Program + 0x101)));
+        }
+
+        /// <summary>
         /// SOLO, a few instructions and TUTTI: no trap, also when it is done many times.
         /// </summary>
         [Test]
@@ -284,6 +339,37 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
         {
             Run([0xFE, 0x00, 0x0C, 0x07, 0xFE, 0x01, 0xC0, 0xFA], 0, 0, 0, instructions: 800);
             Assert.That((_trapped, _cyclesDisabled > 256), Is.EqualTo((false, true)));
+        }
+
+        /// <summary>
+        /// SOLO, a number of W1 := 7, and TUTTI. The time-out is set when the last bit of the counter AND the disable bit goes off (11H and 29G, 5019
+        /// sheet 6; 20D and 20E, 5109 sheet 6). So a TUTTI from cycle 128 on gives it too, and one before that does not.
+        /// </summary>
+        /// <param name="moves">
+        /// The number of moves.
+        /// </param>
+        /// <param name="traps">
+        /// The time-out comes.
+        /// </param>
+        [TestCase(20, false)]
+        [TestCase(110, false)]
+        [TestCase(140, true)]
+        [TestCase(230, true)]
+        public void EnableAfterManyCycles(int moves, bool traps)
+        {
+            byte[] code = new byte[2 * moves + 4];
+            code[0] = 0xFE;                                 // SOLO
+            for (int i = 1; i <= moves; i++)
+            {
+                code[2 * i] = 0x0C;
+                code[2 * i + 1] = 0x07;
+            }
+
+            code[^2] = 0xFE;
+            code[^1] = 0x01;                                // TUTTI
+            Run(code, 0, 0, 0, instructions: moves + 3);
+            Assert.That(_cyclesDisabled >= 128, Is.EqualTo(traps), "the cycles of this program: " + _cyclesDisabled);
+            Assert.That((_trapped, _status & (TimeOut | SwitchError | Disabled)), Is.EqualTo((traps, traps ? TimeOut : 0u)));
         }
 
         /// <summary>

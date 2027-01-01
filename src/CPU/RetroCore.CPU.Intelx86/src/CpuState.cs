@@ -692,16 +692,14 @@ namespace RetroCore.CPU.Intelx86
         [FieldOffset(0xDC)] public ushort SsAccess;
 
         /// <summary>
-        /// True when the BCD adjust instructions (DAA / DAS / AAA / AAS) use
-        /// the Intel-standard adjust producing the architectural AX result of
-        /// the 80286+, rather than the AMD-D8088 quirk the 8086/8088 path
-        /// reproduces. The differences are:
-        ///  - AAA / AAS: the 80286 adds / subtracts <c>0x106</c> to the whole
-        ///    AX (so a carry/borrow out of AL+6 / AL-6 propagates into AH); the
-        ///    8088 adjusts AL (byte) and AH (±1) separately, dropping that carry.
-        ///  - DAA / DAS: the 80286 second-step compare is the documented
-        ///    <c>old_AL &gt; 0x99 OR old_CF</c>; the 8088 path uses the
-        ///    AF-dependent 0x9F-boundary quirk.
+        /// True when the BCD adjust instructions (DAA / DAS / AAA / AAS) work as on
+        /// the 80286 and later; false for the way of the 8086 and 8088:
+        ///  - AAA / AAS: the 80286 adds <c>0x106</c> to, or takes it from, the whole
+        ///    of AX; the 8086 changes AL and AH each on its own, so a carry out of AL
+        ///    does not reach AH.
+        ///  - DAA / DAS: with AF set, the 8086 adjusts the high digit only from
+        ///    AL = <c>0xA0</c>, the 80286 from <c>0x9A</c>. On the 8086 the borrow of
+        ///    the low digit does not set CF.
         /// Latched by <see cref="Cpu8086"/> from its <c>CpuLevel</c> (true for
         /// 80286+). Lives in the 0xDE..0xDF gap between <see cref="SsAccess"/>
         /// and <see cref="FsBase"/>.
@@ -829,8 +827,7 @@ namespace RetroCore.CPU.Intelx86
         /// <see cref="EIP"/> from this so a fault in a flat 32-bit code segment
         /// pushes the full 32-bit faulting address, not a 16-bit truncation.
         /// Intel SDM Vol 3A §6.5: a fault's return pointer is the faulting
-        /// instruction. dosbox-x analogue: <c>SAVEIP</c> restoring
-        /// <c>reg_eip</c> in the exception path.
+        /// instruction.
         /// </summary>
         [FieldOffset(0x134)] public uint InstructionStartEip;
 
@@ -849,9 +846,7 @@ namespace RetroCore.CPU.Intelx86
         /// and on every CR0 change, and again at the top of each instruction
         /// (cheap: one compare + one store) so a test that writes
         /// <c>CsAccess</c> straight into the shadow cannot leave a stale mask
-        /// behind. Intel SDM Vol 1 §3.6 (D flag selects 16/32-bit code);
-        /// dosbox-x: <c>cpu.code.big = cs_desc.Big()</c> on every CS load
-        /// (cpu.cpp).
+        /// behind. Intel SDM Vol 1 §3.6 (D flag selects 16/32-bit code).
         /// </summary>
         [FieldOffset(0x138)] public uint EipMaskHigh;
 
@@ -868,8 +863,7 @@ namespace RetroCore.CPU.Intelx86
         // Phase 1b that was harmless in real mode, since every real-mode
         // address was computed as `selector << 4`. Now that 80386+ real
         // mode addresses through the cached base (so the base survives a
-        // CR0.PE clear until CS is reloaded — the way real silicon and
-        // both dosbox-x `Segs.phys[]` and MAME `m_sreg[].base` behave),
+        // CR0.PE clear until CS is reloaded, Intel SDM Vol 3A §9.9.2),
         // a poked selector would otherwise be paired with a stale base.
         // The tag lets the real-mode address path tell the two apart with
         // one compare: `selector == tag` means the hidden part belongs to
@@ -1276,8 +1270,7 @@ namespace RetroCore.CPU.Intelx86
         /// in exactly one place — the CR0-changed handler — and read everywhere
         /// instead of re-deriving <c>(CR0 &amp; 1)</c> at each site. The
         /// <see cref="Translator"/> swap is kept as a performance mirror of this
-        /// flag, never a second source of truth. dosbox-x analogue:
-        /// <c>cpu.pmode</c> (cpu.cpp CPU_SET_CRX).
+        /// flag, never a second source of truth.
         /// </summary>
         [FieldOffset(0x12D)] public bool Pmode;
 
@@ -1291,7 +1284,7 @@ namespace RetroCore.CPU.Intelx86
         /// </summary>
         [FieldOffset(0x12E)] public byte Level;
 
-        /// <summary>Virtual Interrupt Flag (EFLAGS bit 19) — 80486+/Pentium VME. STORED ONLY (round-trips through PUSHFD/POPFD); the VME virtual-interrupt behaviour is not modelled (neither MAME nor dosbox-x model it).</summary>
+        /// <summary>Virtual Interrupt Flag (EFLAGS bit 19) — 80486+/Pentium VME. STORED ONLY (round-trips through PUSHFD/POPFD); the VME virtual-interrupt behaviour is not modelled.</summary>
         [FieldOffset(0x12F)] public bool Vif;
 
         /// <summary>Virtual Interrupt Pending (EFLAGS bit 20) — 80486+/Pentium VME. STORED ONLY — see <see cref="Vif"/>.</summary>
@@ -1369,8 +1362,7 @@ namespace RetroCore.CPU.Intelx86
         /// pick the 32-bit default operand size. Called from every CS shadow
         /// store (<c>SegmentLoader</c>), from the CR0-changed handler, from
         /// the constructor / <c>Reset</c>, and once per instruction.
-        /// Intel SDM Vol 3A §3.4.5 (D/B flag); dosbox-x
-        /// <c>cpu.code.big = cs_desc.Big()</c>.
+        /// Intel SDM Vol 3A §3.4.5 (D/B flag).
         /// </summary>
         /// <param name="s">CPU state whose mask is refreshed in place.</param>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -1389,14 +1381,12 @@ namespace RetroCore.CPU.Intelx86
         /// real mode from selector 0x20 with base 0xF0000 and expects the
         /// next fetch at 0xF9EAD, not 0x00200 + 0x9EAD), and a data segment
         /// loaded with a 4 GB limit keeps it ("unreal mode", HIMEM / EMM386
-        /// era). dosbox-x keeps <c>Segs.phys[]</c> across
-        /// <c>CPU_SET_CRX</c> and only <c>CPU_SetSegGeneral</c> /
-        /// the far-transfer paths rewrite it (cpu.cpp); MAME
-        /// <c>i386_load_segment_descriptor</c> real-mode branch does the
-        /// same with <c>m_sreg[].base</c> (i386segs.hxx). Intel SDM Vol 3A
-        /// §9.9.2 (switching back to real mode: reload every segment
-        /// register after clearing PE — the hidden parts are not touched by
-        /// the CR0 write).
+        /// era). Intel SDM Vol 3A §9.9.2 (switching back to real mode): the
+        /// CR0 write does not touch the hidden parts. If the segment
+        /// registers are not reloaded, "execution continues using the
+        /// descriptor attributes loaded during protected mode"; the far JMP
+        /// after clearing PE loads the base for CS. The i486 PRM says the
+        /// same in section 22.5.
         /// </summary>
         /// <remarks>
         /// <para>
@@ -1496,7 +1486,7 @@ namespace RetroCore.CPU.Intelx86
         /// Phase 1b (2026-09-06) — the byte limit of a real-mode segment on
         /// an 80386 or later: the cached limit when the shadow's selector
         /// tag matches (a 4 GB "unreal mode" limit survives the PE clear,
-        /// as on silicon, dosbox-x and MAME — see <see cref="RealModeBase"/>),
+        /// Intel SDM Vol 3A §9.9.2 — see <see cref="RealModeBase"/>),
         /// otherwise the 64 KB real-mode default.
         /// </summary>
         /// <param name="s">CPU state carrying the shadow descriptors.</param>

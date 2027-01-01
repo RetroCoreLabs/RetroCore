@@ -686,7 +686,8 @@ namespace RetroCore.Machines.Coco
             _pia1.OnPortWrite += (PortType pt, byte value) =>
             {
                 if (pt == PortType.PORT_B)
-                    _vdg.UpdateFromPia((byte)(value & 0xF8));
+                    // The VDG takes the five lines right-justified: bit 3 (CSS) as bit 0.
+                    _vdg.UpdateFromPia((byte)((value >> 3) & 0x1F));
             };
         }
 

@@ -274,7 +274,7 @@ namespace RetroCore.Machines.AtariST.Tests
         /// Throughput probe: boot EmuTOS, then measure how many 68000 instructions
         /// the machine retires per wall-clock second (MIPS), including the full
         /// device-scheduler + chip-tick overhead. Used to quantify the cost of the
-        /// scheduler / per-instruction device ticking (compare to Hatari).
+        /// scheduler / per-instruction device ticking.
         /// </summary>
         [Test]
         [Explicit("Performance probe — run manually; timing is host-dependent.")]
@@ -777,8 +777,8 @@ namespace RetroCore.Machines.AtariST.Tests
         /// <summary>
         /// Capture the exact byte stream EmuTOS transmits to the IKBD (keyboard
         /// processor) during boot + AES mouse initialization, and decode it
-        /// against the authoritative IKBD command parameter-count table (Hatari
-        /// <c>ikbd.c KeyboardCommands[]</c>; counts include the command byte).
+        /// against the command formats in Atari's Intelligent Keyboard Protocol
+        /// (section 9; counts include the command byte).
         /// </summary>
         /// <remarks>
         /// <para>
@@ -814,7 +814,7 @@ namespace RetroCore.Machines.AtariST.Tests
 
             TestContext.Out.WriteLine($"PC=0x{machine.Cpu68000.State.PC:X6}");
             TestContext.Out.WriteLine($"IKBD bytes captured = {captured.Count}");
-            TestContext.Out.WriteLine("Decoded IKBD command stream (param counts = Hatari ikbd.c):");
+            TestContext.Out.WriteLine("Decoded IKBD command stream (param counts = ikbd protocol, section 9):");
 
             int i = 0;
             while (i < captured.Count)
@@ -842,8 +842,8 @@ namespace RetroCore.Machines.AtariST.Tests
         }
 
         /// <summary>
-        /// IKBD command total length in bytes (command byte + parameters), per the
-        /// authoritative Hatari <c>KeyboardCommands[]</c> table. Unknown commands
+        /// IKBD command total length in bytes (command byte + parameters), per
+        /// Atari's Intelligent Keyboard Protocol, section 9. Unknown commands
         /// are treated as single-byte so the decoder advances by one.
         /// </summary>
         /// <param name="cmd">The IKBD command byte.</param>

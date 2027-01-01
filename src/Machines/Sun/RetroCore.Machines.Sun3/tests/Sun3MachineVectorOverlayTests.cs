@@ -103,9 +103,8 @@ namespace RetroCore.Machines.Sun3.Tests
         /// <summary>
         /// OBIO PROM mirror (C1.5): when the CPU translates a VA whose page-frame
         /// portion selects PROM byte <c>i</c>, the mirror at PA 0x100000+anything
-        /// must return PROM[i]. This is the VA-indexed contract from TME / legacy
-        /// (<c>MachineSun3Memory.ReadObioRegister</c> lines 2630-2641 using
-        /// <c>_lastTranslatedVA</c>). The mirror is NOT PA-indexed; reading the
+        /// must return PROM[i]. The PROM needs this to read its own table at VA 0x0FEFD350
+        /// through physical page 0x100000. The mirror is NOT PA-indexed; reading the
         /// mirror without a prior MMU translation is undefined.
         /// </summary>
         [Test]

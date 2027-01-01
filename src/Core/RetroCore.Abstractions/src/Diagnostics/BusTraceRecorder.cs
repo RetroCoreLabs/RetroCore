@@ -176,6 +176,7 @@ namespace RetroCore.Abstractions.Diagnostics
     public sealed class BusTraceRecorder
     {
         private readonly List<string> _markerTexts = new List<string>();   // marker texts, by the marker record's Value
+        private readonly List<BusTraceMark> _marks = new List<BusTraceMark>();
         private BusTraceRecord[]? _records;  // made on the first record, so a trace that never records costs no store
         private int _capacity;
         private long _written;      // records stored since the last clear, counting overwritten ones
@@ -299,8 +300,15 @@ namespace RetroCore.Abstractions.Diagnostics
             _number++;
             int index = _markerTexts.Count;
             _markerTexts.Add(text ?? string.Empty);
+            _marks.Add(new BusTraceMark(number, time, text ?? string.Empty));
             Store(number, time, 0, (uint)index, BusActivityKind.None, -1);
         }
+
+        /// <summary>
+        /// Gets the markers the user put in since the last clear, oldest first. They are here also when the
+        /// record of one was dropped to make room.
+        /// </summary>
+        public IReadOnlyList<BusTraceMark> Marks => _marks;
 
         /// <summary>
         /// Gets the text of a marker record.
@@ -331,6 +339,7 @@ namespace RetroCore.Abstractions.Diagnostics
             _number = 0;
             _lost = 0;
             _markerTexts.Clear();
+            _marks.Clear();
         }
 
         /// <summary>

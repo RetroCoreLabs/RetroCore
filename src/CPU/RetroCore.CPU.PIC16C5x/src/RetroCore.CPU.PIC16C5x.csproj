@@ -5,6 +5,8 @@
     <Description>Microchip / General Instrument PIC16C5x-family 12-bit microcontroller CPU core for the RetroCoreLabs Emulation ecosystem. Cycle-faithful low-level emulation. Primary variant is the GI PIC1654S (the Apple 342S0440-B ADB transceiver); the same core also covers PIC16C54/55/56/57/58 and GI PIC1650/1655. Inherits from CPU.Base (typed Registers, Instructionset, Disassembler fields — no casts, no generics) with attachable debugger, tracer, and the machine-adaptive perf harness.</Description>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <PackageTags>emulation;cpu;pic;pic16c5x;pic1654s;microchip;adb;retro</PackageTags>
+    <!-- The parts that come from others are listed in THIRD-PARTY-NOTICES.txt. -->
+    <PackageLicenseExpression>MIT AND BSD-3-Clause</PackageLicenseExpression>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
   <ItemGroup>

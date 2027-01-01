@@ -625,7 +625,7 @@ namespace RetroCore.Desktop.ViewModels
             _shell.OpenIecDevices();
         }
 
-        /// <summary>Opens the window with the transfers, lines and bytes of the IEC bus.</summary>
+        /// <summary>Opens the bus activity window with the page of the IEC bus (transfers, lines and bytes) in front.</summary>
         [RelayCommand(CanExecute = nameof(CanUseIecDevices))]
         private void OpenIecBus()
         {

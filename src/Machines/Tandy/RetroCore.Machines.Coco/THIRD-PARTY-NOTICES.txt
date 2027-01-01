@@ -17,7 +17,9 @@ theirs.
 src/mame/trs/gime.cpp
     Copyright Nathan Woods
   used in src/:
+    Gime/Gime.cs
     Gime/GimeFont.cs
+    Gime/GimeVideo.cs
 
 src/devices/bus/coco/coco_fdc.cpp
     Copyright Nathan Woods

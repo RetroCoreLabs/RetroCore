@@ -26,22 +26,16 @@ namespace RetroCore.Machines.C64.Cartridges
     {
         private const uint Io2First = 0xDF00;
 
-        // The jumper that forces it to start; normally off. There is no setting for it.
-        private const int Jumper = 0;
+        // The control register $DE02 ("EasyFlash Programmer's Guide", T. Giesel, section 2.5). Bit 7 is the
+        // status light, bits 3-6 are reserved.
+        private const int GameLowBit = 0x01;             // G: GAME low, when M is set
+        private const int ExromLowBit = 0x02;            // X: EXROM low
+        private const int GameFromRegisterBit = 0x04;    // M: GAME comes from G, not from the switch
 
-        // Which memory mode the register at $DE02 selects, by (jumper << 3) | its bits 0-2: bit 0 GAME,
-        // bit 1 EXROM (inverted), bit 2 mode.
-        private static readonly MemoryMode[] Modes =
-        {
-            // jumper off, mode bit 0
-            MemoryMode.Ultimax, MemoryMode.Ultimax, MemoryMode.Game16K, MemoryMode.Game16K,
-            // jumper off, mode bit 1
-            MemoryMode.Off, MemoryMode.Ultimax, MemoryMode.Game8K, MemoryMode.Game16K,
-            // jumper on, mode bit 0
-            MemoryMode.Off, MemoryMode.Ultimax, MemoryMode.Game8K, MemoryMode.Game16K,
-            // jumper on, mode bit 1
-            MemoryMode.Off, MemoryMode.Ultimax, MemoryMode.Game8K, MemoryMode.Game16K,
-        };
+        // The switch on the cartridge (section 2.2). At "Boot" it pulls GAME low, so the machine starts with
+        // the program in the cartridge; at "Disable" it leaves GAME high, and the C64 starts as without it.
+        // Here it always stands at "Boot".
+        private const bool SwitchPullsGameLow = true;
 
         private readonly Am29F040 _lowChip;
         private readonly Am29F040 _highChip;
@@ -175,7 +169,20 @@ namespace RetroCore.Machines.C64.Cartridges
 
         private void SetMode(byte value)
         {
-            MemoryMode mode = Modes[(Jumper << 3) | (value & 0x07)];
+            // The guide calls the values with G set and M clear reserved. By the meaning of the bits G does
+            // not count then: GAME is what the switch makes it.
+            bool gameLow = (value & GameFromRegisterBit) != 0 ? (value & GameLowBit) != 0 : SwitchPullsGameLow;
+            bool exromLow = (value & ExromLowBit) != 0;
+            MemoryMode mode;
+            if (gameLow)
+            {
+                mode = exromLow ? MemoryMode.Game16K : MemoryMode.Ultimax;
+            }
+            else
+            {
+                mode = exromLow ? MemoryMode.Game8K : MemoryMode.Off;
+            }
+
             SetLines(
                 game: mode == MemoryMode.Off || mode == MemoryMode.Game8K,
                 exrom: mode == MemoryMode.Off || mode == MemoryMode.Ultimax);

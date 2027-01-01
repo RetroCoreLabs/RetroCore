@@ -3037,6 +3037,10 @@ namespace RetroCore.CPU.Microcode.ND500UC
                 TwoByte[0x1C2] = new MapRow(0x13A, MapGrade.SemanticVerified, OperandShape.GeneralOperand, TypW, false, true, false);              // ll=:   (176702B) -> 472B
                 TwoByte[0x1C3] = new MapRow(0x13B, MapGrade.SemanticVerified, OperandShape.GeneralOperand, TypW, false, true, false);              // st1=:  (176703B) -> 473B (no ST,SAVA)
                 TwoByte[0x255] = new MapRow(0x148, MapGrade.SemanticVerified, OperandShape.GeneralOperand, TypW, false, true, false);              // cad=:  (177125B) -> 510B (CAD = AM#14)
+                // CES=: and CAS=: are not in the reference manual. Norsk Data's test program DESMODUR uses CES=: (LOADADDR and JUMPER make addresses in their own
+                // segment with it). Both entries store the segment number of P (012560B).
+                TwoByte[0x256] = new MapRow(0x149, MapGrade.SemanticVerified, OperandShape.GeneralOperand, TypW, false, true, false);              // ces=:  (177126B) -> 511B
+                TwoByte[0x257] = new MapRow(0x14A, MapGrade.SemanticVerified, OperandShape.GeneralOperand, TypW, false, true, false);              // cas=:  (177127B) -> 512B
                 TwoByte[0x27C] = new MapRow(0x14B, MapGrade.SemanticVerified, OperandShape.GeneralOperand, TypW, false, true, false);              // ps=:   (177174B) -> 513B (PS = AL#17)
 
                 // Context-cell stores (the ote1=: shape; offsets pinned in section 3.7).

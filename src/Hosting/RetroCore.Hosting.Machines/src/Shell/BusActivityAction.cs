@@ -19,10 +19,31 @@ namespace RetroCore.Hosting.Machines.Shell
         /// <summary>Selects a bus.</summary>
         Select,
 
-        /// <summary>Shows the timeline of every bus that records.</summary>
+        /// <summary>Shows the page of every bus that records, in order.</summary>
         ShowTimeline,
 
-        /// <summary>Shows the picture of the selected bus.</summary>
+        /// <summary>Shows the page of the bus that was in front before it.</summary>
         ShowSelectedBus,
+
+        /// <summary>Shows what happened as transfers in words.</summary>
+        ShowStory,
+
+        /// <summary>Shows every single record.</summary>
+        ShowRecords,
+
+        /// <summary>Lets the pages stand still (on) or go along again (off).</summary>
+        Freeze,
+
+        /// <summary>Chooses a transfer by its number, or the newest.</summary>
+        Transfer,
+
+        /// <summary>Goes to the next transfer that went wrong.</summary>
+        NextProblem,
+
+        /// <summary>Shows a part of the chosen transfer: steps, bytes, records or lines; off closes the details.</summary>
+        Detail,
+
+        /// <summary>Moves the time line: whole, transfer, now, in or out.</summary>
+        Time,
     }
 }

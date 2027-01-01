@@ -12,9 +12,8 @@ using NUnit.Framework;
 namespace RetroCore.Machines.MacClassic.Tests
 {
     /// <summary>
-    /// The host side of the host call .Sony driver, driven the way the ROM stub drives it: a
-    /// function code written to the trap byte with the parameter pointers in A0/A1/A2/D3, and
-    /// the answer taken back for D0. Guest memory is a flat byte array.
+    /// The host side of the .Sony driver, driven the way the small driver in the ROM drives it: a call
+    /// record in memory and its address written to the device. Guest memory is a flat byte array.
     /// </summary>
     [TestFixture]
     public class HostFloppyDriverTests
@@ -39,24 +38,19 @@ namespace RetroCore.Machines.MacClassic.Tests
         {
             _ram = new byte[0x10000];
             HostFloppyDriver emu = new HostFloppyDriver(driveCount: 2, name: "HostFloppyDriver-Test");
-            emu.SetAddressRange(0xC0_0069, 0xC0_0069);
+            emu.SetAddressRange(0xC0_0100, 0xC0_0103);
             emu.SetMemoryAccessors(a => _ram[a & 0xFFFF], (a, v) => _ram[a & 0xFFFF] = v);
             return emu;
         }
 
-        uint Call(HostFloppyDriver emu, byte func, uint a0, uint a1, uint a2 = 0, uint d3 = 0)
-        {
-            emu.SetCpuRegisters(a0, a1, a2, d3);
-            emu.WriteByte(0xC0_0069, func);
-            Assert.That(emu.TryTakeResult(out uint d0), Is.True, "every host-call write produces a D0 result");
-            return d0;
-        }
+        uint Call(HostFloppyDriver emu, HostFloppyRequest request, uint block, uint dce, uint connector = 0)
+            => HostFloppyCall.Make(emu, _ram, request, block, dce, connector);
 
-        /// <summary>Open both connectors as the stub does: D3 = 0 then 1, a fresh record each time.</summary>
+        /// <summary>Open both connectors as the small driver does: 0 then 1, a fresh record each time.</summary>
         void OpenBoth(HostFloppyDriver emu)
         {
-            Assert.That(Call(emu, 0, Pb, Dce, Record0, 0), Is.EqualTo(1u), "connector 0 becomes drive 1");
-            Assert.That(Call(emu, 0, Pb, Dce, Record1, 1), Is.EqualTo(2u), "connector 1 becomes drive 2");
+            Assert.That(Call(emu, HostFloppyRequest.Open, Record0, Dce, 0), Is.EqualTo(1u), "connector 0 becomes drive 1");
+            Assert.That(Call(emu, HostFloppyRequest.Open, Record1, Dce, 1), Is.EqualTo(2u), "connector 1 becomes drive 2");
         }
 
         void Put16(uint addr, ushort v) { _ram[addr] = (byte)(v >> 8); _ram[addr + 1] = (byte)v; }
@@ -95,15 +89,15 @@ namespace RetroCore.Machines.MacClassic.Tests
             Put32(0x308 + 2, Element);          // DrvQHdr.qHead
             Put32(Element + 0, 0);              // qLink
             Put16(Element + 6, 1);              // dQDrive = 1
-            Assert.That(Call(emu, 0, Pb, Dce, Record0, 0), Is.EqualTo(2u), "1 is taken → 2");
-            Assert.That(Call(emu, 0, Pb, Dce, Record1, 1), Is.EqualTo(3u), "2 is now ours → 3");
+            Assert.That(Call(emu, HostFloppyRequest.Open, Record0, Dce, 0), Is.EqualTo(2u), "1 is taken → 2");
+            Assert.That(Call(emu, HostFloppyRequest.Open, Record1, Dce, 1), Is.EqualTo(3u), "2 is now ours → 3");
         }
 
         [Test]
         public void Open_OnAConnectorThatDoesNotExist_AnswersZero()
         {
             HostFloppyDriver emu = Create();
-            Assert.That(Call(emu, 0, Pb, Dce, Record0, 7), Is.EqualTo(0u));
+            Assert.That(Call(emu, HostFloppyRequest.Open, Record0, Dce, 7), Is.EqualTo(0u));
         }
 
         [Test]
@@ -111,15 +105,15 @@ namespace RetroCore.Machines.MacClassic.Tests
         {
             HostFloppyDriver emu = Create();
             OpenBoth(emu);
-            Assert.That(Call(emu, 4, Pb, Dce), Is.EqualTo(0u), "nothing inserted yet");
+            Assert.That(Call(emu, HostFloppyRequest.Poll, Pb, Dce), Is.EqualTo(0u), "nothing inserted yet");
 
             emu.LoadFloppyImage(1, new byte[800 * 1024]);
             Assert.That(_ram[Record1 + DsDiskInPlace], Is.EqualTo(1), "record shows the disk at once");
-            Assert.That(Call(emu, 4, Pb, Dce), Is.EqualTo(2u), "the external drive (guest drive 2) got a disk");
-            Assert.That(Call(emu, 4, Pb, Dce), Is.EqualTo(0u), "announced once only");
+            Assert.That(Call(emu, HostFloppyRequest.Poll, Pb, Dce), Is.EqualTo(2u), "the external drive (guest drive 2) got a disk");
+            Assert.That(Call(emu, HostFloppyRequest.Poll, Pb, Dce), Is.EqualTo(0u), "announced once only");
 
             emu.LoadFloppyImage(0, new byte[400 * 1024]);
-            Assert.That(Call(emu, 4, Pb, Dce), Is.EqualTo(1u), "then the internal drive");
+            Assert.That(Call(emu, HostFloppyRequest.Poll, Pb, Dce), Is.EqualTo(1u), "then the internal drive");
             Assert.That(_ram[Record0 + DsTwoSideFmt], Is.EqualTo(0), "a 400K disk is single-sided");
         }
 
@@ -128,9 +122,9 @@ namespace RetroCore.Machines.MacClassic.Tests
         {
             HostFloppyDriver emu = Create();
             emu.LoadFloppyImage(0, new byte[800 * 1024]);
-            Assert.That(Call(emu, 4, Pb, Dce), Is.EqualTo(0u), "before Open there is no drive to name");
+            Assert.That(Call(emu, HostFloppyRequest.Poll, Pb, Dce), Is.EqualTo(0u), "before Open there is no drive to name");
             OpenBoth(emu);
-            Assert.That(Call(emu, 4, Pb, Dce), Is.EqualTo(1u), "the start-up disk is announced after Open");
+            Assert.That(Call(emu, HostFloppyRequest.Poll, Pb, Dce), Is.EqualTo(1u), "the start-up disk is announced after Open");
         }
 
         [Test]
@@ -139,15 +133,15 @@ namespace RetroCore.Machines.MacClassic.Tests
             HostFloppyDriver emu = Create();
             OpenBoth(emu);
             emu.LoadFloppyImage(0, new byte[800 * 1024]);
-            Call(emu, 4, Pb, Dce);
+            Call(emu, HostFloppyRequest.Poll, Pb, Dce);
 
             emu.EjectFloppy(0);
             Assert.That(_ram[Record0 + DsDiskInPlace], Is.EqualTo(0), "disk pulled out → no disk");
             Assert.That(emu.IsMounted(0), Is.False);
-            Assert.That(Call(emu, 4, Pb, Dce), Is.EqualTo(0u), "a removal is not an insertion");
+            Assert.That(Call(emu, HostFloppyRequest.Poll, Pb, Dce), Is.EqualTo(0u), "a removal is not an insertion");
 
             emu.LoadFloppyImage(0, new byte[800 * 1024]);
-            Assert.That(Call(emu, 4, Pb, Dce), Is.EqualTo(1u), "the swapped-in disk is announced");
+            Assert.That(Call(emu, HostFloppyRequest.Poll, Pb, Dce), Is.EqualTo(1u), "the swapped-in disk is announced");
         }
 
         [Test]
@@ -156,13 +150,13 @@ namespace RetroCore.Machines.MacClassic.Tests
             HostFloppyDriver emu = Create();
             OpenBoth(emu);
             emu.LoadFloppyImage(1, new byte[800 * 1024]);
-            Call(emu, 4, Pb, Dce);
+            Call(emu, HostFloppyRequest.Poll, Pb, Dce);
             int ejected = -1;
             emu.DiskEjected += unit => ejected = unit;
 
             Put16(Pb + IoVRefNum, 2);           // drive 2 = connector 1
             Put16(Pb + CsCode, 7);              // Eject
-            Assert.That(Call(emu, 2, Pb, Dce), Is.EqualTo(0u), "noErr");
+            Assert.That(Call(emu, HostFloppyRequest.Control, Pb, Dce), Is.EqualTo(0u), "noErr");
             Assert.Multiple(() =>
             {
                 Assert.That(ejected, Is.EqualTo(1), "connector 1 ejected");
@@ -173,7 +167,7 @@ namespace RetroCore.Machines.MacClassic.Tests
 
             // The drive takes the next disk and announces it — no cold reset needed.
             emu.LoadFloppyImage(1, new byte[800 * 1024]);
-            Assert.That(Call(emu, 4, Pb, Dce), Is.EqualTo(2u));
+            Assert.That(Call(emu, HostFloppyRequest.Poll, Pb, Dce), Is.EqualTo(2u));
         }
 
         [Test]
@@ -191,7 +185,7 @@ namespace RetroCore.Machines.MacClassic.Tests
             Put32(Pb + IoBuffer, Buffer);
             Put32(Pb + IoReqCount, 1024);
             Put32(Dce + DCtlPosition, 0);
-            Assert.That(Call(emu, 1, Pb, Dce), Is.EqualTo(0u), "noErr");
+            Assert.That(Call(emu, HostFloppyRequest.Transfer, Pb, Dce), Is.EqualTo(0u), "noErr");
             Assert.Multiple(() =>
             {
                 Assert.That(Get32(Pb + IoActCount), Is.EqualTo(1024u));
@@ -205,12 +199,12 @@ namespace RetroCore.Machines.MacClassic.Tests
             Put16(Pb + IoTrap, 0x0003);
             Put32(Pb + IoReqCount, 512);
             Put32(Dce + DCtlPosition, 512);
-            Assert.That(Call(emu, 1, Pb, Dce), Is.EqualTo(0u));
+            Assert.That(Call(emu, HostFloppyRequest.Transfer, Pb, Dce), Is.EqualTo(0u));
             Assert.That(disk[700], Is.EqualTo(0xAB), "the image took the write");
 
             // A write to a locked disk is refused with wPrErr (-44), sign-extended in D0.
             emu.LoadFloppyImage(0, disk, readOnly: true);
-            Assert.That(Call(emu, 1, Pb, Dce), Is.EqualTo(unchecked((uint)-44)));
+            Assert.That(Call(emu, HostFloppyRequest.Transfer, Pb, Dce), Is.EqualTo(unchecked((uint)-44)));
             Assert.That((short)Get16(DskErr), Is.EqualTo((short)-44), "DskErr holds the last error");
         }
 
@@ -224,16 +218,16 @@ namespace RetroCore.Machines.MacClassic.Tests
             Put32(Pb + IoBuffer, Buffer);
             Put32(Pb + IoReqCount, 512);
             Put32(Dce + DCtlPosition, 0);
-            Assert.That(Call(emu, 1, Pb, Dce), Is.EqualTo(unchecked((uint)-65)), "offLinErr: no disk");
+            Assert.That(Call(emu, HostFloppyRequest.Transfer, Pb, Dce), Is.EqualTo(unchecked((uint)-65)), "offLinErr: no disk");
 
             emu.LoadFloppyImage(0, new byte[400 * 1024]);
             Put32(Pb + IoReqCount, 100);
-            Assert.That(Call(emu, 1, Pb, Dce), Is.EqualTo(unchecked((uint)-50)), "paramErr: not a block multiple");
+            Assert.That(Call(emu, HostFloppyRequest.Transfer, Pb, Dce), Is.EqualTo(unchecked((uint)-50)), "paramErr: not a block multiple");
             Put32(Pb + IoReqCount, 512);
             Put32(Dce + DCtlPosition, 400 * 1024);
-            Assert.That(Call(emu, 1, Pb, Dce), Is.EqualTo(unchecked((uint)-50)), "paramErr: past the end");
+            Assert.That(Call(emu, HostFloppyRequest.Transfer, Pb, Dce), Is.EqualTo(unchecked((uint)-50)), "paramErr: past the end");
             Put16(Pb + IoVRefNum, 9);
-            Assert.That(Call(emu, 1, Pb, Dce), Is.EqualTo(unchecked((uint)-56)), "nsDrvErr: no such drive");
+            Assert.That(Call(emu, HostFloppyRequest.Transfer, Pb, Dce), Is.EqualTo(unchecked((uint)-56)), "nsDrvErr: no such drive");
         }
 
         [Test]
@@ -243,10 +237,10 @@ namespace RetroCore.Machines.MacClassic.Tests
             OpenBoth(emu);
             Put16(Pb + CsCode, 23);
             Put16(Pb + IoVRefNum, 1);
-            Call(emu, 2, Pb, Dce);
+            Call(emu, HostFloppyRequest.Control, Pb, Dce);
             Assert.That(Get32(Pb + CsParam), Is.EqualTo(0x0003u), "internal 800K drive");
             Put16(Pb + IoVRefNum, 2);
-            Call(emu, 2, Pb, Dce);
+            Call(emu, HostFloppyRequest.Control, Pb, Dce);
             Assert.That(Get32(Pb + CsParam), Is.EqualTo(0x0103u), "external 800K drive");
         }
 
@@ -259,7 +253,7 @@ namespace RetroCore.Machines.MacClassic.Tests
 
             Put16(Pb + IoVRefNum, 1);
             Put16(Pb + CsCode, 8);
-            Assert.That(Call(emu, 3, Pb, Dce), Is.EqualTo(0u));
+            Assert.That(Call(emu, HostFloppyRequest.Status, Pb, Dce), Is.EqualTo(0u));
             Assert.That(_ram[Pb + CsParam + DsDiskInPlace], Is.EqualTo(1), "dsDiskInPlace copied");
             Assert.That(_ram[Pb + CsParam + DsSides], Is.EqualTo(0xFF), "dsSides copied");
 
@@ -267,7 +261,7 @@ namespace RetroCore.Machines.MacClassic.Tests
             Put16(Pb + CsCode, 6);
             Put16(Pb + CsParam, 4);             // room for 4 entries
             Put32(Pb + CsParam + 2, List);
-            Assert.That(Call(emu, 3, Pb, Dce), Is.EqualTo(0u));
+            Assert.That(Call(emu, HostFloppyRequest.Status, Pb, Dce), Is.EqualTo(0u));
             Assert.Multiple(() =>
             {
                 Assert.That(Get16(Pb + CsParam), Is.EqualTo(1), "one format");
@@ -276,7 +270,7 @@ namespace RetroCore.Machines.MacClassic.Tests
             });
 
             Put16(Pb + CsCode, 99);
-            Assert.That(Call(emu, 3, Pb, Dce), Is.EqualTo(unchecked((uint)-18)), "statusErr for an unknown code");
+            Assert.That(Call(emu, HostFloppyRequest.Status, Pb, Dce), Is.EqualTo(unchecked((uint)-18)), "statusErr for an unknown code");
         }
 
         [Test]
@@ -285,12 +279,12 @@ namespace RetroCore.Machines.MacClassic.Tests
             HostFloppyDriver emu = Create();
             OpenBoth(emu);
             emu.LoadFloppyImage(0, new byte[800 * 1024]);
-            Call(emu, 4, Pb, Dce);
+            Call(emu, HostFloppyRequest.Poll, Pb, Dce);
             emu.Reset();
             Assert.That(emu.GuestDriveNumber(0), Is.EqualTo(0), "the guest will open the drive again");
             Assert.That(emu.IsMounted(0), Is.True, "the disk stays in the drive");
             OpenBoth(emu);
-            Assert.That(Call(emu, 4, Pb, Dce), Is.EqualTo(1u), "and is announced after the new Open");
+            Assert.That(Call(emu, HostFloppyRequest.Poll, Pb, Dce), Is.EqualTo(1u), "and is announced after the new Open");
         }
 
         // ── The ROM patch that installs the stub ─────────────────────────────
@@ -330,18 +324,13 @@ namespace RetroCore.Machines.MacClassic.Tests
                 Assert.That(patched[s + 1], Is.EqualTo(0x00));
                 Assert.That(patched[s + 18], Is.EqualTo(0x05), "name length");
                 Assert.That(System.Text.Encoding.ASCII.GetString(patched, s + 19, 5), Is.EqualTo(".Sony"));
-                // Entry offsets point inside the stub and are even.
+                // Entry offsets point inside the driver, which is shorter than the ROM's, and are even.
                 for (int e = 8; e <= 16; e += 2)
                 {
                     int off = (patched[s + e] << 8) | patched[s + e + 1];
-                    Assert.That(off, Is.GreaterThanOrEqualTo(0x18).And.LessThan(0xD2), $"entry at header +{e}");
+                    Assert.That(off, Is.GreaterThanOrEqualTo(0x18).And.LessThan(0x33A), $"entry at header +{e}");
                     Assert.That(off & 1, Is.EqualTo(0));
                 }
-                // The trap address is the long word the stub reads PC-relative.
-                Assert.That(patched[s + 0xCE], Is.EqualTo(0x00));
-                Assert.That(patched[s + 0xCF], Is.EqualTo(0xC0));
-                Assert.That(patched[s + 0xD0], Is.EqualTo(0x00));
-                Assert.That(patched[s + 0xD1], Is.EqualTo(0x69));
                 Assert.That(CompactMacFloppyDriverRomPatch.IsPatchedDriver(patched), Is.True);
                 // Checksum compare instruction is the stock one and the stored sum matches the words.
                 Assert.That(patched[0xD92], Is.EqualTo(0xB7));
@@ -396,25 +385,14 @@ namespace RetroCore.Machines.MacClassic.Tests
         }
 
         [Test]
-        public void RomPatch_StubReferencesResolveToTheTrapAddress()
+        public void RomPatch_LeavesTheRestOfTheRomAlone()
         {
-            // Every "movea.l PVADDR(pc),An" in the stub (opcode 267A / 247A) must point at the
-            // trap long word: displacement is relative to the extension word's address.
+            const int StockDriverLength = 0x33A;
             byte[] rom = SyntheticStockPlusRom();
             CompactMacFloppyDriverRomPatch.Apply(rom, out byte[]? patched);
-            int s = CompactMacFloppyDriverRomPatch.PlusSonyDriverOffset;
-            int found = 0;
-            for (int i = s + 0x18; i < s + 0xCE; i += 2)
-            {
-                ushort op = (ushort)((patched![i] << 8) | patched[i + 1]);
-                if (op == 0x267A || op == 0x247A)
-                {
-                    short disp = (short)((patched[i + 2] << 8) | patched[i + 3]);
-                    Assert.That(i + 2 + disp, Is.EqualTo(s + 0xCE), $"PC-relative load at +0x{i - s:X}");
-                    found++;
-                }
-            }
-            Assert.That(found, Is.EqualTo(4), "Open, Prime, Control and Status each load the trap address");
+            int driver = CompactMacFloppyDriverRomPatch.PlusSonyDriverOffset;
+            Assert.That(patched!.AsSpan(4, driver - 4).SequenceEqual(rom.AsSpan(4, driver - 4)), Is.True, "between the checksum and the driver");
+            Assert.That(patched.AsSpan(driver + StockDriverLength).SequenceEqual(rom.AsSpan(driver + StockDriverLength)), Is.True, "behind the stock driver");
         }
     }
 }

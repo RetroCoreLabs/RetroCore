@@ -39,14 +39,59 @@ namespace RetroCore.Machines.Amiga.Tests
             KeyboardReader reader = new KeyboardReader(machine);
             machine.PressKey(KeyB);
             machine.PressKey(0x63);
-            // Eight single bits, one every 143 milliseconds.
-            Assert.That(reader.NextWithoutAnswer(990), Is.EqualTo(KeyboardReader.NoCode));
+            // The self-test, 116 milliseconds, then eight single bits, each after 143 milliseconds.
+            Assert.That(reader.NextWithoutAnswer(1250), Is.EqualTo(KeyboardReader.NoCode));
             Assert.That(reader.Next(20), Is.EqualTo(0xFF), "eight 1 bits");
             Assert.That(reader.Next(), Is.EqualTo(0xFD));
             Assert.That(reader.Next(), Is.EqualTo(KeyB));
             Assert.That(reader.Next(), Is.EqualTo(0x63));
             Assert.That(reader.Next(), Is.EqualTo(0xFE));
             Assert.That(reader.Next(), Is.EqualTo(KeyboardReader.NoCode));
+        }
+
+        /// <summary>
+        /// The ROM of the keyboard's processor, 6570-036: self-test, then a wait of 13 x 16501 clocks of 1.5 MHz.
+        /// </summary>
+        [Test]
+        public void PowerUp_TheFirstSingleBitComesAfter259Milliseconds_TheNextOnes143Apart()
+        {
+            Amiga500Machine machine = new Amiga500Machine(0, TestRom.With(BranchToSelf));
+            List<long> falls = Falls(machine);
+            TestRom.RunClocks(machine, 258 * KeyboardReader.ClocksPerMillisecond);
+            Assert.That(falls, Is.Empty);
+            TestRom.RunClocks(machine, 300 * KeyboardReader.ClocksPerMillisecond);
+            Assert.That(falls, Has.Count.EqualTo(3));
+            Assert.That(falls[0], Is.EqualTo(258.98 * 7093.79).Within(150));
+            for (int i = 1; i < 3; i++) Assert.That(falls[i] - falls[i - 1], Is.EqualTo(143.009 * 7093.79).Within(20));
+        }
+
+        /// <summary>
+        /// The end of a pulse sets a latch in the keyboard's processor, whether a bit was sent or not. The
+        /// Blizzard 1230 IV gives such a pulse before it looks for the key "2".
+        /// </summary>
+        [Test]
+        public void PowerUp_APulseBeforeTheFirstBit_IsAnswered_OnceTheSelfTestIsOver()
+        {
+            Amiga500Machine machine = new Amiga500Machine(0, TestRom.With(BranchToSelf));
+            KeyboardReader reader = new KeyboardReader(machine);
+            machine.PressKey(0x02);
+            TestRom.RunClocks(machine, 100 * KeyboardReader.ClocksPerMillisecond);
+            reader.Answer();
+            Assert.That(reader.NextWithoutAnswer(30), Is.EqualTo(KeyboardReader.NoCode), "in the self-test");
+            reader.Answer();
+            Assert.That(reader.Next(), Is.EqualTo(0xFD));
+            Assert.That(reader.Next(), Is.EqualTo(0x02));
+            Assert.That(reader.Next(), Is.EqualTo(0xFE));
+        }
+
+        [Test]
+        public void PowerUp_APulseThatOutlastsTheSelfTest_IsAnswered()
+        {
+            Amiga500Machine machine = new Amiga500Machine(0, TestRom.With(BranchToSelf));
+            KeyboardReader reader = new KeyboardReader(machine);
+            TestRom.RunClocks(machine, 110 * KeyboardReader.ClocksPerMillisecond);
+            reader.Answer(10 * KeyboardReader.ClocksPerMillisecond);
+            Assert.That(reader.Next(), Is.EqualTo(0xFD));
         }
 
         [Test]
@@ -63,7 +108,7 @@ namespace RetroCore.Machines.Amiga.Tests
         }
 
         [Test]
-        public void Bits_Take60Microseconds_WithTheClockLowFor20()
+        public void Bits_Take75Microseconds_WithTheClockLowFor19()
         {
             Amiga500Machine machine = Ready(out KeyboardReader _);
             List<long> falls = new List<long>();
@@ -73,9 +118,25 @@ namespace RetroCore.Machines.Amiga.Tests
             TestRom.RunClocks(machine, 2 * KeyboardReader.ClocksPerMillisecond);
             Assert.That(falls, Has.Count.EqualTo(8));
             Assert.That(rises, Has.Count.EqualTo(8));
-            // 20 microseconds are 141.9 processor clocks, 60 are 425.6.
-            for (int i = 0; i < 8; i++) Assert.That(rises[i] - falls[i], Is.EqualTo(142).Within(1));
-            for (int i = 1; i < 8; i++) Assert.That(falls[i] - falls[i - 1], Is.EqualTo(425.6).Within(1.5));
+            // The keyboard's processor runs at 1.5 MHz: 29 and 113 clocks of it are 137.1 and 534.4 of the 68000.
+            for (int i = 0; i < 8; i++) Assert.That(rises[i] - falls[i], Is.EqualTo(137.1).Within(5));
+            for (int i = 1; i < 8; i++) Assert.That(falls[i] - falls[i - 1], Is.EqualTo(534.4).Within(5));
+        }
+
+        [Test]
+        public void NextCode_Begins116MicrosecondsAfterTheEndOfTheAnswer()
+        {
+            Amiga500Machine machine = Ready(out KeyboardReader reader);
+            machine.PressKey(KeyA);
+            machine.PressKey(KeyB);
+            Assert.That(reader.NextWithoutAnswer(), Is.EqualTo(KeyA));
+            List<long> falls = Falls(machine);
+            reader.Answer();
+            long end = machine.DeviceScheduler!.CurrentTick;
+            Assert.That(falls, Is.Empty, "the beginning of the pulse does not count");
+            TestRom.RunClocks(machine, KeyboardReader.ClocksPerMillisecond);
+            Assert.That(falls, Has.Count.EqualTo(8));
+            Assert.That(falls[0] - end, Is.EqualTo(116 * 7.09379).Within(20));
         }
 
         [Test]
@@ -102,8 +163,9 @@ namespace RetroCore.Machines.Amiga.Tests
             machine.Keyboard.OnClockLine += level => { if (!level) falls.Add(machine.DeviceScheduler!.CurrentTick); };
             TestRom.RunClocks(machine, 500 * KeyboardReader.ClocksPerMillisecond);
             Assert.That(falls, Has.Count.EqualTo(3), "one bit after each 143 milliseconds");
-            Assert.That(falls[2] - falls[1], Is.EqualTo(143.06 * 7093.79).Within(150));
+            Assert.That(falls[2] - falls[1], Is.EqualTo(143.009 * 7093.79).Within(20));
             reader.Answer();
+            Assert.That(reader.NextWithoutAnswer(1), Is.Not.EqualTo(KeyboardReader.NoCode), "the answer ends the byte the single bits had begun");
             Assert.That(reader.Next(), Is.EqualTo(0xF9));
             Assert.That(reader.Next(), Is.EqualTo(KeyB));
             machine.ReleaseKey(KeyB);
@@ -159,7 +221,7 @@ namespace RetroCore.Machines.Amiga.Tests
             machine.Run(1);
             Assert.That(machine.Processor.State.PC, Is.EqualTo(TestRom.Code + 2), "from the start of the ROM");
             Assert.That(machine.Processor.State.D7, Is.Zero);
-            Assert.That(reader.Next(1200), Is.EqualTo(0xFF));
+            Assert.That(reader.Next(1300), Is.EqualTo(0xFF));
             Assert.That(reader.Next(), Is.EqualTo(0xFD));
             Assert.That(reader.Next(), Is.EqualTo(0x63), "still held");
             Assert.That(reader.Next(), Is.EqualTo(0x66), "still held");
@@ -183,7 +245,7 @@ namespace RetroCore.Machines.Amiga.Tests
             TestRom.RunClocks(machine, 100 * KeyboardReader.ClocksPerMillisecond);
             Assert.That(machine.Processor.State.HaltedFlag, Is.Zero);
             Assert.That(machine.Processor.State.PC, Is.EqualTo(TestRom.Code));
-            Assert.That(reader.Next(1200), Is.EqualTo(0xFF));
+            Assert.That(reader.Next(1300), Is.EqualTo(0xFF));
             Assert.That(reader.Next(), Is.EqualTo(0xFD));
         }
 
@@ -199,7 +261,7 @@ namespace RetroCore.Machines.Amiga.Tests
             machine.PressKey(KeyA);
             Assert.That(reader.Next(), Is.EqualTo(KeyA));
             machine.ColdReset();
-            Assert.That(reader.Next(1200), Is.EqualTo(0xFF));
+            Assert.That(reader.Next(1300), Is.EqualTo(0xFF));
             Assert.That(reader.Next(), Is.EqualTo(0xFD));
         }
 
@@ -298,21 +360,28 @@ namespace RetroCore.Machines.Amiga.Tests
             AmigaKeyboard sleeping = new AmigaKeyboard();
             List<(long, bool)> a = Record(awake, out long[] now);
             List<(long, bool)> b = Record(sleeping, out long[] then);
-            for (long clock = 1; clock <= 60_000; clock++)
+            for (long clock = 1; clock <= 2_000_000; clock++)
             {
                 now[0] = clock;
                 awake.Clock(new SchedulerTick(0, 0, 1));
             }
             long at = 0;
-            while (at < 60_000)
+            while (at < 2_000_000)
             {
                 long clocks = sleeping.ClocksUntilWork() + 1;
                 at += clocks;
                 then[0] = at;
-                if (at <= 60_000) sleeping.Clock(new SchedulerTick(0, 0, clocks));
+                if (at <= 2_000_000) sleeping.Clock(new SchedulerTick(0, 0, clocks));
             }
             Assert.That(a, Has.Count.GreaterThan(20));
             Assert.That(b, Is.EqualTo(a));
+        }
+
+        private static List<long> Falls(Amiga500Machine machine)
+        {
+            List<long> falls = new List<long>();
+            machine.Keyboard.OnClockLine += level => { if (!level) falls.Add(machine.DeviceScheduler!.CurrentTick); };
+            return falls;
         }
 
         private static List<(long, bool)> Record(AmigaKeyboard keyboard, out long[] now)

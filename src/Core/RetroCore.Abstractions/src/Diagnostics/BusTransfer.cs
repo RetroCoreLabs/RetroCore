@@ -73,6 +73,24 @@ namespace RetroCore.Abstractions.Diagnostics
         /// <summary>Gets or sets whether it went wrong.</summary>
         public bool IsFailed { get; set; }
 
+        /// <summary>Gets or sets whether it ended otherwise than wished for a reason that is no fault, e.g. no disc in the drive.</summary>
+        public bool IsNote { get; set; }
+
+        /// <summary>Gets or sets why it went wrong, or why <see cref="IsNote"/>, in plain words; empty when that is not known.</summary>
+        public string Cause { get; set; } = string.Empty;
+
+        /// <summary>
+        /// Gets or sets the name of the work, e.g. <c>read</c>, when many of the same on one device may be shown as one
+        /// line; empty for a transfer that always stands alone.
+        /// </summary>
+        public string Work { get; set; } = string.Empty;
+
+        /// <summary>Gets or sets the first block it is about; -1 when it is not about blocks.</summary>
+        public long Block { get; set; } = -1;
+
+        /// <summary>Gets or sets how many blocks; -1 when it is not about blocks.</summary>
+        public long Blocks { get; set; } = -1;
+
         /// <summary>Gets what happened in it, in order.</summary>
         public List<BusTransferStep> Steps => _steps;
 

@@ -55,7 +55,7 @@ namespace RetroCore.Desktop.Controls
             AutomationProperties.SetName(_scroll, "Time");
             _scroll.PropertyChanged += OnScrollChanged;
 
-            _legend = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12 };
+            _legend = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12, VerticalAlignment = VerticalAlignment.Center };
             _part = UiParts.Text(string.Empty, "SecondaryTextBrush");
             _earlier = UiParts.IconOnlyButton(LineIcons.ChevronLeft, "Earlier part of the transfer");
             _earlier.Click += (_, _) => Ask(-1);
@@ -74,7 +74,7 @@ namespace RetroCore.Desktop.Controls
             right.Children.Add(wider);
             Grid head = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), Height = 28 };
             Grid.SetColumn(right, 1);
-            head.Children.Add(UiParts.Text("Lines", bold: true));
+            head.Children.Add(_legend);
             head.Children.Add(right);
 
             _note = UiParts.Text(string.Empty, "SecondaryTextBrush");
@@ -83,14 +83,15 @@ namespace RetroCore.Desktop.Controls
             _under = UiParts.Text(string.Empty, "SecondaryTextBrush", 11);
             _under.Height = 16;
 
-            Grid root = new Grid { RowDefinitions = new RowDefinitions("Auto,Auto,Auto,*,Auto,Auto"), RowSpacing = 4 };
-            Control[] rows = { head, _legend, _note, _view, _scroll, _under };
+            Grid root = new Grid { RowDefinitions = new RowDefinitions("Auto,Auto,*,Auto,Auto"), RowSpacing = 4 };
+            Control[] rows = { head, _note, _view, _scroll, _under };
             for (int i = 0; i < rows.Length; i++)
             {
                 Grid.SetRow(rows[i], i);
                 root.Children.Add(rows[i]);
             }
-            Content = root;
+            // In a low window it scrolls, rather than drawing one part over another.
+            Content = new ScrollViewer { Content = root };
             Show(null, 0, false, string.Empty);
         }
 

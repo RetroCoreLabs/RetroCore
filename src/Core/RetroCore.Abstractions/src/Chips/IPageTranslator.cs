@@ -26,11 +26,10 @@ namespace RetroCore.Abstractions.Chips
     /// hit, redirects the access to the translated physical RAM address.
     /// </para>
     /// <para>
-    /// Reference for the exact semantics: VICE <c>c128mmu.c</c>
-    /// <c>mmu_update_page01_pointers()</c> (page = pointer&lt;&lt;8, bank =
-    /// block&lt;&lt;16) and <c>c128mem.c</c> <c>z80_mem_mmu_wrap_read_zero()</c>
-    /// (the page-0/relocation-target swap). Cited in the C128 machine + paged
-    /// mapper, never copied.
+    /// The exact rules are in the C128 Programmer's Reference Guide, pages 470-471: the
+    /// low byte of the pointer gives address lines A8-A15 (page = pointer&lt;&lt;8), bit 0
+    /// of the high byte gives the RAM bank (bank = block&lt;&lt;16), and the two pages are
+    /// in effect swapped.
     /// </para>
     /// </remarks>
     public interface IPageTranslator

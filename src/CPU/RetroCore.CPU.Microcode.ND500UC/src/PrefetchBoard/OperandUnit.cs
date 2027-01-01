@@ -27,12 +27,12 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
         bool ReadAddressWord(uint address, out uint value);
 
         /// <summary>
-        /// The clock of next P (NPCK): bytes of the program from this address on have been used.
+        /// The prefetch takes the operation code of an instruction.
         /// </summary>
         /// <param name="address">
-        /// Next P before the clock.
+        /// Its address.
         /// </param>
-        void ProgramBytesUsed(uint address);
+        void InstructionBegins(uint address);
 
         /// <summary>The B register as it is now.</summary>
         uint B { get; }

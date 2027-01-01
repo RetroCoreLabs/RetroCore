@@ -62,15 +62,10 @@ namespace RetroCore.CPU.ND500
                 case DataType.D:
                 {
                     // 15.3 "The result is rounded": the 7.2.7 rule at the integer position, a half
-                    // goes to the even neighbour (owner decision 2026-11-24, ND500ExactFloat.RoundToInteger).
+                    // goes to the even neighbour (owner decision 2026-11-24, ND500ExactFloat.RoundToInteger, which ToInteger uses).
                     bool isDouble = fi.DataType == DataType.D;
-                    System.Numerics.BigInteger magnitude = ND500ExactFloat.RoundToInteger(isDouble ? sourceValue : (sourceValue & 0xFFFFFFFF), isDouble, out bool negative);
-                    System.Numerics.BigInteger rounded = negative ? -magnitude : magnitude;
-                    overflow = rounded < -128 || rounded > 127;
-                    if (!overflow)
-                    {
-                        byteResult = (byte)((long)rounded & 0xFF);
-                    }
+                    byteResult = (byte)ND500ExactFloat.ToInteger(sourceValue, isDouble, rounded: true, 8, out bool fits);
+                    overflow = !fits;
                     break;
                 }
 
@@ -79,14 +74,7 @@ namespace RetroCore.CPU.ND500
                     return;
             }
 
-            // Handle overflow traps
-            if (overflow)
-            {
-                regs.ST.O = true;
-                cpu.TrapIntegerOverflow(regs.PC, "Integer overflow in byte conversion with rounding");
-                return;
-            }
-
+            // An overflow does not stop the store: the low part of the number is written and O is set, see ND500ExactFloat.ToInteger.
             // Write result to destination byte operand (always BY type)
             WriteOperandValue(fi.Operands[1], byteResult, DataType.BY, 1);
 
@@ -94,7 +82,13 @@ namespace RetroCore.CPU.ND500
             regs.ST.Z = (byteResult == 0);
             regs.ST.S = (byteResult & 0x80) != 0; // Sign bit of byte
             regs.ST.C = false;
-            regs.ST.O = false;
+            regs.ST.O = overflow;
+
+            // Handle overflow traps
+            if (overflow)
+            {
+                cpu.TrapIntegerOverflow(regs.PC, "Integer overflow in byte conversion with rounding");
+            }
 
             // DEBUG: Logger.Log($"ND-500: BYCONVR instruction implemented at PC={regs.PC:X8} (source: {sourceValue:X} -> byte: {byteResult})", Logger.LogLevel.Machine);
         }

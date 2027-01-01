@@ -29,11 +29,6 @@ using RetroCore.CPU.Base;
         Test suites used to verify correctness
             https://github.com/TomHarte/ProcessorTests/tree/main/6502   (SingleStepTests)
             https://github.com/Klaus2m5/6502_65C02_functional_tests     (Klaus Dormann)
-
-        Reference emulators cross-checked against
-            MAME src/devices/cpu/m6502/*
-            lib6502, py65
-            VICE (Commodore 64 reference implementation)
 */
 
 namespace RetroCore.CPU.MOS6502
@@ -156,10 +151,10 @@ namespace RetroCore.CPU.MOS6502
         /// Commodore disk-drive read loop: the 1541/1571 disk controller wires the drive's
         /// "BYTE READY" signal from the read-head shift register to the SO pin, so the drive
         /// ROM polls a fresh GCR byte with a tight <c>BVC *</c> ("branch while overflow clear")
-        /// wait and a following <c>CLV</c>. See the VICE 1541 read path
-        /// (<c>src/drive/iecieee/via2d.c</c> → <c>drive_cpu_set_overflow</c>), whose comment
-        /// records that "the V flag bit can be asserted (but not negated) when SO changes from
-        /// 1 to 0" — exactly the set-only semantics modelled here. Harmless on any machine that
+        /// wait and a following <c>CLV</c>. The MCS6500 Hardware Manual (section 1.4.2.4, page 44)
+        /// says a negative transition on S.O. sets the overflow flag; the circuit drawing of the
+        /// 1571 (service manual, page 19) shows pin 38 on the BYTE READY line. Only setting is
+        /// modelled here, as the pin cannot clear the flag. Harmless on any machine that
         /// never calls it.
         /// </remarks>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]

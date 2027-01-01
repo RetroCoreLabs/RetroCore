@@ -113,8 +113,7 @@ Mechanism:
    - The INT 13h stub: `if DL < 80h: JMP FAR [saved floppy vector]` else execute a
      **trap opcode** the emulator recognises, then `IRET`.
 2. **Trap opcode → C# handler.** `Cpu8086` recognises a reserved/illegal opcode
-   (DOSBox uses `0xFE 0x38 nn`; PCem/86Box use a callback table) as "call host BIOS
-   callback N". On that trap the emulator reads `AH/AL/CX/DX/ES:BX`, services the
+   as "call host BIOS callback N". On that trap the emulator reads `AH/AL/CX/DX/ES:BX`, services the
    request from `AtaHardDisk` via `StorageManager`, writes back `CF/AH/AL`, and
    returns. This is the XT analogue of the 6502 PC-trap we already ship.
 3. **INT 13h functions to implement** (HDD guide §4 has the full spec):

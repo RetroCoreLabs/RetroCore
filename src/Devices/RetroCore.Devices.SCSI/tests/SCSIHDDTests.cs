@@ -167,11 +167,14 @@ namespace RetroCore.Devices.SCSI.Tests
         }
 
         [Test]
-        public void RequestSense_NoMedia_ReturnsCheckCondition()
+        public void RequestSense_NoMedia_ReturnsGood()
         {
+            // SCSI-2 (X3.131-1994) 8.2.14: CHECK CONDITION for a REQUEST SENSE means that the sense
+            // data itself could not be given. A drive without a pack can give it, and that is how
+            // the computer finds out that there is no pack.
             _backend.Mounted = false;
             SendCommand(0x03, 0, 0, 0, 18, 0);
-            Assert.That(LastStatus(), Is.EqualTo(SCSIStatus.SS_CHECK_CONDITION));
+            Assert.That(LastStatus(), Is.EqualTo(SCSIStatus.SS_GOOD));
         }
 
         [Test]

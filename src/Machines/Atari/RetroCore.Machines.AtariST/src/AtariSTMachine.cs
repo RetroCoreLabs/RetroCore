@@ -1092,8 +1092,8 @@ namespace RetroCore.Machines.AtariST
                 bool present = drive0Selected || drive1Selected;
 
                 // Head side select — bit 0, active LOW: bit0=1 → side 0, bit0=0 →
-                // side 1 (MAME atarist.cpp floppy->ss_w(BIT(data,0)?0:1); Hatari
-                // Side=(~io_porta)&1). The WD1772 has no side pin, so this external
+                // side 1 (Atari ST Engineering Hardware Specification, page 29, "Floppy
+                // Side0/_Side1 Select"). The WD1772 has no side pin, so this external
                 // line IS the head side. Without it every double-sided disk read only
                 // side 0, and a single-sided disk's side-1 probe wrongly succeeded —
                 // making TOS mis-detect the format and report "drive A: not responding".
@@ -1632,7 +1632,8 @@ namespace RetroCore.Machines.AtariST
         ///    <c>$FF8A00-$FF8A3F</c> window acknowledges instead of bus-erroring
         ///    (the plain-ST default that makes TOS record "no blitter").
         ///  - GPU-done interrupt — the blitter's completion drives MFP GPIP line 3
-        ///    (<c>MFP_GPIP_LINE_GPU_DONE</c>, Hatari <c>blitter.c</c>): HIGH while
+        ///    (hardware specification, page 31). The line follows the BUSY bit (Atari
+        ///    BLiTTER manual, 17 June 1987, BUSY): HIGH while
         ///    the blit runs, LOW on completion. That HIGH→LOW falling edge is the
         ///    active edge that requests the MFP interrupt. Our blit runs to
         ///    completion synchronously, so the edge is emitted from the done hook.
@@ -1667,7 +1668,7 @@ namespace RetroCore.Machines.AtariST
         /// Drive the BLiTTER "GPU done" signal on MFP GPIP line 3. The line is HIGH
         /// while the blit runs and LOW on completion; the HIGH→LOW falling edge is
         /// the MFP active edge that requests the blitter-complete interrupt
-        /// (Hatari <c>blitter.c</c> Blitter_Stop). Because our blit runs to
+        /// (Atari BLiTTER manual, BUSY bit). Because our blit runs to
         /// completion synchronously inside the control-register write, both levels
         /// are emitted here so the falling edge is generated for the MFP.
         /// </summary>

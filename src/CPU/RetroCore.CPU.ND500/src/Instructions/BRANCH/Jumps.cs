@@ -62,6 +62,7 @@ namespace RetroCore.CPU.ND500
 
             // Jump to absolute address
             regs.P = address;
+            cpu.NoteJump();
 
             // Note: ALT prefix checking and descriptor range trap would be handled by operand decoder
             // Note: Branch trap (BT) checking would be done by trap system

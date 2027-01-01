@@ -1,8 +1,13 @@
 //
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND BSD-3-Clause
 // Copyright (c) 1985-2026 Ronny Hansen
 // RetroCore Labs — https://github.com/RetroCoreLabs
 // RetroCore -- Emulating yesterday's technology with today's code
+//
+// Ported, and changed since, from MAME:
+//   https://github.com/mamedev/mame/blob/master/src/mame/trs/gime.cpp
+//   license:BSD-3-Clause, copyright-holders:Nathan Woods
+// The licence text is in THIRD-PARTY-NOTICES.txt of this package.
 //
 
 using RetroCore.Abstractions.Chips;
@@ -312,53 +317,81 @@ namespace RetroCore.Machines.Coco.Chips
         }
 
         // ── Composite (TV) monitor palette ───────────────────────────────────
-        // A GIME 6-bit palette value drives both the RGB and the composite video
-        // outputs, but the two monitors show very different colours: an RGB monitor
-        // maps the 6 bits directly (PaletteToArgb above), while a composite/TV set
-        // decodes the value as an NTSC chroma/luma sample — muted, and on a mono /
-        // green screen essentially grey. OS-9 / MultiVue desktops were built for the
-        // composite look, so this is the default. These are the per-value composite
-        // RGB samples transcribed from the reference CoCo3 composite palette; the
-        // GIME's gamma curve (1.4 for values 0-39, 1.1 for 40-55, 1.0 for 56-63) is
-        // applied once into CompositeArgb.
-        private static readonly byte[] CmpRed =
-        {
-            0, 14, 12, 21, 51, 86, 108, 118,  113, 92, 61, 21, 1, 5, 12, 13,
-            50, 29, 49, 86, 119, 158, 179, 192,  186, 165, 133, 94, 23, 16, 23, 25,
-            116, 74, 102, 142, 179, 219, 243, 252,  251, 230, 198, 155, 81, 61, 52, 57,
-            253, 137, 161, 189, 215, 240, 253, 253,  251, 237, 214, 183, 134, 121, 116, 255
-        };
-        private static readonly byte[] CmpGreen =
-        {
-            0, 78, 69, 53, 33, 4, 1, 1,  12, 24, 31, 35, 37, 51, 67, 77,
-            50, 149, 141, 123, 103, 77, 55, 39,  35, 43, 53, 63, 100, 119, 137, 148,
-            116, 212, 204, 186, 164, 137, 114, 97,  88, 89, 96, 109, 156, 179, 199, 211,
-            253, 230, 221, 207, 192, 174, 158, 148,  143, 144, 150, 162, 196, 212, 225, 255
-        };
-        private static readonly byte[] CmpBlue =
-        {
-            0, 20, 18, 14, 10, 10, 12, 19,  76, 135, 178, 196, 148, 97, 29, 20,
-            50, 38, 36, 32, 28, 25, 24, 78,  143, 207, 248, 249, 228, 174, 99, 46,
-            116, 58, 52, 48, 44, 41, 68, 132,  202, 250, 250, 250, 251, 243, 163, 99,
-            254, 104, 83, 77, 82, 105, 142, 188,  237, 251, 251, 251, 252, 240, 183, 255
-        };
+        // The composite output of the GIME, in parts of the step from black to white.
+        //
+        // What the chip does: bits 5 and 4 of a palette register are the intensity, bits 3 to 0 the phase of the colour
+        // carrier (Color Computer 3 service manual, page 17). The chip makes 3.579545 MHz by dividing its 28.63636 MHz
+        // crystal by eight (page 36), and eight clocks have sixteen edges, so neighbouring phases are 22.5 degrees apart.
+        // Phase 0 has no carrier: $00 is black and $30 is white (page 17).
+        //
+        // How strong: measured on the photograph of the real signal, waveform 1 on page 64 of the manual. One scan line
+        // with the eight colour bars of the old VDG, green $12, yellow $24, blue $0B, red $07, white $3F, cyan $1F,
+        // magenta $09 and orange $26, at 0.5 V for 70 dots of the scan. Black is at 562, the sync tip at 610, white at
+        // 455, so white is 107 dots (0.76 V) above black. The bars lie between these lines:
+        //   intensity 0 (blue, red, magenta)  511 and 580, middle 545.5, 0.154 above black
+        //   intensity 1 (green, cyan)         487 and 555, middle 521.0, 0.383
+        //   intensity 2 (yellow, orange)      462 and 535, middle 498.5, 0.593
+        // The carrier is as strong in all of them: 70 dots from peak to peak on average, 0.327 to each side.
+        // CHOICE: no photograph has a colour of intensity 3; its middle is on the straight line through the other three.
+        // CHOICE: $10 and $20, greys without a carrier, are a third and two thirds of white.
+        private const double LumaAtIntensity0 = 0.157;
+        private const double LumaPerIntensity = 0.2195;
+        private const double ChromaAmplitude = 35.0 / 107.0;
 
-        // Precomputed composite ARGB for each of the 64 palette values.
+        // Colour number 63 is white on the real signal too: the white bar of waveform 1 has no carrier. The colour bar
+        // program on page 55 of the manual uses it as its white.
+        private const int CompositeWhite = 0x3F;
+
+        // Angle of phase 0 on the colour circle, where B-Y is 0 degrees, R-Y is 90 and the colour burst 180. No document
+        // gives the place of the burst. CHOICE: of the angles on whole and half steps of 22.5 degrees from the burst this is
+        // the one that brings the six coloured bars above nearest to the hues of their names in the FCC standard (yellow
+        // 167, red 104, magenta 61, blue -13, cyan -77 and green -119 degrees); the phase runs towards smaller angles.
+        // Yellow, red, magenta and cyan come within 5 degrees, green and blue within 27.
+        private const double PhaseZeroDegrees = 258.75;
+        private const double DegreesPerPhase = 22.5;
+
+        // The FCC colour standard (47 CFR 73.682(a)(20)): the I axis is 33 degrees from R-Y and the Q axis 33 degrees from
+        // B-Y, and a receiver gets red, green and blue back with the inverse of the Y, I, Q matrix.
+        private const double IqAxisDegrees = 33.0;
+
         private static readonly uint[] CompositeArgb = BuildCompositePalette();
 
+        // Decodes the signal of each of the 64 colours as a television does. The black level of this output is the blanking
+        // level (waveform 1 shows no step between them), so no pedestal is taken off.
         private static uint[] BuildCompositePalette()
         {
-            uint[] table = new uint[64];
-            for (int i = 0; i < 64; i++)
+            uint[] palette = new uint[64];
+            for (int color = 0; color < palette.Length; color++)
             {
-                double gamma = i > 55 ? 1.0 : i > 39 ? 1.1 : 1.4;
-                int r = (int)(CmpRed[i] * gamma); if (r > 255) r = 255;
-                int g = (int)(CmpGreen[i] * gamma); if (g > 255) g = 255;
-                int b = (int)(CmpBlue[i] * gamma); if (b > 255) b = 255;
-                table[i] = 0xFF000000u | (uint)(r << 16) | (uint)(g << 8) | (uint)b;
+                int intensity = color >> 4;
+                int phase = color & 0x0F;
+                double y;
+                double chroma;
+                if (phase == 0 || color == CompositeWhite)
+                {
+                    y = intensity / 3.0;
+                    chroma = 0.0;
+                }
+                else
+                {
+                    y = LumaAtIntensity0 + (intensity * LumaPerIntensity);
+                    chroma = ChromaAmplitude;
+                }
+
+                double angle = (PhaseZeroDegrees - (phase * DegreesPerPhase) - IqAxisDegrees) * (System.Math.PI / 180.0);
+                double i = chroma * System.Math.Sin(angle);
+                double q = chroma * System.Math.Cos(angle);
+
+                uint red = ToByte(y + (0.956 * i) + (0.621 * q));
+                uint green = ToByte(y - (0.272 * i) - (0.647 * q));
+                uint blue = ToByte(y - (1.106 * i) + (1.703 * q));
+                palette[color] = 0xFF000000u | (red << 16) | (green << 8) | blue;
             }
-            return table;
+            return palette;
         }
+
+        // A picture tube gives no light below black and none above full drive.
+        private static uint ToByte(double level) => (uint)((System.Math.Clamp(level, 0.0, 1.0) * 255.0) + 0.5);
 
         /// <summary>
         /// <c>true</c> (default) to render through the composite/TV-monitor palette

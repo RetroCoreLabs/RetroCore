@@ -480,7 +480,7 @@ namespace RetroCore.CPU.ND500
                 //   - Virtual to physical address translation (MMU)
                 //   - Protection checks
                 //   - Addressing traps
-                WriteMemoryValue(nd500Addr, data, 2);
+                WriteDataOf(fi.Operands[1], nd500Addr, data, 2);
 
                 // Debug trace for first and last transfers (avoid log spam for large transfers)
                 if (i == 0 || i == count - 1 || count <= 4)

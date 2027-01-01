@@ -4,533 +4,329 @@
 // RetroCore Labs — https://github.com/RetroCoreLabs
 // RetroCore -- Emulating yesterday's technology with today's code
 //
-// Implementation of the logic in this chip is influenced from multiple GitHub
-// repos with this functionality implemented. Also looked carefully how this
-// chip was implemented in XRoar.
-//   Reference: https://www.6809.org.uk/xroar/
+// References:
+//   Motorola, MC6821 Peripheral Interface Adapter (PIA) data sheet: Internal Controls, Table 1,
+//   Figure 17 (the two port circuits) and Figure 18 (control word format)
 //
 
-using System;
+using System.Runtime.CompilerServices;
 
 namespace RetroCore.Chips.Motorola.PIA.MC6821
 {
     /// <summary>
-    /// Internal port-interrupt-state-change notification.
-    /// Fired by <see cref="Port"/> whenever an IRQ flag transitions in a way
-    /// that could affect the combined open-drain IRQ output — the parent
-    /// <see cref="MC6821PIA"/> subscribes and recomputes the aggregated line.
+    /// Raised when a side of the PIA may have changed its interrupt request.
     /// </summary>
     internal delegate void PortInterruptChangedHandler();
 
     /// <summary>
-    /// One half (A or B) of an MC6821 PIA. Owns the Data Direction Register,
-    /// peripheral data register, control register, interrupt flags, and the
-    /// two control-line pins (CA1/CA2 or CB1/CB2). Exposed internally and
-    /// orchestrated by <see cref="MC6821PIA"/>; external callers drive the
-    /// chip through the PIA's public API rather than touching Port directly.
+    /// One side of the MC6821: eight data pins, the control pins C1 and C2, and the interrupt request.
     /// </summary>
-    internal class Port
+    /// <remarks>
+    /// <para>
+    /// The two sides differ in three things. A side A pin has a pull-up and a read gives the level on the pin,
+    /// also when it is an output. A side B pin has a three-state driver and a read of an output gives the output
+    /// register. C2 as a strobe answers a read of the data on side A and a write of the data on side B.
+    /// </para>
+    /// <para>
+    /// The data sheet lets an unconnected input of side B "float high or low". It reads 0 here, which is our choice.
+    /// </para>
+    /// <para>
+    /// There is no E clock here. The steps the data sheet ties to an edge of E are done within the access.
+    /// </para>
+    /// </remarks>
+    internal sealed class Port
     {
-        internal byte registerPeripheral = 0;
-        internal byte registerDDR = 0;
-        internal byte registerData = 0;
+        // The control register, Figure 18.
+        private const int C1InterruptEnable = 0x01;
+        private const int C1RisingEdge = 0x02;
+        private const int DataSelected = 0x04;
+        private const int C2InterruptEnable = 0x08;
+        private const int C2RisingEdge = 0x10;
+        private const int C2Output = 0x20;
+        private const int Writable = 0x3F;
+        private const int Flag2 = 0x40;
+        private const int Flag1 = 0x80;
 
-        // Hardware-accurate interrupt flags
-        internal bool irqFlag1_CA1_CB1 = false;  // IRQ1 flag: CA1/CB1 interrupt (CRA/CRB bit 7)
-        internal bool irqFlag2_CA2_CB2 = false;  // IRQ2 flag: CA2/CB2 interrupt (CRA/CRB bit 6)
+        // The same bits when C2 is an output: bit 4 = the program sets the level, which is then bit 3.
+        // With bit 4 clear C2 is a strobe, and bit 3 makes it end by itself.
+        private const int C2Direct = 0x10;
+        private const int C2Level = 0x08;
+        private const int C2ShortStrobe = 0x08;
 
-        // Pin state
-        internal byte out_source;  // Ignored for A side
-        internal byte out_sink;
-        // External state
-        internal byte in_source;  // Ignored for A side
-        internal byte in_sink;
+        private readonly bool _sideA;
+        private byte _control;
+        private bool _c2High;
 
-
-
-        private readonly PortType portType;
-
-
-        internal delegate void ControlLine2Update(bool value);
+        /// <summary>
+        /// Raised when the output pins are written, or when their direction changes.
+        /// </summary>
+        /// <param name="value">
+        /// The output register, with 0 for each input.
+        /// </param>
         internal delegate void PortWrite(byte value);
+
+        /// <summary>
+        /// Raised when the data is read, so what is connected can give its levels.
+        /// </summary>
+        /// <param name="value">
+        /// In: the levels the PIA makes by itself. Out: the levels with the connected device.
+        /// </param>
         internal delegate void PortRead(ref byte value);
 
+        /// <summary>
+        /// Raised when C2 becomes an output, and when it changes its level as an output.
+        /// </summary>
+        /// <param name="value">
+        /// True for high.
+        /// </param>
+        internal delegate void ControlLine2Update(bool value);
+
+        /// <summary>
+        /// The output pins were written.
+        /// </summary>
         internal event PortWrite? OnPortWrite;
+
+        /// <summary>
+        /// The data is about to be read.
+        /// </summary>
         internal event PortRead? OnPortRead;
+
+        /// <summary>
+        /// C2 has a new level as an output.
+        /// </summary>
         internal event ControlLine2Update? OnControlLine2Update;
 
         /// <summary>
-        /// Internal event: Notify MC6821 that this port's interrupt state changed
+        /// The interrupt request may have changed.
         /// </summary>
         internal event PortInterruptChangedHandler? OnPortInterruptChanged;
 
         /// <summary>
-        /// Check if this port has any active interrupt
-        /// Hardware: IRQ asserted if flag is set AND interrupt is enabled
+        /// Makes one side of the PIA, in the state after a reset.
         /// </summary>
-        internal bool HasActiveInterrupt()
+        /// <param name="pt">
+        /// Which side it is.
+        /// </param>
+        internal Port(PortType pt)
         {
-            bool irq1Active = irqFlag1_CA1_CB1 && InterruptEnabledControl1;
-            bool irq2Active = irqFlag2_CA2_CB2 && InterruptEnabledControl2;
-            return irq1Active || irq2Active;
+            _sideA = pt == PortType.PORT_A;
         }
 
         /// <summary>
-        /// Notify MC6821 that interrupt state changed
+        /// Gets the data direction register: 1 = output.
         /// </summary>
-        private void UpdateInterruptState()
+        internal byte registerDDR { get; private set; }
+
+        /// <summary>
+        /// Gets the output register: the data last written, for inputs too.
+        /// </summary>
+        internal byte registerData { get; private set; }
+
+        /// <summary>
+        /// Gets what the output register puts on the pins: 0 for each input.
+        /// </summary>
+        internal byte registerPeripheral => (byte)(registerData & registerDDR);
+
+        /// <summary>
+        /// Gets a value indicating whether an active edge of C1 was seen since the data was last read (control bit 7).
+        /// </summary>
+        internal bool irqFlag1_CA1_CB1 => (_control & Flag1) != 0;
+
+        /// <summary>
+        /// Gets a value indicating whether an active edge of C2 was seen since the data was last read (control bit 6).
+        /// </summary>
+        internal bool irqFlag2_CA2_CB2 => (_control & Flag2) != 0;
+
+        /// <summary>
+        /// Tells whether this side asks for an interrupt: a flag is set and its enable bit too.
+        /// </summary>
+        /// <returns>
+        /// True while the request is there.
+        /// </returns>
+        /// <remarks>
+        /// An edge that came while the interrupt was off asks when the program sets the enable bit (Figure 18, note 1).
+        /// The enable bit of C2 is bit 3 only while C2 is an input; its flag is 0 as an output.
+        /// </remarks>
+        internal bool HasActiveInterrupt()
         {
+            // Bit 7 lands on bit 0 and bit 6 on bit 3, the enable bit of each.
+            int asked = (_control >> 7) | ((_control & Flag2) >> 3);
+            return (asked & _control & (C1InterruptEnable | C2InterruptEnable)) != 0;
+        }
+
+        /// <summary>
+        /// The RESET pin: all registers 0, so every pin and C2 are inputs and the interrupts are off.
+        /// </summary>
+        internal void Reset()
+        {
+            _control = 0;
+            _c2High = false;
+            registerDDR = 0;
+            registerData = 0;
+            OnPortWrite?.Invoke(0);
+        }
+
+        /// <summary>
+        /// An edge on CA1 or CB1.
+        /// </summary>
+        /// <param name="edge">
+        /// Its direction.
+        /// </param>
+        internal void SetControlLine1(SignalEdge edge)
+        {
+            if ((edge == SignalEdge.LOW_HIGH) != ((_control & C1RisingEdge) != 0)) return;
+
+            _control |= Flag1;
+
+            // The strobe with C1 restore: the active edge of C1 ends it.
+            if (!_c2High && (_control & (C2Output | C2Direct | C2ShortStrobe)) == C2Output) DriveC2(true);
             OnPortInterruptChanged?.Invoke();
         }
 
-
-        internal Port(PortType pt)
-        {
-            portType = pt;
-            Reset();
-
-
-        }
-
-
-        internal void Reset()
-        {
-            registerPeripheral = 0;
-            registerDDR = 0;
-            registerData = 0;
-            irqFlag1_CA1_CB1 = false;
-            irqFlag2_CA2_CB2 = false;
-
-            // Default, no connection. No Source, No sink
-            in_source = 0x00;
-            in_sink = 0xff;
-
-            // Update calculated values and tell potential listeners about the change
-            WriteControl(0);
-            WriteData(0);
-
-        }
-
-        #region Transactions
-
-
-        internal void SetControlLine()
-        {
-            irqFlag1_CA1_CB1 = true;
-            if (InterruptEnabledControl1)
-                UpdateInterruptState();
-        }
-
-
-        internal void SetTransaction()
-        {
-            if (ActiveTransitionControl1)
-            {
-                irqFlag1_CA1_CB1 = true;
-                if (InterruptEnabledControl1)
-                {
-                    UpdateInterruptState();
-                }
-            }
-        }
-
-        internal void ResetTransaction()
-        {
-            if (!ActiveTransitionControl1)
-            {
-                irqFlag1_CA1_CB1 = true;
-                if (InterruptEnabledControl1)
-                {
-                    UpdateInterruptState();
-                }
-
-            }
-        }
-        #endregion Transactions
-
-
-        #region Control Lines and IRQ
-
-        /*
-		Interrupt Request (IRQA and IRQB)
-
-
-
-		Servicing an interrupt by the M PU may be accomplished
-		by a software routine that, on a prioritized basis, sequentially
-		reads and tests the two control registers in each PIA for interrupt
-		flag bits that are set.
-
-		The interrupt flags are cleared (zeroed) as a result of an
-		M PU Read Peripheral Data Operation of the corresponding
-		data register. After being cleared, the interrupt flag bit cannot
-		be enabled to be set until the PIA is deselected during an
-		E pulse. TheE pulse is used to condition the interrupt control
-		lines ( CA 1, CA2, CB 1, CB2). When these lines are used as
-		interrupt inputs, at least one E pulse must occur from the inactive
-		edge to the active edge of the interrupt input signal to
-		condition the edge sense network.
-
-		If the interrupt flag has
-		been enabled and the edge sense circuit has been properly
-		conditioned, the interrupt flag will be set on the next active
-		transition of the interrupt input pin.
-		*/
-
-
-
-
         /// <summary>
-        /// Call this every time there is a signal change on the ControlLine1 pin
-        /// Hardware: CA1/CB1 are input-only, edge-sensitive interrupt sources
+        /// An edge on CA2 or CB2. As an output the pin takes none.
         /// </summary>
-        /// <param name="edge">Do we have a low-to-high signal or a high-to-low signal</param>
-        internal void SetControlLine1(SignalEdge edge)
-        {
-            switch (edge)
-            {
-                case SignalEdge.LOW_HIGH:
-                    if (ActiveTransitionControl1)
-                    {
-                        irqFlag1_CA1_CB1 = true;
-                        if (InterruptEnabledControl1)
-                        {
-                            UpdateInterruptState();
-                        }
-                    }
-                    break;
-                case SignalEdge.HIGH_LOW:
-                    if (!ActiveTransitionControl1)
-                    {
-                        irqFlag1_CA1_CB1 = true;
-                        if (InterruptEnabledControl1)
-                        {
-                            UpdateInterruptState();
-                        }
-                    }
-
-                    break;
-                default:
-                    break;
-            }
-
-        }
-
-        /// <summary>
-        /// The ControlLine 2 pin is a little bit more flexible then the ControlLine 1 pin and can also be an output pin
-        /// Hardware: CA2/CB2 can be configured as input (interrupt) or output (control)
-        /// </summary>
-        /// <param name="edge"></param>
+        /// <param name="edge">
+        /// Its direction.
+        /// </param>
         internal void SetControlLine2(SignalEdge edge)
         {
-            // ignore input values if ControlLine2 is output
-            if (Control2IsOutput) return;
+            if ((_control & C2Output) != 0) return;
+            if ((edge == SignalEdge.LOW_HIGH) != ((_control & C2RisingEdge) != 0)) return;
 
-            // check if the change on the active edge
-            switch (edge)
-            {
-                case SignalEdge.LOW_HIGH:
-                    if (ActiveTransitionControl2)
-                    {
-                        irqFlag2_CA2_CB2 = true;
-                        if (InterruptEnabledControl2)
-                        {
-                            UpdateInterruptState();
-                        }
-                    }
-                    break;
-                case SignalEdge.HIGH_LOW:
-                    if (!ActiveTransitionControl2)
-                    {
-                        irqFlag2_CA2_CB2 = true;
-                        if (InterruptEnabledControl2)
-                        {
-                            UpdateInterruptState();
-                        }
-                    }
-
-                    break;
-            }
-
+            _control |= Flag2;
+            OnPortInterruptChanged?.Invoke();
         }
 
-
-        #endregion IRQ
-
-
+        /// <summary>
+        /// A write to the data address: the output register, or the direction register while control bit 2 is 0.
+        /// </summary>
+        /// <param name="value">
+        /// The byte.
+        /// </param>
         internal void WriteData(byte value)
         {
-            if (DDRSelected)
+            if ((_control & DataSelected) == 0)
             {
                 registerDDR = value;
-                value = (byte)(value & registerData);
-            }
-            else
-            {
-                registerData = value;
-                value = (byte)(value & registerDDR);
+                OnPortWrite?.Invoke(registerPeripheral);
+                return;
             }
 
-            if (portType == PortType.PORT_A)
-            {
-                // Port A
-                out_sink = (byte)~(~registerData & registerDDR);
-            }
-            else
-            {
-                // Port B
-                out_source = (byte)(registerData & registerDDR);
-                out_sink = (byte)(registerData | ~registerDDR);
-            }
+            registerData = value;
+            OnPortWrite?.Invoke(registerPeripheral);
 
-            if (OnPortWrite is not null)
-                OnPortWrite(value);
+            // Side B strobes after a write. "CRB-b7 must first be cleared by a read of data" (Figure 18): while the
+            // flag of the last answer stands, there is no new strobe.
+            if (!_sideA && (_control & (C2Output | C2Direct)) == C2Output
+                && (_control & (C2ShortStrobe | Flag1)) != Flag1)
+            {
+                Strobe();
+            }
         }
 
-
         /// <summary>
-        /// Read the peripheral data register. On real silicon this clears the active
-        /// CA1/CB1 (and input CA2/CB2) interrupt flags; pass <paramref name="peek"/> =
-        /// <c>true</c> for a debug-safe inspection (Cli chip browser) that returns the
-        /// same byte WITHOUT dropping a pending IRQ.
+        /// A read of the data address: the data, or the direction register while control bit 2 is 0.
         /// </summary>
-        /// <param name="peek">True for a side-effect-free debug read; false (default) for the real, flag-clearing CPU read.</param>
+        /// <param name="peek">
+        /// True for a look: the flags and C2 stay as they are.
+        /// </param>
+        /// <returns>
+        /// The byte.
+        /// </returns>
         internal byte ReadData(bool peek = false)
         {
-            byte retval = 0x00;
-            byte data = registerData;
-            if (DDRSelected)
+            if ((_control & DataSelected) == 0) return registerDDR;
+
+            byte value = _sideA ? ReadPins() : ReadLatchAndPins();
+            if (peek) return value;
+
+            // Only a read of the data clears the flags.
+            if ((_control & (Flag1 | Flag2)) != 0)
             {
-                return registerDDR;
+                _control &= Writable;
+                OnPortInterruptChanged?.Invoke();
             }
 
-
-            // An input of port B has no pull-up inside the chip: it reads 0 until something outside drives it.
-            if (portType == PortType.PORT_B)
-                data = (byte)((out_source | in_source) & out_sink & in_sink);
-
-            if (OnPortRead is not null)
-                OnPortRead(ref data);
-
-            if (portType == PortType.PORT_A)
-            {
-                retval = (byte)(out_sink & in_sink & data);
-            }
-            else // Port B: an output reads its register, whatever is on the pin.
-            {
-                retval = (byte)((registerData & registerDDR) | (data & ~registerDDR));
-            }
-
-            // MC6821 hardware behavior: reading the PERIPHERAL DATA register clears
-            // the active CA1/CB1 (and input-mode CA2/CB2) interrupt flags. The
-            // datasheet states IRQA1/IRQA2 (CRA bits 7/6) are "automatically cleared
-            // by an MPU Read of Output Register A" (likewise B/ORB). This is how the
-            // Dragon + OS-9 50 Hz field-sync clock IRQ is acknowledged: the clock ISR
-            // reads PIA0 Port-B data ($FF02), which must drop the CB1 flag so the IRQ
-            // line de-asserts — otherwise the tick re-fires forever and OS-9 never
-            // makes progress past the kernel. (Reading the DDR — handled by the early
-            // return above — has no such side effect; nor does reading the CONTROL
-            // register, see ReadControl.) Skipped on a peek so debug inspection is harmless.
-            if (!peek)
-            {
-                irqFlag1_CA1_CB1 = false;
-                irqFlag2_CA2_CB2 = false;
-                UpdateInterruptState();
-            }
-
-            return retval;
+            // Side A strobes after a read.
+            if (_sideA && (_control & (C2Output | C2Direct)) == C2Output) Strobe();
+            return value;
         }
-
-        #region Control Register
-        /*
-
-		 BIT Description
-		 --- --------------------
-		 7   IRQ A1/B1  (Read only and and modified by external interrupts on CA1/CB1)
-		 6   IRQ A2/B2  (Read only and and modified by external interrupts on CA2/CB2)
-		 5   CA2/CB2 control (Controls if ControlLine2 is input or output. 0=Input, 1=Output)
-		 4   CA2/CB2 Control (Active Transition sets Control register bit 6: 0=Low to high, 1=High to low)
-		 3   CA2/CB2 Control (IRQ from ControlLine2. 0=Disabled, 1=Enabled)
-		 2   DDR (0=DDR enabled, 1=Periperal Data register enabled)
-		 1   CA1/CB1 Control (Active Transition sets Control register bit 7: 0=Low to high, 1=High to low)
-		 0   CA1/CB1 Control (IRQ from ControlLine1, 0=Disabled, 1=Enabled)
-		*/
 
         /// <summary>
-        /// Read the control register. On the real MC6821 a control-register read has
-        /// NO effect on the interrupt flags — the IRQ flags (CRA/CRB bits 7/6) are
-        /// cleared ONLY by reading the peripheral DATA register (see <see cref="ReadData"/>).
-        /// So this read is side-effect-free and the <paramref name="peek"/> flag is
-        /// retained only for API symmetry with the other registers.
+        /// A read of the control register. It changes nothing.
         /// </summary>
-        /// <param name="peek">Unused — a control-register read never mutates flag state on real silicon.</param>
-        internal byte ReadControl(bool peek = false)
-        {
-            byte retval = (byte)(registerPeripheral & 0x3f);
+        /// <param name="peek">
+        /// True for a look, which is the same.
+        /// </param>
+        /// <returns>
+        /// The six bits the program wrote, and the two flags.
+        /// </returns>
+        internal byte ReadControl(bool peek = false) => _control;
 
-            if (irqFlag2_CA2_CB2)
-                retval = (byte)(retval | 0x40);
-
-            if (irqFlag1_CA1_CB1)
-                retval = (byte)(retval | 0x80);
-
-            // NOTE: do NOT clear the interrupt flags here. The MC6821 clears IRQA1/IRQA2
-            // (and B) on a read of the PERIPHERAL DATA register, never on a control-register
-            // read. Clearing here (the previous behavior) was backwards from the datasheet
-            // and let the DragonDOS/BASIC poll of CRB bit 7 silently drop a pending field-sync
-            // IRQ, while the real OS-9 clock ISR (which reads the data register) failed to.
-
-            return retval;
-        }
-
+        /// <summary>
+        /// A write to the control register. The two flags cannot be written.
+        /// </summary>
+        /// <param name="value">
+        /// The byte.
+        /// </param>
+        /// <remarks>
+        /// The data sheet does not give the level of C2 when a program makes it a strobe. It is high here, ready for
+        /// the first strobe. A strobe with C1 restore that is out stays out when the same mode is written again.
+        /// </remarks>
         internal void WriteControl(byte value)
         {
-            registerPeripheral = (byte)(value & 0x3f); // Bit 6 and 7 are read only
+            int old = _control;
+            _control = (byte)((old & (Flag1 | Flag2)) | (value & Writable));
 
-            // Trigger interrupt state update after control register write
-            // (Enabling interrupts when flags already set should trigger IRQ)
-            UpdateInterruptState();
-
-
-            if (Control2IsOutput)
+            if ((value & C2Output) != 0)
             {
-                bool controlRegBit3 = false;
-                // Bit 3 of the control register
-                controlRegBit3 = (registerPeripheral & 0x08) != 0;
+                // "Not affected by CA2 (CB2) transitions": flag 2 is 0 while C2 is an output.
+                _control &= unchecked((byte)~Flag2);
 
-
-                // Bit 4 = 1, then Bit 3 sets or resets the Controlline2
-                if ((registerPeripheral & 0x10) != 0)
-                {
-                    //Output bit 3 directly to the Channel2 line
-                    if (OnControlLine2Update is not null)
-                        OnControlLine2Update(controlRegBit3);
-
-                }
-                else // Bit 4 = 0, bit 3 controls read/write strobe. PortA and PortB behaves different
-                {
-
-                    // TODO: Implement logic as described below
-                    switch (portType)
-                    {
-                        case PortType.PORT_A: // Read Strobe
-
-                            if (controlRegBit3 == false)  // Read Strobe with CA1 restore
-                            {
-                                // ControlLine2 (CA2) goes LOW on the first high-to-low E transition following an MPU *read* of Output register A.
-                                // Returned HIGH by next active CA1 transition as specified by bit 1
-                            }
-                            else // Read strobe with E restore
-                            {
-                                // ControlLine2 (CA2) goes LOW on the first high-to-low E transition following an MPU *read* of Output register A.
-                                // Returned HIGH by next high-to-low E transition during a deselect
-                            }
-                            break;
-                        case PortType.PORT_B: // Write Strobe
-                            if (controlRegBit3 == false)  // Write Strobe with CB1 restore
-                            {
-                                // ControlLine2 (CB2) goes LOW on the first low-to-high E transition following an MPU *write* into Output register B.
-                                // Returned HIGH by next active CB1 transition as specified by bit 1. CRB-b7 must first be cleared by a read of data.
-                            }
-                            else // Write strobe with E restore
-                            {
-                                // ControlLine2 (CB2) goes LOW on the first low-to-high E transition following an MPU *write* into Output register B.
-                                // Returned HIGH by next low-to-high E transition following an E pulse which occured while the part was deselected
-                            }
-                            break;
-                    }
-
-                }
-
+                const int mode = C2Output | C2Direct | C2ShortStrobe;
+                bool high = (value & C2Direct) != 0
+                    ? (value & C2Level) != 0
+                    : _c2High || (value & mode) != C2Output || (old & mode) != C2Output;
+                if (high != _c2High || (old & C2Output) == 0) DriveC2(high);
             }
+
+            OnPortInterruptChanged?.Invoke();
         }
 
-
-        #endregion Control Register
-
-        #region Mapping the Control register to easy usable properties
-
-        /// <summary>
-        /// Bit 0 -  CA1/CB1 Control
-        /// Is the IRQ enabled on Control1 ?
-        /// Even if IRQ is disabled, an active transition will set the internal flag
-        /// </summary>
-        internal bool InterruptEnabledControl1
+        // Side A, Figure 17: the pin is read, in both directions. An output 0 holds it low. An output 1 and an input
+        // have the pull-up, which a connected device can pull down.
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private byte ReadPins()
         {
-            get
-            {
-                return (registerPeripheral & 0x01) != 0;
-            }
+            byte own = (byte)(registerData | ~registerDDR);
+            byte pins = own;
+            OnPortRead?.Invoke(ref pins);
+            return (byte)(pins & own);
         }
 
-        /// <summary>
-        /// Bit 1 -  CA1/CB1 Control
-        /// True = The rising edge of the Control1 causes an interrupt and sets the flag
-        /// False = The falling edge of the Control1 causes an interrupt and sets the flag
-        /// </summary>
-        internal bool ActiveTransitionControl1
+        // Side B, Figure 17: an output is read from the register, "ahead of the actual pin"; an input from the pin.
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private byte ReadLatchAndPins()
         {
-            get
-            {
-                return (registerPeripheral & 0x02) != 0;
-            }
+            byte own = registerPeripheral;
+            byte pins = own;
+            OnPortRead?.Invoke(ref pins);
+            return (byte)(own | (pins & ~registerDDR));
         }
 
-        /// <summary>
-        /// Bit 2 - DDR
-        /// If bit 2 of the control register is 0, then adressing the Peripheral register will access the DDR register
-        /// </summary>
-        internal bool DDRSelected
+        // C2 goes low. With E restore it is high again after the first E pulse without an access to the PIA, so before
+        // the program can do anything more; else the next active edge of C1 ends it.
+        private void Strobe()
         {
-            get
-            {
-                return (registerPeripheral & 0x04) == 0;
-            }
+            if (_c2High) DriveC2(false);
+            if ((_control & C2ShortStrobe) != 0) DriveC2(true);
         }
 
-        /// <summary>
-        /// Bit 3 - CA2/CB2 Control
-        /// Is the IRQ enabled on Control2 ?
-        /// Even if IRQ is disabled, an active transition will set the internal flag
-        /// </summary>
-        internal bool InterruptEnabledControl2
+        private void DriveC2(bool high)
         {
-            get
-            {
-                return (registerPeripheral & 0x08) != 0;
-            }
+            _c2High = high;
+            OnControlLine2Update?.Invoke(high);
         }
-
-
-        /// <summary>
-        /// Bit 4 - CA2/CB2 Control
-        /// True = The rising edge of the Control2 causes an interrupt and sets the flag
-        /// False = The falling edge of the Control2 causes an interrupt and sets the flag
-        /// </summary>
-        internal bool ActiveTransitionControl2
-        {
-            get
-            {
-                return (registerPeripheral & 0x10) != 0;
-            }
-        }
-
-        /// <summary>
-        /// Bit 5 - CA2/CB2 Control
-        /// Controls if ControlLine2 is input or output. 0=Input, 1=Output
-        /// True = Output
-        /// False = Input
-        /// </summary>
-        internal bool Control2IsOutput
-        {
-            get
-            {
-                return (registerPeripheral & 0x20) != 0;
-            }
-        }
-
-
-
-        #endregion Mapping the Control register to easy usable properties
     }
 }

@@ -293,13 +293,13 @@ namespace RetroCore.CPU.ND500.Tests.Validation.Generators
             // CHAIN - Chain to another subroutine
             // - Like CALL but doesn't save return address
             // - Used for tail-call optimization
-            // Encoding: chain $target
+            // Encoding: chain @target
 
             scenarios.Add(CreateScenario(
                 "CHAIN_Basic",
                 "Chain to subroutine (tail call)",
                 "W", "CONSTANT",
-                "chain $4352",
+                "chain @0x1100",
                 CreateCallInitialState(pc: 0x1000, stackPtr: StackBase),
                 CreateChainFinalState(pc: 0x1100, stackPtr: StackBase)));
 

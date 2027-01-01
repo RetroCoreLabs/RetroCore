@@ -198,7 +198,16 @@ namespace RetroCore.Chips.Ibm.Video.Vga
                     if (_gfxIndex < GfxRegisterCount)
                     {
                         _gfx[_gfxIndex] = value;
-                        RecomputeConfig();
+                        if (_gfxIndex is (byte)VgaGraphicsRegister.SetReset or (byte)VgaGraphicsRegister.EnableSetReset
+                            or (byte)VgaGraphicsRegister.DataRotate or (byte)VgaGraphicsRegister.BitMask)
+                        {
+                            // These act on the write path only.
+                            RecomputeWritePath();
+                        }
+                        else
+                        {
+                            RecomputeConfig();
+                        }
                     }
                     break;
 

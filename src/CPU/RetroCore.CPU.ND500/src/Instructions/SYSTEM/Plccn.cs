@@ -58,9 +58,9 @@ namespace RetroCore.CPU.ND500
             }
 
             uint source = fi.Operands[0].EffectiveAddress;
-            uint a = (uint)ReadMemoryValue(source, 4);
-            uint l = (uint)ReadMemoryValue(source + 4, 4);
-            uint u = (uint)ReadMemoryValue(source + 8, 4);
+            uint a = (uint)ReadDataOf(fi.Operands[0], source, 4);
+            uint l = (uint)ReadDataOf(fi.Operands[0], source + 4, 4);
+            uint u = (uint)ReadDataOf(fi.Operands[0], source + 8, 4);
             if (cpu.InstructionAborted)
             {
                 return;
@@ -74,8 +74,8 @@ namespace RetroCore.CPU.ND500
             uint address = unchecked(a + 4 * l);
 
             uint destination = fi.Operands[1].EffectiveAddress;
-            WriteMemoryValue(destination, (uint)n, 4);
-            WriteMemoryValue(destination + 4, address, 4);
+            WriteDataOf(fi.Operands[1], destination, (uint)n, 4);
+            WriteDataOf(fi.Operands[1], destination + 4, address, 4);
             if (cpu.InstructionAborted)
             {
                 return;

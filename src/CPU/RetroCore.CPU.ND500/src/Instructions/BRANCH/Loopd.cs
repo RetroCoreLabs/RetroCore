@@ -173,12 +173,9 @@ namespace RetroCore.CPU.ND500
                 // Jump back to start of loop (relative to instruction START address)
                 regs.P = (uint)((long)fi.StartAddress + displacement);
 
-                // BT (Branch Trap, bit 18) is only set for the F/D variants when the
-                // branch is taken -- mirrors the C reference.
-                if (isFloatType)
-                {
-                    regs.ST.BT = true;
-                }
+                // BT (Branch Trap, bit 18) can come at the end of the instruction for every data
+                // type, when the branch is taken and the trap is enabled (ND-05.009.4, 6.5.3.1).
+                cpu.NoteJump();
             }
             // else: fall through to next instruction (PC advance handled by the fetch/execute pipeline)
         }

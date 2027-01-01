@@ -49,6 +49,13 @@ namespace RetroCore.CPU.ND500
                 return;
             }
 
+            // The ALT prefix is not allowed here (ND-5000 003112B).
+            if ((fi.Operands[0].Prefix & OperandPrefix.ALT) != 0)
+            {
+                cpu.TrapIllegalOperand(regs.PC, "JUMPG with ALT prefix");
+                return;
+            }
+
             // Read absolute address
             uint address = (uint)ReadOperandValue(fi.Operands[0], DataType.W, 4);
 
@@ -61,8 +68,13 @@ namespace RetroCore.CPU.ND500
             if (cpu.InstructionAborted)
                 return;
 
+            // Outside a jump table in a descriptor: "the next instruction to be executed is the one following the JUMPG instruction" (13.2). P is there already.
+            if ((fi.Operands[0].Prefix & OperandPrefix.DESC) != 0 && cpu.DescriptorOutside)
+                return;
+
             // Jump to absolute address
             regs.P = address;
+            cpu.NoteJump();
 
             // Note: ALT prefix checking and descriptor range trap would be handled by operand decoder
             // Note: Branch trap (BT) checking would be done by trap system

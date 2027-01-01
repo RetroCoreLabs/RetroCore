@@ -219,12 +219,12 @@ namespace RetroCore.Machines.BBCMicro.Tests
             IVirtualKeyboardMachine vk = m;
             m.SystemVia.WriteByte(Ddrb, 0xFF);   // Port B output = addressable latch
 
-            // Latch output 6 = 1 → CAPS LOCK lamp lit (MAME bbcb.cpp q_out_cb<6>).
-            m.SystemVia.WriteByte(Orb, 0x0E);    // addr 6 (0x06), data 1 (0x08)
+            // Latch output 6 = 0 → CAPS LOCK lamp lit (Advanced Reference Manual for the Master, page 32).
+            m.SystemVia.WriteByte(Orb, 0x06);    // addr 6, data 0
             Assert.That(vk.TryGetIndicatorState(BbcKeyboardMatrix.CapsLockIndicatorId, out bool on), Is.True);
             Assert.That(on, Is.True, "caps lamp should be lit");
 
-            m.SystemVia.WriteByte(Orb, 0x06);    // addr 6, data 0 → off
+            m.SystemVia.WriteByte(Orb, 0x0E);    // addr 6 (0x06), data 1 (0x08) → off
             vk.TryGetIndicatorState(BbcKeyboardMatrix.CapsLockIndicatorId, out bool off);
             Assert.That(off, Is.False, "caps lamp should be unlit");
         }
@@ -236,11 +236,11 @@ namespace RetroCore.Machines.BBCMicro.Tests
             IVirtualKeyboardMachine vk = m;
             m.SystemVia.WriteByte(Ddrb, 0xFF);
 
-            m.SystemVia.WriteByte(Orb, 0x0F);    // addr 7 (0x07), data 1 (0x08)
+            m.SystemVia.WriteByte(Orb, 0x07);    // addr 7 (0x07), data 0
             vk.TryGetIndicatorState(BbcKeyboardMatrix.ShiftLockIndicatorId, out bool on);
             Assert.That(on, Is.True, "shift-lock lamp should be lit");
 
-            m.SystemVia.WriteByte(Orb, 0x07);    // addr 7, data 0
+            m.SystemVia.WriteByte(Orb, 0x0F);    // addr 7, data 1 (0x08)
             vk.TryGetIndicatorState(BbcKeyboardMatrix.ShiftLockIndicatorId, out bool off);
             Assert.That(off, Is.False);
         }
@@ -256,13 +256,13 @@ namespace RetroCore.Machines.BBCMicro.Tests
             string? lastId = null;
             m.Keyboard.OnIndicatorChanged += (id, on) => { fired++; lastId = id; lastOn = on; };
 
-            m.SystemVia.WriteByte(Orb, 0x0E);    // caps on → one event
+            m.SystemVia.WriteByte(Orb, 0x06);    // caps on → one event
             Assert.That(fired, Is.EqualTo(1));
             Assert.That(lastId, Is.EqualTo(BbcKeyboardMatrix.CapsLockIndicatorId));
             Assert.That(lastOn, Is.True);
 
             // Re-asserting the same level must NOT fire again (change-only event).
-            m.SystemVia.WriteByte(Orb, 0x0E);
+            m.SystemVia.WriteByte(Orb, 0x06);
             Assert.That(fired, Is.EqualTo(1), "no event on an unchanged level");
         }
 
@@ -290,7 +290,7 @@ namespace RetroCore.Machines.BBCMicro.Tests
             m.SystemVia.WriteByte(Ddrb, 0xFF);
 
             // Light the caps lamp, then press BREAK — a reset re-seeds it unlit.
-            m.SystemVia.WriteByte(Orb, 0x0E);
+            m.SystemVia.WriteByte(Orb, 0x06);
             vk.TryGetIndicatorState(BbcKeyboardMatrix.CapsLockIndicatorId, out bool before);
             Assert.That(before, Is.True);
 

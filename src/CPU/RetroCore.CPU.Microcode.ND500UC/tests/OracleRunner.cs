@@ -730,8 +730,8 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
                 {
                     Assert.That(_allowedSeen.Contains(name), Is.True,
                         $"{Family}: '{name}' is listed as a KNOWN divergence but did NOT diverge. "
-                        + "If it is fixed, delete the AllowKnownDiverge entry (and the plan item "
-                        + "it refers to); leaving it would hide a later regression on this case");
+                        + "If it is fixed, delete the AllowKnownDiverge entry; "
+                        + "leaving it would hide a later regression on this case");
                 }
                 Assert.That(Match, Is.GreaterThan(0), $"{Family}: the family must have at least one MATCH");
             }

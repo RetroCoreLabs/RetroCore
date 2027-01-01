@@ -278,12 +278,12 @@ namespace RetroCore.Chips.Motorola.RTC.MC146818
             if (delta <= 0) return;
 
             // Periodic interrupt — Register-A rate select (bits 3-0). 0 = disabled.
-            // The rate formula (32768 / 2^(RS-1) Hz, RS 1/2 = 256/128 Hz) matches dosbox-x
-            // cmos.cpp cmos_checktimer exactly. PF is latched independent of the PIE enable
-            // (datasheet: "flag bits are set independent of the enable bits"), so software may
-            // poll PF with the interrupt disabled — dosbox-x gates the flag-set on PIE as a
-            // simplification; we follow the datasheet. The enable is applied only when
-            // synthesising IRQF (see UpdateIrqLine / the Register C read).
+            // The rate formula (32768 / 2^(RS-1) Hz, RS 1/2 = 256/128 Hz) gives the values of
+            // Table 5 of the MC146818 data sheet for the 32.768 kHz time base. PF is latched
+            // independent of the PIE enable (the data sheet on Register B: with PIE at zero "the
+            // periodic flag (PF) bit is still set at the periodic rate"), so software may poll PF
+            // with the interrupt disabled. The enable is applied only when synthesising IRQF
+            // (see UpdateIrqLine / the Register C read).
             long periodicNs = PeriodicPeriodNs();
             if (periodicNs > 0)
             {

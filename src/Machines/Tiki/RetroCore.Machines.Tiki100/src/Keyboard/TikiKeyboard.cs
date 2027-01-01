@@ -1,113 +1,104 @@
-﻿//
+//
 // SPDX-License-Identifier: MIT
-// Copyright (c) 1985-2026 Ronny Hansen 
+// Copyright (c) 1985-2026 Ronny Hansen
 // RetroCore Labs — https://github.com/RetroCoreLabs
 // RetroCore -- Emulating yesterday's technology with today's code
 //
 
 using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
 
 namespace RetroCore.Machines.Tiki100.Keyboard
 {
     /// <summary>
-    /// TIKI-100 keyboard key-code constants and stub matrix scanner.
-    /// The real matrix scan lives in the SDL3 runner (the runner owns the
-    /// host key mapping); this class just holds the canonical Tiki key codes
-    /// so machine glue can address them by name.
+    /// The keyboard circuit of the TIKI-100 at port 0x00: a counter, a column decoder and eight row lines.
     /// </summary>
+    /// <remarks>
+    /// <para><b>Source</b></para>
+    /// "KONTIKI-100 teknisk beskrivelse", revision C: section 3.1 on page 1.8, and sheets 2 and 6 of the circuit diagram
+    /// on pages 2.7 and 2.15 (drawings 29095-2 and 29095-6).
+    /// <para><b>Mechanism</b></para>
+    ///  - A write to the port clears a four bit counter (U21, a 74LS393).
+    ///  - A read steps the counter and puts the eight rows on the data bus, row 0 on bit 0 (U25, a 74LS244).
+    ///  - The counter feeds a one-of-sixteen decoder (U26, a 74159), which pulls one column low. Thirteen of its outputs
+    ///    go to the keyboard connector; the keyboard has keys on columns 1 to 12.
+    ///  - Resistors of 4.7 kOhm hold the rows high, and a pressed key connects its row to its column. A 0 is a pressed
+    ///    key in the column that is low.
+    /// <para><b>Order of the columns</b></para>
+    /// The first read after a write gives column 1, the twelfth column 12. The reads after that find outputs of the
+    /// decoder with no keys, until the counter has gone round after sixteen reads.
+    /// </remarks>
     public class TikiKeyboard
     {
-        /* tastatur - ikke-alfanumeriske taster */
+        // The rows of each decoder output as the reads see them: 1 is open, 0 is a pressed key.
+        private readonly byte[] _rows = new byte[DecoderOutputs];
+        private int _counter;
 
-        const byte KEY_NONE = 0x80;
-        const byte KEY_CTRL = 0x81;
-        const byte KEY_SHIFT = 0x82;
-        const byte KEY_BRYT = 0x03;
-        const byte KEY_CR = 0x0d;
-        const byte KEY_SPACE = 0x20;
-        const byte KEY_SLETT = 0x7f;
-        const byte KEY_GRAFIKK = 0x84;
-        const byte KEY_ANGRE = 0x1a;
-        const byte KEY_LOCK = 0x83;
-        const byte KEY_HJELP = 0x0a;
-        const byte KEY_LEFT = 0x08;
-        const byte KEY_UTVID = 0x05;
-        const byte KEY_F1 = 0x01;
-        const byte KEY_F4 = 0x07;
-        const byte KEY_RIGHT = 0x0c;
-        const byte KEY_F2 = 0x02;
-        const byte KEY_F3 = 0x06;
-        const byte KEY_F5 = 0x0e;
-        const byte KEY_F6 = 0x0f;
-        const byte KEY_DOWN = 0x1c;
-        const byte KEY_PGUP = 0x17;
-        const byte KEY_PGDOWN = 0x1f;
-        const byte KEY_UP = 0x0b;
-        const byte KEY_HOME = 0x09;
-        const byte KEY_TABLEFT = 0x1d;
-        const byte KEY_TABRIGHT = 0x18;
-        const byte KEY_NUMDIV = 0x80 | 0x2f;
-        const byte KEY_NUMPLUS = 0x80 | 0x2b;
-        const byte KEY_NUMMINUS = 0x80 | 0x2d;
-        const byte KEY_NUMMULT = 0x80 | 0x2a;
-        const byte KEY_NUMPERCENT = 0x80 | 0x25;
-        const byte KEY_NUMEQU = 0x80 | 0x3d;
-        const byte KEY_ENTER = 0x80 | 0x0d;
-        const byte KEY_NUM0 = 0x80 | 0x30;
-        const byte KEY_NUM1 = 0x80 | 0x31;
-        const byte KEY_NUM2 = 0x80 | 0x32;
-        const byte KEY_NUM3 = 0x80 | 0x33;
-        const byte KEY_NUM4 = 0x80 | 0x34;
-        const byte KEY_NUM5 = 0x80 | 0x35;
-        const byte KEY_NUM6 = 0x80 | 0x36;
-        const byte KEY_NUM7 = 0x80 | 0x37;
-        const byte KEY_NUM8 = 0x80 | 0x38;
-        const byte KEY_NUM9 = 0x80 | 0x39;
-        const byte KEY_NUMDOT = 0x80 | 0x2e;
+        private const int DecoderOutputs = 16;
+        private const int CounterMask = DecoderOutputs - 1;
+        private const byte AllRowsHigh = 0xFF;
 
+        /// <summary>
+        /// Lowest column that has keys (sheet 6).
+        /// </summary>
+        public const int FirstColumn = 1;
 
-        /* Tenn/slukk lock lys */
-        void lockLight(bool status)
+        /// <summary>
+        /// Highest column that has keys (sheet 6).
+        /// </summary>
+        public const int LastColumn = 12;
+
+        /// <summary>
+        /// Rows of the matrix, one for each bit of the data bus.
+        /// </summary>
+        public const int RowCount = 8;
+
+        /// <summary>
+        /// Creates the circuit with no key pressed.
+        /// </summary>
+        public TikiKeyboard()
         {
+            Array.Fill(_rows, AllRowsHigh);
         }
 
-        /* Tenn/slukk grafikk lys */
-        void grafikkLight(bool status)
-        {
-
-        }
-        /* Tenn/slukk disk lys for gitt stasjon */
-        void diskLight(int drive, bool status)
-        {
-
-        }
-
-
-        /* Sjekk status til hver av de gitte tastene
-        * Sett bit n i returkode hvis tast n IKKE er nedtrykt
-        * Taster er enten ascii-kode eller en av konstantene over
-        * 
-        * byte keys[8]
-        */
-        byte testKey(byte[] keys)
-        {
-            return 0;
-        }
-
-        /// <summary>Return the currently-scanned key column byte — stub returning a fixed value; real scan is driven by the SDL3 runner.</summary>
+        /// <summary>
+        /// A read of port 0x00: steps to the next column and gives its rows.
+        /// </summary>
+        /// <returns>
+        /// The eight rows; a 0 bit is a pressed key.
+        /// </returns>
         public byte readKeyboard()
         {
-            return 0x32;
+            _counter = (_counter + 1) & CounterMask;
+            return _rows[_counter];
         }
 
-        /// <summary>Reset the scan column counter and clear all pressed-key state.</summary>
-        public void resetKeyboard()
-        {
+        /// <summary>
+        /// A write to port 0x00: clears the column counter. The byte written does not matter.
+        /// </summary>
+        public void resetKeyboard() => _counter = 0;
 
+        /// <summary>
+        /// Presses or lets go of one key.
+        /// </summary>
+        /// <param name="column">
+        /// Column, <see cref="FirstColumn"/> to <see cref="LastColumn"/>.
+        /// </param>
+        /// <param name="row">
+        /// Row, 0 to 7.
+        /// </param>
+        /// <param name="pressed">
+        /// True while the key is down.
+        /// </param>
+        /// <exception cref="ArgumentOutOfRangeException">
+        /// Thrown when <paramref name="column"/> or <paramref name="row"/> is not in the matrix.
+        /// </exception>
+        public void SetKey(int column, int row, bool pressed)
+        {
+            if (column < FirstColumn || column > LastColumn) throw new ArgumentOutOfRangeException(nameof(column));
+            if (row < 0 || row >= RowCount) throw new ArgumentOutOfRangeException(nameof(row));
+            byte bit = (byte)(1 << row);
+            if (pressed) _rows[column] &= (byte)~bit;
+            else _rows[column] |= bit;
         }
     }
 }

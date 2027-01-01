@@ -88,7 +88,12 @@ namespace RetroCore.CPU.ND500.Servicer
                 _answerCopyTrapped = true;
                 trappingPc = cpu.regs.PC;
             }
-            SaveLoadedProcessContextOnStop("trap stop", retryFaultingInstruction: !raisedByAnswerCopy);
+
+            // THE PROCESSOR SAYS WHERE THE PROCESS GOES ON. For a fault that is the instruction itself (P1, or the CALL). A trap that is handled
+            // after an instruction goes on at the next one: that instruction is done, and doing it again would count, add or send twice
+            // (ND-500 011243B; ND-5000 012636B and 012637B). P1 was used for both until 2027-01-01.
+            uint restartP = raisedByAnswerCopy ? cpu.regs.PC : cpu.ReportedRestartP ?? cpu.Registers.P1;
+            SaveLoadedProcessContextOnStop("trap stop", raisedByAnswerCopy ? null : restartP);
 
             // ...AND SET THE LIVE P, not just the saved copy.
             //
@@ -108,18 +113,16 @@ namespace RetroCore.CPU.ND500.Servicer
             // own frame in one instruction (B[00000000] -> B[08024254]) and so never depended on a
             // CALL surviving a page fault. That is why this defect only ever showed on a domain.
             //
-            // Guarded on P1 != 0: a trap that never latched P1 must not restart the process at 0.
             // DIAGNOSTIC SWITCH: set ND500_NO_RESTART_P1=1 to skip this and resume at regs.PC the
             // way the emulator did before 2026-08-24. It exists so this change can be RULED OUT as
             // the cause of a symptom rather than argued about - the LED-FORTRAN run shows the
             // swapper's INIT faulting one byte at a time, and "my fix caused that" and "my fix is
             // innocent" look identical from a single run. Default (unset) is the fix ON.
             bool restartAtP1 = Environment.GetEnvironmentVariable("ND500_NO_RESTART_P1") != "1";
-            if (restartAtP1 && !raisedByAnswerCopy && cpu.Registers.P1 != 0 && cpu.regs.PC != cpu.Registers.P1)
+            if (restartAtP1 && cpu.regs.PC != restartP)
             {
-                NoteMonCall($"  RESTART-P: PC 0x{cpu.regs.PC:X8} -> P1 0x{cpu.Registers.P1:X8} "
-                    + "(retryable fault: re-execute the faulting instruction)");
-                cpu.regs.PC = cpu.Registers.P1;
+                NoteMonCall($"  RESTART-P: PC 0x{cpu.regs.PC:X8} -> 0x{restartP:X8} (trapping P 0x{trappingPc:X8})");
+                cpu.regs.PC = restartP;
             }
 
             StopMode before = cpu.StopMode;
@@ -131,7 +134,7 @@ namespace RetroCore.CPU.ND500.Servicer
             // "addr=0x08000004 ... | MMU page fault at 0x080240B4", two different addresses in
             // one record, and the mismatch was manufactured here rather than observed.
             string faultBefore = cpu.LastPageFault ?? "(no page-fault record)";
-            bool took = servicer.AnswerTrapStop(trapNumber, trappingPc, trapAddress, mms, psn);
+            bool took = servicer.AnswerTrapStop(trapNumber, trappingPc, restartP, trapAddress, mms, psn);
             string faultAfter = cpu.LastPageFault ?? "(no page-fault record)";
             {
                 // LOG THE FAULTING ADDRESS, not just the PC. trapAddress was passed straight

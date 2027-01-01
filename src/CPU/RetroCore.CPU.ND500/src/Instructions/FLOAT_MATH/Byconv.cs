@@ -87,19 +87,15 @@ namespace RetroCore.CPU.ND500
                     break;
                 case DataType.F:
                     // Float to byte: use ND-500 float format (NOT IEEE 754)
-                    var nd500Float = new ND500Float((uint)sourceValue);
-                    int intValue = nd500Float.ToInt32();
-                    byteResult = (byte)(intValue & 0xFF);
+                    byteResult = (byte)ND500ExactFloat.ToInteger(sourceValue, isDouble: false, rounded: false, 8, out bool floatFits);
                     // Check for overflow
-                    overflow = intValue < -128 || intValue > 127;
+                    overflow = !floatFits;
                     break;
                 case DataType.D:
                     // Double to byte: use ND-500 double format (NOT IEEE 754)
-                    var nd500Double = new ND500Double(sourceValue);
-                    long intValueD = nd500Double.ToInt64();
-                    byteResult = (byte)(intValueD & 0xFF);
+                    byteResult = (byte)ND500ExactFloat.ToInteger(sourceValue, isDouble: true, rounded: false, 8, out bool doubleFits);
                     // Check for overflow
-                    overflow = intValueD < -128 || intValueD > 127;
+                    overflow = !doubleFits;
                     break;
             }
 

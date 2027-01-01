@@ -68,15 +68,12 @@ namespace RetroCore.CPU.ND500
             const uint HEAP_MAXL = 0;
             const uint HEAP_FLOG_BASE = 12;  // FLOG array starts here
 
-            // STEP 1: Get current block address from B register
-            uint blockAddr = regs.B;
+            // SET K flag (RETBK sets, RETB clears). First of all, so a trap handler sees it too (ND-500 000335B, ND-5000 000707B).
+            regs.ST.K = true;
 
-            if (blockAddr == 0)
-            {
-                // DEBUG: Logger.Log($"ND-500: RETBK with B=0 (stack underflow)", Logger.LogLevel.Machine);
-                cpu.TrapStackUnderflow(regs.PC, "RETBK with B register = 0");
-                return;
-            }
+            // STEP 1: Get current block address from B register
+            // B = 0 is not tested: the frame is then read from address 0 (ND-500 002560B-002562B, ND-5000 004363B-004366B).
+            uint blockAddr = regs.B;
 
             // STEP 2: Read log size from B.LOG (offset 12)
             // CRITICAL: This is the log size (e.g., 6), NOT the block size (e.g., 64)
@@ -99,28 +96,19 @@ namespace RetroCore.CPU.ND500
                 return;
             }
 
-            // STEP 4: Validate PREVB and RETA (check for stack underflow)
-            if (prevB == 0 && retAddr == 0)
-            {
-                // Both zero - check if we should trap or switch domains
-                // DEBUG: Logger.Log($"ND-500: RETBK with PREVB=0 and RETA=0 at PC=0x{regs.PC:X8}", Logger.LogLevel.Machine);
+            // STEP 4: Free block back to heap (reuse FreeHeapBlock from Retb)
+            FreeHeapBlock(blockAddr, logSize);
 
-                // In a single-domain system, this is stack underflow
-                // In multi-domain, would check CAD vs CED for domain switch
-                cpu.TrapStackUnderflow(regs.PC, "RETBK with PREVB and RETA both zero");
+            // A page fault on the heap variables or on the block: nothing below may touch the registers. The restart releases the block.
+            if (cpu.InstructionAborted)
+            {
+                cpu.CountAbortGuard(AbortGuardSite.Retbk);
                 return;
             }
 
-            // STEP 5: Free block back to heap (reuse FreeHeapBlock from Retb)
-            FreeHeapBlock(blockAddr, logSize);
-
-            // STEP 6: Restore CPU registers
-            regs.B = prevB;
-            regs.P = retAddr;
-            regs.L = retAddr;
-
-            // STEP 7: SET K flag (RETBK sets, RETB clears)
-            regs.ST.K = true;
+            // STEP 5: Check for stack underflow and restore the CPU registers. The block has been given back by then,
+            // also when the return ends in a stack underflow (002560B-002562B, then 002543B; ND-5000: 004376B-004405B).
+            ReturnThroughFrame(prevB, retAddr, "RETBK");
 
             // DEBUG: Logger.Log($"ND-500: RETBK freed block at 0x{blockAddr:X8} (log size {logSize}), returned to 0x{retAddr:X8}, restored B=0x{prevB:X8}, K=1", Logger.LogLevel.Machine);
 

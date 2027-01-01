@@ -46,11 +46,17 @@ namespace RetroCore.CPU.ND500
                 return;
             }
 
+            if (!regs.ST.PIA)
+            {
+                cpu.TrapIllegalInstruction(regs.PC, "SCNTXT requires privileged mode");
+                return;
+            }
+
             // Read operands
             uint mask = (uint)ReadOperandValue(fi.Operands[0], DataType.W, 4);
             uint address = (uint)ReadOperandValue(fi.Operands[1], DataType.W, 4);
 
-            StoreRegisterBlock(mask, address);
+            StoreRegisterBlock(mask, address, true);
         }
     }
 }

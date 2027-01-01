@@ -894,8 +894,8 @@ namespace RetroCore.Machines.PCAT.Tests
 
         /// <summary>
         /// Experiment (Explicit): try the real 286 AT BIOSes from the local 86Box ROM library
-        /// against the DOS floppy boot. 86Box boots DOS with these, so any that also boots (or
-        /// gets further than SysVue) here is a drop-in replacement.
+        /// against the DOS floppy boot. Any that boots (or gets further than SysVue) here is a
+        /// drop-in replacement.
         /// </summary>
         [Test, Explicit]
         public void Experiment_286_try_86box_bioses()

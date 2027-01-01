@@ -4056,6 +4056,11 @@ namespace RetroCore.Buses.SCSI
         /// Data-transfer buffer identifier used by the emulated SCSI device's buffer model. Value <c>2</c>.
         /// </summary>
         SBUF_DATA = 2,
+        /// <summary>
+        /// The sense data now being sent as the answer to a REQUEST SENSE: a copy, so the device's
+        /// sense can be cleared or set anew while the bytes are on their way. Value <c>4</c>.
+        /// </summary>
+        SBUF_SENSE_REPLY = 4,
 
         /// <summary>
         /// Tape read/write buffer identifier (shares the value of the data buffer). Value <c>2</c>.

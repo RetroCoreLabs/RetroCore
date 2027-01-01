@@ -993,6 +993,122 @@ namespace RetroCore.Buses.NDBus.Tests.ControllerDiscWinchester
             Assert.That(t, Is.GreaterThan(65535), "longer than one QueueIODelay");
         }
 
+        /// <summary>
+        /// The wait for the first sector is the wait for the FIRST sector: two sectors from sector 4,
+        /// with sector 0 just at the head, take 4 sector times to come round and 2 to read. (The
+        /// block address register already points past the transfer when the time is worked out.)
+        /// </summary>
+        [Test]
+        public void ATwoSectorRead_WaitsForItsFirstSector()
+        {
+            StandardUnits();
+            Activate(0, OpRead, 0, 0, 4, 0x100, 2 * Words, 0);
+            int sector = NDBusDiscControllerWinchester.SectorTicks(_card!.GetDiskForTest(0));
+            Assert.That(TicksActive(), Is.InRange(6 * sector - 1, 6 * sector + 1));
+        }
+
+        // ==== a device clear in the middle of an operation (sec 3.4 bit 4) =====================
+        // "Clears the drive & controller": the operation is over at the clear, so its end must not
+        // be seen later, when the program is doing something else.
+
+        /// <summary>The operation given after the clear lasts its own time, not the old one's.</summary>
+        [Test]
+        public void DeviceClear_TheClearedOperationDoesNotEndTheNextOne()
+        {
+            StandardUnits();
+            Activate(0, OpRead, 0, 0, 1, 0x100, Words, 0);
+            Clock(10);
+            DeviceClear();
+            Wr(WWc, 3);
+            Wr(WControl, Cw(0, OpSeek, 0, (ushort)(CwActive | CwOut)));
+            int want = NDBusDiscControllerWinchester.SeekTicks(_card!.GetDiskForTest(0), 3);
+            Assert.That(TicksActive(), Is.InRange(want - 1, want + 1), "the seek after the clear takes the seek time");
+        }
+
+        /// <summary>
+        /// The end of an operation sets the upper/lower flip-flop (sec 3.2). The end of a cleared one
+        /// must not: it came between the two halves of a memory address.
+        /// </summary>
+        [Test]
+        public void DeviceClear_TheClearedOperationDoesNotDisturbTheMemoryAddress()
+        {
+            StandardUnits();
+            Activate(0, OpRead, 0, 0, 1, 0x100, Words, 0);
+            Clock(10);
+            DeviceClear();
+            Wr(WMa, 0x0002);
+            Clock(3 * NDBusDiscControllerWinchester.TicksPerRevolution);
+            Wr(WMa, 0x1234);
+            Rd(RStatus);
+            Assert.That(Rd(RMa), Is.EqualTo((ushort)0x1234), "lower half");
+            Assert.That(Rd(RMa), Is.EqualTo((ushort)0x0002), "upper half");
+        }
+
+        /// <summary>
+        /// The clear does not stop heads that are moving: they arrive when their time is up, and the
+        /// drive is not on cylinder before that.
+        /// </summary>
+        [Test]
+        public void DeviceClear_HeadsOnTheirWayStillArrive()
+        {
+            StandardUnits();
+            int seek = StartSeekAndClearIt();
+            Assert.That(Rd(RStatus) & (StActive | StOnCylinder), Is.Zero, "cleared: not active, heads still moving");
+            Clock(seek - 100 - 2);
+            Assert.That(Rd(RStatus) & StOnCylinder, Is.Zero, "still moving just before the seek time");
+            Clock(4);
+            Assert.That(Rd(RStatus) & StOnCylinder, Is.Not.Zero, "there after the seek time");
+        }
+
+        /// <summary>A read given while the heads still move cannot end before they are there.</summary>
+        [Test]
+        public void DeviceClear_AReadAfterAClearedSeek_WaitsForTheHeads()
+        {
+            StandardUnits();
+            int seek = StartSeekAndClearIt();
+            Activate(0, OpRead, 3, 0, 0, 0x100, Words, 0);
+            int sector = NDBusDiscControllerWinchester.SectorTicks(_card!.GetDiskForTest(0));
+            Assert.That(TicksActive(), Is.GreaterThanOrEqualTo(seek - 100 + sector));
+            Assert.That(_mem[0x100], Is.EqualTo(Pattern(0, LbaOf(0, 3, 0, 0))), "and reads the new cylinder");
+        }
+
+        /// <summary>
+        /// Master clear puts the heads on cylinder 0 (sec 3.4.8), and nothing of the seek before it
+        /// is left: a new seek is not on cylinder until its own time is up.
+        /// </summary>
+        [Test]
+        public void MasterClear_NothingOfTheOldSeekIsLeft()
+        {
+            StandardUnits();
+            Wr(WWc, 3);
+            Wr(WControl, Cw(0, OpSeek, 0, (ushort)(CwActive | CwOut)));
+            Clock(100);
+            _card!.Reset();
+            Assert.That(Rd(RStatus) & StOnCylinder, Is.Not.Zero, "master clear: on cylinder 0");
+            Wr(WWc, 3);
+            Wr(WControl, Cw(0, OpSeek, 0, (ushort)(CwActive | CwOut)));
+            int want = NDBusDiscControllerWinchester.SeekTicks(_card.GetDiskForTest(0), 3);
+            Clock(want - 2);
+            Assert.That(Rd(RStatus) & (StActive | StOnCylinder), Is.EqualTo(StActive), "the new seek is still going");
+            Clock(4);
+            Assert.That(Rd(RStatus) & (StActive | StOnCylinder), Is.EqualTo(StOnCylinder), "and ends in its own time");
+        }
+
+        private void Clock(int ticks)
+        {
+            for (int t = 0; t < ticks; t++) _card!.Clock();
+        }
+
+        /// <summary>Starts a seek 3 cylinders out and clears it 100 ticks later; gives the seek time.</summary>
+        private int StartSeekAndClearIt()
+        {
+            Wr(WWc, 3);
+            Wr(WControl, Cw(0, OpSeek, 0, (ushort)(CwActive | CwOut)));
+            Clock(100);
+            DeviceClear();
+            return NDBusDiscControllerWinchester.SeekTicks(_card!.GetDiskForTest(0), 3);
+        }
+
         [Test]
         public void TheLayoutIsChosenFromTheImageSize()
         {

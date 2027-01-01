@@ -41,9 +41,8 @@ namespace RetroCore.Machines.CommodoreLCD
     /// (Phase 2), VIAs (Phase 3), keyboard (Phase 4) and ACIA/RTC (Phase 5) attach
     /// afterwards. The machine therefore constructs and runs but does not yet boot.</para>
     ///
-    /// <para><b>Clean-room.</b> Behaviour is implemented from the original schematics and
-    /// hardware/MMU/LCD spec scans (see <c>Docs/</c>); MAME's <c>clcd.cpp</c> and lgb's
-    /// <c>xemu</c> were consulted as specifications only — no third-party code was copied.</para>
+    /// <para>Sources: Commodore's schematics and the scans of its hardware, MMU and LCD specifications (see
+    /// <c>Docs/</c>), and MAME's <c>clcd.cpp</c> (see THIRD-PARTY-NOTICES.txt).</para>
     /// </remarks>
     [Machine(
         CpuClockHz = 1_000_000,

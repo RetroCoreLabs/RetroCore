@@ -91,13 +91,13 @@ namespace RetroCore.Chips.Mostek.Tests
         {
             // "After a halt is issued, the registers reflect the count; that is, the day, date,
             // and the time that were current at the moment the halt command was issued" (ST
-            // M48T02 datasheet). 0x99 is no BCD second, so it can only survive if the set of
+            // M48T02 datasheet). 0x7F is no BCD second, so it can only survive if the set of
             // READ loaded nothing. The SS2 OpenBoot 2.9 TOD test only reads with READ set.
             Mostek48T02 rtc = new Mostek48T02();
-            rtc.NvramData[CLOCK_BASE_2K + 1] = 0x99;
+            rtc.NvramData[CLOCK_BASE_2K + 1] = 0x7F;
             rtc.Write(CLOCK_BASE_2K + 0, 0x40); // CTRL = READ
             byte sec = (byte)(rtc.Read(CLOCK_BASE_2K + 1) & 0x7F);
-            Assert.That(sec, Is.Not.EqualTo((byte)0x19), "0x99 with the stop bit masked");
+            Assert.That(sec, Is.Not.EqualTo((byte)0x7F), "the old value");
             Assert.That(sec >> 4, Is.LessThanOrEqualTo(5), "seconds tens digit 0..5");
             Assert.That(sec & 0x0F, Is.LessThanOrEqualTo(9));
         }

@@ -13,7 +13,7 @@ namespace RetroCore.Machines.C128.Tests
     /// In C128 NATIVE mode the VIC must see plain DRAM at $1000-$1FFF, not the character ROM.
     /// </summary>
     /// <remarks>
-    /// Regression for "sprdef shows totally messed up screen" (2026-09-04).
+    /// Regression for a SPRDEF screen full of wrong characters.
     ///
     /// The fetcher applied the C64's character-ROM shadow — <c>(addr &amp; 0x7000) == 0x1000</c> —
     /// in BOTH modes. BASIC 7.0's SPRDEF puts its editor screen at $1C00 (measured: after SPRDEF
@@ -21,11 +21,9 @@ namespace RetroCore.Machines.C128.Tests
     /// window, so every screen-matrix fetch returned FONT BYTES instead of screen codes and the
     /// VIC drew the character generator as if it were text.
     ///
-    /// VICE treats the window as a per-machine option rather than a constant
-    /// (<c>vicii_set_chargen_addr_options</c>) and the C128 selects per mode in
-    /// <c>src/c128/c128mem.c</c>: the C64 shadow in C64 mode, and in native mode either the
-    /// narrower $3000/$1000 window or — with CHAREN set — the pair $FFFF/$FFFF, which can never
-    /// match, meaning NO shadow at all.
+    /// The C64 shadow belongs to C64 mode only. In native mode the CHAREN bit (bit 2 of
+    /// location 1) decides: when it is high the character set is not available in any VIC
+    /// bank, meaning NO shadow at all (C128 Programmer's Reference Guide, page 219).
     ///
     /// The test drives the OBSERVABLE consequence rather than the private predicate: writing
     /// DRAM in that address range must change what the VIC renders. Under the old behaviour the

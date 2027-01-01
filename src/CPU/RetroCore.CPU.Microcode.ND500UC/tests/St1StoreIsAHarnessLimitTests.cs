@@ -10,33 +10,13 @@ using NUnit.Framework;
 namespace RetroCore.CPU.Microcode.ND500UC.Tests
 {
     /// <summary>
-    /// <c>ST1=:</c> DIVERGES BECAUSE THE SWEEP CANNOT SEED ST1, NOT BECAUSE THE ENGINE IS WRONG.
-    ///
-    /// <para><b>The observation.</b> After the special-register families were regenerated on
-    /// 2026-09-22, <c>MOVE_st1=_</c> (the <c>ST1 =:</c> STORE) diverges 108 of 108 on value:
-    /// <c>ST1=: B.0: m[2000]=DE!=00 m[2001]=AD!=00 m[2002]=BE!=02 m[2003]=EF!=E0</c>. The golden
-    /// expects <c>DE AD BE EF</c> - the register value the vector seeds - and the microword lane
-    /// stores <c>00 00 02 E0</c>.</para>
-    ///
-    /// <para><b>Why 0x2E0 is the tell.</b> The sweep does not seed ST1. It seeds FOUR BITS of it:
-    /// <c>GoldenVectorSweepTests</c> reads the vector's <c>st</c> and copies bit 5 to
-    /// <c>S1Zero</c>, bit 6 to <c>S1Carry</c>, bit 7 to <c>S1Sign</c> and bit 9 to
-    /// <c>S1Overflow</c>, and nothing else. <c>0xDEADBEEF</c> happens to have all four of those
-    /// bits set, and <c>0x2E0</c> is bits 5, 6, 7 and 9 and NOTHING else. So the engine stored
-    /// exactly the register it was given - the four flags, on a register that is otherwise
-    /// zero.</para>
-    ///
-    /// <para><b>So the golden's premise never reached this lane.</b> The functional CpuND500 keeps
-    /// ST1 as a plain 32-bit field and takes <c>0xDEADBEEF</c> verbatim; the microword engine has
-    /// a real status register with named bits, and the harness can only express four of them.
-    /// These 108 vectors are not evidence about the store path in either direction.</para>
-    ///
-    /// <para><b>And the harness is right not to widen it.</b> ST1 carries PIA (bit 1,
-    /// "privileged instructions allowed"), which ND-05.009.4 p.2250 says "MAY NOT BE CHANGED BY
-    /// INSTRUCTIONS - it is defined in the DOMAIN INFORMATION TABLE". Seeding a whole
-    /// <c>0xDEADBEEF</c> would hand every vector privilege it must not have. The limitation is
-    /// deliberate; what was missing is anyone saying so where the divergence is read.</para>
+    /// ST1 =: stores the status register: the flags it starts with are in the stored word.
     /// </summary>
+    /// <remarks>
+    /// The name is from the time when the sweep over the recorded cases loaded only Z, C, S and O of the start status, so that the 108 cases of
+    /// <c>MOVE_st1=_</c> stored <c>2E0</c> where the record has the whole word. The sweep loads all of it now, and the cases say something about the
+    /// store. What is left here is the sum of those four bits, and the store itself on the engine.
+    /// </remarks>
     [TestFixture]
     public sealed class St1StoreIsAHarnessLimitTests
     {

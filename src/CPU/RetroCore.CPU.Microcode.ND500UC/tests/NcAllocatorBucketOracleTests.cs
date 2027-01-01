@@ -14,7 +14,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
     /// functional lane.
     /// </summary>
     /// <remarks>
-    /// <para><b>Why this exists (plan item T2.2a, 2026-09-27)</b></para>
+    /// <para><b>Why this exists (2026-09-27)</b></para>
     /// NC-A06's allocator at <c>0x0802CF08</c> rounds a size up to a power-of-two bucket using FLOAT
     /// arithmetic, and the microword lane allocates systematically more than the functional lane -
     /// 424 allocations in pass 1 against 58, which shifts the heap and eventually faults. Traced at

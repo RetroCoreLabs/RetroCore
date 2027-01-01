@@ -43,7 +43,8 @@ using RetroCore.SystemBus;
 // References:
 //   * Inside Macintosh, Volume III, Chapter 9 — "The Keyboard"
 //   * MAME Mac128 emulator — https://github.com/mamedev/mame/blob/master/src/mame/apple/mac128.cpp
-//   * umac emulator — https://github.com/evansm7/umac
+//   * Inside Macintosh, Volume III, pages III-25 to III-28 — the mouse
+//   * Guide to the Macintosh Family Hardware, 2nd edition, chapter 7 — mouse and keyboard
 //   * Bigmessowires Plus ROM listing — https://www.bigmessowires.com/rom-adapter/plus-rom-listing.asm
 //
 //   Mac 128/512: https://en.wikipedia.org/wiki/Macintosh_128K
@@ -68,7 +69,7 @@ namespace RetroCore.Machines.MacClassic
         /// <summary>
         /// The ROM is patched at load (<see cref="CompactMacFloppyDriverRomPatch"/>): its .Sony
         /// driver is replaced by a small driver that hands each request to the host by writing
-        /// one byte to <see cref="HostFloppyDriver"/>'s call address, and the host copies the
+        /// the address of a call record to <see cref="HostFloppyDriver"/>, and the host copies the
         /// sectors straight from the disk image. No chip involved; fast. Option value
         /// <c>patched-rom</c>.
         /// </summary>
@@ -108,7 +109,7 @@ namespace RetroCore.Machines.MacClassic
         | 0xF0_0000      | 0xFF_FFEF  | ???        | (bus extension?)                                                    |
         | 0xFF_FFF0      | 0xFF_FFFF  | AutoVector | CPU AutoVector                                                      |
         |                |            |            |                                                                     |
-        | 0xC0_0069      | 0xC0_0069  | replacement .Sony    | Magic address for Sony replacement floppy driver host-call ops (SPECIAL!!!)    |
+        | 0xC0_0100      | 0xC0_0103  | host call  | No hardware: the changed ROM's floppy driver calls the host here    |
         |----------------|------------|------------|---------------------------------------------------------------------|
 
     MEMORY MAP: Mac PLUS
@@ -131,7 +132,7 @@ namespace RetroCore.Machines.MacClassic
         | 0xF0_0000      | 0xFF_FFEF  | ???        | (bus extension?)                                                    |
         | 0xFF_FFF0      | 0xFF_FFFF  | AutoVector | CPU AutoVector                                                      |
         |                |            |            |                                                                     |
-        | 0xC0_0069      | 0xC0_0069  | replacement .Sony    | Magic address for Sony replacement floppy driver host-call ops (SPECIAL!!!)    |
+        | 0xC0_0100      | 0xC0_0103  | host call  | No hardware: the changed ROM's floppy driver calls the host here    |
         |----------------|------------|------------|---------------------------------------------------------------------|
 
 
@@ -162,7 +163,7 @@ namespace RetroCore.Machines.MacClassic
         | 0xF0_0000      | 0xFF_FFEF  | ???        | (bus extension?)                                                    |
         | 0xFF_FFF0      | 0xFF_FFFF  | AutoVector | CPU AutoVector                                                      |
         |                |            |            |                                                                     |
-        | 0xC0_0069      | 0xC0_0069  | replacement .Sony    | Magic address for Sony replacement floppy driver host-call ops (SPECIAL!!!)    |
+        | 0xC0_0100      | 0xC0_0103  | host call  | No hardware: the changed ROM's floppy driver calls the host here    |
         |----------------|------------|------------|---------------------------------------------------------------------|
 
 
@@ -344,20 +345,12 @@ namespace RetroCore.Machines.MacClassic
 
         // ── Quadrature mouse ────────────────────────────────────────────────
         //
-        // LOST IN THE PORT. The legacy machine drove this from
-        // MachineMachintosh.Tick -> MachineMac128Memory.MouseMove; the NuGet machine did not
-        // implement IPointerInputMachine at all, so the host had nothing to call and the mouse
-        // was dead on all four compact Macs. Measured 2026-09-06.
-        //
         // The hardware, per the Port B table at the top of this file:
         //   PB4 = mouse X2, PB5 = mouse Y2, PB3 = button (LOW while pressed)
         //   SCC DCD_A = mouse X, DCD_B = mouse Y - these are what raise the interrupt
         //
-        // Direction comes from the PHASE between the two: each step toggles the DCD line, and
-        // the Port B bit is set when the direction flag equals the new DCD state. Reproduced
-        // exactly from MachineMac128Memory.MouseMove rather than reasoned about afresh, because
-        // getting the phase backwards gives a mouse that moves the wrong way and still looks
-        // like it works.
+        // Direction comes from the phase between the two (Inside Macintosh III-27); see
+        // StepMouseQuadrature.
 
         /// <summary>Accumulated horizontal movement not yet handed to the guest, in quadrature steps.</summary>
         private int _pendingMouseDeltaX;
@@ -365,10 +358,10 @@ namespace RetroCore.Machines.MacClassic
         /// <summary>Accumulated vertical movement not yet handed to the guest, in quadrature steps.</summary>
         private int _pendingMouseDeltaY;
 
-        /// <summary>Current DCD-A (horizontal) quadrature phase.</summary>
+        /// <summary>What the SCC has on DCD A, mouse signal X1.</summary>
         private bool _dcdA;
 
-        /// <summary>Current DCD-B (vertical) quadrature phase.</summary>
+        /// <summary>What the SCC has on DCD B, mouse signal Y1.</summary>
         private bool _dcdB;
 
         /// <summary>Port B mouse bits: PB4 (X2) and PB5 (Y2).</summary>
@@ -399,29 +392,29 @@ namespace RetroCore.Machines.MacClassic
         private bool _mousePollCounted;
 
         /// <summary>
-        /// Instructions between quadrature steps, straight from the legacy machine.
+        /// Instructions between quadrature steps.
         /// </summary>
         /// <remarks>
-        /// The mouse must be fed ONE transition at a time and slowly. The ROM samples the
-        /// quadrature lines and infers direction from their phase, so stepping faster than it
-        /// samples loses transitions and the pointer stutters or reverses.
+        /// Each step is an interrupt, and its routine reads the other signal of the pair to know the
+        /// direction. A next step before that has happened is a lost or a wrong one. 2000 instructions
+        /// leave time for the routine and for the program below it, and still give about four hundred steps a second.
         /// </remarks>
         private const int MousePollInterval = 2000;
 
         /// <summary>
-        /// Largest movement kept when the host delivers events faster than the guest consumes them.
+        /// The most steps that wait in one direction.
         /// </summary>
         /// <remarks>
-        /// Legacy's max_mouse_delta. Without a clamp a fast flick queues thousands of steps and
-        /// the pointer keeps gliding long after the hand stopped.
+        /// What is waiting goes to the Macintosh one step at a time, so the pointer moves on after the
+        /// hand has stopped. 64 steps of 2000 instructions are 128,000 instructions, less than a fifth
+        /// of a second; more than that is felt as a pointer that glides.
         /// </remarks>
-        private const int MaxMouseDelta = 40;
+        private const int MostWaitingMouseSteps = 64;
 
-        // host-call address used by the patched Mac Plus V3 ROM. Carved out
-        // of the IWM region (legacy used $C0_0069); the IWM chip otherwise
-        // owns this region and bus-error on unmapped accesses is avoided
-        // because the HostFloppyDriver wins the lookup (it installs after the IWM).
-        internal const uint PV_TRAP_ADDR = 0xC0_0069;
+        // The long word where the changed ROM's floppy driver calls the host. It is in the floppy
+        // chip's window; HostFloppyDriver is attached before the chip, so it gets the write.
+        internal const uint HOST_CALL_START = CompactMacFloppyDriverRomPatch.HostCallAddress;
+        internal const uint HOST_CALL_END = HOST_CALL_START + 3;
 
         // Floppy storage: the slot the host UI sees, and the StorageManager controller the
         // SWIM1 reads through on the chip path (unit 0 = internal drive, unit 1 = external).
@@ -1484,9 +1477,9 @@ namespace RetroCore.Machines.MacClassic
             // satisfied; the chip never receives memory traffic.
             rtc.SetAddressRange(0, 0);
 
-            // host call — a single byte inside the IWM region ($C0_0069). The
-            // HostFloppyDriver owns just this byte; the IWM owns the rest of the window.
-            diskEmu.SetAddressRange(PV_TRAP_ADDR, PV_TRAP_ADDR);
+            // The host call: one long word inside the IWM region. The HostFloppyDriver owns just
+            // that; the IWM owns the rest of the window.
+            diskEmu.SetAddressRange(HOST_CALL_START, HOST_CALL_END);
 
             bus.AttachMemoryDevice(new GappedAddressDecoder(via, VIA_START, VIA_END, shift: 9, mask: 0xF));
             // The SCC answers in TWO windows: reads at $80_0000 (SE: $90_0000) and writes at
@@ -1509,7 +1502,7 @@ namespace RetroCore.Machines.MacClassic
             bus.AttachMemoryDevice(new MirrorDecoder(scc, SCC_WRITE_MIRROR_MASK));
 
             // Floppy controller window, the same on both floppy paths because the path can
-            // change at run time: the host call (HostFloppyDriver, the single byte $C0_0069 the patched
+            // change at run time: the host call (HostFloppyDriver, the long word the patched
             // driver writes; the ROM as shipped never touches it) and then the SWIM1 controller.
             // HostFloppyDriver MUST attach BEFORE the controller because the MemoryMapper is
             // first-registration-wins and the controller covers the whole $C0_0000-$DF_FFFF
@@ -1798,11 +1791,10 @@ namespace RetroCore.Machines.MacClassic
 
         private void WireHostFloppyDriver()
         {
-            // The host call Sony driver reads / writes Mac RAM (parameter blocks,
+            // The host side of the floppy driver reads / writes Mac RAM (call records, parameter blocks,
             // drive-status records, and the read/write data buffers). Wire it
             // straight through the system bus — during disk I/O the overlay is
-            // off so these all resolve to RAM (RAM is based at bus address 0,
-            // matching the legacy GetRamBase() == 0).
+            // off so these all resolve to RAM (RAM is based at bus address 0).
             _hostFloppyDriver.SetMemoryAccessors(
                 addr => _bus.ReadMemory(addr & 0x00FF_FFFF),
                 (addr, value) => _bus.WriteMemory(addr & 0x00FF_FFFF, value));
@@ -2019,67 +2011,55 @@ namespace RetroCore.Machines.MacClassic
                 _adbBus.SetMouseDelta(deltaX, deltaY, button1, button2);
                 return;
             }
-            _pendingMouseDeltaX += deltaX;
-            _pendingMouseDeltaY += deltaY;
-
-            if (_pendingMouseDeltaX > MaxMouseDelta) _pendingMouseDeltaX = MaxMouseDelta;
-            else if (_pendingMouseDeltaX < -MaxMouseDelta) _pendingMouseDeltaX = -MaxMouseDelta;
-
-            if (_pendingMouseDeltaY > MaxMouseDelta) _pendingMouseDeltaY = MaxMouseDelta;
-            else if (_pendingMouseDeltaY < -MaxMouseDelta) _pendingMouseDeltaY = -MaxMouseDelta;
+            _pendingMouseDeltaX = Math.Clamp(_pendingMouseDeltaX + deltaX, -MostWaitingMouseSteps, MostWaitingMouseSteps);
+            _pendingMouseDeltaY = Math.Clamp(_pendingMouseDeltaY + deltaY, -MostWaitingMouseSteps, MostWaitingMouseSteps);
 
             _mouseButtonPressed = button1;
         }
 
         /// <summary>
-        /// Hands the guest at most one horizontal and one vertical quadrature transition.
+        /// Moves the mouse's signals by at most one step in each direction.
         /// </summary>
         /// <remarks>
-        /// Ported from MachineMac128Memory.MouseMove. Each step toggles the channel's DCD line
-        /// and then sets the Port B bit when the movement direction matches the NEW DCD state -
-        /// that phase relationship is the whole direction signal, and inverting it gives a mouse
-        /// that tracks backwards while still appearing to work.
+        /// The mouse has two signals for each direction, a quarter of a period apart (Inside Macintosh III-25 to
+        /// III-27; Guide to the Macintosh Family Hardware, chapter 7, table 7-1):
+        ///  - X1 and Y1 go to the SCC's inputs DCD A and DCD B, where each edge gives an interrupt;
+        ///  - X2 and Y2 go to VIA port B, bits 4 and 5, where the interrupt routine reads the direction.
+        /// After an edge the two signals of a pair are at the same level for a movement to the right or up, and at
+        /// opposite levels for one to the left or down. The SCC's DCD inputs are active low, so
+        /// DCD is on while the signal is low.
         /// </remarks>
         private void StepMouseQuadrature()
         {
-            bool movedX = _pendingMouseDeltaX != 0;
-            bool movedY = _pendingMouseDeltaY != 0;
+            const byte MouseX2 = 1 << 4, MouseY2 = 1 << 5;
 
-            // NOTE the early return this does NOT do. Returning when nothing moved would skip
-            // UpdatePortBInputs, and PB3 is the BUTTON — so a click with the mouse held still
-            // never reached the guest. Caught by TheButtonIsActiveLow, 2026-09-06: PB3 stayed low
-            // because Port B had never been refreshed since construction.
-            if (!movedX && !movedY)
+            // Positive is to the right and down in the waiting movement.
+            int stepX = Math.Sign(_pendingMouseDeltaX);
+            int stepY = Math.Sign(_pendingMouseDeltaY);
+            if (stepX != 0)
             {
-                UpdatePortBInputs();
-                return;
-            }
-
-            if (movedX)
-            {
-                bool left = _pendingMouseDeltaX < 0;
-                if (left) _pendingMouseDeltaX++; else _pendingMouseDeltaX--;
-
+                _pendingMouseDeltaX -= stepX;
                 _dcdA = !_dcdA;
-                _mouseQuadBits = (byte)(_mouseQuadBits & ~(1 << 4));
-                if (left == _dcdA) _mouseQuadBits |= 1 << 4;
+                SetMouseLevel(MouseX2, sameAsInterruptSignal: stepX > 0, interruptSignal: !_dcdA);
             }
-
-            if (movedY)
+            if (stepY != 0)
             {
-                bool down = _pendingMouseDeltaY > 0;
-                if (down) _pendingMouseDeltaY--; else _pendingMouseDeltaY++;
-
+                _pendingMouseDeltaY -= stepY;
                 _dcdB = !_dcdB;
-                _mouseQuadBits = (byte)(_mouseQuadBits & ~(1 << 5));
-                if (down == _dcdB) _mouseQuadBits |= 1 << 5;
+                SetMouseLevel(MouseY2, sameAsInterruptSignal: stepY < 0, interruptSignal: !_dcdB);
             }
 
-            // DCD is what actually interrupts the CPU for mouse movement.
-            _scc.SetDCD(_dcdA, _dcdB);
+            // Port B first: the interrupt routine reads it. It is set also when nothing moves, because
+            // bit 3 is the mouse button.
             UpdatePortBInputs();
+            if (stepX != 0 || stepY != 0) _scc.SetDCD(_dcdA, _dcdB);
         }
 
+        private void SetMouseLevel(byte bit, bool sameAsInterruptSignal, bool interruptSignal)
+        {
+            if (sameAsInterruptSignal == interruptSignal) _mouseQuadBits |= bit;
+            else _mouseQuadBits &= (byte)~bit;
+        }
         private void SetOverlay(bool enabled)
         {
             _overlayEnabled = enabled;
@@ -2663,30 +2643,13 @@ namespace RetroCore.Machines.MacClassic
             // not storm.
             UpdateCpuInterrupt();
 
-            // Feed the mouse one quadrature transition every MousePollInterval
-            // instructions. Legacy did exactly this from its own tick loop; the
-            // rate matters, see StepMouseQuadrature.
+            // Feed the mouse one quadrature step every MousePollInterval instructions.
             if (_adbBus == null && !_mousePollCounted && --_mousePollCounter <= 0)
             {
                 _mousePollCounter = MousePollInterval;
                 StepMouseQuadrature();
             }
 
-
-            // patched-ROM path only: snapshot CPU registers BEFORE the
-            // instruction — the patched ROM writes the trap address
-            // with the .Sony parameter-block pointers already in
-            // A0/A1/A2 (and the connector index in D3 for Open), and the
-            // trap's WriteByte fires synchronously inside the CPU step.
-            // The writing instruction is a MOVE.B #n,(An) which does not
-            // touch those registers, so the pre-instruction snapshot is
-            // the at-write value. The real IWM path never traps, so skip
-            // this work there.
-            bool patchedRom = _floppyMode == MacFloppyMode.PatchedRom;
-            if (patchedRom)
-            {
-                _hostFloppyDriver.SetCpuRegisters(_cpu.State.A0, _cpu.State.A1, _cpu.State.A2, _cpu.State.D3);
-            }
 
             // ExecuteOneSafe routes a Cpu68KTrapException through the
             // proper 68000 exception vector (A-line Toolbox traps,
@@ -2696,14 +2659,6 @@ namespace RetroCore.Machines.MacClassic
             // ExecuteOne would derail on the first one.
             int cycles = _cpu.ExecuteOneSafe();
             _mousePollCounted = cycles == 0;
-
-            // Propagate the host call's computed D0 back to the CPU
-            // (patched-ROM path only). The pending flag ensures we only touch
-            // D0 when the trap actually fired (SonyOpen returns 0).
-            if (patchedRom && _hostFloppyDriver.TryTakeResult(out uint d0))
-            {
-                _cpu.State.D0 = d0;
-            }
 
             // Inject the VBLANK IRQ on VIA CA1 once per frame of CPU
             // cycles. Without this the ROM stalls in its boot

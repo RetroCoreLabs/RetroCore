@@ -367,7 +367,7 @@ namespace RetroCore.Chips.WesternDigital.Floppy.FD179X
         /// Set the externally-driven head side (0 or 1) for boards that select the
         /// side outside the FDC. The 28-pin WD1770 / WD1772 have no side-select pin,
         /// so the side is driven by the board — on the Atari ST from YM2149 PSG port A
-        /// bit 0 (bit0=1 → side 0, bit0=0 → side 1, matching MAME and Hatari). Has no
+        /// bit 0 (bit0=1 → side 0, bit0=0 → side 1; hardware specification, page 29). Has no
         /// effect on 40-pin parts, which take the side from their command's
         /// side-select bit.
         /// </summary>

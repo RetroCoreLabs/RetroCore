@@ -167,7 +167,7 @@ namespace RetroCore.Hosting.Machines.Tests
             Assert.That(sink.Errors[0], Does.Contain("no open question window has a button 'Don't'"));
         }
 
-        /// <summary>The commands of the two bus windows reach the window, and wrong words do not.</summary>
+        /// <summary>The commands of the bus window reach the window, and wrong words do not.</summary>
         [Test]
         public void The_bus_window_commands_reach_the_window()
         {
@@ -178,6 +178,8 @@ namespace RetroCore.Hosting.Machines.Tests
                 "ui.bus.open", "ui.bus.select iec", "ui.bus.view timeline", "ui.bus.view activity", "ui.bus.close",
                 "ui.iec.open", "ui.iec.transfer 3", "ui.iec.transfer newest", "ui.iec.show --device 8 --errors", "ui.iec.show",
                 "ui.iec.bytes commands", "ui.iec.bytes data", "ui.iec.lines in", "ui.iec.lines later", "ui.iec.close",
+                "ui.bus.view records", "ui.bus.view story", "ui.bus.freeze on", "ui.bus.transfer 12", "ui.bus.transfer newest", "ui.bus.problem",
+                "ui.bus.detail LINES", "ui.bus.time whole", "ui.bus.show --device 3 --errors --find READ", "ui.bus.show",
             };
             for (int i = 0; i < good.Length; i++) r.Dispatcher.InvokeText(good[i], r.Context);
             Assert.That(sink.Errors, Is.Empty);
@@ -186,9 +188,11 @@ namespace RetroCore.Hosting.Machines.Tests
                 "bus Open ", "bus Select iec", "bus ShowTimeline ", "bus ShowSelectedBus ", "bus Close ",
                 "iec Open 0", "iec Choose 3", "iec Choose 0", "show 8 -1 True", "show -1 -1 False",
                 "iec ShowCommands 0", "iec ShowData 0", "iec ZoomIn 0", "iec Later 0", "iec Close 0",
+                "bus ShowRecords ", "bus ShowStory ", "bus Freeze on", "bus Transfer 12", "bus Transfer 0", "bus NextProblem ",
+                "bus Detail lines", "bus Time whole", "bus show 3 True READ", "bus show -1 False ",
             }));
 
-            string[] wrong = { "ui.bus.view both", "ui.iec.transfer 0", "ui.iec.transfer x", "ui.iec.show --device 31", "ui.iec.show --channel 16", "ui.iec.bytes all", "ui.iec.lines up" };
+            string[] wrong = { "ui.bus.view both", "ui.iec.transfer 0", "ui.iec.transfer x", "ui.iec.show --device 31", "ui.iec.show --channel 16", "ui.iec.bytes all", "ui.iec.lines up", "ui.bus.freeze maybe", "ui.bus.transfer 0", "ui.bus.detail all", "ui.bus.time back", "ui.bus.show --device -2" };
             for (int i = 0; i < wrong.Length; i++)
             {
                 r.Dispatcher.InvokeText(wrong[i], r.Context);
@@ -290,6 +294,8 @@ namespace RetroCore.Hosting.Machines.Tests
             }
 
             public string? BusActivity(BusActivityAction action, string value) => Note("bus " + action + " " + value);
+
+            public string? ShowBusTransfers(RetroCore.Machines.Base.BusTransferFilter filter, string find) => Note("bus show " + filter.Device + " " + filter.ErrorsOnly + " " + find);
 
             public string? IecBus(IecBusAction action, int number) => Note("iec " + action + " " + number);
 

@@ -200,6 +200,32 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
         }
 
         /// <summary>
+        /// ATAN2 and ATAN when one side is much longer than the other, by factors of 2 from 2**-120 to 2**120.
+        /// </summary>
+        /// <param name="wide">
+        /// True for 64 bits.
+        /// </param>
+        /// <param name="ordinary">
+        /// True to run the ordinary processor.
+        /// </param>
+        [Test]
+        public void ArcTangentOfFarRatios([Values] bool wide, [Values] bool ordinary)
+        {
+            StringBuilder wrong = new StringBuilder();
+            for (int i = -120; i <= 120; i += 3)
+            {
+                double y = Decode(Encode(1.3 * Math.Pow(2, i), wide));
+                double x = Decode(Encode(1.1, wide));
+                wrong.Append(Judge("ATAN", wide, ordinary, y, 0, Math.Atan(y)));
+                wrong.Append(Judge("ATAN2", wide, ordinary, y, x, Math.Atan2(y, x)));
+                wrong.Append(Judge("ATAN2", wide, ordinary, -y, x, Math.Atan2(-y, x)));
+                wrong.Append(Judge("ATAN2", wide, ordinary, y, -x, Math.Atan2(y, -x)));
+            }
+
+            Assert.That(wrong.ToString(), Is.Empty);
+        }
+
+        /// <summary>
         /// The limits of the manual: the last argument that is allowed, the first that is not, and one far outside.
         /// </summary>
         /// <param name="name">

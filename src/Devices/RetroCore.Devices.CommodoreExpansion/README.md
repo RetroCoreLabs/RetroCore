@@ -35,10 +35,12 @@ Every register rule in the source names its source or is marked as picked:
 
 - REU: "Programming the Commodore RAM Expansion Units (REUs)" by Richard Hable, Commodore
   Hacking issue 8, and the programmer's reference of the Super 1750 Clone user's guide
-  (Project 64 text).
+  (Project 64 text); "Technical Reference Documentation, Commodore RAM Expansion Unit
+  Controller, 8726R1" by Wolfgang Moser; and the public C64 test programs for the REU, for the
+  banks of a 1764 that hold no RAM.
 - geoRAM: the C64-Wiki page "GeoRAM".
 - Rules marked OTHER are not measured.
-- Rules marked OUR CHOICE have no source.
+- Rules marked CHOICE or OUR CHOICE have no source.
 
 ## What is not modelled
 

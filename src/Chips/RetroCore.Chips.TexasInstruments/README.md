@@ -30,3 +30,6 @@ clean-room reimplementation).
 ## License
 
 MIT — see the repository root.
+
+Parts of this package come from [MAME](https://github.com/mamedev/mame), each under its own licence: see
+`THIRD-PARTY-NOTICES.txt`.

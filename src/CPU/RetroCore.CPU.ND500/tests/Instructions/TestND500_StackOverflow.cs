@@ -363,6 +363,15 @@ namespace RetroCore.CPU.ND500.Tests.Instructions
             cpu.PendingCallArgAddresses[0] = OverflowArg1;
         }
 
+        /// <summary>
+        /// Run an entry instruction that must go to the trap entry. No trap handler is installed
+        /// (THA is 0), so the trap ends in "trap handler missing", which stops the processor.
+        /// </summary>
+        private void ExecuteIntoMissingHandler()
+        {
+            Assert.Throws<CPUException>(() => ExecuteInstruction(), "an enabled stack overflow is a trap");
+        }
+
         private void AssertOverflowFrameBuilt(string mnemonic)
         {
             Assert.That(regs.B, Is.EqualTo(OverflowNewB), mnemonic + " set B to the new frame past TOS");
@@ -398,7 +407,7 @@ namespace RetroCore.CPU.ND500.Tests.Instructions
         {
             SetUpOverflowingEntry((uint)CpuND500.TrapCondition.STO);
             WriteInstruction(TEST_CODE_ADDRESS, Assemble($"ents ${OverflowDemand}"));
-            ExecuteInstruction();
+            ExecuteIntoMissingHandler();
             AssertNoOverflowFrame("ENTS");
         }
 
@@ -418,7 +427,7 @@ namespace RetroCore.CPU.ND500.Tests.Instructions
         {
             SetUpOverflowingEntry((uint)CpuND500.TrapCondition.STO);
             WriteInstruction(TEST_CODE_ADDRESS, Assemble($"entsn ${OverflowDemand}, $2"));
-            ExecuteInstruction();
+            ExecuteIntoMissingHandler();
             AssertNoOverflowFrame("ENTSN");
         }
 
@@ -483,7 +492,7 @@ namespace RetroCore.CPU.ND500.Tests.Instructions
         {
             SetUpEntm((uint)CpuND500.TrapCondition.STO);
             WriteInstruction(TEST_CODE_ADDRESS, Assemble($"entm ${EntmBottom}, $256, $256"));
-            ExecuteInstruction();
+            ExecuteIntoMissingHandler();
 
             Assert.That(regs.B, Is.EqualTo(EntmOldB), "B unchanged when STO is enabled");
             Assert.That(regs.TOS, Is.EqualTo(EntmOldTos), "TOS unchanged when STO is enabled");

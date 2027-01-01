@@ -43,6 +43,9 @@ namespace RetroCore.Devices.SCSI
         internal HdInfo? m_hdinfo = null;
         internal Buffer? m_inquiry_data = null;
 
+        // VERIFY and REASSIGN BLOCKS.
+        private readonly ScsiBlockCheck _blockCheck;
+
         /// <summary>
         /// Creates a SCSI hard disk target attached to the given bus.
         /// </summary>
@@ -52,6 +55,7 @@ namespace RetroCore.Devices.SCSI
         public SCSIHDD(SCSIBus bus, byte scsi_id, int clockspeed) : base(bus, scsi_id, clockspeed)
         {
             base.device_name = $"SCSI-HDD [{scsi_id}]";
+            _blockCheck = new ScsiBlockCheck(this, readBlock, LastBlock);
         }
 
         internal override void Clock()
@@ -91,6 +95,10 @@ namespace RetroCore.Devices.SCSI
         /// <returns></returns>
         public override byte scsi_get_data(SBUF id, int pos)
         {
+            // The sense data does not come from the pack: without one it says that there is none.
+            if (id == SBUF.SBUF_SENSE_REPLY)
+                return base.scsi_get_data(id, pos);
+
             if (!HasMedia() || m_hdinfo == null)
                 return 0x00;
 
@@ -118,6 +126,9 @@ namespace RetroCore.Devices.SCSI
             LogMasked(LogMask.LOG_DATA, $"nscsi_hd: scsi_get_data, id: {id} pos:{pos} data:0x{data:X2} {data2char(data)}");
             return data;
         }
+
+        // The last block's number: DiskSizeInBlocks is already one less than the count.
+        private uint LastBlock() => m_hdinfo!.DiskSizeInBlocks;
 
         Buffer? readBlock(int read_lba)
         {
@@ -158,15 +169,23 @@ namespace RetroCore.Devices.SCSI
         {
             LogMasked(LogMask.LOG_DATA, $"nscsi_hd: scsi_put_data, id: {id} pos:{pos} data:0x{data:X2} {data2char(data)}");
 
-            if ((m_hdinfo == null) || (m_sectorData == null))
-            {
-                LogRW("Horror! scsi_put_data: null pointers!");
-                return;
-            }
-
+            // Command and message bytes first: they need no sector buffer. A read that failed leaves
+            // that buffer null, and the drive must still take the next command (a REQUEST SENSE).
             if (id != SBUF.SBUF_DATA)
             {
                 base.scsi_put_data(id, pos, data);
+                return;
+            }
+
+            if (_blockCheck.TakesData)
+            {
+                _blockCheck.PutData(pos, data);
+                return;
+            }
+
+            if ((m_hdinfo == null) || (m_sectorData == null))
+            {
+                LogRW("Horror! scsi_put_data: null pointers!");
                 return;
             }
 
@@ -217,6 +236,7 @@ namespace RetroCore.Devices.SCSI
 
 
             SCSICommands cmd = (SCSICommands)scsi_cmdbuf[0];
+            _blockCheck.NewCommand();
 
             if (cmd != SCSICommands.SC_READ_6)
             {
@@ -267,6 +287,8 @@ namespace RetroCore.Devices.SCSI
 
                     Log($"command WRITE start=0x{lba:X8} blocks=0x{blocks:X4}");
 
+                    // A read that failed left no buffer; the data would be thrown away.
+                    m_sectorData ??= new Buffer(m_hdinfo!.sectorbytes);
                     scsi_data_out(2, blocks * m_hdinfo!.sectorbytes);
                     scsi_status_complete(SCSIStatus.SS_GOOD);
                     break;
@@ -361,6 +383,7 @@ namespace RetroCore.Devices.SCSI
 
                     Log($"command WRITE EXTENDED start=0x{lba:X8} blocks=0x{blocks:X4}");
 
+                    m_sectorData ??= new Buffer(m_hdinfo!.sectorbytes); // see WRITE (6)
                     scsi_data_out(2, blocks * m_hdinfo!.sectorbytes);
                     scsi_status_complete(SCSIStatus.SS_GOOD);
                     break;
@@ -403,11 +426,11 @@ namespace RetroCore.Devices.SCSI
                     break;
 
                 case SCSICommands.SC_VERIFY_10:
-                    Log($"command VERIFY BytChk {(scsi_cmdbuf[1] & 0x02)}");
-                    if ((scsi_cmdbuf[1] & 0x02) == 0)
-                        scsi_status_complete(SCSIStatus.SS_GOOD);
-                    else
-                        base.scsi_unknown_command();
+                    _blockCheck.StartVerify(m_hdinfo!.sectorbytes);
+                    break;
+
+                case SCSICommands.SC_REASSIGN_BLOCKS:
+                    _blockCheck.StartReassign();
                     break;
 
                 default:
@@ -473,23 +496,14 @@ namespace RetroCore.Devices.SCSI
             byte alloc_len = scsi_cmdbuf[4]; // allocation length
             Log($"command REQUEST SENSE lun={lun} alloc_len={alloc_len}");
 
-            // C emulator clears sense buffer to zeros every time (scsi.c line 302)
-            // For disk: returns 16 bytes of all zeros
-            scsi_sense_buffer.fill(0, 18, 0);
-
-            // Return sense data (all zeros as per C emulator for disk)
-            scsi_data_in(SBUF.SBUF_SENSE, Math.Min((byte)18, alloc_len));
-
-            // Return proper status based on media presence
-            // Device 0 (no media): Status = 0x01, Device 1 (media): Status = 0x00
-            if (HasMedia())
-            {
-                scsi_status_complete(SCSIStatus.SS_GOOD);
-            }
-            else
-            {
-                scsi_status_complete(SCSIStatus.SS_CHECK_CONDITION);
-            }
+            // The extended sense, 18 bytes, or as many as the computer has room for. No room given
+            // means four bytes: the rule of the first SCSI standard, X3.131-1986, which this drive
+            // follows (its INQUIRY gives ANSI version 0). A real NDMICROP 1375 sent all 18, see the
+            // trace at the top of SCSIHDDMicropolis.cs.
+            //
+            // The status is GOOD with or without a pack: CHECK CONDITION here would mean that the
+            // sense itself could not be given (SCSI-2 8.2.14).
+            send_sense_and_clear(alloc_len == 0 ? 4 : Math.Min((byte)18, alloc_len));
         }
 
         private void CommandInquiry()

@@ -5,160 +5,307 @@
 // RetroCore -- Emulating yesterday's technology with today's code
 //
 
+using System;
+using System.Runtime.CompilerServices;
+
 namespace RetroCore.Chips.Motorola.Video.MC6847
 {
     /// <summary>
-    /// The dots of the 64 characters inside the MC6847 and of its block graphics.
+    /// The characters inside the MC6847 and the MC6847T1, and their semigraphic blocks.
     /// </summary>
     /// <remarks>
-    /// <para><b>Where the characters come from</b></para>
-    /// Two data sheets of Motorola:
-    ///  - MC6847/MC6847Y data sheet (1984): 64 characters of 5 by 7 dots (Table 3, page 19) in the order of Figure 20
-    ///    (page 20), placed two columns to the right and three rows down in a cell of 8 by 12 dots (page 18). Its
-    ///    Figure 19 (page 20) draws the dots of one character only, the B; Figure 20 prints the others as plain type.
-    ///  - MC6847T1 data sheet, Figure 24 "Character ROM pattern" (page 23): the dots of every character of the later
-    ///    MC6847T1. The dots here were read from that drawing.
-    /// So the shapes are those of the MC6847T1, and the place in the cell is that of the MC6847. No drawing by Motorola of
-    /// the other 63 characters of the first MC6847 was found; a shape may differ from that chip.
-    /// <para><b>What was chosen where the two sheets differ</b></para>
-    ///  - B: Figure 19 of the MC6847 sheet has its upright line in the first column, Figure 24 in the second. The MC6847T1
-    ///    sheet prints the first form too, as a "typical character" (its Figure 23), beside its real pattern in Figure 24,
-    ///    so that drawing is an example and not the pattern of the chip. Figure 24 is followed.
-    ///  - Comma and semicolon: the MC6847T1 has room below the seven rows and lets them reach two rows into it. The MC6847
-    ///    has seven rows only, so both are moved up two rows, with the same shape.
-    /// <para><b>Where the block graphics come from</b></para>
-    /// MC6847/MC6847Y data sheet, Table 3 (page 19) and Figure 21 (page 21): Semigraphics 4 is two by two blocks of 4 by 6
-    /// dots, Semigraphics 6 is two by three blocks of 4 by 4 dots. The highest bit is the block at the top left, the next
-    /// one the block to the right of it, and so on downwards.
+    /// <para>
+    /// A character cell is 8 dots wide and 12 lines high. A table holds 12 bytes for each character, the top line
+    /// first; bit 7 is the dot on the left.
+    /// </para>
+    /// <para>
+    /// The MC6847 data sheet (Motorola, 1984) has no picture of the dots of its characters. They were read from a
+    /// photograph of the chip itself, "MC6847 Base Layer" by Sean Riddle
+    /// (https://commons.wikimedia.org/wiki/File:MC6847_Base_Layer.jpg, CC BY 3.0). Its character ROM is 64 columns
+    /// of 35 cells: one column for each character, and in it the 7 dots of the right edge first, those of the left
+    /// edge last. A cell with a transistor is a dot. The place in the cell is in the data sheet, page 18: two
+    /// columns to the right and three rows down.
+    /// </para>
+    /// <para>
+    /// The characters of the MC6847T1 are figure 24, "Character ROM pattern", on page 23 of its data sheet
+    /// (Motorola, ADI-1048, 1985). They stand two lines higher than those of the MC6847, which leaves room for the
+    /// tails of the small letters (page 13).
+    /// </para>
     /// </remarks>
     internal static class Font
     {
-        private const int CharacterCount = 64;
-        private const int CellRows = 12;       // rows of a cell, page 18
-        private const int FirstLetterRow = 3;  // "three rows down", page 18
-        private const int LetterRows = 7;      // 5 by 7 dots, page 18
-        private const int LetterShift = 1;     // bit 4 of a row goes to bit 5: "two columns to the right" of bit 7, page 18
-        private const byte LeftBlock = 0xF0;   // four dots wide, Table 3, page 19
-        private const byte RightBlock = 0x0F;
+        /// <summary>The lines in a character cell.</summary>
+        public const int Height = 12;
 
-        /// <summary>
-        /// The characters row by row: character number times 12, plus the row. Bit 7 is the leftmost dot, 1 = part of the letter.
-        /// </summary>
-        internal static readonly byte[] font_6847 = PlaceLetters();
+        // The size of a character in the pictures below, and its place in the cell.
+        private const int DotsAcross = 5;
+        private const int LeftDot = 2;
+        private const int PerBand = 8;
+        private const int TopLine = 3;
+        private const int TopLineT1 = 1;
+        private const int Lines = 7;
+        private const int LinesT1 = 9;      // with the tail
 
-        /// <summary>
-        /// Semigraphics 4, by the bits L3 to L0 and the row. Bit 7 is the leftmost dot, 1 = lit.
-        /// </summary>
-        internal static readonly byte[,] semi_graph_4 = DrawBlocks(2);
-
-        /// <summary>
-        /// Semigraphics 6, by the bits L5 to L0 and the row. Bit 7 is the leftmost dot, 1 = lit.
-        /// </summary>
-        internal static readonly byte[,] semi_graph_6 = DrawBlocks(3);
-
-        // Seven rows of five dots for each character, the leftmost dot in bit 4.
-        private static ReadOnlySpan<byte> Letters => new byte[]
+        // MC6847: 64 characters, eight beside each other, codes 00 to 3F.
+        private static readonly string[] s_picture =
         {
-            0b01110, 0b10001, 0b00001, 0b01101, 0b10011, 0b10001, 0b01110,   // 00h @
-            0b00100, 0b01010, 0b10001, 0b10001, 0b11111, 0b10001, 0b10001,   // 01h A
-            0b11110, 0b01001, 0b01001, 0b01110, 0b01001, 0b01001, 0b11110,   // 02h B
-            0b01110, 0b10001, 0b10000, 0b10000, 0b10000, 0b10001, 0b01110,   // 03h C
-            0b11110, 0b01001, 0b01001, 0b01001, 0b01001, 0b01001, 0b11110,   // 04h D
-            0b11111, 0b10000, 0b10000, 0b11100, 0b10000, 0b10000, 0b11111,   // 05h E
-            0b11111, 0b10000, 0b10000, 0b11100, 0b10000, 0b10000, 0b10000,   // 06h F
-            0b01111, 0b10000, 0b10000, 0b10011, 0b10001, 0b10001, 0b01111,   // 07h G
-            0b10001, 0b10001, 0b10001, 0b11111, 0b10001, 0b10001, 0b10001,   // 08h H
-            0b01110, 0b00100, 0b00100, 0b00100, 0b00100, 0b00100, 0b01110,   // 09h I
-            0b00001, 0b00001, 0b00001, 0b00001, 0b10001, 0b10001, 0b01110,   // 0Ah J
-            0b10001, 0b10010, 0b10100, 0b11000, 0b10100, 0b10010, 0b10001,   // 0Bh K
-            0b10000, 0b10000, 0b10000, 0b10000, 0b10000, 0b10000, 0b11111,   // 0Ch L
-            0b10001, 0b11011, 0b10101, 0b10101, 0b10001, 0b10001, 0b10001,   // 0Dh M
-            0b10001, 0b10001, 0b11001, 0b10101, 0b10011, 0b10001, 0b10001,   // 0Eh N
-            0b01110, 0b10001, 0b10001, 0b10001, 0b10001, 0b10001, 0b01110,   // 0Fh O
-            0b11110, 0b10001, 0b10001, 0b11110, 0b10000, 0b10000, 0b10000,   // 10h P
-            0b01110, 0b10001, 0b10001, 0b10001, 0b10101, 0b10010, 0b01101,   // 11h Q
-            0b11110, 0b10001, 0b10001, 0b11110, 0b10100, 0b10010, 0b10001,   // 12h R
-            0b01110, 0b10001, 0b10000, 0b01110, 0b00001, 0b10001, 0b01110,   // 13h S
-            0b11111, 0b00100, 0b00100, 0b00100, 0b00100, 0b00100, 0b00100,   // 14h T
-            0b10001, 0b10001, 0b10001, 0b10001, 0b10001, 0b10001, 0b01110,   // 15h U
-            0b10001, 0b10001, 0b10001, 0b01010, 0b01010, 0b00100, 0b00100,   // 16h V
-            0b10001, 0b10001, 0b10001, 0b10001, 0b10101, 0b11011, 0b10001,   // 17h W
-            0b10001, 0b10001, 0b01010, 0b00100, 0b01010, 0b10001, 0b10001,   // 18h X
-            0b10001, 0b10001, 0b01010, 0b00100, 0b00100, 0b00100, 0b00100,   // 19h Y
-            0b11111, 0b00001, 0b00010, 0b00100, 0b01000, 0b10000, 0b11111,   // 1Ah Z
-            0b01110, 0b01000, 0b01000, 0b01000, 0b01000, 0b01000, 0b01110,   // 1Bh [
-            0b00000, 0b10000, 0b01000, 0b00100, 0b00010, 0b00001, 0b00000,   // 1Ch backslash
-            0b01110, 0b00010, 0b00010, 0b00010, 0b00010, 0b00010, 0b01110,   // 1Dh ]
-            0b00100, 0b01110, 0b10101, 0b00100, 0b00100, 0b00100, 0b00100,   // 1Eh up arrow
-            0b00000, 0b00100, 0b01000, 0b11111, 0b01000, 0b00100, 0b00000,   // 1Fh left arrow
-            0b00000, 0b00000, 0b00000, 0b00000, 0b00000, 0b00000, 0b00000,   // 20h space
-            0b00100, 0b00100, 0b00100, 0b00100, 0b00100, 0b00000, 0b00100,   // 21h !
-            0b01010, 0b01010, 0b01010, 0b00000, 0b00000, 0b00000, 0b00000,   // 22h "
-            0b01010, 0b01010, 0b11111, 0b00000, 0b11111, 0b01010, 0b01010,   // 23h #
-            0b00100, 0b01111, 0b10000, 0b01110, 0b00001, 0b11110, 0b00100,   // 24h $
-            0b11000, 0b11001, 0b00010, 0b00100, 0b01000, 0b10011, 0b00011,   // 25h %
-            0b01000, 0b10100, 0b10100, 0b01000, 0b10101, 0b10010, 0b01101,   // 26h &
-            0b01100, 0b01100, 0b01000, 0b10000, 0b00000, 0b00000, 0b00000,   // 27h '
-            0b00010, 0b00100, 0b01000, 0b01000, 0b01000, 0b00100, 0b00010,   // 28h (
-            0b01000, 0b00100, 0b00010, 0b00010, 0b00010, 0b00100, 0b01000,   // 29h )
-            0b00000, 0b00100, 0b10101, 0b01110, 0b01110, 0b10101, 0b00100,   // 2Ah *
-            0b00000, 0b00100, 0b00100, 0b11111, 0b00100, 0b00100, 0b00000,   // 2Bh +
-            0b00000, 0b00000, 0b00000, 0b01100, 0b01100, 0b01000, 0b10000,   // 2Ch ,
-            0b00000, 0b00000, 0b00000, 0b11111, 0b00000, 0b00000, 0b00000,   // 2Dh -
-            0b00000, 0b00000, 0b00000, 0b00000, 0b00000, 0b01100, 0b01100,   // 2Eh .
-            0b00000, 0b00001, 0b00010, 0b00100, 0b01000, 0b10000, 0b00000,   // 2Fh /
-            0b01110, 0b10001, 0b10011, 0b10101, 0b11001, 0b10001, 0b01110,   // 30h 0
-            0b00100, 0b01100, 0b00100, 0b00100, 0b00100, 0b00100, 0b01110,   // 31h 1
-            0b01110, 0b10001, 0b00001, 0b01110, 0b10000, 0b10000, 0b11111,   // 32h 2
-            0b01110, 0b10001, 0b00001, 0b00110, 0b00001, 0b10001, 0b01110,   // 33h 3
-            0b00010, 0b00110, 0b01010, 0b10010, 0b11111, 0b00010, 0b00010,   // 34h 4
-            0b11111, 0b10000, 0b11110, 0b00001, 0b00001, 0b10001, 0b01110,   // 35h 5
-            0b00110, 0b01000, 0b10000, 0b11110, 0b10001, 0b10001, 0b01110,   // 36h 6
-            0b11111, 0b00001, 0b00010, 0b00100, 0b01000, 0b10000, 0b10000,   // 37h 7
-            0b01110, 0b10001, 0b10001, 0b01110, 0b10001, 0b10001, 0b01110,   // 38h 8
-            0b01110, 0b10001, 0b10001, 0b01111, 0b00001, 0b00010, 0b01100,   // 39h 9
-            0b00000, 0b00000, 0b01100, 0b01100, 0b00000, 0b01100, 0b01100,   // 3Ah :
-            0b01100, 0b01100, 0b00000, 0b01100, 0b01100, 0b01000, 0b10000,   // 3Bh ;
-            0b00010, 0b00100, 0b01000, 0b10000, 0b01000, 0b00100, 0b00010,   // 3Ch <
-            0b00000, 0b00000, 0b11111, 0b00000, 0b11111, 0b00000, 0b00000,   // 3Dh =
-            0b01000, 0b00100, 0b00010, 0b00001, 0b00010, 0b00100, 0b01000,   // 3Eh >
-            0b01110, 0b10001, 0b00001, 0b00010, 0b00100, 0b00000, 0b00100,   // 3Fh ?
+            // @     A     B     C     D     E     F     G
+            ".###. ..#.. ####. .###. ####. ##### ##### .####",
+            "#...# .#.#. .#..# #...# .#..# #.... #.... #....",
+            "....# #...# .#..# #.... .#..# #.... #.... #....",
+            ".##.# #...# .###. #.... .#..# ####. ####. #..##",
+            "#.#.# ##### .#..# #.... .#..# #.... #.... #...#",
+            "#.#.# #...# .#..# #...# .#..# #.... #.... #...#",
+            ".###. #...# ####. .###. ####. ##### #.... .####",
+
+            // H     I     J     K     L     M     N     O
+            "#...# .###. ....# #...# #.... #...# #...# #####",
+            "#...# ..#.. ....# #..#. #.... ##.## ##..# #...#",
+            "#...# ..#.. ....# #.#.. #.... #.#.# #.#.# #...#",
+            "##### ..#.. ....# ##... #.... #.#.# #..## #...#",
+            "#...# ..#.. #...# #.#.. #.... #...# #...# #...#",
+            "#...# ..#.. #...# #..#. #.... #...# #...# #...#",
+            "#...# .###. .###. #...# ##### #...# #...# #####",
+
+            // P     Q     R     S     T     U     V     W
+            "####. .###. ####. .###. ##### #...# #...# #...#",
+            "#...# #...# #...# #...# ..#.. #...# #...# #...#",
+            "#...# #...# #...# .#... ..#.. #...# #...# #...#",
+            "####. #...# ####. ..#.. ..#.. #...# .#.#. #.#.#",
+            "#.... #.#.# #.#.. ...#. ..#.. #...# .#.#. #.#.#",
+            "#.... #..#. #..#. #...# ..#.. #...# ..#.. ##.##",
+            "#.... .##.# #...# .###. ..#.. .###. ..#.. #...#",
+
+            // X     Y     Z     [     \     ]     ↑     ←
+            "#...# #...# ##### ###.. #.... ..### ..#.. .....",
+            "#...# #...# ....# #.... #.... ....# .###. ..#..",
+            ".#.#. .#.#. ...#. #.... .#... ....# #.#.# .#...",
+            "..#.. ..#.. ..#.. #.... ..#.. ....# ..#.. #####",
+            ".#.#. ..#.. .#... #.... ...#. ....# ..#.. .#...",
+            "#...# ..#.. #.... #.... ....# ....# ..#.. ..#..",
+            "#...# ..#.. ##### ###.. ....# ..### ..#.. .....",
+
+            // space  !     "     #     $     %     &     '
+            "..... ..#.. .#.#. .#.#. ..#.. ##..# .#... .##..",
+            "..... ..#.. .#.#. .#.#. .#### ##..# #.#.. .##..",
+            "..... ..#.. .#.#. ##.## #.... ...#. #.#.. .##..",
+            "..... ..#.. ..... ..... .###. ..#.. .#... .....",
+            "..... ..#.. ..... ##.## ....# .#... #.#.# .....",
+            "..... ..... ..... .#.#. ####. #..## #..#. .....",
+            "..... ..#.. ..... .#.#. ..#.. #..## .##.# .....",
+
+            // (     )     *     +     ,     -     .     /
+            "..#.. ..#.. ..... ..... ..... ..... ..... ....#",
+            ".#... ...#. ..#.. ..#.. ..... ..... ..... ....#",
+            "#.... ....# .###. ..#.. ..... ..... ..... ...#.",
+            "#.... ....# ##### ##### ##... ##### ..... ..#..",
+            "#.... ....# .###. ..#.. ##... ..... ..... .#...",
+            ".#... ...#. ..#.. ..#.. .#... ..... ##... #....",
+            "..#.. ..#.. ..... ..... #.... ..... ##... #....",
+
+            // 0     1     2     3     4     5     6     7
+            ".##.. ..#.. .###. .###. ...#. ##### .###. #####",
+            "#..#. .##.. #...# #...# ..##. #.... #.... ....#",
+            "#..#. ..#.. ....# ....# .#.#. ####. #.... ...#.",
+            "#..#. ..#.. .###. ..##. ##### ....# ####. ..#..",
+            "#..#. ..#.. #.... ....# ...#. ....# #...# .#...",
+            "#..#. ..#.. #.... #...# ...#. #...# #...# #....",
+            ".##.. .###. ##### .###. ...#. .###. .###. #....",
+
+            // 8     9     :     ;     <     =     >     ?
+            ".###. .###. ..... .##.. ...#. ..... .#... .##..",
+            "#...# #...# .##.. .##.. ..#.. ..... ..#.. #..#.",
+            "#...# #...# .##.. ..... .#... ##### ...#. ...#.",
+            ".###. .#### ..... .##.. #.... ..... ....# ..#..",
+            "#...# ....# .##.. .##.. .#... ##### ...#. ..#..",
+            "#...# ....# .##.. ..#.. ..#.. ..... ..#.. .....",
+            ".###. .###. ..... .#... ...#. ..... .#... ..#..",
         };
 
-        // Put the 5 by 7 dots at their place in the cell of 8 by 12.
-        private static byte[] PlaceLetters()
+        // MC6847T1: 96 characters, eight beside each other. First the 64 of the MC6847, codes 00 to 3F, then the 32
+        // that stand in the place of codes 00 to 1F when GM0 is high.
+        private static readonly string[] s_pictureT1 =
         {
-            byte[] cells = new byte[CharacterCount * CellRows];
-            for (int character = 0; character < CharacterCount; character++)
+            // @     A     B     C     D     E     F     G
+            ".###. ..#.. ####. .###. ####. ##### ##### .####",
+            "#...# .#.#. .#..# #...# .#..# #.... #.... #....",
+            "....# #...# .#..# #.... .#..# #.... #.... #....",
+            ".##.# #...# .###. #.... .#..# ###.. ###.. #..##",
+            "#..## ##### .#..# #.... .#..# #.... #.... #...#",
+            "#...# #...# .#..# #...# .#..# #.... #.... #...#",
+            ".###. #...# ####. .###. ####. ##### #.... .####",
+            "..... ..... ..... ..... ..... ..... ..... .....",
+            "..... ..... ..... ..... ..... ..... ..... .....",
+
+            // H     I     J     K     L     M     N     O
+            "#...# .###. ....# #...# #.... #...# #...# .###.",
+            "#...# ..#.. ....# #..#. #.... ##.## #...# #...#",
+            "#...# ..#.. ....# #.#.. #.... #.#.# ##..# #...#",
+            "##### ..#.. ....# ##... #.... #.#.# #.#.# #...#",
+            "#...# ..#.. #...# #.#.. #.... #...# #..## #...#",
+            "#...# ..#.. #...# #..#. #.... #...# #...# #...#",
+            "#...# .###. .###. #...# ##### #...# #...# .###.",
+            "..... ..... ..... ..... ..... ..... ..... .....",
+            "..... ..... ..... ..... ..... ..... ..... .....",
+
+            // P     Q     R     S     T     U     V     W
+            "####. .###. ####. .###. ##### #...# #...# #...#",
+            "#...# #...# #...# #...# ..#.. #...# #...# #...#",
+            "#...# #...# #...# #.... ..#.. #...# #...# #...#",
+            "####. #...# ####. .###. ..#.. #...# .#.#. #...#",
+            "#.... #.#.# #.#.. ....# ..#.. #...# .#.#. #.#.#",
+            "#.... #..#. #..#. #...# ..#.. #...# ..#.. ##.##",
+            "#.... .##.# #...# .###. ..#.. .###. ..#.. #...#",
+            "..... ..... ..... ..... ..... ..... ..... .....",
+            "..... ..... ..... ..... ..... ..... ..... .....",
+
+            // X     Y     Z     [     \     ]     ↑     ←
+            "#...# #...# ##### .###. ..... .###. ..#.. .....",
+            "#...# #...# ....# .#... #.... ...#. .###. ..#..",
+            ".#.#. .#.#. ...#. .#... .#... ...#. #.#.# .#...",
+            "..#.. ..#.. ..#.. .#... ..#.. ...#. ..#.. #####",
+            ".#.#. ..#.. .#... .#... ...#. ...#. ..#.. .#...",
+            "#...# ..#.. #.... .#... ....# ...#. ..#.. ..#..",
+            "#...# ..#.. ##### .###. ..... .###. ..#.. .....",
+            "..... ..... ..... ..... ..... ..... ..... .....",
+            "..... ..... ..... ..... ..... ..... ..... .....",
+
+            // space  !     "     #     $     %     &     '
+            "..... ..#.. .#.#. .#.#. ..#.. ##... .#... .##..",
+            "..... ..#.. .#.#. .#.#. .#### ##..# #.#.. .##..",
+            "..... ..#.. .#.#. ##### #.... ...#. #.#.. .#...",
+            "..... ..#.. ..... ..... .###. ..#.. .#... #....",
+            "..... ..#.. ..... ##### ....# .#... #.#.# .....",
+            "..... ..... ..... .#.#. ####. #..## #..#. .....",
+            "..... ..#.. ..... .#.#. ..#.. ...## .##.# .....",
+            "..... ..... ..... ..... ..... ..... ..... .....",
+            "..... ..... ..... ..... ..... ..... ..... .....",
+
+            // (     )     *     +     ,     -     .     /
+            "...#. .#... ..... ..... ..... ..... ..... .....",
+            "..#.. ..#.. ..#.. ..#.. ..... ..... ..... ....#",
+            ".#... ...#. #.#.# ..#.. ..... ..... ..... ...#.",
+            ".#... ...#. .###. ##### ..... ##### ..... ..#..",
+            ".#... ...#. .###. ..#.. ..... ..... ..... .#...",
+            "..#.. ..#.. #.#.# ..#.. .##.. ..... .##.. #....",
+            "...#. .#... ..#.. ..... .##.. ..... .##.. .....",
+            "..... ..... ..... ..... .#... ..... ..... .....",
+            "..... ..... ..... ..... #.... ..... ..... .....",
+
+            // 0     1     2     3     4     5     6     7
+            ".###. ..#.. .###. .###. ...#. ##### ..##. #####",
+            "#...# .##.. #...# #...# ..##. #.... .#... ....#",
+            "#..## ..#.. ....# ....# .#.#. ####. #.... ...#.",
+            "#.#.# ..#.. .###. ..##. #..#. ....# ####. ..#..",
+            "##..# ..#.. #.... ....# ##### ....# #...# .#...",
+            "#...# ..#.. #.... #...# ...#. #...# #...# #....",
+            ".###. .###. ##### .###. ...#. .###. .###. #....",
+            "..... ..... ..... ..... ..... ..... ..... .....",
+            "..... ..... ..... ..... ..... ..... ..... .....",
+
+            // 8     9     :     ;     <     =     >     ?
+            ".###. .###. ..... ..... ...#. ..... .#... .###.",
+            "#...# #...# ..... ..... ..#.. ..... ..#.. #...#",
+            "#...# #...# .##.. .##.. .#... ##### ...#. ....#",
+            ".###. .#### .##.. .##.. #.... ..... ....# ...#.",
+            "#...# ....# ..... ..... .#... ##### ...#. ..#..",
+            "#...# ...#. .##.. .##.. ..#.. ..... ..#.. .....",
+            ".###. .##.. .##.. .##.. ...#. ..... .#... ..#..",
+            "..... ..... ..... .#... ..... ..... ..... .....",
+            "..... ..... ..... #.... ..... ..... ..... .....",
+
+            // ^     a     b     c     d     e     f     g
+            "..#.. ..... #.... ..... ....# ..... ...#. .....",
+            ".#.#. ..... #.... ..... ....# ..... ..#.# .....",
+            "#...# .###. #.##. .###. .##.# .###. ..#.. .##.#",
+            "..... ....# ##..# #...# #..## #...# .###. #..##",
+            "..... .#### #...# #.... #...# ##### ..#.. #..##",
+            "..... #...# ##..# #...# #..## #.... ..#.. .##.#",
+            "..... .#### #.##. .###. .##.# .###. ..#.. ....#",
+            "..... ..... ..... ..... ..... ..... ..... #...#",
+            "..... ..... ..... ..... ..... ..... ..... .###.",
+
+            // h     i     j     k     l     m     n     o
+            "#.... ..#.. ..... #.... .##.. ..... ..... .....",
+            "#.... ..... ....# #.... ..#.. ..... ..... .....",
+            "#.##. .##.. ..... #..#. ..#.. ##.#. #.##. .###.",
+            "##..# ..#.. ....# #.#.. ..#.. #.#.# ##..# #...#",
+            "#...# ..#.. ....# ##... ..#.. #.#.# #...# #...#",
+            "#...# ..#.. ....# #.#.. ..#.. #.#.# #...# #...#",
+            "#...# .###. ....# #..#. .###. #.#.# #...# .###.",
+            "..... ..... #...# ..... ..... ..... ..... .....",
+            "..... ..... .###. ..... ..... ..... ..... .....",
+
+            // p     q     r     s     t     u     v     w
+            "..... ..... ..... ..... ..#.. ..... ..... .....",
+            "..... ..... ..... ..... ..#.. ..... ..... .....",
+            "#.##. .##.# #.##. .#### ##### #...# #...# #...#",
+            "##..# #..## ##..# #.... ..#.. #...# #...# #...#",
+            "#...# #...# #.... .###. ..#.. #...# #...# #.#.#",
+            "##..# #..## #.... ....# ..#.# #..## .#.#. #.#.#",
+            "#.##. .##.# #.... ####. ...#. .##.# ..#.. .#.#.",
+            "#.... ....# ..... ..... ..... ..... ..... .....",
+            "#.... ....# ..... ..... ..... ..... ..... .....",
+
+            // x     y     z     {     |     }     ~     _
+            "..... ..... ..... ...#. ..#.. .#... .#... .....",
+            "..... ..... ..... ..#.. ..#.. ..#.. #.#.# .....",
+            "#...# #...# ##### ..#.. ..#.. ..#.. ...#. .....",
+            ".#.#. #...# ...#. .#... ..... ...#. ..... .....",
+            "..#.. #...# ..#.. ..#.. ..#.. ..#.. ..... .....",
+            ".#.#. .#### .#... ..#.. ..#.. ..#.. ..... .....",
+            "#...# ....# ##### ...#. ..#.. .#... ..... #####",
+            "..... #...# ..... ..... ..... ..... ..... .....",
+            "..... .###. ..... ..... ..... ..... ..... .....",
+        };
+
+        /// <summary>The 64 characters of the MC6847, 12 bytes each.</summary>
+        public static readonly byte[] Mc6847 = ReadPicture(s_picture, Lines, TopLine);
+
+        /// <summary>The 96 characters of the MC6847T1, 12 bytes each; the small letters are the last 32.</summary>
+        public static readonly byte[] Mc6847T1 = ReadPicture(s_pictureT1, LinesT1, TopLineT1);
+
+        /// <summary>
+        /// Gives one line of a semigraphics 4 block: two by two elements, each 4 dots wide and 6 lines high.
+        /// </summary>
+        /// <remarks>MC6847 data sheet, figure 21 on page 21; L3 is on the top left and L0 on the bottom right.</remarks>
+        /// <param name="elements">L3 to L0.</param>
+        /// <param name="line">The line in the cell, 0 to 11.</param>
+        /// <returns>The 8 dots, bit 7 on the left.</returns>
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public static byte Semigraphics4(int elements, int line) => TwoElements(elements >> (line < 6 ? 2 : 0));
+
+        /// <summary>
+        /// Gives one line of a semigraphics 6 block: two by three elements, each 4 dots wide and 4 lines high.
+        /// </summary>
+        /// <remarks>MC6847 data sheet, figure 21 on page 21; L5 is on the top left and L0 on the bottom right.</remarks>
+        /// <param name="elements">L5 to L0.</param>
+        /// <param name="line">The line in the cell, 0 to 11.</param>
+        /// <returns>The 8 dots, bit 7 on the left.</returns>
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public static byte Semigraphics6(int elements, int line) => TwoElements(elements >> (line < 4 ? 4 : line < 8 ? 2 : 0));
+
+        // Bit 1 lights the left half of the line, bit 0 the right half.
+        private static byte TwoElements(int pair) => (byte)(((pair & 2) != 0 ? 0xF0 : 0) | ((pair & 1) != 0 ? 0x0F : 0));
+
+        // Makes the bytes of a picture. Done once, when the class is first used.
+        private static byte[] ReadPicture(string[] picture, int lines, int top)
+        {
+            byte[] table = new byte[picture.Length / lines * PerBand * Height];
+            for (int i = 0; i < picture.Length; i++)
             {
-                for (int row = 0; row < LetterRows; row++)
+                ReadOnlySpan<char> text = picture[i];
+                for (int k = 0; k < PerBand; k++)
                 {
-                    cells[(character * CellRows) + FirstLetterRow + row] =
-                        (byte)(Letters[(character * LetterRows) + row] << LetterShift);
+                    int dots = 0;
+                    for (int x = 0; x < DotsAcross; x++)
+                    {
+                        if (text[k * (DotsAcross + 1) + x] == '#') dots |= 0x80 >> (LeftDot + x);
+                    }
+                    table[(i / lines * PerBand + k) * Height + top + i % lines] = (byte)dots;
                 }
             }
-
-            return cells;
-        }
-
-        // Every pattern of a cell cut in two columns and the given number of rows of blocks.
-        private static byte[,] DrawBlocks(int blockRows)
-        {
-            int patterns = 1 << (2 * blockRows);
-            int rowsPerBlock = CellRows / blockRows;
-            byte[,] cells = new byte[patterns, CellRows];
-            for (int pattern = 0; pattern < patterns; pattern++)
-            {
-                for (int row = 0; row < CellRows; row++)
-                {
-                    int rightBit = 2 * (blockRows - 1 - (row / rowsPerBlock));
-                    int left = (pattern & (2 << rightBit)) != 0 ? LeftBlock : 0;
-                    int right = (pattern & (1 << rightBit)) != 0 ? RightBlock : 0;
-                    cells[pattern, row] = (byte)(left | right);
-                }
-            }
-
-            return cells;
+            return table;
         }
     }
 }

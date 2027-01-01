@@ -15,9 +15,9 @@ namespace RetroCore.Chips.Sun.Tests
 {
     /// <summary>
     /// Verifies <see cref="SunSerialMouse"/> against the MouseSystems 5-byte
-    /// protocol: button-byte inversion, Y-axis inversion, delta clamping at
-    /// ±127, the 0x80-0x8F offset, lazy flushing on <see cref="ChipBase.Tick"/>,
-    /// and reset semantics.
+    /// protocol: button-byte inversion, Y-axis inversion, movements limited to
+    /// -120..127, lazy flushing on <see cref="ChipBase.Tick"/>, and reset
+    /// semantics.
     /// </summary>
     [TestFixture]
     public class SunSerialMouseTests
@@ -174,19 +174,19 @@ namespace RetroCore.Chips.Sun.Tests
         }
 
         [Test]
-        public void Dx_BelowClampLimit_PrimaryEmitsMinus127_OverflowCarriesRemainder()
+        public void Dx_BelowClampLimit_PrimaryEmitsMinus120_OverflowCarriesRemainder()
         {
             _mouse.AccumulateDeltas(-200, 0);
             _mouse.Tick();
             ReadNextSccByte();
-            // dx1 = -127 = 0x81 → falls in 0x80-0x8F → offset +0x10 → 0x91
-            Assert.That(ReadNextSccByte(), Is.EqualTo((byte)0x91));
+            // dx1 = -120 = 0x88, the lowest that is no button byte
+            Assert.That(ReadNextSccByte(), Is.EqualTo((byte)0x88));
             ReadNextSccByte();
-            // dx2 = -200 - (-127) = -73 = 0xB7 (no offset needed)
-            Assert.That(ReadNextSccByte(), Is.EqualTo((byte)0xB7));
+            // dx2 = -200 - (-120) = -80 = 0xB0
+            Assert.That(ReadNextSccByte(), Is.EqualTo((byte)0xB0));
         }
 
-        // ── 0x80-0x8F offset (protocol disambiguation) ─────────────────
+        // ── No movement byte is a button byte, 0x80-0x87 ───────────────
 
         [TestCase(0, (byte)0x00)]
         [TestCase(1, (byte)0x01)]
@@ -198,10 +198,11 @@ namespace RetroCore.Chips.Sun.Tests
             Assert.That(SunSerialMouse.EncodeDelta(delta), Is.EqualTo(expected));
         }
 
-        [TestCase(-128, (byte)0x90)]   // 0x80 + 0x10
-        [TestCase(-127, (byte)0x91)]   // 0x81 + 0x10
-        [TestCase(-113, (byte)0x9F)]   // 0x8F + 0x10
-        public void EncodeDelta_InsideButtonRange_GetsPlus0x10Offset(int delta, byte expected)
+        [TestCase(-128, (byte)0x88)]
+        [TestCase(-121, (byte)0x88)]
+        [TestCase(-120, (byte)0x88)]
+        [TestCase(-113, (byte)0x8F)]
+        public void EncodeDelta_InsideButtonRange_IsLimitedToMinus120(int delta, byte expected)
         {
             Assert.That(SunSerialMouse.EncodeDelta(delta), Is.EqualTo(expected));
         }

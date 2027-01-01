@@ -6,6 +6,7 @@
 //
 
 using System.Collections.Generic;
+using System;
 using System.Text;
 using NUnit.Framework;
 using RetroCore.CPU.Microcode.ND500UC.PrefetchBoard;
@@ -314,6 +315,41 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
         private static string Octal(int code)
         {
             return System.Convert.ToString(code, 8) + "B";
+        }
+
+        /// <summary>
+        /// An operand that is written has a step that stores in it, or the microprogram writes it with its own requests. The trap for a constant that is written belongs to that step
+        /// (gate 10C, 5019 sheet 4), so without one it would never come.
+        /// </summary>
+        [Test]
+        public void EveryWrittenOperand_HasAStepThatStores()
+        {
+            StringBuilder wrong = new StringBuilder();
+            for (int code = 0; code < InstructionFormat.CodeCount; code++)
+            {
+                InstructionFormat format = InstructionFormat.Find(code);
+                for (int i = 0; i < format.OwnOperands; i++)
+                {
+                    if (format.Operands[i].OwnRequests || format.Operands[i].Access is not (OperandAccess.Write or OperandAccess.ReadWrite))
+                    {
+                        continue;
+                    }
+
+                    bool stored = false;
+                    for (int s = 0; s < format.Steps.Length; s++)
+                    {
+                        ResultPlace place = format.Steps[s].Result;
+                        stored |= (place == ResultPlace.ThisOperand && format.Steps[s].Operand == i) || (place == ResultPlace.FirstOperand && i == 0);
+                    }
+
+                    if (!stored)
+                    {
+                        wrong.AppendLine($"operation code {Convert.ToString(code, 8)}B, operand {i + 1} of {format.Operands.Length}, type {format.Type}");
+                    }
+                }
+            }
+
+            Assert.That(wrong.ToString(), Is.Empty);
         }
     }
 }

@@ -60,11 +60,13 @@ namespace RetroCore.CPU.ND500
             if (cpu.InstructionAborted)
                 return;
 
+            // Update status flags. They are saved with the first operand, before the store (ND-500 000020B, ND-5000 000231B), so they
+            // are the new ones also when the store traps.
+            cpu.KeepReplacedStatus();
+            SetStatusZS(value, fi.DataType);
+
             // Write to destination operand
             WriteOperandValue(fi.Operands[1], value, fi.DataType, fi.DataWidth);
-
-            // Update status flags
-            SetStatusZS(value, fi.DataType);
         }
     }
 }

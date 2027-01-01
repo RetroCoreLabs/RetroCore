@@ -30,8 +30,8 @@ namespace RetroCore.Machines.C64.Tests
         public void EveryPart_HasItsClock_InTheRightOrder()
         {
             BoardWiring wiring = new C64Machine(null, null, null).Bus.Wiring!;
-            string[] names = { "VIC-II", "SID", "CIA1", "CIA2", "1351 mouse", "IEC bus" };
-            double[] rates = { PalClock, PalClock, PalClock, PalClock, PalClock / 512, PalClock };
+            string[] names = { "VIC-II", "SID", "CIA1", "CIA2", "CPU port", "1351 mouse", "IEC bus" };
+            double[] rates = { PalClock, PalClock, PalClock, PalClock, PalClock, PalClock / 512, PalClock };
 
             Assert.That(wiring.ClockHz, Is.EqualTo(PalClock));
             Assert.That(wiring.Clocked, Has.Count.EqualTo(names.Length));

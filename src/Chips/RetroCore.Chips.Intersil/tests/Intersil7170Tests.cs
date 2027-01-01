@@ -13,7 +13,7 @@ namespace RetroCore.Chips.Intersil.Tests
 {
     /// <summary>
     /// Functional tests for <see cref="Intersil7170"/> — register round-trip,
-    /// CSEC oscillator probe behaviour, periodic interrupt and edge-detected output,
+    /// reads that leave the time alone, periodic interrupt and edge-detected output,
     /// INT-register read-clears-acknowledge, and AdvanceSecond compatibility hook.
     /// </summary>
     [TestFixture]
@@ -41,12 +41,14 @@ namespace RetroCore.Chips.Intersil.Tests
         }
 
         [Test]
-        public void Read_CSEC_Increments_To_Defeat_PostOscillatorProbe()
+        public void Read_CSEC_DoesNotMoveTheTime()
         {
             Intersil7170 rtc = new Intersil7170(Base, 0x20, 1);
             byte first = rtc.Read(Base + 0x00);
             byte second = rtc.Read(Base + 0x00);
-            Assert.That(second, Is.Not.EqualTo(first), "CSEC must change between reads so POST sees a running oscillator.");
+            Assert.That(second, Is.EqualTo(first), "only the crystal counts");
+            rtc.Tick();
+            Assert.That(rtc.Read(Base + 0x00), Is.EqualTo((byte)((first + 1) % 100)));
         }
 
         [Test]
@@ -54,6 +56,7 @@ namespace RetroCore.Chips.Intersil.Tests
         {
             Intersil7170 rtc = new Intersil7170(Base, 0x20, 1);
             rtc.Write(Base + 0x02, 0x2A); // MIN
+            rtc.Read(Base + 0x00); // latches the counters
             Assert.That(rtc.Read(Base + 0x02), Is.EqualTo((byte)0x2A));
         }
 
@@ -107,6 +110,7 @@ namespace RetroCore.Chips.Intersil.Tests
             Intersil7170 rtc = new Intersil7170(Base, 0x20, 1);
             rtc.Write(Base + 0x03, 59); // SEC = 59
             rtc.AdvanceSecond();
+            rtc.Read(Base + 0x00); // latches the counters
             Assert.That(rtc.Read(Base + 0x03), Is.EqualTo((byte)0));
         }
 
@@ -115,8 +119,9 @@ namespace RetroCore.Chips.Intersil.Tests
         {
             // addrShift=1 means each register sits two bytes apart (Sun-3 word-stride)
             Intersil7170 rtc = new Intersil7170(Base, 0x40, clocksPerHsec: 1, addrShift: 1);
-            rtc.Write(Base + 0x04, 0x55); // shifted by 1 -> register index 2 (MIN)
-            Assert.That(rtc.Read(Base + 0x04), Is.EqualTo((byte)0x55));
+            rtc.Write(Base + 0x04, 0x35); // shifted by 1 -> register index 2 (MIN)
+            rtc.Read(Base + 0x00); // latches the counters
+            Assert.That(rtc.Read(Base + 0x04), Is.EqualTo((byte)0x35));
         }
 
         [Test]
@@ -129,10 +134,9 @@ namespace RetroCore.Chips.Intersil.Tests
             rtc.Write(Base + 0x00, 0);   // CSEC = 0
             rtc.Write(Base + 0x03, 10);  // SEC  = 10
             // Drive 100 ticks so CSEC counter wraps once and SEC steps.
-            // First Read of CSEC also auto-increments (oscillator probe), so we
-            // assert via SEC instead.
             for (int i = 0; i < 100; i++)
                 rtc.Tick();
+            rtc.Read(Base + 0x00); // latches the counters
             // After 100 1/100-second ticks, SEC should have advanced by exactly one.
             Assert.That(rtc.Read(Base + 0x03), Is.EqualTo((byte)11));
         }
@@ -147,6 +151,7 @@ namespace RetroCore.Chips.Intersil.Tests
             // 100 ticks -> SEC 60 -> wraps to 0, MIN++.
             for (int i = 0; i < 100; i++)
                 rtc.Tick();
+            rtc.Read(Base + 0x00); // latches the counters
             Assert.That(rtc.Read(Base + 0x03), Is.EqualTo((byte)0));
             Assert.That(rtc.Read(Base + 0x02), Is.EqualTo((byte)6));
         }
@@ -161,6 +166,7 @@ namespace RetroCore.Chips.Intersil.Tests
             rtc.Write(Base + 0x03, 59);  // SEC  = 59
             for (int i = 0; i < 100; i++)
                 rtc.Tick();
+            rtc.Read(Base + 0x00); // latches the counters
             Assert.That(rtc.Read(Base + 0x03), Is.EqualTo((byte)0));
             Assert.That(rtc.Read(Base + 0x02), Is.EqualTo((byte)0));
             Assert.That(rtc.Read(Base + 0x01), Is.EqualTo((byte)8));
@@ -262,6 +268,7 @@ namespace RetroCore.Chips.Intersil.Tests
             // Write the MIN register through the bus-facing surface — must be
             // identical to writing via the existing Write() entry point.
             mem.WriteByte(Base + 0x02, 0x37);
+            rtc.Read(Base + 0x00); // latches the counters
             Assert.That(rtc.Read(Base + 0x02), Is.EqualTo((byte)0x37));
 
             // Read it back through the IMemoryDevice surface.
@@ -277,11 +284,12 @@ namespace RetroCore.Chips.Intersil.Tests
             bus.AttachMemoryDevice(rtc);
 
             // Write through the bus and verify the chip received the byte.
-            bus.WriteMemory(Base + 0x02, 0x77); // MIN register
-            Assert.That(rtc.Read(Base + 0x02), Is.EqualTo((byte)0x77));
+            bus.WriteMemory(Base + 0x02, 0x37); // MIN register
+            rtc.Read(Base + 0x00); // latches the counters
+            Assert.That(rtc.Read(Base + 0x02), Is.EqualTo((byte)0x37));
 
             // Read through the bus and verify it forwards to the chip.
-            Assert.That(bus.ReadMemory(Base + 0x02), Is.EqualTo((byte)0x77));
+            Assert.That(bus.ReadMemory(Base + 0x02), Is.EqualTo((byte)0x37));
         }
 
         [Test]
@@ -297,8 +305,9 @@ namespace RetroCore.Chips.Intersil.Tests
                 .Build();
 
             // Round-trip a write through the bus to confirm wiring survived Build().
-            bus.WriteMemory(Base + 0x02, 0x55);
-            Assert.That(bus.ReadMemory(Base + 0x02), Is.EqualTo((byte)0x55));
+            bus.WriteMemory(Base + 0x02, 0x35);
+            rtc.Read(Base + 0x00); // latches the counters
+            Assert.That(bus.ReadMemory(Base + 0x02), Is.EqualTo((byte)0x35));
         }
     }
 }

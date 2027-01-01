@@ -109,6 +109,33 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
 
         private static uint Seed(JsonElement registers, string name) => registers.TryGetProperty(name, out JsonElement value) ? unchecked((uint)value.GetInt64()) : 0;
 
+        // The pages that are marked as used or written at the start of the case.
+        private static void LoadPageMarks(JsonElement v, CpuND500 cpu)
+        {
+            JsonElement start = v.GetProperty("initial");
+            if (start.TryGetProperty("pgu", out JsonElement used))
+            {
+                for (int i = 0; i < used.GetArrayLength(); i++)
+                {
+                    if (used[i][1].GetInt32() != 0)
+                    {
+                        cpu.SetPGUBit(used[i][0].GetUInt32());
+                    }
+                }
+            }
+
+            if (start.TryGetProperty("wip", out JsonElement written))
+            {
+                for (int i = 0; i < written.GetArrayLength(); i++)
+                {
+                    if (written[i][1].GetInt32() != 0)
+                    {
+                        cpu.SetWIPBit(written[i][0].GetUInt32());
+                    }
+                }
+            }
+        }
+
         /// <summary>
         /// Runs the case on the ordinary processor, from the memory the other one started with.
         /// </summary>
@@ -159,11 +186,16 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
             r.PS = Seed(start, "ps");
             r.OTE1 = Seed(start, "ote1");
             r.OTE2 = Seed(start, "ote2");
+            r.CTE1 = Seed(start, "cte1");
+            r.CTE2 = Seed(start, "cte2");
+            r.MTE1 = Seed(start, "mte1");
+            r.MTE2 = Seed(start, "mte2");
             r.TEMM1 = Seed(start, "temm1");
             r.TEMM2 = Seed(start, "temm2");
             r.PC = Seed(start, "pc");
             cpu.ClearAllPGUBits();
             cpu.ClearAllWIPBits();
+            LoadPageMarks(v, cpu);
             trap = 0;
             int instructions = Math.Max(1, v.GetProperty("maxInstructions").GetInt32());
             try

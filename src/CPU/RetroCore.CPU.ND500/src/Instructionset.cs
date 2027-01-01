@@ -61,6 +61,7 @@ namespace RetroCore.CPU.ND500
             try
             {
                 ushort opcode = (ushort)instr.OpCode;
+                instr.DescribeOperands();
                 if (!InstructionDictionary.ContainsKey(opcode))
                 {
                     InstructionDictionary.Add(opcode, instr);
@@ -112,6 +113,10 @@ namespace RetroCore.CPU.ND500
             if (bus == null) return 0;
             uint data = 0;
 
+            // One request of the instruction, although it is read byte by byte here.
+            cpu.NoteDataAddress(virtualAddress, false);
+            bool checks = cpu.SuspendDataChecks();
+
             // use cpu.ReadVirtualMemory which is byte oriented and handles memory mapping and protection
             // ND-500 is big-endian: MSB first
             for (int i = 0; i < numbytes; i++)
@@ -119,6 +124,8 @@ namespace RetroCore.CPU.ND500
                 uint b = cpu.ReadVirtualMemory(virtualAddress + (uint)i);
                 data = (data << 8) | b;
             }
+
+            cpu.ResumeDataChecks(checks);
 
 
 
@@ -161,6 +168,11 @@ namespace RetroCore.CPU.ND500
         internal void WriteMemory(uint virtualAddress, uint data, int numbytes)
         {
             if (bus == null) return;
+
+            // One request of the instruction, although it is written byte by byte here.
+            cpu.NoteDataAddress(virtualAddress, true);
+            bool checks = cpu.SuspendDataChecks();
+
             // use cpu.WriteVirtualMemory which is byte oriented and handles memory mapping and protection
             // ND-500 is big-endian: MSB first
             for (int i = numbytes - 1; i >= 0; i--)
@@ -168,6 +180,8 @@ namespace RetroCore.CPU.ND500
                 byte b = (byte)((data >> (i * 8)) & 0xFF);
                 cpu.WriteVirtualMemory(virtualAddress + (uint)(numbytes - 1 - i), b);
             }
+
+            cpu.ResumeDataChecks(checks);
         }
 
         #endregion

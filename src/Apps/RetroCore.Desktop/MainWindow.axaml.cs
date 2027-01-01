@@ -186,11 +186,6 @@ namespace RetroCore.Desktop
         /// </summary>
         private BusActivityWindow? _busActivityWindow;
 
-        /// <summary>
-        /// The window with the transfers of the IEC bus while open, or <c>null</c> when closed (single instance).
-        /// </summary>
-        private IecBusWindow? _iecBusWindow;
-
         /// <summary>The IEC devices window while open, or <c>null</c> when closed (single instance).</summary>
         private IecDevicesWindow? _iecDevicesWindow;
 
@@ -2387,41 +2382,18 @@ namespace RetroCore.Desktop
                 return;
             }
 
-            _busActivityWindow = new BusActivityWindow(_host.Engine);
+            _busActivityWindow = new BusActivityWindow(_host.Engine, _host.TryRunCommand);
             _busActivityWindow.Closed += OnBusActivityClosed;
-            _busActivityWindow.TransfersWanted += OpenIecBus;
             _busActivityWindow.Show(this);
         }
 
         /// <summary>
-        /// Opens (or focuses) the single window with the transfers of the IEC bus.
+        /// Opens (or focuses) the bus activity window with the page of the IEC bus in front.
         /// </summary>
         public void OpenIecBus()
         {
-            if (_iecBusWindow != null)
-            {
-                _iecBusWindow.Activate();
-                return;
-            }
-
-            _iecBusWindow = new IecBusWindow(_host.Engine, _host.TryRunCommand);
-            _iecBusWindow.Closed += OnIecBusClosed;
-            _iecBusWindow.Show(this);
-        }
-
-        /// <summary>
-        /// Forgets the IEC bus window once the user closes it, and hands focus back to the display.
-        /// </summary>
-        /// <param name="sender">
-        /// The closing window.
-        /// </param>
-        /// <param name="e">
-        /// Event data.
-        /// </param>
-        private void OnIecBusClosed(object? sender, EventArgs e)
-        {
-            _iecBusWindow = null;
-            _display.Focus();
+            OpenBusActivity();
+            _busActivityWindow!.SelectIec();
         }
 
         /// <summary>

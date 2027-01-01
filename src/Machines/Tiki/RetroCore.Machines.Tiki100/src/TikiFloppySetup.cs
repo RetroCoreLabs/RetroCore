@@ -1,6 +1,6 @@
-﻿//
+//
 // SPDX-License-Identifier: MIT
-// Copyright (c) 1985-2026 Ronny Hansen 
+// Copyright (c) 1985-2026 Ronny Hansen
 // RetroCore Labs — https://github.com/RetroCoreLabs
 // RetroCore -- Emulating yesterday's technology with today's code
 //
@@ -11,25 +11,68 @@ using RetroCore.Chips.WesternDigital.Floppy.FD179X;
 namespace RetroCore.Machines.Tiki100
 {
     /// <summary>
-    /// TIKI-100 multi-drive floppy setup — holds up to four <see cref="WD17XXFDC"/>
-    /// instances (the system register selects drive 0 or 1 at a time on real HW;
-    /// the other two slots are reserved for future expansion).  Exposes a
-    /// simple Read/Write facade so the machine's I/O port handlers can stay
-    /// drive-select-agnostic.
+    /// The floppy part of the TIKI-100: one FD1797 controller at ports 0x10 to 0x13 and two drives, with the lines the
+    /// system register (port 0x1C) gives the drives.
     /// </summary>
+    /// <remarks>
+    /// <para><b>Source</b></para>
+    /// "KONTIKI-100 teknisk beskrivelse", revision C: table 2 on page 1.5 (system register), table 5 on page 1.9 (port
+    /// addresses), page 1.22 and following (disk system), page 1.42 (jumpers), and sheet 2 of the circuit diagram on page
+    /// 2.7 (drawing 29095-2).
+    /// <para><b>Lines</b></para>
+    ///  - Bits 0 and 1 of the system register, DRIS0 and DRIS1, each go through a buffer to the select line of one drive.
+    ///    The lamp on the front of a drive is the drive's own and follows its select line; the computer has no register
+    ///    bit for it.
+    ///  - Bit 6, MOTON, goes through the same buffer to the motor line, which both drives share.
+    ///  - Bit 4, SDEN, is the /DDEN pin of the controller: high is single density.
+    ///  - The side select line comes from the SSO pin of the controller, which the U bit of a command sets.
+    ///  - The READY pin: jumper ST6 ties the line from the drives to ground, which the controller sees as ready. CHOICE:
+    ///    this model is the board with ST6 fitted.
+    ///  - INTRQ and DRQ are not connected. Programs read the status register.
+    /// <para><b>Two chip objects for one chip</b></para>
+    /// A <see cref="WD17XXFDC"/> is a controller together with one drive. The board has one controller, so the track,
+    /// sector and data registers are carried over when another drive is selected.
+    /// </remarks>
     internal class TikiFloppySetup : IChip
     {
+        private readonly WD17XXFDC[] _drives = new WD17XXFDC[DriveCount];
+        private WD17XXFDC _current;
+        private bool _select0;
+        private bool _select1;
+        private bool _singleDensity;
 
-        const int MaxControllers = 4;
-        WD17XXFDC[] floppyControllers;
-        byte currentFloppyID = 0;
+        private const int DriveCount = 2;
+        private const uint RegisterMask = 0x03;
 
-        bool motOn = false;       /* om motor er på */
+        // Registers of the FD1797, in the order of the ports 0x10 to 0x13 (table 5, page 1.9).
+        private const uint StatusOrCommand = 0;
+        private const uint Track = 1;
+        private const uint Sector = 2;
+        private const uint Data = 3;
 
-        // ─── IChip ──────────────────────────────────────────────────────────
+        /// <summary>
+        /// Creates the controller with two empty drives.
+        /// </summary>
+        public TikiFloppySetup()
+        {
+            for (int i = 0; i < DriveCount; i++)
+            {
+                _drives[i] = new WD17XXFDC(0, 4, "FD1797-" + (char)('0' + i), Chips.WesternDigital.Floppy.FD179X.ChipType.FD1797)
+                {
+                    TimingMode = FdcTimingMode.Accurate,
+                    // A byte the processor does not take in time is lost and the command goes on, to end with LOST DATA
+                    // (data sheet, READ SECTOR).
+                    LosesBytesNotTaken = true,
+                };
+                _drives[i].SetReady(true);
+                _drives[i].SetDoubleDensity(true);
+            }
+            _current = _drives[0];
+            ApplySelect();
+        }
 
         /// <inheritdoc/>
-        public string Name { get; } = "TIKI-FDC";
+        public string Name => "TIKI-FDC";
 
         /// <inheritdoc/>
         public string ChipType => "WD1797-MultiDrive";
@@ -37,228 +80,224 @@ namespace RetroCore.Machines.Tiki100
         /// <inheritdoc/>
         public bool IsEnabled { get; set; } = true;
 
-        /// <inheritdoc/>
+        /// <summary>
+        /// The controller object that answers at the ports: that of the drive selected last.
+        /// </summary>
+        public WD17XXFDC currentFloppy => _current;
+
+        /// <summary>
+        /// Whether the motor line is on (bit 6 of the system register).
+        /// </summary>
+        /// <remarks>
+        /// Only kept: the floppy chip object has no motor, and its disk turns also with this line off.
+        /// </remarks>
+        internal bool MotorOn { get; private set; }
+
+        /// <summary>
+        /// The reset line: the controller is reset, and the system register is 0, so no drive is selected, the motor is
+        /// off and the density is double (page 1.5).
+        /// </summary>
         public void Reset()
         {
-            currentFloppyID = 0;
-            motOn = false;
-            for (int i = 0; i < MaxControllers; i++)
-            {
-                if (floppyControllers[i] is not null)
-                    floppyControllers[i].Reset();
-            }
-        }
-
-        #region Constructor
-
-        public TikiFloppySetup()
-        {
-            floppyControllers = new WD17XXFDC[MaxControllers];
-
-            // Eagerly create both physical drives so the machine can register each
-            // as its own single-unit block controller (floppy0 / floppy1).
-            SetActiveController(1);
-            SetActiveController(0); // leave drive 0 selected
-        }
-
-        /// <summary>The WD17XXFDC instance backing <paramref name="drive"/> (0..3), or null if out of range / not created.</summary>
-        internal WD17XXFDC? GetController(byte drive)
-            => drive < MaxControllers ? floppyControllers[drive] : null;
-
-        public bool SetActiveController(byte controllerID)
-        {
-            if (controllerID >= MaxControllers) return false;
-            if (floppyControllers[controllerID] is null)
-            {
-                floppyControllers[controllerID] = new WD17XXFDC();
-                floppyControllers[controllerID].SetReady(true); // Tie the READY pin to HIGH
-                // The format program (NYPLATE) writes whole tracks with Write Track. Then it reads each sector
-                // without taking a byte and waits for the command to end, so the disk has to go on by itself.
-                floppyControllers[controllerID].TimingMode = FdcTimingMode.Accurate;
-                floppyControllers[controllerID].LosesBytesNotTaken = true;
-            }
-
-            currentFloppyID = controllerID;
-            return true;
-        }
-
-        public WD17XXFDC currentFloppy
-        {
-            get
-            {
-                return floppyControllers[currentFloppyID];
-            }
-        }
-        #endregion
-
-
-        #region Write to the selected floppy drive registers
-        public void WriteControlData(byte value)
-        {
-            if (currentFloppy is null) return;
-            currentFloppy.Write((byte)Registers.StatusCommandRegister, value);
-        }
-
-        public void WriteTrackData(byte value)
-        {
-            if (currentFloppy is null) return;
-            currentFloppy.Write((byte)Registers.TrackRegister, value);
-        }
-
-        public void WriteSectorData(byte value)
-        {
-            if (currentFloppy is null) return;
-            currentFloppy.Write((byte)Registers.SectorRegister, value);
-        }
-
-        public void WriteDataRegister(byte value)
-        {
-            if (currentFloppy is null) return;
-            currentFloppy.Write((byte)Registers.DataRegister, value);
-        }
-        #endregion Write to the selected floppy drive registers
-
-
-        #region Read from the selected floppy drive registers
-        public byte ReadControlData()
-        {
-            if (currentFloppy is null) return 0x00;
-            return currentFloppy.Read((byte)Registers.StatusCommandRegister);
-        }
-
-        public byte ReadTrackData()
-        {
-            if (currentFloppy is null) return 0x00;
-            return currentFloppy.Read((byte)Registers.TrackRegister);
-        }
-
-        public byte ReadSectorData()
-        {
-            if (currentFloppy is null) return 0x00;
-            return currentFloppy.Read((byte)Registers.SectorRegister);
-        }
-
-        public byte ReadDataRegister()
-        {
-            if (currentFloppy is null) return 0x00;
-            return currentFloppy.Read((byte)Registers.DataRegister);
+            for (int i = 0; i < DriveCount; i++) _drives[i].Reset();
+            _select0 = false;
+            _select1 = false;
+            MotorOn = false;
+            _current = _drives[0];
+            ApplySelect();
+            SetSingleDensity(false);
         }
 
         /// <summary>
-        /// Gives a register of the selected drive's controller for the debugger: nothing is cleared and
-        /// no byte is taken.
+        /// The controller object of one drive, for putting disks in and out and for its clock.
         /// </summary>
-        /// <param name="register">Register 0-3: status, track, sector, data.</param>
-        /// <returns>The byte; 0 with no drive selected, as the reads give.</returns>
-        public byte PeekRegister(uint register)
+        /// <param name="drive">
+        /// Drive number, 0 or 1.
+        /// </param>
+        /// <returns>
+        /// The controller object, or null when there is no such drive.
+        /// </returns>
+        internal WD17XXFDC? GetController(byte drive) => drive < DriveCount ? _drives[drive] : null;
+
+        /// <summary>
+        /// Selects one drive and no other, as setting one of the bits 0 and 1 of the system register does.
+        /// </summary>
+        /// <param name="controllerID">
+        /// Drive number, 0 or 1.
+        /// </param>
+        /// <returns>
+        /// False when there is no such drive; nothing changes then.
+        /// </returns>
+        public bool SetActiveController(byte controllerID)
         {
-            WD17XXFDC? fdc = currentFloppy;
-            return fdc is null ? (byte)0x00 : fdc.PeekPort(fdc.StartPort + register);
+            if (controllerID >= DriveCount) return false;
+            _select0 = controllerID == 0;
+            _select1 = controllerID == 1;
+            ApplySelect();
+            return true;
         }
 
-        #endregion Read from the selected floppy drive registers
+        #region Ports 0x10 to 0x13
 
+        /// <summary>
+        /// Port 0x10 written: a command.
+        /// </summary>
+        /// <param name="value">
+        /// The command.
+        /// </param>
+        public void WriteControlData(byte value) => _current.Write(StatusOrCommand, value);
 
+        /// <summary>
+        /// Port 0x11 written: the track register.
+        /// </summary>
+        /// <param name="value">
+        /// The track.
+        /// </param>
+        public void WriteTrackData(byte value) => _current.Write(Track, value);
 
+        /// <summary>
+        /// Port 0x12 written: the sector register.
+        /// </summary>
+        /// <param name="value">
+        /// The sector.
+        /// </param>
+        public void WriteSectorData(byte value) => _current.Write(Sector, value);
 
+        /// <summary>
+        /// Port 0x13 written: the data register.
+        /// </summary>
+        /// <param name="value">
+        /// The byte for the disk, or the track a seek goes to.
+        /// </param>
+        public void WriteDataRegister(byte value) => _current.Write(Data, value);
 
+        /// <summary>
+        /// Port 0x10 read: the status register.
+        /// </summary>
+        /// <returns>
+        /// The status.
+        /// </returns>
+        public byte ReadControlData() => _current.Read(StatusOrCommand);
 
-        void setLights()
-        {
-            byte otherDisk = (byte)((currentFloppyID == 0) ? 1 : 0);
-            if (motOn)
-            {
-                setLight(currentFloppyID, true);
-                setLight(otherDisk, false);
-            }
-            else
-            {
-                setLight(0, false);
-                setLight(1, false);
-            }
-        }
-        private void setLight(int drive, bool status)
-        {
-            // TODO:
-            /*
-            byte[] l = new byte[] { 0, 0 };
+        /// <summary>
+        /// Port 0x11 read: the track register.
+        /// </summary>
+        /// <returns>
+        /// The track.
+        /// </returns>
+        public byte ReadTrackData() => _current.Read(Track);
 
-            if (l[drive] != status)
-            {
-                l[drive] = status;
-                diskLight(drive, status);
-            }
-            */
-        }
+        /// <summary>
+        /// Port 0x12 read: the sector register.
+        /// </summary>
+        /// <returns>
+        /// The sector.
+        /// </returns>
+        public byte ReadSectorData() => _current.Read(Sector);
 
-        private void diskLight(object drive, byte status)
-        {
-            //TODO:Implement
-        }
+        /// <summary>
+        /// Port 0x13 read: the data register. Takes the byte.
+        /// </summary>
+        /// <returns>
+        /// The byte from the disk.
+        /// </returns>
+        public byte ReadDataRegister() => _current.Read(Data);
 
+        /// <summary>
+        /// A look at a register that changes nothing, for the debugger.
+        /// </summary>
+        /// <param name="register">
+        /// Register 0 to 3, in the order of the ports.
+        /// </param>
+        /// <returns>
+        /// The byte in the register.
+        /// </returns>
+        public byte PeekRegister(uint register) => _current.PeekPort(register & RegisterMask);
+
+        #endregion
+
+        #region System register, port 0x1C
+
+        /// <summary>
+        /// Bit 0 of the system register, DRIS0: the select line of drive 0.
+        /// </summary>
+        /// <param name="status">
+        /// True to select the drive.
+        /// </param>
         public void ActivateDrive0(bool status)
         {
-            if (status)
-            {
-                SetActiveController(0);
-            }
-            else
-            {
-                SetActiveController(1);
-            }
-            setLights();
+            if (status == _select0) return;
+            _select0 = status;
+            ApplySelect();
         }
 
-
+        /// <summary>
+        /// Bit 1 of the system register, DRIS1: the select line of drive 1.
+        /// </summary>
+        /// <param name="status">
+        /// True to select the drive.
+        /// </param>
         public void ActivateDrive1(bool status)
         {
-            if (status)
-            {
-                SetActiveController(1);
-            }
-            else
-            {
-                SetActiveController(0);
-            }
-            setLights();
+            if (status == _select1) return;
+            _select1 = status;
+            ApplySelect();
         }
 
-        public void diskMotor(bool status)
-        {
-            motOn = status;
-            setLights();
-        }
+        /// <summary>
+        /// Bit 6 of the system register, MOTON: the motor line of both drives.
+        /// </summary>
+        /// <param name="status">
+        /// True to turn the motors on.
+        /// </param>
+        public void diskMotor(bool status) => MotorOn = status;
 
-        /* fjern diskett fra stasjon */
-        void removeDisk(byte drive)
-        {
-            var fdc = floppyControllers[drive];
-            if (fdc is null) return;
-
-            fdc.RemoveFloppy();
-        }
-
-        /// <summary>Insert the floppy already mounted on this drive's StorageManager unit. The machine mounts media first, then calls this.</summary>
-        public bool InsertMounted(byte drive, bool writeProtected = false)
-        {
-            SetActiveController(drive);
-
-            var fdc = floppyControllers[drive];
-            if (fdc is null) return false;
-
-            return fdc.InsertMountedFloppy(writeProtected);
-        }
-
+        /// <summary>
+        /// Bit 4 of the system register, SDEN: the density the controller reads and writes.
+        /// </summary>
+        /// <param name="enableSingleDensity">
+        /// True for single density, false for double density.
+        /// </param>
         internal void SetSingleDensity(bool enableSingleDensity)
         {
-            var fdc = floppyControllers[currentFloppyID];
-            if (fdc is null) return;
-
-            // TODO: Add support for setting SD/DD
-            //fdc.SetSingleDensity(enableSingleDensity);
+            if (enableSingleDensity == _singleDensity) return;
+            _singleDensity = enableSingleDensity;
+            for (int i = 0; i < DriveCount; i++) _drives[i].SetDoubleDensity(!enableSingleDensity);
         }
 
-        //TODO: Add logic for creating new image from scratch, or to copy disk to 
+        #endregion
 
+        /// <summary>
+        /// Puts the disk that is mounted for a drive into it.
+        /// </summary>
+        /// <param name="drive">
+        /// Drive number, 0 or 1.
+        /// </param>
+        /// <param name="writeProtected">
+        /// True when the disk may not be written.
+        /// </param>
+        /// <returns>
+        /// True when the disk is in and its format is known.
+        /// </returns>
+        public bool InsertMounted(byte drive, bool writeProtected = false)
+            => drive < DriveCount && _drives[drive].InsertMountedFloppy(writeProtected);
+
+        // The two select lines. With none the controller is there but no drive answers it. With both, both drives would
+        // step and read at once; a program has no use for it. CHOICE: drive 0 answers then.
+        private void ApplySelect()
+        {
+            WD17XXFDC next = _select0 ? _drives[0] : _select1 ? _drives[1] : _current;
+            if (!ReferenceEquals(next, _current))
+            {
+                // The registers belong to the one controller, not to the drive.
+                if (next.IsIdle)
+                {
+                    for (uint register = Track; register <= Data; register++) next.Write(register, _current.PeekPort(register));
+                }
+                _current = next;
+            }
+            _drives[0].SetDrivePresent(_select0);
+            _drives[1].SetDrivePresent(_select1);
+        }
     }
 }

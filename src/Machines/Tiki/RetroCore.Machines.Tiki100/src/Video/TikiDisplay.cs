@@ -5,490 +5,390 @@
 // RetroCore -- Emulating yesterday's technology with today's code
 //
 
-using System;
-using System.Runtime.CompilerServices;
 using RetroCore.Abstractions.Chips;
 using RetroCore.Chips.Base;
-using RetroCore.Common;
-using RetroCore.SystemBus.Memory;
 
 namespace RetroCore.Machines.Tiki100.Video
 {
     /// <summary>
-    /// TIKI-100 display controller — discrete TTL graphics logic with 32 KB VRAM.
-    ///
-    /// Resolutions:
-    ///   HiRes  — 1024×256, 1 bpp (2 colours from 256-colour palette)
-    ///   MedRes —  512×256, 2 bpp (4 colours)
-    ///   LoRes  —  256×256, 4 bpp (16 colours)
-    ///
-    /// The pixel shifter always outputs 4-bit palette indices regardless of mode.
-    /// In 1 bpp / 2 bpp modes the upper bits come from adjacent pixels in the shift
-    /// register, so software must set palette slots in matching groups:
-    ///   1 bpp — odd/even slots identical
-    ///   2 bpp — every 4th slot identical (0=4=8=12, 1=5=9=13, …)
-    ///
-    /// Hardware vertical scrolling via AY-3-8912 Port A (register 0x0E).
-    /// PAL-compatible 50 Hz output, 312 lines per frame (256 visible).
-    ///
-    /// I/O ports:
-    ///   0x0C–0x0F  Graphics register   WRITE-ONLY (reads → 0xFF)
-    ///   0x14–0x15  Palette register    WRITE-ONLY (reads → 0xFF)
-    ///   Scroll arrives indirectly via AY sound chip Port A.
+    /// The screen of the Tiki-100: 32 KB of memory, two counters, a shift register and a palette of 16 colours, all in TTL chips.
     /// </summary>
-    [Chip(50,
-        Name = "TIKI-100 Video Logic",
-        Manufacturer = "Tiki Data",
-        Description = "Discrete TTL graphics logic with 32 kB VRAM, hardware vertical scrolling, 256-colour palette; 1024×256 @1bpp, 512×256 @2bpp, 256×256 @4bpp",
-        PartNumber = "—",
-        Year = 1984)]
+    /// <remarks>
+    /// Source: KONTIKI-100 Teknisk beskrivelse, rev. C, Tiki Data 1984. "Manual" below is its text,
+    /// "Drawing" its circuit drawings: page 2.9 (video RAM and its addresses) and page 2.11 (counters,
+    /// shift register and palette).
+    ///
+    /// The beam. The crystal gives 20.01782 MHz (parts list, Manual page 3.7), one period for the smallest dot.
+    /// Sixteen dots are one word time. A line is 80 word times, 64 with a picture and 16 dark; a picture is
+    /// 312 lines, 256 with a picture and 56 dark (Drawing page 2.11; Manual page 1.34, figure 4.3). The text
+    /// on Manual page 1.32 says 65 dark lines, which does not fit the 3.6 ms of the figure nor the drawing.
+    ///
+    /// Dots. Each word time two bytes go into a shift register, the byte at the even address first, and come
+    /// out lowest bit first (Manual page 1.32, Drawing page 2.11). A holding register takes the 4 lowest bits
+    /// and its output is the palette entry. The mode says how often it is loaded:
+    ///  - 00 and 01: on every dot, 1024 dots on a line
+    ///  - 10: on every second dot, 512 on a line
+    ///  - 11: on every fourth dot, 256 on a line
+    /// It always takes 4 bits. So in the first two modes the next dots give the upper bits of the entry, and a
+    /// program that wants 2 or 4 colours has to fill all 16 entries to match. The printed table of modes
+    /// on Manual page 1.30 is off by one; the drawing agrees with the correction written beside it.
+    ///
+    /// Not known from any document: what the palette holds when the power comes on. Here every entry is then FF, black.
+    /// </remarks>
+    [Chip(50, Name = "TIKI-100 Video Logic", Description = "Discrete TTL graphics logic with 32 kB VRAM, hardware vertical scrolling, 256-colour palette; 1024×256 @1bpp, 512×256 @2bpp, 256×256 @4bpp", Manufacturer = "Tiki Data", PartNumber = "-", Year = 1984)]
     [ChipIndirectRegisterMap(typeof(TikiDisplayRegister))]
     public class TikiDisplay : DisplayChipBase, IIndirectRegisterFile
     {
-        // ─── Fields ─────────────────────────────────────────────────────────
+        private const int DotsPerLine = 1024;
+        private const int PictureLines = 256;
+        private const int BytesPerLine = 128;
+        private const int LineMask = PictureLines - 1;
+        private const uint AddressMask = (PictureLines * BytesPerLine) - 1;
+        private const int PaletteSize = 16;
 
-        // VRAM — 32 KB, one linear 256-row bitplane, 128 bytes per row.
-        // Byte order: left-to-right. Pixel order within byte: LSB first.
-        private readonly RAM _videoRAM;
+        // The beam, counted in word times along a line and in lines down the picture (Drawing page 2.11).
+        private const int DotsPerWord = 16;
+        private const int PictureWords = 64;
+        private const int LinePulseStart = 66;
+        private const int LinePulseEnd = 72;
+        private const int WordsPerLine = 80;
+        private const int PicturePulseStart = PictureLines + 20;
+        private const int PicturePulseEnd = PictureLines + 24;
+        private const int LinesPerPicture = PictureLines + 56;
 
-        // Per-pixel palette indices at native resolution (max 1024×256).
-        // Converted to ARGB in GetDisplayBuffer — palette changes are retroactive.
-        private readonly byte[] _indexBuffer;
+        // Tick is called once for each period of the 4 MHz processor clock. In that time the beam moves
+        // CrystalHz / ProcessorHz dots. Both numbers are divided by 10 to keep the sum small.
+        private const long CrystalHz = 20_017_820;
+        private const long ProcessorHz = 4_000_000;
+        private const int StepPerTick = (int)(CrystalHz / 10);
+        private const int StepPerWord = (int)(ProcessorHz / 10) * DotsPerWord;
 
-        // 16-entry colour table — ARGB packed 0xAARRGGBB.
-        private readonly uint[] _colorTable = new uint[16];
+        // Mode register, port 0C (Manual page 1.30).
+        private const byte PaletteWriteBit = 0x80;
+        private const byte EntryMask = 0x0F;
+        private const int ModeShift = 4;
+        private const int ModeMask = 0x03;
+        private const int Mode512 = 2;
+        private const int Mode256 = 3;
 
-        // The same colours as the program wrote them, for the chip tools. $FF is black, as the table starts.
-        private readonly byte[] _colorsWritten = CreateBlackColors();
+        // First number of the 16 colours in the register view of the debugger.
+        private const int FirstColourRegister = (int)TikiDisplayRegister.Color0;
 
-        // Current native width: 1024 (HiRes), 512 (MedRes), 256 (LoRes).
-        private int _activeWidth = 512;
+        private const byte PowerOnColour = 0xFF;
 
-        // Cached mode value (bits 4-5 of _modeRegister, shifted >> 4) for hot-path use.
-        private int _cachedMode;
+        // The colour on the screen for each of the 256 colour bytes.
+        private static readonly uint[] s_argbOfColour = BuildColours();
 
-        // Beam-scan state
-        private int _currentScanline;
-        private int _currentBeamPos;
-        private byte _renderWait;
+        private readonly byte[] _videoRam;
+        private readonly byte[] _paletteBytes = new byte[PaletteSize];
+        private readonly uint[] _paletteArgb = new uint[PaletteSize];
+        private readonly uint[] _picture = new uint[DotsPerLine * PictureLines];
 
-        // --- Hardware registers ---
-
-        /// <summary>
-        /// Vertical scroll offset into VRAM, set via AY-3-8912 Port A (register 0x0E).
-        /// Added to scanline row addresses during both CPU access and rendering.
-        /// </summary>
+        private byte _modeRegister;
+        private byte _colourRegister;
         private byte _scrollRegister;
 
-        /// <summary>
-        /// Graphics control register (port 0x0C–0x0F, WRITE-ONLY on real HW).
-        /// See <see cref="GraphicsRegister"/> for bit definitions.
-        /// Soft copy maintained by system software at address $F04D.
-        /// </summary>
-        private byte _modeRegister;
+        // Where the beam is: the word time in the line, the line, and how far it is into the word time.
+        private int _word;
+        private int _line;
+        private int _steps;
 
         /// <summary>
-        /// Palette colour register (port 0x14–0x15, WRITE-ONLY on real HW).
-        /// Uses NEGATIVE logic — invert before extracting RGB.
-        /// See <see cref="PaletteColor"/> for bit definitions.
+        /// Makes the screen with empty memory and a black palette, the beam at the top left.
         /// </summary>
-        private byte _paletteRegister;
-
-        // ─── Constants ──────────────────────────────────────────────────────
-
-        // PAL timing
-        private const int TotalLinesPerFrame = 312;
-        private const int VisibleLineCount = 256;
-        private const int PixelsPerGroup = 16;
-        private const int BeamPositionMax = 1024;
-        private const int VramSize = 32768;
-        private const int VramMask = 0x7FFF;
-
-        // Pre-cast enum masks — avoids repeated casts on the hot path.
-        private const byte ModeMask = (byte)GraphicsRegister.ModeMask;
-        private const byte PaletteWriteBit = (byte)GraphicsRegister.PaletteWrite;
-        private const byte SlotMask = (byte)GraphicsRegister.PaletteSlotMask;
-        private const byte RedMask = (byte)PaletteColor.InvRedMask;
-        private const byte GreenMask = (byte)PaletteColor.InvGreenMask;
-        private const byte BlueMask = (byte)PaletteColor.InvBlueMask;
-
-        // Intensity lookup tables matching real hardware DAC levels.
-        // Red/Green: 3 bits → 8 levels.  Blue: 2 bits → 4 levels.
-        private static readonly byte[] IntensityMap3Bit = { 0, 36, 73, 109, 146, 182, 219, 255 };
-        private static readonly byte[] IntensityMap2Bit = { 0x00, 0x55, 0xAA, 0xFF };
-
-        // ─── Constructors ───────────────────────────────────────────────────
-
-        /// <summary>Construct a TIKI-100 display chip covering <paramref name="length"/> bytes of VRAM starting at <paramref name="startAddress"/>. The VRAM window is normally 0x0000..0x7FFF (32 KB) and shares the address range with main RAM via the GFX-page bank-select bit.</summary>
-        public TikiDisplay(uint startAddress, uint length, string name)
-            : base(startAddress, length, name)
+        /// <param name="startAddress">
+        /// First address of the video memory as the processor sees it.
+        /// </param>
+        /// <param name="length">
+        /// Size of the video memory in bytes: 32 KB.
+        /// </param>
+        /// <param name="name">
+        /// Name for logs and for the debugger.
+        /// </param>
+        public TikiDisplay(uint startAddress, uint length, string name) : base(startAddress, length, name)
         {
-            _videoRAM = new RAM(startAddress, length, name);
-            _indexBuffer = new byte[BeamPositionMax * VisibleLineCount];
-            _displayBuffer = new uint[BeamPositionMax * VisibleLineCount];
+            _videoRam = new byte[PictureLines * BytesPerLine];
+            for (int entry = 0; entry < PaletteSize; entry++) SetPaletteEntry(entry, PowerOnColour);
+            _picture.AsSpan().Fill(s_argbOfColour[PowerOnColour]);
+            _displayBuffer = _picture;
 
-            // GetDisplayBuffer ALWAYS produces a full BeamPositionMax (1024) wide buffer — lower
-            // modes are horizontally scaled up to fill 1024 (ConvertScale2/4). So the capability
-            // width MUST be 1024 to match the buffer's row stride; reporting _activeWidth (512)
-            // makes a contiguous-copy consumer read 512-wide rows from a 1024-stride buffer, which
-            // shears the image. Aspect is handled by XFactor/YFactor below, not by the width.
-            _capabilities = new DisplayCapabilities
+            _capabilities.Width = DotsPerLine;
+            _capabilities.Height = PictureLines;
+            _capabilities.XFactor = 1;
+            _capabilities.YFactor = 2;
+            _capabilities.ScaleFactor = 1;
+            _capabilities.RefreshRate = (double)CrystalHz / (WordsPerLine * DotsPerWord * LinesPerPicture);
+            _capabilities.CrystalHz = CrystalHz;
+            _capabilities.ColorDepth = PaletteSize;
+            _capabilities.DisplayName = "TIKI-100 Video Logic";
+            _capabilities.Type = DisplayType.Primary;
+            _capabilities.IsActive = true;
+            _capabilities.Priority = 100;
+            _capabilities.RenderingMode = DisplayRenderingMode.Pixel;
+            _capabilities.SupportedVideoModes = new string[]
             {
-                Width = BeamPositionMax,
-                Height = VisibleLineCount,
-                // 1024×256 native buffer displayed as 1024×512 — square horizontally, doubled
-                // vertically (the TIKI-100's tall pixels).
-                XFactor = 1,
-                YFactor = 2,
-                ScaleFactor = 1,
-                RefreshRate = 50.0,
-                ColorDepth = 16,
-                DisplayName = "TIKI-100 Video Logic",
-                Type = DisplayType.Primary,
-                IsActive = true,
-                Priority = 100,
-                VideoMode = "HiRes: 1024×256×2  |  MedRes: 512×256×4  |  LoRes: 256×256×16",
-                RenderingMode = DisplayRenderingMode.Pixel,
-                SupportedVideoModes = new[]
-                {
-                    "1024×256 HiRes (2 colour)",
-                    "512×256 MedRes (4 colour)",
-                    "256×256 LoRes (16 colour)",
-                },
-                // TIKI-100 master crystal: 8 MHz dot clock feeds the discrete
-                // TTL video state machine. The Z80 runs at /2 (4 MHz).
-                CrystalHz = 8_000_000,
+                "1024×256 HiRes (2 colour)",
+                "512×256 MedRes (4 colour)",
+                "256×256 LoRes (16 colour)",
             };
         }
 
-        // ─── Public methods — register access ───────────────────────────────
-
         /// <summary>
-        /// Write the graphics control register (port 0x0C–0x0F).
-        /// If <see cref="GraphicsRegister.PaletteWrite"/> is set, the current palette colour
-        /// is applied to the selected slot immediately.
-        /// Resolution changes trigger a full index-buffer repaint from VRAM.
+        /// How many times the mode register was written.
         /// </summary>
-        public void SetVideoMode(byte mode) => SetVideoModeInternal(mode);
-
-        /// <summary>Running count of video-mode-register writes (port 0x0C–0x0F) — diagnostic counter confirming the ROM programs the display mode.</summary>
         public long ModeRegisterWriteCount { get; private set; }
 
-        private void SetVideoModeInternal(byte mode)
-        {
-            ModeRegisterWriteCount++;
-            int prevMode = _cachedMode;
-            int newMode = (mode & ModeMask) >> 4;
-
-            if ((mode & PaletteWriteBit) != 0)
-            {
-                ApplyPaletteEntry(mode & SlotMask);
-                PaletteApplyCount++;
-            }
-
-            _modeRegister = mode;
-            _cachedMode = newMode;
-
-            // Mode 0 (Hold) freezes the pixel output — not a usable resolution.
-            if (prevMode != newMode && newMode >= 1 && newMode <= 3)
-            {
-                _activeWidth = newMode switch
-                {
-                    1 => 1024,  // HiRes  1024×256 @ 1 bpp
-                    2 => 512,   // MedRes  512×256 @ 2 bpp
-                    _ => 256    // LoRes   256×256 @ 4 bpp
-                };
-                // Capability width stays at the 1024 buffer stride for every mode — lower modes are
-                // scaled up to fill 1024 in GetDisplayBuffer, so the consumer always reads 1024-wide.
-                Array.Clear(_indexBuffer, 0, _indexBuffer.Length);
-                RepaintFromVRAM();
-            }
-        }
-
-        /// <summary>Running count of palette-register writes — diagnostic counter, lets tests and UIs confirm the ROM actually programs the palette during boot.</summary>
+        /// <summary>
+        /// How many times the colour register was written.
+        /// </summary>
         public long PaletteWriteCount { get; private set; }
 
-        /// <summary>Running count of VRAM writes — diagnostic counter, confirms the ROM drew something to the framebuffer.</summary>
+        /// <summary>
+        /// How many bytes were written to the video memory.
+        /// </summary>
         public long VramWriteCount { get; private set; }
 
-        /// <summary>Running count of applied palette entries (palette slots that the ROM has actually committed to the colour table). Smaller than <see cref="PaletteWriteCount"/> because most palette writes happen when the trigger bit is clear.</summary>
+        /// <summary>
+        /// How many times a colour went into the palette. That is once a line while bit 7 of the mode register is 1.
+        /// </summary>
         public long PaletteApplyCount { get; private set; }
 
         /// <summary>
-        /// Write the palette colour register (port 0x14–0x15).
-        /// If <see cref="GraphicsRegister.PaletteWrite"/> is currently set in the graphics
-        /// register the colour is applied to the active palette slot immediately.
+        /// Takes a write to the mode register, ports 0C to 0F.
         /// </summary>
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        /// <param name="mode">
+        /// Bits 0 to 3 the palette entry, bits 4 and 5 the mode, bit 7 "write the palette" (Manual page 1.30).
+        /// </param>
+        public void SetVideoMode(byte mode)
+        {
+            _modeRegister = mode;
+            ModeRegisterWriteCount++;
+        }
+
+        /// <summary>
+        /// Takes a write to the colour register, ports 14 and 15. The colour waits there until the end of a line with bit 7 of the mode register set.
+        /// </summary>
+        /// <param name="colour">
+        /// Bits 5 to 7 red, 2 to 4 green, 0 and 1 blue (Manual page 1.28); 0 is full light.
+        /// </param>
         public void WritePaletteRegister(byte colour)
         {
-            _paletteRegister = colour;
+            _colourRegister = colour;
             PaletteWriteCount++;
-
-            if ((_modeRegister & PaletteWriteBit) != 0)
-            {
-                ApplyPaletteEntry(_modeRegister & SlotMask);
-                PaletteApplyCount++;
-            }
         }
 
         /// <summary>
-        /// Write the vertical scroll register.
-        /// On the TIKI-100 this value arrives via AY-3-8912 Port A (register 0x0E).
+        /// Takes the scroll value, which port A of the sound chip holds (Manual page 1.30).
         /// </summary>
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public void WriteScrollRegister(byte scrollValue)
-        {
-            _scrollRegister = scrollValue;
-        }
+        /// <param name="scrollValue">
+        /// The number of lines added to the line address.
+        /// </param>
+        public void WriteScrollRegister(byte scrollValue) => _scrollRegister = scrollValue;
 
-        // ─── Public methods — base class overrides ──────────────────────────
-
-        /// <summary>Scheduler tick — advances the electron-beam model, fires VSync at frame end, and bumps the frame counter when a frame completes. The host machine calls this from its CPU's per-cycle clock-out event. Overrides the virtual <see cref="DisplayChipBase.Tick"/> so this chip can also be driven through the DeviceScheduler.</summary>
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        /// <summary>
+        /// Moves the beam on by one period of the 4 MHz processor clock, about five dots.
+        /// </summary>
         public override void Tick()
         {
-            if (AdvanceBeam())
-            {
-                VSync();
-                HasFrame();
-                RecordFrameRendered();
-                _displayStats.FrameCount++;
-            }
+            _steps += StepPerTick;
+            if (_steps < StepPerWord) return;
+            _steps -= StepPerWord;
+            EndWordTime();
         }
 
         /// <summary>
-        /// Build the 1024×256 ARGB display buffer from the palette index buffer.
-        /// Lower-resolution modes are horizontally scaled to fill 1024 pixels.
+        /// The picture, 1024 places wide and 256 lines high in every mode. A dot of the 512 mode fills 2 places and one of the 256 mode 4.
         /// </summary>
-        public override uint[]? GetDisplayBuffer()
-        {
-            uint[] dst = _displayBuffer!;
-            byte[] idx = _indexBuffer;
-            uint[] pal = _colorTable;
-            int width = _activeWidth;
+        /// <returns>
+        /// The dots from the top left, one number each: FF, red, green, blue.
+        /// </returns>
+        public override uint[] GetDisplayBuffer() => _picture;
 
-            if (width == 1024)
-                ConvertScale1(idx, dst, pal);
-            else if (width == 512)
-                ConvertScale2(idx, dst, pal);
-            else
-                ConvertScale4(idx, dst, pal);
+        /// <summary>
+        /// Sets the scroll value to 0. Memory, palette and the other two registers stay as they are.
+        /// </summary>
+        /// <remarks>
+        /// On the drawings (pages 2.9 and 2.11) the reset line reaches none of those chips; it does reach
+        /// the sound chip that holds the scroll value.
+        /// </remarks>
+        public override void Reset() => _scrollRegister = 0;
 
-            return dst;
-        }
+        /// <summary>
+        /// Reads a byte of video memory for the processor.
+        /// </summary>
+        /// <param name="address">
+        /// The address. The scroll value is added to its line part, as for the beam (Manual page 1.31, figure 4.2).
+        /// </param>
+        /// <returns>
+        /// The byte.
+        /// </returns>
+        public override byte Read(uint address) => _videoRam[Scrolled(address)];
 
-        /// <summary>Reset the display to its power-on state — clears VRAM, index buffer, and frame statistics; resets the mode register, palette registers, scroll register, and electron beam position.</summary>
-        public override void Reset()
-        {
-            _videoRAM.Reset();
-            Array.Clear(_indexBuffer, 0, _indexBuffer.Length);
-            _displayStats.FrameCount = 0;
-            _activeWidth = 512;
-            _modeRegister = 0;
-            _paletteRegister = 0;
-            _scrollRegister = 0;
-            _cachedMode = 0;
-            _currentScanline = 0;
-            _currentBeamPos = 0;
-            _renderWait = 0;
-            HasFrame(false);
-        }
-
-        /// <summary>Read from VRAM (memory-mapped at 0x0000–0x7FFF when GFX page active).</summary>
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public override byte Read(uint address)
-        {
-            return _videoRAM.Read((ushort)((address + (_scrollRegister << 7)) & VramMask));
-        }
-
-        /// <summary>Write to VRAM (memory-mapped at 0x0000–0x7FFF when GFX page active).</summary>
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        /// <summary>
+        /// Writes a byte of video memory for the processor.
+        /// </summary>
+        /// <param name="address">
+        /// The address, scrolled as for a read.
+        /// </param>
+        /// <param name="value">
+        /// The byte.
+        /// </param>
         public override void Write(uint address, byte value)
         {
+            _videoRam[Scrolled(address)] = value;
             VramWriteCount++;
-            _videoRAM.Write((ushort)((address + (_scrollRegister << 7)) & VramMask), value);
-        }
-
-        // ─── Private methods ────────────────────────────────────────────────
-
-        /// <summary>
-        /// Advance the raster beam and render pixel groups.
-        /// Called once per CPU clock cycle. Returns true on VSYNC.
-        /// </summary>
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        private bool AdvanceBeam()
-        {
-            // 20 MHz pixel clock → 1280 dots/line → 256 CPU ticks/line at 4 MHz.
-            // We batch 5 groups of 16 dots every 4 ticks.
-            if (++_renderWait < 4)
-                return false;
-
-            _renderWait = 0;
-
-            int beam = _currentBeamPos;
-            for (int i = 0; i < 5; i++)
-            {
-                RenderPixelGroup(_currentScanline, beam);
-                beam += PixelsPerGroup;
-                if (beam >= BeamPositionMax)
-                    break;
-            }
-            _currentBeamPos = beam;
-
-            if (beam >= BeamPositionMax)
-            {
-                _currentBeamPos = 0;
-                _currentScanline++;
-                HSync();
-            }
-
-            if (_currentScanline > TotalLinesPerFrame)
-            {
-                _currentScanline = 0;
-                return true;
-            }
-
-            return false;
         }
 
         /// <summary>
-        /// Decode one group of 16 native pixels (2 VRAM bytes) into the index buffer.
-        /// The number of actual pixels depends on the mode:
-        ///   HiRes  — 16 pixels (8 per byte, 1 bpp)
-        ///   MedRes —  8 pixels (4 per byte, 2 bpp)
-        ///   LoRes  —  4 pixels (2 per byte, 4 bpp)
-        /// Pixel order within each byte is LSB-first (bit 0 → leftmost pixel).
+        /// Shows a register to the debugger. A program cannot read any of them.
         /// </summary>
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        private void RenderPixelGroup(int scanline, int beamPos)
-        {
-            if ((uint)scanline >= VisibleLineCount) return;
-
-            int group = beamPos >> 4; // 0..63
-            int vramAddr = ((scanline + _scrollRegister) << 7) | (group << 1);
-            byte lo = _videoRAM.Read((ushort)(vramAddr & VramMask));
-            byte hi = _videoRAM.Read((ushort)((vramAddr + 1) & VramMask));
-
-            // All three modes unpack a 16-bit word (lo | hi<<8) into the index buffer.
-            // bpp determines the pixel mask and stride. The shift register walks LSB-first.
-            int bpp = _cachedMode; // 1, 2, or 4 bits per pixel (conveniently matches mode number for 1/2, mode 3 = 4bpp)
-            int pixelCount;
-            int pixelMask;
-            int stride;
-
-            switch (_cachedMode)
-            {
-                case 1: bpp = 1; pixelCount = 16; pixelMask = 0x01; stride = 1024; break; // HiRes
-                case 2: bpp = 2; pixelCount = 8;  pixelMask = 0x03; stride = 512;  break; // MedRes
-                case 3: bpp = 4; pixelCount = 4;  pixelMask = 0x0F; stride = 256;  break; // LoRes
-                default: return; // Mode 0 (Hold) — pixel output frozen
-            }
-
-            int word = lo | (hi << 8);
-            int p = (group * pixelCount) + (scanline * stride);
-
-            for (int i = 0; i < pixelCount; i++)
-            {
-                _indexBuffer[p + i] = (byte)(word & pixelMask);
-                word >>= bpp;
-            }
-        }
-
-        /// <summary>Repaint the entire index buffer from VRAM after a resolution change.</summary>
-        private void RepaintFromVRAM()
-        {
-            for (int addr = 0; addr < VramSize; addr += 2)
-            {
-                if (_videoRAM.Read((ushort)addr) != 0 || _videoRAM.Read((ushort)(addr + 1)) != 0)
-                {
-                    int row = addr >> 7;
-                    int beamPos = ((addr & 0x7F) >> 1) << 4;
-                    RenderPixelGroup(row, beamPos);
-                }
-            }
-        }
-
-        /// <summary>
-        /// Convert the current palette register to ARGB and store in the colour table.
-        /// Palette register uses inverted (negative) logic.
-        /// </summary>
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        private void ApplyPaletteEntry(int slot)
-        {
-            _colorsWritten[slot] = _paletteRegister;
-            byte inv = (byte)(~_paletteRegister);
-            _colorTable[slot] =
-                0xFF000000u
-                | ((uint)IntensityMap3Bit[(inv & RedMask) >> 5] << 16)
-                | ((uint)IntensityMap3Bit[(inv & GreenMask) >> 2] << 8)
-                | (uint)IntensityMap2Bit[inv & BlueMask];
-        }
-
-        private static byte[] CreateBlackColors()
-        {
-            byte[] colors = new byte[16];
-            Array.Fill(colors, (byte)0xFF);
-            return colors;
-        }
-
-        /// <inheritdoc/>
+        /// <param name="channel">
+        /// Always 0: there is one set of registers.
+        /// </param>
+        /// <param name="registerIndex">
+        /// A number from <see cref="TikiDisplayRegister"/>.
+        /// </param>
+        /// <returns>
+        /// The register as written, or 0 when there is none of that number.
+        /// </returns>
         public byte PeekIndirectRegister(int channel, int registerIndex)
         {
             if (channel != 0) return 0;
-            int color = registerIndex - (int)TikiDisplayRegister.Color0;
-            if (color >= 0 && color < _colorsWritten.Length) return _colorsWritten[color];
-            switch ((TikiDisplayRegister)registerIndex)
+            if (registerIndex >= FirstColourRegister && registerIndex < FirstColourRegister + PaletteSize)
             {
-                case TikiDisplayRegister.Mode: return _modeRegister;
-                case TikiDisplayRegister.Palette: return _paletteRegister;
-                case TikiDisplayRegister.Scroll: return _scrollRegister;
-                default: return 0;
+                return _paletteBytes[registerIndex - FirstColourRegister];
+            }
+
+            return (TikiDisplayRegister)registerIndex switch
+            {
+                TikiDisplayRegister.Mode => _modeRegister,
+                TikiDisplayRegister.Palette => _colourRegister,
+                TikiDisplayRegister.Scroll => _scrollRegister,
+                _ => 0,
+            };
+        }
+
+        // The word time is over: its dots are on the screen and the counters go on.
+        private void EndWordTime()
+        {
+            if (_word < PictureWords && _line < PictureLines) DrawWord();
+            _word++;
+            switch (_word)
+            {
+                case PictureWords:
+                    NextLine();
+                    break;
+                case LinePulseStart:
+                    HSync(true);
+                    break;
+                case LinePulseEnd:
+                    HSync(false);
+                    break;
+                case WordsPerLine:
+                    // One pulse starts the horizontal counter again and writes the palette (Manual page 1.33).
+                    _word = 0;
+                    if ((_modeRegister & PaletteWriteBit) != 0)
+                    {
+                        SetPaletteEntry(_modeRegister & EntryMask, _colourRegister);
+                        PaletteApplyCount++;
+                    }
+
+                    break;
             }
         }
 
-        /// <summary>HiRes: 1:1 copy, no scaling.</summary>
-        private static void ConvertScale1(byte[] idx, uint[] dst, uint[] pal)
+        // The vertical counter steps when the horizontal one passes 64 (Manual page 1.32).
+        private void NextLine()
         {
-            for (int i = 0; i < VisibleLineCount * BeamPositionMax; i++)
-                dst[i] = pal[idx[i] & 0x0F];
-        }
-
-        /// <summary>MedRes: each pixel doubled horizontally (512 → 1024).</summary>
-        private static void ConvertScale2(byte[] idx, uint[] dst, uint[] pal)
-        {
-            int dstOfs = 0;
-            for (int y = 0; y < VisibleLineCount; y++)
+            _line++;
+            switch (_line)
             {
-                int srcRow = y * 512;
-                for (int x = 0; x < 512; x++)
-                {
-                    uint c = pal[idx[srcRow + x] & 0x0F];
-                    dst[dstOfs] = c;
-                    dst[dstOfs + 1] = c;
-                    dstOfs += 2;
-                }
+                case PictureLines:
+                    RecordFrameRendered();
+                    HasFrame();
+                    break;
+                case PicturePulseStart:
+                    VSync(true);
+                    break;
+                case PicturePulseEnd:
+                    VSync(false);
+                    break;
+                case LinesPerPicture:
+                    _line = 0;
+                    break;
             }
         }
 
-        /// <summary>LoRes: each pixel quadrupled horizontally (256 → 1024).</summary>
-        private static void ConvertScale4(byte[] idx, uint[] dst, uint[] pal)
+        // Puts the 16 dots of this word time in the picture.
+        private void DrawWord()
         {
-            int dstOfs = 0;
-            for (int y = 0; y < VisibleLineCount; y++)
+            int cell = (((_line + _scrollRegister) & LineMask) * BytesPerLine) + (_word * 2);
+
+            // The bits that come into the shift register behind the word are bit 1 of the horizontal
+            // address, which is one word ahead by now (Drawing page 2.11, serial input of U102).
+            int behind = (((_word + 1) >> 1) & 1) * 0b111;
+            int bits = _videoRam[cell] | (_videoRam[cell + 1] << 8) | (behind << DotsPerWord);
+
+            int firstDot = (_line * DotsPerLine) + (_word * DotsPerWord);
+            Span<uint> dots = _picture.AsSpan(firstDot, DotsPerWord);
+            uint[] palette = _paletteArgb;
+            switch ((_modeRegister >> ModeShift) & ModeMask)
             {
-                int srcRow = y * 256;
-                for (int x = 0; x < 256; x++)
-                {
-                    uint c = pal[idx[srcRow + x] & 0x0F];
-                    dst[dstOfs] = c;
-                    dst[dstOfs + 1] = c;
-                    dst[dstOfs + 2] = c;
-                    dst[dstOfs + 3] = c;
-                    dstOfs += 4;
-                }
+                case Mode256:
+                    for (int dot = 0; dot < dots.Length; dot += 4)
+                    {
+                        dots.Slice(dot, 4).Fill(palette[bits & EntryMask]);
+                        bits >>= 4;
+                    }
+
+                    break;
+                case Mode512:
+                    for (int dot = 0; dot < dots.Length; dot += 2)
+                    {
+                        dots.Slice(dot, 2).Fill(palette[bits & EntryMask]);
+                        bits >>= 2;
+                    }
+
+                    break;
+                default:
+                    for (int dot = 0; dot < dots.Length; dot++)
+                    {
+                        dots[dot] = palette[bits & EntryMask];
+                        bits >>= 1;
+                    }
+
+                    break;
             }
         }
 
+        // The adders for the scroll value stand behind the switch between beam and processor, so they
+        // move the processor's addresses as well (Manual page 1.31, figure 4.2).
+        private uint Scrolled(uint address) => (address + ((uint)_scrollRegister * BytesPerLine)) & AddressMask;
+
+        private void SetPaletteEntry(int entry, byte colour)
+        {
+            _paletteBytes[entry] = colour;
+            _paletteArgb[entry] = s_argbOfColour[colour];
+        }
+
+        // The palette chips turn their outputs round and the register behind them does not (Drawing page
+        // 2.11), so a 1 is dark. Resistors add the bits of a colour up by weight (Manual page 1.35).
+        private static uint[] BuildColours()
+        {
+            uint[] colours = new uint[256];
+            for (int colour = 0; colour < colours.Length; colour++)
+            {
+                int light = ~colour;
+                uint red = Level((light >> 5) & 7, 7);
+                uint green = Level((light >> 2) & 7, 7);
+                uint blue = Level(light & 3, 3);
+                colours[colour] = 0xFF000000u | (red << 16) | (green << 8) | blue;
+            }
+
+            return colours;
+        }
+
+        // A step of a colour as a number from 0 to 255, rounded to the nearest.
+        private static uint Level(int step, int steps) => (uint)(((step * 255 * 2) + steps) / (steps * 2));
     }
 }

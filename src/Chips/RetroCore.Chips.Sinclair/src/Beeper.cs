@@ -1,20 +1,17 @@
 //
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND Zlib
 // Copyright (c) 1985-2026 Ronny Hansen
 // RetroCore Labs — https://github.com/RetroCoreLabs
 // RetroCore -- Emulating yesterday's technology with today's code
 //
+// The sample counter and the DC filter are ported, and changed since, from chips, chips/beeper.h:
+//   https://github.com/floooh/chips
+//   Copyright (c) 2018 Andre Weissflog, Zlib licence
+// The licence text is in THIRD-PARTY-NOTICES.txt of this package.
+//
 
 using RetroCore.Abstractions.Chips;
 using RetroCore.Chips.Base;
-
-// NOTE (port history): this is the user's original C# Beeper
-// (Emulated.HW/Common/Sound/Beeper.cs) lifted into the NuGet ecosystem.
-// The DSP — 16x fixed-point downsampling + 512-tap DC-removal filter — is
-// preserved verbatim. ONLY the plumbing changed: legacy IOMemoryBase /
-// InterruptInfo / legacy SoundMixer became ChipBase + ISoundChip + the
-// push-per-chip ISoundMixer. The C header Chips/Beeper.c was deliberately
-// NOT used as a source.
 
 namespace RetroCore.Chips.Sinclair
 {

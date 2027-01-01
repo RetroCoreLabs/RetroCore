@@ -78,7 +78,7 @@ namespace RetroCore.Chips.Sun.SCSI
         /// <summary>
         /// Data register, low byte.
         /// </summary>
-        [System.ComponentModel.Description("Data, low byte -- a write puts a byte on the SCSI bus; this model reads 0")]
+        [System.ComponentModel.Description("Data, low byte -- the second byte of word mode, which only DMA uses here: reads 0, writes are ignored")]
         [ChipRegisterBits(Access = RegisterAccess.ReadWrite)]
         DataLow = 0x1,
 

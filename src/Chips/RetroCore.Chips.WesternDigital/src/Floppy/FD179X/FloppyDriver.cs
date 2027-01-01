@@ -170,27 +170,34 @@ namespace RetroCore.Chips.WesternDigital.Floppy.FD179X
         /// <param name="nowNs">Current emulated time in nanoseconds (monotonic).</param>
         internal void Clock(long nowNs)
         {
+            // A command that waits for the motor begins at the sixth index pulse, also when one call covers more time.
+            if (_isWaitingForSpinUp)
+            {
+                long spinUpEndNs = _lastIndexAdvanceNs + (_spinUpPulsesLeft * s_turnNs) - _indexPhaseNs;
+                if (nowNs > spinUpEndNs) AdvanceTo(spinUpEndNs);
+            }
+
+            AdvanceTo(nowNs);
+        }
+
+        private void AdvanceTo(long nowNs)
+        {
             // Advance the disk-rotation phase by the elapsed emulated time so the index
             // pulse tracks real time on a scheduler-ticked machine (e.g. the ST FDC at
             // 250 kHz), independent of Instant/Accurate timing mode.
-            long rev = FloppyTiming.RevolutionNs(300);
-            if (rev > 0)
-            {
-                long delta = nowNs - _lastIndexAdvanceNs;
-                if (delta < 0) delta = 0;        // guard a non-monotonic / reset clock
-                _indexPhaseNs = (_indexPhaseNs + delta) % rev;
-            }
+            long delta = nowNs - _lastIndexAdvanceNs;
             _lastIndexAdvanceNs = nowNs;
-
             _nowNs = nowNs;
+            if (delta > 0) TurnDisk(delta);      // guard a non-monotonic / reset clock
             ServicePending(nowNs);
         }
 
         /// <summary>
-        /// Whether the clock has nothing to do but turn the disk: no command is running and no /DRQ or
-        /// /INTRQ edge is on its way. The turning is elapsed time, so one later call makes up for it.
+        /// Whether the clock has nothing to do but turn the disk: no command is running or waits for the motor, no /DRQ or
+        /// /INTRQ edge is on its way and none is asked for at the index pulse. The turning is elapsed
+        /// time, so one later call makes up for it.
         /// </summary>
-        internal bool IsIdle => !_drqPending && !_intrqPending && currentFloppyCommand == ExecutingCommand.NoActiveCommand;
+        internal bool IsIdle => !_isWaitingForSpinUp && !_drqPending && !_intrqPending && !IrqIndexPulse && currentFloppyCommand == ExecutingCommand.NoActiveCommand;
 
         /// <summary>Fire any pending Type I completion whose scheduled due time has arrived.</summary>
         /// <param name="nowNs">Current emulated time in nanoseconds.</param>
@@ -201,6 +208,11 @@ namespace RetroCore.Chips.WesternDigital.Floppy.FD179X
                 && nowNs >= _drqDueNs + FloppyTiming.ByteTransferNs(doubleDensityActivated))
             {
                 LoseReadByte();
+            }
+
+            if (currentFloppyCommand == ExecutingCommand.WriteSector && _isNextSectorByteAwaited && nowNs >= _nextSectorByteLimitNs)
+            {
+                LoseNextSectorWrite();
             }
 
             // Per-byte /DRQ cadence (Accurate Type II read): assert the next byte's
@@ -439,8 +451,8 @@ namespace RetroCore.Chips.WesternDigital.Floppy.FD179X
         /// Externally-driven head side (0 or 1) for 28-pin parts (WD1770 / WD1772)
         /// that have NO side-select pin of their own — the board selects the side.
         /// On the Atari ST this is YM2149 PSG port A bit 0 (active low: bit0=1 → side
-        /// 0, bit0=0 → side 1), matching MAME atarist.cpp <c>floppy-&gt;ss_w(BIT(data,0)?0:1)</c>
-        /// and Hatari <c>Side = (~io_porta) &amp; 1</c>. Ignored by 40-pin parts, which
+        /// 0, bit0=0 → side 1; Atari ST Engineering Hardware Specification, page 29,
+        /// "Floppy Side0/_Side1 Select"). Ignored by 40-pin parts, which
         /// take the side from their command's side-select bit instead.
         /// </summary>
         private byte externalSide = 0;
@@ -488,7 +500,9 @@ namespace RetroCore.Chips.WesternDigital.Floppy.FD179X
         // scheduler clock (real emulated time, even mid-poll on a scheduler-ticked machine)
         // AND, as a fallback for stalled emulated time, by a fixed step on each Type I status
         // read so the poll is guaranteed to terminate within one revolution of reads.
-        private long _indexPhaseNs;          // position within the current revolution (0..RevolutionNs)
+        // The pulse is the first 3.25 ms of a turn; the disk begins just behind it. Where a disk stands when a drive is
+        // switched on is chance.
+        private long _indexPhaseNs = FloppyTiming.IndexPulseWidthNs; // position within the current revolution (0..RevolutionNs)
         private long _lastIndexAdvanceNs;    // _nowNs when the phase was last advanced from Clock()
         private long _lastStatusReadNowNs;   // _nowNs at the previous Type I status read
 
@@ -636,111 +650,191 @@ namespace RetroCore.Chips.WesternDigital.Floppy.FD179X
             if ((chipType == ChipType.WD2795) || (chipType == ChipType.WD2797))
                 lengthFlagSupported = true;
 
+            // Table "Features" of both data sheets (FD179X-02 page 1, WD279X page 114): these have an inverted data bus.
             if ((chipType == ChipType.FD1791) || (chipType == ChipType.FD1795) ||
                 (chipType == ChipType.WD2791) || (chipType == ChipType.WD2795))
                 invertedData = true;
 
-            // WD1770 / WD1772: 28-pin parts — support both FM and MFM, no side-select
-            // output, true data bus, and NO READY input (a motor-control output
-            // instead). On the Acorn 1770 board the drive-control latch selects
-            // drive / side / density, so the chip itself drives none of those.
-            if (chipType == ChipType.WD1772 || chipType == ChipType.WD1770)
-            {
-                doubleDensitySupported = true;   // also does FM single-density (BBC DFS)
-                doubleSideSupported = false;
-                invertedData = false;
-                // No READY input - the drive is always treated as ready (motor-on).
-                ReadyState = true;
-                // 28-pin: no side-select pin. The head side is driven entirely by the
-                // board (Atari ST: PSG port A bit 0 via SetExternalSide), never by a
-                // command bit.
-                hasExternalSideOnly = true;
-            }
-
-
+            // Only the 1795 and 1797 parts have a side select output. With all others the board picks the side.
+            hasExternalSideOnly = !HasSideSelectOutput;
         }
 
         /// <summary>
-        /// Reset internal logic. Sets StatusRegister to HEAD_LOADED (0x20)
-        /// matching the power-on state of the WD179X and the reference C
-        /// emulator (disk.c: static byte status = 0x20). The BIOS reads status
-        /// after Force Interrupt to detect whether a chip is present; HEAD_LOADED
-        /// in the initial response signals "FDC is alive".
+        /// The master reset pin.
         /// </summary>
+        /// <remarks>
+        /// <para>
+        /// On the FD179X and WD279X a reset puts 01h in the sector register and 03h in the command register, and the
+        /// Restore that this is runs when the pin goes high again, ready or not (FD179X-02 data sheet, page 2, and WD279X, page 112, pin 19;
+        /// page 10 of the first, RESTORE). The side select output goes to 0 (WD279X, page 113, pin 25). The WD1770
+        /// and WD1772 sheet has no Restore here: a reset "initializes the status register" (page 44, pin 13), and
+        /// nothing is said of the other registers, which keep their values.
+        /// </para>
+        /// <para>
+        /// CHOICE: the Restore has ended when this returns, and it raises no /INTRQ. The machines call this while
+        /// they are put together, before any clock runs. The READY pin is an input and keeps its level.
+        /// </para>
+        /// </remarks>
         internal void Reset()
         {
+            StopCommand();
+            if (DriveRequestInterrupt) ResetDRQ();
+            if (InterruptRequest) ResetIntrq();
+            SetInterruptConditions(0);
+
             SideSelectOutput = 0;
-            StatusRegister = (byte)StatusForType1Commands.HEAD_LOADED;
-            currentFloppyCommand = ExecutingCommand.NoActiveCommand;
-            // Drop any scheduled Accurate-mode edges so a reset mid-transfer
-            // doesn't fire a stale /INTRQ or /DRQ into the next command.
-            _intrqPending = false;
-            _drqPending = false;
-            _sectorLoadPending = false;
-            // Restart the disk-rotation phase (index pulse) from a known datum.
-            _indexPhaseNs = 0;
-            _lastIndexAdvanceNs = 0;
-            _lastStatusReadNowNs = 0;
+            currentFloppySide = 0;
+            _motorOn = false;
+            _spinUpPulsesLeft = 0;
+            _headLoaded = false;
+            _idleIndexPulses = 0;
+            StatusType1 = true;
+
+            byte errors = 0;
+            if (HasReadyInput)
+            {
+                SectorRegister = 1;
+                CommandRegister = 0x03;
+                DecodeCommandType1Bits();
+                MoveHeadToTrack0(out bool isFound);
+                if (!isFound) errors = (byte)StatusForType1Commands.SEEK_ERROR;
+            }
+            StatusRegister = WithDriveBits(errors);
         }
 
         /// <summary>
-        /// This input is sampled whenever a write command is received
+        /// Sets the write protect input, which the drive drives.
         /// </summary>
-        /// <param name="isWriteProtected"></param>
+        /// <param name="isWriteProtected"><see langword="true"/> when the disk in the drive may not be written.</param>
         internal void SetWriteProtect(bool isWriteProtected)
         {
             writeProtectActivated = isWriteProtected;
         }
 
-
-
         /// <summary>
-        /// This input selects either single or double density operation
+        /// Sets the density input (/DDEN).
         /// </summary>
-        /// <param name="isDoubleDensity"></param>
+        /// <param name="isDoubleDensity"><see langword="true"/> for double density (MFM), pin low.</param>
         internal void SetDoubleDensity(bool isDoubleDensity)
         {
-            doubleDensityActivated = false;
-            if (doubleDensitySupported)
-            {
-                doubleDensityActivated = isDoubleDensity;
-            }
+            doubleDensityActivated = isDoubleDensity;
         }
 
-
-
-        #endregion Constructor and Input/Output pins from the FDC chip
-
-
-        #region Insert and remove floppy disks
+        /// <summary>
+        /// Puts a disk in the drive. The head stays where it is.
+        /// </summary>
+        /// <param name="floppy">The disk, with its geometry set.</param>
+        /// <returns><see langword="true"/> when the disk has a geometry the controller can read.</returns>
         public bool InsertFloppy(FloppyDisk floppy)
         {
-            if (floppy.IsValid())
-            {
-                insertedFloppy = floppy;
-                sectorData = new byte[insertedFloppy.actualSectorSize];
+            if (floppy is null || !floppy.IsValid()) return false;
 
-                return true;
-            }
-            return false;
+            EndCommandOfRemovedDisk();
+            insertedFloppy = floppy;
+            sectorData = new byte[floppy.actualSectorSize];
+            writeProtectActivated = floppy.floppyWriteProtected;
+            return true;
         }
 
-
+        /// <summary>
+        /// Sets whether the disk in the drive is ready. The READY input is high only with a ready disk.
+        /// </summary>
+        /// <param name="rdy"><see langword="true"/> when the disk can be read.</param>
         public void SetFloppyReady(bool rdy)
         {
-            if (insertedFloppy is null) return;
-            insertedFloppy.floppyReady = rdy;
+            if (insertedFloppy is not null) insertedFloppy.floppyReady = rdy;
         }
 
+        /// <summary>
+        /// Takes the disk out of the drive.
+        /// </summary>
         public void RemoveFloppy()
         {
+            EndCommandOfRemovedDisk();
             insertedFloppy = null!;
-
-            sectorData = Array.Empty<byte>();
+            writeProtectActivated = false;
         }
-        #endregion
 
-        #region Read and write data registers (where special logic is needed)
+        // A read or write whose disk is taken away finds no more address marks. CHOICE: it ends as a sector that is
+        // not found; no document tells what a disk pulled out in the middle of a sector gives.
+        private void EndCommandOfRemovedDisk()
+        {
+            if (currentFloppyCommand == ExecutingCommand.NoActiveCommand) return;
+            StopCommand();
+            EndWithoutSector();
+        }
+
+        // True when the selected drive gives its signals: track 0, write protect and index.
+        private bool DriveAnswers => DrivePresent && (insertedFloppy is not null || AllowEmptyDrivePresent);
+
+        // The FD179X and WD279X have a READY input and a head load output. The WD1770 and WD1772 have a motor output
+        // in their place.
+        private bool HasReadyInput => chipType != ChipType.WD1770 && chipType != ChipType.WD1772;
+
+        // The level of the READY pin.
+        private bool IsReady => ReadyState && (insertedFloppy is null || insertedFloppy.floppyReady);
+
+        // ── The turning disk ─────────────────
+
+        // How far the disk turns with a read of the status when the clock has not moved since the last one: less than
+        // the index pulse is long, so that a loop of reads sees the pulse. It is no part of the chip. A machine that
+        // gives the chip no clock would wait for the pulse for ever without it.
+        private const long TurnPerStatusReadNs = FloppyTiming.IndexPulseWidthNs - FloppyTiming.IndexPulseWidthNs / 26;
+
+        private static readonly long s_turnNs = FloppyTiming.RevolutionNs(300);
+
+        // The time in which an address mark has to be found: five index pulses (FD179X-02 data sheet, flow charts on
+        // pages 10 and 11; WD279X, pages 120 and 121; WD1770/1772, page 50).
+        private static readonly long s_searchNs = FloppyTiming.AddressMarkSearchGiveupIndexPulses * s_turnNs;
+
+        // Head load output (HLD) of the FD179X and WD279X. The head load timing input (HLT) is taken as always high.
+        private bool _headLoaded;
+
+        // Motor output (MO) of the WD1770 and WD1772.
+        private bool _motorOn;
+
+        // Index pulses still to come until the motor that was switched on is at its speed.
+        private int _spinUpPulsesLeft;
+
+        // The command in the command register is to begin when they have come.
+        private bool _isWaitingForSpinUp;
+
+        private int _idleIndexPulses;
+
+        // Turns the disk on, and lets the chip see the index pulses that go by. The pulse begins where the turn does.
+        private void TurnDisk(long elapsedNs)
+        {
+            long position = _indexPhaseNs + elapsedNs;
+            if (position < s_turnNs)
+            {
+                _indexPhaseNs = position;
+                return;
+            }
+
+            _indexPhaseNs = position % s_turnNs;
+            if (DriveAnswers) SeeIndexPulses(position / s_turnNs);
+        }
+
+        private void SeeIndexPulses(long count)
+        {
+            if ((StatusRegister & (byte)StatusForType1Commands.BUSY) != 0)
+            {
+                _idleIndexPulses = 0;
+            }
+            else
+            {
+                _idleIndexPulses = (int)Math.Min(_idleIndexPulses + count, FloppyTiming.HeadUnloadIdleIndexPulses);
+                if (_idleIndexPulses >= FloppyTiming.HeadUnloadIdleIndexPulses) _headLoaded = false;
+                if (_idleIndexPulses >= FloppyTiming.MotorSpindownIdleRevs) _motorOn = false;
+            }
+
+            if (IrqIndexPulse) SetIntrq();
+
+            if (_spinUpPulsesLeft == 0) return;
+            _spinUpPulsesLeft = (int)Math.Max(_spinUpPulsesLeft - count, 0);
+            if (_spinUpPulsesLeft == 0 && _isWaitingForSpinUp) ExecuteCommand();
+        }
+
         internal void SetDataRegister(byte value)
         {
             DataRegister = value;
@@ -750,12 +844,19 @@ namespace RetroCore.Chips.WesternDigital.Floppy.FD179X
             {
                 case ExecutingCommand.WriteSector:
 
+                    _isNextSectorByteAwaited = false;
                     sectorData[dataPointer++] = DataRegister;
                     if (dataPointer >= insertedFloppy.actualSectorSize)
                     {
                         // Flush the full sector to the offset the write command
                         // computed, via the block-write callback (was a Seek+Write).
                         insertedFloppy.WriteAt(_writeOffset, sectorData);
+                        if (multiple_record_flag)
+                        {
+                            WriteNextSector();
+                            break;
+                        }
+
                         currentFloppyCommand = ExecutingCommand.NoActiveCommand;
 
                         if (TimingMode == FdcTimingMode.Accurate)
@@ -842,7 +943,7 @@ namespace RetroCore.Chips.WesternDigital.Floppy.FD179X
                         // Last byte of the sector consumed: the command completes.
                         // Reading the data register clears /DRQ; then /INTRQ asserts
                         // — the real "command complete" interrupt the WD179x raises
-                        // at end-of-transfer (XRoar read_sector_3). On the Dragon
+                        // at end-of-transfer (FD179X data sheet, page 3). On the Dragon
                         // this is the /NMI that breaks DragonDOS's SYNC read loop.
                         Logger.Log("!", Logger.LogLevel.Device);
                         ResetDRQ();
@@ -919,7 +1020,13 @@ namespace RetroCore.Chips.WesternDigital.Floppy.FD179X
 
             byte actualCommand = (byte)((CommandRegister & 0xF0) >> 4);
 
-            StatusType1 = false;
+            // Force Interrupt leaves the kind of status as it is when a command is running.
+            if (actualCommand != 0b1101)
+            {
+                StatusType1 = false;
+                if (!HasReadyInput && !StartMotor()) return;
+            }
+
             switch (actualCommand)
             {
                 #region Command Type I
@@ -989,481 +1096,369 @@ namespace RetroCore.Chips.WesternDigital.Floppy.FD179X
         }
 
         #region Execute Type I commands
+
+        // The five commands follow the flow chart "Type I command flow" (FD179X-02 data sheet, pages 9 and 10; WD279X,
+        // pages 119 and 120; WD1770/1772, pages 49 and 50), box by box. The head and the track register are at their
+        // end at once; the time the pulses take is added up and /INTRQ comes after it (CompleteType1Command).
+
+        // The pulses of the longest move: FFh to 0 in the track register, which the chip counts down during Restore.
+        // It is also how far in the head can go here. CHOICE: a drive has a stop some tracks behind its last one, but
+        // no data sheet of the controller knows where.
+        private const int LastHeadPosition = 255;
+
+        /// <summary>
+        /// Takes the flags of a Type I command apart (FD179X-02 data sheet, page 8, tables 1 and 2).
+        /// </summary>
         private void DecodeCommandType1Bits()
         {
-
-            t1_stepping_motor_rate = (byte)(CommandRegister & 0b11); // Bit 0+1
-
-            t1_verify_flag = ((CommandRegister & 0b00100) != 0);     // Bit 2
-            t1_head_load_flag = ((CommandRegister & 0b01000) != 0);    // Bit 3
-            t1_update_flag = ((CommandRegister & 0b10000) != 0);     // Bit 4
+            t1_stepping_motor_rate = (byte)(CommandRegister & 0b0000_0011);
+            t1_verify_flag = (CommandRegister & 0b0000_0100) != 0;
+            t1_head_load_flag = (CommandRegister & 0b0000_1000) != 0;
+            t1_update_flag = (CommandRegister & 0b0001_0000) != 0; // Step, Step-In and Step-Out only
         }
 
+        /// <summary>
+        /// Restore (0000hVrr): steps out until the drive says that the head is over track 0.
+        /// </summary>
+        /// <remarks>
+        /// When track 0 does not come after 255 pulses the FD179X (page 10) and the WD279X (page 119) end with SEEK
+        /// ERROR, whatever the command says. The WD1770 and WD1772 do so "providing the V flag is set" (page 50).
+        /// </remarks>
         private void ExecuteRestore()
         {
             DebugCommand("I", "ExecuteRestore");
-
-            DecodeCommandType1Bits();
-            currentFloppyCommand = ExecutingCommand.Restore;
-
-            // The drive is "connected" for detection purposes when DrivePresent is set.
-            // A connected-but-empty drive can still RESTORE (its stepper walks the head
-            // to the TR00 sensor) when the board reports drives without media
-            // (AllowEmptyDrivePresent — the Atari ST). On media-required boards an empty
-            // drive fails exactly as before.
-            bool restoreFails = !DrivePresent
-                || (insertedFloppy is null && !AllowEmptyDrivePresent);
-            if (restoreFails)
-            {
-                // No disk OR the selected drive isn't connected: the WD1772 attempts
-                // 255 step-out pulses, never sees the TR00 line go active, so it sets
-                // SEEK_ERROR (bit 4) and clears TRACK_00 (bit 2). The !DrivePresent
-                // case is how a multi-drive board (Atari ST) reports an absent drive
-                // when EmuTOS probes it via flop_detect_drive — no phantom drive B:.
-                // (MAME: wd_fdc.cpp counter==255 → S_RNF; Hatari: fdc.c:2265 FDC_STR_BIT_RNF)
-                TrackRegister = 0;
-                DataRegister = 0x00;
-                StatusRegister = (byte)StatusForType1Commands.SEEK_ERROR;
-                SetIntrq();
-                currentFloppyCommand = ExecutingCommand.NoActiveCommand;
-                return;
-            }
-
-            // Number of step-out pulses the real chip would issue to walk the head
-            // from its current position back to track 0 — drives the Accurate delay.
-            int restoreSteps = currentTrack;
-
-            TrackRegister = 0;
-            DataRegister = 0x00;
-            currentTrack = 0;
-
-            byte restoreStatus = (byte)((byte)StatusForType1Commands.HEAD_LOADED | (byte)StatusForType1Commands.TRACK_00);
-            CompleteType1Command(restoreStatus, restoreSteps, t1_verify_flag);
+            BeginType1Command();
+            int pulses = MoveHeadToTrack0(out bool isFound);
+            EndType1Command(pulses, !isFound && HasReadyInput);
         }
 
-
         /// <summary>
-        /// This command assumes that the Track Register contains the Track Number of the current position
-        /// of the read/write head and the Data Register contains the desired track numer.
-        /// The FD179X will update the Track Register and issue stepping pulses in the appropriate direction 
-        /// until the contents of the Track Register are equal to the contents of the Data Register (the desired track lockation)
-        /// An interrupt is generated at the completion of ths command
+        /// Seek (0001hVrr): steps until the track register holds what the data register holds.
         /// </summary>
         private void ExecuteSeek()
         {
             DebugCommand("I", "ExecuteSeek");
-
-            DecodeCommandType1Bits();
-
-            // The seek aborts (deferred NOT_READY) when the selected drive isn't
-            // connected, OR it is empty on a media-required board. A connected-but-empty
-            // drive on a board that reports empty drives (Atari ST,
-            // AllowEmptyDrivePresent) instead steps the head and completes — it just has
-            // no media to bound the target track against (handled below). The deferred
-            // completion matters because an interrupt-driven host (DragonDOS routes FDC
-            // /INTRQ → NMI) corrupts its stack if the NMI lands while its command-setup
-            // code is still running; a silent return stranded the host forever and hung
-            // the OS on `dir /d1`. The Type I status read re-derives S7 from the READY
-            // pin, so READY-high boards (DragonDOS) see a clean completion while
-            // READY-low boards see NOT_READY.
-            if (!DrivePresent || (insertedFloppy is null && !AllowEmptyDrivePresent))
-            {
-                int abortSteps = DataRegister > currentTrack ? DataRegister - currentTrack : currentTrack - DataRegister;
-                ScheduleCompletion((byte)StatusForType1Commands.NOT_READY,
-                    FloppyTiming.Type1CommandNs(chipType, t1_stepping_motor_rate, abortSteps, t1_verify_flag));
-                return;
-            }
-
-            currentFloppyCommand = ExecutingCommand.Seek;
-
-            // Remember where the head started so the Accurate delay can count the
-            // number of stepping pulses (|target − current|) this seek performs.
-            int seekFrom = currentTrack;
-            byte seekStatus;
-
-            // Bound the target against the media's track count ONLY when a disk is
-            // present. An empty-but-present drive has no media to validate against, so
-            // the head simply steps to the requested track (a later READ/WRITE then
-            // reports NOT_READY because there is no disk).
-            if (insertedFloppy is not null && DataRegister >= insertedFloppy.actualTracks)
-            {
-                // Target beyond the last track: seek error, head stays put.
-                seekStatus = (byte)((byte)StatusForType1Commands.SEEK_ERROR | (byte)StatusForType1Commands.HEAD_LOADED);
-            }
-            else
-            {
-                currentTrack = DataRegister;
-                TrackRegister = DataRegister;
-
-                seekStatus = (byte)StatusForType1Commands.HEAD_LOADED;
-            }
-
-            if (currentTrack == 0) seekStatus |= (byte)StatusForType1Commands.TRACK_00;
-
-            int seekSteps = seekFrom > currentTrack ? seekFrom - currentTrack : currentTrack - seekFrom;
-            CompleteType1Command(seekStatus, seekSteps, t1_verify_flag);
+            BeginType1Command();
+            EndType1Command(StepToDataRegister(), false);
         }
 
         /// <summary>
-        /// Upon recipt of this command, the FD179X issues one stepping puls to the disk drive.
-        /// The stepping motor direction is the same as in the previous step command.
-        /// After a delay determined bu the r1r0 field, a verification takes place if the V flags (verify_flag) is on.
-        /// If the u-flag (update_flag) is on, the Track Register is updated.
-        /// The h-bit (head_load_flag) allows the head to be loaded at the start of the command.
-        /// An interrupt is generated at the completion of ths command
+        /// Step (001Uhvrr): one pulse, in the direction of the last one.
         /// </summary>
         private void ExecuteStep()
         {
             DebugCommand("I", "ExecuteStep");
-
-            DecodeCommandType1Bits();
-            currentFloppyCommand = ExecutingCommand.Step;
-
-            if (insertedFloppy is null)
-            {
-                StatusRegister = (byte)StatusForType1Commands.SEEK_ERROR;
-                SetIntrq();
-                currentFloppyCommand = ExecutingCommand.NoActiveCommand;
-                return;
-            }
-
-            // step the head one more track
-            currentTrack += currentStepDirection;
-
-            // dont exceed number of actual tracks
-            if (currentTrack >= insertedFloppy.actualTracks)
-                currentTrack = insertedFloppy.actualTracks - 1; //zero based
-
-            // dont go below 0 track
-            if (currentTrack < 0)
-                currentTrack = 0;
-
-            StatusRegister = (byte)StatusForType1Commands.HEAD_LOADED;
-
-            if (currentTrack == 0) StatusRegister += (byte)StatusForType1Commands.TRACK_00;
-
-            if (t1_update_flag)
-                TrackRegister = (byte)currentTrack;
-
-            SetIntrq();
-
-            currentFloppyCommand = ExecutingCommand.NoActiveCommand;
+            StepOnce(currentStepDirection);
         }
 
         /// <summary>
-        /// Upon recipt of this command, the FD179X issues one stepping pulse in the direction towards track 76.
-        /// The stepping motor direction is the same as in the previous step command.
-        /// After a delay determined bu the r1r0 field, a verification takes place if the V flags (verify_flag) is on.
-        /// If the u-flag (update_flag) is on, the Track Register is updated.
-        /// The h-bit (head_load_flag) allows the head to be loaded at the start of the command.
-        /// An interrupt is generated at the completion of ths command
+        /// Step-In (010UhVrr): one pulse away from track 0.
         /// </summary>
         private void ExecuteStepIn()
         {
             DebugCommand("I", "ExecuteStepIn");
-
-            DecodeCommandType1Bits();
-            currentFloppyCommand = ExecutingCommand.StepIn;
-
-            // The stepper works without a disk: a board that reports empty drives
-            // (AllowEmptyDrivePresent) gets a normal step, as Restore and Seek already do.
-            if (insertedFloppy is null && !AllowEmptyDrivePresent)
-            {
-                StatusRegister = (byte)StatusForType1Commands.SEEK_ERROR;
-                SetIntrq();
-                currentFloppyCommand = ExecutingCommand.NoActiveCommand;
-                return;
-            }
-
-            // Set step direction
-            currentStepDirection = StepDirectionIn;
-
-            // step the head one more track
-            currentTrack += currentStepDirection;
-
-            // dont exceed number of actual tracks (no disk: nothing to count against,
-            // so only the size of the track register limits it)
-            int stepInLimit = insertedFloppy is null ? 256 : insertedFloppy.actualTracks;
-            if (currentTrack >= stepInLimit)
-                currentTrack = stepInLimit - 1; //zero based
-
-            byte stepStatus = (byte)StatusForType1Commands.HEAD_LOADED;
-            if (currentTrack == 0) stepStatus |= (byte)StatusForType1Commands.TRACK_00;
-
-            if (t1_update_flag)
-                TrackRegister = (byte)currentTrack;
-
-            // Step / StepIn / StepOut each issue exactly one stepping pulse.
-            CompleteType1Command(stepStatus, 1, t1_verify_flag);
+            StepOnce(StepDirectionIn);
         }
 
         /// <summary>
-        /// Upon recipt of this command, the FD179X issues one stepping pulse in the direction towards track 0.
-        /// The stepping motor direction is the same as in the previous step command.
-        /// After a delay determined bu the r1r0 field, a verification takes place if the V flags (verify_flag) is on.
-        /// If the u-flag (update_flag) is on, the Track Register is updated.
-        /// The h-bit (head_load_flag) allows the head to be loaded at the start of the command.
-        /// An interrupt is generated at the completion of ths command
+        /// Step-Out (011UhVrr): one pulse towards track 0.
         /// </summary>
         private void ExecuteStepOut()
         {
             DebugCommand("I", "ExecuteStepOut");
+            StepOnce(StepDirectionOut);
+        }
 
+        private void StepOnce(int direction)
+        {
+            BeginType1Command();
+            currentStepDirection = direction;
+            if (t1_update_flag) CountTrack();
+            EndType1Command(StepUnlessAtTrack0() ? 1 : 0, false);
+        }
+
+        // The first boxes of the chart: flags, no error, no data request, and the head load output. The motor is running
+        // by now (StartMotor).
+        private void BeginType1Command()
+        {
             DecodeCommandType1Bits();
-            currentFloppyCommand = ExecutingCommand.StepOut;
+            BeginCommand();
 
-            // See ExecuteStepIn: the stepper works without a disk.
-            if (insertedFloppy is null && !AllowEmptyDrivePresent)
+            // h = 1 loads the head now and V = 1 before the verify; with neither it is unloaded (FD179X-02, page 7).
+            if (HasReadyInput) _headLoaded = t1_head_load_flag || t1_verify_flag;
+        }
+
+        // What all commands but Force Interrupt begin with.
+        private void BeginCommand()
+        {
+            StopCommand();
+            StatusRegister = 0;
+            _idleIndexPulses = 0;
+            if (DriveRequestInterrupt) ResetDRQ();
+        }
+
+        /// <summary>
+        /// The first thing a WD1770 or WD1772 does with a command, Force Interrupt excepted: the spin-up of the motor.
+        /// </summary>
+        /// <remarks>
+        /// <para>
+        /// "If the h Flag is not set and the MO signal is low when a command is received", the chip "forces MO to a logic 1
+        /// and waits 6 revolutions before executing the command". With the motor running the command begins at once
+        /// (WD177X-00 data sheet, 1986, pages 1-7 and 1-8; WD1772-02, pages 1-32 and 1-33; the charts for Type I and Type
+        /// II, 1986, pages 1-7 and 1-9, with "wait 6 index pulses" before the steps, the E delay and the write protect
+        /// check). BUSY is set during the wait. The sheet of 1984 has the two answers of h the wrong way round (pages 48,
+        /// 49 and 51).
+        /// </para>
+        /// <para>
+        /// The pulses are counted, so the wait has no end while none come: with no disk in the drive, unless
+        /// <see cref="AllowEmptyDrivePresent"/> is set, or with a chip that is given no clock. Force Interrupt ends it. With
+        /// <see cref="FdcTimingMode.Instant"/> the motor is at its speed at once.
+        /// </para>
+        /// <para>
+        /// CHOICE: the count goes on when Force Interrupt ends the wait, and the spin-up bit comes on at its end. No
+        /// document tells.
+        /// </para>
+        /// </remarks>
+        /// <returns><see langword="true"/> when the command can begin.</returns>
+        private bool StartMotor()
+        {
+            bool isSpinUpDisabled = (CommandRegister & 0b0000_1000) != 0;
+            if (isSpinUpDisabled || _motorOn) return true;
+
+            _motorOn = true;
+            if (TimingMode == FdcTimingMode.Instant)
             {
-                StatusRegister = (byte)StatusForType1Commands.SEEK_ERROR;
-                SetIntrq();
-                currentFloppyCommand = ExecutingCommand.NoActiveCommand;
-                return;
+                _spinUpPulsesLeft = 0;
+                return true;
             }
 
-            // Set step direction
-            currentStepDirection = StepDirectionOut;
+            BeginCommand();
+            _spinUpPulsesLeft = FloppyTiming.MotorSpinupIndexPulses;
+            _isWaitingForSpinUp = true;
+            StatusType1 = (CommandRegister & 0b1000_0000) == 0;
+            StatusRegister = (byte)StatusForType1Commands.BUSY;
+            if (StatusType1) StatusRegister = WithDriveBits(StatusRegister);
+            return false;
+        }
 
-            // step the head one more track
-            currentTrack += currentStepDirection;
+        // Restore is a Seek from track FFh to track 0 that ends at the track 0 signal.
+        private int MoveHeadToTrack0(out bool isFound)
+        {
+            int pulses = 0;
+            if (DriveAnswers && currentTrack == 0)
+            {
+                TrackRegister = 0;
+                DataRegister = 0;
+            }
+            else
+            {
+                TrackRegister = 0xFF;
+                DataRegister = 0;
+                pulses = StepToDataRegister();
+            }
 
-            // dont go below 0 track
-            if (currentTrack < 0)
-                currentTrack = 0;
+            isFound = DriveAnswers && currentTrack == 0;
+            return pulses;
+        }
 
-            byte stepStatus = (byte)StatusForType1Commands.HEAD_LOADED;
-            if (currentTrack == 0) stepStatus |= (byte)StatusForType1Commands.TRACK_00;
+        private int StepToDataRegister()
+        {
+            int pulses = 0;
+            while (TrackRegister != DataRegister)
+            {
+                currentStepDirection = DataRegister > TrackRegister ? StepDirectionIn : StepDirectionOut;
+                CountTrack();
+                if (!StepUnlessAtTrack0()) break;
+                pulses++;
+            }
 
-            if (t1_update_flag)
-                TrackRegister = (byte)currentTrack;
+            return pulses;
+        }
 
-            // Step / StepIn / StepOut each issue exactly one stepping pulse.
-            CompleteType1Command(stepStatus, 1, t1_verify_flag);
+        // "+1 to TR" and "-1 to TR".
+        private void CountTrack()
+        {
+            TrackRegister = unchecked((byte)(TrackRegister + currentStepDirection));
+        }
+
+        // "Is head at track 0 and direction = 0?": then 0 goes to the track register and no pulse is given. A drive that
+        // does not answer gets the pulse, but its head does not move.
+        private bool StepUnlessAtTrack0()
+        {
+            if (DriveAnswers)
+            {
+                if (currentTrack == 0 && currentStepDirection == StepDirectionOut)
+                {
+                    TrackRegister = 0;
+                    return false;
+                }
+
+                currentTrack = Math.Min(currentTrack + currentStepDirection, LastHeadPosition);
+            }
+
+            return true;
+        }
+
+        // The verify, and the end. V = 1 compares the track number of the ID fields that come by with the track
+        // register; without a match in five turns the command ends with SEEK ERROR. The side is not looked at (WD279X data
+        // sheet, page 120, "Exceptions").
+        private void EndType1Command(int pulses, bool hasSeekError)
+        {
+            bool isSearchInVain = t1_verify_flag
+                && !(IsTrackOnDisk(currentTrack, HeadSide) && TrackRegister == currentTrack);
+            byte errors = hasSeekError || isSearchInVain ? (byte)StatusForType1Commands.SEEK_ERROR : (byte)0;
+
+            CompleteType1Command(WithDriveBits(errors), pulses, t1_verify_flag);
+            if (isSearchInVain && TimingMode == FdcTimingMode.Accurate) _intrqDueNs += s_searchNs;
         }
 
         #endregion Execute Type I commands
 
         #region Execute Type II commands
+
+        /// <summary>
+        /// Takes the flags of a Read Sector or Write Sector command apart (FD179X-02 data sheet, page 8, tables 1 and 2;
+        /// WD279X, page 117; WD1770/1772, page 48).
+        /// </summary>
+        /// <remarks>
+        /// Bits 3 and 1 depend on the chip:
+        ///  - 1795 and 1797: L, which table gives the sector length, and U, the level of the side select output. L is
+        ///    only kept: a sector here is as long as the sectors of the image.
+        ///  - 1791 and 1793: S, the side to compare the ID field with, and C, whether to compare at all.
+        ///  - WD1770 and WD1772: h, which leaves the motor as it is, and P, no write precompensation.
+        /// </remarks>
         private void DecodeCommandType2Bits()
         {
-            bool a0 = ((CommandRegister & 0b00001) != 0);     // Bit 0
-            bool f1 = ((CommandRegister & 0b00010) != 0);     // Bit 1
-            bool E = ((CommandRegister & 0b00100) != 0);     // Bit 2
-            bool f2 = ((CommandRegister & 0b01000) != 0);     // Bit 3
-            bool m = ((CommandRegister & 0b10000) != 0);      // Bit 4
+            bool bit1 = (CommandRegister & 0b0000_0010) != 0;
+            bool bit3 = (CommandRegister & 0b0000_1000) != 0;
 
-            // Set default value for side select (side = 0)
-            t2_side_select = 0;
+            multiple_record_flag = (CommandRegister & 0b0001_0000) != 0;
+            t2_flag_15ms_delay = (CommandRegister & 0b0000_0100) != 0;
+            t2_data_address_mark = (CommandRegister & 0b0000_0001) != 0 ? FormatDeletedDataMark : FormatDataMark;
+            t2_side_compare_flag = false;
+            t2_sector_length_flag = false;
 
-            // Bit 0
-            t2_data_address_mark = (byte)(a0 ? 0xFB : 0xF8);
-
-
-            // FD1791 and FD1793 specific - Enable/Disable compare for side 0 or 1
-            // (the WD2791 and WD2793 use the same S and C bits).
-            if (HasSideCompare)
-            {
-                t2_side_select = (byte)(f2 ? 1 : 0); // Side select for compare
-                t2_side_compare_flag = f1; //Side Compare flag(yes / no)
-            }
-
-            // Bit E (2)
-            t2_flag_15ms_delay = E;
-
-            // Bit f1 + f2 (FD1795/FD1797 and WD2795/WD2797: bit 1 is U, the side select output)
             if (HasSideSelectOutput)
             {
-                t2_side_select = (byte)(f1 ? 1 : 0);
-                SideSelectOutput = t2_side_select; // Update SSO
-
-                t2_sector_length_flag = f2;
+                t2_side_select = (byte)(bit1 ? 1 : 0);
+                t2_sector_length_flag = bit3;
+                SideSelectOutput = t2_side_select;
             }
-
-
-            t2_sector_length_flag = ((CommandRegister & 0b01000) != 0);     // Bit 3
-            multiple_record_flag = ((CommandRegister & 0b10000) != 0);     // Bit 4
-
+            else if (HasSideCompare)
+            {
+                t2_side_select = (byte)(bit3 ? 1 : 0);
+                t2_side_compare_flag = bit1;
+            }
         }
 
+        // The side the head reads: the one the board picks, or the one on the side select output.
+        private byte HeadSide => hasExternalSideOnly ? externalSide : SideSelectOutput;
+
+        // True when the disk has sectors on this track and side, so that ID fields come by.
+        private bool IsTrackOnDisk(int track, int side) =>
+            DrivePresent && insertedFloppy is not null && insertedFloppy.floppyReady
+            && track < insertedFloppy.actualTracks && side <= insertedFloppy.actualSides;
+
         /// <summary>
-        /// Helper function to validate that the current position for the read/write head is valid
+        /// Whether the ID field the command looks for comes by under the head.
         /// </summary>
-        /// <returns></returns>
         /// <param name="usesSectorRegister">
-        /// True for Read Sector and Write Sector, which look for the ID field whose sector
-        /// number is in the sector register. Read Address, Read Track and Write Track do not
-        /// use the sector register (WD177x data sheet, Type III commands), so a number left
-        /// there that the disk does not have - Read Address itself puts the ID field's TRACK
-        /// number there - must not make them fail.
+        /// <see langword="true"/> for Read Sector and Write Sector, which look for an ID field with the track number of
+        /// the track register, the number of the sector register and, when they compare it, the side (FD179X-02 data
+        /// sheet, pages 10-12). The commands for a whole track and Read Address take what comes.
         /// </param>
+        /// <returns><see langword="true"/> when it does.</returns>
         private bool ValidatePosition(bool usesSectorRegister = true)
         {
-            if (usesSectorRegister && SectorRegister > insertedFloppy.actualSectors) return false;
-            // Side out of range → no matching sector ID on that side (e.g. side 1 of a
-            // single-sided disk), so the command must fail RECORD_NOT_FOUND. This is
-            // how TOS distinguishes a single-sided disk (its side-1 probe fails) from a
-            // double-sided one — matching MAME (no IDAM on the absent side).
-            // actualSides is 0 for single-sided, 1 for double-sided, so the head side
-            // (0/1) is valid only when it does not exceed actualSides.
-            // (The previous check compared the side against actualTracks — a bug: it
-            // never rejected side 1 on a single-sided disk, so the probe wrongly
-            // succeeded and TOS mis-detected the disk as double-sided.)
-            if (currentFloppySide > insertedFloppy.actualSides) return false;
+            if (!IsTrackOnDisk(currentTrack, currentFloppySide)) return false;
+            if (!usesSectorRegister) return true;
 
-            return true;
+            int index = SectorRegister - insertedFloppy.firstSectorId;
+            return TrackRegister == currentTrack
+                && index >= 0 && index < insertedFloppy.actualSectors
+                && !(t2_side_compare_flag && t2_side_select != currentFloppySide)
+                && calculateSectorStartOffset() + insertedFloppy.actualSectorSize <= insertedFloppy.fileSize;
         }
 
         /// <summary>
-        /// Helper function to calculate where in the physical file we need to Seek() to find the sector data
+        /// The place of a sector in the image file: after the header come track 0 side 0, track 0 side 1, track 1 side 0
+        /// and so on, each with its sectors in the order of their numbers.
         /// </summary>
-        /// <returns></returns>
-        int calculateSectorStartOffset(bool useActualSector = true)
+        /// <param name="useActualSector">
+        /// <see langword="true"/> for the sector in the sector register, <see langword="false"/> for the first one of
+        /// the track.
+        /// </param>
+        /// <returns>The offset of its first byte.</returns>
+        private int calculateSectorStartOffset(bool useActualSector = true)
         {
-            int offset;
-
-            int sector = SectorRegister;
-            if (useActualSector == false)
-            {
-                sector = insertedFloppy.firstSectorId; // Used when reading/writing a TRACK (not a sector)
-            }
-
-            // Most formats (Dragon, CP/M, Atari ST) number sectors 1..N; BBC DFS/ADFS
-            // number them 0..N-1. firstSectorId selects the base so the formula works
-            // for both.
-            offset = ((currentTrack << insertedFloppy.actualSides) + currentFloppySide)
-                * insertedFloppy.actualSectors * insertedFloppy.actualSectorSize
-                + (sector - insertedFloppy.firstSectorId) * insertedFloppy.actualSectorSize;
-
-            return offset + insertedFloppy.headerSize; //skip header if it exists
-
+            int sector = useActualSector ? SectorRegister - insertedFloppy.firstSectorId : 0;
+            int trackSide = currentTrack * (insertedFloppy.actualSides + 1) + currentFloppySide;
+            return insertedFloppy.headerSize
+                + (trackSide * insertedFloppy.actualSectors + sector) * insertedFloppy.actualSectorSize;
         }
 
-
-
-        bool initCommand(byte cmdType, ExecutingCommand cmd)
+        /// <summary>
+        /// Begins a Type II or Type III command: flags, side, head, and the checks it can fail at.
+        /// </summary>
+        /// <remarks>
+        /// A chip with a READY input does nothing when it is low but set NOT READY and /INTRQ (FD179X-02 data sheet,
+        /// page 8 and the chart on page 11). A track or sector that does not come by in five turns gives RECORD NOT
+        /// FOUND and /INTRQ (the same chart).
+        /// </remarks>
+        /// <param name="cmdType">2 or 3.</param>
+        /// <param name="cmd">The command.</param>
+        /// <returns><see langword="true"/> when the command runs, <see langword="false"/> when it has ended.</returns>
+        private bool initCommand(byte cmdType, ExecutingCommand cmd)
         {
-            switch (cmdType)
+            BeginCommand();
+            if (cmdType == 2) DecodeCommandType2Bits();
+            else DecodeCommandType3Bits();
+
+            currentFloppySide = HeadSide;
+            if (HasReadyInput)
             {
-                case 2:
-                    DecodeCommandType2Bits();
-                    break;
-                case 3:
-                    DecodeCommandType3Bits();
-                    break;
-                default:
-                    // Unexpected, probably bug in code                    
-                    StatusRegister = (byte)StatusForType23Commands.NOT_READY;
-                    currentFloppyCommand = ExecutingCommand.NoActiveCommand;
+                if (!IsReady)
+                {
+                    ScheduleCompletion((byte)StatusForType23Commands.NOT_READY,
+                        FloppyTiming.ByteTransferNs(doubleDensityActivated));
                     return false;
+                }
+                _headLoaded = true;
             }
 
-            // 28-pin parts (WD1770/1772) have no side-select pin — the board drives
-            // the head side (Atari ST: PSG port A bit 0). 40-pin parts take the side
-            // from the command's side-select bit.
-            currentFloppySide = hasExternalSideOnly ? externalSide : t2_side_select;
+            if (!ValidatePosition(cmdType == 2))
+            {
+                EndWithoutSector();
+                return false;
+            }
+
             currentFloppyCommand = cmd;
-
-            // No floppy in the selected drive. What a Type II/III command reports
-            // depends on the READY input (pin 32):
-            //  - READY DEASSERTED: the drive electronics signal not-ready (boards
-            //    that gate READY off drive-select, e.g. Atari ST / Tiki100). The
-            //    chip refuses to execute and reports S7 NOT_READY.
-            //  - READY ASSERTED (DragonDOS ties pin 32 permanently HIGH): the chip
-            //    DOES start the command, spins searching for the sector's ID field,
-            //    never finds one on the empty drive and reports RECORD_NOT_FOUND.
-            //    That is the error a DragonDOS-class driver is written to handle.
-            //    Reporting NOT_READY on such a board — which can NEVER assert S7 —
-            //    makes NitrOS-9's ddisk miss the error (its mask only tests RNF/CRC),
-            //    treat the untransferred sector buffer as a valid directory and
-            //    derail (symptom: `dir /d1` on an unmounted drive corrupts the
-            //    screen). Either way INTRQ fires so the host's ISR is released.
-            if (insertedFloppy is null)
-            {
-                byte abortStatus = ReadyState
-                    ? (byte)StatusForType23Commands.RECORD_NOT_FOUND
-                    : (byte)StatusForType23Commands.NOT_READY;
-
-                // DEFER the completion /INTRQ (see ScheduleCompletion). A synchronous
-                // interrupt here lands while the host's command-setup code is still
-                // running and corrupts its stack (NitrOS-9 ddisk's NMIService blindly
-                // drops a fixed stack frame). The delay mirrors the real chip: a
-                // READY-high empty drive spins ~5 index pulses hunting the address
-                // mark before RECORD_NOT_FOUND; a READY-low drive aborts after head
-                // settle with NOT_READY.
-                long abortDelayNs = ReadyState
-                    ? FloppyTiming.AddressMarkSearchGiveupIndexPulses * FloppyTiming.IndexPeriodNs()
-                    : FloppyTiming.SettleTimeNs(chipType);
-                ScheduleCompletion(abortStatus, abortDelayNs);
-                return false;
-            }
-
-
-            // If we (mostly for testing) flag the "disk" as not ready return NOT_READY
-            if (!insertedFloppy.floppyReady)
-            {
-                StatusRegister = (byte)StatusForType23Commands.NOT_READY;
-                currentFloppyCommand = ExecutingCommand.NoActiveCommand;
-                SetIntrq();
-                return false;
-            }
-
-            // Validate that we are not having invalid positions of the read/write head
-            if (!ValidatePosition(usesSectorRegister: cmdType == 2))
-            {
-                StatusRegister = (byte)StatusForType23Commands.RECORD_NOT_FOUND;
-                currentFloppyCommand = ExecutingCommand.NoActiveCommand;
-                SetIntrq();
-                return false;
-            }
-
             return true;
         }
 
+        private void EndWithoutSector()
+        {
+            ScheduleCompletion((byte)StatusForType23Commands.RECORD_NOT_FOUND, s_searchNs);
+        }
+
         /// <summary>
-        /// Read Sector - Type II command
-        /// 
-        /// Upon the receipt of the Read Sector command, the head is loaded. The Busy status bit is set, 
-        /// and when an ID field is encountered that has the correct track number, correct sector number, correct side number and correct CRC,
-        /// the data field is presented to the computer.
-        /// 
-        /// When the first charcter or byte of the data field has been shifted through the DSR, it is transfered to the DataRegster (DR), and DRQ is generated.
-        /// When the next byte is accumulated in the DSR, it is transfered to the DataRegister (DR) and another DRQ is generated.
-        /// 
-        /// At the end of the Read operation, the type of Data AddressMark encountered in the data fields is recorded in the Status Register (bit 5) as
-        /// Bit 5
-        /// * 1 = Deleted Data Mark
-        /// * 0 = Data Mark
-        /// 
+        /// Goes on with the next sector of a Read Sector with the m flag set.
         /// </summary>
-        /// <summary>
-        /// Advance a "Read Sector, multiple" transfer to the next sector on the
-        /// current track: increment the sector register, load that sector's data and
-        /// re-raise /DRQ for its first byte. Returns false (so the command completes)
-        /// when the track has no further sector or the next sector would read past
-        /// the end of the image — on real hardware the host normally terminates the
-        /// transfer earlier via Force Interrupt (the Atari ST DMA sector-count).
-        /// </summary>
-        /// <returns>True when the next sector was loaded and streaming continues.</returns>
+        /// <remarks>
+        /// The sector register counts up. When it goes past the last sector of the track the command ends with RECORD NOT
+        /// FOUND (FD179X-02 data sheet, pages 11 and 12), after the search that every missing sector takes.
+        /// </remarks>
+        /// <returns>
+        /// <see langword="true"/> when the chip has taken care of what comes next, a sector or the end.
+        /// </returns>
         private bool LoadNextSector()
         {
-            // Next sector ID on this track; stop once we step past the last one.
-            int nextSector = SectorRegister + 1;
-            if (nextSector - insertedFloppy.firstSectorId >= insertedFloppy.actualSectors)
-                return false;
-
-            SectorRegister = (byte)nextSector;
-
-            long offset = calculateSectorStartOffset();
-            if (offset + insertedFloppy.actualSectorSize > insertedFloppy.fileSize)
-                return false;
-
-            byte[] sectorBytes = insertedFloppy.ReadAt(offset, insertedFloppy.actualSectorSize);
-            System.Array.Copy(sectorBytes, 0, sectorData, 0, insertedFloppy.actualSectorSize);
-            dataPointer = 0;
-
-            // Keep BUSY + stream the next sector's first byte.
-            StatusRegister = (byte)StatusForType23Commands.BUSY;
-            if (TimingMode == FdcTimingMode.Accurate)
+            SectorRegister++;
+            if (!ValidatePosition() || !LoadSectorForRead())
+            {
+                EndWithoutSector();
+            }
+            else if (TimingMode == FdcTimingMode.Accurate)
             {
                 _drqPending = true;
                 _drqDueNs = _nowNs + FirstReadByteNs;
@@ -1472,9 +1467,13 @@ namespace RetroCore.Chips.WesternDigital.Floppy.FD179X
             {
                 SetDRQ();
             }
+
             return true;
         }
 
+        /// <summary>
+        /// Read Sector - Type II command
+        /// </summary>
         private void ExecuteReadSector()
         {
             DebugCommand("II", "ExecuteReadSector");
@@ -1502,9 +1501,8 @@ namespace RetroCore.Chips.WesternDigital.Floppy.FD179X
             //
             // CRITICAL: /INTRQ is NOT asserted here. On the real WD179x /INTRQ
             // fires ONLY at the END of the command — after the last data byte —
-            // not at the start (datasheet: "INTRQ ... set at the completion of
-            // any command"; XRoar wd279x.c state read_sector_3 does
-            // `status &= ~BUSY; SET_INTRQ` only once bytes_left hits 0). Asserting
+            // not at the start (FD179X data sheet, page 3: INTRQ is set at the
+            // completion of any command). BUSY goes away at the same time. Asserting
             // it at the start fired a premature /NMI on the Dragon (DragonDOS wires
             // /INTRQ → NMI) and aborted the boot-sector read with ?BT ERROR.
             StatusRegister = (byte)StatusForType23Commands.BUSY;
@@ -1514,7 +1512,7 @@ namespace RetroCore.Chips.WesternDigital.Floppy.FD179X
                 // Pulse /DRQ once per byte at the data-transfer rate. The first byte's
                 // /DRQ is scheduled one byte-time out; the guest detects it (DragonDOS
                 // polls the PIA CB1 latch) then transfers each byte via the SYNC/DRQ
-                // handshake (XRoar pulses SET_DRQ per byte in read_sector_2). Holding
+                // handshake (FD179X data sheet, pages 11-12: one DRQ per byte). Holding
                 // /DRQ level-high instead would give only ONE CB1 edge and hang the
                 // guest's SYNC loop after the first byte.
                 _drqPending = true;
@@ -1570,18 +1568,14 @@ namespace RetroCore.Chips.WesternDigital.Floppy.FD179X
 
             if (!initCommand(2, ExecutingCommand.WriteSector)) return;
 
-            long offset = calculateSectorStartOffset();
+            _isNextSectorByteAwaited = false;
+            RequestSectorForWrite();
+        }
 
-            // Validate the target lies within the image, then remember the offset
-            // so the data-register transfer flushes the full sector to it.
-            if (offset + insertedFloppy.actualSectorSize > insertedFloppy.fileSize)
-            {
-                StatusRegister = (byte)StatusForType23Commands.RECORD_NOT_FOUND;
-                currentFloppyCommand = ExecutingCommand.NoActiveCommand;
-                return;
-            }
-
-            _writeOffset = offset;
+        // Asks the host for the first byte of the sector in the sector register, which ValidatePosition has found.
+        private void RequestSectorForWrite()
+        {
+            _writeOffset = calculateSectorStartOffset();
             dataPointer = 0;
 
             if (TimingMode == FdcTimingMode.Accurate)
@@ -1600,6 +1594,60 @@ namespace RetroCore.Chips.WesternDigital.Floppy.FD179X
                 SetDRQ();
             }
         }
+
+        // The first byte of the second or a later sector of a Write Sector with the m flag is asked for and not there yet.
+        private bool _isNextSectorByteAwaited;
+
+        // When the chip gives up waiting for it.
+        private long _nextSectorByteLimitNs;
+
+        // From the last data byte of a sector to the look at the data register for the next one, in double density: two
+        // CRC bytes and FFh; 24 bytes of gap, 12 zeros, three A1h, the mark, four bytes and two of CRC; then 2 bytes, the
+        // request, and 9 bytes (WD1770/1772 data sheet, page 54, chart, and page 60, recommended format).
+        private const int BytesToNextSectorWrite = 3 + 24 + 12 + 3 + 1 + 4 + 2 + 2 + 9;
+
+        /// <summary>
+        /// Goes on with the next sector of a Write Sector with the m flag set.
+        /// </summary>
+        /// <remarks>
+        /// "+1 to sector reg", and back to the write protect check and the search for the ID field (FD179X-02 data sheet,
+        /// charts on pages 11 and 12; WD1770/1772, pages 51 to 54). Past the last sector of the track the command ends
+        /// with RECORD NOT FOUND, after the search that every missing sector takes (FD179X-02, page 12; WD279X, pages 121
+        /// and 122; WD1770/1772, page 51). CHOICE: the next sector comes under the head at once, as with Read Sector; the
+        /// images do not say how long the gap between two sectors is.
+        /// </remarks>
+        private void WriteNextSector()
+        {
+            _drqPending = false;
+            SectorRegister++;
+            if (writeProtectActivated)
+            {
+                RefuseWriteProtected();
+            }
+            else if (!ValidatePosition())
+            {
+                EndWithoutSector();
+            }
+            else
+            {
+                _isNextSectorByteAwaited = true;
+                _nextSectorByteLimitNs = _nowNs + BytesToNextSectorWrite * FloppyTiming.ByteTransferNs(doubleDensityActivated);
+                RequestSectorForWrite();
+            }
+        }
+
+        // "Has DR been loaded by computer? No: INTRQ, reset BUSY, set LOST DATA" (FD179X-02 data sheet, page 12;
+        // WD1770/1772, page 54). It is how the command ends for a host that has no more sectors and does not stop it with
+        // Force Interrupt. CHOICE: only between two sectors. For the first one the host has all the time it wants, because
+        // the time the disk takes to bring that sector is not modelled. A chip without a clock waits for ever.
+        private void LoseNextSectorWrite()
+        {
+            StopCommand();
+            if (DriveRequestInterrupt) ResetDRQ();
+            StatusRegister = (byte)StatusForType23Commands.LOST_DATA;
+            SetIntrq();
+        }
+
         #endregion Execute Type II commands
 
         #region Execute Type III commands
@@ -1668,7 +1716,7 @@ namespace RetroCore.Chips.WesternDigital.Floppy.FD179X
             _idField[5] = (byte)(crc & 0xFF);
 
             // The real WD177x copies the ID's TRACK byte into the Sector Register during
-            // Read Address (MAME wd_fdc.cpp READ_ID_BLOCK_TO_DMA).
+            // Read Address (WD1770/1772 data sheet, page 55).
             SectorRegister = track;
 
             dataPointer = 0;
@@ -1685,10 +1733,8 @@ namespace RetroCore.Chips.WesternDigital.Floppy.FD179X
         }
 
         /// <summary>
-        /// Read Track - Type III command. Synthesises a standard IBM-MFM double-density raw
-        /// track (GAP/sync/IAM, per-sector IDAM+ID+CRC and DAM+data+CRC, gaps) so a
-        /// track-scanning protection finds the sync + address marks. The previous version
-        /// returned packed sector data of the wrong length.
+        /// Read Track - Type III command. Gives all bytes from one index pulse to the next: gaps,
+        /// sync bytes, marks, address fields, data and checksums (see <see cref="BuildRawTrack"/>).
         /// </summary>
         private void ExecuteReadTrack()
         {
@@ -1702,64 +1748,122 @@ namespace RetroCore.Chips.WesternDigital.Floppy.FD179X
             SetDRQ();
         }
 
+        // The bytes of a double-density track (WD177x data sheet, "Write Track" and "Control bytes for
+        // initialization").
+        private const byte TrackGapByte = 0x4E;
+        private const byte TrackSyncZero = 0x00;
+        private const byte TrackSyncMark = 0xA1;
+        private const byte TrackIdMark = 0xFE;
+        private const byte TrackDataMark = 0xFB;
+
+        // Between the ID field and the data mark: the controller counts these bytes when it writes a sector, so
+        // they are the same in every format (WD177x data sheet, "Write Sector").
+        private const int TrackGapAfterId = 22;
+        private const int TrackZerosBeforeData = 12;
+        private const int TrackMarkSyncs = 3;
+
+        // Everything of a sector but its data, the zeros before its ID field and the gap after its data: sync,
+        // mark, four bytes and checksum; the gap above; sync, mark and checksum.
+        private const int TrackSectorOverhead =
+            TrackMarkSyncs + 1 + 4 + 2 + TrackGapAfterId + TrackZerosBeforeData + TrackMarkSyncs + 1 + 2;
+
+        // The gaps that formats leave free: bytes at the start of the track, zeros before each ID field, bytes
+        // after each data field. The first row is the format of the Atari ST ("Atari ST Internals", listing of the
+        // format routine), 9 or 10 sectors of 512 bytes. The others are for tracks with more on them, all from
+        // J.-L. Guérin, "Floppy disk software": 18 of 256 bytes, 29 of 128 and 11 of 512.
+        private static readonly byte[] TrackGapSets =
+        {
+            60, 12, 40,
+            42, 11, 26,
+            40, 10, 25,
+            10, 3, 1,
+        };
+
         /// <summary>
-        /// Build <see cref="_rawTrack"/> for the current track/side: GAP1, then for each
-        /// sector GAP2 + 3xA1 sync + IDAM + ID(+CRC) + gap + 3xA1 sync + DAM + data(+CRC) +
-        /// gap, padded with 0x4E to the standard DD track length.
+        /// Makes the bytes that Read Track gives for the track under the head, from one index pulse to the next.
         /// </summary>
+        /// <remarks>
+        /// A sector image has the data only, so the rest is put together in the ordinary double-density layout:
+        ///  - a gap of 4Eh at the start;
+        ///  - for each sector zeros, three A1h, FEh, track, side, sector, size code and checksum, 22 bytes 4Eh,
+        ///    12 zeros, three A1h, FBh, the data, their checksum and a gap of 4Eh;
+        ///  - 4Eh up to the index pulse.
+        /// There is no index mark: the controller does not need it, and the ST does not write it. The sectors
+        /// stand in the order of their numbers. The gaps are the widest known ones that fit in one turn. A track
+        /// that holds more than 6250 bytes was written at twice the speed (high density) or four times. A sector
+        /// that lies past the end of the image is left out.
+        /// The controller also takes a pattern inside the data for a sync mark and then shifts the bytes behind
+        /// it; the bytes here are never shifted.
+        /// </remarks>
         private void BuildRawTrack()
         {
-            int trackLen = FloppyTiming.TrackBytesStandardDD;
-            if (_rawTrack.Length < trackLen) _rawTrack = new byte[trackLen];
+            int sectors = insertedFloppy.actualSectors;
+            int size = insertedFloppy.actualSectorSize;
+            FindTrackLayout(sectors, size, out int length, out int gapSet);
+            if (_rawTrack.Length < length) _rawTrack = new byte[length];
+            _rawTrackLen = length;
 
-            int sectorCount = insertedFloppy.actualSectors > 0 ? insertedFloppy.actualSectors : 1;
-            int secSize = insertedFloppy.actualSectorSize;
-            byte sizeCode = MapSectorSizeToType(secSize);
             byte track = (byte)currentTrack;
             byte side = currentFloppySide;
-
-            int p = 0;
-            for (int i = 0; i < 60 && p < trackLen; i++) _rawTrack[p++] = 0x4E;   // GAP1
-
-            for (int s = 0; s < sectorCount && p < trackLen; s++)
+            byte sizeCode = MapSectorSizeToType(size);
+            long offset = calculateSectorStartOffset(false);
+            int at = PutTrackBytes(0, TrackGapByte, TrackGapSets[gapSet]);
+            for (int i = 0; i < sectors && offset + size <= insertedFloppy.fileSize; i++, offset += size)
             {
-                byte idSector = (byte)(insertedFloppy.firstSectorId + s);
+                byte id = (byte)(insertedFloppy.firstSectorId + i);
+                at = PutTrackBytes(at, TrackSyncZero, TrackGapSets[gapSet + 1]);
+                at = PutTrackBytes(at, TrackSyncMark, TrackMarkSyncs);
+                _rawTrack[at++] = TrackIdMark;
+                _rawTrack[at++] = track;
+                _rawTrack[at++] = side;
+                _rawTrack[at++] = id;
+                _rawTrack[at++] = sizeCode;
+                at = PutTrackChecksum(at, ComputeIdCrc(TrackIdMark, track, side, id, sizeCode));
 
-                for (int i = 0; i < 12 && p < trackLen; i++) _rawTrack[p++] = 0x00;   // GAP2 (ID pre-gap)
-                for (int i = 0; i < 3 && p < trackLen; i++) _rawTrack[p++] = 0xA1;     // sync
-                if (p < trackLen) _rawTrack[p++] = 0xFE;                                // IDAM
-                if (p < trackLen) _rawTrack[p++] = track;
-                if (p < trackLen) _rawTrack[p++] = side;
-                if (p < trackLen) _rawTrack[p++] = idSector;
-                if (p < trackLen) _rawTrack[p++] = sizeCode;
-                ushort idCrc = ComputeIdCrc(0xFE, track, side, idSector, sizeCode);
-                if (p < trackLen) _rawTrack[p++] = (byte)(idCrc >> 8);
-                if (p < trackLen) _rawTrack[p++] = (byte)(idCrc & 0xFF);
-
-                for (int i = 0; i < 22 && p < trackLen; i++) _rawTrack[p++] = 0x4E;    // GAP3a
-                for (int i = 0; i < 12 && p < trackLen; i++) _rawTrack[p++] = 0x00;    // GAP3b (data pre-gap)
-                for (int i = 0; i < 3 && p < trackLen; i++) _rawTrack[p++] = 0xA1;     // sync
-                if (p < trackLen) _rawTrack[p++] = 0xFB;                                // DAM
-
-                // Sector data from the image (compute the byte offset directly). actualSides
-                // is 0 for single-sided / 1 for double-sided, so SHIFT the track by it
-                // (×1 / ×2) for the per-track stride — exactly as calculateSectorStartOffset
-                // does. (A multiply by actualSides would be ×0 single-sided → always track 0.)
-                long offset = insertedFloppy.headerSize
-                    + (((long)(currentTrack << insertedFloppy.actualSides) + side) * sectorCount + s) * secSize;
-                byte[] data = (offset >= 0 && offset + secSize <= insertedFloppy.fileSize)
-                    ? insertedFloppy.ReadAt(offset, secSize)
-                    : new byte[secSize];
-                ushort dataCrc = ComputeDataCrc(data, secSize);
-                for (int i = 0; i < secSize && p < trackLen; i++) _rawTrack[p++] = data[i];
-                if (p < trackLen) _rawTrack[p++] = (byte)(dataCrc >> 8);
-                if (p < trackLen) _rawTrack[p++] = (byte)(dataCrc & 0xFF);
-
-                for (int i = 0; i < 40 && p < trackLen; i++) _rawTrack[p++] = 0x4E;    // GAP4
+                at = PutTrackBytes(at, TrackGapByte, TrackGapAfterId);
+                at = PutTrackBytes(at, TrackSyncZero, TrackZerosBeforeData);
+                at = PutTrackBytes(at, TrackSyncMark, TrackMarkSyncs);
+                _rawTrack[at++] = TrackDataMark;
+                byte[] data = insertedFloppy.ReadAt(offset, size);
+                Array.Copy(data, 0, _rawTrack, at, size);
+                at = PutTrackChecksum(at + size, ComputeDataCrc(data, size));
+                at = PutTrackBytes(at, TrackGapByte, TrackGapSets[gapSet + 2]);
             }
+            PutTrackBytes(at, TrackGapByte, length - at);
+        }
 
-            while (p < trackLen) _rawTrack[p++] = 0x4E;   // GAP5 (fill to standard length)
-            _rawTrackLen = trackLen;
+        /// <summary>
+        /// Finds the length of a track and the gaps with which its sectors fit in it.
+        /// </summary>
+        /// <param name="sectors">Sectors on the track.</param>
+        /// <param name="size">Data bytes in a sector.</param>
+        /// <param name="length">Bytes on one turn.</param>
+        /// <param name="gapSet">Where the gaps start in <see cref="TrackGapSets"/>.</param>
+        private static void FindTrackLayout(int sectors, int size, out int length, out int gapSet)
+        {
+            for (length = FloppyTiming.TrackBytesStandardDD; ; length *= 2)
+            {
+                for (gapSet = 0; gapSet < TrackGapSets.Length; gapSet += 3)
+                {
+                    int perSector = TrackGapSets[gapSet + 1] + TrackSectorOverhead + size + TrackGapSets[gapSet + 2];
+                    if (TrackGapSets[gapSet] + (long)sectors * perSector <= length) return;
+                }
+            }
+        }
+
+        // Puts the same byte a number of times on the track and gives the place behind it.
+        private int PutTrackBytes(int at, byte value, int count)
+        {
+            _rawTrack.AsSpan(at, count).Fill(value);
+            return at + count;
+        }
+
+        // The checksum stands on the disk with its high byte first.
+        private int PutTrackChecksum(int at, ushort crc)
+        {
+            _rawTrack[at] = (byte)(crc >> 8);
+            _rawTrack[at + 1] = (byte)crc;
+            return at + 2;
         }
 
         /// <summary>
@@ -2114,129 +2218,135 @@ namespace RetroCore.Chips.WesternDigital.Floppy.FD179X
         /// This command can be loaded into the command register at any time. If there is a current command under execution (Busy Status Bit set),
         /// the command will be terminated and an interrupt will be generated when the condition specified in the I0 through the I3 field is detected
         /// </summary>
+        /// <remarks>
+        /// <para>
+        /// FD179X-02 data sheet, page 16; WD279X, pages 125 and 126; WD1770/1772, page 58:
+        /// </para>
+        /// <para>
+        ///  - With a command running only BUSY goes away and the other status bits stay. With none the status becomes that
+        ///    of a Type I command.
+        ///  - I0 (bit 0) is the READY input going high, I1 (bit 1) going low, I2 (bit 2) every index pulse, I3 (bit 3) at
+        ///    once. More than one may be set. The WD1770 and WD1772 do not look at I0 and I1.
+        ///  - With I3 set /INTRQ stays up through status reads and commands. Only a Force Interrupt with no bit set (D0h)
+        ///    lets the next status read or command clear it.
+        /// </para>
+        /// <para>
+        /// No document tells how long a condition lasts. CHOICE: until the next Force Interrupt.
+        /// </para>
+        /// </remarks>
         private void ExecuteForceInterrupt()
         {
             DebugCommand("IV", "ExecuteForceInterrupt");
 
-            if (!IrqImmediateInterrupt)
-                ResetIntrq();
+            bool isCommandRunning = (StatusRegister & (byte)StatusForType1Commands.BUSY) != 0;
+            StopCommand();
 
-            // Force Interrupt terminates any command in progress — including an
-            // Accurate-mode Type I completion OR a Type II read still waiting on a
-            // scheduled /INTRQ or per-byte /DRQ. Cancel both pending edges.
+            // Loading the command register clears /INTRQ, but not the one of I3.
+            if (InterruptRequest && !IrqImmediateInterrupt) ResetIntrq();
+
+            int conditions = CommandRegister & 0x0F;
+            SetInterruptConditions(HasReadyInput ? conditions : conditions & ~0b0011, IrqImmediateInterrupt && conditions != 0);
+
+            if (isCommandRunning)
+            {
+                StatusRegister = (byte)(StatusRegister & ~(int)StatusForType1Commands.BUSY);
+            }
+            else
+            {
+                StatusType1 = true;
+                StatusRegister = WithDriveBits(0);
+            }
+
+            if ((conditions & 0b1000) != 0) SetIntrq();
+        }
+
+        private void SetInterruptConditions(int conditions, bool keepsImmediate = false)
+        {
+            IrqNotReadyToReady = (conditions & 0b0001) != 0;
+            IrqReadyToNotReady = (conditions & 0b0010) != 0;
+            IrqIndexPulse = (conditions & 0b0100) != 0;
+            IrqImmediateInterrupt = (conditions & 0b1000) != 0 || keepsImmediate;
+        }
+
+        // Forgets the running command and all that it still had to do. The lines and the status stay.
+        private void StopCommand()
+        {
+            currentFloppyCommand = ExecutingCommand.NoActiveCommand;
             _intrqPending = false;
             _drqPending = false;
             _sectorLoadPending = false;
-
-            currentFloppyCommand = ExecutingCommand.ForceInterrupt;
-
-
-            // Interrupt Condition Flags
-            IrqNotReadyToReady = (CommandRegister & 1) != 0;
-            IrqReadyToNotReady = (CommandRegister & 2) != 0;
-            IrqIndexPulse = (CommandRegister & 4) != 0;
-            IrqImmediateInterrupt = (CommandRegister & 8) != 0; // Doc says: "requires a RESET, see Note" ..
-
-
-            // Per WD179X-02 spec: Force Interrupt with I0-I3=0 resets BUSY
-            // but does NOT load or change the Type I status register. Status
-            // persists from whatever the previous command set.
-            if ((CommandRegister & 0x0F) == 0x00)
-            {
-                StatusRegister = (byte)(StatusRegister & ~(byte)StatusForType1Commands.BUSY);
-                currentFloppyCommand = ExecutingCommand.NoActiveCommand;
-                return;
-            }
-
-            // I0-I3 non-zero: terminate current command and generate interrupt
-            // per the condition flags.
-            if ((StatusRegister & (byte)StatusForType1Commands.BUSY) != 0)
-            {
-                StatusRegister = (byte)(StatusRegister & ~(byte)StatusForType1Commands.BUSY);
-                StatusType1 = true;
-            }
-
-            if (IrqImmediateInterrupt)
-                SetIntrq();
-
-            currentFloppyCommand = ExecutingCommand.NoActiveCommand;
+            _isNextSectorByteAwaited = false;
+            _isWaitingForSpinUp = false;
         }
+
         #endregion Execute Type IV commands
 
-
-        #region Helper Functions for the floppy emulator
+        #region Status
 
         /// <summary>
-        /// Update status register with information from internal helper registers
+        /// Brings the status of a Type I command up to date for a read of the status register.
         /// </summary>
         internal void UpdateStatusRegister()
         {
-            // Index pulse (S1 = 0x02). This method is only called on a Type I status READ
-            // (WD17XXFDC.Read), so it is the right place to refresh the index bit. If the
-            // scheduler clock has NOT moved since the previous status read (a tight CPU poll
-            // on a machine whose FDC isn't ticked between reads), advance the rotation phase
-            // by a fixed step so a guest waiting for the index pulse is guaranteed to see it
-            // within one revolution of reads — the step (rev/64) is narrower than the pulse
-            // width, so at least one read lands inside the pulse window.
-            long rev = FloppyTiming.RevolutionNs(300);
-            if (rev > 0)
-            {
-                if (_nowNs == _lastStatusReadNowNs)
-                    _indexPhaseNs = (_indexPhaseNs + rev / 64) % rev;
-                _lastStatusReadNowNs = _nowNs;
-            }
-
+            if (_nowNs == _lastStatusReadNowNs) TurnDisk(TurnPerStatusReadNs);
+            _lastStatusReadNowNs = _nowNs;
             StatusRegister = WithDriveBits(StatusRegister);
         }
 
         /// <summary>
-        /// The status byte of a Type I command with the bits that follow the drive, ready and index, as they are now.
-        /// Changes nothing.
+        /// Puts the levels of the pins as they are now in the status of a Type I command.
         /// </summary>
-        /// <param name="status">
-        /// The status register.
-        /// </param>
-        /// <returns>
-        /// The byte with both bits set or cleared.
-        /// </returns>
+        /// <remarks>
+        /// Bits 6, 2 and 1 are inverted copies of the write protect, track 0 and index inputs. On the FD179X and WD279X
+        /// bit 7 is the inverted READY input and bit 5 the head, loaded and engaged (FD179X-02 data sheet, page 23;
+        /// WD279X, page 131). On the WD1770 and WD1772 bit 7 is the motor output, and bit 5 says that the spin-up of six
+        /// turns has ended (page 60). CHOICE: bit 5 goes away with the motor; no document tells. Bits 4, 3 and 0 are the
+        /// command's own. CHOICE: with no disk in the drive write protect reads 0.
+        /// </remarks>
+        /// <param name="status">The status, of which bits 4, 3 and 0 are kept.</param>
+        /// <returns>The status with the bits of the drive.</returns>
         internal byte WithDriveBits(byte status)
         {
-            if (ReadyState)
+            int bits = status & (int)(StatusForType1Commands.SEEK_ERROR | StatusForType1Commands.CRC_ERROR | StatusForType1Commands.BUSY);
+
+            if (HasReadyInput)
             {
-                status = (byte)(status & ~(byte)StatusForType1Commands.NOT_READY);
+                if (!IsReady) bits |= (int)StatusForType1Commands.NOT_READY;
+                if (_headLoaded) bits |= (int)StatusForType1Commands.HEAD_LOADED;
             }
             else
             {
-                status |= (byte)StatusForType1Commands.NOT_READY;
+                if (_motorOn) bits |= MotorOnBit;
+                if (_motorOn && _spinUpPulsesLeft == 0) bits |= SpinUpDoneBit;
             }
 
-            // Clear then re-derive the index bit. The index hole is sensed by the drive
-            // whether or not media is inserted (the WD1770/1772 has no READY input and the
-            // ST drive spins regardless), so gate only on the drive being connected.
-            status = (byte)(status & ~(byte)StatusForType1Commands.INDEX);
-            if (DrivePresent && FloppyTiming.RevolutionNs(300) > 0 && _indexPhaseNs < FloppyTiming.IndexPulseWidthNs)
-                status |= (byte)StatusForType1Commands.INDEX;
-            return status;
+            if (DriveAnswers)
+            {
+                if (writeProtectActivated) bits |= (int)StatusForType1Commands.PROTECTED;
+                if (currentTrack == 0) bits |= (int)StatusForType1Commands.TRACK_00;
+                if (_indexPhaseNs < FloppyTiming.IndexPulseWidthNs) bits |= (int)StatusForType1Commands.INDEX;
+            }
+
+            return (byte)bits;
         }
 
+        // Bits 7 and 5 of the WD1770 and WD1772 (data sheet, page 60).
+        private const int MotorOnBit = 0x80;
+        private const int SpinUpDoneBit = 0x20;
+
+        /// <summary>
+        /// The sector length byte of an ID field: 0 for 128 bytes, 1 for 256, 2 for 512 and 3 for 1024 (FD179X-02 data
+        /// sheet, page 11, "Sector Length Table").
+        /// </summary>
+        /// <param name="sectorSize">Bytes in a sector.</param>
+        /// <returns>The code.</returns>
         internal byte MapSectorSizeToType(int sectorSize)
         {
-            // TODO: Validate if this should change depending on the bits in the config
-
-            switch (sectorSize)
-            {
-                case 128:
-                    return 0x00;
-                case 256:
-                    return 0x01;
-                case 512:
-                    return 0x02;
-                case 1024:
-                    return 0x03;
-                default:
-                    return 0xFF; // unknown
-            }
+            byte code = 0;
+            while (code < 3 && (128 << code) < sectorSize) code++;
+            return code;
         }
-        #endregion
+
+        #endregion Status
     }
 }

@@ -84,47 +84,12 @@ namespace RetroCore.CPU.ND500
 
             // DEBUG: Logger.Log($"ND-500: RETK from B=0x{regs.B:X8}, PREVB=0x{prevB:X8}, RETA=0x{retAddr:X8}, K=1", Logger.LogLevel.Machine);
 
-            // CHECK FOR DOMAIN BOUNDARY
+            // The test for a domain boundary or a stack underflow, and the return itself.
             // From ND-500 Reference Manual Page 50:
-            // "Control reverts to the calling domain when either the return address,
-            //  the old base register, or both is zero when a return instruction is executed."
             // "A return instruction with 0 in PREVB or RETA will only change domains
             //  if there is a domain to return to. If CAD is unequal to CED and non-zero,
             //  return is to the domain saved in the domain information table."
-            if ((prevB == 0 || retAddr == 0) && regs.CAD != regs.CED && regs.CAD != 0)
-            {
-                // DOMAIN BOUNDARY DETECTED - Perform cross-domain return
-                // DEBUG: Logger.Log($"ND-500: RETK detected domain boundary, switching from domain {regs.CED} back to domain {regs.CAD}", Logger.LogLevel.Machine);
-
-                bool success = cpu.PerformDomainReturn();
-                if (!success)
-                {
-                    // PerformDomainReturn already triggered stack underflow trap
-                    return;
-                }
-
-                // DEBUG: Logger.Log($"ND-500: RETK domain return complete, now in domain {regs.CED}, P=0x{regs.P:X8}", Logger.LogLevel.Machine);
-            }
-            else
-            {
-                // NORMAL RETURN - Same domain, no domain switching
-
-                // Stack underflow if PREVB == 0 (check BEFORE updating registers)
-                // Note: RETK only checks prev_b, unlike RETB/RETBK which check both
-                if (prevB == 0)
-                {
-                    // DEBUG: Logger.Log("ND-500: RETK stack underflow (PREVB=0, no domain to return to)", Logger.LogLevel.Machine);
-                    cpu.TrapStackUnderflow(regs.PC, "RETK stack underflow");
-                    return;
-                }
-
-                // Restore previous stack frame
-                regs.P = retAddr;     // Jump to return address (B.RETA → P)
-                regs.L = retAddr;     // Set L to return address (B.RETA → L)
-                regs.B = prevB;       // Restore previous B register (B.PREVB → B)
-
-                // DEBUG: Logger.Log($"ND-500: RETK normal return to P=0x{regs.P:X8}, B=0x{regs.B:X8}", Logger.LogLevel.Machine);
-            }
+            ReturnThroughFrame(prevB, retAddr, "RETK");
         }
     }
 }

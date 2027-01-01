@@ -99,6 +99,8 @@
           "Machines/Ibm/RetroCore.Machines.S370/docs/s370-map.html",
           "docs/machines/*/scripts/*",
           "docs/images/readme/vscode.gif",
+          "docs/images/readme/chips.gif",
+          "docs/images/readme/bus.gif",
           "docs/images/readme/keyboards.gif",
           "docs/images/readme/amiga-unix.gif"
         ],

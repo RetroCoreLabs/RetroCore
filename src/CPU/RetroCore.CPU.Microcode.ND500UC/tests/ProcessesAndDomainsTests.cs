@@ -99,6 +99,33 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
             Assert.That(cpu.State.Mpc, Is.EqualTo(NoDomainCall));
         }
 
+        /// <summary>
+        /// CES=: and CAS=: store the number of the segment that the program is in. The microprogram takes it from P (012560B), for both (000511B and 000512B).
+        /// </summary>
+        [Test]
+        public void ExecutingSegment()
+        {
+            (CpuND500UC cpu, Nd3022Model card, ArrayMicroMemory memory) = Machine();
+            const uint Capabilities = 41;
+            const uint Index = 61;
+            const uint Pages = 81;
+            const uint Context = 0x200;
+            const uint Segment = 3;
+
+            // CES=: R1, CAS=: R2 and an illegal code, which stops the process
+            byte[] program = [0xFE, 0x56, 0xD0, 0xFE, 0x57, 0xD1, 0x00];
+            program.CopyTo(memory.Bytes, (int)(Pages * 2048));
+            memory.Write(2, 2, Capabilities);
+            memory.Write(21 * 2, 2, 0x4000 | Index);
+            memory.Write(Index * 2048, 2, Pages);
+            memory.Write(Capabilities * 2048 + Segment * 2, 2, 21);
+            memory.Write(Context, 4, Segment << 27);
+            memory.Write(Context + 18 * 4, 4, (MmsChannel.ProccPon << 24) | 1);
+            Start(cpu, card, 1);
+            Assert.That(cpu.RunUntil(IdleLow, IdleHigh, 60000), Is.True, $"stands at {Convert.ToString(cpu.State.Mpc, 8)}B");
+            Assert.That((card.Nd100Memory[Message + 14], cpu.Regs.X[0], cpu.Regs.X[1]), Is.EqualTo(((ushort)33, Segment, Segment)));
+        }
+
         // The CPU in the idle loop, with empty memory
         private static (CpuND500UC Cpu, Nd3022Model Card, ArrayMicroMemory Memory) Machine()
         {

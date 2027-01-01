@@ -54,7 +54,7 @@ namespace RetroCore.Buses.NDBus
                     rval = regs.MemoryAddressLSB;
 
                     if (regs.testMode && !peek)
-                        regs.IncrementMarRegister();
+                        TestModeCycle();
 
                     break;
 
@@ -89,7 +89,7 @@ namespace RetroCore.Buses.NDBus
 					8	Data request from NCR 5386
 					9	Interrupt from NCR 5386			(*)
 					10	Data acknowledge to NCR 5386
-					11	BERROR (ND-100 Bus DMA error)	(x)  <= Will never happen in the emulator
+					11	BERROR (ND-100 Bus DMA error)	(*)
 					12	BSY from the SCSI bus.
 					13	REQ from the SCSI bus
 					14	ACK from the SCSI bus
@@ -103,7 +103,7 @@ namespace RetroCore.Buses.NDBus
                     if (regs.interruptEnabled) rval |= 1 << 0;
                     if (regs.active) rval |= 1 << 2;
                     if (regs.readyForTransfer) rval |= 1 << 3;
-                    // 4 - DMA error will never happen in emulator.
+                    if (regs.dmaError) rval |= 1 << 4 | 1 << 11;
                     if (regs.resetOnSCSIBus) rval |= 1 << 5;
 
                     if (ncr5386.ChipDisabled()) rval |= 1 << 6;
@@ -113,7 +113,7 @@ namespace RetroCore.Buses.NDBus
                     if (regs.InterruptFromNCR5386) rval |= 1 << 9;
                     if (regs.DataAcknowledgeToNCR5386) rval |= 1 << 10;
 
-                    // 11 - BERRORR - wont happen in emulator
+                    // 11 - BERROR: set together with bit 4 above
                     if (ncr5386.SCSI_BSY()) rval |= 1 << 12;
                     if (ncr5386.SCSI_REQ()) rval |= 1 << 13;
                     if (ncr5386.SCSI_ACK()) rval |= 1 << 14;
@@ -139,14 +139,14 @@ namespace RetroCore.Buses.NDBus
                     if ((rval & 1 << 0) != 0) statusDescription += "[Interrupt Enabled] ";
                     if ((rval & 1 << 2) != 0) statusDescription += "[Active] ";
                     if ((rval & 1 << 3) != 0) statusDescription += "[Ready For Transfer] ";
-                    if ((rval & 1 << 4) != 0) statusDescription += "[Hardware Error] "; // DMA ERROR - Will never happen in the emulator 
+                    if ((rval & 1 << 4) != 0) statusDescription += "[Hardware Error] "; // DMA ERROR
                     if ((rval & 1 << 5) != 0) statusDescription += "[Reset on SCSI bus *] ";
                     if ((rval & 1 << 6) != 0) statusDescription += "[NCR 5386 disabled] ";
                     if ((rval & 1 << 7) != 0) statusDescription += "[Single ended SCSI driver selected] ";
                     if ((rval & 1 << 8) != 0) statusDescription += "[Data request from NCR 5386] ";
                     if ((rval & 1 << 9) != 0) statusDescription += "[Interrupt from NCR 5386 *] ";
                     if ((rval & 1 << 10) != 0) statusDescription += "[Data acknowledge to NCR 5386] ";
-                    if ((rval & 1 << 11) != 0) statusDescription += "[BERROR (ND-100 Bus DMA error) *]";  // Will never happen in the emulator
+                    if ((rval & 1 << 11) != 0) statusDescription += "[BERROR (ND-100 Bus DMA error) *]";
                     if ((rval & 1 << 12) != 0) statusDescription += "[BSY from the SCSI bus] ";
                     if ((rval & 1 << 13) != 0) statusDescription += "[REQ from the SCSI bus] ";
                     if ((rval & 1 << 14) != 0) statusDescription += "[ACK from the SCSI bus] ";
@@ -262,6 +262,38 @@ namespace RetroCore.Buses.NDBus
         private byte ReadNcr(byte register, bool peek) => peek ? ncr5386.Peek(register) : ncr5386.Read(register);
 
         /// <summary>
+        /// What a read of the address register does in test mode: the address counts up by one, and
+        /// with DMA enabled one memory cycle is done first, at the address just read, from or into
+        /// the data register (ND-12.048 sections 4.1 and 4.2).
+        /// </summary>
+        /// <remarks>
+        /// SINTRAN uses it in normal work. After an odd number of bytes into memory the last byte is
+        /// still in the high half of the data register; the driver writes control word 150 (test, DMA,
+        /// to memory) and reads the address register, "FORCE LAST BYTE TO MEMORY".
+        /// </remarks>
+        private void TestModeCycle()
+        {
+            bool answered = true;
+            if (regs.DMAEnable)
+            {
+                uint address = regs.MAR;
+                if (regs.WriteNDMemory)
+                {
+                    answered = TryDMAWrite(address, regs.ReadWriteData);
+                    Log($"DMA Write to {Numeric.Num2Str(address)} value {Numeric.Num2Str(regs.ReadWriteData)}");
+                }
+                else
+                {
+                    answered = TryDMARead(address, out ushort data);
+                    if (answered) regs.ReadWriteData = data;
+                    Log($"DMA Read from {Numeric.Num2Str(address)} value {Numeric.Num2Str(data)}");
+                }
+            }
+            regs.IncrementMarRegister();
+            if (!answered) DmaFailed();
+        }
+
+        /// <summary>
         /// IOX Write to SCSC controller
         /// </summary>
         /// <param name="address">Register offset</param>
@@ -350,26 +382,10 @@ namespace RetroCore.Buses.NDBus
                     // nd100x device_scsi.c now does the same and TPE CONFIGURATION D05
                     // reports NO ERRORS DETECTED.
                     regs.readyForTransfer = true;
+                    regs.dmaError = false;
 
-                    if (regs.testMode) //&& (regs.DMAEnable))
-                    {
-                        Log($"Executing DMA in TEST mode. DMA Enabled = {regs.DMAEnable}");
-
-                        uint dma_address = (uint)(regs.MemoryAddressMSB << 16 | regs.MemoryAddressLSB);
-                        if (regs.WriteNDMemory)
-                        {
-
-                            ushort data = regs.ReadWriteData;
-
-                            Log($"DMA Write to {Numeric.Num2Str(dma_address)} value {Numeric.Num2Str(data)}");
-                            DMAWrite(dma_address, data);
-                        }
-                        else
-                        {
-                            regs.ReadWriteData = (ushort)DMARead(dma_address);
-                            Log($"DMA Read from {Numeric.Num2Str(dma_address)} value {Numeric.Num2Str(regs.ReadWriteData)}");
-                        }
-                    }
+                    // The memory cycle of the test mode is done by the read of the address
+                    // register, not here: see TestModeCycle.
 
                     // Clear device
                     if ((value & 1 << 4) != 0)
@@ -393,6 +409,9 @@ namespace RetroCore.Buses.NDBus
                         ncr5386.Write((byte)SCSIRegisters.IDRegister, (byte)regs.TW1);
                         ncr5386.Write((byte)SCSIRegisters.SourceID, (byte)regs.TW1);
 
+                        // The chip's reset takes its interrupt away.
+                        regs.InterruptFromNCR5386 = false;
+
                         regs.readyForTransfer = true;
                     }
 
@@ -413,14 +432,7 @@ namespace RetroCore.Buses.NDBus
                         ExecuteGo();
                         //regs.CommandCodeLoaded = false;
                     }
-                    else
-                    {
-                        bool setInt = regs.interruptEnabled && regs.readyForTransfer;
-                        if (setInt)
-                        {
-                            SetInterruptBit(true);
-                        }
-                    }
+                    UpdateInterrupt();
                     break;
 
                 case Register.WHMAR: // Write Memory Address Register bits 16-23 

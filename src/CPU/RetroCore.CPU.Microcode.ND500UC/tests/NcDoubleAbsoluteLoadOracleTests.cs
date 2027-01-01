@@ -14,7 +14,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
     /// lane with two DIFFERENT words in memory.
     /// </summary>
     /// <remarks>
-    /// <para><b>Why this exists (plan item T2.2a, 2026-09-27)</b></para>
+    /// <para><b>Why this exists (2026-09-27)</b></para>
     /// NC-A06 dies on the microword lane on a chain head of <c>0x10003E30</c>. Traced to its source
     /// with the double registers on every trace row:
     /// <code>

@@ -16,8 +16,8 @@ namespace RetroCore.Devices.SCSI.Tests
     /// <summary>
     /// Per-command coverage for legacy <see cref="SCSIHDDMicropolis"/>.
     /// Vendor-specific behaviour (UNIT ATTENTION after reset, RESERVE
-    /// accept, SEEK validation, INIT DRIVE PARAMS dispatch, override
-    /// REQUEST SENSE returning 4 bytes) is the focus.
+    /// accept, SEEK validation, INIT DRIVE PARAMS dispatch) is the focus.
+    /// What REQUEST SENSE sends is in <see cref="SenseVerifyReassignTests"/>.
     /// </summary>
     [TestFixture]
     [Category("SCSI")]
@@ -112,11 +112,8 @@ namespace RetroCore.Devices.SCSI.Tests
         public void DeviceReset_PlantsUnitAttentionInSenseBuffer()
         {
             // DeviceReset is called in the ctor (and from the SetUp via
-            // SCSIHDDMicropolis ctor). REQUEST SENSE returns the 4-byte
-            // override, but byte 0 should reflect the UNIT ATTENTION key.
+            // SCSIHDDMicropolis ctor). We inspect the sense buffer directly.
             _backend.Mounted = true;
-            // The Micropolis REQUEST SENSE override sends 4 bytes from
-            // the sense buffer; we inspect the sense buffer directly.
             Buffer sense = SenseBuf();
             Assert.That(sense[2] & 0x0F, Is.EqualTo((byte)SCSI_SK.SK_UNIT_ATTENTION));
             // ASC 0x29
@@ -160,6 +157,19 @@ namespace RetroCore.Devices.SCSI.Tests
             Assert.That(LastStatus(), Is.EqualTo(SCSIStatus.SS_GOOD));
         }
 
+        /// <summary>
+        /// The command after INIT DRIVE PARAMS must reach the drive: its bytes are not parameters.
+        /// </summary>
+        [Test]
+        public void InitDriveParams_TheNextCommandIsTaken()
+        {
+            _backend.Mounted = true;
+            TestInitiator initiator = new TestInitiator(_bus);
+            Assert.That(initiator.Command(0, new byte[] { 0x0C, 0, 0, 0, 0, 0 }, new byte[8]), Is.EqualTo(SCSIStatus.SS_GOOD));
+            Assert.That(initiator.Command(0, new byte[] { 0x25, 0, 0, 0, 0, 0, 0, 0, 0, 0 }), Is.EqualTo(SCSIStatus.SS_GOOD));
+            Assert.That(initiator.DataIn, Is.EqualTo(new byte[] { 0x00, 0x01, 0xF9, 0x1F, 0x00, 0x00, 0x04, 0x00 }));
+        }
+
         [Test]
         public void ReadBuffer_0x3C_ReturnsCheckCondition()
         {
@@ -170,11 +180,9 @@ namespace RetroCore.Devices.SCSI.Tests
         }
 
         [Test]
-        public void RequestSense_OverrideReturnsGood()
+        public void RequestSense_NoMedia_ReturnsGood()
         {
-            // SCSIHDDMicropolis overrides REQUEST SENSE to always return GOOD
-            // (sends only 4 bytes). This differs from SCSIHDD which uses
-            // HasMedia() to gate status.
+            // SCSI-2 8.2.14: the status is GOOD whenever the sense can be given.
             _backend.Mounted = false;
             SendCommand(0x03, 0, 0, 0, 18, 0);
             Assert.That(LastStatus(), Is.EqualTo(SCSIStatus.SS_GOOD));

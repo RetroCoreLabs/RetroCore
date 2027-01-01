@@ -657,9 +657,10 @@ namespace RetroCore.Chips.Atari.DMA
         {
             // Transfer direction is mode-register bit 8 (DmaWrBit = 0x100): 0 = read
             // (disk → RAM), 0x100 = write (RAM → disk) — the same bit the ACSI path uses,
-            // and what EmuTOS toggles to set up a floppy read vs write (Hatari fdc.c
-            // FDC_DMA_GetModeControl_R_WR). Using bit 6 here sent every floppy WRITE down
-            // the read path, corrupting writes; reads (bit 8 clear) were unaffected.
+            // and what EmuTOS toggles to set up a floppy read vs write (Write/_Read, the last
+            // bit of the DMA mode control register in the Atari ST Engineering Hardware
+            // Specification, page 28). Bit 6 is another bit: using it for the direction sends
+            // every floppy WRITE down the read path and corrupts it.
             bool writeMode = (_modeRegister & DmaWrBit) != 0;
 
             if (!writeMode)

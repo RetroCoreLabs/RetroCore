@@ -76,7 +76,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
             }
 
             uint status = _regs.S1;
-            if (_regs.LastWordHadEop && _regs.PrefetchAskedForData)
+            if (_regs.RequestWasForNext)
             {
                 // The prefetch asked for the operand of the next instruction in that word, and the bits belong to it (ATDLY into 25F: ATRVAL
                 // and DAZVAL, 5109 sheet 4). They trap after that instruction.
@@ -103,16 +103,15 @@ namespace RetroCore.CPU.Microcode.ND500UC
         /// <returns>True when the trap entry is the next word.</returns>
         internal bool Sample()
         {
-            // The trap gate (12F) clocks the flip-flop of the trap (12E), and that flip-flop takes nothing while the latch LTRAP is on. So a
-            // condition that is on already does not trap again, and what comes while a trap is latched is lost for the gate. A data
-            // failure goes to the latch directly (SETDF into 11E), whatever else is on. The trap switches nothing off:
-            // the trap system stays on, and D,TRAPCLR takes the latch away.
+            // The trap gate (23G, 5019 sheet 5) clocks the flip-flop of the trap (16H), and that flip-flop takes nothing while the latch LTRAP
+            // (14H) is on. So a condition that is on already does not trap again, and what comes while a trap is latched is lost. A data failure
+            // is one more input of that gate; only the ND-500/2 has a way for it straight to the latch (SETDF, 5109 sheet 5). The trap switches
+            // nothing off: the trap system stays on, and D,TRAPCLR takes the latch away.
             uint now = _regs.TrapOnOff != 0 ? _regs.S2 & TrapsAtOnce : 0;
             uint before = _regs.TrapGateBefore;
             _regs.TrapGateBefore = now;
-            bool failure = (now & ~before & (uint)S2TrapStatus.DataFailure) != 0;
             bool gate = now != 0 ? before == 0 : _regs.TrapOnOff != 0 && TrapAtSample();
-            if (!_regs.TrapLatched && (failure || gate))
+            if (!_regs.TrapLatched && gate)
             {
                 LatchTrapInformation(now);
                 _prefetch.Board.Trapped();
@@ -127,14 +126,12 @@ namespace RetroCore.CPU.Microcode.ND500UC
         }
 
         /// <summary>
-        /// D,TSBIND (TFCLK): sets the TSB flag. The microprogram does it in one place, with a 1 (012155B).
+        /// D,TSBIND (TFCK): sets the TSB flag. The strobe goes to the preset input of the flip-flop (18H, 5019 sheet 6), so the value on the bus
+        /// does not count. The microprogram does it in one place (012155B).
         /// </summary>
-        /// <param name="value">
-        /// The value on the bus. The guide says "set and reset"; that a 0 resets it is INFERRED, no word sends one.
-        /// </param>
-        internal void WriteTsbFlag(uint value)
+        internal void SetTsbFlag()
         {
-            _regs.TsbFlag = (value & 1) != 0;
+            _regs.TsbFlag = true;
         }
 
         /// <summary>
@@ -183,8 +180,41 @@ namespace RetroCore.CPU.Microcode.ND500UC
             _regs.TrappedAtEop = illegalOperand ? stoppedAtEop : _regs.LastWordHadEop;
             stoppedAtEop &= !illegalOperand;
 
+            _regs.TrapInf = Collect(_regs.TrappedAtEop, stoppedAtEop);
+
+            // Inside an instruction P does not move, and the microprogram starts it again at P (011377B). But a stopped word with PRF,EOP
+            // still clocks P, unless the trap is one that can be switched off or a data fault on a write (PCINH: gate 12G, 5109 sheet 5),
+            // or the prefetch was stopped from the start of the word. While a program page is missing the prefetch has no next instruction to take:
+            // the bytes it waits for belong to this one or are the next one. The routine for that fault starts again at P (011377B) and never at saved P.
+            // The flip-flop that stops it (16H, AFTER, 5019 sheet 5) takes TOFF at the edge of the sampled condition. With the process switch disabled, TOFF lets go by the same error bit
+            // that this condition has just set, so it is still held at that edge. The drawing leaves the two a race; Norsk Data's test program (DESMODUR, TRAP-N-7) expects that P is clocked.
+            bool heldAtTheEdge = now != 0 && (_regs.S1 & (uint)S1Status.ProcessSwitchDisable) != 0;
+            bool clockStops = (TrapAtSample() && !heldAtTheEdge) || (now & (StopsPrefetchAtOnce | (uint)S2TrapStatus.InstructionFailure)) != 0
+                || ((now & (uint)S2TrapStatus.DataFailure) != 0 && _regs.LastRequestWasWrite);
+            if (stoppedAtEop && !clockStops)
+            {
+                _prefetch.ClockStoppedEndOfOperation(stopped.SpareBit != 0);
+            }
+        }
+
+        /// <summary>
+        /// What a word reads from the trap information register (26B, 5019 sheet 6). The gate 12H clocks it in each microword, but not while a trap is latched.
+        /// </summary>
+        /// <param name="wordHasEop">
+        /// The word that reads has PRF,EOP.
+        /// </param>
+        /// <returns>
+        /// The value from the trap, or without a trap that of the word before and this one.
+        /// </returns>
+        internal TrapInformation Information(bool wordHasEop)
+        {
+            return _regs.TrapLatched ? _regs.TrapInf : Collect(_regs.LastWordHadEop, wordHasEop);
+        }
+
+        private TrapInformation Collect(bool endOfOperation, bool nextHasEop)
+        {
             TrapInformation bits = TrapInformation.None;
-            if (_regs.TrappedAtEop)
+            if (endOfOperation)
             {
                 bits |= TrapInformation.EndOfOperation;
             }
@@ -204,7 +234,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
                 bits |= TrapInformation.Alternative;
             }
 
-            if (stoppedAtEop)
+            if (nextHasEop)
             {
                 bits |= TrapInformation.StoppedAtEndOfOperation;
             }
@@ -219,23 +249,12 @@ namespace RetroCore.CPU.Microcode.ND500UC
                 bits |= TrapInformation.NoOutsideRequest;
             }
 
-            if (_regs.LastWordHadEop && _regs.PrefetchAskedForData)
+            if (_regs.RequestWasForNext)
             {
                 bits |= TrapInformation.AddressTrapIsNext;
             }
 
-            _regs.TrapInf = bits;
-
-            // Inside an instruction P does not move, and the microprogram starts it again at P (011377B). But a stopped word with PRF,EOP
-            // still clocks P, unless the trap is one that can be switched off or a data fault on a write (PCINH: gate 12G, 5109 sheet 5),
-            // or the prefetch was stopped from the start of the word. While a program page is missing the prefetch has no next instruction to take:
-            // the bytes it waits for belong to this one or are the next one. The routine for that fault starts again at P (011377B) and never at saved P.
-            bool clockStops = TrapAtSample() || (now & (StopsPrefetchAtOnce | (uint)S2TrapStatus.InstructionFailure)) != 0
-                || ((now & (uint)S2TrapStatus.DataFailure) != 0 && _regs.LastRequestWasWrite);
-            if (stoppedAtEop && !clockStops)
-            {
-                _prefetch.ClockStoppedEndOfOperation(stopped.SpareBit != 0);
-            }
+            return bits;
         }
 
         /// <summary>
@@ -259,6 +278,11 @@ namespace RetroCore.CPU.Microcode.ND500UC
         /// </param>
         internal void WriteStatus1(uint value)
         {
+            if ((value & (uint)S1Status.ProcessSwitchDisable) == 0)
+            {
+                EndSwitchCount();
+            }
+
             _regs.S1 = (_regs.S1 & HardwareStatus1) | (value & ~HardwareStatus1);
         }
 
@@ -369,12 +393,13 @@ namespace RetroCore.CPU.Microcode.ND500UC
             _regs.FetchedAtZero = false;
         }
 
-        // The limit comparators and the choice between inside and outside (5108 sheet 4; 24F, 5109 sheet 4; NEC-01, 3.17.6).
+        // The limit comparators and the choice between inside and outside (5108 sheet 4; 24F, 5109 sheet 4). Both have the same tie for "equal", and the tie is in the backplane. LL is not in the
+        // area and HL is: ND-05.009.4, 6.5.3, and the addresses that Norsk Data's test program DESMODUR expects a trap for (TRAP-1). The course book (NEC-01, 3.17.6) has it the other way round.
         private bool IsWatched(uint address)
         {
-            bool fromLow = _regs.Ll <= address;
-            bool underHigh = address < _regs.Hl;
-            return _regs.WatchesOutsideLimits ? fromLow || underHigh : fromLow && underHigh;
+            bool overLow = _regs.Ll < address;
+            bool upToHigh = address <= _regs.Hl;
+            return _regs.WatchesOutsideLimits ? overLow || upToHigh : overLow && upToHigh;
         }
 
         /// <summary>
@@ -415,12 +440,13 @@ namespace RetroCore.CPU.Microcode.ND500UC
         }
 
         /// <summary>
-        /// The address traps for the program (13F, 5109 sheet 4). They wait there until the instruction ends.
+        /// The address traps for the program (the two halves of 7F, 5019 sheet 4). They wait there until the instruction ends. The address of the instruction counts, not those of its
+        /// operands: Norsk Data's test program (DESMODUR, ERBE-ENTT) has an instruction that begins at the low limit, which is outside the area, with the rest of it inside, and no trap.
         /// </summary>
         /// <param name="address">
-        /// Next P before its clock.
+        /// The address of the instruction.
         /// </param>
-        internal void ProgramBytesUsed(uint address)
+        internal void InstructionBegins(uint address)
         {
             if (address == 0)
             {
@@ -434,17 +460,41 @@ namespace RetroCore.CPU.Microcode.ND500UC
         }
 
         /// <summary>
-        /// A microcycle with the process switch disabled. After 256 of them comes the time-out, and a condition that traps at once gives the
-        /// error (2D, 2E and 20E, 5109 sheet 6).
+        /// The time-out of the disabled process switch. The gate 11H (5019 sheet 6) has the last bit of the counter, on from cycle 128 to 255, and
+        /// the disable bit. The time-out (29G) is set when that gate goes off. In a long sequence that is cycle 256. The gate also goes off
+        /// when the disable bit or the counter is cleared from cycle 128 on, and that sets the time-out as well. The ND-500/2 has the same circuit
+        /// (20D and 20E, 5109 sheet 6).
         /// </summary>
-        internal void CountDisabledSwitch()
+        private void EndSwitchCount()
         {
-            _regs.SwitchOffCycles++;
-            if (_regs.SwitchOffCycles == 0)
+            if ((_regs.S1 & (uint)S1Status.ProcessSwitchDisable) != 0 && _regs.SwitchOffCycles >= 128)
             {
                 _regs.S1 |= (uint)S1Status.DisableProcessSwitchTimeout;
             }
+        }
 
+        /// <summary>
+        /// A microcycle that began with the process switch disabled. After 256 of them comes the time-out (10H and 29G, 5019 sheet 6).
+        /// </summary>
+        /// <remarks>
+        /// The clock of the counter is the gate 11H: the disable bit AND the clock of the microwords. The edge that ends the word with the D,S1 finds the bit still off. Norsk Data's test program
+        /// expects the time-out in the 255th NOOP after SOLO (DESMODUR, TRAP-N-1), and that is the 256th word that begins after 002665B.
+        /// </remarks>
+        internal void CountDisabledSwitch()
+        {
+            if (_regs.SwitchOffCycles == byte.MaxValue)
+            {
+                EndSwitchCount();
+            }
+
+            _regs.SwitchOffCycles++;
+        }
+
+        /// <summary>
+        /// A condition that traps at once while the process switch is disabled gives the error (28G into 29G, 5019 sheet 6).
+        /// </summary>
+        internal void CheckDisabledSwitch()
+        {
             if ((_regs.S2 & TrapsAtOnce) != 0)
             {
                 _regs.S1 |= (uint)S1Status.DisableProcessSwitchError;
@@ -511,8 +561,10 @@ namespace RetroCore.CPU.Microcode.ND500UC
             ClearAddressWait();
             _regs.ProgramAtZero = false;
             ShowAddressZero();
+            EndSwitchCount();
             _regs.SwitchOffCycles = 0;
             _regs.TrapLatched = false;
+            _regs.RequestWasForNext = false;
             _regs.S2 &= ~ClearedByTrapClear;
             _regs.ProgramPageMissing = false;
         }
@@ -559,7 +611,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
             // (ND-05.009.4 §6.5.1) and clears the rest of the data-status group
             // ("all data status bits not mentioned are reset").
             //
-            // ── THE GROUP CLEAR IS NO LONGER INFERRED (2026-09-28, plan item 6.4). It used
+            // ── THE GROUP CLEAR IS NO LONGER INFERRED (2026-09-28). It used
             // to say "INFERRED that the SAVA hardware does the group clear; flag if
             // contradicted". Settled by elimination, from a census of ALL 369 words that
             // write D,S1 in CONT-STORE-10611 - not a sample:

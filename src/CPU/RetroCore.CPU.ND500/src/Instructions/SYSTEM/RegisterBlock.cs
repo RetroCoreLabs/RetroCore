@@ -23,6 +23,9 @@ namespace RetroCore.CPU.ND500
         /// </remarks>
         private const int RegBlockMaskBits = 29;
 
+        // TEMM, second word: the last register in the block.
+        private const int RegBlockLastWord = 36;
+
         /// <summary>The words a mask bit selects, 0, 1 or 2 of them.</summary>
         private static int RegBlockWords(int bit, int[] words)
         {
@@ -121,8 +124,28 @@ namespace RetroCore.CPU.ND500
             }
         }
 
-        /// <summary>Store the selected registers to the block at its fixed word slots.</summary>
-        private void StoreRegisterBlock(uint mask, uint blockAddress)
+        /// <summary>
+        /// The bits of the mask that count in ordinary mode: P to E4, STS, TOS, LL, HL, MIC and OTE.
+        /// </summary>
+        /// <remarks>
+        /// ND-5000 microprogram, MICRO-5800-B30 011371B: mask AND 00307377777B. The manual (16.27) names ST2, PS, CED, CAD, CTE, MTE and TEMM as not to be changed;
+        /// the microprogram leaves out THA (bit 21) too and lets ST2 come with STS (bit 16).
+        /// </remarks>
+        private const uint OrdinaryModeMask = 0x031DFFFFu;
+
+        /// <summary>
+        /// Stores the selected registers in the block at their fixed word slots.
+        /// </summary>
+        /// <param name="mask">
+        /// The mask operand.
+        /// </param>
+        /// <param name="blockAddress">
+        /// The address of the block.
+        /// </param>
+        /// <param name="physical">
+        /// True for a physical address (SCNTXT), false for a logical one (SREGBL).
+        /// </param>
+        private void StoreRegisterBlock(uint mask, uint blockAddress, bool physical)
         {
             int[] words = new int[2];
             for (int bit = 0; bit < RegBlockMaskBits; bit++)
@@ -134,16 +157,41 @@ namespace RetroCore.CPU.ND500
                     uint? value = ReadRegBlockWord(words[k]);
                     if (value.HasValue)
                     {
-                        cpu.WriteVirtualMemory32(blockAddress + (uint)words[k] * 4u, value.Value);
+                        uint place = blockAddress + (uint)words[k] * 4u;
+                        if (physical)
+                        {
+                            cpu.WritePhysical32(place, value.Value);
+                        }
+                        else
+                        {
+                            cpu.WriteVirtualMemory32(place, value.Value);
+                        }
                     }
                 }
             }
         }
 
-        /// <summary>Load the selected registers from the block at its fixed word slots.</summary>
-        private void LoadRegisterBlock(uint mask, uint blockAddress)
+        /// <summary>
+        /// Loads the selected registers from the block at their fixed word slots.
+        /// </summary>
+        /// <param name="mask">
+        /// The mask operand.
+        /// </param>
+        /// <param name="blockAddress">
+        /// The address of the block.
+        /// </param>
+        /// <param name="physical">
+        /// True for a physical address (LCNTXT), false for a logical one (LREGBL).
+        /// </param>
+        /// <remarks>
+        /// All words are read before a register changes: the block is read in the domain that the instruction started in, also when CED is one of the registers
+        /// (the microprogram loads the new PS and CED into memory management last, 011514B to 011516B), and a read that fails leaves the registers as they were.
+        /// </remarks>
+        private void LoadRegisterBlock(uint mask, uint blockAddress, bool physical)
         {
             int[] words = new int[2];
+            System.Span<uint> values = stackalloc uint[RegBlockLastWord + 1];
+            ulong loaded = 0;
             for (int bit = 0; bit < RegBlockMaskBits; bit++)
             {
                 if ((mask >> bit & 1) == 0) continue;
@@ -152,9 +200,29 @@ namespace RetroCore.CPU.ND500
                 {
                     if (ReadRegBlockWord(words[k]).HasValue)
                     {
-                        WriteRegBlockWord(words[k],
-                            cpu.ReadVirtualMemory32(blockAddress + (uint)words[k] * 4u));
+                        uint place = blockAddress + (uint)words[k] * 4u;
+                        values[words[k]] = physical ? cpu.ReadPhysical32(place) : cpu.ReadVirtualMemory32(place);
+                        loaded |= 1ul << words[k];
                     }
+                }
+            }
+
+            uint domainBefore = regs.CED;
+            for (int word = 0; word <= RegBlockLastWord; word++)
+            {
+                if ((loaded >> word & 1) != 0)
+                {
+                    WriteRegBlockWord(word, values[word]);
+                }
+            }
+
+            // THA and PIA belong to the domain: after a change of domain they are those in her table. A THA that the block brought (word 22) stays.
+            if (regs.CED != domainBefore)
+            {
+                cpu.TakeStateOfDomain();
+                if ((loaded >> 22 & 1) != 0)
+                {
+                    regs.THA = values[22];
                 }
             }
         }

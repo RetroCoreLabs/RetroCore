@@ -192,6 +192,56 @@ namespace RetroCore.Machines.Base
         }
 
         /// <summary>
+        /// Reads the newest merged entries, without going through the older ones.
+        /// </summary>
+        /// <param name="take">
+        /// How many entries to read at most.
+        /// </param>
+        /// <param name="into">
+        /// The list the entries are added to, oldest first.
+        /// </param>
+        public void ReadNewest(int take, List<BusTraceTimelineEntry> into)
+        {
+            int n = _streams.Count;
+            for (int b = 0; b < n; b++)
+            {
+                _streams[b].Next = _streams[b].Count;
+            }
+            // Backwards from the end of every list, to the record number the wanted part begins with.
+            long since = 0;
+            for (int found = 0; found < take; found++)
+            {
+                long highest = 0;
+                for (int b = 0; b < n; b++)
+                {
+                    Stream s = _streams[b];
+                    if (s.Next > 0)
+                    {
+                        highest = System.Math.Max(highest, s.NumberAt(s.Next - 1));
+                    }
+                }
+                if (highest <= 0)
+                {
+                    break;
+                }
+                since = highest;
+                // A marker that is on several buses has one number and counts once.
+                for (int b = 0; b < n; b++)
+                {
+                    Stream s = _streams[b];
+                    if (s.Next > 0 && s.NumberAt(s.Next - 1) == highest)
+                    {
+                        s.Next--;
+                    }
+                }
+            }
+            if (since > 0)
+            {
+                Walk(since, false, 0, take, into);
+            }
+        }
+
+        /// <summary>
         /// Writes a bus record's stored fields: kind, address, value and member, numbers in hex.
         /// </summary>
         /// <param name="line">

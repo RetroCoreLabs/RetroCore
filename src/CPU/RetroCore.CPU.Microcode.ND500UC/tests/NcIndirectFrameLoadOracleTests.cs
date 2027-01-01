@@ -15,7 +15,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
     /// a boot.
     /// </summary>
     /// <remarks>
-    /// <para><b>Why this exists (plan item T2.2a, 2026-09-26)</b></para>
+    /// <para><b>Why this exists (2026-09-26)</b></para>
     /// NC-A06 passes on the functional lane and fails on the microword lane with
     /// ADDRESS OUTSIDE DATA SEGMENT. Measured with the trap record's fault address printed, the fill
     /// that was blamed for years of this hunt actually COMPLETES - 128 consecutive pages of psn 13,

@@ -747,8 +747,8 @@ namespace RetroCore.Chips.Motorola.ACIA.MC6850
         /// </summary>
         private void MasterReset()
         {
-            // The assignment also clears RDRF / OVRN / FE / PE / IRQ (Hatari ACIA_MasterReset
-            // resets the receiver + drives IRQ inactive).
+            // The assignment also clears RDRF / OVRN / FE / PE / IRQ: a master reset clears the
+            // status register except for the state of CTS and DCD (data sheet, page 8).
             Status.Flags = StatusFlags.TDRE | StatusFlags.DCD; // nope, no CTS as it interferes with send - | StatusFlags.CTS;
             receiveQueue.Clear();
             dcdSticky = false;

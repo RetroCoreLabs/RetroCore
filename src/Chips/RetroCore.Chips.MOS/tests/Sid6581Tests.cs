@@ -454,7 +454,7 @@ namespace RetroCore.Chips.MOS.Tests
         {
             MOS6581 sid = new MOS6581(Base);
             sid.WriteByte(Reg(SidRegister.VCREG3), (byte)(VoiceControlBits.NOI | VoiceControlBits.TEST));
-            for (int i = 0; i < 100000; i++)    // the noise register fills with ones
+            for (int i = 0; i < 210000; i++)    // the noise register fills with ones
             {
                 sid.Tick();
             }
@@ -487,7 +487,7 @@ namespace RetroCore.Chips.MOS.Tests
         {
             MOS6581 sid = new MOS6581(Base);
             sid.WriteByte(Reg(SidRegister.VCREG3), (byte)(VoiceControlBits.NOI | VoiceControlBits.TEST));
-            for (int i = 0; i < 100000; i++)    // the noise register fills with ones
+            for (int i = 0; i < 210000; i++)    // the noise register fills with ones
             {
                 sid.Tick();
             }
