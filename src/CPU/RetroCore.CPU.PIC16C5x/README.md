@@ -39,6 +39,7 @@ Port A has four pins on every device but the PIC1650A; the four high bits read a
 - The watchdog has an oscillator of its own in the chip, 18 ms typical. Here it runs out after 18000
   instruction cycles, which is 18 ms with a 4 MHz clock.
 - After `SLEEP`, `ExecuteOne()` lets one cycle pass and runs nothing until the watchdog or `Reset()` ends it.
+- The register list of the debugger shows `PORTC`, `PORTD` and `TRISC` only on a device that has them.
 
 Not emulated: the start-up time after a reset, a `MCLR` pin apart from `Reset()`, code protection, and the
 mask options of the NMOS parts (a timer that counts cycles, open-drain pins).

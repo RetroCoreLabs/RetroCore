@@ -69,7 +69,7 @@ chord and compare it against a reference recording.
 |------|------------------|
 | `Perf_MmuEnabledExecutionThroughput` *(Explicit)* | Sustained MIPS with the 68030 PMMU on (the before/after gauge for the software-TLB and the scheduler tick-rate fixes). |
 | `Perf_AdbSchedulerRate_ThroughputSweep` *(Explicit)* | Throughput vs the ADB-PIC scheduler rate (every-cycle ticking vs ~1.84 MHz), plus whether the boot still reaches MMU-on at each rate. |
-| `PicFirmware_RunsAtRealSiliconRate_NotOverTicked_Regression` *(Explicit)* | **Machine-independent** gate (PIC vs CPU instruction ratio in emulated time) that the ADB PIC runs at its real ~921 kHz rate, not ~100× too fast. The real-time regression gate that was previously missing. |
+| `PicFirmware_RunsAtRealSiliconRate_NotOverTicked_Regression` *(Explicit)* | **Machine-independent** gate (PIC vs CPU instruction ratio in emulated time) that the ADB PIC runs at its real rate of 459 000 instruction cycles a second (3.672 MHz, eight clocks for a cycle), not ~100× too fast; the cycles are compared with the machine's own time. The real-time regression gate that was previously missing. |
 
 ## ADB / input
 

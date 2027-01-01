@@ -19,6 +19,22 @@ namespace RetroCore.CPU.PIC16C5x.Tests
     /// The pins are those of the Macintosh (see AppleADBModemPic): RA0-RA1 the host's state, RA2 the line
     /// out (1 pulls it low; the program writes RA3 the other way round), RA3 the line in, RB2 the shift
     /// clock, RB3 the shift data. When the program sends was measured with this program, all 256 commands.
+    ///
+    /// The lengths on the line are checked in instruction cycles, exactly. What they are in time, with the
+    /// 3.672 MHz that Apple gives the chip (eight clocks for a cycle, DS33013A page 4-47: 459 000 cycles a
+    /// second), beside Apple's Table 8-14, "ADB timing specifications" ("Guide to the Macintosh Family
+    /// Hardware", second edition, 1990, page 319):
+    ///
+    /// - a 1: low for 16 cycles, 34.9 microseconds; the table: 35.
+    /// - a 0: low for 30 cycles, 65.4 microseconds; the table: 65.
+    /// - a bit, from fall to fall: 46 cycles after a 0 and 47 after a 1, 100.2 and 102.4 microseconds; the
+    ///   table: 100, within 3 percent.
+    /// - attention: 365 cycles, or 366 before a listen command, 795.2 and 797.4 microseconds; the table: 800,
+    ///   within 3 percent.
+    /// - sync, the high time after attention: 30 cycles, 65.4 microseconds; the table: 65.
+    /// - the stop bit: low for 31 cycles, 67.5 microseconds; the table: 70, within 3 percent (67.9 at least),
+    ///   so the program is 0.4 microseconds short of the table here.
+    /// - reset: 1826 cycles, 3.98 milliseconds; the table: 3 at least.
     /// </remarks>
     [TestFixture]
     public class Pic16C5xFirmwareSmokeTests
@@ -31,8 +47,23 @@ namespace RetroCore.CPU.PIC16C5x.Tests
         // for a 0.
         private const int ShortPulse = 15;
 
-        // Between the attention pulse before a command (247 steps) and the pulse of a reset (1221).
-        private const int ResetPulse = 1000;
+        // The pulse of a reset: 1221 instructions, 1826 cycles.
+        private const int ResetSteps = 1221;
+        private const long ResetCycles = 1826;
+
+        // The attention pulse before a command: 247 instructions and 365 cycles. A listen command goes out
+        // from another place in the program (165h and not 1A1h): 246 instructions and 366 cycles.
+        private const int AttentionSteps = 247;
+        private const long AttentionCycles = 365;
+        private const int AttentionStepsOfListen = 246;
+        private const long AttentionCyclesOfListen = 366;
+
+        private const long SyncCycles = 30;
+        private const long LowCyclesOfOne = 16;
+        private const long LowCyclesOfZero = 30;
+        private const long BitCyclesOfOne = 47;
+        private const long BitCyclesOfZero = 46;
+        private const long LowCyclesOfStopBit = 31;
 
         /// <summary>
         /// A command goes out once, whole: the long attention pulse and its eight bits. Talk waits for the
@@ -60,7 +91,8 @@ namespace RetroCore.CPU.PIC16C5x.Tests
                     // The host still asks after the reset, so the program has taken the next command too.
                     Assert.That(pins.BitsTaken, Is.EqualTo(16), name + ": eight bits, and eight of the next");
                     Assert.That(pins.LowPulses, Has.Count.EqualTo(1), name + ": one pulse and no bits");
-                    Assert.That(pins.LowPulses[0], Is.GreaterThan(ResetPulse), name + ": the reset pulse is the longest");
+                    Assert.That(pins.LowPulses[0], Is.EqualTo(ResetSteps), name + ": the reset pulse is the longest");
+                    Assert.That(pins.LowCycles[0], Is.EqualTo(ResetCycles), name + ": the reset pulse in cycles");
                     continue;
                 }
                 Assert.That(pins.BitsTaken, Is.EqualTo(8), name + ": the program takes eight bits");
@@ -75,10 +107,23 @@ namespace RetroCore.CPU.PIC16C5x.Tests
                 }
 
                 Assert.That(pins.LowPulses, Has.Count.AtLeast(9), name + ": attention and eight bits");
-                Assert.That(pins.LowPulses[0], Is.InRange(200, ResetPulse), name + ": the attention pulse is long");
+                bool listen = kind == 2;
+                Assert.That(pins.LowPulses[0], Is.EqualTo(listen ? AttentionStepsOfListen : AttentionSteps), name + ": the attention pulse is long");
+                Assert.That(pins.LowCycles[0], Is.EqualTo(listen ? AttentionCyclesOfListen : AttentionCycles), name + ": the attention pulse in cycles");
+                Assert.That(pins.FallCycles[1] - pins.FallCycles[0] - pins.LowCycles[0], Is.EqualTo(SyncCycles), name + ": the sync time in cycles");
                 int sent = 0;
                 for (int i = 1; i <= 8; i++) sent = (sent << 1) | (pins.LowPulses[i] < ShortPulse ? 1 : 0);
                 Assert.That(sent, Is.EqualTo(command), name + ": the bits on the line");
+
+                Assert.That(pins.LowCycles, Has.Count.AtLeast(10), name + ": the stop bit after the eight bits");
+                for (int i = 1; i <= 8; i++)
+                {
+                    bool one = (command & (0x100 >> i)) != 0;
+                    string bit = name + ", bit " + i;
+                    Assert.That(pins.LowCycles[i], Is.EqualTo(one ? LowCyclesOfOne : LowCyclesOfZero), bit + ": the low time in cycles");
+                    Assert.That(pins.FallCycles[i + 1] - pins.FallCycles[i], Is.EqualTo(one ? BitCyclesOfOne : BitCyclesOfZero), bit + ": from fall to fall in cycles");
+                }
+                Assert.That(pins.LowCycles[9], Is.EqualTo(LowCyclesOfStopBit), name + ": the low time of the stop bit in cycles");
             }
         }
 
@@ -91,6 +136,8 @@ namespace RetroCore.CPU.PIC16C5x.Tests
             private bool _low;
             private int _step;
             private int _wentLow;
+            private long _cycle;
+            private long _wentLowCycle;
 
             public HostAndLine(byte[] program)
             {
@@ -111,9 +158,19 @@ namespace RetroCore.CPU.PIC16C5x.Tests
             /// <summary>How many steps each low pulse on the line lasted.</summary>
             public List<int> LowPulses { get; } = new List<int>();
 
+            /// <summary>
+            /// How many instruction cycles each low pulse on the line lasted.
+            /// </summary>
+            public List<long> LowCycles { get; } = new List<long>();
+
+            /// <summary>
+            /// The instruction cycle at which each low pulse began.
+            /// </summary>
+            public List<long> FallCycles { get; } = new List<long>();
+
             public void Run(int steps)
             {
-                for (int i = 0; i < steps; i++, _step++) _cpu.ExecuteOne();
+                for (int i = 0; i < steps; i++, _step++) _cycle += _cpu.ExecuteOne();
             }
 
             private byte ReadPort(Pic16C5xPort port)
@@ -127,8 +184,17 @@ namespace RetroCore.CPU.PIC16C5x.Tests
                 if (port == Pic16C5xPort.PortA)
                 {
                     bool low = (value & 0x04) != 0;
-                    if (low && !_low) _wentLow = _step;
-                    if (!low && _low) LowPulses.Add(_step - _wentLow);
+                    if (low && !_low)
+                    {
+                        _wentLow = _step;
+                        _wentLowCycle = _cycle;
+                        FallCycles.Add(_cycle);
+                    }
+                    if (!low && _low)
+                    {
+                        LowPulses.Add(_step - _wentLow);
+                        LowCycles.Add(_cycle - _wentLowCycle);
+                    }
                     _low = low;
                 }
                 else if (port == Pic16C5xPort.PortB)

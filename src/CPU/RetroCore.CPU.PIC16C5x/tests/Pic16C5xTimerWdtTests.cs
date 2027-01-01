@@ -86,8 +86,10 @@ namespace RetroCore.CPU.PIC16C5x.Tests
             }
 
             Assert.That(resetAt, Is.GreaterThan(0), "watchdog never timed out");
-            // The 18,000-tick window (0x464F) means the reset lands in that ballpark.
-            Assert.That(resetAt, Is.InRange(17000, 19000));
+            // "a nominal time-out period of 18 ms (with no prescaler)" (DS30453D, 9.2.1, page 46): 18000
+            // cycles of 1 us. The OPTION instruction was cycle 1 and the NOP with index i is cycle i + 2,
+            // so the NOP that ends cycle 18000 has index 17998.
+            Assert.That(resetAt, Is.EqualTo(17998));
         }
 
         [Test]
