@@ -48,7 +48,7 @@ namespace RetroCore.Chips.Ibm.Video
         PartNumber = "MDA/CGA",
         Year = 1981)]
     [ChipRegisterMap(typeof(IbmVideoRegister))]
-    [ChipIndirectRegisterMap(typeof(CrtcRegister))]
+    [ChipIndirectRegisterMap(typeof(CrtcRegister), RegionName = "Internal registers")]
     public sealed class IbmPcVideoCard : ChipBase, IDisplayChip, IIODevice, IIndirectRegisterFile
     {
         private const int TextColumns = 80;
