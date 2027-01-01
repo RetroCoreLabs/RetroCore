@@ -38,7 +38,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
         private const uint Moved = 8;
 
         // Runs the process until it stops. Gives the number of the trap that the ND-100 gets and P.
-        private static (uint Number, uint P) Run(byte[] program, byte[] handler, int number, uint enable1, uint enable2, uint status, uint capabilityOfSegment0, out CpuND500UC cpu, uint mother = 0, uint count = 0, uint modify = 0, int second = -1, byte[]? secondHandler = null)
+        private static (uint Number, uint P) Run(byte[] program, byte[] handler, int number, uint enable1, uint enable2, uint status, uint capabilityOfSegment0, out CpuND500UC cpu, uint mother = 0, uint count = 0, uint modify = 0, int second = -1, byte[]? secondHandler = null, uint[]? data = null)
         {
             cpu = new CpuND500UC(TestImage.LoadStore());
             cpu.Reset();
@@ -72,6 +72,12 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
             memory.Write(Moved * 2048 + (TrapHandlers & 0xFFFF) + (uint)number * 4, 4, Handler);
             program.CopyTo(memory.Bytes, (int)Program);
             handler.CopyTo(memory.Bytes, (int)Handler);
+            // Words of data in segment 1, as pairs of address and value.
+            for (int i = 0; data != null && i < data.Length; i += 2)
+            {
+                memory.Write(Moved * 2048 + (data[i] & 0xFFFF), 4, data[i + 1]);
+            }
+
             if (secondHandler != null)
             {
                 memory.Write(Moved * 2048 + (TrapHandlers & 0xFFFF) + (uint)second * 4, 4, Handler + 0x80);
@@ -436,22 +442,29 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
         /// Source: Norsk Data's test program DESMODUR, module TRAP-N-4, cases 40 to 42 and 45 to 47 of the table for the ND-500/I (INIT, then CALLG or CALL
         /// of a routine that starts with ENTS, with a register, a constant or an alternative address as the argument).
         /// </remarks>
+        /// <param name="call">
+        /// The call up to the argument: CALL with the address of the routine, or CALLG with the address of a word that has it.
+        /// </param>
         /// <param name="argument">
         /// The bytes of the argument.
         /// </param>
-        [TestCase(new byte[] { 0xD0 }, Description = "case 45: a register")]
-        [TestCase(new byte[] { 0xCF, 0x00, 0x00, 0x00, 0x02 }, Description = "case 46: a constant")]
-        [TestCase(new byte[] { 0xC8, 0xC4, 0x08, 0x00, 0x20, 0x08 }, Description = "case 47: an address with the prefix C8")]
-        public void IllegalArgumentOfACall(byte[] argument)
+        [TestCase(new byte[] { 0xB5, 0xC4, 0x08, 0x00, 0x2E, 0x10, 0xCD, 0x01 }, new byte[] { 0xD0 }, Description = "case 40: CALLG, a register")]
+        [TestCase(new byte[] { 0xB5, 0xC4, 0x08, 0x00, 0x2E, 0x10, 0xCD, 0x01 }, new byte[] { 0xCF, 0x00, 0x00, 0x00, 0x02 }, Description = "case 41: CALLG, a constant")]
+        [TestCase(new byte[] { 0xB5, 0xC4, 0x08, 0x00, 0x2E, 0x10, 0xCD, 0x01 }, new byte[] { 0xC8, 0xC4, 0x08, 0x00, 0x20, 0x08 }, Description = "case 42: CALLG, an address with the prefix C8")]
+        [TestCase(new byte[] { 0xC3, 0x00, 0x00, 0x06, 0x40, 0xCD, 0x01 }, new byte[] { 0xD0 }, Description = "case 45: CALL, a register")]
+        [TestCase(new byte[] { 0xC3, 0x00, 0x00, 0x06, 0x40, 0xCD, 0x01 }, new byte[] { 0xCF, 0x00, 0x00, 0x00, 0x02 }, Description = "case 46: CALL, a constant")]
+        [TestCase(new byte[] { 0xC3, 0x00, 0x00, 0x06, 0x40, 0xCD, 0x01 }, new byte[] { 0xC8, 0xC4, 0x08, 0x00, 0x20, 0x08 }, Description = "case 47: CALL, an address with the prefix C8")]
+        public void IllegalArgumentOfACall(byte[] call, byte[] argument)
         {
-            // INIT 08002500H, 14H, 64H; CALL the routine with one argument; an illegal code. The routine at 40H: ENTS 28H, NOOP, RET.
+            // INIT 08002500H, 14H, 64H; the call of the routine with one argument; an illegal code. The routine at 40H: ENTS 28H, NOOP, RET.
             byte[] program = new byte[0x48];
-            byte[] start = [0xDC, 0x08, 0x00, 0x25, 0x00, 0xCF, 0x00, 0x00, 0x00, 0x14, 0xCF, 0x00, 0x00, 0x00, 0x64, 0xC3, 0x00, 0x00, 0x06, 0x40, 0xCD, 0x01];
+            byte[] start = [0xDC, 0x08, 0x00, 0x25, 0x00, 0xCF, 0x00, 0x00, 0x00, 0x14, 0xCF, 0x00, 0x00, 0x00, 0x64, .. call];
             start.CopyTo(program, 0);
             argument.CopyTo(program, start.Length);
             byte[] routine = [0xB8, 0xCF, 0x00, 0x00, 0x00, 0x28, 0x03, 0x80];
             routine.CopyTo(program, 0x40);
-            (uint Number, uint P) end = Run(program, [0xBC, 0x10, 0x18, 0x00], 34, 0, 1u << 2, 0, 0x8000u | PhysicalSegment, out CpuND500UC cpu);
+            (uint Number, uint P) end = Run(program, [0xBC, 0x10, 0x18, 0x00], 34, 0, 1u << 2, 0, 0x8000u | PhysicalSegment, out CpuND500UC cpu,
+                data: [0x08002E10, Program + 0x40]);
             Assert.That(end, Is.EqualTo((33u, Handler + 3)));
             Assert.That((InTheFrame(cpu, 0x14).ToString("X"), InTheFrame(cpu, 0x18).ToString("X")), Is.EqualTo(((Program + 15).ToString("X"), (Program + 15).ToString("X"))));
         }
@@ -578,13 +591,16 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
         /// it returns, the trap for that error (31) comes, with the bit off and both program counters at the same instruction again.
         /// </summary>
         /// <remarks>
-        /// Source: Norsk Data's test program DESMODUR, module TRAP-N-7, table for the ND-500/I (data 5600H), cases 1 to 3, 6 to 9 and 11, with the
+        /// Source: Norsk Data's test program DESMODUR, module TRAP-N-7, table for the ND-500/I (data 5600H), cases 0 to 3 and 5 to 11, with the
         /// program's own bytes but for the addresses. The program wants two entries of a handler for each case and compares the trap number, the two program
-        /// counters and the status of both (not bits 5 to 7). Not here: cases 0 and 5 (index too large, trap 32), 10 (a string), 4, 12 and 13 (another
-        /// segment, trap 36; <c>ProtectViolationAfterSolo</c> has the first entry of that).
+        /// counters and the status of both (not bits 5 to 7). Cases 0, 5 and 10 have the instructions the program runs before SOLO, and its data at
+        /// 08002E00H on. Not here: cases 4, 12 and 13 (another segment, trap 36; <c>ProtectViolationAfterSolo</c> has the first entry of that).
         /// </remarks>
         /// <param name="number">
         /// The trap of the instruction.
+        /// </param>
+        /// <param name="before">
+        /// The instructions before SOLO.
         /// </param>
         /// <param name="instruction">
         /// The instruction after SOLO.
@@ -592,16 +608,21 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
         /// <param name="more">
         /// The other bits of the status at the first entry.
         /// </param>
-        [TestCase(33, new byte[] { 0x00 }, 0u, Description = "case 1: an instruction code that does not exist")]
-        [TestCase(34, new byte[] { 0xFC, 0x11, 0xCF, 0x00, 0x00, 0x00, 0x00 }, 0u, Description = "case 2: H2 =: a constant")]
-        [TestCase(35, new byte[] { 0x9C }, 0u, Description = "case 3: ENTD without a call")]
-        [TestCase(33, new byte[] { 0x02 }, 0x100000u, Description = "case 6: BP, with the breakpoint bit")]
-        [TestCase(33, new byte[] { 0xFF, 0x16 }, 0u, Description = "case 7: the code FF 16, without privilege")]
-        [TestCase(34, new byte[] { 0xFD, 0x31, 0x00, 0x00, 0x00, 0x06 }, 0x10000u, Description = "case 8: LOOP with constants, with the bit for an illegal value")]
-        [TestCase(34, new byte[] { 0xDC, 0x08, 0x00, 0x25, 0x00, 0xCC, 0x41, 0x50, 0, 0, 0, 0, 0, 0, 0xCC, 0x41, 0x90, 0, 0, 0, 0, 0, 0 }, 0u, Description = "case 9: INIT with two double constants")]
-        [TestCase(35, new byte[] { 0xC3, 0x00, 0x00, 0x06, 0x10, 0x00, 3, 3, 3, 3, 3, 3, 3, 3, 0xC3, 0x00, 0x00, 0x06, 0x20, 0x00, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 0x9C, 0x82 }, 0u,
+        [TestCase(33, new byte[0], new byte[] { 0x00 }, 0u, Description = "case 1: an instruction code that does not exist")]
+        [TestCase(34, new byte[0], new byte[] { 0xFC, 0x11, 0xCF, 0x00, 0x00, 0x00, 0x00 }, 0u, Description = "case 2: H2 =: a constant")]
+        [TestCase(35, new byte[0], new byte[] { 0x9C }, 0u, Description = "case 3: ENTD without a call")]
+        [TestCase(33, new byte[0], new byte[] { 0x02 }, 0x100000u, Description = "case 6: BP, with the breakpoint bit")]
+        [TestCase(33, new byte[0], new byte[] { 0xFF, 0x16 }, 0u, Description = "case 7: the code FF 16, without privilege")]
+        [TestCase(34, new byte[0], new byte[] { 0xFD, 0x31, 0x00, 0x00, 0x00, 0x06 }, 0x10000u, Description = "case 8: LOOP with constants, with the bit for an illegal value")]
+        [TestCase(34, new byte[0], new byte[] { 0xDC, 0x08, 0x00, 0x25, 0x00, 0xCC, 0x41, 0x50, 0, 0, 0, 0, 0, 0, 0xCC, 0x41, 0x90, 0, 0, 0, 0, 0, 0 }, 0u, Description = "case 9: INIT with two double constants")]
+        [TestCase(35, new byte[0], new byte[] { 0xC3, 0x00, 0x00, 0x06, 0x10, 0x00, 3, 3, 3, 3, 3, 3, 3, 3, 0xC3, 0x00, 0x00, 0x06, 0x20, 0x00, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 0x9C, 0x82 }, 0u,
             Description = "case 11: a CALL of a CALL")]
-        public void TrapAfterSolo_ThenTheSwitchError(int number, byte[] instruction, uint more)
+        [TestCase(32, new byte[] { 0xFC, 0x08, 0xCF, 0x08, 0x00, 0x2E, 0x00, 0x0C, 0xCF, 0x80, 0x00, 0x00, 0x00 }, new byte[] { 0x09, 0xD4, 0x00 }, 0u,
+            Description = "case 0: H2 := with R1 = 80000000H as the index")]
+        [TestCase(32, new byte[] { 0x0D, 0xCF, 0x10, 0x00, 0x00, 0x00, 0x84, 0x86, 0x87, 0xFC, 0x08, 0xCF, 0x08, 0x00, 0x2E, 0x00 }, new byte[] { 0x28, 0xE5, 0x00 }, 0u,
+            Description = "case 5: D1 =: through an address, with R2 = 10000000H as the index")]
+        [TestCase(34, new byte[] { 0x84 }, new byte[] { 0xFD, 0xB2, 0xC4, 0x08, 0x00, 0x2E, 0x40, 0xC4, 0x08, 0x00, 0x2E, 0x3C, 0x00 }, 0u, Description = "case 10: BY SSPAN to a constant")]
+        public void TrapAfterSolo_ThenTheSwitchError(int number, byte[] before, byte[] instruction, uint more)
         {
             const uint Error = (uint)S1Status.DisableProcessSwitchError;
             const uint TimeOut = (uint)S1Status.DisableProcessSwitchTimeout;
@@ -616,13 +637,14 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
             ];
             // The handler of trap 31: ENTT, then a load from segment 0, which the process may not read: the ND-100 gets trap 36 from there.
             byte[] last = [0xBC, 0x10, 0x18, 0x0C, 0xC4, 0x00, 0x00, 0x00, 0x04];
-            (uint Number, uint P) end = Run([0xFE, 0x00, .. instruction, 0x03, 0xFE, 0x01, 0x03], first, number, Error | TimeOut, 0x1F & ~(1u << 4), 0, 0, out CpuND500UC cpu,
-                second: 31, secondHandler: last);
+            (uint Number, uint P) end = Run([.. before, 0xFE, 0x00, .. instruction, 0x03, 0xFE, 0x01, 0x03], first, number, Error | TimeOut, 0x1F & ~(1u << 4), 0, 0,
+                out CpuND500UC cpu, second: 31, secondHandler: last, data: [0x08002E00, 0x08002E00, 0x08002E40, 2, 0x08002E44, 0x08002E48]);
+            uint at = Program + (uint)before.Length + 2;
             uint kept = Moved * 2048 + 0x2F00;
             Assert.That(end, Is.EqualTo((36u, Handler + 0x83)));
             Assert.That(((cpu.Memory!.Read(kept, 4) & 0xFFFFFF1F).ToString("X"), cpu.Memory.Read(kept + 4, 4), cpu.Memory.Read(kept + 8, 4)),
-                Is.EqualTo(((Error | more).ToString("X"), Program + 2, Program + 2)), "the first entry");
-            Assert.That(((InTheFrame(cpu, 0x58) & 0xFFFFFF1F).ToString("X"), InTheFrame(cpu, 0x14), InTheFrame(cpu, 0x18)), Is.EqualTo((more.ToString("X"), Program + 2, Program + 2)),
+                Is.EqualTo(((Error | more).ToString("X"), at, at)), "the first entry");
+            Assert.That(((InTheFrame(cpu, 0x58) & 0xFFFFFF1F).ToString("X"), InTheFrame(cpu, 0x14), InTheFrame(cpu, 0x18)), Is.EqualTo((more.ToString("X"), at, at)),
                 "the second entry");
         }
 
