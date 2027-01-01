@@ -72,8 +72,8 @@ namespace RetroCore.CPU.ND500
             uint desc2Address = fi.Operands[1].EffectiveAddress;
 
             // Load string descriptors
-            var desc1 = StringDescriptor.LoadFromMemory(cpu, desc1Address);
-            var desc2 = StringDescriptor.LoadFromMemory(cpu, desc2Address);
+            var desc1 = LoadStringDescriptor(desc1Address, fi.Operands[0]);
+            var desc2 = LoadStringDescriptor(desc2Address, fi.Operands[1]);
 
             // String comparison uses I1 for first string, I2 for second string
             uint index1 = regs.I1;

@@ -182,14 +182,6 @@ namespace RetroCore.CPU.Intelx86.Tests.Functional
             AddIgnore(allDivIdiv, "F6.7", IgnoreCondition.Always);
             AddIgnore(allDivIdiv, "F7.7", IgnoreCondition.Always);
 
-            // 27 / 2F — DAA / DAS: OF is officially UNDEFINED per Intel 8086 spec.
-            AddIgnore(UndefinedFlags.OF, "27", IgnoreCondition.Always);
-            AddIgnore(UndefinedFlags.OF, "2F", IgnoreCondition.Always);
-
-            // 37 / 3F — AAA / AAS: OF, SF, ZF, PF officially UNDEFINED; only AF/CF defined.
-            AddIgnore(UndefinedFlags.OF | UndefinedFlags.SF | UndefinedFlags.ZF | UndefinedFlags.PF, "37", IgnoreCondition.Always);
-            AddIgnore(UndefinedFlags.OF | UndefinedFlags.SF | UndefinedFlags.ZF | UndefinedFlags.PF, "3F", IgnoreCondition.Always);
-
             // Pass-rate thresholds (legacy values, see Emulated.Tests/I8088/TestAllOpcodes.cs:74-80).
             // DIV ~55.4% / IDIV ~39.3% measured on the legacy CPU; the thresholds here
             // are intentionally lower so the gate doesn't false-fail on real-but-known

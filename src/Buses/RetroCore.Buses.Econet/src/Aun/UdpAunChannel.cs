@@ -21,7 +21,12 @@ namespace RetroCore.Buses.Econet.Aun
     /// </summary>
     public sealed class UdpAunChannel : IAunDatagramChannel, IDisposable
     {
-        private readonly UdpClient _udp;
+        // The largest datagram UDP can carry.
+        private const int MaxDatagram = 65535;
+
+        // A plain Socket, not a UdpClient: closing a UdpClient takes its socket away from under a Receive on
+        // another thread, which then fails with a NullReferenceException and ends the program.
+        private readonly Socket _socket;
         private readonly Thread _rxThread;
         private readonly ConcurrentQueue<Inbound> _inbox = new ConcurrentQueue<Inbound>();
         private volatile bool _running;
@@ -30,13 +35,23 @@ namespace RetroCore.Buses.Econet.Aun
         public event AunDatagramReceived? OnDatagram;
 
         /// <summary>The actual local UDP port the socket is bound to (useful when constructed with port 0 = OS-assigned).</summary>
-        public int LocalPort => ((IPEndPoint)_udp.Client.LocalEndPoint!).Port;
+        public int LocalPort => ((IPEndPoint)_socket.LocalEndPoint!).Port;
 
         /// <summary>Bind a UDP socket on <paramref name="listenPort"/> and start receiving.</summary>
         /// <param name="listenPort">Local UDP port to listen on (defaults to the AUN standard port).</param>
         public UdpAunChannel(int listenPort = AunEndpoint.DefaultPort)
         {
-            _udp = new UdpClient(listenPort);
+            _socket = new Socket(AddressFamily.InterNetwork, SocketType.Dgram, ProtocolType.Udp);
+            try
+            {
+                _socket.Bind(new IPEndPoint(IPAddress.Any, listenPort));
+            }
+            catch
+            {
+                _socket.Dispose();
+                throw;
+            }
+
             _running = true;
             _rxThread = new Thread(ReceiveLoop) { IsBackground = true, Name = "AUN-rx" };
             _rxThread.Start();
@@ -45,9 +60,8 @@ namespace RetroCore.Buses.Econet.Aun
         /// <inheritdoc/>
         public void Send(AunEndpoint to, ReadOnlySpan<byte> datagram)
         {
-            byte[] buffer = datagram.ToArray();   // UdpClient.Send needs a byte[]
             IPAddress address = ResolveHost(to.Host);
-            _udp.Send(buffer, buffer.Length, new IPEndPoint(address, to.Port));
+            _socket.SendTo(datagram, SocketFlags.None, new IPEndPoint(address, to.Port));
         }
 
         /// <summary>
@@ -64,13 +78,15 @@ namespace RetroCore.Buses.Econet.Aun
 
         private void ReceiveLoop()
         {
-            IPEndPoint remote = new IPEndPoint(IPAddress.Any, 0);
+            byte[] buffer = new byte[MaxDatagram];
             while (_running)
             {
                 try
                 {
-                    byte[] data = _udp.Receive(ref remote);
-                    _inbox.Enqueue(new Inbound(new AunEndpoint(remote.Address.ToString(), remote.Port), data));
+                    EndPoint from = new IPEndPoint(IPAddress.Any, 0);
+                    int length = _socket.ReceiveFrom(buffer, ref from);
+                    IPEndPoint remote = (IPEndPoint)from;
+                    _inbox.Enqueue(new Inbound(new AunEndpoint(remote.Address.ToString(), remote.Port), buffer.AsSpan(0, length).ToArray()));
                 }
                 catch (ObjectDisposedException) { break; }
                 catch (SocketException) { if (!_running) break; }
@@ -84,12 +100,13 @@ namespace RetroCore.Buses.Econet.Aun
             return addresses.Length > 0 ? addresses[0] : IPAddress.Loopback;
         }
 
-        /// <summary>Stop receiving and release the socket.</summary>
+        /// <summary>Stop receiving, release the socket and wait for the receive thread to end.</summary>
         public void Dispose()
         {
             _running = false;
-            _udp.Close();
-            _udp.Dispose();
+            // This ends a ReceiveFrom that waits.
+            _socket.Dispose();
+            _rxThread.Join();
         }
 
         private readonly struct Inbound

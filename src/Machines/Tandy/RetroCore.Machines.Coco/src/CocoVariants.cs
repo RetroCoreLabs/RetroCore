@@ -69,9 +69,13 @@ namespace RetroCore.Machines.Coco
     }
 
     /// <summary>
-    /// TRS-80 Color Computer 2 (1983) — MC6809E, MC6847T1 VDG (lowercase),
-    /// Extended Color BASIC, 64 KB RAM.
+    /// TRS-80 Color Computer 2 (1983) — MC6809E, MC6847T1 VDG (lowercase) or
+    /// MC6847, Extended Color BASIC, 64 KB RAM.
     /// </summary>
+    /// <remarks>
+    /// The MC6847T1 is in the last models: 26-3127B, 26-3134B and 26-3136B (Radio Shack
+    /// Technical Bulletin CC:28, 1984). The others have the MC6847: <c>--vdg=mc6847</c>.
+    /// </remarks>
     [Machine(
         FolderName = "Coco",
         CpuClockHz = 894_886,
@@ -84,6 +88,10 @@ namespace RetroCore.Machines.Coco
         Family = "MC6809",
         Vendor = "Tandy / Radio Shack",
         Tags = new[] { "micro", "6809", "coco", "coco2", "tandy", "home-computer", "1983" })]
+    [MachineOption(Name = VdgOption, Kind = MachineOptionKind.Enum, Default = VdgT1, Values = VdgT1 + "|" + VdgFirst,
+        ValueLabels = VdgT1 + "=With small letters|" + VdgFirst + "=Capital letters only",
+        ValueDescriptions = VdgT1 + "=The MC6847T1 of the last models (26-3127B, 26-3134B, 26-3136B)|" + VdgFirst + "=The MC6847 of the first models, the same as in the Color Computer 1",
+        Description = "The video chip. The last Color Computer 2 models can show small letters; the first ones show capital letters only.")]
     [MediaDirectory(MachineMediaType.Cartridges, "Cartridges", "CoCo cartridge ROMs (.rom, .ccc)")]
     [MediaDirectory(MachineMediaType.Tapes, "Tapes", "Cassette tapes (.cas)")]
     [MediaDirectory(MachineMediaType.Disks, "Disks", "Disk BASIC floppy images (.dsk, .vdk, .jvc)")]

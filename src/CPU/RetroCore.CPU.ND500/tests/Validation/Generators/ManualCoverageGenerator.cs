@@ -51,7 +51,7 @@ namespace RetroCore.CPU.ND500.Tests.Validation.Generators
         };
 
         private const uint Z = 0x20, C = 0x40, S = 0x80, K = 0x100, O = 0x200;
-        private const uint BT = 1u << 18;
+        private const uint ATR = 1u << 22, ATW = 1u << 23;   // address trap read and write: a data address in the area that LL and HL guard
         private const uint DZ = 1u << 12;
 
         /// <summary>
@@ -460,7 +460,7 @@ namespace RetroCore.CPU.ND500.Tests.Validation.Generators
         /// "IF &lt;rel&gt; GO &lt;bit No./r/BY&gt;, &lt;&lt;displacement&gt;&gt;": -ST jumps when the status bit
         /// is not set. "&lt;bit No.&gt; has the range 0 to 29 inclusive. Other values ... will cause an
         /// illegal operand value trap condition; ... the jump is performed if &lt;rel&gt; is -ST."
-        /// A taken jump sets BT (bit 18), as the corpus's IF ST GO cases already expect.
+        /// A taken jump leaves BT (bit 18) off: it comes on only when the branch trap is enabled.
         /// The displacement is 10, not the instruction length, so taken and not taken end at
         /// different P.
         /// </summary>
@@ -471,7 +471,7 @@ namespace RetroCore.CPU.ND500.Tests.Validation.Generators
             {
                 var sc = Case(v, $"IfNotStGo_{name}", $"if-stgo ${bit}, $10",
                     new Dictionary<string, uint> { ["st"] = st },
-                    new Dictionary<string, uint> { ["st"] = taken ? st | BT : st });
+                    new Dictionary<string, uint> { ["st"] = st });
                 if (taken)
                 {
                     sc.ExpectedRegisters["pc"] = DefaultPC + 10;
@@ -926,6 +926,14 @@ namespace RetroCore.CPU.ND500.Tests.Validation.Generators
                         if (!words.ContainsKey(w))
                             for (int b = 0; b < 4; b++) sc.ExpectedMemory[Block + (uint)w * 4 + (uint)b] = 0xEE;
                 }
+                // HL alone guards everything below it (LL is 0): the reads of the operands and the block, and the writes of the block, then set the
+                // address trap conditions for data, bits 22 and 23, which are not enabled. The block of SCNTXT has a physical address, and LL and HL guard
+                // logical ones: no bit 23. Not proved on the ND-5000, whose comparator has not been read on a drawing.
+                if ((mask >> 19 & 3) == 2)
+                {
+                    sc.ExpectedRegisters["st"] = st0 | ATR | (store && !context ? ATW : 0);
+                    sc.ExpectedFlags = sc.ExpectedRegisters["st"];
+                }
                 list.Add(sc);
             }
             return list;
@@ -1023,7 +1031,7 @@ namespace RetroCore.CPU.ND500.Tests.Validation.Generators
                 ("DZ", 12, true, "by1 / $0", new Dictionary<string, uint> { ["i1"] = 100 }, new Dictionary<string, uint> { ["i1"] = 0x7F, ["st"] = 1u << 12 }),   // 6.5.1: the largest value with the dividend's sign
                 ("FU", 13, true, "F1 - A2", new Dictionary<string, uint> { ["a1"] = 2154119969, ["a2"] = 2154119968 }, new Dictionary<string, uint> { ["a1"] = 0x80000000, ["st"] = Z | S | (1u << 13) }),
                 ("FO", 14, true, "F1 - A2", new Dictionary<string, uint> { ["a1"] = 2145600871, ["a2"] = 4293084519 }, new Dictionary<string, uint> { ["a1"] = 0x7FFFFFFF, ["st"] = 1u << 14 }),
-                ("IX", 26, false, "W1 LIND I2,I3,I4", new Dictionary<string, uint> { ["i1"] = 0xDEADBEEF, ["i2"] = 11, ["i3"] = 0xFFFFFFF6, ["i4"] = 10 }, new Dictionary<string, uint> { ["i1"] = 11, ["i2"] = 11, ["i3"] = 0xFFFFFFF6, ["i4"] = 10, ["st"] = K | (1u << 26) }),   // LIND: index -> Rn, 1 -> K
+                ("IX", 26, true, "W1 LIND I2,I3,I4", new Dictionary<string, uint> { ["i1"] = 0xDEADBEEF, ["i2"] = 11, ["i3"] = 0xFFFFFFF6, ["i4"] = 10 }, new Dictionary<string, uint> { ["i1"] = 11, ["i2"] = 11, ["i3"] = 0xFFFFFFF6, ["i4"] = 10, ["st"] = K | (1u << 26) }),   // LIND: index -> Rn, 1 -> K
                 ("IIC", 33, false, "cpgu", new Dictionary<string, uint>(), new Dictionary<string, uint>()),
             };
             string[] block = { "l", "b", "r", "i1", "i2", "i3", "i4", "a1", "a2", "a3", "a4", "e1", "e2", "e3", "e4" };
@@ -1065,11 +1073,11 @@ namespace RetroCore.CPU.ND500.Tests.Validation.Generators
                 // No control for a non-ignorable trap (it has no "not enabled" outcome inside one
                 // domain) nor for a case whose plain outcome is not pinned above.
                 if (c.bit >= 30 || !c.done.ContainsKey("st")) continue;
-                const uint Ignorable = 0x3FFFFA00;   // bits 9 and 11-29
+                const uint Ignorable = 0x3FD1FA00;   // bits 9, 11-16, 20 and 22-29: with 17-19 or 21 enabled this instruction can trap by itself (single instruction, fetch in the guarded area)
                 var ctlInit = new Dictionary<string, uint>(initial) { ["ote1"] = Ignorable & ~(1u << c.bit) };
                 var ctlDone = new Dictionary<string, uint>(c.done) { ["ote1"] = Ignorable & ~(1u << c.bit), ["ote2"] = 0 };
                 var ctl = Case(v, $"TrapDelivery_{c.tag}_OtherBitsEnabled", c.asm, ctlInit, ctlDone);
-                ctl.Description = $"Every ignorable OTE bit but {c.bit} is set: no handler is entered";
+                ctl.Description = $"Every ignorable OTE bit but {c.bit} is set, except the trace conditions: no handler is entered";
                 for (int b = 0; b < 4; b++) ctl.InitialMemory[Tha + (uint)c.bit * 4 + (uint)b] = (Handler >> (24 - 8 * b)) & 0xFF;
                 for (int k = 0; k < entt.Length; k++) ctl.InitialMemory[Handler + (uint)k] = entt[k];
                 ctl.ExpectedTrapBits = 0;

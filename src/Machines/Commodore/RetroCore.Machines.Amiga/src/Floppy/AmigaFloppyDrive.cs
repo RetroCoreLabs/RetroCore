@@ -23,13 +23,17 @@ namespace RetroCore.Machines.Amiga.Floppy
     // second, so the 101,344 cells RetroIO makes for a track are one turn.
     internal sealed class AmigaFloppyDrive
     {
-        // The ready line goes low 18 pictures of 312 lines after the motor starts, 0.36 seconds. The
-        // manual only says that the wait is 500 ms at most. A line has 227 colour clocks.
-        public const int ReadyCells = 18 * 312 * 227 / 7;
+        // The ready line goes low half a second after the motor starts: 3,546,895 colour clocks a second, 7 in
+        // a cell. Commodore asks for "500ms motor spinup" ("Amiga Floppy Drives", Amiga Mail volume 1), and a
+        // program must "wait for one half second (500ms), or for the DSKRDY* line to go low" (Hardware Reference
+        // Manual, table 8-5). The makers say the same: motor start time 500 ms (Panasonic JU-253 brochure),
+        // "0.5 seconds is the required start up time" (Chinon F-354C specification, section 5).
+        public const int ReadyCells = 3546895 / 7 / 2;
 
-        // The inside drive holds its ready line low this long after its motor is turned off: 30 colour
-        // clocks (not in the Commodore manuals).
-        public const int ReadyHoldClocks = 30 * 2;
+        // A ready drive holds its ready line low this long after its motor is turned off: "changed to FALSE within
+        // 0.3 msec" (TEAC FD-35HFN specification, section 8.3.13). The longest time that allows is a choice: the
+        // papers of the Amiga's own drives give none. Two clocks of the 68000 in a colour clock.
+        public const int ReadyHoldClocks = (int)(3546895L * 2 * 3 / 10000);
 
         // Cells in one turn when no disk is in the drive.
         public const int EmptyTurnCells = 12668 * 8;
@@ -221,11 +225,12 @@ namespace RetroCore.Machines.Amiga.Floppy
         private void SetMotor(bool on)
         {
             if (on == MotorOn) return;
+            bool wasReady = IsReady;
             MotorOn = on;
             _cellsUpToSpeed = 0;
             if (!on)
             {
-                _readyHeldUntil = _clocks() + ReadyHoldClocks;
+                if (wasReady) _readyHeldUntil = _clocks() + ReadyHoldClocks;
                 StoreTrack();
             }
             _motorChanged(_number, on);

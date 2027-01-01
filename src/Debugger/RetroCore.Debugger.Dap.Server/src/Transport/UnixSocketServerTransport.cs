@@ -100,6 +100,8 @@ namespace RetroCore.Debugger.Dap.Server.Transport
                 while (_running && _listener != null)
                 {
                     Socket accepted = _listener.Accept();
+                    // Not reading yet: first the close hook, or a client that goes at once goes unnoticed
+                    // and what it left behind, such as a step under way, stops the machine for good.
                     UnixConnection c = new UnixConnection(accepted, onRequest);
                     UnixConnection pinned = c;
                     pinned.Closed += () =>
@@ -109,6 +111,7 @@ namespace RetroCore.Debugger.Dap.Server.Transport
                         ClientGone?.Invoke(pinned);
                     };
                     lock (_connectionsLock) { _connections.Add(c); }
+                    c.StartReading();
                 }
             }
             catch { /* shutdown */ }
@@ -141,8 +144,10 @@ namespace RetroCore.Debugger.Dap.Server.Transport
                 _running = true;
                 _outgoing = new DapOutgoingQueue(SendNow, "DapUnixSocket.Writer");
                 _pump = new Thread(PumpLoop) { IsBackground = true, Name = "DapUnixSocket.ReadPump" };
-                _pump.Start();
             }
+
+            // Once, when the owner has hooked Closed.
+            public void StartReading() => _pump.Start();
 
             public void Send(DapMessage m)
             {

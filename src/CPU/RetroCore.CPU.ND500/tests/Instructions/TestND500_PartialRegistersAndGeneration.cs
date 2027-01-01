@@ -104,22 +104,19 @@ namespace RetroCore.CPU.ND500.Tests.Instructions
         }
 
         /// <summary>
-        /// W HCONV of a word that does not fit: the lower half is stored in both machines. The ND-500 reports the overflow (manual 15.2), the ND-5000 does not.
+        /// W HCONV of a word that does not fit: the lower half is stored and the overflow is reported (manual 15.2) in both machines (ND-5000: 003224B-003226B).
         /// </summary>
         /// <param name="generation">
         /// The machine.
         /// </param>
-        /// <param name="overflow">
-        /// The overflow bit afterwards.
-        /// </param>
-        [TestCase(Nd500Generation.ND500, true)]
-        [TestCase(Nd500Generation.ND5000, false)]
-        public void WordToHalfword_OverflowFollowsTheMachine(Nd500Generation generation, bool overflow)
+        [TestCase(Nd500Generation.ND500)]
+        [TestCase(Nd500Generation.ND5000)]
+        public void WordToHalfword_ThatDoesNotFit_GivesOverflow(Nd500Generation generation)
         {
             CpuND500 cpu = Run(new byte[] { 0xFD, 0x55, 0xD1, 0xD0 }, 0xFFFFFFFF, 0x12345678, generation);
 
             Assert.That(cpu.regs.I1, Is.EqualTo(0x5678u), "the halfword");
-            Assert.That(cpu.regs.ST.O, Is.EqualTo(overflow), "overflow");
+            Assert.That(cpu.regs.ST.O, Is.True, "overflow");
         }
 
         /// <summary>

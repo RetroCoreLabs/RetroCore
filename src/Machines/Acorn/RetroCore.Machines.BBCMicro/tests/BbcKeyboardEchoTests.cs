@@ -6,6 +6,8 @@
 //
 
 using System.Text;
+using RetroCore.Abstractions.Input;
+using RetroCore.Abstractions.Machines;
 using RetroCore.Machines.Base;
 using NUnit.Framework;
 
@@ -47,6 +49,35 @@ namespace RetroCore.Machines.BBCMicro.Tests
             string screen = ScanMode7Text(m);
             Assert.That(screen, Does.Contain("ZXQ"),
                 "characters queued via QueueChar must be echoed by the booted OS onto the screen");
+        }
+
+        /// <summary>
+        /// The real operating system drives the CAPS LOCK lamp: it starts with CAPS LOCK on and the lamp lit, and the
+        /// key turns both off and on again.
+        /// </summary>
+        [Test]
+        public void CapsLockLamp_FollowsTheOperatingSystem()
+        {
+            RetroCore.Testing.TestRoms.Require(typeof(BBCMicroMachine));
+            BBCMicroMachine m = new BBCMicroMachine("b");
+            m.Reset();
+            for (int frame = 0; frame < 60; frame++) m.Run(40_000);
+            Assert.That(CapsLockLamp(m), Is.True, "on at the start");
+
+            for (int press = 0; press < 2; press++)
+            {
+                ((IInputMachine)m).KeyDown(HostKey.CapsLock);
+                for (int frame = 0; frame < 10; frame++) m.Run(40_000);
+                ((IInputMachine)m).KeyUp(HostKey.CapsLock);
+                for (int frame = 0; frame < 10; frame++) m.Run(40_000);
+                Assert.That(CapsLockLamp(m), Is.EqualTo(press == 1), "after press " + (press + 1));
+            }
+        }
+
+        private static bool CapsLockLamp(IVirtualKeyboardMachine machine)
+        {
+            Assert.That(machine.TryGetIndicatorState(BbcKeyboardMatrix.CapsLockIndicatorId, out bool lit), Is.True);
+            return lit;
         }
 
         private static string ScanMode7Text(BBCMicroMachine m)

@@ -20,9 +20,9 @@ namespace RetroCore.Chips.MOS.CIA.MOS6526
     public enum Mos8520Register : byte
     {
         /// <summary>
-        /// Port A. An output pin reads what was written, an input pin the level on the pin.
+        /// Port A. Reads the level of the pins, writes the output latch.
         /// </summary>
-        [Description("Port A. An output pin reads what was written, an input pin the level on the pin")]
+        [Description("Port A. Reads the level of the pins, writes the output latch")]
         [ChipRegisterBits(typeof(CiaPortBits), Access = RegisterAccess.ReadWrite)]
         PRA = 0x00,
 

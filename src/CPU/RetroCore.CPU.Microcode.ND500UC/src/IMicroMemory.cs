@@ -21,7 +21,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
     /// The init path issues NO memory operations at all - verified by tracing
     /// CONT-STORE-10611 from address 0 to IDLE, 56 words, not one with the memory-request
     /// bit set - which is why this interface could be a bare seam at milestone 1.
-    /// <para>CORRECTED 2026-09-28 (plan item 3D.7). The note here used to add that "the engine
+    /// <para>CORRECTED 2026-09-28. The note here used to add that "the engine
     /// currently throws when a word sets MEMRQ". That stopped being true at milestone 3b: memory
     /// requests are real, they go through the MMS channels, and a word setting MEMRQ is ordinary
     /// rather than fatal.</para>

@@ -1,8 +1,16 @@
 //
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND BSD-3-Clause
 // Copyright (c) 1985-2026 Ronny Hansen
 // RetroCore Labs — https://github.com/RetroCoreLabs
 // RetroCore -- Emulating yesterday's technology with today's code
+//
+// Ported, and changed since, from MAME:
+//   https://github.com/mamedev/mame/blob/master/src/devices/cpu/i86/i86.cpp
+//   https://github.com/mamedev/mame/blob/master/src/devices/cpu/i86/i86.h
+//   https://github.com/mamedev/mame/blob/master/src/devices/cpu/i86/i186.cpp
+//   https://github.com/mamedev/mame/blob/master/src/devices/cpu/i86/i286.cpp
+//   license:BSD-3-Clause, copyright-holders:Carl
+// The licence text is in THIRD-PARTY-NOTICES.txt of this package.
 //
 // "Good-enough" table-driven per-CPU instruction-cycle timing data.
 //
@@ -11,9 +19,8 @@
 // that doc for the honest accuracy statement. Cycle-EXACT (the BIU docs) is
 // parked.
 //
-// The timing-slot enum and the per-CPU value arrays are ported clean-room as
-// DATA from published Intel x86 instruction-timing tables — the numbers are
-// silicon timing facts, not code.
+// The timing-slot enum and the value arrays of the 8086, 80186 and 80286 come from
+// the timing tables of MAME's i86 processors, named above.
 //
 // NB: the 8088 uses the SAME timing table as the 8086; the 8088's 8-bit-bus
 // penalty comes from its narrower bus (each 16-bit memory access is two byte
@@ -420,8 +427,8 @@ namespace RetroCore.CPU.Intelx86.CycleTiming
 
     /// <summary>
     /// Per-CPU instruction-timing value tables plus the effective-address cost
-    /// table. Indexed by <see cref="CycleSlot"/>. Ported clean-room from
-    /// published i86 instruction-timing tables as silicon timing data.
+    /// table. Indexed by <see cref="CycleSlot"/>. The names of the slots
+    /// and the numbers of the 8086, 80186 and 80286 come from MAME (see the top of this file).
     /// </summary>
     public static class CycleTables
     {

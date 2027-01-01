@@ -35,7 +35,8 @@ namespace RetroCore.Machines.PCAT
     /// the CS4031 board (<see cref="PcAt486Cs4031Machine"/>).
     /// </para>
     /// <para>
-    /// The clock is 25 MHz, as MAME's AT 486 (src/mame/pc/at.cpp, I486 at 25'000'000). Since
+    /// The clock is 25 MHz, chosen as one of the two clocks the i486 was first sold with
+    /// (data sheet 240440-002, November 1989: 25 MHz and 33 MHz). Since
     /// 2026-11-09 the run loop moves the chips by each instruction's clock count (see
     /// <c>PcAtMachineBase.Run</c>), so this is a real clock in Hz; until then it was an
     /// instruction pace of 20,000,000.

@@ -36,6 +36,13 @@ namespace RetroCore.CPU.ND500
             if (fi.OperandCount != 3)
                 return;
 
+            // "Constants and registers are illegal as destination operands" (15.1). Nothing has been moved.
+            if (fi.Operands[1].Mode == AddressingMode.REGISTER || fi.Operands[1].Mode == AddressingMode.CONSTANT || fi.Operands[1].Mode == AddressingMode.CONSTANT_SHORT)
+            {
+                cpu.TrapIllegalOperand(regs.PC, "BMOVE to a constant or a register");
+                return;
+            }
+
             // Read count (operand 2, always Word)
             uint count = (uint)ReadOperandValue(fi.Operands[2], DataType.W, 4);
 
@@ -98,7 +105,7 @@ namespace RetroCore.CPU.ND500
                 else
                 {
                     uint srcAddr = srcBase + (i * fi.DataWidth);
-                    value = ReadMemoryValue(srcAddr, fi.DataWidth);
+                    value = ReadDataOf(fi.Operands[0], srcAddr, fi.DataWidth);
                 }
 
                 // ABORT if the element read (copy mode) faulted: `value` is garbage, do not store it.
@@ -108,7 +115,7 @@ namespace RetroCore.CPU.ND500
                     return;
 
                 // Write to destination
-                WriteMemoryValue(dstAddr, value, fi.DataWidth);
+                WriteDataOf(fi.Operands[1], dstAddr, value, fi.DataWidth);
 
                 // ABORT if the store faulted: do not continue the block from inside the dispatched
                 // handler and do not commit the cleared status flags. Mirrors nd500x MOVE/Bmove.c:149.

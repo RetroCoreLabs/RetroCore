@@ -180,9 +180,10 @@ namespace RetroCore.CPU.ND500.Tests.Validation.Generators
 
             scenario.InitialRegisters["pc"] = DefaultPC;
             scenario.InitialRegisters["st"] = 0x12345678; // Any value
+            // Unchanged but for 18 and 21: the trace conditions 17, 18, 19 and 21 are made new at the end of every instruction, and none is enabled
 
             scenario.ExpectedRegisters["pc"] = DefaultPC + SIZE_CONTROL;
-            scenario.ExpectedRegisters["st"] = 0x12345678; // Unchanged
+            scenario.ExpectedRegisters["st"] = 0x12105678;
 
             scenario.Tags.Add("control");
             scenario.Tags.Add("noop");
@@ -477,7 +478,7 @@ namespace RetroCore.CPU.ND500.Tests.Validation.Generators
             scenario.InitialRegisters["i1"] = 0xCAFEBABE;
 
             scenario.ExpectedRegisters["pc"] = DefaultPC + SIZE_CONTROL;
-            scenario.ExpectedRegisters["st"] = 0x12345678; // Preserved
+            scenario.ExpectedRegisters["st"] = 0x12105678; // Preserved, but for the trace conditions 18 and 21, which are made new at the end
             scenario.ExpectedRegisters["i1"] = 0xCAFEBABE; // Preserved
 
             scenario.Tags.Add("control");
@@ -637,7 +638,8 @@ namespace RetroCore.CPU.ND500.Tests.Validation.Generators
             };
 
             scenario.InitialRegisters["pc"] = DefaultPC;
-            scenario.InitialRegisters["st"] = 0x87654321;
+            // Without 30 and 31: a disable process switch error that is on is taken before the BP is even fetched
+            scenario.InitialRegisters["st"] = 0x07654321;
             scenario.InitialRegisters["i1"] = 0xFEEDFACE;
 
             scenario.ExpectedRegisters["i1"] = 0xFEEDFACE; // Preserved
@@ -708,7 +710,7 @@ namespace RetroCore.CPU.ND500.Tests.Validation.Generators
             scenario.InitialRegisters["ote1"] = enable ? 0x00000000u : 0x00000001u;
 
             scenario.ExpectedRegisters["pc"] = DefaultPC + SIZE_CONTROL;
-            scenario.ExpectedRegisters["st"] = 0x11223344; // Preserved
+            scenario.ExpectedRegisters["st"] = 0x11003344; // Preserved, but for the trace conditions 17 and 21, which are made new at the end
             scenario.ExpectedRegisters["i1"] = 0xAABBCCDD; // Preserved
             scenario.ExpectedRegisters["temm1"] = 0x00000001; // Preserved
             scenario.ExpectedRegisters["ote1"] = enable ? 0x00000001u : 0x00000000u;

@@ -735,8 +735,8 @@ namespace RetroCore.SystemBus.Paging
         /// Read a byte for a VIDEO / DMA fetch — bypasses the I/O devices, the ROM
         /// banks AND the page-relocation translation, reading the base DRAM directly.
         /// On real C128 hardware the VIC fetches DRAM and never follows the CPU's
-        /// MMU banking or the page-0/1 relocation (VICE: DMA does not follow the
-        /// MMU page-0 translation — c128mem.c <c>zero_read_dma</c>).
+        /// MMU banking or the page-0/1 relocation (C128 Programmer's Reference Guide, page 470:
+        /// addresses from the VIC are not translated back).
         /// </summary>
         /// <param name="address">Video memory address (already fetcher-resolved).</param>
         /// <returns>The DRAM byte, or 0xFF when no base RAM covers the address.</returns>

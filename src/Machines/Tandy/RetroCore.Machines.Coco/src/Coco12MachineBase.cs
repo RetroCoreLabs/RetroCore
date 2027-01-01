@@ -61,6 +61,17 @@ namespace RetroCore.Machines.Coco
         Description = "Becker port: connect $FF41 (status) and $FF42 (data) to a DriveWire server over TCP. Give HOST:PORT, a PORT, or nothing for 127.0.0.1:65504. Off by default.")]
     public abstract class Coco12MachineBase : CocoMachineBase, IGraphicsMachine, IInputMachine, IMatrixKeyboardMachine, IVirtualKeyboardMachine, IConfigurableMachine, IScreenTextMachine
     {
+        /// <summary>The machine option that picks the video chip of a CoCo 2.</summary>
+        internal const string VdgOption = "vdg";
+
+        /// <summary>The option's value for the MC6847T1, with small letters.</summary>
+        internal const string VdgT1 = "mc6847t1";
+
+        /// <summary>The option's value for the MC6847.</summary>
+        internal const string VdgFirst = "mc6847";
+
+        private const string VdgArg = "--" + VdgOption + "=";
+
         private readonly SystemBus.SystemBus _bus;
         private readonly SpeedLimiter _speedLimiter;
         private readonly MC6883SAM _sam;
@@ -163,7 +174,7 @@ namespace RetroCore.Machines.Coco
             // select, the IRQ handler's LDA $FF02 read the DDR, the 60 Hz flag was never cleared and only one IRQ ran.
             _pia0 = new MC6821PIA(0xFF00, 0x20, "PIA0");
             _pia1 = new MC6821PIA(0xFF20, 0x20, "PIA1");
-            _vdg = new MC6847VDG(name: "VDG");
+            _vdg = new MC6847VDG(name: "VDG", part: config.VdgPart);
             _keyboard = new CocoKeyboardMatrix(ModelConfig.Model);
 
             _bus.AttachMemoryDevice(_sam);
@@ -326,6 +337,7 @@ namespace RetroCore.Machines.Coco
         /// <remarks>
         /// Supports:
         ///
+        /// - <c>--vdg=mc6847t1</c> or <c>--vdg=mc6847</c> picks the video chip of a CoCo 2.
         /// - <c>--becker[=HOST:PORT]</c> connects the Becker port ($FF41/$FF42) to a DriveWire server; see
         ///   <see cref="BeckerPort.ApplyOption"/>.
         /// - <c>--rom:cart=FILE</c> puts a cartridge ROM (8 or 16 KB) in the slot at $C000 and power-cycles the
@@ -337,7 +349,8 @@ namespace RetroCore.Machines.Coco
         /// The option switches.
         /// </param>
         /// <exception cref="System.ArgumentException">
-        /// The becker value is wrong or its server cannot be reached; a <c>--rom:</c> override names a slot other than
+        /// The becker value is wrong or its server cannot be reached; there is no such video chip in the model; a
+        /// <c>--rom:</c> override names a slot other than
         /// <c>cart</c> (the BASIC ROMs are read when the machine is built); or the cartridge file cannot be used.
         /// </exception>
         public void ConfigureFromArgs(string[] args)
@@ -350,6 +363,11 @@ namespace RetroCore.Machines.Coco
             for (int i = 0; i < args.Length; i++)
             {
                 string a = args[i];
+                if (a.StartsWith(VdgArg, System.StringComparison.OrdinalIgnoreCase))
+                {
+                    _vdg.Part = ReadVdgPart(a.Substring(VdgArg.Length).Trim());
+                    continue;
+                }
                 if (!a.StartsWith("--rom:", System.StringComparison.OrdinalIgnoreCase)) continue;
 
                 string rest = a.Substring("--rom:".Length);
@@ -377,6 +395,18 @@ namespace RetroCore.Machines.Coco
                 TryAutoloadRoms(installBasic: false);
                 ColdReset();
             }
+        }
+
+        // The chip a --vdg value names. Only the CoCo 2 was made with either.
+        private VdgPart ReadVdgPart(string value)
+        {
+            if (ModelConfig.Model != CocoModel.Coco2)
+            {
+                throw new System.ArgumentException(VdgArg + value + ": only the Color Computer 2 has a choice of video chip.");
+            }
+            if (string.Equals(value, VdgT1, System.StringComparison.OrdinalIgnoreCase)) return VdgPart.MC6847T1;
+            if (string.Equals(value, VdgFirst, System.StringComparison.OrdinalIgnoreCase)) return VdgPart.MC6847;
+            throw new System.ArgumentException(VdgArg + value + ": the video chip is " + VdgT1 + " or " + VdgFirst + ".");
         }
 
         // ─── ROM autoload ───────────────────────────────────────────────────
@@ -566,16 +596,19 @@ namespace RetroCore.Machines.Coco
         }
 
         /// <summary>PIA1 Port B bits 3-7 drive the VDG mode lines (CSS, GM0-2, *A/G).</summary>
-        /// <remarks>Sound (the 6-bit DAC on PA2-PA7 + 1-bit on PB1) is wired in a later phase.</remarks>
+        /// <remarks>
+        /// Source: Radio Shack, Color Computer 2 Service Manual, 26-3026/3027, the schematic. With an MC6847T1,
+        /// bit 4 (GM0) brings in the small letters, bit 5 (GM1) inverse text and bit 6 (GM2) the bright border.
+        /// Sound (the 6-bit DAC on PA2-PA7 + 1-bit on PB1) is wired in a later phase.
+        /// </remarks>
         private void WirePia1VdgMode()
         {
             _pia1.OnPortWrite += (PortType pt, byte value) =>
             {
                 if (pt == PortType.PORT_B)
                 {
-                    // Bits 3-7 = VDG mode — MAME-compatible layout (kept in place,
-                    // the VDG shifts internally).
-                    _vdg.UpdateFromPia((byte)(value & 0xF8));
+                    // The VDG takes the five lines right-justified: bit 3 (CSS) as bit 0.
+                    _vdg.UpdateFromPia((byte)((value >> 3) & 0x1F));
                 }
             };
         }

@@ -57,8 +57,8 @@ namespace RetroCore.CPU.Intelx86.Translation
         /// <c>true</c> for far CALL (pushes the return CS:IP, may switch to a more
         /// privileged stack and copy parameters); <c>false</c> for far JMP, which
         /// must NOT change privilege level (a privilege drop through the gate is
-        /// #GP) and pushes nothing. Intel SDM Vol 3A §5.8.3 / dosbox-x CPU_JMP
-        /// call-gate path (cpu.cpp:1846-1911).
+        /// #GP) and pushes nothing. Intel SDM Vol 3A §5.8.3, 80386 PRM section 6.3.4
+        /// ("Only CALL instructions can use gates to transfer to smaller privilege levels").
         /// </param>
         /// <returns><c>true</c> if the selector was a call gate (dispatched or faulted); <c>false</c> to fall through to a plain code-segment load.</returns>
         [MethodImpl(MethodImplOptions.NoInlining)]

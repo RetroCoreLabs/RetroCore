@@ -6,599 +6,656 @@
 //
 
 using System;
-using System.Collections.Generic;
 
 namespace RetroCore.Buses.Econet.Aun
 {
     /// <summary>
-    /// Bridges a local <see cref="EconetBus"/> to remote Econet stations over UDP. In AUN mode
-    /// it performs the Econet four-way-handshake ↔ AUN collapse (one DATA + one ACK on the wire,
-    /// the scout / scout-ack / data-ack halves synthesised locally); in BeebEm-raw mode it
-    /// relays whole frames verbatim. The station ↔ endpoint map drives both directions.
+    /// Joins an Econet bus to stations that are reached over UDP.
     /// </summary>
     /// <remarks>
-    /// The four-way model is taken from BeebEm's <c>Econet.cpp</c> <c>fourwaystage</c> machine and
-    /// the standard Econet frame formats: a scout is <c>dst,dstnet,src,srcnet,ctrl,port</c> (6
-    /// bytes, ctrl bit 7 set), an ack is <c>dst,dstnet,src,srcnet</c> (4 bytes, addresses pointing
-    /// back at the sender), and a data frame is <c>dst,dstnet,src,srcnet,…data</c>. AUN strips the
-    /// control byte's high bit on the UDP wire; <see cref="AunPacket"/> restores it on decode.
+    /// On Econet a message takes four frames: scout, scout acknowledge, data, final acknowledge (Acorn, "Econet
+    /// Advanced User Guide", "Frames and the four-way handshake"). AUN sends it as one UDP message and gets one
+    /// back, an acknowledgement or a rejection (Acorn, "AUN Manager's Guide", "Technical information"). The
+    /// gateway makes up the frames that AUN does not have:
+    ///  - The machine sends: its scout is acknowledged at once, without knowing whether anybody listens, because
+    ///    AUN has no question for that. The final acknowledge is given only when the far side has acknowledged. A
+    ///    rejection or no answer gives none, and the machine then reports a network error.
+    ///  - The machine receives: it is given the scout, then the data, and must acknowledge both. The far side gets
+    ///    an acknowledgement after that, and a rejection when the machine does not listen or does not acknowledge.
+    ///
+    /// The layout of the UDP message, the types and the numbering are from J. G. Harston, "Econet over IP". The
+    /// numbers in answers are compared, so a late answer to an old message is not taken for a new one.
+    ///
+    /// The gateway handles one exchange at a time, as the cable does. Messages that arrive meanwhile wait in a
+    /// small queue. It sends nothing a second time over UDP: the software of the machine repeats the whole
+    /// message when the final acknowledge does not come.
+    ///
+    /// Only one net is known, net 0, "the net the station is on". Frames to other nets are not carried.
+    ///
+    /// With <see cref="EconetWireFormat.BeebEmRaw"/> none of this applies: every frame is one UDP message as it
+    /// is, and the machines at both ends make all four frames themselves.
     /// </remarks>
     public sealed class EconetAunGateway : EconetDevice
     {
-        /// <summary>Sentinel station for the gateway device itself — never a real station, never addressed.</summary>
-        private const int GatewaySentinelStation = 0;
-
         /// <summary>
-        /// Diagnostic callback raised for every AUN datagram the gateway puts on the wire.
+        /// Told about every AUN message the gateway sends, for diagnosis.
         /// </summary>
-        /// <param name="type">The AUN packet type sent.</param>
-        /// <param name="port">The Econet port byte.</param>
-        /// <param name="control">The Econet control byte (bit 7 still set).</param>
-        /// <param name="payloadLength">Number of Econet data bytes (no AUN header) in the datagram.</param>
-        /// <param name="stage">The four-way stage value the gateway was in when it sent (the raw <c>FourWayStage</c> ordinal).</param>
-        /// <param name="firstPayloadByte">The first data byte, or <c>0xFFFF</c> when the payload is empty — lets a tracer spot a scout's <c>[ctrl]</c> leaking into data.</param>
-        /// <param name="secondPayloadByte">The second data byte, or <c>0xFFFF</c> when fewer than two — pairs with the first to spot <c>80 99</c>.</param>
-        public delegate void AunSendObserver(AunPacketType type, byte port, byte control, int payloadLength, byte stage, int firstPayloadByte, int secondPayloadByte);
+        /// <param name="type">The type of the message.</param>
+        /// <param name="port">The Econet port.</param>
+        /// <param name="control">The Econet control byte, with bit 7 set as on the cable.</param>
+        /// <param name="payloadLength">Data bytes in the message.</param>
+        /// <param name="stage">
+        /// Where the gateway stands when the message leaves: 0 no exchange is open; 1 the machine's scout is
+        /// acknowledged, its data are awaited; 2 the machine's data are sent, the answer of the far side is
+        /// awaited; 3 the same for an immediate operation; 4 a scout is given to the machine, its acknowledge is
+        /// awaited; 5 the same for data; 6 an immediate operation is given to the machine, its answer is awaited.
+        /// </param>
+        /// <param name="firstPayloadByte">The first data byte, FFFFh when there is none.</param>
+        /// <param name="secondPayloadByte">The second data byte, FFFFh when there is none.</param>
+        public delegate void AunSendObserver(
+            AunPacketType type, byte port, byte control, int payloadLength, byte stage, int firstPayloadByte, int secondPayloadByte);
 
-        /// <summary>
-        /// Raised after each outbound AUN datagram is sent — purely for tracing the four-way collapse
-        /// (e.g. catching a scout's <c>[ctrl,port]</c> being forwarded as the file-server payload).
-        /// </summary>
-        public event AunSendObserver? OnAunSend;
+        // The numbers are given to AunSendObserver and described there.
+        private enum Stage : byte
+        {
+            Idle = 0,
+            MachineData = 1,
+            RemoteAnswer = 2,
+            RemoteImmediateAnswer = 3,
+            MachineScoutAck = 4,
+            MachineDataAck = 5,
+            MachineImmediateAnswer = 6,
+        }
+
+        // A message from the network, kept until the machine has it.
+        private sealed class Message
+        {
+            public AunEndpoint From;
+            public byte Station;
+            public AunPacketType Type;
+            public byte Port;
+            public byte Control;
+            public uint Sequence;
+            public long GiveUpAt;
+            public int Length;
+            public readonly byte[] Data = new byte[MostData];
+        }
+
+        // AUN Manager's Guide, "Technical information": the most data in one message.
+        private const int MostData = 8192;
+
+        // Frame: to station, to net, from station, from net, then control and port in a scout.
+        private const int AddressLength = 4;
+        private const int ScoutLength = 6;
+
+        // Immediate operations go to port 0. 82h to 85h (poke and the three calls) have all four frames, the
+        // others one question and one answer (Harston, "Econet Packet"). Poke has two addresses in its scout, the
+        // calls four bytes. That those four go as type 2, with the extra bytes of the scout in front of the data, is
+        // a custom and not in the documents.
+        private const byte FirstFourWayOperation = 0x82;
+        private const byte LastFourWayOperation = 0x85;
+        private const byte PokeOperation = 0x82;
+        private const int PokeScoutBytes = 8;
+        private const int CallScoutBytes = 4;
+
+        // "Econet over IP": the number goes up by 4 with every new exchange.
+        private const uint SequenceStep = 4;
+
+        // Times in milliseconds. A sender on AUN waits at most 5 s for an answer (AUN Manager's Guide). The hardware
+        // of a station stops a frame after about 4.5 s (BBC B+ service manual, section 5.11), so no data frame
+        // takes longer. The other three are in no document.
+        private const long RemoteAnswerTime = 5000;
+        private const long DataFrameTime = 4500;
+        private const long ScoutTime = 500;             // a machine that has not answered the scout does not listen
+        private const long ScoutAgainTime = 100;        // the machine may have been busy with another frame
+        private const long MachineDataTime = 1000;
+        private const long NewTryTime = 50;             // data follow the scout acknowledge much sooner
+
+        private const int QueueLength = 4;
+        private const int NoPayloadByte = 0xFFFF;
+
+        // The broadcast address of the IP network. A program may send to it on any network.
+        private const string IpBroadcast = "255.255.255.255";
 
         private readonly IAunDatagramChannel _channel;
-        private readonly int _localStation;
+        private readonly byte _localStation;
         private readonly EconetWireFormat _format;
 
-        // Remote station table. A short linear list (Econet LANs are small) avoids the
-        // dictionary enumerator on the broadcast fan-out — and keeps the hot path foreach-free.
-        private readonly List<RemoteStation> _remotes = new List<RemoteStation>();
-
-        private byte[] _txBuffer = new byte[AunPacket.HeaderSize + 512];
-        private byte[] _rxFrame = new byte[6 + 512];
-        private byte[] _rxData = new byte[512];   // saved inbound AUN payload, replayed as the data frame
-        private int _rxDataLen;
-        private uint _sequence;
-        private bool _injecting;     // true while replaying an inbound frame onto the bus (loop guard)
-
-        // ── AUN four-way state ────────────────────────────────────────────────────────
-        private FourWayStage _fws;
-
-        // Four-way-handshake timeout (BeebEm Econet.cpp:2144-2163 FOURWAYTIMEOUT). If the gateway is
-        // stuck in a non-Idle stage — e.g. it sent the AUN DATA and the peer never ACKs — it MUST
-        // fall back to Idle, or it ignores the driver's retry scouts (the default case in AunTx) and
-        // the machine hangs forever waiting for a scout-ack. Driven by ServiceTimeouts() once per host
-        // poll; the counter restarts whenever the stage advances, so it only fires on a genuine stall.
-        private const int FourWayTimeoutTicks = 30;   // ~0.5 s at the 60 Hz host poll, like BeebEm
-        private int _fwsTimeoutTicks;
-        private FourWayStage _fwsLastSeen;
-
-        private int _peerStation;            // the remote station of the transaction in flight
-        private AunEndpoint _peerEndpoint;   // its endpoint
-        private byte _txControl;             // control byte of the transaction (bit 7 set)
-        private byte _txPort;                // port of the transaction
-        private uint _rxSequence;            // sequence of an inbound DATA, echoed in our ACK
-
-        // Optional AUN subnet fallback (RISC OS convention: station N ↔ <subnet>.N). When set, an
-        // unmapped station resolves to the subnet host, and an inbound source IP in the subnet
-        // resolves back to its last octet as the station. The explicit peer map always wins.
-        private string? _subnetPrefix;       // e.g. "192.168.140." (first three octets + dot)
+        private readonly AunEndpoint[] _peers = new AunEndpoint[EconetStation.Max + 1];
+        private readonly bool[] _hasPeer = new bool[EconetStation.Max + 1];
+        private string? _subnetPrefix;                  // "192.168.140."
         private int _subnetPort;
+        private readonly AunEndpoint[] _subnetPeers = new AunEndpoint[EconetStation.Max + 1];
+
+        private Stage _stage;
+        private byte _remoteStation;                    // the far side of the open exchange
+        private long _deadline;
+        private long _scoutAgainAt;
+        private long _scoutTakenAt;
+
+        // What the machine sends: its scout, with the extra bytes of an immediate operation, and the last number.
+        private readonly byte[] _scout = new byte[ScoutLength + PokeScoutBytes];
+        private int _scoutLength;
+        private uint _sequence;
+
+        // Messages for the machine. The one at _queueHead is the one in hand when the stage is 4, 5 or 6.
+        private readonly Message[] _queue = new Message[QueueLength];
+        private int _queueHead;
+        private int _queueCount;
+
+        private readonly byte[] _datagram = new byte[AunPacket.HeaderSize + MostData];
+        private readonly byte[] _frame = new byte[AddressLength + MostData];
+
+        private TimeProvider _clock = TimeProvider.System;
+        private long _clockStart;
+
+        /// <summary>Raised for every AUN message sent, before it leaves. Not raised in raw mode.</summary>
+        public event AunSendObserver? OnAunSend;
 
         /// <summary>
-        /// Create a gateway on <paramref name="bus"/> bridging over <paramref name="channel"/>.
-        /// Inbound datagrams are delivered to local station <paramref name="localStation"/>.
+        /// Makes a gateway and puts it on the bus.
         /// </summary>
-        /// <param name="bus">The local Econet bus to bridge.</param>
-        /// <param name="channel">The datagram transport (UDP, or a test loopback).</param>
-        /// <param name="localStation">The local station number inbound frames are addressed to.</param>
-        /// <param name="format">The wire format — AUN (default) or BeebEm raw, to match the peer.</param>
-        public EconetAunGateway(EconetBus bus, IAunDatagramChannel channel, int localStation, EconetWireFormat format = EconetWireFormat.Aun)
-            : base(GatewaySentinelStation)
+        /// <param name="bus">The bus of the machine.</param>
+        /// <param name="channel">What carries the UDP messages.</param>
+        /// <param name="localStation">The station number of the machine, 1 to 254. Only its frames are carried.</param>
+        /// <param name="format">AUN messages or whole frames.</param>
+        public EconetAunGateway(
+            EconetBus bus, IAunDatagramChannel channel, int localStation, EconetWireFormat format = EconetWireFormat.Aun)
+            : base(EconetStation.None)
         {
+            ArgumentNullException.ThrowIfNull(bus);
+            ArgumentNullException.ThrowIfNull(channel);
+            CheckStation(localStation, nameof(localStation));
             _channel = channel;
-            _localStation = localStation;
+            _localStation = (byte)localStation;
             _format = format;
+            for (int i = 0; i < _queue.Length; i++) _queue[i] = new Message();
+            _clockStart = _clock.GetTimestamp();
+
+            // The gateway stands in for many stations, so it listens to all frames and not to one number.
             bus.AddDevice(this);
             bus.OnFrameRouted += OnBusFrame;
-            channel.OnDatagram += OnInboundDatagram;
+            channel.OnDatagram += OnDatagram;
         }
 
+        /// <summary>The clock for the time limits. Normally that of the computer.</summary>
+        public TimeProvider Clock
+        {
+            get => _clock;
+            set
+            {
+                ArgumentNullException.ThrowIfNull(value);
+                _clock = value;
+                _clockStart = value.GetTimestamp();
+            }
+        }
+
+        private long Now => (long)_clock.GetElapsedTime(_clockStart).TotalMilliseconds;
+
         /// <summary>
-        /// Sets (or clears) the AUN subnet fallback: any station with no explicit map entry resolves to
-        /// <c>&lt;subnet-base-first-three-octets&gt;.&lt;station&gt;:&lt;port&gt;</c>, and an inbound source IP in
-        /// the subnet resolves back to its last octet as the station (the RISC OS AUN convention).
+        /// Reaches every station without an address of its own at the IP address whose last number is the station
+        /// number, as AUN does (AUN Manager's Guide, "Technical information").
         /// </summary>
-        /// <param name="subnetBase">The subnet base, e.g. <c>192.168.140.0</c>; null/blank clears it.</param>
-        /// <param name="port">The UDP port for subnet-mapped stations (defaults to the AUN standard).</param>
+        /// <param name="subnetBase">
+        /// The IP address of the subnet, such as "192.168.140.0"; the last number does not count and may be left
+        /// out. Null or blank switches this off.
+        /// </param>
+        /// <param name="port">The UDP port of these stations. Answers are taken from any port.</param>
+        /// <exception cref="ArgumentException">The text is not such an address.</exception>
+        /// <exception cref="ArgumentOutOfRangeException">The port is not 1 to 65535.</exception>
         public void SetSubnet(string? subnetBase, int port)
         {
-            _subnetPrefix = null;
             if (string.IsNullOrWhiteSpace(subnetBase))
             {
+                _subnetPrefix = null;
                 return;
             }
-            int lastDot = subnetBase.LastIndexOf('.');
-            if (lastDot <= 0)
-            {
-                return;   // not a dotted address
-            }
-            _subnetPrefix = subnetBase.Substring(0, lastDot + 1);   // keep the trailing dot
-            _subnetPort = port > 0 ? port : AunEndpoint.AunStandardPort;
-        }
+            if (port < 1 || port > ushort.MaxValue)
+                throw new ArgumentOutOfRangeException(nameof(port), port, "A UDP port is 1 to 65535.");
 
-        /// <summary>Map a remote station number to its AUN endpoint (both directions).</summary>
-        /// <param name="station">The remote station number (1-254).</param>
-        /// <param name="endpoint">The host/port the station is reached at.</param>
-        public void MapStation(int station, AunEndpoint endpoint)
-        {
-            for (int i = 0; i < _remotes.Count; i++)
-            {
-                if (_remotes[i].Station == station)
-                {
-                    _remotes[i] = new RemoteStation(station, endpoint);
-                    return;
-                }
-            }
-            _remotes.Add(new RemoteStation(station, endpoint));
-        }
+            string[] parts = subnetBase.Trim().Split('.');
+            bool good = parts.Length == 3 || parts.Length == 4;
+            for (int i = 0; good && i < parts.Length; i++) good = IsAddressByte(parts[i], out _);
+            if (!good)
+                throw new ArgumentException($"\"{subnetBase}\" is not the address of a subnet, such as 192.168.140.0.", nameof(subnetBase));
 
-        /// <summary>The gateway never consumes bus frames as a station; outbound is handled by <see cref="OnBusFrame"/>.</summary>
-        protected override void OnFrameReceived(ReadOnlySpan<byte> frame)
-        {
+            string prefix = $"{Plain(parts[0])}.{Plain(parts[1])}.{Plain(parts[2])}.";
+            for (int station = EconetStation.Min; station <= EconetStation.Max; station++)
+            {
+                _subnetPeers[station] = new AunEndpoint(prefix + station, port);
+            }
+            _subnetPort = port;
+            _subnetPrefix = prefix;
         }
 
         /// <summary>
-        /// Service the four-way-handshake timeout — call once per host poll (e.g. from
-        /// <see cref="EconetUdpLink.Poll"/>). A handshake stuck in a non-Idle stage (the peer never
-        /// answered) is forced back to Idle so the driver's retry is treated as a fresh transaction
-        /// instead of being ignored — without this the machine hangs. Mirrors BeebEm's FOURWAYTIMEOUT.
+        /// Gives one station an address of its own. It goes before the subnet.
+        /// </summary>
+        /// <param name="station">The station number, 1 to 254.</param>
+        /// <param name="endpoint">
+        /// Its address and port. For messages from it to be known, this must be the IP address and not a name.
+        /// </param>
+        public void MapStation(int station, AunEndpoint endpoint)
+        {
+            CheckStation(station, nameof(station));
+            _peers[station] = endpoint;
+            _hasPeer[station] = true;
+        }
+
+        /// <summary>Forgets the open exchange and all waiting messages.</summary>
+        public override void Reset()
+        {
+            _stage = Stage.Idle;
+            _queueCount = 0;
+        }
+
+        /// <summary>
+        /// Takes a broadcast of the machine from the bus. All other frames come by <see cref="EconetBus.OnFrameRouted"/>.
+        /// </summary>
+        /// <param name="frame">The frame.</param>
+        protected override void OnFrameReceived(ReadOnlySpan<byte> frame)
+        {
+            if (frame.Length < AddressLength || frame[0] != EconetStation.Broadcast || frame[2] != _localStation) return;
+            if (_format == EconetWireFormat.BeebEmRaw)
+            {
+                SendToAll(frame);
+                return;
+            }
+
+            // One frame, no acknowledge (RISC OS 3 Programmer's Reference Manual, "Econet").
+            if (frame.Length < ScoutLength || frame.Length - ScoutLength > MostData) return;
+            SendToAll(Encode(AunPacketType.Broadcast, frame[5], frame[4], NextSequence(), [], frame.Slice(ScoutLength)));
+        }
+
+        /// <summary>
+        /// Ends exchanges that do not go on, and gives the machine the next waiting message. To be called often,
+        /// once a picture for example, on the thread of the machine.
         /// </summary>
         public void ServiceTimeouts()
         {
-            if (_fws == FourWayStage.Idle)
+            long now = Now;
+            if (_stage == Stage.MachineScoutAck && now < _deadline && now >= _scoutAgainAt)
             {
-                _fwsTimeoutTicks = 0;
-                _fwsLastSeen = FourWayStage.Idle;
-                return;
+                _scoutAgainAt = now + ScoutAgainTime;
+                GiveScout(_queue[_queueHead]);
+            }
+            else if (_stage != Stage.Idle && now >= _deadline)
+            {
+                // The far side is told when it waits. The machine sees that its acknowledge does not come.
+                if (_stage >= Stage.MachineScoutAck) RejectHead();
+                else _stage = Stage.Idle;
             }
 
-            // Restart the timer whenever the stage advanced since the last poll — only a genuine
-            // stall (no progress for the whole window) trips the timeout.
-            if (_fws != _fwsLastSeen)
+            while (_stage == Stage.Idle && _queueCount != 0)
             {
-                _fwsTimeoutTicks = 0;
-                _fwsLastSeen = _fws;
-            }
-
-            _fwsTimeoutTicks++;
-            if (_fwsTimeoutTicks >= FourWayTimeoutTicks)
-            {
-                _fws = FourWayStage.Idle;
-                _fwsLastSeen = FourWayStage.Idle;
-                _fwsTimeoutTicks = 0;
+                if (now >= _queue[_queueHead].GiveUpAt) RejectHead();
+                else StartHead();
             }
         }
 
-        // ── Outbound: local bus frame → UDP ──────────────────────────────────────────
+        // ── From the machine ─────────────────────────────────────────────────
 
         private void OnBusFrame(int sourceStation, int destStation, ReadOnlySpan<byte> frame)
         {
-            if (_injecting) return;            // don't re-process a frame we just injected
-            if (frame.Length < 1) return;
+            if (sourceStation != _localStation || destStation == _localStation) return;
+            if (frame.Length < AddressLength || frame[1] != 0 || !TryGetEndpoint(destStation, out AunEndpoint to)) return;
 
             if (_format == EconetWireFormat.BeebEmRaw)
-                RawTx(destStation, frame);
-            else
-                AunTx(destStation, frame);
-        }
-
-        /// <summary>BeebEm raw mode: the datagram IS the whole Econet frame, sent verbatim.</summary>
-        private void RawTx(int destStation, ReadOnlySpan<byte> frame)
-        {
-            if (frame.Length < 6) return;
-            if (destStation == EconetStation.Broadcast)
             {
-                for (int i = 0; i < _remotes.Count; i++) _channel.Send(_remotes[i].Endpoint, frame);
-                return;
-            }
-            for (int i = 0; i < _remotes.Count; i++)
-            {
-                if (_remotes[i].Station == destStation) { _channel.Send(_remotes[i].Endpoint, frame); return; }
-            }
-        }
-
-        /// <summary>
-        /// AUN mode: drive the four-way handshake. The local ROM emits, per transaction, a scout
-        /// then a data frame (outbound), or a scout-ack then a data-ack (replying to an inbound
-        /// transaction). The stage — not the frame length — disambiguates them.
-        /// </summary>
-        private void AunTx(int destStation, ReadOnlySpan<byte> frame)
-        {
-            // A fresh SCOUT (6 bytes, control bit 7 set) while we are stuck WAITING on the network —
-            // the AUN DATA was sent but the peer never ACKed (TxDataSent), or an immediate got no
-            // reply (ImmediateSent) — means the driver gave up on that transaction and is retrying.
-            // Abandon the dead transaction and treat the scout as a new one, otherwise the gateway
-            // silently ignores the retry (the default case below) and the machine hangs. This is the
-            // per-frame equivalent of BeebEm's FOURWAYTIMEOUT (Econet.cpp:2144-2163).
-            if ((_fws == FourWayStage.TxDataSent || _fws == FourWayStage.ImmediateSent)
-                && frame.Length == 6 && (frame[4] & 0x80) != 0)
-            {
-                _fws = FourWayStage.Idle;
-            }
-
-            // Broadcast is a one-shot, no handshake.
-            if (destStation == EconetStation.Broadcast)
-            {
-                byte bcontrol = frame.Length > 4 ? frame[4] : (byte)0x80;
-                byte bport = frame.Length > 5 ? frame[5] : (byte)0;
-                ReadOnlySpan<byte> bpayload = frame.Length > 6 ? frame.Slice(6) : default;
-                for (int i = 0; i < _remotes.Count; i++)
-                    SendAun(_remotes[i].Endpoint, AunPacketType.Broadcast, bport, bcontrol, NextSequence(), bpayload);
+                _channel.Send(to, frame);
                 return;
             }
 
-            switch (_fws)
+            // A frame does not say what it is. That follows from the frames before it.
+            if (destStation == _remoteStation)
             {
-                case FourWayStage.Idle:
-                    if (!TryGetEndpoint(destStation, out _peerEndpoint)) return;   // unknown peer → drop
-                    _peerStation = destStation;
-                    _txControl = frame.Length > 4 ? frame[4] : (byte)0x80;
-                    _txPort = frame.Length > 5 ? frame[5] : (byte)0;
-
-                    // An immediate op (port 0, control outside 0x82-0x85) is a two-way exchange,
-                    // not a four-way: send it as one AUN IMM and await the IMMREP. The immediate
-                    // carries its args after the 6-byte header (BeebEm Econet.cpp:1591/1606).
-                    if (IsImmediate(frame))
-                    {
-                        ReadOnlySpan<byte> args = frame.Length > 6 ? frame.Slice(6) : default;
-                        SendAun(_peerEndpoint, AunPacketType.Immediate, _txPort, _txControl, NextSequence(), args);
-                        _fws = FourWayStage.ImmediateSent;
+                switch (_stage)
+                {
+                    case Stage.MachineData when !IsNewTry(frame):
+                        SendMachineData(to, frame.Slice(AddressLength));
                         return;
-                    }
-
-                    // Otherwise this frame is the SCOUT. The AUN peer never sees a scout; synthesise
-                    // the scout-ack back to the ROM and await its data frame.
-                    InjectAck(_peerStation);
-                    _fws = FourWayStage.TxScoutAcked;
-                    break;
-
-                case FourWayStage.TxScoutAcked:
-                    // After the scout acknowledge the next frame is the DATA, whatever its length
-                    // or first byte. Acorn's Econet Advanced User Guide (October 1983, "The four-way
-                    // handshake") lists exactly four frames, scout, acknowledge, data, acknowledge,
-                    // and the data frame is the four address bytes followed by the data, so a
-                    // two-byte data frame is six bytes long and its byte 4 can have bit 7 set, like a
-                    // scout's control byte. A rule here that took such a frame for the scout sent
-                    // again swallowed real data (removed 2026-11-22): the DNFS *I AM sends scout then
-                    // data with no second scout, read in order from the bus trace.
-                    // Send it as one AUN DATA packet; await the remote ACK.
-                    ReadOnlySpan<byte> payload = frame.Length > 4 ? frame.Slice(4) : default;
-                    SendAun(_peerEndpoint, AunPacketType.Unicast, _txPort, _txControl, NextSequence(), payload);
-                    _fws = FourWayStage.TxDataSent;
-                    break;
-
-                case FourWayStage.RxScoutSent:
-                    // Inbound transaction: the ROM just scout-acked. Hand it the data we are holding.
-                    InjectData(_peerStation);
-                    _fws = FourWayStage.RxDataSent;
-                    break;
-
-                case FourWayStage.RxDataSent:
-                    // Inbound transaction: the ROM just data-acked. Tell the remote peer with an AUN ACK.
-                    SendAun(_peerEndpoint, AunPacketType.Ack, _txPort, _txControl, _rxSequence, default);
-                    _fws = FourWayStage.Idle;
-                    break;
-
-                case FourWayStage.ImmediateReceived:
-                    // Inbound immediate: the ROM replied — send it back as an AUN IMMREP (the reply
-                    // is a 4-byte-header frame + result data).
-                    ReadOnlySpan<byte> reply = frame.Length > 4 ? frame.Slice(4) : default;
-                    SendAun(_peerEndpoint, AunPacketType.ImmediateReply, _txPort, _txControl, _rxSequence, reply);
-                    _fws = FourWayStage.Idle;
-                    break;
-
-                default:
-                    break;   // TxDataSent / ImmediateSent: waiting on the network — ignore stray frames.
+                    case Stage.MachineScoutAck when frame.Length == AddressLength:
+                        GiveData(_queue[_queueHead]);
+                        return;
+                    case Stage.MachineDataAck when frame.Length == AddressLength:
+                        AnswerHead(AunPacketType.Ack, []);
+                        return;
+                    case Stage.MachineImmediateAnswer:
+                        if (frame.Length - AddressLength <= MostData)
+                            AnswerHead(AunPacketType.ImmediateReply, frame.Slice(AddressLength));
+                        return;
+                }
             }
+            if (frame.Length < ScoutLength) return;
+
+            // The machine starts something new, so whatever was open is over. A message it has not taken yet stays
+            // in the queue.
+            if (_stage == Stage.MachineDataAck) RejectHead();
+            _stage = Stage.Idle;
+            TakeScout(to, (byte)destStation, frame);
         }
 
-        // ── Inbound: UDP datagram → local bus ────────────────────────────────────────
+        // The same scout again, when the machine has missed the acknowledge. Data that look the same come at once.
+        private bool IsNewTry(ReadOnlySpan<byte> frame) =>
+            Now - _scoutTakenAt >= NewTryTime && frame.SequenceEqual(_scout.AsSpan(0, _scoutLength));
 
-        private void OnInboundDatagram(AunEndpoint from, ReadOnlySpan<byte> datagram)
+        private void TakeScout(in AunEndpoint to, byte station, ReadOnlySpan<byte> frame)
         {
+            byte control = frame[4];
+            byte port = frame[5];
+            ReadOnlySpan<byte> extra = frame.Slice(ScoutLength);
+            _remoteStation = station;
+
+            if (port == EconetPort.Immediate && !IsFourWayOperation(control))
+            {
+                if (extra.Length > MostData) return;
+                _stage = Stage.RemoteImmediateAnswer;
+                _deadline = Now + RemoteAnswerTime;
+                KeepScout(frame.Slice(0, ScoutLength));
+                Send(to, AunPacketType.Immediate, port, control, NextSequence(), [], extra);
+                return;
+            }
+
+            if (frame.Length > _scout.Length) return;    // no scout is that long
+            KeepScout(frame);
+            _scoutTakenAt = Now;
+            _stage = Stage.MachineData;
+            _deadline = _scoutTakenAt + MachineDataTime;
+            GiveAcknowledge();
+        }
+
+        private void KeepScout(ReadOnlySpan<byte> frame)
+        {
+            frame.CopyTo(_scout);
+            _scoutLength = frame.Length;
+        }
+
+        private void SendMachineData(in AunEndpoint to, ReadOnlySpan<byte> data)
+        {
+            ReadOnlySpan<byte> extra = _scout.AsSpan(ScoutLength, _scoutLength - ScoutLength);
+            if (extra.Length + data.Length > MostData)
+            {
+                _stage = Stage.Idle;    // AUN cannot carry it; the machine gets no final acknowledge
+                return;
+            }
+            _stage = Stage.RemoteAnswer;
+            _deadline = Now + RemoteAnswerTime;
+            Send(to, AunPacketType.Unicast, _scout[5], _scout[4], NextSequence(), extra, data);
+        }
+
+        // Scout acknowledge and final acknowledge are the same four bytes, from the station the scout went to.
+        private void GiveAcknowledge() => SendFrame([_scout[2], _scout[3], _scout[0], _scout[1]]);
+
+        // ── From the network ─────────────────────────────────────────────────
+
+        private void OnDatagram(AunEndpoint from, ReadOnlySpan<byte> datagram)
+        {
+            // Station numbers are not in the message, so a sender without one cannot be passed on. An own
+            // broadcast may come back from the network.
+            if (!TryGetStation(from, out byte station) || station == _localStation) return;
+
             if (_format == EconetWireFormat.BeebEmRaw)
             {
-                if (datagram.Length < 6) return;   // a whole Econet frame, injected verbatim
-                Inject(datagram);
+                if (datagram.Length >= AddressLength) SendFrame(datagram);
                 return;
             }
 
-            AunRx(from, datagram);
-        }
-
-        private void AunRx(AunEndpoint from, ReadOnlySpan<byte> datagram)
-        {
-            if (!AunPacket.TryDecode(datagram, out AunPacketType type, out byte port, out byte control, out uint sequence, out int payloadOffset))
-                return;
-
-            int sourceStation = StationForEndpoint(from);
-            ReadOnlySpan<byte> payload = datagram.Slice(payloadOffset);
-
+            if (!AunPacket.TryDecode(datagram, out AunPacketType type, out byte port, out byte control, out uint sequence, out int offset)) return;
+            ReadOnlySpan<byte> data = datagram.Slice(offset);
             switch (type)
             {
+                case AunPacketType.Ack when IsAnswer(Stage.RemoteAnswer, station, sequence):
+                    _stage = Stage.Idle;
+                    GiveAcknowledge();
+                    break;
+                case AunPacketType.Nak when IsAnswer(Stage.RemoteAnswer, station, sequence) || IsAnswer(Stage.RemoteImmediateAnswer, station, sequence):
+                    _stage = Stage.Idle;
+                    break;
+                case AunPacketType.ImmediateReply when IsAnswer(Stage.RemoteImmediateAnswer, station, sequence):
+                    if (data.Length > MostData) break;
+                    _stage = Stage.Idle;
+                    _frame[0] = _scout[2];
+                    _frame[1] = _scout[3];
+                    _frame[2] = _scout[0];
+                    _frame[3] = _scout[1];
+                    data.CopyTo(_frame.AsSpan(AddressLength));
+                    SendFrame(_frame.AsSpan(0, AddressLength + data.Length));
+                    break;
                 case AunPacketType.Broadcast:
-                    InjectBroadcast(sourceStation, control, port, payload);
-                    return;
-
-                case AunPacketType.Ack:
-                case AunPacketType.Nak:
-                    // The remote acknowledged our outbound DATA — release the ROM's final ack.
-                    if (_fws == FourWayStage.TxDataSent)
-                    {
-                        InjectAck(_peerStation);
-                        _fws = FourWayStage.Idle;
-                    }
-                    return;
-
                 case AunPacketType.Unicast:
-                    // A remote peer is starting a transaction to us. Drop if we are mid-transaction.
-                    if (_fws != FourWayStage.Idle) return;
-                    _peerStation = sourceStation;
-                    _peerEndpoint = from;
-                    _txControl = control;     // bit 7 already restored by AunPacket.TryDecode
-                    _txPort = port;
-                    _rxSequence = sequence;
-                    SaveRxData(payload);
-                    // Present the scout to the ROM; its scout-ack arrives back via AunTx.
-                    InjectScout(sourceStation, control, port);
-                    _fws = FourWayStage.RxScoutSent;
-                    return;
-
                 case AunPacketType.Immediate:
-                    // A remote immediate op (peek / machine-type / etc.). Present it to the ROM as a
-                    // single immediate frame; its reply arrives back via AunTx → an AUN IMMREP.
-                    if (_fws != FourWayStage.Idle) return;
-                    _peerStation = sourceStation;
-                    _peerEndpoint = from;
-                    _txControl = control;
-                    _txPort = port;
-                    _rxSequence = sequence;
-                    InjectImmediate(sourceStation, control, port, payload);
-                    _fws = FourWayStage.ImmediateReceived;
-                    return;
-
-                case AunPacketType.ImmediateReply:
-                    // The reply to an immediate we sent — hand it to the ROM and finish.
-                    if (_fws == FourWayStage.ImmediateSent)
-                    {
-                        InjectImmediateReply(_peerStation, payload);
-                        _fws = FourWayStage.Idle;
-                    }
-                    return;
-
-                default:
-                    return;   // ImmediateNak etc. not handled yet.
+                    TakeMessage(from, station, type, port, control, sequence, data);
+                    break;
             }
         }
 
-        // ── Frame builders (replayed onto the local bus) ─────────────────────────────
+        private bool IsAnswer(Stage stage, byte station, uint sequence) =>
+            _stage == stage && _remoteStation == station && _sequence == sequence;
 
-        /// <summary>Inject the 4-byte ack frame addressed back to the local station from <paramref name="peer"/>.</summary>
-        private void InjectAck(int peer)
+        private void TakeMessage(
+            in AunEndpoint from, byte station, AunPacketType type, byte port, byte control, uint sequence, ReadOnlySpan<byte> data)
         {
-            EnsureRx(4);
-            _rxFrame[0] = (byte)_localStation;
-            _rxFrame[1] = 0;
-            _rxFrame[2] = (byte)peer;
-            _rxFrame[3] = 0;
-            Inject(_rxFrame.AsSpan(0, 4));
-        }
-
-        /// <summary>Inject the 6-byte scout (dst = local, src = peer) that opens an inbound transaction.</summary>
-        private void InjectScout(int peer, byte control, byte port)
-        {
-            EnsureRx(6);
-            _rxFrame[0] = (byte)_localStation;
-            _rxFrame[1] = 0;
-            _rxFrame[2] = (byte)peer;
-            _rxFrame[3] = 0;
-            _rxFrame[4] = control;
-            _rxFrame[5] = port;
-            Inject(_rxFrame.AsSpan(0, 6));
-        }
-
-        /// <summary>Inject the data frame (dst = local, src = peer, saved AUN payload).</summary>
-        private void InjectData(int peer)
-        {
-            int len = 4 + _rxDataLen;
-            EnsureRx(len);
-            _rxFrame[0] = (byte)_localStation;
-            _rxFrame[1] = 0;
-            _rxFrame[2] = (byte)peer;
-            _rxFrame[3] = 0;
-            Array.Copy(_rxData, 0, _rxFrame, 4, _rxDataLen);
-            Inject(_rxFrame.AsSpan(0, len));
-        }
-
-        /// <summary>Inject a broadcast frame (dst = 255) to the local station.</summary>
-        private void InjectBroadcast(int sourceStation, byte control, byte port, ReadOnlySpan<byte> payload)
-        {
-            int len = 6 + payload.Length;
-            EnsureRx(len);
-            _rxFrame[0] = 0xFF;
-            _rxFrame[1] = 0xFF;
-            _rxFrame[2] = (byte)sourceStation;
-            _rxFrame[3] = 0;
-            _rxFrame[4] = control;
-            _rxFrame[5] = port;
-            payload.CopyTo(_rxFrame.AsSpan(6));
-            Inject(_rxFrame.AsSpan(0, len));
-        }
-
-        /// <summary>Inject an inbound immediate op as a 6-byte-header frame (dst = local, src = peer) + args.</summary>
-        private void InjectImmediate(int peer, byte control, byte port, ReadOnlySpan<byte> payload)
-        {
-            int len = 6 + payload.Length;
-            EnsureRx(len);
-            _rxFrame[0] = (byte)_localStation;
-            _rxFrame[1] = 0;
-            _rxFrame[2] = (byte)peer;
-            _rxFrame[3] = 0;
-            _rxFrame[4] = control;
-            _rxFrame[5] = port;
-            payload.CopyTo(_rxFrame.AsSpan(6));
-            Inject(_rxFrame.AsSpan(0, len));
-        }
-
-        /// <summary>Inject the reply to an immediate we sent — a 4-byte-header frame + result data.</summary>
-        private void InjectImmediateReply(int peer, ReadOnlySpan<byte> payload)
-        {
-            int len = 4 + payload.Length;
-            EnsureRx(len);
-            _rxFrame[0] = (byte)_localStation;
-            _rxFrame[1] = 0;
-            _rxFrame[2] = (byte)peer;
-            _rxFrame[3] = 0;
-            payload.CopyTo(_rxFrame.AsSpan(4));
-            Inject(_rxFrame.AsSpan(0, len));
-        }
-
-        // An immediate op is a port-0 frame whose 7-bit control is outside 0x02-0x05 (BeebEm
-        // Econet.cpp:1606); a file-server request (real port) or those reserved controls are not.
-        private static bool IsImmediate(ReadOnlySpan<byte> frame)
-        {
-            if (frame.Length <= 5 || frame[5] != 0) return false;
-            int cb = frame[4] & 0x7F;
-            return cb < 0x02 || cb > 0x05;
-        }
-
-        /// <summary>Replay a frame onto the local bus, guarding against an outbound re-send loop.</summary>
-        private void Inject(ReadOnlySpan<byte> frame)
-        {
-            _injecting = true;
-            try
+            // The same number again is the same message, sent again because no answer has come yet.
+            for (int i = 0; i < _queueCount; i++)
             {
-                SendFrame(frame);
+                Message waiting = _queue[(_queueHead + i) % QueueLength];
+                if (waiting.Station == station && waiting.Type == type && waiting.Sequence == sequence) return;
             }
-            finally
+
+            // A machine that waits for this station to acknowledge does not listen to it. Without the rejection two
+            // stations that send to each other at the same moment would both wait for the full time.
+            bool crossed = type == AunPacketType.Unicast && _stage == Stage.RemoteAnswer && _remoteStation == station;
+            if (crossed || data.Length > MostData || _queueCount == QueueLength)
             {
-                _injecting = false;
+                if (type == AunPacketType.Unicast) Send(from, AunPacketType.Nak, port, control, sequence, [], []);
+                return;
             }
+
+            Message message = _queue[(_queueHead + _queueCount) % QueueLength];
+            _queueCount++;
+            message.From = from;
+            message.Station = station;
+            message.Type = type;
+            message.Port = port;
+            message.Control = control;
+            message.Sequence = sequence;
+            message.GiveUpAt = Now + RemoteAnswerTime;
+            message.Length = data.Length;
+            data.CopyTo(message.Data);
+            if (_stage == Stage.Idle && _queueCount == 1) StartHead();
         }
 
-        // ── AUN datagram send ────────────────────────────────────────────────────────
-
-        private void SendAun(AunEndpoint to, AunPacketType type, byte port, byte control, uint sequence, ReadOnlySpan<byte> payload)
+        // Gives the machine the first frame of the message at the head of the queue.
+        private void StartHead()
         {
-            int needed = AunPacket.HeaderSize + payload.Length;
-            if (_txBuffer.Length < needed) _txBuffer = new byte[needed];
-            int len = AunPacket.Encode(_txBuffer, type, port, control, sequence, payload);
-            _channel.Send(to, _txBuffer.AsSpan(0, len));
+            Message message = _queue[_queueHead];
+            if (message.Type == AunPacketType.Broadcast)
+            {
+                RemoveHead();
+                GiveScoutFrame(message, EconetStation.Broadcast, EconetStation.Broadcast, message.Length);
+                return;
+            }
 
-            // Diagnostic: report what we put on the wire, and the stage we were in when we did.
-            // _fws here is the stage BEFORE the caller's post-send transition — i.e. the stage that
-            // decided to send this datagram (so a Unicast reported from TxScoutAcked with payload
-            // "80 99" is the scout-as-data bug, caught at the exact branch that produced it).
+            long now = Now;
+            _remoteStation = message.Station;
+            _deadline = now + ScoutTime;
+            _scoutAgainAt = now + ScoutAgainTime;
+            _stage = message.Type == AunPacketType.Immediate ? Stage.MachineImmediateAnswer : Stage.MachineScoutAck;
+            GiveScout(message);
+        }
+
+        private void GiveScout(Message message) =>
+            GiveScoutFrame(message, _localStation, 0, message.Type == AunPacketType.Immediate ? message.Length : ScoutBytes(message));
+
+        // To, from, control, port and the bytes that belong into the same frame.
+        private void GiveScoutFrame(Message message, byte toStation, byte toNet, int extra)
+        {
+            Span<byte> frame = extra <= PokeScoutBytes ? stackalloc byte[ScoutLength + extra] : new byte[ScoutLength + extra];
+            frame[0] = toStation;
+            frame[1] = toNet;
+            frame[2] = message.Station;
+            frame[3] = 0;
+            frame[4] = message.Control;
+            frame[5] = message.Port;
+            message.Data.AsSpan(0, extra).CopyTo(frame.Slice(ScoutLength));
+            SendFrame(frame);
+        }
+
+        private void GiveData(Message message)
+        {
+            _stage = Stage.MachineDataAck;
+            _deadline = Now + DataFrameTime;
+            int inScout = ScoutBytes(message);
+            int length = message.Length - inScout;
+            _frame[0] = _localStation;
+            _frame[1] = 0;
+            _frame[2] = message.Station;
+            _frame[3] = 0;
+            message.Data.AsSpan(inScout, length).CopyTo(_frame.AsSpan(AddressLength));
+            SendFrame(_frame.AsSpan(0, AddressLength + length));
+        }
+
+        // How many of the first data bytes belong into the scout: those of an immediate operation.
+        private static int ScoutBytes(Message message)
+        {
+            if (message.Port != EconetPort.Immediate || !IsFourWayOperation(message.Control)) return 0;
+            return Math.Min(message.Length, message.Control == PokeOperation ? PokeScoutBytes : CallScoutBytes);
+        }
+
+        private static bool IsFourWayOperation(byte control) =>
+            control >= FirstFourWayOperation && control <= LastFourWayOperation;
+
+        private void AnswerHead(AunPacketType type, ReadOnlySpan<byte> data)
+        {
+            Message message = _queue[_queueHead];
+            Stage stage = _stage;
+            RemoveHead();
+            _stage = Stage.Idle;
+            Send(message.From, type, message.Port, message.Control, message.Sequence, [], data, stage);
+        }
+
+        // Only a data message is rejected: nobody waits for the answer to a broadcast, and for an immediate
+        // operation no document has a rejection.
+        private void RejectHead()
+        {
+            if (_queue[_queueHead].Type == AunPacketType.Unicast)
+            {
+                AnswerHead(AunPacketType.Nak, []);
+                return;
+            }
+            RemoveHead();
+            _stage = Stage.Idle;
+        }
+
+        private void RemoveHead()
+        {
+            _queueHead = (_queueHead + 1) % QueueLength;
+            _queueCount--;
+        }
+
+        // ── Sending ──────────────────────────────────────────────────────────
+
+        private uint NextSequence() => _sequence += SequenceStep;
+
+        private void Send(
+            in AunEndpoint to, AunPacketType type, byte port, byte control, uint sequence, ReadOnlySpan<byte> first, ReadOnlySpan<byte> second) =>
+            Send(to, type, port, control, sequence, first, second, _stage);
+
+        private void Send(
+            in AunEndpoint to, AunPacketType type, byte port, byte control, uint sequence, ReadOnlySpan<byte> data, ReadOnlySpan<byte> more, Stage stage) =>
+            _channel.Send(to, Encode(type, port, control, sequence, data, more, stage));
+
+        private ReadOnlySpan<byte> Encode(
+            AunPacketType type, byte port, byte control, uint sequence, ReadOnlySpan<byte> first, ReadOnlySpan<byte> second) =>
+            Encode(type, port, control, sequence, first, second, _stage);
+
+        // Puts a message together; its data come in two parts.
+        private ReadOnlySpan<byte> Encode(
+            AunPacketType type, byte port, byte control, uint sequence, ReadOnlySpan<byte> first, ReadOnlySpan<byte> second, Stage stage)
+        {
+            int length = AunPacket.Encode(_datagram, type, port, control, sequence, first);
+            second.CopyTo(_datagram.AsSpan(length));
+            length += second.Length;
+
             if (OnAunSend != null)
             {
-                int b0 = payload.Length > 0 ? payload[0] : 0xFFFF;
-                int b1 = payload.Length > 1 ? payload[1] : 0xFFFF;
-                OnAunSend(type, port, control, payload.Length, (byte)_fws, b0, b1);
+                int dataLength = length - AunPacket.HeaderSize;
+                OnAunSend(
+                    type, port, control, dataLength, (byte)stage,
+                    dataLength > 0 ? _datagram[AunPacket.HeaderSize] : NoPayloadByte,
+                    dataLength > 1 ? _datagram[AunPacket.HeaderSize + 1] : NoPayloadByte);
+            }
+            return _datagram.AsSpan(0, length);
+        }
+
+        // Every station with an address of its own, and the whole IP network when a subnet is set.
+        private void SendToAll(ReadOnlySpan<byte> datagram)
+        {
+            if (_subnetPrefix != null) _channel.Send(new AunEndpoint(IpBroadcast, _subnetPort), datagram);
+            for (int station = EconetStation.Min; station <= EconetStation.Max; station++)
+            {
+                if (_hasPeer[station] && station != _localStation && !HearsIpBroadcast(_peers[station])) _channel.Send(_peers[station], datagram);
             }
         }
 
-        // ── Helpers ──────────────────────────────────────────────────────────────────
+        private bool HearsIpBroadcast(in AunEndpoint peer) =>
+            _subnetPrefix != null && peer.Port == _subnetPort && peer.Host.StartsWith(_subnetPrefix, StringComparison.Ordinal);
 
-        // AUN sequence numbers run in steps of 4 (RISC OS convention). The exact value only
-        // has to be echoed back in the matching ACK, which the peer does.
-        private uint NextSequence() => _sequence += 4;
+        // ── Station numbers and IP addresses ─────────────────────────────────
 
         private bool TryGetEndpoint(int station, out AunEndpoint endpoint)
         {
-            // Explicit per-host map wins (a "divert" overrides the subnet).
-            for (int i = 0; i < _remotes.Count; i++)
-            {
-                if (_remotes[i].Station == station) { endpoint = _remotes[i].Endpoint; return true; }
-            }
-            // Subnet fallback: station N → <subnet>.N.
-            if (_subnetPrefix != null)
-            {
-                endpoint = new AunEndpoint(_subnetPrefix + station.ToString(), _subnetPort);
-                return true;
-            }
             endpoint = default;
-            return false;
+            if (station < EconetStation.Min || station > EconetStation.Max) return false;
+            if (_hasPeer[station]) endpoint = _peers[station];
+            else if (_subnetPrefix != null) endpoint = _subnetPeers[station];
+            else return false;
+            return true;
         }
 
-        private int StationForEndpoint(AunEndpoint endpoint)
+        private bool TryGetStation(in AunEndpoint from, out byte station)
         {
-            for (int i = 0; i < _remotes.Count; i++)
+            for (int i = EconetStation.Min; i <= EconetStation.Max; i++)
             {
-                if (_remotes[i].Endpoint.Equals(endpoint)) return _remotes[i].Station;
-            }
-            // Subnet fallback: a source IP in the subnet is station = its last octet.
-            if (_subnetPrefix != null && endpoint.Host != null && endpoint.Host.StartsWith(_subnetPrefix, StringComparison.Ordinal))
-            {
-                string tail = endpoint.Host.Substring(_subnetPrefix.Length);
-                int dot = tail.IndexOf('.');
-                if (dot >= 0) tail = tail.Substring(0, dot);
-                int station;
-                if (int.TryParse(tail, out station) && station >= 1 && station <= 254)
+                if (_hasPeer[i] && _peers[i].Equals(from))
                 {
-                    return station;
+                    station = (byte)i;
+                    return true;
                 }
             }
-            return 0;
+            station = 0;
+            return _subnetPrefix != null
+                && from.Host.StartsWith(_subnetPrefix, StringComparison.Ordinal)
+                && IsAddressByte(from.Host.AsSpan(_subnetPrefix.Length), out station)
+                && station >= EconetStation.Min && station <= EconetStation.Max;
         }
 
-        private void SaveRxData(ReadOnlySpan<byte> payload)
+        private static bool IsAddressByte(ReadOnlySpan<char> text, out byte value)
         {
-            if (_rxData.Length < payload.Length) _rxData = new byte[payload.Length];
-            payload.CopyTo(_rxData);
-            _rxDataLen = payload.Length;
-        }
-
-        private void EnsureRx(int length)
-        {
-            if (_rxFrame.Length < length) _rxFrame = new byte[length];
-        }
-
-        private readonly struct RemoteStation
-        {
-            public readonly int Station;
-            public readonly AunEndpoint Endpoint;
-
-            public RemoteStation(int station, AunEndpoint endpoint)
+            value = 0;
+            int number = 0;
+            if (text.Length < 1 || text.Length > 3) return false;
+            for (int i = 0; i < text.Length; i++)
             {
-                Station = station;
-                Endpoint = endpoint;
+                if (!char.IsAsciiDigit(text[i])) return false;
+                number = number * 10 + (text[i] - '0');
             }
+            if (number > byte.MaxValue) return false;
+            value = (byte)number;
+            return true;
         }
 
-        /// <summary>The Econet four-way handshake stages, as bridged to the collapsed AUN exchange.</summary>
-        private enum FourWayStage : byte
+        // Without zeros in front, as the network gives addresses.
+        private static string Plain(string text)
         {
-            /// <summary>No transaction in flight.</summary>
-            Idle = 0,
+            IsAddressByte(text, out byte value);
+            return value.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        }
 
-            /// <summary>Outbound: we acked the ROM's scout locally; waiting for it to send the data frame.</summary>
-            TxScoutAcked = 1,
-
-            /// <summary>Outbound: we sent the AUN DATA; waiting for the remote AUN ACK.</summary>
-            TxDataSent = 2,
-
-            /// <summary>Inbound: we presented the scout to the ROM; waiting for its scout-ack.</summary>
-            RxScoutSent = 3,
-
-            /// <summary>Inbound: we handed the data to the ROM; waiting for its data-ack.</summary>
-            RxDataSent = 4,
-
-            /// <summary>Outbound: we sent an AUN immediate; waiting for the remote immediate-reply.</summary>
-            ImmediateSent = 5,
-
-            /// <summary>Inbound: we presented an immediate to the ROM; waiting for its reply.</summary>
-            ImmediateReceived = 6,
+        private static void CheckStation(int station, string name)
+        {
+            if (station < EconetStation.Min || station > EconetStation.Max)
+                throw new ArgumentOutOfRangeException(name, station, "An Econet station number is 1 to 254.");
         }
     }
 }

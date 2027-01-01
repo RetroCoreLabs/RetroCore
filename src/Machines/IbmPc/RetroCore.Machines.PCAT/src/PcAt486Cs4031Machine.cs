@@ -28,8 +28,9 @@ namespace RetroCore.Machines.PCAT
     /// 40-0101-428029-00101111-111192-CT4031), 64 KB. It sizes the DRAM itself through the
     /// chipset, so the memory is set by the SIMMs (option <c>ram</c>, in MB), not by a size in
     /// CMOS; the CMOS extended-memory field is written to match them.</para>
-    /// <para>The clock is 25 MHz, as MAME's ct486 machine, which runs this same BIOS image
-    /// (src/mame/pc/ct486.cpp: I486 and CS4031 at XTAL(25'000'000), ROM chips_1.ami). It is a
+    /// <para>The clock is 25 MHz. No document found for the clock of the board this BIOS came
+    /// from; 25 MHz is one of the processor clocks the CS4031 data sheet has settings for (the
+    /// ISA-bus clock register, index 06h: 16, 20, 25 and 33 MHz). It is a
     /// real clock in Hz since the chips move by CPU cycles (2026-11-09).</para>
     /// </remarks>
     [Machine(

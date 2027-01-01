@@ -88,40 +88,62 @@ namespace RetroCore.Machines.Dragon.Sound
         /// </summary>
         public const int SourceCartridge = 2;
 
+
         /// <summary>
-        /// Multiplexer source 3: nothing connected.
+        /// Input 3 of the multiplexer, tied to 0 V.
         /// </summary>
         public const int SourceNone = 3;
 
-        // Highest voltage measured on the sound line; levels are given as a fraction of it.
-        private const float MaxVolts = 4.70f;
-
-        // Bench measurements of a real Dragon's sound line, in volts. Row: the multiplexer
-        // source (DAC, cassette, cartridge, none). Column: the 1-bit line, 0 = not driven (PB1 is
-        // an input), 1 = driven low, 2 = driven high.
-        // Output volts = source input (0..1) × gain + offset.
+        // The sound line as a resistor network. Parts and values from the Dragon 32 circuit diagram, Dragon Data drawing
+        // SA 2120, sheet 2; the line goes on to sheet 3 and the power supply board SA 2121, where it is the sound pin of
+        // the UHF modulator.
         //
-        // The cartridge row is zero because it has no measurement (BUGS.md), not because the
-        // real line reads 0 V.
-        private static readonly float[] SourceGainVolts =
-        {
-            4.50f, 2.84f, 3.40f,   // DAC
-            0.50f, 0.40f, 0.50f,   // cassette
-            0.00f, 0.00f, 0.00f,   // cartridge (not measured)
-            0.00f, 0.00f, 0.00f,   // none
-        };
+        //   PA2 to PA7 - 4050 buffers (IC34) - R60 330K, R59 160K, R58 80K6, R61 40K2, R57 20K, R62 10K -+- DAC
+        //   +5 V - R64 100K ----------------------------------------------------------------------------+
+        //   0 V  - R16 33K - R29 68K -------------------------------------------------------------------+
+        //   DAC, cassette, cartridge, 0 V - 4529 (IC20) -+- SOUND
+        //   PB1 (IC35) - R56 10K ------------------------+
+        private const double SupplyVolts = 5.0;
+        private const double DacPullUpOhms = 100_000.0;
+        private const double DacToTapeOutOhms = 68_000.0 + 33_000.0;
 
-        private static readonly float[] SourceOffsetVolts =
-        {
-            0.20f, 0.18f, 1.30f,   // DAC
-            2.05f, 1.60f, 2.35f,   // cassette
-            0.00f, 0.00f, 0.00f,   // cartridge (not measured)
-            0.00f, 0.00f, 0.00f,   // none
-        };
+        // 4050 at 5 V and 25 C, typical (CD4050B data sheet, section 5.3): sinks 6.4 mA at 0.4 V, and sources 1.2 mA at
+        // 4.6 V, 0.4 V below the supply.
+        private const double BufferLowOhms = 0.4 / 0.0064;
+        private const double BufferHighOhms = 0.4 / 0.0012;
 
-        // With SOUND ENABLE low the multiplexer is off the line and only the 1-bit output drives
-        // it: 0 V when driven low, 3.90 V when driven high.
-        private const float SingleBitHighVolts = 3.90f;
+        // A switch of the 4529 that is on, 5 V, 25 C, typical (HCF4529B data sheet, "ON resistance").
+        private const double MuxOhms = 470.0;
+
+        // PB1 through R56. 6821 data sheet: port B gives 2.5 mA at 1.5 V, typical, and at most 0.4 V at 3.2 mA when low.
+        // CHOICE: 4.0 V with no load, one volt of threshold of the upper transistor below the supply; the data sheet only
+        // says at least 2.4 V under load. A straight line through the two points gives the output resistance.
+        private const double SingleBitSeriesOhms = 10_000.0;
+        private const double SingleBitHighVolts = 4.0;
+        private const double SingleBitHighOhms = (SingleBitHighVolts - 1.5) / 0.0025;
+        private const double SingleBitLowOhms = 0.4 / 0.0032;
+
+        // Cassette: C35 takes the tape signal to the middle of R31 and R30, 4K7 each, between +5 V and 0 V. The signal
+        // itself comes through R71 (drawn as 270 to 470 ohm, 370 here) to R46, 220 ohm. CHOICE: 5 V from peak to peak at
+        // the recorder's plug, as "output from tape" is drawn for the same circuit in the TRS-80 Color Computer Technical
+        // Reference Manual, figure 12 on page 32; on a real recorder it is the volume knob.
+        private const double TapeVolts = 5.0;
+        private const double TapeSeriesOhms = 370.0;
+        private const double TapeLoadOhms = 1.0 / ((1.0 / 220.0) + (2.0 / 4_700.0));
+        private const double TapeSwingVolts = TapeVolts * TapeLoadOhms / (TapeLoadOhms + TapeSeriesOhms);
+        private const double TapeMiddleVolts = SupplyVolts / 2.0;
+        private const double TapeSourceOhms = TapeLoadOhms * TapeSeriesOhms / (TapeLoadOhms + TapeSeriesOhms);
+
+        // State of PB1 in the tables: an input, an output that is low, an output that is high.
+        private const int SingleBitStates = 3;
+        private const int DacSteps = 64;
+
+        private static readonly double[] DacLadderOhms = { 330_000.0, 160_000.0, 80_600.0, 40_200.0, 20_000.0, 10_000.0 };
+        private static readonly float[] DacLevels = BuildDacLevels();
+        private static readonly float[] GroundLevels = BuildLevels(0.0, 0.0);
+        private static readonly float[] TapeLowLevels = BuildLevels(TapeMiddleVolts - (TapeSwingVolts / 2.0), TapeSourceOhms);
+        private static readonly float[] TapeHighLevels = BuildLevels(TapeMiddleVolts + (TapeSwingVolts / 2.0), TapeSourceOhms);
+        private static readonly float[] OpenLevels = BuildOpenLevels();
 
         private readonly SoundChipState _state;
         private readonly AudioResampler _resampler;
@@ -392,32 +414,87 @@ namespace RetroCore.Machines.Dragon.Sound
             if (mixer != null && IsEnabled) mixer.PushSample(this, sample);
         }
 
-        // The voltage on the sound line for the current state, as a fraction of MaxVolts.
+        /// <summary>
+        /// Voltage of the sound line as a part of the 5 V supply, for the lines as they are now.
+        /// </summary>
+        /// <remarks>
+        /// <para><b>Calculation</b></para>
+        /// Every node is the sum of source voltage times conductance, divided by the sum of the conductances:
+        ///  - DAC, all bits high: each ladder resistor with the 333 ohm of its buffer to 5 V gives 192.25 uS, R64 10 uS to
+        ///    5 V, and R29 with R16 9.90 uS to 0 V. 5 V x 202.25 / 212.15 = 4.77 V behind 4.7 kOhm.
+        ///  - DAC, all bits low: each with 62.5 ohm to 0 V gives 195.74 uS. 5 V x 10 / 215.64 = 0.23 V.
+        ///  - The Color Computer, with the same circuit, is described with 0.25 V and 4.75 V (Technical Reference Manual,
+        ///    page 30).
+        ///  - The sound line adds the 470 ohm of the multiplexer, and 10 kOhm to PB1 when PB1 is an output. With PB1 an
+        ///    input no current flows, and the line has the voltage of the source.
+        /// <para><b>Load</b></para>
+        /// CHOICE: the sound pin of the modulator takes no current. The diagram gives the modulator as one part, and no
+        /// document was found with the resistance of that pin.
+        /// <para><b>Sources of the multiplexer</b></para>
+        /// Input 3 is tied to 0 V. The cartridge input is open when no cartridge drives it, and so is the line when the
+        /// multiplexer is off (its strobe is CB2): then only PB1 is left, and with PB1 an input nothing. CHOICE: such a
+        /// line is at 0 V.
+        /// </remarks>
+        /// <returns>
+        /// The level, 0 to 1.
+        /// </returns>
         private float ComputeOutputLevel()
         {
-            int singleBitIndex = _singleBitEnabled ? (_singleBitLevel ? 2 : 1) : 0;
+            int singleBit = !_singleBitEnabled ? 0 : _singleBitLevel ? 2 : 1;
+            if (!_soundEnabled) return OpenLevels[singleBit];
 
-            if (!_soundEnabled)
+            switch (_muxSource)
             {
-                // Multiplexer off the line: only a driven-high 1-bit pin puts a voltage on it.
-                // With the pin not driven either, nothing drives the line.
-                return singleBitIndex == 2 ? SingleBitHighVolts / MaxVolts : 0.0f;
+                case SourceDac:
+                    return DacLevels[(singleBit * DacSteps) + (_dacValue & (DacSteps - 1))];
+                case SourceCassette:
+                    float low = TapeLowLevels[singleBit];
+                    return low + (_cassetteLevel * (TapeHighLevels[singleBit] - low));
+                case SourceCartridge:
+                    return OpenLevels[singleBit];
+                default:
+                    return GroundLevels[singleBit];
             }
-
-            // The cartridge input is not fed (BUGS.md).
-            float input = 0.0f;
-            if (_muxSource == SourceDac)
-            {
-                input = _dacValue / 63.0f;
-            }
-            else if (_muxSource == SourceCassette)
-            {
-                input = _cassetteLevel;
-            }
-
-            int index = (_muxSource * 3) + singleBitIndex;
-            float volts = (input * SourceGainVolts[index]) + SourceOffsetVolts[index];
-            return volts / MaxVolts;
         }
+
+        // The DAC node for each of the 64 values, then the sound line for the three states of PB1.
+        private static float[] BuildDacLevels()
+        {
+            float[] levels = new float[SingleBitStates * DacSteps];
+            for (int value = 0; value < DacSteps; value++)
+            {
+                double siemens = (1.0 / DacPullUpOhms) + (1.0 / DacToTapeOutOhms);
+                double amperes = SupplyVolts / DacPullUpOhms;
+                for (int bit = 0; bit < DacLadderOhms.Length; bit++)
+                {
+                    bool high = ((value >> bit) & 1) != 0;
+                    double branch = 1.0 / (DacLadderOhms[bit] + (high ? BufferHighOhms : BufferLowOhms));
+                    siemens += branch;
+                    if (high) amperes += SupplyVolts * branch;
+                }
+
+                float[] line = BuildLevels(amperes / siemens, 1.0 / siemens);
+                for (int state = 0; state < SingleBitStates; state++) levels[(state * DacSteps) + value] = line[state];
+            }
+            return levels;
+        }
+
+        // The sound line with one input of the multiplexer on it, for the three states of PB1.
+        private static float[] BuildLevels(double volts, double ohms)
+        {
+            double source = 1.0 / (ohms + MuxOhms);
+            double low = 1.0 / (SingleBitSeriesOhms + SingleBitLowOhms);
+            double high = 1.0 / (SingleBitSeriesOhms + SingleBitHighOhms);
+            return new float[]
+            {
+                (float)(volts / SupplyVolts),
+                (float)(volts * source / (source + low) / SupplyVolts),
+                (float)(((volts * source) + (SingleBitHighVolts * high)) / (source + high) / SupplyVolts),
+            };
+        }
+
+        // The sound line with nothing on it but PB1.
+        private static float[] BuildOpenLevels()
+            => new float[] { 0.0f, 0.0f, (float)(SingleBitHighVolts / SupplyVolts) };
     }
 }

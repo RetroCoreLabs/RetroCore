@@ -5,6 +5,8 @@
 // RetroCore -- Emulating yesterday's technology with today's code
 //
 
+using System;
+
 namespace RetroCore.CPU.PIC16C5x
 {
     /// <summary>
@@ -13,11 +15,6 @@ namespace RetroCore.CPU.PIC16C5x
     /// (GI wired-AND vs CMOS tri-state), the system-instruction decode path, and the
     /// clock divider.
     /// </summary>
-    /// <remarks>
-    /// Mirrors the PIC16C5x device-type table.
-    /// The <see cref="Pic1654S"/> is the primary variant for RetroCore: it is the GI
-    /// part inside the Apple 342S0440-B ADB transceiver.
-    /// </remarks>
     public enum Pic16C5xVariant
     {
         /// <summary>
@@ -67,13 +64,6 @@ namespace RetroCore.CPU.PIC16C5x
     /// derived masks and behavioural switches the core branches on, so the hot path
     /// never re-derives them.
     /// </summary>
-    /// <remarks>
-    /// All numbers come from the PIC16C5x device parameters:
-    /// the device table supplies <c>program_width</c>, <c>data_width</c> and
-    /// the <c>picmodel</c> id; device-start derives the program/data/
-    /// status masks; the GI vs CMOS split is the NMOS-part test. The ÷8
-    /// clock divider for the PIC1654S is a part-specific override.
-    /// </remarks>
     public readonly struct Pic16C5xVariantProfile
     {
         /// <summary>
@@ -182,22 +172,7 @@ namespace RetroCore.CPU.PIC16C5x
         /// </returns>
         public static Pic16C5xVariantProfile Resolve(Pic16C5xVariant variant)
         {
-            switch (variant)
-            {
-                // CMOS parts — ÷4 clock, real TRIS, full STATUS, 0x00x system-opcode table.
-                case Pic16C5xVariant.Pic16C54: return new Pic16C5xVariantProfile(variant, 0x16C54, 9, 5, 2, false, 4);
-                case Pic16C5xVariant.Pic16C55: return new Pic16C5xVariantProfile(variant, 0x16C55, 9, 5, 3, false, 4);
-                case Pic16C5xVariant.Pic16C56: return new Pic16C5xVariantProfile(variant, 0x16C56, 10, 5, 2, false, 4);
-                case Pic16C5xVariant.Pic16C57: return new Pic16C5xVariantProfile(variant, 0x16C57, 11, 7, 3, false, 4);
-                case Pic16C5xVariant.Pic16C58: return new Pic16C5xVariantProfile(variant, 0x16C58, 11, 7, 2, false, 4);
-
-                // GI NMOS parts — wired-AND ports, STATUS high bits = 1, OPTION/SLEEP/CLRWDT/TRIS = NOP.
-                case Pic16C5xVariant.Pic1650: return new Pic16C5xVariantProfile(variant, 0x1650, 9, 5, 4, true, 4);
-                case Pic16C5xVariant.Pic1654S: return new Pic16C5xVariantProfile(variant, 0x1654, 9, 5, 2, true, 8); // ÷8 override
-                case Pic16C5xVariant.Pic1655: return new Pic16C5xVariantProfile(variant, 0x1655, 9, 5, 3, true, 4);
-
-                default: return new Pic16C5xVariantProfile(Pic16C5xVariant.Pic1654S, 0x1654, 9, 5, 2, true, 8);
-            }
+            throw new NotImplementedException("to be written from the makers' data sheets");
         }
     }
 }

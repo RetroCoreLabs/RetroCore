@@ -35,47 +35,27 @@ namespace RetroCore.Machines.C128.Tests
     /// the whole 128 then cold-reboots (8502 → JMP ($FFFC) → $E000 KERNAL reset).
     /// </summary>
     /// <remarks>
-    /// ROOT CAUSE (clean-room aligned against VICE src/c128/z80mem.c + c128mmu.c):
+    /// What goes wrong when the Z80 keeps its BIOS ROM in low memory all the time:
     ///
-    /// The Z80's low-memory view of its 4 KB BIOS ROM at $0000-$0FFF is NOT purely a
-    /// function of "is the Z80 the active CPU". In VICE the Z80 has its own 16-entry
-    /// memory-config table (z80mem.c mem_read_tab[config][page]); the config index is
-    /// derived in mmu_switch_to_c128mode() (c128mmu.c:389):
+    /// The Z80 sees its 4 KB BIOS ROM at $0000-$0FFF: the MMU translates those references to
+    /// $D000-$DFFF, where the ROM is (C128 Programmer's Reference Guide, page 465). CP/M runs
+    /// its programs in RAM bank 1, and there its base-page restart vectors ($0000 = JP wboot,
+    /// $0005 = JP bdos) and the CCP/BDOS it JP-s into must be reachable as RAM. So the ROM
+    /// must not hide the RAM once CP/M selects bank 1.
     ///
-    ///     z80mem_update_config( ((CR &amp; 0x01) ? 0 : 1)      // I/O visible bit
-    ///                         | ((CR &amp; 0x40) ? 2 : 0)      // CR bit6 = RAM bank 1
-    ///                         | ((CR &amp; 0x80) ? 4 : 0) );   // CR bit7 = RAM bank hi (256K)
+    /// The bank is chosen by the MMU configuration register CR ($D500/$FF00): bit 6 = RAM
+    /// bank 1, bit 7 = RAM bank 2/3, which a 128K machine does not have (pages 461-462).
+    /// The machine shows the BIOS ROM only while both bits are clear. No document found for
+    /// this rule; it is used because CP/M needs the RAM there and boots with it.
     ///
-    /// where CR is the MMU configuration register ($D500/$FF00). The BIOS ROM (bios_read)
-    /// is wired at $0000-$0FFF ONLY in configs 0 and 1 (z80mem.c:630-736) — i.e. when the
-    /// configuration register's RAM-bank bits (bit6 / bit7) are BOTH clear. The instant CP/M
-    /// banks a RAM block in (CR bit6 set → config 2/3), the BIOS ROM disappears and RAM
-    /// (lo_read) shows through at $0000-$0FFF. CP/M REQUIRES that: its base-page restart
-    /// vectors ($0000 = JP wboot, $0005 = JP bdos) and the CCP/BDOS it JP-s into live in
-    /// that RAM.
+    /// With the ROM always in place, CP/M banks RAM in, JP-s to the CCP (or reads its
+    /// $0000/$0005 vectors), and the Z80 instead executes/reads BIOS ROM bytes → the boot BIOS
+    /// code re-runs, decides it is being re-entered, and hands back to the 8502 via $D505 → the
+    /// 8502 (whose CP/M helper context is gone) falls through to JMP ($FFFC) → KERNAL cold reset.
     ///
-    /// OUR MODEL (C128Machine.cs) gates the Z80 BIOS overlay ($0000-$0FFF, installed at
-    /// C128Machine.cs:2369) purely on the active CPU: SwitchActiveCpu() does
-    /// `_bus.SetOverlayEnabled(Z80BiosOverlay, toZ80)` (C128Machine.cs:1349) and never
-    /// re-evaluates it when the configuration register's bank bits change. So while the Z80
-    /// runs, the BIOS ROM stays mapped at $0000-$0FFF REGARDLESS of CR bit6/7. When CP/M
-    /// banks RAM in and JP-s to the CCP (or reads its $0000/$0005 vectors), the Z80 instead
-    /// executes/reads BIOS ROM bytes → the boot BIOS code re-runs, decides it is being
-    /// re-entered, and hands back to the 8502 via $D505 → the 8502 (whose CP/M helper
-    /// context is gone) falls through to JMP ($FFFC) → KERNAL cold reset.
-    ///
-    /// <see cref="Z80BiosOverlay_StaysMapped_WhenConfigRegisterBanksRamAtLowMemory"/> proves
-    /// the divergence DETERMINISTICALLY (no CP/M disk needed): select the Z80, set CR bit6
-    /// (bank RAM at $0000 — z80mem config becomes &gt;= 2, BIOS banked out on real hardware),
-    /// and show our bus STILL returns the BIOS ROM byte at $0000-$0FFF.
-    ///
-    /// PROPOSED FIX (recommend for review — production code intentionally untouched):
-    /// gate the overlay on BOTH the active CPU AND the CR bank bits, and re-evaluate it on
-    /// every MMU config change:
-    ///     bool biosVisible = _z80Active &amp;&amp; (_mmu.ConfigurationRegister() &amp; 0xC0) == 0;
-    ///     _bus.SetOverlayEnabled(Z80BiosOverlay, biosVisible); _pagedMemory.Invalidate();
-    /// called from SwitchActiveCpu(), Reset(), and a new subscriber on
-    /// _mmu.OnConfigurationChanged.
+    /// <see cref="Z80BiosOverlay_TurnsOff_WhenConfigRegisterBanksRamAtLowMemory"/> checks the
+    /// rule without a CP/M disk: select the Z80, set CR bit 6 and read $0000-$0FFF. The overlay
+    /// is set again on every CPU switch, on reset and on every change of CR.
     /// </remarks>
     [TestFixture]
     public class C128CpmHandbackTests
@@ -122,18 +102,18 @@ namespace RetroCore.Machines.C128.Tests
             return (new C128Machine(basicLo, basicHi, kernal, chargen, null, z80), z80);
         }
 
-        // The VICE z80mem config index for a given MMU configuration-register value, in C128 mode
-        // (clean-room: c128mmu.c mmu_switch_to_c128mode()). Configs 0/1 map the Z80 BIOS ROM at
-        // $0000-$0FFF; configs >= 2 map RAM there instead.
-        private static int ViceZ80MemConfig(byte cr)
+        // The RAM configuration the Z80 sees for a given MMU configuration-register value:
+        // bit 0 = I/O window (0 = visible), bits 6 and 7 = RAM bank. Results 0/1 (bank 0) have the Z80
+        // BIOS ROM at $0000-$0FFF; results >= 2 have RAM there instead.
+        private static int Z80MemoryConfig(byte cr)
             => ((cr & 0x01) != 0 ? 0 : 1) | ((cr & 0x40) != 0 ? 2 : 0) | ((cr & 0x80) != 0 ? 4 : 0);
 
         /// <summary>
-        /// DETERMINISTIC proof of the divergence. Select the Z80, then bank a RAM block in at
-        /// $0000-$0FFF via MMU configuration-register bit 6. On real hardware / VICE the Z80 BIOS
-        /// ROM is now banked OUT (z80mem config becomes &gt;= 2, RAM at $0000-$0FFF). Our bus STILL
-        /// returns the BIOS ROM byte there — the exact reason CP/M's RAM base-page vectors / CCP
-        /// are unreachable and the Z80 hands back to the 8502.
+        /// Select the Z80, then bank a RAM block in at
+        /// $0000-$0FFF via MMU configuration-register bit 6. The Z80 BIOS
+        /// ROM must then be banked OUT, with RAM at $0000-$0FFF. If the bus still
+        /// returned the BIOS ROM byte there, CP/M's RAM base-page vectors / CCP
+        /// would be unreachable and the Z80 would hand back to the 8502.
         /// </summary>
         [Test]
         public void Z80BiosOverlay_TurnsOff_WhenConfigRegisterBanksRamAtLowMemory()
@@ -153,11 +133,11 @@ namespace RetroCore.Machines.C128.Tests
             host.Mmu.Write(0xD505, 0x00);
             Assume.That(host.IsZ80Active, Is.True, "writing $D505 bit0=0 must select the Z80");
 
-            // With the RAM-bank bits clear (CR bit6/7 = 0) the BIOS ROM IS correctly visible — this
-            // is z80mem config 0/1, exactly as on real hardware.
+            // With the RAM-bank bits clear (CR bit6/7 = 0) the BIOS ROM IS visible — this
+            // is configuration 0/1.
             byte crBefore = host.Mmu.ConfigurationRegister();
-            Assume.That(ViceZ80MemConfig(crBefore) < 2,
-                "precondition: with CR bank bits clear, VICE maps the BIOS ROM (config 0/1)");
+            Assume.That(Z80MemoryConfig(crBefore) < 2,
+                "precondition: with CR bank bits clear, the BIOS ROM is mapped (config 0/1)");
             Assert.That(host.Peek(probe), Is.EqualTo(biosByte),
                 "sanity: while the Z80 runs with bank bits clear, $0000-$0FFF reads the BIOS ROM");
 
@@ -165,21 +145,21 @@ namespace RetroCore.Machines.C128.Tests
             // Writing $FF00 stores the configuration register directly (MOS8722.Write). CR = $40:
             //   bit0 = 0  → I/O window visible,
             //   bit6 = 1  → RAM bank 1 selected.
-            // Per VICE this yields z80mem config 3 → $0000-$0FFF is RAM (lo_read), BIOS ROM banked out.
+            // This is configuration 3 → $0000-$0FFF is RAM, BIOS ROM banked out.
             host.Mmu.Write(0xFF00, 0x40);
             byte crAfter = host.Mmu.ConfigurationRegister();
-            int viceConfig = ViceZ80MemConfig(crAfter);
+            int memoryConfig = Z80MemoryConfig(crAfter);
 
             Assert.Multiple(() =>
             {
-                // The CR bank bit really took effect and, on real hardware, banks the BIOS ROM out.
+                // The CR bank bit really took effect and banks the BIOS ROM out.
                 Assert.That(crAfter & 0x40, Is.EqualTo(0x40), "CR bit6 (RAM bank) is set");
-                Assert.That(viceConfig, Is.GreaterThanOrEqualTo(2),
-                    "VICE z80mem config is now >= 2 → the BIOS ROM is banked OUT and RAM shows at $0000-$0FFF");
+                Assert.That(memoryConfig, Is.GreaterThanOrEqualTo(2),
+                    "the Z80 memory config is now >= 2 → the BIOS ROM is banked OUT and RAM shows at $0000-$0FFF");
 
                 // FIXED behaviour (regression guard): once the configuration register banks a RAM block
                 // into low memory (CR bit6 set), the Z80 BIOS overlay turns OFF and $0000-$0FFF reads RAM
-                // — NOT the BIOS ROM — matching real hardware / VICE. This is what lets CP/M reach its RAM
+                // — NOT the BIOS ROM. This is what lets CP/M reach its RAM
                 // base-page vectors + CCP instead of re-reading the boot BIOS and handing back to the 8502.
                 Assert.That(host.Peek(probe), Is.Not.EqualTo(biosByte),
                     "REGRESSION: with a RAM block banked into $0000-$0FFF (CR bit6 set) the Z80 BIOS overlay "
@@ -188,8 +168,8 @@ namespace RetroCore.Machines.C128.Tests
             });
 
             TestContext.Out.WriteLine(
-                $"CR before=${crBefore:X2} (viceCfg {ViceZ80MemConfig(crBefore)})  "
-                + $"CR after=${crAfter:X2} (viceCfg {viceConfig})  "
+                $"CR before=${crBefore:X2} (config {Z80MemoryConfig(crBefore)})  "
+                + $"CR after=${crAfter:X2} (config {memoryConfig})  "
                 + $"BIOS[$0500]=${biosByte:X2}  ourPeek($0500)=${host.Peek(probe):X2}");
         }
 
@@ -202,9 +182,8 @@ namespace RetroCore.Machines.C128.Tests
         /// bank 1 is selected, and shows bank 0 is left intact — the banks are now separate blocks.
         /// </summary>
         /// <remarks>
-        /// Clean-room reference: VICE selects the active RAM bank from CR bits 6-7 —
-        /// <c>c128mmu.c mmu_set_ram_bank</c> sets <c>ram_bank = mem_ram + (bank &lt;&lt; 16)</c>, and every
-        /// RAM reader/writer reads THROUGH that bank pointer. Our fix installs a 128 KB base RAM and routes
+        /// The active RAM bank is in CR bits 6-7 (C128 Programmer's Reference Guide, pages 461-462), and
+        /// every plain RAM read and write goes to that bank. The machine has a 128 KB base RAM and routes
         /// plain base-RAM accesses through <c>MOS8722.MapRamAddress</c> (CR bits 6-7 + RCR common RAM) via
         /// the paged mapper's <c>IRamBankController</c> hook (C128Machine wires it with
         /// <c>SetRamBankController</c>).
@@ -225,7 +204,7 @@ namespace RetroCore.Machines.C128.Tests
             host.Poke(addr, 0xAA);
             Assume.That(host.Peek(addr), Is.EqualTo((byte)0xAA), "sanity: bank-0 write is visible in bank 0");
 
-            host.Mmu.Write(0xFF00, 0x40);   // CR bit6 = 1 → RAM bank 1 selected (VICE: ram_bank = +0x10000)
+            host.Mmu.Write(0xFF00, 0x40);   // CR bit6 = 1 → RAM bank 1 selected (+0x10000)
             Assume.That(host.Mmu.ConfigurationRegister() & 0x40, Is.EqualTo(0x40), "CR bit6 (RAM bank 1) is set");
             host.Poke(addr, 0x55);          // lands in bank 1, must leave bank 0 = $AA
 
@@ -347,7 +326,7 @@ namespace RetroCore.Machines.C128.Tests
             sb.AppendLine($"divergence(Z80 active with CR bank bit set) seen={sawDivergence}  hits={divergenceHits}");
             if (sawDivergence)
             {
-                int vc = ViceZ80MemConfig(divCr);
+                int vc = Z80MemoryConfig(divCr);
                 sb.AppendLine($"  first hit: CR=${divCr:X2} (viceZ80cfg {vc} => RAM at $0000-$0FFF on real HW), Z80 PC=${divZ80Pc:X4}");
                 sb.AppendLine($"  our overlay returns at CP/M vectors: [$0000]=${divAtZero:X2}  [$0005]=${divAtFive:X2}");
                 sb.AppendLine($"  BIOS ROM bytes there:                [$0000]=${z80bios[0]:X2}  [$0005]=${z80bios[5]:X2}");
@@ -698,8 +677,8 @@ namespace RetroCore.Machines.C128.Tests
             sb.AppendLine($"CIA1 timers @ A>: CRA=${cra:X2}(started={(cra & 1) != 0}) CRB=${crb:X2}(started={(crb & 1) != 0}) "
                 + $"TB-inmode={tbModeName[tbMode]} TA-count=${taCnt:X4} TB-count=${tbCnt:X4}");
 
-            // Z80 IM 2 vector check: our core reads the vector little-endian (standard Z80); VICE's C128
-            // z80core reads it big-endian. If the CP/M vector page at (I<<8)=$FC00 is NOT a filled page,
+            // Z80 IM 2 vector check: our core reads the vector low byte first (Z80 CPU User's Manual,
+            // page 26). If the CP/M vector page at (I<<8)=$FC00 is NOT a filled page,
             // the byte order decides which address the ISR jumps to. Dump the table byte + both candidate
             // vectors + a few code bytes at each so we can see which target is real ISR code.
             {
@@ -884,7 +863,7 @@ namespace RetroCore.Machines.C128.Tests
         /// screen-attribute fill <c>$04</c> that produced <c>^D</c> for every key). Locks in the
         /// colour-RAM alias fix: the C128 Z80 sees the VIC colour RAM at <c>$1000-$13FF</c> when I/O is
         /// banked in, so CP/M's console de-interleave scratch stays off the main-RAM decode table at
-        /// <c>$1290</c>. Verified against MAME + VICE (both boot CP/M with the table intact).
+        /// <c>$1290</c>. No document found for the colour RAM at <c>$1000</c>; with it CP/M keeps the table.
         /// </summary>
         [Test]
         public void Cpm_KeyboardTyping_EchoesOnRenderedVdc()
@@ -1106,7 +1085,7 @@ namespace RetroCore.Machines.C128.Tests
         /// the de-interleave source vars ($2402/$240D) and whether the typed characters echo on the VIC
         /// (40-col) and VDC (80-col) consoles. Confirms/denies the display-mode-drives-the-clobber lead:
         /// if 40-col types correctly (and its $1290 table survives) but 80-col does not, the mode is the
-        /// root cause. Report → %TEMP%\c128-cpm-kbd-col{40|80}.txt.
+        /// cause. Report → %TEMP%\c128-cpm-kbd-col{40|80}.txt.
         /// </summary>
         [TestCase(40)]
         [TestCase(80)]
@@ -1885,7 +1864,7 @@ namespace RetroCore.Machines.C128.Tests
         }
 
         /// <summary>
-        /// ROOT-CAUSE PROBE: captures WHO populates the two keyboard-table SOURCE regions during the
+        /// Captures WHO populates the two keyboard-table SOURCE regions during the
         /// whole CP/M boot — the BAD de-interleave source ($2100-$2180, read by $0C2F under CR=$3E) and
         /// the GOOD source ($3780-$37E0, read by $0362 under CR=$3F). For every write it records the
         /// value, the writing Z80/8502 PC, IsZ80Active, the live MMU config register (CR) and the active
@@ -2433,8 +2412,8 @@ namespace RetroCore.Machines.C128.Tests
 
         /// <summary>
         /// RUNTIME-DISASM probe: the earlier BIOS-ROM disasm ($0C24 = LD DE,$1000) was the Z80 BOOT ROM.
-        /// At CP/M runtime $0000-$0FFF is RAM holding the loaded CP/M BIOS — DIFFERENT code. VICE shows the
-        /// real screen buffer at $2C00 (bank 0) with $1000-$13E7 left as func-keys + decode table, yet our
+        /// At CP/M runtime $0000-$0FFF is RAM holding the loaded CP/M BIOS — DIFFERENT code. The question is
+        /// whether $1000-$13E7 (func-keys + decode table) is left alone, or whether the
         /// de-interleave stores into $1000. This boots CP/M, then disassembles the RUNTIME $0BC0-$0C50 (read
         /// from live RAM) and dumps the raw bytes so the real destination computation is visible.
         /// Report → %TEMP%\c128-cpm-runtime-deint.txt.

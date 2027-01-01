@@ -487,9 +487,8 @@ namespace RetroCore.Desktop.Tests.Avalonia
         private static void SendAtariSt(object m, byte[] bytes)
         {
             RetroCore.Chips.GeneralInstruments.YM2149.YM2149 psg = ((RetroCore.Machines.AtariST.AtariSTMachine)m).PSG;
-
-            // The strobe high first: a reset leaves 0 in the latch of port A (Yamaha YM2149 catalog, page 3), so making
-            // the port an output before that is a strobe of its own.
+            // After a reset every register is 0 (YM2149 manual, page 3). Set to 1 before port A becomes an output, the
+            // strobe stays high and the printer takes no byte too early.
             psg.WriteByte(0xFF8800, 14);
             psg.WriteByte(0xFF8802, 0x20);
             psg.WriteByte(0xFF8800, 7);

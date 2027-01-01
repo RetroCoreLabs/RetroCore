@@ -320,10 +320,7 @@ namespace RetroCore.CPU.ND500
         /// fetched from CED, but data will be taken from CAD when the address code prefix ALT is
         /// used. If ALT is omitted, data accesses will be done in CED."
         /// <para>
-        /// KNOWN GAP: this emulator does not carry the ALT prefix down to translation time (the
-        /// wider code base also uses CAD loosely as "the current domain"), so an ALT data access
-        /// reads the CED table here and gets the wrong domain's capability. Left explicit rather
-        /// than papered over - it needs the prefix plumbed through, not a guess at this level.
+        /// An ALT data access reads the table of the alternative domain: see <see cref="AccessDomain"/>.
         /// </para>
         /// </remarks>
         /// <param name="raiseFaults">
@@ -358,7 +355,7 @@ namespace RetroCore.CPU.ND500
             }
 
             // Byte offset of the wanted capability within the process segment.
-            uint dit = (uint)regs.CED * 256u;
+            uint dit = AccessDomain(isInstruction) * 256u;
             uint offsetInSegment = dit + (isInstruction ? 0u : 64u) + (uint)segment * 2u;
 
             uint capPhysical;
@@ -433,7 +430,7 @@ namespace RetroCore.CPU.ND500
         /// <para>
         /// CED selects the table, matching both the documented rule (ND-05.009.4 section 4.2.2:
         /// instructions always fetch from CED, and data does too unless an ALT prefix names
-        /// CAD) and the walking path above. The same ALT gap noted there applies here.
+        /// CAD) and the walking path above.
         /// </para>
         /// <para>
         /// No fault is raised on a bad read. There is no table walk here to fault in the middle
@@ -449,7 +446,7 @@ namespace RetroCore.CPU.ND500
                 return false;
 
             uint capPhysical = regs.DITBASE
-                             + regs.CED * 256u
+                             + AccessDomain(isInstruction) * 256u
                              + (isInstruction ? 0u : 64u)
                              + (uint)segment * 2u;
 

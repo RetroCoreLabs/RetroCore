@@ -97,18 +97,18 @@ namespace RetroCore.CPU.ND500
             WriteIntegerRegister(fi.TargetRegister, masked);
 
             // Data status per the microcode ST,SAVA on the accumulated result: Z=(result==0) at
-            // the datatype width, S=result sign bit at the datatype's sign position. Overflow (O)
-            // and Carry (C) are left as the ALU pass-through leaves them: with no arithmetic
-            // overflow (the accumulator is normally 0 and the corpus never overflows a datatype)
-            // the microword ST,SAVA yields O=0, so we do not force it here. [CIND @027116-027121]
+            // the datatype width, S=result sign bit at the datatype's sign position. [CIND @027116-027121]
             // C is named by neither instruction, so it is reset (manual 6.5.1).
             regs.ST.C = false;
-            // 15.9: "overflow -> O", with the integer overflow trap condition: the exact result does not
-            // fit the data type. Worked out in 128 bits, where a word times a range of 33 bits fits.
-            Int128 exact = (Int128)SignExtendByDataType(inAcc, fi.DataType)
-                * ((Int128)SignExtendByDataType(upper, fi.DataType) - SignExtendByDataType(lower, fi.DataType) + 1)
-                + SignExtendByDataType(index, fi.DataType);
-            bool overflow = exact != SignExtendByDataType(masked, fi.DataType);
+            // 15.9: "overflow -> O", with the integer overflow trap condition. Every step runs in the data type and the
+            // overflow of each is kept, also when a later step brings the number back into range: ND-500 002200B-002214B
+            // collect the status in AL#27, ND-5000 027117B-027122B add to it with ST,ACCA and ST,ACCM.
+            // The steps: upper - lower, + 1, * In, + index.
+            bool overflow = false;
+            long step = CindStep(SignExtendByDataType(upper, fi.DataType) - SignExtendByDataType(lower, fi.DataType), fi.DataType, ref overflow);
+            step = CindStep(step + 1, fi.DataType, ref overflow);
+            step = CindStep(SignExtendByDataType(inAcc, fi.DataType) * step, fi.DataType, ref overflow);
+            CindStep(step + SignExtendByDataType(index, fi.DataType), fi.DataType, ref overflow);
             regs.ST.O = overflow;
             regs.ST.Z = (masked == 0);
             regs.ST.S = fi.DataType == DataType.BI ? false : IsNegativeResult(result, fi.DataType);
@@ -118,6 +118,28 @@ namespace RetroCore.CPU.ND500
             }
 
             // DEBUG: Logger.Log($"ND-500: CIND instruction implemented at PC={regs.PC:X8} (index: {index}, bounds: [{lower}, {upper}], outOfBounds: {outOfBounds}, In={inAcc} -> {result})", Logger.LogLevel.Machine);
+        }
+
+        /// <summary>
+        /// The result of one step of CIND, cut to the data type.
+        /// </summary>
+        /// <param name="exact">
+        /// The exact result. The product of two words fits in 64 bits.
+        /// </param>
+        /// <param name="dataType">
+        /// The data type of the instruction.
+        /// </param>
+        /// <param name="overflow">
+        /// Set when the result does not fit, else left alone.
+        /// </param>
+        /// <returns>
+        /// The result with sign.
+        /// </returns>
+        private static long CindStep(long exact, DataType dataType, ref bool overflow)
+        {
+            long kept = SignExtendByDataType((ulong)exact, dataType);
+            overflow |= kept != exact;
+            return kept;
         }
     }
 }

@@ -11,11 +11,10 @@ using RetroCore.Abstractions.Scheduling;
 using RetroCore.Chips.Base;
 
 // References:
-//   Inside Macintosh, Volume III, Chapter 9 — "The Keyboard"
-//   Apple M0110 / M0110A keyboard service manual
-//   Reference emulator model: the Apple M0110 keyboard device
-//   http://www.meandmark.com/keycodes.html
-//   https://gist.github.com/eegrok/949034
+//   Inside Macintosh, Volume I, page I-251 — key codes of the first keyboard and its keypad
+//   Inside Macintosh, Volume III, pages III-29 to III-33 — "The Keyboard and Keypad"
+//   Inside Macintosh, Volume V, pages V-191 and V-192 — key codes of the later keyboards
+//   Guide to the Macintosh Family Hardware, 2nd edition, chapters 7 and 8
 
 namespace RetroCore.Chips.Apple.Keyboard
 {
@@ -313,73 +312,17 @@ namespace RetroCore.Chips.Apple.Keyboard
         public static byte HostKeyToScanCode(HostKey key) => (byte)MapHostKeyToScanCode(key);
 
         /// <summary>
-        /// Map a UI-neutral <see cref="HostKey"/> value to the corresponding
-        /// Mac keyboard scancode. Ported from the legacy SDL→scancode table.
+        /// Gives the key code of the Macintosh key that is in the place of a host key, or has its mark.
+        /// The codes are those of the Macintosh II and Apple Extended keyboards.
         /// </summary>
         /// <param name="key">Host key from the UI.</param>
-        /// <returns>The Mac scancode, or <see cref="MacScanCode.None"/> for unmapped keys.</returns>
+        /// <returns>The key code, or <see cref="MacScanCode.None"/> for a key a Macintosh does not have.</returns>
         private static MacScanCode MapHostKeyToScanCode(HostKey key)
         {
             switch (key)
             {
-                case HostKey.A: return MacScanCode.A;
-                case HostKey.B: return MacScanCode.B;
-                case HostKey.C: return MacScanCode.C;
-                case HostKey.D: return MacScanCode.D;
-                case HostKey.E: return MacScanCode.E;
-                case HostKey.F: return MacScanCode.F;
-                case HostKey.G: return MacScanCode.G;
-                case HostKey.H: return MacScanCode.H;
-                case HostKey.I: return MacScanCode.I;
-                case HostKey.J: return MacScanCode.J;
-                case HostKey.K: return MacScanCode.K;
-                case HostKey.L: return MacScanCode.L;
-                case HostKey.M: return MacScanCode.M;
-                case HostKey.N: return MacScanCode.N;
-                case HostKey.O: return MacScanCode.O;
-                case HostKey.P: return MacScanCode.P;
-                case HostKey.Q: return MacScanCode.Q;
-                case HostKey.R: return MacScanCode.R;
-                case HostKey.S: return MacScanCode.S;
-                case HostKey.T: return MacScanCode.T;
-                case HostKey.U: return MacScanCode.U;
-                case HostKey.V: return MacScanCode.V;
-                case HostKey.W: return MacScanCode.W;
-                case HostKey.X: return MacScanCode.X;
-                case HostKey.Y: return MacScanCode.Y;
-                case HostKey.Z: return MacScanCode.Z;
-
-                case HostKey.D1: return MacScanCode.KEY_1;
-                case HostKey.D2: return MacScanCode.KEY_2;
-                case HostKey.D3: return MacScanCode.KEY_3;
-                case HostKey.D4: return MacScanCode.KEY_4;
-                case HostKey.D5: return MacScanCode.KEY_5;
-                case HostKey.D6: return MacScanCode.KEY_6;
-                case HostKey.D7: return MacScanCode.KEY_7;
-                case HostKey.D8: return MacScanCode.KEY_8;
-                case HostKey.D9: return MacScanCode.KEY_9;
-                case HostKey.D0: return MacScanCode.KEY_0;
-
-                case HostKey.Return: return MacScanCode.Return;
-                case HostKey.Escape: return MacScanCode.Escape;
-                case HostKey.Back: return MacScanCode.BackSpace;
-                case HostKey.Tab: return MacScanCode.Tab;
-                case HostKey.Space: return MacScanCode.Space;
-
-                case HostKey.OemMinus: return MacScanCode.Minus;
-                case HostKey.OemPlus: return MacScanCode.Equals;
-                case HostKey.Oem4: return MacScanCode.LeftBracket;  // '['
-                case HostKey.Oem6: return MacScanCode.RightBracket; // ']'
-                case HostKey.Oem5: return MacScanCode.BackSlash;    // '\\'
-                case HostKey.Oem1: return MacScanCode.SemiColon;    // ';'
-                case HostKey.Oem7: return MacScanCode.Apostrophe;   // '\''
-                case HostKey.Oem3: return MacScanCode.Grave;        // '`'
-                case HostKey.OemComma: return MacScanCode.Comma;
-                case HostKey.OemPeriod: return MacScanCode.Period;
-                case HostKey.Oem2: return MacScanCode.Slash;        // '/'
-
-                case HostKey.CapsLock: return MacScanCode.CapsLock;
-
+                // Function keys. Print Screen, Scroll Lock and Pause are F13 to F15 on a Macintosh (V-192).
+                case HostKey.Escape: return MacScanCode.Esc;
                 case HostKey.F1: return MacScanCode.F1;
                 case HostKey.F2: return MacScanCode.F2;
                 case HostKey.F3: return MacScanCode.F3;
@@ -392,70 +335,127 @@ namespace RetroCore.Chips.Apple.Keyboard
                 case HostKey.F10: return MacScanCode.F10;
                 case HostKey.F11: return MacScanCode.F11;
                 case HostKey.F12: return MacScanCode.F12;
+                case HostKey.PrintScreen:
+                case HostKey.F13: return MacScanCode.F13;
+                case HostKey.Scroll:
+                case HostKey.F14: return MacScanCode.F14;
+                case HostKey.Pause:
+                case HostKey.F15: return MacScanCode.F15;
 
-                case HostKey.Pause: return MacScanCode.Pause;
+                // Digit row.
+                case HostKey.Oem3:
+                case HostKey.NordicPipeSection: return MacScanCode.Grave;
+                case HostKey.D1: return MacScanCode.Digit1;
+                case HostKey.D2: return MacScanCode.Digit2;
+                case HostKey.D3: return MacScanCode.Digit3;
+                case HostKey.D4: return MacScanCode.Digit4;
+                case HostKey.D5: return MacScanCode.Digit5;
+                case HostKey.D6: return MacScanCode.Digit6;
+                case HostKey.D7: return MacScanCode.Digit7;
+                case HostKey.D8: return MacScanCode.Digit8;
+                case HostKey.D9: return MacScanCode.Digit9;
+                case HostKey.D0: return MacScanCode.Digit0;
+                case HostKey.OemMinus: return MacScanCode.Minus;
+                case HostKey.OemPlus: return MacScanCode.Equal;
+                case HostKey.Back: return MacScanCode.Backspace;
+
+                // Upper letter row. A Nordic key gives the key in the same place.
+                case HostKey.Tab: return MacScanCode.Tab;
+                case HostKey.Q: return MacScanCode.Q;
+                case HostKey.W: return MacScanCode.W;
+                case HostKey.E: return MacScanCode.E;
+                case HostKey.R: return MacScanCode.R;
+                case HostKey.T: return MacScanCode.T;
+                case HostKey.Y: return MacScanCode.Y;
+                case HostKey.U: return MacScanCode.U;
+                case HostKey.I: return MacScanCode.I;
+                case HostKey.O: return MacScanCode.O;
+                case HostKey.P: return MacScanCode.P;
+                case HostKey.Oem4:
+                case HostKey.NordicAA: return MacScanCode.LeftBracket;
+                case HostKey.Oem6:
+                case HostKey.NordicDiaeresis: return MacScanCode.RightBracket;
+                case HostKey.Oem5:
+                case HostKey.NordicAposAsterisk: return MacScanCode.Backslash;
+
+                // Middle letter row.
+                case HostKey.CapsLock: return MacScanCode.CapsLock;
+                case HostKey.A: return MacScanCode.A;
+                case HostKey.S: return MacScanCode.S;
+                case HostKey.D: return MacScanCode.D;
+                case HostKey.F: return MacScanCode.F;
+                case HostKey.G: return MacScanCode.G;
+                case HostKey.H: return MacScanCode.H;
+                case HostKey.J: return MacScanCode.J;
+                case HostKey.K: return MacScanCode.K;
+                case HostKey.L: return MacScanCode.L;
+                case HostKey.Oem1:
+                case HostKey.NordicAE: return MacScanCode.Semicolon;
+                case HostKey.Oem7:
+                case HostKey.NordicOE: return MacScanCode.Quote;
+                case HostKey.Return: return MacScanCode.Return;
+
+                // Lower letter row. The European Macintosh keyboard has \ on the key beside the left Shift (I-251).
+                case HostKey.LeftShift:
+                case HostKey.RightShift: return MacScanCode.Shift;
+                case HostKey.Oem102:
+                case HostKey.NordicLessGreater: return MacScanCode.Backslash;
+                case HostKey.Z: return MacScanCode.Z;
+                case HostKey.X: return MacScanCode.X;
+                case HostKey.C: return MacScanCode.C;
+                case HostKey.V: return MacScanCode.V;
+                case HostKey.B: return MacScanCode.B;
+                case HostKey.N: return MacScanCode.N;
+                case HostKey.M: return MacScanCode.M;
+                case HostKey.OemComma: return MacScanCode.Comma;
+                case HostKey.OemPeriod: return MacScanCode.Period;
+                case HostKey.Oem2: return MacScanCode.Slash;
+
+                // Bottom row. The Windows key is where Command is; both sides give one code (V-192).
+                case HostKey.LeftCtrl:
+                case HostKey.RightCtrl: return MacScanCode.Control;
+                case HostKey.LeftAlt:
+                case HostKey.RightAlt: return MacScanCode.Option;
+                case HostKey.LWin:
+                case HostKey.RWin: return MacScanCode.Command;
+                case HostKey.Space: return MacScanCode.Space;
+
+                // Keys between the letters and the keypad.
+                case HostKey.Help:
                 case HostKey.Insert: return MacScanCode.Help;
                 case HostKey.Home: return MacScanCode.Home;
                 case HostKey.PageUp: return MacScanCode.PageUp;
-                case HostKey.Delete: return MacScanCode.ForwardDel;
+                case HostKey.Delete: return MacScanCode.ForwardDelete;
                 case HostKey.End: return MacScanCode.End;
                 case HostKey.PageDown: return MacScanCode.PageDown;
+                case HostKey.Left: return MacScanCode.LeftArrow;
+                case HostKey.Right: return MacScanCode.RightArrow;
+                case HostKey.Down: return MacScanCode.DownArrow;
+                case HostKey.Up: return MacScanCode.UpArrow;
 
-                case HostKey.Right: return MacScanCode.Right;
-                case HostKey.Left: return MacScanCode.Left;
-                case HostKey.Down: return MacScanCode.Down;
-                case HostKey.Up: return MacScanCode.Up;
+                // Keypad.
+                case HostKey.NumLock:
+                case HostKey.Clear:
+                case HostKey.NumPadClear: return MacScanCode.KeypadClear;
+                case HostKey.NumPadEquals: return MacScanCode.KeypadEqual;
+                case HostKey.Divide: return MacScanCode.KeypadSlash;
+                case HostKey.Multiply: return MacScanCode.KeypadAsterisk;
+                case HostKey.Subtract: return MacScanCode.KeypadMinus;
+                case HostKey.Add: return MacScanCode.KeypadPlus;
+                case HostKey.NumPadEnter: return MacScanCode.KeypadEnter;
+                case HostKey.Decimal: return MacScanCode.KeypadPeriod;
+                case HostKey.NumPad7: return MacScanCode.Keypad7;
+                case HostKey.NumPad8: return MacScanCode.Keypad8;
+                case HostKey.NumPad9: return MacScanCode.Keypad9;
+                case HostKey.NumPad4: return MacScanCode.Keypad4;
+                case HostKey.NumPad5: return MacScanCode.Keypad5;
+                case HostKey.NumPad6: return MacScanCode.Keypad6;
+                case HostKey.NumPad1: return MacScanCode.Keypad1;
+                case HostKey.NumPad2: return MacScanCode.Keypad2;
+                case HostKey.NumPad3: return MacScanCode.Keypad3;
+                case HostKey.NumPad0: return MacScanCode.Keypad0;
 
-                case HostKey.Divide: return MacScanCode.KP_Divide;
-                case HostKey.Multiply: return MacScanCode.KP_Multiply;
-                case HostKey.Subtract: return MacScanCode.KP_Minus;
-                case HostKey.Add: return MacScanCode.KP_Plus;
-                case HostKey.NumPadEnter: return MacScanCode.KP_Enter;
-
-                case HostKey.NumPad1: return MacScanCode.KP_1;
-                case HostKey.NumPad2: return MacScanCode.KP_2;
-                case HostKey.NumPad3: return MacScanCode.KP_3;
-                case HostKey.NumPad4: return MacScanCode.KP_4;
-                case HostKey.NumPad5: return MacScanCode.KP_5;
-                case HostKey.NumPad6: return MacScanCode.KP_6;
-                case HostKey.NumPad7: return MacScanCode.KP_7;
-                case HostKey.NumPad8: return MacScanCode.KP_8;
-                case HostKey.NumPad9: return MacScanCode.KP_9;
-                case HostKey.NumPad0: return MacScanCode.KP_0;
-                case HostKey.Decimal: return MacScanCode.KP_Period;
-                case HostKey.Separator: return MacScanCode.Comma;
-
-                // Extended numeric keypad keys — ports the legacy SDL mappings for
-                // KP_BACKSPACE, KP_EQUALS, KP_CLEAR, KP_A..KP_F that were dropped
-                // during the first SDL→HostKey translation. These map to the same
-                // Mac scancodes the legacy used.
-                case HostKey.NumPadBackspace: return MacScanCode.BackSpace;
-                case HostKey.NumPadEquals: return MacScanCode.Equals;
-                case HostKey.NumPadClear: return MacScanCode.Clear;
-                case HostKey.NumPadA: return MacScanCode.A;
-                case HostKey.NumPadB: return MacScanCode.B;
-                case HostKey.NumPadC: return MacScanCode.C;
-                case HostKey.NumPadD: return MacScanCode.D;
-                case HostKey.NumPadE: return MacScanCode.E;
-                case HostKey.NumPadF: return MacScanCode.F;
-
-                case HostKey.Apps: return MacScanCode.Command;
-                case HostKey.LWin: return MacScanCode.Command;
-                case HostKey.RWin: return MacScanCode.Command;
-
-                case HostKey.Help: return MacScanCode.Help;
-
-                case HostKey.LeftCtrl: return MacScanCode.Control;
-                case HostKey.RightCtrl: return MacScanCode.Control;
-                case HostKey.LeftShift: return MacScanCode.Shift;
-                case HostKey.RightShift: return MacScanCode.Shift;
-                case HostKey.LeftAlt: return MacScanCode.Option;
-                case HostKey.RightAlt: return MacScanCode.Option;
-
-                case HostKey.Clear: return MacScanCode.Clear;
-
-                default:
-                    return MacScanCode.None;
+                default: return MacScanCode.None;
             }
         }
 
@@ -464,140 +464,250 @@ namespace RetroCore.Chips.Apple.Keyboard
         #region Nested types
 
         /// <summary>
-        /// Enum for Mac Keys Scancodes
+        /// The key codes of the Macintosh keyboards, named after the marks on the keys.
         /// </summary>
-        /// Reference:
-        ///     http://www.meandmark.com/keycodes.html
-        ///     https://gist.github.com/eegrok/949034
+        /// <remarks>
+        /// Sources: Inside Macintosh volume I, page I-251, figure 3 (the first keyboard and its keypad, codes in
+        /// decimal); volume V, pages V-191 and V-192, figures 1 to 3 (Macintosh Plus, Macintosh II and Apple
+        /// Extended keyboards); Guide to the Macintosh Family Hardware, second edition, figures 7-6 and 8-10. These are
+        /// the codes a program sees. The keyboards send other ones for Control and the arrows (V-191, table).
+        /// </remarks>
         internal enum MacScanCode : byte
         {
-            A = 0x00,
-            B = 0x0B,
-            C = 0x08,
-            D = 0x02,
-            E = 0x0E,
-            F = 0x03,
-            G = 0x05,
-            H = 0x04,
-            I = 0x22,
-            J = 0x26,
-            K = 0x28,
-            L = 0x25,
-            M = 0x2E,
-            N = 0x2D,
-            O = 0x1F,
-            P = 0x23,
+            // Function keys (V-192, figure 3).
+            /// <summary>Esc.</summary>
+            Esc = 0x35,
+            /// <summary>F1.</summary>
+            F1 = 0x7A,
+            /// <summary>F2.</summary>
+            F2 = 0x78,
+            /// <summary>F3.</summary>
+            F3 = 0x63,
+            /// <summary>F4.</summary>
+            F4 = 0x76,
+            /// <summary>F5.</summary>
+            F5 = 0x60,
+            /// <summary>F6.</summary>
+            F6 = 0x61,
+            /// <summary>F7.</summary>
+            F7 = 0x62,
+            /// <summary>F8.</summary>
+            F8 = 0x64,
+            /// <summary>F9.</summary>
+            F9 = 0x65,
+            /// <summary>F10.</summary>
+            F10 = 0x6D,
+            /// <summary>F11.</summary>
+            F11 = 0x67,
+            /// <summary>F12.</summary>
+            F12 = 0x6F,
+            /// <summary>F13, also marked print screen.</summary>
+            F13 = 0x69,
+            /// <summary>F14, also marked scroll lock.</summary>
+            F14 = 0x6B,
+            /// <summary>F15, also marked pause.</summary>
+            F15 = 0x71,
+            /// <summary>The key with the triangle.</summary>
+            Reset = 0x7F,
+
+            // Digit row (I-251, figure 3).
+            /// <summary>` and ~.</summary>
+            Grave = 0x32,
+            /// <summary>1.</summary>
+            Digit1 = 0x12,
+            /// <summary>2.</summary>
+            Digit2 = 0x13,
+            /// <summary>3.</summary>
+            Digit3 = 0x14,
+            /// <summary>4.</summary>
+            Digit4 = 0x15,
+            /// <summary>5.</summary>
+            Digit5 = 0x17,
+            /// <summary>6.</summary>
+            Digit6 = 0x16,
+            /// <summary>7.</summary>
+            Digit7 = 0x1A,
+            /// <summary>8.</summary>
+            Digit8 = 0x1C,
+            /// <summary>9.</summary>
+            Digit9 = 0x19,
+            /// <summary>0.</summary>
+            Digit0 = 0x1D,
+            /// <summary>- and _.</summary>
+            Minus = 0x1B,
+            /// <summary>= and +.</summary>
+            Equal = 0x18,
+            /// <summary>Backspace; Delete on the later keyboards.</summary>
+            Backspace = 0x33,
+
+            // Upper letter row (I-251).
+            /// <summary>Tab.</summary>
+            Tab = 0x30,
+            /// <summary>Q.</summary>
             Q = 0x0C,
-            R = 0x0F,
-            S = 0x01,
-            T = 0x11,
-            U = 0x20,
-            V = 0x09,
+            /// <summary>W.</summary>
             W = 0x0D,
-            X = 0x07,
+            /// <summary>E.</summary>
+            E = 0x0E,
+            /// <summary>R.</summary>
+            R = 0x0F,
+            /// <summary>T.</summary>
+            T = 0x11,
+            /// <summary>Y.</summary>
             Y = 0x10,
-            Z = 0x06,
+            /// <summary>U.</summary>
+            U = 0x20,
+            /// <summary>I.</summary>
+            I = 0x22,
+            /// <summary>O.</summary>
+            O = 0x1F,
+            /// <summary>P.</summary>
+            P = 0x23,
+            /// <summary>[ and {.</summary>
+            LeftBracket = 0x21,
+            /// <summary>] and }.</summary>
+            RightBracket = 0x1E,
+            /// <summary>\ and |; its place differs from keyboard to keyboard.</summary>
+            Backslash = 0x2A,
 
-            KEY_1 = 0x12,
-            KEY_2 = 0x13,
-            KEY_3 = 0x14,
-            KEY_4 = 0x15,
-            KEY_5 = 0x17,
-            KEY_6 = 0x16,
-            KEY_7 = 0x1A,
-            KEY_8 = 0x1C,
-            KEY_9 = 0x19,
-            KEY_0 = 0x1D,
-
-
+            // Middle letter row (I-251).
+            /// <summary>Caps Lock.</summary>
+            CapsLock = 0x39,
+            /// <summary>A.</summary>
+            A = 0x00,
+            /// <summary>S.</summary>
+            S = 0x01,
+            /// <summary>D.</summary>
+            D = 0x02,
+            /// <summary>F.</summary>
+            F = 0x03,
+            /// <summary>G.</summary>
+            G = 0x05,
+            /// <summary>H.</summary>
+            H = 0x04,
+            /// <summary>J.</summary>
+            J = 0x26,
+            /// <summary>K.</summary>
+            K = 0x28,
+            /// <summary>L.</summary>
+            L = 0x25,
+            /// <summary>; and :.</summary>
+            Semicolon = 0x29,
+            /// <summary>' and &quot;.</summary>
+            Quote = 0x27,
+            /// <summary>Return.</summary>
             Return = 0x24,
 
-            Tab = 0x30,
-            Space = 0x31,
-            BackSpace = 0x33,
-
-            Escape = 0x35,
-
-            Control = 0x3B,
-
-            RightCommand = 0x36,
-            Command = 0x37, // Appple
-
+            // Lower letter row (I-251).
+            /// <summary>Shift, left and right.</summary>
             Shift = 0x38,
-            CapsLock = 0x39,
-            Option = 0x3A,
-
-            Left = 0x7B,
-            Right = 0x7C,
-            Down = 0x7D,
-            Up = 0x7E,
-
-            Minus = 0x1B,
-            Equals = 0x18,
-            BackSlash = 0x2A,
+            /// <summary>Z.</summary>
+            Z = 0x06,
+            /// <summary>X.</summary>
+            X = 0x07,
+            /// <summary>C.</summary>
+            C = 0x08,
+            /// <summary>V.</summary>
+            V = 0x09,
+            /// <summary>B.</summary>
+            B = 0x0B,
+            /// <summary>N.</summary>
+            N = 0x2D,
+            /// <summary>M.</summary>
+            M = 0x2E,
+            /// <summary>, and &lt;.</summary>
             Comma = 0x2B,
+            /// <summary>. and &gt;.</summary>
             Period = 0x2F,
+            /// <summary>/ and ?.</summary>
             Slash = 0x2C,
-            SemiColon = 0x29,
-            Apostrophe = 0x27,
-            LeftBracket = 0x21,
-            RightBracket = 0x1E,
-            Grave = 0x32,
-            Clear = 0x47,
 
-            KP_Equal = 0x51,
-            KP_Divide = 0x4B,
-            KP_Multiply = 0x43,
-            KP_Minus = 0x4E,
-            KP_Plus = 0x45,
-            KP_Enter = 0x4C,
+            // Bottom row (I-251; Control V-191).
+            /// <summary>Control.</summary>
+            Control = 0x3B,
+            /// <summary>Option, left and right.</summary>
+            Option = 0x3A,
+            /// <summary>Command, left and right.</summary>
+            Command = 0x37,
+            /// <summary>The space bar.</summary>
+            Space = 0x31,
+            /// <summary>Enter to the right of the space bar, on the first keyboard only.</summary>
+            EnterBySpace = 0x34,
 
-            KP_1 = 0x53,
-            KP_2 = 0x54,
-            KP_3 = 0x55,
-            KP_4 = 0x56,
-            KP_5 = 0x57,
-            KP_6 = 0x58,
-            KP_7 = 0x59,
-            KP_8 = 0x5B,
-            KP_9 = 0x5C,
-            KP_0 = 0x52,
-            KP_Period = 0x41,
-
-            F1 = 0x7a,
-            F2 = 0x78,
-            F3 = 0x63,
-            F4 = 0x76,
-            F5 = 0x60,
-            F6 = 0x61,
-            F7 = 0x62,
-            F8 = 0x64,
-            F9 = 0x65,
-            F10 = 0x6d,
-            F11 = 0x67,
-            F12 = 0x6f,
-
-
-
-            AngleBracket = 0x0A,
-            CM = 0x80,
-            End = 0x77,
-            ForwardDel = 0x75,
+            // Keys between the letters and the keypad (V-191 and V-192).
+            /// <summary>help, also marked ins.</summary>
             Help = 0x72,
+            /// <summary>home.</summary>
             Home = 0x73,
-
-            PageDown = 0x79,
+            /// <summary>pg up.</summary>
             PageUp = 0x74,
-            Pause = 0x71,
-            Print = 0x69,
-            real_CapsLock = 0x81,
-            ScrollLock = 0x6B,
+            /// <summary>del.</summary>
+            ForwardDelete = 0x75,
+            /// <summary>end.</summary>
+            End = 0x77,
+            /// <summary>pg dn.</summary>
+            PageDown = 0x79,
+            /// <summary>Left arrow.</summary>
+            LeftArrow = 0x7B,
+            /// <summary>Right arrow.</summary>
+            RightArrow = 0x7C,
+            /// <summary>Down arrow.</summary>
+            DownArrow = 0x7D,
+            /// <summary>Up arrow.</summary>
+            UpArrow = 0x7E,
 
+            // Keypad (V-191 and V-192).
+            /// <summary>Clear, also marked Num Lock.</summary>
+            KeypadClear = 0x47,
+            /// <summary>=.</summary>
+            KeypadEqual = 0x51,
+            /// <summary>/.</summary>
+            KeypadSlash = 0x4B,
+            /// <summary>*.</summary>
+            KeypadAsterisk = 0x43,
+            /// <summary>7.</summary>
+            Keypad7 = 0x59,
+            /// <summary>8.</summary>
+            Keypad8 = 0x5B,
+            /// <summary>9.</summary>
+            Keypad9 = 0x5C,
+            /// <summary>-.</summary>
+            KeypadMinus = 0x4E,
+            /// <summary>4.</summary>
+            Keypad4 = 0x56,
+            /// <summary>5.</summary>
+            Keypad5 = 0x57,
+            /// <summary>6.</summary>
+            Keypad6 = 0x58,
+            /// <summary>+.</summary>
+            KeypadPlus = 0x45,
+            /// <summary>1.</summary>
+            Keypad1 = 0x53,
+            /// <summary>2.</summary>
+            Keypad2 = 0x54,
+            /// <summary>3.</summary>
+            Keypad3 = 0x55,
+            /// <summary>Enter.</summary>
+            KeypadEnter = 0x4C,
+            /// <summary>0.</summary>
+            Keypad0 = 0x52,
+            /// <summary>..</summary>
+            KeypadPeriod = 0x41,
+
+            // The same keys on the Macintosh Plus keyboard (V-191, figure 1): four arrows, and four keypad keys that share
+            // their codes and come with Shift.
+            /// <summary>Left arrow, and + on the keypad.</summary>
+            PlusLeftArrow = 0x46,
+            /// <summary>Right arrow, and * on the keypad.</summary>
+            PlusRightArrow = 0x42,
+            /// <summary>Down arrow, and = on the keypad.</summary>
+            PlusDownArrow = 0x48,
+            /// <summary>Up arrow, and / on the keypad.</summary>
+            PlusUpArrow = 0x4D,
+
+            /// <summary>No such key on a Macintosh keyboard. Not a code from the documents.</summary>
             None = 0xFF,
-
-
         }
-
         /// <summary>Commands the host (Mac) sends to the keyboard.</summary>
         internal enum KeyboardCommand : byte
         {

@@ -103,7 +103,7 @@ namespace RetroCore.Machines.BBCMicro
         Sizes = new[] { 0x4000 },
         TestedMd5 = "03371d224a8f048c129335682434d025")]
     [MachineRom("nfs", Required = false,
-        Description = "Acorn DNFS / NFS ROM (16 KB) — the Model B Econet client (DFS + NET, *NET / *I AM). DNFS is what BeebEm loads for the Model B.",
+        Description = "Acorn DNFS / NFS ROM (16 KB) — the Model B Econet client (DFS + NET, *NET / *I AM).",
         Files = new[] { "dnfs.rom", "DNFS.rom", "DNFS_8271_reference.rom", "nfs.rom", "NFS.ROM" },
         Sizes = new[] { 0x4000 },
         TestedMd5 = "5daed103918277e2065dd7e8d23e57a5")]
@@ -156,8 +156,8 @@ namespace RetroCore.Machines.BBCMicro
         private const int DefaultEconetStation = 254;
 
         // The Econet ADLC line status is refreshed on a free-running poll at the Econet byte rate.
-        // BeebEm uses TimeBetweenBytes = 128 CPU cycles (models the ~250 kHz Econet clock vs the
-        // 2 MHz CPU); the inactive-idle bit toggles at this cadence, which the DNFS line-claim needs.
+        // 128 CPU cycles at 2 MHz are 64 us, one byte at 125 kbit/s. No document found for this
+        // value; the inactive-idle bit toggles at this cadence, which the DNFS line-claim needs.
         private const int EconetPollCycles = 128;
 
         // Cassette feeds a byte to the ACIA at ~1200 baud / 10 bits per byte = 120
@@ -178,8 +178,13 @@ namespace RetroCore.Machines.BBCMicro
         private readonly BbcMasterMemory? _masterMem;
         // Master 128 only: the HD146818 CMOS/RTC, bit-banged via the system VIA.
         private readonly BbcMasterCmosRtc? _rtc;
-        // Master RTC bit-bang state: the previous IC32 data-strobe level, for edge detect.
-        private bool _rtcDataStrobePrev;
+        // Master 128 only: the start-up settings the user can choose, in the battery memory of _rtc.
+        private readonly BbcMasterStartSettings? _startSettings;
+        // Master 128 only: the levels of the clock chip's two strobe pins, AS and DS, and whether the chip
+        // stands on the slow data bus.
+        private bool _clockAddressStrobe;
+        private bool _clockDataStrobe;
+        private bool _clockDrivesBus;
         private readonly MC6845CRTC _crtc;
         private readonly MOS6522VIA _systemVia;
         private readonly MOS6522VIA _userVia;
@@ -261,7 +266,7 @@ namespace RetroCore.Machines.BBCMicro
 
         // The 6502 NMI is shared (wired-OR) by the 1770 floppy (/INTRQ + /DRQ) and the
         // Econet ADLC. Econet raises NMI — NOT IRQ — and it is masked by the INTON/INTOFF
-        // flip-flop (BeebEm SHEILA_and_Econet.md): the ADLC /IRQ reaches the CPU as NMI only
+        // flip-flop (Service Manual, Model B+, page 24): the ADLC /IRQ reaches the CPU as NMI only
         // while INTON is selected (reading $FE20); reading $FE18 (INTOFF) masks it.
         [Flags]
         private enum NmiSources : byte
@@ -368,7 +373,8 @@ namespace RetroCore.Machines.BBCMicro
             // battery-backed, so the post-load Reset below does not wipe it).
             if (_rtc != null)
             {
-                RegisterNonVolatileMemory(_rtc);
+                _startSettings = new BbcMasterStartSettings(_rtc);
+                RegisterNonVolatileMemory(_startSettings);
                 LoadNonVolatileMemory();
             }
 
@@ -446,11 +452,15 @@ namespace RetroCore.Machines.BBCMicro
         /// Applies the generic machine options — the host calls this after construction with the
         /// saved <c>--econet-*</c> tokens. Econet networking is machine-owned: any host (Sdl3 / Avalonia
         /// / CLI) brings it up just by passing these options; nothing host-specific is required.
+        /// On a Master 128 the start-up settings are taken first (<see cref="BbcMasterStartSettings"/>).
         /// </summary>
         /// <param name="args">The validated <c>--name=value</c> tokens.</param>
+        /// <exception cref="ArgumentException">A start-up setting of the Master 128 has a value it does not know.</exception>
         public void ConfigureFromArgs(string[] args)
         {
             if (args == null) return;
+
+            _startSettings?.Configure(args);
 
             string host = string.Empty;
             int port = 32768;
@@ -678,9 +688,9 @@ namespace RetroCore.Machines.BBCMicro
         /// Plain BBC BREAK: a soft reset that pulses only the 6502 RESET line. Main RAM
         /// (and the resident BASIC program) is preserved and the chips are left running,
         /// so the MOS takes its SOFT-break path and does not run the power-on
-        /// initialisation that NEWs the program. (b-em models the BREAK key the same
-        /// way: it re-vectors the CPU via <c>m6502_reset</c>, not the full
-        /// <c>main_reset</c> that clears RAM.) CTRL/SHIFT-BREAK go through
+        /// initialisation that NEWs the program. (Service Manual, Model B+, page 13: the
+        /// BREAK key triggers the general reset pulse, while the system VIA has its own
+        /// reset at power-on only, so the software can tell the two apart.) CTRL/SHIFT-BREAK go through
         /// <c>ColdReset</c> instead — see the <c>KeyDown</c> Pause handler.
         /// </summary>
         public void SoftBreak()
@@ -701,8 +711,8 @@ namespace RetroCore.Machines.BBCMicro
             _keyboard.SetIndicatorState(BbcKeyboardMatrix.CapsLockIndicatorId, false);
             _keyboard.SetIndicatorState(BbcKeyboardMatrix.ShiftLockIndicatorId, false);
 
-            // Pulse only the 6502 RESET line (b-em models the BREAK key the same way —
-            // it re-vectors the CPU via m6502_reset, not the full RAM-clearing reset).
+            // Pulse only the 6502 RESET line (Service Manual, Model B+, page 13); main RAM
+            // is not touched.
             _cpu.Reset();
             _cpu.RaiseInterrupt(IrqType.RESET);
         }
@@ -903,7 +913,9 @@ namespace RetroCore.Machines.BBCMicro
             _bplusMem?.Reset();
             _masterMem?.Reset();
             _rtc?.Reset();
-            _rtcDataStrobePrev = false;
+            _clockAddressStrobe = false;
+            _clockDataStrobe = false;
+            _clockDrivesBus = false;
             _crtc.Reset();
             _systemVia.Reset();
             _userVia.Reset();
@@ -976,9 +988,9 @@ namespace RetroCore.Machines.BBCMicro
             // (CheckAndServiceInterrupt), so a source that is still asserting —
             // e.g. a held keyboard CA2 that latched while the vsync IRQ was
             // already pending — must re-assert the level every instruction, or it
-            // is lost the moment the first source is serviced. b-em models this as
-            // a global `interrupt` level re-evaluated on every VIA update and
-            // polled by the CPU each step; this is the same thing, machine-side.
+            // is lost the moment the first source is serviced. The real pin is a
+            // level, not an edge (MCS6500 Hardware Manual, section 1.4.1.2.10); this
+            // gives the same, machine-side.
             if (_irqMask != IrqSources.None)
                 _cpu.RaiseInterrupt(IrqType.IRQ);
 
@@ -995,7 +1007,7 @@ namespace RetroCore.Machines.BBCMicro
             // The CRTC character clock follows the Video ULA clock-rate bit:
             // 2 MHz (every CPU cycle) in the high-frequency 80-column bitmap /
             // text modes, 1 MHz (every 2 cycles) in the 40-column modes and
-            // MODE 7. b-em gates its 6845 counter the same way (ula_ctrl & 0x10).
+            // MODE 7 (bit 4 of its control register; Advanced User Guide, 19.1.4).
             // The correct rate matters now that rendering is driven per scanline
             // off the CRTC: an 80-column field must complete one field per 50 Hz
             // frame, not run at half speed. The VIAs / ADC / sound stay at 1 MHz.
@@ -1032,7 +1044,7 @@ namespace RetroCore.Machines.BBCMicro
                 // Video ULA bitmap field, picked from the ULA control register.
                 _video.RenderFrame();
 
-                // Drive the keyboard once per frame (b-em key_check cadence):
+                // Drive the keyboard once per frame (a rate chosen here):
                 // advance the queued-key state machine one step so a typed
                 // character is held "pressed" for a few frames then released,
                 // and refresh CA2 so the freshly-pressed key raises the
@@ -1095,6 +1107,7 @@ namespace RetroCore.Machines.BBCMicro
             RegisterDeviceByFrequency(_adc, ChipClockHz, "uPD7002-ADC");
             RegisterDeviceByFrequency(new PsgQuadClock(_psg), ChipClockHz, "SN76489");
             RegisterDeviceByFrequency(_floppy, ChipClockHz, "FDC-1770");
+            if (_rtc != null) RegisterDeviceByFrequency(_rtc, 32_768, "HD146818");   // its own crystal
         }
 
         // ── Wiring ───────────────────────────────────────────────────────────────
@@ -1236,7 +1249,9 @@ namespace RetroCore.Machines.BBCMicro
                 };
 
                 // B+ paging control through SHEILA: ROMSEL bit 7 = private-RAM select
-                // (MemSel), the $FE34 ACCCON bit 7 = shadow-display enable.
+                // (MemSel), the $FE34 bit 7 = shadow-display enable. Address bit 2 chooses
+                // between the two in all of $FE30-$FE3F (Service Manual, IC36 and IC39).
+                _sheila.PagingChosenByA2 = true;
                 _sheila.OnRomSelWrite += value => _bplusMem.MemSel = (value & 0x80) != 0;
                 _sheila.OnAccconWrite += value => _bplusMem.ShadowDisplay = (value & 0x80) != 0;
             }
@@ -1274,7 +1289,7 @@ namespace RetroCore.Machines.BBCMicro
         ///    auto-scan off and walks the columns to find which key (<see cref="KeyUpdate"/>).
         ///  - Auto-scan on/off is the addressable-latch bit 3 (<see cref="UpdateAddressableLatch"/>).
         /// Typed text is fed through the matrix's queued-key state machine, advanced once
-        /// per 50 Hz frame in <see cref="Run"/> (b-em key_check cadence); the Port A reads
+        /// per 50 Hz frame in <see cref="Run"/> (a rate chosen here); the Port A reads
         /// here only PEEK the matrix so the OS's interrupt scan can't burn that queue.
         /// Because the matrix is 10 wide, all matrix sampling uses the per-cell
         /// <c>PeekKey</c>, never a byte-wide row read (which can't represent cols 8-9).</para>
@@ -1292,13 +1307,13 @@ namespace RetroCore.Machines.BBCMicro
             };
 
             // System VIA Port B drives the 8-output addressable latch (sound /WE,
-            // keyboard auto-scan enable, speech, screen-start MSBs, LEDs). On the Master,
-            // PB6/PB7 also drive the CMOS/RTC chip-enable + address-strobe, and two
-            // addressable-latch outputs drive its read/write data strobe — handle those
-            // BEFORE the latch (BeebEm SysVia.cpp: RTC chip-enable/address then IC32Write).
+            // keyboard auto-scan enable, speech, screen-start MSBs, LEDs). On the Master, PB6 and
+            // PB7 go straight to the clock chip. The latch takes its bit over a moment later, with
+            // the 1 MHz clock (Advanced Reference Manual for the Master, the page on the system VIA),
+            // so the chip select of a write is there before the strobe the same write makes.
             _systemVia.OnPortBOutput += (data, mask) =>
             {
-                if (_rtc != null) UpdateMasterRtcChipEnableAndAddress(data);
+                if (_rtc != null) UpdateClockChipAddress(data);
                 UpdateAddressableLatch(data);
             };
 
@@ -1329,7 +1344,8 @@ namespace RetroCore.Machines.BBCMicro
                 down = _keyboard.PeekKey(col, row);
             }
             // PA0-6 are CPU outputs; only PA7 (input) reflects the addressed key.
-            _systemVia.SetPortAInput((byte)(down ? 0x80 : 0x00));
+            // While the clock chip of the Master has the bus, its byte stays there.
+            if (!_clockDrivesBus) _systemVia.SetPortAInput((byte)(down ? 0x80 : 0x00));
             KeyUpdate();
         }
 
@@ -1359,55 +1375,79 @@ namespace RetroCore.Machines.BBCMicro
                     KeyUpdate();
                     break;
                 case 6:
-                    // CAPS LOCK LED. The 74LS259 (IC32) output 6 drives the lamp directly,
-                    // non-inverted (MAME bbcb.cpp: q_out_cb<6> → "capslock_led"): bit set =
-                    // lit. Forward the signal to the virtual keyboard's lamp.
-                    _keyboard.SetIndicatorState(BbcKeyboardMatrix.CapsLockIndicatorId, dataBit);
+                    // CAPS LOCK LED, output 6 of the addressable latch (IC32). Active low: 0 = lit
+                    // (Advanced Reference Manual for the Master, page 32). The MOS writes 0 here
+                    // while CAPS LOCK is engaged. Forwarded to the virtual keyboard's lamp.
+                    _keyboard.SetIndicatorState(BbcKeyboardMatrix.CapsLockIndicatorId, !dataBit);
                     break;
                 case 7:
-                    // SHIFT LOCK LED — IC32 output 7 (MAME: q_out_cb<7> → "shiftlock_led").
-                    _keyboard.SetIndicatorState(BbcKeyboardMatrix.ShiftLockIndicatorId, dataBit);
+                    // SHIFT LOCK LED — IC32 output 7, active low too (same page).
+                    _keyboard.SetIndicatorState(BbcKeyboardMatrix.ShiftLockIndicatorId, !dataBit);
                     break;
                     // 4/5 = screen-start MSBs.
-                    // On the Master, outputs 1/2 are the CMOS/RTC read-direction + data
-                    // strobe (handled below); on the Model B they are speech lines (unmodelled).
+                    // On the Master, outputs 1 and 2 are R/W and DS of the clock chip (below); on the
+                    // Model B they are speech lines (unmodelled).
             }
 
-            // Master CMOS/RTC data-strobe edge (IC32 outputs 1 = read direction, 2 = DS).
-            if (_rtc != null) UpdateMasterRtcStrobe();
+            if (_rtc != null) UpdateClockChipData();
         }
 
         /// <summary>
-        /// Drive the Master CMOS/RTC chip-enable + address strobe from system VIA Port B:
-        /// PB6 = chip-enable, PB7 = address-strobe (latch the address from the slow data
-        /// bus when both are high). Mirrors the HD146818 wiring on the Master.
+        /// The first half of a bus cycle of the Master's clock chip: chip select and address.
         /// </summary>
-        /// <param name="portB">The value written to system VIA Port B.</param>
-        private void UpdateMasterRtcChipEnableAndAddress(byte portB)
+        /// <remarks>
+        /// The HD146818 has one bus for address and data, and here that bus is port A of the system VIA. Its
+        /// control pins hang on port B (Advanced Reference Manual for the Master, page 32): PB7 is AS, PB6 is
+        /// the chip select, high for selected (a transistor turns it round for the pin, page 15), and two
+        /// outputs of the addressable latch are R/W (output 1) and DS (output 2).
+        ///
+        /// The chip latches the address at the falling edge of AS (MC146818A data sheet, page 8, "AS"; that is
+        /// Motorola's 146818). The address has to stand on the bus a while before that edge, and here it goes
+        /// through to the chip for as long as AS is high. A cycle without the chip select does nothing (page 8,
+        /// "CS").
+        /// </remarks>
+        /// <param name="portB">
+        /// The byte written to port B of the system VIA.
+        /// </param>
+        private void UpdateClockChipAddress(byte portB)
         {
-            _rtc!.SetChipEnable((portB & 0x40) != 0);    // PB6 = /CE (active high here)
-            if ((portB & 0xC0) == 0xC0)                   // PB6 + PB7 → address valid, latch it
-                _rtc.WriteAddress(_lastViaPortA);         // address rides the slow data bus (Port A)
+            bool addressStrobe = (portB & 0x80) != 0;
+            _rtc!.SetChipEnable((portB & 0x40) != 0);
+            if (_rtc.ChipEnabled && (addressStrobe || _clockAddressStrobe)) _rtc.WriteAddress(_lastViaPortA);
+            _clockAddressStrobe = addressStrobe;
         }
 
         /// <summary>
-        /// Service the Master CMOS/RTC data-strobe (IC32 output 2) edge while chip-enabled:
-        /// a read drives the byte onto the slow data bus (Port A) on the strobe's rising
-        /// edge; a write latches Port A into the RTC on the falling edge. The read
-        /// direction is IC32 output 1.
+        /// The second half of a bus cycle of the Master's clock chip: the data.
         /// </summary>
-        private void UpdateMasterRtcStrobe()
+        /// <remarks>
+        /// MC146818A data sheet, page 8, "AD0-AD7", "DS" and "R/W", for the bus of Motorola's processors:
+        ///  - R/W high is a read. The chip drives the bus while DS is high and lets go of it when DS falls.
+        ///  - R/W low is a write. The chip latches the byte at the falling edge of DS.
+        /// The program for the alarm in the Advanced Reference Manual (page 35) does a write in this way: DS high, the byte
+        /// to port A, DS low. The table on page 32 calls DS "active low"; the program and the data sheet say high.
+        /// </remarks>
+        private void UpdateClockChipData()
         {
+            bool isRead = _addressableLatch[1];
             bool dataStrobe = _addressableLatch[2];
-            bool readDirection = _addressableLatch[1];
-            if (_rtc!.ChipEnabled)
+            bool selected = _rtc!.ChipEnabled;
+
+            if (selected && !isRead && _clockDataStrobe && !dataStrobe) _rtc.WriteData(_lastViaPortA);
+            _clockDataStrobe = dataStrobe;
+
+            bool drivesBus = selected && isRead && dataStrobe;
+            if (drivesBus == _clockDrivesBus) return;
+            _clockDrivesBus = drivesBus;
+            if (drivesBus)
             {
-                if (readDirection && dataStrobe && !_rtcDataStrobePrev)
-                    _systemVia.SetPortAInput(_rtc.ReadData());            // read: RTC drives the bus
-                else if (!readDirection && !dataStrobe && _rtcDataStrobePrev)
-                    _rtc.WriteData(_lastViaPortA);                        // write: latch on DS falling edge
+                _systemVia.SetPortAInput(_rtc.ReadData());
             }
-            _rtcDataStrobePrev = dataStrobe;
+            else
+            {
+                // The keyboard has the bus again.
+                UpdateKeyboardScan(_lastViaPortA);
+            }
         }
 
         /// <summary>
@@ -1668,9 +1708,10 @@ namespace RetroCore.Machines.BBCMicro
             bool master = variant == BBCMicroMachineVariant.Master128;
 
             // ROM bank layout. The Master places BASIC IV at bank 12 and DFS at bank 9
-            // so they match its CMOS *CONFIGURE defaults (language ROM = 12, filing
-            // system ROM = 9 — beebwiki CMOS allocation / Roms.cfg), or it would boot to
-            // "Language?". The B+ 128K keeps ADFS off its RAM banks (0, 1, 12, 13).
+            // and ADFS at bank 13, as in the machine Acorn sold: its settings name ROM 12 as the
+            // language and ROM 13 as the filing system (Application Note 203); the start-up settings
+            // here choose between ROM 9 and ROM 13 (BbcMasterStartSettings). Without the language it
+            // would boot to "Language?". The B+ 128K keeps ADFS off its RAM banks (0, 1, 12, 13).
             int basicSlot = master ? 12 : 15;
             int dfsSlot = master ? 9 : 14;
             int adfsSlot = master ? 13 : (bPlus128 ? 11 : 13);
@@ -1679,7 +1720,7 @@ namespace RetroCore.Machines.BBCMicro
             LoadSidewaysIfPresent(sidewaysRom, slot: basicSlot, FindRom(report, "basic"));   // language ROM
             LoadSidewaysIfPresent(sidewaysRom, slot: dfsSlot, FindRom(report, "dfs"));
             LoadSidewaysIfPresent(sidewaysRom, slot: adfsSlot, FindRom(report, "adfs"));
-            // Econet client ROM is machine-type-specific (BeebEm Roms.cfg reference):
+            // Econet client ROM is machine-type-specific:
             // the Model A/B/B+ use DNFS; only the Master 128 / ET use ANFS (ANFS 4.x
             // de-registers itself on a Model B). The 1770 DFS + ADFS load on all variants.
             if (master)
@@ -1709,7 +1750,7 @@ namespace RetroCore.Machines.BBCMicro
                 sidewaysRom.MarkBankAsRam(13);
             }
 
-            // Master 128 sideways RAM: banks 4-7 (MAME bbcm). The ROMs above sit at 8-15.
+            // Master 128 sideways RAM: banks 4-7 (Advanced Reference Manual, page 30). The ROMs above sit at 8-15.
             if (master)
             {
                 sidewaysRom.MarkBankAsRam(4);
@@ -1914,7 +1955,7 @@ namespace RetroCore.Machines.BBCMicro
         /// in its slow mode, which is what the old accumulator in the run loop did. The rate is
         /// therefore re-read on every tick and takes effect immediately.
         ///
-        /// Getting this wrong is not subtle: b-em gates its own 6845 the same way, and an
+        /// Getting this wrong is not subtle (Advanced User Guide, 19.1.4, gives the two rates): an
         /// 80-column field has to complete one field per 50 Hz frame. At half rate it does not.
         /// </remarks>
         private sealed class CrtcCharacterClock : ISchedulableDevice
@@ -2007,8 +2048,8 @@ namespace RetroCore.Machines.BBCMicro
         /// </summary>
         /// <remarks>
         /// The ADLC's entry point is <c>PollLine</c>, not a chip tick, so it needs a small
-        /// adapter to be scheduled at all. The cadence is BeebEm's TimeBetweenBytes — every 128
-        /// CPU cycles, NOT on CPU register access. That is what makes the inactive-idle bit
+        /// adapter to be scheduled at all. The cadence is every 128 CPU cycles (no document found
+        /// for the value), NOT on CPU register access. That is what makes the inactive-idle bit
         /// TOGGLE: cleared by a Clear-Rx-Status write, re-asserted on the next poll, which is
         /// what the DNFS line-claim expects. No-op until the Econet driver releases the ADLC
         /// receiver reset.

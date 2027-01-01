@@ -138,8 +138,20 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
         /// </remarks>
         private bool OperandIsIllegal => _unit.HasOperand
             && (_unit.Operand.Next == OperandStep.IllegalOperand
-                || (_unit.Operand.ConstantOperand
-                    && (Access is OperandAccess.Write or OperandAccess.ReadWrite || _unit.Operand.Treatment == ConstantTreatment.IllegalOperand)));
+                || (_unit.Operand.ConstantOperand && _unit.Operand.Treatment == ConstantTreatment.IllegalOperand)
+                || ConstantIsWritten);
+
+        /// <summary>
+        /// The result of this step would go to a constant.
+        /// </summary>
+        /// <remarks>
+        /// This is the gate 10C on sheet 4 of our trap board 5019: ADACT, CONOP and PWR. PWR is the bit WR of the step in the control memory (5018 sheet 5), and CONOP comes through the
+        /// multiplexer 13A (5018 sheet 4), which takes the first operand when that is the destination. So an instruction that stores into its first operand in a step of its own
+        /// traps in that step, when the microprogram has looked at the other operands: H SHA 2,24B and D LOOP 0,0,0 have set IOV by then. Norsk Data's test program expects it so for the
+        /// ND-500/I (DESMODUR, TRAP-N-4), and without IOV for the later machines. An operand that the microprogram writes with its own requests has no such step.
+        /// </remarks>
+        private bool ConstantIsWritten => _unit.Step.Result != ResultPlace.CodeRegister ? Selected.Constant
+            : _unit.Operand.ConstantOperand && Access is OperandAccess.Write or OperandAccess.ReadWrite && _unit.Format.Operands[_unit.Step.Operand].OwnRequests;
 
         /// <summary>
         /// The index does not fit after scaling (XSE, 5109 sheet 6). Only the index that the prefetch adds is tested: the flip-flop 19C is
@@ -365,7 +377,10 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
             _toPresent = false;
             OperandUnit operand = _unit.Operand;
             _presented = _unit.HasOperand;
-            bool first = !_unit.HasOperand || (_unit.Step.Operand == 0 && _unit.Format.OwnOperands != 0);
+
+            // PFIRST: the operand of the first step is there before the jump through the map. INIT, CALL and the entry points begin with steps without
+            // an operand, and their first operand comes to a microprogram that is running.
+            bool first = !_unit.HasOperand || (_unit.Step.Operand == 0 && _unit.Format.OwnOperands != 0 && !_unit.Format.Steps[0].Empty);
             if (OperandIsIllegal || IndexDoesNotFit)
             {
                 // The trap comes when the next word is loaded: STRAP stops its destination clocks (5107
@@ -520,6 +535,8 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
                 return;
             }
 
+            // A step that only stores brings nothing, but its trap comes in the same way.
+            _toPresent = _unit.HasOperand && ConstantIsWritten;
             if (_unit.HasOperand && _unit.Operand.Type == OperandType.Bit && Access == OperandAccess.Write && _this.Memory)
             {
                 // Store bit, 001116B: the old byte, to change one bit of it.
@@ -739,8 +756,17 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
                 return;
             }
 
-            _regs.PrefetchAskedForData = !_regs.Dmm.Locked;
+            NoteRequest();
             _dataArrived = _engine.Mem.ChannelRead(_regs.Dmm, address, bytes, out _data, alternative);
+        }
+
+        // The clock of ATDLY (6F, 5019 sheet 6). A fault that is latched stops the requests (EPSTOP).
+        private void NoteRequest()
+        {
+            if (!_regs.Dmm.Locked)
+            {
+                _regs.RequestWasForNext = _regs.WordHasEop;
+            }
         }
 
         // The prefetch's own request for the data, and the default of the memory modus register (5109 sheet 2).
@@ -831,13 +857,13 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
                 return false;
             }
 
-            _regs.PrefetchAskedForData = !_regs.Dmm.Locked;
+            NoteRequest();
             return _engine.Mem.ChannelRead(_regs.Dmm, address, 4, out value, _engine.Mem.DataAltDefault);
         }
 
-        void IOperandPorts.ProgramBytesUsed(uint address)
+        void IOperandPorts.InstructionBegins(uint address)
         {
-            _engine.Trap.ProgramBytesUsed(address);
+            _engine.Trap.InstructionBegins(address);
         }
 
         uint IOperandPorts.B => _regs.B;

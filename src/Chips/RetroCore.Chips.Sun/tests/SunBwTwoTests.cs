@@ -84,14 +84,14 @@ namespace RetroCore.Chips.Sun.Tests
         }
 
         [Test]
-        public void Construction_Multibus_RegisterWindowIs256BytesMirror()
+        public void Construction_Multibus_RegisterFills781800To781FFF()
         {
             SunBwTwo bwtwo = new SunBwTwo(SunBwTwo.BwTwoType.Multibus);
             bwtwo.SetRegisterBaseAddress(0x781800);
-            Assert.That(bwtwo.Size, Is.EqualTo(0x100u));
+            Assert.That(bwtwo.Size, Is.EqualTo(0x800u));
             Assert.That(bwtwo.IsMappedAddress(0x781800), Is.True);
-            Assert.That(bwtwo.IsMappedAddress(0x7818FF), Is.True);
-            Assert.That(bwtwo.IsMappedAddress(0x781900), Is.False);
+            Assert.That(bwtwo.IsMappedAddress(0x781FFF), Is.True);
+            Assert.That(bwtwo.IsMappedAddress(0x782000), Is.False);
         }
 
         [Test]
@@ -187,7 +187,7 @@ namespace RetroCore.Chips.Sun.Tests
         }
 
         [Test]
-        public void CsrRegister_MirrorsAcross256ByteWindow()
+        public void CsrRegister_RepeatsInItsWindow()
         {
             SunBwTwo bwtwo = new SunBwTwo(SunBwTwo.BwTwoType.OldOnboard);
             bwtwo.SetRegisterBaseAddress(0x780000);
@@ -195,7 +195,7 @@ namespace RetroCore.Chips.Sun.Tests
             // Write VIDEO_ENABLE at base offset 0.
             bwtwo.WriteByte(0x780000, 0x80);
 
-            // Read at offset 0x80 — should mirror because CSR mirrors across 256 bytes.
+            // The board does not decode the low address bits (800-1187, figure 2-1).
             byte mirrored = bwtwo.ReadByte(0x780080);
             Assert.That(mirrored, Is.EqualTo((byte)0x80));
         }

@@ -1,8 +1,13 @@
 //
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND BSD-2-Clause
 // Copyright (c) 1985-2026 Ronny Hansen
 // RetroCore Labs — https://github.com/RetroCoreLabs
 // RetroCore -- Emulating yesterday's technology with today's code
+//
+// The host TCP/IP instruction is ported, and changed since, from Hercules:
+//   https://github.com/SDL-Hercules-390/hyperion/blob/master/tcpip.c
+//   Copyright (c) 2003-2010, Jason Paul Winter, BSD-2-Clause licence
+// The licence text is in THIRD-PARTY-NOTICES.txt of this package.
 //
 
 using System;
@@ -37,9 +42,9 @@ namespace RetroCore.CPU.S370
     /// </summary>
     /// <remarks>
     /// <para><b>Source.</b> The instruction exists on no IBM machine. It comes from the emulator
-    /// MVS 3.8J turnkey 5 was built for; this class is written clean room from that emulator's
-    /// published description (its README for the TCPIP instruction) and its source, read as a
-    /// specification only. The register protocol and every function code are written up in the
+    /// MVS 3.8J turnkey 5 was built for; this class follows that emulator's published description
+    /// (its README for the TCPIP instruction) and its source, named at the top of this file. The
+    /// register protocol and every function code are written up in the
     /// shared doc <c>architecture/s370-tk5-extra-instructions.md</c>, section "X'75'".</para>
     /// <para><b>Protocol in short.</b> A call is a conversation: the program sets R0 = 0 and
     /// R3 = 0 with R1 = the length of its input, the instruction makes a conversation (its

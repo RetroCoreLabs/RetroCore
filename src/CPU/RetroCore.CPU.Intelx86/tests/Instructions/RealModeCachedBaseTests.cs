@@ -23,13 +23,12 @@ namespace RetroCore.CPU.Intelx86.Tests.Instructions
     /// far jump at 0020:9EAD, must be fetched from linear 0xF9EAD. Before
     /// this work it was fetched from 0x00200 + 0x9EAD in low RAM, walked
     /// zeros and died in a #UD loop at 0020:F519.
-    /// References used as data: dosbox-x <c>CPU_SetSegGeneral</c> real-mode
-    /// branch (only <c>Segs.phys[]</c> changes; the limit is kept — "Flat
-    /// real mode would not be possible otherwise") and <c>CPU_SET_CRX</c>
-    /// (never touches <c>Segs</c>), cpu.cpp; MAME
-    /// <c>i386_load_segment_descriptor</c> real-mode branch (<c>base =
-    /// selector &lt;&lt; 4</c>, <c>d = 0</c>, limit untouched), i386segs.hxx;
-    /// Intel SDM Vol 3A §9.9.2.
+    /// Source: Intel SDM Vol 3A §9.9.2 — clearing PE does not touch the hidden
+    /// descriptors; a segment register that is not reloaded keeps "the descriptor
+    /// attributes loaded during protected mode". That a real-mode load sets the
+    /// base and keeps the limit is said in full for system management mode, which
+    /// forms addresses the same way: "The limits and attributes are not modified"
+    /// (SDM Vol 3C §34.5.1).
     /// </summary>
     [TestFixture]
     public class RealModeCachedBaseTests
@@ -288,8 +287,8 @@ namespace RetroCore.CPU.Intelx86.Tests.Instructions
         [Test]
         public void UnrealMode_RealModeDsReload_SetsBaseKeepsLimit()
         {
-            // dosbox-x: "real mode: loads do not change the limit"; MAME's
-            // real-mode branch sets base and d only. So a real-mode `mov ds,ax`
+            // A real-mode load sets the base and keeps the limit (see the
+            // remarks of this class). So a real-mode `mov ds,ax`
             // after the PE clear moves the base to ax<<4 and KEEPS the 4 GB limit.
             var (cpu, bus) = MakeCpu386PmInBios(0x9EA5u, 0x100000);
             RunPeClear(cpu, bus, 0x9EA5u);

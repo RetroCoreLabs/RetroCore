@@ -15,7 +15,7 @@ namespace RetroCore.CPU.Intelx86.Tests.Instructions
     /// Validates that the code-segment D/B bit drives the default operand size:
     /// a 32-bit code segment runs <c>MOV EAX, imm32</c> as a 32-bit instruction
     /// with NO 0x66 prefix, while a 16-bit code segment runs the same opcode byte
-    /// as <c>MOV AX, imm16</c>. dosbox-x: cpu.code.big = cs_desc.Big().
+    /// as <c>MOV AX, imm16</c>. 80386 PRM section 16.1 (D bit).
     /// </summary>
     [TestFixture]
     public class OperandSizeTests

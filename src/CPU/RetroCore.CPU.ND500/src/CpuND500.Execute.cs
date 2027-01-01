@@ -670,9 +670,46 @@ namespace RetroCore.CPU.ND500
                 return;
             }
 
+            // DE, or an enabled BPT, DR, STO or STU, that is already on in the status is taken here, so that both addresses name an instruction
+            // that has not run. The handler starts with the next step.
+            if (TakePendingBeforeTrap())
+            {
+                return;
+            }
+
             // Fetch instruction from current PC - save this BEFORE execution
             // This is the address that will be passed to trap handlers for retry
             uint instructionPC = regs.PC;
+
+            // From a CALL to the end of its entry instruction is one instruction for the traps: the address is that of the CALL.
+            bool waitsForEntry = PendingCallReturnAddress != 0;
+            uint trappingP = InsideCall() ? PendingCallAnchor : instructionPC;
+            _trapDelivered = false;
+            try
+            {
+                StepInstruction(instructionPC, waitsForEntry, trappingP);
+            }
+            finally
+            {
+                _insideStep = false;
+                _dataChecksOn = false;
+            }
+        }
+
+        /// <summary>
+        /// Fetches and carries out one instruction, and looks for the traps it gives at its end.
+        /// </summary>
+        /// <param name="instructionPC">
+        /// Its address.
+        /// </param>
+        /// <param name="waitsForEntry">
+        /// True when a CALL waits for its entry instruction, which this one is to be.
+        /// </param>
+        /// <param name="trappingP">
+        /// The address that a trap at its end names.
+        /// </param>
+        private void StepInstruction(uint instructionPC, bool waitsForEntry, uint trappingP)
+        {
 
             // Clear the sticky per-instruction abort flag before fetch/decode. It only reflects
             // the instruction we are ABOUT to run. Mirrors nd500x cpu.c:139 (cleared at the top of
@@ -715,6 +752,7 @@ namespace RetroCore.CPU.ND500
                 ProbeFrameIfRequested(instructionPC);
             }
 
+            StartOfInstruction(waitsForEntry);
             regs.fetchedInstructionRef = FetchInstruction(regs.PC);
             FetchedInstruction fi = regs.fetchedInstruction;
 
@@ -740,6 +778,8 @@ namespace RetroCore.CPU.ND500
             // Mirrors nd500x cpu.c:484 (if (cpu->instr_aborted) return true;).
             if (InstructionAborted)
                 return;
+
+            NoteFetch(instructionPC, fi.TotalLength);
 
             // Execute the decoded instruction (this advances PC).
             //
@@ -780,15 +820,21 @@ namespace RetroCore.CPU.ND500
                 _insideInstructionExecution = false;
             }
 
+            _dataChecksOn = false;
+
+            // An instruction that did not complete has no end: see the catch above.
+            if (InstructionAborted)
+            {
+                return;
+            }
+
             // DT: has this SOLO region outstayed its welcome? Checked BEFORE the
             // ignorable traps because a timeout is non-ignorable and outranks them -
             // and because CheckPendingTraps now returns immediately while PSD is set,
-            // so nothing else would ever end a runaway region. Mirrors nd500x cpu.c:768.
-            CheckSoloTimeout(instructionPC);
-
-            // Check for pending ignorable traps at end of instruction
+            // so nothing else would ever end a runaway region. Both are looked at in
+            // EndOfInstruction, after the conditions the hardware finds by itself.
             // Pass the ORIGINAL instruction PC so RETT can retry the instruction
-            CheckPendingTraps(instructionPC);
+            EndOfInstruction(trappingP, instructionPC, waitsForEntry && PendingCallReturnAddress == 0);
         }
 
         /// <summary>

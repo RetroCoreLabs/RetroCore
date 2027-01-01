@@ -671,17 +671,17 @@ namespace RetroCore.Machines.ND100.Tests
         }
 
         /// <summary>
-        /// REGRESSION: MOVBF with a forbidden overlap must STILL COPY and only suppress
-        /// the skip return (nd100x DoMOVBF copies unconditionally; overlap only gates
-        /// gPC++). The pre-fix implementation returned early without copying.
+        /// MOVBF with a forbidden overlap moves no byte and returns without skip. Microcode: ND-110 001554 (OVLAP)
+        /// goes to 001574 (MBERR, "illegal overlap in MOVBF-instruction"), which clears bits 12 and 13 of T and ends
+        /// the instruction.
         /// </summary>
         [Test]
-        public void MOVBF_ForbiddenOverlap_StillCopies_NoSkip()
+        public void MOVBF_ForbiddenOverlap_MovesNothing_NoSkip()
         {
             regs.PONI = false;
 
             // Source at 0x5000, destination overlapping at 0x5001 (source < dest and
-            // source + len/2 - 1 > dest => forbidden overlap per the C formula)
+            // the destination starts inside the source field => forbidden overlap)
             WriteMemory(0x5000, 0x4142); // 'A','B'
             WriteMemory(0x5001, 0x4344); // 'C','D'
             WriteMemory(0x5002, 0x0000);
@@ -698,8 +698,8 @@ namespace RetroCore.Machines.ND100.Tests
             // No skip return on forbidden overlap
             Assert.That(regs.PC, Is.EqualTo(pcBefore), "Forbidden overlap must suppress the skip return");
 
-            // But the copy DID happen (destination word0 received source word0's bytes)
-            Assert.That(ReadMemory(0x5001), Is.EqualTo(0x4142), "MOVBF must copy even when overlap is forbidden");
+            Assert.That(ReadMemory(0x5001), Is.EqualTo(0x4344), "no byte is moved");
+            Assert.That(ReadMemory(0x5002), Is.EqualTo(0x0000), "no byte is moved");
         }
 
         #endregion

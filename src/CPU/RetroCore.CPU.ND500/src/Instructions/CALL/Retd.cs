@@ -37,6 +37,7 @@ namespace RetroCore.CPU.ND500
         /// 
         /// Trap conditions:
         ///   - Address trap fetch (ATF)
+        ///   - Stack underflow (STU)
         /// 
         /// Data status bits: Unaffected
         /// 
@@ -49,8 +50,23 @@ namespace RetroCore.CPU.ND500
 
             // DEBUG: Logger.Log($"ND-500: RETD from P=0x{regs.P:X8}, return to L=0x{regs.L:X8}", Logger.LogLevel.Machine);
 
+            // L = 0 is a stack underflow, as a return address of 0 in a frame (002551B-002553B; ND-5000: 004416B).
+            if (regs.L == 0)
+            {
+                if (HasDomainToReturnTo())
+                {
+                    cpu.PerformDomainReturn();
+                    return;
+                }
+                if (StackUnderflowGoesToHandler("RETD"))
+                {
+                    return;
+                }
+            }
+
             // Jump to return address
             regs.P = regs.L;
+            cpu.NoteJump();
 
             // That's it! ENTD/RETD is very lightweight
         }

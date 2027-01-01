@@ -69,8 +69,8 @@ namespace RetroCore.CPU.ND500
             uint tableAddress = GetDescriptorAddress(fi.Operands[2]);
             byte pad = (byte)ReadOperandValue(fi.Operands[3], fi.DataType, fi.DataWidth);
 
-            var desc1 = StringDescriptor.LoadFromMemory(cpu, source1DescAddress);
-            var desc2 = StringDescriptor.LoadFromMemory(cpu, source2DescAddress);
+            var desc1 = LoadStringDescriptor(source1DescAddress, fi.Operands[0]);
+            var desc2 = LoadStringDescriptor(source2DescAddress, fi.Operands[1]);
 
             uint index1 = regs.I1;
             uint index2 = regs.I2;
@@ -97,8 +97,8 @@ namespace RetroCore.CPU.ND500
                 byte raw2 = (index2 < desc2.ElementCount)
                     ? (byte)(ReadElementValue(desc2, index2, fi.DataType) & 0xFF) : pad;
 
-                byte a = (byte)(ReadMemory(tableAddress + raw1, 1) & 0xFF);
-                byte b = (byte)(ReadMemory(tableAddress + raw2, 1) & 0xFF);
+                byte a = (byte)ReadDataOf(fi.Operands[2], tableAddress + raw1, 1);
+                byte b = (byte)ReadDataOf(fi.Operands[2], tableAddress + raw2, 1);
 
                 // ABORT on a page fault during any of the four reads: I1, I2 and the status
                 // flags stay as they were for the restart after the page-in. ND-05.009.4

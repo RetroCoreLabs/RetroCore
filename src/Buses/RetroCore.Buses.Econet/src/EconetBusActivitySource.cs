@@ -38,9 +38,10 @@ namespace RetroCore.Buses.Econet
     /// watches (<see cref="TracedBusActivitySourceBase"/>). Joining that event instead put a frame
     /// sent by a listener from inside it (the AUN gateway's local scout acknowledge) before the frame
     /// it answered.
-    /// The frame's data bytes are not kept (a record holds no payload).</para>
+    /// A record holds no data bytes; an <see cref="EconetTransferReader"/> keeps them while it follows the
+    /// same frames, and tells the traffic as messages from one station to another.</para>
     /// </remarks>
-    public sealed class EconetBusActivitySource : TracedBusActivitySourceBase
+    public sealed class EconetBusActivitySource : TracedBusActivitySourceBase, IBusTransferSource, IBusEventSource, IBusMemberSource
     {
         /// <summary>Station numbers are a byte.</summary>
         private const int StationCount = 256;
@@ -58,6 +59,7 @@ namespace RetroCore.Buses.Econet
         private const int StageData = 3;
 
         private readonly EconetBus _bus;
+        private readonly EconetTransferReader _transfers;
 
         // Compiled filter: -1 = any.
         private int _station = -1;
@@ -75,7 +77,32 @@ namespace RetroCore.Buses.Econet
             : base(name, "Station", StationCount, BusActivityKind.Read | BusActivityKind.Write, ringCapacity: 1024)
         {
             _bus = bus ?? throw new ArgumentNullException(nameof(bus));
+            _transfers = new EconetTransferReader(this);
         }
+
+        /// <inheritdoc/>
+        public IReadOnlyList<BusTransfer> Transfers => _transfers.Book.Read();
+
+        /// <inheritdoc/>
+        public string EventHelp => BusTransferBook.EventHelp;
+
+        /// <inheritdoc/>
+        public string MemberName(int member) => _transfers.MemberName(member);
+
+        /// <inheritdoc/>
+        public void ReadMembers(List<BusMember> into) => _transfers.ReadMembers(into);
+
+        /// <inheritdoc/>
+        public bool CheckEventTerm(in BusTraceFilterTerm term, out string error) => BusTransferBook.CheckEventTerm(in term, out error);
+
+        /// <inheritdoc/>
+        public bool EventMatches(IReadOnlyList<BusTraceFilterTerm> terms, in BusTraceRecord record)
+        {
+            return _transfers.Book.EventMatches(terms, in record);
+        }
+
+        /// <inheritdoc/>
+        public string DescribeEvent(in BusTraceRecord record) => _transfers.Book.DescribeEvent(in record);
 
         /// <inheritdoc/>
         public override string FilterHelp =>
@@ -122,6 +149,8 @@ namespace RetroCore.Buses.Econet
         /// <inheritdoc/>
         protected override void Hook()
         {
+            _transfers.StartAgain();
+            _stage = StageNone;
             _bus.SetFrameObserver(this);
         }
 
@@ -235,10 +264,375 @@ namespace RetroCore.Buses.Econet
                     return;
                 }
             }
+            // Before the record is made, so that an end is known when its record comes.
+            ulong time = Now();
+            _transfers.Frame(source, dest, frame, shape == ShapeScout, shape == ShapeData, _transfers.Book.NextRecord, time);
             int member = source | (shape << ShapeShift);
             if (frame.Length > 4) member |= frame[4] << 8;
             if (frame.Length > 5) member |= frame[5] << 16;
-            Record((uint)dest, length, BusActivityKind.Data, member);
+            RecordAt(time, (uint)dest, length, BusActivityKind.Data, member);
+        }
+    }
+
+    /// <summary>
+    /// Reads the frames of an Econet as messages: a station asks whether another one is there, hears that it is,
+    /// sends its data, and hears that the data came.
+    /// </summary>
+    /// <remarks>
+    /// <para>Written from Acorn's Econet Advanced User Guide, October 1983: "The four-way handshake" (pages 30
+    /// and 31), and "Communicating with the file server" (pages 63 to 70): a message to the file server begins
+    /// with the reply port and the function code, its answer with a command code and a return code, and a return
+    /// code that is not zero is followed by the error in words, ended by a carriage return.</para>
+    /// <para>Nothing is allocated while the machine runs; the words are made when the transfers are read.</para>
+    /// </remarks>
+    internal sealed class EconetTransferReader : IBusTransferWords
+    {
+        private const int StepScout = 1;
+        private const int StepThere = 2;
+        private const int StepData = 3;
+        private const int StepCame = 4;
+        private const int StepBroadcast = 5;
+        private const int StepOther = 6;
+
+        private const int ResultOk = 0;
+        private const int ResultNobody = 1;
+        private const int ResultCut = 2;
+        private const int ResultNoScout = 3;
+        private const int ResultServerError = 4;
+
+        private const int Stations = 256;
+
+        // What a message is, in Work.
+        private const int WorkMessage = 0;
+        private const int WorkBroadcast = 1;
+        private const int WorkAnswer = 2;
+        private const int WorkOther = 3;
+        private const int WorkFunction = 0x100;     // plus the file server's function code
+
+        private readonly BusTransferBook _book;
+        private readonly bool[] _seen = new bool[Stations];
+        private readonly bool[] _isServer = new bool[Stations];
+
+        // What the file server owes a station: the port it asked to be answered on, and the function; -1 for none.
+        private readonly int[] _replyPort = new int[Stations];
+        private readonly int[] _asked = new int[Stations];
+
+        private int _now;
+        private int _from;
+        private int _to;
+        private int _port;
+        private int _stage;         // 1 asked, 2 is there, 3 data sent
+
+        /// <summary>Builds a reader.</summary>
+        /// <param name="trace">The bus's trace.</param>
+        internal EconetTransferReader(IBusTraceSource trace)
+        {
+            _book = new BusTransferBook(trace, this);
+            _replyPort.AsSpan().Fill(-1);
+            _asked.AsSpan().Fill(-1);
+        }
+
+        /// <summary>Gets the transfers and their events.</summary>
+        internal BusTransferBook Book => _book;
+
+        /// <summary>The trace joins the bus: what went on unseen in between is not known.</summary>
+        internal void StartAgain()
+        {
+            _now = 0;
+            _replyPort.AsSpan().Fill(-1);
+            _asked.AsSpan().Fill(-1);
+        }
+
+        /// <summary>One frame that is recorded. Machine thread.</summary>
+        /// <param name="source">The sender.</param>
+        /// <param name="dest">The receiver; 255 for all.</param>
+        /// <param name="frame">The frame.</param>
+        /// <param name="isScout">Whether it is a scout or a broadcast.</param>
+        /// <param name="isData">Whether it is the data of a handshake.</param>
+        /// <param name="record">The number of the record it gets.</param>
+        /// <param name="time">When.</param>
+        internal void Frame(int source, int dest, ReadOnlySpan<byte> frame, bool isScout, bool isData, long record, ulong time)
+        {
+            if (_book.FollowClear())
+            {
+                StartAgain();
+            }
+            _seen[source] = true;
+            if (_now != 0 && _stage == 1 && _port == EconetPort.Immediate && source == _to && dest == _from)
+            {
+                // An immediate operation has no data frame of the asker's: the answer comes at once, with
+                // the bytes that were asked for or with none.
+                _book.Store.Step(_now, StepData, source, 0, record, time);
+                if (frame.Length > 4) Data(frame.Slice(4), source, record, time);
+                End(ResultOk, record, time);
+                return;
+            }
+            if (isScout)
+            {
+                if (_now != 0) End(_stage == 1 ? ResultNobody : ResultCut, record, time);
+                _from = source;
+                _to = dest;
+                _port = frame[5];
+                _now = _book.Store.Open(source, record, time);
+                ref BusTransferHead head = ref _book.Store.Head(_now);
+                head.Extra = (frame[4] << 8) | frame[5];
+                head.Extra2 = dest;
+                if (dest == EconetStation.Broadcast)
+                {
+                    head.Work = WorkBroadcast;
+                    _book.Store.Step(_now, StepBroadcast, source, 0, record, time);
+                    Data(frame.Slice(6), source, record, time);
+                    End(ResultOk, record, time);
+                    return;
+                }
+                _stage = 1;
+                _book.Store.Step(_now, StepScout, source, 0, record, time);
+                // An immediate operation carries what it needs in the scout (port 0).
+                Data(frame.Slice(6), source, record, time);
+                return;
+            }
+            if (isData && _now != 0)
+            {
+                _stage = 3;
+                _book.Store.Step(_now, StepData, source, 0, record, time);
+                ReadOnlySpan<byte> data = frame.Length > 4 ? frame.Slice(4) : default;
+                Data(data, source, record, time);
+                Understand(data);
+                return;
+            }
+            if (_now != 0 && source == _to && dest == _from)
+            {
+                _seen[source] = true;
+                if (_stage == 1)
+                {
+                    _stage = 2;
+                    _book.Store.Step(_now, StepThere, source, 0, record, time);
+                    return;
+                }
+                _book.Store.Step(_now, StepCame, source, 0, record, time);
+                End(ResultOk, record, time);
+                return;
+            }
+            // A frame of a message whose start is not in the recording.
+            int other = _book.Store.Open(source, record, time);
+            ref BusTransferHead lost = ref _book.Store.Head(other);
+            lost.Work = WorkOther;
+            lost.Extra2 = dest;
+            _book.Store.Step(other, StepOther, source, 0, record, time);
+            if (frame.Length > 4) Data(frame.Slice(4), source, record, time, other);
+            _book.Close(other, ResultNoScout, BusTransferState.Note, record, time);
+        }
+
+        private void Data(ReadOnlySpan<byte> bytes, int source, long record, ulong time, int id = 0)
+        {
+            int to = id == 0 ? _now : id;
+            for (int i = 0; i < bytes.Length; i++)
+            {
+                _book.Store.Byte(to, bytes[i], true, false, record, time);
+            }
+        }
+
+        private void Understand(ReadOnlySpan<byte> data)
+        {
+            ref BusTransferHead head = ref _book.Store.Head(_now);
+            if (_port == EconetPort.FileServer && data.Length >= 2)
+            {
+                head.Work = WorkFunction + data[1];
+                _isServer[_to] = true;
+                _replyPort[_from] = data[0];
+                _asked[_from] = data[1];
+            }
+            else if (_isServer[_from] && _replyPort[_to] == _port && data.Length >= 2)
+            {
+                head.Work = WorkAnswer;
+                head.Cause = data[1];
+                head.Block = -1;
+                head.Extra = (head.Extra & 0xFFFF) | ((long)(_asked[_to] + 1) << 16);
+            }
+        }
+
+        private void End(int result, long record, ulong time)
+        {
+            ref BusTransferHead head = ref _book.Store.Head(_now);
+            if (result == ResultOk && head.Work == WorkAnswer && head.Cause > 0) result = ResultServerError;
+            BusTransferState state = result == ResultOk ? BusTransferState.Done
+                : result == ResultNobody ? BusTransferState.Note : BusTransferState.Problem;
+            _book.Close(_now, result, state, record, time);
+            _now = 0;
+            _stage = 0;
+        }
+
+        // ── Words ──
+
+        /// <summary>What a station is called.</summary>
+        /// <param name="member">Its number.</param>
+        /// <returns>The name, e.g. <c>station 12</c>.</returns>
+        internal string MemberName(int member)
+        {
+            string number = "station " + member.ToString(CultureInfo.InvariantCulture);
+            return member >= 0 && member < Stations && _isServer[member] ? "file server (" + number + ")" : number;
+        }
+
+        /// <summary>Gives the stations that sent something.</summary>
+        /// <param name="into">Is emptied and filled.</param>
+        internal void ReadMembers(List<BusMember> into)
+        {
+            _book.FollowClear();
+            into.Clear();
+            for (int i = 0; i < Stations; i++)
+            {
+                if (!_seen[i]) continue;
+                bool busy = _now != 0 && (i == _from || i == _to);
+                string state = !busy ? "quiet" : i == _from ? "sends to station " + _to.ToString(CultureInfo.InvariantCulture) : "listens to station " + _from.ToString(CultureInfo.InvariantCulture);
+                into.Add(new BusMember(i, Capital(MemberName(i)), string.Empty, state, busy) { Kind = _isServer[i] ? BusMemberKind.Disk : BusMemberKind.Computer });
+            }
+        }
+
+        /// <inheritdoc/>
+        public void TransferInWords(in BusTransferHead head, BusTransfer transfer)
+        {
+            string from = Capital(MemberName(head.Member));
+            string to = head.Extra2 == EconetStation.Broadcast ? "every station" : MemberName((int)head.Extra2);
+            int port = (int)(head.Extra & 0xFF);
+            switch (head.Work)
+            {
+                case WorkBroadcast:
+                    transfer.What = from + " calls to every station, port " + Hex(port) + PortName(port);
+                    break;
+                case WorkAnswer:
+                    transfer.What = from + " answers " + to + ": " + Function((int)((head.Extra >> 16) & 0x1FF) - 1);
+                    break;
+                case WorkOther:
+                    transfer.What = from + " sends to " + to + ", part of a message that began before the recording";
+                    break;
+                case WorkMessage:
+                    transfer.What = from + " sends to " + to + ", port " + Hex(port) + PortName(port);
+                    break;
+                default:
+                    string line = head.Work == WorkFunction ? CommandLine(transfer.DataFromDevice) : string.Empty;
+                    transfer.What = from + " asks the " + to + ": " + Function(head.Work - WorkFunction) + line;
+                    break;
+            }
+            transfer.Channel = port;
+            if (!transfer.IsFinished) return;
+            switch (head.Result)
+            {
+                case ResultNobody:
+                    transfer.Cause = Capital(to) + " did not answer: it is not there, or does not listen on this port.";
+                    transfer.Result = "nobody answers";
+                    break;
+                case ResultCut:
+                    transfer.Cause = "The message stopped before the receiver said that the data came.";
+                    transfer.Result = "broken off";
+                    break;
+                case ResultServerError:
+                    string words = ErrorText(transfer.DataFromDevice);
+                    transfer.Cause = "The file server says no: " + (words.Length > 0 ? words + " (error " : "(error ") + Hex(head.Cause) + ").";
+                    transfer.Result = transfer.Cause;
+                    break;
+                case ResultNoScout:
+                    transfer.Result = "its start is not in the recording";
+                    break;
+                default:
+                    transfer.Result = "OK";
+                    break;
+            }
+        }
+
+        /// <inheritdoc/>
+        public string StepInWords(in BusTransferHead head, in BusTransferMark mark, ReadOnlySpan<byte> bytes)
+        {
+            string count = mark.Bytes.ToString("N0", CultureInfo.InvariantCulture) + (mark.Bytes == 1 ? " byte" : " bytes");
+            switch (mark.Code)
+            {
+                case StepScout: return "asks: station " + head.Extra2.ToString(CultureInfo.InvariantCulture) + ", are you there? (scout)"
+                    + (mark.Bytes > 0 ? ", with " + count + " of data" : string.Empty);
+                case StepThere: return "answers: yes (acknowledge)";
+                case StepData: return "sends " + count + " of data";
+                case StepCame: return "says that the data came (acknowledge)";
+                case StepBroadcast: return "calls to all stations at once" + (mark.Bytes > 0 ? ", with " + count + " of data" : string.Empty);
+                case StepOther: return "sends a frame" + (mark.Bytes > 0 ? " with " + count + " of data" : string.Empty);
+                default: return string.Empty;
+            }
+        }
+
+        // The command line of function 0 begins after the five bytes of the transmit header.
+        private static string CommandLine(List<byte>? data)
+        {
+            return data == null ? string.Empty : Quoted(data, 5);
+        }
+
+        private static string ErrorText(List<byte>? data)
+        {
+            return data == null ? string.Empty : Quoted(data, 2).TrimStart();
+        }
+
+        private static string Quoted(List<byte> data, int from)
+        {
+            System.Text.StringBuilder text = new System.Text.StringBuilder(32);
+            for (int i = from; i < data.Count && data[i] != 0x0D; i++)
+            {
+                text.Append(data[i] >= 0x20 && data[i] < 0x7F ? (char)data[i] : '.');
+            }
+            return text.Length == 0 ? string.Empty : " \"" + text + "\"";
+        }
+
+        // The 27 functions of the guide, pages 65 to 70.
+        private static string Function(int function)
+        {
+            switch (function)
+            {
+                case 0: return "carry out the command";
+                case 1: return "save a file";
+                case 2: return "load a file";
+                case 3: return "what is in this directory";
+                case 4: return "the heading of the catalogue";
+                case 5: return "load a file as a command";
+                case 6: return "open a file";
+                case 7: return "close a file";
+                case 8: return "read a byte";
+                case 9: return "write a byte";
+                case 10: return "read bytes";
+                case 11: return "write bytes";
+                case 12: return "how far is this file read, or how long is it";
+                case 13: return "go to another place in this file";
+                case 14: return "the names of the discs";
+                case 15: return "who is logged on";
+                case 16: return "the date and the time";
+                case 17: return "is this the end of the file";
+                case 18: return "what is known about a file";
+                case 19: return "change what is known about a file";
+                case 20: return "delete a file";
+                case 21: return "the user's directories";
+                case 22: return "change what happens at the start";
+                case 23: return "log off";
+                case 24: return "what is known about a user";
+                case 25: return "the version of the file server";
+                case 26: return "how much room is free";
+                default: return "function " + function.ToString(CultureInfo.InvariantCulture);
+            }
+        }
+
+        private static string PortName(int port)
+        {
+            switch (port)
+            {
+                case EconetPort.Immediate: return " (an immediate operation)";
+                case EconetPort.FileServer: return " (the file server's)";
+                case EconetPort.Bridge: return " (the bridge's)";
+                case EconetPort.PrintServer: return " (the printer server's)";
+                default: return string.Empty;
+            }
+        }
+
+        private static string Hex(int value)
+        {
+            return value.ToString("X2", CultureInfo.InvariantCulture) + "h";
+        }
+
+        private static string Capital(string words)
+        {
+            return words.Length == 0 ? words : char.ToUpperInvariant(words[0]) + words.Substring(1);
         }
     }
 }

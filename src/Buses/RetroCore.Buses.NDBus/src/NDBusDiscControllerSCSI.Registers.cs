@@ -89,7 +89,17 @@ namespace RetroCore.Buses.NDBus
             internal bool testMode;
 
 
+            /// <summary>
+            /// Ready is the busy flip-flop's other output (3207 drawing sheet 23, 14C): a clear, the
+            /// chip's interrupt, a DMA error and a SCSI bus reset all make the card ready.
+            /// </summary>
             internal bool readyForTransfer;
+
+            /// <summary>
+            /// The ND-100 gave no answer to a memory cycle of the card (BERROR). Status bits 4 and 11.
+            /// A clear and every control word take it away (3207 drawing sheet 23, STRERR).
+            /// </summary>
+            internal bool dmaError;
 
             internal bool resetOnSCSIBus;
 
@@ -187,7 +197,8 @@ namespace RetroCore.Buses.NDBus
                 interruptEnabled = false;
                 active = false;
                 testMode = false;
-                readyForTransfer = false;
+                readyForTransfer = true;
+                dmaError = false;
                 DMAEnable = false;
                 WriteNDMemory = false;
 

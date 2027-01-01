@@ -76,7 +76,8 @@ namespace RetroCore.CPU.Intelx86.Instructions
         /// Current Privilege Level. Real mode and (by convention) the
         /// no-protection paths are CPL 0; V86 mode is pinned to CPL 3; protected
         /// mode reads the low two bits of CS (the visible selector RPL, which on
-        /// our non-conforming-gate model equals the CPL). dosbox-x: <c>cpu.cpl</c>.
+        /// our non-conforming-gate model equals the CPL). Intel SDM Vol 3A §5.5:
+        /// the CPL is in bits 0 and 1 of CS.
         /// </summary>
         /// <remarks>
         /// <para>The CPL is held in the processor, not in the visible CS value. Setting
@@ -216,9 +217,6 @@ namespace RetroCore.CPU.Intelx86.Instructions
         /// contributory → #DF; contributory or page fault during page fault →
         /// #DF; anything during #DF → shutdown (<see cref="EnterShutdown"/>).
         /// Benign-first combinations are delivered serially, as the table says.
-        /// dosbox-x keeps the same idea as a per-vector "exception in progress"
-        /// count (cpu.cpp:1146-1165, CPU_Exception: "Double fault already in
-        /// progress == Triple Fault. Resetting CPU.").
         /// </para>
         /// </remarks>
         /// <param name="cpu">CPU state.</param>
@@ -598,8 +596,7 @@ namespace RetroCore.CPU.Intelx86.Instructions
         /// raised because the IDT gate is unusable carries the EXT bit (bit 0)
         /// in its error code — Intel SDM Vol 3A §6.13, "EXT: the exception
         /// occurred during delivery of an event external to the program".
-        /// dosbox-x: cpu.cpp:1313 (<c>num*8+2+((type&amp;CPU_INT_SOFTWARE)?0:1)</c>);
-        /// MAME i286.cpp:921 (<c>number * 8 + 2 + hwint</c>).
+        /// The code is <c>vector * 8 + 2 + EXT</c> (80386 PRM, INT, operation).
         /// </summary>
         /// <param name="cpu">CPU state.</param>
         /// <param name="vector">The interrupt vector (2 for NMI, the PIC's vector for an IRQ).</param>
@@ -626,9 +623,9 @@ namespace RetroCore.CPU.Intelx86.Instructions
             // Address-Mode Exceptions: "#GP if the interrupt vector number is
             // outside the IDT limits". The 8086/8088/80186 have no IDTR, so the
             // check is gated on the 80286+ (Level byte ≥ Intel80286 = 3).
-            // NOTE (measured 2026-09-06): neither dosbox-x (cpu.cpp:1285-1298)
-            // nor MAME (i286.cpp:905-917, i386segs.hxx:408-424) performs this
-            // check in real mode; both just read base + vector*4. The SDM is
+            // NOTE: Intel's manuals do not agree. For an entry beyond the IDTR limit in
+            // real mode the 80386 PRM (section 14.3) and the i486 PRM (section 22.3,
+            // page 22-3) say exception 8, double fault; the SDM says #GP. The SDM is
             // followed here. Real mode pushes no error code, so the #GP code is
             // only informative; with IDTR limit 0 the #GP itself is out of
             // range → #DF → shutdown, exactly like the protected-mode chain.
@@ -649,8 +646,7 @@ namespace RetroCore.CPU.Intelx86.Instructions
             cpu.IF = false;
             cpu.TF = false;
             // The IVT sits at IDTR.Base (0 after reset; a real-mode LIDT can move
-            // it — dosbox-x cpu.cpp:1295 and MAME i386segs.hxx:420 both read
-            // through the IDTR base).
+            // it — 80386 PRM section 14.3).
             uint ivtBase = cpu.IdtrBase + (uint)(vector * 4);
             // The table is read over the board's A20 gate like any physical access
             // (CpuState8086.A20ClearMask); an entry is four-byte aligned, so it never straddles bit 20.
@@ -713,9 +709,8 @@ namespace RetroCore.CPU.Intelx86.Instructions
         /// <c>(vector &lt;&lt; 3) | IDT(bit 1) | EXT(bit 0)</c> (Intel SDM Vol 3A
         /// §6.13): gate past IDTR.Limit → #GP; gate not an interrupt / trap /
         /// task gate → #GP; gate not present → #NP. Check order follows the
-        /// SDM Vol 2A "INT n" protected-mode pseudo-code and MAME
-        /// i386segs.hxx:440-472: limit, type, (software) DPL, present.
-        /// dosbox-x cpu.cpp:1311-1339 does the same with #GP / #NP.
+        /// SDM Vol 2A "INT n" protected-mode pseudo-code and the INT operation of
+        /// the 80386 PRM: limit, type, (software) DPL, present.
         /// </summary>
         /// <param name="cpu">CPU state.</param>
         /// <param name="vector">The vector being delivered.</param>
@@ -760,7 +755,7 @@ namespace RetroCore.CPU.Intelx86.Instructions
             // check — SDM Vol 2A "INT n": "IF ... selected IDT descriptor is
             // not an interrupt-, trap-, or task-gate type THEN #GP", and only
             // after the DPL check "IF gate not present THEN #NP". Any other
-            // type is #GP with the gate error code (MAME i386segs.hxx:446-450).
+            // type is #GP with the gate error code (80386 PRM, INT, operation).
             byte gateType = (byte)(access & 0x0F);
             bool isInterruptGate = gateType == 0x6 || gateType == 0xE;     // 16/32-bit interrupt gate
             bool isTrapGate      = gateType == 0x7 || gateType == 0xF;     // 16/32-bit trap gate
@@ -776,7 +771,7 @@ namespace RetroCore.CPU.Intelx86.Instructions
 
             // Phase 6 (mode-handling fix): a software INT n in virtual-8086 mode
             // requires IOPL == 3, else #GP — so the V86 monitor can intercept
-            // INT n when IOPL < 3. dosbox-x: cpu.cpp:1302-1307.
+            // INT n when IOPL < 3.
             // The error code is 0: "#GP(0) fault if IOPL is less than 3, for the INT n
             // instruction only" (i486 PRM 1992, INT, virtual-8086 mode exceptions, 486prm.txt
             // line 29212). It is a fault on the INT, so EIP goes back to it. Until 2026-11-09
@@ -784,9 +779,11 @@ namespace RetroCore.CPU.Intelx86.Instructions
             // address (V86TrapRestartTests).
             // INT 3 and INTO are not checked against IOPL (486prm.txt lines 29219-29221); until
             // 2026-11-10 all three were.
-            // It comes after the gate limit and type checks (the manual does not give the
-            // order; the reference emulator reads the gate first) and before the present
-            // check and the task-gate switch: the rule names no gate type, so a task gate is
+            // It comes after the gate limit and type checks and before the present
+            // check and the task-gate switch. The i486 PRM gives no order. The INT operation in the
+            // SDM Vol 2A (page 3-473) puts this check FIRST, before the IDT is looked at, so with an
+            // unusable gate the two differ: #GP(0) there, the gate error code here.
+            // The rule names no gate type, so a task gate is
             // trapped too. Until 2026-11-10 a task gate switched tasks before this check.
             if (isIntN && cpu.Vm && cpu.Iopl < 3)
             {
@@ -796,8 +793,8 @@ namespace RetroCore.CPU.Intelx86.Instructions
             }
 
             // Present check — #NP with the gate error code (SDM Vol 3A
-            // §6.12.1; dosbox-x cpu.cpp:1335 "INT:Gate segment not present"
-            // → EXCEPTION_NP; MAME i286.cpp:923). The software-INT DPL check
+            // §6.12.1; 80386 PRM, INT: "Gate must be present, else
+            // #NP(vector number * 8+2+EXT)"). The software-INT DPL check
             // below runs first per the SDM pseudo-code, except for a task
             // gate, whose DPL check lives in the task-switch path.
             if ((access & 0x80) == 0 && (gateType == 0x5 || !isSoftwareInt))
@@ -924,7 +921,7 @@ namespace RetroCore.CPU.Intelx86.Instructions
             // Phase 6 (mode-handling fix): an interrupt/exception taken in
             // virtual-8086 mode is always delivered to the CPL-0 monitor with
             // the extended V86 frame (GS/FS/DS/ES + SS/ESP), clearing VM. The
-            // monitor then runs in protected mode. dosbox-x: cpu.cpp:1414-1472.
+            // monitor then runs in protected mode (80386 PRM section 15.3.2).
             if (cpu.Vm)
             {
                 DeliverV86Interrupt(ref cpu, vector, targetSelector, targetOffset, isInterruptGate, gate32, hasErrorCode, errorCode, isSoftwareInt, isExternal);
@@ -1065,8 +1062,8 @@ namespace RetroCore.CPU.Intelx86.Instructions
 
             // Interrupt gate clears IF (mask further maskable interrupts
             // during the handler); trap gate leaves IF alone. Both clear
-            // TF, NT and RF on entry per Intel SDM / dosbox CPU_Interrupt
-            // (cpu.cpp:1471-1472). NT is now a typed field, so the IRET
+            // TF, NT and RF on entry per Intel SDM Vol 3A §6.12.1.3.
+            // NT is now a typed field, so the IRET
             // task-return key (cpu.Nt) is correctly cleared on plain INT entry.
             if (isInterruptGate)
             {
@@ -1101,7 +1098,7 @@ namespace RetroCore.CPU.Intelx86.Instructions
         /// an error code if any), clears the V86 data segment registers, leaves
         /// V86 (clears VM), and loads the monitor CS:EIP. The pushed EFLAGS keeps
         /// VM = 1 so the monitor's IRET can resume the V86 task.
-        /// dosbox-x reference: CPU_Interrupt V86 frame (cpu.cpp:1414-1472).
+        /// 80386 PRM section 15.3.2; the frame is its Figure 15-3.
         /// </summary>
         /// <param name="cpu">CPU state.</param>
         /// <param name="vector">The interrupt vector, for the log.</param>

@@ -312,45 +312,7 @@ namespace RetroCore.CPU.PIC16C5x
         /// </remarks>
         public void ResetRegs()
         {
-            // One-shot zero of the hot struct (JIT emits a single block clear).
-            State = default;
-
-            // device-start: STATUS = ~status_mask (GI parts force the high bits to 1).
-            State.STATUS = (StatusBits)(byte)~_profile.StatusMask;
-            // device-reset: clear the PA page bits, then set TO and PD.
-            State.STATUS &= ~StatusBits.PA;
-            State.STATUS |= StatusBits.TO | StatusBits.PD;
-
-            // The remaining register fix-up is the reset_regs() body, shared with
-            // the watchdog-timeout reset (which must NOT zero the struct or touch STATUS).
-            ResetCore();
-
-            ClearAllIrqFlags();
-        }
-
-        /// <summary>
-        /// The narrow part of the register reset: set
-        /// OPTION, all TRIS to input, the reset vector (top of ROM), and clear the
-        /// prescaler / timing latches. Deliberately does NOT clear STATUS, W, FSR,
-        /// TMR0, or RAM — so a watchdog-timeout reset can preserve those, matching the
-        /// silicon. The CPU applies the hard-wired CONFIG after calling this.
-        /// </summary>
-        public void ResetCore()
-        {
-            // reset_regs: OPTION all-ones in its defined bits, all TRIS = input.
-            State.OPTION = OptionBits.Defined; // 0x3F
-            State.PortTrisA = 0xFF;
-            State.PortTrisB = 0xFF;
-            State.PortTrisC = 0xFF;
-
-            // PIC resets to the TOP of program memory (program_mask), not address 0.
-            State.PC = _profile.ProgramMask;
-            State.PREVPC = State.PC;
-
-            State.Prescaler = 0;
-            State.DelayTimer = 0;
-            State.InstCycles = 0;
-            State.CountCycles = 0;
+            throw new System.NotImplementedException("to be written from the makers' data sheets");
         }
 
         #endregion

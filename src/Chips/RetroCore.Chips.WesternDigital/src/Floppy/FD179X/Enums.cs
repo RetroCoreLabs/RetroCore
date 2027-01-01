@@ -122,12 +122,12 @@ namespace RetroCore.Chips.WesternDigital.Floppy.FD179X
 
         /// <summary>
         /// WD1772 - Used in Atari ST.
-        /// Software compatible with FD179X but with REORDERED fast stepping rates:
-        ///   r1r0 = 12 / 24 / 4 / 6 ms (indices 2 and 3 are the fast-seek entries),
-        ///   vs the FD179X's 6 / 12 / 20 / 30 ms (MAME wd_fdc.cpp:3098).
+        /// Takes the commands of the FD179X, with faster stepping rates for r1 r0 = 10 and 11: 6, 12, 2 and 3 ms,
+        /// against the 6, 12, 20 and 30 ms of the FD179X (WD177X-00 data sheet, 1986, page 1-6; WD1772-02 data
+        /// sheet, page 1-32. The WD1770/1772 sheet of 1984, page 48, has 2, 3, 5 and 6 ms).
         /// No READY input (motor-control output instead). Internal digital data
         /// separator + write precompensator (no external components). Supports both
-        /// FM and MFM. 30 ms head settle. 8 MHz clock. 28-pin DIP.
+        /// FM and MFM. 15 ms head settle (the same two pages of 1986). 8 MHz clock. 28-pin DIP.
         /// </summary>
         WD1772,
 
@@ -138,9 +138,8 @@ namespace RetroCore.Chips.WesternDigital.Floppy.FD179X
         /// FM single-density (BBC DFS: 10 x 256-byte sectors) and MFM double-density
         /// (ADFS). NO READY input (motor-control output) and NO side-select output —
         /// the host board's drive-control latch selects drive / side / density.
-        /// Type I step rates: 12 / 24 / 40 / 60 ms (MAME wd_digital_step_times,
-        /// wd_fdc.h:400 / wd_fdc.cpp:3082) — SLOWER than the WD1772's reordered
-        /// 12 / 24 / 4 / 6 ms fast-seek rates. 60 ms head settle (base default).
+        /// Type I step rates: 6, 12, 20 and 30 ms, those of the FD179X, and 30 ms head settle
+        /// (WD1770/1772 data sheet, 1984, page 48; WD177X-00 data sheet, 1986, page 1-6).
         /// 8 MHz clock. 28-pin DIP.
         /// </summary>
         WD1770

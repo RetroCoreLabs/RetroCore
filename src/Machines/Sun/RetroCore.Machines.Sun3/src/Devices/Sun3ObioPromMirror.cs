@@ -5,6 +5,7 @@
 // RetroCore -- Emulating yesterday's technology with today's code
 //
 
+using System;
 using RetroCore.Abstractions.Chips;
 using RetroCore.Chips.Base;
 using RetroCore.Chips.Sun;
@@ -12,42 +13,18 @@ using RetroCore.Chips.Sun;
 namespace RetroCore.Machines.Sun3.Devices
 {
     /// <summary>
-    /// Sun-3 OBIO PROM alias at PA <c>0x100000</c>. Read-only mirror of the
-    /// PROM image accessible through the OBIO bus, mirrored every
-    /// <c>promSize</c> bytes inside the window.
+    /// The boot PROM as a program sees it through the MMU, in the on-board I/O space.
     /// </summary>
     /// <remarks>
-    /// <para>Verbatim port of <c>Emulated.Machines/Sun/Sun3/MachineSun3Memory.cs</c>
-    /// lines 2630-2641 (TME sun3-mmu.c line 612-619: "the virtual page frame
-    /// is actually used to form the physical address"):</para>
-    /// <code>
-    /// if ((pa AND NOT(_promSize - 1)) == 0x100000 AND _rom != null)
-    /// {
-    ///     uint promOffset = _lastTranslatedVA AND ((_promSize - 1) AND NOT(uint)(0x2000 - 1)); // page-aligned VA
-    ///     promOffset OR= _lastTranslatedVA AND 0x1FFF;                                         // + VA page offset
-    ///     return _rom.ReadFast(promOffset AND (_promSize - 1));
-    /// }
-    /// </code>
-    /// <para>The mirror indexes the PROM by the <strong>pre-translation VA</strong>,
-    /// not the PA. This is load-bearing for the PROM's <c>mmu_init_segments</c>
-    /// table walk at 0x0FEF5824 (LED 0x0D): the PROM installs PMEG 0xF7 page 0xE
-    /// with PTE pgframe=0x80 (mapping VA 0x0FEFC000-0x0FEFDFFF to OBIO PA
-    /// 0x100000-0x101FFF) then walks the table at VA 0x0FEFD350 expecting to
-    /// read PROM byte 0xD350. PA-indexed mirror would return PROM byte 0x1350
-    /// (random function code), causing FUNC_5874 to misread garbage as a
-    /// translation table and bus-error inside its own page.</para>
-    ///
-    /// <para>Writes are silently discarded -- the alias is a read-only
-    /// silicon mirror, matching the legacy <c>WriteObioRegister</c> which
-    /// has no write handler for this range (writes fall through to the
-    /// "unmapped OBIO -- bus float" 0xFF default).</para>
+    /// The Sun-3 has one PROM and two ways to it. In boot state the processor fetches from it
+    /// without the MMU; later it is read as an I/O device at <c>0x100000</c>.
+    /// Sun-3 Architecture Manual 2.0, section 5.8, on the second way: the virtual address is used
+    /// directly to address the PROM, and the address bits 15 to 13 that come out of the MMU are
+    /// ignored. A page is 8 KB, so bits 12 to 0 are the same before and after the MMU, and only
+    /// bits 15 to 13 differ. They are taken here from the address the MMU translated last, which
+    /// is the one of the access being made.
+    /// The PROM cannot be written: a write ends normally and changes nothing.
     /// </remarks>
-    // NOTE on chip browser metadata (retrocore-chip-cli-decoration):
-    // No [ChipRegisterMap] on purpose. This is a window onto the PROM image,
-    // not a set of registers, and the byte at a given offset depends on the
-    // MMU's last translated virtual address (see ReadByte), so the same
-    // offset reads different PROM bytes at different times. A raw
-    // `chip.read "Sun-3 OBIO PROM Mirror" <offset>` is side-effect free.
     [Chip(0,
         Name = "Sun-3 OBIO PROM Mirror",
         Description = "Sun-3 read-only PROM alias at OBIO 0x100000, indexed by the last translated virtual address",
@@ -55,85 +32,81 @@ namespace RetroCore.Machines.Sun3.Devices
         PartNumber = "Sun-3 OBIO PROM alias")]
     public sealed class Sun3ObioPromMirror : ChipBase, IMemoryDevice
     {
-        /// <summary>Base PA of the OBIO PROM alias window.</summary>
-        public const uint MirrorBase = 0x0010_0000u;
-
-        private readonly byte[] _promData;
+        private readonly byte[] _prom;
+        private readonly uint _size;
         private readonly Sun3MMU _mmu;
-        private readonly uint _promMask;
-        private readonly uint _mirrorEnd;
-        private ushort _memoryType;
 
         /// <summary>
-        /// Construct the mirror over the PROM image. The window covers
-        /// <c>MirrorBase..MirrorBase+promSize-1</c>; the chip indexes the
-        /// PROM by the MMU's last-translated VA, mirroring legacy/TME behaviour.
+        /// The address of the PROM in the on-board I/O space (Architecture Manual 2.0, map of the
+        /// I/O devices).
         /// </summary>
-        /// <param name="promData">PROM image bytes -- shared (not copied) with the rest of the machine so updates to the PROM array are reflected immediately.</param>
-        /// <param name="promSize">PROM window size in bytes (must be a power of two).</param>
-        /// <param name="mmu">Sun-3 MMU whose <see cref="Sun3MMU.LastTranslatedVA"/> is consulted on every read to compute the PROM offset.</param>
+        public const uint MirrorBase = 0x0010_0000u;
+
+        // The address bits below the page number, 8 KB a page (Architecture Manual 2.0, MMU).
+        private const uint PageOffsetMask = 0x1FFF;
+
+        // What an erased or missing part of a PROM reads.
+        private const byte ErasedByte = 0xFF;
+
+        /// <summary>
+        /// Creates the second way to the PROM.
+        /// </summary>
+        /// <param name="promData">
+        /// The bytes of the PROM. They are not copied.
+        /// </param>
+        /// <param name="promSize">
+        /// The size of the PROM chip in bytes, a power of two.
+        /// </param>
+        /// <param name="mmu">
+        /// The MMU, asked for the virtual address of the access.
+        /// </param>
+        /// <exception cref="ArgumentNullException">
+        /// <paramref name="promData"/> or <paramref name="mmu"/> is null.
+        /// </exception>
         public Sun3ObioPromMirror(byte[] promData, uint promSize, Sun3MMU mmu)
         {
-            _promData = promData;
-            _mmu = mmu;
-            _promMask = promSize - 1;
-            _mirrorEnd = MirrorBase + promSize - 1;
+            _prom = promData ?? throw new ArgumentNullException(nameof(promData));
+            _mmu = mmu ?? throw new ArgumentNullException(nameof(mmu));
+            _size = promSize;
             Name = "Sun-3 OBIO PROM Mirror";
         }
-
-        /// <summary>Hardware reset -- the mirror is purely combinational, nothing to reset.</summary>
-        public override void Reset()
-        {
-            // No-op.
-        }
-
-        // ── IMemoryDevice ───────────────────────────────────────────────
 
         /// <inheritdoc/>
         public uint StartAddress => MirrorBase;
 
         /// <inheritdoc/>
-        public uint EndAddress => _mirrorEnd;
+        public uint EndAddress => MirrorBase + _size - 1;
 
         /// <inheritdoc/>
-        public uint Size => _promMask + 1;
+        public uint Size => _size;
+
+        /// <summary>
+        /// The space number a bus with several address spaces files the PROM under.
+        /// </summary>
+        public ushort MemoryType { get; set; }
 
         /// <inheritdoc/>
-        public ushort MemoryType { get => _memoryType; set => _memoryType = value; }
-
-        /// <inheritdoc/>
-        public bool IsMappedAddress(uint address)
-            => address >= MirrorBase && address <= _mirrorEnd;
+        public bool IsMappedAddress(uint address) => address - MirrorBase < _size;
 
         /// <inheritdoc/>
         public byte ReadByte(uint address)
         {
-            // Verbatim port of MachineSun3Memory.cs:2635-2640 -- index PROM by
-            // the MMU's last-translated VA, not the PA. See <remarks>.
-            //
-            // Two-pass formula: combine the page-aligned bits of LastTranslatedVA
-            // (the high-order VA bits that select which PROM page the access
-            // landed on) with the per-byte page-offset bits of the bus PA. This
-            // matters when SystemBus.ReadPhysical{16,32} translates ONCE (setting
-            // LastTranslatedVA to the access start) and then dispatches multiple
-            // ReadByte calls at consecutive PAs through the chip. Without the
-            // PA-derived byte offset, all 2 / 4 bytes of a word / long read
-            // would return prom[startVA & promMask] instead of consecutive
-            // PROM bytes. Caught while debugging the mmu_obio_mapping_table
-            // walk at 0x0FEF5824 -- see src/docs/sun3-prom-boot-reference.md
-            // §7 (boot-blocker history, 2026-05-18 EEPROM probe entry).
-            uint vaPageBase = _mmu.LastTranslatedVA & ~(uint)0x1FFFu;
-            uint pageOffset = (address - MirrorBase) & 0x1FFFu;
-            uint promOffset = (vaPageBase | pageOffset) & _promMask;
-            return promOffset < (uint)_promData.Length ? _promData[promOffset] : (byte)0xFF;
+            uint promAddress = (_mmu.LastTranslatedVA & ~PageOffsetMask) | (address & PageOffsetMask);
+            promAddress &= _size - 1;
+            return promAddress < (uint)_prom.Length ? _prom[promAddress] : ErasedByte;
         }
 
         /// <inheritdoc/>
         public void WriteByte(uint address, byte value)
         {
-            // Read-only silicon mirror -- writes silently dropped (matches
-            // legacy "unmapped OBIO -- bus float" semantics; the legacy
-            // WriteObioRegister has no handler for the mirror range).
+            // The PROM has no write input.
+        }
+
+        /// <summary>
+        /// Does nothing: a PROM has nothing a reset could change.
+        /// </summary>
+        public override void Reset()
+        {
         }
     }
 }

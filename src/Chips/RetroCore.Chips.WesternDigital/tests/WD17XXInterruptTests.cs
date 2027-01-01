@@ -298,10 +298,10 @@ namespace RetroCore.Chips.WesternDigital.Tests
         [Test]
         public void ReadSector_RaisesDrqDuringTransfer_AndIntrqOnlyAtCompletion()
         {
-            // Hardware-accurate Read Sector sequencing (WD179x datasheet + XRoar
-            // wd279x.c): on the command the chip sets BUSY and raises /DRQ for the
+            // Read Sector sequencing (FD179X data sheet, pages 3, 11 and 12):
+            // on the command the chip sets BUSY and raises /DRQ for the
             // first byte but does NOT raise /INTRQ; /INTRQ fires ONLY at the end of
-            // the transfer (state read_sector_3: "status &= ~BUSY; SET_INTRQ").
+            // the transfer, when BUSY clears.
             // This matters on the Dragon, where /INTRQ → /NMI — a start-of-command
             // /INTRQ fired a premature NMI and aborted DragonDOS's boot read.
             WD17XXFDC fdc = new WD17XXFDC(startPort: 0, length: 4, name: "FDC");

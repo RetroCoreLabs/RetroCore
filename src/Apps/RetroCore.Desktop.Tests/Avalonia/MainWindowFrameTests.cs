@@ -199,14 +199,15 @@ namespace RetroCore.Desktop.Tests.Avalonia
             });
         }
 
-        /// <summary>The commands of the bus windows open one copy each, change it, and ui.state tells what it shows.</summary>
+        /// <summary>The commands ui.iec.* and ui.bus.* open one window, change it, and ui.state tells what it shows.</summary>
         [AvaloniaTest]
         public void BusWindowCommands_OpenOneCopy_AndTellTheState()
         {
             using TempRetroCoreRoot temp = TempRetroCoreRoot.Create("RetroCoreFrame");
             Run(window =>
             {
-                Assert.That(RunLine(window, "ui.state"), Does.Contain("IEC bus window: closed").And.Contain("bus activity window: closed"));
+                Assert.That(RunLine(window, "ui.state"), Does.Contain("IEC bus page: closed").And.Contain("bus activity window: closed"));
+                SwitchTo(window, "c64");
                 RunLine(window, "ui.iec.open");
                 RunLine(window, "ui.iec.show --device 9 --errors");
                 RunLine(window, "ui.iec.bytes commands");
@@ -214,11 +215,10 @@ namespace RetroCore.Desktop.Tests.Avalonia
                 RunLine(window, "ui.bus.view timeline");
                 PumpFor(50);
 
-                Assert.That(window.OwnedWindows, Has.Count.EqualTo(2), "one of each");
-                Assert.That(RunLine(window, "ui.state"), Does.Contain("device: 9, channel: all, errors only, bytes: commands").And.Contain("bus activity window: open, timeline"));
+                Assert.That(window.OwnedWindows, Has.Count.EqualTo(1), "both are the same window");
+                Assert.That(RunLine(window, "ui.state"), Does.Contain("device: 9, channel: all, errors only, bytes: commands").And.Contain("bus activity window: open, page: all"));
 
                 RunLine(window, "ui.iec.close");
-                RunLine(window, "ui.bus.close");
                 PumpFor(50);
                 Assert.That(window.OwnedWindows, Is.Empty);
             });

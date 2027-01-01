@@ -566,7 +566,7 @@ namespace RetroCore.Chips.Ibm.Video
         /// - Repository: viler-int10h/vga-text-mode-fonts (GitHub)
         /// - File: FONTS/PC-IBM/MDA9.F14 (binary ROM dump)
         /// - Source: IBM PC MDA Character Generator ROM (circa 1981)
-        /// - License: Public domain (original IBM PC ROM font)
+        /// - Licence: the letter shapes are IBM's; that repository has no licence file
         /// - SHA-1: Verified against known-good ROM dumps
         ///
         /// EQUIVALENT HARDWARE CHIPS:

@@ -172,12 +172,8 @@ This is the single subtlest part of the Sun-3 architecture and the
 cause of multiple emulator-port bugs.
 
 The PROM image is mapped into the OBIO bus at PA `0x100000..0x10FFFF`
-(64 KiB window). The TME emulator notes (`tme-0.8/machine/sun3/sun3-mmu.c`
-line 612-619):
-
-> the virtual page frame is actually used to form the physical address
-
-In other words: when the CPU reads OBIO `0x100000 + X`, the byte
+(64 KiB window). The PROM chip takes the address bits above the page
+offset from the virtual address: when the CPU reads OBIO `0x100000 + X`, the byte
 returned is `PROM[VA & (PROM_SIZE - 1)]` — where `VA` is the
 *pre-translation virtual address*, **not** `X` itself.
 
@@ -189,23 +185,11 @@ PA-indexed mirror would return `PROM[0x1350]` — a random function
 prologue. The correct VA-indexed mirror returns `PROM[0xD350]` — the
 actual table data.
 
-### Implementation note (RetroCore — also applies to Sun-2, Sun-3x)
+### Implementation note
 
-`Sun3ObioPromMirror.ReadByte` consults `Sun3MMU.LastTranslatedVA`
-(set by `Sun3MMU.Translate` on every regular CPU access). The
-formula is verbatim port of legacy `MachineSun3Memory.cs:2635-2640`:
-
-```
-va         = mmu.LastTranslatedVA
-promOffset = (va & (promSize - 1) & ~0x1FFF)   // page-aligned VA bits
-           | (pa & 0x1FFF)                      // per-byte page offset from PA
-           // (legacy uses va & 0x1FFF; pa & 0x1FFF is identical
-           //  when MMU + bus dispatch use byte-by-byte translation,
-           //  but pa & 0x1FFF is correct when the bus splits a 32-bit
-           //  read into 4 consecutive ReadByte calls that share one
-           //  translation — which is what RetroCore's SystemBus does.)
-return prom[promOffset & (promSize - 1)]
-```
+`Sun3ObioPromMirror.ReadByte` takes the address bits above the 8 KB page
+from `Sun3MMU.LastTranslatedVA` (set by `Sun3MMU.Translate` on every
+regular CPU access) and the bits inside the page from the bus address.
 
 This back-references `Sun3MMU` from the chip — an Abstractions-tier
 layering inversion that's a known concern (Option B: plumb VA via a per-access `BusAccessContext`
@@ -273,8 +257,6 @@ SDVMA, no VIDEO bit since bwtwo is off) instead of the usual `0xA8`.
 
 ## 10. References
 
-- TME (Tom's Emulator) — `~/Emulators/68k/SUN/tme-0.8/machine/sun3/sun3-mmu.c`
-- MAME `src/mame/sun/sun3.cpp`
 - http://cholla.mmto.org/sun/sun3-60/mmu_setup.html
 - SunOS 4.1.3 `sys/sun3/include/eeprom.h` (EEPROM layout)
 - Legacy emulator: `Emulated.Machines/Sun/Sun3/MachineSun3Memory.cs` (the

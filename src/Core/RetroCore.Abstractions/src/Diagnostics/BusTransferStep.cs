@@ -27,6 +27,12 @@ namespace RetroCore.Abstractions.Diagnostics
         /// <summary>Gets the number of the first trace record of the step.</summary>
         public long Record { get; }
 
+        /// <summary>Gets or sets the number of the last trace record of the step; 0 when the bus does not say.</summary>
+        public long LastRecord { get; set; }
+
+        /// <summary>Gets or sets the bytes of a command or an answer, which are not data; null when it has none.</summary>
+        public byte[]? Raw { get; set; }
+
         /// <summary>Gets the time it starts, in the trace's clock.</summary>
         public ulong Start { get; }
 

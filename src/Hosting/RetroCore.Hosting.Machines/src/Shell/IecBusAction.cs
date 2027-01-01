@@ -7,7 +7,7 @@
 
 namespace RetroCore.Hosting.Machines.Shell
 {
-    /// <summary>What a <c>ui.iec.*</c> command does with the window of the IEC bus.</summary>
+    /// <summary>What a <c>ui.iec.*</c> command does with the page of the IEC bus in the bus activity window.</summary>
     public enum IecBusAction
     {
         /// <summary>Opens it, or brings it to the front.</summary>

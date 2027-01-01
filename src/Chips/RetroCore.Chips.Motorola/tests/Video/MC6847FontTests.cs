@@ -24,13 +24,13 @@ namespace RetroCore.Chips.Motorola.Tests.Video
         [Test]
         public void EveryCharacter_LiesInItsFiveBySevenDots()
         {
-            Assert.That(Font.font_6847, Has.Length.EqualTo(Characters * Rows));
+            Assert.That(Font.Mc6847, Has.Length.EqualTo(Characters * Rows));
             for (int character = 0; character < Characters; character++)
             {
                 for (int row = 0; row < Rows; row++)
                 {
                     int allowed = row >= 3 && row <= 9 ? 0b0011_1110 : 0;
-                    Assert.That(Font.font_6847[(character * Rows) + row] & ~allowed, Is.Zero,
+                    Assert.That(Font.Mc6847[(character * Rows) + row] & ~allowed, Is.Zero,
                         $"character {character:X2}h row {row}");
                 }
             }
@@ -56,7 +56,7 @@ namespace RetroCore.Chips.Motorola.Tests.Video
                     if (rows[row][column] == '#') expected |= 0b0010_0000 >> column;
                 }
 
-                Assert.That(Font.font_6847[(code * Rows) + 3 + row], Is.EqualTo((byte)expected), $"row {row}");
+                Assert.That(Font.Mc6847T1[(code * Rows) + 1 + row], Is.EqualTo((byte)expected), $"row {row}");
             }
         }
 
@@ -68,7 +68,7 @@ namespace RetroCore.Chips.Motorola.Tests.Video
             {
                 for (int second = first + 1; second < Characters; second++)
                 {
-                    bool same = Font.font_6847.AsSpan(first * Rows, Rows).SequenceEqual(Font.font_6847.AsSpan(second * Rows, Rows));
+                    bool same = Font.Mc6847.AsSpan(first * Rows, Rows).SequenceEqual(Font.Mc6847.AsSpan(second * Rows, Rows));
                     Assert.That(same, Is.False, $"{first:X2}h and {second:X2}h");
                 }
             }
@@ -81,7 +81,7 @@ namespace RetroCore.Chips.Motorola.Tests.Video
         [TestCase(0b0001, 6, 11, 0x0F)]
         public void SemigraphicsFour_EachBitLightsItsBlock(int bits, int firstRow, int lastRow, int dots)
         {
-            CheckBlock(Font.semi_graph_4, 16, bits, firstRow, lastRow, dots);
+            CheckBlock(Font.Semigraphics4, 16, bits, firstRow, lastRow, dots);
         }
 
         // Table 3 (page 19) and Figure 21 (page 21): six blocks of 4 by 4 dots, L5 top left, L4 top right, and so on down.
@@ -93,20 +93,18 @@ namespace RetroCore.Chips.Motorola.Tests.Video
         [TestCase(0b000001, 8, 11, 0x0F)]
         public void SemigraphicsSix_EachBitLightsItsBlock(int bits, int firstRow, int lastRow, int dots)
         {
-            CheckBlock(Font.semi_graph_6, 64, bits, firstRow, lastRow, dots);
+            CheckBlock(Font.Semigraphics6, 64, bits, firstRow, lastRow, dots);
         }
 
         // In every pattern of the table the block is lit when its bit is set, and dark when it is not.
-        private static void CheckBlock(byte[,] table, int patterns, int bits, int firstRow, int lastRow, int dots)
+        private static void CheckBlock(Func<int, int, byte> table, int patterns, int bits, int firstRow, int lastRow, int dots)
         {
-            Assert.That(table.GetLength(0), Is.EqualTo(patterns));
-            Assert.That(table.GetLength(1), Is.EqualTo(Rows));
             for (int pattern = 0; pattern < patterns; pattern++)
             {
                 int expected = (pattern & bits) != 0 ? dots : 0;
                 for (int row = firstRow; row <= lastRow; row++)
                 {
-                    Assert.That(table[pattern, row] & dots, Is.EqualTo(expected), $"pattern {pattern} row {row}");
+                    Assert.That(table(pattern, row) & dots, Is.EqualTo(expected), $"pattern {pattern} row {row}");
                 }
             }
         }

@@ -48,7 +48,15 @@ namespace RetroCore.CPU.ND500
                 return;
             }
 
-            // A SOLO inside an already-open region does NOT trap here, and does NOT
+            // ND-500: a SOLO inside an open region is a switch error, bit 31, and it traps. Word 002661B tests bit 4 of the status, 002662B jumps to
+            // 002667B, and 002670B turns on bit 31 and goes to the trap. The manual (16.1) calls it a time-out, bit 30.
+            if (cpu.Generation == Servicer.Nd500Generation.ND500 && regs.ST.PSD)
+            {
+                cpu.RaiseTrap(CpuND500.TrapCondition.DE, regs.PC, 0, "SOLO when the process switch is disabled already");
+                return;
+            }
+
+            // ND-5000: A SOLO inside an already-open region does NOT trap here, and does NOT
             // restart the timer. Both used to be wrong: this raised DT immediately on
             // a nested unprivileged SOLO, which traps two instructions into a region
             // the manual explicitly allows to run for 256.

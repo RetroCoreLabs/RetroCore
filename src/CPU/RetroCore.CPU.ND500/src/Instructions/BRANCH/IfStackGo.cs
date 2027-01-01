@@ -57,6 +57,10 @@ namespace RetroCore.CPU.ND500
 
             // Check if specified bit in status register is set
             bool bitSet = !outside && IsStatusBitSet(bitNumber);
+            if (!outside)
+            {
+                cpu.ResetLimitBit();
+            }
 
             // "IF -ST GO" branches when the named status bit is CLEAR, which is what the
             // minus in the mnemonic says and what the negated opcodes 0xFD65 and 0xFC84 are
@@ -79,8 +83,8 @@ namespace RetroCore.CPU.ND500
                 // Add displacement to program counter (relative to instruction START address)
                 regs.PC = (uint)(fi.StartAddress + displacement);
 
-                // Handle branch trap (BT) if jump occurs
-                cpu.TrapBranch(regs.PC);
+                // Handle branch trap (BT) if jump occurs: at the end of the instruction, and only when it is enabled
+                cpu.NoteJump();
 
                 // DEBUG: Logger.Log($"ND-500: IF ST GO instruction stub at PC={regs.PC:X8} (bit {bitNumber} set, simulated jump by {displacement})", Logger.LogLevel.Machine);
             }

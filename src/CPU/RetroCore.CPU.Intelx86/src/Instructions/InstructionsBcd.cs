@@ -11,28 +11,30 @@ using RetroCore.CPU.Intelx86.CycleTiming;
 namespace RetroCore.CPU.Intelx86.Instructions
 {
     /// <summary>
-    /// BCD / ASCII adjust instructions for the Intel 8086 / 8088 — AAA, AAS,
-    /// AAM, AAD, DAA, DAS. These have subtle silicon-observed flag behaviour;
-    /// the algorithms here mirror the legacy implementations byte-for-byte
-    /// (legacy itself is matched against the SingleStepTests/8088 dataset).
+    /// BCD / ASCII adjust instructions for the Intel x86 family — AAA, AAS,
+    /// AAM, AAD, DAA, DAS. The flags the manuals leave undefined, and the
+    /// differences between the processors, are those of the recorded chips of
+    /// the SingleStepTests data.
     /// </summary>
     /// <remarks>
-    /// <para>
     /// <b>Opcode coverage:</b> <c>0x37</c> AAA, <c>0x3F</c> AAS, <c>0xD4</c>
     /// AAM imm8, <c>0xD5</c> AAD imm8, <c>0x27</c> DAA, <c>0x2F</c> DAS.
-    /// </para>
-    /// <para>
-    /// <b>Legacy semantic reference:</b>
-    /// <c>Emulated.HW/Intel/CPU/IX86/Instructions/{AAA,AAS,AAM,AAD,DAA,DAS}.cs</c>.
-    /// DAA / DAS use the QEMU-style two-step adjust with the AMD D8088
-    /// undocumented 0x9F upper-nibble threshold when AF was already set.
-    /// </para>
     /// </remarks>
     internal static partial class Instructions
     {
         // ── 0x37 — AAA ──────────────────────────────────────────────────
 
-        /// <summary><c>0x37</c> — AAA: ASCII adjust AL after addition.</summary>
+        /// <summary><c>0x37</c> — AAA: ASCII adjust AL after addition. Makes one decimal digit in AL and counts AH up by one on a decimal carry.</summary>
+        /// <remarks>
+        /// <para>Steps: Intel SDM Vol. 2A, "AAA". If the low four bits of AL are above 9, or AF is set, 6 is added
+        /// to AL and 1 to AH, and AF and CF are set; else AF and CF are cleared. Bits 4-7 of AL are then cleared.</para>
+        /// <para>80286 and later add 106H to the whole of AX, so a carry out of AL + 6 also goes into AH (SDM:
+        /// "AX := AX + 106H"). The 8086 adds to AL and to AH separately and drops that carry (80C186XL User's
+        /// Manual, 1995, table C-4: "(AL) + 6", "(AH) + 1"). SingleStepTests 8088, 8086, 80286 and 80386,
+        /// file 37, show both.</para>
+        /// <para>OF, SF, ZF and PF are undefined in the manuals. In those same files they are always the flags of
+        /// the byte addition AL + 6 (AL + 0 when nothing is adjusted), taken before bits 4-7 are cleared.</para>
+        /// </remarks>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         // Clock cycles per CPU (see CyclesAttribute): Reg = register operands or none, Mem = memory operand without the address cost; not yet checked against a manual.
         [Cycles(CpuLevel.Intel8086, Reg = 4)]
@@ -43,45 +45,37 @@ namespace RetroCore.CPU.Intelx86.Instructions
         [Cycles(CpuLevel.Intel80486, Reg = 3, Source = "i486 PRM (1992), ch26 486prm.txt line 23560; App E 486prm.txt line 35694 (page E-10, PDF p.822)")]
         internal static void OpAaa_37(ref CpuState8086 cpu)
         {
-            int al = cpu.AX & 0xFF;
-            int ah = (cpu.AX >> 8) & 0xFF;
-            // RCA 2026-05-18: 8088 silicon for AAA computes SF/ZF/PF from
-            // the INTERMEDIATE AL value (after the conditional +6 but
-            // BEFORE the &0x0F mask). Empirically verified across SST/8088
-            // cases for opcode 37: adjust-branch flags come from (AL+6),
-            // no-adjust-branch flags come from original AL. OF is cleared.
-            // Intel spec marks these "undefined"; this rule matches silicon.
-            byte alFlagSource;
-            if ((al & 0x0F) > 9 || cpu.AF)
+            ushort ax = cpu.AX;
+            byte al = (byte)ax;
+            bool adjust = (al & 0x0F) > 9 || cpu.AF;
+
+            // The byte addition gives OF, SF, ZF and PF. AF and CF are set below.
+            byte sum = FlagCompute.Add8(ref cpu, al, adjust ? (byte)0x06 : (byte)0x00);
+            if (adjust)
             {
-                int alPlus6 = al + 6;                    // may exceed 0xFF
-                alFlagSource = (byte)(alPlus6 & 0xFF);
-                al = alPlus6 & 0x0F;
-                // 80286+ perform AX += 0x106, so the carry out of AL+6
-                // propagates into AH; the 8086/8088 (AMD D8088) only add 1 to
-                // AH and drop that carry.
-                int ahInc = cpu.BcdStandardAdjust ? (1 + (alPlus6 >> 8)) : 1;
-                ah = (ah + ahInc) & 0xFF;
-                cpu.AF = true;
-                cpu.CF = true;
+                ax = cpu.BcdStandardAdjust
+                    ? (ushort)(ax + 0x0106)
+                    : (ushort)(((ax + 0x0100) & 0xFF00) | sum);
             }
-            else
-            {
-                alFlagSource = (byte)al;
-                al &= 0x0F;
-                cpu.AF = false;
-                cpu.CF = false;
-            }
-            cpu.AX = (ushort)((ah << 8) | al);
-            cpu.SF = (alFlagSource & 0x80) != 0;
-            cpu.ZF = alFlagSource == 0;
-            cpu.PF = FlagCompute.ParityLut[alFlagSource];
-            cpu.OF = false;
+
+            cpu.AX = (ushort)(ax & 0xFF0F);
+            cpu.AF = adjust;
+            cpu.CF = adjust;
         }
 
         // ── 0x3F — AAS ──────────────────────────────────────────────────
 
-        /// <summary><c>0x3F</c> — AAS: ASCII adjust AL after subtraction.</summary>
+        /// <summary><c>0x3F</c> — AAS: ASCII adjust AL after subtraction. Makes one decimal digit in AL and counts AH down by one on a decimal borrow.</summary>
+        /// <remarks>
+        /// <para>Steps: Intel SDM Vol. 2A, "AAS". If the low four bits of AL are above 9, or AF is set, 6 is taken
+        /// from AL and 1 from AH, and AF and CF are set; else AF and CF are cleared. Bits 4-7 of AL are then cleared.</para>
+        /// <para>80286 and later take the 6 from the whole of AX, so a borrow out of AL - 6 also goes into AH (SDM:
+        /// "AX := AX - 6; AH := AH - 1"). The 8086 takes from AL and from AH separately and drops that borrow
+        /// (80C186XL User's Manual, 1995, table C-4: "(AL) - 6", "(AH) - 1"). SingleStepTests 8088, 8086,
+        /// 80286 and 80386, file 3F, show both.</para>
+        /// <para>OF, SF, ZF and PF are undefined in the manuals. In those same files they are always the flags of
+        /// the byte subtraction AL - 6 (AL - 0 when nothing is adjusted), taken before bits 4-7 are cleared.</para>
+        /// </remarks>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         // Clock cycles per CPU (see CyclesAttribute): Reg = register operands or none, Mem = memory operand without the address cost; not yet checked against a manual.
         [Cycles(CpuLevel.Intel8086, Reg = 4)]
@@ -92,35 +86,22 @@ namespace RetroCore.CPU.Intelx86.Instructions
         [Cycles(CpuLevel.Intel80486, Reg = 3, Source = "i486 PRM (1992), ch26 486prm.txt line 23692; App E 486prm.txt line 35694 (page E-10, PDF p.822)")]
         internal static void OpAas_3F(ref CpuState8086 cpu)
         {
-            int al = cpu.AX & 0xFF;
-            int ah = (cpu.AX >> 8) & 0xFF;
-            // RCA 2026-05-18: see AAA -- flags from intermediate AL
-            // (after -6 if adjust, else original) before the &0x0F mask.
-            byte alFlagSource;
-            if ((al & 0x0F) > 9 || cpu.AF)
+            ushort ax = cpu.AX;
+            byte al = (byte)ax;
+            bool adjust = (al & 0x0F) > 9 || cpu.AF;
+
+            // The byte subtraction gives OF, SF, ZF and PF. AF and CF are set below.
+            byte difference = FlagCompute.Sub8(ref cpu, al, adjust ? (byte)0x06 : (byte)0x00);
+            if (adjust)
             {
-                int alMinus6 = al - 6;                   // may go negative
-                alFlagSource = (byte)(alMinus6 & 0xFF);
-                al = alMinus6 & 0x0F;
-                // 80286+ perform AX -= 0x106, so the borrow out of AL-6
-                // propagates into AH; the 8086/8088 only subtract 1 from AH.
-                int ahDec = cpu.BcdStandardAdjust ? (1 + (alMinus6 < 0 ? 1 : 0)) : 1;
-                ah = (ah - ahDec) & 0xFF;
-                cpu.AF = true;
-                cpu.CF = true;
+                ax = cpu.BcdStandardAdjust
+                    ? (ushort)(ax - 0x0106)
+                    : (ushort)(((ax - 0x0100) & 0xFF00) | difference);
             }
-            else
-            {
-                alFlagSource = (byte)al;
-                al &= 0x0F;
-                cpu.AF = false;
-                cpu.CF = false;
-            }
-            cpu.AX = (ushort)((ah << 8) | al);
-            cpu.SF = (alFlagSource & 0x80) != 0;
-            cpu.ZF = alFlagSource == 0;
-            cpu.PF = FlagCompute.ParityLut[alFlagSource];
-            cpu.OF = false;
+
+            cpu.AX = (ushort)(ax & 0xFF0F);
+            cpu.AF = adjust;
+            cpu.CF = adjust;
         }
 
         // ── 0xD4 — AAM imm8 ─────────────────────────────────────────────
@@ -210,7 +191,19 @@ namespace RetroCore.CPU.Intelx86.Instructions
 
         // ── 0x27 — DAA ──────────────────────────────────────────────────
 
-        /// <summary><c>0x27</c> — DAA: decimal adjust AL after addition. Two-step adjust per QEMU + AMD D8088 0x9F upper-nibble quirk.</summary>
+        /// <summary><c>0x27</c> — DAA: decimal adjust AL after addition. Makes two packed decimal digits in AL.</summary>
+        /// <remarks>
+        /// <para>Steps: Intel SDM Vol. 2A, "DAA". Both tests look at AL and CF as they were before the instruction.
+        /// Low digit: if the low four bits of AL are above 9, or AF is set, add 6 and set AF, else clear AF.
+        /// High digit: if AL was above 99H, or CF was set, add 60H and set CF, else clear CF.</para>
+        /// <para>The 80286, 80386 and i486 manuals test "AL &gt; 9FH" after the 6 is added. That gives another result
+        /// for AL = FAH-FFH with CF clear, and there the chips follow the SDM
+        /// (SingleStepTests 80286 and 80386, file 27).</para>
+        /// <para>8086 and 8088: when AF is set the high digit is adjusted only from AL = A0H, not from 9AH
+        /// (SingleStepTests 8088 and 8086, file 27: AL = 9AH-9FH with AF set and CF clear gets only the 6).</para>
+        /// <para>SF, ZF and PF follow the result. OF is undefined in the manuals; in all those files it is the
+        /// overflow of one byte addition of the whole correction (0, 6, 60H or 66H).</para>
+        /// </remarks>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         // Clock cycles per CPU (see CyclesAttribute): Reg = register operands or none, Mem = memory operand without the address cost; not yet checked against a manual.
         [Cycles(CpuLevel.Intel8086, Reg = 4)]
@@ -221,52 +214,36 @@ namespace RetroCore.CPU.Intelx86.Instructions
         [Cycles(CpuLevel.Intel80486, Reg = 2, Source = "i486 PRM (1992), ch26 486prm.txt line 25427; App E 486prm.txt line 35792 (page E-11, PDF p.823)")]
         internal static void OpDaa_27(ref CpuState8086 cpu)
         {
-            int oldAl = cpu.AX & 0xFF;
-            int al = oldAl;
-            bool oldCf = cpu.CF;
-            bool oldAf = cpu.AF;
+            byte al = (byte)cpu.AX;
+            bool adjustLow = (al & 0x0F) > 9 || cpu.AF;
+            int highLimit = cpu.AF && !cpu.BcdStandardAdjust ? 0x9F : 0x99;
+            bool adjustHigh = al > highLimit || cpu.CF;
+            byte correction = (byte)((adjustLow ? 0x06 : 0x00) | (adjustHigh ? 0x60 : 0x00));
 
-            if ((al & 0x0F) > 9 || oldAf)
-            {
-                al = (al + 6) & 0xFF;
-                cpu.AF = true;
-            }
-            else
-            {
-                cpu.AF = false;
-            }
-
-            // Second step. The 80286+ use the documented Intel compare
-            // (old_AL > 0x99 OR old_CF); the 8086/8088 (AMD D8088) use the
-            // AF-dependent 0x9F-boundary quirk.
-            bool daaCarryAdjust = cpu.BcdStandardAdjust
-                ? (oldAl > 0x99 || oldCf)
-                : ((oldAl > 0x99 && !oldAf) || oldAl > 0x9F || oldCf);
-            if (daaCarryAdjust)
-            {
-                al = (al + 0x60) & 0xFF;
-                cpu.CF = true;
-            }
-            else
-            {
-                cpu.CF = false;
-            }
-
-            cpu.AX = (ushort)((cpu.AX & 0xFF00) | (al & 0xFF));
-            byte r = (byte)al;
-            cpu.SF = (r & 0x80) != 0;
-            cpu.ZF = r == 0;
-            cpu.PF = FlagCompute.ParityLut[r];
-            // RCA 2026-05-18: DAA OF — Intel spec says undefined; real
-            // 8088 silicon (per SingleStepTests/8088) sets OF when the
-            // adjust pushes a positive AL into negative space (bit 7
-            // transitions 0 → 1). Mirrors legacy DAA.cs:108-109.
-            cpu.OF = ((oldAl & 0x80) == 0) && ((r & 0x80) != 0);
+            // The byte addition gives OF, SF, ZF and PF. AF and CF tell which digits were adjusted.
+            byte result = FlagCompute.Add8(ref cpu, al, correction);
+            cpu.AX = (ushort)((cpu.AX & 0xFF00) | result);
+            cpu.AF = adjustLow;
+            cpu.CF = adjustHigh;
         }
 
         // ── 0x2F — DAS ──────────────────────────────────────────────────
 
-        /// <summary><c>0x2F</c> — DAS: decimal adjust AL after subtraction.</summary>
+        /// <summary><c>0x2F</c> — DAS: decimal adjust AL after subtraction. Makes two packed decimal digits in AL.</summary>
+        /// <remarks>
+        /// <para>Steps: Intel SDM Vol. 2A, "DAS". Both tests look at AL and CF as they were before the instruction.
+        /// Low digit: if the low four bits of AL are above 9, or AF is set, take away 6 and set AF, else clear AF.
+        /// High digit: if AL was above 99H, or CF was set, take away 60H and set CF.
+        /// CF is also set when taking away the 6 borrows, which is when AL was below 6.</para>
+        /// <para>The 80286, 80386 and i486 manuals test "AL &gt; 9FH" after the 6 is taken away. That gives another
+        /// result for some values of AL, and there the chips follow the SDM
+        /// (SingleStepTests 80286 and 80386, file 2F).</para>
+        /// <para>8086 and 8088: when AF is set the high digit is adjusted only from AL = A0H, not from 9AH, and the
+        /// borrow of the low digit does not set CF (SingleStepTests 8088 and 8086, file 2F: AL = 9AH-9FH and
+        /// AL = 00H-05H, with AF set and CF clear).</para>
+        /// <para>SF, ZF and PF follow the result. OF is undefined in the manuals; in all those files it is the
+        /// overflow of one byte subtraction of the whole correction (0, 6, 60H or 66H).</para>
+        /// </remarks>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         // Clock cycles per CPU (see CyclesAttribute): Reg = register operands or none, Mem = memory operand without the address cost; not yet checked against a manual.
         [Cycles(CpuLevel.Intel8086, Reg = 4)]
@@ -277,52 +254,18 @@ namespace RetroCore.CPU.Intelx86.Instructions
         [Cycles(CpuLevel.Intel80486, Reg = 2, Source = "i486 PRM (1992), ch26 486prm.txt line 25482; App E 486prm.txt line 35792 (page E-11, PDF p.823)")]
         internal static void OpDas_2F(ref CpuState8086 cpu)
         {
-            int al = cpu.AX & 0xFF;
-            int al1 = al;
-            bool oldCf = cpu.CF;
-            bool oldAf = cpu.AF;
+            byte al = (byte)cpu.AX;
+            bool adjustLow = (al & 0x0F) > 9 || cpu.AF;
+            int highLimit = cpu.AF && !cpu.BcdStandardAdjust ? 0x9F : 0x99;
+            bool adjustHigh = al > highLimit || cpu.CF;
+            bool lowBorrow = cpu.BcdStandardAdjust && adjustLow && al < 0x06;
+            byte correction = (byte)((adjustLow ? 0x06 : 0x00) | (adjustHigh ? 0x60 : 0x00));
 
-            bool newAf = false;
-            bool newCf = false;
-
-            if ((al & 0x0F) > 9 || oldAf)
-            {
-                newAf = true;
-                // CF from the first step = old_CF OR borrow-out of (AL - 6).
-                // The borrow occurs whenever AL < 6. The 80286+ use that
-                // straight rule; the 8086/8088 (AMD D8088) gate the AL<6 term
-                // on !oldAf (the same quirk family as the second-step compare).
-                bool step1Borrow = cpu.BcdStandardAdjust
-                    ? (al < 6 || oldCf)
-                    : ((al < 6 && !oldAf) || oldCf);
-                if (step1Borrow)
-                {
-                    newCf = true;
-                }
-                al = (al - 6) & 0xFF;
-            }
-
-            // Second step — 80286+ use the documented compare; 8086/8088 quirk.
-            bool dasBorrowAdjust = cpu.BcdStandardAdjust
-                ? (al1 > 0x99 || oldCf)
-                : ((al1 > 0x99 && !oldAf) || al1 > 0x9F || oldCf);
-            if (dasBorrowAdjust)
-            {
-                al = (al - 0x60) & 0xFF;
-                newCf = true;
-            }
-
-            cpu.AX = (ushort)((cpu.AX & 0xFF00) | (al & 0xFF));
-            cpu.AF = newAf;
-            cpu.CF = newCf;
-            byte r = (byte)al;
-            cpu.SF = (r & 0x80) != 0;
-            cpu.ZF = r == 0;
-            cpu.PF = FlagCompute.ParityLut[r];
-            // RCA 2026-05-18: DAS OF — set when the adjust pushes a
-            // negative AL into positive space (bit 7 transitions 1 → 0).
-            // Mirrors legacy DAS.cs OF rule for the subtraction direction.
-            cpu.OF = ((al1 & 0x80) != 0) && ((r & 0x80) == 0);
+            // The byte subtraction gives OF, SF, ZF and PF. AF and CF tell which digits were adjusted.
+            byte result = FlagCompute.Sub8(ref cpu, al, correction);
+            cpu.AX = (ushort)((cpu.AX & 0xFF00) | result);
+            cpu.AF = adjustLow;
+            cpu.CF = adjustHigh || lowBorrow;
         }
     }
 }

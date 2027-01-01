@@ -60,8 +60,8 @@ Port in progress. See `Docs/` for the original schematics and hardware/MMU/LCD s
 scans. The KERNAL, application and character ROMs (the `13apr` prototype set) are files
 the user puts in the machine ROMs folder; see "ROMs" above.
 
-> Clean-room implementation. MAME's `clcd.cpp` and lgb's `xemu` were used only as
-> behavioural **specifications**; no third-party code was copied. RetroCore is MIT.
+Parts of this package come from [MAME](https://github.com/mamedev/mame), under its own licence: see
+`THIRD-PARTY-NOTICES.txt`. The rest is under the MIT licence.
 
 ## Test reports
 

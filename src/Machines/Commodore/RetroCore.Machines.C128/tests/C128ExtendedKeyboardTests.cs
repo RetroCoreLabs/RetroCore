@@ -19,8 +19,8 @@ namespace RetroCore.Machines.C128.Tests
     /// <c>$D02F</c> register, sensed on CIA1 Port B exactly like a standard key.
     /// </summary>
     /// <remarks>
-    /// Matrix reference: VICE <c>data/C128/gtk3_pos.vkm</c> (Bit 8/9/10 = K0/K1/K2) and
-    /// <c>src/c128/c128cia1.c</c> <c>read_ciapb</c>. Clean-room: behaviour confirmed only.
+    /// Matrix reference: "The C128 keyboard table" in chapter 16 of the Commodore 128
+    /// Programmer's Reference Guide.
     /// </remarks>
     [TestFixture]
     public class C128ExtendedKeyboardTests
@@ -200,7 +200,7 @@ namespace RetroCore.Machines.C128.Tests
         /// <summary>
         /// Through the machine: a <c>$D02F</c> write reaches the keyboard matrix's K-line
         /// select latch, and the register reads back what was written with bits 3-7 floating
-        /// high ($F8 mask), per VICE's <c>$D02F</c> read path.
+        /// high ($F8 mask), as the Commodore 128 Programmer's Reference Guide says (chapter 16).
         /// </summary>
         [Test]
         public void D02F_WriteReachesMatrix_AndReadsBackWithHighMask()

@@ -18,7 +18,7 @@ namespace RetroCore.CPU.Intelx86.Tests.Instructions
     /// limit check (the valid region lies ABOVE the limit). Reads and fetches are
     /// deliberately not re-validated (descriptor TYPE is checked at load time and
     /// the CS cache legitimately carries a non-code type during the PE→far-JMP
-    /// handshake). dosbox-x: the write-right + Segs.expanddown checks.
+    /// handshake). 80386 PRM sections 6.3.1.1 (type) and 6.3.1.2 (limit).
     /// </summary>
     [TestFixture]
     public class SegmentAccessRightsTests

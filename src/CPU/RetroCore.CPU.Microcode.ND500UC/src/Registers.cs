@@ -14,7 +14,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
     /// <para><b>Register file</b></para>
     /// 32 registers of 64 bits, addressed as most/least 32-bit halves AM#n / AL#n
     /// (Appendix A: AM block ASEL 0-37B, AL block 40B-77B). A D,AD#n destination
-    /// writes BOTH halves. <b>DOCUMENTED, not inferred (2026-09-28, plan item 6.7):</b>
+    /// writes BOTH halves. <b>DOCUMENTED, not inferred (2026-09-28):</b>
     /// ND-05.012.01's mnemonic table gives <c>D,AD</c> as "DEST IS FLOATING DOUBLE REGISTER", and
     /// §"destination" says "Floating double and floating most registers may be directly selected as
     /// destination" - so <c>D,AD#n</c> names the 64-bit DOUBLE register, which is both halves by
@@ -65,9 +65,10 @@ namespace RetroCore.CPU.Microcode.ND500UC
         /// Mask of all S1 DATA-status bits (Z=5, C=6, S=7, O=9, IVO=11, DZ=12,
         /// FU=13, FO=14, BO=15 - ND-05.009.4 §6.5.1 table 7). ST,SAVA rewrites
         /// this group ("all data status bits not mentioned are reset").
+        /// Bit 10 (INR, "inexact result", which the manuals call not used) is in the same register (26D, 5019 sheet 3) and has the same clock.
         /// </summary>
         public const uint S1DataStatusMask =
-            S1Zero | S1Carry | S1Sign | S1Overflow | (1u << 11) | (1u << 12) | (1u << 13) | (1u << 14) | (1u << 15);
+            S1Zero | S1Carry | S1Sign | S1Overflow | (1u << 10) | (1u << 11) | (1u << 12) | (1u << 13) | (1u << 14) | (1u << 15);
 
         /// <summary>
         /// Register file, most significant halves AM#0-37 (octal indexing in the
@@ -207,7 +208,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
         /// </summary>
         /// <remarks>
         /// <para>Used by <c>D,DATAIN</c> and by the prefetch's packed-descriptor staging. The
-        /// distinction matters for plan item 1.5: a plain read whose result nobody consumes is
+        /// distinction matters because three writers share the latch: a plain read whose result nobody consumes is
         /// overwritten harmlessly all the time, while a STAGED value that is overwritten before its
         /// consumer reads it means the consumer got somebody else's number. Only the second is a
         /// defect, so only the second is worth counting separately.</para>
@@ -295,7 +296,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
         /// <remarks>
         /// A per-instance count cannot answer "did ANY vector anywhere lose a value", because the
         /// golden sweep builds a fresh CPU per vector and throws it away. This aggregate can, which
-        /// is what plan item 1.5 needs before the latch is split. Incremented with
+        /// is what has to be known before the latch is split. Incremented with
         /// <c>Interlocked</c> so a parallel fixture cannot corrupt it; it can only undercount if a
         /// runner races, and for a "was it ever non-zero" question undercounting is the safe
         /// direction. Diagnostic only - nothing in the engine reads it.
@@ -497,7 +498,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
         /// Memory modus register MMOD (milestone 5): now a REAL latch - the trap
         /// prelude reads it back for read-modify-writes (011343 <c>MMOD |= BM#5</c>
         /// / 011345 <c>MMOD &amp;= ~BM#5</c> via A,XD,MMOD 704B).
-        /// <para>CORRECTED 2026-09-28 (plan item 3D.7). This used to say "the MODE ITSELF has no
+        /// <para>CORRECTED 2026-09-28. This used to say "the MODE ITSELF has no
         /// behavioral model (addressing stays physical)". Both halves are now false: <b>bit 0</b> is
         /// read as the data-side ALT default area (<c>DataAltDefault</c>), <b>bit 1</b> is AIMMOD on
         /// the instruction side, and <b>bit 5</b> steers the I-walker's probe - and addressing is not
@@ -539,8 +540,8 @@ namespace RetroCore.CPU.Microcode.ND500UC
         /// bits and <see cref="TrapBoard"/> for where they come from.
         /// </summary>
         /// <remarks>
-        /// All fourteen words that read it are in the trap routine and the two page walkers (011025B to 011132B, 012067B, 012207B), while the trap
-        /// is latched. So the engine fills it when a trap is taken and not in every word.
+        /// This is the value kept while a trap is latched. Without a trap the register follows every word, and <see cref="TrapBoard.Information"/> works it out when a word reads it. That happens
+        /// when the microprogram goes to the trap entry itself, for the traps it finds (the jump to 000627B in 000612B, descriptor range).
         /// </remarks>
         public TrapInformation TrapInf;
 
@@ -550,8 +551,19 @@ namespace RetroCore.CPU.Microcode.ND500UC
         /// <summary>The last request for data was in the alternative domain (SALT; 20B, 5109 sheet 2).</summary>
         public bool LastRequestWasAlternative;
 
-        /// <summary>The prefetch has asked for data in the word that runs (PRQ; 5109 sheet 2).</summary>
-        public bool PrefetchAskedForData;
+        /// <summary>
+        /// ATDLY (6F, 5019 sheet 6): the last request of the prefetch for data came in a word with PRF,EOP, so it is for the next instruction.
+        /// </summary>
+        /// <remarks>
+        /// The request (PRQ, sheet 2) is the clock and EOP the data. It goes off 50 ns into the word after one that samples the traps, which is the first word of that
+        /// instruction, and with D,TRAPCLR (FSTMIC, 12G; ISAMP, 15H on sheet 5, holds the sample bit of the word before for that time).
+        /// </remarks>
+        public bool RequestWasForNext;
+
+        /// <summary>
+        /// The word that runs has PRF,EOP.
+        /// </summary>
+        public bool WordHasEop;
 
         /// <summary>
         /// The trace bits have been cleared by SBCLR and not been clocked since (IGNTR low; 27F, 5109 sheet 4). Only the last word of
@@ -610,7 +622,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
         public bool FetchedAtZero;
 
         /// <summary>
-        /// The microcycles with the process switch disabled since the last D,TRAPCLR (2D and 2E, 5109 sheet 6).
+        /// The microcycles with the process switch disabled since the last D,TRAPCLR (10H, 5019 sheet 6).
         /// </summary>
         public byte SwitchOffCycles;
 
@@ -691,7 +703,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
 
         /// <summary>
         /// Number of external-unit operations seen (EXACT/XRES words).
-        /// <para>CORRECTED 2026-09-28 (plan item 3D.7): this used to say the external
+        /// <para>CORRECTED 2026-09-28: this used to say the external
         /// float/BCD/shift unit "is a no-op in milestone 1: an XRES word delivers 0". The float unit
         /// has been real since milestone 7 - see ExtArith. What IS still unmodelled is narrower: the
         /// DOUBLE and BCD EXUNIT paths and a handful of EXFUNC codes, and those REFUSE rather than
@@ -740,7 +752,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
 
         /// <summary>
         /// Number of MVBUS move-bus operations seen.
-        /// <para>CORRECTED 2026-09-28 (plan item 3D.7): "(not modeled)" is stale - the MVBUS field is
+        /// <para>CORRECTED 2026-09-28: "(not modeled)" is stale - the MVBUS field is
         /// decoded and acted on, MV,DTODP among others.</para>
         /// </summary>
         public long MoveBusOps;

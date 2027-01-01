@@ -14,16 +14,19 @@ namespace RetroCore.CPU.ND500.Servicer
         /// <param name="msgBase">Byte address of the message.</param>
         /// <param name="trapNumber">Number of the trap.</param>
         /// <param name="trappingPc">Address of the instruction that trapped.</param>
+        /// <param name="restartPc">Address where the process goes on.</param>
         /// <param name="trapAddress">The address it failed on.</param>
-        private void WriteTrapRecordHead(uint msgBase, ushort trapNumber, uint trappingPc, uint trapAddress)
+        private void WriteTrapRecordHead(uint msgBase, ushort trapNumber, uint trappingPc, uint restartPc, uint trapAddress)
         {
             host.WriteNd100Word(msgBase + (uint)(N5MessageOffsets.STOPR * 2), 2); // TRAPCODE
 
-            // Saved P -> HW 0o12-0o13 and again HW 0o14-0o15 (TRAP_GEN4B [V], width [D])
+            // Trapping P -> HW 0o12-0o13, restart P -> HW 0o14-0o15. TRAP_GEN1C copies two different words (ND-5000 013514B and 013516B, saved by
+            // 013237B and 013240B); the page fault, TRAP_GEN4B [V], width [D], writes one P twice, from where this was first taken.
+            // ND-500: words 224B and 240B of the record (011274B, 011276B).
             host.WriteNd100Word(msgBase + (uint)(N5MessageOffsets.NUMPA * 2), (ushort)(trappingPc >> 16));
             host.WriteNd100Word(msgBase + (uint)(N5MessageOffsets.MCNO * 2), (ushort)(trappingPc & 0xFFFF));
-            host.WriteNd100Word(msgBase + (uint)(N5MessageOffsets.MSWMC * 2), (ushort)(trappingPc >> 16));
-            host.WriteNd100Word(msgBase + (uint)((N5MessageOffsets.MSWMC + 1) * 2), (ushort)(trappingPc & 0xFFFF));
+            host.WriteNd100Word(msgBase + (uint)(N5MessageOffsets.MSWMC * 2), (ushort)(restartPc >> 16));
+            host.WriteNd100Word(msgBase + (uint)((N5MessageOffsets.MSWMC + 1) * 2), (ushort)(restartPc & 0xFFFF));
 
             host.WriteNd100Word(msgBase + (uint)(N5MessageOffsets.TRAPN * 2), trapNumber);
 

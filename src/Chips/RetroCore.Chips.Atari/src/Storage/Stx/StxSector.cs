@@ -10,56 +10,69 @@ using System;
 namespace RetroCore.Chips.Atari.Storage.Stx
 {
     /// <summary>
-    /// One sector inside a PASTI (<c>.stx</c>) track: its on-disk address field
-    /// (track/head/sector/size + CRC), the FDC status the imager recorded, the sector
-    /// data, and the optional weak-bit ("fuzzy") mask.
+    /// One sector of a Pasti (<c>.stx</c>) track: its address field as it stands on the disk, its data, and
+    /// what the image knows about bits and times that are not ordinary.
     /// </summary>
     /// <remarks>
-    /// The status-flag bits mirror the WD1772 status register, so a faithful read path can
-    /// surface the recorded errors (CRC error, record-not-found, deleted-data) exactly as
-    /// the protection expects. Bit 7 (fuzzy) and bit 0 (variable bit width) are PASTI
-    /// extensions used to reproduce copy protection that a plain sector image cannot.
+    /// The fields are those of the sector descriptor in J.-L. Guérin, "Pasti File Documentation" V0.5,
+    /// section 2.2.2.
     /// </remarks>
     public sealed class StxSector
     {
-        /// <summary>Status bit 0 — the sector has variable bit width (timing-based protection).</summary>
-        public const byte FlagVariableTime = 1 << 0;
+        /// <summary>Flag bit 0: the width of the bits changes inside the sector (<see cref="TimingData"/>).</summary>
+        public const byte FlagVariableTime = 0x01;
 
-        /// <summary>Status bit 3 — CRC error / lost data on this sector (intentional on protected disks).</summary>
-        public const byte FlagCrc = 1 << 3;
+        /// <summary>
+        /// Flag bit 3: checksum error, in the data, or in the address field when <see cref="FlagRnf"/> is set too.
+        /// </summary>
+        public const byte FlagCrc = 0x08;
 
-        /// <summary>Status bit 4 — record not found: the sector has an address field but no data.</summary>
-        public const byte FlagRnf = 1 << 4;
+        /// <summary>Flag bit 4: record not found, an address field without data.</summary>
+        public const byte FlagRnf = 0x10;
 
-        /// <summary>Status bit 5 — deleted-data address mark.</summary>
-        public const byte FlagDeleted = 1 << 5;
+        /// <summary>Flag bit 5: the data have the mark for deleted data.</summary>
+        public const byte FlagDeleted = 0x20;
 
-        /// <summary>Status bit 7 — the sector has weak ("fuzzy") bits that read differently each revolution.</summary>
-        public const byte FlagFuzzy = 1 << 7;
+        /// <summary>Flag bit 7: some bits read differently each time (<see cref="FuzzyMask"/>).</summary>
+        public const byte FlagFuzzy = 0x80;
+
+        // The address field of an ordinary sector starts with three A1h sync bytes and the mark FEh, and its
+        // checksum covers them (Guérin, "Floppy disk software"). CRC-CCITT over these four, start FFFFh.
+        private const ushort CrcAfterIdMark = 0xB230;
 
         private readonly byte[]? _data;
         private readonly byte[]? _fuzzyMask;
-        private byte[]? _timingData;
+        private byte[]? _timing;
 
         /// <summary>
-        /// Create a fully-specified sector from its parsed PASTI descriptor.
+        /// Makes a sector from the fields of a sector descriptor.
         /// </summary>
-        /// <param name="dataOffset">Offset of the sector data within the track data region.</param>
-        /// <param name="bitPosition">Bit position of the address field from the track start.</param>
-        /// <param name="readTime">Recorded read time in milliseconds (0 = use the default).</param>
-        /// <param name="idTrack">Address-field track number.</param>
-        /// <param name="idHead">Address-field head/side.</param>
-        /// <param name="idSector">Address-field sector number.</param>
-        /// <param name="idSize">Address-field size code (sector size = <c>128 &lt;&lt; (idSize &amp; 3)</c>).</param>
-        /// <param name="idCrc">Address-field CRC as recorded in the image.</param>
-        /// <param name="fdcStatus">FDC status / flag bits for this sector.</param>
-        /// <param name="reserved">Reserved byte (unused, always 0).</param>
-        /// <param name="data">Sector data bytes, or <see langword="null"/> for a record-not-found sector.</param>
-        /// <param name="fuzzyMask">Weak-bit mask (same length as the data), or <see langword="null"/> when no fuzzy bits.</param>
+        /// <param name="dataOffset">Where the data start, in bytes from the start of the track data.</param>
+        /// <param name="bitPosition">Place on the track in data bits from the index pulse.</param>
+        /// <param name="readTime">Time to read the data in microseconds, 0 for the ordinary time.</param>
+        /// <param name="idTrack">Track number in the address field.</param>
+        /// <param name="idHead">Side number in the address field.</param>
+        /// <param name="idSector">Sector number in the address field.</param>
+        /// <param name="idSize">Size code in the address field.</param>
+        /// <param name="idCrc">Checksum of the address field as it stands on the disk.</param>
+        /// <param name="fdcStatus">The flags, see the Flag constants.</param>
+        /// <param name="reserved">The last byte of the descriptor.</param>
+        /// <param name="data">The data, <see cref="SectorSize"/> bytes, or null for a sector without data.</param>
+        /// <param name="fuzzyMask">One byte for each data byte, a 1 bit for a stable bit; null when all are stable.</param>
+        /// <exception cref="ArgumentException">The data or the mask do not have the length of the sector.</exception>
         public StxSector(
-            uint dataOffset, ushort bitPosition, ushort readTime,
-            byte idTrack, byte idHead, byte idSector, byte idSize, ushort idCrc,
-            byte fdcStatus, byte reserved, byte[]? data, byte[]? fuzzyMask)
+            uint dataOffset,
+            ushort bitPosition,
+            ushort readTime,
+            byte idTrack,
+            byte idHead,
+            byte idSector,
+            byte idSize,
+            ushort idCrc,
+            byte fdcStatus,
+            byte reserved,
+            byte[]? data,
+            byte[]? fuzzyMask)
         {
             DataOffset = dataOffset;
             BitPosition = bitPosition;
@@ -71,99 +84,130 @@ namespace RetroCore.Chips.Atari.Storage.Stx
             IdCrc = idCrc;
             FdcStatus = fdcStatus;
             Reserved = reserved;
+
+            if (data == null && !IsRecordNotFound)
+                throw new ArgumentException("Only a sector with the record-not-found flag can be without data.", nameof(data));
+            if (data != null && data.Length != SectorSize)
+                throw new ArgumentException($"The size code says {SectorSize} bytes, the data have {data.Length}.", nameof(data));
+            if (fuzzyMask != null && fuzzyMask.Length != SectorSize)
+                throw new ArgumentException($"The size code says {SectorSize} bytes, the mask has {fuzzyMask.Length}.", nameof(fuzzyMask));
+
             _data = data;
             _fuzzyMask = fuzzyMask;
         }
 
         /// <summary>
-        /// Create a "simple" 512-byte sector with a synthesised address field — the form a
-        /// standard formatted track uses when the PASTI track carries no descriptor blocks.
+        /// Makes an ordinary sector: right checksum, normal data mark, ordinary speed, no fuzzy bits.
         /// </summary>
-        /// <param name="idTrack">Track number for the synthesised address field.</param>
-        /// <param name="idHead">Head/side for the synthesised address field.</param>
-        /// <param name="idSector">Sector number for the synthesised address field.</param>
-        /// <param name="idSize">Size code (2 = 512 bytes).</param>
-        /// <param name="data">The 512 sector data bytes.</param>
-        /// <returns>A clean, no-error, no-fuzzy sector.</returns>
+        /// <param name="idTrack">Track number.</param>
+        /// <param name="idHead">Side number.</param>
+        /// <param name="idSector">Sector number.</param>
+        /// <param name="idSize">Size code: 0 to 3 for 128, 256, 512 and 1024 bytes.</param>
+        /// <param name="data">The data, as many bytes as the size code says.</param>
+        /// <returns>The sector. Its place on the track is 0.</returns>
         public static StxSector CreateSimple(byte idTrack, byte idHead, byte idSector, byte idSize, byte[] data)
         {
-            return new StxSector(
-                dataOffset: 0, bitPosition: 0, readTime: 0,
-                idTrack: idTrack, idHead: idHead, idSector: idSector, idSize: idSize,
-                idCrc: 0, fdcStatus: 0, reserved: 0, data: data, fuzzyMask: null);
+            ArgumentNullException.ThrowIfNull(data);
+            return CreateSimple(0, 0, idTrack, idHead, idSector, idSize, data);
         }
 
-        /// <summary>Offset of the sector data within the track's data region.</summary>
+        // The same for a sector whose place is known.
+        internal static StxSector CreateSimple(
+            uint dataOffset, ushort bitPosition, byte idTrack, byte idHead, byte idSector, byte idSize, byte[] data)
+        {
+            ushort crc = AddToCrc(CrcAfterIdMark, idTrack);
+            crc = AddToCrc(crc, idHead);
+            crc = AddToCrc(crc, idSector);
+            crc = AddToCrc(crc, idSize);
+            return new StxSector(dataOffset, bitPosition, 0, idTrack, idHead, idSector, idSize, crc, 0, 0, data, null);
+        }
+
+        /// <summary>Where the data start, in bytes from the start of the track data.</summary>
         public uint DataOffset { get; }
 
-        /// <summary>Bit position of the sector's address field from the start of the track.</summary>
+        /// <summary>
+        /// Place of the address field on the track, in data bits from the index pulse. A data bit takes 4
+        /// microseconds, a whole turn about 50000 bits.
+        /// </summary>
         public ushort BitPosition { get; }
 
-        /// <summary>Recorded read time in milliseconds (0 means use the format default).</summary>
+        /// <summary>
+        /// Time to read the data, in microseconds. 0 means the ordinary time, 32 microseconds a byte (16384 for
+        /// 512 bytes); a difference below 2 percent is stored as 0 too.
+        /// </summary>
         public ushort ReadTime { get; }
 
-        /// <summary>Address-field track number (may deliberately mismatch the physical track).</summary>
+        /// <summary>Track number in the address field; it need not be the track the sector is on.</summary>
         public byte IdTrack { get; }
 
-        /// <summary>Address-field head/side.</summary>
+        /// <summary>Side number in the address field.</summary>
         public byte IdHead { get; }
 
-        /// <summary>Address-field sector number.</summary>
+        /// <summary>Sector number in the address field.</summary>
         public byte IdSector { get; }
 
-        /// <summary>Address-field size code; the data size is <c>128 &lt;&lt; (IdSize &amp; 3)</c>.</summary>
+        /// <summary>Size code in the address field, see <see cref="SectorSize"/>.</summary>
         public byte IdSize { get; }
 
-        /// <summary>Address-field CRC as recorded in the image.</summary>
+        /// <summary>Checksum of the address field as it stands on the disk; it may be wrong on purpose.</summary>
         public ushort IdCrc { get; }
 
-        /// <summary>FDC status / flag bits recorded for this sector (see the <c>Flag*</c> constants).</summary>
+        /// <summary>
+        /// The flags. Bits 5, 4 and 3 stand where the disk controller has them in its status register.
+        /// </summary>
         public byte FdcStatus { get; }
 
-        /// <summary>Reserved descriptor byte (unused, always 0).</summary>
+        /// <summary>The last byte of the descriptor, usually 0.</summary>
         public byte Reserved { get; }
 
-        /// <summary>The sector data size in bytes, decoded from <see cref="IdSize"/> (128/256/512/1024).</summary>
+        /// <summary>
+        /// Data bytes in the sector: 128, 256, 512 or 1024. Only the two low bits of the size code count, as in
+        /// the disk controller (P. Putnik, "STX (Pasti) file format description").
+        /// </summary>
         public int SectorSize => 128 << (IdSize & 0x03);
 
-        /// <summary><see langword="true"/> when the sector has an address field but no data (record-not-found).</summary>
+        /// <summary>The sector has an address field but no data.</summary>
         public bool IsRecordNotFound => (FdcStatus & FlagRnf) != 0;
 
-        /// <summary><see langword="true"/> when the sector carries an intentional CRC error.</summary>
+        /// <summary>A checksum is wrong: of the address field when there are no data, else of the data.</summary>
         public bool HasCrcError => (FdcStatus & FlagCrc) != 0;
 
-        /// <summary><see langword="true"/> when the sector has weak ("fuzzy") bits.</summary>
-        public bool HasFuzzyBits => (FdcStatus & FlagFuzzy) != 0 && _fuzzyMask != null;
+        /// <summary>Some bits of the data read differently each time. False for a sector without data.</summary>
+        public bool HasFuzzyBits => (FdcStatus & (FlagFuzzy | FlagRnf)) == FlagFuzzy;
 
-        /// <summary><see langword="true"/> when the sector uses variable bit width (timing protection).</summary>
+        /// <summary>The width of the bits changes inside the sector.</summary>
         public bool HasVariableTime => (FdcStatus & FlagVariableTime) != 0;
 
-        /// <summary>
-        /// The raw sector data, or an empty span for a record-not-found sector. This is the
-        /// stored image; <see cref="HasFuzzyBits"/> sectors read differently each revolution
-        /// (a read path applies the fuzzy mask — see <see cref="FuzzyMask"/>).
-        /// </summary>
-        public ReadOnlySpan<byte> Data => _data is null ? ReadOnlySpan<byte>.Empty : _data;
+        /// <summary>The data, empty for a sector without data.</summary>
+        public ReadOnlySpan<byte> Data => _data;
 
         /// <summary>
-        /// The weak-bit mask (same length as <see cref="Data"/>): a 1 bit marks a bit cell
-        /// whose value is undefined and may read 0 or 1 on any given revolution. Empty when
-        /// the sector has no fuzzy bits.
+        /// One byte for each data byte: a 1 bit is stable, a 0 bit is random and new at every read (section
+        /// 2.2.3). Empty when all bits are stable.
         /// </summary>
-        public ReadOnlySpan<byte> FuzzyMask => _fuzzyMask is null ? ReadOnlySpan<byte>.Empty : _fuzzyMask;
+        public ReadOnlySpan<byte> FuzzyMask => _fuzzyMask;
 
         /// <summary>
-        /// The variable-bit-width timing table for this sector (PASTI revision-2 images):
-        /// one big-endian 16-bit value per 16 FDC bytes, encoding the read time of each
-        /// block (1 unit = 32 FDC cycles @ 8 MHz, plus 28 cycles per block; a standard block
-        /// is ~0x7F/0x80). Empty when the sector has no per-sector timing table (a fixed
-        /// default table applies on revision-0 images). Currently parsed for fidelity /
-        /// diagnostics; a timing-paced read path is a future step.
+        /// The time of each 16 data bytes, two bytes each with the high byte first, in units of 4 microseconds;
+        /// 128 is the ordinary speed (section 2.2.5.2). Empty when the speed does not change.
         /// </summary>
-        public ReadOnlySpan<byte> TimingData => _timingData is null ? ReadOnlySpan<byte>.Empty : _timingData;
+        public ReadOnlySpan<byte> TimingData => _timing;
 
-        /// <summary>Attach the parsed per-sector timing table (set once during image parsing).</summary>
-        /// <param name="timing">The timing-table bytes for this sector.</param>
-        internal void SetTimingData(byte[] timing) => _timingData = timing;
+        /// <summary>
+        /// Sets <see cref="TimingData"/>, which stands behind all sectors in the file.
+        /// </summary>
+        /// <param name="timing">Two bytes for each 16 data bytes.</param>
+        internal void SetTimingData(byte[] timing) => _timing = timing;
+
+        // CRC-CCITT, x^16 + x^12 + x^5 + 1, high bit first (FD179X data sheet, "CRC").
+        private static ushort AddToCrc(ushort crc, byte value)
+        {
+            int sum = crc ^ (value << 8);
+            for (int bit = 0; bit < 8; bit++)
+            {
+                sum = (sum & 0x8000) != 0 ? (sum << 1) ^ 0x1021 : sum << 1;
+            }
+            return (ushort)sum;
+        }
     }
 }

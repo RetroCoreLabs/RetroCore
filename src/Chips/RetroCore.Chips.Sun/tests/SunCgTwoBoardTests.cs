@@ -7,16 +7,16 @@
 
 using RetroCore.Abstractions;
 using RetroCore.Abstractions.Chips;
+using RetroCore.Abstractions.Scheduling;
 using RetroCore.SystemBus;
 using NUnit.Framework;
 
 namespace RetroCore.Chips.Sun.Tests
 {
     /// <summary>
-    /// Verifies SunCgTwoBoard's contiguous 4 MB VME register layout, the
-    /// bitmap/pixmap invalidation state machine, rasterop SWWPIX operations,
-    /// the CSR retrace-fake counter, plane-mask and colormap behaviour, and
-    /// the monochrome-mode display optimization.
+    /// Verifies SunCgTwoBoard's contiguous 4 MB VME register layout, the two
+    /// views of the picture memory (bit planes and pixels), rasterop SWWPIX
+    /// operations, the status register, plane-mask and colormap behaviour.
     /// </summary>
     /// <remarks>
     /// Test deviations vs the legacy <c>Emulated.Tests/Display/SunCgTwoBoardTests.cs</c>:
@@ -24,9 +24,7 @@ namespace RetroCore.Chips.Sun.Tests
     /// old DisplayChipBase API (<c>Read(uint)</c> / <c>Write(uint, byte)</c>).
     /// This fresh fixture exercises the equivalent observable behaviour
     /// against the new <see cref="IMemoryDevice"/> surface and adds explicit
-    /// MachineBuilder integration coverage. SunCgTwoBoard is intentionally
-    /// NOT split into multiple Path C IMemoryDevice properties — see the
-    /// port-note in <c>SunCgTwoBoard.cs</c> for the rationale.
+    /// MachineBuilder integration coverage.
     /// </remarks>
     [TestFixture]
     public class SunCgTwoBoardTests
@@ -101,7 +99,7 @@ namespace RetroCore.Chips.Sun.Tests
             SunCgTwoBoard chip = Make();
             // Write pixel byte 0xFF to pixmap[0] → all 8 colour bits set for THIS pixel only.
             chip.WriteByte(BASE + PIXMAP, 0xFF);
-            // Reading from any bitmap plane should trigger ValidateBitmapsFromPixmap.
+            // The bit planes are another view of the same memory.
             // Pixel 0 is at bit 7 (MSB-first per byte). Only this one pixel is set,
             // so plane 0 byte 0 has just bit 7 set = 0x80. All other plane 0 bits are 0.
             byte plane0Byte0 = chip.ReadByte(BASE + BITMAPS + 0);
@@ -126,10 +124,11 @@ namespace RetroCore.Chips.Sun.Tests
         // ── CSR ───────────────────────────────────────────────────────
 
         [Test]
-        public void Csr_InitialState_HasVideoEnabledAnd1152x900Size()
+        public void Csr_InitialState_IsClearedAnd1152x900Size()
         {
             SunCgTwoBoard chip = Make();
-            Assert.That(chip.IsVideoEnabled, Is.True);
+            // Hardware manual 800-1377-02, page 17: the register "is cleared when a bus reset is issued".
+            Assert.That(chip.IsVideoEnabled, Is.False);
             // Size field bits 15:8 = 0 (1152x900)
             Assert.That(chip.Csr & 0xFF00, Is.EqualTo(0x0000));
         }
@@ -153,16 +152,16 @@ namespace RetroCore.Chips.Sun.Tests
         }
 
         [Test]
-        public void Csr_RetraceBit_SetsEveryTenthRead()
+        public void Csr_RetraceBit_ComesWithTimeAndNotWithReads()
         {
             SunCgTwoBoard chip = Make();
-            byte? retraceByte = null;
-            // Read CSR low byte 10 times; the 10th should have RETRACE (0x80) set.
-            for (int i = 0; i < 10; i++)
+            for (int i = 0; i < 100; i++)
             {
-                retraceByte = chip.ReadByte(BASE + CSR + 1);
+                Assert.That(chip.ReadByte(BASE + CSR + 1) & 0x80, Is.Zero, "the beam is in the picture");
             }
-            Assert.That(retraceByte & 0x80, Is.EqualTo(0x80), "CSR RETRACE faked every 10th read");
+
+            chip.Clock(new SchedulerTick(0, 0, 900));
+            Assert.That(chip.ReadByte(BASE + CSR + 1) & 0x80, Is.EqualTo(0x80), "after the 900 lines of the picture");
         }
 
         // ── Plane mask ────────────────────────────────────────────────
@@ -187,12 +186,13 @@ namespace RetroCore.Chips.Sun.Tests
         // ── Interrupt vector ──────────────────────────────────────────
 
         [Test]
-        public void InterruptVector_WriteRead_BigEndian()
+        public void InterruptVector_WriteRead_HasEightBitsInTheLowByte()
         {
             SunCgTwoBoard chip = Make();
+            // Hardware manual 800-1377-02, page 20: "the 8-bit interrupt vector".
             chip.WriteByte(BASE + INT_VEC + 0, 0x12);
             chip.WriteByte(BASE + INT_VEC + 1, 0x34);
-            Assert.That(chip.InterruptVector, Is.EqualTo((ushort)0x1234));
+            Assert.That(chip.InterruptVector, Is.EqualTo((ushort)0x0034));
         }
 
         // ── Colormap ──────────────────────────────────────────────────
@@ -284,14 +284,16 @@ namespace RetroCore.Chips.Sun.Tests
         public void GetDisplayBuffer_ColormapApplied_ToPixmapPixel()
         {
             SunCgTwoBoard chip = Make();
-            // Set ENABLE_VIDEO (bit 0) + CMAP_UPDATE (bit 1) = 0x03 so colormap writes trigger cook
-            // while video stays enabled.
-            chip.WriteByte(BASE + CSR + 1, 0x03);
             // Write colormap entry 0x42 = (R=0x10, G=0x20, B=0x30).
             // Each entry is 16-bit big-endian, low byte = value.
             chip.WriteByte(BASE + CMAP + (0x42 * 2) + 1, 0x10);            // R[0x42]
             chip.WriteByte(BASE + CMAP + 0x200 + (0x42 * 2) + 1, 0x20);    // G[0x42]
             chip.WriteByte(BASE + CMAP + 0x400 + (0x42 * 2) + 1, 0x30);    // B[0x42]
+
+            // ENABLE_VIDEO (bit 0) + CMAP_UPDATE (bit 1): the screen gets the map at the next retrace.
+            // While the update bit is set the map cannot be written, so it comes after the colours.
+            chip.WriteByte(BASE + CSR + 1, 0x03);
+            chip.Tick();
 
             // Write pixmap[0] = 0x42
             chip.WriteByte(BASE + PIXMAP, 0x42);
@@ -305,7 +307,7 @@ namespace RetroCore.Chips.Sun.Tests
         public void GetDisplayBuffer_VideoDisabled_ReturnsBlack()
         {
             SunCgTwoBoard chip = Make();
-            // Clear ENABLE_VIDEO (bit 0). Low byte currently has bit 0 set → write 0.
+            // Clear ENABLE_VIDEO (bit 0).
             chip.WriteByte(BASE + CSR + 1, 0x00);
             uint[]? buf = ((IDisplayChip)chip).GetDisplayBuffer();
             Assert.That(buf, Is.Not.Null);
@@ -328,14 +330,14 @@ namespace RetroCore.Chips.Sun.Tests
         // ── Reset ─────────────────────────────────────────────────────
 
         [Test]
-        public void Reset_ClearsRamAndRestoresVideoEnable()
+        public void Reset_ClearsRamAndVideoEnable()
         {
             SunCgTwoBoard chip = Make();
             chip.WriteByte(BASE + PIXMAP, 0xAB);
-            chip.WriteByte(BASE + CSR + 1, 0x00); // clear ENABLE_VIDEO
+            chip.WriteByte(BASE + CSR + 1, 0x01); // set ENABLE_VIDEO
             chip.Reset();
             Assert.That(chip.ReadByte(BASE + PIXMAP), Is.EqualTo((byte)0x00));
-            Assert.That(chip.IsVideoEnabled, Is.True);
+            Assert.That(chip.IsVideoEnabled, Is.False);
         }
 
         // ── MachineBuilder integration ────────────────────────────────
@@ -353,25 +355,31 @@ namespace RetroCore.Chips.Sun.Tests
             bus.WriteMemory(BASE + PIXMAP + 0x1000, 0x77);
             Assert.That(bus.ReadMemory(BASE + PIXMAP + 0x1000), Is.EqualTo((byte)0x77));
 
-            // CSR ENABLE_VIDEO bit present via bus
+            // CSR ENABLE_VIDEO bit written and read via bus
+            bus.WriteMemory(BASE + CSR + 1, 0x01);
             byte csrLow = bus.ReadMemory(BASE + CSR + 1);
             Assert.That(csrLow & 0x01, Is.EqualTo(0x01));
         }
 
         /// <summary>
-        /// A look at the status register does not count as one of the reads that bring the retrace bit.
+        /// A look at the DMA window does not move its address counter on, a read does.
         /// </summary>
         [Test]
-        public void Csr_ALookIsNotARead()
+        public void DmaWindow_ALookIsNotARead()
         {
+            const uint DmaOrigin = 0x30C000u;
+            const uint LastOfSixteen = 0x32000Fu;
             SunCgTwoBoard chip = Make();
             IMemoryDevice window = chip;
-            for (int i = 0; i < 9; i++)
-            {
-                chip.ReadByte(BASE + CSR + 1);
-            }
-            window.PeekByte(BASE + CSR + 1);
-            Assert.That(chip.ReadByte(BASE + CSR + 1) & 0x80, Is.EqualTo(0x80), "the tenth read of the program");
+            chip.WriteByte(BASE + PIXMAP + 15, 0x11);
+            chip.WriteByte(BASE + PIXMAP + 1152 + 15, 0x22);
+            chip.WriteByte(BASE + DmaOrigin, 0);
+            chip.WriteByte(BASE + DmaOrigin + 1, 0);
+
+            window.PeekByte(BASE + LastOfSixteen);
+            Assert.That(window.PeekByte(BASE + LastOfSixteen), Is.EqualTo(0x11));
+            Assert.That(chip.ReadByte(BASE + LastOfSixteen), Is.EqualTo(0x11));
+            Assert.That(chip.ReadByte(BASE + LastOfSixteen), Is.EqualTo(0x22), "one line further down");
         }
     }
 }

@@ -56,9 +56,6 @@ namespace RetroCore.Chips.Sun
 
         What is NOT built, and throws when used:
           - A breakpoint that is switched on (any of CBKEN, DBREN, DBWEN in MDIAG_BKC).
-          - The Viking context table pointer layout (Figure 4-7, page 98) for context numbers of
-            more than 10 bits: the Srmmu walk adds context * 4 to the pointer, which is the same
-            address for context numbers below 1024 only.
     */
 
     /// <summary>

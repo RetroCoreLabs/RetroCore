@@ -24,9 +24,11 @@ namespace RetroCore.Chips.Ibm.Video.Vga
     ///  - Odd/even (text): plane pair from offset bit 0, cell = offset shifted right 1.
     ///  - Planar (modes 10h/12h): one cell per offset, all four planes at that cell.</para>
     ///
-    /// <para>The write-mode / raster-op algebra (<see cref="ModeOperation"/> +
-    /// <see cref="RasterOp"/>) is the documented VGA behaviour, cross-checked against
-    /// dosbox-x <c>vga_memory.cpp</c> — clean-room, MIT.</para>
+    /// <para>Data: the byte a CPU write brings goes through the rotator, set/reset, the logic
+    /// function and the bit mask on its way to the four maps (<see cref="WriteData"/>); a read
+    /// gives the byte of one map, or the result of the colour compare (<see cref="ResolveRead"/>).
+    /// Source: IBM, VGA and XGA Technical Reference Manual (May 1992), "Memory Operations",
+    /// pages 2-39 and 2-40, and the Graphics Controller registers, pages 2-78 to 2-88.</para>
     /// </remarks>
     public partial class IbmVgaCard
     {
@@ -132,8 +134,8 @@ namespace RetroCore.Chips.Ibm.Video.Vga
             uint planeSelectMask;
             DecodeWrite(a, out planeAddr, out planeSelectMask);
 
-            uint mask = _fullMapMask & planeSelectMask;
-            uint data = ModeOperation(value);
+            uint mask = _writableMaps & planeSelectMask;
+            uint data = WriteData(value);
             if (planeAddr >= (uint)_planes.Length)
             {
                 // No memory at this address (see SetMemoryDecode): the write goes nowhere.
@@ -274,93 +276,131 @@ namespace RetroCore.Chips.Ibm.Video.Vga
             return (_chainOddEven ? a & ~1u : a) & _cellMask;
         }
 
+        /// <summary>
+        /// Works out the four constants of the write path from the registers.
+        /// </summary>
+        /// <remarks>
+        /// Set/Reset, Enable Set/Reset, Data Rotate and Bit Mask act nowhere else, so a write to one of
+        /// them needs this only. Drawing programs write them all the time.
+        /// </remarks>
+        private void RecomputeWritePath()
+        {
+            int rotateAndFunction = _gfx[(int)VgaGraphicsRegister.DataRotate];
+            int mode = _gfx[(int)VgaGraphicsRegister.Mode] & 0x03;
+
+            // The write path is figure 2-17 of the IBM VGA and XGA Technical Reference Manual (May
+            // 1992). Two of its steps, for one bit of one map, with h the CPU's bit, l the latch's bit
+            // and d the bit that goes into the logic function:
+            //  - the logic function (GR03 bits 4-3) gives d, d AND l, d OR l or d XOR l. All four are
+            //    (d AND alone) XOR (d AND l AND both) XOR (l AND latch), with the three constants below.
+            //  - the bit mask takes that result where its bit is 1 and l where it is 0.
+            // d is h, or a constant from set/reset. Multiplied out, what is written is
+            //    fixed XOR (h AND host) XOR (l AND latch) XOR (h AND l AND both)
+            // and the four constants depend on the registers only.
+            int function = (rotateAndFunction >> 3) & 0x03;                 // 0 data, 1 AND, 2 OR, 3 XOR
+            uint aloneTerm = function == 1 ? 0u : uint.MaxValue;
+            uint bothTerm = function is 1 or 2 ? uint.MaxValue : 0u;
+            uint latchTerm = function >= 2 ? uint.MaxValue : 0u;
+            uint setResetMaps = FillMaps(_gfx[(int)VgaGraphicsRegister.SetReset]);
+            uint changed = _gfx[(int)VgaGraphicsRegister.BitMask] * EveryMap;
+            _hostRotate = rotateAndFunction & 0x07;
+            _hostIsColour = mode == 2;
+            switch (mode)
+            {
+                case 1:
+                    // The latches are written as they are.
+                    _writeFixed = 0;
+                    _writeHost = 0;
+                    _writeLatch = uint.MaxValue;
+                    _writeBoth = 0;
+                    break;
+
+                case 3:
+                    // d is the set/reset bit for every map, whatever GR01 says, and the CPU's rotated
+                    // byte is one half of the bit mask: where h is 0 the latch's bit stays.
+                    _writeFixed = 0;
+                    _writeHost = changed & setResetMaps & aloneTerm;
+                    _writeLatch = uint.MaxValue;
+                    _writeBoth = changed & ~((setResetMaps & bothTerm) ^ latchTerm);
+                    break;
+
+                default:
+                    // Mode 0: d is the set/reset bit in the maps GR01 enables, h in the others.
+                    // Mode 2: d is h in every map; set/reset has no part in it.
+                    uint constantMaps = _hostIsColour ? 0u : FillMaps(_gfx[(int)VgaGraphicsRegister.EnableSetReset]);
+                    uint constant = setResetMaps & constantMaps;
+                    _writeFixed = changed & constant & aloneTerm;
+                    _writeHost = changed & ~constantMaps & aloneTerm;
+                    _writeLatch = ~changed | ((constant & bothTerm) ^ latchTerm);
+                    _writeBoth = changed & ~constantMaps & bothTerm;
+                    break;
+            }
+        }
+
+        /// <summary>
+        /// Works out what a CPU write puts into the four maps, before the map mask.
+        /// </summary>
+        /// <remarks>
+        /// <para>IBM, VGA and XGA Technical Reference Manual (May 1992), figure 2-17 and the write
+        /// modes of figure 2-76:</para>
+        ///  - mode 0: the byte turned right by the rotate count, or the set/reset bit in the maps
+        ///    that have set/reset enabled; then the logic function with the latches and the bit mask.
+        ///  - mode 1: the latches.
+        ///  - mode 2: bit n of the byte in all eight bits of map n; then the logic function and the
+        ///    bit mask.
+        ///  - mode 3: the set/reset bit in every map; then the logic function; the bit mask is the
+        ///    turned byte AND the Bit Mask register.
+        /// <para>The logic function works in mode 3 as well: "The logic operation specified by the
+        /// function select bits is performed on system data for modes 0, 2, and 3" (page 2-85), and
+        /// the figure has it in the path of all modes.</para>
+        /// <para><see cref="RecomputeWritePath"/> has put all of that into the four masks used here.</para>
+        /// </remarks>
+        /// <param name="value">
+        /// The byte the CPU writes.
+        /// </param>
+        /// <returns>
+        /// The four bytes, map 0 in bits 7-0.
+        /// </returns>
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private uint WriteData(byte value)
+        {
+            // Four copies of a byte turned as one 32-bit value are four copies of the turned byte.
+            uint host = _hostIsColour
+                ? FillMaps(value)
+                : System.Numerics.BitOperations.RotateRight(value * EveryMap, _hostRotate);
+            return _writeFixed ^ (host & _writeHost) ^ (_latch & (_writeLatch ^ (host & _writeBoth)));
+        }
+
+        /// <summary>
+        /// Works out the byte a CPU read gives.
+        /// </summary>
+        /// <remarks>
+        /// IBM, VGA and XGA Technical Reference Manual (May 1992), figure 2-18 and pages 2-81 to
+        /// 2-87. Read mode 0 gives the byte of one map. Read mode 1 gives a 1 in each bit position
+        /// where every map that takes part equals its bit of the Color Compare register; a map takes
+        /// part when its bit in the Color Don't Care register is 1. With no map taking part every
+        /// position is a 1.
+        /// </remarks>
+        /// <param name="latch">
+        /// The four bytes read from display memory, map 0 in bits 7-0.
+        /// </param>
+        /// <param name="readPlane">
+        /// The map read mode 0 gives, 0-3.
+        /// </param>
+        /// <returns>
+        /// The byte.
+        /// </returns>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         private byte ResolveRead(uint latch, int readPlane)
         {
             if (_readMode == 0)
             {
-                return (byte)(latch >> ((readPlane & 3) * 8));
+                return (byte)(latch >> (readPlane * 8));
             }
-
-            // Read mode 1: per-bit colour compare across the don't-care planes.
-            uint t = (latch & s_fillTable[_colorDontCare]) ^ s_fillTable[_colorCompare & _colorDontCare];
-            byte combined = (byte)((byte)t | (byte)(t >> 8) | (byte)(t >> 16) | (byte)(t >> 24));
-            return (byte)~combined;
-        }
-
-        // ── Private — write-mode algebra ─────────────────────────────────────────────
-
-        /// <summary>
-        /// Transform a host byte into a four-plane word according to the current
-        /// write mode (0-3): rotate, set/reset selection, raster-op against the latch,
-        /// and the bit mask.
-        /// </summary>
-        /// <param name="val">
-        /// The host byte the CPU is writing.
-        /// </param>
-        /// <returns>
-        /// The four-plane result word before the map mask is applied.
-        /// </returns>
-        private uint ModeOperation(byte val)
-        {
-            uint full;
-            switch (_writeMode)
-            {
-                case 0:
-                {
-                    // Rotate, expand to planes, apply enable-set/reset, then raster-op + bit mask.
-                    byte rotated = (byte)((val >> _dataRotate) | (val << (8 - _dataRotate)));
-                    full = s_expandTable[rotated];
-                    full = (full & _fullNotEnableSetReset) | _fullEnableAndSetReset;
-                    full = RasterOp(full, _fullBitMask);
-                    break;
-                }
-                case 1:
-                    // Latch passthrough — host data unused.
-                    full = _latch;
-                    break;
-                case 2:
-                    // Replicate the low nibble across each plane, then raster-op + bit mask.
-                    full = RasterOp(s_fillTable[val & 0x0F], _fullBitMask);
-                    break;
-                case 3:
-                {
-                    // Set/reset value gated by (rotated host data AND bit mask).
-                    byte rotated = (byte)((val >> _dataRotate) | (val << (8 - _dataRotate)));
-                    full = RasterOp(_fullSetReset, s_expandTable[rotated] & _fullBitMask);
-                    break;
-                }
-                default:
-                    full = 0;
-                    break;
-            }
-            return full;
-        }
-
-        /// <summary>
-        /// Combine new data with the latched data under the selected logical function
-        /// (none / AND / OR / XOR) and the supplied per-bit mask.
-        /// </summary>
-        /// <param name="input">
-        /// The four-plane candidate data.
-        /// </param>
-        /// <param name="mask">
-        /// The four-plane bit mask selecting candidate bits versus latch bits.
-        /// </param>
-        /// <returns>
-        /// The combined four-plane word.
-        /// </returns>
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        private uint RasterOp(uint input, uint mask)
-        {
-            switch (_rasterOp)
-            {
-                case 0: return (input & mask) | (_latch & ~mask);
-                case 1: return (input | ~mask) & _latch;
-                case 2: return (input & mask) | _latch;
-                case 3: return (input & mask) ^ _latch;
-                default: return 0;
-            }
+            uint differs = (latch ^ _compareColour) & _comparedMaps;
+            differs |= differs >> 16;
+            differs |= differs >> 8;
+            return (byte)~differs;
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]

@@ -6,6 +6,7 @@
 //
 
 using System.Collections.Generic;
+using System.Collections.ObjectModel;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
@@ -23,7 +24,7 @@ namespace RetroCore.Desktop.Controls
         private readonly Button _commands;
         private readonly ListBox _list;
         private bool _showCommands;
-        private IReadOnlyList<string> _lines = System.Array.Empty<string>();
+        private readonly ObservableCollection<string> _lines = new ObservableCollection<string>();
 
         /// <summary>The user switched between data and commands.</summary>
         public delegate void KindChanged();
@@ -46,6 +47,7 @@ namespace RetroCore.Desktop.Controls
 
             _list = new ListBox
             {
+                ItemsSource = _lines,
                 Background = null,
                 BorderThickness = new Thickness(0),
                 Padding = new Thickness(0),
@@ -80,6 +82,18 @@ namespace RetroCore.Desktop.Controls
             }
         }
 
+        /// <summary>
+        /// Sets whether this bus has command bytes of its own beside the data; without, the choice is not there.
+        /// </summary>
+        public bool HasCommands
+        {
+            set
+            {
+                _data.IsVisible = value;
+                _commands.IsVisible = value;
+            }
+        }
+
         /// <summary>Gets the lines shown.</summary>
         public IReadOnlyList<string> Lines => _lines;
 
@@ -89,8 +103,22 @@ namespace RetroCore.Desktop.Controls
         public void Show(string title, IReadOnlyList<string> lines)
         {
             _title.Text = title;
-            _lines = lines;
-            _list.ItemsSource = lines;
+            // Only what differs is changed, so a transfer that grows does not throw the list back to its top.
+            for (int i = 0; i < lines.Count; i++)
+            {
+                if (i == _lines.Count)
+                {
+                    _lines.Add(lines[i]);
+                }
+                else if (_lines[i] != lines[i])
+                {
+                    _lines[i] = lines[i];
+                }
+            }
+            while (_lines.Count > lines.Count)
+            {
+                _lines.RemoveAt(_lines.Count - 1);
+            }
         }
 
         private static Button Choice(string words, string tip)

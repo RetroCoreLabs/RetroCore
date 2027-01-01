@@ -19,6 +19,28 @@ src/mame/apple/macadb.cpp
   used in src/:
     ADB/ADBBus.cs
 
+src/mame/apple/macrtc.cpp
+    Copyright R. Belmont
+  used in src/:
+    RTC/MacRTC.cs
+    RTC/MacRTCRegisters.cs
+
+src/mame/apple/rbv.cpp
+    Copyright R. Belmont
+  used in src/:
+    Video/RBV.cs
+
+src/devices/sound/asc.cpp
+    Copyright R. Belmont, Tim Douglas
+  used in src/:
+    Sound/AppleSoundChip.cs
+    Sound/AppleSoundChipRegisters.cs
+
+src/mame/apple/adbmodem.cpp
+    Copyright R. Belmont
+  used in src/:
+    ADB/AppleADBModemPic.cs
+
 The names above are the copyright holders each original file states. All of
 these files are under this licence:
 

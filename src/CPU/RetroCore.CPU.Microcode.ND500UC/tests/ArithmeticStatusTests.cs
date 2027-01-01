@@ -49,6 +49,27 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
         }
 
         /// <summary>
+        /// Bit 10 (INR, "not used" in the manuals) is in one register with the other data status bits (26D, 5019 sheet 3). Only a floating result can
+        /// set it, so ST,SAVA, ST,SAVAC and ST,SAVF for a whole number take it away.
+        /// </summary>
+        /// <param name="code">
+        /// The instruction.
+        /// </param>
+        [TestCase(new byte[] { 0x54, 0x01 })]                           // W1 + 1
+        [TestCase(new byte[] { 0x2E, 0xD0, 0xD1 })]                     // W COMP2 W1, W2
+        [TestCase(new byte[] { 0xFC, 0x28, 0xD1, 0xD2, 0xD3 })]         // W MUL3
+        public void Bit10_IsClearedByAWholeNumber(byte[] code)
+        {
+            OracleState seed = new OracleState { B = 0x2000 };
+            seed.X[1] = 3;
+            seed.X[2] = 5;
+            uint status = uint.MaxValue;
+            OracleRunner.RunMicroOnly(code, seed, null, null, out _, microCompletions: 1,
+                microSetup: cpu => cpu.Regs.S1 |= 1u << 10, microInspect: cpu => status = cpu.Regs.S1);
+            Assert.That(status & (1u << 10), Is.Zero);
+        }
+
+        /// <summary>
         /// A floating number that is too large is a floating overflow and not an overflow. One that is too small is a floating underflow. It is stored as 0,
         /// but the zero gate looks at the sum before the shift, and the underflow gate needs that sum to be more than 0 (5014 sheet 2, 29G and 9B).
         /// </summary>

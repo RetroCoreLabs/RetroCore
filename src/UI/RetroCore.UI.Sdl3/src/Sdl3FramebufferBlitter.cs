@@ -351,9 +351,8 @@ namespace RetroCore.UI.Sdl3
         /// <c>dst / guest</c> times too fast and races off-screen — and because
         /// the host OS cursor (not in relative mode) then leaves the window on one
         /// side, motion events stop arriving in that direction and the cursor
-        /// appears stuck in a corner. This mirrors Hatari's
-        /// <c>sdl/gui_event.c</c> window-scale correction, including carrying the
-        /// sub-pixel remainder so slow motion is not lost to integer division.
+        /// appears stuck in a corner. The sub-pixel remainder is carried to the next
+        /// motion event so slow motion is not lost to integer division.
         /// </remarks>
         /// <param name="hostDx">Host-window horizontal motion (SDL <c>xrel</c>).</param>
         /// <param name="hostDy">Host-window vertical motion (SDL <c>yrel</c>).</param>

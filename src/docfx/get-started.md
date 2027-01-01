@@ -1,12 +1,20 @@
 # Get started
 
-This page is about running RetroCore. Building it from the source code is at the end.
+This page is about getting RetroCore and running it.
 
-## Download
+## Get the program
 
-RetroCore for Windows (64-bit) is one file, `RetroCore.exe`. Take it from the
-[latest release](https://github.com/RetroCoreLabs/RetroCore/releases/latest), put it in a folder
-of your choice and start it. Nothing is installed, and .NET does not have to be on the PC.
+There is no ready-made program to download at the moment. A script builds it from the source code as one
+file:
+
+1. Install the .NET 11 SDK and get the source from [GitHub](https://github.com/RetroCoreLabs/RetroCore).
+2. Some packages RetroCore uses are on GitHub Packages, which asks for a login even to read.
+   Set the environment variables `RETROCORE_NUGET_USER` (a GitHub user name) and `RETROCORE_NUGET_TOKEN` (a
+   personal access token with the `read:packages` scope).
+3. In the root of the repository run `.\build.ps1` on Windows, or `./build.sh` on Linux and macOS. It prints
+   where the program is.
+
+Start that file. The computer that runs it does not need .NET.
 
 ## Pick a machine
 
@@ -38,16 +46,11 @@ how a file is recognised, and how to use a file that has another name or sits so
 
 **File > Settings** holds the program's settings, the data folder among them.
 
-## Build from the source code
+## Build everything
 
-The source is on [GitHub](https://github.com/RetroCoreLabs/RetroCore). It needs the .NET 11 SDK.
-From the `src` folder:
+To build all packages, programs and tests, with the SDK and the package login from the first section, run this
+from the `src` folder:
 
 ```
 dotnet build RetroCore.slnx -c Release
 ```
-
-Some packages RetroCore uses (RetroIO and RetroFrame) are on GitHub Packages, which asks for a
-login even to read: set the environment variables `RETROCORE_NUGET_USER` (a GitHub user name) and
-`RETROCORE_NUGET_TOKEN` (a personal access token with the `read:packages` scope) before the first
-build.

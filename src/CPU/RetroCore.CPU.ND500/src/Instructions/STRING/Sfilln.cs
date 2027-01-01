@@ -70,7 +70,7 @@ namespace RetroCore.CPU.ND500
             uint m = (uint)ReadOperandValue(fi.Operands[1], DataType.W, 4);
 
             // Load string descriptor
-            var destDesc = StringDescriptor.LoadFromMemory(cpu, destDescAddress);
+            var destDesc = LoadStringDescriptor(destDescAddress, fi.Operands[0]);
 
             // String operations use I2 as index register
             uint destIndex = regs.I2;

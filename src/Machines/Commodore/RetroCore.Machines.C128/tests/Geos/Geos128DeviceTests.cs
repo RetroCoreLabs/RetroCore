@@ -1246,7 +1246,7 @@ namespace RetroCore.Machines.C128.Tests.Geos
 
         /// <summary>
         /// GEOS on a VDC that shows chip version 2 in its status port (<c>--vdc-version=2</c>;
-        /// a new C128 shows 0): the boot reaches the deskTop on the 80-column screen, the mouse
+        /// a new C128 shows 1): the boot reaches the deskTop on the 80-column screen, the mouse
         /// moves the pointer, and the geos menu opens.
         /// </summary>
         /// <remarks>

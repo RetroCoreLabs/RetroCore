@@ -43,9 +43,8 @@ namespace RetroCore.Machines.C128.Keyboard
     /// <para>
     /// Layout reference: <c>http://sta.c64.org/cbm64kbdlay.html</c> /
     /// <c>https://www.c64-wiki.com/wiki/Keyboard</c> (the C128's standard keys share
-    /// this electrical layout). VICE's <c>src/c128/</c> keyboard handling decodes this
-    /// same C64-compatible matrix on CIA1 for the standard keys — clean-room: behaviour
-    /// confirmed, no code copied.
+    /// this electrical layout), and "The C128 keyboard table" in chapter 16 of the
+    /// Commodore 128 Programmer's Reference Guide.
     /// </para>
     /// <para>
     /// Printable characters typed on the host arrive layout-correct through
@@ -76,12 +75,10 @@ namespace RetroCore.Machines.C128.Keyboard
     ///  K2   ALT    KP 0   KP .   CUP    CDOWN  CLEFT  CRIGHT NOSCRL
     /// </code>
     /// <para>
-    /// Layout reference: VICE <c>data/C128/gtk3_pos.vkm</c> matrix diagram (Bit 8/9/10 =
-    /// the K0/K1/K2 select lines, Bit 0-7 = the CIA1 PB sense bit) cross-checked against
-    /// VICE <c>src/c128/c128cia1.c</c> <c>read_ciapb</c> (which gates <c>keyarr[8..10]</c>
-    /// by <c>extended_keyboard_rows_mask</c>) and <c>src/vicii/vicii-mem.c</c>
-    /// <c>d02f_store</c> (<c>$D02F</c> bit 0→K0, bit 1→K1, bit 2→K2, active low). Clean-room:
-    /// behaviour confirmed, no code copied.
+    /// Layout reference: "The C128 keyboard table" in chapter 16 of the Commodore 128
+    /// Programmer's Reference Guide (columns K0 to K2, rows R0 to R7 = bits 0-7 of CIA1 port B),
+    /// and "Extended keyboard scanning" in the same chapter for the lines
+    /// (<c>$D02F</c> bit 0→K0, bit 1→K1, bit 2→K2, active low).
     /// </para>
     /// <para>
     /// Because the base <see cref="MatrixKeyboardBase"/> only strobes 8 columns via the
@@ -294,15 +291,14 @@ namespace RetroCore.Machines.C128.Keyboard
         /// </summary>
         /// <remarks>
         /// The K-line × PB-row assignments are taken VERBATIM from the C128 hardware
-        /// matrix (VICE <c>data/C128/gtk3_pos.vkm</c> Bit 8/9/10 diagram, confirmed
-        /// against <c>read_ciapb</c> in VICE <c>src/c128/c128cia1.c</c>). The HOST-key
+        /// matrix ("The C128 keyboard table", Commodore 128 Programmer's Reference Guide,
+        /// chapter 16). The HOST-key
         /// choices resolve the unavoidable collisions with the standard block:
         /// <list type="bullet">
         ///   <item><description>The standard matrix already uses host <see cref="HostKey.Escape"/>
         ///     for RUN/STOP and host <see cref="HostKey.Tab"/> for the Commodore (C=) key,
-        ///     so the EXTENDED ESC / TAB / ALT are mapped to host F9 / F10 / F11 — exactly
-        ///     as VICE's positional keymap does (Escape→(9,0), Tab→(8,3), ALT→(10,0) via
-        ///     host F9/F10/F11).</description></item>
+        ///     so the EXTENDED ESC / TAB / ALT are mapped to host F9 / F10 / F11
+        ///     (ESC = K1 row 0, TAB = K0 row 3, ALT = K2 row 0).</description></item>
         ///   <item><description>The dedicated four-way cursor cluster uses the real host
         ///     arrow keys <see cref="HostKey.Up"/>/<see cref="HostKey.Down"/>/<see cref="HostKey.Left"/>/<see cref="HostKey.Right"/>.
         ///     These are DISTINCT from the C64-compatible shifted-cursor pair on the

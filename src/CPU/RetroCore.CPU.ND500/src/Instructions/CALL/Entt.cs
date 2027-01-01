@@ -45,7 +45,7 @@ namespace RetroCore.CPU.ND500
         ///   Step 3: Save register block to B.arg1 through B.arg40
         ///   Step 4: Copy 10 words of program memory to arg41-50 (diagnostic)
         ///   Step 5: TOS := B + operand2 (total stack demand)
-        ///   Step 6: L := B.SP (same value as B+operand1)
+        ///   Step 6: L := B.RETA = 0
         ///   Step 7: OTE := 0 (prevent recursive traps)
         ///   Step 8: DIT[273B] := 1 (inside trap handler flag)
         ///   Step 9: Clear the specific trap status bit
@@ -145,6 +145,9 @@ namespace RetroCore.CPU.ND500
             ulong trapBit = 1UL << trapNumber;
             ulong st = regs.ST.ReadBits();
             st &= ~trapBit;
+
+            // Other pending bits go off with it, in the status that the frame gets: see ChooseClearedStatus.
+            st &= ~(ulong)cpu.TrapClearedStatus;
             regs.ST.WriteBits(st);
 
             // The TOS snapshot is the whole question for the buddy heap: a GETB runs with
@@ -231,9 +234,9 @@ namespace RetroCore.CPU.ND500
             WriteMemory(trapFrameBase + 108, regs.HL, 4);
             // arg24 (B+112): THA
             WriteMemory(trapFrameBase + 112, regs.THA, 4);
-            // arg25-26 (B+116..B+120): CED, CAD
-            WriteMemory(trapFrameBase + 116, regs.CED, 4);
-            WriteMemory(trapFrameBase + 120, regs.CAD, 4);
+            // arg25-26 (B+116..B+120): CED, CAD of the program that trapped, which is where RETT goes back to. The mother executes when she handles it.
+            WriteMemory(trapFrameBase + 116, pcb.TrappedDomain, 4);
+            WriteMemory(trapFrameBase + 120, pcb.TrapAlternativeDomain, 4);
             // arg27-30 (B+124..B+136): mic scratch - set to 0
             WriteMemory(trapFrameBase + 124, 0, 4);
             WriteMemory(trapFrameBase + 128, 0, 4);
@@ -297,9 +300,10 @@ namespace RetroCore.CPU.ND500
             // Step 5: commit B/TOS/L together, after the last faultable write.
             regs.B = trapFrameBase;
             regs.TOS = trapFrameBase + stackDemand;
+            pcb.PendingTrapBit = 0;
 
-            // Step 6: L := B.SP (L points to first free location, same as B.SP)
-            regs.L = trapFrameBase + localDataSize;
+            // Step 6: L := B.RETA, which is 0 (figure 41 in 13.10; microprogram 011703B, ND-5000 014053B). It is not B.SP.
+            regs.L = 0;
 
             // DEBUG: Logger.Log($"ND-500:   New trap frame: B=0x{regs.B:X8} L=0x{regs.L:X8} TOS=0x{regs.TOS:X8}", Logger.LogLevel.Machine);
 
@@ -307,6 +311,21 @@ namespace RetroCore.CPU.ND500
             regs.OTE1 = 0;
             regs.OTE2 = 0;
 
+
+            // The status as it is in the frame, kept once more where the handler cannot change it (ND-500 011711B to 011714B).
+            cpu.KeepTrapStatus(pcb);
+
+            // The handler runs without the process switch bits: DT, DE and PSD are off in it, and only the saved status keeps them (ND-500 011700B,
+            // 011736B; ND-5000 014134B, 014135B).
+            regs.ST.DT = false;
+            regs.ST.DE = false;
+            regs.ST.PSD = false;
+
+            // The ND-500 switches the address limits off for the handler; the frame has the old ones (012540B to 012543B, 011652B).
+            if (cpu.Generation == Servicer.Nd500Generation.ND500)
+            {
+                regs.HL = regs.LL;
+            }
 
             // DEBUG: Logger.Log($"ND-500:   Cleared trap bit {trapNumber} in ST register", Logger.LogLevel.Machine);
 

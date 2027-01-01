@@ -197,8 +197,8 @@ namespace RetroCore.CPU.Intelx86.Tests.Instructions
             var (cpu, bus) = MakeV86(0xCD, 0x21);   // int 21
             // IDT[21h]: a usable 32-bit interrupt gate, privilege 3. The gate is read and
             // checked before the virtual-8086 IOPL check (an unusable gate gives
-            // #GP(21h * 8 + 2) instead); the i486 manual does not state the order, and the
-            // reference emulator checks the gate first (i386segs.hxx lines 440-466).
+            // #GP(21h * 8 + 2) instead). The i486 manual does not state the order; the INT operation
+            // in the SDM Vol 2A (page 3-473) puts the IOPL check first. With this gate both give #GP(0).
             uint gate = IdtBase + 0x21u * 8u;
             bus.Memory[gate + 0] = 0x00;
             bus.Memory[gate + 1] = 0x30;

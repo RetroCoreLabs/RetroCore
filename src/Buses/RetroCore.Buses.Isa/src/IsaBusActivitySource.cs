@@ -37,7 +37,7 @@ namespace RetroCore.Buses.Isa
     /// <see cref="IrqPositionBase"/>) and the DMA channels (from <see cref="DmaPositionBase"/>).
     /// </para>
     /// </remarks>
-    public sealed class IsaBusActivitySource : BusActivitySourceBase, IBusTraceSource
+    public sealed class IsaBusActivitySource : BusActivitySourceBase, IBusTraceSource, IBusTransferSource, IBusEventSource, IBusMemberSource
     {
         private readonly IsaBus _bus;
         private readonly IOAccessedHandler _ioHandler;
@@ -49,6 +49,7 @@ namespace RetroCore.Buses.Isa
         private ulong _slotMask = ulong.MaxValue;
         private string _filterText = string.Empty;
         private bool _on;
+        private readonly IsaTransferReader _transfers;
 
         /// <summary>
         /// The heat-map position of interrupt line 0; line N is at this plus N.
@@ -85,7 +86,48 @@ namespace RetroCore.Buses.Isa
             _bus = bus;
             _ioHandler = OnIoAccessed;
             _slotNames = new string[bus.SlotCount + 1];
+            _transfers = new IsaTransferReader(this, bus.SlotCount);
         }
+
+        /// <inheritdoc/>
+        public IReadOnlyList<BusTransfer> Transfers => _transfers.Read(Clock);
+
+        /// <inheritdoc/>
+        public string EventHelp => BusTransferBook.EventHelp;
+
+        /// <inheritdoc/>
+        public string MemberName(int member) => member < 0 ? "computer" : DescribeSlot(member);
+
+        /// <summary>The name of the card in a slot, or of the last one that was there.</summary>
+        /// <param name="slot">The slot.</param>
+        /// <returns>The name; empty when none was there.</returns>
+        internal string CardName(int slot) => slot >= 0 && slot < _slotNames.Length ? _slotNames[slot] ?? string.Empty : string.Empty;
+
+        /// <inheritdoc/>
+        public void ReadMembers(List<BusMember> into)
+        {
+            _transfers.Read(Clock);
+            into.Clear();
+            into.Add(new BusMember(-1, "Computer", string.Empty, _transfers.AnyBusy ? "works with a card" : "works with no card", _transfers.AnyBusy) { Kind = BusMemberKind.Computer });
+            for (int slot = 1; slot <= _bus.SlotCount; slot++)
+            {
+                if (_bus.CardIn(slot) == null) continue;
+                bool busy = _transfers.IsBusy(slot);
+                into.Add(new BusMember(slot, "Slot " + slot.ToString(CultureInfo.InvariantCulture), CardName(slot), busy ? "is being used" : "quiet", busy) { Kind = BusMemberKind.Card });
+            }
+        }
+
+        /// <inheritdoc/>
+        public bool CheckEventTerm(in BusTraceFilterTerm term, out string error) => BusTransferBook.CheckEventTerm(in term, out error);
+
+        /// <inheritdoc/>
+        public bool EventMatches(IReadOnlyList<BusTraceFilterTerm> terms, in BusTraceRecord record)
+        {
+            return _transfers.Book.EventMatches(terms, in record);
+        }
+
+        /// <inheritdoc/>
+        string IBusEventSource.DescribeEvent(in BusTraceRecord record) => _transfers.Book.DescribeEvent(in record);
 
         /// <summary>
         /// Gets or sets what stamps each record with a time, for example the CPU's cycle count.
@@ -119,6 +161,7 @@ namespace RetroCore.Buses.Isa
             {
                 _ = Recorder;
                 Rebuild();
+                _transfers.StartAgain();
                 _on = true;
                 systemBus.IOAccessed += _ioHandler;
             }
@@ -297,6 +340,8 @@ namespace RetroCore.Buses.Isa
         {
             BusTraceClock? clock = Clock;
             ulong time = clock != null ? clock() : 0;
+            // Before the record is made, so that an end is known when its record comes.
+            _transfers.Access(slot, address, value, kind, _transfers.Book.NextRecord, time);
             _recorder!.Add(time, address, value, kind, slot);
             if (Map != null)
             {
@@ -523,6 +568,197 @@ namespace RetroCore.Buses.Isa
                 default:
                     return BusActivityKinds.NameOf(kind) + " " + address.ToString("X", CultureInfo.InvariantCulture) + "h = " + value.ToString("X", CultureInfo.InvariantCulture) + "h";
             }
+        }
+    }
+
+    /// <summary>
+    /// Reads what the cards on an ISA bus do as pieces of work: everything the computer does with one card
+    /// without a longer pause.
+    /// </summary>
+    /// <remarks>
+    /// An ISA bus has no beginning or end of a transfer: it has single reads and writes of ports, interrupt
+    /// lines and DMA requests (IBM PC/AT Technical Reference, March 1984, "I/O Channel"). So the pieces are cut
+    /// by time alone, and a piece says only what was counted, never what the card did with it.
+    /// </remarks>
+    internal sealed class IsaTransferReader : IBusTransferWords
+    {
+        private const int StepRead = 1;
+        private const int StepWrite = 2;
+        private const int StepIrqOn = 3;
+        private const int StepIrqOff = 4;
+        private const int StepDmaOn = 5;
+        private const int StepDmaOff = 6;
+
+        /// <summary>A card that is left alone for so many clock cycles is done with a piece of work.</summary>
+        internal const ulong QuietCycles = 100_000;
+
+        private readonly IsaBusActivitySource _trace;
+        private readonly BusTransferBook _book;
+        private readonly int[] _open;
+        private readonly int[] _lastCode;
+        private readonly uint[] _lastAddress;
+
+        /// <summary>Builds a reader.</summary>
+        /// <param name="trace">The bus's trace.</param>
+        /// <param name="slots">How many slots the bus has.</param>
+        internal IsaTransferReader(IsaBusActivitySource trace, int slots)
+        {
+            _trace = trace;
+            _book = new BusTransferBook(trace, this);
+            _open = new int[slots + 1];
+            _lastCode = new int[slots + 1];
+            _lastAddress = new uint[slots + 1];
+        }
+
+        /// <summary>Gets the transfers and their events.</summary>
+        internal BusTransferBook Book => _book;
+
+        /// <summary>Gets a value indicating whether a card is being used.</summary>
+        internal bool AnyBusy
+        {
+            get
+            {
+                for (int i = 0; i < _open.Length; i++)
+                {
+                    if (_open[i] != 0) return true;
+                }
+                return false;
+            }
+        }
+
+        /// <summary>Says whether a card is being used.</summary>
+        /// <param name="slot">Its slot.</param>
+        /// <returns>True when it is.</returns>
+        internal bool IsBusy(int slot) => _open[slot] != 0;
+
+        /// <summary>The trace joins the bus: what went on unseen in between is not known.</summary>
+        internal void StartAgain() => _open.AsSpan().Clear();
+
+        /// <summary>One event of a card. Machine thread.</summary>
+        /// <param name="slot">Its slot.</param>
+        /// <param name="address">The port, line or channel.</param>
+        /// <param name="value">The byte, or the new level.</param>
+        /// <param name="kind">What it is.</param>
+        /// <param name="record">The number of the record it gets.</param>
+        /// <param name="time">The time.</param>
+        internal void Access(int slot, uint address, uint value, BusActivityKind kind, long record, ulong time)
+        {
+            if (_book.FollowClear())
+            {
+                StartAgain();
+            }
+            int id = _open[slot];
+            // A machine that is reset starts its clock again.
+            if (id != 0 && (!_book.Store.Has(id) || IsQuiet(id, time)))
+            {
+                CloseQuiet(slot);
+                id = 0;
+            }
+            if (id == 0)
+            {
+                id = _book.Store.Open(slot, record, time);
+                _open[slot] = id;
+                _lastCode[slot] = 0;
+            }
+            ref BusTransferHead head = ref _book.Store.Head(id);
+            int code = kind == BusActivityKind.IoRead ? StepRead
+                : kind == BusActivityKind.IoWrite ? StepWrite
+                : kind == BusActivityKind.Dma ? (value != 0 ? StepDmaOn : StepDmaOff)
+                : value != 0 ? StepIrqOn : StepIrqOff;
+            bool isByte = code <= StepWrite;
+            // Reads or writes of one port after each other are one step.
+            if (!isByte || code != _lastCode[slot] || address != _lastAddress[slot])
+            {
+                _book.Store.Step(id, code, code == StepWrite ? -1 : slot, (int)address, record, time);
+                _lastCode[slot] = code;
+                _lastAddress[slot] = address;
+            }
+            if (isByte) _book.Store.Byte(id, (byte)value, true, code == StepWrite, record, time);
+            else if (code == StepIrqOn) head.Extra++;
+            else if (code == StepDmaOn) head.Extra2++;
+        }
+
+        /// <summary>Gives the pieces of work, oldest first; those left alone long enough are ended first.</summary>
+        /// <param name="clock">What gives the time.</param>
+        /// <returns>The pieces.</returns>
+        internal IReadOnlyList<BusTransfer> Read(BusTraceClock? clock)
+        {
+            if (_book.FollowClear())
+            {
+                StartAgain();
+            }
+            if (clock != null)
+            {
+                ulong now = clock();
+                for (int slot = 0; slot < _open.Length; slot++)
+                {
+                    if (_open[slot] != 0 && (!_book.Store.Has(_open[slot]) || IsQuiet(_open[slot], now))) CloseQuiet(slot);
+                }
+            }
+            return _book.Read();
+        }
+
+        private bool IsQuiet(int id, ulong now)
+        {
+            ulong last = _book.Store.Head(id).End;
+            return now < last || now - last > QuietCycles;
+        }
+
+        private void CloseQuiet(int slot)
+        {
+            int id = _open[slot];
+            _open[slot] = 0;
+            if (!_book.Store.Has(id)) return;
+            ref BusTransferHead head = ref _book.Store.Head(id);
+            _book.Close(id, 0, BusTransferState.Done, head.LastRecord, head.End);
+        }
+
+        /// <inheritdoc/>
+        public void TransferInWords(in BusTransferHead head, BusTransfer transfer)
+        {
+            string name = _trace.CardName(head.Member);
+            transfer.What = "Slot " + head.Member.ToString(CultureInfo.InvariantCulture) + (name.Length > 0 ? ", " + name : string.Empty) + ": "
+                + Times(head.BytesFromDevice, "read") + Comma(head.BytesFromDevice, head.BytesToDevice) + Times(head.BytesToDevice, "written")
+                + Also(head.BytesFromDevice + head.BytesToDevice, head.Extra, "interrupt") + Also(head.BytesFromDevice + head.BytesToDevice + head.Extra, head.Extra2, "DMA request");
+            transfer.Work = "used";
+            if (transfer.IsFinished) transfer.Result = "OK";
+        }
+
+        /// <inheritdoc/>
+        public string StepInWords(in BusTransferHead head, in BusTransferMark mark, ReadOnlySpan<byte> bytes)
+        {
+            string number = mark.Value.ToString(CultureInfo.InvariantCulture);
+            switch (mark.Code)
+            {
+                case StepRead:
+                case StepWrite:
+                    string port = "port " + mark.Value.ToString("X4", CultureInfo.InvariantCulture) + "h";
+                    string verb = mark.Code == StepRead ? "gives " : "writes ";
+                    if (mark.Bytes == 1 && bytes.Length == 1)
+                    {
+                        return verb + bytes[0].ToString("X2", CultureInfo.InvariantCulture) + "h " + (mark.Code == StepRead ? "from " : "to ") + port;
+                    }
+                    return verb + mark.Bytes.ToString("N0", CultureInfo.InvariantCulture) + " bytes, one after the other, " + (mark.Code == StepRead ? "from " : "to ") + port;
+                case StepIrqOn: return "asks for attention (interrupt line " + number + " raised)";
+                case StepIrqOff: return "stops asking (interrupt line " + number + " lowered)";
+                case StepDmaOn: return "asks for data to be moved without the processor (DMA channel " + number + ")";
+                case StepDmaOff: return "stops asking for DMA (channel " + number + ")";
+                default: return string.Empty;
+            }
+        }
+
+        private static string Times(long count, string verb)
+        {
+            return count == 0 ? string.Empty
+                : verb + (count == 1 ? " once" : " " + count.ToString("N0", CultureInfo.InvariantCulture) + " times");
+        }
+
+        private static string Comma(long before, long after) => before > 0 && after > 0 ? ", " : string.Empty;
+
+        private static string Also(long before, long count, string what)
+        {
+            if (count == 0) return string.Empty;
+            return (before > 0 ? ", " : string.Empty) + count.ToString("N0", CultureInfo.InvariantCulture) + " " + what + (count == 1 ? string.Empty : "s");
         }
     }
 }

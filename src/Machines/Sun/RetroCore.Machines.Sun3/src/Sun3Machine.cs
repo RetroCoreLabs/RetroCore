@@ -796,6 +796,8 @@ namespace RetroCore.Machines.Sun3
                 _intReg.SetVideoPending, ReadEmulatedNanoseconds);
             // The PROM switches the built-in screen on with the VIDEO bit of the enable register.
             _enable.OnVideoEnabledChanged += _screens.BuiltIn.SetVideoEnabled;
+            // Its retrace interrupt is made in the interrupt register; the screen has no register here.
+            _screens.BuiltIn.OnVsync += _intReg.SetVideoRetrace;
 
             // Bring the machine up in a runnable state. The Cli host
             // (MachineSession.Attach) does not call Reset() after
@@ -2230,6 +2232,8 @@ namespace RetroCore.Machines.Sun3
             _lance.Reset();
             _scsi.Reset();
             _screens.Reset();
+            // The reset turned the VIDEO bit of the enable register off.
+            _screens.BuiltIn.SetVideoEnabled(false);
             // The console byte software chose, or, when its screen is not there, one that is. Here, because
             // the PROM reads it after a reset and the saved EEPROM can come after the settings.
             _eeprom.ReplaceConsole(_screens.ConsoleFor(_eeprom.ConsoleFromSoftware));

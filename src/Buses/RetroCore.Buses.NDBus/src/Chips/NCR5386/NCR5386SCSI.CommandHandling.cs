@@ -430,6 +430,10 @@ namespace RetroCore.Chips.Ncr.SCSI.NCR5386
             regs.CurrentState = State.IDLE;
             regs.ChipState = ChipState.Disconnected;
             regs.sbx = false;
+
+            // No byte is held out or asked for any more. A request left standing would be served
+            // before the next command's own first request, and spoil that command.
+            set_dreq(false);
         }
     }
 }

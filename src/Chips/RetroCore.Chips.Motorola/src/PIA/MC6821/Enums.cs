@@ -168,10 +168,10 @@ namespace RetroCore.Chips.Motorola.PIA.MC6821
 		 7   IRQ A1/B1  (Read only and and modified by external interrupts on CA1/CB1)
 		 6   IRQ A2/B2  (Read only and and modified by external interrupts on CA2/CB2)
 		 5   CA2/CB2 control (Controls if ControlLine2 is input or output. 0=Input, 1=Output)
-		 4   CA2/CB2 Control (Active Transition sets Control register bit 6: 0=Low to high, 1=High to low)
+		 4   CA2/CB2 Control (Active Transition sets Control register bit 6: 0=High to low, 1=Low to high)
 		 3   CA2/CB2 Control (IRQ from ControlLine2. 0=Disabled, 1=Enabled)
 		 2   DDR (0=DDR enabled, 1=Periperal Data register enabled)
-		 1   CA1/CB1 Control (Active Transition sets Control register bit 7: 0=Low to high, 1=High to low)
+		 1   CA1/CB1 Control (Active Transition sets Control register bit 7: 0=High to low, 1=Low to high)
 		 0   CA1/CB1 Control (IRQ from ControlLine1, 0=Disabled, 1=Enabled)
 		*/
 

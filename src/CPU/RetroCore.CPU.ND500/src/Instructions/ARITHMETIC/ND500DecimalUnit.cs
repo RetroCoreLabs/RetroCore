@@ -41,6 +41,7 @@ namespace RetroCore.CPU.ND500
             public int Sc;
             public int Fw;
             public uint Address;
+            public bool InAlternativeDomain;         // the operand has the ALT prefix
         }
 
         private sealed class Dec
@@ -81,6 +82,22 @@ namespace RetroCore.CPU.ND500
         }
 
         private bool DecFaulted() => cpu.InstructionAborted;
+
+        // "If the ALT prefix is used, the descriptor is found in the current domain. Only the byte string is found in the alternative domain" (14.1).
+        private uint DecReadByte(in DecDesc desc, int index)
+        {
+            cpu.UseAlternativeDomain(desc.InAlternativeDomain);
+            uint value = cpu.ReadVirtualMemory(desc.Address + (uint)index);
+            cpu.UseAlternativeDomain(false);
+            return value;
+        }
+
+        private void DecWriteByte(in DecDesc desc, int index, byte value)
+        {
+            cpu.UseAlternativeDomain(desc.InAlternativeDomain);
+            cpu.WriteVirtualMemory(desc.Address + (uint)index, value);
+            cpu.UseAlternativeDomain(false);
+        }
 
         /// <summary>
         /// "A field width of zero will cause a descriptor-range trap condition. The address is not
@@ -127,7 +144,7 @@ namespace RetroCore.CPU.ND500
             byte[] nib = new byte[DecWork];
             for (int i = 0; i < bytes; i++)
             {
-                byte b = (byte)(cpu.ReadVirtualMemory(desc.Address + (uint)i) & 0xFF);
+                byte b = (byte)(DecReadByte(desc, i) & 0xFF);
                 if (DecFaulted()) return DecRead.Fault;
                 nib[2 * i] = (byte)(b >> 4);
                 nib[2 * i + 1] = (byte)(b & 0x0F);
@@ -187,7 +204,7 @@ namespace RetroCore.CPU.ND500
             byte[] raw = new byte[DecWork];
             for (int i = 0; i < desc.Fw; i++)
             {
-                raw[i] = (byte)(cpu.ReadVirtualMemory(desc.Address + (uint)i) & 0x7F);
+                raw[i] = (byte)(DecReadByte(desc, i) & 0x7F);
                 if (DecFaulted()) return DecRead.Fault;
             }
             DecZero(outv, desc.Sc);
@@ -423,7 +440,7 @@ namespace RetroCore.CPU.ND500
             }
             for (int i = 0; i < bytes; i++)
             {
-                cpu.WriteVirtualMemory(dest.Address + (uint)i, (byte)((nib[2 * i] << 4) | nib[2 * i + 1]));
+                DecWriteByte(dest, i, (byte)((nib[2 * i] << 4) | nib[2 * i + 1]));
                 if (DecFaulted()) return false;
             }
             overflow = s.Overflow;
@@ -473,7 +490,7 @@ namespace RetroCore.CPU.ND500
             }
             for (int i = 0; i < fw; i++)
             {
-                cpu.WriteVirtualMemory(dest.Address + (uint)i, outb[i]);
+                DecWriteByte(dest, i, outb[i]);
                 if (DecFaulted()) return false;
             }
             overflow = s.Overflow;
@@ -548,6 +565,7 @@ namespace RetroCore.CPU.ND500
             for (int i = 0; i < count; i++)
             {
                 if (!DecLoadDesc(fi.Operands[i].EffectiveAddress, out desc[i])) return false;
+                desc[i].InAlternativeDomain = (fi.Operands[i].Prefix & OperandPrefix.ALT) != 0;
             }
             return true;
         }

@@ -425,8 +425,9 @@ namespace RetroCore.CPU.Intelx86
         // These are the bits the 8086/80186 do not have (bits 12-15 are forced
         // 1 by the baseline on those parts). Phase 1 of the mode-handling fix
         // (docs/protected-mode.md) models them as typed fields on
-        // CpuState8086 and packs/unpacks them here. dosbox-x reference:
-        // include/regs.h FLAG_* / FMASK_* (lines 24-51).
+        // CpuState8086 and packs/unpacks them here. Positions: i486 Programmer's Reference
+        // Manual (1992), figure 4-1, page 4-2 (IOPL to AC). Bits 19-21 are reserved there; ID
+        // is in the SL Enhanced Intel486 data sheet addendum (241696-002), section 5.4.1.
 
         /// <summary>IOPL — I/O privilege level, bits 12-13 (80286+).</summary>
         public const uint F_IOPL = 0x3000u;
@@ -445,16 +446,107 @@ namespace RetroCore.CPU.Intelx86
         /// <summary>ID — Identification flag, bit 21 (80486+; toggled to probe CPUID).</summary>
         public const uint F_ID = 1u << 21;
 
-        // ── FLAGS write masks (dosbox-x include/regs.h:42-44) ─────────────
-        // A masked write (POPF / IRET / task switch) only touches the bits in
-        // the mask; the privilege ladder narrows the mask further by mode/CPL.
+        /// <summary>
+        /// The flags every program may change, whatever its privilege level: CF, PF, AF, ZF, SF, TF, DF and OF.
+        /// </summary>
+        /// <remarks>
+        /// i486 Programmer's Reference Manual (1992), section 3.8.2, on POPF: "Only bits 14, 11, 10,
+        /// 8, 7, 6, 4, 2, and 0 are affected with all uses of this instruction". Bit 14, NT, is not in
+        /// here because the 8086 and 80186 do not have it; <see cref="ChangeableFlags"/> adds it.
+        /// </remarks>
+        public const uint OpenFlags = F_CF | F_PF | F_AF | F_ZF | F_SF | F_TF | F_DF | F_OF;
 
-        /// <summary>Arithmetic/condition flags only: CF, PF, AF, ZF, SF, OF.</summary>
-        public const uint FMASK_TEST = F_CF | F_PF | F_AF | F_ZF | F_SF | F_OF;
-        /// <summary>All user-writable flags: FMASK_TEST plus DF, TF, IF.</summary>
-        public const uint FMASK_NORMAL = FMASK_TEST | F_DF | F_TF | F_IF;
-        /// <summary>FMASK_NORMAL plus the 80286+ system flags IOPL and NT.</summary>
-        public const uint FMASK_ALL = FMASK_NORMAL | F_IOPL | F_NT;
+        /// <summary>
+        /// Tells which flags a program may change with POPF, POPFD, IRET or IRETD where it runs now.
+        /// </summary>
+        /// <remarks>
+        /// <para>The rules are the same for the two instructions. A flag that may not change keeps its
+        /// value and there is no exception (80286 Programmer's Reference Manual (1987), page B-86;
+        /// 80386 (1986), POPF and section 8.3.1; i486 (1992), page 26-235):</para>
+        ///  - IOPL: "altered only when executing at privilege level 0" (POPF); "changed only when
+        ///    CPL equals 0" (IRET).
+        ///  - IF: "altered only when executing at a level at least as privileged as the I/O privilege
+        ///    level" (POPF); for IRET 80286 section 10.1 and i486 section 9.7.1.2.
+        ///  - NT: at every level (80286 section 10.1; i486 sections 3.8.2 and 7.6).
+        ///  - AC: at every level, with a 32-bit operand only (i486 section 3.8.2).
+        ///  - real mode counts as privilege level 0 (80386 and i486, POPF). On the 80286 "in real mode
+        ///    the NT and IOPL bits will not be modified" (page B-86).
+        ///  - virtual-8086 mode is privilege level 3 (i486 section 23.4).
+        ///  - VM: never here. Only an IRETD at level 0 that returns to virtual-8086 mode sets it, and
+        ///    the caller adds it (i486 section 23.3).
+        ///  - RF: not here. POPF never changes it. IRETD does load it (80386 section 12.3.1.1), but the
+        ///    processor clears it again after the next instruction. This model does not stop at the
+        ///    debug registers and does not do that clearing, so a loaded RF would stay set.
+        /// </remarks>
+        /// <param name="s">
+        /// CPU state: the processor type, the mode and IOPL are read from it.
+        /// </param>
+        /// <param name="cpl">
+        /// The privilege level the instruction runs at, 0-3. For an IRET to an outer level this is the
+        /// level it leaves, not the one it returns to.
+        /// </param>
+        /// <param name="dword">
+        /// <c>true</c> for POPFD and IRETD, which have the upper 16 bits as well.
+        /// </param>
+        /// <returns>
+        /// A 1 for every flag that may change.
+        /// </returns>
+        public static uint ChangeableFlags(in CpuState8086 s, int cpl, bool dword)
+        {
+            uint flags = OpenFlags;
+            if (cpl <= s.Iopl)
+            {
+                flags |= F_IF;
+            }
+            if (s.Level >= (byte)CpuLevel.Intel80386 || (s.Level == (byte)CpuLevel.Intel80286 && s.Pmode))
+            {
+                flags |= cpl == 0 ? F_NT | F_IOPL : F_NT;
+            }
+            return dword ? flags | UpperFlags(in s) : flags;
+        }
+
+        /// <summary>
+        /// Tells which flags a switch to a task with a 32-bit task state segment loads.
+        /// </summary>
+        /// <remarks>
+        /// Every flag the processor has: "no privilege checks are needed to perform a task switch" and
+        /// the EFLAGS register is loaded from the TSS (i486 Programmer's Reference Manual (1992),
+        /// section 7.5), VM included (section 23.3) and RF included (section 11.3.1.1). The bits a processor does
+        /// not have are reserved and stay as they are.
+        /// </remarks>
+        /// <param name="s">
+        /// CPU state: the processor type is read from it.
+        /// </param>
+        /// <returns>
+        /// A 1 for every flag the task switch loads.
+        /// </returns>
+        public static uint TaskSwitchFlags(in CpuState8086 s) =>
+            OpenFlags | F_IF | F_IOPL | F_NT | F_RF | F_VM | UpperFlags(in s);
+
+        /// <summary>
+        /// Tells which flags above bit 17 this processor has, and so a 32-bit load can change.
+        /// </summary>
+        /// <param name="s">
+        /// CPU state: the processor type is read from it.
+        /// </param>
+        /// <returns>
+        /// AC on the 80486, AC and ID on the later 80486 DX, nothing on the others.
+        /// </returns>
+        private static uint UpperFlags(in CpuState8086 s)
+        {
+            // The ID flag (bit 21) can only be changed on a processor with CPUID, and neither
+            // the 80386 nor the early i486 has one: programs flip ID to find out whether
+            // CPUID exists, then run it (Early486Tests).
+            // The later 486 DX has CPUID, and with it a writable ID flag: "Support of this
+            // instruction is indicated by the presence of a user-modifiable bit in position
+            // EFLAGS.21, referred to as the EFLAGS.ID bit" (SL Enhanced Intel486 data sheet
+            // addendum, 241696-002, November 1993, section 5.4.1, page 2-755).
+            if (s.Level >= (byte)CpuLevel.Intel80486DX)
+            {
+                return F_AC | F_ID;
+            }
+            return s.Level >= (byte)CpuLevel.Intel80486 ? F_AC : 0;
+        }
 
         /// <summary>Pack the nine boolean flag fields into the 16-bit FLAGS word with the CPU-level reserved-bit baseline applied.</summary>
         /// <remarks>
@@ -483,8 +575,10 @@ namespace RetroCore.CPU.Intelx86
         /// <remarks>
         /// The low-16 result equals <see cref="PackFlags"/>. For an 8086/80186
         /// the <see cref="CpuState8086.FlagsBaseline"/> of <c>0xF002</c> forces
-        /// bits 12-15 set and the system fields stay zero, so the image matches
-        /// real silicon. dosbox-x reference: CPU_SetFlags read-back, cpu.cpp.
+        /// bits 12-15 set and the system fields stay zero: "On the 8086 these bits are stored as
+        /// ones, but in 80386 real-address mode bit 15 is always zero, and bits 14 through 12
+        /// reflect the last value loaded into them" (80386 Programmer's Reference Manual (1986),
+        /// section 14.7, "Flags in stack").
         /// </remarks>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static uint PackEFlags(ref CpuState8086 s)
@@ -560,12 +654,13 @@ namespace RetroCore.CPU.Intelx86
         /// rule before writing the fields back.
         /// </summary>
         /// <remarks>
-        /// dosbox-x reference: <c>CPU_SetFlags</c> (cpu.cpp:721-748). The
-        /// generation rule: the 8086/80186 have no IOPL/NT (forced 1 on read by
+        /// The generation rule: the 8086/80186 have no IOPL/NT (forced 1 on read by
         /// the baseline, fields stay 0); the 80286 honours IOPL/NT only in
-        /// protected mode (a real-mode POPF of <c>0x3000</c> must NOT set IOPL);
-        /// the 80386+ allow IOPL/NT in real mode too. Callers pass the
-        /// privilege-narrowed mask (e.g. POPF drops IOPL when CPL &gt; 0).
+        /// protected mode (80286 Programmer's Reference Manual (1987), POPF, page B-86: "In
+        /// real mode the NT and IOPL bits will not be modified"); the 80386+ allow
+        /// IOPL/NT in real mode too (80386 Programmer's Reference Manual (1986), section
+        /// 14.7, "Flags in stack"). Callers pass the privilege-narrowed mask
+        /// (<see cref="ChangeableFlags"/>; POPF drops IOPL when CPL &gt; 0).
         /// </remarks>
         /// <param name="s">CPU state to update.</param>
         /// <param name="value">The new flag bits to merge in.</param>
@@ -576,7 +671,7 @@ namespace RetroCore.CPU.Intelx86
             uint cur = PackEFlags(ref s);
             uint merged = (cur & ~mask) | (value & mask);
 
-            // Generation reserved-bit rule (dosbox CPU_SetFlags cpu.cpp:721-748).
+            // Generation reserved-bit rule (80286 PRM 1987, page B-86; see the remarks).
             bool allowSystem = s.Level >= (byte)CpuLevel.Intel80386 ||
                                (s.Level == (byte)CpuLevel.Intel80286 && s.Pmode);
             if (!allowSystem)

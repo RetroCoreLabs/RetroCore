@@ -4,6 +4,13 @@
 // RetroCore Labs — https://github.com/RetroCoreLabs
 // RetroCore -- Emulating yesterday's technology with today's code
 //
+// The keys, their numbers and default values come from QEMU:
+//   https://gitlab.com/qemu-project/qemu/-/blob/master/hw/sparc/sun4m.c
+//   Copyright (c) 2003-2005 Fabrice Bellard, MIT licence
+//   https://gitlab.com/qemu-project/qemu/-/blob/master/hw/nvram/fw_cfg.c
+//   Copyright (c) 2008 Gleb Natapov, MIT licence
+// The licence text is in THIRD-PARTY-NOTICES.txt of this package.
+//
 
 using System.Text;
 
@@ -25,15 +32,9 @@ namespace RetroCore.Chips.Sun
             0x00000510  selector  — halfword write picks the active field
             0x00000512  data      — sequential byte reads stream the field
 
-        See OpenBIOS `arch/sparc32/entry.S` lines ~86-194:
-
-            set     CFG_ADDR, %g5            ; %g5 = 0x510
-            mov     FW_CFG_SIGNATURE, %g2    ; %g2 = 0
-            stha    %g2, [%g5] CFG_ASI       ; select SIGNATURE
-            add     %g5, 2, %g5              ; %g5 = 0x512 (data port)
-            lduba   [%g5] CFG_ASI, %g2       ; expect 'Q'
-            ...                              ; expect 'E', 'M', 'U'
-            (then RAM_SIZE, MACHINE_ID, KERNEL_ADDR, KERNEL_SIZE, ...)
+        OpenBIOS selects key 0, reads four bytes and expects the letters QEMU. It then
+        reads RAM size, machine ID, kernel address and size and the other keys the
+        same way.
 
         The selector indices come from
         `include/arch/common/fw_cfg.h`. We implement enough of them to
@@ -63,7 +64,8 @@ namespace RetroCore.Chips.Sun
         private const ushort FwCfgInitrdAddr = 0x0A;    // 4 bytes LE
         private const ushort FwCfgInitrdSize = 0x0B;    // 4 bytes LE
         private const ushort FwCfgBootDevice = 0x0C;    // 1 byte — boot disk hint
-        private const ushort FwCfgNbHeads = 0x0D;       // 2 bytes LE — SCSI/IDE heads
+        // Key 0x0D is the number of NUMA nodes in QEMU's list, not a number of disk heads. The firmware of a Sun-4m does not read it.
+        private const ushort FwCfgNbHeads = 0x0D;       // 2 bytes LE
         private const ushort FwCfgMaxCpus = 0x0F;       // 2 bytes LE
 
         // Sun-4m-specific keys (FW_CFG_ARCH_LOCAL = 0x8000) per

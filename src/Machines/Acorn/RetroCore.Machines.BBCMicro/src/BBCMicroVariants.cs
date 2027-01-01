@@ -73,7 +73,7 @@ namespace RetroCore.Machines.BBCMicro
         Sizes = new[] { 0x4000 },
         TestedMd5 = "03371d224a8f048c129335682434d025")]
     [MachineRom("nfs", Required = false,
-        Description = "Acorn DNFS / NFS ROM (16 KB) — the Model B Econet client (DFS + NET, *NET / *I AM). DNFS is what BeebEm loads for the Model B.",
+        Description = "Acorn DNFS / NFS ROM (16 KB) — the Model B Econet client (DFS + NET, *NET / *I AM).",
         Files = new[] { "dnfs.rom", "DNFS.rom", "DNFS_8271_reference.rom", "nfs.rom", "NFS.ROM" },
         Sizes = new[] { 0x4000 },
         TestedMd5 = "5daed103918277e2065dd7e8d23e57a5")]
@@ -193,7 +193,9 @@ namespace RetroCore.Machines.BBCMicro
     /// Master memory map (<see cref="BbcMasterMemory"/>: ACCCON shadow + Hazel
     /// filing-system RAM + ANDY private RAM), and the HD146818 CMOS/RTC
     /// (<see cref="BbcMasterCmosRtc"/>) bit-banged through the system VIA for the
-    /// *CONFIGURE defaults.
+    /// *CONFIGURE defaults. The start-up settings the user can choose are RetroCore's:
+    /// DFS, small letters with SHIFT, a loud bell and the parallel printer, where Acorn
+    /// delivered ADFS, CAPS, a quiet bell and no printer (<see cref="BbcMasterStartSettings"/>).
     /// </remarks>
     [Machine(
         CpuClockHz = 2_000_000,
@@ -252,6 +254,49 @@ namespace RetroCore.Machines.BBCMicro
         Files = new[] { "anfs425_master.rom", "anfs421.rom", "ANFS.rom" },
         Sizes = new[] { 0x4000 },
         TestedMd5 = "306cb8ff6622dbfc79dc487ac4e407e1")]
+    // The start-up settings, kept in the battery memory. BbcMasterStartSettings has their places, the
+    // defaults Acorn chose, and what happens to a change made with *CONFIGURE.
+    [MachineOption(Tab = MachineOptionTab.Media, Name = BbcMasterStartSettings.DiskSystem, Default = "dfs",
+        Values = BbcMasterStartSettings.DiskSystemValues, ValueLabels = "dfs=DFS|adfs=ADFS",
+        ValueDescriptions = "dfs=The simple one. Most game disks need it (.ssd and .dsd files).|adfs=The one with folders (.adf and .adl files).",
+        Description = "The disk system the machine starts with. Typing *DISC or *ADFS changes it until the next start.")]
+    [MachineOption(Tab = MachineOptionTab.Media, Name = BbcMasterStartSettings.StartFromDisk, Kind = MachineOptionKind.Bool, Default = "off",
+        Values = BbcMasterStartSettings.OnOffValues,
+        Description = "Run the start file (!BOOT) of the disk in the drive when the machine starts.")]
+    [MachineOption(Name = BbcMasterStartSettings.Capitals, Default = "shift-small",
+        Values = BbcMasterStartSettings.CapitalsValues,
+        ValueLabels = "shift-small=Capitals, small letters with SHIFT|on=Capitals only|off=Small letters, capitals with SHIFT",
+        Description = "What the letter keys give when the machine starts. BASIC needs capitals. The CAPS LOCK key changes it.")]
+    [MachineOption(Name = BbcMasterStartSettings.Bell, Default = "loud",
+        Values = BbcMasterStartSettings.BellValues, ValueLabels = "loud=Loud|quiet=Quiet",
+        Description = "How loud the beep of the machine is.")]
+    [MachineOption(Name = BbcMasterStartSettings.ScreenMode, Default = "7",
+        Values = BbcMasterStartSettings.ScreenModeValues,
+        ValueLabels = "0=0: 80 x 32 text, 2 colours|1=1: 40 x 32 text, 4 colours|2=2: 20 x 32 text, 16 colours|3=3: 80 x 25 text, 2 colours"
+            + "|4=4: 40 x 32 text, 2 colours|5=5: 20 x 32 text, 4 colours|6=6: 40 x 25 text, 2 colours|7=7: 40 x 25 teletext"
+            + "|128=128: as 0, more memory free|129=129: as 1, more memory free|130=130: as 2, more memory free|131=131: as 3, more memory free"
+            + "|132=132: as 4, more memory free|133=133: as 5, more memory free|134=134: as 6, more memory free|135=135: as 7, more memory free",
+        Description = "The screen mode the machine starts in. The modes from 128 keep the picture in a memory of its own, which leaves more for programs.")]
+    [MachineOption(Name = BbcMasterStartSettings.Interlace, Kind = MachineOptionKind.Bool, Default = "on",
+        Values = BbcMasterStartSettings.OnOffValues,
+        Description = "Send the picture as two half pictures with the lines of one between those of the other, as television does.")]
+    [MachineOption(Name = BbcMasterStartSettings.SecondProcessor, Kind = MachineOptionKind.Bool, Default = "on",
+        Values = BbcMasterStartSettings.OnOffValues,
+        Description = "Use a second processor when there is one. RetroCore has none for this machine, so it starts the same with on and off.")]
+    [MachineOption(Tab = MachineOptionTab.Printers, Name = BbcMasterStartSettings.Printer, Default = "parallel",
+        Values = BbcMasterStartSettings.PrinterValues,
+        ValueLabels = "none=No printer|parallel=Parallel port|serial=Serial port|user=A program of your own|network=Network printer",
+        ValueDescriptions = "none=What is printed is thrown away.|parallel=The printer set up on this page.|serial=RetroCore has nothing on this port."
+            + "|user=For a printer driver you load yourself.|network=A printer on the Econet network.",
+        Description = "Where the machine sends what it prints.")]
+    [MachineOption(Tab = MachineOptionTab.Ports, Name = BbcMasterStartSettings.SerialSpeed, Default = "1200",
+        Values = BbcMasterStartSettings.SerialSpeedValues,
+        Description = "The speed of the serial port, in bits per second. RetroCore has nothing on this port yet.")]
+    [MachineOption(Tab = MachineOptionTab.Ports, Name = BbcMasterStartSettings.SerialFormat, Default = "8n1",
+        Values = BbcMasterStartSettings.SerialFormatValues,
+        ValueLabels = "7e2=7 bits, even parity, 2 stop bits|7o2=7 bits, odd parity, 2 stop bits|7e1=7 bits, even parity, 1 stop bit|7o1=7 bits, odd parity, 1 stop bit"
+            + "|8n2=8 bits, no parity, 2 stop bits|8n1=8 bits, no parity, 1 stop bit|8e1=8 bits, even parity, 1 stop bit|8o1=8 bits, odd parity, 1 stop bit",
+        Description = "How the serial port sends a character. RetroCore has nothing on this port yet.")]
     [MachineHelp("Bbc")]
     public sealed class BbcMaster128Machine : BBCMicroMachine
     {

@@ -13,7 +13,7 @@ using NUnit.Framework;
 namespace RetroCore.Machines.BBCMicro.Tests
 {
     /// <summary>
-    /// The Model B Econet client ROM is DNFS (DFS + NET), per BeebEm's Roms.cfg — NOT ANFS
+    /// The Model B Econet client ROM is DNFS (DFS + NET) — NOT ANFS
     /// (ANFS 4.x is a Master-128 ROM that de-registers itself on a Model B). When the DNFS
     /// ROM is present it loads into sideways slot 11, the OS registers it, and it responds
     /// to <c>*HELP</c> with its NFS banner. Auto-skips when the DNFS ROM is absent.

@@ -19,98 +19,214 @@ namespace RetroCore.CPU.ND500
     /// </summary>
     public partial class CpuND500
     {
+        // How many times the current instruction has counted each index register because of descriptor addressing (8.15). A trap that stops the
+        // instruction takes the counts back, because it starts again.
+        private readonly uint[] _descriptorCounts = new uint[4];
+
         /// <summary>
-        /// Process DESC prefix: Descriptor array bounds checking
-        ///
-        /// DESC prefix uses an 8-byte descriptor for array access:
-        /// - Bytes 0-3: Array length (max elements)
-        /// - Bytes 4-7: Base address (element 0)
-        /// - Index from I1-I4 register (specified by DescRegister)
-        /// - Final address = base + (index * element_size)
-        /// - Bounds check: if (index &lt; 0 || index &gt;= length) → DR trap
-        ///
-        /// Reference: instructions.md - "A descriptor is used for addressing arrays and strings"
+        /// True when the last operand with a DESC prefix was outside its array. JUMPG asks: it goes to the next instruction then (13.2; ND-5000 003103B,
+        /// 003110B).
         /// </summary>
-        /// <param name="descriptorAddr">Address of 8-byte descriptor</param>
-        /// <param name="descRegister">Index register number (1-4 for I1-I4)</param>
-        /// <param name="elementSize">Size of array elements in bytes</param>
-        /// <returns>Final computed address or 0 if trap occurred</returns>
-        private uint ProcessDESCPrefix(uint descriptorAddr, byte descRegister, byte elementSize)
+        internal bool DescriptorOutside { get; private set; }
+
+        private void ClearDescriptorCounts()
         {
-            // Read descriptor: [length:4][base:4] (big-endian)
-            uint arrayLength = ReadUInt32BE(descriptorAddr + 0);
-            uint baseAddress = ReadUInt32BE(descriptorAddr + 4);
+            System.Array.Clear(_descriptorCounts);
+        }
 
-            // Get index value from specified index register (I1-I4)
-            uint indexValue = descRegister switch
+        private void TakeBackDescriptorCounts()
+        {
+            for (int i = 0; i < _descriptorCounts.Length; i++)
             {
-                1 => regs.I1,
-                2 => regs.I2,
-                3 => regs.I3,
-                4 => regs.I4,
-                _ => 0u
-            };
-
-            // Bounds check: index must be in range [0, length)
-            // Negative index check: cast to int to detect negative values
-            if ((int)indexValue < 0 || indexValue >= arrayLength)
-            {
-                // Descriptor Range (DR) trap condition
-                TrapDescriptorRange(regs.PC, descriptorAddr, descRegister, indexValue, arrayLength);
-                return 0;  // Trap triggered, return zero address
+                if (_descriptorCounts[i] != 0)
+                {
+                    SetIndexRegister(i + 1, IndexRegister(i + 1) - _descriptorCounts[i]);
+                    _descriptorCounts[i] = 0;
+                }
             }
+        }
 
-            // Calculate final address: base + (index * element_size)
-            uint finalAddress = baseAddress + (indexValue * elementSize);
+        private uint IndexRegister(int number)
+        {
+            return number switch { 1 => regs.I1, 2 => regs.I2, 3 => regs.I3, 4 => regs.I4, _ => 0u };
+        }
 
-            if (Logger.IsLogEnabled(Logger.LogLevel.CPU))
+        private void SetIndexRegister(int number, uint value)
+        {
+            switch (number)
             {
-                Logger.Log($"[ND-500] DESC: descriptor@0x{descriptorAddr:X8} I{descRegister}={indexValue} len={arrayLength} -> 0x{finalAddress:X8}",
-                    Logger.LogLevel.CPU);
+                case 1: regs.I1 = value; break;
+                case 2: regs.I2 = value; break;
+                case 3: regs.I3 = value; break;
+                case 4: regs.I4 = value; break;
+                default: break;
             }
-
-            return finalAddress;
         }
 
         /// <summary>
-        /// Process ALT prefix: Alternative domain data access
-        ///
-        /// ALT prefix causes data access to use CAD (Current Alternative Domain)
-        /// instead of CED (Current Executing Domain).
-        ///
-        /// From spec: "Instructions will always be fetched from CED, but data will be
-        /// taken from CAD when the address code prefix ALT is used."
-        ///
-        /// Purpose: Allows called routines to access data from the calling domain.
-        ///
-        /// Reference: instructions.md line 333
+        /// The effective address of one operand, with its prefixes.
         /// </summary>
-        /// <param name="address">Virtual address to access</param>
-        /// <returns>Address (translation handled by MMU if enabled)</returns>
-        private uint ProcessALTPrefix(uint address)
+        /// <param name="operand">
+        /// The operand.
+        /// </param>
+        /// <param name="use">
+        /// What the instruction does with it.
+        /// </param>
+        /// <returns>
+        /// The address, or 0 for a constant or a register and after a trap.
+        /// </returns>
+        private uint AddressOperand(DecodedOperand operand, OperandUse use)
         {
-            byte cedDomain = (byte)regs.CED;
-            byte cadDomain = (byte)regs.CAD;
+            bool described = (operand.Prefix & OperandPrefix.DESC) != 0;
 
-            if (Logger.IsLogEnabled(Logger.LogLevel.CPU))
+            // The operand of a string or decimal instruction is a descriptor by itself, and there are no descriptors of descriptors (14.1).
+            if (operand.HasIllegalPrefix || (described && use == OperandUse.Descriptor))
             {
-                Logger.Log($"[ND-500] ALT access: Using CAD domain {cadDomain} instead of CED {cedDomain} @0x{address:X8}",
-                    Logger.LogLevel.CPU);
+                if (_insideStep)
+                {
+                    TrapIllegalOperand(regs.PC, "ALT or DESC prefix where it is not allowed, or an address code that is not used");
+                }
+
+                return 0;
             }
 
-            // If MMU enabled and domains differ, the memory system will use CAD for translation
-            // The actual translation happens in ReadMemory/WriteMemory via MMU
-            // Here we just mark that ALT was used (for awareness/logging)
-
-            // Note: Full implementation would temporarily swap CED with CAD during memory access
-            // so that TranslateVirtualAddress uses CAD's PCB capabilities instead of CED's
-            if ((programMMUEnabled || dataMMUEnabled) && cedDomain != cadDomain)
+            if (!operand.NeedsMemoryRead)
             {
-                // Memory operations will check operand.Prefix for ALT flag
-                // and use CAD domain's capabilities for translation
+                // A constant and a register have no address (8.12: illegal as arguments, "as they have no address"; the trap also comes for LADDR, CHAIN and the
+                // strings, 5109 sheet 4, gates 17B and 16B).
+                if (use != OperandUse.Data && _insideStep)
+                {
+                    TrapIllegalOperand(regs.PC, "a constant or a register where an address is wanted");
+                }
+
+                return 0;
+            }
+
+            uint address;
+            if (!described)
+            {
+                // A post-index counts descriptors, of 8 bytes, when the operand is one (8.2.2: "8 (descriptor)").
+                address = ComputeAddress(operand, use == OperandUse.Descriptor ? DataType.D : operand.ActualDataType);
+            }
+            else
+            {
+                // The operand inside DESC() may be post-indexed, in an array of descriptors.
+                uint descriptorAddress = ComputeAddress(operand, DataType.D);
+                if (_insideStep && InstructionAborted)
+                {
+                    return 0;
+                }
+
+                address = DescriptorElement(operand, descriptorAddress, use);
             }
 
             return address;
+        }
+
+        /// <summary>
+        /// DESC(operand)(Rn), ND-05.009.4 8.15: the element Rn of the array that a descriptor describes.
+        /// </summary>
+        /// <remarks>
+        /// The first word of the 8 bytes is the number of elements, the second the address of element 0.
+        ///  - The last element sets K, and so does an access outside the array. K is never reset here ("may set but never clear the K flag", 6.5.1).
+        ///  - Outside the array the descriptor range bit, 25, is set; inside it is reset. Without the trap the access is carried out. With it the
+        ///    instruction is not: the handler gets the index registers as they were before it (CONT-STORE-10611 565B to 616B, and the trap entry 627B).
+        ///  - The index is unsigned for the check, so a negative one is outside.
+        ///  - A data access counts the register, once also for an operand that is read and written.
+        /// A listing or a debugger that decodes an instruction changes nothing.
+        /// </remarks>
+        /// <param name="operand">
+        /// The operand.
+        /// </param>
+        /// <param name="descriptorAddress">
+        /// The address of the descriptor.
+        /// </param>
+        /// <param name="use">
+        /// What the instruction does with the operand.
+        /// </param>
+        /// <returns>
+        /// The address of the element, or 0 after a trap.
+        /// </returns>
+        private uint DescriptorElement(DecodedOperand operand, uint descriptorAddress, OperandUse use)
+        {
+            uint arrayLength = ReadUInt32BE(descriptorAddress);
+            if (_insideStep && InstructionAborted)
+            {
+                return 0;
+            }
+
+            uint baseAddress = ReadUInt32BE(descriptorAddress + 4);
+            if (_insideStep && InstructionAborted)
+            {
+                return 0;
+            }
+
+            uint index = IndexRegister(operand.DescRegister);
+            uint address = AddPostIndex(operand, baseAddress, index, operand.ActualDataType, out _);
+            if (!_insideStep)
+            {
+                return address;
+            }
+
+            bool outside = index >= arrayLength;
+            DescriptorOutside = outside;
+            StatusRegister st = regs.ST;
+            if (outside || index + 1 == arrayLength)
+            {
+                st.K = true;
+            }
+
+            st.DR = false;
+            if (outside)
+            {
+                TrapDescriptorRange(regs.PC, descriptorAddress, operand.DescRegister, index, arrayLength);
+                if (InstructionAborted)
+                {
+                    return 0;
+                }
+            }
+
+            if (use == OperandUse.Data)
+            {
+                SetIndexRegister(operand.DescRegister, index + 1);
+                _descriptorCounts[operand.DescRegister - 1]++;
+            }
+
+            return address;
+        }
+
+        // True around the last access of an operand with the ALT prefix.
+        private bool _useAlternativeDomain;
+
+        /// <summary>
+        /// Turns on or off that a data access goes to the alternative domain, CAD, and not to the current one, CED.
+        /// </summary>
+        /// <remarks>
+        /// "Instructions will always be fetched from CED, but data will be taken from CAD when the address code prefix ALT is used" (4.2.2). Only the
+        /// last access, to the data itself, is such an access: an indirect address and a descriptor come from the current domain (8.14). An instruction
+        /// turns it on right before that access and off right after. A trap turns it off too.
+        /// Purpose: a called routine reads and writes data of the domain that called it.
+        /// </remarks>
+        /// <param name="on">
+        /// True to turn it on.
+        /// </param>
+        internal void UseAlternativeDomain(bool on)
+        {
+            _useAlternativeDomain = on;
+        }
+
+        /// <summary>
+        /// The domain whose capabilities an access goes through.
+        /// </summary>
+        /// <param name="isInstruction">
+        /// True for an instruction fetch, which is always in the current domain.
+        /// </param>
+        /// <returns>
+        /// The domain number.
+        /// </returns>
+        private uint AccessDomain(bool isInstruction)
+        {
+            return _useAlternativeDomain && !isInstruction ? regs.CAD : regs.CED;
         }
     }
 }

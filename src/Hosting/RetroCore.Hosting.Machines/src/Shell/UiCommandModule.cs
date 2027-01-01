@@ -349,22 +349,93 @@ namespace RetroCore.Hosting.Machines.Shell
         /// <summary>Choose the view of the bus activity window.</summary>
         /// <param name="view">The view.</param>
         /// <param name="ctx">Context.</param>
-        [Command("ui.bus.view", Description = "Choose the tab of the Bus Activity window: activity (the selected bus) or timeline (every bus that records). Window app only.")]
-        public void BusView([Arg(Name = "view", Description = "activity or timeline")] string view, ICommandContext ctx)
+        [Command("ui.bus.view", Description = "Choose what the Bus Activity window shows: activity (the selected bus), timeline (every bus that records, in order), story (transfers in words) or records (every single record). Window app only.")]
+        public void BusView([Arg(Name = "view", Description = "activity, timeline, story or records")] string view, ICommandContext ctx)
         {
-            bool timeline = string.Equals(view, "timeline", StringComparison.OrdinalIgnoreCase);
-            if (!timeline && !string.Equals(view, "activity", StringComparison.OrdinalIgnoreCase))
+            BusActivityAction action;
+            switch ((view ?? string.Empty).ToLowerInvariant())
             {
-                ctx.Output.WriteError("ui: the view is activity or timeline, not '" + view + "'.");
+                case "activity": action = BusActivityAction.ShowSelectedBus; break;
+                case "timeline": action = BusActivityAction.ShowTimeline; break;
+                case "story": action = BusActivityAction.ShowStory; break;
+                case "records": action = BusActivityAction.ShowRecords; break;
+                default:
+                    ctx.Output.WriteError("ui: the view is activity, timeline, story or records, not '" + view + "'.");
+                    return;
+            }
+
+            Answer(ctx, Window(ctx)?.BusActivity(action, string.Empty));
+        }
+
+        /// <summary>Let the bus activity window stand still.</summary>
+        /// <param name="value">on or off.</param>
+        /// <param name="ctx">Context.</param>
+        [Command("ui.bus.freeze", Description = "Let the Bus Activity window stand still while the machine and the recording go on: ui.bus.freeze on, or off. Window app only.")]
+        public void BusFreeze([Arg(Name = "value", Description = "on or off")] string value, ICommandContext ctx)
+        {
+            BusWord(BusActivityAction.Freeze, value, "on or off", BusFreezeWords, ctx);
+        }
+
+        /// <summary>Choose a transfer in the bus activity window.</summary>
+        /// <param name="which">Which one.</param>
+        /// <param name="ctx">Context.</param>
+        [Command("ui.bus.transfer", Description = "Choose a transfer on the page in front of the Bus Activity window by its number, or 'newest' to follow the newest: ui.bus.transfer 3. Window app only (bus.transfer prints it).")]
+        public void BusTransferChoose([Arg(Name = "which", Description = "The number, or newest")] string which, ICommandContext ctx)
+        {
+            if (!TryTransferNumber(which, ctx, out int number)) return;
+            Answer(ctx, Window(ctx)?.BusActivity(BusActivityAction.Transfer, number.ToString(CultureInfo.InvariantCulture)));
+        }
+
+        /// <summary>Go to the next transfer that went wrong.</summary>
+        /// <param name="ctx">Context.</param>
+        [Command("ui.bus.problem", Description = "Go to the next transfer that went wrong on the page in front of the Bus Activity window (F8 there). Window app only.")]
+        public void BusProblem(ICommandContext ctx)
+        {
+            Answer(ctx, Window(ctx)?.BusActivity(BusActivityAction.NextProblem, string.Empty));
+        }
+
+        /// <summary>Choose which part of the chosen transfer is shown.</summary>
+        /// <param name="part">The part.</param>
+        /// <param name="ctx">Context.</param>
+        [Command("ui.bus.detail", Description = "Show a part of the chosen transfer in the Bus Activity window: steps, bytes, records or lines; off closes it. Window app only.")]
+        public void BusDetail([Arg(Name = "part", Description = "steps, bytes, records, lines or off")] string part, ICommandContext ctx)
+        {
+            BusWord(BusActivityAction.Detail, part, "steps, bytes, records, lines or off", BusDetailWords, ctx);
+        }
+
+        /// <summary>Move the time line of the bus activity window.</summary>
+        /// <param name="what">What to do.</param>
+        /// <param name="ctx">Context.</param>
+        [Command("ui.bus.time", Description = "Move the time line of the Bus Activity window: whole, transfer (the chosen one across the width), now (go along with the machine), in or out. Window app only.")]
+        public void BusTime([Arg(Name = "what", Description = "whole, transfer, now, in or out")] string what, ICommandContext ctx)
+        {
+            BusWord(BusActivityAction.Time, what, "whole, transfer, now, in or out", BusTimeWords, ctx);
+        }
+
+        /// <summary>Choose which transfers the page in front shows.</summary>
+        /// <param name="device">The device.</param>
+        /// <param name="errors">Only those that went wrong.</param>
+        /// <param name="find">Words in the line.</param>
+        /// <param name="ctx">Context.</param>
+        [Command("ui.bus.show", Description = "Choose which transfers the page in front of the Bus Activity window shows: ui.bus.show --device 3 --errors --find READ. An option that is left out means all. Window app only.")]
+        public void BusShow(
+            [Opt(Name = "device", Description = "Only this device; -1 for all.", DefaultValue = -1)] int device,
+            [Opt(Name = "errors", Description = "Only transfers that went wrong.")] bool errors,
+            [Opt(Name = "find", Description = "Only lines with these words.", DefaultValue = "")] string find,
+            ICommandContext ctx)
+        {
+            if (device < BusTransferFilter.Every)
+            {
+                ctx.Output.WriteError("ui: a device is a number from 0, or -1 for all.");
                 return;
             }
 
-            Answer(ctx, Window(ctx)?.BusActivity(timeline ? BusActivityAction.ShowTimeline : BusActivityAction.ShowSelectedBus, string.Empty));
+            Answer(ctx, Window(ctx)?.ShowBusTransfers(new BusTransferFilter(device, BusTransferFilter.Every, errors), find ?? string.Empty));
         }
 
         /// <summary>Open the IEC bus window.</summary>
         /// <param name="ctx">Context.</param>
-        [Command("ui.iec.open", Description = "Open the IEC Bus window (transfers, lines and bytes of the serial bus), or bring it to the front. Window app only (bus.transfers iec in retrocore-cli).")]
+        [Command("ui.iec.open", Description = "Open the page of the IEC bus (transfers, lines and bytes of the serial bus) in the Bus Activity window, or bring it to the front. Window app only (bus.transfers iec in retrocore-cli).")]
         public void IecOpen(ICommandContext ctx)
         {
             Answer(ctx, Window(ctx)?.IecBus(IecBusAction.Open, 0));
@@ -372,7 +443,7 @@ namespace RetroCore.Hosting.Machines.Shell
 
         /// <summary>Close the IEC bus window.</summary>
         /// <param name="ctx">Context.</param>
-        [Command("ui.iec.close", Description = "Close the IEC Bus window. Window app only.")]
+        [Command("ui.iec.close", Description = "Close the Bus Activity window, where the page of the IEC bus is. Window app only.")]
         public void IecClose(ICommandContext ctx)
         {
             Answer(ctx, Window(ctx)?.IecBus(IecBusAction.Close, 0));
@@ -381,17 +452,10 @@ namespace RetroCore.Hosting.Machines.Shell
         /// <summary>Choose a transfer in the IEC bus window.</summary>
         /// <param name="which">Which one.</param>
         /// <param name="ctx">Context.</param>
-        [Command("ui.iec.transfer", Description = "Choose a transfer in the IEC Bus window by its number, or 'newest' to follow the newest: ui.iec.transfer 3. Window app only (bus.transfer iec 3 prints it).")]
+        [Command("ui.iec.transfer", Description = "Choose a transfer of the IEC bus in the Bus Activity window by its number, or 'newest' to follow the newest: ui.iec.transfer 3. Window app only (bus.transfer iec 3 prints it).")]
         public void IecTransfer([Arg(Name = "which", Description = "The number, or newest")] string which, ICommandContext ctx)
         {
-            int number = 0;
-            if (!string.Equals(which, "newest", StringComparison.OrdinalIgnoreCase)
-                && (!int.TryParse(which, NumberStyles.None, CultureInfo.InvariantCulture, out number) || number < 1))
-            {
-                ctx.Output.WriteError("ui: a transfer is a number from 1, or newest, not '" + which + "'.");
-                return;
-            }
-
+            if (!TryTransferNumber(which, ctx, out int number)) return;
             Answer(ctx, Window(ctx)?.IecBus(IecBusAction.Choose, number));
         }
 
@@ -400,7 +464,7 @@ namespace RetroCore.Hosting.Machines.Shell
         /// <param name="channel">The channel.</param>
         /// <param name="errors">Only those that went wrong.</param>
         /// <param name="ctx">Context.</param>
-        [Command("ui.iec.show", Description = "Choose which transfers the IEC Bus window shows: ui.iec.show --device 8 --channel 0 --errors. An option that is left out means all. Window app only.")]
+        [Command("ui.iec.show", Description = "Choose which transfers of the IEC bus the Bus Activity window shows: ui.iec.show --device 8 --channel 0 --errors. An option that is left out means all. Window app only.")]
         public void IecShow(
             [Opt(Name = "device", Description = "Only this device, 0 to 30; -1 for all.", DefaultValue = -1)] int device,
             [Opt(Name = "channel", Description = "Only this channel, 0 to 15; -1 for all.", DefaultValue = -1)] int channel,
@@ -419,7 +483,7 @@ namespace RetroCore.Hosting.Machines.Shell
         /// <summary>Choose which bytes the IEC bus window shows.</summary>
         /// <param name="kind">The kind.</param>
         /// <param name="ctx">Context.</param>
-        [Command("ui.iec.bytes", Description = "Choose which bytes of the transfer the IEC Bus window shows: data or commands. Window app only.")]
+        [Command("ui.iec.bytes", Description = "Choose which bytes of the chosen transfer of the IEC bus the Bus Activity window shows: data or commands. Window app only.")]
         public void IecBytes([Arg(Name = "kind", Description = "data or commands")] string kind, ICommandContext ctx)
         {
             bool commands = string.Equals(kind, "commands", StringComparison.OrdinalIgnoreCase);
@@ -435,7 +499,7 @@ namespace RetroCore.Hosting.Machines.Shell
         /// <summary>Move or zoom the lines in the IEC bus window.</summary>
         /// <param name="what">What to do.</param>
         /// <param name="ctx">Context.</param>
-        [Command("ui.iec.lines", Description = "The picture of the lines in the IEC Bus window: in or out zooms, earlier or later shows the next part of a transfer too long for one picture. Window app only (bus.lines iec prints the lines now).")]
+        [Command("ui.iec.lines", Description = "The picture of the lines of the IEC bus in the Bus Activity window: in or out zooms, earlier or later shows the next part of a transfer too long for one picture. Window app only (bus.lines iec prints the lines now).")]
         public void IecLines([Arg(Name = "what", Description = "in, out, earlier or later")] string what, ICommandContext ctx)
         {
             IecBusAction action;
@@ -467,6 +531,32 @@ namespace RetroCore.Hosting.Machines.Shell
 
             IReadOnlyList<string> lines = window.State();
             for (int i = 0; i < lines.Count; i++) ctx.Output.WriteLine(lines[i]);
+        }
+
+        private static readonly string[] BusFreezeWords = { "on", "off" };
+        private static readonly string[] BusDetailWords = { "steps", "bytes", "records", "lines", "off" };
+        private static readonly string[] BusTimeWords = { "whole", "transfer", "now", "in", "out" };
+
+        // A bus action that takes one of a few words.
+        private static void BusWord(BusActivityAction action, string word, string allowed, string[] words, ICommandContext ctx)
+        {
+            for (int i = 0; i < words.Length; i++)
+            {
+                if (!string.Equals(words[i], word, StringComparison.OrdinalIgnoreCase)) continue;
+                Answer(ctx, Window(ctx)?.BusActivity(action, words[i]));
+                return;
+            }
+            ctx.Output.WriteError("ui: this takes " + allowed + ", not '" + word + "'.");
+        }
+
+        // The number of a transfer, 0 for the newest.
+        private static bool TryTransferNumber(string which, ICommandContext ctx, out int number)
+        {
+            number = 0;
+            if (string.Equals(which, "newest", StringComparison.OrdinalIgnoreCase)) return true;
+            if (int.TryParse(which, NumberStyles.None, CultureInfo.InvariantCulture, out number) && number > 0) return true;
+            ctx.Output.WriteError("ui: a transfer is a number from 1, or newest, not '" + which + "'.");
+            return false;
         }
 
         /// <summary>The host's window, or null.</summary>

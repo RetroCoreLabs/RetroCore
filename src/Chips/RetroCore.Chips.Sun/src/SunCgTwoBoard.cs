@@ -5,1195 +5,1285 @@
 // RetroCore -- Emulating yesterday's technology with today's code
 //
 
-// Sun cgtwo — 8-bit indexed color framebuffer (Sun-3 VME variant)
-//
-// Hardware doc: Sun-3 Architecture Manual
-//
-// Display options (cgtwo is Sun-3 only, VME bus):
-//   ┌──────────────────────┬──────────────────────────────────────────────┬─────────┐
-//   │       Machine        │                Valid Displays                │ Default │
-//   ├──────────────────────┼──────────────────────────────────────────────┼─────────┤
-//   │ Sun-3/60             │ bwtwo (P4), cgtwo (VME) at 0xFF400000       │ bwtwo   │
-//   │ Sun-3/75,140,150,160 │ bwtwo (old-onboard), cgtwo (VME) 0xFF400000│ bwtwo   │
-//   │ Sun-3/260,280        │ bwtwo (old-onboard), cgtwo (VME) 0xFF400000│ bwtwo   │
-//   └──────────────────────┴──────────────────────────────────────────────┴─────────┘
-//   cgtwo occupies 3.1 MB of VME A24 address space starting at board base.
-//   On Sun-3 a "cgthree0" name is used for the same hardware.
-//
-// Memory map (from board base address):
-//   0x000000 - 0x0FFFFF  8 bitmap planes (128 KB each, 1 bit/pixel)
-//   0x100000 - 0x1FFFFF  Pixmap (1 byte/pixel, 8-bit indexed color)
-//   0x200000 - 0x2FFFFF  Rasterop data port (same pixel addresses, ROP behavior)
-//   0x300000 - 0x308FFF  Rasterop unit registers (9 units × 2 sets × 4 KB pages)
-//   0x309000 - 0x309FFF  CSR register (16-bit, aliased across 4 KB page)
-//   0x30A000 - 0x30AFFF  Plane mask register
-//   0x30B000 - 0x30BFFF  Double buffer register (Sun-3)
-//   0x30C000 - 0x30CFFF  DMA base register (Sun-3)
-//   0x30D000 - 0x30DFFF  DMA width register (Sun-3)
-//   0x30E000 - 0x30EFFF  Frame count register (Sun-3)
-//   0x30F000 - 0x30FFFF  Interrupt vector register
-//   0x310000 - 0x3105FF  Colormap (R, G, B × 256 × 16-bit big-endian)
-//
-// ──────────────────────────────────────────────────────────────────────
-// Port note (2026-05): lifted verbatim from
-// Emulated.HW/Sun/Display/SunCgTwoBoard.cs into a Path C compose shape.
-//
-// PATH C DEVIATION (preserved deliberately): Unlike the other three Sun
-// display chips in this package, the CGTWO board is exposed as a SINGLE
-// contiguous IMemoryDevice spanning the full 4 MB address window. The
-// reason is the tight coupling between the bitmap, pixmap, and rasterop
-// data surfaces via the FLAG_INVALID_PIXMAP / FLAG_INVALID_BITMAPS
-// invalidation state machine. Splitting those into independent
-// IMemoryDevice surfaces would require side-channel notification back
-// to the chip on every byte access, defeating the purpose of the split
-// while introducing a chance of divergence from legacy behaviour. The
-// SunCgTwoBoard chip is therefore a Path A-style single-region device
-// matching the legacy memory layout 1:1.
-
 using System;
+using System.Buffers.Binary;
+using System.Runtime.CompilerServices;
 using RetroCore.Abstractions.Chips;
+using RetroCore.Abstractions.Scheduling;
 using RetroCore.Chips.Base;
-using RetroCore.Common;
 
 namespace RetroCore.Chips.Sun
 {
     /// <summary>
-    /// Sun CGTWO VME color framebuffer — 8-bit indexed, 1152×900 @ 66 Hz, 256-entry RGB colormap.
+    /// The Sun colour board "cg2" (cgtwo): 1152 x 900 or 1024 x 1024 pixels of 8 bits, a colour map
+    /// of 256 colours, and eight RasterOp chips, one for each bit plane.
     /// </summary>
     /// <remarks>
-    /// Sun-3 VME-bus color frame buffer with 8 bitmap planes + 8-bit
-    /// pixmap, rasterop unit, plane mask, interrupt vector, and 256-entry
-    /// big-endian RGB colormap. The board occupies a 4 MB contiguous VME
-    /// A24 window starting at <c>0xFF400000</c> on Sun-3.
-    ///
-    /// Reference: Sun-3 Architecture Manual.
-    ///
-    /// This chip is exposed as a single contiguous <see cref="IMemoryDevice"/>
-    /// (not Path-C-split). See the port-note comment at the top of the source
-    /// file for the rationale — the tight bitmap/pixmap/ROP invalidation
-    /// state machine makes splitting inappropriate.
+    /// <para><b>Sources</b></para>
+    ///  - Sun-3 Color Graphics Board hardware manual, 800-1377-02 (February 1986). The page is named
+    ///    at each rule below as "manual p".
+    ///  - SunOS <c>sun/cg2reg.h</c> 1.11 and <c>pixrect/memreg.h</c> 1.16: register layout.
+    ///  - Sun-3 Architecture Manual 2.0, colour map: the vertical retrace lasts 600 microseconds.
+    /// <para><b>Address map</b></para>
+    /// Offsets in the 4 MB window:
+    ///  - <c>0x000000</c> word mode: eight bit planes of 128 KB, a pixel a bit.
+    ///  - <c>0x100000</c> pixel mode: a pixel a byte.
+    ///  - <c>0x200000</c> the same memory through the RasterOp chips.
+    ///  - <c>0x300000</c> registers of the RasterOp chips, 4 KB each; number 8 is all of them.
+    ///  - <c>0x309000</c> to <c>0x30F000</c> the registers of the board.
+    ///  - <c>0x310000</c> the colour map the CPU sees.
+    ///  - <c>0x320000</c> the DMA window.
+    /// <para><b>Time</b></para>
+    /// One clock of the class is one scan line, see <see cref="LineHz"/>. The retrace bit, the
+    /// interrupt, the frame counter, the copy of the colour map and the change to the other picture
+    /// all come from the line counter.
+    /// <para><b>Two pictures</b></para>
+    /// The board has memory for two pictures, A and B. A program that does not know of them
+    /// writes both at once, so they stay equal; the class makes the second one at the moment a
+    /// write goes to one of them only.
     /// </remarks>
     [Chip(66,
         Name = "CGTWO",
-        Manufacturer = "Sun Microsystems",
         Description = "Color Frame Buffer, 8-bit indexed color, 1152×900 @ 66 Hz, 256-entry RGB colormap",
+        Manufacturer = "Sun Microsystems",
         PartNumber = "501-1101",
         Year = 1985)]
     [ChipRegisterMap(typeof(SunCgTwoRegister), RegionName = "Board", RegisterWidthBytes = 2, ByteOrder = RegisterByteOrder.BigEndian)]
-    [ChipIndirectRegisterMap(typeof(SunCgTwoRasterRegister), ChannelCount = ROP_UNIT_COUNT, RegisterWidthBytes = 2)]
+    [ChipIndirectRegisterMap(typeof(SunCgTwoRasterRegister), ChannelCount = 9, RegisterWidthBytes = 2)]
     public sealed class SunCgTwoBoard : ChipBase, IDisplayChip, IMemoryDevice, IIndirectRegisterFile
     {
-        // ── Memory layout constants ──
-        private const int BITMAP_PLANE_SIZE = 131072;       // 1024*1024/8 = 128 KB per plane
-        private const int BITMAP_PLANE_COUNT = 8;
-        private const int BITMAP_REGION_SIZE = 0x100000;     // 1 MB total bitmaps
-        private const int PIXMAP_OFFSET = 0x100000;
-        private const int PIXMAP_SIZE = 0x100000;            // 1 MB pixmap
-        private const int ROP_DATA_OFFSET = 0x200000;
-        private const int ROP_DATA_SIZE = 0x100000;          // 1 MB rasterop data port
-        private const int ROP_REGS_OFFSET = 0x300000;
-        private const int ROP_REGS_END = 0x309000;           // 9 units × 0x1000
-        private const int CSR_OFFSET = 0x309000;
-        private const int PLANEMASK_OFFSET = 0x30A000;
-        private const int DOUBLEBUF_OFFSET = 0x30B000;
-        private const int DMA_BASE_OFFSET = 0x30C000;
-        private const int DMA_WIDTH_OFFSET = 0x30D000;
-        private const int FRAMECOUNT_OFFSET = 0x30E000;
-        private const int INTVEC_OFFSET = 0x30F000;
-        private const int COLORMAP_OFFSET = 0x310000;
-        private const int COLORMAP_R_OFFSET = 0x310000;
-        private const int COLORMAP_G_OFFSET = 0x310200;
-        private const int COLORMAP_B_OFFSET = 0x310400;
-        private const int COLORMAP_END = 0x310600;
-        private const int TOTAL_ADDRESS_SPACE = 0x400000;    // 4 MB aligned for OBMEM
-
-        private const int ROP_UNIT_COUNT = 9;
-        private const int ROP_REGS_PER_UNIT = 16;
-        private const int ROP_PRIME_OFFSET = 0x800;          // Prime registers at +0x800 within each unit's 4KB page
-
-        // ── Rasterop function codes ──
-        private const byte ROP_OP_SRC = 0xCC;                // Copy source
-        private const byte ROP_OP_NOT_DST = 0x55;            // Invert destination
-
-        // ── Invalidation flags ──
-        private const int FLAG_INVALID_PIXMAP = 1;
-        private const int FLAG_INVALID_BITMAPS = 2;
-        private const int FLAG_INVALID_DISPLAYED = 4;
-
-        // ── Monochrome mode sentinel ──
-        private const int MONO_PLANE_NONE = -1;              // Full color (pixmap) mode
-
-        // ── CSR register ──
-        [Flags]
-        private enum CgTwoCsr : ushort
-        {
-            ENABLE_VIDEO = 1 << 0,
-            CMAP_UPDATE = 1 << 1,
-            INT_ENABLE = 1 << 2,
-            // Bits 5:3 = ROP mode (use ROP_MODE_MASK to extract)
-            INT_ACTIVE = 1 << 6,
-            RETRACE = 1 << 7,
-            // Bits 15:8 = size + flags (read-only)
-        }
-
-        private const ushort CSR_ROP_MODE_MASK = 0x0038;     // Bits 5:3
-        private const int CSR_ROP_MODE_SHIFT = 3;
-        private const ushort CSR_WRITABLE_MASK = 0x003F;     // Bits 0-5 are writable
-        private const ushort CSR_READONLY_MASK = 0xFFC0;     // Bits 6-15 are read-only
-
-        // ── ROP modes (bits 5:3 of CSR) ──
-        private const byte ROP_MODE_SWWPIX = 0x03;           // Single Write Pixel (0x18 >> 3)
-
-        // ── CSR size codes (bits 15:8) ──
-        private const ushort CSR_SIZE_1152_900 = 0x0000;
-        private const ushort CSR_SIZE_1024_1024 = 0x0100;
-
-        private const int DEFAULT_SCREEN_W = 1152;
-        private const int DEFAULT_SCREEN_H = 900;
-
-        // ── Fields ──
-
-        /// <summary>Configured base address — set via <see cref="SetBaseAddress"/> before bus install.</summary>
         private uint _baseAddress;
+        private readonly int _width;
+        private readonly int _height;
+        private readonly DisplayCapabilities _capabilities;
 
-        /// <summary>Raw memory: first 1 MB = 8 bitmap planes, next 1 MB = pixmap.</summary>
-        private readonly byte[] _rawMemory;
+        // The pictures, a byte a pixel, pixel 0 at the upper left. B is null while it equals A.
+        private readonly byte[] _pictureA = new byte[PixelCount];
+        private byte[]? _pictureB;
+        private bool _onePicture;
 
-        /// <summary>ARGB display output buffer.</summary>
-        private readonly uint[] _screen;
+        private readonly RasterOpChip[] _chips = new RasterOpChip[PlaneCount];
 
-        /// <summary>Raw colormap: 768 entries (256 R + 256 G + 256 B), 16-bit big-endian, only low 8 bits used.</summary>
-        private readonly ushort[] _colormapRaw;
-
-        /// <summary>Precomputed ARGB lookup table from colormap (256 entries).</summary>
-        private readonly uint[] _colormapArgb;
-
-        /// <summary>Control/Status Register.</summary>
-        private ushort _csr;
-
-        /// <summary>Plane mask register (low 8 bits).</summary>
+        private byte _control;
+        private bool _interruptPending;
         private byte _planeMask;
-
-        /// <summary>Interrupt vector register.</summary>
-        private ushort _interruptVector;
-
-        /// <summary>Double buffer register (Sun-3, stubbed).</summary>
         private ushort _doubleBuffer;
+        private byte _interruptVector;
+        private byte _frameNumber;
 
-        /// <summary>DMA base register (Sun-3, stubbed).</summary>
-        private ushort _dmaBase;
+        // The DMA window: the registers, and the address counter with its place in the window.
+        private ushort _dmaOrigin;
+        private byte _dmaWidth;
+        private uint _dmaGroup;
+        private int _dmaColumn;
 
-        /// <summary>DMA width register (Sun-3, stubbed).</summary>
-        private ushort _dmaWidth;
+        // The colour map the CPU reads and writes (red, green, blue), and the one the screen uses.
+        private readonly byte[] _hostMap = new byte[3 * ColourCount];
+        private readonly byte[] _screenMap = new byte[3 * ColourCount];
+        private readonly uint[] _palette = new uint[ColourCount];
 
-        /// <summary>Frame count register (Sun-3, stubbed).</summary>
-        private ushort _frameCountReg;
+        // Scan line of the beam; lines from the height on are the vertical retrace.
+        private int _line;
+        private bool _showB;
+        private bool _waitSawRetraceStart;
 
-        /// <summary>Rasterop unit registers: [unit * 2 + prime][register].</summary>
-        private readonly ushort[,] _ropRegs;
-
-        /// <summary>Buffered source value for rasterop writes.</summary>
-        private byte _ropSourceBuffer;
-
-        /// <summary>CSR read counter for vertical retrace faking (set RETRACE every 10th read).</summary>
-        private int _csrReadCount;
-
-        /// <summary>Invalidation flags tracking bitmap/pixmap/display coherency.</summary>
-        private int _invalidFlags;
-
-        /// <summary>
-        /// Monochrome optimization: which bitmap plane to display when colormap is 2-color.
-        /// <c>-1</c> = full color (pixmap) mode, <c>0..7</c> = display that bitmap plane as mono.
-        /// </summary>
-        private int _monoPlaneIndex;
-
-        private readonly int _screenWidth;
-        private readonly int _screenHeight;
-        private readonly int _scanlineBytes;          // Bytes per scanline in bitmap planes (width / 8, 32-bit aligned)
-        private readonly int _pixmapScanlineBytes;    // Bytes per scanline in pixmap (= width for 8bpp)
-
-        // ── Display tracking ──
-        private DisplayCapabilities _capabilities;
-        private DisplayStatistics _stats;
+        private readonly uint[] _screen;
+        private bool _screenIsOld = true;
         private bool _hasNewFrame;
         private long _frameCount;
 
-        // ── Events ──
+        // The address counter of the memory has 20 bits: 1 M pixels.
+        private const int PixelCount = 1 << 20;
+        private const int PlaneCount = 8;
+        private const int ColourCount = 256;
+        private const uint WindowSize = 0x40_0000;
 
-        /// <summary>IRQ line state — true = asserted, false = released.</summary>
+        private const uint RegionWords = 0;
+        private const uint RegionPixels = 1;
+        private const uint RegionRaster = 2;
+
+        // Pages of 4 KB in the register part, from 0x300000.
+        private const uint PageAllChips = 0x08;
+        private const uint PageStatus = 0x09;
+        private const uint PagePlaneMask = 0x0A;
+        private const uint PageDoubleBuffer = 0x0B;
+        private const uint PageDmaOrigin = 0x0C;
+        private const uint PageDmaWidth = 0x0D;
+        private const uint PageFrameCount = 0x0E;
+        private const uint PageVector = 0x0F;
+        private const uint PageColourMap = 0x10;
+        private const uint PageDmaWindow = 0x20;
+
+        // In a chip's page: the second copy of the registers, where a byte write loads every other
+        // bit of a source register (cg2reg.h, "prime").
+        private const uint PrimeCopy = 0x800;
+
+        // Status register (manual table 3-5; cg2reg.h struct cg2statusreg).
+        private const byte ControlVideo = (byte)SunCgTwoStatusBits.VideoEnable;
+        private const byte ControlUpdate = (byte)SunCgTwoStatusBits.UpdateColours;
+        private const byte ControlInterrupt = (byte)SunCgTwoStatusBits.InterruptEnable;
+        private const byte ControlWritable = 0x3F;
+        private const int RasterModeShift = 3;
+
+        // Double buffer register (manual table 3-6; cg2reg.h struct dblbufreg).
+        private const ushort BufferUpdate = (ushort)SunCgTwoBufferBits.UpdateColours;
+        private const ushort BufferWait = (ushort)SunCgTwoBufferBits.Wait;
+        private const ushort BufferFastRead = (ushort)SunCgTwoBufferBits.FastRead;
+        private const ushort BufferReadMap = (ushort)SunCgTwoBufferBits.ReadColours;
+        private const ushort BufferNoWriteA = (ushort)SunCgTwoBufferBits.NoWriteA;
+        private const ushort BufferNoWriteB = (ushort)SunCgTwoBufferBits.NoWriteB;
+        private const ushort BufferReadB = (ushort)SunCgTwoBufferBits.ReadB;
+        private const ushort BufferShowB = (ushort)SunCgTwoBufferBits.ShowB;
+        private const ushort BufferWritable = 0xFF00;
+
+        // RasterOp mode, one bit for each of the eight modes (manual p27, table of the modes).
+        // Reads load the destination registers in modes 0, 1, 4 and 5, the source registers in 4 and 6.
+        // Writes load the destination registers in modes 2, 3, 6 and 7, the source registers in
+        // all but 4 and 6.
+        private const int ReadLoadsDestination = 0b0011_0011;
+        private const int ReadLoadsSource = 0b0101_0000;
+        private const int WriteLoadsDestination = 0b1100_1100;
+        private const int WriteLoadsSource = 0b1010_1111;
+
+        // Modes with bit 0 set address pixels, the others words; 5 and 7 write 8 or 16 pixels at once.
+        private const int ModePixels = 1;
+        private const int ModeParallelPixels = 5;
+
+        private const uint Opaque = 0xFF00_0000;
+        private const double RefreshRate = 66.0;
+
+        // The retrace time over the time the lines of a frame are shown: 600 microseconds of the
+        // 1/66 second of a frame, over the rest of it.
+        private const double RetraceOverVisible = 0.0006 * RefreshRate / (1 - 0.0006 * RefreshRate);
+
+        /// <summary>
+        /// Receives the interrupt line of the board.
+        /// </summary>
+        /// <param name="state">
+        /// True while the board asks for an interrupt.
+        /// </param>
         public delegate void BoolOutput(bool state);
 
-        /// <summary>Raised whenever the IRQ line state changes (level-sensitive).</summary>
-        public event BoolOutput? OnIRQ;
-
-        /// <summary>Sync-signal callback shape — matches other Sun display chips for uniform interface.</summary>
+        /// <summary>
+        /// Receives the vertical sync of the board.
+        /// </summary>
+        /// <param name="isActive">
+        /// Always true: it is called once a frame, as the retrace starts.
+        /// </param>
         public delegate void SyncSignalHandler(bool isActive);
 
-        /// <summary>Raised once per emulated frame (one <see cref="Tick"/> call).</summary>
+        /// <summary>
+        /// The interrupt line changed. The board interrupts at level 4 (cg2reg.h, CG2_INT_PRI).
+        /// </summary>
+        public event BoolOutput? OnIRQ;
+
+        /// <summary>
+        /// The vertical retrace starts.
+        /// </summary>
         public event SyncSignalHandler? OnVsync;
 
         /// <summary>
-        /// Construct a CGTWO color VME board. The machine sets the bus base
-        /// address via <see cref="SetBaseAddress"/> before installing the chip.
+        /// Creates the board at address 0, in the state after a reset.
         /// </summary>
-        /// <param name="screenWidth">Native pixel width (default 1152).</param>
-        /// <param name="screenHeight">Native pixel height (default 900).</param>
-        /// <param name="name">Chip instance name for diagnostics.</param>
-        public SunCgTwoBoard(int screenWidth = DEFAULT_SCREEN_W, int screenHeight = DEFAULT_SCREEN_H, string name = "CGTWO")
+        /// <param name="screenWidth">
+        /// Pixels in a line: 1152, or 1024 with the resolution jumper in the other place.
+        /// </param>
+        /// <param name="screenHeight">
+        /// Lines: 900 or 1024.
+        /// </param>
+        /// <param name="name">
+        /// The name shown for the board.
+        /// </param>
+        /// <exception cref="ArgumentOutOfRangeException">
+        /// <paramref name="screenWidth"/> times <paramref name="screenHeight"/> is more than the
+        /// memory of the board holds, or one of them is not above 0.
+        /// </exception>
+        public SunCgTwoBoard(int screenWidth = 1152, int screenHeight = 900, string name = "CGTWO")
         {
+            ArgumentOutOfRangeException.ThrowIfNegativeOrZero(screenWidth);
+            ArgumentOutOfRangeException.ThrowIfNegativeOrZero(screenHeight);
+            ArgumentOutOfRangeException.ThrowIfGreaterThan((long)screenWidth * screenHeight, PixelCount, nameof(screenHeight));
+
             Name = name;
-            _rawMemory = new byte[BITMAP_REGION_SIZE + PIXMAP_SIZE]; // 2 MB
-            _colormapRaw = new ushort[256 * 3];
-            _colormapArgb = new uint[256];
-            _ropRegs = new ushort[ROP_UNIT_COUNT * 2, ROP_REGS_PER_UNIT];
-
-            _screenWidth = screenWidth;
-            _screenHeight = screenHeight;
-            _scanlineBytes = ((screenWidth + 31) / 32) * 4;
-            _pixmapScanlineBytes = screenWidth;
+            _width = screenWidth;
+            _height = screenHeight;
             _screen = new uint[screenWidth * screenHeight];
-
-            // The plane mask starts at 0
-            _planeMask = 0x00;
-            _monoPlaneIndex = MONO_PLANE_NONE;
-            _invalidFlags = FLAG_INVALID_DISPLAYED;
-
-            // Default CSR: video enabled, size for 1152x900
-            _csr = (ushort)(CgTwoCsr.ENABLE_VIDEO | (CgTwoCsr)CSR_SIZE_1152_900);
-
+            LinesPerFrame = screenHeight + (int)Math.Round(screenHeight * RetraceOverVisible);
+            LineHz = LinesPerFrame * RefreshRate;
             _capabilities = new DisplayCapabilities
             {
                 Width = screenWidth,
                 Height = screenHeight,
                 ScaleFactor = 1,
-                RefreshRate = 66.0,
-                ColorDepth = 256,
+                RefreshRate = RefreshRate,
+                ColorDepth = ColourCount,
                 DisplayName = "Sun CGTWO (501-1101)",
                 Type = DisplayType.Secondary,
                 IsActive = true,
                 Priority = 90,
-                VideoMode = "Color 1152×900 @ 66 Hz, 8-bit indexed (256 colors)",
+                VideoMode = $"Color {screenWidth}×{screenHeight} @ 66 Hz, 8-bit indexed (256 colors)",
                 RenderingMode = DisplayRenderingMode.Frame,
             };
-
-            // The colormap starts all-zero (all black). PROM/SunOS sets it.
-            CookColormap();
+            ClearRegisters();
         }
 
-        // ── Accessors ─────────────────────────────────────────────────
+        /// <summary>
+        /// The scan lines of a frame, the ones of the vertical retrace included.
+        /// </summary>
+        /// <remarks>
+        /// 937 for 900 visible lines: 37 lines are the 600 microseconds of the retrace.
+        /// </remarks>
+        public int LinesPerFrame { get; }
 
-        /// <summary>The configured 16-bit CSR value (diagnostic).</summary>
-        public ushort Csr => _csr;
+        /// <summary>
+        /// The line rate in Hz: the rate to register the board with at a scheduler.
+        /// </summary>
+        /// <remarks>
+        /// 61.8 kHz for 1152 x 900. It follows from 66 frames a second and the 600 microseconds of
+        /// retrace, and fits the pixel clock of 92.94 MHz (manual p38): 1503 pixel times a line, 1152
+        /// of them visible.
+        /// </remarks>
+        public double LineHz { get; }
 
-        /// <summary>The 8-bit plane mask (diagnostic).</summary>
+        /// <summary>
+        /// The status register as the CPU would read it.
+        /// </summary>
+        public ushort Csr
+        {
+            get
+            {
+                int status = _control;
+                if (_interruptPending) status |= (int)SunCgTwoStatusBits.Interrupt;
+                if (_line >= _height) status |= (int)SunCgTwoStatusBits.Retrace;
+                if (_width == 1024) status |= (int)SunCgTwoStatusBits.Resolution;
+                return (ushort)status;
+            }
+        }
+
+        /// <summary>
+        /// The per-plane mask register: a 1 lets the plane be used.
+        /// </summary>
         public byte PlaneMask => _planeMask;
 
-        /// <summary>The 16-bit interrupt-vector register value.</summary>
+        /// <summary>
+        /// The interrupt vector register. It has eight bits.
+        /// </summary>
         public ushort InterruptVector => _interruptVector;
 
-        /// <summary>True when CSR <c>ENABLE_VIDEO</c> bit is set.</summary>
-        public bool IsVideoEnabled => (_csr & (ushort)CgTwoCsr.ENABLE_VIDEO) != 0;
+        /// <summary>
+        /// True while the picture is shown.
+        /// </summary>
+        public bool IsVideoEnabled => (_control & ControlVideo) != 0;
 
-        /// <summary>Set the board's bus base address. Machine calls before installing on bus.</summary>
-        /// <param name="baseAddress">Physical base address (Sun-3 VME default: <c>0xFF400000</c>).</param>
+        /// <inheritdoc/>
+        public uint StartAddress => _baseAddress;
+
+        /// <inheritdoc/>
+        public uint EndAddress => _baseAddress + WindowSize - 1;
+
+        /// <inheritdoc/>
+        public uint Size => WindowSize;
+
+        /// <summary>
+        /// The space number a bus with several address spaces files the board under.
+        /// </summary>
+        public ushort MemoryType { get; set; }
+
+        /// <inheritdoc/>
+        public DisplayCapabilities Capabilities => _capabilities;
+
+        /// <summary>
+        /// True when a frame ended since the last look. A look clears it.
+        /// </summary>
+        public bool HasNewFrame
+        {
+            get
+            {
+                bool had = _hasNewFrame;
+                _hasNewFrame = false;
+                return had;
+            }
+        }
+
+        /// <summary>
+        /// Puts the board at an address.
+        /// </summary>
+        /// <param name="baseAddress">
+        /// The address of the first byte of its 4 MB.
+        /// </param>
         public void SetBaseAddress(uint baseAddress)
         {
             _baseAddress = baseAddress;
             OnAddressesChanged();
         }
 
-        // ── IMemoryDevice ─────────────────────────────────────────────
-
         /// <inheritdoc/>
-        public uint StartAddress => _baseAddress;
+        public bool IsMappedAddress(uint address) => address - _baseAddress < WindowSize;
 
-        /// <inheritdoc/>
-        public uint EndAddress => _baseAddress + TOTAL_ADDRESS_SPACE - 1;
-
-        /// <inheritdoc/>
-        public uint Size => TOTAL_ADDRESS_SPACE;
-
-        /// <inheritdoc/>
-        public bool IsMappedAddress(uint address)
-            => address >= _baseAddress && address < _baseAddress + TOTAL_ADDRESS_SPACE;
-
-        /// <inheritdoc/>
-        public ushort MemoryType { get; set; }
-
-        /// <inheritdoc/>
-        /// <remarks>
-        /// The low byte of <see cref="PeekIndirectRegister16"/>.
-        /// </remarks>
+        /// <summary>
+        /// The low byte of a register of a RasterOp chip.
+        /// </summary>
+        /// <param name="channel">
+        /// The chip, 0 to 7. 8 stands for all chips, which reads as chip 0.
+        /// </param>
+        /// <param name="registerIndex">
+        /// The register, see <see cref="SunCgTwoRasterRegister"/>.
+        /// </param>
+        /// <returns>
+        /// The low byte of the register.
+        /// </returns>
         public byte PeekIndirectRegister(int channel, int registerIndex) => (byte)PeekIndirectRegister16(channel, registerIndex);
 
         /// <summary>
-        /// Reads a register of a raster chip.
+        /// A register of a RasterOp chip.
         /// </summary>
         /// <param name="channel">
-        /// 0 to 7 for the raster chip of a plane, 8 for the address that writes to all of them.
+        /// The chip, 0 to 7. 8 stands for all chips, which reads as chip 0.
         /// </param>
         /// <param name="registerIndex">
-        /// The register number, a <see cref="SunCgTwoRasterRegister"/>.
+        /// The register, see <see cref="SunCgTwoRasterRegister"/>.
         /// </param>
         /// <returns>
-        /// The word the register holds.
+        /// The register.
         /// </returns>
         public ushort PeekIndirectRegister16(int channel, int registerIndex)
-            => (uint)channel < ROP_UNIT_COUNT && (uint)registerIndex < ROP_REGS_PER_UNIT ? _ropRegs[channel * 2, registerIndex] : (ushort)0;
+            => _chips[(uint)channel < PlaneCount ? channel : 0].Read((uint)registerIndex);
 
         /// <inheritdoc/>
-        public byte ReadByte(uint address) => ReadImpl(address, peek: false);
-
-        /// <summary>
-        /// Reads a byte for a debugger. The status register counts its reads to bring the retrace bit; a
-        /// look is not counted.
-        /// </summary>
-        /// <param name="address">
-        /// The bus address.
-        /// </param>
-        /// <returns>
-        /// The byte the register holds.
-        /// </returns>
-        public byte PeekByte(uint address) => ReadImpl(address, peek: true);
-
-        private byte ReadImpl(uint address, bool peek)
+        public byte ReadByte(uint address)
         {
             uint offset = address - _baseAddress;
+            if (offset >> 20 == RegionPixels && _onePicture) return (byte)(_pictureA[offset & 0xFFFFF] & _planeMask);
+            return SelectByte(ReadCycle(offset, false, true), offset);
+        }
 
-            // Bitmap planes: 0x000000 - 0x0FFFFF
-            if (offset < BITMAP_REGION_SIZE)
-                return ReadBitmap(offset);
-
-            // Pixmap: 0x100000 - 0x1FFFFF
-            if (offset < ROP_DATA_OFFSET)
-                return ReadPixmap(offset - PIXMAP_OFFSET);
-
-            // Rasterop data port: 0x200000 - 0x2FFFFF
-            if (offset < ROP_REGS_OFFSET)
-                return ReadRopData(offset - ROP_DATA_OFFSET);
-
-            // Rasterop registers: 0x300000 - 0x308FFF
-            if (offset < CSR_OFFSET)
-                return ReadRopRegister(offset - ROP_REGS_OFFSET);
-
-            // CSR: 0x309000 - 0x309FFF
-            if (offset < PLANEMASK_OFFSET)
-                return ReadCsr(offset, peek);
-
-            // Plane mask: 0x30A000 - 0x30AFFF
-            if (offset < DOUBLEBUF_OFFSET)
-                return ReadPlaneMask(offset);
-
-            // Sun-3 registers: 0x30B000 - 0x30EFFF
-            if (offset < INTVEC_OFFSET)
-                return ReadSun3Register(offset);
-
-            // Interrupt vector: 0x30F000 - 0x30FFFF
-            if (offset < COLORMAP_OFFSET)
-                return ReadInterruptVector(offset);
-
-            // Colormap: 0x310000 - 0x3105FF
-            if (offset < COLORMAP_END)
-                return ReadColormap(offset);
-
-            return 0xFF;
+        /// <summary>
+        /// Reads a byte without the effects a read of the CPU has: RasterOp chips loaded, the DMA
+        /// window moved on.
+        /// </summary>
+        /// <param name="address">
+        /// The address.
+        /// </param>
+        /// <returns>
+        /// The byte.
+        /// </returns>
+        public byte PeekByte(uint address)
+        {
+            uint offset = address - _baseAddress;
+            return SelectByte(ReadCycle(offset, false, false), offset);
         }
 
         /// <inheritdoc/>
         public void WriteByte(uint address, byte value)
         {
             uint offset = address - _baseAddress;
-
-            // Bitmap planes: 0x000000 - 0x0FFFFF
-            if (offset < BITMAP_REGION_SIZE)
-            {
-                WriteBitmap(offset, value);
-                return;
-            }
-
-            // Pixmap: 0x100000 - 0x1FFFFF
-            if (offset < ROP_DATA_OFFSET)
-            {
-                WritePixmap(offset - PIXMAP_OFFSET, value);
-                return;
-            }
-
-            // Rasterop data port: 0x200000 - 0x2FFFFF
-            if (offset < ROP_REGS_OFFSET)
-            {
-                WriteRopData(offset - ROP_DATA_OFFSET, value);
-                return;
-            }
-
-            // Rasterop registers: 0x300000 - 0x308FFF
-            if (offset < CSR_OFFSET)
-            {
-                WriteRopRegister(offset - ROP_REGS_OFFSET, value);
-                return;
-            }
-
-            // CSR: 0x309000 - 0x309FFF
-            if (offset < PLANEMASK_OFFSET)
-            {
-                WriteCsr(offset, value);
-                return;
-            }
-
-            // Plane mask: 0x30A000 - 0x30AFFF
-            if (offset < DOUBLEBUF_OFFSET)
-            {
-                WritePlaneMask(offset, value);
-                return;
-            }
-
-            // Sun-3 registers: 0x30B000 - 0x30EFFF
-            if (offset < INTVEC_OFFSET)
-            {
-                WriteSun3Register(offset, value);
-                return;
-            }
-
-            // Interrupt vector: 0x30F000 - 0x30FFFF
-            if (offset < COLORMAP_OFFSET)
-            {
-                WriteInterruptVector(offset, value);
-                return;
-            }
-
-            // Colormap: 0x310000 - 0x3105FF
-            if (offset < COLORMAP_END)
-            {
-                WriteColormap(offset, value);
-                return;
-            }
+            if (offset >> 20 == RegionPixels) StorePixel(offset & 0xFFFFF, value);
+            else WriteCycle(offset, value, false);
         }
 
-        // ── IDisplayChip ──────────────────────────────────────────────
+        /// <summary>
+        /// Reads a word in one bus cycle.
+        /// </summary>
+        /// <param name="address">
+        /// The address. An odd one takes two byte cycles.
+        /// </param>
+        /// <param name="bigEndian">
+        /// False swaps the two bytes.
+        /// </param>
+        /// <returns>
+        /// The word.
+        /// </returns>
+        public ushort Read16(uint address, bool bigEndian)
+        {
+            ushort value = (address & 1) == 0
+                ? ReadCycle(address - _baseAddress, true, true)
+                : (ushort)((ReadByte(address) << 8) | ReadByte(address + 1));
+            return bigEndian ? value : BinaryPrimitives.ReverseEndianness(value);
+        }
 
-        /// <inheritdoc/>
-        public DisplayCapabilities Capabilities => _capabilities;
+        /// <summary>
+        /// Writes a word in one bus cycle.
+        /// </summary>
+        /// <param name="address">
+        /// The address. An odd one takes two byte cycles.
+        /// </param>
+        /// <param name="value">
+        /// The word.
+        /// </param>
+        /// <param name="bigEndian">
+        /// False swaps the two bytes.
+        /// </param>
+        public void Write16(uint address, ushort value, bool bigEndian)
+        {
+            if (!bigEndian) value = BinaryPrimitives.ReverseEndianness(value);
+            if ((address & 1) == 0)
+            {
+                WriteCycle(address - _baseAddress, value, true);
+                return;
+            }
+            WriteByte(address, (byte)(value >> 8));
+            WriteByte(address + 1, (byte)value);
+        }
+
+        /// <summary>
+        /// Reads a long word: two word cycles.
+        /// </summary>
+        /// <param name="address">
+        /// The address.
+        /// </param>
+        /// <param name="bigEndian">
+        /// False swaps the bytes.
+        /// </param>
+        /// <returns>
+        /// The long word.
+        /// </returns>
+        public uint Read32(uint address, bool bigEndian)
+        {
+            uint value = (uint)Read16(address, true) << 16;
+            value |= Read16(SecondCycle(address), true);
+            return bigEndian ? value : BinaryPrimitives.ReverseEndianness(value);
+        }
+
+        /// <summary>
+        /// Writes a long word: two word cycles.
+        /// </summary>
+        /// <param name="address">
+        /// The address.
+        /// </param>
+        /// <param name="value">
+        /// The long word.
+        /// </param>
+        /// <param name="bigEndian">
+        /// False swaps the bytes.
+        /// </param>
+        public void Write32(uint address, uint value, bool bigEndian)
+        {
+            if (!bigEndian) value = BinaryPrimitives.ReverseEndianness(value);
+            uint offset = address - _baseAddress;
+            if (_onePicture && offset - (RegionPixels << 20) <= PixelCount - 4)
+            {
+                // Four pixels, the same as the two cycles below give.
+                _screenIsOld = true;
+                Span<byte> pixels = _pictureA.AsSpan((int)(offset & 0xFFFFF), 4);
+                uint mask = _planeMask * 0x0101_0101u;
+                uint old = BinaryPrimitives.ReadUInt32BigEndian(pixels);
+                BinaryPrimitives.WriteUInt32BigEndian(pixels, (old & ~mask) | (value & mask));
+                return;
+            }
+            Write16(address, (ushort)(value >> 16), true);
+            Write16(SecondCycle(address), (ushort)value, true);
+        }
 
         /// <inheritdoc/>
         public DisplayStatistics GetDisplayStatistics()
         {
-            _stats.FrameCount = _frameCount;
-            _stats.CurrentFPS = _capabilities.RefreshRate;
-            _stats.VideoMode = _capabilities.VideoMode;
-            return _stats;
+            return new DisplayStatistics
+            {
+                FrameCount = _frameCount,
+                CurrentFPS = RefreshRate,
+                VideoMode = _capabilities.VideoMode,
+            };
         }
 
-        /// <summary>Span-based framebuffer accessor.</summary>
-        /// <returns>A stable span over the internal ARGB display buffer.</returns>
+        /// <inheritdoc/>
         public ReadOnlySpan<uint> GetDisplayBufferSpan()
         {
-            uint[]? buf = GetDisplayBuffer();
-            return buf is null ? ReadOnlySpan<uint>.Empty : buf.AsSpan();
-        }
-
-        /// <inheritdoc/>
-        public void SetActive(bool active) => _capabilities.IsActive = active;
-
-        /// <summary>True if a new frame was rendered since the last <see cref="GetDisplayBuffer"/> call. Reading clears the flag.</summary>
-        public bool HasNewFrame
-        {
-            get
-            {
-                bool r = _hasNewFrame;
-                _hasNewFrame = false;
-                return r;
-            }
-        }
-
-        /// <inheritdoc/>
-        public uint[]? GetDisplayBuffer()
-        {
-            CgTwoCsr csrFlags = (CgTwoCsr)_csr;
-
-            if ((csrFlags & CgTwoCsr.ENABLE_VIDEO) == 0)
-            {
-                Array.Fill(_screen, 0xFF000000u); // Black when video disabled
-                return _screen;
-            }
-
-            if (_monoPlaneIndex != MONO_PLANE_NONE)
-                RenderMonoPlane(_monoPlaneIndex);
-            else
-                RenderColorPixmap();
-
+            DrawScreen();
             return _screen;
         }
 
-        // ── ChipBase ──────────────────────────────────────────────────
-
         /// <summary>
-        /// Advance the chip by one scheduled frame. One <see cref="Tick"/>
-        /// call corresponds to one emulated VSYNC.
+        /// Does nothing: whether the picture is drawn is up to the host, and the board counts its
+        /// lines either way.
         /// </summary>
-        public override void Tick()
+        /// <param name="active">
+        /// Not used.
+        /// </param>
+        public void SetActive(bool active)
         {
-            if (!IsEnabled) return;
-
-            _frameCount++;
-            _hasNewFrame = true;
-            OnVsync?.Invoke(true);
-
-            if ((_csr & (ushort)CgTwoCsr.INT_ENABLE) != 0)
-            {
-                _csr |= (ushort)CgTwoCsr.INT_ACTIVE;
-                OnIRQ?.Invoke(true);
-            }
         }
 
-        /// <inheritdoc/>
+        /// <summary>
+        /// The picture on the screen, 0xFFrrggbb a pixel, line by line from the top.
+        /// </summary>
+        /// <returns>
+        /// The picture. The same array each time.
+        /// </returns>
+        public uint[] GetDisplayBuffer()
+        {
+            DrawScreen();
+            return _screen;
+        }
+
+        /// <summary>
+        /// Runs a whole frame.
+        /// </summary>
+        public override void Tick() => RunLines(LinesPerFrame);
+
+        /// <summary>
+        /// Runs scan lines.
+        /// </summary>
+        /// <param name="tick">
+        /// The tick of the scheduler; its clocks are scan lines.
+        /// </param>
+        public override void Clock(in SchedulerTick tick) => RunLines(tick.Clocks);
+
+        /// <summary>
+        /// Resets the board and clears its memory.
+        /// </summary>
+        /// <remarks>
+        /// The status register is cleared by reset, so the screen is dark until a program turns it on
+        /// (manual p17). What the memories hold after power on is not said: 0 is a choice.
+        /// </remarks>
         public override void Reset()
         {
-            Array.Clear(_rawMemory);
-            _csr = (ushort)(CgTwoCsr.ENABLE_VIDEO | (CgTwoCsr)CSR_SIZE_1152_900);
-            _planeMask = 0x00;
+            _pictureA.AsSpan().Clear();
+            _pictureB = null;
+            _hostMap.AsSpan().Clear();
+            _screenMap.AsSpan().Clear();
+            ClearRegisters();
+        }
+
+        private void ClearRegisters()
+        {
+            for (int plane = 0; plane < PlaneCount; plane++) _chips[plane] = default;
+            _control = 0;
+            _doubleBuffer = 0;
+            _dmaOrigin = 0;
+            _dmaWidth = 0;
+            _dmaGroup = 0;
+            _dmaColumn = 0;
             _interruptVector = 0;
-            _ropSourceBuffer = 0;
-            _csrReadCount = 0;
-            _invalidFlags = FLAG_INVALID_DISPLAYED;
-            _monoPlaneIndex = MONO_PLANE_NONE;
-            _hasNewFrame = false;
-            _frameCount = 0;
-            Array.Clear(_colormapRaw);
-            CookColormap();
+            _frameNumber = 0;
+            _line = 0;
+            _showB = false;
+            _waitSawRetraceStart = false;
+
+            // The state of the plane mask after a reset is not said. With all planes on, a program
+            // that never sets it works. A choice.
+            _planeMask = 0xFF;
+            FindOnePicture();
+            MakePalette();
+            SetInterrupt(false);
         }
 
-        // ════════════════════════════════════════════════════════════════
-        //  Bitmap access (offsets 0x000000 - 0x0FFFFF)
-        // ════════════════════════════════════════════════════════════════
+        // ── Time ──────────────────────────────────────────────────────────
 
-        private byte ReadBitmap(uint offset)
+        private void RunLines(long lines)
         {
-            if (offset >= (uint)_rawMemory.Length)
-                return 0xFF;
-
-            // If pixmap was written more recently, sync bitmaps first
-            if ((_invalidFlags & FLAG_INVALID_BITMAPS) != 0)
-                ValidateBitmapsFromPixmap();
-
-            return _rawMemory[offset];
-        }
-
-        private void WriteBitmap(uint offset, byte value)
-        {
-            if (offset >= BITMAP_REGION_SIZE)
-                return;
-
-            _rawMemory[offset] = value;
-            _invalidFlags |= FLAG_INVALID_PIXMAP | FLAG_INVALID_DISPLAYED;
-            // Clear INVALID_BITMAPS since bitmaps are now authoritative
-            _invalidFlags &= ~FLAG_INVALID_BITMAPS;
-        }
-
-        // ════════════════════════════════════════════════════════════════
-        //  Pixmap access (offsets 0x100000 - 0x1FFFFF)
-        // ════════════════════════════════════════════════════════════════
-
-        private byte ReadPixmap(uint offset)
-        {
-            if (offset >= PIXMAP_SIZE)
-                return 0xFF;
-
-            // If bitmaps were written more recently, sync pixmap first
-            if ((_invalidFlags & FLAG_INVALID_PIXMAP) != 0)
-                ValidatePixmapFromBitmaps();
-
-            return _rawMemory[PIXMAP_OFFSET + offset];
-        }
-
-        private void WritePixmap(uint offset, byte value)
-        {
-            if (offset >= PIXMAP_SIZE)
-                return;
-
-            _rawMemory[PIXMAP_OFFSET + offset] = value;
-            _invalidFlags |= FLAG_INVALID_BITMAPS | FLAG_INVALID_DISPLAYED;
-            // Clear INVALID_PIXMAP since pixmap is now authoritative
-            _invalidFlags &= ~FLAG_INVALID_PIXMAP;
-        }
-
-        // ════════════════════════════════════════════════════════════════
-        //  Rasterop data port (offsets 0x200000 - 0x2FFFFF)
-        // ════════════════════════════════════════════════════════════════
-
-        private byte ReadRopData(uint offset)
-        {
-            int ropMode = (_csr & CSR_ROP_MODE_MASK) >> CSR_ROP_MODE_SHIFT;
-
-            if (ropMode != ROP_MODE_SWWPIX)
+            while (lines > 0)
             {
-                Logger.Log($"CGTWO: ROP data read in unsupported mode {ropMode}", Logger.LogLevel.Warning);
-                return 0xFF;
-            }
-
-            // SWWPIX read: return pixel from pixmap masked by plane_mask
-            if ((_invalidFlags & FLAG_INVALID_PIXMAP) != 0)
-                ValidatePixmapFromBitmaps();
-
-            if (offset >= PIXMAP_SIZE)
-                return 0xFF;
-
-            return (byte)(_rawMemory[PIXMAP_OFFSET + offset] & _planeMask);
-        }
-
-        private void WriteRopData(uint offset, byte value)
-        {
-            int ropMode = (_csr & CSR_ROP_MODE_MASK) >> CSR_ROP_MODE_SHIFT;
-
-            if (ropMode != ROP_MODE_SWWPIX)
-            {
-                Logger.Log($"CGTWO: ROP data write in unsupported mode {ropMode}", Logger.LogLevel.Warning);
-                return;
-            }
-
-            if (offset >= PIXMAP_SIZE)
-                return;
-
-            // Validate pixmap before ROP
-            if ((_invalidFlags & FLAG_INVALID_PIXMAP) != 0)
-                ValidatePixmapFromBitmaps();
-
-            uint pixmapAddr = PIXMAP_OFFSET + offset;
-            byte dst = _rawMemory[pixmapAddr];
-            byte src = _ropSourceBuffer;
-
-            // Get the rasterop function from unit 8 (last unit)
-            byte ropOp = (byte)_ropRegs[8 * 2, 7]; // Unit 8, normal, register 7 = op
-
-            // Apply rasterop
-            byte result;
-            if (ropOp == ROP_OP_SRC)
-                result = src;
-            else if (ropOp == ROP_OP_NOT_DST)
-                result = (byte)~dst;
-            else
-                result = src; // Default to SRC copy for unimplemented ops
-
-            // Apply plane mask
-            byte final_pixel = (byte)((dst & ~_planeMask) | (result & _planeMask));
-            _rawMemory[pixmapAddr] = final_pixel;
-
-            // Buffer the written value as new source
-            _ropSourceBuffer = value;
-
-            _invalidFlags |= FLAG_INVALID_BITMAPS | FLAG_INVALID_DISPLAYED;
-            _invalidFlags &= ~FLAG_INVALID_PIXMAP;
-        }
-
-        // ════════════════════════════════════════════════════════════════
-        //  Rasterop registers (offsets 0x300000 - 0x308FFF)
-        // ════════════════════════════════════════════════════════════════
-
-        private byte ReadRopRegister(uint offset)
-        {
-            // Each unit has 4KB page: normal at base, prime at +0x800
-            int unit = (int)(offset / 0x1000);
-            if (unit >= ROP_UNIT_COUNT) return 0xFF;
-
-            int withinPage = (int)(offset & 0xFFF);
-            int isPrime = (withinPage >= ROP_PRIME_OFFSET) ? 1 : 0;
-            int regOffset = (withinPage & 0x7FF);
-            int regIndex = regOffset / 2;
-            if (regIndex >= ROP_REGS_PER_UNIT) return 0xFF;
-
-            ushort regValue = _ropRegs[unit * 2 + isPrime, regIndex];
-
-            // Big-endian: even offset = high byte, odd = low byte
-            if ((offset & 1) == 0)
-                return (byte)(regValue >> 8);
-            else
-                return (byte)(regValue & 0xFF);
-        }
-
-        private void WriteRopRegister(uint offset, byte value)
-        {
-            int unit = (int)(offset / 0x1000);
-            if (unit >= ROP_UNIT_COUNT) return;
-
-            int withinPage = (int)(offset & 0xFFF);
-            int isPrime = (withinPage >= ROP_PRIME_OFFSET) ? 1 : 0;
-            int regOffset = (withinPage & 0x7FF);
-            int regIndex = regOffset / 2;
-            if (regIndex >= ROP_REGS_PER_UNIT) return;
-
-            int slot = unit * 2 + isPrime;
-            ushort current = _ropRegs[slot, regIndex];
-
-            // Big-endian byte write
-            if ((offset & 1) == 0)
-                _ropRegs[slot, regIndex] = (ushort)((value << 8) | (current & 0xFF));
-            else
-                _ropRegs[slot, regIndex] = (ushort)((current & 0xFF00) | value);
-        }
-
-        // ════════════════════════════════════════════════════════════════
-        //  CSR register (offset 0x309000)
-        // ════════════════════════════════════════════════════════════════
-
-        private byte ReadCsr(uint offset, bool peek)
-        {
-            // Retrace faking: set RETRACE every 10th read
-            if (!peek) _csrReadCount++;
-            ushort csrValue = _csr;
-
-            if (_csrReadCount >= 10)
-            {
-                csrValue |= (ushort)CgTwoCsr.RETRACE;
-                _csrReadCount = 0;
-            }
-            else
-            {
-                csrValue &= (ushort)~CgTwoCsr.RETRACE;
-            }
-
-            // 16-bit register aliased across 4KB page, big-endian
-            if ((offset & 1) == 0)
-                return (byte)(csrValue >> 8);
-            else
-                return (byte)(csrValue & 0xFF);
-        }
-
-        private void WriteCsr(uint offset, byte value)
-        {
-            ushort oldCsr = _csr;
-
-            // Big-endian: update the appropriate byte, preserving read-only bits
-            if ((offset & 1) == 0)
-            {
-                // High byte (bits 15:8) is read-only, ignore writes
-            }
-            else
-            {
-                // Low byte: only bits 0-5 are writable
-                ushort newLow = (ushort)(value & CSR_WRITABLE_MASK);
-                ushort preserved = (ushort)(_csr & CSR_READONLY_MASK);
-                // Also preserve the high byte (read-only size bits)
-                _csr = (ushort)((_csr & 0xFF00) | preserved | newLow);
-            }
-
-            // Check if CMAP_UPDATE was just set (0 -> 1)
-            bool oldCmapUpdate = (oldCsr & (ushort)CgTwoCsr.CMAP_UPDATE) != 0;
-            bool newCmapUpdate = (_csr & (ushort)CgTwoCsr.CMAP_UPDATE) != 0;
-
-            if (!oldCmapUpdate && newCmapUpdate)
-            {
-                CookColormap();
-                DetectMonochromeMode();
-                _invalidFlags |= FLAG_INVALID_DISPLAYED;
-            }
-        }
-
-        // ════════════════════════════════════════════════════════════════
-        //  Plane mask (offset 0x30A000)
-        // ════════════════════════════════════════════════════════════════
-
-        private byte ReadPlaneMask(uint offset)
-        {
-            // 16-bit register, only low 8 bits used, aliased across 4KB page
-            if ((offset & 1) == 0)
-                return 0;
-            else
-                return _planeMask;
-        }
-
-        private void WritePlaneMask(uint offset, byte value)
-        {
-            if ((offset & 1) != 0)
-                _planeMask = value;
-        }
-
-        // ════════════════════════════════════════════════════════════════
-        //  Sun-3 specific registers (stubbed) — offsets 0x30B000 - 0x30EFFF
-        // ════════════════════════════════════════════════════════════════
-
-        private byte ReadSun3Register(uint offset)
-        {
-            // offset is already relative to board base (address - StartAddress)
-            // Each register is a 16-bit value aliased across its 4KB page
-            uint page = offset & 0xFFF000;
-            if (page == DOUBLEBUF_OFFSET)
-                return (byte)((offset & 1) == 0 ? (_doubleBuffer >> 8) : (_doubleBuffer & 0xFF));
-            if (page == DMA_BASE_OFFSET)
-                return (byte)((offset & 1) == 0 ? (_dmaBase >> 8) : (_dmaBase & 0xFF));
-            if (page == DMA_WIDTH_OFFSET)
-                return (byte)((offset & 1) == 0 ? (_dmaWidth >> 8) : (_dmaWidth & 0xFF));
-            if (page == FRAMECOUNT_OFFSET)
-                return (byte)((offset & 1) == 0 ? (_frameCountReg >> 8) : (_frameCountReg & 0xFF));
-            return 0;
-        }
-
-        private void WriteSun3Register(uint offset, byte value)
-        {
-            // offset is already relative to board base. Sun-3 regs are stubbed (write-only).
-            uint page = offset & 0xFFF000;
-
-            if (page == DOUBLEBUF_OFFSET)
-            {
-                if ((offset & 1) == 0)
-                    _doubleBuffer = (ushort)((value << 8) | (_doubleBuffer & 0xFF));
-                else
-                    _doubleBuffer = (ushort)((_doubleBuffer & 0xFF00) | value);
-            }
-            else if (page == DMA_BASE_OFFSET)
-            {
-                if ((offset & 1) == 0)
-                    _dmaBase = (ushort)((value << 8) | (_dmaBase & 0xFF));
-                else
-                    _dmaBase = (ushort)((_dmaBase & 0xFF00) | value);
-            }
-            else if (page == DMA_WIDTH_OFFSET)
-            {
-                if ((offset & 1) == 0)
-                    _dmaWidth = (ushort)((value << 8) | (_dmaWidth & 0xFF));
-                else
-                    _dmaWidth = (ushort)((_dmaWidth & 0xFF00) | value);
-            }
-            else if (page == FRAMECOUNT_OFFSET)
-            {
-                if ((offset & 1) == 0)
-                    _frameCountReg = (ushort)((value << 8) | (_frameCountReg & 0xFF));
-                else
-                    _frameCountReg = (ushort)((_frameCountReg & 0xFF00) | value);
-            }
-        }
-
-        // ════════════════════════════════════════════════════════════════
-        //  Interrupt vector (offset 0x30F000)
-        // ════════════════════════════════════════════════════════════════
-
-        private byte ReadInterruptVector(uint offset)
-        {
-            if ((offset & 1) == 0)
-                return (byte)(_interruptVector >> 8);
-            else
-                return (byte)(_interruptVector & 0xFF);
-        }
-
-        private void WriteInterruptVector(uint offset, byte value)
-        {
-            if ((offset & 1) == 0)
-                _interruptVector = (ushort)((value << 8) | (_interruptVector & 0xFF));
-            else
-                _interruptVector = (ushort)((_interruptVector & 0xFF00) | value);
-        }
-
-        // ════════════════════════════════════════════════════════════════
-        //  Colormap (offsets 0x310000 - 0x3105FF)
-        // ════════════════════════════════════════════════════════════════
-
-        private byte ReadColormap(uint offset)
-        {
-            // Colormap entries are 16-bit big-endian words
-            int cmapByteIndex = (int)(offset - COLORMAP_OFFSET);
-            if (cmapByteIndex < 0 || cmapByteIndex >= 256 * 3 * 2)
-                return 0xFF;
-
-            int entryIndex = cmapByteIndex / 2;
-            ushort rawVal = _colormapRaw[entryIndex];
-
-            if ((cmapByteIndex & 1) == 0)
-                return (byte)(rawVal >> 8);
-            else
-                return (byte)(rawVal & 0xFF);
-        }
-
-        private void WriteColormap(uint offset, byte value)
-        {
-            int cmapByteIndex = (int)(offset - COLORMAP_OFFSET);
-            if (cmapByteIndex < 0 || cmapByteIndex >= 256 * 3 * 2)
-                return;
-
-            int entryIndex = cmapByteIndex / 2;
-            ushort current = _colormapRaw[entryIndex];
-
-            if ((cmapByteIndex & 1) == 0)
-                _colormapRaw[entryIndex] = (ushort)((value << 8) | (current & 0xFF));
-            else
-                _colormapRaw[entryIndex] = (ushort)((current & 0xFF00) | value);
-
-            // If CMAP_UPDATE is set in CSR, recook colormap on write
-            if ((_csr & (ushort)CgTwoCsr.CMAP_UPDATE) != 0)
-            {
-                CookColormap();
-                DetectMonochromeMode();
-                _invalidFlags |= FLAG_INVALID_DISPLAYED;
-            }
-        }
-
-        // ════════════════════════════════════════════════════════════════
-        //  Colormap processing
-        // ════════════════════════════════════════════════════════════════
-
-        /// <summary>
-        /// Convert raw 16-bit colormap entries to precomputed ARGB lookup table.
-        /// Raw layout: entries 0-255 = Red, 256-511 = Green, 512-767 = Blue.
-        /// Each entry is big-endian 16-bit, only low 8 bits are the intensity.
-        /// </summary>
-        private void CookColormap()
-        {
-            for (int i = 0; i < 256; i++)
-            {
-                byte r = (byte)(_colormapRaw[i] & 0xFF);
-                byte g = (byte)(_colormapRaw[256 + i] & 0xFF);
-                byte b = (byte)(_colormapRaw[512 + i] & 0xFF);
-                _colormapArgb[i] = 0xFF000000u | ((uint)r << 16) | ((uint)g << 8) | b;
-            }
-        }
-
-        /// <summary>
-        /// Detect if the colormap contains only two distinct colors (monochrome optimization).
-        /// If so, find the single bitmap plane that distinguishes pixel 0 from pixel 255.
-        /// </summary>
-        private void DetectMonochromeMode()
-        {
-            uint color0 = _colormapArgb[0];
-            uint color255 = _colormapArgb[255];
-
-            // Check all 256 entries: each must match either color0 or color255
-            int monoMask = 0xFF; // Candidate bits that distinguish the two groups
-
-            for (int i = 1; i < 255; i++)
-            {
-                uint color = _colormapArgb[i];
-                if (color == color0)
+                int next = _line < _height ? _height : LinesPerFrame;
+                int distance = next - _line;
+                if (lines < distance)
                 {
-                    // Pixel i maps to same color as 0 — clear bits that are set in i
-                    monoMask &= ~i;
-                }
-                else if (color == color255)
-                {
-                    // Pixel i maps to same color as 255 — clear bits that are NOT set in i
-                    monoMask &= i;
-                }
-                else
-                {
-                    // More than 2 colors: full color mode
-                    _monoPlaneIndex = MONO_PLANE_NONE;
+                    _line += (int)lines;
                     return;
                 }
-            }
-
-            // monoMask should be a power of 2 (single bit) to identify the distinguishing plane
-            if (monoMask != 0 && (monoMask & (monoMask - 1)) == 0)
-            {
-                // Find which bit is set
-                int plane = 0;
-                int mask = monoMask;
-                while ((mask & 1) == 0)
-                {
-                    plane++;
-                    mask >>= 1;
-                }
-                _monoPlaneIndex = plane;
-            }
-            else
-            {
-                _monoPlaneIndex = MONO_PLANE_NONE;
+                lines -= distance;
+                _line = next;
+                if (next == _height) StartRetrace();
+                else EndRetrace();
             }
         }
 
-        // ════════════════════════════════════════════════════════════════
-        //  Bitmap/Pixmap synchronization
-        // ════════════════════════════════════════════════════════════════
-
-        /// <summary>
-        /// Reconstruct pixmap from 8 bitmap planes.
-        /// Each pixel byte is assembled from bit N of each plane N.
-        /// </summary>
-        private void ValidatePixmapFromBitmaps()
+        private void StartRetrace()
         {
-            if ((_invalidFlags & FLAG_INVALID_PIXMAP) == 0) return;
+            _frameNumber++;
+            _frameCount++;
+            _hasNewFrame = true;
 
-            int pixelCount = _screenWidth * _screenHeight;
-            if (pixelCount == 0)
+            // "Synchronized to start of vertical retrace" (cg2reg.h, display_b and read_ecmap).
+            bool showB = (_doubleBuffer & BufferShowB) != 0;
+            if (showB != _showB)
             {
-                _invalidFlags &= ~FLAG_INVALID_PIXMAP;
+                _showB = showB;
+                _screenIsOld = true;
+            }
+            if (UpdatesMap()) CopyColourMap();
+
+            _waitSawRetraceStart = (_doubleBuffer & BufferWait) != 0;
+            OnVsync?.Invoke(true);
+            if ((_control & ControlInterrupt) != 0) SetInterrupt(true);
+        }
+
+        private void EndRetrace()
+        {
+            _line = 0;
+
+            // The wait bit falls after a whole retrace (cg2reg.h, wait): one that began with it set.
+            if (_waitSawRetraceStart) _doubleBuffer &= unchecked((ushort)~BufferWait);
+            _waitSawRetraceStart = false;
+        }
+
+        private void SetInterrupt(bool pending)
+        {
+            if (pending == _interruptPending) return;
+            _interruptPending = pending;
+            OnIRQ?.Invoke(pending);
+        }
+
+        // ── Colour map ────────────────────────────────────────────────────
+
+        // Each of the two registers has a bit that asks for the copy. While one is set the CPU cannot
+        // reach the map (manual p35).
+        private bool UpdatesMap() => (_control & ControlUpdate) != 0 || (_doubleBuffer & BufferUpdate) != 0;
+
+        private void CopyColourMap()
+        {
+            if ((_doubleBuffer & BufferReadMap) != 0)
+            {
+                _screenMap.CopyTo(_hostMap, 0);
+                return;
+            }
+            _hostMap.CopyTo(_screenMap, 0);
+            MakePalette();
+        }
+
+        private void MakePalette()
+        {
+            for (int colour = 0; colour < ColourCount; colour++)
+            {
+                _palette[colour] = Opaque
+                    | ((uint)_screenMap[colour] << 16)
+                    | ((uint)_screenMap[ColourCount + colour] << 8)
+                    | _screenMap[(2 * ColourCount) + colour];
+            }
+            _screenIsOld = true;
+        }
+
+        // Red, green and blue follow each other, 256 words each, the value in the low byte.
+        private ushort ReadColourMap(uint offset)
+        {
+            uint entry = (offset & 0xFFF) >> 1;
+            return UpdatesMap() || entry >= (uint)_hostMap.Length ? (ushort)0 : _hostMap[entry];
+        }
+
+        private void WriteColourMap(uint offset, byte value)
+        {
+            uint entry = (offset & 0xFFF) >> 1;
+            if (!UpdatesMap() && entry < (uint)_hostMap.Length) _hostMap[entry] = value;
+        }
+
+        // ── Bus cycles ────────────────────────────────────────────────────
+
+        // The second half of a long word: in the two modes that write 8 or 16 pixels at once it goes
+        // to the same address as the first (manual p26 and p27, modes 6 and 8 of the table).
+        private uint SecondCycle(uint address)
+        {
+            bool same = (address - _baseAddress) >> 20 == RegionRaster
+                && (RasterMode() & ModeParallelPixels) == ModeParallelPixels;
+            return same ? address : address + 2;
+        }
+
+        private static byte SelectByte(ushort word, uint offset) => (offset & 1) != 0 ? (byte)word : (byte)(word >> 8);
+
+        // One read cycle. The word at the even address is put on the data lines; a byte read takes its
+        // half of it. "effects" is false for a look that must change nothing.
+        private ushort ReadCycle(uint offset, bool word, bool effects)
+        {
+            switch (offset >> 20)
+            {
+                case RegionWords:
+                    return FastRead() ? (ushort)0 : ReadPlaneWord(offset);
+                case RegionPixels:
+                    return FastRead() ? (ushort)0 : ReadTwoPixels(offset & 0xFFFFE);
+                case RegionRaster:
+                    return ReadThroughChips(offset & 0xFFFFF, effects);
+                default:
+                    return ReadRegister(offset & 0xFFFFF, word, effects);
+            }
+        }
+
+        // One write cycle: a word, or a byte in the low half of "value".
+        private void WriteCycle(uint offset, ushort value, bool word)
+        {
+            switch (offset >> 20)
+            {
+                case RegionWords:
+                    WritePlane(offset & 0xFFFFF, value, word);
+                    break;
+                case RegionPixels:
+                    WritePixels(offset & 0xFFFFF, value, word);
+                    break;
+                case RegionRaster:
+                    WriteThroughChips(offset & 0xFFFFF, value, word);
+                    break;
+                default:
+                    WriteRegister(offset & 0xFFFFF, value, word);
+                    break;
+            }
+        }
+
+        // ── Registers ─────────────────────────────────────────────────────
+
+        private ushort ReadRegister(uint offset, bool word, bool effects)
+        {
+            uint page = offset >> 12;
+            if (page >= PageDmaWindow) return ReadDmaWindow(offset, word, effects);
+            switch (page)
+            {
+                case < PageAllChips: return _chips[page].Read(offset >> 1);
+                case PageAllChips: return _chips[0].Read(offset >> 1);
+                case PageStatus: return Csr;
+                case PagePlaneMask: return _planeMask;
+                case PageDoubleBuffer: return _doubleBuffer;
+                case PageDmaOrigin: return _dmaOrigin;
+                case PageDmaWidth: return _dmaWidth;
+                case PageFrameCount: return _frameNumber;
+                case PageVector: return _interruptVector;
+                case PageColourMap: return ReadColourMap(offset);
+                default: return 0;
+            }
+        }
+
+        private void WriteRegister(uint offset, ushort value, bool word)
+        {
+            uint page = offset >> 12;
+            if (page >= PageDmaWindow)
+            {
+                WriteDmaWindow(offset, value, word);
                 return;
             }
 
-            int bitmapBytes = _scanlineBytes * _screenHeight;
-
-            for (int byteIdx = 0; byteIdx < bitmapBytes; byteIdx++)
+            // The registers of eight bits hang on the low half of the data lines.
+            bool low = word || (offset & 1) != 0;
+            switch (page)
             {
-                // Gather bits from all 8 planes at this byte position
-                byte b0 = _rawMemory[0 * BITMAP_PLANE_SIZE + byteIdx];
-                byte b1 = _rawMemory[1 * BITMAP_PLANE_SIZE + byteIdx];
-                byte b2 = _rawMemory[2 * BITMAP_PLANE_SIZE + byteIdx];
-                byte b3 = _rawMemory[3 * BITMAP_PLANE_SIZE + byteIdx];
-                byte b4 = _rawMemory[4 * BITMAP_PLANE_SIZE + byteIdx];
-                byte b5 = _rawMemory[5 * BITMAP_PLANE_SIZE + byteIdx];
-                byte b6 = _rawMemory[6 * BITMAP_PLANE_SIZE + byteIdx];
-                byte b7 = _rawMemory[7 * BITMAP_PLANE_SIZE + byteIdx];
-
-                // Each bitmap byte holds 8 pixels (MSB first)
-                int pixmapBase = PIXMAP_OFFSET + byteIdx * 8;
-
-                for (int bit = 7; bit >= 0; bit--)
-                {
-                    int pixelIdx = pixmapBase + (7 - bit);
-                    if (pixelIdx >= PIXMAP_OFFSET + PIXMAP_SIZE) break;
-
-                    byte pixel = 0;
-                    if ((b0 & (1 << bit)) != 0) pixel |= 0x01;
-                    if ((b1 & (1 << bit)) != 0) pixel |= 0x02;
-                    if ((b2 & (1 << bit)) != 0) pixel |= 0x04;
-                    if ((b3 & (1 << bit)) != 0) pixel |= 0x08;
-                    if ((b4 & (1 << bit)) != 0) pixel |= 0x10;
-                    if ((b5 & (1 << bit)) != 0) pixel |= 0x20;
-                    if ((b6 & (1 << bit)) != 0) pixel |= 0x40;
-                    if ((b7 & (1 << bit)) != 0) pixel |= 0x80;
-
-                    _rawMemory[pixelIdx] = pixel;
-                }
-            }
-
-            _invalidFlags &= ~FLAG_INVALID_PIXMAP;
-        }
-
-        /// <summary>
-        /// Decompose pixmap into 8 bitmap planes.
-        /// Each pixel byte's bit N goes to plane N.
-        /// </summary>
-        private void ValidateBitmapsFromPixmap()
-        {
-            if ((_invalidFlags & FLAG_INVALID_BITMAPS) == 0) return;
-
-            int bitmapBytes = _scanlineBytes * _screenHeight;
-            if (bitmapBytes == 0)
-            {
-                _invalidFlags &= ~FLAG_INVALID_BITMAPS;
-                return;
-            }
-
-            for (int byteIdx = 0; byteIdx < bitmapBytes; byteIdx++)
-            {
-                byte p0 = 0, p1 = 0, p2 = 0, p3 = 0, p4 = 0, p5 = 0, p6 = 0, p7 = 0;
-                int pixmapBase = PIXMAP_OFFSET + byteIdx * 8;
-
-                for (int bit = 7; bit >= 0; bit--)
-                {
-                    int pixelIdx = pixmapBase + (7 - bit);
-                    if (pixelIdx >= PIXMAP_OFFSET + PIXMAP_SIZE) break;
-
-                    byte pixel = _rawMemory[pixelIdx];
-                    int bitMask = 1 << bit;
-
-                    if ((pixel & 0x01) != 0) p0 |= (byte)bitMask;
-                    if ((pixel & 0x02) != 0) p1 |= (byte)bitMask;
-                    if ((pixel & 0x04) != 0) p2 |= (byte)bitMask;
-                    if ((pixel & 0x08) != 0) p3 |= (byte)bitMask;
-                    if ((pixel & 0x10) != 0) p4 |= (byte)bitMask;
-                    if ((pixel & 0x20) != 0) p5 |= (byte)bitMask;
-                    if ((pixel & 0x40) != 0) p6 |= (byte)bitMask;
-                    if ((pixel & 0x80) != 0) p7 |= (byte)bitMask;
-                }
-
-                _rawMemory[0 * BITMAP_PLANE_SIZE + byteIdx] = p0;
-                _rawMemory[1 * BITMAP_PLANE_SIZE + byteIdx] = p1;
-                _rawMemory[2 * BITMAP_PLANE_SIZE + byteIdx] = p2;
-                _rawMemory[3 * BITMAP_PLANE_SIZE + byteIdx] = p3;
-                _rawMemory[4 * BITMAP_PLANE_SIZE + byteIdx] = p4;
-                _rawMemory[5 * BITMAP_PLANE_SIZE + byteIdx] = p5;
-                _rawMemory[6 * BITMAP_PLANE_SIZE + byteIdx] = p6;
-                _rawMemory[7 * BITMAP_PLANE_SIZE + byteIdx] = p7;
-            }
-
-            _invalidFlags &= ~FLAG_INVALID_BITMAPS;
-        }
-
-        // ════════════════════════════════════════════════════════════════
-        //  Display rendering
-        // ════════════════════════════════════════════════════════════════
-
-        /// <summary>
-        /// Render pixmap through colormap to ARGB display buffer.
-        /// </summary>
-        private void RenderColorPixmap()
-        {
-            // Ensure pixmap is up to date
-            if ((_invalidFlags & FLAG_INVALID_PIXMAP) != 0)
-                ValidatePixmapFromBitmaps();
-
-            int totalPixels = _screenWidth * _screenHeight;
-            for (int i = 0; i < totalPixels; i++)
-            {
-                byte pixelIndex = _rawMemory[PIXMAP_OFFSET + i];
-                _screen[i] = _colormapArgb[pixelIndex];
-            }
-
-            _invalidFlags &= ~FLAG_INVALID_DISPLAYED;
-        }
-
-        /// <summary>
-        /// Render a single bitmap plane as monochrome using colors from the colormap.
-        /// Uses color0 and color255 from the precomputed ARGB table.
-        /// </summary>
-        private void RenderMonoPlane(int planeIndex)
-        {
-            // Ensure bitmaps are up to date
-            if ((_invalidFlags & FLAG_INVALID_BITMAPS) != 0)
-                ValidateBitmapsFromPixmap();
-
-            uint color0 = _colormapArgb[0];
-            uint color255 = _colormapArgb[255];
-            int planeBase = planeIndex * BITMAP_PLANE_SIZE;
-            int pixelIdx = 0;
-
-            for (int y = 0; y < _screenHeight; y++)
-            {
-                for (int x = 0; x < _screenWidth / 8; x++)
-                {
-                    byte planeByte = _rawMemory[planeBase + y * _scanlineBytes + x];
-
-                    for (int bit = 7; bit >= 0; bit--)
+                case < PageAllChips:
+                    // The mask also keeps the CPU from the registers of a chip (manual p18).
+                    if ((_planeMask & (1 << (int)page)) != 0) WriteChip(ref _chips[page], offset, value, word);
+                    break;
+                case PageAllChips:
+                    // To every chip the plane mask enables (manual p31).
+                    for (int plane = 0; plane < PlaneCount; plane++)
                     {
-                        bool isSet = (planeByte & (1 << bit)) != 0;
-                        _screen[pixelIdx++] = isSet ? color255 : color0;
+                        if ((_planeMask & (1 << plane)) != 0) WriteChip(ref _chips[plane], offset, value, word);
+                    }
+                    break;
+                case PageStatus:
+                    if (low) WriteControl((byte)value);
+                    break;
+                case PagePlaneMask:
+                    if (low) _planeMask = (byte)value;
+                    break;
+                case PageDoubleBuffer:
+                    WriteDoubleBuffer(Merge(_doubleBuffer, offset, value, word));
+                    break;
+                case PageDmaOrigin:
+                    // Writing the origin also sets the address counter, bits 19 to 4 (manual p38).
+                    _dmaOrigin = Merge(_dmaOrigin, offset, value, word);
+                    _dmaGroup = _dmaOrigin;
+                    _dmaColumn = 0;
+                    break;
+                case PageDmaWidth:
+                    if (low) _dmaWidth = (byte)value;
+                    break;
+                case PageVector:
+                    if (low) _interruptVector = (byte)value;
+                    break;
+                case PageColourMap:
+                    if (low) WriteColourMap(offset, (byte)value);
+                    break;
+                default:
+                    break; // the frame counter cannot be written
+            }
+        }
+
+        private static ushort Merge(ushort register, uint offset, ushort value, bool word)
+        {
+            if (word) return value;
+            return (offset & 1) != 0
+                ? (ushort)((register & 0xFF00) | (byte)value)
+                : (ushort)((register & 0x00FF) | (value << 8));
+        }
+
+        private void WriteControl(byte value)
+        {
+            byte changed = (byte)(_control ^ value);
+            _control = (byte)(value & ControlWritable);
+            if ((changed & ControlVideo) != 0) _screenIsOld = true;
+
+            // The request stays until its enable bit is turned off (manual p17 and p36).
+            if ((_control & ControlInterrupt) == 0) SetInterrupt(false);
+        }
+
+        private void WriteDoubleBuffer(ushort value)
+        {
+            // A 1 in the wait bit sets it; only a retrace clears it.
+            _doubleBuffer = (ushort)((value & BufferWritable) | (_doubleBuffer & BufferWait));
+            FindOnePicture();
+        }
+
+        private static void WriteChip(ref RasterOpChip chip, uint offset, ushort value, bool word)
+        {
+            uint register = (offset >> 1) & 15;
+            bool source = register == (uint)SunCgTwoRasterRegister.SourceLow || register == (uint)SunCgTwoRasterRegister.SourceHigh;
+            if (!word)
+            {
+                ushort old = chip.Read(register);
+                if (source && (offset & PrimeCopy) != 0)
+                {
+                    // The second copy: a byte loads every other bit. The upper byte of a word loads
+                    // the odd bits, the lower one the even bits (manual p32, word transfers).
+                    uint bits = SpreadToEveryOtherBit((byte)value);
+                    value = (offset & 1) == 0
+                        ? (ushort)((old & 0x5555u) | (bits << 1))
+                        : (ushort)((old & 0xAAAAu) | bits);
+                }
+                else
+                {
+                    value = Merge(old, offset, value, false);
+                }
+            }
+            chip.Write(register, value);
+        }
+
+        // Bit n of a byte to bit 2n of a word.
+        private static uint SpreadToEveryOtherBit(byte value)
+        {
+            uint bits = value;
+            bits = (bits | (bits << 4)) & 0x0F0F;
+            bits = (bits | (bits << 2)) & 0x3333;
+            return (bits | (bits << 1)) & 0x5555;
+        }
+
+        // ── Memory ────────────────────────────────────────────────────────
+
+        private bool FastRead() => (_doubleBuffer & BufferFastRead) != 0;
+
+        private byte[] ReadPicture() => (_doubleBuffer & BufferReadB) != 0 && _pictureB != null ? _pictureB : _pictureA;
+
+        // The word of one plane: pixel 0 is the leftmost bit. The plane mask does not
+        // count here: the manual names it for pixel mode and the RasterOp modes only (p18 and p20).
+        private ushort ReadPlaneWord(uint offset)
+        {
+            uint group = (offset & 0x1FFFE) << 3;
+            return GatherPlane(ReadPicture(), group, (int)(offset >> 17) & 7);
+        }
+
+        private void WritePlane(uint offset, ushort value, bool word)
+        {
+            uint group = (offset & 0x1FFFE) << 3;
+            int plane = (int)(offset >> 17) & 7;
+            byte planeBit = (byte)(1 << plane);
+            if (word || (offset & 1) == 0)
+            {
+                ulong pixels = SpreadToPixels(word ? (byte)(value >> 8) : (byte)value) << plane;
+                StorePixels(group, pixels, AllPixels * planeBit);
+            }
+            if (word || (offset & 1) != 0)
+            {
+                StorePixels(group + 8, SpreadToPixels((byte)value) << plane, AllPixels * planeBit);
+            }
+        }
+
+        // Pixel mode: a masked plane reads 0 and is not written (manual p18 and p20).
+        private ushort ReadTwoPixels(uint pixel)
+        {
+            byte[] picture = ReadPicture();
+            return (ushort)(((picture[pixel] & _planeMask) << 8) | (picture[pixel + 1] & _planeMask));
+        }
+
+        private void WritePixels(uint pixel, ushort value, bool word)
+        {
+            if (word)
+            {
+                StorePixel(pixel, (byte)(value >> 8));
+                pixel++;
+            }
+            StorePixel(pixel, (byte)value);
+        }
+
+        private void StorePixel(uint pixel, byte value)
+        {
+            byte mask = _planeMask;
+            if (_onePicture)
+            {
+                _screenIsOld = true;
+                ref byte old = ref _pictureA[pixel];
+                old = (byte)((old & ~mask) | (value & mask));
+                return;
+            }
+            PrepareWrite(out bool writeA, out bool writeB);
+            if (writeA) _pictureA[pixel] = (byte)((_pictureA[pixel] & ~mask) | (value & mask));
+            if (writeB) _pictureB![pixel] = (byte)((_pictureB[pixel] & ~mask) | (value & mask));
+        }
+
+        // Eight pixels that start at a multiple of eight, the left one in bits 63-56. Only the
+        // bits set in "mask" are written.
+        private void StorePixels(uint pixel, ulong pixels, ulong mask)
+        {
+            if (_onePicture)
+            {
+                _screenIsOld = true;
+                StorePixels(_pictureA, pixel, pixels, mask);
+                return;
+            }
+            PrepareWrite(out bool writeA, out bool writeB);
+            if (writeA) StorePixels(_pictureA, pixel, pixels, mask);
+            if (writeB) StorePixels(_pictureB!, pixel, pixels, mask);
+        }
+
+        private static void StorePixels(byte[] picture, uint pixel, ulong pixels, ulong mask)
+        {
+            Span<byte> group = picture.AsSpan((int)pixel, 8);
+            ulong old = BinaryPrimitives.ReadUInt64BigEndian(group);
+            BinaryPrimitives.WriteUInt64BigEndian(group, (old & ~mask) | (pixels & mask));
+        }
+
+        // Which pictures a write goes to. The first write to only one of them makes the second.
+        private void PrepareWrite(out bool writeA, out bool writeB)
+        {
+            _screenIsOld = true;
+            int noWrite = _doubleBuffer & (BufferNoWriteA | BufferNoWriteB);
+            writeA = (noWrite & BufferNoWriteA) == 0;
+            writeB = (noWrite & BufferNoWriteB) == 0;
+            if (_pictureB == null)
+            {
+                if (writeA == writeB) writeB = false;
+                else _pictureB = (byte[])_pictureA.Clone();
+                FindOnePicture();
+            }
+        }
+
+        // True while every read and write goes to picture A alone: no second picture was made, and no
+        // bit of the double buffer register holds back a read or a write.
+        private void FindOnePicture()
+            => _onePicture = _pictureB == null
+                && (_doubleBuffer & (BufferNoWriteA | BufferNoWriteB | BufferFastRead)) == 0;
+
+        // ── The DMA window ────────────────────────────────────────────────
+
+        // The window gives the pixels of a rectangle one after another (manual p19 and p38): the
+        // board counts the address bits above 3, the bus gives bits 3 to 0. After the last of the
+        // (width + 1) x 16 pixels of a line the counter goes to the next line.
+        private uint DmaPixel(uint offset) => (_dmaGroup << 4) | (offset & 0xE);
+
+        // The counter moves on with the access that reaches the last of its 16 pixels; the manual
+        // does not say on which access it does. A choice.
+        private void AdvanceDma(uint offset, bool word)
+        {
+            uint last = (offset & 0xF) + (word ? 1u : 0u);
+            if (last != 15) return;
+            _dmaColumn++;
+            _dmaGroup++;
+            if (_dmaColumn > _dmaWidth)
+            {
+                _dmaGroup += (uint)((_width >> 4) - _dmaColumn);
+                _dmaColumn = 0;
+            }
+            _dmaGroup &= 0xFFFF;
+        }
+
+        private ushort ReadDmaWindow(uint offset, bool word, bool effects)
+        {
+            ushort value = ReadTwoPixels(DmaPixel(offset));
+            if (effects) AdvanceDma(offset, word);
+            return value;
+        }
+
+        private void WriteDmaWindow(uint offset, ushort value, bool word)
+        {
+            WritePixels(DmaPixel(offset) | (offset & 1), value, word);
+            AdvanceDma(offset, word);
+        }
+
+        // ── Memory through the RasterOp chips ─────────────────────────────
+
+        private int RasterMode() => (_control >> RasterModeShift) & 7;
+
+        // The memory is 128 bits wide: every access reaches sixteen pixels, a word of each plane.
+        private static uint PixelGroup(uint offset, int mode)
+            => (mode & ModePixels) != 0 ? offset & 0xFFFF0 : (offset & 0x1FFFE) << 3;
+
+        private ushort ReadThroughChips(uint offset, bool effects)
+        {
+            int mode = RasterMode();
+            if (effects)
+            {
+                int modeBit = 1 << mode;
+                bool destination = (ReadLoadsDestination & modeBit) != 0;
+                bool source = (ReadLoadsSource & modeBit) != 0;
+                if (destination || source)
+                {
+                    byte[] picture = ReadPicture();
+                    uint group = PixelGroup(offset, mode);
+                    ulong left = LoadPixels(picture, group);
+                    ulong right = LoadPixels(picture, group + 8);
+                    for (int plane = 0; plane < PlaneCount; plane++)
+                    {
+                        ref RasterOpChip chip = ref _chips[plane];
+                        ushort planeWord = GatherPlane(left, right, plane);
+                        if (destination) chip.LoadDestination(planeWord);
+                        if (source) chip.LoadSource(planeWord);
                     }
                 }
             }
 
-            _invalidFlags &= ~FLAG_INVALID_DISPLAYED;
+            if (FastRead()) return 0;
+            return (mode & ModePixels) != 0 ? ReadTwoPixels(offset & 0xFFFFE) : ReadPlaneWord(offset);
         }
 
-        // ────────────────────────────────────────────────────────────────
-        // Known limitations / legacy preservation notes:
-        //
-        // - Path C DEVIATION: SunCgTwoBoard is a single contiguous
-        //   IMemoryDevice spanning the full 4 MB VME address window. The
-        //   bitmap, pixmap, and rasterop data surfaces are tightly
-        //   coupled via the FLAG_INVALID_PIXMAP / FLAG_INVALID_BITMAPS
-        //   invalidation state machine. Splitting them would require
-        //   per-access side-channel callbacks and risks divergence from
-        //   legacy behaviour. See the port-note at the top of this file.
-        //
-        // - The rasterop unit implements only two operations verbatim
-        //   from the legacy chip: ROP_OP_SRC (0xCC, copy source) and
-        //   ROP_OP_NOT_DST (0x55, invert destination). All other rasterop
-        //   codes default to SRC copy. This is what the legacy code did
-        //   and what PROM/SunOS were observed to tolerate. Do NOT extend.
-        //
-        // - The rasterop write to the data port BUFFERS the value
-        //   written as the NEW source for the NEXT write. This means the
-        //   first ROP write in a sequence uses the previous source
-        //   buffer, the second uses the byte written by the first, etc.
-        //   This is the model used here.
-        //
-        // - CSR RETRACE bit (vertical retrace) is faked by setting it
-        //   every 10th CSR read. Real hardware drives it from the
-        //   display logic; the legacy fake is sufficient for PROM
-        //   diagnostic loops that wait for retrace before refreshing.
-        //
-        // - The DetectMonochromeMode optimization picks a single bitmap
-        //   plane when the colormap collapses to two colours. Preserved
-        //   verbatim; do NOT replace with a brute-force per-pixel check.
-        //
-        // - Sun-3 specific registers (DOUBLEBUF / DMA / FRAMECOUNT) are
-        //   stubbed — writes are stored, reads return last-written value.
-        //   The legacy chip never modelled DMA or double-buffering.
-        // ────────────────────────────────────────────────────────────────
+        private void WriteThroughChips(uint offset, ushort value, bool word)
+        {
+            int mode = RasterMode();
+            int modeBit = 1 << mode;
+            uint group = PixelGroup(offset, mode);
+
+            // A hidden read gives the chips the old pixels first.
+            bool destination = (WriteLoadsDestination & modeBit) != 0;
+            ulong oldLeft = 0;
+            ulong oldRight = 0;
+            if (destination)
+            {
+                byte[] picture = ReadPicture();
+                oldLeft = LoadPixels(picture, group);
+                oldRight = LoadPixels(picture, group + 8);
+            }
+
+            bool source = (WriteLoadsSource & modeBit) != 0;
+            bool pixelSource = (mode & ModePixels) != 0;
+
+            // In word modes a byte is on both halves of the data lines. A choice: the 68000 does so,
+            // the manual does not speak of it.
+            ushort busWord = word ? value : (ushort)((byte)value * 0x0101);
+
+            ulong newLeft = 0;
+            ulong newRight = 0;
+            for (int plane = 0; plane < PlaneCount; plane++)
+            {
+                ref RasterOpChip chip = ref _chips[plane];
+                if (destination) chip.LoadDestination(GatherPlane(oldLeft, oldRight, plane));
+                if (source) chip.LoadSource(pixelSource ? PixelSourceWord(busWord, plane) : busWord);
+                ushort output = chip.Output();
+                newLeft |= SpreadToPixels((byte)(output >> 8)) << plane;
+                newRight |= SpreadToPixels((byte)output) << plane;
+            }
+
+            WrittenPixels(offset, word, mode, out ulong writeLeft, out ulong writeRight);
+            ulong planes = AllPixels * _planeMask;
+            if (writeLeft != 0) StorePixels(group, newLeft, writeLeft & planes);
+            if (writeRight != 0) StorePixels(group + 8, newRight, writeRight & planes);
+        }
+
+        // What a write of pixels puts in the source register of a plane (manual p22 and p26): with a byte
+        // all sixteen bits get the bit of that plane; with a word the bits go D8, D0, D8, D0 and
+        // so on for plane 0, D9, D1 and so on for plane 1. A byte is on both halves of the data
+        // lines, which gives the first rule from the second.
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private static ushort PixelSourceWord(ushort busWord, int plane)
+        {
+            uint bits = (uint)busWord >> plane;
+            return (ushort)((((bits >> 8) & 1) * 0xAAAA) | ((bits & 1) * 0x5555));
+        }
+
+        // Which of the sixteen pixels a write changes, 0xFF for each.
+        private static void WrittenPixels(uint offset, bool word, int mode, out ulong left, out ulong right)
+        {
+            left = 0;
+            right = 0;
+            if (mode is ModePixels or (ModePixels | 2))
+            {
+                ulong pixels = (word ? 0xFFFF_0000_0000_0000ul : 0xFF00_0000_0000_0000ul) >> (int)((offset & 7) << 3);
+                if ((offset & 8) == 0) left = pixels;
+                else right = pixels;
+                return;
+            }
+
+            // Eight pixels for a byte, sixteen for a word. In the parallel pixel modes the address
+            // counts pixels, in the word modes bytes of a plane.
+            uint half = (mode & ModePixels) != 0 ? offset & 8 : offset & 1;
+            if (word || half == 0) left = ulong.MaxValue;
+            if (word || half != 0) right = ulong.MaxValue;
+        }
+
+        // ── Bits and pixels ───────────────────────────────────────────────
+
+        private const ulong AllPixels = 0x0101_0101_0101_0101;
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private static ulong LoadPixels(byte[] picture, uint pixel)
+            => BinaryPrimitives.ReadUInt64BigEndian(picture.AsSpan((int)pixel, 8));
+
+        private static ushort GatherPlane(byte[] picture, uint pixel, int plane)
+            => GatherPlane(LoadPixels(picture, pixel), LoadPixels(picture, pixel + 8), plane);
+
+        // One bit of each of sixteen pixels as a word, the left pixel in bit 15. The multiply adds
+        // bit 8k of the pixels up at bit 56 + k.
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private static ushort GatherPlane(ulong left, ulong right, int plane)
+        {
+            const ulong Collect = 0x0102_0408_1020_4080;
+            ulong upper = (((left >> plane) & AllPixels) * Collect) >> 56;
+            ulong lower = (((right >> plane) & AllPixels) * Collect) >> 56;
+            return (ushort)((upper << 8) | lower);
+        }
+
+        // The other way: eight bits to bit 0 of eight pixels. Byte k of the copy keeps bit k only, and
+        // the add carries it into bit 7 of that byte.
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private static ulong SpreadToPixels(byte bits)
+        {
+            ulong kept = (bits * AllPixels) & 0x8040_2010_0804_0201;
+            return ((kept + 0x7F7F_7F7F_7F7F_7F7F) >> 7) & AllPixels;
+        }
+
+        // ── Picture ───────────────────────────────────────────────────────
+
+        private void DrawScreen()
+        {
+            if (!_screenIsOld) return;
+            _screenIsOld = false;
+            if (!IsVideoEnabled)
+            {
+                _screen.AsSpan().Fill(Opaque);
+                return;
+            }
+
+            byte[] picture = _showB && _pictureB != null ? _pictureB : _pictureA;
+            ReadOnlySpan<byte> pixels = picture.AsSpan(0, _screen.Length);
+            Span<uint> screen = _screen;
+            uint[] palette = _palette;
+            for (int i = 0; i < screen.Length && i < pixels.Length; i++) screen[i] = palette[pixels[i]];
+        }
+
+        // One RasterOp chip (manual p32 to p35, table 3-4): it makes a word of one plane from a source,
+        // a pattern and the old word.
+        private struct RasterOpChip
+        {
+            private ushort _destination;
+
+            // Source 1 is the right word, source 2 the left one.
+            private ushort _right;
+            private ushort _left;
+            private ushort _pattern;
+            private ushort _firstMask;
+            private ushort _lastMask;
+            private ushort _shift;
+            private byte _function;
+            private byte _width;
+            private byte _count;
+            private byte _flag;
+
+            // The masks that count for the word being made.
+            private ushort _mask;
+
+            private const ushort ShiftDirection = (ushort)SunCgTwoShiftBits.SourceLoad;
+            private const ushort ShiftWritable = ShiftDirection | 0x000F;
+
+            public readonly ushort Read(uint register)
+            {
+                switch ((SunCgTwoRasterRegister)(register & 15))
+                {
+                    case SunCgTwoRasterRegister.Destination: return _destination;
+                    case SunCgTwoRasterRegister.SourceLow: return _right;
+                    case SunCgTwoRasterRegister.SourceHigh: return _left;
+                    case SunCgTwoRasterRegister.Pattern: return _pattern;
+                    case SunCgTwoRasterRegister.FirstMask: return _firstMask;
+                    case SunCgTwoRasterRegister.LastMask: return _lastMask;
+                    case SunCgTwoRasterRegister.Shift: return _shift;
+                    case SunCgTwoRasterRegister.Function: return _function;
+                    case SunCgTwoRasterRegister.Width: return _width;
+                    case SunCgTwoRasterRegister.Counter: return _count;
+                    case SunCgTwoRasterRegister.DecoderOutput: return Output();
+                    case SunCgTwoRasterRegister.Flag: return _flag;
+                    default: return 0;
+                }
+            }
+
+            public void Write(uint register, ushort value)
+            {
+                switch ((SunCgTwoRasterRegister)(register & 15))
+                {
+                    case SunCgTwoRasterRegister.Destination: _destination = value; break;
+                    case SunCgTwoRasterRegister.SourceLow: _right = value; break;
+                    case SunCgTwoRasterRegister.SourceHigh: _left = value; break;
+                    case SunCgTwoRasterRegister.Pattern: _pattern = value; break;
+                    case SunCgTwoRasterRegister.FirstMask: _firstMask = value; SelectMask(); break;
+                    case SunCgTwoRasterRegister.LastMask: _lastMask = value; SelectMask(); break;
+                    case SunCgTwoRasterRegister.Shift: _shift = (ushort)(value & ShiftWritable); break;
+                    case SunCgTwoRasterRegister.Function: _function = (byte)value; break;
+                    case SunCgTwoRasterRegister.Width: _width = (byte)value; SelectMask(); break;
+                    case SunCgTwoRasterRegister.Counter: _count = (byte)value; SelectMask(); break;
+                    case SunCgTwoRasterRegister.LoadDestination: LoadDestination(value); break;
+                    case SunCgTwoRasterRegister.LoadSource: LoadSource(value); break;
+                    case SunCgTwoRasterRegister.Flag: _flag = (byte)value; break;
+                    default: break; // the output cannot be written
+                }
+            }
+
+            // The old word comes in. It belongs to the word number the counter shows now; then the
+            // counter counts down, and from 0 back to the width (manual p34 and p35).
+            public void LoadDestination(ushort value)
+            {
+                _destination = value;
+                SelectMask();
+                _count = _count == 0 ? _width : (byte)(_count - 1);
+            }
+
+            // A source word comes in and pushes the one before it to the other side (manual p34). With
+            // direction 1 the words of a line come from left to right, with 0 from right to left.
+            public void LoadSource(ushort value)
+            {
+                if ((_shift & ShiftDirection) != 0)
+                {
+                    _left = _right;
+                    _right = value;
+                }
+                else
+                {
+                    _right = _left;
+                    _left = value;
+                }
+            }
+
+            // The first mask counts for the first word of a line, when the counter equals the
+            // width, and the second for the last word, when it is 0 (manual p35). Table 3-4 names them the
+            // other way round; p35 and memreg.h (mrc_mask1, mrc_mask2) agree and are followed.
+            private void SelectMask()
+            {
+                int mask = 0;
+                if (_count == _width) mask |= _firstMask;
+                if (_count == 0) mask |= _lastMask;
+                _mask = (ushort)mask;
+            }
+
+            // The output: a bit of the function register for each bit, picked by pattern, source and
+            // old bit; where the mask is 1 the old bit stays (manual p33 and p35).
+            public readonly ushort Output()
+            {
+                uint source = OperandOfSource();
+                uint old = _destination;
+                uint pattern = _pattern;
+                uint function = _function;
+                uint withPattern = Combine(function >> 4, source, old);
+                uint without = Combine(function, source, old);
+                uint result = (withPattern & pattern) | (without & ~pattern);
+                return (ushort)((result & ~(uint)_mask) | (old & _mask));
+            }
+
+            // The two source words as 32 bits, left then right. Shift 0 to 15 takes the sixteen bits that
+            // lie that far from the right end; with direction 1 and shift 0 they are the left word.
+            private readonly uint OperandOfSource()
+            {
+                uint both = ((uint)_left << 16) | _right;
+                int shift = _shift & 15;
+                if (shift == 0 && (_shift & ShiftDirection) != 0) shift = 16;
+                return (both >> shift) & 0xFFFF;
+            }
+
+            // Four bits of the function: source and old bit pick one.
+            [MethodImpl(MethodImplOptions.AggressiveInlining)]
+            private static uint Combine(uint function, uint source, uint old)
+            {
+                uint result = 0;
+                if ((function & 1) != 0) result |= ~source & ~old;
+                if ((function & 2) != 0) result |= ~source & old;
+                if ((function & 4) != 0) result |= source & ~old;
+                if ((function & 8) != 0) result |= source & old;
+                return result;
+            }
+        }
     }
 }

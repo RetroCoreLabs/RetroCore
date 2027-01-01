@@ -82,9 +82,11 @@ namespace RetroCore.CPU.Intelx86.Instructions
         /// not allowed to touch IF.
         /// </summary>
         /// <remarks>
-        /// dosbox-x reference: CPU_CLI (cpu.cpp:756-772). The gate is
-        /// <c>pmode &amp;&amp; ((!VM &amp;&amp; IOPL &lt; CPL) || (VM &amp;&amp; IOPL &lt; 3))</c>. Real
-        /// mode (CPL effectively 0) always permits the clear.
+        /// 80386 Programmer's Reference Manual (1986), CLI: "#GP(0) if the current privilege level
+        /// is greater (has less privilege) than the IOPL in the flags register", in virtual-8086
+        /// mode "#GP(0) as for Protected Mode" (the level there is 3), in real mode no exception.
+        /// The gate is
+        /// <c>pmode &amp;&amp; ((!VM &amp;&amp; IOPL &lt; CPL) || (VM &amp;&amp; IOPL &lt; 3))</c>.
         /// </remarks>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         // Clock cycles per CPU (see CyclesAttribute): Reg = register operands or none, Mem = memory operand without the address cost; not yet checked against a manual.
@@ -112,7 +114,12 @@ namespace RetroCore.CPU.Intelx86.Instructions
         /// the actual unmasking until after the next instruction (STI-shadow),
         /// modelled separately by the control-flow path.
         /// </summary>
-        /// <remarks>dosbox-x reference: CPU_STI (cpu.cpp:756-772).</remarks>
+        /// <remarks>
+        /// 80386 Programmer's Reference Manual (1986), STI: "#GP(0) if the current privilege level is
+        /// greater (has less privilege) than the I/O privilege level". In virtual-8086 mode STI is one
+        /// of the instructions that trap when IOPL is below 3 (i486 Programmer's Reference Manual
+        /// (1992), section 23.4, pages 23-8 and 23-9).
+        /// </remarks>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         // Clock cycles per CPU (see CyclesAttribute): Reg = register operands or none, Mem = memory operand without the address cost; not yet checked against a manual.
         [Cycles(CpuLevel.Intel8086, Reg = 2)]
@@ -143,7 +150,7 @@ namespace RetroCore.CPU.Intelx86.Instructions
         /// <summary>
         /// True when CLI / STI must raise #GP(0) at the current privilege level:
         /// protected mode with <c>IOPL &lt; CPL</c> (non-V86) or V86 mode with
-        /// <c>IOPL &lt; 3</c>. dosbox-x: CPU_CLI/CPU_STI (cpu.cpp:756-772).
+        /// <c>IOPL &lt; 3</c> (i486 Programmer's Reference Manual (1992), sections 8.3.1 and 23.4).
         /// </summary>
         /// <param name="cpu">CPU state.</param>
         /// <returns><c>true</c> when the IF write is not permitted.</returns>
@@ -257,7 +264,8 @@ namespace RetroCore.CPU.Intelx86.Instructions
         [Cycles(CpuLevel.Intel80486, Reg = 4, Source = "i486 PRM (1992), ch26 486prm.txt line 32211; App E 486prm.txt line 35694 (page E-10, PDF p.822)")]
         internal static void OpPushf_9C(ref CpuState8086 cpu)
         {
-            // V86 mode with IOPL != 3 → #GP(0) (dosbox CPU_PUSHF cpu.cpp:790-800).
+            // V86 mode with IOPL != 3 → #GP(0): "fault if the I/O privilege level is less than 3,
+            // to permit emulation" (i486 PRM 1992, PUSHF, page 26-240).
             if (cpu.Pmode && cpu.Vm && cpu.Iopl != 3)
             {
                 // A fault: the saved CS:EIP names the PUSHF (V86TrapRestartTests).
@@ -269,7 +277,9 @@ namespace RetroCore.CPU.Intelx86.Instructions
             {
                 // PUSHFD pushes the full EFLAGS image with RF (bit 16) and VM
                 // (bit 17) FORCED CLEAR in the pushed copy — the live flags are
-                // unchanged. dosbox-x: reg_flags & 0xfcffff (cpu.cpp:797).
+                // unchanged. RF: "the RF flag reads as clear" (i486 PRM 1992, section 3.8.2,
+                // PUSHFD). NOT FROM A DOCUMENT: that VM reads as clear too; the PUSHFD pages of the
+                // 80386 and i486 manuals do not say it.
                 uint image = FlagCompute.PackEFlags(ref cpu) & 0x00FCFFFFu;
                 PushDword(ref cpu, image);
             }
@@ -296,7 +306,7 @@ namespace RetroCore.CPU.Intelx86.Instructions
         [Cycles(CpuLevel.Intel80486, Reg = 9, Source = "i486 PRM (1992), ch26 486prm.txt line 31994; App E 486prm.txt line 35694 (page E-10, PDF p.822)")]
         internal static void OpPopf_9D(ref CpuState8086 cpu)
         {
-            // V86 mode with IOPL != 3 → #GP(0) (dosbox CPU_POPF cpu.cpp:774-788). A fault,
+            // V86 mode with IOPL != 3 → #GP(0) (i486 PRM 1992, section 23.4, page 23-9). A fault,
             // checked before the pop: the saved CS:EIP names the POPF and the stack pointer is
             // unchanged (i486 PRM 1992, section 9.1). Until 2026-11-09 the value was popped
             // first, so ESP was 2 or 4 too high and EIP named the next instruction
@@ -310,39 +320,11 @@ namespace RetroCore.CPU.Intelx86.Instructions
             bool op32 = cpu.OperandSize == 4;
             uint value = op32 ? PopDword(ref cpu) : PopWord(ref cpu);
 
-            // Privilege-narrowed write mask (dosbox CPU_POPF cpu.cpp:774-788):
-            //  - start from all user+system bits;
-            //  - CPL > 0 cannot change IOPL;
-            //  - IOPL < CPL (non-V86) cannot change IF.
-            int cpl = CurrentCpl(ref cpu);
-            uint mask = FlagCompute.FMASK_ALL;
-            if (cpu.Pmode && cpl > 0)
-            {
-                mask &= ~FlagCompute.F_IOPL;
-            }
-            if (cpu.Pmode && !cpu.Vm && cpu.Iopl < cpl)
-            {
-                mask &= ~(uint)FlagCompute.F_IF;
-            }
-            if (op32)
-            {
-                // 32-bit POPFD may write the AC flag (80486+). VIF/VIP are not
-                // user-writable via POPF.
-                // The ID flag (bit 21) can only be changed on a processor with CPUID, and neither
-                // the 80386 nor the early i486 has one: programs flip ID to find out whether
-                // CPUID exists, then run it. Until 2026-11-10 ID was writable from the 80386 on
-                // (Early486Tests).
-                if (cpu.Level >= (byte)CpuLevel.Intel80486) mask |= FlagCompute.F_AC;
-                // The later 486 DX has CPUID, and with it a writable ID flag: "Support of this
-                // instruction is indicated by the presence of a user-modifiable bit in position
-                // EFLAGS.21, referred to as the EFLAGS.ID bit" (SL Enhanced Intel486 data sheet
-                // addendum, 241696-002, November 1993, section 5.4.1, page 2-755).
-                if (cpu.Level >= (byte)CpuLevel.Intel80486DX) mask |= FlagCompute.F_ID;
-            }
-            else
-            {
-                mask &= 0xFFFFu;
-            }
+            // Which flags this program may change here: IOPL only at privilege level 0, IF only at a
+            // level IOPL allows. The others keep their value, with no exception (i486 PRM 1992,
+            // POPF/POPFD, page 26-235).
+            uint mask = FlagCompute.ChangeableFlags(in cpu, CurrentCpl(ref cpu), op32);
+
             FlagCompute.SetFlagsMasked(ref cpu, value, mask);
         }
     }
