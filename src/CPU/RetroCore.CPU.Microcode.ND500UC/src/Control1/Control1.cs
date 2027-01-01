@@ -646,7 +646,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
             {
                 if (_regs.Fpu.ResultMissing)
                 {
-                    throw NotBuilt.At("the word at CS ", address, " takes a result of the arithmetic, and there is no result: the function that was started last is not built");
+                    throw NotBuilt.At("the word at CS ", address, " takes a result of the arithmetic, and there is no result: the function that was started last gives none, or is not built");
                 }
 
                 if ((sel & BselLeastBit) == 0)

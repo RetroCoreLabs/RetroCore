@@ -77,6 +77,9 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
             }
         }
 
+        // A count and an address.
+        private const uint DescriptorBytes = 8;
+
         /// <summary>Creates the connection.</summary>
         /// <param name="regs">The registers of the engine.</param>
         /// <param name="engine">The engine, for its memory channels.</param>
@@ -206,11 +209,26 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
             return _this.Alternative && _unit.RequestsFollowPrefix(stepEnds);
         }
 
-        /// <summary>True for an address inside the data of an operand with the ALT prefix.</summary>
-        /// <param name="address">Logical data address.</param>
-        /// <returns>False for its descriptor and for everything else.</returns>
+        /// <summary>
+        /// True for an address inside the data of an operand with the ALT prefix.
+        /// </summary>
+        /// <remarks>
+        /// The prefetch does not know how long a string or a decimal field is. Its microprogram reads the second word of the descriptor and the data, and
+        /// nothing else, so everything outside the two words of the descriptor is data.
+        /// </remarks>
+        /// <param name="address">
+        /// Logical data address.
+        /// </param>
+        /// <returns>
+        /// False for its descriptor and for everything else.
+        /// </returns>
         public bool IsAlternativeData(uint address)
         {
+            if (_unit.HasOperand && _unit.Operand.ImplicitDescriptor && _this.Alternative)
+            {
+                return address - _unit.Operand.Address >= DescriptorBytes;
+            }
+
             return _unit.HasOperand && ((_this.Alternative && _this.Holds(address)) || (_first.Alternative && _first.Holds(address)));
         }
 
@@ -714,7 +732,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
             {
                 // "Only the byte string is found in the alternative domain" (14.1). The words that read and write the strings have no
                 // ORMEM. The prefetch keeps one prefix for such requests (12A, 5018 sheet 5), and with two operands it is not known which.
-                throw new NotImplementedException($"a string with the ALT prefix and another operand at P {Convert.ToString(_regs.P, 8)}B: the microprogram moves it with requests without ORMEM, and which of the prefixes they follow is not known");
+                throw new NotImplementedException($"a string or a decimal number with the ALT prefix and another operand at P {Convert.ToString(_regs.P, 8)}B: the microprogram moves it with requests without ORMEM, and which of the prefixes they follow is not known");
             }
 
             if (_unit.Operand.Descriptor || _unit.Operand.ImplicitDescriptor)

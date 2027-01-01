@@ -535,6 +535,11 @@ namespace RetroCore.CPU.Microcode.ND500UC
         public readonly ExtArith Fpu = new ExtArith();
 
         /// <summary>
+        /// The decimal arithmetic.
+        /// </summary>
+        public readonly DecimalUnit Decimal = new DecimalUnit();
+
+        /// <summary>
         /// The trap information register (A,XD,TRAPINF = 706B; 22G, 5109 sheet 6). It is clocked when a word is loaded, and not while a trap is
         /// latched, so it tells about the word the trap came after and the word that was stopped. See <see cref="TrapInformation"/> for the
         /// bits and <see cref="TrapBoard"/> for where they come from.

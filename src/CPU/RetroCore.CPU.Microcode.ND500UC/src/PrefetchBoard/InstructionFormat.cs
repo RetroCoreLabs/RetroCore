@@ -170,9 +170,6 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
         /// <summary>Number of operation codes: 11 bits.</summary>
         public const int CodeCount = 0x800;
 
-        // An instruction whose operands are not built yet.
-        private static readonly InstructionFormat Unknown = new InstructionFormat(false, OperandType.Word, false, []);
-
         // A code that is not defined has no operand. It goes to 000453B like "all the illegal macro instructions" (ND-30.013.02, 9.4.6).
         private static readonly InstructionFormat Undefined = new InstructionFormat(true, OperandType.Word, false, []);
         private static readonly InstructionFormat[] Table = Build();
@@ -380,18 +377,6 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
 
             InstructionFormat[] t = new InstructionFormat[CodeCount];
             System.Array.Fill(t, Undefined);
-
-            // The decimal instructions, chapter 17.
-            for (int code = 0; code < 3; code++)
-            {
-                t[OperationCode(0xFE85 + code)] = Unknown;
-                t[OperationCode(0xFE91 + code)] = Unknown;
-            }
-
-            for (int code = 0xFEB0; code <= 0xFEBF; code++)
-            {
-                t[OperationCode(code)] = code == 0xFEB7 ? Undefined : Unknown;
-            }
 
             // One line per section. Codes are hexadecimal; the section numbers are those of
             // ND-05.009.4. "Reg" rows cover four codes, one per register.
@@ -686,6 +671,19 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
             AndOneMore(t, 0xFDAE, By, text, oneByte); AndOneMore(t, 0xFDAF, Bi, text, new OperandFormat(R, Bi)); AndOneMore(t, 0xFDB0, By, text, oneByte);
             AndOneMore(t, 0xFDB1, By, text, oneByte, table); AndOneMore(t, 0xFDB2, By, text, oneByte, table); AndOneMore(t, 0xFDB3, By, text, text);
             AndOneMore(t, 0xFDB4, By, text, oneByte); AndOneMore(t, 0xFDB5, By, text, oneByte);
+
+            // Chapter 17. "Descriptor addressing is implicit; a DESC prefix is not allowed", as for a string. The first word of every instruction takes the
+            // first word of a descriptor from the B bus (001022B to 001040B, 007172B, 007175B) and the microprogram reads the address itself, also that of a
+            // destination. Each operand ends with a PRF,PCONT (007356B, 007357B, 007400B), so there is one step after the last. A width of zero does the same:
+            // it enters at 007442B, 007443B or 007444B, with as many of them as there are operands left.
+            AndOneMore(t, 0xFEB0, W, text, text, text); AndOneMore(t, 0xFE85, W, text, text, text);     // PADD, PADDR
+            AndOneMore(t, 0xFEB1, W, text, text, text); AndOneMore(t, 0xFE86, W, text, text, text);     // PSUB, PSUBR
+            AndOneMore(t, 0xFEB4, W, text, text, text); AndOneMore(t, 0xFE91, W, text, text, text);     // PMPY, PMPYR
+            AndOneMore(t, 0xFEB2, W, text, text); AndOneMore(t, 0xFE87, W, text, text);                 // PSHIFT, PSHIFTR
+            AndOneMore(t, 0xFEB5, W, text, text); AndOneMore(t, 0xFE92, W, text, text);                 // PPACK, PPACKR
+            AndOneMore(t, 0xFEB6, W, text, text); AndOneMore(t, 0xFE93, W, text, text);                 // PUPACK, PUPACKR
+            AndOneMore(t, 0xFEB3, W, text, text);                                                       // PCOMP
+            RegOf(t, 0xFEB8, W, [Code], text); RegOf(t, 0xFEBC, W, [Code], text);                       // WPCONV, PWCONV
 
             // 15.1 block move: the address of the destination is all the prefetch gives, in one step also for D (003300B)
             Block(t, 0xFD20, By); Block(t, 0xFE78, H); Block(t, 0xFE79, W); Block(t, 0xFE7A, F); Block(t, 0xFE7B, D);

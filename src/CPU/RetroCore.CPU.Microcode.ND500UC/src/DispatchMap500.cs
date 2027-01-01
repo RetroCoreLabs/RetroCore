@@ -3352,19 +3352,12 @@ namespace RetroCore.CPU.Microcode.ND500UC
                 AddRange(TwoByte, 0x0E4, 0x0E7, new MapRow(0x0A5, MapGrade.SemanticVerified, OperandShape.GeneralOperand, TypF, true,
                     false, false, false, 2, RowFlags.PolyArgs | RowFlags.DoublePair));         // Dn POLY (176344B+) -> 245B
 
-                // WPCONV / PWCONV (ND-05.009.4 §17.10 / §17.9) - G5, 2026-09-04. The BCD block 001022B-
-                // 001040B (EXUNIT=2, one function code per entry); these are the two whose bodies name the
-                // opcode register: 001037B -> 007223B reads Rn by ORA, abs + sign nibble 14B/15B (C/D),
-                // BCD fn 27B, then the shared packed-field store tail 007357B-007441B (partial-word mask
-                // table 007366B-007376B, MBO -> K). 001040B -> 007232B feeds the field through 007340B/
-                // 007354B, converts in 8-digit chunks (007245B LARG = 100 000 000), Rn by ORD at 007255B,
-                // K -> O at 007260B, IVO at 007453B. Operand = one implicit two-word BCD descriptor read
-                // from the DATA latch at the entry word (no ORB) - NEEDS RowFlags.BcdDescriptor (new),
-                // and the BCD unit itself is not modeled yet: the rows dispatch, execution stops honestly.
-                // DEFERRED (needs a RowFlags the engine lacks): AddRange(TwoByte, 0x2B8, 0x2BB, new MapRow(0x21F, MapGrade.SemanticVerified, OperandShape.GeneralOperand, TypW, true,
-                //     false, false, false, 1, RowFlags.BcdDescriptor));                          // Wn WPCONV (177270B+) -> 1037B
-                // DEFERRED (needs a RowFlags the engine lacks): AddRange(TwoByte, 0x2BC, 0x2BF, new MapRow(0x220, MapGrade.SemanticVerified, OperandShape.GeneralOperand, TypW, true,
-                //     false, false, false, 1, RowFlags.BcdDescriptor));                          // Wn PWCONV (177274B+) -> 1040B
+                // WPCONV and PWCONV (ND-05.009.4, 17.10 and 17.9). The two entries whose words name the register of the code: 007224B reads it by ORA and
+                // sends function 27B to the decimal unit, 007255B stores into it by ORD after function 37B.
+                AddRange(TwoByte, 0x2B8, 0x2BB, new MapRow(0x21F, MapGrade.SemanticVerified, OperandShape.GeneralOperand, TypW, true,
+                    false, false, false, 1, RowFlags.DescriptorToData));                       // Wn WPCONV (177270B+) -> 1037B
+                AddRange(TwoByte, 0x2BC, 0x2BF, new MapRow(0x220, MapGrade.SemanticVerified, OperandShape.GeneralOperand, TypW, true,
+                    false, false, false, 1, RowFlags.DescriptorToData));                       // Wn PWCONV (177274B+) -> 1040B
             }
 
             // ================= G6-TRANSCEND =================
@@ -3508,8 +3501,8 @@ namespace RetroCore.CPU.Microcode.ND500UC
                 // fold, integer-overflow tail). Operand type W = descriptor word 1; the
                 // microcode reads word 2 at EA1+4 itself. Pair order (base, rounded) and the
                 // ADD/SUB/MPY order among the three 007170B pairs are FamilyInferred (§3.4/3.5).
-                // NOTE: the BCD unit (EXUNIT=2) is not modeled - these entries stop at the
-                // first BCD word until it is. Also see §3.6 on the DATA-latch delivery shape.
+                // The order of the entries is the order of the codes 177260B to 177266B, and the function in each fits it: a compare without a rounded form,
+                // and the two that use the ASCII words.
                 // ---------------------------------------------------------------
                 TwoByte[0x2B0] = new MapRow(0x212, MapGrade.FamilyInferred, OperandShape.GeneralOperand, TypW, false, false, false, false, 3, RowFlags.DescriptorToData); // PADD    (177260B) -> 1022B
                 TwoByte[0x285] = new MapRow(0x213, MapGrade.FamilyInferred, OperandShape.GeneralOperand, TypW, false, false, false, false, 3, RowFlags.DescriptorToData); // PADDR   (177205B) -> 1023B
@@ -3524,19 +3517,6 @@ namespace RetroCore.CPU.Microcode.ND500UC
                 TwoByte[0x292] = new MapRow(0x21C, MapGrade.SemanticVerified, OperandShape.GeneralOperand, TypW, false, false, false, false, 2, RowFlags.DescriptorToData); // PPACKR  (177222B) -> 1034B
                 TwoByte[0x2B6] = new MapRow(0x21D, MapGrade.SemanticVerified, OperandShape.GeneralOperand, TypW, false, false, false, false, 2, RowFlags.DescriptorToData); // PUPACK  (177266B) -> 1035B
                 TwoByte[0x293] = new MapRow(0x21E, MapGrade.SemanticVerified, OperandShape.GeneralOperand, TypW, false, false, false, false, 2, RowFlags.DescriptorToData); // PUPACKR (177223B) -> 1036B
-                                                                                                                                                                            // REVERTED 2026-09-04 (A5, verdict 1 - the row shape is wrong).
-                                                                                                                                                                            // WPCONV/PWCONV read a TWO-WORD BCD descriptor through B,DATA at
-                                                                                                                                                                            // the entry word and never ORB it, so a plain GeneralOperand row
-                                                                                                                                                                            // cannot feed them; G5's deferred RowFlags.BcdDescriptor form above
-                                                                                                                                                                            // is the right shape. Left UNMAPPED on purpose: a wrong row executes
-                                                                                                                                                                            // silently while an unmapped opcode traps loudly, and this campaign
-                                                                                                                                                                            // reverts a row judged wrong rather than patching it. The golden file
-                                                                                                                                                                            // is not an oracle here either - all 72 vectors seed a1-a4 for a Wn
-                                                                                                                                                                            // instruction, so i1 is 0 throughout.
-                                                                                                                                                                            // AddRange(TwoByte, 0x2B8, 0x2BB, new MapRow(0x21F, MapGrade.SemanticVerified, OperandShape.GeneralOperand, TypW, true,
-                                                                                                                                                                            // false, false, false, 1, RowFlags.None));                                          // Wn WPCONV (177270B+) -> 1037B
-                                                                                                                                                                            // AddRange(TwoByte, 0x2BC, 0x2BF, new MapRow(0x220, MapGrade.SemanticVerified, OperandShape.GeneralOperand, TypW, true,
-                                                                                                                                                                            // false, false, false, 1, RowFlags.None));                                          // Wn PWCONV (177274B+) -> 1040B
             }
 
 

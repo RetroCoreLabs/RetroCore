@@ -25,6 +25,9 @@ namespace RetroCore.CPU.Microcode.ND500UC
             _prefetch = prefetch;
         }
 
+        // EXUNIT 2.
+        private const int DecimalUnitCode = 2;
+
         /// <summary>
         /// Set while the CURRENT word's XRES delivers a DOUBLE (64-bit) pair
         /// (milestone 12: EX,CTF DOUBLE / EX,APIMUL DOUBLE on the integer-
@@ -65,7 +68,9 @@ namespace RetroCore.CPU.Microcode.ND500UC
         /// <param name="b">The B bus.</param>
         /// <param name="typ">The data type of the word (0 W, 1 F, 2 H, 3 BY).</param>
         /// <param name="address">The control store address, for messages.</param>
-        /// <returns><c>false</c> when the word starts a function that is not modelled.</returns>
+        /// <returns>
+        /// <c>false</c> when the function gives no result: one that is not modelled, or a word that only brings something to the decimal unit.
+        /// </returns>
         internal bool Step(ref readonly Microword w, uint a, uint b, int typ, int address)
         {
             bool known = true;
@@ -75,7 +80,17 @@ namespace RetroCore.CPU.Microcode.ND500UC
             if (w.ExAct != 0 && w.CAlu == 0)
             {
                 _regs.ExternalUnitOps++;
-                known = ExecuteExternalOp(in w, a, b, typ, address);
+                if (w.ExUnit == DecimalUnitCode)
+                {
+                    known = _regs.Decimal.Execute(w.ExFunc, b, out uint word);
+                    _regs.Fpu.Result = word;
+                    _regs.Fpu.ResultLeastValid = false;
+                }
+                else
+                {
+                    known = ExecuteExternalOp(in w, a, b, typ, address);
+                }
+
                 _lastResultIsPair = known && PairDelivery;
 
                 // Without XRES the result stays in the unit and the destination gets the ALU, in both halves of a pair: 005522B clears AD#36 while its
@@ -100,6 +115,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
             PairDelivery = false;
             SingleFloat = false;
             _lastResultIsPair = false;
+            _regs.Decimal.Reset();
         }
 
         /// <summary>

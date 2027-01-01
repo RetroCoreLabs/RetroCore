@@ -245,8 +245,8 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
             }
 
             Assert.That(wrong.ToString(), Is.Empty);
-            Assert.That(stopped.ToString(), Is.EqualTo("FC85 FC86 FD40 FD70 FD71 FDC5 FDC6 FE50 FE51 FE52 FE53 FEA0 "));
-            Assert.That(right, Is.EqualTo(472));
+            Assert.That(stopped.ToString(), Is.EqualTo("FC85 FC86 FD40 FD70 FD71 FDC5 FDC6 FE50 FE51 FE52 FE53 FEA0 FEBC "));
+            Assert.That(right, Is.EqualTo(476));
         }
     }
 }

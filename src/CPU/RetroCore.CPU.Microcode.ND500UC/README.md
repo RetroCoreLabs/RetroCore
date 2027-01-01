@@ -49,7 +49,8 @@ bool waiting = cpu.RunUntil(0x120C, 0x1211, 100000);
 
 ## What is missing
 
-- The decimal instructions: their arithmetic board is not built, so they give wrong answers.
+- The inside of the decimal unit. The instructions run their own microprogram, but there are no drawings of the two boards that do the decimal arithmetic, and nobody has read the
+  chips with their program. That part is made from the rules in the reference manual (ND-05.009.4, chapter 17), NOT from design documents.
 - Some values of the tables in the floating point unit could not be read from a real board. A few results differ
   from the real machine in the last bits because of that.
 - No cache, and a wait for memory is not counted, so a program's time on the real machine cannot be measured here.

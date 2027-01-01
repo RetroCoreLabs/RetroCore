@@ -111,6 +111,16 @@ namespace RetroCore.CPU.Microcode.ND500UC
         /// <summary>COND,MFU (27B): micro float underflow (F4 000560B).</summary>
         public const int CondMFu = 0x17;
 
+        /// <summary>
+        /// COND,MBO (30B): the result of the decimal unit does not fit.
+        /// </summary>
+        public const int CondMBo = 0x18;
+
+        /// <summary>
+        /// COND,MIO (31B): an operand of the decimal unit is invalid. The mnemonic table calls it COND,MBS. See <see cref="DecimalUnit.Invalid"/>.
+        /// </summary>
+        public const int CondMIo = 0x19;
+
         /// <summary>COND,MDZ (33B): divide by zero (F4 000660B) - latched by
         /// EX,ARMULA; the F/ entry 000066B selects it and 001261B branches on it.</summary>
         public const int CondMDz = 0x1B;
@@ -215,6 +225,10 @@ namespace RetroCore.CPU.Microcode.ND500UC
 
                 // ----- The external ARITH unit's float conditions (milestone 7;
                 // see ExtArith - status latched at each delivering op) -----
+                case CondMBo:
+                    return regs.Decimal.Overflow;
+                case CondMIo:
+                    return regs.Decimal.Invalid;
                 case CondMDz:
                     return regs.Fpu.Dz;
                 case CondMFs:

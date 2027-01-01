@@ -225,8 +225,6 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
             // whole range each covers - not just its first opcode.
             AddDeferredRange(carvedButDeferred, 0xFCE0, 0xFCE3, "Fn POLY (176340B+) -> entry 000244B. Row written and DEFERRED: needs RowFlags.PolyArgs, which the engine lacks.");
             AddDeferredRange(carvedButDeferred, 0xFCE4, 0xFCE7, "Dn POLY (176344B+) -> entry 000245B. Row written and DEFERRED: needs RowFlags.PolyArgs | DoublePair.");
-            AddDeferredRange(carvedButDeferred, 0xFEB8, 0xFEBB, "Wn WPCONV (177270B+) -> entry 001037B (body 007223B). Row written and DEFERRED: needs RowFlags.BcdDescriptor, AND the BCD unit is not modeled.");
-            AddDeferredRange(carvedButDeferred, 0xFEBC, 0xFEBF, "Wn PWCONV (177274B+) -> entry 001040B (body 007232B). Row written and DEFERRED: same two reasons.");
 
             // Codepoints we KNOW appear in code this project actually runs. Kept as a WARNING, not
             // as a gap: RPHS is an '87 extension, so this store legitimately lacks it, and the two
@@ -364,7 +362,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
                 + $" {stillOpen} with no located entry)");
             sb.AppendLine("  NOTE: a carved-and-deferred codepoint is NOT carving work. The entry is known and the row");
             sb.AppendLine("  is written; it is commented out because the engine cannot run that path yet (bit RMW, a");
-            sb.AppendLine("  per-operand BMR, RowFlags.PolyArgs, RowFlags.BcdDescriptor, no BCD unit). Wiring one");
+            sb.AppendLine("  per-operand BMR, RowFlags.PolyArgs). Wiring one");
             sb.AppendLine("  without its capability dispatches a confident wrong answer.");
 
             // Reverse map: which opcodes land on each entry. This is what makes the candidate
