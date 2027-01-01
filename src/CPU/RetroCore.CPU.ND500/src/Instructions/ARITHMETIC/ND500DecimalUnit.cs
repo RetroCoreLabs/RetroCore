@@ -503,7 +503,7 @@ namespace RetroCore.CPU.ND500
         /// "The fractional part of the source is lost; no rounding is performed ... on integer
         /// overflow the result is the least significant 32 bits of the binary result."
         /// </summary>
-        private static bool DecToInt32(Dec v, out uint result)
+        private static bool DecToInt32(Dec v, bool sumIsTestedBeforeTheSign, out uint result)
         {
             uint low = 0;
             ulong mag = 0;
@@ -521,7 +521,11 @@ namespace RetroCore.CPU.ND500
                 low *= 10u;
                 if (!big) { mag *= 10u; if (mag > (1UL << 33)) big = true; }
             }
-            bool overflow = big || (v.Negative ? mag > 0x80000000UL : mag > 0x7FFFFFFFUL);
+            // The ND-500 builds the number as a positive sum and tests that sum for overflow (007253B; 007307B sets K, 005220B sets O);
+            // only then 007255B turns the sign. So -2147483648 comes out as the right word, with O and K. The manual (17.9) does not
+            // say so. The words of the ND-5000 for this have not been read: there the range is that of a 32 bit number.
+            ulong largestNegative = sumIsTestedBeforeTheSign ? 0x7FFFFFFFUL : 0x80000000UL;
+            bool overflow = big || (v.Negative ? mag > largestNegative : mag > 0x7FFFFFFFUL);
             result = v.Negative ? 0u - low : low;
             return overflow;
         }
@@ -648,7 +652,7 @@ namespace RetroCore.CPU.ND500
             bool overflow = false;
             if (!invalid)
             {
-                overflow = DecToInt32(v, out value);
+                overflow = DecToInt32(v, cpu.Generation == Servicer.Nd500Generation.ND500, out value);
                 WriteIntegerRegister(regs.fetchedInstruction.TargetRegister, value);
             }
             regs.ST.Z = false;

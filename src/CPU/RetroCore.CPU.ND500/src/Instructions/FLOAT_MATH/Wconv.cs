@@ -86,13 +86,13 @@ namespace RetroCore.CPU.ND500
 
                 case DataType.F:
                     // Float to word: convert to integer
-                    wordResult = ND500ExactFloat.ToInteger(sourceValue, isDouble: false, rounded: false, 32, out bool floatFits);
+                    wordResult = ND500ExactFloat.ToInteger(sourceValue, isDouble: false, rounded: false, halfAwayFromZero: false, 32, out bool floatFits);
                     overflow = !floatFits;
                     break;
 
                 case DataType.D:
                     // Double to word: convert to integer first, then to word
-                    wordResult = ND500ExactFloat.ToInteger(sourceValue, isDouble: true, rounded: false, 32, out bool doubleFits);
+                    wordResult = ND500ExactFloat.ToInteger(sourceValue, isDouble: true, rounded: false, halfAwayFromZero: false, 32, out bool doubleFits);
                     // Check for overflow
                     overflow = !doubleFits;
                     break;

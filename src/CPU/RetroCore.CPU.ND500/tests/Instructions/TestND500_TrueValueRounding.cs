@@ -37,15 +37,15 @@ namespace RetroCore.CPU.ND500.Tests.Instructions
         // ---- (1) rounding to a whole number ----------------------------------------------------
 
         /// <summary>F1 INTR (0FE68H), 10.35: the rounded integer part, in float format, into F1.</summary>
-        [TestCase(0x40000000u, 0x00000000u, TestName = "F_INTR_0_5_gives_0")]
+        [TestCase(0x40000000u, 0x40400000u, TestName = "F_INTR_0_5_gives_1")]
         [TestCase(0x40600000u, 0x40800000u, TestName = "F_INTR_1_5_gives_2")]
-        [TestCase(0x40900000u, 0x40800000u, TestName = "F_INTR_2_5_gives_2")]
+        [TestCase(0x40900000u, 0x40A00000u, TestName = "F_INTR_2_5_gives_3")]
         [TestCase(0x40B00000u, 0x40C00000u, TestName = "F_INTR_3_5_gives_4")]
         [TestCase(0x40880000u, 0x40800000u, TestName = "F_INTR_2_25_gives_2")]
         [TestCase(0x40200000u, 0x40400000u, TestName = "F_INTR_0_75_gives_1")]
-        [TestCase(0xC0000000u, 0x00000000u, TestName = "F_INTR_minus_0_5_gives_0")]
+        [TestCase(0xC0000000u, 0xC0400000u, TestName = "F_INTR_minus_0_5_gives_minus_1")]
         [TestCase(0xC0600000u, 0xC0800000u, TestName = "F_INTR_minus_1_5_gives_minus_2")]
-        [TestCase(0xC0900000u, 0xC0800000u, TestName = "F_INTR_minus_2_5_gives_minus_2")]
+        [TestCase(0xC0900000u, 0xC0A00000u, TestName = "F_INTR_minus_2_5_gives_minus_3")]
         public void F_Intr(uint x, uint expected)
         {
             Run(0xFE68, false, x, 0, false, out ulong a1, out _, out bool z, out bool s);
@@ -55,8 +55,8 @@ namespace RetroCore.CPU.ND500.Tests.Instructions
         }
 
         /// <summary>D1 INTR (0FE6CH): the same rule on the 55-bit format.</summary>
-        [TestCase(0x4000000000000000ul, 0x0000000000000000ul, TestName = "D_INTR_0_5_gives_0")]
-        [TestCase(0x4090000000000000ul, 0x4080000000000000ul, TestName = "D_INTR_2_5_gives_2")]
+        [TestCase(0x4000000000000000ul, 0x4040000000000000ul, TestName = "D_INTR_0_5_gives_1")]
+        [TestCase(0x4090000000000000ul, 0x40A0000000000000ul, TestName = "D_INTR_2_5_gives_3")]
         [TestCase(0xC060000000000000ul, 0xC080000000000000ul, TestName = "D_INTR_minus_1_5_gives_minus_2")]
         [TestCase(0x4090000000000001ul, 0x40A0000000000000ul, TestName = "D_INTR_just_above_2_5_gives_3")]
         public void D_Intr(ulong x, ulong expected)
@@ -67,14 +67,14 @@ namespace RetroCore.CPU.ND500.Tests.Instructions
         }
 
         /// <summary>F WCONR (0FE74H), F HCONR (0FE72H), F BYCONR (0FE70H), 15.3, into a memory operand.</summary>
-        [TestCase(0xFE74, 4, 0x40000000u, 0L, TestName = "F_WCONR_0_5_gives_0")]
+        [TestCase(0xFE74, 4, 0x40000000u, 1L, TestName = "F_WCONR_0_5_gives_1")]
         [TestCase(0xFE74, 4, 0x40600000u, 2L, TestName = "F_WCONR_1_5_gives_2")]
-        [TestCase(0xFE74, 4, 0x40900000u, 2L, TestName = "F_WCONR_2_5_gives_2")]
+        [TestCase(0xFE74, 4, 0x40900000u, 3L, TestName = "F_WCONR_2_5_gives_3")]
         [TestCase(0xFE74, 4, 0x40700000u, 2L, TestName = "F_WCONR_1_75_gives_2")]
         [TestCase(0xFE74, 4, 0xC0600000u, -2L, TestName = "F_WCONR_minus_1_5_gives_minus_2")]
-        [TestCase(0xFE74, 4, 0xC0900000u, -2L, TestName = "F_WCONR_minus_2_5_gives_minus_2")]
+        [TestCase(0xFE74, 4, 0xC0900000u, -3L, TestName = "F_WCONR_minus_2_5_gives_minus_3")]
         [TestCase(0xFE72, 2, 0x40600000u, 2L, TestName = "F_HCONR_1_5_gives_2")]
-        [TestCase(0xFE72, 2, 0x40900000u, 2L, TestName = "F_HCONR_2_5_gives_2")]
+        [TestCase(0xFE72, 2, 0x40900000u, 3L, TestName = "F_HCONR_2_5_gives_3")]
         [TestCase(0xFE70, 1, 0x40600000u, 2L, TestName = "F_BYCONR_1_5_gives_2")]
         [TestCase(0xFE70, 1, 0xC0B00000u, -4L, TestName = "F_BYCONR_minus_3_5_gives_minus_4")]
         public void F_Conr(int opcode, int bytes, uint x, long expected)
@@ -87,8 +87,8 @@ namespace RetroCore.CPU.ND500.Tests.Instructions
             Assert.That(s, Is.EqualTo(expected < 0), "S");
         }
 
-        /// <summary>D WCONR (0FE75H): 2.5 gives 2, 3.5 gives 4.</summary>
-        [TestCase(0x4090000000000000ul, 2L, TestName = "D_WCONR_2_5_gives_2")]
+        /// <summary>D WCONR (0FE75H): 2.5 gives 3, 3.5 gives 4.</summary>
+        [TestCase(0x4090000000000000ul, 3L, TestName = "D_WCONR_2_5_gives_3")]
         [TestCase(0x40B0000000000000ul, 4L, TestName = "D_WCONR_3_5_gives_4")]
         [TestCase(0xC060000000000000ul, -2L, TestName = "D_WCONR_minus_1_5_gives_minus_2")]
         public void D_Wconr(ulong x, long expected)

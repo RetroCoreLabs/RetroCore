@@ -393,8 +393,8 @@ namespace RetroCore.CPU.ND500.Tests.Validation.Generators
             uint result = (maskedDest & clearMask) | ((srcValue & fieldMask) << (int)startBit);
             result = EdgeCaseValues.MaskToSize(result, dataType);
             // PUTBF: Z and S are those of the field, wherever it is put (manual 10.32, "bit field.leftmost bit -> S";
-            // ND-500 microprogram 001550B to 001552B). The ND-5000 takes S from bit 31 of the field after it is
-            // shifted to its place (PUTBF_TAB, 003503B); this set holds the rule of the manual and the ND-500.
+            // ND-500 microprogram 001550B to 001552B). The ND-5000 first saves the status of the field at its place
+            // (PUTBF_TAB, 003503B) and then replaces S by the leftmost bit of the field (003545B to 003547B).
             uint flags = FieldFlags(srcValue & fieldMask, width);
 
             // PUTBF format: tn PUTBF <operand>,<bit no>,<field size>
