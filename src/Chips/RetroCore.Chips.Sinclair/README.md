@@ -8,16 +8,18 @@ Currently ships:
 
 - **ULA (Uncommitted Logic Array)** — the Ferranti gate array at the heart of
   the ZX Spectrum. A single chip that does video (256×192 attribute-cell
-  colour), the 50 Hz IM 1 interrupt, the keyboard read multiplexer, the
-  border-colour latch, and the beeper bit shadow. Implemented as
+  colour), the border, the 50 Hz interrupt, the keyboard and port `$FE` with
+  its tape and loudspeaker bits. It works T-state by T-state and draws as the
+  beam moves, so border stripes, multicolour and a screen switch in the middle
+  of a picture are shown. `UlaContention` calculates how long the processor
+  has to wait for the picture memory. Implemented as
   `IDisplayChip + IIODevice` (port `$FE`). Two timing variants: `Ula48K`
   (224 T-states/line × 312 lines = 69888 T-states/frame) and `Ula128K`
   (228 × 311 = 70908).
 
-- **Beeper** — the 1-bit speaker found on every Spectrum (and reusable for
-  Apple II and other 1-bit sound systems). Converts CPU-rate ON/OFF state
-  changes to audio samples with a DC-removal filter. `ISoundChip` — pushes
-  samples into a `SoundMixer`.
+- **Beeper** — the sound pin of the ULA with what it drives: the loudspeaker of
+  the 48K, or the television sound of the 128. Takes the loudspeaker bit and the
+  cassette bit of port `$FE`, and pushes samples into a `SoundMixer`.
 
 The 128K's AY-3-8912 sound chip is NOT here — it lives in
 `RetroCore.Chips.GeneralInstruments` (the AY-3-8910 lineage)
@@ -30,6 +32,3 @@ and is reused by the ZX Spectrum 128 machine.
 ## License
 
 MIT License — see [LICENSE](LICENSE).
-
-Parts of this package come from [chips](https://github.com/floooh/chips), each under its own licence: see
-`THIRD-PARTY-NOTICES.txt`.
