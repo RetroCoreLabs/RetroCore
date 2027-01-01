@@ -21,16 +21,19 @@ namespace RetroCore.Chips.MOS.CIA.MOS6526
     /// Both directions put their bits into the same chain (<c>_chain</c>), which moves on by one stage in each clock:
     /// <code>
     ///   stage 0   output: an underflow of timer A that turns CNT over
+    ///   stage 1   output: a fall of CNT that is here when the port becomes an input is still counted
     ///   stage 2   input:  a bit has been taken from SP
     ///   stage 3   output: the CNT pin changes; when it falls, SP shows the next bit
     ///   stage 4   the bit counter counts; the eighth bit ends the byte and gives the interrupt flag
     /// </code>
     /// The flag at stage 4 is measured on real machines for output. No measurement of the CNT pin (stage 3) or of the
-    /// flag of a received byte is known. The pins only pull low. Resistors on the board pull them up.
+    /// flag of a received byte is known; that CNT is low from stage 3 on fits what cia-sdr-icr reads after a byte is
+    /// broken off by a change to input. The pins only pull low. Resistors on the board pull them up.
     /// </remarks>
     internal sealed class CiaSerialPort
     {
         private const int OutputStage = 1 << 0;
+        private const int SecondStage = 1 << 1;
         private const int InputStage = 1 << 2;
         private const int PinStage = 1 << 3;
         private const int CountStage = 1 << 4;
@@ -53,7 +56,7 @@ namespace RetroCore.Chips.MOS.CIA.MOS6526
         private bool _loadNext;
         private int _bitsToSend;            // bits for which CNT has still to fall
         private bool _clockIsHigh = true;   // CNT at the start of the chain
-        private bool _underflowBefore;
+        private bool _pulseBefore;          // an underflow got through to the edge detector in the clock before
         private byte _sending;
         private byte _sent;
 
@@ -125,7 +128,7 @@ namespace RetroCore.Chips.MOS.CIA.MOS6526
             IsOutput = false;
             ClearTransfer();
             _flagNext = false;
-            _underflowBefore = false;
+            _pulseBefore = false;
             ReleaseCnt();
             SetSp(true);
             _cntRose = false;
@@ -165,14 +168,14 @@ namespace RetroCore.Chips.MOS.CIA.MOS6526
             // Nothing in the chain and nothing at its entrances: most clocks end here.
             if (!IsBusy && !underflow)
             {
-                _underflowBefore = false;
+                _pulseBefore = false;
                 return false;
             }
             if (_onlyTheChainMoves && !underflow && (_chain & BeforeAnEffect) == 0)
             {
                 _chain = (_chain << 1) & ChainBits;
                 IsBusy = _chain != 0;
-                _underflowBefore = false;
+                _pulseBefore = false;
                 return false;
             }
             return ClockChain(cntRose, underflow);
@@ -181,7 +184,7 @@ namespace RetroCore.Chips.MOS.CIA.MOS6526
         /// <summary>
         /// Lets clocks go by in which nothing happens here.
         /// </summary>
-        public void Skip() => _underflowBefore = false;
+        public void Skip() => _pulseBefore = false;
 
         /// <summary>
         /// Writes register C. In output mode the byte is sent; while another is being sent it waits, and a further
@@ -213,12 +216,30 @@ namespace RetroCore.Chips.MOS.CIA.MOS6526
             {
                 return;
             }
+
+            // A fall of CNT whose underflow came in the clock before this write is not lost with the rest of the
+            // transfer: it is counted on top of the bits of the byte that is broken off. CNT itself does not fall any
+            // more. Measured by cia-sdr-icr: broken off at this clock in one of the bits 1 to 7, the next change of
+            // direction gives a flag; in the eighth bit it gives none, the count being back at 0. Why the chip does
+            // this is not known.
+            bool fallIsCounted = IsOutput && (_chain & SecondStage) != 0 && !_clockIsHigh;
+            int counted = _bitCount;
+
             IsOutput = output;
             NeedClock();
 
             // How soon the flag comes has not been measured on a chip: here in the next clock.
-            _flagNext = _bitCount != 0;
+            _flagNext = counted != 0;
             ClearTransfer();
+            if (fallIsCounted)
+            {
+                _bitCount = (counted + 1) % BitsInAByte;
+            }
+
+            // A rising edge of CNT that the edge detector passed on while the chip was still sending is not a bit for
+            // the receiver. One that it passes on in the first clock as an input is: the table of cia-sdr-icr has the
+            // flag after the next start up to four clocks after the underflow that made CNT rise, and not after five.
+            _takeBitNext = false;
 
             // An output that has not sent anything yet holds SP low.
             SetSp(!output);
@@ -293,14 +314,17 @@ namespace RetroCore.Chips.MOS.CIA.MOS6526
                 }
                 ClockOutput(underflow);
             }
-            else if (_takeBitNext)
+            else
             {
-                TakeBit();
+                _pulseBefore = false;
+                if (_takeBitNext)
+                {
+                    TakeBit();
+                }
             }
 
             // The edge detector. A second edge before the bit of the first one is taken is lost.
             _takeBitNext = cntRose && !_takeBitNext;
-            _underflowBefore = underflow;
             _onlyTheChainMoves = !_cntRose && !_takeBitNext && !_loadNext && !(_byteWaits && IsShiftRegisterFree);
             IsBusy = _chain != 0 || !_onlyTheChainMoves;
             return flag;
@@ -319,8 +343,15 @@ namespace RetroCore.Chips.MOS.CIA.MOS6526
                 _loadNext = _byteWaits && IsShiftRegisterFree;
             }
 
-            // An edge detector: an underflow straight after another one is not seen (study, section 11b).
-            if (!underflow || _underflowBefore)
+            // The underflows only get through while there is something for them to do: a bit to send, or CNT to bring
+            // back to high. Behind that is an edge detector: an underflow straight after another one is not seen
+            // (study, section 11b). With 0 in the timer there is an underflow in every clock, and CNT then falls once,
+            // when the byte has reached the shift register, and stays low (cia-sdr-icr with timer value 0: the byte
+            // never ends, and the flag comes when the direction changes). Where the chip does this is not known.
+            bool pulse = underflow && (!_clockIsHigh || _bitsToSend != 0);
+            bool pulseBefore = _pulseBefore;
+            _pulseBefore = pulse;
+            if (!pulse || pulseBefore)
             {
                 return;
             }
