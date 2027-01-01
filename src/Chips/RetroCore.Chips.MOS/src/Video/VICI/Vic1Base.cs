@@ -12,20 +12,6 @@ using RetroCore.Chips.Base;
 
 namespace RetroCore.Chips.MOS.Video.VICI
 {
-    /// <summary>VIC-I video-memory fetch callback (screen codes + character data).</summary>
-    /// <param name="address">14-bit VIC address within the selected bank.</param>
-    /// <returns>The fetched byte.</returns>
-    public delegate byte Vic1MemoryFetch(ushort address);
-
-    /// <summary>VIC-I colour-RAM fetch callback (the 4-bit colour nibble per cell).</summary>
-    /// <param name="cellIndex">Linear character-cell index.</param>
-    /// <returns>The colour nibble (bits 0-2 foreground, bit 3 multicolour flag).</returns>
-    public delegate byte Vic1ColorFetch(int cellIndex);
-
-    /// <summary>VIC-I analog input (paddle / light pen). Host returns the current value.</summary>
-    /// <returns>The 8-bit analog value.</returns>
-    public delegate byte Vic1AnalogInput();
-
     /// <summary>
     /// The shared MOS 6560/6561 (VIC-I) engine: register file, raster counter,
     /// character-cell renderer (normal + multicolour) and the four-voice sound
@@ -49,62 +35,94 @@ namespace RetroCore.Chips.MOS.Video.VICI
     // IMemoryDevice gets the interface's own PeekByte, which is a read and asks the host for the paddles.
     public abstract class Vic1Base : DisplayChipBase, IMemoryDevice, ISoundChip
     {
-        /// <summary>Framebuffer canvas — fixed size that accommodates the maximum grid + border.</summary>
-        protected const int CanvasWidth = 256;
-
-        /// <summary>Framebuffer canvas height.</summary>
-        protected const int CanvasHeight = 256;
-
-        /// <summary>Raster lines per frame (PAL 312 / NTSC 261).</summary>
+        /// <summary>
+        /// Raster lines per frame (PAL 312 / NTSC 261).
+        /// </summary>
         protected readonly int TotalLines;
 
-        /// <summary>Chip cycles per raster line (PAL 71 / NTSC 65).</summary>
+        /// <summary>
+        /// Chip cycles per raster line (PAL 71 / NTSC 65).
+        /// </summary>
         protected readonly int CyclesPerLine;
 
-        /// <summary>The chip clock in Hz (PAL ≈ 1.108 MHz / NTSC ≈ 1.023 MHz).</summary>
-        protected readonly float ChipClock;
+        /// <summary>
+        /// The chip clock in Hz (PAL ≈ 1.108 MHz / NTSC ≈ 1.023 MHz).
+        /// </summary>
+        protected readonly float ClockHz;
 
-        /// <summary>The 16-register file.</summary>
-        protected readonly Vic1Registers Regs = new Vic1Registers();
+        /// <summary>
+        /// The 16-register file.
+        /// </summary>
+        protected readonly Vic1Registers Registers = new Vic1Registers();
 
         private readonly Vic1Sound _sound = new Vic1Sound();
         private ISoundMixer? _mixer;
 
-        private Vic1MemoryFetch? _fetch;
+        private Vic1MemoryFetch? _memoryFetch;
         private Vic1ColorFetch? _colorFetch;
 
         private int _rasterLine;
         private int _cycleInLine;
 
-        /// <summary>Raised when the guest reads the paddle-X A/D ($9008). Host returns the value.</summary>
+        /// <summary>
+        /// Framebuffer canvas — fixed size that accommodates the maximum grid + border.
+        /// </summary>
+        protected const int CanvasWidth = 256;
+
+        /// <summary>
+        /// Framebuffer canvas height.
+        /// </summary>
+        protected const int CanvasHeight = 256;
+
+        /// <summary>
+        /// Raised when the guest reads the paddle-X A/D ($9008). Host returns the value.
+        /// </summary>
         public event Vic1AnalogInput? OnReadPaddleX;
 
-        /// <summary>Raised when the guest reads the paddle-Y A/D ($9009).</summary>
+        /// <summary>
+        /// Raised when the guest reads the paddle-Y A/D ($9009).
+        /// </summary>
         public event Vic1AnalogInput? OnReadPaddleY;
 
-        /// <summary>Raised when the guest reads the light-pen X position ($9006).</summary>
+        /// <summary>
+        /// Raised when the guest reads the light-pen X position ($9006).
+        /// </summary>
         public event Vic1AnalogInput? OnReadLightPenX;
 
-        /// <summary>Raised when the guest reads the light-pen Y position ($9007).</summary>
+        /// <summary>
+        /// Raised when the guest reads the light-pen Y position ($9007).
+        /// </summary>
         public event Vic1AnalogInput? OnReadLightPenY;
 
         /// <summary>
         /// Construct the engine at <paramref name="startAddress"/> (typically
         /// <c>$9000</c>) with the given raster geometry and clock.
         /// </summary>
-        /// <param name="startAddress">Base address of the 16-register block.</param>
-        /// <param name="totalLines">Raster lines per frame.</param>
-        /// <param name="cyclesPerLine">Chip cycles per raster line.</param>
-        /// <param name="chipClock">Chip clock in Hz.</param>
-        /// <param name="refreshRate">Nominal refresh rate in Hz.</param>
-        /// <param name="name">Diagnostic name.</param>
-        protected Vic1Base(uint startAddress, int totalLines, int cyclesPerLine, float chipClock, double refreshRate, string name)
+        /// <param name="startAddress">
+        /// Base address of the 16-register block.
+        /// </param>
+        /// <param name="totalLines">
+        /// Raster lines per frame.
+        /// </param>
+        /// <param name="cyclesPerLine">
+        /// Chip cycles per raster line.
+        /// </param>
+        /// <param name="clockHz">
+        /// Chip clock in Hz.
+        /// </param>
+        /// <param name="refreshRate">
+        /// Nominal refresh rate in Hz.
+        /// </param>
+        /// <param name="name">
+        /// Diagnostic name.
+        /// </param>
+        protected Vic1Base(uint startAddress, int totalLines, int cyclesPerLine, float clockHz, double refreshRate, string name)
             : base(startAddress, Vic1Registers.Count, name)
         {
             TotalLines = totalLines;
             CyclesPerLine = cyclesPerLine;
-            ChipClock = chipClock;
-            _sound.ClockHz = chipClock;
+            ClockHz = clockHz;
+            _sound.ClockHz = clockHz;
 
             _displayBuffer = new uint[CanvasWidth * CanvasHeight];
 
@@ -124,32 +142,44 @@ namespace RetroCore.Chips.MOS.Video.VICI
             };
         }
 
-        /// <summary>Per-chip sound state (volume / pan / mute / mixer binding).</summary>
+        /// <summary>
+        /// Per-chip sound state (volume / pan / mute / mixer binding).
+        /// </summary>
         public SoundChipState SoundState { get; } = new SoundChipState();
 
-        /// <summary>Install the video-memory fetch callback.</summary>
-        /// <param name="fetcher">Callback reading the VIC bank.</param>
-        public void SetMemoryFetcher(Vic1MemoryFetch fetcher) => _fetch = fetcher;
-
-        /// <summary>Install the colour-RAM fetch callback.</summary>
-        /// <param name="fetcher">Callback reading the colour nibble per cell.</param>
-        public void SetColorFetcher(Vic1ColorFetch fetcher) => _colorFetch = fetcher;
-
-        /// <summary>The current raster line.</summary>
+        /// <summary>
+        /// The current raster line.
+        /// </summary>
         public int RasterLine => _rasterLine;
+
+        /// <summary>
+        /// Install the video-memory fetch callback.
+        /// </summary>
+        /// <param name="fetcher">
+        /// Callback reading the VIC bank.
+        /// </param>
+        public void SetMemoryFetcher(Vic1MemoryFetch fetcher) => _memoryFetch = fetcher;
+
+        /// <summary>
+        /// Install the colour-RAM fetch callback.
+        /// </summary>
+        /// <param name="fetcher">
+        /// Callback reading the colour nibble per cell.
+        /// </param>
+        public void SetColorFetcher(Vic1ColorFetch fetcher) => _colorFetch = fetcher;
 
         // ── Bus interface ──
 
         /// <inheritdoc/>
         public override byte Read(uint address)
         {
-            Vic1Register reg = (Vic1Register)((address - _startAddress) & 0x0F);
-            switch (reg)
+            Vic1Register register = (Vic1Register)((address - _startAddress) & 0x0F);
+            switch (register)
             {
                 case Vic1Register.ROWS:
                     // Bit 7 is bit 0 of the raster line, as it is now; bits 6 to 0 are the stored value
                     // (MOS 6560/6561 data sheet, February 1980, "Explanation of control register functions", CR3).
-                    return (byte)((Regs[Vic1Register.ROWS] & 0x7F) | ((_rasterLine & 0x01) << 7));
+                    return (byte)((Registers[Vic1Register.ROWS] & 0x7F) | ((_rasterLine & 0x01) << 7));
                 case Vic1Register.RASTER:
                     // raster bits 8-1 (i.e. the line counter shifted right by one).
                     return (byte)((_rasterLine >> 1) & 0xFF);
@@ -162,45 +192,51 @@ namespace RetroCore.Chips.MOS.Video.VICI
                 case Vic1Register.POTY:
                     return OnReadPaddleY?.Invoke() ?? 0xFF;
                 default:
-                    return Regs[reg];
+                    return Registers[register];
             }
         }
 
         /// <inheritdoc/>
         public override void Write(uint address, byte value)
         {
-            Vic1Register reg = (Vic1Register)((address - _startAddress) & 0x0F);
+            Vic1Register register = (Vic1Register)((address - _startAddress) & 0x0F);
 
             // The raster, light-pen and paddle registers are read-only.
-            if (reg == Vic1Register.RASTER || reg == Vic1Register.LIGHTPEN_X ||
-                reg == Vic1Register.LIGHTPEN_Y || reg == Vic1Register.POTX || reg == Vic1Register.POTY)
+            if (register == Vic1Register.RASTER || register == Vic1Register.LIGHTPEN_X ||
+                register == Vic1Register.LIGHTPEN_Y || register == Vic1Register.POTX || register == Vic1Register.POTY)
             {
                 return;
             }
 
-            Regs[reg] = value;
+            Registers[register] = value;
 
             // Mirror the sound registers into the sound section.
-            if (reg >= Vic1Register.SOUND_BASS && reg <= Vic1Register.VOLUME_AUX)
+            if (register >= Vic1Register.SOUND_BASS && register <= Vic1Register.VOLUME_AUX)
             {
                 UpdateSound();
             }
         }
 
-        /// <summary>Side-effect-free read for the debugger (no analog-input callbacks).</summary>
-        /// <param name="address">Full bus address.</param>
-        /// <returns>The register value, with the live raster bits folded in.</returns>
+        /// <summary>
+        /// Side-effect-free read for the debugger (no analog-input callbacks).
+        /// </summary>
+        /// <param name="address">
+        /// Full bus address.
+        /// </param>
+        /// <returns>
+        /// The register value, with the live raster bits folded in.
+        /// </returns>
         public byte PeekByte(uint address)
         {
-            Vic1Register reg = (Vic1Register)((address - _startAddress) & 0x0F);
-            switch (reg)
+            Vic1Register register = (Vic1Register)((address - _startAddress) & 0x0F);
+            switch (register)
             {
                 case Vic1Register.ROWS:
-                    return (byte)((Regs[Vic1Register.ROWS] & 0x7F) | ((_rasterLine & 0x01) << 7));
+                    return (byte)((Registers[Vic1Register.ROWS] & 0x7F) | ((_rasterLine & 0x01) << 7));
                 case Vic1Register.RASTER:
                     return (byte)((_rasterLine >> 1) & 0xFF);
                 default:
-                    return Regs[reg];
+                    return Registers[register];
             }
         }
 
@@ -241,7 +277,7 @@ namespace RetroCore.Chips.MOS.Video.VICI
         /// <inheritdoc/>
         public override void Reset()
         {
-            Regs.Reset();
+            Registers.Reset();
             _sound.Reset();
             _rasterLine = 0;
             _cycleInLine = 0;
@@ -266,81 +302,87 @@ namespace RetroCore.Chips.MOS.Video.VICI
                 return;
             }
 
-            uint border = Vic1Palette.Colors[Regs.BorderColor];
+            uint border = Vic1Palette.Colors[Registers.BorderColor];
             for (int i = 0; i < _displayBuffer.Length; i++)
             {
                 _displayBuffer[i] = border;
             }
 
-            int cols = Regs.Columns;
-            int rows = Regs.Rows;
-            if (cols <= 0 || rows <= 0 || _fetch is null)
+            int columns = Registers.Columns;
+            int rows = Registers.Rows;
+            if (columns <= 0 || rows <= 0 || _memoryFetch is null)
             {
                 return;
             }
-            if (cols > 32) cols = 32;
-            if (rows > 32) rows = 32;
+            if (columns > 32)
+            {
+                columns = 32;
+            }
+            if (rows > 32)
+            {
+                rows = 32;
+            }
 
-            int charHeight = Regs.CharHeight;
-            int screenBase = Regs.ScreenBase;
-            int charBase = Regs.CharBase;
-            uint background = Vic1Palette.Colors[Regs.BackgroundColor];
-            uint borderColor = Vic1Palette.Colors[Regs.BorderColor];
-            uint aux = Vic1Palette.Colors[Regs.AuxColor];
-            bool normal = Regs.NormalVideo;
+            int characterHeight = Registers.CharacterHeight;
+            int screenBase = Registers.ScreenBase;
+            int characterBase = Registers.CharacterBase;
+            uint background = Vic1Palette.Colors[Registers.BackgroundColor];
+            uint borderColor = Vic1Palette.Colors[Registers.BorderColor];
+            uint auxiliary = Vic1Palette.Colors[Registers.AuxiliaryColor];
+            bool isNormalVideo = Registers.NormalVideo;
 
-            int originX = (Regs.OriginX * 4) & 0xFF;
-            int originY = Regs.OriginY & 0xFF;
+            int originX = (Registers.OriginX * 4) & 0xFF;
+            int originY = Registers.OriginY & 0xFF;
 
             for (int row = 0; row < rows; row++)
             {
-                for (int col = 0; col < cols; col++)
+                for (int col = 0; col < columns; col++)
                 {
-                    int cell = row * cols + col;
-                    byte screenCode = _fetch((ushort)((screenBase + cell) & 0x3FFF));
+                    int cell = row * columns + col;
+                    byte screenCode = _memoryFetch((ushort)((screenBase + cell) & 0x3FFF));
                     byte colorNibble = _colorFetch?.Invoke(cell) ?? 0x01;
-                    bool multicolor = (colorNibble & 0x08) != 0;
-                    uint fg = Vic1Palette.Colors[colorNibble & 0x07];
+                    bool isMulticolor = (colorNibble & 0x08) != 0;
+                    uint foreground = Vic1Palette.Colors[colorNibble & 0x07];
 
-                    for (int line = 0; line < charHeight; line++)
+                    for (int line = 0; line < characterHeight; line++)
                     {
-                        byte bits = _fetch((ushort)((charBase + screenCode * charHeight + line) & 0x3FFF));
-                        int py = originY + row * charHeight + line;
-                        if (py < 0 || py >= CanvasHeight)
+                        byte bits = _memoryFetch((ushort)((characterBase + screenCode * characterHeight + line) & 0x3FFF));
+                        int y = originY + row * characterHeight + line;
+                        if (y < 0 || y >= CanvasHeight)
                         {
                             continue;
                         }
-                        int rowBase = py * CanvasWidth;
+                        int rowBase = y * CanvasWidth;
 
-                        if (multicolor)
+                        if (isMulticolor)
                         {
                             // 4 double-wide pixels, each a 2-bit colour selector.
-                            for (int p = 0; p < 4; p++)
+                            for (int pixel = 0; pixel < 4; pixel++)
                             {
-                                int sel = (bits >> ((3 - p) * 2)) & 0x03;
-                                uint color = sel switch
+                                int selector = (bits >> ((3 - pixel) * 2)) & 0x03;
+                                uint color = selector switch
                                 {
                                     0 => background,
                                     1 => borderColor,
-                                    2 => fg,
-                                    _ => aux
+                                    2 => foreground,
+                                    _ => auxiliary
                                 };
-                                int px = originX + col * 8 + p * 2;
-                                PlotPixel(rowBase, px, color);
-                                PlotPixel(rowBase, px + 1, color);
+                                int x = originX + col * 8 + pixel * 2;
+                                PlotPixel(rowBase, x, color);
+                                PlotPixel(rowBase, x + 1, color);
                             }
                         }
                         else
                         {
-                            for (int p = 0; p < 8; p++)
+                            for (int pixel = 0; pixel < 8; pixel++)
                             {
-                                bool on = (bits & (0x80 >> p)) != 0;
-                                if (!normal)
+                                bool on = (bits & (0x80 >> pixel)) != 0;
+                                if (!isNormalVideo)
                                 {
                                     on = !on;
                                 }
-                                uint color = on ? fg : background;
-                                PlotPixel(rowBase, originX + col * 8 + p, color);
+                                uint color = on ? foreground : background;
+                                PlotPixel(rowBase, originX + col * 8 + pixel, color);
                             }
                         }
                     }
@@ -348,7 +390,7 @@ namespace RetroCore.Chips.MOS.Video.VICI
             }
         }
 
-        // ── ISoundChip ──
+        #region ISoundChip
 
         /// <inheritdoc/>
         public void SetSampleRate(int hz)
@@ -372,9 +414,9 @@ namespace RetroCore.Chips.MOS.Video.VICI
             for (int frame = 0; frame < length; frame++)
             {
                 float sample = _sound.GenerateSample() * SoundState.Volume;
-                int idx = offset + (frame * 2);
-                buffer[idx] = sample;
-                buffer[idx + 1] = sample;
+                int index = offset + (frame * 2);
+                buffer[index] = sample;
+                buffer[index + 1] = sample;
                 frames++;
             }
             return frames;
@@ -387,24 +429,26 @@ namespace RetroCore.Chips.MOS.Video.VICI
             SoundState.RegisterWithSoundMixer(mixer);
         }
 
+        #endregion
+
         // ── Helpers ──
 
-        private void PlotPixel(int rowBase, int px, uint color)
+        private void PlotPixel(int rowBase, int x, uint color)
         {
-            if (px >= 0 && px < CanvasWidth)
+            if (x >= 0 && x < CanvasWidth)
             {
-                _displayBuffer![rowBase + px] = color;
+                _displayBuffer![rowBase + x] = color;
             }
         }
 
         private void UpdateSound()
         {
             _sound.SetRegisters(
-                Regs[Vic1Register.SOUND_BASS],
-                Regs[Vic1Register.SOUND_ALTO],
-                Regs[Vic1Register.SOUND_SOPRANO],
-                Regs[Vic1Register.SOUND_NOISE],
-                Regs.Volume);
+                Registers[Vic1Register.SOUND_BASS],
+                Registers[Vic1Register.SOUND_ALTO],
+                Registers[Vic1Register.SOUND_SOPRANO],
+                Registers[Vic1Register.SOUND_NOISE],
+                Registers.Volume);
         }
     }
 }
