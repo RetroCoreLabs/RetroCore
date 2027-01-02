@@ -43,6 +43,10 @@ namespace RetroCore.Machines.Sun3.Devices
     /// a Sun-3x port that maps bwtwo elsewhere (e.g. <c>0x50300000</c>) would
     /// install its own absorb stub at the relevant base.</para>
     /// </remarks>
+    // A part of the memory map, not one chip: no maker, part number or year is stated.
+    [Chip(0,
+        Name = "Screen card window, unused part",
+        Description = "The parts of the 2 MB address window of the P4 screen card where no register and no video memory lies: a read gives $FF and a write is lost.")]
     public sealed class Sun3BwTwoWindowAbsorb : ChipBase, IMemoryDevice
     {
         private readonly uint _baseAddress;
