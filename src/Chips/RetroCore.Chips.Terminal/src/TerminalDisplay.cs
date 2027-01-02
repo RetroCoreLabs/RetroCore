@@ -23,6 +23,10 @@ namespace RetroCore.Chips.Terminal
     /// Wraps a <see cref="TerminalAnsi"/> on top of <see cref="FontVT100"/>.
     /// Default geometry is 80×25 cells × 16×20 glyph = 1280×500 pixels.
     /// </remarks>
+    // Made in software, not a hardware part: no maker, part number or year is stated.
+    [Chip(0,
+        Name = "Terminal screen",
+        Description = "A terminal made in software: it shows the bytes it is given as text, 80 by 25 characters unless set otherwise.")]
     public sealed class TerminalDisplay : ChipBase, IDisplayChip
     {
         private readonly TerminalAnsi _terminal;
