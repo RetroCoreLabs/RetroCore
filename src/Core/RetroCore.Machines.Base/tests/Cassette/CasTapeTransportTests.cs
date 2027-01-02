@@ -70,6 +70,47 @@ namespace RetroCore.Machines.Base.Tests.Cassette
             Assert.That(deck.PositionSeconds, Is.EqualTo(stoodAt), "no motor, no movement");
         }
 
+        /// <summary>
+        /// A recorder made with a silence of its own gives its first change of level that many cycles after the
+        /// motor start, and the recorder made without one after half a second.
+        /// </summary>
+        /// <param name="silence">
+        /// The silence in CPU cycles, or -1 for the recorder made without one.
+        /// </param>
+        /// <param name="expected">
+        /// The cycles from the motor start to the signal.
+        /// </param>
+        [TestCase(-1, 500_000)]
+        [TestCase(524_288, 524_288)]
+        [TestCase(0, 0)]
+        public void SilenceAfterMotorStart_IsTheTimeTheMachineGives(long silence, long expected)
+        {
+            CasTape tape = silence < 0 ? new CasTape(Clock) : new CasTape(Clock, silence);
+            tape.LoadFromBytes(Zeros(200));
+            tape.StartCasetteMotor(1000);
+
+            // A 0 bit is low for its first half, 416 cycles, and high for its second half.
+            if (expected > 0)
+            {
+                tape.MoveTo(1000 + expected - 1);
+                Assert.That(tape.Level, Is.EqualTo(0.5f), "no signal in the last cycle of the silence");
+            }
+
+            tape.MoveTo(1000 + expected + 100);
+            Assert.That(tape.Level, Is.EqualTo(0.0f), "the low half of the first bit");
+            tape.MoveTo(1000 + expected + 500);
+            Assert.That(tape.Level, Is.EqualTo(1.0f), "the high half of the first bit");
+        }
+
+        /// <summary>
+        /// A silence below zero is refused.
+        /// </summary>
+        [Test]
+        public void SilenceBelowZero_IsRefused()
+        {
+            Assert.Throws<ArgumentOutOfRangeException>(() => _ = new CasTape(Clock, -1));
+        }
+
         [Test]
         public void Stop_HoldsTheTapeWhateverTheMotorDoes_AndPlayLetsItGo()
         {

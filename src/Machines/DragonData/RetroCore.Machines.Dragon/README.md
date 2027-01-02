@@ -17,7 +17,7 @@ for the Dragon 64. A ROM can also be picked in the ROM Manager or with `--rom:<s
 |---|---|---|---|---|
 | Dragon 32 | `system` | `dragon32.rom`, `d32.rom`, `dragon.rom`, `dragon32.bin` | 16,384 | yes: the BASIC ROM at $8000-$BFFF |
 | Dragon 64 | `ic17` | `dragon64ic17.rom`, `d64ic17.rom`, `dragon64_ic17.rom` | 16,384 | yes: the 32K-mode BASIC ROM (IC17) at $8000-$BFFF |
-| Dragon 64 | `ic18` | `dragon64ic18.rom`, `d64ic18.rom`, `dragon64_ic18.rom` | 16,384 | yes: the 64K-mode BASIC ROM (IC18) |
+| Dragon 64 | `ic18` | `dragon64ic18.rom`, `d64ic18.rom`, `dragon64_ic18.rom` | 16,384 | yes: the 64K-mode BASIC ROM (IC18); `EXEC 48000` copies it to RAM at $C000-$FEFF and runs it there |
 | both | `dragondos` | `dragondos-1.0.rom`, `ddos10.rom` | 8,192 | only to use the floppy drives: the DragonDOS cartridge ROM |
 
 The size is checked; no checksum is checked, so another BASIC ROM version of the same size (for

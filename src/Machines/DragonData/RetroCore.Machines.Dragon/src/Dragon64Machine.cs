@@ -47,11 +47,14 @@ namespace RetroCore.Machines.Dragon
     /// Hardware deltas from <see cref="Dragon32Machine"/>:
     /// - RAM: 64 KB at $0000-$FFFF (up from 32 KB)
     /// - ACIA: MC6850 at $FF04-$FF07 drives an RS-232 port
-    /// - BASIC ROM: dual 16 KB banks — IC17 (32K-compat) and IC18 (64K-mode). PIA1-PB2 selects.
-    ///   At power-on PIA1-PB2 = 1 selects IC17 at $8000-$BFFF (same layout as Dragon 32).
-    /// - Mode switch: writing PIA1-PB2 = 0 enters 64K mode — IC18 maps at $C000-$FEFF and the top
-    ///   32 KB of RAM becomes visible. The full Dragon 64 boot procedure copies the ROMs into RAM
-    ///   and enters all-RAM mode; v1 tracks the bit but does not perform the full RAM copy.
+    /// - BASIC ROM: two 16 KB chips, IC17 (the BASIC of the 32K mode) and IC18 (the BASIC of the 64K mode), both at
+    ///   $8000-$BFFF in map type 0 of the SAM. PIA1-PB2 selects which of the two is there: 1, and the pin as an
+    ///   input as it is after reset, selects IC17 (same layout as Dragon 32); 0 selects IC18.
+    /// - 64K mode: <c>EXEC 48000</c> (or <c>EXEC</c> alone) runs the bootstrap of IC17 at $BF49. It selects IC18,
+    ///   reads it word by word at $8000-$BEFF in map type 0 and writes each word $4000 higher in map type 1, and
+    ///   then stays in map type 1: 64 KB of RAM (less the top 256 bytes) with the copy of IC18, which is
+    ///   assembled for $C000, at $C000-$FEFF. ("Inside the Dragon", Smeed and Sommerville, 1983, appendix 5,
+    ///   pages 333 to 335; the bootstrap itself in the Dragon ROM listing, DoBoot64.)
     ///
     /// Everything else matches Dragon 32 — same MC6809E, MC6883 SAM, twin MC6821 PIAs,
     /// MC6847 VDG, 8x7 keyboard matrix, cassette + cartridge slots.
@@ -129,6 +132,10 @@ namespace RetroCore.Machines.Dragon
     {
         private const uint NominalCpuClockHz = 894_886;
 
+        // Where the bootstrap of the 64K mode puts the copy of IC18 in RAM, and the address IC18 is assembled
+        // for (Dragon ROM listing, DoBoot64: LDX #$8000, LDY #$C000; "Inside the Dragon", 1983, page 334).
+        private const int Ic18RamCopyBase = 0xC000;
+
         // ── Hardware ────────────────────────────────────────────────────────
         private readonly SystemBus.SystemBus _bus;
         private readonly CpuMC6809 _cpu;
@@ -167,7 +174,8 @@ namespace RetroCore.Machines.Dragon
         // Records what the ROM sends to the cassette (DAC on PIA1 port A) onto the attached tape.
         private readonly CasTapeRecorder _recorder;
         // The tape routines of each BASIC ROM, found through that ROM's jump table; null for a ROM that does not
-        // hold the known routines. ApplyRomMapping gives the quick loader the ones of the ROM that is mapped.
+        // hold the known routines. ApplyRomMapping gives the quick loader the ones of the BASIC that can run in
+        // the map: IC17 at $8000, or the copy of IC18 in RAM at $C000.
         private readonly CasRomRoutines? _quickLoadIc17;
         private readonly CasRomRoutines? _quickLoadIc18;
         private bool _quickLoad;
@@ -292,7 +300,7 @@ namespace RetroCore.Machines.Dragon
         public IExpansionCard? InstalledCartridge => _cartPort.InstalledCard;
 
         /// <summary>
-        /// True while the machine is in 32K-compat mode (IC17 at $8000-$BFFF, cart window at $C000-$FEFF). Flips when PIA1-PB2 is cleared.
+        /// True while PIA1-PB2 selects IC17, the BASIC ROM of the 32K mode; false while it selects IC18 (PB2 an output and low).
         /// </summary>
         public bool Rom32KModeActive => _rom32kModeActive;
 
@@ -384,14 +392,13 @@ namespace RetroCore.Machines.Dragon
             // at $8000-$BFFF puts its code at the wrong base address, JMP extended targets
             // become garbage, and the CPU wanders into the BASIC keyword table.
             //
-            // Real Dragon 64 hardware physically maps both ROM chips
-            // simultaneously in 32K-compat mode (IC17 at $8000-$BFFF plus IC18
-            // at $C000-$FEFF); PIA1-PB2 disables *both* ROMs to expose 64 KB
-            // contiguous RAM.  We model that directly — both overlays enabled
-            // at boot, both disabled on PB2 = 0.
-            // 32K-compat bank (IC17 @ $8000-$BFFF, vectors from end of IC17).
-            // 64K-mode bank (IC18 @ $C000-$FEFF, vectors from end of IC18).
-            // Only one pair is enabled at a time — toggled by PIA1-PB2.
+            // Both BASIC ROMs answer at $8000-$BFFF in map type 0 of the SAM, one at a time: PIA1-PB2
+            // selects IC17 (1) or IC18 (0), and the vectors at $FFF0-$FFFF come from the end of the
+            // same chip. The bootstrap of the 64K mode in IC17 shows it (Dragon ROM listing, DoBoot64;
+            // the bytes at $BF8E-$BFB8 of IC17): it clears PB2, looks for "64" ($3634) at $BFF0 and
+            // answers ?FC ERROR when it is not there, and then reads the 64K BASIC from $8000 up. IC18
+            // is assembled for $C000, where the bootstrap puts its copy in RAM; the chip itself is
+            // never seen at $C000.
             // The ROMs are the 16 KB files of the ic17 and ic18 slots (ROM Manager picks or files in
             // the ROMs folder). There is deliberately NO built-in ROM to fall back to: with no good
             // file that region is empty (all zero bytes) and the ROM report says what is missing, so
@@ -401,10 +408,11 @@ namespace RetroCore.Machines.Dragon
             byte[] ic17 = DragonRomLookup.BasicRomOrEmpty(romReport, "ic17");
             byte[] ic18 = DragonRomLookup.BasicRomOrEmpty(romReport, "ic18");
             _quickLoadIc17 = DragonQuickLoad.Routines(romReport, "ic17", ic17, 0x8000);
-            _quickLoadIc18 = DragonQuickLoad.Routines(romReport, "ic18", ic18, 0xC000);
+            // The addresses IC18 is assembled for, which are the addresses of its copy in RAM.
+            _quickLoadIc18 = DragonQuickLoad.Routines(romReport, "ic18", ic18, Ic18RamCopyBase);
 
             _bus.InstallOverlay(0x8000, 0xBFFF, ic17, readOnly: true, "KernelROM_IC17", enabled: true);
-            _bus.InstallOverlay(0xC000, 0xFEFF, ic18, readOnly: true, "KernelROM_IC18", enabled: false);
+            _bus.InstallOverlay(0x8000, 0xBFFF, ic18, readOnly: true, "KernelROM_IC18", enabled: false);
 
             // Vector mirrors MUST come from the same ROM bytes installed above.
             byte[] ic17Mirror = new byte[16];
@@ -833,19 +841,20 @@ namespace RetroCore.Machines.Dragon
             _joystick.Set(port.Index, port.State);
         }
 
-        // ── Dragon 64 ROM bank selection ───────────────────────────────────
+        // ── Dragon 64 ROM selection ────────────────────────────────────────
         //
-        // On the real board, PIA1-PB2 with DDR bit 2 = OUTPUT chooses which
-        // BASIC ROM bank is physically mapped:
-        //   PB2 = 1 → "32K-compat" map: IC17 at $8000-$BFFF, cart slot at
-        //             $C000-$FEFF, vectors from end of IC17.
-        //   PB2 = 0 → "64K-mode" map:   IC18 at $C000-$FEFF, RAM at
-        //             $8000-$BFFF, vectors from end of IC18.
+        // PIA1-PB2 with DDR bit 2 = OUTPUT chooses which BASIC ROM answers at
+        // $8000-$BFFF in map type 0 (Dragon ROM listing, MaskROMSEL = %00000100,
+        // "ROM select output on Dragon 64", and DoBoot64):
+        //   PB2 = 1 → IC17, the BASIC of the 32K mode; vectors from the end of IC17.
+        //   PB2 = 0 → IC18, the BASIC of the 64K mode, there to be copied to RAM;
+        //             vectors from the end of IC18.
+        // The cartridge space at $C000-$FEFF is the same for both.
         // When DDR bit 2 = INPUT the external pull-up forces PB2 high, so
-        // the machine boots in 32K-compat mode (IC17) out of reset.
+        // the machine starts with IC17 out of reset.
         //
-        // We install IC18 + a separate IC18 vector mirror once, and toggle
-        // overlay enables on every PIA1 Port B write.
+        // Both ROMs and both vector mirrors are installed once, and the overlay
+        // enables are set on every PIA1 Port B write.
         private void UpdateRomBankFromPia(byte pbValue)
         {
             byte ddrB = _pia1.GetDataDirection(PortType.PORT_B);
@@ -860,19 +869,17 @@ namespace RetroCore.Machines.Dragon
         }
 
         /// <summary>
-        /// Apply the combined ROM/RAM overlay state from BOTH paging controls:
-        /// <list type="bullet">
-        ///   <item><description>PIA1-PB2 selects WHICH BASIC bank — IC17 (32K-compat)
-        ///     vs IC18 (64K-mode) — when ROM is mapped at all.</description></item>
-        ///   <item><description>SAM TY (<see cref="_samAllRam"/>) selects RAM/ROM vs
-        ///     ALL-RAM: when TY=1 the code ROMs are removed entirely so $8000-$FEFF
-        ///     is RAM — the 64K map OS-9 boots into.</description></item>
-        /// </list>
-        /// The reset/IRQ vectors at $FFF0-$FFFF are ALWAYS served from the ROM
-        /// mirror: on the Dragon the SAM maps $FFE0-$FFFF from ROM even in all-RAM
-        /// mode (MC6883 data sheet, figure 15, page 5-340: S = 2), and OS-9 dispatches through those vectors.
-        /// Idempotent — safe to call from either the PB2 or the SAM-TY path.
+        /// Applies the ROM and RAM map that the two controls give together: PIA1-PB2 and the map type bit of the SAM.
         /// </summary>
+        /// <remarks>
+        /// The two controls:
+        ///  - PIA1-PB2 selects which BASIC ROM answers at $8000-$BFFF, IC17 or IC18, when ROM is mapped at all.
+        ///  - SAM TY (<see cref="_samAllRam"/>) selects map type 0 (RAM and ROM) or map type 1 (all RAM): with TY=1
+        ///    the code ROMs are gone and $8000-$FEFF is RAM, the map the 64K BASIC and OS-9 run in.
+        /// The reset and interrupt vectors at $FFF0-$FFFF always come from the end of the selected ROM: the SAM
+        /// maps $FFE0-$FFFF from ROM in map type 1 as well (MC6883 data sheet, figure 15, page 5-340: S = 2).
+        /// Safe to call again with nothing changed, from the PB2 path and from the SAM path.
+        /// </remarks>
         private void ApplyRomMapping()
         {
             bool codeRom = !_samAllRam;   // TY=1 → no code ROM, full RAM $8000-$FEFF
@@ -895,8 +902,13 @@ namespace RetroCore.Machines.Dragon
 
             _bus.SetOverlayEnabled("VectorMirror_IC17", _rom32kModeActive);
 
-            // Quick load follows the BASIC bank that is mapped: none in the all-RAM map.
-            _quickLoader.Routines = !codeRom ? null : (_rom32kModeActive ? _quickLoadIc17 : _quickLoadIc18);
+            // Quick load follows the BASIC that can run in the map. With ROM: the one of IC17 while IC17 is
+            // selected, none while IC18 is (it is assembled for $C000 and only read there, as data). In the
+            // all-RAM map: the one of IC18 at the addresses of its copy in RAM, whichever ROM is selected (a
+            // reset in the 64K mode leaves PB2 an input), and the bytes of a routine are compared with memory
+            // each time before it is stepped over, since RAM can hold anything.
+            _quickLoader.Routines = codeRom ? (_rom32kModeActive ? _quickLoadIc17 : null) : _quickLoadIc18;
+            _quickLoader.CheckMemory = !codeRom;
             _bus.SetOverlayEnabled("VectorMirror_IC18", !_rom32kModeActive);
         }
 

@@ -15,8 +15,7 @@ namespace RetroCore.Machines.Dragon.Tests
     /// retire. This fixture runs the machine long enough to catch the classic
     /// "CPU wandered into BASIC keyword table" regression that appears when
     /// the IC17 ROM is wrong (the code once carried a duplicate of IC18 under the IC17
-    /// name — the ic17 ROM slot must hold the genuine IC17) or IC18 isn't mapped at $C000 when the reset vector
-    /// ($C000) sends PC there.
+    /// name — the ic17 ROM slot must hold the genuine IC17).
     /// </summary>
     [TestFixture]
     [Category("Dragon64")]
@@ -40,9 +39,10 @@ namespace RetroCore.Machines.Dragon.Tests
         {
             // Power-on: PIA1 DDR = 0 → PB2 as input with external pull-up →
             // 32K-compat mode (IC17 at $8000-$BFFF, cart slot at $C000-$FEFF).
-            // IC18 only comes into view once BASIC sets DDR bit 2 = OUTPUT
-            // and writes PB2 = 0. At reset $C000 therefore reads from the
-            // underlying (empty cartridge / RAM) region, not IC18.
+            // IC18 is never at $C000 as a ROM: with PB2 = 0 it takes the place
+            // of IC17 at $8000-$BFFF, and only its copy in RAM is at $C000. At
+            // reset $C000 therefore reads from the underlying (empty cartridge /
+            // RAM) region, not IC18.
             Dragon64Machine machine = new Dragon64Machine();
             byte firstByte = machine.Bus.ReadMemory(0xC000);
             byte[] ic18 = RetroCore.Testing.TestRoms.Bytes(typeof(Dragon64Machine), "ic18");
