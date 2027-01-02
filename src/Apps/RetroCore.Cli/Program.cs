@@ -1781,12 +1781,14 @@ while (windowed && running && !exitRequested)
                     engine.Invoke(() =>
                     {
                         bool handled = false;
-                        try { handled = mbDrop.TryLoadFile(dropPath); }
+                        string dropNote = string.Empty;
+                        try { handled = mbDrop.TryLoadFile(dropPath, out dropNote); }
                         catch (Exception ex) { sink.WriteError("Machine's TryLoadFile threw: " + ex.Message); handled = true; }
 
                         if (handled)
                         {
                             sink.WriteLine("Loaded " + Path.GetFileName(dropPath) + ".");
+                            if (!string.IsNullOrEmpty(dropNote)) sink.WriteLine("Note: " + dropNote);
                         }
                         else if (KeyboardCommandModule.FileLooksBinary(dropPath))
                         {

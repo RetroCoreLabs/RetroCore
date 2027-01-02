@@ -101,10 +101,16 @@ namespace RetroCore.Hosting.Drop
             }
 
             bool ok = false;
-            engine.Invoke(() => ok = ProgramFileLoader.TryLoad(machine, action.Path, autoRun: true, out _));
-            return ok
-                ? (true, action.Message)
-                : (false, "Failed to load " + System.IO.Path.GetFileName(action.Path) + ".");
+            string note = string.Empty;
+            engine.Invoke(() => ok = ProgramFileLoader.TryLoad(machine, action.Path, autoRun: true, out _, out note));
+            if (!ok)
+            {
+                return (false, "Failed to load " + System.IO.Path.GetFileName(action.Path) + ".");
+            }
+
+            // What the machine says about the file it took goes into the status line with the warning sign, as the
+            // window shows a machine's note about a disk.
+            return (true, note.Length > 0 ? action.Message + "  \u26A0 " + note : action.Message);
         }
 
         /// <summary>Reads a dropped text file and pushes it into the keyboard queue.</summary>
