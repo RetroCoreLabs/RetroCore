@@ -66,6 +66,9 @@ namespace RetroCore.CPU.Intelx86.Instructions
         // (see StoreCr0).
         private const uint Cr0PgAndPe = 0x80000001u;
 
+        // PG alone: paging switched on, bit 31 of CR0.
+        private const uint Cr0Pg = 0x80000000u;
+
         /// <summary>
         /// System and gate descriptor types LAR accepts, one bit per type (bit n set = type n
         /// valid): 1, 2, 3, 4, 5, 6, 7, 9, B, C, E and F.

@@ -35,6 +35,10 @@ namespace RetroCore.Machines.BBCMicro
     /// pages, and an access is one look in that table. There are two tables, because of bit E: one for
     /// op codes at C000 to DFFF and one for all others.
     /// </remarks>
+    // A part of the memory map, not one chip: no maker, part number or year is stated.
+    [Chip(0,
+        Name = "Memory $0000-$DFFF (Master 128)",
+        Description = "The 64 KB of RAM of the BBC Master 128 with its parts ANDY, HAZEL and LYNNE, and the ROMs they lie over, switched by ROMSEL ($FE30) and ACCCON ($FE34).")]
     public sealed class BbcMasterMemory : ChipBase, IMemoryDevice
     {
         // Where each part starts in the 64 KB of RAM (ARM page 28).

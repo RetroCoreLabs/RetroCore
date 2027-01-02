@@ -8,6 +8,7 @@
 using System;
 using RetroCore.Abstractions.Persistence;
 using RetroCore.SystemBus.Memory;
+using RetroCore.Abstractions.Chips;
 
 namespace RetroCore.Machines.Sun3.Devices
 {
@@ -21,6 +22,10 @@ namespace RetroCore.Machines.Sun3.Devices
     /// those values. Software changes it with plain writes (the PROM monitor's q command, the
     /// eeprom program of SunOS).
     /// </remarks>
+    // A real chip on the board, but no document at hand names its maker, part number or year: none is stated.
+    [Chip(0,
+        Name = "Settings EEPROM (2 KB)",
+        Description = "The EEPROM that holds the settings of the Sun-3 without power: the memory size to test, the boot device, the console and the rest.")]
     public sealed class Sun3Eeprom : RAM, IBatteryBackedMemory
     {
         // ── Fields ──

@@ -32,6 +32,12 @@ namespace RetroCore.Machines.ZXSpectrum.Tape
         public string Description { get; }
 
         /// <summary>
+        /// Gets the name the tape gives this place: the name of a program in its header, or the text of a mark that
+        /// names a part of the tape. Empty for a block with no name.
+        /// </summary>
+        public string Name { get; private set; } = string.Empty;
+
+        /// <summary>
         /// Gets what the deck does when it comes to the block.
         /// </summary>
         public virtual TapeControl Control => TapeControl.None;
@@ -76,6 +82,21 @@ namespace RetroCore.Machines.ZXSpectrum.Tape
         {
             FileOffset = offset;
             FileLength = length;
+            return this;
+        }
+
+        /// <summary>
+        /// Gives the block the name the tape has for this place.
+        /// </summary>
+        /// <param name="name">
+        /// The name. Blanks at its ends are taken off.
+        /// </param>
+        /// <returns>
+        /// The block itself.
+        /// </returns>
+        public TapeBlock Named(string name)
+        {
+            Name = (name ?? string.Empty).Trim();
             return this;
         }
 

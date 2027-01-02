@@ -67,6 +67,10 @@ namespace RetroCore.Machines.C128
     /// hold the I/O accesses; "The C64 PLA Dissected", Thomas Giesel, p.14). For the C128's own
     /// PLA in native mode no source was at hand; the same rule is used there (INFERRED).</para>
     /// </remarks>
+    // A part of the memory map, not one chip: no maker, part number or year is stated.
+    [Chip(0,
+        Name = "I/O area $D000-$DFFF",
+        Description = "The addresses $D000-$DFFF of the C128, which show the I/O chips with the colour RAM, the character ROM or the RAM under them, as the MMU sets it.")]
     public sealed class C128IoBlock : IMemoryDevice, IChipHost
     {
         private const uint Base = 0xD000;

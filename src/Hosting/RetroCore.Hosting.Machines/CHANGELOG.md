@@ -5,6 +5,11 @@ this file. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0
 
 ## [Unreleased]
 
+### Added - the keys of the cassette deck as commands (2027-01-02)
+
+- The shared start-up registers the `tape.*` commands (play, stop, record, rewind, wind to the end, move, status), so the
+  console, a script and the MCP server can work the cassette deck of any machine as the storage window does.
+
 ### Fixed - a computer that cannot run generated code (2026-12-31)
 
 - A machine that asks for generated code there starts and runs without it, and one line says so: in the notes of the

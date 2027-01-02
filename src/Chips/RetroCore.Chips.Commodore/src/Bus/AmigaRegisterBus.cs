@@ -43,6 +43,10 @@ namespace RetroCore.Chips.Commodore.Bus
     /// The chips decode only address lines 1 to 8, so the 256 registers repeat every <c>$200</c>
     /// bytes through every area where the board selects them.
     /// </remarks>
+    // Board logic, not a chip with a part number: no maker, part number or year is stated.
+    [Chip(0,
+        Name = "Custom chip registers $DFF000",
+        Description = "The window through which the processor reaches the registers of the Amiga custom chips; the 256 registers repeat every $200 bytes.")]
     public sealed class AmigaRegisterBus : IWordBusDevice
     {
         private const uint RegisterMask = 0x1FE;

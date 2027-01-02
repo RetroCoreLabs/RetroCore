@@ -40,6 +40,7 @@ namespace RetroCore.Abstractions.Chips
         /// <param name="bitsEnum">Bit-decode enum, or null.</param>
         /// <param name="byteOrder">Byte order of a wide offset-mapped register; not stated for one byte and for indirect registers.</param>
         /// <param name="onPorts">True for a port of a chip that has memory on the bus as well.</param>
+        /// <param name="channelNames">Names of the channels in the order of the channel index, or null when the chip names none.</param>
         public ChipRegisterDescriptor(
             string? bank,
             string name,
@@ -52,7 +53,8 @@ namespace RetroCore.Abstractions.Chips
             RegisterAccess access,
             Type? bitsEnum,
             RegisterByteOrder byteOrder = RegisterByteOrder.NotStated,
-            bool onPorts = false)
+            bool onPorts = false,
+            string[]? channelNames = null)
         {
             Bank = bank;
             Name = name ?? throw new ArgumentNullException(nameof(name));
@@ -66,6 +68,7 @@ namespace RetroCore.Abstractions.Chips
             BitsEnum = bitsEnum;
             ByteOrder = byteOrder;
             OnPorts = onPorts;
+            ChannelNames = channelNames;
         }
 
         /// <summary>
@@ -99,6 +102,12 @@ namespace RetroCore.Abstractions.Chips
 
         /// <summary>Number of channels (register banks) the register exists on. 1 unless indirect and multi-channel.</summary>
         public int ChannelCount { get; }
+
+        /// <summary>
+        /// Names of the channels in the order of the channel index (<see cref="ChipIndirectRegisterMapAttribute.ChannelNames"/>),
+        /// or null for a chip that names none.
+        /// </summary>
+        public string[]? ChannelNames { get; }
 
         /// <summary>Width of the register in bytes: 1, 2 or 4.</summary>
         public int WidthBytes { get; }
@@ -140,6 +149,21 @@ namespace RetroCore.Abstractions.Chips
         public bool ReadHasSideEffects
         {
             get { return Access == RegisterAccess.ReadHasSideEffects; }
+        }
+
+        /// <summary>
+        /// The text a tool shows for one channel of this register: the name the chip gives the channel, else
+        /// <c>ch</c> and the channel index.
+        /// </summary>
+        /// <param name="channel">
+        /// Channel index, 0-based.
+        /// </param>
+        /// <returns>
+        /// The name of the channel, or <c>ch0</c>, <c>ch1</c> and so on for a chip that names no channels.
+        /// </returns>
+        public string ChannelLabel(int channel)
+        {
+            return ChipIndirectRegisterMapAttribute.LabelOf(ChannelNames, channel);
         }
     }
 }

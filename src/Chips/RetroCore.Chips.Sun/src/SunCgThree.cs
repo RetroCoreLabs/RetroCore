@@ -485,6 +485,10 @@ namespace RetroCore.Chips.Sun
         /// <summary>
         /// The video memory: one byte a pixel from the top left corner.
         /// </summary>
+        // A part of the memory map, not one chip: no maker, part number or year is stated.
+        [Chip(0,
+            Name = "cgthree video memory",
+            Description = "The video memory of the cgthree colour frame buffer: one byte for each dot, from the top left corner.")]
         private sealed class CgThreeVram : IMemoryDevice, IMovableDevice
         {
             public event AddressesChangedHandler? AddressesChanged;

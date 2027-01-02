@@ -74,6 +74,29 @@ namespace RetroCore.Machines.Coco.Tests
             WaitForTape(loader);
             Assert.That(Program(loader), Is.EqualTo(program));
             Assert.That(loader.GetTapeDeck("tape", 0), Is.SameAs(loader.Cassette), "the tape counter");
+
+            // The keys, the state and the time of the cassette row come from the same deck.
+            RetroCore.Abstractions.Storage.ITapeTransport deck = ((RetroCore.Abstractions.Storage.ITapeDeckMachine)loader).GetTapeTransport("tape", 0)!;
+            Assert.That(deck, Is.SameAs(loader.Cassette));
+            Assert.That(deck.MotorControlled, Is.True);
+            Assert.That(deck.PositionSeconds, Is.GreaterThan(1.0), "CLOAD played the tape");
+            Assert.That(deck.PositionSeconds, Is.LessThanOrEqualTo(deck.LengthSeconds));
+            deck.WindToEnd();
+            Assert.That(deck.State, Is.EqualTo(RetroCore.Abstractions.Storage.TapeDeckState.AtEnd));
+            Assert.That(deck.PositionSeconds, Is.EqualTo(deck.LengthSeconds));
+            Assert.That(deck.BlockCount, Is.EqualTo(1), "one saved program, one name block");
+            Assert.That(deck.GetBlock(0).Name, Is.Not.Empty);
+            deck.Rewind();
+            Assert.That(deck.State, Is.EqualTo(RetroCore.Abstractions.Storage.TapeDeckState.Waiting), "play key down, motor off");
+            deck.Stop();
+            Assert.That(deck.State, Is.EqualTo(RetroCore.Abstractions.Storage.TapeDeckState.Stopped));
+            Enter(loader, "NEW\r");
+            Enter(loader, "CLOAD\r");
+            Run(loader, 150);
+            Assert.That(loader.Cassette.Position, Is.EqualTo(0), "the stop key holds the tape while CLOAD waits");
+            deck.Play();
+            WaitForTape(loader);
+            Assert.That(Program(loader), Is.EqualTo(program), "the play key let CLOAD load it");
             Assert.That(loader.Unmount("tape", 0), Is.True);
             Assert.That(loader.IsMounted("tape", 0), Is.False);
         }

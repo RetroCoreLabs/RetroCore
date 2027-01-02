@@ -65,6 +65,8 @@ namespace RetroCore.Chips.Zilog
         PartNumber = "Z8430",
         Year = 1976)]
     [ChipRegisterMap(typeof(Z80CtcPort))]
+    // The channels keep their numbers: the data sheet numbers them. Zilog Z80 Family CPU Peripherals User Manual
+    // (UM008101-0601), chapter "Counter/Timer Channels", Table 1 "Channel Values": Channel 0 to Channel 3.
     [ChipIndirectRegisterMap(typeof(Z80CtcRegister), RegionName = "Written to the channel", ChannelCount = MaxChannels)]
     public class Z80CTC : ChipBase, IIODevice, IIndirectRegisterFile
     {

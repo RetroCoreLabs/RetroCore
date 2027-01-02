@@ -22,6 +22,10 @@ namespace RetroCore.Chips.Creative
     /// 1000h with MOVC, one byte too far (sbv202.asm, cmd_checksum, and Sb202Spec.md, "ROM
     /// checksum"). That read throws <see cref="SoundBlaster20NotModeledException"/>.</para>
     /// </remarks>
+    // Addresses with nothing fitted: no maker, part number or year is stated.
+    [Chip(0,
+        Name = "DSP program space outside the chip (1000h-FFFFh)",
+        Description = "Where the 8051 of the Sound Blaster DSP would fetch a program from outside the chip; nothing on the card answers there, so a read is refused.")]
     public sealed class SoundBlaster20ExternalProgram : IMemoryDevice
     {
         // ── Properties ──

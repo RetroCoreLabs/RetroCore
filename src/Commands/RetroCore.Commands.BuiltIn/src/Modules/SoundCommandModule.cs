@@ -93,7 +93,7 @@ namespace RetroCore.Commands.BuiltIn.Modules
             table.AddRow("Name", attr?.Name ?? chip.GetType().Name);
             table.AddRow("Part number", attr?.PartNumber ?? string.Empty);
             table.AddRow("Manufacturer", attr?.Manufacturer ?? string.Empty);
-            table.AddRow("Year", attr != null ? attr.Year.ToString(CultureInfo.InvariantCulture) : string.Empty);
+            table.AddRow("Year", attr == null ? string.Empty : attr.YearIsStated ? attr.Year.ToString(CultureInfo.InvariantCulture) : "(not stated)");
             table.AddRow("Channels", attr != null ? attr.Channels.ToString(CultureInfo.InvariantCulture) : "?");
             table.AddRow("Noise generator", attr != null && attr.HasNoiseGenerator ? "yes" : "no");
             table.AddRow("Envelope generator", attr != null && attr.HasEnvelopeGenerator ? "yes" : "no");

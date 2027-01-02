@@ -2,6 +2,11 @@
 
 ## [0.1.0] - Unreleased
 
+### Added - the keys of the tape recorder (2027-01-02)
+
+- The tape recorder has the cassette row of the storage window and the `tape.*` commands: play, stop, record on an empty
+  tape, rewind, wind to the end, and the place and the length in time.
+
 ### Added - registers by name (2026-12-31)
 
 - The registers of the PIA and of the cassette interface are shown by the Chip Inspector and the chip commands. A look at

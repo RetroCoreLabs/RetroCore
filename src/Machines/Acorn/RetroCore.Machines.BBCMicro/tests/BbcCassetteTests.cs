@@ -10,6 +10,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.IO.Compression;
 using NUnit.Framework;
+using RetroCore.Abstractions.Storage;
 
 namespace RetroCore.Machines.BBCMicro.Tests
 {
@@ -140,6 +141,117 @@ namespace RetroCore.Machines.BBCMicro.Tests
 
             m.Run(200_000);
             Assert.That(m.Cassette.Position, Is.EqualTo(0), "a stopped motor must not play the tape");
+        }
+
+        // ── The keys, the state and the time of the cassette row ────────────────
+
+        // A UEF with one &0100 chunk of 600 data bytes: five seconds at 120 bytes a second.
+        private static byte[] BuildFiveSecondUef()
+        {
+            List<byte> b = new List<byte>();
+            string mark = "UEF File!";
+            for (int i = 0; i < mark.Length; i++) b.Add((byte)mark[i]);
+            b.Add(0x00);
+            b.Add(0x0A);
+            b.Add(0x00);
+            byte[] data = new byte[600];
+            for (int i = 0; i < data.Length; i++) data[i] = (byte)i;
+            AddChunk(b, 0x0100, data);
+            return b.ToArray();
+        }
+
+        [Test]
+        public void Player_KeysStateAndTime()
+        {
+            BbcCassette tape = new BbcCassette();
+            ITapeTransport deck = tape;
+
+            Assert.That(deck.State, Is.EqualTo(TapeDeckState.NoTape));
+            deck.Play();
+            Assert.That(tape.MotorRunning, Is.False, "nothing to play");
+            Assert.That(deck.Note, Is.Empty);
+
+            tape.LoadFromBytes(BuildFiveSecondUef());
+            Assert.That(deck.State, Is.EqualTo(TapeDeckState.Playing), "a tape that goes in plays");
+            Assert.That(deck.MotorControlled, Is.False, "the motor line of the computer is not modelled");
+            Assert.That(deck.LengthSeconds, Is.EqualTo(5.0));
+            Assert.That(deck.PositionSeconds, Is.EqualTo(0.0));
+            Assert.That(deck.RecordMode, Is.EqualTo(TapeRecordMode.None));
+            Assert.That(deck.Note, Does.Contain("does not record"));
+            Assert.That(deck.BlockCount, Is.EqualTo(0));
+            Assert.That(deck.CurrentBlockName, Is.Empty);
+            Assert.Throws<ArgumentOutOfRangeException>(() => deck.GetBlock(0));
+            Assert.Throws<ArgumentOutOfRangeException>(() => deck.SeekBlock(0));
+
+            for (int i = 0; i < 120; i++) tape.TryReadByte(out _);
+            Assert.That(deck.PositionSeconds, Is.EqualTo(1.0), "120 bytes are a second");
+
+            deck.Stop();
+            Assert.That(deck.State, Is.EqualTo(TapeDeckState.Stopped));
+            Assert.That(tape.MotorRunning, Is.False);
+            deck.Record();
+            Assert.That(deck.State, Is.EqualTo(TapeDeckState.Stopped), "there is no record key");
+            deck.Play();
+            Assert.That(deck.State, Is.EqualTo(TapeDeckState.Playing));
+
+            deck.SeekSeconds(2.5);
+            Assert.That(tape.Position, Is.EqualTo(300));
+            Assert.That(tape.TryReadByte(out byte next), Is.True);
+            Assert.That(next, Is.EqualTo((byte)(300 & 0xFF)), "the byte at that place");
+            deck.SeekSeconds(-1);
+            Assert.That(tape.Position, Is.EqualTo(0));
+            deck.SeekSeconds(99);
+            Assert.That(deck.State, Is.EqualTo(TapeDeckState.AtEnd));
+            Assert.That(deck.PositionSeconds, Is.EqualTo(5.0));
+
+            deck.Rewind();
+            Assert.That(deck.State, Is.EqualTo(TapeDeckState.Playing), "the play key stayed down");
+            deck.WindToEnd();
+            Assert.That(deck.State, Is.EqualTo(TapeDeckState.AtEnd));
+
+            tape.Unload();
+            Assert.That(deck.State, Is.EqualTo(TapeDeckState.NoTape));
+        }
+
+        [Test]
+        public void Machine_GivesTheDeck_TimeMovesWhileItRuns_AndStopHoldsIt()
+        {
+            BBCMicroMachine m = new BBCMicroMachine();
+            ITapeDeckMachine decks = m;
+            Assert.That(decks.GetTapeDeck("tape", 0), Is.Null, "this deck has no byte counter");
+            ITapeTransport deck = decks.GetTapeTransport("tape", 0)!;
+            Assert.That(deck, Is.SameAs(m.Cassette));
+            Assert.That(decks.GetTapeTransport("tape", 1), Is.Null);
+            Assert.That(decks.GetTapeTransport("disk", 0), Is.Null);
+            Assert.That(TapeDecks.TryFind(m, null, 0, out ITapeTransport? found, out string slot, out int unit, out string problem), Is.True, problem);
+            Assert.That(found, Is.SameAs(m.Cassette));
+            Assert.That(slot, Is.EqualTo("tape"));
+            Assert.That(unit, Is.EqualTo(0));
+
+            m.Cassette.LoadFromBytes(BuildFiveSecondUef());
+            m.Reset();
+            Assert.That(deck.State, Is.EqualTo(TapeDeckState.Playing));
+
+            double last = 0.0;
+            int moved = 0;
+            for (int i = 0; i < 10; i++)
+            {
+                m.Run(100_000);
+                double now = deck.PositionSeconds;
+                Assert.That(now, Is.GreaterThanOrEqualTo(last));
+                if (now > last) moved++;
+                last = now;
+            }
+            Assert.That(moved, Is.EqualTo(10), "the time moved in every run");
+
+            deck.Stop();
+            m.Run(300_000);
+            Assert.That(deck.PositionSeconds, Is.EqualTo(last), "the stop key holds the tape");
+            Assert.That(deck.State, Is.EqualTo(TapeDeckState.Stopped));
+
+            deck.Play();
+            m.Run(300_000);
+            Assert.That(deck.PositionSeconds, Is.GreaterThan(last));
         }
     }
 }

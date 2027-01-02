@@ -502,6 +502,18 @@ namespace RetroCore.CPU.Microcode.ND500UC
             {
                 Mem.Request(in w, result, typ, condDelayed, aaActive, aaOut, address);
             }
+            else if (aaActive && (w.CMem == 0 || condDelayed))
+            {
+                // The address unit loads its address into the memory management also when the word asks for no memory: the strobe
+                // ADL is made from the address arithmetic alone (5019 sheet 2, gate 13B: AACT, the pulse of delay line 7H and TRUEMEM;
+                // the memory request MREQ of the same sheet is not in it; the ND-500/2 has the same, 5109 sheet 2), and that strobe
+                // clocks the logical address register (5112 sheet 3, 18A to LACL; sheet 5, 15C, 17D, 13E, 9B). The microprogram
+                // counts on it: the histogram read puts P in the data pointer, passes it in a word with no request, and
+                // reads the register in the next (007721B to 007723B). A register held by a fault keeps its address.
+                // TRUEMEM is the memory condition of the word: a word whose memory condition is not met loads no address, as it
+                // makes no request.
+                Regs.Dmm.Present(aaOut);
+            }
 
             if (w.MemWr != 0)
             {

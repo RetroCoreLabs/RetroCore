@@ -784,6 +784,22 @@ namespace RetroCore.CPU.Intelx86.Instructions
                     {
                         src |= 0x10u;
                     }
+                    // Paging without protection is refused. "Loading the CR0 register with a set PG bit (paging
+                    // enabled) and a clear PE bit (protection disabled)" is in the list of causes of the general
+                    // protection exception: 386 DX Programmer's Reference Manual (1990), section 9.9.13, page
+                    // 9-20; i486 Processor Programmer's Reference Manual (1990), section 9.9.13, page 9-21; Intel
+                    // Architecture Software Developer's Manual, Volume 3 (1997, 243192-001), page 5-39. No
+                    // descriptor is loaded, so the error code is 0 (page 9-20: "otherwise, the error code is
+                    // null"); in real-address mode no error code is pushed. It is a fault: the saved address is
+                    // this MOV, and CR0 keeps its value (section 9.2, page 9-3). This covers a program in
+                    // real-address mode that sets PG alone, and one in protected mode that clears PE while PG
+                    // stays set. LMSW needs no check: it "does not affect the PG bit, and it cannot be used to
+                    // clear the PE bit" (section 4.2, page 4-9). Until this was written the value was stored.
+                    if ((src & Cr0PgAndPe) == Cr0Pg)
+                    {
+                        RaiseFaultOnInstruction(ref cpu, VectorGeneralProtection, 0);
+                        return;
+                    }
                     // StoreCr0 tells the owning Cpu8086, which swaps the segmenter for the new PE bit,
                     // and empties the TLB when PG or PE changed.
                     StoreCr0(ref cpu, src);

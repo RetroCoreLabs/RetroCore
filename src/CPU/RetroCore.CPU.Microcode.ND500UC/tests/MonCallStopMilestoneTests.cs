@@ -79,6 +79,9 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
         private const uint Arg0Value = 0x11223344;
         private const uint Arg1Value = 0x55667788;
 
+        // Where the ND-100 wants the buffer of a monitor call that carries one.
+        private const ushort BufferWord = 0x300;
+
         /// <summary>
         /// The macro program: <c>CALL MonTarget, 2, [0x2020], [0x2028]</c>,
         /// then <c>W2 := 5</c> (executes only after a resume), then the 41B
@@ -444,6 +447,87 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
         }
 
         /// <summary>
+        /// Before a monitor call writes its message, the microprogram reads the function word of the message (010470B, 010471B).
+        /// While that word is 3, 4 or 5 it reads the two words at 40B and looks again (010472B to 010500B): nothing is written. When
+        /// the word is something else, the message is written as usual.
+        /// </summary>
+        /// <remarks>
+        /// The guide (ND-05.012.01, chapter 13) has no function 3, 4 or 5 in its list.
+        /// </remarks>
+        /// <param name="busy">
+        /// The value of the function word that holds the monitor call back.
+        /// </param>
+        [TestCase(3)]
+        [TestCase(4)]
+        [TestCase(5)]
+        public void MonCall_WaitsWhileTheFunctionWordIs3To5(int busy)
+        {
+            CpuND500UC cpu = ActivatedMonStart(out Nd3022Model nd3022, out _, out _);
+            ushort[] m = nd3022.Nd100Memory;
+            int ticks = 0;
+            while (cpu.State.Mpc != 0x1138)                 // 010470B
+            {
+                cpu.Tick();
+                ticks++;
+                Assert.That(ticks, Is.LessThan(5000), "the monitor call never started");
+            }
+
+            ushort function = m[MsgBase + 6];
+            m[MsgBase + 6] = (ushort)busy;
+            for (int i = 0; i < 5000; i++)
+            {
+                cpu.Tick();
+            }
+
+            Assert.That(cpu.ExecCount[0x1140], Is.GreaterThan(10), "010500B, the way round");
+            Assert.That(m[MsgBase + 9], Is.Zero, "nothing written yet");
+
+            m[MsgBase + 6] = function;
+            Assert.That(cpu.RunUntil(IdleLow, IdleHigh, 20000), Is.True, $"not back in the idle loop; at {Convert.ToString(cpu.State.Mpc, 8)}B");
+            Assert.That(m[MsgBase + 9], Is.EqualTo((ushort)1), "the monitor call is reported");
+            Assert.That(m[MsgBase + 2], Is.EqualTo((ushort)3), "answered");
+        }
+
+        /// <summary>
+        /// The copy of the continue function 26B moves the exact number of bytes: whole 32-bit words in the loop (010257B, 010260B), then
+        /// the rest by the count's two lowest bits (010250B to 010256B): one byte from the high half of the next ND-100 word (010261B to
+        /// 010263B), two bytes (010264B, 010265B) or three (010266B to 010270B). The byte after the last one is left alone.
+        /// </summary>
+        /// <param name="count">
+        /// The number of bytes.
+        /// </param>
+        [Test]
+        public void MonCall_Resume26B_CopiesTheExactNumberOfBytes([Values(1, 2, 3, 4, 5, 9, 10, 11)] int count)
+        {
+            CpuND500UC cpu = ActivatedMonStart(out Nd3022Model nd3022, out ArrayMicroMemory mem, out _);
+            RunToIdle(cpu);
+
+            const ushort SrcWord = 0x200;
+            const uint Dest = 0x2100;
+            for (int i = 0; i < 8; i++)
+            {
+                nd3022.Nd100Memory[SrcWord + i] = (ushort)(((0x11 + 2 * i) << 8) | (0x12 + 2 * i));
+            }
+
+            for (uint i = 0; i < 16; i++)
+            {
+                mem.Bytes[Dest + i] = 0xEE;
+            }
+
+            StageWmonco(cpu, nd3022, kflip: 0, mask: 0x0000, funcv: 0x77,
+                destAddr: Dest, countBytes: (ushort)count, sourceWordAddr: SrcWord);
+            RunToIdle(cpu);
+
+            for (int i = 0; i < 16; i++)
+            {
+                Assert.That(mem.Bytes[Dest + i], Is.EqualTo(i < count ? 0x11 + i : 0xEE), $"byte {i} of the destination");
+            }
+
+            Assert.That(cpu.Regs.X[0], Is.EqualTo(0x77u), "X1");
+            Assert.That(cpu.Regs.X[1], Is.EqualTo(5u), "the program went on");
+        }
+
+        /// <summary>
         /// The 26B TOO-BIG-COUNT arm (010237B/010241B): a byte count above
         /// 4000B (2048) skips the copy but still resumes - FUNCV := 174B and
         /// K := 1 (the carved 010241B word: `A,XD,SARG D,X#0 JMP K,ONE ...
@@ -529,6 +613,232 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
             Assert.That(((uint)m[MsgBase + 7] << 16) | m[MsgBase + 8], Is.EqualTo(ProgramLa + 6),
                 "saved P = after the argument count");
             Assert.That(m[MsgBase + 32], Is.Zero.And.EqualTo(m[MsgBase + 33]), "no address slots written");
+        }
+
+        // A monitor call with a count as second argument and a buffer of 32 bytes (B0, B1, ...) as third. The ND-100 address for the
+        // buffer is in the message at 140B and 141B: the microprogram reads it 136B after its own pointer, which stands 2 words in
+        // (010714B and 010715B).
+        private static CpuND500UC BufferCall(ushort number, uint count, int arguments, out ushort[] m, params (uint Address, uint Value)[] cells)
+        {
+            CpuND500UC cpu = ActivatedMonStart(out Nd3022Model nd3022, out ArrayMicroMemory mem, out _);
+            // CALL, the monitor call as target, the number of arguments, then one absolute address for each: 2020, 2028, 2040 (the
+            // buffer), 2060, 2068 hex. After the call W2 := 5 and the terminator.
+            ReadOnlySpan<ushort> places = [0x2020, 0x2028, 0x2040, 0x2060, 0x2068];
+            byte[] program = new byte[6 + 5 * arguments + 3];
+            program[0] = 0xC3;
+            program[1] = 0xF8;
+            program[3] = (byte)(number >> 8);
+            program[4] = (byte)number;
+            program[5] = (byte)arguments;
+            for (int i = 0; i < arguments; i++)
+            {
+                program[6 + 5 * i] = 0xC4;
+                program[6 + 5 * i + 3] = (byte)(places[i] >> 8);
+                program[6 + 5 * i + 4] = (byte)places[i];
+            }
+
+            program[6 + 5 * arguments] = 0x0D;
+            program[6 + 5 * arguments + 1] = 0x05;
+            for (uint i = 0; i < program.Length; i++)
+            {
+                mem.Bytes[ProgramPhys + i] = program[i];
+            }
+
+            mem.Write(Arg1Addr, 4, count);
+            for (int i = 0; i < cells.Length; i++)
+            {
+                mem.Write(cells[i].Address, 4, cells[i].Value);
+            }
+
+            for (uint i = 0; i < 32; i++)
+            {
+                mem.Bytes[0x2040 + i] = (byte)(0xB0 + i);
+            }
+
+            m = nd3022.Nd100Memory;
+            for (int i = 72; i < 100; i++)
+            {
+                m[MsgBase + i] = 0;
+            }
+
+            m[MsgBase + 97] = BufferWord;
+            for (int i = 0; i < 24; i++)
+            {
+                m[BufferWord + i] = 0x5555;
+            }
+
+            RunToIdle(cpu);
+            return cpu;
+        }
+
+        private static int BufferByte(ushort[] m, int i) => i % 2 == 0 ? m[BufferWord + i / 2] >> 8 : m[BufferWord + i / 2] & 0xFF;
+
+        /// <summary>
+        /// The monitor calls 504B, 511B and 512B carry a buffer: the second argument is a number of bytes and the third the buffer.
+        /// The microprogram picks them out (010511B, 010657B to 010661B) and copies the buffer itself to the ND-100 memory, in words of
+        /// 32 bits, at the address the ND-100 left in the message (010714B to 010734B). The call is then reported as any other.
+        /// </summary>
+        /// <param name="number">
+        /// The number of the monitor call.
+        /// </param>
+        /// <param name="count">
+        /// The number of bytes in the second argument.
+        /// </param>
+        /// <param name="copied">
+        /// The number of bytes that go over: the count rounded up to whole words.
+        /// </param>
+        [TestCase((ushort)0x144, 12u, 12)]
+        [TestCase((ushort)0x149, 12u, 12)]
+        [TestCase((ushort)0x14A, 12u, 12)]
+        [TestCase((ushort)0x149, 13u, 16)]
+        [TestCase((ushort)0x149, 1u, 4)]
+        [TestCase((ushort)0x149, 0u, 0)]
+        public void MonCall_WithABuffer_CopiesItToTheNd100(ushort number, uint count, int copied)
+        {
+            CpuND500UC cpu = BufferCall(number, count, 3, out ushort[] m);
+            for (int i = 0; i < 48; i++)
+            {
+                Assert.That(BufferByte(m, i), Is.EqualTo(i < copied ? 0xB0 + i : 0x55), $"byte {i} of the ND-100 buffer");
+            }
+
+            Assert.That(m[MsgBase + 2], Is.EqualTo((ushort)3), "answered");
+            Assert.That(m[MsgBase + 9], Is.EqualTo((ushort)1), "a monitor call");
+            Assert.That(m[MsgBase + 10], Is.EqualTo((ushort)3), "the number of arguments");
+            Assert.That(m[MsgBase + 11], Is.EqualTo(number), "the number of the call");
+            Assert.That(((uint)m[MsgBase + 7] << 16) | m[MsgBase + 8], Is.EqualTo(ProgramLa + 21), "the return address");
+            Assert.That(((uint)m[MsgBase + 34] << 16) | m[MsgBase + 35], Is.EqualTo(Arg1Addr), "the address of the count");
+            Assert.That(((uint)m[MsgBase + 36] << 16) | m[MsgBase + 37], Is.EqualTo(0x2040u), "the address of the buffer");
+            Assert.That(((uint)m[MsgBase + 66] << 16) | m[MsgBase + 67], Is.EqualTo(count), "the count");
+            Assert.That(cpu.Regs.S1 & 0x100, Is.Zero, "K");
+            Assert.That(cpu.ExecCount[0x11B2], Is.EqualTo(1), "010662B");
+            Assert.That(cpu.ExecCount[0x11D8], Is.EqualTo(copied / 4), "010730B, once for each word");
+        }
+
+        /// <summary>
+        /// With arguments after the buffer the third one is fetched by another word (010700B and not 010706B), and after the copy the
+        /// microprogram goes on with the rest of them (010735B to 010740B): all of them are reported, and the buffer is copied.
+        /// </summary>
+        /// <param name="arguments">
+        /// The number of arguments.
+        /// </param>
+        [TestCase(4)]
+        [TestCase(5)]
+        public void MonCall_WithABuffer_AndMoreArguments_ReportsThemAll(int arguments)
+        {
+            CpuND500UC cpu = BufferCall(0x149, 12, arguments, out ushort[] m, (0x2060, 0x0A0B0C0D), (0x2068, 0x01020304));
+            for (int i = 0; i < 48; i++)
+            {
+                Assert.That(BufferByte(m, i), Is.EqualTo(i < 12 ? 0xB0 + i : 0x55), $"byte {i} of the ND-100 buffer");
+            }
+
+            Assert.That(m[MsgBase + 2], Is.EqualTo((ushort)3), "answered");
+            Assert.That(m[MsgBase + 10], Is.EqualTo((ushort)arguments), "the number of arguments");
+            Assert.That(((uint)m[MsgBase + 7] << 16) | m[MsgBase + 8], Is.EqualTo(ProgramLa + 6 + 5 * (uint)arguments), "the return address");
+            Assert.That(((uint)m[MsgBase + 36] << 16) | m[MsgBase + 37], Is.EqualTo(0x2040u), "the address of the buffer");
+            Assert.That(((uint)m[MsgBase + 38] << 16) | m[MsgBase + 39], Is.EqualTo(0x2060u), "the address of the fourth argument");
+            Assert.That(((uint)m[MsgBase + 70] << 16) | m[MsgBase + 71], Is.EqualTo(0x0A0B0C0Du), "the fourth argument");
+            if (arguments == 5)
+            {
+                Assert.That(((uint)m[MsgBase + 40] << 16) | m[MsgBase + 41], Is.EqualTo(0x2068u), "the address of the fifth argument");
+                Assert.That(((uint)m[MsgBase + 72] << 16) | m[MsgBase + 73], Is.EqualTo(0x01020304u), "the fifth argument");
+            }
+
+            Assert.That(cpu.Regs.S1 & 0x100, Is.Zero, "K");
+            Assert.That(cpu.ExecCount[0x11C0], Is.EqualTo(1), "010700B");
+        }
+
+        /// <summary>
+        /// A buffer of more than 4000B bytes (010717B), or a call with fewer than three arguments (010662B, 010663B, 010671B), copies
+        /// nothing: the first index register gets 174B and K goes on (010741B), and the call is reported all the same.
+        /// </summary>
+        /// <param name="count">
+        /// The number of bytes in the second argument.
+        /// </param>
+        /// <param name="arguments">
+        /// The number of arguments.
+        /// </param>
+        [TestCase(2049u, 3)]
+        [TestCase(12u, 2)]
+        public void MonCall_WithABuffer_ThatCannotBeCopied_SetsKAnd174(uint count, int arguments)
+        {
+            CpuND500UC cpu = BufferCall(0x149, count, arguments, out ushort[] m);
+            for (int i = 0; i < 48; i++)
+            {
+                Assert.That(BufferByte(m, i), Is.EqualTo(0x55), $"byte {i} of the ND-100 buffer");
+            }
+
+            Assert.That(cpu.Regs.X[0], Is.EqualTo(0x7Cu), "the first index register");
+            Assert.That(cpu.Regs.S1 & 0x100, Is.EqualTo(0x100u), "K");
+            Assert.That(m[MsgBase + 2], Is.EqualTo((ushort)3), "answered");
+            Assert.That(m[MsgBase + 10], Is.EqualTo((ushort)arguments), "the number of arguments");
+            Assert.That(m[MsgBase + 11], Is.EqualTo((ushort)0x149), "the number of the call");
+            Assert.That(cpu.ExecCount[0x11E1], Is.EqualTo(1), "010741B");
+        }
+
+        // Sends a read (10B) or write (11B) of the data memory of the process that has just stopped in its monitor call: ND-500 address
+        // 2040 hex, ND-100 address BufferWord, and a number of bytes (guide ND-05.012.01, 13.5 and 13.6). The data side of this process
+        // has paging off.
+        private static ushort[] DataMemoryMessage(ushort function, ushort count, out ArrayMicroMemory mem)
+        {
+            CpuND500UC cpu = ActivatedMonStart(out Nd3022Model nd3022, out mem, out _);
+            RunToIdle(cpu);
+            for (uint i = 0; i < 32; i++)
+            {
+                mem.Bytes[0x2040 + i] = (byte)(0xB0 + i);
+            }
+
+            ushort[] m = nd3022.Nd100Memory;
+            for (int i = 0; i < 24; i++)
+            {
+                m[BufferWord + i] = function == 8 ? (ushort)0x5555 : (ushort)(0xC0C1 + 0x202 * i);
+            }
+
+            m[MsgBase + 2] = 1;
+            m[MsgBase + 6] = function;
+            m[MsgBase + 7] = 0;
+            m[MsgBase + 8] = 0x2040;
+            m[MsgBase + 9] = 0;
+            m[MsgBase + 10] = BufferWord;
+            m[MsgBase + 11] = count;
+            nd3022.Activate(MsgBase);
+            cpu.Regs.S2 = 1u << 5;
+            RunToIdle(cpu);
+            Assert.That(m[MsgBase + 2], Is.EqualTo((ushort)3), "answered");
+            return m;
+        }
+
+        /// <summary>
+        /// Message function 10B reads the data memory of a process for the ND-100 (010010B to 010035B): words of 32 bits as long as the
+        /// count lasts, then 16 bits, then one byte, which goes to the high half of the ND-100 word and leaves the low half.
+        /// </summary>
+        /// <param name="count">
+        /// The number of bytes asked for.
+        /// </param>
+        [Test]
+        public void Micfu10_ReadsTheDataMemoryOfTheProcess([Values(0, 1, 2, 3, 4, 12, 13, 14, 15)] int count)
+        {
+            ushort[] m = DataMemoryMessage(8, (ushort)count, out _);
+            for (int i = 0; i < 40; i++)
+            {
+                Assert.That(BufferByte(m, i), Is.EqualTo(i < count ? 0xB0 + i : 0x55), $"byte {i} of the ND-100 buffer");
+            }
+        }
+
+        /// <summary>
+        /// Message function 11B writes the data memory of a process from the ND-100 (010040B to 010062B), the same way round: words of
+        /// 32 bits, then 16 bits, then one byte from the high half of the ND-100 word.
+        /// </summary>
+        /// <param name="count">
+        /// The number of bytes to write.
+        /// </param>
+        [Test]
+        public void Micfu11_WritesTheDataMemoryOfTheProcess([Values(0, 1, 2, 3, 4, 12, 13, 14, 15)] int count)
+        {
+            DataMemoryMessage(9, (ushort)count, out ArrayMicroMemory mem);
+            for (int i = 0; i < 32; i++)
+            {
+                Assert.That(mem.Bytes[0x2040 + i], Is.EqualTo((byte)(i < count ? 0xC0 + i : 0xB0 + i)), $"byte {i} of the ND-500 memory");
+            }
         }
     }
 }

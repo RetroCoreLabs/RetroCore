@@ -103,6 +103,64 @@ namespace RetroCore.Machines.AppleII.Tests
         }
 
         /// <summary>Bytes cannot be recorded, only sound.</summary>
+        /// <summary>
+        /// The cassette row's deck through the machine: a payload tape plays in the machine's time, the stop key
+        /// holds it, and the deck says that it only plays.
+        /// </summary>
+        [Test]
+        public void Player_PlaysInTheMachinesTime_AndStopHoldsIt()
+        {
+            string path = Path.Combine(Path.GetTempPath(), "RetroCoreA2TapeSlot-" + Guid.NewGuid().ToString("N") + ".cas");
+            File.WriteAllBytes(path, new byte[] { 0xA9, 0x01, 0x60 });
+            try
+            {
+                AppleIIMachine apple = new AppleIIPlusMachine();
+                ITapeDeckMachine decks = apple;
+                Assert.That(decks.GetTapeDeck(TapeSlot, 0), Is.Null, "this deck has no byte counter");
+                ITapeTransport deck = decks.GetTapeTransport(TapeSlot, 0)!;
+                Assert.That(deck, Is.SameAs(apple.Cassette));
+                Assert.That(decks.GetTapeTransport(TapeSlot, 1), Is.Null);
+                Assert.That(decks.GetTapeTransport("disk", 0), Is.Null);
+                Assert.That(deck.State, Is.EqualTo(TapeDeckState.NoTape));
+
+                Assert.That(((MachineBase)apple).MountFile(TapeSlot, 0, path, false, null), Is.True);
+                Assert.That(deck.State, Is.EqualTo(TapeDeckState.Playing));
+                Assert.That(deck.MotorControlled, Is.False);
+                Assert.That(deck.RecordMode, Is.EqualTo(TapeRecordMode.None));
+                Assert.That(deck.Note, Does.Contain("only played"));
+                Assert.That(deck.LengthSeconds, Is.GreaterThan(2.0), "the leader alone is 4000 half-cycles of 665 cycles");
+                Assert.That(deck.BlockCount, Is.EqualTo(0));
+
+                double before = deck.PositionSeconds;
+                apple.Run(20_000);
+                double after = deck.PositionSeconds;
+                Assert.That(after, Is.GreaterThan(before), "the tape runs with the machine");
+
+                deck.Stop();
+                double held = deck.PositionSeconds;
+                apple.Run(50_000);
+                Assert.That(deck.State, Is.EqualTo(TapeDeckState.Stopped));
+                Assert.That(deck.PositionSeconds, Is.EqualTo(held));
+
+                deck.Play();
+                apple.Run(20_000);
+                Assert.That(deck.State, Is.EqualTo(TapeDeckState.Playing));
+                Assert.That(deck.PositionSeconds, Is.GreaterThan(held));
+
+                deck.SeekSeconds(1.0);
+                Assert.That(deck.PositionSeconds, Is.EqualTo(1.0).Within(1e-5));
+                deck.WindToEnd();
+                Assert.That(deck.State, Is.EqualTo(TapeDeckState.AtEnd));
+                deck.Rewind();
+                Assert.That(deck.PositionSeconds, Is.EqualTo(0.0).Within(1e-5));
+                Assert.That(deck.State, Is.EqualTo(TapeDeckState.Playing));
+            }
+            finally
+            {
+                File.Delete(path);
+            }
+        }
+
         [Test]
         public void ANewTape_MustBeSound()
         {

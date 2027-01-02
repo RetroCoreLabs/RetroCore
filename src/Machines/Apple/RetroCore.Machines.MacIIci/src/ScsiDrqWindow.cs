@@ -31,6 +31,10 @@ namespace RetroCore.Machines.MacIIci
     /// has a byte ready, exactly as MAME's <c>mac_scsi_helper_device</c> halts the CPU. The chip
     /// alone cannot advance a target, so the card (which owns both chip and bus) does the pumping.
     /// </remarks>
+    // Board logic, not a chip with a part number: no maker, part number or year is stated.
+    [Chip(0,
+        Name = "SCSI pseudo-DMA window",
+        Description = "The two address ranges of the Macintosh IIci, $50006000-$50007FFF and $50012000-$50013FFF, where every byte access moves one data byte to or from the SCSI chip.")]
     internal sealed class ScsiDrqWindow : IMemoryDevice
     {
         readonly MacScsiController _controller;

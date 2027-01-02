@@ -70,7 +70,7 @@ namespace RetroCore.Machines.AppleI
         Files = new[] { "aci.rom", "apple1aci.rom" },
         Sizes = new[] { AppleICassetteInterface.ProgramBytes })]
     [MachineHelp("AppleI")]
-    public sealed class AppleIMachine : MachineBase, IGraphicsMachine, IInputMachine
+    public sealed class AppleIMachine : MachineBase, IGraphicsMachine, IInputMachine, ITapeDeckMachine
     {
         // ROM region — the image covers $E000..$FFFF (8 KB) and
         // contains Integer BASIC ($E000), Krusader ($F000), and WozMon
@@ -330,6 +330,38 @@ namespace RetroCore.Machines.AppleI
 
             CpuMOS6502 cpu = new CpuMOS6502(bus, CpuLevel6502.NMOS);
             return (bus, cpu, keyboard, display, pia, romReport);
+        }
+
+        /// <summary>
+        /// Gives no byte counter: the tape of this machine is recorded sound and counts in time only
+        /// (<see cref="GetTapeTransport"/>).
+        /// </summary>
+        /// <param name="slotId">
+        /// The slot id.
+        /// </param>
+        /// <param name="unit">
+        /// The unit within the slot.
+        /// </param>
+        /// <returns>
+        /// Always null.
+        /// </returns>
+        public ITapeDeck? GetTapeDeck(string slotId, int unit) => null;
+
+        /// <summary>
+        /// Gives the tape recorder to the tape row of the storage window and to the <c>tape.*</c> commands.
+        /// </summary>
+        /// <param name="slotId">
+        /// The slot id.
+        /// </param>
+        /// <param name="unit">
+        /// The unit within the slot.
+        /// </param>
+        /// <returns>
+        /// The recorder for the tape slot, unit 0; otherwise null.
+        /// </returns>
+        public ITapeTransport? GetTapeTransport(string slotId, int unit)
+        {
+            return unit == 0 && string.Equals(slotId, TapeSlot, StringComparison.OrdinalIgnoreCase) ? _tape : null;
         }
 
         // A file with sound in it is played from its start as soon as it goes in. A new or empty file is a

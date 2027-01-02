@@ -16,6 +16,10 @@ namespace RetroCore.Machines.Amiga.Board
     // The two 8520s in $A00000-$BFFFFF, or only in $BF0000-$BFFFFF where Gayle selects them. Address line 12 low selects CIA-A, on the low half of the data
     // bus; line 13 low selects CIA-B, on the high half; both low selects both. Lines 11 to 8 give the
     // register. Amiga Hardware Reference Manual, appendix F; the decoding is the board's.
+    // Board logic, not a chip with a part number: no maker, part number or year is stated.
+    [Chip(0,
+        Name = "CIA address decoder",
+        Description = "Board logic that selects the two 8520 chips: address line 12 low for CIA-A on the low half of the data bus, line 13 low for CIA-B on the high half.")]
     internal sealed class AmigaCiaDecoder : IWordBusDevice
     {
         private readonly MOS6526 _ciaA;

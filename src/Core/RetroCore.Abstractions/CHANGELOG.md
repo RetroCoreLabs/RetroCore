@@ -6,6 +6,21 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [0.1.0] - Unreleased
 
+### Added - the keys, the state and the time of a cassette deck (2027-01-01)
+- `ITapeTransport`: play, stop, record, rewind, wind to the end, a state (`TapeDeckState`), the place and the length in
+  seconds, named places on the tape and a note in words. `ITapeDeckMachine.GetTapeTransport` gives it for a storage slot;
+  `TapeDecks` holds the words and numbers the storage window and the `tape.*` commands share. `ITapeDeck`, the counter in
+  bytes, stays as it was.
+
+### Added - a part can state no year
+- `ChipAttribute.YearIsStated`: false for a part whose `[Chip]` gives no `Year`, such as board logic, a memory window or
+  a keyboard matrix. Tools show no year for it; before, they showed 1970.
+
+### Added - names for the channels of a chip
+- `ChipIndirectRegisterMapAttribute.ChannelNames`: a chip whose data sheet calls its channels A and B (or its ports
+  A and B) says so, and tools show "channel A" where they showed "ch0". `ChannelLabel(channel)` on the attribute and on
+  `ChipRegisterDescriptor` gives the text to show. A chip that gives no names is shown by number as before.
+
 ### Fixed - registers on the ports of a chip that also has memory (2026-12-31)
 - `ChipRegisterMapAttribute.OnPorts`: the registers of the map are I/O ports. A chip with ports and memory, such as the
   ULA of the ZX Spectrum, showed a byte of its screen memory in place of the port.

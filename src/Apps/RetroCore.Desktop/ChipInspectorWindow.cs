@@ -1113,7 +1113,7 @@ namespace RetroCore.Desktop
                 {
                     if (attr.PartNumber.Length > 0 && attr.PartNumber != "N/A") summary.Append(attr.PartNumber);
                     if (attr.Manufacturer.Length > 0) summary.Append(summary.Length > 0 ? " · " : string.Empty).Append(attr.Manufacturer);
-                    if (attr.Year > 1970) summary.Append(summary.Length > 0 ? " · " : string.Empty).Append(attr.Year.ToString(CultureInfo.InvariantCulture));
+                    if (attr.YearIsStated) summary.Append(summary.Length > 0 ? " · " : string.Empty).Append(attr.Year.ToString(CultureInfo.InvariantCulture));
                 }
 
                 // A class without data about the part is named after the class; saying it twice helps nobody.

@@ -15,6 +15,10 @@ namespace RetroCore.Machines.Amiga.Board
     // data lines still hold what the 68000 fetched last, the word after its instruction, and a read gives
     // that; a program in the ROM reads 0, as the ROM is not on the same lines. A write does nothing. (Not
     // in the Commodore manuals.)
+    // Addresses with nothing fitted: no maker, part number or year is stated.
+    [Chip(0,
+        Name = "Empty addresses",
+        Description = "The addresses where nothing answers: a read gives the word the processor fetched last, and a write does nothing.")]
     internal sealed class EmptyAddresses : IMemoryDevice
     {
         private const uint RomStart = 0xF80000;

@@ -32,6 +32,10 @@ namespace RetroCore.Machines.Coco.Chips
     /// modes use the authentic GIME character generator (<see cref="GimeFont"/>) with
     /// the per-cell attribute byte (foreground/background palette index + underline).
     /// </remarks>
+    // One face of a part that carries its maker and part number elsewhere: none is stated here.
+    [Chip(0,
+        Name = "GIME video output",
+        Description = "The picture of the Color Computer 3: the modes of the Color Computer 1 and 2 from the MC6847, or the GIME's own graphics and 40 and 80 column text.")]
     public sealed class GimeVideo : DisplayChipBase, IDisplayChip
     {
         // HRES (bits 4:2 of $FF99) → bytes per row.

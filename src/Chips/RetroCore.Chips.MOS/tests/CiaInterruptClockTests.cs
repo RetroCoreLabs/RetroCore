@@ -124,9 +124,13 @@ namespace RetroCore.Chips.MOS.Tests
         }
 
         /// <summary>
-        /// The first chip has everything gone in the clock after a read of an interrupt that has come; the later ones
-        /// show the old bits for that one clock more (a logic design made from the study of the 8521, compared with real
-        /// chips; dd0dtest).
+        /// A read of an interrupt that has come, and a read in the clock after it. When the first read is later than
+        /// F+1 the first chip has everything gone in the clock after it; the later chips show the old bits for that one
+        /// clock more (a logic design made from the study of the 8521, compared with real chips; dd0dtest). When the
+        /// first read is in F+1, the clock in which bit 7 and the pin come, the read after it has bit 7 once more, and
+        /// the pin stays high: test 0D of dd0dtest makes these two reads with INC $DD0D,X, which writes the second
+        /// value back and the value plus 1 after it. On a real 6526 the interrupts of timer A go on after that, so the
+        /// value had bit 7 set and the mask was left as it was; with 0 the program would have cleared the mask bit.
         /// </summary>
         /// <param name="source">
         /// Interrupt bit.
@@ -135,14 +139,18 @@ namespace RetroCore.Chips.MOS.Tests
         /// Clocks from F to the first read.
         /// </param>
         [Test]
-        public void ReadAgainInTheNextClock_GivesNothing(
+        public void ReadAgainInTheNextClock_GivesNothing_OrBitSevenRightAfterItCame(
             [Values(FromTimerA, FromTimerB, FromFlagPin)] byte source, [Values(1, 2, 9)] int late)
         {
             CiaTestChip cia = About(source, source, out long flag);
             cia.RunTo(flag + late);
             Assert.That(cia.Read(Interrupt), Is.EqualTo(0x80 | source), "R");
             cia.Run(1);
-            Assert.That(cia.Read(Interrupt), Is.Zero, "R+1");
+            Assert.That(cia.LineLow, Is.False, "pin, R+1");
+            Assert.That(cia.Read(Interrupt), Is.EqualTo(late == 1 ? 0x80 : 0), "R+1");
+            cia.Run(1);
+            Assert.That(cia.LineLow, Is.False, "pin, R+2");
+            Assert.That(cia.Read(Interrupt), Is.Zero, "R+2");
         }
 
         /// <summary>

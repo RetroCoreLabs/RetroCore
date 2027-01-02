@@ -52,7 +52,19 @@ namespace RetroCore.Abstractions.Chips
         /// <summary>
         /// Year of initial release or public introduction.
         /// </summary>
+        /// <remarks>
+        /// Leave it unset for a part with no year to state, such as board logic, a memory window or a keyboard matrix.
+        /// The default, 1970, stands for "not stated": see <see cref="YearIsStated"/>.
+        /// </remarks>
         public int Year { get; set; } = 1970;
+
+        /// <summary>
+        /// True when <see cref="Year"/> was given. A tool shows no year for a part that states none.
+        /// </summary>
+        public bool YearIsStated
+        {
+            get { return Year > 1970; }
+        }
 
         // --- Optional sound-specific extensions ---
 

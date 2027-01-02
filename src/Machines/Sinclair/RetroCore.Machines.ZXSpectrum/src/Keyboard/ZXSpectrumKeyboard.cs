@@ -8,6 +8,7 @@
 using System.Collections.Generic;
 using RetroCore.Abstractions.Input;
 using RetroCore.Chips.Base;
+using RetroCore.Abstractions.Chips;
 
 namespace RetroCore.Machines.ZXSpectrum.Keyboard
 {
@@ -34,6 +35,10 @@ namespace RetroCore.Machines.ZXSpectrum.Keyboard
     /// The physical (on-screen) keyboard does NOT match the electrical matrix, so
     /// display coordinates are supplied for a faithful 4-row virtual keyboard.
     /// </remarks>
+    // A key matrix, not a chip: no maker, part number or year is stated.
+    [Chip(0,
+        Name = "Keyboard matrix",
+        Description = "The key matrix of the ZX Spectrum, 8 half rows of 5 keys, read on port $FE: address lines A8 to A15 pick the half rows.")]
     public sealed class ZXSpectrumKeyboard : MatrixKeyboardBase
     {
         private const int ColumnCount = 5;

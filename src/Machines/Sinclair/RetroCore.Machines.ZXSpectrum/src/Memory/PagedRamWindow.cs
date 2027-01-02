@@ -6,6 +6,7 @@
 //
 
 using RetroCore.SystemBus.Memory;
+using RetroCore.Abstractions.Chips;
 
 namespace RetroCore.Machines.ZXSpectrum.Memory
 {
@@ -21,6 +22,10 @@ namespace RetroCore.Machines.ZXSpectrum.Memory
     /// window when that bank is selected is visible at the other address too —
     /// exactly as the real hardware behaves.
     /// </remarks>
+    // A part of the memory map, not one chip: no maker, part number or year is stated.
+    [Chip(0,
+        Name = "Paged RAM window",
+        Description = "A memory window that shows one of several RAM banks; on the ZX Spectrum 128 it is $C000-$FFFF with one of eight banks, picked by port $7FFD.")]
     public sealed class PagedRamWindow : MemoryBase
     {
         private readonly byte[][] _banks;

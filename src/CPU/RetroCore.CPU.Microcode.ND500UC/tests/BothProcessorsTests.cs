@@ -101,7 +101,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
             ReadOnlySpan<uint> all =
             [
                 r.I1, r.I2, r.I3, r.I4, r.A1, r.A2, r.A3, r.A4, r.E1, r.E2, r.E3, r.E4, r.PC, r.L, r.B, r.R,
-                r.TOS, r.LL, r.HL, r.THA, r.CED, r.CAD, r.PS, r.OTE1, r.OTE2, r.CTE1, r.CTE2, r.MTE1, r.MTE2, r.TEMM1, r.TEMM2,
+                r.TOS, r.LL, r.HL, r.THA, r.CED, r.CAD, r.PS, cpu.OwnTrapEnables1, cpu.OwnTrapEnables2, r.CTE1, r.CTE2, r.MTE1, r.MTE2, r.TEMM1, r.TEMM2,
                 cpu.IsDataMMUEnabled() ? 1u : 0, cpu.IsProgramMMUEnabled() ? 1u : 0,
             ];
             all.CopyTo(to);

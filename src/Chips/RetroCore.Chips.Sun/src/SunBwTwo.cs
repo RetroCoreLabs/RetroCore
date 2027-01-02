@@ -718,6 +718,10 @@ namespace RetroCore.Chips.Sun
         /// <summary>
         /// The video memory, as a device of its own.
         /// </summary>
+        // A part of the memory map, not one chip: no maker, part number or year is stated.
+        [Chip(0,
+            Name = "bwtwo video memory",
+            Description = "The video memory of the bwtwo black-and-white screen.")]
         private sealed class FramebufferRam : IMemoryDevice, IMovableDevice
         {
             internal readonly byte[] Bytes = new byte[VideoMemorySize];
@@ -781,6 +785,10 @@ namespace RetroCore.Chips.Sun
         /// sundev/bw2reg.h, BW2_RES_SENSE_LOWRES). It cannot be written.
         /// </summary>
         [ChipRegisterMap(typeof(SunP4MonitorSenseRegister))]
+        // Board logic, not a chip with a part number: no maker, part number or year is stated.
+        [Chip(0,
+            Name = "bwtwo monitor sense register",
+            Description = "Read-only register that tells the size of the screen: bit 7 is 1 for the screen of 1152 by 900.")]
         private sealed class MonitorSenseRegister : IMemoryDevice, IMovableDevice
         {
             private const uint WindowSize = 4;

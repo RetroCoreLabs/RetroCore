@@ -95,7 +95,7 @@ namespace RetroCore.Commands.BuiltIn.Modules
                     attr?.Name ?? chip.GetType().Name,
                     attr?.PartNumber ?? string.Empty,
                     attr?.Manufacturer ?? string.Empty,
-                    attr != null ? attr.Year.ToString(CultureInfo.InvariantCulture) : string.Empty,
+                    attr != null && attr.YearIsStated ? attr.Year.ToString(CultureInfo.InvariantCulture) : string.Empty,
                     spaceName,
                     DescribeWindow(chip, ctx),
                     ClassifyMapKind(chip),
@@ -131,7 +131,7 @@ namespace RetroCore.Commands.BuiltIn.Modules
             table.AddRow("Name", attr.Name);
             table.AddRow("PartNumber", attr.PartNumber);
             table.AddRow("Manufacturer", attr.Manufacturer);
-            table.AddRow("Year", attr.Year.ToString(CultureInfo.InvariantCulture));
+            table.AddRow("Year", attr.YearIsStated ? attr.Year.ToString(CultureInfo.InvariantCulture) : "(not stated)");
             table.AddRow("Frequency (nominal)", attr.Frequency > 0 ? attr.Frequency.ToString("N0", CultureInfo.InvariantCulture) + " Hz" : "(not set)");
 
             // Scheduler-driven runtime frequency (different from the nominal
@@ -547,7 +547,8 @@ namespace RetroCore.Commands.BuiltIn.Modules
                 return;
             }
 
-            string place = chipLabel + (register.IsIndirect && register.ChannelCount > 1 ? " ch" + channel.ToString(CultureInfo.InvariantCulture) : string.Empty)
+            // The channel by the name the chip gives it (channel A, port B), else by its number.
+            string place = chipLabel + (register.IsIndirect && register.ChannelCount > 1 ? " " + register.ChannelLabel(channel) : string.Empty)
                 + "." + register.Name;
             if (!ChipRegisterInspection.TryReadRegister(chip, register, channel, live, out ulong value, out string? reason))
             {
@@ -675,7 +676,7 @@ namespace RetroCore.Commands.BuiltIn.Modules
                 return;
             }
 
-            string chanLabel = map.ChannelCount > 1 ? " ch" + channel.ToString(CultureInfo.InvariantCulture) : string.Empty;
+            string chanLabel = map.ChannelCount > 1 ? " " + map.ChannelLabel(channel) : string.Empty;
             ulong value;
             try
             {
@@ -721,7 +722,9 @@ namespace RetroCore.Commands.BuiltIn.Modules
                         val = "not known";
                         note = reason ?? string.Empty;
                     }
-                    table.AddRow(ch.ToString(CultureInfo.InvariantCulture), r.Index.ToString(CultureInfo.InvariantCulture), r.Name, val, note);
+                    // The number is what --channel takes; the name the chip gives the channel stands beside it.
+                    string channelText = ch.ToString(CultureInfo.InvariantCulture) + (r.ChannelNames != null ? " " + r.ChannelLabel(ch) : string.Empty);
+                    table.AddRow(channelText, r.Index.ToString(CultureInfo.InvariantCulture), r.Name, val, note);
                 }
             }
             ctx.Output.WriteTable(table);

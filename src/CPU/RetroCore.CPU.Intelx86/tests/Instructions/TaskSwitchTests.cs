@@ -27,7 +27,7 @@ namespace RetroCore.CPU.Intelx86.Tests.Instructions
         // GDT layout:
         //   0x08: ring-0 code (non-conf 32-bit) base 0xA0000  D=1 flags=0x4
         //   0x10: ring-0 data base 0xB0000
-        //   0x28: TSS-A available (type 0x9), base TssBaseA, limit 0x67
+        //   0x28: TSS-A busy (type 0xB): the running task, base TssBaseA, limit 0x67
         //   0x30: TSS-B available (type 0x9), base TssBaseB, limit 0x67
         //   0x38: IDT task gate target → TSS-B selector 0x30
         private static (Cpu8086 cpu, TestBus bus) MakeCpu386Pm()
@@ -37,7 +37,11 @@ namespace RetroCore.CPU.Intelx86.Tests.Instructions
             cpu.Reset();
             SeedSeg(bus, GdtBase + 0x08, 0xFFFF, 0x000A0000, 0x9A, 0x4);   // 32-bit code
             SeedSeg(bus, GdtBase + 0x10, 0xFFFF, 0x000B0000, 0x92, 0);
-            SeedSeg(bus, GdtBase + 0x28, 0x0067, TssBaseA,   0x89, 0);     // type 0x9 = 32-bit TSS avail
+            // The running task's descriptor is busy (type 0xB), as LTR leaves it: "The loaded TSS is marked busy"
+            // (see LtrTests). TR is loaded by hand below, so the busy bit is set by hand here. IRET with NT set
+            // returns to a busy task only (386 DX manual of 1990, IRET, page 17-79), so with an available
+            // descriptor here the two IRET tests below had a task to return to that no real machine has.
+            SeedSeg(bus, GdtBase + 0x28, 0x0067, TssBaseA,   0x8B, 0);
             SeedSeg(bus, GdtBase + 0x30, 0x0067, TssBaseB,   0x89, 0);
 
             cpu.Registers.State.GdtrBase = GdtBase;

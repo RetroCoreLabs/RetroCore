@@ -30,6 +30,10 @@ namespace RetroCore.Chips.Apple.SCSI
     ///    register access, which for the usual <c>$580200</c> window is register 0, the current
     ///    SCSI data.
     /// </remarks>
+    // Board logic, not a chip with a part number: no maker, part number or year is stated.
+    [Chip(0,
+        Name = "SCSI address decoder",
+        Description = "Board logic of the Macintosh Plus and SE at $580000-$5FFFFF: sends an access to one of the eight NCR 5380 registers or to the pseudo-DMA data path.")]
     public sealed class CompactMacScsiDecoder : IMemoryDevice
     {
         private const uint PseudoDmaSelect = 0x200;

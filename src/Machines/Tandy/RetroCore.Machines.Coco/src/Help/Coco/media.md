@@ -15,6 +15,31 @@ Put your files in these folders of the RetroCore data folder.
 
 Not tested by hand on this machine; the automatic tests read and write tapes.
 
+### The keys of the recorder
+
+The window "Disks" has a row under the tape with the keys of a cassette recorder. Each key is also a command for the
+console.
+
+| In the row | Command | What it does |
+|---|---|---|
+| rewind | `tape.rewind` | winds the tape back to its start |
+| play | `tape.play` | the tape plays while the computer has the motor on, as during `CLOAD` |
+| stop | `tape.stop` | holds the tape, also while the computer has the motor on |
+| record | `tape.record` | what the computer saves is recorded from where the tape stands. Not there for a read-only tape |
+| wind to the end | `tape.end` | winds the tape to its end, to save after what is on it |
+| the bar | `tape.seek 1:30` | shows where the tape is, in time. Drag it to move the tape |
+| the box "go to" | `tape.seek GAME` | type a time (`90` or `1:30`) or the name of a program and press Enter |
+| the list of programs | `tape.seek --place 2` | the programs on the tape with the time each starts at; pick one to go to it |
+
+- Under the bar: the time and the length of the tape, what the recorder is doing, and the name of the program the tape
+  is at. `tape.status` says the same in the console, and lists the programs.
+- A tape that goes in has its play key down, so `CLOAD` needs no key. "Ready, the computer starts the tape" means that a
+  key is down and the computer has the motor off.
+- `CSAVE` records with the play key down too: the recorder sees that the computer is sending. The record key is for
+  being sure.
+
+The keys were not tried by hand in the window; the recorder behind them and the row are tested.
+
 ## A floppy
 
 The file `disk11.rom` must be in the ROM folder.

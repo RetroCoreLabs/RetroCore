@@ -1376,6 +1376,10 @@ namespace RetroCore.Machines.Sun2
         /// Main RAM from the bwtwo copy block to the end of memory, with each write inside the
         /// block also written to the frame buffer.
         /// </summary>
+        // A part of the memory map, not one chip: no maker, part number or year is stated.
+        [Chip(0,
+            Name = "Main RAM with the bwtwo copy block",
+            Description = "Main RAM from the copy block of the bwtwo screen to the end of memory: a write inside the block also goes to the video memory.")]
         private sealed class BwTwoCopyBlock : IMemoryDevice
         {
             private readonly byte[] _ram;

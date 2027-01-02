@@ -9,6 +9,7 @@ using System.Collections.Generic;
 using RetroCore.Abstractions.Input;
 using RetroCore.Chips.Base;
 using RetroCore.Chips.MOS.CIA.MOS6526;
+using RetroCore.Abstractions.Chips;
 
 namespace RetroCore.Machines.C128.Keyboard
 {
@@ -89,6 +90,10 @@ namespace RetroCore.Machines.C128.Keyboard
     /// therefore every other matrix machine — completely untouched.
     /// </para>
     /// </remarks>
+    // A key matrix, not a chip: no maker, part number or year is stated.
+    [Chip(0,
+        Name = "Keyboard matrix",
+        Description = "The key matrix of the C128: 8 columns driven by port A of CIA 1 and three more, K0 to K2, by register $D02F of the VIC, all read on port B of CIA 1.")]
     public sealed class C128KeyboardMatrix : CommodoreKeyboardMatrix
     {
         // C128 character ROM (uppercase/graphics charset in the first 2 KB), used to

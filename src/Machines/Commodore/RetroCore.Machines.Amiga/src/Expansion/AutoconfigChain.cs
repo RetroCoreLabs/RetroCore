@@ -14,6 +14,10 @@ namespace RetroCore.Machines.Amiga.Expansion
     // configuration area at $E80000, a placed card answers at its address. When a card is placed, or
     // told to shut up, the next one takes its turn (Hardware Reference Manual, appendix K, "The
     // Autoconfig Mechanism"). With no cards nothing answers here.
+    // Board logic, not a chip with a part number: no maker, part number or year is stated.
+    [Chip(0,
+        Name = "Expansion bus (Autoconfig)",
+        Description = "The expansion cards as the processor sees them: the first card without an address answers in the configuration area at $E80000, a placed card at its own address.")]
     internal sealed class AutoconfigChain : IWordBusDevice, IMovableDevice
     {
         private const uint ConfigurationArea = 0xE80000;

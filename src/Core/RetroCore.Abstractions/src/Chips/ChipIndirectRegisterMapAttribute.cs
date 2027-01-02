@@ -6,6 +6,7 @@
 //
 
 using System;
+using System.Globalization;
 
 namespace RetroCore.Abstractions.Chips
 {
@@ -56,6 +57,18 @@ namespace RetroCore.Abstractions.Chips
         public int ChannelCount { get; set; } = 1;
 
         /// <summary>
+        /// Optional names of the channels, one for each channel and in the order of the channel index, written as the
+        /// chip's data sheet writes them: <c>"channel A"</c> and <c>"channel B"</c> for the SCC, <c>"port A"</c> and
+        /// <c>"port B"</c> for the Z80 PIO. Tools show the name where they would show the channel index. Null, the
+        /// default, for a chip whose data sheet numbers its channels: tools then show <c>ch0</c>, <c>ch1</c> and so on.
+        /// </summary>
+        /// <remarks>
+        /// The channel index that <see cref="IIndirectRegisterFile.PeekIndirectRegister"/> takes stays a number.
+        /// A name is only how a tool shows that number; see <see cref="ChannelLabel"/>.
+        /// </remarks>
+        public string[]? ChannelNames { get; set; }
+
+        /// <summary>
         /// Width of each logical register in bytes: 1, 2 or 4. Default 1. Set to 2 for
         /// chips whose logical registers are 16-bit (e.g. the Am7990 LANCE
         /// CSR0..3); tooling then reads them via
@@ -82,6 +95,42 @@ namespace RetroCore.Abstractions.Chips
         public ChipIndirectRegisterMapAttribute(Type registerEnum)
         {
             RegisterEnum = registerEnum ?? throw new ArgumentNullException(nameof(registerEnum));
+        }
+
+        /// <summary>
+        /// The text a tool shows for one channel: its name from <see cref="ChannelNames"/> when the chip gives one,
+        /// else <c>ch</c> and the channel index.
+        /// </summary>
+        /// <param name="channel">
+        /// Channel index, 0-based.
+        /// </param>
+        /// <returns>
+        /// The name of the channel, or <c>ch0</c>, <c>ch1</c> and so on for a chip that names no channels.
+        /// </returns>
+        public string ChannelLabel(int channel)
+        {
+            return LabelOf(ChannelNames, channel);
+        }
+
+        /// <summary>
+        /// The text a tool shows for one channel of a chip with the given channel names.
+        /// </summary>
+        /// <param name="channelNames">
+        /// The names of the channels in the order of the channel index, or null for a chip that names none.
+        /// </param>
+        /// <param name="channel">
+        /// Channel index, 0-based.
+        /// </param>
+        /// <returns>
+        /// The name at <paramref name="channel"/> when there is one, else <c>ch</c> and the channel index.
+        /// </returns>
+        internal static string LabelOf(string[]? channelNames, int channel)
+        {
+            if (channelNames != null && channel >= 0 && channel < channelNames.Length && !string.IsNullOrWhiteSpace(channelNames[channel]))
+            {
+                return channelNames[channel];
+            }
+            return "ch" + channel.ToString(CultureInfo.InvariantCulture);
         }
     }
 }

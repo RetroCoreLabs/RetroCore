@@ -23,6 +23,10 @@ namespace RetroCore.Devices.Isa
     /// The bytes stay over a machine reset, as the memory chips on a card do (nothing clears
     /// them but the software).
     /// </remarks>
+    // A part of the memory map, not one chip: no maker, part number or year is stated.
+    [Chip(0,
+        Name = "Card memory",
+        Description = "Read and write memory on an expansion card, at a fixed address on the bus; it keeps its bytes over a reset of the machine.")]
     public sealed class IsaCardMemory : IMemoryDevice
     {
         // ── Fields ──

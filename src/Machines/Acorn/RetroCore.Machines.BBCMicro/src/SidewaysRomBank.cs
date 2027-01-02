@@ -34,6 +34,10 @@ namespace RetroCore.Machines.BBCMicro
     /// <c>*SRLOAD</c> / <c>*SRWRITE</c> target. RAM contents persist across a soft
     /// reset (the OS only re-scans them; it never clears them).</para>
     /// </remarks>
+    // A part of the memory map, not one chip: no maker, part number or year is stated.
+    [Chip(0,
+        Name = "Sideways ROM sockets $8000-$BFFF",
+        Description = "The 16 paged ROM and RAM slots of 16 KB that share the addresses $8000-$BFFF; the low four bits of ROMSEL ($FE30) pick the one that is seen.")]
     public sealed class SidewaysRomBank : ChipBase, IMemoryDevice
     {
         /// <summary>Number of logical sideways ROM sockets.</summary>

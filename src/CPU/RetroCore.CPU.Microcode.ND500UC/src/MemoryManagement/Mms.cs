@@ -1171,14 +1171,9 @@ namespace RetroCore.CPU.Microcode.ND500UC
             int slot = sequential
                 ? PartBase + SequentialBase + (int)(Stsb & 0xFF)
                 : PresentedIndex;
-            if (slot >= PartBase + PartSize)
-            {
-                // The sequential section is full (STSB = 0377 = 255 entries,
-                // §3.17.8.14). Nothing in the manual describes an overflow
-                // behaviour; fall back to the hashed slot rather than corrupt
-                // the neighbouring part.
-                slot = PresentedIndex;
-            }
+            // The top of the sequential part is a register of 8 bits (NEC-01 3.17.8.14), so the place is always one of the 256 of this part and
+            // the hardware has no case of its own for a full part. The microprogram keeps it from filling: 012171B adds one to the top,
+            // 012172B tests bit 8 of the sum, and on a carry 012173B goes to 012176B and not on to 012174B and 012175B, which store the new top.
             LastWriteSlot = slot;
             ref TsbEntry e = ref Tsb[slot];
             e.Valid = true;

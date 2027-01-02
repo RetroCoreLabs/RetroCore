@@ -513,6 +513,12 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
             // Where the microprogram loads the limits it also chooses what is watched: with HL under LL all that is outside them (012556B, 012557B).
             r.WatchesOutsideLimits = r.Hl < r.Ll;
             r.Am[12] = RegU(iRegs, "cad", 0);
+
+            // AM#37 says whether the program is inside a trap handler: the trap routine sets it to 1 when it starts one (011624B) and
+            // tests it before that (011617B), and a start of the process sets it to all ones (011370B). The processor is shared by all
+            // cases, so a case that ended in a handler left the 1 for the next case, which then took no trap of its own. The cases start
+            // outside a handler.
+            r.Am[31] = 0xFFFFFFFF;
             r.Al[15] = RegU(iRegs, "ps", 0);
             ulong iSt = iRegs.ValueKind == JsonValueKind.Object && iRegs.TryGetProperty("st", out JsonElement stE)
                 ? unchecked((ulong)stE.GetInt64()) : 0;

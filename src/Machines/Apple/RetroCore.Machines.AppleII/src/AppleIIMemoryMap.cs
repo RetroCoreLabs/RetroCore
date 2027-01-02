@@ -37,6 +37,10 @@ namespace RetroCore.Machines.AppleII
     ///   <item><description><c>$E000..$FFFF</c> — LC shared RAM (aux when ALTZP) if <see cref="AppleIISoftSwitches.LcReadRam"/>; otherwise internal ROM.</description></item>
     /// </list>
     /// </summary>
+    // A part of the memory map, not one chip: no maker, part number or year is stated.
+    [Chip(0,
+        Name = "Memory map",
+        Description = "All memory of the Apple II and IIe outside the I/O page $C000-$C0FF: main and auxiliary RAM, the language card RAM and the ROMs, switched by the soft switches.")]
     public sealed class AppleIIMemoryMap : IMemoryDevice
     {
         /// <summary>Size of the main/aux RAM window (<c>$0000..$BFFF</c>).</summary>

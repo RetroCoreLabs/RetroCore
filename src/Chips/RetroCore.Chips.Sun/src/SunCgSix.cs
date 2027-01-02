@@ -2163,6 +2163,10 @@ namespace RetroCore.Chips.Sun
         /// 1 MB color VRAM, exposed as a separate <see cref="IMemoryDevice"/>
         /// so the machine installs it at the VRAM physical base address.
         /// </summary>
+        // A part of the memory map, not one chip: no maker, part number or year is stated.
+        [Chip(0,
+            Name = "cgsix video memory",
+            Description = "The 1 MB colour video memory of the cgsix frame buffer.")]
         private sealed class CgSixVram : IMemoryDevice, IMovableDevice
         {
             public event AddressesChangedHandler? AddressesChanged;

@@ -47,6 +47,10 @@ namespace RetroCore.Machines.C64
     /// "Additional Product Terms for #CASRAM"). A write in character ROM mode does reach the RAM,
     /// because the PLA selects that ROM for reads only.
     /// </remarks>
+    // A part of the memory map, not one chip: no maker, part number or year is stated.
+    [Chip(0,
+        Name = "I/O area $D000-$DFFF",
+        Description = "The addresses $D000-$DFFF of the C64, which show the I/O chips with the colour RAM, the character ROM or the RAM under them, as the PLA sets it from the port of the 6510.")]
     public sealed class C64IoBlock : IMemoryDevice, IChipHost
     {
         private const uint Base = 0xD000;

@@ -22,6 +22,11 @@ namespace RetroCore.Machines.AppleII
     /// Technical Reference Manual, page 189: the signal is "AC coupled"), so a cone that stays where it is
     /// goes silent.</para>
     /// </summary>
+    // A speaker on a one-bit switch, not a chip: no maker, part number or year is stated.
+    [Chip(0,
+        Name = "Speaker",
+        Description = "The built-in speaker: every access to $C030 moves the cone to its other position.",
+        Channels = 1)]
     public sealed class AppleIISpeaker : IChip, ISoundChip, ISchedulableDevice
     {
         /// <summary>Peak amplitude of the square wave. Kept modest so mixing with future chips doesn't clip.</summary>

@@ -69,7 +69,8 @@ namespace RetroCore.Desktop.Controls
             OffsetText = register.IsIndirect
                 ? "#" + ChipNumberText.Format((ulong)register.Index, register.Index > 0xFF ? 16 : 8, octal)
                 : ChipNumberText.Format(register.Offset, offsetDigits * 4, octal);
-            Name = register.Name + (register.ChannelCount > 1 ? " ch" + channel.ToString(CultureInfo.InvariantCulture) : string.Empty);
+            // The channel by the name the chip gives it (channel A, port B), else by its number.
+            Name = register.Name + (register.ChannelCount > 1 ? " " + register.ChannelLabel(channel) : string.Empty);
             DisplayName = Name + (register.Bank != null ? "  [" + register.Bank + "]" : string.Empty);
 
             _grid = new Grid { RowDefinitions = new RowDefinitions("Auto,Auto"), MinHeight = 24 };

@@ -22,6 +22,10 @@ namespace RetroCore.Chips.Creative
     /// <para>No address line takes part (no decoder sits on P0 or P2), so every address of the
     /// 64 KB space reaches the same two latches. The DSP 2.02 program only uses MOVX @R0.</para>
     /// </remarks>
+    // Two latches on the card, not one chip: no maker, part number or year is stated.
+    [Chip(0,
+        Name = "DSP mailbox latches (U18, U19)",
+        Description = "The two one-byte latches through which the PC and the 8051 of the Sound Blaster DSP hand each other bytes.")]
     public sealed class SoundBlaster20DspMailboxes : IMemoryDevice
     {
         // ── Fields ──

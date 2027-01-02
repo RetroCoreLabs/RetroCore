@@ -356,6 +356,12 @@ namespace RetroCore.Hosting.Machines.Bootstrap
             registry.AddModule(new MediaCommandModule(session, RetroCore.Media.Catalogue.MediaCatalogueRegistry.CreateDefault(), catalogue, savedSettings));
             scanSkip.Add("media");
 
+            // tape.* — the keys of the attached machine's cassette deck (play, stop, record, rewind, wind to the
+            // end, move, status): what the tape row of the storage window does. Needs the session to find the
+            // machine; registered explicitly so the reflection scan does not build it without one.
+            registry.AddModule(new TapeCommandModule(session));
+            scanSkip.Add("tape");
+
             // net.* — attach the machine's NIC to a host backend (pcap). Registered explicitly so it
             // gets the session (the reflection scan would otherwise pick the degraded parameterless ctor).
             registry.AddModule(new NetworkCommandModule(session));

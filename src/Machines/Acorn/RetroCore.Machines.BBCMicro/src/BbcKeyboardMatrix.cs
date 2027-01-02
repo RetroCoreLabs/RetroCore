@@ -8,6 +8,7 @@
 using System.Collections.Generic;
 using RetroCore.Abstractions.Input;
 using RetroCore.Chips.Base;
+using RetroCore.Abstractions.Chips;
 
 namespace RetroCore.Machines.BBCMicro
 {
@@ -44,6 +45,10 @@ namespace RetroCore.Machines.BBCMicro
     /// <c>[</c>→<c>@</c>, <c>0</c> has no shifted output, etc.
     /// </para>
     /// </remarks>
+    // A key matrix, not a chip: no maker, part number or year is stated.
+    [Chip(0,
+        Name = "Keyboard matrix",
+        Description = "The key matrix of the BBC Micro, 10 columns by 8 rows (13 columns with the keypad of the Master), scanned through port A of the system VIA.")]
     public sealed class BbcKeyboardMatrix : MatrixKeyboardBase
     {
         /// <summary>Indicator id for the CAPS LOCK lamp (driven by addressable-latch output 6).</summary>

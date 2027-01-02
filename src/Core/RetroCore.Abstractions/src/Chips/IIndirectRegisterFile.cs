@@ -29,6 +29,8 @@ namespace RetroCore.Abstractions.Chips
         /// Register-bank / channel index, <c>0</c>-based. Always 0 for
         /// single-channel chips; 0 = channel A, 1 = channel B on the dual-channel
         /// SCC / SIO. (See <see cref="ChipIndirectRegisterMapAttribute.ChannelCount"/>.)
+        /// A chip whose data sheet letters its channels gives their names in
+        /// <see cref="ChipIndirectRegisterMapAttribute.ChannelNames"/>; the index stays a number here.
         /// </param>
         /// <param name="registerIndex">
         /// Logical register index (the integer value of the register enum member,

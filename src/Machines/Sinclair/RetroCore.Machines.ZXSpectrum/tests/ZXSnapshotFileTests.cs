@@ -748,6 +748,54 @@ namespace RetroCore.Machines.ZXSpectrum.Tests
         }
 
         /// <summary>
+        /// The same warning reaches the two callers that show it to the user: the loader behind
+        /// <c>machine.load</c> and a dropped file (<see cref="MachineBase.TryLoadFile(string, out string)"/>), and the
+        /// shared program loader behind a file dropped on the window (<see cref="ProgramFileLoader"/>), which gives it
+        /// as the note and not as a problem. A saved game without an add-on gives no note.
+        /// </summary>
+        [Test]
+        public void SavedGameWithInterface1_GivesItsWarningAsTheNoteOfTheLoad()
+        {
+            SpectrumSnapshot s = Sample48K();
+            byte[] file = Z80File.Write(s);
+            string plain = TempFile(".z80");
+            File.WriteAllBytes(plain, file);
+            file[34] = 1;   // byte 34, hardware: 1 is "48k + If.1"
+            string path = TempFile(".z80");
+            File.WriteAllBytes(path, file);
+            try
+            {
+                ZXSpectrumMachine m = new ZXSpectrumMachine("48k");
+                Assert.That(m.TryLoadFile(path, out string note), Is.True);
+                Assert.That(note, Does.Contain("Loaded without the ZX Interface 1"));
+                Assert.That(m.TryLoadFile(path), Is.True, "the call without a note still loads");
+
+                Assert.That(ProgramFileLoader.TryLoad(m, path, autoRun: true, out string problem, out string loaderNote), Is.True);
+                Assert.That(problem, Is.Empty, "a file that loaded has no problem");
+                Assert.That(loaderNote, Is.EqualTo(note));
+                Assert.That(ProgramFileLoader.TryLoad(m, path, autoRun: true, out problem), Is.True);
+                Assert.That(problem, Is.Empty);
+
+                Assert.That(m.TryLoadFile(plain, out note), Is.True);
+                Assert.That(note, Is.Empty, "nothing was left out");
+                Assert.That(ProgramFileLoader.TryLoad(m, plain, autoRun: true, out problem, out loaderNote), Is.True);
+                Assert.That(loaderNote, Is.Empty);
+
+                string missing = Path.Combine(Path.GetTempPath(), "no-such-saved-game-" + Guid.NewGuid().ToString("N") + ".z80");
+                Assert.That(m.TryLoadFile(missing, out note), Is.False);
+                Assert.That(note, Is.Empty);
+                Assert.That(ProgramFileLoader.TryLoad(m, missing, autoRun: true, out problem, out loaderNote), Is.False);
+                Assert.That(problem, Is.Not.Empty);
+                Assert.That(loaderNote, Is.Empty, "a file that did not load has a problem and no note");
+            }
+            finally
+            {
+                File.Delete(path);
+                File.Delete(plain);
+            }
+        }
+
+        /// <summary>
         /// A 48K game loads into the 128: its three banks are at the 48K addresses, and the paging port has the
         /// value of 48K mode, $30 - ROM 1 and the lock.
         /// </summary>

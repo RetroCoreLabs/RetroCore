@@ -105,6 +105,37 @@ namespace RetroCore.Chips.Zilog.Tests
             Assert.That(Shown(sio, "WR4Modes", 0), Is.Zero);
         }
 
+        /// <summary>
+        /// The two channels of the SCC and of the SIO are shown as channel A and channel B and the two ports of the PIO
+        /// as port A and port B, as their data sheets write them. The four channels of the CTC keep their numbers.
+        /// </summary>
+        [Test]
+        public void Channels_AreShownAsTheDataSheetsNameThem()
+        {
+            Z8530SCC scc = new Z8530SCC("scc-test");
+            Assert.That(ChannelShown(scc, "WR4Modes", 0), Is.EqualTo("channel A"));
+            Assert.That(ChannelShown(scc, "WR4Modes", 1), Is.EqualTo("channel B"));
+
+            Z80SIO2 sio = new Z80SIO2(0x00, "sio-test");
+            Assert.That(ChannelShown(sio, "WR4Modes", 0), Is.EqualTo("channel A"));
+            Assert.That(ChannelShown(sio, "WR4Modes", 1), Is.EqualTo("channel B"));
+
+            Z80PIO pio = new Z80PIO(0x00, "PIO0", PioRegisterMap.Standard);
+            Assert.That(ChannelShown(pio, "Mode", 0), Is.EqualTo("port A"));
+            Assert.That(ChannelShown(pio, "Mode", 1), Is.EqualTo("port B"));
+
+            Z80CTC ctc = new Z80CTC(CtcPort, "CTC0");
+            Assert.That(ChannelShown(ctc, "TimeConstant", 0), Is.EqualTo("ch0"));
+            Assert.That(ChannelShown(ctc, "TimeConstant", 3), Is.EqualTo("ch3"));
+        }
+
+        private static string ChannelShown(object chip, string register, int channel)
+        {
+            Assert.That(ChipRegisterInspection.TryResolveRegister(chip, register, out ChipRegisterDescriptor? found), Is.True, register + " is not listed");
+            Assert.That(found!.ChannelCount, Is.GreaterThan(channel), register + " has no such channel");
+            return found.ChannelLabel(channel);
+        }
+
         private static ulong Shown(object chip, string register, int channel = 0)
         {
             Assert.That(ChipRegisterInspection.TryResolveRegister(chip, register, out ChipRegisterDescriptor? found), Is.True, register + " is not listed");

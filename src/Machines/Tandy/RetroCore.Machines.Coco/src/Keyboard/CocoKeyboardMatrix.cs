@@ -7,6 +7,7 @@
 
 using RetroCore.Abstractions.Input;
 using RetroCore.Chips.Base;
+using RetroCore.Abstractions.Chips;
 
 namespace RetroCore.Machines.Coco.Keyboard
 {
@@ -39,6 +40,10 @@ namespace RetroCore.Machines.Coco.Keyboard
     /// to PIA0 Port B and reads the row byte from PIA0 Port A. A pressed key
     /// pulls its row bit low while its column is strobed.
     /// </remarks>
+    // A key matrix, not a chip: no maker, part number or year is stated.
+    [Chip(0,
+        Name = "Keyboard matrix",
+        Description = "The key matrix of the Color Computer, 8 columns by 7 rows: port B of PIA 0 drives the columns and port A reads the rows.")]
     public sealed class CocoKeyboardMatrix : MatrixKeyboardBase
     {
         /// <summary>

@@ -188,6 +188,8 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
             uint p = 0;
             Run(cpu =>
             {
+                // The handler starts with a transfer to the interface of the ND-100 (007570B), so there has to be one.
+                cpu.IoSink = new Nd3022Model();
                 cpu.Regs.S1 |= status;
                 cpu.Regs.S2 |= (uint)S2TrapStatus.ActivateFromNd100;
             }, cpu =>

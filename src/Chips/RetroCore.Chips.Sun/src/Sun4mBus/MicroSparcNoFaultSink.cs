@@ -20,6 +20,10 @@ namespace RetroCore.Chips.Sun.Sun4mBus
     /// a load returns. ASSUMPTION, not a documented value: it reads 0, the value the CPU memory
     /// interface also gives a faulted load; a store is dropped. See BUGS.md.
     /// </remarks>
+    // A part of the memory map, not one chip: no maker, part number or year is stated.
+    [Chip(0,
+        Name = "No-fault access sink (microSPARC)",
+        Description = "Where a supervisor access goes when the NF bit of the MMU held back its fault: nothing is read or written, and a load gets 0.")]
     public sealed class MicroSparcNoFaultSink : ChipBase, IMemoryDevice
     {
         /// <summary>

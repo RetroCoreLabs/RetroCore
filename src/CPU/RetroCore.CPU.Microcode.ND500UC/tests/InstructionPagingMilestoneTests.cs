@@ -901,5 +901,53 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
                 Assert.That(mem.Bytes[ProgramPhys + i], Is.EqualTo((byte)(first + i)), $"ND-500 byte {i}");
             }
         }
+
+        /// <summary>
+        /// Message functions 34B and 35B with an address that is not a multiple of four. The microprogram looks at bit 1 only
+        /// (010100B, 010101B and 010143B, 010144B): with that bit on the answer is status 4 and nothing moves (010130B, 010175B);
+        /// with only bit 0 on the bytes move from the odd address.
+        /// </summary>
+        /// <param name="function">
+        /// 34B reads, 35B writes.
+        /// </param>
+        /// <param name="offset">
+        /// The two lowest bits of the address.
+        /// </param>
+        [Test]
+        public void InstructionMemoryMessages_LookAtBit1OfTheAddress(
+            [Values((ushort)0x1C, (ushort)0x1D)] ushort function, [Values(1u, 2u, 3u)] uint offset)
+        {
+            byte[] program = [0x11, 0x12, 0x13, 0x14, 0x15, 0x16, 0x17, 0x18, 0x19, 0x1A, 0x1B, 0x1C];
+            CpuND500UC cpu = ActivatedStart(program, mapProgramPage: true,
+                out Nd3022Model nd3022, out ArrayMicroMemory mem);
+            const uint Buffer = 0x200;
+            ushort[] m = nd3022.Nd100Memory;
+            m[MsgBase + 6] = function;
+            m[MsgBase + 7] = (ushort)((ProgramLa + offset) >> 16);
+            m[MsgBase + 8] = (ushort)(ProgramLa + offset);
+            m[MsgBase + 10] = (ushort)Buffer;
+            m[MsgBase + 11] = 8;
+            bool writes = function == 0x1D;
+            for (int i = 0; i < 4; i++)
+            {
+                m[Buffer + i] = (ushort)(writes ? 0xC1C2 + 0x0202 * i : 0x5555);
+            }
+
+            RunToIdle(cpu);
+            bool refused = (offset & 2) != 0;
+            Assert.That(m[MsgBase + 2], Is.EqualTo((ushort)(refused ? 4 : 3)), "status");
+            for (uint i = 0; i < 12; i++)
+            {
+                bool moved = !refused && i >= offset && i < offset + 8;
+                Assert.That(mem.Bytes[ProgramPhys + i], Is.EqualTo((byte)(writes && moved ? 0xC1 + i - offset : 0x11 + i)), $"ND-500 byte {i}");
+            }
+
+            for (uint i = 0; i < 8; i++)
+            {
+                ushort word = m[Buffer + i / 2];
+                byte want = writes ? (byte)(0xC1 + i) : refused ? (byte)0x55 : (byte)(0x11 + offset + i);
+                Assert.That((byte)((i & 1) == 0 ? word >> 8 : word), Is.EqualTo(want), $"ND-100 byte {i}");
+            }
+        }
     }
 }
