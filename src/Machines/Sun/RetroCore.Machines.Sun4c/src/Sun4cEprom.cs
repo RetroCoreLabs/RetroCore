@@ -31,6 +31,10 @@ namespace RetroCore.Machines.Sun4c
     /// An EPROM is not written by the CPU. A write is dropped, the same as the read-only memory
     /// region this device replaced.
     /// </remarks>
+    // A real chip on the board, but no document at hand names its maker, part number or year: none is stated.
+    [Chip(0,
+        Name = "Boot EPROM",
+        Description = "The boot EPROM of the Sun-4c, one byte wide on the 8-bit I/O data bus, so that a read of a word takes four byte cycles.")]
     public sealed class Sun4cEprom : IMemoryDevice
     {
         private readonly byte[] _data;
