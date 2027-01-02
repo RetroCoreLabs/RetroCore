@@ -23,11 +23,11 @@ namespace RetroCore.Commands.BuiltIn.Tests
         public void Alone_ListsTheParts()
         {
             RecordingContext ctx = Run("licences");
-            Assert.That(ctx.Sink.Lines, Does.Contain("  RetroCore.Buses.SCSI"));
+            Assert.That(ctx.Sink.Lines, Does.Contain("  RetroCore.Devices.SCSI"));
         }
 
         [TestCase("licences scsi")]
-        [TestCase("licenses RetroCore.Buses.SCSI")]
+        [TestCase("licenses RetroCore.Devices.SCSI")]
         public void WithAPart_ShowsItsNotices(string line)
         {
             RecordingContext ctx = Run(line);
