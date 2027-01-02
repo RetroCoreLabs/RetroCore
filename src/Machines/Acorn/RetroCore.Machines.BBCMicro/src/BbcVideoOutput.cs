@@ -54,6 +54,10 @@ namespace RetroCore.Machines.BBCMicro
     ///
     /// Not modelled: a field that shows teletext lines below bitmap lines. The teletext lines of it are black.
     /// </remarks>
+    // The video path of the board as one part, not one chip: no maker, part number or year is stated.
+    [Chip(0,
+        Name = "Video output",
+        Description = "The picture of the BBC Micro: teletext from the SAA5050 in MODE 7, else the bitmap that the 6845 and the Video ULA make from screen memory.")]
     public sealed class BbcVideoOutput : DisplayChipBase, IDisplayChip
     {
         /// <summary>Framebuffer width — matches the SAA5050 / [Machine] window so MODE 7 and bitmap share one geometry.</summary>

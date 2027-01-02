@@ -39,6 +39,10 @@ namespace RetroCore.Machines.BBCMicro
         /// chosen like a ROM and belong to the <see cref="SidewaysRomBank"/>. The paged RAM covers the lower
         /// 12 KB of such a page as it covers a ROM; that follows from section 5.4.2, the note does not speak of it.
     /// </remarks>
+    // A part of the memory map, not one chip: no maker, part number or year is stated.
+    [Chip(0,
+        Name = "Memory $0000-$BFFF (Model B+)",
+        Description = "Main RAM, the 20 KB of shadow RAM, the 12 KB of paged RAM and the sideways ROM window of the Model B+, switched by bit 7 of $FE34 and bit 7 of $FE30.")]
     public sealed class BbcBPlusMemory : ChipBase, IMemoryDevice
     {
         /// <summary>First address owned by this device.</summary>
