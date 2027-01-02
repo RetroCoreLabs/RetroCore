@@ -6,6 +6,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [0.1.0] - Unreleased
 
+### Added - a floppy disk as tracks of sectors with ID fields (2027-01-02)
+- `IFloppyTrackDisk` and `FloppySectorId`: a disk that says for each track which sectors it holds, with the C, H, R and N
+  of each ID field, the two status bytes a read of the sector gives, and the data; it takes a written sector and a
+  formatted track. For disk controllers that find a sector by its ID field.
+
 ### Added - the keys, the state and the time of a cassette deck (2027-01-01)
 - `ITapeTransport`: play, stop, record, rewind, wind to the end, a state (`TapeDeckState`), the place and the length in
   seconds, named places on the tape and a note in words. `ITapeDeckMachine.GetTapeTransport` gives it for a storage slot;
