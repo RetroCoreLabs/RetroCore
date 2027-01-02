@@ -40,8 +40,8 @@ namespace RetroCore.CPU.Intelx86.Tests.Instructions
     /// would have run next, as for every interrupt.
     /// </para>
     /// <para>
-    /// The checks made AFTER the new task's state is loaded (steps 5 to 17 of Table 7-1) are not in this package
-    /// and have no tests here.
+    /// The checks made AFTER the new task's state is loaded (steps 5 to 17 of Table 7-1) are tested in
+    /// TaskSwitchLoadedStateTests.
     /// </para>
     /// </remarks>
     [TestFixture]
@@ -138,8 +138,8 @@ namespace RetroCore.CPU.Intelx86.Tests.Instructions
 
         // An interrupt from outside arrives between two instructions. The program has run one NOP at CodeStart;
         // the address saved for the handler is the next instruction, CodeStart + 1, and not the NOP.
-        // The error code is not looked at: for an event from outside the manual sets the EXT bit of an error code
-        // (section 9.8, page 9-12), which this package does not do for a fault inside a task switch.
+        // The error code is not looked at here: for an event from outside it has the EXT bit set (section 9.8,
+        // page 9-12), which TaskSwitchExternalErrorCodeTests tests.
         [TestCase(CpuLevel.Intel80286)]
         [TestCase(CpuLevel.Intel80386)]
         [TestCase(CpuLevel.Intel80486)]

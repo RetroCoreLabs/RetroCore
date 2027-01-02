@@ -435,9 +435,53 @@ changed. A fault from one of them is taken in the running task, and for a
 `CALL`, `JMP`, `INT n` or `IRET` the address saved for the handler is the
 address of that instruction, so the handler can repair the cause and run the
 instruction again. An interrupt from outside that goes through a task gate
-keeps the address of the instruction that would have run next. After these
-checks the state is saved and the new task's state is loaded; the checks
-Intel lists for that second part are not made (section 10).
+keeps the address of the instruction that would have run next, and the error
+code of its fault has the EXT bit (bit 0) set.
+
+After these checks the switch is made. The state of the running task is saved
+in its TSS. Every register in the new TSS is put in place, the segment
+selectors as plain numbers with no descriptor behind them; TR names the new
+task, its TSS is busy, and for a `CALL` or an interrupt the back link is
+written and NT is set. Then the loaded selectors are checked, in the order
+LDT, CS, SS, DS, ES, FS, GS, and each one that passes gets its descriptor:
+
+| Check                                                       | 80286          | 80386 and later |
+|-------------------------------------------------------------|----------------|-----------------|
+| LDT selector: in the GDT, inside it, an LDT descriptor, present | #TS(LDT selector) | #TS(LDT selector) |
+| CS: inside its table and a code segment                     | #TS(selector)  | #TS(selector)   |
+| CS: present                                                 | #NP(selector)  | #NP(selector)   |
+| CS: DPL equal to the RPL of the selector (conforming: not above it) | #TS(selector) | #TS(selector) |
+| SS: inside its table                                        | #SS(selector)  | #TS(selector)   |
+| SS: a writable data segment                                 | #GP(selector)  | #TS(selector)   |
+| SS: present                                                 | #SS(selector)  | #SS(selector)   |
+| SS: DPL equal to the privilege level of the new task        | #SS(selector)  | #TS(selector)   |
+| SS: RPL equal to the DPL                                    | not checked    | #TS(selector)   |
+| DS, ES, FS, GS: inside its table, and data or readable code | #GP(selector)  | #TS(selector)   |
+| DS, ES, FS, GS: present                                     | #NP(selector)  | #NP(selector)   |
+| DS, ES, FS, GS: DPL not below the privilege level of the new task, unless conforming | #GP(selector) | #TS(selector) |
+
+The privilege level of the new task is the RPL of its CS selector. A null
+selector is allowed in DS, ES, FS and GS. A null LDT selector is allowed too:
+the task then has no local table, and a selector with the local bit set gives
+#GP when it is loaded. A virtual-8086 task (VM set in the flags of its TSS)
+loads its segment registers the real-mode way and only its LDT selector is
+checked.
+
+A fault from this second part is taken in the new task: the address saved for
+the handler is the first instruction of the new task, which has not run, and
+the handler's stack comes from the new task's TSS. Nothing is loaded after
+the fault, so the registers that were not yet checked hold their selector and
+cannot be used to reach memory. Intel's manuals say the handler of #TS must
+be a task behind a task gate, so that it has registers it can trust.
+
+The order in which a real processor checks the registers is not known: the
+tables of the 80286 and the 80386 manuals list them in different orders, and
+Intel's manual of 1997 calls the order model specific. It matters only when
+more than one selector is wrong.
+
+The entry point of the new task is not checked against the limit of its code
+segment by the switch itself. The fetch of the first instruction does it, with
+the same result: #GP(0) in the new task, its first instruction not run.
 
 What is saved and loaded:
 
@@ -484,17 +528,6 @@ Every task switch sets CR0.TS.
   logged and dropped.
 - **LOADALL** (`0F 05` on the 80286, `0F 07` on the 80386 and later) and
   **ICEBP** (`F1`) only write a line in the log.
-- **Checks on the loaded state of a new task.** After a task switch has
-  loaded the registers from the new TSS, a real processor checks the LDT
-  selector and the selectors of CS, SS, DS, ES, FS and GS (valid, present,
-  right type, right privilege level) and raises #TS, #NP or #SS in the new
-  task. Here the segment registers of the new task are loaded with
-  `SegmentLoader.Load`, which checks only that a selector lies inside its
-  table, and the instruction pointer is not checked against the limit of
-  the new code segment.
-- **The EXT bit in the error code of a fault inside a task switch.** When
-  an interrupt from outside goes through a task gate and the new TSS is
-  refused, the error code is the selector without the EXT bit.
 - **Stack limit on a return.** Far `RET` and `IRET` do not check that the
   words they pop lie inside the stack segment before they pop them.
 - **`IRET` with NT set and no TSS loaded** writes a line in the log and does

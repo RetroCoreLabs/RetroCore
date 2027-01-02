@@ -134,9 +134,34 @@ When the new TSS was not present (#NP) or its limit was too small (#TS), the add
 one after the far `JMP`, far `CALL` or `INT n`, so a handler that repaired the TSS and returned skipped the switch. The
 saved address is now the instruction's, and the fault is taken in the old task with nothing saved into its TSS (Intel
 386 DX Programmer's Reference Manual, 1990, section 7.5 step 2 page 7-9, Table 7-1 page 7-10, section 9.9.10 page
-9-17). An interrupt from outside that goes through a task gate keeps the address of the next instruction. The checks
-Intel lists for the state loaded from the new TSS (Table 7-1, steps 5 to 17) are not made; see
-`docs/protected-mode.md`, "What is not modelled". Tests: `tests/Instructions/TaskSwitchFaultStageTests.cs`.
+9-17). An interrupt from outside that goes through a task gate keeps the address of the next instruction. Tests:
+`tests/Instructions/TaskSwitchFaultStageTests.cs`.
+
+#### A task switch checks the state it loads from the new TSS
+
+The LDT selector and the segment selectors of the new task were loaded with a routine that looks only at the bounds of
+the descriptor table. Its #GP was raised in the middle of the load, and the switch then went on loading the other
+registers and the stack pointer over the state of the handler, with TR still naming the old task. The switch now puts
+every register of the new TSS in place, sets TR, the back link, NT and CR0.TS, and then checks the LDT selector, CS, SS,
+DS, ES, FS and GS: inside the table, right type, present, right privilege level. A fault is taken in the new task with
+the selector that failed as error code and the new task's first instruction as saved address, and nothing is loaded
+after it (Intel 386 DX Programmer's Reference Manual, 1990, section 7.5 step 5 page 7-9, Table 7-1 page 7-10, Table 9-4
+page 9-17: #TS, #NP for a code or data segment that is not present, #SS for a stack segment that is not present; 80286
+manual of 1987, Table 8-1 page 8-6, which has #SS and #GP for the stack and data segments where the 386 has #TS). The
+table of checks is in `docs/protected-mode.md`, section 8. Tests: `tests/Instructions/TaskSwitchLoadedStateTests.cs`.
+
+#### A task whose TSS holds a null LDT selector has no local table
+
+A task switch to a TSS with a null LDT selector kept the base and limit of the old task's LDT, so the new task could
+load the old task's local segments. The LDT register is now left as `LLDT` with a null operand leaves it (Intel 386 DX
+Programmer's Reference Manual, 1990, LLDT, page 17-102): a selector with the local bit set gives #GP. Tests:
+`tests/Instructions/TaskSwitchNullLdtTests.cs`.
+
+#### The error code of a fault inside a task switch has the EXT bit for an interrupt from outside
+
+When an interrupt from outside went through a task gate and the task switch found a fault, the error code was the
+selector alone. Bit 0, the EXT bit, is now set (Intel 386 DX Programmer's Reference Manual, 1990, section 9.8 page 9-12
+and section 9.9.10 page 9-17). Tests: `tests/Instructions/TaskSwitchExternalErrorCodeTests.cs`.
 
 #### MOV CR0 with PG set and PE clear is refused with #GP
 
