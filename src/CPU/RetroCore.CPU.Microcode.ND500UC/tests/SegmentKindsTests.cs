@@ -11,10 +11,10 @@ using NUnit.Framework;
 namespace RetroCore.CPU.Microcode.ND500UC.Tests
 {
     /// <summary>
-    /// The kinds of entry in the table of physical segments, on the data side: what a read through each gives, and the faults.
+    /// The kinds of entry in the table of physical segments, for a data segment and for a program segment: what a read or a run through each gives, and the faults.
     /// </summary>
     /// <remarks>
-    /// The walk is the microprogram's, 012074B to 012140B. The capability of the data segment gives the number of the physical segment; its entry in the
+    /// The walk is the microprogram's, 012074B to 012140B for data and 012212B to 012265B for instructions. The capability of the segment gives the number of the physical segment; its entry in the
     /// table has a page number in bits 0 to 13 and a kind in bits 14 and 15 (012116B to 012122B):
     ///  - kind 0: the segment is that one page.
     ///  - kind 1: the page is an index of pages, with bits 11 to 20 of the address as the place in it (012224B to 012233B).
@@ -43,7 +43,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
 
         // Runs a program that reads a word at the address into R1 and then has an instruction code that does not exist. Gives what the ND-100 gets: the
         // trap, P, the address, the physical segment and the status word, and R1. The word at the address is 12345678H.
-        private static (uint Number, uint P, uint Address, uint PhysicalSegment, uint Status, uint Read) Run(uint segmentEntry, uint address, uint firstIndexEntry = SecondIndexPage, uint secondIndexEntry = Moved)
+        private static (uint Number, uint P, uint Address, uint PhysicalSegment, uint Status, uint Read) Run(uint segmentEntry, uint address, uint firstIndexEntry = SecondIndexPage, uint secondIndexEntry = Moved, bool program = false)
         {
             CpuND500UC cpu = new CpuND500UC(TestImage.LoadStore());
             cpu.Reset();
@@ -56,15 +56,26 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
 
             memory.Write(1 * 2, 2, CapabilityPage);
             memory.Write(PhysicalSegment * 2, 2, segmentEntry);
-            memory.Write(CapabilityPage * 2048 + 66, 2, 0x8000 | PhysicalSegment);
+            memory.Write(CapabilityPage * 2048 + (program ? 2u : 66u), 2, (program ? 0u : 0x8000u) | PhysicalSegment);
             memory.Write(FirstIndexPage * 2048 + ((address >> 21) & 63) * 2, 2, firstIndexEntry);
             memory.Write(SecondIndexPage * 2048 + ((address >> 11) & 1023) * 2, 2, secondIndexEntry);
-            memory.Write(Moved * 2048 + (address & 2047), 4, 0x12345678);
-
-            memory.Write(Context, 4, Program);
-            memory.Write(Context + 18 * 4, 4, (MmsChannel.ProccPon << 16) | 1);
-            byte[] program = [0x0C, 0xC4, (byte)(address >> 24), (byte)(address >> 16), (byte)(address >> 8), (byte)address, 0x00];
-            program.CopyTo(memory.Bytes, (int)Program);
+            if (program)
+            {
+                // The segment is a program segment, and the program is at the address: NOOP and an instruction code that does not exist. The capability
+                // of program segment 1 is at 2 in the capability page (012246B to 012250B), and bits 24 to 31 of word 18 of the process block are the
+                // paging bits of the instruction side (011514B, 011515B).
+                memory.Write(Moved * 2048 + (address & 2047), 2, 0x0300);
+                memory.Write(Context, 4, address);
+                memory.Write(Context + 18 * 4, 4, (MmsChannel.ProccPon << 24) | (MmsChannel.ProccPon << 16) | 1);
+            }
+            else
+            {
+                memory.Write(Moved * 2048 + (address & 2047), 4, 0x12345678);
+                memory.Write(Context, 4, Program);
+                memory.Write(Context + 18 * 4, 4, (MmsChannel.ProccPon << 16) | 1);
+                byte[] read = [0x0C, 0xC4, (byte)(address >> 24), (byte)(address >> 16), (byte)(address >> 8), (byte)address, 0x00];
+                read.CopyTo(memory.Bytes, (int)Program);
+            }
 
             ushort[] m = card.Nd100Memory;
             m[Message] = 0xFFFF;
@@ -142,6 +153,67 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
         {
             (uint Number, uint P, uint Address, uint PhysicalSegment, uint Status, uint Read) end = Run(0xC000 | FirstIndexPage, Segment + 0x1004);
             Assert.That((end.Number, end.P), Is.EqualTo((0x29u, Program)));
+        }
+
+        /// <summary>
+        /// The same kinds of entry for a program segment: the program is at the address and runs there.
+        /// </summary>
+        /// <param name="segmentEntry">
+        /// The entry of the segment in the table of physical segments.
+        /// </param>
+        /// <param name="address">
+        /// The address of the program.
+        /// </param>
+        [TestCase(Moved, Segment + 0x104, Description = "one page (012242B to 012244B)")]
+        [TestCase(0x4000 | SecondIndexPage, Segment + 0x1004, Description = "one level of index (012236B to 012241B)")]
+        [TestCase(0x8000 | FirstIndexPage, Segment + 0x1004, Description = "two levels of index, first entry 0 (012234B, 012235B)")]
+        [TestCase(0x8000 | FirstIndexPage, Segment + 0x401004, Description = "two levels of index, first entry 2")]
+        public void RunsThroughTheEntry(uint segmentEntry, uint address)
+        {
+            (uint Number, uint P, uint Address, uint PhysicalSegment, uint Status, uint Read) end = Run(segmentEntry, address, program: true);
+            Assert.That((end.Number, end.P.ToString("X")), Is.EqualTo((IllegalInstruction, (address + 1).ToString("X"))));
+        }
+
+        /// <summary>
+        /// The faults of each kind of entry for a program segment: a page fault (46B) at the address, with the cause of the data side and bit 6 on
+        /// (012406B to 012412B).
+        /// </summary>
+        /// <param name="segmentEntry">
+        /// The entry of the segment in the table of physical segments.
+        /// </param>
+        /// <param name="address">
+        /// The address of the program.
+        /// </param>
+        /// <param name="firstIndexEntry">
+        /// The entry of the address in the first index.
+        /// </param>
+        /// <param name="secondIndexEntry">
+        /// The entry of the address in the second index.
+        /// </param>
+        /// <param name="cause">
+        /// The cause in the low byte of the status word of the message.
+        /// </param>
+        [TestCase(0u, Segment + 0x1004, SecondIndexPage, Moved, 0x40u, Description = "no page number in the segment entry (012261B, 012406B)")]
+        [TestCase(0x8000 | FirstIndexPage, Segment + 0x401004, 0u, Moved, 0x41u, Description = "two levels: no second index (012367B, 012370B, 012407B)")]
+        [TestCase(0x8000 | FirstIndexPage, Segment + 0x401004, SecondIndexPage, 0u, 0x42u, Description = "two levels: no page (012372B, 012373B, 012410B)")]
+        [TestCase(0x4000 | SecondIndexPage, Segment + 0x1004, SecondIndexPage, 0u, 0x42u, Description = "one level: no page")]
+        [TestCase(Moved, Segment + 0x904, SecondIndexPage, Moved, 0x44u, Description = "one page: the address is past the page (012242B, 012243B, 012411B)")]
+        [TestCase(0x4000 | SecondIndexPage, Segment + 0x201004, SecondIndexPage, Moved, 0x45u, Description = "one level: the address is past the index (012236B, 012237B, 012412B)")]
+        public void FaultOfTheProgramEntry(uint segmentEntry, uint address, uint firstIndexEntry, uint secondIndexEntry, uint cause)
+        {
+            (uint Number, uint P, uint Address, uint PhysicalSegment, uint Status, uint Read) end = Run(segmentEntry, address, firstIndexEntry, secondIndexEntry, true);
+            Assert.That((end.Number, end.P.ToString("X"), end.Address.ToString("X"), end.PhysicalSegment, end.Status & 0xFF),
+                Is.EqualTo((PageFault, address.ToString("X"), address.ToString("X"), PhysicalSegment, cause)));
+        }
+
+        /// <summary>
+        /// A program segment entry with both kind bits on: the process stops with trap 51B at the address (012264B, 012265B, 012414B, 011211B).
+        /// </summary>
+        [Test]
+        public void ProgramEntryWithBothKindBits()
+        {
+            (uint Number, uint P, uint Address, uint PhysicalSegment, uint Status, uint Read) end = Run(0xC000 | FirstIndexPage, Segment + 0x1004, program: true);
+            Assert.That((end.Number, end.P), Is.EqualTo((0x29u, Segment + 0x1004)));
         }
     }
 }
