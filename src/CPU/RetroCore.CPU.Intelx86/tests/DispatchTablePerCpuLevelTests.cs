@@ -186,7 +186,7 @@ namespace RetroCore.CPU.Intelx86.Tests
             // Manual (1992), which has no CPUID instruction page; it tells a 486 from a 386 by
             // the AC flag (486prm.txt lines 5225-5227). Decided by the owner;
             // a later 486 DX with CPUID is a separate CPU type
-            // (src/docs/architecture/i486dx-later-cpu-plan.md). Earlier this test
+            // (CpuLevel.Intel80486DX). Earlier this test
             // expected the CPUID handler.
             Assert.That(table.Secondary[0xA2], Is.EqualTo((OpHandler)DispatchTable.OpInvalid),
                 "On the early 80486 SX, Secondary[0xA2] (CPUID) must be OpInvalid.");

@@ -17,8 +17,8 @@ namespace RetroCore.CPU.Intelx86.Tests.Instructions
     /// <para>The CPUID tests call the handler directly instead of running <c>0F A2</c>:
     /// <see cref="CpuLevel.Intel80486"/> is the early i486 SX, which has no
     /// CPUID instruction, and the dispatch table leaves that slot invalid (Early486Tests). The
-    /// handler is kept for the later 486 DX CPU type in
-    /// src/docs/architecture/i486dx-later-cpu-plan.md, so its answers stay pinned
+    /// handler is kept for the later 486 DX CPU type
+    /// (<see cref="CpuLevel.Intel80486DX"/>), so its answers stay pinned
     /// here.</para>
     /// <para>The fixture runs twice, once on each 486 type
     /// (<see cref="CpuLevel.Intel80486"/>, the early part, and
