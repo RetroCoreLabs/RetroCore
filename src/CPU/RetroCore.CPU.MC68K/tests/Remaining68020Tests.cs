@@ -477,33 +477,6 @@ namespace RetroCore.CPU.MC68K.Tests
         }
 
         // ================================================================
-        // CALLM / RTM — Module Call/Return (stubbed)
-        // ================================================================
-
-        [Test]
-        public void CALLM_DoesNotCrash()
-        {
-            // CALLM #0,(A0) — just verify it doesn't crash
-            _cpu.State.A0 = 0x2000;
-            uint pcBefore = _cpu.State.PC;
-            // opcode = 0x06D0 (CALLM with EA=(A0), mode 010 reg 000)
-            Execute(0x06D0, 0x0000); // arg count = 0
-
-            // Should advance PC past opcode + extension word
-            Assert.That(_cpu.State.PC, Is.EqualTo(pcBefore + 4));
-        }
-
-        [Test]
-        public void RTM_DoesNotCrash()
-        {
-            uint pcBefore = _cpu.State.PC;
-            // RTM D0 = 0x06C0
-            Execute(0x06C0);
-
-            Assert.That(_cpu.State.PC, Is.EqualTo(pcBefore + 2));
-        }
-
-        // ================================================================
         // All illegal on 68000
         // ================================================================
 

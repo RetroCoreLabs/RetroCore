@@ -2,6 +2,13 @@
 
 All notable changes to `RetroCore.CPU.MC68K`.
 
+## Unreleased — CALLM and RTM, and more clocks of the 68040 and 68060
+
+- CALLM and RTM do their work on the 68020, with its clocks, and are an illegal instruction on every other CPU, the
+  68030 included. Type $01 modules, which need access control hardware, give a format error.
+- 68040: a MOVE16 right behind another takes eight clocks more.
+- 68060: an operand that is not aligned takes one clock more to read and two to write, in cached pages.
+
 ## Unreleased — one build, and it counts clocks
 
 - `FastMode`, the package `RetroCore.CPU.MC68K.Fast` and `MC68KCpu.CountsCycles` are gone. Every instruction returns its

@@ -27,10 +27,14 @@ namespace RetroCore.CPU.MC68K
     ///  - An interrupt, a trace and an access error take the 16 clocks of TRAP.
     ///  - RTE over a throwaway frame: 23 clocks for that frame, and what the next one takes more than format 0.
     ///  - BFTST of a field in two longs takes the 2 clocks more that BFEXTU takes.
-    /// <para><b>Not counted</b>: the eight clocks that MOVE16 takes more when it follows another MOVE16.</para>
     /// </remarks>
     internal static partial class Mc68040Clocks
     {
+        /// <summary>
+        /// What a MOVE16 takes more in both stages when the instruction before it was one (page 10-12, note d).
+        /// </summary>
+        internal const int MoreForNextMove16 = 8;
+
         /// <summary>
         /// One line of a table.
         /// </summary>

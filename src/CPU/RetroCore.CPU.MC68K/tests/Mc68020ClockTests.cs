@@ -37,6 +37,7 @@ namespace RetroCore.CPU.MC68K.Tests
             _bus = new MockSystemBus();
             _bus.WriteMemory32(0, 0x8000);
             _bus.WriteMemory32(4, Program);
+            _bus.WriteMemory32(0x4004, 0x4090);                              // the module of CALLM, beside the program in the cache
             _cpu = new MC68KCpu(_bus, CpuLevel.M68020, 0x00FFFFFF);
             _cpu.AttachAccessClock(new CpuAccessClock(new DeviceScheduler(14_187_580), new WideMemory()));
             _cpu.Reset();
@@ -135,6 +136,9 @@ namespace RetroCore.CPU.MC68K.Tests
         [TestCase("UNLK A1", 6, 0x4E59)]
         [TestCase("NOP", 2, 0x4E71)]
         [TestCase("RTS", 10, 0x4E75)]
+        // The two of a module, type 0. CALLM adds the fetch of an address behind an immediate word, 4 for (A0) (9.2.2).
+        [TestCase("CALLM #0,(A0)", 4 + 30, 0x06D0, 0x0000)]
+        [TestCase("RTM D0", 19, 0x06C0)]
         // Operands in memory: fetch (9.2.1), or calculate for CLR and the like (9.2.3), then the operation.
         [TestCase("ADD.L D1,(A0)", 4 + 4, 0xD390)]
         [TestCase("ADDQ.L #1,(A0)", 4 + 4, 0x5290)]

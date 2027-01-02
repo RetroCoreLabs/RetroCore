@@ -48,6 +48,9 @@ namespace RetroCore.CPU.MC68K
         private int _floatResult = -1;
         private int _floatResultReady;
 
+        // The last instruction was a MOVE16.
+        private bool _isAfterMove16;
+
         /// <summary>
         /// Makes a pipeline that is full of instructions of one clock.
         /// </summary>
@@ -74,12 +77,14 @@ namespace RetroCore.CPU.MC68K
             _normalizeFree = 0;
             _floatResult = -1;
             _floatResultReady = 0;
+            _isAfterMove16 = false;
         }
 
         /// <inheritdoc/>
         public override int CountException(TrapVector vector)
         {
             int clocks = Mc68040Clocks.Exception(vector);
+            _isAfterMove16 = false;
             Clear();
             MoveOn(clocks);
             Clear();
@@ -96,6 +101,14 @@ namespace RetroCore.CPU.MC68K
             {
                 line = Mc68040Clocks.Find(opcode, cpu.IndexWords, detail, cpu.FlowChangeFlag != 0);
             }
+
+            bool isMove16 = (opcode & 0xFFC0) == 0xF600;
+            if (isMove16 && _isAfterMove16)
+            {
+                const int More = Mc68040Clocks.MoreForNextMove16;
+                line = new Mc68040Clocks.Line(line.Calculate + More, line.Lead, line.Execute + More, line.IsLocked, line.Varies);
+            }
+            _isAfterMove16 = isMove16;
 
             int start = _calculateFree;
             // It cannot go to the second stage while the one before it waits there.
