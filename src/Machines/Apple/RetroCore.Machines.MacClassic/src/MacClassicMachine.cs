@@ -26,7 +26,7 @@ using RetroCore.Chips.Apple.Video;
 using RetroCore.Chips.Apple.FDD.SWIM;
 using RetroCore.Chips.Base;
 using RetroCore.Chips.MOS.VIA.MOS6522;
-using RetroCore.Chips.Ncr.SCSI.Legacy.NCR5380;
+using RetroCore.Chips.Ncr.SCSI.NCR5380;
 using RetroCore.Chips.Zilog.SCC.Z8530;
 using RetroCore.Common;
 using RetroCore.CPU.Base;
@@ -1400,7 +1400,9 @@ namespace RetroCore.Machines.MacClassic
             // controller card the scheduler ticks. The chip decodes its eight registers at 0..7;
             // the compact-Mac decoder below maps the board's address window onto them.
             SCSIBus? scsiBus = hasScsi ? new SCSIBus() : null;
-            NCR5380SCSI? scsi = hasScsi ? new NCR5380SCSI(scsiBus!, (byte)SCSI_HOST_ID, 0) : null;
+            // The chip is told the rate its bus is stepped at (the 0.9792 MHz board line), so it
+            // can count the waits of the NCR manual in bus clocks.
+            NCR5380SCSI? scsi = hasScsi ? new NCR5380SCSI(scsiBus!, (byte)SCSI_HOST_ID, 979_200) : null;
             if (scsi != null) scsi.SetAddressRange(0u, 7u);
             MacScsiController? scsiController = hasScsi ? new MacScsiController(scsi!, scsiBus!) : null;
             // One settings file per model, named after its machine id: all Macintoshes keep their

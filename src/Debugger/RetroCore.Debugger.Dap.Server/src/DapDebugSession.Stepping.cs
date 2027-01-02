@@ -52,6 +52,9 @@ namespace RetroCore.Debugger.Dap.Server
         // client goes, the step ends without a stop.
         private volatile object? _stepRequester;
 
+        // The first instruction of a launched program the client wants to stand at; null when none is waited for.
+        private uint? _programStart;
+
         // Set when the CPU is stopped because a step is done, for the message to the clients.
         private bool _stepDone;
 
@@ -157,6 +160,17 @@ namespace RetroCore.Debugger.Dap.Server
             RunForStep();
         }
 
+        // The launched program is started by the machine itself. Whatever calls are open when it gets to the
+        // program, that is the place.
+        private void StopAtProgramStart(uint address)
+        {
+            EndStep();
+            _programStart = address;
+            _stepRequester = Front._requester;
+            _stepFrame = new FrameMark(FrameMark.NoStack, int.MaxValue);
+            _breakpoints.AddOneShot(address);
+        }
+
         private void RunForStep()
         {
             _stepRequester = Front._requester;
@@ -178,6 +192,7 @@ namespace RetroCore.Debugger.Dap.Server
         private void EndStep()
         {
             _stepRequester = null;
+            _programStart = null;
             _breakpoints.ClearOneShots();
             if (!_lineStep) return;
             _lineStep = false;
@@ -227,16 +242,16 @@ namespace RetroCore.Debugger.Dap.Server
             // The instruction itself was a stop (a watched address), or another processor came to a break point
             // first: that has been told, with its reason.
             if (stopped || Front._stopsTold != told) return;
-            TellStepDone(executed > 0 ? null : "Step requested but CPU did not advance (HLT or stop mode).");
+            TellStepDone(DapStopReason.Step, executed > 0 ? null : "Step requested but CPU did not advance (HLT or stop mode).");
         }
 
-        private void TellStepDone(string? description)
+        private void TellStepDone(DapStopReason reason, string? description)
         {
             _standsAfterStep = true;
             _stepEndAddress = DebugCpu!.BreakpointAddress;
             TellStopped(new StoppedEventBody
             {
-                Reason = DapStopReason.Step,
+                Reason = reason,
                 ThreadId = _threadId,
                 AllThreadsStopped = true,
                 Description = description,

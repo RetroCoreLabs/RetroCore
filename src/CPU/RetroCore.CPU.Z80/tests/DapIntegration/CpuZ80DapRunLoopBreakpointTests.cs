@@ -21,49 +21,18 @@ using NUnit.Framework;
 namespace RetroCore.CPU.Z80.Tests.DapIntegration
 {
     /// <summary>
-    /// Z80 mirror of <c>Cpu8080DapRunLoopBreakpointTests</c> — regression
-    /// that <c>machine.Run()</c> MUST honor verified DAP breakpoints. The
-    /// CPU's <c>ExecuteOne</c> calls <c>CheckBreakpointAndHaltIfHit</c>
-    /// which sets <c>CpuBase.StopMode</c>; the machine's Run loop checks
-    /// that and bails.
-    ///
-    /// <para>NOTE: the 8080 fixture has a 4th test that calls
-    /// <c>machine.Run()</c> with no BPs and asserts the loop returns on
-    /// HLT. The Z80 machine's Run loop currently only checks
-    /// <c>_cpu.StopMode</c> (CpuBase, debugger path) and not
-    /// <c>_cpu.Registers.stopMode</c> (silicon WAIT/HLT path), so that
-    /// variant is intentionally omitted here. The 3 BP-related tests below
-    /// cover the actual regression target (Run honours BPs).</para>
+    /// Z80 mirror of <c>Cpu8080DapRunLoopBreakpointTests</c>: <c>machine.Run()</c> must honour verified DAP
+    /// breakpoints.
     /// </summary>
+    /// <remarks>
+    /// The CPU's <c>ExecuteOne</c> calls <c>CheckBreakpointAndHaltIfHit</c>, which sets <c>CpuBase.StopMode</c>; the
+    /// machine's Run loop checks that and ends.
+    /// </remarks>
     [TestFixture]
     [Category("DapIntegration")]
     public class CpuZ80DapRunLoopBreakpointTests
     {
         private const string Fixture = "Z80.DapIntegration";
-
-        // Same byte pattern as the 8080 BP-probe program (Z80 is binary-
-        // compatible for CALL / RET / HALT / LD A,n / LD (nn),A).
-        //   $0000  31 FF FF       LD   SP, $FFFF
-        //   $0003  CD 10 00       CALL $0010
-        //   $0006  76             HALT
-        //   $0007  3E EE          LD   A, $EE      (REDIRECT)
-        //   $0009  76             HALT
-        //   $0010  3E 07          LD   A, $07
-        //   $0012  32 FD FF       LD   ($FFFD), A
-        //   $0015  C9             RET
-        private static byte[] Program()
-        {
-            byte[] p = new byte[0x16];
-            p[0x00] = 0x31; p[0x01] = 0xFF; p[0x02] = 0xFF;
-            p[0x03] = 0xCD; p[0x04] = 0x10; p[0x05] = 0x00;
-            p[0x06] = 0x76;
-            p[0x07] = 0x3E; p[0x08] = 0xEE;
-            p[0x09] = 0x76;
-            p[0x10] = 0x3E; p[0x11] = 0x07;
-            p[0x12] = 0x32; p[0x13] = 0xFD; p[0x14] = 0xFF;
-            p[0x15] = 0xC9;
-            return p;
-        }
 
         [Test]
         public void MachineRun_HonorsInstructionBreakpoint_AndStopsAtRequestedPc()
@@ -117,7 +86,7 @@ namespace RetroCore.CPU.Z80.Tests.DapIntegration
             DapTestReporter.RecordStep(Fixture, machine,
                 "After Run(50): PC = $" + ((uint)machine.Z80.Registers.PC).ToString("X4")
                 + ", instructions executed = " + executed
-                + ", stopMode = " + machine.Z80.Registers.stopMode);
+                + ", stopMode = " + machine.Z80.Registers.StopMode);
 
             DapTestReporter.EndTest(Fixture,
                 "machine.Run honored BP at $0015 ✅, halted exactly at BP ✅, executed < 50 ✅");
@@ -148,13 +117,13 @@ namespace RetroCore.CPU.Z80.Tests.DapIntegration
             machine.Cpu.ClearStopMode();
             long executed = machine.Run(maxInstructions: 50);
 
-            Assert.That(machine.Z80.Registers.stopMode.HasFlag(StopMode.WAIT), Is.True,
+            Assert.That(machine.Z80.Registers.StopMode.HasFlag(StopMode.WAIT), Is.True,
                 "CPU must have hit HALT (StopMode.WAIT) since no BP was in the way.");
             Assert.That(executed, Is.GreaterThan(0));
 
             DapTestReporter.RecordStep(Fixture, machine,
                 "After Run(50) with no BPs: PC = $" + ((uint)machine.Z80.Registers.PC).ToString("X4")
-                + ", executed = " + executed + ", stopMode = " + machine.Z80.Registers.stopMode);
+                + ", executed = " + executed + ", stopMode = " + machine.Z80.Registers.StopMode);
 
             DapTestReporter.EndTest(Fixture,
                 "No BP -> ran through to HALT OK, no spurious early stop OK");
@@ -216,7 +185,7 @@ namespace RetroCore.CPU.Z80.Tests.DapIntegration
         public void MachineRun_AfterBreakpointHit_CanResumeAndContinue()
         {
             DapTestReporter.BeginTest(Fixture, "Resume after BP hit — second Run continues past the BP",
-                "After a BP halts execution, clearing stopMode and calling Run again must execute " +
+                "After a BP halts execution, clearing StopMode and calling Run again must execute " +
                 "the instruction AT the BP (not endlessly re-hit it). Otherwise continuing from a " +
                 "BP would infinite-loop. The contract: Run checks BP, halts; user issues continue " +
                 "(ClearStopMode); Run executes one instruction at the BP address, then checks BP " +
@@ -282,6 +251,30 @@ namespace RetroCore.CPU.Z80.Tests.DapIntegration
             DapTestReporter.WriteReport(Fixture, outPath);
             session.Detach();
             client.Dispose();
+        }
+
+        // Same byte pattern as the 8080 BP-probe program (Z80 is binary-
+        // compatible for CALL / RET / HALT / LD A,n / LD (nn),A).
+        //   $0000  31 FF FF       LD   SP, $FFFF
+        //   $0003  CD 10 00       CALL $0010
+        //   $0006  76             HALT
+        //   $0007  3E EE          LD   A, $EE      (REDIRECT)
+        //   $0009  76             HALT
+        //   $0010  3E 07          LD   A, $07
+        //   $0012  32 FD FF       LD   ($FFFD), A
+        //   $0015  C9             RET
+        private static byte[] Program()
+        {
+            byte[] p = new byte[0x16];
+            p[0x00] = 0x31; p[0x01] = 0xFF; p[0x02] = 0xFF;
+            p[0x03] = 0xCD; p[0x04] = 0x10; p[0x05] = 0x00;
+            p[0x06] = 0x76;
+            p[0x07] = 0x3E; p[0x08] = 0xEE;
+            p[0x09] = 0x76;
+            p[0x10] = 0x3E; p[0x11] = 0x07;
+            p[0x12] = 0x32; p[0x13] = 0xFD; p[0x14] = 0xFF;
+            p[0x15] = 0xC9;
+            return p;
         }
     }
 }

@@ -1,7 +1,7 @@
 //
 // SPDX-License-Identifier: MIT
 // Copyright (c) 1985-2026 Ronny Hansen
-// RetroCore Labs -- https://github.com/RetroCoreLabs
+// RetroCore Labs — https://github.com/RetroCoreLabs
 // RetroCore -- Emulating yesterday's technology with today's code
 //
 
@@ -112,7 +112,7 @@ namespace RetroCore.Devices.SCSI.Tests
             SCSITapeFixedBlockOnlyTests.Send(tape, Rewind, 0, 0, 0, 0, 0);
             SCSITapeFixedBlockOnlyTests.Send(tape, 0x11, 0x00, 0, 0, 2, 0); // over both blocks, in front of the file mark
             SCSITapeFixedBlockOnlyTests.Send(tape, 0x08, 0x00, 0x02, 0x00, 0x00, 0);
-            tape.scsi_get_data(SBUF.TAPE_RW_BUF_ID, 0);
+            tape.GetByteToSend(TargetStore.TapeData, 0);
             byte[] sense = Sense(tape);
             Assert.That(sense[2], Is.EqualTo(FilemarkBit));
             Assert.That((sense[3] << 24) | (sense[4] << 16) | (sense[5] << 8) | sense[6], Is.EqualTo(0x20000));
@@ -126,10 +126,10 @@ namespace RetroCore.Devices.SCSI.Tests
         {
             SCSITape tape = NewTape();
             SCSITapeFixedBlockOnlyTests.Send(tape, ModeSense, 0, 0, 0, 12, 0);
-            Assert.That(TestHelpers.LastStatus(tape), Is.EqualTo(SCSIStatus.SS_GOOD));
-            Assert.That(tape.scsi_get_data(SBUF.SBUF_MAIN, 0), Is.EqualTo(11), "length of the rest");
-            Assert.That(tape.scsi_get_data(SBUF.SBUF_MAIN, 3), Is.EqualTo(8), "length of the block descriptor");
-            Assert.That((tape.scsi_get_data(SBUF.SBUF_MAIN, 10) << 8) | tape.scsi_get_data(SBUF.SBUF_MAIN, 11), Is.EqualTo(512));
+            Assert.That(TestHelpers.LastStatus(tape), Is.EqualTo(SCSIStatus.Good));
+            Assert.That(tape.GetByteToSend(TargetStore.Main, 0), Is.EqualTo(11), "length of the rest");
+            Assert.That(tape.GetByteToSend(TargetStore.Main, 3), Is.EqualTo(8), "length of the block descriptor");
+            Assert.That((tape.GetByteToSend(TargetStore.Main, 10) << 8) | tape.GetByteToSend(TargetStore.Main, 11), Is.EqualTo(512));
         }
 
         /// <summary>
@@ -177,7 +177,7 @@ namespace RetroCore.Devices.SCSI.Tests
         private static byte PositionByte(SCSITape tape)
         {
             SCSITapeFixedBlockOnlyTests.Send(tape, 0x34, 0, 0, 0, 0, 0, 0, 0, 0, 0);
-            return tape.scsi_get_data(SBUF.SBUF_MAIN, 0);
+            return tape.GetByteToSend(TargetStore.Main, 0);
         }
 
         private static void AssertState(SCSITape tape, int byte8, int byte9, string when)
@@ -185,6 +185,21 @@ namespace RetroCore.Devices.SCSI.Tests
             byte[] sense = Sense(tape);
             Assert.That(sense[8], Is.EqualTo(byte8), when);
             Assert.That(sense[9], Is.EqualTo(byte9), when);
+        }
+
+        private static void ReadPastTheEndOfTheFile(SCSITape tape)
+        {
+            SCSITapeFixedBlockOnlyTests.Send(tape, 0x08, 0x01, 0, 0, 4, 0);
+            for (int i = 0; i < 4 * 512; i++) tape.GetByteToSend(TargetStore.TapeData, i);
+            Assert.That(TestHelpers.LastStatus(tape), Is.EqualTo(SCSIStatus.CheckCondition));
+        }
+
+        private static byte[] Sense(SCSITape tape)
+        {
+            SCSITapeFixedBlockOnlyTests.Send(tape, RequestSense, 0, 0, 0, 18, 0);
+            byte[] sense = new byte[18];
+            for (int i = 0; i < sense.Length; i++) sense[i] = tape.GetByteToSend(TargetStore.Sense, i);
+            return sense;
         }
 
         private SCSITape NewTape() => NewTape(SCSIDevicePresets.GenericTape);
@@ -203,21 +218,6 @@ namespace RetroCore.Devices.SCSI.Tests
             SCSITape tape = NewTape();
             ReadPastTheEndOfTheFile(tape);
             return tape;
-        }
-
-        private static void ReadPastTheEndOfTheFile(SCSITape tape)
-        {
-            SCSITapeFixedBlockOnlyTests.Send(tape, 0x08, 0x01, 0, 0, 4, 0);
-            for (int i = 0; i < 4 * 512; i++) tape.scsi_get_data(SBUF.TAPE_RW_BUF_ID, i);
-            Assert.That(TestHelpers.LastStatus(tape), Is.EqualTo(SCSIStatus.SS_CHECK_CONDITION));
-        }
-
-        private static byte[] Sense(SCSITape tape)
-        {
-            SCSITapeFixedBlockOnlyTests.Send(tape, RequestSense, 0, 0, 0, 18, 0);
-            byte[] sense = new byte[18];
-            for (int i = 0; i < sense.Length; i++) sense[i] = tape.scsi_get_data(SBUF.SBUF_SENSE, i);
-            return sense;
         }
     }
 }

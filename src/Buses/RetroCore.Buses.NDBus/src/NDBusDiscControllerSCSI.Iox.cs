@@ -125,7 +125,7 @@ namespace RetroCore.Buses.NDBus
                     // reading the chip Interrupt Register (RITRG), below. Clearing it here (an
                     // earlier "A/B-TEST" edit) dropped the completion edge on the RSTAU-polled
                     // multi-phase WRITE path, so SINTRAN's driver lost the "operation done"
-                    // interrupt and re-issued the same SC_WRITE_6 forever.
+                    // interrupt and re-issued the same SCSICommands.Write6 forever.
                     // (Do NOT clear InterruptFromNCR5386 on RSTAU read.)
 
                     // DIAG: log which SINTRAN routine (runtime PC/PIL) is polling RSTAU, so the

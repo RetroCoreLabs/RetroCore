@@ -8,6 +8,7 @@
 using System;
 using RetroCore.Abstractions.Chips;
 using RetroCore.Buses.SCSI;
+using RetroCore.Chips.Base;
 
 namespace RetroCore.Chips.WesternDigital.SCSI.WD33C93
 {
@@ -29,8 +30,10 @@ namespace RetroCore.Chips.WesternDigital.SCSI.WD33C93
     /// and the number then goes up by one.
     /// </para>
     /// <para>
-    /// It is a device on its <see cref="SCSIBus"/> and is clocked with it, at its own input clock. The
-    /// card that carries the chip runs the bus, serves <see cref="DmaRequest"/> and wires the interrupt.
+    /// It is on its <see cref="SCSIBus"/> through a connection it holds as a part
+    /// (<c>ScsiChipConnection</c>) and is clocked with the bus, at its own input clock. It is not registered
+    /// with the scheduler: a clock from there does nothing. The card that carries the chip runs the bus,
+    /// serves <see cref="DmaRequest"/> and wires the interrupt.
     /// Between two steps of a selection or a transfer the chip only counts, and while it waits for the
     /// target or the host it does not count either, so the card can sleep.
     /// </para>
@@ -47,14 +50,14 @@ namespace RetroCore.Chips.WesternDigital.SCSI.WD33C93
         PartNumber = "WD33C93A",
         Year = 1990)]
     [ChipIndirectRegisterMap(typeof(WD33C93Register))]
-    public sealed partial class WD33C93A : SCSIDevice, IChip, IIndirectRegisterFile
+    public sealed partial class WD33C93A : ChipBase, IIndirectRegisterFile, IScsiBusChip
     {
         /// <summary>
         /// The bytes the internal buffer holds (data sheet, section 6.2.21).
         /// </summary>
         public const int BufferBytes = 12;
 
-        private const SCSIControl OwnLines = SCSIControl.S_BSY | SCSIControl.S_SEL | SCSIControl.S_ATN | SCSIControl.S_ACK;
+        private const SCSIControl OwnLines = SCSIControl.Busy | SCSIControl.Select | SCSIControl.Attention | SCSIControl.Acknowledge;
 
         private const byte AdvancedFeatures = 0x08;     // own ID, EAF
         private const byte EndingDisconnect = 0x08;     // control, EDI
@@ -62,7 +65,8 @@ namespace RetroCore.Chips.WesternDigital.SCSI.WD33C93
         private const byte EnableReselection = 0x80;    // source ID, ER
         private const byte DirectionIn = 0x40;          // destination ID, DPD
 
-        private readonly SCSIBus _bus;
+        // The place of the chip on its bus: its lines, and the calls of the bus.
+        private readonly ScsiChipConnection _bus;
         private readonly long _clockHz;
         private readonly byte[] _registers = new byte[0x20];
         private readonly byte[] _buffer = new byte[BufferBytes];
@@ -75,6 +79,16 @@ namespace RetroCore.Chips.WesternDigital.SCSI.WD33C93
         private bool _interrupt;
         private bool _commandIgnored;
         private bool _dmaRequest;
+
+        /// <summary>
+        /// The INTRQ pin changed.
+        /// </summary>
+        public event WD33C93LineChanged? OnInterruptChanged;
+
+        /// <summary>
+        /// The DRQ pin changed. The handler may move bytes at once.
+        /// </summary>
+        public event WD33C93LineChanged? OnDmaRequestChanged;
 
         /// <summary>
         /// Puts the chip on a bus. It must be the first device there, so that it is clocked before the
@@ -90,33 +104,13 @@ namespace RetroCore.Chips.WesternDigital.SCSI.WD33C93
         /// Thrown when <paramref name="clockHz"/> is not above 0.
         /// </exception>
         public WD33C93A(SCSIBus bus, int clockHz)
-            : base(bus, 0, clockHz)
         {
             if (clockHz <= 0) throw new ArgumentOutOfRangeException(nameof(clockHz), clockHz, "The chip needs a clock.");
-            _bus = bus;
+            _bus = new ScsiChipConnection(bus, 0, clockHz, this) { DeviceName = "WD33C93A" };
             _clockHz = clockHz;
-            device_name = "WD33C93A";
+            Name = "WD33C93A";
             DeviceStart();
         }
-
-        /// <summary>
-        /// The INTRQ pin changed.
-        /// </summary>
-        public event WD33C93LineChanged? OnInterruptChanged;
-
-        /// <summary>
-        /// The DRQ pin changed. The handler may move bytes at once.
-        /// </summary>
-        public event WD33C93LineChanged? OnDmaRequestChanged;
-
-        /// <inheritdoc/>
-        public string Name { get; set; } = "WD33C93A";
-
-        /// <inheritdoc/>
-        public string ChipType => "WD33C93A";
-
-        /// <inheritdoc/>
-        public bool IsEnabled { get; set; } = true;
 
         /// <summary>
         /// True while the INTRQ pin is up.
@@ -133,12 +127,14 @@ namespace RetroCore.Chips.WesternDigital.SCSI.WD33C93
         /// </summary>
         public bool DmaIsInput => _dataIn;
 
-        /// <inheritdoc/>
-        public override void DeviceStart()
+        /// <summary>
+        /// Sets the chip to its state at power-on: every register is cleared. The constructor does it.
+        /// </summary>
+        public void DeviceStart()
         {
             Array.Clear(_registers);
             _address = 0;
-            _bus.ControlWait(scsi_refid, SCSIControl.S_BSY | SCSIControl.S_REQ, SCSIControl.S_ALL);
+            _bus.ControlWait(SCSIControl.Busy | SCSIControl.Request, SCSIControl.All);
             DeviceReset();
         }
 
@@ -146,7 +142,7 @@ namespace RetroCore.Chips.WesternDigital.SCSI.WD33C93
         /// The MR pin was pulled low and let go. Registers $01 to $15 and the command register keep
         /// their contents (data sheet, section 6.3.1).
         /// </summary>
-        public override void DeviceReset()
+        public void DeviceReset()
         {
             _registers[(int)WD33C93Register.OwnId] = 0;
             _registers[(int)WD33C93Register.SourceId] &= 0x0F;
@@ -159,7 +155,7 @@ namespace RetroCore.Chips.WesternDigital.SCSI.WD33C93
         }
 
         /// <inheritdoc/>
-        public void Reset() => DeviceReset();
+        public override void Reset() => DeviceReset();
 
         /// <summary>
         /// Reads the chip.
@@ -357,7 +353,7 @@ namespace RetroCore.Chips.WesternDigital.SCSI.WD33C93
         private void TakeOwnId()
         {
             byte own = _registers[(int)WD33C93Register.OwnId];
-            scsi_id = own & 7;
+            _bus.ScsiId = own & 7;
             _advanced = (own & AdvancedFeatures) != 0;
             _divisor = Math.Min(4, (own >> 6) + 2);
         }

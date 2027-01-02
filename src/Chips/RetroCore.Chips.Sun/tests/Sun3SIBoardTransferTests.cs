@@ -83,7 +83,9 @@ namespace RetroCore.Chips.Sun.Tests
             _board = new Sun3SIBoard(0, 0x40, "si", type);
             _board.WireStorageCallbacks("scsi0", ReadDisc, WriteDisc, (_, _) => true,
                 (_, _) => new DeviceInfo { FilePath = ":memory:", Size = _disc.Length, IsReadOnly = false });
-            _board.CreateSCSIDevice(0, SCSIDevicePresets.Sun3Disk);
+            SCSIDeviceConfig disk = SCSIDevicePresets.Sun3Disk;
+            disk.UnitAttention = false;
+            _board.CreateSCSIDevice(0, disk);
             _board.OnInterrupt += asserted => _line = asserted;
             _board.DmaRead = address =>
             {

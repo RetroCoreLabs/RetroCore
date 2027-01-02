@@ -24,21 +24,6 @@ namespace RetroCore.CPU.Z80.Tests.DapIntegration
     {
         private const string Fixture = "Z80.DapIntegration";
 
-        // Same byte sequence as Intel8080 — Z80 is binary-compatible for
-        // CALL / RET / HALT / LD A,n.
-        private static byte[] ProgramNestedReturning()
-        {
-            byte[] p = new byte[0x24];
-            p[0x0000] = 0x31; p[0x0001] = 0xFF; p[0x0002] = 0xFF;
-            p[0x0003] = 0xCD; p[0x0004] = 0x10; p[0x0005] = 0x00;
-            p[0x0006] = 0x76;
-            p[0x0010] = 0xCD; p[0x0011] = 0x20; p[0x0012] = 0x00;
-            p[0x0013] = 0xC9;
-            p[0x0020] = 0x3E; p[0x0021] = 0x99;
-            p[0x0022] = 0xC9;
-            return p;
-        }
-
         [Test]
         public void StepOut_FromInsideSub2_BreaksAtSub1ReturnPc()
         {
@@ -106,7 +91,7 @@ namespace RetroCore.CPU.Z80.Tests.DapIntegration
                     break;
                 }
                 machine.Z80.ExecuteOne();
-                if (machine.Z80.Registers.State.stopMode != StopMode.NONE) break;
+                if (machine.Z80.Registers.State.StopMode != StopMode.NONE) break;
             }
             Assert.That(broke, Is.True);
             Assert.That(machine.Z80.Registers.PC, Is.EqualTo((uint)0x0013));
@@ -121,6 +106,21 @@ namespace RetroCore.CPU.Z80.Tests.DapIntegration
             DapTestReporter.WriteReport(Fixture, outPath);
             session.Detach();
             client.Dispose();
+        }
+
+        // Same byte sequence as Intel8080 — Z80 is binary-compatible for
+        // CALL / RET / HALT / LD A,n.
+        private static byte[] ProgramNestedReturning()
+        {
+            byte[] p = new byte[0x24];
+            p[0x0000] = 0x31; p[0x0001] = 0xFF; p[0x0002] = 0xFF;
+            p[0x0003] = 0xCD; p[0x0004] = 0x10; p[0x0005] = 0x00;
+            p[0x0006] = 0x76;
+            p[0x0010] = 0xCD; p[0x0011] = 0x20; p[0x0012] = 0x00;
+            p[0x0013] = 0xC9;
+            p[0x0020] = 0x3E; p[0x0021] = 0x99;
+            p[0x0022] = 0xC9;
+            return p;
         }
     }
 }

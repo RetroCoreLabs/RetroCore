@@ -5,7 +5,11 @@
              x:Class="RetroCore.Desktop.Debugger.Views.MemoryFullToolView"
              x:DataType="vm:MemoryFullToolViewModel">
 
-    <DockPanel LastChildFill="True" Background="{DynamicResource WindowBackgroundBrush}">
+    <!-- The panel can be lower than its two rows of boxes (the strip at the bottom of a small window). Then the whole of
+         it scrolls, and the memory keeps room for a few rows; else it is as high as the panel and only the memory
+         scrolls. -->
+    <ScrollViewer Name="Whole" Background="{DynamicResource WindowBackgroundBrush}">
+    <DockPanel LastChildFill="True" Height="{Binding #Whole.Bounds.Height}" MinHeight="180">
         <!-- Row 1: where to look and how to show it. One line when the panel is wide enough; in a
              narrow panel the boxes that do not fit go on to a second line, so each of them can be
              reached. Each box keeps its own width, so it is two lines at most at the smallest
@@ -53,7 +57,7 @@
             <TextBlock Text="{Binding Dap.MemorySearchStatus}" VerticalAlignment="Center" Foreground="{DynamicResource SecondaryTextBrush}" />
         </StackPanel>
 
-        <ScrollViewer>
+        <ScrollViewer Name="Dump">
             <ItemsControl ItemsSource="{Binding Dap.MemoryRows}" Margin="6,2">
                 <!-- Only the rows in view get a container. Lists here can be long (67,876 stack
                      frames once hung the window), and a plain StackPanel builds every row. -->
@@ -74,5 +78,6 @@
             </ItemsControl>
         </ScrollViewer>
     </DockPanel>
+    </ScrollViewer>
 
 </UserControl>

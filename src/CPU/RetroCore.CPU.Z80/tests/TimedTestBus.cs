@@ -21,8 +21,22 @@ namespace RetroCore.CPU.Z80.Tests
     internal sealed class TimedTestBus : ISystemBus
     {
         private const int Most = 64;
-
         private readonly RecordingBusClock _clock;
+
+        /// <inheritdoc/>
+        public event IOPortLogHandler? IOPortAccessed { add { } remove { } }
+
+        /// <inheritdoc/>
+        public event MemoryAccessedHandler? MemoryAccessed { add { } remove { } }
+
+        /// <inheritdoc/>
+        public event IOAccessedHandler? IOAccessed { add { } remove { } }
+
+        /// <inheritdoc/>
+        public event CartridgeChangedHandler? CartridgeInserted { add { } remove { } }
+
+        /// <inheritdoc/>
+        public event CartridgeChangedHandler? CartridgeRemoved { add { } remove { } }
 
         /// <summary>
         /// Makes the bus.
@@ -35,22 +49,6 @@ namespace RetroCore.CPU.Z80.Tests
             _clock = clock;
         }
 
-#pragma warning disable CS0067
-        /// <inheritdoc/>
-        public event IOPortLogHandler? IOPortAccessed;
-
-        /// <inheritdoc/>
-        public event MemoryAccessedHandler? MemoryAccessed;
-
-        /// <inheritdoc/>
-        public event IOAccessedHandler? IOAccessed;
-
-        /// <inheritdoc/>
-        public event CartridgeChangedHandler? CartridgeInserted;
-
-        /// <inheritdoc/>
-        public event CartridgeChangedHandler? CartridgeRemoved;
-#pragma warning restore CS0067
 
         /// <summary>
         /// Gets the memory.

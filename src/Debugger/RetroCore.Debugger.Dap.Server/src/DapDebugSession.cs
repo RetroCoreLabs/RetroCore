@@ -919,15 +919,23 @@ namespace RetroCore.Debugger.Dap.Server
             // A program file named in the launch is handed to the machine first; a launch whose
             // program cannot be loaded is refused and changes nothing.
             bool programLoaded = false;
+            bool startsItself = false;
+            uint programStart = 0;
             if (launch != null && !string.IsNullOrEmpty(launch.Program))
             {
-                if (!TryLoadLaunchProgram(launch.Program, launch.TextStart, launch.StopOnEntry, out string loadProblem))
+                // A machine that starts its programs itself is let to, and stops at the first instruction.
+                if (launch.StopOnEntry && string.IsNullOrWhiteSpace(launch.TextStart) && _machine is IProgramStartAddress starter)
+                {
+                    startsItself = starter.TryFindProgramStart(launch.Program, out programStart);
+                }
+                if (!TryLoadLaunchProgram(launch.Program, launch.TextStart, launch.StopOnEntry && !startsItself, out string loadProblem))
                 {
                     resp.Success = false;
                     resp.Message = loadProblem;
                     return;
                 }
                 programLoaded = true;
+                if (startsItself) StopAtProgramStart(programStart);
             }
             resp.Success = true;
             _startedByLaunch = true;
@@ -947,7 +955,7 @@ namespace RetroCore.Debugger.Dap.Server
             // the client's own wish to stop at entry is carried out.
             if (!EmitWaitForClientStoppedIfRequested())
             {
-                if (launch != null && launch.StopOnEntry) StopAtEntryForClient();
+                if (launch != null && launch.StopOnEntry && !startsItself) StopAtEntryForClient();
                 // Its break points may not have come yet.
                 else if (programLoaded && !_configurationDone) HoldForConfiguration();
                 // A program that was loaded is started, as the client asked by not asking for a
@@ -3439,8 +3447,10 @@ namespace RetroCore.Debugger.Dap.Server
             // break point the client knows.
             if (stepDone)
             {
+                bool atProgramStart = _programStart == DebugCpu!.BreakpointAddress;
                 EndStep();
-                TellStepDone(null);
+                if (atProgramStart) TellStepDone(DapStopReason.Entry, StopAtEntryReason);
+                else TellStepDone(DapStopReason.Step, null);
                 return;
             }
 

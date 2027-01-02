@@ -8,7 +8,6 @@
 using RetroCore.Abstractions.Storage;
 using RetroCore.Buses.SCSI;
 using NUnit.Framework;
-using Buffer = RetroCore.Buses.SCSI.Buffer;
 
 namespace RetroCore.Devices.SCSI.Tests
 {
@@ -72,23 +71,23 @@ namespace RetroCore.Devices.SCSI.Tests
         public void TestUnitReady_NoTape_ReportsCheckCondition()
         {
             SendCommand(0x00, 0, 0, 0, 0, 0);
-            Assert.That(LastStatus(), Is.EqualTo(SCSIStatus.SS_CHECK_CONDITION));
+            Assert.That(LastStatus(), Is.EqualTo(SCSIStatus.CheckCondition));
         }
 
         [Test]
         public void RequestSense_NoTape_ReturnsGood()
         {
             SendCommand(0x03, 0, 0, 0, 18, 0);
-            Assert.That(LastStatus(), Is.EqualTo(SCSIStatus.SS_GOOD));
+            Assert.That(LastStatus(), Is.EqualTo(SCSIStatus.Good));
         }
 
         [Test]
         public void Inquiry_ReturnsTapeDeviceType()
         {
             SendCommand(0x12, 0, 0, 0, 56, 0);
-            Assert.That(LastStatus(), Is.EqualTo(SCSIStatus.SS_GOOD));
+            Assert.That(LastStatus(), Is.EqualTo(SCSIStatus.Good));
 
-            Buffer cmd = CmdBuf();
+            ByteStore cmd = CmdBuf();
             // Byte 0: peripheral device type = SequentialAccess (0x01 = tape)
             Assert.That(cmd[0] & 0x1F, Is.EqualTo(0x01));
         }
@@ -98,7 +97,7 @@ namespace RetroCore.Devices.SCSI.Tests
         {
             // READ BLOCK LIMITS (0x05) — 6-byte CDB
             SendCommand(0x05, 0, 0, 0, 0, 0);
-            Assert.That(LastStatus(), Is.EqualTo(SCSIStatus.SS_GOOD));
+            Assert.That(LastStatus(), Is.EqualTo(SCSIStatus.Good));
         }
 
         // ----------------------------------------------------------
@@ -137,20 +136,28 @@ namespace RetroCore.Devices.SCSI.Tests
 
         private void SendCommand(params byte[] cdb)
         {
-            Buffer cmd = CmdBuf();
+            ByteStore cmd = CmdBuf();
             for (int i = 0; i < cdb.Length && i < 16; i++)
             {
                 cmd[i] = cdb[i];
             }
-            _tape.scsi_command();
+            _tape.ExecuteCommand();
         }
 
         private SCSIStatus LastStatus() => TestHelpers.LastStatus(_tape);
-        private Buffer CmdBuf() => TestHelpers.CmdBuf(_tape);
+        private ByteStore CmdBuf() => TestHelpers.CmdBuf(_tape);
 
         private sealed class NullBackend
         {
-            /// <summary>Wire this mock as the standard block-device callbacks on <paramref name="dev"/>.</summary>
+            public bool Mounted;
+            public DeviceInfo? DeviceInfoResult;
+
+            /// <summary>
+            /// Wire this mock as the standard block-device callbacks on <paramref name="dev"/>.
+            /// </summary>
+            /// <param name="dev">
+            /// The drive that is to read and write this medium.
+            /// </param>
             public void WireTo(SCSIFullDevice dev)
             {
                 dev.BlockReadCallback = BlockRead;
@@ -158,9 +165,6 @@ namespace RetroCore.Devices.SCSI.Tests
                 dev.IsMountedCallback = IsMounted;
                 dev.DeviceInfoCallback = DeviceInfo;
             }
-
-            public bool Mounted;
-            public DeviceInfo? DeviceInfoResult;
 
             public byte[] BlockRead(string controllerId, int deviceNum, long offset, int length)
                 => new byte[length];

@@ -21,14 +21,22 @@ namespace RetroCore.Devices.SCSI
         /// <summary>
         /// Constructs a SCSI floppy target, forcing the supplied configuration to a removable device.
         /// </summary>
-        /// <param name="bus">The SCSI bus this device attaches to.</param>
-        /// <param name="scsiId">The SCSI target id for this device.</param>
-        /// <param name="clockspeed">The device clock speed in Hz.</param>
-        /// <param name="config">The device configuration carrying geometry and identity.</param>
-        public SCSIFloppy(SCSIBus bus, byte scsiId, int clockspeed, SCSIDeviceConfig config)
-            : base(bus, scsiId, clockspeed, EnsureRemovable(config))
+        /// <param name="bus">
+        /// The SCSI bus this device attaches to.
+        /// </param>
+        /// <param name="scsiId">
+        /// The SCSI target id for this device.
+        /// </param>
+        /// <param name="clockSpeed">
+        /// The device clock speed in Hz.
+        /// </param>
+        /// <param name="config">
+        /// The device configuration carrying geometry and identity.
+        /// </param>
+        public SCSIFloppy(SCSIBus bus, byte scsiId, int clockSpeed, SCSIDeviceConfig config)
+            : base(bus, scsiId, clockSpeed, EnsureRemovable(config))
         {
-            device_name = $"SCSI-Floppy [{scsiId}]";
+            DeviceName = $"SCSI-Floppy [{scsiId}]";
         }
 
         #endregion Constructors
@@ -36,47 +44,53 @@ namespace RetroCore.Devices.SCSI
         #region Protected methods
 
         /// <summary>
-        /// Builds the INQUIRY response by delegating to the base device, then forces the removable bit in the response.
+        /// Builds the INQUIRY response by delegating to the base device, then forces the removable bit in
+        /// the response.
         /// </summary>
-        /// <param name="lun">The logical unit number addressed by the command.</param>
+        /// <param name="lun">
+        /// The logical unit number addressed by the command.
+        /// </param>
         protected override void CommandInquiry(int lun)
         {
             // Call base to fill standard inquiry data
             base.CommandInquiry(lun);
 
             // Ensure removable bit is set in byte 1
-            scsi_cmdbuf[1] = 0x80;
+            MainStore[1] = 0x80;
         }
 
         /// <summary>
-        /// Builds the MODE SENSE response using the flexible disk page (<c>0x05</c>) in place of the rigid geometry page and completes the command.
+        /// Builds the MODE SENSE response using the flexible disk page (<c>0x05</c>) in place of the rigid
+        /// geometry page and completes the command.
         /// </summary>
-        /// <param name="lun">The logical unit number addressed by the command.</param>
+        /// <param name="lun">
+        /// The logical unit number addressed by the command.
+        /// </param>
         protected override void CommandModeSense(int lun)
         {
-            Log($"command MODE SENSE 6 (floppy) lun={lun} page=0x{(scsi_cmdbuf[2] & 0x3f):X2} alloc=0x{scsi_cmdbuf[4]:X2}");
+            Log($"command MODE SENSE 6 (floppy) lun={lun} page=0x{(MainStore[2] & 0x3f):X2} alloc=0x{MainStore[4]:X2}");
 
             if (lun != 0)
             {
-                bad_lun();
+                ReportUnsupportedUnit();
                 return;
             }
 
-            int page = scsi_cmdbuf[2] & 0x3f;
-            int size = scsi_cmdbuf[4];
+            int page = MainStore[2] & 0x3f;
+            int size = MainStore[4];
             int pos = 1;
-            scsi_cmdbuf[pos++] = 0x00; // medium type
-            scsi_cmdbuf[pos++] = 0x00; // WP, cache
+            MainStore[pos++] = 0x00; // medium type
+            MainStore[pos++] = 0x00; // WP, cache
 
-            uint dsize = Config.DiskSizeInBlocks;
+            uint value = Config.DiskSizeInBlocks;
 
             // Block descriptor
-            scsi_cmdbuf[pos++] = 0x08;
-            scsi_cmdbuf[pos++] = 0x00;
-            scsi_cmdbuf.put_u24be(pos, dsize);
+            MainStore[pos++] = 0x08;
+            MainStore[pos++] = 0x00;
+            MainStore.WriteUInt24BigEndian(pos, value);
             pos += 3;
-            scsi_cmdbuf[pos++] = 0x00;
-            scsi_cmdbuf.put_u24be(pos, Config.SectorBytes);
+            MainStore[pos++] = 0x00;
+            MainStore.WriteUInt24BigEndian(pos, Config.SectorBytes);
             pos += 3;
 
             int pmax = page == 0x3f ? 0x3e : page;
@@ -88,9 +102,9 @@ namespace RetroCore.Devices.SCSI
                 switch (p)
                 {
                     case 0x01: // Read-write error recovery page
-                        scsi_cmdbuf[pos++] = 0x01;
-                        scsi_cmdbuf[pos++] = 0x0a;
-                        for (int i = 0; i < 10; i++) scsi_cmdbuf[pos++] = 0x00;
+                        MainStore[pos++] = 0x01;
+                        MainStore[pos++] = 0x0a;
+                        for (int i = 0; i < 10; i++) MainStore[pos++] = 0x00;
                         break;
 
                     case 0x05: // Flexible disk page (replaces rigid geometry 0x04)
@@ -112,15 +126,15 @@ namespace RetroCore.Devices.SCSI
 
             if (!fail)
             {
-                scsi_cmdbuf[0] = (byte)pos;
+                MainStore[0] = (byte)pos;
                 if (pos > size) pos = size;
-                scsi_data_in(0, pos);
-                scsi_status_complete(SCSIStatus.SS_GOOD);
+                SendData(0, pos);
+                CompleteWithStatus(SCSIStatus.Good);
             }
             else
             {
-                scsi_status_complete(SCSIStatus.SS_CHECK_CONDITION);
-                sense(false, SCSI_SK.SK_ILLEGAL_REQUEST, (int)SCSIAdditionalSenseCodeQualifiers.SK_ASC_INVALID_FIELD_IN_CDB);
+                CompleteWithStatus(SCSIStatus.CheckCondition);
+                StoreSenseWithoutInformation(SenseKey.IllegalRequest, SCSIAdditionalSenseCodes.InvalidFieldInCdb);
             }
         }
 
@@ -131,23 +145,23 @@ namespace RetroCore.Devices.SCSI
         private int WriteModePage05(int pos)
         {
             // Flexible disk page (SPC page 0x05)
-            scsi_cmdbuf[pos++] = 0x05; // page code
-            scsi_cmdbuf[pos++] = 0x1e; // page length (30 bytes)
+            MainStore[pos++] = 0x05; // page code
+            MainStore[pos++] = 0x1e; // page length (30 bytes)
 
             // Transfer rate (250 kbit/s for HD floppy)
-            scsi_cmdbuf.put_u16be(pos, 250);
+            MainStore.WriteUInt16BigEndian(pos, 250);
             pos += 2;
 
-            scsi_cmdbuf[pos++] = Config.Heads;                 // Number of heads
-            scsi_cmdbuf[pos++] = (byte)Config.SectorsPerTrack;  // Sectors per track
-            scsi_cmdbuf.put_u16be(pos, Config.SectorBytes);    // Bytes per sector
+            MainStore[pos++] = Config.Heads;                 // Number of heads
+            MainStore[pos++] = (byte)Config.SectorsPerTrack;  // Sectors per track
+            MainStore.WriteUInt16BigEndian(pos, Config.SectorBytes);    // Bytes per sector
             pos += 2;
-            scsi_cmdbuf.put_u16be(pos, Config.Cylinders);      // Number of cylinders
+            MainStore.WriteUInt16BigEndian(pos, Config.Cylinders);      // Number of cylinders
             pos += 2;
 
             // Remaining fields: zeros (write precomp, reduced current, step rate, etc.)
             for (int i = 0; i < 20; i++)
-                scsi_cmdbuf[pos++] = 0x00;
+                MainStore[pos++] = 0x00;
 
             return pos;
         }

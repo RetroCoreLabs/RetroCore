@@ -8,19 +8,22 @@
 namespace RetroCore.CPU.Z80
 {
     /// <summary>
-    /// Main-table Z80 handlers for the <b>load / transfer / exchange / stack /
-    /// simple control</b> groups. None of these touch flags — the Z80's
-    /// arithmetic / logic / rotate handlers (with their N / P/V / X / U flag
-    /// semantics) land in subsequent partial-class files.
+    /// Main-table Z80 handlers for the load, transfer, exchange, stack and simple control groups.
     /// </summary>
+    /// <remarks>
+    /// None of these computes flags. The arithmetic, logic and rotate handlers, with their N, P/V, X and U flags, are
+    /// in other files of this class.
+    /// </remarks>
     public partial class Z80Instructionset
     {
         /// <summary>
-        /// Register every no-flag handler into the <see cref="RootTable"/>.
-        /// Called from <see cref="initializeInstructions"/>. Grouped by
-        /// instruction family inside the body so the reviewer can match
-        /// each group to the Zilog programmer's manual.
+        /// Registers every handler that computes no flags into the <see cref="RootTable"/>. Called from
+        /// <see cref="InitializeInstructions"/>.
         /// </summary>
+        /// <remarks>
+        /// Grouped by instruction family inside the body, so each group can be matched to the Zilog programmer's
+        /// manual.
+        /// </remarks>
         private void RegisterLoadAndSimpleControl()
         {
             // ── Control / system ───────────────────────────────────────────
@@ -102,7 +105,7 @@ namespace RetroCore.CPU.Z80
             // at the 16-bit boundary on its own.
             _regs.State.PC = (ushort)(_regs.State.PC - 1);
             _regs.State.IsHalted = true;
-            _regs.State.stopMode |= RetroCore.CPU.Base.StopMode.WAIT;
+            _regs.State.StopMode |= RetroCore.CPU.Base.StopMode.WAIT;
         }
         private void OpDI() { _regs.State.IFF1 = false; _regs.State.IFF2 = false; }
 
@@ -162,10 +165,10 @@ namespace RetroCore.CPU.Z80
         }
 
         // ─── 16-bit immediate loads ────────────────────────────────────────
-        private void OpLD_BC_nn() { SetBC(_regs.fetched!.OperandData); }
-        private void OpLD_DE_nn() { SetDE(_regs.fetched!.OperandData); }
-        private void OpLD_HL_nn() { SetHL(_regs.fetched!.OperandData); }
-        private void OpLD_SP_nn() { _regs.State.SP = _regs.fetched!.OperandData; }
+        private void OpLD_BC_nn() { SetBC(_regs.Fetched!.OperandData); }
+        private void OpLD_DE_nn() { SetDE(_regs.Fetched!.OperandData); }
+        private void OpLD_HL_nn() { SetHL(_regs.Fetched!.OperandData); }
+        private void OpLD_SP_nn() { _regs.State.SP = _regs.Fetched!.OperandData; }
 
         // ─── Indirect 8-bit loads via BC / DE ─────────────────────────────
         private void OpLD_aBC_A() { _bus.WriteMemory(BC, _regs.State.A); }
@@ -174,29 +177,35 @@ namespace RetroCore.CPU.Z80
         private void OpLD_A_aDE() { _regs.State.A = _bus.ReadMemory(DE); }
 
         // ─── Direct-address loads ──────────────────────────────────────────
-        private void OpLD_ann_A() { _bus.WriteMemory(_regs.fetched!.OperandData, _regs.State.A); }
-        private void OpLD_A_ann() { _regs.State.A = _bus.ReadMemory(_regs.fetched!.OperandData); }
-        private void OpLD_ann_HL() { _bus.WriteMemory16(_regs.fetched!.OperandData, HL); }
-        private void OpLD_HL_ann() { SetHL(_bus.ReadMemory16(_regs.fetched!.OperandData)); }
+        private void OpLD_ann_A() { _bus.WriteMemory(_regs.Fetched!.OperandData, _regs.State.A); }
+        private void OpLD_A_ann() { _regs.State.A = _bus.ReadMemory(_regs.Fetched!.OperandData); }
+        private void OpLD_ann_HL() { _bus.WriteMemory16(_regs.Fetched!.OperandData, HL); }
+        private void OpLD_HL_ann() { SetHL(_bus.ReadMemory16(_regs.Fetched!.OperandData)); }
 
         private void OpLD_SP_HL() { _regs.State.SP = HL; }
 
         // ─── 8-bit immediate loads ─────────────────────────────────────────
-        private void OpLD_A_n() { _regs.State.A = (byte)_regs.fetched!.OperandData; }
-        private void OpLD_B_n() { _regs.State.B = (byte)_regs.fetched!.OperandData; }
-        private void OpLD_C_n() { _regs.State.C = (byte)_regs.fetched!.OperandData; }
-        private void OpLD_D_n() { _regs.State.D = (byte)_regs.fetched!.OperandData; }
-        private void OpLD_E_n() { _regs.State.E = (byte)_regs.fetched!.OperandData; }
-        private void OpLD_H_n() { _regs.State.H = (byte)_regs.fetched!.OperandData; }
-        private void OpLD_L_n() { _regs.State.L = (byte)_regs.fetched!.OperandData; }
-        private void OpLD_aHL_n() { _bus.WriteMemory(HL, (byte)_regs.fetched!.OperandData); }
+        private void OpLD_A_n() { _regs.State.A = (byte)_regs.Fetched!.OperandData; }
+        private void OpLD_B_n() { _regs.State.B = (byte)_regs.Fetched!.OperandData; }
+        private void OpLD_C_n() { _regs.State.C = (byte)_regs.Fetched!.OperandData; }
+        private void OpLD_D_n() { _regs.State.D = (byte)_regs.Fetched!.OperandData; }
+        private void OpLD_E_n() { _regs.State.E = (byte)_regs.Fetched!.OperandData; }
+        private void OpLD_H_n() { _regs.State.H = (byte)_regs.Fetched!.OperandData; }
+        private void OpLD_L_n() { _regs.State.L = (byte)_regs.Fetched!.OperandData; }
+        private void OpLD_aHL_n() { _bus.WriteMemory(HL, (byte)_regs.Fetched!.OperandData); }
 
         // ─── LD r,r' generator — 49 register-to-register variants ─────────
         // Opcode layout: 01 ddd sss where ddd/sss are register indices
         //   0=B, 1=C, 2=D, 3=E, 4=H, 5=L, 6=(HL), 7=A
         // 0x76 (01 110 110, which would be LD (HL),(HL)) is HALT instead.
 
-        /// <summary>Register every <c>LD r,r'</c> opcode in the 0x40..0x7F range (minus 0x76 HALT). Covers both register-to-register and (HL)-memory variants. Cycle count: 4 for reg-to-reg, 7 for any slot involving (HL).</summary>
+        /// <summary>
+        /// Registers every <c>LD r,r'</c> opcode in the 0x40..0x7F range except 0x76, which is HALT.
+        /// </summary>
+        /// <remarks>
+        /// Covers both the register-to-register and the (HL) variants. Cycle count: 4 for register to register, 7 for
+        /// any form with (HL).
+        /// </remarks>
         private void RegisterLdRegToReg()
         {
             string[] names = { "B", "C", "D", "E", "H", "L", "(HL)", "A" };
@@ -209,20 +218,36 @@ namespace RetroCore.CPU.Z80
                     int dstCopy = dst;
                     int srcCopy = src;
                     byte cycles = (dst == 6 || src == 6) ? (byte)7 : (byte)4;
-                    AddRoot((byte)opcode, $"LD {names[dst]},{names[src]}", () => DoLD_r_r(dstCopy, srcCopy), cycles);
+                    AddRoot((byte)opcode, $"LD {names[dst]},{names[src]}", () => CopyRegister(dstCopy, srcCopy), cycles);
                 }
             }
         }
 
-        /// <summary>Execute a single <c>LD r,r'</c>. Reads the source (register or memory-via-HL) and writes the destination. (HL) on either side goes through <see cref="HL"/>.</summary>
-        private void DoLD_r_r(int dstIdx, int srcIdx)
+        /// <summary>
+        /// Runs one <c>LD r,r'</c>. (HL) on either side goes through <see cref="HL"/>.
+        /// </summary>
+        /// <param name="dstIdx">
+        /// The destination. Its number in an opcode: 0 to 5 are B, C, D, E, H and L, 6 is (HL), 7 is A.
+        /// </param>
+        /// <param name="srcIdx">
+        /// The source, numbered in the same way.
+        /// </param>
+        private void CopyRegister(int dstIdx, int srcIdx)
         {
             byte value = srcIdx == 6 ? _bus.ReadMemory(HL) : ReadGpr(srcIdx);
             if (dstIdx == 6) _bus.WriteMemory(HL, value);
             else WriteGpr(dstIdx, value);
         }
 
-        /// <summary>Read general-purpose register by index 0..5/7 (6 = (HL), handled specially by callers).</summary>
+        /// <summary>
+        /// Reads a general-purpose register by its number in an opcode. 6, which is (HL), is handled by the callers.
+        /// </summary>
+        /// <param name="index">
+        /// Its number in an opcode: 0 to 5 are B, C, D, E, H and L, 7 is A.
+        /// </param>
+        /// <returns>
+        /// The value of the register.
+        /// </returns>
         private byte ReadGpr(int index) => index switch
         {
             0 => _regs.State.B,
@@ -235,7 +260,15 @@ namespace RetroCore.CPU.Z80
             _ => 0,
         };
 
-        /// <summary>Write general-purpose register by index 0..5/7. Called by <c>LD r,r'</c> handlers.</summary>
+        /// <summary>
+        /// Writes a general-purpose register by its number in an opcode.
+        /// </summary>
+        /// <param name="index">
+        /// Its number in an opcode: 0 to 5 are B, C, D, E, H and L, 7 is A.
+        /// </param>
+        /// <param name="value">
+        /// The new value.
+        /// </param>
         private void WriteGpr(int index, byte value)
         {
             switch (index)
@@ -266,13 +299,13 @@ namespace RetroCore.CPU.Z80
         }
 
         // ─── Unconditional jumps ───────────────────────────────────────────
-        private void OpJP_nn() { _regs.State.PC = _regs.fetched!.OperandData; }
+        private void OpJP_nn() { _regs.State.PC = _regs.Fetched!.OperandData; }
         private void OpJR_e()
         {
             // Five T-states to add the displacement, with the address of the displacement byte on the bus
             // (Zilog p. 265: 12 (4, 3, 5); Sinclair Wiki, "Contended memory": pc+1:1 x 5).
             Idle(LastByteAddress, 5);
-            _regs.State.PC = (ushort)_regs.fetched!.EffectiveAddress; /* Pre-computed by the fetch pipeline. */
+            _regs.State.PC = (ushort)_regs.Fetched!.EffectiveAddress; /* Pre-computed by the fetch pipeline. */
         }
         private void OpJP_aHL() { _regs.State.PC = HL; }
     }

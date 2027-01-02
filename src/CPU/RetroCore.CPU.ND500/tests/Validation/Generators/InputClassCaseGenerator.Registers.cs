@@ -121,8 +121,10 @@ namespace RetroCore.CPU.ND500.Tests.Validation.Generators
                     Add(cases, row);
                 }
 
-                // A load that the mask refuses: illegal operand value, and the instruction ends as a NOOP (6.5.3.1), so the register and the
-                // data status bits stay. The first operand would give S and the register that stays would give Z; the second the other way round.
+                // A load that the mask refuses: illegal operand value, the register stays, and Z and S are those of the register that stayed. 6.5.3.1 has it
+                // end as a NOOP with the data status bits left alone, but both microprograms save the status (MC 012507B and 012525B, MC5000 012137B), and so
+                // do the tables of Norsk Data's test program N500-VERIFY, module SPEC-REG, for all three machines. The first operand would give S and the
+                // register that stays gives Z; the second the other way round.
                 long[] refusedValues = { 0x80000000, 0 };
                 long[] registerBefore = { 0, 4 };
                 for (int v = 0; v < refusedValues.Length; v++)
@@ -132,8 +134,8 @@ namespace RetroCore.CPU.ND500.Tests.Validation.Generators
                         Name = $"Register_Load_ote{half}_{refusedValues[v]:X8}_NotInMask",
                         Assembly = $"ote{half}:= I2",
                         Bytes = Code(half == 1 ? 0xFDBB : 0xFDBC, CodeR2),
-                        Decided = IOV,
-                        On = IOV,
+                        Decided = Data | IOV,
+                        On = IOV | FlagsOf((ulong)registerBefore[v], 32),
                     };
                     row.Before.Set("i2", refusedValues[v]).Set($"ote{half}", registerBefore[v]).Set($"temm{half}", 0);
                     Add(cases, row);

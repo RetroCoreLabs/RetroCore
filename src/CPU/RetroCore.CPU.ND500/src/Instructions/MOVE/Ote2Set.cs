@@ -61,15 +61,16 @@ namespace RetroCore.CPU.ND500
             // enable register is modifiable. An attempt to modify a non-modifiable bit in the Own
             // Trap Enable register will cause an illegal operand value trap condition."
             // Only bits that change are checked; OTE2 is left unchanged on the trap.
-            // A refused load leaves the data status bits alone: 6.5.3.1, "If the IOV trap condition is ignored the instruction will be
-            // terminated (act as a NOOP instruction)". Both microprograms save the status of the register that stayed instead
-            // (ND-500 012507B, ND-5000 012137B); the manual is followed. NOOP leaves the data status bits "Unaffected" (15.10), so the
-            // bits that were reset before the instruction ran are put back.
+            // A refused load sets Z and S from the register that stayed, and resets C and O. The manual says otherwise: 6.5.3.1, "If the IOV trap
+            // condition is ignored the instruction will be terminated (act as a NOOP instruction)", and NOOP leaves the data status bits
+            // "Unaffected" (15.10). This is right after both microprograms (ND-500 012525B, ND-5000 012137B) and Norsk Data's test program
+            // N500-VERIFY, module SPEC-REG, on all three machines.
             cpu.TakeTrapEnableMaskFromDIT();
             uint changed = value ^ cpu.OwnTrapEnables2;
             if ((changed & ~regs.TEMM2) != 0)
             {
-                cpu.RestoreReplacedStatus();
+                SetStatusZS(cpu.OwnTrapEnables2, DataType.W);
+                cpu.KeepReplacedStatus();
                 cpu.TrapIllegalOperandValue(regs.PC, "OTE2:= changes a bit TEMM2 does not allow");
                 return;
             }

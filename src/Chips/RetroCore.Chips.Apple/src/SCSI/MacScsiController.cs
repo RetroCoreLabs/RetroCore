@@ -11,7 +11,7 @@ using RetroCore.Abstractions.Chips;
 using RetroCore.Abstractions.Scheduling;
 using RetroCore.Buses.SCSI;
 using RetroCore.Chips.Base;
-using RetroCore.Chips.Ncr.SCSI.Legacy.NCR5380;
+using RetroCore.Chips.Ncr.SCSI.NCR5380;
 
 namespace RetroCore.Chips.Apple.SCSI
 {
@@ -188,7 +188,7 @@ namespace RetroCore.Chips.Apple.SCSI
         /// <para>
         /// The 5380 latches only ONE input byte at a time. In every Macintosh after the Plus the general
         /// logic does not acknowledge the transfer to the CPU until the SCSI controller is ready with the
-        /// byte, so the CPU waits (Guide to the Macintosh Family Hardware, 2nd edition, page 79). Reading <see cref="NCR5380SCSI.dma_r"/>
+        /// byte, so the CPU waits (Guide to the Macintosh Family Hardware, 2nd edition, page 79). Reading <see cref="NCR5380SCSI.DmaRead"/>
         /// per host access without first waiting for DRQ races ahead of the per-byte REQ/ACK latch and
         /// returns zero — which made the IIci boot Driver-Descriptor read come back all zeros and the
         /// disk be rejected.
@@ -196,7 +196,7 @@ namespace RetroCore.Chips.Apple.SCSI
         /// <para>
         /// Our memory model is synchronous, so this is the CPU-halt equivalent: pump BOTH the chip's
         /// timer AND the SCSI bus (so every target's timer advances) until the chip latches a fresh
-        /// byte and asserts DRQ, then consume it with <see cref="NCR5380SCSI.dma_r"/> (which clears
+        /// byte and asserts DRQ, then consume it with <see cref="NCR5380SCSI.DmaRead"/> (which clears
         /// DRQ and re-arms the chip for the next byte). The chip alone cannot advance a target — the
         /// bus must be clocked too — which is exactly why this lives on the card and not in the pure
         /// chip.
@@ -212,7 +212,7 @@ namespace RetroCore.Chips.Apple.SCSI
                 _bus.Clock();  // the 5380 first (latches a byte when REQ is seen), then every target
             }
 
-            return _ncr.dma_r(); // consume latched byte, clear DRQ, re-arm chip timer for next byte
+            return _ncr.DmaRead(); // consume latched byte, clear DRQ, re-arm chip timer for next byte
         }
 
         /// <summary>
@@ -221,7 +221,7 @@ namespace RetroCore.Chips.Apple.SCSI
         /// </summary>
         /// <remarks>
         /// Pumps the chip + bus until the chip signals it can accept a byte (DRQ), then presents the
-        /// byte with <see cref="NCR5380SCSI.dma_w"/>, which re-arms the chip to push it to the target.
+        /// byte with <see cref="NCR5380SCSI.DmaWrite"/>, which re-arms the chip to push it to the target.
         /// </remarks>
         /// <param name="value">The byte to send to the selected target.</param>
         public void PseudoDmaWriteByte(byte value)
@@ -233,7 +233,7 @@ namespace RetroCore.Chips.Apple.SCSI
                 _bus.Clock();  // the 5380 first (raises DRQ when ready), then every target
             }
 
-            _ncr.dma_w(value); // present the byte, clear DRQ, re-arm chip timer to push to the target
+            _ncr.DmaWrite(value); // present the byte, clear DRQ, re-arm chip timer to push to the target
         }
 
         /// <summary>

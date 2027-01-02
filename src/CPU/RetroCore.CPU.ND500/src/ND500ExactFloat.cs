@@ -90,6 +90,41 @@ namespace RetroCore.CPU.ND500
         }
 
         /// <summary>
+        /// Add or subtract as the adder of the ND-500 does it with a number that has exponent 0 and other bits set: the exponent only takes the leading 1 away, and the
+        /// other bits count. The sum of 0 and such a number is then too small: a zero with the sign, and <see cref="ExcFu"/>.
+        /// </summary>
+        /// <remarks>
+        /// This is not what the manual says (ND-05.009.4, 7.2.5: "exactly zero, with no respect to the sign nor the mantissa"). It is right after the microprogram of the
+        /// ND-500, which hands both numbers to the adder in one word (<c>EX,SUM</c> 000050B and 000052B, <c>EX,DIFF</c> 000054B and 000056B), after the drawing of the adder (5008
+        /// sheet 1), and after Norsk Data's test program N500-VERIFY, module FLOAT-CONR: D FCONR of 0000000000000001 gives status 2000 on the ND-500 and 0020 on the ND-5000.
+        /// </remarks>
+        /// <param name="op">
+        /// '+' or '-'.
+        /// </param>
+        /// <param name="a">
+        /// The first number.
+        /// </param>
+        /// <param name="b">
+        /// The second number.
+        /// </param>
+        /// <param name="isDouble">
+        /// True for D.
+        /// </param>
+        /// <param name="exc">
+        /// <see cref="ExcFo"/>, <see cref="ExcFu"/> or 0.
+        /// </param>
+        /// <returns>
+        /// The result.
+        /// </returns>
+        public static ulong AdderOfTheNd500(char op, ulong a, ulong b, bool isDouble, out uint exc)
+        {
+            uint e = 0;
+            ulong r = Compute(op, a, b, isDouble ? DoubleMantissaBits : SingleMantissaBits, ref e, true, bitsCountAtExponentZero: true);
+            exc = e;
+            return r;
+        }
+
+        /// <summary>
         /// Square root rounded once by 7.2.7; a negative nonzero operand gives 0 (the microcode's
         /// IVOZRO exit, which also raises the invalid operation trap).
         /// </summary>
@@ -192,6 +227,14 @@ namespace RetroCore.CPU.ND500
         /// <remarks>
         /// Both microprograms store the low part of the whole number, a negative one in two's complement, and set O when the number does not fit. ND-500: EX,CTI and
         /// EX,CTIR, then 002726B, 002732B, 002736B. ND-5000: FL_INT 023636B-023674B, DFL_INT 023675B-023736B, and CTBY, CTHW, CTW 027542B-027616B.
+        /// <para>
+        /// Two things in a D number on the ND-500 are not as the manual says (15.2, "truncation of the most significant bits" and "not rounded"), but are right after the
+        /// microprogram and after Norsk Data's test program N500-VERIFY, modules FLOAT-CONV-F and FLOAT-CONR:
+        ///  - From 2 to the power 63 on, the converter has no place left to move the number to and gives its low bits as they are: D WCONR of 5FDCE0E9A53831E4 is 3831E400, not 0.
+        ///    The ND-5000 gives 0.
+        ///  - BYCONV, HCONV and WCONV add 1 to the last bit of the 64-bit number first (002744B, 002746B, 002750B, with the carry at 002760B): D WCONV of that number is 3831E500, and
+        ///    D HCONV of the last number below 32768 is 32768, with overflow.
+        /// </para>
         /// </remarks>
         /// <param name="bits">
         /// The F (low 32 bits) or D operand.
@@ -205,15 +248,34 @@ namespace RetroCore.CPU.ND500
         /// <param name="width">
         /// The number of bits of the target: 8, 16 or 32.
         /// </param>
+        /// <param name="generation">
+        /// The machine.
+        /// </param>
         /// <param name="fits">
         /// False when the whole number is outside the range of the target.
         /// </param>
         /// <returns>
         /// The low 32 bits.
         /// </returns>
-        public static uint ToInteger(ulong bits, bool isDouble, bool rounded, int width, out bool fits)
+        public static uint ToInteger(ulong bits, bool isDouble, bool rounded, int width, Servicer.Nd500Generation generation, out bool fits)
         {
             ulong operand = isDouble ? bits : bits & 0xFFFFFFFF;
+            if (isDouble && generation == Servicer.Nd500Generation.ND500)
+            {
+                if (!rounded)
+                {
+                    operand = unchecked(operand + 1);
+                }
+
+                // Exponent 319 puts the last of the 64 places at the units. A larger one moves nothing.
+                if (((operand >> DoubleMantissaBits) & 0x1FF) > 319)
+                {
+                    uint low = (uint)(operand << 8);
+                    fits = false;
+                    return (operand >> 63) != 0 ? unchecked(0u - low) : low;
+                }
+            }
+
             BigInteger whole;
             bool negative;
             if (rounded)
@@ -292,6 +354,24 @@ namespace RetroCore.CPU.ND500
         }
 
         /// <summary>
+        /// True for a number with exponent 0 and other bits set, which the ND-500 takes for too small and not for zero; see <see cref="AdderOfTheNd500"/>. The sign does not count.
+        /// </summary>
+        /// <param name="bits">
+        /// The number.
+        /// </param>
+        /// <param name="isDouble">
+        /// True for D.
+        /// </param>
+        /// <returns>
+        /// True when the exponent is 0 and the mantissa is not.
+        /// </returns>
+        public static bool HasBitsAtExponentZero(ulong bits, bool isDouble)
+        {
+            int mb = isDouble ? DoubleMantissaBits : SingleMantissaBits;
+            return ((bits >> mb) & 0x1FF) == 0 && (bits & ((1ul << mb) - 1)) != 0;
+        }
+
+        /// <summary>
         /// Single to double, exact: the same sign and exponent field, and 32 more zero bits of
         /// mantissa (7.2.5/7.2.6). Exponent field 0 gives 0.
         /// </summary>
@@ -311,15 +391,15 @@ namespace RetroCore.CPU.ND500
         /// Split raw bits into value = (negative ? -1 : 1) * significand * 2**scale.
         /// A zero exponent field gives significand 0.
         /// </summary>
-        private static void Decode(ulong bits, int mb, out bool negative, out BigInteger significand, out int scale)
+        private static void Decode(ulong bits, int mb, out bool negative, out BigInteger significand, out int scale, bool bitsCountAtExponentZero = false)
         {
             negative = ((bits >> (mb + 9)) & 1) != 0;
             int exponent = (int)((bits >> mb) & 0x1FF);
             ulong mantissa = bits & ((1ul << mb) - 1);
             if (exponent == 0)
             {
-                significand = BigInteger.Zero;
-                scale = 0;
+                significand = bitsCountAtExponentZero ? new BigInteger(mantissa) : BigInteger.Zero;
+                scale = significand.IsZero ? 0 : -256 - (mb + 1);
                 return;
             }
             significand = new BigInteger((1ul << mb) | mantissa);
@@ -332,10 +412,10 @@ namespace RetroCore.CPU.ND500
             return Compute(op, a, b, mb, ref unused, false);
         }
 
-        private static ulong Compute(char op, ulong a, ulong b, int mb, ref uint exc, bool saturate)
+        private static ulong Compute(char op, ulong a, ulong b, int mb, ref uint exc, bool saturate, bool bitsCountAtExponentZero = false)
         {
-            Decode(a, mb, out bool na, out BigInteger sa, out int xa);
-            Decode(b, mb, out bool nb, out BigInteger sb, out int xb);
+            Decode(a, mb, out bool na, out BigInteger sa, out int xa, bitsCountAtExponentZero);
+            Decode(b, mb, out bool nb, out BigInteger sb, out int xb, bitsCountAtExponentZero);
             if (op == '-')
             {
                 nb = !nb;

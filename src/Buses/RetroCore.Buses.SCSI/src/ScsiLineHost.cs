@@ -10,8 +10,12 @@ namespace RetroCore.Buses.SCSI
     /// <summary>
     /// Tells a line-level host that another device changed a control line of the SCSI bus.
     /// </summary>
-    /// <param name="control">The control lines as they are now, the wired-OR of every device.</param>
-    /// <param name="data">The data lines as they are now.</param>
+    /// <param name="control">
+    /// The control lines as they are now, the wired-OR of every device.
+    /// </param>
+    /// <param name="data">
+    /// The data lines as they are now.
+    /// </param>
     public delegate void ScsiLinesChanged(SCSIControl control, byte data);
 
     /// <summary>
@@ -41,52 +45,74 @@ namespace RetroCore.Buses.SCSI
 
         // ── Constructors ──
 
-        /// <summary>Seats the host on a bus.</summary>
-        /// <param name="bus">The bus.</param>
-        /// <param name="scsiId">The host's own SCSI ID, 0-7.</param>
-        /// <param name="name">Name for logs.</param>
+        /// <summary>
+        /// Seats the host on a bus.
+        /// </summary>
+        /// <param name="bus">
+        /// The bus.
+        /// </param>
+        /// <param name="scsiId">
+        /// The host's own SCSI ID, 0-7.
+        /// </param>
+        /// <param name="name">
+        /// Name for logs.
+        /// </param>
         public ScsiLineHost(SCSIBus bus, byte scsiId, string name)
             : base(bus, scsiId)
         {
-            device_name = name;
+            DeviceName = name;
 
             // Hear about every control line: the board decides which ones matter to it.
-            bus.ControlWait(scsi_refid, SCSIControl.S_ALL, SCSIControl.S_ALL);
+            bus.ControlWait(BusSlot, SCSIControl.All, SCSIControl.All);
         }
 
         // ── Properties ──
 
-        /// <summary>The control lines of the bus now: the wired-OR of every device.</summary>
-        public SCSIControl Control => scsi_bus == null ? 0 : (SCSIControl)scsi_bus.ControlRead();
+        /// <summary>
+        /// The control lines of the bus now: the wired-OR of every device.
+        /// </summary>
+        public SCSIControl Control => Bus == null ? 0 : (SCSIControl)Bus.ControlRead();
 
-        /// <summary>The data lines of the bus now: the wired-OR of every device.</summary>
-        public byte Data => scsi_bus == null ? (byte)0 : scsi_bus.DataRead();
+        /// <summary>
+        /// The data lines of the bus now: the wired-OR of every device.
+        /// </summary>
+        public byte Data => Bus == null ? (byte)0 : Bus.DataRead();
 
         // ── Public methods ──
 
-        /// <summary>Pulls or lets go of some of the host's own control lines.</summary>
-        /// <param name="lines">The new state of the lines named in <paramref name="mask"/>.</param>
-        /// <param name="mask">The lines to change; the host's other lines stay as they are.</param>
+        /// <summary>
+        /// Pulls or lets go of some of the host's own control lines.
+        /// </summary>
+        /// <param name="lines">
+        /// The new state of the lines named in <paramref name="mask"/>.
+        /// </param>
+        /// <param name="mask">
+        /// The lines to change; the host's other lines stay as they are.
+        /// </param>
         public void SetControl(SCSIControl lines, SCSIControl mask)
         {
-            scsi_bus?.ControlWrite(scsi_refid, lines, mask);
+            Bus?.ControlWrite(BusSlot, lines, mask);
         }
 
         /// <summary>
-        /// Puts a byte on the data lines from the host's side. 0 lets go of them, which a host
-        /// must do while a target sends.
+        /// Puts a byte on the data lines from the host's side. 0 lets go of them, which a host must do
+        /// while a target sends.
         /// </summary>
-        /// <param name="data">The byte the host drives.</param>
+        /// <param name="data">
+        /// The byte the host drives.
+        /// </param>
         public void SetData(byte data)
         {
-            scsi_bus?.DataWrite(scsi_refid, data);
+            Bus?.DataWrite(BusSlot, data);
         }
 
-        /// <summary>Lets go of every line the host holds.</summary>
+        /// <summary>
+        /// Lets go of every line the host holds.
+        /// </summary>
         public void ReleaseAll()
         {
             SetData(0);
-            SetControl(0, SCSIControl.S_ALL);
+            SetControl(0, SCSIControl.All);
         }
 
         /// <inheritdoc/>
@@ -101,7 +127,7 @@ namespace RetroCore.Buses.SCSI
         }
 
         /// <inheritdoc/>
-        public override void scsi_ctrl_changed()
+        public override void ControlLinesChanged()
         {
             OnLinesChanged?.Invoke(Control, Data);
         }

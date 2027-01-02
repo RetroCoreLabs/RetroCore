@@ -57,21 +57,21 @@ namespace RetroCore.Chips.Sun.Tests
         {
             public HandTarget(SCSIBus bus) : base(bus, 0)
             {
-                device_name = "HAND";
+                DeviceName = "HAND";
             }
 
             public override void DeviceStart() { }
 
             public override void DeviceReset() { }
 
-            public override void scsi_ctrl_changed() { }
+            public override void ControlLinesChanged() { }
 
-            public void Drive(SCSIControl lines, SCSIControl mask) => scsi_bus!.ControlWrite(scsi_refid, lines, mask);
+            public void Drive(SCSIControl lines, SCSIControl mask) => Bus!.ControlWrite(BusSlot, lines, mask);
 
-            public void Put(byte data) => scsi_bus!.DataWrite(scsi_refid, data);
+            public void Put(byte data) => Bus!.DataWrite(BusSlot, data);
         }
 
-        private const SCSIControl Phase = SCSIControl.S_MSG | SCSIControl.S_CTL | SCSIControl.S_INP;
+        private const SCSIControl Phase = SCSIControl.Message | SCSIControl.Control | SCSIControl.Input;
 
         private Sun2SCSIBoard _board = null!;
         private HandTarget _target = null!;
@@ -133,34 +133,34 @@ namespace RetroCore.Chips.Sun.Tests
             for (int i = 0; i < steps; i++) _board.Tick();
         }
 
-        private bool Acknowledged => ((SCSIControl)_board.Bus.ControlRead() & SCSIControl.S_ACK) != 0;
+        private bool Acknowledged => ((SCSIControl)_board.Bus.ControlRead() & SCSIControl.Acknowledge) != 0;
 
         // Selects the target and sends one command byte, which is what comes before the data.
         private void Connect(byte mode = 0)
         {
             Write(DataHigh, 0x01);
             Write(ControlLow, (byte)(Sel | mode));
-            _target.Drive(SCSIControl.S_BSY, SCSIControl.S_BSY);
+            _target.Drive(SCSIControl.Busy, SCSIControl.Busy);
             Run(20);
             Write(ControlLow, mode);
-            _target.Drive(SCSIControl.S_REQ | SCSIControl.S_CTL, SCSIControl.S_REQ | Phase);
+            _target.Drive(SCSIControl.Request | SCSIControl.Control, SCSIControl.Request | Phase);
             Run(20);
             Write(Command, 0x08);
             Run(20);
             Assert.That(Acknowledged, Is.True, "set-up: the command byte");
-            _target.Drive(0, SCSIControl.S_REQ);
+            _target.Drive(0, SCSIControl.Request);
             Run(50);
         }
 
         // One byte from the target. True when the board acknowledged it.
-        private bool FromTarget(byte data, SCSIControl phase = SCSIControl.S_INP)
+        private bool FromTarget(byte data, SCSIControl phase = SCSIControl.Input)
         {
             _target.Put(data);
-            _target.Drive(SCSIControl.S_REQ | phase, SCSIControl.S_REQ | Phase);
+            _target.Drive(SCSIControl.Request | phase, SCSIControl.Request | Phase);
             Run(50);
             if (!Acknowledged) return false;
             _target.Put(0);
-            _target.Drive(0, SCSIControl.S_REQ);
+            _target.Drive(0, SCSIControl.Request);
             Run(50);
             return true;
         }
@@ -168,11 +168,11 @@ namespace RetroCore.Chips.Sun.Tests
         // One byte to the target, or -1 when the board gave none.
         private int ToTarget()
         {
-            _target.Drive(SCSIControl.S_REQ, SCSIControl.S_REQ | Phase);
+            _target.Drive(SCSIControl.Request, SCSIControl.Request | Phase);
             Run(50);
             if (!Acknowledged) return -1;
             int data = _board.Bus.DataRead();
-            _target.Drive(0, SCSIControl.S_REQ);
+            _target.Drive(0, SCSIControl.Request);
             Run(50);
             return data;
         }
@@ -246,7 +246,7 @@ namespace RetroCore.Chips.Sun.Tests
             FromTarget(0xA2);
             Assert.That(Read(ControlHigh) & OddLength, Is.Zero, "two bytes");
             FromTarget(0xA3);
-            FromTarget(0x00, SCSIControl.S_CTL | SCSIControl.S_INP);
+            FromTarget(0x00, SCSIControl.Control | SCSIControl.Input);
 
             Assert.That(Read(ControlHigh) & OddLength, Is.EqualTo(OddLength), "three bytes");
             Assert.That(_accesses, Has.Count.EqualTo(2));
@@ -407,12 +407,12 @@ namespace RetroCore.Chips.Sun.Tests
             Connect();
             AllowBytes(512);
             Write(ControlLow, DmaEnable | WordMode);
-            FromTarget(0x00, SCSIControl.S_CTL | SCSIControl.S_INP);
+            FromTarget(0x00, SCSIControl.Control | SCSIControl.Input);
             Read(Command);
             Run(50);
-            _target.Drive(0, SCSIControl.S_REQ);
+            _target.Drive(0, SCSIControl.Request);
             Run(50);
-            FromTarget(0x00, SCSIControl.S_MSG | SCSIControl.S_CTL | SCSIControl.S_INP);
+            FromTarget(0x00, SCSIControl.Message | SCSIControl.Control | SCSIControl.Input);
             Assert.That(Count, Is.EqualTo(-513));
         }
 
@@ -487,7 +487,7 @@ namespace RetroCore.Chips.Sun.Tests
             Write(ControlLow, 0);
             Assert.That(Read(ControlHigh) & BusError, Is.EqualTo(BusError), "turning DMA off is not enough");
 
-            _target.Drive(0, SCSIControl.S_ALL);
+            _target.Drive(0, SCSIControl.All);
             Write(ControlLow, Rst);
             Assert.That(_interrupt, Is.False);
             Write(ControlLow, 0);
@@ -514,7 +514,7 @@ namespace RetroCore.Chips.Sun.Tests
             Write(ControlLow, DmaEnable | WordMode);
             for (int i = 0; i < 5; i++) FromTarget(0x11);
             Assert.That(Read(ControlHigh) & (BusError | OddLength), Is.EqualTo(BusError | OddLength));
-            _target.Drive(0, SCSIControl.S_ALL);
+            _target.Drive(0, SCSIControl.All);
             _board.Reset();
             Assert.That(Read(ControlHigh) & (BusError | OddLength), Is.Zero);
 
@@ -628,7 +628,7 @@ namespace RetroCore.Chips.Sun.Tests
             Connect();
             AllowBytes(8);
             Write(ControlLow, DmaEnable);
-            FromTarget(0x02, SCSIControl.S_CTL | SCSIControl.S_INP);
+            FromTarget(0x02, SCSIControl.Control | SCSIControl.Input);
             Assert.That(Read(Command), Is.EqualTo(0x02));
             Assert.That(_accesses, Is.Empty);
             Assert.That(Count, Is.EqualTo(-9));

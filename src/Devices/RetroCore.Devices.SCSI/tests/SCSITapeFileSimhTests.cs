@@ -33,6 +33,8 @@ namespace RetroCore.Devices.SCSI.Tests
     {
         private string _dir = string.Empty;
 
+        private delegate void TapeWriter(BinaryWriter w);
+
         [SetUp]
         public void SetUp()
         {
@@ -66,7 +68,7 @@ namespace RetroCore.Devices.SCSI.Tests
                 Mark(w);
             });
 
-            using tape_file tape = new tape_file();
+            using TapeFile tape = new TapeFile();
 
             Assert.That(tape.Load(path), Is.True);
             Assert.That(tape.Format, Is.EqualTo(TapeFormat.Simh));
@@ -80,10 +82,10 @@ namespace RetroCore.Devices.SCSI.Tests
             AssertMark(tape);
             AssertMark(tape);
             byte[] buf = new byte[64];
-            (tape_status status, uint _) = tape.read_block(buf, (uint)buf.Length);
-            Assert.That(status, Is.EqualTo(tape_status.EOD));
+            (TapeStatus status, uint _) = tape.ReadBlock(buf, (uint)buf.Length);
+            Assert.That(status, Is.EqualTo(TapeStatus.EndOfData));
 
-            tape.rewind(false);
+            tape.Rewind(false);
             AssertRead(tape, "0123456789");
         }
 
@@ -97,12 +99,12 @@ namespace RetroCore.Devices.SCSI.Tests
                 Record(w, "second");
                 Mark(w);
             });
-            using tape_file tape = new tape_file();
+            using TapeFile tape = new TapeFile();
             Assert.That(tape.Load(path), Is.True);
 
-            (tape_status status, uint skipped) = tape.space_filemarks(1);
+            (TapeStatus status, uint skipped) = tape.SpaceFilemarks(1);
 
-            Assert.That(status, Is.EqualTo(tape_status.OK));
+            Assert.That(status, Is.EqualTo(TapeStatus.Ok));
             Assert.That(skipped, Is.EqualTo(1u));
             AssertRead(tape, "second");
         }
@@ -118,19 +120,19 @@ namespace RetroCore.Devices.SCSI.Tests
                 Record(w, b);
                 Mark(w);
             });
-            using tape_file tape = new tape_file();
+            using TapeFile tape = new TapeFile();
             Assert.That(tape.Load(path), Is.True);
             byte[] buf = new byte[512];
 
-            (tape_status s1, uint n1) = tape.read_fixed_block(buf, 512);
-            Assert.That(s1, Is.EqualTo(tape_status.OK));
+            (TapeStatus s1, uint n1) = tape.ReadFixedBlock(buf, 512);
+            Assert.That(s1, Is.EqualTo(TapeStatus.Ok));
             Assert.That(n1, Is.EqualTo(512u));
             Assert.That(buf, Is.EqualTo(a));
-            (tape_status s2, uint _) = tape.read_fixed_block(buf, 512);
-            Assert.That(s2, Is.EqualTo(tape_status.OK));
+            (TapeStatus s2, uint _) = tape.ReadFixedBlock(buf, 512);
+            Assert.That(s2, Is.EqualTo(TapeStatus.Ok));
             Assert.That(buf, Is.EqualTo(b));
-            (tape_status s3, uint _) = tape.read_fixed_block(buf, 512);
-            Assert.That(s3, Is.EqualTo(tape_status.FILEMARK));
+            (TapeStatus s3, uint _) = tape.ReadFixedBlock(buf, 512);
+            Assert.That(s3, Is.EqualTo(TapeStatus.Filemark));
         }
 
         [Test]
@@ -147,7 +149,7 @@ namespace RetroCore.Devices.SCSI.Tests
                 // Past the end of medium: never read.
                 Record(w, "never");
             });
-            using tape_file tape = new tape_file();
+            using TapeFile tape = new TapeFile();
 
             Assert.That(tape.Load(path), Is.True);
             Assert.That(tape.CptpRecordCount, Is.EqualTo(2), "one record and one tape mark; the gaps are not records");
@@ -215,7 +217,7 @@ namespace RetroCore.Devices.SCSI.Tests
         {
             string? path = TestContext.Parameters.Get("simhTape");
             Assert.That(path, Is.Not.Null.And.Not.Empty, "give the tape's path as the simhTape test parameter");
-            using tape_file tape = new tape_file();
+            using TapeFile tape = new TapeFile();
             Assert.That(tape.Load(path!), Is.True, "the tape loads as SIMH");
             Assert.That(tape.Format, Is.EqualTo(TapeFormat.Simh));
 
@@ -227,19 +229,19 @@ namespace RetroCore.Devices.SCSI.Tests
             int inFile = 0;
             while (true)
             {
-                (tape_status status, uint n) = tape.read_block(buf, (uint)buf.Length);
-                if (status == tape_status.EOD)
+                (TapeStatus status, uint n) = tape.ReadBlock(buf, (uint)buf.Length);
+                if (status == TapeStatus.EndOfData)
                 {
                     break;
                 }
-                if (status == tape_status.FILEMARK)
+                if (status == TapeStatus.Filemark)
                 {
                     marks++;
                     files.Add(inFile.ToString(System.Globalization.CultureInfo.InvariantCulture));
                     inFile = 0;
                     continue;
                 }
-                Assert.That(status, Is.EqualTo(tape_status.OK));
+                Assert.That(status, Is.EqualTo(TapeStatus.Ok));
                 records++;
                 inFile++;
                 bytes += n;
@@ -247,27 +249,6 @@ namespace RetroCore.Devices.SCSI.Tests
             TestContext.Out.WriteLine(path + ": " + records + " records, " + bytes + " bytes, " + marks + " tape marks; records per file: " + string.Join(" ", files));
             Assert.That(records, Is.GreaterThan(0));
             Assert.That(marks, Is.GreaterThan(0));
-        }
-
-        private delegate void TapeWriter(BinaryWriter w);
-
-        private string Write(string name, TapeWriter body)
-        {
-            string path = Path.Combine(_dir, name);
-            using (FileStream fs = File.Create(path))
-            using (BinaryWriter w = new BinaryWriter(fs))
-            {
-                body(w);
-            }
-            return path;
-        }
-
-        private void AssertRefused(string name, TapeWriter body)
-        {
-            string path = Write(name, body);
-            using tape_file tape = new tape_file();
-            Assert.That(tape.Load(path), Is.False, name + " is refused");
-            Assert.That(tape.IsLoaded, Is.False, name);
         }
 
         // BinaryWriter writes little endian, which is the byte order SIMH uses.
@@ -307,19 +288,38 @@ namespace RetroCore.Devices.SCSI.Tests
             return data;
         }
 
-        private static void AssertRead(tape_file tape, string expected)
+        private static void AssertRead(TapeFile tape, string expected)
         {
             byte[] buf = new byte[64];
-            (tape_status status, uint n) = tape.read_block(buf, (uint)buf.Length);
-            Assert.That(status, Is.EqualTo(tape_status.OK), "a data record holding " + expected);
+            (TapeStatus status, uint n) = tape.ReadBlock(buf, (uint)buf.Length);
+            Assert.That(status, Is.EqualTo(TapeStatus.Ok), "a data record holding " + expected);
             Assert.That(Encoding.ASCII.GetString(buf, 0, (int)n), Is.EqualTo(expected));
         }
 
-        private static void AssertMark(tape_file tape)
+        private static void AssertMark(TapeFile tape)
         {
             byte[] buf = new byte[64];
-            (tape_status status, uint _) = tape.read_block(buf, (uint)buf.Length);
-            Assert.That(status, Is.EqualTo(tape_status.FILEMARK));
+            (TapeStatus status, uint _) = tape.ReadBlock(buf, (uint)buf.Length);
+            Assert.That(status, Is.EqualTo(TapeStatus.Filemark));
+        }
+
+        private string Write(string name, TapeWriter body)
+        {
+            string path = Path.Combine(_dir, name);
+            using (FileStream fs = File.Create(path))
+            using (BinaryWriter w = new BinaryWriter(fs))
+            {
+                body(w);
+            }
+            return path;
+        }
+
+        private void AssertRefused(string name, TapeWriter body)
+        {
+            string path = Write(name, body);
+            using TapeFile tape = new TapeFile();
+            Assert.That(tape.Load(path), Is.False, name + " is refused");
+            Assert.That(tape.IsLoaded, Is.False, name);
         }
     }
 }

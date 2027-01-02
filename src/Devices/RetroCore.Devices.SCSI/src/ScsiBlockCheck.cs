@@ -8,8 +8,6 @@
 using RetroCore.Abstractions.Storage;
 using RetroCore.Buses.SCSI;
 
-using Buffer = RetroCore.Buses.SCSI.Buffer;
-
 namespace RetroCore.Devices.SCSI
 {
     /// <summary>
@@ -44,9 +42,15 @@ namespace RetroCore.Devices.SCSI
         /// <summary>
         /// Creates the check for one hard disc.
         /// </summary>
-        /// <param name="target">The disc on the SCSI bus.</param>
-        /// <param name="readBlock">Reads one block of the disc.</param>
-        /// <param name="lastBlock">Gives the number of the disc's last block.</param>
+        /// <param name="target">
+        /// The disc on the SCSI bus.
+        /// </param>
+        /// <param name="readBlock">
+        /// Reads one block of the disc.
+        /// </param>
+        /// <param name="lastBlock">
+        /// Gives the number of the disc's last block.
+        /// </param>
         public ScsiBlockCheck(SCSIFullDevice target, BlockReader readBlock, LastBlockSource lastBlock)
         {
             _target = target;
@@ -57,14 +61,20 @@ namespace RetroCore.Devices.SCSI
         /// <summary>
         /// Reads one block of the disc.
         /// </summary>
-        /// <param name="block">The block number.</param>
-        /// <returns>The data, or null when the block cannot be read.</returns>
-        public delegate Buffer? BlockReader(int block);
+        /// <param name="block">
+        /// The block number.
+        /// </param>
+        /// <returns>
+        /// The data, or null when the block cannot be read.
+        /// </returns>
+        public delegate ByteStore? BlockReader(int block);
 
         /// <summary>
         /// Gives the number of the last block, the one READ CAPACITY reports.
         /// </summary>
-        /// <returns>The block number.</returns>
+        /// <returns>
+        /// The block number.
+        /// </returns>
         public delegate uint LastBlockSource();
 
         private enum Work
@@ -93,17 +103,19 @@ namespace RetroCore.Devices.SCSI
         /// Starts the VERIFY (10) in the target's command buffer.
         /// </summary>
         /// <remarks>
-        /// Byte 1 bit 1 is BytChk, "byte check". 0: the drive reads the blocks and says whether they
-        /// can be read. 1: the computer also sends the data, and the drive compares it byte by byte
-        /// with what is on the disc.
+        /// Byte 1 bit 1 is BytChk, "byte check". 0: the drive reads the blocks and says whether they can be
+        /// read. 1: the computer also sends the data, and the drive compares it byte by byte with what is
+        /// on the disc.
         /// </remarks>
-        /// <param name="blockBytes">The size of a block.</param>
+        /// <param name="blockBytes">
+        /// The size of a block.
+        /// </param>
         public void StartVerify(int blockBytes)
         {
-            Buffer cdb = _target.scsi_cmdbuf;
+            ByteStore cdb = _target.MainStore;
             bool compare = (cdb[1] & 0x02) != 0;
-            _block = (uint)cdb.get_u32be(2);
-            _blocksLeft = cdb.get_u16be(7);
+            _block = (uint)cdb.ReadInt32BigEndian(2);
+            _blocksLeft = cdb.ReadUInt16BigEndian(7);
             _target.Log($"command VERIFY BytChk {(compare ? 1 : 0)} start=0x{_block:X8} blocks=0x{_blocksLeft:X4}");
 
             if (!Ready()) return;
@@ -111,7 +123,7 @@ namespace RetroCore.Devices.SCSI
             uint last = _lastBlock();
             if (_block > last || _blocksLeft > last - _block + 1)
             {
-                _target.report_condition(SCSI_SK.SK_ILLEGAL_REQUEST, SCSIAdditionalSenseCodes.SKC_LOGICAL_BLOCK_ADDRESS_OUT_OF_RANGE);
+                _target.ReportCheckCondition(SenseKey.IllegalRequest, SCSIAdditionalSenseCodes.LogicalBlockAddressOutOfRange);
                 return;
             }
 
@@ -119,7 +131,7 @@ namespace RetroCore.Devices.SCSI
             {
                 if (_incoming.Length != blockBytes) _incoming = new byte[blockBytes];
                 _work = Work.Compare;
-                _target.scsi_data_out((int)SBUF.SBUF_DATA, checked((int)_blocksLeft * blockBytes));
+                _target.ReceiveData((int)TargetStore.DiskData, checked((int)_blocksLeft * blockBytes));
                 return; // the status follows the last block compared
             }
 
@@ -127,13 +139,13 @@ namespace RetroCore.Devices.SCSI
             {
                 if (_readBlock((int)_block) == null)
                 {
-                    ReportBlock(SCSI_SK.SK_MEDIUM_ERROR, SCSIAdditionalSenseCodes.SKC_UNRECOVERED_READ_ERROR, _block);
+                    ReportBlock(SenseKey.MediumError, SCSIAdditionalSenseCodes.UnrecoveredReadError, _block);
                     return;
                 }
                 _block++;
                 _blocksLeft--;
             }
-            _target.scsi_status_complete(SCSIStatus.SS_GOOD);
+            _target.CompleteWithStatus(SCSIStatus.Good);
         }
 
         /// <summary>
@@ -153,21 +165,25 @@ namespace RetroCore.Devices.SCSI
             DeviceInfo? info = _target.DeviceInfoCallback?.Invoke(_target.ControllerId, _target.DeviceUnit);
             if (info != null && info.IsReadOnly)
             {
-                _target.report_read_only();
+                _target.ReportWriteProtected();
                 return;
             }
 
             _number = 0;
             _listHasBadBlock = false;
             _work = Work.ReassignHeader;
-            _target.scsi_data_out((int)SBUF.SBUF_DATA, 4);
+            _target.ReceiveData((int)TargetStore.DiskData, 4);
         }
 
         /// <summary>
         /// One byte of the DATA OUT phase.
         /// </summary>
-        /// <param name="pos">Its place in the phase.</param>
-        /// <param name="data">The byte.</param>
+        /// <param name="pos">
+        /// Its place in the phase.
+        /// </param>
+        /// <param name="data">
+        /// The byte.
+        /// </param>
         public void PutData(int pos, byte data)
         {
             if (_work == Work.Compare)
@@ -197,17 +213,17 @@ namespace RetroCore.Devices.SCSI
 
             // A whole block is in: compare it with the disc's. The first block that is wrong ends the
             // command, and the drive changes to the status phase there.
-            Buffer? onDisc = _readBlock((int)_block);
+            ByteStore? onDisc = _readBlock((int)_block);
             if (onDisc == null)
             {
-                EndInError(SCSI_SK.SK_MEDIUM_ERROR, SCSIAdditionalSenseCodes.SKC_UNRECOVERED_READ_ERROR);
+                EndInError(SenseKey.MediumError, SCSIAdditionalSenseCodes.UnrecoveredReadError);
                 return;
             }
             for (int i = 0; i < _incoming.Length; i++)
             {
                 if (_incoming[i] != onDisc[i])
                 {
-                    EndInError(SCSI_SK.SK_MISCOMPARE, SCSIAdditionalSenseCodes.SKC_MISCOMPARE_DURING_VERIFY_OPERATION);
+                    EndInError(SenseKey.Miscompare, SCSIAdditionalSenseCodes.MiscompareDuringVerifyOperation);
                     return;
                 }
             }
@@ -217,7 +233,7 @@ namespace RetroCore.Devices.SCSI
             if (_blocksLeft == 0)
             {
                 _work = Work.None;
-                _target.scsi_status_complete(SCSIStatus.SS_GOOD);
+                _target.CompleteWithStatus(SCSIStatus.Good);
             }
         }
 
@@ -228,17 +244,17 @@ namespace RetroCore.Devices.SCSI
             if ((_listBytes & 3) != 0)
             {
                 _work = Work.None;
-                _target.report_bad_pl_field();
+                _target.ReportInvalidParameterField();
                 return;
             }
             if (_listBytes == 0)
             {
                 _work = Work.None;
-                _target.scsi_status_complete(SCSIStatus.SS_GOOD);
+                _target.CompleteWithStatus(SCSIStatus.Good);
                 return;
             }
             _work = Work.ReassignList;
-            _target.scsi_data_out((int)SBUF.SBUF_DATA, _listBytes);
+            _target.ReceiveData((int)TargetStore.DiskData, _listBytes);
         }
 
         private void NumberIsIn(bool isLast)
@@ -253,7 +269,7 @@ namespace RetroCore.Devices.SCSI
             _work = Work.None;
             if (_listHasBadBlock)
             {
-                ReportBlock(SCSI_SK.SK_ILLEGAL_REQUEST, SCSIAdditionalSenseCodes.SKC_LOGICAL_BLOCK_ADDRESS_OUT_OF_RANGE, _badBlock);
+                ReportBlock(SenseKey.IllegalRequest, SCSIAdditionalSenseCodes.LogicalBlockAddressOutOfRange, _badBlock);
                 return;
             }
 
@@ -261,30 +277,30 @@ namespace RetroCore.Devices.SCSI
             // The places are the drive's own business and no command shows them, and a disc image
             // holds the blocks by number, so nothing moves in the image. What a block holds
             // afterwards is the drive's choice (9.2.11); here it keeps its data.
-            _target.scsi_status_complete(SCSIStatus.SS_GOOD);
+            _target.CompleteWithStatus(SCSIStatus.Good);
         }
 
         // No pack in the drive: NOT READY, as TEST UNIT READY answers in SCSIFullDevice.
         private bool Ready()
         {
             if (_target.HasMedia()) return true;
-            _target.report_condition(SCSI_SK.SK_NOT_READY, SCSIAdditionalSenseCodes.SKC_MEDIUM_NOT_PRESENT);
+            _target.ReportCheckCondition(SenseKey.NotReady, SCSIAdditionalSenseCodes.MediumNotPresent);
             return false;
         }
 
-        private void EndInError(SCSI_SK key, SCSIAdditionalSenseCodes code)
+        private void EndInError(SenseKey key, SCSIAdditionalSenseCodes code)
         {
             _work = Work.None;
-            _target.scsi_end_data_phase();
+            _target.EndDataPhase();
             ReportBlock(key, code, _block);
         }
 
         // CHECK CONDITION with the number of the block in the sense data's information bytes.
-        private void ReportBlock(SCSI_SK key, SCSIAdditionalSenseCodes code, uint block)
+        private void ReportBlock(SenseKey key, SCSIAdditionalSenseCodes code, uint block)
         {
-            sense_data data = new sense_data();
-            data.info = (int)block;
-            _target.report_condition(key, code, data);
+            SenseDetails data = new SenseDetails();
+            data.Information = (int)block;
+            _target.ReportCheckCondition(key, code, data);
         }
     }
 }

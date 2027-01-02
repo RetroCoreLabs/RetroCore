@@ -53,7 +53,9 @@ namespace RetroCore.Chips.Sun.Tests
             _board.DmaWrite = DmaWrite;
             _board.WireStorageCallbacks("scsi0", BlockRead, BlockWrite, IsMounted, DeviceInfo);
             SCSIConfigurableHDDRegistration.Register();
-            _board.CreateSCSIDevice(0, SCSIDevicePresets.Sun3Disk);
+            SCSIDeviceConfig disk = SCSIDevicePresets.Sun3Disk;
+            disk.UnitAttention = false;
+            _board.CreateSCSIDevice(0, disk);
         }
 
         [Test]

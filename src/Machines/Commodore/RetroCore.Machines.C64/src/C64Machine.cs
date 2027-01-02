@@ -153,7 +153,7 @@ namespace RetroCore.Machines.C64
     [MachineOption(Tab = MachineOptionTab.Controllers, Name = Commodore1351MouseOption.Name, Default = MouseDefault, RequiresReset = false,
         Values = Commodore1351MouseOption.Values, ValueLabels = Commodore1351MouseOption.Labels, ValueDescriptions = Commodore1351MouseOption.Descriptions,
         Description = Commodore1351MouseOption.Help)]
-    public sealed class C64Machine : MachineBase, IGraphicsMachine, IInputMachine, IMatrixKeyboardMachine, IVirtualKeyboardMachine, IAudioMachine, IProgramLoadable, ICartridgeButtonMachine, IIecBusMachine, IIecTransportMachine, IPrinterMachine, IPrinterPortMachine, IConfigurableMachine, IScreenTextMachine, IPluggablePointerMachine, IDisposable
+    public sealed class C64Machine : MachineBase, IGraphicsMachine, IInputMachine, IMatrixKeyboardMachine, IVirtualKeyboardMachine, IAudioMachine, IProgramLoadable, IProgramStartAddress, ICartridgeButtonMachine, IIecBusMachine, IIecTransportMachine, IPrinterMachine, IPrinterPortMachine, IConfigurableMachine, IScreenTextMachine, IPluggablePointerMachine, IDisposable
     {
         private const int AudioSampleRate = 44_100;
 
@@ -496,6 +496,21 @@ namespace RetroCore.Machines.C64
         /// <param name="autoRun">Start the program after loading (BASIC only).</param>
         /// <returns><c>true</c> when the program was loaded; <c>false</c> when the file was too short.</returns>
         public bool LoadProgram(byte[] data, bool autoRun) => _programStart.Load(data, autoRun);
+
+        /// <inheritdoc/>
+        bool IProgramStartAddress.TryFindProgramStart(string path, out uint address)
+        {
+            address = 0;
+            try
+            {
+                return _programStart.TryFindStart(System.IO.File.ReadAllBytes(path), out address);
+            }
+            catch (System.Exception ex) when (ex is System.IO.IOException || ex is System.UnauthorizedAccessException)
+            {
+                // The load that follows gives the reason.
+                return false;
+            }
+        }
 
         // Off and on for a program that is to start: a machine that ran goes on running.
         private void PowerCycle()

@@ -440,5 +440,59 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
             TestContext.Out.WriteLine(sb.ToString());
             Assert.That(distinct, Is.GreaterThan(20), "the real walker is dozens of words");
         }
+
+        /// <summary>
+        /// The ND-100 stops the processor at each microword of a program, also while the data of the next instruction is missing in the translation
+        /// buffer: P and the registers belong to the same instruction every time.
+        /// </summary>
+        /// <remarks>
+        /// The data fault of the next instruction, met in a word with PRF,EOP, when that instruction ends in its first word: 011113B and 011114B take
+        /// saved P, but P when a request from outside came one word earlier (bit 6 of TRAPINF) and the process switch is on (011116B).
+        /// </remarks>
+        [Test]
+        public void Terminate_AtEachWord_LeavesPWithItsRegisters()
+        {
+            const int ProcessStarts = 0x1300;           // 011400B
+            const int PAsItIs = 0x124E;                 // 011116B
+            byte[] program =
+            [
+                0x0C, 0x01,                             // W1 := 1
+                0x54, 0x02,                             // W1 + 2
+                0x0D, 0xC4, 0x00, 0x00, 0x20, 0x20,     // W2 := absolute 0x2020 (logical)
+                0x54, 0x05,                             // W1 + 5
+                0x00,
+            ];
+            int requestAndFault = 0;
+            HashSet<uint> places = [];
+            for (int words = 0; words < 176; words++)
+            {
+                CpuND500UC cpu = ActivatedStart(program, mapDataPage: true, out Nd3022Model nd3022, out _);
+                Assert.That(cpu.RunUntil(ProcessStarts, ProcessStarts, 3000), Is.True);
+                for (int i = 0; i < words; i++)
+                {
+                    cpu.Tick();
+                }
+
+                cpu.Regs.S2 |= 1u << 6;
+                Assert.That(cpu.RunUntil(IdleLow, IdleHigh, 20000), Is.True);
+
+                (uint, uint) expected = (cpu.Regs.P - ProgramBase) switch
+                {
+                    0 => (0x11111111u, 0u),
+                    2 => (1u, 0u),
+                    4 => (3u, 0u),
+                    10 => (3u, Value),
+                    12 => (8u, Value),
+                    _ => throw new AssertionException($"P = {cpu.Regs.P:X} after {words} words"),
+                };
+                Assert.That((cpu.Regs.X[0], cpu.Regs.X[1]), Is.EqualTo(expected), $"P = {cpu.Regs.P:X} after {words} words");
+                Assert.That(nd3022.Nd100Memory[MsgBase + 2], Is.EqualTo((ushort)2), "the message is not answered");
+                places.Add(cpu.Regs.P);
+                requestAndFault += cpu.ExecCount[PAsItIs];
+            }
+
+            Assert.That(places, Has.Count.EqualTo(5), "a stop at each instruction");
+            Assert.That(requestAndFault, Is.GreaterThan(0), "011116B ran");
+        }
     }
 }

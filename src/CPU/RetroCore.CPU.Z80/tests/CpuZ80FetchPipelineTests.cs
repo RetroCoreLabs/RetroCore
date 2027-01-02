@@ -10,17 +10,13 @@ using NUnit.Framework;
 namespace RetroCore.CPU.Z80.Tests
 {
     /// <summary>
-    /// Fetch-pipeline tests — validate prefix dispatch + operand pre-fetch
-    /// <b>before</b> any instruction handlers land. Because no opcodes are
-    /// registered yet, every fetch produces a <c>Z80FetchedInstruction</c>
-    /// whose <c>instruction</c> field is null (the dispatch tables are
-    /// empty), but the pipeline's structural fields — InstructionSize,
-    /// HasPrefix, DisplacementOperand, EffectiveAddress — can all be
-    /// asserted directly.
-    ///
-    /// <para>These tests persist: once handlers land they keep verifying the
-    /// fetch-layer side of every prefix path stays correct.</para>
+    /// Fetch-pipeline tests: prefix dispatch and the fetch of the operand bytes.
     /// </summary>
+    /// <remarks>
+    /// They assert the fields of the <see cref="Z80FetchedInstruction"/> directly: InstructionSize, HasPrefix,
+    /// DisplacementOperand, EffectiveAddress. So the fetch side of every prefix path is checked apart from the
+    /// handlers.
+    /// </remarks>
     [TestFixture]
     public class CpuZ80FetchPipelineTests : CpuZ80TestFixture
     {
@@ -129,7 +125,7 @@ namespace RetroCore.CPU.Z80.Tests
         [Test]
         public void Instructionset_Exposes_All_SevenTables()
         {
-            CpuZ80 c = new CpuZ80(bus);
+            CpuZ80 c = new CpuZ80(Bus);
             Assert.That(c.Instructionset.RootTable, Has.Length.EqualTo(256));
             Assert.That(c.Instructionset.CbTable, Has.Length.EqualTo(256));
             Assert.That(c.Instructionset.DdTable, Has.Length.EqualTo(256));

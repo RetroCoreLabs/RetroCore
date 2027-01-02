@@ -293,15 +293,15 @@ namespace RetroCore.Chips.Sun.Tests
         {
             public BusProbe(SCSIBus bus, byte scsiId) : base(bus, scsiId)
             {
-                device_name = "PROBE";
+                DeviceName = "PROBE";
             }
 
             public override void DeviceStart() { }
             public override void DeviceReset() { }
-            public override void scsi_ctrl_changed() { }
+            public override void ControlLinesChanged() { }
 
             /// <summary>Drive the masked control lines to the given state.</summary>
-            public void Drive(SCSIControl lines, SCSIControl mask) => scsi_bus!.ControlWrite(scsi_refid, lines, mask);
+            public void Drive(SCSIControl lines, SCSIControl mask) => Bus!.ControlWrite(BusSlot, lines, mask);
         }
 
         [Test]
@@ -311,7 +311,7 @@ namespace RetroCore.Chips.Sun.Tests
             // A live read of the ICR high byte refreshes; a peek must compute
             // the same byte without storing anything.
             BusProbe probe = new BusProbe(_board.Bus, 0);
-            probe.Drive(SCSIControl.S_BSY, SCSIControl.S_BSY);
+            probe.Drive(SCSIControl.Busy, SCSIControl.Busy);
 
             byte peekHi = _board.PeekByte(Base + OFF_INTERFACE_CONTROL_HI);
             Assert.That(_board.PeekByte(Base + OFF_INTERFACE_CONTROL_LO) & ICR_LO_BSY, Is.EqualTo(0),
@@ -331,10 +331,10 @@ namespace RetroCore.Chips.Sun.Tests
             BusProbe probe = new BusProbe(_board.Bus, 0);
             _board.WriteByte(Base + OFF_DATA_HI, 0x81);           // target 0 + initiator 7
             _board.WriteByte(Base + OFF_INTERFACE_CONTROL_LO, ICR_SEL);
-            probe.Drive(SCSIControl.S_BSY, SCSIControl.S_BSY);
+            probe.Drive(SCSIControl.Busy, SCSIControl.Busy);
             for (int i = 0; i < 10; i++) _board.Tick();
             _board.WriteByte(Base + OFF_INTERFACE_CONTROL_LO, 0x00); // drop SEL
-            probe.Drive(SCSIControl.S_REQ | SCSIControl.S_CTL, SCSIControl.S_REQ | SCSIControl.S_CTL);
+            probe.Drive(SCSIControl.Request | SCSIControl.Control, SCSIControl.Request | SCSIControl.Control);
             for (int i = 0; i < 10; i++) _board.Tick();
 
             Assert.That(_board.PeekByte(Base + OFF_INTERFACE_CONTROL_HI) & ICR_HI_REQ, Is.EqualTo(ICR_HI_REQ),
@@ -482,7 +482,7 @@ namespace RetroCore.Chips.Sun.Tests
             // End-to-end wiring smoke test: register the SCSIConfigurableHDD target type,
             // attach it to a backing store on a Sun-2 SCSI host adapter, then exercise the
             // SUN initiator selection sequence. The legacy Sun-2 state machine has several
-            // commented-out scsi_bus.DataWrite() calls (preserved verbatim) that mean the
+            // commented-out Bus.DataWrite() calls (preserved verbatim) that mean the
             // initiator does not always drive the bus byte from inside the state machine —
             // selection completion is therefore PROM-sequence-specific and is not a usable
             // assertion target outside a full machine. What we assert here is the contract
@@ -539,7 +539,7 @@ namespace RetroCore.Chips.Sun.Tests
             for (long step = 1; step <= 5000 && singleAt < 0; step++)
             {
                 single.Tick();
-                if (((SCSIControl)single.Bus.ControlRead() & SCSIControl.S_BSY) != 0) singleAt = step;
+                if (((SCSIControl)single.Bus.ControlRead() & SCSIControl.Busy) != 0) singleAt = step;
             }
 
             long batchedAt = -1;
@@ -550,7 +550,7 @@ namespace RetroCore.Chips.Sun.Tests
                 Assert.That(skip, Is.Not.EqualTo(IWakeableDevice.NoWorkUntilWoken), "the card fell asleep before the disk answered");
                 now += skip + 1;
                 batched.Clock(new SchedulerTick(0, now, skip + 1));
-                if (((SCSIControl)batched.Bus.ControlRead() & SCSIControl.S_BSY) != 0) batchedAt = now;
+                if (((SCSIControl)batched.Bus.ControlRead() & SCSIControl.Busy) != 0) batchedAt = now;
             }
 
             Assert.That(singleAt, Is.GreaterThan(0), "the disk answers its selection");
@@ -584,7 +584,7 @@ namespace RetroCore.Chips.Sun.Tests
             Assert.That(board.ReadByte(Base + OFF_INTERFACE_CONTROL_LO) & ICR_SEL, Is.Not.Zero, "SEL is still up: no selection timeout");
 
             Sun2SCSIBoard answered = SelectDiskZero();
-            for (int i = 0; i < 5000 && ((SCSIControl)answered.Bus.ControlRead() & SCSIControl.S_BSY) == 0; i++) answered.Tick();
+            for (int i = 0; i < 5000 && ((SCSIControl)answered.Bus.ControlRead() & SCSIControl.Busy) == 0; i++) answered.Tick();
             Assert.That(answered.Bus.DataRead(), Is.Not.Zero, "the ID bits, when the disk answers");
             answered.Tick();
             answered.Tick();
@@ -648,7 +648,9 @@ namespace RetroCore.Chips.Sun.Tests
         {
             Sun2SCSIBoard board = new Sun2SCSIBoard(Base, Window, "sc", Sun2SCSIBoard.Sun2SCSIBoardType.Multibus);
             new InMemoryBackend(64 * 1024).WireTo(board);
-            board.CreateSCSIDevice(0, SCSIDevicePresets.Sun3Disk);
+            SCSIDeviceConfig disk = SCSIDevicePresets.Sun3Disk;
+            disk.UnitAttention = false;
+            board.CreateSCSIDevice(0, disk);
             board.WriteByte(Base + OFF_DATA_HI, 1 | (1 << 7));
             board.WriteByte(Base + OFF_INTERFACE_CONTROL_LO, ICR_SEL);
             return board;

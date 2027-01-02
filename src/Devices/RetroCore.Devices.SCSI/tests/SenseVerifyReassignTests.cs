@@ -1,7 +1,7 @@
 //
 // SPDX-License-Identifier: MIT
 // Copyright (c) 1985-2026 Ronny Hansen
-// RetroCore Labs -- https://github.com/RetroCoreLabs
+// RetroCore Labs — https://github.com/RetroCoreLabs
 // RetroCore -- Emulating yesterday's technology with today's code
 //
 
@@ -25,19 +25,8 @@ namespace RetroCore.Devices.SCSI.Tests
     [TestFixture(DiscKind.NorskDataMicropolis)]
     [TestFixture(DiscKind.Configurable)]
     [Category("SCSI")]
-#pragma warning disable CS0618
     public class SenseVerifyReassignTests
     {
-        /// <summary>Which of the two hard disc classes the tests run on.</summary>
-        public enum DiscKind
-        {
-            /// <summary>The Micropolis 1375 of the ND-100's SCSI card.</summary>
-            NorskDataMicropolis,
-
-            /// <summary>The disc made from a set of values, which the other machines use.</summary>
-            Configurable,
-        }
-
         private const byte Target = 2;
         private const int LastBlock = 129311; // 898 * 8 * 18 - 1
         private const int BlockBytes = 1024;
@@ -60,27 +49,36 @@ namespace RetroCore.Devices.SCSI.Tests
         private TestInitiator _initiator = null!;
         private SparseDisc _disc = null!;
 
-        /// <summary>One run of the tests for each hard disc class.</summary>
-        /// <param name="kind">The class.</param>
+        /// <summary>
+        /// One run of the tests for each hard disc class.
+        /// </summary>
+        /// <param name="kind">
+        /// The class.
+        /// </param>
         public SenseVerifyReassignTests(DiscKind kind)
         {
             _kind = kind;
         }
 
-        /// <summary>A disc just switched on, with a pack in it.</summary>
+        /// <summary>
+        /// A disc just switched on, with a pack in it.
+        /// </summary>
         [SetUp]
+        [Obsolete("Makes a drive of a class that is obsolete itself: SCSIHDDMicropolis is obsolete")]
         public void SetUp()
         {
             SCSIBus bus = new SCSIBus();
             SCSIFullDevice drive;
             if (_kind == DiscKind.NorskDataMicropolis)
             {
-                drive = new SCSIHDDMicropolis(bus, Target, 1_000_000, SCSIHDDMicropolis.MicropolisType.MICORPOL_1375_ND);
+                drive = new SCSIHDDMicropolis(bus, Target, 1_000_000, SCSIHDDMicropolis.MicropolisType.Micropolis1375NorskData);
             }
             else
             {
-                drive = new SCSIConfigurableHDD(bus, Target, 1_000_000, SCSIDevicePresets.Micropolis1375_ND);
+                drive = new SCSIConfigurableHDD(bus, Target, 1_000_000, SCSIDevicePresets.Micropolis1375NorskData);
             }
+            // The tests here are about other commands: no unit attention of power-on.
+            drive.UnitAttention = false;
             _disc = new SparseDisc();
             drive.BlockReadCallback = _disc.Read;
             drive.BlockWriteCallback = _disc.Write;
@@ -92,15 +90,21 @@ namespace RetroCore.Devices.SCSI.Tests
 
         // ----- REQUEST SENSE -----
 
-        /// <summary>All 18 bytes, exactly those of the real drive.</summary>
+        /// <summary>
+        /// All 18 bytes, exactly those of the real drive.
+        /// </summary>
         [Test]
         public void RequestSense_AfterPowerOn_IsTheRealDrives18Bytes()
         {
             Assert.That(RequestSense(18), Is.EqualTo(s_powerOnSense));
         }
 
-        /// <summary>The allocation length is how much room the computer has: less room, fewer bytes.</summary>
-        /// <param name="room">The allocation length.</param>
+        /// <summary>
+        /// The allocation length is how much room the computer has: less room, fewer bytes.
+        /// </summary>
+        /// <param name="room">
+        /// The allocation length.
+        /// </param>
         [TestCase((byte)1)]
         [TestCase((byte)8)]
         [TestCase((byte)13)]
@@ -109,14 +113,18 @@ namespace RetroCore.Devices.SCSI.Tests
             Assert.That(RequestSense(room), Is.EqualTo(s_powerOnSense.AsSpan(0, room).ToArray()));
         }
 
-        /// <summary>More room than there is sense: the 18 there are.</summary>
+        /// <summary>
+        /// More room than there is sense: the 18 there are.
+        /// </summary>
         [Test]
         public void RequestSense_WithMoreRoomThanSense_Sends18Bytes()
         {
             Assert.That(RequestSense(255), Is.EqualTo(s_powerOnSense));
         }
 
-        /// <summary>The sense is there without a pack too: that is when it is needed most.</summary>
+        /// <summary>
+        /// The sense is there without a pack too: that is when it is needed most.
+        /// </summary>
         [Test]
         public void RequestSense_WithoutAPack_StillSendsTheSense()
         {
@@ -124,7 +132,9 @@ namespace RetroCore.Devices.SCSI.Tests
             Assert.That(RequestSense(18), Is.EqualTo(s_powerOnSense));
         }
 
-        /// <summary>SCSI-2 8.2.14: sending the sense uses it up.</summary>
+        /// <summary>
+        /// SCSI-2 8.2.14: sending the sense uses it up.
+        /// </summary>
         [Test]
         public void RequestSense_ASecondTime_HasNothingToReport()
         {
@@ -140,17 +150,19 @@ namespace RetroCore.Devices.SCSI.Tests
         {
             RequestSense(18);
             _disc.FailReads = true;
-            Assert.That(_initiator.Command(Target, new byte[] { 0x08, 0, 0, 5, 1, 0 }), Is.EqualTo(SCSIStatus.SS_CHECK_CONDITION));
-            Assert.That(RequestSense(18)[2], Is.EqualTo((byte)SCSI_SK.SK_ILLEGAL_REQUEST));
+            Assert.That(_initiator.Command(Target, new byte[] { 0x08, 0, 0, 5, 1, 0 }), Is.EqualTo(SCSIStatus.CheckCondition));
+            Assert.That(RequestSense(18)[2], Is.EqualTo((byte)SenseKey.IllegalRequest));
         }
 
-        /// <summary>One condition replaces the one before it: the sense key is not the two put together.</summary>
+        /// <summary>
+        /// One condition replaces the one before it: the sense key is not the two put together.
+        /// </summary>
         [Test]
         public void RequestSense_ANewCondition_ReplacesTheOld()
         {
             // The power-on sense (key 6) is still there. A read of logical unit 1 is key 5.
-            Assert.That(_initiator.Command(Target, new byte[] { 0x08, 0x20, 0, 0, 1, 0 }), Is.EqualTo(SCSIStatus.SS_CHECK_CONDITION));
-            Assert.That(RequestSense(18)[2], Is.EqualTo((byte)SCSI_SK.SK_ILLEGAL_REQUEST));
+            Assert.That(_initiator.Command(Target, new byte[] { 0x08, 0x20, 0, 0, 1, 0 }), Is.EqualTo(SCSIStatus.CheckCondition));
+            Assert.That(RequestSense(18)[2], Is.EqualTo((byte)SenseKey.IllegalRequest));
         }
 
         /// <summary>
@@ -160,32 +172,36 @@ namespace RetroCore.Devices.SCSI.Tests
         public void Write_AfterAFailedRead_ReachesTheDisc()
         {
             _disc.FailReads = true;
-            Assert.That(_initiator.Command(Target, new byte[] { 0x08, 0, 0, 5, 1, 0 }), Is.EqualTo(SCSIStatus.SS_CHECK_CONDITION));
+            Assert.That(_initiator.Command(Target, new byte[] { 0x08, 0, 0, 5, 1, 0 }), Is.EqualTo(SCSIStatus.CheckCondition));
             _disc.FailReads = false;
             byte[] data = Pattern(BlockBytes, 0x44);
-            Assert.That(_initiator.Command(Target, new byte[] { 0x0A, 0, 0, 5, 1, 0 }, data), Is.EqualTo(SCSIStatus.SS_GOOD));
-            Assert.That(_initiator.Command(Target, new byte[] { 0x08, 0, 0, 5, 1, 0 }), Is.EqualTo(SCSIStatus.SS_GOOD));
+            Assert.That(_initiator.Command(Target, new byte[] { 0x0A, 0, 0, 5, 1, 0 }, data), Is.EqualTo(SCSIStatus.Good));
+            Assert.That(_initiator.Command(Target, new byte[] { 0x08, 0, 0, 5, 1, 0 }), Is.EqualTo(SCSIStatus.Good));
             Assert.That(_initiator.DataIn, Is.EqualTo(data));
         }
 
         // ----- VERIFY with data -----
 
-        /// <summary>The same data on the disc as on the bus: good, and all of it was asked for.</summary>
+        /// <summary>
+        /// The same data on the disc as on the bus: good, and all of it was asked for.
+        /// </summary>
         [Test]
         public void Verify_SameData_IsGood()
         {
             byte[] data = Pattern(3 * BlockBytes, 0x11);
             _disc.Put(70000, data);
-            Assert.That(Verify(70000, 3, data), Is.EqualTo(SCSIStatus.SS_GOOD));
+            Assert.That(Verify(70000, 3, data), Is.EqualTo(SCSIStatus.Good));
             Assert.That(_initiator.DataOutTaken, Is.EqualTo(data.Length));
             Assert.That(_disc.Writes, Is.Zero, "VERIFY must not write");
         }
 
         /// <summary>
-        /// One different byte: MISCOMPARE, with the number of the block it is in. The first byte, the
-        /// last byte of the first block, one in the middle, and the last byte of all.
+        /// One different byte: MISCOMPARE, with the number of the block it is in. The first byte, the last
+        /// byte of the first block, one in the middle, and the last byte of all.
         /// </summary>
-        /// <param name="at">Which byte is different.</param>
+        /// <param name="at">
+        /// Which byte is different.
+        /// </param>
         [TestCase(0)]
         [TestCase(BlockBytes - 1)]
         [TestCase(BlockBytes + 500)]
@@ -195,99 +211,129 @@ namespace RetroCore.Devices.SCSI.Tests
             byte[] data = Pattern(3 * BlockBytes, 0x22);
             _disc.Put(70000, data);
             data[at] ^= 0x01;
-            Assert.That(Verify(70000, 3, data), Is.EqualTo(SCSIStatus.SS_CHECK_CONDITION));
-            CheckSense(SCSI_SK.SK_MISCOMPARE, 0x1D, 0x00, 70000 + at / BlockBytes);
+            Assert.That(Verify(70000, 3, data), Is.EqualTo(SCSIStatus.CheckCondition));
+            CheckSense(SenseKey.Miscompare, 0x1D, 0x00, 70000 + at / BlockBytes);
         }
 
-        /// <summary>A block the disc cannot read is a medium error in that block, not a miscompare.</summary>
+        /// <summary>
+        /// A block the disc cannot read is a medium error in that block, not a miscompare.
+        /// </summary>
         [Test]
         public void Verify_BlockThatCannotBeRead_IsAMediumError()
         {
             _disc.FailReads = true;
-            Assert.That(Verify(9, 1, new byte[BlockBytes]), Is.EqualTo(SCSIStatus.SS_CHECK_CONDITION));
-            CheckSense(SCSI_SK.SK_MEDIUM_ERROR, 0x11, 0x00, 9);
+            Assert.That(Verify(9, 1, new byte[BlockBytes]), Is.EqualTo(SCSIStatus.CheckCondition));
+            CheckSense(SenseKey.MediumError, 0x11, 0x00, 9);
         }
 
-        /// <summary>Blocks past the end are refused before any data is asked for, with and without data.</summary>
-        /// <param name="flags">Byte 1 of the command: 2 for "compare with my data".</param>
+        /// <summary>
+        /// Blocks past the end are refused before any data is asked for, with and without data.
+        /// </summary>
+        /// <param name="flags">
+        /// Byte 1 of the command: 2 for "compare with my data".
+        /// </param>
         [TestCase((byte)0x00)]
         [TestCase((byte)0x02)]
         public void Verify_PastTheLastBlock_IsRefused(byte flags)
         {
             byte[] cdb = VerifyBlock(LastBlock, 2);
             cdb[1] = flags;
-            Assert.That(_initiator.Command(Target, cdb, new byte[2 * BlockBytes]), Is.EqualTo(SCSIStatus.SS_CHECK_CONDITION));
+            Assert.That(_initiator.Command(Target, cdb, new byte[2 * BlockBytes]), Is.EqualTo(SCSIStatus.CheckCondition));
             Assert.That(_initiator.DataOutTaken, Is.Zero);
             Assert.That(RequestSense(18)[12], Is.EqualTo((byte)0x21));
         }
 
-        /// <summary>Length zero is not an error and asks for no data.</summary>
+        /// <summary>
+        /// Length zero is not an error and asks for no data.
+        /// </summary>
         [Test]
         public void Verify_NoBlocks_IsGood()
         {
-            Assert.That(Verify(5, 0, null), Is.EqualTo(SCSIStatus.SS_GOOD));
+            Assert.That(Verify(5, 0, null), Is.EqualTo(SCSIStatus.Good));
         }
 
         // ----- REASSIGN BLOCKS -----
 
-        /// <summary>Blocks of the disc: good, and what they held is still there.</summary>
+        /// <summary>
+        /// Blocks of the disc: good, and what they held is still there.
+        /// </summary>
         [Test]
         public void Reassign_BlocksOfTheDisc_IsGoodAndKeepsTheData()
         {
             byte[] data = Pattern(BlockBytes, 0x33);
             _disc.Put(70000, data);
-            Assert.That(Reassign(12, 70000, LastBlock), Is.EqualTo(SCSIStatus.SS_GOOD));
+            Assert.That(Reassign(12, 70000, LastBlock), Is.EqualTo(SCSIStatus.Good));
             Assert.That(_initiator.DataOutTaken, Is.EqualTo(12), "header and two numbers");
-            Assert.That(_initiator.Command(Target, new byte[] { 0x28, 0, 0, 0x01, 0x11, 0x70, 0, 0, 1, 0 }), Is.EqualTo(SCSIStatus.SS_GOOD));
+            Assert.That(_initiator.Command(Target, new byte[] { 0x28, 0, 0, 0x01, 0x11, 0x70, 0, 0, 1, 0 }), Is.EqualTo(SCSIStatus.Good));
             Assert.That(_initiator.DataIn, Is.EqualTo(data));
         }
 
-        /// <summary>An empty list: nothing to do.</summary>
+        /// <summary>
+        /// An empty list: nothing to do.
+        /// </summary>
         [Test]
         public void Reassign_EmptyList_IsGood()
         {
-            Assert.That(Reassign(4), Is.EqualTo(SCSIStatus.SS_GOOD));
+            Assert.That(Reassign(4), Is.EqualTo(SCSIStatus.Good));
             Assert.That(_initiator.DataOutTaken, Is.EqualTo(4));
         }
 
-        /// <summary>A block the disc does not have: refused, with its number.</summary>
+        /// <summary>
+        /// A block the disc does not have: refused, with its number.
+        /// </summary>
         [Test]
         public void Reassign_BlockPastTheEnd_IsRefusedWithItsNumber()
         {
-            Assert.That(Reassign(12, 7, LastBlock + 1), Is.EqualTo(SCSIStatus.SS_CHECK_CONDITION));
-            CheckSense(SCSI_SK.SK_ILLEGAL_REQUEST, 0x21, 0x00, LastBlock + 1);
+            Assert.That(Reassign(12, 7, LastBlock + 1), Is.EqualTo(SCSIStatus.CheckCondition));
+            CheckSense(SenseKey.IllegalRequest, 0x21, 0x00, LastBlock + 1);
         }
 
-        /// <summary>A list length that is not whole block numbers of four bytes.</summary>
+        /// <summary>
+        /// A list length that is not whole block numbers of four bytes.
+        /// </summary>
         [Test]
         public void Reassign_LengthNotWholeNumbers_IsRefused()
         {
             Assert.That(
                 _initiator.Command(Target, new byte[] { 0x07, 0, 0, 0, 0, 0 }, new byte[] { 0, 0, 0, 6, 0, 0, 0, 1, 0, 0 }),
-                Is.EqualTo(SCSIStatus.SS_CHECK_CONDITION));
+                Is.EqualTo(SCSIStatus.CheckCondition));
             Assert.That(RequestSense(18)[12], Is.EqualTo((byte)0x26));
         }
 
-        /// <summary>A disc that must not be written cannot give blocks a new place.</summary>
+        /// <summary>
+        /// A disc that must not be written cannot give blocks a new place.
+        /// </summary>
         [Test]
         public void Reassign_WriteProtected_IsRefused()
         {
             _disc.ReadOnly = true;
-            Assert.That(Reassign(8, 7), Is.EqualTo(SCSIStatus.SS_CHECK_CONDITION));
+            Assert.That(Reassign(8, 7), Is.EqualTo(SCSIStatus.CheckCondition));
             byte[] sense = RequestSense(18);
-            Assert.That(sense[2], Is.EqualTo((byte)SCSI_SK.SK_DATA_PROTECT));
+            Assert.That(sense[2], Is.EqualTo((byte)SenseKey.DataProtect));
             Assert.That(sense[12], Is.EqualTo((byte)0x27));
+        }
+
+        private static byte[] VerifyBlock(int block, int count) => new byte[]
+        {
+            0x2F, 0x02, (byte)(block >> 24), (byte)(block >> 16), (byte)(block >> 8), (byte)block, 0, (byte)(count >> 8), (byte)count, 0,
+        };
+
+        private static byte[] Pattern(int length, byte seed)
+        {
+            byte[] data = new byte[length];
+            for (int i = 0; i < length; i++) data[i] = (byte)(seed + i * 7 + i / BlockBytes);
+            return data;
         }
 
         // ----- helpers -----
 
         private byte[] RequestSense(byte room)
         {
-            Assert.That(_initiator.Command(Target, new byte[] { 0x03, 0, 0, 0, room, 0 }), Is.EqualTo(SCSIStatus.SS_GOOD), "REQUEST SENSE status");
+            Assert.That(_initiator.Command(Target, new byte[] { 0x03, 0, 0, 0, room, 0 }), Is.EqualTo(SCSIStatus.Good), "REQUEST SENSE status");
             return _initiator.DataIn;
         }
 
-        private void CheckSense(SCSI_SK key, byte code, byte qualifier, int block)
+        private void CheckSense(SenseKey key, byte code, byte qualifier, int block)
         {
             byte[] sense = RequestSense(18);
             Assert.That(sense.Length, Is.EqualTo(18));
@@ -298,11 +344,6 @@ namespace RetroCore.Devices.SCSI.Tests
             Assert.That(sense[12], Is.EqualTo(code), "additional sense code");
             Assert.That(sense[13], Is.EqualTo(qualifier), "additional sense code qualifier");
         }
-
-        private static byte[] VerifyBlock(int block, int count) => new byte[]
-        {
-            0x2F, 0x02, (byte)(block >> 24), (byte)(block >> 16), (byte)(block >> 8), (byte)block, 0, (byte)(count >> 8), (byte)count, 0,
-        };
 
         private SCSIStatus Verify(int block, int count, byte[]? data) => _initiator.Command(Target, VerifyBlock(block, count), data);
 
@@ -321,14 +362,25 @@ namespace RetroCore.Devices.SCSI.Tests
             return _initiator.Command(Target, new byte[] { 0x07, 0, 0, 0, 0, 0 }, list);
         }
 
-        private static byte[] Pattern(int length, byte seed)
+        /// <summary>
+        /// Which of the two hard disc classes the tests run on.
+        /// </summary>
+        public enum DiscKind
         {
-            byte[] data = new byte[length];
-            for (int i = 0; i < length; i++) data[i] = (byte)(seed + i * 7 + i / BlockBytes);
-            return data;
+            /// <summary>
+            /// The Micropolis 1375 of the ND-100's SCSI card.
+            /// </summary>
+            NorskDataMicropolis,
+
+            /// <summary>
+            /// The disc made from a set of values, which the other machines use.
+            /// </summary>
+            Configurable,
         }
 
-        /// <summary>The disc's contents, in memory, as large as the real drive.</summary>
+        /// <summary>
+        /// The disc's contents, in memory, as large as the real drive.
+        /// </summary>
         private sealed class SparseDisc
         {
             private readonly byte[] _bytes = new byte[(LastBlock + 1) * BlockBytes];
@@ -358,5 +410,4 @@ namespace RetroCore.Devices.SCSI.Tests
                 Mounted ? new DeviceInfo { FilePath = ":memory:", Size = _bytes.Length, IsReadOnly = ReadOnly } : null;
         }
     }
-#pragma warning restore CS0618
 }

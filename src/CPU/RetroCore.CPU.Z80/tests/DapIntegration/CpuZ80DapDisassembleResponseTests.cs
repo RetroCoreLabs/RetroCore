@@ -6,6 +6,7 @@
 //
 
 using System.IO;
+using RetroCore.Common;
 using RetroCore.Debugger.Dap.Client;
 using RetroCore.Debugger.Dap.Client.Transport;
 using RetroCore.Debugger.Dap.Protocol.Constants;
@@ -32,28 +33,6 @@ namespace RetroCore.CPU.Z80.Tests.DapIntegration
     public class CpuZ80DapDisassembleResponseTests
     {
         private const string Fixture = "Z80.DapIntegration";
-
-        // Canonical test program — same prefix as 8080 plus an ED-prefix
-        // instruction so the multi-byte ED table is exercised.
-        //   $0000  31 FF FF        LD   SP, $FFFF        (3 bytes)
-        //   $0003  CD 10 00        CALL $0010            (3 bytes)
-        //   $0006  76              HALT                  (1 byte)
-        //   $0007  3E EE           LD   A, $EE           (2 bytes)
-        //   $0009  76              HALT                  (1 byte)
-        //   $0010  3E 07           LD   A, $07           (2 bytes)
-        //   $0012  ED 4D           RETI                  (2 bytes — ED prefix)
-        private static byte[] DisasmProbeProgram()
-        {
-            byte[] p = new byte[0x16];
-            p[0x00] = 0x31; p[0x01] = 0xFF; p[0x02] = 0xFF;
-            p[0x03] = 0xCD; p[0x04] = 0x10; p[0x05] = 0x00;
-            p[0x06] = 0x76;
-            p[0x07] = 0x3E; p[0x08] = 0xEE;
-            p[0x09] = 0x76;
-            p[0x10] = 0x3E; p[0x11] = 0x07;
-            p[0x12] = 0xED; p[0x13] = 0x4D;
-            return p;
-        }
 
         [Test]
         public void Disassemble_AdvancesByInstructionLength_NotByOneByte()
@@ -95,7 +74,7 @@ namespace RetroCore.CPU.Z80.Tests.DapIntegration
                 "Entry 0 InstructionBytes must contain ALL 3 bytes of LD SP — got '" + body.Instructions[0].InstructionBytes + "'.");
 
             // Frame 1: CALL $0010 at $0003, 3 bytes "CD 10 00"
-            uint addr1 = System.Convert.ToUInt32(body.Instructions[1].Address!.Replace("0x", "").Replace("0X", ""), 16);
+            Assert.That(Numeric.TryParseUInt32(body.Instructions[1].Address!, out uint addr1), Is.True);
             Assert.That(addr1, Is.EqualTo((uint)0x0003),
                 "Entry 1 must be at $0003 (after the 3-byte LD SP).");
             string bytes1 = body.Instructions[1].InstructionBytes!.Replace(" ", "").ToUpperInvariant();
@@ -103,20 +82,20 @@ namespace RetroCore.CPU.Z80.Tests.DapIntegration
                 "Entry 1 InstructionBytes must contain all 3 bytes of CALL $0010.");
 
             // Frame 2: HALT at $0006, 1 byte "76"
-            uint addr2 = System.Convert.ToUInt32(body.Instructions[2].Address!.Replace("0x", "").Replace("0X", ""), 16);
+            Assert.That(Numeric.TryParseUInt32(body.Instructions[2].Address!, out uint addr2), Is.True);
             Assert.That(addr2, Is.EqualTo((uint)0x0006), "Entry 2 must be at $0006 (after the 3-byte CALL).");
             string bytes2 = body.Instructions[2].InstructionBytes!.Replace(" ", "").ToUpperInvariant();
             Assert.That(bytes2, Is.EqualTo("76"), "Entry 2 must be the 1-byte HALT.");
 
             // Frame 3: LD A,$EE at $0007, 2 bytes "3E EE"
-            uint addr3 = System.Convert.ToUInt32(body.Instructions[3].Address!.Replace("0x", "").Replace("0X", ""), 16);
+            Assert.That(Numeric.TryParseUInt32(body.Instructions[3].Address!, out uint addr3), Is.True);
             Assert.That(addr3, Is.EqualTo((uint)0x0007), "Entry 3 must be at $0007 (after HALT).");
             string bytes3 = body.Instructions[3].InstructionBytes!.Replace(" ", "").ToUpperInvariant();
             Assert.That(bytes3, Is.EqualTo("3EEE"),
                 "Entry 3 InstructionBytes must contain both bytes of LD A,$EE.");
 
             // Frame 4: HALT at $0009
-            uint addr4 = System.Convert.ToUInt32(body.Instructions[4].Address!.Replace("0x", "").Replace("0X", ""), 16);
+            Assert.That(Numeric.TryParseUInt32(body.Instructions[4].Address!, out uint addr4), Is.True);
             Assert.That(addr4, Is.EqualTo((uint)0x0009), "Entry 4 must be at $0009.");
 
             DapTestReporter.RecordStep(Fixture, machine,
@@ -134,6 +113,28 @@ namespace RetroCore.CPU.Z80.Tests.DapIntegration
             DapTestReporter.WriteReport(Fixture, outPath);
             session.Detach();
             client.Dispose();
+        }
+
+        // Canonical test program — same prefix as 8080 plus an ED-prefix
+        // instruction so the multi-byte ED table is exercised.
+        //   $0000  31 FF FF        LD   SP, $FFFF        (3 bytes)
+        //   $0003  CD 10 00        CALL $0010            (3 bytes)
+        //   $0006  76              HALT                  (1 byte)
+        //   $0007  3E EE           LD   A, $EE           (2 bytes)
+        //   $0009  76              HALT                  (1 byte)
+        //   $0010  3E 07           LD   A, $07           (2 bytes)
+        //   $0012  ED 4D           RETI                  (2 bytes — ED prefix)
+        private static byte[] DisasmProbeProgram()
+        {
+            byte[] p = new byte[0x16];
+            p[0x00] = 0x31; p[0x01] = 0xFF; p[0x02] = 0xFF;
+            p[0x03] = 0xCD; p[0x04] = 0x10; p[0x05] = 0x00;
+            p[0x06] = 0x76;
+            p[0x07] = 0x3E; p[0x08] = 0xEE;
+            p[0x09] = 0x76;
+            p[0x10] = 0x3E; p[0x11] = 0x07;
+            p[0x12] = 0xED; p[0x13] = 0x4D;
+            return p;
         }
     }
 }

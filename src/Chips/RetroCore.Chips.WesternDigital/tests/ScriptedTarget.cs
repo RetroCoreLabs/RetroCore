@@ -16,19 +16,7 @@ namespace RetroCore.Chips.WesternDigital.Tests
     /// </summary>
     internal sealed class ScriptedTarget : SCSIDevice
     {
-        private const SCSIControl Lines = SCSIControl.S_BSY | SCSIControl.S_REQ | SCSIControl.S_PHASE_MASK;
-
-        private readonly struct Move
-        {
-            public readonly SCSIControl Phase;
-            public readonly byte Value;
-
-            public Move(SCSIControl phase, byte value)
-            {
-                Phase = phase;
-                Value = value;
-            }
-        }
+        private const SCSIControl Lines = SCSIControl.Busy | SCSIControl.Request | SCSIControl.PhaseMask;
 
         private readonly SCSIBus _bus;
         private readonly List<Move> _moves = new List<Move>();
@@ -40,7 +28,7 @@ namespace RetroCore.Chips.WesternDigital.Tests
             : base(bus, id)
         {
             _bus = bus;
-            _bus.ControlWait(scsi_refid, SCSIControl.S_ALL, SCSIControl.S_ALL);
+            _bus.ControlWait(BusSlot, SCSIControl.All, SCSIControl.All);
         }
 
         /// <summary>
@@ -84,16 +72,16 @@ namespace RetroCore.Chips.WesternDigital.Tests
         {
         }
 
-        public override void scsi_ctrl_changed()
+        public override void ControlLinesChanged()
         {
             SCSIControl lines = (SCSIControl)_bus.ControlRead();
-            bool select = (lines & SCSIControl.S_SEL) != 0;
-            bool acknowledge = (lines & SCSIControl.S_ACK) != 0;
+            bool select = (lines & SCSIControl.Select) != 0;
+            bool acknowledge = (lines & SCSIControl.Acknowledge) != 0;
             if (!_selected)
             {
-                if (!select || (lines & SCSIControl.S_BSY) != 0 || (_bus.DataRead() & (1 << scsi_id)) == 0) return;
+                if (!select || (lines & SCSIControl.Busy) != 0 || (_bus.DataRead() & (1 << ScsiId)) == 0) return;
                 _selected = true;
-                _bus.ControlWrite(scsi_refid, SCSIControl.S_BSY, SCSIControl.S_BSY);
+                _bus.ControlWrite(BusSlot, SCSIControl.Busy, SCSIControl.Busy);
                 return;
             }
             if (select) return;
@@ -101,10 +89,10 @@ namespace RetroCore.Chips.WesternDigital.Tests
             {
                 _acknowledged = true;
                 Received.Add(_bus.DataRead());
-                Attention.Add((lines & SCSIControl.S_ATN) != 0);
-                _bus.ControlWrite(scsi_refid, 0, SCSIControl.S_REQ);
+                Attention.Add((lines & SCSIControl.Attention) != 0);
+                _bus.ControlWrite(BusSlot, 0, SCSIControl.Request);
             }
-            else if (!acknowledge && (_acknowledged || (lines & SCSIControl.S_REQ) == 0)) Ask();
+            else if (!acknowledge && (_acknowledged || (lines & SCSIControl.Request) == 0)) Ask();
         }
 
         internal override long ClocksUntilStep() => long.MaxValue;
@@ -114,13 +102,25 @@ namespace RetroCore.Chips.WesternDigital.Tests
             _acknowledged = false;
             if (_next == _moves.Count)
             {
-                _bus.DataWrite(scsi_refid, 0);
-                if (LeavesAtEnd) _bus.ControlWrite(scsi_refid, 0, Lines);
+                _bus.DataWrite(BusSlot, 0);
+                if (LeavesAtEnd) _bus.ControlWrite(BusSlot, 0, Lines);
                 return;
             }
             Move move = _moves[_next++];
-            _bus.DataWrite(scsi_refid, move.Value);
-            _bus.ControlWrite(scsi_refid, move.Phase | SCSIControl.S_REQ, SCSIControl.S_REQ | SCSIControl.S_PHASE_MASK);
+            _bus.DataWrite(BusSlot, move.Value);
+            _bus.ControlWrite(BusSlot, move.Phase | SCSIControl.Request, SCSIControl.Request | SCSIControl.PhaseMask);
+        }
+
+        private readonly struct Move
+        {
+            public readonly SCSIControl Phase;
+            public readonly byte Value;
+
+            public Move(SCSIControl phase, byte value)
+            {
+                Phase = phase;
+                Value = value;
+            }
         }
     }
 }

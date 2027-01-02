@@ -760,7 +760,7 @@ namespace RetroCore.CPU.ND500.Tests.Validation.Generators
         /// <remarks>
         /// IXI: "A negative value of [j] and a value of [i] different from 1 or -1 will give zero. A negative value of [j] and a value of [i] equal to zero cause an illegal
         /// operand value trap condition and a zero result." AXI: 0 to a negative power gives the largest number and the same trap; the power 0 gives one.
-        /// An IXI whose result does not fit is not tried: the ND-500 leaves the largest number, the manual the lowest bits.
+        /// An IXI whose result does not fit is in <see cref="AddTooLargePowerCases"/>: the ND-500 leaves the largest number, the manual the lowest bits.
         /// </remarks>
         private static void AddPowerCases(List<JObject> cases)
         {

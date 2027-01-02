@@ -64,7 +64,7 @@ namespace RetroCore.CPU.ND500
                     // 15.3 "The result is rounded": the 7.2.7 rule at the integer position, a half
                     // goes away from zero (ND500ExactFloat.RoundToInteger, which ToInteger uses).
                     bool isDouble = fi.DataType == DataType.D;
-                    byteResult = (byte)ND500ExactFloat.ToInteger(sourceValue, isDouble, rounded: true, 8, out bool fits);
+                    byteResult = (byte)ND500ExactFloat.ToInteger(sourceValue, isDouble, rounded: true, 8, cpu.Generation, out bool fits);
                     overflow = !fits;
                     break;
                 }

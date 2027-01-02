@@ -4,7 +4,7 @@
 // RetroCore Labs — https://github.com/RetroCoreLabs
 // RetroCore -- Emulating yesterday's technology with today's code
 //
-// Buses.SCSI exposes internal helpers (sense_data, Control, Buffer) to its
+// Buses.SCSI exposes internal helpers (SenseDetails, TargetStep, ByteStore) to its
 // test fixtures so the byte-level packing and FIFO behaviour can be asserted
 // without widening the public API surface.
 //

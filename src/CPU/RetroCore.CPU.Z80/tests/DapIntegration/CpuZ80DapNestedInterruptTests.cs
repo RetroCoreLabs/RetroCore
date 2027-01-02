@@ -17,42 +17,19 @@ using NUnit.Framework;
 namespace RetroCore.CPU.Z80.Tests.DapIntegration
 {
     /// <summary>
-    /// Z80 nested-interrupt: NMI fires WHILE a subroutine is already on the
-    /// call stack. The interleave is:
-    /// MAIN → CALL SUB → (inside SUB) NMI fires → NMIH runs → RETN back to SUB → RET back to MAIN.
-    /// At the deepest point the tracker should hold 2 frames (CALL + NMI);
-    /// after the returns both pop cleanly. Mirrors
-    /// <c>Cpu8080DapNestedInterruptTests</c>; Z80 NMI is the silicon-natural
-    /// analogue of the 8080's always-on TRAP — vector $0066, non-maskable.
+    /// Z80 nested-interrupt: NMI fires WHILE a subroutine is already on the call stack.
     /// </summary>
+    /// <remarks>
+    /// The interleave is: MAIN → CALL SUB → (inside SUB) NMI fires → NMIH runs → RETN back to SUB → RET back to MAIN.
+    /// At the deepest point the tracker should hold 2 frames (CALL + NMI); after the returns both pop cleanly. Mirrors
+    /// <c>Cpu8080DapNestedInterruptTests</c>; Z80 NMI is the silicon-natural analogue of the 8080's always-on TRAP —
+    /// vector $0066, non-maskable.
+    /// </remarks>
     [TestFixture]
     [Category("DapIntegration")]
     public class CpuZ80DapNestedInterruptTests
     {
         private const string Fixture = "Z80.DapIntegration";
-
-        // Program:
-        //   $0000  31 FF FF        LD   SP, $FFFF
-        //   $0003  CD 10 00        CALL $0010        ; MAIN -> SUB
-        //   $0006  76              HALT              ; final landing
-        //   $0010  00              NOP               ; SUB body — NMI will arm somewhere here
-        //   $0011  00              NOP
-        //   $0012  C9              RET               ; SUB returns
-        //   $0066  3E 5A           LD   A, $5A       ; NMI handler (Z80 NMI vector)
-        //   $0068  ED 45           RETN              ; ED-prefix return-from-NMI
-        private static byte[] NestedInterruptProgram()
-        {
-            byte[] p = new byte[0x6A];
-            p[0x00] = 0x31; p[0x01] = 0xFF; p[0x02] = 0xFF;
-            p[0x03] = 0xCD; p[0x04] = 0x10; p[0x05] = 0x00;
-            p[0x06] = 0x76;
-            p[0x10] = 0x00;
-            p[0x11] = 0x00;
-            p[0x12] = 0xC9;
-            p[0x66] = 0x3E; p[0x67] = 0x5A;
-            p[0x68] = 0xED; p[0x69] = 0x45;
-            return p;
-        }
 
         [Test]
         public void NestedInterrupt_TrackerHoldsBothFrames_BothPopCleanly()
@@ -143,7 +120,7 @@ namespace RetroCore.CPU.Z80.Tests.DapIntegration
             for (int i = 0; i < 10; i++)
             {
                 machine.Z80.ExecuteOne();
-                if (machine.Z80.Registers.stopMode != StopMode.NONE) break;
+                if (machine.Z80.Registers.StopMode != StopMode.NONE) break;
             }
             Assert.That(tracker.Depth, Is.EqualTo(0),
                 "After SUB's RET back to MAIN, tracker drains to zero.");
@@ -157,6 +134,29 @@ namespace RetroCore.CPU.Z80.Tests.DapIntegration
             string outPath = Path.Combine(TestContext.CurrentContext.WorkDirectory, "DapTestReport.md");
             DapTestReporter.WriteReport(Fixture, outPath);
             session.Detach();
+        }
+
+        // Program:
+        //   $0000  31 FF FF        LD   SP, $FFFF
+        //   $0003  CD 10 00        CALL $0010        ; MAIN -> SUB
+        //   $0006  76              HALT              ; final landing
+        //   $0010  00              NOP               ; SUB body — NMI will arm somewhere here
+        //   $0011  00              NOP
+        //   $0012  C9              RET               ; SUB returns
+        //   $0066  3E 5A           LD   A, $5A       ; NMI handler (Z80 NMI vector)
+        //   $0068  ED 45           RETN              ; ED-prefix return-from-NMI
+        private static byte[] NestedInterruptProgram()
+        {
+            byte[] p = new byte[0x6A];
+            p[0x00] = 0x31; p[0x01] = 0xFF; p[0x02] = 0xFF;
+            p[0x03] = 0xCD; p[0x04] = 0x10; p[0x05] = 0x00;
+            p[0x06] = 0x76;
+            p[0x10] = 0x00;
+            p[0x11] = 0x00;
+            p[0x12] = 0xC9;
+            p[0x66] = 0x3E; p[0x67] = 0x5A;
+            p[0x68] = 0xED; p[0x69] = 0x45;
+            return p;
         }
     }
 }

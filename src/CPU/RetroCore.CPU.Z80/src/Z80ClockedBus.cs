@@ -38,24 +38,8 @@ namespace RetroCore.CPU.Z80
     {
         private const int MemoryTStates = 3;
         private const int TStatesBeforeWrite = 2;
-
         private readonly CpuZ80 _cpu;
         private readonly ISystemBus _bus;
-
-        /// <summary>
-        /// Puts the clock of a CPU in front of a bus.
-        /// </summary>
-        /// <param name="cpu">
-        /// The CPU, which counts the T-states and knows the clock.
-        /// </param>
-        /// <param name="bus">
-        /// The bus that does the accesses.
-        /// </param>
-        public Z80ClockedBus(CpuZ80 cpu, ISystemBus bus)
-        {
-            _cpu = cpu;
-            _bus = bus;
-        }
 
         /// <inheritdoc/>
         public event IOPortLogHandler? IOPortAccessed
@@ -90,6 +74,21 @@ namespace RetroCore.CPU.Z80
         {
             add => _bus.CartridgeRemoved += value;
             remove => _bus.CartridgeRemoved -= value;
+        }
+
+        /// <summary>
+        /// Puts the clock of a CPU in front of a bus.
+        /// </summary>
+        /// <param name="cpu">
+        /// The CPU, which counts the T-states and knows the clock.
+        /// </param>
+        /// <param name="bus">
+        /// The bus that does the accesses.
+        /// </param>
+        public Z80ClockedBus(CpuZ80 cpu, ISystemBus bus)
+        {
+            _cpu = cpu;
+            _bus = bus;
         }
 
         /// <inheritdoc/>

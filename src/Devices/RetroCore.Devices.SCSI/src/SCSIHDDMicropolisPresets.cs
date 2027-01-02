@@ -24,22 +24,28 @@ namespace RetroCore.Devices.SCSI
     /// <c>SCSIDeviceFactory.CreateFromMicropolisType()</c> public
     /// surfaces.
     /// </remarks>
-    [Obsolete("Use SCSIDevicePresets.Micropolis1375 / Micropolis1375_ND / Micropolis1355 directly")]
+    [Obsolete("Use SCSIDevicePresets.Micropolis1375 / Micropolis1375NorskData / Micropolis1355 directly")]
     public static class SCSIHDDMicropolisPresets
     {
         /// <summary>
         /// Migration helper: convert old MicropolisType enum to a
         /// <see cref="SCSIDeviceConfig"/>.
         /// </summary>
+        /// <param name="type">
+        /// The drive model of the older class.
+        /// </param>
+        /// <returns>
+        /// The preset for that model; the plain Micropolis 1375 for a model that is not known.
+        /// </returns>
         public static SCSIDeviceConfig FromMicropolisType(SCSIHDDMicropolis.MicropolisType type)
         {
             switch (type)
             {
-                case SCSIHDDMicropolis.MicropolisType.MICORPOL_1375:
+                case SCSIHDDMicropolis.MicropolisType.Micropolis1375:
                     return SCSIDevicePresets.Micropolis1375;
-                case SCSIHDDMicropolis.MicropolisType.MICORPOL_1375_ND:
-                    return SCSIDevicePresets.Micropolis1375_ND;
-                case SCSIHDDMicropolis.MicropolisType.MICORPOL_1355:
+                case SCSIHDDMicropolis.MicropolisType.Micropolis1375NorskData:
+                    return SCSIDevicePresets.Micropolis1375NorskData;
+                case SCSIHDDMicropolis.MicropolisType.Micropolis1355:
                     return SCSIDevicePresets.Micropolis1355;
                 default:
                     return SCSIDevicePresets.Micropolis1375;
@@ -50,6 +56,21 @@ namespace RetroCore.Devices.SCSI
         /// Migration helper: create a configurable HDD from the old
         /// <see cref="SCSIHDDMicropolis.MicropolisType"/> enum.
         /// </summary>
+        /// <param name="bus">
+        /// The bus the drive is put on.
+        /// </param>
+        /// <param name="scsiId">
+        /// The SCSI ID of the drive.
+        /// </param>
+        /// <param name="clockSpeed">
+        /// The speed of the bus clock in clocks a second, or 0 when it is not known.
+        /// </param>
+        /// <param name="type">
+        /// The drive model of the older class.
+        /// </param>
+        /// <returns>
+        /// The drive, on the bus.
+        /// </returns>
         public static SCSIFullDevice CreateFromMicropolisType(
             SCSIBus bus, byte scsiId, int clockSpeed,
             SCSIHDDMicropolis.MicropolisType type)

@@ -1,7 +1,7 @@
 //
 // SPDX-License-Identifier: MIT
 // Copyright (c) 1985-2026 Ronny Hansen
-// RetroCore Labs -- https://github.com/RetroCoreLabs
+// RetroCore Labs — https://github.com/RetroCoreLabs
 // RetroCore -- Emulating yesterday's technology with today's code
 //
 
@@ -9,24 +9,25 @@ using System.Reflection;
 using RetroCore.Abstractions.Storage;
 using RetroCore.Buses.SCSI;
 using NUnit.Framework;
-using Buffer = RetroCore.Buses.SCSI.Buffer;
 
 namespace RetroCore.Devices.SCSI.Tests
 {
     /// <summary>
     /// Direct WRITE_6 / WRITE_10 byte-accumulation tests. The existing
-    /// <see cref="SCSIConfigurableHDDTests"/> Write6/Write10 tests only
-    /// verify that the command returns <c>SS_GOOD</c>. They DO NOT push
-    /// any data through <c>scsi_put_data</c> and they DO NOT verify the
-    /// backend receives the bytes at the expected LBA offset.
+    /// <see cref="SCSIConfigurableHDDTests"/> Write6/Write10 tests only verify that the command returns
+    /// <c>SCSIStatus.Good</c>.
     /// </summary>
     /// <remarks>
-    /// This fixture exists because SunOS 4.1.1 boot corrupts the working
-    /// disk image (fsck "UNKNOWN FILE TYPE I=27456"). The bus-level DMA
-    /// path was already proven byte-perfect; the next layer up is the
-    /// SCSI target's <c>scsi_put_data</c> accumulator + <c>WriteBlock</c>
-    /// call. If multi-sector writes land at wrong LBAs or partial sectors
-    /// get flushed, fsck finds the corruption.
+    /// <para>
+    /// They DO NOT push any data through <c>TakeReceivedByte</c> and they DO NOT verify the backend
+    /// receives the bytes at the expected LBA offset.
+    /// </para>
+    /// <para>
+    /// This fixture exists because SunOS 4.1.1 boot corrupts the working disk image (fsck "UNKNOWN FILE
+    /// TYPE I=27456"). The bus-level DMA path was already proven byte-perfect; the next layer up is the
+    /// SCSI target's <c>TakeReceivedByte</c> accumulator + <c>WriteBlock</c> call. If multi-sector writes
+    /// land at wrong LBAs or partial sectors get flushed, fsck finds the corruption.
+    /// </para>
     /// </remarks>
     [TestFixture]
     [Category("SCSI")]
@@ -71,17 +72,6 @@ namespace RetroCore.Devices.SCSI.Tests
             _hdd.DeviceStart();
         }
 
-        // ── Helpers ───────────────────────────────────────────────────────
-
-        private void SendCommand(params byte[] cdb)
-        {
-            Buffer cmd = (Buffer)typeof(SCSIFullDevice)
-                .GetField("scsi_cmdbuf", BindingFlags.Instance | BindingFlags.NonPublic)!
-                .GetValue(_hdd)!;
-            for (int i = 0; i < cdb.Length && i < 16; i++) cmd[i] = cdb[i];
-            _hdd.scsi_command();
-        }
-
         // ── Single-sector WRITE_6 ─────────────────────────────────────────
 
         [Test]
@@ -90,11 +80,11 @@ namespace RetroCore.Devices.SCSI.Tests
             // CDB: 0x0A (WRITE_6), LBA bytes [1..3] = 0, count [4] = 1
             SendCommand(0x0A, 0, 0, 0, 1, 0);
 
-            // Push 512 bytes via scsi_put_data the same way the SCSI bus
+            // Push 512 bytes via TakeReceivedByte the same way the SCSI bus
             // would deliver them during DATA OUT phase.
             for (int i = 0; i < SectorSize; i++)
             {
-                _hdd.scsi_put_data(SBUF.SBUF_DATA, i, (byte)(0xA0 + (i & 0x0F)));
+                _hdd.TakeReceivedByte(TargetStore.DiskData, i, (byte)(0xA0 + (i & 0x0F)));
             }
 
             // Backend at offset 0 should now have the pattern.
@@ -114,21 +104,21 @@ namespace RetroCore.Devices.SCSI.Tests
         [Test]
         public void Write6_OneSector_AtLba5_LandsAtCorrectOffset()
         {
-            const int lba = 5;
-            SendCommand(0x0A, 0, 0, (byte)lba, 1, 0);
+            const int Lba = 5;
+            SendCommand(0x0A, 0, 0, (byte)Lba, 1, 0);
 
             for (int i = 0; i < SectorSize; i++)
             {
-                _hdd.scsi_put_data(SBUF.SBUF_DATA, i, (byte)(0xB0 + (i & 0x0F)));
+                _hdd.TakeReceivedByte(TargetStore.DiskData, i, (byte)(0xB0 + (i & 0x0F)));
             }
 
-            byte[] got = _backend.ReadRaw(lba * (long)SectorSize, SectorSize);
+            byte[] got = _backend.ReadRaw(Lba * (long)SectorSize, SectorSize);
             for (int i = 0; i < SectorSize; i++)
             {
                 Assert.That(got[i], Is.EqualTo((byte)(0xB0 + (i & 0x0F))),
-                    $"Byte {i} at LBA {lba} mismatch");
+                    $"Byte {i} at LBA {Lba} mismatch");
             }
-            Assert.That(_backend.LastWriteOffset, Is.EqualTo((long)lba * SectorSize));
+            Assert.That(_backend.LastWriteOffset, Is.EqualTo((long)Lba * SectorSize));
         }
 
         // ── Multi-sector WRITE_6 ─────────────────────────────────────────
@@ -141,33 +131,33 @@ namespace RetroCore.Devices.SCSI.Tests
         [Test]
         public void Write6_MultiSector_AtLba10_ThreeSectors_LandAtCorrectOffsets()
         {
-            const int lba = 10;
-            const int blocks = 3;
-            SendCommand(0x0A, 0, 0, (byte)lba, (byte)blocks, 0);
+            const int Lba = 10;
+            const int Blocks = 3;
+            SendCommand(0x0A, 0, 0, (byte)Lba, (byte)Blocks, 0);
 
-            int totalBytes = blocks * SectorSize;
+            int totalBytes = Blocks * SectorSize;
             for (int i = 0; i < totalBytes; i++)
             {
                 // Pattern encodes (sector_within_command, byte_offset_within_sector)
                 int secIdx = i / SectorSize;
                 int byteOff = i % SectorSize;
                 byte val = (byte)((secIdx << 6) | (byteOff & 0x3F));
-                _hdd.scsi_put_data(SBUF.SBUF_DATA, i, val);
+                _hdd.TakeReceivedByte(TargetStore.DiskData, i, val);
             }
 
             // Verify each sector landed in the right place.
-            for (int s = 0; s < blocks; s++)
+            for (int s = 0; s < Blocks; s++)
             {
-                byte[] sec = _backend.ReadRaw((lba + s) * (long)SectorSize, SectorSize);
+                byte[] sec = _backend.ReadRaw((Lba + s) * (long)SectorSize, SectorSize);
                 for (int i = 0; i < SectorSize; i++)
                 {
                     byte expected = (byte)((s << 6) | (i & 0x3F));
                     Assert.That(sec[i], Is.EqualTo(expected),
-                        $"Sector {s} (LBA {lba + s}) byte {i}: expected 0x{expected:X2}, got 0x{sec[i]:X2}");
+                        $"Sector {s} (LBA {Lba + s}) byte {i}: expected 0x{expected:X2}, got 0x{sec[i]:X2}");
                 }
             }
             // Last write should be the LAST sector of the command.
-            Assert.That(_backend.LastWriteOffset, Is.EqualTo((long)(lba + blocks - 1) * SectorSize),
+            Assert.That(_backend.LastWriteOffset, Is.EqualTo((long)(Lba + Blocks - 1) * SectorSize),
                 "Last WriteBlock offset must be the final sector's offset.");
         }
 
@@ -176,42 +166,65 @@ namespace RetroCore.Devices.SCSI.Tests
         [Test]
         public void Write10_MultiSector_AtLba100_LandAtCorrectOffsets()
         {
-            const int lba = 100;
-            const int blocks = 4;
+            const int Lba = 100;
+            const int Blocks = 4;
             // CDB: 0x2A (WRITE_10), LBA [2..5] = 4-byte BE, count [7..8] = 2-byte BE
             SendCommand(0x2A,
                 0,
-                0, 0, 0, (byte)lba,
+                0, 0, 0, (byte)Lba,
                 0,
-                0, (byte)blocks,
+                0, (byte)Blocks,
                 0);
 
-            int totalBytes = blocks * SectorSize;
+            int totalBytes = Blocks * SectorSize;
             for (int i = 0; i < totalBytes; i++)
             {
                 int secIdx = i / SectorSize;
                 int byteOff = i % SectorSize;
                 byte val = (byte)((secIdx << 6) | (byteOff & 0x3F));
-                _hdd.scsi_put_data(SBUF.SBUF_DATA, i, val);
+                _hdd.TakeReceivedByte(TargetStore.DiskData, i, val);
             }
 
-            for (int s = 0; s < blocks; s++)
+            for (int s = 0; s < Blocks; s++)
             {
-                byte[] sec = _backend.ReadRaw((lba + s) * (long)SectorSize, SectorSize);
+                byte[] sec = _backend.ReadRaw((Lba + s) * (long)SectorSize, SectorSize);
                 for (int i = 0; i < SectorSize; i++)
                 {
                     byte expected = (byte)((s << 6) | (i & 0x3F));
                     Assert.That(sec[i], Is.EqualTo(expected),
-                        $"WRITE_10 sector {s} (LBA {lba + s}) byte {i}");
+                        $"WRITE_10 sector {s} (LBA {Lba + s}) byte {i}");
                 }
             }
+        }
+
+        // ── Helpers ───────────────────────────────────────────────────────
+
+        private void SendCommand(params byte[] cdb)
+        {
+            ByteStore cmd = (ByteStore)typeof(SCSIFullDevice)
+                .GetField(nameof(SCSIFullDevice.MainStore), BindingFlags.Instance | BindingFlags.NonPublic)!
+                .GetValue(_hdd)!;
+            for (int i = 0; i < cdb.Length && i < 16; i++) cmd[i] = cdb[i];
+            _hdd.ExecuteCommand();
         }
 
         // ── In-memory backend ────────────────────────────────────────────
 
         private sealed class InMemoryBackend
         {
-            /// <summary>Wire this in-memory mock as the standard block-device callbacks on <paramref name="dev"/>.</summary>
+            private readonly byte[] _store;
+            public bool Mounted;
+            public long LastWriteOffset;
+            public int LastWriteLength;
+
+            public InMemoryBackend(int size) { _store = new byte[size]; }
+
+            /// <summary>
+            /// Wire this in-memory mock as the standard block-device callbacks on <paramref name="dev"/>.
+            /// </summary>
+            /// <param name="dev">
+            /// The drive that is to read and write this medium.
+            /// </param>
             public void WireTo(SCSIFullDevice dev)
             {
                 dev.BlockReadCallback = BlockRead;
@@ -219,13 +232,6 @@ namespace RetroCore.Devices.SCSI.Tests
                 dev.IsMountedCallback = IsMounted;
                 dev.DeviceInfoCallback = DeviceInfo;
             }
-
-            private readonly byte[] _store;
-            public bool Mounted;
-            public long LastWriteOffset;
-            public int LastWriteLength;
-
-            public InMemoryBackend(int size) { _store = new byte[size]; }
 
             public byte[] BlockRead(string controllerId, int deviceNum, long offset, int length)
             {
@@ -242,6 +248,7 @@ namespace RetroCore.Devices.SCSI.Tests
             }
 
             public bool IsMounted(string controllerId, int deviceNum) => Mounted;
+
             public DeviceInfo? DeviceInfo(string controllerId, int deviceNum) => null;
 
             public byte[] ReadRaw(long offset, int length)

@@ -266,6 +266,12 @@ namespace RetroCore.Devices.IEC.Tests
             List<byte[]> expected = new List<byte[]>();
             expected.Add(new byte[] { ScsiTestUnitReady, 0, 0, 0, 0, 0 });
 
+            // The disk was just switched on: it refuses the first command with unit attention
+            // (ANSI X3.131-1994 7.9, page 83). The ROM asks why, starts the unit and asks again.
+            expected.Add(new byte[] { ScsiRequestSense, 0, 0, 0, 27, 0 });
+            expected.Add(new byte[] { 0x1B, 0, 0, 0, 1, 0 });
+            expected.Add(new byte[] { ScsiTestUnitReady, 0, 0, 0, 0, 0 });
+
             // Unit 0: sector 2, then every 128 sectors while the sector is on the disk.
             long sector = 2;
             while (sector < sectors)

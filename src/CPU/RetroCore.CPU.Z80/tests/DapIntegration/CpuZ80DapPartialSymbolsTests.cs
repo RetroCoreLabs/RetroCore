@@ -23,34 +23,16 @@ using NUnit.Framework;
 namespace RetroCore.CPU.Z80.Tests.DapIntegration
 {
     /// <summary>
-    /// Real-world symbol environments — Z80 mirror of
-    /// <c>Cpu8080DapPartialSymbolsTests</c>. Stripped binary, partial map,
-    /// overlapping entries. DAP must render gracefully in all three cases.
+    /// Real-world symbol environments — Z80 mirror of <c>Cpu8080DapPartialSymbolsTests</c>.
     /// </summary>
+    /// <remarks>
+    /// Stripped binary, partial map, overlapping entries. DAP must render gracefully in all three cases.
+    /// </remarks>
     [TestFixture]
     [Category("DapIntegration")]
     public class CpuZ80DapPartialSymbolsTests
     {
         private const string Fixture = "Z80.DapIntegration";
-
-        // Two-deep CALL chain — MAIN→SUB1→SUB2 — byte-identical to 8080.
-        //   $0000  31 FF FF        LD   SP, $FFFF
-        //   $0003  CD 20 00        CALL $0020
-        //   $0006  76              HALT
-        //   $0020  CD 40 00        CALL $0040
-        //   $0023  C9              RET
-        //   $0040  76              HALT                  ; pause here for stackTrace
-        private static byte[] TwoDeepCallChain()
-        {
-            byte[] p = new byte[0x42];
-            p[0x00] = 0x31; p[0x01] = 0xFF; p[0x02] = 0xFF;
-            p[0x03] = 0xCD; p[0x04] = 0x20; p[0x05] = 0x00;
-            p[0x06] = 0x76;
-            p[0x20] = 0xCD; p[0x21] = 0x40; p[0x22] = 0x00;
-            p[0x23] = 0xC9;
-            p[0x40] = 0x76;
-            return p;
-        }
 
         [Test]
         public void NoSymbols_StackTraceRendersHexAddresses_NoCrash()
@@ -167,6 +149,25 @@ namespace RetroCore.CPU.Z80.Tests.DapIntegration
 
             session.Detach();
             client.Dispose();
+        }
+
+        // Two-deep CALL chain — MAIN→SUB1→SUB2 — byte-identical to 8080.
+        //   $0000  31 FF FF        LD   SP, $FFFF
+        //   $0003  CD 20 00        CALL $0020
+        //   $0006  76              HALT
+        //   $0020  CD 40 00        CALL $0040
+        //   $0023  C9              RET
+        //   $0040  76              HALT                  ; pause here for stackTrace
+        private static byte[] TwoDeepCallChain()
+        {
+            byte[] p = new byte[0x42];
+            p[0x00] = 0x31; p[0x01] = 0xFF; p[0x02] = 0xFF;
+            p[0x03] = 0xCD; p[0x04] = 0x20; p[0x05] = 0x00;
+            p[0x06] = 0x76;
+            p[0x20] = 0xCD; p[0x21] = 0x40; p[0x22] = 0x00;
+            p[0x23] = 0xC9;
+            p[0x40] = 0x76;
+            return p;
         }
 
         private static (GenericZ80Machine, DapDebugSession, DapClient, CallStackTracker) BuildAndRun(

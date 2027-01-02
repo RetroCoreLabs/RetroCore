@@ -5,25 +5,8 @@
 // RetroCore -- Emulating yesterday's technology with today's code
 //
 
-// Behavioural tests for the NCR 53C90 ESP SCSI controller in its new
-// NuGet home. Ported from Emulated.Tests\SCSI\NCR53C90_test.cs (which
-// targets the legacy Emulated.HW chip + Emulated.HW.Common.SCSI bus).
-//
-// Mechanical deviations from the legacy fixture:
-//
-//   * Bus + target types come from Buses.SCSI / Devices.SCSI (the
-//     legacy fixture used Emulated.HW.Common.SCSI.SCSIBus + SCSIHDD).
-//   * SCSIConfigurableHDD takes a SCSIDeviceConfig + needs an
-//     ISCSIStorageBackend wired in — the legacy SCSIHDD was a
-//     no-storage stub. The integration test attaches an in-memory
-//     backend so INQUIRY data flows.
-//   * Logger setup is dropped (the new Common.Logger has different
-//     bootstrap and the legacy Logger.SetDestination doesn't exist).
-//
-// Original test count: 48 (per the legacy header). Re-implemented
-// here with the same coverage shape; additional tests added for
-// IMemoryDevice + MachineBuilder integration + INQUIRY round-trip
-// through Buses.SCSI + Devices.SCSI.SCSIConfigurableHDD.
+// Behaviour of the NCR 53C90 SCSI controller: register and command values, interrupts, and the chip on a bus
+// with a hard disk (SCSIConfigurableHDD) whose data lie in memory.
 
 using System;
 using RetroCore.Abstractions.Storage;
@@ -32,7 +15,6 @@ using RetroCore.Chips.Ncr.SCSI.NCR53C90;
 using RetroCore.Devices.SCSI;
 using RetroCore.SystemBus;
 using NUnit.Framework;
-using NCR53C90Registers = RetroCore.Chips.Ncr.SCSI.NCR53C90.Registers;
 
 namespace RetroCore.Chips.Ncr.Tests
 {
@@ -98,24 +80,8 @@ namespace RetroCore.Chips.Ncr.Tests
             _irqCount = 0;
         }
 
-        void OnIrqChanged(bool state)
-        {
-            _irqState = state;
-            if (state)
-                _irqCount++;
-        }
-
-        void OnDrqChanged(bool state) => _drqState = state;
-
-        /// <summary>Pump the SCSI bus clock for a number of iterations.</summary>
-        void ClockBus(int iterations = 2000)
-        {
-            for (int i = 0; i < iterations; i++)
-                _bus.Clock();
-        }
-
         // ─────────────────────────────────────────────────────────────────
-        // Enum value verification — guards against MAME-bit-position drift
+        // Enum value verification — the bit positions of the data sheet
         // ─────────────────────────────────────────────────────────────────
 
         [Test]
@@ -148,7 +114,7 @@ namespace RetroCore.Chips.Ncr.Tests
 
         [Test]
         [Category("Enums")]
-        public void InterruptFlags_MatchMAME()
+        public void InterruptFlags_HaveTheBitsOfTheDataSheet()
         {
             Assert.That((byte)InterruptFlags.Selected, Is.EqualTo(0x01));
             Assert.That((byte)InterruptFlags.SelectedWithATN, Is.EqualTo(0x02));
@@ -162,7 +128,7 @@ namespace RetroCore.Chips.Ncr.Tests
 
         [Test]
         [Category("Enums")]
-        public void CommandCode_MatchMAME()
+        public void CommandCodes_AreThoseOfTheDataSheet()
         {
             Assert.That((byte)CommandCode.NOP, Is.EqualTo(0x00));
             Assert.That((byte)CommandCode.FlushFIFO, Is.EqualTo(0x01));
@@ -499,125 +465,6 @@ namespace RetroCore.Chips.Ncr.Tests
         }
 
         // ─────────────────────────────────────────────────────────────────
-        // State machine
-        // ─────────────────────────────────────────────────────────────────
-
-        [Test]
-        [Category("StateMachine")]
-        public void StateEncoding_SubStateShift()
-        {
-            Assert.That(NCR53C90Registers.STATE_MASK, Is.EqualTo(0x00FF));
-            Assert.That(NCR53C90Registers.SUB_SHIFT, Is.EqualTo(8));
-            Assert.That(NCR53C90Registers.SUB_MASK, Is.EqualTo(0xFF00));
-        }
-
-        [Test]
-        [Category("StateMachine")]
-        public void Registers_StateHelpers()
-        {
-            NCR53C90Registers regs = new NCR53C90Registers();
-
-            regs.SetState(MainState.INIT_XFR, SubState.SEND_WAIT_SETTLE);
-            Assert.That(regs.GetMainState(), Is.EqualTo(MainState.INIT_XFR));
-            Assert.That(regs.GetSubState(), Is.EqualTo(SubState.SEND_WAIT_SETTLE));
-
-            regs.SetState(MainState.DISC_SEL_WAIT_REQ);
-            regs.SetSubState(SubState.ARB_COMPLETE);
-            Assert.That(regs.GetMainState(), Is.EqualTo(MainState.DISC_SEL_WAIT_REQ));
-            Assert.That(regs.GetSubState(), Is.EqualTo(SubState.ARB_COMPLETE));
-
-            regs.ClearSubState();
-            Assert.That(regs.GetSubState(), Is.EqualTo(SubState.NONE));
-            Assert.That(regs.GetMainState(), Is.EqualTo(MainState.DISC_SEL_WAIT_REQ));
-        }
-
-        [Test]
-        [Category("StateMachine")]
-        public void Registers_GetActiveState_SubTakesPriority()
-        {
-            NCR53C90Registers regs = new NCR53C90Registers();
-
-            regs.SetState(MainState.INIT_XFR, SubState.ARB_COMPLETE);
-            int active = regs.GetActiveState();
-            Assert.That(active, Is.EqualTo((int)SubState.ARB_COMPLETE << NCR53C90Registers.SUB_SHIFT));
-
-            regs.ClearSubState();
-            active = regs.GetActiveState();
-            Assert.That(active, Is.EqualTo((int)MainState.INIT_XFR));
-        }
-
-        // ─────────────────────────────────────────────────────────────────
-        // FIFO internal
-        // ─────────────────────────────────────────────────────────────────
-
-        [Test]
-        [Category("FIFO")]
-        public void Registers_FifoPush_Pop_Order()
-        {
-            NCR53C90Registers regs = new NCR53C90Registers();
-
-            regs.FifoPush(0xAA);
-            regs.FifoPush(0xBB);
-            regs.FifoPush(0xCC);
-            Assert.That(regs.fifo_pos, Is.EqualTo(3));
-
-            Assert.That(regs.FifoPop(), Is.EqualTo(0xAA));
-            Assert.That(regs.FifoPop(), Is.EqualTo(0xBB));
-            Assert.That(regs.FifoPop(), Is.EqualTo(0xCC));
-            Assert.That(regs.fifo_pos, Is.EqualTo(0));
-        }
-
-        [Test]
-        [Category("FIFO")]
-        public void Registers_FifoPush_Full_Silently_Discards()
-        {
-            NCR53C90Registers regs = new NCR53C90Registers();
-
-            for (int i = 0; i < 16; i++)
-                regs.FifoPush((byte)i);
-            Assert.That(regs.fifo_pos, Is.EqualTo(16));
-
-            regs.FifoPush(0xFF);
-            Assert.That(regs.fifo_pos, Is.EqualTo(16));
-
-            Assert.That(regs.FifoPop(), Is.EqualTo(0));
-        }
-
-        [Test]
-        [Category("FIFO")]
-        public void Registers_FifoPop_Empty_ReturnsZero()
-        {
-            NCR53C90Registers regs = new NCR53C90Registers();
-            Assert.That(regs.FifoPop(), Is.EqualTo(0));
-            Assert.That(regs.fifo_pos, Is.EqualTo(0));
-        }
-
-        // ─────────────────────────────────────────────────────────────────
-        // Transfer counter
-        // ─────────────────────────────────────────────────────────────────
-
-        [Test]
-        [Category("TransferCounter")]
-        public void TransferCount_Latch_IsNotCounter()
-        {
-            NCR53C90Registers regs = new NCR53C90Registers();
-            regs.tcount = 0x1234;
-            Assert.That(regs.tcounter, Is.EqualTo(0));
-        }
-
-        [Test]
-        [Category("TransferCounter")]
-        public void TransferCount_MaskDefault_16Bit()
-        {
-            NCR53C90Registers regs = new NCR53C90Registers();
-            regs.tcounter_mask = 0xFFFF;
-
-            regs.tcount = 0x12345678;
-            regs.tcounter = regs.tcount & regs.tcounter_mask;
-            Assert.That(regs.tcounter, Is.EqualTo(0x5678u));
-        }
-
-        // ─────────────────────────────────────────────────────────────────
         // Command validation
         // ─────────────────────────────────────────────────────────────────
 
@@ -670,16 +517,14 @@ namespace RetroCore.Chips.Ncr.Tests
         [Category("Selection")]
         public void SelectWithATN_DrivesArbitrationAgainstRealTarget()
         {
-            // Deviation from legacy NCR53C90_test.SelectWithATN_ConnectsToTarget:
-            // the legacy fixture used the simpler SCSIHDD stub and asserted "at
-            // least one interrupt". The new SCSIConfigurableHDD goes deeper
-            // into the SCSI command-phase protocol (it expects a CDB, plants
-            // UNIT ATTENTION on first reset, etc.) and the chip therefore
-            // parks in DISC_SEL_WAIT_REQ after a successful selection rather
-            // than raising FunctionComplete on its own.
+            // The disk takes part in the command phase as a real one does (it
+            // waits for a command block and reports UNIT ATTENTION after the
+            // first reset), so the chip waits for REQ after a successful
+            // selection and does not raise FunctionComplete on its own.
             //
             // We verify the observable contract: arbitration WAS driven on
             // the bus (the chip's state machine left IDLE).
+            _ncr.Write(8, OwnId); // the chip's own bus ID is bits 2-0 of configuration register 1
             _ncr.Write(4, TargetId);
             _ncr.Write(5, 0x80);
             _ncr.Write(0, 0x00);
@@ -690,10 +535,13 @@ namespace RetroCore.Chips.Ncr.Tests
             _ncr.Write(3, (byte)CommandCode.SelectWithATN);
             ClockBus(5000);
 
-            Assert.That(_ncr.DebugRegisters.state, Is.Not.EqualTo((int)MainState.IDLE),
-                "Chip state machine must have left IDLE during arbitration");
+            // 53C90 data sheet page 51: with no command byte in the FIFO the chip sends pad
+            // bytes while the target asks for command bytes, and ends with function complete
+            // and bus service when the target leaves the command phase.
+            Assert.That(_irqCount, Is.GreaterThan(0), "the select command ends with an interrupt");
+            Assert.That(_ncr.Read(5), Is.EqualTo(0x18), "function complete and bus service");
             // Chip is now in initiator mode after winning arbitration + selection
-            Assert.That(_ncr.DebugRegisters.mode, Is.EqualTo(ChipMode.Initiator),
+            Assert.That(_ncr.Mode, Is.EqualTo(ChipMode.Initiator),
                 "Chip should have switched to Initiator mode after selection");
         }
 
@@ -701,6 +549,7 @@ namespace RetroCore.Chips.Ncr.Tests
         [Category("Selection")]
         public void SelectWithATN_NoTarget_TimesOut()
         {
+            _ncr.Write(8, OwnId); // the chip's own bus ID is bits 2-0 of configuration register 1
             _ncr.Write(4, 5);     // no device at ID 5
             _ncr.Write(5, 0x01);
             _ncr.Write(0, 0x01);
@@ -831,7 +680,7 @@ namespace RetroCore.Chips.Ncr.Tests
             sb.AttachMemoryDevice(chip);
 
             // Issue ResetSCSIBus via the bus path. Pump bus clock so the
-            // BUSRESET_WAIT_INT delay expires and the IRQ fires.
+            // time the chip drives RST is over and the IRQ fires.
             sb.WriteMemory(Base + 3, (byte)CommandCode.ResetSCSIBus);
             for (int i = 0; i < 500; i++) bus.Clock();
 
@@ -854,11 +703,8 @@ namespace RetroCore.Chips.Ncr.Tests
             // also has a Devices.SCSI SCSIConfigurableHDD attached as a
             // target. After SelectWithATN the chip should have completed
             // arbitration, won, transitioned the bus to selection, and
-            // ended up in Initiator mode. (The legacy SCSIHDD stub fired
-            // a full interrupt loop; SCSIConfigurableHDD instead parks
-            // the chip in DISC_SEL_WAIT_REQ waiting for the target to
-            // assert REQ for the COMMAND phase — protocol-correct, just
-            // a stronger target than the legacy mock.)
+            // ended up in Initiator mode, where it waits for the target to
+            // assert REQ for the COMMAND phase.
             _ncr.Write(4, TargetId);
             _ncr.Write(5, 0x80);
             _ncr.Write(0, 0x00);
@@ -868,7 +714,25 @@ namespace RetroCore.Chips.Ncr.Tests
             _ncr.Write(3, (byte)CommandCode.SelectWithATN);
             ClockBus(20000);
 
-            Assert.That(_ncr.DebugRegisters.mode, Is.EqualTo(ChipMode.Initiator));
+            Assert.That(_ncr.Mode, Is.EqualTo(ChipMode.Initiator));
+        }
+
+        void OnIrqChanged(bool state)
+        {
+            _irqState = state;
+            if (state)
+                _irqCount++;
+        }
+
+        void OnDrqChanged(bool state) => _drqState = state;
+
+        /// <summary>
+        /// Pump the SCSI bus clock for a number of iterations.
+        /// </summary>
+        void ClockBus(int iterations = 2000)
+        {
+            for (int i = 0; i < iterations; i++)
+                _bus.Clock();
         }
 
         // ----- Stream-backed ISCSIStorageBackend ---------------------------
@@ -879,7 +743,12 @@ namespace RetroCore.Chips.Ncr.Tests
 
             public InMemoryBackend(int size) { _data = new byte[size]; }
 
-            /// <summary>Wire this mock as the standard block-device callbacks on <paramref name="dev"/>.</summary>
+            /// <summary>
+            /// Wire this mock as the standard block-device callbacks on <paramref name="dev"/>.
+            /// </summary>
+            /// <param name="dev">
+            /// The drive that is to read and write this medium.
+            /// </param>
             public void WireTo(SCSIFullDevice dev)
             {
                 dev.BlockReadCallback = BlockRead;

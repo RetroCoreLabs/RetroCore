@@ -1,4 +1,9 @@
 <Project>
   <!-- This file exists so MSBuild finds it first, then chains to the parent. -->
   <Import Project="$([MSBuild]::GetPathOfFileAbove('Directory.Build.props', '$(MSBuildThisFileDirectory)../'))" />
+
+  <PropertyGroup>
+    <!-- Runs the naming rules of src/.editorconfig in every build; see the section on the SCSI packages there. -->
+    <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
+  </PropertyGroup>
 </Project>

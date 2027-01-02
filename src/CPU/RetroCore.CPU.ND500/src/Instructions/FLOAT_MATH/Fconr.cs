@@ -80,6 +80,17 @@ namespace RetroCore.CPU.ND500
                     return;
             }
 
+            // A number with exponent 0 and other bits set is too small on the ND-500: a zero with the sign, FU and no Z. The manual calls it zero (7.2.5), but this is
+            // right after the microprogram (the adder, 002767B) and Norsk Data's test program N500-VERIFY, module FLOAT-CONR (status 2000 in the ND-500 table at
+            // DSEG 2DC0, 0020 in the ND-5000 table at 2E08).
+            if (fi.DataType == DataType.D && cpu.Generation == Servicer.Nd500Generation.ND500 && ND500ExactFloat.HasBitsAtExponentZero(sourceValue, isDouble: true))
+            {
+                floatResult = (uint)(sourceValue >> 32) & 0x80000000u;
+                WriteOperandValue(fi.Operands[1], floatResult, DataType.F, 4);
+                FloatArithmeticStatus(floatResult, ND500ExactFloat.ExcFu, isDouble: false, "FCONR");
+                return;
+            }
+
             // Write result to destination float operand (always F type). On a rounding overflow
             // the value written is the largest single with the sign (manual 6.5.1: floating
             // overflow STORES "the largest possible floating point value ... with the sign of the
