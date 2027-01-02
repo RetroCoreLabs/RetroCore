@@ -33,6 +33,9 @@ namespace RetroCore.Commands.Mcp
     /// </remarks>
     public sealed class CliMcpBridge
     {
+        // The 'show' argument of the tools that give recorded events.
+        private const string ShowArgument = "\"show\":{\"type\":\"string\",\"description\":\"Give only what this filter shows, in the bus's filter words (bus_filter_fields), e.g. 'kind:bytes -command:unlisten', or '@name' of a saved filter. What is recorded stays as it is.\"}";
+
         private readonly ICommandDispatcher _dispatcher;
         private readonly ICommandContext _context;
         private readonly McpThreadMarshaller? _marshaller;
@@ -139,7 +142,7 @@ namespace RetroCore.Commands.Mcp
             server.AddTool(new McpTool(
                 "bus_trace_on",
                 "Switch a bus's trace on. Optionally set its recording filter first (what is recorded, not just shown), its size and what it does when full. Wraps 'bus.filter' and 'bus.trace on'.",
-                "{\"type\":\"object\",\"properties\":{\"bus\":{\"type\":\"string\",\"description\":\"Bus id as bus_list shows it, e.g. 'isa'.\"},\"filter\":{\"type\":\"string\",\"description\":\"Optional filter terms, e.g. 'card:2 kind:io,irq'. ISA knows card:<slot, card id or part of its name>, port:<hex port or range>, kind:io,in,out,irq,dma. Memory knows addr:<hex address or range>, kind:read,write,fetch,in,out,io,dma, space:<space name>. IDE knows reg:<register name, control, or 0-8>, kind:read,write,data,command, drive:0,1. SCSI knows kind:control,data,command, phase:data-out,data-in,command,status,msg-out,msg-in, target:0-7. IEC knows kind:lines,bytes,fastload, line:atn,clk,data,srq,reset. Econet knows station:<0-255>, port:<hex>. Omit to keep the current filter.\"},\"ring\":{\"type\":\"integer\",\"description\":\"Records to keep (default 65536). A new size forgets what was kept.\"},\"mode\":{\"type\":\"string\",\"enum\":[\"first\",\"newest\"],\"description\":\"When full: keep the first records, or drop the oldest and keep the newest. Omit to leave it; at the start it is 'first', on the IEC bus 'newest'.\"}},\"required\":[\"bus\"]}",
+                "{\"type\":\"object\",\"properties\":{\"bus\":{\"type\":\"string\",\"description\":\"Bus id as bus_list shows it, e.g. 'isa'.\"},\"filter\":{\"type\":\"string\",\"description\":\"Optional filter terms, e.g. 'card:2 kind:io,irq'. ISA knows card:<slot, card id or part of its name>, port:<hex port or range>, kind:io,in,out,irq,dma. Memory knows addr:<hex address or range>, kind:read,write,fetch,in,out,io,dma, space:<space name>. IDE knows reg:<register name, control, or 0-8>, kind:read,write,data,command, drive:0,1. SCSI knows kind:control,data,command, phase:data-out,data-in,command,status,msg-out,msg-in, target:0-7. IEC knows kind:lines,bytes,fastload, line:atn,clk,data,srq,reset. Econet knows station:<0-255>, port:<hex>. A minus sign in front takes those events away ('-kind:irq'); bus_filter_fields lists every word of a bus. Omit to keep the current filter.\"},\"ring\":{\"type\":\"integer\",\"description\":\"Records to keep (default 65536). A new size forgets what was kept.\"},\"mode\":{\"type\":\"string\",\"enum\":[\"first\",\"newest\"],\"description\":\"When full: keep the first records, or drop the oldest and keep the newest. Omit to leave it; at the start it is 'first', on the IEC bus 'newest'.\"}},\"required\":[\"bus\"]}",
                 BusTraceOn));
 
             server.AddTool(new McpTool(
@@ -150,14 +153,14 @@ namespace RetroCore.Commands.Mcp
 
             server.AddTool(new McpTool(
                 "bus_trace_filter",
-                "Replace what a bus's trace records. Terms are separated by spaces and all must match; values in a term by commas, any may match. An empty or missing filter records everything. Wraps 'bus.filter'.",
+                "Replace what a bus's trace records. Terms are separated by spaces and all must match; values in a term by commas, any may match. An empty or missing filter records everything. A minus sign in front of a term takes those events away ('-port:60,64 -kind:irq'). bus_filter_fields lists every word a bus knows and reads the filter back. Wraps 'bus.filter'.",
                 "{\"type\":\"object\",\"properties\":{\"bus\":{\"type\":\"string\",\"description\":\"Bus id, e.g. 'isa'.\"},\"filter\":{\"type\":\"string\",\"description\":\"Filter terms, e.g. 'port:3F8-3FF kind:out'. Omit or leave empty to record everything.\"}},\"required\":[\"bus\"]}",
                 BusTraceFilter));
 
             server.AddTool(new McpTool(
                 "bus_trace_dump",
-                "Read what a bus's trace kept, oldest first, decoded into words: record number, time in CPU cycles, slot and card, and the event. bus 'all' merges every bus of the machine, and the CPU trace (cpu_trace_on) as bus 'cpu', into one list by record number (one counter numbers the records of all buses and the CPU trace), each line naming its bus. A marker from bus_trace_mark reads 'mark: text'. 'since' starts at a record number; 'raw' prints the stored fields instead of words. Wraps 'bus.dump'.",
-                "{\"type\":\"object\",\"properties\":{\"bus\":{\"type\":\"string\",\"description\":\"Bus id, e.g. 'isa', or 'all' for every bus merged by record number.\"},\"count\":{\"type\":\"integer\",\"description\":\"How many records (default 100, 0 = all).\"},\"last\":{\"type\":\"boolean\",\"description\":\"True for the last N records instead of the first N.\"},\"since\":{\"type\":\"integer\",\"description\":\"Only records with this record number or a later one.\"},\"raw\":{\"type\":\"boolean\",\"description\":\"True for each record's stored fields (kind, address, value, member) instead of words.\"}},\"required\":[\"bus\"]}",
+                "Read what a bus's trace kept, oldest first, decoded into words: record number, time in CPU cycles, slot and card, and the event. bus 'all' merges every bus of the machine, and the CPU trace (cpu_trace_on) as bus 'cpu', into one list by record number (one counter numbers the records of all buses and the CPU trace), each line naming its bus. A marker from bus_trace_mark reads 'mark: text'. 'since' starts at a record number; 'raw' prints the stored fields instead of words; 'show' prints only what a filter shows and changes nothing in what is recorded. Wraps 'bus.dump'.",
+                "{\"type\":\"object\",\"properties\":{\"bus\":{\"type\":\"string\",\"description\":\"Bus id, e.g. 'isa', or 'all' for every bus merged by record number.\"},\"count\":{\"type\":\"integer\",\"description\":\"How many records (default 100, 0 = all).\"},\"last\":{\"type\":\"boolean\",\"description\":\"True for the last N records instead of the first N.\"},\"since\":{\"type\":\"integer\",\"description\":\"Only records with this record number or a later one.\"},\"raw\":{\"type\":\"boolean\",\"description\":\"True for each record's stored fields (kind, address, value, member) instead of words.\"}," + ShowArgument + "},\"required\":[\"bus\"]}",
                 BusTraceDump));
 
             server.AddTool(new McpTool(
@@ -352,6 +355,7 @@ namespace RetroCore.Commands.Mcp
             long? since = GetOptionalLongOrNull(arguments, "since");
             if (since.HasValue) cmd.Append(" --since=").Append(since.Value.ToString(CultureInfo.InvariantCulture));
             if (GetOptionalBool(arguments, "raw")) cmd.Append(" --raw");
+            AppendShow(cmd, arguments);
             return RunCommandLine(cmd.ToString());
         }
 
@@ -398,13 +402,49 @@ namespace RetroCore.Commands.Mcp
         {
             const string busArgument = "\"bus\":{\"type\":\"string\",\"description\":\"Bus id as bus_list shows it, e.g. 'iec'.\"}";
             const string jsonArgument = "\"json\":{\"type\":\"boolean\",\"description\":\"True to answer in JSON.\"}";
-            const string eventArgument = "\"event\":{\"type\":\"string\",\"description\":\"The event; all words given must fit. IEC: transfer-end, error, device:<0-30>, channel:<0-15>, dir:in,out (in = to the computer), command:listen,unlisten,talk,untalk,open,close,secondary, byte:<hex>, text:\\\"READ ERROR\\\", line:atn,clk,data,srq,reset. Any other bus: text:\\\"words in a record\\\". Example: error device:8\"}";
+            const string eventArgument = "\"event\":{\"type\":\"string\",\"description\":\"The event; all words given must fit. IEC: transfer-end, error, device:<0-30>, channel:<0-15>, dir:in,out (in = to the computer), command:listen,unlisten,talk,untalk,open,close,secondary, byte:<hex>, text:\\\"READ ERROR\\\", line:atn,clk,data,srq,reset. Any other bus: its filter words, as bus_filter_fields lists them, a minus sign in front to leave events out (ISA: kind:irq irq:5), and text:\\\"words in a record\\\". Example: error device:8\"}";
 
             server.AddTool(new McpTool(
                 "bus_read",
-                "Read what a bus recorded after a record you know, to follow it: give 'after' the number of the last record you read. bus 'all' reads every bus and the CPU trace in order. Wraps 'bus.read'.",
-                "{\"type\":\"object\",\"properties\":{" + busArgument + ",\"after\":{\"type\":\"integer\",\"description\":\"Only records with a higher number than this.\"},\"count\":{\"type\":\"integer\",\"description\":\"The most records to give (default 200).\"}," + jsonArgument + "},\"required\":[\"bus\"]}",
+                "Read what a bus recorded after a record you know, to follow it: give 'after' the number of the last record you read. bus 'all' reads every bus and the CPU trace in order. 'show' gives only what a filter shows. It answers at once; bus_follow waits for what comes next. Wraps 'bus.read'.",
+                "{\"type\":\"object\",\"properties\":{" + busArgument + ",\"after\":{\"type\":\"integer\",\"description\":\"Only records with a higher number than this.\"},\"count\":{\"type\":\"integer\",\"description\":\"The most records to give (default 200).\"}," + ShowArgument + "," + jsonArgument + "},\"required\":[\"bus\"]}",
                 BusRead));
+
+            server.AddTool(new McpTool(
+                "bus_follow",
+                "Stream a bus's events while the machine runs: gives the records after 'after'; when there is none yet, the call waits until one comes or the time is up, then answers. Call it again and again with the 'after' of the last answer to get the events as they come. Without 'after' it starts behind the newest record, so only what happens from now on comes. 'show' gives only what a filter shows and only such an event ends the wait. The bus's trace must be on (bus_trace_on). With json the answer is {clockHz, after, records:[{record, cycles, seconds, bus, text}]}. Wraps 'bus.follow'.",
+                "{\"type\":\"object\",\"properties\":{" + busArgument + ",\"after\":{\"type\":\"integer\",\"description\":\"Only records with a higher number than this; omit to start behind the newest record.\"},\"count\":{\"type\":\"integer\",\"description\":\"The most records to give (default 200).\"}," + ShowArgument + ",\"timeoutMs\":{\"type\":\"integer\",\"description\":\"The longest time to wait for something new, in milliseconds of real time (default 10000, most 600000, 0 does not wait).\"}," + jsonArgument + "},\"required\":[\"bus\"]}",
+                BusFollow));
+
+            server.AddTool(new McpTool(
+                "bus_filter_fields",
+                "Read a bus's filter and what it can be filtered on: the filter its trace records with now, every filter word of the bus with its values, and the filters saved for this kind of bus. The same words go to bus_trace_filter (what is recorded) and to 'show' of bus_trace_dump, bus_read and bus_follow (what is given). With json: {bus, kind, tracing, filter, fields:[{key, otherKeys, description, form, values or lowest and highest}], saved:[{name, filter}]}. Wraps 'bus.fields'.",
+                "{\"type\":\"object\",\"properties\":{" + busArgument + "," + jsonArgument + "},\"required\":[\"bus\"]}",
+                BusFilterFields));
+
+            server.AddTool(new McpTool(
+                "bus_filter_save",
+                "Save a filter under a name, for the kind of bus named (every IEC bus of every machine); the bus monitor window shows the same saved filters. Without 'filter' the filter the bus records with now is saved. Wraps 'bus.filter.save'.",
+                "{\"type\":\"object\",\"properties\":{" + busArgument + ",\"name\":{\"type\":\"string\",\"description\":\"The name: letters, digits, - and _.\"},\"filter\":{\"type\":\"string\",\"description\":\"The filter, e.g. 'kind:bytes -command:unlisten'. Omit to save the filter the bus records with.\"}},\"required\":[\"bus\",\"name\"]}",
+                BusFilterSave));
+
+            server.AddTool(new McpTool(
+                "bus_filter_load",
+                "Record with a saved filter: the same as bus_trace_filter with the saved terms. To only show through a saved filter, give '@name' as 'show'. Wraps 'bus.filter.load'.",
+                "{\"type\":\"object\",\"properties\":{" + busArgument + ",\"name\":{\"type\":\"string\",\"description\":\"The name the filter was saved under.\"}},\"required\":[\"bus\",\"name\"]}",
+                BusFilterLoad));
+
+            server.AddTool(new McpTool(
+                "bus_filter_list",
+                "List the saved filters: kind of bus, name, filter. Give 'bus' for only those of its kind. Wraps 'bus.filter.list'.",
+                "{\"type\":\"object\",\"properties\":{\"bus\":{\"type\":\"string\",\"description\":\"A bus id; omit for the filters of every kind of bus.\"}," + jsonArgument + "}}",
+                BusFilterList));
+
+            server.AddTool(new McpTool(
+                "bus_filter_delete",
+                "Take a saved filter away. Wraps 'bus.filter.delete'.",
+                "{\"type\":\"object\",\"properties\":{" + busArgument + ",\"name\":{\"type\":\"string\",\"description\":\"The name the filter was saved under.\"}},\"required\":[\"bus\",\"name\"]}",
+                BusFilterDelete));
 
             server.AddTool(new McpTool(
                 "bus_wait",
@@ -483,7 +523,97 @@ namespace RetroCore.Commands.Mcp
             if (after.HasValue) cmd.Append(" --after=").Append(after.Value.ToString(CultureInfo.InvariantCulture));
             int? count = GetOptionalIntOrNull(arguments, "count");
             if (count.HasValue) cmd.Append(" --count=").Append(count.Value.ToString(CultureInfo.InvariantCulture));
+            AppendShow(cmd, arguments);
             return RunCommandLine(cmd.Append(JsonFlag(arguments)).ToString());
+        }
+
+        // Waits for the machine like bus_wait, so it runs outside the machine's lock.
+        private McpToolResult BusFollow(JsonElement arguments)
+        {
+            string? bus = GetBusToken(arguments, out McpToolResult refused);
+            if (bus == null) return refused;
+            StringBuilder cmd = new StringBuilder("bus.follow ").Append(bus);
+            long? after = GetOptionalLongOrNull(arguments, "after");
+            if (after.HasValue) cmd.Append(" --after=").Append(after.Value.ToString(CultureInfo.InvariantCulture));
+            int? count = GetOptionalIntOrNull(arguments, "count");
+            if (count.HasValue) cmd.Append(" --count=").Append(count.Value.ToString(CultureInfo.InvariantCulture));
+            AppendShow(cmd, arguments);
+            int? timeout = GetOptionalIntOrNull(arguments, "timeoutMs");
+            if (timeout.HasValue) cmd.Append(" --timeout=").Append(timeout.Value.ToString(CultureInfo.InvariantCulture));
+            return RunWaitingCommandLine(cmd.Append(JsonFlag(arguments)).ToString());
+        }
+
+        private McpToolResult BusFilterFields(JsonElement arguments)
+        {
+            string? bus = GetBusToken(arguments, out McpToolResult refused);
+            return bus == null ? refused : RunCommandLine("bus.fields " + bus + JsonFlag(arguments));
+        }
+
+        private McpToolResult BusFilterSave(JsonElement arguments)
+        {
+            string? bus = GetBusToken(arguments, out McpToolResult refused);
+            if (bus == null) return refused;
+            string? name = GetFilterName(arguments, "bus_filter_save", out refused);
+            if (name == null) return refused;
+            string? filter = GetOptionalString(arguments, "filter");
+            return RunCommandLine("bus.filter.save " + bus + " " + name
+                + (string.IsNullOrWhiteSpace(filter) ? string.Empty : " " + CommandLineText.OneLine(filter!)));
+        }
+
+        private McpToolResult BusFilterLoad(JsonElement arguments)
+        {
+            string? bus = GetBusToken(arguments, out McpToolResult refused);
+            if (bus == null) return refused;
+            string? name = GetFilterName(arguments, "bus_filter_load", out refused);
+            return name == null ? refused : RunCommandLine("bus.filter.load " + bus + " " + name);
+        }
+
+        private McpToolResult BusFilterList(JsonElement arguments)
+        {
+            string? given = GetOptionalString(arguments, "bus");
+            if (string.IsNullOrWhiteSpace(given))
+            {
+                return RunCommandLine("bus.filter.list" + JsonFlag(arguments));
+            }
+            string? bus = GetBusToken(arguments, out McpToolResult refused);
+            return bus == null ? refused : RunCommandLine("bus.filter.list " + bus + JsonFlag(arguments));
+        }
+
+        private McpToolResult BusFilterDelete(JsonElement arguments)
+        {
+            string? bus = GetBusToken(arguments, out McpToolResult refused);
+            if (bus == null) return refused;
+            string? name = GetFilterName(arguments, "bus_filter_delete", out refused);
+            return name == null ? refused : RunCommandLine("bus.filter.delete " + bus + " " + name);
+        }
+
+        // The 'name' of a saved filter: one word, so it cannot carry an option or a second command.
+        private static string? GetFilterName(JsonElement arguments, string tool, out McpToolResult refused)
+        {
+            refused = default!;
+            string name = (GetOptionalString(arguments, "name") ?? string.Empty).Trim();
+            bool good = name.Length > 0;
+            for (int i = 0; good && i < name.Length; i++)
+            {
+                char c = name[i];
+                good = char.IsLetterOrDigit(c) || c == '-' || c == '_';
+            }
+            if (!good || name[0] == '-')
+            {
+                refused = McpToolResult.Error(tool + " needs 'name': letters, digits, - and _, starting with a letter or digit.");
+                return null;
+            }
+            return name;
+        }
+
+        // Adds --show="..." when the tool was given 'show'.
+        private static void AppendShow(StringBuilder cmd, JsonElement arguments)
+        {
+            string? show = GetOptionalString(arguments, "show");
+            if (!string.IsNullOrWhiteSpace(show))
+            {
+                cmd.Append(" --show=").Append(CommandLineText.Quote(show!));
+            }
         }
 
         private McpToolResult BusWait(JsonElement arguments)

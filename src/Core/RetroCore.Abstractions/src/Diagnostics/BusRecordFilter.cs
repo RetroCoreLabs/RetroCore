@@ -187,6 +187,20 @@ namespace RetroCore.Abstractions.Diagnostics
             return text.ToString();
         }
 
+        /// <summary>Names the keys a bus can be filtered on, on one line.</summary>
+        /// <param name="fields">The bus.</param>
+        /// <returns>The first key of each field with its colon, commas between: <c>kind:, port:, card:</c>.</returns>
+        public static string DescribeKeys(IBusFilterFields fields)
+        {
+            System.Text.StringBuilder text = new System.Text.StringBuilder();
+            IReadOnlyList<BusFilterField> list = fields.FilterFields;
+            for (int i = 0; i < list.Count; i++)
+            {
+                text.Append(i > 0 ? ", " : string.Empty).Append(list[i].Key).Append(':');
+            }
+            return text.ToString();
+        }
+
         /// <summary>
         /// Says whether an event is shown: every keeping term agrees and no term takes it away.
         /// </summary>
@@ -274,7 +288,7 @@ namespace RetroCore.Abstractions.Diagnostics
             int index = FieldOf(fields, written.Key);
             if (index < 0)
             {
-                error = "This bus has no '" + written.Key + ":'. It knows: " + Keys(fields) + ".";
+                error = "This bus has no '" + written.Key + ":'. It knows: " + DescribeKeys(fields) + ".";
                 return false;
             }
             BusFilterField field = fields.FilterFields[index];
@@ -316,17 +330,6 @@ namespace RetroCore.Abstractions.Diagnostics
                 }
             }
             return -1;
-        }
-
-        private static string Keys(IBusFilterFields fields)
-        {
-            System.Text.StringBuilder text = new System.Text.StringBuilder();
-            IReadOnlyList<BusFilterField> list = fields.FilterFields;
-            for (int i = 0; i < list.Count; i++)
-            {
-                text.Append(i > 0 ? ", " : string.Empty).Append(list[i].Key).Append(':');
-            }
-            return text.ToString();
         }
 
         // ── Nested types ──

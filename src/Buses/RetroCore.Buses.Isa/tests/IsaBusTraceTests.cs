@@ -240,6 +240,35 @@ namespace RetroCore.Buses.Isa.Tests
         }
 
         /// <summary>
+        /// A watch on this bus (bus.wait, bus.stop) takes the bus's filter words, a minus sign too: it is hit by the
+        /// interrupt it asks for and not by a port access; no words at all are refused with the list of words.
+        /// </summary>
+        [Test]
+        public void Watch_TakesTheFilterWordsOfTheBus()
+        {
+            (IsaBus bus, IsaBusTests.TestBoard board, TestCard8 card) = OneCard();
+            IsaBusActivitySource trace = bus.Activity;
+            trace.SetTracing(true);
+            List<BusActivityKind> hits = new List<BusActivityKind>();
+            Assert.That(BusTraceWatch.TryCreate(trace, "kind:irq,io -kind:io", (BusTraceWatch w, in BusTraceRecord r) => hits.Add(r.Kind), out BusTraceWatch? watch, out string error), Is.True, error);
+            watch!.Start();
+
+            board.Bus.WriteIO(0x300, 0x01);
+            Assert.That(hits, Is.Empty, "a port access is taken away");
+            card.Drive(true);
+            Assert.That(hits, Is.EqualTo(new[] { BusActivityKind.Control }));
+            watch.Stop();
+            card.Drive(false);
+            Assert.That(hits, Has.Count.EqualTo(1), "a stopped watch is hit no more");
+
+            Assert.That(BusTraceWatch.TryCreate(trace, "  ", (BusTraceWatch w, in BusTraceRecord r) => { }, out _, out error), Is.False);
+            Assert.That(error, Does.Contain("Say which event"));
+            Assert.That(BusTraceWatch.TryCreate(trace, "addr:300", (BusTraceWatch w, in BusTraceRecord r) => { }, out _, out error), Is.False);
+            Assert.That(error, Does.Contain("addr"));
+            Assert.That(BusTraceWatch.HelpFor(trace), Does.EndWith("the filter words of the bus, a minus sign in front to leave events out: kind:, port:, card:, irq:, dma:, value:, text:\"words\""));
+        }
+
+        /// <summary>
         /// The bus hands out its fields, and each gives the right number for a recorded event: a filter for what is
         /// shown picks the events by kind, port, card, interrupt line and value.
         /// </summary>

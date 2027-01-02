@@ -96,9 +96,24 @@ namespace RetroCore.Machines.Base
         /// <param name="nameBus">True to name each record's bus in the text form (the others always do).</param>
         public static void Write(TextWriter output, IReadOnlyList<BusTraceTimelineEntry> entries, BusTraceFormat format, double clockHz, bool nameBus)
         {
+            Write(output, entries, format, clockHz, nameBus, -1);
+        }
+
+        /// <summary>Writes records, and in JSON the record number to read on from.</summary>
+        /// <param name="output">Where to write.</param>
+        /// <param name="entries">The records, in order.</param>
+        /// <param name="format">The form.</param>
+        /// <param name="clockHz">The CPU's clock; 0 when it is not known.</param>
+        /// <param name="nameBus">True to name each record's bus in the text form (the others always do).</param>
+        /// <param name="after">
+        /// The number of the last record the reader has now, written as <c>after</c> in JSON so a reader that got
+        /// no record still knows where to read on; negative to leave it out.
+        /// </param>
+        public static void Write(TextWriter output, IReadOnlyList<BusTraceTimelineEntry> entries, BusTraceFormat format, double clockHz, bool nameBus, long after)
+        {
             if (format == BusTraceFormat.Json)
             {
-                WriteJson(output, entries, clockHz);
+                WriteJson(output, entries, clockHz, after);
                 return;
             }
             StringBuilder line = new StringBuilder(128);
@@ -446,11 +461,15 @@ namespace RetroCore.Machines.Base
             output.WriteLine(Encoding.UTF8.GetString(buffer.GetBuffer(), 0, (int)buffer.Length));
         }
 
-        private static void WriteJson(TextWriter output, IReadOnlyList<BusTraceTimelineEntry> entries, double clockHz)
+        private static void WriteJson(TextWriter output, IReadOnlyList<BusTraceTimelineEntry> entries, double clockHz, long after)
         {
             WriteObject(output, json =>
             {
                 json.WriteNumber("clockHz", clockHz);
+                if (after >= 0)
+                {
+                    json.WriteNumber("after", after);
+                }
                 json.WriteStartArray("records");
                 for (int i = 0; i < entries.Count; i++)
                 {

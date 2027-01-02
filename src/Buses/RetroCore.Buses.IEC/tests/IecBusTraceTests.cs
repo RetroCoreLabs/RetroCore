@@ -173,6 +173,7 @@ public class IecBusTraceTests
     [TestCase("text:\"open", "", "not closed")]
     [TestCase("error", "kind:lines", "leaves out the bytes")]
     [TestCase("line:atn", "kind:bytes", "leaves out the line changes")]
+    [TestCase("kind:bytes port:3F8", "", "As a filter in the bus's words: This bus has no 'port:'")]
     public void AWrongEvent_IsRefused(string text, string filter, string expected)
     {
         IBusTraceSource trace = new IECBus().GetBusTrace("IEC", null);
@@ -281,6 +282,28 @@ public class IecBusTraceTests
             if (shown!.Shows(store.Get(i))) count++;
         }
         return count;
+    }
+
+    /// <summary>
+    /// Words that are not events of the bus are taken as a filter in the bus's words, a minus sign too: a watch
+    /// for bytes from a device, leaving out the value 2, is hit by the bytes 1 and 3 only.
+    /// </summary>
+    [Test]
+    public void AWatch_TakesTheFilterWordsOfTheBusToo()
+    {
+        IECBus bus = new IECBus();
+        IecTraffic traffic = new IecTraffic(bus, 8);
+        IBusTraceSource trace = bus.GetBusTrace("IEC", null);
+        trace.SetTracing(true);
+        List<uint> hits = new List<uint>();
+        Assert.That(BusTraceWatch.TryCreate(trace, "kind:bytes dir:in -value:02", (BusTraceWatch w, in BusTraceRecord r) => hits.Add(r.Value & 0xFF), out BusTraceWatch? watch, out string error), Is.True, error);
+        watch!.Start();
+
+        traffic.Command(0x48, 0x60);
+        traffic.Receive(new byte[] { 1, 2, 3 });
+        traffic.Command(0x5F);
+
+        Assert.That(hits, Is.EqualTo(new uint[] { 1, 3 }));
     }
 
     private static void IgnoreHit(BusTraceWatch watch, in BusTraceRecord record)

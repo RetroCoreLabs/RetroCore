@@ -14,6 +14,12 @@ using RetroCore.CPU.Base;
 namespace RetroCore.Machines.Base
 {
     /// <summary>
+    /// Told that a bus of a <see cref="BusTraceTimeline"/> recorded something the timeline shows. On the machine's
+    /// thread, so it must be short.
+    /// </summary>
+    public delegate void BusTimelineRecorded();
+
+    /// <summary>
     /// One line of a merged bus trace: a bus record, a traced CPU instruction or a marker, with
     /// its record number, time and words.
     /// </summary>
@@ -96,6 +102,7 @@ namespace RetroCore.Machines.Base
     public sealed class BusTraceTimeline
     {
         private readonly List<Stream> _streams = new List<Stream>();
+        private BusTimelineRecorded? _tell;
 
         /// <summary>
         /// The bus id the CPU trace goes by.
@@ -119,11 +126,11 @@ namespace RetroCore.Machines.Base
                 IBusTraceSource? trace = buses[i].Trace;
                 if (trace != null)
                 {
-                    _streams.Add(new Stream(buses[i].Id, trace, trace.Recorder, null));
+                    _streams.Add(new Stream(this, buses[i].Id, trace, trace.Recorder, null));
                     BusTraceRecorder? lines = trace.LineRecorder;
                     if (lines != null)
                     {
-                        _streams.Add(new Stream(buses[i].Id, trace, lines, null));
+                        _streams.Add(new Stream(this, buses[i].Id, trace, lines, null));
                     }
                 }
             }
@@ -139,7 +146,7 @@ namespace RetroCore.Machines.Base
                         numbered.Add(ring[i]);
                     }
                 }
-                _streams.Add(new Stream(CpuId, null, null, numbered));
+                _streams.Add(new Stream(this, CpuId, null, null, numbered));
                 CpuEntries = numbered.Count;
             }
         }
@@ -153,6 +160,142 @@ namespace RetroCore.Machines.Base
         /// Gets how many numbered CPU trace entries joined in; 0 when the CPU did not.
         /// </summary>
         public int CpuEntries { get; }
+
+        /// <summary>
+        /// Gets the filter for what is shown, as it was given to <see cref="TrySetShown"/>; empty when everything is
+        /// shown.
+        /// </summary>
+        public string ShownText { get; private set; } = string.Empty;
+
+        /// <summary>
+        /// Sets a filter for what the timeline gives, in the words each bus hands out
+        /// (<see cref="IBusFilterFields"/>): <c>kind:bytes -command:unlisten</c>. It changes nothing in what the
+        /// buses record. Markers are always given. With several buses, a bus that does not know a word of the filter
+        /// gives nothing, and neither does the CPU trace; the filter is refused only when no bus knows it.
+        /// </summary>
+        /// <param name="text">
+        /// The filter; null or empty to give everything again.
+        /// </param>
+        /// <param name="error">
+        /// Why the filter was refused, in plain words; empty when taken.
+        /// </param>
+        /// <returns>
+        /// True when the filter was taken; false leaves the old one.
+        /// </returns>
+        public bool TrySetShown(string? text, out string error)
+        {
+            error = string.Empty;
+            string trimmed = text == null ? string.Empty : text.Trim();
+            int n = _streams.Count;
+            BusRecordFilter?[] filters = new BusRecordFilter?[n];
+            bool[] hidden = new bool[n];
+            if (trimmed.Length > 0)
+            {
+                int fits = 0;
+                string firstError = "There is no bus to filter.";
+                bool hasError = false;
+                for (int b = 0; b < n; b++)
+                {
+                    IBusTraceSource? trace = _streams[b].Trace;
+                    if (trace == null)
+                    {
+                        hidden[b] = true;   // the CPU trace has no filter words
+                        continue;
+                    }
+                    string why;
+                    bool taken;
+                    if (trace is IBusFilterFields fields)
+                    {
+                        taken = BusRecordFilter.TryCompile(trimmed, fields, trace.DescribeRecord, out filters[b], out why);
+                    }
+                    else
+                    {
+                        taken = false;
+                        why = "The " + trace.Name + " bus has no filter words.";
+                    }
+                    if (taken)
+                    {
+                        fits++;
+                    }
+                    else
+                    {
+                        hidden[b] = true;
+                        if (!hasError)
+                        {
+                            hasError = true;
+                            firstError = why;
+                        }
+                    }
+                }
+                if (fits == 0)
+                {
+                    error = firstError;
+                    return false;
+                }
+            }
+            for (int b = 0; b < n; b++)
+            {
+                BusRecordFilter? filter = filters[b];
+                _streams[b].Shown = filter != null && !filter.IsEmpty ? filter : null;
+                _streams[b].Hidden = hidden[b];
+            }
+            ShownText = trimmed;
+            return true;
+        }
+
+        /// <summary>
+        /// Gives the number of the newest record or CPU trace entry kept, shown or not.
+        /// </summary>
+        /// <returns>
+        /// The number; 0 when nothing is kept.
+        /// </returns>
+        public long NewestNumber()
+        {
+            long newest = 0;
+            for (int b = 0; b < _streams.Count; b++)
+            {
+                Stream stream = _streams[b];
+                int count = stream.Count;
+                if (count > 0)
+                {
+                    newest = System.Math.Max(newest, stream.NumberAt(count - 1));
+                }
+            }
+            return newest;
+        }
+
+        /// <summary>
+        /// Names who is told each time a bus of this timeline records something the timeline shows, so a reader can
+        /// wait for news instead of asking again and again. The CPU trace tells nothing.
+        /// </summary>
+        /// <param name="tell">
+        /// Whom to tell, on the machine's thread; null to stop telling.
+        /// </param>
+        public void TellWhenRecorded(BusTimelineRecorded? tell)
+        {
+            bool was = _tell != null;
+            _tell = tell;
+            if (was == (tell != null))
+            {
+                return;
+            }
+            for (int b = 0; b < _streams.Count; b++)
+            {
+                Stream stream = _streams[b];
+                if (stream.Recorder == null)
+                {
+                    continue;
+                }
+                if (tell != null)
+                {
+                    stream.Recorder.Recorded += stream.Handler;
+                }
+                else
+                {
+                    stream.Recorder.Recorded -= stream.Handler;
+                }
+            }
+        }
 
         /// <summary>
         /// Counts the merged entries from a record number on.
@@ -207,9 +350,11 @@ namespace RetroCore.Machines.Base
             {
                 _streams[b].Next = _streams[b].Count;
             }
-            // Backwards from the end of every list, to the record number the wanted part begins with.
+            // Backwards from the end of every list, to the record number the wanted part begins with. Only what
+            // the filter shows counts.
             long since = 0;
-            for (int found = 0; found < take; found++)
+            int found = 0;
+            while (found < take)
             {
                 long highest = 0;
                 for (int b = 0; b < n; b++)
@@ -224,15 +369,21 @@ namespace RetroCore.Machines.Base
                 {
                     break;
                 }
-                since = highest;
                 // A marker that is on several buses has one number and counts once.
+                bool shown = false;
                 for (int b = 0; b < n; b++)
                 {
                     Stream s = _streams[b];
                     if (s.Next > 0 && s.NumberAt(s.Next - 1) == highest)
                     {
                         s.Next--;
+                        shown |= s.Shows(s.Next);
                     }
+                }
+                if (shown)
+                {
+                    since = highest;
+                    found++;
                 }
             }
             if (since > 0)
@@ -298,6 +449,10 @@ namespace RetroCore.Machines.Base
                 Stream from = _streams[pick];
                 int at = from.Next;
                 from.Next++;
+                if (!from.Shows(at))
+                {
+                    continue;   // the filter for what is shown leaves it out
+                }
                 bool keep = into != null && index >= skip && index < skip + take;
 
                 if (from.Cpu != null)
@@ -363,8 +518,12 @@ namespace RetroCore.Machines.Base
         // One list the merge walks: a bus's trace, or the CPU trace's numbered entries.
         private sealed class Stream
         {
-            public Stream(string id, IBusTraceSource? trace, BusTraceRecorder? recorder, List<ExecutionTrace>? cpu)
+            private readonly BusTraceTimeline _owner;
+
+            public Stream(BusTraceTimeline owner, string id, IBusTraceSource? trace, BusTraceRecorder? recorder, List<ExecutionTrace>? cpu)
             {
+                _owner = owner;
+                Handler = OnRecorded;
                 Id = id;
                 Trace = trace;
                 Recorder = recorder;
@@ -382,6 +541,44 @@ namespace RetroCore.Machines.Base
 
             // The next entry to take.
             public int Next { get; set; }
+
+            // The filter for what is shown of this list; null shows everything.
+            public BusRecordFilter? Shown { get; set; }
+
+            // True when the filter for what is shown does not fit this bus: only its markers are shown.
+            public bool Hidden { get; set; }
+
+            // What the list's store calls for each record, while somebody waits for news.
+            public BusTraceRecorded Handler { get; }
+
+            // Whether the filter for what is shown lets this entry through. A marker always is.
+            public bool Shows(int index)
+            {
+                if (Cpu != null)
+                {
+                    return !Hidden;
+                }
+                BusTraceRecord record = Recorder!.Get(index);
+                return Shows(in record);
+            }
+
+            private bool Shows(in BusTraceRecord record)
+            {
+                if (record.IsMarker)
+                {
+                    return true;
+                }
+                BusRecordFilter? shown = Shown;
+                return !Hidden && (shown == null || shown.Shows(in record));
+            }
+
+            private void OnRecorded(in BusTraceRecord record)
+            {
+                if (Shows(in record))
+                {
+                    _owner._tell?.Invoke();
+                }
+            }
 
             public int Count => Cpu != null ? Cpu.Count : Recorder!.Count;
 

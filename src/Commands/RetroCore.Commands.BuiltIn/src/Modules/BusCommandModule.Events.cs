@@ -39,13 +39,15 @@ namespace RetroCore.Commands.BuiltIn.Modules
         /// <param name="bus">The bus's id or name, or <c>all</c>.</param>
         /// <param name="after">The number of the last record read; from the oldest kept when omitted.</param>
         /// <param name="count">The most records to give.</param>
+        /// <param name="show">A filter for what is given.</param>
         /// <param name="json">True for JSON.</param>
         /// <param name="ctx">Dispatch context.</param>
-        [Command("bus.read", Description = "Read what a bus recorded after a record you know, to follow it: bus.read iec --after 1200. Give the number of the last record you read; the answer ends with the number to give next time. all reads every bus and the CPU trace in order. --json gives {clockHz, records:[{record, cycles, seconds, bus, text}]}.", RequiresMachineThread = true)]
+        [Command("bus.read", Description = "Read what a bus recorded after a record you know, to follow it: bus.read iec --after 1200. Give the number of the last record you read; the answer ends with the number to give next time. all reads every bus and the CPU trace in order. --show=\"kind:bytes -command:unlisten\" gives only what that filter shows, in the bus's filter words (bus.fields) or @name of a saved filter. To wait for what comes next, use bus.follow. --json gives {clockHz, records:[{record, cycles, seconds, bus, text}]}.", RequiresMachineThread = true)]
         public void Read(
             [Arg(Name = "bus", Description = "The bus id or name, or all.", Required = true)] string bus,
             [Opt(Name = "after", Description = "Only records with a higher number than this.")] string after,
             [Opt(Name = "count", Description = "The most records to give (default 200).")] string count,
+            [Opt(Name = "show", Description = "Give only what this filter shows, in the bus's filter words (bus.fields), or @name of a saved filter. What is recorded stays as it is.")] string show,
             [Opt(Name = "json", Description = "Answer in JSON.")] bool json,
             ICommandContext ctx)
         {
@@ -63,7 +65,7 @@ namespace RetroCore.Commands.BuiltIn.Modules
                 ctx.Output.WriteError("bus.read: --count is a number from 1, not '" + count + "'.");
                 return;
             }
-            if (!TryGetTimeline(ctx, bus, out BusTraceTimeline? timeline, out bool all) || !TryGetMachine(ctx, out MachineBase machine))
+            if (!TryGetShownTimeline(ctx, "bus.read", bus, show, out BusTraceTimeline? timeline, out bool all) || !TryGetMachine(ctx, out MachineBase machine))
             {
                 return;
             }
