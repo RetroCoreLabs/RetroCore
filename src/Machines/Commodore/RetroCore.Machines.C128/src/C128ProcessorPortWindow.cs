@@ -26,6 +26,8 @@ namespace RetroCore.Machines.C128
     /// command processor with a wrong stack.
     /// </remarks>
     // A part of the memory map, not one chip: no maker, part number or year is stated.
+    // "the 8502 also features a zero page port used in memory management and cassette implementation": Commodore 128
+    // Programmer's Reference Guide, page 569. That the two bytes are RAM while the Z80 runs rests on the code and the remarks.
     [Chip(0,
         Name = "Processor port $0000-$0001",
         Description = "Two bytes that are the port of the 8502 while the 8502 runs and plain RAM while the Z80 runs.")]

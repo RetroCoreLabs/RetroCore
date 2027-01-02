@@ -22,6 +22,8 @@ namespace RetroCore.Machines.C128
     /// lies over the window.
     /// </remarks>
     // A part of the memory map, not one chip: no maker, part number or year is stated.
+    // "The MMU memory is always present between $FF00 and $FF04" and "The MMU is not present at all in the C64 memory map":
+    // Commodore 128 Programmer's Reference Guide, page 460.
     [Chip(0,
         Name = "MMU registers $FF00-$FF04",
         Description = "Five bytes that are the registers of the MMU in C128 mode and plain RAM in C64 mode.")]
