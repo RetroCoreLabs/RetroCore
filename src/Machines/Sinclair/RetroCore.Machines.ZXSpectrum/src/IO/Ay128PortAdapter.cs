@@ -22,6 +22,10 @@ namespace RetroCore.Machines.ZXSpectrum.IO
     /// adapter is the thin glue so the one shared AY implementation serves both the
     /// Spectrum's masked decode and the Tiki-100's contiguous wiring.
     /// </summary>
+    // Board logic, not a chip with a part number: no maker, part number or year is stated.
+    [Chip(0,
+        Name = "AY-3-8912 port decode ($FFFD, $BFFD)",
+        Description = "The port decode of the ZX Spectrum 128 for its sound chip: $FFFD picks a register or reads it, $BFFD writes it.")]
     public sealed class Ay128PortAdapter : ChipBase, IIODevice
     {
         private const uint SelectMask = 0xC000;   // $FFFD
