@@ -2715,6 +2715,76 @@ Options:
 
  - `--kernel` — The file is a Linux kernel list (/proc/kallsyms) or the output of nm: hex address, letter, name.
 
+## tape
+
+### `tape.end`
+
+Wind the tape to its end, for example to record after what is on it.
+
+Options:
+
+ - `--slot` — Storage slot of the deck, as machine.slots shows it (default: the first cassette deck of the machine).
+ - `--unit` — Unit in the slot (default 0). Only used with --slot.
+
+### `tape.play`
+
+Press the play key of the cassette deck. On a machine that switches the motor of its recorder (Dragon, Color Computer) the tape then runs while the computer has the motor on; on the others it runs at once.
+
+Options:
+
+ - `--slot` — Storage slot of the deck, as machine.slots shows it (default: the first cassette deck of the machine).
+ - `--unit` — Unit in the slot (default 0). Only used with --slot.
+
+### `tape.record`
+
+Press the record key of the cassette deck. A deck that records by itself, or cannot record the tape that is in it, says so and why.
+
+Options:
+
+ - `--slot` — Storage slot of the deck, as machine.slots shows it (default: the first cassette deck of the machine).
+ - `--unit` — Unit in the slot (default 0). Only used with --slot.
+
+### `tape.rewind`
+
+Wind the tape back to its start. The keys stay as they are: a tape that played plays from the start, a tape that was stopped with tape.stop stays stopped.
+
+Options:
+
+ - `--slot` — Storage slot of the deck, as machine.slots shows it (default: the first cassette deck of the machine).
+ - `--unit` — Unit in the slot (default 0). Only used with --slot.
+
+### `tape.seek`
+
+Move the tape: tape.seek 90 or tape.seek 1:30 goes to a time in seconds or minutes:seconds; tape.seek "Level 2" goes to the place with that name (the start of a name is enough); tape.seek --place 2 goes to the second named place of tape.status. The keys stay as they are.
+
+Arguments:
+
+ - `where` (optional) — Seconds (90), minutes:seconds (1:30), or the name of a named place.
+
+Options:
+
+ - `--place` — The number of a named place, as tape.status lists them (1 is the first). Use it in place of <where>.
+ - `--slot` — Storage slot of the deck, as machine.slots shows it (default: the first cassette deck of the machine).
+ - `--unit` — Unit in the slot (default 0). Only used with --slot.
+
+### `tape.status`
+
+Say how the cassette deck stands: what it is doing, where the tape is and how long it is, whether the computer switches its motor, how it records, and the named places of the tape with their times.
+
+Options:
+
+ - `--slot` — Storage slot of the deck, as machine.slots shows it (default: the first cassette deck of the machine).
+ - `--unit` — Unit in the slot (default 0). Only used with --slot.
+
+### `tape.stop`
+
+Press the stop key of the cassette deck: the tape stands still where it is, and stays so when it is moved, until tape.play.
+
+Options:
+
+ - `--slot` — Storage slot of the deck, as machine.slots shows it (default: the first cassette deck of the machine).
+ - `--unit` — Unit in the slot (default 0). Only used with --slot.
+
 ## tips
 
 ### `tips`

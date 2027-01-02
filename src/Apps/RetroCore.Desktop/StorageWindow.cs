@@ -108,34 +108,59 @@ namespace RetroCore.Desktop
         private string? _mountNote;
 
         /// <summary>
-        /// The tape counters on show, refreshed by <see cref="_tapeTimer"/> while the tape runs.
+        /// The cassette rows on show, refreshed by <see cref="_tapeTimer"/>.
         /// </summary>
-        private readonly List<TapeCounter> _tapeCounters = new List<TapeCounter>();
+        private readonly List<TapeRow> _tapeCounters = new List<TapeRow>();
 
         /// <summary>
-        /// Refreshes the tape counters twice a second.
+        /// Refreshes the cassette rows twice a second.
         /// </summary>
         private readonly DispatcherTimer _tapeTimer;
 
         /// <summary>
-        /// One tape counter on show: the text it updates and the deck it reads.
+        /// One cassette row on show: the deck it reads and the controls it keeps up to date.
         /// </summary>
-        private sealed class TapeCounter
+        private sealed class TapeRow
         {
             /// <summary>
-            /// The counter text.
+            /// The deck.
+            /// </summary>
+            public ITapeTransport Deck = null!;
+
+            /// <summary>
+            /// The line under the bar: the time, what the deck is doing, and the name of the place on the tape.
             /// </summary>
             public TextBlock Text = null!;
 
             /// <summary>
-            /// The position bar; dragging it moves the tape.
+            /// The deck's own note, under the line; hidden while the deck has nothing to say.
+            /// </summary>
+            public TextBlock Note = null!;
+
+            /// <summary>
+            /// The position bar, in seconds; dragging it moves the tape.
             /// </summary>
             public Slider Bar = null!;
 
             /// <summary>
-            /// The deck.
+            /// The play key.
             /// </summary>
-            public ITapeDeck Deck = null!;
+            public Button Play = null!;
+
+            /// <summary>
+            /// The record key; shown only while the deck has one.
+            /// </summary>
+            public Button Record = null!;
+
+            /// <summary>
+            /// The list of the named places of the tape; shown only while the tape has some.
+            /// </summary>
+            public ComboBox Places = null!;
+
+            /// <summary>
+            /// The number of named places the list was filled for.
+            /// </summary>
+            public int PlacesShown = -1;
         }
 
         /// <summary>
@@ -348,10 +373,10 @@ namespace RetroCore.Desktop
                     AddUnitRow(slot, u, (stripe & 1) == 0);
                     stripe++;
 
-                    // A cassette deck gets its tape counter on the row under the drive.
+                    // A cassette deck gets its keys and its counter on the row under the drive.
                     if (_mountable is ITapeDeckMachine tapes)
                     {
-                        ITapeDeck? deck = tapes.GetTapeDeck(slot.SlotId, u);
+                        ITapeTransport? deck = tapes.GetTapeTransport(slot.SlotId, u);
                         if (deck != null)
                         {
                             AddTapeRow(deck);
@@ -670,18 +695,28 @@ namespace RetroCore.Desktop
         }
 
         /// <summary>
-        /// Adds the tape counter row under a cassette drive: round rewind and to-end buttons around a position bar
-        /// that can be dragged, the position in bytes and as tape time, and a box to type a byte position.
+        /// Adds the cassette row under a cassette drive: the position bar, the time, what the deck is doing and the
+        /// name of the place on the tape; a box and a list to move the tape; and the round keys rewind, play, stop,
+        /// record and wind to the end.
         /// </summary>
+        /// <remarks>
+        /// The row is the same for every machine with a deck, because it only uses <see cref="ITapeTransport"/>.
+        /// Every key is also a command (<c>tape.play</c>, <c>tape.stop</c>, <c>tape.record</c>, <c>tape.rewind</c>,
+        /// <c>tape.end</c>, <c>tape.seek</c>), so the console and a script can do what the row does. A key changes
+        /// the tape the machine is playing, so it runs on the machine's thread (<see cref="RunMount"/>); the row
+        /// reads the state, the time and the texts twice a second from the window's thread, which the contract
+        /// allows.
+        /// </remarks>
         /// <param name="deck">
         /// The cassette deck.
         /// </param>
-        private void AddTapeRow(ITapeDeck deck)
+        private void AddTapeRow(ITapeTransport deck)
         {
-            // Each control sits in the same table column as the drive row's controls above it: the position bar and
-            // counter under the media name, the byte box under read-only, Set under Change, and the two round tape
-            // keys under New and Eject.
+            // The bar and the texts sit under the media name, the box and the list under read-only, and the keys under
+            // the buttons of the drive row.
             int row = NewRow();
+            TapeRow entry = new TapeRow { Deck = deck };
+
             StackPanel media = new StackPanel
             {
                 Orientation = Orientation.Vertical,
@@ -689,26 +724,15 @@ namespace RetroCore.Desktop
                 Margin = new Thickness(0, 2, 16, 6),
             };
 
-            Button rewind = BuildTapeIconButton(RewindIcon, "Rewind to the start");
-            rewind.Click += (_, _) =>
-            {
-                RunMount(() =>
-                {
-                    deck.Rewind();
-                    return true;
-                });
-                RefreshTapeCounters();
-            };
-            Place(rewind, row, ColumnFolder, 1);
-
             Slider bar = new Slider
             {
+                Name = "TapeBar",
                 HorizontalAlignment = HorizontalAlignment.Stretch,
                 Minimum = 0,
-                Maximum = System.Math.Max(1, deck.Length),
+                Maximum = System.Math.Max(1.0, deck.LengthSeconds),
                 VerticalAlignment = VerticalAlignment.Center,
             };
-            ToolTip.SetTip(bar, "Drag to move the tape");
+            ToolTip.SetTip(bar, "Drag to move the tape. The bar is the playing time of the tape.");
             bar.PropertyChanged += (_, e) =>
             {
                 if (e.Property != RangeBase.ValueProperty || _updatingTapeBars)
@@ -716,66 +740,192 @@ namespace RetroCore.Desktop
                     return;
                 }
 
-                long value = (long)bar.Value;
-                RunMount(() =>
-                {
-                    deck.Position = value;
-                    return true;
-                });
-                RefreshTapeCounters();
+                double seconds = bar.Value;
+                TapeKey(delegate { deck.SeekSeconds(seconds); });
             };
+            entry.Bar = bar;
             media.Children.Add(bar);
 
-            Button toEnd = BuildTapeIconButton(ForwardIcon, "Wind to the end");
-            toEnd.Click += (_, _) =>
+            entry.Text = new TextBlock
             {
-                RunMount(() =>
-                {
-                    deck.Position = deck.Length;
-                    return true;
-                });
-                RefreshTapeCounters();
-            };
-            Place(toEnd, row, ColumnEject, 1);
-
-            TextBlock counter = new TextBlock
-            {
+                Name = "TapeState",
                 Foreground = MutedBrush,
                 FontSize = 12,
+                TextWrapping = TextWrapping.Wrap,
             };
-            media.Children.Add(counter);
+            media.Children.Add(entry.Text);
+
+            entry.Note = new TextBlock
+            {
+                Name = "TapeNote",
+                Foreground = MutedBrush,
+                FontSize = 12,
+                TextWrapping = TextWrapping.Wrap,
+                IsVisible = false,
+            };
+            media.Children.Add(entry.Note);
             Place(media, row, ColumnMedia, 1);
 
+            StackPanel move = new StackPanel
+            {
+                Orientation = Orientation.Vertical,
+                Spacing = 4,
+                Margin = new Thickness(0, 3, 8, 3),
+                VerticalAlignment = VerticalAlignment.Top,
+            };
             TextBox position = new TextBox
             {
-                PlaceholderText = "byte offset",
+                Name = "TapeGoTo",
+                PlaceholderText = "go to 1:30",
                 HorizontalAlignment = HorizontalAlignment.Stretch,
-                VerticalAlignment = VerticalAlignment.Center,
-                Margin = new Thickness(0, 3, 8, 3),
             };
-            Place(position, row, ColumnAccess, 1);
-
-            Button set = BuildActionButton("Set");
-            set.Click += (_, _) =>
+            ToolTip.SetTip(position, "Type a time (90 or 1:30) or the name of a program on the tape, then press Enter to move the tape there.");
+            position.KeyDown += (_, e) =>
             {
-                if (long.TryParse(position.Text, System.Globalization.NumberStyles.Integer,
-                        System.Globalization.CultureInfo.InvariantCulture, out long value))
+                if (e.Key != Avalonia.Input.Key.Enter)
                 {
-                    RunMount(() =>
-                    {
-                        deck.Position = value;
-                        return true;
-                    });
+                    return;
                 }
 
-                RefreshTapeCounters();
+                e.Handled = true;
+                string typed = position.Text ?? string.Empty;
+                if (GoToTypedPlace(deck, typed))
+                {
+                    position.Text = string.Empty;
+                }
             };
-            Place(set, row, ColumnMount, 1);
+            move.Children.Add(position);
 
-            TapeCounter entry = new TapeCounter { Text = counter, Bar = bar, Deck = deck };
+            ComboBox places = new ComboBox
+            {
+                Name = "TapePlaces",
+                PlaceholderText = "Programs on the tape",
+                HorizontalAlignment = HorizontalAlignment.Stretch,
+                IsVisible = false,
+            };
+            ToolTip.SetTip(places, "The named places of the tape, with the time each starts at. Pick one to move the tape there.");
+            places.SelectionChanged += (_, _) =>
+            {
+                int picked = places.SelectedIndex;
+                if (picked < 0 || _updatingTapeBars)
+                {
+                    return;
+                }
+
+                TapeKey(delegate
+                {
+                    if (picked < deck.BlockCount)
+                    {
+                        deck.SeekBlock(picked);
+                    }
+                });
+
+                // Back to no choice, so that the same place can be picked again.
+                places.SelectedIndex = -1;
+            };
+            entry.Places = places;
+            move.Children.Add(places);
+            Place(move, row, ColumnAccess, 1);
+
+            StackPanel keys = new StackPanel
+            {
+                Orientation = Orientation.Horizontal,
+                HorizontalAlignment = HorizontalAlignment.Left,
+                VerticalAlignment = VerticalAlignment.Top,
+            };
+
+            Button rewind = BuildTapeIconButton("TapeRewind", RewindIcon, "Rewind to the start");
+            rewind.Click += (_, _) => TapeKey(deck.Rewind);
+            keys.Children.Add(rewind);
+
+            Button play = BuildTapeIconButton("TapePlay", PlayIcon, deck.MotorControlled
+                ? "Play. The tape runs while the computer has the motor of the recorder on."
+                : "Play");
+            play.Click += (_, _) => TapeKey(deck.Play);
+            entry.Play = play;
+            keys.Children.Add(play);
+
+            Button stop = BuildTapeIconButton("TapeStop", StopIcon, "Stop. The tape stands still until Play is pressed.");
+            stop.Click += (_, _) => TapeKey(deck.Stop);
+            keys.Children.Add(stop);
+
+            Button record = BuildTapeIconButton("TapeRecord", RecordIcon, deck.MotorControlled
+                ? "Record. What the computer saves goes onto the tape from where it stands, while the computer has the motor on."
+                : "Record");
+            record.Click += (_, _) => TapeKey(deck.Record);
+            entry.Record = record;
+            keys.Children.Add(record);
+
+            Button toEnd = BuildTapeIconButton("TapeEnd", ForwardIcon, "Wind to the end");
+            toEnd.Click += (_, _) => TapeKey(deck.WindToEnd);
+            keys.Children.Add(toEnd);
+
+            Place(keys, row, ColumnMount, ColumnEject - ColumnMount + 1);
+
             _tapeCounters.Add(entry);
             RefreshTapeCounters();
             _tapeTimer.Start();
+        }
+
+        /// <summary>
+        /// One press of a key of the cassette deck.
+        /// </summary>
+        private delegate void TapeAction();
+
+        /// <summary>
+        /// Presses a key of a cassette deck on the machine's thread and shows at once what it did.
+        /// </summary>
+        /// <param name="action">
+        /// The key.
+        /// </param>
+        private void TapeKey(TapeAction action)
+        {
+            RunMount(() =>
+            {
+                action();
+                return true;
+            });
+            RefreshTapeCounters();
+        }
+
+        /// <summary>
+        /// Moves a tape to what was typed in the box of its row: a time, or the name of a named place.
+        /// </summary>
+        /// <param name="deck">
+        /// The cassette deck.
+        /// </param>
+        /// <param name="typed">
+        /// The text of the box.
+        /// </param>
+        /// <returns>
+        /// True when the tape was moved; false when the text names no time and no place of this tape.
+        /// </returns>
+        private bool GoToTypedPlace(ITapeTransport deck, string typed)
+        {
+            bool moved = RunMount(() =>
+            {
+                string wanted = typed.Trim();
+                if (wanted.Length == 0)
+                {
+                    return false;
+                }
+
+                if (TapeDecks.TryReadTime(wanted, out double seconds))
+                {
+                    deck.SeekSeconds(seconds);
+                    return true;
+                }
+
+                if (!TapeDecks.TryFindBlock(deck, wanted, out int index))
+                {
+                    return false;
+                }
+
+                deck.SeekBlock(index);
+                return true;
+            });
+            RefreshTapeCounters();
+            return moved;
         }
 
         /// <summary>
@@ -789,8 +939,26 @@ namespace RetroCore.Desktop
         private const string ForwardIcon = "M 0,0 L 9,6 L 0,12 Z M 9,0 L 18,6 L 9,12 Z";
 
         /// <summary>
+        /// One right-pointing triangle, the play sign, in the middle of an 18 by 12 box.
+        /// </summary>
+        private const string PlayIcon = "M 5,0 L 15,6 L 5,12 Z";
+
+        /// <summary>
+        /// A square, the stop sign, in the middle of an 18 by 12 box.
+        /// </summary>
+        private const string StopIcon = "M 4,1 L 14,1 L 14,11 L 4,11 Z";
+
+        /// <summary>
+        /// A filled circle, the record sign, in the middle of an 18 by 12 box.
+        /// </summary>
+        private const string RecordIcon = "M 3,6 A 6,6 0 1 1 15,6 A 6,6 0 1 1 3,6 Z";
+
+        /// <summary>
         /// Builds a round button with a drawn tape-deck sign in it, like the keys on a cassette player.
         /// </summary>
+        /// <param name="name">
+        /// The name of the button, by which a test finds it.
+        /// </param>
         /// <param name="pathData">
         /// The sign as path geometry text.
         /// </param>
@@ -800,10 +968,11 @@ namespace RetroCore.Desktop
         /// <returns>
         /// The button, not yet wired to a handler.
         /// </returns>
-        private static Button BuildTapeIconButton(string pathData, string tip)
+        private static Button BuildTapeIconButton(string name, string pathData, string tip)
         {
             Button button = new Button
             {
+                Name = name,
                 Width = 36,
                 Height = 36,
                 Padding = new Thickness(0),
@@ -828,7 +997,27 @@ namespace RetroCore.Desktop
         }
 
         /// <summary>
-        /// Updates every tape counter and position bar on show.
+        /// Gives a key of the cassette deck the colour of a key that is doing its work, or the plain colour.
+        /// </summary>
+        /// <param name="key">
+        /// The key.
+        /// </param>
+        /// <param name="lit">
+        /// The brush of the key while it works; null for the plain colour.
+        /// </param>
+        private static void LightTapeKey(Button key, IBrush? lit)
+        {
+            IBrush brush = lit ?? PrimaryBrush;
+            key.BorderBrush = brush;
+            if (key.Content is Avalonia.Controls.Shapes.Path sign)
+            {
+                sign.Fill = brush;
+            }
+        }
+
+        /// <summary>
+        /// Updates every cassette row on show: the bar, the time, what the deck is doing, its note, which keys there
+        /// are and the list of named places.
         /// </summary>
         private void RefreshTapeCounters()
         {
@@ -837,10 +1026,28 @@ namespace RetroCore.Desktop
             {
                 for (int i = 0; i < _tapeCounters.Count; i++)
                 {
-                    TapeCounter entry = _tapeCounters[i];
-                    entry.Text.Text = FormatTapeCounter(entry.Deck);
-                    entry.Bar.Maximum = System.Math.Max(1, entry.Deck.Length);
-                    entry.Bar.Value = entry.Deck.Position;
+                    TapeRow entry = _tapeCounters[i];
+                    ITapeTransport deck = entry.Deck;
+                    TapeDeckState state = deck.State;
+
+                    entry.Text.Text = FormatTapeLine(deck);
+                    string note = deck.Note;
+                    entry.Note.Text = note;
+                    entry.Note.IsVisible = note.Length > 0;
+
+                    entry.Bar.Maximum = System.Math.Max(1.0, deck.LengthSeconds);
+                    entry.Bar.Value = deck.PositionSeconds;
+                    entry.Bar.IsEnabled = state != TapeDeckState.NoTape;
+
+                    entry.Record.IsVisible = deck.RecordMode == TapeRecordMode.Key;
+                    LightTapeKey(entry.Play, state == TapeDeckState.Playing ? AccentBrush : null);
+                    LightTapeKey(entry.Record, state == TapeDeckState.Recording ? Themes.ThemeBrushes.Error : null);
+
+                    int places = deck.BlockCount;
+                    if (places != entry.PlacesShown)
+                    {
+                        FillTapePlaces(entry);
+                    }
                 }
             }
             finally
@@ -855,42 +1062,53 @@ namespace RetroCore.Desktop
         }
 
         /// <summary>
-        /// The counter text: position and length in bytes, and the same as tape time at the deck's bit rate.
+        /// Fills the list of named places of a cassette row from its deck. The places are read on the machine's
+        /// thread, because a recording can change them.
+        /// </summary>
+        /// <param name="entry">
+        /// The row.
+        /// </param>
+        private void FillTapePlaces(TapeRow entry)
+        {
+            ITapeTransport deck = entry.Deck;
+            List<string> lines = new List<string>();
+            RunMount(() =>
+            {
+                int count = deck.BlockCount;
+                for (int i = 0; i < count; i++)
+                {
+                    TapeBlockInfo place = deck.GetBlock(i);
+                    lines.Add(TapeDecks.TimeText(place.StartSeconds) + "  " + place.Name);
+                }
+
+                return true;
+            });
+            entry.Places.ItemsSource = lines;
+            entry.Places.SelectedIndex = -1;
+            entry.Places.IsVisible = lines.Count > 0;
+            entry.PlacesShown = lines.Count;
+        }
+
+        /// <summary>
+        /// The line under the position bar: where the tape stands and how long it is, what the deck is doing, and the
+        /// name of the place on the tape.
         /// </summary>
         /// <param name="deck">
         /// The cassette deck.
         /// </param>
         /// <returns>
-        /// For example <c>Tape 1234 / 5678 bytes  (0:08 / 0:37 at 1200 baud)</c>.
+        /// For example <c>0:08 / 0:37   Playing   MANIC</c>; with no tape only <c>No tape</c>.
         /// </returns>
-        private static string FormatTapeCounter(ITapeDeck deck)
+        private static string FormatTapeLine(ITapeTransport deck)
         {
-            long position = deck.Position;
-            long length = deck.Length;
-            int rate = deck.BitsPerSecond > 0 ? deck.BitsPerSecond : 1200;
-            return "Tape " + position.ToString(System.Globalization.CultureInfo.InvariantCulture) + " / "
-                + length.ToString(System.Globalization.CultureInfo.InvariantCulture) + " bytes  ("
-                + FormatTapeTime(position, rate) + " / " + FormatTapeTime(length, rate) + " at "
-                + rate.ToString(System.Globalization.CultureInfo.InvariantCulture) + " baud)";
-        }
+            TapeDeckState state = deck.State;
+            if (state == TapeDeckState.NoTape)
+            {
+                return TapeDecks.StateText(state);
+            }
 
-        /// <summary>
-        /// The time a number of bytes takes on tape, eight bits to the byte.
-        /// </summary>
-        /// <param name="bytes">
-        /// The byte count.
-        /// </param>
-        /// <param name="bitsPerSecond">
-        /// The tape bit rate.
-        /// </param>
-        /// <returns>
-        /// Minutes and seconds, for example <c>1:05</c>.
-        /// </returns>
-        private static string FormatTapeTime(long bytes, int bitsPerSecond)
-        {
-            long seconds = bytes * 8 / bitsPerSecond;
-            return (seconds / 60).ToString(System.Globalization.CultureInfo.InvariantCulture) + ":"
-                + (seconds % 60).ToString("00", System.Globalization.CultureInfo.InvariantCulture);
+            string name = deck.CurrentBlockName;
+            return TapeDecks.CounterText(deck) + "   " + TapeDecks.StateText(state) + (name.Length > 0 ? "   " + name : string.Empty);
         }
 
         /// <summary>
