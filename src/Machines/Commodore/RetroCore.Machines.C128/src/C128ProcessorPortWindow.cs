@@ -25,6 +25,10 @@ namespace RetroCore.Machines.C128
     /// that jump came back changed, and every CP/M program that ended with a jump to $0000 left the
     /// command processor with a wrong stack.
     /// </remarks>
+    // A part of the memory map, not one chip: no maker, part number or year is stated.
+    [Chip(0,
+        Name = "Processor port $0000-$0001",
+        Description = "Two bytes that are the port of the 8502 while the 8502 runs and plain RAM while the Z80 runs.")]
     internal sealed class C128ProcessorPortWindow : IMemoryDevice
     {
         private const uint FirstAddress = 0x0000;

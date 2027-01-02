@@ -21,6 +21,10 @@ namespace RetroCore.Machines.C128
     /// them. A read in C64 mode with the KERNAL in the map does not come here: the KERNAL ROM
     /// lies over the window.
     /// </remarks>
+    // A part of the memory map, not one chip: no maker, part number or year is stated.
+    [Chip(0,
+        Name = "MMU registers $FF00-$FF04",
+        Description = "Five bytes that are the registers of the MMU in C128 mode and plain RAM in C64 mode.")]
     internal sealed class C128MmuWindow : IMemoryDevice
     {
         private const uint FirstAddress = 0xFF00;
