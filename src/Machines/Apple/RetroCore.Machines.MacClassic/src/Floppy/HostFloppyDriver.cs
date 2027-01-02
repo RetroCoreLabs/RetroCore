@@ -52,6 +52,10 @@ namespace RetroCore.Machines.MacClassic
     /// A transfer is finished when the call returns, so there is no request to stop and no track cache.
     /// The two icon calls answer <c>controlErr</c>; the Finder then uses its own icon (Technical Note #28).
     /// </remarks>
+    // Not a part of the real board: no maker, part number or year is stated.
+    [Chip(0,
+        Name = "Floppy driver port (patched ROM)",
+        Description = "Not a part of the real board: one write-only long word through which the small floppy driver in the patched ROM hands its calls to the program, which carries them out on disk images.")]
     public sealed class HostFloppyDriver : ChipBase, IMemoryDevice
     {
         private readonly HostFloppyDrive[] _drives;
