@@ -68,9 +68,9 @@ namespace RetroCore.Machines.Sun3.Devices
         /// Construct an absorb stub for another P4 colour card's board window.
         /// The legacy colour cards were single contiguous regions whose
         /// <c>Read</c> fell through to a fixed value for any offset outside
-        /// their real sub-windows: the CG4 (<c>Emulated.HW/Sun/Display/SunCgFour.cs</c>)
+        /// their real sub-windows: the CG4
         /// returns <c>0x00</c> over <c>0xFF200000..0xFF8FFFFF</c>, the CG6
-        /// (<c>Emulated.HW/Sun/Display/SunCgSix.cs</c>) returns <c>0xFF</c>
+        /// returns <c>0xFF</c>
         /// over <c>0xFF000000..0xFF8FFFFF</c>. Writes into the holes are dropped
         /// by both.
         /// </summary>
