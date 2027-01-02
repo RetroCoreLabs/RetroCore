@@ -5,6 +5,7 @@
 // RetroCore -- Emulating yesterday's technology with today's code
 //
 
+using System.Runtime.CompilerServices;
 using RetroCore.CPU.Microcode.ND500UC.PrefetchBoard;
 using static RetroCore.CPU.Microcode.ND500UC.BusSelect;
 
@@ -254,7 +255,11 @@ namespace RetroCore.CPU.Microcode.ND500UC
             if (!channel.PagingOn && !channel.Locked)
             {
                 channel.KeepUntranslated(la);
-                value = Memory.Read(la, width);
+                if (!Memory.TryRead(la, width, out value))
+                {
+                    return NoAnswer(channel);
+                }
+
                 // Milestone 12: every REAL memory access marks the PUWP
                 // tables (PGU on use; ChannelWrite adds WIP) - "the bit is
                 // automatically set by hardware" (ND-05.009.4 §16.16/16.20).
@@ -274,7 +279,11 @@ namespace RetroCore.CPU.Microcode.ND500UC
                         _cpu.LoadLogMem("R ", channel, la, 0, width, 0, "presented(locked)");
                         return false;               // locked probe: no access, data discarded
                     default:
-                        value = Memory.Read(phys, width);
+                        if (!Memory.TryRead(phys, width, out value))
+                        {
+                            return NoAnswer(channel);
+                        }
+
                         channel.MarkAccess(phys, false);    // milestone 12: PGU
                         _cpu.LoadLogMem("R ", channel, la, phys, width, value, "");
                         return true;
@@ -293,7 +302,13 @@ namespace RetroCore.CPU.Microcode.ND500UC
                         value = 0;
                         return false;
                     default:
-                        value = (value << 8) | Memory.Read(phys, 1);
+                        if (!Memory.TryRead(phys, 1, out uint oneByte))
+                        {
+                            value = 0;
+                            return NoAnswer(channel);
+                        }
+
+                        value = (value << 8) | oneByte;
                         channel.MarkAccess(phys, false);    // milestone 12: PGU per page
                         break;
                 }
@@ -317,8 +332,12 @@ namespace RetroCore.CPU.Microcode.ND500UC
             {
                 channel.KeepUntranslated(la);
                 // Paging off: the logical address IS the physical one.
+                if (!Memory.TryWrite(la, width, value))
+                {
+                    return NoAnswer(channel);
+                }
+
                 _cpu.NotePhysWrite(la, width, value, "paging-off", la);
-                Memory.Write(la, width, value);
                 channel.MarkAccess(la, true);       // milestone 12: PGU + WIP
                 _cpu.LoadLogMem("Wr", channel, la, la, width, value, "paging-off");
                 return true;
@@ -335,8 +354,12 @@ namespace RetroCore.CPU.Microcode.ND500UC
                         _cpu.LoadLogMem("Wr", channel, la, 0, width, value, "presented(locked)");
                         return false;
                     default:
+                        if (!Memory.TryWrite(phys, width, value))
+                        {
+                            return NoAnswer(channel);
+                        }
+
                         _cpu.NotePhysWrite(phys, width, value, "translated", la);
-                        Memory.Write(phys, width, value);
                         channel.MarkAccess(phys, true);     // milestone 12: PGU + WIP
                         _cpu.LoadLogMem("Wr", channel, la, phys, width, value, "");
                         return true;
@@ -359,8 +382,12 @@ namespace RetroCore.CPU.Microcode.ND500UC
             for (int i = 0; i < width; i++)
             {
                 uint b = (uint)(value >> ((width - 1 - i) * 8)) & 0xFF;
+                if (!Memory.TryWrite(phys2[i], 1, b))
+                {
+                    return NoAnswer(channel);
+                }
+
                 _cpu.NotePhysWrite(phys2[i], 1, b, "page-crossing", la + (uint)i);
-                Memory.Write(phys2[i], 1, b);
                 channel.MarkAccess(phys2[i], true);         // milestone 12: PGU + WIP per page
             }
             return true;
@@ -420,6 +447,36 @@ namespace RetroCore.CPU.Microcode.ND500UC
             }
 
             _cpu.NoteMmFault(channel);
+        }
+
+        /// <summary>
+        /// The memory did not answer a request: the cache control board of the channel ends the wait itself.
+        /// </summary>
+        /// <remarks>
+        /// Cache control 5017, print of 10 March 1981. Sheet 4: while a request waits, counter 1D counts the clock TOC; its top bit gives TIM, which
+        /// sets the timeout flip-flop 2H (TIMO) and, as TMC, clears the request the way an answer does, so the processor gets its data ready (PDAR,
+        /// sheet 3). Sheet 6: gate 3A gives the trap TRP from TIMO with TIMOE, bit 7 of control register 1, and TRP leaves the board on the one trap
+        /// line of the board (sheet 3, buffer 14B), the line a translation fault uses. NEC-01 3.17.3 has memory out of range among the causes of the
+        /// two failure bits of S2. With the trap off the wait ends the same way, but what the processor then reads is not on the drawings: that is
+        /// an error here, and not a made up value.
+        /// </remarks>
+        /// <param name="channel">
+        /// The channel of the request.
+        /// </param>
+        /// <returns>
+        /// False, always: the request gave nothing.
+        /// </returns>
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private bool NoAnswer(MmsChannel channel)
+        {
+            if (!channel.MemoryTimeout())
+            {
+                throw NotBuilt.At("memory did not answer at CS ", _cpu.State.Mpc,
+                    " and the timeout trap is off (bit 7 of control register 1): what the processor reads then is not known");
+            }
+
+            RaiseMmFault(channel);
+            return false;
         }
     }
 }

@@ -32,6 +32,9 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
 
         private static readonly string[] s_names = ["i1", "i2", "i3", "i4", "a1", "a2", "a3", "a4", "e1", "e2", "e3", "e4"];
 
+        // For each file, whether the two processors do the same in all its cases as they were recorded. Found once, for both variants of the test.
+        private bool[] _sameAsRecorded = [];
+
         private static string Fill(string json, bool integers)
         {
             JsonArray cases = JsonNode.Parse(json)!.AsArray();
@@ -51,6 +54,31 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
         }
 
         /// <summary>
+        /// Runs all files as they were recorded.
+        /// </summary>
+        [OneTimeSetUp]
+        public void RunAsRecorded()
+        {
+            string[] files = Files();
+            bool[] same = new bool[files.Length];
+            ParallelOptions options = new ParallelOptions { MaxDegreeOfParallelism = Math.Max(1, Environment.ProcessorCount / 2) };
+            Parallel.For(0, files.Length, options, () => new BothProcessorsTests.Bench(), (f, _, bench) =>
+            {
+                same[f] = !GoldenVectorSweepTests.IsReservedOpcode(Path.GetFileName(files[f]))
+                    && BothProcessorsTests.CompareFile(files[f], File.ReadAllText(files[f]), bench, out int _, out int _).Length == 0;
+                return bench;
+            }, _ => { });
+            _sameAsRecorded = same;
+        }
+
+        private static string[] Files()
+        {
+            string[] files = RetroCore.Testing.TestDataFiles.RequireFiles("Nd500Comprehensive", "*.json");
+            Array.Sort(files, StringComparer.OrdinalIgnoreCase);
+            return files;
+        }
+
+        /// <summary>
         /// Both processors end with the same registers, status and memory.
         /// </summary>
         /// <param name="integers">
@@ -60,17 +88,15 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
         [TestCase(true)]
         public void BothDoTheSame(bool integers)
         {
-            string[] files = RetroCore.Testing.TestDataFiles.RequireFiles("Nd500Comprehensive", "*.json");
-            Array.Sort(files, StringComparer.OrdinalIgnoreCase);
+            string[] files = Files();
             string[] reports = new string[files.Length];
             ParallelOptions options = new ParallelOptions { MaxDegreeOfParallelism = Math.Max(1, Environment.ProcessorCount / 2) };
             Parallel.For(0, files.Length, options, () => new BothProcessorsTests.Bench(), (f, loop, bench) =>
             {
                 reports[f] = "";
-                string json = File.ReadAllText(files[f]);
-                if (!GoldenVectorSweepTests.IsReservedOpcode(Path.GetFileName(files[f])) && BothProcessorsTests.CompareFile(files[f], json, bench, out int _, out int _).Length == 0)
+                if (_sameAsRecorded[f])
                 {
-                    reports[f] = BothProcessorsTests.CompareFile(files[f], Fill(json, integers), bench, out int _, out int _);
+                    reports[f] = BothProcessorsTests.CompareFile(files[f], Fill(File.ReadAllText(files[f]), integers), bench, out int _, out int _);
                 }
 
                 return bench;
@@ -97,6 +123,26 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
             string first = BothProcessorsTests.CompareFile(file, json, bench, out int _, out int _);
             string second = BothProcessorsTests.CompareFile(file, json, bench, out int _, out int _);
             Assert.That(second, Is.EqualTo(first));
+        }
+
+        /// <summary>
+        /// A case that stops the process or switches paging on leaves nothing behind for the case after it: that one does the same as on a new processor.
+        /// </summary>
+        /// <param name="before">
+        /// The file that runs first. In the first the process stops, because there is no memory where the stack is; the second switches paging on for the data.
+        /// </param>
+        [TestCase("CALL_entb.json")]
+        [TestCase("SYSTEM_dmon.json")]
+        public void ACaseThatStopsTheProcessOrStartsPaging_LeavesNothingForTheNext(string before)
+        {
+            string path = RetroCore.Testing.TestDataFiles.RequireFiles("Nd500Comprehensive", "CALL_entt.json")[0];
+            string json = File.ReadAllText(path);
+            string alone = BothProcessorsTests.CompareFile(path, json, new BothProcessorsTests.Bench(), out int _, out int _);
+
+            BothProcessorsTests.Bench bench = new BothProcessorsTests.Bench();
+            string pathBefore = RetroCore.Testing.TestDataFiles.RequireFiles("Nd500Comprehensive", before)[0];
+            BothProcessorsTests.CompareFile(pathBefore, File.ReadAllText(pathBefore), bench, out int _, out int _);
+            Assert.That(BothProcessorsTests.CompareFile(path, json, bench, out int _, out int _), Is.EqualTo(alone));
         }
     }
 }

@@ -148,6 +148,65 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
         }
 
         /// <summary>
+        /// A page that is in the tables but has no memory behind it: the memory does not answer, the cache control board ends the wait and traps.
+        /// </summary>
+        /// <remarks>
+        /// Cache control 5017 (print of 10 March 1981). Sheet 4: while a request waits, counter 1D counts; its top bit gives TIM, which sets TIMO
+        /// (flip-flop 2H) and, as TMC, clears the request as an answer would. Sheet 6: TIMO is bit 10 of status register 1 (buffer 19B), and with TIMOE,
+        /// bit 7 of control register 1 (register 4B), it gives the trap TRP (gate 3A), which leaves the board on the line of a translation fault
+        /// (sheet 3, buffer 14B). The microprogram keeps bit 7 on (370B in AL#22, 007764B). Its sorter finds bit 4 of status register 0 off and takes
+        /// cause 6 (011126B, 011127B to 011140B).
+        /// </remarks>
+        /// <param name="store">
+        /// True: the program writes to the page; false: it reads from it.
+        /// </param>
+        [TestCase(false)]
+        [TestCase(true)]
+        public void DataPage_WithNoMemoryBehindIt_IsAMemoryTimeout(bool store)
+        {
+            const uint PageOutsideTheMemory = 100;      // 16 KB of memory is pages 0 to 7
+            const int StatusTaken = 0x1281;             // 011201B: status registers 0 to 2 are in AL#30, AL#33 and AL#34
+            byte[] program =
+            {
+                store ? (byte)0x20 : (byte)0x0C, 0xC4, 0x00, 0x00, 0x20, 0x20,     // W1 =: or := absolute 0x2020 (logical)
+                0x00,
+            };
+            CpuND500UC cpu = ActivatedStart(program, mapDataPage: true, out Nd3022Model nd3022, out ArrayMicroMemory mem);
+            mem.Write(IndexPage * 2048 + DataLaPage * 2, 2, PageOutsideTheMemory);
+            RunToIdle(cpu, StatusTaken);
+
+            Assert.That(cpu.ExecCount[0x1260], Is.EqualTo(1), "011140B, cause 6, ran once");
+            Assert.That(cpu.ExecCount[0x1262], Is.Zero, "011142B, the cause of a translation fault, did not run");
+            Assert.That(cpu.Regs.X[0], Is.EqualTo(0x11111111u), "the register kept its value");
+            Assert.That(cpu.Regs.Dmm.Sts1Upper & 0x0400, Is.Zero, "011342B wrote control register 1 with bit 3 on, which clears the timeout");
+        }
+
+        /// <summary>
+        /// The status registers of a channel whose memory does not answer, and what clears them (5017 sheets 4 and 6).
+        /// </summary>
+        /// <param name="control">
+        /// The value written to control register 1 after the timeout.
+        /// </param>
+        /// <param name="cleared">
+        /// Whether that clears the timeout.
+        /// </param>
+        [TestCase(0x08u, true)]
+        [TestCase(0xF8u, true)]
+        [TestCase(0xF0u, false)]
+        public void MemoryTimeout_StaysInTheStatusUntilBlockIsCleared(uint control, bool cleared)
+        {
+            MmsChannel channel = new CpuND500UC(TestImage.LoadStore()).Regs.Dmm;
+            Assert.That(channel.MemoryTimeout(), Is.False, "bit 7 of control register 1 is off: no trap");
+            channel.Con1Write(0xF8);
+            Assert.That(channel.MemoryTimeout(), Is.True, "bit 7 is on: trap");
+            Assert.That(channel.Sts1 & 0x0400, Is.EqualTo(0x0400u), "bit 10 of status register 1");
+            Assert.That(channel.Sts0 & 0x10, Is.Zero, "no translation fault");
+
+            channel.Con1Write(control);
+            Assert.That(channel.Sts1 & 0x0400, Is.EqualTo(cleared ? 0u : 0x0400u));
+        }
+
+        /// <summary>
         /// THE MILESTONE: `W1 := [0x2020:logical]` and `W1 =: [0x2040:logical]`
         /// run through a REAL TSB-miss walk - the load lands the value from the
         /// PHYSICAL page and the store writes to the PHYSICAL page; the second

@@ -514,6 +514,18 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
             nd3022.Activate(MsgBase);
             cpu.Regs.S2 = 1u << 5;
 
+            const int ActivateEntry = 0xF78;
+            bool reached = false;
+            for (int i = 0; i < 20 && !reached; i++)
+            {
+                cpu.Tick();
+                reached = cpu.State.Mpc == ActivateEntry;
+            }
+            Assert.That(reached, Is.True);
+
+            // At the trap of the store, 011142B, and not before: the start writes control register 1 with bit 3 on, which clears the timeout bit.
+            Assert.That(cpu.RunUntil(0x1262, 0x1262, 20000), Is.True, "the store did not trap");
+
             // ── INJECT the module status the engine has no hardware for. Bit 15
             // (cache clear active) stays 0 - the init polls already ran, but the
             // walker/collector must not spin either. ──
@@ -524,14 +536,6 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
             cpu.Regs.Dmm.Sts1Module[2] = 0x22;
             cpu.Regs.Dmm.Sts1Module[3] = 0x44;
 
-            const int ActivateEntry = 0xF78;
-            bool reached = false;
-            for (int i = 0; i < 20 && !reached; i++)
-            {
-                cpu.Tick();
-                reached = cpu.State.Mpc == ActivateEntry;
-            }
-            Assert.That(reached, Is.True);
             bool idle = false;
             for (int i = 0; i < 60000 && !idle; i++)
             {
