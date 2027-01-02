@@ -79,6 +79,9 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
         private const uint Arg0Value = 0x11223344;
         private const uint Arg1Value = 0x55667788;
 
+        // Where the ND-100 wants the buffer of a monitor call that carries one.
+        private const ushort BufferWord = 0x300;
+
         /// <summary>
         /// The macro program: <c>CALL MonTarget, 2, [0x2020], [0x2028]</c>,
         /// then <c>W2 := 5</c> (executes only after a resume), then the 41B
@@ -529,6 +532,122 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
             Assert.That(((uint)m[MsgBase + 7] << 16) | m[MsgBase + 8], Is.EqualTo(ProgramLa + 6),
                 "saved P = after the argument count");
             Assert.That(m[MsgBase + 32], Is.Zero.And.EqualTo(m[MsgBase + 33]), "no address slots written");
+        }
+
+        // A monitor call with a count as second argument and a buffer of 32 bytes (B0, B1, ...) as third. The ND-100 address for the
+        // buffer is in the message at 140B and 141B: the microprogram reads it 136B after its own pointer, which stands 2 words in
+        // (010714B and 010715B).
+        private static CpuND500UC BufferCall(ushort number, uint count, int arguments, out ushort[] m)
+        {
+            CpuND500UC cpu = ActivatedMonStart(out Nd3022Model nd3022, out ArrayMicroMemory mem, out _);
+            byte[] program =
+            {
+                0xC3, 0xF8, 0x00, (byte)(number >> 8), (byte)number, (byte)arguments,
+                0xC4, 0x00, 0x00, 0x20, 0x20,
+                0xC4, 0x00, 0x00, 0x20, 0x28,
+                0xC4, 0x00, 0x00, 0x20, 0x40,
+                0x0D, 0x05, 0x00,
+            };
+            int length = 6 + 5 * arguments;
+            program[length] = 0x0D;
+            program[length + 1] = 0x05;
+            program[length + 2] = 0x00;
+            for (uint i = 0; i < program.Length; i++)
+            {
+                mem.Bytes[ProgramPhys + i] = program[i];
+            }
+
+            mem.Write(Arg1Addr, 4, count);
+            for (uint i = 0; i < 32; i++)
+            {
+                mem.Bytes[0x2040 + i] = (byte)(0xB0 + i);
+            }
+
+            m = nd3022.Nd100Memory;
+            for (int i = 72; i < 100; i++)
+            {
+                m[MsgBase + i] = 0;
+            }
+
+            m[MsgBase + 97] = BufferWord;
+            for (int i = 0; i < 24; i++)
+            {
+                m[BufferWord + i] = 0x5555;
+            }
+
+            RunToIdle(cpu);
+            return cpu;
+        }
+
+        private static int BufferByte(ushort[] m, int i) => i % 2 == 0 ? m[BufferWord + i / 2] >> 8 : m[BufferWord + i / 2] & 0xFF;
+
+        /// <summary>
+        /// The monitor calls 504B, 511B and 512B carry a buffer: the second argument is a number of bytes and the third the buffer.
+        /// The microprogram picks them out (010511B, 010657B to 010661B) and copies the buffer itself to the ND-100 memory, in words of
+        /// 32 bits, at the address the ND-100 left in the message (010714B to 010734B). The call is then reported as any other.
+        /// </summary>
+        /// <param name="number">
+        /// The number of the monitor call.
+        /// </param>
+        /// <param name="count">
+        /// The number of bytes in the second argument.
+        /// </param>
+        /// <param name="copied">
+        /// The number of bytes that go over: the count rounded up to whole words.
+        /// </param>
+        [TestCase((ushort)0x144, 12u, 12)]
+        [TestCase((ushort)0x149, 12u, 12)]
+        [TestCase((ushort)0x14A, 12u, 12)]
+        [TestCase((ushort)0x149, 13u, 16)]
+        [TestCase((ushort)0x149, 1u, 4)]
+        [TestCase((ushort)0x149, 0u, 0)]
+        public void MonCall_WithABuffer_CopiesItToTheNd100(ushort number, uint count, int copied)
+        {
+            CpuND500UC cpu = BufferCall(number, count, 3, out ushort[] m);
+            for (int i = 0; i < 48; i++)
+            {
+                Assert.That(BufferByte(m, i), Is.EqualTo(i < copied ? 0xB0 + i : 0x55), $"byte {i} of the ND-100 buffer");
+            }
+
+            Assert.That(m[MsgBase + 2], Is.EqualTo((ushort)3), "answered");
+            Assert.That(m[MsgBase + 9], Is.EqualTo((ushort)1), "a monitor call");
+            Assert.That(m[MsgBase + 10], Is.EqualTo((ushort)3), "the number of arguments");
+            Assert.That(m[MsgBase + 11], Is.EqualTo(number), "the number of the call");
+            Assert.That(((uint)m[MsgBase + 7] << 16) | m[MsgBase + 8], Is.EqualTo(ProgramLa + 21), "the return address");
+            Assert.That(((uint)m[MsgBase + 34] << 16) | m[MsgBase + 35], Is.EqualTo(Arg1Addr), "the address of the count");
+            Assert.That(((uint)m[MsgBase + 36] << 16) | m[MsgBase + 37], Is.EqualTo(0x2040u), "the address of the buffer");
+            Assert.That(((uint)m[MsgBase + 66] << 16) | m[MsgBase + 67], Is.EqualTo(count), "the count");
+            Assert.That(cpu.Regs.S1 & 0x100, Is.Zero, "K");
+            Assert.That(cpu.ExecCount[0x11B2], Is.EqualTo(1), "010662B");
+            Assert.That(cpu.ExecCount[0x11D8], Is.EqualTo(copied / 4), "010730B, once for each word");
+        }
+
+        /// <summary>
+        /// A buffer of more than 4000B bytes (010717B), or a call with fewer than three arguments (010662B, 010663B, 010671B), copies
+        /// nothing: the first index register gets 174B and K goes on (010741B), and the call is reported all the same.
+        /// </summary>
+        /// <param name="count">
+        /// The number of bytes in the second argument.
+        /// </param>
+        /// <param name="arguments">
+        /// The number of arguments.
+        /// </param>
+        [TestCase(2049u, 3)]
+        [TestCase(12u, 2)]
+        public void MonCall_WithABuffer_ThatCannotBeCopied_SetsKAnd174(uint count, int arguments)
+        {
+            CpuND500UC cpu = BufferCall(0x149, count, arguments, out ushort[] m);
+            for (int i = 0; i < 48; i++)
+            {
+                Assert.That(BufferByte(m, i), Is.EqualTo(0x55), $"byte {i} of the ND-100 buffer");
+            }
+
+            Assert.That(cpu.Regs.X[0], Is.EqualTo(0x7Cu), "the first index register");
+            Assert.That(cpu.Regs.S1 & 0x100, Is.EqualTo(0x100u), "K");
+            Assert.That(m[MsgBase + 2], Is.EqualTo((ushort)3), "answered");
+            Assert.That(m[MsgBase + 10], Is.EqualTo((ushort)arguments), "the number of arguments");
+            Assert.That(m[MsgBase + 11], Is.EqualTo((ushort)0x149), "the number of the call");
+            Assert.That(cpu.ExecCount[0x11E1], Is.EqualTo(1), "010741B");
         }
     }
 }
