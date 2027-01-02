@@ -568,5 +568,60 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
             Assert.That(cpu.Regs.P, Is.EqualTo(0x08001234u), "P itself");
             Assert.That(((uint)m[MsgBase + 7] << 16) | m[MsgBase + 8], Is.EqualTo(0x08001234u), "link.07 and link.10");
         }
+
+        // Runs from the idle loop with the power fail bit of the second status register on (bit 10, NEC-01 3.17.3) until the idle loop
+        // is reached again.
+        private static CpuND500UC PowerFail(out Nd3022Model nd3022, out ArrayMicroMemory mem)
+        {
+            CpuND500UC cpu = BootToIdle(out nd3022, out mem);
+            for (int i = 0; i < 0x200; i++)
+            {
+                mem.Bytes[i] = 0x77;
+            }
+
+            cpu.Regs.S2 |= 1u << 10;
+            int ticks = 0;
+            while (ticks < 50 || cpu.State.Mpc < IdleLow || cpu.State.Mpc > IdleHigh)
+            {
+                cpu.Tick();
+                ticks++;
+                Assert.That(ticks, Is.LessThan(20000), $"never back in the idle loop; at {Convert.ToString(cpu.State.Mpc, 8)}B");
+            }
+
+            return cpu;
+        }
+
+        /// <summary>
+        /// A power failure: the idle loop sees the bit (011015B, 011016B) and goes to 010750B, which saves the written-in-page and
+        /// page-used bits of the whole translation buffer, one halfword for each of its 128 lines, in the memory below the register
+        /// blocks (010756B to 010770B).
+        /// </summary>
+        [Test]
+        public void PowerFail_SavesThePageBitsOfTheTranslationBuffer()
+        {
+            CpuND500UC cpu = PowerFail(out _, out ArrayMicroMemory mem);
+            Assert.That(cpu.ExecCount[0x11E8], Is.EqualTo(1), "010750B");
+            Assert.That(cpu.ExecCount[0x11F8], Is.EqualTo(128), "010770B, once for each line");
+            for (int i = 0; i < 0x100; i++)
+            {
+                Assert.That(mem.Bytes[i], Is.Zero, $"byte {i:X} of the save area: no page was used");
+            }
+
+            for (int i = 0x100; i < 0x200; i++)
+            {
+                Assert.That(mem.Bytes[i], Is.EqualTo((byte)0x77), $"byte {i:X}, after the save area");
+            }
+        }
+
+        /// <summary>
+        /// After the save the microprogram reports the power fault to the ND-100: it reads the status register of the interface and
+        /// writes it back with bits 3 and 7 on (010772B to 010775B; NEC-01 3.11: finished, and power fault set by the microprogram).
+        /// </summary>
+        [Test]
+        public void PowerFail_IsReportedInTheStatusRegister()
+        {
+            PowerFail(out Nd3022Model nd3022, out _);
+            Assert.That(nd3022.Status & 0x88, Is.EqualTo(0x88), "finished and power fault");
+        }
     }
 }

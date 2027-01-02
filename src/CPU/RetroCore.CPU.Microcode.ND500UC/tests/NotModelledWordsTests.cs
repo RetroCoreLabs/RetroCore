@@ -52,8 +52,8 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
             // Memory to memory, two and four words (MEM,MV2 and MEM,MV4). Only 000660B leads to them, an entry no documented instruction has.
             "5312 5332",
 
-            // The channel to the ND-100, which this test does not connect.
-            "7564",
+            // The channel to the ND-100, which this test does not connect: every word that clocks the TAG-OUT register starts a transfer.
+            "7541 7542 7543 7544 7547 7551 7552 7553 7570 7572 7573 7576 7607 7611 10772 10775 11422 11425",
         ];
 
         /// <summary>Executes 1024 words, and finds those that stop. No other word may join them, and one that no longer stops leaves the list.</summary>

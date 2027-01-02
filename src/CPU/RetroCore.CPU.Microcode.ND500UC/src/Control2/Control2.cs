@@ -29,7 +29,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
         // ----- WAIT field codes (bits 57-55; Appendix A W,* rows: raw halfword
         // values 200B/400B/600B/1000B... >> 7 give 1..7) -----
         internal const int WaitXd = 1;               // W,XD    - XD bus
-        internal const int WaitIo = 2;               // W,IO    - strobe the 5015 TAG-OUT transaction
+        internal const int WaitIo = 2;               // W,IO    - wait for the transfer to the interface
         internal const int WaitExt = 3;              // W,EXT   - external arithmetic unit
 
         // ----- PRF field codes (bits 63-60; Appendix A PRF,* rows: raw CS3
@@ -49,22 +49,29 @@ namespace RetroCore.CPU.Microcode.ND500UC
         internal const int PrfIsamp = 15;            // PRF,ISAMP - interrupt sample
 
         /// <summary>
-        /// The wait field. W,IO sends the transfer to the ND-100 side. W,XD has held the clock before the word (<see cref="CpuND500UC.StartPulse"/>).
+        /// The transfer to the ND-100 side and the wait field. W,XD has held the clock before the word (<see cref="CpuND500UC.StartPulse"/>).
         /// </summary>
+        /// <remarks>
+        /// The clock of the TAG-OUT register starts the transfer: it sets IOWAIT (flip-flop 9F, 5015 sheet 3), which goes out as DATAIN and
+        /// is cleared when the interface answers with DATAOUT. <c>W,IO</c> only holds the microword clock while IOWAIT is on (5015 sheet 5;
+        /// guide ND-05.012.01: "wait for input / output, wait at end of cycle"). The interface answers at once here, so the wait finds the
+        /// transfer done. One tag write has no wait after it: the status write of the power failure (010775B).
+        /// </remarks>
         internal void Wait(ref readonly Microword w, int address)
         {
-            // ----- WAIT field. W,IO is REAL since milestone 2: it strobes the
-            // pending 5015 TAG-OUT transaction (the D,TAG / W,IO / IODIN-IODOUT
-            // idiom of the interface library 007540-007564 - one strobe word,
-            // 007564 "POPRET W,IO", serves every access). The waits for memory and for
+            if (_regs.TagClocked)
+            {
+                _regs.TagClocked = false;
+                StrobeIo(address);
+            }
+
+            // ----- WAIT field. The waits for the interface (the D,TAG / W,IO / IODIN-IODOUT
+            // idiom of the interface library 007540-007564 - one wait word,
+            // 007564 "POPRET W,IO", serves every access), for memory and for
             // the arithmetic find the answer there already (see Clock). -----
             if (w.Wait != 0)
             {
                 _regs.WaitOps++;
-                if (w.Wait == WaitIo)
-                {
-                    StrobeIo(address);
-                }
             }
         }
 
@@ -142,7 +149,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
         private const ushort ControlInvalid = 1 << 6;
 
         /// <summary>
-        /// Executes the pending TAG-OUT transaction (a word with <c>W,IO</c>): moves
+        /// Executes the TAG-OUT transaction (the word that clocks the TAG-OUT register): moves
         /// the TAG-selected 16-bit half of IODOUT out, or latches the returned 16
         /// bits into the TAG-selected half of IODIN (the other half is PRESERVED -
         /// that is what assembles the two-strobe 32-bit reads of sub 007543/007552
@@ -154,7 +161,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
             if (_cpu.IoSink == null)
             {
                 throw new NotImplementedException(
-                    $"W,IO strobe at CS {Convert.ToString(address, 8)}B: no ITagOutSink attached (TAG={Convert.ToString(_regs.Tag, 8)}B)");
+                    $"TAG-OUT strobe at CS {Convert.ToString(address, 8)}B: no ITagOutSink attached (TAG={Convert.ToString(_regs.Tag, 8)}B)");
             }
 
             int tag = (int)_regs.Tag;

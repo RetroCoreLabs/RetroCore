@@ -338,7 +338,12 @@ namespace RetroCore.CPU.Microcode.ND500UC
         public uint Tag;
 
         /// <summary>
-        /// IODOUT latch (data toward the ND-100 interface). 32 bits; a W,IO strobe
+        /// The TAG-OUT register was clocked in this word: the transfer to the interface starts (IOWAIT, flip-flop 9F, 5015 sheet 3).
+        /// </summary>
+        public bool TagClocked;
+
+        /// <summary>
+        /// IODOUT latch (data toward the ND-100 interface). 32 bits; the clock of the TAG-OUT register
         /// moves the 16-bit half the TAG value selects (bit 7 = MOST).
         /// </summary>
         public uint IodOut;

@@ -818,6 +818,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
                     // 5015 TAG-OUT code latch; the 3022 dataway is wired at
                     // integration time.
                     _regs.Tag = value;
+                    _regs.TagClocked = true;
                     return;
                 case DselIodOut:
                     _regs.IodOut = value;

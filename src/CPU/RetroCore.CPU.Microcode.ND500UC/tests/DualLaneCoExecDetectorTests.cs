@@ -415,7 +415,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
                 functionalInstructions: 13, microCompletions: 12, budgetOverride: 20000);
             Assert.That(r.Outcome, Is.EqualTo(OracleRunner.Outcome.Unsupported),
                 "expected the run-up to block on device I/O (no device model)");
-            Assert.That(r.UnsupportedReason, Does.Contain("IO strobe"),
+            Assert.That(r.UnsupportedReason, Does.Contain("TAG-OUT strobe"),
                 "expected an unhandled I/O strobe; got: " + r.UnsupportedReason);
         }
 
