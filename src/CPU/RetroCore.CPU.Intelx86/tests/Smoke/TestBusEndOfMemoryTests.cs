@@ -20,7 +20,9 @@ namespace RetroCore.CPU.Intelx86.Tests.Smoke
         private const int Size = 0x100000;
         private const uint LastByte = Size - 1;
 
-        /// <summary>A 16-bit read on the last byte takes its high byte from address 0.</summary>
+        /// <summary>
+        /// A 16-bit read on the last byte takes its high byte from address 0.
+        /// </summary>
         [Test]
         public void Read16OnTheLastByteTakesTheHighByteFromAddressZero()
         {
@@ -31,7 +33,9 @@ namespace RetroCore.CPU.Intelx86.Tests.Smoke
             Assert.That(bus.ReadMemory16(LastByte), Is.EqualTo(0x1234));
         }
 
-        /// <summary>A 16-bit write on the last byte puts its high byte at address 0.</summary>
+        /// <summary>
+        /// A 16-bit write on the last byte puts its high byte at address 0.
+        /// </summary>
         [Test]
         public void Write16OnTheLastByteWritesTheHighByteToAddressZero()
         {
@@ -43,8 +47,12 @@ namespace RetroCore.CPU.Intelx86.Tests.Smoke
             Assert.That(bus.Memory[0], Is.EqualTo(0xBE));
         }
 
-        /// <summary>A 32-bit read that starts 1, 2 or 3 bytes before the end is the four byte reads.</summary>
-        /// <param name="bytesBeforeEnd">How many of the four bytes are still inside the memory.</param>
+        /// <summary>
+        /// A 32-bit read that starts 1, 2 or 3 bytes before the end is the four byte reads.
+        /// </summary>
+        /// <param name="bytesBeforeEnd">
+        /// How many of the four bytes are still inside the memory.
+        /// </param>
         [TestCase(1)]
         [TestCase(2)]
         [TestCase(3)]
@@ -60,8 +68,12 @@ namespace RetroCore.CPU.Intelx86.Tests.Smoke
             Assert.That(bus.ReadMemory32(start), Is.EqualTo(0x44332211u));
         }
 
-        /// <summary>A 32-bit write that starts 1, 2 or 3 bytes before the end is the four byte writes.</summary>
-        /// <param name="bytesBeforeEnd">How many of the four bytes are still inside the memory.</param>
+        /// <summary>
+        /// A 32-bit write that starts 1, 2 or 3 bytes before the end is the four byte writes.
+        /// </summary>
+        /// <param name="bytesBeforeEnd">
+        /// How many of the four bytes are still inside the memory.
+        /// </param>
         [TestCase(1)]
         [TestCase(2)]
         [TestCase(3)]
@@ -78,7 +90,9 @@ namespace RetroCore.CPU.Intelx86.Tests.Smoke
             }
         }
 
-        /// <summary>An access that is wholly inside the memory is not changed by the rule for the end.</summary>
+        /// <summary>
+        /// An access that is wholly inside the memory is not changed by the rule for the end.
+        /// </summary>
         [Test]
         public void AccessInsideTheMemoryIsLittleEndian()
         {
