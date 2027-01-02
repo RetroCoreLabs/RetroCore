@@ -24,7 +24,7 @@ namespace RetroCore.CPU.Intelx86.Tests.Instructions
     /// Why it matters: MINIX 2.0's getprocessor() (lib/i86/misc/getprocessor.s) tells a 286
     /// from a 386 with SIDT and "top byte of IDT ptr is always FF on 286". With 0x00 there the
     /// MINIX boot monitor took the 80286 PC/AT for a 386, ran a 32-bit PUSHFD and looped for
-    /// ever on the invalid-opcode exception (measured 2026-11-02).
+    /// ever on the invalid-opcode exception (measured).
     /// </para>
     /// <para>
     /// The 386 case: real 386s are reported to store all 32 bits whatever the operand size

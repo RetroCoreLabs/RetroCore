@@ -85,7 +85,7 @@ namespace RetroCore.CPU.Intelx86.Tests.Smoke
         {
             // 0x90 NOP (1 byte): EU cost 3 + fetch floor. 3 is what the 8086 Family User's
             // Manual (9800722-03) Table 2-21 page 2-62 prints and what a real 8086 measures;
-            // this test said 2 until 2026-11-11.
+            // this test once said 2.
             Assert.That(RunOne(0x90), Is.EqualTo(3 + Floor(CpuLevel.Intel8086, 1)));
         }
 

@@ -18,7 +18,7 @@ namespace RetroCore.CPU.Intelx86.Tests.Instructions
     /// "r32 := r/m32 masked by 00FxFF00" (x = the limit's top four bits, undefined): under a
     /// 32-bit operand size the G, B, 0 and AVL bits of descriptor byte 6 come back in bits
     /// 20-23. LSL: the byte-granular limit, all 32 bits in the 32-bit form.</para>
-    /// <para>Found 2026-11-04 on the QNX 4.0 demo floppy. Its kernel runs
+    /// <para>Found on the QNX 4.0 demo floppy. Its kernel runs
     /// <c>LAR EDX, EDX</c> on its caller's SS (descriptor <c>BF FF 00 00 04 B3 D0 F0</c>: a
     /// 32-bit stack, B = 1) and tests bit 22. The emulator returned 0000B300, the kernel took
     /// the stack for a 16-bit one and cut ESP 0F7C0F44 down to 0F44, and the next push faulted

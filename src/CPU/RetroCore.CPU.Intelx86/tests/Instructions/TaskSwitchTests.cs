@@ -11,7 +11,7 @@ using NUnit.Framework;
 namespace RetroCore.CPU.Intelx86.Tests.Instructions
 {
     /// <summary>
-    /// Phase C-16 (2026-05-19) — verifies hardware task switching:
+    /// Verifies hardware task switching:
     /// far CALL/JMP through a TSS descriptor, INT through an IDT
     /// task gate, IRET-NT task return, busy bit management,
     /// EFLAGS.NT + back link, and CR0.TS auto-set.
@@ -162,7 +162,7 @@ namespace RetroCore.CPU.Intelx86.Tests.Instructions
             ushort prevLink = (ushort)(bus.Memory[TssBaseB] | (bus.Memory[TssBaseB + 1] << 8));
             Assert.That(prevLink, Is.EqualTo((ushort)0x0028),
                 "CALL entry must write old TR into new TSS prev-link");
-            // Phase 1 (mode-handling fix): NT is a typed field now, not the
+            // NT is a typed field now, not the
             // dead EFLAGS shadow.
             Assert.That(cpu.Registers.State.Nt, Is.True,
                 "CALL entry must set EFLAGS.NT");

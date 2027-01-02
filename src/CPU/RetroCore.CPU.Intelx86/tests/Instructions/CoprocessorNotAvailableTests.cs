@@ -22,7 +22,7 @@ namespace RetroCore.CPU.Intelx86.Tests.Instructions
     /// instruction itself, so the handler can read and emulate it.</para>
     /// <para>Why it matters: QNX 4 runs with EM = 1 and emulates the coprocessor in software.
     /// With ESC skipped its floating-point code ran wrong and the QNX 4.0 demo floppy
-    /// triple-faulted (measured 2026-11-02).</para>
+    /// triple-faulted (measured).</para>
     /// </remarks>
     [TestFixture]
     public class CoprocessorNotAvailableTests

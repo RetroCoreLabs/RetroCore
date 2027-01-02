@@ -163,8 +163,8 @@ namespace RetroCore.CPU.Intelx86.Tests.Decode
             // themselves (MovTests, StackTests, InterruptShadowTests). Writing SS as such
             // does not: LSS writes SS the same way and has no hold-off, "If the LSS
             // instruction is used to modify the contents of the SS register, the problem
-            // does not occur" (i486 PRM 1992, 486prm.txt lines 10087-10091). Until
-            // 2026-11-09 this test expected the write to set it.
+            // does not occur" (i486 PRM 1992, 486prm.txt lines 10087-10091). Earlier
+            // this test expected the write to set it.
             var cpu = new CpuState8086 { InterruptInhibit = false };
             Operand.WriteSeg(ref cpu, 2, 0x5000);   // index 2 = SS
             Assert.That(cpu.SS, Is.EqualTo(0x5000));

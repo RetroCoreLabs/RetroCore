@@ -13,7 +13,7 @@ using NUnit.Framework;
 namespace RetroCore.CPU.Intelx86.Tests.Instructions
 {
     /// <summary>
-    /// Phase C-15 (2026-05-19) — verifies 4 MB superpages
+    /// Verifies 4 MB superpages
     /// (CR4.PSE + PDE.PS) and global pages (CR4.PGE + PTE.G / 4MB-PDE.G).
     /// Superpages short-circuit the PTE walk; global TLB entries survive
     /// FlushScope.NonGlobal invalidations.
@@ -78,7 +78,7 @@ namespace RetroCore.CPU.Intelx86.Tests.Instructions
         {
             // CR0.WP is an 80486 addition (on the 80386 supervisor code may
             // write every page, 80386 Programmer's Reference Manual §6.4.1),
-            // so this test runs on an 80486. Until 2026-11-04 it built an 80386.
+            // so this test runs on an 80486. Earlier it built an 80386.
             var (cpu, bus) = MakeCpuPaged(cr4Extra: 0x10, level: CpuLevel.Intel80486);
             // PDE: PS=1, R/W=0 (read-only), P=1.
             WriteDword(bus, PageDirBase, 0x40000000u | 0x81u);

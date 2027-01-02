@@ -11,7 +11,7 @@ using NUnit.Framework;
 namespace RetroCore.CPU.Intelx86.Tests.Instructions
 {
     /// <summary>
-    /// Phase 3 (mode-handling fix, Finding 3) — a plain far JMP/CALL (not a call
+    /// A plain far JMP/CALL (not a call
     /// gate or task switch) validates the target in protected mode: the target
     /// must be a present code segment whose privilege permits the transfer, else
     /// #GP / #NP. Driven through <see cref="Cpu8086.ExecuteOne"/> on a far-JMP

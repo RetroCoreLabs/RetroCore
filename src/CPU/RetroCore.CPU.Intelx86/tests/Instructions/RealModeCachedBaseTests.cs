@@ -12,7 +12,7 @@ using NUnit.Framework;
 namespace RetroCore.CPU.Intelx86.Tests.Instructions
 {
     /// <summary>
-    /// Phase 1b (2026-09-06, pcat386-boot-plan §2b) — on the 80386+ a
+    /// On the 80386+ a
     /// real-mode address is <c>cached segment base + offset</c>, not
     /// <c>selector &lt;&lt; 4 + offset</c>. The two differ exactly when a
     /// segment register still holds what a protected-mode load put in its
@@ -230,7 +230,7 @@ namespace RetroCore.CPU.Intelx86.Tests.Instructions
         // 386INTEL.PT2 lines 191-196): in real mode "32-bit effective addresses can be generated
         // (via the address-size prefix)", and only the limit check stops one above 65535; with
         // the 4 GB limit kept from protected mode (section (b)) that check passes. Only the
-        // 16-bit address size wraps at 64 KB. Found 2026-11-18 under DOS 6.22: the copy at
+        // 16-bit address size wraps at 64 KB. Found under DOS 6.22: the copy at
         // FF6D:A6C4 (in the high memory area)
         // (ES base 0, 4 GB limit, a 32-bit-address dword copy with ECX counting down as REP
         // MOVSD does; the instruction bytes were not read) took EDI = 0000FFFD down the 16-bit path,

@@ -11,7 +11,7 @@ using NUnit.Framework;
 namespace RetroCore.CPU.Intelx86.Tests.Instructions
 {
     /// <summary>
-    /// CPU faults found by the test386.asm ROM on 2026-11-10, each pinned by the manual rule it
+    /// CPU faults found by the test386.asm ROM, each pinned by the manual rule it
     /// broke.
     /// </summary>
     /// <remarks>

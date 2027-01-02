@@ -11,7 +11,6 @@ using NUnit.Framework;
 namespace RetroCore.CPU.Intelx86.Tests.Instructions
 {
     /// <summary>
-    /// Phase 4 of the 286/386/486 mode-handling fix (docs/protected-mode.md).
     /// Validates that the code-segment D/B bit drives the default operand size:
     /// a 32-bit code segment runs <c>MOV EAX, imm32</c> as a 32-bit instruction
     /// with NO 0x66 prefix, while a 16-bit code segment runs the same opcode byte

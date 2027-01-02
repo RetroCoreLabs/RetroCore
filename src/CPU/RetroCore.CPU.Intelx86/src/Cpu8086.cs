@@ -570,8 +570,8 @@ namespace RetroCore.CPU.Intelx86
         }
 
         /// <summary>
-        /// Attach a custom <see cref="IAddressTranslator"/> — used by future
-        /// 80286 / 80386 follow-ups that need a different segmentation /
+        /// Attach a custom <see cref="IAddressTranslator"/> — for a caller
+        /// that needs a different segmentation /
         /// paging strategy. Pair with the concrete
         /// <c>RetroCore.SystemBus.SystemBus</c> instance that
         /// the translator's output addresses are dispatched into.

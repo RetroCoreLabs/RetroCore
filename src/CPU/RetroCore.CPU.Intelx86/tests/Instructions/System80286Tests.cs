@@ -10,7 +10,7 @@ using NUnit.Framework;
 namespace RetroCore.CPU.Intelx86.Tests.Instructions
 {
     /// <summary>
-    /// Wave 4.5b — functional tests for the 80286+ system / descriptor-table
+    /// Functional tests for the 80286+ system / descriptor-table
     /// instructions encoded as <c>0x0F 0x00 /reg</c> (Group 6) —
     /// SLDT, STR, LLDT, LTR, VERR, VERW. The handlers are real-mode stubs
     /// (the emulator has no protected-mode descriptor-table machinery) so
@@ -54,7 +54,7 @@ namespace RetroCore.CPU.Intelx86.Tests.Instructions
         {
             // 80286 Programmer's Reference Manual, Real Address Mode Exceptions:
             // "Interrupt 6; SLDT is not recognized in Real Address Mode" (286prm.txt line 13496).
-            // Until 2026-11-10 this test expected the instruction to run in real mode.
+            // Earlier this test expected the instruction to run in real mode.
             var (cpu, bus) = MakeCpu286(0x0F, 0x00, 0xC0);   // SLDT AX
             cpu.Registers.AX = 0xBEEF;
             SystemInstructionsOutsideProtectedModeTests.SeedRealModeInvalidOpcodeVector(bus);
@@ -72,7 +72,7 @@ namespace RetroCore.CPU.Intelx86.Tests.Instructions
         {
             // 80286 Programmer's Reference Manual, Real Address Mode Exceptions:
             // "Interrupt 6; STR is not recognized in Real Address Mode" (286prm.txt line 13663).
-            // Until 2026-11-10 this test expected the instruction to run in real mode.
+            // Earlier this test expected the instruction to run in real mode.
             var (cpu, bus) = MakeCpu286(0x0F, 0x00, 0xC9);   // STR CX
             cpu.Registers.CX = 0xDEAD;
             cpu.Registers.State.TrSelector = 0x0028;
@@ -139,7 +139,7 @@ namespace RetroCore.CPU.Intelx86.Tests.Instructions
         {
             // 80286 Programmer's Reference Manual, Real Address Mode Exceptions:
             // "Interrupt 6; VERR is not recognized in Real Address Mode" (286prm.txt line 13795).
-            // Until 2026-11-10 this test expected the instruction to run in real mode.
+            // Earlier this test expected the instruction to run in real mode.
             var (cpu, bus) = MakeCpu286(0x0F, 0x00, 0xE0);   // VERR AX
             cpu.Registers.AX = 0x0008;
             SystemInstructionsOutsideProtectedModeTests.SeedRealModeInvalidOpcodeVector(bus);
@@ -154,7 +154,7 @@ namespace RetroCore.CPU.Intelx86.Tests.Instructions
         {
             // 80286 Programmer's Reference Manual, Real Address Mode Exceptions:
             // "Interrupt 6; VERR is not recognized in Real Address Mode" (286prm.txt line 13795).
-            // Until 2026-11-10 this test expected the instruction to run in real mode.
+            // Earlier this test expected the instruction to run in real mode.
             var (cpu, bus) = MakeCpu286(0x0F, 0x00, 0xE0);   // VERR AX
             cpu.Registers.AX = 0x0000;
             SystemInstructionsOutsideProtectedModeTests.SeedRealModeInvalidOpcodeVector(bus);
@@ -169,7 +169,7 @@ namespace RetroCore.CPU.Intelx86.Tests.Instructions
         {
             // 80286 Programmer's Reference Manual, Real Address Mode Exceptions:
             // "Interrupt 6; VERR is not recognized in Real Address Mode" (286prm.txt line 13795).
-            // Until 2026-11-10 this test expected the instruction to run in real mode.
+            // Earlier this test expected the instruction to run in real mode.
             var (cpu, bus) = MakeCpu286(0x0F, 0x00, 0xE0);   // VERR AX
             cpu.Registers.AX = 0x0007;
             SystemInstructionsOutsideProtectedModeTests.SeedRealModeInvalidOpcodeVector(bus);
@@ -186,7 +186,7 @@ namespace RetroCore.CPU.Intelx86.Tests.Instructions
         {
             // 80286 Programmer's Reference Manual, Real Address Mode Exceptions:
             // "Interrupt 6; VERW is not recognized in Real Address Mode" (286prm.txt line 13795).
-            // Until 2026-11-10 this test expected the instruction to run in real mode.
+            // Earlier this test expected the instruction to run in real mode.
             var (cpu, bus) = MakeCpu286(0x0F, 0x00, 0xE8);   // VERW AX
             cpu.Registers.AX = 0x0010;
             SystemInstructionsOutsideProtectedModeTests.SeedRealModeInvalidOpcodeVector(bus);
@@ -201,7 +201,7 @@ namespace RetroCore.CPU.Intelx86.Tests.Instructions
         {
             // 80286 Programmer's Reference Manual, Real Address Mode Exceptions:
             // "Interrupt 6; VERW is not recognized in Real Address Mode" (286prm.txt line 13795).
-            // Until 2026-11-10 this test expected the instruction to run in real mode.
+            // Earlier this test expected the instruction to run in real mode.
             var (cpu, bus) = MakeCpu286(0x0F, 0x00, 0xE8);   // VERW AX
             cpu.Registers.AX = 0x0000;
             SystemInstructionsOutsideProtectedModeTests.SeedRealModeInvalidOpcodeVector(bus);

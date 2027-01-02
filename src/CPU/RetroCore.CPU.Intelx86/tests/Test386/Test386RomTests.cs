@@ -33,8 +33,7 @@ namespace RetroCore.CPU.Intelx86.Tests.Test386
     /// <para>The ROMs are not checked in. Build them with tests/Test386/build-test386.ps1, which
     /// puts them in %LOCALAPPDATA%\RetroCore\test386. Without them these tests fail and say
     /// so.</para>
-    /// <para>Plan item 5c (src/docs/pcat386-boot-plan.md). Added 2026-11-10 at Ronny's
-    /// request, to find the CPU's faults with a test suite rather than one operating-system
+    /// <para>The ROMs find the CPU's faults with a test suite rather than one operating-system
     /// crash at a time.</para>
     /// </remarks>
     [TestFixture]

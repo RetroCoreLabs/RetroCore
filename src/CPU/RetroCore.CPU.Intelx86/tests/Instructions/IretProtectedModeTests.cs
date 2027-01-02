@@ -11,7 +11,7 @@ using NUnit.Framework;
 namespace RetroCore.CPU.Intelx86.Tests.Instructions
 {
     /// <summary>
-    /// Phase C-11 + C-12 (2026-05-19) — verifies 32-bit IRET dword pop
+    /// Verifies 32-bit IRET dword pop
     /// and IRET CPL restore (pop SS:SP when returning to less-privileged
     /// ring). Width is keyed off the running CS descriptor's D bit;
     /// CPL restore is keyed off the popped CS RPL vs current CPL.
@@ -28,7 +28,7 @@ namespace RetroCore.CPU.Intelx86.Tests.Instructions
             cpu.Reset();
 
             // GDT[1]: code DPL=0 base 0xA0000 limit 0xFFFFF, flags optionally D=1.
-            // The code limits were 0xFFFF until 2026-11-10, when IRET started checking
+            // The code limits were 0xFFFF before IRET started checking
             // the return offset against the limit ("Instruction pointer must be within
             // code segment boundaries, else #GP(0)", i486 Programmer's Reference Manual,
             // IRET, 486prm.txt line 29456): the 32-bit tests return above 64 KB.
@@ -77,7 +77,7 @@ namespace RetroCore.CPU.Intelx86.Tests.Instructions
             cpu.ExecuteOne();
         }
 
-        // ── Phase C-11 — 32-bit IRET dword pop ──────────────────────────
+        // ── 32-bit IRET dword pop ──────────────────────────
 
         [Test]
         public void Iret_32BitCs_PopsDwordFrame()
@@ -85,7 +85,7 @@ namespace RetroCore.CPU.Intelx86.Tests.Instructions
             var (cpu, bus) = MakeCpu386Pm(cs32Bit: true, cpl: 0);
             // Lay out the return frame at SS:SP = 0xB0000 + 0x200:
             //   [SP+0..3]  = EIP   = 0x000FBEEF (above 64 KB, inside the code limit;
-            //                                    0xDEADBEEF until 2026-11-10, past it)
+            //                                    0xDEADBEEF earlier, past it)
             //   [SP+4..7]  = CS    = 0x0008 (dword, low 16 = selector)
             //   [SP+8..11] = EFLAGS = 0x00000202 (IF + reserved bit 1)
             uint stackPhys = cpu.Registers.State.SsBase + cpu.Registers.SP;
@@ -120,7 +120,7 @@ namespace RetroCore.CPU.Intelx86.Tests.Instructions
                 "16-bit IRET advances SP by 6 (3 words)");
         }
 
-        // ── Phase C-12 — IRET CPL restore ───────────────────────────────
+        // ── IRET CPL restore ───────────────────────────────
 
         [Test]
         public void Iret_ReturnToLessPrivilegedRing_PopsSsSp16Bit()

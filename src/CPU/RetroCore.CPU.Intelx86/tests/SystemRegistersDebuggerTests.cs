@@ -18,7 +18,7 @@ namespace RetroCore.CPU.Intelx86.Tests
     /// <remarks>
     /// Without them a protected-mode address such as 040F:1A58 (an LDT selector and an
     /// offset, as Windows 3.11 reports a fault) cannot be turned into a memory address from
-    /// the debugger: the LDT's base and the GDT's base are needed. On 2026-11-09 cpu.reg CR0,
+    /// the debugger: the LDT's base and the GDT's base are needed. Earlier cpu.reg CR0,
     /// GDTR and LDTR all answered "Cannot evaluate".
     /// </remarks>
     [TestFixture]

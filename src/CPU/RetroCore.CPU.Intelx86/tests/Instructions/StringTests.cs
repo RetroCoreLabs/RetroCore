@@ -83,7 +83,7 @@ namespace RetroCore.CPU.Intelx86.Tests.Instructions
         [Test]
         public void RepMovsb_CopiesCxBytes()
         {
-            // F3 A4 — REP MOVSB. One repetition per ExecuteOne call since 2026-11-20 (RepTestRun).
+            // F3 A4 — REP MOVSB. One repetition per ExecuteOne call (RepTestRun).
             var (cpu, bus) = MakeCpu(0xF3, 0xA4);
             cpu.Registers.SI = 0x0100;
             cpu.Registers.DI = 0x0200;

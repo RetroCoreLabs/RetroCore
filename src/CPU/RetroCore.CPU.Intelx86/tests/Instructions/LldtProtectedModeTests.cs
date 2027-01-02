@@ -15,7 +15,7 @@ namespace RetroCore.CPU.Intelx86.Tests.Instructions
     /// </summary>
     /// <remarks>
     /// The instruction must load the LDT descriptor's base and limit from the GDT, not only
-    /// the selector. Before 2026-11-02 it stored the selector alone, the LDT limit stayed 0,
+    /// the selector. Earlier it stored the selector alone, the LDT limit stayed 0,
     /// and MINIX 2.0.4 took a general protection fault on its first POP ES of an LDT selector.
     /// </remarks>
     [TestFixture]

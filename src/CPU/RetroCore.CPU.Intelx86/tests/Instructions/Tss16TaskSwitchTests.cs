@@ -19,7 +19,7 @@ namespace RetroCore.CPU.Intelx86.Tests.Instructions
     /// least 2B. The i486 PRM 1992 gives the descriptor types 1 and 3, that CR3 is not changed
     /// and that VM is cleared. The Intel SDM vol. 3A (Task Management, page 7-16) says the upper
     /// halves of the general registers are "modified and not maintained", but not to what. The
-    /// emulator sets them to FFFF and loads FS and GS with null (owner's decision of 2026-11-10,
+    /// emulator sets them to FFFF and loads FS and GS with null (owner's decision,
     /// not measured on a real 486; Nuget/BUGS.md). The test that pins that choice says so.
     /// </remarks>
     [TestFixture]
@@ -86,7 +86,7 @@ namespace RetroCore.CPU.Intelx86.Tests.Instructions
         public void JmpTo286Tss_SetsUpperHalvesFfffAndNullsFsGs_OwnerDecisionNotMeasured()
         {
             // Intel: the upper halves are "modified and not maintained" (SDM vol. 3A, page 7-16),
-            // value not given. FFFF and null FS/GS: owner's decision of 2026-11-10, NOT verified
+            // value not given. FFFF and null FS/GS: owner's decision, NOT verified
             // on a real 486 (Nuget/BUGS.md). test386.asm expects the same.
             var (cpu, _) = Make();
             ref CpuState8086 s = ref cpu.Registers.State;

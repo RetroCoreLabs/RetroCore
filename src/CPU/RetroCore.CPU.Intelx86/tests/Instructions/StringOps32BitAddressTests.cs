@@ -18,7 +18,7 @@ namespace RetroCore.CPU.Intelx86.Tests.Instructions
     /// <para>With 32-bit addressing the 80386 uses ESI, EDI and ECX for every string
     /// instruction (80386 Programmer's Reference Manual, the MOVS, STOS, LODS, CMPS, SCAS,
     /// INS and OUTS pages, and REP: "ECX if the address-size attribute is 32").</para>
-    /// <para>Found 2026-11-02 on SCO Xenix 386 2.3.4: its kernel copies the boot information
+    /// <para>Found on SCO Xenix 386 2.3.4: its kernel copies the boot information
     /// with MOVSD to EDI = 0x11624. The emulator cut the index to 16 bits and wrote 0x1624,
     /// the kernel read 0 back as its first free page and tested memory over its own code.
     /// INS and OUTS used SI / DI / CX whatever the address size.</para>

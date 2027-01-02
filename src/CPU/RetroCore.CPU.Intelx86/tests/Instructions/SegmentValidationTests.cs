@@ -12,7 +12,6 @@ using NUnit.Framework;
 namespace RetroCore.CPU.Intelx86.Tests.Instructions
 {
     /// <summary>
-    /// Phase 3 of the 286/386/486 mode-handling fix (docs/protected-mode.md).
     /// Validates the protected-mode descriptor rules now enforced on an explicit
     /// data / stack segment load (MOV Sreg / POP Sreg / LDS / LES / LxS) through
     /// <see cref="Operand.WriteSeg"/> → <see cref="SegmentLoader.LoadDataChecked"/>.
@@ -89,7 +88,7 @@ namespace RetroCore.CPU.Intelx86.Tests.Instructions
 
         // The load is called directly here, outside the CPU step, so a fault comes out as
         // the thrown Cpu8086FaultException; Cpu8086.ExecuteOne catches it, puts EIP and ESP
-        // back to the start of the instruction and delivers it (since 2026-11-09, see
+        // back to the start of the instruction and delivers it (see
         // SegmentLoadFaultRestartTests, which run the real instructions through the step and
         // check the handler is entered with the right frame). Before that the loader
         // delivered the fault itself and these tests checked the handler address.

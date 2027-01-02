@@ -11,7 +11,7 @@ using NUnit.Framework;
 namespace RetroCore.CPU.Intelx86.Tests.Instructions
 {
     /// <summary>
-    /// Phase C-10 (2026-05-18) — verifies the 32-bit gate push width
+    /// Verifies the 32-bit gate push width
     /// in protected-mode INT delivery. 32-bit gates (type 0xE / 0xF)
     /// push 4-byte EFLAGS / CS / EIP frames; 16-bit gates (type 0x6 /
     /// 0x7) push 2-byte words. The width is determined by the gate

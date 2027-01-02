@@ -12,7 +12,7 @@ namespace RetroCore.CPU.Intelx86.Tests.Instructions
     /// <summary>
     /// Arithmetic-family instruction tests — ADD, ADC, SUB, SBB, CMP,
     /// INC, DEC, NEG, plus the Group-1 (<c>0x80..0x83</c>) and Group-4/5
-    /// (<c>0xFE</c>/<c>0xFF</c>) sub-dispatch entry points landed in Phase 3.
+    /// (<c>0xFE</c>/<c>0xFF</c>) sub-dispatch entry points.
     /// Each test follows the three-step setup / execute / assert pattern.
     /// </summary>
     [TestFixture]

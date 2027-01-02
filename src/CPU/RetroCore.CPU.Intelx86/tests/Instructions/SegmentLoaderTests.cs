@@ -11,7 +11,7 @@ using NUnit.Framework;
 namespace RetroCore.CPU.Intelx86.Tests.Instructions
 {
     /// <summary>
-    /// Phase C-4 (2026-05-18) — verifies the central
+    /// Verifies the central
     /// <see cref="SegmentLoader"/> path. Covers (1) real-mode shadow
     /// installation (selector shifted left 4 → Base, 0xFFFF → Limit,
     /// 0x93 → Access), (2) protected-mode GDT walk with a seeded GDT,
@@ -68,7 +68,7 @@ namespace RetroCore.CPU.Intelx86.Tests.Instructions
         {
             // Only MOV SS and POP SS hold off interrupts; LSS, far RET, IRET and a task
             // switch also load SS and do not (i486 PRM 1992, 486prm.txt lines
-            // 10087-10091). Until 2026-11-09 this test expected every SS load to set it.
+            // 10087-10091). Earlier this test expected every SS load to set it.
             var (cpu, _) = MakeCpu386();
             cpu.Registers.State.InterruptInhibit = false;
             SegmentLoader.Load(ref cpu.Registers.State, segIndex: 2, selector: 0x5000);
@@ -162,7 +162,7 @@ namespace RetroCore.CPU.Intelx86.Tests.Instructions
             cpu.Registers.State.DsAccess = 0x93;
 
             // Selector 0x0018 → index 3 → byte 0x18 → +7 = 0x1F, far past limit 0x0F.
-            // Phase C-8 (2026-05-18): raises #GP(selector). With IDT not
+            // Raises #GP(selector). With IDT not
             // wired (IdtrLimit == 0) the fault path logs and continues
             // WITHOUT updating either the selector or the shadow —
             // silicon-correct "fault prevents the load entirely".

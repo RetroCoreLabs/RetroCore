@@ -18,8 +18,8 @@ namespace RetroCore.CPU.Intelx86.Tests.Instructions
     /// control register bits (486prm.txt lines 21880-21886): "The ET (Extention Type) bit of
     /// the CR0 control register is used in the Intel386 processor to indicate whether the math
     /// coprocessor in the system is an Intel287 (ET = 0) or an Intel387 DX (ET = 1). This bit
-    /// is not used by Intel486 processor hardware. The ET bit is hardwired to 1." Until
-    /// 2026-11-10 MOV CR0 stored bit 4 as written on the 486 too. Found comparing the core with
+    /// is not used by Intel486 processor hardware. The ET bit is hardwired to 1." Earlier
+    /// MOV CR0 stored bit 4 as written on the 486 too. Found comparing the core with
     /// the manual.
     /// </remarks>
     [TestFixture]

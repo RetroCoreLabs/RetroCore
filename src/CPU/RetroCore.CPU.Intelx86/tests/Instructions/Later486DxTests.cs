@@ -60,7 +60,7 @@ namespace RetroCore.CPU.Intelx86.Tests.Instructions
             Assert.That((cpu.Registers.EAX >> 8) & 0xFu, Is.EqualTo(4u), "family");
             Assert.That((cpu.Registers.EAX >> 4) & 0xFu, Is.EqualTo(1u), "model: i486 DX");
             Assert.That(cpu.Registers.EAX >> 12, Is.EqualTo(0u), "bits 12 and up");
-            // The stepping digit is the owner's choice of 2026-12-26, not Intel's.
+            // The stepping digit is the owner's choice, not Intel's.
             Assert.That(cpu.Registers.EAX, Is.EqualTo(0x00000415u), "the whole signature");
             Assert.That(cpu.Registers.EBX, Is.EqualTo(0u));
             Assert.That(cpu.Registers.ECX, Is.EqualTo(0u));

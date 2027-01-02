@@ -20,7 +20,7 @@ namespace RetroCore.CPU.Intelx86.Tests.Instructions
     /// the instruction to be restarted". Table 9-6 (pages 172-173) marks the page fault
     /// restartable for any memory reference. The page fault handler returns with IRET to the
     /// SS:SP its frame holds, so only the program's own SS:SP lets the program go on.</para>
-    /// <para>Before 2026-11-08 the emulator put SP back but kept the new SS, so the page fault
+    /// <para>Earlier the emulator put SP back but kept the new SS, so the page fault
     /// frame held the level-1 SS with the user's SP (Nuget/BUGS.md "Intel x86, a fault after
     /// a stack switch keeps the new SS").</para>
     /// <para>The fixture runs user code at level 3. INT 80h and the call gate go to level 1,

@@ -24,7 +24,7 @@ namespace RetroCore.CPU.Intelx86.Tests.Instructions
     /// rights are combined (the stricter wins). §6.4.3: "Access to inner stack during
     /// ring-crossing CALL/INT" is checked as a privilege-level 0 reference even if CPL = 3.
     /// §9.8.14: the #PF error code has P (a rights violation, not a missing page), W/R and U/S.</para>
-    /// <para>Before 2026-11-04 the emulator checked none of the rights at CPL 3, enforced R/W only
+    /// <para>Earlier the emulator checked none of the rights at CPL 3, enforced R/W only
     /// when CR0.WP was set, skipped every check on a TLB hit, did not set the dirty bit on a
     /// write that hit an entry loaded by a read, and set error-code bit 4 on an instruction
     /// fetch.</para>
@@ -190,7 +190,7 @@ namespace RetroCore.CPU.Intelx86.Tests.Instructions
             // a fault is reported point to the instruction causing the fault", and the handler
             // restarts it; §9.8.12: a stack fault is "restartable in all cases". SCO Xenix 386:
             // its shell lost 4 bytes of stack on every such fault after fork and popped the
-            // wrong saved registers (traced 2026-11-04).
+            // wrong saved registers (traced).
             var (cpu, bus) = MakeRing3(pdeHigh: UserRw, pteData: UserRo, 0x6A, 0x00);   // PUSH 0
             cpu.Registers.State.ESP = DataLinear + 0x100u;
             cpu.ExecuteOne();

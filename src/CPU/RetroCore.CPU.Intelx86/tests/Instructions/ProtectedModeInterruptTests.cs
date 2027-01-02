@@ -11,7 +11,7 @@ using NUnit.Framework;
 namespace RetroCore.CPU.Intelx86.Tests.Instructions
 {
     /// <summary>
-    /// Phase C-7 (2026-05-18) — verifies protected-mode interrupt
+    /// Verifies protected-mode interrupt
     /// delivery via the IDT. Covers (1) INT n in PE=1 reads the IDT
     /// gate, not the real-mode IVT; (2) interrupt gate clears IF,
     /// trap gate preserves IF; (3) error code push when applicable;
