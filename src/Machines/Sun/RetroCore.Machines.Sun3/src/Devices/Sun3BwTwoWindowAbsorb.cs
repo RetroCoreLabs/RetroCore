@@ -44,6 +44,7 @@ namespace RetroCore.Machines.Sun3.Devices
     /// install its own absorb stub at the relevant base.</para>
     /// </remarks>
     // A part of the memory map, not one chip: no maker, part number or year is stated.
+    // No document was found for what the unused part of the window gives: the text rests on the code.
     [Chip(0,
         Name = "Screen card window, unused part",
         Description = "The parts of the 2 MB address window of the P4 screen card where no register and no video memory lies: a read gives $FF and a write is lost.")]
