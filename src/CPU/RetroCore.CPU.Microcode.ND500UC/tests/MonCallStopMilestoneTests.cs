@@ -447,6 +447,48 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
         }
 
         /// <summary>
+        /// Before a monitor call writes its message, the microprogram reads the function word of the message (010470B, 010471B).
+        /// While that word is 3, 4 or 5 it reads the two words at 40B and looks again (010472B to 010500B): nothing is written. When
+        /// the word is something else, the message is written as usual.
+        /// </summary>
+        /// <remarks>
+        /// The guide (ND-05.012.01, chapter 13) has no function 3, 4 or 5 in its list.
+        /// </remarks>
+        /// <param name="busy">
+        /// The value of the function word that holds the monitor call back.
+        /// </param>
+        [TestCase(3)]
+        [TestCase(4)]
+        [TestCase(5)]
+        public void MonCall_WaitsWhileTheFunctionWordIs3To5(int busy)
+        {
+            CpuND500UC cpu = ActivatedMonStart(out Nd3022Model nd3022, out _, out _);
+            ushort[] m = nd3022.Nd100Memory;
+            int ticks = 0;
+            while (cpu.State.Mpc != 0x1138)                 // 010470B
+            {
+                cpu.Tick();
+                ticks++;
+                Assert.That(ticks, Is.LessThan(5000), "the monitor call never started");
+            }
+
+            ushort function = m[MsgBase + 6];
+            m[MsgBase + 6] = (ushort)busy;
+            for (int i = 0; i < 5000; i++)
+            {
+                cpu.Tick();
+            }
+
+            Assert.That(cpu.ExecCount[0x1140], Is.GreaterThan(10), "010500B, the way round");
+            Assert.That(m[MsgBase + 9], Is.Zero, "nothing written yet");
+
+            m[MsgBase + 6] = function;
+            Assert.That(cpu.RunUntil(IdleLow, IdleHigh, 20000), Is.True, $"not back in the idle loop; at {Convert.ToString(cpu.State.Mpc, 8)}B");
+            Assert.That(m[MsgBase + 9], Is.EqualTo((ushort)1), "the monitor call is reported");
+            Assert.That(m[MsgBase + 2], Is.EqualTo((ushort)3), "answered");
+        }
+
+        /// <summary>
         /// The copy of the continue function 26B moves the exact number of bytes: whole 32-bit words in the loop (010257B, 010260B), then
         /// the rest by the count's two lowest bits (010250B to 010256B): one byte from the high half of the next ND-100 word (010261B to
         /// 010263B), two bytes (010264B, 010265B) or three (010266B to 010270B). The byte after the last one is left alone.
