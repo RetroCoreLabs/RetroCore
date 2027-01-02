@@ -51,8 +51,45 @@ namespace RetroCore.Buses.SCSI
     /// <para>While it records, the same edges go to a <see cref="ScsiTransferReader"/>, which tells them as
     /// transfers: one for each command, from the call of the device to its last message.</para>
     /// </remarks>
-    public sealed class ScsiBusActivitySource : TracedBusActivitySourceBase, IBusTransferSource, IBusEventSource, IBusMemberSource
+    public sealed class ScsiBusActivitySource : TracedBusActivitySourceBase, IBusTransferSource, IBusEventSource, IBusMemberSource, IBusFilterFields
     {
+        // The keys this bus's own recording test takes as keeping terms.
+        private static readonly string[] s_ownFilterKeys = { "kind", "phase", "target" };
+
+        // What this bus can filter on, in the order of the Field* constants. The number of phase: is the phase as the
+        // three lines MSG, C/D and I/O give it (0 to 7, as PhaseBits names them).
+        private static readonly BusFilterField[] s_filterFields =
+        {
+            BusFilterField.OfNames("kind", "what was recorded", new[]
+            {
+                new BusFilterValue("control", 1L << FieldKindControl, "a signal edge", "lines"),
+                new BusFilterValue("data", 1L << FieldKindData, "a byte handed over", "byte", "bytes"),
+                new BusFilterValue("command", 1L << FieldKindCommand, "a whole command block", "commands", "cdb"),
+            }),
+            BusFilterField.OfNames("phase", "the bus phase", new[]
+            {
+                new BusFilterValue("data-out", 1L << 0, "data to the device", "0"),
+                new BusFilterValue("data-in", 1L << 1, "data from the device", "1"),
+                new BusFilterValue("command", 1L << 2, "the command block", "2"),
+                new BusFilterValue("status", 1L << 3, "the status byte", "3"),
+                new BusFilterValue("4", 1L << 4, string.Empty),
+                new BusFilterValue("5", 1L << 5, string.Empty),
+                new BusFilterValue("msg-out", 1L << 6, "a message to the device", "message-out", "6"),
+                new BusFilterValue("msg-in", 1L << 7, "a message from the device", "message-in", "7"),
+            }),
+            BusFilterField.OfDecimal("target", "the SCSI id of the selected device; a signal edge does not carry it", 0, 7, "who", "device"),
+            BusFilterField.OfHex("value", "the byte handed over", 0, 0xFF),
+        };
+
+        private const int FieldKind = 0;
+        private const int FieldPhase = 1;
+        private const int FieldTarget = 2;
+        private const int FieldValue = 3;
+
+        private const int FieldKindControl = 0;
+        private const int FieldKindData = 1;
+        private const int FieldKindCommand = 2;
+
         /// <summary>Phases are the low three control bits.</summary>
         private const int PhaseCount = 8;
 
@@ -163,6 +200,34 @@ namespace RetroCore.Buses.SCSI
         }
 
         /// <inheritdoc/>
+        public IReadOnlyList<BusFilterField> FilterFields => s_filterFields;
+
+        /// <inheritdoc/>
+        public long FilterFieldValue(in BusTraceRecord record, int field)
+        {
+            // As OnEdge and EndBlock make them. A signal edge: the phase as address, the lines as value, the data
+            // byte as member. A byte: the phase as address, the byte as value, its place in the phase times 16
+            // plus the target as member. A command block: address 2, the target in bits 16 and up of the value.
+            switch (field)
+            {
+                case FieldKind:
+                    return record.Kind == BusActivityKind.Control ? FieldKindControl
+                        : record.Kind == BusActivityKind.Data ? FieldKindData
+                        : record.Kind == BusActivityKind.Command ? FieldKindCommand : BusRecordFilter.NoValue;
+                case FieldPhase:
+                    return record.Address & 7;
+                case FieldTarget:
+                    long target = record.Kind == BusActivityKind.Data ? record.Member & 0xF
+                        : record.Kind == BusActivityKind.Command ? (record.Value >> 16) & 0xFF : UnknownTarget;
+                    return target == UnknownTarget ? BusRecordFilter.NoValue : target;
+                case FieldValue:
+                    return record.Kind == BusActivityKind.Data ? record.Value : BusRecordFilter.NoValue;
+                default:
+                    return BusRecordFilter.NoValue;
+            }
+        }
+
+        /// <inheritdoc/>
         public override string DescribeRecord(in BusTraceRecord record)
         {
             string phase = DescribePosition(record.Address);
@@ -195,6 +260,9 @@ namespace RetroCore.Buses.SCSI
         {
             _bus.OnBusActivity -= _handler;
         }
+
+        /// <inheritdoc/>
+        protected override string[] OwnFilterKeys => s_ownFilterKeys;
 
         /// <inheritdoc/>
         protected override bool CheckTerm(in BusTraceFilterTerm term, out string error)

@@ -43,6 +43,9 @@ namespace RetroCore.Buses.Econet
     /// </remarks>
     public sealed class EconetBusActivitySource : TracedBusActivitySourceBase, IBusTransferSource, IBusEventSource, IBusMemberSource
     {
+        // The keys this bus's own recording test takes as keeping terms.
+        private static readonly string[] s_ownFilterKeys = { "station", "port" };
+
         /// <summary>Station numbers are a byte.</summary>
         private const int StationCount = 256;
 
@@ -159,6 +162,9 @@ namespace RetroCore.Buses.Econet
         {
             _bus.SetFrameObserver(null);
         }
+
+        /// <inheritdoc/>
+        protected override string[] OwnFilterKeys => s_ownFilterKeys;
 
         /// <inheritdoc/>
         protected override bool CheckTerm(in BusTraceFilterTerm term, out string error)

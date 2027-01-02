@@ -211,6 +211,65 @@ namespace RetroCore.Buses.Isa.Tests
         }
 
         /// <summary>
+        /// A term with a minus sign takes those events away from what is recorded: the port, then the interrupts.
+        /// </summary>
+        [Test]
+        public void TermWithMinus_TakesThoseEventsAwayFromWhatIsRecorded()
+        {
+            (IsaBus bus, IsaBusTests.TestBoard board, TestCard8 card) = OneCard();
+            IsaBusActivitySource trace = bus.Activity;
+            trace.SetTracing(true);
+
+            Assert.That(trace.TrySetFilter("-port:300", out string error), Is.True, error);
+            board.Bus.WriteIO(0x300, 0x01);
+            board.Bus.WriteIO(0x301, 0x02);
+            card.Drive(true);
+            Assert.That(trace.Recorder.Count, Is.EqualTo(2), Lines(trace));
+            Assert.That(trace.Recorder.Get(0).Address, Is.EqualTo(0x301u));
+            Assert.That(trace.Recorder.Get(1).Kind, Is.EqualTo(BusActivityKind.Control), "an interrupt has no port, so -port: leaves it");
+
+            Assert.That(trace.TrySetFilter("kind:io,irq -kind:irq", out error), Is.True, error);
+            card.Drive(false);
+            board.Bus.ReadIO(0x300);
+            Assert.That(trace.Recorder.Count, Is.EqualTo(3), Lines(trace));
+            Assert.That(trace.Recorder.Get(2).Kind, Is.EqualTo(BusActivityKind.IoRead));
+
+            Assert.That(trace.TrySetFilter(string.Empty, out error), Is.True, error);
+            card.Drive(true);
+            Assert.That(trace.Recorder.Count, Is.EqualTo(4), "an empty filter takes nothing away any more");
+        }
+
+        /// <summary>
+        /// The bus hands out its fields, and each gives the right number for a recorded event: a filter for what is
+        /// shown picks the events by kind, port, card, interrupt line and value.
+        /// </summary>
+        [Test]
+        public void Fields_GiveTheNumbersOfARecordedEvent()
+        {
+            (IsaBus bus, IsaBusTests.TestBoard board, TestCard8 card) = OneCard();
+            IsaBusActivitySource trace = bus.Activity;
+            trace.SetTracing(true);
+            board.Bus.WriteIO(0x302, 0x5A);   // record 0
+            board.Bus.ReadIO(0x301);          // record 1
+            card.Drive(true);                 // record 2: the card's interrupt line
+            BusTraceRecorder r = trace.Recorder;
+            Assert.That(r.Count, Is.EqualTo(3), Lines(trace));
+            long irqLine = r.Get(2).Address;
+
+            Assert.That(Shown(trace, "kind:out"), Is.EqualTo("0"));
+            Assert.That(Shown(trace, "kind:in"), Is.EqualTo("1"));
+            Assert.That(Shown(trace, "kind:io"), Is.EqualTo("0 1"));
+            Assert.That(Shown(trace, "kind:irq"), Is.EqualTo("2"));
+            Assert.That(Shown(trace, "kind:io port:302"), Is.EqualTo("0"));
+            Assert.That(Shown(trace, "kind:io value:5A"), Is.EqualTo("0"));
+            Assert.That(Shown(trace, "who:1"), Is.EqualTo("0 1 2"));
+            Assert.That(Shown(trace, "slot:2"), Is.EqualTo(string.Empty));
+            Assert.That(Shown(trace, "kind:irq irq:" + irqLine), Is.EqualTo("2"));
+            Assert.That(Shown(trace, "-irq:" + irqLine), Is.EqualTo("0 1"));
+            Assert.That(Shown(trace, "text:\"write 0302h\""), Is.EqualTo("0"));
+        }
+
+        /// <summary>
         /// A filter the bus cannot use is refused in plain words, and the old one stays.
         /// </summary>
         /// <param name="text">
@@ -219,7 +278,8 @@ namespace RetroCore.Buses.Isa.Tests
         /// <param name="expected">
         /// Words the refusal must contain.
         /// </param>
-        [TestCase("addr:300", "knows card:, port: and kind:")]
+        [TestCase("addr:300", "has no 'addr:'. It knows: kind:, port:, card:, irq:, dma:, value:")]
+        [TestCase("-kind:fetch", "It takes in, out, io, irq, dma")]
         [TestCase("port:3F8-3F0", "is not a port or port range")]
         [TestCase("port:10000", "is not a port or port range")]
         [TestCase("kind:fetch", "is not a kind the ISA bus records")]
@@ -365,6 +425,21 @@ namespace RetroCore.Buses.Isa.Tests
             FieldInfo? field = typeof(SystemBus).GetField("IOAccessed", BindingFlags.Instance | BindingFlags.NonPublic);
             Assert.That(field, Is.Not.Null, "SystemBus.IOAccessed is a field-like event");
             return (Delegate?)field!.GetValue(bus);
+        }
+
+        // The indexes of the recorded events a filter for what is shown lets through, as "0 2".
+        private static string Shown(IsaBusActivitySource trace, string text)
+        {
+            Assert.That(BusRecordFilter.TryCompile(text, trace, trace.DescribeRecord, out BusRecordFilter? filter, out string error), Is.True, error);
+            System.Text.StringBuilder shown = new System.Text.StringBuilder();
+            for (int i = 0; i < trace.Recorder.Count; i++)
+            {
+                if (filter!.Shows(trace.Recorder.Get(i)))
+                {
+                    shown.Append(shown.Length > 0 ? " " : string.Empty).Append(i);
+                }
+            }
+            return shown.ToString();
         }
 
         // Every record in words, for a failure message.

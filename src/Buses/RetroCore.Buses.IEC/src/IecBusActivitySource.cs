@@ -60,6 +60,9 @@ namespace RetroCore.Buses.IEC
     /// </remarks>
     public sealed class IecBusActivitySource : TracedBusActivitySourceBase, IBusTransferSource, IBusLineSource, IBusEventSource
     {
+        // The keys this bus's own recording test takes as keeping terms.
+        private static readonly string[] s_ownFilterKeys = { "kind", "line" };
+
         /// <summary>Bits in <see cref="IECLine"/>; one position per bit.</summary>
         private const int LineCount = 8;
 
@@ -363,6 +366,9 @@ namespace RetroCore.Buses.IEC
             _feeding = false;
             StopWaitingForAByte();
         }
+
+        /// <inheritdoc/>
+        protected override string[] OwnFilterKeys => s_ownFilterKeys;
 
         /// <inheritdoc/>
         protected override bool CheckTerm(in BusTraceFilterTerm term, out string error)

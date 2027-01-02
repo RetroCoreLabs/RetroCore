@@ -255,6 +255,14 @@ namespace RetroCore.Abstractions.Diagnostics
         public long Offered => _number;
 
         /// <summary>
+        /// Gets or sets the part of the recording filter the bus's own test does not do: the terms that take events
+        /// away (<c>-port:60</c>) and keeping terms on fields its own test does not know; null when there is none.
+        /// An event it does not show is not stored and takes no number. The bus sets it when its filter is set
+        /// (<see cref="BusRecordFilter.TryCompileForRecording"/>); the bus's own test comes before.
+        /// </summary>
+        public BusRecordFilter? Filter { get; set; }
+
+        /// <summary>
         /// Stores one event.
         /// </summary>
         /// <param name="time">
@@ -277,6 +285,11 @@ namespace RetroCore.Abstractions.Diagnostics
         /// </param>
         public void Add(ulong time, uint address, uint value, BusActivityKind kind, int member, int chip = 0)
         {
+            BusRecordFilter? filter = Filter;
+            if (filter != null && !filter.Shows(new BusTraceRecord(0, time, address, value, kind, member, chip)))
+            {
+                return;
+            }
             _number++;
             BusTraceOrder? order = Order;
             Store(order != null ? order.Next() : _number, time, address, value, kind, member, chip);

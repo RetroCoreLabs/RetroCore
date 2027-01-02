@@ -139,41 +139,59 @@ namespace RetroCore.Abstractions.Tests
         }
 
         /// <summary>
-        /// For recording, the keeping terms go back to the bus and only the terms that take away are compiled here.
+        /// For recording, the keeping terms on the bus's own keys go back to the bus; the terms that take away, and a
+        /// keeping term on a key that is not the bus's own, are compiled here.
         /// </summary>
         [Test]
-        public void ForRecording_OnlyTheTermsThatTakeAwayAreCompiled()
+        public void ForRecording_TheBusKeepsItsOwnKeepingTerms_AndTheRestIsCompiled()
         {
             List<BusTraceFilterTerm> written = new List<BusTraceFilterTerm>();
             Assert.That(BusTraceFilterText.TryParse("kind:out -port:60 card:1", written, out string error), Is.True, error);
-            List<BusTraceFilterTerm> keeping = new List<BusTraceFilterTerm>();
+            List<BusTraceFilterTerm> own = new List<BusTraceFilterTerm>();
 
-            Assert.That(BusRecordFilter.TryCompileTakingAway(written, s_bus, keeping, out BusRecordFilter? away, out error), Is.True, error);
+            Assert.That(BusRecordFilter.TryCompileForRecording(written, s_bus, new[] { "kind" }, own, out BusRecordFilter? shared, out error), Is.True, error);
 
-            Assert.That(keeping.Count, Is.EqualTo(2));
-            Assert.That(keeping[0].Key, Is.EqualTo("kind"));
-            Assert.That(keeping[1].Key, Is.EqualTo("card"));
-            Assert.That(away, Is.Not.Null);
-            Assert.That(away!.TakesAway(Out(0x60, 1)), Is.True);
-            Assert.That(away.TakesAway(In(0x61, 1)), Is.False, "the keeping terms are not this filter's business");
+            Assert.That(own.Count, Is.EqualTo(1));
+            Assert.That(own[0].Key, Is.EqualTo("kind"));
+            Assert.That(shared, Is.Not.Null);
+            Assert.That(shared!.Shows(Out(0x60, 1)), Is.False, "the port that is taken away");
+            Assert.That(shared.Shows(Out(0x61, 2)), Is.False, "card: is not one of the bus's own keys, so it is kept here");
+            Assert.That(shared.Shows(In(0x61, 1)), Is.True, "kind: is the bus's own business");
         }
 
         /// <summary>
-        /// Without a term that takes away there is no filter to ask while recording, and a bus that hands out no
-        /// fields refuses such a term.
+        /// With only terms for the bus's own test there is no filter for the recorder, and a bus that hands out no
+        /// fields refuses a term that takes away.
         /// </summary>
         [Test]
-        public void ForRecording_NoTakingAwayGivesNoFilter_AndABusWithoutFieldsRefusesIt()
+        public void ForRecording_OnlyOwnTermsGiveNoFilter_AndABusWithoutFieldsRefusesTakingAway()
         {
             List<BusTraceFilterTerm> written = new List<BusTraceFilterTerm>();
-            List<BusTraceFilterTerm> keeping = new List<BusTraceFilterTerm>();
+            List<BusTraceFilterTerm> own = new List<BusTraceFilterTerm>();
             Assert.That(BusTraceFilterText.TryParse("kind:out", written, out _), Is.True);
-            Assert.That(BusRecordFilter.TryCompileTakingAway(written, null, keeping, out BusRecordFilter? none, out _), Is.True);
+            Assert.That(BusRecordFilter.TryCompileForRecording(written, null, new[] { "kind" }, own, out BusRecordFilter? none, out _), Is.True);
             Assert.That(none, Is.Null);
+            Assert.That(own.Count, Is.EqualTo(1));
 
             Assert.That(BusTraceFilterText.TryParse("-kind:out", written, out _), Is.True);
-            Assert.That(BusRecordFilter.TryCompileTakingAway(written, null, keeping, out _, out string error), Is.False);
+            Assert.That(BusRecordFilter.TryCompileForRecording(written, null, new[] { "kind" }, own, out _, out string error), Is.False);
             Assert.That(error, Does.Contain("-kind:"));
+        }
+
+        /// <summary>
+        /// The recorder does not store an event its filter does not show, and gives it no number.
+        /// </summary>
+        [Test]
+        public void Recorder_DoesNotStoreWhatItsFilterDoesNotShow()
+        {
+            BusTraceRecorder recorder = new BusTraceRecorder(8) { Filter = Filter("-port:60") };
+            recorder.Add(1, 0x60, 0, BusActivityKind.IoRead, 1);
+            recorder.Add(2, 0x61, 0, BusActivityKind.IoRead, 1);
+            recorder.Add(3, 0x60, 0, BusActivityKind.IoWrite, 1);
+
+            Assert.That(recorder.Count, Is.EqualTo(1));
+            Assert.That(recorder.Get(0).Address, Is.EqualTo(0x61));
+            Assert.That(recorder.Get(0).Number, Is.EqualTo(1));
         }
 
         /// <summary>

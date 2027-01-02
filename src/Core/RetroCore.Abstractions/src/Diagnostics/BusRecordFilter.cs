@@ -29,10 +29,9 @@ namespace RetroCore.Abstractions.Diagnostics
     /// <c>text:"words"</c> looks for the words in what the bus says about the event, upper and lower case alike.
     /// </para>
     /// <para>
-    /// It is used in two places. For what is shown, the whole filter (<see cref="Shows"/>). For what is recorded, a bus
-    /// keeps its own fast test for the keeping terms and asks this class only for the terms that take away
-    /// (<see cref="TryCompileTakingAway"/>, <see cref="TakesAway"/>), so recording costs nothing more while no
-    /// such term is set.
+    /// It is used in two places. For what is shown, the whole filter (<see cref="TryCompile"/>). For what is recorded,
+    /// a bus keeps its own fast test for the keeping terms on its own keys and hands this class only the other terms
+    /// (<see cref="TryCompileForRecording"/>), so recording costs nothing more while no such term is set.
     /// </para>
     /// <para>
     /// The filter does not change after it is made, so one thread may make it and another use it.
@@ -111,30 +110,34 @@ namespace RetroCore.Abstractions.Diagnostics
         }
 
         /// <summary>
-        /// Makes the filter a bus asks while it records: only the terms that take away. The keeping terms stay with
-        /// the bus's own test.
+        /// Makes the filter a bus's recorder asks while it records. The bus keeps its own fast test for the keeping
+        /// terms on its own keys; every other term goes into this filter: the terms that take away, and keeping terms
+        /// on a field the bus's own test does not know.
         /// </summary>
         /// <param name="terms">All terms of the recording filter, as <see cref="BusTraceFilterText.TryParse"/> gave them.</param>
-        /// <param name="fields">The bus; null when the bus hands out no fields, and a term that takes away is then refused.</param>
-        /// <param name="keeping">Where the keeping terms go, for the bus's own test; cleared first.</param>
-        /// <param name="takingAway">The filter of the terms that take away; null when there is none.</param>
+        /// <param name="fields">The bus; null when the bus hands out no fields, and only terms for its own test are then taken.</param>
+        /// <param name="ownKeys">The keys the bus's own test takes as keeping terms.</param>
+        /// <param name="own">Where the terms for the bus's own test go; cleared first.</param>
+        /// <param name="shared">The filter of the other terms, for <see cref="BusTraceRecorder.Filter"/>; null when there is none.</param>
         /// <param name="error">Why a term was refused, in plain words; empty when all were taken.</param>
-        /// <returns>True when every term that takes away was taken.</returns>
-        public static bool TryCompileTakingAway(IReadOnlyList<BusTraceFilterTerm> terms, IBusFilterFields? fields, List<BusTraceFilterTerm> keeping,
-            out BusRecordFilter? takingAway, out string error)
+        /// <returns>True when every term that is not for the bus's own test was taken.</returns>
+        public static bool TryCompileForRecording(IReadOnlyList<BusTraceFilterTerm> terms, IBusFilterFields? fields, string[] ownKeys, List<BusTraceFilterTerm> own,
+            out BusRecordFilter? shared, out string error)
         {
             if (terms == null) throw new ArgumentNullException(nameof(terms));
-            if (keeping == null) throw new ArgumentNullException(nameof(keeping));
-            keeping.Clear();
-            takingAway = null;
+            if (ownKeys == null) throw new ArgumentNullException(nameof(ownKeys));
+            if (own == null) throw new ArgumentNullException(nameof(own));
+            own.Clear();
+            shared = null;
             error = string.Empty;
-            List<Term>? away = null;
+            List<Term>? others = null;
             for (int i = 0; i < terms.Count; i++)
             {
                 BusTraceFilterTerm written = terms[i];
-                if (!written.TakesAway)
+                bool isOwn = !written.TakesAway && Array.IndexOf(ownKeys, written.Key) >= 0;
+                if (isOwn || (fields == null && !written.TakesAway))
                 {
-                    keeping.Add(written);
+                    own.Add(written);   // a key nobody knows is refused by the bus, in its own words
                     continue;
                 }
                 if (fields == null)
@@ -146,12 +149,12 @@ namespace RetroCore.Abstractions.Diagnostics
                 {
                     return false;
                 }
-                away ??= new List<Term>();
-                away.Add(term);
+                others ??= new List<Term>();
+                others.Add(term);
             }
-            if (away != null)
+            if (others != null)
             {
-                takingAway = new BusRecordFilter(fields!, null, away.ToArray(), string.Empty);
+                shared = new BusRecordFilter(fields!, null, others.ToArray(), string.Empty);
             }
             return true;
         }
@@ -204,24 +207,6 @@ namespace RetroCore.Abstractions.Diagnostics
                 }
             }
             return true;
-        }
-
-        /// <summary>
-        /// Says whether a term that takes away matches an event. The keeping terms are not looked at.
-        /// </summary>
-        /// <param name="record">The event.</param>
-        /// <returns>True when the event is taken away.</returns>
-        public bool TakesAway(in BusTraceRecord record)
-        {
-            Term[] terms = _terms;
-            for (int i = 0; i < terms.Length; i++)
-            {
-                if (terms[i].TakesAway && Matches(terms[i], record) == 1)
-                {
-                    return true;
-                }
-            }
-            return false;
         }
 
         // ── Private methods ──

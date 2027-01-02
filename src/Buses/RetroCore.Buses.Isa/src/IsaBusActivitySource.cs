@@ -37,8 +37,41 @@ namespace RetroCore.Buses.Isa
     /// <see cref="IrqPositionBase"/>) and the DMA channels (from <see cref="DmaPositionBase"/>).
     /// </para>
     /// </remarks>
-    public sealed class IsaBusActivitySource : BusActivitySourceBase, IBusTraceSource, IBusTransferSource, IBusEventSource, IBusMemberSource
+    public sealed class IsaBusActivitySource : BusActivitySourceBase, IBusTraceSource, IBusTransferSource, IBusEventSource, IBusMemberSource, IBusFilterFields
     {
+        // The keys this bus's own recording test takes as keeping terms.
+        private static readonly string[] s_ownFilterKeys = { "card", "slot", "port", "kind" };
+
+        // What this bus can filter on. The numbers of kind: are the Kind* constants; the order is that of the Field* ones.
+        private static readonly BusFilterField[] s_filterFields =
+        {
+            BusFilterField.OfNames("kind", "what happened", new[]
+            {
+                new BusFilterValue("in", 1L << KindIn, "a port is read", "ioread", "read"),
+                new BusFilterValue("out", 1L << KindOut, "a port is written", "iowrite", "write"),
+                new BusFilterValue("io", (1L << KindIn) | (1L << KindOut), "a port is read or written"),
+                new BusFilterValue("irq", 1L << KindIrq, "an interrupt line goes up or down"),
+                new BusFilterValue("dma", 1L << KindDma, "a DMA request goes on or off"),
+            }),
+            BusFilterField.OfHex("port", "the I/O port of a read or a write", 0, PortCount - 1),
+            BusFilterField.OfDecimal("card", "the slot of the card", 0, 63, "slot", "who"),
+            BusFilterField.OfDecimal("irq", "the interrupt line of an interrupt event", 0, 15),
+            BusFilterField.OfDecimal("dma", "the DMA channel of a DMA event", 0, 7),
+            BusFilterField.OfHex("value", "the byte read or written", 0, 0xFFFF),
+        };
+
+        private const int KindIn = 0;
+        private const int KindOut = 1;
+        private const int KindIrq = 2;
+        private const int KindDma = 3;
+
+        private const int FieldKind = 0;
+        private const int FieldPort = 1;
+        private const int FieldCard = 2;
+        private const int FieldIrq = 3;
+        private const int FieldDma = 4;
+        private const int FieldValue = 5;
+
         private readonly IsaBus _bus;
         private readonly IOAccessedHandler _ioHandler;
         private readonly List<BusTraceFilterTerm> _terms = new List<BusTraceFilterTerm>();
@@ -180,16 +213,23 @@ namespace RetroCore.Buses.Isa
             {
                 return false;
             }
-            for (int i = 0; i < terms.Count; i++)
+            // This bus's own test gets the keeping terms on its own keys; the one filter every bus shares gets the rest.
+            List<BusTraceFilterTerm> own = new List<BusTraceFilterTerm>();
+            if (!BusRecordFilter.TryCompileForRecording(terms, this, s_ownFilterKeys, own, out BusRecordFilter? shared, out error))
             {
-                if (!CheckTerm(terms[i], out error))
+                return false;
+            }
+            for (int i = 0; i < own.Count; i++)
+            {
+                if (!CheckTerm(own[i], out error))
                 {
                     return false;
                 }
             }
 
             _terms.Clear();
-            _terms.AddRange(terms);
+            _terms.AddRange(own);
+            Recorder.Filter = shared;
             _filterText = text == null ? string.Empty : text.Trim();
             Compile();
             return true;
@@ -199,6 +239,35 @@ namespace RetroCore.Buses.Isa
         public string DescribeRecord(in BusTraceRecord record)
         {
             return DescribeSlot(record.Member) + ": " + DescribeEvent(record.Address, record.Kind, record.Value);
+        }
+
+        /// <inheritdoc/>
+        public IReadOnlyList<BusFilterField> FilterFields => s_filterFields;
+
+        /// <inheritdoc/>
+        public long FilterFieldValue(in BusTraceRecord record, int field)
+        {
+            // A record holds: the port, the interrupt line or the DMA channel as its address, by its kind
+            // (see DescribeEvent); the slot as its member.
+            bool io = record.Kind == BusActivityKind.IoRead || record.Kind == BusActivityKind.IoWrite;
+            switch (field)
+            {
+                case FieldKind:
+                    switch (record.Kind)
+                    {
+                        case BusActivityKind.IoRead: return KindIn;
+                        case BusActivityKind.IoWrite: return KindOut;
+                        case BusActivityKind.Control: return KindIrq;
+                        case BusActivityKind.Dma: return KindDma;
+                        default: return BusRecordFilter.NoValue;
+                    }
+                case FieldPort: return io ? record.Address : BusRecordFilter.NoValue;
+                case FieldCard: return record.Member;
+                case FieldIrq: return record.Kind == BusActivityKind.Control ? record.Address : BusRecordFilter.NoValue;
+                case FieldDma: return record.Kind == BusActivityKind.Dma ? record.Address : BusRecordFilter.NoValue;
+                case FieldValue: return io ? record.Value : BusRecordFilter.NoValue;
+                default: return BusRecordFilter.NoValue;
+            }
         }
 
         /// <inheritdoc/>

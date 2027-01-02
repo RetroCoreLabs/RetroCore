@@ -106,6 +106,13 @@ namespace RetroCore.Abstractions.Diagnostics
         public abstract string FilterHelp { get; }
 
         /// <summary>
+        /// Gets the keys the bus's own test takes as keeping terms (<see cref="CheckTerm"/>, <see cref="Compile"/>),
+        /// in lower case. A keeping term on another key, and every term that takes away, goes to
+        /// <see cref="BusRecordFilter"/> when the bus hands out its fields (<see cref="IBusFilterFields"/>).
+        /// </summary>
+        protected abstract string[] OwnFilterKeys { get; }
+
+        /// <summary>
         /// Gets whether the bus events are joined now (the trace records or a window watches).
         /// For tests of the "costs nothing while off" rule.
         /// </summary>
@@ -135,16 +142,28 @@ namespace RetroCore.Abstractions.Diagnostics
             {
                 return false;
             }
-            for (int i = 0; i < terms.Count; i++)
+            // The bus's own test gets the keeping terms on its own keys; the one filter every bus shares gets the rest.
+            List<BusTraceFilterTerm> own = new List<BusTraceFilterTerm>();
+            if (!BusRecordFilter.TryCompileForRecording(terms, this as IBusFilterFields, OwnFilterKeys, own, out BusRecordFilter? shared, out error))
             {
-                if (!CheckTerm(terms[i], out error))
+                return false;
+            }
+            for (int i = 0; i < own.Count; i++)
+            {
+                if (!CheckTerm(own[i], out error))
                 {
                     return false;
                 }
             }
 
             _terms.Clear();
-            _terms.AddRange(terms);
+            _terms.AddRange(own);
+            Recorder.Filter = shared;
+            BusTraceRecorder? lines = LineRecorder;
+            if (lines != null)
+            {
+                lines.Filter = shared;
+            }
             _filterText = text == null ? string.Empty : text.Trim();
             Compile(_terms);
             return true;

@@ -230,6 +230,59 @@ namespace RetroCore.Chips.Ncr.Tests
             Assert.That(trace.Recorder.Count, Is.EqualTo(6 + 512 + 2), "target 0: the whole command");
         }
 
+        /// <summary>
+        /// The fields the bus hands out give the right numbers for a recorded event: a filter for what is shown,
+        /// over everything recorded of one READ(6) of a 512-byte block from id 0, lets through the bytes of each phase.
+        /// </summary>
+        /// <param name="filter">The filter.</param>
+        /// <param name="expected">How many events it lets through.</param>
+        [TestCase("kind:data", 6 + 512 + 2)]
+        [TestCase("kind:data phase:command", 6)]
+        [TestCase("kind:data phase:2", 6)]
+        [TestCase("kind:data phase:data-in", 512)]
+        [TestCase("kind:data phase:status,msg-in", 2)]
+        [TestCase("kind:data who:0", 6 + 512 + 2)]
+        [TestCase("kind:data target:3", 0)]
+        [TestCase("kind:data phase:command value:08", 1)]
+        [TestCase("kind:command", 1)]
+        [TestCase("kind:command target:0", 1)]
+        [TestCase("kind:data,command -phase:data-in", 6 + 2 + 1)]
+        public void TheFieldsPickTheEventsForWhatIsShown(string filter, int expected)
+        {
+            ScsiBusActivitySource trace = (ScsiBusActivitySource)_bus.GetBusTrace("SCSI", null);
+            trace.SetTracing(true);
+            RunCommand(new byte[] { 0x08, 0x00, 0x00, 0x01, 0x01, 0x00 }, new List<byte>(), out _, out _);
+            trace.SetTracing(false);
+
+            Assert.That(BusRecordFilter.TryCompile(filter, trace, trace.DescribeRecord, out BusRecordFilter? shown, out string error), Is.True, error);
+            int count = 0;
+            for (int i = 0; i < trace.Recorder.Count; i++)
+            {
+                if (shown!.Shows(trace.Recorder.Get(i))) count++;
+            }
+            Assert.That(count, Is.EqualTo(expected));
+        }
+
+        /// <summary>
+        /// A term with a minus sign takes those events away from what is recorded, and a keeping term on a field the
+        /// bus's own test does not know (value:) limits it too.
+        /// </summary>
+        /// <param name="filter">The recording filter.</param>
+        /// <param name="expected">How many events one READ(6) of a 512-byte block leaves.</param>
+        [TestCase("kind:data -phase:data-in", 6 + 2)]
+        [TestCase("kind:data -phase:data-in,command", 2)]
+        [TestCase("kind:data -value:00-FF", 0)]
+        [TestCase("kind:data phase:command value:08", 1)]
+        public void ATermWithMinus_TakesThoseEventsAwayFromWhatIsRecorded(string filter, int expected)
+        {
+            ScsiBusActivitySource trace = (ScsiBusActivitySource)_bus.GetBusTrace("SCSI", null);
+            Assert.That(trace.TrySetFilter(filter, out string error), Is.True, error);
+            trace.SetTracing(true);
+            RunCommand(new byte[] { 0x08, 0x00, 0x00, 0x01, 0x01, 0x00 }, new List<byte>(), out _, out _);
+            trace.SetTracing(false);
+            Assert.That(trace.Recorder.Count, Is.EqualTo(expected));
+        }
+
         /// <summary>A target: filter naming a device that is never selected keeps nothing.</summary>
         [Test]
         public void TargetFilter_ForADeviceNeverSelected_KeepsNothing()
