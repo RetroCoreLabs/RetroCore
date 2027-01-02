@@ -290,6 +290,10 @@ namespace RetroCore.Machines.Coco
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         private void Step()
         {
+            // Quick load: at the first instruction of one of the ROM's tape read routines the routine is done at
+            // once, in place of this one instruction.
+            if (TryQuickLoad()) return;
+
             int cycles = Cpu6809.ExecuteOne();
             // One scheduler tick is one MC6809 cycle, so the VDG, which drives the VSYNC and HSYNC lines
             // into PIA0, steps at the CPU clock.
@@ -342,6 +346,8 @@ namespace RetroCore.Machines.Coco
         /// <remarks>
         /// Supports:
         ///
+        /// - <c>--quick-load=true|false</c> switches quick load of <c>.cas</c> tapes (see
+        ///   <see cref="CocoMachineBase.QuickLoad"/>).
         /// - <c>--vdg=mc6847t1</c> or <c>--vdg=mc6847</c> picks the video chip of a CoCo 2.
         /// - <c>--colour=full|soft|none</c> sets how strong the colours of the picture are, from the next picture
         ///   on; see <see cref="VdgColour"/>.
@@ -365,6 +371,7 @@ namespace RetroCore.Machines.Coco
         {
             if (args == null) return;
 
+            ApplyQuickLoadOption(args);
             VdgColour.Apply(_vdg, args);
             _becker.ApplyOption(args);
 
@@ -453,6 +460,10 @@ namespace RetroCore.Machines.Coco
             if (installBasic && basic != null)
             {
                 CocoRomLoader.Install(_bus, basic, extBasic);
+
+                // The BASIC overlays stay mapped for good, so the ROM's own bytes are what the CPU runs. An 8 KB
+                // image is Color BASIC at $A000; a 16 KB one has Extended Color BASIC in front, from $8000.
+                SetQuickLoadRom(basic, basic.Length >= CocoRomLoader.CombinedSize ? 0x8000 : 0xA000, mayRunFromRam: false);
             }
 
             if (cart != null && cart.IsSatisfied)

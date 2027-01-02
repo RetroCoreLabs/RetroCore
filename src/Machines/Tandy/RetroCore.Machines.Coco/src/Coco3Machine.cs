@@ -249,10 +249,14 @@ namespace RetroCore.Machines.Coco
         /// <c>--rom:disk=…\hdblba.rom</c> swaps the $C000 disk-controller cart from
         /// Disk BASIC to HDB-DOS LBA so the machine boots NitrOS-9 from the IDE.
         /// <c>--becker[=HOST:PORT]</c> connects the Becker port to a DriveWire server (see
-        /// <see cref="BeckerPort.ApplyOption"/>).
+        /// <see cref="BeckerPort.ApplyOption"/>). <c>--quick-load=true|false</c> switches quick load of
+        /// <c>.cas</c> tapes (see <see cref="CocoMachineBase.QuickLoad"/>).
         /// </summary>
         /// <param name="args">Whitespace-split argument tokens.</param>
-        /// <exception cref="System.ArgumentException">The <c>becker</c> value is wrong or its server cannot be reached.</exception>
+        /// <exception cref="System.ArgumentException">
+        /// The <c>becker</c> value is wrong or its server cannot be reached, or <c>quick-load</c> is neither true nor
+        /// false.
+        /// </exception>
         public void ConfigureFromArgs(string[] args)
         {
             if (args == null) return;
@@ -261,6 +265,7 @@ namespace RetroCore.Machines.Coco
             // does not mention it (a ROM override) leaves it alone.
             _showHostCursor = AbsolutePointerOptions.ParseHostCursor(args, _showHostCursor);
 
+            ApplyQuickLoadOption(args);
             _becker.ApplyOption(args);
 
             bool changed = false;
@@ -531,6 +536,10 @@ namespace RetroCore.Machines.Coco
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         private void Step()
         {
+            // Quick load: at the first instruction of one of the ROM's tape read routines the routine is done at
+            // once, in place of this one instruction.
+            if (TryQuickLoad()) return;
+
             int cycles = Cpu6809.ExecuteOne();
             DriveGimeTiming(cycles);   // machine-level frame accounting, not a chip tick
             // One scheduler tick is one MC6809 cycle, so the VDG steps at the CPU clock.
@@ -761,6 +770,10 @@ namespace RetroCore.Machines.Coco
                 {
                     _gime.Rom = r.Data;
                     InstallVectorOverlay(r.Data);
+
+                    // The 32 KB ROM starts at $8000. The GIME can put RAM there, and BASIC copies itself into RAM,
+                    // so the routines are compared with memory before each use.
+                    SetQuickLoadRom(r.Data, 0x8000, mayRunFromRam: true);
                 }
                 else if (string.Equals(r.Slot, "disk", System.StringComparison.OrdinalIgnoreCase))
                 {
