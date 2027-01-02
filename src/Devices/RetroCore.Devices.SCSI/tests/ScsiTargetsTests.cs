@@ -121,10 +121,10 @@ namespace RetroCore.Devices.SCSI.Tests
         private bool AnswersSelection(int address)
         {
             Selector selector = new Selector(_bus);
-            _bus.DataWrite(selector.scsi_refid, (byte)(1 << address));
-            _bus.ControlWrite(selector.scsi_refid, SCSIControl.S_SEL, SCSIControl.S_SEL);
+            _bus.DataWrite(selector.BusSlot, (byte)(1 << address));
+            _bus.ControlWrite(selector.BusSlot, SCSIControl.Select, SCSIControl.Select);
             _bus.Run(10);
-            bool busy = ((SCSIControl)_bus.ControlRead() & SCSIControl.S_BSY) != 0;
+            bool busy = ((SCSIControl)_bus.ControlRead() & SCSIControl.Busy) != 0;
             _bus.RemoveDevice(selector);
             return busy;
         }
@@ -144,7 +144,7 @@ namespace RetroCore.Devices.SCSI.Tests
             {
             }
 
-            public override void scsi_ctrl_changed()
+            public override void ControlLinesChanged()
             {
             }
         }

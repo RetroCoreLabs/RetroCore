@@ -291,7 +291,7 @@ namespace RetroCore.Machines.MacClassic.Tests
             bool selWasHigh = false;
             machine.ScsiBus!.OnBusActivity += (previous, current, data) =>
             {
-                bool selHigh = (current & SCSIControl.S_SEL) != 0;
+                bool selHigh = (current & SCSIControl.Select) != 0;
                 if (selHigh && !selWasHigh) onSelect();
                 selWasHigh = selHigh;
             };
@@ -960,10 +960,10 @@ namespace RetroCore.Machines.MacClassic.Tests
             long phaseChanges = 0;
             machine.ScsiBus!.OnBusActivity += (previous, current, data) =>
             {
-                SCSIControl p = previous & SCSIControl.S_PHASE_MASK;
-                SCSIControl c = current & SCSIControl.S_PHASE_MASK;
-                bool selChanged = (previous & SCSIControl.S_SEL) != (current & SCSIControl.S_SEL);
-                bool bsyChanged = (previous & SCSIControl.S_BSY) != (current & SCSIControl.S_BSY);
+                SCSIControl p = previous & SCSIControl.PhaseMask;
+                SCSIControl c = current & SCSIControl.PhaseMask;
+                bool selChanged = (previous & SCSIControl.Select) != (current & SCSIControl.Select);
+                bool bsyChanged = (previous & SCSIControl.Busy) != (current & SCSIControl.Busy);
                 if (p == c && !selChanged && !bsyChanged) return;
                 phaseChanges++;
                 if (phaseChanges <= 60)

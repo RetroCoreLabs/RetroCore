@@ -602,6 +602,13 @@ namespace RetroCore.Chips.Sun.Tests
             new InMemoryBackend(64 * 1024).WireTo(board);
             board.CreateSCSIDevice(0, SCSIDevicePresets.Sun3Disk);
             board.WriteByte(Base + OFF_CSR + 1, (byte)CSR_RESET_CONTROLLER); // takes the chip out of reset
+
+            // The chip takes BSY and lets it go, so the bus has only just come free. The chip
+            // arbitrates 2200 ns after BSY goes false (NCR 5380 design manual, page 18 and table
+            // 11.10 on page 33); on a bus that has been free for longer it starts with the write
+            // of the bit and there would be no wait to sleep through.
+            board.WriteByte(Base + 1, 0x08);
+            board.WriteByte(Base + 1, 0x00);
             board.WriteByte(Base + 0, 1 << 7);
             board.WriteByte(Base + 2, 0x01);
             return board;

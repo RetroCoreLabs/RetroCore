@@ -48,63 +48,61 @@ using System.Text;
 using RetroCore.Buses.SCSI;
 using RetroCore.Common;
 
-using Buffer = RetroCore.Buses.SCSI.Buffer;
-
 namespace RetroCore.Devices.SCSI
 {
     /// <summary>
     /// Status result of a SCSI tape operation, indicating the resulting position or condition.
     /// </summary>
-    public enum tape_status : byte
+    public enum TapeStatus : byte
     {
         /// <summary>
         /// Operation completed successfully with no special position condition.
         /// </summary>
-        OK,
+        Ok,
         /// <summary>
         /// Beginning of medium (BOM) reached.
         /// </summary>
-        BOM,
+        BeginningOfMedium,
         /// <summary>
         /// Early warning (EW) zone reached near the end of the medium.
         /// </summary>
-        EW,
+        EarlyWarning,
         /// <summary>
         /// A filemark was encountered.
         /// </summary>
-        FILEMARK,
+        Filemark,
         /// <summary>
         /// A filemark was encountered while in the early-warning (EW) zone.
         /// </summary>
-        FILEMARK_EW,
+        FilemarkEarlyWarning,
         /// <summary>
         /// A setmark was encountered.
         /// </summary>
-        SETMARK,
+        Setmark,
         /// <summary>
         /// A setmark was encountered while in the early-warning (EW) zone.
         /// </summary>
-        SETMARK_EW,
+        SetmarkEarlyWarning,
         /// <summary>
         /// End of data (EOD) reached.
         /// </summary>
-        EOD,
+        EndOfData,
         /// <summary>
         /// End of data (EOD) reached while in the early-warning (EW) zone.
         /// </summary>
-        EOD_EW,
+        EndOfDataEarlyWarning,
         /// <summary>
         /// An unknown or unrecognised condition was encountered.
         /// </summary>
-        UNKNOWN,
+        Unknown,
         /// <summary>
         /// An unknown condition was encountered while in the early-warning (EW) zone.
         /// </summary>
-        UNKNOWN_EW,
+        UnknownEarlyWarning,
         /// <summary>
         /// End of medium (EOM) reached.
         /// </summary>
-        EOM
+        EndOfMedium
     }
 
     /// <summary>
@@ -147,7 +145,7 @@ namespace RetroCore.Devices.SCSI
     /// The split-file layout is the one TME's posix-tape.c reads, CPTP is from copytape.5; SIMH from its format
     /// document (see the file header).
     /// </summary>
-    public class tape_file : IDisposable
+    public class TapeFile : IDisposable
     {
         /// <summary>
         /// The name of the text file that lists the files of a tape in their order.
@@ -205,13 +203,19 @@ namespace RetroCore.Devices.SCSI
         /// </summary>
         public int CurrentSegmentIndex => _format == TapeFormat.SplitFile ? _currentSegment : -1;
 
-        /// <summary>Total number of records in the single-file index, CPTP or SIMH (data blocks + filemarks).</summary>
+        /// <summary>
+        /// Total number of records in the single-file index, CPTP or SIMH (data blocks + filemarks).
+        /// </summary>
         public int CptpRecordCount => _cptpRecordCount;
 
-        /// <summary>Current record index in a single-file tape, CPTP or SIMH.</summary>
+        /// <summary>
+        /// Current record index in a single-file tape, CPTP or SIMH.
+        /// </summary>
         public int CptpCurrentRecord => _cptpCurrentRecord;
 
-        /// <summary>The detected tape format.</summary>
+        /// <summary>
+        /// The detected tape format.
+        /// </summary>
         public TapeFormat Format => _format;
 
         // CPTP and SIMH share one record index and every path that reads it.
@@ -222,11 +226,19 @@ namespace RetroCore.Devices.SCSI
         #region Public methods
 
         /// <summary>
-        /// Auto-detect and load a tape image from a path.
-        /// If the path is a directory: loads as TME split-file format, as does the index file of one.
-        /// If the path is a file starting with "CPTP:": loads as CPTP format; any other file is
-        /// read as SIMH, and refused unless every record in it is well formed.
+        /// Auto-detect and load a tape image from a path. If the path is a directory: loads as TME
+        /// split-file format, as does the index file of one.
         /// </summary>
+        /// <remarks>
+        /// If the path is a file starting with "CPTP:": loads as CPTP format; any other file is read as
+        /// SIMH, and refused unless every record in it is well formed.
+        /// </remarks>
+        /// <param name="path">
+        /// The folder or the file of the tape.
+        /// </param>
+        /// <returns>
+        /// True when the tape is loaded; false when there is none there or it cannot be read.
+        /// </returns>
         public bool Load(string path)
         {
             if (Directory.Exists(path))
@@ -242,6 +254,12 @@ namespace RetroCore.Devices.SCSI
         /// <summary>
         /// Load a tape image from a directory containing numbered segment files.
         /// </summary>
+        /// <param name="directoryPath">
+        /// The folder with the files of the tape.
+        /// </param>
+        /// <returns>
+        /// True when the tape is loaded; false when there is none there or it cannot be read.
+        /// </returns>
         public bool LoadDirectory(string directoryPath)
         {
             if (!Directory.Exists(directoryPath))
@@ -286,6 +304,12 @@ namespace RetroCore.Devices.SCSI
         /// Load a tape image from a single file (CPTP or SIMH format).
         /// Scans the file to build an index of all records and filemarks.
         /// </summary>
+        /// <param name="filePath">
+        /// The image file, or the index file of a folder.
+        /// </param>
+        /// <returns>
+        /// True when the tape is loaded; false when there is none there or it cannot be read.
+        /// </returns>
         public bool LoadFile(string filePath)
         {
             if (!File.Exists(filePath))
@@ -302,7 +326,7 @@ namespace RetroCore.Devices.SCSI
             // Check for CPTP header; anything else must be SIMH
             byte[] header = new byte[9];
             bool isCptp;
-            using (var fs = new FileStream(filePath, FileMode.Open, FileAccess.Read, FileShare.Read))
+            using (FileStream fs = new FileStream(filePath, FileMode.Open, FileAccess.Read, FileShare.Read))
             {
                 int read = fs.Read(header, 0, 9);
                 isCptp = read >= 9 && header[0] == 'C' && header[1] == 'P' && header[2] == 'T' && header[3] == 'P' && header[4] == ':';
@@ -336,7 +360,7 @@ namespace RetroCore.Devices.SCSI
         /// <returns>
         /// <c>true</c> if the image cannot be written; otherwise <c>false</c>.
         /// </returns>
-        public bool is_read_only() => _readOnly;
+        public bool IsReadOnly() => _readOnly;
 
         /// <summary>
         /// Gets a value indicating whether the tape is positioned at or past the early-warning (EW) zone.
@@ -344,7 +368,7 @@ namespace RetroCore.Devices.SCSI
         /// <returns>
         /// <c>true</c> if the current position is in the early-warning zone; otherwise <c>false</c>.
         /// </returns>
-        public bool is_ew()
+        public bool IsAtEarlyWarning()
         {
             if (!_isLoaded) return false;
 
@@ -364,7 +388,7 @@ namespace RetroCore.Devices.SCSI
         /// <returns>
         /// The current density code byte.
         /// </returns>
-        public byte get_density_code() => _densityCode;
+        public byte GetDensityCode() => _densityCode;
 
         /// <summary>
         /// Sets the SCSI tape density code.
@@ -372,18 +396,18 @@ namespace RetroCore.Devices.SCSI
         /// <param name="code">
         /// The density code byte to apply.
         /// </param>
-        public void set_density_code(byte code) => _densityCode = code;
+        public void SetDensityCode(byte code) => _densityCode = code;
 
         /// <summary>
         /// Reports the current logical tape position.
         /// </summary>
         /// <returns>
-        /// A tuple of the current <see cref="tape_status"/> and the current block number.
+        /// A tuple of the current <see cref="TapeStatus"/> and the current block number.
         /// </returns>
-        public (tape_status status, uint position) read_position()
+        public (TapeStatus status, uint position) ReadPosition()
         {
-            if (!_isLoaded) return (tape_status.EOM, 0);
-            return IsAtStart ? (tape_status.BOM, 0) : (tape_status.OK, _blockNumber);
+            if (!_isLoaded) return (TapeStatus.EndOfMedium, 0);
+            return IsAtStart ? (TapeStatus.BeginningOfMedium, 0) : (TapeStatus.Ok, _blockNumber);
         }
 
         // Taken from the place in the image: the block number does not move when file marks are skipped.
@@ -392,9 +416,12 @@ namespace RetroCore.Devices.SCSI
             : _cptpCurrentRecord == 0 && _cptpOffsetRecord != 0;
 
         /// <summary>
-        /// Rewind tape to beginning (eom=false) or fast-forward to end (eom=true).
+        /// Rewinds the tape, or winds it on to its end.
         /// </summary>
-        public void rewind(bool eom)
+        /// <param name="eom">
+        /// True to go to the end of the tape, false to go to its beginning.
+        /// </param>
+        public void Rewind(bool eom)
         {
             if (!_isLoaded) return;
 
@@ -433,9 +460,9 @@ namespace RetroCore.Devices.SCSI
         /// <summary>
         /// Read one block from the tape.
         /// </summary>
-        public (tape_status status, uint bytesRead) read_block(byte[] buf, uint bufSize)
+        public (TapeStatus status, uint bytesRead) ReadBlock(byte[] buf, uint bufSize)
         {
-            if (!_isLoaded) return (tape_status.EOM, 0);
+            if (!_isLoaded) return (TapeStatus.EndOfMedium, 0);
 
             if (_format == TapeFormat.SplitFile)
                 return ReadBlockSplitFile(buf, bufSize);
@@ -443,7 +470,7 @@ namespace RetroCore.Devices.SCSI
             if (IsSingleFile)
                 return ReadBlockCptp(buf, bufSize);
 
-            return (tape_status.EOM, 0);
+            return (TapeStatus.EndOfMedium, 0);
         }
 
         /// <summary>
@@ -451,19 +478,25 @@ namespace RetroCore.Devices.SCSI
         /// fixed-block-only drive (QIC: 512-byte physical blocks) sees the medium.
         /// </summary>
         /// <remarks>
-        /// A QIC cartridge has no records larger than its physical block, so the record sizes in
-        /// an image are only how it was dumped: a file written with 32 KB writes and dumped as
-        /// one 32 KB CPTP record must read back as 64 blocks of 512, exactly like the same file
-        /// dumped as 64 records of 512. The block is filled across record boundaries inside a
-        /// file. A filemark ends the stream: with nothing read yet it is consumed and reported;
-        /// after a partial block it is left for the next read and the short length returned.
+        /// A QIC cartridge has no records larger than its physical block, so the record sizes in an image
+        /// are only how it was dumped: a file written with 32 KB writes and dumped as one 32 KB CPTP record
+        /// must read back as 64 blocks of 512, exactly like the same file dumped as 64 records of 512. The
+        /// block is filled across record boundaries inside a file. A filemark ends the stream: with nothing
+        /// read yet it is consumed and reported; after a partial block it is left for the next read and the
+        /// short length returned.
         /// </remarks>
-        /// <param name="buf">Destination; at least <paramref name="blockLen"/> bytes.</param>
-        /// <param name="blockLen">Fixed block length.</param>
-        /// <returns>The status and the number of bytes placed in <paramref name="buf"/>.</returns>
-        public (tape_status status, uint bytesRead) read_fixed_block(byte[] buf, uint blockLen)
+        /// <param name="buf">
+        /// Destination; at least <paramref name="blockLen"/> bytes.
+        /// </param>
+        /// <param name="blockLen">
+        /// Fixed block length.
+        /// </param>
+        /// <returns>
+        /// The status and the number of bytes placed in <paramref name="buf"/>.
+        /// </returns>
+        public (TapeStatus status, uint bytesRead) ReadFixedBlock(byte[] buf, uint blockLen)
         {
-            if (!_isLoaded) return (tape_status.EOM, 0);
+            if (!_isLoaded) return (TapeStatus.EndOfMedium, 0);
 
             // The split-file reader already hands out block-sized chunks of each segment.
             if (_format == TapeFormat.SplitFile)
@@ -472,7 +505,7 @@ namespace RetroCore.Devices.SCSI
             if (IsSingleFile)
                 return ReadFixedBlockCptp(buf, blockLen);
 
-            return (tape_status.EOM, 0);
+            return (TapeStatus.EndOfMedium, 0);
         }
 
         /// <summary>
@@ -482,30 +515,30 @@ namespace RetroCore.Devices.SCSI
         /// The target block address to locate.
         /// </param>
         /// <returns>
-        /// <see cref="tape_status.OK"/> if the block was reached; otherwise the status that stopped the search.
+        /// <see cref="TapeStatus.Ok"/> if the block was reached; otherwise the status that stopped the search.
         /// </returns>
-        public tape_status locate_block(uint reqBlockAddr)
+        public TapeStatus LocateBlock(uint reqBlockAddr)
         {
-            rewind(false);
+            Rewind(false);
             byte[] scratch = new byte[65536];
             for (uint i = 0; i < reqBlockAddr; i++)
             {
-                var (status, _) = read_block(scratch, (uint)scratch.Length);
-                if (status == tape_status.FILEMARK) { i--; continue; }
-                if (status != tape_status.OK) return status;
+                (TapeStatus status, _) = ReadBlock(scratch, (uint)scratch.Length);
+                if (status == TapeStatus.Filemark) { i--; continue; }
+                if (status != TapeStatus.Ok) return status;
             }
-            return tape_status.OK;
+            return TapeStatus.Ok;
         }
 
         /// <summary>
         /// Spaces the tape forward to the end of data (EOD).
         /// </summary>
         /// <returns>
-        /// <see cref="tape_status.EOD"/> when end of data is reached, or <see cref="tape_status.EOM"/> if no image is loaded.
+        /// <see cref="TapeStatus.EndOfData"/> when end of data is reached, or <see cref="TapeStatus.EndOfMedium"/> if no image is loaded.
         /// </returns>
-        public tape_status space_eod()
+        public TapeStatus SpaceToEndOfData()
         {
-            if (!_isLoaded) return tape_status.EOM;
+            if (!_isLoaded) return TapeStatus.EndOfMedium;
 
             if (_format == TapeFormat.SplitFile)
             {
@@ -517,15 +550,15 @@ namespace RetroCore.Devices.SCSI
                 _cptpCurrentRecord = _cptpRecordCount;
             }
 
-            return tape_status.EOD;
+            return TapeStatus.EndOfData;
         }
 
         /// <summary>
         /// Skip N filemarks forward.
         /// </summary>
-        public (tape_status status, uint skipped) space_filemarks(uint reqMarksNum, bool setmarks = false, bool sequential = false)
+        public (TapeStatus status, uint skipped) SpaceFilemarks(uint reqMarksNum, bool setmarks = false, bool sequential = false)
         {
-            if (!_isLoaded) return (tape_status.EOM, 0);
+            if (!_isLoaded) return (TapeStatus.EndOfMedium, 0);
 
             if (_format == TapeFormat.SplitFile)
                 return SpaceFilemarksSplitFile(reqMarksNum, forward: true);
@@ -533,15 +566,15 @@ namespace RetroCore.Devices.SCSI
             if (IsSingleFile)
                 return SpaceFilemarksCptp(reqMarksNum, forward: true);
 
-            return (tape_status.EOM, 0);
+            return (TapeStatus.EndOfMedium, 0);
         }
 
         /// <summary>
         /// Skip N filemarks backward.
         /// </summary>
-        public (tape_status status, uint skipped) space_filemarks_reverse(uint reqMarksNum, bool setmarks = false, bool sequential = false)
+        public (TapeStatus status, uint skipped) SpaceFilemarksReverse(uint reqMarksNum, bool setmarks = false, bool sequential = false)
         {
-            if (!_isLoaded) return (tape_status.BOM, 0);
+            if (!_isLoaded) return (TapeStatus.BeginningOfMedium, 0);
 
             if (_format == TapeFormat.SplitFile)
                 return SpaceFilemarksSplitFile(reqMarksNum, forward: false);
@@ -549,28 +582,28 @@ namespace RetroCore.Devices.SCSI
             if (IsSingleFile)
                 return SpaceFilemarksCptp(reqMarksNum, forward: false);
 
-            return (tape_status.BOM, 0);
+            return (TapeStatus.BeginningOfMedium, 0);
         }
 
         /// <summary>
         /// Skip N blocks forward.
         /// </summary>
-        public (tape_status status, uint skipped) space_blocks(uint reqBlocksNum)
+        public (TapeStatus status, uint skipped) SpaceBlocks(uint reqBlocksNum)
         {
-            if (!_isLoaded) return (tape_status.EOM, 0);
+            if (!_isLoaded) return (TapeStatus.EndOfMedium, 0);
 
             uint skipped = 0;
             byte[] scratch = new byte[65536];
             for (uint i = 0; i < reqBlocksNum; i++)
             {
-                var (status, bytesRead) = read_block(scratch, (uint)scratch.Length);
-                if (status == tape_status.FILEMARK)
-                    return (tape_status.FILEMARK, skipped);
-                if (status != tape_status.OK)
+                (TapeStatus status, uint bytesRead) = ReadBlock(scratch, (uint)scratch.Length);
+                if (status == TapeStatus.Filemark)
+                    return (TapeStatus.Filemark, skipped);
+                if (status != TapeStatus.Ok)
                     return (status, skipped);
                 skipped++;
             }
-            return (tape_status.OK, skipped);
+            return (TapeStatus.Ok, skipped);
         }
 
         /// <summary>
@@ -580,11 +613,11 @@ namespace RetroCore.Devices.SCSI
         /// The number of blocks to skip in reverse.
         /// </param>
         /// <returns>
-        /// A tuple of the resulting <see cref="tape_status"/> and the number of blocks actually skipped.
+        /// A tuple of the resulting <see cref="TapeStatus"/> and the number of blocks actually skipped.
         /// </returns>
-        public (tape_status status, uint skipped) space_blocks_reverse(uint reqBlocksNum)
+        public (TapeStatus status, uint skipped) SpaceBlocksReverse(uint reqBlocksNum)
         {
-            if (!_isLoaded) return (tape_status.BOM, 0);
+            if (!_isLoaded) return (TapeStatus.BeginningOfMedium, 0);
 
             if (IsSingleFile)
             {
@@ -596,15 +629,15 @@ namespace RetroCore.Devices.SCSI
                     if (_cptpCurrentRecord < 0)
                     {
                         _cptpCurrentRecord = 0;
-                        return (tape_status.BOM, skipped);
+                        return (TapeStatus.BeginningOfMedium, skipped);
                     }
                     // Skip over filemarks in reverse
                     if (_cptpIndex[_cptpCurrentRecord].IsFilemark)
-                        return (tape_status.FILEMARK, skipped);
+                        return (TapeStatus.Filemark, skipped);
                     skipped++;
                     if (_blockNumber > 0) _blockNumber--;
                 }
-                return (tape_status.OK, skipped);
+                return (TapeStatus.Ok, skipped);
             }
 
             // Split-file: limited backward support
@@ -613,9 +646,9 @@ namespace RetroCore.Devices.SCSI
                 long newPos = _currentFile.Position - (long)(reqBlocksNum * 512);
                 if (newPos < 0) newPos = 0;
                 _currentFile.Seek(newPos, SeekOrigin.Begin);
-                return (tape_status.OK, reqBlocksNum);
+                return (TapeStatus.Ok, reqBlocksNum);
             }
-            return (tape_status.BOM, 0);
+            return (TapeStatus.BeginningOfMedium, 0);
         }
 
         // --- Destructive operations (future: SIMH format) ---
@@ -627,7 +660,7 @@ namespace RetroCore.Devices.SCSI
         /// <param name="eom">
         /// <c>true</c> to erase from the current position to the end of medium; <c>false</c> to erase the whole tape.
         /// </param>
-        public void erase(bool eom) { }
+        public void Erase(bool eom) { }
 
         /// <summary>
         /// Writes one data block to the tape. Not supported for the read-only split-file and CPTP formats.
@@ -639,11 +672,11 @@ namespace RetroCore.Devices.SCSI
         /// The number of bytes from <paramref name="buf"/> to write.
         /// </param>
         /// <returns>
-        /// Always <see cref="tape_status.EOM"/> because the supported formats are read-only.
+        /// Always <see cref="TapeStatus.EndOfMedium"/> because the supported formats are read-only.
         /// </returns>
-        public tape_status write_block(byte[] buf, uint len)
+        public TapeStatus WriteBlock(byte[] buf, uint len)
         {
-            return tape_status.EOM; // Read-only for split-file and CPTP
+            return TapeStatus.EndOfMedium; // Read-only for split-file and CPTP
         }
 
         /// <summary>
@@ -656,11 +689,11 @@ namespace RetroCore.Devices.SCSI
         /// <c>true</c> to write setmarks instead of filemarks.
         /// </param>
         /// <returns>
-        /// Always <see cref="tape_status.EOM"/> because the supported formats are read-only.
+        /// Always <see cref="TapeStatus.EndOfMedium"/> because the supported formats are read-only.
         /// </returns>
-        public tape_status write_filemarks(uint reqMarksNum, bool setmarks = false)
+        public TapeStatus WriteFilemarks(uint reqMarksNum, bool setmarks = false)
         {
-            return tape_status.EOM;
+            return TapeStatus.EndOfMedium;
         }
 
         /// <summary>
@@ -690,7 +723,7 @@ namespace RetroCore.Devices.SCSI
         private bool LoadIndexed(string directoryPath, string index)
         {
             string[] lines = File.ReadAllLines(index);
-            var files = new List<string>(lines.Length);
+            List<string> files = new List<string>(lines.Length);
             for (int i = 0; i < lines.Length; i++)
             {
                 string name = lines[i].Trim();
@@ -722,17 +755,17 @@ namespace RetroCore.Devices.SCSI
             return _isLoaded;
         }
 
-        private (tape_status, uint) ReadBlockSplitFile(byte[] buf, uint bufSize)
+        private (TapeStatus, uint) ReadBlockSplitFile(byte[] buf, uint bufSize)
         {
-            if (_currentSegment < 0) return (tape_status.EOM, 0);
+            if (_currentSegment < 0) return (TapeStatus.EndOfMedium, 0);
 
             if (_currentFile == null)
             {
                 if (_currentSegment >= _segmentCount)
-                    return (tape_status.EOD, 0);
+                    return (TapeStatus.EndOfData, 0);
                 OpenSegment(_currentSegment);
                 if (_currentFile == null)
-                    return (tape_status.EOM, 0);
+                    return (TapeStatus.EndOfMedium, 0);
             }
 
             int bytesRead = _currentFile.Read(buf, 0, (int)bufSize);
@@ -742,16 +775,16 @@ namespace RetroCore.Devices.SCSI
                 CloseCurrentSegment();
                 _currentSegment++;
                 if (_currentSegment >= _segmentCount)
-                    return (tape_status.EOD, 0);
+                    return (TapeStatus.EndOfData, 0);
                 OpenSegment(_currentSegment);
-                return (tape_status.FILEMARK, 0);
+                return (TapeStatus.Filemark, 0);
             }
 
             _blockNumber++;
-            return (tape_status.OK, (uint)bytesRead);
+            return (TapeStatus.Ok, (uint)bytesRead);
         }
 
-        private (tape_status, uint) SpaceFilemarksSplitFile(uint count, bool forward)
+        private (TapeStatus, uint) SpaceFilemarksSplitFile(uint count, bool forward)
         {
             uint skipped = 0;
             for (uint i = 0; i < count; i++)
@@ -761,7 +794,7 @@ namespace RetroCore.Devices.SCSI
                 {
                     _currentSegment++;
                     if (_currentSegment >= _segmentCount)
-                        return (tape_status.EOD, skipped);
+                        return (TapeStatus.EndOfData, skipped);
                 }
                 else
                 {
@@ -770,7 +803,7 @@ namespace RetroCore.Devices.SCSI
                     {
                         _currentSegment = 0;
                         OpenSegment(0);
-                        return (tape_status.BOM, skipped);
+                        return (TapeStatus.BeginningOfMedium, skipped);
                     }
                 }
                 OpenSegment(_currentSegment);
@@ -778,7 +811,7 @@ namespace RetroCore.Devices.SCSI
                     _currentFile.Seek(0, SeekOrigin.End);
                 skipped++;
             }
-            return (tape_status.OK, skipped);
+            return (TapeStatus.Ok, skipped);
         }
 
         private void OpenSegment(int index)
@@ -813,19 +846,27 @@ namespace RetroCore.Devices.SCSI
         #region Private methods — CPTP format
 
         /// <summary>
-        /// Scan a CPTP file and build an index of all records.
-        /// CPTP format:
-        ///   CPTP:BLK NNNNNN\n[data]\n  — data block (N = decimal length, zero-padded)
-        ///   CPTP:MRK\n                 — filemark
-        ///   CPTP:EOT\n                 — end of tape
+        /// Scans a CPTP file and builds an index of all records.
         /// </summary>
+        /// <remarks>
+        /// The file is made of these parts:
+        /// - CPTP:BLK NNNNNN\n[data]\n: a data block; N is its length, ten-based, with zeros in front
+        /// - CPTP:MRK\n: a file mark
+        /// - CPTP:EOT\n: the end of the tape
+        /// </remarks>
+        /// <param name="filePath">
+        /// The image file.
+        /// </param>
+        /// <returns>
+        /// True when the file holds at least one record.
+        /// </returns>
         private bool BuildCptpIndex(string filePath)
         {
-            var records = new List<CptpRecord>();
+            List<CptpRecord> records = new List<CptpRecord>();
 
             try
             {
-                using var fs = new FileStream(filePath, FileMode.Open, FileAccess.Read, FileShare.Read);
+                using FileStream fs = new FileStream(filePath, FileMode.Open, FileAccess.Read, FileShare.Read);
                 byte[] lineBuf = new byte[64];
                 long fileLength = fs.Length;
 
@@ -911,6 +952,12 @@ namespace RetroCore.Devices.SCSI
         ///    without the pad byte after odd-length records, which this reader does not guess at.
         ///  - a record or word cut off by the end of the file.
         /// </remarks>
+        /// <param name="filePath">
+        /// The image file.
+        /// </param>
+        /// <returns>
+        /// True when every record is well formed and there is at least one.
+        /// </returns>
         private bool BuildSimhIndex(string filePath)
         {
             const uint TapeMark = 0x00000000;
@@ -920,10 +967,10 @@ namespace RetroCore.Devices.SCSI
             const uint MustBeZero = 0x7F000000;
             const uint LengthMask = 0x00FFFFFF;
 
-            var records = new List<CptpRecord>();
+            List<CptpRecord> records = new List<CptpRecord>();
             try
             {
-                using var fs = new FileStream(filePath, FileMode.Open, FileAccess.Read, FileShare.Read);
+                using FileStream fs = new FileStream(filePath, FileMode.Open, FileAccess.Read, FileShare.Read);
                 long fileLength = fs.Length;
                 Span<byte> word = stackalloc byte[4];
                 long pos = 0;
@@ -987,9 +1034,17 @@ namespace RetroCore.Devices.SCSI
         }
 
         /// <summary>
-        /// Read one line from a CPTP file (up to newline or max buffer).
-        /// Returns number of bytes read (excluding newline).
+        /// Reads one line from a CPTP file, up to its end or until the buffer is full.
         /// </summary>
+        /// <param name="fs">
+        /// The image file, standing at the beginning of the line; afterwards it stands behind the line.
+        /// </param>
+        /// <param name="buf">
+        /// Gets the line without its end.
+        /// </param>
+        /// <returns>
+        /// The number of bytes of the line, without its end.
+        /// </returns>
         private static int ReadCptpLine(FileStream fs, byte[] buf)
         {
             int pos = 0;
@@ -1006,10 +1061,10 @@ namespace RetroCore.Devices.SCSI
             return pos;
         }
 
-        private (tape_status, uint) ReadBlockCptp(byte[] buf, uint bufSize)
+        private (TapeStatus, uint) ReadBlockCptp(byte[] buf, uint bufSize)
         {
             if (_cptpFile == null || _cptpCurrentRecord < 0)
-                return (tape_status.EOM, 0);
+                return (TapeStatus.EndOfMedium, 0);
 
             // Skip past any consumed records
             while (_cptpCurrentRecord < _cptpRecordCount)
@@ -1019,7 +1074,7 @@ namespace RetroCore.Devices.SCSI
                 if (rec.IsFilemark)
                 {
                     _cptpCurrentRecord++;
-                    return (tape_status.FILEMARK, 0);
+                    return (TapeStatus.Filemark, 0);
                 }
 
                 // Data block — read it (the rest of it, if a fixed-block read took the front)
@@ -1035,16 +1090,16 @@ namespace RetroCore.Devices.SCSI
                 _cptpCurrentRecord++;
                 _blockNumber++;
 
-                return (tape_status.OK, (uint)bytesRead);
+                return (TapeStatus.Ok, (uint)bytesRead);
             }
 
-            return (tape_status.EOD, 0);
+            return (TapeStatus.EndOfData, 0);
         }
 
-        private (tape_status, uint) ReadFixedBlockCptp(byte[] buf, uint blockLen)
+        private (TapeStatus, uint) ReadFixedBlockCptp(byte[] buf, uint blockLen)
         {
             if (_cptpFile == null || _cptpCurrentRecord < 0)
-                return (tape_status.EOM, 0);
+                return (TapeStatus.EndOfMedium, 0);
 
             int filled = 0;
             while (filled < (int)blockLen && _cptpCurrentRecord < _cptpRecordCount)
@@ -1054,7 +1109,7 @@ namespace RetroCore.Devices.SCSI
                 {
                     if (filled > 0) break; // short block; the filemark is read next time
                     _cptpCurrentRecord++;
-                    return (tape_status.FILEMARK, 0);
+                    return (TapeStatus.Filemark, 0);
                 }
 
                 int offset = _cptpOffsetRecord == _cptpCurrentRecord ? _cptpRecordOffset : 0;
@@ -1080,13 +1135,13 @@ namespace RetroCore.Devices.SCSI
             }
 
             if (filled == 0)
-                return (tape_status.EOD, 0);
+                return (TapeStatus.EndOfData, 0);
 
             _blockNumber++;
-            return (tape_status.OK, (uint)filled);
+            return (TapeStatus.Ok, (uint)filled);
         }
 
-        private (tape_status, uint) SpaceFilemarksCptp(uint count, bool forward)
+        private (TapeStatus, uint) SpaceFilemarksCptp(uint count, bool forward)
         {
             uint skipped = 0;
             for (uint i = 0; i < count; i++)
@@ -1105,7 +1160,7 @@ namespace RetroCore.Devices.SCSI
                         _cptpCurrentRecord++;
                     }
                     if (_cptpCurrentRecord >= _cptpRecordCount)
-                        return (tape_status.EOD, skipped);
+                        return (TapeStatus.EndOfData, skipped);
                 }
                 else
                 {
@@ -1124,11 +1179,11 @@ namespace RetroCore.Devices.SCSI
                     if (_cptpCurrentRecord < 0)
                     {
                         _cptpCurrentRecord = 0;
-                        return (tape_status.BOM, skipped);
+                        return (TapeStatus.BeginningOfMedium, skipped);
                     }
                 }
             }
-            return (tape_status.OK, skipped);
+            return (TapeStatus.Ok, skipped);
         }
 
         #endregion Private methods — CPTP format
@@ -1162,25 +1217,31 @@ namespace RetroCore.Devices.SCSI
     }
 
     /// <summary>
-    /// Wrapper for tape image device. Manages the tape_file instance
+    /// Wrapper for tape image device. Manages the TapeFile instance
     /// and tracks media changes via sequence counter.
     /// </summary>
-    public class simh_tape_image_device
+    public class TapeImageDevice
     {
-        private tape_file _currentFile = new();
+        private TapeFile _currentFile = new();
         private uint _sequenceCounter;
 
         /// <summary>
-        /// Gets the currently managed <see cref="tape_file"/> instance.
+        /// Gets the currently managed <see cref="TapeFile"/> instance.
         /// </summary>
         /// <returns>
-        /// The active <see cref="tape_file"/>.
+        /// The active <see cref="TapeFile"/>.
         /// </returns>
-        public tape_file get_file() => _currentFile;
+        public TapeFile GetFile() => _currentFile;
 
         /// <summary>
         /// Load a tape image (auto-detects directory vs CPTP file).
         /// </summary>
+        /// <param name="path">
+        /// The folder or the file of the tape.
+        /// </param>
+        /// <returns>
+        /// True when the tape is loaded; false when there is none there or it cannot be read.
+        /// </returns>
         public bool Load(string path)
         {
             bool result = _currentFile.Load(path);
@@ -1192,6 +1253,12 @@ namespace RetroCore.Devices.SCSI
         /// <summary>
         /// Load a tape directory (TME split-file format).
         /// </summary>
+        /// <param name="directoryPath">
+        /// The folder with the files of the tape.
+        /// </param>
+        /// <returns>
+        /// True when the tape is loaded; false when there is none there or it cannot be read.
+        /// </returns>
         public bool LoadDirectory(string directoryPath)
         {
             bool result = _currentFile.LoadDirectory(directoryPath);
@@ -1206,7 +1273,7 @@ namespace RetroCore.Devices.SCSI
         /// <returns>
         /// The current sequence counter value.
         /// </returns>
-        public uint sequence_counter() => _sequenceCounter;
+        public uint GetSequenceCounter() => _sequenceCounter;
 
         // Known limitations / legacy preservation notes
         // -------------------------------------------------
@@ -1215,7 +1282,7 @@ namespace RetroCore.Devices.SCSI
         //   (TME split) from file (SIMH/CPTP).
         // * Public surface (Load, LoadDirectory, IsLoaded,
         //   SegmentCount, CurrentSegmentIndex, Format,
-        //   CptpRecordCount, read_block, rewind, tape_status,
+        //   CptpRecordCount, ReadBlock, rewind, TapeStatus,
         //   TapeFormat) preserved verbatim — legacy tests in
         //   Emulated.Tests/SCSI/SCSITapeFileTests.cs depended on
         //   exactly this surface.

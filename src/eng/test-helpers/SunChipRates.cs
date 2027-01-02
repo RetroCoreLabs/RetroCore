@@ -192,7 +192,7 @@ namespace RetroCore.Testing
             long start = machine.Cpu.TotalCycles;
             long limit = (long)machine.CpuClockHz;
             esp.WriteEspRegister(3, 0x41);          // select, no DMA
-            while (esp.Esp.DebugRegisters.istatus == 0 && machine.Cpu.TotalCycles - start < limit) machine.Run(1);
+            while (esp.Esp.InterruptStatus == 0 && machine.Cpu.TotalCycles - start < limit) machine.Run(1);
             return (machine.Cpu.TotalCycles - start) / machine.CpuClockHz;
         }
 

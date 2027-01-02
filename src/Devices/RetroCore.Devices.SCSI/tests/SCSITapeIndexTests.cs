@@ -38,12 +38,12 @@ namespace RetroCore.Devices.SCSI.Tests
         public void TheFiles_ComeInTheOrderOfTheIndex_WithAMarkBetween(bool mountTheIndex)
         {
             string index = WriteIndex("list.cpio\r\n\ncore.cpio\n");
-            using tape_file tape = new tape_file();
+            using TapeFile tape = new TapeFile();
             Assert.That(tape.Load(mountTheIndex ? index : _folder), Is.True);
             Assert.That(tape.SegmentCount, Is.EqualTo(2));
             byte[] block = new byte[512];
             Assert.That(Text(tape, block), Is.EqualTo("first"));
-            Assert.That(tape.read_block(block, 512).status, Is.EqualTo(tape_status.FILEMARK));
+            Assert.That(tape.ReadBlock(block, 512).status, Is.EqualTo(TapeStatus.Filemark));
             Assert.That(Text(tape, block), Is.EqualTo("second"));
         }
 
@@ -56,7 +56,7 @@ namespace RetroCore.Devices.SCSI.Tests
             File.WriteAllText(Path.Combine(Path.GetTempPath(), "list.cpio"), "outside");
             try
             {
-                using tape_file tape = new tape_file();
+                using TapeFile tape = new TapeFile();
                 Assert.That(tape.Load(index), Is.False);
                 Assert.That(tape.IsLoaded, Is.False);
             }
@@ -66,18 +66,18 @@ namespace RetroCore.Devices.SCSI.Tests
             }
         }
 
-        private string WriteIndex(string text)
+        private static string Text(TapeFile tape, byte[] block)
         {
-            string index = Path.Combine(_folder, tape_file.IndexFileName);
-            File.WriteAllText(index, text);
-            return index;
+            (TapeStatus status, uint count) = tape.ReadBlock(block, (uint)block.Length);
+            Assert.That(status, Is.EqualTo(TapeStatus.Ok));
+            return Encoding.ASCII.GetString(block, 0, (int)count);
         }
 
-        private static string Text(tape_file tape, byte[] block)
+        private string WriteIndex(string text)
         {
-            (tape_status status, uint count) = tape.read_block(block, (uint)block.Length);
-            Assert.That(status, Is.EqualTo(tape_status.OK));
-            return Encoding.ASCII.GetString(block, 0, (int)count);
+            string index = Path.Combine(_folder, TapeFile.IndexFileName);
+            File.WriteAllText(index, text);
+            return index;
         }
     }
 }

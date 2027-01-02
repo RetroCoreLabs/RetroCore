@@ -13,7 +13,7 @@ using RetroCore.Abstractions.Machines;
 using RetroCore.Abstractions.Storage;
 using RetroCore.Buses.SCSI;
 using RetroCore.Chips.Apple.SCSI;
-using RetroCore.Chips.Ncr.SCSI.Legacy.NCR5380;
+using RetroCore.Chips.Ncr.SCSI.NCR5380;
 using RetroCore.Common;
 using RetroCore.Devices.SCSI;
 using RetroCore.Machines.Base;
@@ -95,7 +95,9 @@ namespace RetroCore.Machines.AppleII
             SlotRom = rom.AsSpan(0, 0x100).ToArray();
             _slots = slots;
             _storage = storage;
-            _chip = new NCR5380SCSI(_bus, CardId, 0);
+            // The chip is told the rate its bus is stepped at, so it can count the waits of the
+            // NCR manual in bus clocks.
+            _chip = new NCR5380SCSI(_bus, CardId, (int)AppleIIClock.CpuHz);
             _clocked = new MacScsiController(_chip, _bus);
             SCSIConfigurableHDDRegistration.Register();
             _drives = new ScsiTargets(_bus, DiskCount);
@@ -158,7 +160,7 @@ namespace RetroCore.Machines.AppleII
         public byte ReadIo(byte reg, byte openBus)
         {
             if (reg < NCR5380SCSI.Window) return _chip.ReadRegister(reg);
-            return reg == RegPseudoDma ? _chip.dma_r() : ReadOwn(reg, openBus);
+            return reg == RegPseudoDma ? _chip.DmaRead() : ReadOwn(reg, openBus);
         }
 
         /// <inheritdoc/>
@@ -199,7 +201,7 @@ namespace RetroCore.Machines.AppleII
             switch (reg)
             {
                 case RegPseudoDma:
-                    _chip.dma_w(value);
+                    _chip.DmaWrite(value);
                     break;
                 case RegBanks:
                     _romBank = (value & 0x0F) * BankSize;

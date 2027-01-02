@@ -1,7 +1,7 @@
 ﻿//
 // SPDX-License-Identifier: MIT
 // Copyright (c) 1985-2026 Ronny Hansen
-// RetroCore Labs â€” https://github.com/RetroCoreLabs
+// RetroCore Labs — https://github.com/RetroCoreLabs
 // RetroCore -- Emulating yesterday's technology with today's code
 //
 
@@ -11,33 +11,27 @@ using System.Collections.Generic;
 namespace RetroCore.Buses.SCSI
 {
     /// <summary>
-    /// Named SCSI device presets â€” equivalent to BlueSCSI/ZuluSCSI drive profiles.
+    /// Named SCSI device presets — equivalent to BlueSCSI/ZuluSCSI drive profiles.
     /// Provides ready-made configurations for common drives used by retro machines.
     /// </summary>
     public static class SCSIDevicePresets
     {
-        #region Fields
-
-        private static readonly Dictionary<string, SCSIDeviceConfig> _presets;
-        private static readonly string[] _presetNames;
-
-        #endregion Fields
-
-        #region Constructors
+        private static readonly Dictionary<string, SCSIDeviceConfig> s_presets;
+        private static readonly string[] s_presetNames;
 
         static SCSIDevicePresets()
         {
-            _presets = new Dictionary<string, SCSIDeviceConfig>(StringComparer.OrdinalIgnoreCase);
+            s_presets = new Dictionary<string, SCSIDeviceConfig>(StringComparer.OrdinalIgnoreCase);
 
             // --- Hard Disks ---
 
-            // Micropolis 1375 â€” 145.9 MB SCSI disk
-            // Spec: 1024 cylinders, 36 sectors â€” actual firmware reports 898 cylinders
+            // Micropolis 1375 — 145.9 MB SCSI disk
+            // Spec: 1024 cylinders, 36 sectors — actual firmware reports 898 cylinders
             // https://www.micropolis.com/support/hard-drives/1375
             // http://www.bitsavers.org/pdf/micropolis/101689d_1370.pdf
             // Sense: standard 18-byte extended (0x70 format)
             // Transfer rate: 5 MB/s (1600 ns/byte)
-            _presets["Micropolis1375"] = new SCSIDeviceConfig
+            s_presets["Micropolis1375"] = new SCSIDeviceConfig
             {
                 DeviceType = SCSIDeviceType.HardDisk,
                 Cylinders = 898,    // Spec says 1024, firmware reports 898
@@ -49,46 +43,46 @@ namespace RetroCore.Buses.SCSI
                 Revision = "B0C",
                 ScsiVersion = 0x00, // SCSI-1
                 ResponseFormat = 0x01, // CCS
-                MicropolisVendorCommands = true, // 0x0C/0x0E/0x0F/0x10 â€” from SCSIHDDMicropolis code (all variants)
+                MicropolisVendorCommands = true, // 0x0C/0x0E/0x0F/0x10 — from SCSIHDDMicropolis code (all variants)
                 RotationRateRPM = 3600,
                 ByteTransferNs = 1600, // 5 MB/s
                 SeekTimeMs = 1
             };
 
-            // Micropolis 1375 ND variant â€” 132 MB, 1024-byte sectors
+            // Micropolis 1375 ND variant — 132 MB, 1024-byte sectors
             // Used in ND-100/ND-110 series mini-computers (Norsk Data)
             // https://www.ndwiki.org/wiki/ND-110_Satellite_9883.21238
             // Vendor-specific commands: 0x0C INIT_DRIVE_PARAMS (8 bytes),
             //   0x0E FORMAT_ALT_TRACK, 0x0F WRITE_SECTOR_BUFFER, 0x10 READ_SECTOR_BUFFER
             // Drive params: {0, 153, 4, 0, 128, 0, 64, 11}
-            // Capacity: 129,312 sectors Ã— 1024 bytes = 132,415,488 bytes (~126 MB)
-            //   Verified: READ CAPACITY returns last LBA 129,311 (898Ã—8Ã—18âˆ’1), block size 1024
+            // Capacity: 129,312 sectors × 1024 bytes = 132,415,488 bytes (~126 MB)
+            //   Verified: READ CAPACITY returns last LBA 129,311 (898×8×18−1), block size 1024
             // Sense: standard 18-byte extended (0x70 format, ASC 0x29 = UNIT ATTENTION on power-on)
             // INQUIRY: 36 bytes (alloc_len=0x24), ANSI revision 0x00
-            _presets["Micropolis1375_ND"] = new SCSIDeviceConfig
+            s_presets["Micropolis1375_ND"] = new SCSIDeviceConfig
             {
                 DeviceType = SCSIDeviceType.HardDisk,
                 Cylinders = 898,
                 Heads = 8,
-                SectorsPerTrack = 18, // 18Ã—1024 = 36Ã—512 = 18,432 bytes/track (same physical capacity)
+                SectorsPerTrack = 18, // 18×1024 = 36×512 = 18,432 bytes/track (same physical capacity)
                 SectorBytes = 1024,   // ND machines use 1024-byte sectors. Verified: image = 132,415,488 bytes
                 Vendor = "NDMICROP",  // ND-specific vendor string
                 Product = "1375",
                 Revision = "B0C",
                 ScsiVersion = 0x00,
                 ResponseFormat = 0x01,
-                MicropolisVendorCommands = true, // 0x0C/0x0E/0x0F/0x10 â€” from SCSIHDDMicropolis code (all variants)
+                MicropolisVendorCommands = true, // 0x0C/0x0E/0x0F/0x10 — from SCSIHDDMicropolis code (all variants)
                 RotationRateRPM = 3600,
                 ByteTransferNs = 1600,
                 SeekTimeMs = 1
             };
 
-            // Micropolis 1355 â€” 150.8 MB SCSI disk
+            // Micropolis 1355 — 150.8 MB SCSI disk
             // Used in Sun-2 workstations
             // https://www.micropolis.com/support/hard-drives/1355
-            // Spec: 1024 cylinders, 36 sectors â€” Sun-2 disk uses 1018 cylinders, 34 sectors
+            // Spec: 1024 cylinders, 36 sectors — Sun-2 disk uses 1018 cylinders, 34 sectors
             // No revision string in INQUIRY response (just vendor + product)
-            _presets["Micropolis1355"] = new SCSIDeviceConfig
+            s_presets["Micropolis1355"] = new SCSIDeviceConfig
             {
                 DeviceType = SCSIDeviceType.HardDisk,
                 Cylinders = 1018,   // Spec says 1024, Sun-2 disk uses 1018
@@ -100,13 +94,13 @@ namespace RetroCore.Buses.SCSI
                 Revision = "",      // No revision string
                 ScsiVersion = 0x00,
                 ResponseFormat = 0x01,
-                MicropolisVendorCommands = true, // 0x0C/0x0E/0x0F/0x10 â€” from SCSIHDDMicropolis code (all variants)
+                MicropolisVendorCommands = true, // 0x0C/0x0E/0x0F/0x10 — from SCSIHDDMicropolis code (all variants)
                 RotationRateRPM = 3600,
                 ByteTransferNs = 1600,
                 SeekTimeMs = 1
             };
 
-            _presets["SeagateST225N"] = new SCSIDeviceConfig
+            s_presets["SeagateST225N"] = new SCSIDeviceConfig
             {
                 DeviceType = SCSIDeviceType.HardDisk,
                 Cylinders = 615,
@@ -126,8 +120,8 @@ namespace RetroCore.Buses.SCSI
 
             // Sun-3 default disk: geometry derived from mounted image file size.
             // CapacityFromImage=true means READ CAPACITY returns actual file size / sector bytes.
-            // CHS geometry is a fallback maximum (4GB) â€” the actual limit comes from the image.
-            _presets["Sun3Disk"] = new SCSIDeviceConfig
+            // CHS geometry is a fallback maximum (4GB) — the actual limit comes from the image.
+            s_presets["Sun3Disk"] = new SCSIDeviceConfig
             {
                 DeviceType = SCSIDeviceType.HardDisk,
                 Cylinders = 4096,
@@ -147,11 +141,11 @@ namespace RetroCore.Buses.SCSI
 
             // The same plain disk under a name that is right on every machine. Sun3Disk stays: saved
             // settings and the Sun machines use it.
-            _presets["GenericDisk"] = _presets["Sun3Disk"].Clone();
+            s_presets["GenericDisk"] = s_presets["Sun3Disk"].Clone();
 
             // --- CD-ROM ---
 
-            _presets["GenericCDROM"] = new SCSIDeviceConfig
+            s_presets["GenericCDROM"] = new SCSIDeviceConfig
             {
                 DeviceType = SCSIDeviceType.CDROM,
                 Removable = true,
@@ -169,7 +163,7 @@ namespace RetroCore.Buses.SCSI
                 SeekTimeMs = 100
             };
 
-            _presets["AppleCDSC"] = new SCSIDeviceConfig
+            s_presets["AppleCDSC"] = new SCSIDeviceConfig
             {
                 DeviceType = SCSIDeviceType.CDROM,
                 Removable = true,
@@ -190,7 +184,7 @@ namespace RetroCore.Buses.SCSI
 
             // --- Floppy ---
 
-            _presets["GenericSCSIFloppy"] = new SCSIDeviceConfig
+            s_presets["GenericSCSIFloppy"] = new SCSIDeviceConfig
             {
                 DeviceType = SCSIDeviceType.HardDisk, // SCSI floppies use device type 0x00
                 Removable = true,
@@ -208,9 +202,9 @@ namespace RetroCore.Buses.SCSI
                 SeekTimeMs = 6
             };
 
-            // --- ACB-4000 (Adaptec â€” required for SunOS on Sun-2/Sun-3) ---
+            // --- ACB-4000 (Adaptec — required for SunOS on Sun-2/Sun-3) ---
 
-            _presets["AdaptecACB4000"] = new SCSIDeviceConfig
+            s_presets["AdaptecACB4000"] = new SCSIDeviceConfig
             {
                 DeviceType = SCSIDeviceType.HardDisk,
                 Cylinders = 0,
@@ -224,6 +218,11 @@ namespace RetroCore.Buses.SCSI
                 ResponseFormat = 0x00,
                 NoInquiry = true,
                 NonExtendedSense = true,
+
+                // No unit attention: the kernel of SunOS 2.0 on the Sun-2 does not start when
+                // its first TEST UNIT READY after its own bus reset is refused. Measured with
+                // this preset; no document at hand says what the real board does.
+                UnitAttention = false,
                 CapacityFromImage = true,
                 RotationRateRPM = 3600,
                 ByteTransferNs = 1600,
@@ -232,15 +231,17 @@ namespace RetroCore.Buses.SCSI
 
             // --- Emulex MT-02 QIC tape (required for Sun-2/Sun-3 PROMs) ---
 
-            _presets["EmulexMT02"] = new SCSIDeviceConfig
+            s_presets["EmulexMT02"] = new SCSIDeviceConfig
             {
                 DeviceType = SCSIDeviceType.Tape,
                 Removable = true,
+                UnitAttention = false,
+                ChecksLogicalUnit = false,
                 SectorBytes = 512,
                 Vendor = "",
                 Product = "",
                 Revision = "",
-                ScsiVersion = 0x01,    // SCSI-1 (ANSI X3.131-1986) â€” real MT-02 is a 1984 SCSI-1 device
+                ScsiVersion = 0x01,    // SCSI-1 (ANSI X3.131-1986) — real MT-02 is a 1984 SCSI-1 device
                 ResponseFormat = 0x01, // SCSI-1 / CCS standard INQUIRY format
                 DensityCode = 0x05, // QIC-24
                 WriteProtected = true,
@@ -251,10 +252,12 @@ namespace RetroCore.Buses.SCSI
             };
 
             // Emulex MT-02 with vendor ID (needed for NetBSD quirk matching)
-            _presets["EmulexMT02_NetBSD"] = new SCSIDeviceConfig
+            s_presets["EmulexMT02_NetBSD"] = new SCSIDeviceConfig
             {
                 DeviceType = SCSIDeviceType.Tape,
                 Removable = true,
+                UnitAttention = false,
+                ChecksLogicalUnit = false,
                 SectorBytes = 512,
                 Vendor = "EMULEX",
                 Product = "MT-02 QIC",
@@ -271,7 +274,7 @@ namespace RetroCore.Buses.SCSI
 
             // --- TME-style generic devices (no geometry, capacity from image) ---
 
-            _presets["TME_Disk"] = new SCSIDeviceConfig
+            s_presets["TME_Disk"] = new SCSIDeviceConfig
             {
                 DeviceType = SCSIDeviceType.HardDisk,
                 Cylinders = 0,
@@ -289,7 +292,7 @@ namespace RetroCore.Buses.SCSI
                 SeekTimeMs = 1
             };
 
-            _presets["TME_CDROM"] = new SCSIDeviceConfig
+            s_presets["TME_CDROM"] = new SCSIDeviceConfig
             {
                 DeviceType = SCSIDeviceType.CDROM,
                 Removable = true,
@@ -306,10 +309,12 @@ namespace RetroCore.Buses.SCSI
                 SeekTimeMs = 100
             };
 
-            _presets["TME_Tape"] = new SCSIDeviceConfig
+            s_presets["TME_Tape"] = new SCSIDeviceConfig
             {
                 DeviceType = SCSIDeviceType.Tape,
                 Removable = true,
+                UnitAttention = false,
+                ChecksLogicalUnit = false,
                 SectorBytes = 512,
                 Vendor = "TME",
                 Product = "TAPE",
@@ -323,10 +328,12 @@ namespace RetroCore.Buses.SCSI
 
             // --- Tape ---
 
-            _presets["GenericTape"] = new SCSIDeviceConfig
+            s_presets["GenericTape"] = new SCSIDeviceConfig
             {
                 DeviceType = SCSIDeviceType.Tape,
                 Removable = true,
+                UnitAttention = false,
+                ChecksLogicalUnit = false,
                 Cylinders = 0,
                 Heads = 0,
                 SectorsPerTrack = 0,
@@ -343,95 +350,125 @@ namespace RetroCore.Buses.SCSI
 
             // --- QIC-150 tape drive that shows its state in the sense data (required for Amiga Unix) ---
 
-            SCSIDeviceConfig qic150 = _presets["GenericTape"].Clone();
+            SCSIDeviceConfig qic150 = s_presets["GenericTape"].Clone();
             qic150.DensityCode = 0x10; // QIC-150, SCSI-2 density codes
             qic150.WriteProtected = true;
             qic150.DriveStatusInSense = true;
-            _presets["QIC150Tape"] = qic150;
+            s_presets["QIC150Tape"] = qic150;
 
             // Build sorted name array
-            var keys = _presets.Keys;
-            _presetNames = new string[keys.Count];
-            keys.CopyTo(_presetNames, 0);
-            Array.Sort(_presetNames, StringComparer.OrdinalIgnoreCase);
+            Dictionary<string, SCSIDeviceConfig>.KeyCollection keys = s_presets.Keys;
+            s_presetNames = new string[keys.Count];
+            keys.CopyTo(s_presetNames, 0);
+            Array.Sort(s_presetNames, StringComparer.OrdinalIgnoreCase);
         }
 
-        #endregion Constructors
+        /// <summary>
+        /// Micropolis 1375 — 145.9 MB, 512-byte sectors (generic SCSI).
+        /// </summary>
+        public static SCSIDeviceConfig Micropolis1375 => s_presets["Micropolis1375"].Clone();
 
-        #region Properties
+        /// <summary>
+        /// Micropolis 1375 ND variant — 132 MB, 1024-byte sectors (Norsk Data).
+        /// </summary>
+        public static SCSIDeviceConfig Micropolis1375NorskData => s_presets["Micropolis1375_ND"].Clone();
 
-        /// <summary>Micropolis 1375 â€” 145.9 MB, 512-byte sectors (generic SCSI).</summary>
-        public static SCSIDeviceConfig Micropolis1375 => _presets["Micropolis1375"].Clone();
+        /// <summary>
+        /// Micropolis 1355 — 150.8 MB, 512-byte sectors (Sun-2).
+        /// </summary>
+        public static SCSIDeviceConfig Micropolis1355 => s_presets["Micropolis1355"].Clone();
 
-        /// <summary>Micropolis 1375 ND variant â€” 132 MB, 1024-byte sectors (Norsk Data).</summary>
-        public static SCSIDeviceConfig Micropolis1375_ND => _presets["Micropolis1375_ND"].Clone();
+        /// <summary>
+        /// Seagate ST225N — 20 MB, default Macintosh drive.
+        /// </summary>
+        public static SCSIDeviceConfig SeagateST225N => s_presets["SeagateST225N"].Clone();
 
-        /// <summary>Micropolis 1355 â€” 150.8 MB, 512-byte sectors (Sun-2).</summary>
-        public static SCSIDeviceConfig Micropolis1355 => _presets["Micropolis1355"].Clone();
+        /// <summary>
+        /// Sun-3 disk — 512-byte sectors, minimal PROM requirements.
+        /// </summary>
+        public static SCSIDeviceConfig Sun3Disk => s_presets["Sun3Disk"].Clone();
 
-        /// <summary>Seagate ST225N â€” 20 MB, default Macintosh drive.</summary>
-        public static SCSIDeviceConfig SeagateST225N => _presets["SeagateST225N"].Clone();
+        /// <summary>
+        /// Generic CD-ROM — 2048-byte sectors, read-only, removable.
+        /// </summary>
+        public static SCSIDeviceConfig GenericCDROM => s_presets["GenericCDROM"].Clone();
 
-        /// <summary>Sun-3 disk â€” 512-byte sectors, minimal PROM requirements.</summary>
-        public static SCSIDeviceConfig Sun3Disk => _presets["Sun3Disk"].Clone();
+        /// <summary>
+        /// Apple CD SC — CD-ROM with Apple mode page 0x30.
+        /// </summary>
+        public static SCSIDeviceConfig AppleCDSC => s_presets["AppleCDSC"].Clone();
 
-        /// <summary>Generic CD-ROM â€” 2048-byte sectors, read-only, removable.</summary>
-        public static SCSIDeviceConfig GenericCDROM => _presets["GenericCDROM"].Clone();
+        /// <summary>
+        /// Generic SCSI floppy — 1.44 MB, removable.
+        /// </summary>
+        public static SCSIDeviceConfig GenericSCSIFloppy => s_presets["GenericSCSIFloppy"].Clone();
 
-        /// <summary>Apple CD SC â€” CD-ROM with Apple mode page 0x30.</summary>
-        public static SCSIDeviceConfig AppleCDSC => _presets["AppleCDSC"].Clone();
-
-        /// <summary>Generic SCSI floppy â€” 1.44 MB, removable.</summary>
-        public static SCSIDeviceConfig GenericSCSIFloppy => _presets["GenericSCSIFloppy"].Clone();
-
-        /// <summary>Generic tape â€” 512-byte default block, sequential access.</summary>
-        public static SCSIDeviceConfig GenericTape => _presets["GenericTape"].Clone();
+        /// <summary>
+        /// Generic tape — 512-byte default block, sequential access.
+        /// </summary>
+        public static SCSIDeviceConfig GenericTape => s_presets["GenericTape"].Clone();
 
         /// <summary>
         /// Cartridge drive for 150 MB tapes that shows its state in the sense data. For Amiga Unix.
         /// </summary>
-        public static SCSIDeviceConfig QIC150Tape => _presets["QIC150Tape"].Clone();
-
-        /// <summary>Adaptec ACB-4000 â€” no INQUIRY, non-extended sense. Required for SunOS on Sun-2/Sun-3.</summary>
-        public static SCSIDeviceConfig AdaptecACB4000 => _presets["AdaptecACB4000"].Clone();
-
-        /// <summary>Emulex MT-02 QIC tape â€” fixed 512B blocks, QIC-24 density. For SunOS.</summary>
-        public static SCSIDeviceConfig EmulexMT02 => _presets["EmulexMT02"].Clone();
-
-        /// <summary>Emulex MT-02 with EMULEX vendor ID â€” needed for NetBSD quirk matching.</summary>
-        public static SCSIDeviceConfig EmulexMT02_NetBSD => _presets["EmulexMT02_NetBSD"].Clone();
-
-        /// <summary>TME-style generic disk â€” no geometry, capacity from image file.</summary>
-        public static SCSIDeviceConfig TME_Disk => _presets["TME_Disk"].Clone();
-
-        /// <summary>TME-style CD-ROM â€” density 0x01, capacity from image.</summary>
-        public static SCSIDeviceConfig TME_CDROM => _presets["TME_CDROM"].Clone();
-
-        /// <summary>TME-style tape â€” variable block size 512-65536.</summary>
-        public static SCSIDeviceConfig TME_Tape => _presets["TME_Tape"].Clone();
-
-        #endregion Properties
-
-        #region Public methods
+        public static SCSIDeviceConfig QIC150Tape => s_presets["QIC150Tape"].Clone();
 
         /// <summary>
-        /// Look up a preset by name (case-insensitive).
-        /// Returns a cloned config, or null if the name is unknown.
+        /// Adaptec ACB-4000 — no INQUIRY, non-extended sense. Required for SunOS on Sun-2/Sun-3.
         /// </summary>
+        public static SCSIDeviceConfig AdaptecACB4000 => s_presets["AdaptecACB4000"].Clone();
+
+        /// <summary>
+        /// Emulex MT-02 QIC tape — fixed 512B blocks, QIC-24 density. For SunOS.
+        /// </summary>
+        public static SCSIDeviceConfig EmulexMT02 => s_presets["EmulexMT02"].Clone();
+
+        /// <summary>
+        /// Emulex MT-02 with EMULEX vendor ID — needed for NetBSD quirk matching.
+        /// </summary>
+        public static SCSIDeviceConfig EmulexMT02NetBsd => s_presets["EmulexMT02_NetBSD"].Clone();
+
+        /// <summary>
+        /// TME-style generic disk — no geometry, capacity from image file.
+        /// </summary>
+        public static SCSIDeviceConfig TmeDisk => s_presets["TME_Disk"].Clone();
+
+        /// <summary>
+        /// TME-style CD-ROM — density 0x01, capacity from image.
+        /// </summary>
+        public static SCSIDeviceConfig TmeCdRom => s_presets["TME_CDROM"].Clone();
+
+        /// <summary>
+        /// TME-style tape — variable block size 512-65536.
+        /// </summary>
+        public static SCSIDeviceConfig TmeTape => s_presets["TME_Tape"].Clone();
+
+        /// <summary>
+        /// Finds a preset by its name.
+        /// </summary>
+        /// <param name="name">
+        /// The name, in upper or lower case letters; one of <see cref="GetPresetNames"/>.
+        /// </param>
+        /// <returns>
+        /// A copy the caller may change, or null when no preset has the name.
+        /// </returns>
         public static SCSIDeviceConfig? GetPreset(string name)
         {
-            if (_presets.TryGetValue(name, out var config))
+            if (s_presets.TryGetValue(name, out SCSIDeviceConfig? config))
                 return config.Clone();
             return null;
         }
 
         /// <summary>
-        /// Get all available preset names, sorted alphabetically.
+        /// Gets the names of all presets.
         /// </summary>
+        /// <returns>
+        /// A new array with the names in the order of the alphabet.
+        /// </returns>
         public static string[] GetPresetNames()
         {
-            string[] copy = new string[_presetNames.Length];
-            Array.Copy(_presetNames, copy, _presetNames.Length);
+            string[] copy = new string[s_presetNames.Length];
+            Array.Copy(s_presetNames, copy, s_presetNames.Length);
             return copy;
         }
 
@@ -448,18 +485,17 @@ namespace RetroCore.Buses.SCSI
         // {
         //     switch (type)
         //     {
-        //         case SCSIHDDMicropolis.MicropolisType.MICORPOL_1375:
+        //         case SCSIHDDMicropolis.MicropolisType.Micropolis1375:
         //             return Micropolis1375;
-        //         case SCSIHDDMicropolis.MicropolisType.MICORPOL_1375_ND:
-        //             return Micropolis1375_ND;
-        //         case SCSIHDDMicropolis.MicropolisType.MICORPOL_1355:
+        //         case SCSIHDDMicropolis.MicropolisType.Micropolis1375NorskData:
+        //             return Micropolis1375NorskData;
+        //         case SCSIHDDMicropolis.MicropolisType.Micropolis1355:
         //             return Micropolis1355;
         //         default:
         //             return Micropolis1375;
         //     }
         // }
 
-        #endregion Public methods
     }
 }
 

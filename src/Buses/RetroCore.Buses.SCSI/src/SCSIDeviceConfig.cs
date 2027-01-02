@@ -1,51 +1,26 @@
 ﻿//
 // SPDX-License-Identifier: MIT
 // Copyright (c) 1985-2026 Ronny Hansen
-// RetroCore Labs â€” https://github.com/RetroCoreLabs
+// RetroCore Labs — https://github.com/RetroCoreLabs
 // RetroCore -- Emulating yesterday's technology with today's code
 //
 
 using System;
+using RetroCore.Common;
 
 namespace RetroCore.Buses.SCSI
 {
     /// <summary>
-    /// SCSI peripheral device type codes (INQUIRY byte 0, bits 4-0).
+    /// Configuration for a SCSI device — geometry, identity, protocol level, quirks, and timing.
     /// </summary>
-    public enum SCSIDeviceType : byte
-    {
-        /// <summary>
-        /// Direct-access block device (hard disk).
-        /// </summary>
-        HardDisk = 0x00,
-
-        /// <summary>
-        /// Sequential-access device (tape).
-        /// </summary>
-        Tape = 0x01,
-
-        /// <summary>
-        /// CD-ROM device.
-        /// </summary>
-        CDROM = 0x05,
-
-        /// <summary>
-        /// Optical memory device (optical disk).
-        /// </summary>
-        OpticalDisk = 0x07
-    }
-
-    /// <summary>
-    /// Configuration for a SCSI device â€” geometry, identity, protocol level, quirks, and timing.
-    /// All parameters that BlueSCSI/ZuluSCSI let users configure are represented here.
-    /// Use <see cref="SCSIDevicePresets"/> for named drive profiles.
-    /// </summary>
+    /// <remarks>
+    /// All parameters that BlueSCSI/ZuluSCSI let users configure are represented here. Use
+    /// <see cref="SCSIDevicePresets"/> for named drive profiles.
+    /// </remarks>
     public sealed class SCSIDeviceConfig
     {
-        #region Fields
-
-        // Key names array â€” order matches GetValue/SetValue switch
-        private static readonly string[] _configKeys = new string[]
+        // The names of the settings, in the order they are shown.
+        private static readonly string[] s_configKeys = new string[]
         {
             "DeviceType",
             "Removable",
@@ -71,12 +46,10 @@ namespace RetroCore.Buses.SCSI
             "DriveStatusInSense",
             "CapacityFromImage",
             "ShortSenseLength",
-            "MicropolisVendorCommands"
+            "MicropolisVendorCommands",
+            "UnitAttention",
+            "ChecksLogicalUnit"
         };
-
-        #endregion Fields
-
-        #region Properties
 
         // --- Device type ---
 
@@ -174,7 +147,7 @@ namespace RetroCore.Buses.SCSI
         // --- Controller quirks (TME compatibility) ---
 
         /// <summary>
-        /// INQUIRY command is not supported â€” returns CHECK CONDITION.
+        /// INQUIRY command is not supported — returns CHECK CONDITION.
         /// Required for Adaptec ACB-4000 (SunOS on Sun-2/Sun-3).
         /// </summary>
         public bool NoInquiry { get; set; }
@@ -184,6 +157,21 @@ namespace RetroCore.Buses.SCSI
         /// Required for Adaptec ACB-4000.
         /// </summary>
         public bool NonExtendedSense { get; set; }
+
+        /// <summary>
+        /// The drive holds unit attention conditions: after power-on, after a reset and when its
+        /// unit needs attention, the next command of each initiator that is not INQUIRY or
+        /// REQUEST SENSE ends with CHECK CONDITION (ANSI X3.131-1994 7.9, page 83). False for a
+        /// drive that must never stop a command for unit attention.
+        /// </summary>
+        public bool UnitAttention { get; set; } = true;
+
+        /// <summary>
+        /// The drive answers a command for a logical unit it has not with CHECK CONDITION,
+        /// ILLEGAL REQUEST, logical unit not supported (ANSI X3.131-1994 7.5.3, page 75). False
+        /// for a drive that carries out every command whatever unit it names.
+        /// </summary>
+        public bool ChecksLogicalUnit { get; set; } = true;
 
         /// <summary>
         /// Density code for MODE SENSE block descriptor byte 0.
@@ -199,8 +187,10 @@ namespace RetroCore.Buses.SCSI
 
         /// <summary>
         /// Force fixed-block I/O only (tape). All READ/WRITE use fixed block size.
-        /// Required for Emulex MT-02 (always 512-byte fixed blocks).
         /// </summary>
+        /// <remarks>
+        /// Required for Emulex MT-02 (always 512-byte fixed blocks).
+        /// </remarks>
         public bool FixedBlockOnly { get; set; }
 
         /// <summary>
@@ -216,26 +206,31 @@ namespace RetroCore.Buses.SCSI
 
         /// <summary>
         /// Derive disk capacity from the mounted image file size rather than CHS geometry.
-        /// When true, DiskSizeInBlocks is not used for READ CAPACITY â€” the actual
-        /// file size / SectorBytes is returned instead. TME uses this approach exclusively.
         /// </summary>
+        /// <remarks>
+        /// When true, DiskSizeInBlocks is not used for READ CAPACITY — the actual file size / SectorBytes
+        /// is returned instead. TME uses this approach exclusively.
+        /// </remarks>
         public bool CapacityFromImage { get; set; }
 
         /// <summary>
-        /// Override REQUEST SENSE allocation length. 0 = use standard (18 bytes).
-        /// Micropolis drives return only 4 bytes of sense data.
-        /// ACB-4000 returns 4 bytes (non-extended).
+        /// Override REQUEST SENSE allocation length.
         /// </summary>
+        /// <remarks>
+        /// 0 = use standard (18 bytes). Micropolis drives return only 4 bytes of sense data. ACB-4000
+        /// returns 4 bytes (non-extended).
+        /// </remarks>
         public byte ShortSenseLength { get; set; }
 
         /// <summary>
-        /// Enable Micropolis vendor-specific commands:
-        ///   0x0C INIT_DRIVE_PARAMS (receive 8 bytes)
-        ///   0x0E FORMAT_ALT_TRACK
-        ///   0x0F WRITE_SECTOR_BUFFER
-        ///   0x10 READ_SECTOR_BUFFER
-        /// Used by ND-100 series mini-computers.
+        /// Takes the commands only the Micropolis drives have. The ND-100 series mini-computers use them.
         /// </summary>
+        /// <remarks>
+        /// - 0x0C INIT_DRIVE_PARAMS (receives 8 bytes)
+        /// - 0x0E FORMAT_ALT_TRACK
+        /// - 0x0F WRITE_SECTOR_BUFFER
+        /// - 0x10 READ_SECTOR_BUFFER
+        /// </remarks>
         public bool MicropolisVendorCommands { get; set; }
 
         // --- Computed ---
@@ -257,63 +252,12 @@ namespace RetroCore.Buses.SCSI
         /// </summary>
         public long DiskSizeInBytes => (long)DiskSizeInBlocks * SectorBytes;
 
-        #endregion Properties
-
-        #region Public methods
-
         /// <summary>
-        /// Build the INQUIRY response data buffer from this config.
-        /// Returns a 56-byte buffer ready for the SCSI protocol layer.
+        /// Makes a copy that can be changed without changing this one.
         /// </summary>
-        internal Buffer BuildInquiryData()
-        {
-            Buffer inq = new Buffer(56);
-
-            // Clear and space-pad the vendor/product/revision area (bytes 8-35)
-            inq.fill(0, 56, 0);
-            inq.fill(8, 28, 0x20);
-
-            // Byte 0: Peripheral device type
-            inq[0] = (byte)DeviceType;
-
-            // Byte 1: Removable media bit
-            inq[1] = Removable ? (byte)0x80 : (byte)0x00;
-
-            // Byte 2: SCSI version
-            inq[2] = ScsiVersion;
-
-            // Byte 3: Response data format
-            inq[3] = ResponseFormat;
-
-            // Byte 4: Additional length (number of bytes following this byte)
-            inq[4] = 52; // 56 - 4 - 1 = 51, but we use 52 to match existing code
-
-            // Bytes 8-15: Vendor (8 chars, space-padded)
-            WriteInquiryString(inq, 8, 8, Vendor);
-
-            // Bytes 16-31: Product (16 chars, space-padded)
-            WriteInquiryString(inq, 16, 16, Product);
-
-            // Bytes 32-35: Revision (4 chars, space-padded)
-            WriteInquiryString(inq, 32, 4, Revision);
-
-            return inq;
-        }
-
-        /// <summary>
-        /// Populate an <see cref="HdInfo"/> instance from this config.
-        /// </summary>
-        internal void PopulateHdInfo(HdInfo target)
-        {
-            target.cylinders = Cylinders;
-            target.heads = Heads;
-            target.sectors = SectorsPerTrack;
-            target.sectorbytes = SectorBytes;
-        }
-
-        /// <summary>
-        /// Create a deep copy of this config.
-        /// </summary>
+        /// <returns>
+        /// The copy, with every setting the same.
+        /// </returns>
         public SCSIDeviceConfig Clone()
         {
             return new SCSIDeviceConfig
@@ -342,26 +286,35 @@ namespace RetroCore.Buses.SCSI
                 DriveStatusInSense = DriveStatusInSense,
                 CapacityFromImage = CapacityFromImage,
                 ShortSenseLength = ShortSenseLength,
-                MicropolisVendorCommands = MicropolisVendorCommands
+                MicropolisVendorCommands = MicropolisVendorCommands,
+                UnitAttention = UnitAttention,
+                ChecksLogicalUnit = ChecksLogicalUnit
             };
         }
 
         /// <summary>
-        /// Get the list of all configurable property names.
-        /// Console commands and Avalonia UI use this for generic introspection.
+        /// Gets the names of all settings. Console commands and the user interface list them from here.
         /// </summary>
+        /// <returns>
+        /// A new array with the names <see cref="GetValue"/> and <see cref="SetValue"/> take.
+        /// </returns>
         public string[] GetConfigKeys()
         {
             // Return a copy to prevent external mutation
-            string[] copy = new string[_configKeys.Length];
-            Array.Copy(_configKeys, copy, _configKeys.Length);
+            string[] copy = new string[s_configKeys.Length];
+            Array.Copy(s_configKeys, copy, s_configKeys.Length);
             return copy;
         }
 
         /// <summary>
-        /// Get the current value of a config property by name.
-        /// Returns the value as a string, or empty string if the key is unknown.
+        /// Gets the value of a setting as text.
         /// </summary>
+        /// <param name="key">
+        /// The name of the setting, one of <see cref="GetConfigKeys"/>.
+        /// </param>
+        /// <returns>
+        /// The value, or an empty text when no setting has the name.
+        /// </returns>
         public string GetValue(string key)
         {
             switch (key)
@@ -391,35 +344,51 @@ namespace RetroCore.Buses.SCSI
                 case "CapacityFromImage": return CapacityFromImage.ToString();
                 case "ShortSenseLength": return ShortSenseLength.ToString();
                 case "MicropolisVendorCommands": return MicropolisVendorCommands.ToString();
+                case "UnitAttention": return UnitAttention.ToString();
+                case "ChecksLogicalUnit": return ChecksLogicalUnit.ToString();
                 default: return string.Empty;
             }
         }
 
         /// <summary>
-        /// Set a config property by name and string value.
-        /// Returns true if the key was recognized and the value was parsed successfully.
+        /// Sets a setting from text.
         /// </summary>
+        /// <remarks>
+        /// A number may be written in any way <see cref="NumberText"/> reads: a plain number is ten-based,
+        /// <c>0x</c> in front makes it sixteen-based, a leading zero eight-based.
+        /// </remarks>
+        /// <param name="key">
+        /// The name of the setting, one of <see cref="GetConfigKeys"/>.
+        /// </param>
+        /// <param name="value">
+        /// The new value: a number, <c>true</c> or <c>false</c>, a name of <see cref="SCSIDeviceType"/>, or the
+        /// text itself for the vendor, product and revision.
+        /// </param>
+        /// <returns>
+        /// <c>true</c> when the setting was changed; <c>false</c> when no setting has the name or the value cannot be
+        /// read, and then nothing has changed.
+        /// </returns>
         public bool SetValue(string key, string value)
         {
             switch (key)
             {
                 case "DeviceType":
-                    if (Enum.TryParse<SCSIDeviceType>(value, true, out var dt)) { DeviceType = dt; return true; }
+                    if (Enum.TryParse<SCSIDeviceType>(value, true, out SCSIDeviceType dt)) { DeviceType = dt; return true; }
                     return false;
                 case "Removable":
-                    if (bool.TryParse(value, out var rem)) { Removable = rem; return true; }
+                    if (bool.TryParse(value, out bool rem)) { Removable = rem; return true; }
                     return false;
                 case "Cylinders":
-                    if (ushort.TryParse(value, out var cyl)) { Cylinders = cyl; return true; }
+                    if (TryReadNumber(value, ushort.MaxValue, out uint cyl)) { Cylinders = (ushort)cyl; return true; }
                     return false;
                 case "Heads":
-                    if (byte.TryParse(value, out var hd)) { Heads = hd; return true; }
+                    if (TryReadNumber(value, byte.MaxValue, out uint hd)) { Heads = (byte)hd; return true; }
                     return false;
                 case "SectorsPerTrack":
-                    if (ushort.TryParse(value, out var spt)) { SectorsPerTrack = spt; return true; }
+                    if (TryReadNumber(value, ushort.MaxValue, out uint spt)) { SectorsPerTrack = (ushort)spt; return true; }
                     return false;
                 case "SectorBytes":
-                    if (ushort.TryParse(value, out var sb)) { SectorBytes = sb; return true; }
+                    if (TryReadNumber(value, ushort.MaxValue, out uint sb)) { SectorBytes = (ushort)sb; return true; }
                     return false;
                 case "Vendor":
                     Vendor = value; return true;
@@ -428,52 +397,58 @@ namespace RetroCore.Buses.SCSI
                 case "Revision":
                     Revision = value; return true;
                 case "ScsiVersion":
-                    if (TryParseHexOrDecByte(value, out var sv)) { ScsiVersion = sv; return true; }
+                    if (TryReadNumber(value, byte.MaxValue, out uint sv)) { ScsiVersion = (byte)sv; return true; }
                     return false;
                 case "ResponseFormat":
-                    if (TryParseHexOrDecByte(value, out var rf)) { ResponseFormat = rf; return true; }
+                    if (TryReadNumber(value, byte.MaxValue, out uint rf)) { ResponseFormat = (byte)rf; return true; }
                     return false;
                 case "AppleModePage30":
-                    if (bool.TryParse(value, out var ap)) { AppleModePage30 = ap; return true; }
+                    if (bool.TryParse(value, out bool ap)) { AppleModePage30 = ap; return true; }
                     return false;
                 case "SupportLun":
-                    if (bool.TryParse(value, out var sl)) { SupportLun = sl; return true; }
+                    if (bool.TryParse(value, out bool sl)) { SupportLun = sl; return true; }
                     return false;
                 case "RotationRateRPM":
-                    if (ushort.TryParse(value, out var rpm)) { RotationRateRPM = rpm; return true; }
+                    if (TryReadNumber(value, ushort.MaxValue, out uint rpm)) { RotationRateRPM = (ushort)rpm; return true; }
                     return false;
                 case "ByteTransferNs":
-                    if (int.TryParse(value, out var btn)) { ByteTransferNs = btn; return true; }
+                    if (TryReadNumber(value, int.MaxValue, out uint btn)) { ByteTransferNs = (int)btn; return true; }
                     return false;
                 case "SeekTimeMs":
-                    if (int.TryParse(value, out var stm)) { SeekTimeMs = stm; return true; }
+                    if (TryReadNumber(value, int.MaxValue, out uint stm)) { SeekTimeMs = (int)stm; return true; }
                     return false;
                 case "NoInquiry":
-                    if (bool.TryParse(value, out var ni)) { NoInquiry = ni; return true; }
+                    if (bool.TryParse(value, out bool ni)) { NoInquiry = ni; return true; }
                     return false;
                 case "NonExtendedSense":
-                    if (bool.TryParse(value, out var nes)) { NonExtendedSense = nes; return true; }
+                    if (bool.TryParse(value, out bool nes)) { NonExtendedSense = nes; return true; }
                     return false;
                 case "DensityCode":
-                    if (TryParseHexOrDecByte(value, out var dc)) { DensityCode = dc; return true; }
+                    if (TryReadNumber(value, byte.MaxValue, out uint dc)) { DensityCode = (byte)dc; return true; }
                     return false;
                 case "WriteProtected":
-                    if (bool.TryParse(value, out var wp)) { WriteProtected = wp; return true; }
+                    if (bool.TryParse(value, out bool wp)) { WriteProtected = wp; return true; }
                     return false;
                 case "FixedBlockOnly":
-                    if (bool.TryParse(value, out var fbo)) { FixedBlockOnly = fbo; return true; }
+                    if (bool.TryParse(value, out bool fbo)) { FixedBlockOnly = fbo; return true; }
                     return false;
                 case "DriveStatusInSense":
                     if (bool.TryParse(value, out bool isStatusShown)) { DriveStatusInSense = isStatusShown; return true; }
                     return false;
                 case "CapacityFromImage":
-                    if (bool.TryParse(value, out var cfi)) { CapacityFromImage = cfi; return true; }
+                    if (bool.TryParse(value, out bool cfi)) { CapacityFromImage = cfi; return true; }
                     return false;
                 case "ShortSenseLength":
-                    if (byte.TryParse(value, out var ssl)) { ShortSenseLength = ssl; return true; }
+                    if (TryReadNumber(value, byte.MaxValue, out uint ssl)) { ShortSenseLength = (byte)ssl; return true; }
+                    return false;
+                case "UnitAttention":
+                    if (bool.TryParse(value, out bool holdsUnitAttention)) { UnitAttention = holdsUnitAttention; return true; }
+                    return false;
+                case "ChecksLogicalUnit":
+                    if (bool.TryParse(value, out bool checksLogicalUnit)) { ChecksLogicalUnit = checksLogicalUnit; return true; }
                     return false;
                 case "MicropolisVendorCommands":
-                    if (bool.TryParse(value, out var mvc)) { MicropolisVendorCommands = mvc; return true; }
+                    if (bool.TryParse(value, out bool mvc)) { MicropolisVendorCommands = mvc; return true; }
                     return false;
                 default:
                     return false;
@@ -481,8 +456,11 @@ namespace RetroCore.Buses.SCSI
         }
 
         /// <summary>
-        /// Format a one-line summary: "HardDisk 8H/898C/36S/512B \"MICROPOL 1375\""
+        /// Describes the drive on one line, such as <c>HardDisk 8H/898C/36S/512B "MICROPOL 1375"</c>.
         /// </summary>
+        /// <returns>
+        /// The line.
+        /// </returns>
         public string ToSummaryString()
         {
             if (DeviceType == SCSIDeviceType.Tape)
@@ -494,11 +472,62 @@ namespace RetroCore.Buses.SCSI
             return $"{DeviceType}{(Removable ? " (removable)" : "")} {Heads}H/{Cylinders}C/{SectorsPerTrack}S/{SectorBytes}B \"{Vendor.TrimEnd()} {Product.TrimEnd()}\"";
         }
 
-        #endregion Public methods
+        /// <summary>
+        /// Builds the answer to INQUIRY from this configuration.
+        /// </summary>
+        /// <returns>
+        /// The 56 bytes of the answer.
+        /// </returns>
+        internal ByteStore BuildInquiryData()
+        {
+            ByteStore inq = new ByteStore(56);
 
-        #region Private methods
+            // Clear and space-pad the vendor/product/revision area (bytes 8-35)
+            inq.Fill(0, 56, 0);
+            inq.Fill(8, 28, 0x20);
 
-        private static void WriteInquiryString(Buffer buf, int offset, int maxLen, string text)
+            // Byte 0: Peripheral device type
+            inq[0] = (byte)DeviceType;
+
+            // Byte 1: Removable media bit
+            inq[1] = Removable ? (byte)0x80 : (byte)0x00;
+
+            // Byte 2: SCSI version
+            inq[2] = ScsiVersion;
+
+            // Byte 3: Response data format
+            inq[3] = ResponseFormat;
+
+            // Byte 4: Additional length (number of bytes following this byte)
+            inq[4] = 52; // 56 - 4 - 1 = 51, but we use 52 to match existing code
+
+            // Bytes 8-15: Vendor (8 chars, space-padded)
+            WriteInquiryString(inq, 8, 8, Vendor);
+
+            // Bytes 16-31: Product (16 chars, space-padded)
+            WriteInquiryString(inq, 16, 16, Product);
+
+            // Bytes 32-35: Revision (4 chars, space-padded)
+            WriteInquiryString(inq, 32, 4, Revision);
+
+            return inq;
+        }
+
+        /// <summary>
+        /// Writes the geometry of this configuration into an <see cref="HdInfo"/>.
+        /// </summary>
+        /// <param name="target">
+        /// Gets the cylinders, heads, sectors per track and bytes per sector.
+        /// </param>
+        internal void PopulateHdInfo(HdInfo target)
+        {
+            target.Cylinders = Cylinders;
+            target.Heads = Heads;
+            target.SectorsPerTrack = SectorsPerTrack;
+            target.SectorBytes = SectorBytes;
+        }
+
+        private static void WriteInquiryString(ByteStore buf, int offset, int maxLen, string text)
         {
             int len = text.Length;
             if (len > maxLen) len = maxLen;
@@ -509,19 +538,13 @@ namespace RetroCore.Buses.SCSI
             // Remaining bytes are already space-padded from fill()
         }
 
-        private static bool TryParseHexOrDecByte(string value, out byte result)
+        // Reads a number that fits the setting it is for.
+        private static bool TryReadNumber(string text, uint highest, out uint number)
         {
-            if (value.StartsWith("0x", StringComparison.OrdinalIgnoreCase) ||
-                value.StartsWith("0X", StringComparison.OrdinalIgnoreCase))
-            {
-                if (byte.TryParse(value.AsSpan(2), System.Globalization.NumberStyles.HexNumber, null, out result))
-                    return true;
-                return false;
-            }
-            return byte.TryParse(value, out result);
+            number = 0;
+            if (!NumberText.TryParse(text.AsSpan().Trim(), out ulong read) || read > highest) return false;
+            number = (uint)read;
+            return true;
         }
-
-        #endregion Private methods
     }
 }
-

@@ -30,75 +30,74 @@ namespace RetroCore.Devices.SCSI.Tests
             SCSITapeRegistration.Register();
         }
 
-        SCSIBus CreateBus() => new SCSIBus();
-
         [Test]
         public void Create_HDD_ReturnsSCSIConfigurableHDD()
         {
-            var bus = CreateBus();
-            var config = new SCSIDeviceConfig { DeviceType = SCSIDeviceType.HardDisk };
-            var device = SCSIDeviceFactory.Create(bus, 0, 0, config);
+            SCSIBus bus = CreateBus();
+            SCSIDeviceConfig config = new SCSIDeviceConfig { DeviceType = SCSIDeviceType.HardDisk };
+            SCSIFullDevice device = SCSIDeviceFactory.Create(bus, 0, 0, config);
             Assert.That(device, Is.InstanceOf<SCSIConfigurableHDD>());
         }
 
         [Test]
         public void Create_RemovableHDD_ReturnsSCSIFloppy()
         {
-            var bus = CreateBus();
-            var config = new SCSIDeviceConfig { DeviceType = SCSIDeviceType.HardDisk, Removable = true };
-            var device = SCSIDeviceFactory.Create(bus, 0, 0, config);
+            SCSIBus bus = CreateBus();
+            SCSIDeviceConfig config = new SCSIDeviceConfig { DeviceType = SCSIDeviceType.HardDisk, Removable = true };
+            SCSIFullDevice device = SCSIDeviceFactory.Create(bus, 0, 0, config);
             Assert.That(device, Is.InstanceOf<SCSIFloppy>());
         }
 
         [Test]
         public void Create_CDROM_ReturnsSCSICDROM()
         {
-            var bus = CreateBus();
-            var config = SCSIDevicePresets.GenericCDROM;
-            var device = SCSIDeviceFactory.Create(bus, 0, 0, config);
+            SCSIBus bus = CreateBus();
+            SCSIDeviceConfig config = SCSIDevicePresets.GenericCDROM;
+            SCSIFullDevice device = SCSIDeviceFactory.Create(bus, 0, 0, config);
             Assert.That(device, Is.InstanceOf<SCSICDROM>());
         }
 
         [Test]
         public void Create_Tape_ReturnsSCSITape()
         {
-            var bus = CreateBus();
-            var config = SCSIDevicePresets.GenericTape;
-            var device = SCSIDeviceFactory.Create(bus, 0, 0, config);
+            SCSIBus bus = CreateBus();
+            SCSIDeviceConfig config = SCSIDevicePresets.GenericTape;
+            SCSIFullDevice device = SCSIDeviceFactory.Create(bus, 0, 0, config);
             Assert.That(device, Is.InstanceOf<SCSITape>());
         }
 
         [Test]
-#pragma warning disable CS0618
+        [Obsolete("Tests a class that is obsolete itself: SCSIHDDMicropolisPresets is obsolete")]
         public void CreateFromMicropolisType_CreatesConfigurableHDD()
         {
-            var bus = CreateBus();
-            var device = SCSIHDDMicropolisPresets.CreateFromMicropolisType(
-                bus, 0, 0, SCSIHDDMicropolis.MicropolisType.MICORPOL_1355);
+            SCSIBus bus = CreateBus();
+            SCSIFullDevice device = SCSIHDDMicropolisPresets.CreateFromMicropolisType(
+                bus, 0, 0, SCSIHDDMicropolis.MicropolisType.Micropolis1355);
             Assert.That(device, Is.InstanceOf<SCSIConfigurableHDD>());
 
-            var cfg = device as ISCSIConfigurable;
+            ISCSIConfigurable? cfg = device as ISCSIConfigurable;
             Assert.That(cfg, Is.Not.Null);
             Assert.That(cfg!.Config.Cylinders, Is.EqualTo(1018));
         }
-#pragma warning restore CS0618
 
         [Test]
         public void Create_DeviceImplementsISCSIConfigurable()
         {
-            var bus = CreateBus();
-            var config = SCSIDevicePresets.Micropolis1375_ND;
-            var device = SCSIDeviceFactory.Create(bus, 0, 0, config);
+            SCSIBus bus = CreateBus();
+            SCSIDeviceConfig config = SCSIDevicePresets.Micropolis1375NorskData;
+            SCSIFullDevice device = SCSIDeviceFactory.Create(bus, 0, 0, config);
             Assert.That(device, Is.InstanceOf<ISCSIConfigurable>());
         }
 
         [Test]
         public void Create_CDROM_ImplementsISCSIConfigurable()
         {
-            var bus = CreateBus();
-            var config = SCSIDevicePresets.GenericCDROM;
-            var device = SCSIDeviceFactory.Create(bus, 0, 0, config);
+            SCSIBus bus = CreateBus();
+            SCSIDeviceConfig config = SCSIDevicePresets.GenericCDROM;
+            SCSIFullDevice device = SCSIDeviceFactory.Create(bus, 0, 0, config);
             Assert.That(device, Is.InstanceOf<ISCSIConfigurable>());
         }
+
+        SCSIBus CreateBus() => new SCSIBus();
     }
 }

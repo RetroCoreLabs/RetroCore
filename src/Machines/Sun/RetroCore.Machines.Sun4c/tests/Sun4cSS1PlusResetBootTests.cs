@@ -329,8 +329,8 @@ namespace RetroCore.Machines.Sun4c.Tests
             dump.AppendLine($"keyboard out: {keyboardOut}");
             // What the PROM programmed into the ESP: register 9 is the clock conversion factor for
             // the chip clock it expects, register 5 the select timeout, register 8 config 1.
-            RetroCore.Chips.Ncr.SCSI.NCR53C90.Registers espRegs = machine.EspBoard!.Esp.DebugRegisters;
-            dump.AppendLine($"ESP:          clock conversion {espRegs.clock_conv}  select timeout 0x{espRegs.select_timeout:X2}  config1 0x{espRegs.config:X2}  config2 0x{espRegs.config2:X2}");
+            RetroCore.Chips.Ncr.SCSI.NCR53C90.NCR53C90 espChip = machine.EspBoard!.Esp;
+            dump.AppendLine($"ESP:          clock conversion {espChip.ClockConversion}  select timeout 0x{espChip.SelectTimeout:X2}  config1 0x{espChip.Configuration1:X2}  config2 0x{espChip.Configuration2:X2}");
             SPARCRegisters r = machine.Sparc.Registers;
             dump.AppendLine($"g: {r.G0:X8} {r.G1:X8} {r.G2:X8} {r.G3:X8} {r.G4:X8} {r.G5:X8} {r.G6:X8} {r.G7:X8}");
             dump.AppendLine($"o: {r.O0:X8} {r.O1:X8} {r.O2:X8} {r.O3:X8} {r.O4:X8} {r.O5:X8} {r.O6:X8} {r.O7:X8}");

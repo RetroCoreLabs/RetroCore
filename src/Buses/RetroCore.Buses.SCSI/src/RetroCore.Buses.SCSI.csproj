@@ -5,8 +5,7 @@
     <Description>SCSI bus protocol emulation for the RetroCore ecosystem. Provides the wired-OR control bus, REQ/ACK byte handshake, target FSM (SCSIFullDevice), SCSI message/command/status/sense plumbing, and the ISCSIStorageBackend contract that lets a host machine plug storage into emulated SCSI peripherals.</Description>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <PackageTags>emulation;scsi;bus;ncr5380;ncr53c9x;esp;retro</PackageTags>
-    <!-- The parts that come from others are listed in THIRD-PARTY-NOTICES.txt. -->
-    <PackageLicenseExpression>MIT AND BSD-3-Clause</PackageLicenseExpression>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
     <NoWarn>$(NoWarn)</NoWarn>
   </PropertyGroup>
   <ItemGroup>

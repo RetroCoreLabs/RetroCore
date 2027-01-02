@@ -15,7 +15,7 @@ using RetroCore.Abstractions.Diagnostics;
 using RetroCore.Abstractions.Input;
 using RetroCore.Abstractions.Machines.Console;
 using RetroCore.Buses.SCSI;
-using EspRegisters = RetroCore.Chips.Ncr.SCSI.NCR53C90.Registers;
+using RetroCore.Chips.Ncr.SCSI.NCR53C90;
 using RetroCore.Chips.Sun;
 using RetroCore.CPU.Base;
 using RetroCore.CPU.SPARC;
@@ -263,15 +263,15 @@ namespace RetroCore.Machines.Sun4m.Tests
             long expected = 8192L * Stimreg * Ccf * 50_000_000L / 40_000_000L;
             long limit = expected + (expected / 100);
             long elapsed = 0;
-            while (esp.Esp.DebugRegisters.istatus == 0 && elapsed < limit)
+            while (esp.Esp.InterruptStatus == 0 && elapsed < limit)
             {
                 machine.Run(64);
                 elapsed = machine.DeviceScheduler.CurrentTick - start;
             }
 
-            EspRegisters r = esp.Esp.DebugRegisters;
-            TestContext.Out.WriteLine($"[lx] after {elapsed:N0} CPU clocks: status {r.status:X2} interrupt status {r.istatus:X2} sequence step {r.seq:X2}");
-            Assert.That(r.istatus, Is.Not.EqualTo(0), $"no ESP interrupt within {limit:N0} CPU clocks");
+            NCR53C90 r = esp.Esp;
+            TestContext.Out.WriteLine($"[lx] after {elapsed:N0} CPU clocks: status {r.Status:X2} interrupt status {r.InterruptStatus:X2} sequence step {r.SequenceStep:X2}");
+            Assert.That(r.InterruptStatus, Is.Not.EqualTo(0), $"no ESP interrupt within {limit:N0} CPU clocks");
             Assert.That(elapsed, Is.GreaterThanOrEqualTo(expected),
                 $"the selection timed out after {elapsed:N0} CPU clocks; 8192 x {Stimreg} x {Ccf} ESP clocks at 40 MHz are {expected:N0}");
         }
@@ -792,10 +792,10 @@ namespace RetroCore.Machines.Sun4m.Tests
         /// </param>
         private static void TraceEspChange(Sun4mLxMachine machine, long at, StringBuilder log, ref ulong last, ref uint lastCsr)
         {
-            EspRegisters r = machine.EspBoard.Esp.DebugRegisters;
+            NCR53C90 r = machine.EspBoard.Esp;
             uint csr = machine.EspBoard.ReadDmaRegister(0);
-            int state = r.GetActiveState();
-            ulong packed = ((ulong)r.status << 56) | ((ulong)r.istatus << 48) | ((ulong)r.seq << 40)
+            int state = (int)r.SequencerStep;
+            ulong packed = ((ulong)r.Status << 56) | ((ulong)r.InterruptStatus << 48) | ((ulong)r.SequenceStep << 40)
                 | ((ulong)(state & 0xFFFF) << 24);
             if (packed == last && csr == lastCsr)
             {
@@ -807,7 +807,7 @@ namespace RetroCore.Machines.Sun4m.Tests
             {
                 return;
             }
-            log.Append($"  +{at,12:N0} stat {r.status:X2} ist {r.istatus:X2} seq {r.seq} state {state:X4} csr {csr:X8} tc {r.tcounter:X} pc {machine.Sparc.State.PC:X8}");
+            log.Append($"  +{at,12:N0} stat {r.Status:X2} ist {r.InterruptStatus:X2} seq {r.SequenceStep} state {state:X4} csr {csr:X8} tc {r.TransferCounter:X} pc {machine.Sparc.State.PC:X8}");
             log.Append('\n');
         }
 

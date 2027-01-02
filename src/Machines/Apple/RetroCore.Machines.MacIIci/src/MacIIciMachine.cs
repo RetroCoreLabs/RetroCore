@@ -31,7 +31,6 @@ using RetroCore.Chips.Apple.Sound;
 using RetroCore.Chips.Apple.Video;
 using RetroCore.Chips.Base;
 using RetroCore.Chips.MOS.VIA.MOS6522;
-using RetroCore.Chips.Ncr.SCSI.Legacy.NCR5380;
 using RetroCore.Chips.Ncr.SCSI.NCR5380;
 using RetroCore.Chips.Zilog.SCC.Z8530;
 using RetroCore.Common;
@@ -1291,7 +1290,9 @@ namespace RetroCore.Machines.MacIIci
             // The chip is the initiator at ID 7; target devices plug into the
             // SCSIBus separately via SCSIDeviceFactory.Create(...).
             SCSIBus scsiBus = new SCSIBus();
-            NCR5380SCSI scsi = new NCR5380SCSI(scsiBus, HostScsiId, 0);
+            // The chip is told the rate its bus is stepped at, so it can count the waits of the
+            // NCR manual in bus clocks.
+            NCR5380SCSI scsi = new NCR5380SCSI(scsiBus, HostScsiId, (int)NominalCpuClockHz);
             scsi.SetAddressRange(0u, 7u);
 
             // The on-board SCSI controller CARD wraps the NCR5380 host adapter + its bus. It is the

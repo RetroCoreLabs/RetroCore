@@ -3,6 +3,10 @@
     <RootNamespace>RetroCore.Buses.SCSI.Tests</RootNamespace>
   </PropertyGroup>
   <ItemGroup>
+    <!-- The check of the names in this package: the part the naming rules of .editorconfig cannot express. -->
+    <Compile Include="..\..\..\eng\test-helpers\DeclaredNamesCheck.cs" Link="Helpers\DeclaredNamesCheck.cs" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="..\src\RetroCore.Buses.SCSI.csproj" />
     <ProjectReference Include="..\..\..\Core\RetroCore.SystemBus\src\RetroCore.SystemBus.csproj" />
   </ItemGroup>

@@ -16,34 +16,40 @@ namespace RetroCore.Buses.SCSI
     /// address and the length, for the trace. Worked out only when the trace is read.
     /// </summary>
     /// <remarks>
-    /// <para>Every layout here was read in the SCSI-2 draft X3T9.2/375R revision 10L, the text
-    /// approved as X3.131-1994 (copy in the media Downloads folder <c>scsi-2</c>):</para>
-    /// <list type="bullet">
-    /// <item><description>Section 7.2.1: the group code (the operation code's top three bits) gives the
-    /// length: group 0 six bytes, groups 1 and 2 ten, group 5 twelve; groups 3 and 4 are reserved and
-    /// 6 and 7 vendor-specific, so their bytes are only shown.</description></item>
-    /// <item><description>Tables 21-23 and section 7.2.2: byte 1 bits 7-5 hold the logical unit in
-    /// every six-, ten- and twelve-byte block.</description></item>
-    /// <item><description>Table 122 READ(6) and table 144 WRITE(6): bits 4-0 of byte 1 and bytes 2-3
-    /// the 21-bit block address, byte 4 the transfer length, where 0 means 256 blocks (7.2.4).</description></item>
-    /// <item><description>Table 123 READ(10) and the WRITE(10) table of 9.2.21: bytes 2-5 the block
-    /// address, bytes 7-8 the transfer length, where 0 means no data (7.2.4).</description></item>
-    /// <item><description>Table 304 READ(12) and table 316 WRITE(12): bytes 2-5 the block address,
-    /// bytes 6-9 the transfer length.</description></item>
-    /// <item><description>Table 124 READ CAPACITY: bytes 2-5 the block address, byte 8 bit 0 PMI.</description></item>
-    /// <item><description>Table 44 INQUIRY: byte 1 bit 0 EVPD, byte 2 the page code, byte 4 the
-    /// allocation length. Table 64 REQUEST SENSE: byte 4 the allocation length.</description></item>
-    /// <item><description>Table 25: the last byte is the control byte; bit 0 is Link, bit 1 Flag.</description></item>
-    /// </list>
+    /// <para>
+    /// Every layout here was read in the SCSI-2 draft X3T9.2/375R revision 10L, the text approved as
+    /// X3.131-1994 (copy in the media Downloads folder <c>scsi-2</c>):
+    /// </para>
+    /// <para>
+    /// - Section 7.2.1: the group code (the operation code's top three bits) gives the length: group 0
+    ///   six bytes, groups 1 and 2 ten, group 5 twelve; groups 3 and 4 are reserved and 6 and 7
+    ///   vendor-specific, so their bytes are only shown.
+    /// - Tables 21-23 and section 7.2.2: byte 1 bits 7-5 hold the logical unit in every six-, ten- and
+    ///   twelve-byte block.
+    /// - Table 122 READ(6) and table 144 WRITE(6): bits 4-0 of byte 1 and bytes 2-3 the 21-bit block
+    ///   address, byte 4 the transfer length, where 0 means 256 blocks (7.2.4).
+    /// - Table 123 READ(10) and the WRITE(10) table of 9.2.21: bytes 2-5 the block address, bytes 7-8 the
+    ///   transfer length, where 0 means no data (7.2.4).
+    /// - Table 304 READ(12) and table 316 WRITE(12): bytes 2-5 the block address, bytes 6-9 the transfer
+    ///   length.
+    /// - Table 124 READ CAPACITY: bytes 2-5 the block address, byte 8 bit 0 PMI.
+    /// - Table 44 INQUIRY: byte 1 bit 0 EVPD, byte 2 the page code, byte 4 the allocation length. Table
+    ///   64 REQUEST SENSE: byte 4 the allocation length.
+    /// - Table 25: the last byte is the control byte; bit 0 is Link, bit 1 Flag.
+    /// </para>
     /// </remarks>
     internal static class ScsiCommandBlockWords
     {
         /// <summary>
-        /// The length a command block of this operation code has, from its group code; 0 when the
-        /// group is reserved or vendor-specific (SCSI-2 7.2.1).
+        /// The length a command block of this operation code has, from its group code; 0 when the group is
+        /// reserved or vendor-specific (SCSI-2 7.2.1).
         /// </summary>
-        /// <param name="operationCode">The block's first byte.</param>
-        /// <returns>6, 10, 12, or 0 when the standard does not fix it.</returns>
+        /// <param name="operationCode">
+        /// The block's first byte.
+        /// </param>
+        /// <returns>
+        /// 6, 10, 12, or 0 when the standard does not fix it.
+        /// </returns>
         internal static int StandardLength(byte operationCode)
         {
             switch (operationCode >> 5)
@@ -57,12 +63,19 @@ namespace RetroCore.Buses.SCSI
         }
 
         /// <summary>
-        /// The block's fields in words, without the operation's name, followed by the raw bytes,
-        /// for example <c>logical unit 0, block 1, 1 block [08 00 00 01 01 00]</c>.
+        /// The block's fields in words, without the operation's name, followed by the raw bytes, for
+        /// example <c>logical unit 0, block 1, 1 block [08 00 00 01 01 00]</c>.
         /// </summary>
-        /// <param name="block">The bytes of the COMMAND phase as kept (at most 16).</param>
-        /// <param name="handedOver">How many bytes the phase carried; more than <paramref name="block"/> holds when it was longer than 16.</param>
-        /// <returns>The words.</returns>
+        /// <param name="block">
+        /// The bytes of the COMMAND phase as kept (at most 16).
+        /// </param>
+        /// <param name="handedOver">
+        /// How many bytes the phase carried; more than <paramref name="block"/> holds when it was longer
+        /// than 16.
+        /// </param>
+        /// <returns>
+        /// The words.
+        /// </returns>
         internal static string Describe(ReadOnlySpan<byte> block, int handedOver)
         {
             StringBuilder sb = new StringBuilder();

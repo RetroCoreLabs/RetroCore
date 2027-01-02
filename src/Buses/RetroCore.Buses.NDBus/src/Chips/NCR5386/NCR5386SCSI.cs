@@ -92,9 +92,9 @@ namespace RetroCore.Chips.Ncr.SCSI.NCR5386
 
         public NCR5386SCSI(SCSIBus bus, byte controller_id, int clockspeed) : base(bus, controller_id, clockspeed)
         {
-            base.device_name = "NCR5386";
+            base.DeviceName = "NCR5386";
 
-            SetLogFilter(LogMask.LOG_COMMAND);
+            SetLogFilter(LogMask.Command);
 
             regs = new Registers();
 
@@ -170,12 +170,12 @@ namespace RetroCore.Chips.Ncr.SCSI.NCR5386
         public override void DeviceReset()
         {
             CommandChipReset();
-            if (scsi_bus != null)
+            if (Bus != null)
             {
 
                 // monitor all control lines (device has no RST line)
-                SCSIControl p = SCSIControl.S_ALL & ~SCSIControl.S_RST;
-                scsi_bus.ControlWait(scsi_refid, p, p);
+                SCSIControl p = SCSIControl.All & ~SCSIControl.Reset;
+                Bus.ControlWait(BusSlot, p, p);
             }
             UpdateInt();
         }
@@ -192,40 +192,40 @@ namespace RetroCore.Chips.Ncr.SCSI.NCR5386
         /// <summary>
         /// Base class override to inform me that SCSI control lines has changed
         /// </summary>
-        public override void scsi_ctrl_changed()
+        public override void ControlLinesChanged()
         {
-            if (scsi_bus is null) return;
+            if (Bus is null) return;
 
-            SCSIControl ctrl = (SCSIControl)(scsi_bus.ControlRead());
+            SCSIControl ctrl = (SCSIControl)(Bus.ControlRead());
 
-            if ((ctrl.HasFlag(SCSIControl.S_BSY)) && !(ctrl.HasFlag(SCSIControl.S_SEL)))
+            if ((ctrl.HasFlag(SCSIControl.Busy)) && !(ctrl.HasFlag(SCSIControl.Select)))
             {
 
 #if DEBUG_DETAIL_STATE
                 string busflags = "";
-                if (ctrl.HasFlag(SCSIControl.S_REQ))
+                if (ctrl.HasFlag(SCSIControl.Request))
                     busflags += " REQ";
 
-                if (ctrl.HasFlag(SCSIControl.S_ACK))
+                if (ctrl.HasFlag(SCSIControl.Acknowledge))
                     busflags += " ACK";
 
 
-                LogMasked(LogMask.LOG_CONTROL, $"scsi_ctrl_changed [{ctrl}] phase {base.ScsiPhaseDescription[(byte)(ctrl & SCSIControl.S_PHASE_MASK)]}{busflags}");
+                LogMasked(LogMask.Control, $"scsi_ctrl_changed [{ctrl}] phase {base.ScsiPhaseDescription[(byte)(ctrl & SCSIControl.PhaseMask)]}{busflags}");
 #endif
 
                 if (regs.CurrentState != State.IDLE)
                     regs.AdjustTimer(0);
             }
-            else if (ctrl.HasFlag(SCSIControl.S_BSY))
+            else if (ctrl.HasFlag(SCSIControl.Busy))
             {
 #if DEBUG_DETAIL_STATE
-                LogMasked(LogMask.LOG_CONTROL, $"scsi_ctrl_changed [{ctrl}] arbitration/selection");
+                LogMasked(LogMask.Control, $"scsi_ctrl_changed [{ctrl}] arbitration/selection");
 #endif
             }
             else
             {
 #if DEBUG_DETAIL_STATE
-                LogMasked(LogMask.LOG_CONTROL, $"scsi_ctrl_changed [{ctrl}] BUS FREE");
+                LogMasked(LogMask.Control, $"scsi_ctrl_changed [{ctrl}] BUS FREE");
 #endif
                 if (regs.ChipState == ChipState.Initiator)
                 {
@@ -358,9 +358,9 @@ namespace RetroCore.Chips.Ncr.SCSI.NCR5386
                 case SCSIRegisters.DataRegister:
                     if (peek)
                     {
-                        value = scsi_bus != null ? regs.m_dat : (byte)0;
+                        value = Bus != null ? regs.m_dat : (byte)0;
                     }
-                    else if (scsi_bus != null)
+                    else if (Bus != null)
                     {
                         if (regs.aux_status_reg.HasFlag(AuxilaryStatusRegisterFlags.DataRegisterFull))
                         {
@@ -397,17 +397,17 @@ namespace RetroCore.Chips.Ncr.SCSI.NCR5386
 
                     // Ronny 22.03.2024
                     // MUST be updated always, if not ND SINTRAN and tools doesnt work
-                    if (!peek || scsi_bus != null)
+                    if (!peek || Bus != null)
                     //if (regs.int_reg != 0)
                     {
                         // latch current phase
-                        SCSIControl ctrl = (SCSIControl)scsi_bus.ControlRead();
+                        SCSIControl ctrl = (SCSIControl)Bus.ControlRead();
 
-                        if (ctrl.HasFlag(SCSIControl.S_MSG))
+                        if (ctrl.HasFlag(SCSIControl.Message))
                             aux |= AuxilaryStatusRegisterFlags.MSG;
-                        if (ctrl.HasFlag(SCSIControl.S_CTL))
+                        if (ctrl.HasFlag(SCSIControl.Control))
                             aux |= AuxilaryStatusRegisterFlags.CD;
-                        if (ctrl.HasFlag(SCSIControl.S_INP))
+                        if (ctrl.HasFlag(SCSIControl.Input))
                             aux |= AuxilaryStatusRegisterFlags.IO;
                     }
                     value = (byte)aux;
@@ -789,34 +789,34 @@ namespace RetroCore.Chips.Ncr.SCSI.NCR5386
 
         internal void InitiateResetSCSIBus()
         {
-            if (scsi_bus is null) return;
-            scsi_bus.ControlWrite(scsi_refid, 0, SCSIControl.S_ALL); // clear all
-            scsi_bus.ControlWrite(scsi_refid, SCSIControl.S_RST, SCSIControl.S_RST);
-            scsi_bus.ControlWrite(scsi_refid, 0, SCSIControl.S_ALL); // clear all
+            if (Bus is null) return;
+            Bus.ControlWrite(BusSlot, 0, SCSIControl.All); // clear all
+            Bus.ControlWrite(BusSlot, SCSIControl.Reset, SCSIControl.Reset);
+            Bus.ControlWrite(BusSlot, 0, SCSIControl.All); // clear all
 
 
         }
 
         internal bool SCSI_BSY()
         {
-            if (scsi_bus is null) return false;
-            SCSIControl ctrl = (SCSIControl)(scsi_bus.ControlRead());
-            return ctrl.HasFlag(SCSIControl.S_BSY);
+            if (Bus is null) return false;
+            SCSIControl ctrl = (SCSIControl)(Bus.ControlRead());
+            return ctrl.HasFlag(SCSIControl.Busy);
         }
 
         internal bool SCSI_REQ()
         {
-            if (scsi_bus is null) return false;
-            SCSIControl ctrl = (SCSIControl)(scsi_bus.ControlRead());
-            return ctrl.HasFlag(SCSIControl.S_REQ);
+            if (Bus is null) return false;
+            SCSIControl ctrl = (SCSIControl)(Bus.ControlRead());
+            return ctrl.HasFlag(SCSIControl.Request);
 
         }
 
         internal bool SCSI_ACK()
         {
-            if (scsi_bus is null) return false;
-            SCSIControl ctrl = (SCSIControl)(scsi_bus.ControlRead());
-            return ctrl.HasFlag(SCSIControl.S_ACK);
+            if (Bus is null) return false;
+            SCSIControl ctrl = (SCSIControl)(Bus.ControlRead());
+            return ctrl.HasFlag(SCSIControl.Acknowledge);
         }
         #endregion Interrupt Register
     }

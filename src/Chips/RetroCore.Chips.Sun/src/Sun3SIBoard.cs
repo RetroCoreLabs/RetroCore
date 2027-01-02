@@ -12,7 +12,6 @@ using RetroCore.Abstractions.Scheduling;
 using RetroCore.Abstractions.Storage;
 using RetroCore.Buses.SCSI;
 using RetroCore.Chips.Base;
-using RetroCore.Chips.Ncr.SCSI.Legacy.NCR5380;
 using RetroCore.Chips.Ncr.SCSI.NCR5380;
 
 namespace RetroCore.Chips.Sun.SCSI
@@ -820,9 +819,15 @@ namespace RetroCore.Chips.Sun.SCSI
         {
             if (_byteCount == 0 || _bufferBytes >= BufferSize() || !_byteRequested) return false;
             if (_bufferBytes == 0) _buffer = 0;
-            _buffer |= (uint)_ncr.dma_r() << (24 - (_bufferBytes << 3));
+
+            // The counter reaches zero with this byte: EOP is true during its DMA cycle, which is
+            // the only time the 5380 looks at it (NCR 5380 design manual, page 20).
+            bool last = _byteCount == 1;
+            if (last) _ncr.SetEop(true);
+            _buffer |= (uint)_ncr.DmaRead() << (24 - (_bufferBytes << 3));
+            if (last) _ncr.SetEop(false);
             _bufferBytes++;
-            CountByte();
+            _byteCount--;
             return true;
         }
 
@@ -833,18 +838,15 @@ namespace RetroCore.Chips.Sun.SCSI
             byte value = (byte)(_buffer >> 24);
             _buffer <<= 8;
             _bufferBytes--;
-            _ncr.dma_w(value);
-            CountByte();
-            return true;
-        }
 
-        // The counter takes the byte off; at zero the 5380 gets EOP with this byte.
-        private void CountByte()
-        {
+            // The counter reaches zero with this byte: EOP is true during its DMA cycle, which is
+            // the only time the 5380 looks at it (NCR 5380 design manual, page 20).
+            bool last = _byteCount == 1;
+            if (last) _ncr.SetEop(true);
+            _ncr.DmaWrite(value);
+            if (last) _ncr.SetEop(false);
             _byteCount--;
-            if (_byteCount != 0) return;
-            _ncr.eop_w(1);
-            _ncr.eop_w(0);
+            return true;
         }
 
         private int BufferSize() => _vme && (_control & ControlWords) == 0 ? 4 : 2;

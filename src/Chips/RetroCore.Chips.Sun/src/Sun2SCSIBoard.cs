@@ -664,7 +664,7 @@ namespace RetroCore.Chips.Sun.SCSI
             #region Update SCSI Bus signals to the devices
 
             // SCSI REQ/Request - bit 11
-            if (scsictrl.HasFlag(SCSIControl.S_REQ))
+            if (scsictrl.HasFlag(SCSIControl.Request))
             {
                 icr |= Sun2SCSICommandStatus.REQ;
             }
@@ -675,7 +675,7 @@ namespace RetroCore.Chips.Sun.SCSI
             }
 
             // SCSI MSG/Message - bit 10
-            if (scsictrl.HasFlag(SCSIControl.S_MSG))
+            if (scsictrl.HasFlag(SCSIControl.Message))
             {
                 icr |= Sun2SCSICommandStatus.MSG;
             }
@@ -686,7 +686,7 @@ namespace RetroCore.Chips.Sun.SCSI
             }
 
             // SCSI Command/Data (CTL) - bit 9
-            if (scsictrl.HasFlag(SCSIControl.S_CTL))
+            if (scsictrl.HasFlag(SCSIControl.Control))
             {
                 icr |= Sun2SCSICommandStatus.CommandData;
             }
@@ -697,7 +697,7 @@ namespace RetroCore.Chips.Sun.SCSI
             }
 
             // SCSI I/O (inp) - bit 8
-            if (scsictrl.HasFlag(SCSIControl.S_INP))
+            if (scsictrl.HasFlag(SCSIControl.Input))
             {
                 icr |= Sun2SCSICommandStatus.InputOutput;
             }
@@ -721,7 +721,7 @@ namespace RetroCore.Chips.Sun.SCSI
 #endif //_not_implemented_
 
             // SCSI BSY  - bit 6
-            if (scsictrl.HasFlag(SCSIControl.S_BSY))
+            if (scsictrl.HasFlag(SCSIControl.Busy))
             {
                 icr |= Sun2SCSICommandStatus.BSY;
             }
@@ -733,7 +733,7 @@ namespace RetroCore.Chips.Sun.SCSI
 
 
             // SCSI SEL  - bit 5
-            if (scsictrl.HasFlag(SCSIControl.S_SEL))
+            if (scsictrl.HasFlag(SCSIControl.Select))
             {
                 icr |= Sun2SCSICommandStatus.SEL;
             }
@@ -744,7 +744,7 @@ namespace RetroCore.Chips.Sun.SCSI
             }
 
             // SCSI RST - bit 4
-            if (scsictrl.HasFlag(SCSIControl.S_RST))
+            if (scsictrl.HasFlag(SCSIControl.Reset))
             {
                 icr |= Sun2SCSICommandStatus.RST;
             }
@@ -854,7 +854,7 @@ namespace RetroCore.Chips.Sun.SCSI
 // ─────────────────────────────────────────────────────────────────────────
 //
 // 1. The state machine of the SCSI bus is in Sun2SCSIController. Three things in it need care:
-//      a) The calls of scsi_bus.DataWrite in COMMAND_SEND_DATA_PHASE and DATA_OUT_WRITE_BYTE
+//      a) The calls of Bus.DataWrite in COMMAND_SEND_DATA_PHASE and DATA_OUT_WRITE_BYTE
 //         are commented out: the byte is put on the bus when the register is written.
 //      b) A selection that no target answers never times out: the Sun-2 PROM had trouble
 //         with a timeout.

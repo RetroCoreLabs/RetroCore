@@ -34,8 +34,8 @@ namespace RetroCore.Chips.Sun.SCSI
         public event DataInterruptEvent? OnDataRequest;
 
         // Legacy preserved verbatim: keeps a strongly-typed local field for the bus even though
-        // SCSIDevice.scsi_bus already provides it. Marked `new` to opt in to the shadowing.
-        private new SCSIBus scsi_bus;
+        // SCSIDevice.Bus already provides it.
+        private SCSIBus scsi_bus;
 
 
 
@@ -57,11 +57,11 @@ namespace RetroCore.Chips.Sun.SCSI
             this.scsi_bus = bus;
             this.controllerID = controller_id;
             this.clockSpeed = clockspeed;
-            base.device_name = $"SUN-SCSI";
+            base.DeviceName = $"SUN-SCSI";
 
             DeviceReset();
 
-            SetLogFilter(LogMask.LOG_COMMAND);
+            SetLogFilter(LogMask.Command);
         }
 
 
@@ -116,20 +116,20 @@ namespace RetroCore.Chips.Sun.SCSI
         /// <summary>
         /// Base class override to inform me that SCSI control lines has changed.
         /// </summary>
-        public override void scsi_ctrl_changed()
+        public override void ControlLinesChanged()
         {
             if (scsi_bus is null) return;
 
-            //SCSIControl ctrl = (SCSIControl)(scsi_bus.ControlRead());
+            //SCSIControl ctrl = (SCSIControl)(Bus.ControlRead());
             ctrl = (SCSIControl)(scsi_bus.ControlRead());
 
             // We must filter away RST signal from the BUS
-            if (ctrl.HasFlag(SCSIControl.S_RST))
+            if (ctrl.HasFlag(SCSIControl.Reset))
             {
-                ctrl &= ~SCSIControl.S_RST;
+                ctrl &= ~SCSIControl.Reset;
             }
 
-            if ((ctrl.HasFlag(SCSIControl.S_BSY)) && !(ctrl.HasFlag(SCSIControl.S_SEL)))
+            if ((ctrl.HasFlag(SCSIControl.Busy)) && !(ctrl.HasFlag(SCSIControl.Select)))
             {
 
 #if DEBUG_DETAIL_STATE
@@ -147,7 +147,7 @@ namespace RetroCore.Chips.Sun.SCSI
                 if (regs.busState != Sun2SCSIState.IDLE)
                     regs.AdjustTimer(0);
             }
-            else if (ctrl.HasFlag(SCSIControl.S_BSY))
+            else if (ctrl.HasFlag(SCSIControl.Busy))
             {
                 //if (regs._phase != BusPhase.BUS_FREE)
                 regs.AdjustTimer(0);
@@ -190,32 +190,32 @@ namespace RetroCore.Chips.Sun.SCSI
                 if (icr.HasFlag(Sun2SCSICommandStatus.RST))
                 {
                     Log($"Resetting SCSI bus");
-                    scsi_bus.ControlWrite(scsi_refid, 0, SCSIControl.S_ALL); // clear all
-                    scsi_bus.ControlWrite(scsi_refid, SCSIControl.S_RST, SCSIControl.S_RST);
-                    scsi_bus.DataWrite(scsi_refid, 0);
+                    scsi_bus.ControlWrite(BusSlot, 0, SCSIControl.All); // clear all
+                    scsi_bus.ControlWrite(BusSlot, SCSIControl.Reset, SCSIControl.Reset);
+                    scsi_bus.DataWrite(BusSlot, 0);
 
                     SetState(Sun2SCSIState.IDLE);
                 }
                 else
                 {
                     // Release RST when the host clears the ICR bit. This must look at the bus
-                    // line itself: the cached `ctrl` never holds S_RST, because
-                    // scsi_ctrl_changed filters it out, so testing `ctrl` here never released
+                    // line itself: the cached `ctrl` never holds SCSIControl.Reset, because
+                    // ControlLinesChanged filters it out, so testing `ctrl` here never released
                     // the reset. The bus then stayed in RST for good, every later ICR write saw
                     // the RST bit read back and reset the bus again - including the write of the
                     // target ID just before SELECT, so the selection went out with no ID bit and
                     // no target answered. That is how the SunOS 2.0 kernel's sc driver, which
                     // resets with MOVE.W #RST then CLR.W on the ICR, got "sd0: not online".
-                    if (((SCSIControl)scsi_bus.ControlRead()).HasFlag(SCSIControl.S_RST))
+                    if (((SCSIControl)scsi_bus.ControlRead()).HasFlag(SCSIControl.Reset))
                     {
                         // Clear RST
-                        scsi_bus.ControlWrite(scsi_refid, 0, SCSIControl.S_RST);
+                        scsi_bus.ControlWrite(BusSlot, 0, SCSIControl.Reset);
                         SetState(Sun2SCSIState.IDLE);
                     }
                 }
 
                 // SELECT device ?
-                if ((icr.HasFlag(Sun2SCSICommandStatus.SEL)) && (!ctrl.HasFlag(SCSIControl.S_SEL)))
+                if ((icr.HasFlag(Sun2SCSICommandStatus.SEL)) && (!ctrl.HasFlag(SCSIControl.Select)))
                 {
                     // Enabling SEL (which wasn't Enabled)
 
@@ -226,10 +226,10 @@ namespace RetroCore.Chips.Sun.SCSI
 
                     //if (regs.busState == State.IDLE)
                     {
-                        //if (!bus_ctl.HasFlag(SCSIControl.S_SEL))
+                        //if (!bus_ctl.HasFlag(SCSIControl.Select))
                         {
                             Log($"Initiator Select device: 0x{regs.data_write:X2}");
-                            scsi_bus.ControlWrite(scsi_refid, SCSIControl.S_SEL, SCSIControl.S_ALL);
+                            scsi_bus.ControlWrite(BusSlot, SCSIControl.Select, SCSIControl.All);
                         }
                         //if (regs.busState == State.IDLE)
                         SetState(Sun2SCSIState.SELECTION);
@@ -244,14 +244,14 @@ namespace RetroCore.Chips.Sun.SCSI
 
 
                 // Clear SEL signal
-                if ((!icr.HasFlag(Sun2SCSICommandStatus.SEL)) && (ctrl.HasFlag(SCSIControl.S_SEL)))
+                if ((!icr.HasFlag(Sun2SCSICommandStatus.SEL)) && (ctrl.HasFlag(SCSIControl.Select)))
                 {
 
 
                     // Clear SELECT
                     Log($"Clearing SCSI SEL signal");
                     // Clear SEL
-                    scsi_bus.ControlWrite(scsi_refid, 0, SCSIControl.S_SEL);
+                    scsi_bus.ControlWrite(BusSlot, 0, SCSIControl.Select);
                 }
             }
 
@@ -287,10 +287,10 @@ namespace RetroCore.Chips.Sun.SCSI
             if (regs.REQ_ASSERTED)
             {
                 // REQ_ASSERTED will be cleared when the HOST has read data or status byte (or DMA has occured)
-                bus_ctl |= SCSIControl.S_REQ;
+                bus_ctl |= SCSIControl.Request;
             }
             else
-                bus_ctl &= ~SCSIControl.S_REQ;
+                bus_ctl &= ~SCSIControl.Request;
 
             return bus_ctl;
         }
@@ -313,25 +313,25 @@ namespace RetroCore.Chips.Sun.SCSI
         private string GetScsiPhaseName(SCSIControl c)
         {
             string phase = "UNKNOWN";
-            SCSIControl ph = c & SCSIControl.S_PHASE_MASK;
+            SCSIControl ph = c & SCSIControl.PhaseMask;
             switch (ph)
             {
-                case SCSIControl.S_PHASE_DATA_OUT:
+                case SCSIControl.PhaseDataOut:
                     phase = "DATA OUT";
                     break;
-                case SCSIControl.S_PHASE_DATA_IN:
+                case SCSIControl.PhaseDataIn:
                     phase = "DATA IN";
                     break;
-                case SCSIControl.S_PHASE_COMMAND:
+                case SCSIControl.PhaseCommand:
                     phase = "COMMAND";
                     break;
-                case SCSIControl.S_PHASE_STATUS:
+                case SCSIControl.PhaseStatus:
                     phase = "STATUS";
                     break;
-                case SCSIControl.S_PHASE_MSG_OUT:
+                case SCSIControl.PhaseMessageOut:
                     phase = "MSG OUT";
                     break;
-                case SCSIControl.S_PHASE_MSG_IN:
+                case SCSIControl.PhaseMessageIn:
                     phase = "MSG IN";
                     break;
                 default:
@@ -376,7 +376,7 @@ namespace RetroCore.Chips.Sun.SCSI
                 // Sun SCSI Programmers’ Manual, page 1
                 // Arbitration is not supported, so there can only be one INITIATOR (the Sun host adapter).
                 case Sun2SCSIState.SELECTION:
-                    if (ctrl.HasFlag(SCSIControl.S_BSY))
+                    if (ctrl.HasFlag(SCSIControl.Busy))
                     {
                         regs.id_selected = -1;
                         byte busdata = scsi_bus.DataRead();
@@ -396,7 +396,7 @@ namespace RetroCore.Chips.Sun.SCSI
                         }
 
                         // Clear data
-                        scsi_bus.DataWrite(scsi_refid, 0);
+                        scsi_bus.DataWrite(BusSlot, 0);
 
                         if (found)
                             SetState(Sun2SCSIState.COMMAND);
@@ -423,32 +423,32 @@ namespace RetroCore.Chips.Sun.SCSI
                     break;
 
                 case Sun2SCSIState.DETECT_PHASE:
-                    if (!ctrl.HasFlag(SCSIControl.S_BSY))
+                    if (!ctrl.HasFlag(SCSIControl.Busy))
                     {
                         SetState(Sun2SCSIState.IDLE);
                         delay = -1;
                     }
-                    else if (ctrl.HasFlag(SCSIControl.S_REQ))
+                    else if (ctrl.HasFlag(SCSIControl.Request))
                     {
-                        SCSIControl nextp = ctrl & SCSIControl.S_PHASE_MASK;
+                        SCSIControl nextp = ctrl & SCSIControl.PhaseMask;
                         switch (nextp)
                         {
-                            case SCSIControl.S_PHASE_DATA_OUT:
+                            case SCSIControl.PhaseDataOut:
                                 SetState(Sun2SCSIState.DATA_OUT);
                                 break;
-                            case SCSIControl.S_PHASE_DATA_IN:
+                            case SCSIControl.PhaseDataIn:
                                 SetState(Sun2SCSIState.DATA_IN);
                                 break;
-                            case SCSIControl.S_PHASE_COMMAND:
+                            case SCSIControl.PhaseCommand:
                                 SetState(Sun2SCSIState.COMMAND_SEND_WAIT_REQ);
                                 break;
-                            case SCSIControl.S_PHASE_STATUS:
+                            case SCSIControl.PhaseStatus:
                                 SetState(Sun2SCSIState.STATUS);
                                 break;
-                            case SCSIControl.S_PHASE_MSG_OUT:
+                            case SCSIControl.PhaseMessageOut:
                                 SetState(Sun2SCSIState.MESSAGE_OUT);
                                 break;
-                            case SCSIControl.S_PHASE_MSG_IN:
+                            case SCSIControl.PhaseMessageIn:
                                 SetState(Sun2SCSIState.MESSAGE_IN);
                                 break;
                             default:
@@ -478,7 +478,7 @@ namespace RetroCore.Chips.Sun.SCSI
                 case Sun2SCSIState.COMMAND_SEND_WAIT_REQ:
                     // The target asserts the REQ (Request) signal when it is ready to receive a
                     // byte of the command.
-                    if (ctrl.HasFlag(SCSIControl.S_REQ))
+                    if (ctrl.HasFlag(SCSIControl.Request))
                     {
                         regs.SetRequestFlag();
                         SetState(Sun2SCSIState.COMMAND_SEND_DATA_PHASE);
@@ -497,10 +497,10 @@ namespace RetroCore.Chips.Sun.SCSI
 #endif
                         // Send Command byte
                         // ROnny, removed!
-                        //scsi_bus.DataWrite(scsi_refid, (byte)regs.command_out);
+                        //Bus.DataWrite(BusSlot, (byte)regs.command_out);
 
                         // Assert ACK signal and wait for REQ to be de-asserted by Target
-                        scsi_bus.ControlWrite(scsi_refid, SCSIControl.S_ACK, SCSIControl.S_ACK);
+                        scsi_bus.ControlWrite(BusSlot, SCSIControl.Acknowledge, SCSIControl.Acknowledge);
 
                         SetState(Sun2SCSIState.COMMAND_SEND_WAIT_NO_REQ);
                     }
@@ -509,14 +509,14 @@ namespace RetroCore.Chips.Sun.SCSI
                     break;
 
                 case Sun2SCSIState.COMMAND_SEND_WAIT_NO_REQ:
-                    if (!ctrl.HasFlag(SCSIControl.S_REQ))
+                    if (!ctrl.HasFlag(SCSIControl.Request))
                     {
                         // Clear data
-                        scsi_bus.DataWrite(scsi_refid, 0);
+                        scsi_bus.DataWrite(BusSlot, 0);
 
 
                         //Clear ACK
-                        scsi_bus.ControlWrite(scsi_refid, 0, SCSIControl.S_ACK);
+                        scsi_bus.ControlWrite(BusSlot, 0, SCSIControl.Acknowledge);
 
                         // All data sent, detect what the next phase should be
                         SetState(Sun2SCSIState.DETECT_PHASE);
@@ -527,7 +527,7 @@ namespace RetroCore.Chips.Sun.SCSI
 
                 #region DATA OUT
                 case Sun2SCSIState.DATA_OUT:
-                    if (ctrl.HasFlag(SCSIControl.S_REQ))
+                    if (ctrl.HasFlag(SCSIControl.Request))
                     {
                         regs.SetRequestFlag();
                         // DMA ??
@@ -555,10 +555,10 @@ namespace RetroCore.Chips.Sun.SCSI
                         Log($"DATA_OUT 0x{regs.data_write:X2}");
 #endif
                         // ronny removed
-                        //scsi_bus.DataWrite(scsi_refid, (byte)regs.data_write);
+                        //Bus.DataWrite(BusSlot, (byte)regs.data_write);
 
                         // SET Bus ACK signal to tell DEVICE that data is ready
-                        scsi_bus.ControlWrite(scsi_refid, SCSIControl.S_ACK, SCSIControl.S_ACK);
+                        scsi_bus.ControlWrite(BusSlot, SCSIControl.Acknowledge, SCSIControl.Acknowledge);
 
 
                         SetState(Sun2SCSIState.DATA_OUT_WAIT_NO_REQ);
@@ -568,14 +568,14 @@ namespace RetroCore.Chips.Sun.SCSI
                     break;
                 case Sun2SCSIState.DATA_OUT_WAIT_NO_REQ:
                     // Wait until TARGET removes REQ signal before moving to next phase
-                    if (!ctrl.HasFlag(SCSIControl.S_REQ))
+                    if (!ctrl.HasFlag(SCSIControl.Request))
                     {
                         // Clear data
-                        scsi_bus.DataWrite(scsi_refid, 0);
+                        scsi_bus.DataWrite(BusSlot, 0);
 
 
                         // Clear ACK
-                        scsi_bus.ControlWrite(scsi_refid, 0, SCSIControl.S_ACK);
+                        scsi_bus.ControlWrite(BusSlot, 0, SCSIControl.Acknowledge);
 
                         // Move to the next phase detection
                         SetState(Sun2SCSIState.DETECT_PHASE);
@@ -587,7 +587,7 @@ namespace RetroCore.Chips.Sun.SCSI
 
                 #region DATA IN
                 case Sun2SCSIState.DATA_IN:
-                    if (ctrl.HasFlag(SCSIControl.S_REQ))
+                    if (ctrl.HasFlag(SCSIControl.Request))
                     {
                         regs.SetRequestFlag();
 
@@ -618,16 +618,16 @@ namespace RetroCore.Chips.Sun.SCSI
                         regs.ClearReqAndAck();
 
                         // Acknowledge the received data byte
-                        scsi_bus.ControlWrite(scsi_refid, SCSIControl.S_ACK, SCSIControl.S_ACK);
+                        scsi_bus.ControlWrite(BusSlot, SCSIControl.Acknowledge, SCSIControl.Acknowledge);
 
                         SetState(Sun2SCSIState.DATA_IN_WAIT_NO_REQ);
                     }
                     break;
 
                 case Sun2SCSIState.DATA_IN_WAIT_NO_REQ:
-                    if (!ctrl.HasFlag(SCSIControl.S_REQ))
+                    if (!ctrl.HasFlag(SCSIControl.Request))
                     {
-                        scsi_bus.ControlWrite(scsi_refid, 0, SCSIControl.S_ACK);
+                        scsi_bus.ControlWrite(BusSlot, 0, SCSIControl.Acknowledge);
                         SetState(Sun2SCSIState.DETECT_PHASE);
                     }
                     else
@@ -638,7 +638,7 @@ namespace RetroCore.Chips.Sun.SCSI
 
                 #region STATUS
                 case Sun2SCSIState.STATUS:
-                    if (ctrl.HasFlag(SCSIControl.S_REQ))
+                    if (ctrl.HasFlag(SCSIControl.Request))
                     {
                         // Read the status byte
                         regs.status_in = scsi_bus.DataRead();
@@ -664,7 +664,7 @@ namespace RetroCore.Chips.Sun.SCSI
                     if (regs.ACK_APPROVED)
                     {
                         regs.ClearReqAndAck();
-                        scsi_bus.ControlWrite(scsi_refid, SCSIControl.S_ACK, SCSIControl.S_ACK); // TARGET writes to bus when we ACK
+                        scsi_bus.ControlWrite(BusSlot, SCSIControl.Acknowledge, SCSIControl.Acknowledge); // TARGET writes to bus when we ACK
                         SetState(Sun2SCSIState.STATUS_WAIT_NO_REQ);
                     }
                     else
@@ -673,10 +673,10 @@ namespace RetroCore.Chips.Sun.SCSI
                     break;
                 case Sun2SCSIState.STATUS_WAIT_NO_REQ:
                     // Wait for REQ to be de-asserted by the Target
-                    if (!ctrl.HasFlag(SCSIControl.S_REQ))
+                    if (!ctrl.HasFlag(SCSIControl.Request))
                     {
                         // Clear ACK after REQ is de-asserted
-                        scsi_bus.ControlWrite(scsi_refid, 0, SCSIControl.S_ACK);
+                        scsi_bus.ControlWrite(BusSlot, 0, SCSIControl.Acknowledge);
 
                         // Move to the next phase detection
                         SetState(Sun2SCSIState.DETECT_PHASE);
@@ -702,7 +702,7 @@ namespace RetroCore.Chips.Sun.SCSI
 
                 #region MESSAGE_IN
                 case Sun2SCSIState.MESSAGE_IN:
-                    if (ctrl.HasFlag(SCSIControl.S_REQ))
+                    if (ctrl.HasFlag(SCSIControl.Request))
                     {
 
                         // Read the message byte
@@ -738,7 +738,7 @@ namespace RetroCore.Chips.Sun.SCSI
                     {
                         regs.ClearReqAndAck();
 
-                        scsi_bus.ControlWrite(scsi_refid, SCSIControl.S_ACK, SCSIControl.S_ACK);
+                        scsi_bus.ControlWrite(BusSlot, SCSIControl.Acknowledge, SCSIControl.Acknowledge);
                         SetState(Sun2SCSIState.MESSAGE_IN_WAIT_NO_REQ);
                     }
                     else
@@ -746,14 +746,14 @@ namespace RetroCore.Chips.Sun.SCSI
                     break;
 
                 case Sun2SCSIState.MESSAGE_IN_WAIT_NO_REQ:
-                    if (!ctrl.HasFlag(SCSIControl.S_REQ))
+                    if (!ctrl.HasFlag(SCSIControl.Request))
                     {
 
                         // Clear data
-                        scsi_bus.DataWrite(scsi_refid, 0);
+                        scsi_bus.DataWrite(BusSlot, 0);
 
                         // Clear ACK after REQ is de-asserted and data has been read by host
-                        scsi_bus.ControlWrite(scsi_refid, 0, SCSIControl.S_ACK);
+                        scsi_bus.ControlWrite(BusSlot, 0, SCSIControl.Acknowledge);
 
                         // Move to the next phase detection
                         SetState(Sun2SCSIState.DETECT_PHASE);
@@ -788,8 +788,8 @@ namespace RetroCore.Chips.Sun.SCSI
 #endif
 
             regs.DeviceReset();
-            scsi_bus.ControlWrite(scsi_refid, 0, SCSIControl.S_ALL);
-            scsi_bus.ControlWait(scsi_refid, SCSIControl.S_ALL, SCSIControl.S_ALL);
+            scsi_bus.ControlWrite(BusSlot, 0, SCSIControl.All);
+            scsi_bus.ControlWait(BusSlot, SCSIControl.All, SCSIControl.All);
         }
 
 
@@ -800,7 +800,7 @@ namespace RetroCore.Chips.Sun.SCSI
         internal void WriteCommandByte(byte cmd)
         {
 
-            scsi_bus.DataWrite(scsi_refid, (byte)cmd);
+            scsi_bus.DataWrite(BusSlot, (byte)cmd);
 
 #if DEBUG_DETAIL_DATA
             Log($"CommandWrite 0x{cmd:X2}");
@@ -863,7 +863,7 @@ namespace RetroCore.Chips.Sun.SCSI
             }
 
             regs.data_write = data;
-            scsi_bus.DataWrite(scsi_refid, data);
+            scsi_bus.DataWrite(BusSlot, data);
 
 #if DEBUG_DETAIL_DATA
             Log($"DataWrite 0x{data:X2}");

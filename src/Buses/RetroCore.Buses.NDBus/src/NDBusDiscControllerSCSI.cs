@@ -301,7 +301,7 @@ namespace RetroCore.Buses.NDBus
                 if (SCSIDisks[u] == null)
                 {
                     SCSIDisks[u] = new SCSIHDDMicropolis(scsi_bus, u, _clockspeed,
-                        SCSIHDDMicropolis.MicropolisType.MICORPOL_1375_ND);
+                        SCSIHDDMicropolis.MicropolisType.Micropolis1375NorskData);
                 }
             }
         }

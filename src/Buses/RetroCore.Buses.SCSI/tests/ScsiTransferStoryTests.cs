@@ -22,14 +22,14 @@ namespace RetroCore.Buses.SCSI.Tests
         private const int Computer = 7;
 
         private const SCSIControl DataOut = 0;
-        private const SCSIControl DataIn = SCSIControl.S_INP;
-        private const SCSIControl Command = SCSIControl.S_CTL;
-        private const SCSIControl Status = SCSIControl.S_CTL | SCSIControl.S_INP;
-        private const SCSIControl MessageOut = SCSIControl.S_MSG | SCSIControl.S_CTL;
-        private const SCSIControl MessageIn = SCSIControl.S_MSG | SCSIControl.S_CTL | SCSIControl.S_INP;
-        private const SCSIControl PhaseLines = SCSIControl.S_MSG | SCSIControl.S_CTL | SCSIControl.S_INP;
+        private const SCSIControl DataIn = SCSIControl.Input;
+        private const SCSIControl Command = SCSIControl.Control;
+        private const SCSIControl Status = SCSIControl.Control | SCSIControl.Input;
+        private const SCSIControl MessageOut = SCSIControl.Message | SCSIControl.Control;
+        private const SCSIControl MessageIn = SCSIControl.Message | SCSIControl.Control | SCSIControl.Input;
+        private const SCSIControl PhaseLines = SCSIControl.Message | SCSIControl.Control | SCSIControl.Input;
 
-        private static readonly byte[] DiskAnswer = Answer(0x00, "ACME", "FAST DISK");
+        private static readonly byte[] s_diskAnswer = Answer(0x00, "ACME", "FAST DISK");
 
         private SCSIBus _bus = null!;
         private ScsiLineHost _computer = null!;
@@ -37,7 +37,9 @@ namespace RetroCore.Buses.SCSI.Tests
         private ScsiBusActivitySource _trace = null!;
         private ulong _now;
 
-        /// <summary>A bus with two that pull its lines, and its recording on.</summary>
+        /// <summary>
+        /// A bus with two that pull its lines, and its recording on.
+        /// </summary>
         [SetUp]
         public void SetUp()
         {
@@ -49,11 +51,13 @@ namespace RetroCore.Buses.SCSI.Tests
             _trace.SetTracing(true);
         }
 
-        /// <summary>A read of two blocks: every sentence, in order, and the bytes of each step.</summary>
+        /// <summary>
+        /// A read of two blocks: every sentence, in order, and the bytes of each step.
+        /// </summary>
         [Test]
         public void ARead_IsToldStepByStep()
         {
-            Learn(DiskAnswer);
+            Learn(s_diskAnswer);
             byte[] data = new byte[1024];
             for (int i = 0; i < data.Length; i++) data[i] = (byte)(i * 7);
             Select();
@@ -90,11 +94,14 @@ namespace RetroCore.Buses.SCSI.Tests
             Assert.That(members[1].Name + ", " + members[1].Detail + ", " + members[1].Kind, Is.EqualTo("Disk 3, ACME FAST DISK, Disk"));
         }
 
-        /// <summary>A failed read is a note until the computer has asked why, and a problem when the answer is a fault.</summary>
+        /// <summary>
+        /// A failed read is a note until the computer has asked why, and a problem when the answer is a
+        /// fault.
+        /// </summary>
         [Test]
         public void AFault_IsExplainedByTheSenseData()
         {
-            Learn(DiskAnswer);
+            Learn(s_diskAnswer);
             Select();
             Bytes(Command, 0x08, 0, 0, 5, 1, 0);
             Finish(0x02);
@@ -121,15 +128,17 @@ namespace RetroCore.Buses.SCSI.Tests
             Assert.That(all[failed].Cause, Is.EqualTo(ScsiPlainWords.Cause(0x31100)));
         }
 
-        /// <summary>A number nobody has: the computer gives up, which is worth a note and no fault.</summary>
+        /// <summary>
+        /// A number nobody has: the computer gives up, which is worth a note and no fault.
+        /// </summary>
         [Test]
         public void ACallNobodyAnswers_IsANote()
         {
             _computer.SetData(0x80);
-            _computer.SetControl(SCSIControl.S_BSY, SCSIControl.S_BSY);
-            _computer.SetControl(SCSIControl.S_SEL, SCSIControl.S_SEL);
+            _computer.SetControl(SCSIControl.Busy, SCSIControl.Busy);
+            _computer.SetControl(SCSIControl.Select, SCSIControl.Select);
             _computer.SetData(0x82);
-            _computer.SetControl(0, SCSIControl.S_BSY);
+            _computer.SetControl(0, SCSIControl.Busy);
             Assert.That(_trace.Transfers[0].What, Is.EqualTo("The computer calls number 1"), "while it waits");
             List<BusMember> members = new List<BusMember>();
             _trace.ReadMembers(members);
@@ -144,11 +153,13 @@ namespace RetroCore.Buses.SCSI.Tests
             Assert.That(call.IsFailed, Is.False);
         }
 
-        /// <summary>A device that lets go of the bus and calls back is one transfer, not two.</summary>
+        /// <summary>
+        /// A device that lets go of the bus and calls back is one transfer, not two.
+        /// </summary>
         [Test]
         public void ADeviceThatLetsGo_GoesOnWithTheSameTransfer()
         {
-            Learn(DiskAnswer);
+            Learn(s_diskAnswer);
             int before = _trace.Transfers.Count;
             Select();
             Bytes(MessageOut, 0xC0);
@@ -160,15 +171,15 @@ namespace RetroCore.Buses.SCSI.Tests
 
             // Reselection, 6.1.4.1: the device wins the bus and calls the computer with I/O.
             _device.SetData(0x08);
-            _device.SetControl(SCSIControl.S_BSY, SCSIControl.S_BSY);
-            _device.SetControl(SCSIControl.S_SEL | SCSIControl.S_INP, SCSIControl.S_SEL | SCSIControl.S_INP);
+            _device.SetControl(SCSIControl.Busy, SCSIControl.Busy);
+            _device.SetControl(SCSIControl.Select | SCSIControl.Input, SCSIControl.Select | SCSIControl.Input);
             _device.SetData(0x88);
-            _device.SetControl(0, SCSIControl.S_BSY);
-            _computer.SetControl(SCSIControl.S_BSY, SCSIControl.S_BSY);
-            _device.SetControl(SCSIControl.S_BSY, SCSIControl.S_BSY);
-            _device.SetControl(0, SCSIControl.S_SEL);
+            _device.SetControl(0, SCSIControl.Busy);
+            _computer.SetControl(SCSIControl.Busy, SCSIControl.Busy);
+            _device.SetControl(SCSIControl.Busy, SCSIControl.Busy);
+            _device.SetControl(0, SCSIControl.Select);
             _device.SetData(0);
-            _computer.SetControl(0, SCSIControl.S_BSY);
+            _computer.SetControl(0, SCSIControl.Busy);
             Bytes(MessageIn, 0x80);
             Bytes(DataIn, new byte[512]);
             Finish(0x00);
@@ -181,13 +192,15 @@ namespace RetroCore.Buses.SCSI.Tests
             Assert.That(string.Join("|", Steps(read)), Does.Contain("disk 3 lets go of the bus").And.Contain("disk 3 calls the computer back"));
         }
 
-        /// <summary>A reset in the middle of a transfer breaks it off.</summary>
+        /// <summary>
+        /// A reset in the middle of a transfer breaks it off.
+        /// </summary>
         [Test]
         public void AResetBreaksOffWhatGoesOn()
         {
             Select();
             Bytes(Command, 0x08, 0, 0, 9, 1, 0);
-            _computer.SetControl(SCSIControl.S_RST, SCSIControl.S_RST);
+            _computer.SetControl(SCSIControl.Reset, SCSIControl.Reset);
 
             IReadOnlyList<BusTransfer> all = _trace.Transfers;
             Assert.That(all, Has.Count.EqualTo(2));
@@ -196,11 +209,13 @@ namespace RetroCore.Buses.SCSI.Tests
             Assert.That(all[1].What, Does.StartWith("The bus is reset"));
         }
 
-        /// <summary>Forgetting the recording forgets the story, and the events name how a transfer ended.</summary>
+        /// <summary>
+        /// Forgetting the recording forgets the story, and the events name how a transfer ended.
+        /// </summary>
         [Test]
         public void ClearAndEvents()
         {
-            Learn(DiskAnswer);
+            Learn(s_diskAnswer);
             _trace.Recorder.Clear();
             Assert.That(_trace.Transfers, Is.Empty);
 
@@ -244,12 +259,12 @@ namespace RetroCore.Buses.SCSI.Tests
         private void Select()
         {
             _computer.SetData(1 << Computer);
-            _computer.SetControl(SCSIControl.S_BSY, SCSIControl.S_BSY);
-            _computer.SetControl(SCSIControl.S_SEL, SCSIControl.S_SEL);
+            _computer.SetControl(SCSIControl.Busy, SCSIControl.Busy);
+            _computer.SetControl(SCSIControl.Select, SCSIControl.Select);
             _computer.SetData((1 << Computer) | (1 << 3));
-            _computer.SetControl(0, SCSIControl.S_BSY);
-            _device.SetControl(SCSIControl.S_BSY, SCSIControl.S_BSY);
-            _computer.SetControl(0, SCSIControl.S_SEL);
+            _computer.SetControl(0, SCSIControl.Busy);
+            _device.SetControl(SCSIControl.Busy, SCSIControl.Busy);
+            _computer.SetControl(0, SCSIControl.Select);
             _computer.SetData(0);
         }
 
@@ -257,16 +272,16 @@ namespace RetroCore.Buses.SCSI.Tests
         private void Bytes(SCSIControl phase, params byte[] bytes)
         {
             _device.SetControl(phase, PhaseLines);
-            ScsiLineHost sender = (phase & SCSIControl.S_INP) != 0 ? _device : _computer;
+            ScsiLineHost sender = (phase & SCSIControl.Input) != 0 ? _device : _computer;
             for (int i = 0; i < bytes.Length; i++)
             {
                 if (sender == _device) _device.SetData(bytes[i]);
-                _device.SetControl(SCSIControl.S_REQ, SCSIControl.S_REQ);
+                _device.SetControl(SCSIControl.Request, SCSIControl.Request);
                 if (sender == _computer) _computer.SetData(bytes[i]);
-                _computer.SetControl(SCSIControl.S_ACK, SCSIControl.S_ACK);
-                _device.SetControl(0, SCSIControl.S_REQ);
+                _computer.SetControl(SCSIControl.Acknowledge, SCSIControl.Acknowledge);
+                _device.SetControl(0, SCSIControl.Request);
                 sender.SetData(0);
-                _computer.SetControl(0, SCSIControl.S_ACK);
+                _computer.SetControl(0, SCSIControl.Acknowledge);
             }
         }
 

@@ -1,7 +1,7 @@
 ﻿//
 // SPDX-License-Identifier: MIT
 // Copyright (c) 1985-2026 Ronny Hansen
-// RetroCore Labs â€” https://github.com/RetroCoreLabs
+// RetroCore Labs — https://github.com/RetroCoreLabs
 // RetroCore -- Emulating yesterday's technology with today's code
 //
 
@@ -61,12 +61,13 @@ namespace RetroCore.Buses.SCSI
         public static SCSIDeviceCreator? FloppyFactory { get; set; }
 
         /// <summary>
-        /// Creator hook for <see cref="SCSIDeviceType.CDROM"/> devices.
-        /// Registered by <c>Devices.SCSI</c> at module load. Also services
-        /// <see cref="SCSIDeviceType.OpticalDisk"/> via the HDD factory
-        /// (optical disks are treated as removable HDDs with larger
-        /// sectors, matching the legacy dispatch).
+        /// Creator hook for <see cref="SCSIDeviceType.CDROM"/> devices. Registered by <c>Devices.SCSI</c>
+        /// at module load.
         /// </summary>
+        /// <remarks>
+        /// Also services <see cref="SCSIDeviceType.OpticalDisk"/> via the HDD factory (optical disks are
+        /// treated as removable HDDs with larger sectors, matching the legacy dispatch).
+        /// </remarks>
         public static SCSIDeviceCreator? CDROMFactory { get; set; }
 
         /// <summary>
@@ -79,12 +80,31 @@ namespace RetroCore.Buses.SCSI
         /// <summary>
         /// Create a SCSI device on the given bus from the provided configuration.
         /// </summary>
-        /// <param name="bus">The SCSI bus to attach to.</param>
-        /// <param name="scsiId">SCSI target ID (0-7 typically).</param>
-        /// <param name="clockSpeed">CPU clock speed for timing calculations.</param>
-        /// <param name="config">Device configuration (geometry, identity, quirks).</param>
-        /// <returns>A fully constructed SCSI device attached to the bus.</returns>
+        /// <param name="bus">
+        /// The SCSI bus to attach to.
+        /// </param>
+        /// <param name="scsiId">
+        /// SCSI target ID (0-7 typically).
+        /// </param>
+        /// <param name="clockSpeed">
+        /// CPU clock speed for timing calculations.
+        /// </param>
+        /// <param name="config">
+        /// Device configuration (geometry, identity, quirks).
+        /// </param>
+        /// <returns>
+        /// A fully constructed SCSI device attached to the bus.
+        /// </returns>
         public static SCSIFullDevice Create(SCSIBus bus, byte scsiId, int clockSpeed, SCSIDeviceConfig config)
+        {
+            SCSIFullDevice device = CreateOfType(bus, scsiId, clockSpeed, config);
+            device.UnitAttention = config.UnitAttention;
+            device.ChecksLogicalUnit = config.ChecksLogicalUnit;
+            return device;
+        }
+
+        // Makes the device of the configured type through the hook registered for it.
+        private static SCSIFullDevice CreateOfType(SCSIBus bus, byte scsiId, int clockSpeed, SCSIDeviceConfig config)
         {
             switch (config.DeviceType)
             {

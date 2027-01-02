@@ -1,842 +1,902 @@
 //
-// SPDX-License-Identifier: BSD-3-Clause
+// SPDX-License-Identifier: MIT
 // Copyright (c) 1985-2026 Ronny Hansen
 // RetroCore Labs — https://github.com/RetroCoreLabs
 // RetroCore -- Emulating yesterday's technology with today's code
 //
-// Ported from MAME:
-//   https://github.com/mamedev/mame/blob/master/src/devices/machine/ncr53c90.cpp
-//   license:BSD-3-Clause, copyright-holders:Olivier Galibert
-// The licence text is in THIRD-PARTY-NOTICES.txt of this package.
+// References:
+//   NCR 53C90 Enhanced SCSI Processor data sheet, NCR Standard Products Data Book (04/88), pages 23 to 57
+//   NCR 53C90A, 53C90B Advanced SCSI Controller data manual (1991), pages 7 to 31
+//   NCR 53C94, 53C95, 53C96 Advanced SCSI Controller data sheet (02/90), pages 13 to 35
 //
 
-/* NCR 53C90 / 53C90A (ESP100/ESP100A) SCSI Controller
- *
- * Ported from MAME src/devices/machine/ncr53c90.cpp
- * https://github.com/mamedev/mame/blob/master/src/devices/machine/ncr53c90.cpp
- *
- * In sync with MAME source as of 2024.
- *
- * license:BSD-3-Clause
- * copyright-holders:Olivier Galibert
- */
-
-#define DEBUG_DETAIL
-#define DEBUG_DETAIL_STATE
-
-
+using System.Runtime.CompilerServices;
 using RetroCore.Abstractions.Chips;
 using RetroCore.Abstractions.Scheduling;
 using RetroCore.Buses.SCSI;
-
-/*
-                              _____   _____
-                  VDD     1  |*    \_/     | 48  DB0
-                  D7      2  |             | 47  DB1
-                  D6      3  |             | 46  DB2
-                  D5      4  |             | 45  DB3
-                  D4      5  |             | 44  DB4
-                  D3      6  |             | 43  DB5
-                  D2      7  |             | 42  DB6
-                  D1      8  |             | 41  DB7
-                  D0      9  |             | 40  DBP
-                  /CS    10  |             | 39  /RST
-                  /RD    11  |             | 38  BSY
-                  /WR    12  |  NCR 53C90  | 37  SEL
-                  /READY 13  |             | 36  /REQ
-                  /IRQ   14  |             | 35  /ACK
-                  /DRQ   15  |             | 34  /ATN
-                  /DACK  16  |             | 33  I/O
-                  CLK    17  |             | 32  C/D
-                  A0     18  |             | 31  MSG
-                  A1     19  |             | 30  GND
-                  A2     20  |             | 29  (NC)
-                  GND    21  |             | 28  (NC)
-                  TPWR   22  |             | 27  (NC)
-                  TEST   23  |             | 26  (NC)
-                  GND    24  |_____________| 25  (NC)
-
-*/
+using RetroCore.Chips.Base;
 
 namespace RetroCore.Chips.Ncr.SCSI.NCR53C90
 {
     /// <summary>
-    /// Raised when the NCR 53C90 IRQ output line changes state.
+    /// Tells a listener that the interrupt output of the chip changed.
     /// </summary>
-    /// <param name="asserted">New IRQ pin state — true = asserted, false = released.</param>
+    /// <param name="asserted">
+    /// True when the chip now asks for an interrupt.
+    /// </param>
     public delegate void Ncr53C90InterruptChanged(bool asserted);
 
     /// <summary>
-    /// Raised when the NCR 53C90 DRQ (DMA Request) output line changes state.
+    /// Tells a listener that the DMA request output of the chip changed.
     /// </summary>
-    /// <param name="asserted">New DRQ pin state — true = asserted, false = released.</param>
+    /// <param name="asserted">
+    /// True when the chip now asks for a DMA cycle.
+    /// </param>
     public delegate void Ncr53C90DmaRequestChanged(bool asserted);
 
     /// <summary>
-    /// NCR 53C90 SCSI Protocol Controller (ESP100).
+    /// NCR 53C90 SCSI controller family: the 53C90, the 53C90A/B and the 53C94/95/96.
     /// </summary>
     /// <remarks>
-    /// Also known as ESP100 (Emulex SCSI Processor). Used in Apple Macintosh,
-    /// Sun workstations, and other systems.
-    ///
-    /// Key differences from NCR 5386:
-    ///
-    /// - 16-byte FIFO instead of single data register
-    /// - Two-deep command buffer (can queue next command)
-    /// - Sequence step register for multi-step command progress
-    /// - Combined state/sub-state machine architecture
-    /// - Status register includes bus phase bits dynamically
-    ///
-    /// The chip plugs onto a <see cref="SCSIBus"/> from <c>Buses.SCSI</c> and
-    /// drives the bus protocol directly. Targets (e.g.
-    /// <c>SCSIConfigurableHDD</c>) live on the same bus as separate
-    /// <see cref="SCSIDevice"/> instances.
-    ///
-    /// Exposes <see cref="IMemoryDevice"/> so the host machine can attach the
-    /// chip's 16-register window onto the SystemBus via
-    /// <c>SystemBus.AttachMemoryDevice()</c>. Also implements
-    /// <see cref="ISchedulableDevice"/> so the chip's internal timer can be
-    /// driven by <c>MachineBuilder.RegisterScheduledChip()</c> instead of (or
-    /// in addition to) the legacy <c>SCSIBus.Clock()</c> pump.
+    /// <para>
+    /// The chip is built from the parts the data sheet draws: the FIFO
+    /// (<see cref="Ncr53C90Fifo"/>), the transfer counter (<see cref="Ncr53C90TransferCounter"/>),
+    /// the two-place command register (<see cref="Ncr53C90CommandRegister"/>), the interrupt and
+    /// status logic (<see cref="Ncr53C90InterruptLogic"/>) and the sequencer, whose steps
+    /// (<see cref="Ncr53C90Step"/>) follow the flow charts on pages 49 to 57 of the 53C90 data
+    /// sheet. What one model has and another has not is in <see cref="Ncr53C90ModelTraits"/>;
+    /// every count of clocks is in <see cref="Ncr53C90Timing"/>.
+    /// </para>
+    /// <para>
+    /// The chip sits on a <see cref="SCSIBus"/>, through a connection it holds as a part
+    /// (<c>ScsiChipConnection</c>), and is clocked by it: one bus clock is one input clock of the chip. A command that needs no bus step is carried out inside the register
+    /// write. Every step on the bus is made on a clock; a change of a bus line is acted on at
+    /// the next clock (this one-clock reaction is in no document).
+    /// </para>
+    /// <para>
+    /// Not built, because the bus of this program has no way to show it: parity (no parity
+    /// line), synchronous transfer (no target agrees on it), the 16-bit DMA bus of the 53C94,
+    /// the RESETO output that resets the host when a reset interrupt is not served, and the
+    /// test register bit that switches the outputs off. The register bits of all of these are
+    /// stored and read back.
+    /// </para>
     /// </remarks>
     [Chip(25_000_000,
         Name = "NCR 53C90",
-        Description = "ESP100 SCSI Protocol Controller — 16-byte FIFO, two-deep command buffer, full SCSI initiator/target protocol",
-        Manufacturer = "NCR Corporation",
-        PartNumber = "NCR53C90",
+        Description = "NCR 53C90 family SCSI controller (53C90, 53C90A/B, 53C94/95/96; Emulex ESP100, ESP100A): initiator and target role, 16-byte FIFO, two-place command register",
+        Manufacturer = "NCR",
+        PartNumber = "53C90",
         Year = 1988)]
     [ChipRegisterMap(typeof(Ncr53C90Register))]
-    public partial class NCR53C90 : SCSIDevice, IChip, ISchedulableDevice, IMemoryDevice, IMovableDevice
+    public partial class NCR53C90 : ChipBase, IMemoryDevice, IScsiBusChip
     {
-        /// <inheritdoc/>
-        public event AddressesChangedHandler? AddressesChanged;
+        // The place of the chip on its bus: its lines, and the calls of the bus.
+        private readonly ScsiChipConnection _bus;
+        private readonly Ncr53C90ModelTraits _traits;
+        private readonly Ncr53C90Fifo _fifo = new Ncr53C90Fifo();
+        private readonly Ncr53C90TransferCounter _counter = new Ncr53C90TransferCounter();
+        private readonly Ncr53C90CommandRegister _commands = new Ncr53C90CommandRegister();
+        private readonly Ncr53C90InterruptLogic _interrupts = new Ncr53C90InterruptLogic();
 
-        // Event delegates for interrupt and DMA request
+        private uint _startAddress;
+        private uint _endAddress;
 
-        /// <summary>Raised when the IRQ line changes state. Wire to the CPU interrupt input.</summary>
-        public event Ncr53C90InterruptChanged? OnInterruptChanged;
+        private byte _configuration1;
+        private byte _configuration2;
+        private byte _configuration3;
+        private byte _clockConversion;
+        private byte _destinationId;
+        private byte _selectTimeout;
+        private byte _synchronousPeriod;
+        private byte _synchronousOffset;
+        private byte _testRegister;
+        private byte _fifoBottomWrite;
+        private int _factor;
 
-        /// <summary>Raised when the DRQ line changes state. The host DMA controller observes this.</summary>
-        public event Ncr53C90DmaRequestChanged? OnDmaRequestChanged;
+        private bool _heldInReset;
+        private bool _writeLock;
+        private bool _phaseLatched;
+        private byte _latchedPhase;
 
-        Registers _regs;
+        private bool _dmaEnabled;
+        private bool _dmaOneAtATime;
+        private bool _dmaDataPhase;
+        private DmaDirection _dmaDirection;
+        private bool _dreq;
 
-        // Address mapping for IMemoryDevice surface
-        uint _startAddress;
-        uint _endAddress;
-        ushort _memoryType;
-
-        /// <summary>Width of the chip's register window in bytes.</summary>
+        /// <summary>
+        /// Number of register addresses the chip decodes.
+        /// </summary>
         public const uint Window = 16;
 
-        /// <inheritdoc/>
-        public string Name { get; set; } = "NCR53C90";
+        private const byte RegisterConfiguration2 = 0x0B;
+        private const byte RegisterConfiguration3 = 0x0C;
+        private const byte RegisterFifoBottom = 0x0F;
 
-        /// <inheritdoc/>
-        public string ChipType => "NCR53C90";
+        /// <summary>
+        /// Raised when the interrupt output changes.
+        /// </summary>
+        public event Ncr53C90InterruptChanged? OnInterruptChanged;
 
-        /// <inheritdoc/>
-        public bool IsEnabled { get; set; } = true;
+        /// <summary>
+        /// Raised when the DMA request output changes.
+        /// </summary>
+        public event Ncr53C90DmaRequestChanged? OnDmaRequestChanged;
 
-        /// <inheritdoc/>
+        /// <summary>
+        /// Makes a first NCR 53C90 and attaches it to a bus.
+        /// </summary>
+        /// <param name="bus">
+        /// The SCSI bus.
+        /// </param>
+        /// <param name="id">
+        /// The place of the chip on the bus. The bus ID the chip uses on the bus lines is the
+        /// one the host writes into configuration register 1.
+        /// </param>
+        /// <param name="clockSpeed">
+        /// The input clock in hertz.
+        /// </param>
+        /// <param name="baseAddress">
+        /// The address of register 0.
+        /// </param>
+        public NCR53C90(SCSIBus bus, byte id, int clockSpeed, uint baseAddress = 0)
+            : this(bus, id, clockSpeed, baseAddress, Ncr53C90Model.Ncr53C90)
+        {
+        }
+
+        /// <summary>
+        /// Makes a chip of the given model and attaches it to a bus.
+        /// </summary>
+        /// <param name="bus">
+        /// The SCSI bus.
+        /// </param>
+        /// <param name="id">
+        /// The place of the chip on the bus. The bus ID the chip uses on the bus lines is the
+        /// one the host writes into configuration register 1.
+        /// </param>
+        /// <param name="clockSpeed">
+        /// The input clock in hertz.
+        /// </param>
+        /// <param name="baseAddress">
+        /// The address of register 0.
+        /// </param>
+        /// <param name="model">
+        /// The member of the family.
+        /// </param>
+        public NCR53C90(SCSIBus bus, byte id, int clockSpeed, uint baseAddress, Ncr53C90Model model)
+        {
+            _bus = new ScsiChipConnection(bus, id, clockSpeed, this);
+            Name = "NCR53C90";
+            _traits = Ncr53C90ModelTraits.For(model);
+            _startAddress = baseAddress;
+            _endAddress = baseAddress + Window - 1;
+            _bus.ControlWait(SCSIControl.All, SCSIControl.All);
+            HardReset();
+        }
+
+        /// <summary>
+        /// Kind of chip.
+        /// </summary>
+        public override string ChipType => "NCR" + _traits.PartNumber;
+
+        /// <summary>
+        /// Address of register 0.
+        /// </summary>
         public uint StartAddress => _startAddress;
 
-        /// <inheritdoc/>
+        /// <summary>
+        /// Address of the last register.
+        /// </summary>
         public uint EndAddress => _endAddress;
 
-        /// <inheritdoc/>
+        /// <summary>
+        /// Number of addresses.
+        /// </summary>
         public uint Size => _endAddress - _startAddress + 1;
 
-        /// <inheritdoc/>
-        public bool IsMappedAddress(uint address) => address >= _startAddress && address <= _endAddress;
-
-        /// <inheritdoc/>
-        public ushort MemoryType { get => _memoryType; set => _memoryType = value; }
-
-        /// <summary>Direct accessor for unit tests / diagnostics — exposes the internal register file.</summary>
-        public Registers DebugRegisters => _regs;
+        /// <summary>
+        /// Kind of memory for the system bus.
+        /// </summary>
+        public ushort MemoryType { get; set; }
 
         /// <summary>
-        /// Construct a new NCR 53C90 controller on the supplied SCSI bus.
+        /// The member of the family this chip is.
         /// </summary>
-        /// <param name="bus">SCSI bus the chip plugs into (the chip drives the bus as initiator).</param>
-        /// <param name="controllerId">SCSI ID of this controller (typically 7).</param>
-        /// <param name="clockSpeed">Chip clock in Hz; used for cycle accounting in <see cref="SCSIDevice.CalcTimeToTicks"/>.</param>
-        /// <param name="startAddress">First address of the chip's 16-byte MMIO register window (default 0; the host machine reassigns it after construction).</param>
-        public NCR53C90(SCSIBus bus, byte controllerId, int clockSpeed, uint startAddress = 0)
-            : base(bus, controllerId, clockSpeed)
+        public Ncr53C90Model Model => _traits.Model;
+
+        /// <summary>
+        /// State on the bus: disconnected, initiator or target.
+        /// </summary>
+        public ChipMode Mode => _mode;
+
+        /// <summary>
+        /// The step the sequencer is in.
+        /// </summary>
+        public Ncr53C90Step SequencerStep => _step;
+
+        /// <summary>
+        /// True while the interrupt output is driven.
+        /// </summary>
+        public bool InterruptPending => _interrupts.Pin;
+
+        /// <summary>
+        /// True while the DMA request output is driven.
+        /// </summary>
+        public bool DmaRequest => _dreq;
+
+        /// <summary>
+        /// The interrupt register, without the effects of a read.
+        /// </summary>
+        public byte InterruptStatus => _interrupts.Interrupt;
+
+        /// <summary>
+        /// The status register.
+        /// </summary>
+        public byte Status => ReadStatus();
+
+        /// <summary>
+        /// The sequence step register.
+        /// </summary>
+        public byte SequenceStep => VisibleSequenceStep();
+
+        /// <summary>
+        /// Number of bytes in the FIFO.
+        /// </summary>
+        public int FifoCount => _fifo.Count;
+
+        /// <summary>
+        /// The transfer count as the host wrote it. Zero stands for 65536.
+        /// </summary>
+        public ushort TransferCount => _counter.Count;
+
+        /// <summary>
+        /// The running transfer counter.
+        /// </summary>
+        public ushort TransferCounter => _counter.Counter;
+
+        /// <summary>
+        /// Configuration register 1.
+        /// </summary>
+        public byte Configuration1 => _configuration1;
+
+        /// <summary>
+        /// Configuration register 2. Always zero on the first 53C90.
+        /// </summary>
+        public byte Configuration2 => _configuration2;
+
+        /// <summary>
+        /// Configuration register 3. Always zero on the 53C90 and the 53C90A.
+        /// </summary>
+        public byte Configuration3 => _configuration3;
+
+        /// <summary>
+        /// The clock conversion register, three bits.
+        /// </summary>
+        public byte ClockConversion => _clockConversion;
+
+        /// <summary>
+        /// The select/reselect time-out register.
+        /// </summary>
+        public byte SelectTimeout => _selectTimeout;
+
+        /// <summary>
+        /// The destination bus ID register, three bits.
+        /// </summary>
+        public byte DestinationId => _destinationId;
+
+        /// <summary>
+        /// Moves the registers to another address range.
+        /// </summary>
+        /// <param name="start">
+        /// Address of register 0.
+        /// </param>
+        /// <param name="end">
+        /// Address of the last register.
+        /// </param>
+        public void SetAddressRange(uint start, uint end)
         {
-            base.device_name = "NCR53C90";
-            _startAddress = startAddress;
-            _endAddress = startAddress + Window - 1;
-
-            SetLogFilter(LogMask.LOG_COMMAND);
-
-            _regs = new Registers();
-
-            DeviceStart();
+            _startAddress = start;
+            _endAddress = end;
+            OnAddressesChanged();
         }
 
         /// <summary>
-        /// Configure the address window owned by this chip. Called by the host
-        /// machine after attaching the chip to its SystemBus.
+        /// Tells whether an address belongs to the chip.
         /// </summary>
-        /// <param name="startAddress">First address (inclusive).</param>
-        /// <param name="endAddress">Last address (inclusive).</param>
-        public void SetAddressRange(uint startAddress, uint endAddress)
+        /// <param name="address">
+        /// The address.
+        /// </param>
+        /// <returns>
+        /// True when the address is inside the range.
+        /// </returns>
+        public bool IsMappedAddress(uint address)
         {
-            _startAddress = startAddress;
-            _endAddress = endAddress;
-            AddressesChanged?.Invoke();
-        }
-
-        #region Abstract SCSIDevice implementation
-
-        /// <summary>
-        /// Initialize device — called once at startup
-        /// </summary>
-        public override void DeviceStart()
-        {
-            _regs.config = 0;
-            _regs.bus_id = 0;
-            _regs.select_timeout = 0;
-
-            DeviceReset();
+            return address >= _startAddress && address <= _endAddress;
         }
 
         /// <summary>
-        /// Reset the device to power-on state
+        /// Called once after the chip was made. The constructor already left the chip in its
+        /// power-on state, so nothing is done here.
         /// </summary>
-        public override void DeviceReset()
+        public void DeviceStart()
         {
-            _regs.fifo_pos = 0;
-            for (int i = 0; i < 16; i++)
-                _regs.fifo[i] = 0;
+        }
 
-            _regs.clock_conv = 2;
-            _regs.sync_period = 5;
-            _regs.sync_offset = 0;
-            _regs.seq = 0;
-            _regs.config &= 7; // preserve bus ID bits only
-            _regs.status = 0;
-            _regs.istatus = 0;
-            _regs.irq = false;
-            FireInterrupt(false);
+        /// <summary>
+        /// The hardware reset input.
+        /// </summary>
+        /// <remarks>
+        /// 53C90 data sheet page 37, reset level H.
+        /// </remarks>
+        public void DeviceReset()
+        {
+            HardReset();
+        }
 
-            _regs.state = (int)MainState.IDLE;
-            if (scsi_bus != null)
+        /// <summary>
+        /// The hardware reset input.
+        /// </summary>
+        public override void Reset()
+        {
+            HardReset();
+        }
+
+        /// <summary>
+        /// The bus tells the chip that a control line changed. The chip looks at the lines at
+        /// its next clock.
+        /// </summary>
+        void IScsiBusChip.LinesChanged()
+        {
+            _busEvent = true;
+        }
+
+        /// <summary>
+        /// One input clock, for a host that clocks the chip itself instead of through the bus. Nothing
+        /// happens while <see cref="ChipBase.IsEnabled"/> is false.
+        /// </summary>
+        public override void Tick()
+        {
+            if (IsEnabled)
             {
-                SCSIControl waitMask = SCSIControl.S_SEL | SCSIControl.S_BSY | SCSIControl.S_RST;
-                scsi_bus.ControlWait(scsi_refid, waitMask, SCSIControl.S_ALL);
+                Clock();
             }
-
-            _regs.drq = false;
-            _regs.test_mode = false;
-            FireDmaRequest(false);
-
-            if (scsi_bus != null)
-                scsi_bus.ControlWrite(scsi_refid, 0, SCSIControl.S_RST);
-
-            _regs.tcount = 0;
-            _regs.tcounter = 0;
-            _regs.tcounter_mask = 0xFFFF;
-
-            ResetDisconnect();
         }
 
-        /// <inheritdoc/>
-        public void Reset() => DeviceReset();
-
         /// <summary>
-        /// SCSI bus control lines changed — called by bus infrastructure
+        /// A number of input clocks, for a host that clocks the chip itself instead of through the bus.
+        /// Nothing happens while <see cref="ChipBase.IsEnabled"/> is false.
         /// </summary>
-        public override void scsi_ctrl_changed()
+        /// <param name="tick">
+        /// The clocks that went by.
+        /// </param>
+        public override void Clock(in SchedulerTick tick)
         {
-            if (scsi_bus is null) return;
-
-            uint ctrl = (uint)scsi_bus.ControlRead();
-            if ((ctrl & (uint)SCSIControl.S_RST) != 0)
+            if (!IsEnabled)
             {
-                Log("SCSI bus reset detected");
                 return;
             }
 
-            // Disallow further recursion
-            if (_regs.stepping == 0)
-                Step(false);
-        }
-
-        #endregion Abstract SCSIDevice implementation
-
-        #region Clock
-
-        /// <summary>
-        /// Called on each clock tick
-        /// </summary>
-        internal override void Clock()
-        {
-            Tick();
-        }
-
-        // The timer steps on the clock that finds it at 0 or below, TimerTicks + 1 clocks from
-        // now; until then a clock only counts it down. A disabled chip neither counts nor
-        // steps, but it may be enabled again at any time with no register access to wake the
-        // bus, so it keeps the bus on every clock.
-        internal override long ClocksUntilStep()
-        {
-            if (!IsEnabled) return 1;
-            if (!_regs.TimerEnabled) return long.MaxValue;
-            return _regs.TimerTicks <= 0 ? 1 : (long)_regs.TimerTicks + 1;
-        }
-
-        internal override void SkipClocks(long clocks)
-        {
-            if (IsEnabled && _regs.TimerEnabled) _regs.TimerTicks -= (int)clocks;
-        }
-
-        /// <summary>
-        /// Scheduler-driven tick — advances the chip's internal timer one cycle.
-        /// </summary>
-        /// <remarks>
-        /// The host can either pump <c>SCSIBus.Clock()</c> (which forwards to
-        /// the parameterless <c>Clock()</c>) or register the chip with
-        /// <c>MachineBuilder.RegisterScheduledChip</c> so the device scheduler
-        /// drives <see cref="Tick"/> directly. Both paths are safe — the timer
-        /// simply ticks until it expires and fires the next <c>Step()</c>.
-        /// </remarks>
-        public void Tick()
-        {
-            if (!IsEnabled) return;
-
-            if (_regs.TimerEnabled)
+            long left = tick.Clocks;
+            while (left > 0)
             {
-                if (_regs.TimerTicks <= 0)
+                long until = ClocksUntilStep();
+                if (until > left)
                 {
-                    _regs.TimerEnabled = false;
-                    Step(true);
+                    SkipClocks(left);
+                    return;
+                }
+
+                if (until > 1)
+                {
+                    SkipClocks(until - 1);
+                    left -= until - 1;
+                }
+
+                Clock();
+                left--;
+            }
+        }
+
+        /// <summary>
+        /// Reads a register by address.
+        /// </summary>
+        /// <param name="address">
+        /// The address.
+        /// </param>
+        /// <returns>
+        /// The register, or FF outside the range.
+        /// </returns>
+        public byte ReadByte(uint address)
+        {
+            uint offset = address - _startAddress;
+            return offset < Window ? ReadRegister((int)offset, false) : (byte)0xFF;
+        }
+
+        /// <summary>
+        /// Reads a register by address without any effect on the chip.
+        /// </summary>
+        /// <param name="address">
+        /// The address.
+        /// </param>
+        /// <returns>
+        /// The register, or FF outside the range.
+        /// </returns>
+        public override byte PeekByte(uint address)
+        {
+            uint offset = address - _startAddress;
+            return offset < Window ? ReadRegister((int)offset, true) : (byte)0xFF;
+        }
+
+        /// <summary>
+        /// Writes a register by address.
+        /// </summary>
+        /// <param name="address">
+        /// The address.
+        /// </param>
+        /// <param name="value">
+        /// The byte.
+        /// </param>
+        public void WriteByte(uint address, byte value)
+        {
+            uint offset = address - _startAddress;
+            if (offset < Window)
+            {
+                Write((byte)offset, value);
+            }
+        }
+
+        /// <summary>
+        /// Reads a register by number.
+        /// </summary>
+        /// <param name="offset">
+        /// The register number; the low four bits count.
+        /// </param>
+        /// <returns>
+        /// The register.
+        /// </returns>
+        public byte Read(byte offset)
+        {
+            return ReadRegister(offset & 0x0F, false);
+        }
+
+        /// <summary>
+        /// Writes a register by number.
+        /// </summary>
+        /// <param name="offset">
+        /// The register number; the low four bits count.
+        /// </param>
+        /// <param name="value">
+        /// The byte.
+        /// </param>
+        public void Write(byte offset, byte value)
+        {
+            switch (offset & 0x0F)
+            {
+                case (int)Ncr53C90Register.TransferCountLSB:
+                    _counter.WriteCountLow(value);
+                    break;
+
+                case (int)Ncr53C90Register.TransferCountMSB:
+                    _counter.WriteCountHigh(value);
+                    break;
+
+                case (int)Ncr53C90Register.FIFO:
+                    WriteFifo(value);
+                    break;
+
+                case (int)Ncr53C90Register.Command:
+                    WriteCommand(value);
+                    break;
+
+                case (int)Ncr53C90Register.StatusOrDestBusID:
+                    // Write address 04: destination bus ID, three bits.
+                    _destinationId = (byte)(value & 0x07);
+                    break;
+
+                case (int)Ncr53C90Register.InterruptOrTimeout:
+                    // Write address 05: select/reselect time-out.
+                    _selectTimeout = value;
+                    break;
+
+                case (int)Ncr53C90Register.SequenceStepOrSyncPeriod:
+                    // Write address 06: synchronous period, five bits.
+                    if (!_heldInReset)
+                    {
+                        _synchronousPeriod = (byte)(value & 0x1F);
+                    }
+
+                    break;
+
+                case (int)Ncr53C90Register.FIFOFlagsOrSyncOffset:
+                    // Write address 07: synchronous offset, four bits.
+                    if (!_heldInReset)
+                    {
+                        _synchronousOffset = (byte)(value & 0x0F);
+                    }
+
+                    break;
+
+                case (int)Ncr53C90Register.Configuration1:
+                    // While the reset chip command holds the chip, the bits a hard reset clears
+                    // stay cleared; the bus ID is not among them (53C90 data sheet pages 37, 44).
+                    _configuration1 = _heldInReset
+                        ? (byte)((_configuration1 & ~(int)Config1Flags.BusIdMask) | (value & (int)Config1Flags.BusIdMask))
+                        : value;
+                    break;
+
+                case (int)Ncr53C90Register.ClockConversionFactor:
+                    if (!_heldInReset)
+                    {
+                        _clockConversion = (byte)(value & 0x07);
+                        _factor = Ncr53C90Timing.Factor(_clockConversion);
+                    }
+
+                    break;
+
+                case (int)Ncr53C90Register.TestMode:
+                    // 53C90 data sheet page 34: the test register works only in chip test mode.
+                    if ((_configuration1 & (byte)Config1Flags.ChipTestEnable) != 0)
+                    {
+                        _testRegister = (byte)(value & 0x07);
+                    }
+
+                    break;
+
+                case RegisterConfiguration2:
+                    if (!_heldInReset)
+                    {
+                        _configuration2 = (byte)(value & _traits.Configuration2Mask);
+                        UpdateDmaRequest();
+                    }
+
+                    break;
+
+                case RegisterConfiguration3:
+                    if (!_heldInReset)
+                    {
+                        _configuration3 = (byte)(value & _traits.Configuration3Mask);
+                        UpdateDmaRequest();
+                    }
+
+                    break;
+
+                case RegisterFifoBottom:
+                    // 53C94 data sheet page 27: used only for synchronous data in, which this
+                    // bus does not have. The byte is kept and has no effect.
+                    if (_traits.HasFifoBottomRegister)
+                    {
+                        _fifoBottomWrite = value;
+                    }
+
+                    break;
+
+                default:
+                    break;
+            }
+        }
+
+        /// <summary>
+        /// One DMA read cycle: the bottom byte of the FIFO goes to the host.
+        /// </summary>
+        /// <returns>
+        /// The byte.
+        /// </returns>
+        /// <remarks>
+        /// 53C94 data sheet page 14: the FIFO is reached by DACK "and the address bits are ignored".
+        /// </remarks>
+        public byte DmaRead()
+        {
+            if (_dmaEnabled && _dmaDirection == DmaDirection.Out)
+            {
+                // "Direction of DMA transfer is opposite to the direction of the SCSI transfer"
+                // (53C94 data sheet page 15, gross error cause 3).
+                _interrupts.SetStatus(StatusFlags.GrossError);
+
+                // When the chip sends, the transfer counter counts the DMA cycles: "Data out
+                // ... DACK" (53C94 data sheet page 13). That a cycle in the wrong direction is
+                // counted as well is in no document; it follows from the counter being clocked
+                // by DACK and not by the write strobe.
+                _counter.Decrement();
+            }
+
+            byte value = _fifo.Pop();
+            _busEvent = true;
+            UpdateDmaRequest();
+            return value;
+        }
+
+        /// <summary>
+        /// One DMA write cycle: a byte from the host goes on top of the FIFO.
+        /// </summary>
+        /// <param name="value">
+        /// The byte.
+        /// </param>
+        /// <remarks>
+        /// When the chip sends to the bus the transfer counter counts here: "Data out ... DACK"
+        /// (53C94 data sheet page 13).
+        /// </remarks>
+        public void DmaWrite(byte value)
+        {
+            if (_dmaEnabled)
+            {
+                if (_dmaDirection == DmaDirection.In)
+                {
+                    _interrupts.SetStatus(StatusFlags.GrossError);
                 }
                 else
                 {
-                    _regs.TimerTicks--;
+                    _counter.Decrement();
                 }
             }
-        }
 
-        /// <inheritdoc/>
-        public void Clock(in SchedulerTick tick) => Tick();
+            if (!_fifo.Push(value))
+            {
+                _interrupts.SetStatus(StatusFlags.GrossError);
+            }
 
-        #endregion Clock
-
-        #region External Chip Interface — Read/Write
-
-        /// <inheritdoc/>
-        public byte ReadByte(uint address)
-        {
-            byte offset = (byte)((address - _startAddress) & 0x0F);
-            return Read(offset);
+            _busEvent = true;
+            UpdateDmaRequest();
         }
 
         /// <summary>
-        /// Debug-safe read used by the Cli chip browser. Returns the same value
-        /// <see cref="ReadByte"/> would, but without the side effects: the FIFO
-        /// is not popped and the Interrupt-Status register is not cleared.
+        /// Tells whether the chip would take a command code in its present state.
         /// </summary>
-        /// <param name="address">Full bus address.</param>
-        /// <returns>Register value, side-effect free.</returns>
-        public byte PeekByte(uint address)
+        /// <param name="command">
+        /// The command byte; the DMA bit is ignored.
+        /// </param>
+        /// <returns>
+        /// True when the code exists on this model and its group fits the state of the chip.
+        /// </returns>
+        public virtual bool CheckValidCommand(byte command)
         {
-            byte offset = (byte)((address - _startAddress) & 0x0F);
-            return Read(offset, peek: true);
+            return IsLegalCommand((byte)(command & (byte)CommandFlags.CommandMask));
         }
 
-        /// <inheritdoc/>
-        public void WriteByte(uint address, byte value)
-        {
-            byte offset = (byte)((address - _startAddress) & 0x0F);
-            Write(offset, value);
-        }
-
-        /// <summary>
-        /// Read from NCR 53C90 register (live read — applies hardware side effects).
-        /// </summary>
-        public byte Read(byte offset) => Read(offset, peek: false);
-
-        /// <summary>
-        /// Core register read. When <paramref name="peek"/> is true the FIFO pop
-        /// (offset 2) and the Interrupt-Status clear (offset 5) are suppressed so
-        /// a debugger can inspect the chip without disturbing the transfer.
-        /// </summary>
-        /// <param name="offset">Register offset 0..15.</param>
-        /// <param name="peek">True for a side-effect-free debug read.</param>
-        /// <returns>Register value.</returns>
-        private byte Read(byte offset, bool peek)
+        private byte ReadRegister(int offset, bool peek)
         {
             switch (offset)
             {
-                case 0: return ReadTransferCounterLo();
-                case 1: return ReadTransferCounterHi();
-                case 2: return peek ? (_regs.fifo_pos > 0 ? _regs.fifo[0] : (byte)0) : ReadFIFO();
-                case 3: return ReadCommand();
-                case 4: return ReadStatus();
-                case 5: return peek ? _regs.istatus : ReadInterruptStatus();
-                case 6: return ReadSequenceStep();
-                case 7: return ReadFIFOFlags();
-                case 8: return ReadConfig();
-                default: return 0xFF;
+                case (int)Ncr53C90Register.TransferCountLSB:
+                    return (byte)_counter.Counter;
+
+                case (int)Ncr53C90Register.TransferCountMSB:
+                    return (byte)(_counter.Counter >> 8);
+
+                case (int)Ncr53C90Register.FIFO:
+                    if (peek)
+                    {
+                        return _fifo.Bottom;
+                    }
+
+                    byte data = _fifo.Pop();
+                    _busEvent = true;
+                    UpdateDmaRequest();
+                    return data;
+
+                case (int)Ncr53C90Register.Command:
+                    return _commands.Bottom;
+
+                case (int)Ncr53C90Register.StatusOrDestBusID:
+                    return ReadStatus();
+
+                case (int)Ncr53C90Register.InterruptOrTimeout:
+                    return peek ? _interrupts.Interrupt : ReadInterrupt();
+
+                case (int)Ncr53C90Register.SequenceStepOrSyncPeriod:
+                    return VisibleSequenceStep();
+
+                case (int)Ncr53C90Register.FIFOFlagsOrSyncOffset:
+                    return _traits.FifoFlagsShowSequenceStep
+                        ? (byte)(_fifo.Count | (VisibleSequenceStep() << 5))
+                        : (byte)_fifo.Count;
+
+                case (int)Ncr53C90Register.Configuration1:
+                    return _configuration1;
+
+                case RegisterConfiguration2:
+                    return _configuration2;
+
+                case RegisterConfiguration3:
+                    return _configuration3;
+
+                default:
+                    // Reserved addresses. No document says what a read gives; zero here.
+                    return 0;
             }
         }
 
-        /// <summary>
-        /// Write to NCR 53C90 register
-        /// </summary>
-        public void Write(byte offset, byte data)
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private byte VisibleSequenceStep()
         {
-            switch (offset)
-            {
-                case 0: WriteTransferCountLo(data); break;
-                case 1: WriteTransferCountHi(data); break;
-                case 2: WriteFIFO(data); break;
-                case 3: WriteCommand(data); break;
-                case 4: WriteBusId(data); break;
-                case 5: WriteTimeout(data); break;
-                case 6: WriteSyncPeriod(data); break;
-                case 7: WriteSyncOffset(data); break;
-                case 8: WriteConfig(data); break;
-                case 9: WriteClockConversion(data); break;
-                case 10: WriteTest(data); break;
-                default: break;
-            }
-        }
-
-        #endregion External Chip Interface
-
-        #region DMA Interface
-
-        /// <summary>
-        /// DMA read — pop byte from FIFO for DMA controller
-        /// </summary>
-        public byte DmaRead()
-        {
-            byte r = _regs.FifoPop();
-
-            if ((_regs.sync_offset != 0) ||
-                ((scsi_bus!.ControlRead() & (int)SCSIControl.S_PHASE_MASK) != (int)SCSIControl.S_PHASE_DATA_IN))
-            {
-                DecrementTransferCounter();
-            }
-            CheckDrq();
-            Step(false);
-            return r;
-        }
-
-        /// <summary>
-        /// DMA write — push byte into FIFO from DMA controller
-        /// </summary>
-        public void DmaWrite(byte val)
-        {
-            _regs.FifoPush(val);
-            DecrementTransferCounter();
-            CheckDrq();
-            Step(false);
-        }
-
-        #endregion DMA Interface
-
-        #region Register Read Methods
-
-        private byte ReadTransferCounterLo()
-        {
-#if DEBUG_DETAIL
-            Log($"tcounter_lo_r 0x{(_regs.tcounter & 0xFF):X2}");
-#endif
-            return (byte)(_regs.tcounter & 0xFF);
-        }
-
-        private byte ReadTransferCounterHi()
-        {
-#if DEBUG_DETAIL
-            Log($"tcounter_hi_r 0x{((_regs.tcounter >> 8) & 0xFF):X2}");
-#endif
-            return (byte)((_regs.tcounter >> 8) & 0xFF);
-        }
-
-        private byte ReadFIFO()
-        {
-            byte r;
-            if (_regs.fifo_pos > 0)
-            {
-                r = _regs.fifo[0];
-                _regs.fifo_pos--;
-                for (int i = 0; i < _regs.fifo_pos; i++)
-                    _regs.fifo[i] = _regs.fifo[i + 1];
-            }
-            else
-            {
-                r = 0;
-            }
-
-            CheckDrq();
-#if DEBUG_DETAIL
-            Log($"fifo_r 0x{r:X2} fifo_pos {_regs.fifo_pos}");
-#endif
-            return r;
-        }
-
-        private byte ReadCommand()
-        {
-#if DEBUG_DETAIL
-            Log($"command_r 0x{_regs.command[0]:X2}");
-#endif
-            return _regs.command[0];
+            return _interrupts.Pin ? _interrupts.SequenceStep : _sequenceStep;
         }
 
         private byte ReadStatus()
         {
-            uint ctrl = (uint)scsi_bus!.ControlRead();
-            byte res = (byte)(_regs.status
-                | ((ctrl & (uint)SCSIControl.S_MSG) != 0 ? 4 : 0)
-                | ((ctrl & (uint)SCSIControl.S_CTL) != 0 ? 2 : 0)
-                | ((ctrl & (uint)SCSIControl.S_INP) != 0 ? 1 : 0));
-
-#if DEBUG_DETAIL
-            Log($"status_r 0x{res:X2}");
-#endif
-            return res;
-        }
-
-        private byte ReadInterruptStatus()
-        {
-            byte res = _regs.istatus;
-
-            if (_regs.irq)
+            // Bits 2 to 0 follow the MSG, C/D and I/O lines (53C90 data sheet page 31). The
+            // 53C94 can hold them from the end of a command until the interrupt register is
+            // read (53C94 data sheet page 25, configuration 2 bit 6).
+            int value = _phaseLatched ? _latchedPhase : (int)(_bus.ControlRead() & 0x07u);
+            value |= _interrupts.StatusLatch;
+            if (_counter.TerminalCount)
             {
-                _regs.status &= unchecked((byte)~((byte)StatusFlags.GrossError | (byte)StatusFlags.ParityError | (byte)StatusFlags.TransferComplete));
-                _regs.istatus = 0;
-                _regs.seq = 0;
+                value |= (int)StatusFlags.TransferCountZero;
             }
-            CheckIrq();
-            if (res != 0)
-                CommandPopAndChain();
 
-#if DEBUG_DETAIL
-            Log($"istatus_r 0x{res:X2}");
-#endif
-            return res;
-        }
-
-        private byte ReadSequenceStep()
-        {
-#if DEBUG_DETAIL
-            Log($"seq_step_r {_regs.seq}");
-#endif
-            return _regs.seq;
-        }
-
-        private byte ReadFIFOFlags()
-        {
-            return (byte)_regs.fifo_pos;
-        }
-
-        private byte ReadConfig()
-        {
-            return _regs.config;
-        }
-
-        #endregion Register Read Methods
-
-        #region Register Write Methods
-
-        private void WriteTransferCountLo(byte data)
-        {
-            _regs.tcount = (_regs.tcount & ~0xFFu) | data;
-#if DEBUG_DETAIL
-            Log($"tcount_lo_w 0x{data:X2}");
-#endif
-        }
-
-        private void WriteTransferCountHi(byte data)
-        {
-            _regs.tcount = (_regs.tcount & ~0xFF00u) | ((uint)data << 8);
-#if DEBUG_DETAIL
-            Log($"tcount_hi_w 0x{data:X2}");
-#endif
-        }
-
-        private void WriteFIFO(byte data)
-        {
-#if DEBUG_DETAIL
-            Log($"fifo_w 0x{data:X2} fifo_pos {_regs.fifo_pos}");
-#endif
-            if (_regs.fifo_pos != 16)
-                _regs.fifo[_regs.fifo_pos++] = data;
-
-            CheckDrq();
-            Step(false);
-        }
-
-        private void WriteCommand(byte data)
-        {
-#if DEBUG_DETAIL
-            Log($"command_w 0x{data:X2} command_pos {_regs.command_pos}");
-#endif
-            if (_regs.command_pos == 2)
+            if (_traits.HasInterruptStatusBit && _interrupts.Pin)
             {
-                _regs.status |= (byte)StatusFlags.GrossError;
-                CheckIrq();
+                value |= (int)StatusFlags.InterruptPending;
+            }
+
+            return (byte)value;
+        }
+
+        private byte ReadInterrupt()
+        {
+            byte value = _interrupts.Read(out bool wasActive, out bool again);
+            if (!wasActive)
+            {
+                return value;
+            }
+
+            _phaseLatched = false;
+            _writeLock = false;
+            if (_step == Ncr53C90Step.Idle)
+            {
+                _sequenceStep = 0;
+            }
+
+            OnInterruptChanged?.Invoke(false);
+            if (again)
+            {
+                LatchPhase();
+                OnInterruptChanged?.Invoke(true);
+            }
+            else if ((_bus.ControlRead() & (uint)SCSIControl.Reset) != 0 && _resetSeen)
+            {
+                // 53C90 data sheet page 38: "If the SCSI bus reset is still active when the
+                // microprocessor clears the interrupt, a new interrupt will be generated".
+                ReportBusReset();
+            }
+
+            return value;
+        }
+
+        private void WriteFifo(byte value)
+        {
+            if (_heldInReset || _writeLock)
+            {
                 return;
             }
 
-            byte cmd = (byte)(data & 0x7F);
-            // Reset chip and Reset SCSI Bus execute immediately when loaded
-            if (cmd == (byte)CommandCode.ResetChip || cmd == (byte)CommandCode.ResetSCSIBus)
-                _regs.command_pos = 0;
-
-            _regs.command[_regs.command_pos++] = data;
-            if (_regs.command_pos == 1)
-                StartCommand();
-        }
-
-        private void WriteBusId(byte data)
-        {
-            _regs.bus_id = (byte)(data & 0x07);
-#if DEBUG_DETAIL
-            Log($"bus_id={_regs.bus_id}");
-#endif
-        }
-
-        private void WriteTimeout(byte data)
-        {
-#if DEBUG_DETAIL
-            Log($"timeout_w 0x{data:X2}");
-#endif
-            _regs.select_timeout = data;
-        }
-
-        private void WriteSyncPeriod(byte data)
-        {
-            _regs.sync_period = (byte)(data & 0x1F);
-        }
-
-        private void WriteSyncOffset(byte data)
-        {
-            _regs.sync_offset = (byte)(data & 0x0F);
-        }
-
-        private void WriteConfig(byte data)
-        {
-            _regs.config = data;
-            scsi_id = data & 0x07;
-
-            // Test mode can only be cleared by hard/soft reset
-            if ((data & 0x08) != 0)
-                _regs.test_mode = true;
-        }
-
-        private void WriteClockConversion(byte data)
-        {
-            _regs.clock_conv = (byte)(data & 0x07);
-        }
-
-        private void WriteTest(byte data)
-        {
-            if (_regs.test_mode)
-                Log($"test_w 0x{data:X2} — test mode not implemented");
-        }
-
-        #endregion Register Write Methods
-
-        #region Internal helpers
-
-        /// <summary>
-        /// Reset to disconnected state — release all bus signals except RST
-        /// </summary>
-        private void ResetDisconnect()
-        {
-            if (scsi_bus != null)
-                scsi_bus.ControlWrite(scsi_refid, 0, ~SCSIControl.S_RST);
-
-            _regs.command_pos = 0;
-            _regs.command[0] = 0;
-            _regs.command[1] = 0;
-            _regs.mode = ChipMode.Disconnected;
-        }
-
-        /// <summary>
-        /// Set DMA direction
-        /// </summary>
-        private void DmaSet(DmaDirection dir)
-        {
-            _regs.dma_dir = dir;
-        }
-
-        /// <summary>
-        /// Fire IRQ output to host
-        /// </summary>
-        private void FireInterrupt(bool state)
-        {
-            OnInterruptChanged?.Invoke(state);
-        }
-
-        /// <summary>
-        /// Fire DRQ output to host
-        /// </summary>
-        private void FireDmaRequest(bool state)
-        {
-            OnDmaRequestChanged?.Invoke(state);
-        }
-
-        /// <summary>
-        /// Check and update IRQ output
-        /// </summary>
-        internal void CheckIrq()
-        {
-            bool oldIrq = _regs.irq;
-            _regs.irq = _regs.istatus != 0;
-            if (_regs.irq != oldIrq)
-                FireInterrupt(_regs.irq);
-        }
-
-        /// <summary>
-        /// Check and update DRQ output based on DMA direction and FIFO state
-        /// </summary>
-        internal virtual void CheckDrq()
-        {
-            bool drqState = _regs.drq;
-
-            switch (_regs.dma_dir)
+            if (!_fifo.Push(value))
             {
-                case DmaDirection.None:
-                    drqState = false;
-                    break;
-
-                case DmaDirection.In: // device to memory
-                    if (_regs.sync_offset == 0)
-                        drqState = _regs.fifo_pos > 0;
-                    else
-                        drqState = (_regs.status & (byte)StatusFlags.TransferCountZero) == 0 && _regs.fifo_pos > 0;
-                    break;
-
-                case DmaDirection.Out: // memory to device
-                    drqState = (_regs.status & (byte)StatusFlags.TransferCountZero) == 0 && _regs.fifo_pos < 16;
-                    break;
+                _interrupts.SetStatus(StatusFlags.GrossError);
             }
 
-            if (drqState != _regs.drq)
+            _busEvent = true;
+            UpdateDmaRequest();
+        }
+
+        /// <summary>
+        /// Reset level H of the 53C90 data sheet, page 37: the reset input and the reset chip command.
+        /// </summary>
+        private void HardReset()
+        {
+            // "Set clock conversion factor to 2"; chip test, parity enable, parity test, SCSI
+            // reset interrupt disable and slow cable mode = 0.
+            _clockConversion = 2;
+            _factor = 2;
+            _configuration1 = _traits.ChipResetClearsOwnId ? (byte)0 : (byte)(_configuration1 & (byte)Config1Flags.BusIdMask);
+
+            // 53C90A manual page 22 and 53C94 data sheet pages 25, 26: configuration 2 and 3
+            // are all zero after a hardware reset or the reset chip command.
+            _configuration2 = 0;
+            _configuration3 = 0;
+            _testRegister = 0;
+
+            // "Initialize FIFO to empty", "Set synchronous period to 5", "offset to 0".
+            _fifo.Flush();
+            _synchronousPeriod = 5;
+            _synchronousOffset = 0;
+
+            // "Release SCSI RSTO signal".
+            _resetPulse = 0;
+            _resetSeen = false;
+
+            // "Clear status register bits: transfer complete, parity error, gross error,
+            // transfer count zero". The transfer count itself is not touched.
+            _counter.ClearTerminalCount();
+
+            // Levels R and D: DMA interface, sequencer, mode bits, command register, SCSI lines.
+            _heldInReset = false;
+            _writeLock = false;
+            _phaseLatched = false;
+            _selectionEnabled = false;
+            ResetSequencer();
+            _commands.Reset();
+            _driven = 0;
+            _bus.ControlWrite(0, SCSIControl.All);
+            _bus.DataWrite(0);
+
+            // "Release interrupt pin", "Clear interrupt register to 0".
+            if (_interrupts.Reset())
             {
-                _regs.drq = drqState;
-                FireDmaRequest(_regs.drq);
+                OnInterruptChanged?.Invoke(false);
             }
+
+            UpdateDmaRequest();
         }
 
         /// <summary>
-        /// Decrement transfer counter and set TC0 flag when zero
+        /// Works out the DMA request output and tells the listener when it changed.
         /// </summary>
-        internal void DecrementTransferCounter(int count = 1)
+        private void UpdateDmaRequest()
         {
-            if (!_regs.dma_command)
-                return;
-
-            if ((_regs.status & (byte)StatusFlags.TransferCountZero) == 0)
-                _regs.tcounter = (_regs.tcounter - (uint)count) & _regs.tcounter_mask;
-            else
-                _regs.tcounter = 0;
-
-            if (_regs.tcounter == 0)
-                _regs.status |= (byte)StatusFlags.TransferCountZero;
-
-            CheckDrq();
-        }
-
-        /// <summary>
-        /// Load transfer counter from tcount latch (on DMA command start)
-        /// </summary>
-        internal virtual void LoadTransferCounter()
-        {
-            LogMasked(LogMask.LOG_COMMAND, $"DMA command: tcounter reloaded to {_regs.tcount & _regs.tcounter_mask}");
-            _regs.tcounter = _regs.tcount & _regs.tcounter_mask;
-
-            // Clear transfer count zero flag when counter is reloaded
-            _regs.status &= unchecked((byte)~(byte)StatusFlags.TransferCountZero);
-        }
-
-        /// <summary>
-        /// Schedule a delay in clock-converted cycles
-        /// </summary>
-        private void Delay(int cycles)
-        {
-            int conv = _regs.clock_conv != 0 ? _regs.clock_conv : 8;
-            cycles *= conv;
-            _regs.AdjustTimer(cycles);
-        }
-
-        /// <summary>
-        /// Schedule a delay in raw clock cycles
-        /// </summary>
-        private void DelayCycles(int cycles)
-        {
-            _regs.AdjustTimer(cycles);
-        }
-
-        /// <summary>
-        /// Pop completed command and start queued command if any
-        /// </summary>
-        private void CommandPopAndChain()
-        {
-            if (_regs.command_pos > 0)
+            bool want = false;
+            if (_dmaEnabled && (_configuration2 & (byte)Config2Flags.TriStateDMARequest) == 0)
             {
-                _regs.command_pos--;
-                if (_regs.command_pos > 0)
+                bool burst = _dmaDataPhase && (_configuration3 & (byte)Config3Flags.BurstSize8) != 0;
+                if (_dmaDirection == DmaDirection.Out)
                 {
-                    _regs.command[0] = _regs.command[1];
-                    StartCommand();
+                    // The host still owes bytes and the FIFO can take one. In the message out and
+                    // command phases of a transfer information command only one byte is asked
+                    // for at a time (53C90 data sheet page 43).
+                    // 53C94 data sheet page 27, threshold 8: "DREQ is true whenever the top
+                    // eight bytes of the FIFO are empty."
+                    if (!_counter.TerminalCount)
+                    {
+                        want = _dmaOneAtATime ? _fifo.IsEmpty
+                            : burst ? _fifo.Count <= Ncr53C90Fifo.Depth - 8
+                            : !_fifo.IsFull;
+                    }
+                }
+                else if (_dmaDirection == DmaDirection.In)
+                {
+                    // 53C94 data sheet page 27, threshold 8: the bottom eight bytes are full, or
+                    // the transfer has ended (counter zero, or the command is over).
+                    want = burst && !_counter.TerminalCount && _step != Ncr53C90Step.Idle
+                        ? _fifo.Count >= 8
+                        : !_fifo.IsEmpty;
                 }
             }
+
+            if (want != _dreq)
+            {
+                _dreq = want;
+                OnDmaRequestChanged?.Invoke(want);
+            }
+        }
+
+        private void DmaOff()
+        {
+            _dmaEnabled = false;
+            _dmaDirection = DmaDirection.None;
+            UpdateDmaRequest();
+        }
+
+        private void LatchPhase()
+        {
+            if ((_configuration2 & (byte)Config2Flags.LatchSCSIPhase) != 0)
+            {
+                _latchedPhase = (byte)(_bus.ControlRead() & 0x07u);
+                _phaseLatched = true;
+            }
         }
 
         /// <summary>
-        /// Validate that the command is valid for the current chip mode.
-        /// Matches MAME check_valid_command for base 53C90.
+        /// Reports an interrupt with the present sequence step.
         /// </summary>
-        public virtual bool CheckValidCommand(byte cmd)
+        /// <param name="bits">
+        /// The bits of the interrupt register to set.
+        /// </param>
+        private void RaiseInterrupt(InterruptFlags bits)
         {
-            int subcmd = cmd & 0x0F;
-            switch ((cmd >> 4) & 0x07)
+            if (_interrupts.Raise(bits, _sequenceStep))
             {
-                case 0: return subcmd <= 3;
-                case 4: return _regs.mode == ChipMode.Disconnected && subcmd <= 5;
-                case 2: return _regs.mode == ChipMode.Target && subcmd <= 11 && subcmd != 6;
-                case 1: return _regs.mode == ChipMode.Initiator && (subcmd <= 2 || subcmd == 8 || subcmd == 10);
+                LatchPhase();
+                OnInterruptChanged?.Invoke(true);
             }
-            return false;
         }
-
-        #endregion Internal helpers
     }
 }
-
-// ─────────────────────────────────────────────────────────────────────────
-// Known limitations / legacy preservation notes
-// ─────────────────────────────────────────────────────────────────────────
-//
-// 1. The selection timeout is the data sheet's 8192 x STIMREG x CCF input
-//    clocks. The legacy port shortened it to one CCF unit; that shortcut is
-//    gone (2026-11-03, SunESPBoardSelectionTimeoutTests in Chips.Sun).
-//
-// 2. Test mode (Config1 bit 3) is acknowledged but unimplemented — writing
-//    register 0x0A (TestMode) only logs. Matches the legacy behaviour.
-//
-// 3. ChipBase inheritance is NOT used because the chip MUST derive from
-//    Buses.SCSI.SCSIDevice in order to plug onto the SCSIBus. IChip /
-//    ISchedulableDevice / IMemoryDevice are implemented manually instead.
-//    The scheduler-driven Tick() and the SCSIBus-driven Clock() forward to
-//    the same internal timer, so a host drives ONE of them: driving both
-//    counts every delay down twice per input clock and halves each timeout.
-//
-// 4. Reselect, target-mode commands (0x20-0x2B), and SelectWithATN3 (0x46)
-//    are decoded by CheckValidCommand but the state-machine transitions
-//    fall through to the default "unimplemented" log. The legacy port
-//    preserves this hole — Sun-3/Sun-4 only exercise initiator mode.
-//
-// 5. The FIFO uses memmove-style shift on every pop (O(n) per byte). This
-//    matches the MAME C++ reference implementation verbatim and is well
-//    within budget at 25 MHz chip clock with a 16-byte FIFO.

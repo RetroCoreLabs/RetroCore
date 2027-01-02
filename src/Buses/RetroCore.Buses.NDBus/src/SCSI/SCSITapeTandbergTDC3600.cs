@@ -48,7 +48,7 @@
  * data phase when the command arrives. The STATUS phase is queued from the
  * data hooks, once the last byte has moved or when the transfer has to stop
  * early (a filemark, the end of recorded data, the end of the tape); an early
- * stop also ends the data phase (scsi_end_data_phase), the way the drive
+ * stop also ends the data phase (EndDataPhase), the way the drive
  * changes phase on a real bus. Every other command queues its data phase and
  * status together, as the disk target does.
  *
@@ -69,7 +69,7 @@
  *  - Filemarks count as blocks for READ POSITION / LOCATE block addresses. The
  *    manual does not say; it is marked as an assumption at
  *    SCSITapeSimhImage.BlockAddress.
- *  - Two Unit Attention assumptions (comment in scsi_command): after power-on,
+ *  - Two Unit Attention assumptions (comment in ExecuteCommand): after power-on,
  *    reset or a new cartridge the tape is taken to be back at the start (the
  *    manual says "logically unloaded"), and a REQUEST SENSE as the first
  *    command returns the Unit Attention sense and clears it (the manual does
@@ -208,7 +208,7 @@ using RetroCore.Buses.SCSI; using RetroCore.Devices.SCSI; namespace RetroCore.Bu
 
         #region Sense keys, flags, error codes
 
-        // Sense keys this drive uses beyond those in the common SCSI_SK enum are
+        // Sense keys this drive uses beyond those in the common SenseKey enum are
         // the same values (SCSI-2 table 69; the TDC uses the same values, section
         // 9.3.14.2).
         public const byte TDC_SK_VOLUME_OVERFLOW = 0x0D;
@@ -284,13 +284,13 @@ using RetroCore.Buses.SCSI; using RetroCore.Devices.SCSI; namespace RetroCore.Bu
         private const byte TDC_X_24RE = 0x22;
 
         // The common sense keys, as bytes.
-        private const byte SK_NO_SENSE = (byte)SCSI_SK.SK_NO_SENSE;
-        private const byte SK_NOT_READY = (byte)SCSI_SK.SK_NOT_READY;
-        private const byte SK_MEDIUM_ERROR = (byte)SCSI_SK.SK_MEDIUM_ERROR;
-        private const byte SK_ILLEGAL_REQUEST = (byte)SCSI_SK.SK_ILLEGAL_REQUEST;
-        private const byte SK_UNIT_ATTENTION = (byte)SCSI_SK.SK_UNIT_ATTENTION;
-        private const byte SK_DATA_PROTECT = (byte)SCSI_SK.SK_DATA_PROTECT;
-        private const byte SK_BLANK_CHECK = (byte)SCSI_SK.SK_BLANK_CHECK;
+        private const byte SK_NO_SENSE = (byte)SenseKey.NoSense;
+        private const byte SK_NOT_READY = (byte)SenseKey.NotReady;
+        private const byte SK_MEDIUM_ERROR = (byte)SenseKey.MediumError;
+        private const byte SK_ILLEGAL_REQUEST = (byte)SenseKey.IllegalRequest;
+        private const byte SK_UNIT_ATTENTION = (byte)SenseKey.UnitAttention;
+        private const byte SK_DATA_PROTECT = (byte)SenseKey.DataProtect;
+        private const byte SK_BLANK_CHECK = (byte)SenseKey.BlankCheck;
 
         #endregion Sense keys, flags, error codes
 
@@ -384,7 +384,7 @@ using RetroCore.Buses.SCSI; using RetroCore.Devices.SCSI; namespace RetroCore.Bu
         /// <param name="clockspeed">Clock for the bus timing helpers.</param>
         public SCSITapeTandbergTDC3600(SCSIBus bus, byte scsi_id, int clockspeed = 0) : base(bus, scsi_id, clockspeed)
         {
-            device_name = "SCSI-TAPE";
+            DeviceName = "SCSI-TAPE";
             Tape = new SCSITapeSimhImage(this);
 
             // Mode parameter defaults (section 9.3.5): BM = 1, density 00.
@@ -406,12 +406,12 @@ using RetroCore.Buses.SCSI; using RetroCore.Devices.SCSI; namespace RetroCore.Bu
 
         private void TdcLog(string msg)
         {
-            Logger.Log($"TAPE{scsi_id}: {msg}", Logger.LogLevel.Device);
+            Logger.Log($"TAPE{ScsiId}: {msg}", Logger.LogLevel.Device);
         }
 
         private void TdcError(string msg)
         {
-            Logger.Log($"TAPE{scsi_id}: {msg}", Logger.LogLevel.Error);
+            Logger.Log($"TAPE{ScsiId}: {msg}", Logger.LogLevel.Error);
         }
 
         #endregion Logging
@@ -465,12 +465,12 @@ using RetroCore.Buses.SCSI; using RetroCore.Devices.SCSI; namespace RetroCore.Bu
         private void Status(SCSIStatus status)
         {
             Tape.Flush();
-            scsi_status_complete(status);
+            CompleteWithStatus(status);
         }
 
         private void Good()
         {
-            Status(SCSIStatus.SS_GOOD);
+            Status(SCSIStatus.Good);
         }
 
         private void Check(byte key, byte flags, byte code, byte exercd, bool vadd, uint info)
@@ -480,7 +480,7 @@ using RetroCore.Buses.SCSI; using RetroCore.Devices.SCSI; namespace RetroCore.Bu
             {
                 TdcLog($"CHECK CONDITION key={key:X} fm={((flags & TDC_SENSE_FM) != 0 ? 1 : 0)} eom={((flags & TDC_SENSE_EOM) != 0 ? 1 : 0)} code={code:X2} exercd={exercd:X2} info={(vadd ? info : 0)}");
             }
-            Status(SCSIStatus.SS_CHECK_CONDITION);
+            Status(SCSIStatus.CheckCondition);
         }
 
         private void Illegal(byte exercd)
@@ -668,14 +668,14 @@ using RetroCore.Buses.SCSI; using RetroCore.Devices.SCSI; namespace RetroCore.Bu
         #region Data phase hooks
 
         /// <inheritdoc/>
-        public override byte scsi_get_data(SBUF id, int pos)
+        public override byte GetByteToSend(TargetStore id, int pos)
         {
-            if (id != SBUF.SBUF_DATA)
+            if (id != TargetStore.DiskData)
             {
-                return base.scsi_get_data(id, pos);
+                return base.GetByteToSend(id, pos);
             }
 
-            switch (scsi_cmdbuf[0])
+            switch (MainStore[0])
             {
                 case TDC_READ:
                 {
@@ -697,7 +697,7 @@ using RetroCore.Buses.SCSI; using RetroCore.Devices.SCSI; namespace RetroCore.Bu
                             TapeImageStatus st = ReadNext();
                             if (st != TapeImageStatus.Ok)
                             {
-                                scsi_end_data_phase();
+                                EndDataPhase();
                                 ReportReadStop(st, _xferBlocks - _xferDone);
                             }
                         }
@@ -722,17 +722,17 @@ using RetroCore.Buses.SCSI; using RetroCore.Devices.SCSI; namespace RetroCore.Bu
         }
 
         /// <inheritdoc/>
-        public override void scsi_put_data(SBUF id, int pos, byte data)
+        public override void TakeReceivedByte(TargetStore id, int pos, byte data)
         {
             // The COMMAND phase stores the CDB through this same hook into
-            // SBUF_MAIN; only the DATA OUT phase uses SBUF_DATA.
-            if (id != SBUF.SBUF_DATA)
+            // TargetStore.Main; only the DATA OUT phase uses TargetStore.DiskData.
+            if (id != TargetStore.DiskData)
             {
-                base.scsi_put_data(id, pos, data);
+                base.TakeReceivedByte(id, pos, data);
                 return;
             }
 
-            switch (scsi_cmdbuf[0])
+            switch (MainStore[0])
             {
                 case TDC_WRITE:
                 {
@@ -760,7 +760,7 @@ using RetroCore.Buses.SCSI; using RetroCore.Devices.SCSI; namespace RetroCore.Bu
                         if (!_pewReported && Tape.Size - Tape.Pos <= TDC_PEW_BYTES)
                         {
                             _pewReported = true;
-                            scsi_end_data_phase();
+                            EndDataPhase();
                             Check(SK_NO_SENSE, TDC_SENSE_EOM, TDC_EC_CAPACITY, TDC_X_WEOW, true, residue);
                             return;
                         }
@@ -771,7 +771,7 @@ using RetroCore.Buses.SCSI; using RetroCore.Devices.SCSI; namespace RetroCore.Bu
                         return;
                     }
 
-                    scsi_end_data_phase();
+                    EndDataPhase();
                     uint left = _xferBlocks - _xferDone;
                     if (st == TapeImageStatus.Eom)
                     {
@@ -806,7 +806,7 @@ using RetroCore.Buses.SCSI; using RetroCore.Devices.SCSI; namespace RetroCore.Bu
                     {
                         // "The tape will stop after the erroneous block"; MISCOMPARE,
                         // code 1D, VADD, the number of unverified blocks.
-                        scsi_end_data_phase();
+                        EndDataPhase();
                         Check(TDC_SK_MISCOMPARE, 0, TDC_EC_COMPARE, TDC_X_COMP, true, _xferBlocks - _xferDone);
                         return;
                     }
@@ -822,7 +822,7 @@ using RetroCore.Buses.SCSI; using RetroCore.Devices.SCSI; namespace RetroCore.Bu
                     TapeImageStatus st = ReadNext();
                     if (st != TapeImageStatus.Ok)
                     {
-                        scsi_end_data_phase();
+                        EndDataPhase();
                         ReportReadStop(st, _xferBlocks - _xferDone);
                     }
                     return;
@@ -860,7 +860,7 @@ using RetroCore.Buses.SCSI; using RetroCore.Devices.SCSI; namespace RetroCore.Bu
         #region Commands
 
         /// <summary>The CDB as the COMMAND phase stored it.</summary>
-        private ReadOnlySpan<byte> Cdb => scsi_cmdbuf.internalBuf;
+        private ReadOnlySpan<byte> Cdb => MainStore.InternalArray;
 
         /*
          * INQUIRY (section 9.3.3). Bytes 0-4 header, 8-15 vendor, 16-31 product,
@@ -897,7 +897,7 @@ using RetroCore.Buses.SCSI; using RetroCore.Devices.SCSI; namespace RetroCore.Bu
             }
             if (size > 0)
             {
-                scsi_data_in(SBUF.SBUF_DATA, size);
+                SendData(TargetStore.DiskData, size);
             }
             // "A Check Condition status will never be reported for this command."
             Good();
@@ -935,7 +935,7 @@ using RetroCore.Buses.SCSI; using RetroCore.Devices.SCSI; namespace RetroCore.Bu
                 size = (alloc == 0 || alloc > TDC_NORMAL_SENSE_BYTES) ? TDC_NORMAL_SENSE_BYTES : alloc;
             }
 
-            scsi_data_in(SBUF.SBUF_DATA, size);
+            SendData(TargetStore.DiskData, size);
             ClearSense();
             Good();
         }
@@ -967,7 +967,7 @@ using RetroCore.Buses.SCSI; using RetroCore.Devices.SCSI; namespace RetroCore.Bu
             }
             if (size > 0)
             {
-                scsi_data_in(SBUF.SBUF_DATA, size);
+                SendData(TargetStore.DiskData, size);
             }
             Good();
         }
@@ -1103,8 +1103,8 @@ using RetroCore.Buses.SCSI; using RetroCore.Devices.SCSI; namespace RetroCore.Bu
                 ReportReadStop(st, _xferBlocks);
                 return;
             }
-            // Status is queued by scsi_get_data.
-            scsi_data_in(SBUF.SBUF_DATA, (int)(_xferBlocks * TDC_BLOCK_BYTES));
+            // Status is queued by GetByteToSend.
+            SendData(TargetStore.DiskData, (int)(_xferBlocks * TDC_BLOCK_BYTES));
         }
 
         private void CommandWrite()
@@ -1151,8 +1151,8 @@ using RetroCore.Buses.SCSI; using RetroCore.Devices.SCSI; namespace RetroCore.Bu
 
             EnterMode(TDCOperationMode.Write);
             _lastWasWrite = true;
-            // Status is queued by scsi_put_data.
-            scsi_data_out((int)SBUF.SBUF_DATA, (int)(_xferBlocks * TDC_BLOCK_BYTES));
+            // Status is queued by TakeReceivedByte.
+            ReceiveData((int)TargetStore.DiskData, (int)(_xferBlocks * TDC_BLOCK_BYTES));
         }
 
         /// <summary>
@@ -1255,7 +1255,7 @@ using RetroCore.Buses.SCSI; using RetroCore.Devices.SCSI; namespace RetroCore.Bu
                     ReportReadStop(first, _xferBlocks);
                     return;
                 }
-                scsi_data_out((int)SBUF.SBUF_DATA, (int)(_xferBlocks * TDC_BLOCK_BYTES));
+                ReceiveData((int)TargetStore.DiskData, (int)(_xferBlocks * TDC_BLOCK_BYTES));
                 return;
             }
 
@@ -1422,7 +1422,7 @@ using RetroCore.Buses.SCSI; using RetroCore.Devices.SCSI; namespace RetroCore.Bu
             {
                 size = 3;
             }
-            scsi_data_in(SBUF.SBUF_DATA, size);
+            SendData(TargetStore.DiskData, size);
             Good();
         }
 
@@ -1623,16 +1623,16 @@ using RetroCore.Buses.SCSI; using RetroCore.Devices.SCSI; namespace RetroCore.Bu
         }
 
         /// <inheritdoc/>
-        public override void scsi_command()
+        public override void ExecuteCommand()
         {
             byte cmd = Cdb[0];
-            int lun = get_lun(Cdb[1] >> 5);
+            int lun = GetLogicalUnit(Cdb[1] >> 5);
             // Control byte: the last CDB byte. Bit 0 is Link.
-            byte control = Cdb[regs.scsi_cmdsize > 0 ? regs.scsi_cmdsize - 1 : 5];
+            byte control = Cdb[State.CommandLength > 0 ? State.CommandLength - 1 : 5];
 
             if (DebugLogOn)
             {
-                int n = regs.scsi_cmdsize < 16 ? regs.scsi_cmdsize : 16;
+                int n = State.CommandLength < 16 ? State.CommandLength : 16;
                 var bytes = new StringBuilder(3 * 16);
                 for (int i = 1; i < n; i++)
                 {
@@ -1739,7 +1739,7 @@ using RetroCore.Buses.SCSI; using RetroCore.Devices.SCSI; namespace RetroCore.Bu
                     _reply.AsSpan(0, 6).Clear();
                     PutU24(_reply.AsSpan(1), TDC_BLOCK_BYTES);
                     BinaryPrimitives.WriteUInt16BigEndian(_reply.AsSpan(4), TDC_BLOCK_BYTES);
-                    scsi_data_in(SBUF.SBUF_DATA, 6);
+                    SendData(TargetStore.DiskData, 6);
                     Good();
                     break;
 
@@ -1786,7 +1786,7 @@ using RetroCore.Buses.SCSI; using RetroCore.Devices.SCSI; namespace RetroCore.Bu
                         break;
                     }
                     // Applied, and status queued, when the last byte arrives.
-                    scsi_data_out((int)SBUF.SBUF_DATA, _modeSelectLength);
+                    ReceiveData((int)TargetStore.DiskData, _modeSelectLength);
                     break;
 
                 case TDC_MODE_SENSE:
@@ -1841,7 +1841,7 @@ using RetroCore.Buses.SCSI; using RetroCore.Devices.SCSI; namespace RetroCore.Bu
                     }
                     if (alloc > 0)
                     {
-                        scsi_data_in(SBUF.SBUF_DATA, alloc);
+                        SendData(TargetStore.DiskData, alloc);
                     }
                     Good();
                     break;
@@ -1869,7 +1869,7 @@ using RetroCore.Buses.SCSI; using RetroCore.Devices.SCSI; namespace RetroCore.Bu
                     }
                     if (len > 0)
                     {
-                        scsi_data_out((int)SBUF.SBUF_DATA, len);
+                        ReceiveData((int)TargetStore.DiskData, len);
                     }
                     Good();
                     break;
@@ -1917,7 +1917,7 @@ using RetroCore.Buses.SCSI; using RetroCore.Devices.SCSI; namespace RetroCore.Bu
         }
 
         /// <inheritdoc/>
-        internal override void scsi_bus_reset()
+        internal override void BusWasReset()
         {
             ResetState();
         }

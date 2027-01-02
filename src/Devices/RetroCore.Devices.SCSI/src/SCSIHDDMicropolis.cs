@@ -16,7 +16,6 @@ using System;
 using System.Diagnostics;
 using RetroCore.Buses.SCSI;
 
-using Buffer = RetroCore.Buses.SCSI.Buffer;
 
 // Sample implementation
 // https://github.com/mamedev/mame/blob/master/src/devices/bus/nscsi/s1410.cpp
@@ -62,27 +61,27 @@ using Buffer = RetroCore.Buses.SCSI.Buffer;
  *
  * ── Drive variants ─────────────────────────────────────────────────────────
  *
- * MICORPOL_1375 (standard):
+ * MicropolisType.Micropolis1375 (standard):
  *   Vendor: MICROPOL    Product: 1375    Rev: B0C
  *   898 cylinders, 8 heads, 36 sectors, 512 bytes/sector
  *   Capacity: 145.9 MB (258,624 sectors × 512)
  *   ANSI SCSI revision: 00
  *
- * MICORPOL_1375_ND (Norsk Data ND-100/ND-110):
+ * MicropolisType.Micropolis1375NorskData (Norsk Data ND-100/ND-110):
  *   Vendor: NDMICROP    Product: 1375    Rev: B0C
  *   898 cylinders, 8 heads, 18 sectors, 1024 bytes/sector
  *   Capacity: 132,415,488 bytes = ~126 MB (129,312 sectors × 1024)
  *   ANSI SCSI revision: 00
  *   Drive params: {0, 153, 4, 0, 128, 0, 64, 11}
  *
- * MICORPOL_1355 (Sun-2):
+ * MicropolisType.Micropolis1355 (Sun-2):
  *   Vendor: MICROPOL    Product: 1355    Rev: (none)
  *   1018 cylinders, 8 heads, 34 sectors, 512 bytes/sector
  *   Capacity: 150.8 MB (276,895 sectors × 512)
  *   Note: Spec says 1024 cyl / 36 sectors — Sun-2 disk uses 1018 / 34
  *
  * Vendor-specific commands (all variants, from existing code):
- *   0x0C  INIT_DRIVE_PARAMS — receives 8 bytes into drive_params[]
+ *   0x0C  INIT_DRIVE_PARAMS — receives 8 bytes into _driveParameters[]
  *   0x0E  FORMAT_ALT_TRACK — receives data
  *   0x0F  WRITE_SECTOR_BUFFER — writes to sector buffer
  *   0x10  READ_SECTOR_BUFFER — reads from sector buffer
@@ -93,11 +92,12 @@ using Buffer = RetroCore.Buses.SCSI.Buffer;
 namespace RetroCore.Devices.SCSI
 {
     /// <summary>
-    /// Legacy hardcoded Micropolis 1375 / 1355 SCSI disk implementation.
-    /// Superseded by <see cref="SCSIConfigurableHDD"/> driven by the
-    /// <c>SCSIDevicePresets.Micropolis*</c> presets. Kept for legacy
-    /// callers still using the typed enum dispatch.
+    /// Legacy hardcoded Micropolis 1375 / 1355 SCSI disk implementation. Superseded by
+    /// <see cref="SCSIConfigurableHDD"/> driven by the <c>SCSIDevicePresets.Micropolis*</c> presets.
     /// </summary>
+    /// <remarks>
+    /// Kept for legacy callers still using the typed enum dispatch.
+    /// </remarks>
     [Obsolete("Use SCSIConfigurableHDD with SCSIDevicePresets.Micropolis* instead")]
     public class SCSIHDDMicropolis : SCSIHDD
     {
@@ -110,74 +110,82 @@ namespace RetroCore.Devices.SCSI
             /// <summary>
             /// Unknown / unspecified drive model.
             /// </summary>
-            UNKNOWN,
+            Unknown,
 
             /// <summary>
             /// Standard Micropolis 1375 drive.
             /// </summary>
-            MICORPOL_1375,
+            Micropolis1375,
 
             /// <summary>
             /// SCSI Disk used in ND-100 series of mini-computers
             /// </summary>
-            MICORPOL_1375_ND,
+            Micropolis1375NorskData,
 
             /// <summary>
             /// SCSI Disk used in SUN2
             /// </summary>
-            MICORPOL_1355,
+            Micropolis1355,
         }
-        byte[] drive_params = new byte[8];
+        byte[] _driveParameters = new byte[8];
 
-        MicropolisType _type = MicropolisType.UNKNOWN;
+        MicropolisType _type = MicropolisType.Unknown;
 
         // Support logical unit number > 0?
-        bool _support_lun = false;  // Reject LUN 1+ for TEST UNIT READY, READ, etc. (Allow only INQUIRY and REQUEST SENSE)
+        bool _supportsLogicalUnits = false;  // Reject LUN 1+ for TEST UNIT READY, READ, etc. (Allow only INQUIRY and REQUEST SENSE)
 
         /// <summary>
         /// Creates a Micropolis SCSI hard disk target for the selected drive model.
         /// </summary>
-        /// <param name="bus">The SCSI bus this target is attached to.</param>
-        /// <param name="scsi_id">The SCSI target id of this device.</param>
-        /// <param name="clockspeed">The device clock speed in Hz.</param>
-        /// <param name="type">The Micropolis drive model to emulate.</param>
-        public SCSIHDDMicropolis(SCSIBus bus, byte scsi_id, int clockspeed, MicropolisType type) : base(bus, scsi_id, clockspeed)
+        /// <param name="bus">
+        /// The SCSI bus this target is attached to.
+        /// </param>
+        /// <param name="scsiId">
+        /// The SCSI target id of this device.
+        /// </param>
+        /// <param name="clockSpeed">
+        /// The device clock speed in Hz.
+        /// </param>
+        /// <param name="type">
+        /// The Micropolis drive model to emulate.
+        /// </param>
+        public SCSIHDDMicropolis(SCSIBus bus, byte scsiId, int clockSpeed, MicropolisType type) : base(bus, scsiId, clockSpeed)
         {
 
             _type = type;
 
             // Need to define disk parameters for this exact SCSI disk
-            m_hdinfo = new HdInfo();
+            Geometry = new HdInfo();
 
 
             switch (_type)
             {
-                case MicropolisType.UNKNOWN:
+                case MicropolisType.Unknown:
                     break;
-                case MicropolisType.MICORPOL_1375:
+                case MicropolisType.Micropolis1375:
                     //  145.9 MB  SCSI
                     // https://www.micropolis.com/support/hard-drives/1375
-                    m_hdinfo.heads = 8;
-                    m_hdinfo.cylinders = 898; // 1024 pr spec..
-                    m_hdinfo.sectors = 36;
-                    m_hdinfo.sectorbytes = 512;
+                    Geometry.Heads = 8;
+                    Geometry.Cylinders = 898; // 1024 pr spec..
+                    Geometry.SectorsPerTrack = 36;
+                    Geometry.SectorBytes = 512;
 
 
                     break;
-                case MicropolisType.MICORPOL_1375_ND:
-                    m_hdinfo.heads = 8;
-                    m_hdinfo.cylinders = 898;
-                    m_hdinfo.sectors = 18; /*36*/
-                    m_hdinfo.sectorbytes = 1024;
+                case MicropolisType.Micropolis1375NorskData:
+                    Geometry.Heads = 8;
+                    Geometry.Cylinders = 898;
+                    Geometry.SectorsPerTrack = 18; /*36*/
+                    Geometry.SectorBytes = 1024;
 
                     break;
-                case MicropolisType.MICORPOL_1355:
+                case MicropolisType.Micropolis1355:
                     // 150.8 MB  SCSI
                     // https://www.micropolis.com/support/hard-drives/1355
-                    m_hdinfo.heads = 8;
-                    m_hdinfo.cylinders = 1018; // 1024 pr spec..
-                    m_hdinfo.sectors = 34;  // Spec sats 36.. sun2 disk days 34
-                    m_hdinfo.sectorbytes = 512;
+                    Geometry.Heads = 8;
+                    Geometry.Cylinders = 1018; // 1024 pr spec..
+                    Geometry.SectorsPerTrack = 34;  // Spec sats 36.. sun2 disk days 34
+                    Geometry.SectorBytes = 512;
                     break;
                 default:
                     break;
@@ -187,9 +195,9 @@ namespace RetroCore.Devices.SCSI
 
             DeviceReset();
 
-            //SetLogFilter(LogMask.LOG_NONE);
-            SetLogFilter(LogMask.LOG_COMMAND);
-            //SetLogFilter(LogMask.LOG_ALL);
+            //SetLogFilter(LogMask.None);
+            SetLogFilter(LogMask.Command);
+            //SetLogFilter(LogMask.All);
 
 
         }
@@ -199,14 +207,14 @@ namespace RetroCore.Devices.SCSI
         /// </summary>
         void InitDriveParams()
         {
-            drive_params[0] = 0;
-            drive_params[1] = 153;
-            drive_params[2] = 4;
-            drive_params[3] = 0;
-            drive_params[4] = 128;
-            drive_params[5] = 0;
-            drive_params[6] = 64;
-            drive_params[7] = 11;
+            _driveParameters[0] = 0;
+            _driveParameters[1] = 153;
+            _driveParameters[2] = 4;
+            _driveParameters[3] = 0;
+            _driveParameters[4] = 128;
+            _driveParameters[5] = 0;
+            _driveParameters[6] = 64;
+            _driveParameters[7] = 11;
         }
 
         /// <summary>
@@ -214,29 +222,29 @@ namespace RetroCore.Devices.SCSI
         /// </summary>
         void SetInquireBuf()
         {
-            Buffer inq = new Buffer(48 + 8);
+            ByteStore inq = new ByteStore(48 + 8);
 
             // vendor and product information must be padded with spaces
-            inq.fill(8, 28, 0x20);
+            inq.Fill(8, 28, 0x20);
 
 
-            inq.setText(8, "MICROPOL");
+            inq.WriteText(8, "MICROPOL");
 
             switch (_type)
             {
-                case MicropolisType.UNKNOWN:
+                case MicropolisType.Unknown:
                     break;
-                case MicropolisType.MICORPOL_1375:
-                    inq.setText(16, "1375");
-                    inq.setText(32, "B0C");
+                case MicropolisType.Micropolis1375:
+                    inq.WriteText(16, "1375");
+                    inq.WriteText(32, "B0C");
                     break;
-                case MicropolisType.MICORPOL_1375_ND:
-                    inq.setText(8, "NDMICROP");
-                    inq.setText(16, "1375");
-                    inq.setText(32, "B0C");
+                case MicropolisType.Micropolis1375NorskData:
+                    inq.WriteText(8, "NDMICROP");
+                    inq.WriteText(16, "1375");
+                    inq.WriteText(32, "B0C");
                     break;
-                case MicropolisType.MICORPOL_1355:
-                    inq.setText(16, "1355");
+                case MicropolisType.Micropolis1355:
+                    inq.WriteText(16, "1355");
                     break;
                 default:
                     break;
@@ -266,7 +274,7 @@ namespace RetroCore.Devices.SCSI
             inq[53] = 0xff; // end of list
             */
 
-            base.m_inquiry_data = inq;
+            base.InquiryData = inq;
         }
 
         /// <summary>
@@ -280,39 +288,39 @@ namespace RetroCore.Devices.SCSI
             // SCSI spec: devices report UNIT ATTENTION after power-on/reset
             // ASC 0x29 = "Power on, reset, or bus device reset occurred"
             // Verified against real NDMICROP trace
-            sense_without_information(SCSI_SK.SK_UNIT_ATTENTION, SCSIAdditionalSenseCodes.SKC_POWER_ON_RESET_OR_BUS_DEVICE_RESET_OCCURRED);
+            StoreSenseWithoutInformation(SenseKey.UnitAttention, SCSIAdditionalSenseCodes.PowerOnResetOrBusDeviceResetOccurred);
         }
 
         /// <summary>
         /// Decodes and executes the current SCSI command, including Micropolis vendor-specific commands.
         /// </summary>
-        public override void scsi_command()
+        public override void ExecuteCommand()
         {
-            SCSICommands cmd = (SCSICommands)base.scsi_cmdbuf[0];
-            int lun = get_lun(scsi_cmdbuf[1] >> 5);
+            SCSICommands cmd = (SCSICommands)base.MainStore[0];
+            int lun = GetLogicalUnit(MainStore[1] >> 5);
 
             //Debug.WriteLine($"[Micropolis] COMMAND[{lun}]: '{cmd}'");
 
             // C emulator allows INQUIRY, REQUEST_SENSE, and TEST_UNIT_READY for all LUNs
             // Only READ/WRITE commands check LUN and reject LUN != 0
-            if ((cmd != SCSICommands.SC_REQUEST_SENSE) &&
-                (cmd != SCSICommands.SC_INQUIRY) &&
-                (cmd != SCSICommands.SC_TEST_UNIT_READY))
+            if ((cmd != SCSICommands.RequestSense) &&
+                (cmd != SCSICommands.Inquiry) &&
+                (cmd != SCSICommands.TestUnitReady))
             {
-                if ((lun != 0) && (!_support_lun))// error: we don't support LUNs other than 0
+                if ((lun != 0) && (!_supportsLogicalUnits))// error: we don't support LUNs other than 0
                 {
-                    Debug.WriteLine($"BAD LUN for {cmd}");
-                    report_bad_lun(cmd, (byte)lun);
+                    Debug.WriteLine($"BAD LUN for {ScsiLogNames.Of(cmd)}");
+                    ReportUnsupportedUnit(cmd, (byte)lun);
                     return;
                 }
             }
 
             //#endif
-            if (cmd != SCSICommands.SC_READ_6)
+            if (cmd != SCSICommands.Read6)
             {
-                string cmdTxt = $"[Micropolis] COMMAND[{lun}]: '{cmd}' 0x{scsi_cmdbuf[0]:X2}, 0x{scsi_cmdbuf[1]:X2}, 0x{scsi_cmdbuf[2]:X2}, 0x{scsi_cmdbuf[3]:X2}, 0x{scsi_cmdbuf[4]:X2}, 0x{scsi_cmdbuf[5]:X2}";
+                string cmdTxt = $"[Micropolis] COMMAND[{lun}]: '{ScsiLogNames.Of(cmd)}' 0x{MainStore[0]:X2}, 0x{MainStore[1]:X2}, 0x{MainStore[2]:X2}, 0x{MainStore[3]:X2}, 0x{MainStore[4]:X2}, 0x{MainStore[5]:X2}";
                 //Debug.WriteLine(cmdTxt);
-                LogMasked(LogMask.LOG_COMMAND, cmdTxt);
+                LogMasked(LogMask.Command, cmdTxt);
             }
 
 
@@ -322,36 +330,36 @@ namespace RetroCore.Devices.SCSI
             {
                 // ── Standard SCSI commands ──────────────────────────────────────
 
-                case SCSICommands.SC_INQUIRY:
+                case SCSICommands.Inquiry:
                     // Rebuild INQUIRY buffer (vendor/product/revision depend on _type)
                     SetInquireBuf();
-                    base.scsi_command();
+                    base.ExecuteCommand();
                     break;
 
-                case SCSICommands.SC_RESERVE_6:
+                case SCSICommands.Reserve:
                     // Accept RESERVE — needed by ND SINTRAN disk initialization
-                    scsi_status_complete(SCSIStatus.SS_GOOD);
+                    CompleteWithStatus(SCSIStatus.Good);
                     break;
 
-                case SCSICommands.SC_SEEK_6:
+                case SCSICommands.Seek6:
                     // Seek to LBA — validates address is within disk bounds
                     // CDB: [0x0B] [LUN|LBA_hi] [LBA_mid] [LBA_lo] [reserved] [control]
-                    lba = (int)scsi_cmdbuf.get_u24be(1) & 0x1fffff;
+                    StartBlock = (int)MainStore.ReadUInt24BigEndian(1) & 0x1fffff;
 
-                    if (((scsi_cmdbuf[1] >> 5) != 0) || (lba > m_hdinfo?.DiskSizeInBlocks))
+                    if (((MainStore[1] >> 5) != 0) || (StartBlock > Geometry?.DiskSizeInBlocks))
                     {
-                        scsi_status_complete(SCSIStatus.SS_CONDITION_MET);
-                        scsi_sense_buffer[0] = (byte)SCSI_SK.SK_HARDWARE_ERROR;
+                        CompleteWithStatus(SCSIStatus.ConditionMet);
+                        SenseStore[0] = (byte)SenseKey.HardwareError;
                     }
                     else
                     {
-                        scsi_status_complete(SCSIStatus.SS_GOOD);
+                        CompleteWithStatus(SCSIStatus.Good);
                     }
                     break;
 
-                case SCSICommands.SC_READ_BUFFER:
+                case SCSICommands.ReadBuffer:
                     // 0x3C READ BUFFER — not supported by this drive
-                    scsi_unknown_command();
+                    ReportUnknownCommand();
                     break;
 
                 // REQUEST SENSE is the base's: the real NDMICROP drive returns the 18-byte extended
@@ -361,16 +369,16 @@ namespace RetroCore.Devices.SCSI
 
                 case (SCSICommands)0x0C:
                     // INIT DRIVE PARAMS — host sends 8 bytes of drive configuration
-                    // Data is stored in drive_params[] via scsi_put_data()
+                    // Data is stored in _driveParameters[] via TakeReceivedByte()
                     // Implemented: command dispatch + data receive are both wired
-                    scsi_data_out((int)SBUF.SBUF_DATA, 8);
-                    scsi_status_complete(SCSIStatus.SS_GOOD);
+                    ReceiveData((int)TargetStore.DiskData, 8);
+                    CompleteWithStatus(SCSIStatus.Good);
                     break;
 
-                // NOTE: Commands 0x0E, 0x0F, 0x10 have scsi_put_data/scsi_get_data
+                // NOTE: Commands 0x0E, 0x0F, 0x10 have TakeReceivedByte/GetByteToSend
                 // handlers below but NO dispatch here — they fall through to base
                 // which returns CHECK CONDITION (illegal command). To fully implement
-                // them, add cases here with scsi_data_out/scsi_data_in calls.
+                // them, add cases here with ReceiveData/SendData calls.
                 //
                 // case (SCSICommands)0x0E:  // FORMAT ALT TRACK — not dispatched
                 // case (SCSICommands)0x0F:  // WRITE SECTOR BUFFER — not dispatched
@@ -378,96 +386,118 @@ namespace RetroCore.Devices.SCSI
 
                 default:
                     // Delegate to SCSIHDD base (handles READ, WRITE, MODE SENSE, etc.)
-                    base.scsi_command();
+                    base.ExecuteCommand();
                     break;
             }
         }
 
         /// <summary>
         /// Get one byte of data from the read buffer.
-        /// Handles vendor command 0x10 (READ SECTOR BUFFER) in addition to standard reads.
-        /// NOTE: 0x10 has a data handler here but is NOT dispatched in scsi_command() —
-        /// it falls through to base which rejects it. This handler is currently unreachable.
         /// </summary>
-        public override byte scsi_get_data(SBUF id, int pos)
+        /// <remarks>
+        /// Handles vendor command 0x10 (READ SECTOR BUFFER) in addition to standard reads. NOTE: 0x10 has a
+        /// data handler here but is NOT dispatched in ExecuteCommand() — it falls through to base which
+        /// rejects it. This handler is currently unreachable.
+        /// </remarks>
+        /// <param name="id">
+        /// The store the byte comes from.
+        /// </param>
+        /// <param name="pos">
+        /// The place of the byte in the transfer, from 0.
+        /// </param>
+        /// <returns>
+        /// The byte.
+        /// </returns>
+        public override byte GetByteToSend(TargetStore id, int pos)
         {
-            SCSICommands cmd = (SCSICommands)scsi_cmdbuf[0];
+            SCSICommands cmd = (SCSICommands)MainStore[0];
             switch (cmd)
             {
                 case (SCSICommands)0x10:
                     // READ SECTOR BUFFER — return raw data from drive's internal sector buffer
-                    // (unreachable: no scsi_data_in dispatch in scsi_command for 0x10)
-                    return m_sectorData![pos];
+                    // (unreachable: no SendData dispatch in ExecuteCommand for 0x10)
+                    return SectorData![pos];
 
                 default:
-                    return base.scsi_get_data(id, pos);
+                    return base.GetByteToSend(id, pos);
             }
         }
 
         /// <summary>
         /// Put one byte of data into the write buffer.
-        /// Handles vendor commands 0x0C (INIT DRIVE PARAMS), 0x0E (FORMAT ALT TRACK),
-        /// and 0x0F (WRITE SECTOR BUFFER) in addition to standard writes.
-        /// NOTE: Only 0x0C is dispatched in scsi_command(). 0x0E and 0x0F have data
-        /// handlers here but are NOT dispatched — they are currently unreachable.
         /// </summary>
-        public override void scsi_put_data(SBUF id, int pos, byte data)
+        /// <remarks>
+        /// Handles vendor commands 0x0C (INIT DRIVE PARAMS), 0x0E (FORMAT ALT TRACK), and 0x0F (WRITE
+        /// SECTOR BUFFER) in addition to standard writes. NOTE: Only 0x0C is dispatched in
+        /// ExecuteCommand(). 0x0E and 0x0F have data handlers here but are NOT dispatched — they are
+        /// currently unreachable.
+        /// </remarks>
+        /// <param name="id">
+        /// The store the byte belongs to.
+        /// </param>
+        /// <param name="pos">
+        /// The place of the byte in the transfer, from 0.
+        /// </param>
+        /// <param name="data">
+        /// The byte the initiator sent.
+        /// </param>
+        public override void TakeReceivedByte(TargetStore id, int pos, byte data)
         {
             // The bytes of a new command are not data of the last one. Without this the drive took
             // the command after an INIT DRIVE PARAMS for eight more parameters and never got it.
-            if (id != SBUF.SBUF_DATA)
+            if (id != TargetStore.DiskData)
             {
-                base.scsi_put_data(id, pos, data);
+                base.TakeReceivedByte(id, pos, data);
                 return;
             }
 
-            SCSICommands cmd = (SCSICommands)scsi_cmdbuf[0];
+            SCSICommands cmd = (SCSICommands)MainStore[0];
 
-            if (cmd != SCSICommands.SC_WRITE_6)
-                LogMasked(LogMask.LOG_DATA, $"[Micropolis] scsi_put_data: '{cmd}' pos={pos} data=0x{data:X2}");
+            if (cmd != SCSICommands.Write6)
+                LogMasked(LogMask.Data, $"[Micropolis] scsi_put_data: '{ScsiLogNames.Of(cmd)}' pos={pos} data=0x{data:X2}");
 
             switch ((byte)cmd)
             {
                 case 0x0c:
                     // INIT DRIVE PARAMS — store 8 bytes of drive configuration
                     // This is the only vendor command fully wired (dispatch + data handler)
-                    LogMasked(LogMask.LOG_DATA, "[Micropolis] scsi_put_data SC_INIT_DRIVE_PARAMS");
-                    drive_params[pos] = data;
+                    LogMasked(LogMask.Data, "[Micropolis] scsi_put_data SC_INIT_DRIVE_PARAMS");
+                    _driveParameters[pos] = data;
                     break;
 
                 case 0x0e:
                     // FORMAT ALT TRACK — remap bad sectors (unreachable: no dispatch)
-                    LogMasked(LogMask.LOG_DATA, "[Micropolis] scsi_put_data SC_FORMAT_ALT_TRACK");
+                    LogMasked(LogMask.Data, "[Micropolis] scsi_put_data SC_FORMAT_ALT_TRACK");
                     break;
 
                 case 0x0f:
                     // WRITE SECTOR BUFFER — write raw data to internal buffer (unreachable: no dispatch)
-                    LogMasked(LogMask.LOG_DATA, "[Micropolis] scsi_put_data SC_WRITE_SECTOR_BUFFER");
-                    m_sectorData![pos] = data;
+                    LogMasked(LogMask.Data, "[Micropolis] scsi_put_data SC_WRITE_SECTOR_BUFFER");
+                    SectorData![pos] = data;
                     break;
 
                 default:
-                    base.scsi_put_data(id, pos, data);
+                    base.TakeReceivedByte(id, pos, data);
                     break;
             }
         }
 
 
         // Byte transfer rate 5Mb/s
-        internal override int scsi_data_byte_period()
+        internal override int ClocksBetweenBytes()
         {
             return CalcTimeToTicks(1600, TimeScale.NanoSecond);
         }
 
-        internal override int scsi_data_command_delay()
+        internal override int ClocksBeforeAnswer()
         {
-            SCSICommands cmd = (SCSICommands)scsi_cmdbuf[0];
+            SCSICommands cmd = (SCSICommands)MainStore[0];
 
             switch (cmd)
             {
-                case SCSICommands.SC_READ_6:
-                case SCSICommands.SC_WRITE_6:
-                case SCSICommands.SC_SEEK_6:
+                case SCSICommands.Read6:
+                case SCSICommands.Write6:
+                case SCSICommands.Seek6:
                     // Reduced from 85ms to 1ms - seek time simulation was causing 2+ second delays
                     return CalcTimeToTicks(1, TimeScale.MilliSecond);
 
@@ -480,12 +510,12 @@ namespace RetroCore.Devices.SCSI
         // -------------------------------------------------
         // * Marked [Obsolete] verbatim from Emulated.HW. New code MUST
         //   use SCSIConfigurableHDD with SCSIDevicePresets.Micropolis1375
-        //   / Micropolis1375_ND / Micropolis1355.
+        //   / Micropolis1375NorskData / Micropolis1355.
         // * MicropolisType enum lives here (not in Buses.SCSI) because
         //   it only matters to the legacy dispatch path; new code that
         //   wants per-model identity should go through the preset table.
         // * Vendor commands 0x0E, 0x0F, 0x10 have data handlers but are
-        //   NOT dispatched in scsi_command(); the legacy comment block
+        //   NOT dispatched in ExecuteCommand(); the legacy comment block
         //   above documents this and is preserved verbatim.
     }
 }

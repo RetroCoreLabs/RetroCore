@@ -10,60 +10,79 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Text;
 using RetroCore.Abstractions.Diagnostics;
+using RetroCore.Common;
 
 namespace RetroCore.Buses.SCSI
 {
     /// <summary>
-    /// A SCSI bus's one trace: the bus activity window's source and the recorder the
-    /// <c>bus.*</c> commands and the MCP tools use. Every control-signal edge, and every byte
-    /// handed over on the REQ/ACK handshake, with the bus phase.
+    /// A SCSI bus's one trace: the bus activity window's source and the recorder the <c>bus.*</c> commands
+    /// and the MCP tools use. Every control-signal edge, and every byte handed over on the REQ/ACK
+    /// handshake, with the bus phase.
     /// </summary>
     /// <remarks>
-    /// <para>For the window: one position per bus phase (the low three control bits, DATA OUT
-    /// through MESSAGE IN), a <see cref="BusActivityKind.Control"/> sample on every control edge
-    /// and a <see cref="BusActivityKind.Data"/> sample for each byte handed over.</para>
-    /// <para>For the trace, each record has Address = the phase (0-7), and:
-    /// a control edge has Kind = <see cref="BusActivityKind.Control"/>, Value = the control lines
-    /// after the edge (<see cref="SCSIControl"/> bits) and Member = the byte on the data lines at
-    /// that moment, which during selection holds the initiator's and the target's id bits;
-    /// a byte has Kind = <see cref="BusActivityKind.Data"/>, Value = the byte and Member =
-    /// (the byte's place in its phase &lt;&lt; 4) | the target's id, 15 when the target is not known.</para>
-    /// <para>The target: the bus does not say which device drives a line, so the trace works it out
-    /// from what is on the data lines. In arbitration (BSY without SEL) one id bit is the
-    /// arbitrating device; at selection (SEL without BSY) the data lines hold that id and the
-    /// target's. A selection with one id bit and no arbitration (SCSI-1) names the target alone.
-    /// In a reselection (SEL with I/O) the arbitrating device is the target. Anything else (two
-    /// devices arbitrating, no arbitration and two ids) leaves the target unknown, and a
-    /// <c>target:</c> filter then leaves those records out. Edges before the selection belong to
-    /// no target yet.</para>
-    /// <para>A byte is counted on the ACK rising edge while REQ is asserted, which is when DATA is
-    /// valid for both target-driven (IN) and initiator-driven (OUT) phases; the same rule the
-    /// sniffer uses.</para>
-    /// <para>Built on the bus's shareable <see cref="SCSIBus.OnBusActivity"/> event, joined only
-    /// while the trace records or a window watches (<see cref="TracedBusActivitySourceBase"/>).
-    /// The first byte of a COMMAND phase is named when the trace is read (the SCSI-2 operation
-    /// codes, X3.131-1994), and so are the first STATUS and MESSAGE bytes.</para>
-    /// <para>When a COMMAND phase ends, one record of kind <see cref="BusActivityKind.Command"/>
-    /// follows its bytes: Address = 2 (COMMAND), Value = the bytes handed over | the target's id
-    /// &lt;&lt; 16, Member = the block's number in this source's store of kept blocks. The block's
-    /// bytes are kept raw (the last <see cref="KeptBlocks"/> blocks) and read as the logical unit,
-    /// block address and length only when the trace is read (<see cref="ScsiCommandBlockWords"/>).</para>
-    /// <para>While it records, the same edges go to a <see cref="ScsiTransferReader"/>, which tells them as
-    /// transfers: one for each command, from the call of the device to its last message.</para>
+    /// <para>
+    /// For the window: one position per bus phase (the low three control bits, DATA OUT through MESSAGE
+    /// IN), a <see cref="BusActivityKind.Control"/> sample on every control edge and a
+    /// <see cref="BusActivityKind.Data"/> sample for each byte handed over.
+    /// </para>
+    /// <para>
+    /// For the trace, each record has Address = the phase (0-7), and: a control edge has Kind =
+    /// <see cref="BusActivityKind.Control"/>, Value = the control lines after the edge
+    /// (<see cref="SCSIControl"/> bits) and Member = the byte on the data lines at that moment, which
+    /// during selection holds the initiator's and the target's id bits; a byte has Kind =
+    /// <see cref="BusActivityKind.Data"/>, Value = the byte and Member = the byte's place in its phase in
+    /// the bits from 4 up, and the target's id in bits 3-0, 15 when the target is not known.
+    /// </para>
+    /// <para>
+    /// The target: the bus does not say which device drives a line, so the trace works it out from what is
+    /// on the data lines. In arbitration (BSY without SEL) one id bit is the arbitrating device; at
+    /// selection (SEL without BSY) the data lines hold that id and the target's. A selection with one id
+    /// bit and no arbitration (SCSI-1) names the target alone. In a reselection (SEL with I/O) the
+    /// arbitrating device is the target. Anything else (two devices arbitrating, no arbitration and two
+    /// ids) leaves the target unknown, and a <c>target:</c> filter then leaves those records out. Edges
+    /// before the selection belong to no target yet.
+    /// </para>
+    /// <para>
+    /// A byte is counted on the ACK rising edge while REQ is asserted, which is when DATA is valid for both
+    /// target-driven (IN) and initiator-driven (OUT) phases; the same rule the sniffer uses.
+    /// </para>
+    /// <para>
+    /// Built on the bus's shareable <see cref="SCSIBus.OnBusActivity"/> event, joined only while the trace
+    /// records or a window watches (<see cref="TracedBusActivitySourceBase"/>). The first byte of a COMMAND
+    /// phase is named when the trace is read (the SCSI-2 operation codes, X3.131-1994), and so are the
+    /// first STATUS and MESSAGE bytes.
+    /// </para>
+    /// <para>
+    /// When a COMMAND phase ends, one record of kind <see cref="BusActivityKind.Command"/> follows its
+    /// bytes: Address = 2 (COMMAND), Value = the number of bytes handed over in bits 15-0 and the
+    /// target's id in the bits from 16 up, Member = the block's number in this source's store of kept blocks. The block's bytes are kept raw (the last
+    /// <see cref="KeptBlocks"/> blocks) and read as the logical unit, block address and length only when
+    /// the trace is read (<see cref="ScsiCommandBlockWords"/>).
+    /// </para>
+    /// <para>
+    /// While it records, the same edges go to a <see cref="ScsiTransferReader"/>, which tells them as
+    /// transfers: one for each command, from the call of the device to its last message.
+    /// </para>
     /// </remarks>
     public sealed class ScsiBusActivitySource : TracedBusActivitySourceBase, IBusTransferSource, IBusEventSource, IBusMemberSource
     {
-        /// <summary>Phases are the low three control bits.</summary>
+        /// <summary>
+        /// Phases are the low three control bits.
+        /// </summary>
         private const int PhaseCount = 8;
 
         private const int KindControl = 1;
         private const int KindData = 2;
         private const int KindCommand = 4;
 
-        /// <summary>How many command blocks are kept for the trace to read; a power of two.</summary>
+        /// <summary>
+        /// How many command blocks are kept for the trace to read; a power of two.
+        /// </summary>
         private const int KeptBlocks = 65536;
 
-        /// <summary>The bytes of a command block that are kept; SCSI-2 blocks are at most 12.</summary>
+        /// <summary>
+        /// The bytes of a command block that are kept; SCSI-2 blocks are at most 12.
+        /// </summary>
         private const int BlockBytes = 16;
 
         private readonly SCSIBus _bus;
@@ -91,12 +110,20 @@ namespace RetroCore.Buses.SCSI
         private readonly ScsiTransferReader _transfers;
         private int _nextBlockNumber = 1;
 
-        /// <summary>Member's target field when the target is not known.</summary>
+        /// <summary>
+        /// Member's target field when the target is not known.
+        /// </summary>
         private const int UnknownTarget = 15;
 
-        /// <summary>Build the source over a bus.</summary>
-        /// <param name="name">Picker name, normally "SCSI".</param>
-        /// <param name="bus">The bus.</param>
+        /// <summary>
+        /// Build the source over a bus.
+        /// </summary>
+        /// <param name="name">
+        /// Picker name, normally "SCSI".
+        /// </param>
+        /// <param name="bus">
+        /// The bus.
+        /// </param>
         public ScsiBusActivitySource(string name, SCSIBus bus)
             : base(name, "Phase", PhaseCount, BusActivityKind.Control | BusActivityKind.Data, ringCapacity: 4096)
         {
@@ -110,6 +137,11 @@ namespace RetroCore.Buses.SCSI
 
         /// <inheritdoc/>
         public string EventHelp => BusTransferBook.EventHelp;
+
+        /// <inheritdoc/>
+        public override string FilterHelp =>
+            "kind:control,data,command (control = every signal edge, data = the bytes handed over, command = each command block read as block address and length)  " +
+            "phase:data-out,data-in,command,status,msg-out,msg-in (or 0-7)  target:0-7 (the selected device). Example: kind:data phase:command target:0";
 
         /// <inheritdoc/>
         public string MemberName(int member) => _transfers.MemberName(member);
@@ -136,11 +168,6 @@ namespace RetroCore.Buses.SCSI
 
         /// <inheritdoc/>
         public string DescribeEvent(in BusTraceRecord record) => _transfers.Book.DescribeEvent(in record);
-
-        /// <inheritdoc/>
-        public override string FilterHelp =>
-            "kind:control,data,command (control = every signal edge, data = the bytes handed over, command = each command block read as block address and length)  " +
-            "phase:data-out,data-in,command,status,msg-out,msg-in (or 0-7)  target:0-7 (the selected device). Example: kind:data phase:command target:0";
 
         /// <inheritdoc/>
         public override string DescribePosition(ulong position)
@@ -274,170 +301,6 @@ namespace RetroCore.Buses.SCSI
             _targetFiltered = targetFiltered;
         }
 
-        /// <summary>One control edge. Emulation thread.</summary>
-        /// <param name="previous">Control state before.</param>
-        /// <param name="current">Control state after.</param>
-        /// <param name="data">The data byte on the bus.</param>
-        private void OnEdge(SCSIControl previous, SCSIControl current, byte data)
-        {
-            // Bitwise, never HasFlag: this runs on every edge.
-            uint phase = (uint)current & 7u;
-            bool ackRose = ((uint)previous & (uint)SCSIControl.S_ACK) == 0 && ((uint)current & (uint)SCSIControl.S_ACK) != 0;
-            bool reqHeld = ((uint)current & (uint)SCSIControl.S_REQ) != 0;
-            bool isByte = ackRose && reqHeld;
-            // One moment for all that is made of this edge.
-            ulong time = IsTracing ? Now() : 0;
-            if (_blockCount > 0 && phase != 2u)
-            {
-                // The COMMAND phase has ended (another phase, or the bus went free).
-                EndBlock(time);
-            }
-            Follow(current, data);
-            int index = 0;
-            if (isByte)
-            {
-                if (phase != _lastPhase)
-                {
-                    _lastPhase = phase;
-                    _byteIndex = 0;
-                }
-                index = _byteIndex++;
-                if (phase == 2u)
-                {
-                    if (index == 0) _blockCount = 0;
-                    if (index < BlockBytes) _block[index] = data;
-                    _blockCount = index + 1;
-                }
-            }
-
-            bool targetPasses = !_targetFiltered || (_target != UnknownTarget && (_targetMask & (1 << _target)) != 0);
-            bool phasePasses = (_phaseMask & (1 << (int)phase)) != 0;
-            bool control = targetPasses && phasePasses && (_kindMask & KindControl) != 0;
-            if (IsTracing)
-            {
-                // Before the records are made, so that an end is known when its record comes. A byte's own
-                // record follows the one of its edge.
-                _transfers.Edge((uint)previous, (uint)current, data, isByte, _target == UnknownTarget ? -1 : _target,
-                    _targetFiltered ? _targetMask : 0xFF, _transfers.Book.NextRecord + (isByte && control ? 1 : 0), time);
-            }
-            if (IsTracing && targetPasses && phasePasses)
-            {
-                if (control)
-                {
-                    RecordAt(time, phase, (uint)current, BusActivityKind.Control, data);
-                }
-                if (isByte && (_kindMask & KindData) != 0)
-                {
-                    RecordAt(time, phase, data, BusActivityKind.Data, (index << 4) | _target);
-                }
-            }
-
-            Show(phase, BusActivityKind.Control, (uint)current);
-            if (isByte)
-            {
-                Show(phase, BusActivityKind.Data, data);
-            }
-        }
-
-        // Records the command block just carried, if the filter lets it through, and starts afresh.
-        private void EndBlock(ulong time)
-        {
-            int count = _blockCount;
-            _blockCount = 0;
-            bool targetPasses = !_targetFiltered || (_target != UnknownTarget && (_targetMask & (1 << _target)) != 0);
-            if (!IsTracing || !targetPasses || (_phaseMask & (1 << 2)) == 0 || (_kindMask & KindCommand) == 0)
-            {
-                return;
-            }
-            KeptBlockStore store = _store ?? (_store = new KeptBlockStore());
-            int number = _nextBlockNumber++;
-            int slot = number & (KeptBlocks - 1);
-            int kept = count < BlockBytes ? count : BlockBytes;
-            System.Threading.Volatile.Write(ref store.Number[slot], 0);
-            Array.Copy(_block, 0, store.Bytes, slot * BlockBytes, kept);
-            store.Count[slot] = count;
-            System.Threading.Volatile.Write(ref store.Number[slot], number);
-            RecordAt(time, 2u, (uint)count | ((uint)_target << 16), BusActivityKind.Command, number);
-        }
-
-        // A command record in words.
-        private string DescribeBlock(in BusTraceRecord record)
-        {
-            int target = (int)(record.Value >> 16) & 0xF;
-            string who = target == UnknownTarget ? "target not known" : "target " + target.ToString(CultureInfo.InvariantCulture);
-            int number = record.Member;
-            int slot = number & (KeptBlocks - 1);
-            KeptBlockStore? store = System.Threading.Volatile.Read(ref _store);
-            if (store == null || System.Threading.Volatile.Read(ref store.Number[slot]) != number)
-            {
-                return "COMMAND block, " + who + ": its bytes are no longer kept (only the last "
-                    + KeptBlocks.ToString(CultureInfo.InvariantCulture) + " blocks are)";
-            }
-            int count = store.Count[slot];
-            int kept = count < BlockBytes ? count : BlockBytes;
-            ReadOnlySpan<byte> block = new ReadOnlySpan<byte>(store.Bytes, slot * BlockBytes, kept);
-            string name = kept > 0 ? CommandName(block[0]) : string.Empty;
-            return "COMMAND block " + (name.Length > 0 ? name : (kept > 0 ? "operation " + block[0].ToString("X2", CultureInfo.InvariantCulture) + "h" : "with no bytes"))
-                + ", " + who + ": " + ScsiCommandBlockWords.Describe(block, count);
-        }
-
-        // Keeps the arbitrating id and the target up to date from the lines and the data byte.
-        private void Follow(SCSIControl current, byte data)
-        {
-            uint lines = (uint)current;
-            bool bsy = (lines & (uint)SCSIControl.S_BSY) != 0;
-            bool sel = (lines & (uint)SCSIControl.S_SEL) != 0;
-            if (!bsy && !sel)
-            {
-                // Bus free: nobody holds it.
-                _arbitrationIds = 0;
-                _target = UnknownTarget;
-                _lastPhase = uint.MaxValue;
-                return;
-            }
-            if (bsy && !sel)
-            {
-                // Arbitration, until a target is selected; after that BSY alone is the target's.
-                if (_target == UnknownTarget && data != 0) _arbitrationIds = data;
-                return;
-            }
-            if (bsy || data == 0)
-            {
-                return;
-            }
-
-            // SEL without BSY: a selection, or with I/O a reselection.
-            _lastPhase = uint.MaxValue;
-            bool arbitrated = _arbitrationIds != 0 && (_arbitrationIds & (_arbitrationIds - 1)) == 0 && (data & _arbitrationIds) != 0;
-            uint id;
-            if ((lines & (uint)SCSIControl.S_INP) != 0)
-            {
-                id = arbitrated ? _arbitrationIds : 0;
-            }
-            else if (arbitrated)
-            {
-                id = data & ~_arbitrationIds;
-            }
-            else
-            {
-                id = _arbitrationIds == 0 ? (uint)data : 0u;
-            }
-            _target = id != 0 && (id & (id - 1)) == 0 ? System.Numerics.BitOperations.TrailingZeroCount(id) : UnknownTarget;
-        }
-
-        // What the first byte of a phase means: the operation code, the status or the message.
-        private static string Meaning(uint phase, byte b)
-        {
-            switch (phase)
-            {
-                case 2: return CommandName(b);
-                case 3: return StatusName(b);
-                case 6:
-                case 7: return MessageName(b);
-                default: return string.Empty;
-            }
-        }
-
         // SCSI-2 operation codes, checked against table D.2 of the SCSI-2 draft X3T9.2/375R revision 10L
         // (the text approved as X3.131-1994): the common direct-access, sequential and CD-ROM ones.
         // Where two device types give one code different names, both are shown (01h REZERO UNIT on
@@ -545,12 +408,25 @@ namespace RetroCore.Buses.SCSI
             }
         }
 
+        // What the first byte of a phase means: the operation code, the status or the message.
+        private static string Meaning(uint phase, byte b)
+        {
+            switch (phase)
+            {
+                case 2: return CommandName(b);
+                case 3: return StatusName(b);
+                case 6:
+                case 7: return MessageName(b);
+                default: return string.Empty;
+            }
+        }
+
         // The id bit a filter word names.
         private static int TargetBits(string word)
         {
-            if (int.TryParse(word, NumberStyles.None, CultureInfo.InvariantCulture, out int n) && n >= 0 && n < 8)
+            if (NumberText.TryParse(word, out ulong n) && n < 8)
             {
-                return 1 << n;
+                return 1 << (int)n;
             }
             return 0;
         }
@@ -558,20 +434,20 @@ namespace RetroCore.Buses.SCSI
         // "BSY SEL REQ", or "none" when every line is released.
         private static string LineNames(uint lines)
         {
-            if ((lines & (uint)SCSIControl.S_ALL) == 0)
+            if ((lines & (uint)SCSIControl.All) == 0)
             {
                 return "none";
             }
             StringBuilder sb = new StringBuilder(40);
-            Append(sb, lines, SCSIControl.S_RST, "RST");
-            Append(sb, lines, SCSIControl.S_BSY, "BSY");
-            Append(sb, lines, SCSIControl.S_SEL, "SEL");
-            Append(sb, lines, SCSIControl.S_ATN, "ATN");
-            Append(sb, lines, SCSIControl.S_REQ, "REQ");
-            Append(sb, lines, SCSIControl.S_ACK, "ACK");
-            Append(sb, lines, SCSIControl.S_MSG, "MSG");
-            Append(sb, lines, SCSIControl.S_CTL, "C/D");
-            Append(sb, lines, SCSIControl.S_INP, "I/O");
+            Append(sb, lines, SCSIControl.Reset, "RST");
+            Append(sb, lines, SCSIControl.Busy, "BSY");
+            Append(sb, lines, SCSIControl.Select, "SEL");
+            Append(sb, lines, SCSIControl.Attention, "ATN");
+            Append(sb, lines, SCSIControl.Request, "REQ");
+            Append(sb, lines, SCSIControl.Acknowledge, "ACK");
+            Append(sb, lines, SCSIControl.Message, "MSG");
+            Append(sb, lines, SCSIControl.Control, "C/D");
+            Append(sb, lines, SCSIControl.Input, "I/O");
             return sb.ToString();
         }
 
@@ -617,37 +493,209 @@ namespace RetroCore.Buses.SCSI
                 case "msg-in":
                 case "message-in": return 1 << 7;
             }
-            if (int.TryParse(word, NumberStyles.None, CultureInfo.InvariantCulture, out int n) && n >= 0 && n < PhaseCount)
+            if (NumberText.TryParse(word, out ulong n) && n < PhaseCount)
             {
-                return 1 << n;
+                return 1 << (int)n;
             }
             return 0;
         }
 
-        /// <summary>The kept command blocks: their bytes, how many bytes each phase carried, and which block a slot holds (0 while it is being written).</summary>
+        /// <summary>
+        /// One control edge. Emulation thread.
+        /// </summary>
+        /// <param name="previous">
+        /// Control state before.
+        /// </param>
+        /// <param name="current">
+        /// Control state after.
+        /// </param>
+        /// <param name="data">
+        /// The data byte on the bus.
+        /// </param>
+        private void OnEdge(SCSIControl previous, SCSIControl current, byte data)
+        {
+            // Bitwise, never HasFlag: this runs on every edge.
+            uint phase = (uint)current & 7u;
+            bool ackRose = ((uint)previous & (uint)SCSIControl.Acknowledge) == 0 && ((uint)current & (uint)SCSIControl.Acknowledge) != 0;
+            bool reqHeld = ((uint)current & (uint)SCSIControl.Request) != 0;
+            bool isByte = ackRose && reqHeld;
+            // One moment for all that is made of this edge.
+            ulong time = IsTracing ? Now() : 0;
+            if (_blockCount > 0 && phase != 2u)
+            {
+                // The COMMAND phase has ended (another phase, or the bus went free).
+                EndBlock(time);
+            }
+            Follow(current, data);
+            int index = 0;
+            if (isByte)
+            {
+                if (phase != _lastPhase)
+                {
+                    _lastPhase = phase;
+                    _byteIndex = 0;
+                }
+                index = _byteIndex++;
+                if (phase == 2u)
+                {
+                    if (index == 0) _blockCount = 0;
+                    if (index < BlockBytes) _block[index] = data;
+                    _blockCount = index + 1;
+                }
+            }
+
+            bool targetPasses = !_targetFiltered || (_target != UnknownTarget && (_targetMask & (1 << _target)) != 0);
+            bool phasePasses = (_phaseMask & (1 << (int)phase)) != 0;
+            bool control = targetPasses && phasePasses && (_kindMask & KindControl) != 0;
+            if (IsTracing)
+            {
+                // Before the records are made, so that an end is known when its record comes. A byte's own
+                // record follows the one of its edge.
+                _transfers.Edge((uint)previous, (uint)current, data, isByte, _target == UnknownTarget ? -1 : _target,
+                    _targetFiltered ? _targetMask : 0xFF, _transfers.Book.NextRecord + (isByte && control ? 1 : 0), time);
+            }
+            if (IsTracing && targetPasses && phasePasses)
+            {
+                if (control)
+                {
+                    RecordAt(time, phase, (uint)current, BusActivityKind.Control, data);
+                }
+                if (isByte && (_kindMask & KindData) != 0)
+                {
+                    RecordAt(time, phase, data, BusActivityKind.Data, (index << 4) | _target);
+                }
+            }
+
+            Show(phase, BusActivityKind.Control, (uint)current);
+            if (isByte)
+            {
+                Show(phase, BusActivityKind.Data, data);
+            }
+        }
+
+        // Records the command block just carried, if the filter lets it through, and starts afresh.
+        private void EndBlock(ulong time)
+        {
+            int count = _blockCount;
+            _blockCount = 0;
+            bool targetPasses = !_targetFiltered || (_target != UnknownTarget && (_targetMask & (1 << _target)) != 0);
+            if (!IsTracing || !targetPasses || (_phaseMask & (1 << 2)) == 0 || (_kindMask & KindCommand) == 0)
+            {
+                return;
+            }
+            KeptBlockStore store = _store ?? (_store = new KeptBlockStore());
+            int number = _nextBlockNumber++;
+            int slot = number & (KeptBlocks - 1);
+            int kept = count < BlockBytes ? count : BlockBytes;
+            System.Threading.Volatile.Write(ref store.Number[slot], 0);
+            Array.Copy(_block, 0, store.Bytes, slot * BlockBytes, kept);
+            store.Count[slot] = count;
+            System.Threading.Volatile.Write(ref store.Number[slot], number);
+            RecordAt(time, 2u, (uint)count | ((uint)_target << 16), BusActivityKind.Command, number);
+        }
+
+        // A command record in words.
+        private string DescribeBlock(in BusTraceRecord record)
+        {
+            int target = (int)(record.Value >> 16) & 0xF;
+            string who = target == UnknownTarget ? "target not known" : "target " + target.ToString(CultureInfo.InvariantCulture);
+            int number = record.Member;
+            int slot = number & (KeptBlocks - 1);
+            KeptBlockStore? store = System.Threading.Volatile.Read(ref _store);
+            if (store == null || System.Threading.Volatile.Read(ref store.Number[slot]) != number)
+            {
+                return "COMMAND block, " + who + ": its bytes are no longer kept (only the last "
+                    + KeptBlocks.ToString(CultureInfo.InvariantCulture) + " blocks are)";
+            }
+            int count = store.Count[slot];
+            int kept = count < BlockBytes ? count : BlockBytes;
+            ReadOnlySpan<byte> block = new ReadOnlySpan<byte>(store.Bytes, slot * BlockBytes, kept);
+            string name = kept > 0 ? CommandName(block[0]) : string.Empty;
+            return "COMMAND block " + (name.Length > 0 ? name : (kept > 0 ? "operation " + block[0].ToString("X2", CultureInfo.InvariantCulture) + "h" : "with no bytes"))
+                + ", " + who + ": " + ScsiCommandBlockWords.Describe(block, count);
+        }
+
+        // Keeps the arbitrating id and the target up to date from the lines and the data byte.
+        private void Follow(SCSIControl current, byte data)
+        {
+            uint lines = (uint)current;
+            bool bsy = (lines & (uint)SCSIControl.Busy) != 0;
+            bool sel = (lines & (uint)SCSIControl.Select) != 0;
+            if (!bsy && !sel)
+            {
+                // Bus free: nobody holds it.
+                _arbitrationIds = 0;
+                _target = UnknownTarget;
+                _lastPhase = uint.MaxValue;
+                return;
+            }
+            if (bsy && !sel)
+            {
+                // Arbitration, until a target is selected; after that BSY alone is the target's.
+                if (_target == UnknownTarget && data != 0) _arbitrationIds = data;
+                return;
+            }
+            if (bsy || data == 0)
+            {
+                return;
+            }
+
+            // SEL without BSY: a selection, or with I/O a reselection.
+            _lastPhase = uint.MaxValue;
+            bool arbitrated = _arbitrationIds != 0 && (_arbitrationIds & (_arbitrationIds - 1)) == 0 && (data & _arbitrationIds) != 0;
+            uint id;
+            if ((lines & (uint)SCSIControl.Input) != 0)
+            {
+                id = arbitrated ? _arbitrationIds : 0;
+            }
+            else if (arbitrated)
+            {
+                id = data & ~_arbitrationIds;
+            }
+            else
+            {
+                id = _arbitrationIds == 0 ? (uint)data : 0u;
+            }
+            _target = id != 0 && (id & (id - 1)) == 0 ? System.Numerics.BitOperations.TrailingZeroCount(id) : UnknownTarget;
+        }
+
+        /// <summary>
+        /// The kept command blocks: their bytes, how many bytes each phase carried, and which block a slot
+        /// holds (0 while it is being written).
+        /// </summary>
         private sealed class KeptBlockStore
         {
-            /// <summary>The bytes, <see cref="BlockBytes"/> per slot.</summary>
+            /// <summary>
+            /// The bytes, <see cref="BlockBytes"/> per slot.
+            /// </summary>
             public readonly byte[] Bytes = new byte[KeptBlocks * BlockBytes];
 
-            /// <summary>The bytes the phase carried, per slot.</summary>
+            /// <summary>
+            /// The bytes the phase carried, per slot.
+            /// </summary>
             public readonly int[] Count = new int[KeptBlocks];
 
-            /// <summary>The block number a slot holds.</summary>
+            /// <summary>
+            /// The block number a slot holds.
+            /// </summary>
             public readonly int[] Number = new int[KeptBlocks];
         }
     }
 
     /// <summary>
-    /// Reads the edges of a SCSI bus as transfers, one for each command: the computer calls a device, hands it
-    /// the command, the data goes over, and the device says how it went.
+    /// Reads the edges of a SCSI bus as transfers, one for each command: the computer calls a device, hands
+    /// it the command, the data goes over, and the device says how it went.
     /// </summary>
     /// <remarks>
-    /// <para>Written from the SCSI-2 draft X3T9.2/375R revision 10L: the phases of 6.1 (bus free, arbitration,
-    /// selection, reselection, and the information transfer phases of table 8), the messages of 6.6, the status
-    /// byte of 7.3, and the contingent allegiance of 7.6: after CHECK CONDITION the device keeps the reason until
-    /// the computer's next command to it, which is normally REQUEST SENSE.</para>
-    /// <para>Nothing is allocated while the machine runs; the words are made when the transfers are read.</para>
+    /// <para>
+    /// Written from the SCSI-2 draft X3T9.2/375R revision 10L: the phases of 6.1 (bus free, arbitration,
+    /// selection, reselection, and the information transfer phases of table 8), the messages of 6.6, the
+    /// status byte of 7.3, and the contingent allegiance of 7.6: after CHECK CONDITION the device keeps the
+    /// reason until the computer's next command to it, which is normally REQUEST SENSE.
+    /// </para>
+    /// <para>
+    /// Nothing is allocated while the machine runs; the words are made when the transfers are read.
+    /// </para>
     /// </remarks>
     internal sealed class ScsiTransferReader : IBusTransferWords
     {
@@ -677,7 +725,7 @@ namespace RetroCore.Buses.SCSI
         private const int WaitingSlots = 32;
         private const int AnswerBytes = 36;
 
-        private const uint Free = (uint)(SCSIControl.S_BSY | SCSIControl.S_SEL);
+        private const uint Free = (uint)(SCSIControl.Busy | SCSIControl.Select);
 
         private readonly BusTransferBook _book;
         private readonly int[] _types = new int[Targets];
@@ -710,18 +758,82 @@ namespace RetroCore.Buses.SCSI
         private bool _calledOff;
         private bool _explains;         // a REQUEST SENSE for the transfer in _unexplained
 
-        /// <summary>Builds a reader.</summary>
-        /// <param name="trace">The bus's trace.</param>
+        private const string LetGoWords = "lets go of the bus while it works, so that others can use it";
+
+        /// <summary>
+        /// Builds a reader.
+        /// </summary>
+        /// <param name="trace">
+        /// The bus's trace.
+        /// </param>
         internal ScsiTransferReader(IBusTraceSource trace)
         {
             _book = new BusTransferBook(trace, this);
             _types.AsSpan().Fill(ScsiPlainWords.UnknownType);
         }
 
-        /// <summary>Gets the transfers and their events.</summary>
+        /// <summary>
+        /// Gets the transfers and their events.
+        /// </summary>
         internal BusTransferBook Book => _book;
 
-        /// <summary>The trace joins the bus: what went on unseen in between is not known.</summary>
+        /// <inheritdoc/>
+        public void TransferInWords(in BusTransferHead head, BusTransfer transfer)
+        {
+            if (head.Work == CommandBusReset)
+            {
+                transfer.What = "The bus is reset: every device starts afresh";
+                transfer.Result = "done";
+                return;
+            }
+            int type = head.Member >= 0 && head.Member < Targets ? _types[head.Member] : ScsiPlainWords.UnknownType;
+            string who = Capital(MemberName(head.Member));
+            bool onlyCalled = transfer.IsFinished ? head.Result == ResultNoAnswer : head.Work == CommandNotKnown;
+            transfer.What = onlyCalled
+                ? "The computer calls number " + head.Member.ToString(CultureInfo.InvariantCulture)
+                : who + ": " + (head.Work == CommandNotKnown && head.Result != ResultCalledOff && transfer.IsFinished
+                    ? "work that began before the recording"
+                    : ScsiPlainWords.Heading(ScsiPlainWords.Ask(head.Work, type, head.Block, head.Blocks)));
+            transfer.Work = ScsiPlainWords.Work(head.Work, type == 0x01 ? -1 : head.Block);
+            if (!transfer.IsFinished) return;
+            int count = 0;
+            for (int i = 0; i < transfer.Steps.Count; i++)
+            {
+                if (transfer.Steps[i].Text == LetGoWords) count++;
+            }
+            if (count > 0)
+            {
+                transfer.How = "the bus was free " + (count == 1 ? "once" : count.ToString(CultureInfo.InvariantCulture) + " times") + " while it worked";
+            }
+            transfer.Result = Result(in head, transfer);
+        }
+
+        /// <inheritdoc/>
+        public string StepInWords(in BusTransferHead head, in BusTransferMark mark, ReadOnlySpan<byte> bytes)
+        {
+            string number = head.Member.ToString(CultureInfo.InvariantCulture);
+            switch (mark.Code)
+            {
+                case StepCall: return "calls number " + number + " (selection)";
+                case StepAnswer: return "answers";
+                case StepCommand:
+                    return "gives the command: " + ScsiPlainWords.Ask(head.Work, head.Member >= 0 ? _types[head.Member] : -1, head.Block, head.Blocks)
+                        + (head.Work >= 0 ? " (" + ScsiBusActivitySource.CommandName((byte)head.Work) + ")" : string.Empty);
+                case StepDataOut: return "sends " + Count(mark.Bytes) + " of data";
+                case StepDataIn: return "sends " + Count(mark.Bytes) + " of data";
+                case StepStatus: return "says how it went: " + Status(mark.Value) + " (" + ScsiBusActivitySource.StatusName((byte)mark.Value) + ")";
+                case StepMessageIn:
+                case StepMessageOut: return Message(mark.Value, bytes);
+                case StepLetGo: return LetGoWords;
+                case StepCallBack: return "calls the computer back (reselection)";
+                case StepReset: return "pulls the reset line, or a device does; the lines do not say who";
+                default: return string.Empty;
+            }
+        }
+
+        /// <summary>
+        /// The trace joins the bus: what went on unseen in between is not known.
+        /// </summary>
         internal void StartAgain()
         {
             _now = 0;
@@ -729,15 +841,33 @@ namespace RetroCore.Buses.SCSI
             _unexplained.AsSpan().Clear();
         }
 
-        /// <summary>One edge of the control lines. Machine thread.</summary>
-        /// <param name="previous">The lines before.</param>
-        /// <param name="current">The lines after.</param>
-        /// <param name="data">The byte on the data lines.</param>
-        /// <param name="isByte">Whether a byte is handed over with this edge.</param>
-        /// <param name="target">The device that has the bus; -1 when it is not known.</param>
-        /// <param name="targets">One bit for each device that is recorded.</param>
-        /// <param name="record">The number of the record this edge gets.</param>
-        /// <param name="time">When.</param>
+        /// <summary>
+        /// One edge of the control lines. Machine thread.
+        /// </summary>
+        /// <param name="previous">
+        /// The lines before.
+        /// </param>
+        /// <param name="current">
+        /// The lines after.
+        /// </param>
+        /// <param name="data">
+        /// The byte on the data lines.
+        /// </param>
+        /// <param name="isByte">
+        /// Whether a byte is handed over with this edge.
+        /// </param>
+        /// <param name="target">
+        /// The device that has the bus; -1 when it is not known.
+        /// </param>
+        /// <param name="targets">
+        /// One bit for each device that is recorded.
+        /// </param>
+        /// <param name="record">
+        /// The number of the record this edge gets.
+        /// </param>
+        /// <param name="time">
+        /// When.
+        /// </param>
         internal void Edge(uint previous, uint current, byte data, bool isByte, int target, int targets, long record, ulong time)
         {
             if (_book.FollowClear())
@@ -745,11 +875,11 @@ namespace RetroCore.Buses.SCSI
                 StartAgain();
             }
             uint changed = previous ^ current;
-            if (!isByte && (changed & (uint)(SCSIControl.S_BSY | SCSIControl.S_SEL | SCSIControl.S_RST)) == 0 && _now != 0)
+            if (!isByte && (changed & (uint)(SCSIControl.Busy | SCSIControl.Select | SCSIControl.Reset)) == 0 && _now != 0)
             {
                 return;
             }
-            if ((changed & current & (uint)SCSIControl.S_RST) != 0)
+            if ((changed & current & (uint)SCSIControl.Reset) != 0)
             {
                 BusReset(record, time);
                 return;
@@ -763,10 +893,10 @@ namespace RetroCore.Buses.SCSI
             {
                 return;
             }
-            bool selecting = (current & (uint)SCSIControl.S_SEL) != 0;
-            if (selecting && (current & (uint)SCSIControl.S_BSY) == 0 && _now == 0)
+            bool selecting = (current & (uint)SCSIControl.Select) != 0;
+            if (selecting && (current & (uint)SCSIControl.Busy) == 0 && _now == 0)
             {
-                Begin(target, (current & (uint)SCSIControl.S_INP) != 0, record, time);
+                Begin(target, (current & (uint)SCSIControl.Input) != 0, record, time);
             }
             if (_now == 0)
             {
@@ -781,7 +911,7 @@ namespace RetroCore.Buses.SCSI
                     return;
                 }
             }
-            if (!_answered && (current & (uint)SCSIControl.S_BSY) != 0)
+            if (!_answered && (current & (uint)SCSIControl.Busy) != 0)
             {
                 // The one that was called pulls BSY (6.1.3.1 and 6.1.4.1).
                 _answered = true;
@@ -792,6 +922,119 @@ namespace RetroCore.Buses.SCSI
             {
                 Byte(current & 7u, data, record, time);
             }
+        }
+
+        // ── Words ──
+
+        /// <summary>
+        /// What a device is called.
+        /// </summary>
+        /// <param name="member">
+        /// Its number; -1 for the computer.
+        /// </param>
+        /// <returns>
+        /// The name, e.g. <c>disk 3</c>.
+        /// </returns>
+        internal string MemberName(int member)
+        {
+            return member < 0 || member >= Targets
+                ? "computer"
+                : ScsiPlainWords.DeviceKind(_types[member]) + " " + member.ToString(CultureInfo.InvariantCulture);
+        }
+
+        /// <summary>
+        /// Gives the computer and the devices that were seen.
+        /// </summary>
+        /// <param name="into">
+        /// Is emptied and filled.
+        /// </param>
+        internal void ReadMembers(List<BusMember> into)
+        {
+            _book.FollowClear();
+            into.Clear();
+            bool works = _now != 0 && _book.Store.Has(_now);
+            // Until the device answers the selection there is nobody to talk with.
+            string doing = !works ? "asks for nothing now" : (_answered ? "talks with " : "calls ") + MemberName(_target);
+            into.Add(new BusMember(-1, "Computer", string.Empty, doing, works) { Kind = BusMemberKind.Computer });
+            for (int i = 0; i < Targets; i++)
+            {
+                if (!_seen[i]) continue;
+                string state = "waits to be called";
+                bool busy = false;
+                if (works && _target == i)
+                {
+                    busy = true;
+                    state = _phase == 0 ? "takes data" : _phase == 1 ? "sends data" : "talks with the computer";
+                }
+                else if (Waits(i))
+                {
+                    state = "works, and has let go of the bus";
+                }
+                into.Add(new BusMember(i, Capital(MemberName(i)), NameOf(i), state, busy) { Kind = KindOf(_types[i]) });
+            }
+        }
+
+        // The device types of table 46.
+        private static BusMemberKind KindOf(int type)
+        {
+            switch (type)
+            {
+                case 0x00:
+                case 0x04:
+                case 0x07: return BusMemberKind.Disk;
+                case 0x01: return BusMemberKind.Tape;
+                case 0x02: return BusMemberKind.Printer;
+                case 0x05: return BusMemberKind.CdRom;
+                default: return BusMemberKind.Other;
+            }
+        }
+
+        private static string Status(int status)
+        {
+            switch (status & 0x3E)
+            {
+                case 0x00: return "well";
+                case 0x02: return "something is to be looked into";
+                case 0x08: return "busy";
+                case 0x18: return "kept by another computer";
+                case 0x28: return "its list of work is full";
+                default: return "another answer";
+            }
+        }
+
+        private static string Message(int code, ReadOnlySpan<byte> bytes)
+        {
+            string name = ScsiBusActivitySource.MessageName((byte)code);
+            if ((code & 0x80) != 0) return "says which part of the device it is about (" + name + ")";
+            switch (code)
+            {
+                case 0x00: return "says that it is done (" + name + ")";
+                case 0x02: return "asks the computer to remember how far the data came (" + name + ")";
+                case 0x03: return "asks the computer to go back to where the data was (" + name + ")";
+                case 0x04: return "says that it will let go of the bus (" + name + ")";
+                case 0x06: return "calls the work off (" + name + ")";
+                case 0x07: return "does not take the last message (" + name + ")";
+                case 0x08: return "has nothing to say (" + name + ")";
+                case 0x0C: return "tells the device to start afresh (" + name + ")";
+                // Table 12: the third byte of an extended message is its code; 01h is the synchronous data
+                // transfer request, 03h the wide one.
+                case 0x01 when bytes.Length > 2 && bytes[2] == 0x01: return "talks about the speed of the data (SYNCHRONOUS DATA TRANSFER REQUEST)";
+                case 0x01 when bytes.Length > 2 && bytes[2] == 0x03: return "talks about the width of the data (WIDE DATA TRANSFER REQUEST)";
+                case 0x20:
+                case 0x21:
+                case 0x22: return "gives the work a number, because more than one may wait (" + name + ")";
+                default: return "sends a message (" + name + ")";
+            }
+        }
+
+        private static string Count(int bytes)
+        {
+            return bytes.ToString("N0", CultureInfo.InvariantCulture) + (bytes == 1 ? " byte" : " bytes");
+        }
+
+        private static string Capital(string words)
+        {
+            return words.Length == 0 ? words : char.ToUpperInvariant(words[0]) + words.Substring(1);
         }
 
         private void Open(int target, long record, ulong time)
@@ -1134,117 +1377,6 @@ namespace RetroCore.Buses.SCSI
             _book.Close(id, 0, BusTransferState.Done, record, time);
         }
 
-        // ── Words ──
-
-        /// <summary>What a device is called.</summary>
-        /// <param name="member">Its number; -1 for the computer.</param>
-        /// <returns>The name, e.g. <c>disk 3</c>.</returns>
-        internal string MemberName(int member)
-        {
-            return member < 0 || member >= Targets
-                ? "computer"
-                : ScsiPlainWords.DeviceKind(_types[member]) + " " + member.ToString(CultureInfo.InvariantCulture);
-        }
-
-        // The device types of table 46.
-        private static BusMemberKind KindOf(int type)
-        {
-            switch (type)
-            {
-                case 0x00:
-                case 0x04:
-                case 0x07: return BusMemberKind.Disk;
-                case 0x01: return BusMemberKind.Tape;
-                case 0x02: return BusMemberKind.Printer;
-                case 0x05: return BusMemberKind.CdRom;
-                default: return BusMemberKind.Other;
-            }
-        }
-
-        /// <summary>Gives the computer and the devices that were seen.</summary>
-        /// <param name="into">Is emptied and filled.</param>
-        internal void ReadMembers(List<BusMember> into)
-        {
-            _book.FollowClear();
-            into.Clear();
-            bool works = _now != 0 && _book.Store.Has(_now);
-            // Until the device answers the selection there is nobody to talk with.
-            string doing = !works ? "asks for nothing now" : (_answered ? "talks with " : "calls ") + MemberName(_target);
-            into.Add(new BusMember(-1, "Computer", string.Empty, doing, works) { Kind = BusMemberKind.Computer });
-            for (int i = 0; i < Targets; i++)
-            {
-                if (!_seen[i]) continue;
-                string state = "waits to be called";
-                bool busy = false;
-                if (works && _target == i)
-                {
-                    busy = true;
-                    state = _phase == 0 ? "takes data" : _phase == 1 ? "sends data" : "talks with the computer";
-                }
-                else if (Waits(i))
-                {
-                    state = "works, and has let go of the bus";
-                }
-                into.Add(new BusMember(i, Capital(MemberName(i)), NameOf(i), state, busy) { Kind = KindOf(_types[i]) });
-            }
-        }
-
-        /// <inheritdoc/>
-        public void TransferInWords(in BusTransferHead head, BusTransfer transfer)
-        {
-            if (head.Work == CommandBusReset)
-            {
-                transfer.What = "The bus is reset: every device starts afresh";
-                transfer.Result = "done";
-                return;
-            }
-            int type = head.Member >= 0 && head.Member < Targets ? _types[head.Member] : ScsiPlainWords.UnknownType;
-            string who = Capital(MemberName(head.Member));
-            bool onlyCalled = transfer.IsFinished ? head.Result == ResultNoAnswer : head.Work == CommandNotKnown;
-            transfer.What = onlyCalled
-                ? "The computer calls number " + head.Member.ToString(CultureInfo.InvariantCulture)
-                : who + ": " + (head.Work == CommandNotKnown && head.Result != ResultCalledOff && transfer.IsFinished
-                    ? "work that began before the recording"
-                    : ScsiPlainWords.Heading(ScsiPlainWords.Ask(head.Work, type, head.Block, head.Blocks)));
-            transfer.Work = ScsiPlainWords.Work(head.Work, type == 0x01 ? -1 : head.Block);
-            if (!transfer.IsFinished) return;
-            int count = 0;
-            for (int i = 0; i < transfer.Steps.Count; i++)
-            {
-                if (transfer.Steps[i].Text == LetGoWords) count++;
-            }
-            if (count > 0)
-            {
-                transfer.How = "the bus was free " + (count == 1 ? "once" : count.ToString(CultureInfo.InvariantCulture) + " times") + " while it worked";
-            }
-            transfer.Result = Result(in head, transfer);
-        }
-
-        /// <inheritdoc/>
-        public string StepInWords(in BusTransferHead head, in BusTransferMark mark, ReadOnlySpan<byte> bytes)
-        {
-            string number = head.Member.ToString(CultureInfo.InvariantCulture);
-            switch (mark.Code)
-            {
-                case StepCall: return "calls number " + number + " (selection)";
-                case StepAnswer: return "answers";
-                case StepCommand:
-                    return "gives the command: " + ScsiPlainWords.Ask(head.Work, head.Member >= 0 ? _types[head.Member] : -1, head.Block, head.Blocks)
-                        + (head.Work >= 0 ? " (" + ScsiBusActivitySource.CommandName((byte)head.Work) + ")" : string.Empty);
-                case StepDataOut: return "sends " + Count(mark.Bytes) + " of data";
-                case StepDataIn: return "sends " + Count(mark.Bytes) + " of data";
-                case StepStatus: return "says how it went: " + Status(mark.Value) + " (" + ScsiBusActivitySource.StatusName((byte)mark.Value) + ")";
-                case StepMessageIn:
-                case StepMessageOut: return Message(mark.Value, bytes);
-                case StepLetGo: return LetGoWords;
-                case StepCallBack: return "calls the computer back (reselection)";
-                case StepReset: return "pulls the reset line, or a device does; the lines do not say who";
-                default: return string.Empty;
-            }
-        }
-
-        private const string LetGoWords = "lets go of the bus while it works, so that others can use it";
-
         private string Result(in BusTransferHead head, BusTransfer transfer)
         {
             switch (head.Result)
@@ -1297,44 +1429,6 @@ namespace RetroCore.Buses.SCSI
             }
         }
 
-        private static string Status(int status)
-        {
-            switch (status & 0x3E)
-            {
-                case 0x00: return "well";
-                case 0x02: return "something is to be looked into";
-                case 0x08: return "busy";
-                case 0x18: return "kept by another computer";
-                case 0x28: return "its list of work is full";
-                default: return "another answer";
-            }
-        }
-
-        private static string Message(int code, ReadOnlySpan<byte> bytes)
-        {
-            string name = ScsiBusActivitySource.MessageName((byte)code);
-            if ((code & 0x80) != 0) return "says which part of the device it is about (" + name + ")";
-            switch (code)
-            {
-                case 0x00: return "says that it is done (" + name + ")";
-                case 0x02: return "asks the computer to remember how far the data came (" + name + ")";
-                case 0x03: return "asks the computer to go back to where the data was (" + name + ")";
-                case 0x04: return "says that it will let go of the bus (" + name + ")";
-                case 0x06: return "calls the work off (" + name + ")";
-                case 0x07: return "does not take the last message (" + name + ")";
-                case 0x08: return "has nothing to say (" + name + ")";
-                case 0x0C: return "tells the device to start afresh (" + name + ")";
-                // Table 12: the third byte of an extended message is its code; 01h is the synchronous data
-                // transfer request, 03h the wide one.
-                case 0x01 when bytes.Length > 2 && bytes[2] == 0x01: return "talks about the speed of the data (SYNCHRONOUS DATA TRANSFER REQUEST)";
-                case 0x01 when bytes.Length > 2 && bytes[2] == 0x03: return "talks about the width of the data (WIDE DATA TRANSFER REQUEST)";
-                case 0x20:
-                case 0x21:
-                case 0x22: return "gives the work a number, because more than one may wait (" + name + ")";
-                default: return "sends a message (" + name + ")";
-            }
-        }
-
         private string NameOf(int member)
         {
             return ScsiPlainWords.DeviceName(new ReadOnlySpan<byte>(_names, member * AnswerBytes, AnswerBytes));
@@ -1347,16 +1441,6 @@ namespace RetroCore.Buses.SCSI
                 if (_waiting[i] != 0 && _book.Store.Has(_waiting[i]) && _book.Store.Head(_waiting[i]).Member == member) return true;
             }
             return false;
-        }
-
-        private static string Count(int bytes)
-        {
-            return bytes.ToString("N0", CultureInfo.InvariantCulture) + (bytes == 1 ? " byte" : " bytes");
-        }
-
-        private static string Capital(string words)
-        {
-            return words.Length == 0 ? words : char.ToUpperInvariant(words[0]) + words.Substring(1);
         }
     }
 }

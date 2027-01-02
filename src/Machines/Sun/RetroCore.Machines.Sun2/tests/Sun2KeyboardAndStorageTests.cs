@@ -60,7 +60,7 @@ namespace RetroCore.Machines.Sun2.Tests
             {
                 // During SELECTION the data lines carry the target's ID bit (the Sun-2 board does
                 // not arbitrate, so only the target bit is driven).
-                bool selRising = (current & SCSIControl.S_SEL) != 0 && (previous & SCSIControl.S_SEL) == 0;
+                bool selRising = (current & SCSIControl.Select) != 0 && (previous & SCSIControl.Select) == 0;
                 if (selRising)
                 {
                     for (int id = 0; id < 7; id++)
@@ -69,11 +69,11 @@ namespace RetroCore.Machines.Sun2.Tests
                     }
                 }
 
-                bool command = ((uint)current & 7u) == (uint)SCSIControl.S_PHASE_COMMAND;
+                bool command = ((uint)current & 7u) == (uint)SCSIControl.PhaseCommand;
                 if (command && !_inCommand) _commandIndex = 0;
                 _inCommand = command;
 
-                bool ackRising = (current & SCSIControl.S_ACK) != 0 && (previous & SCSIControl.S_ACK) == 0;
+                bool ackRising = (current & SCSIControl.Acknowledge) != 0 && (previous & SCSIControl.Acknowledge) == 0;
                 if (command && ackRising)
                 {
                     if (_commandIndex == 0) Opcodes.Add(data);

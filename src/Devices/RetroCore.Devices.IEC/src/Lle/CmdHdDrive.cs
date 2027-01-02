@@ -826,7 +826,7 @@ namespace RetroCore.Devices.IEC.Lle
                 // The target took REQ away during the last instruction: let go of ACK now,
                 // outside the target's own handling of the ACK edge.
                 _ackReleasePending = false;
-                _scsiHost.SetControl(0, SCSIControl.S_ACK);
+                _scsiHost.SetControl(0, SCSIControl.Acknowledge);
             }
 
             // The IRQ input of the CPU is the level of the line: low while a VIA asks, high when both let go.
@@ -1120,7 +1120,7 @@ namespace RetroCore.Devices.IEC.Lle
             byte driven = (byte)(data & ddr);
             _scsiBusToVia = (driven & ScsiPbBusToVia) != 0;
             DriveScsiData();
-            _scsiHost.SetControl((driven & ScsiPbSelOut) != 0 ? SCSIControl.S_SEL : 0, SCSIControl.S_SEL);
+            _scsiHost.SetControl((driven & ScsiPbSelOut) != 0 ? SCSIControl.Select : 0, SCSIControl.Select);
         }
 
         // Puts VIA2 port A on the SCSI data lines. The bus is inverted between the VIA and
@@ -1143,7 +1143,7 @@ namespace RetroCore.Devices.IEC.Lle
             {
                 return;
             }
-            if ((_scsiHost.Control & SCSIControl.S_REQ) == 0)
+            if ((_scsiHost.Control & SCSIControl.Request) == 0)
             {
                 return;
             }
@@ -1151,12 +1151,12 @@ namespace RetroCore.Devices.IEC.Lle
             _ackReleasePending = false;
             DriveScsiData();
             PresentScsi();
-            _scsiHost.SetControl(SCSIControl.S_ACK, SCSIControl.S_ACK);
+            _scsiHost.SetControl(SCSIControl.Acknowledge, SCSIControl.Acknowledge);
         }
 
         private void OnScsiLinesChanged(SCSIControl control, byte data)
         {
-            if ((control & SCSIControl.S_REQ) == 0 && _ackFlipFlop)
+            if ((control & SCSIControl.Request) == 0 && _ackFlipFlop)
             {
                 // REQ went away: the flip-flop clears. The ACK line is let go at the start of
                 // the next instruction (see Step).
@@ -1171,19 +1171,19 @@ namespace RetroCore.Devices.IEC.Lle
         {
             SCSIControl control = _scsiHost.Control;
             byte pb = 0;
-            if ((control & SCSIControl.S_CTL) != 0)
+            if ((control & SCSIControl.Control) != 0)
             {
                 pb |= ScsiPbCd;
             }
-            if ((control & SCSIControl.S_MSG) != 0)
+            if ((control & SCSIControl.Message) != 0)
             {
                 pb |= ScsiPbMsg;
             }
-            if ((control & SCSIControl.S_INP) != 0)
+            if ((control & SCSIControl.Input) != 0)
             {
                 pb |= ScsiPbIo;
             }
-            if ((control & SCSIControl.S_BSY) != 0)
+            if ((control & SCSIControl.Busy) != 0)
             {
                 pb |= ScsiPbBsy;
             }
@@ -1191,12 +1191,12 @@ namespace RetroCore.Devices.IEC.Lle
             {
                 pb |= ScsiPbAck;
             }
-            if ((control & SCSIControl.S_REQ) != 0)
+            if ((control & SCSIControl.Request) != 0)
             {
                 pb |= ScsiPbReq;
             }
             _via2.SetPortBInput(pb);
-            if ((control & SCSIControl.S_REQ) != 0)
+            if ((control & SCSIControl.Request) != 0)
             {
                 // The byte is taken while REQ is on. The target may let go of the data lines once
                 // REQ is off, so the pins keep the byte of the last REQ.
@@ -1222,7 +1222,7 @@ namespace RetroCore.Devices.IEC.Lle
             {
                 pb |= PanelWriteProtect;
             }
-            if ((_scsiHost.Control & SCSIControl.S_SEL) != 0)
+            if ((_scsiHost.Control & SCSIControl.Select) != 0)
             {
                 pb |= PanelScsiSelIn;
             }
@@ -1257,18 +1257,18 @@ namespace RetroCore.Devices.IEC.Lle
             {
                 if ((pins & PortCScsiAtn) != 0)
                 {
-                    lines |= SCSIControl.S_ATN;
+                    lines |= SCSIControl.Attention;
                 }
                 if ((pins & PortCScsiRst) != 0)
                 {
-                    lines |= SCSIControl.S_RST;
+                    lines |= SCSIControl.Reset;
                 }
             }
             if (!upperIn && (pins & PortCScsiBsy) != 0)
             {
-                lines |= SCSIControl.S_BSY;
+                lines |= SCSIControl.Busy;
             }
-            _scsiHost.SetControl(lines, SCSIControl.S_ATN | SCSIControl.S_RST | SCSIControl.S_BSY);
+            _scsiHost.SetControl(lines, SCSIControl.Attention | SCSIControl.Reset | SCSIControl.Busy);
         }
 
         // ── Nested types ──

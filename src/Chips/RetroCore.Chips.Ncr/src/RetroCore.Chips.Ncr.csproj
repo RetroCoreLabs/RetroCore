@@ -2,16 +2,10 @@
   <PropertyGroup>
     <PackageId>RetroCore.Chips.Ncr</PackageId>
     <RootNamespace>RetroCore.Chips.Ncr</RootNamespace>
-    <Description>NCR silicon emulators for the RetroCore ecosystem. Currently ships NCR5380 (modern INcr5380Target plug-in model), NCR5380SCSI (legacy SCSIBus-driven port for Sun-3 / Mac / Sun-2 host adapters) and the NCR53C90 (ESP100) SCSI Protocol Controller.</Description>
+    <Description>NCR SCSI controller chips for the RetroCore ecosystem: the NCR 5380 with its CMOS and AMD versions, and the NCR 53C90 family (ESP). Each runs on the SCSI bus of RetroCore.Buses.SCSI, with arbitration, selection, every bus phase, DMA and interrupts.</Description>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <PackageTags>emulation;chip;ncr;ncr5380;ncr53c9x;esp;scsi;sun;mac;retro</PackageTags>
-    <!-- The parts that come from others are listed in THIRD-PARTY-NOTICES.txt. -->
-    <PackageLicenseExpression>MIT AND BSD-3-Clause</PackageLicenseExpression>
-    <!--
-      NCR53C90 is a verbatim MAME-style state-machine port preserving the
-      original MAME ncr53c90_device member names. All public/protected members
-      carry full XML docs; no compiler warnings are suppressed.
-    -->
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
   </PropertyGroup>
   <ItemGroup>
     <None Include="..\README.md" Pack="true" PackagePath="\" />
