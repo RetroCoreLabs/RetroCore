@@ -76,7 +76,7 @@ namespace RetroCore.Machines.AppleII
         Repeatable = true, Kind = MachineOptionKind.PhoneBook, RequiresReset = false,
         ValueCheck = typeof(RetroCore.Abstractions.Machines.Console.ModemPhoneBookEntryCheck), Description = Base.Console.ModemPhoneBookOptions.Help)]
     public abstract class AppleIIMachine : MachineBase, IGraphicsMachine, IInputMachine, IVirtualKeyboardMachine, IAudioMachine, IConfigurableMachine, IScreenTextMachine,
-        IConsoleHost, IPrinterMachine, IPrinterPortMachine, IPluggablePointerMachine, IMultiCpuDebugMachine, IDisposable
+        IConsoleHost, IPrinterMachine, IPrinterPortMachine, IPluggablePointerMachine, IMultiCpuDebugMachine, ITapeDeckMachine, IDisposable
     {
         private const int AudioSampleRate = 44100;
         private const string MonitorArg = "--" + AppleIIMonitor.Option + "=";
@@ -400,6 +400,38 @@ namespace RetroCore.Machines.AppleII
                 },
                 unmountHandler: _ => _cassette.Eject(),
                 isMountedHandler: _ => _cassette.IsMounted);
+        }
+
+        /// <summary>
+        /// Gives no byte counter: the tape of this machine is recorded sound and counts in time only
+        /// (<see cref="GetTapeTransport"/>).
+        /// </summary>
+        /// <param name="slotId">
+        /// The slot id.
+        /// </param>
+        /// <param name="unit">
+        /// The unit within the slot.
+        /// </param>
+        /// <returns>
+        /// Always null.
+        /// </returns>
+        public ITapeDeck? GetTapeDeck(string slotId, int unit) => null;
+
+        /// <summary>
+        /// Gives the tape recorder to the tape row of the storage window and to the <c>tape.*</c> commands.
+        /// </summary>
+        /// <param name="slotId">
+        /// The slot id.
+        /// </param>
+        /// <param name="unit">
+        /// The unit within the slot.
+        /// </param>
+        /// <returns>
+        /// The recorder for the tape slot, unit 0; otherwise null.
+        /// </returns>
+        public ITapeTransport? GetTapeTransport(string slotId, int unit)
+        {
+            return unit == 0 && string.Equals(slotId, "tape", StringComparison.OrdinalIgnoreCase) ? _cassette : null;
         }
 
         private static bool IsWav(string? name) => name != null && name.EndsWith(".wav", System.StringComparison.OrdinalIgnoreCase);

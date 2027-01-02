@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [0.1.0] - Unreleased
 
+### Added - the keys of the cassette decks, and a note with a loaded file (2027-01-02)
+- `CasTape` (Dragon, Color Computer) and `AppleCassette` (Apple I, Apple II) are an `ITapeTransport`: play, stop and record
+  keys, the state, the place and the length in time, and on a `.cas` tape the names of the programs as named places.
+- `MachineBase.TryLoadFile(path, out note)` and `ProgramFileLoader.TryLoad(..., out problem, out note)` hand on what a
+  machine says about a file it took; a machine that says nothing needs no change.
+
 ### Added - every clocked chip in the chip tools (2026-12-31)
 - `MachineBase` hands the devices of its scheduler to the bus (`ISystemBus.ClockedDevices`), so a chip that is on no bus
   address is in the list of the Chip Inspector and `chip.list` too. `DeviceScheduler.GetDevices` gives them.
