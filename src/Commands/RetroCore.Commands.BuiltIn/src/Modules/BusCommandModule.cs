@@ -223,7 +223,7 @@ namespace RetroCore.Commands.BuiltIn.Modules
         /// <param name="ctx">
         /// Dispatch context.
         /// </param>
-        [Command("bus.filter", Description = "Set what a bus's trace records (not just what is shown): bus.filter isa card:2 kind:io,irq. Terms are separated by spaces and all must match; values inside a term by commas, and any may match. No terms records everything again. Run with a bus and no terms to see the terms that bus knows. ISA: card:<slot, card id or part of its name> port:<hex port or range, e.g. 3F8-3FF> kind:io,in,out,irq,dma. Memory: addr:<hex address or range, e.g. 400-4FF> kind:read,write,fetch,in,out,io,dma space:<space name or number>. IDE: reg:<register name, control, or 0-8> kind:read,write,data,command drive:0,1. SCSI: kind:control,data,command phase:data-out,data-in,command,status,msg-out,msg-in target:0-7. IEC: kind:lines,bytes,fastload line:atn,clk,data,srq,reset. Econet: station:<0-255> port:<hex>.", RequiresMachineThread = true)]
+        [Command("bus.filter", Description = "Set what a bus's trace records (not just what is shown): bus.filter isa card:2 kind:io,irq. Terms are separated by spaces and all must match; values inside a term by commas, and any may match. No terms records everything again. A minus sign in front of a term takes those events away: bus.filter isa -port:60,64 -kind:irq. bus.fields <bus> lists every word a bus knows with its values; the list here names the common ones. ISA: card:<slot, card id or part of its name> port:<hex port or range, e.g. 3F8-3FF> kind:io,in,out,irq,dma. Memory: addr:<hex address or range, e.g. 400-4FF> kind:read,write,fetch,in,out,io,dma space:<space name or number>. IDE: reg:<register name, control, or 0-8> kind:read,write,data,command drive:0,1. SCSI: kind:control,data,command phase:data-out,data-in,command,status,msg-out,msg-in target:0-7. IEC: kind:lines,bytes,fastload line:atn,clk,data,srq,reset. Econet: station:<0-255> port:<hex>.", RequiresMachineThread = true)]
         public void Filter(
             [Arg(Name = "bus", Description = "The bus id or name, as bus.list shows it (e.g. isa).", Required = true)] string bus,
             [Arg(Name = "terms", Description = "Filter terms, e.g. card:2 port:3F8-3FF kind:io,irq. Omit to record everything.", Rest = true)] string terms,
@@ -235,7 +235,8 @@ namespace RetroCore.Commands.BuiltIn.Modules
             }
             if (!trace.TrySetFilter(terms, out string error))
             {
-                ctx.Output.WriteError("bus.filter: " + error + " This bus knows: " + trace.FilterHelp);
+                ctx.Output.WriteError("bus.filter: " + error + " This bus knows: " + trace.FilterHelp
+                    + (trace is IBusFilterFields known ? " Every word, also with a minus sign in front to take events away: " + BusRecordFilter.DescribeKeys(known) + " (bus.fields " + bus.Trim() + " lists the values)." : string.Empty));
                 return;
             }
             if (trace.FilterText.Length == 0)
@@ -264,6 +265,9 @@ namespace RetroCore.Commands.BuiltIn.Modules
         /// <param name="since">
         /// When given, only records with this record number or a later one.
         /// </param>
+        /// <param name="show">
+        /// A filter for what is printed, in the bus's filter words; nothing is changed in what is recorded.
+        /// </param>
         /// <param name="raw">
         /// True to print each record's stored fields instead of the bus's words for it.
         /// </param>
@@ -273,12 +277,13 @@ namespace RetroCore.Commands.BuiltIn.Modules
         /// <param name="ctx">
         /// Dispatch context.
         /// </param>
-        [Command("bus.dump", Description = "Print what a bus's trace kept, oldest first, in words: bus.dump isa 50. bus.dump all merges every bus of the machine, and the CPU trace (trace.on) as bus cpu, into one list by record number, each line naming its bus. N is how many records (default 100, 0 = all); --last prints the last N instead of the first N; --since ORDER starts at that record number (the number on each line). --raw prints each record's stored fields (kind, address, value, member) instead of words; --decoded is the default. Each line: record number, time (CPU cycles), then the event; a marker from bus.mark reads 'mark: text'. Every bus of a machine takes its record numbers from one counter, so the numbers order events across buses; a gap on one bus is another bus's record or a lost event (bus.list gives the lost count).", RequiresMachineThread = true)]
+        [Command("bus.dump", Description = "Print what a bus's trace kept, oldest first, in words: bus.dump isa 50. bus.dump all merges every bus of the machine, and the CPU trace (trace.on) as bus cpu, into one list by record number, each line naming its bus. N is how many records (default 100, 0 = all); --show=\"kind:bytes -command:unlisten\" prints only what that filter shows, in the bus's filter words (bus.fields) or @name of a saved filter, and changes nothing in what is recorded; --last prints the last N instead of the first N; --since ORDER starts at that record number (the number on each line). --raw prints each record's stored fields (kind, address, value, member) instead of words; --decoded is the default. Each line: record number, time (CPU cycles), then the event; a marker from bus.mark reads 'mark: text'. Every bus of a machine takes its record numbers from one counter, so the numbers order events across buses; a gap on one bus is another bus's record or a lost event (bus.list gives the lost count).", RequiresMachineThread = true)]
         public void Dump(
             [Arg(Name = "bus", Description = "The bus id or name, as bus.list shows it (e.g. isa), or all for every bus and the CPU trace merged.", Required = true)] string bus,
             [Arg(Name = "count", Description = "How many records (default 100, 0 = all).", Required = false)] string count,
             [Opt(Name = "last", Description = "Print the last N records instead of the first N.")] bool last,
             [Opt(Name = "since", Description = "Only records with this record number or a later one.")] string since,
+            [Opt(Name = "show", Description = "Print only what this filter shows, in the bus's filter words (bus.fields), or @name of a saved filter. What is recorded stays as it is.")] string show,
             [Opt(Name = "raw", Description = "Print the stored fields of each record, not the bus's words for it.")] bool raw,
             [Opt(Name = "decoded", Description = "Print each record in the bus's words (the default).")] bool decoded,
             ICommandContext ctx)
@@ -305,10 +310,11 @@ namespace RetroCore.Commands.BuiltIn.Modules
             DumpOptions options = new DumpOptions(wanted, last, from, raw);
             if (string.Equals(bus.Trim(), "all", StringComparison.OrdinalIgnoreCase))
             {
-                DumpAll(ctx, options);
+                DumpAll(ctx, options, show);
                 return;
             }
-            if (!TryGetTrace(ctx, bus, out IBusTraceSource trace))
+            if (!TryGetTrace(ctx, bus, out IBusTraceSource trace)
+                || !TryGetShownTimeline(ctx, "bus.dump", bus, show, out BusTraceTimeline? one, out _))
             {
                 return;
             }
@@ -320,7 +326,8 @@ namespace RetroCore.Commands.BuiltIn.Modules
                 + kept.ToString(CultureInfo.InvariantCulture) + " records kept, "
                 + lost.ToString(CultureInfo.InvariantCulture) + " lost ("
                 + ModeName(recorder.Mode) + " when full), filter "
-                + (trace.FilterText.Length > 0 ? trace.FilterText : "(everything)") + ".");
+                + (trace.FilterText.Length > 0 ? trace.FilterText : "(everything)") + "."
+                + (one!.ShownText.Length > 0 ? " Showing only: " + one.ShownText : string.Empty));
             if (kept == 0)
             {
                 ctx.Output.WriteLine(trace.IsTracing
@@ -329,10 +336,12 @@ namespace RetroCore.Commands.BuiltIn.Modules
                 return;
             }
 
-            int shown = PrintMerged(ctx, TimelineOf(trace), options, false, out int total);
+            int shown = PrintMerged(ctx, one, options, false, out int total);
             if (total == 0)
             {
-                ctx.Output.WriteLine("(no record from #" + from.ToString(CultureInfo.InvariantCulture) + " on)");
+                ctx.Output.WriteLine(one.ShownText.Length > 0
+                    ? "(the filter shows no record from #" + from.ToString(CultureInfo.InvariantCulture) + " on)"
+                    : "(no record from #" + from.ToString(CultureInfo.InvariantCulture) + " on)");
                 return;
             }
             if (lost > 0 && recorder.Mode == BusTraceFullMode.KeepFirst && (!last || shown == total))
@@ -448,7 +457,7 @@ namespace RetroCore.Commands.BuiltIn.Modules
         }
 
         // bus.dump all: every bus that can record, and the CPU trace, merged by record number.
-        private void DumpAll(ICommandContext ctx, DumpOptions options)
+        private void DumpAll(ICommandContext ctx, DumpOptions options, string? show)
         {
             if (!TryGetMachine(ctx, out MachineBase machine))
             {
@@ -476,6 +485,20 @@ namespace RetroCore.Commands.BuiltIn.Modules
 
             // The CPU trace joins in when its ring keeps entries (trace.on).
             BusTraceTimeline timeline = new BusTraceTimeline(buses, machine.Cpu);
+            if (show != null && show.TrimStart().StartsWith('@'))
+            {
+                ctx.Output.WriteError("bus.dump: a saved filter is for one kind of bus; name the bus, not all.");
+                return;
+            }
+            if (!timeline.TrySetShown(show, out string shownError))
+            {
+                ctx.Output.WriteError("bus.dump: --show: " + shownError);
+                return;
+            }
+            if (timeline.ShownText.Length > 0)
+            {
+                ctx.Output.WriteLine("  Showing only: " + timeline.ShownText + " (a bus that does not know these words shows nothing).");
+            }
             RetroCore.CPU.Base.CpuBase? cpu = machine.Cpu;
             if (cpu != null && cpu.TraceRingBufferEnabled)
             {

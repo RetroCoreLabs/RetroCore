@@ -148,6 +148,82 @@ namespace RetroCore.Machines.Base.Tests
             return transfer;
         }
 
+        /// <summary>
+        /// A filter in words shows only the transfers that fit and hides those with a minus sign. A transfer it
+        /// hides is not joined into a line of the same work, and a filter that picks leaves the marks out while
+        /// one that only hides keeps them.
+        /// </summary>
+        [Test]
+        public void AFilterInWords_ShowsOnly_AndHides()
+        {
+            Add(3, "read", 100, 10);
+            Add(3, "read", 110, 10);
+            Add(3, "read", 500, 10);
+            Add(3, "read", 120, 10);
+            Add(1, "read", 7, 1);
+            BusTransfer bad = Add(3, "read", 300, 10);
+            bad.IsFailed = true;
+            bad.Cause = "The disk is worn.";
+            BusTransfer on = Add(1, "read", 8, 1);
+            on.IsFinished = false;
+            BusTraceMark mark = new BusTraceMark(45, 45, "here");
+
+            Assert.That(TextsThrough("device:3", mark), Is.EqualTo(new[]
+            {
+                "Disk 3: read 4 times, blocks 100 to 509",
+                "Disk 3: read 10 blocks from block 300",
+            }), "a filter that picks leaves the mark out");
+            Assert.That(TextsThrough("-block:500", mark), Is.EqualTo(new[]
+            {
+                "Disk 3: read 2 times, blocks 100 to 119",
+                "Disk 3: read 10 blocks from block 120",
+                "here",
+                "Disk 1: read 1 blocks from block 7",
+                "Disk 3: read 10 blocks from block 300",
+                "Disk 1: read 1 blocks from block 8",
+            }), "the hidden one is not inside a joined line, and the mark stays");
+            Assert.That(TextsThrough("result:failed,going"), Is.EqualTo(new[] { "Disk 3: read 10 blocks from block 300", "Disk 1: read 1 blocks from block 8" }));
+            Assert.That(TextsThrough("-result:ok who:1"), Is.EqualTo(new[] { "Disk 1: read 1 blocks from block 8" }));
+            Assert.That(TextsThrough("block:100-120 bytes:512"), Is.EqualTo(new[] { "Disk 3: read 2 times, blocks 100 to 119", "Disk 3: read 10 blocks from block 120" }));
+            Assert.That(TextsThrough("text:\"disk is WORN\""), Is.EqualTo(new[] { "Disk 3: read 10 blocks from block 300" }));
+            Assert.That(TextsThrough("-text:worn device:3 block:300-400"), Is.Empty);
+            Assert.That(TextsThrough("channel:2"), Is.Empty, "no transfer here has a channel");
+            Assert.That(TextsThrough(string.Empty, mark), Has.Length.EqualTo(5), "one joined line, the mark and three more");
+        }
+
+        /// <summary>A word the transfers do not have is refused with the words there are, and each transfer tells its own terms.</summary>
+        [Test]
+        public void AFilterInWords_IsRefused_ForAWordTransfersDoNotHave()
+        {
+            Assert.That(BusTransferShown.TryMake("kind:bytes", out BusTransferShown refused, out string error), Is.False);
+            Assert.That(refused.IsEmpty, Is.True);
+            Assert.That(error, Does.Contain("kind:").And.Contain("device:").And.Contain("result:"));
+            Assert.That(BusTransferShown.TryMake("result:lost", out _, out error), Is.False);
+            Assert.That(error, Does.Contain("failed"));
+            Assert.That(BusTransferShown.TryMake("  ", out BusTransferShown all, out error), Is.True);
+            Assert.That(all.IsEmpty && all.OnlyTakesAway && error.Length == 0, Is.True);
+            Assert.That(BusTransferShown.TryMake("-device:3 -result:ok", out BusTransferShown hides, out _), Is.True);
+            Assert.That(hides.OnlyTakesAway, Is.True);
+            Assert.That(hides.Text, Is.EqualTo("-device:3 -result:ok"));
+            Assert.That(BusTransferShown.TryMake("device:3 -result:ok", out BusTransferShown picks, out _), Is.True);
+            Assert.That(picks.OnlyTakesAway, Is.False);
+
+            BusTransfer bad = Add(3, "read", 300, 10);
+            bad.IsFailed = true;
+            BusTransferRow.Update(_source, Clock, _rows);
+            List<string> terms = new List<string>();
+            BusTransferShown.TermsOf(_rows[0], terms);
+            Assert.That(terms, Is.EqualTo(new[] { "device:3", "result:failed", "bytes:512", "block:300" }));
+        }
+
+        private string[] TextsThrough(string words, params BusTraceMark[] marks)
+        {
+            Assert.That(BusTransferShown.TryMake(words, out BusTransferShown shown, out string error), Is.True, error);
+            BusTransferRow.Update(_source, Clock, _rows);
+            BusStoryLine.Tell("scsi", _rows, marks, BusTransferFilter.None, shown, string.Empty, Clock, _lines);
+            return Texts();
+        }
+
         private void Tell(BusTransferFilter filter, string find, params BusTraceMark[] marks)
         {
             BusTransferRow.Update(_source, Clock, _rows);

@@ -53,6 +53,7 @@ GUIDES = [
     ("docs/Debugger_Window.md", "The debugger window"),
     ("docs/Debugging_With_VS_Code.md", "Debugging with Visual Studio Code"),
     ("docs/MCP.md", "Controlling RetroCore through MCP"),
+    ("docs/Bus_Filter.md", "Filtering the bus monitor"),
     ("docs/Ethernet_Networking_Guide.md", "Ethernet networking"),
 ]
 

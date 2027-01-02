@@ -41,8 +41,33 @@ namespace RetroCore.Buses.Econet
     /// A record holds no data bytes; an <see cref="EconetTransferReader"/> keeps them while it follows the
     /// same frames, and tells the traffic as messages from one station to another.</para>
     /// </remarks>
-    public sealed class EconetBusActivitySource : TracedBusActivitySourceBase, IBusTransferSource, IBusEventSource, IBusMemberSource
+    public sealed class EconetBusActivitySource : TracedBusActivitySourceBase, IBusTransferSource, IBusEventSource, IBusMemberSource, IBusFilterFields
     {
+        // The keys this bus's own recording test takes as keeping terms.
+        private static readonly string[] s_ownFilterKeys = { "station", "port" };
+
+        private static readonly BusFilterField s_fromField = BusFilterField.OfDecimal("from", "the station that sends the frame", 0, 255);
+
+        // What this bus can filter on, in the order of the Field* constants. The numbers of kind: are the Shape* ones.
+        private static readonly BusFilterField[] s_filterFields =
+        {
+            BusFilterField.OfNames("kind", "the kind of frame", new[]
+            {
+                new BusFilterValue("scout", 1L << ShapeScout, "the first frame of a handshake, with the port"),
+                new BusFilterValue("data", 1L << ShapeData, "the frame with the data"),
+                new BusFilterValue("ack", 1L << ShapeAck, "an acknowledge", "acknowledge"),
+            }),
+            s_fromField,
+            BusFilterField.OfDecimal("to", "the station the frame is for; 255 is every station", 0, 255),
+            BusFilterField.OfEither("station", "the station that sends the frame or the one it is for", s_fromField, FieldFrom, FieldTo, "who"),
+            BusFilterField.OfHex("port", "the port of a scout; the other frames do not carry it", 0, 0xFF),
+        };
+
+        private const int FieldKind = 0;
+        private const int FieldFrom = 1;
+        private const int FieldTo = 2;
+        private const int FieldPort = 4;
+
         /// <summary>Station numbers are a byte.</summary>
         private const int StationCount = 256;
 
@@ -147,6 +172,25 @@ namespace RetroCore.Buses.Econet
         }
 
         /// <inheritdoc/>
+        public IReadOnlyList<BusFilterField> FilterFields => s_filterFields;
+
+        /// <inheritdoc/>
+        public long FilterFieldValue(in BusTraceRecord record, int field)
+        {
+            // As ObserveFrame makes a record: the receiver as address; in the member the sender (bits 0-7), bytes 4
+            // and 5 of the frame (bits 8-15 and 16-23) and the shape (from bit 24). Byte 5 of a scout is its port.
+            int shape = (record.Member >> ShapeShift) & 3;
+            switch (field)
+            {
+                case FieldKind: return shape;
+                case FieldFrom: return record.Member & 0xFF;
+                case FieldTo: return record.Address;
+                case FieldPort: return shape == ShapeScout ? (record.Member >> 16) & 0xFF : BusRecordFilter.NoValue;
+                default: return BusRecordFilter.NoValue;
+            }
+        }
+
+        /// <inheritdoc/>
         protected override void Hook()
         {
             _transfers.StartAgain();
@@ -159,6 +203,9 @@ namespace RetroCore.Buses.Econet
         {
             _bus.SetFrameObserver(null);
         }
+
+        /// <inheritdoc/>
+        protected override string[] OwnFilterKeys => s_ownFilterKeys;
 
         /// <inheritdoc/>
         protected override bool CheckTerm(in BusTraceFilterTerm term, out string error)

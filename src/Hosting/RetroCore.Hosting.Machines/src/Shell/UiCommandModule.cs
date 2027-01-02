@@ -441,6 +441,19 @@ namespace RetroCore.Hosting.Machines.Shell
             Answer(ctx, Window(ctx)?.ShowBusTransfers(new BusTransferFilter(device, BusTransferFilter.Every, errors), find ?? string.Empty));
         }
 
+        /// <summary>Show the records, or the story, of the page in front through a filter.</summary>
+        /// <param name="terms">The filter.</param>
+        /// <param name="story">Filter the story, not the records.</param>
+        /// <param name="ctx">Context.</param>
+        [Command("ui.bus.filter", Description = "Filter what the page in front of the Bus Activity window shows: ui.bus.filter kind:bytes -command:unlisten. The page goes to its list of records. The terms are the filter words of the bus (bus.fields <bus> lists them); a minus sign in front hides; no terms shows everything again. --story filters the story instead, one line for each piece of work, in words that are the same on every bus: ui.bus.filter --story device:8 -result:ok (device:, channel:, result:ok,failed,note,going, bytes:, block:, text:\"words\"). Nothing changes in what the bus records (that is bus.filter). 'ui.state' tells the filter in use, and why one was refused. Window app only.")]
+        public void BusFilter(
+            [Arg(Name = "terms", Description = "The filter, e.g. kind:bytes -command:unlisten. Omit to show everything.", Rest = true)] string terms,
+            [Opt(Name = "story", Description = "Filter the story (the transfers), not the records.")] bool story,
+            ICommandContext ctx)
+        {
+            Answer(ctx, Window(ctx)?.FilterBusLists((terms ?? string.Empty).Trim(), story));
+        }
+
         /// <summary>Open the debugger window, or bring it to the front.</summary>
         /// <param name="ctx">Context.</param>
         [Command("ui.debugger.open", Description = "Open the debugger window, or bring it to the front. Window app only.")]

@@ -39,13 +39,15 @@ namespace RetroCore.Commands.BuiltIn.Modules
         /// <param name="bus">The bus's id or name, or <c>all</c>.</param>
         /// <param name="after">The number of the last record read; from the oldest kept when omitted.</param>
         /// <param name="count">The most records to give.</param>
+        /// <param name="show">A filter for what is given.</param>
         /// <param name="json">True for JSON.</param>
         /// <param name="ctx">Dispatch context.</param>
-        [Command("bus.read", Description = "Read what a bus recorded after a record you know, to follow it: bus.read iec --after 1200. Give the number of the last record you read; the answer ends with the number to give next time. all reads every bus and the CPU trace in order. --json gives {clockHz, records:[{record, cycles, seconds, bus, text}]}.", RequiresMachineThread = true)]
+        [Command("bus.read", Description = "Read what a bus recorded after a record you know, to follow it: bus.read iec --after 1200. Give the number of the last record you read; the answer ends with the number to give next time. all reads every bus and the CPU trace in order. --show=\"kind:bytes -command:unlisten\" gives only what that filter shows, in the bus's filter words (bus.fields) or @name of a saved filter. To wait for what comes next, use bus.follow. --json gives {clockHz, records:[{record, cycles, seconds, bus, text}]}.", RequiresMachineThread = true)]
         public void Read(
             [Arg(Name = "bus", Description = "The bus id or name, or all.", Required = true)] string bus,
             [Opt(Name = "after", Description = "Only records with a higher number than this.")] string after,
             [Opt(Name = "count", Description = "The most records to give (default 200).")] string count,
+            [Opt(Name = "show", Description = "Give only what this filter shows, in the bus's filter words (bus.fields), or @name of a saved filter. What is recorded stays as it is.")] string show,
             [Opt(Name = "json", Description = "Answer in JSON.")] bool json,
             ICommandContext ctx)
         {
@@ -63,7 +65,7 @@ namespace RetroCore.Commands.BuiltIn.Modules
                 ctx.Output.WriteError("bus.read: --count is a number from 1, not '" + count + "'.");
                 return;
             }
-            if (!TryGetTimeline(ctx, bus, out BusTraceTimeline? timeline, out bool all) || !TryGetMachine(ctx, out MachineBase machine))
+            if (!TryGetShownTimeline(ctx, "bus.read", bus, show, out BusTraceTimeline? timeline, out bool all) || !TryGetMachine(ctx, out MachineBase machine))
             {
                 return;
             }
@@ -282,17 +284,23 @@ namespace RetroCore.Commands.BuiltIn.Modules
         /// <param name="bus">The bus's id or name.</param>
         /// <param name="count">How many; 0 for all.</param>
         /// <param name="errors">True for those that went wrong only.</param>
+        /// <param name="show">A filter in the words for transfers, or @name of a saved one; empty for all.</param>
         /// <param name="json">True for JSON.</param>
         /// <param name="ctx">Dispatch context.</param>
-        [Command("bus.transfers", Description = "List what a bus did in the words of its user, the newest last: LOAD, SAVE, directory, disk command, status and print on the IEC bus; reads, writes and questions to the disks on SCSI and ATA; messages on Econet; the work of each card on ISA. bus.transfers iec 50 gives the last 50 (default 20, 0 = all); --errors only those that went wrong. Each line: number, time, what, result, bytes, how long, how, records. The bus's trace must have been on. The memory has none. --json gives {clockHz, transfers:[...]}.", RequiresMachineThread = true)]
+        [Command("bus.transfers", Description = "List what a bus did in the words of its user, the newest last: LOAD, SAVE, directory, disk command, status and print on the IEC bus; reads, writes and questions to the disks on SCSI and ATA; messages on Econet; the work of each card on ISA. bus.transfers iec 50 gives the last 50 (default 20, 0 = all); --errors only those that went wrong. --show gives only the transfers a filter shows, in words that are the same on every bus: bus.transfers iec --show \"device:8 -result:ok\" (device:, channel:, result:ok,failed,note,going, bytes:, block:, text:\"words\"; a minus sign in front hides; @name is a filter saved from the story of the Bus Activity window). Each line: number, time, what, result, bytes, how long, how, records. The bus's trace must have been on. The memory has none. --json gives {clockHz, transfers:[...]}.", RequiresMachineThread = true)]
         public void Transfers(
             [Arg(Name = "bus", Description = "The bus id or name.", Required = true)] string bus,
             [Arg(Name = "count", Description = "How many of the newest (default 20, 0 = all).", Required = false)] string count,
             [Opt(Name = "errors", Description = "Only transfers that went wrong.")] bool errors,
+            [Opt(Name = "show", Description = "Give only the transfers this filter shows, e.g. \"device:8 -result:ok\", or @name of a saved filter for transfers.")] string show,
             [Opt(Name = "json", Description = "Answer in JSON.")] bool json,
             ICommandContext ctx)
         {
             int wanted = DefaultTransferCount;
+            if (!TryGetTransfersShown(ctx, show, out BusTransferShown shown))
+            {
+                return;
+            }
             if (!string.IsNullOrWhiteSpace(count) && !int.TryParse(count, NumberStyles.None, CultureInfo.InvariantCulture, out wanted))
             {
                 ctx.Output.WriteError("bus.transfers: the count is a whole number, not '" + count + "'.");
@@ -306,7 +314,7 @@ namespace RetroCore.Commands.BuiltIn.Modules
             List<BusTransfer> chosen = new List<BusTransfer>();
             for (int i = all.Count - 1; i >= 0 && (wanted == 0 || chosen.Count < wanted); i--)
             {
-                if (!errors || all[i].IsFailed)
+                if ((!errors || all[i].IsFailed) && (shown.IsEmpty || shown.Shows(new BusTransferRow(source, all[i], clockHz))))
                 {
                     chosen.Add(all[i]);
                 }
@@ -314,12 +322,34 @@ namespace RetroCore.Commands.BuiltIn.Modules
             chosen.Reverse();
             if (chosen.Count == 0 && !json)
             {
-                ctx.Output.WriteLine(errors ? "No transfer went wrong." : "No transfer yet.");
+                ctx.Output.WriteLine(!shown.IsEmpty ? "No transfer fits the filter " + shown.Text + "." : errors ? "No transfer went wrong." : "No transfer yet.");
                 return;
             }
             StringWriter text = new StringWriter();
             BusTraceWriter.WriteTransfers(text, source, chosen, json ? BusTraceFormat.Json : BusTraceFormat.Text, clockHz, false, false);
             WriteLines(ctx, text);
+        }
+
+        // The filter of --show for transfers: the words themselves, or @name of one saved for transfers.
+        private bool TryGetTransfersShown(ICommandContext ctx, string? show, out BusTransferShown shown)
+        {
+            string text = (show ?? string.Empty).Trim();
+            if (text.StartsWith("@", StringComparison.Ordinal))
+            {
+                string name = text.Substring(1);
+                if (!FilterStore.TryGet(BusTransferShown.SavedKind, name, out text))
+                {
+                    shown = BusTransferShown.Everything;
+                    ctx.Output.WriteError("bus.transfers: no filter '" + name + "' is saved for transfers.");
+                    return false;
+                }
+            }
+            if (!BusTransferShown.TryMake(text, out shown, out string error))
+            {
+                ctx.Output.WriteError("bus.transfers: " + error);
+                return false;
+            }
+            return true;
         }
 
         /// <summary>Shows one transfer with its steps.</summary>

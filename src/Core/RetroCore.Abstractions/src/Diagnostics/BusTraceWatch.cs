@@ -36,6 +36,7 @@ namespace RetroCore.Abstractions.Diagnostics
         private readonly BusTraceWatchHit _hit;
         private readonly BusTraceRecorded _handler;
         private bool _started;
+        private BusRecordFilter? _filter;
 
         private BusTraceWatch(IBusTraceSource trace, string text, List<BusTraceFilterTerm> terms, BusTraceWatchHit hit)
         {
@@ -57,8 +58,15 @@ namespace RetroCore.Abstractions.Diagnostics
         /// <returns>The line.</returns>
         public static string HelpFor(IBusTraceSource trace)
         {
-            return trace is IBusEventSource source
-                ? source.EventHelp
+            string words = trace is IBusFilterFields fields
+                ? BusRecordFilter.DescribeKeys(fields) + ", text:\"words\""
+                : string.Empty;
+            if (trace is IBusEventSource source)
+            {
+                return source.EventHelp + (words.Length > 0 ? "; or the filter words of the bus, a minus sign in front to leave events out: " + words : string.Empty);
+            }
+            return words.Length > 0
+                ? words
                 : "text:\"words to look for in a record, as bus.dump prints it\"";
         }
 
@@ -75,26 +83,54 @@ namespace RetroCore.Abstractions.Diagnostics
             if (hit == null) throw new ArgumentNullException(nameof(hit));
             watch = null;
             List<BusTraceFilterTerm> terms = new List<BusTraceFilterTerm>();
-            if (!BusTraceFilterText.TryParseEvent(text, terms, out error))
+            IBusEventSource? source = trace as IBusEventSource;
+            IBusFilterFields? fields = trace as IBusFilterFields;
+            bool isEvent = source != null || fields == null;
+            if (isEvent)
+            {
+                isEvent = BusTraceFilterText.TryParseEvent(text, terms, out error);
+                for (int i = 0; isEvent && i < terms.Count; i++)
+                {
+                    if (source != null)
+                    {
+                        isEvent = source.CheckEventTerm(terms[i], out error);
+                    }
+                    else if (terms[i].Key != "text" || terms[i].Values.Length == 0)
+                    {
+                        error = "This bus knows only text:, not '" + terms[i].Key + "'.";
+                        isEvent = false;
+                    }
+                }
+                if (isEvent)
+                {
+                    watch = new BusTraceWatch(trace, text!.Trim(), terms, hit);
+                    return true;
+                }
+            }
+            else
+            {
+                error = "Say which event to look for, in the filter words of this bus: " + HelpFor(trace) + ".";
+            }
+
+            // Not one of the bus's events: the same words may be a filter in the words the bus hands out, a minus
+            // sign too (kind:irq -irq:5). The refusal of the event stays when it is not that either.
+            if (fields == null || string.IsNullOrWhiteSpace(text))
             {
                 return false;
             }
-            for (int i = 0; i < terms.Count; i++)
+            // When every word is one of the bus's own event words, the refusal above is the answer (on the IEC bus:
+            // "the trace's filter leaves out the line changes"), and the words are not tried as a filter.
+            if (source != null && !HasWordOutsideTheEvents(text, source.EventHelp))
             {
-                if (trace is IBusEventSource source)
-                {
-                    if (!source.CheckEventTerm(terms[i], out error))
-                    {
-                        return false;
-                    }
-                }
-                else if (terms[i].Key != "text" || terms[i].Values.Length == 0)
-                {
-                    error = "This bus knows only text:, not '" + terms[i].Key + "'.";
-                    return false;
-                }
+                return false;
             }
-            watch = new BusTraceWatch(trace, text!.Trim(), terms, hit);
+            if (!BusRecordFilter.TryCompile(text, fields, trace.DescribeRecord, out BusRecordFilter? filter, out string filterError))
+            {
+                error = source == null ? filterError : error + " As a filter in the bus's words: " + filterError;
+                return false;
+            }
+            error = string.Empty;
+            watch = new BusTraceWatch(trace, text.Trim(), new List<BusTraceFilterTerm>(), hit) { _filter = filter };
             return true;
         }
 
@@ -141,6 +177,43 @@ namespace RetroCore.Abstractions.Diagnostics
             }
         }
 
+        // Whether a text has a term that cannot be one of the bus's events: one with a minus sign, or a key the
+        // bus's list of event words does not name.
+        private static bool HasWordOutsideTheEvents(string text, string eventHelp)
+        {
+            List<BusTraceFilterTerm> terms = new List<BusTraceFilterTerm>();
+            if (!BusTraceFilterText.TryParseShown(text, terms, out _))
+            {
+                return false;
+            }
+            for (int i = 0; i < terms.Count; i++)
+            {
+                if (terms[i].TakesAway || !NamesWord(eventHelp, terms[i].Key))
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        // Whether a list of event words names this one: as "word:" or as a word by itself.
+        private static bool NamesWord(string help, string word)
+        {
+            int at = help.IndexOf(word, StringComparison.OrdinalIgnoreCase);
+            while (at >= 0)
+            {
+                int end = at + word.Length;
+                bool startsWord = at == 0 || help[at - 1] == ' ';
+                bool endsWord = end == help.Length || help[end] == ':' || help[end] == ' ';
+                if (startsWord && endsWord)
+                {
+                    return true;
+                }
+                at = help.IndexOf(word, at + 1, StringComparison.OrdinalIgnoreCase);
+            }
+            return false;
+        }
+
         private void OnRecorded(in BusTraceRecord record)
         {
             // A watch stopped by the one before it in the same round is still called once more.
@@ -152,6 +225,10 @@ namespace RetroCore.Abstractions.Diagnostics
 
         private bool Matches(in BusTraceRecord record)
         {
+            if (_filter != null)
+            {
+                return _filter.Shows(in record);
+            }
             if (_trace is IBusEventSource source)
             {
                 return source.EventMatches(_terms, in record);

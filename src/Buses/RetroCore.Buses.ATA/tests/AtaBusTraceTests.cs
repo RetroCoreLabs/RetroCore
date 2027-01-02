@@ -119,6 +119,73 @@ namespace RetroCore.Buses.ATA.Tests
         }
 
         /// <summary>
+        /// The fields the channel hands out give the same answer for a recorded event as its own recording test:
+        /// a filter for what is shown, over everything recorded, lets through as many as the recording filter kept.
+        /// </summary>
+        /// <param name="filter">
+        /// The filter.
+        /// </param>
+        /// <param name="expected">
+        /// How many events of a one-sector read it lets through.
+        /// </param>
+        [TestCase("kind:command", 1)]
+        [TestCase("kind:data", 256)]
+        [TestCase("reg:count,lba-low", 2)]
+        [TestCase("kind:write reg:6", 1)]
+        [TestCase("kind:write register:drive-head", 1)]
+        [TestCase("drive:1", 0)]
+        [TestCase("who:slave", 0)]
+        [TestCase("kind:data dir:in", 256)]
+        [TestCase("kind:data dir:out", 0)]
+        [TestCase("kind:command value:20", 1)]
+        public void TheFieldsPickTheSameEventsForWhatIsShown(string filter, int expected)
+        {
+            AtaBusActivitySource trace = (AtaBusActivitySource)_bus.GetBusTrace("IDE", null);
+            trace.SetTracing(true);
+            ReadSector5();
+
+            Assert.That(BusRecordFilter.TryCompile(filter, trace, trace.DescribeRecord, out BusRecordFilter? shown, out string error), Is.True, error);
+            int count = 0;
+            for (int i = 0; i < trace.Recorder.Count; i++)
+            {
+                if (shown!.Shows(trace.Recorder.Get(i))) count++;
+            }
+            Assert.That(count, Is.EqualTo(expected));
+        }
+
+        /// <summary>
+        /// A term with a minus sign takes those events away from what is recorded, and a keeping term on a field the
+        /// channel's own test does not know (dir:) limits it too.
+        /// </summary>
+        /// <param name="filter">
+        /// The recording filter.
+        /// </param>
+        /// <param name="fewer">
+        /// How many events fewer a one-sector read leaves than with no filter; -1 when only <paramref name="left"/> counts.
+        /// </param>
+        /// <param name="left">
+        /// How many events are left; -1 when only <paramref name="fewer"/> counts.
+        /// </param>
+        [TestCase("-kind:data", 256, -1)]
+        [TestCase("-reg:count,lba-low", 2, -1)]
+        [TestCase("-kind:command -kind:data", 257, -1)]
+        [TestCase("kind:data -dir:in", -1, 0)]
+        [TestCase("kind:data,command dir:out", -1, 1)]
+        public void ATermWithMinus_TakesThoseEventsAwayFromWhatIsRecorded(string filter, int fewer, int left)
+        {
+            AtaBusActivitySource trace = (AtaBusActivitySource)_bus.GetBusTrace("IDE", null);
+            trace.SetTracing(true);
+            ReadSector5();
+            int all = trace.Recorder.Count;
+            trace.Recorder.Clear();
+
+            Assert.That(trace.TrySetFilter(filter, out string error), Is.True, error);
+            ReadSector5();
+
+            Assert.That(trace.Recorder.Count, Is.EqualTo(left >= 0 ? left : all - fewer));
+        }
+
+        /// <summary>
         /// Terms the channel does not know are refused in plain words.
         /// </summary>
         /// <param name="filter">
@@ -127,7 +194,8 @@ namespace RetroCore.Buses.ATA.Tests
         /// <param name="expected">
         /// Words the error must contain.
         /// </param>
-        [TestCase("port:1F0", "knows reg:, kind: and drive:")]
+        [TestCase("port:1F0", "has no 'port:'. It knows: kind:, reg:, drive:, dir:, value:")]
+        [TestCase("-reg:9", "is not a value for reg:")]
         [TestCase("reg:9", "is not an ATA register")]
         [TestCase("kind:irq", "is not a kind the IDE channel records")]
         [TestCase("drive:2", "is not a drive")]
