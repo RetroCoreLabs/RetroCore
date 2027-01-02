@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+### Added - machine.newdisk makes any kind of disk a drive offers
+- `machine.newdisk` lists the kinds of new disk of a drive, the formatted ones first, and `--kind <id>` picks one.
+  `--size <id>` still works and takes the same ids. A formatted kind is made from its layout. Giving `--kind` and
+  `--size` with two different ids is refused.
+
 ### Added - free ROMs by command (2027-01-02)
 - `machine.rom.download` fetches the free ROM files known for the attached machine's missing ROMs, or for one slot. The
   message about a missing ROM names the command where a free file is known.

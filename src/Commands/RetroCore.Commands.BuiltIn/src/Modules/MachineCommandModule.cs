@@ -2380,32 +2380,51 @@ namespace RetroCore.Commands.BuiltIn.Modules
         }
 
         /// <summary>
-        /// Create a new, empty disk image at exactly one of the sizes a drive offers, or list those sizes.
+        /// Create a new, empty disk image as exactly one of the kinds a drive offers, or list those kinds.
         /// </summary>
         /// <remarks>
         /// <para>
-        /// The file is made at its full size at once and never changes size afterwards. A bare file name
-        /// goes into the machine's own folder for that kind of drive (for a hard-disk slot, its HardDisks
-        /// folder). The file is not mounted; <c>machine.mount</c> does that.
+        /// A kind is a size of hard disk, an unformatted floppy, or a formatted disk with an empty
+        /// file system. The file is made at its full size at once and never changes size afterwards.
+        /// A bare file name goes into the machine's own folder for that kind of drive (for a
+        /// hard-disk slot, its HardDisks folder). The file is not mounted; <c>machine.mount</c> does that.
         /// </para>
         /// <para>
-        /// Without <c>--size</c> the command lists the sizes the drive offers. The PC/AT offers the drive
-        /// types of the BIOS it has loaded, so the BIOS sees all of the new disk.
+        /// Without <c>--kind</c> and <c>--size</c> the command lists the kinds the drive offers, the
+        /// formatted ones first. The two options take the same ids: <c>--size</c> is the older name,
+        /// kept for the hard disk sizes. The PC/AT offers the drive types of the BIOS it has loaded,
+        /// so the BIOS sees all of the new disk.
         /// </para>
         /// </remarks>
-        /// <param name="slot">Slot id (see <c>machine.slots</c>).</param>
-        /// <param name="path">The new file, or a bare file name for the slot's media folder. Not needed to list the sizes.</param>
-        /// <param name="unit">Unit number within the slot (default 0).</param>
-        /// <param name="size">Size id from the list (for the PC/AT, the drive type number).</param>
-        /// <param name="vhd">true: a fixed VHD (the disk bytes plus a 512-byte trailer with the geometry). Default: a raw image.</param>
-        /// <param name="ctx">Dispatch context.</param>
-        [Command("machine.newdisk", Category = CommandCategories.Media, Description = "Create a new, empty disk image at exactly a size the drive offers (it never grows afterwards). Without --size, list the sizes.")]
+        /// <param name="slot">
+        /// Slot id (see <c>machine.slots</c>).
+        /// </param>
+        /// <param name="path">
+        /// The new file, or a bare file name for the slot's media folder. Not needed to list the kinds.
+        /// </param>
+        /// <param name="unit">
+        /// Unit number within the slot (default 0).
+        /// </param>
+        /// <param name="size">
+        /// Id from the list (for the PC/AT, the drive type number). The same as <paramref name="kind"/>.
+        /// </param>
+        /// <param name="kind">
+        /// Id of the kind of disk from the list.
+        /// </param>
+        /// <param name="vhd">
+        /// true: a fixed VHD (the disk bytes plus a 512-byte trailer with the geometry). Default: a raw image.
+        /// </param>
+        /// <param name="ctx">
+        /// Dispatch context.
+        /// </param>
+        [Command("machine.newdisk", Category = CommandCategories.Media, Description = "Create a new, empty disk image as exactly one of the kinds the drive offers: a hard disk size, an unformatted floppy or a formatted disk (it never grows afterwards). Without --kind or --size, list the kinds.")]
         public void NewDisk(
             [Arg(Name = "slot", Description = "Slot id — see machine.slots.")] string slot,
-            [Arg(Name = "path", Description = "The new file, or a bare file name for the slot's media folder. Omit to list the sizes.", Required = false)] string path,
+            [Arg(Name = "path", Description = "The new file, or a bare file name for the slot's media folder. Omit to list the kinds.", Required = false)] string path,
             [Opt(Name = "unit", Description = "Unit number within the slot (default 0).")] string unit,
-            [Opt(Name = "size", Description = "Size id from the list, e.g. a PC/AT drive type number, or HD-20 for a CMD HD. Omit to list the sizes.")] string size,
-            [Opt(Name = "vhd", Description = "true: a fixed VHD file (the disk plus a 512-byte trailer with the geometry). Default: a raw image.")] string vhd,
+            [Opt(Name = "size", Description = "Id from the list, e.g. a PC/AT drive type number, or HD-20 for a CMD HD. The same as --kind. Omit both to list the kinds.")] string size,
+            [Opt(Name = "kind", Description = "Id of the kind of disk from the list, e.g. HD-20 for a CMD HD. Omit it and --size to list the kinds.")] string kind,
+            [Opt(Name = "vhd", Description = "true: a fixed VHD file (the disk plus a 512-byte trailer with the geometry), for a hard disk size that has cylinders, heads and sectors. Default: a raw image.")] string vhd,
             ICommandContext ctx)
         {
             if (!_session.IsAttached || _session.Current is not IStorageMountable mountable)
@@ -2426,6 +2445,17 @@ namespace RetroCore.Commands.BuiltIn.Modules
                 return;
             }
 
+            // --kind and --size name an entry of the same list; --size is the name the hard disk
+            // sizes had before the list could hold floppies and formatted disks.
+            bool hasKind = !string.IsNullOrWhiteSpace(kind);
+            bool hasSize = !string.IsNullOrWhiteSpace(size);
+            if (hasKind && hasSize && !string.Equals(kind.Trim(), size.Trim(), StringComparison.OrdinalIgnoreCase))
+            {
+                ctx.Output.WriteError("machine.newdisk: --kind '" + kind.Trim() + "' and --size '" + size.Trim() + "' name two different disks. Give one of them.");
+                return;
+            }
+            string chosen = hasKind ? kind.Trim() : hasSize ? size.Trim() : string.Empty;
+
             IReadOnlyList<StorageImageSize> sizes = mountable.GetImageSizes(slot, unitNum);
             if (sizes.Count == 0)
             {
@@ -2433,9 +2463,9 @@ namespace RetroCore.Commands.BuiltIn.Modules
                 return;
             }
 
-            if (string.IsNullOrWhiteSpace(size))
+            if (chosen.Length == 0)
             {
-                ctx.Output.WriteLine("Sizes for a new disk in " + slot + ":" + unitNum + " (use --size <id>):");
+                ctx.Output.WriteLine("Kinds of new disk for " + slot + ":" + unitNum + " (pick one with --kind <id>):");
                 for (int i = 0; i < sizes.Count; i++)
                 {
                     StorageImageSize z = sizes[i];
@@ -2473,7 +2503,8 @@ namespace RetroCore.Commands.BuiltIn.Modules
             try { absPath = Path.GetFullPath(target); }
             catch (Exception ex) { ctx.Output.WriteError("Bad path: " + ex.Message); return; }
 
-            if (!mountable.CreateImage(slot, unitNum, size.Trim(), absPath, ParseBoolOpt(vhd), out string? problem))
+            // The maker of the formatted kinds is handed in here: the machine packages do not know the disk formats.
+            if (!mountable.CreateImage(slot, unitNum, chosen, absPath, ParseBoolOpt(vhd), RetroCore.Media.DiskFiles.BlankDiskImageMaker.Instance, out string? problem))
             {
                 ctx.Output.WriteError("machine.newdisk: nothing created: " + problem + ".");
                 return;

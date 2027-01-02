@@ -1867,18 +1867,19 @@ Options:
 
 ### `machine.newdisk`
 
-Create a new, empty disk image at exactly a size the drive offers (it never grows afterwards). Without --size, list the sizes.
+Create a new, empty disk image as exactly one of the kinds the drive offers: a hard disk size, an unformatted floppy or a formatted disk (it never grows afterwards). Without --kind or --size, list the kinds.
 
 Arguments:
 
  - `slot` (optional) — Slot id — see machine.slots.
- - `path` (optional) — The new file, or a bare file name for the slot's media folder. Omit to list the sizes.
+ - `path` (optional) — The new file, or a bare file name for the slot's media folder. Omit to list the kinds.
 
 Options:
 
  - `--unit` — Unit number within the slot (default 0).
- - `--size` — Size id from the list, e.g. a PC/AT drive type number, or HD-20 for a CMD HD. Omit to list the sizes.
- - `--vhd` — true: a fixed VHD file (the disk plus a 512-byte trailer with the geometry). Default: a raw image.
+ - `--size` — Id from the list, e.g. a PC/AT drive type number, or HD-20 for a CMD HD. The same as --kind. Omit both to list the kinds.
+ - `--kind` — Id of the kind of disk from the list, e.g. HD-20 for a CMD HD. Omit it and --size to list the kinds.
+ - `--vhd` — true: a fixed VHD file (the disk plus a 512-byte trailer with the geometry), for a hard disk size that has cylinders, heads and sectors. Default: a raw image.
 
 ### `machine.nvram.clear`
 
