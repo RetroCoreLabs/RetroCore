@@ -734,7 +734,14 @@ namespace RetroCore.CPU.Intelx86.Instructions
             byte gateType = (byte)(access & 0x0F);
             bool isInterruptGate = gateType == 0x6 || gateType == 0xE;     // 16/32-bit interrupt gate
             bool isTrapGate      = gateType == 0x7 || gateType == 0xF;     // 16/32-bit trap gate
-            if (gateType != 0x5 && !isInterruptGate && !isTrapGate)
+            // Types E and F, the 32-bit gates, are gates on the 80386 and later only. An 80286 does not know
+            // them: "Numeric values of 8-15 in bits 3-0 of the access byte for control descriptors will cause a
+            // protection exception on the 80286" (80286 and 80287 Programmer's Reference Manual, 1987,
+            // 210498-005, Appendix D, item 4, page D-1), and the INT page has the exception: "Descriptor AR byte
+            // must indicate interrupt gate, trap gate, or task gate else #GP(vector number X 8+2+EXT)" (page
+            // B-49). Until this was written an 80286 went through a 32-bit gate.
+            bool gateTypeNotKnown = (gateType & 0x8) != 0 && cpu.Level < (byte)CpuLevel.Intel80386;
+            if ((gateType != 0x5 && !isInterruptGate && !isTrapGate) || gateTypeNotKnown)
             {
                 RetroCore.Common.Logger.Log(
                     $"[8086] INT {vector:X2} in protected mode: gate type {gateType:X1} is not an interrupt/trap/task gate — #GP({gateErrorCode:X4})",

@@ -141,7 +141,7 @@ namespace RetroCore.CPU.Intelx86.Translation
             // System descriptor (S=0). Distinguish TSS vs task gate.
             if ((access5 & 0x10) != 0) return false;
             byte type = (byte)(access5 & 0x0F);
-            bool isTss = type == 0x9 || type == 0xB || type == 0x1 || type == 0x3;
+            bool isTss = IsTssType(ref cpu, type);
             if (!isTss && type != 0x5) return false;
 
             // Who may switch. The descriptor the program names - the TSS, or the task gate - must not be more
@@ -326,6 +326,25 @@ namespace RetroCore.CPU.Intelx86.Translation
             return Instructions.Instructions.VectorGeneralProtection;
         }
 
+        // Whether the type field (bits 3-0 of the access byte) of a system descriptor is a TSS for this processor:
+        // 1 (available) and 3 (busy) are the 16-bit TSS, on every processor with protected mode; 9 and B are the
+        // 32-bit TSS, which only the 80386 and later know. "The 80386 uses more descriptor types than the 80286.
+        // Numeric values of 8-15 in bits 3-0 of the access byte for control descriptors will cause a protection
+        // exception on the 80286" (80286 and 80287 Programmer's Reference Manual, 1987, 210498-005, Appendix D,
+        // item 4, page D-1; Figure 6-4, page 6-6: "9-F = RESERVED BY INTEL"). The exception is the one each
+        // caller raises for a descriptor that is not a TSS. Until this was written an 80286 took types 9 and B
+        // for a TSS and switched to it. The same rule for the gates is at CallGate.TryDispatch and at the gate
+        // type check of RaiseProtectedInterruptInternal.
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        internal static bool IsTssType(ref CpuState8086 cpu, byte type)
+        {
+            if (type == 0x1 || type == 0x3)
+            {
+                return true;
+            }
+            return (type == 0x9 || type == 0xB) && cpu.Level >= (byte)CpuLevel.Intel80386;
+        }
+
         // Raises a fault found by a check that is made before the old task's state is saved. Such a fault is
         // taken in the old task: "Any errors up to this point occur in the context of the current task ... This
         // lets the return address for the exception handler point to the error-generating instruction" (386 DX
@@ -383,7 +402,7 @@ namespace RetroCore.CPU.Intelx86.Translation
             // a code or data segment has other meanings, and a writable data segment that was loaded once (type
             // 3: writable, accessed) has the same four bits as a busy 16-bit TSS. Until this was checked a task
             // gate that named such a data segment switched to it as if it were a TSS.
-            if ((newAccess & 0x10) != 0 || (newType != 0x9 && newType != 0xB && newType != 0x1 && newType != 0x3))
+            if ((newAccess & 0x10) != 0 || !IsTssType(ref cpu, newType))
             {
                 RaiseBeforeSwitch(ref cpu, VectorForUnusableTssSelector(ref cpu, way), newTssSelector, onInstruction, external,
                     "does not name a TSS");
