@@ -28,6 +28,10 @@ namespace RetroCore.Machines.TDV2200
     /// The firmware never addresses 4000-BFFF. Nothing is fitted there in this model; every access
     /// is counted in <see cref="UnmappedAccesses"/> so a test can prove it stays zero.
     /// </remarks>
+    // A part of the memory map, not one chip: no maker, part number or year is stated.
+    [Chip(0,
+        Name = "TD720 graphics board memory",
+        Description = "The 64 KB address space of the processor on the TD720 graphics board: the two program ROMs, the window to the picture memory at C000-DFFF and the work RAM.")]
     public sealed class Td720Memory : ChipBase, IMemoryDevice
     {
         /// <summary>

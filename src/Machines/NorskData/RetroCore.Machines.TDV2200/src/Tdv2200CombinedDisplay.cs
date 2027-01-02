@@ -36,6 +36,10 @@ namespace RetroCore.Machines.TDV2200
     ///  - Graphics latch bit 5 and port 60 bit 3 are not acted on here: what they do to the video
     ///    is a guess (facts file).
     /// </remarks>
+    // The picture of two boards as one, not a chip: no maker, part number or year is stated.
+    [Chip(0,
+        Name = "Screen (text and graphics)",
+        Description = "The one picture of the TDV 2200/9 S: the text of the main board with the dots of the TD720 graphics board over it.")]
     public sealed class Tdv2200CombinedDisplay : IDisplayChip
     {
         private readonly TdvDisplay _text;
