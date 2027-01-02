@@ -531,5 +531,57 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
             Assert.That(result[0], Is.EqualTo(result[2]), "the elements before and after");
             Assert.That(result[0], Is.Not.EqualTo(Untouched), "the element before is written");
         }
+
+        /// <summary>
+        /// VSQRT of an element that is zero or negative: both give zero, and the negative one sets bit 11 of status register 1, invalid operation.
+        /// </summary>
+        /// <remarks>
+        /// Read in the microprogram (014004B, 014005B, 014023B to 014032B); the manual says nothing about it.
+        /// </remarks>
+        /// <param name="element">
+        /// The second element.
+        /// </param>
+        /// <param name="invalid">
+        /// Whether bit 11 is set.
+        /// </param>
+        [TestCase(0.0, false)]
+        [TestCase(-4.0, true)]
+        public void SquareRootOfZeroOrLess(double element, bool invalid)
+        {
+            uint seen = 0;
+            uint[] result = Run(0xFF4F, 0x0B, [VA, 1, VC, 1, 3], F(4, element, 9), [], 3, inspect: cpu => seen = cpu.Regs.S1 & (1u << 11));
+            Assert.That(result, Is.EqualTo(F(2, 0, 3)));
+            Assert.That(seen != 0, Is.EqualTo(invalid));
+        }
+
+        /// <summary>
+        /// VSIN and VCOS of an angle that is too large: the result is zero and bit 16 of status register 1 is set, illegal operand value.
+        /// </summary>
+        /// <remarks>
+        /// Read in the microprogram: the angle, plus a quarter turn for the cosine, is compared with the constant in 014313B, about 65537.6
+        /// (014320B, 014321B, 014354B, 014355B). The manual says nothing about it.
+        /// </remarks>
+        /// <param name="function">
+        /// The number of the function.
+        /// </param>
+        /// <param name="angle">
+        /// The second element.
+        /// </param>
+        /// <param name="tooLarge">
+        /// Whether the angle is refused.
+        /// </param>
+        [TestCase(0x0Cu, 65000.0, false)]
+        [TestCase(0x0Cu, 66000.0, true)]
+        [TestCase(0x0Cu, -66000.0, true)]
+        [TestCase(0x0Du, 65000.0, false)]
+        [TestCase(0x0Du, 66000.0, true)]
+        [TestCase(0x0Du, -66000.0, true)]
+        public void SineAndCosineOfATooLargeAngle(uint function, double angle, bool tooLarge)
+        {
+            uint seen = 0;
+            uint[] result = Run(0xFF4F, function, [VA, 1, VC, 1, 3], F(0, angle, 0), [], 3, inspect: cpu => seen = cpu.Regs.S1 & (1u << 16));
+            Assert.That(result[0], Is.EqualTo(result[2]).And.Not.EqualTo(Untouched), "the elements before and after, both of the angle 0");
+            Assert.That((result[1] == 0, seen != 0), Is.EqualTo((tooLarge, tooLarge)));
+        }
     }
 }
