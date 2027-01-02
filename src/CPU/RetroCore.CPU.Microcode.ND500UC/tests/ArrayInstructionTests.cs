@@ -424,6 +424,9 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
         [TestCase((ushort)0xFF4F, 0x40u)]
         [TestCase((ushort)0xFF4F, 0u)]
         [TestCase((ushort)0xFF4F, 0x38u, Description = "70B has a word in the table, 012730B, which is the illegal instruction")]
+        [TestCase((ushort)0xFF47, 3u, Description = "177507B has words in its table for 3 and 4 too, 012632B and 012633B, which are the illegal instruction")]
+        [TestCase((ushort)0xFF47, 4u)]
+        [TestCase((ushort)0xFF47, 5u)]
         [TestCase((ushort)0xFF4D, 1u, Description = "177515B, the double precision functions, are not in this microprogram")]
         public void NotAFunction(ushort opcode, uint function)
         {
@@ -611,6 +614,15 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
             uint[] result = Run(0xFF4F, 0x0B, [VA, 1, VC, 1, 3], F(4, element, 9), [], 3, inspect: cpu => seen = cpu.Regs.S1 & (1u << 11));
             Assert.That(result, Is.EqualTo(F(2, 0, 3)));
             Assert.That(seen != 0, Is.EqualTo(invalid));
+        }
+
+        /// <summary>
+        /// VSQRT that ends with an element of zero: the function ends there too, by another word than after a root (014032B).
+        /// </summary>
+        [Test]
+        public void SquareRootOfZero_Last()
+        {
+            Assert.That(Run(0xFF4F, 0x0B, [VA, 1, VC, 1, 3], F(4, 9, 0), [], 3), Is.EqualTo(F(2, 3, 0)));
         }
 
         /// <summary>
