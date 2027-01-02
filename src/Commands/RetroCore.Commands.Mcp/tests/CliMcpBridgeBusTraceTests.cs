@@ -166,6 +166,7 @@ namespace RetroCore.Commands.Mcp.Tests
         [TestCase("iec_state", "{\"device\":8,\"json\":true}", "machine.iec.state 8 --json")]
         [TestCase("bus_lines", "{\"bus\":\"iec\"}", "bus.lines iec")]
         [TestCase("bus_transfers", "{\"bus\":\"iec\",\"count\":0,\"errors\":true}", "bus.transfers iec 0 --errors")]
+        [TestCase("bus_transfers", "{\"bus\":\"iec\",\"show\":\"device:8 -result:ok\",\"json\":true}", "bus.transfers iec --show=\"device:8 -result:ok\" --json")]
         [TestCase("bus_transfer", "{\"bus\":\"iec\",\"number\":4,\"bytes\":true}", "bus.transfer iec 4 --bytes")]
         [TestCase("bus_save", "{\"bus\":\"all\",\"file\":\"my trace.csv\",\"replace\":true}", "bus.save all \"my trace.csv\" --replace")]
         public void EventTools_BuildTheCommandLine(string tool, string arguments, string line)

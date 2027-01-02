@@ -490,8 +490,8 @@ namespace RetroCore.Commands.Mcp
 
             server.AddTool(new McpTool(
                 "bus_transfers",
-                "List what a bus did in the words of its user, the newest last: LOAD, SAVE, directory, disk command, status, print, each with result, bytes and how long it took. The bus's trace must have been on. The IEC bus has it. Start here when a LOAD or SAVE goes wrong. Wraps 'bus.transfers'.",
-                "{\"type\":\"object\",\"properties\":{" + busArgument + ",\"count\":{\"type\":\"integer\",\"description\":\"How many of the newest (default 20, 0 = all).\"},\"errors\":{\"type\":\"boolean\",\"description\":\"True for those that went wrong only.\"}," + jsonArgument + "},\"required\":[\"bus\"]}",
+                "List what a bus did in the words of its user, the newest last: LOAD, SAVE, directory, disk command, status, print, each with result, bytes and how long it took. The bus's trace must have been on. The IEC bus has it. Start here when a LOAD or SAVE goes wrong. 'show' gives only the transfers a filter shows, in words that are the same on every bus. Wraps 'bus.transfers'.",
+                "{\"type\":\"object\",\"properties\":{" + busArgument + ",\"count\":{\"type\":\"integer\",\"description\":\"How many of the newest (default 20, 0 = all).\"},\"errors\":{\"type\":\"boolean\",\"description\":\"True for those that went wrong only.\"},\"show\":{\"type\":\"string\",\"description\":\"Give only the transfers this filter shows, e.g. 'device:8 -result:ok'. Words: device:, channel:, result:ok,failed,note,going, bytes:, block:, text:\\\"words\\\"; a minus sign in front hides; '@name' is a saved filter for transfers.\"}," + jsonArgument + "},\"required\":[\"bus\"]}",
                 BusTransfers));
 
             server.AddTool(new McpTool(
@@ -667,9 +667,11 @@ namespace RetroCore.Commands.Mcp
             string? bus = GetBusToken(arguments, out McpToolResult refused);
             if (bus == null) return refused;
             int? count = GetOptionalIntOrNull(arguments, "count");
-            return RunCommandLine("bus.transfers " + bus
-                + (count.HasValue ? " " + count.Value.ToString(CultureInfo.InvariantCulture) : string.Empty)
-                + (GetOptionalBool(arguments, "errors") ? " --errors" : string.Empty) + JsonFlag(arguments));
+            StringBuilder cmd = new StringBuilder("bus.transfers ").Append(bus);
+            if (count.HasValue) cmd.Append(' ').Append(count.Value.ToString(CultureInfo.InvariantCulture));
+            if (GetOptionalBool(arguments, "errors")) cmd.Append(" --errors");
+            AppendShow(cmd, arguments);
+            return RunCommandLine(cmd.Append(JsonFlag(arguments)).ToString());
         }
 
         private McpToolResult BusTransfer(JsonElement arguments)

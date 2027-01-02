@@ -48,7 +48,11 @@ namespace RetroCore.Commands.BuiltIn.Tests
             FakeSession session = new FakeSession { MachineToAttach = _machine };
             session.Attach(new MachineCatalogueEntry { Id = "fake", DisplayName = "fake", FilesPresent = true });
             CommandRegistry registry = new CommandRegistry();
-            registry.AddModule(new BusCommandModule(session));
+            // Saved filters are looked for in a file of the test's own that is never written, not in the user's.
+            registry.AddModule(new BusCommandModule(session)
+            {
+                FilterStore = new BusFilterStore(Path.Combine(Path.GetTempPath(), "retrocore-no-filters-" + Path.GetRandomFileName(), BusFilterStore.FileName)),
+            });
             _dispatcher = new CommandDispatcher(registry);
             _ctx = new RecordingContext();
             registry.BindContext(_ctx);
@@ -123,6 +127,42 @@ namespace RetroCore.Commands.BuiltIn.Tests
 
             Run("bus.transfer iec 9");
             Assert.That(_ctx.Sink.Errors[0], Does.Contain("there is no transfer '9'; kept are 1 to 3"));
+        }
+
+        /// <summary>
+        /// bus.transfers --show gives only the transfers a filter in words shows; a minus sign hides; a word
+        /// transfers do not have is refused with the words there are.
+        /// </summary>
+        [Test]
+        public void Transfers_AreListedThroughAFilterInWords()
+        {
+            Load("A", string.Empty);
+            Load("B", "FILE NOT FOUND");
+            Load("ZEBRA", string.Empty);
+
+            Run("bus.transfers iec --show=result:failed");
+            Assert.That(_ctx.Sink.Lines, Has.Count.EqualTo(1));
+            Assert.That(_ctx.Sink.Lines[0], Does.StartWith("2 ").And.Contain("FILE NOT FOUND"));
+
+            _ctx.Sink.Lines.Clear();
+            Run("bus.transfers iec 1 --show=\"device:8 -result:failed\"");
+            Assert.That(_ctx.Sink.Lines, Has.Count.EqualTo(1), "the newest one that fits, not the newest one");
+            Assert.That(_ctx.Sink.Lines[0], Does.StartWith("3 ").And.Contain("LOAD \"ZEBRA\""));
+
+            _ctx.Sink.Lines.Clear();
+            Run("bus.transfers iec --show=\"-text:\\\"not found\\\" -text:zebra\"");
+            Assert.That(_ctx.Sink.Lines, Has.Count.EqualTo(1));
+            Assert.That(_ctx.Sink.Lines[0], Does.StartWith("1 "));
+
+            _ctx.Sink.Lines.Clear();
+            Run("bus.transfers iec --show=device:9");
+            Assert.That(_ctx.Sink.Lines, Is.EqualTo(new[] { "No transfer fits the filter device:9." }));
+            Assert.That(_ctx.Sink.Errors, Is.Empty);
+
+            Run("bus.transfers iec --show=kind:bytes");
+            Assert.That(_ctx.Sink.Errors[0], Does.StartWith("bus.transfers: ").And.Contain("kind:").And.Contain("device:"));
+            Run("bus.transfers iec --show=@nothing");
+            Assert.That(_ctx.Sink.Errors[1], Is.EqualTo("bus.transfers: no filter 'nothing' is saved for transfers."));
         }
 
         /// <summary>A bus without transfers or lines says so.</summary>
