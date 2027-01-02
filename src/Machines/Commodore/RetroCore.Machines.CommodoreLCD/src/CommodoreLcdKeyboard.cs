@@ -43,9 +43,13 @@ namespace RetroCore.Machines.CommodoreLCD
     /// THIRD-PARTY-NOTICES.txt).</para>
     /// </remarks>
     // A key matrix, not a chip: no maker, part number or year is stated.
+    // The size of the matrix is not the same in all sources. "LCD Portable Computer Specification" (Commodore, January 1984),
+    // section 2.1.4: "The keyboard is scanned as a 10 x 8 matrix using a Rockwell 65C24 PIAT". This class has 8 by 8 keys
+    // and a byte of modifier keys, read through the shift register of a VIA, and rests on the code; the page that holds
+    // the specification says the machines that were built differ from it. So the description names no size.
     [Chip(0,
         Name = "Keyboard",
-        Description = "The key matrix of 8 by 8 keys and the byte of the modifier keys, which the KERNAL reads bit by bit through the shift register of VIA 0.")]
+        Description = "The key matrix and the byte of the modifier keys, which the KERNAL reads bit by bit through the shift register of VIA 0.")]
     public sealed class CommodoreLcdKeyboard : MatrixKeyboardBase, ISchedulableDevice
     {
         // ── Constants ──────────────────────────────────────────────────────
