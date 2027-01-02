@@ -332,7 +332,7 @@ using RetroCore.Buses.SCSI; using RetroCore.Devices.SCSI; namespace RetroCore.Bu
         /// cartridge, the next command (other than INQUIRY) gets CHECK CONDITION /
         /// UNIT ATTENTION and is not performed.
         /// </summary>
-        internal bool UnitAttention;
+        internal bool UnitAttentionPending;
 
         // Sense data for the last command (section 9.3.14.2 layout).
         private readonly byte[] _sense = new byte[TDC_SENSE_BYTES];
@@ -533,7 +533,7 @@ using RetroCore.Buses.SCSI; using RetroCore.Devices.SCSI; namespace RetroCore.Bu
                 {
                     Present = true;
                     Loaded = true;
-                    UnitAttention = true;
+                    UnitAttentionPending = true;
                     _writeError = false;
                     ToBot();
                     if (DebugLogOn)
@@ -1669,9 +1669,9 @@ using RetroCore.Buses.SCSI; using RetroCore.Devices.SCSI; namespace RetroCore.Bu
              * Attention sense and clears it (the usual SCSI-1 behaviour; the manual
              * does not say).
              */
-            if (UnitAttention && Present)
+            if (UnitAttentionPending && Present)
             {
-                UnitAttention = false;
+                UnitAttentionPending = false;
                 ToBot();
                 if (cmd == TDC_REQUEST_SENSE)
                 {
@@ -1909,7 +1909,7 @@ using RetroCore.Buses.SCSI; using RetroCore.Devices.SCSI; namespace RetroCore.Bu
             _density = _savedDensity;
             _bufferedMode = _savedBufferedMode;
             _savedVendor.AsSpan().CopyTo(_vendor);
-            UnitAttention = true;
+            UnitAttentionPending = true;
             _writeError = false;
             _blockCounter = 0;
             _filemarkCounter = 0;
