@@ -9,6 +9,7 @@ using System.Collections.Generic;
 using RetroCore.Abstractions.Input;
 using RetroCore.Chips.Base;
 using RetroCore.Chips.MOS.CIA.MOS6526;
+using RetroCore.Abstractions.Chips;
 
 namespace RetroCore.Machines.C64.Keyboard
 {
@@ -50,6 +51,10 @@ namespace RetroCore.Machines.C64.Keyboard
     /// <see cref="MatrixKeyboardBase.KeyDown(HostKey)"/> / <c>KeyUp</c>.
     /// </para>
     /// </remarks>
+    // A key matrix, not a chip: no maker, part number or year is stated.
+    [Chip(0,
+        Name = "Keyboard matrix",
+        Description = "The key matrix of the C64, 8 columns by 8 rows: port A of CIA 1 ($DC00) drives the columns and port B ($DC01) reads the rows.")]
     public sealed class C64KeyboardMatrix : CommodoreKeyboardMatrix
     {
         // C64 character ROM (uppercase/graphics charset in the first 2 KB), used to
