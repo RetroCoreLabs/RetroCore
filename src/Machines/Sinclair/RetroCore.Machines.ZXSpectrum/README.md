@@ -145,12 +145,15 @@ paging is locked.
 writes each block that was sent to a new file `saved-NNN.tap` in the tape folder. A custom save routine with other pulse
 lengths is not recorded.
 
-In the program: drop the file on the window, `machine.load <file>` or `machine.mount tape <file>`;
-`zxspectrum.tape play|stop|rewind|status` works the deck.
+In the program: drop the file on the window, `machine.load <file>` or `machine.mount tape <file>`; the commands
+`tape.play`, `tape.stop`, `tape.rewind`, `tape.end`, `tape.seek` and `tape.status` work the deck.
 
-The deck is an `ITapeDeck` (`ZXSpectrumMachine.GetTapeDeck`), so the storage window shows its tape row: rewind, a bar,
-wind to the end and a counter. The counter is in bytes of the tape file; the bar moves the tape to the start of the
-block at that place. `TapeDeck` says in its remarks what the numbers mean for each kind of file.
+The deck is an `ITapeTransport` (`ZXSpectrumMachine.GetTapeTransport`), so the storage window shows the cassette row
+that every machine with a deck has: rewind, play, stop, wind to the end, a bar, the time, the state and the name of the
+program the tape is at. The time is the real playing time of the pulses; the bar moves the tape to the start of the
+block that plays at that time. The named places are the headers and the group, text and browse marks of the file. The
+deck has no record key: it says that `SAVE` is recorded by itself and into which file. The deck is an `ITapeDeck` too,
+which counts in bytes of the tape file; `TapeDeck` says in its remarks what the numbers mean for each kind of file.
 
 ## Controller ports
 

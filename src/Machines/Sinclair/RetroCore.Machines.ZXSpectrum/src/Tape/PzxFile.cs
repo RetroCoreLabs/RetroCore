@@ -123,7 +123,9 @@ namespace RetroCore.Machines.ZXSpectrum.Tape
                 }
                 else if (tag.SequenceEqual("BRWS"u8))
                 {
-                    blocks.Add(new TapeMarkBlock("browse point: " + Encoding.ASCII.GetString(body)));
+                    // "The text is the single line describing this target" of a jump ("PZX file format", BRWS).
+                    string point = Encoding.ASCII.GetString(body);
+                    blocks.Add(new TapeMarkBlock("browse point: " + point).Named(point));
                 }
                 else
                 {

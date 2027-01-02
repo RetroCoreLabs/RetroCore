@@ -45,8 +45,23 @@ namespace RetroCore.Machines.ZXSpectrum.Tape
     ///    <c>TapeCounter_StandardTap_TimeIsRightAtTheEndAndSixSecondsOffAfterTheHeader</c>).
     /// Blocks that are played more than once (a loop, a call) are counted once, so for such a tape the time is too
     /// short. What <c>SAVE</c> records does not go onto this tape at the counter: it goes to a new file.
+    /// <para><b>The keys, the state and the time</b></para>
+    /// For the shared cassette row (<see cref="ITapeTransport"/>):
+    ///  - The Spectrum has no line to the motor of its recorder, so the tape runs from the moment the play key is
+    ///    down, in the time of the machine.
+    ///  - The place and the length are real time: the T-states of the pulses divided by
+    ///    <see cref="TStatesPerSecond"/>, each block counted once.
+    ///  - Rewind, wind to the end and a move leave the keys as they are: the tape plays on from the new place, also
+    ///    when it had run to its end or a block had stopped it. Only a tape that was stopped with the stop key stays
+    ///    stopped.
+    ///  - A move to a time goes to the START of the block that plays at that time, because a block with a pilot
+    ///    tone loads only from its start; in a recording it goes to the pulse at that time.
+    ///  - The named places are the blocks with a <see cref="TapeBlock.Name"/>: the headers of programs, and the
+    ///    group, text and browse marks of a <c>.tzx</c> or <c>.pzx</c> file.
+    ///  - The deck has no record key. The machine keeps what <c>SAVE</c> sends by itself, in a new file and never
+    ///    on the tape in the deck; <see cref="SavedWhere"/> and <see cref="Note"/> say where.
     /// </remarks>
-    public sealed class TapeDeck : ITapeDeck
+    public sealed class TapeDeck : ITapeDeck, ITapeTransport
     {
         // Blocks that may be passed in a row without any time going by, before the deck takes the tape for one that
         // goes round for ever (a jump back over blocks with no pulses) and stops.
@@ -57,6 +72,10 @@ namespace RetroCore.Machines.ZXSpectrum.Tape
 
         private readonly List<TapeBlock> _blocks = new List<TapeBlock>();
         private readonly List<long> _blockTimes = new List<long>();
+
+        // The playing time of all blocks before each block, in T-states, and the numbers of the blocks that have a name.
+        private readonly List<long> _blockStarts = new List<long>();
+        private readonly List<int> _namedBlocks = new List<int>();
         private readonly List<byte> _streamBytes = new List<byte>();
         private TapeSignal _signal;
         private int _index;
@@ -79,6 +98,9 @@ namespace RetroCore.Machines.ZXSpectrum.Tape
         private long _placeOffset;
         private long _placeLength;
         private long _placeTime;
+        private long _placeStart;
+        private string _placeName = string.Empty;
+        private int _blockCount;
         private long _blockPlayed;
 
         /// <summary>
@@ -208,6 +230,91 @@ namespace RetroCore.Machines.ZXSpectrum.Tape
         long ITapeDeck.Length => _fileLength;
 
         /// <summary>
+        /// Gets what the deck is doing: no tape, playing, at the end, or stopped (by the stop key or by a block of the
+        /// tape; <see cref="Note"/> says which).
+        /// </summary>
+        public TapeDeckState State
+        {
+            get
+            {
+                if (_blockCount == 0 && !_streamOpen) return TapeDeckState.NoTape;
+                if (_playing) return TapeDeckState.Playing;
+                return _cause == TapeStopCause.EndOfTape || (_index >= _blockCount && !_streamOpen) ? TapeDeckState.AtEnd : TapeDeckState.Stopped;
+            }
+        }
+
+        /// <summary>
+        /// Gets false: the Spectrum has no line to the motor of its recorder.
+        /// </summary>
+        public bool MotorControlled => false;
+
+        /// <summary>
+        /// Gets where the tape stands, in seconds of real tape time: the time of the blocks before the one the deck
+        /// is at, plus what has played of that block.
+        /// </summary>
+        public double PositionSeconds
+        {
+            get
+            {
+                long played = _blockPlayed - Math.Max(_remaining, 0);
+                long time = _placeTime;
+                if (played < 0) played = 0;
+                if (played > time) played = time;
+                return (_placeStart + played) / (double)TStatesPerSecond;
+            }
+        }
+
+        /// <summary>
+        /// Gets how long the tape plays, in seconds, each block counted once.
+        /// </summary>
+        public double LengthSeconds => _totalTime / (double)TStatesPerSecond;
+
+        /// <summary>
+        /// Gets the name of the last named block at or before the place of the tape; empty when there is none.
+        /// </summary>
+        public string CurrentBlockName => _placeName;
+
+        /// <summary>
+        /// Gets <see cref="TapeRecordMode.ByItself"/>: the machine keeps what <c>SAVE</c> sends without a key, in a
+        /// file of its own.
+        /// </summary>
+        public TapeRecordMode RecordMode => TapeRecordMode.ByItself;
+
+        /// <summary>
+        /// Gets or sets the sentence that says where the machine keeps what <c>SAVE</c> sends. The machine sets it;
+        /// the deck only hands it on in <see cref="Note"/>.
+        /// </summary>
+        public string SavedWhere { get; set; } = string.Empty;
+
+        /// <summary>
+        /// Gets what to know about the deck now: why the tape stopped when a block stopped it, that it waits for
+        /// more of a tape that is being sent, and where <c>SAVE</c> goes.
+        /// </summary>
+        public string Note
+        {
+            get
+            {
+                string saved = SavedWhere;
+                string state = string.Empty;
+                if (_cause == TapeStopCause.StopBlock)
+                {
+                    state = "The tape stopped itself, as the tape file asks. Press play when the game asks for the next part.";
+                }
+                else if (_playing && _streamOpen && _index >= _blockCount)
+                {
+                    state = "Waiting for more of the tape to be sent.";
+                }
+                if (state.Length == 0) return saved;
+                return saved.Length == 0 ? state : state + " " + saved;
+            }
+        }
+
+        /// <summary>
+        /// Gets the number of named blocks for the shared cassette row. <see cref="BlockCount"/> counts all blocks.
+        /// </summary>
+        int ITapeTransport.BlockCount => _namedBlocks.Count;
+
+        /// <summary>
         /// Gets or sets what the deck asks when it comes to a block "stop the tape if in 48K mode": the block stops the
         /// deck only when the answer is true. With nothing set the deck takes the machine for a 48K.
         /// </summary>
@@ -224,6 +331,9 @@ namespace RetroCore.Machines.ZXSpectrum.Tape
             ArgumentNullException.ThrowIfNull(blocks);
             _blocks.Clear();
             _blockTimes.Clear();
+            _blockStarts.Clear();
+            _namedBlocks.Clear();
+            _blockCount = 0;
             _fileLength = 0;
             _totalTime = 0;
             _streamOffset = 0;
@@ -282,7 +392,7 @@ namespace RetroCore.Machines.ZXSpectrum.Tape
         }
 
         /// <summary>
-        /// Winds the tape back to its start, for the rewind key of the shared tape row. The tape then plays from
+        /// Winds the tape back to its start, for the byte counter of the shared tape row. The tape then plays from
         /// there, as a tape does that is put in; only a tape that was stopped by hand stays stopped.
         /// </summary>
         void ITapeDeck.Rewind()
@@ -291,54 +401,119 @@ namespace RetroCore.Machines.ZXSpectrum.Tape
         }
 
         /// <summary>
+        /// Presses the play key of the shared cassette row: the tape starts where it stands. With no tape nothing
+        /// happens.
+        /// </summary>
+        void ITapeTransport.Play()
+        {
+            if (_blocks.Count == 0 && !_streamOpen) return;
+            Play();
+        }
+
+        /// <summary>
+        /// Does nothing: the deck has no record key (<see cref="RecordMode"/>).
+        /// </summary>
+        void ITapeTransport.Record()
+        {
+        }
+
+        /// <summary>
+        /// Winds the tape back to its start for the shared cassette row; the keys stay as they are.
+        /// </summary>
+        void ITapeTransport.Rewind()
+        {
+            MoveToBlock(0, -1);
+        }
+
+        /// <summary>
+        /// Winds the tape to its end, where it stands still.
+        /// </summary>
+        public void WindToEnd()
+        {
+            MoveToBlock(_blocks.Count, -1);
+        }
+
+        /// <summary>
+        /// Moves the tape to a time: to the start of the block that plays then, or, in a recording, to the pulse at
+        /// that time.
+        /// </summary>
+        /// <param name="seconds">
+        /// Seconds of tape from the start; below 0 is the start, the length of the tape or more is the end.
+        /// </param>
+        public void SeekSeconds(double seconds)
+        {
+            double wanted = seconds > 0 ? seconds * TStatesPerSecond : 0;
+            long time = wanted >= long.MaxValue ? long.MaxValue : (long)wanted;
+            int target = _blocks.Count;
+            for (int i = 0; i < _blocks.Count; i++)
+            {
+                // A block that takes no time (a mark) is passed: the place is in the first block that plays past it.
+                if (_blockTimes[i] > 0 && time < _blockStarts[i] + _blockTimes[i])
+                {
+                    target = i;
+                    break;
+                }
+            }
+            MoveToBlock(target, target < _blocks.Count ? Math.Max(time - _blockStarts[target], 0) : -1);
+        }
+
+        /// <summary>
+        /// Gives one named block of the tape for the shared cassette row.
+        /// </summary>
+        /// <param name="index">
+        /// Its number among the named blocks, 0 for the first.
+        /// </param>
+        /// <returns>
+        /// Its name and the time at which it starts.
+        /// </returns>
+        /// <exception cref="ArgumentOutOfRangeException">
+        /// <paramref name="index"/> is below 0 or not below the number of named blocks.
+        /// </exception>
+        TapeBlockInfo ITapeTransport.GetBlock(int index)
+        {
+            int block = NamedBlock(index);
+            return new TapeBlockInfo(_blocks[block].Name, _blockStarts[block] / (double)TStatesPerSecond);
+        }
+
+        /// <summary>
+        /// Moves the tape to the start of a named block; the keys stay as they are.
+        /// </summary>
+        /// <param name="index">
+        /// Its number among the named blocks, 0 for the first.
+        /// </param>
+        /// <exception cref="ArgumentOutOfRangeException">
+        /// <paramref name="index"/> is below 0 or not below the number of named blocks.
+        /// </exception>
+        void ITapeTransport.SeekBlock(int index)
+        {
+            MoveToBlock(NamedBlock(index), -1);
+        }
+
+        /// <summary>
         /// Moves the tape to a place counted in bytes of its file.
         /// </summary>
         /// <remarks>
         /// The tape goes to the start of the block that holds the place; in a recording it goes to the pulse at that
         /// share of the block's time. At the length of the tape, or past it, the tape is at its end and stops. At any
-        /// other place it plays on from there, also when it had run to its end or a block had stopped it: the tape
-        /// row has no play key. Only a tape that was stopped by hand (<see cref="Stop"/>) stays stopped.
+        /// other place it plays on from there, also when it had run to its end or a block had stopped it: its play
+        /// key is still down then. Only a tape that was stopped by hand (<see cref="Stop"/>) stays stopped.
         /// </remarks>
         /// <param name="position">
         /// The place. A value below 0 is taken as 0, a value above <see cref="FileLength"/> as the length.
         /// </param>
         public void MoveTo(long position)
         {
-            bool stoppedByHand = _cause == TapeStopCause.Stopped;
-            _loopStart = -1;
-            _loopLeft = 0;
-            _callBlock = -1;
-            _callNext = 0;
-            _remaining = 0;
-            _needPulse = true;
-
             int target = FindBlock(Math.Max(position, 0));
-            if (target >= _blocks.Count)
+            long inside = -1;
+            if (target < _blocks.Count)
             {
-                GoTo(_blocks.Count);
-                if (!_streamOpen && !stoppedByHand)
+                TapeBlock block = _blocks[target];
+                if (block.CanStartInside && block.FileLength > 0 && position > block.FileOffset)
                 {
-                    _playing = false;
-                    _cause = TapeStopCause.EndOfTape;
+                    inside = (long)((double)_blockTimes[target] * (position - block.FileOffset) / block.FileLength);
                 }
-                return;
             }
-
-            if (target == 0)
-            {
-                ToStart();
-            }
-            else
-            {
-                GoTo(target);
-            }
-
-            TapeBlock block = _blocks[target];
-            if (block.CanStartInside && block.FileLength > 0 && position > block.FileOffset)
-            {
-                StartInside(block, (long)((double)_blockTimes[target] * (position - block.FileOffset) / block.FileLength));
-            }
-            if (!stoppedByHand) Play();
+            MoveToBlock(target, inside);
         }
 
         /// <summary>
@@ -407,6 +582,44 @@ namespace RetroCore.Machines.ZXSpectrum.Tape
             }
         }
 
+        // Puts the tape at a block: at its start, or, for a recording and a time above 0, at the pulse that
+        // plays at that time of the block. A number past the last block is the end of the tape. The keys stay as
+        // they are: see MoveTo.
+        private void MoveToBlock(int target, long timeInside)
+        {
+            bool stoppedByHand = _cause == TapeStopCause.Stopped;
+            _loopStart = -1;
+            _loopLeft = 0;
+            _callBlock = -1;
+            _callNext = 0;
+            _remaining = 0;
+            _needPulse = true;
+
+            if (target >= _blocks.Count)
+            {
+                GoTo(_blocks.Count);
+                if (!_streamOpen && !stoppedByHand)
+                {
+                    _playing = false;
+                    _cause = TapeStopCause.EndOfTape;
+                }
+                return;
+            }
+
+            if (target == 0)
+            {
+                ToStart();
+            }
+            else
+            {
+                GoTo(target);
+            }
+
+            TapeBlock block = _blocks[target];
+            if (timeInside > 0 && block.CanStartInside) StartInside(block, timeInside);
+            if (!stoppedByHand) Play();
+        }
+
         private void BeginStreamKeepingTape()
         {
             _streamOpen = true;
@@ -427,8 +640,11 @@ namespace RetroCore.Machines.ZXSpectrum.Tape
                 while (block.NextPulse(ref unheard, out int duration)) time += duration;
                 block.Restart();
             }
+            if (block.Name.Length > 0) _namedBlocks.Add(_blocks.Count);
             _blocks.Add(block);
             _blockTimes.Add(time);
+            _blockStarts.Add(_totalTime);
+            _blockCount = _blocks.Count;
             _totalTime += time;
             long end = block.FileOffset + block.FileLength;
             if (end > _fileLength) _fileLength = end;
@@ -470,6 +686,16 @@ namespace RetroCore.Machines.ZXSpectrum.Tape
             GoTo(_index + 1);
         }
 
+        // The number, among all blocks, of a named block.
+        private int NamedBlock(int index)
+        {
+            if (index < 0 || index >= _namedBlocks.Count)
+            {
+                throw new ArgumentOutOfRangeException(nameof(index), index, "The tape has " + _namedBlocks.Count + " named blocks.");
+            }
+            return _namedBlocks[index];
+        }
+
         // Keeps the place of the block the deck is at for the counter.
         private void MarkPlace()
         {
@@ -478,15 +704,29 @@ namespace RetroCore.Machines.ZXSpectrum.Tape
             {
                 TapeBlock block = _blocks[_index];
                 _placeTime = _blockTimes[_index];
+                _placeStart = _blockStarts[_index];
                 _placeLength = block.FileLength;
                 _placeOffset = block.FileOffset;
             }
             else
             {
                 _placeTime = 0;
+                _placeStart = _totalTime;
                 _placeLength = 0;
                 _placeOffset = _fileLength;
             }
+
+            // The name of the last named block at or before the place.
+            string name = string.Empty;
+            for (int i = _namedBlocks.Count - 1; i >= 0; i--)
+            {
+                if (_namedBlocks[i] <= _index)
+                {
+                    name = _blocks[_namedBlocks[i]].Name;
+                    break;
+                }
+            }
+            _placeName = name;
         }
 
         private void ToStart()
