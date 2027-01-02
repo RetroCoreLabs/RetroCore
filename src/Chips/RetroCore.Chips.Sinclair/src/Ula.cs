@@ -37,7 +37,8 @@ namespace RetroCore.Chips.Sinclair
     /// The beam draws in one picture while the other one, the last finished frame, is what
     /// <see cref="GetDisplayBuffer"/> gives. They change places at the end of a frame, with the interrupt.
     /// <para><b>Not modelled</b></para>
-    /// The wait of the processor in contended memory (<see cref="UlaContention"/> only calculates it), the disturbed
+    /// The wait of the processor in contended memory is not done here: <see cref="UlaContention"/> calculates it, and
+    /// the machine makes the processor wait. Not modelled at all: the disturbed
     /// picture ("snow") when the refresh address of the processor is in the picture memory, the machines that do
     /// everything one T-state later, and a fault of the real chip: FLASH of a cell also reaches the right-hand edge of the
     /// cell before it (Sinclair Wiki, "ZX Spectrum ULA", https://sinclair.wiki.zxnet.co.uk/wiki/ZX_Spectrum_ULA).
@@ -285,8 +286,8 @@ namespace RetroCore.Chips.Sinclair
         /// the ULA fetched nothing.
         /// </summary>
         /// <remarks>
-        /// A program reads it from a port that no device answers. No machine uses it yet: the Z80 of this project does a
-        /// whole instruction before the ULA gets its T-states, so the moment of the read is not known.
+        /// A program reads it from a port that no device answers. The Z80 takes the byte in the last T-state of the port
+        /// cycle, so the machine asks when that T-state has been done.
         /// Source: Sinclair Wiki, "Floating bus", https://sinclair.wiki.zxnet.co.uk/wiki/Floating_bus.
         /// </remarks>
         public byte FloatingBus

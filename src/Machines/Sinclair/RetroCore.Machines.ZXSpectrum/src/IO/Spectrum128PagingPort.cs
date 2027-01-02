@@ -12,7 +12,7 @@ namespace RetroCore.Machines.ZXSpectrum.IO
 {
     /// <summary>
     /// The ZX Spectrum 128K memory-paging port $7FFD. Decodes any port with
-    /// A1 = 0 and A15 = 0 and A14 = 1 — i.e. <c>(port &amp; 0xC002) == 0x4000</c>.
+    /// A1 = 0 and A15 = 0 and A14 = 1 — i.e. <c>(port AND 0xC002) == 0x4000</c>.
     /// </summary>
     /// <remarks>
     /// $7FFD write bits:
@@ -33,20 +33,48 @@ namespace RetroCore.Machines.ZXSpectrum.IO
     [ChipIndirectRegisterMap(typeof(Spectrum128PagingRegister))]
     public sealed class Spectrum128PagingPort : ChipBase, IIODevice, IIndirectRegisterFile
     {
-        /// <summary>Raised on a $7FFD write (before the lock is applied) with the decoded fields.</summary>
-        /// <param name="ramBank">RAM bank 0-7 for $C000.</param>
-        /// <param name="screenBank7">True when the shadow screen (bank 7) is selected.</param>
-        /// <param name="rom1">True to select ROM 1 (48K BASIC); false = ROM 0 (editor).</param>
-        /// <param name="lockPaging">True when bit 5 (paging lock) is set.</param>
+        /// <summary>
+        /// Raised on a $7FFD write (before the lock is applied) with the decoded fields.
+        /// </summary>
+        /// <param name="ramBank">
+        /// RAM bank 0-7 for $C000.
+        /// </param>
+        /// <param name="screenBank7">
+        /// True when the shadow screen (bank 7) is selected.
+        /// </param>
+        /// <param name="rom1">
+        /// True to select ROM 1 (48K BASIC); false = ROM 0 (editor).
+        /// </param>
+        /// <param name="lockPaging">
+        /// True when bit 5 (paging lock) is set.
+        /// </param>
         public delegate void PagingWriteHandler(int ramBank, bool screenBank7, bool rom1, bool lockPaging);
 
-        /// <summary>Fires on each accepted $7FFD write.</summary>
+        /// <summary>
+        /// Fires on each accepted $7FFD write.
+        /// </summary>
         public event PagingWriteHandler? OnPagingWrite;
+
+        /// <summary>
+        /// Gives the byte that is on the data bus when the port is read.
+        /// </summary>
+        /// <returns>
+        /// The byte the processor reads.
+        /// </returns>
+        public delegate byte DataBusReadHandler();
+
+        /// <summary>
+        /// Gets or sets what a read of the port gives. The port has nothing to read, so the processor gets whatever
+        /// else is on the data bus; the machine knows what that is. Null reads as $FF.
+        /// </summary>
+        public DataBusReadHandler? OnRead { get; set; }
 
         private bool _locked;
         private byte _last;
 
-        /// <summary>Construct the paging port.</summary>
+        /// <summary>
+        /// Construct the paging port.
+        /// </summary>
         public Spectrum128PagingPort(string name = "ZX128-Paging") { Name = name; }
 
         /// <inheritdoc/>
@@ -56,10 +84,14 @@ namespace RetroCore.Machines.ZXSpectrum.IO
             _last = 0;
         }
 
-        /// <summary>Most recent value written to $7FFD (for diagnostics / tests).</summary>
+        /// <summary>
+        /// Most recent value written to $7FFD (for diagnostics / tests).
+        /// </summary>
         public byte LastValue => _last;
 
-        /// <summary>True once the guest has locked paging (bit 5).</summary>
+        /// <summary>
+        /// True once the guest has locked paging (bit 5).
+        /// </summary>
         public bool IsLocked => _locked;
 
         // ── IIODevice ───────────────────────────────────────────────────────
@@ -70,11 +102,15 @@ namespace RetroCore.Machines.ZXSpectrum.IO
         /// <inheritdoc/>
         public uint EndPort => 0xFFFF;
 
-        /// <summary>$7FFD decode: A1 = 0, A14 = 1, A15 = 0.</summary>
+        /// <summary>
+        /// $7FFD decode: A1 = 0, A14 = 1, A15 = 0.
+        /// </summary>
         public bool IsMappedPort(uint port) => (port & 0xC002) == 0x4000;
 
-        /// <summary>The paging port is write-only; reads float high.</summary>
-        public byte ReadPort(uint port) => 0xFF;
+        /// <summary>
+        /// The paging port is write-only; a read gives what <see cref="OnRead"/> says, or $FF.
+        /// </summary>
+        public byte ReadPort(uint port) => OnRead != null ? OnRead() : (byte)0xFF;
 
         /// <inheritdoc/>
         public byte PeekPort(uint port) => 0xFF;

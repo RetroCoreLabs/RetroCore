@@ -126,7 +126,9 @@ namespace RetroCore.CPU.Z80
         {
             if (index == 6)
             {
+                // 11 (4, 4, 3): the read is one T-state longer (Zilog p. 167).
                 byte v = _bus.ReadMemory(HL);
+                Idle(HL, 1);
                 _bus.WriteMemory(HL, AluInc8(v));
             }
             else
@@ -141,6 +143,7 @@ namespace RetroCore.CPU.Z80
             if (index == 6)
             {
                 byte v = _bus.ReadMemory(HL);
+                Idle(HL, 1);   // as INC (HL)
                 _bus.WriteMemory(HL, AluDec8(v));
             }
             else

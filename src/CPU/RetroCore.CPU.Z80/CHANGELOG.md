@@ -8,6 +8,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ### Added
 
+- `AttachBusClock(IZ80BusClock)`: a machine whose hardware holds the Z80 back is told of every bus cycle before it begins
+  (`Z80BusCycle`: opcode fetch, refresh, memory read and write, the four T-states of a port cycle, interrupt acknowledge, T-states
+  without data) and answers with T-states to wait. The CPU says `Accurate` timing is available. Without a clock nothing changes.
+
+### Fixed
+
+- A DD or FD prefix in front of a taken JR, DJNZ, CALL cc or RET cc lost its 4 T-states.
+- EX (SP),HL and EX (SP),IX write the high byte first, as the Z80 does.
+- An interrupt in mode 2 saves the program counter before it reads the address of the routine, as the Z80 does.
+
 - The constructor takes `CpuOptions` as its last parameter, as every CPU does. The CPU counts its clocks from a table (`Normal`) and
   has no JIT.
 - The debugger steps over CALL and RST: the subroutine runs to its end.

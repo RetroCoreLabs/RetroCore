@@ -225,6 +225,8 @@ namespace RetroCore.Desktop.Tests
                 "Hands the disk ports to the controllers of the drives, which have the registers.",
             ["RetroCore.Machines.ZXSpectrum.IO.Ay128PortAdapter"] =
                 "Address decoding in front of the AY-3-8912, which has the registers.",
+            ["RetroCore.Machines.ZXSpectrum.IO.FloatingBusPort"] =
+                "No registers: a read gives the byte the ULA has on the data bus, a write does nothing.",
             ["RetroCore.Machines.ZXSpectrum.Keyboard.ZXSpectrumKeyboard"] =
                 "A key matrix behind the ULA.",
             ["RetroCore.Machines.ZXSpectrum.Memory.PagedRamWindow"] =

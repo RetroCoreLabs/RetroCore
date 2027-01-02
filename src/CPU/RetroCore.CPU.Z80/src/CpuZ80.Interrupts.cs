@@ -91,6 +91,16 @@ namespace RetroCore.CPU.Z80
             _regs.State.NmiPending = false;
             _regs.State.IFF1 = false;
 
+            if (_busClock != null)
+            {
+                // "The CPU response to a nonmaskable interrupt is similar to a normal memory read operation. The
+                // only difference is that the contents of the data bus are ignored" (Zilog p. 13, figure 10): an
+                // opcode fetch whose byte is thrown away, one T-state longer because a push follows, as in RST:
+                // 11 (5, 3, 3).
+                FetchOpcodeClocked(_regs.State.PC);
+                InternalTStates(RefreshAddress, 1);
+            }
+
             ushort returnPc = (ushort)_regs.State.PC;
             ushort callerPc = returnPc;
             _inst.PushWord(returnPc);
@@ -124,10 +134,13 @@ namespace RetroCore.CPU.Z80
             _regs.State.IntPending = false;
             _regs.State.IFF1 = false;
             _regs.State.IFF2 = false;
+            bool clocked = _busClock != null;
+            if (clocked) StartAcknowledgeClocked();
             if (InterruptAcknowledge != null)
             {
                 _regs.State.IntDataBus = InterruptAcknowledge();
             }
+            if (clocked) EndAcknowledgeClocked();
 
             ushort intReturnPc = (ushort)_regs.State.PC;
             ushort intCallerPc = intReturnPc;
@@ -144,6 +157,9 @@ namespace RetroCore.CPU.Z80
                         Z80Instruction? instr = _inst.Lookup(op);
                         if (instr != null)
                         {
+                            // The acknowledge cycle stands in for the opcode fetch and is two T-states longer;
+                            // what the instruction adds to its fetch follows as always.
+                            if (clocked) InternalTStates(RefreshAddress, instr.IdleAfterFetch);
                             instr.Execute?.Invoke();
                             // Two more than the instruction by itself (Zilog UM008011-0816 p. 19).
                             _regs.State.Cycles += instr.Cycles + 2;
@@ -151,6 +167,7 @@ namespace RetroCore.CPU.Z80
                         else
                         {
                             // Fall back to RST 38H behaviour.
+                            if (clocked) InternalTStates(RefreshAddress, 1);
                             _inst.PushWord(_regs.State.PC);
                             _regs.State.PC = 0x0038;
                             _regs.State.Cycles += 13;
@@ -160,6 +177,9 @@ namespace RetroCore.CPU.Z80
                     }
 
                 case InterruptMode.Mode1:
+                    // A restart to 0038h, two T-states longer than RST (Zilog p. 19): the acknowledge cycle of 7
+                    // with the T-state before the push, then the two writes.
+                    if (clocked) InternalTStates(RefreshAddress, 1);
                     _inst.PushWord(_regs.State.PC);
                     _regs.State.PC = 0x0038;
                     intVector = 0x0038;
@@ -170,9 +190,13 @@ namespace RetroCore.CPU.Z80
                 case InterruptMode.Mode2:
                     {
                         // Vector table address = (I << 8) | (IntDataBus & 0xFE).
+                        // "seven to fetch the lower eight bits from the interrupting device, six to save the
+                        // program counter, and six to obtain the jump address" (Zilog p. 20): the program counter
+                        // is pushed before the table is read.
                         ushort tableAddr = (ushort)((_regs.State.I << 8) | (_regs.State.IntDataBus & 0xFE));
-                        ushort vector = _inst.DataBus.ReadMemory16(tableAddr);
+                        if (clocked) InternalTStates(RefreshAddress, 1);
                         _inst.PushWord(_regs.State.PC);
+                        ushort vector = _inst.DataBus.ReadMemory16(tableAddr);
                         _regs.State.PC = vector;
                         intVector = vector;
                         _regs.State.Cycles += 19;

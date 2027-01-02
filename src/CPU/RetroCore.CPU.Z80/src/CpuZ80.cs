@@ -117,13 +117,14 @@ namespace RetroCore.CPU.Z80
         /// <param name="options">What is asked of the CPU, or null for <see cref="CpuOptions.Default"/>.</param>
         /// <exception cref="NotSupportedException">The options ask for a way of counting clocks the CPU does not have.</exception>
         public CpuZ80(ISystemBus systemBus, CpuOptions? options = null)
-            : base(systemBus, CpuTimings.Normal, options)
+            : base(systemBus, CpuTimings.Normal | CpuTimings.Accurate, options)
         {
             _regs = new Z80Registers();
             CpuRegisters = _regs;           // implicit upcast, not a cast operator
             // Endian flows automatically from [CpuDescription] in CpuBase ctor.
             AddressMask = 0xFFFFu;          // 16-bit address bus
 
+            _dataBus = systemBus;
             _inst = new Z80Instructionset(this, _regs, systemBus);
             _disasm = new CpuZ80Disassembler(this, _regs, systemBus);
         }
@@ -135,7 +136,8 @@ namespace RetroCore.CPU.Z80
         /// </remarks>
         public override bool WatchLogicalAccesses(MemoryAccessedHandler? handler)
         {
-            _inst.DataBus = DataBusFor(handler);
+            _dataBus = DataBusFor(handler);
+            UseDataBus();
             return true;
         }
 
@@ -156,6 +158,10 @@ namespace RetroCore.CPU.Z80
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public int ExecuteOne()
         {
+            // A machine whose hardware can hold the CPU back has given it a clock: then every bus cycle is run
+            // and told by itself (CpuZ80.BusClock.cs). Without one this is a single test of a field.
+            if (_busClock != null) return ExecuteOneClocked();
+
             // BP check at the top — single source of truth. See Cpu8080.cs
             // header note. Zero hot-path cost when no debugger is attached.
             if (CheckBreakpointAndHaltIfHit()) return 0;

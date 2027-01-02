@@ -49,11 +49,11 @@ In code: `new ZXSpectrum128Machine()` or `new ZXSpectrumMachine("128k")`.
 
 ## Known limitations
 
-- **The processor does not wait for the picture memory.** Border stripes,
-  multicolour and screen switches are shown as the beam draws, but a change
-  made by an instruction shows at its start, 16 to 24 pixels too far left for
-  an `OUT` to the border, and programs that count on the waits in contended
-  memory come out wrong. Reading the floating bus gives `$FF`.
+- **The ULA holds the processor back as the ULA of the 48K and of the 128K
+  does**, in memory and port cycles, and a port that no device answers reads
+  the floating bus. Not modelled: the machines that do everything one T-state
+  later, and the disturbed picture ("snow") when the I register points into
+  the picture memory.
 
 ## ROM
 
