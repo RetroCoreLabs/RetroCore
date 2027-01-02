@@ -84,5 +84,19 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
 
             Assert.That(report.ToString(), Is.Empty);
         }
+
+        /// <summary>
+        /// A case that ends inside a trap handler leaves nothing behind for the case after it: the same file gives the same answer the second time on the same processors.
+        /// </summary>
+        [Test]
+        public void ACaseThatEndsInAHandler_LeavesNothingForTheNext()
+        {
+            string file = RetroCore.Testing.TestDataFiles.RequireFiles("Nd500Comprehensive", "CONTROL_bp.json")[0];
+            string json = File.ReadAllText(file);
+            BothProcessorsTests.Bench bench = new BothProcessorsTests.Bench();
+            string first = BothProcessorsTests.CompareFile(file, json, bench, out int _, out int _);
+            string second = BothProcessorsTests.CompareFile(file, json, bench, out int _, out int _);
+            Assert.That(second, Is.EqualTo(first));
+        }
     }
 }
