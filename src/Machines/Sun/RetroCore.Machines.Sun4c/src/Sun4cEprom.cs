@@ -31,7 +31,10 @@ namespace RetroCore.Machines.Sun4c
     /// An EPROM is not written by the CPU. A write is dropped, the same as the read-only memory
     /// region this device replaced.
     /// </remarks>
-    // A real chip on the board, but no document at hand names its maker, part number or year: none is stated.
+    // "SPARCstation-1 has 128K bytes of EPROM containing the boot monitor beginning at location 0xF6000000 in Type 1 physical
+    // space": SPARCstation 1 S4 Chip Set (960-1043-03, January 1990), programmer's model, section 4.2.1.7. A read of 4 bytes
+    // from a port of 8 bits is "Four BYTE cycles": the same document, table of the controller response to the port size.
+    // A real chip on the board, but no document read names its type, maker or year: none is stated.
     [Chip(0,
         Name = "Boot EPROM",
         Description = "The boot EPROM of the Sun-4c, one byte wide on the 8-bit I/O data bus, so that a read of a word takes four byte cycles.")]
