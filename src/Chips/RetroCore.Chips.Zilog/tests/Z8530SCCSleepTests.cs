@@ -7,6 +7,7 @@
 
 using System.Collections.Generic;
 using RetroCore.Abstractions.Scheduling;
+using RetroCore.Chips.Zilog.SCC;
 using RetroCore.Chips.Zilog.SCC.Z8530;
 using NUnit.Framework;
 
@@ -137,7 +138,7 @@ namespace RetroCore.Chips.Zilog.Tests
             {
                 c => Acknowledge(c),
                 c => c.WriteByte(AddrChAControl, WR0_ResetExtStatus),
-                c => { WriteReg(c, AddrChAControl, 1, (byte)WR1Flags.ExtIntEnable | WR1_RxIntOnAllChars); c.QueueReceiveData(true, 0x55); },
+                c => { WriteReg(c, AddrChAControl, 1, (byte)Z8530InterruptModeBits.ExternalInterruptEnable | WR1_RxIntOnAllChars); c.QueueReceiveData(true, 0x55); },
                 c => Acknowledge(c),
                 c => c.QueueReceiveData(false, 0x66),
                 c => { _log.Add($"RR8A {ReadReg(c, AddrChAControl, 8):X2} at {_now}"); Acknowledge(c); },
@@ -198,9 +199,9 @@ namespace RetroCore.Chips.Zilog.Tests
         {
             WriteReg(chip, controlAddr, 12, timeConstant);
             WriteReg(chip, controlAddr, 13, 0x00);
-            WriteReg(chip, controlAddr, 14, (byte)WR14Flags.BRGEnable);
-            WriteReg(chip, controlAddr, 15, (byte)R15Flags.ZeroCount_IE);
-            WriteReg(chip, controlAddr, 1, (byte)WR1Flags.ExtIntEnable);
+            WriteReg(chip, controlAddr, 14, (byte)Z8530GeneratorBits.BaudRateGeneratorEnable);
+            WriteReg(chip, controlAddr, 15, (byte)Z8530ExternalEnableBits.ZeroCount);
+            WriteReg(chip, controlAddr, 1, (byte)Z8530InterruptModeBits.ExternalInterruptEnable);
         }
 
         private static void PointAt(Z8530SCC chip, uint controlAddr, byte regIndex)

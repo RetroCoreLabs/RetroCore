@@ -29,7 +29,9 @@ namespace RetroCore.Chips.Amd
     {
         // ── Fields ──
 
-        /// <summary>The wrapped LANCE chip.</summary>
+        /// <summary>
+        /// The wrapped LANCE chip.
+        /// </summary>
         private readonly Am7990Lance _chip;
 
         /// <summary>
@@ -37,7 +39,9 @@ namespace RetroCore.Chips.Amd
         /// </summary>
         private const int FcsBytes = 4;
 
-        /// <summary>The controller's stable name (device alias).</summary>
+        /// <summary>
+        /// The controller's stable name (device alias).
+        /// </summary>
         private readonly string _name;
 
         // ── Events ──
@@ -50,9 +54,15 @@ namespace RetroCore.Chips.Amd
         /// <summary>
         /// Initializes a new <see cref="Am7990EthernetController"/> over a LANCE chip.
         /// </summary>
-        /// <param name="name">The controller alias (e.g. <c>"le"</c>).</param>
-        /// <param name="chip">The Am7990 LANCE to adapt.</param>
-        /// <exception cref="ArgumentNullException">Thrown when <paramref name="chip"/> is <c>null</c>.</exception>
+        /// <param name="name">
+        /// The controller alias (e.g. <c>"le"</c>).
+        /// </param>
+        /// <param name="chip">
+        /// The Am7990 LANCE to adapt.
+        /// </param>
+        /// <exception cref="ArgumentNullException">
+        /// Thrown when <paramref name="chip"/> is <c>null</c>.
+        /// </exception>
         public Am7990EthernetController(string name, Am7990Lance chip)
         {
             _name = name ?? "le";

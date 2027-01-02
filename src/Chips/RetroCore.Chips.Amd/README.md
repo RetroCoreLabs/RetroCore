@@ -42,7 +42,4 @@ using RetroCore.Chips.Amd;
 
 MIT License — see [LICENSE](LICENSE).
 
-Parts of this package come from [MAME](https://github.com/mamedev/mame), each under its own licence: see
-`THIRD-PARTY-NOTICES.txt`.
-
 <!-- END nuget-template-sections -->
