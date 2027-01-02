@@ -83,12 +83,13 @@ namespace RetroCore.Abstractions.Tests
         }
 
         /// <summary>
-        /// A term on a field that says nothing about an event leaves the event alone: an interrupt has no port.
+        /// A field that says nothing about an event has none of the values: an interrupt has no port, so a keeping
+        /// term on the port does not show it and a term that takes ports away leaves it.
         /// </summary>
         [Test]
-        public void TermOnAFieldTheEventDoesNotHave_LeavesTheEventAlone()
+        public void FieldTheEventDoesNotHave_HasNoneOfTheValues()
         {
-            Assert.That(Filter("port:3F8").Shows(Irq(4, 1)), Is.True);
+            Assert.That(Filter("port:3F8").Shows(Irq(4, 1)), Is.False);
             Assert.That(Filter("-port:0-FFFF").Shows(Irq(4, 1)), Is.True);
             Assert.That(Filter("-port:0-FFFF").Shows(In(4, 1)), Is.False);
         }
@@ -104,6 +105,21 @@ namespace RetroCore.Abstractions.Tests
             Assert.That(filter.Shows(Out(0x10, 3)), Is.True);
             Assert.That(filter.Shows(Irq(5, 3)), Is.False);
             Assert.That(filter.Shows(In(0x10, 4)), Is.False);
+        }
+
+        /// <summary>
+        /// A field that stands for two matches when the one or the other has the value: here either: is the port
+        /// or the card. Taken away, the event goes when one of the two has the value.
+        /// </summary>
+        [Test]
+        public void FieldThatStandsForTwo_MatchesTheOneOrTheOther()
+        {
+            Assert.That(Filter("either:3").Shows(In(3, 9)), Is.True, "the port");
+            Assert.That(Filter("either:3").Shows(In(9, 3)), Is.True, "the card");
+            Assert.That(Filter("either:3").Shows(In(9, 9)), Is.False);
+            Assert.That(Filter("either:3").Shows(Irq(9, 3)), Is.True, "an interrupt has no port, but its card is 3");
+            Assert.That(Filter("-either:3").Shows(In(9, 3)), Is.False);
+            Assert.That(Filter("-either:3").Shows(In(9, 9)), Is.True);
         }
 
         /// <summary>
@@ -126,7 +142,7 @@ namespace RetroCore.Abstractions.Tests
         public void UnknownKeyOrValue_IsRefusedWithWhatIsTaken()
         {
             Assert.That(BusRecordFilter.TryCompile("phase:1", s_bus, s_bus.Describe, out _, out string noKey), Is.False);
-            Assert.That(noKey, Does.Contain("phase").And.Contain("kind:, port:, card:"));
+            Assert.That(noKey, Does.Contain("phase").And.Contain("kind:, port:, card:, either:"));
 
             Assert.That(BusRecordFilter.TryCompile("kind:jump", s_bus, s_bus.Describe, out _, out string noName), Is.False);
             Assert.That(noName, Does.Contain("jump").And.Contain("in, out, io, irq"));
@@ -157,6 +173,7 @@ namespace RetroCore.Abstractions.Tests
             Assert.That(shared!.Shows(Out(0x60, 1)), Is.False, "the port that is taken away");
             Assert.That(shared.Shows(Out(0x61, 2)), Is.False, "card: is not one of the bus's own keys, so it is kept here");
             Assert.That(shared.Shows(In(0x61, 1)), Is.True, "kind: is the bus's own business");
+            Assert.That(shared.Shows(Irq(4, 1)), Is.True, "an interrupt has no port to take away");
         }
 
         /// <summary>
@@ -233,6 +250,8 @@ namespace RetroCore.Abstractions.Tests
         // A bus with three fields: kind (in, out, irq; io for both), port (not for an interrupt), card.
         private sealed class TestBus : IBusFilterFields
         {
+            private static readonly BusFilterField s_card = BusFilterField.OfDecimal("card", "the card that did it", 0, 15, "who");
+
             private readonly BusFilterField[] _fields =
             {
                 BusFilterField.OfNames("kind", "what happened", new[]
@@ -243,7 +262,8 @@ namespace RetroCore.Abstractions.Tests
                     new BusFilterValue("irq", 1L << 2, "an interrupt line changes"),
                 }),
                 BusFilterField.OfHex("port", "the port", 0, 0xFFFF),
-                BusFilterField.OfDecimal("card", "the card that did it", 0, 15, "who"),
+                s_card,
+                BusFilterField.OfEither("either", "the port or the card", s_card, 1, 2),
             };
 
             public IReadOnlyList<BusFilterField> FilterFields => _fields;

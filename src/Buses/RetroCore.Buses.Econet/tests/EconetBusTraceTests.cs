@@ -177,6 +177,63 @@ namespace RetroCore.Buses.Econet.Tests
             Assert.That(trace.TrySetFilter("station:300", out error), Is.False);
         }
 
+        /// <summary>
+        /// The fields the bus hands out give the right numbers for a recorded frame, for what is shown; and a term
+        /// with a minus sign takes frames away from what is recorded.
+        /// </summary>
+        [Test]
+        public void Fields_PickTheFrames_AndATermWithMinusTakesFramesAway()
+        {
+            EconetBus bus = new EconetBus();
+            TestStation a = new TestStation(1);
+            TestStation b = new TestStation(2);
+            TestStation c = new TestStation(3);
+            bus.AddDevice(a); bus.AddDevice(b); bus.AddDevice(c);
+            EconetBusActivitySource trace = (EconetBusActivitySource)bus.GetBusTrace("Econet", null);
+            trace.SetTracing(true);
+
+            a.Send(new byte[] { 2, 0, 1, 0, 0x80, 0x99 });   // 0: scout 1 -> 2, port 99
+            b.Send(new byte[] { 1, 0, 2, 0 });               // 1: acknowledge 2 -> 1
+            a.Send(new byte[] { 2, 0, 1, 0, 0xDE, 0xAD });   // 2: data 1 -> 2
+            b.Send(new byte[] { 1, 0, 2, 0 });               // 3: acknowledge 2 -> 1
+            c.Send(new byte[] { 1, 0, 3, 0, 0x80, 0x9F });   // 4: scout 3 -> 1, port 9F
+            Assert.That(trace.Recorder.Count, Is.EqualTo(5));
+
+            Assert.That(Shown(trace, "kind:scout"), Is.EqualTo("0 4"));
+            Assert.That(Shown(trace, "kind:data"), Is.EqualTo("2"));
+            Assert.That(Shown(trace, "kind:ack"), Is.EqualTo("1 3"));
+            Assert.That(Shown(trace, "from:1"), Is.EqualTo("0 2"));
+            Assert.That(Shown(trace, "to:1"), Is.EqualTo("1 3 4"));
+            Assert.That(Shown(trace, "station:3"), Is.EqualTo("4"));
+            Assert.That(Shown(trace, "who:2"), Is.EqualTo("0 1 2 3"));
+            Assert.That(Shown(trace, "-station:2"), Is.EqualTo("4"));
+            Assert.That(Shown(trace, "kind:scout port:9F"), Is.EqualTo("4"));
+            Assert.That(Shown(trace, "-kind:ack"), Is.EqualTo("0 2 4"));
+
+            trace.Recorder.Clear();
+            Assert.That(trace.TrySetFilter("-kind:ack -from:3", out string error), Is.True, error);
+            a.Send(new byte[] { 2, 0, 1, 0, 0x80, 0x99 });
+            b.Send(new byte[] { 1, 0, 2, 0 });
+            c.Send(new byte[] { 1, 0, 3, 0, 0x80, 0x9F });
+            Assert.That(trace.Recorder.Count, Is.EqualTo(1), "only the scout of station 1 is left");
+            Assert.That(trace.DescribeRecord(trace.Recorder.Get(0)), Does.StartWith("station 1 to station 2: scout"));
+        }
+
+        // The indexes of the recorded frames a filter for what is shown lets through, as "0 2".
+        private static string Shown(EconetBusActivitySource trace, string text)
+        {
+            Assert.That(BusRecordFilter.TryCompile(text, trace, trace.DescribeRecord, out BusRecordFilter? filter, out string error), Is.True, error);
+            System.Text.StringBuilder shown = new System.Text.StringBuilder();
+            for (int i = 0; i < trace.Recorder.Count; i++)
+            {
+                if (filter!.Shows(trace.Recorder.Get(i)))
+                {
+                    shown.Append(shown.Length > 0 ? " " : string.Empty).Append(i);
+                }
+            }
+            return shown.ToString();
+        }
+
         [Test]
         public void Off_RecordsNothing_AndLeavesTheBusEvent()
         {

@@ -58,10 +58,60 @@ namespace RetroCore.Buses.IEC
     /// single-slot sniffer monitor, joined only while the trace records or a window watches
     /// (<see cref="TracedBusActivitySourceBase"/>).</para>
     /// </remarks>
-    public sealed class IecBusActivitySource : TracedBusActivitySourceBase, IBusTransferSource, IBusLineSource, IBusEventSource
+    public sealed class IecBusActivitySource : TracedBusActivitySourceBase, IBusTransferSource, IBusLineSource, IBusEventSource, IBusFilterFields
     {
         // The keys this bus's own recording test takes as keeping terms.
         private static readonly string[] s_ownFilterKeys = { "kind", "line" };
+
+        // What this bus can filter on, in the order of the Field* constants. The number of line: is the bit of the
+        // line in IECLine (as LineBits names them), that of command: the IECCommand.
+        private static readonly BusFilterField[] s_filterFields =
+        {
+            BusFilterField.OfNames("kind", "what was recorded", new[]
+            {
+                new BusFilterValue("lines", 1L << FieldKindLines, "a line changes, and who made it", "line", "control"),
+                new BusFilterValue("bytes", 1L << FieldKindBytes, "a command or data byte, fast ones too", "byte"),
+                new BusFilterValue("fastload", 1L << FieldKindShortcut, "a load or save that skipped the bus", "shortcut", "skipped"),
+                new BusFilterValue("notes", 1L << FieldKindNotes, "what is said about the traffic: not the byte protocol, nobody answered, reset", "note"),
+            }),
+            BusFilterField.OfNames("line", "the line of a line change", new[]
+            {
+                new BusFilterValue("atn", 1L << 0, "ATN"),
+                new BusFilterValue("clk", 1L << 1, "CLK", "clock"),
+                new BusFilterValue("data", 1L << 2, "DATA"),
+                new BusFilterValue("srq", 1L << 3, "SRQ"),
+                new BusFilterValue("reset", 1L << 4, "RESET"),
+            }),
+            BusFilterField.OfDecimal("device", "the device that changed a line, took part in a fast byte or a skipped load, or did not answer", 0, 30, "who"),
+            BusFilterField.OfNames("dir", "which way a byte goes", new[]
+            {
+                new BusFilterValue("in", 1L << 0, "from a device to the computer"),
+                new BusFilterValue("out", 1L << 1, "from the computer to a device; a command byte too"),
+            }),
+            BusFilterField.OfNames("command", "the command of a byte under ATN", new[]
+            {
+                new BusFilterValue("listen", 1L << (int)IECCommand.Listen, "LISTEN"),
+                new BusFilterValue("unlisten", 1L << (int)IECCommand.Unlisten, "UNLISTEN"),
+                new BusFilterValue("talk", 1L << (int)IECCommand.Talk, "TALK"),
+                new BusFilterValue("untalk", 1L << (int)IECCommand.Untalk, "UNTALK"),
+                new BusFilterValue("secondary", 1L << (int)IECCommand.Secondary, "the secondary address after LISTEN or TALK"),
+                new BusFilterValue("close", 1L << (int)IECCommand.Close, "CLOSE"),
+                new BusFilterValue("open", 1L << (int)IECCommand.Open, "OPEN"),
+            }),
+            BusFilterField.OfHex("value", "the byte", 0, 0xFF, "byte"),
+        };
+
+        private const int FieldKind = 0;
+        private const int FieldLine = 1;
+        private const int FieldDevice = 2;
+        private const int FieldDirection = 3;
+        private const int FieldCommand = 4;
+        private const int FieldValue = 5;
+
+        private const int FieldKindLines = 0;
+        private const int FieldKindBytes = 1;
+        private const int FieldKindShortcut = 2;
+        private const int FieldKindNotes = 3;
 
         /// <summary>Bits in <see cref="IECLine"/>; one position per bit.</summary>
         private const int LineCount = 8;
@@ -224,6 +274,53 @@ namespace RetroCore.Buses.IEC
             // Value carries the new bus state; the line's bit says whether it is now pulled low.
             bool asserted = (sample.Value & (1u << (int)sample.Position)) != 0;
             return DescribePosition(sample.Position) + (asserted ? " pulled low" : " released");
+        }
+
+        /// <inheritdoc/>
+        public IReadOnlyList<BusFilterField> FilterFields => s_filterFields;
+
+        /// <inheritdoc/>
+        public long FilterFieldValue(in BusTraceRecord record, int field)
+        {
+            // What a record holds is in IecTraceAddress. A line change: kind Control, the line's bit as address (0 to
+            // 7), the device as member. A byte: kind Data. A skipped load or save: kind Command, the device as
+            // address. The rest is kind Control with an address from IecTraceAddress.OtherStart up.
+            bool lineChange = record.Kind == BusActivityKind.Control && record.Address < IecTraceAddress.Byte;
+            bool isByte = record.Kind == BusActivityKind.Data;
+            bool fastByte = isByte && (record.Address == IecTraceAddress.FastByteToDevice || record.Address == IecTraceAddress.FastByteFromDevice);
+            switch (field)
+            {
+                case FieldKind:
+                    return lineChange ? FieldKindLines
+                        : isByte ? FieldKindBytes
+                        : record.Kind == BusActivityKind.Command ? FieldKindShortcut : FieldKindNotes;
+                case FieldLine:
+                    return lineChange ? record.Address : BusRecordFilter.NoValue;
+                case FieldDevice:
+                    if (record.Kind == BusActivityKind.Command)
+                    {
+                        return record.Address;
+                    }
+                    bool hasDevice = lineChange || fastByte || (record.Address == IecTraceAddress.NoAnswer && record.Kind == BusActivityKind.Control);
+                    return hasDevice && record.Member >= 0 ? record.Member : BusRecordFilter.NoValue;
+                case FieldDirection:
+                    if (!isByte)
+                    {
+                        return BusRecordFilter.NoValue;
+                    }
+                    return record.Address == IecTraceAddress.ByteFromDevice || record.Address == IecTraceAddress.FastByteFromDevice ? 0 : 1;
+                case FieldCommand:
+                    if (!isByte || record.Address != IecTraceAddress.CommandByte)
+                    {
+                        return BusRecordFilter.NoValue;
+                    }
+                    IECCommand command = IECCommandInfo.Decode((byte)record.Value).Command;
+                    return command == IECCommand.Unknown ? BusRecordFilter.NoValue : (long)command;
+                case FieldValue:
+                    return isByte ? record.Value & 0xFF : BusRecordFilter.NoValue;
+                default:
+                    return BusRecordFilter.NoValue;
+            }
         }
 
         /// <inheritdoc/>

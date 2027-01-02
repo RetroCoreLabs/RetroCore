@@ -25,7 +25,8 @@ namespace RetroCore.Abstractions.Diagnostics
     /// <para>
     /// Terms are separated by spaces. A term <c>key:value,value</c> keeps only the events whose field has one of the
     /// values; with a minus sign in front, <c>-key:value</c>, it takes those events away. Every term must agree. A
-    /// term on a field that says nothing about an event (the port of an interrupt) leaves that event alone.
+    /// field that says nothing about an event (the port of an interrupt) has none of the values: <c>port:60</c> does
+    /// not show the interrupt, <c>-port:60</c> leaves it.
     /// <c>text:"words"</c> looks for the words in what the bus says about the event, upper and lower case alike.
     /// </para>
     /// <para>
@@ -196,12 +197,10 @@ namespace RetroCore.Abstractions.Diagnostics
             Term[] terms = _terms;
             for (int i = 0; i < terms.Length; i++)
             {
-                int matches = Matches(terms[i], record);
-                if (matches < 0)
-                {
-                    continue;   // the field says nothing about this event
-                }
-                if ((matches == 1) == terms[i].TakesAway)
+                // A field that says nothing about the event (-1) matches no value: a keeping term does not show
+                // the event, a term that takes away leaves it.
+                bool matches = Matches(terms[i], record) == 1;
+                if (matches == terms[i].TakesAway)
                 {
                     return false;
                 }
@@ -226,7 +225,20 @@ namespace RetroCore.Abstractions.Diagnostics
                 }
                 return 0;
             }
-            long value = _fields.FilterFieldValue(record, term.Field);
+            int first = MatchesField(term, record, term.Field);
+            if (term.SecondField < 0 || first == 1)
+            {
+                return first;
+            }
+            // A field that stands for two: the one or the other.
+            int second = MatchesField(term, record, term.SecondField);
+            return second == 1 ? 1 : first < 0 ? second : 0;
+        }
+
+        // The same for one field of the bus.
+        private int MatchesField(in Term term, in BusTraceRecord record, int field)
+        {
+            long value = _fields.FilterFieldValue(record, field);
             if (value == NoValue)
             {
                 return -1;
@@ -256,7 +268,7 @@ namespace RetroCore.Abstractions.Diagnostics
                     error = hasWords ? "text: needs the words to look for, as in text:\"not ready\"." : "text: cannot be used here; it looks in the words of recorded events.";
                     return false;
                 }
-                term = new Term(TextField, written.TakesAway, 0, null, null, written.Values);
+                term = new Term(TextField, -1, written.TakesAway, 0, null, null, written.Values);
                 return true;
             }
             int index = FieldOf(fields, written.Key);
@@ -287,7 +299,9 @@ namespace RetroCore.Abstractions.Diagnostics
                     lasts![i] = last;
                 }
             }
-            term = new Term(index, written.TakesAway, mask, firsts, lasts, null);
+            term = field.FirstOf >= 0
+                ? new Term(field.FirstOf, field.SecondOf, written.TakesAway, mask, firsts, lasts, null)
+                : new Term(index, -1, written.TakesAway, mask, firsts, lasts, null);
             return true;
         }
 
@@ -320,9 +334,10 @@ namespace RetroCore.Abstractions.Diagnostics
         // One compiled term: a field, and the names (as a mask) or the ranges of numbers it matches.
         private readonly struct Term
         {
-            public Term(int field, bool takesAway, long mask, long[]? firsts, long[]? lasts, string[]? texts)
+            public Term(int field, int secondField, bool takesAway, long mask, long[]? firsts, long[]? lasts, string[]? texts)
             {
                 Field = field;
+                SecondField = secondField;
                 TakesAway = takesAway;
                 Mask = mask;
                 Firsts = firsts;
@@ -331,6 +346,9 @@ namespace RetroCore.Abstractions.Diagnostics
             }
 
             public int Field { get; }
+
+            // The second field of a term on a field that stands for two; -1 otherwise.
+            public int SecondField { get; }
 
             public bool TakesAway { get; }
 

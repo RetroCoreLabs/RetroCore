@@ -183,6 +183,106 @@ public class IecBusTraceTests
         Assert.That(error, Does.Contain(expected));
     }
 
+    /// <summary>
+    /// The fields the bus hands out give the right numbers for a recorded event: a filter for what is shown picks
+    /// the bytes by command, direction and value, and the line changes by line. The traffic: OPEN a file with the
+    /// name AB on device 8, then TALK and three bytes from the device.
+    /// </summary>
+    /// <param name="filter">The filter.</param>
+    /// <param name="expected">How many of the recorded bytes it lets through.</param>
+    [TestCase("kind:bytes", 11)]
+    [TestCase("command:listen", 1)]
+    [TestCase("command:talk,untalk", 2)]
+    [TestCase("command:open", 1)]
+    [TestCase("command:secondary", 1)]
+    [TestCase("dir:in", 3)]
+    [TestCase("dir:out", 8)]
+    [TestCase("dir:out -command:listen,unlisten,talk,untalk,open,secondary,close", 2)]
+    [TestCase("-command:listen", 10)]
+    [TestCase("value:41", 1)]
+    [TestCase("byte:41", 1)]
+    [TestCase("dir:in value:02-03", 2)]
+    [TestCase("kind:lines", 0)]
+    [TestCase("-kind:bytes", 0)]
+    public void TheFieldsPickTheBytesForWhatIsShown(string filter, int expected)
+    {
+        IBusTraceSource trace = OpenAndRead(string.Empty);
+
+        Assert.That(Count(trace, trace.Recorder, filter), Is.EqualTo(expected), string.Join("\n", Words(trace, trace.Recorder)));
+    }
+
+    /// <summary>
+    /// The line changes are picked by line and by the device that made them, and every one is a line change.
+    /// </summary>
+    [Test]
+    public void TheFieldsPickTheLineChangesForWhatIsShown()
+    {
+        IBusTraceSource trace = OpenAndRead(string.Empty);
+        BusTraceRecorder lines = trace.LineRecorder!;
+
+        int all = lines.Count;
+        int atn = Count(trace, lines, "line:atn");
+        Assert.That(all, Is.GreaterThan(0));
+        Assert.That(Count(trace, lines, "kind:lines"), Is.EqualTo(all));
+        Assert.That(atn, Is.EqualTo(8), "ATN goes low and high for each of the four commands");
+        Assert.That(Count(trace, lines, "-line:atn"), Is.EqualTo(all - atn));
+        Assert.That(Count(trace, lines, "line:clk,data"), Is.EqualTo(all - atn));
+        int byDrive = Count(trace, lines, "device:8");
+        Assert.That(byDrive, Is.GreaterThan(0));
+        Assert.That(Count(trace, lines, "-who:8"), Is.EqualTo(all - byDrive));
+        Assert.That(Count(trace, lines, "line:atn device:8"), Is.EqualTo(0), "the drive never pulls ATN");
+    }
+
+    /// <summary>
+    /// A term with a minus sign takes those events away from what is recorded, bytes and line changes alike, and a
+    /// keeping term on a field the bus's own test does not know (dir:) limits it too.
+    /// </summary>
+    [Test]
+    public void ATermWithMinus_TakesThoseEventsAwayFromWhatIsRecorded()
+    {
+        IBusTraceSource noBytesIn = OpenAndRead("-dir:in");
+        Assert.That(noBytesIn.Recorder.Count, Is.EqualTo(8));
+        Assert.That(Count(noBytesIn, noBytesIn.Recorder, "dir:in"), Is.EqualTo(0));
+
+        IBusTraceSource onlyIn = OpenAndRead("kind:bytes dir:in");
+        Assert.That(onlyIn.Recorder.Count, Is.EqualTo(3));
+
+        IBusTraceSource onlyAtn = OpenAndRead("-line:clk,data");
+        Assert.That(onlyAtn.LineRecorder!.Count, Is.EqualTo(8));
+        Assert.That(onlyAtn.Recorder.Count, Is.EqualTo(11), "a byte has no line, so -line: leaves it");
+    }
+
+    // A bus with a computer and drive 8 that recorded: OPEN the file AB (LISTEN 8, OPEN 0, "AB", UNLISTEN), then
+    // TALK 8 with secondary address 0, three bytes from the drive, UNTALK.
+    private static IBusTraceSource OpenAndRead(string recordingFilter)
+    {
+        IECBus bus = new IECBus();
+        IecTraffic traffic = new IecTraffic(bus, 8);
+        IBusTraceSource trace = bus.GetBusTrace("IEC", null);
+        Assert.That(trace.TrySetFilter(recordingFilter, out string error), Is.True, error);
+        trace.SetTracing(true);
+
+        traffic.Command(0x28, 0xF0);
+        traffic.Send("AB");
+        traffic.Command(0x3F);
+        traffic.Command(0x48, 0x60);
+        traffic.Receive(new byte[] { 1, 2, 3 });
+        traffic.Command(0x5F);
+        return trace;
+    }
+
+    // How many of the stored events a filter for what is shown lets through.
+    private static int Count(IBusTraceSource trace, BusTraceRecorder store, string filter)
+    {
+        Assert.That(BusRecordFilter.TryCompile(filter, (IBusFilterFields)trace, trace.DescribeRecord, out BusRecordFilter? shown, out string error), Is.True, error);
+        int count = 0;
+        for (int i = 0; i < store.Count; i++)
+        {
+            if (shown!.Shows(store.Get(i))) count++;
+        }
+        return count;
+    }
+
     private static void IgnoreHit(BusTraceWatch watch, in BusTraceRecord record)
     {
     }

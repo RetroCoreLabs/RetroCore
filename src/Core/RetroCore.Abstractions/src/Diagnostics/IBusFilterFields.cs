@@ -28,7 +28,7 @@ namespace RetroCore.Abstractions.Diagnostics
         /// <returns>
         /// The number: for a field of names 0 to 62, the bit of <see cref="BusFilterValue.Mask"/>; for a field of
         /// numbers the number itself. <see cref="BusRecordFilter.NoValue"/> when the field says nothing about this
-        /// event (the port of an interrupt); a term on that field then leaves the event alone.
+        /// event (the port of an interrupt); the event then has none of the field's values.
         /// </returns>
         long FilterFieldValue(in BusTraceRecord record, int field);
     }

@@ -53,6 +53,16 @@ namespace RetroCore.Abstractions.Diagnostics
         /// <summary>Gets the highest number a field of numbers takes.</summary>
         public long Highest { get; }
 
+        /// <summary>
+        /// Gets the index of the first of the two fields this one stands for, or -1 for a field with a number of its
+        /// own. A field made by <see cref="OfEither"/> matches when one of its two fields has the value, as
+        /// <c>station:</c> for the sender or the receiver; the bus is never asked for its own number.
+        /// </summary>
+        public int FirstOf { get; private set; } = -1;
+
+        /// <summary>Gets the index of the second of the two fields this one stands for, or -1.</summary>
+        public int SecondOf { get; private set; } = -1;
+
         // ── Public methods ──
 
         /// <summary>
@@ -95,6 +105,27 @@ namespace RetroCore.Abstractions.Diagnostics
         public static BusFilterField OfDecimal(string key, string description, long lowest, long highest, params string[] otherKeys)
         {
             return new BusFilterField(key, description, BusFilterFieldForm.DecimalNumber, Array.Empty<BusFilterValue>(), lowest, highest, otherKeys);
+        }
+
+        /// <summary>
+        /// Builds a field that stands for two others of the same kind: it matches an event when the one or the other
+        /// has the value, as <c>station:</c> for the station that sends or the one that receives.
+        /// </summary>
+        /// <param name="key">The key, in lower case.</param>
+        /// <param name="description">What the field is, in plain words.</param>
+        /// <param name="like">One of the two fields: its values are the values of this one.</param>
+        /// <param name="first">The index of the first field in the list of the bus.</param>
+        /// <param name="second">The index of the second field in the list of the bus.</param>
+        /// <param name="otherKeys">Other keys that mean the same.</param>
+        /// <returns>The field.</returns>
+        public static BusFilterField OfEither(string key, string description, BusFilterField like, int first, int second, params string[] otherKeys)
+        {
+            if (like == null) throw new ArgumentNullException(nameof(like));
+            return new BusFilterField(key, description, like.Form, like.Values, like.Lowest, like.Highest, otherKeys)
+            {
+                FirstOf = first,
+                SecondOf = second,
+            };
         }
 
         /// <summary>
