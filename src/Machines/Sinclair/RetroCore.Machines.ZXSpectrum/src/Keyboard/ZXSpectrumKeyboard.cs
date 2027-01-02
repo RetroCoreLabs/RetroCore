@@ -36,6 +36,9 @@ namespace RetroCore.Machines.ZXSpectrum.Keyboard
     /// display coordinates are supplied for a faithful 4-row virtual keyboard.
     /// </remarks>
     // A key matrix, not a chip: no maker, part number or year is stated.
+    // "The keyboard is divided up into 8 half-rows of 5 keys each", with the port address of each: ZX Spectrum +3 manual,
+    // chapter 8, part 23. "an 8 x 5 matrix" between the ULA and the address lines A15 to A8: ZX Spectrum 48K Service Manual,
+    // section 5.3.
     [Chip(0,
         Name = "Keyboard matrix",
         Description = "The key matrix of the ZX Spectrum, 8 half rows of 5 keys, read on port $FE: address lines A8 to A15 pick the half rows.")]
