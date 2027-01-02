@@ -224,7 +224,8 @@ namespace RetroCore.CPU.ND500
             WriteMemory(trapFrameBase + 80, regs.E3, 4);
             WriteMemory(trapFrameBase + 84, regs.E4, 4);
             // arg18-19 (B+88..B+92): ST1, ST2
-            WriteMemory(trapFrameBase + 88, regs.ST.ST1, 4);
+            // PSD is off in the frame (ND-500 011620B, 011621B; ND-5000 013131B to 013133B).
+            WriteMemory(trapFrameBase + 88, regs.ST.ST1 & ~0x10u, 4);
             WriteMemory(trapFrameBase + 92, regs.ST.ST2, 4);
             // arg20 (B+96): PS
             WriteMemory(trapFrameBase + 96, regs.PS, 4);
@@ -313,9 +314,15 @@ namespace RetroCore.CPU.ND500
 
 
             // The status as it is in the frame, kept once more where the handler cannot change it (ND-500 011711B to 011714B).
+            // Only the ND-5000 keeps PSD there (013143B), so the SOLO region is open again after RETT.
+            if (cpu.Generation == Servicer.Nd500Generation.ND500)
+            {
+                regs.ST.PSD = false;
+            }
+
             cpu.KeepTrapStatus(pcb);
 
-            // The handler runs without the process switch bits: DT, DE and PSD are off in it, and only the saved status keeps them (ND-500 011700B,
+            // The handler runs without the process switch bits: DT, DE and PSD are off in it (ND-500 011700B,
             // 011736B; ND-5000 014134B, 014135B).
             regs.ST.DT = false;
             regs.ST.DE = false;

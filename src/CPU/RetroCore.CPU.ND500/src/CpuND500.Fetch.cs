@@ -73,7 +73,7 @@ namespace RetroCore.CPU.ND500
             fi.OpCode = opcode;  // Base class property
 
             // STEP 2: Look up instruction metadata
-            fi.instruction = IsInThisMachine((int)opcode) ? instructionset.FindInstruction(opcode) : null;
+            fi.instruction = instructionset.FindInstruction(opcode);
 
             // Extract mnemonic from instruction (temporary until dictionary is populated)
             if (fi.Instruction != null)
@@ -222,6 +222,14 @@ namespace RetroCore.CPU.ND500
                 ref var op = ref fi.Operands[i];
                 if (op != null)
                 {
+                    // CALL and CALLG: "ALT prefix on routine argument ... or non-constant number of arguments" is an illegal operand specifier (6.5.3.2).
+                    if (_insideStep && (fi.OpCode == 0xC3 || fi.OpCode == 0xB5)
+                        && ((i == 1 && !op.IsConstant) || (i >= 2 && (op.Prefix & OperandPrefix.ALT) != 0)))
+                    {
+                        TrapIllegalOperand(regs.PC, "CALL: ALT prefix on an argument, or a number of arguments that is not a constant");
+                        break;
+                    }
+
                     op.EffectiveAddress = AddressOperand(op, fi.Instruction != null ? fi.Instruction.UseOf(i) : OperandUse.Data);
                 }
             }

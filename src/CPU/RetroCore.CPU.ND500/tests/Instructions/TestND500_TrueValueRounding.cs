@@ -15,8 +15,8 @@ namespace RetroCore.CPU.ND500.Tests.Instructions
     /// <summary>
     /// The owner's decisions of 2026-11-24, run through the real decoder:
     /// (1) INTR (ND-05.009.4 10.35) and WCONR, BYCONR, HCONR (15.3) say "The result is rounded";
-    /// the rule is 7.2.7 applied at the integer position ("if G=1 and (St=1 or L=1) then add one"),
-    /// worked on the magnitude, so 0.5 gives 0, 1.5 gives 2, 2.5 gives 2, -1.5 gives -2.
+    /// a number exactly halfway goes away from zero on both machines, so 0.5 gives 1, 1.5 gives 2, 2.5 gives 3, -1.5 gives -2. Norsk Data's test program has it in its
+    /// tables (N500-VERIFY, modules FLOAT-CONR and FLOAT-FUNC).
     /// (2) The mathematical functions of chapter 12 give the true value rounded once by 7.2.7.
     /// </summary>
     /// <remarks>

@@ -436,15 +436,16 @@ namespace RetroCore.CPU.ND500
         /// </param>
         /// <remarks>
         /// A trap handled before the instruction takes every other pending bit that is enabled. One handled after it takes only the enabled BPT, DR, STO and STU,
-        /// and the others trap at the return (constant 34573775000B of MICRO-5800-B30; ND-500 011350B to 011362B, which besides leaves DE on in the first case and
-        /// takes PRT away in the second).
+        /// and the others trap at the return (constant 34573775000B of MICRO-5800-B30; ND-500 011350B to 011362B, which besides takes PRT away in the second case).
+        /// DE is never taken: the handler of the trap that came inside a SOLO region finds it on, and DE itself traps when that handler returns (ND-500 011354B,
+        /// constant 17777777777B; both tables of TRAP-N-7 in Norsk Data's test program).
         /// </remarks>
         private void ChooseClearedStatus(ulong trapBit)
         {
-            ulong enabled = IgnorableTrapEnableMask() | (ulong)(TrapCondition.DT | TrapCondition.DE);
+            ulong enabled = IgnorableTrapEnableMask() | (ulong)TrapCondition.DT;
             ulong traps = (trapBit & AfterTrapMask) != 0
                 ? BeforeIgnorableMask
-                : IgnorableTrapMask | (ulong)(TrapCondition.DT | TrapCondition.DE);
+                : IgnorableTrapMask | (ulong)TrapCondition.DT;
             _trapClearedStatus = (uint)(enabled & traps);
         }
 

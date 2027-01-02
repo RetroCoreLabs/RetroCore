@@ -60,6 +60,12 @@ namespace RetroCore.CPU.ND500
             ulong dividend = ReadOperandValue(fi.Operands[0], fi.DataType, fi.DataWidth);
             ulong divisor = ReadOperandValue(fi.Operands[1], fi.DataType, fi.DataWidth);
 
+            // A constant cannot take the quotient.
+            if (QuotientRefused(fi.Operands[2], divisor == 0))
+            {
+                return;
+            }
+
             // Check for divide by zero
             if (divisor == 0)
             {

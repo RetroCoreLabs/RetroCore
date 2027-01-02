@@ -2286,6 +2286,13 @@ namespace RetroCore.CPU.ND500
         /// <summary>Raise Illegal Operand Specifier trap (NON-IGNORABLE)</summary>
         public void TrapIllegalOperand(uint pc, string description = "Illegal operand specifier")
         {
+            // An instruction that is stopped does nothing more, so a second illegal operand of it gives no second trap (INIT with two D constants in
+            // Norsk Data's test program, TRAP-N-4).
+            if (InstructionAborted)
+            {
+                return;
+            }
+
             RaiseTrap(TrapCondition.IOS, pc, 0, description);
         }
 

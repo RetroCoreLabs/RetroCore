@@ -146,24 +146,25 @@ namespace RetroCore.CPU.ND500
             => Decode(bits, isDouble ? DoubleMantissaBits : SingleMantissaBits, out negative, out significand, out scale);
 
         /// <summary>
-        /// Round a float or double to a whole number by the 7.2.7 rule applied at the integer
-        /// position: L is the units bit, G the first bit after the binary point, St the OR of all
-        /// bits below G; "if G=1 and (St=1 or L=1) then add one". So 0.5 gives 0, 1.5 gives 2,
-        /// 2.5 gives 2, above a half rounds up and below a half rounds down. The format is sign and
-        /// magnitude (7.2.5), so the rule works on the magnitude and the sign is put back after:
-        /// -0.5 gives 0, -1.5 gives -2, -2.5 gives -2. That is the ND-5000, for the "The result
-        /// is rounded" of INTR (10.35) and WCONR, BYCONR, HCONR (15.3).
+        /// Round a float or double to a whole number, for INTR (10.35) and WCONR, BYCONR, HCONR (15.3), "The result is rounded". A number exactly halfway goes away
+        /// from zero: 0.5 gives 1, 2.5 gives 3, -2.5 gives -3.
         /// <para>
-        /// The ND-500 adds one at the bit below the last one and cuts off (ND-500 binder with drawings, pages 121 and 137 to 141), so a number
-        /// exactly halfway goes away from zero: 0.5 gives 1, 2.5 gives 3, -2.5 gives -3. Owner decision 2027-01-01.
+        /// The ND-500 adds one at the bit below the last one and cuts off (ND-500 binder with drawings, pages 121 and 137 to 141). The ND-5000 does the same in its
+        /// microprogram: INTR adds the bit below the integer part (017363B, 017364B; D 017404B, 017405B), the conversions make the number with one bit too many and add that
+        /// bit (026141B, 026164B, 026205B). The tables of Norsk Data's test program for both machines have 0.5 -> 1, -0.5 -> -1 and 12.5 -> 13 (N500-VERIFY, modules
+        /// FLOAT-CONR and FLOAT-FUNC). Until 2027-01-02 the ND-5000 went to the even neighbour here.
+        /// </para>
+        /// <para>
+        /// The rule of 7.2.7 for the last bit of a float is another one: L is the units bit, G the first bit after the binary point, St the OR of all
+        /// bits below G; "if G=1 and (St=1 or L=1) then add one". That one goes to the even neighbour and is not used here. The format is sign and
+        /// magnitude (7.2.5), so the rule here works on the magnitude and the sign is put back after.
         /// </para>
         /// </summary>
         /// <param name="bits">The F (low 32 bits) or D operand.</param>
         /// <param name="isDouble">True for D.</param>
-        /// <param name="halfAwayFromZero">True for the ND-500: a number exactly halfway goes away from zero. False for the ND-5000: it goes to the even neighbour.</param>
         /// <param name="negative">The operand's sign bit (false for an operand of exponent field 0).</param>
         /// <returns>The rounded magnitude.</returns>
-        public static BigInteger RoundToInteger(ulong bits, bool isDouble, bool halfAwayFromZero, out bool negative)
+        public static BigInteger RoundToInteger(ulong bits, bool isDouble, out bool negative)
         {
             Decode(bits, isDouble ? DoubleMantissaBits : SingleMantissaBits, out negative, out BigInteger sig, out int scale);
             if (sig.IsZero)
@@ -177,10 +178,8 @@ namespace RetroCore.CPU.ND500
             }
             int drop = -scale;
             BigInteger kept = sig >> drop;
-            bool l = !(kept & 1).IsZero;
             bool g = !((sig >> (drop - 1)) & 1).IsZero;
-            bool st = !(sig & ((BigInteger.One << (drop - 1)) - 1)).IsZero;
-            if (g && (st || l || halfAwayFromZero))
+            if (g)
             {
                 kept += 1;
             }
@@ -203,9 +202,6 @@ namespace RetroCore.CPU.ND500
         /// <param name="rounded">
         /// True for the nearest whole number, as <see cref="RoundToInteger"/>; false for the one towards zero.
         /// </param>
-        /// <param name="halfAwayFromZero">
-        /// With <paramref name="rounded"/>: true for the ND-500, false for the ND-5000; see <see cref="RoundToInteger"/>.
-        /// </param>
         /// <param name="width">
         /// The number of bits of the target: 8, 16 or 32.
         /// </param>
@@ -215,14 +211,14 @@ namespace RetroCore.CPU.ND500
         /// <returns>
         /// The low 32 bits.
         /// </returns>
-        public static uint ToInteger(ulong bits, bool isDouble, bool rounded, bool halfAwayFromZero, int width, out bool fits)
+        public static uint ToInteger(ulong bits, bool isDouble, bool rounded, int width, out bool fits)
         {
             ulong operand = isDouble ? bits : bits & 0xFFFFFFFF;
             BigInteger whole;
             bool negative;
             if (rounded)
             {
-                whole = RoundToInteger(operand, isDouble, halfAwayFromZero, out negative);
+                whole = RoundToInteger(operand, isDouble, out negative);
             }
             else
             {

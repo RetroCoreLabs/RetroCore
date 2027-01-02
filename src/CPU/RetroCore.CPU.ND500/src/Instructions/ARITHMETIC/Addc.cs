@@ -66,7 +66,7 @@ namespace RetroCore.CPU.ND500
             bool carryOut = (result64 > 0xFFFFFFFF);
 
             // Detect overflow for signed addition
-            bool overflow = DetectAddOverflow(regValue, addend + carryIn, result, DataType.W);
+            bool overflow = DetectAddOverflow(regValue, addend, result, DataType.W);
 
             // Update status flags
             regs.ST.Z = (result == 0);

@@ -210,8 +210,8 @@ namespace RetroCore.CPU.ND500.Tests.Validation.Generators
                         AddBitType(cases, "Comp2" + end, $"BI COMP2 I1,{operand}", Code(0xFC15, CodeR1, code), first, other, memory, -1, -1, compared, first < other ? S : 0);
                         if (first == 0)
                         {
-                            // C after TEST is on in the ND-500; for the ND-5000 it is not proved.
-                            AddBitType(cases, "Test" + end, $"BI TEST {operand}", Code(0x41, code), first, other, memory, -1, -1, other == 0 ? Z : 0, C);
+                            // C after TEST is on for BI as for the other integer types, in both machines (10.11; Norsk Data's test program, module SIARITH).
+                            AddBitType(cases, "Test" + end, $"BI TEST {operand}", Code(0x41, code), first, other, memory, -1, -1, other == 0 ? Z | C : C, 0);
                             AddBitType(cases, "Stz" + end, $"BI STZ {operand}", Code(0xFC85, code), first, other, memory, -1, 0, Z, 0);
                             AddBitType(cases, "Set1" + end, $"BI SET1 {operand}", Code(0xFC86, code), first, other, memory, -1, 1, 0, 0);
                         }

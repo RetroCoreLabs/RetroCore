@@ -12,11 +12,12 @@ using RetroCore.CPU.ND500.Servicer;
 namespace RetroCore.CPU.ND500.Tests.Instructions
 {
     /// <summary>
-    /// CES=: (FE56) and CAS=: (FE57) of the ND-500: the number of the segment the program runs in, stored as a word.
+    /// CES=: (FE56) and CAS=: (FE57): the number of the segment the program runs in, stored as a word.
     /// </summary>
     /// <remarks>
     /// The microprogram of the ND-500 (10611): 000511B and 000512B take P, 012560B shifts it 27 places to the right (short
-    /// argument 177745B), 012561B stores the word and saves Z and S. The ND-5000 setting answers illegal instruction code.
+    /// argument 177745B), 012561B stores the word and saves Z and S. The ND-5000 does the same (MICRO-5800-A30, 001146B, 001150B
+    /// and 011257B to 011262B), and Norsk Data's test program N500-VERIFY uses FE56 on it.
     /// </remarks>
     [TestFixture]
     public class TestND500_ExecutingSegment
@@ -28,6 +29,9 @@ namespace RetroCore.CPU.ND500.Tests.Instructions
         /// The processor runs without page tables here, so an address is its own place in memory: segment 1 is the highest the
         /// memory of the test reaches.
         /// </remarks>
+        /// <param name="generation">
+        /// Which machine the processor is set to.
+        /// </param>
         /// <param name="second">
         /// The second byte of the instruction code.
         /// </param>
@@ -37,13 +41,17 @@ namespace RetroCore.CPU.ND500.Tests.Instructions
         /// <param name="segment">
         /// The number stored.
         /// </param>
-        [TestCase(0x56, 0x00001000u, 0u)]
-        [TestCase(0x57, 0x00001000u, 0u)]
-        [TestCase(0x56, 0x08001000u, 1u)]
-        [TestCase(0x57, 0x08001000u, 1u)]
-        public void Nd500_StoresTheSegmentNumber(int second, uint address, uint segment)
+        [TestCase(Nd500Generation.ND500, 0x56, 0x00001000u, 0u)]
+        [TestCase(Nd500Generation.ND500, 0x57, 0x00001000u, 0u)]
+        [TestCase(Nd500Generation.ND500, 0x56, 0x08001000u, 1u)]
+        [TestCase(Nd500Generation.ND500, 0x57, 0x08001000u, 1u)]
+        [TestCase(Nd500Generation.ND5000, 0x56, 0x00001000u, 0u)]
+        [TestCase(Nd500Generation.ND5000, 0x57, 0x00001000u, 0u)]
+        [TestCase(Nd500Generation.ND5000, 0x56, 0x08001000u, 1u)]
+        [TestCase(Nd500Generation.ND5000, 0x57, 0x08001000u, 1u)]
+        public void StoresTheSegmentNumber(Nd500Generation generation, int second, uint address, uint segment)
         {
-            CpuND500 cpu = Create(Nd500Generation.ND500, (byte)second, address);
+            CpuND500 cpu = Create(generation, (byte)second, address);
             cpu.regs.I2 = 0x12345678;
             cpu.ExecuteOne();
 
@@ -51,26 +59,6 @@ namespace RetroCore.CPU.ND500.Tests.Instructions
             Assert.That(cpu.regs.ST.Z, Is.EqualTo(segment == 0), "zero");
             Assert.That(cpu.regs.ST.S, Is.False, "sign");
             Assert.That(cpu.regs.PC, Is.EqualTo(address + 3), "P after the instruction");
-        }
-
-        /// <summary>
-        /// On the ND-5000 setting the two codes are illegal instruction codes and the register stays.
-        /// </summary>
-        /// <param name="second">
-        /// The second byte of the instruction code.
-        /// </param>
-        [TestCase(0x56)]
-        [TestCase(0x57)]
-        public void Nd5000_IsAnIllegalInstructionCode(int second)
-        {
-            CpuND500 cpu = Create(Nd500Generation.ND5000, (byte)second, 0x1000);
-            cpu.regs.I2 = 0x12345678;
-
-            // No trap handler is set up, so the trap comes out as an exception that names it.
-            CPUException trap = Assert.Throws<CPUException>(() => cpu.ExecuteOne());
-
-            Assert.That(trap.TrapCondition, Is.EqualTo(CpuND500.TrapCondition.IIC), "illegal instruction code");
-            Assert.That(cpu.regs.I2, Is.EqualTo(0x12345678u), "the register");
         }
 
         // A processor of the given kind with FE xx D1 (the operand is register 2) at the address.

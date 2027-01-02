@@ -301,17 +301,6 @@ namespace RetroCore.CPU.ND500.Tests
         }
 
         /// <summary>
-        /// The files whose recorded answers are those of the ND-5000, where its microprogram and that of the
-        /// ND-500 leave different status bits. These run on an ND-5000 processor. What the ND-500 leaves is
-        /// tested in TestND500_PartialRegistersAndGeneration.
-        /// </summary>
-        private static readonly string[] FilesOfTheNd5000 =
-        {
-            "COMPARE_test.json",        // BI TEST: C
-            "FLOAT_MATH_biconv.json",   // S of a bit that is 1
-        };
-
-        /// <summary>
         /// Runs every case of every file in TestData/JsonTests/(folder) through CpuND500 and
         /// writes each failing case, followed by what differed, to the file named by
         /// ND500_CORPUS_REPORT (default: defaultReportName in the output directory).
@@ -356,9 +345,6 @@ namespace RetroCore.CPU.ND500.Tests
                     continue;
                 }
 
-                Servicer.Nd500Generation generation = Array.IndexOf(FilesOfTheNd5000, fileName) >= 0
-                    ? Servicer.Nd500Generation.ND5000
-                    : Servicer.Nd500Generation.ND500;
                 for (int i = 0; i < tests.Length; i++)
                 {
                     if (tests[i].Bytes == null || tests[i].Bytes.Length == 0)
@@ -368,7 +354,7 @@ namespace RetroCore.CPU.ND500.Tests
                     }
 
                     total++;
-                    TestResult result = ND500OpcodeTester.ExecuteTest(tests[i], i, generation);
+                    TestResult result = ND500OpcodeTester.ExecuteTest(tests[i], i, Servicer.Nd500Generation.ND500);
                     if (result.Passed)
                     {
                         passed++;

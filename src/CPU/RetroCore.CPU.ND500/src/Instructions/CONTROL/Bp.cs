@@ -57,12 +57,15 @@ namespace RetroCore.CPU.ND500
             }
             else
             {
+                // The breakpoint bit comes on in this case too, and the handler of IIC finds it in the saved status (ND-5000 011540B to 011552B;
+                // Norsk Data's test program, TRAP-N-3).
+                regs.ST.BPT = true;
                 cpu.TrapIllegalInstruction(regs.PC, "BP with the breakpoint trap disabled");
             }
 
             // DEBUG: Logger.Log($"ND-500: BP instruction implemented at PC={regs.PC:X8} (breakpoint trap raised)", Logger.LogLevel.Machine);
 
-            // Data status bits are unaffected for this instruction
+            // No other status bits are affected by this instruction
         }
     }
 }

@@ -1023,10 +1023,8 @@ namespace RetroCore.CPU.ND500
             // DEBUG: Debug.WriteLine($"[WriteOperandValue] Mode={operand.Mode}, RegNum={operand.RegisterNumber}, NeedsMemoryRead={operand.NeedsMemoryRead}, value=0x{value:X8}");
 
             // Constants cannot be written to (both CONSTANT and CONSTANT_SHORT)
-            if (operand.Mode == AddressingMode.CONSTANT || operand.Mode == AddressingMode.CONSTANT_SHORT)
+            if (DestinationRefused(operand))
             {
-                // DEBUG: Logger.Log($"ND-500: Attempt to write to constant at PC={regs.PC:X8}", Logger.LogLevel.Warning);
-                cpu.TrapIllegalOperand(regs.PC, "Write to constant operand");
                 return;
             }
 
@@ -1072,6 +1070,56 @@ namespace RetroCore.CPU.ND500
             // Unknown/unsupported mode - this should not happen for valid operands
             // DEBUG: Logger.Log($"ND-500: ERROR - Unsupported addressing mode {operand.Mode} for write at PC={regs.PC:X8}", Logger.LogLevel.Warning);
             // DEBUG: Logger.Log($"  Operand details: IsWritable={operand.IsWritable}, BaseReg={operand.BaseReg}, Displacement={operand.Displacement}", Logger.LogLevel.Warning);
+        }
+
+        /// <summary>
+        /// A constant as destination is an illegal operand specifier (ND-05.009.4, 6.5.3.2).
+        /// </summary>
+        /// <remarks>
+        /// An instruction that can find another trap before its store calls this first, so that only this one comes.
+        /// </remarks>
+        /// <param name="operand">
+        /// The destination.
+        /// </param>
+        /// <returns>
+        /// True when the operand is a constant and the trap is given.
+        /// </returns>
+        private bool DestinationRefused(DecodedOperand operand)
+        {
+            if (!operand.IsConstant)
+            {
+                return false;
+            }
+
+            // DEBUG: Logger.Log($"ND-500: Attempt to write to constant at PC={regs.PC:X8}", Logger.LogLevel.Warning);
+            cpu.TrapIllegalOperand(regs.PC, "Write to constant operand");
+            return true;
+        }
+
+        /// <summary>
+        /// The same as <see cref="DestinationRefused"/> for the quotient of DIV3, DIV4, UDIV and REM, which is only written.
+        /// </summary>
+        /// <remarks>
+        /// The ND-500 refuses it before the division. The ND-5000 finds it at the store, when a zero divisor has set DZ. (Norsk Data's test
+        /// program, TRAP-N-4, has both machines.) The destination of DIV2 is read first, and both machines refuse it then.
+        /// </remarks>
+        /// <param name="operand">
+        /// The quotient operand.
+        /// </param>
+        /// <param name="divisorIsZero">
+        /// The divisor is zero.
+        /// </param>
+        /// <returns>
+        /// True when the operand is a constant and the trap is given.
+        /// </returns>
+        private bool QuotientRefused(DecodedOperand operand, bool divisorIsZero)
+        {
+            if (operand.IsConstant && divisorIsZero && cpu.Generation == Servicer.Nd500Generation.ND5000)
+            {
+                regs.ST.DZ = true;
+            }
+
+            return DestinationRefused(operand);
         }
 
         /// <summary>
@@ -1394,7 +1442,7 @@ namespace RetroCore.CPU.ND500
             bool fovfl = codecOvfl || double.IsInfinity(result) || double.IsNaN(result);
             bool funfl = !fovfl && codecUnfl;
 
-            regs.ST.Z = zero;
+            regs.ST.Z = zero && !funfl;   // off after an underflow, see FloatArithmeticStatus
             regs.ST.S = sign;
             regs.ST.C = false;   // cleared (rule 4040)
             regs.ST.O = false;   // cleared (rule 4040)

@@ -161,12 +161,15 @@ namespace RetroCore.CPU.ND500.Tests.Validation.Generators
 
             uint exc = 0;
             bool dz = false;
+            bool sumDecidesZero = false;
             ulong r;
             if (m == "mulad")
             {
                 ulong p = ND500ExactFloat.Op('*', a, b, dbl, out uint e1);
                 r = ND500ExactFloat.Op('+', p, c, dbl, out uint e2);
                 exc = e1 | e2;
+                // A product that is too small sets FU, but Z is from the sum: on the ND-500 002133B and 002153B save the status of the sum and 005222B adds FU.
+                sumDecidesZero = (e2 & ND500ExactFloat.ExcFu) == 0;
             }
             else if (op == '/' && ((b >> (dbl ? 54 : 22)) & 0x1FF) == 0)
             {
@@ -248,7 +251,9 @@ namespace RetroCore.CPU.ND500.Tests.Validation.Generators
                 else
                 {
                     if ((exc & ND500ExactFloat.ExcFo) != 0) st |= FO;
-                    if ((exc & ND500ExactFloat.ExcFu) != 0) st |= FU | Z;
+                    // Z is off after an underflow although a zero is stored: both microprograms save the status before the zero is made (Norsk Data's
+                    // test program N500-VERIFY, module FLOAT-ARIT, wants FU without Z on all three machines).
+                    if ((exc & ND500ExactFloat.ExcFu) != 0) st = (sumDecidesZero ? st : st & ~Z) | FU;
                 }
                 if ((st & (FO | FU)) != 0)
                 {

@@ -19,7 +19,9 @@ namespace RetroCore.CPU.ND500
         ///  - 012560B shifts the work register with the short argument 177745B, which is minus 27: 27 places to the right, zeros
         ///    coming in. What is left is bits 27 to 31 of P, the segment number.
         ///  - 012561B stores that as a word in the operand and saves its status (Z and S).
-        /// Only the ND-500 has this routine; see <see cref="CpuND500.IsInThisMachine"/>.
+        /// The ND-5000 has it too (MICRO-5800-A30, 001150B): P is turned until its top five bits are lowest and masked with 31
+        /// (011260B to 011262B), and the word is stored with its status (011257B). Norsk Data's test program uses FE56 with the
+        /// machine set to ND-5000 (N500-VERIFY, module LOADADDR-1).
         /// </remarks>
         void CasGet()
         {

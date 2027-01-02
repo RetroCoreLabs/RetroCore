@@ -39,6 +39,18 @@ namespace RetroCore.CPU.ND500
             // "On the IOV trap condition the destination field is not changed"
             if (absShift >= bits)
             {
+                // On the ND-500 the bit of IOV is on before the store, so the handler of an illegal operand specifier (a constant to be shifted) finds
+                // it in the saved status. The ND-5000 refuses the constant first. (Norsk Data's test program, TRAP-N-4, has both machines.)
+                if (fi.Operands[0].IsConstant && cpu.Generation == Servicer.Nd500Generation.ND500)
+                {
+                    regs.ST.IOV = true;
+                }
+
+                if (DestinationRefused(fi.Operands[0]))
+                {
+                    return;
+                }
+
                 // Raise IOV trap - if trap handler is enabled it will execute
                 // The operand stays as it was, and Z and S follow it: the microprogram shifts by 0 and saves
                 // the status (001453B-001457B; ND-5000: 003260B-003265B, 003300B-003304B, 003317B-003323B).

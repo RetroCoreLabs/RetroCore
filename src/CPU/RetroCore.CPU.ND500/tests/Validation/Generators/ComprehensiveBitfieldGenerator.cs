@@ -876,7 +876,8 @@ namespace RetroCore.CPU.ND500.Tests.Validation.Generators
             byte memoryValue = bitIsSet ? (byte)(1 << bitPos) : (byte)0;
 
             // BI TEST: Z flag = 1 if bit is 0, Z flag = 0 if bit is 1
-            uint expectedFlags = bitIsSet ? 0 : FlagCalculator.ST_ZERO;
+            // and C is on (10.11: "1 -> C (integer)")
+            uint expectedFlags = FlagCalculator.ST_CARRY | (bitIsSet ? 0 : FlagCalculator.ST_ZERO);
 
             // Assembly: bi test b.0+ (trailing + indicates post-indexed by register)
             // Register is implicit from instruction variant (bi1 uses I1)
@@ -937,8 +938,8 @@ namespace RetroCore.CPU.ND500.Tests.Validation.Generators
             // Create memory pattern
             byte memoryValue = bitIsSet ? (byte)(1 << bitPos) : (byte)0;
 
-            // BI TEST: Z flag = 1 if bit is 0
-            uint expectedFlags = bitIsSet ? 0 : FlagCalculator.ST_ZERO;
+            // BI TEST: Z flag = 1 if bit is 0, and C is on (10.11: "1 -> C (integer)")
+            uint expectedFlags = FlagCalculator.ST_CARRY | (bitIsSet ? 0 : FlagCalculator.ST_ZERO);
 
             // Assembly: bi1 test 0x20000+ (trailing + indicates post-indexed)
             // No $ prefix for absolute post-indexed (per parser syntax)
