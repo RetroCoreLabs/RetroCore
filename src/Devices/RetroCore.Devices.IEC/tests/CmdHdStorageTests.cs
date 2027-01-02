@@ -55,6 +55,44 @@ namespace RetroCore.Devices.IEC.Tests
         /// A new disk made at a size the drive offers is put in, shown, written to, taken out, and the
         /// file is let go of. The power of the drive goes off and on each time: its RAM is empty.
         /// </summary>
+        /// <summary>
+        /// The new disks of a CMD HD are the same as before the list could hold other kinds of disk:
+        /// four unformatted entries that are only a number of sectors, each ending in .dhd; the file
+        /// is zeros of exactly that size, and a VHD is refused.
+        /// </summary>
+        [Test]
+        public void NewDisks_AreTheSameFilesAsBefore()
+        {
+            StorageSlotRegistry storage = NewStorage(out _);
+
+            IReadOnlyList<StorageImageSize> sizes = storage.GetImageSizes(SlotId, Unit);
+
+            string[] ids = { "HD-20", "HD-40", "HD-100", "HD-200" };
+            string[] names = { "CMD HD-20", "CMD HD-40", "CMD HD-100", "CMD HD-200" };
+            CmdHdModel[] models = { CmdHdModel.Hd20, CmdHdModel.Hd40, CmdHdModel.Hd100, CmdHdModel.Hd200 };
+            Assert.That(sizes, Has.Count.EqualTo(4));
+            for (int i = 0; i < 4; i++)
+            {
+                Assert.That(sizes[i].Id, Is.EqualTo(ids[i]));
+                Assert.That(sizes[i].DisplayName, Is.EqualTo(names[i]));
+                Assert.That(sizes[i].HasGeometry, Is.False);
+                Assert.That(sizes[i].FileExtension, Is.EqualTo(".dhd"));
+                Assert.That(sizes[i].Bytes, Is.EqualTo(CmdHdDiskImage.BytesOf(models[i])));
+            }
+            Assert.That(sizes[0].Bytes, Is.EqualTo(20000256L), "HD-20: the first whole sector count above 20 000 000 bytes");
+
+            string path = Path.Combine(_folder, "same.dhd");
+            Assert.That(storage.CreateImage(SlotId, Unit, "HD-20", path, false, out string? problem), Is.True, problem);
+            byte[] bytes = File.ReadAllBytes(path);
+            Assert.That(bytes.Length, Is.EqualTo(20000256));
+            Assert.That(Array.FindIndex(bytes, b => b != 0), Is.EqualTo(-1), "a new disk is all zeros");
+
+            string vhd = Path.Combine(_folder, "same-vhd.dhd");
+            Assert.That(storage.CreateImage(SlotId, Unit, "HD-20", vhd, true, out problem), Is.False);
+            Assert.That(problem, Is.EqualTo("this drive takes no VHD file"));
+            Assert.That(File.Exists(vhd), Is.False);
+        }
+
         [Test]
         public void ANewDisk_IsMade_PutIn_AndTakenOut()
         {

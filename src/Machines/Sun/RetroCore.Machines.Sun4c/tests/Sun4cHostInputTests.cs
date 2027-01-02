@@ -60,6 +60,41 @@ namespace RetroCore.Machines.Sun4c.Tests
             Assert.That(machine.GetImageSizes("scsi0", 6), Is.Empty, "target 6 is the CD-ROM's");
         }
 
+        /// <summary>
+        /// The new disk is the same as before the list could hold other kinds of disk: one unformatted
+        /// entry with the drive's cylinders, heads and sectors, any name ending, and a file of exactly
+        /// that many bytes.
+        /// </summary>
+        [Test]
+        public void NewDisk_IsTheSameFileAsBefore()
+        {
+            MachineBase machine = new Sun4cMachine("ss2");
+            string folder = Path.Combine(Path.GetTempPath(), "retrocore-sun4c-newdisk-" + System.Guid.NewGuid().ToString("N"), "Media", "HardDisks");
+            string path = Path.Combine(folder, "sd3.img");
+            try
+            {
+                StorageImageSize size = machine.GetImageSizes("scsi0", 3)[0];
+                Assert.That(size.DisplayName, Is.EqualTo("SUN2.1G"));
+                Assert.That((size.Cylinders, size.Heads, size.SectorsPerTrack), Is.EqualTo((2735, 19, 80)));
+                Assert.That(size.FileExtension, Is.Null);
+
+                Assert.That(machine.CreateImage("scsi0", 3, "SUN2.1G", path, false, out string? problem), Is.True, problem);
+
+                // The file has no blocks of its own until something is written (it is made with SetLength).
+                Assert.That(new FileInfo(path).Length, Is.EqualTo(2128486400L));
+                byte[] start = new byte[65536];
+                using (FileStream fs = File.OpenRead(path))
+                {
+                    fs.ReadExactly(start);
+                }
+                Assert.That(System.Array.FindIndex(start, b => b != 0), Is.EqualTo(-1), "a new disk starts with zeros");
+            }
+            finally
+            {
+                try { Directory.Delete(Path.GetDirectoryName(Path.GetDirectoryName(folder)!)!, true); } catch (IOException) { }
+            }
+        }
+
         [TestCaseSource(nameof(s_catalogue))]
         public void EachModel_IsItsOwnCatalogueEntry_WithItsOwnProm(Type type, string configId, string id, string promFile)
         {

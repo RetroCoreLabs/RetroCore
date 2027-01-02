@@ -29,6 +29,11 @@ namespace RetroCore.Machines.PCAT.Tests
     {
         private const int SectorSize = 512;
 
+        // The list of new disks of the DTK 386 BIOS, as the code gave it before the list could hold
+        // other kinds of disk (see Dtk386_NewDiskList_IsTheSameAsBefore).
+        private const int NewDiskListCount = 45;
+        private const string NewDiskListSha256 = "70CA2B508666D50445A17631E22DAEC87DB7137CD06049BCE5B3309DEA216C76";
+
         [Test]
         public void Dtk386_64MbDisk_GetsType28_InTheExtendedTypeByte()
         {
@@ -153,6 +158,72 @@ namespace RetroCore.Machines.PCAT.Tests
                 Assert.That(machine.Rtc.ReadRegisterDirect(0x19), Is.EqualTo(28));
                 machine.UnmountHardDisk(0);
                 Assert.That(new FileInfo(path).Length, Is.EqualTo(bytes));
+            }
+            finally
+            {
+                try { Directory.Delete(Path.GetDirectoryName(Path.GetDirectoryName(folder)!)!, true); } catch (IOException) { }
+            }
+        }
+
+        /// <summary>
+        /// The list of new hard disks is the same list as before the list could hold other kinds of
+        /// disk: same ids, names, cylinders, heads, sectors and bytes, no fixed name ending, in the
+        /// same order. Each is an unformatted disk.
+        /// </summary>
+        /// <remarks>
+        /// The expected text was printed by this test from the code as it was before the change.
+        /// </remarks>
+        [Test]
+        public void Dtk386_NewDiskList_IsTheSameAsBefore()
+        {
+            PcAt386Machine machine = NewMachine<PcAt386Machine>(PcAtTestBios.New386("3cto001.bin"), "3cto001.bin");
+
+            IReadOnlyList<StorageImageSize> sizes = machine.GetImageSizes("hdd", 0);
+
+            System.Text.StringBuilder text = new System.Text.StringBuilder();
+            for (int i = 0; i < sizes.Count; i++)
+            {
+                StorageImageSize z = sizes[i];
+                text.Append(z.Id).Append('|').Append(z.DisplayName).Append('|')
+                    .Append(z.Cylinders).Append('x').Append(z.Heads).Append('x').Append(z.SectorsPerTrack).Append('|')
+                    .Append(z.Bytes).Append('|').Append(z.FileExtension ?? "any").Append(';');
+            }
+            string sum = System.Convert.ToHexString(
+                System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(text.ToString())));
+            Assert.That(sizes.Count, Is.EqualTo(NewDiskListCount), text.ToString());
+            Assert.That(sum, Is.EqualTo(NewDiskListSha256), text.ToString());
+        }
+
+        /// <summary>
+        /// A new raw disk is zeros of exactly the drive type, and a new fixed VHD is the same zeros
+        /// followed by a trailer that holds the type's cylinders, heads and sectors.
+        /// </summary>
+        [Test]
+        public void Dtk386_NewDisk_IsZeros_AndTheVhdTrailerHoldsTheType()
+        {
+            PcAt386Machine machine = NewMachine<PcAt386Machine>(PcAtTestBios.New386("3cto001.bin"), "3cto001.bin");
+            string folder = Path.Combine(Path.GetTempPath(), "retrocore-newdisk-" + System.Guid.NewGuid().ToString("N"), "Media", "HardDisks");
+            string raw = Path.Combine(folder, "c.img");
+            string vhd = Path.Combine(folder, "c.vhd");
+            const long bytes = 306L * 4 * 17 * SectorSize;
+            try
+            {
+                Assert.That(machine.CreateImage("hdd", 0, "1", raw, false, out string? problem), Is.True, problem);
+                Assert.That(machine.CreateImage("hdd", 0, "1", vhd, true, out problem), Is.True, problem);
+
+                byte[] rawBytes = File.ReadAllBytes(raw);
+                Assert.That(rawBytes.Length, Is.EqualTo(bytes));
+                Assert.That(System.Array.FindIndex(rawBytes, b => b != 0), Is.EqualTo(-1), "a new raw disk is all zeros");
+
+                byte[] vhdBytes = File.ReadAllBytes(vhd);
+                Assert.That(vhdBytes.Length, Is.EqualTo(bytes + 512));
+                Assert.That(System.Array.FindIndex(vhdBytes, 0, (int)bytes, b => b != 0), Is.EqualTo(-1), "the disk part of a new VHD is all zeros");
+                using MemoryStream stream = new MemoryStream(vhdBytes);
+                Assert.That(RetroCore.Machines.Base.Storage.FixedVhd.Probe(stream, out RetroCore.Machines.Base.Storage.FixedVhdFooter footer, out _),
+                    Is.EqualTo(RetroCore.Machines.Base.Storage.VhdProbeResult.Fixed));
+                Assert.That((footer.Cylinders, footer.Heads, footer.SectorsPerTrack), Is.EqualTo((306, 4, 17)));
+                Assert.That(footer.DiskBytes, Is.EqualTo(bytes));
+                Assert.That(footer.FooterBytes, Is.EqualTo(512));
             }
             finally
             {
