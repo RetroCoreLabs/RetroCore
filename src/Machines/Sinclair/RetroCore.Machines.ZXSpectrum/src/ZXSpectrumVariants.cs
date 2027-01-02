@@ -137,7 +137,8 @@ namespace RetroCore.Machines.ZXSpectrum
         XFactor = 3,
         YFactor = 3,
         Tags = new[] { "micro", "z80", "home-computer", "british", "sinclair", "amstrad", "128k", "1986" })]
-    // No MD5 sums: the two files of the +2 were not at hand when this was written, so no sum could be read from them.
+    // The MD5 sums are those of the two files of the English +2, read from the files themselves. Both hold Amstrad's
+    // copyright line ("1986, 1982 Amstrad Consumer" in ROM 0, "1982 Amstrad" in ROM 1).
     [MachineRom("system48", Required = false,
         Description = "ZX Spectrum 48K BASIC ROM (16 KB). Stands in for a missing +2 ROM; the +2 then starts in 48 BASIC.",
         Files = new[] { "48.rom", "48k.rom", "spectrum.rom", "48-english.rom" },
@@ -146,11 +147,13 @@ namespace RetroCore.Machines.ZXSpectrum
     [MachineRom("editorplus2", Required = false,
         Description = "ZX Spectrum +2 ROM 0: the editor and menu ROM (16 KB), the first half of the +2's 32 KB ROM chip.",
         Files = new[] { "plus2-0.rom" },
-        Sizes = new[] { 0x4000 })]
+        Sizes = new[] { 0x4000 },
+        Md5 = new[] { "4ed7af4636308b8a48d7a35e6c5b546b" })]
     [MachineRom("basicplus2", Required = false,
         Description = "ZX Spectrum +2 ROM 1: the 48 BASIC ROM (16 KB), the second half of the +2's 32 KB ROM chip. Without it the 48K ROM stands in and the menu does not come up.",
         Files = new[] { "plus2-1.rom" },
-        Sizes = new[] { 0x4000 })]
+        Sizes = new[] { 0x4000 },
+        Md5 = new[] { "b3db95931cc844efaeb82db9c171b9f3" })]
     // The +2 has its two joystick sockets in the case, so its setting starts with them ("ZX Spectrum +2" manual,
     // Amstrad 1986, page 197). Writing the option again changes the default of the one the 48K declares.
     [MachineOption(Tab = MachineOptionTab.Controllers, Name = "joystick", Default = "sinclair",

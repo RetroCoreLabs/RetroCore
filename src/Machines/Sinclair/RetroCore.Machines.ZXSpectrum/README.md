@@ -29,7 +29,7 @@ enum value + one config-table row + ROM bytes.
 | `48k` (default) | ZX Spectrum 48K (1982) | Boots — banner regression gate |
 | `+` / `plus` | ZX Spectrum+ (1984) | 48K hardware + plastic keyboard + reset button |
 | `128k` / `128` | ZX Spectrum 128 "Toastrack" (1985/86) | 128 KB paging + AY-3-8912 |
-| `+2` | ZX Spectrum +2 (1986, made by Amstrad) | the board of the 128 with its own two ROMs and two joystick sockets; not yet run with its ROM files |
+| `+2` | ZX Spectrum +2 (1986, made by Amstrad) | the board of the 128 with its own two ROMs and two joystick sockets; starts in its menu with its two ROM files |
 | `+2a`, `+3` | follow-ups | ctor throws `NotImplementedException` until ROMs/paging land |
 
 What the 16K and the +2 are built from:
@@ -95,11 +95,11 @@ granted permission to redistribute them freely for emulator use.
 | `system48` | `48.rom` | 16K, 48K, Spectrum+ | 16 KiB | `4c42a2f075212361c3117015b107ff68` |
 | `editor128` | `128-0.rom` | 128 (ROM 0, editor/menu) | 16 KiB | `b4d2692115a9f2924df92a3cbfb358fb` |
 | `basic128` | `128-1.rom` | 128 (ROM 1, 48-BASIC) | 16 KiB | `6e09e5d3c4aef166601669feaaadc01c` |
-| `editorplus2` | `plus2-0.rom` | +2 (ROM 0, editor/menu) | 16 KiB | not checked: the file was not at hand |
-| `basicplus2` | `plus2-1.rom` | +2 (ROM 1, 48-BASIC) | 16 KiB | not checked: the file was not at hand |
+| `editorplus2` | `plus2-0.rom` | +2 (ROM 0, editor/menu) | 16 KiB | `4ed7af4636308b8a48d7a35e6c5b546b` |
+| `basicplus2` | `plus2-1.rom` | +2 (ROM 1, 48-BASIC) | 16 KiB | `b3db95931cc844efaeb82db9c171b9f3` |
 
 The **+2 needs its own `plus2-0.rom` and `plus2-1.rom`**: the first and the second half of its 32 KB ROM chip. Without
-them it falls back to the 48K image, as the 128 does. Only the size of the two files is checked.
+them it falls back to the 48K image, as the 128 does. The sums are those of the English +2.
 
 The **128 needs both `128-0.rom` and `128-1.rom`** to boot its menu. ROM 1 is the
 128's *own* modified 48-BASIC ROM — **not** the plain `48.rom`: the editor

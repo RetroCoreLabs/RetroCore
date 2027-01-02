@@ -35,7 +35,7 @@ The menu is on the screen: choose with the arrow keys and Enter.
 <!--end-->
 <!--only: zxspectrumplus2-->
 The menu is on the screen, with four lines: Tape Loader, 128 BASIC, Calculator and 48 BASIC. Choose with the arrow keys
-and Enter. Not seen on this machine yet: it was written without the ROM files of the +2 at hand, from the manual of the +2.
+and Enter.
 <!--end-->
 
 ## Keys
