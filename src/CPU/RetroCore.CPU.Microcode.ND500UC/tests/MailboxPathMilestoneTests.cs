@@ -300,5 +300,85 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
             Assert.That(cpu.UnlockWriteCount, Is.EqualTo(1));
             Assert.That(nd3022.Status, Is.EqualTo((ushort)(before & ~Nd3022Model.StatusLocked)));
         }
+
+        /// <summary>
+        /// A terminate that comes while the first of two messages is handled: that one is answered, and the next one in the chain is left alone
+        /// (011415B, 011416B, 007576B to 007603B).
+        /// </summary>
+        [Test]
+        public void Terminate_BetweenTwoMessages_LeavesTheSecond()
+        {
+            CpuND500UC cpu = ActivatedCpu(1, out Nd3022Model nd3022);
+            StageSecondMessage(nd3022);
+            Assert.That(cpu.RunUntil(MessageTaken, MessageTaken, 3000), Is.True);
+            cpu.Regs.S2 |= 1u << 6;
+            Assert.That(cpu.RunUntil(IdleLow, IdleHigh, 3000), Is.True);
+            cpu.Run(100);
+
+            Assert.That((nd3022.Nd100Memory[MsgBase + OffStatus], nd3022.Nd100Memory[SecondMessage + OffStatus]), Is.EqualTo(((ushort)3, (ushort)1)));
+            Assert.That(cpu.ExecCount[NothingRuns], Is.EqualTo(1), "011403B");
+            Assert.That((cpu.Regs.S2, cpu.UnlockWriteCount), Is.EqualTo((0u, 1)));
+        }
+
+        /// <summary>
+        /// INVALID, bit 6 of the control register, uses the line of the terminate, and reading the register does not clear it (3022 sheet 6, 15G and
+        /// 15H). The chain is left in the same way, but 007602B goes past 011403B. The processor answers the line again until INVALID is gone.
+        /// </summary>
+        [Test]
+        public void InvalidAddress_BetweenTwoMessages_IsAnsweredUntilItIsGone()
+        {
+            CpuND500UC cpu = ActivatedCpu(1, out Nd3022Model nd3022);
+            StageSecondMessage(nd3022);
+            Assert.That(cpu.RunUntil(MessageTaken, MessageTaken, 3000), Is.True);
+            nd3022.Control = 1 << 6;
+            cpu.Regs.S2 |= 1u << 6;
+            Assert.That(cpu.RunUntil(IdleLow, IdleHigh, 3000), Is.True);
+            cpu.Run(100);
+
+            Assert.That(nd3022.Nd100Memory[SecondMessage + OffStatus], Is.EqualTo((ushort)1));
+            Assert.That(cpu.ExecCount[NothingRuns], Is.Zero, "011403B");
+            Assert.That(cpu.UnlockWriteCount, Is.GreaterThan(1));
+            nd3022.Control = 0;
+            cpu.Run(100);
+            Assert.That(cpu.Regs.S2, Is.Zero);
+        }
+
+        /// <summary>
+        /// A message that reads or writes one word of data memory (guide 13.3 and 13.4) where there is no memory: the message is answered with 4 and
+        /// trap 51B, and the process that is not running has no part in it (011257B to 011261B).
+        /// </summary>
+        /// <param name="function">
+        /// 6 reads, 7 writes.
+        /// </param>
+        [TestCase((ushort)6)]
+        [TestCase((ushort)7)]
+        public void MemoryFaultInAMessage_IsAnsweredWithTheTrap(ushort function)
+        {
+            CpuND500UC cpu = ActivatedCpu(function, out Nd3022Model nd3022);
+            cpu.Memory = new ArrayMicroMemory(64 * 1024);
+            ushort[] m = nd3022.Nd100Memory;
+            m[MsgBase + 7] = 0x00F0;                // the address, F00000H
+            m[MsgBase + 8] = 0;
+            RunMailboxToIdle(cpu);
+
+            Assert.That((m[MsgBase + OffStatus], m[MsgBase + 14]), Is.EqualTo(((ushort)4, (ushort)0x29)));
+            Assert.That(((uint)m[MsgBase + 17] << 16) | m[MsgBase + 18], Is.EqualTo(0x00F00000u), "the address of the fault");
+        }
+
+        private const int MessageTaken = 0xF8D;     // 007615B
+        private const int NothingRuns = 0x1303;     // 011403B
+        private const uint SecondMessage = 0x80;
+
+        private static void StageSecondMessage(Nd3022Model nd3022)
+        {
+            ushort[] m = nd3022.Nd100Memory;
+            m[MsgBase + 0] = 0;
+            m[MsgBase + 1] = (ushort)SecondMessage;
+            m[SecondMessage + 0] = 0xFFFF;
+            m[SecondMessage + 1] = 0xFFFF;
+            m[SecondMessage + OffStatus] = 1;
+            m[SecondMessage + OffX5Cpu] = X5CpuValue;
+            m[SecondMessage + OffMicfu] = 1;
+        }
     }
 }
