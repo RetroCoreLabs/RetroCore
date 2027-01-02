@@ -716,5 +716,133 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
 
             return values;
         }
+
+        /// <summary>
+        /// Sinc interpolation, function 45B, at every eighth between two samples: each eighth has its own row of the filter and its own
+        /// microword (015112B to 015120B); a place on a sample copies the sample, and a place in the last sixteenth copies the next one.
+        /// </summary>
+        /// <remarks>
+        /// The samples are zero except for the fifth, which is one, so each result is the fourth number of the row used. The rows are the
+        /// ones in the listing in the manual (ND-05.013.03, section 4.45).
+        /// </remarks>
+        [Test]
+        public void FilterInterpolation_EveryEighth()
+        {
+            Check(0x25, FilterBlock(10, 9), F(0, 0, 0, 0, 1, 0, 0, 0, 0, 0), F(5, 5.125, 5.25, 5.375, 5.5, 5.625, 5.75, 5.875, 5.97),
+                F(1, 0.97214937, 0.89166689, 0.76733017, 0.61239052, 0.44274879, 0.27481735, 0.12341386, 0));
+        }
+
+        /// <summary>
+        /// Sinc interpolation: where the place is rounded to the nearest eighth. The samples are the squares of 1 to 10.
+        /// </summary>
+        /// <remarks>
+        /// The listing takes half plus the fraction in eighths and drops what is after the point. 5.94, 6.03 and 6.04 all give the sixth
+        /// sample, 36.
+        /// </remarks>
+        [Test]
+        public void FilterInterpolation_RoundsToTheNearestEighth()
+        {
+            Check(0x25, FilterBlock(10, 5), F(1, 4, 9, 16, 25, 36, 49, 64, 81, 100), F(5, 5.94, 6, 6.03, 6.04), F(25, 36, 36, 36, 36));
+        }
+
+        /// <summary>
+        /// Sinc interpolation in the special cases of the listing in the manual: the samples are the squares of 1 to 12 with a count of 10.
+        /// </summary>
+        /// <remarks>
+        /// The cases:
+        ///  - a place above the count plus one gives zero.
+        ///  - a place between zero and one gives zero.
+        ///  - a place with fewer than four samples after it is interpolated on a straight line.
+        ///  - a place of exactly the count plus one is not refused.
+        /// </remarks>
+        /// <param name="places">
+        /// The places, separated by spaces.
+        /// </param>
+        /// <param name="expected">
+        /// The results, separated by spaces.
+        /// </param>
+        [TestCase("10.5 12 11", "110.5 0 121")]
+        [TestCase("0.5 10.5 11 11.01", "0 110.5 121 0")]
+        public void FilterInterpolation_SpecialCases(string places, string expected)
+        {
+            double[] b = Numbers(places);
+            Check(0x25, FilterBlock(10, b.Length), F(1, 4, 9, 16, 25, 36, 49, 64, 81, 100, 121, 144), F(b), F(Numbers(expected)));
+        }
+
+        /// <summary>
+        /// Sinc interpolation: places that are zero or negative at the start give zero, and a place smaller than the one before it sets
+        /// every result so far to zero.
+        /// </summary>
+        /// <param name="places">
+        /// The places, separated by spaces.
+        /// </param>
+        /// <param name="zeros">
+        /// How many results at the start are zero.
+        /// </param>
+        [TestCase("0 -1 5.5 6.5", 2)]
+        [TestCase("5.5 6.5 4.5 6.5", 2)]
+        public void FilterInterpolation_ZerosAtTheStart(string places, int zeros)
+        {
+            double[] b = Numbers(places);
+            uint[] result = Run(0xFF4F, 0x25, FilterBlock(10, b.Length), F(1, 4, 9, 16, 25, 36, 49, 64, 81, 100, 121, 144), F(b), b.Length);
+            for (int i = 0; i < result.Length; i++)
+            {
+                if (i < zeros)
+                {
+                    Assert.That(result[i], Is.Zero, "result " + i);
+                }
+                else
+                {
+                    Assert.That(Float500.ToDouble(result[i]), Is.EqualTo(b[i] * b[i]).Within(0.2), "result " + i);
+                }
+            }
+        }
+
+        /// <summary>
+        /// Sinc interpolation when the first places are equal: the microprogram sets the first result to zero and leaves the second as it was.
+        /// </summary>
+        /// <remarks>
+        /// Read in the microprogram: 015050B writes the zero with index register 2, which stays at one through the loop 015045B to 015052B.
+        /// The listing in the manual (ND-05.013.03, section 4.45, the loop to label 30) sets the first of each equal pair to zero, so there
+        /// the second result becomes zero too.
+        /// </remarks>
+        [Test]
+        public void FilterInterpolation_EqualPlacesAtTheStart()
+        {
+            uint[] result = Run(0xFF4F, 0x25, FilterBlock(10, 4), F(1, 4, 9, 16, 25, 36, 49, 64, 81, 100, 121, 144), F(5.5, 5.5, 5.5, 6.5), 4);
+            Assert.That((result[0], result[1]), Is.EqualTo((0u, Untouched)));
+            Assert.That(Float500.ToDouble(result[2]), Is.EqualTo(30.25).Within(0.2));
+            Assert.That(Float500.ToDouble(result[3]), Is.EqualTo(42.25).Within(0.2));
+        }
+
+        /// <summary>
+        /// The argument block of the sinc interpolation with the seven rows of the filter from the listing in the manual.
+        /// </summary>
+        /// <param name="samples">
+        /// The count of samples.
+        /// </param>
+        /// <param name="places">
+        /// The count of places.
+        /// </param>
+        /// <returns>
+        /// The block.
+        /// </returns>
+        private static uint[] FilterBlock(uint samples, int places)
+        {
+            uint[] block = new uint[5 + 7 * 16];
+            block[0] = VA;
+            block[1] = VB;
+            block[2] = VC;
+            block[3] = samples;
+            block[4] = (uint)places;
+            F(-0.00442400, 0.02585229, -0.08848375, 0.97214937, 0.12341321, -0.03566697, 0.00774525, -0.00007569).CopyTo(block, 5);
+            F(-0.00583580, 0.0402596, -0.14005053, 0.89166689, 0.27481657, -0.07685405, 0.01818759, -0.00057665).CopyTo(block, 5 + 16);
+            F(-0.00514438, 0.04393956, -0.15734833, 0.76733017, 0.44274765, -0.11675274, 0.02960985, -0.00174663).CopyTo(block, 5 + 2 * 16);
+            F(-0.00346141, 0.03929961, -0.14670730, 0.61239052, 0.61239052, -0.14670724, 0.03929964, -0.00346142).CopyTo(block, 5 + 3 * 16);
+            F(-0.001746630, 0.02960985, -0.11675292, 0.44274879, 0.76732922, -0.15734845, 0.04393965, -0.00514441).CopyTo(block, 5 + 4 * 16);
+            F(-0.00057664, 0.01818759, -0.07685423, 0.27481735, 0.89166594, -0.14005071, 0.04025969, -0.00583582).CopyTo(block, 5 + 5 * 16);
+            F(-0.00007568, 0.00774526, -0.03566715, 0.12341386, 0.97214890, -0.08848411, 0.02585241, -0.00442402).CopyTo(block, 5 + 6 * 16);
+            return block;
+        }
     }
 }
