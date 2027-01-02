@@ -459,9 +459,15 @@ namespace RetroCore.CPU.Intelx86.Translation
         /// <summary>
         /// Puts a selector into a segment register with no descriptor behind it: base 0, limit 0, access 0.
         /// </summary>
-        /// <param name="cpu">CPU state.</param>
-        /// <param name="segIndex">0 ES, 1 CS, 2 SS, 3 DS, 4 FS, 5 GS.</param>
-        /// <param name="selector">The selector to store.</param>
+        /// <param name="cpu">
+        /// CPU state.
+        /// </param>
+        /// <param name="segIndex">
+        /// 0 ES, 1 CS, 2 SS, 3 DS, 4 FS, 5 GS.
+        /// </param>
+        /// <param name="selector">
+        /// The selector to store.
+        /// </param>
         /// <remarks>
         /// For a task switch, which puts all the selectors of the new task into the registers before it checks
         /// any of them: "During a task switch, the processor first loads all the segment registers, then checks
