@@ -15,10 +15,12 @@ Protected mode covers descriptor-walking segmentation
 (GDT/LDT), 32-bit paging with PSE/PGE, fault delivery (#GP/#PF/
 #NP/#SS/#TS/#DF/triple-fault), CPL transitions with TSS-based
 stack switch, conforming code segments, 16- and 32-bit interrupt/
-trap/call/task gates, 32-bit IRET with CPL restore, and full
-hardware task switching for 32-bit TSS.
+trap/call/task gates, 32-bit IRET with CPL restore, and
+hardware task switching with the 32-bit TSS of the 80386 and the
+16-bit TSS of the 80286. What is left out is listed in
+`docs/protected-mode.md`, "What is not modelled".
 
-**Floating-point unit (2026-11-18):** the i486 DX's on-chip x87 unit can be fitted with
+**Floating-point unit:** the i486 DX's on-chip x87 unit can be fitted with
 `Cpu8086.FitMathUnit(true)` (80486 only; without it the 486 is the 486 SX). It computes in
 the 80-bit format through `RetroCore.Common.SoftFloat`, never through a host
 `double`. An unmasked overflow or underflow with a register destination writes the result

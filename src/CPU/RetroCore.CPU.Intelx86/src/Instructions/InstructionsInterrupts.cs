@@ -818,7 +818,7 @@ namespace RetroCore.CPU.Intelx86.Instructions
             if (gateType == 0x5)
             {
                 ushort tssSel = (ushort)(selLo | (selHi << 8));
-                Translation.TaskSwitch.DispatchIdtTaskGate(ref cpu, tssSel, errorCode, hasErrorCode);
+                Translation.TaskSwitch.DispatchIdtTaskGate(ref cpu, tssSel, errorCode, hasErrorCode, isSoftwareInt);
                 return;
             }
 
