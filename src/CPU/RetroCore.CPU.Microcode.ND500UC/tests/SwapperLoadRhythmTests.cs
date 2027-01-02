@@ -336,9 +336,26 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
         /// The function value.
         /// </param>
         [TestCase((ushort)0x02)]
+        [TestCase((ushort)0x03)]
+        [TestCase((ushort)0x04)]
+        [TestCase((ushort)0x05)]
+        [TestCase((ushort)0x0D)]
+        [TestCase((ushort)0x12)]
+        [TestCase((ushort)0x17)]
+        [TestCase((ushort)0x1A)]
+        [TestCase((ushort)0x1B)]
+        [TestCase((ushort)0x1E)]
         [TestCase((ushort)0x1F)]
+        [TestCase((ushort)0x20)]
+        [TestCase((ushort)0x21)]
+        [TestCase((ushort)0x23)]
+        [TestCase((ushort)0x25)]
+        [TestCase((ushort)0x26)]
+        [TestCase((ushort)0x27)]
         [TestCase((ushort)0x28)]
         [TestCase((ushort)0x29)]
+        [TestCase((ushort)0x3F)]
+        [TestCase((ushort)0xFF)]
         public void FunctionWithoutAMeaning_IsAnErrorReturn(ushort function)
         {
             CpuND500UC cpu = BootToIdle(out Nd3022Model nd3022, out _);
