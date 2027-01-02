@@ -11,6 +11,7 @@ using System.Globalization;
 using RetroCore.Abstractions.Chips;
 using RetroCore.Abstractions.Iec;
 using RetroCore.Abstractions.Machines.OperatorPanel;
+using RetroCore.Abstractions.Scheduling;
 using RetroCore.Abstractions.Storage;
 using RetroCore.Buses.IEC;
 using RetroCore.Buses.SCSI;
@@ -420,6 +421,12 @@ namespace RetroCore.Devices.IEC.Lle
             _scsiDisk.BlockWriteCallback = WriteDisk;
             _scsiDisk.IsMountedCallback = IsDiskMounted;
             _scsiDisk.DeviceInfoCallback = DescribeDisk;
+
+            // The SCSI bus runs on the clock of the board, after the VIAs had that clock. The CPU reports its
+            // clocks to the board's scheduler before each access to data, so a port of a VIA and a line of the SCSI
+            // bus are read and written in the clock of the instruction in which the 65C02 does it.
+            _scheduler.RegisterDeviceByInterval(new ScsiBusClock(_scsiBus), 1, "CMDHD-SCSI-bus");
+            _cpu.AttachAccessClock(new CpuAccessClock(_scheduler));
             _image = image;
 
             FrontPanel = BuildFrontPanel();
@@ -801,6 +808,16 @@ namespace RetroCore.Devices.IEC.Lle
             PresentBus();
         }
 
+        // The SCSI bus as a part on the board's scheduler: it runs for each clock of the board.
+        private sealed class ScsiBusClock : ISchedulableDevice
+        {
+            private readonly SCSIBus _bus;
+
+            public ScsiBusClock(SCSIBus bus) => _bus = bus;
+
+            public void Clock(in SchedulerTick tick) => _bus.Run(tick.Clocks);
+        }
+
         /// <inheritdoc/>
         public override int Step()
         {
@@ -812,20 +829,20 @@ namespace RetroCore.Devices.IEC.Lle
                 _scsiHost.SetControl(0, SCSIControl.S_ACK);
             }
 
-            // The CPU model drops its IRQ latch when it takes the interrupt; the VIA line
-            // stays low until the ROM clears the flag, so put the level back each time.
+            // The IRQ input of the CPU is the level of the line: low while a VIA asks, high when both let go.
             if (_via1.InterruptAck(0) || _via2.InterruptAck(0))
             {
                 _cpu.RaiseInterrupt(IrqType.IRQ);
             }
+            else
+            {
+                _cpu.ClearInterrupt(IrqType.IRQ);
+            }
 
+            // The chips and the SCSI bus get their clocks inside the instruction: the CPU reports its clocks to
+            // the board's scheduler before each access to data and at the end.
             OnDriveStep?.Invoke(_cpu.Registers.State.PC);
             int cycles = _cpu.ExecuteOne();
-            for (int c = 0; c < cycles; c++)
-            {
-                _scheduler.ProcessTick();
-            }
-            _scsiBus.Run(cycles);
             _clockCycles += cycles;
 
             if (_buttonReleaseCycles > 0)
