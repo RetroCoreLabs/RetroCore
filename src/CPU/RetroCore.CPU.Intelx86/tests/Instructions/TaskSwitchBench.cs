@@ -21,7 +21,7 @@ namespace RetroCore.CPU.Intelx86.Tests.Instructions
     /// Manual, 1987, order number 210498-005; 80386: type 9, 104 bytes, Figure 7-1 of the 386 DX Microprocessor
     /// Programmer's Reference Manual, 1990, page 7-3).
     /// </remarks>
-    internal static class TaskSwitchBench
+    public static class TaskSwitchBench
     {
         internal const uint GdtBase = 0x00020000u;
         internal const uint LdtBase = 0x00030000u;
@@ -51,9 +51,12 @@ namespace RetroCore.CPU.Intelx86.Tests.Instructions
         internal const ushort GpHandler = 0xAABB;
         internal const ushort TsHandler = 0xCCDD;
         internal const ushort NpHandler = 0x9988;
+        internal const ushort SsHandler = 0x7766;
         internal const ushort NewTaskIp = 0x1234;
         internal const ushort CodeStart = 0x0200;
         internal const ushort Ring0StackTop = 0x1000;
+        internal const ushort NewTaskRing0StackTop = 0x0800;   // the level 0 stack in the TSS of a level 3 task (MakeRing3Task)
+        internal const ushort NewTaskSp = 0x4000;              // the stack pointer in the TSS of every task SeedTask makes
 
         internal const byte IntGateDpl0 = 0x60;         // IDT task gate, DPL 0
         internal const byte IntGateDpl3 = 0x61;         // IDT task gate, DPL 3
@@ -97,6 +100,7 @@ namespace RetroCore.CPU.Intelx86.Tests.Instructions
 
             SeedGate(bus, IdtBase + 10 * 8, TsHandler, SelCode0, 0x86);                            // #TS, 16-bit interrupt gate
             SeedGate(bus, IdtBase + 11 * 8, NpHandler, SelCode0, 0x86);                            // #NP
+            SeedGate(bus, IdtBase + 12 * 8, SsHandler, SelCode0, 0x86);                            // #SS
             SeedGate(bus, IdtBase + 13 * 8, GpHandler, SelCode0, 0x86);                            // #GP
             SeedGate(bus, IdtBase + (uint)IntGateDpl0 * 8, 0, SelTssB, 0x85);
             SeedGate(bus, IdtBase + (uint)IntGateDpl3 * 8, 0, SelTssB, 0xE5);
@@ -146,6 +150,82 @@ namespace RetroCore.CPU.Intelx86.Tests.Instructions
             WriteWord(bus, tss + 0x24, SelCode0);
             WriteWord(bus, tss + 0x26, SelData0);
             WriteWord(bus, tss + 0x28, SelData0);
+        }
+
+        // The fields of a TSS the tests change, by name.
+        public enum TssField
+        {
+            Ldt,
+            Es,
+            Cs,
+            Ss,
+            Ds,
+            Fs,     // 32-bit TSS only
+            Gs,     // 32-bit TSS only
+            Ip,
+            Flags,
+        }
+
+        // Writes one 16-bit field of a TSS: offsets of the 32-bit TSS from Figure 7-1 of the 386 DX manual of 1990
+        // (page 7-3), of the 16-bit TSS from Figure 8-1 of the 80286 manual of 1987.
+        internal static void SetTssField(TestBus bus, uint tss, bool tss32, TssField field, ushort value)
+        {
+            uint offset = field switch
+            {
+                TssField.Ldt => tss32 ? 0x60u : 0x2Au,
+                TssField.Es => tss32 ? 0x48u : 0x22u,
+                TssField.Cs => tss32 ? 0x4Cu : 0x24u,
+                TssField.Ss => tss32 ? 0x50u : 0x26u,
+                TssField.Ds => tss32 ? 0x54u : 0x28u,
+                TssField.Fs => 0x58u,
+                TssField.Gs => 0x5Cu,
+                TssField.Ip => tss32 ? 0x20u : 0x0Eu,
+                _ => tss32 ? 0x24u : 0x10u,
+            };
+            Assert.That(tss32 || (field != TssField.Fs && field != TssField.Gs), Is.True,
+                "FIXTURE BROKEN, not the code under test: a 16-bit TSS has no FS and no GS");
+            WriteWord(bus, tss + offset, value);
+        }
+
+        // Turns a task made by SeedTask into a level 3 task: code, stack and data segments of level 3, and a
+        // level 0 stack of its own in its TSS, which a fault handler gets when the fault is taken in this task.
+        internal static void MakeRing3Task(TestBus bus, uint tss, bool tss32)
+        {
+            SetTssField(bus, tss, tss32, TssField.Cs, SelCode3 | 3);
+            SetTssField(bus, tss, tss32, TssField.Ss, SelData3 | 3);
+            SetTssField(bus, tss, tss32, TssField.Ds, SelData3 | 3);
+            SetTssField(bus, tss, tss32, TssField.Es, SelData3 | 3);
+            if (tss32)
+            {
+                WriteDword(bus, tss + 0x04, NewTaskRing0StackTop);
+                WriteWord(bus, tss + 0x08, SelData0);
+            }
+            else
+            {
+                WriteWord(bus, tss + 0x02, NewTaskRing0StackTop);
+                WriteWord(bus, tss + 0x04, SelData0);
+            }
+        }
+
+        // A fault was taken in the NEW task, which is a level 3 task (MakeRing3Task): the processor is in the
+        // wanted handler on the level 0 stack of the new task's TSS, TR names the new task and its descriptor is
+        // busy, and the address saved for the handler is the new task's first instruction. 16-bit interrupt gate
+        // from level 3: the stack holds, from the top, error code, IP, CS, FLAGS, SP and SS. 386 DX manual of
+        // 1990, section 7.5, step 5 (page 7-9): "Any errors detected in this step occur in the context of the new
+        // task. To an exception handler, the first instruction of the new task appears not to have executed."
+        internal static void AssertFaultInNewTask(Cpu8086 cpu, TestBus bus, ushort handler, ushort errorCode, ushort newTss, ushort newCs)
+        {
+            Assert.That(HandlerName(cpu.Registers.IP), Is.EqualTo(HandlerName(handler)), "the fault that was raised");
+            Assert.That(cpu.Registers.State.CS, Is.EqualTo(SelCode0));
+            Assert.That(cpu.Registers.State.TrSelector, Is.EqualTo(newTss), "TR names the new task");
+            Assert.That(bus.Memory[GdtBase + newTss + 5] & 0x02, Is.EqualTo(0x02), "the new task's TSS is marked busy");
+            Assert.That(cpu.Registers.SP, Is.EqualTo((ushort)(NewTaskRing0StackTop - 12)),
+                "six words on the level 0 stack that the NEW task's TSS names");
+            uint top = Ring0DataBase + cpu.Registers.SP;
+            Assert.That(ReadWord(bus, top), Is.EqualTo(errorCode), "error code");
+            Assert.That(ReadWord(bus, top + 2), Is.EqualTo(NewTaskIp), "saved IP = the first instruction of the new task");
+            Assert.That(ReadWord(bus, top + 4), Is.EqualTo(newCs), "saved CS = the code segment selector from the new TSS");
+            Assert.That(ReadWord(bus, top + 8), Is.EqualTo(NewTaskSp), "saved SP = the stack pointer from the new TSS");
         }
 
         internal static void SeedSeg(TestBus bus, uint addr, uint limit, uint baseAddr, byte access)
@@ -248,6 +328,7 @@ namespace RetroCore.CPU.Intelx86.Tests.Instructions
                 GpHandler => "#GP",
                 TsHandler => "#TS",
                 NpHandler => "#NP",
+                SsHandler => "#SS",
                 NewTaskIp => "none: the task was switched",
                 _ => $"none: IP is {ip:X4}",
             };
