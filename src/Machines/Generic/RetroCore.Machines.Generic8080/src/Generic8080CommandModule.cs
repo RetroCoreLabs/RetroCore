@@ -23,19 +23,11 @@ namespace RetroCore.Machines.Generic8080
     /// <see cref="CommandResultKind.Inactive"/> if they're invoked directly.
     /// </summary>
     /// <remarks>
-    /// <para>
-    /// Canonical pattern for per-machine command modules:
-    /// </para>
-    /// <list type="number">
-    ///   <item><description>Decorate with
-    ///     <c>[CommandModule(Name = "MACHINE-ID", RequireContextType = typeof(MyMachine))]</c>.</description></item>
-    ///   <item><description>Inject <see cref="IMachineSession"/> (always available
-    ///     in the service container). Cast <c>session.Current</c> to the concrete
-    ///     machine type inside each handler — the <c>RequireContextType</c>
-    ///     guard guarantees it succeeds.</description></item>
-    ///   <item><description>Command names use a <c>MACHINE-ID.VERB</c>
-    ///     prefix so they don't collide with other machines or with built-ins.</description></item>
-    /// </list>
+    /// The pattern for a command module of one machine:
+    ///  - Decorate with <c>[CommandModule(Name = "MACHINE-ID", RequireContextType = typeof(MyMachine))]</c>.
+    ///  - Take the running machine from the <see cref="IMachineSession"/> when the module was made with one, and
+    ///    from <see cref="ICommandContext.Host"/> when it was made without one, as the start-up of the programs makes it.
+    ///  - Command names use a <c>MACHINE-ID.VERB</c> prefix so they don't collide with other machines or with built-ins.
     /// </remarks>
     [CommandModule(
         Name = "generic8080",
@@ -44,29 +36,42 @@ namespace RetroCore.Machines.Generic8080
         RequireContextType = typeof(Generic8080Machine))]
     public sealed class Generic8080CommandModule
     {
-        private readonly IMachineSession _session;
+        // Null when the module was made by the scan of the start-up: the running machine is then the host of the
+        // command's context (see Machine).
+        private readonly IMachineSession? _session;
 
-        /// <summary>Construct the module. The Cli bootstrap wires the session via the service container.</summary>
-        /// <param name="session">Host's machine session.</param>
+        /// <summary>
+        /// Makes the module for a host that hands over its machine session.
+        /// </summary>
+        /// <param name="session">
+        /// The host's machine session, from which the running machine is taken.
+        /// </param>
         public Generic8080CommandModule(IMachineSession session)
         {
             _session = session ?? throw new ArgumentNullException(nameof(session));
         }
 
-        /// <summary>Parameterless constructor for reflection-discovery tests.</summary>
-        public Generic8080CommandModule() { _session = null!; }
+        /// <summary>
+        /// Makes the module with no session. This is the constructor the start-up of the programs uses.
+        /// </summary>
+        /// <remarks>
+        /// The start-up finds the command modules of the machines by a scan, and the scan takes the constructor without
+        /// parameters when there is one. The running machine is then taken from the context of each command
+        /// (<see cref="ICommandContext.Host"/>), which the start-up ties to its machine session. The command module of
+        /// the ZX Spectrum finds its machine the same way.
+        /// </remarks>
+        public Generic8080CommandModule()
+        {
+            _session = null;
+        }
 
         /// <summary>Show the 8080 CPU state — PC, SP, flags, register pairs, and run state.</summary>
         /// <param name="ctx">Context.</param>
         [Command("generic8080.info", Description = "Show 8080 CPU state: PC, SP, flags, registers, run state.")]
         public void Info(ICommandContext ctx)
         {
-            Generic8080Machine? m = _session?.Current as Generic8080Machine;
-            if (m == null)
-            {
-                ctx.Output.WriteError("generic8080 machine is not attached.");
-                return;
-            }
+            Generic8080Machine? m = Machine(ctx);
+            if (m == null) return;
 
             Intel8080Registers regs = (Intel8080Registers)m.Intel8080.Registers;
             TableModel table = new TableModel("Property", "Value");
@@ -88,12 +93,8 @@ namespace RetroCore.Machines.Generic8080
         [Command("generic8080.reset", Description = "Reset CPU + RAM on the attached generic8080 machine.")]
         public void Reset(ICommandContext ctx)
         {
-            Generic8080Machine? m = _session?.Current as Generic8080Machine;
-            if (m == null)
-            {
-                ctx.Output.WriteError("generic8080 machine is not attached.");
-                return;
-            }
+            Generic8080Machine? m = Machine(ctx);
+            if (m == null) return;
             m.Reset();
             ctx.Output.WriteLine("generic8080: reset.");
         }
@@ -106,12 +107,8 @@ namespace RetroCore.Machines.Generic8080
             [Arg(Name = "count", Description = "Maximum instructions to retire.")] int count,
             ICommandContext ctx)
         {
-            Generic8080Machine? m = _session?.Current as Generic8080Machine;
-            if (m == null)
-            {
-                ctx.Output.WriteError("generic8080 machine is not attached.");
-                return;
-            }
+            Generic8080Machine? m = Machine(ctx);
+            if (m == null) return;
             if (count <= 0)
             {
                 ctx.Output.WriteError("count must be positive.");
@@ -122,6 +119,18 @@ namespace RetroCore.Machines.Generic8080
             ctx.Output.WriteLine("generic8080: retired " +
                 retired.ToString("N0", CultureInfo.InvariantCulture) +
                 " instruction(s); RunState = " + m.RunState.ToString());
+        }
+
+        // The running generic 8080 machine; without one the error is written and null comes back.
+        private Generic8080Machine? Machine(ICommandContext ctx)
+        {
+            // With a session the machine is the session's; without one (made by the scan of the start-up) it is the
+            // host of the context, which is the running machine of the same session. Before, the second case gave
+            // no machine at all, and every command answered that the machine is not attached in the real programs.
+            object? running = _session != null ? _session.Current : ctx.Host;
+            Generic8080Machine? machine = running as Generic8080Machine;
+            if (machine == null) ctx.Output.WriteError("generic8080 machine is not attached.");
+            return machine;
         }
 
         private static string Hex8(byte v) => "0x" + v.ToString("X2", CultureInfo.InvariantCulture);
