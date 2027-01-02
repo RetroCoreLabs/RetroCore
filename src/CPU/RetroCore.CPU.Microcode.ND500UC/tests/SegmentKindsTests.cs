@@ -37,13 +37,14 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
         private const uint CapabilityPage = 2;
         private const uint PhysicalSegment = 3;
         private const uint FirstIndexPage = 4;
+        private const uint ProcessIndexPage = 5;
         private const uint Moved = 8;
         private const uint IllegalInstruction = 0x21;       // 41B
         private const uint PageFault = 0x26;                // 46B
 
         // Runs a program that reads a word at the address into R1 and then has an instruction code that does not exist. Gives what the ND-100 gets: the
         // trap, P, the address, the physical segment and the status word, and R1. The word at the address is 12345678H.
-        private static (uint Number, uint P, uint Address, uint PhysicalSegment, uint Status, uint Read) Run(uint segmentEntry, uint address, uint firstIndexEntry = SecondIndexPage, uint secondIndexEntry = Moved, bool program = false)
+        private static (uint Number, uint P, uint Address, uint PhysicalSegment, uint Status, uint Read) Run(uint segmentEntry, uint address, uint firstIndexEntry = SecondIndexPage, uint secondIndexEntry = Moved, bool program = false, uint processEntry = CapabilityPage, uint domain = 0, uint processIndexEntry = CapabilityPage)
         {
             CpuND500UC cpu = new CpuND500UC(TestImage.LoadStore());
             cpu.Reset();
@@ -54,9 +55,13 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
             ArrayMicroMemory memory = new ArrayMicroMemory(64 * 1024);
             cpu.Memory = memory;
 
-            memory.Write(1 * 2, 2, CapabilityPage);
+            memory.Write(1 * 2, 2, processEntry);
+            memory.Write(ProcessIndexPage * 2048 + ((domain >> 3) & 31) * 2, 2, processIndexEntry);
+            uint capabilities = CapabilityPage * 2048 + (domain & 7) * 256;
+            memory.Write(Context + 23 * 4, 4, domain);
+            memory.Write(Context + 24 * 4, 4, domain);
             memory.Write(PhysicalSegment * 2, 2, segmentEntry);
-            memory.Write(CapabilityPage * 2048 + (program ? 2u : 66u), 2, (program ? 0u : 0x8000u) | PhysicalSegment);
+            memory.Write(capabilities + (program ? 2u : 66u), 2, (program ? 0u : 0x8000u) | PhysicalSegment);
             memory.Write(FirstIndexPage * 2048 + ((address >> 21) & 63) * 2, 2, firstIndexEntry);
             memory.Write(SecondIndexPage * 2048 + ((address >> 11) & 1023) * 2, 2, secondIndexEntry);
             if (program)
@@ -214,6 +219,58 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
         {
             (uint Number, uint P, uint Address, uint PhysicalSegment, uint Status, uint Read) end = Run(0xC000 | FirstIndexPage, Segment + 0x1004, program: true);
             Assert.That((end.Number, end.P), Is.EqualTo((0x29u, Segment + 0x1004)));
+        }
+
+        /// <summary>
+        /// Where the capabilities of a process and a domain are: the process has an entry in the table of physical segments, and a domain has 256 bytes.
+        /// </summary>
+        /// <remarks>
+        /// The microprogram, 012025B to 012045B. With no kind bit in the entry of the process, its page has the capabilities of domains 0 to 7. With a kind
+        /// bit, the page is an index of such pages, with the domain number without its three lowest bits as the place in it.
+        /// </remarks>
+        /// <param name="processEntry">
+        /// The entry of the process in the table of physical segments.
+        /// </param>
+        /// <param name="domain">
+        /// The domain of the process.
+        /// </param>
+        [TestCase(CapabilityPage, 0u, Description = "one page, domain 0")]
+        [TestCase(CapabilityPage, 1u, Description = "one page, domain 1")]
+        [TestCase(CapabilityPage, 7u, Description = "one page, domain 7")]
+        [TestCase(0x4000 | ProcessIndexPage, 0u, Description = "an index, domain 0")]
+        [TestCase(0x4000 | ProcessIndexPage, 9u, Description = "an index, domain 9")]
+        [TestCase(0x8000 | ProcessIndexPage, 0xFFu, Description = "an index with the other kind bit, domain 255")]
+        public void CapabilitiesOfADomain(uint processEntry, uint domain)
+        {
+            (uint Number, uint P, uint Address, uint PhysicalSegment, uint Status, uint Read) end = Run(0x4000 | SecondIndexPage, Segment + 0x1004, processEntry: processEntry, domain: domain);
+            Assert.That((end.Number, end.P, end.Read.ToString("X")), Is.EqualTo((IllegalInstruction, Program + 6, "12345678")));
+        }
+
+        /// <summary>
+        /// The faults on the way to the capabilities: a page fault (46B) at the instruction. The message has the domain number moved up by 8 bits as the
+        /// address, the number of the process's entry as the physical segment, and the cause with bit 7 on (012042B to 012056B).
+        /// </summary>
+        /// <param name="processEntry">
+        /// The entry of the process in the table of physical segments.
+        /// </param>
+        /// <param name="domain">
+        /// The domain of the process.
+        /// </param>
+        /// <param name="processIndexEntry">
+        /// The entry of the domain in the index.
+        /// </param>
+        /// <param name="cause">
+        /// The cause in the low byte of the status word of the message.
+        /// </param>
+        [TestCase(0u, 0u, CapabilityPage, 0x80u, Description = "the entry of the process is 0 (012030B, 012051B)")]
+        [TestCase(0x4000 | ProcessIndexPage, 9u, 0u, 0x81u, Description = "an index: no page for the domain (012040B, 012052B)")]
+        [TestCase(CapabilityPage, 8u, CapabilityPage, 0x84u, Description = "one page: the domain is past 7 (012046B, 012047B)")]
+        [TestCase(0x4000 | ProcessIndexPage, 0x2000u, CapabilityPage, 0x85u, Description = "an index: the domain is past 8191 (012041B, 012042B)")]
+        public void FaultOnTheWayToTheCapabilities(uint processEntry, uint domain, uint processIndexEntry, uint cause)
+        {
+            (uint Number, uint P, uint Address, uint PhysicalSegment, uint Status, uint Read) end = Run(0x4000 | SecondIndexPage, Segment + 0x1004, processEntry: processEntry, domain: domain,
+                processIndexEntry: processIndexEntry);
+            Assert.That((end.Number, end.P, end.Address, end.PhysicalSegment, end.Status & 0xFF), Is.EqualTo((PageFault, Program, domain << 8, 1u, cause)));
         }
     }
 }
