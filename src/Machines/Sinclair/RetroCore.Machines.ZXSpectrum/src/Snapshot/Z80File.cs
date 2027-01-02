@@ -30,6 +30,11 @@ namespace RetroCore.Machines.ZXSpectrum.Snapshot
     /// <para><b>Versions 2 and 3</b></para>
     /// A second header follows, whose first word is its length: 23 for version 2, 54 or 55 for version 3. Then memory
     /// blocks of 16 KB, each with a length word (<c>$FFFF</c> for 16384 bytes not packed) and a page number.
+    /// <para><b>The +2A and the +3</b></para>
+    /// Hardware number 7 is the +3 and 13 the +2A; bit 7 of byte 37 makes "any +3 machine" a +2A. The value of port
+    /// <c>$1FFD</c> is byte 86, which only a second header of 55 bytes has. A file of a +2A or a +3 without it is
+    /// refused, because the memory map cannot be known; such a machine is written with the 55 bytes, as number 7 and,
+    /// for the +2A, with bit 7 of byte 37.
     /// <para><b>Packing</b></para>
     /// <c>ED ED count value</c> stands for a byte repeated. Only runs of five or more are packed, but a run of two or
     /// more <c>ED</c> bytes always is, and the byte straight after a single <c>ED</c> is never the start of a run.
@@ -57,6 +62,13 @@ namespace RetroCore.Machines.ZXSpectrum.Snapshot
         private const int HighTStateAt = 57;
         private const int MgtRomAt = 59;
         private const int MultifaceRomAt = 60;
+
+        // "** 86 1 Last OUT to port 0x1ffd", "present only if the word at position 30 is 55".
+        private const int Port1FFDAt = 86;
+
+        // Byte 34, values "other emulators have extended the .z80 format" with: "7 Spectrum +3", "13 Spectrum +2A".
+        private const int HardwarePlus3 = 7;
+        private const int HardwarePlus2A = 13;
 
         // Byte 37.
         private const int SoundInUseBit = 0x04;
@@ -170,6 +182,17 @@ namespace RetroCore.Machines.ZXSpectrum.Snapshot
             {
                 state.HasSoundRegisters = (data[OptionsAt] & SoundInUseBit) != 0;
             }
+            if (state.HasPlus3Paging)
+            {
+                if (extra != Version3LongExtraSize)
+                {
+                    throw new NotSupportedException(
+                        "The .z80 file is for the ZX Spectrum " + (model == SpectrumSnapshotModel.SpectrumPlus3 ? "+3" : "+2A")
+                        + " and does not hold the value of port $1FFD (its second header is " + extra
+                        + " bytes long, not 55), so the memory map of the machine cannot be set up.");
+                }
+                state.Port1FFD = data[Port1FFDAt];
+            }
             if (state.HasSoundRegisters)
             {
                 state.SoundRegisterSelected = data[SoundSelectedAt];
@@ -201,8 +224,11 @@ namespace RetroCore.Machines.ZXSpectrum.Snapshot
             ArgumentNullException.ThrowIfNull(state);
             bool is128K = state.HasPaging;
 
+            // A +2A and a +3 get the header of 55 bytes, the only one with a place for port $1FFD.
+            int extra = state.HasPlus3Paging ? Version3LongExtraSize : Version3ExtraSize;
+
             using MemoryStream file = new MemoryStream();
-            Span<byte> header = stackalloc byte[BaseHeaderSize + 2 + Version3ExtraSize];
+            Span<byte> header = stackalloc byte[BaseHeaderSize + 2 + extra];
             header.Clear();
             header[0] = (byte)(state.AF >> 8);
             header[1] = (byte)state.AF;
@@ -227,16 +253,17 @@ namespace RetroCore.Machines.ZXSpectrum.Snapshot
             // synchronisation, its joystick choice). They are written as 0; bits 6 and 7 as 0 mean its cursor joystick.
             header[29] = (byte)(state.InterruptMode & 0x03);
 
-            PutWord(header, ExtraLengthAt, Version3ExtraSize);
+            PutWord(header, ExtraLengthAt, (ushort)extra);
             PutWord(header, ProgramCounterAt, state.PC);
-            header[HardwareAt] = (byte)(is128K ? 4 : 0);   // version 3: 0 is 48k, 4 is 128k
+            header[HardwareAt] = (byte)(state.HasPlus3Paging ? HardwarePlus3 : is128K ? 4 : 0);   // version 3: 0 is 48k, 4 is 128k
             header[Port7FFDAt] = is128K ? state.Port7FFD : (byte)0;
+            if (state.HasPlus3Paging) header[Port1FFDAt] = state.Port1FFD;
             // Bit 0 (R register emulation) and bit 1 (LDIR emulation) are settings of the program that made the format;
             // they are written as 1 because this machine counts R and does LDIR as the processor does.
             // Bit 7: "any 48K machine becomes a 16K machine, any 128K machines becomes a +2". The table of byte 34 also
             // has the number 12 for the +2, added by other programs; the bit is written instead, because a reader that
-            // does not know it still loads the file, as a 128.
-            bool modified = state.Is16K || state.Model == SpectrumSnapshotModel.SpectrumPlus2;
+            // does not know it still loads the file, as a 128. The same for the +2A: "any +3 machine becomes a +2A".
+            bool modified = state.Is16K || state.Model == SpectrumSnapshotModel.SpectrumPlus2 || state.Model == SpectrumSnapshotModel.SpectrumPlus2A;
             header[OptionsAt] = (byte)(0x03 | (state.HasSoundRegisters && !is128K ? SoundInUseBit : 0) | (modified ? ModifyHardwareBit : 0));
             if (state.HasSoundRegisters)
             {
@@ -538,9 +565,10 @@ namespace RetroCore.Machines.ZXSpectrum.Snapshot
                 case 6:
                     notBuilt = version3 ? "a 128K with an M.G.T. disk interface" : "a machine this program does not know (hardware 6)";
                     break;
-                case 7:
+                case HardwarePlus3:
                 case 8:
-                    notBuilt = modified ? "the ZX Spectrum +2A" : "the ZX Spectrum +3";
+                    // 8 was "mistakenly used by some versions of XZX-Pro to indicate a +3".
+                    model = SpectrumSnapshotModel.SpectrumPlus3;
                     break;
                 case 9:
                     notBuilt = "the Pentagon 128";
@@ -554,8 +582,8 @@ namespace RetroCore.Machines.ZXSpectrum.Snapshot
                 case 12:
                     model = SpectrumSnapshotModel.SpectrumPlus2;
                     break;
-                case 13:
-                    notBuilt = "the ZX Spectrum +2A";
+                case HardwarePlus2A:
+                    model = SpectrumSnapshotModel.SpectrumPlus2A;
                     break;
                 case 14:
                     notBuilt = "the Timex TC2048";
@@ -572,11 +600,12 @@ namespace RetroCore.Machines.ZXSpectrum.Snapshot
             }
 
             // "If bit 7 of byte 37 is set, the hardware types are modified slightly: any 48K machine becomes a 16K machine,
-            // any 128K machines becomes a +2".
+            // any 128K machines becomes a +2 and any +3 machine becomes a +2A".
             if (notBuilt == null && modified)
             {
                 if (model == SpectrumSnapshotModel.Spectrum48K) model = SpectrumSnapshotModel.Spectrum16K;
                 else if (model == SpectrumSnapshotModel.Spectrum128K) model = SpectrumSnapshotModel.SpectrumPlus2;
+                else if (model == SpectrumSnapshotModel.SpectrumPlus3) model = SpectrumSnapshotModel.SpectrumPlus2A;
             }
             if (notBuilt != null)
             {
@@ -591,7 +620,7 @@ namespace RetroCore.Machines.ZXSpectrum.Snapshot
             {
                 throw new NotSupportedException("The .z80 file was saved with the ROM of the ZX Interface 1 switched in, and that interface is not built.");
             }
-            bool hasOwnSoundChip = model == SpectrumSnapshotModel.Spectrum128K || model == SpectrumSnapshotModel.SpectrumPlus2;
+            bool hasOwnSoundChip = model != SpectrumSnapshotModel.Spectrum48K && model != SpectrumSnapshotModel.Spectrum16K;
             if (!hasOwnSoundChip && (data[OptionsAt] & SoundInUseBit) != 0 && (data[OptionsAt] & FullerBoxBit) != 0)
             {
                 throw new NotSupportedException("The .z80 file uses a Fuller Audio Box, which is not built.");

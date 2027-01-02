@@ -56,11 +56,17 @@ namespace RetroCore.Machines.ZXSpectrum.Tests
             Assert.That(m.Mixer.ChipCount, Is.EqualTo(2));
         }
 
-        [TestCase("+2a")]
-        [TestCase("+3")]
-        public void Construction_DefersUnsupportedVariants(string configId)
+        [TestCase("+2a", ZXSpectrumVariant.SpectrumPlus2A)]
+        [TestCase("+3", ZXSpectrumVariant.SpectrumPlus3)]
+        public void Construction_Plus2AAndPlus3_BuildWithAyAndBothPagingPorts(string configId, ZXSpectrumVariant variant)
         {
-            Assert.Throws<NotImplementedException>(() => new ZXSpectrumMachine(configId));
+            ZXSpectrumMachine m = new ZXSpectrumMachine(configId);
+            Assert.That(m.Config.Variant, Is.EqualTo(variant));
+            Assert.That(m.Config.IsSupported, Is.True);
+            Assert.That(m.Config.HasAy, Is.True);
+            Assert.That(m.Config.HasPlus3Paging, Is.True);
+            Assert.That(m.Cpu.ClockSpeed, Is.EqualTo(3_546_900));
+            Assert.That(m.Mixer.ChipCount, Is.EqualTo(2));
         }
 
         [Test]
@@ -105,6 +111,8 @@ namespace RetroCore.Machines.ZXSpectrum.Tests
         [TestCase(typeof(ZXSpectrum128Machine), "zxspectrum128")]
         [TestCase(typeof(ZXSpectrumPlusMachine), "zxspectrumplus")]
         [TestCase(typeof(ZXSpectrumPlus2Machine), "zxspectrumplus2")]
+        [TestCase(typeof(ZXSpectrumPlus2AMachine), "zxspectrumplus2a")]
+        [TestCase(typeof(ZXSpectrumPlus3Machine), "zxspectrumplus3")]
         [TestCase(typeof(ZXSpectrum16KMachine), "zxspectrum16k")]
         public void CatalogueEntry_HasDistinctIdAndSharedFolder(Type machineType, string expectedId)
         {

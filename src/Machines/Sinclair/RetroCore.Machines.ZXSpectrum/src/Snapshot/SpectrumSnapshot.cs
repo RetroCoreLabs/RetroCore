@@ -11,7 +11,7 @@ namespace RetroCore.Machines.ZXSpectrum.Snapshot
 {
     /// <summary>
     /// The state of a ZX Spectrum at one moment, as a saved game file holds it: processor, memory, paging, border and
-    /// sound chip.
+    /// sound chip. The disk controller of the +3 and the disks in its drives are not in it.
     /// </summary>
     /// <remarks>
     /// Memory is kept as the eight 16 KB banks of the 128K. A 48K machine uses three of them, with the numbers the 128K
@@ -40,6 +40,10 @@ namespace RetroCore.Machines.ZXSpectrum.Snapshot
         /// Value of <see cref="FrameTState"/> when the file does not say where in the frame it was made.
         /// </summary>
         public const int FrameTStateUnknown = -1;
+
+        // The four memory maps of RAM only of the +2A and the +3, by bits 2 and 1 of port $1FFD: the bank at $0000,
+        // $4000, $8000 and $C000 ("ZX Spectrum +3" manual, chapter 8, part 24).
+        private static readonly int[] s_allRamMaps = { 0, 1, 2, 3, 4, 5, 6, 7, 4, 5, 6, 3, 4, 7, 6, 3 };
 
         private readonly byte[]?[] _banks = new byte[BankCount][];
 
@@ -158,10 +162,21 @@ namespace RetroCore.Machines.ZXSpectrum.Snapshot
         public int Border { get; set; }
 
         /// <summary>
-        /// Gets or sets the value last written to port <c>$7FFD</c>, the paging port of the 128 and the +2; 0 on a
-        /// 16K and a 48K.
+        /// Gets or sets the value last written to port <c>$7FFD</c>, the paging port of the 128, the +2, the +2A and
+        /// the +3; 0 on a 16K and a 48K.
         /// </summary>
         public byte Port7FFD { get; set; }
+
+        /// <summary>
+        /// Gets or sets the value last written to port <c>$1FFD</c>, the second paging port of the +2A and the +3; 0
+        /// on every other model.
+        /// </summary>
+        /// <remarks>
+        /// Bit 0 picks a memory map of RAM only, bits 1 and 2 pick which one, or bit 2 is the high bit of the ROM
+        /// number; bit 3 is the disk motor and bit 4 the strobe of the printer port ("ZX Spectrum +3" manual, chapter
+        /// 8, part 24).
+        /// </remarks>
+        public byte Port1FFD { get; set; }
 
         /// <summary>
         /// Gets or sets the add-on the file was saved with that this program does not build and that the reader left
@@ -193,9 +208,21 @@ namespace RetroCore.Machines.ZXSpectrum.Snapshot
 
         /// <summary>
         /// Gets a value indicating whether the model has the eight banks and the paging port <c>$7FFD</c>: the
-        /// ZX Spectrum 128 and the ZX Spectrum +2.
+        /// ZX Spectrum 128, +2, +2A and +3.
         /// </summary>
-        public bool HasPaging => Model == SpectrumSnapshotModel.Spectrum128K || Model == SpectrumSnapshotModel.SpectrumPlus2;
+        public bool HasPaging => Model == SpectrumSnapshotModel.Spectrum128K || Model == SpectrumSnapshotModel.SpectrumPlus2 || HasPlus3Paging;
+
+        /// <summary>
+        /// Gets a value indicating whether the model has the second paging port <c>$1FFD</c> and four ROMs: the
+        /// ZX Spectrum +2A and +3.
+        /// </summary>
+        public bool HasPlus3Paging => Model == SpectrumSnapshotModel.SpectrumPlus2A || Model == SpectrumSnapshotModel.SpectrumPlus3;
+
+        /// <summary>
+        /// Gets a value indicating whether a memory map of RAM only is switched in: bit 0 of port <c>$1FFD</c> on a
+        /// +2A or a +3.
+        /// </summary>
+        public bool HasRamOnlyMap => HasPlus3Paging && (Port1FFD & 0x01) != 0;
 
         /// <summary>
         /// Gets a value indicating whether the model has memory at <c>$4000</c> to <c>$7FFF</c> only: the
@@ -204,10 +231,27 @@ namespace RetroCore.Machines.ZXSpectrum.Snapshot
         public bool Is16K => Model == SpectrumSnapshotModel.Spectrum16K;
 
         /// <summary>
-        /// Gets the bank that is at <c>$C000</c>: the low three bits of <see cref="Port7FFD"/> on a machine with paging,
-        /// bank 0 on a 48K, and no bank (-1) on a 16K.
+        /// Gets the bank that is at <c>$C000</c>: the low three bits of <see cref="Port7FFD"/> on a machine with paging
+        /// (the bank of the map while a +2A or a +3 has a map of RAM only), bank 0 on a 48K, and no bank (-1) on a 16K.
         /// </summary>
-        public int TopBank => HasPaging ? Port7FFD & 0x07 : Is16K ? -1 : 0;
+        public int TopBank => HasRamOnlyMap ? RamOnlyBank(Port1FFD, 3) : HasPaging ? Port7FFD & 0x07 : Is16K ? -1 : 0;
+
+        /// <summary>
+        /// Gives the bank a memory map of RAM only of the +2A and the +3 has in one quarter of the address space.
+        /// </summary>
+        /// <param name="port1FFD">
+        /// The value of port <c>$1FFD</c>; bits 2 and 1 pick the map.
+        /// </param>
+        /// <param name="quarter">
+        /// 0 for <c>$0000</c>, 1 for <c>$4000</c>, 2 for <c>$8000</c>, 3 for <c>$C000</c>.
+        /// </param>
+        /// <returns>
+        /// The bank, 0 to 7: the maps are 0, 1, 2, 3; 4, 5, 6, 7; 4, 5, 6, 3; and 4, 7, 6, 3.
+        /// </returns>
+        public static int RamOnlyBank(int port1FFD, int quarter)
+        {
+            return s_allRamMaps[(((port1FFD >> 1) & 3) * 4) + (quarter & 3)];
+        }
 
         /// <summary>
         /// Says whether the state holds a memory bank.
@@ -265,7 +309,7 @@ namespace RetroCore.Machines.ZXSpectrum.Snapshot
         /// Reads a byte as the processor of the saved machine would see it.
         /// </summary>
         /// <param name="address">
-        /// The address, <c>$4000</c> to <c>$FFFF</c>.
+        /// The address, <c>$4000</c> to <c>$FFFF</c>; from 0 while a +2A or a +3 has a map of RAM only.
         /// </param>
         /// <returns>
         /// The byte, or 0 for an address in the ROM, in a bank the state does not hold, or above the memory of a 16K.
@@ -302,10 +346,12 @@ namespace RetroCore.Machines.ZXSpectrum.Snapshot
         /// </param>
         /// <returns>
         /// 5 for <c>$4000</c>, 2 for <c>$8000</c>, <see cref="TopBank"/> for <c>$C000</c>, and -1 for the ROM and for
-        /// the addresses from <c>$8000</c> of a 16K, which has no memory there.
+        /// the addresses from <c>$8000</c> of a 16K, which has no memory there. While a +2A or a +3 has a map of RAM
+        /// only, the bank of that map.
         /// </returns>
         public int BankAt(int address)
         {
+            if (HasRamOnlyMap) return RamOnlyBank(Port1FFD, address >> 14);
             switch ((address >> 14) & 3)
             {
                 case 1: return 5;

@@ -32,5 +32,16 @@ namespace RetroCore.Machines.ZXSpectrum.Snapshot
         /// ZX Spectrum +2.
         /// </summary>
         SpectrumPlus2 = 3,
+
+        /// <summary>
+        /// A machine with the memory and the sound chip of the 128, the second paging port <c>$1FFD</c> and four ROMs,
+        /// without a disk drive: ZX Spectrum +2A.
+        /// </summary>
+        SpectrumPlus2A = 4,
+
+        /// <summary>
+        /// The +2A with a disk drive for 3 inch disks: ZX Spectrum +3.
+        /// </summary>
+        SpectrumPlus3 = 5,
     }
 }

@@ -258,11 +258,8 @@ namespace RetroCore.Machines.ZXSpectrum.Tests
         [TestCase(23, 2, 0, "SamRam")]
         [TestCase(54, 3, 0, "M.G.T.")]
         [TestCase(54, 6, 0, "M.G.T.")]
-        [TestCase(54, 7, 0, "+3")]
-        [TestCase(54, 7, 0x80, "+2A")]
         [TestCase(54, 9, 0, "Pentagon")]
         [TestCase(54, 10, 0, "Scorpion")]
-        [TestCase(54, 13, 0, "+2A")]
         [TestCase(54, 14, 0, "TC2048")]
         public void Z80_HardwareNotBuilt_IsRefusedWithItsName(int extraLength, int hardware, int options, string named)
         {
@@ -440,8 +437,7 @@ namespace RetroCore.Machines.ZXSpectrum.Tests
         /// <summary>
         /// Machines that are not built are refused by the machine number of the header, with their name.
         /// </summary>
-        [TestCase(4, "+2A")]
-        [TestCase(5, "+3")]
+        [TestCase(6, "+3e")]
         [TestCase(7, "Pentagon")]
         [TestCase(10, "Scorpion")]
         [TestCase(9, "TC2068")]

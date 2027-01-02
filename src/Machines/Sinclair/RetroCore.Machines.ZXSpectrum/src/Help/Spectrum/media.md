@@ -20,11 +20,14 @@ No key is needed: the game runs at once. Some games were saved while they wait f
 A saved game is for one model:
 
 - A file saved on a 128 or on a +2 loads on the ZX Spectrum 128 and on the ZX Spectrum +2. The 16K and the 48K machines
-  refuse it and say so.
-- A file saved on a 48K loads on every machine but the 16K, which has no memory for it. The 128 and the +2 are 48K
-  machines afterwards, until "Power Off" and "Power On".
+  refuse it and say so. It also loads on the +2A and the +3, with the 48 BASIC ROM where the game expects it; a game
+  that calls the menu ROM of the 128 does not work there.
+- A file saved on a +2A or on a +3 loads on the ZX Spectrum +2A and on the ZX Spectrum +3. Every other machine refuses it
+  and says so.
+- A file saved on a 48K loads on every machine but the 16K, which has no memory for it. The 128, the +2, the +2A and the
+  +3 are 48K machines afterwards, until "Power Off" and "Power On".
 - A file saved on a 16K loads on every machine.
-- A file that needs something this machine does not have (a disk drive, a Spectrum +2A or +3, a clone) is
+- A file that needs something this machine does not have (an add-on with a disk drive, a clone) is
   refused, and the message names what is missing. Nothing of the file is loaded then.
 - A 48K file with values of an AY sound chip on a machine without the chip, and a file made with the ZX Interface 1
   plugged in, are loaded without them. The log says "Loaded without ..." and names what was left out.
@@ -53,6 +56,17 @@ type `"` twice, so `LOAD ""` is on the screen, press Enter, and put the tape in.
 
 The real +2 has its cassette recorder in the case. Here the tape row of the window "Disks" is that recorder.
 <!--end-->
+<!--only: zxspectrumplus2a, zxspectrumplus3-->
+1. The menu is on the screen, with the bar on "Loader". Press Enter.
+2. Put the tape in: drop the file on the window, or press "Disks", then "Mount..." in the tape row.
+
+A game for the 48K that does not work this way: choose "48 BASIC" in the menu (arrow down three times, Enter). Then press J,
+type `"` twice, so `LOAD ""` is on the screen, press Enter, and put the tape in.
+<!--end-->
+<!--only: zxspectrumplus2a-->
+
+The real +2A has its cassette recorder in the case. Here the tape row of the window "Disks" is that recorder.
+<!--end-->
 
 The same in the console:
 
@@ -64,7 +78,7 @@ machine.load "game.tzx"
 
 `kb.type` types the text on the Spectrum keyboard: `j` is the key J, so `LOAD` appears.
 <!--end-->
-<!--only: zxspectrum128, zxspectrumplus2-->
+<!--only: zxspectrum128, zxspectrumplus2, zxspectrumplus2a, zxspectrumplus3-->
 ```
 kb.enter
 machine.load "game.tzx"
@@ -120,7 +134,7 @@ Some tapes have no BASIC part. The label or the instructions then say `LOAD ""CO
 2. Press left Shift and right Shift together, once: the cursor is an **E**.
 3. Press I: `CODE` is on the screen. Press Enter, then put the tape in.
 <!--end-->
-<!--only: zxspectrum128, zxspectrumplus2-->
+<!--only: zxspectrum128, zxspectrumplus2, zxspectrumplus2a, zxspectrumplus3-->
 Choose "48 BASIC" in the menu first. Then:
 
 1. Press J and type `"` twice.
@@ -143,7 +157,8 @@ the one the option `joystick` has: "Kempston" is `kempston`, "Sinclair" or "Inte
 ## Which machine for which file
 
 - A file or a tape with "128" in its name or on its label: the ZX Spectrum 128 or the ZX Spectrum +2.
-- Everything else: the ZX Spectrum (48K). When a 48K game does not work on the 128 or the +2, start the 48K machine.
+- A file or a tape with "+3" or "+2A" in its name or on its label: the ZX Spectrum +3 or the ZX Spectrum +2A.
+- Everything else: the ZX Spectrum (48K). When a 48K game does not work on a bigger machine, start the 48K machine.
 - The ZX Spectrum 16K runs only what fits in 16 KB of memory.
 
 ## Save your own game
@@ -159,8 +174,8 @@ The ending chooses the kind: `.szx`, `.z80` or `.sna`. A name without a folder g
 over: choose another name. Open the file later as every other saved game. Take `.szx` or `.z80`; a `.sna` of a 48K puts
 two bytes on the game's stack, and the program refuses to write it when there is no room for them.
 
-A `.szx` and a `.z80` say which machine they come from: 16K, 48K, 128 or +2. A `.sna` cannot: one saved on the +2 is a file
-of a 128, and the 16K does not write a `.sna` at all.
+A `.szx` and a `.z80` say which machine they come from: 16K, 48K, 128, +2, +2A or +3. A `.sna` cannot: one saved on the +2
+is a file of a 128, and the 16K, the +2A and the +3 do not write a `.sna` at all.
 
 ### With the game's own SAVE, on tape
 

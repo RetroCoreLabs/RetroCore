@@ -14,6 +14,11 @@ This machine needs `128-0.rom` and `128-1.rom`. Without them it starts as a 48K 
 This machine needs its own two files `plus2-0.rom` and `plus2-1.rom`: the two halves of the ROM chip of the +2, 16384 bytes
 each. Without them it starts as a 48K machine. The files of the ZX Spectrum 128 are not the ones of the +2.
 <!--end-->
+<!--only: zxspectrumplus2a, zxspectrumplus3-->
+This machine needs its own four files, 16384 bytes each: `plus3-41-0.rom`, `plus3-41-1.rom`, `plus3-41-2.rom` and
+`plus3-41-3.rom` (version 4.1), or `plus3-40-0.rom` to `plus3-40-3.rom` (version 4.0). The +2A and the +3 use the same
+files. All four must be of one version. Without them the machine does not reach its menu.
+<!--end-->
 <!--only: zxspectrum16k-->
 This machine uses `48.rom`, the same file as the 48K: the ROM finds out by itself how much memory there is.
 <!--end-->
@@ -36,6 +41,10 @@ The menu is on the screen: choose with the arrow keys and Enter.
 <!--only: zxspectrumplus2-->
 The menu is on the screen, with four lines: Tape Loader, 128 BASIC, Calculator and 48 BASIC. Choose with the arrow keys
 and Enter.
+<!--end-->
+<!--only: zxspectrumplus2a, zxspectrumplus3-->
+The menu is on the screen, with four lines: Loader, +3 BASIC, Calculator and 48 BASIC. Choose with the arrow keys and
+Enter.
 <!--end-->
 
 ## Keys
@@ -70,6 +79,10 @@ machine runs:
 <!--only: zxspectrumplus2-->
 The +2 has two joystick sockets of its own, JOYSTICK 1 and JOYSTICK 2, and the option starts as `sinclair`: game pad 1 is
 JOYSTICK 1 and game pad 2 is JOYSTICK 2. In a game choose "Sinclair" or "Interface 2". Most games use JOYSTICK 1.
+<!--end-->
+<!--only: zxspectrumplus2a, zxspectrumplus3-->
+This machine has two joystick sockets of its own, JOYSTICK 1 and JOYSTICK 2, and the option starts as `sinclair`: game
+pad 1 is JOYSTICK 1 and game pad 2 is JOYSTICK 2. In a game choose "Sinclair" or "Interface 2". Most games use JOYSTICK 1.
 <!--end-->
 
 Without a game pad: Ctrl+Alt+J makes keys of the PC the joystick, and the same keys make them a keyboard again. Not tested by
