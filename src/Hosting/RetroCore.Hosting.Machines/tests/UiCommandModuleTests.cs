@@ -180,6 +180,7 @@ namespace RetroCore.Hosting.Machines.Tests
                 "ui.iec.bytes commands", "ui.iec.bytes data", "ui.iec.lines in", "ui.iec.lines later", "ui.iec.close",
                 "ui.bus.view records", "ui.bus.view story", "ui.bus.freeze on", "ui.bus.transfer 12", "ui.bus.transfer newest", "ui.bus.problem",
                 "ui.bus.detail LINES", "ui.bus.time whole", "ui.bus.show --device 3 --errors --find READ", "ui.bus.show",
+                "ui.bus.filter kind:bytes -command:unlisten text:\"READ ERROR\"", "ui.bus.filter",
             };
             for (int i = 0; i < good.Length; i++) r.Dispatcher.InvokeText(good[i], r.Context);
             Assert.That(sink.Errors, Is.Empty);
@@ -190,6 +191,7 @@ namespace RetroCore.Hosting.Machines.Tests
                 "iec ShowCommands 0", "iec ShowData 0", "iec ZoomIn 0", "iec Later 0", "iec Close 0",
                 "bus ShowRecords ", "bus ShowStory ", "bus Freeze on", "bus Transfer 12", "bus Transfer 0", "bus NextProblem ",
                 "bus Detail lines", "bus Time whole", "bus show 3 True READ", "bus show -1 False ",
+                "bus filter [kind:bytes -command:unlisten text:\"READ ERROR\"]", "bus filter []",
             }));
 
             string[] wrong = { "ui.bus.view both", "ui.iec.transfer 0", "ui.iec.transfer x", "ui.iec.show --device 31", "ui.iec.show --channel 16", "ui.iec.bytes all", "ui.iec.lines up", "ui.bus.freeze maybe", "ui.bus.transfer 0", "ui.bus.detail all", "ui.bus.time back", "ui.bus.show --device -2" };
@@ -324,6 +326,8 @@ namespace RetroCore.Hosting.Machines.Tests
             }
 
             public string? BusActivity(BusActivityAction action, string value) => Note("bus " + action + " " + value);
+
+            public string? FilterBusRecords(string filter) => Note("bus filter [" + filter + "]");
 
             public string? ShowBusTransfers(RetroCore.Machines.Base.BusTransferFilter filter, string find) => Note("bus show " + filter.Device + " " + filter.ErrorsOnly + " " + find);
 

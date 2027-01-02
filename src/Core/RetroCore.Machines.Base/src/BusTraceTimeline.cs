@@ -50,7 +50,46 @@ namespace RetroCore.Machines.Base
             BusId = busId;
             Text = text;
             MarkerBuses = markerBuses;
+            Trace = null;
+            Record = default;
         }
+
+        /// <summary>
+        /// Makes the entry of a bus's record, with the record itself, so a window can offer a filter on what the
+        /// record holds.
+        /// </summary>
+        /// <param name="busId">
+        /// The id of the bus.
+        /// </param>
+        /// <param name="text">
+        /// The event in words, or its stored fields when raw was asked for.
+        /// </param>
+        /// <param name="trace">
+        /// The bus's trace.
+        /// </param>
+        /// <param name="record">
+        /// The record.
+        /// </param>
+        public BusTraceTimelineEntry(string busId, string text, IBusTraceSource trace, in BusTraceRecord record)
+        {
+            Number = record.Number;
+            Time = record.Time;
+            BusId = busId;
+            Text = text;
+            MarkerBuses = string.Empty;
+            Trace = trace;
+            Record = record;
+        }
+
+        /// <summary>
+        /// Gets the trace of the bus the record is from; null for a marker and for an entry of the CPU trace.
+        /// </summary>
+        public IBusTraceSource? Trace { get; }
+
+        /// <summary>
+        /// Gets the record itself; only when <see cref="Trace"/> is not null.
+        /// </summary>
+        public BusTraceRecord Record { get; }
 
         /// <summary>
         /// Gets the record number.
@@ -171,7 +210,9 @@ namespace RetroCore.Machines.Base
         /// Sets a filter for what the timeline gives, in the words each bus hands out
         /// (<see cref="IBusFilterFields"/>): <c>kind:bytes -command:unlisten</c>. It changes nothing in what the
         /// buses record. Markers are always given. With several buses, a bus that does not know a word of the filter
-        /// gives nothing, and neither does the CPU trace; the filter is refused only when no bus knows it.
+        /// gives nothing, and neither does the CPU trace; the filter is refused only when no bus knows it. A filter
+        /// that only takes away (every term with a minus sign) leaves such a bus and the CPU trace as they are: they
+        /// have nothing of what is taken away.
         /// </summary>
         /// <param name="text">
         /// The filter; null or empty to give everything again.
@@ -191,6 +232,7 @@ namespace RetroCore.Machines.Base
             bool[] hidden = new bool[n];
             if (trimmed.Length > 0)
             {
+                bool onlyTakesAway = OnlyTakesAway(trimmed);
                 int fits = 0;
                 string firstError = "There is no bus to filter.";
                 bool hasError = false;
@@ -199,7 +241,7 @@ namespace RetroCore.Machines.Base
                     IBusTraceSource? trace = _streams[b].Trace;
                     if (trace == null)
                     {
-                        hidden[b] = true;   // the CPU trace has no filter words
+                        hidden[b] = !onlyTakesAway;   // the CPU trace has no filter words
                         continue;
                     }
                     string why;
@@ -219,7 +261,7 @@ namespace RetroCore.Machines.Base
                     }
                     else
                     {
-                        hidden[b] = true;
+                        hidden[b] = !onlyTakesAway;
                         if (!hasError)
                         {
                             hasError = true;
@@ -410,6 +452,24 @@ namespace RetroCore.Machines.Base
             if (record.Chip > 0) line.Append(" chip=").Append(record.Chip.ToString(CultureInfo.InvariantCulture));
         }
 
+        // Whether every term of a filter has a minus sign.
+        private static bool OnlyTakesAway(string text)
+        {
+            List<BusTraceFilterTerm> terms = new List<BusTraceFilterTerm>();
+            if (!BusTraceFilterText.TryParseShown(text, terms, out _) || terms.Count == 0)
+            {
+                return false;
+            }
+            for (int i = 0; i < terms.Count; i++)
+            {
+                if (!terms[i].TakesAway)
+                {
+                    return false;
+                }
+            }
+            return true;
+        }
+
         // Walks the lists in order of record number from 'since' on, adds the entries from 'skip'
         // on, 'take' of them, to 'into' when given; without it, returns how many entries there are.
         private int Walk(long since, bool raw, int skip, int take, List<BusTraceTimelineEntry>? into)
@@ -504,7 +564,7 @@ namespace RetroCore.Machines.Base
                         {
                             text.Append(from.Trace!.DescribeRecord(in record));
                         }
-                        into!.Add(new BusTraceTimelineEntry(record.Number, record.Time, from.Id, text.ToString(), string.Empty));
+                        into!.Add(new BusTraceTimelineEntry(from.Id, text.ToString(), from.Trace!, in record));
                     }
                 }
                 index++;

@@ -48,6 +48,7 @@ namespace RetroCore.Desktop.Controls
         private readonly Button _problems;
         private readonly TextBlock _problemsWords;
         private readonly CheckBox _follow;
+        private readonly BusFilterBar _filterBar;
         private readonly WrapPanel _kinds;
         private readonly TextBlock _totals;
         private readonly BusLineList _story;
@@ -67,6 +68,12 @@ namespace RetroCore.Desktop.Controls
         private BusActivityKind _kindsThere;
         private BusActivityKind _kindsDrawn;
         private int _kindMask = -1;
+
+        // The filter of the records, made ready for the bus it was last used on.
+        private BusRecordFilter? _shown;
+        private string _shownText = string.Empty;
+        private IBusTraceSource? _shownTrace;
+        private string _shownError = string.Empty;
         private bool _showRecords;
         private bool _anew;
         private bool _syncing;
@@ -90,6 +97,11 @@ namespace RetroCore.Desktop.Controls
 
         /// <summary>Raised when the user changed what is to be shown.</summary>
         public event Changed? ReadWanted;
+
+        /// <summary>
+        /// Raised when the user wants the bus to record only what the filter of the records shows.
+        /// </summary>
+        public event BusFilterBar.FilterChanged? RecordOnlyWanted;
 
         /// <summary>Makes the lists.</summary>
         /// <param name="all">Whether it is for all buses together.</param>
@@ -144,13 +156,18 @@ namespace RetroCore.Desktop.Controls
             _totals = UiParts.Text(string.Empty, "SecondaryTextBrush", 11);
             _totals.TextWrapping = TextWrapping.Wrap;
             _totals.TextTrimming = TextTrimming.None;
+            _filterBar = new BusFilterBar(all);
+            _filterBar.Changed += _ => AskAnew();
+            _filterBar.RecordOnlyWanted += text => RecordOnlyWanted?.Invoke(text);
             StackPanel recordsHead = new StackPanel { Spacing = 4 };
+            recordsHead.Children.Add(_filterBar);
             recordsHead.Children.Add(_kinds);
             recordsHead.Children.Add(_totals);
 
             _story = new BusLineList("Story", false);
             _story.Chosen += OnChosen;
             _records = new BusLineList("Records", true);
+            _records.MenuWanted += OnRecordMenuWanted;
             Grid recordsPart = new Grid { RowDefinitions = new RowDefinitions("Auto,*"), RowSpacing = 4 };
             Grid.SetRow(_records, 1);
             recordsPart.Children.Add(recordsHead);
@@ -233,6 +250,23 @@ namespace RetroCore.Desktop.Controls
                 _find.Text = value;
                 AskAnew();
             }
+        }
+
+        /// <summary>
+        /// Gets the filter row of the records: what is shown and what is hidden, in the filter words of the bus.
+        /// </summary>
+        public BusFilterBar RecordsFilter => _filterBar;
+
+        /// <summary>
+        /// Gives the terms a right-click on a record offers as "Show only" and, with a minus sign, as "Hide".
+        /// </summary>
+        /// <param name="index">The line in the list of records, 0 for the first shown.</param>
+        /// <returns>One <c>word:value</c> for each thing the record holds; none for a mark.</returns>
+        public IReadOnlyList<string> TermsOfRecord(int index)
+        {
+            List<string> terms = new List<string>();
+            TermsOf(_records.LineAt(index), terms);
+            return terms;
         }
 
         /// <summary>Gets or sets whether the details go along with the newest transfer.</summary>
@@ -346,6 +380,9 @@ namespace RetroCore.Desktop.Controls
             if (_showRecords)
             {
                 DrawKinds();
+                BusReading? own = !_all && _readings.Count > 0 ? _readings[0] : null;
+                _filterBar.SetBus(own?.Trace as IBusFilterFields, own != null ? BusFilterStore.KindName(own.Entry.Kind) : string.Empty);
+                _filterBar.ShowError(_shownError);
                 _totals.Text = _totalsWords;
                 _records.Show(_recordLines, _whyEmpty, _anew);
             }
@@ -468,6 +505,8 @@ namespace RetroCore.Desktop.Controls
                 DebugBusEntry[] buses = new DebugBusEntry[readings.Count];
                 for (int i = 0; i < buses.Length; i++) buses[i] = readings[i].Entry;
                 BusTraceTimeline merged = new BusTraceTimeline(buses, cpu);
+                // A filter that is refused shows everything, and the row says why.
+                merged.TrySetShown(_filterBar.Text, out _shownError);
                 merged.ReadNewest(MostRecords, entries);
                 int total = merged.Count(0);
                 _totalsWords = total == 0 ? string.Empty : Number(total) + " records of every bus that records, and of the processor's trace"
@@ -483,7 +522,12 @@ namespace RetroCore.Desktop.Controls
                 BusTraceTimelineEntry entry = entries[i];
                 _recordLines.Add(BusListLine.Of(in entry, entry.IsCpu ? "SecondaryTextBrush" : BusKey(entry.BusId), _all, clockHz));
             }
-            if (_recordLines.Count == 0 && readings.Count > 0 && readings[0].Kept > 0) _whyEmpty = "None of the records kept is of a kind that is ticked.";
+            if (_recordLines.Count == 0 && readings.Count > 0 && readings[0].Kept > 0)
+            {
+                _whyEmpty = _filterBar.Text.Length > 0 && _shownError.Length == 0
+                    ? "None of the records kept fits the filter above. \"Show all\" takes it away."
+                    : "None of the records kept is of a kind that is ticked.";
+            }
         }
 
         // Each bus has its own colour, in the order they are first seen.
@@ -501,6 +545,7 @@ namespace RetroCore.Desktop.Controls
         private void ReadOwnRecords(BusReading reading, List<BusTraceTimelineEntry> entries)
         {
             IBusTraceSource trace = reading.Trace!;
+            ReadyFilter(trace);
             int[] totals = new int[BusActivityKinds.Count];
             long counted = 0;
             AddNewest(reading, trace.Recorder, entries, totals, ref counted);
@@ -540,11 +585,61 @@ namespace RetroCore.Desktop.Controls
                 int kind = record.IsMarker ? -1 : BusActivityKinds.IndexOf(record.Kind);
                 if (kind >= 0) totals[kind]++;
                 if (entries.Count - first >= MostRecords || (!record.IsMarker && ((int)record.Kind & _kindMask) == 0)) continue;
+                if (_shown != null && !record.IsMarker && !_shown.Shows(in record)) continue;
                 entries.Add(record.IsMarker
                     ? new BusTraceTimelineEntry(record.Number, record.Time, reading.Entry.Id, store.MarkerText(in record), reading.Entry.Id)
-                    : new BusTraceTimelineEntry(record.Number, record.Time, reading.Entry.Id, reading.Trace!.DescribeRecord(in record), string.Empty));
+                    : new BusTraceTimelineEntry(reading.Entry.Id, reading.Trace!.DescribeRecord(in record), reading.Trace, in record));
             }
             entries.Reverse(first, entries.Count - first);
+        }
+
+        // Makes the filter of the row ready for this bus; done again only when the text or the bus changed.
+        private void ReadyFilter(IBusTraceSource trace)
+        {
+            string text = _filterBar.Text;
+            if (text == _shownText && ReferenceEquals(trace, _shownTrace)) return;
+            _shownText = text;
+            _shownTrace = trace;
+            _shown = null;
+            _shownError = string.Empty;
+            if (text.Length == 0) return;
+            if (!(trace is IBusFilterFields fields))
+            {
+                _shownError = "This bus has no filter words.";
+                return;
+            }
+            // A filter that is refused shows everything, and the row says why.
+            if (BusRecordFilter.TryCompile(text, fields, trace.DescribeRecord, out BusRecordFilter? made, out _shownError) && !made!.IsEmpty) _shown = made;
+        }
+
+        // "Show only" and "Hide" for each thing the record under the pointer holds.
+        private void OnRecordMenuWanted(BusListLine line, Control at)
+        {
+            List<string> terms = new List<string>();
+            TermsOf(line, terms);
+            if (terms.Count == 0) return;
+            MenuFlyout menu = new MenuFlyout();
+            for (int sign = 0; sign < 2; sign++)
+            {
+                if (sign == 1) menu.Items.Add(new Separator());
+                for (int i = 0; i < terms.Count; i++)
+                {
+                    string term = (sign == 1 ? "-" : string.Empty) + terms[i];
+                    MenuItem item = new MenuItem { Header = (sign == 1 ? "Hide  " : "Show only  ") + terms[i] };
+                    item.Click += (_, _) => _filterBar.Add(term);
+                    menu.Items.Add(item);
+                }
+            }
+            menu.ShowAt(at, true);
+        }
+
+        private static void TermsOf(BusListLine line, List<string> terms)
+        {
+            if (line.Trace is IBusFilterFields fields)
+            {
+                BusTraceRecord record = line.RecordData;
+                BusFilterEdit.TermsOf(fields, in record, terms);
+            }
         }
 
         private void DrawKinds()

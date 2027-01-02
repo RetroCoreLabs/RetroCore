@@ -433,6 +433,17 @@ namespace RetroCore.Hosting.Machines.Shell
             Answer(ctx, Window(ctx)?.ShowBusTransfers(new BusTransferFilter(device, BusTransferFilter.Every, errors), find ?? string.Empty));
         }
 
+        /// <summary>Show the records of the page in front through a filter.</summary>
+        /// <param name="terms">The filter.</param>
+        /// <param name="ctx">Context.</param>
+        [Command("ui.bus.filter", Description = "Filter the records the page in front of the Bus Activity window shows: ui.bus.filter kind:bytes -command:unlisten. The page goes to its list of records. The terms are the filter words of the bus (bus.fields <bus> lists them); a minus sign in front hides those records; no terms shows every record again. Nothing changes in what the bus records (that is bus.filter). 'ui.state' tells the filter in use, and why one was refused. Window app only.")]
+        public void BusFilter(
+            [Arg(Name = "terms", Description = "The filter, e.g. kind:bytes -command:unlisten. Omit to show every record.", Rest = true)] string terms,
+            ICommandContext ctx)
+        {
+            Answer(ctx, Window(ctx)?.FilterBusRecords((terms ?? string.Empty).Trim()));
+        }
+
         /// <summary>Open the debugger window, or bring it to the front.</summary>
         /// <param name="ctx">Context.</param>
         [Command("ui.debugger.open", Description = "Open the debugger window, or bring it to the front. Window app only.")]

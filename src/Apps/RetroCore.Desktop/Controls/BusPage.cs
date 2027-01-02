@@ -119,6 +119,7 @@ namespace RetroCore.Desktop.Controls
 
             Area = new BusStoryArea(false, _reading.Colours);
             Area.ReadWanted += window.RefreshNow;
+            Area.RecordOnlyWanted += text => window.Do("bus.filter " + entry.Id + " " + text);
 
             Grid root = new Grid { RowDefinitions = new RowDefinitions("Auto,Auto,Auto,*"), RowSpacing = 8 };
             Control[] parts = { _tools, nowCard, _timeCard, Area };

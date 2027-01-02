@@ -72,6 +72,11 @@ namespace RetroCore.Machines.Base.Tests
             Assert.That(_both.ShownText, Is.EqualTo("kind:read"));
             Assert.That(Numbers(_both, 0), Is.EqualTo("1 2 4 5 6 7"));
             Assert.That(_both.Count(0), Is.EqualTo(6));
+            List<BusTraceTimelineEntry> read = new List<BusTraceTimelineEntry>();
+            _both.Read(0, false, 0, 1000, read);
+            Assert.That(read[1].Trace, Is.SameAs(_wires), "a record's entry carries its bus");
+            Assert.That(read[1].Record.Address, Is.EqualTo(0x20u), "and the record itself");
+            Assert.That(read[5].Trace, Is.Null, "a marker carries none");
             Assert.That(Numbers(_both, 5), Is.EqualTo("5 6 7"));
             Assert.That(_both.Count(5), Is.EqualTo(3));
 
@@ -98,6 +103,10 @@ namespace RetroCore.Machines.Base.Tests
         {
             Assert.That(_both.TrySetShown("port:11-13", out string error), Is.True, error);
             Assert.That(Numbers(_both, 0), Is.EqualTo("3 5 7 8"), "wires has no port: and gives only the marker");
+
+            Assert.That(_both.TrySetShown("-port:11-12", out error), Is.True, error);
+            Assert.That(Numbers(_both, 0), Is.EqualTo("1 2 4 6 7 8"), "a filter that only takes away leaves the bus without that word as it is");
+            Assert.That(_both.TrySetShown("port:11-13", out error), Is.True, error);
 
             Assert.That(_both.TrySetShown("nonsense:1", out error), Is.False);
             Assert.That(error, Does.Contain("has no 'nonsense:'"));

@@ -50,6 +50,14 @@ namespace RetroCore.Desktop.Controls
         /// <summary>Raised when the user chooses a line with the mouse or the keys.</summary>
         public event LineChosen? Chosen;
 
+        /// <summary>Told which line the user asked a menu for, and where to open it.</summary>
+        /// <param name="line">The line.</param>
+        /// <param name="at">The control the menu opens at.</param>
+        public delegate void LineMenuWanted(BusListLine line, Control at);
+
+        /// <summary>Raised when the user right-clicks a line, or presses the menu key on it.</summary>
+        public event LineMenuWanted? MenuWanted;
+
         /// <summary>Makes an empty list.</summary>
         /// <param name="name">Its name, for a screen reader.</param>
         /// <param name="mono">Whether the words are in a font of one width, for records.</param>
@@ -81,6 +89,7 @@ namespace RetroCore.Desktop.Controls
             _list.AutoScrollToSelectedItem = false;
             _list.SelectionChanged += OnSelectionChanged;
             _list.Tapped += OnTapped;
+            _list.ContextRequested += OnContextRequested;
 
             _newerWords = UiParts.Text(string.Empty);
             _newer = new Button { Content = _newerWords, IsVisible = false, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 4, 0, 0) };
@@ -217,6 +226,18 @@ namespace RetroCore.Desktop.Controls
         }
 
         // A click on the line already chosen brings its details back after they were closed.
+        // The line under the pointer, or the chosen one when the menu key was pressed.
+        private void OnContextRequested(object? sender, ContextRequestedEventArgs e)
+        {
+            Entry? entry = (e.Source as StyledElement)?.DataContext as Entry ?? _list.SelectedItem as Entry;
+            if (entry == null || MenuWanted == null)
+            {
+                return;
+            }
+            MenuWanted(entry.Line, _list);
+            e.Handled = true;
+        }
+
         private void OnTapped(object? sender, TappedEventArgs e)
         {
             if (_list.SelectedItem is Entry entry) Chosen?.Invoke(entry.Line);

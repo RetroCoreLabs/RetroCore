@@ -249,6 +249,25 @@ namespace RetroCore.Desktop
             RefreshNow();
         }
 
+        /// <summary>
+        /// Shows the records of the page in front through a filter, in the filter words of its bus.
+        /// </summary>
+        /// <param name="text">The filter; empty to show every record.</param>
+        /// <returns>False when the page in front has no list of records.</returns>
+        public bool SetRecordsFilter(string text)
+        {
+            BusStoryArea? lists = Page?.Lists;
+            if (lists == null)
+            {
+                _error.Show(Page == null ? "No machine is running, so there is nothing to filter." : "The page of the memory has no list of records. Choose another bus, or all buses.");
+                return false;
+            }
+            lists.ShowRecords = true;
+            lists.RecordsFilter.Text = text;
+            RefreshNow();
+            return true;
+        }
+
         /// <summary>Does what a command ui.bus.* asks.</summary>
         /// <param name="action">What to do; opening and closing are the owner's.</param>
         /// <param name="value">The bus, the number or the word.</param>
@@ -540,7 +559,9 @@ namespace RetroCore.Desktop
                 + ", device: " + (filter.Device < 0 ? "all" : filter.Device.ToString(CultureInfo.InvariantCulture))
                 + ", channel: " + (filter.Channel < 0 ? "all" : filter.Channel.ToString(CultureInfo.InvariantCulture))
                 + (filter.ErrorsOnly ? ", errors only" : string.Empty) + ", bytes: " + (lists.Detail.BytesPanel.ShowCommands ? "commands" : "data")
-                + (lists.Find.Length > 0 ? ", find: " + lists.Find : string.Empty);
+                + (lists.Find.Length > 0 ? ", find: " + lists.Find : string.Empty)
+                + (lists.RecordsFilter.Text.Length > 0 ? ", records filter: " + lists.RecordsFilter.Text : string.Empty)
+                + (lists.RecordsFilter.ErrorText.Length > 0 ? ", FILTER REFUSED: " + lists.RecordsFilter.ErrorText : string.Empty);
         }
 
         // ── What the user does ──
