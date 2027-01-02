@@ -62,6 +62,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
         {
             MmsChannel ch = new MmsChannel(false);
             ch.Reset();
+            ch.Con1Write(0xF8);                 // 370B, as 000645B at the start
             ch.Procc = MmsChannel.ProccPon;     // paging ON
             ch.Domr = 0;
             ch.Cseg = cseg;                     // bits 7/6 clear => write + parameter permitted
@@ -70,6 +71,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
             Assert.That(first, Is.EqualTo(MmsResult.Fault),
                 "an empty TSB must fault first - that fault is what latches the slot and tag");
 
+            ch.Con1Write(0xF8);
             ch.TsbWrite(Page);                  // installs at the presented slot, unlocks
             return ch;
         }
@@ -80,6 +82,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
         {
             MmsChannel ch = new MmsChannel(false);
             ch.Reset();
+            ch.Con1Write(0xF8);                 // 370B, as 000645B at the start
             ch.Procc = MmsChannel.ProccPon;
             ch.Domr = 0;
             ch.Cseg = cseg;

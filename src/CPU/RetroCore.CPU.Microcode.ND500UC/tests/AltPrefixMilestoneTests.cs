@@ -277,6 +277,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
             mem.Write(DataPhys, 4, 0x5A5A1234u);
 
             MmsChannel dmm = cpu.Regs.Dmm;
+            dmm.Con1Write(0xF8);          // 370B, as 000645B at the start
             dmm.Procc = MmsChannel.ProccPon;
             dmm.Domr = 0;                           // CED
             dmm.Adom = 3;                           // CAD
@@ -285,14 +286,17 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
             // Fill the TSB the way the walker would: pointer page under the MAIN
             // domain tag, data page under the ALT (ADOM) tag - and nothing else.
             Assert.That(dmm.Translate(PointerLa, false, false, out _), Is.EqualTo(MmsResult.Fault));
+            dmm.Con1Write(0xF8);
             dmm.TsbWrite(PointerPhys >> 11);
             Assert.That(dmm.Translate(DataLa, false, true, out _), Is.EqualTo(MmsResult.Fault));
+            dmm.Con1Write(0xF8);
             dmm.TsbWrite(DataPhys >> 11);
 
             // Cross-check the setup: the data page is NOT reachable in the main
             // domain and the pointer page is NOT reachable in the alternative one.
             Assert.That(dmm.Translate(DataLa, false, false, out _), Is.EqualTo(MmsResult.Fault),
                 "data page must be ALT-only");
+            dmm.Con1Write(0xF8);
             dmm.TsbWrite(DataPhys >> 11);           // (unlock; the stray entry is harmless - different tag)
             long missesBefore = dmm.TsbMisses;
 
@@ -450,13 +454,16 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
             mem.Write(AltPhys, 4, 0x22222222u);
 
             MmsChannel dmm = cpu.Regs.Dmm;
+            dmm.Con1Write(0xF8);          // 370B, as 000645B at the start
             dmm.Procc = MmsChannel.ProccPon;
             dmm.Domr = 0;
             dmm.Adom = 3;
             dmm.Cseg = 0;
             Assert.That(dmm.Translate(La, false, false, out _), Is.EqualTo(MmsResult.Fault));
+            dmm.Con1Write(0xF8);
             dmm.TsbWrite(NormPhys >> 11);
             Assert.That(dmm.Translate(La, false, true, out _), Is.EqualTo(MmsResult.Fault));
+            dmm.Con1Write(0xF8);
             dmm.TsbWrite(AltPhys >> 11);
 
             // Two decodes of the SAME absolute operand, one prefixed.

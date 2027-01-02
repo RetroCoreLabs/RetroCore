@@ -143,8 +143,11 @@ namespace RetroCore.CPU.Microcode.ND500UC
 
             uint memAddress = aaActive ? aaOut : _regs.Ea1;
             int width = board && w.OrMem != 0 ? _prefetch.Board.OperandBytes(typ) : w.MemNby + 1;
-            if (board && !keptPrefix && w.OrMem == 0 && !_regs.Dmm.Locked && _prefetch.Board.IsAlternativeData(memAddress))
+            if (board && !keptPrefix && w.OrMem == 0 && !_regs.Dmm.Locked && (_regs.Dmm.FaultTraps || _regs.Dmm.Domr != _regs.Dmm.Adom)
+                && _prefetch.Board.IsAlternativeData(memAddress))
             {
+                // Not for the request of the page table walker (012145B): it has the alternative domain in DDOMR too (012103B) and the trap off
+                // (012141B), so both ways look up the same place and no protect violation can come.
                 // The words for a 64-bit operand (000003B) and for a bit store (001116B) ask for the data without
                 // ORMEM or ALTMOD. The manual says that the data is in the other domain (ND-05.009.4, 8.14) and uses
                 // such operands: D MUL2 ALT(B.PROD), D4. The prefetch board keeps one prefix for them, and with several

@@ -379,20 +379,24 @@ namespace RetroCore.CPU.Microcode.ND500UC
         public bool PagingOn => (Procc & ProccPon) != 0;
 
         /// <summary>
-        /// The address registers hold the address that missed: from the fault until the TSB is written or a control register clears it. The locked bits
-        /// of the status go free earlier, when paging is turned off (<see cref="WriteProcc"/>).
+        /// The channel is blocked: a fault trapped, and the address registers hold the address that missed until bit 3 of control register 1 is written.
         /// </summary>
+        /// <remarks>
+        /// Flip-flop 17F of the cache control board (5017 sheet 6) takes the trap TRP, and its output CLE stops the clock of the address register on the memory
+        /// management board (5005 sheet 6, LACL). Only OCLE sets it back, made from data bit 3 with the write clock of control register 1. The microprogram
+        /// shows that a translation fault sets it: 012107B gives the channel another address, and 012110B still reads the one that missed.
+        /// </remarks>
         public bool Locked { get; private set; }
 
-        /// <summary>ISTS0/DSTS0 read value: bit 4 = MM trap pending (the MWTR
-        /// latch). NEC-01 §3.17.4.1 labels the bit "TSB-fault", but the sorter's
-        /// protect-class arm REQUIRES DSTS0 bit 4 = 1 with DMSTS.TSEF = 0
-        /// (011126 -> 011130 -> 011131 -> the 011142 subtype-10B word) - a pure
-        /// TSEF mirror would make that arm unreachable, so the bit is the MWTR
-        /// OR (milestone 6b, INFERRED item 41). Behaviorally identical for TSB
-        /// faults (TSEF implies MWTR). The cache/partition bits read 0 (no
-        /// cache model).</summary>
-        public uint Sts0 => (Sts & StsMwtr) != 0 ? 1u << 4 : 0u;
+        /// <summary>
+        /// Status register 0 (ISTS0, DSTS0): bit 4 is a fault of the memory management, and bit 7 tells that the channel is blocked.
+        /// </summary>
+        /// <remarks>
+        /// NEC-01 3.17.4.1 calls bit 4 "TSB-fault". On the boards it is the line ILA, the OR of all the faults (5005 sheet 6, gate 3A; 5017 sheets 5 and 6),
+        /// and the protect arm of the sorter needs it so: DSTS0 bit 4 on with TSEF off (011126B, 011130B, 011131B, 011142B). Bit 7 is CLE (5017 sheet 6,
+        /// buffer 6B). The bits of the cache and the partition are 0, as there is no cache here.
+        /// </remarks>
+        public uint Sts0 => ((Sts & StsMwtr) != 0 ? 1u << 4 : 0u) | (Locked ? 1u << 7 : 0u);
 
         /// <summary>
         /// The memory did not answer: sets the timeout bit, bit 10 of status register 1 (5017 sheet 4, flip-flop 2H; sheet 6, buffer 19B).
@@ -779,11 +783,8 @@ namespace RetroCore.CPU.Microcode.ND500UC
 
             if (Locked)
             {
-                // A request after the one that missed. While the status is locked it changes nothing there. The microprogram makes one more itself, for the
-                // missed address, after paging was off (007606B) and the status is free (012143B to 012145B, 012270B to 012275B). It reads the new
-                // status in the next word, and needs TSEF (012147B, else the error arm 012402B) and FAS2A (012152B). The address registers keep the
-                // missed address all the time: 012110B reads it back after table reads. The caller raises no new failure: 012141B and 012273B
-                // have just put bit 4 of CON1 off (that this is what stops it is INFERRED).
+                // A request after the one that missed. While the status is locked it changes nothing there, and the address registers keep the missed
+                // address: 012110B reads it back after table reads.
                 PresentedIndex = TsbIndex(la, alt);
                 PresentedTag = MakeTag(la, alt);
                 if ((Sts & StsMwtr) == 0 && FindTsbSlot(PresentedIndex, PresentedTag, false, out bool collision) < 0)
@@ -809,6 +810,15 @@ namespace RetroCore.CPU.Microcode.ND500UC
             // together with the detail registers (LatchFault), so the fault
             // consumers are unchanged.
             LAddr = la;
+
+            // The place and the tag of a coming D,ITSB or D,DTSB are those of the address on the channel, found or not (5005 sheet 6: gates on the AD lines).
+            PresentedIndex = index;
+            PresentedTag = tag;
+            if ((Sts & StsFaults) != 0)
+            {
+                // The strobe of a new address sets the fault flip-flops back (5005 sheets 3 and 5, LADDL).
+                Sts &= ~StsFaults;
+            }
 
             // ── The lookup (milestone B3 adds the SEQUENTIAL section). The
             // hashed slot is tried first. NEC-01 §3.17.8.2 bit 13 FAS2A:
@@ -847,14 +857,30 @@ namespace RetroCore.CPU.Microcode.ND500UC
                     // word and the 011146 protect-class arm -> TRAPN 44B (PV,
                     // architectural trap 36, ND-05.009.4 trap list).
                     ProtectFaults++;
-                    LatchFault(la, index, tag, alt, violation, hitIndex);
                     physical = 0;
-                    return MmsResult.Fault;
+                    return LatchFault(la, index, tag, alt, violation, hitIndex);
                 }
                 TsbHits++;
                 physical = ((uint)e.Page << 11) | (la & 0x7FF);
                 RAddr = (physical >> 1) & 0xFFFFFF;         // 24-bit halfword address (NEC-01 §3.17.8.5)
                 return MmsResult.Hit;
+            }
+
+            int compared = sequentialConsulted ? PartBase + SequentialBase + (int)(Stsb & 0xFF) : index;
+            uint missed = sequentialConsulted ? StsTsef | StsFas2A : StsTsef;
+            physical = 0;
+            if (!FaultTraps)
+            {
+                // The microprogram gives the missed address once more itself, with the trap off (012141B to 012145B, 012273B to 012275B). It reads the new
+                // status in the next word, and needs TSEF (012147B, else the error arm 012402B) and FAS2A (012152B). Its place is where the coming
+                // D,DTSB writes, so it is recorded.
+                TsbPresents++;
+                ref TranslationRow probe = ref NextRow(TranslationEvent.Probe);
+                probe.LogicalAddress = la;
+                probe.Slot = index;
+                probe.Tag = tag;
+                probe.Alternative = alt;
+                return LatchFault(la, index, tag, alt, missed, compared);
             }
 
             // TSB miss: latch the fault (TSEF), lock the channel. The caller
@@ -869,10 +895,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
                 SequentialMisses++;
             }
             // The search in the sequential part ends at the place the pointer names (5112 sheet 3, 32G).
-            LatchFault(la, index, tag, alt, sequentialConsulted ? StsTsef | StsFas2A : StsTsef,
-                sequentialConsulted ? PartBase + SequentialBase + (int)(Stsb & 0xFF) : index);
-            physical = 0;
-            return MmsResult.Fault;
+            return LatchFault(la, index, tag, alt, missed, compared);
         }
 
         /// <summary>
@@ -996,8 +1019,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
         }
 
         /// <summary>
-        /// Latches a fault: presented slot/tag (for the coming D,xTSB write),
-        /// LADDR, and the composed IMSTS/DMSTS status word - PAMT records the
+        /// Latches a fault: the composed IMSTS/DMSTS status word - PAMT records the
         /// mode (0 = ALT, NEC-01 §3.17.8.2 bit 0; the walker reads it at 012077
         /// to choose the main/ALT arm), MWTR locks, the cause bit is
         /// <paramref name="cause"/> (TSEF, WRPV or ALTPV).
@@ -1020,22 +1042,26 @@ namespace RetroCore.CPU.Microcode.ND500UC
         /// <param name="compared">
         /// The place that was compared last.
         /// </param>
-        private void LatchFault(uint la, int index, uint tag, bool alt, uint cause, int compared)
+        /// <returns>
+        /// Fault when it traps, and Presented when the trap is off.
+        /// </returns>
+        private MmsResult LatchFault(uint la, int index, uint tag, bool alt, uint cause, int compared)
         {
-            PresentedIndex = index;
-            PresentedTag = tag;
-            LAddr = la;
-            // The lookup side of the write-vs-lookup comparison: the slot and tag
-            // the RESTART computed, plus whether the slot was occupied by someone
-            // else's tag (which is what sets FAS2A and steers the walker's arm).
-            ref TranslationRow row = ref NextRow(TranslationEvent.Fault);
-            row.LogicalAddress = la;
-            row.Slot = index;
-            row.Tag = tag;
-            row.HeldValid = Tsb[index].Valid;
-            row.HeldTag = Tsb[index].Tag;
-            row.Cause = cause;
-            row.Alternative = alt;
+            if (FaultTraps)
+            {
+                // The lookup side of the write-vs-lookup comparison: the slot and tag
+                // the RESTART computed, plus whether the slot was occupied by someone
+                // else's tag (which is what sets FAS2A and steers the walker's arm).
+                ref TranslationRow row = ref NextRow(TranslationEvent.Fault);
+                row.LogicalAddress = la;
+                row.Slot = index;
+                row.Tag = tag;
+                row.HeldValid = Tsb[index].Valid;
+                row.HeldTag = Tsb[index].Tag;
+                row.Cause = cause;
+                row.Alternative = alt;
+            }
+
             uint seg = la >> 27;
             uint sts = cause | StsMwtr | StsPqn | CompareStatus(index, tag, compared);     // locked, paging on
             if (!alt)
@@ -1076,9 +1102,20 @@ namespace RetroCore.CPU.Microcode.ND500UC
             // MWTR must become a real OR that includes bit 23, and these bits must survive a latch
             // instead of being overwritten.
             Sts = sts;
+            if (!FaultTraps)
+            {
+                return MmsResult.Presented;
+            }
+
             Locked = true;
             FaultWasWrite = _translateIsWrite;
+            return MmsResult.Fault;
         }
+
+        /// <summary>
+        /// Bit 4 of control register 1 (TSBFE): a fault of the memory management traps (5017 sheet 6, register 4B and gate 3A).
+        /// </summary>
+        internal bool FaultTraps => (Con1 & (1u << 4)) != 0;
 
         /// <summary>
         /// The status bits that tell how the last comparison went: 5 and 28, is the hashed place in use, and 24 to 27, which parts of the tag match. All are 0
@@ -1138,7 +1175,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
             Procc = value & 0xFF;
             if (!PagingOn)
             {
-                Sts &= ~(StsTsef | StsFas2A | StsMwtr | StsAltPv | StsWrPv);
+                Sts &= ~StsFaults;
             }
             if ((Procc & ProccFas2) == 0)
             {
@@ -1209,13 +1246,13 @@ namespace RetroCore.CPU.Microcode.ND500UC
             row.Value = value;
             row.WritePermit = e.WritePermit;
             row.ParameterPermit = e.ParamPermit;
-            Unlock();
+            Sts &= ~(StsFaults & ~StsFas2A);
         }
 
         /// <summary>
         /// IMCNTR/DMCNTR strobe (the D,ICINHLU/DCINHLU destination): bit 4 =
         /// clear the whole TSB (the init loop's 20B value and the walker reset
-        /// arm 012200), which also unlocks. The clear completes instantly -
+        /// arm 012200), which also sets the faults back. The clear completes instantly -
         /// STS bit 12 (TSBC) never reads 1, which is exactly what lets the
         /// init polls fall through. Milestone 12: bit 9 = "Start to read
         /// IWIPGU or DWIPGU" (ND-30.013.02 §3.17.8.6): loads the broadside
@@ -1233,7 +1270,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
                 {
                     Tsb[i].Valid = false;
                 }
-                Unlock();
+                Sts &= ~(StsFaults & ~StsFas2A);
             }
             if ((value & (1u << 9)) != 0)
             {
@@ -1242,51 +1279,28 @@ namespace RetroCore.CPU.Microcode.ND500UC
         }
 
         /// <summary>
-        /// ICON1/DCON1 write (D,ICON1 1423B / D,DCON1 1443B - "INSTR/DATA MEM.
-        /// CONTROL REG. 1"). Milestone 9: the channel-status SCRUB - clears the
-        /// trap/lock latches. Pinned by the MON-call route: the seg-31 fault
-        /// locks the IMM but the indirect arm never writes a TSB entry - the
-        /// 002354B sub (011340B-011347B: ICON1 := AL#22, DCON1 := AL#22, S2
-        /// scrub) is the ONLY unlock between the fault and the process resume,
-        /// and a still-locked channel would re-present forever at the resume's
-        /// PRF,START (and TRAPINF would misroute the next sorter entry). The
-        /// trap writer's prelude runs the same scrub (011232B-011270B "ICON1/
-        /// DCON1 scrub"). The VALUE's config bits (cache/partition setup) have
-        /// no model - only the unlock is real, and it is GATED ON BIT 4 of the
-        /// written value: the walkers deliberately CLEAR bit 4 in their
-        /// mid-walk CON1 writes (012141B/012273B `ANDCB AL#22, BM#4`) and the
-        /// probe idiom REQUIRES the channel to stay locked through them, while
-        /// the scrub sites write the full AL#22 image with bit 4 up
-        /// (execution-pinned: an unconditional unlock doubled every walk's
-        /// TSB-miss count; the bit-4 gate keeps the milestone-6 counts AND
-        /// unlocks the MON resume). INFERRED semantics.
+        /// D,ICON1 / D,DCON1: writes control register 1 (register 4B of the cache control board, 5017 sheet 6; bits in NEC-01 3.17.4.2).
         /// </summary>
+        /// <remarks>
+        /// Bits 0 and 1 choose the cache module that <see cref="Sts1"/> shows. Bit 3, "clear block", is not kept: with the write clock it gives OCLE, which ends the
+        /// blocking (flip-flop 17F) and clears the timeout (2H, sheet 4). Bit 4 lets a fault of the memory management trap and bit 7 a timeout. The
+        /// faults themselves are on the other board and stay until the next address or until paging is off.
+        /// </remarks>
+        /// <param name="value">
+        /// The value on the bus, 8 bits.
+        /// </param>
         public void Con1Write(uint value)
         {
-            // Milestone B3: the value IS kept - bits 0-1 select which cache
-            // module's byte appears in STS1 bits 7-0 (NEC-01 §3.17.4.2), which
-            // is what the 44B/51B collector's module scan walks (011202B).
             Con1 = value;
             if ((value & (1u << 3)) != 0)
             {
-                // Bit 3, "clear block" (NEC-01 3.17.4.2). 5017 sheet 6: XD3 with the write clock gives OCLE, which clears the timeout flip-flop 2H
-                // (sheet 4). It also sets back the "blocked" bit, bit 7 of status register 0, which is not modelled: flip-flop 17F takes the trap
-                // at the clock PO (sheet 5), and when PO comes for a request that fails is not settled.
                 Sts1Upper &= ~(1u << 10);
-            }
-
-            if ((value & (1u << 4)) != 0)
-            {
-                Unlock();
+                Locked = false;
             }
         }
 
-        /// <summary>Clears the trap/locked status bits (TSEF/MWTR/ALTPV/WRPV).</summary>
-        private void Unlock()
-        {
-            Sts &= ~(StsTsef | StsMwtr | StsAltPv | StsWrPv);
-            Locked = false;
-        }
+        // The bits that stay until the next address, until paging is off, or until the TSB is written (NEC-01 3.17.8.2).
+        private const uint StsFaults = StsTsef | StsFas2A | StsMwtr | StsAltPv | StsWrPv;
     }
 
     /// <summary>How an <see cref="MmsChannel.Translate"/> request resolved.</summary>
@@ -1298,12 +1312,12 @@ namespace RetroCore.CPU.Microcode.ND500UC
         /// <summary>TSB hit - physical address produced.</summary>
         Hit = 1,
 
-        /// <summary>TSB miss - fault latched, channel locked, NO memory access;
+        /// <summary>A fault that traps - latched, channel blocked, NO memory access;
         /// the caller raises the S2 failure bit.</summary>
         Fault = 2,
 
-        /// <summary>Channel was already locked - address re-presented only, NO
-        /// memory access, no new S2 edge (the walker's probe).</summary>
+        /// <summary>The channel is blocked, or the access has a fault and the trap is off
+        /// (the walker's probe) - NO memory access, no new S2 edge.</summary>
         Presented = 3,
     }
 }
