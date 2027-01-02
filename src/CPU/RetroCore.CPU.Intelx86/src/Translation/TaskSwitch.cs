@@ -713,6 +713,19 @@ namespace RetroCore.CPU.Intelx86.Translation
                 return false;
             }
             SegmentLoader.Load(ref cpu, 1, sel.Cs);
+            // The entry point (the EIP from the TSS) is not compared with the limit of this code segment here.
+            // The fetch of the new task's first instruction makes that check and raises #GP(0) in the new task,
+            // with the entry point as saved address (tests TaskSwitchEntryPointTests). Intel prints the check as
+            // the last line of a switch, after SWITCH-TASKS, with two different faults:
+            //  - #GP(0): 386 DX manual of 1990, JMP, "Instruction pointer must be within code-segment limit ELSE
+            //    #GP(0)" (page 17-89), and the same check in other words for INT (page 17-76) and IRET (page
+            //    17-79). 80286 manual of 1987: "IP must be in code segment limit else #GP(0)" for CALL (page
+            //    B-25), IRET (page B-51) and JMP (pages B-57, B-58), "IP must be in CS limit else #GP(0)" for INT
+            //    (page B-50).
+            //  - #TS(0): "IP must be in code segment limit ELSE #TS(0)", on the CALL page of the 386 DX manual
+            //    (17-44) only.
+            // #GP(0) is raised for every way, CALL too: the owner's decision, the same as for the other checks
+            // where the CALL page alone prints #TS (see TryDispatchFar). NOT measured on a real 386.
 
             // SS. "SS selector is valid", TS (step 7), on the 80286 "Stack segment is valid", SF (test 9).
             // "Stack segment is not writable", TS (Table 9-4), on the 80286 "Stack segment is writable data
