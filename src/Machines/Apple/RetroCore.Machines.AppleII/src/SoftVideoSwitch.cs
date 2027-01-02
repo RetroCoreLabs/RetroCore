@@ -17,6 +17,10 @@ namespace RetroCore.Machines.AppleII
     /// gives its picture. In text mode annunciator 0 decides: off for the computer, on for the card.
     /// The manual gives <c>$C058</c> as "on", but the ROM of the card refers to <c>$C059</c> to show its picture.
     /// </remarks>
+    // The plug of the computer, or the switch of the card when one is fitted: no maker, part number or year is stated.
+    [Chip(0,
+        Name = "Monitor plug (Soft Video Switch)",
+        Description = "Gives the monitor the picture of the computer or of the Videoterm card: the Soft Video Switch of Videx when the card is fitted, else the computer's own picture.")]
     public sealed class SoftVideoSwitch : IDisplayChip
     {
         private readonly AppleIIDisplay _computer;
