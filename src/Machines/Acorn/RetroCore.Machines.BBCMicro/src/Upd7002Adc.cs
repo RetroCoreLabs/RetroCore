@@ -304,7 +304,7 @@ namespace RetroCore.Machines.BBCMicro
         }
 
         /// <inheritdoc/>
-        public byte PeekByte(uint address)
+        public override byte PeekByte(uint address)
         {
             // NEC data sheet, pages 6-65 and 6-66 (control terminal functions): A1 = 0 reads the status
             // or the high byte; with A1 = 1 "either" level of A0 reads the low byte, so the fourth

@@ -218,7 +218,7 @@ namespace RetroCore.Machines.Dragon.Floppy
         }
 
         /// <inheritdoc/>
-        public byte PeekByte(uint address)
+        public override byte PeekByte(uint address)
         {
             uint offset = address - _startAddress;
             if ((offset & LatchAddressBit) != 0) return _latch;

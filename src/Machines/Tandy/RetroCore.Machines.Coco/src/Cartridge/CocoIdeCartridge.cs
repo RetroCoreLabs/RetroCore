@@ -116,7 +116,7 @@ namespace RetroCore.Machines.Coco.Cartridge
         /// </summary>
         /// <param name="address">Absolute address in the $FF50-$FF58 window.</param>
         /// <returns>The register byte without mutating chip state.</returns>
-        public byte PeekByte(uint address)
+        public override byte PeekByte(uint address)
         {
             uint offset = address - _startAddress;
 

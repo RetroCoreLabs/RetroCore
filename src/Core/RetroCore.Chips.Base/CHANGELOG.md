@@ -7,6 +7,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 ## [Unreleased]
 
 ### Added
+- `ChipBase.PeekByte` and `ChipBase.PeekPort`: the debug read, which changes nothing inside the chip. A chip writes its
+  own with `override`; the one of the base class refuses, so that no chip is read for real because a tool looked.
+  `MemoryBase.PeekByte` is abstract, so memories and display chips have one too.
 - `ChipBase.OnAddressesChanged`: a chip whose address range can be set calls it after each change, and the bus asks again
   which addresses it answers (`IMovableDevice`).
 - `G711`: u-law and A-law to 16 bits and back.

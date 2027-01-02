@@ -790,7 +790,7 @@ namespace RetroCore.Chips.Zilog.SCC.Z8530
         /// re-evaluation. Required because the SCC has heavily side-effecting
         /// reads and the chip browser must not disturb the running guest.
         /// </summary>
-        public byte PeekByte(uint address) => ReadByteImpl(address, peek: true);
+        public override byte PeekByte(uint address) => ReadByteImpl(address, peek: true);
 
         private byte ReadByteImpl(uint address, bool peek)
         {

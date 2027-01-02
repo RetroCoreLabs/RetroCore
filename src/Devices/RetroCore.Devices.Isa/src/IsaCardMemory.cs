@@ -96,6 +96,12 @@ namespace RetroCore.Devices.Isa
         public byte ReadByte(uint address) => _bytes[address - _start];
 
         /// <inheritdoc/>
+        /// <remarks>
+        /// A read of this part changes nothing, so the debug read gives what the real read gives.
+        /// </remarks>
+        public byte PeekByte(uint address) => ReadByte(address);
+
+        /// <inheritdoc/>
         public void WriteByte(uint address, byte value) => _bytes[address - _start] = value;
 
         /// <summary>

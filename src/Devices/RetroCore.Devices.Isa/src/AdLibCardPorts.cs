@@ -95,7 +95,7 @@ namespace RetroCore.Devices.Isa
         /// <returns>
         /// What <see cref="ReadPort"/> would return.
         /// </returns>
-        public byte PeekPort(uint port) => ReadPort(port);
+        public override byte PeekPort(uint port) => ReadPort(port);
 
         /// <summary>
         /// Writes a port: the register address at 388h, the register data at 389h.

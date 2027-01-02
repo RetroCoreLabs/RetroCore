@@ -1440,6 +1440,12 @@ namespace RetroCore.Machines.Sun2
             public byte ReadByte(uint address) => _ram[address];
 
             /// <inheritdoc/>
+            /// <remarks>
+            /// A read of this part changes nothing, so the debug read gives what the real read gives.
+            /// </remarks>
+            public byte PeekByte(uint address) => ReadByte(address);
+
+            /// <inheritdoc/>
             public void WriteByte(uint address, byte value)
             {
                 _ram[address] = value;

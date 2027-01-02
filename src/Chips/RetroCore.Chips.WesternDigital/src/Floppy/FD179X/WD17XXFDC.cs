@@ -414,7 +414,7 @@ namespace RetroCore.Chips.WesternDigital.Floppy.FD179X
         /// </summary>
         /// <param name="port">Full bus port address.</param>
         /// <returns>Register value, side-effect free.</returns>
-        public byte PeekPort(uint port) => Read(port - _startPort, peek: true);
+        public override byte PeekPort(uint port) => Read(port - _startPort, peek: true);
 
         /// <summary>
         /// Whether a text for the chip log would be read by anybody. Asked before a text is built:

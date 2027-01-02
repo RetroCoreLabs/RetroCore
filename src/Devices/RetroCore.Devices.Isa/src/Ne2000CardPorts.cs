@@ -124,7 +124,7 @@ namespace RetroCore.Devices.Isa
         /// <returns>
         /// What <see cref="ReadPort"/> would return.
         /// </returns>
-        public byte PeekPort(uint port) => ReadPortImpl(port, peek: true);
+        public override byte PeekPort(uint port) => ReadPortImpl(port, peek: true);
 
         /// <summary>
         /// Writes a port: a chip register, the data port or the reset port.

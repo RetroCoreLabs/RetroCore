@@ -192,7 +192,7 @@ namespace RetroCore.Chips.MOS.Sound.SID
         /// <returns>
         /// The stored register value.
         /// </returns>
-        public byte PeekByte(uint address)
+        public override byte PeekByte(uint address)
         {
             _wake?.Invoke();   // voice 3 can be looked at, and it moves with time
             return _engine.PeekByte((int)((address - _startAddress) & 0x1F));

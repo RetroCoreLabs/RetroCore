@@ -562,7 +562,7 @@ namespace RetroCore.Chips.Motorola.ADLC.MC6854
         /// </summary>
         /// <param name="address">Address in the chip; bits 0-1 select the register.</param>
         /// <returns>The register contents.</returns>
-        public byte PeekByte(uint address)
+        public override byte PeekByte(uint address)
         {
             switch (RegisterSelect(address))
             {

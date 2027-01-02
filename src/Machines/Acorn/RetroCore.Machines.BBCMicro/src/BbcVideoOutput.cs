@@ -241,6 +241,12 @@ namespace RetroCore.Machines.BBCMicro
         /// <summary>The composite output has no CPU-readable registers — bus reads return 0.</summary>
         public override byte Read(uint address) => 0;
 
+        /// <inheritdoc/>
+        /// <remarks>
+        /// A read of this part changes nothing, so the debug read gives what the real read gives.
+        /// </remarks>
+        public override byte PeekByte(uint address) => Read(address);
+
         /// <summary>The composite output has no CPU-writable registers — bus writes are ignored.</summary>
         public override void Write(uint address, byte value) { }
 

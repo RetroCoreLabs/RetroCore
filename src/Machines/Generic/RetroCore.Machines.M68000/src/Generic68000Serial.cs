@@ -96,7 +96,7 @@ namespace RetroCore.Machines.M68000
         }
 
         /// <inheritdoc/>
-        public byte PeekByte(uint address)
+        public override byte PeekByte(uint address)
         {
             // Only the receive register changes anything when it is read: it gives its character away.
             if (address - _startAddress != 0x03) return ReadByte(address);

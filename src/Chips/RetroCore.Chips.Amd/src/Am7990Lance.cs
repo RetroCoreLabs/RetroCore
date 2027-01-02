@@ -2077,7 +2077,7 @@ namespace RetroCore.Chips.Amd
         /// <returns>
         /// The byte <see cref="ReadByte"/> would return.
         /// </returns>
-        public byte PeekByte(uint address) => ReadImpl(address);
+        public override byte PeekByte(uint address) => ReadImpl(address);
 
         /// <summary>
         /// Bus-facing write; forwards to <see cref="Write(uint, byte)"/>.

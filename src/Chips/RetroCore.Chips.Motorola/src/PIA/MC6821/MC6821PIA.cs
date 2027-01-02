@@ -322,7 +322,7 @@ namespace RetroCore.Chips.Motorola.PIA.MC6821
         /// </summary>
         /// <param name="address">Absolute bus address.</param>
         /// <returns>Register value without side effects.</returns>
-        public byte PeekByte(uint address)
+        public override byte PeekByte(uint address)
         {
             Registers r = SelectRegister(address);
             switch (r)

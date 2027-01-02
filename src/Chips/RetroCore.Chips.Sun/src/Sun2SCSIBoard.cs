@@ -532,7 +532,7 @@ namespace RetroCore.Chips.Sun.SCSI
         /// <returns>
         /// The same byte <see cref="ReadByte"/> would return.
         /// </returns>
-        public byte PeekByte(uint address) => ReadImpl(address, peek: true);
+        public override byte PeekByte(uint address) => ReadImpl(address, peek: true);
 
         // One read path for ReadByte and PeekByte. Every side effect is gated
         // on !peek; the value returned is computed the same way in both modes.

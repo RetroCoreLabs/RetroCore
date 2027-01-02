@@ -124,6 +124,12 @@ namespace RetroCore.Chips.Ibm.Diagnostics
         public byte ReadPort(uint port) => _lastPostCode;
 
         /// <inheritdoc/>
+        /// <remarks>
+        /// A read of this part changes nothing, so the debug read gives what the real read gives.
+        /// </remarks>
+        public override byte PeekPort(uint port) => ReadPort(port);
+
+        /// <inheritdoc/>
         public void WritePort(uint port, byte value)
         {
             _lastPostCode = value;

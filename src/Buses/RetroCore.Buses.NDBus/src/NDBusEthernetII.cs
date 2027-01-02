@@ -2405,7 +2405,7 @@ namespace RetroCore.Buses.NDBus
             }
 
             /// <summary>The debugger's look at a byte: no parity check, no log.</summary>
-            public byte PeekByte(uint address) => base.Read(address);
+            public override byte PeekByte(uint address) => base.Read(address);
 
             public override byte Read(uint address)
             {

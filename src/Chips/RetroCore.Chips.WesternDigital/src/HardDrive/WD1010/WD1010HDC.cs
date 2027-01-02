@@ -123,7 +123,7 @@ namespace RetroCore.Chips.WesternDigital.HardDrive.WD1010
         /// Debug-safe: returns the same value as <see cref="ReadPort"/> but never advances the Data
         /// buffer pointer or mutates any state.
         /// </remarks>
-        public byte PeekPort(uint port) => ReadRegister(port, peek: true);
+        public override byte PeekPort(uint port) => ReadRegister(port, peek: true);
 
         /// <inheritdoc/>
         /// <remarks>

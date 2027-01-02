@@ -357,7 +357,7 @@ namespace RetroCore.Chips.Intel.Floppy
         /// <returns>
         /// The byte read.
         /// </returns>
-        public abstract byte PeekByte(uint address);
+        public abstract override byte PeekByte(uint address);
 
         /// <summary>
         /// A CPU write to one of the front end's registers.

@@ -211,7 +211,7 @@ namespace RetroCore.Chips.RiscV
         /// TIME_LOW gives the time now and latches nothing, so TIME_HIGH keeps what the guest
         /// last latched.
         /// </remarks>
-        public byte PeekByte(uint address) => Read(address, true);
+        public override byte PeekByte(uint address) => Read(address, true);
 
         /// <inheritdoc/>
         public void WriteByte(uint address, byte value)

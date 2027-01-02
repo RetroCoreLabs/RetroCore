@@ -138,6 +138,12 @@ namespace RetroCore.Buses.NDBus.SharedMemory
             return value;
         }
 
+        /// <inheritdoc/>
+        /// <remarks>
+        /// A read of this part changes nothing, so the debug read gives what the real read gives.
+        /// </remarks>
+        public byte PeekByte(uint address) => ReadByte(address);
+
         /// <summary>
         /// Write byte to shared memory via DMA
         /// Translates ND-100 address to ND-500 virtual address

@@ -98,6 +98,7 @@ namespace RetroCore.Chips.Base.Tests
             }
 
             public override byte Read(uint address) => _vram[address - StartAddress];
+            public override byte PeekByte(uint address) => _vram[address - StartAddress];
             public override void Write(uint address, byte value) => _vram[address - StartAddress] = value;
             public override void Reset() => ResetVideoChip();
         }

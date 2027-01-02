@@ -69,7 +69,7 @@ namespace RetroCore.Machines.Coco.Chips
         /// </summary>
         /// <param name="address">Address to peek.</param>
         /// <returns>The register value; for the two ack registers the sources that have fired, which stay as they are.</returns>
-        public byte PeekByte(uint address)
+        public override byte PeekByte(uint address)
         {
             if (address == IrqAckAddress) return (byte)_gime.PendingIrq;
             if (address == FirqAckAddress) return (byte)_gime.PendingFirq;

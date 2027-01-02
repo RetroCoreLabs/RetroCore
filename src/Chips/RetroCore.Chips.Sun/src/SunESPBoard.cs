@@ -762,7 +762,7 @@ namespace RetroCore.Chips.Sun.SCSI
         /// <returns>
         /// The byte <see cref="ReadByte"/> would return, or 0xFF where nothing drives the bus.
         /// </returns>
-        public byte PeekByte(uint address)
+        public override byte PeekByte(uint address)
         {
             uint offset = address - _startAddress;
             uint register = offset / (uint)EspRegStride;

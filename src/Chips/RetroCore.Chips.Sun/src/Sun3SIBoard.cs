@@ -519,7 +519,7 @@ namespace RetroCore.Chips.Sun.SCSI
         }
 
         /// <inheritdoc/>
-        public byte PeekByte(uint address) => ReadRegister(address - _startAddress, true);
+        public override byte PeekByte(uint address) => ReadRegister(address - _startAddress, true);
 
         /// <inheritdoc/>
         public void WriteByte(uint address, byte value)

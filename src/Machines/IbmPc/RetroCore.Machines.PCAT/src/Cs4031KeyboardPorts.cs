@@ -90,7 +90,7 @@ namespace RetroCore.Machines.PCAT
         /// <returns>
         /// The 8042's byte.
         /// </returns>
-        public byte PeekPort(uint port) => _chipset.KeyboardControllerRead(port, true);
+        public override byte PeekPort(uint port) => _chipset.KeyboardControllerRead(port, true);
 
         /// <summary>
         /// A write to the 8042, seen by the chipset first.

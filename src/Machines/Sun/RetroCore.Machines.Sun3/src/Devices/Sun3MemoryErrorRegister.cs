@@ -253,6 +253,12 @@ namespace RetroCore.Machines.Sun3.Devices
 
         /// <inheritdoc/>
         /// <remarks>
+        /// A read of this part changes nothing, so the debug read gives what the real read gives.
+        /// </remarks>
+        public override byte PeekByte(uint address) => ReadByte(address);
+
+        /// <inheritdoc/>
+        /// <remarks>
         /// In the address register only the byte of bits 31 to 24 takes a write (page 23). The value
         /// does not count.
         /// </remarks>

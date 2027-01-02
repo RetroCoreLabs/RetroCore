@@ -58,6 +58,12 @@ namespace RetroCore.Chips.Sun
 
         public byte ReadByte(uint address) => ReadDirect(address - _startAddress);
 
+        /// <inheritdoc/>
+        /// <remarks>
+        /// A read of this part changes nothing, so the debug read gives what the real read gives.
+        /// </remarks>
+        public byte PeekByte(uint address) => ReadByte(address);
+
         public void WriteByte(uint address, byte value)
         {
             uint offset = address - _startAddress;

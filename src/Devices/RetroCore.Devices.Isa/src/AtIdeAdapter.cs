@@ -197,7 +197,7 @@ namespace RetroCore.Devices.Isa
         /// on, without the paired high-byte latch changing, and without acknowledging the
         /// interrupt (ATA/ATAPI-4: reading Status clears a pending interrupt).
         /// </remarks>
-        public byte PeekPort(uint port) => ReadPortImpl(port, peek: true);
+        public override byte PeekPort(uint port) => ReadPortImpl(port, peek: true);
 
         /// <inheritdoc/>
         public void WritePort(uint port, byte value)

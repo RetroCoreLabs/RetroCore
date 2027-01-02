@@ -117,7 +117,7 @@ namespace RetroCore.Chips.Zilog.SIO
         /// <returns>
         /// The byte <see cref="ReadPort"/> would return.
         /// </returns>
-        public byte PeekPort(uint port)
+        public override byte PeekPort(uint port)
         {
             switch ((Registers)((port - _startPort) & 0x0F))
             {

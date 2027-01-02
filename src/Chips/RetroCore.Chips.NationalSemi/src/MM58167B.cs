@@ -689,7 +689,7 @@ namespace RetroCore.Chips.NationalSemi
         /// </summary>
         /// <param name="address">Full bus address.</param>
         /// <returns>Register value, side-effect free.</returns>
-        public byte PeekByte(uint address) => Read(address - _startAddress, peek: true);
+        public override byte PeekByte(uint address) => Read(address - _startAddress, peek: true);
 
         /// <summary>
         /// Bus-facing write; converts <paramref name="address"/> to the

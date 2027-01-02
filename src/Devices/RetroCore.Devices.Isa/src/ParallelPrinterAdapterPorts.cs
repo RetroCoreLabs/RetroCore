@@ -202,7 +202,7 @@ namespace RetroCore.Devices.Isa
         /// <returns>
         /// What the register holds now.
         /// </returns>
-        public byte PeekPort(uint port) => _card.Peek((int)((port - _base) & 3));
+        public override byte PeekPort(uint port) => _card.Peek((int)((port - _base) & 3));
 
         /// <summary>
         /// Writes a port as the CPU does.

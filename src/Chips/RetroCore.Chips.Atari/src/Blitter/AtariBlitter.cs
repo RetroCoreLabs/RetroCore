@@ -251,6 +251,12 @@ namespace RetroCore.Chips.Atari.Blitter
             return (offset & 1) == 0 ? (byte)(word >> 8) : (byte)word;
         }
 
+        /// <inheritdoc/>
+        /// <remarks>
+        /// A read of this part changes nothing, so the debug read gives what the real read gives.
+        /// </remarks>
+        public override byte PeekByte(uint address) => ReadByte(address);
+
         /// <summary>
         /// Writes one byte of a register. Writing $FF8A3C with bit 7 set starts the transfer.
         /// </summary>

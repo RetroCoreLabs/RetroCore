@@ -76,7 +76,7 @@ namespace RetroCore.Devices.IEC.Lle
         public byte ReadByte(uint address) => _fdc.ReadPort(_windowBase | (address & RegisterMask));
 
         /// <inheritdoc/>
-        public byte PeekByte(uint address) => _fdc.PeekPort(_windowBase | (address & RegisterMask));
+        public override byte PeekByte(uint address) => _fdc.PeekPort(_windowBase | (address & RegisterMask));
 
         /// <inheritdoc/>
         public void WriteByte(uint address, byte value) => _fdc.WritePort(_windowBase | (address & RegisterMask), value);

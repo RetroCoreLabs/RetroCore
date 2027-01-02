@@ -183,7 +183,7 @@ namespace RetroCore.Machines.Sun3.Mmu
         /// <returns>
         /// The same byte <see cref="ReadByte"/> would return.
         /// </returns>
-        public byte PeekByte(uint address) => ReadByteImpl(peek: true);
+        public override byte PeekByte(uint address) => ReadByteImpl(peek: true);
 
         // One read path for both ReadByte and PeekByte; only the auto-clear
         // is skipped on a peek.

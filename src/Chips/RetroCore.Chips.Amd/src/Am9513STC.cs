@@ -407,7 +407,7 @@ namespace RetroCore.Chips.Amd
         /// <returns>
         /// The same byte <see cref="ReadByte"/> would return.
         /// </returns>
-        public byte PeekByte(uint address) => ReadImpl(address - _startAddress, peek: true);
+        public override byte PeekByte(uint address) => ReadImpl(address - _startAddress, peek: true);
 
         /// <summary>
         /// Bus-facing write; converts <paramref name="address"/> to the

@@ -218,7 +218,7 @@ namespace RetroCore.Chips.Amd
         /// IR without clearing it, or the next DR byte without stepping; 0 where a real
         /// read would fail.
         /// </returns>
-        public byte PeekByte(uint address) => ReadImpl(address, peek: true);
+        public override byte PeekByte(uint address) => ReadImpl(address, peek: true);
 
         /// <summary>
         /// Reads a register behind the command register, without a command and without stepping anything.

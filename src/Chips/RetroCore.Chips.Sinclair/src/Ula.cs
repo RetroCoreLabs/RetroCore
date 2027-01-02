@@ -387,6 +387,12 @@ namespace RetroCore.Chips.Sinclair
             return offset < (uint)_ram.Length ? _ram[offset] : IdleBus;
         }
 
+        /// <inheritdoc/>
+        /// <remarks>
+        /// A read of this part changes nothing, so the debug read gives what the real read gives.
+        /// </remarks>
+        public override byte PeekByte(uint address) => Read(address);
+
         /// <summary>
         /// Writes a byte of the chip's own 16 KB; an address outside them does nothing.
         /// </summary>

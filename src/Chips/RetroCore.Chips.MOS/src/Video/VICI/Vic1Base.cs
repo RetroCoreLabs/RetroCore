@@ -226,7 +226,7 @@ namespace RetroCore.Chips.MOS.Video.VICI
         /// <returns>
         /// The register value, with the live raster bits folded in.
         /// </returns>
-        public byte PeekByte(uint address)
+        public override byte PeekByte(uint address)
         {
             Vic1Register register = (Vic1Register)((address - _startAddress) & 0x0F);
             switch (register)

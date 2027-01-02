@@ -204,7 +204,7 @@ namespace RetroCore.Chips.RiscV
         /// <remarks>
         /// A claim register gives the source a read would claim, without claiming it.
         /// </remarks>
-        public byte PeekByte(uint address) => Read(address, true);
+        public override byte PeekByte(uint address) => Read(address, true);
 
         /// <inheritdoc/>
         public void WriteByte(uint address, byte value)

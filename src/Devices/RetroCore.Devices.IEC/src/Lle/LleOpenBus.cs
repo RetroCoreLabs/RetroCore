@@ -57,7 +57,7 @@ namespace RetroCore.Devices.IEC.Lle
         public byte ReadByte(uint address) => Cpu?.LastBusByte ?? 0xFF;
 
         /// <inheritdoc/>
-        public byte PeekByte(uint address) => ReadByte(address);
+        public override byte PeekByte(uint address) => ReadByte(address);
 
         /// <inheritdoc/>
         public void WriteByte(uint address, byte value)

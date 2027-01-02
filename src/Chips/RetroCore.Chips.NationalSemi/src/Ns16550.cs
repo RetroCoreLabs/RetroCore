@@ -533,7 +533,7 @@ namespace RetroCore.Chips.NationalSemi
         /// Gives what <see cref="ReadByte"/> would, without its side effects: the receive FIFO does
         /// not advance, and the THR-empty interrupt, the LSR error bits and the MSR delta bits stay.
         /// </remarks>
-        public byte PeekByte(uint address) => Read(address, true);
+        public override byte PeekByte(uint address) => Read(address, true);
 
         /// <inheritdoc/>
         public byte ReadByte(uint address) => Read(address, false);

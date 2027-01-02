@@ -129,6 +129,12 @@ namespace RetroCore.Chips.Sun
 
         /// <inheritdoc/>
         /// <remarks>
+        /// A read of this part changes nothing, so the debug read gives what the real read gives.
+        /// </remarks>
+        public override byte PeekByte(uint address) => ReadByte(address);
+
+        /// <inheritdoc/>
+        /// <remarks>
         /// The inner registers of the codec, by number, whatever register the program has chosen.
         /// </remarks>
         public byte PeekIndirectRegister(int channel, int registerIndex) => _codec.PeekInner(registerIndex);

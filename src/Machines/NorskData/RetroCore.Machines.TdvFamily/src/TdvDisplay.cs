@@ -495,6 +495,12 @@ namespace RetroCore.Machines.TdvFamily
         /// </returns>
         public override byte Read(uint address) => 0x00;
 
+        /// <inheritdoc/>
+        /// <remarks>
+        /// A read of this part changes nothing, so the debug read gives what the real read gives.
+        /// </remarks>
+        public override byte PeekByte(uint address) => Read(address);
+
         /// <summary>
         /// Not bus mapped; the memory map writes the character RAM through <see cref="WriteCharacter(uint, byte)"/>.
         /// </summary>

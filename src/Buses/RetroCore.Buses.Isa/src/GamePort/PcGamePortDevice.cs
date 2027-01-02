@@ -97,7 +97,7 @@ namespace RetroCore.Buses.Isa.GamePort
         /// <returns>
         /// What <see cref="ReadPort"/> would return.
         /// </returns>
-        public byte PeekPort(uint port) => _port.Read();
+        public override byte PeekPort(uint port) => _port.Read();
 
         /// <summary>
         /// Writes the game port: fires the four one-shots, whatever the byte.

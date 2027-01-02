@@ -252,7 +252,7 @@ namespace RetroCore.Chips.Zilog
         /// A data read samples the pins and moves the RDY line. A peek does neither: it shows the input
         /// the chip took last, as asking the part on the pins could change that part.
         /// </remarks>
-        public byte PeekPort(uint port)
+        public override byte PeekPort(uint port)
         {
             DecodeAddress(port, out int portIndex, out bool isControl);
             return isControl ? ControlRead() : _ports[portIndex].DataPeek();

@@ -19,6 +19,23 @@ namespace RetroCore.Chips.Sun.Tests
     [TestFixture]
     public class MicroSparcMemoryDataBusTests
     {
+        /// <summary>
+        /// A debug read of an empty bank gives 0xFF while the byte on the data lines is not known, where a real read stops
+        /// the program, and the held byte as soon as it is known.
+        /// </summary>
+        [Test]
+        public void ADebugReadOfAnEmptyBank_DoesNotStopTheProgram()
+        {
+            MicroSparcMemoryDataBus bus = new MicroSparcMemoryDataBus();
+            MicroSparcEmptyDramBank bank = new MicroSparcEmptyDramBank("Empty", 0, 0x100, bus);
+
+            Assert.Throws<NotSupportedException>(() => bank.ReadByte(3));
+            Assert.That(bank.PeekByte(3), Is.EqualTo(0xFF));
+
+            bus.Drive(3, 0x5A);
+            Assert.That(bank.PeekByte(3), Is.EqualTo(0x5A));
+        }
+
         [Test]
         public void AWideDrive_LeavesTheLanesOfItsBytes()
         {

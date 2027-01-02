@@ -92,7 +92,7 @@ namespace RetroCore.Devices.Isa
         /// <returns>
         /// What <see cref="ReadPort"/> would return.
         /// </returns>
-        public byte PeekPort(uint port) => _uart.PeekByte(ChipAddress(port));
+        public override byte PeekPort(uint port) => _uart.PeekByte(ChipAddress(port));
 
         /// <summary>
         /// Writes a chip register, then has the card look at its interrupt line again.

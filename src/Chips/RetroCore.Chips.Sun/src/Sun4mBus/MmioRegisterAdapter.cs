@@ -117,7 +117,7 @@ namespace RetroCore.Chips.Sun.Sun4mBus
         /// <remarks>
         /// Does not touch the read cache, so a peek in the middle of a CPU word read changes nothing.
         /// </remarks>
-        public byte PeekByte(uint address)
+        public override byte PeekByte(uint address)
         {
             uint offset = address - _baseAddress;
             uint word = PeekRegister(offset & ~3u);

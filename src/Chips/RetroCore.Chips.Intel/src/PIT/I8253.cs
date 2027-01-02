@@ -111,7 +111,7 @@ namespace RetroCore.Chips.Intel.PIT
 
         /// <inheritdoc/>
         /// <remarks>Side-effect-free debug read — returns the byte <see cref="ReadPort"/> would return (latched status, latched count or live count, in the programmed LSB/MSB order) without moving the read flip-flop or using up a latch.</remarks>
-        public byte PeekPort(uint port)
+        public override byte PeekPort(uint port)
         {
             _wake?.Invoke();   // the count moves with time: bring it up to now
             I8253Register r = (I8253Register)(port - _startPort);
