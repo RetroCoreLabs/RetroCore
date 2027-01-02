@@ -309,9 +309,12 @@ namespace RetroCore.CPU.Intelx86.Instructions
             uint descAddr = cpu.GdtrBase + slot;
             byte access = Translation.SystemMemory.ReadByte(ref cpu, descAddr + 5u);
             // An available TSS: a system descriptor (S, bit 4, clear) of type 1 (80286 TSS) or
-            // 9 (80386 / i486 TSS). Types 3 and B are the busy forms of the same two.
+            // 9 (80386 / i486 TSS). Types 3 and B are the busy forms of the same two. Type 9 is
+            // a TSS on the 80386 and later only; an 80286 does not know it (TaskSwitch.IsTssType
+            // gives the place in the 80286 manual) and raises the same #GP(selector): "if the
+            // object named by the source selector is not a TSS" (80286 manual of 1987, page B-72).
             byte type = (byte)(access & 0x1F);
-            if (type != 0x01 && type != 0x09)
+            if ((type != 0x01 && type != 0x09) || !Translation.TaskSwitch.IsTssType(ref cpu, type))
             {
                 RaiseFaultOnInstruction(ref cpu, VectorGeneralProtection, errSel);
                 return;

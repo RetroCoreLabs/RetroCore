@@ -98,6 +98,11 @@ of the constructor. The type names that name one chip (`Cpu8086`, `Intel8086Regi
 `RealModeSegmenter`, `DecodedInstruction8086`, `Cpu8086Decoder`, `Mnemonic8086`, `OperandKind8086`,
 `SingleStepTests8088Harness`) are kept. Nothing behaves differently.
 
+#### `DebugVectorRaised` has a delegate type of its own
+
+The field `Cpu8086.DebugVectorRaised` was a `System.Action<byte>`. Its type is now the delegate
+`DebugVectorHandler(byte vector)`. Code that sets it to a lambda, a method or null builds unchanged.
+
 ### Fixed
 
 #### A task gate that is not present is refused with #NP
@@ -162,6 +167,34 @@ Programmer's Reference Manual, 1990, LLDT, page 17-102): a selector with the loc
 When an interrupt from outside went through a task gate and the task switch found a fault, the error code was the
 selector alone. Bit 0, the EXT bit, is now set (Intel 386 DX Programmer's Reference Manual, 1990, section 9.8 page 9-12
 and section 9.9.10 page 9-17). Tests: `tests/Instructions/TaskSwitchExternalErrorCodeTests.cs`.
+
+#### An 80286 refuses the descriptor types that only the 80386 knows
+
+An 80286 took a 32-bit TSS (types `9` and `B`) for a TSS, loaded one with `LTR`, and went through the 32-bit call gate
+(`C`) and the 32-bit interrupt and trap gates (`E`, `F`). "Numeric values of 8-15 in bits 3-0 of the access byte for
+control descriptors will cause a protection exception on the 80286" (80286 and 80287 Programmer's Reference Manual,
+1987, 210498-005, Appendix D, page D-1). They now get the fault the 80286 manual prints for a descriptor of a wrong
+type: #GP with the selector for far `JMP`, far `CALL`, `LTR` and a task gate, #TS for the back link of `IRET`, #GP with
+the vector for a gate in the IDT. Tests: `tests/Instructions/DescriptorTypes386On80286Tests.cs`.
+
+#### On the 80286 the single step, vector 9 and vector 16 set the EXT bit
+
+The EXT bit of the error code of a fault found during a delivery was set for NMI and interrupt requests only. The
+80286 manual also counts the single-step trap, the math unit protection fault (9) and the math fault (16) as events
+from outside the program (80286 manual of 1987, INT, page B-50; section 9.4, page 9-5). On the 80286 the bit is now set
+for these three. The 80386 and later are not changed. Tests: `tests/Instructions/ExtBitOfProcessorExceptions286Tests.cs`.
+
+#### A task switch does not write the LDT selector into the TSS of the task that is left
+
+The save into a 32-bit TSS wrote the selector of the LDT register into the LDT field, so a task whose system had loaded
+another LDT with `LLDT` came back with that LDT. The field is static: "Static fields the processor reads, but does not
+change" (Intel 386 DX Programmer's Reference Manual, 1990, section 7.1, page 7-2). Tests:
+`tests/Instructions/TaskSwitchStaticTssFieldsTests.cs`.
+
+#### A task switch allocates no memory
+
+Each task switch made two new arrays of eight bytes for the descriptors it read. Tests:
+`tests/Instructions/TaskSwitchNoGarbageTests.cs`.
 
 #### MOV CR0 with PG set and PE clear is refused with #GP
 

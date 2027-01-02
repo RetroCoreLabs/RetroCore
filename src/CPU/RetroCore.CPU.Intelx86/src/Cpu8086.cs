@@ -91,6 +91,15 @@ namespace RetroCore.CPU.Intelx86
     public delegate void CpuShutdownHandler();
 
     /// <summary>
+    /// Told the number of an interrupt or exception the processor starts to deliver. It is the type of
+    /// <see cref="Cpu8086.DebugVectorRaised"/>, where the rules for a handler are written.
+    /// </summary>
+    /// <param name="vector">
+    /// The vector number, 0 to 255.
+    /// </param>
+    public delegate void DebugVectorHandler(byte vector);
+
+    /// <summary>
     /// Intel 8086 / 8088 CPU — entry point for the
     /// <c>RetroCore.CPU.Intelx86</c> package. Inherits
     /// <see cref="CpuBase"/>, owns strongly-typed fields for its
@@ -156,10 +165,8 @@ namespace RetroCore.CPU.Intelx86
         // The operand size an instruction starts with when the code segment
         // is not a 32-bit one: BeginInstruction takes _defaultOperandSize and
         // uses 4 instead for a 32-bit code segment in protected mode on the
-        // 80386+. Both fields are 2 on every silicon variant.
-        // _defaultAddressSize is read nowhere.
+        // 80386+. The field is 2 on every silicon variant.
         private readonly byte _defaultOperandSize = 2;
-        private readonly byte _defaultAddressSize = 2;
 
         /// <summary>
         /// The processor this CPU was constructed as: any <see cref="CpuLevel"/>, from the 8086
@@ -264,7 +271,7 @@ namespace RetroCore.CPU.Intelx86
         /// number and return.
         /// </para>
         /// </remarks>
-        public static System.Action<byte>? DebugVectorRaised;
+        public static DebugVectorHandler? DebugVectorRaised;
 
         /// <summary>Strongly-typed accessor for the 8086 disassembler.</summary>
         public Intel8086Disassembler Disassembler => _disasm;
@@ -833,8 +840,9 @@ namespace RetroCore.CPU.Intelx86
         /// </summary>
         /// <remarks>
         /// EIP already names the next instruction, which is the return address a trap saves
-        /// (i486 PRM 1992, section 9.9.1). It is not an external event, so a #GP or #NP from
-        /// an unusable IDT gate carries no EXT bit. A fault while reading the gate or the
+        /// (i486 PRM 1992, section 9.9.1). On the 80386 and later it is not taken for an external
+        /// event, so a #GP or #NP from an unusable IDT gate carries no EXT bit; on the 80286 it
+        /// is one (see Instructions.IsExternalEventOn80286). A fault while reading the gate or the
         /// handler's descriptors is delivered on its own, as for an external interrupt.
         /// </remarks>
         /// <param name="s">

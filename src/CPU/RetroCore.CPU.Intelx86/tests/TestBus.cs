@@ -55,36 +55,34 @@ namespace RetroCore.CPU.Intelx86.Tests
         public byte ReadMemory(uint address) => _memory[address % _size];
         public void WriteMemory(uint address, byte value) => _memory[address % _size] = value;
 
+        // A 16-bit or 32-bit access is made of the byte accesses, so each byte wraps at the end of the
+        // memory on its own and an access on the last bytes continues at address 0.
         public ushort ReadMemory16(uint address)
         {
-            int addr = (int)(address % _size);
             // Little-endian on 8086: low byte at lower address.
-            return (ushort)(_memory[addr] | (_memory[addr + 1] << 8));
+            return (ushort)(ReadMemory(address) | (ReadMemory(address + 1) << 8));
         }
 
         public void WriteMemory16(uint address, ushort value)
         {
-            int addr = (int)(address % _size);
-            _memory[addr] = (byte)value;
-            _memory[addr + 1] = (byte)(value >> 8);
+            WriteMemory(address, (byte)value);
+            WriteMemory(address + 1, (byte)(value >> 8));
         }
 
         public uint ReadMemory32(uint address)
         {
-            int addr = (int)(address % _size);
-            return _memory[addr] |
-                   ((uint)_memory[addr + 1] << 8) |
-                   ((uint)_memory[addr + 2] << 16) |
-                   ((uint)_memory[addr + 3] << 24);
+            return ReadMemory(address) |
+                   ((uint)ReadMemory(address + 1) << 8) |
+                   ((uint)ReadMemory(address + 2) << 16) |
+                   ((uint)ReadMemory(address + 3) << 24);
         }
 
         public void WriteMemory32(uint address, uint value)
         {
-            int addr = (int)(address % _size);
-            _memory[addr] = (byte)value;
-            _memory[addr + 1] = (byte)(value >> 8);
-            _memory[addr + 2] = (byte)(value >> 16);
-            _memory[addr + 3] = (byte)(value >> 24);
+            WriteMemory(address, (byte)value);
+            WriteMemory(address + 1, (byte)(value >> 8));
+            WriteMemory(address + 2, (byte)(value >> 16));
+            WriteMemory(address + 3, (byte)(value >> 24));
         }
 
         // ── Overloaded memory operations (interface requirement) ────────

@@ -88,6 +88,14 @@ namespace RetroCore.CPU.Intelx86.Translation
             if ((b5 & 0x10) != 0) return false;
             byte gateType = (byte)(b5 & 0x0F);
             if (gateType != 0x4 && gateType != 0xC) return false;
+            // Type C, the 32-bit call gate, is a gate on the 80386 and later only. An 80286 does not know it:
+            // "Numeric values of 8-15 in bits 3-0 of the access byte for control descriptors will cause a
+            // protection exception on the 80286" (80286 and 80287 Programmer's Reference Manual, 1987,
+            // 210498-005, Appendix D, item 4, page D-1). Not dispatched here, the selector falls to the check of
+            // a plain code segment, which raises the #GP(selector) that the JMP and CALL pages print for every
+            // access byte not in their list ("Else GP (selector)", page B-58; page B-25). Until this was written
+            // an 80286 went through a 32-bit call gate.
+            if (gateType == 0xC && cpu.Level < (byte)CpuLevel.Intel80386) return false;
             bool gate32 = gateType == 0xC;
 
             if ((b5 & 0x80) == 0)

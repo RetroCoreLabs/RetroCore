@@ -60,7 +60,8 @@ namespace RetroCore.CPU.Intelx86.Translation
     /// </remarks>
     internal static class TaskSwitch
     {
-        private const ushort EflagsNtBit = 0x4000;
+        // A descriptor in the GDT or an LDT is eight bytes.
+        private const int DescriptorSize = 8;
 
         // 32-bit TSS layout offsets (Intel SDM Vol 3A §7.2.1).
         private const uint TssOffPrevLink = 0x00;
@@ -132,8 +133,8 @@ namespace RetroCore.CPU.Intelx86.Translation
             if (cpu.Vm) return false;
             if ((selector & 0xFFFCu) == 0) return false;
 
-            if (!ReadDescriptorBytes(ref cpu, selector, out uint descAddr, out System.Span<byte> _,
-                out byte access5, out byte _))
+            System.Span<byte> raw = stackalloc byte[DescriptorSize];
+            if (!ReadDescriptorBytes(ref cpu, selector, raw, out uint descAddr, out byte access5))
             {
                 return false;
             }
@@ -141,7 +142,7 @@ namespace RetroCore.CPU.Intelx86.Translation
             // System descriptor (S=0). Distinguish TSS vs task gate.
             if ((access5 & 0x10) != 0) return false;
             byte type = (byte)(access5 & 0x0F);
-            bool isTss = type == 0x9 || type == 0xB || type == 0x1 || type == 0x3;
+            bool isTss = IsTssType(ref cpu, type);
             if (!isTss && type != 0x5) return false;
 
             // Who may switch. The descriptor the program names - the TSS, or the task gate - must not be more
@@ -326,6 +327,25 @@ namespace RetroCore.CPU.Intelx86.Translation
             return Instructions.Instructions.VectorGeneralProtection;
         }
 
+        // Whether the type field (bits 3-0 of the access byte) of a system descriptor is a TSS for this processor:
+        // 1 (available) and 3 (busy) are the 16-bit TSS, on every processor with protected mode; 9 and B are the
+        // 32-bit TSS, which only the 80386 and later know. "The 80386 uses more descriptor types than the 80286.
+        // Numeric values of 8-15 in bits 3-0 of the access byte for control descriptors will cause a protection
+        // exception on the 80286" (80286 and 80287 Programmer's Reference Manual, 1987, 210498-005, Appendix D,
+        // item 4, page D-1; Figure 6-4, page 6-6: "9-F = RESERVED BY INTEL"). The exception is the one each
+        // caller raises for a descriptor that is not a TSS. Until this was written an 80286 took types 9 and B
+        // for a TSS and switched to it. The same rule for the gates is at CallGate.TryDispatch and at the gate
+        // type check of RaiseProtectedInterruptInternal.
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        internal static bool IsTssType(ref CpuState8086 cpu, byte type)
+        {
+            if (type == 0x1 || type == 0x3)
+            {
+                return true;
+            }
+            return (type == 0x9 || type == 0xB) && cpu.Level >= (byte)CpuLevel.Intel80386;
+        }
+
         // Raises a fault found by a check that is made before the old task's state is saved. Such a fault is
         // taken in the old task: "Any errors up to this point occur in the context of the current task ... This
         // lets the return address for the exception handler point to the error-generating instruction" (386 DX
@@ -366,9 +386,9 @@ namespace RetroCore.CPU.Intelx86.Translation
             bool forTaskReturn = way == SwitchWay.Return;
 
             // The selector must name a descriptor in the GDT (see VectorForUnusableTssSelector).
+            System.Span<byte> newRaw = stackalloc byte[DescriptorSize];
             if ((newTssSelector & 0x4u) != 0
-                || !ReadDescriptorBytes(ref cpu, newTssSelector, out uint newDescAddr, out System.Span<byte> newRaw,
-                    out byte newAccess, out byte _))
+                || !ReadDescriptorBytes(ref cpu, newTssSelector, newRaw, out uint newDescAddr, out byte newAccess))
             {
                 RaiseBeforeSwitch(ref cpu, VectorForUnusableTssSelector(ref cpu, way), newTssSelector, onInstruction, external,
                     "is local, null or past the end of the GDT");
@@ -383,7 +403,7 @@ namespace RetroCore.CPU.Intelx86.Translation
             // a code or data segment has other meanings, and a writable data segment that was loaded once (type
             // 3: writable, accessed) has the same four bits as a busy 16-bit TSS. Until this was checked a task
             // gate that named such a data segment switched to it as if it were a TSS.
-            if ((newAccess & 0x10) != 0 || (newType != 0x9 && newType != 0xB && newType != 0x1 && newType != 0x3))
+            if ((newAccess & 0x10) != 0 || !IsTssType(ref cpu, newType))
             {
                 RaiseBeforeSwitch(ref cpu, VectorForUnusableTssSelector(ref cpu, way), newTssSelector, onInstruction, external,
                     "does not name a TSS");
@@ -541,6 +561,16 @@ namespace RetroCore.CPU.Intelx86.Translation
                 // future IRET in the new task takes the task-return path.
                 cpu.Nt = true;
             }
+            // A jump: NT of the new task stays as its TSS had it. NOT KNOWN which is right; Intel's manuals print
+            // two things for "NT flag of new task" under "Effect of Jump":
+            //  - "Flag is cleared": 80386 manual of 1986 (Table 7-2), 386 DX manual of 1990 (Table 7-2, page
+            //    7-11), i486 manual of 1990 (Table 7-2, page 7-11).
+            //  - "No change": Pentium Processor Family Developer's Manual, Volume 3, 1995 (241430-004, Table
+            //    13-2), and the Intel Architecture manual of 1997 (243192-001, Table 6-2, page 6-15), which lists
+            //    no difference between the processors for it.
+            // The second reading is the one built. With the first, a nested task that is left and later
+            // continued with a far JMP would lose its NT flag, and its IRET would no longer return to the task
+            // that called it; that is reasoning, not a measurement. NOT measured on a real 386 or 486.
 
             // CR0.TS is set on every task switch (Intel SDM Vol 3A
             // §7.3) so the next FPU instruction faults if the FPU
@@ -684,6 +714,19 @@ namespace RetroCore.CPU.Intelx86.Translation
                 return false;
             }
             SegmentLoader.Load(ref cpu, 1, sel.Cs);
+            // The entry point (the EIP from the TSS) is not compared with the limit of this code segment here.
+            // The fetch of the new task's first instruction makes that check and raises #GP(0) in the new task,
+            // with the entry point as saved address (tests TaskSwitchEntryPointTests). Intel prints the check as
+            // the last line of a switch, after SWITCH-TASKS, with two different faults:
+            //  - #GP(0): 386 DX manual of 1990, JMP, "Instruction pointer must be within code-segment limit ELSE
+            //    #GP(0)" (page 17-89), and the same check in other words for INT (page 17-76) and IRET (page
+            //    17-79). 80286 manual of 1987: "IP must be in code segment limit else #GP(0)" for CALL (page
+            //    B-25), IRET (page B-51) and JMP (pages B-57, B-58), "IP must be in CS limit else #GP(0)" for INT
+            //    (page B-50).
+            //  - #TS(0): "IP must be in code segment limit ELSE #TS(0)", on the CALL page of the 386 DX manual
+            //    (17-44) only.
+            // #GP(0) is raised for every way, CALL too: the owner's decision, the same as for the other checks
+            // where the CALL page alone prints #TS (see TryDispatchFar). NOT measured on a real 386.
 
             // SS. "SS selector is valid", TS (step 7), on the 80286 "Stack segment is valid", SF (test 9).
             // "Stack segment is not writable", TS (Table 9-4), on the 80286 "Stack segment is writable data
@@ -795,11 +838,13 @@ namespace RetroCore.CPU.Intelx86.Translation
             WriteWord(ref cpu, tssBase + TssOffDs, cpu.DS);
             WriteWord(ref cpu, tssBase + TssOffFs, cpu.FS);
             WriteWord(ref cpu, tssBase + TssOffGs, cpu.GS);
-            WriteWord(ref cpu, tssBase + TssOffLdtr, cpu.LdtrSelector);
-            // CR3 and prev-link are NOT updated on save — CR3 is
-            // task-static (changes only via explicit MOV CR3 inside
-            // the task) and prev-link is written by the LOAD side
-            // of CALL/INT entries.
+            // The LDT selector, CR3, the stacks of levels 0 to 2 and the word with the T bit and the I/O map base
+            // are NOT written: "Static fields the processor reads, but does not change. These fields are set up
+            // when a task is created" (section 7.1, page 7-2, which lists the LDT selector first), and of LLDT
+            // "The LDT field in the task state segment does not change" (page 17-102). Until this was changed
+            // the LDT register's selector was written into the LDT field here, so a task whose system had
+            // loaded another LDT with LLDT came back with that LDT. The back link is written by the loading
+            // side, for CALL and the interrupts.
         }
 
         // The dynamic part of a 16-bit TSS: IP, FLAGS, the eight word registers and ES, CS, SS,
@@ -938,13 +983,15 @@ namespace RetroCore.CPU.Intelx86.Translation
 
         // ── Descriptor + memory helpers ─────────────────────────────────
 
-        private static bool ReadDescriptorBytes(ref CpuState8086 cpu, ushort selector,
-            out uint descAddr, out System.Span<byte> raw, out byte access5, out byte _flags)
+        // Reads the eight bytes of the descriptor a selector names into raw, which the caller owns (eight bytes
+        // on its stack). False for a null selector and for one past the end of its table. The bytes go into the
+        // caller's buffer so that a task switch allocates nothing (test TaskSwitchNoGarbageTests); until this
+        // was changed every call made a new array.
+        private static bool ReadDescriptorBytes(ref CpuState8086 cpu, ushort selector, System.Span<byte> raw,
+            out uint descAddr, out byte access5)
         {
             descAddr = 0;
-            raw = default;
             access5 = 0;
-            _flags = 0;
             if ((selector & 0xFFFCu) == 0) return false;
             bool useLdt = (selector & 0x4u) != 0;
             uint tableBase = useLdt ? cpu.LdtrBase : cpu.GdtrBase;
@@ -952,14 +999,11 @@ namespace RetroCore.CPU.Intelx86.Translation
             uint slotOffset = (uint)(selector & 0xFFF8);
             if (slotOffset + 7u > tableLimit) return false;
             descAddr = tableBase + slotOffset;
-            byte[] buf = new byte[8];
-            for (int i = 0; i < 8; i++)
+            for (int i = 0; i < DescriptorSize; i++)
             {
-                buf[i] = SystemMemory.ReadByte(ref cpu, descAddr + (uint)i);
+                raw[i] = SystemMemory.ReadByte(ref cpu, descAddr + (uint)i);
             }
-            raw = buf;
-            access5 = buf[5];
-            _flags = (byte)((buf[6] >> 4) & 0x0F);
+            access5 = raw[5];
             return true;
         }
 

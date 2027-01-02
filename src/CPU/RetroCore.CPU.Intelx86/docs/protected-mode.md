@@ -219,6 +219,10 @@ order number 243192-001, Table 8-1 and section 9.9). The 80386 manuals name
 only the load of CR3; the 80386 of this package does as the 80486. A new
 `Cpu8086` starts with nothing cached.
 
+A cached translation holds the R/W and U/S bits of its page, not the answer
+to "may this be written". CR0.WP is looked at on every write, so setting or
+clearing WP on the 80486 counts at once, also for a page that is cached.
+
 ---
 
 ## 5. Faults and interrupts
@@ -246,6 +250,12 @@ handled by the rule of the Intel manuals:
 
 A fault inside a handler that is already running is an ordinary fault.
 
+When the handler is a task behind a task gate, the delivery lasts until the
+selectors of the new task's TSS are checked (section 8). A fault of that
+check is a new fault during the delivery and follows the same table: a #GP
+whose handler task has a bad code segment selector becomes #DF, an invalid
+opcode in the same place is followed by the #TS as itself.
+
 On shutdown the CPU sets `CpuState8086.Shutdown`, stops running instructions
 and calls `Cpu8086.OnShutdown`. Only `Cpu8086.Reset()` ends it.
 
@@ -263,10 +273,12 @@ IDTR base + `n` * 8. These gate types are accepted:
 | `F`  | 32-bit trap gate        |
 
 The checks, in this order. The gate error code is `n` * 8 + 2, plus 1 for an
-interrupt from outside the program (NMI or an interrupt request).
+interrupt from outside the program (NMI or an interrupt request; on the 80286
+also the single-step trap, vector 9 and vector 16).
 
 1. Gate beyond the IDTR limit: #GP(gate error code).
-2. Another gate type: #GP(gate error code).
+2. Another gate type: #GP(gate error code). On the 80286 the 32-bit gates
+   `E` and `F` are another type.
 3. `INT n` in virtual-8086 mode with IOPL below 3: #GP(0).
 4. For `INT n`, `INT 3` and `INTO`: gate DPL below the current privilege
    level: #GP(gate error code). An interrupt from outside and an exception
@@ -372,6 +384,9 @@ type `C` 32-bit) goes through the gate:
   the return address. A 32-bit gate uses doublewords, a 16-bit gate words.
   With no TSS loaded this is #TS(0).
 
+The 32-bit call gate (type `C`) is a gate on the 80386 and later only. On
+the 80286 a far `CALL` or `JMP` to it is #GP(selector), see section 8.
+
 ---
 
 ## 8. Task switching
@@ -389,6 +404,19 @@ Both TSS formats are handled: the 32-bit TSS (type `9`, busy `B`) and the
 16-bit TSS of the 80286 (type `1`, busy `3`). The state of the task that
 stops is saved in the format of its own TSS, and the new state is loaded in
 the format of the new one.
+
+The 80286 knows the 16-bit TSS only. Its manual says that the descriptor
+types `8` to `F` cause a protection exception on the 80286, so the types the
+80386 added are refused there with the fault the 80286 manual prints for a
+descriptor of a wrong type:
+
+| On the 80286                                              | Fault                    |
+|-----------------------------------------------------------|--------------------------|
+| Far `CALL` or `JMP` to a 32-bit TSS (`9`, `B`) or a 32-bit call gate (`C`) | #GP(selector) |
+| A task gate that names a 32-bit TSS                        | #GP(TSS selector)        |
+| `IRET` with NT set, back link to a 32-bit TSS              | #TS(back link)           |
+| `LTR` with a 32-bit TSS                                    | #GP(selector)            |
+| A 32-bit interrupt or trap gate (`E`, `F`) in the IDT      | #GP(vector * 8 + 2)      |
 
 Who may switch, for a far `CALL` and a far `JMP`: the DPL of the descriptor
 the selector names (the TSS, or the task gate) must not be below the current
@@ -438,6 +466,11 @@ instruction again. An interrupt from outside that goes through a task gate
 keeps the address of the instruction that would have run next, and the error
 code of its fault has the EXT bit (bit 0) set.
 
+On the 80286 the EXT bit is also set when the event is the single-step trap,
+vector 9 or vector 16: the 80286 manual counts these three as events from
+outside the program. On the 80386 and later the bit is set for NMI and
+interrupt requests only.
+
 After these checks the switch is made. The state of the running task is saved
 in its TSS. Every register in the new TSS is put in place, the segment
 selectors as plain numbers with no descriptor behind them; TR names the new
@@ -482,6 +515,13 @@ more than one selector is wrong.
 The entry point of the new task is not checked against the limit of its code
 segment by the switch itself. The fetch of the first instruction does it, with
 the same result: #GP(0) in the new task, its first instruction not run.
+Intel's 386 manual prints #GP(0) for this on the pages of `JMP`, `INT` and
+`IRET` and #TS(0) on the `CALL` page alone; the 80286 manual prints #GP(0) on
+all four. #GP(0) is used for every way of switching.
+
+Only the registers are saved. The static fields of the old TSS - the LDT
+selector, CR3, the stacks of levels 0 to 2, the T bit and the I/O map base -
+are read when a task is entered and never written.
 
 What is saved and loaded:
 
@@ -531,7 +571,20 @@ Every task switch sets CR0.TS.
 - **Stack limit on a return.** Far `RET` and `IRET` do not check that the
   words they pop lie inside the stack segment before they pop them.
 - **`IRET` with NT set and no TSS loaded** writes a line in the log and does
-  nothing.
+  nothing. "No TSS loaded" is TR with base 0 and limit 0, which is what a
+  reset leaves here. Intel's manual of 1997 gives the task register of the
+  Intel486 base 0 and limit `FFFF` after a reset; the 80286 and 80386
+  manuals do not give it.
+- **NT after a far `JMP` to a task.** The new task gets the NT flag that its
+  TSS holds. The 80386 and i486 manuals print "Flag is cleared" for it, the
+  Pentium manual of 1995 and Intel's manual of 1997 print "No change". Which
+  one a real 80386 or 80486 does has not been measured.
+- **The EXT bit for processor exceptions.** Not set for vector 7 on the 80286
+  (two pages of the 80286 manual do not agree on it) and for no processor
+  exception on the 80386 and later (their manuals have no list).
+- **The order of the busy check and the present check of a new TSS.** The
+  tables of the manuals have present first, the pages of the instructions
+  busy first. Present is checked first.
 - **Leaving shutdown.** Only a reset ends shutdown.
 - **CR0.WP on the 80486.** With WP set, a supervisor write to any read-only
   page faults. The i486 manual of 1992 can be read as protecting only user
