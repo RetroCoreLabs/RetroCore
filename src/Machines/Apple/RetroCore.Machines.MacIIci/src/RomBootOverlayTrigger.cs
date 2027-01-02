@@ -34,6 +34,10 @@ namespace RetroCore.Machines.MacIIci
     /// <c>MacIIciMemory.ReadMemory</c> the overlay disables on that vector
     /// read; a PC-only check would not see it.
     /// </remarks>
+    // A part of the memory map, not one chip: no maker, part number or year is stated.
+    [Chip(0,
+        Name = "ROM (ends the start-up overlay)",
+        Description = "The ROM at its own address; the first read from it switches off the overlay that shows the ROM at the bottom of memory after a reset.")]
     internal sealed class RomBootOverlayTrigger : IMemoryDevice
     {
         readonly byte[] _bytes;
