@@ -32,6 +32,9 @@ namespace RetroCore.Machines.MacIIci
     /// alone cannot advance a target, so the card (which owns both chip and bus) does the pumping.
     /// </remarks>
     // Board logic, not a chip with a part number: no maker, part number or year is stated.
+    // The two ranges: Guide to the Macintosh Family Hardware, second edition, figure 3-8 (page 142), "SCSI (pseudo-DMA with
+    // DRQ)" from $5000 6000 and "SCSI (pseudo-DMA, no DRQ)" from $5001 2000, each up to the next line of the map, $2000
+    // bytes on.
     [Chip(0,
         Name = "SCSI pseudo-DMA window",
         Description = "The two address ranges of the Macintosh IIci, $50006000-$50007FFF and $50012000-$50013FFF, where every byte access moves one data byte to or from the SCSI chip.")]
