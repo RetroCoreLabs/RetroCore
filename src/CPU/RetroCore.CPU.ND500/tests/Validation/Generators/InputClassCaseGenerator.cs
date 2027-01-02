@@ -268,6 +268,7 @@ namespace RetroCore.CPU.ND500.Tests.Validation.Generators
             AddDescriptorCases(cases);
             AddPostIndexCases(cases);
             AddIllegalOperandCases(cases);
+            AddTestProgramCases(cases);
             return cases;
         }
 

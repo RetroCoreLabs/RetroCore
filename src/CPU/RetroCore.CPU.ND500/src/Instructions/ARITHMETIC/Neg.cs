@@ -64,6 +64,8 @@ namespace RetroCore.CPU.ND500
                 // (Z=1, S=0), matching the microword. The old unconditional "value ^ signbit" produced
                 // -0.0 (0x80000000, S=1) and diverged on F1/D1 NEG of zero. nd500x Neg.c mirrors this.
                 // MZRO is the RAW ALU zero (bits == 0), so only an all-zero operand is forced. [NEG zero +0.0 2026-07-25]
+                // One operation code serves F and D, and both machines test the upper word alone (ND-500 000041B, ND-5000 003244B with TYP,F): an upper word of 0 is
+                // not changed, and the lower word never is.
                 if (fi.DataType == DataType.F)
                 {
                     result = value == 0 ? 0u : (value ^ 0x80000000);
@@ -71,9 +73,13 @@ namespace RetroCore.CPU.ND500
                 }
                 else
                 {
-                    result = value == 0 ? 0ul : (value ^ 0x8000000000000000ul);
+                    result = (value >> 32) == 0 ? value : (value ^ 0x8000000000000000ul);
                     WriteDoubleRegister(fi.TargetRegister, result);
                 }
+
+                // C is on after the negation of a floating 0. The manual says "Carry is zero except when integer zero is negated" (10.12); this is right after the
+                // microprogram (ND-500 001143B and 001144B) and Norsk Data's test program N500-VERIFY, module FLOAT-COMP, on all three machines.
+                carry = (uint)(fi.DataType == DataType.F ? value : value >> 32) == 0;
             }
             else
             {
@@ -96,7 +102,12 @@ namespace RetroCore.CPU.ND500
                 carry = (value == 0);
             }
 
-            // Update status flags
+            // Update status flags. Z and S of a D number are those of the upper word too: the status is saved from that word.
+            if (fi.DataType == DataType.D)
+            {
+                SetStatusZSCO(result >> 32, DataType.W, carry, overflow);
+                return;
+            }
             SetStatusZSCO(result, fi.DataType, carry, overflow);
         }
     }

@@ -115,6 +115,16 @@ namespace RetroCore.CPU.ND500
                 return;
             }
 
+            // Exponent 0 and other bits set: too small on the ND-500, not zero as in the manual (7.2.5). The number goes through the adder (002754B) as in D FCONR, which
+            // Norsk Data's test program N500-VERIFY has in the module FLOAT-CONR.
+            if (fi.DataType == DataType.D && cpu.Generation == Servicer.Nd500Generation.ND500 && ND500ExactFloat.HasBitsAtExponentZero(sourceValue, isDouble: true))
+            {
+                floatResult = (uint)(sourceValue >> 32) & 0x80000000u;
+                WriteOperandValue(fi.Operands[1], floatResult, DataType.F, 4);
+                FloatArithmeticStatus(floatResult, ND500ExactFloat.ExcFu, isDouble: false, "FCONV");
+                return;
+            }
+
             // Write result to destination float operand (always F type)
             WriteOperandValue(fi.Operands[1], floatResult, DataType.F, 4);
 

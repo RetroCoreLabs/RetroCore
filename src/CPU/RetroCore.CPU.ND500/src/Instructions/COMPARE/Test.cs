@@ -76,6 +76,16 @@ namespace RetroCore.CPU.ND500
                 regs.ST.S = false;
                 regs.ST.C = false;
                 regs.ST.O = false;
+                if (cpu.Generation == Servicer.Nd500Generation.ND500 && ND500ExactFloat.HasBitsAtExponentZero(value, isDouble))
+                {
+                    // The ND-500 tests with its adder too, and there such a number is too small and not zero: see ND500ExactFloat.AdderOfTheNd500, and the module
+                    // FLOAT-CONR of Norsk Data's test program N500-VERIFY. Not as the manual says.
+                    regs.ST.S = sign;
+                    regs.ST.FO = false;
+                    regs.ST.FU = true;
+                    cpu.TrapFloatingUnderflow(regs.PC, "TEST floating underflow");
+                    return;
+                }
                 if (exponent == 0) regs.ST.Z = true;
                 else if (sign) regs.ST.S = true;
                 return;

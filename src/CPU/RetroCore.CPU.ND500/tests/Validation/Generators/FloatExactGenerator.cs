@@ -166,7 +166,8 @@ namespace RetroCore.CPU.ND500.Tests.Validation.Generators
             if (m == "mulad")
             {
                 ulong p = ND500ExactFloat.Op('*', a, b, dbl, out uint e1);
-                r = ND500ExactFloat.Op('+', p, c, dbl, out uint e2);
+                // These are cases of the ND-500: its adder counts the bits of a number with exponent 0 (ND500ExactFloat.AdderOfTheNd500; module FLOAT-CONR).
+                r = ND500ExactFloat.AdderOfTheNd500('+', p, c, dbl, out uint e2);
                 exc = e1 | e2;
                 // A product that is too small sets FU, but Z is from the sum: on the ND-500 002133B and 002153B save the status of the sum and 005222B adds FU.
                 sumDecidesZero = (e2 & ND500ExactFloat.ExcFu) == 0;
@@ -184,7 +185,8 @@ namespace RetroCore.CPU.ND500.Tests.Validation.Generators
             }
             else
             {
-                r = ND500ExactFloat.Op(op, a, b, dbl, out exc);
+                // '-' is the compare too. The adder of the ND-500 counts the bits of a number with exponent 0.
+                r = op is '+' or '-' ? ND500ExactFloat.AdderOfTheNd500(op, a, b, dbl, out exc) : ND500ExactFloat.Op(op, a, b, dbl, out exc);
             }
 
             // A divide-by-zero case starts with C and O clear: ND-05.009.4 does not say what a

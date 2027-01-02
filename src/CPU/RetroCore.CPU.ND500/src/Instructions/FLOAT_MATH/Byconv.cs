@@ -87,13 +87,13 @@ namespace RetroCore.CPU.ND500
                     break;
                 case DataType.F:
                     // Float to byte: use ND-500 float format (NOT IEEE 754)
-                    byteResult = (byte)ND500ExactFloat.ToInteger(sourceValue, isDouble: false, rounded: false, 8, out bool floatFits);
+                    byteResult = (byte)ND500ExactFloat.ToInteger(sourceValue, isDouble: false, rounded: false, 8, cpu.Generation, out bool floatFits);
                     // Check for overflow
                     overflow = !floatFits;
                     break;
                 case DataType.D:
                     // Double to byte: use ND-500 double format (NOT IEEE 754)
-                    byteResult = (byte)ND500ExactFloat.ToInteger(sourceValue, isDouble: true, rounded: false, 8, out bool doubleFits);
+                    byteResult = (byte)ND500ExactFloat.ToInteger(sourceValue, isDouble: true, rounded: false, 8, cpu.Generation, out bool doubleFits);
                     // Check for overflow
                     overflow = !doubleFits;
                     break;

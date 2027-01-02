@@ -21,6 +21,11 @@ namespace RetroCore.CPU.ND500
         /// (7.2.5), so such a divisor is a divide by zero. Manual 6.5.1, DZ: "A division with zero
         /// will leave the largest possible value in the destination with the sign of the dividend,
         /// unless the dividend is also zero. Zero divided by zero gives a result of zero."
+        /// <para>The ND-500 differs from 7.2.5 for a number with exponent 0 and other bits set, which
+        /// is right after its microprogram: add and subtract count the bits
+        /// (<see cref="ND500ExactFloat.AdderOfTheNd500"/>; test program N500-VERIFY, module
+        /// FLOAT-CONR), and a divide by zero asks whether the upper 32 bits of the dividend are all
+        /// 0 (001261B, 001277B, 001312B) and gives the largest value when they are not.</para>
         /// </remarks>
         protected ulong FloatExactOp(char op, ulong a, ulong b, bool isDouble, out uint exc)
         {
@@ -28,7 +33,10 @@ namespace RetroCore.CPU.ND500
             if (op == '/' && FloatOperandIsZero(b, isDouble))
             {
                 exc = FloatExcDz;
-                if (FloatOperandIsZero(a, isDouble))
+                bool dividendIsZero = cpu.Generation == Servicer.Nd500Generation.ND500
+                    ? (uint)(isDouble ? a >> 32 : a) == 0
+                    : FloatOperandIsZero(a, isDouble);
+                if (dividendIsZero)
                 {
                     return 0;
                 }
@@ -36,6 +44,10 @@ namespace RetroCore.CPU.ND500
                 // The sign of the dividend is its top bit (bit 31 float, bit 63 double).
                 bool dividendNegative = ((a >> (isDouble ? 63 : 31)) & 1) != 0;
                 return ND500ExactFloat.Largest(dividendNegative, isDouble);
+            }
+            if (op is '+' or '-' && cpu.Generation == Servicer.Nd500Generation.ND500)
+            {
+                return ND500ExactFloat.AdderOfTheNd500(op, a, b, isDouble, out exc);
             }
             return ND500ExactFloat.Op(op, a, b, isDouble, out exc);
         }
