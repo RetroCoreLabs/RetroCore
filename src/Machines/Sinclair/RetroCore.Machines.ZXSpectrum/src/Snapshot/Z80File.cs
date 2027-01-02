@@ -161,7 +161,7 @@ namespace RetroCore.Machines.ZXSpectrum.Snapshot
             state.DroppedAddOn = dropped;
             ReadBaseHeader(data, state);
             state.PC = Word(data, ProgramCounterAt);
-            if (model == SpectrumSnapshotModel.Spectrum128K)
+            if (state.HasPaging)
             {
                 state.Port7FFD = data[Port7FFDAt];
                 state.HasSoundRegisters = true;
@@ -177,7 +177,7 @@ namespace RetroCore.Machines.ZXSpectrum.Snapshot
             }
             if (version3)
             {
-                state.FrameTState = FrameTStateOf(Word(data, LowTStateAt), data[HighTStateAt], model);
+                state.FrameTState = FrameTStateOf(Word(data, LowTStateAt), data[HighTStateAt], state.HasPaging);
             }
 
             ReadBlocks(data, memoryAt, state);
@@ -199,7 +199,7 @@ namespace RetroCore.Machines.ZXSpectrum.Snapshot
         public static byte[] Write(SpectrumSnapshot state)
         {
             ArgumentNullException.ThrowIfNull(state);
-            bool is128K = state.Model == SpectrumSnapshotModel.Spectrum128K;
+            bool is128K = state.HasPaging;
 
             using MemoryStream file = new MemoryStream();
             Span<byte> header = stackalloc byte[BaseHeaderSize + 2 + Version3ExtraSize];
@@ -233,7 +233,11 @@ namespace RetroCore.Machines.ZXSpectrum.Snapshot
             header[Port7FFDAt] = is128K ? state.Port7FFD : (byte)0;
             // Bit 0 (R register emulation) and bit 1 (LDIR emulation) are settings of the program that made the format;
             // they are written as 1 because this machine counts R and does LDIR as the processor does.
-            header[OptionsAt] = (byte)(0x03 | (state.HasSoundRegisters && !is128K ? SoundInUseBit : 0));
+            // Bit 7: "any 48K machine becomes a 16K machine, any 128K machines becomes a +2". The table of byte 34 also
+            // has the number 12 for the +2, added by other programs; the bit is written instead, because a reader that
+            // does not know it still loads the file, as a 128.
+            bool modified = state.Is16K || state.Model == SpectrumSnapshotModel.SpectrumPlus2;
+            header[OptionsAt] = (byte)(0x03 | (state.HasSoundRegisters && !is128K ? SoundInUseBit : 0) | (modified ? ModifyHardwareBit : 0));
             if (state.HasSoundRegisters)
             {
                 header[SoundSelectedAt] = state.SoundRegisterSelected;
@@ -254,6 +258,17 @@ namespace RetroCore.Machines.ZXSpectrum.Snapshot
                 {
                     WriteBlock(file, bank + 3, state.Bank(bank));
                 }
+            }
+            else if (state.Is16K)
+            {
+                // "In 48K mode, pages 4,5 and 8 are saved", and the text names no other rule for a 16K. Pages 4 and 5
+                // are addresses where a 16K has no memory: they are written full of $FF, so a reader that does not know
+                // the bit for the 16K gets a whole 48K file.
+                byte[] noMemory = new byte[SpectrumSnapshot.BankSize];
+                noMemory.AsSpan().Fill(0xFF);
+                WriteBlock(file, 4, noMemory);
+                WriteBlock(file, 5, noMemory);
+                WriteBlock(file, 8, state.Bank(5));
             }
             else
             {
@@ -419,7 +434,7 @@ namespace RetroCore.Machines.ZXSpectrum.Snapshot
 
         private static void ReadBlocks(ReadOnlySpan<byte> data, int at, SpectrumSnapshot state)
         {
-            bool is128K = state.Model == SpectrumSnapshotModel.Spectrum128K;
+            bool is128K = state.HasPaging;
             while (at < data.Length)
             {
                 if (at + BlockHeaderSize > data.Length)
@@ -436,6 +451,8 @@ namespace RetroCore.Machines.ZXSpectrum.Snapshot
                 }
 
                 int bank = BankOfPage(page, is128K);
+                // A 16K has memory in page 8 only; what a file holds for the addresses above it is left out.
+                if (state.Is16K && bank != 5) bank = -1;
                 if (bank >= 0)
                 {
                     ReadOnlySpan<byte> block = data.Slice(at, stored);
@@ -492,7 +509,6 @@ namespace RetroCore.Machines.ZXSpectrum.Snapshot
             switch (hardware)
             {
                 case 0:
-                    if (modified) notBuilt = "the ZX Spectrum 16K";
                     break;
                 case 1:
                     dropped = Interface1;
@@ -536,7 +552,7 @@ namespace RetroCore.Machines.ZXSpectrum.Snapshot
                     notBuilt = "the Didaktik-Kompakt";
                     break;
                 case 12:
-                    notBuilt = "the ZX Spectrum +2";
+                    model = SpectrumSnapshotModel.SpectrumPlus2;
                     break;
                 case 13:
                     notBuilt = "the ZX Spectrum +2A";
@@ -555,8 +571,13 @@ namespace RetroCore.Machines.ZXSpectrum.Snapshot
                     break;
             }
 
-            // "If bit 7 of byte 37 is set ... any 128K machines becomes a +2".
-            if (notBuilt == null && modified && model == SpectrumSnapshotModel.Spectrum128K) notBuilt = "the ZX Spectrum +2";
+            // "If bit 7 of byte 37 is set, the hardware types are modified slightly: any 48K machine becomes a 16K machine,
+            // any 128K machines becomes a +2".
+            if (notBuilt == null && modified)
+            {
+                if (model == SpectrumSnapshotModel.Spectrum48K) model = SpectrumSnapshotModel.Spectrum16K;
+                else if (model == SpectrumSnapshotModel.Spectrum128K) model = SpectrumSnapshotModel.SpectrumPlus2;
+            }
             if (notBuilt != null)
             {
                 throw new NotSupportedException("The .z80 file is for " + notBuilt + ", which is not built.");
@@ -570,7 +591,8 @@ namespace RetroCore.Machines.ZXSpectrum.Snapshot
             {
                 throw new NotSupportedException("The .z80 file was saved with the ROM of the ZX Interface 1 switched in, and that interface is not built.");
             }
-            if (model == SpectrumSnapshotModel.Spectrum48K && (data[OptionsAt] & SoundInUseBit) != 0 && (data[OptionsAt] & FullerBoxBit) != 0)
+            bool hasOwnSoundChip = model == SpectrumSnapshotModel.Spectrum128K || model == SpectrumSnapshotModel.SpectrumPlus2;
+            if (!hasOwnSoundChip && (data[OptionsAt] & SoundInUseBit) != 0 && (data[OptionsAt] & FullerBoxBit) != 0)
             {
                 throw new NotSupportedException("The .z80 file uses a Fuller Audio Box, which is not built.");
             }
@@ -588,9 +610,9 @@ namespace RetroCore.Machines.ZXSpectrum.Snapshot
         // "The hi T state counter counts up modulo 4. Just after the ULA generates its once-in-every-20-ms interrupt, it
         // is 3, and is increased by one every 5 emulated milliseconds. In these 1/200s intervals, the low T state counter
         // counts down from 17471 to 0 (17726 in 128K modes)".
-        private static int FrameTStateOf(int low, int high, SpectrumSnapshotModel model)
+        private static int FrameTStateOf(int low, int high, bool is128K)
         {
-            int quarter = model == SpectrumSnapshotModel.Spectrum128K ? QuarterFrame128K : QuarterFrame48K;
+            int quarter = is128K ? QuarterFrame128K : QuarterFrame48K;
             if (low >= quarter) return SpectrumSnapshot.FrameTStateUnknown;
             return (((high + 1) & 3) * quarter) + (quarter - 1 - low);
         }

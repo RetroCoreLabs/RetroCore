@@ -291,7 +291,7 @@
     },
     {
       "name": "ZX Spectrum",
-      "machines": [ "zxspectrum", "zxspectrum128", "zxspectrumplus" ],
+      "machines": [ "zxspectrum", "zxspectrum128", "zxspectrumplus", "zxspectrumplus2", "zxspectrum16k" ],
       "sources": [
         { "site": "internetarchive",
           "root": "collection:softwarelibrary_zx_spectrum",

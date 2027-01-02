@@ -63,6 +63,15 @@ namespace RetroCore.Machines.ZXSpectrum
         /// JOYSTICK 2 as the keys 1 to 5 (+3 manual, chapters 8 and 10).
         /// </summary>
         /// <remarks>
+        /// <para><b>The +2</b></para>
+        /// "ZX Spectrum +2" manual (Amstrad, 1986), chapter 8 part 23, page 139: "IN 63486 reads the half-row 1 to 5
+        /// (and JOYSTICK 2)", "IN 61438 reads the half-row 0 to 6 (and JOYSTICK 1)", "For JOYSTICK 1, bit 0 is fire,
+        /// bit 1 is up, bit 2 is down, bit 3 is right and bit 4 is left. For JOYSTICK 2, bit 0 is left, bit 1 is right,
+        /// bit 2 is down, bit 3 is up and bit 4 is fire." Page 197: "the +2's joystick circuitry is designed to work
+        /// exactly like the Interface Two". The circuit diagram of the "Spectrum +2 Service Manual" (Amstrad), page 6,
+        /// has one chip for both sockets (IC1, Amstrad 40057) on the address lines A0, A11 and A12 and the data lines
+        /// D0 to D4.
+        /// <para><b>The +3 manual</b></para>
         /// The +3 manual's chapter 8 address table labels the half-row $F7FE (keys 1 to 5) "and
         /// JOYSTICK 1" and $EFFE (keys 6 to 0) "and JOYSTICK 2", the other way round from its own bit
         /// lists in the same chapter and from the ZX Interface 2 manual. The bit lists, chapter 10
@@ -74,6 +83,47 @@ namespace RetroCore.Machines.ZXSpectrum
 
         /// <summary>True for 128K-class machines (128 / +2 / +2A / +3).</summary>
         public bool IsAtLeast128K => RamSizeKB >= 128;
+
+        /// <summary>
+        /// Gets the name of the ROM slot that holds ROM 0, the editor and menu ROM, of a machine with paging; null on a
+        /// machine with one ROM.
+        /// </summary>
+        /// <remarks>
+        /// The +2 has slots of its own, so its two ROM files are kept apart from the 128's. "Firmware: 48K Spectrum
+        /// BASIC (compatibility mode), 128K enhanced Spectrum BASIC with full screen editor and menu driven command
+        /// system, Calculator, Single-key program loading system" ("Spectrum +2 Service Manual", Amstrad, page 2); "the
+        /// ROM is a single 32K device ... which is treated by the system as two 16K chips" ("ZX Spectrum +2" manual,
+        /// page 166). How the bytes differ from the 128's ROMs is in none of the two manuals.
+        /// </remarks>
+        public string? EditorRomSlot
+        {
+            get
+            {
+                switch (Variant)
+                {
+                    case ZXSpectrumVariant.Spectrum128: return "editor128";
+                    case ZXSpectrumVariant.SpectrumPlus2: return "editorplus2";
+                    default: return null;
+                }
+            }
+        }
+
+        /// <summary>
+        /// Gets the name of the ROM slot that holds ROM 1, the 48 BASIC ROM, of a machine with paging; null on a
+        /// machine with one ROM.
+        /// </summary>
+        public string? BasicRomSlot
+        {
+            get
+            {
+                switch (Variant)
+                {
+                    case ZXSpectrumVariant.Spectrum128: return "basic128";
+                    case ZXSpectrumVariant.SpectrumPlus2: return "basicplus2";
+                    default: return null;
+                }
+            }
+        }
 
         /// <summary>The config-id strings the host catalogue / CLI accept.</summary>
         public static string[] ValidConfigIds => new[]
@@ -128,16 +178,24 @@ namespace RetroCore.Machines.ZXSpectrum
                         hasBankPaging: true, hasPlus3Paging: false, hasResetButton: true,
                         isSupported: true, "ZX Spectrum 128");
 
-                // ── Declared follow-ups: config is defined but not yet wired end-to-end. ──
                 case ZXSpectrumVariant.Spectrum16K:
+                    // The 48K with memory at $4000 to $7FFF only. The comp.sys.sinclair FAQ has one page for both
+                    // ("16K / 48K ZX Spectrum Reference"), with one set of timings.
                     return new ZXSpectrumConfig(variant, 16, Clock48K, hasAy: false,
                         hasBankPaging: false, hasPlus3Paging: false, hasResetButton: false,
-                        isSupported: false, "ZX Spectrum 16K");
+                        isSupported: true, "ZX Spectrum 16K");
 
                 case ZXSpectrumVariant.SpectrumPlus2:
+                    // "Z80A running at 3.54690 MHz", "RAM 128 Kbytes, ROM 32 Kbytes", "Three voices tone and/or
+                    // noise" ("Spectrum +2 Service Manual", Amstrad, page 2). Paging as the 128: "ZX Spectrum +2"
+                    // manual, page 166. Timing as the 128: the comp.sys.sinclair FAQ, "128K ZX Spectrum Reference",
+                    // gives one set for "The ZX Spectrum 128K / +2" (228 T-states a line, 311 lines, 70908 a frame).
+                    // The RESET button is "at the left side of the +2" (manual, page 18).
                     return new ZXSpectrumConfig(variant, 128, Clock128K, hasAy: true,
                         hasBankPaging: true, hasPlus3Paging: false, hasResetButton: true,
-                        isSupported: false, "ZX Spectrum +2");
+                        isSupported: true, "ZX Spectrum +2");
+
+                // ── Declared follow-ups: config is defined but not yet wired end-to-end. ──
 
                 case ZXSpectrumVariant.SpectrumPlus2A:
                     return new ZXSpectrumConfig(variant, 128, Clock128K, hasAy: true,

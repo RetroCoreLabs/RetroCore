@@ -37,6 +37,7 @@ namespace RetroCore.Machines.ZXSpectrum.Tests
         /// </param>
         [TestCase("48k")]
         [TestCase("128k")]
+        [TestCase("+2")]
         public void AnOutInEveryLine_StripesTheBorder(string model)
         {
             ZXSpectrumMachine machine = Start(model, out UlaTiming timing);
@@ -68,6 +69,7 @@ namespace RetroCore.Machines.ZXSpectrum.Tests
         /// </param>
         [TestCase("48k")]
         [TestCase("128k")]
+        [TestCase("+2")]
         public void AnAttributeWrittenInEveryLine_GivesEachLineItsColour(string model)
         {
             ZXSpectrumMachine machine = Start(model, out UlaTiming timing);
@@ -90,10 +92,14 @@ namespace RetroCore.Machines.ZXSpectrum.Tests
         /// <summary>
         /// A 128K that shows bank 5 above line 96 and bank 7 from there on, switched by port $7FFD in every frame.
         /// </summary>
-        [Test]
-        public void TheScreenSwitchInTheMiddle_ShowsBothBanks()
+        /// <param name="model">
+        /// Machine model.
+        /// </param>
+        [TestCase("128k")]
+        [TestCase("+2")]
+        public void TheScreenSwitchInTheMiddle_ShowsBothBanks(string model)
         {
-            ZXSpectrumMachine machine = Start("128k", out UlaTiming timing);
+            ZXSpectrumMachine machine = Start(model, out UlaTiming timing);
             machine.Bus.WriteIO(0x7FFD, 7);
             for (uint i = 0; i < UlaConstants.AttributeBytes; i++)
             {

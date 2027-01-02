@@ -9,11 +9,17 @@ The screen names the file and the folder where it looked. Put the file there, th
 
 `128-0.rom` or `128-1.rom` is missing: the machine started as a 48K machine.
 <!--end-->
+<!--only: zxspectrumplus2-->
+## No menu at the start
+
+`plus2-0.rom` or `plus2-1.rom` is missing: the machine started as a 48K machine. The +2 needs its own two files; the files
+of the ZX Spectrum 128 are not used for it.
+<!--end-->
 
 ## The tape does nothing
 
 The Spectrum was not told to load, or the tape was put in before that and has played past its start. Type `LOAD ""` and
-Enter (on the 128: Enter on "Tape Loader"), then wind the tape back: press "Disks" and the rewind key in the row under
+Enter (on the 128 and the +2: Enter on "Tape Loader"), then wind the tape back: press "Disks" and the rewind key in the row under
 the tape, or type `tape.rewind` in the console.
 [Saved games and tapes](media.md) has the keys.
 
@@ -26,6 +32,7 @@ bar in the tape row back a little: the tape goes to the start of the block at th
 When it happens again at the same place:
 
 - The game may be for the other model: try a 128 tape on the ZX Spectrum 128 and a 48K tape on the ZX Spectrum (48K).
+- On the ZX Spectrum 16K: the game may need 48 KB of memory. Try it on the ZX Spectrum (48K).
 - The file may be damaged: get another copy.
 
 ## The game asks for the tape again and nothing comes
@@ -37,7 +44,9 @@ console; the play key (`tape.play`) plays on. Dragging the bar back from the end
 
 The message says why. The usual reasons:
 
-- "The file is a saved game of a ZX Spectrum 128": start the ZX Spectrum 128 and open the file there.
+- "The file is a saved game of a ZX Spectrum 128" or "of a ZX Spectrum +2": start that machine and open the file there.
+- "The file is a saved game of a ZX Spectrum 48K, and this machine is a ZX Spectrum 16K": the 16K has too little memory
+  for it. Start the ZX Spectrum (48K) and open the file there.
 - The file needs a machine or an add-on that is not built: a Spectrum +2A or +3, a clone, a disk drive, or an add-on
   whose ROM was switched in when the file was saved.
 - The file is cut off or is not the kind its name says: get another copy.
@@ -51,7 +60,7 @@ The saved game is loaded, but it was made on a machine with something this machi
 left out:
 
 - "the values of the AY sound chip": a 48K game with an AY sound chip added. It runs, without that sound. Open the file
-  on the ZX Spectrum 128 to hear it.
+  on the ZX Spectrum 128 or the ZX Spectrum +2 to hear it.
 - "the ZX Interface 1": the game runs until it uses the interface (Microdrive, network, serial port); that part does not
   work.
 

@@ -10,11 +10,11 @@ Sinclair ZX Spectrum on the RetroCoreLabs NuGet stack.
 - **CPU**: Zilog Z80A (`RetroCore.CPU.Z80`).
 - **Video / IO / IRQ**: the ULA from `RetroCore.Chips.Sinclair`
   (256×192 attribute-cell colour, 50 Hz IM 1 interrupt, port `$FE`).
-- **Sound**: 1-bit Beeper (`Chips.Sinclair`) on every model; the 128K adds the
+- **Sound**: 1-bit Beeper (`Chips.Sinclair`) on every model; the 128 and the +2 add the
   AY-3-8912 from `Chips.GeneralInstruments`.
 - **Input**: 8×5 matrix keyboard, on-screen virtual keyboard, Kempston +
-  Sinclair joysticks.
-- **Storage**: saved games `.sna`, `.z80`, `.szx` (48K and 128K, loaded and written); tapes `.tap`, `.tzx`,
+  Sinclair joysticks; the +2 has the two Sinclair sockets built in.
+- **Storage**: saved games `.sna`, `.z80`, `.szx` (16K, 48K, 128 and +2, loaded and written); tapes `.tap`, `.tzx`,
   `.pzx`, `.csw` (played as pulses into the EAR input of the ULA); `SAVE` recorded to a new `.tap`. See
   *Saved games* and *Tapes* below.
 
@@ -25,10 +25,28 @@ enum value + one config-table row + ROM bytes.
 
 | configId | Model | Status |
 |---|---|---|
+| `16k` | ZX Spectrum 16K (1982) | the 48K with memory at `$4000`-`$7FFF` only; runs the 48K ROM |
 | `48k` (default) | ZX Spectrum 48K (1982) | Boots — banner regression gate |
 | `+` / `plus` | ZX Spectrum+ (1984) | 48K hardware + plastic keyboard + reset button |
 | `128k` / `128` | ZX Spectrum 128 "Toastrack" (1985/86) | 128 KB paging + AY-3-8912 |
-| `16k`, `+2`, `+2a`, `+3` | follow-ups | ctor throws `NotImplementedException` until ROMs/paging land |
+| `+2` | ZX Spectrum +2 (1986, made by Amstrad) | the board of the 128 with its own two ROMs and two joystick sockets; not yet run with its ROM files |
+| `+2a`, `+3` | follow-ups | ctor throws `NotImplementedException` until ROMs/paging land |
+
+What the 16K and the +2 are built from:
+
+| Fact | Source |
+|---|---|
+| +2: Z80A at 3.54690 MHz, 128 KB RAM, 32 KB ROM, three sound voices, built-in cassette recorder, two joystick ports | "Spectrum +2 Service Manual" (Amstrad), page 2 |
+| +2: memory pages and port `$7FFD` as on the 128; the ROM is one 32 KB chip used as two of 16 KB; sound chip clock 1.7734 MHz | "ZX Spectrum +2" manual (Amstrad, 1986), pages 166 and 167 |
+| +2: 228 T-states a line, 311 lines, 70908 T-states a frame, the same as the 128 | comp.sys.sinclair FAQ, "128K ZX Spectrum Reference", section "The ZX Spectrum 128K / +2" |
+| +2: JOYSTICK 1 is in the half-row 6 to 0 (IN 61438), JOYSTICK 2 in the half-row 1 to 5 (IN 63486), with the bit of each switch | "ZX Spectrum +2" manual, pages 139 and 197 |
+| +2: the menu has Tape Loader, 128 BASIC, Calculator and 48 BASIC; Enter on Tape Loader does `LOAD ""`; 48 BASIC shows "© 1982 Amstrad" | "ZX Spectrum +2" manual, pages 15, 128, 19 and 29 |
+| 16K: memory at `$4000`-`$7FFF` only | the zx-state File Format 1.5, ZXSTRAMPAGE ("For 16k Spectrums, only page 5 (0x4000 - 0x7fff) is saved") |
+| 16K: the timings of the 48K | comp.sys.sinclair FAQ, "16K / 48K ZX Spectrum Reference" |
+| 16K: after the start P-RAMT is 32767 and RAMTOP is 32599 | measured with the 48K ROM in this machine |
+
+Not known, and chosen: what a real 16K gives when an address above `$7FFF` is read. Here it is `$FF`, and a write there is
+lost. How the two ROMs of the +2 differ from those of the 128 is in neither manual.
 
 ## Running
 
@@ -41,8 +59,10 @@ the CLI and in the Avalonia machine gallery:
 | `zxspectrum` | `ZXSpectrumMachine` | 48K (default) |
 | `zxspectrumplus` | `ZXSpectrumPlusMachine` | ZX Spectrum+ (48K-class) |
 | `zxspectrum128` | `ZXSpectrum128Machine` | ZX Spectrum 128 |
+| `zxspectrumplus2` | `ZXSpectrumPlus2Machine` | ZX Spectrum +2 |
+| `zxspectrum16k` | `ZXSpectrum16KMachine` | ZX Spectrum 16K |
 
-- **CLI / SDL host:** `machine.start zxspectrum128` (or `zxspectrum`, `zxspectrumplus`).
+- **CLI / SDL host:** `machine.start zxspectrum128` (or `zxspectrum`, `zxspectrumplus`, `zxspectrumplus2`, `zxspectrum16k`).
 - **Avalonia UI:** pick the **ZX Spectrum 128** card in the machine gallery.
 
 In code: `new ZXSpectrum128Machine()` or `new ZXSpectrumMachine("128k")`.
@@ -72,9 +92,14 @@ granted permission to redistribute them freely for emulator use.
 
 | Slot | File | Used by | Size | MD5 |
 |---|---|---|---|---|
-| `system48` | `48.rom` | 48K, Spectrum+ | 16 KiB | `4c42a2f075212361c3117015b107ff68` |
+| `system48` | `48.rom` | 16K, 48K, Spectrum+ | 16 KiB | `4c42a2f075212361c3117015b107ff68` |
 | `editor128` | `128-0.rom` | 128 (ROM 0, editor/menu) | 16 KiB | `b4d2692115a9f2924df92a3cbfb358fb` |
 | `basic128` | `128-1.rom` | 128 (ROM 1, 48-BASIC) | 16 KiB | `6e09e5d3c4aef166601669feaaadc01c` |
+| `editorplus2` | `plus2-0.rom` | +2 (ROM 0, editor/menu) | 16 KiB | not checked: the file was not at hand |
+| `basicplus2` | `plus2-1.rom` | +2 (ROM 1, 48-BASIC) | 16 KiB | not checked: the file was not at hand |
+
+The **+2 needs its own `plus2-0.rom` and `plus2-1.rom`**: the first and the second half of its 32 KB ROM chip. Without
+them it falls back to the 48K image, as the 128 does. Only the size of the two files is checked.
 
 The **128 needs both `128-0.rom` and `128-1.rom`** to boot its menu. ROM 1 is the
 128's *own* modified 48-BASIC ROM — **not** the plain `48.rom`: the editor
@@ -114,8 +139,15 @@ but retain that copyright".
 
 `SnapshotFiles.Read` gives a `SpectrumSnapshot`; `ZXSpectrumMachine.RestoreState` puts it into the machine through the bus
 and the ports ($7FFD, $FFFD, $BFFD, $FE), and `CaptureState` reads it back the same way. A file for hardware the machine
-does not have (a 128K file on a 48K, a +2A or +3, a clone, a disk interface, a paged-in add-on ROM) is refused
-with a message that names it, before anything in the machine is changed. Two cases load with a warning instead: the
+does not have (a 128 or +2 file on a 16K or 48K, a 48K file on the 16K, a +2A or +3, a clone, a disk interface, a
+paged-in add-on ROM) is refused with a message that names it, before anything in the machine is changed. A file of a 128
+loads on the +2 and the other way round; a file of a 16K loads on every model.
+
+The model in the file: `.szx` has the machine numbers 0 (16K), 1 (48K), 2 (128) and 3 (+2). `.z80` is written with
+hardware 0 (48K) or 4 (128), and with bit 7 of byte 37 for the 16K and the +2 ("any 48K machine becomes a 16K machine, any
+128K machines becomes a +2"); hardware 12 (+2) is read too. A 16K `.z80` has the three memory pages of a 48K file, the two
+above `$7FFF` full of `$FF`. `.sna` has no place for the model: one of a +2 is a 128K file, and a 16K is not written as
+`.sna`. Two cases load with a warning instead: the
 values of an AY sound chip in a 48K file on a machine without the chip, and a file made with the ZX Interface 1 plugged in.
 They are left out, one line of the log says so, and `TryLoadProgramFile` gives the same sentence back. `.sp`, `.zx` and the other old kinds are not
 read: no published description of them was found.
@@ -137,9 +169,9 @@ over a file.
 
 `TapeFiles.Read` gives a list of `TapeBlock`; `TapeDeck` plays them as pulses, counted in T-states of the 3.5 MHz clock, and
 a device on the scheduler puts the level on the EAR input of the ULA, so the ROM loader and every custom loader read the
-real signal. `LOAD ""` (or the Tape Loader of the 128 menu) loads it. Blocks that choose between parts of a tape (ID 28)
-show no menu: the tape plays on. A "stop the tape if in 48K mode" block (ID 2A) stops a 48K, a Spectrum+ and a 128 whose
-paging is locked.
+real signal. `LOAD ""` (or the Tape Loader of the menu of the 128 and the +2) loads it. Blocks that choose between parts of a tape (ID 28)
+show no menu: the tape plays on. A "stop the tape if in 48K mode" block (ID 2A) stops a 16K, a 48K, a Spectrum+, and a
+128 or +2 whose paging is locked.
 
 `SAVE` is recorded from the MIC output: `TapeRecorder` knows the pilot, sync and bit lengths of the ROM's own routine and
 writes each block that was sent to a new file `saved-NNN.tap` in the tape folder. A custom save routine with other pulse
@@ -162,7 +194,7 @@ Joystick: the `joystick` setting (`.ini` line `joystick=kempston`, or `--joystic
 | Setting | Interface | Controller ports | Read as |
 |---|---|---|---|
 | `kempston` (default) | Kempston | `kempston` | IN 31: right 1, left 2, down 4, up 8, fire 16 |
-| `sinclair` | ZX Interface 2 (also the +2/+3 sockets) | `sinclair1`, `sinclair2` | joystick 1 = keys 6 7 8 9 0 (left, right, down, up, fire); joystick 2 = keys 1 2 3 4 5 |
+| `sinclair` | ZX Interface 2; on the +2 its own two sockets, and the default there | `sinclair1`, `sinclair2` | joystick 1 = keys 6 7 8 9 0 (left, right, down, up, fire); joystick 2 = keys 1 2 3 4 5 |
 | `cursor` | cursor interface | `cursor` | keys 5 6 7 8 (left, down, up, right), 0 fire |
 
 It can be changed while the machine runs. The manuals are in the machine's Manuals folder. See `src/docs/architecture/controller-input-design.md`.

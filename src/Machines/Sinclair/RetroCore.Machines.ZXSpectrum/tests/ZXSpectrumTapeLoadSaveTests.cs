@@ -161,6 +161,94 @@ namespace RetroCore.Machines.ZXSpectrum.Tests
         }
 
         /// <summary>
+        /// On the +2, ENTER on "Tape Loader" - the line the menu starts on - loads the tape: "The option 'Tape
+        /// Loader' from the opening menu has the same action as LOAD "", and is much quicker to use - simply switch on
+        /// the +2 and press [ENTER]" ("ZX Spectrum +2" manual, Amstrad 1986, page 128).
+        /// </summary>
+        [Test]
+        [Timeout(180_000)]
+        public void SpectrumPlus2_TapeLoader_LoadsBasicProgram()
+        {
+            if (!ZXSpectrumRoms.HasPlus2Roms)
+            {
+                Assert.Ignore("+2 ROMs (plus2-0.rom + plus2-1.rom) not present in ROOT/Machines/ZXSpectrum/ROMs.");
+            }
+
+            ZXSpectrumMachine m = new ZXSpectrumMachine("+2");
+            m.Reset();
+            for (int i = 0; i < 24; i++) m.Run(250_000);   // the menu, with the bar on "Tape Loader"
+
+            m.Keyboard.KeyDown(HostKey.Return);
+            for (int i = 0; i < 4; i++) m.Run(70_000);
+            m.Keyboard.KeyUp(HostKey.Return);
+            for (int i = 0; i < 8; i++) m.Run(70_000);
+
+            Assert.That(m.PutTapeIn("test.tap", ProgramTap(), play: true, out string problem), Is.True, problem);
+            PlayToTheEnd(m);
+
+            AssertProgramLoaded(m);
+        }
+
+        /// <summary>
+        /// The 16K loads a tape with <c>LOAD ""</c> as the 48K does.
+        /// </summary>
+        [Test]
+        [Timeout(180_000)]
+        public void Spectrum16K_RomLoad_LoadsBasicProgram()
+        {
+            Need48KRom();
+            ZXSpectrumMachine m = new ZXSpectrumMachine("16k");
+            m.Reset();
+            for (int i = 0; i < 40; i++) m.Run(250_000);   // to the copyright line and the K cursor
+            TypeLoad(m);
+            Assert.That(m.PutTapeIn("test.tap", ProgramTap(), play: true, out string problem), Is.True, problem);
+            ZXTestKeys.Key(m, HostKey.Return, sym: false);
+            PlayToTheEnd(m);
+
+            AssertProgramLoaded(m);
+        }
+
+        /// <summary>
+        /// The cassette row of the storage window and the tape slot are there on the 16K and on the +2, and the deck
+        /// counts its time in the clock of the machine.
+        /// </summary>
+        /// <param name="model">
+        /// Machine model.
+        /// </param>
+        /// <param name="clock">
+        /// T-states a second.
+        /// </param>
+        [TestCase("16k", 3_500_000)]
+        [TestCase("+2", 3_546_900)]
+        public void TheDeck_IsThereOnThe16KAndThePlus2(string model, int clock)
+        {
+            ZXSpectrumMachine m = new ZXSpectrumMachine(model);
+            MachineBase machine = m;
+
+            Assert.That(machine.GetStorageSlots()[0].SlotId, Is.EqualTo(ZXSpectrumMachine.TapeSlotId));
+            Assert.That(((RetroCore.Abstractions.Storage.ITapeDeckMachine)m).GetTapeTransport(ZXSpectrumMachine.TapeSlotId, 0), Is.SameAs(m.TapeDeck));
+            Assert.That(m.TapeDeck.TStatesPerSecond, Is.EqualTo(clock));
+            Assert.That(m.PutTapeIn("test.tap", ProgramTap(), play: true, out string problem), Is.True, problem);
+            Assert.That(m.HasTape, Is.True);
+            Assert.That(m.TapeDeck.IsPlaying, Is.True);
+
+            // The tape reaches the EAR input of the ULA: bit 6 of port $FE changes while the pilot tone plays.
+            int changes = 0;
+            int last = m.Bus.ReadIO(0x7FFE) & 0x40;
+            m.Bus.WriteMemory(0x6000, 0x18);   // JR to itself
+            m.Bus.WriteMemory(0x6001, 0xFE);
+            m.Z80.Registers.PC = 0x6000;
+            for (int i = 0; i < 2000; i++)
+            {
+                m.Run(20);
+                int now = m.Bus.ReadIO(0x7FFE) & 0x40;
+                if (now != last) changes++;
+                last = now;
+            }
+            Assert.That(changes, Is.GreaterThan(10), "the pilot tone is on the EAR input");
+        }
+
+        /// <summary>
         /// <c>SAVE "a"</c> typed on the keyboard writes the header and the program as two blocks to a new file
         /// saved-001.tap, and that file loads back into a second machine with <c>LOAD ""</c>.
         /// </summary>

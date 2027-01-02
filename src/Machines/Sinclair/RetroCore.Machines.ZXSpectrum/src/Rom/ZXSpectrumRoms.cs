@@ -12,7 +12,7 @@ namespace RetroCore.Machines.ZXSpectrum.Rom
 {
     /// <summary>
     /// Disk-presence helpers for the ZX Spectrum ROM images. No ROM is embedded in
-    /// the assembly — every image (48.rom, 128-0.rom, 128-1.rom) is loaded from
+    /// the assembly — every image (48.rom, 128-0.rom, 128-1.rom, plus2-0.rom, plus2-1.rom) is loaded from
     /// <c>ROOT/Machines/ZXSpectrum/ROMs</c> by the machine's <c>[MachineRom]</c>
     /// slots via the generic RomManager.
     /// </summary>
@@ -39,6 +39,12 @@ namespace RetroCore.Machines.ZXSpectrum.Rom
         /// substitute (the editor cross-calls it via RST $28).
         /// </summary>
         public static bool Has128kRom1 => FileExists("128-1.rom", "128-english-1.rom", "zxs128_1.rom");
+
+        /// <summary>
+        /// True when both ROM files of the +2 (<c>plus2-0.rom</c> and <c>plus2-1.rom</c>) are present on disk. The +2
+        /// starts in its menu only with both.
+        /// </summary>
+        public static bool HasPlus2Roms => FileExists("plus2-0.rom") && FileExists("plus2-1.rom");
 
         private static bool FileExists(params string[] names)
         {

@@ -108,15 +108,60 @@ namespace RetroCore.Machines.ZXSpectrum.Tests
             Assert.That(h.Context.Sink.Errors[1], Does.Contain("play, stop, rewind or status"));
         }
 
-        // A dispatcher with the module, a session with or without a 48K machine, and a context that keeps what is written.
+        /// <summary>
+        /// The two commands on the 16K and on the +2: the tape deck is worked, and the game is saved with the model
+        /// of the machine in the file.
+        /// </summary>
+        /// <param name="model">
+        /// Machine model.
+        /// </param>
+        /// <param name="saved">
+        /// The model the saved file names.
+        /// </param>
+        [TestCase("16k", SpectrumSnapshotModel.Spectrum16K)]
+        [TestCase("+2", SpectrumSnapshotModel.SpectrumPlus2)]
+        public void TapeAndSave_WorkOnThe16KAndThePlus2(string model, SpectrumSnapshotModel saved)
+        {
+            string folder = Path.Combine(Path.GetTempPath(), "RetroCoreZxCommand-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(folder);
+            try
+            {
+                Harness h = new Harness(attached: true, model);
+                byte[] tap = TapFile.Write(new[] { TapFile.MakeBlock(0x00, new byte[17]), TapFile.MakeBlock(0xFF, new byte[4]) });
+                Assert.That(h.Machine.PutTapeIn("game.tap", tap, play: true, out _), Is.True);
+
+                h.Dispatcher.InvokeText("zxspectrum.tape status", h.Context);
+                Assert.That(h.Context.Sink.Lines[0], Does.Contain("game.tap, block 1 of 2, playing"));
+                h.Dispatcher.InvokeText("zxspectrum.tape stop", h.Context);
+                Assert.That(h.Machine.TapeDeck.IsPlaying, Is.False);
+
+                h.Machine.Bus.WriteMemory(0x6000, 0x42);
+                h.Machine.Z80.Registers.SP = 0x7F00;
+                string path = Path.Combine(folder, "game.szx");
+                h.Dispatcher.InvokeText("zxspectrum.save \"" + path + "\"", h.Context);
+
+                Assert.That(h.Context.Sink.Errors, Is.Empty);
+                SpectrumSnapshot state = SnapshotFiles.Read(path, File.ReadAllBytes(path));
+                Assert.That(state.Model, Is.EqualTo(saved));
+                Assert.That(state.ReadMemory(0x6000), Is.EqualTo(0x42));
+            }
+            finally
+            {
+                Directory.Delete(folder, recursive: true);
+            }
+        }
+
+        // A dispatcher with the module, a session with or without a machine (a 48K when no model is named), and a
+        // context that keeps what is written.
         private sealed class Harness
         {
-            public readonly ZXSpectrumMachine Machine = new ZXSpectrumMachine("48k");
+            public readonly ZXSpectrumMachine Machine;
             public readonly CommandDispatcher Dispatcher;
             public readonly RecordingContext Context;
 
-            public Harness(bool attached)
+            public Harness(bool attached, string model = "48k")
             {
+                Machine = new ZXSpectrumMachine(model);
                 FakeSession session = new FakeSession();
                 if (attached) session.AttachForTest(Machine);
                 CommandRegistry registry = new CommandRegistry();

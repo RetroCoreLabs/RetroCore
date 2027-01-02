@@ -262,11 +262,8 @@ namespace RetroCore.Machines.ZXSpectrum.Tests
         [TestCase(54, 7, 0x80, "+2A")]
         [TestCase(54, 9, 0, "Pentagon")]
         [TestCase(54, 10, 0, "Scorpion")]
-        [TestCase(54, 12, 0, "+2")]
         [TestCase(54, 13, 0, "+2A")]
         [TestCase(54, 14, 0, "TC2048")]
-        [TestCase(54, 0, 0x80, "16K")]
-        [TestCase(54, 4, 0x80, "+2")]
         public void Z80_HardwareNotBuilt_IsRefusedWithItsName(int extraLength, int hardware, int options, string named)
         {
             byte[] file = new byte[30 + 2 + extraLength + 3 + 0x4000];
@@ -443,8 +440,6 @@ namespace RetroCore.Machines.ZXSpectrum.Tests
         /// <summary>
         /// Machines that are not built are refused by the machine number of the header, with their name.
         /// </summary>
-        [TestCase(0, "16K")]
-        [TestCase(3, "+2")]
         [TestCase(4, "+2A")]
         [TestCase(5, "+3")]
         [TestCase(7, "Pentagon")]
@@ -670,6 +665,261 @@ namespace RetroCore.Machines.ZXSpectrum.Tests
             {
                 File.Delete(path);
             }
+        }
+
+        // ── The 16K and the +2 ──────────────────────────────────────────────
+
+        /// <summary>
+        /// The <c>.z80</c> numbers of the two machines (comp.sys.sinclair FAQ, "Z80 File Format"): hardware 12 is
+        /// "Spectrum +2", and "If bit 7 of byte 37 is set ... any 48K machine becomes a 16K machine, any 128K machines
+        /// becomes a +2".
+        /// </summary>
+        /// <param name="extraLength">
+        /// Length of the second header: 23 for version 2, 54 for version 3.
+        /// </param>
+        /// <param name="hardware">
+        /// Byte 34.
+        /// </param>
+        /// <param name="options">
+        /// Byte 37.
+        /// </param>
+        /// <param name="model">
+        /// The model the file is read as.
+        /// </param>
+        [TestCase(54, 12, 0, SpectrumSnapshotModel.SpectrumPlus2)]
+        [TestCase(54, 4, 0x80, SpectrumSnapshotModel.SpectrumPlus2)]
+        [TestCase(23, 3, 0x80, SpectrumSnapshotModel.SpectrumPlus2)]
+        [TestCase(54, 0, 0x80, SpectrumSnapshotModel.Spectrum16K)]
+        [TestCase(23, 0, 0x80, SpectrumSnapshotModel.Spectrum16K)]
+        [TestCase(54, 4, 0, SpectrumSnapshotModel.Spectrum128K)]
+        [TestCase(54, 0, 0, SpectrumSnapshotModel.Spectrum48K)]
+        public void Z80_HardwareNumbers_NameThe16KAndThePlus2(int extraLength, int hardware, int options, SpectrumSnapshotModel model)
+        {
+            byte[] file = new byte[30 + 2 + extraLength + 3 + 0x4000];
+            file[30] = (byte)extraLength;
+            file[34] = (byte)hardware;
+            file[37] = (byte)options;
+            int block = 30 + 2 + extraLength;
+            file[block] = 0xFF; file[block + 1] = 0xFF; file[block + 2] = 8;
+
+            Assert.That(Z80File.Read(file).Model, Is.EqualTo(model));
+        }
+
+        /// <summary>
+        /// The zx-state machine numbers (the zx-state File Format 1.5, "zx-state header"): ZXSTMID_16K is 0 and
+        /// ZXSTMID_PLUS2 is 3. A 16K file holds page 5 only (ZXSTRAMPAGE).
+        /// </summary>
+        [Test]
+        public void Szx_MachineNumbers_NameThe16KAndThePlus2()
+        {
+            byte[] small = SzxFile.Write(Sample16K());
+            byte[] plus2 = SzxFile.Write(SamplePlus2());
+
+            Assert.That(small[6], Is.EqualTo(0));
+            Assert.That(plus2[6], Is.EqualTo(3));
+            Assert.That(SzxFile.Read(small).Model, Is.EqualTo(SpectrumSnapshotModel.Spectrum16K));
+            Assert.That(SzxFile.Read(plus2).Model, Is.EqualTo(SpectrumSnapshotModel.SpectrumPlus2));
+
+            int pages = 0;
+            for (int i = 8; i + 4 <= small.Length; i++)
+            {
+                if (small[i] == 'R' && small[i + 1] == 'A' && small[i + 2] == 'M' && small[i + 3] == 'P') pages++;
+            }
+            Assert.That(pages, Is.EqualTo(1), "one RAMP block");
+            Assert.That(SzxFile.Read(small).HasBank(2), Is.False);
+        }
+
+        /// <summary>
+        /// A <c>.z80</c> of a +2 is written as a 128 (hardware 4) with bit 7 of byte 37, and one of a 16K as a 48K
+        /// (hardware 0) with the same bit and the three pages of a 48K file.
+        /// </summary>
+        [Test]
+        public void Z80_WritesTheModifyBit_ForThe16KAndThePlus2()
+        {
+            byte[] small = Z80File.Write(Sample16K());
+            byte[] plus2 = Z80File.Write(SamplePlus2());
+
+            Assert.That(small[34], Is.EqualTo(0));
+            Assert.That(small[37] & 0x80, Is.EqualTo(0x80));
+            Assert.That(plus2[34], Is.EqualTo(4));
+            Assert.That(plus2[37] & 0x80, Is.EqualTo(0x80));
+            Assert.That(Z80File.Write(Sample48K())[37] & 0x80, Is.Zero, "a 48K file has the bit clear");
+            Assert.That(Z80File.Write(Sample128K())[37] & 0x80, Is.Zero, "a 128 file has the bit clear");
+
+            // Read as a 48K file by a reader that does not know the bit: the pages 4 and 5 are there, full of $FF.
+            small[37] &= 0x7F;
+            SpectrumSnapshot as48K = Z80File.Read(small);
+            Assert.That(as48K.Model, Is.EqualTo(SpectrumSnapshotModel.Spectrum48K));
+            Assert.That(as48K.ReadMemory(0x8000), Is.EqualTo(0xFF));
+            Assert.That(as48K.ReadMemory(0xFFFF), Is.EqualTo(0xFF));
+            Assert.That(as48K.ReadMemory(0x6000), Is.EqualTo(Sample16K().ReadMemory(0x6000)));
+        }
+
+        /// <summary>
+        /// A <c>.sna</c> has no place for the model, so a 16K is not written as one; the message names the two kinds
+        /// that can hold it.
+        /// </summary>
+        [Test]
+        public void Sna_OfA16K_IsNotWritten()
+        {
+            NotSupportedException? ex = Assert.Throws<NotSupportedException>(() => SnaFile.Write(Sample16K()));
+            Assert.That(ex!.Message, Does.Contain("16K").And.Contain(".z80 or .szx"));
+        }
+
+        /// <summary>
+        /// A +2 saved as <c>.z80</c> and as <c>.szx</c> and loaded into a second +2: the file names the +2, and
+        /// registers, all eight banks, the paging port, the border and the sound chip are the same.
+        /// </summary>
+        [Test]
+        public void MachinePlus2_SaveThenLoad_GivesTheSameState([Values(".z80", ".szx")] string extension, [Values(0x13, 0x3F)] int port7FFD)
+        {
+            SpectrumSnapshot sample = SamplePlus2();
+            sample.Port7FFD = (byte)port7FFD;
+
+            ZXSpectrumMachine first = new ZXSpectrumMachine("+2");
+            first.RestoreState(sample);
+            SpectrumSnapshot saved = first.CaptureState();
+            Assert.That(saved.Model, Is.EqualTo(SpectrumSnapshotModel.SpectrumPlus2));
+            AssertSameMemory(sample, saved);
+
+            byte[] file = SnapshotFiles.Write("game" + extension, saved);
+            Assert.That(SnapshotFiles.Read("game" + extension, file).Model, Is.EqualTo(SpectrumSnapshotModel.SpectrumPlus2));
+            ZXSpectrumMachine second = new ZXSpectrumMachine("+2");
+            Assert.That(((IProgramLoadable)second).LoadProgram(file, autoRun: false), Is.True);
+            SpectrumSnapshot loaded = second.CaptureState();
+
+            Assert.That(loaded.Model, Is.EqualTo(SpectrumSnapshotModel.SpectrumPlus2));
+            AssertSameProcessor(saved, loaded, iff2IsIff1: false);
+            AssertSameMemory(saved, loaded);
+            Assert.That(loaded.Port7FFD, Is.EqualTo(port7FFD));
+            Assert.That(loaded.Border, Is.EqualTo(saved.Border));
+            Assert.That(loaded.SoundRegisters, Is.EqualTo(saved.SoundRegisters));
+            Assert.That(loaded.SoundRegisterSelected, Is.EqualTo(saved.SoundRegisterSelected));
+        }
+
+        /// <summary>
+        /// A +2 saved as <c>.sna</c> is a 128K file, which has no place for the model, and it loads back into the +2.
+        /// </summary>
+        [Test]
+        public void MachinePlus2_SnaIsA128KFile_ThatLoadsBack()
+        {
+            ZXSpectrumMachine first = new ZXSpectrumMachine("+2");
+            first.RestoreState(SamplePlus2());
+            SpectrumSnapshot saved = first.CaptureState();
+            byte[] file = SnapshotFiles.Write("game.sna", saved);
+
+            Assert.That(SnaFile.Read(file).Model, Is.EqualTo(SpectrumSnapshotModel.Spectrum128K));
+            ZXSpectrumMachine second = new ZXSpectrumMachine("+2");
+            Assert.That(((IProgramLoadable)second).LoadProgram(file, autoRun: false), Is.True);
+            AssertSameMemory(saved, second.CaptureState());
+        }
+
+        /// <summary>
+        /// The 128 and the +2 have the same memory, paging port and sound chip: a saved game of one loads into the
+        /// other. A 48K and a 16K refuse a game of the +2 with a message that names it.
+        /// </summary>
+        [Test]
+        public void SavedGamesOfThe128AndThePlus2_LoadIntoEachOther_AndNotIntoASmallerMachine()
+        {
+            byte[] of128 = SzxFile.Write(Sample128K());
+            byte[] ofPlus2 = SzxFile.Write(SamplePlus2());
+
+            ZXSpectrumMachine plus2 = new ZXSpectrumMachine("+2");
+            Assert.That(((IProgramLoadable)plus2).LoadProgram(of128, autoRun: false), Is.True);
+            AssertSameMemory(Sample128K(), plus2.CaptureState());
+
+            ZXSpectrumMachine m128 = new ZXSpectrumMachine("128k");
+            Assert.That(((IProgramLoadable)m128).LoadProgram(ofPlus2, autoRun: false), Is.True);
+            AssertSameMemory(SamplePlus2(), m128.CaptureState());
+            Assert.That(m128.CaptureState().Model, Is.EqualTo(SpectrumSnapshotModel.Spectrum128K), "saved again, it is a game of the 128");
+
+            string[] small = { "48k", "16k" };
+            for (int i = 0; i < small.Length; i++)
+            {
+                ZXSpectrumMachine m = new ZXSpectrumMachine(small[i]);
+                string? why = m.WhyNotRestorable(SzxFile.Read(ofPlus2));
+                Assert.That(why, Does.Contain("ZX Spectrum +2").And.Contain("Start the ZX Spectrum +2"), small[i]);
+                Assert.That(((IProgramLoadable)m).LoadProgram(ofPlus2, autoRun: false), Is.False, small[i]);
+            }
+        }
+
+        /// <summary>
+        /// A 16K saved as <c>.z80</c> and as <c>.szx</c> and loaded into a second 16K: the file names the 16K, and
+        /// registers, memory and border are the same.
+        /// </summary>
+        [Test]
+        public void Machine16K_SaveThenLoad_GivesTheSameState([Values(".z80", ".szx")] string extension)
+        {
+            ZXSpectrumMachine first = new ZXSpectrumMachine("16k");
+            first.RestoreState(Sample16K());
+            SpectrumSnapshot saved = first.CaptureState();
+            Assert.That(saved.Model, Is.EqualTo(SpectrumSnapshotModel.Spectrum16K));
+            Assert.That(saved.HasBank(2), Is.False, "no memory at $8000");
+            Assert.That(saved.HasBank(0), Is.False, "no memory at $C000");
+            AssertSameMemory(Sample16K(), saved);
+
+            byte[] file = SnapshotFiles.Write("game" + extension, saved);
+            ZXSpectrumMachine second = new ZXSpectrumMachine("16k");
+            Assert.That(((IProgramLoadable)second).LoadProgram(file, autoRun: false), Is.True);
+            SpectrumSnapshot loaded = second.CaptureState();
+
+            Assert.That(loaded.Model, Is.EqualTo(SpectrumSnapshotModel.Spectrum16K));
+            AssertSameProcessor(saved, loaded, iff2IsIff1: false);
+            AssertSameMemory(saved, loaded);
+            Assert.That(loaded.Border, Is.EqualTo(saved.Border));
+
+            string path = TempFile(".sna");
+            Assert.That(first.SaveSnapshotFile(path, out _, out string problem), Is.False, "a .sna cannot name the 16K");
+            Assert.That(problem, Does.Contain(".z80 or .szx"));
+            Assert.That(File.Exists(path), Is.False);
+        }
+
+        /// <summary>
+        /// A saved game of a 48K is refused by the 16K with a message that says why and which machine to start, and
+        /// the 16K is left as it was.
+        /// </summary>
+        [Test]
+        public void Machine16K_RefusesA48KFile_AndIsLeftAlone([Values(".sna", ".z80", ".szx")] string extension)
+        {
+            string path = TempFile(extension);
+            File.WriteAllBytes(path, SnapshotFiles.Write(path, Sample48K()));
+            try
+            {
+                ZXSpectrumMachine m = new ZXSpectrumMachine("16k");
+                m.Bus.WriteMemory(0x6000, 0x77);
+                ushort pc = (ushort)m.Z80.Registers.PC;
+
+                bool ok = ((IProgramLoadable)m).TryLoadProgramFile(path, false, out string problem);
+
+                Assert.That(ok, Is.False);
+                Assert.That(problem, Does.Contain("ZX Spectrum 48K").And.Contain("ZX Spectrum 16K").And.Contain("no memory above address 32767"));
+                Assert.That(m.Bus.ReadMemory(0x6000), Is.EqualTo(0x77), "nothing was loaded");
+                Assert.That((ushort)m.Z80.Registers.PC, Is.EqualTo(pc));
+            }
+            finally
+            {
+                File.Delete(path);
+            }
+        }
+
+        /// <summary>
+        /// A saved game of a 16K loads into the 48K, and into the 128 and the +2 in 48K mode: its one bank is at
+        /// <c>$4000</c> and the memory above is left as it was.
+        /// </summary>
+        [Test]
+        public void SavedGameOfA16K_LoadsIntoTheBiggerMachines([Values("48k", "+", "128k", "+2")] string model)
+        {
+            SpectrumSnapshot s = Sample16K();
+            ZXSpectrumMachine m = new ZXSpectrumMachine(model);
+            m.Bus.WriteMemory(0x9000, 0x5A);
+
+            Assert.That(((IProgramLoadable)m).LoadProgram(Z80File.Write(s), false), Is.True);
+
+            Assert.That(m.Bus.ReadMemory(0x4000), Is.EqualTo(s.ReadMemory(0x4000)));
+            Assert.That(m.Bus.ReadMemory(0x7FFF), Is.EqualTo(s.ReadMemory(0x7FFF)));
+            Assert.That(m.Bus.ReadMemory(0x9000), Is.EqualTo(0x5A), "the memory above is as it was");
+            Assert.That((ushort)m.Z80.Registers.PC, Is.EqualTo(s.PC));
+            if (m.Config.IsAtLeast128K) Assert.That(m.CaptureState().Port7FFD, Is.EqualTo(0x30), "48K mode");
         }
 
         /// <summary>
@@ -907,10 +1157,27 @@ namespace RetroCore.Machines.ZXSpectrum.Tests
             return s;
         }
 
-        // A 128K state: all eight banks, bank 3 at $C000 with ROM 1, and the sound chip with a value in each register.
-        private static SpectrumSnapshot Sample128K()
+        // A 16K state: one bank, and the stack and the program counter inside it.
+        private static SpectrumSnapshot Sample16K()
         {
-            SpectrumSnapshot s = new SpectrumSnapshot(SpectrumSnapshotModel.Spectrum128K);
+            SpectrumSnapshot s = new SpectrumSnapshot(SpectrumSnapshotModel.Spectrum16K);
+            SetProcessor(s);
+            s.SP = 0x7F40;
+            s.PC = 0x6765;
+            Pattern(s.Bank(5), 5);
+            return s;
+        }
+
+        // The 128K state as one of a +2.
+        private static SpectrumSnapshot SamplePlus2()
+        {
+            return Sample128K(SpectrumSnapshotModel.SpectrumPlus2);
+        }
+
+        // A 128K state: all eight banks, bank 3 at $C000 with ROM 1, and the sound chip with a value in each register.
+        private static SpectrumSnapshot Sample128K(SpectrumSnapshotModel model = SpectrumSnapshotModel.Spectrum128K)
+        {
+            SpectrumSnapshot s = new SpectrumSnapshot(model);
             SetProcessor(s);
             for (int bank = 0; bank < 8; bank++) Pattern(s.Bank(bank), bank);
             s.Port7FFD = 0x13;
