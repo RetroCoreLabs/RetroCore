@@ -160,9 +160,6 @@ namespace RetroCore.Devices.IEC.Lle
         private byte _portBPins;
         private byte _portBDirection;
 
-        // The CIA's /IRQ output level.
-        private bool _ciaIrq;
-
         // Fast serial: what the CIA's SP and CNT output pins pull, and the slow lines.
         private bool _ciaSpPullsData;
         private bool _ciaCntPullsSrq;
@@ -302,7 +299,7 @@ namespace RetroCore.Devices.IEC.Lle
                 .Build();
             _bus.InstallOverlay(RomBase, RomEnd, _rom, readOnly: true, "1581-ROM", enabled: true);
 
-            _cpu = new CpuMOS6502(_bus);
+            _cpu = new CpuMOS6502(_bus, CpuLevel6502.NMOS, new CpuOptions { Timing = CpuTiming.Accurate });
 
             // Both chips are clocked once per drive CPU cycle by the board's own scheduler
             // (house rule: a chip's Tick() is called by a DeviceScheduler only); the WD1772
@@ -310,6 +307,10 @@ namespace RetroCore.Devices.IEC.Lle
             _scheduler = new DeviceScheduler(DriveClockHz);
             _scheduler.RegisterDeviceByInterval(_cia, 1, "1581-CIA");
             _scheduler.RegisterDeviceByInterval(_fdc, 1, "1581-WD1772");
+
+            // The CPU reports each of its bus accesses to the board's scheduler, which gives the chips that clock
+            // first: a chip register is read and written in the clock of the instruction in which the 6502 does it.
+            _cpu.AttachBusClock(new CpuAccessClock(_scheduler));
 
             _cia.OnPortWrite += OnCiaPortWrite;
             _cia.OnPortRead += OnCiaPortRead;
@@ -458,7 +459,6 @@ namespace RetroCore.Devices.IEC.Lle
             _motorOnAtCycle = 0;
             _diskChanged = true;
             _lastHeadTrack = _fdc.HeadTrack;
-            _ciaIrq = false;
             _ciaSpPullsData = false;
             _ciaCntPullsSrq = false;
             _slowLines = IECLine.None;
@@ -567,24 +567,16 @@ namespace RetroCore.Devices.IEC.Lle
             return !_motorOn;
         }
 
-        /// <summary>Runs one drive CPU instruction (or one interrupt entry) and clocks the chips for its cycles.</summary>
+        /// <summary>
+        /// Runs one drive CPU instruction (or one interrupt entry). The chips get their clocks inside it: the CPU
+        /// reports each bus access to the board's scheduler.
+        /// </summary>
         /// <returns>The drive CPU cycles it took.</returns>
         public override int Step()
         {
-            // The 6502's IRQ input works on the level; the CPU core drops its request when it
-            // takes the interrupt. So the level of the CIA's /IRQ is put on again before each
-            // instruction (as Lle1571Drive does for its VIA).
-            if (_ciaIrq)
-            {
-                _cpu.RaiseInterrupt(IrqType.IRQ);
-            }
-
+            // The IRQ input of the CPU is the level of the line here (SetCpuIrq): it stays until the CIA lets go.
             OnDriveStep?.Invoke(_cpu.Registers.State.PC);
             int cycles = _cpu.ExecuteOne();
-            for (int c = 0; c < cycles; c++)
-            {
-                _scheduler.ProcessTick();
-            }
             _cycles += cycles;
             return cycles;
         }
@@ -682,7 +674,6 @@ namespace RetroCore.Devices.IEC.Lle
 
         private void OnCiaIrq(bool asserted)
         {
-            _ciaIrq = asserted;
             SetIrqSource(CiaIrqSource, asserted);
         }
 
