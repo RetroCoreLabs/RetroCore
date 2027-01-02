@@ -53,7 +53,7 @@ namespace RetroCore.CPU.Intelx86.Translation
     /// the new TSS descriptor's busy bit and writes the old TR
     /// selector to the new TSS's Prev-Task-Link slot, then sets
     /// EFLAGS.NT in the new state. JMP entry clears the old TSS's
-    /// busy bit and does NOT set NT (no return expected). IRET-NT
+    /// busy bit and clears NT in the new state (no return expected). IRET-NT
     /// clears NT and the old (current) busy bit before loading the
     /// linked task.
     /// </para>
@@ -561,16 +561,25 @@ namespace RetroCore.CPU.Intelx86.Translation
                 // future IRET in the new task takes the task-return path.
                 cpu.Nt = true;
             }
-            // A jump: NT of the new task stays as its TSS had it. NOT KNOWN which is right; Intel's manuals print
-            // two things for "NT flag of new task" under "Effect of Jump":
-            //  - "Flag is cleared": 80386 manual of 1986 (Table 7-2), 386 DX manual of 1990 (Table 7-2, page
-            //    7-11), i486 manual of 1990 (Table 7-2, page 7-11).
-            //  - "No change": Pentium Processor Family Developer's Manual, Volume 3, 1995 (241430-004, Table
-            //    13-2), and the Intel Architecture manual of 1997 (243192-001, Table 6-2, page 6-15), which lists
-            //    no difference between the processors for it.
-            // The second reading is the one built. With the first, a nested task that is left and later
-            // continued with a far JMP would lose its NT flag, and its IRET would no longer return to the task
-            // that called it; that is reasoning, not a measurement. NOT measured on a real 386 or 486.
+            // A jump: the new task runs with NT clear, whatever the flags in its TSS hold. Each processor of the
+            // package follows its own manual, and all three print the same for the NT flag of the new task
+            // under the jump:
+            //  - 80286: "NT bit in incoming task flag word: Cleared" (80286 and 80287 Programmer's Reference
+            //    Manual, 1987, 210498-005, Table 8-2, page 8-7).
+            //  - 80386: "NT flag of new task: Flag is cleared." (386 DX manual of 1990, Table 7-2, page 7-11; the
+            //    80386 manual of 1986 has "NT bit of incoming task: Cleared" in its Table 7-2).
+            //  - 80486: "NT flag of new task: Flag is cleared." (i486 Processor Programmer's Reference Manual,
+            //    1990, Table 7-2, page 7-12).
+            // Intel's manuals for later processors print "No change" in this cell: the Pentium Processor Family
+            // Developer's Manual, Volume 3, 1995 (241430-004, Table 13-2), and the Intel Architecture manual of
+            // 1997 (243192-001, Table 6-2, page 6-15). The package has no Pentium; a processor type added later
+            // follows its own manual here. Until this was written the flag was left as the new TSS had it. NOT
+            // measured on a real processor. IRET is the other way round: "No change", the flag is the one the
+            // new TSS holds, and nothing is done for it here.
+            else if (way == SwitchWay.Jump)
+            {
+                cpu.Nt = false;
+            }
 
             // CR0.TS is set on every task switch (Intel SDM Vol 3A
             // §7.3) so the next FPU instruction faults if the FPU
