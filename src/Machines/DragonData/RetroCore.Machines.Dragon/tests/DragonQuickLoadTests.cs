@@ -12,7 +12,6 @@ using RetroCore.Abstractions.Input;
 using RetroCore.Abstractions.Machines;
 using RetroCore.Machines.Base.Cassette;
 using RetroCore.Machines.Base;
-using RetroCore.Machines.Dragon.Cassette;
 using RetroCore.Machines.Dragon.Keyboard;
 using NUnit.Framework;
 
