@@ -235,7 +235,8 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
 
         /// <summary>
         /// The same with and without page faults, for the functions that take places or pairs and so need numbers of their own: the two
-        /// interpolations and the expansion. Each has a way of its own past its first words when it is started again (014717B, 015021B, 015225B).
+        /// interpolations, the expansion and the two picture functions of 177507B. Each has a way of its own past its first words when it is
+        /// started again (014717B, 015021B, 015225B, 015306B, 015350B).
         /// </summary>
         /// <param name="name">
         /// The function.
@@ -246,8 +247,11 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
         [TestCase("linear interpolation", 3)]
         [TestCase("sinc interpolation", 3)]
         [TestCase("expand", 2)]
+        [TestCase("swath to scan", 2)]
+        [TestCase("image build", 2)]
         public void GoesOnWhereItWas_WithNumbersOfItsOwn(string name, int faults)
         {
+            ushort opcode = 0xFF4F;
             uint function;
             uint[] block;
             uint[] a = new uint[N];
@@ -281,17 +285,50 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
                     }
 
                     break;
-                default:
+                case "expand":
                     function = 0x2A;
                     block = [A, C, 8, Frame + 0x400];
                     a = [F(1), F(10), F(4), F(40), F(9), F(65), F(12), F(80)];
                     break;
+                case "swath to scan":
+                    // 177507B with 1 in R: 32 lines of 32 points are turned a quarter. The block holds the two addresses, the count and one mask for each bit.
+                    opcode = 0xFF47;
+                    function = 1;
+                    block = new uint[3 + 32];
+                    block[0] = A;
+                    block[1] = C;
+                    block[2] = 32;
+                    a = new uint[32];
+                    for (int i = 0; i < 32; i++)
+                    {
+                        block[3 + i] = 0x80000000u >> i;
+                        a[i] = 0x9E3779B9u * (uint)(i + 1);
+                    }
+
+                    break;
+                default:
+                    // 177507B with 2 in R: runs of points are set in a picture. The block holds places, counts, the count of runs, the picture and 33 masks.
+                    opcode = 0xFF47;
+                    function = 2;
+                    block = new uint[4 + 33];
+                    block[0] = A;
+                    block[1] = B;
+                    block[2] = 8;
+                    block[3] = C;
+                    for (int i = 1; i < 33; i++)
+                    {
+                        block[4 + i] = uint.MaxValue << (32 - i);
+                    }
+
+                    a = [4, 28, 40, 70, 100, 130, 230, 290];
+                    b = [8, 8, 5, 3, 9, 1, 20, 6];
+                    break;
             }
 
-            byte[] expected = Run(0xFF4F, function, block, false, false, out int none, a, b);
+            byte[] expected = Run(opcode, function, block, false, false, out int none, a, b);
             Assert.That(none, Is.Zero);
-            Compare(Run(0xFF4F, function, block, true, false, out int count, a, b), expected, count, faults, "");
-            Compare(Run(0xFF4F, function, block, true, true, out count, a, b), expected, count, faults, ", with another process in between");
+            Compare(Run(opcode, function, block, true, false, out int count, a, b), expected, count, faults, "");
+            Compare(Run(opcode, function, block, true, true, out count, a, b), expected, count, faults, ", with another process in between");
         }
 
         private static void Compare(byte[] result, byte[] expected, int count, int faults, string how)
