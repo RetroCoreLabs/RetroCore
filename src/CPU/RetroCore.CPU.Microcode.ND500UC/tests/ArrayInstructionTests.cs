@@ -643,5 +643,78 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
         {
             Check(0x10, [VA, 1, VC, 1, 3], [0x41000000, 0xC1012345, 0x41100000], [], [0x7FFFFFFF, 0xFFFFFFFF, F(1)]);
         }
+
+        /// <summary>
+        /// Linear interpolation, function 44B, in the special cases of the listing in the manual (ND-05.013.03, section 4.44).
+        /// </summary>
+        /// <remarks>
+        /// The table is 10, 20, 40, 80 with a count of 3. The cases:
+        ///  - places that are zero or negative at the start give zero.
+        ///  - a place above the count plus one gives zero.
+        ///  - a place smaller than the one before it sets every result so far to zero, once.
+        ///  - a place between zero and one gives zero.
+        ///  - a place of exactly the count plus one is not refused and takes the element after the table.
+        /// </remarks>
+        /// <param name="places">
+        /// The places to interpolate at, separated by spaces.
+        /// </param>
+        /// <param name="expected">
+        /// The results, separated by spaces.
+        /// </param>
+        [TestCase("0 -1 1.5 2.25", "0 0 15 25")]
+        [TestCase("1.5 5 2.25", "15 0 25")]
+        [TestCase("1.5 2.25 1.25 2.5", "0 0 12.5 30")]
+        [TestCase("0.5 1.5", "0 15")]
+        [TestCase("3.5 4 4.01", "60 80 0")]
+        public void LinearInterpolation_SpecialCases(string places, string expected)
+        {
+            double[] b = Numbers(places);
+            Check(0x24, [VA, VB, VC, 3, (uint)b.Length], F(10, 20, 40, 80, 160), F(b), F(Numbers(expected)));
+        }
+
+        /// <summary>
+        /// Linear interpolation when the first places are equal: the microprogram sets the result of the second of each equal pair to zero and
+        /// leaves the first result as it was.
+        /// </summary>
+        /// <remarks>
+        /// Read in the microprogram: 014737B adds one to the index before 014742B writes the zero with it. The listing in the manual
+        /// (ND-05.013.03, section 4.44, the loop to label 30) sets the first of each pair to zero, so there the first result becomes zero too.
+        /// Here the third result is set to zero and then worked out, because the run of equal places ends there.
+        /// </remarks>
+        [Test]
+        public void LinearInterpolation_EqualPlacesAtTheStart()
+        {
+            Check(0x24, [VA, VB, VC, 3, 4], F(10, 20, 40, 80), F(1.5, 1.5, 1.5, 2.25), Words('U', 0.0, 15.0, 25.0));
+        }
+
+        /// <summary>
+        /// Convolution, function 37B, with a filter of no elements: every result is zero (014627B, 014645B).
+        /// </summary>
+        [Test]
+        public void Convolution_EmptyFilter()
+        {
+            Check(0x1F, [VA, 1, VB, 1, VC, 1, 3, 0], F(1, 2, 3, 4), F(10, 100), F(0, 0, 0));
+        }
+
+        /// <summary>
+        /// Numbers written in one string, for test cases.
+        /// </summary>
+        /// <param name="text">
+        /// The numbers, separated by spaces.
+        /// </param>
+        /// <returns>
+        /// The numbers.
+        /// </returns>
+        private static double[] Numbers(string text)
+        {
+            string[] parts = text.Split(' ');
+            double[] values = new double[parts.Length];
+            for (int i = 0; i < parts.Length; i++)
+            {
+                values[i] = double.Parse(parts[i], System.Globalization.CultureInfo.InvariantCulture);
+            }
+
+            return values;
+        }
     }
 }
