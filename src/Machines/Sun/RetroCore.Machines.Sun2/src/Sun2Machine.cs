@@ -1377,6 +1377,8 @@ namespace RetroCore.Machines.Sun2
         /// block also written to the frame buffer.
         /// </summary>
         // A part of the memory map, not one chip: no maker, part number or year is stated.
+        // Copy mode: "The base address selects a 128K region of main memory. Data written into this selected region is also
+        // written into the frame buffer" (Sun-2 Architecture Manual, December 1983, sections 6.2 and 6.3).
         [Chip(0,
             Name = "Main RAM with the bwtwo copy block",
             Description = "Main RAM from the copy block of the bwtwo screen to the end of memory: a write inside the block also goes to the video memory.")]
