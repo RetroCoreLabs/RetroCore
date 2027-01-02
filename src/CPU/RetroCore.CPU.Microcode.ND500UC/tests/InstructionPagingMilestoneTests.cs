@@ -279,6 +279,43 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
         }
 
         /// <summary>
+        /// CALL of a routine whose entry instruction lies across two pages, the second not yet looked up. The entry instruction tests a condition
+        /// that CALL saved (002401B, 002433B) and stops the machine for ever when it is false, and the search for a program page saves a false one
+        /// (012212B). The miss starts the CALL again, so the condition is saved once more and the routine is entered.
+        /// </summary>
+        /// <param name="at">
+        /// Where the entry instruction begins in the first page; 0x800 is the first byte of the second page.
+        /// </param>
+        /// <param name="entry">
+        /// The entry instruction: ENTS, ENTF or ENTM.
+        /// </param>
+        [Test]
+        public void Straddle_EntryOfARoutine([Values(0x7FD, 0x7FE, 0x7FF, 0x800)] int at, [Values(0xB8, 0xDD, 0xDF)] int entry)
+        {
+            const int Start = 0x600;
+            const int CallSavesEntry = 0x4E6;       // 002346B
+            byte[] code = entry switch
+            {
+                0xB8 => [0xB8, 0xCE, 0x01, 0x00],
+                0xDD => [0xDD, 0x00, 0x00, 0x60, 0x00],
+                _ => [0xDF, 0x00, 0x00, 0x60, 0x00, 0xCE, 0x01, 0x00, 0xCE, 0x10, 0x00],
+            };
+            uint target = ProgramLa + (uint)at;
+            byte[] program = new byte[0x240];
+            new byte[] { 0xC3, 0x00, 0x00, (byte)(target >> 8), (byte)target, 0xCD, 0x00 }.CopyTo(program, 0);      // CALL, no arguments
+            code.CopyTo(program, at - Start);
+            new byte[] { 0x0C, 0x07, 0x00 }.CopyTo(program, at - Start + code.Length);                              // W1 := 7, then an illegal code
+            CpuND500UC cpu = ActivatedStart(program, mapProgramPage: true, out Nd3022Model nd3022, out ArrayMicroMemory mem, Start, mapSecondPage: true);
+            mem.Write(CtxBase + 8, 4, 0x5000);              // B
+            mem.Write(CtxBase + (4 * 19), 4, 0x7000);       // TOS
+            mem.Write(0x5008, 4, 0x5100);                   // the next frame of ENTS
+            RunToIdle(cpu);
+            Assert.That(cpu.ExecCount[CallSavesEntry], Is.EqualTo(2), "the miss starts the CALL again");
+            Assert.That((cpu.Regs.X[0], cpu.Regs.B), Is.EqualTo((7u, entry == 0xB8 ? 0x5100u : 0x6000u)));
+            Assert.That(nd3022.Nd100Memory[MsgBase + 14], Is.EqualTo((ushort)0x21), "the illegal code after the entry");
+        }
+
+        /// <summary>
         /// A conditional jump whose displacement is on the next page. The prefetch reads the displacement
         /// when the microword gives PRF,CEOPT or PRF,CEOPF, so the page miss comes after the instruction
         /// has begun. The page is looked up, the jump starts again at its own address, and the
