@@ -63,7 +63,7 @@ namespace RetroCore.Machines.Sun4c.Tests
         /// <summary>
         /// The new disk is the same as before the list could hold other kinds of disk: one unformatted
         /// entry with the drive's cylinders, heads and sectors, any name ending, and a file of exactly
-        /// that many bytes.
+        /// that many bytes, which the drive takes.
         /// </summary>
         [Test]
         public void NewDisk_IsTheSameFileAsBefore()
@@ -88,6 +88,11 @@ namespace RetroCore.Machines.Sun4c.Tests
                     fs.ReadExactly(start);
                 }
                 Assert.That(System.Array.FindIndex(start, b => b != 0), Is.EqualTo(-1), "a new disk starts with zeros");
+
+                // The drive takes the new disk, as the storage window does straight after making it.
+                Assert.That(machine.MountFile("scsi0", 3, path, false), Is.True);
+                Assert.That(machine.IsMounted("scsi0", 3), Is.True);
+                Assert.That(machine.Unmount("scsi0", 3), Is.True);
             }
             finally
             {
