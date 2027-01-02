@@ -15,6 +15,7 @@ namespace RetroCore.Machines.Amiga.Board
     // The battery clock of the Amiga 4000. Fat Gary selects it in the lower half of the area only (amiga-internals,
     // components/battery-clock.md).
     // The place of the clock on the bus. The clock chip is a part of its own in the chip list, with its maker and part number.
+    // No Commodore document for the boards with Fat Gary was found: the text rests on the code and on the note named above.
     [Chip(0,
         Name = "Battery clock port $DC0000 (Fat Gary)",
         Description = "The place on the bus of the battery clock of a board with Fat Gary: address lines A2 to A5 pick a register of the clock chip, on the low four bits of each odd byte.")]

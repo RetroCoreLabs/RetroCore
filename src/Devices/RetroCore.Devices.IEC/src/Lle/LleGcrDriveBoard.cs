@@ -460,7 +460,8 @@ namespace RetroCore.Devices.IEC.Lle
         /// <summary>
         /// Finishes the board once the drive model has built its memory bus (with
         /// <see cref="Via1"/> and <see cref="Via2"/> on it): makes the CPU on that bus and the
-        /// disk mechanism behind VIA2. Called once, from the drive model's constructor.
+        /// disk mechanism behind VIA2. Called once, from the drive model's constructor, after the model has put its
+        /// own chips on the <see cref="Scheduler"/>: the disk turns after all chips had their clock.
         /// </summary>
         /// <param name="bus">
         /// The drive's own memory bus.
@@ -469,8 +470,12 @@ namespace RetroCore.Devices.IEC.Lle
         {
             _bus = bus;
             _cpu = new CpuMOS6502(bus, CpuLevel6502.NMOS, new CpuOptions { Timing = CpuTiming.Accurate });
-            _cpu.AttachBusClock(new BoardClock(this));
             _mechanism = new GcrDriveMechanism(_via2, _cpu);
+
+            // The disk turns with the clock of the board, after the chips had that clock. The CPU reports each of
+            // its bus accesses to the board's scheduler, which gives the chips and the disk that clock first.
+            _scheduler.RegisterDeviceByInterval(new MechanismClock(this), 1, "disk mechanism");
+            _cpu.AttachBusClock(new CpuAccessClock(_scheduler));
         }
 
         /// <summary>
@@ -655,23 +660,17 @@ namespace RetroCore.Devices.IEC.Lle
             SetIrqSource(Via2IrqSource, asserted);
         }
 
-        // The clock the drive's CPU reports its bus accesses to: the drive's own scheduler gets each clock, and
-        // the disk mechanism, which is not a part on that scheduler, moves with it. Nothing pulls the RDY pin low.
-        private sealed class BoardClock : ICpuAccessClock
+        // The disk mechanism as a part on the board's scheduler: it turns the disk for each clock of the board.
+        // The board's clock can be faster than 1 MHz (the 1571 at 2 MHz), which the mechanism has to be told.
+        private sealed class MechanismClock : ISchedulableDevice
         {
             private readonly LleGcrDriveBoard _board;
 
-            public BoardClock(LleGcrDriveBoard board) => _board = board;
+            public MechanismClock(LleGcrDriveBoard board) => _board = board;
 
-            public int BeforeAccess(int clocks, uint address, bool isWrite)
+            public void Clock(in SchedulerTick tick)
             {
-                _board._scheduler.ProcessTicks(clocks);
-                _board._mechanism.Advance(clocks, _board.ClockMultiplier);
-                return 0;
-            }
-
-            public void AfterInstruction(int clocks)
-            {
+                _board._mechanism.Advance((int)tick.Clocks, _board.ClockMultiplier);
             }
         }
     }

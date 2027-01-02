@@ -13,9 +13,10 @@ namespace RetroCore.Chips.Sinclair
     /// How long the ULA makes the processor wait when both want the picture memory.
     /// </summary>
     /// <remarks>
-    /// <para><b>Not used by a machine yet</b></para>
-    /// This class only calculates. To use it, the processor must ask at the start of each of its memory and port cycles,
-    /// and the Z80 of this project reports its time only after a whole instruction.
+    /// <para><b>How it is used</b></para>
+    /// This class only calculates. The machine asks it at the start of each memory cycle of the processor, in each
+    /// T-state of a port cycle and in each T-state in which the processor only works inside, and makes the processor
+    /// wait that long.
     /// <para><b>The pattern</b></para>
     /// In each group of 8 T-states the ULA fetches four bytes. A memory cycle that starts in the first six T-states of the
     /// pattern waits 6, 5, 4, 3, 2 or 1 T-states, in the last two it does not wait. The pattern starts 3 T-states before

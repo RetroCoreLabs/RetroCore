@@ -45,6 +45,9 @@ namespace RetroCore.Machines.AtariST
     /// </para>
     /// </remarks>
     // Board logic, not a chip with a part number: no maker, part number or year is stated.
+    // The four addresses $FFFC00, $FFFC02, $FFFC04 and $FFFC06: Atari ST Internals (Abacus Software), pages 47 and 62 (figure
+    // 1.7-1, I/O assignments). That A1 picks the register follows from those addresses; the upper byte of the bus rests on
+    // the code.
     [Chip(0,
         Name = "ACIA address decoder $FFFC00-$FFFC07",
         Description = "Board logic that puts the two MC6850 chips, keyboard and MIDI, on the upper byte of the bus with address line A1 as their register select.")]

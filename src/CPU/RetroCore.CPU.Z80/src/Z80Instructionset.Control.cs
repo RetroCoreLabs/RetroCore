@@ -107,8 +107,13 @@ namespace RetroCore.CPU.Z80
 
         private void TakeJR()
         {
+            // Five T-states to add the displacement, with the address of the displacement byte on the bus
+            // (Zilog p. 265: 12 (4, 3, 5); Sinclair Wiki, "Contended memory": pc+1:1 x 5).
+            Idle(LastByteAddress, 5);
             _regs.State.PC = (ushort)_regs.fetched!.EffectiveAddress;
-            _regs.State.Cycles = 12;
+            // 5 more than not taken: 12 in place of 7. Added, not set, so the 4 T-states of a DD or FD prefix in
+            // front of the instruction stay counted.
+            _regs.State.Cycles += 5;
         }
 
         // ─── DJNZ e ────────────────────────────────────────────────────────
@@ -118,8 +123,10 @@ namespace RetroCore.CPU.Z80
             _regs.State.B--;
             if (_regs.State.B != 0)
             {
+                // As JR (Zilog p. 278: 13 (5, 3, 5)).
+                Idle(LastByteAddress, 5);
                 _regs.State.PC = (ushort)_regs.fetched!.EffectiveAddress;
-                _regs.State.Cycles = 13;
+                _regs.State.Cycles += 5;   // 13 in place of 8; added for the same reason as in TakeJR
             }
         }
 
@@ -131,6 +138,9 @@ namespace RetroCore.CPU.Z80
             // the 3-byte CALL — so it IS the return address. callerPc = PC − 3.
             uint returnPc = _regs.State.PC;
             uint targetPc = _regs.fetched!.OperandData;
+            // The read of the high address byte is one T-state longer when the call is made (Zilog p. 281:
+            // 17 (4, 3, 4, 3, 3); Sinclair Wiki, "Contended memory": pc+2:1).
+            Idle(LastByteAddress, 1);
             PushWord(_regs.State.PC);
             _regs.State.PC = (ushort)targetPc;
             _cpu.CallStack?.OnCall(callerPc: returnPc - 3u, targetPc: targetPc, returnPc: returnPc);
@@ -149,9 +159,10 @@ namespace RetroCore.CPU.Z80
         {
             uint returnPc = _regs.State.PC;
             uint targetPc = _regs.fetched!.OperandData;
+            Idle(LastByteAddress, 1);   // as CALL nn
             PushWord(_regs.State.PC);
             _regs.State.PC = (ushort)targetPc;
-            _regs.State.Cycles = 17;
+            _regs.State.Cycles += 7;   // 17 in place of 10; added for the same reason as in TakeJR
             _cpu.CallStack?.OnCall(callerPc: returnPc - 3u, targetPc: targetPc, returnPc: returnPc);
         }
 
@@ -175,7 +186,7 @@ namespace RetroCore.CPU.Z80
         private void TakeRET()
         {
             _regs.State.PC = PopWord();
-            _regs.State.Cycles = 11;
+            _regs.State.Cycles += 6;   // 11 in place of 5; added for the same reason as in TakeJR
             _cpu.CallStack?.OnReturn(_regs.State.PC);
         }
 

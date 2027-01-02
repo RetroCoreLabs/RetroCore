@@ -52,11 +52,16 @@ namespace RetroCore.Chips.Apple.ADB
     /// 342S0440's clock, matching the 2 MHz timebase ADBBus's pulse-width thresholds were derived
     /// for). This is the LLE path that carries real keyboard/mouse traffic to/from the System.</para>
     /// </remarks>
-    // Maker and part number: DOCS/ADB_Transceiver_Protocol.md of this package ("Apple 342S0440-B ADB Transceiver"). No year is stated: none was read in a document.
+    // Part number 342S0440-B: DOCS/ADB_Transceiver_Protocol.md of this package ("Apple 342S0440-B ADB Transceiver"), and the
+    // label on the chip of a Macintosh SE/30 as the Tinker Different forum thread "Macintosh SE - PLCC ADB Adapter board"
+    // gives it.
+    // What it is: "ADB transceiver IC, a 4-bit microcontroller that drives the bus and reads the status of the ADB devices"
+    // (Guide to the Macintosh Family Hardware, second edition, page 289). The book and the program in the chip do not agree
+    // on the kind of processor: the book says 4-bit, the program is PIC1654S code (the package document).
+    // No maker and no year are stated: no document was found that says who made the chip or when.
     [Chip(0,
         Name = "Apple ADB Modem",
         Description = "ADB transceiver between the Macintosh and its keyboard and mouse line, run from the chip's own PIC1654S program.",
-        Manufacturer = "Apple",
         PartNumber = "342S0440-B")]
     public sealed class AppleADBModemPic : AppleADBModem
     {

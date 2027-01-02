@@ -17,7 +17,7 @@ namespace RetroCore.CPU.Z80.Tests
         [Test]
         public void TheOptions_FollowTheRuleOfEveryCpu()
         {
-            CpuOptionsCheck.FollowTheRule(CpuTimings.Normal, options => new CpuZ80(new CpuZ80TestFixture.TestBus(), options));
+            CpuOptionsCheck.FollowTheRule(CpuTimings.Normal | CpuTimings.Accurate, options => new CpuZ80(new CpuZ80TestFixture.TestBus(), options));
         }
     }
 }

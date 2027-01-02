@@ -47,6 +47,8 @@ namespace RetroCore.Machines.Sun4c
     ///  - a DVMA access, or a CPU access while the cache is on, while this path is in use.
     /// </remarks>
     // A part of the memory map, not one chip: no maker, part number or year is stated.
+    // The parity control register: "T Parity Test. When set, inverse parity is generated." and "N Parity Check. Enables
+    // parity checking." (SPARCstation 1 S4 Chip Set, 960-1043-03, January 1990, programmer's model, memory error registers).
     [Chip(0,
         Name = "Main memory parity",
         Description = "Main RAM with its parity bits: the path an access takes while a parity test runs or a byte holds inverse parity.")]

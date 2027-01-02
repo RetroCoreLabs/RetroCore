@@ -22,9 +22,12 @@ namespace RetroCore.Chips.Creative
     /// <para>No address line takes part (no decoder sits on P0 or P2), so every address of the
     /// 64 KB space reaches the same two latches. The DSP 2.02 program only uses MOVX @R0.</para>
     /// </remarks>
-    // Two latches on the card, not one chip: no maker, part number or year is stated.
+    // U18 and U19, two 74LS374, are the latches of the Snark Barker, Eric Schlaepfer's copy of the Sound Blaster 1.0 (its
+    // parts list, SnarkBarker.csv, and the block "Bidirectional DSP bus latch" of its schematic). No schematic of the Sound
+    // Blaster 2.0 was found, so which chips hold the two bytes on that card is not known: no part number, maker or year is
+    // stated.
     [Chip(0,
-        Name = "DSP mailbox latches (U18, U19)",
+        Name = "DSP mailbox latches",
         Description = "The two one-byte latches through which the PC and the 8051 of the Sound Blaster DSP hand each other bytes.")]
     public sealed class SoundBlaster20DspMailboxes : IMemoryDevice
     {

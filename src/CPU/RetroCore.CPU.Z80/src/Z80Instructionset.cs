@@ -111,6 +111,7 @@ namespace RetroCore.CPU.Z80
             RegisterDDFDPrefix();
             RegisterEDPrefix();
             RegisterDDCBFDCBPrefix();
+            SetIdleAfterFetch();
         }
 
         /// <summary>

@@ -31,9 +31,12 @@ namespace RetroCore.Chips.Sun.Sun4mBus
     /// is always read.
     /// </remarks>
     // A part of the memory map, not one chip: no maker, part number or year is stated.
+    // Four banks of up to 32 MB, and an empty one ("will complete, but it's result will be unknown and may cause a parity
+    // error"): SPARCclassic Engine OEM Technical Manual, Part Two, microSPARC Reference (801-3137-10, April 1993), sections
+    // 7.0.2.1 and 7.0.2.2. That a read gives what the data lines last carried is the rule of this program, not the manual's.
     [Chip(0,
         Name = "Empty DRAM bank (microSPARC)",
-        Description = "One 32 MB bank of main memory with no SIMMs fitted: a write stores nothing and a read finds what the data lines last carried.")]
+        Description = "One 32 MB bank of main memory with no SIMMs fitted: a write stores nothing; the manual calls what a read gives unknown, and here it is what the data lines last carried.")]
     public sealed class MicroSparcEmptyDramBank : ChipBase, IMemoryDevice
     {
         private readonly uint _baseAddress;

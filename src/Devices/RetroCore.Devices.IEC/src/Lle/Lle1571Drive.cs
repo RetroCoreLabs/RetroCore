@@ -363,15 +363,16 @@ namespace RetroCore.Devices.IEC.Lle
             // ROM read-only overlay at $8000-$FFFF (enabled = always present).
             bus.InstallOverlay(RomBase, RomEnd, _rom, readOnly: true, "1571-ROM", enabled: true);
 
-            // The drive CPU and the disk mechanism behind VIA2 (shared with the 1541).
-            CompleteBoard(bus);
-
             // The CIA and the WD1770 tick once per drive CPU cycle like the VIAs. The WD1770 is
             // scheduled directly (NOT the memory window): its Accurate-timing BUSY completion
             // advances from the emulated nanoseconds carried by Clock(in SchedulerTick), so BUSY
             // clears at the modelled command-completion time as the drive CPU runs.
             Scheduler.RegisterDeviceByInterval(_cia, 1, "1571-CIA");
             Scheduler.RegisterDeviceByInterval(_fdc, 1, "1571-WD1770");
+
+            // The drive CPU and the disk mechanism behind VIA2 (shared with the 1541). After the chips above: the
+            // disk turns when all chips had their clock.
+            CompleteBoard(bus);
 
             // The 2 MHz routines poll byte-ready on VIA1 port A bit 7 (0 = a byte is waiting).
             Mechanism.OnByteReadyLatchChanged += OnByteReadyLatchChanged;

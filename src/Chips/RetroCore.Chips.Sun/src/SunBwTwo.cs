@@ -719,9 +719,10 @@ namespace RetroCore.Chips.Sun
         /// The video memory, as a device of its own.
         /// </summary>
         // A part of the memory map, not one chip: no maker, part number or year is stated.
+        // 128 KB: "a 128 KByte block of 16-bit words" (Sun-2 Architecture Manual, December 1983, section 6.2).
         [Chip(0,
             Name = "bwtwo video memory",
-            Description = "The video memory of the bwtwo black-and-white screen.")]
+            Description = "The 128 KB video memory of the bwtwo black-and-white screen.")]
         private sealed class FramebufferRam : IMemoryDevice, IMovableDevice
         {
             internal readonly byte[] Bytes = new byte[VideoMemorySize];
@@ -786,6 +787,7 @@ namespace RetroCore.Chips.Sun
         /// </summary>
         [ChipRegisterMap(typeof(SunP4MonitorSenseRegister))]
         // Board logic, not a chip with a part number: no maker, part number or year is stated.
+        // The bit is from the SunOS header the summary names. No copy of that header was found to read: the text rests on the code.
         [Chip(0,
             Name = "bwtwo monitor sense register",
             Description = "Read-only register that tells the size of the screen: bit 7 is 1 for the screen of 1152 by 900.")]

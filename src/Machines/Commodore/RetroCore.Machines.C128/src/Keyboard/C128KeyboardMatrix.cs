@@ -91,6 +91,8 @@ namespace RetroCore.Machines.C128.Keyboard
     /// </para>
     /// </remarks>
     // A key matrix, not a chip: no maker, part number or year is stated.
+    // Columns C0 to C7 on $DC00, rows R0 to R7 on $DC01 and K0 to K2 on bits 0 to 2 of $D02F: Commodore 128 Programmer's
+    // Reference Guide, page 642 (the keyboard connector) and page 589 (register 53295 of the VIC chip).
     [Chip(0,
         Name = "Keyboard matrix",
         Description = "The key matrix of the C128: 8 columns driven by port A of CIA 1 and three more, K0 to K2, by register $D02F of the VIC, all read on port B of CIA 1.")]

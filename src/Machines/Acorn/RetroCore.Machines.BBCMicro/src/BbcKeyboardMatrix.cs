@@ -46,6 +46,11 @@ namespace RetroCore.Machines.BBCMicro
     /// </para>
     /// </remarks>
     // A key matrix, not a chip: no maker, part number or year is stated.
+    // 10 columns by 8 rows: The Advanced User Guide for the BBC Micro, figure J.2 (keyboard circuit diagram, page 490). A
+    // 74LS163 counter and a 7445 decoder drive the columns from PA0 to PA3, a 74LS251 picks the row from PA4 to PA6 and puts
+    // the key on PA7, and a 74LS30 gives CA2.
+    // 13 columns on the Master: "The keyboard is accessed as a matrix of 8 rows by 13 columns" (Advanced Reference Manual for
+    // the BBC Master Series, page 33; the keyboard encoder is IC16, page 24).
     [Chip(0,
         Name = "Keyboard matrix",
         Description = "The key matrix of the BBC Micro, 10 columns by 8 rows (13 columns with the keypad of the Master), scanned through port A of the system VIA.")]

@@ -24,6 +24,7 @@ namespace RetroCore.Devices.Isa
     /// them but the software).
     /// </remarks>
     // A part of the memory map, not one chip: no maker, part number or year is stated.
+    // It stands for the memory chips of any card, so no document belongs to it: the text rests on the code.
     [Chip(0,
         Name = "Card memory",
         Description = "Read and write memory on an expansion card, at a fixed address on the bus; it keeps its bytes over a reset of the machine.")]

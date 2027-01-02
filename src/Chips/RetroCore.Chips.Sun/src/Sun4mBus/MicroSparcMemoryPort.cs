@@ -22,6 +22,7 @@ namespace RetroCore.Chips.Sun.Sun4mBus
     /// those spaces and hands its bytes to <see cref="MicroSparcMemorySystem"/>.
     /// </remarks>
     // A part of the memory map, not one chip: no maker, part number or year is stated.
+    // No document describes this part: it is how the program sorts the accesses to main memory, and the text rests on the code.
     [Chip(0,
         Name = "Main memory port (microSPARC)",
         Description = "Main memory as one kind of processor access reaches it: an instruction fetch or a data access, through the cache or past it.")]

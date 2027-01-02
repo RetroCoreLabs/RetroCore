@@ -44,6 +44,12 @@ namespace RetroCore.Machines.ZXSpectrum.Tests
             machine.Bus.WriteMemory(LoopAddress + 1, 0xFE);
             machine.Z80.Registers.PC = LoopAddress;
 
+            // The processor alone. The machine gives the Z80 a clock that steps the ULA and the other chips on
+            // every bus cycle; with it on, this loop would measure the whole machine, which
+            // ZXSpectrumRunPerfTests does. It is taken off here, so the figure and the stored history stay
+            // what they always were: Z80 instructions a second through the Spectrum's memory, no chips stepped.
+            machine.Z80.AttachBusClock(null);
+
             string perfFolder = ResolvePerfFolder();
             PerfRunOutcome outcome = PerfHarness.RunAndRecord(
                 cpuPackage: CpuPackage,

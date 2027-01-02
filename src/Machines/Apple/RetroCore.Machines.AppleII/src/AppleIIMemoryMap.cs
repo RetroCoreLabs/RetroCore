@@ -38,6 +38,8 @@ namespace RetroCore.Machines.AppleII
     /// </list>
     /// </summary>
     // A part of the memory map, not one chip: no maker, part number or year is stated.
+    // Main and auxiliary memory, the bank-switched memory at $D000 to $FFFF and the soft switches: Apple IIe Technical
+    // Reference Manual, chapter 4 ("Bank-Switched Memory", page 79, with figure 4-3).
     [Chip(0,
         Name = "Memory map",
         Description = "All memory of the Apple II and IIe outside the I/O page $C000-$C0FF: main and auxiliary RAM, the language card RAM and the ROMs, switched by the soft switches.")]

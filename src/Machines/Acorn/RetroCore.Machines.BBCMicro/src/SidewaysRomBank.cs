@@ -35,6 +35,10 @@ namespace RetroCore.Machines.BBCMicro
     /// reset (the OS only re-scans them; it never clears them).</para>
     /// </remarks>
     // A part of the memory map, not one chip: no maker, part number or year is stated.
+    // 16 slots: "Up to 16 paged ROMS are therefore catered for, 4 of which are on the main circuit board" (The Advanced User
+    // Guide for the BBC Micro, chapter 21, page 395). On the B+ the data lines D0 to D3 of a write to &FE30 are held in the
+    // latch IC45, and the board has five sockets (IC35, 44, 57, 62 and 68) for ROMs of 8, 16 or 32 KB: Acorn BBC
+    // Microcomputer Service Manual, October 1985, sections 5.1 and 5.4.1.
     [Chip(0,
         Name = "Sideways ROM sockets $8000-$BFFF",
         Description = "The 16 paged ROM and RAM slots of 16 KB that share the addresses $8000-$BFFF; the low four bits of ROMSEL ($FE30) pick the one that is seen.")]

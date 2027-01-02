@@ -39,6 +39,7 @@ namespace RetroCore.Chips.Sun
     /// return 0 and writes are lost, with no error. See the file comment for the sources.
     /// </summary>
     // A part of the memory map, not one chip: no maker, part number or year is stated.
+    // No Sun document gives this: the text rests on what was read in the boot PROM, as the file comment tells.
     [Chip(0,
         Name = "Empty memory slots (SS10/SS20)",
         Description = "Addresses of the memory slots of a SPARCstation 10 or 20 where no module is fitted: a read gives 0 and a write is lost, with no error.")]

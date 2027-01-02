@@ -82,6 +82,7 @@ namespace RetroCore.CPU.Z80
         {
             ushort ea = EffIdx(isIY);
             byte v = _bus.ReadMemory(ea);
+            Idle(ea, 1);   // the read is one T-state longer: (4, 4, 3, 5, 4, ...), Zilog p. 217, 247, 255
             byte result;
             bool newCarry;
             bool oldCarry = _regs.State.F.HasFlag(Z80Flags.C);
@@ -115,6 +116,7 @@ namespace RetroCore.CPU.Z80
         {
             ushort ea = EffIdx(isIY);
             byte v = _bus.ReadMemory(ea);
+            Idle(ea, 1);   // the read is one T-state longer: (4, 4, 3, 5, 4, ...), Zilog p. 217, 247, 255
             byte masked = (byte)(v & (1 << bit));
             Z80Flags f = _regs.State.F & Z80Flags.C;
             f |= Z80Flags.H;
@@ -131,6 +133,7 @@ namespace RetroCore.CPU.Z80
         {
             ushort ea = EffIdx(isIY);
             byte v = _bus.ReadMemory(ea);
+            Idle(ea, 1);   // the read is one T-state longer: (4, 4, 3, 5, 4, ...), Zilog p. 217, 247, 255
             byte mask = (byte)(1 << bit);
             byte result = setBit ? (byte)(v | mask) : (byte)(v & ~mask);
             _bus.WriteMemory(ea, result);

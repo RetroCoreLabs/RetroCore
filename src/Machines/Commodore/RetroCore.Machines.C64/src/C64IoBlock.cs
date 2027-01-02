@@ -48,6 +48,9 @@ namespace RetroCore.Machines.C64
     /// because the PLA selects that ROM for reads only.
     /// </remarks>
     // A part of the memory map, not one chip: no maker, part number or year is stated.
+    // CHAREN, which shows the I/O devices or the character ROM at $D000-$DFFF, and the list of what lies where in the I/O
+    // area: Commodore 64 Programmer's Reference Guide, pages 261 and 262. That book does not name the PLA: its part stands in
+    // the remarks above with its source.
     [Chip(0,
         Name = "I/O area $D000-$DFFF",
         Description = "The addresses $D000-$DFFF of the C64, which show the I/O chips with the colour RAM, the character ROM or the RAM under them, as the PLA sets it from the port of the 6510.")]

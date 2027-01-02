@@ -87,7 +87,13 @@ namespace RetroCore.CPU.Z80
         // Slot 6 is (HL), not a register — routed through the bus.
         private byte ReadCbOperand(int regIdx)
         {
-            return regIdx == 6 ? _bus.ReadMemory(HL) : ReadGpr(regIdx);
+            if (regIdx != 6) return ReadGpr(regIdx);
+
+            // The read of (HL) is one T-state longer: RLC (HL) 15 (4, 4, 4, 3), BIT b,(HL) 12 (4, 4, 4)
+            // (Zilog p. 215, 245).
+            byte value = _bus.ReadMemory(HL);
+            Idle(HL, 1);
+            return value;
         }
 
         private void WriteCbOperand(int regIdx, byte value)
