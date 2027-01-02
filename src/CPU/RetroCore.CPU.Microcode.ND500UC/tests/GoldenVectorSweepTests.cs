@@ -378,6 +378,34 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
         }
 
         /// <summary>
+        /// Clears the register files and both memory management systems, and lets the start of the microprogram fill them again.
+        /// </summary>
+        /// <remarks>
+        /// The processor is shared by all cases. A case that stops the process leaves that in the registers of the microprogram, and one that switches
+        /// paging on leaves it in the scratch files, from where the trap routine takes it back.
+        /// </remarks>
+        /// <param name="cpu">
+        /// The processor. It is in IDLE afterwards.
+        /// </param>
+        private static void StartAgain(CpuND500UC cpu)
+        {
+            Array.Clear(cpu.Regs.Am);
+            Array.Clear(cpu.Regs.Al);
+            cpu.Regs.Imm.Reset();
+            cpu.Regs.Dmm.Reset();
+            cpu.Regs.S2 = 0;
+            cpu.Regs.TrapLatched = false;
+            cpu.Regs.ProgramPageMissing = false;
+            cpu.Prefetch.Clear();
+            cpu.State = default;
+            ITagOutSink? sink = cpu.IoSink;
+            cpu.IoSink = null;
+            Assert.That(cpu.RunUntil(IdleLow, IdleHigh, 200), Is.True, "the microprogram did not reach IDLE");
+            cpu.Run(10);
+            cpu.IoSink = sink;
+        }
+
+        /// <summary>
         /// Runs one golden vector on the shared, already-booted engine.
         /// </summary>
         /// <param name="v">
@@ -408,6 +436,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
             JsonElement iRegs = v.GetProperty("initial").TryGetProperty("regs", out JsonElement ir) ? ir : default;
 
             // ---- restore the post-boot microengine state + seed registers ----
+            StartAgain(cpu);
             cpu.State = bootState;
             // The processor is shared by all cases. A case that ends in a jump to itself has the constant of
             // the next instruction in the data-in register; that is no loss in the case that follows.
@@ -2657,7 +2686,6 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
 
                 // ── THE REST, each its own question.
                 { "BITFIELD_getb.json", 24 },     // the buddy-table allocator; 84 of its vectors DO match
-                { "BRANCH_jumpg.json", 12 },      // JUMPG; 24 match
             };
 
             int notFoundAccounted = 0;

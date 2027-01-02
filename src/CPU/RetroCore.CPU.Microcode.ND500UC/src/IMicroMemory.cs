@@ -55,6 +55,52 @@ namespace RetroCore.CPU.Microcode.ND500UC
         /// The value, right-aligned; bits above the width are ignored.
         /// </param>
         void Write(uint byteAddress, int byteWidth, uint value);
+
+        /// <summary>
+        /// Reads a big-endian value, when there is memory at the address.
+        /// </summary>
+        /// <remarks>
+        /// A memory that has an end, or holes, answers false for an address with nothing behind it, and the processor then does what the machine does
+        /// when memory does not answer. A memory that does not say otherwise answers for every address.
+        /// </remarks>
+        /// <param name="byteAddress">
+        /// The byte address of the most significant byte.
+        /// </param>
+        /// <param name="byteWidth">
+        /// The access width: 1, 2 or 4 bytes.
+        /// </param>
+        /// <param name="value">
+        /// The value, right-aligned; 0 when there is no memory there.
+        /// </param>
+        /// <returns>
+        /// True when the memory answered.
+        /// </returns>
+        bool TryRead(uint byteAddress, int byteWidth, out uint value)
+        {
+            value = Read(byteAddress, byteWidth);
+            return true;
+        }
+
+        /// <summary>
+        /// Writes a big-endian value, when there is memory at the address.
+        /// </summary>
+        /// <param name="byteAddress">
+        /// The byte address of the most significant byte.
+        /// </param>
+        /// <param name="byteWidth">
+        /// The access width: 1, 2 or 4 bytes.
+        /// </param>
+        /// <param name="value">
+        /// The value, right-aligned; bits above the width are ignored.
+        /// </param>
+        /// <returns>
+        /// True when the memory answered; false when there is no memory there, and nothing was written.
+        /// </returns>
+        bool TryWrite(uint byteAddress, int byteWidth, uint value)
+        {
+            Write(byteAddress, byteWidth, value);
+            return true;
+        }
     }
 
     /// <summary>
@@ -134,6 +180,40 @@ namespace RetroCore.CPU.Microcode.ND500UC
                 Bytes[byteAddress + (uint)i] = (byte)value;
                 value >>= 8;
             }
+        }
+
+        /// <inheritdoc/>
+        public bool TryRead(uint byteAddress, int byteWidth, out uint value)
+        {
+            value = 0;
+            if (byteAddress + (ulong)(uint)byteWidth > (ulong)Bytes.Length)
+            {
+                return false;
+            }
+
+            for (int i = 0; i < byteWidth; i++)
+            {
+                value = (value << 8) | Bytes[byteAddress + i];
+            }
+
+            return true;
+        }
+
+        /// <inheritdoc/>
+        public bool TryWrite(uint byteAddress, int byteWidth, uint value)
+        {
+            if (byteAddress + (ulong)(uint)byteWidth > (ulong)Bytes.Length)
+            {
+                return false;
+            }
+
+            for (int i = byteWidth - 1; i >= 0; i--)
+            {
+                Bytes[byteAddress + (uint)i] = (byte)value;
+                value >>= 8;
+            }
+
+            return true;
         }
     }
 }

@@ -394,6 +394,23 @@ namespace RetroCore.CPU.Microcode.ND500UC
         /// cache model).</summary>
         public uint Sts0 => (Sts & StsMwtr) != 0 ? 1u << 4 : 0u;
 
+        /// <summary>
+        /// The memory did not answer: sets the timeout bit, bit 10 of status register 1 (5017 sheet 4, flip-flop 2H; sheet 6, buffer 19B).
+        /// </summary>
+        /// <remarks>
+        /// The channel bits of status register 2 are not set here. Latch 3H keeps the waiting requests REQ0 to REQ7 at the timeout, and which of
+        /// them wait comes from three PROMs (29F, 29G, 29H on sheet 4, from the low address bits and the byte count) whose contents we do not have.
+        /// The microprogram puts those eight bits in the trap record (011177B, 011220B), so they are missing there after a timeout.
+        /// </remarks>
+        /// <returns>
+        /// True when the timeout trap is on: bit 7 of control register 1 (TIMOE, register 4B).
+        /// </returns>
+        public bool MemoryTimeout()
+        {
+            Sts1Upper |= 1u << 10;
+            return (Con1 & (1u << 7)) != 0;
+        }
+
         // ── ISTS1/DSTS1 + ISTS2/DSTS2 - the cache/memory MODULE error detail
         // (milestone B3). NEC-01 §3.17.4.1:
         //   STS1 bits 0-3  = memory parity error, byte 0-3
@@ -1250,6 +1267,14 @@ namespace RetroCore.CPU.Microcode.ND500UC
             // module's byte appears in STS1 bits 7-0 (NEC-01 §3.17.4.2), which
             // is what the 44B/51B collector's module scan walks (011202B).
             Con1 = value;
+            if ((value & (1u << 3)) != 0)
+            {
+                // Bit 3, "clear block" (NEC-01 3.17.4.2). 5017 sheet 6: XD3 with the write clock gives OCLE, which clears the timeout flip-flop 2H
+                // (sheet 4). It also sets back the "blocked" bit, bit 7 of status register 0, which is not modelled: flip-flop 17F takes the trap
+                // at the clock PO (sheet 5), and when PO comes for a request that fails is not settled.
+                Sts1Upper &= ~(1u << 10);
+            }
+
             if ((value & (1u << 4)) != 0)
             {
                 Unlock();

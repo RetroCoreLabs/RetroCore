@@ -146,6 +146,24 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
         }
 
         /// <summary>
+        /// A program page that is in the tables but has no memory behind it is a memory timeout on the instruction side: cause 106 (011133B, 011134B
+        /// to 011143B).
+        /// </summary>
+        [Test]
+        public void ProgramPage_WithNoMemoryBehindIt_IsAMemoryTimeout()
+        {
+            const uint PageOutsideTheMemory = 100;      // 32 KB of memory is pages 0 to 15
+            CpuND500UC cpu = ActivatedStart(new byte[] { 0x54, 0x02, 0x00 }, mapProgramPage: true, out Nd3022Model nd3022, out ArrayMicroMemory mem);
+            mem.Write(IndexPage * 2048 + ProgLaPage * 2, 2, PageOutsideTheMemory);
+            RunToIdle(cpu);
+
+            Assert.That(cpu.ExecCount[0x1263], Is.EqualTo(1), "011143B, cause 106, ran once");
+            Assert.That(cpu.ExecCount[0x1265], Is.Zero, "011145B, the cause of a translation fault, did not run");
+            Assert.That(cpu.Regs.X[0], Is.EqualTo(0x11111111u), "no instruction ran");
+            Assert.That(cpu.Regs.Imm.Sts1Upper & 0x0400, Is.Zero, "the timeout is cleared (011341B)");
+        }
+
+        /// <summary>
         /// THE MILESTONE: instruction fetches translate through the IMM. The
         /// first fetch (PRF,START at 011400) misses the ITSB, the REAL
         /// instruction walker (012207+) maps the page through the PROGRAM
