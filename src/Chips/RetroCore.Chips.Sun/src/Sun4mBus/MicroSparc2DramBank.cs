@@ -72,6 +72,10 @@ namespace RetroCore.Chips.Sun.Sun4mBus
     /// With PE set the read of an empty bank throws, because "may cause a parity error" does not
     /// say whether it does.
     /// </remarks>
+    // A part of the memory map, not one chip: no maker, part number or year is stated.
+    [Chip(0,
+        Name = "DRAM bank (microSPARC-II)",
+        Description = "One 32 MB bank of main memory behind the memory controller of the microSPARC-II, fitted with 8, 16 or 32 MB or left empty, with its parity bits.")]
     public sealed class MicroSparc2DramBank : ChipBase, IMemoryDevice
     {
         private readonly uint _baseAddress;

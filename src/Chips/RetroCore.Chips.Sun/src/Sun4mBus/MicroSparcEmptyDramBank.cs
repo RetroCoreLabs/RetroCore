@@ -30,6 +30,10 @@ namespace RetroCore.Chips.Sun.Sun4mBus
     /// back, and an LX or Classic has three banks of the four the processor decodes, so the fourth
     /// is always read.
     /// </remarks>
+    // A part of the memory map, not one chip: no maker, part number or year is stated.
+    [Chip(0,
+        Name = "Empty DRAM bank (microSPARC)",
+        Description = "One 32 MB bank of main memory with no SIMMs fitted: a write stores nothing and a read finds what the data lines last carried.")]
     public sealed class MicroSparcEmptyDramBank : ChipBase, IMemoryDevice
     {
         private readonly uint _baseAddress;

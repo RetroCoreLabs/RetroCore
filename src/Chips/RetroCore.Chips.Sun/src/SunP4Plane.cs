@@ -13,6 +13,10 @@ namespace RetroCore.Chips.Sun
     /// <summary>
     /// One plane of a P4 screen card, as memory of its own: a machine puts it at the plane's address.
     /// </summary>
+    // A part of the memory map, not one chip: no maker, part number or year is stated.
+    [Chip(0,
+        Name = "P4 screen card plane",
+        Description = "One plane of the memory of a P4 colour screen card: the overlay, the enable or the colour plane.")]
     internal sealed class SunP4Plane : IMemoryDevice, IMovableDevice
     {
         public event AddressesChangedHandler? AddressesChanged;

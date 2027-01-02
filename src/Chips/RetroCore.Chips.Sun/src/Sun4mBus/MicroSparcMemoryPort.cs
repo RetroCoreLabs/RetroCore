@@ -21,6 +21,10 @@ namespace RetroCore.Chips.Sun.Sun4mBus
     /// that knows the page's C bit and the cache enables (5.0.10, 6.0.8). One port sits in each of
     /// those spaces and hands its bytes to <see cref="MicroSparcMemorySystem"/>.
     /// </remarks>
+    // A part of the memory map, not one chip: no maker, part number or year is stated.
+    [Chip(0,
+        Name = "Main memory port (microSPARC)",
+        Description = "Main memory as one kind of processor access reaches it: an instruction fetch or a data access, through the cache or past it.")]
     public sealed class MicroSparcMemoryPort : ChipBase, IMemoryDevice
     {
         private readonly MicroSparcMemorySystem _memory;

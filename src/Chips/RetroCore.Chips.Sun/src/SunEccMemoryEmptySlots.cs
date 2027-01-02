@@ -38,6 +38,10 @@ namespace RetroCore.Chips.Sun
     /// An address range of the SS10 / SS20 memory slot space where no module answers: reads
     /// return 0 and writes are lost, with no error. See the file comment for the sources.
     /// </summary>
+    // A part of the memory map, not one chip: no maker, part number or year is stated.
+    [Chip(0,
+        Name = "Empty memory slots (SS10/SS20)",
+        Description = "Addresses of the memory slots of a SPARCstation 10 or 20 where no module is fitted: a read gives 0 and a write is lost, with no error.")]
     public sealed class SunEccMemoryEmptySlots : ChipBase, IMemoryDevice
     {
         private readonly uint _start;
