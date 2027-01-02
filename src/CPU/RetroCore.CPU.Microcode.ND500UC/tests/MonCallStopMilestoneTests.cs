@@ -649,5 +649,71 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
             Assert.That(m[MsgBase + 11], Is.EqualTo((ushort)0x149), "the number of the call");
             Assert.That(cpu.ExecCount[0x11E1], Is.EqualTo(1), "010741B");
         }
+
+        // Sends a read (10B) or write (11B) of the data memory of the process that has just stopped in its monitor call: ND-500 address
+        // 2040 hex, ND-100 address BufferWord, and a number of bytes (guide ND-05.012.01, 13.5 and 13.6). The data side of this process
+        // has paging off.
+        private static ushort[] DataMemoryMessage(ushort function, ushort count, out ArrayMicroMemory mem)
+        {
+            CpuND500UC cpu = ActivatedMonStart(out Nd3022Model nd3022, out mem, out _);
+            RunToIdle(cpu);
+            for (uint i = 0; i < 32; i++)
+            {
+                mem.Bytes[0x2040 + i] = (byte)(0xB0 + i);
+            }
+
+            ushort[] m = nd3022.Nd100Memory;
+            for (int i = 0; i < 24; i++)
+            {
+                m[BufferWord + i] = function == 8 ? (ushort)0x5555 : (ushort)(0xC0C1 + 0x202 * i);
+            }
+
+            m[MsgBase + 2] = 1;
+            m[MsgBase + 6] = function;
+            m[MsgBase + 7] = 0;
+            m[MsgBase + 8] = 0x2040;
+            m[MsgBase + 9] = 0;
+            m[MsgBase + 10] = BufferWord;
+            m[MsgBase + 11] = count;
+            nd3022.Activate(MsgBase);
+            cpu.Regs.S2 = 1u << 5;
+            RunToIdle(cpu);
+            Assert.That(m[MsgBase + 2], Is.EqualTo((ushort)3), "answered");
+            return m;
+        }
+
+        /// <summary>
+        /// Message function 10B reads the data memory of a process for the ND-100 (010010B to 010035B): words of 32 bits as long as the
+        /// count lasts, then 16 bits, then one byte, which goes to the high half of the ND-100 word and leaves the low half.
+        /// </summary>
+        /// <param name="count">
+        /// The number of bytes asked for.
+        /// </param>
+        [Test]
+        public void Micfu10_ReadsTheDataMemoryOfTheProcess([Values(0, 1, 2, 3, 4, 12, 13, 14, 15)] int count)
+        {
+            ushort[] m = DataMemoryMessage(8, (ushort)count, out _);
+            for (int i = 0; i < 40; i++)
+            {
+                Assert.That(BufferByte(m, i), Is.EqualTo(i < count ? 0xB0 + i : 0x55), $"byte {i} of the ND-100 buffer");
+            }
+        }
+
+        /// <summary>
+        /// Message function 11B writes the data memory of a process from the ND-100 (010040B to 010062B), the same way round: words of
+        /// 32 bits, then 16 bits, then one byte from the high half of the ND-100 word.
+        /// </summary>
+        /// <param name="count">
+        /// The number of bytes to write.
+        /// </param>
+        [Test]
+        public void Micfu11_WritesTheDataMemoryOfTheProcess([Values(0, 1, 2, 3, 4, 12, 13, 14, 15)] int count)
+        {
+            DataMemoryMessage(9, (ushort)count, out ArrayMicroMemory mem);
+            for (int i = 0; i < 32; i++)
+            {
+                Assert.That(mem.Bytes[0x2040 + i], Is.EqualTo((byte)(i < count ? 0xC0 + i : 0xB0 + i)), $"byte {i} of the ND-500 memory");
+            }
+        }
     }
 }
