@@ -26,6 +26,11 @@ namespace RetroCore.Machines.ZXSpectrum
         /// </summary>
         public const string DiskSlotId = "disk";
 
+        /// <summary>
+        /// The name of the setting that plugs in the second disk drive, B:.
+        /// </summary>
+        public const string SecondDriveOption = "drive-b";
+
         // The name under which the storage manager keeps the disk image files of the two drives.
         private const string DiskControllerId = "plus3-fdc";
 
@@ -43,11 +48,13 @@ namespace RetroCore.Machines.ZXSpectrum
         private const int DiskMotorBit = 0x08;
 
         private static readonly string[] s_diskExtensions = { ".dsk" };
-        private static readonly string[] s_diskLabels = { "A:", "B:" };
+        private static readonly string[] s_oneDriveLabel = { "A:" };
+        private static readonly string[] s_twoDriveLabels = { "A:", "B:" };
 
         private UPD765FDC? _fdc;
         private SpectrumPlus3DiskPort? _diskPort;
         private bool _diskMotor;
+        private bool _secondDrive;
 
         // ── Properties ───────────────────────────────────────────────────────────
 
@@ -62,17 +69,44 @@ namespace RetroCore.Machines.ZXSpectrum
         /// </summary>
         public bool IsDiskMotorOn => _diskMotor;
 
+        /// <summary>
+        /// Gets a value indicating whether the second disk drive, B:, is plugged into the socket at the back.
+        /// </summary>
+        public bool HasSecondDrive => _secondDrive;
+
         // ── Public methods ───────────────────────────────────────────────────────
+
+        /// <summary>
+        /// Plugs the second disk drive, B:, into the socket at the back, or takes it away with the disk in it.
+        /// </summary>
+        /// <remarks>
+        /// The drive is the Amstrad FD-1 ("ZX Spectrum +3" manual, chapter 10). +3DOS looks for it once, when the
+        /// machine is switched on and at a reset ("If you have connected an external disk drive to the +3, then you
+        /// will see drive B: also indicated on the menu", chapter 2), so a change is seen by the +3 after the next
+        /// reset. With the drive the storage slot of the disks has two units, without it one.
+        /// </remarks>
+        /// <param name="connected">
+        /// <c>true</c> to plug the drive in, <c>false</c> to take it away.
+        /// </param>
+        public void SetSecondDrive(bool connected)
+        {
+            if (_fdc == null || connected == _secondDrive) return;
+            if (connected)
+            {
+                _fdc.InstallDrive(1, DiskDriveCylinders, DiskDriveHeads);
+            }
+            else
+            {
+                EjectDisk(1);
+                _fdc.RemoveDrive(1);
+            }
+            _secondDrive = connected;
+            RegisterDiskSlot();
+        }
 
         /// <summary>
         /// Puts a <c>.dsk</c> file into a drive. What the +3 writes goes into the file at once.
         /// </summary>
-        /// <remarks>
-        /// Drive B: is the second drive on the socket at the back. It is connected when the first disk is put into
-        /// it, and stays connected. +3DOS looks for it once, at the start and at a reset ("ZX Spectrum +3" manual,
-        /// chapter 2: "If you have connected an external disk drive to the +3, then you will see drive B: also
-        /// indicated on the menu").
-        /// </remarks>
         /// <param name="drive">
         /// 0 for drive A:, 1 for drive B:.
         /// </param>
@@ -83,14 +117,14 @@ namespace RetroCore.Machines.ZXSpectrum
         /// Whether the disk is write-protected. A file marked read-only is too.
         /// </param>
         /// <returns>
-        /// <c>true</c> when the disk is in; <c>false</c> when the machine has no disk drive, the file cannot be
+        /// <c>true</c> when the disk is in; <c>false</c> when the machine has no such drive, the file cannot be
         /// opened or it is not a <c>.dsk</c> image.
         /// </returns>
         public bool MountDiskFile(int drive, string path, bool writeProtected = false)
         {
-            if (_fdc == null || drive < 0 || drive >= DiskDriveCount) return false;
+            if (!HasDiskDrive(drive)) return false;
             return DriveFile.Mount(StorageManager, DiskControllerId, drive, path, writeProtected,
-                isProtected => InsertMountedDisk(drive, isProtected), () => _fdc.EjectDisk(drive));
+                isProtected => InsertMountedDisk(drive, isProtected), () => _fdc!.EjectDisk(drive));
         }
 
         /// <summary>
@@ -109,15 +143,15 @@ namespace RetroCore.Machines.ZXSpectrum
         /// Whether the disk is write-protected.
         /// </param>
         /// <returns>
-        /// <c>true</c> when the disk is in; <c>false</c> when the machine has no disk drive or the bytes are not a
+        /// <c>true</c> when the disk is in; <c>false</c> when the machine has no such drive or the bytes are not a
         /// <c>.dsk</c> image.
         /// </returns>
         public bool MountDisk(int drive, byte[] image, string name, bool writeProtected = false)
         {
-            if (_fdc == null || drive < 0 || drive >= DiskDriveCount || image == null || image.Length == 0) return false;
+            if (!HasDiskDrive(drive) || image == null || image.Length == 0) return false;
             if (!StorageManager.MountFromData(DiskControllerId, drive, name, image, writeProtected)) return false;
             return DriveFile.Insert(StorageManager, DiskControllerId, drive, writeProtected,
-                isProtected => InsertMountedDisk(drive, isProtected), () => _fdc.EjectDisk(drive));
+                isProtected => InsertMountedDisk(drive, isProtected), () => _fdc!.EjectDisk(drive));
         }
 
         /// <summary>
@@ -128,8 +162,8 @@ namespace RetroCore.Machines.ZXSpectrum
         /// </param>
         public void EjectDisk(int drive)
         {
-            if (_fdc == null || drive < 0 || drive >= DiskDriveCount) return;
-            DriveFile.Eject(StorageManager, DiskControllerId, drive, () => _fdc.EjectDisk(drive));
+            if (!HasDiskDrive(drive)) return;
+            DriveFile.Eject(StorageManager, DiskControllerId, drive, () => _fdc!.EjectDisk(drive));
         }
 
         /// <summary>
@@ -141,7 +175,7 @@ namespace RetroCore.Machines.ZXSpectrum
         /// <returns>
         /// <c>true</c> when a disk is in the drive.
         /// </returns>
-        public bool IsDiskIn(int drive) => _fdc != null && drive >= 0 && drive < DiskDriveCount && _fdc.IsDriveReady(drive);
+        public bool IsDiskIn(int drive) => HasDiskDrive(drive) && _fdc!.IsDriveReady(drive);
 
         // ── Private methods ──────────────────────────────────────────────────────
 
@@ -170,6 +204,9 @@ namespace RetroCore.Machines.ZXSpectrum
             _bus.AttachIODevice(_diskPort);   // $2FFD and $3FFD
         }
 
+        // Whether the machine has the drive: A: on a +3, and B: when the second drive is plugged in.
+        private bool HasDiskDrive(int drive) => _fdc != null && (drive == 0 || (drive == 1 && _secondDrive));
+
         // US0 alone picks the drive.
         private static int DriveOfUnit(int unit) => unit & 1;
 
@@ -178,8 +215,17 @@ namespace RetroCore.Machines.ZXSpectrum
         private void SetUpDiskDrives()
         {
             if (_fdc == null) return;
+            RegisterDiskSlot();
+        }
+
+        // Puts the slot of the disk drives in the list, with one unit or with two. A slot that is in the list already
+        // is taken out first; the disks stay in their drives.
+        private void RegisterDiskSlot()
+        {
+            Storage.UnregisterSlot(DiskSlotId);
             Storage.RegisterSlot(
-                new StorageSlotDescriptor(DiskSlotId, MachineMediaType.Disks, DiskDriveCount, "3 inch disk drives", s_diskExtensions, unitLabels: s_diskLabels),
+                new StorageSlotDescriptor(DiskSlotId, MachineMediaType.Disks, _secondDrive ? DiskDriveCount : 1,
+                    _secondDrive ? "3 inch disk drives" : "3 inch disk drive", s_diskExtensions, unitLabels: _secondDrive ? s_twoDriveLabels : s_oneDriveLabel),
                 mountHandler: MountDiskStream,
                 mountFileHandler: MountDiskFile,
                 unmountHandler: UnmountDisk,
@@ -235,8 +281,6 @@ namespace RetroCore.Machines.ZXSpectrum
             CpcDiskImage? disk = CpcDiskImage.TryOpen(file, writeProtected, writeProtected ? null : new DiskFileWriter(StorageManager, drive).Write);
             if (disk == null) return false;
 
-            // The second drive is connected when its first disk comes.
-            if (drive == 1) _fdc!.InstallDrive(1, DiskDriveCylinders, DiskDriveHeads);
             return _fdc!.InsertTrackDisk(drive, disk);
         }
 

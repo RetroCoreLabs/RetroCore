@@ -85,7 +85,7 @@ namespace RetroCore.Machines.ZXSpectrum
     [MediaDirectory(MachineMediaType.Programs, "Programs", "Saved games (.sna, .z80, .szx)")]
     [MediaDirectory(MachineMediaType.SaveStates, "SaveStates", "Save state files")]
     [MediaDirectory(MachineMediaType.Screenshots, "Screenshots", "Screenshot files")]
-    [MediaDirectory(MachineMediaType.Firmware, "ROMs", "ZX Spectrum ROM images (48.rom; 128-0.rom editor + 128-1.rom 48-BASIC for the 128; plus2-0.rom + plus2-1.rom for the +2; plus3-40-0.rom to plus3-40-3.rom or plus3-41-0.rom to plus3-41-3.rom for the +2A and the +3)")]
+    [MediaDirectory(MachineMediaType.Firmware, "ROMs", "ZX Spectrum ROM images (48.rom; 128-0.rom editor + 128-1.rom 48-BASIC for the 128; plus2-0.rom + plus2-1.rom for the +2; plus3-41-0.rom to plus3-41-3.rom or plus3-40-0.rom to plus3-40-3.rom for the +2A and the +3)")]
     // ALL ROMs are loaded from disk — nothing is embedded in the assembly. The 48K
     // and Spectrum+ boot from the 48K image (system48). The 128 pages two 16 KB
     // ROMs into $0000-$3FFF (selected by $7FFD bit 4): ROM 0 = the editor/menu ROM
@@ -966,7 +966,11 @@ namespace RetroCore.Machines.ZXSpectrum
         ///    (default Kempston, or the built-in sockets on a +2).
         ///  - <c>--load=PATH</c> — open a saved game (.sna, .z80, .szx) or put a tape in (.tap, .tzx, .pzx, .csw).
         ///    A file that cannot be used is left out, and the log says why.
+        ///  - <c>--drive-b=true|false</c> — on a +3, the second disk drive B: (default false).
         /// </summary>
+        /// <exception cref="ArgumentException">
+        /// The value of <c>--drive-b</c> is neither true nor false.
+        /// </exception>
         public void ConfigureFromArgs(string[] args)
         {
             if (args == null) return;
@@ -980,6 +984,13 @@ namespace RetroCore.Machines.ZXSpectrum
                 else if (a.StartsWith("--load=", StringComparison.Ordinal))
                 {
                     OpenFile(a.Substring("--load=".Length), out _);
+                }
+                else if (a.StartsWith("--" + SecondDriveOption + "=", StringComparison.OrdinalIgnoreCase))
+                {
+                    string value = a.Substring(SecondDriveOption.Length + 3).Trim();
+                    if (!bool.TryParse(value, out bool connected))
+                        throw new ArgumentException(SecondDriveOption + " must be true or false, not '" + value + "'.", nameof(args));
+                    SetSecondDrive(connected);
                 }
             }
         }

@@ -28,7 +28,7 @@ namespace RetroCore.Machines.ZXSpectrum.Snapshot
     ///  - <c>RAMP</c>: one memory bank of 16 KB, packed with zlib when bit 0 of its flags is set.
     ///  - <c>AY</c> and two zero bytes: the sound chip.
     /// <para><b>The disk drive of the +3</b></para>
-    /// A file of a +3 is written with the block <c>+3</c> (ZXSTPLUS3): one drive, and the motor as bit 3 of port
+    /// A file of a +3 is written with the block <c>+3</c> (ZXSTPLUS3): one drive or two, and the motor as bit 3 of port
     /// <c>$1FFD</c> has it. The blocks <c>DSK</c> (ZXSTDSKFILE), which name the disk file in a drive, are not written,
     /// and both kinds are skipped when a file is read: the state holds no disk, so the disks that are in the drives stay
     /// there.
@@ -269,11 +269,11 @@ namespace RetroCore.Machines.ZXSpectrum.Snapshot
 
             if (state.Model == SpectrumSnapshotModel.SpectrumPlus3)
             {
-                // ZXSTPLUS3, block id '+', '3', 0, 0. One drive: the one in the case.
+                // ZXSTPLUS3, block id '+', '3', 0, 0: "chNumDrives The number of drives connected. Either 1 or 2".
                 buffer.Clear();
                 PutBlockHeader(buffer, Id('+', '3', '\0', '\0'), DiskBlockSize);
                 body = buffer.Slice(BlockHeaderSize);
-                body[0] = 1;
+                body[0] = (byte)(state.DiskDrives == 2 ? 2 : 1);
                 body[1] = (byte)((state.Port1FFD >> 3) & 1);
                 file.Write(buffer.Slice(0, BlockHeaderSize + DiskBlockSize));
             }

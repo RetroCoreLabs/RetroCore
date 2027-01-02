@@ -374,6 +374,7 @@ namespace RetroCore.Machines.ZXSpectrum
                     // A +2A or a +3: the usual memory map for the reading, so that $C000 is the bank $7FFD picks.
                     // The motor and strobe bits of $1FFD stay as they are.
                     state.Port1FFD = _paging3.LastValue;
+                    state.DiskDrives = _secondDrive ? 2 : 1;
                     _bus.WriteIO(SecondPagingPort, (byte)(state.Port1FFD & Port1FFDNoPagingBits));
                 }
                 for (int bank = 0; bank < SpectrumSnapshot.BankCount; bank++)
