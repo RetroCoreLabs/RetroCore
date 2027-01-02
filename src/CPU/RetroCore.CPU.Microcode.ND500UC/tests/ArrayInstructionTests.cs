@@ -844,5 +844,54 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
             F(-0.00007568, 0.00774526, -0.03566715, 0.12341386, 0.97214890, -0.08848411, 0.02585241, -0.00442402).CopyTo(block, 5 + 6 * 16);
             return block;
         }
+
+        /// <summary>
+        /// First and last element that is not zero, function 51B, at the ends: a vector of only zeros gives the count as the first and one as
+        /// the last, as the listing in the manual has it (ND-05.013.03, section 4.47; 015201B and 015202B).
+        /// </summary>
+        /// <param name="elements">
+        /// The five elements, separated by spaces.
+        /// </param>
+        /// <param name="first">
+        /// The first index.
+        /// </param>
+        /// <param name="last">
+        /// The last index.
+        /// </param>
+        [TestCase("0 0 0 0 0", 5, 1)]
+        [TestCase("0 0 0 0 7", 5, 5)]
+        [TestCase("7 0 0 0 0", 1, 1)]
+        public void FirstAndLastNotZero_AtTheEnds(string elements, double first, double last)
+        {
+            Check(0x29, [VA, VC, VC + 4, 5], F(Numbers(elements)), [], F(first, last));
+        }
+
+        /// <summary>
+        /// Expand, function 52B, with two arguments that are equal: the slope is a division by zero. Bit 12 of status register 1 is set, and
+        /// the one result of that piece is the function value itself, because the slope is multiplied by a distance of zero.
+        /// </summary>
+        /// <remarks>
+        /// Read in the microprogram (015244B, 015245B, 015247B, 015250B); the manual's listing (section 4.46) has the division and says
+        /// nothing about a divisor of zero.
+        /// </remarks>
+        /// <param name="pairs">
+        /// The pairs of argument and function value, separated by spaces.
+        /// </param>
+        /// <param name="expected">
+        /// The four results, separated by spaces.
+        /// </param>
+        /// <param name="divisionByZero">
+        /// Whether bit 12 is set.
+        /// </param>
+        [TestCase("1 10 1 40 4 70", "10 50 60 70", true)]
+        [TestCase("1 10 1 10 4 40", "10 20 30 40", true)]
+        [TestCase("1 10 2 20 4 40", "10 20 30 40", false)]
+        public void Expand_EqualArguments(string pairs, string expected, bool divisionByZero)
+        {
+            uint seen = 0;
+            uint[] result = Run(0xFF4F, 0x2A, [VA, VC, 6, VC + 0x40], F(Numbers(pairs)), [], 5, inspect: cpu => seen = cpu.Regs.S1 & (1u << 12));
+            Assert.That(result, Is.EqualTo(Words(Numbers(expected)[0], Numbers(expected)[1], Numbers(expected)[2], Numbers(expected)[3], 'U')));
+            Assert.That(seen != 0, Is.EqualTo(divisionByZero));
+        }
     }
 }
