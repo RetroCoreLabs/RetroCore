@@ -2224,7 +2224,7 @@ namespace RetroCore.Commands.BuiltIn.Modules
 
         /// <summary>
         /// Load a file into the attached machine with the machine's own loader
-        /// (<see cref="MachineBase.TryLoadFile"/>): a program into RAM (RISC-V ELF), a snapshot
+        /// (<see cref="MachineBase.TryLoadFile(string, out string)"/>): a program into RAM (RISC-V ELF), a snapshot
         /// or a tape (ZX Spectrum), a disk or a cassette (Apple II), a floppy (PC). Nothing is
         /// typed: a file the machine does not load is an error. Typing a text file is
         /// <c>kb.load</c>.
@@ -2288,12 +2288,13 @@ namespace RetroCore.Commands.BuiltIn.Modules
             }
 
             bool loaded;
+            string note;
             try
             {
-                loaded = machine.TryLoadFile(absPath);
+                loaded = machine.TryLoadFile(absPath, out note);
                 if (!loaded && ProgramFileLoader.Knows(machine, absPath))
                 {
-                    loaded = ProgramFileLoader.TryLoad(machine, absPath, autoRun: false, out string problem);
+                    loaded = ProgramFileLoader.TryLoad(machine, absPath, autoRun: false, out string problem, out note);
                     if (!loaded)
                     {
                         ctx.Output.WriteError("machine.load: " + problem);
@@ -2314,6 +2315,9 @@ namespace RetroCore.Commands.BuiltIn.Modules
                 return;
             }
             ctx.Output.WriteLine("machine.load: " + Path.GetFileName(absPath) + " loaded by " + id + ".");
+
+            // What the machine says about the file it took, as machine.mount prints a machine's note about a disk.
+            if (!string.IsNullOrEmpty(note)) ctx.Output.WriteLine("Note: " + note);
         }
 
         // machine.load with --address: the bytes of a file, or a part of it, as they are.

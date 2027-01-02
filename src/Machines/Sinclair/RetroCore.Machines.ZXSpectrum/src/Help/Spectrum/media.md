@@ -76,35 +76,33 @@ A tape that was put in before `LOAD ""` has played past its start. Wind it back:
 Press "Disks" and then the rewind key in the row under the tape, or in the console:
 
 ```
-zxspectrum.tape rewind
+tape.rewind
 ```
 
-### The tape row
+### The keys of the recorder
 
-The window "Disks" has a row under the tape with the tape counter:
+The window "Disks" has a row under the tape with the keys of a cassette recorder. Each key is also a command for the
+console.
 
-| In the row | What it does |
-|---|---|
-| the rewind key (left) | winds the tape back to its start; it plays from there |
-| the bar | shows where the tape is. Drag it to move the tape: the tape goes to the start of the block at that place and plays from there |
-| the wind-to-end key (right) | winds the tape to its end, where it stops |
-| the counter | the place and the length in bytes of the tape file, and as time |
-| the box "byte offset" and "Set" | moves the tape to a place typed as a number |
+| In the row | Command | What it does |
+|---|---|---|
+| rewind | `tape.rewind` | winds the tape back to its start; it plays from there |
+| play | `tape.play` | plays on from where the tape stands |
+| stop | `tape.stop` | stops the tape. It stays stopped when it is moved, until play |
+| wind to the end | `tape.end` | winds the tape to its end, where it stops |
+| the bar | `tape.seek 1:30` | shows where the tape is, in time. Drag it to move the tape: the tape goes to the start of the block at that time and plays from there |
+| the box "go to" | `tape.seek MANIC` | type a time (`90` or `1:30`) or the name of a program and press Enter |
+| the list of programs | `tape.seek --place 2` | the named parts of the tape with the time each starts at; pick one to go to it |
 
-- The row has no keys for play and stop: use `zxspectrum.tape play` and `zxspectrum.tape stop`. A tape that was stopped
-  with `zxspectrum.tape stop` stays stopped when it is moved.
-- The time of the whole tape is right. The time in between is only near: a block starts with some seconds of tone that
-  count no bytes, so the time shown at the start of a block is too short, by about six seconds for each header before it.
+- Under the bar: the time and the length of the tape, what the recorder is doing (playing, stopped, at the end), and the
+  name of the program the tape is at. `tape.status` says the same in the console, and lists the named parts.
+- The time is the real playing time, with the tones and the pauses.
+- The named parts are the programs (the name in each header) and, in a `.tzx` or `.pzx` file, the names the file gives its
+  parts.
+- There is no record key: `SAVE` is recorded by itself, into a new file. The row says which file.
 - In a `.csw` file, which is one long recording, the bar moves to the very place.
 
-The keys and the bar were not tried by hand in the window; the deck behind them is tested.
-
-| Command | What it does |
-|---|---|
-| `zxspectrum.tape` | says which tape is in, which block it is at, and whether it plays |
-| `zxspectrum.tape stop` | stops the tape |
-| `zxspectrum.tape play` | plays on from where it stopped |
-| `zxspectrum.tape rewind` | winds back and plays from the start |
+The keys and the bar were not tried by hand in the window; the recorder behind them and the row are tested.
 
 ### A tape with machine code only
 
@@ -126,8 +124,8 @@ Choose "48 BASIC" in the menu first. Then:
 ### A game that loads more from the tape later
 
 Some games load the next level from the tape. A `.tzx` or `.pzx` tape can stop by itself at the right place; start it again
-with `zxspectrum.tape play` when the game asks for the tape. A `.tap` tape never stops: stop it with `zxspectrum.tape stop`
-when the first part is loaded.
+with the play key (`tape.play`) when the game asks for the tape. A `.tap` tape never stops: stop it with the stop key
+(`tape.stop`) when the first part is loaded.
 
 ## After the game is loaded
 

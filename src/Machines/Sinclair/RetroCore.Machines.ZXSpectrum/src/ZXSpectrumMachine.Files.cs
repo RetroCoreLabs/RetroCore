@@ -47,6 +47,10 @@ namespace RetroCore.Machines.ZXSpectrum
         // real recorder just runs. The rate only sets how soon after the last pulse the block is written to the file.
         private const double SaveWatchHz = 50.0;
 
+        // What the deck says about SAVE until a block has been saved; then it names the file.
+        private const string SaveGoesToANewFile =
+            "SAVE is recorded by itself, into a new file saved-001.tap (or the next free number) in the tape folder. The tape in the deck is never written.";
+
         private readonly TapeDeck _deck = new TapeDeck();
         private readonly TapeRecorder _recorder = new TapeRecorder();
 
@@ -108,9 +112,32 @@ namespace RetroCore.Machines.ZXSpectrum
         /// </exception>
         public override bool TryLoadFile(string path)
         {
+            return TryLoadFile(path, out _);
+        }
+
+        /// <summary>
+        /// Opens a file as <see cref="TryLoadFile(string)"/> does, and says what a saved game was loaded without.
+        /// </summary>
+        /// <param name="path">
+        /// The file.
+        /// </param>
+        /// <param name="note">
+        /// For a saved game that was loaded without an add-on it was saved with: the sentence that says so
+        /// (<see cref="WhatIsDropped"/>). Otherwise empty.
+        /// </param>
+        /// <returns>
+        /// True when the file was taken; false when it is not there or its name ends in none of the kinds read.
+        /// </returns>
+        /// <exception cref="InvalidDataException">
+        /// The file is of a kind that is read and could not be used; the message says why.
+        /// </exception>
+        public override bool TryLoadFile(string path, out string note)
+        {
+            note = string.Empty;
             if (string.IsNullOrEmpty(path) || !File.Exists(path)) return false;
             if (!TapeFiles.HasTapeExtension(path) && !SnapshotFiles.HasSnapshotExtension(path)) return false;
-            if (!OpenFile(path, out string problem)) throw new InvalidDataException(problem);
+            if (!OpenFile(path, out string words)) throw new InvalidDataException(words);
+            note = words;
             return true;
         }
 
@@ -222,8 +249,9 @@ namespace RetroCore.Machines.ZXSpectrum
         }
 
         /// <summary>
-        /// Gives the cassette deck to the tape row of the storage window: its counter, its rewind key and its bar move
-        /// this machine's tape. <see cref="Tape.TapeDeck"/> says what the numbers mean for a Spectrum tape.
+        /// Gives the cassette deck to the tape row of the storage window and to the <c>tape.*</c> commands: its keys,
+        /// its counter and its bar move this machine's tape. The same object is the deck's
+        /// <see cref="ITapeTransport"/>. <see cref="Tape.TapeDeck"/> says what the numbers mean for a Spectrum tape.
         /// </summary>
         /// <param name="slotId">
         /// The slot id.
@@ -665,6 +693,9 @@ namespace RetroCore.Machines.ZXSpectrum
             // playing time of a tape into seconds for the tape counter.
             _deck.TStatesPerSecond = (int)_config.ClockHz;
 
+            // The deck has no record key: the recorder below listens all the time. The deck says so in its note.
+            _deck.SavedWhere = SaveGoesToANewFile;
+
             _micLevel = _ula.MicBit;
             _ula.OnBeeperBitsChanged += OnTapeOutputChanged;
             _recorder.OnBlockRecorded += WriteSavedBlock;
@@ -850,6 +881,7 @@ namespace RetroCore.Machines.ZXSpectrum
                         }
                     }
                     if (_savedTapeFile == null) return;
+                    _deck.SavedWhere = "SAVE is recorded by itself, into " + _savedTapeFile + ". The tape in the deck is never written.";
                 }
 
                 using FileStream file = new FileStream(_savedTapeFile, FileMode.Append, FileAccess.Write, FileShare.Read);
@@ -911,11 +943,16 @@ namespace RetroCore.Machines.ZXSpectrum
             private void Stopped(TapeDeck deck)
             {
                 _wasPlaying = false;
-                if (deck.StopCause == TapeStopCause.StopBlock)
+                if (deck.StopCause == TapeStopCause.Stopped)
+                {
+                    // The stop key, from the tape row or a command: the EAR input goes low, as StopTape makes it.
+                    _machine._ula.SetEarInput(false);
+                }
+                else if (deck.StopCause == TapeStopCause.StopBlock)
                 {
                     Logger.Log(
                         "[ZXSpectrum] The tape stopped itself at block " + deck.Position.ToString(CultureInfo.InvariantCulture)
-                        + ", as the tape file asks. Start it again with the command zxspectrum.tape play when the game asks for the next part.",
+                        + ", as the tape file asks. Start it again with the play key of the tape row or the command tape.play when the game asks for the next part.",
                         Logger.LogLevel.Information);
                 }
                 else if (deck.StopCause == TapeStopCause.EndOfTape)

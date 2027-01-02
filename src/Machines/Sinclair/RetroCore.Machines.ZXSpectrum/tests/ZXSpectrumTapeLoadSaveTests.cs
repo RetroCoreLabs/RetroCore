@@ -196,6 +196,8 @@ namespace RetroCore.Machines.ZXSpectrum.Tests
                 for (int i = 0; i < 2000 && (m.SavedTapeFile == null || new FileInfo(m.SavedTapeFile).Length < wanted); i++) m.Run(50_000);
 
                 Assert.That(m.SavedTapeFile, Is.EqualTo(Path.Combine(folder, "saved-001.tap")));
+                Assert.That(((RetroCore.Abstractions.Storage.ITapeTransport)m.TapeDeck).Note, Does.Contain(m.SavedTapeFile!),
+                    "the cassette row says which file the recording went to");
                 byte[][] blocks = TapFile.ReadBlocks(File.ReadAllBytes(m.SavedTapeFile!));
                 Assert.That(blocks.Length, Is.EqualTo(2), "header and program");
                 Assert.That(blocks[0].Length, Is.EqualTo(19));

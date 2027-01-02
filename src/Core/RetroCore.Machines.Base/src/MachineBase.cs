@@ -1303,6 +1303,32 @@ namespace RetroCore.Machines.Base
             return false;
         }
 
+        /// <summary>
+        /// Loads a file as <see cref="TryLoadFile(string)"/> does, and hands on what the machine has to say to the
+        /// user about a file it took.
+        /// </summary>
+        /// <remarks>
+        /// <c>machine.load</c> and a file dropped on the command line program call this one and show the note. A
+        /// machine with nothing to say needs to do nothing: this calls <see cref="TryLoadFile(string)"/> and gives an
+        /// empty note. A machine that can take a file and still must warn about it (a saved game that is loaded
+        /// without an add-on it was saved with) overrides this, and has <see cref="TryLoadFile(string)"/> call it.
+        /// </remarks>
+        /// <param name="path">
+        /// Absolute path to the file.
+        /// </param>
+        /// <param name="note">
+        /// One or more whole sentences for the user about the file that was taken; empty when there is nothing to
+        /// say, and always empty when the file was not taken.
+        /// </param>
+        /// <returns>
+        /// <see langword="true"/> when the machine took the file.
+        /// </returns>
+        public virtual bool TryLoadFile(string path, out string note)
+        {
+            note = string.Empty;
+            return TryLoadFile(path);
+        }
+
         // ── Protected helpers for concrete machines ────────────────────────
 
         /// <summary>

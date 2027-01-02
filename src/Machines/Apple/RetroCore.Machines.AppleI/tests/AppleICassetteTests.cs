@@ -8,6 +8,7 @@
 using System;
 using System.IO;
 using NUnit.Framework;
+using RetroCore.Abstractions.Storage;
 
 namespace RetroCore.Machines.AppleI.Tests
 {
@@ -126,6 +127,82 @@ namespace RetroCore.Machines.AppleI.Tests
         {
             File.WriteAllBytes(_path, new byte[100]);
             Assert.That(Create().MountFile("tape", 0, _path, false), Is.False);
+        }
+
+        /// <summary>
+        /// The cassette row's deck through the machine: a blank tape records and the stop key writes it; played back,
+        /// its time moves with the machine, the stop key holds it and the play key lets it go on.
+        /// </summary>
+        [Test]
+        public void Player_RecordsABlankTape_AndPlaysItInTheMachinesTime()
+        {
+            AppleIMachine recorder = Create();
+            ITapeDeckMachine decks = recorder;
+            Assert.That(decks.GetTapeDeck("tape", 0), Is.Null, "this deck has no byte counter");
+            ITapeTransport recording = decks.GetTapeTransport("tape", 0)!;
+            Assert.That(recording, Is.SameAs(recorder.Cassette));
+            Assert.That(decks.GetTapeTransport("tape", 1), Is.Null);
+            Assert.That(decks.GetTapeTransport("cassette", 0), Is.Null);
+            Assert.That(recording.State, Is.EqualTo(TapeDeckState.NoTape));
+
+            Assert.That(recorder.MountFile("tape", 0, _path, false), Is.True, "a new file is a blank tape");
+            Assert.That(recording.State, Is.EqualTo(TapeDeckState.Recording));
+            Assert.That(recording.RecordMode, Is.EqualTo(TapeRecordMode.Key));
+            Assert.That(recording.MotorControlled, Is.False);
+
+            // The output turned over 401 times, 2 500 instructions apart.
+            for (int i = 0; i <= 400; i++)
+            {
+                recorder.Bus.ReadMemory(0xC000);
+                recorder.Run(2_500);
+            }
+            double recorded = recording.LengthSeconds;
+            Assert.That(recorded, Is.GreaterThan(1.0));
+            Assert.That(recording.PositionSeconds, Is.EqualTo(recorded), "a recording stands at its end");
+
+            recording.Stop();
+            Assert.That(recording.State, Is.EqualTo(TapeDeckState.Stopped));
+            Assert.That(new FileInfo(_path).Length, Is.GreaterThan(44), "the stop key writes what was recorded");
+            recorder.Bus.ReadMemory(0xC000);
+            recorder.Run(2_500);
+            recorder.Bus.ReadMemory(0xC000);
+            Assert.That(recording.LengthSeconds, Is.EqualTo(recorded), "a held recording takes nothing");
+            Assert.That(recorder.Unmount("tape", 0), Is.True);
+
+            AppleIMachine player = Create();
+            Start(player, 0x4C, 0x00, 0x03);   // JMP $0300
+            Assert.That(player.MountFile("tape", 0, _path, true), Is.True);
+            ITapeTransport deck = ((ITapeDeckMachine)player).GetTapeTransport("tape", 0)!;
+            Assert.That(deck.State, Is.EqualTo(TapeDeckState.Playing));
+            Assert.That(deck.RecordMode, Is.EqualTo(TapeRecordMode.None), "a tape with something on it is only played");
+            // The sound file starts with a tenth of a second of quiet before the first turn of the output.
+            Assert.That(deck.LengthSeconds, Is.EqualTo(recorded + 0.1).Within(0.01), "what was recorded, and the quiet start of the file");
+            Assert.That(deck.PositionSeconds, Is.EqualTo(0.0));
+
+            player.Run(10_000);
+            double first = deck.PositionSeconds;
+            Assert.That(first, Is.GreaterThan(0.0), "the tape runs with the machine");
+            player.Run(10_000);
+            Assert.That(deck.PositionSeconds, Is.EqualTo(2 * first).Within(1e-4), "the same run, the same time");
+
+            deck.Stop();
+            double held = deck.PositionSeconds;
+            player.Run(50_000);
+            Assert.That(deck.State, Is.EqualTo(TapeDeckState.Stopped));
+            Assert.That(deck.PositionSeconds, Is.EqualTo(held));
+
+            deck.Play();
+            player.Run(10_000);
+            Assert.That(deck.PositionSeconds, Is.EqualTo(held + first).Within(1e-4));
+
+            deck.Rewind();
+            Assert.That(deck.PositionSeconds, Is.EqualTo(0.0));
+            deck.SeekSeconds(recorded / 2);
+            Assert.That(deck.PositionSeconds, Is.EqualTo(recorded / 2).Within(1e-5));
+            player.Run(10_000);
+            Assert.That(deck.PositionSeconds, Is.EqualTo((recorded / 2) + first).Within(1e-4), "it plays on from the new place");
+            deck.WindToEnd();
+            Assert.That(deck.State, Is.EqualTo(TapeDeckState.AtEnd));
         }
 
         private static AppleIMachine Create()

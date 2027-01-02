@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+### Added - the keys of the cassette deck, and a machine's note with machine.load (2027-01-02)
+- `tape.play`, `tape.stop`, `tape.record`, `tape.rewind`, `tape.end`, `tape.seek` and `tape.status` work the cassette deck
+  of any machine that has one; `--slot` and `--unit` pick the deck.
+- `machine.load` prints what the machine says about the file it took as a `Note:` line, as `machine.mount` does.
+
 ### Added - word ports in the chip commands (2026-12-31)
 - `chip.read`, `chip.write` and `chip.decode` take the number of a port on a chip whose ports are 16-bit words, as on the
   ND-100 bus.
