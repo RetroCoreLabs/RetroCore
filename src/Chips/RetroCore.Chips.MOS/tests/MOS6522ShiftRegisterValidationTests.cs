@@ -39,7 +39,7 @@ namespace RetroCore.Chips.MOS.Tests
     ///
     /// Register offsets (chip mapped at base 0x0000 ⇒ offset == address):
     ///   0=RB 1=RA 2=DDRB 3=DDRA 4=T1CL 5=T1CH 6=T1LL 7=T1LH
-    ///   8=T2CL 9=T2CH A=SR B=ACR C=PCR D=IFR E=IER F=RA_ALT
+    ///   8=T2CL 9=T2CH A=SR B=ACR C=PCR D=IFR E=IER F=RANoHandshake
     /// </remarks>
     [TestFixture]
     public class MOS6522ShiftRegisterValidationTests
@@ -54,19 +54,19 @@ namespace RetroCore.Chips.MOS.Tests
         private const uint T2CL = 0x8;
 
         // IER write convention: bit 7 set ⇒ set the masked bits.
-        private const byte IER_SET = 0x80;
+        private const byte SetEnables = 0x80;
 
         // ── ACR SRC field (bits 4:2). Datasheet ACR4 ACR3 ACR2 ──
-        private const byte ACR_SRC_DISABLED = 0b000 << 2;     // 0x00 — disabled
-        private const byte ACR_SRC_IN_T2 = 0b001 << 2;        // 0x04 — shift IN, Timer 2 clock
-        private const byte ACR_SRC_IN_PHI2 = 0b010 << 2;      // 0x08 — shift IN, system clock
-        private const byte ACR_SRC_IN_EXT = 0b011 << 2;       // 0x0C — shift IN, external CB1 clock
-        private const byte ACR_SRC_OUT_FREE_T2 = 0b100 << 2;  // 0x10 — free-running OUT at T2 rate
-        private const byte ACR_SRC_OUT_T2 = 0b101 << 2;       // 0x14 — shift OUT, Timer 2 clock
-        private const byte ACR_SRC_OUT_PHI2 = 0b110 << 2;     // 0x18 — shift OUT, system clock
-        private const byte ACR_SRC_OUT_EXT = 0b111 << 2;      // 0x1C — shift OUT, external CB1 clock
+        private const byte ShiftDisabled = 0b000 << 2;     // 0x00 — disabled
+        private const byte ShiftInTimer2 = 0b001 << 2;        // 0x04 — shift IN, Timer 2 clock
+        private const byte ShiftInSystemClock = 0b010 << 2;      // 0x08 — shift IN, system clock
+        private const byte ShiftInExternalClock = 0b011 << 2;       // 0x0C — shift IN, external CB1 clock
+        private const byte ShiftOutFreeRunning = 0b100 << 2;  // 0x10 — free-running OUT at T2 rate
+        private const byte ShiftOutTimer2 = 0b101 << 2;       // 0x14 — shift OUT, Timer 2 clock
+        private const byte ShiftOutSystemClock = 0b110 << 2;     // 0x18 — shift OUT, system clock
+        private const byte ShiftOutExternalClock = 0b111 << 2;      // 0x1C — shift OUT, external CB1 clock
 
-        private const byte SR_FLAG = (byte)IrqFlags.ShiftRegister; // 0x04
+        private const byte ShiftRegisterFlag = (byte)IrqFlags.ShiftRegister; // 0x04
 
         /// <summary>
         /// Fresh VIA mapped at base 0x0000 and reset to power-on state.
@@ -76,19 +76,28 @@ namespace RetroCore.Chips.MOS.Tests
             MOS6522VIA via = new MOS6522VIA("via-sr-validate");
             via.SetAddressRange(0x0000, 0x000F);
             via.Reset();
-            via.WriteByte(IER, (byte)(IER_SET | SR_FLAG)); // enable SR interrupt by default
+            via.WriteByte(IER, (byte)(SetEnables | ShiftRegisterFlag)); // enable SR interrupt by default
             return via;
         }
 
         /// <summary>
         /// True if the SR IFR flag (bit 2) is currently set (side-effect-free peek).
         /// </summary>
-        private static bool SrFlagSet(MOS6522VIA via) => (via.PeekByte(IFR) & SR_FLAG) != 0;
+        /// <param name="via">
+        /// The chip.
+        /// </param>
+        /// <returns>
+        /// True when the shift register flag is set.
+        /// </returns>
+        private static bool SrFlagSet(MOS6522VIA via) => (via.PeekByte(IFR) & ShiftRegisterFlag) != 0;
 
         /// <summary>
         /// One clock pulse on CB1, which rests high: low, then high, two clocks each. The chip looks
         /// at the line once in every clock (Rockwell R6522, SR Mode 3: at least one clock).
         /// </summary>
+        /// <param name="via">
+        /// The chip.
+        /// </param>
         private static void Cb1Pulse(MOS6522VIA via)
         {
             via.SetCb1(false);
@@ -111,7 +120,7 @@ namespace RetroCore.Chips.MOS.Tests
         public void Src000_Disabled_NoShift_NoFlag_NoOutputEvent()
         {
             MOS6522VIA via = NewChip();
-            via.WriteByte(ACR, ACR_SRC_DISABLED);
+            via.WriteByte(ACR, ShiftDisabled);
 
             int outCount = 0;
             via.OnCb1Output += _ => outCount++;
@@ -144,7 +153,7 @@ namespace RetroCore.Chips.MOS.Tests
         public void Src111_ShiftOutExternal_WriteAloneSetsNoFlag()
         {
             MOS6522VIA via = NewChip();
-            via.WriteByte(ACR, ACR_SRC_OUT_EXT);
+            via.WriteByte(ACR, ShiftOutExternalClock);
 
             via.WriteByte(SR, 0x3C);
 
@@ -160,7 +169,7 @@ namespace RetroCore.Chips.MOS.Tests
         public void Src111_ShiftOutExternal_DeliversExactByte_Once()
         {
             MOS6522VIA via = NewChip();
-            via.WriteByte(ACR, ACR_SRC_OUT_EXT);
+            via.WriteByte(ACR, ShiftOutExternalClock);
 
             int got = 0;
             via.WriteByte(SR, 0xC3);
@@ -186,7 +195,7 @@ namespace RetroCore.Chips.MOS.Tests
         public void Src111_ShiftOutExternal_EightCb1Cycles_FlagSetByEnd()
         {
             MOS6522VIA via = NewChip();
-            via.WriteByte(ACR, ACR_SRC_OUT_EXT);
+            via.WriteByte(ACR, ShiftOutExternalClock);
             via.WriteByte(SR, 0x81);
 
             // Eight bit-clock cycles (16 CB1 transitions). The transfer must be
@@ -215,7 +224,7 @@ namespace RetroCore.Chips.MOS.Tests
         {
             MOS6522VIA via = NewChip();
             via.WriteByte(PCR, 0x00);       // CB2 = input ⇒ supplies the serial data bit
-            via.WriteByte(ACR, ACR_SRC_IN_EXT);
+            via.WriteByte(ACR, ShiftInExternalClock);
             via.SetCb2Input(true);          // all-ones data
             via.WriteByte(SR, 0x00);        // (re)start shift-in
 
@@ -238,7 +247,7 @@ namespace RetroCore.Chips.MOS.Tests
         {
             MOS6522VIA via = NewChip();
             via.WriteByte(PCR, 0x00);
-            via.WriteByte(ACR, ACR_SRC_IN_EXT);
+            via.WriteByte(ACR, ShiftInExternalClock);
             via.SetCb2Input(true);          // CB2 high ⇒ each shifted-in bit = 1
             via.WriteByte(SR, 0x00);
 
@@ -261,7 +270,7 @@ namespace RetroCore.Chips.MOS.Tests
         {
             MOS6522VIA via = NewChip();
             via.WriteByte(PCR, 0x00);
-            via.WriteByte(ACR, ACR_SRC_IN_EXT);
+            via.WriteByte(ACR, ShiftInExternalClock);
             via.SetCb2Input(false);         // CB2 low ⇒ each shifted-in bit = 0
             via.WriteByte(SR, 0xFF);        // preload with 1s; shifting in 0s must clear it
 
@@ -285,7 +294,7 @@ namespace RetroCore.Chips.MOS.Tests
         {
             MOS6522VIA via = NewChip();
             via.WriteByte(PCR, 0x00);
-            via.WriteByte(ACR, ACR_SRC_IN_EXT);
+            via.WriteByte(ACR, ShiftInExternalClock);
             via.SetCb2Input(true);
             via.WriteByte(SR, 0x00);
 
@@ -316,7 +325,7 @@ namespace RetroCore.Chips.MOS.Tests
         {
             MOS6522VIA via = NewChip();
             via.WriteByte(PCR, 0x00);
-            via.WriteByte(ACR, ACR_SRC_IN_EXT);
+            via.WriteByte(ACR, ShiftInExternalClock);
             via.SetCb2Input(true);
             via.WriteByte(SR, 0x00);
 
@@ -342,7 +351,7 @@ namespace RetroCore.Chips.MOS.Tests
         public void Src110_ShiftOutPhi2_CompletesEightBits_SetsFlag()
         {
             MOS6522VIA via = NewChip();
-            via.WriteByte(ACR, ACR_SRC_OUT_PHI2);
+            via.WriteByte(ACR, ShiftOutSystemClock);
             via.WriteByte(SR, 0xAA);
 
             for (int i = 0; i < 32; i++) via.Tick();
@@ -364,7 +373,7 @@ namespace RetroCore.Chips.MOS.Tests
         {
             MOS6522VIA via = NewChip();
             via.WriteByte(PCR, 0x00);          // CB2 input
-            via.WriteByte(ACR, ACR_SRC_IN_PHI2);
+            via.WriteByte(ACR, ShiftInSystemClock);
             via.SetCb2Input(true);             // all-ones data
             via.WriteByte(SR, 0x00);
 
@@ -390,7 +399,7 @@ namespace RetroCore.Chips.MOS.Tests
         {
             MOS6522VIA via = NewChip();
             via.WriteByte(T2CL, 0x01);         // small T2 divider ⇒ fast shift
-            via.WriteByte(ACR, ACR_SRC_OUT_T2);
+            via.WriteByte(ACR, ShiftOutTimer2);
             via.WriteByte(SR, 0x96);
 
             int guard = 0;
@@ -410,7 +419,7 @@ namespace RetroCore.Chips.MOS.Tests
         {
             MOS6522VIA via = NewChip();
             via.WriteByte(T2CL, 0x00);         // fastest shift rate
-            via.WriteByte(ACR, ACR_SRC_OUT_FREE_T2);
+            via.WriteByte(ACR, ShiftOutFreeRunning);
             via.WriteByte(SR, 0x01);
 
             int shifts = 0;
@@ -442,7 +451,7 @@ namespace RetroCore.Chips.MOS.Tests
             MOS6522VIA via = NewChip();
             via.WriteByte(PCR, 0x00);          // CB2 input
             via.WriteByte(T2CL, 0x01);         // small divider
-            via.WriteByte(ACR, ACR_SRC_IN_T2);
+            via.WriteByte(ACR, ShiftInTimer2);
             via.SetCb2Input(true);             // all-ones data
             via.WriteByte(SR, 0x00);
 
@@ -469,7 +478,7 @@ namespace RetroCore.Chips.MOS.Tests
         public void WritingSr_ClearsSrFlag_AndRestartsShift()
         {
             MOS6522VIA via = NewChip();
-            via.WriteByte(ACR, ACR_SRC_OUT_PHI2);
+            via.WriteByte(ACR, ShiftOutSystemClock);
 
             // Complete one shift-out to set the flag.
             via.WriteByte(SR, 0xAA);
@@ -493,7 +502,7 @@ namespace RetroCore.Chips.MOS.Tests
         public void ReadingSr_ClearsSrFlag_Phi2ShiftOut()
         {
             MOS6522VIA via = NewChip();
-            via.WriteByte(ACR, ACR_SRC_OUT_PHI2);
+            via.WriteByte(ACR, ShiftOutSystemClock);
             via.WriteByte(SR, 0xAA);
             for (int i = 0; i < 32; i++) via.Tick();
             Assert.That(SrFlagSet(via), Is.True, "Shift-out must set the SR flag");
@@ -517,7 +526,7 @@ namespace RetroCore.Chips.MOS.Tests
         public void Src110_ShiftOutPhi2_RotatesLeft_SrHoldsOriginalAfterEightShifts()
         {
             MOS6522VIA via = NewChip();
-            via.WriteByte(ACR, ACR_SRC_OUT_PHI2);
+            via.WriteByte(ACR, ShiftOutSystemClock);
             via.WriteByte(SR, 0xB3);           // 1011_0011
 
             for (int i = 0; i < 32; i++) via.Tick();

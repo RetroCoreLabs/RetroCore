@@ -116,9 +116,11 @@ namespace RetroCore.CPU.MC68K
             {
                 _isPlaceFree = false;
                 _isAfterFold = false;
+                int longer = TakeMisaligned(ref cpu);
+                _now += longer;
                 Leave(in line);
                 _now += cpu.BusCycleClocks;
-                return 0;
+                return longer;
             }
 
             int wait = (int)Math.Max(ready - _now, 0);
@@ -132,6 +134,7 @@ namespace RetroCore.CPU.MC68K
                 if (isFolded && (_isAfterFold || wait != 0)) clocks = 1;
             }
 
+            clocks += TakeMisaligned(ref cpu);
             _now += wait + clocks;
             if ((line.Traits & Traits.IsFloatingPoint) != 0) _floatReady = _now + FloatingPointUnit(opcode, cpu.InstructionDetail);
             Leave(in line);
@@ -141,6 +144,15 @@ namespace RetroCore.CPU.MC68K
             _isAfterFold = isFolded;
             LookForClearedBranches(ref cpu, opcode);
             return wait + clocks;
+        }
+
+        // What MemoryAccess counted for operands that are not aligned.
+        private static int TakeMisaligned(ref CpuState cpu)
+        {
+            int clocks = cpu.MisalignedClocks;
+            cpu.MisalignedClocks = 0;
+            cpu.MisalignedBytes = 0;
+            return clocks;
         }
 
         // ── Registers ───────────────────────────────────────────────────

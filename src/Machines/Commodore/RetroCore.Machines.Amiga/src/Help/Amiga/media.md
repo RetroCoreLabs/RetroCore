@@ -80,7 +80,7 @@ machine.reset
 | What | How it is shown |
 |---|---|
 | A folder | a drawer; one without an icon gets one |
-| A `.lha` or `.lzh` archive | an open drawer: programs in it start without unpacking |
+| A `.lha`, `.lzh` or `.lzx` archive | an open drawer: programs in it start without unpacking |
 | Any other file | a file |
 
 **RetroCore never writes into the folder.** What the Amiga saves, changes or deletes goes to `Machines/Amiga/Saves` in the

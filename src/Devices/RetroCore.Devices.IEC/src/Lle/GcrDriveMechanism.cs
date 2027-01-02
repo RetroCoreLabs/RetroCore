@@ -20,6 +20,17 @@ namespace RetroCore.Devices.IEC.Lle
     public delegate void GcrByteReadyLatchChanged(bool ready);
 
     /// <summary>
+    /// The drive went on with another image file for the mounted disk.
+    /// </summary>
+    /// <param name="leftAsItWas">
+    /// The path of the one-sided file, which stays as it was.
+    /// </param>
+    /// <param name="newFile">
+    /// The path of the new two-sided file.
+    /// </param>
+    public delegate void GcrImageFileChanged(string leftAsItWas, string newFile);
+
+    /// <summary>
     /// The disk mechanism of a 1541 or 1571 as the drive's disk-controller 6522 (VIA2, $1C00)
     /// sees it: the turning disk, the read/write head, the stepper, the motor, the speed zone,
     /// the write-protect sensor, and the byte-ready signal. One class for both drives: the two
@@ -131,11 +142,13 @@ namespace RetroCore.Devices.IEC.Lle
         public const int DiskChangeMicroseconds = 300_000;
 
         /// <summary>
-        /// How long a coil pair must have power before the head stands at it. The drive-emu-check program of
-        /// the C64 test collection switches the coils once every half millisecond or less, four times round,
-        /// and on a real 1541 the head has not moved; fast loaders step in some milliseconds. The value between
-        /// is our choice, not measured.
+        /// How long a coil pair must have power before the head stands at it.
         /// </summary>
+        /// <remarks>
+        /// The drive-emu-check program of the C64 test collection switches the coils once every half
+        /// millisecond or less, four times round, and on a real 1541 the head has not moved; fast loaders step
+        /// in some milliseconds. The value between is our choice, not measured.
+        /// </remarks>
         public const int HeadMoveMicroseconds = 1_000;
 
         /// <summary>
@@ -204,10 +217,11 @@ namespace RetroCore.Devices.IEC.Lle
         /// <summary>
         /// Raised when the mounted disk's one-sided image file was left and the drive went on
         /// with a new two-sided file (<see cref="GcrImageWriteBack.ImageFileChanged"/>).
-        /// Arguments: the file left as it was, the new file. This event stays with the drive
-        /// across disk changes.
         /// </summary>
-        public event Action<string, string>? ImageFileChanged;
+        /// <remarks>
+        /// This event stays with the drive across disk changes.
+        /// </remarks>
+        public event GcrImageFileChanged? ImageFileChanged;
 
         /// <summary>
         /// The link to the image of the mounted disk, or <c>null</c> when it has none or is a <c>.g64</c>.
@@ -279,9 +293,12 @@ namespace RetroCore.Devices.IEC.Lle
 
         /// <summary>
         /// Puts a disk in the drive, or takes it out with <c>null</c>. The disk that was in is
-        /// saved first (<see cref="GcrImageWriteBack.SaveAll"/>). The head stays where it is: the drive
-        /// ROM counts its steps from there, also the steps it made while the drive was empty.
+        /// saved first (<see cref="GcrImageWriteBack.SaveAll"/>).
         /// </summary>
+        /// <remarks>
+        /// The head stays where it is: the drive ROM counts its steps from there, also the steps it
+        /// made while the drive was empty.
+        /// </remarks>
         /// <param name="disk">
         /// The GCR disk, or <c>null</c> to eject.
         /// </param>

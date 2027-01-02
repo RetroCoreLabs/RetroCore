@@ -247,6 +247,48 @@ namespace RetroCore.CPU.MC68K.Tests
             Assert.That(Sum(steps), Is.EqualTo(37 + 1));
         }
 
+        /// <summary>
+        /// Section 10.2, assumption 5: one clock more for a read that is not aligned, two for a write or for a read and
+        /// write of one operand. A double is aligned at an address that divides by eight, an extended by four.
+        /// </summary>
+        [TestCase("MOVE.L (A0),D0", 0x4004u, 1, 0x2010)]
+        [TestCase("MOVE.L (A0),D0", 0x4002u, 1 + 1, 0x2010)]
+        [TestCase("MOVE.L (A0),D0", 0x4001u, 1 + 1, 0x2010)]
+        [TestCase("MOVE.W (A0),D0", 0x4002u, 1, 0x3010)]
+        [TestCase("MOVE.W (A0),D0", 0x4001u, 1 + 1, 0x3010)]
+        [TestCase("MOVE.W (A0),D0", 0x4003u, 1 + 1, 0x3010)]
+        [TestCase("MOVE.B (A0),D0", 0x4003u, 1, 0x1010)]
+        [TestCase("MOVE.L D0,(A0)", 0x4002u, 1 + 2, 0x2080)]
+        [TestCase("MOVE.L D0,(A0)", 0x4003u, 1 + 2, 0x2080)]
+        [TestCase("MOVE.W D0,(A0)", 0x4001u, 1 + 2, 0x3080)]
+        [TestCase("ADD.L D1,(A0)", 0x4002u, 1 + 2, 0xD390)]
+        [TestCase("ADD.L D1,(A0)", 0x4001u, 1 + 2, 0xD390)]
+        [TestCase("MOVE.L (A0),(A1)", 0x4002u, 2 + 1, 0x2290)]
+        [TestCase("MOVEM.L (A0),D0-D3", 0x4002u, 4 + 4, 0x4CD0, 0x000F)]
+        [TestCase("FMOVE.D (A0),FP1", 0x4008u, 1, 0xF210, 0x5480)]
+        [TestCase("FMOVE.D (A0),FP1", 0x4004u, 1 + 1, 0xF210, 0x5480)]
+        [TestCase("FMOVE.D (A0),FP1", 0x4002u, 1 + 1, 0xF210, 0x5480)]
+        [TestCase("FMOVE.X (A0),FP1", 0x4004u, 3, 0xF210, 0x4880)]
+        [TestCase("FMOVE.X (A0),FP1", 0x4002u, 3 + 1, 0xF210, 0x4880)]
+        [TestCase("FMOVE.D FP1,(A0)", 0x4004u, 1 + 2, 0xF210, 0x7480)]
+        public void An_operand_that_is_not_aligned_takes_longer(string name, uint address, int clocks, params int[] words)
+        {
+            _cpu.State.A0 = address;
+            Assert.That(Steps(ToWords(words)), Is.EqualTo(new int[] { clocks }), name);
+        }
+
+        /// <summary>
+        /// The manual gives those clocks for cached pages. In a page that is not cached the operand has its bus cycles: two
+        /// of two clocks here.
+        /// </summary>
+        [Test]
+        public void An_operand_that_is_not_cached_has_only_its_bus_cycles()
+        {
+            Mc68040Mmu.WriteBlock(ref _cpu.State, ref _cpu.State.DTT0, 0x00FF_C040);
+            _cpu.State.A0 = 0x4002;
+            Assert.That(Steps(Words(0x2010)), Is.EqualTo(new int[] { 1 + (2 * 2) }));
+        }
+
         // ── Branches (table 10-17) ──────────────────────────────────────
 
         /// <summary>

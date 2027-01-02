@@ -368,6 +368,11 @@ namespace RetroCore.CPU.MC68K
         public int Is020Plus;        // Non-zero = 68020+ (enables scale, full extension words)
 
         /// <summary>
+        /// Non-zero when the CPU is a 68030 or later, which have no CALLM and RTM.
+        /// </summary>
+        internal int IsAfter020;
+
+        /// <summary>
         /// Non-zero when the CPU is a 68010 or later (format word in exceptions, VBR, MOVEC/MOVES).
         /// </summary>
         public int Is010Plus;        // Non-zero = 68010+ (format word in exceptions, VBR, MOVEC/MOVES)
@@ -538,6 +543,16 @@ namespace RetroCore.CPU.MC68K
         /// How a 68040 or 68060 caches the address it translated last: bits 6 and 5 of a page descriptor.
         /// </summary>
         public uint CacheMode;
+
+        /// <summary>
+        /// The clocks that a 68060 takes more in this instruction for operands that are not aligned.
+        /// </summary>
+        internal int MisalignedClocks;
+
+        // The last operand counted in them: its physical address, its bytes (0 for none), and if it was written.
+        internal uint MisalignedAddress;
+        internal uint MisalignedBytes;
+        internal bool MisalignedIsWritten;
 
         /// <summary>
         /// Not 0 when this instruction uses the data cache in a special way.

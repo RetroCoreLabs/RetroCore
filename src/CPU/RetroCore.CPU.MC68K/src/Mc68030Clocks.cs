@@ -407,6 +407,21 @@ namespace RetroCore.CPU.MC68K
             return addresses[words.Source].Then(words.IsRegister ? register : memory);
         }
 
+        /// <summary>
+        /// Gives the line of an operation after the fetch of an immediate word and of the operand. CALLM of the 68020 has it
+        /// so, which the 68030 does not have.
+        /// </summary>
+        /// <param name="opcode">The first word, with the address in its last six bits.</param>
+        /// <param name="indexWords">The extension words of its address, as for <see cref="Find"/>.</param>
+        /// <param name="operation">The line of the operation.</param>
+        /// <returns>
+        /// The line of both.
+        /// </returns>
+        internal static Line AfterImmediateWord(ushort opcode, uint indexWords, in Line operation)
+        {
+            return s_fetchImmediateWord[Row((opcode >> 3) & 7, opcode & 7, (ushort)indexWords)].Then(in operation);
+        }
+
         // MOVE and MOVEA (11.6.6, pages 11-37 and 11-38).
         private static Line Move(in Words words)
         {

@@ -175,6 +175,7 @@ namespace RetroCore.CPU.MC68K
             _state.Is060 = level >= CpuLevel.M68060 ? 1 : 0;
             _state.Is040Plus = level >= CpuLevel.M68040 ? 1 : 0;
             _state.Is020Plus = level >= CpuLevel.M68020 ? 1 : 0;
+            _state.IsAfter020 = level > CpuLevel.M68020 ? 1 : 0;
             _state.Is010Plus = level >= CpuLevel.M68010 ? 1 : 0;
             _state.CpuLevel = level;
             // FPU: 68040/68060 have integrated FPU (always enabled).

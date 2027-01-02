@@ -10,7 +10,6 @@ namespace RetroCore.CPU.MC68K.Tests;
 /// Comprehensive tests for MC68020 control flow and bounds instructions:
 /// TRAPcc — Trap on condition (vector 7), no-operand/word/long variants
 /// CHK2/CMP2 — Check/Compare register against bounds (byte/word/long)
-/// CALLM/RTM — Module call/return (stubbed)
 ///
 /// Reference: M68000 Programmer's Reference Manual, Ghidra 68000.sinc.
 /// </summary>
@@ -262,30 +261,6 @@ public class MC68K_020ControlFullTests
         Execute(0x04D0, Chk2Ext(0, false));
         ushort sr = SRHelpers.GetSR(ref _cpu.State);
         Assert.That(sr & 0x01, Is.EqualTo(0x01), "C set (out of bounds)");
-    }
-
-    #endregion
-
-    #region CALLM/RTM — Module call/return (stubbed)
-
-    [Test]
-    public void CALLM_DoesNotCrash()
-    {
-        // CALLM #8,(A0): opcode=0x06D0, ext=0x0008
-        _cpu.State.A0 = 0x3000;
-        uint pcBefore = _cpu.State.PC;
-        Execute(0x06D0, 0x0008);
-        // Stubbed — should just advance PC past opcode + ext + EA
-        Assert.That(_cpu.State.PC, Is.Not.EqualTo(pcBefore), "PC should advance");
-    }
-
-    [Test]
-    public void RTM_DoesNotCrash()
-    {
-        // RTM D0: opcode=0x06C0
-        uint pcBefore = _cpu.State.PC;
-        Execute(0x06C0);
-        Assert.That(_cpu.State.PC, Is.EqualTo(pcBefore + 2), "RTM should advance PC by 2");
     }
 
     #endregion

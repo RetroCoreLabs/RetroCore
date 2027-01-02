@@ -153,6 +153,9 @@ namespace RetroCore.Chips.Motorola.Tests.Video
         /// table 1 on page 14), and CSS high makes the characters orange (page 18, table 3 on page 19 and figure 19
         /// on page 20).
         /// </summary>
+        /// <param name="pins">
+        /// The mode pins: CSS in bit 0, GM0 to GM2 in bits 1 to 3 and A/G in bit 4.
+        /// </param>
         [Test]
         public void Mc6847_EveryCharacter([Range(0, 15)] int pins)
         {
@@ -163,6 +166,9 @@ namespace RetroCore.Chips.Motorola.Tests.Video
         /// MC6847T1: all 96 characters, normal and inverse, with every setting of CSS and GM0 to GM2 (data sheet,
         /// figure 20 on page 17 and figure 24 on page 23).
         /// </summary>
+        /// <param name="pins">
+        /// The mode pins: CSS in bit 0, GM0 to GM2 in bits 1 to 3 and A/G in bit 4.
+        /// </param>
         [Test]
         public void Mc6847T1_EveryCharacter([Range(0, 15)] int pins)
         {
@@ -218,6 +224,12 @@ namespace RetroCore.Chips.Motorola.Tests.Video
         /// Semigraphics 4 is the same on both chips (MC6847 data sheet, figure 21; MC6847T1, table 1 on page 15:
         /// whatever GM0 is). With GM0 high the MC6847, whose INT/EXT pin is joined to it, shows semigraphics 6.
         /// </summary>
+        /// <param name="part">
+        /// Which of the two chips.
+        /// </param>
+        /// <param name="pins">
+        /// The mode pins: CSS in bit 0, GM0 to GM2 in bits 1 to 3 and A/G in bit 4.
+        /// </param>
         [Test]
         public void Semigraphics([Values] VdgPart part, [Values(0, Gm0, Gm1, Gm2, Gm0 | Gm1 | Gm2)] int pins)
         {
@@ -249,6 +261,9 @@ namespace RetroCore.Chips.Motorola.Tests.Video
         /// <summary>
         /// The graphics modes of the two chips are the same (MC6847T1 data sheet, table 5 on page 22).
         /// </summary>
+        /// <param name="pins">
+        /// The mode pins: CSS in bit 0, GM0 to GM2 in bits 1 to 3 and A/G in bit 4.
+        /// </param>
         [Test]
         public void GraphicsModes_AreTheSameOnBothChips([Range(0x10, 0x1F)] int pins)
         {
@@ -259,6 +274,12 @@ namespace RetroCore.Chips.Motorola.Tests.Video
         /// <summary>
         /// The border: MC6847 data sheet, page 18 and figure 22; MC6847T1, table 3 on page 16 and table 5 on page 22.
         /// </summary>
+        /// <param name="part">
+        /// Which of the two chips.
+        /// </param>
+        /// <param name="pins">
+        /// The mode pins: CSS in bit 0, GM0 to GM2 in bits 1 to 3 and A/G in bit 4.
+        /// </param>
         [Test]
         public void BorderColor_FollowsTheModePins([Values] VdgPart part, [Range(0, 31)] int pins)
         {
@@ -312,6 +333,9 @@ namespace RetroCore.Chips.Motorola.Tests.Video
         /// <summary>
         /// Drawing takes no memory from the heap.
         /// </summary>
+        /// <param name="part">
+        /// Which of the two chips.
+        /// </param>
         [Test]
         public void Drawing_AllocatesNothing([Values] VdgPart part)
         {

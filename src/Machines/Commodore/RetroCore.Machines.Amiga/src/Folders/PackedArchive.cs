@@ -18,17 +18,17 @@ namespace RetroCore.Machines.Amiga.Folders
     {
         private const int Most = 8;
 
-        private readonly LhaDriver?[] _drivers = new LhaDriver?[Most];
+        private readonly AmigaArchiveDriver?[] _drivers = new AmigaArchiveDriver?[Most];
         private readonly string[] _paths = new string[Most];
         private int _next;
 
-        public LhaDriver Get(string path)
+        public AmigaArchiveDriver Get(string path)
         {
             for (int i = 0; i < Most; i++)
             {
                 if (_drivers[i] != null && _paths[i] == path) return _drivers[i]!;
             }
-            LhaDriver driver = new LhaDriver();
+            AmigaArchiveDriver driver = PackedArchive.IsLzx(path) ? new LzxDriver() : new LhaDriver();
             try
             {
                 driver.Mount(new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite), true);
@@ -56,7 +56,7 @@ namespace RetroCore.Machines.Amiga.Folders
     }
 
     // One packed archive.
-    internal sealed class LhaArchive
+    internal sealed class PackedArchive
     {
         private const string IconEnding = ".info";
 
@@ -67,7 +67,7 @@ namespace RetroCore.Machines.Amiga.Folders
         private string? _icon;
         private long _iconSize;
 
-        public LhaArchive(string path, OpenArchives open)
+        public PackedArchive(string path, OpenArchives open)
         {
             _path = path;
             _open = open;
@@ -104,13 +104,16 @@ namespace RetroCore.Machines.Amiga.Folders
 
         public static bool IsArchive(string path)
         {
-            string ending = Path.GetExtension(path);
-            return string.Equals(ending, ".lha", StringComparison.OrdinalIgnoreCase) || string.Equals(ending, ".lzh", StringComparison.OrdinalIgnoreCase);
+            return HasEnding(path, ".lha") || HasEnding(path, ".lzh") || IsLzx(path);
         }
+
+        public static bool IsLzx(string path) => HasEnding(path, ".lzx");
 
         public DirectoryEntry[] List(string path) => _open.Get(_path).ListDirectory(path);
 
         public byte[] Read(string path) => _open.Get(_path).ReadFile(path);
+
+        private static bool HasEnding(string path, string ending) => string.Equals(Path.GetExtension(path), ending, StringComparison.OrdinalIgnoreCase);
 
         private void Look()
         {
@@ -153,10 +156,10 @@ namespace RetroCore.Machines.Amiga.Folders
     // What is in an archive, as a drawer named after the archive.
     internal sealed class ArchiveDrawer : ItemSource
     {
-        private readonly LhaArchive _archive;
+        private readonly PackedArchive _archive;
         private readonly string? _path;
 
-        public ArchiveDrawer(LhaArchive archive, string? path = null)
+        public ArchiveDrawer(PackedArchive archive, string? path = null)
         {
             _archive = archive;
             _path = path;
@@ -183,10 +186,10 @@ namespace RetroCore.Machines.Amiga.Folders
 
     internal sealed class ArchiveFile : ItemSource
     {
-        private readonly LhaArchive _archive;
+        private readonly PackedArchive _archive;
         private readonly string _path;
 
-        public ArchiveFile(LhaArchive archive, string path, long size)
+        public ArchiveFile(PackedArchive archive, string path, long size)
         {
             _archive = archive;
             _path = path;
@@ -201,9 +204,9 @@ namespace RetroCore.Machines.Amiga.Folders
     // The icon for the drawer of an archive: its own, or a made-up one.
     internal sealed class ArchiveIcon : ItemSource
     {
-        private readonly LhaArchive _archive;
+        private readonly PackedArchive _archive;
 
-        public ArchiveIcon(LhaArchive archive) => _archive = archive;
+        public ArchiveIcon(PackedArchive archive) => _archive = archive;
 
         public override long Size => _archive.Icon == null ? DrawerIcon.Default.Length : _archive.IconSize;
 

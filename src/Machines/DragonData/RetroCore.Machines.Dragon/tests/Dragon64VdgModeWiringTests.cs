@@ -38,11 +38,11 @@ namespace RetroCore.Machines.Dragon.Tests
             RetroCore.Testing.TestRoms.Require(typeof(Dragon64Machine));
         }
 
-        private const uint RGB = 0x00FFFFFFu;
-        private const uint GREEN = 0x1BFF00;
-        private const uint YELLOW = 0xFFFF1F;
-        private const uint BLUE = 0x3C12FF;
-        private const uint RED = 0xB9003C;
+        private const uint Rgb = 0x00FFFFFFu;
+        private const uint Green = 0x1BFF00;
+        private const uint Yellow = 0xFFFF1F;
+        private const uint Blue = 0x3C12FF;
+        private const uint Red = 0xB9003C;
 
         private static void WritePiaPortB(Dragon64Machine m, byte value)
         {
@@ -72,15 +72,15 @@ namespace RetroCore.Machines.Dragon.Tests
             for (int i = 0; i < 25_000; i++) machine.Vdg.Tick(1);
 
             uint[] fb = machine.Vdg.DisplayMemory;
-            uint p0 = fb[0] & RGB;        // element 0 (bits 00)
-            uint p2 = fb[2] & RGB;        // element 1 (bits 01) — 2px wide in CG6
-            uint p4 = fb[4] & RGB;        // element 2 (bits 10)
-            uint p6 = fb[6] & RGB;        // element 3 (bits 11)
+            uint p0 = fb[0] & Rgb;        // element 0 (bits 00)
+            uint p2 = fb[2] & Rgb;        // element 1 (bits 01) — 2px wide in CG6
+            uint p4 = fb[4] & Rgb;        // element 2 (bits 10)
+            uint p6 = fb[6] & Rgb;        // element 3 (bits 11)
 
-            Assert.That(p0, Is.EqualTo(GREEN), "CG6 bits 00 → green (proves ¬A/G reached the VDG as graphics).");
-            Assert.That(p2, Is.EqualTo(YELLOW), "CG6 bits 01 → yellow.");
-            Assert.That(p4, Is.EqualTo(BLUE), "CG6 bits 10 → blue.");
-            Assert.That(p6, Is.EqualTo(RED), "CG6 bits 11 → red.");
+            Assert.That(p0, Is.EqualTo(Green), "CG6 bits 00 → green (proves ¬A/G reached the VDG as graphics).");
+            Assert.That(p2, Is.EqualTo(Yellow), "CG6 bits 01 → yellow.");
+            Assert.That(p4, Is.EqualTo(Blue), "CG6 bits 10 → blue.");
+            Assert.That(p6, Is.EqualTo(Red), "CG6 bits 11 → red.");
         }
     }
 }

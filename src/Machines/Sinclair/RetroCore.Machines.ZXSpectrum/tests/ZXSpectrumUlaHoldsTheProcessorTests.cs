@@ -71,10 +71,13 @@ namespace RetroCore.Machines.ZXSpectrum.Tests
         }
 
         /// <summary>
+        /// The waits at the end of a picture line and in the border after it.
+        /// </summary>
+        /// <remarks>
         /// FAQ 48K, "Contended Memory": "until the cycle 14463 ..., in which the electron beam reaches the border again
         /// for 96 more cycles. At cycle 14559 the same situation repeats. This is valid for all 192 lines of screen
         /// data. While the ULA is updating the border the delay does not happen at any time."
-        /// </summary>
+        /// </remarks>
         /// <param name="start">
         /// T-state at which the NOP starts.
         /// </param>
@@ -238,12 +241,15 @@ namespace RetroCore.Machines.ZXSpectrum.Tests
 
         /// <summary>
         /// Wiki, "Contended I/O", the table of four cases, for IN A,(n) in free memory whose port cycle begins in the
-        /// first T-state that waits. Before the port cycle come 7 T-states (pc:4, pc+1:3).
+        /// first T-state that waits.
+        /// </summary>
+        /// <remarks>
+        /// Before the port cycle come 7 T-states (pc:4, pc+1:3).
         ///  - High byte free, bit 0 reset: "N:1, C:3": 1, then held 5 (second step of the pattern), then 3: 9.
         ///  - High byte free, bit 0 set: "N:4": 4.
         ///  - High byte contended, bit 0 reset: "C:1, C:3": held 6, 1, held 0 (eighth step), 3: 10.
         ///  - High byte contended, bit 0 set: "C:1, C:1, C:1, C:1": held 6, 1, held 0, 1, held 6, 1, held 0, 1: 16.
-        /// </summary>
+        /// </remarks>
         /// <param name="model">
         /// Machine model.
         /// </param>
@@ -323,10 +329,12 @@ namespace RetroCore.Machines.ZXSpectrum.Tests
         /// <summary>
         /// Wiki, "Floating bus": on the 48K the ULA has on its bus at 14338 a bitmap byte, at 14339 its attribute byte, at
         /// 14340 the next bitmap byte, at 14341 its attribute byte, and is idle (the port reads $FF) for the 4 T-states
-        /// after; on the 128K the same from 14364. "The Z80 samples the data bus during the final T-state of the I/O
-        /// machine cycle", which is T-state 11 of IN A,(n), so the instruction starts 10 earlier. The port is $FF,
-        /// which no device answers.
+        /// after; on the 128K the same from 14364.
         /// </summary>
+        /// <remarks>
+        /// "The Z80 samples the data bus during the final T-state of the I/O machine cycle", which is T-state 11
+        /// of IN A,(n), so the instruction starts 10 earlier. The port is $FF, which no device answers.
+        /// </remarks>
         /// <param name="model">
         /// Machine model.
         /// </param>
@@ -428,13 +436,16 @@ namespace RetroCore.Machines.ZXSpectrum.Tests
         }
 
         /// <summary>
+        /// An OUT to port $FE changes the border at the 8 pixels the ULA draws when the OUT ends.
+        /// </summary>
+        /// <remarks>
         /// FAQ 48K, "Screen": "if you execute an OUT to Port 0xfe such that the OUT ends when 14339, 14340, 14341 or 14342
         /// T states have passed since the ULA pulled /INT low, the border will change at exactly the position of byte
         /// 16384 of the screen. The other positions can be computed by remembering that 8 pixels take 4 T states, and a
         /// line takes 224 T states." The FAQ says this "if we forget about the screen", because the port cycle is held
         /// in a picture line; so the test is made 194 lines further down, in the border below the picture, where
         /// nothing is held. The 128K is 26 T-states later (FAQ 128K: 14361 "as opposed to 14335") with 228 to a line.
-        /// </summary>
+        /// </remarks>
         /// <param name="model">
         /// Machine model.
         /// </param>
@@ -478,12 +489,15 @@ namespace RetroCore.Machines.ZXSpectrum.Tests
         }
 
         /// <summary>
-        /// The same OUT, after an instruction that was held. In the first picture line LD (HL),A with HL in contended
-        /// memory starts at 14456 in free memory: its store would begin at 14460 and is held 1 (FAQ 48K, "Contended
-        /// Memory": the sixth step of the pattern waits 1), so it ends at 14464, and the OUT that follows, whose port
-        /// cycle lies after the last wait of the line (14463), ends at 14475. By the rule of the FAQ that is 136
-        /// T-states after 14339, 34 cells: pixel 272. Without the wait it would end at 14474: pixel 264.
+        /// The same OUT, after an instruction that was held.
         /// </summary>
+        /// <remarks>
+        /// In the first picture line LD (HL),A with HL in contended memory starts at 14456 in free memory: its store
+        /// would begin at 14460 and is held 1 (FAQ 48K, "Contended Memory": the sixth step of the pattern waits 1),
+        /// so it ends at 14464, and the OUT that follows, whose port cycle lies after the last wait of the line
+        /// (14463), ends at 14475. By the rule of the FAQ that is 136 T-states after 14339, 34 cells: pixel 272.
+        /// Without the wait it would end at 14474: pixel 264.
+        /// </remarks>
         [Test]
         public void AnOutAfterAnInstructionThatWasHeld_ChangesTheBorder8PixelsLater()
         {
@@ -507,14 +521,17 @@ namespace RetroCore.Machines.ZXSpectrum.Tests
 
         /// <summary>
         /// A store into the picture is seen by the ULA from the T-state of the store on, and not from the start of the
-        /// instruction. The ULA fetches the attribute byte of the second cell of the first line at 14341 on the 48K
+        /// instruction.
+        /// </summary>
+        /// <remarks>
+        /// The ULA fetches the attribute byte of the second cell of the first line at 14341 on the 48K
         /// and 14367 on the 128K (Wiki, "Floating bus": bitmap, attribute, bitmap, attribute from 14338, and from 14364
         /// on the 128K). LD (HL),A in free memory with HL at that byte takes 4 T-states for its fetch and then stores
         /// (FAQ 48K, "Contended Memory": pc:4, hl:3). Started 4 T-states before that fetch of the ULA, its store cycle
         /// begins in the T-state of the fetch, which does not wait (the seventh step of the pattern), so the ULA still
         /// gets the old byte for the first line and the new one for the second. Started 7 T-states earlier, the whole
         /// store lies before the first wait and before the fetch: the first line has the new byte.
-        /// </summary>
+        /// </remarks>
         /// <param name="model">
         /// Machine model.
         /// </param>
@@ -553,16 +570,18 @@ namespace RetroCore.Machines.ZXSpectrum.Tests
         }
 
         /// <summary>
-        /// The interrupt comes later when the program before it was held. From T-state 10000 the processor does EI and
-        /// then NOPs in contended memory. Each is held by the table of the FAQ 48K, "Contended Memory" (FAQ 128K for the
-        /// 128K), so in the picture lines every NOP starts at a T-state that does not wait, and the NOP that is running
-        /// when the frame ends (69888 T-states on the 48K, 70908 on the 128K) ends 1 T-state into the new frame on the
-        /// 48K and 3 on the 128K. Worked out by hand with the table: 11900 instructions on the 48K, 12156 on the 128K.
-        /// Without waits 14972 instructions would end exactly with the frame on the 48K, and 15227 on the 128K. The
-        /// processor accepts the interrupt at the end of that NOP and takes 19 T-states in mode 2 to reach the handler
-        /// (Zilog, Z80 CPU User Manual UM008011-0816, page 20), none of them held, because nothing is held so early in
-        /// a frame.
+        /// The interrupt comes later when the program before it was held.
         /// </summary>
+        /// <remarks>
+        /// From T-state 10000 the processor does EI and then NOPs in contended memory. Each is held by the table of the
+        /// FAQ 48K, "Contended Memory" (FAQ 128K for the 128K), so in the picture lines every NOP starts at a T-state
+        /// that does not wait, and the NOP that is running when the frame ends (69888 T-states on the 48K, 70908 on the
+        /// 128K) ends 1 T-state into the new frame on the 48K and 3 on the 128K. Worked out by hand with the table:
+        /// 11900 instructions on the 48K, 12156 on the 128K. Without waits 14972 instructions would end exactly with the
+        /// frame on the 48K, and 15227 on the 128K. The processor accepts the interrupt at the end of that NOP and takes
+        /// 19 T-states in mode 2 to reach the handler (Zilog, Z80 CPU User Manual UM008011-0816, page 20), none of them
+        /// held, because nothing is held so early in a frame.
+        /// </remarks>
         /// <param name="model">
         /// Machine model.
         /// </param>
