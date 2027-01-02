@@ -69,6 +69,12 @@ namespace RetroCore.Chips.Sun.Sun4mBus
         /// </returns>
         public byte ReadByte(uint address) => 0;
 
+        /// <inheritdoc/>
+        /// <remarks>
+        /// A read of this part changes nothing, so the debug read gives what the real read gives.
+        /// </remarks>
+        public override byte PeekByte(uint address) => ReadByte(address);
+
         /// <summary>
         /// A suppressed store.
         /// </summary>

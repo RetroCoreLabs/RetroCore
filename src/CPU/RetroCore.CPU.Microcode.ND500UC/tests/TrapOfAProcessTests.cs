@@ -763,5 +763,37 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
             Assert.That((end.X[0], end.X[2], (status & Range) != 0, frame[0], frame[1]),
                 Is.EqualTo((value, after, outside, trapped ? OracleRunner.Program : 0u, trapped ? index : 0u)));
         }
+
+        /// <summary>
+        /// Trap 25 at the second operand, when the first one has already counted its own index: both counts are taken back, and the element outside the array is
+        /// not written.
+        /// </summary>
+        /// <param name="code">
+        /// W MOVE or W COMP2.
+        /// </param>
+        [TestCase((byte)0x1A)]
+        [TestCase((byte)0x2E)]
+        public void CountedIndexOfTheFirstOperand(byte code)
+        {
+            const uint Range = (uint)S1Status.DescriptorRange;
+            OracleState seed = new OracleState { B = 0x2000, Tos = 0x7000, Tha = 0x3000 };
+            seed.X[2] = 1;
+            seed.X[3] = 2;
+            OracleRunner.MemCell[] memory =
+            [
+                new OracleRunner.MemCell(0x74, 4, Range),
+                new OracleRunner.MemCell(0x3000 + 25 * 4, 4, 0x3400),
+                new OracleRunner.MemCell(0x3400, 4, 0xBC10200C),        // ENTT 10,20; W1 := 26; GO itself
+                new OracleRunner.MemCell(0x3404, 4, 0x1AC00000),
+                new OracleRunner.MemCell(0x2008, 4, 2),
+                new OracleRunner.MemCell(0x200C, 4, 0x2100),
+                new OracleRunner.MemCell(0x2104, 4, 0x222),
+                new OracleRunner.MemCell(0x2108, 4, 0x333),
+            ];
+            OracleRunner.MemCell[] check = [new OracleRunner.MemCell(0x3100 + 20, 4, 0), new OracleRunner.MemCell(0x2108, 4, 0)];
+            OracleState end = OracleRunner.RunMicroOnly([code, 0xF2, 0x42, 0xF3, 0x42, 0xC0, 0x00], seed, memory, check, out uint[] cells, microCompletions: 12, budgetOverride: 4000,
+                microSetup: cpu => cpu.Regs.Te = Range);
+            Assert.That((end.X[0], end.X[2], end.X[3], cells[0], cells[1]), Is.EqualTo((26u, 1u, 2u, OracleRunner.Program, 0x333u)));
+        }
     }
 }

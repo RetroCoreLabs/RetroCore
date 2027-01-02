@@ -160,6 +160,12 @@ namespace RetroCore.Machines.BBCMicro
         }
 
         /// <inheritdoc/>
+        /// <remarks>
+        /// A read of this part changes nothing, so the debug read gives what the real read gives.
+        /// </remarks>
+        public override byte PeekByte(uint address) => ReadByte(address);
+
+        /// <inheritdoc/>
         public void WriteByte(uint address, byte value)
         {
             // A write reaches the active bank only when it is sideways RAM; writes to a

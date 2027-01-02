@@ -93,7 +93,7 @@ namespace RetroCore.Chips.Ibm.Video.Vga
         /// but does NOT update the CPU latch, so inspecting display memory cannot
         /// perturb a subsequent guest write.
         /// </remarks>
-        public byte PeekByte(uint address)
+        public override byte PeekByte(uint address)
         {
             if (!RamEnabled() || address < _apertureBase || address > _apertureLimit)
             {

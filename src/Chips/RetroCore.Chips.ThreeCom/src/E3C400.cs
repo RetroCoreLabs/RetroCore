@@ -555,6 +555,12 @@ namespace RetroCore.Chips.ThreeCom
         /// </summary>
         public byte ReadByte(uint address) => Read((int)(address - _startAddress));
 
+        /// <inheritdoc/>
+        /// <remarks>
+        /// A read of this part changes nothing, so the debug read gives what the real read gives.
+        /// </remarks>
+        public override byte PeekByte(uint address) => ReadByte(address);
+
         /// <summary>
         /// Bus-facing write; converts <paramref name="address"/> to the
         /// chip-local offset and forwards to <see cref="Write(int, byte)"/>.

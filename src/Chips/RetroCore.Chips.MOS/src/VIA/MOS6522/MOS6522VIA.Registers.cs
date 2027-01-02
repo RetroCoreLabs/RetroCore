@@ -78,7 +78,7 @@ namespace RetroCore.Chips.MOS.VIA.MOS6522
         /// <returns>
         /// The byte.
         /// </returns>
-        public byte PeekByte(uint address)
+        public override byte PeekByte(uint address)
         {
             Register register = (Register)(address & RegisterMask);
             WakeFor(register);

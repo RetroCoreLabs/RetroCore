@@ -215,7 +215,7 @@ namespace RetroCore.Machines.CommodoreLCD
         /// <returns>
         /// The byte <see cref="ReadByte"/> would return.
         /// </returns>
-        public byte PeekByte(uint address)
+        public override byte PeekByte(uint address)
         {
             uint addr = address & 0xFFFF;
             return addr > 0xF7FF && addr <= 0xF9FF ? PeekIo(addr) : ReadByte(address);

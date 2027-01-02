@@ -60,6 +60,16 @@ namespace RetroCore.Abstractions.Chips
         public RegisterAccess Access { get; set; } = RegisterAccess.Unspecified;
 
         /// <summary>
+        /// True on a write-only register whose debug read gives the value last written, so that tools can show it.
+        /// </summary>
+        /// <remarks>
+        /// A program cannot read such a register back, but the chip keeps the value. Leave it false when the debug read at
+        /// this address gives something else: a command register often shares its address with a status register, and then
+        /// the debug read gives the status.
+        /// </remarks>
+        public bool DebugReadGivesWrittenValue { get; set; }
+
+        /// <summary>
         /// Construct the attribute pointing at the bit-decode enum.
         /// </summary>
         /// <param name="bitsEnum">

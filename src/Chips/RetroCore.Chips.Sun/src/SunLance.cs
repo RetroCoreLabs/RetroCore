@@ -206,7 +206,7 @@ namespace RetroCore.Chips.Sun.Ethernet
         /// <returns>
         /// The byte <see cref="ReadByte"/> would return.
         /// </returns>
-        public byte PeekByte(uint address) => _lance.PeekByte(SwapLane(address));
+        public override byte PeekByte(uint address) => _lance.PeekByte(SwapLane(address));
 
         /// <inheritdoc/>
         /// <remarks>

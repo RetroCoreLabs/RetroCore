@@ -1,6 +1,6 @@
 # RetroCore.Chips.Zilog
 
-Zilog peripheral chip family. Currently ships: Z80CTC (Z8430 — 4-channel counter/timer), Z80PIO (Z8420 — 2-port parallel I/O), Z80SIO (Z8440/Z8470 — serial I/O controller covering both full SIO and DART variants). Machines consume via IIODevice attachment to SystemBus. Interrupt generation is surfaced as an event — the host wires it to the CPU's SetINT API so chip packages stay CPU-agnostic.
+Zilog peripheral chip family. Currently ships: Z80CTC (Z8430 — 4-channel counter/timer), Z80PIO (Z8420 — 2-port parallel I/O), Z80SIO (Z8440/Z8470 — serial I/O controller covering both full SIO and DART variants), Z8530SCC (Z8530 — two-channel serial communications controller, written from Zilog's SCC Technical Manual). Machines consume via IIODevice attachment to SystemBus. Interrupt generation is surfaced as an event — the host wires it to the CPU's SetINT API so chip packages stay CPU-agnostic.
 
 See the [API reference](https://retrocorelabs.github.io/RetroCore/api/RetroCore.Chips.Zilog.html) for the full surface area exposed by this NuGet package.
 
@@ -37,7 +37,7 @@ for. `PendingReceiveCount` reports what is still waiting in the ring.
 
 MIT License — see [LICENSE](LICENSE).
 
-Parts of this package come from [MAME](https://github.com/mamedev/mame) and [umac](https://github.com/evansm7/umac), each under its own licence: see
+Parts of the Z80 SIO and the Z80 PIO come from [MAME](https://github.com/mamedev/mame), under their own licence: see
 [THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt).
 
 <!-- END nuget-template-sections -->

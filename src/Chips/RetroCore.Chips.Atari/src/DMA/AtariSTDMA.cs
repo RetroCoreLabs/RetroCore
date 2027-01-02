@@ -301,7 +301,7 @@ namespace RetroCore.Chips.Atari.DMA
         /// </summary>
         /// <param name="address">Full bus address.</param>
         /// <returns>Register byte, side-effect free.</returns>
-        public byte PeekByte(uint address) => ReadByte(address, peek: true);
+        public override byte PeekByte(uint address) => ReadByte(address, peek: true);
 
         /// <inheritdoc/>
         /// <remarks>

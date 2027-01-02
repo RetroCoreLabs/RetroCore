@@ -41,16 +41,10 @@ Software: Ronald Gordon Jones
 // https://github.com/livingcomputermuseum/Darkstar/blob/master/D/Ethernet/HostEthernet.cs
 // https://github.com/chmorgan/sharppcap
 
-// SIMH
-// VAX_XS.c https://github.com/simh/simh/blob/master/VAX/vax_xs.c
-
-
 // NCR documents
 // * http://www.ibiblio.org/pub/historic-linux/early-ports/Sparc/NCR/NCR89C100.txt
 // * http://www.ibiblio.org/pub/historic-linux/early-ports/Sparc/NCR/NCR92C990.txt
 
-// GXEmul (supports Am7990)
-// https://gavare.se/gxemul/
 
 
 
@@ -436,14 +430,6 @@ MC 68901 Emulation
 Lance documentation
  	• http://bitsavers.org/components/amd/Am7990/Am7990.pdf
 	• http://bitsavers.org/components/amd/Am7990/Am79c90.pdf
-
-Lance implementation in MAME
-	• https://github.com/mamedev/mame/blob/master/src/devices/machine/am79c90.cpp
-	• https://github.com/mamedev/mame/blob/master/src/devices/machine/am79c90.h
-
-Lance implementation in SIMH
-	• https://github.com/simh/simh/blob/master/VAX/vax_xs.c
-	• https://github.com/simh/simh/blob/master/VAX/vax_xs.h
 
 
 
@@ -2405,7 +2391,7 @@ namespace RetroCore.Buses.NDBus
             }
 
             /// <summary>The debugger's look at a byte: no parity check, no log.</summary>
-            public byte PeekByte(uint address) => base.Read(address);
+            public override byte PeekByte(uint address) => base.Read(address);
 
             public override byte Read(uint address)
             {

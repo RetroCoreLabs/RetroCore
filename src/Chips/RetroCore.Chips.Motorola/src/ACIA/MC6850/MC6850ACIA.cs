@@ -501,7 +501,7 @@ namespace RetroCore.Chips.Motorola.ACIA.MC6850
         /// </summary>
         /// <param name="address">Memory-mapped register address to peek.</param>
         /// <returns>The byte the guest would see on a real read, without side effects.</returns>
-        public byte PeekByte(uint address) => ReadByteImpl(address, peek: true);
+        public override byte PeekByte(uint address) => ReadByteImpl(address, peek: true);
 
         /// <inheritdoc/>
         /// <remarks>

@@ -266,7 +266,7 @@ namespace RetroCore.Chips.MOS.CIA.MOS6526
         }
 
         /// <inheritdoc/>
-        public byte PeekByte(uint address)
+        public override byte PeekByte(uint address)
         {
             _wake?.Invoke();
             IsPeeking = true;

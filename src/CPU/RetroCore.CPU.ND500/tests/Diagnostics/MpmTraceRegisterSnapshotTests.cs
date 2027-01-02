@@ -43,6 +43,25 @@ namespace RetroCore.CPU.ND500.Tests.Diagnostics
         }
 
         /// <summary>
+        /// A debug read of the traced memory gives the byte and leaves no line in the trace; a real read leaves one.
+        /// </summary>
+        [Test]
+        public void A_debug_read_is_not_recorded()
+        {
+            MpmAccessTrace t = ArmedTrace();
+            TracingRam ram = new TracingRam(Base, 0x100, "traced", t);
+            ram.Write(Base + 0x10, 0xAB);
+            long before = t.TotalRecorded;
+
+            IMemoryDevice device = ram;
+            Assert.That(device.PeekByte(Base + 0x10), Is.EqualTo(0xAB));
+            Assert.That(t.TotalRecorded, Is.EqualTo(before), "a debug read was recorded");
+
+            device.ReadByte(Base + 0x10);
+            Assert.That(t.TotalRecorded, Is.EqualTo(before + 1), "a real read was not recorded");
+        }
+
+        /// <summary>
         /// With no supplier attached the entry reports HasNd100Regs=false - the pre-existing
         /// behaviour, and the thing that makes a blank field readable as "not captured".
         /// </summary>

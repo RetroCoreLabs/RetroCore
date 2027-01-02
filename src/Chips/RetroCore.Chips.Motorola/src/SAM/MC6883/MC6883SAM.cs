@@ -293,7 +293,7 @@ namespace RetroCore.Chips.Motorola.SAM.MC6883
         /// <param name="address">Memory-mapped address to peek.</param>
         /// <returns>Synthesized logical field value, or 0 for addresses
         /// outside the recognised <see cref="MC6883Register"/> set.</returns>
-        public byte PeekByte(uint address)
+        public override byte PeekByte(uint address)
         {
             uint offset = address - _startAddress;
             switch ((MC6883Register)offset)

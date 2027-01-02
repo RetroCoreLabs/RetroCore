@@ -303,7 +303,7 @@ namespace RetroCore.Chips.Sun
         /// <returns>
         /// The register's byte.
         /// </returns>
-        public byte PeekByte(uint address) => Read(address, peek: true);
+        public override byte PeekByte(uint address) => Read(address, peek: true);
 
         /// <summary>
         /// Reads a register inside the colour chip, without going through its address port.
@@ -605,6 +605,12 @@ namespace RetroCore.Chips.Sun
                 return offset < VideoMemoryBytes ? _tcx._vram[offset] : (byte)0;
             }
 
+            /// <inheritdoc/>
+            /// <remarks>
+            /// A read of this part changes nothing, so the debug read gives what the real read gives.
+            /// </remarks>
+            public byte PeekByte(uint address) => ReadByte(address);
+
             public void WriteByte(uint address, byte value)
             {
                 uint offset = address - _start;
@@ -659,6 +665,12 @@ namespace RetroCore.Chips.Sun
             public bool IsMappedAddress(uint address) => address - _start < Bytes;
 
             public byte ReadByte(uint address) => 0;
+
+            /// <inheritdoc/>
+            /// <remarks>
+            /// A read of this part changes nothing, so the debug read gives what the real read gives.
+            /// </remarks>
+            public byte PeekByte(uint address) => ReadByte(address);
 
             public void WriteByte(uint address, byte value)
             {

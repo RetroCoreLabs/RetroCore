@@ -445,7 +445,7 @@ namespace RetroCore.Chips.Ncr.SCSI.NCR5380
         /// </summary>
         /// <param name="address">Full bus address.</param>
         /// <returns>Register byte, side-effect free.</returns>
-        public byte PeekByte(uint address)
+        public override byte PeekByte(uint address)
         {
             byte reg = (byte)((address - _startAddress) & 0x7);
             return ReadRegister(reg, peek: true);

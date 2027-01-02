@@ -184,7 +184,7 @@ namespace RetroCore.Chips.Ibm.Video
 
         /// <inheritdoc/>
         /// <remarks>Side-effect-free — the only mutating read is the CRTC data port (R16/R17 light-pen latch), which peek reads via the CRTC's own side-effect-free path.</remarks>
-        public byte PeekPort(uint port) => ReadImpl(port, peek: true);
+        public override byte PeekPort(uint port) => ReadImpl(port, peek: true);
 
         /// <inheritdoc/>
         public void WritePort(uint port, byte value)

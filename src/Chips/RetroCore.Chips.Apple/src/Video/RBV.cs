@@ -522,7 +522,7 @@ namespace RetroCore.Chips.Apple.Video
         /// </summary>
         /// <param name="address">Full bus address.</param>
         /// <returns>Register byte, side-effect free.</returns>
-        public byte PeekByte(uint address) => ReadByteInternal(address, peek: true);
+        public override byte PeekByte(uint address) => ReadByteInternal(address, peek: true);
 
         /// <summary>
         /// Shared decode for <see cref="Read(uint)"/> (peek=false, side-effecting)

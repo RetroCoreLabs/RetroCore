@@ -195,7 +195,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
             Assert.That(((uint)m[MsgBase + 17] << 16) | m[MsgBase + 18], Is.EqualTo(StoreLa),
                 "hw 21-22 = DLADDR = the protected store's LOGICAL address");
             Assert.That(m[MsgBase + 19], Is.Zero, "hw 23 = DSTS1/DSTS2 composite (no memory-module errors)");
-            Assert.That(m[MsgBase + 20], Is.EqualTo((ushort)0x10), "hw 24 = DSTS0 (bit 4 = MM trap pending)");
+            Assert.That(m[MsgBase + 20], Is.EqualTo((ushort)0x90), "hw 24 = DSTS0 (bit 4 = MM trap pending, bit 7 = blocked)");
             TestContext.Out.WriteLine($"hw 25-26 (collect-loop state) = {m[MsgBase + 21]:X4} {m[MsgBase + 22]:X4}");
             // DMSTS: PAMT=1 (normal mode) | NEWS=0x80 (not a new segment) |
             // MWTR=0x100 (locked) | WRPV=0x400 | PQN=0x800 - and NO TSEF.

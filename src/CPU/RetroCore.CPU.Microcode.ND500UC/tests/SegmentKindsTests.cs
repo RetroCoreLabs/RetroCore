@@ -365,5 +365,42 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
             Assert.That(memory.Bytes.AsSpan(24 * 2048, 8 * 2048).SequenceEqual(memory.Bytes.AsSpan(16 * 2048, 8 * 2048)), Is.True, "the words that were moved");
             Assert.That((cpu.ExecCount[0x1478], cpu.ExecCount[0x147E]), Is.EqualTo((256, 1)), "012170B adds to the sequential part, 012176B empties the buffer");
         }
+
+        /// <summary>
+        /// 300 instructions that each compare two words whose pages have the same place in the translation buffer. The first page takes the place over and
+        /// the second is added to the sequential part. That part holds 256 pages but never gets full here: taking a place over sets its count back to 0
+        /// (012156B, 012157B), so it only has to hold the pages of one instruction.
+        /// </summary>
+        [Test]
+        public void ManyPages_TwoOnOnePlaceEach()
+        {
+            CpuND500UC cpu = new CpuND500UC(TestImage.LoadStore());
+            ArrayMicroMemory memory = new ArrayMicroMemory(64 * 1024);
+            for (uint page = 0; page < 1024; page++)
+            {
+                memory.Write(SecondIndexPage * 2048 + page * 2, 2, 16 + (page & 7));
+            }
+
+            // Address bits 11, 14, 17 and 18 together do not change the place (012154B, the hash of NEC-01 3.17.8.13).
+            uint at = Code;
+            uint first = 0;
+            for (int i = 0; i < 300; i++, first++)
+            {
+                while ((first ^ 0xC9) < first)
+                {
+                    first++;
+                }
+
+                byte[] compare = [0x2E, 0xC4, 0, 0, 0, 0, 0xC4, 0, 0, 0, 0];
+                compare.CopyTo(memory.Bytes, (int)at);
+                memory.Write(at + 2, 4, Segment + first * 2048 + 8);
+                memory.Write(at + 7, 4, Segment + (first ^ 0xC9) * 2048 + 8);
+                at += 11;
+            }
+
+            (uint Number, uint P) end = RunWithManyPages(cpu, memory, 4000000);
+            Assert.That((end.Number, end.P), Is.EqualTo((IllegalInstruction, at)));
+            Assert.That((cpu.ExecCount[0x1478], cpu.ExecCount[0x147E]), Is.EqualTo((300, 0)), "012170B adds to the sequential part, 012176B is for a full one");
+        }
     }
 }

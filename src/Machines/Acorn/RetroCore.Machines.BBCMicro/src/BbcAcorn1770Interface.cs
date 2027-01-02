@@ -222,7 +222,7 @@ namespace RetroCore.Machines.BBCMicro
         }
 
         /// <inheritdoc/>
-        public byte PeekByte(uint address)
+        public override byte PeekByte(uint address)
         {
             // Debug-safe mirror of ReadByte: same 0xFE for the write-only control latch,
             // and PeekPort (no side effects: does NOT clear the WD1770's /DRQ or status).

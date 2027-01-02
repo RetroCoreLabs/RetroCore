@@ -333,7 +333,7 @@ namespace RetroCore.Chips.Apple.Sound
         /// </summary>
         /// <param name="address">Full bus address.</param>
         /// <returns>Register / FIFO byte, side-effect free.</returns>
-        public byte PeekByte(uint address) => ReadByte(address, peek: true);
+        public override byte PeekByte(uint address) => ReadByte(address, peek: true);
 
         /// <summary>
         /// Core read shared by <see cref="ReadByte(uint)"/> and

@@ -213,7 +213,7 @@ namespace RetroCore.Chips.Atari.Tests.DMA
             }
 
             /// <inheritdoc/>
-            public byte PeekPort(uint port) => 0x5A;
+            public override byte PeekPort(uint port) => 0x5A;
 
             /// <inheritdoc/>
             public void WritePort(uint port, byte value)

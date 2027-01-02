@@ -214,7 +214,7 @@ namespace RetroCore.Machines.Dragon.Cartridge
         public byte ReadByte(uint address) => 0xFF;
 
         /// <inheritdoc/>
-        public byte PeekByte(uint address) => address == RegisterAddress ? _config : (byte)0xFF;
+        public override byte PeekByte(uint address) => address == RegisterAddress ? _config : (byte)0xFF;
 
         /// <inheritdoc/>
         public void WriteByte(uint address, byte value)

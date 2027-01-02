@@ -111,7 +111,7 @@ namespace RetroCore.Machines.Amiga.Scsi
             return (byte)(high ? word >> 8 : word);
         }
 
-        public byte PeekByte(uint address)
+        public override byte PeekByte(uint address)
         {
             ushort word = Peek16(Register(address));
             return (byte)((address & 1) == 0 ? word >> 8 : word);

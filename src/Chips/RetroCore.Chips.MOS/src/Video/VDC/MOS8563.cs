@@ -382,7 +382,7 @@ namespace RetroCore.Chips.MOS.Video.VDC
         /// </summary>
         /// <param name="address">Full bus address.</param>
         /// <returns>Status byte for <c>$D600</c>, or the selected register / VRAM byte for <c>$D601</c>.</returns>
-        public byte PeekByte(uint address)
+        public override byte PeekByte(uint address)
         {
             uint offset = (address - _startAddress) & 0x01;
             if (offset == ExtAddressStatus)

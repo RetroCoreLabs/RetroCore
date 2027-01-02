@@ -453,6 +453,12 @@ namespace RetroCore.Machines.Coco.Chips
         /// <returns>Always 0.</returns>
         public override byte Read(uint address) => 0;
 
+        /// <inheritdoc/>
+        /// <remarks>
+        /// A read of this part changes nothing, so the debug read gives what the real read gives.
+        /// </remarks>
+        public override byte PeekByte(uint address) => Read(address);
+
         /// <summary>The GIME video output has no memory-mapped registers of its own — writes are ignored.</summary>
         /// <param name="address">Ignored.</param>
         /// <param name="value">Ignored.</param>

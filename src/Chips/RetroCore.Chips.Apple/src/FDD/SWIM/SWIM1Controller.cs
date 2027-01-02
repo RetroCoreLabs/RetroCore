@@ -684,7 +684,7 @@ namespace RetroCore.Chips.Apple.FDD.SWIM
         }
 
         /// <inheritdoc/>
-        public byte PeekByte(uint address) => Access(address, isWrite: false, data: 0, peek: true);
+        public override byte PeekByte(uint address) => Access(address, isWrite: false, data: 0, peek: true);
 
         /// <inheritdoc/>
         /// <remarks>

@@ -1316,7 +1316,7 @@ namespace RetroCore.Devices.IEC.Lle
 
             public byte ReadByte(uint address) => Read(address, peek: false);
 
-            public byte PeekByte(uint address) => Read(address, peek: true);
+            public override byte PeekByte(uint address) => Read(address, peek: true);
 
             public void WriteByte(uint address, byte value)
             {

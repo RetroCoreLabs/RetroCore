@@ -8,7 +8,7 @@
 using System.IO;
 using RetroCore.Chips.Zilog.SCC.Z8530;
 using RetroCore.Machines.Sun3.Tests.Fixtures;
-// WR1 RIE bits are D3+D4 (mask 0x18). RIE-disabled = 00. See WR1Flags.MASK_INTERRUPT_RX (internal).
+// WR1 RIE bits are D3+D4 (mask 0x18). RIE-disabled = 00. See Z8530InterruptModeBits.RxInterruptMode.
 using NUnit.Framework;
 
 namespace RetroCore.Machines.Sun3.Tests

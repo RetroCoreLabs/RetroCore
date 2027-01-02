@@ -63,6 +63,45 @@ namespace RetroCore.Chips.Base
         public abstract void Reset();
 
         /// <summary>
+        /// Reads one byte of the chip's memory window for a debug tool, without changing anything inside the chip.
+        /// </summary>
+        /// <remarks>
+        /// Every debug window, command and memory view reads a chip this way. A chip on the memory bus
+        /// (<see cref="IMemoryDevice"/>) writes its own: it gives the byte a real read would give and leaves out everything
+        /// else that read does, such as clearing a flag or taking a byte out of a queue. This one refuses, so that a chip
+        /// without its own is never read for real because somebody looked.
+        /// </remarks>
+        /// <param name="address">
+        /// The address on the bus.
+        /// </param>
+        /// <returns>
+        /// The byte.
+        /// </returns>
+        /// <exception cref="System.NotSupportedException">
+        /// The chip has no debug read for its memory window.
+        /// </exception>
+        public virtual byte PeekByte(uint address)
+            => throw new System.NotSupportedException(ChipType + " has no debug read for its memory window.");
+
+        /// <summary>
+        /// Reads one port for a debug tool, without changing anything inside the chip.
+        /// </summary>
+        /// <remarks>
+        /// The same as <see cref="PeekByte"/>, for a chip on the port bus (<see cref="IIODevice"/>).
+        /// </remarks>
+        /// <param name="port">
+        /// The port on the bus.
+        /// </param>
+        /// <returns>
+        /// The byte.
+        /// </returns>
+        /// <exception cref="System.NotSupportedException">
+        /// The chip has no debug read for its ports.
+        /// </exception>
+        public virtual byte PeekPort(uint port)
+            => throw new System.NotSupportedException(ChipType + " has no debug read for its ports.");
+
+        /// <summary>
         /// Advance the chip by one scheduler tick. Default implementation is a no-op;
         /// derived chips override when they participate in frequency-based scheduling.
         /// </summary>

@@ -378,7 +378,7 @@ namespace RetroCore.Chips.Sun
         /// <returns>
         /// The register's value.
         /// </returns>
-        public byte PeekByte(uint address) => Read(address, peek: true);
+        public override byte PeekByte(uint address) => Read(address, peek: true);
 
         /// <summary>
         /// Reads a register inside the colour chip, without going through its address port.
@@ -537,6 +537,12 @@ namespace RetroCore.Chips.Sun
                 uint offset = address - _startAddress;
                 return offset < (uint)_bytes.Length ? _bytes[offset] : (byte)0xFF;
             }
+
+            /// <inheritdoc/>
+            /// <remarks>
+            /// A read of this part changes nothing, so the debug read gives what the real read gives.
+            /// </remarks>
+            public byte PeekByte(uint address) => ReadByte(address);
 
             public void WriteByte(uint address, byte value)
             {

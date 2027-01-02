@@ -181,6 +181,12 @@ namespace RetroCore.Machines.MacClassic
         /// <returns>0.</returns>
         public byte ReadByte(uint address) => 0;
 
+        /// <inheritdoc/>
+        /// <remarks>
+        /// A read of this part changes nothing, so the debug read gives what the real read gives.
+        /// </remarks>
+        public override byte PeekByte(uint address) => ReadByte(address);
+
         /// <summary>
         /// Takes a byte of the address of a call record. The last byte carries out the request.
         /// </summary>

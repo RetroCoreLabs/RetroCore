@@ -136,7 +136,7 @@ namespace RetroCore.Machines.Amiga.Expansion
             return (byte)((offset & 1) == 0 ? word >> 8 : word);
         }
 
-        public byte PeekByte(uint offset)
+        public override byte PeekByte(uint offset)
         {
             if (offset < AutoconfigIdentity.Bytes) return Identity[offset];
             // The address lines above the ROM's own 14 are not looked at, so it repeats.

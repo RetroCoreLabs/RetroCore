@@ -192,6 +192,12 @@ namespace RetroCore.Chips.GeneralInstruments.YM2149
             return _selected == NotSelected ? NothingDriven : GetRegister(_selected);
         }
 
+        /// <inheritdoc/>
+        /// <remarks>
+        /// A read of this part changes nothing, so the debug read gives what the real read gives.
+        /// </remarks>
+        public override byte PeekByte(uint address) => ReadByte(address);
+
         /// <summary>
         /// Writes one byte: to the address latch where A1 is 0, to the selected register where A1 is 1.
         /// </summary>

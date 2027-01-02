@@ -423,7 +423,7 @@ namespace RetroCore.Machines.Sun3.Devices
         }
 
         /// <inheritdoc/>
-        public byte PeekByte(uint address) => _register;
+        public override byte PeekByte(uint address) => _register;
 
         /// <inheritdoc/>
         public void WriteByte(uint address, byte value)

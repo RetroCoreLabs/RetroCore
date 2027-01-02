@@ -1754,10 +1754,10 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
                 // ND-05.009.4 ch.10.11's generic "1 -> C (integer)" agrees
                 // with the classic microcode. Goldens NOT regenerated; pinned
                 // live-vs-live in BitOperandOracleTests
-                // (BiTest_Carry_KnownFunctionalCpuDiscrepancy). These 48 were
+                // (BiTest_SetsCarry). These 48 were
                 // UNSUPPORTED before P4 mapped 101B - the count move is
                 // unsupported -> diverge, so the file's match count rose too.
-                { "COMPARE_test.json", 36 },           // 2026-12-30: was 48; 12 were illegal constants, which now trap // BIn TEST - classic carries, B30 golden does not // 2026-10-19: was 64, D-constant goldens corrected from ND-05.009.4 Table 13 and 6.5.1
+                { "COMPARE_test.json", 0 },  // 2027-01-02: was 36; the records have C on after BI TEST now, as N500-VERIFY has it           // 2026-12-30: was 48; 12 were illegal constants, which now trap // BIn TEST - classic carries, B30 golden does not // 2026-10-19: was 64, D-constant goldens corrected from ND-05.009.4 Table 13 and 6.5.1
                 { "bitfield_getbf.json", 0 },          // 2027-01-01: was 94; the records have the status of the ND-500 now // classic S = field top bit / W SAVA vs B30 flags
                 { "bitfield_putbf.json", 0 },          // 2027-01-01: was 60; the records have the status of the ND-500 now // classic S = merged-field bit pos+size-1
                 // Milestone 14: one F MULAD vector whose INTERMEDIATE product
@@ -2180,7 +2180,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
                 // The file cannot be split, so it stays pinned here at 80 rather
                 // than moving to staleGoldenFiles: two thirds of it is judged and
                 // one third is not.
-                { "COMPARE_test.json", 36 }, // 2026-12-31: was 48, 12 were illegal constants, which trap; match=584  (was 48, +32 new) // 2026-10-19: was 64, D-constant goldens corrected from ND-05.009.4 Table 13 and 6.5.1
+                { "COMPARE_test.json", 0 },  // 2027-01-02: was 36; the records have C on after BI TEST now, as N500-VERIFY has it // 2026-12-31: was 48, 12 were illegal constants, which trap; match=584  (was 48, +32 new) // 2026-10-19: was 64, D-constant goldens corrected from ND-05.009.4 Table 13 and 6.5.1
                 // 2026-09-04e - THE JMPREL DELAY SLOT. JMPREL executes the word at
                 // Mpc+1 before transferring, and the sequencer skipped it, so the
                 // arctangent core lost 006217B - the Taylor series' closing multiply
@@ -2341,7 +2341,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
                 // `F SWAP r1, r2` put the float into I1 and left A1/A2 alone. F and W share one
                 // microword body (002016B/002017B), so the operand type is the only thing that
                 // can pick the bank. See PrefetchBoard.ResultPlace.
-                { "FLOAT_MATH_biconv.json", 5 },
+                { "FLOAT_MATH_biconv.json", 0 },  // 2027-01-02: was 5; the records have S off after BICONV now, as N500-VERIFY has it
                 // 2026-09-09e - the A/E accumulator register-assign families (a1:=..e4:= /
                 // a1=:..e4=:, dedicated opcodes 0xFE30+) now generate (the register number is in
                 // the mnemonic, so the assembly is "A1:= <src>" with no leading type/register).
@@ -2426,7 +2426,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
             // answer. Pinned and unjudged are different things.
             var verdictRecorded = new HashSet<string>(StringComparer.Ordinal)
             {
-                "COMPARE_test.json",        // BI TEST carry: classic carries, the B30 golden does not
+                "COMPARE_test.json",
                 "CALL_rett.json",           // degenerate vector; RETT itself is green on a real frame
                 "MOVE_a1_=.json", "MOVE_a2_=.json",   // stale golden: Z recorded on a non-zero value
                 "MOVE_a3_=.json", "MOVE_a4_=.json",

@@ -255,14 +255,14 @@ Default behavior calls IIODevice.PeekPort / IMemoryDevice.PeekByte so a status r
 
 ### `chip.dump`
 
-Read every register in the chip's map using debug-safe peek. Skips write-only registers.
+Read every register in the chip's map using debug-safe peek.
 
 Arguments:
 
  - `name` (optional) — Chip name or #.
 
 ```
-Reads through IIODevice.PeekPort / IMemoryDevice.PeekByte by default — safe to call on a running machine; status registers won't be cleared, FIFOs won't advance. Write-only registers always render as '—'.
+Reads through IIODevice.PeekPort / IMemoryDevice.PeekByte by default — safe to call on a running machine; status registers won't be cleared, FIFOs won't advance. A write-only register shows the value last written when the chip keeps it, and '—' when it does not.
 ```
 
 ### `chip.info`

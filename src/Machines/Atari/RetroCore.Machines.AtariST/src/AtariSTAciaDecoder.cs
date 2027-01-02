@@ -105,7 +105,7 @@ namespace RetroCore.Machines.AtariST
         }
 
         /// <inheritdoc/>
-        public byte PeekByte(uint address)
+        public override byte PeekByte(uint address)
         {
             // Forward debug-safe reads so chip.read --live vs peek semantics are
             // preserved (the keyboard ACIA data read dequeues + clears RDRF).

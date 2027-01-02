@@ -111,7 +111,7 @@ namespace RetroCore.Chips.Sun.Sun4mBus
         /// <returns>
         /// The byte <see cref="ReadByte"/> would return.
         /// </returns>
-        public byte PeekByte(uint address) => address - _baseAddress == DataAddr ? _fwCfg.PeekDataByte() : (byte)0;
+        public override byte PeekByte(uint address) => address - _baseAddress == DataAddr ? _fwCfg.PeekDataByte() : (byte)0;
 
         /// <inheritdoc/>
         public void WriteByte(uint address, byte value)

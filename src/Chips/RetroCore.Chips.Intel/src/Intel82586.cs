@@ -201,6 +201,12 @@ namespace RetroCore.Chips.Intel
         /// </returns>
         public byte ReadByte(uint address) => 0;
 
+        /// <inheritdoc/>
+        /// <remarks>
+        /// A read of this part changes nothing, so the debug read gives what the real read gives.
+        /// </remarks>
+        public override byte PeekByte(uint address) => ReadByte(address);
+
         /// <summary>
         /// Moves the CA or the RESET pin.
         /// </summary>

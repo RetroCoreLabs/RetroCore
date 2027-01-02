@@ -169,6 +169,12 @@ namespace RetroCore.Chips.Commodore.Denise
         /// </returns>
         public override byte Read(uint address) => 0xFF;
 
+        /// <inheritdoc/>
+        /// <remarks>
+        /// A read of this part changes nothing, so the debug read gives what the real read gives.
+        /// </remarks>
+        public override byte PeekByte(uint address) => Read(address);
+
         /// <summary>
         /// Not used: the registers are reached through <see cref="AmigaRegisterBus"/>.
         /// </summary>

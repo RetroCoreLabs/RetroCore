@@ -139,7 +139,7 @@ namespace RetroCore.Chips.Motorola.MFP.MC68901
         /// <returns>
         /// The contents of the register.
         /// </returns>
-        public byte PeekByte(uint address)
+        public override byte PeekByte(uint address)
         {
             int index = RegisterIndex(address);
             if (index >= (int)MFPRegister.TADR && index <= (int)MFPRegister.TDDR) _wake?.Invoke();

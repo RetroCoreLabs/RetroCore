@@ -78,8 +78,8 @@ namespace RetroCore.Chips.Zilog.Tests
             chip.Reset();
 
             byte rr0 = chip.ReadByte(AddrChAControl);
-            Assert.That(rr0 & (byte)RR0Flags.CTS, Is.Not.EqualTo(0), "CTS pin is high");
-            Assert.That(rr0 & (byte)RR0Flags.DCD, Is.Not.EqualTo(0), "DCD pin is high");
+            Assert.That(rr0 & (byte)Z8530StatusBits.Cts, Is.Not.EqualTo(0), "CTS pin is high");
+            Assert.That(rr0 & (byte)Z8530StatusBits.Dcd, Is.Not.EqualTo(0), "DCD pin is high");
         }
 
         /// <summary>
@@ -95,7 +95,7 @@ namespace RetroCore.Chips.Zilog.Tests
             PointAt(chip, AddrChAControl, 9);
             chip.WriteByte(AddrChAControl, 0x08);
             PointAt(chip, AddrChAControl, 1);
-            chip.WriteByte(AddrChAControl, (byte)WR1Flags.ExtIntEnable);
+            chip.WriteByte(AddrChAControl, (byte)Z8530InterruptModeBits.ExternalInterruptEnable);
 
             chip.CTS_A = true;
 
@@ -127,7 +127,7 @@ namespace RetroCore.Chips.Zilog.Tests
             PointAt(chip, AddrChAControl, 2);
             byte rr2 = chip.ReadByte(AddrChAControl);
 
-            // ReadRegister2 on Channel A returns the raw stored vector, unmodified.
+            // RR2 on channel A returns the raw stored vector, unmodified.
             Assert.That(rr2, Is.EqualTo((byte)0x40));
         }
 
@@ -190,11 +190,11 @@ namespace RetroCore.Chips.Zilog.Tests
 
             // Enable WR1.ExtIntEnable on Channel A.
             PointAt(chip, AddrChAControl, 1);
-            chip.WriteByte(AddrChAControl, (byte)WR1Flags.ExtIntEnable);
+            chip.WriteByte(AddrChAControl, (byte)Z8530InterruptModeBits.ExternalInterruptEnable);
 
-            // Enable WR15.DCD_IE on Channel A (R15Flags.DCD_IE = bit 3 = 0x08).
+            // Enable WR15.DCD_IE on Channel A (Z8530ExternalEnableBits.Dcd = bit 3 = 0x08).
             PointAt(chip, AddrChAControl, 15);
-            chip.WriteByte(AddrChAControl, (byte)R15Flags.DCD_IE);
+            chip.WriteByte(AddrChAControl, (byte)Z8530ExternalEnableBits.Dcd);
 
             Assert.That(intState, Is.False, "no IRQ should be asserted yet");
 
@@ -223,9 +223,9 @@ namespace RetroCore.Chips.Zilog.Tests
             PointAt(chip, AddrChAControl, 9);
             chip.WriteByte(AddrChAControl, 0x08);
             PointAt(chip, AddrChAControl, 1);
-            chip.WriteByte(AddrChAControl, (byte)WR1Flags.ExtIntEnable);
+            chip.WriteByte(AddrChAControl, (byte)Z8530InterruptModeBits.ExternalInterruptEnable);
             PointAt(chip, AddrChAControl, 15);
-            chip.WriteByte(AddrChAControl, (byte)R15Flags.CTS_IE);
+            chip.WriteByte(AddrChAControl, (byte)Z8530ExternalEnableBits.Cts);
             Assert.That(intState, Is.False, "no IRQ should be asserted yet");
 
             chip.CTS_A = true;
@@ -243,9 +243,9 @@ namespace RetroCore.Chips.Zilog.Tests
             PointAt(chip, AddrChAControl, 9);
             chip.WriteByte(AddrChAControl, 0x08);
             PointAt(chip, AddrChAControl, 1);
-            chip.WriteByte(AddrChAControl, (byte)WR1Flags.ExtIntEnable);
+            chip.WriteByte(AddrChAControl, (byte)Z8530InterruptModeBits.ExternalInterruptEnable);
             PointAt(chip, AddrChAControl, 15);
-            chip.WriteByte(AddrChAControl, (byte)R15Flags.DCD_IE);
+            chip.WriteByte(AddrChAControl, (byte)Z8530ExternalEnableBits.Dcd);
 
             chip.CTS_A = true;
 
@@ -269,24 +269,24 @@ namespace RetroCore.Chips.Zilog.Tests
             PointAt(chip, AddrChAControl, 9);
             chip.WriteByte(AddrChAControl, 0x08);
             PointAt(chip, AddrChAControl, 1);
-            chip.WriteByte(AddrChAControl, (byte)WR1Flags.ExtIntEnable);
+            chip.WriteByte(AddrChAControl, (byte)Z8530InterruptModeBits.ExternalInterruptEnable);
             PointAt(chip, AddrChAControl, 15);
-            chip.WriteByte(AddrChAControl, (byte)(R15Flags.CTS_IE | R15Flags.DCD_IE));
+            chip.WriteByte(AddrChAControl, (byte)(Z8530ExternalEnableBits.Cts | Z8530ExternalEnableBits.Dcd));
 
             chip.CTS_A = true;
-            Assert.That(chip.ReadByte(AddrChAControl) & (byte)RR0Flags.CTS, Is.Not.EqualTo(0), "first change: RR0 shows CTS high");
+            Assert.That(chip.ReadByte(AddrChAControl) & (byte)Z8530StatusBits.Cts, Is.Not.EqualTo(0), "first change: RR0 shows CTS high");
             Assert.That(intState, Is.True);
 
             chip.CTS_A = false;
             chip.DCD_A = true;
             byte held = chip.ReadByte(AddrChAControl);
-            Assert.That(held & (byte)RR0Flags.CTS, Is.Not.EqualTo(0), "latched: CTS still reads high after it fell");
-            Assert.That(held & (byte)RR0Flags.DCD, Is.EqualTo(0), "latched: DCD still reads low after it rose");
+            Assert.That(held & (byte)Z8530StatusBits.Cts, Is.Not.EqualTo(0), "latched: CTS still reads high after it fell");
+            Assert.That(held & (byte)Z8530StatusBits.Dcd, Is.EqualTo(0), "latched: DCD still reads low after it rose");
 
             chip.WriteByte(AddrChAControl, 0x10); // WR0: Reset External/Status Interrupts
             byte after = chip.ReadByte(AddrChAControl);
-            Assert.That(after & (byte)RR0Flags.CTS, Is.EqualTo(0), "CTS changed twice: latch open, reads low now");
-            Assert.That(after & (byte)RR0Flags.DCD, Is.Not.EqualTo(0), "DCD changed once: reads high now");
+            Assert.That(after & (byte)Z8530StatusBits.Cts, Is.EqualTo(0), "CTS changed twice: latch open, reads low now");
+            Assert.That(after & (byte)Z8530StatusBits.Dcd, Is.Not.EqualTo(0), "DCD changed once: reads high now");
             Assert.That(intState, Is.True, "DCD's odd change closes the latches again and raises the interrupt again");
 
             chip.WriteByte(AddrChAControl, 0x10);
@@ -302,15 +302,15 @@ namespace RetroCore.Chips.Zilog.Tests
         {
             Z8530SCC chip = NewChip();
             PointAt(chip, AddrChAControl, 1);
-            chip.WriteByte(AddrChAControl, (byte)WR1Flags.ExtIntEnable);
+            chip.WriteByte(AddrChAControl, (byte)Z8530InterruptModeBits.ExternalInterruptEnable);
             PointAt(chip, AddrChAControl, 15);
-            chip.WriteByte(AddrChAControl, (byte)R15Flags.DCD_IE);
+            chip.WriteByte(AddrChAControl, (byte)Z8530ExternalEnableBits.Dcd);
 
             chip.DCD_A = true;
             chip.CTS_A = true;
-            Assert.That(chip.ReadByte(AddrChAControl) & (byte)RR0Flags.CTS, Is.Not.EqualTo(0));
+            Assert.That(chip.ReadByte(AddrChAControl) & (byte)Z8530StatusBits.Cts, Is.Not.EqualTo(0));
             chip.CTS_A = false;
-            Assert.That(chip.ReadByte(AddrChAControl) & (byte)RR0Flags.CTS, Is.EqualTo(0));
+            Assert.That(chip.ReadByte(AddrChAControl) & (byte)Z8530StatusBits.Cts, Is.EqualTo(0));
         }
 
         [Test]
@@ -322,7 +322,7 @@ namespace RetroCore.Chips.Zilog.Tests
 
             // RR0 on Channel A should now have bit 0 (RxCharAvail) set on top of reset bits.
             byte rr0 = chip.ReadByte(AddrChAControl);
-            Assert.That((rr0 & (byte)RR0Flags.RxCharAvail), Is.Not.EqualTo(0));
+            Assert.That((rr0 & (byte)Z8530StatusBits.RxCharacterAvailable), Is.Not.EqualTo(0));
 
             // Reading the data port returns the queued byte.
             byte rxd = chip.ReadByte(AddrChAData);
@@ -366,7 +366,7 @@ namespace RetroCore.Chips.Zilog.Tests
 
             // Point at WR14 on Channel A and set Local Loopback (bit 4 = 0x10).
             PointAt(chip, AddrChAControl, 14);
-            chip.WriteByte(AddrChAControl, (byte)WR14Flags.LocalLoopback);
+            chip.WriteByte(AddrChAControl, (byte)Z8530GeneratorBits.LocalLoopback);
 
             // WR14 LocalLoopback is the ONLY way to drive the chip-level loopback
             // path (no global override). Drivers enable it for self-test, then
@@ -406,9 +406,9 @@ namespace RetroCore.Chips.Zilog.Tests
             PointAt(chip, AddrChAControl, 9);
             chip.WriteByte(AddrChAControl, 0x08); // MIE
             PointAt(chip, AddrChAControl, 1);
-            chip.WriteByte(AddrChAControl, (byte)WR1Flags.ExtIntEnable);
+            chip.WriteByte(AddrChAControl, (byte)Z8530InterruptModeBits.ExternalInterruptEnable);
             PointAt(chip, AddrChAControl, 15);
-            chip.WriteByte(AddrChAControl, (byte)R15Flags.DCD_IE);
+            chip.WriteByte(AddrChAControl, (byte)Z8530ExternalEnableBits.Dcd);
 
             chip.DCD_A = true; // Raises /INT.
 
@@ -583,8 +583,8 @@ namespace RetroCore.Chips.Zilog.Tests
             // RR0 (index 0) bit0 = RxCharAvail must be set on channel A, not B.
             byte rr0a = file.PeekIndirectRegister(0, 0);
             byte rr0b = file.PeekIndirectRegister(1, 0);
-            Assert.That(rr0a & (byte)RR0Flags.RxCharAvail, Is.Not.EqualTo(0), "Channel A RR0 RxCharAvail set");
-            Assert.That(rr0b & (byte)RR0Flags.RxCharAvail, Is.EqualTo(0), "Channel B RR0 RxCharAvail clear");
+            Assert.That(rr0a & (byte)Z8530StatusBits.RxCharacterAvailable, Is.Not.EqualTo(0), "Channel A RR0 RxCharAvail set");
+            Assert.That(rr0b & (byte)Z8530StatusBits.RxCharacterAvailable, Is.EqualTo(0), "Channel B RR0 RxCharAvail clear");
 
             // RR8 (index 8) peek returns the FIFO head WITHOUT advancing — repeatable.
             byte first = file.PeekIndirectRegister(0, 8);

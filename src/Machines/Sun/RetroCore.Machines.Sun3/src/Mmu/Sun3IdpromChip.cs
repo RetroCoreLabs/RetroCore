@@ -247,6 +247,12 @@ namespace RetroCore.Machines.Sun3.Mmu
         public byte ReadByte(uint address) => _idprom[address & 0x1F];
 
         /// <inheritdoc/>
+        /// <remarks>
+        /// A read of this part changes nothing, so the debug read gives what the real read gives.
+        /// </remarks>
+        public override byte PeekByte(uint address) => ReadByte(address);
+
+        /// <inheritdoc/>
         public void WriteByte(uint address, byte value)
         {
             // Read-only (Sun-3 Architecture Manual, page 11): a write is ignored.

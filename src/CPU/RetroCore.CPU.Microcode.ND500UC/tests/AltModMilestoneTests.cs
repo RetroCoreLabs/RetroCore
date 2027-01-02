@@ -309,15 +309,18 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
             // the walker would (fault -> D,xTSB write; CSEG = 0 grants all
             // permits at TSB-write time).
             MmsChannel dmm = cpu.Regs.Dmm;
+            dmm.Con1Write(0xF8);          // 370B, as 000645B at the start
             dmm.Procc = MmsChannel.ProccPon;
             dmm.Domr = 0;
             dmm.Adom = 3;
             dmm.Cseg = 0;
             Assert.That(dmm.Translate(La, false, false, out _), Is.EqualTo(MmsResult.Fault), "normal miss");
             Assert.That((dmm.Sts & MmsChannel.StsPamt), Is.Not.Zero, "normal fault: PAMT = 1");
-            dmm.TsbWrite(NormPhys >> 11);           // normal entry (unlocks)
+            dmm.Con1Write(0xF8);
+            dmm.TsbWrite(NormPhys >> 11);           // normal entry
             Assert.That(dmm.Translate(La, false, true, out _), Is.EqualTo(MmsResult.Fault), "ALT miss (ADOM tag)");
             Assert.That((dmm.Sts & MmsChannel.StsPamt), Is.Zero, "ALT fault: PAMT = 0");
+            dmm.Con1Write(0xF8);
             dmm.TsbWrite(AltPhys >> 11);            // ALT entry
 
             cpu.Regs.Ea1 = La;

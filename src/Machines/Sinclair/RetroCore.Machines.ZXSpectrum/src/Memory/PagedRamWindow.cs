@@ -64,6 +64,12 @@ namespace RetroCore.Machines.ZXSpectrum.Memory
         }
 
         /// <inheritdoc/>
+        /// <remarks>
+        /// A read of this part changes nothing, so the debug read gives what the real read gives.
+        /// </remarks>
+        public override byte PeekByte(uint address) => Read(address);
+
+        /// <inheritdoc/>
         public override void Write(uint address, byte value)
         {
             uint offset = address - _startAddress;

@@ -387,7 +387,7 @@ namespace RetroCore.Machines.BBCMicro
         }
 
         /// <inheritdoc/>
-        public byte PeekByte(uint address)
+        public override byte PeekByte(uint address)
         {
             // Side-effect-free: forward to each chip's debug-safe peek; stubs return latches.
             switch (address & 0xF0)

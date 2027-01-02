@@ -321,7 +321,7 @@ namespace RetroCore.Chips.Nec.Floppy.UPD765
         /// Side-effect-free debug read — never advances the DATA-register FIFO, and does not wake a sleeping controller:
         /// the clocks it sleeps through change nothing that can be read.
         /// </remarks>
-        public byte PeekPort(uint port) => ReadImpl(port, peek: true);
+        public override byte PeekPort(uint port) => ReadImpl(port, peek: true);
 
         /// <inheritdoc/>
         public byte PeekIndirectRegister(int channel, int registerIndex)

@@ -411,7 +411,7 @@ namespace RetroCore.Chips.Motorola.DUART.SCN2681
         /// </summary>
         /// <param name="address">Bus address inside the register window.</param>
         /// <returns>The register value.</returns>
-        public byte PeekByte(uint address) => ReadInternal(address, peek: true);
+        public override byte PeekByte(uint address) => ReadInternal(address, peek: true);
 
         /// <inheritdoc/>
         /// <remarks>

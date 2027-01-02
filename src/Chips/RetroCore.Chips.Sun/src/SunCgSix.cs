@@ -483,7 +483,7 @@ namespace RetroCore.Chips.Sun
         /// <returns>
         /// The byte the register holds.
         /// </returns>
-        public byte PeekByte(uint address) => ReadImpl(address, peek: true);
+        public override byte PeekByte(uint address) => ReadImpl(address, peek: true);
 
         // A look at the THC still brings its counters up to the present time: they are worked out from
         // the time alone, so the number of reads makes no difference to them.
@@ -2203,6 +2203,12 @@ namespace RetroCore.Chips.Sun
                 uint offset = address - _startAddress;
                 return offset < (uint)_bytes.Length ? _bytes[offset] : (byte)0;
             }
+
+            /// <inheritdoc/>
+            /// <remarks>
+            /// A read of this part changes nothing, so the debug read gives what the real read gives.
+            /// </remarks>
+            public byte PeekByte(uint address) => ReadByte(address);
 
             public void WriteByte(uint address, byte value)
             {

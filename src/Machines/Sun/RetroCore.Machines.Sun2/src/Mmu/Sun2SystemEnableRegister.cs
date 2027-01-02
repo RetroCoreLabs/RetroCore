@@ -176,6 +176,12 @@ namespace RetroCore.Machines.Sun2.Mmu
         }
 
         /// <inheritdoc/>
+        /// <remarks>
+        /// A read of this part changes nothing, so the debug read gives what the real read gives.
+        /// </remarks>
+        public override byte PeekByte(uint address) => ReadByte(address);
+
+        /// <inheritdoc/>
         public void WriteByte(uint address, byte value)
         {
             if (address == AddrHi) _value = (ushort)((_value & 0x00FF) | (value << 8));

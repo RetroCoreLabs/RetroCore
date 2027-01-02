@@ -363,6 +363,12 @@ namespace RetroCore.Chips.Apple.RTC
             return (byte)(_dataOut & 0x01);
         }
 
+        /// <inheritdoc/>
+        /// <remarks>
+        /// A read of this part changes nothing, so the debug read gives what the real read gives.
+        /// </remarks>
+        public override byte PeekByte(uint address) => ReadByte(address);
+
         /// <summary>
         /// Memory-mapped write. The Mac RTC has no parallel data bus; writes are
         /// interpreted as a single bit on the serial DATA-in pin (bit 0).

@@ -111,6 +111,12 @@ namespace RetroCore.Machines.Accp.Devices
             return value;
         }
 
+        /// <inheritdoc/>
+        /// <remarks>
+        /// A read of this part changes nothing, so the debug read gives what the real read gives.
+        /// </remarks>
+        public byte PeekByte(uint address) => ReadByte(address);
+
         /// <summary>Status is read-only; writes are discarded.</summary>
         /// <param name="address">Ignored.</param>
         /// <param name="value">Ignored.</param>

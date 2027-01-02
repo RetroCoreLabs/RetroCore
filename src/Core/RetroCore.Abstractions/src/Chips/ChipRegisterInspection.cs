@@ -299,7 +299,8 @@ namespace RetroCore.Abstractions.Chips
                         bits?.Access ?? RegisterAccess.Unspecified,
                         bits?.BitsEnum,
                         map.ByteOrder,
-                        map.OnPorts));
+                        map.OnPorts,
+                        debugReadGivesWrittenValue: bits?.DebugReadGivesWrittenValue ?? false));
                 }
             }
 

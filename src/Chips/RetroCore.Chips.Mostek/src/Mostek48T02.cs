@@ -547,7 +547,7 @@ namespace RetroCore.Chips.Mostek
         /// nothing, so it returns what <see cref="ReadByte"/> returns.
         /// </summary>
         /// <param name="address">Bus address inside the chip's window.</param>
-        public byte PeekByte(uint address)
+        public override byte PeekByte(uint address)
         {
             return ReadImpl(address - _startAddress, peek: true);
         }

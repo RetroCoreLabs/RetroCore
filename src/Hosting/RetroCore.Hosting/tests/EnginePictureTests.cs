@@ -105,6 +105,9 @@ namespace RetroCore.Hosting.Tests
             public override byte Read(uint address) => 0;
 
             /// <inheritdoc/>
+            public override byte PeekByte(uint address) => 0;
+
+            /// <inheritdoc/>
             public override void Write(uint address, byte value)
             {
             }

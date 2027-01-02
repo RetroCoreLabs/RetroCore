@@ -89,6 +89,12 @@ namespace RetroCore.SystemBus.Memory
             return d;
         }
 
+        /// <inheritdoc/>
+        /// <remarks>
+        /// Takes the byte from the memory itself: a class that adds a trace or a check to <see cref="Read"/> does not see it.
+        /// </remarks>
+        public override byte PeekByte(uint address) => ReadFast(address);
+
         /// <summary>Non-virtual inlined read used by tight bridge loops.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public byte ReadFast(uint address)

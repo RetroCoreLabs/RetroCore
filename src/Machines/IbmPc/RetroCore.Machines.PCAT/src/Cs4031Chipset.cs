@@ -725,7 +725,7 @@ namespace RetroCore.Machines.PCAT
         /// <remarks>
         /// The same byte <see cref="ReadPort"/> would return, without using up the index.
         /// </remarks>
-        public byte PeekPort(uint port) => ReadPortImpl(port, peek: true);
+        public override byte PeekPort(uint port) => ReadPortImpl(port, peek: true);
 
         /// <summary>
         /// Read a configuration register by its index, without touching the index port, for the
@@ -935,7 +935,7 @@ namespace RetroCore.Machines.PCAT
         }
 
         /// <inheritdoc/>
-        public byte PeekByte(uint address)
+        public override byte PeekByte(uint address)
         {
             if ((address & 0x80000000u) == 0)
             {

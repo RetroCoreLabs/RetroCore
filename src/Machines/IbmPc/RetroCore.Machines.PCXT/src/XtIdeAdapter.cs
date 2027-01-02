@@ -112,7 +112,7 @@ namespace RetroCore.Machines.PCXT
         }
 
         /// <inheritdoc/>
-        public byte PeekPort(uint port)
+        public override byte PeekPort(uint port)
         {
             uint off = port - _base;
             // Debug-safe reads: never disturb the data FIFO or acknowledge the IRQ.

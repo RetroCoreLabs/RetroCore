@@ -426,7 +426,7 @@ namespace RetroCore.Chips.Sun
         /// <returns>
         /// The register byte.
         /// </returns>
-        public byte PeekByte(uint address)
+        public override byte PeekByte(uint address)
         {
             uint offset = address - _start;
             int shift = (3 - (int)(offset & 3)) * 8;

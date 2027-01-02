@@ -49,7 +49,7 @@ namespace RetroCore.Machines.Sun3.Tests
         private const uint AddrChAControl = 0x00020004;
         private const uint AddrChAData = 0x00020006;
 
-        // WR1.MASK_INTERRUPT_RX = bits 4:3. Value 0x10 = "Rx interrupt on
+        // WR1, receive interrupt mode = bits 4:3. Value 0x10 = "Rx interrupt on
         // all received characters" (FUNC_RX_INT_ON_ALL_CHARACTER), the mode
         // SunOS leaves enabled on ttya while the device is opened.
         private const byte WR1_RxIntOnAllChars = 0x10;

@@ -6,6 +6,7 @@
 //
 
 using NUnit.Framework;
+using RetroCore.Chips.Zilog.SCC;
 using RetroCore.Chips.Zilog.SCC.Z8530;
 
 namespace RetroCore.Chips.Zilog.Tests
@@ -28,8 +29,8 @@ namespace RetroCore.Chips.Zilog.Tests
     ///      handshake (channel A raw, channel B status-modified) and interrupt ack.
     ///   5. Baud-rate generator WR12/WR13 time-constant readback (RR12/RR13).
     ///
-    /// Semantics cross-referenced against the Zilog Z8530 product specification
-    /// (ps0117.pdf) and MAME src/devices/machine/z80scc.cpp.
+    /// What the chip has to do is taken from the Zilog Z8530 product specification (PS0117) and the
+    /// Zilog Z8030/Z8530 SCC Technical Manual, September 1986.
     /// </summary>
     [TestFixture]
     public class Z8530SCCRegisterAndInterruptTests
@@ -53,6 +54,9 @@ namespace RetroCore.Chips.Zilog.Tests
         // WR9 master-interrupt-control bits used throughout the interrupt tests.
         private const byte WR9_MIE = 0x08;        // bit 3 Master Interrupt Enable
         private const byte WR9_StatusHigh = 0x10; // bit 4 Status High/Low select
+
+        // WR1 bits 4 and 3 = 10: an interrupt on all receive characters or special condition.
+        private const byte WR1_RxIntOnAllChars = 0x10;
 
         private static Z8530SCC NewChip()
         {
@@ -304,12 +308,12 @@ namespace RetroCore.Chips.Zilog.Tests
             // RR9-mirror is not WR1, so verify via the diagnostic accessors).
             Z8530SCC chip = NewChip();
 
-            WriteReg(chip, AddrChAControl, 1, (byte)WR1Flags.TxIntEnable);
-            WriteReg(chip, AddrChBControl, 1, (byte)WR1Flags.ExtIntEnable);
+            WriteReg(chip, AddrChAControl, 1, (byte)Z8530InterruptModeBits.TxInterruptEnable);
+            WriteReg(chip, AddrChBControl, 1, (byte)Z8530InterruptModeBits.ExternalInterruptEnable);
 
-            Assert.That(chip.DiagChannelA_WR1, Is.EqualTo((byte)WR1Flags.TxIntEnable),
+            Assert.That(chip.DiagChannelA_WR1, Is.EqualTo((byte)Z8530InterruptModeBits.TxInterruptEnable),
                 "channel A WR1 readback");
-            Assert.That(chip.DiagChannelB_WR1, Is.EqualTo((byte)WR1Flags.ExtIntEnable),
+            Assert.That(chip.DiagChannelB_WR1, Is.EqualTo((byte)Z8530InterruptModeBits.ExternalInterruptEnable),
                 "channel B WR1 must be independent of channel A");
         }
 
@@ -356,7 +360,7 @@ namespace RetroCore.Chips.Zilog.Tests
             Z8530SCC chip = NewChip();
 
             // Enable WR14.LocalLoopback (bit 4) on channel A.
-            WriteReg(chip, AddrChAControl, 14, (byte)WR14Flags.LocalLoopback);
+            WriteReg(chip, AddrChAControl, 14, (byte)Z8530GeneratorBits.LocalLoopback);
 
             // The SCC RX FIFO is 16 bytes deep; write then immediately read each byte
             // so the FIFO never overflows. Use the classic FE..00 self-test ramp.
@@ -377,7 +381,7 @@ namespace RetroCore.Chips.Zilog.Tests
             Z8530SCC chip = NewChip();
 
             // Enable loopback, transmit 0x11 -> must echo back.
-            WriteReg(chip, AddrChAControl, 14, (byte)WR14Flags.LocalLoopback);
+            WriteReg(chip, AddrChAControl, 14, (byte)Z8530GeneratorBits.LocalLoopback);
             chip.WriteByte(AddrChAData, 0x11);
             Assert.That(chip.ReadByte(AddrChAData), Is.EqualTo((byte)0x11),
                 "loopback enabled -> echo");
@@ -386,7 +390,7 @@ namespace RetroCore.Chips.Zilog.Tests
             WriteReg(chip, AddrChAControl, 14, 0x00);
             chip.WriteByte(AddrChAData, 0x22);
             byte rr0 = chip.ReadByte(AddrChAControl);
-            Assert.That((byte)(rr0 & (byte)RR0Flags.RxCharAvail), Is.EqualTo(0),
+            Assert.That((byte)(rr0 & (byte)Z8530StatusBits.RxCharacterAvailable), Is.EqualTo(0),
                 "loopback disabled -> transmitted byte must not reach the RX FIFO");
         }
 
@@ -396,11 +400,11 @@ namespace RetroCore.Chips.Zilog.Tests
             // WR14 is per-channel. Loopback on A must not echo a B transmit.
             Z8530SCC chip = NewChip();
 
-            WriteReg(chip, AddrChAControl, 14, (byte)WR14Flags.LocalLoopback); // A only
+            WriteReg(chip, AddrChAControl, 14, (byte)Z8530GeneratorBits.LocalLoopback); // A only
 
             chip.WriteByte(AddrChBData, 0x5C); // transmit on B (no loopback there)
             byte rr0B = chip.ReadByte(AddrChBControl);
-            Assert.That((byte)(rr0B & (byte)RR0Flags.RxCharAvail), Is.EqualTo(0),
+            Assert.That((byte)(rr0B & (byte)Z8530StatusBits.RxCharacterAvailable), Is.EqualTo(0),
                 "channel B has no loopback -> its TX must not enter its RX FIFO");
         }
 
@@ -454,7 +458,7 @@ namespace RetroCore.Chips.Zilog.Tests
 
             // Enable WR14 local loopback on channel A via the IIci control address.
             PointAt(chip, iiciChAControl, 14);
-            chip.WriteByte(iiciChAControl, (byte)WR14Flags.LocalLoopback);
+            chip.WriteByte(iiciChAControl, (byte)Z8530GeneratorBits.LocalLoopback);
 
             for (int v = 0xFE; v >= 0x00; v--)
             {
@@ -479,7 +483,7 @@ namespace RetroCore.Chips.Zilog.Tests
 
             chip.WriteByte(AddrChAData, 0x5A);
             byte rr0 = chip.ReadByte(AddrChAControl);
-            Assert.That((byte)(rr0 & (byte)RR0Flags.TxBufferEmpty), Is.Not.EqualTo(0),
+            Assert.That((byte)(rr0 & (byte)Z8530StatusBits.TxBufferEmpty), Is.Not.EqualTo(0),
                 "RR0 TxBufferEmpty must be set after a transmit");
         }
 
@@ -490,19 +494,19 @@ namespace RetroCore.Chips.Zilog.Tests
 
             // Empty FIFO -> RxCharAvail clear.
             byte before = chip.ReadByte(AddrChAControl);
-            Assert.That((byte)(before & (byte)RR0Flags.RxCharAvail), Is.EqualTo(0),
+            Assert.That((byte)(before & (byte)Z8530StatusBits.RxCharacterAvailable), Is.EqualTo(0),
                 "empty FIFO -> RxCharAvail clear");
 
             // Load one byte -> RxCharAvail set.
             chip.QueueReceiveData(channelA: true, data: 0x7E);
             byte loaded = chip.ReadByte(AddrChAControl);
-            Assert.That((byte)(loaded & (byte)RR0Flags.RxCharAvail), Is.Not.EqualTo(0),
+            Assert.That((byte)(loaded & (byte)Z8530StatusBits.RxCharacterAvailable), Is.Not.EqualTo(0),
                 "FIFO has data -> RxCharAvail set");
 
             // Drain it via the data port -> RxCharAvail clears again.
             chip.ReadByte(AddrChAData);
             byte drained = chip.ReadByte(AddrChAControl);
-            Assert.That((byte)(drained & (byte)RR0Flags.RxCharAvail), Is.EqualTo(0),
+            Assert.That((byte)(drained & (byte)Z8530StatusBits.RxCharacterAvailable), Is.EqualTo(0),
                 "FIFO drained -> RxCharAvail clears");
         }
 
@@ -516,14 +520,14 @@ namespace RetroCore.Chips.Zilog.Tests
             chip.OnInterruptChanged += a => asserted = a;
 
             WriteReg(chip, AddrChAControl, 9, WR9_MIE);
-            WriteReg(chip, AddrChAControl, 1, (byte)WR1Flags.TxIntEnable);
+            WriteReg(chip, AddrChAControl, 1, (byte)Z8530InterruptModeBits.TxInterruptEnable);
 
             chip.WriteByte(AddrChAData, 0x10); // transmit -> Tx buffer empty -> Tx IRQ
 
             Assert.That(asserted, Is.True, "TX with TxIntEnable + MIE must assert /INT");
 
             byte rr3 = ReadReg(chip, AddrChAControl, 3);
-            Assert.That((byte)(rr3 & (byte)RR3Flags.ChannelA_Tx), Is.Not.EqualTo(0),
+            Assert.That((byte)(rr3 & (byte)Z8530PendingBits.ChannelATransmit), Is.Not.EqualTo(0),
                 "RR3 must show Channel A Tx interrupt pending");
         }
 
@@ -537,7 +541,7 @@ namespace RetroCore.Chips.Zilog.Tests
             chip.OnInterruptChanged += a => { if (a) asserted = true; };
 
             // TxIntEnable but NO MIE.
-            WriteReg(chip, AddrChAControl, 1, (byte)WR1Flags.TxIntEnable);
+            WriteReg(chip, AddrChAControl, 1, (byte)Z8530InterruptModeBits.TxInterruptEnable);
             chip.WriteByte(AddrChAData, 0x10);
 
             Assert.That(asserted, Is.False, "without WR9.MIE the /INT line must not assert");
@@ -552,18 +556,18 @@ namespace RetroCore.Chips.Zilog.Tests
             Z8530SCC chip = NewChip();
 
             WriteReg(chip, AddrChAControl, 9, WR9_MIE);
-            WriteReg(chip, AddrChAControl, 1, (byte)WR1Flags.TxIntEnable);
+            WriteReg(chip, AddrChAControl, 1, (byte)Z8530InterruptModeBits.TxInterruptEnable);
             chip.WriteByte(AddrChAData, 0x10); // raises Tx pending
 
             byte rr3Before = ReadReg(chip, AddrChAControl, 3);
-            Assert.That((byte)(rr3Before & (byte)RR3Flags.ChannelA_Tx), Is.Not.EqualTo(0),
+            Assert.That((byte)(rr3Before & (byte)Z8530PendingBits.ChannelATransmit), Is.Not.EqualTo(0),
                 "precondition: Channel A Tx pending");
 
             // WR0 cmd 5 = Reset Tx Int Pending: value (5 << 3) = 0x28, low 3 bits = 0.
             chip.WriteByte(AddrChAControl, 0x28);
 
             byte rr3After = ReadReg(chip, AddrChAControl, 3);
-            Assert.That((byte)(rr3After & (byte)RR3Flags.ChannelA_Tx), Is.EqualTo(0),
+            Assert.That((byte)(rr3After & (byte)Z8530PendingBits.ChannelATransmit), Is.EqualTo(0),
                 "WR0 cmd 5 must clear the Channel A Tx pending bit in RR3");
         }
 
@@ -591,7 +595,7 @@ namespace RetroCore.Chips.Zilog.Tests
                 "WR0 cmd 4 one-shot must raise an RX IRQ on the next byte even with WR1 RX-int disabled");
 
             byte rr3 = ReadReg(chip, AddrChAControl, 3);
-            Assert.That((byte)(rr3 & (byte)RR3Flags.ChannelA_Rx), Is.Not.EqualTo(0),
+            Assert.That((byte)(rr3 & (byte)Z8530PendingBits.ChannelAReceive), Is.Not.EqualTo(0),
                 "RR3 must show Channel A Rx pending after the armed byte arrives");
         }
 
@@ -605,13 +609,13 @@ namespace RetroCore.Chips.Zilog.Tests
             chip.OnInterruptChanged += a => asserted = a;
 
             WriteReg(chip, AddrChAControl, 9, WR9_MIE);
-            WriteReg(chip, AddrChAControl, 1, (byte)WR1Flags.FUNC_RX_INT_ON_ALL_CHARACTER);
+            WriteReg(chip, AddrChAControl, 1, WR1_RxIntOnAllChars);
 
             chip.TryQueueReceiveData(channelA: true, data: 0x55);
 
             Assert.That(asserted, Is.True, "RX byte with WR1 RX-int + MIE must assert /INT");
             byte rr3 = ReadReg(chip, AddrChAControl, 3);
-            Assert.That((byte)(rr3 & (byte)RR3Flags.ChannelA_Rx), Is.Not.EqualTo(0));
+            Assert.That((byte)(rr3 & (byte)Z8530PendingBits.ChannelAReceive), Is.Not.EqualTo(0));
         }
 
         [Test]
@@ -624,7 +628,7 @@ namespace RetroCore.Chips.Zilog.Tests
             chip.OnInterruptChanged += a => finalState = a;
 
             WriteReg(chip, AddrChAControl, 9, WR9_MIE);
-            WriteReg(chip, AddrChAControl, 1, (byte)WR1Flags.FUNC_RX_INT_ON_ALL_CHARACTER);
+            WriteReg(chip, AddrChAControl, 1, WR1_RxIntOnAllChars);
             chip.TryQueueReceiveData(channelA: true, data: 0x55);
             Assert.That(finalState, Is.True, "precondition: /INT asserted by RX byte");
 
@@ -645,7 +649,7 @@ namespace RetroCore.Chips.Zilog.Tests
 
             WriteReg(chip, AddrChAControl, 2, 0x00);  // base vector 0
             WriteReg(chip, AddrChAControl, 9, WR9_MIE); // MIE, Status Low
-            WriteReg(chip, AddrChAControl, 1, (byte)WR1Flags.FUNC_RX_INT_ON_ALL_CHARACTER);
+            WriteReg(chip, AddrChAControl, 1, WR1_RxIntOnAllChars);
             chip.TryQueueReceiveData(channelA: true, data: 0x77); // raises Ch A Rx pending
 
             byte rr2 = ReadReg(chip, AddrChBControl, 2);
@@ -656,19 +660,153 @@ namespace RetroCore.Chips.Zilog.Tests
         [Test]
         public void RR2_ChannelB_StatusModifiedVector_StatusHigh_PlacesCodeInBits6Through4()
         {
-            // Same pending source but Status High (WR9 bit 4 = 1): the 3-bit code
-            // goes into bits 6:4. Ch A Receive = 110. Base vector 0x00 ->
-            // (0b110 << 4) = 0x60.
+            // Same pending source but Status High (WR9 bit 4 = 1): the 3-bit code stands in
+            // V4 V5 V6, in that order (table 4-2, page 4-3), so its first bit is the lowest of the
+            // three. Ch A Receive = 110: V4 = 1, V5 = 1, V6 = 0 -> 0x30.
             Z8530SCC chip = NewChip();
 
             WriteReg(chip, AddrChAControl, 2, 0x00);
             WriteReg(chip, AddrChAControl, 9, (byte)(WR9_MIE | WR9_StatusHigh));
-            WriteReg(chip, AddrChAControl, 1, (byte)WR1Flags.FUNC_RX_INT_ON_ALL_CHARACTER);
+            WriteReg(chip, AddrChAControl, 1, WR1_RxIntOnAllChars);
             chip.TryQueueReceiveData(channelA: true, data: 0x77);
 
             byte rr2 = ReadReg(chip, AddrChBControl, 2);
-            Assert.That(rr2, Is.EqualTo((byte)0x60),
-                "RR2 ch B (Status High) must place Ch A Receive (110) in bits 6:4 -> 0x60");
+            Assert.That(rr2, Is.EqualTo((byte)0x30),
+                "RR2 ch B (Status High) must place Ch A Receive (110) in V4 V5 V6 -> 0x30");
+        }
+
+        /// <summary>
+        /// With nothing pending "the status is V3, V2, V1 = 011, or V6, V5, V4 = 110" (section 7.2.3, page 7-21).
+        /// The other bits are those of WR2, and channel A shows WR2 itself.
+        /// </summary>
+        /// <param name="wr9">
+        /// Status Low or Status High.
+        /// </param>
+        /// <param name="expected">
+        /// The vector with the status in it, from a WR2 of FFh.
+        /// </param>
+        [TestCase((byte)0x00, (byte)0xF7)]
+        [TestCase(WR9_StatusHigh, (byte)0xEF)]
+        public void RR2_ChannelB_NothingPending_GivesTheCodeOfTheManual(byte wr9, byte expected)
+        {
+            Z8530SCC chip = NewChip();
+            WriteReg(chip, AddrChAControl, 2, 0xFF);
+            WriteReg(chip, AddrChAControl, 9, wr9);
+            Assert.That(ReadReg(chip, AddrChBControl, 2), Is.EqualTo(expected));
+            Assert.That(ReadReg(chip, AddrChAControl, 2), Is.EqualTo(0xFF));
+        }
+
+        /// <summary>
+        /// The status in RR2 is that of the highest interrupt pending: in a channel receive, transmit, External/Status,
+        /// and channel A before channel B (table 4-1, page 4-2). Each is served in turn and the next one shows. A debug
+        /// read gives the same value.
+        /// </summary>
+        [Test]
+        public void RR2_ChannelB_FollowsThePriorityOfTheManual()
+        {
+            Z8530SCC chip = NewChip();
+            WriteReg(chip, AddrChAControl, 9, WR9_MIE);
+            RaiseAllThree(chip, channelA: false, AddrChBControl, AddrChBData);
+            RaiseAllThree(chip, channelA: true, AddrChAControl, AddrChAData);
+            Assert.That(ReadReg(chip, AddrChAControl, 3), Is.EqualTo(0x3F), "all six are pending");
+
+            uint[] control = { AddrChAControl, AddrChBControl };
+            uint[] data = { AddrChAData, AddrChBData };
+            int[] receive = { 0b110, 0b010 };
+            int[] transmit = { 0b100, 0b000 };
+            int[] external = { 0b101, 0b001 };
+            for (int i = 0; i < 2; i++)
+            {
+                AssertStatusCode(chip, receive[i]);
+                chip.ReadByte(data[i]);
+                AssertStatusCode(chip, transmit[i]);
+                chip.WriteByte(control[i], 0x28);       // Reset Tx Interrupt Pending
+                AssertStatusCode(chip, external[i]);
+                chip.WriteByte(control[i], 0x10);       // Reset External/Status Interrupts
+            }
+            AssertStatusCode(chip, 0b011);
+            Assert.That(chip.HasPendingInterrupt, Is.False);
+        }
+
+        private static void RaiseAllThree(Z8530SCC chip, bool channelA, uint control, uint data)
+        {
+            WriteReg(chip, control, 1, WR1_RxIntOnAllChars | 0x03);
+            WriteReg(chip, control, 15, (byte)Z8530ExternalEnableBits.Dcd);
+            chip.SetDCD(channelA || chip.DCD_A, !channelA || chip.DCD_B);
+            chip.WriteByte(data, 0x55);
+            chip.QueueReceiveData(channelA, 0x41);
+        }
+
+        private static void AssertStatusCode(Z8530SCC chip, int code)
+        {
+            PointAt(chip, AddrChBControl, 2);
+            Assert.That(chip.PeekByte(AddrChBControl), Is.EqualTo(code << 1), "debug read");
+            Assert.That(chip.ReadByte(AddrChBControl), Is.EqualTo(code << 1), "RR2 of channel B");
+        }
+
+        /// <summary>
+        /// Force Hardware Reset clears the chip, but the master interrupt enable, Status High and Disable Lower Chain
+        /// "take the programmed values that accompany this command" (page 7-11). /INT goes inactive with it.
+        /// </summary>
+        [Test]
+        public void ForceHardwareReset_TakesTheSettingsWrittenWithIt_AndDropsTheInterrupt()
+        {
+            Z8530SCC chip = NewChip();
+            System.Collections.Generic.List<bool> line = new System.Collections.Generic.List<bool>();
+            chip.OnInterruptChanged += asserted => line.Add(asserted);
+            WriteReg(chip, AddrChAControl, 2, 0x40);
+            WriteReg(chip, AddrChAControl, 9, WR9_MIE);
+            WriteReg(chip, AddrChAControl, 1, WR1_RxIntOnAllChars);
+            chip.QueueReceiveData(channelA: true, data: 0x41);
+
+            WriteReg(chip, AddrChAControl, 9, 0xDF);
+            Assert.That(chip.DiagWR9, Is.EqualTo(0x1C));
+            Assert.That(line, Is.EqualTo(new[] { true, false }));
+            Assert.That(ReadReg(chip, AddrChAControl, 2), Is.Zero, "the vector is cleared");
+            Assert.That(chip.DiagChannelA_FifoCount, Is.Zero);
+        }
+
+        /// <summary>
+        /// The reset pins make /INT inactive, and the board is told.
+        /// </summary>
+        [Test]
+        public void Reset_WhileTheInterruptIsActive_TellsTheBoardItDropped()
+        {
+            Z8530SCC chip = NewChip();
+            WriteReg(chip, AddrChAControl, 9, WR9_MIE);
+            WriteReg(chip, AddrChAControl, 1, WR1_RxIntOnAllChars);
+            chip.QueueReceiveData(channelA: true, data: 0x41);
+            bool? line = null;
+            chip.OnInterruptChanged += asserted => line = asserted;
+
+            chip.Reset();
+            Assert.That(line, Is.False);
+            Assert.That(chip.HasPendingInterrupt, Is.False);
+        }
+
+        /// <summary>
+        /// RR10 is a status register: loop and clock state, all 0 without a loop and without the phase-locked loop
+        /// (pages 7-21 and 7-22). What was written to WR10 does not show in it.
+        /// </summary>
+        [Test]
+        public void RR10_DoesNotShowWR10()
+        {
+            Z8530SCC chip = NewChip();
+            WriteReg(chip, AddrChAControl, 10, 0xFF);
+            Assert.That(ReadReg(chip, AddrChAControl, 10), Is.Zero);
+        }
+
+        /// <summary>
+        /// The Tx Underrun/EOM latch of RR0: its reset command clears it and Send Abort sets it (pages 7-2 and 7-3).
+        /// </summary>
+        [Test]
+        public void TxUnderrun_IsClearedByItsCommand_AndSetBySendAbort()
+        {
+            Z8530SCC chip = NewChip();
+            chip.WriteByte(AddrChAControl, 0xC0);
+            Assert.That(chip.ReadByte(AddrChAControl) & (byte)Z8530StatusBits.TxUnderrunEom, Is.Zero);
+            chip.WriteByte(AddrChAControl, 0x18);
+            Assert.That(chip.ReadByte(AddrChAControl) & (byte)Z8530StatusBits.TxUnderrunEom, Is.Not.Zero);
         }
 
         [Test]
@@ -679,7 +817,7 @@ namespace RetroCore.Chips.Zilog.Tests
             Z8530SCC chip = NewChip();
 
             WriteReg(chip, AddrChAControl, 9, WR9_MIE);
-            WriteReg(chip, AddrChAControl, 1, (byte)WR1Flags.FUNC_RX_INT_ON_ALL_CHARACTER);
+            WriteReg(chip, AddrChAControl, 1, WR1_RxIntOnAllChars);
             chip.TryQueueReceiveData(channelA: true, data: 0x77);
 
             // Ch A RR3 shows the pending bit...
@@ -701,7 +839,7 @@ namespace RetroCore.Chips.Zilog.Tests
             chip.OnInterruptChanged += a => state = a;
 
             WriteReg(chip, AddrChAControl, 9, WR9_MIE);
-            WriteReg(chip, AddrChAControl, 1, (byte)WR1Flags.FUNC_RX_INT_ON_ALL_CHARACTER);
+            WriteReg(chip, AddrChAControl, 1, WR1_RxIntOnAllChars);
             chip.TryQueueReceiveData(channelA: true, data: 0x77);
             Assert.That(state, Is.True, "precondition: /INT asserted");
 
@@ -769,7 +907,7 @@ namespace RetroCore.Chips.Zilog.Tests
             };
 
             WriteReg(chip, AddrChAControl, 9, WR9_MIE);
-            WriteReg(chip, AddrChAControl, 1, (byte)WR1Flags.FUNC_RX_INT_ON_ALL_CHARACTER);
+            WriteReg(chip, AddrChAControl, 1, WR1_RxIntOnAllChars);
 
             chip.TryQueueReceiveData(channelA: true, data: 0x99); // rising
             chip.ReadByte(AddrChAData);                           // falling
@@ -810,7 +948,7 @@ namespace RetroCore.Chips.Zilog.Tests
         //    write — exactly as an externally-arriving byte does via the eager
         //    TryQueueReceiveData path. If only the lazy Tick() poll raised it, the
         //    ROM's tight timeout loop expires first and the POST drops to DiagMon.
-        //    Pinned as the first OUR-vs-MAME boot divergence (ROM+0x44D6C).
+        //    The ROM code that waits is at ROM+0x44D6C.
         // ───────────────────────────────────────────────────────────────────────
 
         /// <summary>
@@ -829,8 +967,8 @@ namespace RetroCore.Chips.Zilog.Tests
             // Program exactly like the IIci diagnostic: master int enable, RX int on
             // every character, and local loopback (TxD internally tied to RxD).
             WriteReg(chip, AddrChAControl, 9, WR9_MIE);
-            WriteReg(chip, AddrChAControl, 1, (byte)WR1Flags.FUNC_RX_INT_ON_ALL_CHARACTER);
-            WriteReg(chip, AddrChAControl, 14, (byte)WR14Flags.LocalLoopback);
+            WriteReg(chip, AddrChAControl, 1, WR1_RxIntOnAllChars);
+            WriteReg(chip, AddrChAControl, 14, (byte)Z8530GeneratorBits.LocalLoopback);
 
             // Transmit a byte: in loopback this is received on channel A's RxD.
             chip.WriteByte(AddrChAData, 0x5A);
@@ -839,7 +977,7 @@ namespace RetroCore.Chips.Zilog.Tests
                 "loopback Tx byte is a received character — it must assert /INT on the write " +
                 "(the IIci POST waits for this interrupt; the lazy Tick poll is too late).");
             byte rr3 = ReadReg(chip, AddrChAControl, 3);
-            Assert.That((byte)(rr3 & (byte)RR3Flags.ChannelA_Rx), Is.Not.EqualTo(0),
+            Assert.That((byte)(rr3 & (byte)Z8530PendingBits.ChannelAReceive), Is.Not.EqualTo(0),
                 "RR3 channel-A Rx pending bit must be set by the looped-back receive.");
         }
 
@@ -852,8 +990,8 @@ namespace RetroCore.Chips.Zilog.Tests
         {
             Z8530SCC chip = NewChip();
             WriteReg(chip, AddrChAControl, 9, WR9_MIE);
-            WriteReg(chip, AddrChAControl, 1, (byte)WR1Flags.FUNC_RX_INT_ON_ALL_CHARACTER);
-            WriteReg(chip, AddrChAControl, 14, (byte)WR14Flags.LocalLoopback);
+            WriteReg(chip, AddrChAControl, 1, WR1_RxIntOnAllChars);
+            WriteReg(chip, AddrChAControl, 14, (byte)Z8530GeneratorBits.LocalLoopback);
 
             chip.WriteByte(AddrChAData, 0xC7);
 
@@ -875,7 +1013,7 @@ namespace RetroCore.Chips.Zilog.Tests
 
             // MIE on + loopback on, but WR1 leaves RX interrupts DISABLED.
             WriteReg(chip, AddrChAControl, 9, WR9_MIE);
-            WriteReg(chip, AddrChAControl, 14, (byte)WR14Flags.LocalLoopback);
+            WriteReg(chip, AddrChAControl, 14, (byte)Z8530GeneratorBits.LocalLoopback);
 
             chip.WriteByte(AddrChAData, 0x42);
 
@@ -896,8 +1034,8 @@ namespace RetroCore.Chips.Zilog.Tests
             chip.OnInterruptChanged += a => { if (a) asserted = true; };
 
             // RX int enabled + loopback on, but WR9 MIE is NOT set.
-            WriteReg(chip, AddrChAControl, 1, (byte)WR1Flags.FUNC_RX_INT_ON_ALL_CHARACTER);
-            WriteReg(chip, AddrChAControl, 14, (byte)WR14Flags.LocalLoopback);
+            WriteReg(chip, AddrChAControl, 1, WR1_RxIntOnAllChars);
+            WriteReg(chip, AddrChAControl, 14, (byte)Z8530GeneratorBits.LocalLoopback);
 
             chip.WriteByte(AddrChAData, 0x42);
 
@@ -911,9 +1049,9 @@ namespace RetroCore.Chips.Zilog.Tests
         //    constant), WR14 bit0 (BRG enable), WR15 bit1 (Zero-Count int enable),
         //    WR1 bit0 (Ext-int enable) and WR9 MIE, then waits at IPL 4 for the
         //    generator to count down to zero and raise the External/Status interrupt.
-        //    Reference: MAME z80scc.cpp (reload = time constant + 2, gated by MIE)
-        //    + Z8530 datasheet (RR0 bit1 Zero Count, WR1/WR15 group enables).
-        //    Pinned as the first OUR-vs-MAME IIci boot divergence (ROM+0x44D6C).
+        //    Zilog SCC Technical Manual, section 6 (reload = time constant + 2) and RR0
+        //    bit 1, page 7-20 (Zero Count, the enables of WR1, WR15 and WR9).
+        //    The ROM code that waits is at ROM+0x44D6C.
         // ───────────────────────────────────────────────────────────────────────
 
         /// <summary>
@@ -932,9 +1070,9 @@ namespace RetroCore.Chips.Zilog.Tests
             WriteReg(chip, AddrChAControl, 9, WR9_MIE);                                   // MIE
             WriteReg(chip, AddrChAControl, 12, 0x06);                                     // WR12 time const low
             WriteReg(chip, AddrChAControl, 13, 0x00);                                     // WR13 time const high
-            WriteReg(chip, AddrChAControl, 14, (byte)WR14Flags.BRGEnable);               // WR14 BRG enable
-            WriteReg(chip, AddrChAControl, 15, (byte)R15Flags.ZeroCount_IE);             // WR15 Zero-Count IE
-            WriteReg(chip, AddrChAControl, 1, (byte)WR1Flags.ExtIntEnable);              // WR1 Ext-int enable
+            WriteReg(chip, AddrChAControl, 14, (byte)Z8530GeneratorBits.BaudRateGeneratorEnable);               // WR14 BRG enable
+            WriteReg(chip, AddrChAControl, 15, (byte)Z8530ExternalEnableBits.ZeroCount);             // WR15 Zero-Count IE
+            WriteReg(chip, AddrChAControl, 1, (byte)Z8530InterruptModeBits.ExternalInterruptEnable);              // WR1 Ext-int enable
 
             for (int i = 0; i < 8; i++)
             {
@@ -944,10 +1082,10 @@ namespace RetroCore.Chips.Zilog.Tests
             Assert.That(asserted, Is.True,
                 "BRG zero count with WR14 enable + WR15 ZC-IE + WR1 Ext + MIE must assert /INT.");
             byte rr3 = ReadReg(chip, AddrChAControl, 3);
-            Assert.That((byte)(rr3 & (byte)RR3Flags.ChannelA_Ext), Is.Not.EqualTo(0),
+            Assert.That((byte)(rr3 & (byte)Z8530PendingBits.ChannelAExternalStatus), Is.Not.EqualTo(0),
                 "RR3 channel-A External pending bit must be set by the zero count.");
             byte rr0 = ReadReg(chip, AddrChAControl, 0);
-            Assert.That((byte)(rr0 & (byte)RR0Flags.ZeroCount), Is.Not.EqualTo(0),
+            Assert.That((byte)(rr0 & (byte)Z8530StatusBits.ZeroCount), Is.Not.EqualTo(0),
                 "RR0 bit1 (Zero Count) must be set at the zero count.");
         }
 
@@ -967,9 +1105,9 @@ namespace RetroCore.Chips.Zilog.Tests
             WriteReg(chip, AddrChAControl, 9, WR9_MIE);
             WriteReg(chip, AddrChAControl, 12, 0x0A);
             WriteReg(chip, AddrChAControl, 13, 0x00);
-            WriteReg(chip, AddrChAControl, 14, (byte)WR14Flags.BRGEnable);
-            WriteReg(chip, AddrChAControl, 15, (byte)R15Flags.ZeroCount_IE);
-            WriteReg(chip, AddrChAControl, 1, (byte)WR1Flags.ExtIntEnable);
+            WriteReg(chip, AddrChAControl, 14, (byte)Z8530GeneratorBits.BaudRateGeneratorEnable);
+            WriteReg(chip, AddrChAControl, 15, (byte)Z8530ExternalEnableBits.ZeroCount);
+            WriteReg(chip, AddrChAControl, 1, (byte)Z8530InterruptModeBits.ExternalInterruptEnable);
 
             for (t = 1; t <= 32 && ticksToFirstInt < 0; t++)
             {
@@ -995,9 +1133,9 @@ namespace RetroCore.Chips.Zilog.Tests
             WriteReg(chip, AddrChAControl, 9, WR9_MIE);
             WriteReg(chip, AddrChAControl, 12, 0x06);   // period = 8
             WriteReg(chip, AddrChAControl, 13, 0x00);
-            WriteReg(chip, AddrChAControl, 14, (byte)WR14Flags.BRGEnable);
-            WriteReg(chip, AddrChAControl, 15, (byte)R15Flags.ZeroCount_IE);
-            WriteReg(chip, AddrChAControl, 1, (byte)WR1Flags.ExtIntEnable);
+            WriteReg(chip, AddrChAControl, 14, (byte)Z8530GeneratorBits.BaudRateGeneratorEnable);
+            WriteReg(chip, AddrChAControl, 15, (byte)Z8530ExternalEnableBits.ZeroCount);
+            WriteReg(chip, AddrChAControl, 1, (byte)Z8530InterruptModeBits.ExternalInterruptEnable);
 
             // First period -> first interrupt.
             for (int i = 0; i < 8; i++) chip.Tick();
@@ -1006,7 +1144,7 @@ namespace RetroCore.Chips.Zilog.Tests
             // Acknowledge: WR0 cmd 2 (Reset Ext/Status, 0x10) clears Zero Count + de-asserts.
             WriteReg(chip, AddrChAControl, 0, 0x10);
             byte rr0 = ReadReg(chip, AddrChAControl, 0);
-            Assert.That((byte)(rr0 & (byte)RR0Flags.ZeroCount), Is.EqualTo(0),
+            Assert.That((byte)(rr0 & (byte)Z8530StatusBits.ZeroCount), Is.EqualTo(0),
                 "Reset-Ext/Status must clear RR0 Zero Count.");
 
             // Second period -> second interrupt (cadence continues).
@@ -1029,8 +1167,8 @@ namespace RetroCore.Chips.Zilog.Tests
             WriteReg(chip, AddrChAControl, 12, 0x06);
             WriteReg(chip, AddrChAControl, 13, 0x00);
             // WR14 BRG-enable NOT set.
-            WriteReg(chip, AddrChAControl, 15, (byte)R15Flags.ZeroCount_IE);
-            WriteReg(chip, AddrChAControl, 1, (byte)WR1Flags.ExtIntEnable);
+            WriteReg(chip, AddrChAControl, 15, (byte)Z8530ExternalEnableBits.ZeroCount);
+            WriteReg(chip, AddrChAControl, 1, (byte)Z8530InterruptModeBits.ExternalInterruptEnable);
 
             for (int i = 0; i < 64; i++) chip.Tick();
 
@@ -1051,9 +1189,9 @@ namespace RetroCore.Chips.Zilog.Tests
             WriteReg(chip, AddrChAControl, 9, WR9_MIE);
             WriteReg(chip, AddrChAControl, 12, 0x06);
             WriteReg(chip, AddrChAControl, 13, 0x00);
-            WriteReg(chip, AddrChAControl, 14, (byte)WR14Flags.BRGEnable);
+            WriteReg(chip, AddrChAControl, 14, (byte)Z8530GeneratorBits.BaudRateGeneratorEnable);
             // WR15 Zero-Count-IE NOT set.
-            WriteReg(chip, AddrChAControl, 1, (byte)WR1Flags.ExtIntEnable);
+            WriteReg(chip, AddrChAControl, 1, (byte)Z8530InterruptModeBits.ExternalInterruptEnable);
 
             for (int i = 0; i < 64; i++) chip.Tick();
 
@@ -1074,15 +1212,15 @@ namespace RetroCore.Chips.Zilog.Tests
             // No WR9 MIE.
             WriteReg(chip, AddrChAControl, 12, 0x06);
             WriteReg(chip, AddrChAControl, 13, 0x00);
-            WriteReg(chip, AddrChAControl, 14, (byte)WR14Flags.BRGEnable);
-            WriteReg(chip, AddrChAControl, 15, (byte)R15Flags.ZeroCount_IE);
-            WriteReg(chip, AddrChAControl, 1, (byte)WR1Flags.ExtIntEnable);
+            WriteReg(chip, AddrChAControl, 14, (byte)Z8530GeneratorBits.BaudRateGeneratorEnable);
+            WriteReg(chip, AddrChAControl, 15, (byte)Z8530ExternalEnableBits.ZeroCount);
+            WriteReg(chip, AddrChAControl, 1, (byte)Z8530InterruptModeBits.ExternalInterruptEnable);
 
             for (int i = 0; i < 8; i++) chip.Tick();
 
             Assert.That(asserted, Is.False, "MIE clear -> no /INT asserted.");
             byte rr0 = ReadReg(chip, AddrChAControl, 0);
-            Assert.That((byte)(rr0 & (byte)RR0Flags.ZeroCount), Is.Not.EqualTo(0),
+            Assert.That((byte)(rr0 & (byte)Z8530StatusBits.ZeroCount), Is.Not.EqualTo(0),
                 "RR0 Zero Count still latches at the count even with MIE clear.");
         }
 
@@ -1097,16 +1235,16 @@ namespace RetroCore.Chips.Zilog.Tests
             WriteReg(chip, AddrChAControl, 9, WR9_MIE);
             WriteReg(chip, AddrChAControl, 12, 0x06);
             WriteReg(chip, AddrChAControl, 13, 0x00);
-            WriteReg(chip, AddrChAControl, 14, (byte)WR14Flags.BRGEnable);
-            WriteReg(chip, AddrChAControl, 15, (byte)R15Flags.ZeroCount_IE);
-            WriteReg(chip, AddrChAControl, 1, (byte)WR1Flags.ExtIntEnable);
+            WriteReg(chip, AddrChAControl, 14, (byte)Z8530GeneratorBits.BaudRateGeneratorEnable);
+            WriteReg(chip, AddrChAControl, 15, (byte)Z8530ExternalEnableBits.ZeroCount);
+            WriteReg(chip, AddrChAControl, 1, (byte)Z8530InterruptModeBits.ExternalInterruptEnable);
 
             for (int i = 0; i < 8; i++) chip.Tick();
 
             byte rr3 = ReadReg(chip, AddrChAControl, 3);
-            Assert.That((byte)(rr3 & (byte)RR3Flags.ChannelB_Ext), Is.EqualTo(0),
+            Assert.That((byte)(rr3 & (byte)Z8530PendingBits.ChannelBExternalStatus), Is.EqualTo(0),
                 "channel A's BRG must not raise a channel-B External interrupt.");
-            Assert.That((byte)(rr3 & (byte)RR3Flags.ChannelA_Ext), Is.Not.EqualTo(0),
+            Assert.That((byte)(rr3 & (byte)Z8530PendingBits.ChannelAExternalStatus), Is.Not.EqualTo(0),
                 "channel A's BRG must raise channel A's External interrupt.");
         }
     }

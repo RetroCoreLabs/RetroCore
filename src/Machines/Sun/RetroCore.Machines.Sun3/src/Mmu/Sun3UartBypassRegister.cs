@@ -124,7 +124,7 @@ namespace RetroCore.Machines.Sun3.Mmu
         /// <returns>
         /// The byte <see cref="ReadByte"/> would return.
         /// </returns>
-        public byte PeekByte(uint address) => _sccConsole.PeekByte(Obio_Zs0 | (address & 0xF));
+        public override byte PeekByte(uint address) => _sccConsole.PeekByte(Obio_Zs0 | (address & 0xF));
 
         /// <inheritdoc/>
         public void WriteByte(uint address, byte value)

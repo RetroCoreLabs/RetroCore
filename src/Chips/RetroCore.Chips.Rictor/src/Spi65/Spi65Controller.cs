@@ -189,7 +189,7 @@ namespace RetroCore.Chips.Rictor.Spi65
         public byte ReadByte(uint address) => ReadImpl(address, peek: false);
 
         /// <inheritdoc/>
-        public byte PeekByte(uint address) => ReadImpl(address, peek: true);
+        public override byte PeekByte(uint address) => ReadImpl(address, peek: true);
 
         /// <inheritdoc/>
         public void WriteByte(uint address, byte value)
