@@ -447,6 +447,45 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
         }
 
         /// <summary>
+        /// The copy of the continue function 26B moves the exact number of bytes: whole 32-bit words in the loop (010257B, 010260B), then
+        /// the rest by the count's two lowest bits (010250B to 010256B): one byte from the high half of the next ND-100 word (010261B to
+        /// 010263B), two bytes (010264B, 010265B) or three (010266B to 010270B). The byte after the last one is left alone.
+        /// </summary>
+        /// <param name="count">
+        /// The number of bytes.
+        /// </param>
+        [Test]
+        public void MonCall_Resume26B_CopiesTheExactNumberOfBytes([Values(1, 2, 3, 4, 5, 9, 10, 11)] int count)
+        {
+            CpuND500UC cpu = ActivatedMonStart(out Nd3022Model nd3022, out ArrayMicroMemory mem, out _);
+            RunToIdle(cpu);
+
+            const ushort SrcWord = 0x200;
+            const uint Dest = 0x2100;
+            for (int i = 0; i < 8; i++)
+            {
+                nd3022.Nd100Memory[SrcWord + i] = (ushort)(((0x11 + 2 * i) << 8) | (0x12 + 2 * i));
+            }
+
+            for (uint i = 0; i < 16; i++)
+            {
+                mem.Bytes[Dest + i] = 0xEE;
+            }
+
+            StageWmonco(cpu, nd3022, kflip: 0, mask: 0x0000, funcv: 0x77,
+                destAddr: Dest, countBytes: (ushort)count, sourceWordAddr: SrcWord);
+            RunToIdle(cpu);
+
+            for (int i = 0; i < 16; i++)
+            {
+                Assert.That(mem.Bytes[Dest + i], Is.EqualTo(i < count ? 0x11 + i : 0xEE), $"byte {i} of the destination");
+            }
+
+            Assert.That(cpu.Regs.X[0], Is.EqualTo(0x77u), "X1");
+            Assert.That(cpu.Regs.X[1], Is.EqualTo(5u), "the program went on");
+        }
+
+        /// <summary>
         /// The 26B TOO-BIG-COUNT arm (010237B/010241B): a byte count above
         /// 4000B (2048) skips the copy but still resumes - FUNCV := 174B and
         /// K := 1 (the carved 010241B word: `A,XD,SARG D,X#0 JMP K,ONE ...
