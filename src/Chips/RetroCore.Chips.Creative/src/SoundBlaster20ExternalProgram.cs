@@ -23,6 +23,8 @@ namespace RetroCore.Chips.Creative
     /// checksum"). That read throws <see cref="SoundBlaster20NotModeledException"/>.</para>
     /// </remarks>
     // Addresses with nothing fitted: no maker, part number or year is stated.
+    // The 8051 is U13, "805X", in the parts list of the Snark Barker (SnarkBarker.csv). The size of its ROM and the PSEN pin
+    // stand in the remarks above with their sources.
     [Chip(0,
         Name = "DSP program space outside the chip (1000h-FFFFh)",
         Description = "Where the 8051 of the Sound Blaster DSP would fetch a program from outside the chip; nothing on the card answers there, so a read is refused.")]
