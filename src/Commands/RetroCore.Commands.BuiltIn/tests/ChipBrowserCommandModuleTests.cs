@@ -165,6 +165,28 @@ namespace RetroCore.Commands.BuiltIn.Tests
             Top = 1u << 31,
         }
 
+        // Two channels that the chip's data sheet calls A and B.
+        [Chip(0, Name = "FAKE-LETTERED")]
+        [ChipIndirectRegisterMap(typeof(FakeChannelRegister), ChannelCount = 2, ChannelNames = new[] { "channel A", "channel B" })]
+        private sealed class FakeLettered : IIndirectRegisterFile
+        {
+            public byte PeekIndirectRegister(int channel, int registerIndex) => (byte)(0x10 * (channel + 1) + registerIndex);
+        }
+
+        // Two channels that the chip gives no names.
+        [Chip(0, Name = "FAKE-NUMBERED")]
+        [ChipIndirectRegisterMap(typeof(FakeChannelRegister), ChannelCount = 2)]
+        private sealed class FakeNumbered : IIndirectRegisterFile
+        {
+            public byte PeekIndirectRegister(int channel, int registerIndex) => (byte)(0x10 * (channel + 1) + registerIndex);
+        }
+
+        private enum FakeChannelRegister
+        {
+            [System.ComponentModel.Description("Status")]
+            Status = 3,
+        }
+
         // ─── tests ──────────────────────────────────────────────────────────
 
         [Test]
@@ -259,6 +281,50 @@ namespace RetroCore.Commands.BuiltIn.Tests
 
             module.Read("FAKE-WORDS", "4", 0, false, ctx);
             Assert.That(ctx.Sink.Errors, Has.Count.EqualTo(1), "there is no fifth port");
+        }
+
+        [Test]
+        public void A_register_read_by_name_shows_the_name_the_chip_gives_the_channel()
+        {
+            AttachContext ctx = new AttachContext(new ChipFakeAttachmentInfo(new FakeLettered()));
+            new ChipBrowserCommandModule().Read("FAKE-LETTERED", "Status", 1, false, ctx);
+            Assert.That(ctx.Sink.Lines, Has.Count.EqualTo(1));
+            Assert.That(ctx.Sink.Lines[0], Is.EqualTo("FAKE-LETTERED channel B.Status = 0x23  [indirect peek]"));
+        }
+
+        [Test]
+        public void A_register_read_by_number_shows_the_name_the_chip_gives_the_channel()
+        {
+            AttachContext ctx = new AttachContext(new ChipFakeAttachmentInfo(new FakeLettered()));
+            new ChipBrowserCommandModule().Read("FAKE-LETTERED", "3", 0, false, ctx);
+            Assert.That(ctx.Sink.Lines, Has.Count.EqualTo(1));
+            Assert.That(ctx.Sink.Lines[0], Is.EqualTo("FAKE-LETTERED channel A.3 = 0x13  [indirect peek]"));
+        }
+
+        [Test]
+        public void A_chip_that_names_no_channels_shows_their_numbers()
+        {
+            AttachContext ctx = new AttachContext(new ChipFakeAttachmentInfo(new FakeNumbered()));
+            ChipBrowserCommandModule module = new ChipBrowserCommandModule();
+            module.Read("FAKE-NUMBERED", "Status", 1, false, ctx);
+            module.Read("FAKE-NUMBERED", "3", 1, false, ctx);
+            Assert.That(ctx.Sink.Lines, Has.Count.EqualTo(2));
+            Assert.That(ctx.Sink.Lines[0], Is.EqualTo("FAKE-NUMBERED ch1.Status = 0x23  [indirect peek]"));
+            Assert.That(ctx.Sink.Lines[1], Is.EqualTo("FAKE-NUMBERED ch1.3 = 0x23  [indirect peek]"));
+        }
+
+        [Test]
+        public void The_dump_shows_the_name_of_a_channel_beside_its_number()
+        {
+            AttachContext ctx = new AttachContext(new ChipFakeAttachmentInfo(new FakeLettered(), new FakeNumbered()));
+            ChipBrowserCommandModule module = new ChipBrowserCommandModule();
+            module.Dump("FAKE-LETTERED", ctx);
+            module.Dump("FAKE-NUMBERED", ctx);
+            Assert.That(ctx.Sink.Tables, Has.Count.EqualTo(2));
+            Assert.That(ctx.Sink.Tables[0].Cell(0, 0), Is.EqualTo("0 channel A"));
+            Assert.That(ctx.Sink.Tables[0].Cell(1, 0), Is.EqualTo("1 channel B"));
+            Assert.That(ctx.Sink.Tables[1].Cell(0, 0), Is.EqualTo("0"), "a chip that names no channels");
+            Assert.That(ctx.Sink.Tables[1].Cell(1, 0), Is.EqualTo("1"));
         }
 
         [Test]
