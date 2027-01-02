@@ -30,7 +30,7 @@ namespace RetroCore.CPU.Intelx86.Translation
     /// The two TSS formats: the 32-bit TSS of the 80386 (104 bytes, layout below) and the 16-bit TSS of the
     /// 80286 (44 bytes; 80286 Programmer's Reference Manual, 1987, Figure 8-1) are both switched to and from, in
     /// any mix: the state of the task that is left goes into its own TSS in that TSS's format. What a 16-bit TSS
-    /// does not hold is described at LoadStateFromTss16.
+    /// does not hold is described at LoadRegistersFromTss16.
     /// </para>
     /// <para>
     /// <b>32-bit TSS layout</b> per Intel SDM Vol 3A §7.2.1 (104
@@ -94,7 +94,7 @@ namespace RetroCore.CPU.Intelx86.Translation
         private const uint Tss32MinLimit  = 0x67;
         private const uint EflagsVmBit    = 0x00020000;
         // What the upper halves of EAX-EDI read after loading a 16-bit TSS. Intel says only
-        // that they are "modified" (see LoadStateFromTss16); FFFF is NOT measured.
+        // that they are "modified" (see LoadRegistersFromTss16); FFFF is NOT measured.
         private const uint Tss16UpperHalf = 0xFFFF0000u;
 
         // The way a task switch was asked for. The busy bit, the NT flag and the back link are handled per way
@@ -169,7 +169,7 @@ namespace RetroCore.CPU.Intelx86.Translation
             // Direct TSS reference: a 32-bit TSS (9 available, B busy) or a 16-bit one (1, 3).
             if (isTss)
             {
-                SwitchToTss(ref cpu, selector, isCall ? SwitchWay.Call : SwitchWay.Jump, onInstruction: true, callerCs, callerEip);
+                SwitchToTss(ref cpu, selector, isCall ? SwitchWay.Call : SwitchWay.Jump, onInstruction: true, external: false, callerCs, callerEip);
                 return true;
             }
             // A task gate must be marked present: "Task Gate must be present ELSE #NP(gate selector)" (386 DX
@@ -188,7 +188,7 @@ namespace RetroCore.CPU.Intelx86.Translation
                 byte gateB2 = SystemMemory.ReadByte(ref cpu, descAddr + 2u);
                 byte gateB3 = SystemMemory.ReadByte(ref cpu, descAddr + 3u);
                 ushort tssSel = (ushort)(gateB2 | (gateB3 << 8));
-                SwitchToTss(ref cpu, tssSel, isCall ? SwitchWay.Call : SwitchWay.Jump, onInstruction: true, callerCs, callerEip);
+                SwitchToTss(ref cpu, tssSel, isCall ? SwitchWay.Call : SwitchWay.Jump, onInstruction: true, external: false, callerCs, callerEip);
                 return true;
             }
         }
@@ -231,6 +231,13 @@ namespace RetroCore.CPU.Intelx86.Translation
         /// the saved address is the instruction's. For an exception the address was set by whoever raised it, and
         /// an interrupt from outside arrives between two instructions; neither is moved.
         /// </param>
+        /// <param name="isExternal">
+        /// True for NMI and an interrupt request. A fault that the task switch itself finds then has the EXT bit
+        /// (bit 0) set in its error code: "The processor sets the EXT bit if an event external to the program
+        /// caused the exception" (Intel 386 DX Programmer's Reference Manual, 1990, section 9.8, page 9-12), and
+        /// for the invalid-TSS fault "e.g., if an external interrupt using a task gate attempted a task switch to
+        /// an invalid TSS" (section 9.9.10, page 9-17).
+        /// </param>
         /// <remarks>
         /// "Some exceptions return an error code. If the task switch is caused by one of these,
         /// the processor pushes the code onto the stack corresponding to the privilege level of
@@ -242,11 +249,11 @@ namespace RetroCore.CPU.Intelx86.Translation
         /// the 80286 has (NOT verified on a real 486). Until 2026-11-10 the code was not pushed.
         /// </remarks>
         [MethodImpl(MethodImplOptions.NoInlining)]
-        public static void DispatchIdtTaskGate(ref CpuState8086 cpu, ushort gateTssSelector, ushort errorCode, bool hasErrorCode, bool isSoftwareInt)
+        public static void DispatchIdtTaskGate(ref CpuState8086 cpu, ushort gateTssSelector, ushort errorCode, bool hasErrorCode, bool isSoftwareInt, bool isExternal)
         {
             // Through a task gate in the IDT the new task is always nested: back link written, NT set.
             bool switched = SwitchToTss(ref cpu, gateTssSelector, SwitchWay.Interrupt, onInstruction: isSoftwareInt,
-                callerCs: cpu.CS, callerEip: cpu.EIP);
+                external: isExternal, callerCs: cpu.CS, callerEip: cpu.EIP);
             if (!switched || !hasErrorCode)
             {
                 return;
@@ -286,7 +293,7 @@ namespace RetroCore.CPU.Intelx86.Translation
 
             // Switch to the linked task. SwitchToTss checks that it is busy, clears the busy bit and the NT flag
             // of the task that is left, and does not set the busy bit or NT of the task returned to.
-            SwitchToTss(ref cpu, prevSel, SwitchWay.Return, onInstruction: true,
+            SwitchToTss(ref cpu, prevSel, SwitchWay.Return, onInstruction: true, external: false,
                 callerCs: cpu.CS, callerEip: cpu.EIP);
         }
 
@@ -324,15 +331,16 @@ namespace RetroCore.CPU.Intelx86.Translation
         // lets the return address for the exception handler point to the error-generating instruction" (386 DX
         // manual of 1990, section 7.5, step 2, page 7-9). onInstruction is false for an exception and for an
         // interrupt from outside, whose saved address is not an instruction of its own (see DispatchIdtTaskGate).
-        // The error code is the selector of the new TSS with its local bit (section 9.8, page 9-12); the EXT bit
-        // of an error code is not set here for an interrupt from outside.
+        // The error code is the selector of the new TSS with its local bit, and with the EXT bit (bit 0) when an
+        // interrupt from outside asked for the switch (section 9.8, page 9-12; see DispatchIdtTaskGate). Until
+        // the EXT bit was added here the error code never had it.
         [MethodImpl(MethodImplOptions.NoInlining)]
-        private static void RaiseBeforeSwitch(ref CpuState8086 cpu, byte vector, ushort newTssSelector, bool onInstruction, string why)
+        private static void RaiseBeforeSwitch(ref CpuState8086 cpu, byte vector, ushort newTssSelector, bool onInstruction, bool external, string why)
         {
             Logger.Log(
                 $"[8086] TaskSwitch: new TSS selector {newTssSelector:X4} {why} — fault {vector}",
                 Logger.LogLevel.CPU);
-            ushort errorCode = (ushort)(newTssSelector & 0xFFFC);
+            ushort errorCode = (ushort)((newTssSelector & 0xFFFC) | (external ? 0x1 : 0x0));
             if (onInstruction)
             {
                 Instructions.Instructions.RaiseFaultOnInstruction(ref cpu, vector, errorCode);
@@ -349,6 +357,7 @@ namespace RetroCore.CPU.Intelx86.Translation
             ushort newTssSelector,
             SwitchWay way,
             bool onInstruction,
+            bool external,
             ushort callerCs,
             uint callerEip)
         {
@@ -361,7 +370,7 @@ namespace RetroCore.CPU.Intelx86.Translation
                 || !ReadDescriptorBytes(ref cpu, newTssSelector, out uint newDescAddr, out System.Span<byte> newRaw,
                     out byte newAccess, out byte _))
             {
-                RaiseBeforeSwitch(ref cpu, VectorForUnusableTssSelector(ref cpu, way), newTssSelector, onInstruction,
+                RaiseBeforeSwitch(ref cpu, VectorForUnusableTssSelector(ref cpu, way), newTssSelector, onInstruction, external,
                     "is local, null or past the end of the GDT");
                 return false;
             }
@@ -376,7 +385,7 @@ namespace RetroCore.CPU.Intelx86.Translation
             // gate that named such a data segment switched to it as if it were a TSS.
             if ((newAccess & 0x10) != 0 || (newType != 0x9 && newType != 0xB && newType != 0x1 && newType != 0x3))
             {
-                RaiseBeforeSwitch(ref cpu, VectorForUnusableTssSelector(ref cpu, way), newTssSelector, onInstruction,
+                RaiseBeforeSwitch(ref cpu, VectorForUnusableTssSelector(ref cpu, way), newTssSelector, onInstruction, external,
                     "does not name a TSS");
                 return false;
             }
@@ -389,7 +398,7 @@ namespace RetroCore.CPU.Intelx86.Translation
             // skipped the switch.
             if ((newAccess & 0x80) == 0)
             {
-                RaiseBeforeSwitch(ref cpu, Instructions.Instructions.VectorSegmentNotPresent, newTssSelector, onInstruction,
+                RaiseBeforeSwitch(ref cpu, Instructions.Instructions.VectorSegmentNotPresent, newTssSelector, onInstruction, external,
                     "names a TSS that is not present");
                 return false;
             }
@@ -415,14 +424,14 @@ namespace RetroCore.CPU.Intelx86.Translation
             {
                 if (!newBusy)
                 {
-                    RaiseBeforeSwitch(ref cpu, Instructions.Instructions.VectorInvalidTss, newTssSelector, onInstruction,
+                    RaiseBeforeSwitch(ref cpu, Instructions.Instructions.VectorInvalidTss, newTssSelector, onInstruction, external,
                         "is not busy, and IRET returns to a busy task only");
                     return false;
                 }
             }
             else if (newBusy)
             {
-                RaiseBeforeSwitch(ref cpu, Instructions.Instructions.VectorGeneralProtection, newTssSelector, onInstruction,
+                RaiseBeforeSwitch(ref cpu, Instructions.Instructions.VectorGeneralProtection, newTssSelector, onInstruction, external,
                     "is busy");
                 return false;
             }
@@ -440,7 +449,7 @@ namespace RetroCore.CPU.Intelx86.Translation
             // current task" (section 7.5, step 2, page 7-9).
             if (newTssLimit < minLimit)
             {
-                RaiseBeforeSwitch(ref cpu, Instructions.Instructions.VectorInvalidTss, newTssSelector, onInstruction,
+                RaiseBeforeSwitch(ref cpu, Instructions.Instructions.VectorInvalidTss, newTssSelector, onInstruction, external,
                     "names a TSS whose limit is too small");
                 return false;
             }
@@ -494,21 +503,28 @@ namespace RetroCore.CPU.Intelx86.Translation
 
             // From here on the switch is made, and a fault belongs to the new task: "Load the new task's state
             // from its TSS and continue execution ... Any errors detected in this step occur in the context of
-            // the new task" (section 7.5, step 5, page 7-9). The checks of the loaded selectors, steps 5 to 17 of
-            // Table 7-1, are NOT made: SegmentLoader.Load looks at the bounds of the descriptor table only.
-            // LOAD the new task's state. CR3 changes first so the
-            // page tables for the new task are active before segment
-            // shadows are populated through SegmentLoader's GDT walk.
+            // the new task. To an exception handler, the first instruction of the new task appears not to have
+            // executed" (section 7.5, step 5, page 7-9).
+            // First everything the TSS holds is put into the registers, the segment selectors as plain numbers.
+            // CR3 changes first, so the rest of the TSS is read through the new task's page tables.
+            NewTaskSelectors selectors;
             if (new32)
             {
-                LoadStateFromTss(ref cpu, newTssBase);
+                LoadRegistersFromTss(ref cpu, newTssBase, out selectors);
             }
             else
             {
-                LoadStateFromTss16(ref cpu, newTssBase);
+                LoadRegistersFromTss16(ref cpu, newTssBase, out selectors);
             }
 
-            // Update TR to point at the new TSS.
+            // TR names the new task, its back link and NT are set, and CR0.TS is set, BEFORE the selectors are
+            // checked: "Once the existence of the new TSS is verified, the task switch is considered complete;
+            // i.e., the TR register is loaded with a selector for the new TSS and, if the switch is due to a
+            // CALL or interrupt, the Link field of the new TSS references the old TSS. Any errors discovered by
+            // the processor after this point are handled in the context of the new task" (section 9.9.10, page
+            // 9-17). A fault from the checks below so finds the new task's TSS in TR, which is where the
+            // processor looks for the handler's stack. Until this order was made, TR and the back link were
+            // written after the segment registers were loaded.
             cpu.TrSelector = (ushort)(newTssSelector & 0xFFFC);
             cpu.TrBase = newTssBase;
             cpu.TrLimit = newTssLimit;
@@ -530,7 +546,226 @@ namespace RetroCore.CPU.Intelx86.Translation
             // §7.3) so the next FPU instruction faults if the FPU
             // state belongs to a different task — lazy-save support.
             cpu.CR0 |= 0x8u;
+
+            // Now the selectors are checked and their descriptors loaded. False when a check raised a fault: the
+            // processor is then in that fault's handler, in the new task.
+            return LoadSegmentsOfNewTask(ref cpu, in selectors, external);
+        }
+
+        // The LDT selector and the six segment selectors as they stand in the new TSS.
+        private struct NewTaskSelectors
+        {
+            public ushort Ldt;
+            public ushort Es;
+            public ushort Cs;
+            public ushort Ss;
+            public ushort Ds;
+            public ushort Fs;
+            public ushort Gs;
+        }
+
+        // The checks on the state loaded from the new TSS, and the loading of the descriptors that pass.
+        //
+        // What is checked, 80386 and later: Intel 386 DX Programmer's Reference Manual (1990), Table 7-1 (page
+        // 7-10), steps 5 to 17, with note 2 ("A selector is valid if it is in the compatible type of table ...,
+        // occupies an address within the table's segment limit, and refers to a compatible type of descriptor")
+        // and Table 9-4 (page 9-17), which adds "Stack segment is not writable" and "Code segment is not
+        // executable". 80286: 80286 and 80287 Programmer's Reference Manual (1987, 210498-005), Table 8-1 (page
+        // 8-6), tests 4 to 16. The fault of each check is given at the check; where the two processors differ
+        // the 80286's is named second.
+        //
+        // The order. "During a task switch, the processor first loads all the segment registers, then checks
+        // their contents for validity" (section 9.9.11, page 9-18), so the selectors go into the registers first
+        // and stay there when a check fails: "the remaining segment registers have not been checked and
+        // therefore may not be usable for referencing memory". The registers are then checked in the order LDT,
+        // CS, SS, DS, ES, FS, GS, which is the order of the 80286's table. The 386's table mixes them (its step 6,
+        // the DPL of the code segment, stands before step 11, which finds the code segment) and cannot be
+        // followed line by line; Intel's manual of 1997 (243192-001, page 6-13) says of the same table "The exact
+        // order is model specific". Which fault a real 386 raises first when two things are wrong is not known.
+        //
+        // The fault is taken in the new task: EIP already holds the new task's entry point and is not moved, so
+        // the saved address is "the first instruction of the new task" (section 9.9.12, page 9-18, said there of
+        // the stack fault; section 7.5 step 5 for all of them). The error code is the selector that failed.
+        //
+        // Until this was written the selectors were loaded one after the other with SegmentLoader.Load, which
+        // checks the bounds of the table only; its #GP was raised in the middle, and the routine then went on
+        // loading the other registers and the stack pointer over the state of the handler it had just entered.
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static bool LoadSegmentsOfNewTask(ref CpuState8086 cpu, in NewTaskSelectors sel, bool external)
+        {
+            bool is386 = cpu.Level >= (byte)CpuLevel.Intel80386;
+            const byte Ts = Instructions.Instructions.VectorInvalidTss;
+            const byte Np = Instructions.Instructions.VectorSegmentNotPresent;
+            const byte Ss = Instructions.Instructions.VectorStackFault;
+            const byte Gp = Instructions.Instructions.VectorGeneralProtection;
+
+            // The selectors go into the registers before anything is checked. In a protected mode task they have
+            // no descriptor behind them yet. In a virtual-8086 task (VM set in the flags just loaded) they are
+            // 8086 segment numbers, not selectors; they are loaded the real-mode way and there is nothing to
+            // check (80386 PRM section 15.1.2). SegmentLoader.Load does that while VM is set.
+            if (cpu.Vm)
+            {
+                SegmentLoader.Load(ref cpu, 0, sel.Es);
+                SegmentLoader.Load(ref cpu, 1, sel.Cs);
+                SegmentLoader.Load(ref cpu, 2, sel.Ss);
+                SegmentLoader.Load(ref cpu, 3, sel.Ds);
+                SegmentLoader.Load(ref cpu, 4, sel.Fs);
+                SegmentLoader.Load(ref cpu, 5, sel.Gs);
+            }
+            else
+            {
+                SegmentLoader.StoreUnchecked(ref cpu, 0, sel.Es);
+                SegmentLoader.StoreUnchecked(ref cpu, 1, sel.Cs);
+                SegmentLoader.StoreUnchecked(ref cpu, 2, sel.Ss);
+                SegmentLoader.StoreUnchecked(ref cpu, 3, sel.Ds);
+                SegmentLoader.StoreUnchecked(ref cpu, 4, sel.Fs);
+                SegmentLoader.StoreUnchecked(ref cpu, 5, sel.Gs);
+            }
+
+            // The LDT is checked first: the other selectors may point into it. "LDT selector of new task is valid" and
+            // "LDT of new task is present in memory", both TS (steps 5 and 10; 80286 tests 4 and 5, Invalid
+            // TSS). Valid: in the GDT ("an LDT selector may not be in any table except the GDT"), inside it, and
+            // an LDT descriptor (system type 2). Error code: the LDT selector, as Table 9-4 ("LDT segment") and
+            // the 80286 table have it; Table 7-1 prints "New Task's TSS" for these two steps.
+            // A null LDT selector: the new task has no local table. The LDT register is left as LLDT with a null
+            // operand leaves it, "the LDTR is marked invalid. All descriptor references (except by the LAR,
+            // VERR, VERW or LSL instructions) cause a #GP fault" (LLDT, page 17-102): base 0 and limit 0, so
+            // every selector with the local bit fails the bounds check. That a TSS may hold a null LDT selector
+            // is not printed in these words; "The system also may be set up with no LDTs" (section 5.1, page
+            // 5-7) and, for the 80286, "Load the LDTR selector from the task's GDT or 0000H (null) if an LDT is
+            // not needed" (80286 manual, section 10.4.2, page 10-7) say a task without one exists. Until this
+            // was written a task with a null LDT selector kept the base and limit of the old task's LDT and
+            // could use the old task's local segments.
+            cpu.LdtrSelector = sel.Ldt;
+            cpu.LdtrBase = 0;
+            cpu.LdtrLimit = 0;
+            cpu.LdtrAccess = 0;
+            if ((sel.Ldt & 0xFFFCu) != 0)
+            {
+                if ((sel.Ldt & 0x4u) != 0
+                    || !DescriptorReader.TryRead(ref cpu, sel.Ldt, out SegmentDescriptor ldt)
+                    || ldt.IsCodeOrData || ldt.Type != 0x2 || !ldt.Present)
+                {
+                    RaiseInNewTask(ref cpu, external, Ts, sel.Ldt, "LDT");
+                    return false;
+                }
+                cpu.LdtrBase = ldt.Base;
+                cpu.LdtrLimit = ldt.Limit;
+                cpu.LdtrAccess = ldt.PackAccess();
+            }
+
+            if (cpu.Vm)
+            {
+                return true;
+            }
+
+            // "The new task begins executing at the privilege level indicated by the RPL of new contents of the
+            // CS register, which are loaded from the TSS" (section 7.5, page 7-10).
+            int cpl = sel.Cs & 0x3;
+
+            // CS. "CS selector is valid", TS (step 11; 80286 test 6, Invalid TSS): inside its table and a code
+            // segment ("Code segment is not executable", Table 9-4). A null selector names no code segment.
+            // "Code segment is present in memory", NP (step 12; test 7). "Code segment DPL matches selector
+            // RPL", TS (step 6; test 8); Table 9-4 has it as two lines, "Non-conforming code segment DPL not
+            // equal to CPL" and "Conforming code segment DPL greater than CPL".
+            if (!DescriptorReader.TryRead(ref cpu, sel.Cs, out SegmentDescriptor cs) || !cs.IsCode)
+            {
+                RaiseInNewTask(ref cpu, external, Ts, sel.Cs, "CS");
+                return false;
+            }
+            if (!cs.Present)
+            {
+                RaiseInNewTask(ref cpu, external, Np, sel.Cs, "CS");
+                return false;
+            }
+            if (cs.IsConforming ? cs.Dpl > cpl : cs.Dpl != cpl)
+            {
+                RaiseInNewTask(ref cpu, external, Ts, sel.Cs, "CS");
+                return false;
+            }
+            SegmentLoader.Load(ref cpu, 1, sel.Cs);
+
+            // SS. "SS selector is valid", TS (step 7), on the 80286 "Stack segment is valid", SF (test 9).
+            // "Stack segment is not writable", TS (Table 9-4), on the 80286 "Stack segment is writable data
+            // segment", GP (test 10). "Stack segment is present in memory", SF on both (step 8; test 11).
+            // "Stack segment DPL matches CPL", TS (step 9), on the 80286 "Stack segment DPL = CPL", SF (test
+            // 12). "Stack segment DPL matches selector RPL", TS (step 13); the 80286 table has no such test.
+            if (!DescriptorReader.TryRead(ref cpu, sel.Ss, out SegmentDescriptor ss))
+            {
+                RaiseInNewTask(ref cpu, external, is386 ? Ts : Ss, sel.Ss, "SS");
+                return false;
+            }
+            if (!ss.Writable)
+            {
+                RaiseInNewTask(ref cpu, external, is386 ? Ts : Gp, sel.Ss, "SS");
+                return false;
+            }
+            if (!ss.Present)
+            {
+                RaiseInNewTask(ref cpu, external, Ss, sel.Ss, "SS");
+                return false;
+            }
+            if (ss.Dpl != cpl)
+            {
+                RaiseInNewTask(ref cpu, external, is386 ? Ts : Ss, sel.Ss, "SS");
+                return false;
+            }
+            if (is386 && ss.Dpl != (sel.Ss & 0x3))
+            {
+                RaiseInNewTask(ref cpu, external, Ts, sel.Ss, "SS");
+                return false;
+            }
+            SegmentLoader.Load(ref cpu, 2, sel.Ss);
+
+            // DS, ES, FS and GS, in the order the table names them. A 16-bit TSS has no FS and GS; they hold
+            // the null selector (see LoadRegistersFromTss16).
+            return LoadDataSegmentOfNewTask(ref cpu, 3, sel.Ds, cpl, is386, external)
+                && LoadDataSegmentOfNewTask(ref cpu, 0, sel.Es, cpl, is386, external)
+                && LoadDataSegmentOfNewTask(ref cpu, 4, sel.Fs, cpl, is386, external)
+                && LoadDataSegmentOfNewTask(ref cpu, 5, sel.Gs, cpl, is386, external);
+        }
+
+        // One of DS, ES, FS and GS of the new task. "DS, ES, FS, and GS selectors are valid", TS (step 14);
+        // "... segments are readable", TS (15); "... are present in memory", NP (16); "... segment DPL greater
+        // than or equal to CPL (unless these are conforming segments)", TS (17). On the 80286 (tests 13 to 16,
+        // for DS and ES) the three that are TS here are GP. A null selector is allowed in these registers and is
+        // not checked: "The processor does not generate an exception when a segment register (other than the CS
+        // or SS registers) is loaded with a null selector" (section 5.2.2, page 5-11).
+        private static bool LoadDataSegmentOfNewTask(ref CpuState8086 cpu, int segIndex, ushort selector, int cpl, bool is386, bool external)
+        {
+            if ((selector & 0xFFFCu) != 0)
+            {
+                byte notUsable = is386 ? Instructions.Instructions.VectorInvalidTss : Instructions.Instructions.VectorGeneralProtection;
+                if (!DescriptorReader.TryRead(ref cpu, selector, out SegmentDescriptor d) || !d.IsCodeOrData || !d.Readable)
+                {
+                    RaiseInNewTask(ref cpu, external, notUsable, selector, "data segment");
+                    return false;
+                }
+                if (!d.Present)
+                {
+                    RaiseInNewTask(ref cpu, external, Instructions.Instructions.VectorSegmentNotPresent, selector, "data segment");
+                    return false;
+                }
+                if (!d.IsConforming && d.Dpl < cpl)
+                {
+                    RaiseInNewTask(ref cpu, external, notUsable, selector, "data segment");
+                    return false;
+                }
+            }
+            SegmentLoader.Load(ref cpu, segIndex, selector);
             return true;
+        }
+
+        // Raises a fault of the checks on the loaded state. It is taken in the new task with the new task's
+        // entry point as saved address, so EIP is not moved. The error code is the selector that failed, with
+        // its local bit, and with the EXT bit when an interrupt from outside asked for the switch.
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static void RaiseInNewTask(ref CpuState8086 cpu, bool external, byte vector, ushort selector, string what)
+        {
+            Logger.Log(
+                $"[8086] TaskSwitch: {what} selector {selector:X4} of the new task cannot be used — fault {vector}",
+                Logger.LogLevel.CPU);
+            Instructions.Instructions.RaiseFault(ref cpu, vector, (ushort)((selector & 0xFFFC) | (external ? 0x1 : 0x0)), hasErrorCode: true);
         }
 
         // ── Save / Load helpers ─────────────────────────────────────────
@@ -605,8 +840,9 @@ namespace RetroCore.CPU.Intelx86.Translation
         //    hold. They are loaded with the null selector, from the same source as FFFF. NOT
         //    measured (owner's decision of 2026-11-10).
         //  - EIP is the 16-bit IP, zero-extended.
+        // The segment selectors are given back as plain numbers; LoadSegmentsOfNewTask checks and loads them.
         [MethodImpl(MethodImplOptions.NoInlining)]
-        private static void LoadStateFromTss16(ref CpuState8086 cpu, uint tssBase)
+        private static void LoadRegistersFromTss16(ref CpuState8086 cpu, uint tssBase, out NewTaskSelectors sel)
         {
             cpu.EAX = Tss16UpperHalf | ReadWord(ref cpu, tssBase + Tss16OffAx + 0);
             cpu.ECX = Tss16UpperHalf | ReadWord(ref cpu, tssBase + Tss16OffAx + 2);
@@ -615,8 +851,7 @@ namespace RetroCore.CPU.Intelx86.Translation
             cpu.EBP = Tss16UpperHalf | ReadWord(ref cpu, tssBase + Tss16OffAx + 10);
             cpu.ESI = Tss16UpperHalf | ReadWord(ref cpu, tssBase + Tss16OffAx + 12);
             cpu.EDI = Tss16UpperHalf | ReadWord(ref cpu, tssBase + Tss16OffAx + 14);
-            // SP is put in AFTER the SS load, as in the 32-bit path.
-            ushort newSp = ReadWord(ref cpu, tssBase + Tss16OffAx + 8);
+            cpu.ESP = Tss16UpperHalf | ReadWord(ref cpu, tssBase + Tss16OffAx + 8);
 
             cpu.EIP = ReadWord(ref cpu, tssBase + Tss16OffIp);
             MemoryAccess.DropFetchBlock(ref cpu);
@@ -624,28 +859,20 @@ namespace RetroCore.CPU.Intelx86.Translation
             flags = (flags & 0xFFFF0000u & ~EflagsVmBit) | ReadWord(ref cpu, tssBase + Tss16OffFlags);
             RetroCore.CPU.Intelx86.FlagCompute.UnpackEFlags(ref cpu, flags);
 
-            ushort ldtrSel = ReadWord(ref cpu, tssBase + Tss16OffLdtr);
-            cpu.LdtrSelector = ldtrSel;
-            if ((ldtrSel & 0xFFFCu) != 0 && DescriptorReader.TryRead(ref cpu, ldtrSel, out SegmentDescriptor ldtDesc))
-            {
-                cpu.LdtrBase = ldtDesc.Base;
-                cpu.LdtrLimit = ldtDesc.Limit;
-                cpu.LdtrAccess = ldtDesc.AccessByte;
-            }
-
-            SegmentLoader.Load(ref cpu, 0, ReadWord(ref cpu, tssBase + Tss16OffEs));
-            SegmentLoader.Load(ref cpu, 1, ReadWord(ref cpu, tssBase + Tss16OffCs));
-            SegmentLoader.Load(ref cpu, 2, ReadWord(ref cpu, tssBase + Tss16OffSs));
-            SegmentLoader.Load(ref cpu, 3, ReadWord(ref cpu, tssBase + Tss16OffDs));
-            SegmentLoader.Load(ref cpu, 4, 0);
-            SegmentLoader.Load(ref cpu, 5, 0);
-
-            cpu.ESP = Tss16UpperHalf | newSp;
+            sel.Ldt = ReadWord(ref cpu, tssBase + Tss16OffLdtr);
+            sel.Es = ReadWord(ref cpu, tssBase + Tss16OffEs);
+            sel.Cs = ReadWord(ref cpu, tssBase + Tss16OffCs);
+            sel.Ss = ReadWord(ref cpu, tssBase + Tss16OffSs);
+            sel.Ds = ReadWord(ref cpu, tssBase + Tss16OffDs);
+            sel.Fs = 0;
+            sel.Gs = 0;
             cpu.InterruptInhibit = false;
         }
 
+        // Loading a 32-bit TSS: CR3, the general registers, EIP and EFLAGS. The segment selectors are given back
+        // as plain numbers; LoadSegmentsOfNewTask checks and loads them.
         [MethodImpl(MethodImplOptions.NoInlining)]
-        private static void LoadStateFromTss(ref CpuState8086 cpu, uint tssBase)
+        private static void LoadRegistersFromTss(ref CpuState8086 cpu, uint tssBase, out NewTaskSelectors sel)
         {
             // Load CR3 first so page tables for the new task become
             // active before any segment-shadow GDT walk that may
@@ -665,9 +892,7 @@ namespace RetroCore.CPU.Intelx86.Translation
             cpu.EBP = ReadDword(ref cpu, tssBase + TssOffEax + 20);
             cpu.ESI = ReadDword(ref cpu, tssBase + TssOffEax + 24);
             cpu.EDI = ReadDword(ref cpu, tssBase + TssOffEax + 28);
-            // ESP is restored AFTER the SS load so that ES/CS/SS
-            // shadow population sees the new SS.
-            uint newEsp = ReadDword(ref cpu, tssBase + TssOffEax + 16);
+            cpu.ESP = ReadDword(ref cpu, tssBase + TssOffEax + 16);
 
             cpu.EIP = ReadDword(ref cpu, tssBase + TssOffEip);
             MemoryAccess.DropFetchBlock(ref cpu);
@@ -677,27 +902,13 @@ namespace RetroCore.CPU.Intelx86.Translation
             RetroCore.CPU.Intelx86.FlagCompute.SetFlagsMasked(ref cpu, ReadDword(ref cpu, tssBase + TssOffEflags),
                 RetroCore.CPU.Intelx86.FlagCompute.TaskSwitchFlags(in cpu));
 
-            // LDTR — load LDT selector then walk GDT to populate
-            // LdtrBase/Limit/Access (mirrors what LLDT does).
-            ushort ldtrSel = ReadWord(ref cpu, tssBase + TssOffLdtr);
-            cpu.LdtrSelector = ldtrSel;
-            if ((ldtrSel & 0xFFFCu) != 0 && DescriptorReader.TryRead(ref cpu, ldtrSel, out SegmentDescriptor ldtDesc))
-            {
-                cpu.LdtrBase = ldtDesc.Base;
-                cpu.LdtrLimit = ldtDesc.Limit;
-                cpu.LdtrAccess = ldtDesc.AccessByte;
-            }
-
-            // Segment registers via SegmentLoader so shadows update.
-            // Order per Intel SDM Vol 3A §7.3: ES, CS, SS, DS, FS, GS.
-            SegmentLoader.Load(ref cpu, 0, ReadWord(ref cpu, tssBase + TssOffEs));
-            SegmentLoader.Load(ref cpu, 1, ReadWord(ref cpu, tssBase + TssOffCs));
-            SegmentLoader.Load(ref cpu, 2, ReadWord(ref cpu, tssBase + TssOffSs));
-            SegmentLoader.Load(ref cpu, 3, ReadWord(ref cpu, tssBase + TssOffDs));
-            SegmentLoader.Load(ref cpu, 4, ReadWord(ref cpu, tssBase + TssOffFs));
-            SegmentLoader.Load(ref cpu, 5, ReadWord(ref cpu, tssBase + TssOffGs));
-
-            cpu.ESP = newEsp;
+            sel.Ldt = ReadWord(ref cpu, tssBase + TssOffLdtr);
+            sel.Es = ReadWord(ref cpu, tssBase + TssOffEs);
+            sel.Cs = ReadWord(ref cpu, tssBase + TssOffCs);
+            sel.Ss = ReadWord(ref cpu, tssBase + TssOffSs);
+            sel.Ds = ReadWord(ref cpu, tssBase + TssOffDs);
+            sel.Fs = ReadWord(ref cpu, tssBase + TssOffFs);
+            sel.Gs = ReadWord(ref cpu, tssBase + TssOffGs);
             cpu.InterruptInhibit = false;
         }
 
