@@ -62,7 +62,7 @@ namespace RetroCore.Chips.Ibm.Tests
         {
             PostCodePort post = new PostCodePort();
             post.WritePort(0x80, 0x55);
-            // PeekPort is the IIODevice default-interface method (not overridden here).
+            // Read as the tools do it, through the interface.
             Assert.That(((IIODevice)post).PeekPort(0x80), Is.EqualTo(0x55));
             Assert.That(post.PostCodeCount, Is.EqualTo(1));
         }

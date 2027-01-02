@@ -21,6 +21,11 @@ namespace RetroCore.CPU.ND500
         /// (7.2.5), so such a divisor is a divide by zero. Manual 6.5.1, DZ: "A division with zero
         /// will leave the largest possible value in the destination with the sign of the dividend,
         /// unless the dividend is also zero. Zero divided by zero gives a result of zero."
+        /// <para>The ND-500 differs from 7.2.5 for a number with exponent 0 and other bits set, which
+        /// is right after its microprogram: add and subtract count the bits
+        /// (<see cref="ND500ExactFloat.AdderOfTheNd500"/>; test program N500-VERIFY, module
+        /// FLOAT-CONR), and a divide by zero asks whether the upper 32 bits of the dividend are all
+        /// 0 (001261B, 001277B, 001312B) and gives the largest value when they are not.</para>
         /// </remarks>
         protected ulong FloatExactOp(char op, ulong a, ulong b, bool isDouble, out uint exc)
         {
@@ -28,7 +33,10 @@ namespace RetroCore.CPU.ND500
             if (op == '/' && FloatOperandIsZero(b, isDouble))
             {
                 exc = FloatExcDz;
-                if (FloatOperandIsZero(a, isDouble))
+                bool dividendIsZero = cpu.Generation == Servicer.Nd500Generation.ND500
+                    ? (uint)(isDouble ? a >> 32 : a) == 0
+                    : FloatOperandIsZero(a, isDouble);
+                if (dividendIsZero)
                 {
                     return 0;
                 }
@@ -36,6 +44,10 @@ namespace RetroCore.CPU.ND500
                 // The sign of the dividend is its top bit (bit 31 float, bit 63 double).
                 bool dividendNegative = ((a >> (isDouble ? 63 : 31)) & 1) != 0;
                 return ND500ExactFloat.Largest(dividendNegative, isDouble);
+            }
+            if (op is '+' or '-' && cpu.Generation == Servicer.Nd500Generation.ND500)
+            {
+                return ND500ExactFloat.AdderOfTheNd500(op, a, b, isDouble, out exc);
             }
             return ND500ExactFloat.Op(op, a, b, isDouble, out exc);
         }
@@ -104,10 +116,17 @@ namespace RetroCore.CPU.ND500
         /// <summary>
         /// The status a float or double arithmetic result leaves, and the trap it raises. Z and S
         /// come from the value, so a minus zero sets Z; C and O are named by no float arithmetic
-        /// list and are reset (manual 6.5.1). Underflow also sets Z, because the stored value is a
-        /// zero. The caller stores the result BEFORE calling: the manual's out-of-range rules
+        /// list and are reset (manual 6.5.1). Z is off after an underflow, see the remarks. The caller stores the result BEFORE calling: the manual's out-of-range rules
         /// describe a value that IS stored.
         /// </summary>
+        /// <remarks>
+        /// ND-05.009.4, 6.5.1: "The Zero bit is set if the operand/result of the last instruction was exactly zero. Otherwise it is
+        /// cleared. Floating underflow is an exception; then the Z-bit in all cases, except in the POLY and IXI instructions." The
+        /// verb is missing in print (also in edition 3; edition 1 does not have the sentence). It is "is reset", because setting it
+        /// would be no exception, and Norsk Data's test program says so for all three machines: a product that is too small leaves
+        /// FU alone (N500-VERIFY, module FLOAT-ARIT, 80555555 times 80555555 gives 2000 hex). "IXI" stands for AXI: IXI works on
+        /// whole numbers and has no underflow, and AXI leaves FU and Z there (module FLOAT-FUNC, 2020 hex).
+        /// </remarks>
         /// <param name="result">
         /// The stored result.
         /// </param>
@@ -122,9 +141,12 @@ namespace RetroCore.CPU.ND500
         /// </param>
         /// <param name="productExc">
         /// The exceptions of the multiply before it, in MULAD and PSUM. On the ND-500 a product that is too small sets FU and leaves Z to the sum
-        /// (002133B and 002153B save the status of the sum, 005222B adds FU). Not known for the ND-5000, which collects both with ST,ACCF: there Z is set.
+        /// (002133B and 002153B save the status of the sum, 005222B adds FU). Not known for the ND-5000, which collects both with ST,ACCF: there Z is off.
         /// </param>
-        protected void FloatArithmeticStatus(ulong result, uint exc, bool isDouble, string name, uint productExc = 0)
+        /// <param name="underflowIsZero">
+        /// True for AXI, where Z is on after an underflow.
+        /// </param>
+        protected void FloatArithmeticStatus(ulong result, uint exc, bool isDouble, string name, uint productExc = 0, bool underflowIsZero = false)
         {
             bool sumDecidesZero = (exc & ND500ExactFloat.ExcFu) == 0 && cpu.Generation == Servicer.Nd500Generation.ND500;
             exc |= productExc;
@@ -151,7 +173,7 @@ namespace RetroCore.CPU.ND500
                 regs.ST.FU = true;
                 if (!sumDecidesZero)
                 {
-                    regs.ST.Z = true;
+                    regs.ST.Z = underflowIsZero;
                 }
             }
 

@@ -47,10 +47,17 @@ namespace RetroCore.CPU.ND500.Tests.nd500if
         /// <summary>Paging on, so Translate hashes instead of bypassing.</summary>
         private const uint Pon = 1u << 3;
 
+        /// <summary>
+        /// The value the microprogram gives control register 1 at the start (000644B, 000645B) and when it leaves the walk (011341B, 011342B): bit 3 ends the
+        /// blocking of the channel, bit 4 lets a fault trap.
+        /// </summary>
+        private const uint FreeAndTrapOn = 0xF8;            // 370B
+
         /// <summary>Builds a data channel with paging on and the given registers.</summary>
         private static MmsChannel Channel(uint procc = 0, uint domr = 0, uint cseg = 0)
         {
             MmsChannel ch = new MmsChannel(false);
+            ch.Con1Write(FreeAndTrapOn);
             ch.Procc = Pon | procc;
             ch.Domr = domr;
             ch.Cseg = cseg;
@@ -67,7 +74,8 @@ namespace RetroCore.CPU.ND500.Tests.nd500if
             MmsResult r = ch.Translate(la, false, false, out _);
             Assert.That(r, Is.EqualTo(MmsResult.Fault), "an empty TSB must miss");
             int slot = ch.PresentedIndex;
-            // Unlock so the next call in a test re-hashes instead of re-presenting.
+            // End the blocking, so that the next call in a test hashes again, and empty the buffer.
+            ch.Con1Write(FreeAndTrapOn);
             ch.McntrWrite(1u << 4);
             return slot;
         }
@@ -223,6 +231,7 @@ namespace RetroCore.CPU.ND500.Tests.nd500if
             // First address: no collision yet, so it takes the hashed slot.
             ch.Translate(0x0800164Cu, false, false, out _);
             Assert.That((ch.Sts & MmsChannel.StsFas2A), Is.Zero, "empty slot: no collision");
+            ch.Con1Write(FreeAndTrapOn);
             ch.TsbWrite(0x0FF2);
             Assert.That(ch.LastWriteSlot, Is.EqualTo(7), "first entry takes the hashed slot");
 
@@ -234,6 +243,7 @@ namespace RetroCore.CPU.ND500.Tests.nd500if
                 "a hashed collision with FAS2 on must set FAS2A");
 
             // ...so its refill must NOT overwrite the hashed slot.
+            ch.Con1Write(FreeAndTrapOn);
             ch.TsbWrite(0x01A6);
             Assert.That(ch.LastWriteSlot, Is.EqualTo(256), "sequential section, slot STSB=0");
             Assert.That(ch.PresentedIndex, Is.EqualTo(7), "the hashed index is still 7");
@@ -252,21 +262,22 @@ namespace RetroCore.CPU.ND500.Tests.nd500if
             // why modelling the write slot alone cannot clear the livelock.
             MmsChannel ch = Channel(procc: 7 | Fas2, cseg: 0x20);
             ch.Translate(0x0800164Cu, false, false, out _);
+            ch.Con1Write(FreeAndTrapOn);
             ch.TsbWrite(0x0FF2);
             ch.Translate(0x00000030u, false, false, out _);
+            ch.Con1Write(FreeAndTrapOn);
             ch.TsbWrite(0x01A6);
 
-            // The write unlocked the channel, but the retry below faults again and
-            // re-locks it, so each retry needs the walker's own unlock first. Use
-            // the DCON1 scrub (bit 4) - McntrWrite's unlock would CLEAR the whole
-            // TSB and destroy the entries under test.
-            ch.Con1Write(1u << 4);
+            // The retry below faults again and blocks the channel, so bit 3 of control
+            // register 1 must end that before the next one. McntrWrite is not the way:
+            // it would CLEAR the whole TSB and destroy the entries under test.
+            ch.Con1Write(FreeAndTrapOn);
 
             // STSB is still 0: the entry exists but is out of bounds for the search.
             Assert.That(ch.Translate(0x00000030u, false, false, out _), Is.EqualTo(MmsResult.Fault),
                 "STSB=0 leaves the sequential entry unreachable");
             Assert.That(ch.SequentialHits, Is.Zero);
-            ch.Con1Write(1u << 4);
+            ch.Con1Write(FreeAndTrapOn);
 
             // Raise STSB past it, as 012175B does, and it becomes findable.
             ch.Stsb = 1;

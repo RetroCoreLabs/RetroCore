@@ -127,7 +127,7 @@ namespace RetroCore.Chips.MOS.VIA.MOS6522
         /// <summary>
         /// True while the shift register sends with a clock from outside (mode 7).
         /// </summary>
-        public bool SrModeIsShiftOut => _shift.Mode == (int)ACRFlags.SRC_ShiftOutClock >> ShiftModeShift;
+        public bool SrModeIsShiftOut => _shift.Mode == (int)ACRFlags.ShiftOutExternalClock >> ShiftModeShift;
 
         private bool Pin6 => (_portB.Pins & (byte)ViaPortBits.P6) != 0;
 

@@ -221,7 +221,7 @@ using RetroCore.Buses.SCSI; using RetroCore.Devices.SCSI; namespace RetroCore.Bu
 
         #region Byte access through the block callbacks
 
-        private string Unit => _owner.scsi_id.ToString();
+        private string Unit => _owner.ScsiId.ToString();
 
         /// <summary>
         /// Write the cached block back to the image if it was changed

@@ -200,7 +200,7 @@ namespace RetroCore.Machines.ZXSpectrum.Joystick
         /// <returns>
         /// The joystick bits, active high.
         /// </returns>
-        public byte PeekPort(uint port) => ReadPort(port);
+        public override byte PeekPort(uint port) => ReadPort(port);
 
         /// <summary>
         /// Takes a write to the Kempston port; the interface has nothing to write to.

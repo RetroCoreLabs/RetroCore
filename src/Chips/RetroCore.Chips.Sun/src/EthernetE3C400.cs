@@ -144,6 +144,12 @@ namespace RetroCore.Chips.Sun.Ethernet
         public byte ReadByte(uint address) => Read(address);
 
         /// <inheritdoc/>
+        /// <remarks>
+        /// A read of this part changes nothing, so the debug read gives what the real read gives.
+        /// </remarks>
+        public override byte PeekByte(uint address) => ReadByte(address);
+
+        /// <inheritdoc/>
         public void WriteByte(uint address, byte value) => Write(address, value);
 
         /// <inheritdoc/>

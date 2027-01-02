@@ -336,7 +336,7 @@ namespace RetroCore.Chips.MOS.Video.VICII
         /// <returns>
         /// The value.
         /// </returns>
-        public byte PeekByte(uint address)
+        public override byte PeekByte(uint address)
         {
             Vic2Register register = (Vic2Register)(address & RegisterMask);
             int value = register switch

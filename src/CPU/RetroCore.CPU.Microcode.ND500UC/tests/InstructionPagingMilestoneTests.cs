@@ -190,7 +190,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
             // Exactly one instruction-side walk (all bytes share page 3).
             Assert.That(cpu.Regs.Imm.TsbMisses, Is.EqualTo(1), "one ITSB miss (the first fetch)");
             Assert.That(cpu.Regs.Imm.TsbHits, Is.GreaterThan(0), "the restart + later fetches hit");
-            Assert.That(cpu.Regs.Imm.Locked, Is.False, "the D,ITSB write unlocked the channel");
+            Assert.That(cpu.Regs.Imm.Locked, Is.False, "the walker ended the blocking (bit 3 of control register 1)");
             Assert.That(cpu.Regs.Dmm.TsbMisses, Is.Zero, "data side physical - no data walks");
 
             // The REAL instruction walker executed: head, program-capability
@@ -276,6 +276,43 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
             Assert.That(cpu.Regs.X[1], Is.EqualTo(0x5A5A1234u),
                 "W2 must hold the loaded word after the mid-instruction walk and restart");
             Assert.That(cpu.Regs.Imm.TsbMisses, Is.GreaterThan(0), "the second page really did miss");
+        }
+
+        /// <summary>
+        /// CALL of a routine whose entry instruction lies across two pages, the second not yet looked up. The entry instruction tests a condition
+        /// that CALL saved (002401B, 002433B) and stops the machine for ever when it is false, and the search for a program page saves a false one
+        /// (012212B). The miss starts the CALL again, so the condition is saved once more and the routine is entered.
+        /// </summary>
+        /// <param name="at">
+        /// Where the entry instruction begins in the first page; 0x800 is the first byte of the second page.
+        /// </param>
+        /// <param name="entry">
+        /// The entry instruction: ENTS, ENTF or ENTM.
+        /// </param>
+        [Test]
+        public void Straddle_EntryOfARoutine([Values(0x7FD, 0x7FE, 0x7FF, 0x800)] int at, [Values(0xB8, 0xDD, 0xDF)] int entry)
+        {
+            const int Start = 0x600;
+            const int CallSavesEntry = 0x4E6;       // 002346B
+            byte[] code = entry switch
+            {
+                0xB8 => [0xB8, 0xCE, 0x01, 0x00],
+                0xDD => [0xDD, 0x00, 0x00, 0x60, 0x00],
+                _ => [0xDF, 0x00, 0x00, 0x60, 0x00, 0xCE, 0x01, 0x00, 0xCE, 0x10, 0x00],
+            };
+            uint target = ProgramLa + (uint)at;
+            byte[] program = new byte[0x240];
+            new byte[] { 0xC3, 0x00, 0x00, (byte)(target >> 8), (byte)target, 0xCD, 0x00 }.CopyTo(program, 0);      // CALL, no arguments
+            code.CopyTo(program, at - Start);
+            new byte[] { 0x0C, 0x07, 0x00 }.CopyTo(program, at - Start + code.Length);                              // W1 := 7, then an illegal code
+            CpuND500UC cpu = ActivatedStart(program, mapProgramPage: true, out Nd3022Model nd3022, out ArrayMicroMemory mem, Start, mapSecondPage: true);
+            mem.Write(CtxBase + 8, 4, 0x5000);              // B
+            mem.Write(CtxBase + (4 * 19), 4, 0x7000);       // TOS
+            mem.Write(0x5008, 4, 0x5100);                   // the next frame of ENTS
+            RunToIdle(cpu);
+            Assert.That(cpu.ExecCount[CallSavesEntry], Is.EqualTo(2), "the miss starts the CALL again");
+            Assert.That((cpu.Regs.X[0], cpu.Regs.B), Is.EqualTo((7u, entry == 0xB8 ? 0x5100u : 0x6000u)));
+            Assert.That(nd3022.Nd100Memory[MsgBase + 14], Is.EqualTo((ushort)0x21), "the illegal code after the entry");
         }
 
         /// <summary>
@@ -800,6 +837,146 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
 
             Assert.That((cpu.Regs.X[0], cpu.Regs.B, cpu.Regs.P), Is.EqualTo((7u, 0x2E40u, ProgramLa + 0x802)));
             Assert.That(m[MsgBase + 14], Is.EqualTo((ushort)0x21), "41B, the 00 at the end");
+        }
+
+        private const int HashedBecauseNotInACall = 0x14CE;     // 012316B: FAS2 off, so the entry goes to the hashed part
+        private const int WrittenInSequentialPart = 0x14D0;     // 012320B: D,ITSB with FAS2A on
+
+        /// <summary>
+        /// The pages that get the same place in the hashed part of the instruction translation buffer as <paramref name="page"/>, that page first.
+        /// </summary>
+        /// <param name="page">
+        /// A logical page.
+        /// </param>
+        /// <returns>
+        /// The pages, all below 1024, so that one index page holds them.
+        /// </returns>
+        private static List<uint> PagesOnTheSamePlace(uint page)
+        {
+            MmsChannel probe = new MmsChannel(true);
+            probe.Con1Write(0xF8);                              // 370B, as 000644B at the start
+            probe.Procc = MmsChannel.ProccPon | MmsChannel.ProccFas2;
+            probe.Translate(page * 2048, false, false, out _);
+            int place = probe.PresentedIndex;
+            List<uint> pages = [page];
+            for (uint other = 1; other < 1024; other++)
+            {
+                probe.Con1Write(0xF8);
+                probe.Translate(other * 2048, false, false, out _);
+                if (other != page && probe.PresentedIndex == place)
+                {
+                    pages.Add(other);
+                }
+            }
+            return pages;
+        }
+
+        /// <summary>
+        /// A return to a page with the same place in the hashed part as the page of the RET. The RET is over, so its page is not needed any more:
+        /// the new entry takes its place and the sequential part stays empty.
+        /// </summary>
+        /// <remarks>
+        /// 012302B tests FAS2A, 012312B the sign of AM#37, which is -1 when no call is going on. 012316B switches FAS2 off, which clears FAS2A, so
+        /// that 012304B writes the hashed place.
+        /// </remarks>
+        [Test]
+        public void ReturnToAPageOnTheSamePlace_TakesThePlace()
+        {
+            List<uint> pages = PagesOnTheSamePlace(ProgLaPage);
+            uint target = pages[1] * 2048;
+            CpuND500UC cpu = ActivatedStart([0x80, 0x00], mapProgramPage: true, out Nd3022Model nd3022, out ArrayMicroMemory mem,
+                programOffset: 0x100, mapSecondPage: false);
+            mem.Write(CtxBase + 4 * 18, 4, ((MmsChannel.ProccPon | MmsChannel.ProccFas2) << 24) | Ps);
+            mem.Write(IndexPage * 2048 + pages[1] * 2, 2, SecondPhysPage);
+            mem.Bytes[SecondPhys] = 0x0C;                       // W1 := 7
+            mem.Bytes[SecondPhys + 1] = 0x07;
+            mem.Write(CtxBase + 8, 4, 0x2E00);                  // B
+            mem.Write(0x2E00, 4, 0x2E40);                       // the B before
+            mem.Write(0x2E04, 4, target);                       // the place to return to
+
+            RunToIdle(cpu);
+
+            Assert.That((cpu.Regs.X[0], cpu.Regs.B, cpu.Regs.P), Is.EqualTo((7u, 0x2E40u, target + 2)));
+            Assert.That(nd3022.Nd100Memory[MsgBase + 14], Is.EqualTo((ushort)0x21), "41B, the 00 at the end");
+            Assert.That((cpu.Regs.Imm.TsbMisses, cpu.ExecCount[HashedBecauseNotInACall], cpu.ExecCount[WrittenInSequentialPart], cpu.Regs.Imm.Stsb),
+                Is.EqualTo((2L, 1L, 0L, 0u)));
+        }
+
+        /// <summary>
+        /// A call of a routine on a page with the same place as the page of the CALL. ENTS goes back to the CALL for the arguments, so both pages
+        /// are needed for one instruction: the second entry goes to the sequential part, and no page is looked up twice.
+        /// </summary>
+        /// <remarks>
+        /// 002346B makes AM#37 zero, so 012312B goes on to 012314B, which tests bit 3 of the count kept in place 6 of the channel's own registers.
+        /// 012320B writes the entry, 012321B adds one to the count and 012324B makes it the top of the sequential part.
+        /// </remarks>
+        [Test]
+        public void CallToAPageOnTheSamePlace_KeepsBoth()
+        {
+            List<uint> pages = PagesOnTheSamePlace(ProgLaPage);
+            uint target = pages[1] * 2048;
+            // CALL target with one argument, the word at 2C00H; W2 := 5.
+            byte[] program = [0xC3, (byte)(target >> 24), (byte)(target >> 16), (byte)(target >> 8), (byte)target, 0x01,
+                0xC4, 0x00, 0x00, 0x2C, 0x00, 0x0D, 0x05, 0x00];
+            CpuND500UC cpu = ActivatedStart(program, mapProgramPage: true, out Nd3022Model nd3022, out ArrayMicroMemory mem);
+            mem.Write(CtxBase + 4 * 18, 4, ((MmsChannel.ProccPon | MmsChannel.ProccFas2) << 24) | Ps);
+            mem.Write(IndexPage * 2048 + pages[1] * 2, 2, SecondPhysPage);
+            byte[] routine = [0xB8, 0x18, 0x0C, 0x07, 0x80];    // ENTS 24; W1 := 7; RET
+            routine.CopyTo(mem.Bytes, (int)SecondPhys);
+            mem.Write(CtxBase + 8, 4, 0x2E00);                  // B
+            mem.Write(CtxBase + 4 * 19, 4, 0x3000);             // the top of the stack
+            mem.Write(0x2E08, 4, 0x2E40);                       // the next frame
+
+            RunToIdle(cpu);
+
+            Assert.That((cpu.Regs.X[0], cpu.Regs.X[1], cpu.Regs.B, cpu.Regs.P), Is.EqualTo((7u, 5u, 0x2E00u, ProgramLa + 13)));
+            Assert.That((mem.Read(0x2E44, 4), mem.Read(0x2E50, 4), mem.Read(0x2E54, 4)), Is.EqualTo((ProgramLa + 11, 1u, 0x2C00u)),
+                "the place to return to, the number of arguments, the address of the argument");
+            Assert.That(nd3022.Nd100Memory[MsgBase + 14], Is.EqualTo((ushort)0x21), "41B, the 00 at the end");
+            Assert.That((cpu.Regs.Imm.TsbMisses, cpu.ExecCount[HashedBecauseNotInACall], cpu.ExecCount[WrittenInSequentialPart], cpu.Regs.Imm.Stsb),
+                Is.EqualTo((2L, 0L, 1L, 1u)));
+        }
+
+        /// <summary>
+        /// Routines on twelve pages with three places between them, each calling the next. The first three entries go to the hashed part, the next
+        /// eight to the sequential part. Then bit 3 of the count is on (012314B), so the ninth goes to the hashed part and the sequential part is emptied
+        /// (012305B, 012306B).
+        /// </summary>
+        /// <remarks>
+        /// After the look-up the process goes back to the CALL (AM#36, 011075B, 011076B). The entry of its page went away with the sequential part, so that page is
+        /// looked up again. No call is going on then, so it goes to the hashed part.
+        /// </remarks>
+        [Test]
+        public void TheSequentialPartOfTheInstructionSide_HoldsEight()
+        {
+            List<uint>[] places = [PagesOnTheSamePlace(ProgLaPage), PagesOnTheSamePlace(ProgLaPage + 1), PagesOnTheSamePlace(ProgLaPage + 2)];
+            CpuND500UC cpu = ActivatedStart([0x00], mapProgramPage: true, out Nd3022Model nd3022, out ArrayMicroMemory mem);
+            const int Routines = 12;
+            uint last = 0;
+            for (int i = Routines - 1; i >= 0; i--)
+            {
+                // All the pages are one page of memory, each routine at its own place in it.
+                uint page = places[i % 3][i / 3];
+                uint offset = (uint)i * 0x20;
+                mem.Write(IndexPage * 2048 + page * 2, 2, ProgPhysPage);
+                byte[] code = i == Routines - 1
+                    ? [0xB8, 0x18, 0x0C, 0x07, 0x00]            // ENTS 24; W1 := 7
+                    : [0xB8, 0x18, 0xC3, (byte)(last >> 24), (byte)(last >> 16), (byte)(last >> 8), (byte)last, 0x00];      // ENTS 24; CALL the next
+                code.CopyTo(mem.Bytes, (int)(ProgramPhys + offset));
+                last = page * 2048 + offset;
+            }
+            mem.Write(CtxBase, 4, ProgramLa + 2);               // P: the CALL of the first routine
+            mem.Write(CtxBase + 4 * 18, 4, ((MmsChannel.ProccPon | MmsChannel.ProccFas2) << 24) | Ps);
+            mem.Write(CtxBase + 8, 4, 0x2C00);                  // B
+            mem.Write(CtxBase + 4 * 19, 4, 0x3000);             // the top of the stack
+            mem.Write(0x2C08, 4, 0x2C40);                       // the next frame
+
+            RunToIdle(cpu);
+
+            Assert.That(cpu.Regs.X[0], Is.EqualTo(7u));
+            Assert.That(nd3022.Nd100Memory[MsgBase + 14], Is.EqualTo((ushort)0x21), "41B, the 00 at the end");
+            Assert.That((cpu.Regs.Imm.TsbMisses, cpu.ExecCount[WrittenInSequentialPart], cpu.ExecCount[HashedBecauseNotInACall], cpu.Regs.Imm.Stsb),
+                Is.EqualTo((13L, 8L, 2L, 0u)), "twelve pages, and that of the last CALL once more");
         }
 
         /// <summary>

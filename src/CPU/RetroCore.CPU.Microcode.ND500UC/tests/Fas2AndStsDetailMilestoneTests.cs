@@ -80,6 +80,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
         private static MmsChannel Fas2Channel()
         {
             MmsChannel dmm = new MmsChannel(false);
+            dmm.Con1Write(0xF8);                                // 370B, as 000645B at the start
             dmm.Procc = MmsChannel.ProccPon | MmsChannel.ProccFas2;
             dmm.Domr = 0;
             dmm.Adom = 0;
@@ -94,7 +95,8 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
         {
             probe.Translate(firstLa, false, false, out _);
             slot = probe.PresentedIndex;
-            probe.TsbWrite(0);                      // unlock (throwaway entry)
+            probe.Con1Write(0xF8);
+            probe.TsbWrite(0);                      // a throwaway entry
             for (uint page = 1; page < 1024; page++)
             {
                 uint la = page * 2048 + (firstLa & 0x7FF);
@@ -104,6 +106,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
                 }
                 probe.Translate(la, false, false, out _);
                 int idx = probe.PresentedIndex;
+                probe.Con1Write(0xF8);
                 probe.TsbWrite(0);
                 if (idx == slot)
                 {
@@ -134,7 +137,8 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
             Assert.That(dmm.Sts & MmsChannel.StsFas2A, Is.Zero,
                 "an EMPTY hashed slot is not a collision - the sequential section is not accessed");
             Assert.That(dmm.SequentialMisses, Is.Zero);
-            dmm.TsbWrite(0x0C);                     // map it (page 12), unlocks
+            dmm.Con1Write(0xF8);
+            dmm.TsbWrite(0x0C);                     // map it (page 12)
 
             Assert.That(dmm.Translate(FirstLa, false, false, out uint phys), Is.EqualTo(MmsResult.Hit));
             Assert.That(phys, Is.EqualTo(0x0Cu * 2048 + 0x20));
@@ -166,11 +170,13 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
             MmsChannel dmm = Fas2Channel();
             uint secondLa = FindCollidingLa(Fas2Channel(), FirstLa, out int slot);
             dmm.Translate(FirstLa, false, false, out _);
+            dmm.Con1Write(0xF8);
             dmm.TsbWrite(0x0C);
             Assert.That(dmm.Translate(secondLa, false, false, out _), Is.EqualTo(MmsResult.Fault));
             Assert.That(dmm.Sts & MmsChannel.StsFas2A, Is.Not.Zero, "not found in the sequential part");
 
             dmm.Stsb = top;
+            dmm.Con1Write(0xF8);
             dmm.TsbWrite(0x0D);
             int place = 256 + (int)(top & 0xFF);
             Assert.That(dmm.LastWriteSlot, Is.EqualTo(place));
@@ -192,15 +198,18 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
             uint secondLa = FindCollidingLa(Fas2Channel(), FirstLa, out int slot);
 
             dmm.Translate(FirstLa, false, false, out _);
+            dmm.Con1Write(0xF8);
             dmm.TsbWrite(0x0C);                     // occupy the hashed slot
             Assert.That(dmm.Translate(secondLa, false, false, out _), Is.EqualTo(MmsResult.Fault));
             uint collidingTag = dmm.PresentedTag;
-            dmm.TsbWrite(0x0C);                     // (unlock; overwrites the hashed slot's tag)
+            dmm.Con1Write(0xF8);
+            dmm.TsbWrite(0x0C);                     // goes to the sequential part, at the pointer
 
             // Re-establish the FIRST address in the hashed slot, then park the
             // colliding one in sequential slot 0 - the shape 012170B/012175B
             // would produce (DTSB write + DSTSB := 1).
             dmm.Translate(FirstLa, false, false, out _);
+            dmm.Con1Write(0xF8);
             dmm.TsbWrite(0x0C);
             int seqSlot = 256;                      // part 0, first sequential entry
             dmm.Tsb[seqSlot].Valid = true;
@@ -213,10 +222,10 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
             dmm.Stsb = 0;
             Assert.That(dmm.Translate(secondLa, false, false, out _), Is.EqualTo(MmsResult.Fault),
                 "STSB = 0 means an empty sequential buffer - nothing is searched");
-            // Unlock WITHOUT writing a TSB entry (a D,xTSB here would overwrite
-            // the hashed slot with the colliding tag): the CON1 bit-4 scrub is
-            // the microcode's own other unlock path (011340B-011347B).
-            dmm.Con1Write(1u << 4);
+            // End the blocking WITHOUT writing a TSB entry (a D,xTSB here would overwrite
+            // the hashed slot with the colliding tag): 370B in control register 1,
+            // whose bit 3 ends the blocking, as 011342B does it.
+            dmm.Con1Write(0xF8);
 
             // STSB = 1: one entry exists -> the collision resolves without a fault.
             dmm.Stsb = 1;
@@ -275,6 +284,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
             // Find the colliding pair under the SAME register configuration the
             // running process will have (process 0, domain 0, CSEG 0, HX8 0).
             MmsChannel probe = new MmsChannel(false);
+            probe.Con1Write(0xF8);                              // 370B, as 000645B at the start
             probe.Procc = MmsChannel.ProccPon | MmsChannel.ProccFas2;
             const uint La1 = 4 * 2048 + 0x20;
             uint la2 = FindCollidingLa(probe, La1, out int slot);

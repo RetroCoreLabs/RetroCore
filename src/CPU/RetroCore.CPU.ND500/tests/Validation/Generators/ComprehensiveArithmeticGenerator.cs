@@ -2082,6 +2082,8 @@ namespace RetroCore.CPU.ND500.Tests.Validation.Generators
             uint maxPos = EdgeCaseValues.GetMaxPositive(dataType);
             scenarios.Add(CreateAddcScenario(variant, dataType, maxPos, 1, false, "Overflow"));
             scenarios.Add(CreateAddcScenario(variant, dataType, maxPos, 0, true, "OverflowCarry"));
+            scenarios.Add(CreateAddcScenario(variant, dataType, 0, maxPos, true, "AddLargestCarry"));
+            scenarios.Add(CreateAddcScenario(variant, dataType, 0xFFFFFFFF, 0xFFFFFFFF, true, "AddMinusOneCarry"));
 
             return scenarios;
         }
@@ -2103,7 +2105,8 @@ namespace RetroCore.CPU.ND500.Tests.Validation.Generators
 
             // Overflow: signed overflow (both operands same sign, result different sign)
             bool initSign = EdgeCaseValues.IsNegative(initialValue, dataType);
-            bool addSign = EdgeCaseValues.IsNegative(addend + carryAdd, dataType);
+            // The carry in is not a part of the addend: 0 + 7FFFFFFF + 1 overflows (Norsk Data's test program, module SIARITH).
+            bool addSign = EdgeCaseValues.IsNegative(addend, dataType);
             bool resultSign = EdgeCaseValues.IsNegative(result, dataType);
             if (initSign == addSign && resultSign != initSign) flags |= FlagCalculator.ST_OVERFLOW;
 

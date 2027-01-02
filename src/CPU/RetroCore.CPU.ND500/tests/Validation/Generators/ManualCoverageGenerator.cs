@@ -1039,7 +1039,7 @@ namespace RetroCore.CPU.ND500.Tests.Validation.Generators
                 ("O", 9, true, "w1 + $1", new Dictionary<string, uint> { ["i1"] = 0x7FFFFFFF }, new Dictionary<string, uint> { ["i1"] = 0x80000000, ["st"] = S | O }),
                 ("IVO", 11, true, "F ACOS A1", new Dictionary<string, uint> { ["a1"] = 1077936129 }, new Dictionary<string, uint> { ["a1"] = 0, ["st"] = Z | (1u << 11) }),
                 ("DZ", 12, true, "by1 / $0", new Dictionary<string, uint> { ["i1"] = 100 }, new Dictionary<string, uint> { ["i1"] = 0x7F, ["st"] = 1u << 12 }),   // 6.5.1: the largest value with the dividend's sign
-                ("FU", 13, true, "F1 - A2", new Dictionary<string, uint> { ["a1"] = 2154119969, ["a2"] = 2154119968 }, new Dictionary<string, uint> { ["a1"] = 0x80000000, ["st"] = Z | S | (1u << 13) }),
+                ("FU", 13, true, "F1 - A2", new Dictionary<string, uint> { ["a1"] = 2154119969, ["a2"] = 2154119968 }, new Dictionary<string, uint> { ["a1"] = 0x80000000, ["st"] = S | (1u << 13) }),   // Z is off after an underflow (N500-VERIFY, module FLOAT-ARIT)
                 ("FO", 14, true, "F1 - A2", new Dictionary<string, uint> { ["a1"] = 2145600871, ["a2"] = 4293084519 }, new Dictionary<string, uint> { ["a1"] = 0x7FFFFFFF, ["st"] = 1u << 14 }),
                 ("IX", 26, true, "W1 LIND I2,I3,I4", new Dictionary<string, uint> { ["i1"] = 0xDEADBEEF, ["i2"] = 11, ["i3"] = 0xFFFFFFF6, ["i4"] = 10 }, new Dictionary<string, uint> { ["i1"] = 11, ["i2"] = 11, ["i3"] = 0xFFFFFFF6, ["i4"] = 10, ["st"] = K | (1u << 26) }),   // LIND: index -> Rn, 1 -> K
                 ("IIC", 33, false, "cpgu", new Dictionary<string, uint>(), new Dictionary<string, uint>()),

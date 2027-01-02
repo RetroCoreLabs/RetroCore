@@ -67,6 +67,13 @@ namespace RetroCore.CPU.ND500
                 bool isDouble = fi.DataType == DataType.D;
                 ulong fa = ReadOperandValue(fi.Operands[0], fi.DataType, fi.DataWidth);
                 ulong fb = ReadOperandValue(fi.Operands[1], fi.DataType, fi.DataWidth);
+
+                // A constant destination is refused before the division: DZ and O stay off.
+                if (DestinationRefused(fi.Operands[0]))
+                {
+                    return;
+                }
+
                 ulong fr = FloatExactOp('/', fa, fb, isDouble, out uint fexc);
                 WriteOperandValue(fi.Operands[0], fr, fi.DataType, fi.DataWidth);
                 FloatArithmeticStatus(fr, fexc, isDouble, "DIV2");
@@ -78,6 +85,12 @@ namespace RetroCore.CPU.ND500
 
             // Read operand b value (second operand - divisor)
             ulong bValue = ReadOperandValue(fi.Operands[1], fi.DataType, fi.DataWidth);
+
+            // A constant destination is refused before the division: DZ and O stay off.
+            if (DestinationRefused(fi.Operands[0]))
+            {
+                return;
+            }
 
             // Check for divide by zero
             if (bValue == 0)

@@ -85,7 +85,7 @@ namespace RetroCore.Devices.Isa
         /// <returns>
         /// What <see cref="ReadPort"/> would return.
         /// </returns>
-        public byte PeekPort(uint port) => _fdc.PeekPort(ControllerPort(port));
+        public override byte PeekPort(uint port) => _fdc.PeekPort(ControllerPort(port));
 
         /// <summary>
         /// Writes a controller register.

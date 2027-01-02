@@ -691,7 +691,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
                 case DselDcseg:     // D,DCSEG 1453B (walker 012137 before the TSB write)
                     _regs.Dmm.Cseg = value & 0xFF;
                     return;
-                case DselItsb:      // D,ITSB 1435B - TSB page write at the presented slot; UNLOCKS
+                case DselItsb:      // D,ITSB 1435B - TSB page write at the presented slot; sets the fault bits back
                     _regs.Imm.TsbWrite(value);
                     return;
                 case DselIwipgu:    // D,IWIPGU 1436B - broadside write-back (milestone 12:
@@ -717,7 +717,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
                 case DselDstsb:     // D,DSTSB 1457B (walker 012157B := 0, 012175B := counter)
                     _regs.Dmm.Stsb = value & 0xFF;
                     return;
-                case DselImcntr:    // D,ICINHLU 1420B = IMCNTR: bit 4 clears the TSB + unlocks
+                case DselImcntr:    // D,ICINHLU 1420B = IMCNTR: bit 4 clears the TSB and the fault bits
                     _regs.Imm.McntrWrite(value);
                     return;
                 case DselDmcntr:    // D,DCINHLU 1440B = DMCNTR (init 20B strobes; walker reset 012200)
@@ -726,7 +726,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
                 case DselTsbInd:    // D,TSBIND 1506B - the TSB flag of the trap board
                     _cpu.Trap.SetTsbFlag();
                     return;
-                case DselIcon1:     // D,ICON1 1423B - channel status scrub (unlock; milestone 9)
+                case DselIcon1:     // D,ICON1 1423B - control register 1: bit 3 ends the blocking, bit 4 lets a fault trap
                     _regs.Imm.Con1Write(value);
                     return;
                 case DselDcon1:     // D,DCON1 1443B

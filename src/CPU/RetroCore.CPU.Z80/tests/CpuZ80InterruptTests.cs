@@ -22,20 +22,20 @@ namespace RetroCore.CPU.Z80.Tests
         [Test]
         public void NMI_Services_JumpsTo_0x0066_PushesPC_LeavesIFF2()
         {
-            cpu.Registers.PC = 0x1234;
-            cpu.Registers.SP = 0xFF00;
-            cpu.Registers.IFF1 = true;
-            cpu.Registers.IFF2 = true;
+            Cpu.Registers.PC = 0x1234;
+            Cpu.Registers.SP = 0xFF00;
+            Cpu.Registers.IFF1 = true;
+            Cpu.Registers.IFF2 = true;
 
-            cpu.SetNMI();
-            int cycles = cpu.ExecuteOne();
+            Cpu.SetNMI();
+            int cycles = Cpu.ExecuteOne();
 
-            Assert.That(cpu.Registers.PC, Is.EqualTo((ushort)0x0066));
-            Assert.That(cpu.Registers.SP, Is.EqualTo((ushort)0xFEFE));
-            ushort pushed = (ushort)((bus.Memory[0xFEFF] << 8) | bus.Memory[0xFEFE]);
+            Assert.That(Cpu.Registers.PC, Is.EqualTo((ushort)0x0066));
+            Assert.That(Cpu.Registers.SP, Is.EqualTo((ushort)0xFEFE));
+            ushort pushed = (ushort)((Bus.Memory[0xFEFF] << 8) | Bus.Memory[0xFEFE]);
             Assert.That(pushed, Is.EqualTo((ushort)0x1234));
-            Assert.That(cpu.Registers.IFF1, Is.False, "NMI clears IFF1.");
-            Assert.That(cpu.Registers.IFF2, Is.True,  "NMI leaves IFF2.");
+            Assert.That(Cpu.Registers.IFF1, Is.False, "NMI clears IFF1.");
+            Assert.That(Cpu.Registers.IFF2, Is.True,  "NMI leaves IFF2.");
             Assert.That(cycles, Is.EqualTo(11));
         }
 
@@ -46,31 +46,31 @@ namespace RetroCore.CPU.Z80.Tests
         [Test]
         public void NMI_InsideAnNmiHandler_KeepsIFF2_AndRetnTurnsInterruptsOnAgain()
         {
-            bus.Memory[0x0066] = 0xED; // RETN
-            bus.Memory[0x0067] = 0x45;
-            cpu.Registers.PC = 0x1234;
-            cpu.Registers.IFF1 = true;
-            cpu.Registers.IFF2 = true;
+            Bus.Memory[0x0066] = 0xED; // RETN
+            Bus.Memory[0x0067] = 0x45;
+            Cpu.Registers.PC = 0x1234;
+            Cpu.Registers.IFF1 = true;
+            Cpu.Registers.IFF2 = true;
 
-            cpu.SetNMI();
-            cpu.ExecuteOne();
-            cpu.SetNMI();
-            cpu.ExecuteOne();
-            Assert.That(cpu.Registers.IFF2, Is.True, "in the second handler");
-            cpu.ExecuteOne();
-            cpu.ExecuteOne();
+            Cpu.SetNMI();
+            Cpu.ExecuteOne();
+            Cpu.SetNMI();
+            Cpu.ExecuteOne();
+            Assert.That(Cpu.Registers.IFF2, Is.True, "in the second handler");
+            Cpu.ExecuteOne();
+            Cpu.ExecuteOne();
 
-            Assert.That(cpu.Registers.PC, Is.EqualTo((ushort)0x1234), "back in the program");
-            Assert.That(cpu.Registers.IFF1, Is.True, "interrupts are on as before");
+            Assert.That(Cpu.Registers.PC, Is.EqualTo((ushort)0x1234), "back in the program");
+            Assert.That(Cpu.Registers.IFF1, Is.True, "interrupts are on as before");
         }
 
         [Test]
         public void NMI_FiresEvenWhenInterruptsDisabled()
         {
-            cpu.Registers.IFF1 = false;
-            cpu.SetNMI();
-            cpu.ExecuteOne();
-            Assert.That(cpu.Registers.PC, Is.EqualTo((ushort)0x0066), "NMI is non-maskable.");
+            Cpu.Registers.IFF1 = false;
+            Cpu.SetNMI();
+            Cpu.ExecuteOne();
+            Assert.That(Cpu.Registers.PC, Is.EqualTo((ushort)0x0066), "NMI is non-maskable.");
         }
 
         // ─── INT IM 1 ──────────────────────────────────────────────────────
@@ -78,18 +78,18 @@ namespace RetroCore.CPU.Z80.Tests
         [Test]
         public void INT_IM1_JumpsTo_0x0038_PushesPC_ClearsBothIFFs()
         {
-            cpu.Registers.PC = 0x5000;
-            cpu.Registers.SP = 0xFF00;
-            cpu.Registers.IFF1 = true;
-            cpu.Registers.IFF2 = true;
-            cpu.Registers.InterruptMode = InterruptMode.Mode1;
+            Cpu.Registers.PC = 0x5000;
+            Cpu.Registers.SP = 0xFF00;
+            Cpu.Registers.IFF1 = true;
+            Cpu.Registers.IFF2 = true;
+            Cpu.Registers.InterruptMode = InterruptMode.Mode1;
 
-            cpu.SetINT();
-            int cycles = cpu.ExecuteOne();
+            Cpu.SetINT();
+            int cycles = Cpu.ExecuteOne();
 
-            Assert.That(cpu.Registers.PC, Is.EqualTo((ushort)0x0038));
-            Assert.That(cpu.Registers.IFF1, Is.False);
-            Assert.That(cpu.Registers.IFF2, Is.False);
+            Assert.That(Cpu.Registers.PC, Is.EqualTo((ushort)0x0038));
+            Assert.That(Cpu.Registers.IFF1, Is.False);
+            Assert.That(Cpu.Registers.IFF2, Is.False);
             Assert.That(cycles, Is.EqualTo(13));
         }
 
@@ -97,31 +97,40 @@ namespace RetroCore.CPU.Z80.Tests
         /// Mode 0 runs the instruction on the data bus in its own time and two T-states more (Zilog
         /// UM008011-0816 p. 19).
         /// </summary>
+        /// <param name="onTheBus">
+        /// The opcode the device gives.
+        /// </param>
+        /// <param name="expectedPc">
+        /// The program counter afterwards.
+        /// </param>
+        /// <param name="expectedCycles">
+        /// The T-states of the whole.
+        /// </param>
         [TestCase((byte)0xFF, 0x0038, 13, TestName = "INT_IM0_Rst38h_Takes13TStates")]
         [TestCase((byte)0xC7, 0x0000, 13, TestName = "INT_IM0_Rst00h_Takes13TStates")]
         [TestCase((byte)0x00, 0x5000, 6, TestName = "INT_IM0_Nop_Takes6TStates")]
         public void INT_IM0_TakesTwoTStatesMoreThanTheInstruction(byte onTheBus, int expectedPc, int expectedCycles)
         {
-            cpu.Registers.PC = 0x5000;
-            cpu.Registers.IFF1 = true;
-            cpu.Registers.InterruptMode = InterruptMode.Mode0;
+            Cpu.Registers.PC = 0x5000;
+            Cpu.Registers.IFF1 = true;
+            Cpu.Registers.InterruptMode = InterruptMode.Mode0;
 
-            cpu.SetINT(onTheBus);
-            int cycles = cpu.ExecuteOne();
+            Cpu.SetINT(onTheBus);
+            int cycles = Cpu.ExecuteOne();
 
-            Assert.That(cpu.Registers.PC, Is.EqualTo((ushort)expectedPc));
+            Assert.That(Cpu.Registers.PC, Is.EqualTo((ushort)expectedPc));
             Assert.That(cycles, Is.EqualTo(expectedCycles));
         }
 
         [Test]
         public void INT_Ignored_WhenIFF1False()
         {
-            cpu.Registers.IFF1 = false;
-            cpu.Registers.PC = 0x0100;
-            bus.Memory[0x0100] = 0x00; // NOP
-            cpu.SetINT();
-            cpu.ExecuteOne();
-            Assert.That(cpu.Registers.PC, Is.EqualTo((ushort)0x0101), "Normal NOP executed — INT not serviced.");
+            Cpu.Registers.IFF1 = false;
+            Cpu.Registers.PC = 0x0100;
+            Bus.Memory[0x0100] = 0x00; // NOP
+            Cpu.SetINT();
+            Cpu.ExecuteOne();
+            Assert.That(Cpu.Registers.PC, Is.EqualTo((ushort)0x0101), "Normal NOP executed — INT not serviced.");
         }
 
         // ─── INT IM 2 ──────────────────────────────────────────────────────
@@ -131,57 +140,59 @@ namespace RetroCore.CPU.Z80.Tests
         {
             // Vector table at (I << 8) | (data & 0xFE).
             // I = 0x30, data = 0x04 → table addr 0x3004, 16-bit pointer = 0x8000.
-            cpu.Registers.I = 0x30;
-            cpu.Registers.IFF1 = true;
-            cpu.Registers.InterruptMode = InterruptMode.Mode2;
-            cpu.Registers.PC = 0x2000;
-            cpu.Registers.SP = 0xFF00;
-            bus.Memory[0x3004] = 0x00; // low byte of jump target
-            bus.Memory[0x3005] = 0x80; // high byte
+            Cpu.Registers.I = 0x30;
+            Cpu.Registers.IFF1 = true;
+            Cpu.Registers.InterruptMode = InterruptMode.Mode2;
+            Cpu.Registers.PC = 0x2000;
+            Cpu.Registers.SP = 0xFF00;
+            Bus.Memory[0x3004] = 0x00; // low byte of jump target
+            Bus.Memory[0x3005] = 0x80; // high byte
 
-            cpu.SetINT(0x04);
-            int cycles = cpu.ExecuteOne();
-            Assert.That(cpu.Registers.PC, Is.EqualTo((ushort)0x8000));
+            Cpu.SetINT(0x04);
+            int cycles = Cpu.ExecuteOne();
+            Assert.That(Cpu.Registers.PC, Is.EqualTo((ushort)0x8000));
             Assert.That(cycles, Is.EqualTo(19));
-            ushort pushed = (ushort)((bus.Memory[0xFEFF] << 8) | bus.Memory[0xFEFE]);
+            ushort pushed = (ushort)((Bus.Memory[0xFEFF] << 8) | Bus.Memory[0xFEFE]);
             Assert.That(pushed, Is.EqualTo((ushort)0x2000));
         }
 
         /// <summary>
-        /// The device gives its vector in the acknowledge cycle, not when it asks, and hears RETI (ED 4D). RETN and
-        /// RET are not for it (Zilog UM008101-0601 p. 28-29).
+        /// The device gives its vector in the acknowledge cycle, not when it asks, and hears RETI (ED 4D).
         /// </summary>
+        /// <remarks>
+        /// RETN and RET are not for it (Zilog UM008101-0601 p. 28-29).
+        /// </remarks>
         [Test]
         public void ADevice_GivesItsVectorWhenAsked_AndHearsReti()
         {
-            cpu.Registers.I = 0x30;
-            cpu.Registers.IFF1 = true;
-            cpu.Registers.InterruptMode = InterruptMode.Mode2;
-            cpu.Registers.PC = 0x2000;
-            cpu.Registers.SP = 0xFF00;
-            bus.Memory[0x3006] = 0x00;
-            bus.Memory[0x3007] = 0x80;
+            Cpu.Registers.I = 0x30;
+            Cpu.Registers.IFF1 = true;
+            Cpu.Registers.InterruptMode = InterruptMode.Mode2;
+            Cpu.Registers.PC = 0x2000;
+            Cpu.Registers.SP = 0xFF00;
+            Bus.Memory[0x3006] = 0x00;
+            Bus.Memory[0x3007] = 0x80;
             byte[] routine = { 0xED, 0x45, 0xC9, 0xED, 0x4D };   // RETN; RET; RETI
-            routine.CopyTo(bus.Memory, 0x8000);
+            routine.CopyTo(Bus.Memory, 0x8000);
             int acknowledged = 0, returned = 0;
-            cpu.InterruptAcknowledge = () =>
+            Cpu.InterruptAcknowledge = () =>
             {
                 acknowledged++;
-                cpu.SetIntLine(active: false);
+                Cpu.SetIntLine(active: false);
                 return 0x06;
             };
-            cpu.OnReturnFromInterrupt += () => returned++;
+            Cpu.OnReturnFromInterrupt += () => returned++;
 
-            cpu.SetIntLine(active: true);
-            cpu.ExecuteOne();
-            Assert.That(cpu.Registers.PC, Is.EqualTo((ushort)0x8000));
+            Cpu.SetIntLine(active: true);
+            Cpu.ExecuteOne();
+            Assert.That(Cpu.Registers.PC, Is.EqualTo((ushort)0x8000));
             Assert.That(acknowledged, Is.EqualTo(1));
-            cpu.ExecuteOne();
-            cpu.Registers.PC = 0x8002;
-            cpu.ExecuteOne();
+            Cpu.ExecuteOne();
+            Cpu.Registers.PC = 0x8002;
+            Cpu.ExecuteOne();
             Assert.That(returned, Is.Zero, "RETN and RET");
-            cpu.Registers.PC = 0x8003;
-            cpu.ExecuteOne();
+            Cpu.Registers.PC = 0x8003;
+            Cpu.ExecuteOne();
             Assert.That(returned, Is.EqualTo(1), "RETI");
             Assert.That(acknowledged, Is.EqualTo(1), "no second interrupt");
         }
@@ -191,18 +202,18 @@ namespace RetroCore.CPU.Z80.Tests
         [Test]
         public void HALT_ThenINT_WakesCpu_AndServices()
         {
-            cpu.Registers.PC = 0x1000;
-            bus.Memory[0x1000] = 0x76; // HALT
-            cpu.ExecuteOne();         // enters HALT
-            Assert.That(cpu.Registers.State.IsHalted, Is.True);
+            Cpu.Registers.PC = 0x1000;
+            Bus.Memory[0x1000] = 0x76; // HALT
+            Cpu.ExecuteOne();         // enters HALT
+            Assert.That(Cpu.Registers.State.IsHalted, Is.True);
 
-            cpu.Registers.IFF1 = true;
-            cpu.Registers.InterruptMode = InterruptMode.Mode1;
-            cpu.SetINT();
-            cpu.ExecuteOne();
+            Cpu.Registers.IFF1 = true;
+            Cpu.Registers.InterruptMode = InterruptMode.Mode1;
+            Cpu.SetINT();
+            Cpu.ExecuteOne();
 
-            Assert.That(cpu.Registers.State.IsHalted, Is.False, "Interrupt service woke the CPU.");
-            Assert.That(cpu.Registers.PC, Is.EqualTo((ushort)0x0038));
+            Assert.That(Cpu.Registers.State.IsHalted, Is.False, "Interrupt service woke the CPU.");
+            Assert.That(Cpu.Registers.PC, Is.EqualTo((ushort)0x0038));
         }
 
         // ─── EI: interrupts wait for one more instruction ──────────────────
@@ -217,24 +228,24 @@ namespace RetroCore.CPU.Z80.Tests
         [Test]
         public void EI_TheInstructionAfterItRunsBeforeTheInterrupt()
         {
-            cpu.Registers.InterruptMode = InterruptMode.Mode1;
-            cpu.Registers.SP = 0xFF00;
-            bus.Memory[0xFF00] = 0x00;
-            bus.Memory[0xFF01] = 0x40;   // return address $4000
-            bus.Memory[0x1000] = 0xFB;   // EI
-            bus.Memory[0x1001] = 0xC9;   // RET
-            cpu.Registers.PC = 0x1000;
-            cpu.SetINT();
+            Cpu.Registers.InterruptMode = InterruptMode.Mode1;
+            Cpu.Registers.SP = 0xFF00;
+            Bus.Memory[0xFF00] = 0x00;
+            Bus.Memory[0xFF01] = 0x40;   // return address $4000
+            Bus.Memory[0x1000] = 0xFB;   // EI
+            Bus.Memory[0x1001] = 0xC9;   // RET
+            Cpu.Registers.PC = 0x1000;
+            Cpu.SetINT();
 
-            cpu.ExecuteOne();
-            Assert.That(cpu.Registers.IFF1, Is.True, "EI sets the flip-flop at once");
-            cpu.ExecuteOne();
-            Assert.That(cpu.Registers.PC, Is.EqualTo((ushort)0x4000), "RET ran, not the interrupt");
-            cpu.ExecuteOne();
+            Cpu.ExecuteOne();
+            Assert.That(Cpu.Registers.IFF1, Is.True, "EI sets the flip-flop at once");
+            Cpu.ExecuteOne();
+            Assert.That(Cpu.Registers.PC, Is.EqualTo((ushort)0x4000), "RET ran, not the interrupt");
+            Cpu.ExecuteOne();
 
-            Assert.That(cpu.Registers.PC, Is.EqualTo((ushort)0x0038), "now the interrupt");
-            Assert.That(cpu.Registers.SP, Is.EqualTo((ushort)0xFF00), "the stack did not grow");
-            Assert.That((bus.Memory[0xFF01] << 8) | bus.Memory[0xFF00], Is.EqualTo(0x4000));
+            Assert.That(Cpu.Registers.PC, Is.EqualTo((ushort)0x0038), "now the interrupt");
+            Assert.That(Cpu.Registers.SP, Is.EqualTo((ushort)0xFF00), "the stack did not grow");
+            Assert.That((Bus.Memory[0xFF01] << 8) | Bus.Memory[0xFF00], Is.EqualTo(0x4000));
         }
 
         /// <summary>
@@ -244,20 +255,20 @@ namespace RetroCore.CPU.Z80.Tests
         [Test]
         public void EI_InARow_KeepsTheInterruptWaiting()
         {
-            cpu.Registers.InterruptMode = InterruptMode.Mode1;
+            Cpu.Registers.InterruptMode = InterruptMode.Mode1;
             for (int i = 0; i < 4; i++)
             {
-                bus.Memory[i] = 0xFB;
+                Bus.Memory[i] = 0xFB;
             }
-            cpu.Registers.PC = 0x0000;
-            cpu.SetINT();
+            Cpu.Registers.PC = 0x0000;
+            Cpu.SetINT();
             for (int i = 0; i < 5; i++)
             {
-                Assert.That(cpu.Registers.PC, Is.EqualTo((ushort)i));
-                cpu.ExecuteOne();
+                Assert.That(Cpu.Registers.PC, Is.EqualTo((ushort)i));
+                Cpu.ExecuteOne();
             }
-            cpu.ExecuteOne();
-            Assert.That(cpu.Registers.PC, Is.EqualTo((ushort)0x0038), "after the NOP at $0004");
+            Cpu.ExecuteOne();
+            Assert.That(Cpu.Registers.PC, Is.EqualTo((ushort)0x0038), "after the NOP at $0004");
         }
 
         /// <summary>
@@ -267,12 +278,12 @@ namespace RetroCore.CPU.Z80.Tests
         [Test]
         public void EI_DoesNotHoldUpTheNonmaskableInterrupt()
         {
-            bus.Memory[0x1000] = 0xFB;
-            cpu.Registers.PC = 0x1000;
-            cpu.ExecuteOne();
-            cpu.SetNMI();
-            cpu.ExecuteOne();
-            Assert.That(cpu.Registers.PC, Is.EqualTo((ushort)0x0066));
+            Bus.Memory[0x1000] = 0xFB;
+            Cpu.Registers.PC = 0x1000;
+            Cpu.ExecuteOne();
+            Cpu.SetNMI();
+            Cpu.ExecuteOne();
+            Assert.That(Cpu.Registers.PC, Is.EqualTo((ushort)0x0066));
         }
 
         // ─── The INT pin is a level, not a latch ───────────────────────────
@@ -280,18 +291,20 @@ namespace RetroCore.CPU.Z80.Tests
         // the final clock at the end of any instruction. The signal is not accepted if the
         // internal CPU software controlled interrupt enable flip-flop is not set".
 
-        /// <summary>A request that ends while interrupts are off is never seen.</summary>
+        /// <summary>
+        /// A request that ends while interrupts are off is never seen.
+        /// </summary>
         [Test]
         public void IntLine_ThatGoesHighAgainBeforeInterruptsAreOn_IsNotSeen()
         {
-            cpu.Registers.InterruptMode = InterruptMode.Mode1;
-            cpu.Registers.PC = 0x1000;   // NOPs
-            cpu.SetIntLine(active: true);
-            cpu.ExecuteOne();
-            cpu.SetIntLine(active: false);
-            cpu.Registers.IFF1 = true;
-            cpu.ExecuteOne();
-            Assert.That(cpu.Registers.PC, Is.EqualTo((ushort)0x1002));
+            Cpu.Registers.InterruptMode = InterruptMode.Mode1;
+            Cpu.Registers.PC = 0x1000;   // NOPs
+            Cpu.SetIntLine(active: true);
+            Cpu.ExecuteOne();
+            Cpu.SetIntLine(active: false);
+            Cpu.Registers.IFF1 = true;
+            Cpu.ExecuteOne();
+            Assert.That(Cpu.Registers.PC, Is.EqualTo((ushort)0x1002));
         }
 
         /// <summary>
@@ -301,27 +314,35 @@ namespace RetroCore.CPU.Z80.Tests
         [Test]
         public void IntLine_StillLowAfterTheHandler_InterruptsAgain()
         {
-            cpu.Registers.InterruptMode = InterruptMode.Mode1;
-            cpu.Registers.IFF1 = true;
-            cpu.Registers.PC = 0x1000;
-            bus.Memory[0x0038] = 0xFB;   // EI
-            bus.Memory[0x0039] = 0xC9;   // RET
-            cpu.SetIntLine(active: true);
+            Cpu.Registers.InterruptMode = InterruptMode.Mode1;
+            Cpu.Registers.IFF1 = true;
+            Cpu.Registers.PC = 0x1000;
+            Bus.Memory[0x0038] = 0xFB;   // EI
+            Bus.Memory[0x0039] = 0xC9;   // RET
+            Cpu.SetIntLine(active: true);
 
-            cpu.ExecuteOne();
-            Assert.That(cpu.Registers.PC, Is.EqualTo((ushort)0x0038));
-            cpu.ExecuteOne();
-            cpu.ExecuteOne();
-            Assert.That(cpu.Registers.PC, Is.EqualTo((ushort)0x1000), "back in the program");
-            cpu.ExecuteOne();
-            Assert.That(cpu.Registers.PC, Is.EqualTo((ushort)0x0038), "interrupted again");
+            Cpu.ExecuteOne();
+            Assert.That(Cpu.Registers.PC, Is.EqualTo((ushort)0x0038));
+            Cpu.ExecuteOne();
+            Cpu.ExecuteOne();
+            Assert.That(Cpu.Registers.PC, Is.EqualTo((ushort)0x1000), "back in the program");
+            Cpu.ExecuteOne();
+            Assert.That(Cpu.Registers.PC, Is.EqualTo((ushort)0x0038), "interrupted again");
         }
 
         /// <summary>
-        /// R counts the first machine cycles: one for an instruction, one more for a prefix, two for the four
-        /// bytes of DD CB and FD CB. Bit 7 stays ("The Undocumented Z80 Documented", 6.1; Zilog UM008011-0816
-        /// p. 3 for the seven bits).
+        /// R counts the first machine cycles, and its bit 7 stays.
         /// </summary>
+        /// <remarks>
+        /// One for an instruction, one more for a prefix, two for the four bytes of DD CB and FD CB ("The Undocumented
+        /// Z80 Documented", 6.1; Zilog UM008011-0816 p. 3 for the seven bits).
+        /// </remarks>
+        /// <param name="program">
+        /// The bytes of the instruction.
+        /// </param>
+        /// <param name="count">
+        /// How much R has to count.
+        /// </param>
         [TestCase(new byte[] { 0x00 }, 1, TestName = "R_Nop")]
         [TestCase(new byte[] { 0x3E, 0x12 }, 1, TestName = "R_LoadImmediate")]
         [TestCase(new byte[] { 0xCB, 0x00 }, 2, TestName = "R_CbPrefix")]
@@ -335,41 +356,48 @@ namespace RetroCore.CPU.Z80.Tests
         [TestCase(new byte[] { 0x76 }, 1, TestName = "R_Halt")]
         public void R_CountsTheFirstMachineCycles_AndKeepsBit7(byte[] program, int count)
         {
-            cpu.Registers.HL = 0x4000;
-            cpu.Registers.DE = 0x5000;
-            cpu.Registers.BC = 0x0010;
-            cpu.Registers.R = 0xFF;
+            Cpu.Registers.HL = 0x4000;
+            Cpu.Registers.DE = 0x5000;
+            Cpu.Registers.BC = 0x0010;
+            Cpu.Registers.R = 0xFF;
 
             LoadAndExecute(program);
 
-            Assert.That(cpu.Registers.R, Is.EqualTo((byte)(0x80 | (count - 1))));
+            Assert.That(Cpu.Registers.R, Is.EqualTo((byte)(0x80 | (count - 1))));
         }
 
-        /// <summary>LD A,R reads R after the two counts of the instruction itself, and LD R,A writes it after them.</summary>
+        /// <summary>
+        /// LD A,R reads R after the two counts of the instruction itself, and LD R,A writes it after them.
+        /// </summary>
         [Test]
         public void R_LoadInstructions_ComeAfterTheirOwnCounts()
         {
-            cpu.Registers.R = 0x10;
+            Cpu.Registers.R = 0x10;
             LoadAndExecute(0xED, 0x5F); // LD A,R
-            Assert.That(cpu.Registers.A, Is.EqualTo((byte)0x12));
+            Assert.That(Cpu.Registers.A, Is.EqualTo((byte)0x12));
 
-            cpu.Registers.A = 0x80;
+            Cpu.Registers.A = 0x80;
             LoadAndExecute(0xED, 0x4F); // LD R,A
-            Assert.That(cpu.Registers.R, Is.EqualTo((byte)0x80));
+            Assert.That(Cpu.Registers.R, Is.EqualTo((byte)0x80));
         }
 
-        /// <summary>Taking an interrupt counts one.</summary>
+        /// <summary>
+        /// Taking an interrupt counts one.
+        /// </summary>
+        /// <param name="nonmaskable">
+        /// True for NMI, false for INT.
+        /// </param>
         [Test]
         public void R_CountsOneForAnInterrupt([Values] bool nonmaskable)
         {
-            cpu.Registers.IFF1 = true;
-            cpu.Registers.InterruptMode = InterruptMode.Mode1;
-            cpu.Registers.R = 0x10;
-            if (nonmaskable) cpu.SetNMI(); else cpu.SetINT(0xFF);
+            Cpu.Registers.IFF1 = true;
+            Cpu.Registers.InterruptMode = InterruptMode.Mode1;
+            Cpu.Registers.R = 0x10;
+            if (nonmaskable) Cpu.SetNMI(); else Cpu.SetINT(0xFF);
 
-            cpu.ExecuteOne();
+            Cpu.ExecuteOne();
 
-            Assert.That(cpu.Registers.R, Is.EqualTo((byte)0x11));
+            Assert.That(Cpu.Registers.R, Is.EqualTo((byte)0x11));
         }
 
         // ─── RETN restores IFF1 from IFF2 after NMI return ─────────────────
@@ -377,18 +405,18 @@ namespace RetroCore.CPU.Z80.Tests
         [Test]
         public void NMI_Then_RETN_Restores_IFF1()
         {
-            cpu.Registers.PC = 0x1234;
-            cpu.Registers.SP = 0xFF00;
-            cpu.Registers.IFF1 = true;
-            cpu.Registers.IFF2 = true;
+            Cpu.Registers.PC = 0x1234;
+            Cpu.Registers.SP = 0xFF00;
+            Cpu.Registers.IFF1 = true;
+            Cpu.Registers.IFF2 = true;
 
-            cpu.SetNMI();
-            cpu.ExecuteOne();   // service NMI: IFF1=false, IFF2 stays
+            Cpu.SetNMI();
+            Cpu.ExecuteOne();   // service NMI: IFF1=false, IFF2 stays
 
-            bus.Memory[0x0066] = 0xED;  // RETN
-            bus.Memory[0x0067] = 0x45;
-            cpu.ExecuteOne();
-            Assert.That(cpu.Registers.IFF1, Is.True, "RETN copied IFF2 → IFF1, restoring pre-NMI enable state.");
+            Bus.Memory[0x0066] = 0xED;  // RETN
+            Bus.Memory[0x0067] = 0x45;
+            Cpu.ExecuteOne();
+            Assert.That(Cpu.Registers.IFF1, Is.True, "RETN copied IFF2 → IFF1, restoring pre-NMI enable state.");
         }
     }
 }

@@ -399,6 +399,12 @@ namespace RetroCore.Chips.Sun
         }
 
         /// <inheritdoc/>
+        /// <remarks>
+        /// A read of this part changes nothing, so the debug read gives what the real read gives.
+        /// </remarks>
+        public override byte PeekByte(uint address) => ReadByte(address);
+
+        /// <inheritdoc/>
         public void WriteByte(uint address, byte value)
         {
             uint offset = address - _registerBase;
@@ -760,6 +766,12 @@ namespace RetroCore.Chips.Sun
                 return offset < (uint)Bytes.Length ? Bytes[offset] : OpenBus;
             }
 
+            /// <inheritdoc/>
+            /// <remarks>
+            /// A read of this part changes nothing, so the debug read gives what the real read gives.
+            /// </remarks>
+            public byte PeekByte(uint address) => ReadByte(address);
+
             public void WriteByte(uint address, byte value)
             {
                 uint offset = address - _start;
@@ -821,6 +833,12 @@ namespace RetroCore.Chips.Sun
             public bool IsMappedAddress(uint address) => address - _start < WindowSize;
 
             public byte ReadByte(uint address) => (byte)SunP4MonitorSenseBits.Standard;
+
+            /// <inheritdoc/>
+            /// <remarks>
+            /// A read of this part changes nothing, so the debug read gives what the real read gives.
+            /// </remarks>
+            public byte PeekByte(uint address) => ReadByte(address);
 
             public void WriteByte(uint address, byte value)
             {

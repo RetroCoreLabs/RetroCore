@@ -417,7 +417,7 @@ namespace RetroCore.Chips.Intersil
         /// <returns>
         /// The value.
         /// </returns>
-        public byte PeekByte(uint address)
+        public override byte PeekByte(uint address)
         {
             uint register = RegisterOf(address);
             switch (register)

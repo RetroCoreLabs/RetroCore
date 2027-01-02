@@ -168,6 +168,8 @@ namespace RetroCore.SystemBus.Tests
 
             public byte ReadByte(uint address) => (byte)address;
 
+            public byte PeekByte(uint address) => ReadByte(address);
+
             public void WriteByte(uint address, byte value)
             {
             }

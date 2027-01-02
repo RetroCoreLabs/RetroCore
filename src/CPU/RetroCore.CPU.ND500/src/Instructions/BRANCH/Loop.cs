@@ -277,6 +277,19 @@ namespace RetroCore.CPU.ND500
         /// </param>
         private void LoopStepIsZero(ulong index, DataType dataType)
         {
+            // A constant index is an illegal operand specifier. On the ND-500 IOV is noted first, and the handler finds its bit on; the ND-5000
+            // refuses the constant first. (Norsk Data's test program, TRAP-N-4 case 37, has both machines.)
+            DecodedOperand indexOperand = regs.fetchedInstruction.Operands[0];
+            if (indexOperand.IsConstant && cpu.Generation == Servicer.Nd500Generation.ND500)
+            {
+                regs.ST.IOV = true;
+            }
+
+            if (DestinationRefused(indexOperand))
+            {
+                return;
+            }
+
             if (cpu.Generation == Servicer.Nd500Generation.ND500)
             {
                 SetStatusZS(index, dataType);

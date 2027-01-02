@@ -1,126 +1,165 @@
-﻿//
-// SPDX-License-Identifier: BSD-3-Clause
-// Copyright (c) 1985-2026 Ronny Hansen 
+//
+// SPDX-License-Identifier: MIT
+// Copyright (c) 1985-2026 Ronny Hansen
 // RetroCore Labs — https://github.com/RetroCoreLabs
 // RetroCore -- Emulating yesterday's technology with today's code
 //
-// Ported from MAME:
-//   https://github.com/mamedev/mame/blob/master/src/devices/machine/nscsi_bus.cpp
-//   license:BSD-3-Clause, copyright-holders:Olivier Galibert
-//   https://github.com/mamedev/mame/blob/master/src/devices/machine/nscsi_bus.h
-//   license:BSD-3-Clause, copyright-holders:Olivier Galibert
-// The licence text is in THIRD-PARTY-NOTICES.txt of this package.
-//
 
-using System;
-using System.Collections.Generic;
-using System.Linq;
+// The SCSI bus: eighteen wired-OR lines and the devices on them.
+//
+// Sources, by the short names used in the comments below:
+//   S1 = ANSI X3.131-1986, Small Computer System Interface.
+//   S2 = ANSI X3.131-1994, Small Computer System Interface - 2.
+//
+// The bus knows nothing of phases. The standard gives every rule of a phase to the devices
+// (S1 5.1, p.31 and following), and a bus is only the lines between them.
+
+using System.Numerics;
 using System.Runtime.CompilerServices;
-using System.Text;
-using System.Threading.Tasks;
 using RetroCore.Abstractions.Diagnostics;
 using RetroCore.Common;
-using static RetroCore.Buses.SCSI.SCSIDevice;
-
-
-// port of
-// https://github.com/mamedev/mame/blob/master/src/devices/machine/nscsi_bus.cpp
-// https://github.com/mamedev/mame/blob/master/src/devices/machine/nscsi_bus.h
 
 namespace RetroCore.Buses.SCSI
 {
-
-    internal class deviceData
-    {
-        // The attached device. Nullable because a slot in the bus's device
-        // array may be empty before AddDevice populates it, but in practice
-        // it is assigned immediately after the deviceData is constructed.
-        internal SCSIDevice? dev;
-        internal SCSIControl ctrl;
-        internal SCSIControl wait_ctrl;
-        internal byte data;
-    };
-
-
-
     /// <summary>
-    /// Emulated SCSI bus. Models the wired-OR data and control lines, tracks
-    /// the attached devices and propagates control-signal changes between them.
+    /// A SCSI bus.
     /// </summary>
+    /// <remarks>
+    /// <para>
+    /// The lines. Nine control lines and nine data lines, eight data bits and one parity bit
+    /// (S1 4.6, p.27; S2 5.6, p.32). Every device on the bus has its own set of all eighteen and
+    /// drives a line by setting its own bit. The bus shows, for each line, the OR of all devices:
+    /// a line is true when at least one device drives it, and nobody drives a line false
+    /// (S1 4.6.1 and 4.6.2, p.28).
+    /// </para>
+    /// <para>
+    /// Telling of a change. This part is not in the standard; it is how this program stands in for
+    /// the wires. When a device changes its own control lines and the OR changes with them, the bus
+    /// tells, in this order: the <see cref="OnBusActivity"/> event, the one attached monitor, and
+    /// then every device but the one that made the change, in the order the devices were attached,
+    /// and of those only the ones that watch a line that changed. A device may change a line while
+    /// it is being told; that change is worked through in full before the first round goes on. A
+    /// change of the data lines tells nobody: data is read at a control edge.
+    /// </para>
+    /// <para>
+    /// Clocks. <see cref="Clock"/> gives every device one clock, in the order of attachment.
+    /// <see cref="Run"/> gives a number of clocks and steps over those in which no device has
+    /// anything to do.
+    /// </para>
+    /// </remarks>
     public class SCSIBus : IBusTraceProvider
     {
-        const int MAX_DEVICES = 16;
-
-        // The bus's one trace for bus.* / the MCP / the window; built on first ask, joins
-        // OnBusActivity only while it records or a window watches.
-        ScsiBusActivitySource? _trace;
-        int devCnt = 0;
-
-        deviceData?[] devices = new deviceData[MAX_DEVICES];
-        byte data;
-        SCSIControl ctrl;
-
-        // Optional high-level protocol sniffer (phases + CDB/data/status bytes). Null until attached.
-        IScsiBusMonitor? _monitor;
+        /// <summary>
+        /// The number of places on a bus. The standard has eight devices on a bus (S1 4.6, p.27); the
+        /// places here are more, so that a board can keep a line host or a second chip beside eight
+        /// devices.
+        /// </summary>
+        /// <remarks>
+        /// The number is this program's own.
+        /// </remarks>
+        private const int MaxDevices = 16;
 
         /// <summary>
-        /// Low-level bus-activity hook: raised on every control-signal edge with the previous and new
-        /// control state plus the current data byte, so a debugger / UI / unit test sees exactly which
-        /// signal(s) toggled (REQ/ACK handshake, phase change, BSY/SEL, RST…). The IEC/SystemBus
-        /// analogue — a named delegate, no EventArgs; opt-in, zero overhead when no subscriber.
+        /// Bit 8 of a device's data value is its parity line, DB(P).
         /// </summary>
-        /// <param name="previous">The wired-OR control state before this change.</param>
-        /// <param name="current">The wired-OR control state after this change.</param>
-        /// <param name="data">The data byte currently on the bus.</param>
+        private const ushort ParityLine = 0x100;
+
+        /// <summary>
+        /// The names of the eight values of the three phase signals.
+        /// </summary>
+        public readonly string[] ScsiPhaseDescription = SCSIDevice.PhaseNames;
+
+        // One entry for each place. A free place has no device and drives nothing.
+        private readonly SCSIDevice?[] _devices = new SCSIDevice?[MaxDevices];
+        private readonly uint[] _drivenControl = new uint[MaxDevices];
+        private readonly ushort[] _drivenData = new ushort[MaxDevices];
+        private readonly uint[] _watched = new uint[MaxDevices];
+
+        // The places in use, in the order their devices were attached.
+        private readonly int[] _order = new int[MaxDevices];
+        private int _count;
+
+        // What the lines show: the OR of all places.
+        private uint _control;
+        private ushort _data;
+
+        private IScsiBusMonitor? _monitor;
+        private ScsiBusActivitySource? _trace;
+        private SCSIDevice.LogMask _logFilter = SCSIDevice.LogMask.None;
+
+        /// <summary>
+        /// A listener to every change of the control lines.
+        /// </summary>
+        /// <param name="previous">
+        /// The control lines before the change.
+        /// </param>
+        /// <param name="current">
+        /// The control lines after the change.
+        /// </param>
+        /// <param name="data">
+        /// The data lines at the moment of the change.
+        /// </param>
         public delegate void SCSIBusActivity(SCSIControl previous, SCSIControl current, byte data);
 
-        /// <summary>Raised on every control-signal edge. See <see cref="SCSIBusActivity"/>.</summary>
+        /// <summary>
+        /// Raised on every change of the OR of the control lines, before any device is told.
+        /// </summary>
         public event SCSIBusActivity? OnBusActivity;
 
         /// <summary>
-        /// Gets the bus's one trace for the bus.* commands, the MCP tools and the bus activity
-        /// window, building it on the first call. It costs nothing until it records or a window
-        /// watches it.
+        /// Makes a bus with no devices: every line is false.
         /// </summary>
-        /// <param name="name">The bus's registered name, e.g. "SCSI".</param>
-        /// <param name="clock">What stamps each record; null stamps 0.</param>
-        /// <returns>The trace.</returns>
+        public SCSIBus()
+        {
+        }
+
+        /// <summary>
+        /// Gets or sets a value indicating whether the devices of this bus wait no time at all.
+        /// </summary>
+        /// <value>
+        /// The value of <see cref="ScsiBusTimes.ZeroWaits"/> at the moment the bus was made. False:
+        /// the devices wait the times of the standard.
+        /// </value>
+        public bool ZeroWaits { get; set; } = ScsiBusTimes.ZeroWaits;
+
+        /// <summary>
+        /// Gets the bus's one trace, building it on the first call.
+        /// </summary>
+        /// <param name="name">
+        /// The name the machine gave the bus.
+        /// </param>
+        /// <param name="clock">
+        /// What stamps each record with a time; null stamps 0.
+        /// </param>
+        /// <returns>
+        /// The trace. The name and clock of the first call stay.
+        /// </returns>
         public IBusTraceSource GetBusTrace(string name, BusTraceClock? clock)
         {
-            if (_trace == null)
-            {
-                _trace = new ScsiBusActivitySource(name, this) { Clock = clock };
-            }
+            _trace ??= new ScsiBusActivitySource(name, this) { Clock = clock };
             return _trace;
         }
 
         /// <summary>
-        /// Lookup table mapping the three SCSI phase bits to a readable phase
-        /// name (DATA OUT, DATA IN, COMMAND, STATUS, MESSAGE OUT, MESSAGE IN).
-        /// </summary>
-        public readonly string[] ScsiPhaseDescription = { "DATA OUT", "DATA IN", "COMMAND", "STATUS", "*", "*", "MESSAGE OUT", "MESSAGE IN" };
-
-        /// <summary>
-        /// Tick the clock in all devices
+        /// One bus clock: every device gets one clock, in the order of attachment.
         /// </summary>
         public void Clock()
         {
-            for (int i = 0; i < devCnt; i++)
+            // The count is read again on every turn: a device may attach or take off another
+            // inside its clock.
+            for (int i = 0; i < _count; i++)
             {
-                // A slot may be null after RemoveDevice (devCnt is not
-                // decremented), so guard the deviceData itself as well.
-                deviceData? entry = devices[i];
-                SCSIDevice? dev = entry?.dev;
-                if (dev != null) { dev.Clock(); }
+                _devices[_order[i]]!.Clock();
             }
         }
 
         /// <summary>
-        /// How many bus clocks from now do nothing on any device but count down a timer.
+        /// Says how many bus clocks can pass before a device does something by itself.
         /// </summary>
         /// <returns>
-        /// The clocks before the first one on which a device steps; 0 when that is the next
-        /// clock; <see cref="long.MaxValue"/> when no device has a timer running.
+        /// The number of clocks that can be skipped: the soonest step of any device, less the
+        /// clock that does it. <see cref="long.MaxValue"/> when no device ever steps until a line
+        /// wakes it.
         /// </returns>
         public long ClocksUntilWork()
         {
@@ -129,361 +168,425 @@ namespace RetroCore.Buses.SCSI
         }
 
         /// <summary>
-        /// Run <paramref name="clocks"/> bus clocks: the same as calling <see cref="Clock"/> that
-        /// many times.
+        /// Gives the bus a number of clocks. The result is the same as that many calls of
+        /// <see cref="Clock"/>.
         /// </summary>
-        /// <remarks>
-        /// A clock before the soonest step of any device only counts every device's timer down,
-        /// so a run of such clocks is taken off every timer at once. The clock with a step is
-        /// a real <see cref="Clock"/>: the devices run in their usual order, and a timer one
-        /// device starts for a device after it in the list counts on that same clock, as it does
-        /// one clock at a time.
-        /// </remarks>
         /// <param name="clocks">
-        /// The bus clocks to run.
+        /// The number of clocks.
         /// </param>
         public void Run(long clocks)
         {
             while (clocks > 0)
             {
                 long soonest = SoonestStep();
-                if (soonest > clocks)
+                if (soonest == long.MaxValue)
                 {
-                    if (soonest != long.MaxValue) SkipAll(clocks);
+                    // No device counts anything down, so the clocks change nothing.
                     return;
                 }
-                if (soonest > 1) SkipAll(soonest - 1);
+
+                long idle = soonest - 1;
+                if (idle >= clocks)
+                {
+                    SkipAll(clocks);
+                    return;
+                }
+
+                if (idle > 0)
+                {
+                    SkipAll(idle);
+                    clocks -= idle;
+                }
+
+                // The clock in which a device steps is a real one for all of them: the device that
+                // steps may change a line, and what the others then do in the same clock depends
+                // on their place in the order.
                 Clock();
-                clocks -= soonest;
-            }
-        }
-
-        // The soonest ClocksUntilStep of all devices.
-        private long SoonestStep()
-        {
-            long soonest = long.MaxValue;
-            for (int i = 0; i < devCnt; i++)
-            {
-                SCSIDevice? dev = devices[i]?.dev;
-                if (dev == null) continue;
-                long step = dev.ClocksUntilStep();
-                if (step < soonest) soonest = step;
-            }
-            return soonest;
-        }
-
-        // Count every device down by clocks on which none of them steps.
-        private void SkipAll(long clocks)
-        {
-            for (int i = 0; i < devCnt; i++)
-            {
-                SCSIDevice? dev = devices[i]?.dev;
-                if (dev != null) dev.SkipClocks(clocks);
+                clocks--;
             }
         }
 
         /// <summary>
-        /// Add data signals together with OR
+        /// Attaches a monitor, which is told of every change of the control lines after the
+        /// <see cref="OnBusActivity"/> event and before the devices.
         /// </summary>
-        internal void regen_data()
-        {
-
-            data = 0;
-            for (int i = 0; i < devCnt; i++)
-            {
-                // Skip empty slots (a removed device leaves a null entry).
-                deviceData? entry = devices[i];
-                if (entry != null)
-                    data |= entry.data;
-            }
-        }
-
-
-        // for debugging
-
-
-
-        /// <summary>
-        /// Add control signals together with OR
-        /// Inform devices waiting for signal change about change
-        /// </summary>
-        /// <param name="refid">The reference id of the sending device</param>
-        internal void regen_ctrl(int refid)
-        {
-
-            SCSIControl octrl = ctrl;
-            ctrl = 0;
-            for (int i = 0; i < devCnt; i++)
-            {
-                // Skip empty slots left behind by RemoveDevice.
-                deviceData? entry = devices[i];
-                if (entry != null)
-                    ctrl |= entry.ctrl;
-            }
-
-            //if (VERBOSE & LOG_CONTROL)
-            // Verbose per-device control logging, disabled by default. The
-            // flag is kept as a runtime-toggleable local so the diagnostic
-            // block stays compiled and reachable (no dead-code warning).
-            bool logControl = false;
-            if (logControl)
-            {
-                LogMasked(LogMask.LOG_CONTROL, "ctrl " +
-                    $"{(ctrl.HasFlag(SCSIControl.S_RST) ? 'R' : '.')}" +
-                    $"{(ctrl.HasFlag(SCSIControl.S_ATN) ? 'A' : '.')}" +
-                    $"{(ctrl.HasFlag(SCSIControl.S_ACK) ? 'K' : '.')}" +
-                    $"{(ctrl.HasFlag(SCSIControl.S_REQ) ? 'Q' : '.')}" +
-                    $"{(ctrl.HasFlag(SCSIControl.S_SEL) ? 'S' : '.')}" +
-                    $"{(ctrl.HasFlag(SCSIControl.S_BSY) ? 'B' : '.')}" +
-                    $"{(ctrl.HasFlag(SCSIControl.S_MSG) ? 'M' : '.')}" +
-                    $"{(ctrl.HasFlag(SCSIControl.S_CTL) ? 'C' : '.')}" +
-                    $"{(ctrl.HasFlag(SCSIControl.S_INP) ? 'I' : '.')}" +
-                    $" Phase[{ScsiPhaseDescription[(byte)ctrl & 7]}] Data[0x{data:X4}]"); // [Data] field is the current DATA on the bus. Added as extra info to the control signals
-
-                for (int i = 0; i < devCnt; i++)
-                {
-                    deviceData? entry = devices[i];
-                    if (entry != null)
-                    {
-                        if (entry.ctrl != 0)
-                        {
-                            //LOGMASKED(LOG_CONTROL, "%d=%s%s%s%s%s%s%s%s%s\n", i,
-                            LogMasked(LogMask.LOG_CONTROL, $"device {i} = " +
-                                        $"{(entry.ctrl.HasFlag(SCSIControl.S_RST) ? 'R' : '.')}" +
-                                        $"{(entry.ctrl.HasFlag(SCSIControl.S_ATN) ? 'A' : '.')}" +
-                                        $"{(entry.ctrl.HasFlag(SCSIControl.S_ACK) ? 'K' : '.')}" +
-                                        $"{(entry.ctrl.HasFlag(SCSIControl.S_REQ) ? 'Q' : '.')}" +
-                                        $"{(entry.ctrl.HasFlag(SCSIControl.S_SEL) ? 'S' : '.')}" +
-                                        $"{(entry.ctrl.HasFlag(SCSIControl.S_BSY) ? 'B' : '.')}" +
-                                        $"{(entry.ctrl.HasFlag(SCSIControl.S_MSG) ? 'M' : '.')}" +
-                                        $"{(entry.ctrl.HasFlag(SCSIControl.S_CTL) ? 'C' : '.')}" +
-                                        $"{(entry.ctrl.HasFlag(SCSIControl.S_INP) ? 'I' : '.')}");
-                        }
-                    }
-                }
-            }
-
-            uint signal_bits_changed = (uint)octrl ^ (uint)ctrl;
-            if (signal_bits_changed != 0)
-            {
-                // Debug hooks first: report this control-signal edge to the low-level event and the
-                // high-level protocol sniffer (which samples the data byte on the REQ/ACK handshake)
-                // BEFORE the devices hear of it. A device answers inside its scsi_ctrl_changed (a
-                // target drops REQ the moment ACK rises), which runs regen_ctrl again and changes
-                // ctrl; reporting after the devices put their answer ahead of the edge that caused
-                // it, and showed this edge with ctrl as it was after the answer, so the trace, the
-                // window and the sniffer never saw ACK rise while REQ was held and lost every byte
-                // of such a handshake. Measured 2026-11-21 with an NCR 5380 reading a disk block
-                // (NCR5380ScsiTraceTests): 0 of 520 bytes seen before, all of them after.
-                OnBusActivity?.Invoke(octrl, ctrl, data);
-                _monitor?.OnBusEdge(octrl, ctrl, data);
-
-                for (int i = 0; i < devCnt; i++)
-                {
-                    // Notify each (non-sender) device whose wait mask overlaps
-                    // the changed control bits. Skip empty/removed slots.
-                    deviceData? entry = devices[i];
-                    if (i != refid && entry != null &&
-                        ((uint)entry.wait_ctrl & signal_bits_changed) != 0)
-                        entry.dev?.scsi_ctrl_changed();
-                }
-
-            }
-        }
-
-        /// <summary>
-        /// Attach a high-level protocol monitor (sniffer). The bus feeds it every control-signal edge;
-        /// the monitor decodes phases and CDB/data/status bytes and raises its own high-level events.
-        /// Passing <c>null</c> detaches. Only one monitor at a time.
-        /// </summary>
-        /// <param name="monitor">The monitor to attach, or <c>null</c> to detach.</param>
+        /// <param name="monitor">
+        /// The monitor, or null to take the present one off. A bus has one monitor at a time.
+        /// </param>
         public void AttachMonitor(IScsiBusMonitor? monitor)
         {
             _monitor = monitor;
         }
 
-
         /// <summary>
-        /// Add a device to the bus.
+        /// Puts a device on the bus.
         /// </summary>
-        /// <param name="dev"></param>
-        /// <returns>reference id, or -1 if it fails</returns>
+        /// <param name="dev">
+        /// The device.
+        /// </param>
+        /// <returns>
+        /// The place of the device, 0 to 15, or -1 when every place is taken. A place whose device
+        /// was taken off is given out again.
+        /// </returns>
         public int AddDevice(SCSIDevice dev)
         {
-            if (devCnt < MAX_DEVICES)
+            for (int place = 0; place < MaxDevices; place++)
             {
-                int id = devCnt;
-                deviceData dd = new deviceData();
-                dd.dev = dev;
-                dd.ctrl = 0;
-                dd.data = 0;
-
-                devices[devCnt] = dd;
-                devCnt++;
-
-                return id;
+                if (_devices[place] == null)
+                {
+                    _devices[place] = dev;
+                    _drivenControl[place] = 0;
+                    _drivenData[place] = 0;
+                    _watched[place] = 0;
+                    _order[_count++] = place;
+                    return place;
+                }
             }
 
             return -1;
         }
 
-
         /// <summary>
-        /// Hot plugging and removing a device from the bus
+        /// Writes a log line of the bus.
         /// </summary>
-        /// <param name="dev"></param>
-        internal void RemoveDevice(SCSIDevice dev)
-        {
-            if (dev.scsi_refid >= 0)
-            {
-                devices[dev.scsi_refid] = null;
-                dev.scsi_refid = -1;
-            }
-        }
-
-
-        /// <summary>
-        /// Read the control signals from the bus
-        /// </summary>
-        /// <returns></returns>
-        internal uint ControlRead()
-        {
-            return (uint)ctrl;
-        }
-
-
-        /// <summary>
-        /// Signal the bus what control lines it want to have reported
-        /// </summary>
-        /// <param name="scsi_refid"></param>
-        /// <param name="lines"></param>
-        /// <param name="mask"></param>
-        internal void ControlWait(int scsi_refid, SCSIControl lines, SCSIControl mask)
-        {
-            if ((scsi_refid >= 0) && (scsi_refid < MAX_DEVICES))
-            {
-                deviceData? d = devices[scsi_refid];
-
-                if (d != null)
-                {
-                    SCSIControl w = d.wait_ctrl;
-                    d.wait_ctrl = (w & ~mask) | (lines & mask);
-                }
-            }
-        }
-
-        /// <summary>
-        /// Write control signals to bus
-        /// </summary>
-        /// <param name="scsi_refid"></param>
-        /// <param name="lines"></param>
-        /// <param name="mask"></param>
-        internal void ControlWrite(int scsi_refid, SCSIControl lines, SCSIControl mask)
-        {
-            if ((scsi_refid >= 0) && (scsi_refid < MAX_DEVICES))
-            {
-                deviceData? d = devices[scsi_refid];
-                if (d != null)
-                {
-                    SCSIControl ctrl = d.ctrl;
-                    d.ctrl = (ctrl & ~mask) | (lines & mask);
-                }
-
-                regen_ctrl(scsi_refid);
-            }
-
-        }
-
-        /// <summary>
-        /// Read DATA from the bus
-        /// (it may be an OR of all the data signals from all devices)
-        /// </summary>
-        /// <returns></returns>
-        internal byte DataRead()
-        {
-            return data;
-        }
-
-        /// <summary>
-        /// Write data to the bus
-        /// </summary>
-        /// <param name="scsi_refid"></param>
-        /// <param name="data"></param>
-        internal void DataWrite(int scsi_refid, byte data)
-        {
-            if ((scsi_refid >= 0) && (scsi_refid < MAX_DEVICES))
-            {
-                deviceData? d = devices[scsi_refid];
-                if (d != null)
-                {
-                    d.data = data;
-                    regen_data();
-                }
-            }
-        }
-
-
-        /// <summary>
-        /// Write debug log
-        /// </summary>
-        /// <param name="message"></param>
+        /// <param name="message">
+        /// The text.
+        /// </param>
         public void Log(string message)
         {
-            Logger.Log($"scsi_bus: {message}", Logger.LogLevel.Device);
-        }
-
-
-        LogMask log_filter = (LogMask)00;
-        internal void SetLogFilter(LogMask mask)
-        {
-            log_filter = mask;
+            if (Logger.IsLogEnabled(Logger.LogLevel.Device))
+            {
+                Logger.Log("SCSI bus: " + message, Logger.LogLevel.Device);
+            }
         }
 
         /// <summary>
-        /// Writes a bus diagnostic message only if the given
-        /// <paramref name="mask"/> matches the bus's active log filter.
+        /// Writes a log line when its kind is switched on.
         /// </summary>
         /// <param name="mask">
-        /// The logging category of this message.
+        /// The kind of the message.
         /// </param>
         /// <param name="message">
-        /// The message text to log.
+        /// The text.
         /// </param>
-        public void LogMasked(LogMask mask, string message)
-        {
-            if (!Logs(mask)) return;
-
-            Logger.Log($"{mask} => scsi_bus: {message}", Logger.LogLevel.Device);
-        }
-
-        /// <summary>
-        /// True when messages of this mask are logged.
-        /// </summary>
-        /// <param name="mask">
-        /// The logging category.
-        /// </param>
-        /// <returns>
-        /// Whether the mask is switched on.
-        /// </returns>
-        internal bool Logs(LogMask mask) => (mask & log_filter) != 0;
-
-        /// <summary>
-        /// Writes an interpolated message only if its mask is switched on. With the mask off the text
-        /// is not put together at all.
-        /// </summary>
-        /// <param name="mask">
-        /// The logging category of this message.
-        /// </param>
-        /// <param name="message">
-        /// The message text to log.
-        /// </param>
-        public void LogMasked(LogMask mask, [InterpolatedStringHandlerArgument("", "mask")] ref ScsiLogText message)
+        public void LogMasked(SCSIDevice.LogMask mask, string message)
         {
             if (Logs(mask))
             {
-                LogMasked(mask, message.Take());
+                Log(message);
+            }
+        }
+
+        /// <summary>
+        /// Writes a log line when its kind is switched on. The text is put together only then.
+        /// </summary>
+        /// <param name="mask">
+        /// The kind of the message.
+        /// </param>
+        /// <param name="message">
+        /// The text, as an interpolated string.
+        /// </param>
+        public void LogMasked(SCSIDevice.LogMask mask, [InterpolatedStringHandlerArgument("", nameof(mask))] ref ScsiLogText message)
+        {
+            if (Logs(mask))
+            {
+                Log(message.Take());
+            }
+        }
+
+        /// <summary>
+        /// Works out the parity line for a data byte.
+        /// </summary>
+        /// <param name="data">
+        /// The eight data bits.
+        /// </param>
+        /// <returns>
+        /// True when the parity line must be driven so that the number of true lines among the
+        /// nine is odd: data parity is odd (S1 4.6, p.27; S2 5.6, p.32).
+        /// </returns>
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        internal static bool OddParity(byte data)
+        {
+            return (BitOperations.PopCount(data) & 1) == 0;
+        }
+
+        /// <summary>
+        /// Takes a device off the bus. Its lines are let go, as when a device is unplugged, and
+        /// its place is free for the next device.
+        /// </summary>
+        /// <param name="dev">
+        /// The device. Nothing happens when it is not on this bus.
+        /// </param>
+        internal void RemoveDevice(SCSIDevice dev)
+        {
+            int place = dev.BusSlot;
+            if (place < 0 || place >= MaxDevices || !ReferenceEquals(_devices[place], dev))
+            {
+                return;
+            }
+
+            // First out of the list, so that the device is told of nothing any more; then its
+            // lines go, and the others see that.
+            int at = Array.IndexOf(_order, place, 0, _count);
+            Array.Copy(_order, at + 1, _order, at, _count - at - 1);
+            _count--;
+            _devices[place] = null;
+            _watched[place] = 0;
+            dev.BusSlot = -1;
+
+            _drivenData[place] = 0;
+            RegenerateData();
+            uint had = _drivenControl[place];
+            _drivenControl[place] = 0;
+            if (had != 0)
+            {
+                RegenerateControl(place);
+            }
+        }
+
+        /// <summary>
+        /// Reads the control lines.
+        /// </summary>
+        /// <returns>
+        /// The OR of what all devices drive, as bits of <see cref="SCSIControl"/>.
+        /// </returns>
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        internal uint ControlRead()
+        {
+            return _control;
+        }
+
+        /// <summary>
+        /// Says which control lines a device wants to be told about.
+        /// </summary>
+        /// <param name="busSlot">
+        /// The place of the device.
+        /// </param>
+        /// <param name="lines">
+        /// The new choice for the lines in <paramref name="mask"/>: a set bit means "tell me".
+        /// </param>
+        /// <param name="mask">
+        /// The lines whose choice changes. Nobody is told at this moment.
+        /// </param>
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        internal void ControlWait(int busSlot, SCSIControl lines, SCSIControl mask)
+        {
+            _watched[busSlot] = (_watched[busSlot] & ~(uint)mask) | ((uint)lines & (uint)mask);
+        }
+
+        /// <summary>
+        /// Changes control lines of one device. When the OR of all devices changes with it, the
+        /// listeners and the other devices are told before this call returns.
+        /// </summary>
+        /// <param name="busSlot">
+        /// The place of the device.
+        /// </param>
+        /// <param name="lines">
+        /// The new values of the lines in <paramref name="mask"/>: a set bit drives the line.
+        /// </param>
+        /// <param name="mask">
+        /// The lines that change. The device's other lines stay as they are.
+        /// </param>
+        internal void ControlWrite(int busSlot, SCSIControl lines, SCSIControl mask)
+        {
+            uint before = _drivenControl[busSlot];
+            uint after = (before & ~(uint)mask) | ((uint)lines & (uint)mask);
+            if (after == before)
+            {
+                return;
+            }
+
+            _drivenControl[busSlot] = after;
+            RegenerateControl(busSlot);
+        }
+
+        /// <summary>
+        /// Reads the eight data lines.
+        /// </summary>
+        /// <returns>
+        /// The OR of what all devices drive.
+        /// </returns>
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        internal byte DataRead()
+        {
+            return (byte)_data;
+        }
+
+        /// <summary>
+        /// Reads the parity line, DB(P).
+        /// </summary>
+        /// <returns>
+        /// True when at least one device drives it.
+        /// </returns>
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        internal bool ParityRead()
+        {
+            return (_data & ParityLine) != 0;
+        }
+
+        /// <summary>
+        /// Sets the eight data lines of one device and lets go of its parity line: the way of a
+        /// device that makes no parity.
+        /// </summary>
+        /// <param name="busSlot">
+        /// The place of the device.
+        /// </param>
+        /// <param name="data">
+        /// The data lines the device drives. Nobody is told.
+        /// </param>
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        internal void DataWrite(int busSlot, byte data)
+        {
+            _drivenData[busSlot] = data;
+            RegenerateData();
+        }
+
+        /// <summary>
+        /// Sets the eight data lines and the parity line of one device.
+        /// </summary>
+        /// <param name="busSlot">
+        /// The place of the device.
+        /// </param>
+        /// <param name="data">
+        /// The data lines the device drives.
+        /// </param>
+        /// <param name="parity">
+        /// True to drive the parity line. <see cref="OddParity"/> gives the value the standard
+        /// asks for.
+        /// </param>
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        internal void DataWriteWithParity(int busSlot, byte data, bool parity)
+        {
+            _drivenData[busSlot] = parity ? (ushort)(data | ParityLine) : data;
+            RegenerateData();
+        }
+
+        /// <summary>
+        /// Sets the parity line of one device and leaves its data lines as they are.
+        /// </summary>
+        /// <param name="busSlot">
+        /// The place of the device.
+        /// </param>
+        /// <param name="parity">
+        /// True to drive the parity line, false to let go of it.
+        /// </param>
+        internal void ParityWrite(int busSlot, bool parity)
+        {
+            ushort data = (ushort)(_drivenData[busSlot] & ~ParityLine);
+            _drivenData[busSlot] = parity ? (ushort)(data | ParityLine) : data;
+            RegenerateData();
+        }
+
+        /// <summary>
+        /// Says whether the data lines and the parity line together show good parity.
+        /// </summary>
+        /// <returns>
+        /// True when the number of true lines among the nine is odd (S1 4.6, p.27).
+        /// </returns>
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        internal bool ParityIsGood()
+        {
+            return (System.Numerics.BitOperations.PopCount(_data) & 1) != 0;
+        }
+
+        /// <summary>
+        /// Chooses the kinds of message the bus logs.
+        /// </summary>
+        /// <param name="mask">
+        /// The kinds.
+        /// </param>
+        internal void SetLogFilter(SCSIDevice.LogMask mask)
+        {
+            _logFilter = mask;
+        }
+
+        /// <summary>
+        /// Says whether a kind of message is logged now.
+        /// </summary>
+        /// <param name="mask">
+        /// The kind.
+        /// </param>
+        /// <returns>
+        /// True when the kind is switched on for the bus and device log lines are taken.
+        /// </returns>
+        internal bool Logs(SCSIDevice.LogMask mask)
+        {
+            return (_logFilter & mask) != 0 && Logger.IsLogEnabled(Logger.LogLevel.Device);
+        }
+
+        // The soonest step of any device, in clocks, counting the clock that does it.
+        private long SoonestStep()
+        {
+            long soonest = long.MaxValue;
+            for (int i = 0; i < _count; i++)
+            {
+                long step = _devices[_order[i]]!.ClocksUntilStep();
+                if (step < soonest)
+                {
+                    soonest = step;
+                }
+            }
+
+            return soonest;
+        }
+
+        // Moves every device over clocks in which none of them steps.
+        private void SkipAll(long clocks)
+        {
+            for (int i = 0; i < _count; i++)
+            {
+                _devices[_order[i]]!.SkipClocks(clocks);
+            }
+        }
+
+        // Works out the OR of the data lines after one device changed its own.
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private void RegenerateData()
+        {
+            ushort data = 0;
+            for (int i = 0; i < _count; i++)
+            {
+                data |= _drivenData[_order[i]];
+            }
+
+            _data = data;
+        }
+
+        // Works out the OR of the control lines after the device in one place changed its own,
+        // and tells of the change when the OR is another one now.
+        private void RegenerateControl(int changedPlace)
+        {
+            uint control = 0;
+            for (int i = 0; i < _count; i++)
+            {
+                control |= _drivenControl[_order[i]];
+            }
+
+            uint previous = _control;
+            if (control == previous)
+            {
+                return;
+            }
+
+            _control = control;
+
+            // Listeners first. A target answers ACK inside the call that tells it, so a listener
+            // told after the devices would find REQ gone and see no byte.
+            OnBusActivity?.Invoke((SCSIControl)previous, (SCSIControl)control, (byte)_data);
+            _monitor?.OnBusEdge((SCSIControl)previous, (SCSIControl)control, (byte)_data);
+
+            // Then the devices. One of them may change a line inside its call: that runs through
+            // this method again, to its end, before the loop here goes on, so a device later in
+            // the order sees the newest lines when its turn comes.
+            uint changed = previous ^ control;
+            for (int i = 0; i < _count; i++)
+            {
+                int place = _order[i];
+                if (place != changedPlace && (_watched[place] & changed) != 0)
+                {
+                    _devices[place]!.ControlLinesChanged();
+                }
             }
         }
     }
 }
-

@@ -2921,6 +2921,15 @@ namespace RetroCore.Hosting
             lines.Add("Drop the file into the machine's ROMs folder, or point at it directly with");
             lines.Add("the console command:  machine.rom <slot> <path>");
 
+            System.Collections.Generic.IReadOnlyList<Abstractions.Machines.MachineFreeRomAttribute> free =
+                Machines.Base.FreeRoms.ForMissing(machine.GetType(), report);
+            if (free.Count > 0)
+            {
+                lines.Add(string.Empty);
+                lines.Add("Free to download: " + Machines.Base.FreeRoms.Describe(free));
+                lines.Add("The console command  machine.rom.download  fetches it.");
+            }
+
             ShowNotice("Required ROM missing", lines);
 
             // Also on the error log, so the same fact is available to a host with no display and

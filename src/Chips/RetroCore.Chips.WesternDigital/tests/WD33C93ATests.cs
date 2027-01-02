@@ -226,8 +226,8 @@ namespace RetroCore.Chips.WesternDigital.Tests
         public void TransferInfo_TargetEndsEarly_LeavesTheRestInTheCount()
         {
             Start();
-            new ScriptedTarget(_bus, 2).Takes(SCSIControl.S_PHASE_COMMAND, 6)
-                .Sends(SCSIControl.S_PHASE_DATA_IN, 1, 2, 3).Sends(SCSIControl.S_PHASE_STATUS, 0);
+            new ScriptedTarget(_bus, 2).Takes(SCSIControl.PhaseCommand, 6)
+                .Sends(SCSIControl.PhaseDataIn, 1, 2, 3).Sends(SCSIControl.PhaseStatus, 0);
             Set(0x15, 2);
             Command(0x07);
             Assert.That(WaitForStatus(1_000), Is.EqualTo(0x11));
@@ -294,8 +294,8 @@ namespace RetroCore.Chips.WesternDigital.Tests
         public void EndingDisconnect_HoldsTheInterruptUntilTheBusIsFree()
         {
             Start();
-            new ScriptedTarget(_bus, 2) { LeavesAtEnd = false }.Takes(SCSIControl.S_PHASE_COMMAND, 6)
-                .Sends(SCSIControl.S_PHASE_STATUS, 0x08).Sends(SCSIControl.S_PHASE_MSG_IN, 0);
+            new ScriptedTarget(_bus, 2) { LeavesAtEnd = false }.Takes(SCSIControl.PhaseCommand, 6)
+                .Sends(SCSIControl.PhaseStatus, 0x08).Sends(SCSIControl.PhaseMessageIn, 0);
             Set(0x15, 2);
             Set(0x01, 0x08);
             Command(0x09);
@@ -323,8 +323,8 @@ namespace RetroCore.Chips.WesternDigital.Tests
         public void Identify_CarriesTheUnitAndTheLeaveToDisconnect(byte sourceId, byte message)
         {
             Start();
-            ScriptedTarget target = new ScriptedTarget(_bus, 2).Takes(SCSIControl.S_PHASE_MSG_OUT, 1)
-                .Takes(SCSIControl.S_PHASE_COMMAND, 6).Sends(SCSIControl.S_PHASE_STATUS, 2).Sends(SCSIControl.S_PHASE_MSG_IN, 0);
+            ScriptedTarget target = new ScriptedTarget(_bus, 2).Takes(SCSIControl.PhaseMessageOut, 1)
+                .Takes(SCSIControl.PhaseCommand, 6).Sends(SCSIControl.PhaseStatus, 2).Sends(SCSIControl.PhaseMessageIn, 0);
             Set(0x15, 2);
             Set(0x16, sourceId);
             Set(0x0F, 5);
@@ -343,8 +343,8 @@ namespace RetroCore.Chips.WesternDigital.Tests
         public void CommandBlock_HasTheLengthOfItsGroup(byte ownId, byte first, int length)
         {
             Start(ownId);
-            ScriptedTarget target = new ScriptedTarget(_bus, 2).Takes(SCSIControl.S_PHASE_COMMAND, length)
-                .Sends(SCSIControl.S_PHASE_STATUS, 0).Sends(SCSIControl.S_PHASE_MSG_IN, 0);
+            ScriptedTarget target = new ScriptedTarget(_bus, 2).Takes(SCSIControl.PhaseCommand, length)
+                .Sends(SCSIControl.PhaseStatus, 0).Sends(SCSIControl.PhaseMessageIn, 0);
             Set(0x00, 9);
             Set(0x15, 2);
             Set(0x03, first);
@@ -360,8 +360,8 @@ namespace RetroCore.Chips.WesternDigital.Tests
         public void StatusWithBytesLeft_StopsTheCommand_AndItResumesAt46()
         {
             Start();
-            new ScriptedTarget(_bus, 2).Takes(SCSIControl.S_PHASE_COMMAND, 6).Sends(SCSIControl.S_PHASE_DATA_IN, 7)
-                .Sends(SCSIControl.S_PHASE_STATUS, 2).Sends(SCSIControl.S_PHASE_MSG_IN, 0);
+            new ScriptedTarget(_bus, 2).Takes(SCSIControl.PhaseCommand, 6).Sends(SCSIControl.PhaseDataIn, 7)
+                .Sends(SCSIControl.PhaseStatus, 2).Sends(SCSIControl.PhaseMessageIn, 0);
             Set(0x15, 2);
             SetCount(4);
             Command(0x09);
@@ -380,8 +380,8 @@ namespace RetroCore.Chips.WesternDigital.Tests
         public void WrongDataDirection_IsAnUnexpectedPhase_WithAdvancedFeatures(byte ownId, byte status)
         {
             Start(ownId);
-            new ScriptedTarget(_bus, 2).Takes(SCSIControl.S_PHASE_COMMAND, 6).Sends(SCSIControl.S_PHASE_DATA_IN, 7)
-                .Sends(SCSIControl.S_PHASE_STATUS, 0).Sends(SCSIControl.S_PHASE_MSG_IN, 0);
+            new ScriptedTarget(_bus, 2).Takes(SCSIControl.PhaseCommand, 6).Sends(SCSIControl.PhaseDataIn, 7)
+                .Sends(SCSIControl.PhaseStatus, 0).Sends(SCSIControl.PhaseMessageIn, 0);
             Set(0x15, 2);
             SetCount(1);
             Command(0x09);
@@ -394,7 +394,7 @@ namespace RetroCore.Chips.WesternDigital.Tests
         public void SaveDataPointerAndDisconnect_AreToldToTheHost()
         {
             Start();
-            new ScriptedTarget(_bus, 2).Takes(SCSIControl.S_PHASE_COMMAND, 6).Sends(SCSIControl.S_PHASE_MSG_IN, 2, 4);
+            new ScriptedTarget(_bus, 2).Takes(SCSIControl.PhaseCommand, 6).Sends(SCSIControl.PhaseMessageIn, 2, 4);
             Set(0x15, 2);
             Set(0x01, 0x04);
             SetCount(512);
@@ -411,20 +411,20 @@ namespace RetroCore.Chips.WesternDigital.Tests
         public void UnknownMessage_IsLeftInTheDataRegister_WithAckHeld()
         {
             Start();
-            new ScriptedTarget(_bus, 2).Takes(SCSIControl.S_PHASE_COMMAND, 6).Sends(SCSIControl.S_PHASE_MSG_IN, 7);
+            new ScriptedTarget(_bus, 2).Takes(SCSIControl.PhaseCommand, 6).Sends(SCSIControl.PhaseMessageIn, 7);
             Set(0x15, 2);
             Command(0x09);
             Assert.That(WaitForStatus(10_000), Is.EqualTo(0x4F));
             Assert.That(_chip.Read(false) & 1, Is.EqualTo(1), "DBR");
             Assert.That(Take(1)[0], Is.EqualTo(7));
-            Assert.That((SCSIControl)_bus.ControlRead() & SCSIControl.S_ACK, Is.EqualTo(SCSIControl.S_ACK));
+            Assert.That((SCSIControl)_bus.ControlRead() & SCSIControl.Acknowledge, Is.EqualTo(SCSIControl.Acknowledge));
         }
 
         [Test]
         public void TargetGoesAway_EndsTheCommandWith41()
         {
             Start();
-            new ScriptedTarget(_bus, 2).Takes(SCSIControl.S_PHASE_COMMAND, 6).Sends(SCSIControl.S_PHASE_DATA_IN, 1);
+            new ScriptedTarget(_bus, 2).Takes(SCSIControl.PhaseCommand, 6).Sends(SCSIControl.PhaseDataIn, 1);
             Set(0x15, 2);
             SetCount(512);
             Command(0x09);
@@ -440,6 +440,7 @@ namespace RetroCore.Chips.WesternDigital.Tests
         public void BytesComeAtTheTransferPeriod(byte period, int clocksPerByte)
         {
             Start();
+            _bus.ZeroWaits = true;
             AddDisk();
             int moved = 0;
             _chip.OnDmaRequestChanged += up =>
@@ -495,7 +496,8 @@ namespace RetroCore.Chips.WesternDigital.Tests
                 Product = "TEST",
                 Revision = "1.0",
                 ScsiVersion = 1,
-                ResponseFormat = 1
+                ResponseFormat = 1,
+                UnitAttention = false
             };
             SCSIFullDevice disk = SCSIDeviceFactory.Create(_bus, Disk, ClockHz, config);
             disk.BlockReadCallback = (controller, unit, offset, length) => _media.AsSpan((int)offset, length).ToArray();

@@ -181,6 +181,22 @@ namespace RetroCore.SystemBus.Memory
         /// <summary>Read one byte. Derived chips implement the actual storage backing.</summary>
         public abstract byte Read(uint address);
 
+        /// <summary>
+        /// Reads one byte for a debug tool, without changing anything in the chip or the memory.
+        /// </summary>
+        /// <remarks>
+        /// Every memory and every display chip writes its own, so that none of them does a real read because somebody
+        /// looked. It gives the byte <see cref="Read"/> would give, and leaves out everything else a read does: clearing a
+        /// flag, moving on a pointer, writing a trace.
+        /// </remarks>
+        /// <param name="address">
+        /// The address on the bus.
+        /// </param>
+        /// <returns>
+        /// The byte.
+        /// </returns>
+        public abstract byte PeekByte(uint address);
+
         /// <summary>Write one byte. Derived chips implement the actual storage backing.</summary>
         public abstract void Write(uint address, byte value);
 

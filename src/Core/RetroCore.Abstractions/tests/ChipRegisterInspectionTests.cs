@@ -40,6 +40,8 @@ namespace RetroCore.Abstractions.Tests
                 return _regs[port - StartPort];
             }
 
+            public byte PeekPort(uint port) => ReadPort(port);
+
             public void WritePort(uint port, byte value) => _regs[port - StartPort] = value;
             public bool IsMappedPort(uint port) => port >= StartPort && port <= EndPort;
             public void Reset() { Array.Clear(_regs, 0, _regs.Length); }
@@ -123,6 +125,8 @@ namespace RetroCore.Abstractions.Tests
             public ushort MemoryType { get; set; }
 
             public byte ReadByte(uint address) => _regs[address - StartAddress];
+
+            public byte PeekByte(uint address) => ReadByte(address);
             public void WriteByte(uint address, byte value) => _regs[address - StartAddress] = value;
             public bool IsMappedAddress(uint address) => address >= StartAddress && address <= EndAddress;
             public void Reset() { Array.Clear(_regs, 0, _regs.Length); }
@@ -232,7 +236,7 @@ namespace RetroCore.Abstractions.Tests
 
             ulong peeked = ChipRegisterInspection.ReadRegister(chip, videoControl, 0, live: false);
             Assert.That(peeked, Is.EqualTo(0xA5UL));
-            // IIODevice.PeekPort defaults to ReadPort, so the fake counts one read here. What
+            // The PeekPort of the fake calls its ReadPort, so the fake counts one read here. What
             // matters is that the live read counts one MORE than the peek did.
             int afterPeek = chip.LiveReads;
 

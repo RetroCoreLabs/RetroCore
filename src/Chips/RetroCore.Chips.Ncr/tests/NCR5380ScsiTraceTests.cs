@@ -11,7 +11,6 @@ using RetroCore.Abstractions.Diagnostics;
 using RetroCore.Buses.SCSI;
 using RetroCore.Devices.SCSI;
 using RetroCore.Abstractions.Storage;
-using RetroCore.Chips.Ncr.SCSI.Legacy.NCR5380;
 using RetroCore.Chips.Ncr.SCSI.NCR5380;
 using NUnit.Framework;
 
@@ -54,11 +53,14 @@ namespace RetroCore.Chips.Ncr.Tests
         private NCR5380SCSI _chip = null!;
         private byte[] _disk = null!;
 
+        // What WaitFor waits for: true when the chip or the bus has come to that state.
+        private delegate bool BusCondition();
+
         [SetUp]
         public void SetUp()
         {
             SCSIConfigurableHDDRegistration.Register();
-            _bus = new SCSIBus();
+            _bus = new SCSIBus { ZeroWaits = true };
             _chip = new NCR5380SCSI(_bus, OwnId, ClockSpeed);
             SCSIDeviceConfig cfg = new SCSIDeviceConfig
             {
@@ -75,6 +77,7 @@ namespace RetroCore.Chips.Ncr.Tests
                 RotationRateRPM = 3600,
                 ByteTransferNs = 100,
                 SeekTimeMs = 0,
+                UnitAttention = false,
             };
             SCSIConfigurableHDD hdd = (SCSIConfigurableHDD)SCSIDeviceFactory.Create(_bus, TargetId, ClockSpeed, cfg);
             hdd.ControllerId = "scsi0";
@@ -99,12 +102,14 @@ namespace RetroCore.Chips.Ncr.Tests
         }
 
         /// <summary>
-        /// READ(6) of block 1, traced with a filter for bytes only: the trace holds the six
-        /// command bytes in the COMMAND phase, the 512 bytes of block 1 in DATA IN, and the
-        /// status and message bytes, in that order. With every kind on, the control edges come
-        /// too, among them the selection with both ids on the data lines (81h). Built and off,
-        /// the trace is not on the bus.
+        /// READ(6) of block 1, traced with a filter for bytes only: the trace holds the six command bytes
+        /// in the COMMAND phase, the 512 bytes of block 1 in DATA IN, and the status and message bytes, in
+        /// that order.
         /// </summary>
+        /// <remarks>
+        /// With every kind on, the control edges come too, among them the selection with both ids on the
+        /// data lines (81h). Built and off, the trace is not on the bus.
+        /// </remarks>
         [Test]
         public void ARealRead6_IsRecordedByteByByte()
         {
@@ -283,7 +288,9 @@ namespace RetroCore.Chips.Ncr.Tests
             Assert.That(trace.Recorder.Count, Is.EqualTo(expected));
         }
 
-        /// <summary>A target: filter naming a device that is never selected keeps nothing.</summary>
+        /// <summary>
+        /// A target: filter naming a device that is never selected keeps nothing.
+        /// </summary>
         [Test]
         public void TargetFilter_ForADeviceNeverSelected_KeepsNothing()
         {
@@ -316,7 +323,7 @@ namespace RetroCore.Chips.Ncr.Tests
                 BusTraceRecord record = r.Get(i);
                 if (record.Kind != BusActivityKind.Control) continue;
                 controls++;
-                if ((record.Value & (uint)RetroCore.Buses.SCSI.SCSIControl.S_SEL) != 0 && (record.Member & 0xFF) == 0x81) selection = true;
+                if ((record.Value & (uint)RetroCore.Buses.SCSI.SCSIControl.Select) != 0 && (record.Member & 0xFF) == 0x81) selection = true;
             }
             Assert.That(controls, Is.GreaterThan(520), "at least one REQ/ACK edge per byte");
             Assert.That(selection, Is.True, "SEL with ids 7 and 0 (81h) on the data lines");
@@ -324,7 +331,7 @@ namespace RetroCore.Chips.Ncr.Tests
         }
 
         // Clocks the chip and the bus until the condition holds; fails the test when it never does.
-        private void WaitFor(Func<bool> condition, string what)
+        private void WaitFor(BusCondition condition, string what)
         {
             for (int i = 0; i < 200_000; i++)
             {

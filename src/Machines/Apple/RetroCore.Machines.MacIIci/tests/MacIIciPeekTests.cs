@@ -9,7 +9,7 @@ using NUnit.Framework;
 using RetroCore.Abstractions.Chips;
 using RetroCore.Buses.SCSI;
 using RetroCore.Chips.Apple.SCSI;
-using RetroCore.Chips.Ncr.SCSI.Legacy.NCR5380;
+using RetroCore.Chips.Ncr.SCSI.NCR5380;
 
 namespace RetroCore.Machines.MacIIci.Tests
 {
@@ -48,6 +48,7 @@ namespace RetroCore.Machines.MacIIci.Tests
             SCSIBus bus = new SCSIBus();
             NCR5380SCSI ncr = new NCR5380SCSI(bus, 7, 0);
             MacScsiController card = new MacScsiController(ncr, bus);
+            ncr.WriteRegister(1, 0x08);   // Initiator Command register: ASSERT BSY (DMA mode can only be set while BSY is active)
             ncr.WriteRegister(2, 0x02);   // Mode register: DMA mode
             ncr.WriteRegister(5, 0x00);   // Start DMA Send
             for (int clock = 0; clock < 4 && !ncr.DrqAsserted; clock++)

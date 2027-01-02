@@ -323,7 +323,7 @@ namespace RetroCore.Chips.TexasInstruments
         /// <returns>
         /// The loaded register value at offsets 0-6, else what <see cref="ReadPort"/> returns.
         /// </returns>
-        public byte PeekPort(uint port)
+        public override byte PeekPort(uint port)
         {
             uint offset = port - _startPort;
             if (offset <= 6)

@@ -228,7 +228,7 @@ namespace RetroCore.Machines.TdvFamily
         /// <returns>
         /// The byte the selected chip drives, or 0x00 when nothing is selected.
         /// </returns>
-        public byte PeekByte(uint address) => ReadImpl(address, peek: true);
+        public override byte PeekByte(uint address) => ReadImpl(address, peek: true);
 
         /// <summary>
         /// A CPU write: the EPROM socket and work RAM store it, the CNVD window routes it to the EAROM or the display, ROM ignores it.

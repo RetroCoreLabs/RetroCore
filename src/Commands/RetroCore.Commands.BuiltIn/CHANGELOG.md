@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Added - free ROMs by command (2027-01-02)
+- `machine.rom.download` fetches the free ROM files known for the attached machine's missing ROMs, or for one slot. The
+  message about a missing ROM names the command where a free file is known.
+
 ### Added - the keys of the cassette deck, and a machine's note with machine.load (2027-01-02)
 - `tape.play`, `tape.stop`, `tape.record`, `tape.rewind`, `tape.end`, `tape.seek` and `tape.status` work the cassette deck
   of any machine that has one; `--slot` and `--unit` pick the deck.

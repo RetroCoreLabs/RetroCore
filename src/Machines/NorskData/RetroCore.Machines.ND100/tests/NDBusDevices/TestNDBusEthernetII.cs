@@ -2635,6 +2635,7 @@ namespace RetroCore.Machines.ND100.Tests.NDBusDevices
                 ClockController(50);
                 WriteMemoryWord(0xEF_00A0, 0x0002);                                                          // CSR0 = STRT
                 ClockController(10);
+                ushort csr0Started = ReadMemoryWord(0xEF_00A0);
 
                 // Inject the captured frame and let Clock() drain the RX queue.
                 lance.EnqueueReceivedPacket(frame, frame.Length);
@@ -2643,13 +2644,22 @@ namespace RetroCore.Machines.ND100.Tests.NDBusDevices
                 TestContext.Out.WriteLine("=== LANCE Device log ===");
                 lock (log) foreach (var l in log) TestContext.Out.WriteLine(l);
 
-                bool started = log.Exists(l => l.Contains("RX=ON"));
-                bool accepted = log.Exists(l => l.Contains("RX accepted"));
-                bool completed = log.Exists(l => l.Contains("RX complete"));
+                // What the 68000 program sees: CSR0, the receive descriptor and the buffer.
+                ushort csr0 = ReadMemoryWord(0xEF_00A0);
+                ushort rmd1 = lance.DmaIn!(rxRing + 2);
+                byte[] stored = new byte[frame.Length];
+                for (int i = 0; i < stored.Length; i += 2)
+                {
+                    ushort word = lance.DmaIn!(rxBuf + (uint)i);
+                    stored[i] = (byte)word;
+                    stored[i + 1] = (byte)(word >> 8);
+                }
 
-                Assert.That(started, Is.True, "LANCE should START with RX ON after INIT+STRT");
-                Assert.That(accepted, Is.True, "LANCE should ACCEPT the injected frame (not drop / MISS / filter)");
-                Assert.That(completed, Is.True, "LANCE should COMPLETE RX (write descriptor + raise RINT)");
+                Assert.That(csr0Started & 0x0020, Is.EqualTo(0x0020), "LANCE should START with RXON in CSR0 after INIT+STRT");
+                Assert.That(lance.RxAccepted, Is.EqualTo(1), "LANCE should ACCEPT the injected frame (not drop / MISS / filter)");
+                Assert.That(csr0 & 0x0400, Is.EqualTo(0x0400), "LANCE should raise RINT in CSR0");
+                Assert.That(rmd1 & 0xFF00, Is.EqualTo(0x0300), "RMD1: OWN given back, STP and ENP set, no error");
+                Assert.That(stored, Is.EqualTo(frame), "the frame as it came, in the buffer");
             }
             finally
             {

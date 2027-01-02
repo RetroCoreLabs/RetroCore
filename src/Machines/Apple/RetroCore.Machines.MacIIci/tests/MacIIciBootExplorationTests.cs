@@ -3486,7 +3486,7 @@ namespace RetroCore.Machines.MacIIci.Tests
                 {
                     gotEntry = true;
                     // DDR registers are side-effect-free to read. reg3=DDRA(0x600),
-                    // reg2=DDRB(0x400), reg15=RA_ALT(0x1E00 no-handshake), reg0=ORB(0x0).
+                    // reg2=DDRB(0x400), reg15=RANoHandshake(0x1E00 no-handshake), reg0=ORB(0x0).
                     byte v1ddra = machine.Bus.ReadMemory(0x50F00600u);
                     byte v1ddrb = machine.Bus.ReadMemory(0x50F00400u);
                     byte v1ra = machine.Bus.ReadMemory(0x50F01E00u);

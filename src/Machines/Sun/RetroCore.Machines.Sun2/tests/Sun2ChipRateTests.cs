@@ -316,13 +316,13 @@ namespace RetroCore.Machines.Sun2.Tests
             /// <inheritdoc/>
             public void OnBusEdge(SCSIControl previous, SCSIControl current, byte data)
             {
-                if (((uint)current & 7u) != (uint)SCSIControl.S_PHASE_DATA_IN || (current & SCSIControl.S_BSY) == 0)
+                if (((uint)current & 7u) != (uint)SCSIControl.PhaseDataIn || (current & SCSIControl.Busy) == 0)
                 {
                     _bytes = 0;
                     return;
                 }
 
-                bool taken = (current & SCSIControl.S_ACK) != 0 && (previous & SCSIControl.S_ACK) == 0;
+                bool taken = (current & SCSIControl.Acknowledge) != 0 && (previous & SCSIControl.Acknowledge) == 0;
                 if (!taken) return;
                 long now = _machine.DeviceScheduler!.CurrentTick;
                 if (_bytes == 0) _first = now;

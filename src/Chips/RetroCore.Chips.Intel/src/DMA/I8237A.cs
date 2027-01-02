@@ -236,7 +236,7 @@ namespace RetroCore.Chips.Intel.DMA
 
         /// <inheritdoc/>
         /// <remarks>Side-effect-free debug read — does not toggle the flip-flop or clear the TC flags.</remarks>
-        public byte PeekPort(uint port) => ReadImpl(port, peek: true);
+        public override byte PeekPort(uint port) => ReadImpl(port, peek: true);
 
         /// <inheritdoc/>
         /// <remarks>

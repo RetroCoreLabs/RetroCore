@@ -283,5 +283,67 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
             Assert.That(m[MsgBase + 9], Is.EqualTo((ushort)2), "STOPR = 2");
             Assert.That(m[MsgBase + 14], Is.EqualTo((ushort)0x21), "TRAPN = 41B on the FIRST trap");
         }
+
+        /// <summary>
+        /// The address in the trap vector leads to an instruction that is not ENTT. The process stops with trap 37, "trap handler missing: the location
+        /// pointed to by the trap handler vector does not contain an ENTT instruction" (ND-05.009.4, 6.5.3). P in the message is the instruction that
+        /// trapped, not the handler: 011631B moves P to the handler, and 011166B gives it back. The handler does not run.
+        /// </summary>
+        [Test]
+        public void HandlerWithoutEntt_IsAMissingHandler()
+        {
+            CpuND500UC cpu = ActivatedTrapStart(out Nd3022Model nd3022, out ArrayMicroMemory mem);
+            mem.Bytes[HandlerBase] = 0x0C;                  // W1 := 42, where the ENTT was
+            mem.Bytes[HandlerBase + 1] = 0x2A;
+            RunCycleToIdle(cpu);
+            ushort[] m = nd3022.Nd100Memory;
+            Assert.That(cpu.ExecCount[0x1399], Is.EqualTo(1), "011631B");
+            Assert.That((m[MsgBase + 2], m[MsgBase + 9], m[MsgBase + 14]), Is.EqualTo(((ushort)3, (ushort)2, (ushort)37)));
+            Assert.That(((uint)m[MsgBase + 12] << 16) | m[MsgBase + 13], Is.EqualTo(IllegalLa));
+            Assert.That(cpu.Regs.X[0], Is.EqualTo(W1Seed), "the handler did not run");
+        }
+
+        /// <summary>
+        /// An address trap that only the mother domain has enabled goes to the ND-100 with trap number 21, 22 or 23. Only these three have LL and HL in
+        /// the message, in words 15 to 18 (011301B to 011307B).
+        /// </summary>
+        /// <param name="number">
+        /// The trap number.
+        /// </param>
+        /// <param name="operation">
+        /// The instruction code, W2 := or W2 =:.
+        /// </param>
+        /// <param name="low">
+        /// LL.
+        /// </param>
+        /// <param name="trapping">
+        /// P of the instruction that trapped.
+        /// </param>
+        /// <param name="saved">
+        /// P to start again at.
+        /// </param>
+        [TestCase(21, (byte)0x0D, ProgramBase + 5, ProgramBase + 6, ProgramBase + 7)]
+        [TestCase(22, (byte)0x0D, 0x1FFFu, ProgramBase, ProgramBase + 6)]
+        [TestCase(23, (byte)0x21, 0x1FFFu, ProgramBase, ProgramBase + 6)]
+        public void AddressTrapOfTheMother_ReportsTheLimits(int number, byte operation, uint low, uint trapping, uint saved)
+        {
+            CpuND500UC cpu = ActivatedTrapStart(out Nd3022Model nd3022, out ArrayMicroMemory mem);
+            byte[] program = [operation, 0xC4, 0, 0, 0x20, 0, 0x03, 0x03];      // W2 := 2000H, NOOP, NOOP
+            for (int i = 0; i < program.Length; i++)
+            {
+                mem.Bytes[ProgramBase + i] = program[i];
+            }
+
+            mem.Write(CtxBase + 80, 4, low);
+            mem.Write(CtxBase + 84, 4, low + 1);
+            mem.Write(CtxBase + 0x74, 4, 0);                // the traps of the domain itself
+            mem.Write(CtxBase + 0x84, 4, 1u << number);     // the traps of its mother
+            RunCycleToIdle(cpu);
+            ushort[] m = nd3022.Nd100Memory;
+            uint Word(uint at) => ((uint)m[MsgBase + at] << 16) | m[MsgBase + at + 1];
+            Assert.That((m[MsgBase + 2], m[MsgBase + 9], (int)m[MsgBase + 14]), Is.EqualTo(((ushort)3, (ushort)2, number)));
+            Assert.That((Word(10), Word(12)), Is.EqualTo((trapping, saved)));
+            Assert.That((Word(15), Word(17)), Is.EqualTo((low, low + 1)));
+        }
     }
 }

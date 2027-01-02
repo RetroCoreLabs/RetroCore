@@ -6,36 +6,16 @@
 //
 //
 // ═════════════════════════════════════════════════════════════════════════════
-// STATUS: NEEDS COMPREHENSIVE DATASHEET-BASED TESTS.
+// The rules of AMD's Am7990 LANCE Technical Manual (1986), each with its own test, and the board and
+// host network side of the chip.
 //
-// The chip has not been tested in full against the AMD Am7990 data sheet.
-// The targeted tests below are not enough to prove it right.
-//
-// What this suite currently covers (good for catching regressions, NOT for
-// proving the chip is correct):
-//   - Register-level read/write semantics for CSR0/1/3
-//   - PROM init full sequence reaching IDON
-//   - Interrupt edge / INEA gating
-//   - Internal loopback round-trip
-//
-// What still needs to be written against the datasheet
-// (https://bitsavers.org/components/amd/Am7990/Am7990.pdf):
-//   - All CSR3 BSWP / ACON / BCON byte-ordering effects on DMA
-//   - Full TX/RX descriptor ring walk per datasheet §3 (RDRA/TDRA, OWN bit,
-//     STP/ENP/ERR status, MCNT byte count)
-//   - All 7 RMD/TMD status bits (BUFF/CRC/OFLO/FRAM for RX; DEF/ONE/MORE/
-//     RTRY/LCAR/LCOL/UFLO/BUFF for TX)
-//   - LADRF hash filter per datasheet §3.5 (CRC32 of MAC → 6 bits → bit
-//     index into 64-bit filter)
-//   - All error counters
-//   - Internal + external + collision-detect loopback test modes
-//
-// Until the datasheet-derived suite is written, this chip's correctness is
-// UNKNOWN. A real machine integration (Sun-3 SunOS network init) is the
-// next-best validation.
+// Not covered, because the chip model does not have them: a slow memory (OFLO, and UFLO without BUFF),
+// a busy cable and real collisions (DEF, ONE, MORE, LCOL, LCAR), the collision test signal (CERR), and
+// the pins ACON and BCON redefine.
 // ═════════════════════════════════════════════════════════════════════════════
 
 using System;
+using System.Collections.Generic;
 using RetroCore.Abstractions.Chips;
 using RetroCore.Abstractions.Scheduling;
 using RetroCore.SystemBus;
@@ -48,8 +28,7 @@ namespace RetroCore.Chips.Amd.Tests
     /// Functional tests for <see cref="Am7990Lance"/> — reset/power-on state,
     /// CSR register access, init-block parsing, ring-buffer descriptor
     /// handling, interrupt edges, IMemoryDevice surface and MachineBuilder
-    /// integration. The PROM init / loopback fixtures are ported verbatim
-    /// from Emulated.Tests/Ethernet/LancePROMInitTests.cs.
+    /// integration. The PROM init / loopback fixtures follow the order the Sun PROM uses.
     /// </summary>
     [TestFixture]
     public class Am7990LanceTests
@@ -353,11 +332,12 @@ namespace RetroCore.Chips.Amd.Tests
         [Test]
         public void STRT_BeforeINIT_LeavesRXON_TXON_Off()
         {
-            // We never run INIT — STRT is silently rejected by ExecuteStart.
+            // Without INIT there is no MODE: STRT clears STOP and turns nothing on.
             SelectCSR(0);
             WriteRDP(CSR0_STRT);
 
             ushort csr0 = ReadRDP();
+            Assert.That(csr0, Is.EqualTo(CSR0_STRT));
             Assert.That(csr0 & CSR0_RXON, Is.EqualTo(0));
             Assert.That(csr0 & CSR0_TXON, Is.EqualTo(0));
         }
@@ -366,8 +346,8 @@ namespace RetroCore.Chips.Amd.Tests
         public void Write_STOP_AfterRunning_ResetsChip()
         {
             // Build a minimal init so we can leave STOP, then write STOP again
-            // — that 2nd transition resets the chip (Reset(), from
-            // WriteCSR0).
+            // — that 2nd transition resets the chip (the same
+            // as the RESET pin).
             uint initBlockAddr = 0x1000;
             DmaWrite(initBlockAddr + 0x00, 0x0002); // MODE = DTX (no TX poll)
             SelectCSR(1); WriteRDP((ushort)(initBlockAddr & 0xFFFF));
@@ -395,6 +375,7 @@ namespace RetroCore.Chips.Amd.Tests
         public void CSR0_INEA_IsLevelControlled_NotW1C()
         {
             SelectCSR(0);
+            WriteRDP(CSR0_STRT);
             WriteRDP(CSR0_INEA);
             Assert.That(ReadRDP() & CSR0_INEA, Is.Not.EqualTo(0));
 
@@ -422,7 +403,7 @@ namespace RetroCore.Chips.Amd.Tests
             int events = 0;
             _lance.OnLANCEIRQ += () => events++;
 
-            SelectCSR(0); WriteRDP(CSR0_INEA);
+            SelectCSR(0); WriteRDP(CSR0_STRT | CSR0_INEA);
             _lance.SimulateMemoryError();
 
             Assert.That(events, Is.GreaterThan(0));
@@ -432,9 +413,11 @@ namespace RetroCore.Chips.Amd.Tests
         [Test]
         public void IsInterruptActive_RequiresBoth_INTR_And_INEA()
         {
-            // Force a MERR with INEA off — INTR may set, but IsInterruptActive
-            // gates on INEA so it must be false.
+            // Force a MERR with INEA off: INTR is the OR of its six causes and is set, but the pin
+            // stays quiet.
+            SelectCSR(0); WriteRDP(CSR0_STRT);
             _lance.SimulateMemoryError();
+            Assert.That(ReadRDP() & CSR0_INTR, Is.Not.Zero, "INTR does not depend on INEA");
             Assert.That(_lance.IsInterruptActive, Is.False);
 
             // Now arm INEA — CheckInterrupts re-evaluates and asserts.
@@ -584,9 +567,287 @@ namespace RetroCore.Chips.Amd.Tests
             StartWithOneBufferEach();
             NothingAnswersAt(missing);
             byte[] frame = new byte[64];
-            int result = _lance.ReceivePacket(frame, frame.Length);
-            _lance.ReceiveComplete(result);
+            _lance.EnqueueReceivedPacket(frame, frame.Length);
+            _lance.Tick();
             AssertMemoryError(CSR0_INIT | CSR0_STRT);
+        }
+
+        // ── What AMD's manual says, one test for each rule (Am7990 LANCE Technical Manual, 1986) ──
+
+        // CSR0 bit 6: "INEA cannot be set while STOP bit is set. INEA can be set in parallel or after INIT and/or STRT
+        // bit is set."
+        [Test]
+        public void Inea_IsNotTakenWhileTheChipIsStopped_ButIsTakenTogetherWithInit()
+        {
+            SelectCSR(0); WriteRDP(CSR0_INEA);
+            Assert.That(ReadRDP(), Is.EqualTo(CSR0_STOP));
+
+            WriteRDP(CSR0_INIT | CSR0_INEA);
+            Assert.That(ReadRDP() & CSR0_INEA, Is.Not.Zero);
+            Assert.That(_lance.IsInterruptActive, Is.True, "IDON asks for an interrupt");
+        }
+
+        // CSR0 bit 2: "If STRT, INIT and STOP are all set together, STOP overrides the other bits and only STOP will be set."
+        [Test]
+        public void Stop_WinsOverInitAndStrt()
+        {
+            SelectCSR(0); WriteRDP(CSR0_STRT);
+            WriteRDP(CSR0_STOP | CSR0_INIT | CSR0_STRT | CSR0_INEA);
+            Assert.That(ReadRDP(), Is.EqualTo(CSR0_STOP));
+        }
+
+        // CSR0 bit 0: "STOP bit must be set prior to setting the INIT bit."
+        [Test]
+        public void Init_OnARunningChip_DoesNotReadTheBlockAgain()
+        {
+            BringUpRxTx(new byte[] { 0x08, 0x00, 0x20, 0x01, 0x02, 0x03 }, 0);
+            DmaWrite(0x1002, 0x1234);
+            WriteRDP(CSR0_INIT);
+            Assert.That(ReadRDP() & CSR0_IDON, Is.Zero);
+            Assert.That(_lance.GetPhysicalAddress()[0], Is.EqualTo((byte)0x08));
+        }
+
+        // Transmit Ring Buffer Management: after a packet the chip "immediately polls the transmit descriptor ring for
+        // another packet to send". One TDMD sends two packets, the second when the first has left the cable:
+        // (8 + 64) bytes and the 9.6 us between frames.
+        [Test]
+        public void Transmit_TwoPackets_OneDemand_TheSecondFollowsOnTheCable()
+        {
+            List<int> sent = new List<int>();
+            _lance.OnPacketTransmit += (packet, length) => sent.Add(length);
+            StartWithTwoTransmitEntries();
+            SetTransmitEntry(0, 60, StartOfPacket | EndOfPacket);
+            SetTransmitEntry(1, 61, StartOfPacket | EndOfPacket);
+
+            WriteRDP(CSR0_TDMD);
+            Assert.That(sent, Is.EqualTo(new[] { 64 }));
+            int clocks = 0;
+            while (sent.Count < 2 && clocks < 16_000)
+            {
+                _lance.Tick();
+                clocks++;
+            }
+            Assert.That(sent, Is.EqualTo(new[] { 64, 65 }));
+            Assert.That(clocks, Is.EqualTo(((8 + 64) * 8) + 96));
+        }
+
+        // TMD1 bit 9: without STP "the LANCE will skip over this descriptor, poll the next descriptor(s) entry until the OWN
+        // and STP bits are set".
+        [Test]
+        public void Transmit_AnEntryWithoutStp_IsGivenBack_AndTheNextOneIsSent()
+        {
+            int sent = 0;
+            _lance.OnPacketTransmit += (packet, length) => sent = length;
+            StartWithTwoTransmitEntries();
+            SetTransmitEntry(0, 60, EndOfPacket);
+            SetTransmitEntry(1, 70, StartOfPacket | EndOfPacket);
+
+            WriteRDP(CSR0_TDMD);
+            Assert.That(sent, Is.Zero);
+            Assert.That(DmaRead(0x3002) & 0x8000, Is.Zero, "given back");
+            _lance.Tick();
+            Assert.That(sent, Is.EqualTo(74));
+        }
+
+        // TMD3 bits 15 and 14, and CSR0 bit 4: the next buffer is not the chip's, so BUFF and UFLO are set and the
+        // transmitter goes off.
+        [Test]
+        public void Transmit_ThePacketGoesOnInABufferOfTheHost_IsABufferError_AndTurnsTheTransmitterOff()
+        {
+            StartWithTwoTransmitEntries();
+            DmaWrite(0x300A, 0);
+            SetTransmitEntry(0, 100, StartOfPacket);
+
+            WriteRDP(CSR0_TDMD);
+
+            Assert.That(DmaRead(0x3006), Is.EqualTo((ushort)0xC000), "TMD3: BUFF and UFLO");
+            Assert.That(DmaRead(0x3002), Is.EqualTo((ushort)0x4200), "TMD1: ERR and STP, OWN clear");
+            Assert.That(ReadRDP() & (CSR0_TXON | CSR0_RXON | CSR0_TINT), Is.EqualTo(CSR0_RXON | CSR0_TINT));
+        }
+
+        // TMD1: ERR, MORE, ONE and DEF are the chip's answer about this packet, and it writes the reserved bit 13 as 0.
+        [Test]
+        public void Transmit_OldAnswersInTheEntry_AreNotKept()
+        {
+            StartWithTwoTransmitEntries();
+            SetTransmitEntry(0, 60, StartOfPacket | EndOfPacket | 0x7C00);
+            WriteRDP(CSR0_TDMD);
+            Assert.That(DmaRead(0x3002), Is.EqualTo((ushort)0x0300));
+        }
+
+        // MODE bit 4: "a collision will be forced ... with a retry error reported in TMD3". It counts in internal loopback.
+        [TestCase(0x0054, true)]    // LOOP, INTL and COLL
+        [TestCase(0x0010, false)]   // COLL alone
+        public void ForcedCollision_IsARetryError_InInternalLoopbackOnly(int mode, bool collides)
+        {
+            BringUpRxTx(new byte[] { 0x08, 0x00, 0x20, 0x01, 0x02, 0x03 }, 0, (ushort)mode);
+            DmaWrite(0x2004, unchecked((ushort)-32));
+            DmaWrite(0x2002, 0x8300);
+            WriteRDP(CSR0_TDMD);
+            Assert.That(DmaRead(0x2006), Is.EqualTo((ushort)(collides ? 0x0400 : 0)), "TMD3: RTRY");
+            Assert.That(DmaRead(0x2002), Is.EqualTo((ushort)(collides ? 0x4300 : 0x0300)));
+            Assert.That(DmaRead(0x3002) & 0x8000, Is.Not.Zero, "nothing comes back");
+        }
+
+        // CSR0 bit 10: RINT "is set when the LANCE updates an entry in the Receive Descriptor Ring". A missed packet
+        // updates none; MISS asks for the interrupt itself.
+        [Test]
+        public void Receive_WithoutABuffer_IsMissed_AndGivesNoRint()
+        {
+            BringUpRxTx(new byte[] { 0x08, 0x00, 0x20, 0x01, 0x02, 0x03 }, 0);
+            WriteRDP(CSR0_INEA);
+            DmaWrite(0x3002, 0);
+            _lance.EnqueueReceivedPacket(Broadcast(60), 60);
+            _lance.Tick();
+            Assert.That(ReadRDP() & (CSR0_MISS | CSR0_ERR | CSR0_RINT | CSR0_INTR), Is.EqualTo(CSR0_MISS | CSR0_ERR | CSR0_INTR));
+            Assert.That(_lance.IsInterruptActive, Is.True);
+        }
+
+        // Receive Ring Buffer Management: a packet longer than the buffer goes on in the next one. STP is in the first
+        // entry only, ENP and MCNT in the last only.
+        [Test]
+        public void Receive_IntoTwoBuffers_MarksTheFirstAndTheLast()
+        {
+            StartWithTwoReceiveEntries(secondIsTheChips: true);
+            byte[] frame = Broadcast(96);
+            _lance.EnqueueReceivedPacket(frame, frame.Length);
+            _lance.Tick();
+
+            Assert.That(DmaRead(0x3002), Is.EqualTo((ushort)0x0200), "first RMD1: STP");
+            Assert.That(DmaRead(0x300A), Is.EqualTo((ushort)0x0100), "second RMD1: ENP");
+            Assert.That(DmaRead(0x300E), Is.EqualTo((ushort)100), "second RMD3: MCNT");
+            Assert.That(_ram.AsSpan(0x5000, 64).SequenceEqual(frame.AsSpan(0, 64)), Is.True);
+            Assert.That(_ram.AsSpan(0x5100, 32).SequenceEqual(frame.AsSpan(64, 32)), Is.True);
+        }
+
+        // RMD1 bit 10: BUFF when "the chip does not own the next buffer while data chaining a received packet".
+        [Test]
+        public void Receive_TheSecondBufferIsTheHosts_IsABufferError()
+        {
+            StartWithTwoReceiveEntries(secondIsTheChips: false);
+            _lance.EnqueueReceivedPacket(Broadcast(96), 96);
+            _lance.Tick();
+            Assert.That(DmaRead(0x3002), Is.EqualTo((ushort)0x4600), "RMD1: ERR, BUFF and STP, no ENP");
+            Assert.That(ReadRDP() & CSR0_RINT, Is.Not.Zero);
+        }
+
+        // RMD1: the error bits are the chip's answer about this packet, so what an earlier packet left is not kept.
+        [Test]
+        public void Receive_AnOldErrorInTheEntry_IsNotKept()
+        {
+            BringUpRxTx(new byte[] { 0x08, 0x00, 0x20, 0x01, 0x02, 0x03 }, 0);
+            DmaWrite(0x3002, 0xFF00);
+            _lance.EnqueueReceivedPacket(Broadcast(60), 60);
+            _lance.Tick();
+            Assert.That(DmaRead(0x3002), Is.EqualTo((ushort)0x0300));
+            Assert.That(DmaRead(0x3006), Is.EqualTo((ushort)64));
+        }
+
+        // MODE bit 3: "If DTCR = 1 during loopback, the host software must append a CRC value to the transmit data. The
+        // receiver checks the CRC on the received data and reports any errors."
+        [TestCase(true)]
+        [TestCase(false)]
+        public void Loopback_WithTheProgramsOwnCrc_TheReceiverChecksIt(bool isRight)
+        {
+            BringUpRxTx(new byte[] { 0x08, 0x00, 0x20, 0x01, 0x02, 0x03 }, 0, 0x004C);
+            for (int i = 0; i < 28; i++)
+            {
+                _ram[0x4000 + i] = (byte)(7 * i);
+            }
+            uint crc = Lance_Crc32(_ram, 0x4000, 28) ^ (isRight ? 0u : 1u);
+            DmaWrite(0x401C, (ushort)crc);
+            DmaWrite(0x401E, (ushort)(crc >> 16));
+            DmaWrite(0x2004, unchecked((ushort)-32));
+            DmaWrite(0x2002, 0x8300);
+            WriteRDP(CSR0_TDMD);
+            Assert.That(DmaRead(0x3002), Is.EqualTo((ushort)(isRight ? 0x0300 : 0x4B00)), "RMD1: CRC and ERR when it is wrong");
+        }
+
+        // CSR3 bit 2, and section 1.8.6: the buffers may begin and end on any byte, and BSWP turns the halves of each word.
+        [TestCase(0x4000u, 31, false)]
+        [TestCase(0x4001u, 32, false)]
+        [TestCase(0x4001u, 31, true)]
+        [TestCase(0x4000u, 32, true)]
+        public void Buffers_MayBeginOnAnyByte_WithAndWithoutByteSwap(uint sendFrom, int bytes, bool isSwapped)
+        {
+            StartWithOneBufferEach();
+            WriteRDP(CSR0_STOP);
+            DmaWrite(0x1000, 0x0044);
+            SelectCSR(1); WriteRDP(0x1000);
+            SelectCSR(3); WriteRDP((ushort)(isSwapped ? 0x0004 : 0));
+            SelectCSR(0); WriteRDP(CSR0_INIT);
+            WriteRDP(CSR0_STRT);
+            uint swap = isSwapped ? 1u : 0u;
+            for (uint i = 0; i < bytes; i++)
+            {
+                _ram[(sendFrom + i) ^ swap] = (byte)(0x80 + i);
+            }
+            DmaWrite(0x2000, 0x6001);
+            DmaWrite(0x3000, (ushort)sendFrom);
+            DmaWrite(0x3004, unchecked((ushort)-bytes));
+            DmaWrite(0x3002, 0x8300);
+
+            WriteRDP(CSR0_TDMD);
+
+            for (uint i = 0; i < bytes; i++)
+            {
+                Assert.That(_ram[(0x6001 + i) ^ swap], Is.EqualTo((byte)(0x80 + i)), $"byte {i}");
+            }
+        }
+
+        // The registers show up a second time 0x100 higher on the ND card (EF01xx and EF00xx).
+        [Test]
+        public void TheSecondPictureOfTheRegisters_AnswersTheSame()
+        {
+            SelectCSR(0);
+            Assert.That(_lance.Read(LANCE_BASE + 0x100), Is.EqualTo(ReadLanceByte(0)));
+            _lance.Write(LANCE_BASE + 0x102, 3);
+            _lance.Write(LANCE_BASE + 0x103, 0);
+            Assert.That(ReadLanceByte(2), Is.EqualTo((byte)3));
+        }
+
+        // The status bits of a transmit entry the host sets.
+        private const int StartOfPacket = 0x0200;
+        private const int EndOfPacket = 0x0100;
+
+        private static byte[] Broadcast(int length)
+        {
+            byte[] frame = new byte[length];
+            for (int i = 0; i < length; i++)
+            {
+                frame[i] = i < 6 ? (byte)0xFF : (byte)i;
+            }
+            return frame;
+        }
+
+        // One receive entry at 0x2000 and two transmit entries at 0x3000, with the buffer at 0x5000.
+        private void StartWithTwoTransmitEntries()
+        {
+            DmaWrite(0x1016, 0x2000);
+            StartWithOneBufferEach();
+        }
+
+        private void SetTransmitEntry(uint entry, int length, int status)
+        {
+            uint address = 0x3000 + (8 * entry);
+            DmaWrite(address, 0x5000);
+            DmaWrite(address + 4, unchecked((ushort)-length));
+            DmaWrite(address + 2, (ushort)(0x8000 | status));
+        }
+
+        // Two receive entries at 0x3000 with buffers of 64 bytes at 0x5000 and 0x5100.
+        private void StartWithTwoReceiveEntries(bool secondIsTheChips)
+        {
+            BringUpRxTx(new byte[] { 0x08, 0x00, 0x20, 0x01, 0x02, 0x03 }, 0);
+            WriteRDP(CSR0_STOP);
+            DmaWrite(0x1012, 0x2000);
+            DmaWrite(0x3004, unchecked((ushort)-64));
+            DmaWrite(0x3008, 0x5100);
+            DmaWrite(0x300C, unchecked((ushort)-64));
+            DmaWrite(0x300A, (ushort)(secondIsTheChips ? 0x8000 : 0));
+            SelectCSR(1); WriteRDP(0x1000);
+            SelectCSR(0); WriteRDP(CSR0_INIT);
+            WriteRDP(CSR0_IDON | CSR0_STRT);
         }
 
         // ── EnqueueReceivedPacket ─────────────────────────────────────────
@@ -823,7 +1084,7 @@ namespace RetroCore.Chips.Amd.Tests
             // Kick the TX poll via TDMD.
             SelectCSR(0); WriteRDP(0x0008); // CSR0_TDMD = 0x0008
             _lance.Tick();
-            _lance.TransmitPoll();
+            _lance.PollTransmitRing();
 
             Assert.That(captured, Is.Not.Null, "OnPacketTransmit must fire when a valid TMD is queued");
             Assert.That(capturedLen, Is.GreaterThanOrEqualTo(40));
@@ -963,7 +1224,7 @@ namespace RetroCore.Chips.Amd.Tests
         }
 
         [Test]
-        public void ReceivePacket_WriteBack_HostRingDescriptor_SetsStpEnpBits()
+        public void Receive_WritesTheRingEntryBack_WithStpAndEnp_AndClearsOwn()
         {
             byte[] mac = { 0x08, 0x00, 0x20, 0x11, 0x22, 0x33 };
             BringUpRxTx(mac, 0);
@@ -1174,7 +1435,7 @@ namespace RetroCore.Chips.Amd.Tests
 
             SelectCSR(0); WriteRDP(0x0008); // TDMD
             _lance.Tick();
-            _lance.TransmitPoll();
+            _lance.PollTransmitRing();
 
             Assert.That(captured, Is.Not.Null);
             Assert.That(capturedLen, Is.EqualTo(44), "40 byte frame + 4 byte FCS");
@@ -1229,7 +1490,7 @@ namespace RetroCore.Chips.Amd.Tests
             SelectCSR(0);
             WriteRDP(0x0008);
             _lance.Tick();
-            _lance.TransmitPoll();
+            _lance.PollTransmitRing();
 
             Assert.That(sent, Is.Not.Null, "nothing was sent");
             Assert.That(sent!.Length, Is.EqualTo(1514));
@@ -1240,7 +1501,7 @@ namespace RetroCore.Chips.Amd.Tests
         public void ProcessNetworkTest_InternalLoopback_FiresBothTinAndRintInterrupts()
         {
             // ProcessNetworkTest(1) is the chip's internal loopback sub-mode —
-            // it calls SetTransmitInterrupt + SetReceiveInterrupt. With INEA
+            // it sets TINT and RINT. With INEA
             // set, the IRQ line must assert and CSR0 must show TINT + RINT.
             byte[] mac = { 0x08, 0x00, 0x20, 0x01, 0x02, 0x03 };
             BringUpRxTx(mac, 0);
@@ -1310,7 +1571,7 @@ namespace RetroCore.Chips.Amd.Tests
 
             SelectCSR(0); WriteRDP(0x0008);
             _lance.Tick();
-            _lance.TransmitPoll();
+            _lance.PollTransmitRing();
 
             int burst = -1;
             for (int i = 0; i + 2 < holds.Count; i++)

@@ -21,6 +21,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
         private const int TrapEntry = 0x197;                // 000627B
         private const uint ProcessSwitchDisabled = 1u << 4;
         private const uint Overflow = 1u << 9;
+        private const uint DescriptorRange = 1u << 25;
         private const uint ProgrammedTrap = 1u << 29;
         private const uint SwitchTimeout = 1u << 30;
         private const uint SwitchError = 1u << 31;
@@ -146,6 +147,28 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
             OracleRunner.MemCell[] memory = [new OracleRunner.MemCell(Local + 8, 4, 0x01020304)];
             Run([0xFE, 0x79, 0x42, 0x50, 0xCD, 0x28], ProgrammedTrap, ProgrammedTrap, instructions: 1, from: 0x691, memory: memory);
             Assert.That((_trapped, _p, _endOfOperation), Is.EqualTo((true, OracleRunner.Program, false)));
+        }
+
+        /// <summary>
+        /// PCOMP of two fields with a width of zero, which is a descriptor range trap (ND-05.009.4, 17.1). With the trap enabled the instruction goes
+        /// to the trap routine itself (007451B), without it to its end.
+        /// </summary>
+        /// <param name="enable">
+        /// The trap enable register.
+        /// </param>
+        /// <param name="traps">
+        /// The trap is expected.
+        /// </param>
+        [TestCase(DescriptorRange, true)]
+        [TestCase(0u, false)]
+        public void EmptyDecimalField(uint enable, bool traps)
+        {
+            Run([0xFE, 0xB3, 0x42, 0x44, 0x03], 0, enable, instructions: 1);
+            Assert.That(_trapped, Is.EqualTo(traps));
+            if (traps)
+            {
+                Assert.That((_status & DescriptorRange, _p), Is.EqualTo((DescriptorRange, OracleRunner.Program)));
+            }
         }
 
         private const uint TrapHandlers = 0x3000;           // THA

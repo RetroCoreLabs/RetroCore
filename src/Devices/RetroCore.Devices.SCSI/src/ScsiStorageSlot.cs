@@ -427,9 +427,8 @@ namespace RetroCore.Devices.SCSI
         }
 
         /// <summary>
-        /// Takes the media out of a target. A tape or CD-ROM drive stays on the bus, so the guest
-        /// sees an empty drive, as a real drive with no medium still answers selection. A hard disk
-        /// has no removable medium, so taking its image away takes the drive off the bus too.
+        /// Takes the media out of a target. A tape or CD-ROM drive stays on the bus, so the guest sees an
+        /// empty drive, as a real drive with no medium still answers selection.
         /// </summary>
         /// <param name="unit">
         /// The target ID.
@@ -437,6 +436,9 @@ namespace RetroCore.Devices.SCSI
         /// <returns>
         /// <c>true</c> when media was mounted.
         /// </returns>
+        /// <remarks>
+        /// A hard disk has no removable medium, so taking its image away takes the drive off the bus too.
+        /// </remarks>
         public bool Unmount(int unit)
         {
             if (!IsMounted(unit)) return false;

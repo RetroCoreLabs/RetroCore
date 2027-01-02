@@ -39,9 +39,9 @@ namespace RetroCore.Chips.Motorola.Tests.Video
     [Category("VDGRendering")]
     public class MC6847RenderingTests
     {
-        private const int W = 256;
-        private const int H = 192;
-        private const uint RGB = 0x00FFFFFFu;
+        private const int Width = 256;
+        private const int Height = 192;
+        private const uint Rgb = 0x00FFFFFFu;
 
         // Render palette (the chip's colours_array). These are the values the VDG
         // writes; the power-on fill (0x08FF08) is deliberately different so an
@@ -49,21 +49,21 @@ namespace RetroCore.Chips.Motorola.Tests.Video
         // The colours are worked out from the voltages in the MC6847 data sheet, page 3 and
         // figure 10, as a television shows them; the calculation is with colours_array, and
         // MC6847ColourTests works each one out again.
-        private const uint GREEN = 0x1BFF00;
-        private const uint YELLOW = 0xFFFF1F;
-        private const uint BLUE = 0x3C12FF;
-        private const uint RED = 0xB9003C;
-        private const uint BUFF = 0xFFFFFF;   // "white"/buff
-        private const uint CYAN = 0x1BD999;
-        private const uint MAGENTA = 0xFF2FFF;
-        private const uint ORANGE = 0xFF8300;
-        private const uint BLACK = 0x000000;
-        private const uint RESET_FILL = 0x08FF08;   // power-on fill, never rendered (distinct from rendered green)
+        private const uint Green = 0x1BFF00;
+        private const uint Yellow = 0xFFFF1F;
+        private const uint Blue = 0x3C12FF;
+        private const uint Red = 0xB9003C;
+        private const uint Buff = 0xFFFFFF;   // "white"/buff
+        private const uint Cyan = 0x1BD999;
+        private const uint Magenta = 0xFF2FFF;
+        private const uint Orange = 0xFF8300;
+        private const uint Black = 0x000000;
+        private const uint NeverDrawn = 0x08FF08;   // power-on fill, never rendered (distinct from rendered green)
 
         // PIA1-PB mode bits as the VDG consumes them (already shifted right by 3
         // so bit4 = ¬A/G, bit3 = GM2, bit2 = GM1, bit1 = GM0, bit0 = CSS).
-        private const byte AG = 0x10;     // ¬A/G : graphics
-        private const byte CSS = 0x01;    // colour-set select
+        private const byte Graphics = 0x10;     // ¬A/G : graphics
+        private const byte Css = 0x01;    // colour-set select
 
         private MC6847VDG _vdg = null!;
         private byte[] _vram = null!;
@@ -77,7 +77,7 @@ namespace RetroCore.Chips.Motorola.Tests.Video
             // SAM default video base is offset 2 → $0400. Keep it; fill from there.
         }
 
-        private uint Px(int x, int y) => _vdg.DisplayMemory[y * W + x] & RGB;
+        private uint Px(int x, int y) => _vdg.DisplayMemory[y * Width + x] & Rgb;
 
         private void FillVram(byte value)
         {
@@ -97,8 +97,8 @@ namespace RetroCore.Chips.Motorola.Tests.Video
         {
             int n = 0;
             uint[] fb = _vdg.DisplayMemory;
-            for (int i = 0; i < W * H; i++)
-                if ((fb[i] & RGB) == RESET_FILL) n++;
+            for (int i = 0; i < Width * Height; i++)
+                if ((fb[i] & Rgb) == NeverDrawn) n++;
             return n;
         }
 
@@ -109,12 +109,12 @@ namespace RetroCore.Chips.Motorola.Tests.Video
         {
             // RG6 = GM2 GM1 GM0 = 1 1 1 → PB mode 0x10 | 0x0E. 256×192, 1bpp.
             _vdg.UpdateFromSam(vdgMode: 6, vdgDisplayOffset: 2);   // SAM G6R
-            _vdg.UpdateFromPia((byte)(AG | 0x0E));                 // ¬A/G + GM2/1/0
+            _vdg.UpdateFromPia((byte)(Graphics | 0x0E));                 // ¬A/G + GM2/1/0
             FillVram(0xFF);
             RenderFrame();
 
-            Assert.That(Px(0, 0), Is.EqualTo(GREEN), "RG6 set bits → green (CSS=0).");
-            Assert.That(Px(W - 1, H - 1), Is.EqualTo(GREEN), "RG6 must paint the bottom-right corner.");
+            Assert.That(Px(0, 0), Is.EqualTo(Green), "RG6 set bits → green (CSS=0).");
+            Assert.That(Px(Width - 1, Height - 1), Is.EqualTo(Green), "RG6 must paint the bottom-right corner.");
             Assert.That(UnrenderedPixelCount(), Is.EqualTo(0), "RG6 must fully cover 256×192.");
         }
 
@@ -122,12 +122,12 @@ namespace RetroCore.Chips.Motorola.Tests.Video
         public void RG6_Pmode4_AllClear_IsBlack()
         {
             _vdg.UpdateFromSam(6, 2);
-            _vdg.UpdateFromPia((byte)(AG | 0x0E));
+            _vdg.UpdateFromPia((byte)(Graphics | 0x0E));
             FillVram(0x00);
             RenderFrame();
 
-            Assert.That(Px(0, 0), Is.EqualTo(BLACK));
-            Assert.That(Px(W - 1, H - 1), Is.EqualTo(BLACK));
+            Assert.That(Px(0, 0), Is.EqualTo(Black));
+            Assert.That(Px(Width - 1, Height - 1), Is.EqualTo(Black));
             Assert.That(UnrenderedPixelCount(), Is.EqualTo(0), "RG6 all-clear must still cover the screen (black).");
         }
 
@@ -135,11 +135,11 @@ namespace RetroCore.Chips.Motorola.Tests.Video
         public void RG6_CSS1_SetBits_AreBuff()
         {
             _vdg.UpdateFromSam(6, 2);
-            _vdg.UpdateFromPia((byte)(AG | 0x0E | CSS));
+            _vdg.UpdateFromPia((byte)(Graphics | 0x0E | Css));
             FillVram(0xFF);
             RenderFrame();
 
-            Assert.That(Px(0, 0), Is.EqualTo(BUFF), "RG6 set bits with CSS=1 → buff/white.");
+            Assert.That(Px(0, 0), Is.EqualTo(Buff), "RG6 set bits with CSS=1 → buff/white.");
         }
 
         [Test]
@@ -149,12 +149,12 @@ namespace RetroCore.Chips.Motorola.Tests.Video
             // stretched ×2 in BOTH axes to fill 256×192. This is the common
             // BASIC PMODE 0 used by many tape games.
             _vdg.UpdateFromSam(3, 2);                 // SAM mode for G2R
-            _vdg.UpdateFromPia((byte)(AG | 0x06));
+            _vdg.UpdateFromPia((byte)(Graphics | 0x06));
             FillVram(0xFF);
             RenderFrame();
 
-            Assert.That(Px(0, 0), Is.EqualTo(GREEN));
-            Assert.That(Px(W - 1, H - 1), Is.EqualTo(GREEN),
+            Assert.That(Px(0, 0), Is.EqualTo(Green));
+            Assert.That(Px(Width - 1, Height - 1), Is.EqualTo(Green),
                 "RG2/PMODE0 must scale to the full 256×192 — bottom-right corner must be rendered.");
             Assert.That(UnrenderedPixelCount(), Is.EqualTo(0),
                 "RG2/PMODE0 must leave no un-rendered (power-on-fill) pixels.");
@@ -168,15 +168,15 @@ namespace RetroCore.Chips.Motorola.Tests.Video
             // CG6 = GM2 GM1 GM0 = 1 1 0 → PB 0x10 | 0x0C. 128×192, 2bpp.
             // Byte 0b00_01_10_11 = 0x1B → colours {green,yellow,blue,red}.
             _vdg.UpdateFromSam(6, 2);                 // SAM G6C shares SAM mode 6
-            _vdg.UpdateFromPia((byte)(AG | 0x0C));
+            _vdg.UpdateFromPia((byte)(Graphics | 0x0C));
             FillVram(0x1B);
             RenderFrame();
 
             // Each 2-bit element is 2 pixels wide (128 native × 2 = 256).
-            Assert.That(Px(0, 0), Is.EqualTo(GREEN), "bits 00 → green");
-            Assert.That(Px(2, 0), Is.EqualTo(YELLOW), "bits 01 → yellow");
-            Assert.That(Px(4, 0), Is.EqualTo(BLUE), "bits 10 → blue");
-            Assert.That(Px(6, 0), Is.EqualTo(RED), "bits 11 → red");
+            Assert.That(Px(0, 0), Is.EqualTo(Green), "bits 00 → green");
+            Assert.That(Px(2, 0), Is.EqualTo(Yellow), "bits 01 → yellow");
+            Assert.That(Px(4, 0), Is.EqualTo(Blue), "bits 10 → blue");
+            Assert.That(Px(6, 0), Is.EqualTo(Red), "bits 11 → red");
             Assert.That(UnrenderedPixelCount(), Is.EqualTo(0), "CG6 must fully cover 256×192.");
         }
 
@@ -184,14 +184,14 @@ namespace RetroCore.Chips.Motorola.Tests.Video
         public void CG6_Pmode3_ColourSet1_DecodesFourColours()
         {
             _vdg.UpdateFromSam(6, 2);
-            _vdg.UpdateFromPia((byte)(AG | 0x0C | CSS));
+            _vdg.UpdateFromPia((byte)(Graphics | 0x0C | Css));
             FillVram(0x1B);
             RenderFrame();
 
-            Assert.That(Px(0, 0), Is.EqualTo(BUFF), "bits 00, CSS=1 → buff");
-            Assert.That(Px(2, 0), Is.EqualTo(CYAN), "bits 01, CSS=1 → cyan");
-            Assert.That(Px(4, 0), Is.EqualTo(MAGENTA), "bits 10, CSS=1 → magenta");
-            Assert.That(Px(6, 0), Is.EqualTo(ORANGE), "bits 11, CSS=1 → orange");
+            Assert.That(Px(0, 0), Is.EqualTo(Buff), "bits 00, CSS=1 → buff");
+            Assert.That(Px(2, 0), Is.EqualTo(Cyan), "bits 01, CSS=1 → cyan");
+            Assert.That(Px(4, 0), Is.EqualTo(Magenta), "bits 10, CSS=1 → magenta");
+            Assert.That(Px(6, 0), Is.EqualTo(Orange), "bits 11, CSS=1 → orange");
         }
 
         [Test]
@@ -206,7 +206,7 @@ namespace RetroCore.Chips.Motorola.Tests.Video
             // data at native row 150 and require it to appear near the bottom —
             // only possible if all 192 rows are fetched.
             _vdg.UpdateFromSam(6, 2);                 // SAM V=6 → 192 rows, 32 B/row
-            _vdg.UpdateFromPia((byte)(AG | 0x08));    // ¬A/G=1, GM=100 → CG (2bpp)
+            _vdg.UpdateFromPia((byte)(Graphics | 0x08));    // ¬A/G=1, GM=100 → CG (2bpp)
 
             FillVram(0x00);                           // bits 00 → green everywhere
             // SAM base = offset 2 → $0400. Native row 150 = +150*32 bytes.
@@ -215,8 +215,8 @@ namespace RetroCore.Chips.Motorola.Tests.Video
 
             RenderFrame();
 
-            Assert.That(Px(0, 0), Is.EqualTo(GREEN), "Top row (native row 0 = 0x00) → green.");
-            Assert.That(Px(0, 150), Is.EqualTo(RED),
+            Assert.That(Px(0, 0), Is.EqualTo(Green), "Top row (native row 0 = 0x00) → green.");
+            Assert.That(Px(0, 150), Is.EqualTo(Red),
                 "Native row 150 (only reachable with 192-row SAM V=6 geometry) must render red at scanline 150.");
             Assert.That(UnrenderedPixelCount(), Is.EqualTo(0), "V=6 CG must cover the full 256×192.");
         }
@@ -227,12 +227,12 @@ namespace RetroCore.Chips.Motorola.Tests.Video
             // CG3 = GM2 GM1 GM0 = 1 0 0 → PB 0x10 | 0x08. 128×96, 2bpp. Must
             // scale to fill 256×192 (BASIC PMODE 1).
             _vdg.UpdateFromSam(4, 2);
-            _vdg.UpdateFromPia((byte)(AG | 0x08));
+            _vdg.UpdateFromPia((byte)(Graphics | 0x08));
             FillVram(0x00);   // all bits 00 → green (CSS0)
             RenderFrame();
 
-            Assert.That(Px(0, 0), Is.EqualTo(GREEN));
-            Assert.That(Px(W - 1, H - 1), Is.EqualTo(GREEN),
+            Assert.That(Px(0, 0), Is.EqualTo(Green));
+            Assert.That(Px(Width - 1, Height - 1), Is.EqualTo(Green),
                 "CG3/PMODE1 must scale to the full 256×192.");
             Assert.That(UnrenderedPixelCount(), Is.EqualTo(0));
         }
@@ -252,8 +252,8 @@ namespace RetroCore.Chips.Motorola.Tests.Video
 
             // The whole cell grid is filled green; black background only where a
             // block bit is clear (none here).
-            Assert.That(Px(0, 0), Is.EqualTo(GREEN), "SG4 all-blocks-on top-left → green.");
-            Assert.That(Px(4, 6), Is.EqualTo(GREEN), "SG4 bottom-right sub-block → green.");
+            Assert.That(Px(0, 0), Is.EqualTo(Green), "SG4 all-blocks-on top-left → green.");
+            Assert.That(Px(4, 6), Is.EqualTo(Green), "SG4 bottom-right sub-block → green.");
         }
 
         [Test]
@@ -266,7 +266,7 @@ namespace RetroCore.Chips.Motorola.Tests.Video
             FillVram(0xBF);
             RenderFrame();
 
-            Assert.That(Px(0, 0), Is.EqualTo(RED), "SG4 colour bits 011 → red.");
+            Assert.That(Px(0, 0), Is.EqualTo(Red), "SG4 colour bits 011 → red.");
         }
 
         [Test]
@@ -279,7 +279,7 @@ namespace RetroCore.Chips.Motorola.Tests.Video
             FillVram(0x80);
             RenderFrame();
 
-            Assert.That(Px(0, 0), Is.EqualTo(BLACK), "SG4 with no blocks set → black cell.");
+            Assert.That(Px(0, 0), Is.EqualTo(Black), "SG4 with no blocks set → black cell.");
         }
 
         // ── Alphanumeric ────────────────────────────────────────────────────
@@ -300,8 +300,8 @@ namespace RetroCore.Chips.Motorola.Tests.Video
                 for (int x = 0; x < 8; x++)
                 {
                     uint p = Px(x, y);
-                    if (p == GREEN) anyGreen = true;
-                    if (p == BLACK) anyBlack = true;
+                    if (p == Green) anyGreen = true;
+                    if (p == Black) anyBlack = true;
                 }
             Assert.That(anyGreen, Is.True, "Alpha CSS=0 glyph must have green foreground pixels.");
             Assert.That(anyBlack, Is.True, "Alpha glyph cell must have black background pixels.");
@@ -310,7 +310,7 @@ namespace RetroCore.Chips.Motorola.Tests.Video
         // ── Semigraphics-6 (¬INT/EXT) + per-byte mode mixing ────────────────
 
         // PIA1-PB GM0 / ¬INT/EXT bit (pre-shifted: bit1). Selects SG6 over SG4.
-        private const byte EXT = 0x02;
+        private const byte External = 0x02;
 
         [Test]
         public void Sg6_ViaExternalMode_ColourFromTopTwoBits()
@@ -319,11 +319,11 @@ namespace RetroCore.Chips.Motorola.Tests.Video
             // semigraphics-6 cell: colour = bits 7-6 (+CSS), 2×3 block in bits 5-0.
             // 0xFF → colour bits 11 = index 3 (red, CSS=0), all blocks on.
             _vdg.UpdateFromSam(0, 2);
-            _vdg.UpdateFromPia(EXT);
+            _vdg.UpdateFromPia(External);
             FillVram(0xFF);
             RenderFrame();
 
-            Assert.That(Px(0, 0), Is.EqualTo(RED),
+            Assert.That(Px(0, 0), Is.EqualTo(Red),
                 "SG6 0xFF → colour bits 11 → red (CSS=0); proves EXT selects SG6, not SG4 (which would be orange).");
         }
 
@@ -335,12 +335,12 @@ namespace RetroCore.Chips.Motorola.Tests.Video
             // third of the cell (rows 0-3) left half must be drawn. With the old
             // 5-bit mask (0x1f) L5 was discarded and the cell came out blank.
             _vdg.UpdateFromSam(0, 2);
-            _vdg.UpdateFromPia(EXT);
+            _vdg.UpdateFromPia(External);
             FillVram(0xA0);
             RenderFrame();
 
-            Assert.That(Px(0, 0), Is.EqualTo(BLUE), "SG6 L5 → top-third left half must render (blue).");
-            Assert.That(Px(0, 8), Is.EqualTo(BLACK), "SG6 with only L5 set → bottom third stays black.");
+            Assert.That(Px(0, 0), Is.EqualTo(Blue), "SG6 L5 → top-third left half must render (blue).");
+            Assert.That(Px(0, 8), Is.EqualTo(Black), "SG6 with only L5 set → bottom third stays black.");
         }
 
         [Test]
@@ -352,21 +352,21 @@ namespace RetroCore.Chips.Motorola.Tests.Video
             // own per-byte modes side by side.
             _vdg.UpdateFromSam(0, 2);
             _vdg.UpdateFromPia(0x00);   // alpha/SG4, CSS=0
-            const int baseAddr = 0x0400;   // SAM offset 2 → $0400
-            _vram[baseAddr + 0] = 0x0F;    // alphanumeric glyph
-            _vram[baseAddr + 1] = 0xBF;    // SG4: colour 011 (red) + all blocks
+            const int TextScreen = 0x0400;   // SAM offset 2 → $0400
+            _vram[TextScreen + 0] = 0x0F;    // alphanumeric glyph
+            _vram[TextScreen + 1] = 0xBF;    // SG4: colour 011 (red) + all blocks
             RenderFrame();
 
             // Cell 1 (pixels 8..15) is a solid red SG4 block.
-            Assert.That(Px(8, 0), Is.EqualTo(RED), "Cell 1 must render as an SG4 red block.");
+            Assert.That(Px(8, 0), Is.EqualTo(Red), "Cell 1 must render as an SG4 red block.");
             // Cell 0 (pixels 0..7) is text: green foreground + black background.
             bool cell0Green = false, cell0Black = false;
             for (int yy = 0; yy < 12; yy++)
                 for (int xx = 0; xx < 8; xx++)
                 {
                     uint p = Px(xx, yy);
-                    if (p == GREEN) cell0Green = true;
-                    if (p == BLACK) cell0Black = true;
+                    if (p == Green) cell0Green = true;
+                    if (p == Black) cell0Black = true;
                 }
             Assert.That(cell0Green && cell0Black, Is.True,
                 "Cell 0 must render as an alphanumeric glyph (green on black) in the same row as the SG4 cell.");
@@ -382,19 +382,19 @@ namespace RetroCore.Chips.Motorola.Tests.Video
             // bytes. This must render as text colours (green / black), NEVER as
             // coloured semigraphics blocks on a red background.
             _vdg.UpdateFromSam(0, 2);
-            _vdg.UpdateFromPia(EXT);    // ¬A/G=0, ¬INT/EXT=1 → ALPHA_EXTERNAL
+            _vdg.UpdateFromPia(External);    // ¬A/G=0, ¬INT/EXT=1 → ALPHA_EXTERNAL
             FillVram(0x60);             // NitrOS-9 blank cell (inverse space)
             _vram[0x0400] = 0x01;       // a text glyph (bit7 clear) in cell 0
             RenderFrame();
 
             // No pixel anywhere may be one of the semigraphics/graphics colours —
             // the console is monochrome green text.
-            uint[] forbidden = { RED, BLUE, YELLOW, MAGENTA, CYAN, ORANGE };
-            for (int i = 0; i < W * H; i++)
+            uint[] forbidden = { Red, Blue, Yellow, Magenta, Cyan, Orange };
+            for (int i = 0; i < Width * Height; i++)
             {
-                uint p = _vdg.DisplayMemory[i] & RGB;
-                foreach (uint bad in forbidden)
-                    Assert.That(p, Is.Not.EqualTo(bad),
+                uint p = _vdg.DisplayMemory[i] & Rgb;
+                for (int colour = 0; colour < forbidden.Length; colour++)
+                    Assert.That(p, Is.Not.EqualTo(forbidden[colour]),
                         "Alphanumeric console must never render a semigraphics/graphics colour (e.g. the maroon RED background bug).");
             }
         }
@@ -419,7 +419,7 @@ namespace RetroCore.Chips.Motorola.Tests.Video
             _vdg.OnVsync += _ => vsyncs++;
 
             _vdg.UpdateFromSam(6, 2);
-            _vdg.UpdateFromPia((byte)(AG | 0x0E));   // RG6
+            _vdg.UpdateFromPia((byte)(Graphics | 0x0E));   // RG6
             FillVram(0xFF);
 
             // Render the top ~96 scanlines of the field in RG6.
@@ -434,9 +434,9 @@ namespace RetroCore.Chips.Motorola.Tests.Video
             int guard = 0;
             while (vsyncs == 0 && guard++ < 100_000) _vdg.Tick(1);
 
-            Assert.That(Px(0, 10), Is.EqualTo(GREEN),
+            Assert.That(Px(0, 10), Is.EqualTo(Green),
                 "Top band (rendered before the switch) must stay RG6 green.");
-            Assert.That(Px(0, 180), Is.EqualTo(ORANGE),
+            Assert.That(Px(0, 180), Is.EqualTo(Orange),
                 "Bottom band (rendered after the switch) must be the new mode — SG4 colour 111 (orange).");
         }
 
@@ -452,8 +452,8 @@ namespace RetroCore.Chips.Motorola.Tests.Video
             FillVram(0x01);            // 'A' in every cell
             RenderFrame();
 
-            Assert.That(Px(4, 3), Is.EqualTo(GREEN), "'A' apex dot must be on scan row 3 (authentic font_6847 position).");
-            Assert.That(Px(4, 2), Is.EqualTo(BLACK), "Scan row 2 of 'A' must be blank — text must not sit one pixel high.");
+            Assert.That(Px(4, 3), Is.EqualTo(Green), "'A' apex dot must be on scan row 3 (authentic font_6847 position).");
+            Assert.That(Px(4, 2), Is.EqualTo(Black), "Scan row 2 of 'A' must be blank — text must not sit one pixel high.");
         }
 
         [Test]
@@ -470,7 +470,7 @@ namespace RetroCore.Chips.Motorola.Tests.Video
             int green = 0;
             for (int y = 0; y < 12; y++)
                 for (int x = 0; x < 8; x++)
-                    if (Px(x, y) == GREEN) green++;
+                    if (Px(x, y) == Green) green++;
             Assert.That(green, Is.GreaterThan(0), "Inverse-video cell must show green background.");
         }
     }

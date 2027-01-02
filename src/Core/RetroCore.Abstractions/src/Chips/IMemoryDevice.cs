@@ -45,17 +45,12 @@ namespace RetroCore.Abstractions.Chips
         /// dumpers) so peeking at a status register doesn't accidentally
         /// clear it. NEVER called on the normal execution/boot path — only by
         /// debug surfaces — so overriding it cannot change emulation behaviour.
-        /// <para>Default implementation forwards to <see cref="ReadByte"/>.
-        /// MUST be overridden whenever the real <see cref="ReadByte"/> has ANY
-        /// side effect — FIFO advance, flag/interrupt clear, register-pointer
-        /// move, time refresh, blocking sleep, etc. Before relying on the
-        /// default, check the chip's ReadByte for such effects; if present,
-        /// override here to return the same value while skipping every
-        /// mutation. A register so affected should also be tagged
-        /// <c>RegisterAccess.ReadHasSideEffects</c>.</para>
+        /// <para>Every device writes its own. It gives the value <see cref="ReadByte"/> would give and leaves out
+        /// everything else that read does: moving on a queue, clearing a flag or an interrupt, moving a register pointer.
+        /// A register whose real read does such a thing is tagged <c>RegisterAccess.ReadHasSideEffects</c>.</para>
         /// </summary>
         /// <param name="address">Address to peek.</param>
-        byte PeekByte(uint address) => ReadByte(address);
+        byte PeekByte(uint address);
 
         /// <summary>Write one byte to the given physical address.</summary>
         void WriteByte(uint address, byte value);

@@ -120,6 +120,15 @@ namespace RetroCore.CPU.ND500
                 }
             }
 
+            // Too large: the ND-500 stores the largest number, or the most negative one for a negative number to an odd power (001703B to 001706B). The manual has the least
+            // significant part (6.5.1, O), and so has the ND-5000; this is right after the microprogram and Norsk Data's test program N500-VERIFY, module FLOAT-FUNC, which has
+            // 7F, 7FFF and 7FFFFFFF with O in its tables for the ND-500/I.
+            if (overflow && cpu.Generation == Servicer.Nd500Generation.ND500)
+            {
+                long largest = (1L << (fi.DataWidth * 8 - 1)) - 1;
+                result = baseValue < 0 && (exponent & 1) != 0 ? ~largest : largest;
+            }
+
             // Mask result to data type size
             uint maskedResult = MaskToDataType((uint)result, fi.DataType);
             WriteIntegerRegister(fi.TargetRegister, maskedResult);

@@ -55,6 +55,12 @@ namespace RetroCore.CPU.ND500
             uint dividend = (uint)ReadOperandValue(fi.Operands[0], DataType.W, 4);
             uint divisor = (uint)ReadOperandValue(fi.Operands[1], DataType.W, 4);
 
+            // A constant cannot take the quotient.
+            if (QuotientRefused(fi.Operands[2], divisor == 0))
+            {
+                return;
+            }
+
             // Check for divide by zero
             if (divisor == 0)
             {

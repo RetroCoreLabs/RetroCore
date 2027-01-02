@@ -147,7 +147,7 @@ namespace RetroCore.Chips.MOS.Tests
         {
             MOS6522VIA via = ViaRig.NewChip();
             Assert.That(via.InterruptAck(value), Is.False, "nothing is set");
-            via.TriggerIrq(IrqFlags.MASK_ALL);
+            via.TriggerIrq(IrqFlags.AllSources);
             via.Tick();
             Assert.That(via.InterruptAck(value), Is.False, "nothing is enabled");
             ViaRig.Put(via, ViaRig.Enables, 0x82);

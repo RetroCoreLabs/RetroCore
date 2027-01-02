@@ -17,13 +17,12 @@ namespace RetroCore.Devices.SCSI.Tests
 {
     [TestFixture]
     [Category("SCSI")]
-#pragma warning disable CS0618 // SCSIHDDMicropolis + SCSIHDDMicropolisPresets are intentionally obsolete-but-tested
     public class SCSIDevicePresetsTests
     {
         [Test]
         public void Micropolis1375ND_MatchesVerifiedCapacity()
         {
-            var config = SCSIDevicePresets.Micropolis1375_ND;
+            SCSIDeviceConfig config = SCSIDevicePresets.Micropolis1375NorskData;
 
             Assert.That(config.Cylinders, Is.EqualTo(898));
             Assert.That(config.Heads, Is.EqualTo(8));
@@ -45,7 +44,7 @@ namespace RetroCore.Devices.SCSI.Tests
         [Test]
         public void Micropolis1375_StandardGeometry()
         {
-            var config = SCSIDevicePresets.Micropolis1375;
+            SCSIDeviceConfig config = SCSIDevicePresets.Micropolis1375;
 
             Assert.That(config.Cylinders, Is.EqualTo(898));
             Assert.That(config.Heads, Is.EqualTo(8));
@@ -57,8 +56,8 @@ namespace RetroCore.Devices.SCSI.Tests
         [Test]
         public void Micropolis1375_NDAndStandard_SameBytesPerTrack()
         {
-            var nd = SCSIDevicePresets.Micropolis1375_ND;
-            var std = SCSIDevicePresets.Micropolis1375;
+            SCSIDeviceConfig nd = SCSIDevicePresets.Micropolis1375NorskData;
+            SCSIDeviceConfig std = SCSIDevicePresets.Micropolis1375;
 
             int ndBytesPerTrack = nd.SectorsPerTrack * nd.SectorBytes;
             int stdBytesPerTrack = std.SectorsPerTrack * std.SectorBytes;
@@ -71,7 +70,7 @@ namespace RetroCore.Devices.SCSI.Tests
         [Test]
         public void Micropolis1355_Sun2Geometry()
         {
-            var config = SCSIDevicePresets.Micropolis1355;
+            SCSIDeviceConfig config = SCSIDevicePresets.Micropolis1355;
 
             Assert.That(config.Cylinders, Is.EqualTo(1018));
             Assert.That(config.Heads, Is.EqualTo(8));
@@ -81,24 +80,25 @@ namespace RetroCore.Devices.SCSI.Tests
         }
 
         [Test]
+        [Obsolete("Tests a class that is obsolete itself: SCSIHDDMicropolisPresets is obsolete")]
         public void FromMicropolisType_MapsAllVariants()
         {
-            var m1375 = SCSIHDDMicropolisPresets.FromMicropolisType(SCSIHDDMicropolis.MicropolisType.MICORPOL_1375);
+            SCSIDeviceConfig m1375 = SCSIHDDMicropolisPresets.FromMicropolisType(SCSIHDDMicropolis.MicropolisType.Micropolis1375);
             Assert.That(m1375.SectorsPerTrack, Is.EqualTo(36));
             Assert.That(m1375.SectorBytes, Is.EqualTo(512));
 
-            var m1375nd = SCSIHDDMicropolisPresets.FromMicropolisType(SCSIHDDMicropolis.MicropolisType.MICORPOL_1375_ND);
+            SCSIDeviceConfig m1375nd = SCSIHDDMicropolisPresets.FromMicropolisType(SCSIHDDMicropolis.MicropolisType.Micropolis1375NorskData);
             Assert.That(m1375nd.SectorsPerTrack, Is.EqualTo(18));
             Assert.That(m1375nd.SectorBytes, Is.EqualTo(1024));
 
-            var m1355 = SCSIHDDMicropolisPresets.FromMicropolisType(SCSIHDDMicropolis.MicropolisType.MICORPOL_1355);
+            SCSIDeviceConfig m1355 = SCSIHDDMicropolisPresets.FromMicropolisType(SCSIHDDMicropolis.MicropolisType.Micropolis1355);
             Assert.That(m1355.Cylinders, Is.EqualTo(1018));
         }
 
         [Test]
         public void GetPreset_CaseInsensitive()
         {
-            var config = SCSIDevicePresets.GetPreset("micropolis1355");
+            SCSIDeviceConfig? config = SCSIDevicePresets.GetPreset("micropolis1355");
             Assert.That(config, Is.Not.Null);
             Assert.That(config!.Cylinders, Is.EqualTo(1018));
         }
@@ -106,7 +106,7 @@ namespace RetroCore.Devices.SCSI.Tests
         [Test]
         public void GetPreset_Unknown_ReturnsNull()
         {
-            var config = SCSIDevicePresets.GetPreset("NoSuchDrive");
+            SCSIDeviceConfig? config = SCSIDevicePresets.GetPreset("NoSuchDrive");
             Assert.That(config, Is.Null);
         }
 
@@ -124,8 +124,8 @@ namespace RetroCore.Devices.SCSI.Tests
         [Test]
         public void GetPreset_ReturnsClone_NotReference()
         {
-            var a = SCSIDevicePresets.GetPreset("Micropolis1375");
-            var b = SCSIDevicePresets.GetPreset("Micropolis1375");
+            SCSIDeviceConfig? a = SCSIDevicePresets.GetPreset("Micropolis1375");
+            SCSIDeviceConfig? b = SCSIDevicePresets.GetPreset("Micropolis1375");
 
             a!.Vendor = "MODIFIED";
             Assert.That(b!.Vendor, Is.EqualTo("MICROPOL"));
@@ -147,7 +147,7 @@ namespace RetroCore.Devices.SCSI.Tests
         [Test]
         public void GenericCDROM_HasCorrectType()
         {
-            var config = SCSIDevicePresets.GenericCDROM;
+            SCSIDeviceConfig config = SCSIDevicePresets.GenericCDROM;
             Assert.That(config.DeviceType, Is.EqualTo(SCSIDeviceType.CDROM));
             Assert.That(config.Removable, Is.True);
             Assert.That(config.SectorBytes, Is.EqualTo(2048));
@@ -156,7 +156,7 @@ namespace RetroCore.Devices.SCSI.Tests
         [Test]
         public void EmulexMT02_HasFixedBlocks()
         {
-            var config = SCSIDevicePresets.EmulexMT02;
+            SCSIDeviceConfig config = SCSIDevicePresets.EmulexMT02;
             Assert.That(config.DeviceType, Is.EqualTo(SCSIDeviceType.Tape));
             Assert.That(config.FixedBlockOnly, Is.True);
             Assert.That(config.WriteProtected, Is.True);
@@ -167,11 +167,10 @@ namespace RetroCore.Devices.SCSI.Tests
         [Test]
         public void AdaptecACB4000_NoInquiry()
         {
-            var config = SCSIDevicePresets.AdaptecACB4000;
+            SCSIDeviceConfig config = SCSIDevicePresets.AdaptecACB4000;
             Assert.That(config.NoInquiry, Is.True);
             Assert.That(config.NonExtendedSense, Is.True);
             Assert.That(config.CapacityFromImage, Is.True);
         }
     }
-#pragma warning restore CS0618
 }

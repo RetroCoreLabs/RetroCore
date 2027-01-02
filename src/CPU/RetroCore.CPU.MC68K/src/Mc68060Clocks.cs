@@ -17,15 +17,13 @@ namespace RetroCore.CPU.MC68K
     /// https://www.nxp.com/docs/en/data-sheet/MC68060UM.pdf: tables 10-2 to 10-4 for the classes and 10-5 to 10-26 for
     /// the clocks. How they are put together is in <see cref="Mc68060Pipeline"/>.</para>
     /// <para><b>What the tables assume</b> (section 10.2): every access is a hit in the caches, aligned operands, and nothing
-    /// to wait for. Bus cycles are counted beside the tables.</para>
+    /// to wait for. Bus cycles are counted beside the tables, and so are the clocks of an operand that is not aligned.</para>
     /// <para><b>Worked out from the tables</b></para>
     ///  - CPUSH: its times are for a cache full of changed lines, and every line is ten clocks of them (5,394 clocks for
     ///    512 lines). The lines are bus cycles here, so they are taken out.
     ///  - TAS and CAS always go to the bus, with one read and one write. Those four clocks are in their times, and are taken
     ///    out because they are counted as bus cycles.
     ///  - MOVE16: 11 clocks when its line is in the cache, of which five are the bus cycles of the line it writes.
-    /// <para><b>Not counted</b></para>
-    ///  - The one or two clocks more for an operand that is not aligned.
     ///  - Word divides take "at most" 22 clocks; they always do here.
     /// </remarks>
     internal static class Mc68060Clocks

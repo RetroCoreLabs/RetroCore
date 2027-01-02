@@ -78,6 +78,8 @@ namespace RetroCore.Desktop.Tests.Avalonia
             public uint EndPort => 0x100;
 
             public byte ReadPort(uint port) => 0;
+
+            public byte PeekPort(uint port) => ReadPort(port);
             public void WritePort(uint port, byte value) { }
             public bool IsMappedPort(uint port) => port == StartPort;
             public void Reset() { }

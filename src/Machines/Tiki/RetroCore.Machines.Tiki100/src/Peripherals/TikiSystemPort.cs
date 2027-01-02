@@ -83,6 +83,12 @@ namespace RetroCore.Machines.Tiki100.Peripherals
         public byte ReadPort(uint port) => 0xFF;
 
         /// <inheritdoc/>
+        /// <remarks>
+        /// A read of this part changes nothing, so the debug read gives what the real read gives.
+        /// </remarks>
+        public override byte PeekPort(uint port) => ReadPort(port);
+
+        /// <inheritdoc/>
         public void WritePort(uint port, byte value)
         {
             _value = value;

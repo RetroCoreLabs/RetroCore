@@ -397,6 +397,13 @@ namespace RetroCore.Chips.Zilog
         }
 
         /// <inheritdoc/>
+        /// <remarks>
+        /// The same as the read: that one only counts the clocks the chip has slept through, and no channel reaches zero in
+        /// those.
+        /// </remarks>
+        public override byte PeekPort(uint port) => ReadPort(port);
+
+        /// <inheritdoc/>
         public void WritePort(uint port, byte value)
         {
             if (IsMappedPort(port)) WriteChannel((byte)(port - StartPort), value);

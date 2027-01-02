@@ -194,6 +194,14 @@ namespace RetroCore.Hosting.Machines.Shell
             Answer(ctx, Window(ctx)?.CloseHelp());
         }
 
+        /// <summary>Open the ROM window.</summary>
+        /// <param name="ctx">Context.</param>
+        [Command("ui.roms.open", Description = "Open the ROM window of the running machine, or bring it to the front: which ROMs it needs, which are missing, and a button that fetches a free one where one is known. Window app only (machine.rom and machine.rom.download in retrocore-cli).")]
+        public void RomsOpen(ICommandContext ctx)
+        {
+            Answer(ctx, Window(ctx)?.OpenRomWindow());
+        }
+
         /// <summary>Let the help open by itself, or not.</summary>
         /// <param name="value">on or off.</param>
         /// <param name="ctx">Context.</param>

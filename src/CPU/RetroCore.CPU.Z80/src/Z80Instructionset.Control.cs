@@ -8,17 +8,18 @@
 namespace RetroCore.CPU.Z80
 {
     /// <summary>
-    /// Main-table Z80 handlers for the <b>conditional-branch / subroutine /
-    /// restart</b> groups — JP cc,nn / JR cc,e / DJNZ / CALL / CALL cc / RET /
-    /// RET cc / RST n. Cycle counts are condition-dependent on the Z80 (taken
-    /// branch costs more than the untaken path) so each handler writes the
-    /// actual cost back to <see cref="CpuStateZ80.Cycles"/>.
+    /// Main-table Z80 handlers for the conditional-branch, subroutine and restart groups: JP cc,nn, JR cc,e, DJNZ,
+    /// CALL, CALL cc, RET, RET cc and RST n.
     /// </summary>
+    /// <remarks>
+    /// Cycle counts depend on the condition on the Z80 (a taken branch costs more than one that is not taken), so each
+    /// handler writes the actual cost back to <see cref="CpuStateZ80.Cycles"/>.
+    /// </remarks>
     public partial class Z80Instructionset
     {
         /// <summary>
         /// Register every control-flow handler into <see cref="RootTable"/>.
-        /// Called from <see cref="initializeInstructions"/> after the
+        /// Called from <see cref="InitializeInstructions"/> after the
         /// arithmetic / logic group so the flag helpers are in scope.
         /// </summary>
         private void RegisterConditionalControl()
@@ -88,14 +89,14 @@ namespace RetroCore.CPU.Z80
         // ─── JP cc,nn ──────────────────────────────────────────────────────
         // Absolute conditional jumps always cost 10 T-states on Z80 — taken or
         // not. The operand has already been fetched by the pipeline.
-        private void OpJP_NZ_nn() { if (CondNZ()) _regs.State.PC = _regs.fetched!.OperandData; }
-        private void OpJP_Z_nn()  { if (CondZ())  _regs.State.PC = _regs.fetched!.OperandData; }
-        private void OpJP_NC_nn() { if (CondNC()) _regs.State.PC = _regs.fetched!.OperandData; }
-        private void OpJP_C_nn()  { if (CondC())  _regs.State.PC = _regs.fetched!.OperandData; }
-        private void OpJP_PO_nn() { if (CondPO()) _regs.State.PC = _regs.fetched!.OperandData; }
-        private void OpJP_PE_nn() { if (CondPE()) _regs.State.PC = _regs.fetched!.OperandData; }
-        private void OpJP_P_nn()  { if (CondP())  _regs.State.PC = _regs.fetched!.OperandData; }
-        private void OpJP_M_nn()  { if (CondM())  _regs.State.PC = _regs.fetched!.OperandData; }
+        private void OpJP_NZ_nn() { if (CondNZ()) _regs.State.PC = _regs.Fetched!.OperandData; }
+        private void OpJP_Z_nn()  { if (CondZ())  _regs.State.PC = _regs.Fetched!.OperandData; }
+        private void OpJP_NC_nn() { if (CondNC()) _regs.State.PC = _regs.Fetched!.OperandData; }
+        private void OpJP_C_nn()  { if (CondC())  _regs.State.PC = _regs.Fetched!.OperandData; }
+        private void OpJP_PO_nn() { if (CondPO()) _regs.State.PC = _regs.Fetched!.OperandData; }
+        private void OpJP_PE_nn() { if (CondPE()) _regs.State.PC = _regs.Fetched!.OperandData; }
+        private void OpJP_P_nn()  { if (CondP())  _regs.State.PC = _regs.Fetched!.OperandData; }
+        private void OpJP_M_nn()  { if (CondM())  _regs.State.PC = _regs.Fetched!.OperandData; }
 
         // ─── JR cc,e ───────────────────────────────────────────────────────
         // Relative-branch cycle cost: 12 taken / 7 not taken. Base count on
@@ -110,7 +111,7 @@ namespace RetroCore.CPU.Z80
             // Five T-states to add the displacement, with the address of the displacement byte on the bus
             // (Zilog p. 265: 12 (4, 3, 5); Sinclair Wiki, "Contended memory": pc+1:1 x 5).
             Idle(LastByteAddress, 5);
-            _regs.State.PC = (ushort)_regs.fetched!.EffectiveAddress;
+            _regs.State.PC = (ushort)_regs.Fetched!.EffectiveAddress;
             // 5 more than not taken: 12 in place of 7. Added, not set, so the 4 T-states of a DD or FD prefix in
             // front of the instruction stay counted.
             _regs.State.Cycles += 5;
@@ -125,7 +126,7 @@ namespace RetroCore.CPU.Z80
             {
                 // As JR (Zilog p. 278: 13 (5, 3, 5)).
                 Idle(LastByteAddress, 5);
-                _regs.State.PC = (ushort)_regs.fetched!.EffectiveAddress;
+                _regs.State.PC = (ushort)_regs.Fetched!.EffectiveAddress;
                 _regs.State.Cycles += 5;   // 13 in place of 8; added for the same reason as in TakeJR
             }
         }
@@ -137,7 +138,7 @@ namespace RetroCore.CPU.Z80
             // At handler entry _regs.State.PC has already been advanced past
             // the 3-byte CALL — so it IS the return address. callerPc = PC − 3.
             uint returnPc = _regs.State.PC;
-            uint targetPc = _regs.fetched!.OperandData;
+            uint targetPc = _regs.Fetched!.OperandData;
             // The read of the high address byte is one T-state longer when the call is made (Zilog p. 281:
             // 17 (4, 3, 4, 3, 3); Sinclair Wiki, "Contended memory": pc+2:1).
             Idle(LastByteAddress, 1);
@@ -158,7 +159,7 @@ namespace RetroCore.CPU.Z80
         private void TakeCALL()
         {
             uint returnPc = _regs.State.PC;
-            uint targetPc = _regs.fetched!.OperandData;
+            uint targetPc = _regs.Fetched!.OperandData;
             Idle(LastByteAddress, 1);   // as CALL nn
             PushWord(_regs.State.PC);
             _regs.State.PC = (ushort)targetPc;

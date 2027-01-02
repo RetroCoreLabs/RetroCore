@@ -109,7 +109,7 @@ processor, and memory round `$1E000000`, below 1 GB, where Amiga Unix can use it
 - The addresses have not been seen on a real card. Holding the key `2` does nothing here.
 - How long either card waits for the main board and for its own memory is an assumption. No source for it was found.
 
-A folder of the host can be a disk (`PC0:`): `machine.mount folder <path>`, then a reset. Archives (`.lha`, `.lzh`) in it are
+A folder of the host can be a disk (`PC0:`): `machine.mount folder <path>`, then a reset. Archives (`.lha`, `.lzh`, `.lzx`) in it are
 shown as open drawers. The folder is never written to: changes go to `Saves` in the machine's home. It is a made-up
 Zorro II card with a driver in its ROM; the code is in `src/Folders`.
 

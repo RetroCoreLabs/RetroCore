@@ -16,7 +16,10 @@ namespace RetroCore.Buses.SCSI.Tests
     [TestFixture]
     public sealed class ScsiCommandBlockWordsTests
     {
-        /// <summary>Table 122 READ(6): byte 1 bits 7-5 the logical unit, bits 4-0 and bytes 2-3 the 21-bit block address.</summary>
+        /// <summary>
+        /// Table 122 READ(6): byte 1 bits 7-5 the logical unit, bits 4-0 and bytes 2-3 the 21-bit block
+        /// address.
+        /// </summary>
         [Test]
         public void Read6_TakesTheTopFiveAddressBitsFromByteOne()
         {
@@ -24,7 +27,9 @@ namespace RetroCore.Buses.SCSI.Tests
             Assert.That(ScsiCommandBlockWords.Describe(b, 6), Is.EqualTo("logical unit 1, block 2031874, 3 blocks [08 3F 01 02 03 00]"));
         }
 
-        /// <summary>Section 7.2.4: in a one-byte transfer length 0 means 256 blocks.</summary>
+        /// <summary>
+        /// Section 7.2.4: in a one-byte transfer length 0 means 256 blocks.
+        /// </summary>
         [Test]
         public void Write6_ALengthOfZero_Is256Blocks()
         {
@@ -32,7 +37,9 @@ namespace RetroCore.Buses.SCSI.Tests
             Assert.That(ScsiCommandBlockWords.Describe(b, 6), Is.EqualTo("logical unit 0, block 16, 256 blocks [0A 00 00 10 00 00]"));
         }
 
-        /// <summary>Table 123 READ(10): bytes 2-5 the block address, bytes 7-8 the length; 0 is no data (7.2.4).</summary>
+        /// <summary>
+        /// Table 123 READ(10): bytes 2-5 the block address, bytes 7-8 the length; 0 is no data (7.2.4).
+        /// </summary>
         [Test]
         public void Read10_AddressAndLength_AndZeroIsNoData()
         {
@@ -42,7 +49,9 @@ namespace RetroCore.Buses.SCSI.Tests
             Assert.That(ScsiCommandBlockWords.Describe(z, 10), Is.EqualTo("logical unit 0, block 5, 0 blocks (no data) [28 00 00 00 00 05 00 00 00 00]"));
         }
 
-        /// <summary>Table 304 READ(12): bytes 6-9 the transfer length.</summary>
+        /// <summary>
+        /// Table 304 READ(12): bytes 6-9 the transfer length.
+        /// </summary>
         [Test]
         public void Read12_HasAFourByteLength()
         {
@@ -50,7 +59,10 @@ namespace RetroCore.Buses.SCSI.Tests
             Assert.That(ScsiCommandBlockWords.Describe(b, 12), Is.EqualTo("logical unit 0, block 7, 65536 blocks [A8 00 00 00 00 07 00 01 00 00 00 00]"));
         }
 
-        /// <summary>Table 44 INQUIRY: EVPD, the page code and the allocation length; table 25: control bit 0 Link, bit 1 Flag.</summary>
+        /// <summary>
+        /// Table 44 INQUIRY: EVPD, the page code and the allocation length; table 25: control bit 0 Link,
+        /// bit 1 Flag.
+        /// </summary>
         [Test]
         public void Inquiry_AndALinkedCommand()
         {
@@ -58,7 +70,10 @@ namespace RetroCore.Buses.SCSI.Tests
             Assert.That(ScsiCommandBlockWords.Describe(b, 6), Is.EqualTo("logical unit 0, EVPD 1, page 80h, up to 36 bytes back, linked with flag [12 01 80 00 24 03]"));
         }
 
-        /// <summary>Section 7.2.1: groups 6 and 7 are vendor-specific, so only the bytes are shown; a block shorter than its group shows only its bytes too.</summary>
+        /// <summary>
+        /// Section 7.2.1: groups 6 and 7 are vendor-specific, so only the bytes are shown; a block shorter
+        /// than its group shows only its bytes too.
+        /// </summary>
         [Test]
         public void VendorAndShortBlocks_ShowOnlyTheirBytes()
         {

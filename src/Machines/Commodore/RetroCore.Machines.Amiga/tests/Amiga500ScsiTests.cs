@@ -171,8 +171,14 @@ namespace RetroCore.Machines.Amiga.Tests
             return machine;
         }
 
-        private static void Mount(Amiga500Machine machine, int id, byte[] image) =>
+        private static void Mount(Amiga500Machine machine, int id, byte[] image)
+        {
             Assert.That(machine.Storage.Mount("scsi", id, new MemoryStream(image), "disk.hdf", readOnly: false), Is.True);
+
+            // These tests are about the transfer: the disk does not refuse their first command
+            // with unit attention (ANSI X3.131-1994 7.9, page 83).
+            machine.A590!.GetSCSIDevice(id)!.UnitAttention = false;
+        }
 
         // Takes the interrupt of the reset away.
         private static void Settle(Amiga500Machine machine)

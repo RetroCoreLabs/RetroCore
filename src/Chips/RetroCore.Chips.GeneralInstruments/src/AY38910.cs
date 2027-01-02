@@ -224,7 +224,7 @@ namespace RetroCore.Chips.GeneralInstruments
         public byte ReadPort(uint port) => Read(port - _startPort);
 
         /// <inheritdoc/>
-        public byte PeekPort(uint port) => Peek(port - _startPort);
+        public override byte PeekPort(uint port) => Peek(port - _startPort);
 
         /// <inheritdoc/>
         public void WritePort(uint port, byte value) => Write(port - _startPort, value);

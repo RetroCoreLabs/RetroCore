@@ -349,51 +349,28 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
         }
 
         /// <summary>
-        /// THE ONE TOLERATED DIFFERENCE, pinned micro-only: BI TEST leaves
-        /// <b>C = 1</b> on the classic ND-500 while the functional CpuND500
-        /// deliberately leaves C = 0 for the BI width.
-        /// <para>This is a GENERATION difference, not a bug on either side.
-        /// The functional rule (Test.cs) is Ronny-adjudicated from the
-        /// <i>ND-5000 B30</i> microcode, whose TEST_BI tail at CS 003243
-        /// computes <c>SC5 - 256</c> and so produces no carry-out. The classic
-        /// CONT-STORE-10611 has no BI exception at all - MEASURED, the whole
-        /// instruction is three microwords, <c>33B -&gt; 1135B -&gt; 1136B</c>,
-        /// and the last one is
-        /// <c>ALU,A+B CRY,ONE A,AL#37 B,AM#20 TYP,BY JMPMAP K,ONE PRF,EOP
-        /// ST,SAVA</c> = the identical <c>(-1) + operand + 1</c> compare-to-zero
-        /// word that BY/H/W TEST's entry 000034B uses, which always carries out.
-        /// ND-05.009.4 ch.10.11's generic "1 -&gt; C (integer)" says the same
-        /// thing. So for the machine THIS engine emulates, C = 1 is right, and
-        /// the functional CPU is NOT edited - it is the answer key for a
-        /// different generation on this one flag.</para>
+        /// BI TEST leaves C on. The instruction is three microwords, 000033B, 001135B and 001136B, and the last one is
+        /// <c>ALU,A+B CRY,ONE A,AL#37 B,AM#20 TYP,BY JMPMAP K,ONE PRF,EOP ST,SAVA</c>: -1 + the operand + 1, the same comparison with
+        /// zero as BY, H and W TEST (000034B), which always gives a carry. ND-05.009.4 chapter 10.11 has "1 to C" for integers, and the tables of
+        /// Norsk Data's own test program (N500-VERIFY, SIARITH) have C on for the ND-500 and the ND-5000 alike.
         /// </summary>
         [Test]
-        public void BiTest_Carry_KnownFunctionalCpuDiscrepancy()
+        public void BiTest_SetsCarry()
         {
             OracleState seed = new OracleState { B = BaseB, R = BaseR };
             byte[] code = { 0x41, 0xC4, 0x00, 0x00, 0x61, 0x10 };       // BI TEST 06110H
             OracleRunner.MemCell[] mem = { new OracleRunner.MemCell(0x6110, 1, 0x01) };
             OracleState final = OracleRunner.RunMicroOnly(code, seed, mem, null, out _);
-            Assert.That(final.Cry, Is.EqualTo(1), "classic 10611 ends BI TEST on 001136B's carry-out (functional says 0 - discrepancy pinned)");
+            Assert.That(final.Cry, Is.EqualTo(1), "001136B ends BI TEST with a carry");
             Assert.That(final.Zro, Is.EqualTo(0), "bit 0 of 001H is SET, so the mask AND is non-zero");
         }
 
         /// <summary>
-        /// Counts one oracle case, tolerating the ONE known functional-CPU
-        /// difference this family has - and nothing else. The carry flag is
-        /// pinned separately by
-        /// <see cref="BiTest_Carry_KnownFunctionalCpuDiscrepancy"/>; every other
-        /// register, flag and memory cell must match exactly, which is what
-        /// makes these cases a real test of the bit address and the bit number
-        /// (get either wrong and Z flips on half the sweep).
+        /// Counts one case. Every register, flag and memory cell must be the same on both processors, which makes these cases a real test of the
+        /// bit address and the bit number (with either wrong, Z is wrong in half of them).
         /// </summary>
         private static void CountBi(OracleRunner.Tally tally, string caseName, OracleRunner.Result r)
         {
-            if (r.Outcome == OracleRunner.Outcome.Diverge && r.Diff == "C=00000000!=00000001")
-            {
-                r.Outcome = OracleRunner.Outcome.Match;
-                r.Diff = "";
-            }
             tally.Count(caseName, r);
         }
     }

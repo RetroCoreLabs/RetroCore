@@ -314,14 +314,15 @@ MC6845.Status = 0x00  [peek]                 # IRQ was cleared by the previous -
 
 ### Debug-safe reads — the `Peek*` interface methods
 
-`IIODevice.PeekPort` and `IMemoryDevice.PeekByte` are **default-interface
-methods** that forward to `ReadPort` / `ReadByte`. Chips with
-side-effecting reads (UART status auto-clear, FIFO advance, latched data
-clear-on-read) **override `Peek*`** to return the byte without mutating
-state:
+Every chip and every memory writes its own `PeekPort` (port bus) or `PeekByte`
+(memory bus). It returns the byte a real read would return and leaves out
+everything else that read does: clearing an interrupt flag, moving a queue on,
+clearing latched data. The base class `ChipBase` declares both, and refuses for a
+chip that has written neither; `MemoryBase` demands it. A test looks through every
+device class and fails on one without its own.
 
 ```csharp
-public class Mc68B50Acia : IIODevice
+public class Mc68B50Acia : ChipBase, IIODevice
 {
     public byte ReadPort(uint port)
     {
@@ -335,7 +336,7 @@ public class Mc68B50Acia : IIODevice
         return ReadData(port);
     }
 
-    public byte PeekPort(uint port)
+    public override byte PeekPort(uint port)
     {
         if ((port - StartPort) == 0) return _statusLatched;   // no clear
         return PeekData(port);

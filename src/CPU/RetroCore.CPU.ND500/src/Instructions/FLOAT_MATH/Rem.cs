@@ -74,6 +74,12 @@ namespace RetroCore.CPU.ND500
             }
             int mantissaBits = isDouble ? 54 : 22;
 
+            // A constant cannot take the quotient.
+            if (QuotientRefused(fi.Operands[2], ((yBits >> mantissaBits) & 0x1FF) == 0))
+            {
+                return;
+            }
+
             // <y> = 0 -> DZ (manual section 10.33 -- divide by zero, NOT invalid operation).
             // An exponent field of 0 is exactly zero (7.2.5 / 7.2.6).
             if (((yBits >> mantissaBits) & 0x1FF) == 0)

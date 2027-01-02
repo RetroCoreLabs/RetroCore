@@ -326,7 +326,7 @@ CALLM  #<arg_count>, <ea>
 RTM    Rn
 ```
 
-`CALLM` pushes a module descriptor frame on the stack including all registers and calls the module entry point at `<ea>`. `RTM` restores state on return.
+The effective address of `CALLM` is that of a module descriptor. `CALLM` makes a module stack frame with the condition codes, the number of bytes of arguments, the program counter, the stack pointer and one register, loads that register with the address of the module's data area, and starts the module. `RTM` gives all of that back and takes the arguments off the stack. The register is named by the first word of the module and by `RTM`. A descriptor or frame of an unknown type gives a format error (vector 14).
 
 **These instructions were removed from the 68030 and must not be used in portable code.**
 

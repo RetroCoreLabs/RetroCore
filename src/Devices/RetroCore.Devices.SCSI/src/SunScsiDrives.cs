@@ -30,7 +30,7 @@ namespace RetroCore.Devices.SCSI
 
         // The drive the "format" program of SunOS 4.1.4 calls SUN2.1G. It shows 2733 cylinders and 2
         // more it keeps for itself ("cyl 2733 alt 2 hd 19 sec 80").
-        private static readonly StorageImageSize[] NewDisks =
+        private static readonly StorageImageSize[] s_newDisks =
         {
             new StorageImageSize("SUN2.1G", "SUN2.1G", 2735, 19, 80),
         };
@@ -47,7 +47,7 @@ namespace RetroCore.Devices.SCSI
         /// </returns>
         public static IReadOnlyList<StorageImageSize> NewDiskSizes(int target)
         {
-            return target == CdromTarget ? Array.Empty<StorageImageSize>() : NewDisks;
+            return target == CdromTarget ? Array.Empty<StorageImageSize>() : s_newDisks;
         }
 
         /// <summary>

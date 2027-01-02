@@ -8,6 +8,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ### Added
 
+- **Free ROMs are fetched from their projects.** `FreeRomDownloader` fetches the files a machine names with
+  `MachineFreeRomAttribute`, checks size and SHA-256 and puts them in the machine's ROM folder. It refuses any other
+  bytes and never overwrites a file.
 - **The pick request carries the target's own check of each file.** `MediaPickRequest.FitCheck`
   (a `MediaFitCheck` delegate) and `ProblemWith(path)`; `ForSlot(machine, slot, unit)` wires it
   to the machine's `IStorageMountable.MediaProblem`. A picker marks a file the drive cannot read

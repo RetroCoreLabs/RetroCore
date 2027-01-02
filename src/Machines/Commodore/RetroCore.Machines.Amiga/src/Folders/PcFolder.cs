@@ -36,7 +36,7 @@ namespace RetroCore.Machines.Amiga.Folders
             // Plain files first: an icon that is there is not made up.
             for (int i = 0; i < files.Length; i++)
             {
-                if (!LhaArchive.IsArchive(files[i])) Add(drawer, new FileInfo(files[i]), LongestFileName, false, new PcFile(files[i]));
+                if (!PackedArchive.IsArchive(files[i])) Add(drawer, new FileInfo(files[i]), LongestFileName, false, new PcFile(files[i]));
             }
             for (int i = 0; i < folders.Length; i++)
             {
@@ -45,8 +45,8 @@ namespace RetroCore.Machines.Amiga.Folders
             }
             for (int i = 0; i < files.Length; i++)
             {
-                if (!LhaArchive.IsArchive(files[i])) continue;
-                LhaArchive archive = new LhaArchive(files[i], _archives);
+                if (!PackedArchive.IsArchive(files[i])) continue;
+                PackedArchive archive = new PackedArchive(files[i], _archives);
                 FolderItem item = Add(drawer, new FileInfo(files[i]), LongestDrawerName, true, new ArchiveDrawer(archive));
                 AddIcon(drawer, item, new ArchiveIcon(archive));
             }

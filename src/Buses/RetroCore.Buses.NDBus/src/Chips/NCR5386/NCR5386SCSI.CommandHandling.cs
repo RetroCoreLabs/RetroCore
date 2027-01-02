@@ -35,7 +35,7 @@ namespace RetroCore.Chips.Ncr.SCSI.NCR5386
 
 
 #if DEBUG_DETAIL
-            LogMasked(LogMask.LOG_COMMAND, $"Executing command: {regs.command_code}");
+            LogMasked(LogMask.Command, $"Executing command: {regs.command_code}");
 #endif
 
             switch (regs.command_code)
@@ -43,14 +43,14 @@ namespace RetroCore.Chips.Ncr.SCSI.NCR5386
                 #region Immediate commands (does NOT give interrupt)
 
                 case CommandCode.ChipReset:
-                    LogMasked(LogMask.LOG_COMMAND, "Reset");
+                    LogMasked(LogMask.Command, "Reset");
                     CommandChipReset();
                     return;
 
                 case CommandCode.Disconnect:
                     if ((regs.ChipState == ChipState.Initiator) || (regs.ChipState == ChipState.Target))
                     {
-                        LogMasked(LogMask.LOG_COMMAND, "Disconnect");
+                        LogMasked(LogMask.Command, "Disconnect");
                         regs.ChipState = ChipState.Disconnected;
                     }
                     else
@@ -61,7 +61,7 @@ namespace RetroCore.Chips.Ncr.SCSI.NCR5386
                 case CommandCode.Pause:
                     if ((regs.ChipState == ChipState.Disconnected) || (regs.ChipState == ChipState.Target))
                     {
-                        LogMasked(LogMask.LOG_COMMAND, "Pause");
+                        LogMasked(LogMask.Command, "Pause");
 
                         // The AUX register "Aux_Paused" will be set to true when the interrupting command has been
                         regs.PauseRequested = true;
@@ -77,9 +77,9 @@ namespace RetroCore.Chips.Ncr.SCSI.NCR5386
 
                     if (regs.ChipState == ChipState.Initiator)
                     {
-                        LogMasked(LogMask.LOG_COMMAND, "Set ATN");
-                        SCSIControl p = SCSIControl.S_ATN;
-                        scsi_bus?.ControlWrite(scsi_refid, p, p);
+                        LogMasked(LogMask.Command, "Set ATN");
+                        SCSIControl p = SCSIControl.Attention;
+                        Bus?.ControlWrite(BusSlot, p, p);
                     }
                     else
                     {
@@ -91,9 +91,9 @@ namespace RetroCore.Chips.Ncr.SCSI.NCR5386
 
                     if (regs.ChipState == ChipState.Initiator)
                     {
-                        LogMasked(LogMask.LOG_COMMAND, "Message accepted");
-                        SCSIControl p = SCSIControl.S_ACK;
-                        scsi_bus?.ControlWrite(scsi_refid, 0, p);
+                        LogMasked(LogMask.Command, "Message accepted");
+                        SCSIControl p = SCSIControl.Acknowledge;
+                        Bus?.ControlWrite(BusSlot, 0, p);
 
                     }
                     else
@@ -103,7 +103,7 @@ namespace RetroCore.Chips.Ncr.SCSI.NCR5386
                     return;
 
                 case CommandCode.ChipDisable:
-                    LogMasked(LogMask.LOG_COMMAND, "Chip Disabled");
+                    LogMasked(LogMask.Command, "Chip Disabled");
                     regs.ChipState = ChipState.ChipDisabled;
                     return;
 
@@ -120,7 +120,7 @@ namespace RetroCore.Chips.Ncr.SCSI.NCR5386
                 case CommandCode.SelectWithATN:
                     if (regs.ChipState == ChipState.Disconnected)
                     {
-                        LogMasked(LogMask.LOG_COMMAND, $"Select w ATN device={regs.destinationID}");
+                        LogMasked(LogMask.Command, $"Select w ATN device={regs.destinationID}");
                         regs.CurrentState = State.ARBITRATE_BUS_FREE;
                         regs.AdjustTimer(0);
                     }
@@ -135,7 +135,7 @@ namespace RetroCore.Chips.Ncr.SCSI.NCR5386
 
                     if (regs.ChipState == ChipState.Disconnected)
                     {
-                        LogMasked(LogMask.LOG_COMMAND, $"Select w/o ATN device={regs.destinationID}");
+                        LogMasked(LogMask.Command, $"Select w/o ATN device={regs.destinationID}");
                         regs.CurrentState = State.ARBITRATE_BUS_FREE;
                         regs.AdjustTimer(0);
                     }
@@ -149,7 +149,7 @@ namespace RetroCore.Chips.Ncr.SCSI.NCR5386
                     if (regs.ChipState == ChipState.Disconnected)
                     {
                         //TODO: Try to re-select ?
-                        LogMasked(LogMask.LOG_COMMAND, "Reselect");
+                        LogMasked(LogMask.Command, "Reselect");
 
                         regs.int_reg |= InterruptRegisterFlags.Disconnected;
                         UpdateInt();
@@ -163,7 +163,7 @@ namespace RetroCore.Chips.Ncr.SCSI.NCR5386
 
                     if (regs.ChipState == ChipState.Disconnected)
                     {
-                        LogMasked(LogMask.LOG_COMMAND, "Diagnostic");
+                        LogMasked(LogMask.Command, "Diagnostic");
 
                         //regs.Aux_DataRegisterFull = false;
                         regs.aux_status_reg &= ~AuxilaryStatusRegisterFlags.DataRegisterFull;
@@ -181,7 +181,7 @@ namespace RetroCore.Chips.Ncr.SCSI.NCR5386
                     if (regs.ChipState == ChipState.Target)
                     {
                         // TODO: Implement target code ?
-                        LogMasked(LogMask.LOG_COMMAND, "Receive Command");
+                        LogMasked(LogMask.Command, "Receive Command");
 
                         regs.int_reg |= InterruptRegisterFlags.Disconnected;
                         UpdateInt();
@@ -195,7 +195,7 @@ namespace RetroCore.Chips.Ncr.SCSI.NCR5386
                     if (regs.ChipState == ChipState.Target)
                     {
 
-                        LogMasked(LogMask.LOG_COMMAND, "Receive Data");
+                        LogMasked(LogMask.Command, "Receive Data");
                         // TODO: Implement target code ?
                         regs.int_reg |= InterruptRegisterFlags.Disconnected;
                         UpdateInt();
@@ -214,7 +214,7 @@ namespace RetroCore.Chips.Ncr.SCSI.NCR5386
                 case CommandCode.ReceiveMessageOut:
                     if (regs.ChipState == ChipState.Target)
                     {
-                        LogMasked(LogMask.LOG_COMMAND, "Receive MessageOut");
+                        LogMasked(LogMask.Command, "Receive MessageOut");
 
                         // TODO: Implement target code ?
                         regs.int_reg |= InterruptRegisterFlags.Disconnected;
@@ -228,7 +228,7 @@ namespace RetroCore.Chips.Ncr.SCSI.NCR5386
                 case CommandCode.ReceiveInfoOut:
                     if (regs.ChipState == ChipState.Target)
                     {
-                        LogMasked(LogMask.LOG_COMMAND, "Receive InfoOut");
+                        LogMasked(LogMask.Command, "Receive InfoOut");
 
                         // TODO: Implement target code ?
                         regs.int_reg |= InterruptRegisterFlags.Disconnected;
@@ -244,7 +244,7 @@ namespace RetroCore.Chips.Ncr.SCSI.NCR5386
                     if (regs.ChipState == ChipState.Target)
                     {
 
-                        LogMasked(LogMask.LOG_COMMAND, "Send Status");
+                        LogMasked(LogMask.Command, "Send Status");
 
                         // Clear Data Register Full bit						
                         regs.aux_status_reg &= ~AuxilaryStatusRegisterFlags.DataRegisterFull;
@@ -269,7 +269,7 @@ namespace RetroCore.Chips.Ncr.SCSI.NCR5386
                     if (regs.ChipState == ChipState.Target)
                     {
 
-                        LogMasked(LogMask.LOG_COMMAND, "Send Data");
+                        LogMasked(LogMask.Command, "Send Data");
 
                         // Clear Data Register Full bit
                         regs.aux_status_reg &= ~AuxilaryStatusRegisterFlags.DataRegisterFull;
@@ -296,7 +296,7 @@ namespace RetroCore.Chips.Ncr.SCSI.NCR5386
                     if (regs.ChipState == ChipState.Target)
                     {
 
-                        LogMasked(LogMask.LOG_COMMAND, "Send MessageOut");
+                        LogMasked(LogMask.Command, "Send MessageOut");
 
                         // Clear Data Register Full bit						
                         regs.aux_status_reg &= ~AuxilaryStatusRegisterFlags.DataRegisterFull;
@@ -320,7 +320,7 @@ namespace RetroCore.Chips.Ncr.SCSI.NCR5386
                 case CommandCode.SendInfoIn:
                     if (regs.ChipState == ChipState.Target)
                     {
-                        LogMasked(LogMask.LOG_COMMAND, "Send InfoIn");
+                        LogMasked(LogMask.Command, "Send InfoIn");
 
                         // Clear Data Register Full bit
                         regs.aux_status_reg &= ~AuxilaryStatusRegisterFlags.DataRegisterFull;
@@ -345,9 +345,9 @@ namespace RetroCore.Chips.Ncr.SCSI.NCR5386
                         string transferMode = (regs.command_reg_flags.HasFlag(CommandRegisterFlags.DMAMode)) ? "dma" : "pio";
 
                         if (regs.command_reg_flags.HasFlag(CommandRegisterFlags.SingleByteTransfer))
-                            LogMasked(LogMask.LOG_COMMAND, $"transfer info ({transferMode}, single byte)");
+                            LogMasked(LogMask.Command, $"transfer info ({transferMode}, single byte)");
                         else
-                            LogMasked(LogMask.LOG_COMMAND, $"transfer info ({transferMode}, count={regs.TransferCounter})");
+                            LogMasked(LogMask.Command, $"transfer info ({transferMode}, count={regs.TransferCounter})");
 
                         regs.sbx = regs.command_reg_flags.HasFlag(CommandRegisterFlags.SingleByteTransfer);
 
@@ -366,9 +366,9 @@ namespace RetroCore.Chips.Ncr.SCSI.NCR5386
                         string transferMode = (regs.command_reg_flags.HasFlag(CommandRegisterFlags.DMAMode)) ? "dma" : "pio";
 
                         if (regs.command_reg_flags.HasFlag(CommandRegisterFlags.SingleByteTransfer))
-                            LogMasked(LogMask.LOG_COMMAND, $"transfer pad ({transferMode}, single byte)");
+                            LogMasked(LogMask.Command, $"transfer pad ({transferMode}, single byte)");
                         else
-                            LogMasked(LogMask.LOG_COMMAND, $"transfer pad ({transferMode}, count={regs.TransferCounter}");
+                            LogMasked(LogMask.Command, $"transfer pad ({transferMode}, count={regs.TransferCounter}");
 
                         regs.sbx = regs.command_reg_flags.HasFlag(CommandRegisterFlags.SingleByteTransfer);
 

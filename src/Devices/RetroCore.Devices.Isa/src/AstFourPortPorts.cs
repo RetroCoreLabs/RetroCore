@@ -92,7 +92,7 @@ namespace RetroCore.Devices.Isa
         /// <returns>
         /// The register's value.
         /// </returns>
-        public byte PeekPort(uint port) => _card.PeekPort(_channel, port - _base);
+        public override byte PeekPort(uint port) => _card.PeekPort(_channel, port - _base);
 
         /// <summary>
         /// Writes a port, and the card drives its interrupt lines again.

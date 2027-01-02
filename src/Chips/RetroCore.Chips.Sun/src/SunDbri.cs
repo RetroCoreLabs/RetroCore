@@ -702,7 +702,7 @@ namespace RetroCore.Chips.Sun
         }
 
         /// <inheritdoc/>
-        public byte PeekByte(uint address)
+        public override byte PeekByte(uint address)
         {
             uint offset = address - _registerBase;
             uint value = ReadRegister(offset & ~3u, peek: true);
@@ -1685,7 +1685,7 @@ namespace RetroCore.Chips.Sun
         /// <returns>
         /// The FCode byte, or 0xFF.
         /// </returns>
-        public byte PeekByte(uint address)
+        public override byte PeekByte(uint address)
         {
             uint offset = address - _base;
             return offset < (uint)s_fcode.Length ? s_fcode[(int)offset] : (byte)0xFF;

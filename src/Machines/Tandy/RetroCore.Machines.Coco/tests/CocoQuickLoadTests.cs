@@ -240,12 +240,13 @@ namespace RetroCore.Machines.Coco.Tests
         }
 
         /// <summary>
-        /// CLOADM of a tape with leaders of 44 and of 48 bytes loads with quick load on and off.
+        /// CLOADM of a tape with leaders of 24, 44 and 48 bytes loads with quick load on and off.
         /// </summary>
         /// <remarks>
-        /// 44 bytes is the shortest leader this ROM loads here with quick load off: its wait after motor on is 65536
-        /// turns of 8 cycles, 0.59 seconds, and the tape gives no signal for the first half second only, so the start
-        /// of each leader passes while the ROM still waits.
+        /// The search for the leader wants 96 patterns of a 1 and a 0 in a row ("Color BASIC Unravelled II", page
+        /// B13, CASON: CMPA #-96), which is 192 bits, 24 bytes of $55. The ROM's wait after motor on is 65536 turns
+        /// of 8 cycles, 0.586 second, and the tape gives no signal for that same time, so the ROM hears a leader
+        /// from its first bit: 24 bytes are enough.
         /// </remarks>
         /// <param name="leaderLength">
         /// The number of leader bytes before each part of the tape.
@@ -253,6 +254,8 @@ namespace RetroCore.Machines.Coco.Tests
         /// <param name="quickLoad">
         /// The quick-load setting.
         /// </param>
+        [TestCase(24, false)]
+        [TestCase(24, true)]
         [TestCase(44, false)]
         [TestCase(44, true)]
         [TestCase(48, false)]

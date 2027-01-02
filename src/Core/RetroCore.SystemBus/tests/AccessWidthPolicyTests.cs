@@ -219,6 +219,8 @@ namespace RetroCore.SystemBus.Tests
                 return Bytes[address - StartAddress];
             }
 
+            public byte PeekByte(uint address) => ReadByte(address);
+
             public void WriteByte(uint address, byte value)
             {
                 ByteWrites++;
@@ -238,6 +240,8 @@ namespace RetroCore.SystemBus.Tests
 
         private sealed class PlainDevice : IMemoryDevice
         {
+
+            public byte PeekByte(uint address) => ReadByte(address);
             private readonly byte[] _bytes = new byte[16];
 
             public PlainDevice(uint start)

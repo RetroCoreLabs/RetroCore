@@ -72,6 +72,13 @@ namespace RetroCore.Machines.PCAT
         Files = new[] { "IBM-VGA.rom", "VGABIOS-lgpl-latest.bin", "vgabios.bin", "vga.rom" },
         Sizes = new[] { 24576, 32768, 40960 },
         TestedMd5 = "2c8a4e1db93d2cbe148b66122747e4f2")]
+    [MachineFreeRom("vgabios", PcAtFreeRoms.VgaName,
+        License = PcAtFreeRoms.License,
+        ProjectUrl = PcAtFreeRoms.ProjectUrl,
+        Url = PcAtFreeRoms.VgaUrl,
+        FileName = PcAtFreeRoms.VgaFileName,
+        Size = PcAtFreeRoms.VgaSize,
+        Sha256 = PcAtFreeRoms.VgaSha256)]
     [MachineHelp("Pcat", "Pc")]
     public sealed class PcAt486Cs4031Machine : PcAtMachineBase
     {

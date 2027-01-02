@@ -185,7 +185,7 @@ namespace RetroCore.Chips.Atari.Rtc
         }
 
         /// <inheritdoc/>
-        public byte PeekByte(uint address)
+        public override byte PeekByte(uint address)
         {
             // "Addresses Eh to Fh are applicable only for Write" (Ricoh page 7), and the chip is on the odd addresses.
             if (!IsRegister(address)) return NothingDriven;

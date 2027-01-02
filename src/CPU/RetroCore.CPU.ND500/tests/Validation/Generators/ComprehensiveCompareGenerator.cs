@@ -2099,20 +2099,8 @@ namespace RetroCore.CPU.ND500.Tests.Validation.Generators
 
             // BI TEST: Z flag = 1 if bit is 0, Z flag = 0 if bit is 1.
             //
-            // CARRY: TEST on the BI (single-bit) data type CLEARS C (C=0). This is the
-            // ADJUDICATED value, NOT C=1. The earlier "C is always 1 for integer TEST"
-            // rule is correct for BY/H/W register TEST but is WRONG for BI TEST:
-            //   - Real B30 microcode clears C for TEST-BI at control-store word CS 003243.
-            //   - The functional CpuND500 was corrected to emit C=0 (RetroCore commit 361b95990).
-            //   - nd500x was ported to match (commit 0902cdd "TEST-BI clears C (microcode
-            //     CS 003243); COMP-BI unchanged"); its C emulator now yields ST1=0x00 for a set
-            //     bit and 0x20 (Z only) for a clear bit.
-            // The prior hard-coded C=1 here re-seeded the WRONG golden (st=0x40 set / 0x60 clear),
-            // which is exactly why nd500x's BiTest_LOCAL_PI_* cases fail against the conformance corpus.
-            // Seeding C=0 makes all three cores agree. NOTE: only the BI data type clears C here;
-            // the BY/H/W integer TEST paths (CreateTestRegisterScenario/CreateTestImmediateScenario)
-            // still (correctly) set C=1 and are unchanged.
-            uint expectedFlags = 0;  // C=0 for BI TEST (adjudicated; CS 003243)
+            // C is on, as for the other integer types: "1 -> C (integer)" (10.11; Norsk Data's test program, module SIARITH, on all three machines).
+            uint expectedFlags = FlagCalculator.ST_CARRY;
             if (!bitIsSet)
             {
                 expectedFlags |= FlagCalculator.ST_ZERO;  // Z=1 if bit is 0

@@ -482,6 +482,12 @@ namespace RetroCore.Machines.TdvFamily
             }
         }
 
+        /// <inheritdoc/>
+        /// <remarks>
+        /// A read of this part changes nothing, so the debug read gives what the real read gives.
+        /// </remarks>
+        public override byte PeekPort(uint port) => ReadPort(port);
+
         /// <summary>
         /// A CPU write into the window: loads a register or executes a command strobe, see the register enum.
         /// </summary>

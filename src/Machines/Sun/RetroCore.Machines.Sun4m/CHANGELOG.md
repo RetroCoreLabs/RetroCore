@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Added: free ROMs for the OpenBIOS machine
+
+- `sun4m` names OpenBIOS and the ROM of its graphics card as free files that can be fetched. The card's ROM is a ROM slot
+  of its own now (`cgthree`), so the ROM window and `machine.rom` show whether it is there.
+
 ### Added: registers in the chip tools
 
 - The chip tools show every register of the board's chips with its name, its whole width and its bits.

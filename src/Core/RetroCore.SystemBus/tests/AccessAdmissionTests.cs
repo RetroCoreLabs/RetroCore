@@ -174,6 +174,8 @@ namespace RetroCore.SystemBus.Tests
                 return _bytes[address - StartAddress];
             }
 
+            public byte PeekByte(uint address) => ReadByte(address);
+
             public void WriteByte(uint address, byte value)
             {
                 ByteWrites++;

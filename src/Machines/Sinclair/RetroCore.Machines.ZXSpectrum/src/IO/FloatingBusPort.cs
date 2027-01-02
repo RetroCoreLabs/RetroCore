@@ -68,7 +68,7 @@ namespace RetroCore.Machines.ZXSpectrum.IO
         public byte ReadPort(uint port) => _ula.FloatingBus;
 
         /// <inheritdoc/>
-        public byte PeekPort(uint port) => _ula.FloatingBus;
+        public override byte PeekPort(uint port) => _ula.FloatingBus;
 
         /// <inheritdoc/>
         public void WritePort(uint port, byte value)

@@ -10,21 +10,14 @@ using RetroCore.CPU.Base;
 
 namespace RetroCore.CPU.Z80
 {
-    /// <summary>
-    /// The interrupt acknowledge cycle, for the device that asked.
-    /// </summary>
-    /// <returns>
-    /// The byte the device puts on the data bus.
-    /// </returns>
-    public delegate byte InterruptAcknowledgeHandler();
-
-    /// <summary>
-    /// Tells that the CPU ran RETI.
-    /// </summary>
-    public delegate void ReturnFromInterruptHandler();
-
     public partial class CpuZ80
     {
+        /// <summary>
+        /// Raised by RETI (ED 4D), which the Z80 peripheral chips look for on the bus to end the interrupt in
+        /// service (Zilog UM008101-0601 p. 29).
+        /// </summary>
+        public event ReturnFromInterruptHandler? OnReturnFromInterrupt;
+
         /// <summary>
         /// Asked for the byte on the data bus when the CPU takes a maskable interrupt, for a device that chooses
         /// its vector then, such as the Z80 CTC. When null, the byte given to <see cref="SetINT"/> or
@@ -33,32 +26,26 @@ namespace RetroCore.CPU.Z80
         public InterruptAcknowledgeHandler? InterruptAcknowledge { get; set; }
 
         /// <summary>
-        /// Raised by RETI (ED 4D), which the Z80 peripheral chips look for on the bus to end the interrupt in
-        /// service (Zilog UM008101-0601 p. 29).
+        /// Checks for pending interrupts and delivers the highest-priority one that can be serviced now.
         /// </summary>
-        public event ReturnFromInterruptHandler? OnReturnFromInterrupt;
-
-        internal void TellReturnFromInterrupt() => OnReturnFromInterrupt?.Invoke();
-
-        /// <summary>
-        /// Check for pending interrupts and deliver the highest-priority one
-        /// that's currently serviceable. Called by <see cref="ExecuteOne"/>
-        /// before fetching the next instruction — matches silicon behaviour
-        /// where the interrupt-service window opens between instruction
-        /// boundaries.
-        ///
-        /// <para>Priority order (highest first):</para>
-        /// <list type="number">
-        ///   <item><description><b>NMI</b> — non-maskable, always serviced. Pushes PC, clears IFF1 (but IFF2 preserved for RETN to restore), jumps to 0x0066. 11 T-states.</description></item>
-        ///   <item><description><b>INT</b> — maskable, only serviced when IFF1 = true. Behaviour depends on <see cref="InterruptMode"/>:
-        ///     <list type="bullet">
-        ///       <item><description><b>IM 0</b>: Execute the opcode the external controller placed on the data bus (<see cref="CpuStateZ80.IntDataBus"/>). Typically a <c>RST n</c>. The instruction's own T-states + 2.</description></item>
-        ///       <item><description><b>IM 1</b>: Vectored <c>CALL 0x0038</c>. 13 T-states.</description></item>
-        ///       <item><description><b>IM 2</b>: Vectored <c>CALL</c> through table at (I shifted left by 8) OR (IntDataBus AND 0xFE). 19 T-states.</description></item>
-        ///     </list></description></item>
-        /// </list>
-        /// Both NMI and INT clear any HALT state (IsHalted + StopMode.WAIT).
-        /// </summary>
+        /// <remarks>
+        /// <para>
+        /// Called by <see cref="ExecuteOne"/> before the next instruction is fetched. This matches the silicon, where
+        /// the interrupt-service window opens between instructions. Either interrupt ends a HALT (IsHalted and
+        /// StopMode.WAIT are cleared).
+        /// </para>
+        /// Priority order, highest first:
+        ///  - NMI: non-maskable, always serviced. Pushes PC, clears IFF1 (IFF2 is kept for RETN to restore), jumps to
+        ///    0x0066. 11 T-states.
+        ///  - INT: maskable, only serviced when IFF1 is true.
+        /// What INT does depends on <see cref="InterruptMode"/>:
+        ///  - IM 0: executes the opcode the external controller placed on the data bus
+        ///    (<see cref="CpuStateZ80.IntDataBus"/>), typically a <c>RST n</c>. The instruction's own T-states and 2
+        ///    more.
+        ///  - IM 1: vectored <c>CALL 0x0038</c>. 13 T-states.
+        ///  - IM 2: vectored <c>CALL</c> through the table at (I shifted left by 8) OR (IntDataBus AND 0xFE). 19
+        ///    T-states.
+        /// </remarks>
         public void CheckForInterrupt()
         {
             if (_regs.State.NmiPending)
@@ -74,17 +61,76 @@ namespace RetroCore.CPU.Z80
         }
 
         /// <summary>
-        /// Non-maskable interrupt service. Clears IFF1, pushes PC, jumps to
-        /// <c>0x0066</c>, consumes 11 T-states. IFF2 stays and RETN copies it back
-        /// (Zilog UM008011-0816 p. 18-19); copying IFF1 into it here would lose the state
-        /// when a second NMI comes inside the handler.
+        /// Raise the NMI line. Sampled on the next <see cref="ExecuteOne"/> boundary.
         /// </summary>
+        public void SetNMI()
+        {
+            _regs.State.NmiPending = true;
+        }
+
+        /// <summary>
+        /// Leaves one interrupt request, which waits until the CPU accepts it.
+        /// </summary>
+        /// <remarks>
+        /// This is right for a device that holds the line until the acknowledge cycle. A device that lets go of the
+        /// line by itself uses <see cref="SetIntLine"/>.
+        /// </remarks>
+        /// <param name="dataBus">
+        /// Byte the interrupt controller puts on the data bus. IM 1 ignores it, IM 0 executes it, IM 2 uses it as the
+        /// low byte of the vector-table index.
+        /// </param>
+        public void SetINT(byte dataBus = 0xFF)
+        {
+            _regs.State.IntPending = true;
+            _regs.State.IntDataBus = dataBus;
+        }
+
+        /// <summary>
+        /// Drop the INT line — called by peripherals when their request is deasserted or after acknowledgement.
+        /// </summary>
+        public void ClearINT()
+        {
+            _regs.State.IntPending = false;
+        }
+
+        /// <summary>
+        /// Sets the level of the INT line.
+        /// </summary>
+        /// <remarks>
+        /// The CPU looks at it at the end of each instruction and keeps no memory of it (Zilog, Z80 CPU User Manual,
+        /// UM008011-0816, p. 12): a request that ends while interrupts are off is never seen, and one that is still
+        /// there when they are turned on again interrupts once more.
+        /// </remarks>
+        /// <param name="active">
+        /// True while the device holds the line low.
+        /// </param>
+        /// <param name="dataBus">
+        /// Byte on the data bus in the acknowledge cycle; see <see cref="SetINT"/>.
+        /// </param>
+        public void SetIntLine(bool active, byte dataBus = 0xFF)
+        {
+            _regs.State.IntLineActive = active;
+            if (active)
+            {
+                _regs.State.IntDataBus = dataBus;
+            }
+        }
+
+        internal void TellReturnFromInterrupt() => OnReturnFromInterrupt?.Invoke();
+
+        /// <summary>
+        /// Services a non-maskable interrupt: clears IFF1, pushes PC and jumps to <c>0x0066</c>, in 11 T-states.
+        /// </summary>
+        /// <remarks>
+        /// IFF2 stays and RETN copies it back (Zilog UM008011-0816 p. 18-19); copying IFF1 into it here would lose the
+        /// state when a second NMI comes inside the handler.
+        /// </remarks>
         private void ServiceNmi()
         {
             if (_regs.State.IsHalted)
             {
                 _regs.State.IsHalted = false;
-                _regs.State.stopMode &= ~StopMode.WAIT;
+                _regs.State.StopMode &= ~StopMode.WAIT;
                 _regs.State.PC = (ushort)((_regs.State.PC + 1) & AddressMask);  // advance past HALT
             }
 
@@ -118,16 +164,18 @@ namespace RetroCore.CPU.Z80
         }
 
         /// <summary>
-        /// Maskable interrupt service. Only called when IFF1 is true. Clears
-        /// both interrupt flip-flops (IFF1 = IFF2 = 0), performs the
-        /// mode-specific action, pays the appropriate T-state cost.
+        /// Services a maskable interrupt. Only called when IFF1 is true.
         /// </summary>
+        /// <remarks>
+        /// Clears both interrupt flip-flops (IFF1 = IFF2 = 0), performs the mode-specific action and pays the T-state
+        /// cost that belongs to it.
+        /// </remarks>
         private void ServiceInt()
         {
             if (_regs.State.IsHalted)
             {
                 _regs.State.IsHalted = false;
-                _regs.State.stopMode &= ~StopMode.WAIT;
+                _regs.State.StopMode &= ~StopMode.WAIT;
                 _regs.State.PC = (ushort)((_regs.State.PC + 1) & AddressMask);
             }
 
@@ -214,48 +262,6 @@ namespace RetroCore.CPU.Z80
             if (intVector != 0)
             {
                 CallStack?.OnCall(callerPc: intCallerPc, targetPc: intVector, returnPc: intReturnPc);
-            }
-        }
-
-        /// <summary>Raise the NMI line. Sampled on the next <see cref="ExecuteOne"/> boundary.</summary>
-        public void SetNMI()
-        {
-            _regs.State.NmiPending = true;
-        }
-
-        /// <summary>
-        /// Leave one interrupt request with an optional data-bus byte (used by IM 0 and IM 2). The
-        /// request waits until the CPU accepts it: right for a device that holds the line until
-        /// the acknowledge cycle. A device that lets go of the line by itself
-        /// uses <see cref="SetIntLine"/>.
-        /// </summary>
-        /// <param name="dataBus">Byte the interrupt controller puts on the data bus. IM 1 ignores; IM 0 executes it; IM 2 uses it as the low byte of the vector-table index.</param>
-        public void SetINT(byte dataBus = 0xFF)
-        {
-            _regs.State.IntPending = true;
-            _regs.State.IntDataBus = dataBus;
-        }
-
-        /// <summary>Drop the INT line — called by peripherals when their request is deasserted or after acknowledgement.</summary>
-        public void ClearINT()
-        {
-            _regs.State.IntPending = false;
-        }
-
-        /// <summary>
-        /// Set the level of the INT line. The CPU looks at it at the end of each instruction and
-        /// keeps no memory of it (Zilog, Z80 CPU User Manual, UM008011-0816, p. 12): a request that
-        /// ends while interrupts are off is never seen, and one that is still there when they are
-        /// turned on again interrupts once more.
-        /// </summary>
-        /// <param name="active">True while the device holds the line low.</param>
-        /// <param name="dataBus">Byte on the data bus in the acknowledge cycle; see <see cref="SetINT"/>.</param>
-        public void SetIntLine(bool active, byte dataBus = 0xFF)
-        {
-            _regs.State.IntLineActive = active;
-            if (active)
-            {
-                _regs.State.IntDataBus = dataBus;
             }
         }
     }

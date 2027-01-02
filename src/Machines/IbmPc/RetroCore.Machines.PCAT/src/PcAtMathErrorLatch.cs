@@ -132,7 +132,7 @@ namespace RetroCore.Machines.PCAT
         /// <returns>
         /// FFh.
         /// </returns>
-        public byte PeekPort(uint port) => 0xFF;
+        public override byte PeekPort(uint port) => 0xFF;
 
         /// <summary>
         /// OUT F0h: clear the IRQ 13 latch and, while FERR# is active, drive IGNNE#.

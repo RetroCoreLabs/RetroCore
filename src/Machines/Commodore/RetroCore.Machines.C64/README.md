@@ -36,6 +36,9 @@ The BASIC / KERNAL / CHARGEN ROMs are Commodore copyright and are **not**
 embedded — supply them via the ROM-slot mechanism; the package ships with inert
 placeholder ROMs so the machine constructs and banks correctly for testing.
 
+Without them the C64 can run [Open ROMs](https://github.com/MEGA65/open-roms), free replacements under the GNU LGPL
+version 3: `machine.rom.download` fetches them, and so does the Download button in the window program.
+
 With the genuine ROMs (BASIC `901226-01`, KERNAL `901227-03`, CHARGEN
 `901225-01`) the machine boots to `**** COMMODORE 64 BASIC V2 ****` / `READY.`.
 

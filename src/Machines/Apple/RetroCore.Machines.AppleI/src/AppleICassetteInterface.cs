@@ -108,7 +108,7 @@ namespace RetroCore.Machines.AppleI
         /// </summary>
         /// <param name="address">The address.</param>
         /// <returns>The byte in the PROMs.</returns>
-        public byte PeekByte(uint address) => ProgramByte(address);
+        public override byte PeekByte(uint address) => ProgramByte(address);
 
         /// <inheritdoc/>
         public void WriteByte(uint address, byte value)

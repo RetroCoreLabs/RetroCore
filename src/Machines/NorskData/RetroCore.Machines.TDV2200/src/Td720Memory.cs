@@ -149,7 +149,7 @@ namespace RetroCore.Machines.TDV2200
         /// <returns>
         /// The byte.
         /// </returns>
-        public byte PeekByte(uint address) => Read(address, false);
+        public override byte PeekByte(uint address) => Read(address, false);
 
         /// <summary>
         /// A processor write. ROM ignores it.

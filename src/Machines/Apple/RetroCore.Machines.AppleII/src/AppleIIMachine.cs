@@ -371,7 +371,7 @@ namespace RetroCore.Machines.AppleII
                     DiskSlot, RetroCore.Abstractions.Machines.MachineMediaType.Disks, DiskIICard.DriveCount,
                     "Disk II drive (slot 6)", new[] { ".dsk", ".do", ".po", ".woz" },
                     unitLabels: new[] { "Drive 1", "Drive 2" }),
-                mountHandler: (unit, stream, name, readOnly) => MountDiskData(unit, name ?? "disk.dsk", ReadAllBytes(stream), readOnly),
+                mountHandler: (unit, stream, name, readOnly) => MountDiskData(unit, name ?? "disk.dsk", StreamBytes.ReadWhole(stream), readOnly),
                 mountFileHandler: MountDiskFile,
                 unmountHandler: unit =>
                 {
@@ -389,7 +389,7 @@ namespace RetroCore.Machines.AppleII
                 new RetroCore.Abstractions.Storage.StorageSlotDescriptor(
                     "tape", RetroCore.Abstractions.Machines.MachineMediaType.Tapes, 1,
                     "Cassette", new[] { ".wav", ".cas" }, allowsNewFile: true),
-                mountHandler: (_, stream, name, _) => LoadTape(ReadAllBytes(stream), name),
+                mountHandler: (_, stream, name, _) => LoadTape(StreamBytes.ReadWhole(stream), name),
                 mountFileHandler: (_, path, readOnly) =>
                 {
                     System.IO.FileInfo file = new System.IO.FileInfo(path);
@@ -440,19 +440,6 @@ namespace RetroCore.Machines.AppleII
 
         // The lamp on the drive is lit while its motor is on.
         private void OnDiskMotorChanged(int drive, bool on) => StorageManager.SetDriveActive(DiskSlot, drive, on);
-
-        // Read a mount stream fully into a byte array (the Disk II card holds the whole image).
-        private static byte[] ReadAllBytes(System.IO.Stream stream)
-        {
-            if (stream is System.IO.MemoryStream ms)
-            {
-                return ms.ToArray();
-            }
-
-            using System.IO.MemoryStream copy = new System.IO.MemoryStream();
-            stream.CopyTo(copy);
-            return copy.ToArray();
-        }
 
         // The ROMs of the cards, by the names their dumps go by. They are not slots of the machine: only the card
         // needs them.

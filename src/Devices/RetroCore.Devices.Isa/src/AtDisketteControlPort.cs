@@ -102,7 +102,7 @@ namespace RetroCore.Devices.Isa
         /// <returns>
         /// What <see cref="ReadPort"/> would return.
         /// </returns>
-        public byte PeekPort(uint port) => _fdc.PeekPort(_fdc.StartPort + ControllerOffset);
+        public override byte PeekPort(uint port) => _fdc.PeekPort(_fdc.StartPort + ControllerOffset);
 
         /// <summary>
         /// Writes the diskette control register.

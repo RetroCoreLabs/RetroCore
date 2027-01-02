@@ -643,7 +643,7 @@ namespace RetroCore.Chips.Motorola.Video.MC6845
         }
 
         /// <inheritdoc/>
-        public byte PeekByte(uint address)
+        public override byte PeekByte(uint address)
         {
             // Side-effect-free debug read: status has no side effects; the data path
             // would clear the light-pen latch on R16/R17, so peek the raw values.

@@ -301,6 +301,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
                 // physical - the vertical slice). AL#17 = the packed context
                 // word (IPROCC<<24 | DPROCC<<16 | PS) the PS walk reads at
                 // 012025; AM#15/AM#14 = main/alternative domain 0.
+                cpu.Regs.Dmm.Con1Write(0xF8);          // 370B, as 000645B at the start
                 cpu.Regs.Dmm.Procc = MmsChannel.ProccPon;
                 cpu.Regs.Dmm.Scrf[0] = (ushort)MmsChannel.ProccPon;
                 cpu.Regs.Imm.Scrf[0] = 0;

@@ -11,6 +11,7 @@ using System.Text;
 using RetroCore.Abstractions.Storage;
 using RetroCore.Buses.SCSI;
 using RetroCore.Chips.Apple.ADB;
+using RetroCore.Chips.Apple.FDD.SWIM;
 using RetroCore.CPU.PIC16C5x;
 using RetroCore.Debugger.Abstractions.Symbols;
 using NUnit.Framework;
@@ -537,7 +538,7 @@ namespace RetroCore.Machines.MacIIci.Tests
             sb.AppendLine($"=== register capture at ROM+0x{target:X5} (reached={reached} @ step {step:N0}) ===");
             if (reached)
             {
-                var s = machine.Cpu68030.State;
+                RetroCore.CPU.MC68K.CpuState s = machine.Cpu68030.State;
                 sb.AppendLine($"  D0={s.D0:X8} D1={s.D1:X8} D2={s.D2:X8} D3={s.D3:X8} D4={s.D4:X8} D5={s.D5:X8} D6={s.D6:X8} D7={s.D7:X8}");
                 sb.AppendLine($"  A0={s.A0:X8} A1={s.A1:X8} A2={s.A2:X8} A3={s.A3:X8} A4={s.A4:X8} A5={s.A5:X8} A6={s.A6:X8} A7={ActiveA7(machine):X8}");
                 // Peek the device pointed to by A0/A1/A2 (and a few stride offsets) to identify the chip.
@@ -679,12 +680,15 @@ namespace RetroCore.Machines.MacIIci.Tests
         /// Traces the provenance of the wild dispatch base in <c>A2</c> at the ROM+0x0B69A
         /// derail (`jsr (A2,D1)` jumps to garbage above 2 MB). Records a ring of the last
         /// instruction PCs and, separately, every instruction that WRITES <c>A2</c> (the PC
-        /// that executed, the old value, the new value). When the target offset is reached
-        /// the rings are dumped — the last <c>A2</c>-write entry names the exact ROM PC that
-        /// loaded the bad pointer, which can then be disassembled to learn the addressing
-        /// mode and source operand. The target offset defaults to <c>0x0B69A</c> and is
-        /// overridable via the <c>IICI_CAPTURE_OFFSET</c> environment variable (hex).
+        /// that executed, the old value, the new value).
         /// </summary>
+        /// <remarks>
+        /// When the target offset is reached the rings are dumped — the last <c>A2</c>-write entry
+        /// names the exact ROM PC that loaded the bad pointer, which can then be disassembled to
+        /// learn the addressing mode and source operand. The target offset defaults to
+        /// <c>0x0B69A</c> and is overridable via the <c>IICI_CAPTURE_OFFSET</c> environment
+        /// variable (hex).
+        /// </remarks>
         [Test]
         [Explicit("Traces the last writer of A2 + a PC ring at the ROM+0x0B69A wild-dispatch derail.")]
         [Timeout(900_000)]
@@ -771,7 +775,7 @@ namespace RetroCore.Machines.MacIIci.Tests
             sb.AppendLine($"=== A2-write history at ROM+0x{target:X5} (reached={reached} @ step {step:N0}) ===");
             if (reached)
             {
-                var s = machine.Cpu68030.State;
+                RetroCore.CPU.MC68K.CpuState s = machine.Cpu68030.State;
                 sb.AppendLine($"  D0={s.D0:X8} D1={s.D1:X8} D2={s.D2:X8} D3={s.D3:X8} A2={s.A2:X8} A3={s.A3:X8} A6={s.A6:X8} A7={ActiveA7(machine):X8}");
                 sb.AppendLine($"  jsr target = A2+D1 = 0x{(s.A2 + s.D1):X8}");
                 sb.AppendLine();
@@ -865,7 +869,7 @@ namespace RetroCore.Machines.MacIIci.Tests
             sb.Insert(0, $"=== continue past ROM+0x{target:X5} (reached={reached} @ step {step:N0}) ===\n");
             if (reached)
             {
-                var s0 = machine.Cpu68030.State;
+                RetroCore.CPU.MC68K.CpuState s0 = machine.Cpu68030.State;
                 sb.AppendLine($"  at jsr: A2={s0.A2:X8} D1={s0.D1:X8} target=0x{(s0.A2 + s0.D1):X8} MmuEnabled={s0.MmuEnabled} AddrMask=0x{s0.AddressMask:X8}");
                 // Probe the bus directly at the 24-bit ROM-window byte the jsr targets and at the
                 // matching 32-bit ROM-window byte, to show whether the page maps to ROM bytes.
@@ -904,8 +908,11 @@ namespace RetroCore.Machines.MacIIci.Tests
         /// final window records the distinct 256-byte PC buckets, the PC range, the region mix, and
         /// whether <c>Boot_DrawSadMacIcon</c> / <c>HAPPYMAC</c> were ever hit — to decide whether the
         /// boot is still progressing, is parked in a bounded wait loop (e.g. the no-boot-disk poll),
-        /// or has wandered into garbage. Diagnostic only; never fails.
+        /// or has wandered into garbage.
         /// </summary>
+        /// <remarks>
+        /// Diagnostic only; never fails.
+        /// </remarks>
         [Test]
         [Explicit("Characterises the late-boot steady state (tail working set + region mix).")]
         [Timeout(900_000)]
@@ -1072,7 +1079,7 @@ namespace RetroCore.Machines.MacIIci.Tests
             sb.AppendLine($"  last PC OUTSIDE the loop page: {LabelPc(lastNonLoopPc, sp)} [{Region(lastNonLoopPc)}] at step {lastNonLoopStep:N0}");
             if (triggered)
             {
-                var s = machine.Cpu68030.State;
+                RetroCore.CPU.MC68K.CpuState s = machine.Cpu68030.State;
                 sb.AppendLine($"  PC={s.PC:X8}  D0={s.D0:X8} D1={s.D1:X8} D2={s.D2:X8} D3={s.D3:X8} D4={s.D4:X8} D5={s.D5:X8} D6={s.D6:X8} D7={s.D7:X8}");
                 sb.AppendLine($"  A0={s.A0:X8} A1={s.A1:X8} A2={s.A2:X8} A3={s.A3:X8} A4={s.A4:X8} A5={s.A5:X8} A6={s.A6:X8} A7={ActiveA7(machine):X8}");
                 sb.AppendLine($"  SR: S={s.SupervisorFlag} IMask={s.InterruptMask}  MmuEnabled={s.MmuEnabled}");
@@ -1252,7 +1259,7 @@ namespace RetroCore.Machines.MacIIci.Tests
             machine.Reset();
 
             // Wire the SWIM to serve the raw image (mirrors WireFloppyDrive's StorageManager hookup).
-            var sw = machine.Iwm;
+            SWIM1Controller sw = machine.Iwm;
             sw.ControllerId = "floppy0";
             sw.IsMountedCallback = (cid, unit) => true;
             sw.BlockReadCallback = (cid, unit, pos, count) =>
@@ -1457,18 +1464,6 @@ namespace RetroCore.Machines.MacIIci.Tests
         }
 
         /// <summary>
-        /// Reads a big-endian 32-bit value from the physical bus, returning 0 on any access fault.
-        /// </summary>
-        /// <param name="m">
-        /// The machine whose bus to read.
-        /// </param>
-        /// <param name="addr">
-        /// The physical address to read.
-        /// </param>
-        /// <returns>
-        /// The big-endian longword, or 0 if the read faults.
-        /// </returns>
-        /// <summary>
         /// Reads a big-endian 32-bit value from the address the CPU would see — translating the
         /// logical address through the active MMU first. Low logical RAM on the IIci is NOT
         /// identity-mapped, so a raw physical read returns leftover memtest fill, not real data.
@@ -1491,6 +1486,18 @@ namespace RetroCore.Machines.MacIIci.Tests
             return 0;
         }
 
+        /// <summary>
+        /// Reads a big-endian 32-bit value from the physical bus, returning 0 on any access fault.
+        /// </summary>
+        /// <param name="m">
+        /// The machine whose bus to read.
+        /// </param>
+        /// <param name="addr">
+        /// The physical address to read.
+        /// </param>
+        /// <returns>
+        /// The big-endian longword, or 0 if the read faults.
+        /// </returns>
         private static uint ReadLongBE(MacIIciMachine m, uint addr)
         {
             try
@@ -1757,6 +1764,45 @@ namespace RetroCore.Machines.MacIIci.Tests
         /// Assemble the human-readable report + first-deviation summary from a run's reached
         /// arrays.
         /// </summary>
+        /// <param name="seq">
+        /// The milestones of a good boot, in order.
+        /// </param>
+        /// <param name="fails">
+        /// The failure milestones.
+        /// </param>
+        /// <param name="reached">
+        /// For each entry of <paramref name="seq"/> the step it was reached at, or -1.
+        /// </param>
+        /// <param name="failReached">
+        /// For each entry of <paramref name="fails"/> the step it was reached at, or -1.
+        /// </param>
+        /// <param name="steps">
+        /// How many steps the run took.
+        /// </param>
+        /// <param name="finalPc">
+        /// The PC at the end of the run.
+        /// </param>
+        /// <param name="sp">
+        /// The ROM symbols, or <c>null</c> when there are none.
+        /// </param>
+        /// <param name="failureSnapshot">
+        /// The machine state at the first failure milestone, or <c>null</c>.
+        /// </param>
+        /// <param name="derailFromPc">
+        /// The last valid PC before a jump to unmapped space.
+        /// </param>
+        /// <param name="derailToPc">
+        /// The unmapped PC that was jumped to.
+        /// </param>
+        /// <param name="derailStep">
+        /// The step of that jump, or -1 when there was none.
+        /// </param>
+        /// <param name="mmuSnapshot">
+        /// The PMMU registers at that jump, or <c>null</c>.
+        /// </param>
+        /// <returns>
+        /// The report and the summary of the run.
+        /// </returns>
         private static MilestoneRun BuildResult(MacIIciRom.BootMilestone[] seq,
             MacIIciRom.BootMilestone[] fails, long[] reached, long[] failReached,
             long steps, uint finalPc, ISymbolProvider? sp,
@@ -1854,6 +1900,12 @@ namespace RetroCore.Machines.MacIIci.Tests
         /// <summary>
         /// Classify a PC as ROM-mirror, low RAM/overlay, or other address space.
         /// </summary>
+        /// <param name="pc">
+        /// The address to name.
+        /// </param>
+        /// <returns>
+        /// The name of the part of the address space, with the ROM offset where there is one.
+        /// </returns>
         private static string Region(uint pc)
         {
             if (pc >= RomMirrorLow && pc <= RomMirrorHigh)
@@ -1880,6 +1932,15 @@ namespace RetroCore.Machines.MacIIci.Tests
         /// <summary>
         /// Render a PC with the nearest preceding ROM symbol when one resolves.
         /// </summary>
+        /// <param name="pc">
+        /// The address to show.
+        /// </param>
+        /// <param name="sp">
+        /// The ROM symbols, or <c>null</c> when there are none.
+        /// </param>
+        /// <returns>
+        /// The address in hexadecimal, with the symbol when there is one.
+        /// </returns>
         private static string LabelPc(uint pc, ISymbolProvider? sp)
         {
             if (sp != null && sp.HasSymbols && sp.TryResolveAddress(pc, out SymbolEntry e))
@@ -2105,7 +2166,7 @@ namespace RetroCore.Machines.MacIIci.Tests
             machine.Reset();
 
             // Wire the SWIM to serve the raw bootable image.
-            var sw = machine.Iwm;
+            SWIM1Controller sw = machine.Iwm;
             sw.ControllerId = "floppy0";
             sw.IsMountedCallback = (cid, unit) => true;
             sw.BlockReadCallback = (cid, unit, pos, count) =>
@@ -2180,7 +2241,7 @@ namespace RetroCore.Machines.MacIIci.Tests
                         if (p >= 0x1000u) { derailLastRamPc = p; }
                     }
                     // Capture the registers at the derail and the instruction bytes at the last RAM PC.
-                    var st = machine.Cpu68030.State;
+                    RetroCore.CPU.MC68K.CpuState st = machine.Cpu68030.State;
                     derailRegs = $"D0={st.D0:X8} D1={st.D1:X8} A0={st.A0:X8} A1={st.A1:X8} A2={st.A2:X8} A3={st.A3:X8} A4={st.A4:X8} A5={st.A5:X8} A6={st.A6:X8} SSP={st.SSP:X8}";
                     derailInsnWord0 = ReadLongCpuVisible(machine, derailLastRamPc & ~1u);
                     derailInsnWord1 = ReadLongCpuVisible(machine, (derailLastRamPc & ~1u) + 4u);
@@ -2612,10 +2673,13 @@ namespace RetroCore.Machines.MacIIci.Tests
         /// Full IIci SCSI boot with the PIC ADB firmware running at its TRUE silicon rate of 459 kHz (NOT the
         /// over-tick band-aid). This is the real-time-accurate boot that the ADB real-rate fix unblocked: with
         /// the host VIA shift-out window held open until the firmware reads each command (the deferred SR
-        /// interrupt), InitADB completes at the real rate. Reports SCSI reads + first non-gray display + any
-        /// F-Line trap, exactly like <see cref="Diag_FullBoot_PicFirmware_WithScsi"/> — the boot should reach a
-        /// non-gray Finder/boot screen just as the over-tick run does.
+        /// interrupt), InitADB completes at the real rate.
         /// </summary>
+        /// <remarks>
+        /// Reports SCSI reads + first non-gray display + any F-Line trap, exactly like
+        /// <see cref="Diag_FullBoot_PicFirmware_WithScsi"/> — the boot should reach a non-gray Finder/boot
+        /// screen just as the over-tick run does.
+        /// </remarks>
         [Test]
         [Explicit("Full IIci SCSI boot with the PIC ADB firmware at the REAL rate of 459 kHz (the real-rate fix).")]
         [Timeout(1_800_000)]
@@ -2690,9 +2754,12 @@ namespace RetroCore.Machines.MacIIci.Tests
         /// EXPLORATORY: does the injected ADB mouse actually move the OS cursor? Boots to the Finder desktop
         /// at the real PIC rate, then injects mouse motion the way the SDL host / mouse.* CLI does, and dumps
         /// the classic-Mac low-memory mouse globals each window: MTemp (0x0828), RawMouse (0x082C), Mouse
-        /// (0x0830 — the processed cursor Point {v,h}). Whichever one tracks the injected motion is the cursor
-        /// position the System drew; that address then anchors the regression assertion.
+        /// (0x0830 — the processed cursor Point {v,h}).
         /// </summary>
+        /// <remarks>
+        /// Whichever one tracks the injected motion is the cursor position the System drew; that
+        /// address then anchors the regression assertion.
+        /// </remarks>
         [Test]
         [Explicit("Real-rate: inject mouse after booting to desktop and dump the low-mem mouse globals to see the cursor track.")]
         [Timeout(1_800_000)]
@@ -2735,8 +2802,8 @@ namespace RetroCore.Machines.MacIIci.Tests
                     uint mtemp = ReadLongCpuVisible(machine, 0x0828u);
                     uint rawm = ReadLongCpuVisible(machine, 0x082Cu);
                     uint mouse = ReadLongCpuVisible(machine, 0x0830u);
-                    var adb = machine.AdbBus;
-                    var picm = machine.AdbModem as RetroCore.Chips.Apple.ADB.AppleADBModemPic;
+                    ADBBus adb = machine.AdbBus;
+                    AppleADBModemPic? picm = machine.AdbModem as RetroCore.Chips.Apple.ADB.AppleADBModemPic;
                     TestContext.Out.WriteLine($"  @{step / 1_000_000}M  Mouse(0830)=0x{mouse:X8} ({(short)(mouse >> 16)},{(short)mouse})  " +
                         $"RawMouse=0x{rawm:X8} | ADB-bus MouseTalks={adb.DbgMouseTalks} RespBits={adb.DbgResponseBits} " +
                         $"| fw->HOST bytes={picm?.DbgHostBytesOut} newactions={picm?.DbgNewActionChanges}");
@@ -2817,8 +2884,8 @@ namespace RetroCore.Machines.MacIIci.Tests
                 {
                     uint rawm = ReadLongCpuVisible(machine, 0x082Cu);
                     uint mouse = ReadLongCpuVisible(machine, 0x0830u);
-                    var adb = machine.AdbBus;
-                    var picm = machine.AdbModem as AppleADBModemPic;
+                    ADBBus adb = machine.AdbBus;
+                    AppleADBModemPic? picm = machine.AdbModem as AppleADBModemPic;
                     System.Text.StringBuilder ringHex = new System.Text.StringBuilder(48);
                     for (int i = 0; i < ring.Length; i++) { ringHex.Append(ring[(ringNext + i) % ring.Length].ToString("X2")); ringHex.Append(' '); }
                     TestContext.Out.WriteLine(
@@ -2883,7 +2950,7 @@ namespace RetroCore.Machines.MacIIci.Tests
             long maxConsecutiveSameBlock = 0;
             int stuckBlock = -1;
 
-            var sw = machine.Iwm;
+            SWIM1Controller sw = machine.Iwm;
             sw.ControllerId = "floppy0";
             sw.IsMountedCallback = (cid, unit) => true;
             sw.BlockReadCallback = (cid, unit, pos, count) =>
@@ -2937,9 +3004,11 @@ namespace RetroCore.Machines.MacIIci.Tests
             int[] topBlk = new int[5];
             int[] topCnt = new int[5];
             for (int i = 0; i < 5; i++) { topBlk[i] = -1; topCnt[i] = 0; }
-            foreach (KeyValuePair<int, int> kv in blockHits)
+            int[] hitBlocks = new int[blockHits.Count];
+            blockHits.Keys.CopyTo(hitBlocks, 0);
+            for (int h = 0; h < hitBlocks.Length; h++)
             {
-                int blk = kv.Key, cnt = kv.Value;
+                int blk = hitBlocks[h], cnt = blockHits[blk];
                 // Insertion into the descending top-5.
                 for (int i = 0; i < 5; i++)
                 {
@@ -2990,6 +3059,12 @@ namespace RetroCore.Machines.MacIIci.Tests
         /// Saves the current RBV framebuffer (expected 640x480 ARGB) as a 24-bit BMP at
         /// <paramref name="path"/> so a boot screen can be inspected visually.
         /// </summary>
+        /// <param name="machine">
+        /// The machine whose picture is saved.
+        /// </param>
+        /// <param name="path">
+        /// The file to write.
+        /// </param>
         private static void SaveFramebufferBmp(MacIIciMachine machine, string path)
         {
             uint[]? shot = machine.Rbv.GetDisplayBuffer();
@@ -3021,6 +3096,12 @@ namespace RetroCore.Machines.MacIIci.Tests
         /// <summary>
         /// Counts non-black pixels in the current framebuffer (percentage).
         /// </summary>
+        /// <param name="machine">
+        /// The machine whose picture is counted.
+        /// </param>
+        /// <returns>
+        /// The part of the pixels that is not black, 0 to 100.
+        /// </returns>
         private static double NonBlackPct(MacIIciMachine machine)
         {
             uint[]? s = machine.Rbv.GetDisplayBuffer();
@@ -3258,7 +3339,7 @@ namespace RetroCore.Machines.MacIIci.Tests
             }
 
             // Disassemble the distinct ROM PCs visited on the path (dedupe repeats, keep first-seen order).
-            var disasm = machine.Cpu68030.DebuggerDisassembler;
+            RetroCore.CPU.Base.DisassemblerBase? disasm = machine.Cpu68030.DebuggerDisassembler;
             StringBuilder sb = new StringBuilder();
             sb.AppendLine("=== ROM path after SCSI block-0 (DDR) read ===");
             sb.AppendLine($"  trail length (distinct-consecutive PCs): {trailN}{(trailN >= Cap ? " (capped)" : "")}");
@@ -3326,8 +3407,11 @@ namespace RetroCore.Machines.MacIIci.Tests
         /// Captures the operands of the IIci ROM's driver-descriptor type compare (ROM+0x07264:
         /// <c>cmp.w (0x6,A0),D1</c> inside FUN_40007224) when booting hd1.img. D1 is the driver
         /// ddType the ROM is searching for; (A0+6) is the on-disk ddType in the Driver Descriptor
-        /// Record. If they differ, the ROM rejects the disk — this shows the exact values.
+        /// Record.
         /// </summary>
+        /// <remarks>
+        /// If they differ, the ROM rejects the disk — this shows the exact values.
+        /// </remarks>
         [Test]
         [Explicit("Captures the ROM's ddType compare (ROM+0x07264) operands to see why the SCSI disk is rejected.")]
         [Timeout(900_000)]
@@ -3382,9 +3466,9 @@ namespace RetroCore.Machines.MacIIci.Tests
             // 2) Run until that read returns into the validator at 0x7242, sampling the NCR chip
             //    registers so we can see the DATA-IN transfer setup (Mode DMA bit, Target Command
             //    phase, Current SCSI Bus Status phase/REQ) — the data must move via these.
-            var modeSeen = new System.Collections.Generic.Dictionary<byte, long>();
-            var tcrSeen = new System.Collections.Generic.Dictionary<byte, long>();
-            var statSeen = new System.Collections.Generic.Dictionary<byte, long>();
+            System.Collections.Generic.Dictionary<byte, long> modeSeen = new System.Collections.Generic.Dictionary<byte, long>();
+            System.Collections.Generic.Dictionary<byte, long> tcrSeen = new System.Collections.Generic.Dictionary<byte, long>();
+            System.Collections.Generic.Dictionary<byte, long> statSeen = new System.Collections.Generic.Dictionary<byte, long>();
             long sub = 0;
             while (step < Budget && machine.Cpu68030.State.PC != 0x40807242u)
             {
@@ -3401,13 +3485,19 @@ namespace RetroCore.Machines.MacIIci.Tests
                 step++;
             }
             sb.Append("  Mode reg (bit1=DMA): ");
-            foreach (var kv in modeSeen) { sb.Append($"0x{kv.Key:X2}={kv.Value} "); }
+            byte[] modeValues = new byte[modeSeen.Count];
+            modeSeen.Keys.CopyTo(modeValues, 0);
+            for (int i = 0; i < modeValues.Length; i++) { sb.Append($"0x{modeValues[i]:X2}={modeSeen[modeValues[i]]} "); }
             sb.AppendLine();
             sb.Append("  TCR phase bits (TC_IO=1,CD=2,MSG=4): ");
-            foreach (var kv in tcrSeen) { sb.Append($"0x{kv.Key:X1}={kv.Value} "); }
+            byte[] tcrValues = new byte[tcrSeen.Count];
+            tcrSeen.Keys.CopyTo(tcrValues, 0);
+            for (int i = 0; i < tcrValues.Length; i++) { sb.Append($"0x{tcrValues[i]:X1}={tcrSeen[tcrValues[i]]} "); }
             sb.AppendLine();
             sb.Append("  Bus status REQ+phase (bit5 REQ, bit2 I/O, bit1 CD, bit0... ): ");
-            foreach (var kv in statSeen) { sb.Append($"0x{kv.Key:X2}={kv.Value} "); }
+            byte[] statValues = new byte[statSeen.Count];
+            statSeen.Keys.CopyTo(statValues, 0);
+            for (int i = 0; i < statValues.Length; i++) { sb.Append($"0x{statValues[i]:X2}={statSeen[statValues[i]]} "); }
             sb.AppendLine();
             sb.AppendLine($"  validator resumed at 0x7242 (step {step:N0}); D3=0x{machine.Cpu68030.State.D3:X8}");
 
@@ -3725,10 +3815,13 @@ namespace RetroCore.Machines.MacIIci.Tests
         /// Checks the byte FRAMING of the modem→host stream: counts CB1 rising edges, RB3-TRIS
         /// (CB2 direction) flips, and emitted bytes over the InitADB window at lockstep vs the real
         /// PIC rate. The bridge emits one byte per 8 CB1 rising edges while RB3 is an output, so
-        /// edges-per-byte should be exactly 8. If the real rate is NOT 8.0 (or shows TRIS flips
-        /// mid-frame), the byte framing is corrupted by a direction change interleaving with the
-        /// shift clock — explaining the lost 0x60 status byte.
+        /// edges-per-byte should be exactly 8.
         /// </summary>
+        /// <remarks>
+        /// If the real rate is NOT 8.0 (or shows TRIS flips mid-frame), the byte framing is
+        /// corrupted by a direction change interleaving with the shift clock — explaining the lost
+        /// 0x60 status byte.
+        /// </remarks>
         [Test]
         [Explicit("Counts CB1 edges / TRIS flips / emitted bytes to check ADB modem→host byte framing at lockstep vs real rate.")]
         [Timeout(900_000)]
@@ -3811,6 +3904,15 @@ namespace RetroCore.Machines.MacIIci.Tests
         /// <summary>
         /// Formats the first <paramref name="count"/> bytes of <paramref name="b"/> as spaced hex.
         /// </summary>
+        /// <param name="b">
+        /// The bytes.
+        /// </param>
+        /// <param name="count">
+        /// How many of them to show.
+        /// </param>
+        /// <returns>
+        /// Two hexadecimal digits and a space for each byte.
+        /// </returns>
         private static string BytesHex(byte[] b, int count)
         {
             StringBuilder h = new StringBuilder();
@@ -3821,6 +3923,21 @@ namespace RetroCore.Machines.MacIIci.Tests
         /// <summary>
         /// Returns the first index where two byte prefixes differ (or -1 if the shorter is a prefix of the longer).
         /// </summary>
+        /// <param name="a">
+        /// The first bytes.
+        /// </param>
+        /// <param name="aCount">
+        /// How many of <paramref name="a"/> count.
+        /// </param>
+        /// <param name="b">
+        /// The second bytes.
+        /// </param>
+        /// <param name="bCount">
+        /// How many of <paramref name="b"/> count.
+        /// </param>
+        /// <returns>
+        /// The index of the first difference, or -1.
+        /// </returns>
         private static int FirstDiff(byte[] a, int aCount, byte[] b, int bCount)
         {
             int n = Math.Min(aCount, bCount);
@@ -3856,7 +3973,7 @@ namespace RetroCore.Machines.MacIIci.Tests
             Assert.That(machine.TryLoadRomFromDirectory(RomRoot), Is.True, "real IIci ROM must load");
             machine.Reset();
 
-            var sw = machine.Iwm;
+            SWIM1Controller sw = machine.Iwm;
             sw.ControllerId = "floppy0";
             sw.IsMountedCallback = (cid, unit) => true;
             sw.BlockReadCallback = (cid, unit, pos, count) =>
@@ -3958,7 +4075,7 @@ namespace RetroCore.Machines.MacIIci.Tests
             MacIIciMachine machine = new MacIIciMachine(config);
             Assert.That(machine.TryLoadRomFromDirectory(RomRoot), Is.True, "real IIci ROM must load");
             machine.Reset();
-            var sw = machine.Iwm;
+            SWIM1Controller sw = machine.Iwm;
             sw.ControllerId = "floppy0";
             sw.IsMountedCallback = (cid, unit) => true;
             sw.BlockReadCallback = (cid, unit, pos, count) =>
@@ -4015,7 +4132,7 @@ namespace RetroCore.Machines.MacIIci.Tests
                     entryCaptured = true;
                     entryStep = step;
                     entryPc = pc;
-                    var st = machine.Cpu68030.State;
+                    RetroCore.CPU.MC68K.CpuState st = machine.Cpu68030.State;
                     entryD[0] = st.D0; entryD[1] = st.D1; entryD[2] = st.D2; entryD[3] = st.D3;
                     entryD[4] = st.D4; entryD[5] = st.D5; entryD[6] = st.D6; entryD[7] = st.D7;
                     entryA[0] = st.A0; entryA[1] = st.A1; entryA[2] = st.A2; entryA[3] = st.A3;

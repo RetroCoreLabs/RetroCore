@@ -218,7 +218,7 @@ namespace RetroCore.Chips.Sun
         /// <remarks>
         /// The same byte as a read, but the RAMDAC does not step.
         /// </remarks>
-        public byte PeekByte(uint address) => Read(address, sideEffects: false);
+        public override byte PeekByte(uint address) => Read(address, sideEffects: false);
 
         /// <inheritdoc/>
         public void WriteByte(uint address, byte value)

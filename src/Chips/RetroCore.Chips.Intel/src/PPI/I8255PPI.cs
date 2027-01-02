@@ -112,7 +112,7 @@ namespace RetroCore.Chips.Intel.PPI
 
         /// <inheritdoc/>
         /// <remarks>Side-effect-free read for debug tooling — returns the same bytes as <see cref="ReadPort"/> without clearing the IBF handshake flags.</remarks>
-        public byte PeekPort(uint port)
+        public override byte PeekPort(uint port)
         {
             I8255Register r = (I8255Register)(port - _startPort);
             return r switch

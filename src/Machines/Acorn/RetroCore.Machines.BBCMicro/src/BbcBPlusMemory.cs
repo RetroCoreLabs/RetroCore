@@ -157,6 +157,12 @@ namespace RetroCore.Machines.BBCMicro
         }
 
         /// <inheritdoc/>
+        /// <remarks>
+        /// A read of this part changes nothing, so the debug read gives what the real read gives.
+        /// </remarks>
+        public override byte PeekByte(uint address) => ReadByte(address);
+
+        /// <inheritdoc/>
         public void WriteByte(uint address, byte value)
         {
             // The same choice as for a read: the paged RAM is read and written (Service Manual, section 5.4.2), and

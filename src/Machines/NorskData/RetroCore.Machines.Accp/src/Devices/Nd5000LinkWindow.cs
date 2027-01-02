@@ -129,6 +129,12 @@ namespace RetroCore.Machines.Accp.Devices
             return (address & 1) == 0 ? (byte)(word >> 8) : (byte)(word & 0xFF);
         }
 
+        /// <inheritdoc/>
+        /// <remarks>
+        /// A read of this part changes nothing, so the debug read gives what the real read gives.
+        /// </remarks>
+        public byte PeekByte(uint address) => ReadByte(address);
+
         /// <summary>
         /// Writes a byte, assembling 16-bit values from the big-endian byte pair before handing
         /// them to the link.

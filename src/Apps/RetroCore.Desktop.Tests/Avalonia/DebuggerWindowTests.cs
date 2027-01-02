@@ -14,8 +14,11 @@ using System.Threading.Tasks;
 
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Presenters;
 using Avalonia.Headless.NUnit;
 using Avalonia.VisualTree;
+
+using Dock.Avalonia.Controls;
 
 using RetroCore.Debugger.Dap.Protocol.Enums;
 using RetroCore.Debugger.Dap.Protocol.Requests;
@@ -428,6 +431,87 @@ namespace RetroCore.Desktop.Tests.Avalonia
 
                 ScrollViewer dump = Child<ScrollViewer>(memory);
                 Assert.That(dump.Bounds.Height, Is.GreaterThanOrEqualTo(80), "room for rows of memory below the boxes");
+            }));
+        }
+
+        /// <summary>
+        /// The Memory panel in the strip at the bottom of the smallest window is lower than its two rows of boxes: the rows
+        /// stay apart, and the panel scrolls to the memory below them.
+        /// </summary>
+        /// <returns>The running test.</returns>
+        [AvaloniaTest]
+        public Task The_low_memory_panel_scrolls_and_its_rows_stay_apart()
+        {
+            return DebuggerStage.WithStyles(() => WithWindow(async (host, window, debugger) =>
+            {
+                window.Width = 800;
+                window.Height = 480;
+                debugger.SwitchPresetCommand.Execute("disasm");
+                debugger.ShowPanel("Memory.Full");
+                await DebuggerStage.Until(() => Children<MemoryFullToolView>(window).Count > 0 && Child<MemoryFullToolView>(window).Bounds.Height > 0, "the memory panel is there");
+                window.UpdateLayout();
+                MemoryFullToolView memory = Child<MemoryFullToolView>(window);
+                Assert.That(memory.Bounds.Height, Is.LessThan(100), "the panel is low, or this test shows nothing");
+
+                List<ComboBox> boxes = Children<ComboBox>(memory);
+                Assert.That(boxes.Count, Is.EqualTo(5), "rows, bytes per row, width, base and the kind of search");
+                double findTop = boxes[4].TranslatePoint(default, memory)!.Value.Y;
+                for (int i = 0; i < 4; i++)
+                {
+                    double end = boxes[i].TranslatePoint(new Point(0, boxes[i].Bounds.Height), memory)!.Value.Y;
+                    Assert.That(end, Is.LessThanOrEqualTo(findTop + 0.5), "box " + i + " ends above the row with Find");
+                }
+
+                ScrollViewer whole = memory.FindControl<ScrollViewer>("Whole")!;
+                ScrollViewer dump = memory.FindControl<ScrollViewer>("Dump")!;
+                Assert.That(dump.Bounds.Height, Is.GreaterThanOrEqualTo(40), "room for rows of memory");
+                whole.ScrollToEnd();
+                window.UpdateLayout();
+                double dumpEnd = dump.TranslatePoint(new Point(0, dump.Bounds.Height), memory)!.Value.Y;
+                Assert.That(dumpEnd, Is.LessThanOrEqualTo(memory.Bounds.Height + 0.5), "the memory can be scrolled to");
+            }));
+        }
+
+        /// <summary>
+        /// In the smallest window the header of every panel has its whole title, and buttons with room for their signs.
+        /// </summary>
+        /// <param name="preset">The layout.</param>
+        /// <returns>The running test.</returns>
+        [AvaloniaTest]
+        [TestCase("source")]
+        [TestCase("disasm")]
+        public Task A_panel_header_shows_its_whole_title_and_its_buttons(string preset)
+        {
+            return DebuggerStage.WithStyles(() => WithWindow(async (host, window, debugger) =>
+            {
+                window.Width = 800;
+                window.Height = 480;
+                debugger.SwitchPresetCommand.Execute(preset);
+                await DebuggerStage.Until(() => Children<ToolChromeControl>(window).Count == 3, "a header below, at the top right and at the bottom right");
+                window.UpdateLayout();
+                List<ToolChromeControl> headers = Children<ToolChromeControl>(window);
+                int buttonsSeen = 0;
+                for (int i = 0; i < headers.Count; i++)
+                {
+                    List<TextBlock> texts = Children<TextBlock>(headers[i]);
+                    for (int k = 0; k < texts.Count; k++)
+                    {
+                        if (texts[k].Name != "PART_Title") continue;
+                        double room = texts[k].Bounds.Width + texts[k].Margin.Left + texts[k].Margin.Right;
+                        texts[k].Measure(Size.Infinity);
+                        Assert.That(room, Is.GreaterThanOrEqualTo(texts[k].DesiredSize.Width - 0.5), texts[k].Text);
+                    }
+                    List<Button> buttons = Children<Button>(headers[i]);
+                    for (int k = 0; k < buttons.Count; k++)
+                    {
+                        if (buttons[k].TemplatedParent != headers[i] || !buttons[k].IsEffectivelyVisible) continue;
+                        buttonsSeen++;
+                        Assert.That(buttons[k].Bounds.Width, Is.LessThanOrEqualTo(24), buttons[k].Name);
+                        Control sign = Child<ContentPresenter>(buttons[k]).Child!;
+                        Assert.That(sign.Bounds.Width, Is.GreaterThanOrEqualTo(6), "the sign on " + buttons[k].Name);
+                    }
+                }
+                Assert.That(buttonsSeen, Is.GreaterThan(0), "a header has buttons");
             }));
         }
 

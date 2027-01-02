@@ -29,8 +29,10 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
         private static MmsChannel Filled(uint segment)
         {
             MmsChannel channel = new MmsChannel(false) { Domr = 0, Adom = 0, Cseg = segment };
+            channel.Con1Write(0xF8);                            // 370B, as 000645B at the start
             channel.WriteProcc(PagingOn);
             channel.Translate(Page, false, false, out _);
+            channel.Con1Write(0xF8);
             channel.TsbWrite(5);
             return channel;
         }
@@ -61,6 +63,54 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
             Assert.That(channel.Translate(Page, write, alternative, out _), Is.EqualTo(MmsResult.Fault));
             Assert.That((MmsStatus)channel.Sts & (MmsStatus.AltPv | MmsStatus.WrPv | MmsStatus.Tsef), Is.EqualTo(expected));
             Assert.That(channel.Sts & Compared, Is.Zero, "the place is in use and all of it matches");
+        }
+
+        /// <summary>
+        /// A fault that traps blocks the channel (5017 sheet 6, flip-flop 17F): the address stays until bit 3 of control register 1 is written, which is
+        /// what 012110B needs after 012107B has given another address. The TSB fault itself goes with the next address (5005 sheets 3 and 5).
+        /// </summary>
+        /// <param name="control">
+        /// The value for control register 1.
+        /// </param>
+        /// <param name="freed">
+        /// True when the value has bit 3.
+        /// </param>
+        [TestCase(0x00u, false)]                                    // 011233B
+        [TestCase(0xF0u, false)]
+        [TestCase(0xE8u, true)]                                     // 012141B
+        [TestCase(0xF8u, true)]                                     // 011342B
+        public void Fault_BlocksTheChannelUntilBit3(uint control, bool freed)
+        {
+            const uint Missing = Page ^ (1u << 24);
+            MmsChannel channel = Filled(0);
+            Assert.That(channel.Translate(Missing, false, false, out _), Is.EqualTo(MmsResult.Fault));
+            Assert.That(channel.Sts0, Is.EqualTo(0x90u), "bit 4 is the fault and bit 7 is blocked");
+
+            channel.Con1Write(control);
+            Assert.That(channel.Locked, Is.EqualTo(!freed));
+            Assert.That(channel.Sts0, Is.EqualTo(freed ? 0x10u : 0x90u), "the fault is not taken away by the control register");
+
+            channel.Translate(Page, false, false, out _);
+            Assert.That(channel.LAddr, Is.EqualTo(freed ? Page : Missing));
+            Assert.That(channel.Sts0, Is.EqualTo(freed ? 0u : 0x90u));
+        }
+
+        /// <summary>
+        /// Bit 4 of control register 1 only lets the fault trap (5017 sheet 6, gate 3A). With it off the status is made all the same, as 012147B reads
+        /// it after the request of 012145B, and the channel is not blocked.
+        /// </summary>
+        [Test]
+        public void TrapOff_TheStatusIsMadeWithoutTrapOrBlock()
+        {
+            MmsChannel channel = Filled(0);
+            channel.Con1Write(0xE8);
+            Assert.That(channel.Translate(Page ^ (1u << 24), false, false, out _), Is.EqualTo(MmsResult.Presented));
+            Assert.That(channel.Sts & (uint)MmsStatus.Tsef, Is.Not.Zero);
+            Assert.That(channel.Sts0, Is.EqualTo(0x10u));
+            Assert.That(channel.Locked, Is.False);
+
+            Assert.That(channel.Translate(Page, false, false, out _), Is.EqualTo(MmsResult.Hit), "the next address is an ordinary one");
+            Assert.That(channel.Sts0, Is.Zero);
         }
 
         /// <summary>

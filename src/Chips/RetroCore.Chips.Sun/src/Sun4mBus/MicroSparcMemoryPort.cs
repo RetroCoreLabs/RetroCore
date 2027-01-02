@@ -101,7 +101,7 @@ namespace RetroCore.Chips.Sun.Sun4mBus
         /// <returns>
         /// The byte a read would return.
         /// </returns>
-        public byte PeekByte(uint address)
+        public override byte PeekByte(uint address)
         {
             return _access switch
             {

@@ -365,7 +365,7 @@ namespace RetroCore.Chips.Sun
         /// <returns>
         /// The register byte at that address.
         /// </returns>
-        public byte PeekByte(uint address) => ReadImpl(address, peek: true);
+        public override byte PeekByte(uint address) => ReadImpl(address, peek: true);
 
         /// <summary>
         /// One read path for <see cref="ReadByte"/> and <see cref="PeekByte"/>: the byte is

@@ -367,7 +367,7 @@ namespace RetroCore.Chips.Sun
         /// <returns>
         /// The byte.
         /// </returns>
-        public byte PeekByte(uint address)
+        public override byte PeekByte(uint address)
         {
             uint offset = address - _baseAddress;
             return SelectByte(ReadCycle(offset, false, false), offset);

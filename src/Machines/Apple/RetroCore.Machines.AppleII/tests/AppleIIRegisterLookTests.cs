@@ -11,7 +11,7 @@ using NUnit.Framework;
 using RetroCore.Abstractions.Chips;
 using RetroCore.Chips.Motorola.PIA.MC6821;
 using RetroCore.Chips.Motorola.Video.MC6845;
-using RetroCore.Chips.Ncr.SCSI.Legacy.NCR5380;
+using RetroCore.Chips.Ncr.SCSI.NCR5380;
 
 namespace RetroCore.Machines.AppleII.Tests
 {

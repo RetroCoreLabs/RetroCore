@@ -155,7 +155,7 @@ namespace RetroCore.Machines.TDV2200
         /// <returns>
         /// The byte.
         /// </returns>
-        public byte PeekPort(uint port)
+        public override byte PeekPort(uint port)
         {
             switch (port & 0xFF)
             {

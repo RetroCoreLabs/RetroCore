@@ -168,7 +168,6 @@ namespace RetroCore.CPU.ND500
         }
 
         // An instruction that is broken off, by a page fault for one, has not replaced anything: the handler sees the old bits.
-        // The same for one that ends as a NOOP: OTE1:= and OTE2:= that the mask refuses (6.5.3.1) call it themselves.
         internal void RestoreReplacedStatus()
         {
             if (_replacedStatus != 0)

@@ -210,7 +210,7 @@ namespace RetroCore.Chips.Atari.Shifter
         /// <returns>
         /// The value of the register.
         /// </returns>
-        public byte PeekByte(uint address)
+        public override byte PeekByte(uint address)
         {
             switch (address)
             {

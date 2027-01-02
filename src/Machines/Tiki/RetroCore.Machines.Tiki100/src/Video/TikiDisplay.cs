@@ -224,6 +224,12 @@ namespace RetroCore.Machines.Tiki100.Video
         /// </returns>
         public override byte Read(uint address) => _videoRam[Scrolled(address)];
 
+        /// <inheritdoc/>
+        /// <remarks>
+        /// A read of this part changes nothing, so the debug read gives what the real read gives.
+        /// </remarks>
+        public override byte PeekByte(uint address) => Read(address);
+
         /// <summary>
         /// Writes a byte of video memory for the processor.
         /// </summary>

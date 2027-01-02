@@ -9,19 +9,19 @@ using System.IO;
 using RetroCore.Abstractions.Storage;
 using RetroCore.Buses.SCSI;
 using NUnit.Framework;
-using Buffer = RetroCore.Buses.SCSI.Buffer;
 
 namespace RetroCore.Devices.SCSI.Tests
 {
     /// <summary>
-    /// Per-command coverage for legacy <see cref="SCSIHDDMicropolis"/>.
-    /// Vendor-specific behaviour (UNIT ATTENTION after reset, RESERVE
-    /// accept, SEEK validation, INIT DRIVE PARAMS dispatch) is the focus.
-    /// What REQUEST SENSE sends is in <see cref="SenseVerifyReassignTests"/>.
+    /// Per-command coverage for legacy <see cref="SCSIHDDMicropolis"/>. Vendor-specific behaviour (UNIT
+    /// ATTENTION after reset, RESERVE accept, SEEK validation, INIT DRIVE PARAMS dispatch) is the focus.
     /// </summary>
+    /// <remarks>
+    /// What REQUEST SENSE sends is in <see cref="SenseVerifyReassignTests"/>.
+    /// </remarks>
     [TestFixture]
     [Category("SCSI")]
-#pragma warning disable CS0618
+    [Obsolete("Tests a class that is obsolete itself: SCSIHDDMicropolis is obsolete")]
     public class SCSIHDDMicropolisTests
     {
         private SCSIBus _bus = null!;
@@ -32,7 +32,7 @@ namespace RetroCore.Devices.SCSI.Tests
         public void SetUp()
         {
             _bus = new SCSIBus();
-            _dev = new SCSIHDDMicropolis(_bus, 0, 0, SCSIHDDMicropolis.MicropolisType.MICORPOL_1375_ND);
+            _dev = new SCSIHDDMicropolis(_bus, 0, 0, SCSIHDDMicropolis.MicropolisType.Micropolis1375NorskData);
             _dev.ControllerId = "scsi0";
             _dev.DeviceUnit = 0;
             // ND drive image size: 129312 sectors * 1024 bytes
@@ -50,9 +50,9 @@ namespace RetroCore.Devices.SCSI.Tests
         {
             _backend.Mounted = true;
             SendCommand(0x12, 0, 0, 0, 56, 0);
-            Assert.That(LastStatus(), Is.EqualTo(SCSIStatus.SS_GOOD));
+            Assert.That(LastStatus(), Is.EqualTo(SCSIStatus.Good));
 
-            Buffer cmd = CmdBuf();
+            ByteStore cmd = CmdBuf();
             // Vendor at bytes 8-15 = "NDMICROP"
             Assert.That((char)cmd[8], Is.EqualTo('N'));
             Assert.That((char)cmd[9], Is.EqualTo('D'));
@@ -68,16 +68,16 @@ namespace RetroCore.Devices.SCSI.Tests
         public void Inquiry_Standard1375VariantUsesMICROPOL()
         {
             SCSIBus bus = new();
-            SCSIHDDMicropolis std = new(bus, 0, 0, SCSIHDDMicropolis.MicropolisType.MICORPOL_1375);
+            SCSIHDDMicropolis std = new(bus, 0, 0, SCSIHDDMicropolis.MicropolisType.Micropolis1375);
             std.ControllerId = "scsi0";
             std.DeviceUnit = 0;
             _backend.WireTo(std);
             std.DeviceStart();
 
-            Buffer cmd = TestHelpers.CmdBuf(std);
+            ByteStore cmd = TestHelpers.CmdBuf(std);
             cmd[0] = 0x12; cmd[4] = 56;
-            std.scsi_command();
-            Assert.That(TestHelpers.LastStatus(std), Is.EqualTo(SCSIStatus.SS_GOOD));
+            std.ExecuteCommand();
+            Assert.That(TestHelpers.LastStatus(std), Is.EqualTo(SCSIStatus.Good));
             Assert.That((char)cmd[8], Is.EqualTo('M'));
             Assert.That((char)cmd[9], Is.EqualTo('I'));
             Assert.That((char)cmd[10], Is.EqualTo('C'));
@@ -87,17 +87,17 @@ namespace RetroCore.Devices.SCSI.Tests
         public void Inquiry_1355VariantHasSun2Geometry()
         {
             SCSIBus bus = new();
-            SCSIHDDMicropolis sun2 = new(bus, 0, 0, SCSIHDDMicropolis.MicropolisType.MICORPOL_1355);
+            SCSIHDDMicropolis sun2 = new(bus, 0, 0, SCSIHDDMicropolis.MicropolisType.Micropolis1355);
             // Geometry inspected via READ CAPACITY
             sun2.ControllerId = "scsi0";
             sun2.DeviceUnit = 0;
             _backend.WireTo(sun2);
             sun2.DeviceStart();
 
-            Buffer cmd = TestHelpers.CmdBuf(sun2);
+            ByteStore cmd = TestHelpers.CmdBuf(sun2);
             cmd[0] = 0x25;
-            sun2.scsi_command();
-            Assert.That(TestHelpers.LastStatus(sun2), Is.EqualTo(SCSIStatus.SS_GOOD));
+            sun2.ExecuteCommand();
+            Assert.That(TestHelpers.LastStatus(sun2), Is.EqualTo(SCSIStatus.Good));
 
             uint blocks = (uint)((cmd[0] << 24) | (cmd[1] << 16) | (cmd[2] << 8) | cmd[3]);
             // 1018 * 8 * 34 - 1 = 276,895
@@ -114,8 +114,8 @@ namespace RetroCore.Devices.SCSI.Tests
             // DeviceReset is called in the ctor (and from the SetUp via
             // SCSIHDDMicropolis ctor). We inspect the sense buffer directly.
             _backend.Mounted = true;
-            Buffer sense = SenseBuf();
-            Assert.That(sense[2] & 0x0F, Is.EqualTo((byte)SCSI_SK.SK_UNIT_ATTENTION));
+            ByteStore sense = SenseBuf();
+            Assert.That(sense[2] & 0x0F, Is.EqualTo((byte)SenseKey.UnitAttention));
             // ASC 0x29
             Assert.That(sense[12], Is.EqualTo((byte)0x29));
         }
@@ -129,7 +129,7 @@ namespace RetroCore.Devices.SCSI.Tests
         {
             _backend.Mounted = true;
             SendCommand(0x16, 0, 0, 0, 0, 0);
-            Assert.That(LastStatus(), Is.EqualTo(SCSIStatus.SS_GOOD));
+            Assert.That(LastStatus(), Is.EqualTo(SCSIStatus.Good));
         }
 
         [Test]
@@ -137,7 +137,7 @@ namespace RetroCore.Devices.SCSI.Tests
         {
             _backend.Mounted = true;
             SendCommand(0x0B, 0, 0, 5, 0, 0);
-            Assert.That(LastStatus(), Is.EqualTo(SCSIStatus.SS_GOOD));
+            Assert.That(LastStatus(), Is.EqualTo(SCSIStatus.Good));
         }
 
         [Test]
@@ -146,7 +146,7 @@ namespace RetroCore.Devices.SCSI.Tests
             _backend.Mounted = true;
             // SEEK to LBA 0x1F_FFFF — well beyond the 129311 last LBA
             SendCommand(0x0B, 0x1F, 0xFF, 0xFF, 0, 0);
-            Assert.That(LastStatus(), Is.EqualTo(SCSIStatus.SS_CONDITION_MET));
+            Assert.That(LastStatus(), Is.EqualTo(SCSIStatus.ConditionMet));
         }
 
         [Test]
@@ -154,7 +154,7 @@ namespace RetroCore.Devices.SCSI.Tests
         {
             _backend.Mounted = true;
             SendCommand(0x0C, 0, 0, 0, 0, 0);
-            Assert.That(LastStatus(), Is.EqualTo(SCSIStatus.SS_GOOD));
+            Assert.That(LastStatus(), Is.EqualTo(SCSIStatus.Good));
         }
 
         /// <summary>
@@ -164,19 +164,20 @@ namespace RetroCore.Devices.SCSI.Tests
         public void InitDriveParams_TheNextCommandIsTaken()
         {
             _backend.Mounted = true;
+            _dev.UnitAttention = false;
             TestInitiator initiator = new TestInitiator(_bus);
-            Assert.That(initiator.Command(0, new byte[] { 0x0C, 0, 0, 0, 0, 0 }, new byte[8]), Is.EqualTo(SCSIStatus.SS_GOOD));
-            Assert.That(initiator.Command(0, new byte[] { 0x25, 0, 0, 0, 0, 0, 0, 0, 0, 0 }), Is.EqualTo(SCSIStatus.SS_GOOD));
+            Assert.That(initiator.Command(0, new byte[] { 0x0C, 0, 0, 0, 0, 0 }, new byte[8]), Is.EqualTo(SCSIStatus.Good));
+            Assert.That(initiator.Command(0, new byte[] { 0x25, 0, 0, 0, 0, 0, 0, 0, 0, 0 }), Is.EqualTo(SCSIStatus.Good));
             Assert.That(initiator.DataIn, Is.EqualTo(new byte[] { 0x00, 0x01, 0xF9, 0x1F, 0x00, 0x00, 0x04, 0x00 }));
         }
 
         [Test]
         public void ReadBuffer_0x3C_ReturnsCheckCondition()
         {
-            // SC_READ_BUFFER explicitly unsupported (scsi_unknown_command)
+            // SCSICommands.ReadBuffer explicitly unsupported (ReportUnknownCommand)
             _backend.Mounted = true;
             SendCommand(0x3C, 0, 0, 0, 0, 0);
-            Assert.That(LastStatus(), Is.EqualTo(SCSIStatus.SS_CHECK_CONDITION));
+            Assert.That(LastStatus(), Is.EqualTo(SCSIStatus.CheckCondition));
         }
 
         [Test]
@@ -185,7 +186,7 @@ namespace RetroCore.Devices.SCSI.Tests
             // SCSI-2 8.2.14: the status is GOOD whenever the sense can be given.
             _backend.Mounted = false;
             SendCommand(0x03, 0, 0, 0, 18, 0);
-            Assert.That(LastStatus(), Is.EqualTo(SCSIStatus.SS_GOOD));
+            Assert.That(LastStatus(), Is.EqualTo(SCSIStatus.Good));
         }
 
         // ----------------------------------------------------------
@@ -198,7 +199,7 @@ namespace RetroCore.Devices.SCSI.Tests
             _backend.Mounted = true;
             // READ (6) with LUN encoded in byte 1 bits 7..5 = 0x20 (LUN 1)
             SendCommand(0x08, 0x20, 0, 0, 1, 0);
-            Assert.That(LastStatus(), Is.EqualTo(SCSIStatus.SS_CHECK_CONDITION));
+            Assert.That(LastStatus(), Is.EqualTo(SCSIStatus.CheckCondition));
         }
 
         [Test]
@@ -207,7 +208,7 @@ namespace RetroCore.Devices.SCSI.Tests
             _backend.Mounted = true;
             // INQUIRY is in the LUN-allowed list
             SendCommand(0x12, 0x20, 0, 0, 56, 0);
-            Assert.That(LastStatus(), Is.EqualTo(SCSIStatus.SS_GOOD));
+            Assert.That(LastStatus(), Is.EqualTo(SCSIStatus.Good));
         }
 
         // ----------------------------------------------------------
@@ -219,7 +220,7 @@ namespace RetroCore.Devices.SCSI.Tests
         {
             _backend.Mounted = true;
             SendCommand(0x00, 0, 0, 0, 0, 0);
-            Assert.That(LastStatus(), Is.EqualTo(SCSIStatus.SS_GOOD));
+            Assert.That(LastStatus(), Is.EqualTo(SCSIStatus.Good));
         }
 
         [Test]
@@ -227,9 +228,9 @@ namespace RetroCore.Devices.SCSI.Tests
         {
             _backend.Mounted = true;
             SendCommand(0x25, 0, 0, 0, 0, 0, 0, 0, 0, 0);
-            Assert.That(LastStatus(), Is.EqualTo(SCSIStatus.SS_GOOD));
+            Assert.That(LastStatus(), Is.EqualTo(SCSIStatus.Good));
 
-            Buffer cmd = CmdBuf();
+            ByteStore cmd = CmdBuf();
             uint blocks = (uint)((cmd[0] << 24) | (cmd[1] << 16) | (cmd[2] << 8) | cmd[3]);
             // Verified: 898 * 8 * 18 - 1 = 129,311
             Assert.That(blocks, Is.EqualTo(129311u));
@@ -242,7 +243,7 @@ namespace RetroCore.Devices.SCSI.Tests
         {
             _backend.Mounted = true;
             SendCommand(0x08, 0, 0, 0, 1, 0);
-            Assert.That(LastStatus(), Is.EqualTo(SCSIStatus.SS_GOOD));
+            Assert.That(LastStatus(), Is.EqualTo(SCSIStatus.Good));
         }
 
         // ----------------------------------------------------------
@@ -251,36 +252,29 @@ namespace RetroCore.Devices.SCSI.Tests
 
         private void SendCommand(params byte[] cdb)
         {
-            Buffer cmd = CmdBuf();
+            ByteStore cmd = CmdBuf();
             for (int i = 0; i < cdb.Length && i < 16; i++)
             {
                 cmd[i] = cdb[i];
             }
-            _dev.scsi_command();
+            _dev.ExecuteCommand();
         }
 
         private SCSIStatus LastStatus() => TestHelpers.LastStatus(_dev);
-        private Buffer CmdBuf() => TestHelpers.CmdBuf(_dev);
+        private ByteStore CmdBuf() => TestHelpers.CmdBuf(_dev);
 
-        private Buffer SenseBuf()
+        private ByteStore SenseBuf()
         {
-            return (Buffer)typeof(SCSIFullDevice)
-                .GetField("scsi_sense_buffer", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!
+            return (ByteStore)typeof(SCSIFullDevice)
+                .GetField(nameof(SCSIFullDevice.SenseStore), System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!
                 .GetValue(_dev)!;
         }
 
         private sealed class InMemoryBackend
         {
-            /// <summary>Wire this in-memory mock as the standard block-device callbacks on <paramref name="dev"/>.</summary>
-            public void WireTo(SCSIFullDevice dev)
-            {
-                dev.BlockReadCallback = BlockRead;
-                dev.BlockWriteCallback = (c, u, o, d) => BlockWrite(c, u, o, d, d.Length);
-                dev.IsMountedCallback = IsMounted;
-                dev.DeviceInfoCallback = DeviceInfo;
-            }
-
             private readonly MemoryStream _stream;
+
+            public bool Mounted;
 
             public InMemoryBackend(int size)
             {
@@ -288,7 +282,19 @@ namespace RetroCore.Devices.SCSI.Tests
                 Mounted = true;
             }
 
-            public bool Mounted;
+            /// <summary>
+            /// Wire this in-memory mock as the standard block-device callbacks on <paramref name="dev"/>.
+            /// </summary>
+            /// <param name="dev">
+            /// The drive that is to read and write this medium.
+            /// </param>
+            public void WireTo(SCSIFullDevice dev)
+            {
+                dev.BlockReadCallback = BlockRead;
+                dev.BlockWriteCallback = (c, u, o, d) => BlockWrite(c, u, o, d, d.Length);
+                dev.IsMountedCallback = IsMounted;
+                dev.DeviceInfoCallback = DeviceInfo;
+            }
 
             public byte[] BlockRead(string controllerId, int deviceNum, long offset, int length)
             {
@@ -311,9 +317,9 @@ namespace RetroCore.Devices.SCSI.Tests
             }
 
             public bool IsMounted(string controllerId, int deviceNum) => Mounted;
+
             public DeviceInfo? DeviceInfo(string controllerId, int deviceNum)
                 => Mounted ? new DeviceInfo { FilePath = ":memory:", Size = _stream.Length, IsReadOnly = false } : null;
         }
     }
-#pragma warning restore CS0618
 }

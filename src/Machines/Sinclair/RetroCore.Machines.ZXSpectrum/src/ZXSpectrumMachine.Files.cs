@@ -547,7 +547,7 @@ namespace RetroCore.Machines.ZXSpectrum
             regs.InterruptMode = (InterruptMode)state.InterruptMode;
             // The machine may have been halted when the file came; the loaded program is not.
             regs.State.IsHalted = false;
-            regs.State.stopMode &= ~StopMode.WAIT;
+            regs.State.StopMode &= ~StopMode.WAIT;
             regs.State.IntHeldForOneInstruction = state.InterruptHeldOff;
         }
 

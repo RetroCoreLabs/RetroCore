@@ -525,6 +525,8 @@ namespace RetroCore.Chips.Sun.Tests
 
         private sealed class FakeRegisters : RetroCore.Abstractions.Chips.IMemoryDevice
         {
+
+            public byte PeekByte(uint address) => ReadByte(address);
             private readonly uint _start;
 
             public FakeRegisters(uint start)

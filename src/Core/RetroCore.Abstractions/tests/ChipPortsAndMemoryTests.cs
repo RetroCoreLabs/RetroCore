@@ -53,6 +53,8 @@ namespace RetroCore.Abstractions.Tests
                 return 0xEE;
             }
 
+            public byte PeekByte(uint address) => ReadByte(address);
+
             public void WriteByte(uint address, byte value) => MemoryAccesses++;
             public byte PeekPort(uint port) => Ports[port - StartPort];
 

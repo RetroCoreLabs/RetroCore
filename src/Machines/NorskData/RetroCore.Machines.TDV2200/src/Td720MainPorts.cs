@@ -94,7 +94,7 @@ namespace RetroCore.Machines.TDV2200
         /// <returns>
         /// The byte.
         /// </returns>
-        public byte PeekPort(uint port) => (port & 0xFF) == 0x80 ? _link.MainPeek() : _link.MainStatus;
+        public override byte PeekPort(uint port) => (port & 0xFF) == 0x80 ? _link.MainPeek() : _link.MainStatus;
 
         /// <summary>
         /// A processor write to port 80 goes to the board; port 90 takes no writes.

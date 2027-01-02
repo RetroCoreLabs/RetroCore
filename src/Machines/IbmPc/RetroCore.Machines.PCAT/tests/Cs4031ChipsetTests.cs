@@ -611,6 +611,8 @@ namespace RetroCore.Machines.PCAT.Tests
 
             public byte ReadPort(uint port) => 0x1C;
 
+            public byte PeekPort(uint port) => ReadPort(port);
+
             public void WritePort(uint port, byte value) => Log += port.ToString("X2") + ":" + value.ToString("X2") + " ";
 
             public void Reset()
@@ -647,6 +649,8 @@ namespace RetroCore.Machines.PCAT.Tests
             public bool IsMappedAddress(uint address) => address >= StartAddress && address <= EndAddress;
 
             public byte ReadByte(uint address) => Data[address - StartAddress];
+
+            public byte PeekByte(uint address) => ReadByte(address);
 
             public void WriteByte(uint address, byte value) => Data[address - StartAddress] = value;
 

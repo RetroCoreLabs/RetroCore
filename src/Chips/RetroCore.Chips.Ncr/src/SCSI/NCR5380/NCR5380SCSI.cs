@@ -1,1413 +1,1114 @@
 //
-// SPDX-License-Identifier: BSD-3-Clause
+// SPDX-License-Identifier: MIT
 // Copyright (c) 1985-2026 Ronny Hansen
 // RetroCore Labs — https://github.com/RetroCoreLabs
 // RetroCore -- Emulating yesterday's technology with today's code
 //
-// Ported from MAME:
-//   https://github.com/mamedev/mame/blob/master/src/devices/machine/ncr5380.cpp
-//   license:BSD-3-Clause, copyright-holders:Patrick Mackinlay
-//   https://github.com/mamedev/mame/blob/master/src/devices/machine/ncr5380.h
-//   license:BSD-3-Clause, copyright-holders:Patrick Mackinlay
-// The licence text is in THIRD-PARTY-NOTICES.txt of this package.
+// References:
+//   NCR 5380-53C80 SCSI Interface Chip Design Manual (NCR Microelectronics, SP-1051, 3/86).
+//   Page numbers in this file are the printed page numbers of that manual.
+//   AMD Data Communication Products 1992, Am53C80A, pages 1-52 to 1-84 (named where used)
 //
-//
-
-#define DEBUG_DETAIL
 
 using System;
 using RetroCore.Abstractions.Chips;
 using RetroCore.Abstractions.Scheduling;
 using RetroCore.Buses.SCSI;
-using RetroCore.Chips.Ncr.SCSI.NCR5380;
+using RetroCore.Chips.Base;
 using RetroCore.Common;
-using SCSIControl = RetroCore.Buses.SCSI.SCSIControl;
 
-// Ported from
-//	https://github.com/mamedev/mame/blob/master/src/devices/machine/ncr5380.cpp
-//	https://github.com/mamedev/mame/blob/master/src/devices/machine/ncr5380.h
-//
-// This NCR 5380 sits on a SCSI bus: it inherits
-// RetroCore.Buses.SCSI.SCSIDevice and drives a real SCSIBus
-// via ControlRead/Write/Wait and DataRead/Write. The sibling
-// NCR5380 class uses the INcr5380Target plug-in model and does
-// not involve a SCSIBus. Both exist on purpose.
-//
-// Sun-3 / Mac / Sun-2 host adapters that speak the Buses.SCSI bus model
-// need this NCR5380SCSI variant (the Sun3SIBoard wrapper is an example).
-
-#region SCSI Documentation
-
-/*
-
-******* NCR 5380 DETAILS *****************
-
-The NCR 5380 SCSI interface device is a 40 pin NMOS device designed to accommodate the Small  Computer Systems Interface (SCSI) as defined by the  ANSI X3T9.2 committee.
-The NCR 5380 operates in both the initiator and target roles and can therefore be used in host adapter, host port and formatter designs.
-This device supports arbitration, including reselection.
-Special high-current open collector output drivers, capable of sinking 48mA at 0.5V, allow for direct connection to the SCSI bus.
-Differential pair operation is  supported using a 48 pin version of this part, designated the NCR 5381 (refer to Appendix A4).
-
-The NCR 5380 communicates with the system microprocessor as a peripheral device.
-The chip is controlled by reading and writing several internal registers which may be addressed as standard or memory mapped I/O.
-Minimal processor intervention is required for DMA transfers because the 5380 controls  the necessary handshake signals.
-
-The NCR 5380 interrupts the MPU when it detects a bus condition that requires attention.
-Normal and block mode DMA is provided to match many popular DMA controllers.
-
-SCSI INTERFACE
-* Asynchronous, interface to 1.5 MBPS
-* Supports initiator and target roles
-* Parity generation wi optional checking
-* Supports arbitration
-* Direct control of all bus signals
-* High current outputs drive SCSI bus directly
-
-MPU INTERFACE
-* Memory or I/O mapped interface
-* DMA or programmed I/O
-* Normal or block mode DMA
-* Optional MPU interrupts
-
-******** References ******************
-
-MAME doc for SCSI
-	https://docs.mamedev.org/techspecs/nscsi.html
-	https://github.com/mamedev/mame/blob/master/docs/source/techspecs/nscsi.rst
-
-MAME source code for emulating the device (BSD-3-Clause)
-
-	https://github.com/mamedev/mame/blob/master/src/devices/machine/ncr5380.cpp
-    https://github.com/mamedev/mame/blob/master/src/devices/machine/ncr5380.h
-	https://github.com/mamedev/mame/blob/master/src/devices/machine/nscsi_bus.h
-
-	SCSI Devices
-	https://github.com/mamedev/mame/tree/master/src/devices/bus/nscsi
-
-
-	Generic HD
-		https://github.com/mamedev/mame/blob/master/src/devices/bus/nscsi/hd.cpp
-		https://github.com/mamedev/mame/blob/master/src/devices/bus/nscsi/hd.h
-
-	HD - S1410 (Xebec S1410 5.25 Inch Winchester Disk Controller)
-		https://github.com/mamedev/mame/blob/master/src/devices/bus/nscsi/s1410.cpp
-
-
-	Tape
-		https://github.com/mamedev/mame/blob/master/src/devices/bus/nscsi/tape.cpp
-		https://github.com/mamedev/mame/blob/master/src/devices/bus/nscsi/tape.h
-
-ZuluSCSI Initiator (copy SCSI disk to IMG file)
-	https://github.com/ZuluSCSI/ZuluSCSI-firmware/blob/main/src/ZuluSCSI_initiator.cpp
-
-
-NCR 5380 C interface for Arduino
-	https://github.com/mc68020/arduino-NCR5380/blob/master/ncr5380.cpp
-
-TinySCSI (using the NCR 5380 chip)
-	Hackaday article: https://hackaday.io/project/18974-tiny-scsi-emulator
-	Medium article: https://medium.com/@oshpark/tiny-scsi-emulator-e5185f6cb78c
-
-	Source: https://bitbucket.org/tinyscsi/tinyscsiemulator/src/master/
-	Initiator code - https://bitbucket.org/tinyscsi/tinyscsiemulator/src/master/svcInitiator.ino
-
-
-NCR 5380
-	First generation (NCR 5380) SCSI devices are register oriented and require processor intervention to make the most fundamental protocol decisions.
-    Users like the flexibility of these devices because the low-level firmware interface provides specific real time information about the SCSI bus and improved testability of the SCSI device.
-    This generation of devices typically requires more than 4,000 lines of code to specify a SCSI-1 device implementation.
-
-
-	NCR 5380 Interface Chip Design Manual
-	https://cdn.hackaday.io/files/18974811783616/NCR_5380_SCSI_Interface_Chip_Design_Manual_May85.pdf
-	https://ia801705.us.archive.org/13/items/bitsavers_ncrsymbiosInterfaceChipDesignManualMay85_3133850/NCR_5380_SCSI_Interface_Chip_Design_Manual_May85.pdf
-	https://archive.org/details/bitsavers_ncrscsiNCRipDesignManualMay85_3133850
-
-	NCR 5385E/5386 SCSI Protocol Controller
-	http://www.norsk-data.com/library/libother/extern/NCR5386.pdf
-
-	SCSI Engineering Notebook
-	https://bitsavers.org/components/ncr_symbios/scsi/NCR_SCSI_Engineering_Notebook_1985.pdf
-
-
-	SCSI Draft spec SCSI-2
-	https://www.staff.uni-mainz.de/tacke/scsi/SCSI2.html
-
-
-BUS DESCRIPTION
-===============
-
-Commmunication on the SCSI bus is allowed between only two SCSI devices at any given time.
-There is a maximm of eight SCSI devices. They can be any combination of initiators and targets.
-
-When two SCSI devices communicate on the SCSI bus, one acts as an initiator and the other acts as a target.
-The initiator originates an operation and the target performs the operation.
-A SCSI device usually has a fixed role as initiator or target, but some devices may assume either role.
-
-An initiator can address up to eight peripheral devices connected to a target.
-An option allows the addressing of up to 2,048 peripheral devices per target using extended messages.
-An initiator can arbitrate for the SCSI bus annd select a particular target.
-
-A target can request the transfer of command, data, status or other information on the date bus,
-and in some cases it can arbitrate for the SCSI bus and reselect an initiator for the purpose of continuing an operation.
-
-
-Information transfers on the data bus are asynchronous and follow a defined RED/ACK handshake protocol.
-One byte of information can be transferred with each handshake. An option is defined for synchronous data transfer.
-
-SCSI bus signals (HW)
-=====================
-
-There are 18 signals. There are nine control signals and nine data signals. The nine data signals include the parity signal option.
-These signals are defined as follows:
-
-
-
-* BSY - busy
-	A “wired-OR" signal that indicates that the bus is being used.
-
-* SEL - select
-	A signal driven by an initiator to select a target or driven by a target to reselect an initiator.
-
-* C/D - control/data
-	A signal driven by a target that indicates whether the date bus is used for control or data. True indicates control.
-
-* I/O - input/output
-	A signal driven by a target controlling the direction of data movement on the data bus with respect to an initiator. True indicates input to the initiator.
-	This signal is also used to distinguish between selection and reselection phases.
-
-* MSG - message
-	A signal driven by a target during the message phase.
-
-* REQ - request
-	A signal driven by a target to indicates a request for a REG/ACK data transfer handshake.
-
-* ACK - acknowledge
-	A signal driven by an initiator to indicate an acknowledgment for a RED/ACK data transfer handshake.
-
-* ATN - attention
-	A signal driven by an initiator to indicate the attention condition.
-
-
-
-* RST - reset
-	A “wired-OR" signal that indicates the reset condition.
-
-* DB(0-7), DB(P) - data bus
-	Eight data-bit signals, together with the parity-bit signal form the data bus. DB(7) is the most significant bit and has the highest priocity during the arbitration phase.
-	Bit numbe, significance, and priority decrease downward to DB(0). A data bit is defined as one when the signal value is true and is defined as zexo when the signal value is false.
-
-	Data parity DB(P) is odd. The use of parity must be the seme for all devices on the bus. A system is configured so that either all devices generate parity,
-	or all devices have parity detection disabled or not implemented. Parity is not valid during the arbitration phase.
-
- */
-#endregion
-
-namespace RetroCore.Chips.Ncr.SCSI.Legacy.NCR5380
+namespace RetroCore.Chips.Ncr.SCSI.NCR5380
 {
     /// <summary>
-    /// Internal register-file shadow for the legacy SCSIBus-driven NCR 5380.
+    /// Tells a board that the IRQ pin of the chip changed.
     /// </summary>
-    /// <remarks>
-    /// Holds the eight programmer-visible registers (odata, icmd, mode, tcmd,
-    /// bas, idata, ser) plus the chip's internal state-machine state and a
-    /// software timer used to pace REQ/ACK and arbitration delays.
-    /// </remarks>
-    internal class RegistersSCSI
-    {
-        // Registers
-        internal byte odata;
-        internal icmd_mask icmd;
-        internal mode_mask mode;
-        internal tcmd_mask tcmd;
-        internal bas_mask bas;
-        internal byte idata;
-        internal byte ser;
-
-
-        // timer tick handling
-
-        //DateTime state_timer;
-        //internal Timer state_timer;
-        internal bool timerEnabled;
-        internal int timerTicks;
-
-
-        // State machine
-        internal State state;
-
-
-        // line state
-        internal SCSIControl scsi_ctrl;
-        internal bool IrqState;
-        internal bool DrqState;
-
-        internal bool has_lbs;
-
-        internal void Clear()
-        {
-            IrqState = false;
-            DrqState = false;
-            DeviceReset();
-
-            timerEnabled = false;
-        }
-
-        internal void DeviceReset()
-        {
-            state = State.IDLE;
-
-            odata = 0;
-            icmd = 0;
-            mode = 0;
-            tcmd = 0;
-            bas = 0;
-            idata = 0;
-            ser = 0;
-
-            timerEnabled = false;
-            timerTicks = 0;
-        }
-
-        /// <summary>
-        /// Fire the state machine immediately (0 ticks delay).
-        /// Used by register writes that trigger DMA/arbitration.
-        /// </summary>
-        internal void AdjustTimer(int nsdelay)
-        {
-            timerEnabled = true;
-            timerTicks = nsdelay; // all current callers pass 0
-        }
-
-        /// <summary>
-        /// Set timer with pre-calculated clock ticks (from CalcTimeToTicks).
-        /// Used by ExecuteTimerTick for nonzero delays from state_step().
-        /// </summary>
-        internal void AdjustTimerTicks(int ticks)
-        {
-            timerEnabled = true;
-            timerTicks = ticks;
-        }
-
-        internal void DisableTimer()
-        {
-            timerEnabled = false;
-        }
-    }
-
-    /// <summary>
-    /// Raised when the NCR 5380 IRQ output line changes state.
-    /// </summary>
-    /// <param name="asserted">New IRQ pin state — true = asserted, false = released.</param>
+    /// <param name="asserted">
+    /// True: the chip asks for an interrupt. False: it has stopped asking.
+    /// </param>
     public delegate void Ncr5380ScsiInterruptChanged(bool asserted);
 
     /// <summary>
-    /// Raised when the NCR 5380 DRQ (DMA Request) output line changes state.
+    /// Tells a board that the DRQ pin of the chip changed.
     /// </summary>
-    /// <param name="asserted">New DRQ pin state — true = asserted, false = released.</param>
+    /// <param name="asserted">
+    /// True: the chip asks for one DMA cycle. False: it has stopped asking.
+    /// </param>
     public delegate void Ncr5380ScsiDmaRequestChanged(bool asserted);
 
     /// <summary>
-    /// NCR 5380 SCSI controller for a SCSI bus: 8 registers, plugs
-    /// onto a <see cref="SCSIBus"/> as a <see cref="SCSIDevice"/>.
+    /// NCR 5380 SCSI interface chip on a SCSI bus: eight register addresses, a latch for every
+    /// bus line, and hardware help for arbitration, selection, the DMA handshake, parity and
+    /// bus monitoring (design manual, page 18).
     /// </summary>
     /// <remarks>
-    /// The Sun-3 / Sun-2 / Mac host adapters use this class. The sibling
-    /// <c>NCR5380</c> class drives <c>INcr5380Target</c> objects inside the
-    /// chip instead of a bus. Both exist on purpose.
-    ///
-    /// Exposes <see cref="IMemoryDevice"/> so the host machine can attach the
-    /// chip's 8-register window onto the SystemBus via
-    /// <c>SystemBus.AttachMemoryDevice()</c>. Also implements
-    /// <see cref="ISchedulableDevice"/> so the chip's internal timer can be
-    /// driven by <c>MachineBuilder.RegisterScheduledChip()</c> in addition
-    /// to (or instead of) the <c>SCSIBus.Clock()</c> pump.
+    /// <para>
+    /// The chip is made of small parts, each with one job: <c>Ncr5380LineDrivers</c> (which bus
+    /// lines the chip pulls true), <c>Ncr5380Arbitration</c> (wait for a free bus, AIP and LA),
+    /// <c>Ncr5380Dma</c> (the REQ/ACK handshake of DMA mode and the pins DRQ, DACK, EOP and
+    /// READY), <c>Ncr5380Interrupts</c> (the interrupt latch) and <c>Ncr5380Parity</c>. This
+    /// class holds the registers and lets the parts look at the bus.
+    /// </para>
+    /// <para>
+    /// The chip works as its gates do: after every change of an input (a register write, a bus
+    /// line, a DMA pin, a clock that ends a wait) it looks at all its conditions again and again
+    /// until nothing changes any more.
+    /// </para>
+    /// <para>
+    /// A board connects the pins: <see cref="OnInterrupt"/> is IRQ, <see cref="OnDataRequest"/>
+    /// and <see cref="DrqAsserted"/> are DRQ, <see cref="ReadyAsserted"/> is READY,
+    /// <see cref="DmaRead"/> and <see cref="DmaWrite"/> are a DMA cycle (DACK with the read or
+    /// write strobe), <see cref="SetDack"/> holds DACK for block mode, <see cref="SetEop"/> is
+    /// EOP and <see cref="Reset"/> is the RESET pin.
+    /// </para>
+    /// <para>
+    /// The chip holds its place on the bus as a part (<c>ScsiChipConnection</c>). It is stepped by
+    /// the bus it sits on, so it is not registered with the scheduler as well. With the waits at
+    /// zero it never needs a clock by itself.
+    /// </para>
     /// </remarks>
     [Chip(40_000_000,
         Name = "NCR 5380 (SCSI)",
-        Description = "First-generation register-oriented SCSI controller — legacy SCSIBus-driven port for Sun-3 / Mac / Sun-2 host adapters",
+        Description = "First-generation register-oriented SCSI controller on a SCSI bus, for Sun-3 / Mac / Apple II host adapters",
         Manufacturer = "NCR Corporation",
         PartNumber = "NCR5380",
         Year = 1981)]
     [ChipRegisterMap(typeof(Ncr5380Register))]
-    public class NCR5380SCSI : SCSIDevice, IChip, ISchedulableDevice, IMemoryDevice, IMovableDevice
+    public class NCR5380SCSI : ChipBase, IMemoryDevice, IScsiBusChip
     {
-        /// <inheritdoc/>
-        public event AddressesChangedHandler? AddressesChanged;
-
-        // Width of the chip's register window in bytes (eight 8-bit registers).
-        /// <summary>Width of the chip's register window in bytes.</summary>
+        /// <summary>
+        /// Number of register addresses of the chip.
+        /// </summary>
         public const uint Window = 8;
 
-        RegistersSCSI regs;
+        // The three phase lines have the same bit numbers on the bus and in the Target Command
+        // register: I/O is bit 0, C/D bit 1, MSG bit 2.
+        private const uint PhaseLines = (uint)(SCSIControl.Input | SCSIControl.Control | SCSIControl.Message);
 
-        // Address mapping for IMemoryDevice surface
-        uint _startAddress;
-        uint _endAddress;
-        ushort _memoryType;
+        // Bits of Initiator Command that are stored and read back as written: ASSERT RST and the
+        // five line bits (page 11). Bit 6 and bit 5 read as AIP and LA.
+        private const byte StoredInitiatorBits = 0x9F;
 
-        /// <summary>Runtime-configurable trace verbosity. Change without recompiling.</summary>
-        public NCR5380Trace Trace { get; set; } = NCR5380Trace.Default;
+        // "the lower 6 bits of the Initiator Command Register are reset" at a loss of BSY
+        // (page 13): what is left of the stored bits is ASSERT RST.
+        private const byte KeptAtLossOfBusy = 0x80;
 
-        // Counters for the interrupt on a phase change without DMA. The chip does not make that
-        // interrupt; see the comment where SerIrqFireCount is counted.
+        // The four bits of Target Command that exist for writing (page 14).
+        private const byte StoredTargetBits = 0x0F;
+
+        // A look at the conditions that never comes to rest means the logic runs in a circle.
+        private const int SettleLimit = 100_000;
+
+        private readonly Ncr5380LineDrivers _drivers = new Ncr5380LineDrivers();
+        private readonly Ncr5380Arbitration _arbitration = new Ncr5380Arbitration();
+        private readonly Ncr5380Dma _dma = new Ncr5380Dma();
+        private readonly Ncr5380Interrupts _interrupts = new Ncr5380Interrupts();
+        private readonly Ncr5380Clock _clock = new Ncr5380Clock();
+        private readonly Ncr5380VariantTraits _traits;
+
+        // The place of the chip on its bus: its lines, and the calls of the bus.
+        private readonly ScsiChipConnection _scsi;
+        private Ncr5380Timing _timing;
+
+        // The registers a program writes.
+        private byte _outputData;
+        private byte _initiatorCommand;
+        private bool _testMode;
+        private byte _mode;
+        private byte _targetCommand;
+        private byte _selectEnable;
+
+        // Status latches.
+        private bool _parityError;
+        private bool _busyError;
+
+        // The control lines of the bus as last seen, and the edges not yet acted on.
+        private uint _bus;
+        private bool _resetSeen;
+        private bool _mismatchSeen;
+
+        // The selection condition held at the last look, so that it interrupts once.
+        private bool _selectionSeen;
+
+        private Ncr5380Wait _busyWait;
+        private Ncr5380Wait _selectionWait;
+        private Ncr5380Wait _resetReleaseWait;
+
+        // The inputs of the line drivers at the last look; see Drive. No real set of inputs has
+        // all bits set.
+        private ulong _driverInputs = ulong.MaxValue;
+
+        // The chip has changed a control line and has not looked at the bus since.
+        private bool _sampleDue;
+
+        // Looks since the last call from outside began, or since the last byte went over the
+        // bus. A board that answers DRQ inside the chip's event and a target that answers ACK at
+        // once can move a whole block inside one call; every byte of it that the other device
+        // took or gave starts the count again, so only a circle that moves nothing runs into
+        // the limit.
+        private int _looks;
+
+        private bool _settling;
+        private bool _settleAgain;
+
+        // Clock calls until the soonest running wait is over; the largest number when none runs.
+        // Waits start and stop only while the chip looks at its conditions, so the number is
+        // worked out at the end of every look and counted down by the clocks between.
+        private long _untilStep = Ncr5380Clock.Never;
+
+        private uint _startAddress;
+        private uint _endAddress;
+        private NCR5380Trace _trace;
 
         /// <summary>
-        /// Number of times the SER-based non-DMA phase-change IRQ workaround has fired.
+        /// Raised when the IRQ pin changes. True means the chip asks for an interrupt.
         /// </summary>
-        public int SerIrqFireCount;
-
-        /// <summary>
-        /// SCSI control-line state captured the first time the SER-based IRQ fired; <c>-1</c> until then.
-        /// </summary>
-        public int SerIrqFireFirstCtrl = -1;
-
-        /// <summary>
-        /// Target-command register value captured the first time the SER-based IRQ fired.
-        /// </summary>
-        public int SerIrqFireFirstTcmd;
-
-        /// <summary>
-        /// SER register value captured the first time the SER-based IRQ fired.
-        /// </summary>
-        public byte SerIrqFireFirstSer;
-
-        /// <summary>
-        /// SCSI control-line state captured the last time the SER-based IRQ fired.
-        /// </summary>
-        public int SerIrqFireLastCtrl;
-
-        /// <summary>
-        /// Target-command register value captured the last time the SER-based IRQ fired.
-        /// </summary>
-        public int SerIrqFireLastTcmd;
-
-        /// <summary>
-        /// SER register value captured the last time the SER-based IRQ fired.
-        /// </summary>
-        public byte SerIrqFireLastSer;
-
-        /// <summary>Raised when the IRQ line changes state. Wire to the CPU interrupt input.</summary>
         public event Ncr5380ScsiInterruptChanged? OnInterrupt;
 
-        /// <summary>Raised when the DRQ line changes state. The host DMA controller observes this.</summary>
+        /// <summary>
+        /// Raised when the DRQ pin changes. True means the chip asks for one DMA cycle.
+        /// </summary>
         public event Ncr5380ScsiDmaRequestChanged? OnDataRequest;
 
-        /// <inheritdoc/>
-        public string Name { get; set; } = "NCR5380SCSI";
-
-        /// <inheritdoc/>
-        public string ChipType => "NCR5380SCSI";
-
-        /// <inheritdoc/>
-        public bool IsEnabled { get; set; } = true;
-
-        /// <inheritdoc/>
-        public uint StartAddress => _startAddress;
-
-        /// <inheritdoc/>
-        public uint EndAddress => _endAddress;
-
-        /// <inheritdoc/>
-        public uint Size => _endAddress - _startAddress + 1;
-
-        /// <inheritdoc/>
-        public ushort MemoryType { get => _memoryType; set => _memoryType = value; }
-
         /// <summary>
-        /// True when MR.DMA (SBC_MR_DMA) is set. SunOS onboard SI never sets SI_CSR_DMA_EN in the
-        /// board CSR during DMA — only VME does (see si_sbc_dma_setup, IS_VME branch). Host glue uses
-        /// this bit together with UDC start-chain for OBIO.
+        /// Makes the chip and puts it on a SCSI bus.
         /// </summary>
-        public bool IsDmaModeActive => regs.mode.HasFlag(mode_mask.MODE_DMA);
-
-        /// <summary>
-        /// True when the chip has a fresh pseudo-DMA byte ready (DRQ asserted).
-        /// </summary>
-        /// <remarks>
-        /// A host with no real DMA controller (e.g. the Mac IIci, which maps a DRQ window straight
-        /// onto this chip) polls this to know when <see cref="dma_r"/> will return a freshly latched
-        /// byte. The chip itself never clocks the bus, so the host glue must advance both this chip
-        /// and the SCSI bus until DRQ rises (see <c>MacScsiController.PseudoDmaReadByte</c>).
-        /// </remarks>
-        public bool DrqAsserted => regs.DrqState;
-
-        /// <summary>
-        /// Construct a new legacy NCR 5380 controller on the supplied SCSI bus.
-        /// </summary>
-        /// <param name="bus">SCSI bus the chip plugs into (the chip drives the bus as initiator).</param>
-        /// <param name="controller_id">SCSI ID of this controller (typically 7).</param>
-        /// <param name="clockspeed">Chip clock in Hz; used for cycle accounting in <see cref="SCSIDevice.CalcTimeToTicks"/>.</param>
-        /// <param name="hasLbs">When true the TCR exposes the "last byte sent" (LBS) status bit (Sun-3 SI variant).</param>
-        /// <param name="startAddress">First address of the chip's 8-byte MMIO register window (default 0; the host machine reassigns it after construction).</param>
-        public NCR5380SCSI(SCSIBus bus, byte controller_id, int clockspeed, bool hasLbs = false, uint startAddress = 0)
-            : base(bus, controller_id, clockspeed)
+        /// <param name="bus">
+        /// The bus.
+        /// </param>
+        /// <param name="controllerId">
+        /// SCSI ID of the board, 0 to 7. The chip does not use it: a program writes its own ID
+        /// bit to Output Data and to Select Enable (pages 13 and 15).
+        /// </param>
+        /// <param name="clockSpeed">
+        /// Clocks per second at which the board steps the bus; 0 when the board has no fixed
+        /// rate. Used only to turn the times of the manual into clocks.
+        /// </param>
+        /// <param name="variant">
+        /// The part. The NCR 5380 when left out.
+        /// </param>
+        /// <param name="startAddress">
+        /// Address of register 0 when the chip is mapped into memory by itself.
+        /// </param>
+        public NCR5380SCSI(SCSIBus bus, byte controllerId, int clockSpeed, Ncr5380Variant variant = Ncr5380Variant.Ncr5380, uint startAddress = 0)
         {
-            base.device_name = "NCR5380";
+            _scsi = new ScsiChipConnection(bus ?? throw new ArgumentNullException(nameof(bus)), controllerId, clockSpeed, this);
+            Name = "NCR5380";
+            Variant = variant;
+            _traits = Ncr5380VariantTraits.Of(variant);
+            _timing = Ncr5380Timing.ForChip(clockSpeed);
             _startAddress = startAddress;
             _endAddress = startAddress + Window - 1;
-
-            regs = new RegistersSCSI();
-            regs.Clear();
-
-            regs.has_lbs = hasLbs;
+            WatchBus();
         }
 
         /// <summary>
-        /// Configure the address window owned by this chip. Called by the host
-        /// machine after attaching the chip to its SystemBus.
+        /// Gets the part this chip is.
         /// </summary>
-        /// <param name="startAddress">First address (inclusive).</param>
-        /// <param name="endAddress">Last address (inclusive).</param>
+        public Ncr5380Variant Variant { get; }
+
+        /// <summary>
+        /// Gets or sets the waits of the chip. Set it before the machine runs.
+        /// </summary>
+        public Ncr5380Timing Timing
+        {
+            get => _timing;
+            set => _timing = value ?? throw new ArgumentNullException(nameof(value));
+        }
+
+        /// <summary>
+        /// Gets or sets the parity line of the bus. Without one the chip reads DBP as false,
+        /// drives no parity and checks none.
+        /// </summary>
+        public INcr5380ParityLine? ParityLine { get; set; }
+
+        /// <summary>
+        /// Gets or sets the kinds of log lines the chip writes.
+        /// </summary>
+        public NCR5380Trace Trace
+        {
+            get => _trace;
+            set
+            {
+                _trace = value;
+
+                // The bus package writes a line only for the kinds its filter lets through.
+                SCSIDevice.LogMask filter = 0;
+                if ((value & NCR5380Trace.Registers) != 0) filter |= SCSIDevice.LogMask.Register;
+                if ((value & NCR5380Trace.DmaData) != 0) filter |= SCSIDevice.LogMask.Data;
+                if ((value & NCR5380Trace.Interrupts) != 0) filter |= SCSIDevice.LogMask.Interrupt;
+                if ((value & (NCR5380Trace.BusSignals | NCR5380Trace.Phases | NCR5380Trace.Errors)) != 0) filter |= SCSIDevice.LogMask.Control;
+                _scsi.SetLogFilter(filter);
+            }
+        }
+
+        /// <inheritdoc />
+        public uint StartAddress => _startAddress;
+
+        /// <inheritdoc />
+        public uint EndAddress => _endAddress;
+
+        /// <inheritdoc />
+        public uint Size => _endAddress - _startAddress + 1;
+
+        /// <inheritdoc />
+        public ushort MemoryType { get; set; }
+
+        /// <summary>
+        /// Gets a value indicating whether the DMA MODE bit of the Mode register is set.
+        /// </summary>
+        public bool IsDmaModeActive => (_mode & (byte)Ncr5380ModeBits.DmaMode) != 0;
+
+        /// <summary>
+        /// Gets the level of the DRQ pin: true while the chip asks for a DMA cycle.
+        /// </summary>
+        public bool DrqAsserted => _dma.DataRequest;
+
+        /// <summary>
+        /// Gets the level of the READY pin: true while the chip is ready for the next byte of a
+        /// block mode transfer (pages 7 and 24).
+        /// </summary>
+        public bool ReadyAsserted => _dma.Ready;
+
+        /// <summary>
+        /// Gets or sets the call that wakes a sleeping board. The chip makes it first in every
+        /// register access, DMA cycle, pin change and reset.
+        /// </summary>
+        public DeviceWake? HostWake { get; set; }
+
+        /// <summary>
+        /// Moves the chip's eight addresses.
+        /// </summary>
+        /// <param name="startAddress">
+        /// Address of register 0.
+        /// </param>
+        /// <param name="endAddress">
+        /// Last address of the chip.
+        /// </param>
         public void SetAddressRange(uint startAddress, uint endAddress)
         {
             _startAddress = startAddress;
             _endAddress = endAddress;
-            AddressesChanged?.Invoke();
+            OnAddressesChanged();
         }
 
-        /// <inheritdoc/>
-        public bool IsMappedAddress(uint address) => address >= _startAddress && address <= _endAddress;
+        /// <inheritdoc />
+        public bool IsMappedAddress(uint address)
+        {
+            return address >= _startAddress && address <= _endAddress;
+        }
 
-        /// <inheritdoc/>
+        /// <inheritdoc />
         public byte ReadByte(uint address)
         {
-            byte offset = (byte)((address - _startAddress) & 0x07);
-            return ReadRegister(offset);
+            return ReadRegister((byte)((address - _startAddress) & (Window - 1)), false);
         }
 
-        /// <summary>
-        /// Debug-safe read used by the Cli chip browser. Returns the same value
-        /// <see cref="ReadByte"/> would, but reading register 7 does not clear
-        /// the parity/busy-error flags or de-assert IRQ.
-        /// </summary>
-        /// <param name="address">Full bus address.</param>
-        /// <returns>Register byte, side-effect free.</returns>
-        public byte PeekByte(uint address)
+        /// <inheritdoc />
+        public override byte PeekByte(uint address)
         {
-            byte offset = (byte)((address - _startAddress) & 0x07);
-            return ReadRegister(offset, peek: true);
+            return ReadRegister((byte)((address - _startAddress) & (Window - 1)), true);
         }
 
-        /// <inheritdoc/>
+        /// <inheritdoc />
         public void WriteByte(uint address, byte value)
         {
-            byte offset = (byte)((address - _startAddress) & 0x07);
-            WriteRegister(offset, value);
-        }
-
-        /// <inheritdoc/>
-        public void Reset() => DeviceReset();
-
-        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
-        void TraceLog(NCR5380Trace category, string message)
-        {
-            if (TraceOn(category)) Log(message);
+            WriteRegister((byte)((address - _startAddress) & (Window - 1)), value);
         }
 
         /// <summary>
-        /// True when a trace line of <paramref name="category"/> would be written: the category is
-        /// switched on in <see cref="Trace"/> AND the log takes device-level lines. Every call site
-        /// that builds its text with interpolation asks this first, so the text (and the register
-        /// names it formats) is never built for a line nobody writes.
+        /// The RESET pin: "all internal logic and control registers are cleared. This is a chip reset only
+        /// and does not create an SCSI bus reset condition" (page 23).
         /// </summary>
-        /// <param name="category">
-        /// The trace category.
+        /// <remarks>
+        /// The interrupt latch is cleared too (page 19).
+        /// </remarks>
+        public override void Reset()
+        {
+            HostWake?.Invoke();
+            ClearLogic();
+            _initiatorCommand = 0;
+            _testMode = false;
+            _resetSeen = false;
+            _resetReleaseWait.Running = false;
+            SetInterrupt(false);
+            Settle();
+        }
+
+        /// <summary>
+        /// One clock of a scheduler. A board that steps the bus does not call this as well.
+        /// </summary>
+        public override void Tick()
+        {
+            Advance(1);
+        }
+
+        /// <summary>
+        /// Clocks of a scheduler. A board that steps the bus does not call this as well.
+        /// </summary>
+        /// <param name="tick">
+        /// The tick. Its clock count is the number of clocks to run; a tick that carries none
+        /// counts as one clock.
+        /// </param>
+        public override void Clock(in SchedulerTick tick)
+        {
+            Advance(tick.Clocks < 1 ? 1 : tick.Clocks);
+        }
+
+        /// <summary>
+        /// Reads a register as a program does.
+        /// </summary>
+        /// <param name="reg">
+        /// Register address, 0 to 7.
         /// </param>
         /// <returns>
-        /// True when the line would reach the log.
+        /// The byte read.
         /// </returns>
-        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
-        private bool TraceOn(NCR5380Trace category)
+        public byte ReadRegister(byte reg)
         {
-            return (Trace & category) != 0 && Logger.IsLogEnabled(Logger.LogLevel.Device);
+            return ReadRegister(reg, false);
         }
 
         /// <summary>
-        /// The wake of the card that clocks this chip, called before every access from outside the
-        /// chip's clock: a register read or write (not a peek) and a pseudo-DMA byte.
+        /// Reads a register.
         /// </summary>
-        /// <remarks>
-        /// The card sleeps while no timer on its SCSI bus runs (<see cref="IWakeableDevice"/>); the
-        /// wake brings the bus up to this moment before the CPU sees or changes anything. Null when
-        /// the chip is clocked without sleeping.
-        /// </remarks>
-        public DeviceWake? HostWake { get; set; }
-
-        // The timer steps on the clock that finds it at 0 or below, timerTicks + 1 clocks from
-        // now; until then a clock only counts it down. With no timer running the chip has no
-        // work until a register access starts one (and that access wakes the card first).
-        internal override long ClocksUntilStep()
-        {
-            if (!regs.timerEnabled) return long.MaxValue;
-            return regs.timerTicks <= 0 ? 1 : (long)regs.timerTicks + 1;
-        }
-
-        internal override void SkipClocks(long clocks)
-        {
-            if (regs.timerEnabled) regs.timerTicks -= (int)clocks;
-        }
-
-        internal override void Clock()
-        {
-            if (regs.timerEnabled)
-            {
-                if (regs.timerTicks <= 0)
-                {
-                    regs.timerEnabled = false;
-                    ExecuteTimerTick();
-                }
-                else
-                    regs.timerTicks--;
-            }
-        }
-
-        /// <summary>
-        /// Scheduler-driven tick — advances the chip's internal timer one cycle.
-        /// </summary>
-        /// <remarks>
-        /// Forwards to the same internal timer logic as <see cref="Clock()"/>.
-        /// Registering the chip with both <c>SCSIBus.Clock()</c> and the
-        /// device scheduler is safe — the timer simply ticks until it expires.
-        /// </remarks>
-        public void Tick()
-        {
-            if (!IsEnabled) return;
-            Clock();
-        }
-
-        /// <inheritdoc/>
-        public void Clock(in SchedulerTick tick) => Tick();
-
-        /// <summary>
-        /// Read NCR register.
-        /// </summary>
-        /// <param name="reg">Register offset 0..7.</param>
-        /// <returns>The register's current value.</returns>
-        public byte ReadRegister(byte reg) => ReadRegister(reg, peek: false);
-
-        /// <summary>
-        /// Read NCR register, optionally side-effect-free. When
-        /// <paramref name="peek"/> is true the register-7 read does not clear the
-        /// parity/busy-error flags or de-assert IRQ.
-        /// </summary>
-        /// <param name="reg">Register offset 0..7.</param>
-        /// <param name="peek">True for a debug-safe read.</param>
-        /// <returns>The register's current value.</returns>
+        /// <param name="reg">
+        /// Register address, 0 to 7.
+        /// </param>
+        /// <param name="peek">
+        /// True for a look that changes nothing: no interrupt is cleared and no parity is
+        /// checked.
+        /// </param>
+        /// <returns>
+        /// The byte read.
+        /// </returns>
         public byte ReadRegister(byte reg, bool peek)
         {
             if (!peek) HostWake?.Invoke();
-            byte retval = 0;
-            SCSIControl ctrl;
-            RegistersRead5380 rr = (RegistersRead5380)reg;
-
-
-            if (scsi_bus == null) return 0;
-
-
-            switch (rr)
+            byte value;
+            switch (reg & 7)
             {
-                case RegistersRead5380.CurrentData:
-                    retval = scsi_bus.DataRead();
+                case 0:
+                    value = ReadCurrentData(peek);
                     break;
-                case RegistersRead5380.InitiatorCommand:
-                    retval = (byte)regs.icmd;
+                case 1:
+                    value = ReadInitiatorCommand();
                     break;
-                case RegistersRead5380.Mode:
-                    retval = (byte)regs.mode;
+                case 2:
+                    value = _mode;
                     break;
-                case RegistersRead5380.TargetCommand:
-                    retval = (byte)regs.tcmd;
+                case 3:
+                    value = ReadTargetCommand();
                     break;
-                case RegistersRead5380.CurrentSCSIBusStatus:
-                    ctrl = (SCSIControl)scsi_bus.ControlRead();
-                    csstat_mask stat = 0;
-
-                    stat =
-                        (ctrl.HasFlag(SCSIControl.S_RST) ? stat |= csstat_mask.ST_RST : 0) |
-                        (ctrl.HasFlag(SCSIControl.S_BSY) ? stat |= csstat_mask.ST_BSY : 0) |
-                        (ctrl.HasFlag(SCSIControl.S_REQ) ? stat |= csstat_mask.ST_REQ : 0) |
-                        (ctrl.HasFlag(SCSIControl.S_MSG) ? stat |= csstat_mask.ST_MSG : 0) |
-                        (ctrl.HasFlag(SCSIControl.S_CTL) ? stat |= csstat_mask.ST_CD : 0) |
-                        (ctrl.HasFlag(SCSIControl.S_INP) ? stat |= csstat_mask.ST_IO : 0) |
-                        (ctrl.HasFlag(SCSIControl.S_SEL) ? stat |= csstat_mask.ST_SEL : 0);
-
-                    retval = (byte)stat;
-
+                case 4:
+                    value = ReadBusStatus();
                     break;
-                case RegistersRead5380.BusAndStatus:
-
-                    ctrl = (SCSIControl)scsi_bus.ControlRead();
-
-                    // Check for bits in a mask..
-                    uint pmask = (uint)ctrl;
-                    pmask &= (uint)(SCSIControl.S_PHASE_MASK);
-
-                    uint tmask = (uint)regs.tcmd;
-                    tmask &= (uint)(tcmd_mask.TC_PHASE);
-
-
-                    // Set bits for bus status return value
-                    bas_mask bas_data = regs.bas;
-                    // The PHASE MATCH bit says whether MSG, C/D and I/O match the lower three bits of the
-                    // Target Command Register (NCR 5380-53C80 Design Manual, page 16, section 6.7, bit 3).
-                    // So all three must be equal; an AND would also match phases that share a bit
-                    // (STATUS has I/O and C/D, DATA IN has I/O only).
-                    if (pmask == tmask)
-                        bas_data |= bas_mask.BAS_PHASEMATCH;
-
-                    if (ctrl.HasFlag(SCSIControl.S_ATN))
-                        bas_data |= bas_mask.BAS_ATN;
-
-
-                    if (ctrl.HasFlag(SCSIControl.S_ACK))
-                        bas_data |= bas_mask.BAS_ACK;
-
-                    retval = (byte)bas_data;
-
+                case 5:
+                    value = ReadBusAndStatus();
                     break;
-
-                case RegistersRead5380.InputData:
-                    retval = regs.idata;
-                    break;
-
-                case RegistersRead5380.ResetParityInterrupts:
-                    if (!peek)
-                    {
-                        regs.bas &= ~(bas_mask.BAS_PARITYERROR | bas_mask.BAS_BUSYERROR);
-                        set_irq(false);
-                    }
-                    retval = 0;
+                case 6:
+                    value = _dma.InputData;
                     break;
                 default:
+                    value = ReadResetParityInterrupts(peek);
                     break;
             }
-
-
-#if DEBUG_DETAIL
-            if (TraceOn(NCR5380Trace.Registers)) TraceLog(NCR5380Trace.Registers, $"Reading from {rr} value {Numeric.Num2Str(retval)}");
-#endif
-
-            return retval;
+            if (!peek && Traces(NCR5380Trace.Registers))
+            {
+                _scsi.LogMasked(SCSIDevice.LogMask.Register, $"NCR5380 read register {reg & 7} = {value:X2}h");
+            }
+            return value;
         }
 
-
         /// <summary>
-        /// Write to NCR register.
+        /// Writes a register as a program does.
         /// </summary>
-        /// <param name="reg">Register offset 0..7.</param>
-        /// <param name="data">Byte value to write.</param>
+        /// <param name="reg">
+        /// Register address, 0 to 7.
+        /// </param>
+        /// <param name="data">
+        /// The byte written.
+        /// </param>
         public void WriteRegister(byte reg, byte data)
         {
             HostWake?.Invoke();
-            RegistersWrite5380 wr = (RegistersWrite5380)reg;
-
-#if DEBUG_DETAIL
-            if (TraceOn(NCR5380Trace.Registers)) TraceLog(NCR5380Trace.Registers, $"Write to {wr} value {Numeric.Num2Str(data)}");
-#endif
-
-            switch (wr)
+            if (Traces(NCR5380Trace.Registers))
             {
-                case RegistersWrite5380.OutputData:
-                    // drive scsi data
-                    if (regs.icmd.HasFlag(icmd_mask.IC_DBUS))
-                        scsi_data_w(data);
-
-                    regs.odata = data;
-
+                _scsi.LogMasked(SCSIDevice.LogMask.Register, $"NCR5380 write register {reg & 7} = {data:X2}h");
+            }
+            switch (reg & 7)
+            {
+                case 0:
+                    _outputData = data;
                     break;
-                case RegistersWrite5380.InitiatorCommand:
-                    InitiatorCommandWrite(data);
+                case 1:
+                    WriteInitiatorCommand(data);
                     break;
-                case RegistersWrite5380.Mode:
-                    ModeWrite(data);
+                case 2:
+                    WriteMode(data);
                     break;
-                case RegistersWrite5380.TargetCommand:
-                    if (regs.has_lbs)
-                    {
-                        // not sure if this masking is really necessary..
-                        byte mask = (byte)tcmd_mask.TC_LBS;
-                        mask = (byte)~mask;
-
-                        // Set TC_LBS flag
-                        regs.tcmd = (regs.tcmd & tcmd_mask.TC_LBS) | (tcmd_mask)(data & mask);
-                    }
-                    else
-                        regs.tcmd = (tcmd_mask)data;
-
+                case 3:
+                    _targetCommand = (byte)(data & StoredTargetBits);
                     break;
-                case RegistersWrite5380.SelectEnable:
-                    regs.ser = data;
+                case 4:
+                    _selectEnable = data;
                     break;
-                case RegistersWrite5380.StartDMASend:
-                    //sds_w
-                    if (regs.mode.HasFlag(mode_mask.MODE_DMA))
-                    {
-                        regs.state = State.DMA_OUT_DRQ;
-                        regs.AdjustTimer(0); // Fire immediately — same as sdir_w
-                    }
+                case 5:
+                    StartDma(Ncr5380DmaDirection.Send);
                     break;
-                case RegistersWrite5380.StartDMATargetReceive:
-                    // sdtr_w
-                    // nop ?
-                    break;
-                case RegistersWrite5380.StartDMAInitiatorReceive:
-                    // sdir_w
-
-                    if (TraceOn(NCR5380Trace.Registers)) TraceLog(NCR5380Trace.Registers, $"sdir_w 0x{data:X2}");
-
-                    if (regs.mode.HasFlag(mode_mask.MODE_DMA) && !(regs.mode.HasFlag(mode_mask.MODE_TARGET)))
-                    {
-                        regs.state = State.DMA_IN_REQ;
-                        //m_state_timer->adjust(attotime::zero);
-                        regs.AdjustTimer(0);
-                    }
+                case 6:
+                    StartDma(Ncr5380DmaDirection.TargetReceive);
                     break;
                 default:
+                    StartDma(Ncr5380DmaDirection.InitiatorReceive);
                     break;
             }
-
+            Settle();
         }
 
-        private void ModeWrite(byte data)
+        /// <summary>
+        /// One DMA read cycle: DACK with the read strobe. It gives the Input Data register,
+        /// whatever the address lines say (page 6).
+        /// </summary>
+        /// <remarks>
+        /// When DACK is not already held by <see cref="SetDack"/>, the call is the whole cycle:
+        /// DACK true, strobe, DACK false.
+        /// </remarks>
+        /// <returns>
+        /// The byte in Input Data.
+        /// </returns>
+        public byte DmaRead()
         {
-            //LOGMASKED(LOG_REGW, "mode_w 0x%02x (%s)\n", data, machine().describe_context());
-            if (TraceOn(NCR5380Trace.Registers)) TraceLog(NCR5380Trace.Registers, $"Mode Write 0x{data:X2}");
-
-            mode_mask mData = (mode_mask)data;
-
-            if (!(mData.HasFlag(mode_mask.MODE_BSYIRQ)))
-                regs.bas &= ~bas_mask.BAS_BUSYERROR;
-
-            // disable dma
-            if ((regs.mode.HasFlag(mode_mask.MODE_DMA)) && !(mData.HasFlag(mode_mask.MODE_DMA)))
+            HostWake?.Invoke();
+            bool held = _dma.Dack;
+            if (!held) SetDataRequestPin(_dma.AssertDack());
+            RecogniseEop(_dma.Strobe(false, (_mode & (byte)Ncr5380ModeBits.DmaMode) != 0, in _traits));
+            byte value = _dma.InputData;
+            _dma.EndStrobe((_mode & (byte)Ncr5380ModeBits.BlockModeDma) != 0);
+            if (!held) _dma.ReleaseDack();
+            if (_trace != 0 && Traces(NCR5380Trace.DmaData))
             {
-                regs.state = State.IDLE;
-                //state_timer->enable(false);
-                regs.timerEnabled = false;
-
-                regs.bas &= ~bas_mask.BAS_ENDOFDMA;
-
-                if (regs.has_lbs)
-                    regs.tcmd &= ~tcmd_mask.TC_LBS;
-
-                set_drq(false);
-
-                // clear ACK
-                scsi_bus?.ControlWrite(scsi_refid, 0, SCSIControl.S_ACK);
+                _scsi.LogMasked(SCSIDevice.LogMask.Data, $"NCR5380 DMA read {value:X2}h");
             }
-
-            // start/stop arbitration
-            mode_mask dataX = regs.mode ^ mData;
-
-            if (dataX.HasFlag(mode_mask.MODE_ARBITRATE))
-            {
-                if (mData.HasFlag(mode_mask.MODE_ARBITRATE))
-                {
-                    // start arbitration
-                    regs.icmd &= ~icmd_mask.IC_LA;
-                    regs.state = State.ARB_BUS_FREE;
-                    //m_state_timer->adjust(attotime::zero);
-                    regs.AdjustTimer(0);
-                }
-                else
-                {
-                    // stop arbitration
-                    regs.state = State.IDLE;
-                    regs.icmd &= ~(icmd_mask.IC_AIP | icmd_mask.IC_LA);
-                }
-            }
-
-            regs.mode = (mode_mask)data;
+            Settle();
+            return value;
         }
 
-        private void InitiatorCommandWrite(byte data)
+        /// <summary>
+        /// One DMA write cycle: DACK with the write strobe. It loads the Output Data register,
+        /// whatever the address lines say (page 6).
+        /// </summary>
+        /// <remarks>
+        /// When DACK is not already held by <see cref="SetDack"/>, the call is the whole cycle:
+        /// DACK true, strobe, DACK false.
+        /// </remarks>
+        /// <param name="value">
+        /// The byte for Output Data.
+        /// </param>
+        public void DmaWrite(byte value)
         {
-            if (TraceOn(NCR5380Trace.Registers)) TraceLog(NCR5380Trace.Registers, $"InitiatorCommandWrite 0x{data:X2}");
-
-
-            icmd_mask iData = (icmd_mask)data;
-            if (iData.HasFlag(icmd_mask.IC_RST))
+            HostWake?.Invoke();
+            if (_trace != 0 && Traces(NCR5380Trace.DmaData))
             {
-                TraceLog(NCR5380Trace.Phases, "scsi reset issued");
+                _scsi.LogMasked(SCSIDevice.LogMask.Data, $"NCR5380 DMA write {value:X2}h");
+            }
+            bool held = _dma.Dack;
+            if (!held) SetDataRequestPin(_dma.AssertDack());
+            _outputData = value;
+            RecogniseEop(_dma.Strobe(true, (_mode & (byte)Ncr5380ModeBits.DmaMode) != 0, in _traits));
+            _dma.EndStrobe((_mode & (byte)Ncr5380ModeBits.BlockModeDma) != 0);
+            if (!held) _dma.ReleaseDack();
+            Settle();
+        }
 
-                DeviceReset();
-                scsi_bus?.ControlWrite(scsi_refid, SCSIControl.S_RST, SCSIControl.S_RST);
-                set_irq(true);
+        /// <summary>
+        /// The DACK pin, for a DMA controller that holds it over many bytes (block mode,
+        /// page 24). A board that gives one cycle per byte needs only <see cref="DmaRead"/> and
+        /// <see cref="DmaWrite"/>.
+        /// </summary>
+        /// <param name="asserted">
+        /// True: DACK goes true, which takes DRQ away. False: DACK goes false.
+        /// </param>
+        public void SetDack(bool asserted)
+        {
+            HostWake?.Invoke();
+            if (asserted == _dma.Dack) return;
+            if (asserted)
+            {
+                SetDataRequestPin(_dma.AssertDack());
+                EopWithoutStrobe();
             }
             else
             {
-                // drive scsi data
-                icmd_mask dataX = iData ^ regs.icmd;
-                if (dataX.HasFlag(icmd_mask.IC_DBUS))
-                    scsi_data_w(iData.HasFlag(icmd_mask.IC_DBUS) ? regs.odata : (byte)0);
-
-                // check for control line changes
-                icmd_mask m1 = iData & icmd_mask.IC_PHASE;
-                icmd_mask m2 = regs.icmd & icmd_mask.IC_PHASE;
-
-                if (((byte)m1 ^ (byte)m2) != 0)
-                {
-
-                    SCSIControl mask = (regs.mode.HasFlag(mode_mask.MODE_TARGET)) ?
-                        (SCSIControl.S_RST | SCSIControl.S_BSY | SCSIControl.S_SEL) :
-                        (SCSIControl.S_RST | SCSIControl.S_BSY | SCSIControl.S_SEL | SCSIControl.S_ACK | SCSIControl.S_ATN);
-
-
-                    SCSIControl ctrl = 0;
-
-                    ctrl =
-                        (iData.HasFlag(icmd_mask.IC_RST) ? SCSIControl.S_RST : 0) |
-                        (iData.HasFlag(icmd_mask.IC_ACK) ? SCSIControl.S_ACK : 0) |
-                        (iData.HasFlag(icmd_mask.IC_BSY) ? SCSIControl.S_BSY : 0) |
-                        (iData.HasFlag(icmd_mask.IC_SEL) ? SCSIControl.S_SEL : 0) |
-                        (iData.HasFlag(icmd_mask.IC_ATN) ? SCSIControl.S_ATN : 0);
-
-
-                    if (TraceOn(NCR5380Trace.BusSignals)) TraceLog(NCR5380Trace.BusSignals, $"changing control lines 0x{(uint)ctrl:X4}");
-
-                    scsi_bus?.ControlWrite(scsi_refid, ctrl, mask);
-                }
+                _dma.ReleaseDack();
             }
-            regs.icmd = (regs.icmd & ~icmd_mask.IC_WRITE) | (iData & icmd_mask.IC_WRITE);
-
-        }
-
-        // Timer tick ?
-        void ExecuteTimerTick()
-        {
-            // step state machine — returns delay in nanoseconds, or -1 for stall
-            int delay_ns = state_step();
-
-            // check for data stall
-            if (delay_ns < 0)
-                return;
-
-            // repeat until idle — convert nanoseconds to clock ticks
-            if (regs.state != State.IDLE)
-            {
-                int ticks = (delay_ns == 0) ? 0 : CalcTimeToTicks(delay_ns, TimeScale.NanoSecond);
-                regs.AdjustTimerTicks(ticks);
-            }
-        }
-
-
-        int state_step()
-        {
-            SCSIControl ctrl = (SCSIControl)scsi_bus!.ControlRead();
-
-            int delay = 0;
-
-            switch (regs.state)
-            {
-                case State.IDLE:
-                    break;
-
-                case State.ARB_BUS_FREE:
-                    if (((uint)ctrl & (uint)(SCSIControl.S_SEL | SCSIControl.S_BSY | SCSIControl.S_RST)) == 0)
-                    {
-                        TraceLog(NCR5380Trace.Phases, "arbitration: bus free");
-
-                        // FIXME: AIP should only be set when arbitration begins
-                        regs.icmd |= icmd_mask.IC_AIP;
-                        regs.state = State.ARB_START;
-                        delay = 1700;
-                    }
-                    else
-                    {
-                        TraceLog(NCR5380Trace.Phases, "arbitration: bus not free");
-                        regs.state = State.IDLE;
-                    }
-                    break;
-                case State.ARB_START:
-                    TraceLog(NCR5380Trace.Phases, "arbitration: started");
-
-                    regs.icmd |= icmd_mask.IC_BSY;
-                    regs.state = State.ARB_EVALUATE;
-                    delay = 2200;
-
-                    // assert own ID and BSY
-                    scsi_bus.DataWrite(scsi_refid, regs.odata);
-                    scsi_bus.ControlWrite(scsi_refid, SCSIControl.S_BSY, SCSIControl.S_BSY);
-                    break;
-                case State.ARB_EVALUATE:
-                    // check if SEL asserted, or if there's a higher-priority ID on the bus
-                    // Mask: ~((odata-1) | odata) keeps only bits above our ID.
-                    // If any are set, a higher-priority initiator is present → we lose.
-                    if (ctrl.HasFlag(SCSIControl.S_SEL) || (scsi_bus.DataRead() & ~((regs.odata - 1) | regs.odata)) != 0)
-                    {
-                        TraceLog(NCR5380Trace.Errors, "arbitration: lost");
-
-                        regs.icmd &= ~icmd_mask.IC_BSY;
-                        regs.icmd |= icmd_mask.IC_LA;
-
-                        regs.state = State.IDLE;
-
-                        // clear data and BSY
-                        scsi_bus.DataWrite(scsi_refid, 0);
-                        scsi_bus.ControlWrite(scsi_refid, 0, SCSIControl.S_BSY);
-                    }
-                    else
-                    {
-                        TraceLog(NCR5380Trace.Phases, "arbitration: won");
-                        regs.state = State.IDLE;
-                    }
-                    break;
-
-                case State.DMA_IN_REQ:
-                    if (ctrl.HasFlag(SCSIControl.S_REQ))
-                    {
-                        SCSIControl cmp1 = ctrl & SCSIControl.S_PHASE_MASK;
-                        tcmd_mask cmp2 = regs.tcmd & tcmd_mask.TC_PHASE;
-
-                        if ((uint)cmp1 == (uint)cmp2)
-                        {
-                            regs.idata = scsi_bus.DataRead();
-                            //Log($"dma in: 0x{regs.idata:X2}"); // disabled — too verbose for tape boot (800K lines per 32KB)
-
-                            regs.state = State.DMA_IN_ACK;
-                            set_drq(true);
-
-                            // NOTE: ACK is deliberately NOT asserted here. Asserting it now would
-                            // tell the target "byte consumed — send the next one" before the host has
-                            // actually read it. With a free-running scheduler clocking the bus, the
-                            // target would then race through the whole DATA-IN burst, latching and
-                            // overwriting regs.idata faster than a pseudo-DMA host (the IIci CPU
-                            // polling DRQ) can read it — so every host read returned 0 even though the
-                            // chip latched 'ER...' correctly. ACK is now asserted in dma_r() (the
-                            // DACK), so the target only advances once the host has consumed the byte.
-                            // For a real DMA controller (Sun-3 UDC) this is unchanged in effect: it
-                            // calls dma_r per byte, so ACK still follows each byte immediately.
-                        }
-
-                        delay = -1;
-                    }
-                    break;
-                case State.DMA_IN_ACK:
-                    if (!(ctrl.HasFlag(SCSIControl.S_REQ)))
-                    {
-                        regs.state = (regs.bas.HasFlag(bas_mask.BAS_ENDOFDMA)) ? State.IDLE : State.DMA_IN_REQ;
-
-                        // clear ACK
-                        scsi_bus.ControlWrite(scsi_refid, 0, SCSIControl.S_ACK);
-                    }
-                    break;
-
-                case State.DMA_OUT_DRQ:
-                    regs.state = State.DMA_OUT_REQ;
-                    set_drq(true);
-
-                    delay = -1;
-                    break;
-                case State.DMA_OUT_REQ:
-                    if (ctrl.HasFlag(SCSIControl.S_REQ))
-                    {
-                        SCSIControl cmp1 = ctrl & SCSIControl.S_PHASE_MASK;
-                        tcmd_mask cmp2 = regs.tcmd & tcmd_mask.TC_PHASE;
-
-
-                        if ((uint)cmp1 == (uint)cmp2)
-                        {
-                            if (TraceOn(NCR5380Trace.DmaData)) TraceLog(NCR5380Trace.DmaData, $"dma out: 0x{regs.odata:X2}");
-
-                            regs.state = State.DMA_OUT_ACK;
-
-                            // assert data and ACK
-                            scsi_bus.DataWrite(scsi_refid, regs.odata);
-                            scsi_bus.ControlWrite(scsi_refid, SCSIControl.S_ACK, SCSIControl.S_ACK);
-                        }
-                    }
-                    break;
-                case State.DMA_OUT_ACK:
-                    if (!(ctrl.HasFlag(SCSIControl.S_REQ)))
-                    {
-                        if (regs.bas.HasFlag(bas_mask.BAS_ENDOFDMA))
-                        {
-                            regs.state = State.IDLE;
-
-                            if (regs.has_lbs)
-                                regs.tcmd |= tcmd_mask.TC_LBS;
-                        }
-                        else
-                            regs.state = State.DMA_OUT_DRQ;
-
-                        // clear data and ACK
-                        scsi_bus.DataWrite(scsi_refid, 0);
-                        scsi_bus.ControlWrite(scsi_refid, 0, SCSIControl.S_ACK);
-                    }
-                    break;
-            }
-
-            return delay;
+            Settle();
         }
 
         /// <summary>
-        /// External EOP (End-Of-Process) signal from the host DMA controller.
+        /// The EOP pin. It counts only while it is true together with DACK and a strobe, so a
+        /// board sets it true before the DMA cycle of the last byte and false after it (page 20).
         /// </summary>
-        /// <param name="state">Non-zero when EOP is asserted.</param>
-        public void eop_w(int state)
-        {
-            if (TraceOn(NCR5380Trace.Interrupts)) TraceLog(NCR5380Trace.Interrupts, $"eop_w {state}");
-
-            if (state != 0 && (regs.mode.HasFlag(mode_mask.MODE_DMA)))
-            {
-                regs.bas |= bas_mask.BAS_ENDOFDMA;
-
-                if (regs.mode.HasFlag(mode_mask.MODE_EOPIRQ))
-                {
-                    // FIXME: should only trigger when combined with dma_r/dma_w
-                    TraceLog(NCR5380Trace.Interrupts, "eop irq asserted");
-
-                    set_irq(true);
-                }
-            }
-        }
-
-        /// <summary>
-        /// Host DMA writes one byte into the chip.
-        /// </summary>
-        /// <param name="data">Byte to send to the SCSI bus.</param>
-        public void dma_w(byte data)
+        /// <param name="asserted">
+        /// True: EOP is true. False: EOP is false.
+        /// </param>
+        public void SetEop(bool asserted)
         {
             HostWake?.Invoke();
-            set_drq(false);
-
-            if (regs.mode.HasFlag(mode_mask.MODE_DMA))
-            {
-                regs.odata = data;
-
-                //m_state_timer->adjust(attotime::zero);
-                regs.AdjustTimer(0);
-            }
+            _dma.Eop = asserted;
+            if (asserted) EopWithoutStrobe();
+            Settle();
         }
 
         /// <summary>
-        /// Host DMA reads one byte from the chip.
+        /// Sets the chip back as the RESET pin does. Boards call it when the machine is reset.
         /// </summary>
-        /// <returns>The byte most recently latched from the SCSI bus.</returns>
-        public byte dma_r()
+        public void DeviceReset()
         {
-            HostWake?.Invoke();
-            byte data = regs.idata; // capture BEFORE asserting ACK (which lets the target advance)
+            Reset();
+        }
 
-            set_drq(false);
+        /// <summary>
+        /// Called once after the chip is made: the chip starts to watch the bus.
+        /// </summary>
+        public void DeviceStart()
+        {
+            WatchBus();
+            Sample();
+        }
 
-            if (regs.mode.HasFlag(mode_mask.MODE_DMA))
+        /// <summary>
+        /// Called by the bus when another device has changed a control line.
+        /// </summary>
+        void IScsiBusChip.LinesChanged()
+        {
+            Sample();
+            Settle();
+        }
+
+        /// <summary>
+        /// Gives the clock calls until the chip does something by itself: the soonest of its
+        /// running waits, or never.
+        /// </summary>
+        /// <returns>
+        /// The number of clock calls, counting the one that does the work; the largest number
+        /// when no wait runs.
+        /// </returns>
+        long IScsiBusChip.ClocksUntilStep()
+        {
+            return _untilStep;
+        }
+
+        /// <inheritdoc />
+        void IScsiBusChip.SkipClocks(long clocks) => SkipClocks(clocks);
+
+        /// <inheritdoc />
+        void IScsiBusChip.Clock() => Clock();
+
+        /// <summary>
+        /// Lets clocks go by in which no wait ends.
+        /// </summary>
+        /// <param name="clocks">
+        /// Number of clocks, less than <see cref="IScsiBusChip.ClocksUntilStep"/> gives.
+        /// </param>
+        private void SkipClocks(long clocks)
+        {
+            if (_untilStep == Ncr5380Clock.Never) return;
+            _clock.Now += clocks;
+            _untilStep -= clocks;
+        }
+
+        /// <summary>
+        /// One clock of the bus. The chip acts when a wait is over; a chip with no running wait
+        /// has nothing to do in a clock.
+        /// </summary>
+        private void Clock()
+        {
+            if (_untilStep == Ncr5380Clock.Never) return;
+            _clock.Now++;
+            if (--_untilStep > 0) return;
+            Settle();
+        }
+
+        // Runs a number of clocks: sleeps over those in which no wait ends.
+        private void Advance(long clocks)
+        {
+            while (clocks > 0)
             {
-                // DACK: now that the host has consumed the latched byte, acknowledge it to the target
-                // so it may present the next one. Deferred to here (instead of the DMA_IN_REQ latch)
-                // so a free-running scheduler can't race the target ahead of a pseudo-DMA host read.
-                if (regs.state == State.DMA_IN_ACK)
+                long until = _untilStep;
+                if (until > clocks)
                 {
-                    scsi_bus?.ControlWrite(scsi_refid, SCSIControl.S_ACK, SCSIControl.S_ACK);
+                    SkipClocks(clocks);
+                    return;
                 }
-
-                regs.AdjustTimer(0);
+                if (until > 1) SkipClocks(until - 1);
+                Clock();
+                clocks -= until;
             }
+        }
 
+        // Tells whether a line of this kind is to be written: its kind is switched on and the log
+        // goes somewhere. The text of a line is built only after this says yes.
+        private bool Traces(NCR5380Trace kind)
+        {
+            return (_trace & kind) != 0 && Logger.GetDestination() != Logger.LogDestination.Disabled;
+        }
+
+        // The chip watches every control line: each of them feeds a status bit or a condition.
+        private void WatchBus()
+        {
+            _scsi.ControlWait(SCSIControl.All, SCSIControl.All);
+        }
+
+        // Address 0, read: "allows the microprocessor to read the active SCSI data bus ... If
+        // parity checking is enabled, the SCSI bus parity is checked at the beginning of the read
+        // cycle" (page 10).
+        private byte ReadCurrentData(bool peek)
+        {
+            byte data = _scsi.DataRead();
+            if (!peek && CheckParity(data)) Settle();
             return data;
         }
 
-        void scsi_data_w(byte data)
+        // Address 1, read (page 11): the stored bits, AIP in bit 6, LA in bit 5.
+        private byte ReadInitiatorCommand()
         {
-            if (scsi_bus == null) return;
+            int value = _initiatorCommand;
+            if (_arbitration.InProgress) value |= (int)Ncr5380InitiatorCommandBits.ArbitrationOrTest;
+            if (_arbitration.Lost) value |= (int)Ncr5380InitiatorCommandBits.LostArbitration;
+            return (byte)value;
+        }
 
-            // TODO: release data bus when any of the prerequisite conditions expire
-            SCSIControl ctrl = (SCSIControl)scsi_bus.ControlRead();
+        // Address 3, read (page 14): the four stored bits; bit 7 is LAST BYTE SENT on the parts
+        // that have it (page 54).
+        private byte ReadTargetCommand()
+        {
+            int value = _targetCommand;
+            if (_traits.HasLastByteSent && _dma.LastByteSent) value |= (int)Ncr5380TargetCommandBits.LastByteSent;
+            return (byte)value;
+        }
 
-            // if ((m_mode & MODE_TARGET) || (!(ctrl & S_INP) && (ctrl & S_PHASE_MASK) == (m_tcmd & S_PHASE_MASK)))
+        // Address 4, read (page 15): the control lines as they are now, not latched.
+        private byte ReadBusStatus()
+        {
+            uint bus = _scsi.ControlRead();
+            int value = 0;
+            if ((bus & (uint)SCSIControl.Reset) != 0) value |= (int)Ncr5380BusStatusBits.Reset;
+            if ((bus & (uint)SCSIControl.Busy) != 0) value |= (int)Ncr5380BusStatusBits.Busy;
+            if ((bus & (uint)SCSIControl.Request) != 0) value |= (int)Ncr5380BusStatusBits.Request;
+            if ((bus & (uint)SCSIControl.Message) != 0) value |= (int)Ncr5380BusStatusBits.Message;
+            if ((bus & (uint)SCSIControl.Control) != 0) value |= (int)Ncr5380BusStatusBits.ControlData;
+            if ((bus & (uint)SCSIControl.Input) != 0) value |= (int)Ncr5380BusStatusBits.InputOutput;
+            if ((bus & (uint)SCSIControl.Select) != 0) value |= (int)Ncr5380BusStatusBits.Select;
+            INcr5380ParityLine? parity = ParityLine;
+            if (parity != null && parity.Asserted) value |= (int)Ncr5380BusStatusBits.Parity;
+            return (byte)value;
+        }
 
-            SCSIControl ctrl_m = ctrl & SCSIControl.S_PHASE_MASK;
-            SCSIControl tcmd_m = (SCSIControl)regs.tcmd & SCSIControl.S_PHASE_MASK;
+        // Address 5, read (pages 15 and 16).
+        private byte ReadBusAndStatus()
+        {
+            uint bus = _scsi.ControlRead();
+            int value = 0;
+            if (_dma.EndOfDma) value |= (int)Ncr5380BusAndStatusBits.EndOfDma;
+            if (_dma.DataRequest) value |= (int)Ncr5380BusAndStatusBits.DmaRequest;
+            if (_parityError) value |= (int)Ncr5380BusAndStatusBits.ParityError;
+            if (_interrupts.Active) value |= (int)Ncr5380BusAndStatusBits.InterruptRequest;
+            if (Ncr5380LineDrivers.PhaseMatches(bus, _targetCommand)) value |= (int)Ncr5380BusAndStatusBits.PhaseMatch;
+            if (_busyError) value |= (int)Ncr5380BusAndStatusBits.BusyError;
+            if ((bus & (uint)SCSIControl.Attention) != 0) value |= (int)Ncr5380BusAndStatusBits.Attention;
+            if ((bus & (uint)SCSIControl.Acknowledge) != 0) value |= (int)Ncr5380BusAndStatusBits.Acknowledge;
+            return (byte)value;
+        }
 
-            if (
-                    (regs.mode.HasFlag(mode_mask.MODE_TARGET)) ||
-                    (!ctrl.HasFlag(SCSIControl.S_INP)) && (ctrl_m == tcmd_m)  // Output and phase match
-                    )
+        // Address 7, read: "resets the PARITY ERROR bit, the INTERRUPT REQUEST bit and the BUSY
+        // ERROR bit" (page 17). The manual gives the byte read no meaning; it is 0 here.
+        private byte ReadResetParityInterrupts(bool peek)
+        {
+            if (peek) return 0;
+            _parityError = false;
+            _busyError = false;
+            SetInterrupt(false);
+            Settle();
+            return 0;
+        }
+
+        // Address 1, write (pages 11 and 12).
+        private void WriteInitiatorCommand(byte data)
+        {
+            _testMode = (data & (byte)Ncr5380InitiatorCommandBits.ArbitrationOrTest) != 0;
+            if ((data & (byte)Ncr5380InitiatorCommandBits.AssertRst) != 0)
             {
-                if (TraceOn(NCR5380Trace.BusSignals)) TraceLog(NCR5380Trace.BusSignals, $"scsi data 0x{data:X2}");
-                scsi_bus.DataWrite(scsi_refid, data);
+                // "After this bit is set (1), IRQ goes active and all internal logic and control
+                // registers are reset (except for the interrupt latch and the ASSERT RST bit)"
+                // (page 12). The other bits of the same byte go with the registers.
+                ClearLogic();
+                _testMode = false;
+                _initiatorCommand = (byte)Ncr5380InitiatorCommandBits.AssertRst;
+                RaiseInterrupt(Ncr5380InterruptCause.BusReset);
+                return;
+            }
+            _initiatorCommand = (byte)(data & StoredInitiatorBits);
+        }
+
+        // Address 2, write (pages 13 and 14).
+        private void WriteMode(byte data)
+        {
+            byte before = _mode;
+            const byte DmaMode = (byte)Ncr5380ModeBits.DmaMode;
+
+            // "Note: BSY must be active in order to set the DMA Mode bit" (page 14).
+            if ((data & DmaMode) != 0 && (before & DmaMode) == 0 && (_scsi.ControlRead() & (uint)SCSIControl.Busy) == 0)
+            {
+                data &= unchecked((byte)~DmaMode);
+            }
+            _mode = data;
+
+            // "Any DMA transfer may be stopped by writing a zero into this bit location"
+            // (page 14).
+            if ((before & DmaMode) != 0 && (data & DmaMode) == 0) StopDma();
+        }
+
+        // Addresses 5, 6 and 7, write (pages 16 and 17). "The DMA MODE bit must be set prior to
+        // writing this register." What a write without DMA MODE does is in no document; it does
+        // nothing here.
+        private void StartDma(Ncr5380DmaDirection direction)
+        {
+            if (!IsDmaModeActive) return;
+            _dma.Start(direction);
+            if (Traces(NCR5380Trace.Phases))
+            {
+                _scsi.LogMasked(SCSIDevice.LogMask.Control, $"NCR5380 start DMA {direction}");
             }
         }
 
-        void set_irq(bool irq_state)
+        private void StopDma()
         {
-            if (irq_state != regs.IrqState)
+            SetDataRequestPin(_dma.Stop());
+        }
+
+        // EOP was recognised in a DMA cycle: "will optionally generate an interrupt if ENABLE EOP
+        // INTERRUPT bit is true" (page 20).
+        private void RecogniseEop(bool recognised)
+        {
+            if (!recognised) return;
+            if ((_mode & (byte)Ncr5380ModeBits.EopInterrupt) != 0) RaiseInterrupt(Ncr5380InterruptCause.EndOfDma);
+        }
+
+        // EOP and DACK true without a strobe: "if IOR or IOW is not active an interrupt will be
+        // generated, but the DMA activity will continue" (page 25). END OF DMA is not set
+        // (page 20). The manual does not say whether this interrupt needs ENABLE EOP INTERRUPT;
+        // it is asked for here, as for the recognised EOP.
+        private void EopWithoutStrobe()
+        {
+            if (!_dma.Eop || !_dma.Dack || !IsDmaModeActive) return;
+            if ((_mode & (byte)Ncr5380ModeBits.EopInterrupt) != 0) RaiseInterrupt(Ncr5380InterruptCause.EndOfDma);
+        }
+
+        // Clears "all internal logic and control registers" (page 23). The caller keeps what its
+        // kind of reset keeps: the ASSERT RST bit and the interrupt latch.
+        private void ClearLogic()
+        {
+            _outputData = 0;
+            _mode = 0;
+            _targetCommand = 0;
+            _selectEnable = 0;
+            _parityError = false;
+            _busyError = false;
+            _mismatchSeen = false;
+            _selectionSeen = false;
+            _busyWait.Running = false;
+            _selectionWait.Running = false;
+            _arbitration.Clear();
+            StopDma();
+            _dma.InputData = 0;
+        }
+
+        // Reads the control lines and keeps the edges the chip acts on.
+        private void Sample()
+        {
+            _sampleDue = false;
+            uint now = _scsi.ControlRead();
+            uint rose = now & ~_bus;
+            _bus = now;
+
+            // "The NCR 5380 generates an interrupt when the RST signal transitions to true"
+            // (page 21). RST from the chip's own ASSERT RST bit is dealt with at the write.
+            if ((rose & (uint)SCSIControl.Reset) != 0 && (_drivers.Control & (uint)SCSIControl.Reset) == 0) _resetSeen = true;
+
+            // "If the DMA MODE bit is active and a phase mismatch occurs when REQ transitions
+            // from false to true, an interrupt (IRQ) is generated" (page 22).
+            if ((rose & (uint)SCSIControl.Request) != 0 && (_mode & (byte)Ncr5380ModeBits.DmaMode) != 0 && (now & PhaseLines) != (_targetCommand & PhaseLines)) _mismatchSeen = true;
+        }
+
+        // Looks at every condition until nothing changes any more. A call that comes in while a
+        // look is running (the bus tells the chip of an answer to its own line change, or a
+        // board moves a byte from inside a pin event) only asks for one more look.
+        private void Settle()
+        {
+            if (_settling)
             {
-                if (TraceOn(NCR5380Trace.Interrupts)) TraceLog(NCR5380Trace.Interrupts, $"set_irq {irq_state}");
-
-                if (irq_state)
-                    regs.bas |= bas_mask.BAS_IRQACTIVE;
-                else
-                    regs.bas &= ~bas_mask.BAS_IRQACTIVE;
-
-                regs.IrqState = irq_state;
-                m_irq_handler(regs.IrqState);
+                _settleAgain = true;
+                return;
             }
-        }
-
-
-
-        void set_drq(bool drq_state)
-        {
-            if (drq_state != regs.DrqState)
+            _settling = true;
+            Sample();
+            _looks = 0;
+            do
             {
-                //Log($"set_drq {drq_state}"); // disabled — too verbose for tape boot
-
-                if (drq_state)
-                    regs.bas |= bas_mask.BAS_DMAREQUEST;
-                else
-                    regs.bas &= ~bas_mask.BAS_DMAREQUEST;
-
-                regs.DrqState = drq_state;
-                m_drq_handler(regs.DrqState);
-            }
-        }
-
-
-
-        /// <inheritdoc/>
-        public override void DeviceReset()
-        {
-            regs.DeviceReset();
-
-            //Clear SCSI bus
-            scsi_bus?.DataWrite(scsi_refid, 0);
-            scsi_bus?.ControlWrite(scsi_refid, 0, SCSIControl.S_ALL);
-
-            // Monitor all control lines
-            regs.scsi_ctrl = 0;
-            scsi_bus?.ControlWait(scsi_refid, SCSIControl.S_ALL, SCSIControl.S_ALL);
-
-
-            set_irq(false);
-            set_drq(false);
-        }
-
-        /// <inheritdoc/>
-        public override void DeviceStart()
-        {
-
-        }
-
-        string[] nscsi_phase = { "DATA OUT", "DATA IN", "COMMAND", "STATUS", "*", "*", "MESSAGE OUT", "MESSAGE IN" };
-
-        /// <summary>VME host adapter DMA acknowledge signal. No-op for NCR5380 (protocol uses MR.DMA).</summary>
-        /// <param name="enabled">VME host-adapter DACK strobe — true asserted, false released.</param>
-        public void NotifyHostDmaAcknowledge(bool enabled) { }
-
-        /// <inheritdoc/>
-        public override void scsi_ctrl_changed()
-        {
-            if (scsi_bus == null) return;
-
-            SCSIControl ctrl = (SCSIControl)scsi_bus.ControlRead();
-
-
-
-            //if (VERBOSE & LOG_SCSI)
-            //{
-
-
-            // Only log non-DMA phase changes to reduce trace size during tape boot.
-            // DMA DATA IN/OUT with REQ/ACK cycling generates ~800K lines per 32KB transfer.
-            // The whole chain only builds text, so it runs only when the text will be written.
-            if (TraceOn(NCR5380Trace.Phases))
-            {
-                if (ctrl.HasFlag(SCSIControl.S_RST))
-                    TraceLog(NCR5380Trace.Phases, $"scsi_ctrl_changed 0x{(int)ctrl:X4} BUS RESET");
-                else if (!ctrl.HasFlag(SCSIControl.S_BSY))
-                    TraceLog(NCR5380Trace.Phases, $"scsi_ctrl_changed  BUS FREE");
-                else if (ctrl.HasFlag(SCSIControl.S_SEL))
-                    TraceLog(NCR5380Trace.Phases, $"scsi_ctrl_changed 0x{(int)ctrl:X4} arbitration/selection");
-                else
+                if (++_looks > SettleLimit)
                 {
-                    SCSIControl pf = ctrl & SCSIControl.S_PHASE_MASK;
-                    // Only log phase transitions, not every REQ/ACK toggle in DATA phase
-                    if (pf != (regs.scsi_ctrl & SCSIControl.S_PHASE_MASK))
-                    {
-                        string p = nscsi_phase[(uint)pf];
-                        TraceLog(NCR5380Trace.Phases, $"scsi_ctrl_changed 0x{(int)ctrl:X4} phase {p}");
-                    }
+                    _settling = false;
+                    throw new InvalidOperationException("NCR 5380: the chip logic does not come to rest.");
+                }
+                _settleAgain = false;
+                _clock.NextDue = Ncr5380Clock.Never;
+
+                // The lines are read again only after the chip changed one itself: the bus tells
+                // the chip of every change another device makes, but not of its own.
+                if (_sampleDue) Sample();
+                bool changed = Step();
+                Drive();
+                if (changed) _settleAgain = true;
+            }
+            while (_settleAgain);
+
+            // Every wait that still runs was asked in the last look and has put its end in.
+            _untilStep = _clock.NextDue == Ncr5380Clock.Never ? Ncr5380Clock.Never : _clock.NextDue - _clock.Now;
+            _settling = false;
+        }
+
+        // One look at all conditions. Returns true when a latch changed.
+        private bool Step()
+        {
+            bool changed = false;
+
+            // SCSI bus reset received (page 23): "an IRQ interrupt is generated and a chip reset
+            // is performed. All internal logic and registers are cleared, except for the IRQ
+            // interrupt latch and the ASSERT RST bit".
+            if (_resetSeen)
+            {
+                _resetSeen = false;
+                byte keptReset = (byte)(_initiatorCommand & (byte)Ncr5380InitiatorCommandBits.AssertRst);
+                bool wasDriving = _drivers.Control != 0 || _drivers.DataOn;
+                ClearLogic();
+                _initiatorCommand = keptReset;
+                _testMode = false;
+
+                // "The device releases all bus signals within a bus clear delay (800 nsec)"
+                // (page 21).
+                if (wasDriving && _timing.BusClearFromRst > 0)
+                {
+                    _resetReleaseWait.Running = true;
+                    _resetReleaseWait.DueAt = _clock.Now + _timing.BusClearFromRst;
+                }
+                RaiseInterrupt(Ncr5380InterruptCause.BusReset);
+                changed = true;
+            }
+
+            if (_mismatchSeen)
+            {
+                _mismatchSeen = false;
+                RaiseInterrupt(Ncr5380InterruptCause.PhaseMismatch);
+            }
+
+            uint bus = _bus;
+            bool busy = (bus & (uint)SCSIControl.Busy) != 0;
+            bool select = (bus & (uint)SCSIControl.Select) != 0;
+
+            // Loss of BSY (pages 13, 16 and 22): "This level-sensitive latch is set whenever the
+            // MONITOR BUSY bit is true and BSY is false", after a bus settle delay.
+            bool monitorBusy = (_mode & (byte)Ncr5380ModeBits.MonitorBusy) != 0;
+            if ((monitorBusy || _busyWait.Running) && _busyWait.Due(monitorBusy && !busy && !_busyError, _timing.BusSettle, _clock))
+            {
+                _busyError = true;
+                _initiatorCommand &= KeptAtLossOfBusy;
+                _mode &= unchecked((byte)~(byte)Ncr5380ModeBits.DmaMode);
+                StopDma();
+                if (Traces(NCR5380Trace.Errors))
+                {
+                    _scsi.LogMasked(SCSIDevice.LogMask.Control, $"NCR5380 loss of BSY");
+                }
+                RaiseInterrupt(Ncr5380InterruptCause.LossOfBusy);
+                changed = true;
+            }
+
+            // Selection or reselection (pages 15 and 19): SEL true, BSY false for a bus settle
+            // delay, and a data line that is set in Select Enable. The chip also sees its own
+            // SEL and data lines here, as its pins do.
+            bool selection = select && !busy && _selectEnable != 0 && (_scsi.DataRead() & _selectEnable) != 0;
+            if (!selection) _selectionSeen = false;
+            if ((selection || _selectionWait.Running) && _selectionWait.Due(selection && !_selectionSeen, _timing.BusSettle, _clock))
+            {
+                _selectionSeen = true;
+
+                // "If the ENABLE PARITY CHECKING bit is active, parity will be checked during
+                // selection" (page 15).
+                CheckParity(_scsi.DataRead());
+                if (Traces(NCR5380Trace.Phases))
+                {
+                    _scsi.LogMasked(SCSIDevice.LogMask.Control, $"NCR5380 selected");
+                }
+                RaiseInterrupt(Ncr5380InterruptCause.Selection);
+                changed = true;
+            }
+
+            // The bus-free filter of the arbitration logic (page 18) sees BSY and SEL all the
+            // time, whatever the ARBITRATE bit says.
+            _arbitration.Filter(!busy && !select, _timing, _clock);
+
+            // The arbitration logic is looked at only while ARBITRATE is set or something of an
+            // arbitration is left to clear.
+            bool arbitrate = (_mode & (byte)Ncr5380ModeBits.Arbitrate) != 0;
+            if (arbitrate || _arbitration.Active)
+            {
+                bool ownSelect = (_drivers.Control & (uint)SCSIControl.Select) != 0;
+                if (_arbitration.Step(arbitrate, select, ownSelect, _timing, _clock)) changed = true;
+            }
+
+            if (_dma.Direction != Ncr5380DmaDirection.None)
+            {
+                Ncr5380DmaResult result = _dma.Step(
+                    (_mode & (byte)Ncr5380ModeBits.Target) != 0,
+                    (_mode & (byte)Ncr5380ModeBits.BlockModeDma) != 0,
+                    (bus & (uint)SCSIControl.Request) != 0,
+                    (bus & (uint)SCSIControl.Acknowledge) != 0,
+                    (bus & PhaseLines) == (_targetCommand & PhaseLines),
+                    _timing,
+                    _clock,
+                    in _traits);
+
+                // The handshake took a byte: Input Data is loaded from the data lines at that
+                // moment (page 11), and the parity of the byte is checked.
+                if ((result & Ncr5380DmaResult.Latched) != 0)
+                {
+                    _dma.InputData = _scsi.DataRead();
+                    if ((_mode & (byte)Ncr5380ModeBits.CheckParity) != 0) CheckParity(_dma.InputData);
+                }
+                if ((result & (Ncr5380DmaResult.Latched | Ncr5380DmaResult.Sent)) != 0) _looks = 0;
+                if ((result & Ncr5380DmaResult.Changed) != 0) changed = true;
+
+                // The lines go out before the board hears of the request: a board that answers
+                // DRQ at once must find ACK or REQ already on the bus.
+                if ((result & Ncr5380DmaResult.RequestRaised) != 0)
+                {
+                    Drive();
+                    OnDataRequest?.Invoke(true);
                 }
             }
-            //}
-
-            regs.bas &= ~bas_mask.BAS_BUSYERROR;
-
-            if (ctrl.HasFlag(SCSIControl.S_RST))
-            {
-                TraceLog(NCR5380Trace.Phases, "scsi reset received");
-                DeviceReset();
-
-                set_irq(true);
-            }
-            else if (!(regs.mode.HasFlag(mode_mask.MODE_TARGET)) && (regs.scsi_ctrl.HasFlag(SCSIControl.S_BSY)) && !(ctrl.HasFlag(SCSIControl.S_BSY)))
-            {
-                TraceLog(NCR5380Trace.Phases, "target disconnected");
-                regs.icmd &= (icmd_mask.IC_RST | icmd_mask.IC_AIP);
-
-                if (regs.mode.HasFlag(mode_mask.MODE_DMA))
-                {
-                    // stop dma
-                    regs.mode &= ~mode_mask.MODE_DMA;
-                    regs.bas &= ~bas_mask.BAS_ENDOFDMA;
-
-                    set_drq(false);
-                }
-
-                if (regs.mode.HasFlag(mode_mask.MODE_BSYIRQ))
-                {
-                    regs.bas |= bas_mask.BAS_BUSYERROR;
-
-                    set_irq(true);
-                }
-
-                regs.state = State.IDLE;
-                //m_state_timer->enable(false);
-                regs.DisableTimer();
-
-                // clear scsi bus
-                scsi_bus.DataWrite(scsi_refid, 0);
-                scsi_bus.ControlWrite(scsi_refid, 0, SCSIControl.S_ALL);
-            }
-            else if ((regs.scsi_ctrl.HasFlag(SCSIControl.S_REQ)) && !(ctrl.HasFlag(SCSIControl.S_REQ)))
-            {
-                // REQ falling edge — advance DMA ACK states.
-                // After the initiator asserts ACK, the target de-asserts REQ.
-                // The state machine in DMA_IN_ACK/DMA_OUT_ACK waits for REQ low
-                // to clear ACK and transition to the next state. If REQ falls
-                // synchronously (before step_dma runs again), the timer may be
-                // disabled and the state machine stalls. Arm it now.
-                if (regs.mode.HasFlag(mode_mask.MODE_DMA)
-                    && (regs.state == State.DMA_IN_ACK || regs.state == State.DMA_OUT_ACK)
-                    && !regs.timerEnabled)
-                {
-                    regs.AdjustTimer(0);
-                }
-            }
-            else if (!(regs.scsi_ctrl.HasFlag(SCSIControl.S_REQ)) && (ctrl.HasFlag(SCSIControl.S_REQ)))
-            {
-                // target asserted REQ
-                if (regs.mode.HasFlag(mode_mask.MODE_DMA))
-                {
-
-                    uint ctrlm = (uint)((uint)ctrl & (uint)SCSIControl.S_PHASE_MASK);
-                    uint tcmdm = (uint)((uint)regs.tcmd & (uint)tcmd_mask.TC_PHASE);
-                    if (ctrlm == tcmdm)
-                    {
-                        // transfer cycle
-                        if (regs.state != State.IDLE && !regs.timerEnabled)  // !m_state_timer->enabled())
-                                                                             //m_state_timer->adjust(attotime::zero);
-                            regs.AdjustTimer(0);
-                    }
-                    else
-                    {
-                        //LOG("phase mismatch %d != %d\n", (ctrl & S_PHASE_MASK), (m_tcmd & TC_PHASE));
-                        if (TraceOn(NCR5380Trace.Errors)) TraceLog(NCR5380Trace.Errors, $"phase mismatch {ctrlm} != {tcmdm}");
-
-                        // NCR 5380/53C80 Design Manual (SP-1051, March 1986), section 8.5: a phase mismatch
-                        // prevents the recognition of this REQ, so it makes no data request. One that is
-                        // there stays (section 6.7, bit 6). When sending, the chip has one after every byte
-                        // the target took ("REQ false to DRQ true", section 11.4): REQ has fallen before it
-                        // rose again here, so that request is due although the state machine has not got to
-                        // it yet. With EOP there is no further request.
-                        bool nextByteIsDue = (regs.state == State.DMA_OUT_ACK || regs.state == State.DMA_OUT_DRQ)
-                            && !regs.bas.HasFlag(bas_mask.BAS_ENDOFDMA);
-
-                        regs.state = State.IDLE;
-                        //m_state_timer->enable(false);
-                        regs.DisableTimer();
-
-                        if (nextByteIsDue)
-                        {
-                            set_drq(true);
-                        }
-                        set_irq(true);
-                    }
-                }
-                else if (regs.ser != 0)
-                {
-                    // An interrupt on a phase change without DMA, when the Select Enable Register is not 0.
-                    // THE CHIP DOES NOT DO THIS. By the NCR 5380-53C80 Design Manual (page 19, section 8)
-                    // the interrupts are selection or reselection, EOP, bus reset, parity, phase mismatch
-                    // and loss of BSY. A phase mismatch interrupts with the DMA MODE bit set only (page 22,
-                    // section 8.5), and the Select Enable Register enables the interrupt for selection and
-                    // reselection only (pages 15 and 19).
-                    //
-                    // Why it is here: the SunOS si driver sends the command, turns interrupts on and
-                    // returns. It expects the target to disconnect and to reselect, which interrupts through
-                    // the Select Enable Register. Our targets go straight to the data phase without a
-                    // disconnect, so without this the driver would wait for an interrupt that never comes.
-                    uint ctrlm = (uint)((uint)ctrl & (uint)SCSIControl.S_PHASE_MASK);
-                    uint tcmdm = (uint)((uint)regs.tcmd & (uint)tcmd_mask.TC_PHASE);
-                    if (ctrlm != tcmdm)
-                    {
-                        if (TraceOn(NCR5380Trace.Errors)) TraceLog(NCR5380Trace.Errors, $"non-DMA phase change IRQ: {ctrlm} != {tcmdm} (SER=0x{regs.ser:X2})");
-                        SerIrqFireCount++;
-                        if (SerIrqFireFirstCtrl < 0) { SerIrqFireFirstCtrl = (int)ctrlm; SerIrqFireFirstTcmd = (int)tcmdm; SerIrqFireFirstSer = regs.ser; }
-                        SerIrqFireLastCtrl = (int)ctrlm; SerIrqFireLastTcmd = (int)tcmdm; SerIrqFireLastSer = regs.ser;
-                        set_irq(true);
-                    }
-                }
-            }
-
-            regs.scsi_ctrl = ctrl;
-
+            return changed;
         }
 
-
-        private void m_irq_handler(bool irq_state)
+        // Puts the lines the registers and the automatic signals ask for on the bus.
+        private void Drive()
         {
-            if (OnInterrupt != null)
-                OnInterrupt(irq_state);
+            // After RST the chip may hold its lines for the bus clear delay (page 21).
+            if (_resetReleaseWait.Running)
+            {
+                if (_clock.Now < _resetReleaseWait.DueAt)
+                {
+                    if (_resetReleaseWait.DueAt < _clock.NextDue) _clock.NextDue = _resetReleaseWait.DueAt;
+                    return;
+                }
+                _resetReleaseWait.Running = false;
+            }
+
+            bool targetMode = (_mode & (byte)Ncr5380ModeBits.Target) != 0;
+
+            // "An unexpected loss of BSY will disable any SCSI outputs" (page 16).
+            bool outputsOff = _testMode || _busyError;
+
+            // Everything the drivers depend on, in one number. While it is the same as at the
+            // last look, the drivers are the same too and need not be worked out again.
+            ulong inputs = _initiatorCommand
+                | ((ulong)_targetCommand << 8)
+                | ((ulong)_outputData << 16)
+                | ((ulong)(_bus & PhaseLines) << 24)
+                | (targetMode ? 1UL << 32 : 0)
+                | (outputsOff ? 1UL << 33 : 0)
+                | (_arbitration.DrivesBus ? 1UL << 34 : 0)
+                | (_dma.Acknowledge ? 1UL << 35 : 0)
+                | (_dma.Request ? 1UL << 36 : 0);
+            if (inputs == _driverInputs) return;
+            _driverInputs = inputs;
+            uint control = Ncr5380LineDrivers.ControlLines(
+                _initiatorCommand,
+                _targetCommand,
+                targetMode,
+                _arbitration.DrivesBus,
+                _dma.Acknowledge,
+                _dma.Request,
+                outputsOff);
+            bool dataOn = Ncr5380LineDrivers.DataDriversOn(_initiatorCommand, _targetCommand, targetMode, _arbitration.DrivesBus, _bus, outputsOff);
+            byte data = dataOn ? _outputData : (byte)0;
+
+            // Data first: a device that is told of ACK or REQ reads the data lines in that call.
+            if (dataOn != _drivers.DataOn || data != _drivers.Data)
+            {
+                _drivers.DataOn = dataOn;
+                _drivers.Data = data;
+                _scsi.DataWrite(data);
+
+                // "Parity is also generated and asserted on DBP" (page 12).
+                ParityLine?.Drive(dataOn && Ncr5380Parity.Generate(data));
+            }
+            if (control != _drivers.Control)
+            {
+                if (_trace != 0 && Traces(NCR5380Trace.BusSignals))
+                {
+                    _scsi.LogMasked(SCSIDevice.LogMask.Control, $"NCR5380 drives lines {control:X3}h");
+                }
+                _drivers.Control = control;
+                _scsi.ControlWrite((SCSIControl)control, SCSIControl.All);
+                _sampleDue = true;
+                _settleAgain = true;
+            }
         }
 
-        private void m_drq_handler(bool drq_state)
+        // Checks a received byte when ENABLE PARITY CHECKING is set (pages 13 and 21). Returns
+        // true when the error latch was set. Without a parity line nothing is checked.
+        private bool CheckParity(byte data)
         {
-            if (OnDataRequest != null)
-                OnDataRequest(drq_state);
+            if ((_mode & (byte)Ncr5380ModeBits.CheckParity) == 0) return false;
+            INcr5380ParityLine? parity = ParityLine;
+            if (parity == null) return false;
+            if (!Ncr5380Parity.IsError(data, parity.Asserted)) return false;
+            _parityError = true;
+            if (Traces(NCR5380Trace.Errors))
+            {
+                _scsi.LogMasked(SCSIDevice.LogMask.Control, $"NCR5380 parity error on {data:X2}h");
+            }
+
+            // "A parity interrupt will only be generated if the ENABLE PARITY CHECKING bit is
+            // also enabled" (page 13).
+            if ((_mode & (byte)Ncr5380ModeBits.ParityInterrupt) != 0) RaiseInterrupt(Ncr5380InterruptCause.ParityError);
+            return true;
+        }
+
+        private void RaiseInterrupt(Ncr5380InterruptCause cause)
+        {
+            if (Traces(NCR5380Trace.Interrupts))
+            {
+                _scsi.LogMasked(SCSIDevice.LogMask.Interrupt, $"NCR5380 interrupt cause {cause}");
+            }
+            if (_interrupts.Raise()) OnInterrupt?.Invoke(true);
+        }
+
+        private void SetInterrupt(bool asserted)
+        {
+            if (asserted)
+            {
+                if (_interrupts.Raise()) OnInterrupt?.Invoke(true);
+            }
+            else if (_interrupts.Clear())
+            {
+                OnInterrupt?.Invoke(false);
+            }
+        }
+
+        // Tells the board that DRQ went false.
+        private void SetDataRequestPin(bool fell)
+        {
+            if (fell) OnDataRequest?.Invoke(false);
         }
     }
 }
-
-// ─────────────────────────────────────────────────────────────────────────
-// Notes
-// ─────────────────────────────────────────────────────────────────────────
-//
-// 1. The class deliberately does NOT inherit ChipBase — the chip MUST derive
-//    from Buses.SCSI.SCSIDevice in order to plug onto the SCSIBus. IChip /
-//    ISchedulableDevice / IMemoryDevice are implemented manually instead.
-//    NCR53C90 in the same package does the same.
-//
-// 2. Sun-3 SI boards pass hasLbs=true so the Target Command Register shows
-//    the "last byte sent" status bit.
-//
-// 3. NotifyHostDmaAcknowledge is a public method that does nothing: the 5380
-//    knows from MR.DMA that it is in DMA mode. Host adapters can still call it.
-//
-// 4. The state machine waits 1700 ns on a free bus and 2200 ns before it looks at
-//    the arbitration. The arbitration delay of 2.2 microseconds is in the NCR
-//    5380-53C80 Design Manual, page 18. No document found for 1700 ns: the manual
-//    says only that the bus is free when BSY is off for at least 400 ns, and that
-//    the other delays come from gates and vary (page 18).
-//    Buses.SCSI's CalcTimeToTicks gives 0 when NO_SCSI_DELAY is
-//    defined on the bus side, so the chip then runs as fast as the bus is
-//    clocked.
-//
-// 5. The DEBUG_DETAIL block logs every register read and write. It is switched
-//    with the `#define DEBUG_DETAIL` at the top of the file.
-//
-// 6. The register class is called RegistersSCSI because the package already has a
-//    Registers class, for the NCR53C90.
-//
-// 7. m_irq_handler / m_drq_handler forward to the named delegates
-//    (Ncr5380ScsiInterruptChanged / Ncr5380ScsiDmaRequestChanged) so host
-//    code never wires up bare Action<bool>.
-//
-// 8. SCSIControl is aliased to Buses.SCSI.SCSIControl because the
-//    NCR5380 sibling at Chips.Ncr.SCSI.NCR5380 also defines a self-contained
-//    SCSIControl enum (with identical bit positions). This class lives
-//    in the namespace Chips.Ncr.SCSI.Legacy.NCR5380 so the sibling
-//    namespace's SCSIControl is not automatically in scope; the alias then
-//    disambiguates against the enum imported via the explicit using.

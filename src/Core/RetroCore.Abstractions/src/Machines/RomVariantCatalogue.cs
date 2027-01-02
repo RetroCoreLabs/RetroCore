@@ -325,7 +325,7 @@ namespace RetroCore.Abstractions.Machines
                 {
                     string path = files[f];
                     string name = Path.GetFileName(path);
-                    if (IsUsualName(rom, name) || string.Equals(path, usualPath, StringComparison.OrdinalIgnoreCase))
+                    if (string.Equals(path, usualPath, StringComparison.OrdinalIgnoreCase))
                     {
                         continue;
                     }
@@ -346,7 +346,9 @@ namespace RetroCore.Abstractions.Machines
 
                     // Only files that could be a version are read: a known size, or a name that
                     // follows the rule.
-                    string? namedId = rom.Files.Length > 0 ? IdFromFileName(rom.Files[0], name) : null;
+                    // A file with another of the slot's usual names is offered only when its checksum
+                    // is a known version's: a free replacement beside the original, say.
+                    string? namedId = rom.Files.Length > 0 && !IsUsualName(rom, name) ? IdFromFileName(rom.Files[0], name) : null;
                     if (rom.Sizes.Length == 0 && namedId == null && known.Length == 0)
                     {
                         continue;

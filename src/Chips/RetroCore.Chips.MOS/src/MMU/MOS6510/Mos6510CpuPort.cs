@@ -201,7 +201,7 @@ namespace RetroCore.Chips.MOS.MMU.MOS6510
         /// <returns>
         /// The byte.
         /// </returns>
-        public byte PeekByte(uint address)
+        public override byte PeekByte(uint address)
         {
             if ((address & 1) == 0)
             {

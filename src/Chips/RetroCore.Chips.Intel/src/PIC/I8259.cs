@@ -205,6 +205,12 @@ namespace RetroCore.Chips.Intel.PIC
         }
 
         /// <inheritdoc/>
+        /// <remarks>
+        /// A read of this part changes nothing, so the debug read gives what the real read gives.
+        /// </remarks>
+        public override byte PeekPort(uint port) => ReadPort(port);
+
+        /// <inheritdoc/>
         public byte PeekIndirectRegister(int channel, int registerIndex)
         {
             switch ((I8259InternalRegister)registerIndex)

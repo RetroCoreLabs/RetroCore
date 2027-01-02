@@ -230,7 +230,7 @@ namespace RetroCore.Machines.BBCMicro
         /// </summary>
         /// <param name="address">Even for the control register, odd for the palette register.</param>
         /// <returns>The last value written there.</returns>
-        public byte PeekByte(uint address) => (address & 1) == 0 ? _control : _lastPaletteWrite;
+        public override byte PeekByte(uint address) => (address & 1) == 0 ? _control : _lastPaletteWrite;
 
         /// <summary>
         /// Writes the control register (even address) or the palette (odd address).

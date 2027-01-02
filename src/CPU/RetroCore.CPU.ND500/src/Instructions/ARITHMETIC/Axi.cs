@@ -188,7 +188,7 @@ namespace RetroCore.CPU.ND500
 
             // Z and S from the result; FO and FU set and trapped as for every float operation
             // (6.5.1); C and O are not named, so they are reset.
-            FloatArithmeticStatus(floatResult, exc, isDouble, "AXI");
+            FloatArithmeticStatus(floatResult, exc, isDouble, "AXI", underflowIsZero: true);
 
             if (invalidOperation)
             {

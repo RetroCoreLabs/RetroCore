@@ -197,7 +197,7 @@ namespace RetroCore.Chips.Atari.Storage.Stx
         public byte ReadPort(uint port) => ReadRegister((int)(port - _startPort), peek: false);
 
         /// <inheritdoc/>
-        public byte PeekPort(uint port) => ReadRegister((int)(port - _startPort), peek: true);
+        public override byte PeekPort(uint port) => ReadRegister((int)(port - _startPort), peek: true);
 
         /// <inheritdoc/>
         public void WritePort(uint port, byte value) => WriteRegister((int)(port - _startPort), value);

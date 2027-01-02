@@ -10,7 +10,6 @@ using System.Reflection;
 using RetroCore.Abstractions.Storage;
 using RetroCore.Buses.SCSI;
 using NUnit.Framework;
-using Buffer = RetroCore.Buses.SCSI.Buffer;
 
 namespace RetroCore.Devices.SCSI.Tests
 {
@@ -112,9 +111,9 @@ namespace RetroCore.Devices.SCSI.Tests
         {
             _backend.Mounted = true;
             SendCommand(0x12, 0, 0, 0, 56, 0);
-            Assert.That(LastStatus(), Is.EqualTo(SCSIStatus.SS_GOOD));
+            Assert.That(LastStatus(), Is.EqualTo(SCSIStatus.Good));
 
-            Buffer cmd = CmdBuf();
+            ByteStore cmd = CmdBuf();
             // Byte 0: peripheral device type = HardDisk (0)
             Assert.That(cmd[0], Is.EqualTo((byte)0));
             // Byte 1: removable bit set (0x80) — the entire byte equals
@@ -127,9 +126,9 @@ namespace RetroCore.Devices.SCSI.Tests
         {
             _backend.Mounted = true;
             SendCommand(0x12, 0, 0, 0, 56, 0);
-            Assert.That(LastStatus(), Is.EqualTo(SCSIStatus.SS_GOOD));
+            Assert.That(LastStatus(), Is.EqualTo(SCSIStatus.Good));
 
-            Buffer cmd = CmdBuf();
+            ByteStore cmd = CmdBuf();
             Assert.That((char)cmd[8], Is.EqualTo('F'));
             Assert.That((char)cmd[9], Is.EqualTo('L'));
             // "FLOPCO " padded to 8 chars (vendor field)
@@ -148,9 +147,9 @@ namespace RetroCore.Devices.SCSI.Tests
             // MODE SENSE (6) opcode 0x1A, page=0x05 (flexible disk),
             // alloc length 0x40
             SendCommand(0x1A, 0, 0x05, 0, 0x40, 0);
-            Assert.That(LastStatus(), Is.EqualTo(SCSIStatus.SS_GOOD));
+            Assert.That(LastStatus(), Is.EqualTo(SCSIStatus.Good));
 
-            Buffer cmd = CmdBuf();
+            ByteStore cmd = CmdBuf();
             // Page descriptor starts after the 4-byte header + 8-byte
             // block descriptor = byte 12; page id is 0x05.
             Assert.That(cmd[12], Is.EqualTo((byte)0x05));
@@ -170,7 +169,7 @@ namespace RetroCore.Devices.SCSI.Tests
             // Page 0x04 is rigid geometry — for a floppy the SCSIFloppy
             // override deliberately leaves it empty (no failure).
             SendCommand(0x1A, 0, 0x04, 0, 0x40, 0);
-            Assert.That(LastStatus(), Is.EqualTo(SCSIStatus.SS_GOOD));
+            Assert.That(LastStatus(), Is.EqualTo(SCSIStatus.Good));
         }
 
         [Test]
@@ -178,9 +177,9 @@ namespace RetroCore.Devices.SCSI.Tests
         {
             _backend.Mounted = true;
             SendCommand(0x1A, 0, 0x01, 0, 0x40, 0);
-            Assert.That(LastStatus(), Is.EqualTo(SCSIStatus.SS_GOOD));
+            Assert.That(LastStatus(), Is.EqualTo(SCSIStatus.Good));
 
-            Buffer cmd = CmdBuf();
+            ByteStore cmd = CmdBuf();
             Assert.That(cmd[12], Is.EqualTo((byte)0x01));
             Assert.That(cmd[13], Is.EqualTo((byte)0x0a));
         }
@@ -190,7 +189,7 @@ namespace RetroCore.Devices.SCSI.Tests
         {
             _backend.Mounted = true;
             SendCommand(0x1A, 0, 0x20, 0, 0x40, 0);
-            Assert.That(LastStatus(), Is.EqualTo(SCSIStatus.SS_CHECK_CONDITION));
+            Assert.That(LastStatus(), Is.EqualTo(SCSIStatus.CheckCondition));
         }
 
         [Test]
@@ -199,7 +198,7 @@ namespace RetroCore.Devices.SCSI.Tests
             _backend.Mounted = true;
             // LUN encoded in bits 7..5 of byte 1 (0x20 => LUN 1)
             SendCommand(0x1A, 0x20, 0x05, 0, 0x40, 0);
-            Assert.That(LastStatus(), Is.EqualTo(SCSIStatus.SS_CHECK_CONDITION));
+            Assert.That(LastStatus(), Is.EqualTo(SCSIStatus.CheckCondition));
         }
 
         // ----------------------------------------------------------
@@ -211,7 +210,7 @@ namespace RetroCore.Devices.SCSI.Tests
         {
             _backend.Mounted = false;
             SendCommand(0x00, 0, 0, 0, 0, 0);
-            Assert.That(LastStatus(), Is.EqualTo(SCSIStatus.SS_CHECK_CONDITION));
+            Assert.That(LastStatus(), Is.EqualTo(SCSIStatus.CheckCondition));
         }
 
         [Test]
@@ -219,7 +218,7 @@ namespace RetroCore.Devices.SCSI.Tests
         {
             _backend.Mounted = true;
             SendCommand(0x00, 0, 0, 0, 0, 0);
-            Assert.That(LastStatus(), Is.EqualTo(SCSIStatus.SS_GOOD));
+            Assert.That(LastStatus(), Is.EqualTo(SCSIStatus.Good));
         }
 
         [Test]
@@ -227,9 +226,9 @@ namespace RetroCore.Devices.SCSI.Tests
         {
             _backend.Mounted = true;
             SendCommand(0x25, 0, 0, 0, 0, 0, 0, 0, 0, 0);
-            Assert.That(LastStatus(), Is.EqualTo(SCSIStatus.SS_GOOD));
+            Assert.That(LastStatus(), Is.EqualTo(SCSIStatus.Good));
 
-            Buffer cmd = CmdBuf();
+            ByteStore cmd = CmdBuf();
             uint blocks = (uint)((cmd[0] << 24) | (cmd[1] << 16) | (cmd[2] << 8) | cmd[3]);
             // DiskSizeInBlocks = cyl*head*sec - 1 = 1440 - 1
             Assert.That(blocks, Is.EqualTo((uint)(TotalSectors - 1)));
@@ -240,7 +239,7 @@ namespace RetroCore.Devices.SCSI.Tests
         {
             _backend.Mounted = true;
             SendCommand(0x08, 0, 0, 0, 1, 0);
-            Assert.That(LastStatus(), Is.EqualTo(SCSIStatus.SS_GOOD));
+            Assert.That(LastStatus(), Is.EqualTo(SCSIStatus.Good));
             Assert.That(_backend.LastReadLength, Is.EqualTo(SectorSize));
         }
 
@@ -249,7 +248,7 @@ namespace RetroCore.Devices.SCSI.Tests
         {
             _backend.Mounted = true;
             SendCommand(0x28, 0, 0, 0, 0, 5, 0, 0, 1, 0);
-            Assert.That(LastStatus(), Is.EqualTo(SCSIStatus.SS_GOOD));
+            Assert.That(LastStatus(), Is.EqualTo(SCSIStatus.Good));
             Assert.That(_backend.LastReadOffset, Is.EqualTo(5L * SectorSize));
         }
 
@@ -258,7 +257,7 @@ namespace RetroCore.Devices.SCSI.Tests
         {
             _backend.Mounted = true;
             SendCommand(0x0A, 0, 0, 0, 1, 0);
-            Assert.That(LastStatus(), Is.EqualTo(SCSIStatus.SS_GOOD));
+            Assert.That(LastStatus(), Is.EqualTo(SCSIStatus.Good));
         }
 
         [Test]
@@ -266,7 +265,7 @@ namespace RetroCore.Devices.SCSI.Tests
         {
             _backend.Mounted = true;
             SendCommand(0x2A, 0, 0, 0, 0, 3, 0, 0, 1, 0);
-            Assert.That(LastStatus(), Is.EqualTo(SCSIStatus.SS_GOOD));
+            Assert.That(LastStatus(), Is.EqualTo(SCSIStatus.Good));
         }
 
         [Test]
@@ -274,7 +273,7 @@ namespace RetroCore.Devices.SCSI.Tests
         {
             _backend.Mounted = true;
             SendCommand(0x1E, 0, 0, 0, 0, 0);
-            Assert.That(LastStatus(), Is.EqualTo(SCSIStatus.SS_GOOD));
+            Assert.That(LastStatus(), Is.EqualTo(SCSIStatus.Good));
         }
 
         [Test]
@@ -283,7 +282,7 @@ namespace RetroCore.Devices.SCSI.Tests
             _backend.Mounted = true;
             // START STOP UNIT, byte 4 bit 0 = 0 (STOP)
             SendCommand(0x1B, 0, 0, 0, 0x00, 0);
-            Assert.That(LastStatus(), Is.EqualTo(SCSIStatus.SS_GOOD));
+            Assert.That(LastStatus(), Is.EqualTo(SCSIStatus.Good));
         }
 
         // ----------------------------------------------------------
@@ -292,36 +291,36 @@ namespace RetroCore.Devices.SCSI.Tests
 
         private void SendCommand(params byte[] cdb)
         {
-            Buffer cmd = CmdBuf();
+            ByteStore cmd = CmdBuf();
             for (int i = 0; i < cdb.Length && i < 16; i++)
             {
                 cmd[i] = cdb[i];
             }
-            _floppy.scsi_command();
+            _floppy.ExecuteCommand();
         }
 
         private void ConsumeUnitAttention()
         {
-            Buffer cmd = CmdBuf();
+            ByteStore cmd = CmdBuf();
             cmd[0] = 0x03;
             cmd[1] = 0;
             cmd[2] = 0;
             cmd[3] = 0;
             cmd[4] = 18;
             cmd[5] = 0;
-            _floppy.scsi_command();
+            _floppy.ExecuteCommand();
         }
 
         private SCSIStatus LastStatus()
         {
             object regs = typeof(SCSIFullDevice)
-                .GetField("regs", BindingFlags.Instance | BindingFlags.NonPublic)!
+                .GetField(nameof(SCSIFullDevice.State), BindingFlags.Instance | BindingFlags.NonPublic)!
                 .GetValue(_floppy)!;
-            int rpos = (int)regs.GetType().GetField("buf_control_rpos",
+            int rpos = (int)regs.GetType().GetField(nameof(TargetState.NextStepIndex),
                 BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(regs)!;
-            int wpos = (int)regs.GetType().GetField("buf_control_wpos",
+            int wpos = (int)regs.GetType().GetField(nameof(TargetState.StepsEndIndex),
                 BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(regs)!;
-            System.Array buf = (System.Array)regs.GetType().GetField("buf_control",
+            System.Array buf = (System.Array)regs.GetType().GetField(nameof(TargetState.Steps),
                 BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(regs)!;
 
             byte status = 0xFF;
@@ -329,12 +328,12 @@ namespace RetroCore.Devices.SCSI.Tests
             {
                 object ctl = buf.GetValue(i)!;
                 int action = (int)ctl.GetType()
-                    .GetField("action", BindingFlags.Instance | BindingFlags.NonPublic)!
+                    .GetField(nameof(TargetStep.Kind), BindingFlags.Instance | BindingFlags.NonPublic)!
                     .GetValue(ctl)!;
-                if (action == 1) // BC.BC_STATUS
+                if (action == 1) // StepKind.Status
                 {
                     int param1 = (int)ctl.GetType()
-                        .GetField("param1", BindingFlags.Instance | BindingFlags.NonPublic)!
+                        .GetField(nameof(TargetStep.Value), BindingFlags.Instance | BindingFlags.NonPublic)!
                         .GetValue(ctl)!;
                     status = (byte)param1;
                 }
@@ -342,10 +341,10 @@ namespace RetroCore.Devices.SCSI.Tests
             return (SCSIStatus)status;
         }
 
-        private Buffer CmdBuf()
+        private ByteStore CmdBuf()
         {
-            return (Buffer)typeof(SCSIFullDevice)
-                .GetField("scsi_cmdbuf", BindingFlags.Instance | BindingFlags.NonPublic)!
+            return (ByteStore)typeof(SCSIFullDevice)
+                .GetField(nameof(SCSIFullDevice.MainStore), BindingFlags.Instance | BindingFlags.NonPublic)!
                 .GetValue(_floppy)!;
         }
 
@@ -355,16 +354,13 @@ namespace RetroCore.Devices.SCSI.Tests
 
         private sealed class InMemoryBackend
         {
-            /// <summary>Wire this in-memory mock as the standard block-device callbacks on <paramref name="dev"/>.</summary>
-            public void WireTo(SCSIFullDevice dev)
-            {
-                dev.BlockReadCallback = BlockRead;
-                dev.BlockWriteCallback = (c, u, o, d) => BlockWrite(c, u, o, d, d.Length);
-                dev.IsMountedCallback = IsMounted;
-                dev.DeviceInfoCallback = DeviceInfo;
-            }
-
             private readonly MemoryStream _stream;
+
+            public bool Mounted;
+            public long LastReadOffset;
+            public int LastReadLength;
+            public long LastWriteOffset;
+            public int LastWriteLength;
 
             public InMemoryBackend(int size)
             {
@@ -372,11 +368,19 @@ namespace RetroCore.Devices.SCSI.Tests
                 Mounted = true;
             }
 
-            public bool Mounted;
-            public long LastReadOffset;
-            public int LastReadLength;
-            public long LastWriteOffset;
-            public int LastWriteLength;
+            /// <summary>
+            /// Wire this in-memory mock as the standard block-device callbacks on <paramref name="dev"/>.
+            /// </summary>
+            /// <param name="dev">
+            /// The drive that is to read and write this medium.
+            /// </param>
+            public void WireTo(SCSIFullDevice dev)
+            {
+                dev.BlockReadCallback = BlockRead;
+                dev.BlockWriteCallback = (c, u, o, d) => BlockWrite(c, u, o, d, d.Length);
+                dev.IsMountedCallback = IsMounted;
+                dev.DeviceInfoCallback = DeviceInfo;
+            }
 
             public byte[] BlockRead(string controllerId, int deviceNum, long offset, int length)
             {

@@ -34,6 +34,9 @@ namespace RetroCore.Adapters.Console.Zilog.Tests
     public class Z8530ModemTests
     {
         private const uint ChBControl = 0;
+
+        // WR0 command 2.
+        private const byte ResetExternalStatusInterrupts = 0x10;
         private const uint ChBData = 2;
         private const double Pclk = 4_915_200.0;
 
@@ -293,8 +296,12 @@ namespace RetroCore.Adapters.Console.Zilog.Tests
             _scc.WriteByte(ChBControl, value);
         }
 
+        // RR0 as it is now. After a reset the enables of CTS and DCD in WR15 are on, so the first change holds both bits
+        // until the program opens the latches: "To guarantee the current status the processor should issue a Reset
+        // External/Status Interrupts command in WR0" (Zilog Z8030/Z8530 SCC Technical Manual, 1986, chapter 4).
         private int ReadRr0()
         {
+            _scc.WriteByte(ChBControl, ResetExternalStatusInterrupts);
             return _scc.ReadByte(ChBControl);
         }
 

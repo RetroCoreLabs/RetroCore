@@ -130,7 +130,7 @@ namespace RetroCore.Machines.GenericZ80
                         executed++;
 
                         // HLT. The machine has no chip that could interrupt, so nothing on it would end the wait.
-                        if (_cpu.Registers.stopMode.HasFlag(StopMode.WAIT))
+                        if (_cpu.Registers.StopMode.HasFlag(StopMode.WAIT))
                         {
                             EnterHalted("HLT");
                             return executed;

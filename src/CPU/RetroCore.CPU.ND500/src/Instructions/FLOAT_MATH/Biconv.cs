@@ -95,9 +95,9 @@ namespace RetroCore.CPU.ND500
                 // So Z is on only when the other seven bits of the byte are 0 too. The manual (15.2) says "result = 0 -> Z"; the microprogram goes first.
                 regs.ST.Z = (ReadDataOf(fi.Operands[1], fi.Operands[1].EffectiveAddress, 1) & 0xFF) == 0;
             }
-            // ND-500: the result is the single bit 1, which has no sign. ND-5000: the status is saved at the
-            // width of one bit (microcode 003172B, TYP,BI with ST,SAVA), so the bit itself is the sign.
-            regs.ST.S = bitResult && cpu.Generation == Servicer.Nd500Generation.ND5000;
+            // The result is the single bit 1, which has no sign. The tables of Norsk Data's test program (N500-VERIFY, modules FLOAT-CONV-W and FLOAT-CONV-F)
+            // have S off on the ND-500 and on the ND-5000. Until 2027-01-02 S was the bit here on the ND-5000, worked out from 003172B (TYP,BI with ST,SAVA).
+            regs.ST.S = false;
             regs.ST.C = false;
             regs.ST.O = false;
 

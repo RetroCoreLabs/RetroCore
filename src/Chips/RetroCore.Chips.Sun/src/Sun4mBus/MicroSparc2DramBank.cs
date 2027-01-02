@@ -289,7 +289,7 @@ namespace RetroCore.Chips.Sun.Sun4mBus
         /// <returns>
         /// The byte, or 0 for an empty-bank lane whose value is not known.
         /// </returns>
-        public byte PeekByte(uint address)
+        public override byte PeekByte(uint address)
         {
             if (_memory == null)
             {

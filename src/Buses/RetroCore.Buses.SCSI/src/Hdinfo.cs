@@ -12,9 +12,7 @@ namespace RetroCore.Buses.SCSI
     /// used by the SCSI command handlers to answer capacity/geometry queries.
     /// </summary>
     /// <remarks>
-    /// Originally a lower-case <c>hdinfo</c> record carried over verbatim from
-    /// the legacy port; renamed to PascalCase. New code should prefer the
-    /// richer <see cref="SCSIDeviceConfig"/> which populates an
+    /// New code uses the richer <see cref="SCSIDeviceConfig"/>, which fills an
     /// <see cref="HdInfo"/> through <c>PopulateHdInfo</c>.
     /// </remarks>
     public class HdInfo
@@ -22,18 +20,29 @@ namespace RetroCore.Buses.SCSI
         /// <summary>
         /// Number of cylinders in the emulated disk geometry.
         /// </summary>
-        internal ushort cylinders;
+        internal ushort Cylinders { get; set; }
 
         /// <summary>
         /// Number of heads (recording surfaces) in the emulated disk geometry.
         /// </summary>
-        internal byte heads;
+        internal byte Heads { get; set; }
 
         /// <summary>
         /// Number of sectors per track in the emulated disk geometry.
         /// </summary>
-        internal ushort sectors;
+        internal ushort SectorsPerTrack { get; set; }
 
+        /// <summary>
+        /// Initialises a new <see cref="HdInfo"/> with sensible default geometry.
+        /// </summary>
+        public HdInfo()
+        {
+            // Set some default values to avoid crash
+            Heads = 8;
+            Cylinders = 898;
+            SectorsPerTrack = 18; /*36*/
+            SectorBytes = 1024;
+        }
 
         /// <summary>
         /// Gets the bytes-per-sector size. ND machines need 1024-byte sectors.
@@ -41,7 +50,7 @@ namespace RetroCore.Buses.SCSI
         /// <value>
         /// The sector size in bytes (defaults to <c>1024</c>).
         /// </value>
-        public ushort sectorbytes { get; internal set; }
+        public ushort SectorBytes { get; internal set; }
 
         /// <summary>
         /// Gets the total disk size in bytes (blocks multiplied by sector size).
@@ -53,10 +62,9 @@ namespace RetroCore.Buses.SCSI
         {
             get
             {
-                return DiskSizeInBlocks * sectorbytes;
+                return DiskSizeInBlocks * SectorBytes;
             }
         }
-
 
         /// <summary>
         /// Gets the total disk size in blocks (sectors).
@@ -68,20 +76,8 @@ namespace RetroCore.Buses.SCSI
         {
             get
             {
-                return (uint)(cylinders * heads * sectors - 1);
+                return (uint)(Cylinders * Heads * SectorsPerTrack - 1);
             }
-        }
-
-        /// <summary>
-        /// Initialises a new <see cref="HdInfo"/> with sensible default geometry.
-        /// </summary>
-        public HdInfo()
-        {
-            // Set some default values to avoid crash
-            heads = 8;
-            cylinders = 898;
-            sectors = 18; /*36*/
-            sectorbytes = 1024;
         }
     }
 }

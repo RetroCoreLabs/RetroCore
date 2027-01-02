@@ -83,7 +83,7 @@ namespace RetroCore.Chips.Creative
         public byte ReadPort(uint port) => _card.ReadPort((int)(port - _base), peek: false);
 
         /// <inheritdoc/>
-        public byte PeekPort(uint port) => _card.ReadPort((int)(port - _base), peek: true);
+        public override byte PeekPort(uint port) => _card.ReadPort((int)(port - _base), peek: true);
 
         /// <inheritdoc/>
         public void WritePort(uint port, byte value) => _card.WritePort((int)(port - _base), value);

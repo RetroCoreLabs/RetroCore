@@ -236,6 +236,12 @@ namespace RetroCore.Machines.BBCMicro
 
         /// <inheritdoc/>
         /// <remarks>
+        /// A read of this part changes nothing, so the debug read gives what the real read gives.
+        /// </remarks>
+        public override byte PeekByte(uint address) => ReadByte(address);
+
+        /// <inheritdoc/>
+        /// <remarks>
         /// A write to the operating system ROM is lost. The sideways bank decides for itself: it takes
         /// the byte when it holds RAM.
         /// </remarks>

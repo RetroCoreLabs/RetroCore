@@ -20,6 +20,12 @@ namespace RetroCore.CPU.ND500
             byte bitNo = (byte)ReadOperandValue(fi.Operands[1], DataType.BY, 1);
             byte fieldSize = (byte)ReadOperandValue(fi.Operands[2], DataType.BY, 1);
             int bits = fi.DataWidth * 8;
+            // A constant destination comes first, also when the field is wrong.
+            if (DestinationRefused(fi.Operands[0]))
+            {
+                return;
+            }
+
             if (fieldSize <= 0 || bitNo >= bits || (bitNo + fieldSize) > bits)
             {
                 // The operand is not written. The ND-500 saves the status of the register (001524B-001526B).

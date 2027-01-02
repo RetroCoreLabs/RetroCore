@@ -191,7 +191,7 @@ namespace RetroCore.Chips.Zilog.SCC
         /// A received byte waits.
         /// </summary>
         [Description("A received byte waits")]
-        ReceiveReady = 1 << 0,
+        RxCharacterAvailable = 1 << 0,
 
         /// <summary>
         /// The bit rate counter reached zero.
@@ -203,13 +203,13 @@ namespace RetroCore.Chips.Zilog.SCC
         /// The send buffer can take a byte.
         /// </summary>
         [Description("The send buffer can take a byte")]
-        TransmitEmpty = 1 << 2,
+        TxBufferEmpty = 1 << 2,
 
         /// <summary>
         /// DCD input line.
         /// </summary>
         [Description("DCD input line")]
-        CarrierDetect = 1 << 3,
+        Dcd = 1 << 3,
 
         /// <summary>
         /// SYNC input line, or looking for sync.
@@ -221,19 +221,19 @@ namespace RetroCore.Chips.Zilog.SCC
         /// CTS input line.
         /// </summary>
         [Description("CTS input line")]
-        ClearToSend = 1 << 5,
+        Cts = 1 << 5,
 
         /// <summary>
         /// The sender ran out of data.
         /// </summary>
         [Description("The sender ran out of data")]
-        Underrun = 1 << 6,
+        TxUnderrunEom = 1 << 6,
 
         /// <summary>
         /// A break or abort is on the line.
         /// </summary>
         [Description("A break or abort is on the line")]
-        Break = 1 << 7,
+        BreakAbort = 1 << 7,
     }
 
     /// <summary>
@@ -252,7 +252,7 @@ namespace RetroCore.Chips.Zilog.SCC
         /// How many bits of the last byte count, for SDLC.
         /// </summary>
         [Description("How many bits of the last byte count, for SDLC")]
-        Residue = 0x0E,
+        ResidueCode = 0x0E,
 
         /// <summary>
         /// A byte came with wrong parity.
@@ -264,13 +264,13 @@ namespace RetroCore.Chips.Zilog.SCC
         /// A byte was lost: the buffer was full.
         /// </summary>
         [Description("A byte was lost: the buffer was full")]
-        Overrun = 1 << 5,
+        RxOverrunError = 1 << 5,
 
         /// <summary>
         /// A stop bit was missing, or a wrong checksum.
         /// </summary>
         [Description("A stop bit was missing, or a wrong checksum")]
-        FramingError = 1 << 6,
+        CrcFramingError = 1 << 6,
 
         /// <summary>
         /// The last byte of an SDLC frame.
@@ -289,37 +289,37 @@ namespace RetroCore.Chips.Zilog.SCC
         /// Channel B: a line changed.
         /// </summary>
         [Description("Channel B: a line changed")]
-        ExternalB = 1 << 0,
+        ChannelBExternalStatus = 1 << 0,
 
         /// <summary>
         /// Channel B: room to send.
         /// </summary>
         [Description("Channel B: room to send")]
-        TransmitB = 1 << 1,
+        ChannelBTransmit = 1 << 1,
 
         /// <summary>
         /// Channel B: a byte came.
         /// </summary>
         [Description("Channel B: a byte came")]
-        ReceiveB = 1 << 2,
+        ChannelBReceive = 1 << 2,
 
         /// <summary>
         /// Channel A: a line changed.
         /// </summary>
         [Description("Channel A: a line changed")]
-        ExternalA = 1 << 3,
+        ChannelAExternalStatus = 1 << 3,
 
         /// <summary>
         /// Channel A: room to send.
         /// </summary>
         [Description("Channel A: room to send")]
-        TransmitA = 1 << 4,
+        ChannelATransmit = 1 << 4,
 
         /// <summary>
         /// Channel A: a byte came.
         /// </summary>
         [Description("Channel A: a byte came")]
-        ReceiveA = 1 << 5,
+        ChannelAReceive = 1 << 5,
     }
 
     /// <summary>
@@ -369,13 +369,13 @@ namespace RetroCore.Chips.Zilog.SCC
         /// The buffer of SDLC frame lengths is on (Z85C30 only).
         /// </summary>
         [Description("The buffer of SDLC frame lengths is on (Z85C30 only)")]
-        FrameBuffer = 1 << 2,
+        SdlcFifoEnable = 1 << 2,
 
         /// <summary>
         /// A change of DCD interrupts.
         /// </summary>
         [Description("A change of DCD interrupts")]
-        CarrierDetect = 1 << 3,
+        Dcd = 1 << 3,
 
         /// <summary>
         /// A change of SYNC interrupts.
@@ -387,19 +387,19 @@ namespace RetroCore.Chips.Zilog.SCC
         /// A change of CTS interrupts.
         /// </summary>
         [Description("A change of CTS interrupts")]
-        ClearToSend = 1 << 5,
+        Cts = 1 << 5,
 
         /// <summary>
         /// A sender without data interrupts.
         /// </summary>
         [Description("A sender without data interrupts")]
-        Underrun = 1 << 6,
+        TxUnderrunEom = 1 << 6,
 
         /// <summary>
         /// A break or abort interrupts.
         /// </summary>
         [Description("A break or abort interrupts")]
-        Break = 1 << 7,
+        BreakAbort = 1 << 7,
     }
 
     /// <summary>
@@ -412,43 +412,43 @@ namespace RetroCore.Chips.Zilog.SCC
         /// Line changes may interrupt.
         /// </summary>
         [Description("Line changes may interrupt")]
-        External = 1 << 0,
+        ExternalInterruptEnable = 1 << 0,
 
         /// <summary>
         /// Room to send interrupts.
         /// </summary>
         [Description("Room to send interrupts")]
-        Transmit = 1 << 1,
+        TxInterruptEnable = 1 << 1,
 
         /// <summary>
         /// A parity error counts as a special condition.
         /// </summary>
         [Description("A parity error counts as a special condition")]
-        ParitySpecial = 1 << 2,
+        ParityIsSpecialCondition = 1 << 2,
 
         /// <summary>
         /// Receive interrupt: 0 off, 1 first byte, 2 every byte, 3 errors only.
         /// </summary>
         [Description("Receive interrupt: 0 off, 1 first byte, 2 every byte, 3 errors only")]
-        Receive = 0x18,
+        RxInterruptMode = 0x18,
 
         /// <summary>
         /// The WAIT/REQUEST pin follows the receiver, not the sender.
         /// </summary>
         [Description("The WAIT/REQUEST pin follows the receiver, not the sender")]
-        RequestOnReceive = 1 << 5,
+        WaitDmaRequestOnReceive = 1 << 5,
 
         /// <summary>
         /// The WAIT/REQUEST pin asks for DMA.
         /// </summary>
         [Description("The WAIT/REQUEST pin asks for DMA")]
-        RequestIsDma = 1 << 6,
+        WaitDmaRequestFunction = 1 << 6,
 
         /// <summary>
         /// The WAIT/REQUEST pin is used.
         /// </summary>
         [Description("The WAIT/REQUEST pin is used")]
-        RequestEnable = 1 << 7,
+        WaitDmaRequestEnable = 1 << 7,
     }
 
     /// <summary>
@@ -461,31 +461,31 @@ namespace RetroCore.Chips.Zilog.SCC
         /// The receiver is on.
         /// </summary>
         [Description("The receiver is on")]
-        Enable = 1 << 0,
+        RxEnable = 1 << 0,
 
         /// <summary>
         /// Sync characters are not stored.
         /// </summary>
         [Description("Sync characters are not stored")]
-        SyncInhibit = 1 << 1,
+        SyncCharacterLoadInhibit = 1 << 1,
 
         /// <summary>
         /// Only SDLC frames for this address are taken.
         /// </summary>
         [Description("Only SDLC frames for this address are taken")]
-        AddressSearch = 1 << 2,
+        AddressSearchMode = 1 << 2,
 
         /// <summary>
         /// The checksum of received data is checked.
         /// </summary>
         [Description("The checksum of received data is checked")]
-        CrcEnable = 1 << 3,
+        RxCrcEnable = 1 << 3,
 
         /// <summary>
         /// Look for sync again.
         /// </summary>
         [Description("Look for sync again")]
-        Hunt = 1 << 4,
+        EnterHuntMode = 1 << 4,
 
         /// <summary>
         /// DCD turns the receiver on, CTS the sender.
@@ -497,7 +497,7 @@ namespace RetroCore.Chips.Zilog.SCC
         /// Bits in a byte: 0 = 5, 1 = 7, 2 = 6, 3 = 8.
         /// </summary>
         [Description("Bits in a byte: 0 = 5, 1 = 7, 2 = 6, 3 = 8")]
-        Bits = 0xC0,
+        RxBitsPerCharacter = 0xC0,
     }
 
     /// <summary>
@@ -534,7 +534,7 @@ namespace RetroCore.Chips.Zilog.SCC
         /// Clocks for each bit: 0 = 1, 1 = 16, 2 = 32, 3 = 64.
         /// </summary>
         [Description("Clocks for each bit: 0 = 1, 1 = 16, 2 = 32, 3 = 64")]
-        ClockRate = 0xC0,
+        ClockMode = 0xC0,
     }
 
     /// <summary>
@@ -547,13 +547,13 @@ namespace RetroCore.Chips.Zilog.SCC
         /// Sent data goes into the checksum.
         /// </summary>
         [Description("Sent data goes into the checksum")]
-        CrcEnable = 1 << 0,
+        TxCrcEnable = 1 << 0,
 
         /// <summary>
         /// RTS output line.
         /// </summary>
         [Description("RTS output line")]
-        RequestToSend = 1 << 1,
+        Rts = 1 << 1,
 
         /// <summary>
         /// Checksum: 1 = CRC-16, 0 = SDLC.
@@ -565,7 +565,7 @@ namespace RetroCore.Chips.Zilog.SCC
         /// The sender is on.
         /// </summary>
         [Description("The sender is on")]
-        Enable = 1 << 3,
+        TxEnable = 1 << 3,
 
         /// <summary>
         /// The line is held in break.
@@ -577,13 +577,13 @@ namespace RetroCore.Chips.Zilog.SCC
         /// Bits in a byte: 0 = 5 or fewer, 1 = 7, 2 = 6, 3 = 8.
         /// </summary>
         [Description("Bits in a byte: 0 = 5 or fewer, 1 = 7, 2 = 6, 3 = 8")]
-        Bits = 0x60,
+        TxBitsPerCharacter = 0x60,
 
         /// <summary>
         /// DTR output line.
         /// </summary>
         [Description("DTR output line")]
-        DataTerminalReady = 1 << 7,
+        Dtr = 1 << 7,
     }
 
     /// <summary>
@@ -614,7 +614,7 @@ namespace RetroCore.Chips.Zilog.SCC
         /// Interrupts are allowed.
         /// </summary>
         [Description("Interrupts are allowed")]
-        MasterEnable = 1 << 3,
+        MasterInterruptEnable = 1 << 3,
 
         /// <summary>
         /// The cause is put in vector bits 6 to 4, not 3 to 1.
@@ -626,13 +626,13 @@ namespace RetroCore.Chips.Zilog.SCC
         /// A read of RR2 acknowledges (Z85C30 only).
         /// </summary>
         [Description("A read of RR2 acknowledges (Z85C30 only)")]
-        SoftwareAcknowledge = 1 << 5,
+        SoftwareInterruptAcknowledge = 1 << 5,
 
         /// <summary>
         /// Reset: 1 = channel B, 2 = channel A, 3 = whole chip.
         /// </summary>
         [Description("Reset: 1 = channel B, 2 = channel A, 3 = whole chip")]
-        Reset = 0xC0,
+        ResetCommand = 0xC0,
     }
 
     /// <summary>
@@ -675,7 +675,7 @@ namespace RetroCore.Chips.Zilog.SCC
         /// Line code: 0 NRZ, 1 NRZI, 2 FM1, 3 FM0.
         /// </summary>
         [Description("Line code: 0 NRZ, 1 NRZI, 2 FM1, 3 FM0")]
-        LineCode = 0x60,
+        DataEncoding = 0x60,
 
         /// <summary>
         /// Checksum starts at ones.
@@ -694,31 +694,31 @@ namespace RetroCore.Chips.Zilog.SCC
         /// TRxC output: 0 crystal, 1 send clock, 2 generator, 3 DPLL.
         /// </summary>
         [Description("TRxC output: 0 crystal, 1 send clock, 2 generator, 3 DPLL")]
-        PinSource = 0x03,
+        TrxcOutputSource = 0x03,
 
         /// <summary>
         /// TRxC pin is an output.
         /// </summary>
         [Description("TRxC pin is an output")]
-        PinOutput = 1 << 2,
+        TrxcOutputEnable = 1 << 2,
 
         /// <summary>
         /// Send clock: 0 RTxC, 1 TRxC, 2 generator, 3 DPLL.
         /// </summary>
         [Description("Send clock: 0 RTxC, 1 TRxC, 2 generator, 3 DPLL")]
-        TransmitSource = 0x18,
+        TransmitClock = 0x18,
 
         /// <summary>
         /// Receive clock: 0 RTxC, 1 TRxC, 2 generator, 3 DPLL.
         /// </summary>
         [Description("Receive clock: 0 RTxC, 1 TRxC, 2 generator, 3 DPLL")]
-        ReceiveSource = 0x60,
+        ReceiveClock = 0x60,
 
         /// <summary>
         /// A crystal sits on the RTxC pin.
         /// </summary>
         [Description("A crystal sits on the RTxC pin")]
-        Crystal = 1 << 7,
+        RtxcCrystal = 1 << 7,
     }
 
     /// <summary>
@@ -731,19 +731,19 @@ namespace RetroCore.Chips.Zilog.SCC
         /// The bit rate generator runs.
         /// </summary>
         [Description("The bit rate generator runs")]
-        Enable = 1 << 0,
+        BaudRateGeneratorEnable = 1 << 0,
 
         /// <summary>
         /// The generator counts the chip clock, not RTxC.
         /// </summary>
         [Description("The generator counts the chip clock, not RTxC")]
-        SourcePclk = 1 << 1,
+        BaudRateGeneratorSource = 1 << 1,
 
         /// <summary>
         /// The DTR pin asks for DMA.
         /// </summary>
         [Description("The DTR pin asks for DMA")]
-        DtrIsRequest = 1 << 2,
+        DtrRequestFunction = 1 << 2,
 
         /// <summary>
         /// Received bits are sent back.
@@ -755,7 +755,7 @@ namespace RetroCore.Chips.Zilog.SCC
         /// Sent bits come back to the receiver.
         /// </summary>
         [Description("Sent bits come back to the receiver")]
-        LocalLoop = 1 << 4,
+        LocalLoopback = 1 << 4,
 
         /// <summary>
         /// Command to the clock recovery circuit.

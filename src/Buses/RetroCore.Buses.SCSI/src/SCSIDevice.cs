@@ -1,415 +1,392 @@
-﻿//
-// SPDX-License-Identifier: BSD-3-Clause
-// Copyright (c) 1985-2026 Ronny Hansen 
+//
+// SPDX-License-Identifier: MIT
+// Copyright (c) 1985-2026 Ronny Hansen
 // RetroCore Labs — https://github.com/RetroCoreLabs
 // RetroCore -- Emulating yesterday's technology with today's code
 //
-// Ported from MAME:
-//   https://github.com/mamedev/mame/blob/master/src/devices/machine/nscsi_bus.cpp
-//   license:BSD-3-Clause, copyright-holders:Olivier Galibert
-//   https://github.com/mamedev/mame/blob/master/src/devices/machine/nscsi_bus.h
-//   license:BSD-3-Clause, copyright-holders:Olivier Galibert
-// The licence text is in THIRD-PARTY-NOTICES.txt of this package.
+
+// Anything that sits on a SCSI bus: a target, a controller chip, a board without a chip.
 //
+// Sources, by the short names used in the comments below:
+//   S1 = ANSI X3.131-1986, Small Computer System Interface.
+//   S2 = ANSI X3.131-1994, Small Computer System Interface - 2.
 
-#define DEBUG_DETAIL
-
-// Uncomment to disable SCSI timing delays for fast emulation
-// This should match the setting in NCR5386SCSI.cs
-#define NO_SCSI_DELAY
-
-using System;
-using System.Diagnostics;
 using System.Runtime.CompilerServices;
 using RetroCore.Common;
 
 namespace RetroCore.Buses.SCSI
 {
     /// <summary>
-    /// Abstract base for any device that attaches to a <see cref="SCSIBus"/>.
-    /// Provides bus connection, clock-speed timing helpers and per-device
-    /// logging shared by all SCSI peripherals.
+    /// A device on a SCSI bus.
     /// </summary>
+    /// <remarks>
+    /// A device has a place on the bus, drives its own set of lines there, and is told when a
+    /// line it watches changes (<see cref="ControlLinesChanged"/>). What it does on the bus is up to
+    /// the type built on this one: the standard puts all phase logic into the devices
+    /// (S1 5.1, p.31), and so does this program.
+    /// </remarks>
     public abstract class SCSIDevice
     {
-        internal SCSIBus? scsi_bus;
-
-        internal int scsi_id;
-        internal int scsi_refid; // reference id to SCSI bus
-
-
         /// <summary>
-        /// Human-readable name used to tag this device in log output.
+        /// The names of the eight values of the three phase signals, by value: I/O is 1, C/D is 2,
+        /// MSG is 4 (S1 Table 5-1, p.35). The two reserved values show as a star.
         /// </summary>
-        public string device_name = "SCSI";
+        internal static readonly string[] PhaseNames =
+        {
+            "DATA OUT", "DATA IN", "COMMAND", "STATUS", "*", "*", "MESSAGE OUT", "MESSAGE IN",
+        };
 
-        // Master toggle for [SCSI-TRACE] mount-transaction logging (off by default).
-        // Enable with NDBusDiscControllerSCSI.ScsiTrace = true (which forwards here),
-        // or set this field directly. Every trace line is guarded by "if (ScsiTrace)"
-        // so tracing is free when disabled.
-        // Provenance: NDInsight SINTRAN/Devices/SCSI/SCSI-MOUNT-FIX-PLAN.md
+        // A field and not a property: every target asks for it at every step on the bus.
+
         /// <summary>
-        /// Switches the [SCSI-TRACE] lines on or off for every SCSI device. Brought over with the
-        /// Norsk Data SCSI disc card, with the start value it had there.
+        /// One switch for all devices: when false, a target makes no log lines of its steps on the
+        /// bus.
         /// </summary>
         public static bool ScsiTrace = true;
 
-        /// <summary>
-        /// Lookup table mapping the three SCSI phase bits to a readable phase
-        /// name (DATA OUT, DATA IN, COMMAND, STATUS, MESSAGE OUT, MESSAGE IN).
-        /// </summary>
-        public readonly string[] ScsiPhaseDescription = { "DATA OUT", "DATA IN", "COMMAND", "STATUS", "*", "*", "MESSAGE OUT", "MESSAGE IN" };
+        // Fields and not properties from here on: they are read at every line change and on every clock.
 
-        #region Abstract functions
         /// <summary>
-        /// Performs device-specific start-up initialisation.
+        /// The bus the device is on, or null before it is connected.
+        /// </summary>
+        internal SCSIBus Bus = null!;
+
+        /// <summary>
+        /// The SCSI ID of the device, 0 to 7.
+        /// </summary>
+        internal int ScsiId;
+
+        /// <summary>
+        /// The place of the device on its bus, or -1 when it has none.
+        /// </summary>
+        internal int BusSlot = -1;
+
+        /// <summary>
+        /// The names of the eight values of the three phase signals.
+        /// </summary>
+        public readonly string[] ScsiPhaseDescription = PhaseNames;
+
+        private LogMask _logFilter = LogMask.None;
+        private int _clockHz;
+
+        /// <summary>
+        /// Makes a device that is on no bus yet. <see cref="ConnectToBus"/> puts it on one.
+        /// </summary>
+        protected SCSIDevice()
+        {
+        }
+
+        /// <summary>
+        /// Makes a device and puts it on a bus.
+        /// </summary>
+        /// <param name="bus">
+        /// The bus.
+        /// </param>
+        /// <param name="id">
+        /// The SCSI ID of the device, 0 to 7.
+        /// </param>
+        /// <param name="clockSpeed">
+        /// The speed of the bus clock in clocks a second, or 0 when it is not known.
+        /// </param>
+        public SCSIDevice(SCSIBus bus, byte id, int clockSpeed = 0)
+        {
+            _clockHz = clockSpeed;
+            ConnectToBus(bus, bus.AddDevice(this), id);
+        }
+
+        /// <summary>
+        /// The name the device shows in log lines.
+        /// </summary>
+        public string DeviceName { get; set; } = "SCSI device";
+
+        /// <summary>
+        /// Called once by the maker of the device, after it is made.
         /// </summary>
         public abstract void DeviceStart();
 
         /// <summary>
-        /// Resets the device to its power-on state.
+        /// Sets the device back to its state at power-on.
         /// </summary>
         public abstract void DeviceReset();
 
         /// <summary>
-        /// Called by the bus when the control signals change so the device can
-        /// react to a new bus phase or handshake transition.
+        /// Called by the bus when another device has changed a control line this device watches.
+        /// The device reads the lines itself.
         /// </summary>
-        public abstract void scsi_ctrl_changed();
-
-        #endregion Abstract functions
+        public abstract void ControlLinesChanged();
 
         /// <summary>
-        /// Parameterless constructor that is intentionally unsupported; a
-        /// concrete device must be built with the bus-aware constructor.
-        /// </summary>
-        /// <exception cref="NotSupportedException">
-        /// Always thrown; use <see cref="SCSIDevice(SCSIBus, byte, int)"/>.
-        /// </exception>
-        protected SCSIDevice()
-        {
-            throw new NotSupportedException("You need to add initialisers");
-        }
-
-        /// <summary>
-        /// Initialises the device, attaches it to the given bus and applies the
-        /// requested clock speed.
+        /// Tells the device which bus it is on and which place it has there.
         /// </summary>
         /// <param name="bus">
-        /// The SCSI bus this device attaches to.
+        /// The bus.
         /// </param>
-        /// <param name="id">
-        /// The SCSI target id assigned to this device.
+        /// <param name="busSlot">
+        /// The place, as <see cref="SCSIBus.AddDevice"/> gave it.
         /// </param>
-        /// <param name="clockspeed">
-        /// The device clock speed in Hz used for timing calculations.
+        /// <param name="scsiId">
+        /// The SCSI ID of the device, 0 to 7.
         /// </param>
-        public SCSIDevice(SCSIBus bus, byte id, int clockspeed = 0)
+        public void ConnectToBus(SCSIBus bus, int busSlot, int scsiId)
         {
-            scsi_bus = bus;
-            scsi_id = id;
-
-            // Connect controller to SCSI bus
-            scsi_refid = bus.AddDevice(this);
-            ConnectToBus(bus, scsi_refid, scsi_id);
-
-            // Set clockspeed
-            SetClockSpeed(clockspeed);
-        }
-
-
-        /// <summary>
-        /// Connects (or re-connects) this device to a bus, recording the bus
-        /// reference id and SCSI id supplied by the bus.
-        /// </summary>
-        /// <param name="bus">
-        /// The SCSI bus to attach to.
-        /// </param>
-        /// <param name="refid">
-        /// The bus reference id assigned to this device.
-        /// </param>
-        /// <param name="default_scsi_id">
-        /// The default SCSI target id for this device.
-        /// </param>
-        public void ConnectToBus(SCSIBus bus, int refid, int default_scsi_id)
-        {
-            scsi_bus = bus;
-            scsi_refid = refid;
-            scsi_id = default_scsi_id;
+            Bus = bus;
+            BusSlot = busSlot;
+            ScsiId = scsiId;
         }
 
         /// <summary>
-        /// Writes a device-tagged diagnostic message to the log (detail build).
+        /// Writes a log line with the name of the device in front.
         /// </summary>
-        /// <remarks>
-        /// Calls in a build without DEBUG_DETAIL are left out whole, with the text they would build.
-        /// </remarks>
         /// <param name="message">
-        /// The message text to log.
+        /// The text.
         /// </param>
-        [Conditional("DEBUG_DETAIL")]
         public void Log(string message)
         {
-#if DEBUG_DETAIL
-            Logger.Log($"         => {device_name}: {message}", Logger.LogLevel.Device);
-#endif
-        }
-
-        /// <summary>
-        /// Writes a device-tagged read/write diagnostic message to the log.
-        /// </summary>
-        /// <param name="message">
-        /// The message text to log.
-        /// </param>
-        public void LogRW(string message)
-        {
-            //#if DEBUG_DETAIL
-            Logger.Log($"         => {device_name}: {message}", Logger.LogLevel.Machine);
-            //#endif
-        }
-
-
-        /// <summary>
-        /// Bit mask selecting which categories of diagnostic logging are
-        /// emitted for a device.
-        /// </summary>
-        public enum LogMask
-        {
-            /// <summary>
-            /// No logging.
-            /// </summary>
-            LOG_NONE = 0,
-
-            /// <summary>
-            /// Log SCSI command processing.
-            /// </summary>
-            LOG_COMMAND = 1 << 1,
-
-            /// <summary>
-            /// Log data transfers.
-            /// </summary>
-            LOG_DATA = 1 << 2,
-
-            /// <summary>
-            /// Log unsupported commands or features.
-            /// </summary>
-            LOG_UNSUPPORTED = 1 << 3,
-
-            /// <summary>
-            /// Log control-signal (bus phase) changes.
-            /// </summary>
-            LOG_CONTROL = 1 << 4,
-
-            /// <summary>
-            /// Log register reads and writes.
-            /// </summary>
-            LOG_REGISTER = 1 << 5,
-
-            /// <summary>
-            /// Log interrupt activity.
-            /// </summary>
-            LOG_IRQ = 1 << 6,
-
-            /// <summary>
-            /// Enable all logging categories.
-            /// </summary>
-            LOG_ALL = 0xFF
-        }
-
-        LogMask log_filter = LogMask.LOG_NONE;
-        internal void SetLogFilter(LogMask mask)
-        {
-            log_filter = mask;
-        }
-
-        /// <summary>
-        /// Writes a diagnostic message only if the given <paramref name="mask"/>
-        /// matches the device's active log filter.
-        /// </summary>
-        /// <param name="mask">
-        /// The logging category of this message.
-        /// </param>
-        /// <param name="message">
-        /// The message text to log.
-        /// </param>
-        public void LogMasked(LogMask mask, string message)
-        {
-            if (!Logs(mask)) return;
-
-            Logger.Log($"{mask} => {device_name}: {message}", Logger.LogLevel.Device);
-        }
-
-        /// <summary>
-        /// True when messages of this mask are logged.
-        /// </summary>
-        /// <param name="mask">
-        /// The logging category.
-        /// </param>
-        /// <returns>
-        /// Whether the mask is switched on.
-        /// </returns>
-        internal bool Logs(LogMask mask) => (mask & log_filter) != 0;
-
-        /// <summary>
-        /// Writes an interpolated message only if its mask is switched on. With the mask off the text
-        /// is not put together at all.
-        /// </summary>
-        /// <param name="mask">
-        /// The logging category of this message.
-        /// </param>
-        /// <param name="message">
-        /// The message text to log.
-        /// </param>
-        public void LogMasked(LogMask mask, [InterpolatedStringHandlerArgument("", "mask")] ref ScsiLogText message)
-        {
-            if (Logs(mask))
+            if (Logger.IsLogEnabled(Logger.LogLevel.Device))
             {
-                LogMasked(mask, message.Take());
+                Logger.Log(DeviceName + ": " + message, Logger.LogLevel.Device);
             }
         }
 
         /// <summary>
-        /// Convert byte to char if the byte represents printable character
+        /// Writes a log line of the data kind.
         /// </summary>
-        /// <param name="data"></param>
-        /// <returns></returns>
-        internal char data2char(byte data)
-        {
-            return data >= 0x20 && data < 0x7f ? (char)data : ' ';
-        }
-
-        internal virtual void Clock()
-        {
-            // override in device to get clock ticks
-        }
-
-        /// <summary>
-        /// The number of bus clocks up to and including the one on which this device next does
-        /// more than count: 1 when the next clock may do anything.
-        /// </summary>
-        /// <remarks>
-        /// The bus skips the clocks before the soonest such clock of all its devices
-        /// (<see cref="SCSIBus.Run"/>). The default, 1, is right for any device whose
-        /// <see cref="Clock"/> is not a plain countdown: such a bus is clocked one clock at a time.
-        /// </remarks>
-        /// <returns>
-        /// At least 1; <see cref="long.MaxValue"/> when no clock will do anything until the
-        /// device is given work.
-        /// </returns>
-        internal virtual long ClocksUntilStep() => 1;
-
-        /// <summary>
-        /// Count down <paramref name="clocks"/> bus clocks on which this device does nothing but
-        /// count. The bus only asks for fewer than <see cref="ClocksUntilStep"/>.
-        /// </summary>
-        /// <param name="clocks">
-        /// The clocks to count, at least 1.
+        /// <param name="message">
+        /// The text.
         /// </param>
-        internal virtual void SkipClocks(long clocks)
+        public void LogRW(string message)
         {
-            // Nothing to count: the default device steps on every clock and is never skipped.
+            LogMasked(LogMask.Data, message);
         }
 
-
-
-
-        // What clockspeed do we have ? Used to calculate time to clock ticks
-        int _ClockSpeed = 0;
+        /// <summary>
+        /// Writes a log line when its kind is switched on.
+        /// </summary>
+        /// <param name="mask">
+        /// The kind of the message.
+        /// </param>
+        /// <param name="message">
+        /// The text.
+        /// </param>
+        public void LogMasked(LogMask mask, string message)
+        {
+            if (Logs(mask))
+            {
+                Log(message);
+            }
+        }
 
         /// <summary>
-        /// Sets the device clock speed (in Hz) used to convert time spans into
-        /// CPU clock ticks.
+        /// Writes a log line when its kind is switched on. The text is put together only then.
+        /// </summary>
+        /// <param name="mask">
+        /// The kind of the message.
+        /// </param>
+        /// <param name="message">
+        /// The text, as an interpolated string.
+        /// </param>
+        public void LogMasked(LogMask mask, [InterpolatedStringHandlerArgument("", nameof(mask))] ref ScsiLogText message)
+        {
+            if (Logs(mask))
+            {
+                Log(message.Take());
+            }
+        }
+
+        /// <summary>
+        /// Sets the speed of the bus clock.
         /// </summary>
         /// <param name="speed">
-        /// The clock speed in Hz.
+        /// Clocks a second.
         /// </param>
         public void SetClockSpeed(int speed)
         {
-            _ClockSpeed = speed;
+            _clockHz = speed;
         }
 
         /// <summary>
-        /// Time scale used for calculating time to ticks
+        /// Turns a time into bus clocks at the clock speed of this device.
+        /// </summary>
+        /// <param name="time">
+        /// The time.
+        /// </param>
+        /// <param name="scale">
+        /// The unit of the time.
+        /// </param>
+        /// <returns>
+        /// The clocks at the clock speed of this device; 0 when the device has no clock speed, and
+        /// while its bus has zero waits (<see cref="SCSIBus.ZeroWaits"/>).
+        /// </returns>
+        public int CalcTimeToTicks(int time, TimeScale scale)
+        {
+            long nanoseconds = scale switch
+            {
+                TimeScale.NanoSecond => time,
+                TimeScale.MicroSecond => time * 1_000L,
+                TimeScale.MilliSecond => time * 1_000_000L,
+                _ => time * 1_000_000_000L,
+            };
+
+            long clocks = ClocksOf(nanoseconds);
+            return clocks > int.MaxValue ? int.MaxValue : (int)clocks;
+        }
+
+        /// <summary>
+        /// Chooses the kinds of message this device logs.
+        /// </summary>
+        /// <param name="mask">
+        /// The kinds.
+        /// </param>
+        internal void SetLogFilter(LogMask mask)
+        {
+            _logFilter = mask;
+        }
+
+        /// <summary>
+        /// Says whether a kind of message is logged now.
+        /// </summary>
+        /// <param name="mask">
+        /// The kind.
+        /// </param>
+        /// <returns>
+        /// True when the kind is switched on for this device and device log lines are taken.
+        /// </returns>
+        internal bool Logs(LogMask mask)
+        {
+            return (_logFilter & mask) != 0 && Logger.IsLogEnabled(Logger.LogLevel.Device);
+        }
+
+        /// <summary>
+        /// Gives the character to show for a data byte in a log line.
+        /// </summary>
+        /// <param name="data">
+        /// The byte.
+        /// </param>
+        /// <returns>
+        /// The ASCII character of a printable byte (20h to 7Eh), else a dot.
+        /// </returns>
+        internal char PrintableCharacter(byte data)
+        {
+            return data >= 0x20 && data <= 0x7E ? (char)data : '.';
+        }
+
+        /// <summary>
+        /// One bus clock. A device that waits counts its wait down here and acts when it is over.
+        /// </summary>
+        internal virtual void Clock()
+        {
+        }
+
+        /// <summary>
+        /// Says how many clocks it is until the device does something by itself.
+        /// </summary>
+        /// <returns>
+        /// The number of <see cref="Clock"/> calls, counting the one that does the work: 1 means
+        /// the very next clock. <see cref="long.MaxValue"/> means never, until a line wakes the
+        /// device. A device that does not say steps on every clock.
+        /// </returns>
+        internal virtual long ClocksUntilStep()
+        {
+            return 1;
+        }
+
+        /// <summary>
+        /// Moves the device over clocks in which it does nothing.
+        /// </summary>
+        /// <param name="clocks">
+        /// The number of clocks, always less than <see cref="ClocksUntilStep"/> answered. The
+        /// device must end in the state that many <see cref="Clock"/> calls would have left it in.
+        /// </param>
+        internal virtual void SkipClocks(long clocks)
+        {
+        }
+
+        /// <summary>
+        /// Turns a time in nanoseconds into bus clocks at the clock speed of this device.
+        /// </summary>
+        /// <param name="nanoseconds">
+        /// The time.
+        /// </param>
+        /// <returns>
+        /// The clocks; 0 when the device has no clock speed, and while its bus has zero waits.
+        /// </returns>
+        internal long ClocksOf(long nanoseconds)
+        {
+            SCSIBus bus = Bus;
+            return bus == null || bus.ZeroWaits ? 0 : ScsiBusTimes.ToClocks(nanoseconds, _clockHz);
+        }
+
+        /// <summary>
+        /// The kinds of log message a device or a bus can be asked for.
+        /// </summary>
+        [Flags]
+        public enum LogMask
+        {
+            /// <summary>
+            /// No kind.
+            /// </summary>
+            None = 0,
+
+            /// <summary>
+            /// Commands.
+            /// </summary>
+            Command = 2,
+
+            /// <summary>
+            /// Data bytes.
+            /// </summary>
+            Data = 4,
+
+            /// <summary>
+            /// What is not supported.
+            /// </summary>
+            Unsupported = 8,
+
+            /// <summary>
+            /// Control lines and steps on the bus.
+            /// </summary>
+            Control = 16,
+
+            /// <summary>
+            /// Registers of a controller chip.
+            /// </summary>
+            Register = 32,
+
+            /// <summary>
+            /// Interrupts of a controller chip.
+            /// </summary>
+            Interrupt = 64,
+
+            /// <summary>
+            /// Every kind.
+            /// </summary>
+            All = 255,
+        }
+
+        /// <summary>
+        /// The units a time can be given in.
         /// </summary>
         public enum TimeScale
         {
             /// <summary>
-            /// Time expressed in nanoseconds.
+            /// Nanoseconds.
             /// </summary>
             NanoSecond,
 
             /// <summary>
-            /// Time expressed in microseconds.
+            /// Microseconds.
             /// </summary>
             MicroSecond,
 
             /// <summary>
-            /// Time expressed in milliseconds.
+            /// Milliseconds.
             /// </summary>
             MilliSecond,
 
             /// <summary>
-            /// Time expressed in seconds.
+            /// Seconds.
             /// </summary>
-            Second
-        }
-
-        /// <summary>
-        /// Converts a time span expressed in the given <paramref name="scale"/>
-        /// into the equivalent number of CPU clock ticks.
-        /// </summary>
-        /// <param name="time">
-        /// The amount of time to convert, in units of <paramref name="scale"/>.
-        /// </param>
-        /// <param name="scale">
-        /// The time unit that <paramref name="time"/> is expressed in.
-        /// </param>
-        /// <returns>
-        /// The number of CPU ticks corresponding to the requested delay.
-        /// </returns>
-        public int CalcTimeToTicks(int time, TimeScale scale)
-        {
-#if NO_SCSI_DELAY
-            // Fast mode: all delays return 0 (instant operations)
-            return 0;
-#else
-		// Original code: cycle-accurate timing
-		if (_ClockSpeed == 0) return 0;
-
-		double cs = _ClockSpeed * (double)time;
-
-		double ticks = 0;
-		switch (scale)
-		{
-			case TimeScale.NanoSecond:
-				// 1 second = 1,000,000,000 nanoseconds
-				ticks = cs / 1e9;
-				break;
-
-			case TimeScale.MicroSecond:
-				// 1 second = 1,000,000 microseconds
-				ticks = cs / 1e6;
-				break;
-
-			case TimeScale.MilliSecond:
-				// 1 second = 1,000 milliseconds
-				ticks = cs / 1e3;
-				break;
-
-			case TimeScale.Second:
-				// Time is already in seconds
-				ticks = cs;
-				break;
-
-			default:
-				return 0;
-		}
-
-		// Round to nearest integer to avoid precision loss when converting to int
-		// Note: Consider the implications of rounding for your specific use case
-		return (int)Math.Round(ticks);
-#endif
+            Second,
         }
     }
 }
-

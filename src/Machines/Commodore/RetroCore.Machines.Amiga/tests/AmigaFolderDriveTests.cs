@@ -195,6 +195,42 @@ namespace RetroCore.Machines.Amiga.Tests
             return archive.ToArray();
         }
 
+        // The same for .lzx, method 0: "LZX" and seven bytes, then for each file a header of 31 bytes with its name behind
+        // it, and the data. CRC-32 over the data, and over the header with its own four bytes at 0.
+        private static byte[] LzxArchive(params string[] names)
+        {
+            using MemoryStream archive = new MemoryStream();
+            archive.Write(new byte[] { (byte)'L', (byte)'Z', (byte)'X', 0, 0, 0, 0, 0, 0, 0 });
+            for (int i = 0; i < names.Length; i++)
+            {
+                byte[] name = Encoding.Latin1.GetBytes(names[i]);
+                byte[] data = Encoding.Latin1.GetBytes("bytes of " + names[i]);
+                byte[] header = new byte[31 + name.Length];
+                header[0] = 0x0F;                                            // may be read, written, run and deleted
+                header[2] = (byte)data.Length;
+                header[6] = (byte)data.Length;
+                header[10] = 10;                                             // packed on an Amiga
+                header[30] = (byte)name.Length;
+                name.CopyTo(header, 31);
+                BitConverter.TryWriteBytes(header.AsSpan(22), Crc32(data));
+                BitConverter.TryWriteBytes(header.AsSpan(26), Crc32(header));
+                archive.Write(header);
+                archive.Write(data);
+            }
+            return archive.ToArray();
+        }
+
+        private static uint Crc32(byte[] bytes)
+        {
+            uint crc = 0xFFFF_FFFF;
+            for (int at = 0; at < bytes.Length; at++)
+            {
+                crc ^= bytes[at];
+                for (int bit = 0; bit < 8; bit++) crc = (crc & 1) != 0 ? crc >> 1 ^ 0xEDB8_8320 : crc >> 1;
+            }
+            return ~crc;
+        }
+
         /// <summary>
         /// Kickstart reads this to find the driver: Zorro II with a ROM, 64 KB, and where the ROM starts.
         /// </summary>
@@ -231,6 +267,21 @@ namespace RetroCore.Machines.Amiga.Tests
             Assert.That(List("A title with a very long "), Is.EquivalentTo(new[] { "game", "data" }));
             Assert.That(TextOf("a TITLE with a very long /data/level"), Is.EqualTo("bytes of Title/data/level"));
             Assert.That(TextOf("A title with a very long .info"), Is.EqualTo("bytes of Title.info"), "the icon that is in the archive");
+        }
+
+        /// <summary>
+        /// An .lzx archive is a drawer as well, with the protection bits of its files.
+        /// </summary>
+        [Test]
+        public void LzxArchive_IsReadAsADrawer()
+        {
+            File.WriteAllBytes(Path.Combine(_folder, "Packed.LZX"), LzxArchive("Title/game", "Title/data/level"));
+            Start(false);
+            Assert.That(List("Packed"), Is.EquivalentTo(new[] { "game", "data" }));
+            Assert.That(TextOf("Packed/data/level"), Is.EqualTo("bytes of Title/data/level"));
+            _machine.Bus.WriteMemory32(Info + 116, 0x12345678);
+            Assert.That(Ask(23, Lock("Packed/game"), Info >> 2), Is.EqualTo(True));
+            Assert.That(_machine.Bus.ReadMemory32(Info + 116), Is.EqualTo(0), "everything is allowed");
         }
 
         /// <summary>

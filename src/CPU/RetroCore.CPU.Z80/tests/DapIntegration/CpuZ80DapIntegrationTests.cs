@@ -47,90 +47,6 @@ namespace RetroCore.CPU.Z80.Tests.DapIntegration
             TestContext.Out.WriteLine("DapTestReport written to: " + outPath);
         }
 
-        // Basic CALL / RET (binary identical to 8080).
-        //   $0000  31 FF FF        LD   SP, $FFFF
-        //   $0003  CD 10 00        CALL $0010
-        //   $0006  76              HALT
-        //   $0010  3E 42           LD   A, $42
-        //   $0012  C9              RET
-        private static byte[] ProgramBasic()
-        {
-            byte[] p = new byte[0x14];
-            p[0x0000] = 0x31; p[0x0001] = 0xFF; p[0x0002] = 0xFF;
-            p[0x0003] = 0xCD; p[0x0004] = 0x10; p[0x0005] = 0x00;
-            p[0x0006] = 0x76;
-            p[0x0010] = 0x3E; p[0x0011] = 0x42;
-            p[0x0012] = 0xC9;
-            return p;
-        }
-
-        // Nested CALLs — halt inside SUB2, depth = 2.
-        private static byte[] ProgramNested()
-        {
-            byte[] p = new byte[0x24];
-            p[0x0000] = 0x31; p[0x0001] = 0xFF; p[0x0002] = 0xFF;
-            p[0x0003] = 0xCD; p[0x0004] = 0x10; p[0x0005] = 0x00;
-            p[0x0006] = 0x76;
-            p[0x0010] = 0xCD; p[0x0011] = 0x20; p[0x0012] = 0x00;
-            p[0x0013] = 0xC9;
-            p[0x0020] = 0x3E; p[0x0021] = 0x99;
-            p[0x0022] = 0x76;
-            return p;
-        }
-
-        // Z80-specific: RETI (ED prefix) instead of plain RET.
-        //   $0000  31 FF FF        LD   SP, $FFFF
-        //   $0003  CD 10 00        CALL $0010
-        //   $0006  76              HALT
-        //   $0010  3E 88           LD   A, $88
-        //   $0012  ED 4D           RETI
-        private static byte[] ProgramReti()
-        {
-            byte[] p = new byte[0x14];
-            p[0x0000] = 0x31; p[0x0001] = 0xFF; p[0x0002] = 0xFF;
-            p[0x0003] = 0xCD; p[0x0004] = 0x10; p[0x0005] = 0x00;
-            p[0x0006] = 0x76;
-            p[0x0010] = 0x3E; p[0x0011] = 0x88;
-            p[0x0012] = 0xED; p[0x0013] = 0x4D;
-            return p;
-        }
-
-        // ── Helpers ────────────────────────────────────────────────────────
-
-        private static (GenericZ80Machine machine, DapDebugSession session, DapClient client) BuildPipeline()
-        {
-            GenericZ80Machine machine = new GenericZ80Machine();
-            DapDebugSession session = new DapDebugSession();
-            session.Attach(machine);
-            InProcessTransport transport = new InProcessTransport(session);
-            DapClient client = new DapClient(transport);
-            transport.Open();
-            return (machine, session, client);
-        }
-
-        private static void Load(GenericZ80Machine m, byte[] program)
-        {
-            for (int i = 0; i < program.Length; i++) m.Bus.WriteMemory((uint)i, program[i]);
-            m.Z80.Reset();
-        }
-
-        private static void RunUntilHalt(GenericZ80Machine m, int maxInstr = 200)
-        {
-            for (int i = 0; i < maxInstr; i++)
-            {
-                m.Z80.ExecuteOne();
-                if (m.Z80.Registers.State.stopMode != StopMode.NONE) return;
-            }
-            Assert.Fail("Z80 did not HALT after " + maxInstr + " instructions.");
-        }
-
-        private static void AttachSymbols(GenericZ80Machine m, Dictionary<uint, string> syms)
-        {
-            MutableSymbolProvider sp = new MutableSymbolProvider();
-            foreach (KeyValuePair<uint, string> kv in syms) sp.Add(kv.Key, kv.Value);
-            m.Cpu.SymbolProvider = sp;
-        }
-
         // ── Tests ──────────────────────────────────────────────────────────
 
         [Test]
@@ -249,6 +165,91 @@ namespace RetroCore.CPU.Z80.Tests.DapIntegration
             DapTestReporter.EndTest(Fixture, "A=$88 ✅, stackFrames.Count=1 ✅ (RETI behaves as RET)");
             session.Detach();
             client.Dispose();
+        }
+
+        // Basic CALL / RET (binary identical to 8080).
+        //   $0000  31 FF FF        LD   SP, $FFFF
+        //   $0003  CD 10 00        CALL $0010
+        //   $0006  76              HALT
+        //   $0010  3E 42           LD   A, $42
+        //   $0012  C9              RET
+        private static byte[] ProgramBasic()
+        {
+            byte[] p = new byte[0x14];
+            p[0x0000] = 0x31; p[0x0001] = 0xFF; p[0x0002] = 0xFF;
+            p[0x0003] = 0xCD; p[0x0004] = 0x10; p[0x0005] = 0x00;
+            p[0x0006] = 0x76;
+            p[0x0010] = 0x3E; p[0x0011] = 0x42;
+            p[0x0012] = 0xC9;
+            return p;
+        }
+
+        // Nested CALLs — halt inside SUB2, depth = 2.
+        private static byte[] ProgramNested()
+        {
+            byte[] p = new byte[0x24];
+            p[0x0000] = 0x31; p[0x0001] = 0xFF; p[0x0002] = 0xFF;
+            p[0x0003] = 0xCD; p[0x0004] = 0x10; p[0x0005] = 0x00;
+            p[0x0006] = 0x76;
+            p[0x0010] = 0xCD; p[0x0011] = 0x20; p[0x0012] = 0x00;
+            p[0x0013] = 0xC9;
+            p[0x0020] = 0x3E; p[0x0021] = 0x99;
+            p[0x0022] = 0x76;
+            return p;
+        }
+
+        // Z80-specific: RETI (ED prefix) instead of plain RET.
+        //   $0000  31 FF FF        LD   SP, $FFFF
+        //   $0003  CD 10 00        CALL $0010
+        //   $0006  76              HALT
+        //   $0010  3E 88           LD   A, $88
+        //   $0012  ED 4D           RETI
+        private static byte[] ProgramReti()
+        {
+            byte[] p = new byte[0x14];
+            p[0x0000] = 0x31; p[0x0001] = 0xFF; p[0x0002] = 0xFF;
+            p[0x0003] = 0xCD; p[0x0004] = 0x10; p[0x0005] = 0x00;
+            p[0x0006] = 0x76;
+            p[0x0010] = 0x3E; p[0x0011] = 0x88;
+            p[0x0012] = 0xED; p[0x0013] = 0x4D;
+            return p;
+        }
+
+        // ── Helpers ────────────────────────────────────────────────────────
+
+        private static (GenericZ80Machine machine, DapDebugSession session, DapClient client) BuildPipeline()
+        {
+            GenericZ80Machine machine = new GenericZ80Machine();
+            DapDebugSession session = new DapDebugSession();
+            session.Attach(machine);
+            InProcessTransport transport = new InProcessTransport(session);
+            DapClient client = new DapClient(transport);
+            transport.Open();
+            return (machine, session, client);
+        }
+
+        private static void Load(GenericZ80Machine m, byte[] program)
+        {
+            for (int i = 0; i < program.Length; i++) m.Bus.WriteMemory((uint)i, program[i]);
+            m.Z80.Reset();
+        }
+
+        private static void RunUntilHalt(GenericZ80Machine m, int maxInstr = 200)
+        {
+            for (int i = 0; i < maxInstr; i++)
+            {
+                m.Z80.ExecuteOne();
+                if (m.Z80.Registers.State.StopMode != StopMode.NONE) return;
+            }
+            Assert.Fail("Z80 did not HALT after " + maxInstr + " instructions.");
+        }
+
+        private static void AttachSymbols(GenericZ80Machine m, Dictionary<uint, string> syms)
+        {
+            MutableSymbolProvider sp = new MutableSymbolProvider();
+            Dictionary<uint, string>.Enumerator entries = syms.GetEnumerator();
+            while (entries.MoveNext()) sp.Add(entries.Current.Key, entries.Current.Value);
+            m.Cpu.SymbolProvider = sp;
         }
     }
 }

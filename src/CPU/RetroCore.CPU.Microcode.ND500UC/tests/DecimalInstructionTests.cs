@@ -246,6 +246,8 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
         [TestCase("000D", 0, "000C", 0, "Z")]
         [TestCase("150C", 2, "015C", 1, "Z")]
         [TestCase("9999999C", 0, "1C", 0, "")]
+        [TestCase("999999999999999999999999999999C", 0, "999999999999999999999999999999D", 0, "", Description = "the difference has a digit more than a field can have, and that is no overflow")]
+        [TestCase("999999999999999999999999999999D", 0, "999999999999999999999999999999C", 0, "S")]
         public void Compare(string first, int scale1, string second, int scale2, string flags)
         {
             (uint Descriptor, string Bytes) other = Packed(second, scale2);

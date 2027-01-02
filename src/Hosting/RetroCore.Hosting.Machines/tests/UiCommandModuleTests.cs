@@ -308,6 +308,7 @@ namespace RetroCore.Hosting.Machines.Tests
             public string? OpenCommandHelp(string command) => Note("command help " + command);
 
             public string? CloseHelp() => Note("help close");
+            public string? OpenRomWindow() => Note("roms open");
 
             public string? SetHelpAtStart(bool on) => Note("help at start " + on);
 

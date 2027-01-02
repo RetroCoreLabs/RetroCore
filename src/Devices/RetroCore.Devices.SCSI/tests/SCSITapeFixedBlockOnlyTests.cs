@@ -1,7 +1,7 @@
 //
 // SPDX-License-Identifier: MIT
 // Copyright (c) 1985-2026 Ronny Hansen
-// RetroCore Labs -- https://github.com/RetroCoreLabs
+// RetroCore Labs — https://github.com/RetroCoreLabs
 // RetroCore -- Emulating yesterday's technology with today's code
 //
 
@@ -9,7 +9,6 @@ using System.IO;
 using System.Text;
 using RetroCore.Buses.SCSI;
 using NUnit.Framework;
-using Buffer = RetroCore.Buses.SCSI.Buffer;
 
 namespace RetroCore.Devices.SCSI.Tests
 {
@@ -45,7 +44,9 @@ namespace RetroCore.Devices.SCSI.Tests
             try { Directory.Delete(_dir, recursive: true); } catch (IOException) { }
         }
 
-        /// <summary>Tape file 1 as 64 records of 512 bytes (how a QIC dump looks).</summary>
+        /// <summary>
+        /// Tape file 1 as 64 records of 512 bytes (how a QIC dump looks).
+        /// </summary>
         [Test]
         public void Mt02_PromBootRead_From512ByteRecords_Returns32768BytesOfFile1()
         {
@@ -54,7 +55,9 @@ namespace RetroCore.Devices.SCSI.Tests
             AssertPromReadReturns(path, file1);
         }
 
-        /// <summary>Tape file 1 as one 32768-byte record (how a 9-track style dump looks).</summary>
+        /// <summary>
+        /// Tape file 1 as one 32768-byte record (how a 9-track style dump looks).
+        /// </summary>
         [Test]
         public void Mt02_PromBootRead_FromOne32KRecord_Returns32768BytesOfFile1()
         {
@@ -63,66 +66,68 @@ namespace RetroCore.Devices.SCSI.Tests
             AssertPromReadReturns(path, file1);
         }
 
-        /// <summary>A byte count that is not whole blocks is an invalid CDB field on a fixed-block-only drive.</summary>
+        /// <summary>
+        /// A byte count that is not whole blocks is an invalid CDB field on a fixed-block-only drive.
+        /// </summary>
         [Test]
         public void Mt02_VariableReadOfPartBlock_IsRejected()
         {
             string path = WriteCptp(_dir, Pattern(1024), 512);
             SCSITape tape = NewMt02(path);
             Send(tape, 0x08, 0x00, 0x00, 0x01, 0x00, 0x00); // 256 bytes
-            Assert.That(TestHelpers.LastStatus(tape), Is.EqualTo(SCSIStatus.SS_CHECK_CONDITION));
+            Assert.That(TestHelpers.LastStatus(tape), Is.EqualTo(SCSIStatus.CheckCondition));
         }
 
-        /// <summary>The block stream crosses record boundaries and stops at the filemark.</summary>
+        /// <summary>
+        /// The block stream crosses record boundaries and stops at the filemark.
+        /// </summary>
         [Test]
         public void TapeFile_ReadFixedBlock_SplitsBigRecords_AndStopsAtFilemark()
         {
             string path = WriteCptp(_dir, Pattern(1536), 1024); // records 1024 + 512, then a filemark
-            using tape_file tf = new tape_file();
+            using TapeFile tf = new TapeFile();
             Assert.That(tf.Load(path), Is.True);
             byte[] buf = new byte[512];
             byte[] expect = Pattern(1536);
             for (int b = 0; b < 3; b++)
             {
-                var (st, n) = tf.read_fixed_block(buf, 512);
-                Assert.That(st, Is.EqualTo(tape_status.OK), "block " + b);
+                (TapeStatus status, uint n) = tf.ReadFixedBlock(buf, 512);
+                Assert.That(status, Is.EqualTo(TapeStatus.Ok), "block " + b);
                 Assert.That(n, Is.EqualTo(512u));
                 for (int i = 0; i < 512; i++) Assert.That(buf[i], Is.EqualTo(expect[b * 512 + i]), "block " + b + " byte " + i);
             }
-            Assert.That(tf.read_fixed_block(buf, 512).status, Is.EqualTo(tape_status.FILEMARK));
+            Assert.That(tf.ReadFixedBlock(buf, 512).status, Is.EqualTo(TapeStatus.Filemark));
         }
 
-        /// <summary>A tape wound back in the middle of a big record starts at its first byte again.</summary>
+        /// <summary>
+        /// A tape wound back in the middle of a big record starts at its first byte again.
+        /// </summary>
         [Test]
         public void TapeFile_RewindInsideARecord_StartsAtTheFirstByte()
         {
-            using tape_file tf = new tape_file();
+            using TapeFile tf = new TapeFile();
             Assert.That(tf.Load(WriteCptp(_dir, Pattern(1536), 1536)), Is.True);
             byte[] buf = new byte[512];
-            tf.read_fixed_block(buf, 512);
-            Assert.That(tf.read_position().status, Is.EqualTo(tape_status.OK), "inside the first record");
-            tf.rewind(false);
-            Assert.That(tf.read_position().status, Is.EqualTo(tape_status.BOM), "wound back");
-            tf.read_fixed_block(buf, 512);
+            tf.ReadFixedBlock(buf, 512);
+            Assert.That(tf.ReadPosition().status, Is.EqualTo(TapeStatus.Ok), "inside the first record");
+            tf.Rewind(false);
+            Assert.That(tf.ReadPosition().status, Is.EqualTo(TapeStatus.BeginningOfMedium), "wound back");
+            tf.ReadFixedBlock(buf, 512);
             Assert.That(buf, Is.EqualTo(Pattern(512)));
         }
 
-        private void AssertPromReadReturns(string path, byte[] file1)
-        {
-            SCSITape tape = NewMt02(path);
-            // The Sun-3/60 v3.0.1 PROM's boot read: LUN bits 0x80, Fixed clear, 32768.
-            Send(tape, 0x08, 0x80, 0x00, 0x80, 0x00, 0x00);
-            for (int i = 0; i < file1.Length; i++)
-            {
-                byte b = tape.scsi_get_data(SBUF.TAPE_RW_BUF_ID, i);
-                if (b != file1[i]) Assert.Fail("byte " + i + " is 0x" + b.ToString("X2") + ", tape has 0x" + file1[i].ToString("X2"));
-            }
-            Assert.That(TestHelpers.LastStatus(tape), Is.EqualTo(SCSIStatus.SS_GOOD));
-        }
-
-        private static SCSITape NewMt02(string path) => NewDrive(SCSIDevicePresets.EmulexMT02, path);
-
-        /// <summary>A drive of the wanted kind with the tape in it.</summary>
+        /// <summary>
+        /// A drive of the wanted kind with the tape in it.
+        /// </summary>
+        /// <param name="kind">
+        /// The preset of the drive.
+        /// </param>
+        /// <param name="path">
+        /// The folder or the file of the tape.
+        /// </param>
+        /// <returns>
+        /// The drive, on a bus of its own.
+        /// </returns>
         internal static SCSITape NewDrive(SCSIDeviceConfig kind, string path)
         {
             SCSIBus bus = new SCSIBus();
@@ -138,9 +143,9 @@ namespace RetroCore.Devices.SCSI.Tests
 
         internal static void Send(SCSITape tape, params byte[] cdb)
         {
-            Buffer cmd = TestHelpers.CmdBuf(tape);
+            ByteStore cmd = TestHelpers.CmdBuf(tape);
             for (int i = 0; i < cdb.Length; i++) cmd[i] = cdb[i];
-            tape.scsi_command();
+            tape.ExecuteCommand();
         }
 
         internal static byte[] Pattern(int len)
@@ -150,7 +155,22 @@ namespace RetroCore.Devices.SCSI.Tests
             return b;
         }
 
-        /// <summary>Write <paramref name="data"/> as CPTP records of <paramref name="recordLen"/>, then a filemark and end of tape.</summary>
+        /// <summary>
+        /// Write <paramref name="data"/> as CPTP records of <paramref name="recordLen"/>, then a filemark
+        /// and end of tape.
+        /// </summary>
+        /// <param name="folder">
+        /// The folder the file is made in.
+        /// </param>
+        /// <param name="data">
+        /// The bytes of the tape.
+        /// </param>
+        /// <param name="recordLen">
+        /// The length of a record; the last one may be shorter.
+        /// </param>
+        /// <returns>
+        /// The path of the file.
+        /// </returns>
         internal static string WriteCptp(string folder, byte[] data, int recordLen)
         {
             string path = Path.Combine(folder, "tape.cptp");
@@ -168,6 +188,21 @@ namespace RetroCore.Devices.SCSI.Tests
                 fs.Write(tail, 0, tail.Length);
             }
             return path;
+        }
+
+        private static SCSITape NewMt02(string path) => NewDrive(SCSIDevicePresets.EmulexMT02, path);
+
+        private void AssertPromReadReturns(string path, byte[] file1)
+        {
+            SCSITape tape = NewMt02(path);
+            // The Sun-3/60 v3.0.1 PROM's boot read: LUN bits 0x80, Fixed clear, 32768.
+            Send(tape, 0x08, 0x80, 0x00, 0x80, 0x00, 0x00);
+            for (int i = 0; i < file1.Length; i++)
+            {
+                byte b = tape.GetByteToSend(TargetStore.TapeData, i);
+                if (b != file1[i]) Assert.Fail("byte " + i + " is 0x" + b.ToString("X2") + ", tape has 0x" + file1[i].ToString("X2"));
+            }
+            Assert.That(TestHelpers.LastStatus(tape), Is.EqualTo(SCSIStatus.Good));
         }
     }
 }

@@ -32,7 +32,7 @@ namespace RetroCore.Desktop.Debugger.Views
             MapBox = Box("when the debugger needs one", string.Empty);
             FolderBox = Box("when the debugger needs one", string.Empty);
             StopBox = new CheckBox { Content = "Do not start it yet" };
-            ToolTip.SetTip(StopBox, "Load it and stand still. A machine that loads into BASIC has to be told RUN afterwards; to stop in such a program, set a breakpoint first.");
+            ToolTip.SetTip(StopBox, "Load it and stand still at its first instruction. A C64 program is found by the SYS in its first BASIC line; one without SYS is loaded and has to be told RUN, so set a breakpoint first.");
 
             Button browse = new Button { Content = "Browse…", Margin = new Avalonia.Thickness(8, 0, 0, 0) };
             browse.Click += OnBrowse;

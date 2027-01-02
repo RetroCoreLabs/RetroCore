@@ -7,6 +7,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 ## [0.1.0] - Unreleased
 
 ### Added
+- `launch` with `stopOnEntry` lets a machine that starts its programs itself (`IProgramStartAddress`, the C64) start the
+  program, and stops at its first instruction. Before, the machine stood in its ROM and the program was not started.
 - A number can be written with a D at the end for ten-based, `66D`, as well as `D66`: addresses, conditions, values.
 - A data break point can be for a chip that reads or writes memory by itself: `VIC-II/phys:0x0400` on a C64, or
   `any/phys:0x0400` for everybody. Without a name the processor alone counts. The stop names the chip.

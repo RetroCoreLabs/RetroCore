@@ -215,7 +215,9 @@ namespace RetroCore.CPU.Microcode.ND500UC
     /// <c>A,XD,ICINHLL</c> (631B) and <c>A,XD,DCINHLL</c> (651B).
     /// NEC-01 section 3.17.8.2, line 2970.
     /// <para>The manual closes the section with: "Locked bits are unlocked when
-    /// the memory management is turned off, or when the TSB is written into."</para>
+    /// the memory management is turned off, or when the TSB is written into."
+    /// That is about these bits. The blocking of the channel (status register 0, bit 7)
+    /// ends with bit 3 of control register 1 only.</para>
     /// <para>The fault sorter reads TSEF (bit 6) and BUFFP (bit 23) here -
     /// <c>011127B</c>/<c>011130B</c> on the data side, <c>011134B</c>/<c>011135B</c>
     /// on the instruction side.</para>

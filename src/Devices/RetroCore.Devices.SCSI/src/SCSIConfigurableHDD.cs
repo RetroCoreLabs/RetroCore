@@ -17,7 +17,6 @@ using RetroCore.Common;
 
 // Disambiguate against System.Buffer — the legacy SCSI port uses an
 // internal Buffer class from Buses.SCSI for byte-array packing.
-using Buffer = RetroCore.Buses.SCSI.Buffer;
 
 namespace RetroCore.Devices.SCSI
 {
@@ -32,8 +31,8 @@ namespace RetroCore.Devices.SCSI
 
         private readonly SCSIDeviceConfig _config;
         private readonly HdInfo _hdinfo;
-        private Buffer? _sectorData;
-        private Buffer _inquiryData;
+        private ByteStore? _sectorData;
+        private ByteStore _inquiryData;
         private readonly ScsiBlockCheck _blockCheck; // VERIFY and REASSIGN BLOCKS
         private int _lba;
         private int _curLba;
@@ -44,26 +43,35 @@ namespace RetroCore.Devices.SCSI
         #region Constructors
 
         /// <summary>
-        /// Constructs a configuration-driven SCSI hard disk, deriving geometry and identity from <paramref name="config"/>.
+        /// Constructs a configuration-driven SCSI hard disk, deriving geometry and identity from
+        /// <paramref name="config"/>.
         /// </summary>
-        /// <param name="bus">The SCSI bus this device attaches to.</param>
-        /// <param name="scsiId">The SCSI target id for this device.</param>
-        /// <param name="clockspeed">The device clock speed in Hz.</param>
-        /// <param name="config">The device configuration carrying geometry and identity.</param>
-        public SCSIConfigurableHDD(SCSIBus bus, byte scsiId, int clockspeed, SCSIDeviceConfig config)
-            : base(bus, scsiId, clockspeed)
+        /// <param name="bus">
+        /// The SCSI bus this device attaches to.
+        /// </param>
+        /// <param name="scsiId">
+        /// The SCSI target id for this device.
+        /// </param>
+        /// <param name="clockSpeed">
+        /// The device clock speed in Hz.
+        /// </param>
+        /// <param name="config">
+        /// The device configuration carrying geometry and identity.
+        /// </param>
+        public SCSIConfigurableHDD(SCSIBus bus, byte scsiId, int clockSpeed, SCSIDeviceConfig config)
+            : base(bus, scsiId, clockSpeed)
         {
             _config = config;
             _hdinfo = new HdInfo();
             _config.PopulateHdInfo(_hdinfo);
             _inquiryData = _config.BuildInquiryData();
 
-            device_name = $"SCSI-{_config.DeviceType} [{scsiId}]";
-            _sectorData = new Buffer(_hdinfo.sectorbytes);
+            DeviceName = $"SCSI-{_config.DeviceType} [{scsiId}]";
+            _sectorData = new ByteStore(_hdinfo.SectorBytes);
             _curLba = -1;
             _blockCheck = new ScsiBlockCheck(this, ReadBlock, EffectiveLastLba);
 
-            SetLogFilter(LogMask.LOG_COMMAND);
+            SetLogFilter(LogMask.Command);
             DeviceReset();
         }
 
@@ -108,7 +116,7 @@ namespace RetroCore.Devices.SCSI
             // SCSI spec: devices shall report UNIT ATTENTION after power-on/reset
             // ASC 0x29 = "Power on, reset, or bus device reset occurred"
             // Verified against real NDMICROP trace: 0x70 0x00 0x06 ... 0x29 0x00
-            sense_without_information(SCSI_SK.SK_UNIT_ATTENTION, SCSIAdditionalSenseCodes.SKC_POWER_ON_RESET_OR_BUS_DEVICE_RESET_OCCURRED);
+            StoreSenseWithoutInformation(SenseKey.UnitAttention, SCSIAdditionalSenseCodes.PowerOnResetOrBusDeviceResetOccurred);
         }
 
         /// <summary>
@@ -120,28 +128,35 @@ namespace RetroCore.Devices.SCSI
         }
 
         /// <summary>
-        /// Returns the next byte to send to the initiator from the named buffer, fetching disk sectors on demand for data transfers.
+        /// Returns the next byte to send to the initiator from the named buffer, fetching disk sectors on
+        /// demand for data transfers.
         /// </summary>
-        /// <param name="id">The source buffer to read from.</param>
-        /// <param name="pos">The byte position within the current transfer.</param>
-        /// <returns>The byte at <paramref name="pos"/>, or <c>0x00</c> when no media is present.</returns>
-        public override byte scsi_get_data(SBUF id, int pos)
+        /// <param name="id">
+        /// The source buffer to read from.
+        /// </param>
+        /// <param name="pos">
+        /// The byte position within the current transfer.
+        /// </param>
+        /// <returns>
+        /// The byte at <paramref name="pos"/>, or <c>0x00</c> when no media is present.
+        /// </returns>
+        public override byte GetByteToSend(TargetStore id, int pos)
         {
             // The sense data does not come from the pack: without one it says that there is none.
-            if (id == SBUF.SBUF_SENSE_REPLY)
-                return base.scsi_get_data(id, pos);
+            if (id == TargetStore.SenseAnswer)
+                return base.GetByteToSend(id, pos);
 
             if (!HasMedia())
                 return 0x00;
 
             byte data;
-            if (id != SBUF.SBUF_DATA)
+            if (id != TargetStore.DiskData)
             {
-                data = base.scsi_get_data(id, pos);
+                data = base.GetByteToSend(id, pos);
             }
             else
             {
-                int clba = _lba + pos / _hdinfo.sectorbytes;
+                int clba = _lba + pos / _hdinfo.SectorBytes;
                 if (clba != _curLba)
                 {
                     _curLba = clba;
@@ -151,28 +166,35 @@ namespace RetroCore.Devices.SCSI
                 if (_sectorData == null)
                     data = 0x00;
                 else
-                    data = _sectorData[pos % _hdinfo.sectorbytes];
+                    data = _sectorData[pos % _hdinfo.SectorBytes];
             }
 
-            LogMasked(LogMask.LOG_DATA, $"scsi_get_data, id: {id} pos:{pos} data:0x{data:X2} {data2char(data)}");
+            LogMasked(LogMask.Data, $"scsi_get_data, id: {ScsiLogNames.Of(id)} pos:{pos} data:0x{data:X2} {PrintableCharacter(data)}");
             return data;
         }
 
         /// <summary>
-        /// Stores a received byte into the named buffer, flushing a full disk sector to the backend when the sector boundary is reached.
+        /// Stores a received byte into the named buffer, flushing a full disk sector to the backend when
+        /// the sector boundary is reached.
         /// </summary>
-        /// <param name="id">The destination buffer for the byte.</param>
-        /// <param name="pos">The byte position within the current transfer.</param>
-        /// <param name="data">The received byte to store.</param>
-        public override void scsi_put_data(SBUF id, int pos, byte data)
+        /// <param name="id">
+        /// The destination buffer for the byte.
+        /// </param>
+        /// <param name="pos">
+        /// The byte position within the current transfer.
+        /// </param>
+        /// <param name="data">
+        /// The received byte to store.
+        /// </param>
+        public override void TakeReceivedByte(TargetStore id, int pos, byte data)
         {
-            LogMasked(LogMask.LOG_DATA, $"scsi_put_data, id: {id} pos:{pos} data:0x{data:X2} {data2char(data)}");
+            LogMasked(LogMask.Data, $"scsi_put_data, id: {ScsiLogNames.Of(id)} pos:{pos} data:0x{data:X2} {PrintableCharacter(data)}");
 
             // Non-data writes (CDB, sense, message buffers) go to base class always.
-            // The _sectorData null check must only apply to SBUF_DATA writes.
-            if (id != SBUF.SBUF_DATA)
+            // The _sectorData null check must only apply to TargetStore.DiskData writes.
+            if (id != TargetStore.DiskData)
             {
-                base.scsi_put_data(id, pos, data);
+                base.TakeReceivedByte(id, pos, data);
                 return;
             }
 
@@ -188,10 +210,10 @@ namespace RetroCore.Devices.SCSI
                 return;
             }
 
-            int offset = pos % _hdinfo.sectorbytes;
+            int offset = pos % _hdinfo.SectorBytes;
             _sectorData[offset] = data;
-            _curLba = _lba + pos / _hdinfo.sectorbytes;
-            if (offset == _hdinfo.sectorbytes - 1)
+            _curLba = _lba + pos / _hdinfo.SectorBytes;
+            if (offset == _hdinfo.SectorBytes - 1)
             {
                 if (!WriteBlock(_curLba, _sectorData))
                     Log($"HD WRITE ERROR lba={_curLba} !");
@@ -201,117 +223,117 @@ namespace RetroCore.Devices.SCSI
         /// <summary>
         /// Decodes and executes the current SCSI command from the command buffer, enforcing LUN restrictions.
         /// </summary>
-        public override void scsi_command()
+        public override void ExecuteCommand()
         {
-            SCSICommands cmd = (SCSICommands)scsi_cmdbuf[0];
-            int lun = get_lun(scsi_cmdbuf[1] >> 5);
+            SCSICommands cmd = (SCSICommands)MainStore[0];
+            int lun = GetLogicalUnit(MainStore[1] >> 5);
             _blockCheck.NewCommand();
 
             // LUN check: only INQUIRY, REQUEST_SENSE, and TEST_UNIT_READY allowed for LUN > 0
             if (!_config.SupportLun && lun != 0)
             {
-                if (cmd != SCSICommands.SC_INQUIRY &&
-                    cmd != SCSICommands.SC_REQUEST_SENSE &&
-                    cmd != SCSICommands.SC_TEST_UNIT_READY)
+                if (cmd != SCSICommands.Inquiry &&
+                    cmd != SCSICommands.RequestSense &&
+                    cmd != SCSICommands.TestUnitReady)
                 {
-                    report_bad_lun(cmd, (byte)lun);
+                    ReportUnsupportedUnit(cmd, (byte)lun);
                     return;
                 }
             }
 
-            if (cmd != SCSICommands.SC_READ_6)
+            if (cmd != SCSICommands.Read6)
             {
-                LogMasked(LogMask.LOG_COMMAND,
-                    $"COMMAND[{cmd}] : 0x{scsi_cmdbuf[0]:X2}, 0x{scsi_cmdbuf[1]:X2}, 0x{scsi_cmdbuf[2]:X2}, 0x{scsi_cmdbuf[3]:X2}, 0x{scsi_cmdbuf[4]:X2}, 0x{scsi_cmdbuf[5]:X2}");
+                LogMasked(LogMask.Command,
+                    $"COMMAND[{ScsiLogNames.Of(cmd)}] : 0x{MainStore[0]:X2}, 0x{MainStore[1]:X2}, 0x{MainStore[2]:X2}, 0x{MainStore[3]:X2}, 0x{MainStore[4]:X2}, 0x{MainStore[5]:X2}");
             }
 
             switch (cmd)
             {
-                case SCSICommands.SC_TEST_UNIT_READY:
+                case SCSICommands.TestUnitReady:
                     CommandTestUnitReady();
                     break;
 
-                case SCSICommands.SC_REQUEST_SENSE:
+                case SCSICommands.RequestSense:
                     CommandRequestSense(lun);
                     break;
 
-                case SCSICommands.SC_INQUIRY:
+                case SCSICommands.Inquiry:
                     CommandInquiry(lun);
                     break;
 
-                case SCSICommands.SC_READ_6:
+                case SCSICommands.Read6:
                     CommandRead6();
                     break;
 
-                case SCSICommands.SC_WRITE_6:
+                case SCSICommands.Write6:
                     CommandWrite6();
                     break;
 
-                case SCSICommands.SC_READ_10:
+                case SCSICommands.Read10:
                     CommandRead10();
                     break;
 
-                case SCSICommands.SC_WRITE_10:
+                case SCSICommands.Write10:
                     CommandWrite10();
                     break;
 
-                case SCSICommands.SC_READ_CAPACITY:
+                case SCSICommands.ReadCapacity:
                     CommandReadCapacity();
                     break;
 
-                case SCSICommands.SC_MODE_SENSE_6:
+                case SCSICommands.ModeSense6:
                     CommandModeSense(lun);
                     break;
 
-                case SCSICommands.SC_MODE_SELECT_6:
+                case SCSICommands.ModeSelect6:
                     CommandModeSelect();
                     break;
 
-                case SCSICommands.SC_FORMAT_UNIT:
+                case SCSICommands.FormatUnit:
                     CommandFormatUnit();
                     break;
 
-                case SCSICommands.SC_VERIFY_10:
-                    _blockCheck.StartVerify(_hdinfo.sectorbytes);
+                case SCSICommands.Verify10:
+                    _blockCheck.StartVerify(_hdinfo.SectorBytes);
                     break;
 
-                case SCSICommands.SC_REASSIGN_BLOCKS:
+                case SCSICommands.ReassignBlocks:
                     _blockCheck.StartReassign();
                     break;
 
-                case SCSICommands.SC_START_STOP_UNIT:
-                    Log($"command {((scsi_cmdbuf[4] & 0x1) != 0 ? "START" : "STOP")} UNIT");
-                    scsi_status_complete(SCSIStatus.SS_GOOD);
+                case SCSICommands.StartStopUnit:
+                    Log($"command {((MainStore[4] & 0x1) != 0 ? "START" : "STOP")} UNIT");
+                    CompleteWithStatus(SCSIStatus.Good);
                     break;
 
-                case SCSICommands.SC_SEND_DIAGNOSTIC:
+                case SCSICommands.SendDiagnostic:
                     CommandSendDiagnostic();
                     break;
 
-                case SCSICommands.SC_RECEIVE_DIAGNOSTIC_RESULTS:
+                case SCSICommands.ReceiveDiagnosticResults:
                     CommandReceiveDiagnostic();
                     break;
 
-                case SCSICommands.SC_RESERVE_6:
-                    scsi_status_complete(SCSIStatus.SS_GOOD);
+                case SCSICommands.Reserve:
+                    CompleteWithStatus(SCSIStatus.Good);
                     break;
 
-                case SCSICommands.SC_RELEASE_6:
-                    scsi_status_complete(SCSIStatus.SS_GOOD);
+                case SCSICommands.Release:
+                    CompleteWithStatus(SCSIStatus.Good);
                     break;
 
-                case SCSICommands.SC_SEEK_6:
+                case SCSICommands.Seek6:
                     CommandSeek6();
                     break;
 
-                case SCSICommands.SC_PREVENT_ALLOW_MEDIUM_REMOVAL:
+                case SCSICommands.PreventAllowMediumRemoval:
                     Log("command PREVENT/ALLOW MEDIUM REMOVAL");
-                    scsi_status_complete(SCSIStatus.SS_GOOD);
+                    CompleteWithStatus(SCSIStatus.Good);
                     break;
 
                 default:
-                    LogMasked(LogMask.LOG_UNSUPPORTED, $"command {cmd} [0x{scsi_cmdbuf[0]:X2}] ***UNKNOWN***");
-                    base.scsi_command();
+                    LogMasked(LogMask.Unsupported, $"command {ScsiLogNames.Of(cmd)} [0x{MainStore[0]:X2}] ***UNKNOWN***");
+                    base.ExecuteCommand();
                     break;
             }
         }
@@ -321,34 +343,37 @@ namespace RetroCore.Devices.SCSI
         #region Protected methods
 
         /// <summary>
-        /// Builds the MODE SENSE response for the requested page(s) into the command buffer and completes the command.
+        /// Builds the MODE SENSE response for the requested page(s) into the command buffer and completes
+        /// the command.
         /// </summary>
-        /// <param name="lun">The logical unit number addressed by the command.</param>
+        /// <param name="lun">
+        /// The logical unit number addressed by the command.
+        /// </param>
         protected virtual void CommandModeSense(int lun)
         {
-            Log($"command MODE SENSE 6 lun={lun} page=0x{(scsi_cmdbuf[2] & 0x3f):X2} alloc=0x{scsi_cmdbuf[4]:X2}");
+            Log($"command MODE SENSE 6 lun={lun} page=0x{(MainStore[2] & 0x3f):X2} alloc=0x{MainStore[4]:X2}");
 
             if (lun != 0)
             {
-                bad_lun();
+                ReportUnsupportedUnit();
                 return;
             }
 
-            int page = scsi_cmdbuf[2] & 0x3f;
-            int size = scsi_cmdbuf[4];
+            int page = MainStore[2] & 0x3f;
+            int size = MainStore[4];
             int pos = 1;
-            scsi_cmdbuf[pos++] = 0x00; // medium type
-            scsi_cmdbuf[pos++] = 0x00; // WP, cache
+            MainStore[pos++] = 0x00; // medium type
+            MainStore[pos++] = 0x00; // WP, cache
 
-            uint dsize = _hdinfo.DiskSizeInBlocks;
+            uint value = _hdinfo.DiskSizeInBlocks;
 
             // Block descriptor
-            scsi_cmdbuf[pos++] = 0x08; // Block descriptor length
-            scsi_cmdbuf[pos++] = 0x00;
-            scsi_cmdbuf.put_u24be(pos, dsize);
+            MainStore[pos++] = 0x08; // Block descriptor length
+            MainStore[pos++] = 0x00;
+            MainStore.WriteUInt24BigEndian(pos, value);
             pos += 3;
-            scsi_cmdbuf[pos++] = 0x00;
-            scsi_cmdbuf.put_u24be(pos, _hdinfo.sectorbytes);
+            MainStore[pos++] = 0x00;
+            MainStore.WriteUInt24BigEndian(pos, _hdinfo.SectorBytes);
             pos += 3;
 
             int pmax = page == 0x3f ? 0x3e : page;
@@ -360,22 +385,22 @@ namespace RetroCore.Devices.SCSI
                 switch (p)
                 {
                     case 0x00: // Unit attention parameters page
-                        scsi_cmdbuf[pos++] = 0x80;
-                        scsi_cmdbuf[pos++] = 0x02;
-                        scsi_cmdbuf[pos++] = 0x00;
-                        scsi_cmdbuf[pos++] = 0x00;
+                        MainStore[pos++] = 0x80;
+                        MainStore[pos++] = 0x02;
+                        MainStore[pos++] = 0x00;
+                        MainStore[pos++] = 0x00;
                         break;
 
                     case 0x01: // Read-write error recovery page
-                        scsi_cmdbuf[pos++] = 0x01;
-                        scsi_cmdbuf[pos++] = 0x0a;
-                        for (int i = 0; i < 10; i++) scsi_cmdbuf[pos++] = 0x00;
+                        MainStore[pos++] = 0x01;
+                        MainStore[pos++] = 0x0a;
+                        for (int i = 0; i < 10; i++) MainStore[pos++] = 0x00;
                         break;
 
                     case 0x02: // Disconnect-reconnect page
-                        scsi_cmdbuf[pos++] = 0x02;
-                        scsi_cmdbuf[pos++] = 0x0e;
-                        for (int i = 0; i < 14; i++) scsi_cmdbuf[pos++] = 0x00;
+                        MainStore[pos++] = 0x02;
+                        MainStore[pos++] = 0x0e;
+                        for (int i = 0; i < 14; i++) MainStore[pos++] = 0x00;
                         break;
 
                     case 0x03: // Format parameters page
@@ -387,9 +412,9 @@ namespace RetroCore.Devices.SCSI
                         break;
 
                     case 0x08: // Caching page
-                        scsi_cmdbuf[pos++] = 0x08;
-                        scsi_cmdbuf[pos++] = 0x0a;
-                        for (int i = 0; i < 10; i++) scsi_cmdbuf[pos++] = 0x00;
+                        MainStore[pos++] = 0x08;
+                        MainStore[pos++] = 0x0a;
+                        for (int i = 0; i < 10; i++) MainStore[pos++] = 0x00;
                         break;
 
                     case 0x30: // Apple firmware ID page
@@ -416,50 +441,53 @@ namespace RetroCore.Devices.SCSI
 
             if (!fail)
             {
-                scsi_cmdbuf[0] = (byte)pos;
+                MainStore[0] = (byte)pos;
                 if (pos > size) pos = size;
-                scsi_data_in(0, pos);
-                scsi_status_complete(SCSIStatus.SS_GOOD);
+                SendData(0, pos);
+                CompleteWithStatus(SCSIStatus.Good);
             }
             else
             {
-                scsi_status_complete(SCSIStatus.SS_CHECK_CONDITION);
-                sense(false, SCSI_SK.SK_ILLEGAL_REQUEST, (int)SCSIAdditionalSenseCodeQualifiers.SK_ASC_INVALID_FIELD_IN_CDB);
+                CompleteWithStatus(SCSIStatus.CheckCondition);
+                StoreSenseWithoutInformation(SenseKey.IllegalRequest, SCSIAdditionalSenseCodes.InvalidFieldInCdb);
             }
         }
 
         /// <summary>
-        /// Builds the INQUIRY response from the pre-built inquiry buffer into the command buffer and completes the command.
+        /// Builds the INQUIRY response from the pre-built inquiry buffer into the command buffer and
+        /// completes the command.
         /// </summary>
-        /// <param name="lun">The logical unit number addressed by the command.</param>
+        /// <param name="lun">
+        /// The logical unit number addressed by the command.
+        /// </param>
         protected virtual void CommandInquiry(int lun)
         {
-            Log($"command INQUIRY lun={lun} EVPD={scsi_cmdbuf[1] & 1} page={scsi_cmdbuf[2]} alloc=0x{scsi_cmdbuf[4]:X2}");
+            Log($"command INQUIRY lun={lun} EVPD={MainStore[1] & 1} page={MainStore[2]} alloc=0x{MainStore[4]:X2}");
 
-            int page = scsi_cmdbuf[2];
-            int size = scsi_cmdbuf[4];
+            int page = MainStore[2];
+            int size = MainStore[4];
 
             switch (page)
             {
                 case 0:
-                    scsi_cmdbuf.fill(0, 148, 0);
-                    scsi_cmdbuf.fill(8, 28, 0x20);
+                    MainStore.Fill(0, 148, 0);
+                    MainStore.Fill(8, 28, 0x20);
 
                     // Copy from pre-built inquiry buffer
                     int copyLen = _inquiryData.Length;
                     if (copyLen > 56) copyLen = 56;
                     for (int i = 0; i < copyLen; i++)
-                        scsi_cmdbuf[i] = _inquiryData[i];
+                        MainStore[i] = _inquiryData[i];
 
                     if (size > 56) size = 56;
-                    scsi_data_in(0, size);
+                    SendData(0, size);
                     break;
             }
 
             if (HasMedia())
-                scsi_status_complete(SCSIStatus.SS_GOOD);
+                CompleteWithStatus(SCSIStatus.Good);
             else
-                scsi_status_complete(SCSIStatus.SS_CHECK_CONDITION);
+                CompleteWithStatus(SCSIStatus.CheckCondition);
         }
 
         #endregion Protected methods
@@ -471,21 +499,21 @@ namespace RetroCore.Devices.SCSI
             base.Clock();
         }
 
-        internal override int scsi_data_byte_period()
+        internal override int ClocksBetweenBytes()
         {
             return CalcTimeToTicks(_config.ByteTransferNs, TimeScale.NanoSecond);
         }
 
-        internal override int scsi_data_command_delay()
+        internal override int ClocksBeforeAnswer()
         {
-            SCSICommands cmd = (SCSICommands)scsi_cmdbuf[0];
+            SCSICommands cmd = (SCSICommands)MainStore[0];
             switch (cmd)
             {
-                case SCSICommands.SC_READ_6:
-                case SCSICommands.SC_WRITE_6:
-                case SCSICommands.SC_READ_10:
-                case SCSICommands.SC_WRITE_10:
-                case SCSICommands.SC_SEEK_6:
+                case SCSICommands.Read6:
+                case SCSICommands.Write6:
+                case SCSICommands.Read10:
+                case SCSICommands.Write10:
+                case SCSICommands.Seek6:
                     return CalcTimeToTicks(_config.SeekTimeMs, TimeScale.MilliSecond);
                 default:
                     return 0;
@@ -496,17 +524,17 @@ namespace RetroCore.Devices.SCSI
 
         #region Private methods
 
-        private Buffer? ReadBlock(int readLba)
+        private ByteStore? ReadBlock(int readLba)
         {
-            long location = (long)readLba * _hdinfo.sectorbytes;
+            long location = (long)readLba * _hdinfo.SectorBytes;
 
             if (BlockReadCallback != null)
             {
                 try
                 {
-                    byte[] sector = BlockReadCallback(ControllerId, DeviceUnit, location, _hdinfo.sectorbytes);
+                    byte[] sector = BlockReadCallback(ControllerId, DeviceUnit, location, _hdinfo.SectorBytes);
                     if (sector != null)
-                        return new Buffer(sector);
+                        return new ByteStore(sector);
                 }
                 catch
                 {
@@ -519,17 +547,17 @@ namespace RetroCore.Devices.SCSI
             return null;
         }
 
-        private bool WriteBlock(int writeLba, Buffer sectorData)
+        private bool WriteBlock(int writeLba, ByteStore sectorData)
         {
-            long location = (long)writeLba * _hdinfo.sectorbytes;
+            long location = (long)writeLba * _hdinfo.SectorBytes;
 
             if (BlockWriteCallback != null)
             {
                 try
                 {
-                    byte[] buf = sectorData.internalBuf.Length == sectorData.Length
-                        ? sectorData.internalBuf
-                        : sectorData.internalBuf[..sectorData.Length];
+                    byte[] buf = sectorData.InternalArray.Length == sectorData.Length
+                        ? sectorData.InternalArray
+                        : sectorData.InternalArray[..sectorData.Length];
                     BlockWriteCallback(ControllerId, DeviceUnit, location, buf);
                     Log($"**** WRITE LBA={writeLba} ***");
                     return true;
@@ -549,29 +577,29 @@ namespace RetroCore.Devices.SCSI
         {
             Log("command TEST UNIT READY");
             if (HasMedia())
-                scsi_status_complete(SCSIStatus.SS_GOOD);
+                CompleteWithStatus(SCSIStatus.Good);
             else
-                scsi_status_complete(SCSIStatus.SS_CHECK_CONDITION);
+                CompleteWithStatus(SCSIStatus.CheckCondition);
         }
 
         private void CommandRequestSense(int lun)
         {
-            byte allocLen = scsi_cmdbuf[4];
-            Log($"command REQUEST SENSE lun={lun} alloc_len={allocLen} senseKey=0x{(scsi_sense_buffer[2] & 0x0F):X}");
+            byte allocLen = MainStore[4];
+            Log($"command REQUEST SENSE lun={lun} alloc_len={allocLen} senseKey=0x{(SenseStore[2] & 0x0F):X}");
 
             // The sense is used up by REQUEST SENSE. The bytes are sent after this method returns,
             // so the sense must not simply be cleared here: that sent zeros, and the initiator could
-            // not find out what was wrong. See send_sense_and_clear.
-            send_sense_and_clear(Math.Min((byte)18, allocLen));
+            // not find out what was wrong. See SendSenseAndClear.
+            SendSenseAndClear(Math.Min((byte)18, allocLen));
         }
 
         private void CommandRead6()
         {
-            _lba = (int)scsi_cmdbuf.get_u24be(1) & 0x1fffff;
-            _blocks = scsi_cmdbuf[4];
+            _lba = (int)MainStore.ReadUInt24BigEndian(1) & 0x1fffff;
+            _blocks = MainStore[4];
             if (_blocks == 0) _blocks = 256;
 
-            byte control = scsi_cmdbuf[5];
+            byte control = MainStore[5];
             Log($"command READ start=0x{_lba:X8} blocks=0x{_blocks:X4} control=0x{control:X2}");
 
             // Let ReadBlock handle range validation — it returns null if beyond image size.
@@ -579,93 +607,98 @@ namespace RetroCore.Devices.SCSI
             _sectorData = ReadBlock(_lba);
             if (_sectorData != null)
             {
-                scsi_data_in(SBUF.SBUF_DATA, _blocks * _hdinfo.sectorbytes);
-                scsi_status_complete(SCSIStatus.SS_GOOD);
+                SendData(TargetStore.DiskData, _blocks * _hdinfo.SectorBytes);
+                CompleteWithStatus(SCSIStatus.Good);
             }
             else
             {
                 LogRW($"READ6 FAILED: ReadBlock returned null for lba=0x{_lba:X}");
-                scsi_status_complete(SCSIStatus.SS_CHECK_CONDITION);
-                sense(false, SCSI_SK.SK_ILLEGAL_REQUEST, (int)SCSIAdditionalSenseCodeQualifiers.SK_ASC_INVALID_FIELD_IN_CDB);
+                CompleteWithStatus(SCSIStatus.CheckCondition);
+                StoreSenseWithoutInformation(SenseKey.IllegalRequest, SCSIAdditionalSenseCodes.InvalidFieldInCdb);
             }
         }
 
         private void CommandWrite6()
         {
-            _lba = (int)scsi_cmdbuf.get_u24be(1) & 0x1fffff;
-            _blocks = scsi_cmdbuf[4];
+            _lba = (int)MainStore.ReadUInt24BigEndian(1) & 0x1fffff;
+            _blocks = MainStore[4];
             if (_blocks == 0) _blocks = 256;
 
             Log($"command WRITE start=0x{_lba:X8} blocks=0x{_blocks:X4}");
             // Allocate write buffer BEFORE queuing DATA_OUT — without this,
-            // scsi_put_data drops all incoming bytes when _sectorData is null.
-            _sectorData = new Buffer(_hdinfo.sectorbytes);
+            // TakeReceivedByte drops all incoming bytes when _sectorData is null.
+            _sectorData = new ByteStore(_hdinfo.SectorBytes);
             _curLba = _lba;
-            scsi_data_out(2, _blocks * _hdinfo.sectorbytes);
-            scsi_status_complete(SCSIStatus.SS_GOOD);
+            ReceiveData(2, _blocks * _hdinfo.SectorBytes);
+            CompleteWithStatus(SCSIStatus.Good);
         }
 
         private void CommandRead10()
         {
-            _lba = scsi_cmdbuf.get_u32be(2);
-            _blocks = scsi_cmdbuf.get_u16be(7);
+            _lba = MainStore.ReadInt32BigEndian(2);
+            _blocks = MainStore.ReadUInt16BigEndian(7);
 
             Log($"command READ EXTENDED start=0x{_lba:X8} blocks=0x{_blocks:X4}");
 
             _sectorData = ReadBlock(_lba);
             if (_sectorData != null)
             {
-                scsi_data_in(SBUF.SBUF_DATA, _blocks * _hdinfo.sectorbytes);
-                scsi_status_complete(SCSIStatus.SS_GOOD);
+                SendData(TargetStore.DiskData, _blocks * _hdinfo.SectorBytes);
+                CompleteWithStatus(SCSIStatus.Good);
             }
             else
             {
-                scsi_status_complete(SCSIStatus.SS_CHECK_CONDITION);
-                sense(false, SCSI_SK.SK_ILLEGAL_REQUEST, (int)SCSIAdditionalSenseCodeQualifiers.SK_ASC_INVALID_FIELD_IN_CDB);
+                CompleteWithStatus(SCSIStatus.CheckCondition);
+                StoreSenseWithoutInformation(SenseKey.IllegalRequest, SCSIAdditionalSenseCodes.InvalidFieldInCdb);
             }
         }
 
         private void CommandWrite10()
         {
-            _lba = scsi_cmdbuf.get_u32be(2);
-            _blocks = scsi_cmdbuf.get_u16be(7);
+            _lba = MainStore.ReadInt32BigEndian(2);
+            _blocks = MainStore.ReadUInt16BigEndian(7);
 
             Log($"command WRITE EXTENDED start=0x{_lba:X8} blocks=0x{_blocks:X4}");
             // Allocate write buffer BEFORE queuing DATA_OUT
-            _sectorData = new Buffer(_hdinfo.sectorbytes);
+            _sectorData = new ByteStore(_hdinfo.SectorBytes);
             _curLba = _lba;
-            scsi_data_out(2, _blocks * _hdinfo.sectorbytes);
-            scsi_status_complete(SCSIStatus.SS_GOOD);
+            ReceiveData(2, _blocks * _hdinfo.SectorBytes);
+            CompleteWithStatus(SCSIStatus.Good);
         }
 
         private void CommandReadCapacity()
         {
             uint lastLba = EffectiveLastLba();
-            Log($"command READ CAPACITY -> lastLBA={lastLba} blockSize={_hdinfo.sectorbytes}");
-            scsi_cmdbuf.put_u32be(0, lastLba);
-            scsi_cmdbuf.put_u32be(4, _hdinfo.sectorbytes);
-            scsi_data_in(0, 8);
-            scsi_status_complete(SCSIStatus.SS_GOOD);
+            Log($"command READ CAPACITY -> lastLBA={lastLba} blockSize={_hdinfo.SectorBytes}");
+            MainStore.WriteUInt32BigEndian(0, lastLba);
+            MainStore.WriteUInt32BigEndian(4, _hdinfo.SectorBytes);
+            SendData(0, 8);
+            CompleteWithStatus(SCSIStatus.Good);
         }
 
         /// <summary>
-        /// Returns the address of the LAST logical block on the device (what SCSI READ CAPACITY
-        /// reports = total blocks - 1). When the config has <c>CapacityFromImage</c> set, this is
-        /// derived from the actual mounted image size (via <see cref="SCSIFullDevice.DeviceInfoCallback"/>)
-        /// rather than the fixed CHS geometry — so the reported capacity matches the on-disk
-        /// Driver Descriptor Record / partition map. Without this, a 20 MB Apple-partitioned image
-        /// was reported as a ~2 GB disk (cylinders*heads*sectors), and the Macintosh ROM rejected
-        /// the volume because the capacity disagreed with the DDR's block count.
+        /// Returns the address of the LAST logical block on the device (what SCSI READ CAPACITY reports =
+        /// total blocks - 1).
         /// </summary>
-        /// <returns>The last logical block address (0-based).</returns>
+        /// <returns>
+        /// The last logical block address (0-based).
+        /// </returns>
+        /// <remarks>
+        /// When the config has <c>CapacityFromImage</c> set, this is derived from the actual mounted image
+        /// size (via <see cref="SCSIFullDevice.DeviceInfoCallback"/>) rather than the fixed CHS geometry —
+        /// so the reported capacity matches the on-disk Driver Descriptor Record / partition map. Without
+        /// this, a 20 MB Apple-partitioned image was reported as a ~2 GB disk (cylinders*heads*sectors),
+        /// and the Macintosh ROM rejected the volume because the capacity disagreed with the DDR's block
+        /// count.
+        /// </remarks>
         private uint EffectiveLastLba()
         {
-            if (_config.CapacityFromImage && DeviceInfoCallback != null && _hdinfo.sectorbytes > 0)
+            if (_config.CapacityFromImage && DeviceInfoCallback != null && _hdinfo.SectorBytes > 0)
             {
                 DeviceInfo? info = DeviceInfoCallback(ControllerId, DeviceUnit);
-                if (info != null && info.Size >= _hdinfo.sectorbytes)
+                if (info != null && info.Size >= _hdinfo.SectorBytes)
                 {
-                    long blocks = info.Size / _hdinfo.sectorbytes;
+                    long blocks = info.Size / _hdinfo.SectorBytes;
                     if (blocks > 0)
                         return (uint)(blocks - 1);
                 }
@@ -675,162 +708,162 @@ namespace RetroCore.Devices.SCSI
 
         private void CommandModeSelect()
         {
-            Log($"command MODE SELECT 6 length {scsi_cmdbuf[4]}");
-            if (scsi_cmdbuf[4] != 0)
-                scsi_data_out(2, scsi_cmdbuf[4]);
-            scsi_status_complete(SCSIStatus.SS_GOOD);
+            Log($"command MODE SELECT 6 length {MainStore[4]}");
+            if (MainStore[4] != 0)
+                ReceiveData(2, MainStore[4]);
+            CompleteWithStatus(SCSIStatus.Good);
         }
 
         private void CommandFormatUnit()
         {
             string scLog = "command FORMAT UNIT:";
-            scLog += (scsi_cmdbuf[1] & 0x80) != 0 ? " FMT-PINFO" : "";
-            scLog += (scsi_cmdbuf[1] & 0x40) != 0 ? " RTO_REQ" : "";
-            scLog += (scsi_cmdbuf[1] & 0x20) != 0 ? " LONG-LIST" : "";
-            scLog += (scsi_cmdbuf[1] & 0x10) != 0 ? " FMTDATA" : "";
-            scLog += (scsi_cmdbuf[1] & 0x08) != 0 ? " CMPLIST" : "";
+            scLog += (MainStore[1] & 0x80) != 0 ? " FMT-PINFO" : "";
+            scLog += (MainStore[1] & 0x40) != 0 ? " RTO_REQ" : "";
+            scLog += (MainStore[1] & 0x20) != 0 ? " LONG-LIST" : "";
+            scLog += (MainStore[1] & 0x10) != 0 ? " FMTDATA" : "";
+            scLog += (MainStore[1] & 0x08) != 0 ? " CMPLIST" : "";
             Log(scLog);
 
             // Write zeros to all sectors
-            Buffer block = new Buffer(_hdinfo.sectorbytes);
-            for (int cyl = 0; cyl < _hdinfo.cylinders; cyl++)
+            ByteStore block = new ByteStore(_hdinfo.SectorBytes);
+            for (int cyl = 0; cyl < _hdinfo.Cylinders; cyl++)
             {
-                for (int head = 0; head < _hdinfo.heads; head++)
+                for (int head = 0; head < _hdinfo.Heads; head++)
                 {
-                    for (int sector = 0; sector < _hdinfo.sectors; sector++)
+                    for (int sector = 0; sector < _hdinfo.SectorsPerTrack; sector++)
                     {
-                        int formatLba = (cyl * _hdinfo.heads + head) * _hdinfo.sectors + sector;
+                        int formatLba = (cyl * _hdinfo.Heads + head) * _hdinfo.SectorsPerTrack + sector;
                         WriteBlock(formatLba, block);
                     }
                 }
             }
-            scsi_status_complete(SCSIStatus.SS_GOOD);
+            CompleteWithStatus(SCSIStatus.Good);
         }
 
         private void CommandSeek6()
         {
-            _lba = (int)scsi_cmdbuf.get_u24be(1) & 0x1fffff;
+            _lba = (int)MainStore.ReadUInt24BigEndian(1) & 0x1fffff;
             Log($"command SEEK(6) LBA=0x{_lba:X6}");
 
             if (_lba > _hdinfo.DiskSizeInBlocks)
             {
-                scsi_status_complete(SCSIStatus.SS_CONDITION_MET);
-                scsi_sense_buffer[0] = (byte)SCSI_SK.SK_HARDWARE_ERROR;
+                CompleteWithStatus(SCSIStatus.ConditionMet);
+                SenseStore[0] = (byte)SenseKey.HardwareError;
             }
             else
             {
-                scsi_status_complete(SCSIStatus.SS_GOOD);
+                CompleteWithStatus(SCSIStatus.Good);
             }
         }
 
         private void CommandSendDiagnostic()
         {
             Log("command SEND DIAGNOSTIC");
-            int size = scsi_cmdbuf.get_u16be(3);
-            if ((scsi_cmdbuf[1] & 4) != 0)
+            int size = MainStore.ReadUInt16BigEndian(3);
+            if ((MainStore[1] & 4) != 0)
             {
-                scsi_status_complete(SCSIStatus.SS_GOOD);
+                CompleteWithStatus(SCSIStatus.Good);
                 return;
             }
             int pos = 0;
-            scsi_cmdbuf[pos++] = 0;
-            scsi_cmdbuf[pos++] = 6;
-            scsi_cmdbuf[pos++] = 0; // ROM is OK
-            scsi_cmdbuf[pos++] = 0; // RAM is OK
-            scsi_cmdbuf[pos++] = 0; // Data buffer is OK
-            scsi_cmdbuf[pos++] = 0; // Interface is OK
-            scsi_cmdbuf[pos++] = 0;
-            scsi_cmdbuf[pos++] = 0;
+            MainStore[pos++] = 0;
+            MainStore[pos++] = 6;
+            MainStore[pos++] = 0; // ROM is OK
+            MainStore[pos++] = 0; // RAM is OK
+            MainStore[pos++] = 0; // Data buffer is OK
+            MainStore[pos++] = 0; // Interface is OK
+            MainStore[pos++] = 0;
+            MainStore[pos++] = 0;
             if (size > pos) size = pos;
-            scsi_data_in(0, size);
-            scsi_status_complete(SCSIStatus.SS_GOOD);
+            SendData(0, size);
+            CompleteWithStatus(SCSIStatus.Good);
         }
 
         private void CommandReceiveDiagnostic()
         {
             Log("command RECEIVE DIAGNOSTIC RESULTS");
-            int size = scsi_cmdbuf.get_u16be(3);
+            int size = MainStore.ReadUInt16BigEndian(3);
             int pos = 0;
-            scsi_cmdbuf[pos++] = 0;
-            scsi_cmdbuf[pos++] = 6;
-            scsi_cmdbuf[pos++] = 0; // ROM is OK
-            scsi_cmdbuf[pos++] = 0; // RAM is OK
-            scsi_cmdbuf[pos++] = 0; // Data buffer is OK
-            scsi_cmdbuf[pos++] = 0; // Interface is OK
-            scsi_cmdbuf[pos++] = 0;
+            MainStore[pos++] = 0;
+            MainStore[pos++] = 6;
+            MainStore[pos++] = 0; // ROM is OK
+            MainStore[pos++] = 0; // RAM is OK
+            MainStore[pos++] = 0; // Data buffer is OK
+            MainStore[pos++] = 0; // Interface is OK
+            MainStore[pos++] = 0;
             if (size > pos) size = pos;
-            scsi_data_in(0, size);
-            scsi_status_complete(SCSIStatus.SS_GOOD);
+            SendData(0, size);
+            CompleteWithStatus(SCSIStatus.Good);
         }
 
         private int WriteModePage03(int pos)
         {
-            scsi_cmdbuf[pos++] = 0x83; // PS, page id
-            scsi_cmdbuf[pos++] = 0x16; // Page length
-            scsi_cmdbuf.put_u16be(pos, (ushort)(_hdinfo.cylinders * _hdinfo.heads)); // Track/zone
+            MainStore[pos++] = 0x83; // PS, page id
+            MainStore[pos++] = 0x16; // Page length
+            MainStore.WriteUInt16BigEndian(pos, (ushort)(_hdinfo.Cylinders * _hdinfo.Heads)); // Track/zone
             pos += 2;
-            scsi_cmdbuf[pos++] = 0x00; // Alt sect/zone
-            scsi_cmdbuf[pos++] = 0x00;
-            scsi_cmdbuf[pos++] = 0x00; // Alt track/zone
-            scsi_cmdbuf[pos++] = 0x00;
-            scsi_cmdbuf[pos++] = 0x00; // Alt track/volume
-            scsi_cmdbuf[pos++] = 0x00;
-            scsi_cmdbuf.put_u16be(pos, _hdinfo.sectors); // Sectors/track
+            MainStore[pos++] = 0x00; // Alt sect/zone
+            MainStore[pos++] = 0x00;
+            MainStore[pos++] = 0x00; // Alt track/zone
+            MainStore[pos++] = 0x00;
+            MainStore[pos++] = 0x00; // Alt track/volume
+            MainStore[pos++] = 0x00;
+            MainStore.WriteUInt16BigEndian(pos, _hdinfo.SectorsPerTrack); // Sectors/track
             pos += 2;
-            scsi_cmdbuf.put_u16be(pos, _hdinfo.sectorbytes); // Bytes/sector
+            MainStore.WriteUInt16BigEndian(pos, _hdinfo.SectorBytes); // Bytes/sector
             pos += 2;
-            scsi_cmdbuf[pos++] = 0x00; // Interleave
-            scsi_cmdbuf[pos++] = 0x00;
-            scsi_cmdbuf[pos++] = 0x00; // Track skew
-            scsi_cmdbuf[pos++] = 0x00;
-            scsi_cmdbuf[pos++] = 0x00; // Cylinder skew
-            scsi_cmdbuf[pos++] = 0x00;
-            scsi_cmdbuf[pos++] = 0x00; // Sectoring type
-            scsi_cmdbuf[pos++] = 0x00;
-            scsi_cmdbuf[pos++] = 0x00;
-            scsi_cmdbuf[pos++] = 0x00;
+            MainStore[pos++] = 0x00; // Interleave
+            MainStore[pos++] = 0x00;
+            MainStore[pos++] = 0x00; // Track skew
+            MainStore[pos++] = 0x00;
+            MainStore[pos++] = 0x00; // Cylinder skew
+            MainStore[pos++] = 0x00;
+            MainStore[pos++] = 0x00; // Sectoring type
+            MainStore[pos++] = 0x00;
+            MainStore[pos++] = 0x00;
+            MainStore[pos++] = 0x00;
             return pos;
         }
 
         private int WriteModePage04(int pos)
         {
-            scsi_cmdbuf[pos++] = 0x84; // PS, page id
-            scsi_cmdbuf[pos++] = 0x16; // Page length
-            scsi_cmdbuf.put_u24be(pos, _hdinfo.cylinders);
+            MainStore[pos++] = 0x84; // PS, page id
+            MainStore[pos++] = 0x16; // Page length
+            MainStore.WriteUInt24BigEndian(pos, _hdinfo.Cylinders);
             pos += 3;
-            scsi_cmdbuf[pos++] = _hdinfo.heads;
-            scsi_cmdbuf[pos++] = 0x00; // Starting cylinder - write precomp
-            scsi_cmdbuf[pos++] = 0x00;
-            scsi_cmdbuf[pos++] = 0x00;
-            scsi_cmdbuf[pos++] = 0x00; // Starting cylinder - reduced write current
-            scsi_cmdbuf[pos++] = 0x00;
-            scsi_cmdbuf[pos++] = 0x00;
-            scsi_cmdbuf[pos++] = 0x00; // Drive step rate
-            scsi_cmdbuf[pos++] = 0x00;
-            scsi_cmdbuf[pos++] = 0x00; // Landing zone cylinder
-            scsi_cmdbuf[pos++] = 0x00;
-            scsi_cmdbuf[pos++] = 0x00;
-            scsi_cmdbuf[pos++] = 0x00; // RPL
-            scsi_cmdbuf[pos++] = 0x00; // Rotational offset
-            scsi_cmdbuf[pos++] = 0x00; // Reserved
-            scsi_cmdbuf.put_u16be(pos, _config.RotationRateRPM); // Medium rotation rate
+            MainStore[pos++] = _hdinfo.Heads;
+            MainStore[pos++] = 0x00; // Starting cylinder - write precomp
+            MainStore[pos++] = 0x00;
+            MainStore[pos++] = 0x00;
+            MainStore[pos++] = 0x00; // Starting cylinder - reduced write current
+            MainStore[pos++] = 0x00;
+            MainStore[pos++] = 0x00;
+            MainStore[pos++] = 0x00; // Drive step rate
+            MainStore[pos++] = 0x00;
+            MainStore[pos++] = 0x00; // Landing zone cylinder
+            MainStore[pos++] = 0x00;
+            MainStore[pos++] = 0x00;
+            MainStore[pos++] = 0x00; // RPL
+            MainStore[pos++] = 0x00; // Rotational offset
+            MainStore[pos++] = 0x00; // Reserved
+            MainStore.WriteUInt16BigEndian(pos, _config.RotationRateRPM); // Medium rotation rate
             pos += 2;
-            scsi_cmdbuf[pos++] = 0x00;
-            scsi_cmdbuf[pos++] = 0x00;
+            MainStore[pos++] = 0x00;
+            MainStore[pos++] = 0x00;
             return pos;
         }
 
         private int WriteModePage30(int pos)
         {
-            scsi_cmdbuf[pos++] = 0xb0; // PS, page id
-            scsi_cmdbuf[pos++] = 0x16; // Page length
+            MainStore[pos++] = 0xb0; // PS, page id
+            MainStore[pos++] = 0x16; // Page length
             byte[] apple = { (byte)'A', (byte)'P', (byte)'P', (byte)'L', (byte)'E',
                              (byte)' ', (byte)'C', (byte)'O', (byte)'M', (byte)'P',
                              (byte)'U', (byte)'T', (byte)'E', (byte)'R', (byte)',',
                              (byte)' ', (byte)'I', (byte)'N', (byte)'C', (byte)' ',
                              (byte)' ', (byte)' ' };
             for (int i = 0; i < apple.Length; i++)
-                scsi_cmdbuf[pos++] = apple[i];
+                MainStore[pos++] = apple[i];
             return pos;
         }
 

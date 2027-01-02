@@ -185,7 +185,7 @@ namespace RetroCore.Chips.Motorola.RTC.MC146818
 
         /// <inheritdoc/>
         /// <remarks>Debug-safe read — identical value to <see cref="ReadPort"/> but never clears Register C's flags.</remarks>
-        public byte PeekPort(uint port) => ReadImpl(port, peek: true);
+        public override byte PeekPort(uint port) => ReadImpl(port, peek: true);
 
         /// <summary>
         /// Read an indexed register without side effects, for the debugger and the chip browser.

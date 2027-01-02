@@ -48,21 +48,18 @@ namespace RetroCore.CPU.ND500.Tests.Instructions
         }
 
         /// <summary>
-        /// The bit test sets the carry in the ND-500 (manual 10.11) and not in the ND-5000 (microcode B30, 003243).
+        /// The bit test sets the carry on both machines (manual 10.11, and the tables of Norsk Data's test program, N500-VERIFY, module SIARITH).
         /// </summary>
         /// <param name="generation">
         /// The machine.
         /// </param>
-        /// <param name="carry">
-        /// The carry afterwards.
-        /// </param>
-        [TestCase(Nd500Generation.ND500, true)]
-        [TestCase(Nd500Generation.ND5000, false)]
-        public void BitTest_CarryFollowsTheMachine(Nd500Generation generation, bool carry)
+        [TestCase(Nd500Generation.ND500)]
+        [TestCase(Nd500Generation.ND5000)]
+        public void BitTest_SetsTheCarry(Nd500Generation generation)
         {
             CpuND500 cpu = Run(new byte[] { 0x41, 0xD1 }, 0, 1, generation);
 
-            Assert.That(cpu.regs.ST.C, Is.EqualTo(carry));
+            Assert.That(cpu.regs.ST.C, Is.True);
         }
 
         /// <summary>
@@ -131,22 +128,19 @@ namespace RetroCore.CPU.ND500.Tests.Instructions
         }
 
         /// <summary>
-        /// F BICONV of 1.0 gives the bit 1. The ND-500 leaves S off; the ND-5000 saves the status at the width of one bit, so S is on.
+        /// F BICONV of 1.0 gives the bit 1 and S off on both machines, as the tables of Norsk Data's test program have it (N500-VERIFY, module FLOAT-CONV-F).
         /// </summary>
         /// <param name="generation">
         /// The machine.
         /// </param>
-        /// <param name="sign">
-        /// The sign bit afterwards.
-        /// </param>
-        [TestCase(Nd500Generation.ND500, false)]
-        [TestCase(Nd500Generation.ND5000, true)]
-        public void FloatToBit_SignFollowsTheMachine(Nd500Generation generation, bool sign)
+        [TestCase(Nd500Generation.ND500)]
+        [TestCase(Nd500Generation.ND5000)]
+        public void FloatToBit_HasNoSign(Nd500Generation generation)
         {
             CpuND500 cpu = Run(new byte[] { 0xFD, 0x58, 0xD1, 0xD0 }, 0, 0, generation, 0x40400000);
 
             Assert.That(cpu.regs.I1, Is.EqualTo(1u), "the bit");
-            Assert.That(cpu.regs.ST.S, Is.EqualTo(sign), "sign");
+            Assert.That(cpu.regs.ST.S, Is.False, "sign");
         }
 
         /// <summary>
@@ -248,8 +242,8 @@ namespace RetroCore.CPU.ND500.Tests.Instructions
         }
 
         /// <summary>
-        /// A number exactly halfway made whole: F1 INTR and F WCONR. The ND-500 adds one at the bit below the last and cuts off, so it goes
-        /// away from zero; the ND-5000 goes to the even neighbour.
+        /// A number exactly halfway made whole by F WCONR goes away from zero on both machines. 0.5 and 1.5 are in the tables of Norsk Data's test program for the
+        /// ND-500 and the ND-5000 (N500-VERIFY, module FLOAT-CONR).
         /// </summary>
         /// <param name="generation">
         /// The machine.
@@ -264,20 +258,64 @@ namespace RetroCore.CPU.ND500.Tests.Instructions
         [TestCase(Nd500Generation.ND500, 0x40900000u, 3)]
         [TestCase(Nd500Generation.ND500, 0xC0900000u, -3)]
         [TestCase(Nd500Generation.ND500, 0x40600000u, 2)]
-        [TestCase(Nd500Generation.ND5000, 0x40000000u, 0)]
-        [TestCase(Nd500Generation.ND5000, 0x40900000u, 2)]
-        [TestCase(Nd500Generation.ND5000, 0xC0900000u, -2)]
+        [TestCase(Nd500Generation.ND5000, 0x40000000u, 1)]
+        [TestCase(Nd500Generation.ND5000, 0x40900000u, 3)]
+        [TestCase(Nd500Generation.ND5000, 0xC0900000u, -3)]
         [TestCase(Nd500Generation.ND5000, 0x40600000u, 2)]
-        public void HalfwayMadeWhole_FollowsTheMachine(Nd500Generation generation, uint number, int whole)
+        public void HalfwayMadeWhole_GoesAwayFromZero(Nd500Generation generation, uint number, int whole)
         {
             // F WCONR F2 to W1
             CpuND500 cpu = Run(new byte[] { 0xFE, 0x74, 0xD1, 0xD0 }, 0x55555555, 0, generation, number);
             Assert.That((int)cpu.regs.I1, Is.EqualTo(whole), "WCONR");
+        }
 
-            // F1 INTR F2: the same number in float format
-            cpu = Run(new byte[] { 0xFE, 0x68, 0xD1 }, 0, 0, generation, number);
+        /// <summary>
+        /// F1 INTR of a number exactly halfway goes away from zero on both machines. 12.5 is the value in the table of Norsk Data's test program (N500-VERIFY,
+        /// module FLOAT-FUNC).
+        /// </summary>
+        /// <param name="generation">
+        /// The machine.
+        /// </param>
+        /// <param name="number">
+        /// The float: 0.5, 2.5, -2.5, 1.5, 12.5.
+        /// </param>
+        /// <param name="whole">
+        /// The whole number afterwards, in float format.
+        /// </param>
+        [TestCase(Nd500Generation.ND500, 0x40000000u, 1)]
+        [TestCase(Nd500Generation.ND500, 0x40900000u, 3)]
+        [TestCase(Nd500Generation.ND500, 0xC0900000u, -3)]
+        [TestCase(Nd500Generation.ND500, 0x40600000u, 2)]
+        [TestCase(Nd500Generation.ND500, 0x41240000u, 13)]
+        [TestCase(Nd500Generation.ND5000, 0x40000000u, 1)]
+        [TestCase(Nd500Generation.ND5000, 0x40900000u, 3)]
+        [TestCase(Nd500Generation.ND5000, 0xC0900000u, -3)]
+        [TestCase(Nd500Generation.ND5000, 0x40600000u, 2)]
+        [TestCase(Nd500Generation.ND5000, 0x41240000u, 13)]
+        public void HalfwayByIntr_GoesAwayFromZero(Nd500Generation generation, uint number, int whole)
+        {
+            CpuND500 cpu = Run(new byte[] { 0xFE, 0x68, 0xD1 }, 0, 0, generation, number);
             uint inFloat = (uint)ND500ExactFloat.FromExact(whole < 0, System.Math.Abs(whole), 0, false);
             Assert.That(cpu.regs.A1, Is.EqualTo(inFloat), "INTR");
+        }
+
+        /// <summary>
+        /// ST1 := all ones but the top bit, then ST1 =: to a register. The ND-500 keeps ATR, ATW and AZ (bits 22 to 24) until the next read or write of data; in the
+        /// ND-5000 they are off. The values are those of N500-VERIFY, module LOADWORD.
+        /// </summary>
+        /// <param name="generation">
+        /// The machine.
+        /// </param>
+        /// <param name="stored">
+        /// The status stored.
+        /// </param>
+        [TestCase(Nd500Generation.ND500, 0x3FC1FFE0u)]
+        [TestCase(Nd500Generation.ND5000, 0x3E01FFE0u)]
+        public void StatusLoaded_AddressTrapBitsFollowTheMachine(Nd500Generation generation, uint stored)
+        {
+            CpuND500 cpu = Run(new byte[] { 0xFD, 0xB9, 0xD1, 0xFD, 0xC3, 0xD0 }, 0, 0x7FFFFFFF, generation);
+            cpu.ExecuteOne();
+            Assert.That(cpu.regs.I1, Is.EqualTo(stored));
         }
 
         private static CpuND500 Run(byte[] code, uint first, uint second, Nd500Generation generation, uint floating = 0, uint extension = 0)

@@ -65,8 +65,11 @@ namespace RetroCore.Machines.ZXSpectrum.IO
 
         /// <summary>
         /// Gets or sets what a read of the port gives. The port has nothing to read, so the processor gets whatever
-        /// else is on the data bus; the machine knows what that is. Null reads as $FF.
+        /// else is on the data bus; the machine knows what that is.
         /// </summary>
+        /// <remarks>
+        /// Null reads as $FF.
+        /// </remarks>
         public DataBusReadHandler? OnRead { get; set; }
 
         private bool _locked;
@@ -75,6 +78,9 @@ namespace RetroCore.Machines.ZXSpectrum.IO
         /// <summary>
         /// Construct the paging port.
         /// </summary>
+        /// <param name="name">
+        /// The name tools and the log show for the port.
+        /// </param>
         public Spectrum128PagingPort(string name = "ZX128-Paging") { Name = name; }
 
         /// <inheritdoc/>
@@ -105,15 +111,27 @@ namespace RetroCore.Machines.ZXSpectrum.IO
         /// <summary>
         /// $7FFD decode: A1 = 0, A14 = 1, A15 = 0.
         /// </summary>
+        /// <param name="port">
+        /// The address on the bus during the port cycle.
+        /// </param>
+        /// <returns>
+        /// True when the address is one this port answers.
+        /// </returns>
         public bool IsMappedPort(uint port) => (port & 0xC002) == 0x4000;
 
         /// <summary>
         /// The paging port is write-only; a read gives what <see cref="OnRead"/> says, or $FF.
         /// </summary>
+        /// <param name="port">
+        /// The address on the bus during the port cycle.
+        /// </param>
+        /// <returns>
+        /// The byte the processor gets.
+        /// </returns>
         public byte ReadPort(uint port) => OnRead != null ? OnRead() : (byte)0xFF;
 
         /// <inheritdoc/>
-        public byte PeekPort(uint port) => 0xFF;
+        public override byte PeekPort(uint port) => 0xFF;
 
         /// <inheritdoc/>
         public void WritePort(uint port, byte value)

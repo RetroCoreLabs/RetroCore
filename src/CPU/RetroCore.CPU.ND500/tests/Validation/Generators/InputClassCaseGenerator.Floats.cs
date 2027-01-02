@@ -543,7 +543,7 @@ namespace RetroCore.CPU.ND500.Tests.Validation.Generators
         /// "The result is not rounded." Integers lose their upper bits, and O tells that the number did not fit; Z and S follow the bits that are stored (6.5.1, O).
         ///
         /// Not tried:
-        ///  - a float number that does not fit in a word: what is stored then is not in the manual;
+        ///  - a float number that does not fit in a word: what is stored then is not in the manual (<see cref="AddLargeDoubleCases"/> has those of Norsk Data's test program);
         ///  - D FCONV when the lower half is all ones: the ND-500 adds one to the last bit there (MC 002756B), the manual does not.
         /// A float number that fits in a word but not in the byte or halfword loses its upper bits as a word does, and O tells it: ND-500 MC 002726B to 002735B,
         /// ND-5000 MC5000 027550B to 027552B and 027573B to 027575B.
@@ -607,7 +607,12 @@ namespace RetroCore.CPU.ND500.Tests.Validation.Generators
                 }
                 else
                 {
-                    BigInteger whole = WholeOf(value, rounded);
+                    // D without rounding: the ND-500 adds 1 to the last bit first (MC 002744B to 002751B; N500-VERIFY, module FLOAT-CONV-F). From exponent 320 on the
+                    // number is not moved any more, so its low bits are stored as they stand.
+                    ulong used = from == 5 && !rounded ? source + 1 : source;
+                    BigInteger whole = from == 5 && ((used >> 54) & 0x1FF) > 319
+                        ? ((used & 0x003FFFFFFFFFFFFF) | 1ul << 54) * (BigInteger)256 * (used >> 63 != 0 ? -1 : 1)
+                        : WholeOf(from == 5 ? ValueOf(used, from) : value, rounded);
                     BigInteger limit = BigInteger.One << (s_typeBits[to] - 1);
                     bool fits = whole >= -limit && whole < limit;
                     // A number that does not fit: the low part is stored and O is set (ND500: MC 002726B, 002732B, 002736B; MC5000 023636B to 023736B, 027542B to 027616B).

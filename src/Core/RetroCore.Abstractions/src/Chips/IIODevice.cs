@@ -27,16 +27,12 @@ namespace RetroCore.Abstractions.Chips
         /// dumpers) so peeking at a status register doesn't accidentally
         /// clear it. NEVER called on the normal execution/boot path — only by
         /// debug surfaces — so overriding it cannot change emulation behaviour.
-        /// <para>Default implementation forwards to <see cref="ReadPort"/>.
-        /// MUST be overridden whenever the real <see cref="ReadPort"/> has ANY
-        /// side effect — FIFO advance, interrupt/flag clear, register-pointer
-        /// move, etc. Before relying on the default, check the chip's ReadPort
-        /// for such effects; if present, override here to return the same value
-        /// while skipping every mutation. A register so affected should also be
-        /// tagged <c>RegisterAccess.ReadHasSideEffects</c>.</para>
+        /// <para>Every device writes its own. It gives the value <see cref="ReadPort"/> would give and leaves out
+        /// everything else that read does: moving on a queue, clearing a flag or an interrupt, moving a register pointer.
+        /// A register whose real read does such a thing is tagged <c>RegisterAccess.ReadHasSideEffects</c>.</para>
         /// </summary>
         /// <param name="port">I/O port to peek.</param>
-        byte PeekPort(uint port) => ReadPort(port);
+        byte PeekPort(uint port);
 
         /// <summary>Write one byte to the given I/O port.</summary>
         void WritePort(uint port, byte value);

@@ -78,7 +78,7 @@ namespace RetroCore.Chips.Ibm.Video.Vga
         /// <see cref="ReadPort"/>. Like a read, it brings the raster counter up to this
         /// moment first.
         /// </remarks>
-        public byte PeekPort(uint port)
+        public override byte PeekPort(uint port)
         {
             _wake?.Invoke();
             return ReadPortImpl(port, peek: true);

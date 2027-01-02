@@ -423,6 +423,10 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
         /// <param name="function">The number of the function.</param>
         [TestCase((ushort)0xFF4F, 0x40u)]
         [TestCase((ushort)0xFF4F, 0u)]
+        [TestCase((ushort)0xFF4F, 0x38u, Description = "70B has a word in the table, 012730B, which is the illegal instruction")]
+        [TestCase((ushort)0xFF47, 3u, Description = "177507B has words in its table for 3 and 4 too, 012632B and 012633B, which are the illegal instruction")]
+        [TestCase((ushort)0xFF47, 4u)]
+        [TestCase((ushort)0xFF47, 5u)]
         [TestCase((ushort)0xFF4D, 1u, Description = "177515B, the double precision functions, are not in this microprogram")]
         public void NotAFunction(ushort opcode, uint function)
         {
@@ -441,13 +445,13 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
         }
 
         /// <summary>
-        /// VADD, VSUB, VMUL and VDIV when one element overflows, underflows or is divided by zero: the function stores a fixed value for that element, sets
+        /// VADD, VSUB, VMUL and VDIV when one element overflows, underflows or is divided by zero: the function stores what the remarks say, sets
         /// the bit in status register 1 and goes on with the next element.
         /// </summary>
         /// <remarks>
         /// <para>
         /// Read in the microprogram; the manual says nothing about it. An overflow gives the largest number with the sign of the result and bit 14
-        /// (012773B, 013004B, 013016B, 013033B, 012741B). VMUL and VDIV also look for an underflow, which gives zero and bit 13 (013017B, 013034B); VADD
+        /// (012773B, 013004B, 013016B, 013033B, 012741B). VMUL and VDIV also look for an underflow, which gives zero with the sign and bit 13 (013017B, 013034B); VADD
         /// and VSUB do not look for it.
         /// </para>
         /// <para>
@@ -477,6 +481,8 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
         [TestCase(3u, 0x7EC00000u, 0x7EC00000u, 0x7FFFFFFFu, 1u << 14, Description = "VMUL, overflow")]
         [TestCase(3u, 0xFEC00000u, 0x7EC00000u, 0xFFFFFFFFu, 1u << 14, Description = "VMUL, overflow of a negative product")]
         [TestCase(3u, 0x01C00000u, 0x01C00000u, 0u, 1u << 13, Description = "VMUL, underflow")]
+        [TestCase(3u, 0x81C00000u, 0x01C00000u, 0x80000000u, 1u << 13, Description = "VMUL, underflow of a negative product")]
+        [TestCase(4u, 0xFEC00000u, 0x01C00000u, 0x80000000u, 1u << 13, Description = "VDIV, underflow of a negative quotient")]
         [TestCase(4u, 0x01C00000u, 0x7EC00000u, 0x7FFFFFFFu, 1u << 14, Description = "VDIV, overflow")]
         [TestCase(4u, 0x81C00000u, 0x7EC00000u, 0xFFFFFFFFu, 1u << 14, Description = "VDIV, overflow of a negative quotient")]
         [TestCase(4u, 0x7EC00000u, 0x01C00000u, 0u, 1u << 13, Description = "VDIV, underflow")]
@@ -493,6 +499,61 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
             uint[] result = Run(0xFF4F, function, [VA, 1, VB, 1, VC, 1, 3], [F(2), a, F(4)], [F(8), b, F(16)], 3, inspect: cpu => seen = cpu.Regs.S1 & Errors);
             Assert.That((result[0].ToString("X8"), result[1].ToString("X8"), result[2].ToString("X8"), seen.ToString("X")),
                 Is.EqualTo((before.ToString("X8"), expected.ToString("X8"), after.ToString("X8"), status.ToString("X"))));
+        }
+
+        /// <summary>
+        /// VSMUL, VSQ and VSSQ when one product is out of range: the word that stores the element takes what the arithmetic unit gives, the bit in status
+        /// register 1 is set and the next element follows.
+        /// </summary>
+        /// <remarks>
+        /// 013142B and 014105B store and ask for MFUFO, 012736B asks for MFU: 012740B sets bit 13, 012741B sets bit 14. An underflow gives zero with the
+        /// sign of the product (ND-05.009.4, 7.2.5 and the description of the trap), an overflow all ones with the sign (the table on 5014 sheet 5).
+        /// </remarks>
+        /// <param name="function">
+        /// The number of the function.
+        /// </param>
+        /// <param name="element">
+        /// The middle element.
+        /// </param>
+        /// <param name="scalar">
+        /// The scalar of VSMUL.
+        /// </param>
+        /// <param name="expected">
+        /// The middle element of the result.
+        /// </param>
+        /// <param name="status">
+        /// The bit of status register 1.
+        /// </param>
+        [TestCase(0x1Bu, 0x7EC00000u, 0x7EC00000u, 0x7FFFFFFFu, 1u << 14, Description = "VSMUL, overflow")]
+        [TestCase(0x1Bu, 0xFEC00000u, 0x7EC00000u, 0xFFFFFFFFu, 1u << 14, Description = "VSMUL, overflow of a negative product")]
+        [TestCase(0x1Bu, 0x01C00000u, 0x01C00000u, 0u, 1u << 13, Description = "VSMUL, underflow")]
+        [TestCase(0x1Bu, 0x81C00000u, 0x01C00000u, 0x80000000u, 1u << 13, Description = "VSMUL, underflow of a negative product")]
+        [TestCase(0x22u, 0x7EC00000u, 0u, 0x7FFFFFFFu, 1u << 14, Description = "VSQ, overflow")]
+        [TestCase(0x22u, 0x81C00000u, 0u, 0u, 1u << 13, Description = "VSQ, underflow")]
+        [TestCase(0x09u, 0xFEC00000u, 0u, 0xFFFFFFFFu, 1u << 14, Description = "VSSQ, overflow")]
+        [TestCase(0x09u, 0x81C00000u, 0u, 0x80000000u, 1u << 13, Description = "VSSQ, underflow")]
+        public void ProductOutOfRange_IsStoredAsTheUnitGivesIt(uint function, uint element, uint scalar, uint expected, uint status)
+        {
+            const uint Errors = (1u << 12) | (1u << 13) | (1u << 14);
+            uint seen = 0;
+            uint[] block = function == 0x1B ? [VA, 1, VB, VC, 1, 3] : [VA, 1, VC, 1, 3];
+            uint around = function == 0x1B ? F(Float500.ToDouble(scalar) * 3) : F(9);
+            uint[] result = Run(0xFF4F, function, block, [F(3), element, F(3)], [scalar], 3, inspect: cpu => seen = cpu.Regs.S1 & Errors);
+            Assert.That((result[0].ToString("X8"), result[1].ToString("X8"), result[2].ToString("X8"), seen.ToString("X")),
+                Is.EqualTo((around.ToString("X8"), expected.ToString("X8"), around.ToString("X8"), status.ToString("X"))));
+        }
+
+        /// <summary>
+        /// VAVGABS when the sum is too large: it stays at the largest number, which is then divided by the count, and bit 14 of status register 1 is set (014447B,
+        /// 014450B, 012741B).
+        /// </summary>
+        [Test]
+        public void SumOutOfRange_IsTheLargestNumber()
+        {
+            const uint Errors = (1u << 12) | (1u << 13) | (1u << 14);
+            uint seen = 0;
+            uint[] result = Run(0xFF4F, 0x13, [VA, 1, VC, 3], [0x7FC00000, 0xFFC00000, F(1)], [], 1, inspect: cpu => seen = cpu.Regs.S1 & Errors);
+            Assert.That((result[0].ToString("X8"), seen), Is.EqualTo((F(Float500.ToDouble(0x7FFFFFFF) / 3).ToString("X8"), 1u << 14)));
         }
 
         /// <summary>
@@ -519,6 +580,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
         [TestCase(0x7EC00000u, 0x01C00000u, 0x7FFFFFFFu, 1u << 14, Description = "overflow")]
         [TestCase(0xFEC00000u, 0x01C00000u, 0xFFFFFFFFu, 1u << 14, Description = "overflow of a negative quotient")]
         [TestCase(0x01C00000u, 0x7EC00000u, 0u, 1u << 13, Description = "underflow")]
+        [TestCase(0x81C00000u, 0x7EC00000u, 0x80000000u, 1u << 13, Description = "underflow of a negative quotient")]
         [TestCase(0x40A00000u, 0u, 0u, 1u << 12, Description = "3 divided by zero")]
         [TestCase(0xC0A00000u, 0u, 0u, 1u << 12, Description = "-3 divided by zero")]
         [TestCase(0u, 0u, 0u, 1u << 12, Description = "zero divided by zero")]
@@ -552,6 +614,15 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
             uint[] result = Run(0xFF4F, 0x0B, [VA, 1, VC, 1, 3], F(4, element, 9), [], 3, inspect: cpu => seen = cpu.Regs.S1 & (1u << 11));
             Assert.That(result, Is.EqualTo(F(2, 0, 3)));
             Assert.That(seen != 0, Is.EqualTo(invalid));
+        }
+
+        /// <summary>
+        /// VSQRT that ends with an element of zero: the function ends there too, by another word than after a root (014032B).
+        /// </summary>
+        [Test]
+        public void SquareRootOfZero_Last()
+        {
+            Assert.That(Run(0xFF4F, 0x0B, [VA, 1, VC, 1, 3], F(4, 9, 0), [], 3), Is.EqualTo(F(2, 3, 0)));
         }
 
         /// <summary>

@@ -103,6 +103,12 @@ namespace RetroCore.Chips.Sun.Sun4mBus
         /// </exception>
         public byte ReadByte(uint address) => _dataBus.ReadHeld(address, Name);
 
+        /// <inheritdoc/>
+        /// <remarks>
+        /// A real read stops the program when the byte last carried by the data lines is not known. A debug window shows 0xFF then.
+        /// </remarks>
+        public override byte PeekByte(uint address) => _dataBus.TryReadHeld(address, out byte held) ? held : (byte)0xFF;
+
         /// <summary>
         /// Completes the write and stores nothing, as section 7.0.2.2 says; the byte stays on the data lines.
         /// </summary>

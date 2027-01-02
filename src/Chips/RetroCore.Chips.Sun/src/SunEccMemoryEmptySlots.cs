@@ -107,7 +107,7 @@ namespace RetroCore.Chips.Sun
         /// <returns>
         /// 0.
         /// </returns>
-        public byte PeekByte(uint address) => 0;
+        public override byte PeekByte(uint address) => 0;
 
         /// <summary>
         /// Writes a byte where no module answers: the byte is lost.

@@ -99,12 +99,19 @@ namespace RetroCore.Machines.AtariST
     // resolver honours an override chosen here; with none it auto-resolves the first present file
     // below (EmuTOS first, then original TOS) — identical to the previous behaviour.
     [MachineRom("os", Required = true,
-        Description = "Operating-system ROM — EmuTOS (emutos.img, the bundled GPL default) or original Atari TOS (tos.img: 192 KB TOS 1.x / 256 KB TOS 2.x).",
+        Description = "Operating-system ROM — EmuTOS (emutos.img, free, the default) or original Atari TOS (tos.img: 192 KB TOS 1.x / 256 KB TOS 2.x).",
         Files = new[] { "emutos.img", "etos256us.img", "etos256uk.img", "etos256.img", "tos.img", "tos206.img", "tos.rom", "tos206.rom" },
         Sizes = new[] { 196608, 262144 },
         TestedMd5 = "bbed709ea0828284ab1e9d8b23c89a53")]
+    [MachineFreeRom("os", AtariSTFreeRoms.Name,
+        License = AtariSTFreeRoms.License,
+        ProjectUrl = AtariSTFreeRoms.ProjectUrl,
+        Url = AtariSTFreeRoms.Url,
+        FileName = AtariSTFreeRoms.FileName,
+        Size = AtariSTFreeRoms.Size,
+        Sha256 = AtariSTFreeRoms.Sha256)]
     [MachineOption(Name = "rom", Default = "emutos", Values = "emutos|tos",
-        Description = "OS ROM family: emutos (free GPL EmuTOS, bundled, the default) or tos (original Atari TOS from the ROMs folder).")]
+        Description = "OS ROM family: emutos (the free EmuTOS, the default) or tos (original Atari TOS from the ROMs folder).")]
     [MachineOption(Name = "monitor", Default = "monochrome", Values = "color|monochrome",
         Description = "Connected monitor (sensed on MFP GPIP7): monochrome boots 640x400 High; color boots 320x200x16 Low.")]
     // Host-cursor visibility, the same option the Macintosh offers (name and parsing shared
@@ -206,7 +213,7 @@ namespace RetroCore.Machines.AtariST
         private bool _colorMonitor = false;
 
         // The OS-ROM family currently installed. EmuTOS is the default because it
-        // is free and GPL-licensed (legally bundled with this repo as a ready-to-
+        // is free and GPL-licensed (fetched on request by machine.rom.download as a ready-to-
         // boot ROM), whereas original Atari TOS is copyrighted and must be supplied
         // by the user. ConfigureFromArgs (`--rom=tos` / `--rom=emutos`) re-resolves
         // and reloads the ROM when the user asks for a different family than this.
@@ -757,8 +764,8 @@ namespace RetroCore.Machines.AtariST
         /// <returns>OS ROM bytes for that family, or <see cref="Array.Empty{T}"/> when none exist.</returns>
         private static byte[] AutoResolveRom(AtariSTRom family)
         {
-            // EmuTOS candidate filenames. `emutos.img` is the name this repo ships
-            // the bundled GPL build under; `etos256*.img` are the SourceForge
+            // EmuTOS candidate filenames. `emutos.img` is the name the
+            // download is stored under; `etos256*.img` are the SourceForge
             // release names for the 256 KB English builds (US / UK) that match the
             // $E00000 TOS-2.x layout.
             //

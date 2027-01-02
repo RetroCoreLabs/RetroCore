@@ -221,25 +221,25 @@ namespace RetroCore.Machines.Sun2.Tests
             {
                 if (!On) return;
                 var c = current; var p = previous;
-                if ((c & RetroCore.Buses.SCSI.SCSIControl.S_SEL) != 0 && (p & RetroCore.Buses.SCSI.SCSIControl.S_SEL) == 0)
+                if ((c & RetroCore.Buses.SCSI.SCSIControl.Select) != 0 && (p & RetroCore.Buses.SCSI.SCSIControl.Select) == 0)
                 {
                     Flush();
                     Text.AppendLine($"[{Now()}] SEL data={data:X2} ctl={(int)c:X3} {Where()}");
                 }
-                if ((c & RetroCore.Buses.SCSI.SCSIControl.S_RST) != 0 && (p & RetroCore.Buses.SCSI.SCSIControl.S_RST) == 0)
+                if ((c & RetroCore.Buses.SCSI.SCSIControl.Reset) != 0 && (p & RetroCore.Buses.SCSI.SCSIControl.Reset) == 0)
                 {
                     Flush();
                     Text.AppendLine($"[{Now()}] RST {Where()}");
                 }
-                if ((c & RetroCore.Buses.SCSI.SCSIControl.S_BSY) == 0 && (p & RetroCore.Buses.SCSI.SCSIControl.S_BSY) != 0)
+                if ((c & RetroCore.Buses.SCSI.SCSIControl.Busy) == 0 && (p & RetroCore.Buses.SCSI.SCSIControl.Busy) != 0)
                 {
                     Flush();
                     Text.AppendLine($"[{Now()}] BUS FREE");
                 }
                 uint ph = (uint)c & 7u;
-                bool bsy = (c & RetroCore.Buses.SCSI.SCSIControl.S_BSY) != 0;
+                bool bsy = (c & RetroCore.Buses.SCSI.SCSIControl.Busy) != 0;
                 if (bsy && ph != _phase) { Flush(); _phase = ph; }
-                bool ackRise = (c & RetroCore.Buses.SCSI.SCSIControl.S_ACK) != 0 && (p & RetroCore.Buses.SCSI.SCSIControl.S_ACK) == 0;
+                bool ackRise = (c & RetroCore.Buses.SCSI.SCSIControl.Acknowledge) != 0 && (p & RetroCore.Buses.SCSI.SCSIControl.Acknowledge) == 0;
                 if (bsy && ackRise)
                 {
                     _count++;

@@ -251,8 +251,10 @@ namespace RetroCore.CPU.ND500.Tests.Instructions
         [Test]
         public void DFconr_exponent_zero_gives_zero_and_Z()
         {
-            // Exponent field 0 is exactly zero, whatever the sign and mantissa (7.2.6).
+            // Exponent field 0 is exactly zero, whatever the sign and mantissa (7.2.6). That is the ND-5000. The ND-500 has such a number as too small, see
+            // TestND500_NorskDataTestProgram.
             CpuND500 cpu = NewCpu(out RetroCore.SystemBus.SystemBus mem);
+            cpu.Generation = Servicer.Nd500Generation.ND5000;
             ulong d = D(1, 0, 0x123456789ABCDUL);
             Write32(mem, SrcAddr, (uint)(d >> 32));
             Write32(mem, SrcAddr + 4, (uint)d);

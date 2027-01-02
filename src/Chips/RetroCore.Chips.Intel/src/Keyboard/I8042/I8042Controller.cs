@@ -472,7 +472,7 @@ namespace RetroCore.Chips.Intel.Keyboard.I8042
 
         /// <inheritdoc/>
         /// <remarks>Debug-safe read — same value as <see cref="ReadPort"/> but never consumes the output buffer or lowers IRQ1.</remarks>
-        public byte PeekPort(uint port)
+        public override byte PeekPort(uint port)
             => port == _statusPort ? BuildStatus() : _outputBuffer;
 
         /// <inheritdoc/>

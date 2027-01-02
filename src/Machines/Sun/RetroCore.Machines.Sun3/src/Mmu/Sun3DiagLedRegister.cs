@@ -90,6 +90,12 @@ namespace RetroCore.Machines.Sun3.Mmu
         public byte ReadByte(uint address) => _reg;
 
         /// <inheritdoc/>
+        /// <remarks>
+        /// A read of this part changes nothing, so the debug read gives what the real read gives.
+        /// </remarks>
+        public override byte PeekByte(uint address) => ReadByte(address);
+
+        /// <inheritdoc/>
         public void WriteByte(uint address, byte value) => _reg = value;
     }
 }

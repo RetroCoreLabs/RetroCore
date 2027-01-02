@@ -13,35 +13,6 @@ namespace RetroCore.Chips.WesternDigital.SCSI.WD33C93
     // The commands and the work on the SCSI bus. Section numbers are those of the data sheet.
     public sealed partial class WD33C93A
     {
-        // What the chip does when its counter runs out or the thing it waits for happens.
-        private enum Work
-        {
-            Idle,
-            Answer,
-            WaitBusFree,
-            TakeBus,
-            RaiseSelect,
-            PutAddresses,
-            ReleaseBusy,
-            LookForTarget,
-            WaitForTarget,
-            GiveUpTarget,
-            WaitRequest,
-            HoldAcknowledge,
-            WaitTargetGone
-        }
-
-        // The part of a Select-and-Transfer whose byte is under way.
-        private enum Part
-        {
-            None,
-            Identify,
-            Command,
-            Data,
-            Status,
-            Message
-        }
-
         // Command phase register values, section 7.6.1.
         private const byte PhaseNone = 0x00;
         private const byte PhaseSelected = 0x10;
@@ -83,32 +54,47 @@ namespace RetroCore.Chips.WesternDigital.SCSI.WD33C93
         private int _bytesLeft;            // still to move on the SCSI bus
         private int _hostBytes;            // still to come from the host
 
+        // ── Bus ─────────────────────────────────────────────────────────────
+
+        private SCSIControl Lines => (SCSIControl)_bus.ControlRead();
+
+        private byte CommandPhase
+        {
+            get => _registers[(int)WD33C93Register.CommandPhase];
+            set => _registers[(int)WD33C93Register.CommandPhase] = value;
+        }
+
         /// <summary>
         /// The bus tells of a change of BSY or REQ.
         /// </summary>
-        public override void scsi_ctrl_changed()
+        void IScsiBusChip.LinesChanged()
         {
             SCSIControl lines = (SCSIControl)_bus.ControlRead();
-            if ((lines & SCSIControl.S_REQ) == 0) _requestSeen = false;
+            if ((lines & SCSIControl.Request) == 0) _requestSeen = false;
             // The answer to a selection ends the timeout that is being counted.
-            if (_work == Work.WaitForTarget && (lines & SCSIControl.S_BSY) != 0) _wait = 1;
+            if (_work == Work.WaitForTarget && (lines & SCSIControl.Busy) != 0) _wait = 1;
             else Wake();
         }
 
-        internal override long ClocksUntilStep() => _wait == NoCount ? long.MaxValue : _wait;
+        /// <inheritdoc/>
+        long IScsiBusChip.ClocksUntilStep() => _wait == NoCount ? long.MaxValue : _wait;
 
-        internal override void SkipClocks(long clocks)
+        /// <inheritdoc/>
+        void IScsiBusChip.SkipClocks(long clocks)
         {
             if (_wait != NoCount) _wait -= clocks;
         }
 
-        internal override void Clock()
+        /// <inheritdoc/>
+        void IScsiBusChip.Clock()
         {
             if (_wait == NoCount || --_wait > 0) return;
             _wait = NoCount;
             Step();
             UpdateDmaRequest();
         }
+
+        private static int PhaseOf(SCSIControl lines) => (int)(lines & SCSIControl.PhaseMask);
 
         // Something happened that the chip may wait for. A count that runs goes on.
         private void Wake()
@@ -149,7 +135,7 @@ namespace RetroCore.Chips.WesternDigital.SCSI.WD33C93
                     Abort();
                     break;
                 case WD33C93Command.AssertAtn:
-                    if (_connected) SetLines(SCSIControl.S_ATN, SCSIControl.S_ATN);
+                    if (_connected) SetLines(SCSIControl.Attention, SCSIControl.Attention);
                     break;
                 case WD33C93Command.NegateAck:
                     ReleaseAcknowledge();
@@ -266,7 +252,7 @@ namespace RetroCore.Chips.WesternDigital.SCSI.WD33C93
             _wait = NoCount;
             EmptyBuffer();
             UpdateDmaRequest();
-            _bus.DataWrite(scsi_refid, 0);
+            _bus.DataWrite(0);
             SetLines(0, OwnLines);
         }
 
@@ -292,29 +278,19 @@ namespace RetroCore.Chips.WesternDigital.SCSI.WD33C93
             _abort = false;
             _hostBytes = 0;
             if (!_dataIn) EmptyBuffer();
-            _requestSeen = (Lines & SCSIControl.S_REQ) != 0;
+            _requestSeen = (Lines & SCSIControl.Request) != 0;
             _work = Work.Idle;
             _wait = NoCount;
             Tell((int)status + phase);
         }
 
-        // ── Bus ─────────────────────────────────────────────────────────────
-
-        private SCSIControl Lines => (SCSIControl)_bus.ControlRead();
-
-        private byte CommandPhase
-        {
-            get => _registers[(int)WD33C93Register.CommandPhase];
-            set => _registers[(int)WD33C93Register.CommandPhase] = value;
-        }
-
-        private void SetLines(SCSIControl value, SCSIControl mask) => _bus.ControlWrite(scsi_refid, value, mask);
+        private void SetLines(SCSIControl value, SCSIControl mask) => _bus.ControlWrite(value, mask);
 
         private void ReleaseAcknowledge()
         {
             if (!_acknowledgeHeld) return;
             _acknowledgeHeld = false;
-            SetLines(0, SCSIControl.S_ACK);
+            SetLines(0, SCSIControl.Acknowledge);
         }
 
         private bool IsRunning(WD33C93Command command) => _command == (int)command;
@@ -330,7 +306,7 @@ namespace RetroCore.Chips.WesternDigital.SCSI.WD33C93
                     break;
                 case Work.WaitBusFree:
                     // "BSY, SEL high to BSY low": 12 to 16 clocks (9.2.1).
-                    if ((Lines & (SCSIControl.S_BSY | SCSIControl.S_SEL)) == 0) Next(Work.TakeBus, 12);
+                    if ((Lines & (SCSIControl.Busy | SCSIControl.Select)) == 0) Next(Work.TakeBus, 12);
                     break;
                 case Work.TakeBus: TakeBus(); break;
                 case Work.RaiseSelect: RaiseSelect(); break;
@@ -338,7 +314,7 @@ namespace RetroCore.Chips.WesternDigital.SCSI.WD33C93
                 case Work.ReleaseBusy:
                     // The target may answer 400 ns after BSY went away (9.2.2).
                     Next(Work.LookForTarget, Nanoseconds(400));
-                    SetLines(0, SCSIControl.S_BSY);
+                    SetLines(0, SCSIControl.Busy);
                     break;
                 case Work.LookForTarget: LookForTarget(); break;
                 case Work.WaitForTarget:
@@ -357,7 +333,7 @@ namespace RetroCore.Chips.WesternDigital.SCSI.WD33C93
         {
             if (!_connected || _interrupt) return;
             SCSIControl lines = Lines;
-            if ((lines & SCSIControl.S_BSY) == 0)
+            if ((lines & SCSIControl.Busy) == 0)
             {
                 _connected = false;
                 _acknowledgeHeld = false;
@@ -365,51 +341,49 @@ namespace RetroCore.Chips.WesternDigital.SCSI.WD33C93
                 Tell((int)WD33C93Status.Disconnected);
                 return;
             }
-            if ((lines & SCSIControl.S_REQ) == 0 || _requestSeen || _acknowledgeHeld) return;
+            if ((lines & SCSIControl.Request) == 0 || _requestSeen || _acknowledgeHeld) return;
             _requestSeen = true;
             Tell((int)WD33C93Status.ServiceRequired + PhaseOf(lines));
         }
-
-        private static int PhaseOf(SCSIControl lines) => (int)(lines & SCSIControl.S_PHASE_MASK);
 
         // ── Selection, sections 7.5.1, 9.2.1 and 9.2.2 ──────────────────────
 
         private void TakeBus()
         {
-            if ((Lines & (SCSIControl.S_BSY | SCSIControl.S_SEL)) != 0)
+            if ((Lines & (SCSIControl.Busy | SCSIControl.Select)) != 0)
             {
                 _work = Work.WaitBusFree;
                 return;
             }
-            _bus.DataWrite(scsi_refid, (byte)(1 << scsi_id));
-            SetLines(SCSIControl.S_BSY, SCSIControl.S_BSY);
+            _bus.DataWrite((byte)(1 << _bus.ScsiId));
+            SetLines(SCSIControl.Busy, SCSIControl.Busy);
             Next(Work.RaiseSelect, Nanoseconds(2200));
         }
 
         private void RaiseSelect()
         {
             // The highest address wins the arbitration.
-            if (_bus.DataRead() >> (scsi_id + 1) != 0)
+            if (_bus.DataRead() >> (_bus.ScsiId + 1) != 0)
             {
-                _bus.DataWrite(scsi_refid, 0);
-                SetLines(0, SCSIControl.S_BSY);
+                _bus.DataWrite(0);
+                SetLines(0, SCSIControl.Busy);
                 Next(Work.WaitBusFree, 1);
                 return;
             }
-            SetLines(SCSIControl.S_SEL, SCSIControl.S_SEL);
+            SetLines(SCSIControl.Select, SCSIControl.Select);
             Next(Work.PutAddresses, Nanoseconds(1200));
         }
 
         private void PutAddresses()
         {
             int target = _registers[(int)WD33C93Register.DestinationId] & 7;
-            _bus.DataWrite(scsi_refid, (byte)(1 << scsi_id | 1 << target));
+            _bus.DataWrite((byte)(1 << _bus.ScsiId | 1 << target));
             if (IsRunning(WD33C93Command.SelectWithAtn) || IsRunning(WD33C93Command.SelectWithAtnAndTransfer))
-                SetLines(SCSIControl.S_ATN, SCSIControl.S_ATN);
+                SetLines(SCSIControl.Attention, SCSIControl.Attention);
             Next(Work.ReleaseBusy, Nanoseconds(200));
         }
 
-        private bool TargetAnswered() => (Lines & SCSIControl.S_BSY) != 0;
+        private bool TargetAnswered() => (Lines & SCSIControl.Busy) != 0;
 
         private void LookForTarget()
         {
@@ -427,8 +401,8 @@ namespace RetroCore.Chips.WesternDigital.SCSI.WD33C93
         // Section 7.4.2: the addresses go away while SEL stays, and the target has 200 us more.
         private void WithdrawSelection()
         {
-            _bus.DataWrite(scsi_refid, 0);
-            SetLines(0, SCSIControl.S_BSY);
+            _bus.DataWrite(0);
+            SetLines(0, SCSIControl.Busy);
             Next(Work.GiveUpTarget, Nanoseconds(200_000));
         }
 
@@ -447,8 +421,8 @@ namespace RetroCore.Chips.WesternDigital.SCSI.WD33C93
         {
             _connected = true;
             _requestSeen = false;
-            _bus.DataWrite(scsi_refid, 0);
-            SetLines(0, SCSIControl.S_SEL);
+            _bus.DataWrite(0);
+            SetLines(0, SCSIControl.Select);
             if (IsRunning(WD33C93Command.SelectWithAtn) || IsRunning(WD33C93Command.Select))
             {
                 Finish(WD33C93Status.Selected);
@@ -474,8 +448,8 @@ namespace RetroCore.Chips.WesternDigital.SCSI.WD33C93
         private void LookAtRequest()
         {
             SCSIControl lines = Lines;
-            bool gone = (lines & SCSIControl.S_BSY) == 0;
-            bool request = (lines & SCSIControl.S_REQ) != 0;
+            bool gone = (lines & SCSIControl.Busy) == 0;
+            bool request = (lines & SCSIControl.Request) != 0;
             int phase = PhaseOf(lines);
             bool transferInfo = IsRunning(WD33C93Command.TransferInfo);
             bool ends = gone || _abort || _bytesLeft == 0 || (request && phase != (transferInfo ? _phase : DataIn));
@@ -535,7 +509,7 @@ namespace RetroCore.Chips.WesternDigital.SCSI.WD33C93
 
         private void Send(byte value)
         {
-            _bus.DataWrite(scsi_refid, value);
+            _bus.DataWrite(value);
             Acknowledge();
         }
 
@@ -543,13 +517,13 @@ namespace RetroCore.Chips.WesternDigital.SCSI.WD33C93
         {
             Next(Work.HoldAcknowledge, Math.Max(1, BytePeriod() / 2));
             _acknowledgeHeld = true;
-            SetLines(SCSIControl.S_ACK, SCSIControl.S_ACK);
+            SetLines(SCSIControl.Acknowledge, SCSIControl.Acknowledge);
         }
 
         private void EndByte()
         {
-            if ((Lines & SCSIControl.S_REQ) != 0) return;
-            _bus.DataWrite(scsi_refid, 0);
+            if ((Lines & SCSIControl.Request) != 0) return;
+            _bus.DataWrite(0);
             long period = BytePeriod();
             Next(Work.WaitRequest, Math.Max(1, period - period / 2));
             if (IsRunning(WD33C93Command.TransferInfo)) EndTransferInfoByte();
@@ -576,7 +550,7 @@ namespace RetroCore.Chips.WesternDigital.SCSI.WD33C93
                 return;
             }
             // ATN goes away before the last byte of a message (7.4.4).
-            if (phase == MessageOut && _bytesLeft == 1 && _bufferCount > 0) SetLines(0, SCSIControl.S_ATN);
+            if (phase == MessageOut && _bytesLeft == 1 && _bufferCount > 0) SetLines(0, SCSIControl.Attention);
             MoveBufferByte();
         }
 
@@ -671,7 +645,7 @@ namespace RetroCore.Chips.WesternDigital.SCSI.WD33C93
             byte message = (byte)(0x80 | _registers[(int)WD33C93Register.TargetLun] & 7);
             if ((_registers[(int)WD33C93Register.SourceId] & EnableReselection) != 0) message |= 0x40;
             _part = Part.Identify;
-            SetLines(0, SCSIControl.S_ATN);
+            SetLines(0, SCSIControl.Attention);
             Send(message);
         }
 
@@ -687,8 +661,8 @@ namespace RetroCore.Chips.WesternDigital.SCSI.WD33C93
         {
             _message = _bus.DataRead();
             bool known = done == PhaseStatusDone
-                ? _message == (byte)SCSIMessages.SM_COMMAND_COMPLETE
-                : _message == (byte)SCSIMessages.SM_SAVE_DATA_POINTER || _message == (byte)SCSIMessages.SM_DISCONNECT;
+                ? _message == (byte)SCSIMessages.CommandComplete
+                : _message == (byte)SCSIMessages.SaveDataPointer || _message == (byte)SCSIMessages.Disconnect;
             _part = Part.Message;
             _refuseMessage = !known;
             Acknowledge();
@@ -726,13 +700,13 @@ namespace RetroCore.Chips.WesternDigital.SCSI.WD33C93
                 Finish(WD33C93Status.UnexpectedPhase, MessageIn);
                 return;
             }
-            if (_message == (byte)SCSIMessages.SM_SAVE_DATA_POINTER)
+            if (_message == (byte)SCSIMessages.SaveDataPointer)
             {
                 CommandPhase = PhaseSavedPointer;
                 Finish(WD33C93Status.SaveDataPointer);
                 return;
             }
-            if (_message == (byte)SCSIMessages.SM_DISCONNECT)
+            if (_message == (byte)SCSIMessages.Disconnect)
             {
                 CommandPhase = PhaseDisconnecting;
                 Next(Work.WaitTargetGone, 1);
@@ -752,7 +726,7 @@ namespace RetroCore.Chips.WesternDigital.SCSI.WD33C93
 
         private void LookForBusFree()
         {
-            if ((Lines & SCSIControl.S_BSY) != 0)
+            if ((Lines & SCSIControl.Busy) != 0)
             {
                 if (_abort) Finish(WD33C93Status.TransferAborted, PhaseOf(Lines));
                 return;
@@ -771,6 +745,35 @@ namespace RetroCore.Chips.WesternDigital.SCSI.WD33C93
             CommandPhase = PhaseDisconnected;
             // Without IDI the chip waits here for the target to come back.
             if ((_registers[(int)WD33C93Register.Control] & IntermediateDisconnect) != 0) Finish(WD33C93Status.Disconnected);
+        }
+
+        // What the chip does when its counter runs out or the thing it waits for happens.
+        private enum Work
+        {
+            Idle,
+            Answer,
+            WaitBusFree,
+            TakeBus,
+            RaiseSelect,
+            PutAddresses,
+            ReleaseBusy,
+            LookForTarget,
+            WaitForTarget,
+            GiveUpTarget,
+            WaitRequest,
+            HoldAcknowledge,
+            WaitTargetGone
+        }
+
+        // The part of a Select-and-Transfer whose byte is under way.
+        private enum Part
+        {
+            None,
+            Identify,
+            Command,
+            Data,
+            Status,
+            Message
         }
     }
 }

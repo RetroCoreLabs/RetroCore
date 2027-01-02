@@ -193,6 +193,7 @@ namespace RetroCore.CPU.MC68K
                 value = (value << 8) | cpu.Bus.ReadMemory(physical);
             }
             cpu.AccessBytesBefore = 0;
+            if (cpu.Is060 != 0) CountMisaligned(ref cpu, addr, (uint)bytes, isWrite: false);
             return value;
         }
 
@@ -221,6 +222,7 @@ namespace RetroCore.CPU.MC68K
                 cpu.Bus.WriteMemory(physical, (byte)(value >> ((bytes - 1 - i) * 8)));
             }
             cpu.AccessBytesBefore = 0;
+            if (cpu.Is060 != 0) CountMisaligned(ref cpu, addr, (uint)bytes, isWrite: true);
         }
 
         // The border of two pages is also where the second bus cycle starts: the first cycle ends at an address that
@@ -714,6 +716,7 @@ namespace RetroCore.CPU.MC68K
         {
             if (cpu.Is020Plus != 0)
             {
+                if ((addr & 3) != 0 && cpu.Is060 != 0) CountMisaligned(ref cpu, addr, 4, isWrite: false);
                 if ((addr & 1) != 0) return ReadOddLong(ref cpu, addr);
                 if ((addr & 2) == 0 && cpu.AccessClock!.Is32BitsWide(addr))
                 {
@@ -748,6 +751,7 @@ namespace RetroCore.CPU.MC68K
             uint low = (addr + 2) & cpu.AddressMask;
             if (cpu.Is020Plus != 0)
             {
+                if ((addr & 3) != 0 && cpu.Is060 != 0) CountMisaligned(ref cpu, addr, 4, isWrite: true);
                 if ((addr & 1) != 0)
                 {
                     ClockedWriteOddWord(ref cpu, addr, (ushort)(value >> 16));
@@ -777,6 +781,7 @@ namespace RetroCore.CPU.MC68K
         [MethodImpl(MethodImplOptions.NoInlining)]
         private static ushort ClockedReadOddWord(ref CpuState cpu, uint addr)
         {
+            if (cpu.Is060 != 0) CountMisaligned(ref cpu, addr, 2, isWrite: false);
             ReportAccess(ref cpu, addr, false);
             int high = cpu.Bus.ReadMemory(addr);
             uint low = (addr + 1) & cpu.AddressMask;
@@ -813,6 +818,7 @@ namespace RetroCore.CPU.MC68K
         [MethodImpl(MethodImplOptions.NoInlining)]
         private static void ClockedWriteOddWord(ref CpuState cpu, uint addr, ushort value)
         {
+            if (cpu.Is060 != 0) CountMisaligned(ref cpu, addr, 2, isWrite: true);
             ReportAccess(ref cpu, addr, true);
             cpu.Bus.WriteMemory(addr, (byte)(value >> 8));
             uint low = (addr + 1) & cpu.AddressMask;
@@ -822,6 +828,50 @@ namespace RetroCore.CPU.MC68K
                 cpu.ClocksInTable -= cpu.TableClocksPerCycle;
             }
             cpu.Bus.WriteMemory(low, (byte)value);
+        }
+
+        // M68060 User's Manual, section 10.2, assumption 5: in a cached page an operand that is not aligned takes one clock
+        // more to read, and two to write or to read and write. A long at an odd address comes here again for each of its
+        // words, which are inside the operand that was counted.
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static void CountMisaligned(ref CpuState cpu, uint addr, uint bytes, bool isWrite)
+        {
+            if (cpu.DataCacheOn == 0 || cpu.CacheMode >= Mc68040Caches.NotCached) return;
+            bool isInside = cpu.MisalignedBytes != 0 && addr - cpu.MisalignedAddress <= cpu.MisalignedBytes - bytes;
+            if (isInside && (cpu.MisalignedIsWritten || !isWrite)) return;
+
+            // The write after the read of the same operand brings the two to the two clocks of both.
+            cpu.MisalignedClocks += isWrite && !isInside ? 2 : 1;
+            cpu.MisalignedAddress = addr;
+            cpu.MisalignedBytes = bytes;
+            cpu.MisalignedIsWritten = isWrite;
+        }
+
+        /// <summary>
+        /// Counts a floating point operand of more than one long after its longs were read or written: it is one operand,
+        /// and a double has to be at an address that divides by eight.
+        /// </summary>
+        /// <param name="cpu">
+        /// The CPU state, with the cache mode of the operand.
+        /// </param>
+        /// <param name="clocksBefore">
+        /// <see cref="CpuState.MisalignedClocks"/> before its first long.
+        /// </param>
+        /// <param name="address">
+        /// Its address.
+        /// </param>
+        /// <param name="bytes">
+        /// 8 or 12.
+        /// </param>
+        /// <param name="isWrite">
+        /// True when it was written.
+        /// </param>
+        internal static void CountWideOperand(ref CpuState cpu, int clocksBefore, uint address, int bytes, bool isWrite)
+        {
+            if (cpu.Is060 == 0 || cpu.DataCacheOn == 0) return;
+            uint alignment = bytes == 8 ? 8u : 4u;
+            bool isAligned = (address & (alignment - 1)) == 0 || cpu.CacheMode >= Mc68040Caches.NotCached;
+            cpu.MisalignedClocks = clocksBefore + (isAligned ? 0 : isWrite ? 2 : 1);
         }
 
         /// <summary>

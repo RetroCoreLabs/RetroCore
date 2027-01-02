@@ -522,19 +522,17 @@
                 case 2: // Extended precision (80-bit in 96-bit container)
                     {
                         uint ea = FpuOperandAddress(ref cpu, eaMode, eaReg, 12, postIncrementAfter: true);
-                        ushort signExp = MemoryAccess.ReadWord(ref cpu, ea);
-                        // Skip 2 padding bytes (ea+2, ea+3)
-                        uint mantHi = MemoryAccess.ReadLong(ref cpu, ea + 4);
-                        uint mantLo = MemoryAccess.ReadLong(ref cpu, ea + 8);
-                        return FpuState.ExtendedToDouble(signExp, mantHi, mantLo);
+                        return ReadExtendedFromMem(ref cpu, ea);
                     }
                 case 4: // Word integer
                     return (double)(short)(ushort)EAExecute.ReadEA(ref cpu, eaMode, eaReg, OperationSize.Word);
                 case 5: // Double precision float
                     {
                         uint ea = FpuOperandAddress(ref cpu, eaMode, eaReg, 8, postIncrementAfter: true);
+                        int clocksBefore = cpu.MisalignedClocks;
                         uint hi = MemoryAccess.ReadLong(ref cpu, ea);
                         uint lo = MemoryAccess.ReadLong(ref cpu, ea + 4);
+                        MemoryAccess.CountWideOperand(ref cpu, clocksBefore, ea, 8, isWrite: false);
                         ulong bits64 = ((ulong)hi << 32) | lo;
                         return BitConverter.Int64BitsToDouble((long)bits64);
                     }
@@ -985,8 +983,10 @@
                     {
                         uint ea = FpuOperandAddress(ref cpu, eaMode, eaReg, 8, postIncrementAfter: true);
                         long bits64 = BitConverter.DoubleToInt64Bits(value);
+                        int clocksBefore = cpu.MisalignedClocks;
                         MemoryAccess.WriteLong(ref cpu, ea, (uint)(bits64 >> 32));
                         MemoryAccess.WriteLong(ref cpu, ea + 4, (uint)bits64);
+                        MemoryAccess.CountWideOperand(ref cpu, clocksBefore, ea, 8, isWrite: true);
                         break;
                     }
                 case 6: // Byte integer
@@ -995,11 +995,7 @@
                 case 2: // Extended precision (80-bit in 96-bit container)
                     {
                         uint ea = FpuOperandAddress(ref cpu, eaMode, eaReg, 12, postIncrementAfter: true);
-                        FpuState.DoubleToExtended(value, out ushort signExp, out uint mantHi, out uint mantLo);
-                        MemoryAccess.WriteWord(ref cpu, ea, signExp);
-                        MemoryAccess.WriteWord(ref cpu, ea + 2, 0); // Padding
-                        MemoryAccess.WriteLong(ref cpu, ea + 4, mantHi);
-                        MemoryAccess.WriteLong(ref cpu, ea + 8, mantLo);
+                        WriteExtendedToMem(ref cpu, ea, value);
                         break;
                     }
                 case 3: // Packed decimal (12 bytes), the number of digits in the instruction
@@ -1123,18 +1119,23 @@
 
         private static void WriteExtendedToMem(ref CpuState cpu, uint ea, double value)
         {
+            int clocksBefore = cpu.MisalignedClocks;
             FpuState.DoubleToExtended(value, out ushort signExp, out uint mantHi, out uint mantLo);
             MemoryAccess.WriteWord(ref cpu, ea, signExp);
             MemoryAccess.WriteWord(ref cpu, ea + 2, 0); // Padding
             MemoryAccess.WriteLong(ref cpu, ea + 4, mantHi);
             MemoryAccess.WriteLong(ref cpu, ea + 8, mantLo);
+            MemoryAccess.CountWideOperand(ref cpu, clocksBefore, ea, 12, isWrite: true);
         }
 
         private static double ReadExtendedFromMem(ref CpuState cpu, uint ea)
         {
+            int clocksBefore = cpu.MisalignedClocks;
             ushort signExp = MemoryAccess.ReadWord(ref cpu, ea);
+            // Two bytes of padding.
             uint mantHi = MemoryAccess.ReadLong(ref cpu, ea + 4);
             uint mantLo = MemoryAccess.ReadLong(ref cpu, ea + 8);
+            MemoryAccess.CountWideOperand(ref cpu, clocksBefore, ea, 12, isWrite: false);
             return FpuState.ExtendedToDouble(signExp, mantHi, mantLo);
         }
 

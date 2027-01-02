@@ -146,6 +146,83 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
         }
 
         /// <summary>
+        /// W1 LADDR at and past the end of the array: the address is given all the same with the trap off, K and the descriptor range bit as for a
+        /// load, and the index is not stepped.
+        /// </summary>
+        /// <param name="length">
+        /// Elements in the array.
+        /// </param>
+        /// <param name="k">
+        /// K afterwards.
+        /// </param>
+        /// <param name="outside">
+        /// The descriptor range bit afterwards.
+        /// </param>
+        [TestCase(4u, false, false)]
+        [TestCase(3u, true, false)]
+        [TestCase(2u, true, true)]
+        [TestCase(0u, true, true)]
+        public void LoadAddress_AtTheEnd(uint length, bool k, bool outside)
+        {
+            OracleState s = Run([0xFD, 0x3C, Desc3, At], length, 2, out _);
+            Assert.That((s.X[0], s.X[2], (_status & K) != 0, (_status & DescriptorRange) != 0), Is.EqualTo((Array + 8, 2u, k, outside)));
+        }
+
+        /// <summary>
+        /// The second operand past the end of the array, with the trap off: W MOVE still writes the element and W COMP2 still reads it. The
+        /// microprogram has words of its own for an operand that is not the first (000575B with 000613B, 000565B with 000605B).
+        /// </summary>
+        /// <param name="code">
+        /// W MOVE or W COMP2, with R1 as the first operand.
+        /// </param>
+        /// <param name="length">
+        /// Elements in the array; the index is 3.
+        /// </param>
+        /// <param name="outside">
+        /// The descriptor range bit afterwards.
+        /// </param>
+        [TestCase((byte)0x1A, 4u, false)]
+        [TestCase((byte)0x1A, 3u, true)]
+        [TestCase((byte)0x2E, 4u, false)]
+        [TestCase((byte)0x2E, 3u, true)]
+        public void SecondOperand_AtTheEnd(byte code, uint length, bool outside)
+        {
+            bool move = code == 0x1A;
+            uint register = move ? 0xCAFE0001 : Elements[3];
+            OracleState s = Run([code, 0xD0, Desc3, At], length, 3, out uint[] array, register: register);
+            Assert.That(array, Is.EqualTo(new uint[] { Elements[0], Elements[1], Elements[2], register }));
+            Assert.That((s.X[2], (_status & K) != 0, (_status & DescriptorRange) != 0), Is.EqualTo((4u, true, outside)));
+            Assert.That((_status & (uint)S1Status.Zero) != 0, Is.EqualTo(!move), "equal");
+        }
+
+        /// <summary>
+        /// BY SMVTR with its table through a descriptor: an operand that is an address only and not the first (000567B). The table starts at the
+        /// element that the index points at, and the index is not stepped.
+        /// </summary>
+        /// <remarks>
+        /// 003621B chooses the condition "the destination is in memory" (DATOP) in the word that asks for the table, and 003623B tests it. The words
+        /// for the descriptor run in between and choose the carry, so the microprogram goes to the illegal operand trap.
+        /// </remarks>
+        [Test]
+        public void TableOfAStringMove()
+        {
+            OracleState seed = new OracleState { B = Local };
+            seed.X[2] = 2;
+            OracleRunner.MemCell[] memory =
+            [
+                new OracleRunner.MemCell(Local + 8, 4, 3), new OracleRunner.MemCell(Local + 12, 4, Array),
+                new OracleRunner.MemCell(Local + 16, 4, 3), new OracleRunner.MemCell(Local + 20, 4, Array + 8),
+                new OracleRunner.MemCell(Local + 24, 4, 300), new OracleRunner.MemCell(Local + 28, 4, 0x3000),
+                new OracleRunner.MemCell(Array, 4, 0x01020300), new OracleRunner.MemCell(Array + 8, 4, 0x55555555),
+                new OracleRunner.MemCell(0x3000, 4, 0xE0E1E2E3), new OracleRunner.MemCell(0x3004, 4, 0xE4E5E6E7),
+            ];
+            int words = 0;
+            OracleState s = OracleRunner.RunMicroOnly([0xFD, 0x74, 0x42, 0x44, Desc3, 0x46], seed, memory, [new OracleRunner.MemCell(Array + 8, 4, 0)], out uint[] result,
+                budgetOverride: 2000, microInspect: cpu => words = cpu.ExecCount[0x177]);      // 000567B
+            Assert.That((result[0].ToString("X8"), s.X[0], s.X[1], s.X[2], words), Is.EqualTo(("E3E4E555", 3u, 3u, 2u, 1)));
+        }
+
+        /// <summary>
         /// BI1 := and BI1 =: with a bit array. Bits are counted from the left in a byte when indexed
         /// (chapter 10); AB,ORAB loads the bit number from the index (5106 sheet 5).
         /// </summary>

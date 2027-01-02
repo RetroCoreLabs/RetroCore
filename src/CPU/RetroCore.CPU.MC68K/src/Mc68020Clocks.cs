@@ -36,7 +36,9 @@ namespace RetroCore.CPU.MC68K
             var lines = new Mc68030Clocks.Line[0x10000];
             for (int opcode = 0; opcode < lines.Length; opcode++)
             {
-                lines[opcode] = Adjust(Mc68030Clocks.Lines[opcode], (ushort)opcode, 0);
+                lines[opcode] = IsModuleCall((ushort)opcode)
+                    ? ModuleCall((ushort)opcode, 0)
+                    : Adjust(Mc68030Clocks.Lines[opcode], (ushort)opcode, 0);
             }
             return lines;
         }
@@ -52,7 +54,18 @@ namespace RetroCore.CPU.MC68K
         /// </returns>
         internal static Mc68030Clocks.Line Find(ushort opcode, uint indexWords, uint detail)
         {
+            if (IsModuleCall(opcode)) return ModuleCall(opcode, indexWords);
             return Adjust(Mc68030Clocks.Find(opcode, indexWords, detail), opcode, detail);
+        }
+
+        private static bool IsModuleCall(ushort opcode) => (opcode & 0xFFC0) == 0x06C0;
+
+        // CALLM and RTM of type $00 (9.2.16), which the 68030 does not have: 30 clocks with 8 bus cycles and 19 with 4. A
+        // bus cycle has one clock less here.
+        private static Mc68030Clocks.Line ModuleCall(ushort opcode, uint indexWords)
+        {
+            if ((opcode & 0x30) == 0) return new Mc68030Clocks.Line(1, 0, 19 - 4);
+            return Mc68030Clocks.AfterImmediateWord(opcode, indexWords, new Mc68030Clocks.Line(0, 0, 30 - 8));
         }
 
         /// <summary>

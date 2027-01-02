@@ -45,6 +45,13 @@ namespace RetroCore.Machines.Coco
         private const string TapeSlot = "tape";
         private const string DiskSlot = "disk";
 
+        // The wait of Color BASIC after it has switched the tape motor on, in CPU cycles: X counts from 0 round
+        // to 0 again, 65536 turns of LEAX -1,X (5 cycles) and BNE (3 cycles) ("Color BASIC Unravelled II", page
+        // B13, LA7D1 and LA7D3; the cycle counts from the MC6809 data sheet). 0.586 seconds at 0.894886 MHz. The
+        // ROM waits it before it writes a leader (WRLDR) and before it listens for one (CASON), so on a tape this
+        // ROM wrote the leader starts that long after the motor start.
+        private const long ColorBasicMotorWaitCycles = 65536L * 8;
+
         /// <summary>
         /// Makes sure a disk interface is in the cartridge port before a disk goes in.
         /// </summary>
@@ -100,7 +107,7 @@ namespace RetroCore.Machines.Coco
         {
             Cpu6809 = cpu;
             ModelConfig = modelConfig;
-            _tape = new CasTape(modelConfig.CpuClockHz);
+            _tape = new CasTape(modelConfig.CpuClockHz, ColorBasicMotorWaitCycles);
             _tapeRecorder = new CasTapeRecorder(_tape, modelConfig.CpuClockHz);
             _quickLoader = new CasRomQuickLoader(_tape, bus, cpu);
             Fdc = new CocoDiskController();

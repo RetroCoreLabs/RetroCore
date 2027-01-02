@@ -199,6 +199,12 @@ namespace RetroCore.Machines.CommodoreLCD
         public override byte Read(uint address) => 0xFF;
 
         /// <inheritdoc/>
+        /// <remarks>
+        /// A read of this part changes nothing, so the debug read gives what the real read gives.
+        /// </remarks>
+        public override byte PeekByte(uint address) => Read(address);
+
+        /// <inheritdoc/>
         public override void Write(uint address, byte value) { }
 
         /// <inheritdoc/>

@@ -90,6 +90,6 @@ namespace RetroCore.Buses.NDBus.Memory
         public abstract byte ReadDebug(uint address);
 
         /// <inheritdoc/>
-        byte IMemoryDevice.PeekByte(uint address) => ReadDebug(address);
+        public override byte PeekByte(uint address) => ReadDebug(address);
     }
 }

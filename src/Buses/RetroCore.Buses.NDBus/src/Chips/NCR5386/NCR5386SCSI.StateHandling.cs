@@ -35,13 +35,13 @@ namespace RetroCore.Chips.Ncr.SCSI.NCR5386
         /// <returns>Returns number of clock ticks until next time it should be called</returns>
         int StepState()
         {
-            if (scsi_bus is null) return -1;
+            if (Bus is null) return -1;
             int delay = 0;
 
             byte oid = (byte)(1 << (byte)(regs.sourceID & SourceIDFlags.SOURCE_ID_MASK));
             byte tid = (byte)(1 << regs.destinationID);
 
-            SCSIControl ctrl = (SCSIControl)scsi_bus.ControlRead();
+            SCSIControl ctrl = (SCSIControl)Bus.ControlRead();
 
 
             // Execute loaded command ?
@@ -57,7 +57,7 @@ namespace RetroCore.Chips.Ncr.SCSI.NCR5386
                 return 2; // 
             }
 
-            LogMasked(LogMask.LOG_CONTROL, $"Stepping current-state: {regs.CurrentState}");
+            LogMasked(LogMask.Control, $"Stepping current-state: {regs.CurrentState}");
 
             switch (regs.CurrentState)
             {
@@ -70,8 +70,8 @@ namespace RetroCore.Chips.Ncr.SCSI.NCR5386
 
                 #region Arbitraton Phase
                 case State.ARBITRATE_BUS_FREE:
-                    LogMasked(LogMask.LOG_CONTROL, "arbitration: waiting for bus free");
-                    if (!(ctrl.HasFlag(SCSIControl.S_SEL | SCSIControl.S_BSY | SCSIControl.S_RST)))
+                    LogMasked(LogMask.Control, "arbitration: waiting for bus free");
+                    if (!(ctrl.HasFlag(SCSIControl.Select | SCSIControl.Busy | SCSIControl.Reset)))
                     {
                         regs.CurrentState = State.ARBITRATE_STARTED;
                         delay = SCSI_BUS_FREE;
@@ -79,33 +79,33 @@ namespace RetroCore.Chips.Ncr.SCSI.NCR5386
                     break;
                 case State.ARBITRATE_STARTED:
 
-                    LogMasked(LogMask.LOG_CONTROL, "arbitration: started");
+                    LogMasked(LogMask.Control, "arbitration: started");
 
                     regs.CurrentState = State.ARBITRATE_EVALUATE;
                     delay = SCSI_ARB_DELAY;
 
                     // assert own ID and BSY
-                    scsi_bus.DataWrite(scsi_refid, oid);
-                    scsi_bus.ControlWrite(scsi_refid, SCSIControl.S_BSY, SCSIControl.S_BSY);
+                    Bus.DataWrite(BusSlot, oid);
+                    Bus.ControlWrite(BusSlot, SCSIControl.Busy, SCSIControl.Busy);
 
                     break;
                 case State.ARBITRATE_EVALUATE:
                     // check if SEL asserted, or if there's a higher ID on the bus
-                    byte bus_id = scsi_bus.DataRead();
+                    byte bus_id = Bus.DataRead();
                     byte id_mask = (byte)~((oid - 1) | oid);
-                    if ((ctrl.HasFlag(SCSIControl.S_SEL) || (bus_id & id_mask) != 0))
+                    if ((ctrl.HasFlag(SCSIControl.Select) || (bus_id & id_mask) != 0))
                     {
-                        LogMasked(LogMask.LOG_CONTROL, "arbitration: lost");
+                        LogMasked(LogMask.Control, "arbitration: lost");
 
                         regs.CurrentState = State.ARBITRATE_BUS_FREE;
 
                         // clear data and BSY
-                        scsi_bus.DataWrite(scsi_refid, 0);
-                        scsi_bus.ControlWrite(scsi_refid, 0, SCSIControl.S_BSY);
+                        Bus.DataWrite(BusSlot, 0);
+                        Bus.ControlWrite(BusSlot, 0, SCSIControl.Busy);
                     }
                     else
                     {
-                        LogMasked(LogMask.LOG_CONTROL, "arbitration: won");
+                        LogMasked(LogMask.Control, "arbitration: won");
                         regs.CurrentState = State.SELECTION_START;
                         delay = SCSI_BUS_CLEAR + SCSI_BUS_SETTLE;
                     }
@@ -119,17 +119,17 @@ namespace RetroCore.Chips.Ncr.SCSI.NCR5386
 
                 #region Selection Phase
                 case State.SELECTION_START:
-                    LogMasked(LogMask.LOG_CONTROL, "selection: SEL asserted");
+                    LogMasked(LogMask.Control, "selection: SEL asserted");
                     regs.CurrentState = State.SELECTION_DELAY;
                     delay = SCSI_BUS_SKEW * 2;
 
                     // assert own and target ID and SEL
-                    scsi_bus.DataWrite(scsi_refid, (byte)(oid | tid));
-                    scsi_bus.ControlWrite(scsi_refid, SCSIControl.S_SEL, SCSIControl.S_SEL);
+                    Bus.DataWrite(BusSlot, (byte)(oid | tid));
+                    Bus.ControlWrite(BusSlot, SCSIControl.Select, SCSIControl.Select);
                     break;
 
                 case State.SELECTION_DELAY:
-                    LogMasked(LogMask.LOG_CONTROL, "selection: BSY cleared");
+                    LogMasked(LogMask.Control, "selection: BSY cleared");
                     regs.CurrentState = State.SELECTION_WAIT_BSY;
                     //delay = SCSI_SEL_TIMEOUT;
                     delay = 400;
@@ -137,26 +137,26 @@ namespace RetroCore.Chips.Ncr.SCSI.NCR5386
                     // clear BSY, optionally assert ATN
                     //if (!BIT(m_cmd, 0))
                     if (((byte)regs.command_code & 0x01) == 0)
-                        scsi_bus.ControlWrite(scsi_refid, SCSIControl.S_ATN, SCSIControl.S_BSY | SCSIControl.S_ATN);
+                        Bus.ControlWrite(BusSlot, SCSIControl.Attention, SCSIControl.Busy | SCSIControl.Attention);
                     else
-                        scsi_bus.ControlWrite(scsi_refid, 0, SCSIControl.S_BSY);
+                        Bus.ControlWrite(BusSlot, 0, SCSIControl.Busy);
                     break;
 
                 case State.SELECTION_WAIT_BSY:
-                    if (ctrl.HasFlag(SCSIControl.S_BSY))
+                    if (ctrl.HasFlag(SCSIControl.Busy))
                     {
-                        LogMasked(LogMask.LOG_CONTROL, "selection: BSY asserted by target");
+                        LogMasked(LogMask.Control, "selection: BSY asserted by target");
                         regs.CurrentState = State.SELECTION_COMPLETE;
                         delay = SCSI_BUS_SKEW * 2;
                     }
                     else
                     {
-                        LogMasked(LogMask.LOG_CONTROL, "selection: timed out");
+                        LogMasked(LogMask.Control, "selection: timed out");
 
                         regs.CurrentState = State.IDLE;
 
                         // Clear ATN and SEL on the initiator
-                        scsi_bus.ControlWrite(scsi_refid, 0, SCSIControl.S_ATN | SCSIControl.S_SEL);
+                        Bus.ControlWrite(BusSlot, 0, SCSIControl.Attention | SCSIControl.Select);
 
                         regs.int_reg |= InterruptRegisterFlags.Disconnected;
                         UpdateInt();
@@ -164,7 +164,7 @@ namespace RetroCore.Chips.Ncr.SCSI.NCR5386
                     break;
 
                 case State.SELECTION_COMPLETE:
-                    LogMasked(LogMask.LOG_CONTROL, "selection: complete");
+                    LogMasked(LogMask.Control, "selection: complete");
 
                     regs.ChipState = ChipState.Initiator;
                     regs.CurrentState = State.SELECTION_WAIT_REQ;
@@ -172,10 +172,10 @@ namespace RetroCore.Chips.Ncr.SCSI.NCR5386
 
 
                     // clear data bus
-                    scsi_bus.DataWrite(scsi_refid, 0);
+                    Bus.DataWrite(BusSlot, 0);
 
                     // Clear SEL on the initiator
-                    scsi_bus.ControlWrite(scsi_refid, 0, SCSIControl.S_SEL);
+                    Bus.ControlWrite(BusSlot, 0, SCSIControl.Select);
 
                     regs.int_reg |= InterruptRegisterFlags.FunctionComplete;
                     UpdateInt();
@@ -194,9 +194,9 @@ namespace RetroCore.Chips.Ncr.SCSI.NCR5386
 
 
                     // Wait for REQ
-                    // if ((ctrl & S_REQ) && !m_int_state)
-                    if ((ctrl.HasFlag(SCSIControl.S_REQ)) && (!m_int_state))
-                    //if (ctrl.HasFlag(SCSIControl.S_REQ))
+                    // if ((ctrl & SCSIControl.Request) && !m_int_state)
+                    if ((ctrl.HasFlag(SCSIControl.Request)) && (!m_int_state))
+                    //if (ctrl.HasFlag(SCSIControl.Request))
                     {
                         Log("selection: REQ asserted by target");
                         regs.int_reg |= InterruptRegisterFlags.BusService;
@@ -217,15 +217,15 @@ namespace RetroCore.Chips.Ncr.SCSI.NCR5386
 
                 #region Transfer Info
                 case State.XFI_START:
-                    regs.phase = ctrl & SCSIControl.S_PHASE_MASK;
-                    regs.CurrentState = (ctrl.HasFlag(SCSIControl.S_INP)) ? State.XFI_IN_REQ : State.XFI_OUT_REQ;
+                    regs.phase = ctrl & SCSIControl.PhaseMask;
+                    regs.CurrentState = (ctrl.HasFlag(SCSIControl.Input)) ? State.XFI_IN_REQ : State.XFI_OUT_REQ;
                     break;
 
                 case State.XFI_IN_REQ:
                     // TODO: disconnect
-                    if (ctrl.HasFlag(SCSIControl.S_REQ))
+                    if (ctrl.HasFlag(SCSIControl.Request))
                     {
-                        if (remaining() && (ctrl & SCSIControl.S_PHASE_MASK) == regs.phase)
+                        if (remaining() && (ctrl & SCSIControl.PhaseMask) == regs.phase)
                         {
                             regs.CurrentState = State.XFI_IN_DRQ;
 
@@ -234,7 +234,7 @@ namespace RetroCore.Chips.Ncr.SCSI.NCR5386
                             {
                                 regs.aux_status_reg |= AuxilaryStatusRegisterFlags.DataRegisterFull;
                                 //m_aux_status |= AUX_STATUS_DATA_FULL;
-                                regs.m_dat = scsi_bus.DataRead();
+                                regs.m_dat = Bus.DataRead();
 
                                 if (regs.command_reg_flags.HasFlag(CommandRegisterFlags.DMAMode))
                                     set_dreq(true);
@@ -244,7 +244,7 @@ namespace RetroCore.Chips.Ncr.SCSI.NCR5386
                         }
                         else
                         {
-                            LogMasked(LogMask.LOG_CONTROL, $"xfi_in: {(remaining() ? "phase change" : "transfer complete")}");
+                            LogMasked(LogMask.Control, $"xfi_in: {(remaining() ? "phase change" : "transfer complete")}");
 
                             regs.int_reg |= InterruptRegisterFlags.BusService;
                             regs.CurrentState = State.IDLE;
@@ -257,13 +257,13 @@ namespace RetroCore.Chips.Ncr.SCSI.NCR5386
                 case State.XFI_IN_DRQ:
                     regs.CurrentState = State.XFI_IN_ACK;
 
-                    LogMasked(LogMask.LOG_CONTROL, $"xfi_in: data 0x{regs.m_dat:X2}");
+                    LogMasked(LogMask.Control, $"xfi_in: data 0x{regs.m_dat:X2}");
 
                     // assert ACK
-                    scsi_bus.ControlWrite(scsi_refid, SCSIControl.S_ACK, SCSIControl.S_ACK);
+                    Bus.ControlWrite(BusSlot, SCSIControl.Acknowledge, SCSIControl.Acknowledge);
                     break;
                 case State.XFI_IN_ACK:
-                    if (!(ctrl.HasFlag(SCSIControl.S_REQ)))
+                    if (!(ctrl.HasFlag(SCSIControl.Request)))
                     {
                         regs.CurrentState = State.XFI_IN_REQ;
 
@@ -271,7 +271,7 @@ namespace RetroCore.Chips.Ncr.SCSI.NCR5386
                         {
                             regs.TransferCounter--;
 
-                            LogMasked(LogMask.LOG_CONTROL, $"xfi_in: {regs.TransferCounter} remaining");
+                            LogMasked(LogMask.Control, $"xfi_in: {regs.TransferCounter} remaining");
 
                             if (regs.TransferCounter == 0)
                                 regs.aux_status_reg |= AuxilaryStatusRegisterFlags.TransferCounterZero;
@@ -280,24 +280,24 @@ namespace RetroCore.Chips.Ncr.SCSI.NCR5386
                             regs.sbx = false;
 
                         // clear ACK except after last byte of message input phase
-                        if (!remaining() && (ctrl & SCSIControl.S_PHASE_MASK) == SCSIControl.S_PHASE_MSG_IN)
+                        if (!remaining() && (ctrl & SCSIControl.PhaseMask) == SCSIControl.PhaseMessageIn)
                         {
                             regs.int_reg |= InterruptRegisterFlags.FunctionComplete;
                             regs.CurrentState = State.IDLE;
                             UpdateInt();
                         }
                         else
-                            scsi_bus.ControlWrite(scsi_refid, 0, SCSIControl.S_ACK);
+                            Bus.ControlWrite(BusSlot, 0, SCSIControl.Acknowledge);
                     }
                     else
                         delay = -1;
                     break;
 
                 case State.XFI_OUT_REQ:
-                    if (ctrl.HasFlag(SCSIControl.S_REQ))
+                    if (ctrl.HasFlag(SCSIControl.Request))
                     {
                         // TODO: disconnect
-                        if (remaining() && (ctrl & SCSIControl.S_PHASE_MASK) == regs.phase)
+                        if (remaining() && (ctrl & SCSIControl.PhaseMask) == regs.phase)
                         {
                             regs.CurrentState = State.XFI_OUT_DRQ;
 
@@ -310,7 +310,7 @@ namespace RetroCore.Chips.Ncr.SCSI.NCR5386
                         }
                         else
                         {
-                            LogMasked(LogMask.LOG_CONTROL, $"xfi_out: {(remaining() ? "phase change" : "transfer complete")}");
+                            LogMasked(LogMask.Control, $"xfi_out: {(remaining() ? "phase change" : "transfer complete")}");
                             regs.int_reg |= InterruptRegisterFlags.BusService;
                             regs.CurrentState = State.IDLE;
                             UpdateInt();
@@ -324,17 +324,17 @@ namespace RetroCore.Chips.Ncr.SCSI.NCR5386
                     regs.aux_status_reg &= ~AuxilaryStatusRegisterFlags.DataRegisterFull;
 
 
-                    LogMasked(LogMask.LOG_DATA, $"xfi_out: data 0x{regs.m_dat:X2}");
+                    LogMasked(LogMask.Data, $"xfi_out: data 0x{regs.m_dat:X2}");
 
                     // assert data and ACK
-                    scsi_bus.DataWrite(scsi_refid, regs.m_dat);
-                    if (remaining(1) && (ctrl & SCSIControl.S_PHASE_MASK) == SCSIControl.S_PHASE_MSG_OUT)
-                        scsi_bus.ControlWrite(scsi_refid, SCSIControl.S_ACK, SCSIControl.S_ACK | SCSIControl.S_ATN);
+                    Bus.DataWrite(BusSlot, regs.m_dat);
+                    if (remaining(1) && (ctrl & SCSIControl.PhaseMask) == SCSIControl.PhaseMessageOut)
+                        Bus.ControlWrite(BusSlot, SCSIControl.Acknowledge, SCSIControl.Acknowledge | SCSIControl.Attention);
                     else
-                        scsi_bus.ControlWrite(scsi_refid, SCSIControl.S_ACK, SCSIControl.S_ACK);
+                        Bus.ControlWrite(BusSlot, SCSIControl.Acknowledge, SCSIControl.Acknowledge);
                     break;
                 case State.XFI_OUT_ACK:
-                    if (!(ctrl.HasFlag(SCSIControl.S_REQ)))
+                    if (!(ctrl.HasFlag(SCSIControl.Request)))
                     {
                         if (((byte)regs.command_code & 0x01) != 0)
                             regs.CurrentState = State.XFI_OUT_PAD;
@@ -345,7 +345,7 @@ namespace RetroCore.Chips.Ncr.SCSI.NCR5386
                         {
                             regs.TransferCounter--;
 
-                            LogMasked(LogMask.LOG_CONTROL, $"xfi_out: {regs.TransferCounter} remaining");
+                            LogMasked(LogMask.Control, $"xfi_out: {regs.TransferCounter} remaining");
 
                             if (regs.TransferCounter == 0)
                                 regs.aux_status_reg |= AuxilaryStatusRegisterFlags.TransferCounterZero;
@@ -354,21 +354,21 @@ namespace RetroCore.Chips.Ncr.SCSI.NCR5386
                             regs.sbx = false;
 
                         // clear data and ACK
-                        scsi_bus.DataWrite(scsi_refid, 0);
-                        scsi_bus.ControlWrite(scsi_refid, 0, SCSIControl.S_ACK);
+                        Bus.DataWrite(BusSlot, 0);
+                        Bus.ControlWrite(BusSlot, 0, SCSIControl.Acknowledge);
                     }
                     else
                         delay = -1;
                     break;
                 case State.XFI_OUT_PAD:
-                    if (ctrl.HasFlag(SCSIControl.S_REQ))
+                    if (ctrl.HasFlag(SCSIControl.Request))
                     {
                         // TODO: disconnect
-                        if (remaining() && (ctrl & SCSIControl.S_PHASE_MASK) == regs.phase)
+                        if (remaining() && (ctrl & SCSIControl.PhaseMask) == regs.phase)
                             regs.CurrentState = State.XFI_OUT_DRQ;
                         else
                         {
-                            LogMasked(LogMask.LOG_CONTROL, $"xfi_out: {(remaining() ? "phase change" : "transfer complete")}");
+                            LogMasked(LogMask.Control, $"xfi_out: {(remaining() ? "phase change" : "transfer complete")}");
 
                             regs.int_reg |= InterruptRegisterFlags.BusService;
                             regs.CurrentState = State.IDLE;
@@ -422,7 +422,7 @@ namespace RetroCore.Chips.Ncr.SCSI.NCR5386
         {
             if (m_dreq_state != dreq)
             {
-                LogMasked(LogMask.LOG_IRQ, $"set_dreq {dreq}");
+                LogMasked(LogMask.Interrupt, $"set_dreq {dreq}");
 
                 m_dreq_state = dreq;
                 GenerateDataRequest(m_dreq_state);
@@ -435,13 +435,13 @@ namespace RetroCore.Chips.Ncr.SCSI.NCR5386
         /// </summary>
         void UpdateInt()
         {
-            if (scsi_bus is null) return;
+            if (Bus is null) return;
 
             bool int_state = (regs.int_reg & InterruptRegisterFlags.MASK_VALID_INT) != 0;
 
             if (m_int_state != int_state)
             {
-                LogMasked(LogMask.LOG_IRQ, $"update_int {int_state}");
+                LogMasked(LogMask.Interrupt, $"update_int {int_state}");
 
                 regs.aux_status_reg &= ~(AuxilaryStatusRegisterFlags.MSG | AuxilaryStatusRegisterFlags.CD | AuxilaryStatusRegisterFlags.IO);
 
@@ -450,13 +450,13 @@ namespace RetroCore.Chips.Ncr.SCSI.NCR5386
                     regs.command_reg_flags = 0;
 
                     // latch current phase
-                    SCSIControl ctrl = (SCSIControl)scsi_bus.ControlRead();
+                    SCSIControl ctrl = (SCSIControl)Bus.ControlRead();
 
-                    if (ctrl.HasFlag(SCSIControl.S_MSG))
+                    if (ctrl.HasFlag(SCSIControl.Message))
                         regs.aux_status_reg |= AuxilaryStatusRegisterFlags.MSG;
-                    if (ctrl.HasFlag(SCSIControl.S_CTL))
+                    if (ctrl.HasFlag(SCSIControl.Control))
                         regs.aux_status_reg |= AuxilaryStatusRegisterFlags.CD;
-                    if (ctrl.HasFlag(SCSIControl.S_INP))
+                    if (ctrl.HasFlag(SCSIControl.Input))
                         regs.aux_status_reg |= AuxilaryStatusRegisterFlags.IO;
                 }
 

@@ -36,7 +36,7 @@ namespace RetroCore.Machines.AtariST
     /// time of the host. The expansion connector is not modelled.
     /// </para>
     /// <para>
-    /// The Mega ST shipped with TOS 1.02/1.04, but EmuTOS (the bundled default ROM)
+    /// The Mega ST shipped with TOS 1.02/1.04, but EmuTOS (the default ROM)
     /// runs on every ST-family model, so the Mega ST boots out of the box from the
     /// shared <c>AtariST</c> media folder. The default RAM configuration is the
     /// Mega ST 2 (2 MB).
@@ -62,12 +62,19 @@ namespace RetroCore.Machines.AtariST
     [MediaDirectory(MachineMediaType.HardDisks, "HardDisks", "ACSI hard-disk images (.img)")]
     [MediaDirectory(MachineMediaType.Cartridges, "Cartridges", "Atari ST cartridge ROM images ($FA0000-$FBFFFF, up to 128 KB)")]
     [MachineRom("os", Required = true,
-        Description = "Operating-system ROM — EmuTOS (emutos.img, the bundled GPL default) or original Atari TOS (tos.img: 192 KB TOS 1.x).",
+        Description = "Operating-system ROM — EmuTOS (emutos.img, free, the default) or original Atari TOS (tos.img: 192 KB TOS 1.x).",
         Files = new[] { "emutos.img", "etos256us.img", "etos256uk.img", "etos256.img", "tos.img", "tos206.img", "tos.rom", "tos206.rom" },
         Sizes = new[] { 196608, 262144 },
         TestedMd5 = "bbed709ea0828284ab1e9d8b23c89a53")]
+    [MachineFreeRom("os", AtariSTFreeRoms.Name,
+        License = AtariSTFreeRoms.License,
+        ProjectUrl = AtariSTFreeRoms.ProjectUrl,
+        Url = AtariSTFreeRoms.Url,
+        FileName = AtariSTFreeRoms.FileName,
+        Size = AtariSTFreeRoms.Size,
+        Sha256 = AtariSTFreeRoms.Sha256)]
     [MachineOption(Name = "rom", Default = "emutos", Values = "emutos|tos",
-        Description = "OS ROM family: emutos (free GPL EmuTOS, bundled, the default) or tos (original Atari TOS from the ROMs folder).")]
+        Description = "OS ROM family: emutos (the free EmuTOS, the default) or tos (original Atari TOS from the ROMs folder).")]
     [MachineOption(Name = "monitor", Default = "monochrome", Values = "color|monochrome",
         Description = "Connected monitor (sensed on MFP GPIP7): monochrome boots 640x400 High; color boots 320x200x16 Low.")]
     [MachineHelp("AtariST")]

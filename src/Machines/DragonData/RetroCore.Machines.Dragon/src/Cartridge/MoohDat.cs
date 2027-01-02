@@ -445,7 +445,7 @@ namespace RetroCore.Machines.Dragon.Cartridge
         /// <remarks>
         /// $FF90 and $FF91 show what was written to them, which a program cannot read.
         /// </remarks>
-        public byte PeekByte(uint address)
+        public override byte PeekByte(uint address)
         {
             if (address == Init0Address) return _init0;
             return address == Init1Address ? _init1 : ReadByte(address);

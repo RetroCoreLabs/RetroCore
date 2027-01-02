@@ -107,7 +107,7 @@ namespace RetroCore.Devices.Isa
         /// <returns>
         /// What <see cref="ReadPort"/> would return.
         /// </returns>
-        public byte PeekPort(uint port) => _bus.PeekRegister(AtaRegister.Status);
+        public override byte PeekPort(uint port) => _bus.PeekRegister(AtaRegister.Status);
 
         /// <summary>
         /// Write Device Control: bit 1 (nIEN) masks the interrupt line, bit 2 (SRST) resets the

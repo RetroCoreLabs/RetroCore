@@ -19,10 +19,8 @@ using NUnit.Framework;
 namespace RetroCore.CPU.Z80.Tests
 {
     /// <summary>
-    /// Smoke tests that prove the Z80 shell correctly sits on top of
-    /// <see cref="CpuBase"/> / <see cref="RegistersBase"/>. Same shape as the
-    /// 8080 inheritance tests — the instruction-set layer is not part of
-    /// this scaffolding drop; handlers come in subsequent commits.
+    /// Smoke tests that prove <see cref="CpuZ80"/> correctly sits on top of <see cref="CpuBase"/> and
+    /// <see cref="RegistersBase"/>. Same shape as the 8080 inheritance tests.
     /// </summary>
     [TestFixture]
     public class CpuZ80InheritanceTests
@@ -193,13 +191,11 @@ namespace RetroCore.CPU.Z80.Tests
             public void AttachIODevice(IIODevice device) { }
             public void DetachDevice(string deviceName) { }
             public void EnableIOPortLogging(bool enabled = true) { }
-#pragma warning disable CS0067
-            public event IOPortLogHandler? IOPortAccessed;
-            public event MemoryAccessedHandler? MemoryAccessed;
-            public event IOAccessedHandler? IOAccessed;
-            public event CartridgeChangedHandler? CartridgeInserted;
-            public event CartridgeChangedHandler? CartridgeRemoved;
-#pragma warning restore CS0067
+            public event IOPortLogHandler? IOPortAccessed { add { } remove { } }
+            public event MemoryAccessedHandler? MemoryAccessed { add { } remove { } }
+            public event IOAccessedHandler? IOAccessed { add { } remove { } }
+            public event CartridgeChangedHandler? CartridgeInserted { add { } remove { } }
+            public event CartridgeChangedHandler? CartridgeRemoved { add { } remove { } }
             public void AttachGraphicChip(IChip chip, double frequency, string name, bool frequencyExplicitlySet) { }
             public void InsertCartridge(ICartridge cartridge) { }
             public void RemoveCartridge() { }

@@ -26,7 +26,7 @@ namespace RetroCore.Chips.MOS.Tests
     ///
     /// Register offsets (same layout as the base fixture):
     ///   0=RB  1=RA  2=DDRB 3=DDRA 4=T1CL 5=T1CH 6=T1LL 7=T1LH
-    ///   8=T2CL 9=T2CH A=SR  B=ACR  C=PCR  D=IFR  E=IER  F=RA_ALT
+    ///   8=T2CL 9=T2CH A=SR  B=ACR  C=PCR  D=IFR  E=IER  F=RANoHandshake
     ///
     /// Source: Rockwell R6522 data sheet.
     /// </remarks>
@@ -49,21 +49,21 @@ namespace RetroCore.Chips.MOS.Tests
         private const uint PCR = 0xC;
         private const uint IFR = 0xD;
         private const uint IER = 0xE;
-        private const uint RA_ALT = 0xF;
+        private const uint RANoHandshake = 0xF;
 
         // IER write convention: bit 7 = 1 sets the masked bits, bit 7 = 0 clears them.
-        private const byte IER_SET = 0x80;
-        private const byte IER_CLR = 0x00;
+        private const byte SetEnables = 0x80;
+        private const byte ClearEnables = 0x00;
 
         // ── ACR shift-register-control (SRC) field, bits 4:2 (see ACRFlags) ──
-        private const byte ACR_SRC_DISABLED = 0b000 << 2;   // 0x00
-        private const byte ACR_SRC_IN_T2 = 0b001 << 2;      // 0x04 — shift IN under T2
-        private const byte ACR_SRC_IN_PHI2 = 0b010 << 2;    // 0x08 — shift IN under PHI2
-        private const byte ACR_SRC_IN_EXT = 0b011 << 2;     // 0x0C — shift IN under external CB1
-        private const byte ACR_SRC_OUT_FREE_T2 = 0b100 << 2;// 0x10 — shift OUT free-running at T2 rate
-        private const byte ACR_SRC_OUT_T2 = 0b101 << 2;     // 0x14 — shift OUT under T2
-        private const byte ACR_SRC_OUT_PHI2 = 0b110 << 2;   // 0x18 — shift OUT under PHI2
-        private const byte ACR_SRC_OUT_EXT = 0b111 << 2;    // 0x1C — shift OUT under external CB1
+        private const byte ShiftDisabled = 0b000 << 2;   // 0x00
+        private const byte ShiftInTimer2 = 0b001 << 2;      // 0x04 — shift IN under T2
+        private const byte ShiftInSystemClock = 0b010 << 2;    // 0x08 — shift IN under PHI2
+        private const byte ShiftInExternalClock = 0b011 << 2;     // 0x0C — shift IN under external CB1
+        private const byte ShiftOutFreeRunning = 0b100 << 2;// 0x10 — shift OUT free-running at T2 rate
+        private const byte ShiftOutTimer2 = 0b101 << 2;     // 0x14 — shift OUT under T2
+        private const byte ShiftOutSystemClock = 0b110 << 2;   // 0x18 — shift OUT under PHI2
+        private const byte ShiftOutExternalClock = 0b111 << 2;    // 0x1C — shift OUT under external CB1
 
         /// <summary>
         /// Build a fresh VIA mapped at base 0x0000 (so register offset == absolute
@@ -153,10 +153,10 @@ namespace RetroCore.Chips.MOS.Tests
             via.SetCa1(false);           // sets IFR.CA1
             Assert.That((via.ReadByte(IFR) & (byte)IrqFlags.CA1), Is.Not.EqualTo(0));
 
-            // RA_ALT write must NOT clear the CA1 handshake flag (offset 0xF, no handshake).
-            via.WriteByte(RA_ALT, 0x00);
+            // RANoHandshake write must NOT clear the CA1 handshake flag (offset 0xF, no handshake).
+            via.WriteByte(RANoHandshake, 0x00);
             Assert.That((via.PeekByte(IFR) & (byte)IrqFlags.CA1), Is.Not.EqualTo(0),
-                "Writing RA_ALT must not clear CA1 (no-handshake register)");
+                "Writing RANoHandshake must not clear CA1 (no-handshake register)");
 
             // A normal RA write DOES clear it.
             via.WriteByte(RA, 0x00);
@@ -245,7 +245,7 @@ namespace RetroCore.Chips.MOS.Tests
             // Timer 2 "provides a single interrupt for each write T2C-H operation" (data sheet, "Timer 2
             // One-Shot Mode").
             MOS6522VIA via = NewChip();
-            via.WriteByte(IER, (byte)(IER_SET | (byte)IrqFlags.Timer2));
+            via.WriteByte(IER, (byte)(SetEnables | (byte)IrqFlags.Timer2));
             via.WriteByte(ACR, 0x00);    // T2 timed mode
             via.WriteByte(T2CL, 0x02);
             via.WriteByte(T2CH, 0x00);   // counter loads 0x0002, T2 active
@@ -278,7 +278,7 @@ namespace RetroCore.Chips.MOS.Tests
             // PB6 pulse-counting mode (ACR bit 5 = 1). Each write of T2CH gives one
             // interrupt (data sheet, Timer 2 One-Shot Mode), even though PB6 keeps pulsing.
             MOS6522VIA via = NewChip();
-            via.WriteByte(IER, (byte)(IER_SET | (byte)IrqFlags.Timer2));
+            via.WriteByte(IER, (byte)(SetEnables | (byte)IrqFlags.Timer2));
             via.WriteByte(ACR, 0x20);    // PB6 pulse-counting
             via.WriteByte(T2CL, 0x02);
             via.WriteByte(T2CH, 0x00);
@@ -303,7 +303,7 @@ namespace RetroCore.Chips.MOS.Tests
         {
             // PulsePb6Negative() must be a no-op unless ACR bit 5 = 1.
             MOS6522VIA via = NewChip();
-            via.WriteByte(IER, (byte)(IER_SET | (byte)IrqFlags.Timer2));
+            via.WriteByte(IER, (byte)(SetEnables | (byte)IrqFlags.Timer2));
             via.WriteByte(ACR, 0x00);    // timed mode, NOT pulse-counting
             via.WriteByte(T2CL, 0x02);
             via.WriteByte(T2CH, 0x00);
@@ -318,7 +318,7 @@ namespace RetroCore.Chips.MOS.Tests
         {
             // Loaded with 3, timer 2 times out 5 clocks after the write, not earlier (data sheet, Figure 18).
             MOS6522VIA via = NewChip();
-            via.WriteByte(IER, (byte)(IER_SET | (byte)IrqFlags.Timer2));
+            via.WriteByte(IER, (byte)(SetEnables | (byte)IrqFlags.Timer2));
             via.WriteByte(ACR, 0x00);
             via.WriteByte(T2CL, 0x03);
             via.WriteByte(T2CH, 0x00);
@@ -342,8 +342,8 @@ namespace RetroCore.Chips.MOS.Tests
         public void Sr_Disabled_NeverShifts_EvenWithExternalClockOrTicks()
         {
             MOS6522VIA via = NewChip();
-            via.WriteByte(IER, (byte)(IER_SET | (byte)IrqFlags.ShiftRegister));
-            via.WriteByte(ACR, ACR_SRC_DISABLED);
+            via.WriteByte(IER, (byte)(SetEnables | (byte)IrqFlags.ShiftRegister));
+            via.WriteByte(ACR, ShiftDisabled);
             via.WriteByte(SR, 0x5A);
 
             // Neither PHI2 ticks nor external CB1 edges may shift while disabled.
@@ -361,10 +361,10 @@ namespace RetroCore.Chips.MOS.Tests
         public void Sr_ShiftInPhi2_DataFromCb2Pin_AfterEightBits_SetsIfr()
         {
             MOS6522VIA via = NewChip();
-            via.WriteByte(IER, (byte)(IER_SET | (byte)IrqFlags.ShiftRegister));
+            via.WriteByte(IER, (byte)(SetEnables | (byte)IrqFlags.ShiftRegister));
             // SRC = 010 (shift IN under PHI2). PCR keeps CB2 as an input so SetCb2Input drives the data bit.
             via.WriteByte(PCR, 0x00);
-            via.WriteByte(ACR, ACR_SRC_IN_PHI2);
+            via.WriteByte(ACR, ShiftInSystemClock);
 
             // Drive CB2 high so every shifted-in bit is a 1.
             via.SetCb2Input(true);
@@ -384,9 +384,9 @@ namespace RetroCore.Chips.MOS.Tests
             // SRC = 101: shift OUT under T2 control. T2 low latch is the baud divider;
             // a small divider keeps the test short.
             MOS6522VIA via = NewChip();
-            via.WriteByte(IER, (byte)(IER_SET | (byte)IrqFlags.ShiftRegister));
+            via.WriteByte(IER, (byte)(SetEnables | (byte)IrqFlags.ShiftRegister));
             via.WriteByte(T2CL, 0x01);
-            via.WriteByte(ACR, ACR_SRC_OUT_T2);
+            via.WriteByte(ACR, ShiftOutTimer2);
             via.WriteByte(SR, 0x96);
 
             int guard = 0;
@@ -404,9 +404,9 @@ namespace RetroCore.Chips.MOS.Tests
         {
             // SRC = 011: shift IN under external clock on CB1.
             MOS6522VIA via = NewChip();
-            via.WriteByte(IER, (byte)(IER_SET | (byte)IrqFlags.ShiftRegister));
+            via.WriteByte(IER, (byte)(SetEnables | (byte)IrqFlags.ShiftRegister));
             via.WriteByte(PCR, 0x00);    // CB2 input → drives shifted-in data bit
-            via.WriteByte(ACR, ACR_SRC_IN_EXT);
+            via.WriteByte(ACR, ShiftInExternalClock);
             via.SetCb2Input(true);       // data bit = 1
             via.WriteByte(SR, 0x00);     // start (StartShift)
 
@@ -430,8 +430,8 @@ namespace RetroCore.Chips.MOS.Tests
         {
             // SRC = 111: one bit for each falling edge of CB1 (Rockwell R6522, Figure 28).
             MOS6522VIA via = NewChip();
-            via.WriteByte(IER, (byte)(IER_SET | (byte)IrqFlags.ShiftRegister));
-            via.WriteByte(ACR, ACR_SRC_OUT_EXT);
+            via.WriteByte(IER, (byte)(SetEnables | (byte)IrqFlags.ShiftRegister));
+            via.WriteByte(ACR, ShiftOutExternalClock);
 
             via.WriteByte(SR, 0x3C);
             int sent = 0;
@@ -453,8 +453,8 @@ namespace RetroCore.Chips.MOS.Tests
         public void Sr_ReadingSr_ClearsSrIfrFlag()
         {
             MOS6522VIA via = NewChip();
-            via.WriteByte(IER, (byte)(IER_SET | (byte)IrqFlags.ShiftRegister));
-            via.WriteByte(ACR, ACR_SRC_IN_EXT); // external shift-in
+            via.WriteByte(IER, (byte)(SetEnables | (byte)IrqFlags.ShiftRegister));
+            via.WriteByte(ACR, ShiftInExternalClock); // external shift-in
             via.ReadByte(SR);                   // asks for eight bits
             for (int bit = 0; bit < 8; bit++)
             {
@@ -482,10 +482,10 @@ namespace RetroCore.Chips.MOS.Tests
             // Timer 2 gives its own interrupt while it is the shift register's clock: the via20 and via21
             // programs of the C64 test collection read the flag from real 1541 drives in that mode.
             MOS6522VIA via = NewChip();
-            via.WriteByte(IER, (byte)(IER_SET | (byte)IrqFlags.Timer2));
+            via.WriteByte(IER, (byte)(SetEnables | (byte)IrqFlags.Timer2));
             // SRC = 101 (shift OUT under T2) — T2 is the SR shift clock. ACR bit 5 = 0
             // (timed mode), so the standalone T2 timed interrupt is also armed.
-            via.WriteByte(ACR, ACR_SRC_OUT_T2);
+            via.WriteByte(ACR, ShiftOutTimer2);
             via.WriteByte(T2CL, 0x02);
             via.WriteByte(T2CH, 0x00);   // load T2 = 2, arm the timed interrupt
             via.WriteByte(SR, 0xFF);     // start the SR shifting on the T2 rate
@@ -508,8 +508,8 @@ namespace RetroCore.Chips.MOS.Tests
             // remains a one-shot gated by the T2CH write (it does not re-fire every time
             // the SR shift clock wraps).
             MOS6522VIA via = NewChip();
-            via.WriteByte(IER, (byte)(IER_SET | (byte)IrqFlags.Timer2));
-            via.WriteByte(ACR, ACR_SRC_OUT_T2);
+            via.WriteByte(IER, (byte)(SetEnables | (byte)IrqFlags.Timer2));
+            via.WriteByte(ACR, ShiftOutTimer2);
             via.WriteByte(T2CL, 0x02);
             via.WriteByte(T2CH, 0x00);
             via.WriteByte(SR, 0xFF);
@@ -634,7 +634,7 @@ namespace RetroCore.Chips.MOS.Tests
         {
             MOS6522VIA via = NewChip();
             // Enable CA1 + CB1 only.
-            via.WriteByte(IER, (byte)(IER_SET | (byte)IrqFlags.CA1 | (byte)IrqFlags.CB1));
+            via.WriteByte(IER, (byte)(SetEnables | (byte)IrqFlags.CA1 | (byte)IrqFlags.CB1));
 
             // Set an IFR bit that is NOT enabled (CA2) → master IRQ bit 7 must stay 0.
             via.TriggerIrq(IrqFlags.CA2);
@@ -663,8 +663,8 @@ namespace RetroCore.Chips.MOS.Tests
         public void Ier_PartialClear_LeavesOtherEnablesIntact()
         {
             MOS6522VIA via = NewChip();
-            via.WriteByte(IER, (byte)(IER_SET | (byte)IrqFlags.CA1 | (byte)IrqFlags.CB1 | (byte)IrqFlags.ShiftRegister));
-            via.WriteByte(IER, (byte)(IER_CLR | (byte)IrqFlags.CB1)); // clear CB1 only
+            via.WriteByte(IER, (byte)(SetEnables | (byte)IrqFlags.CA1 | (byte)IrqFlags.CB1 | (byte)IrqFlags.ShiftRegister));
+            via.WriteByte(IER, (byte)(ClearEnables | (byte)IrqFlags.CB1)); // clear CB1 only
 
             byte ier = via.ReadByte(IER);
             Assert.That((ier & (byte)IrqFlags.CA1), Is.Not.EqualTo(0), "CA1 enable must survive");

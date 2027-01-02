@@ -32,13 +32,16 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
         private static void Map(CpuND500UC cpu)
         {
             MmsChannel dmm = cpu.Regs.Dmm;
+            dmm.Con1Write(0xF8);          // 370B, as 000645B at the start
             dmm.Procc = MmsChannel.ProccPon;
             dmm.Domr = 0;
             dmm.Adom = 3;
             dmm.Cseg = 0;
             Assert.That(dmm.Translate(Current, false, false, out _), Is.EqualTo(MmsResult.Fault));
+            dmm.Con1Write(0xF8);
             dmm.TsbWrite(CurrentPhysical >> 11);
             Assert.That(dmm.Translate(Other, false, true, out _), Is.EqualTo(MmsResult.Fault));
+            dmm.Con1Write(0xF8);
             dmm.TsbWrite(OtherPhysical >> 11);
         }
 
