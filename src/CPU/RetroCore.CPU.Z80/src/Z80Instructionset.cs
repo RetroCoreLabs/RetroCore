@@ -97,21 +97,12 @@ namespace RetroCore.CPU.Z80
         /// <summary>
         /// Populate the dispatch tables. Each instruction category is
         /// registered by its own partial-class file (one method per category)
-        /// so the implementation stays reviewable. Stage-2 leaves the tables
-        /// empty — handlers land in follow-up commits.
+        /// so the implementation stays reviewable.
         /// </summary>
         internal void initializeInstructions()
         {
             // Handlers are split across partial-class files by instruction
-            // family so each commit lands a reviewable chunk. Stage 3a covers
-            // the no-flag group — load / exchange / stack / unconditional
-            // control — in Z80Instructionset.Load.cs.
-            //
-            // Coming in subsequent stages:
-            //   - Arithmetic / logic (ADD / SUB / AND / OR / XOR / CP / INC / DEC) — Z80-specific N/H/P-V/X/U flag semantics.
-            //   - Rotates on the main table (RLCA / RRCA / RLA / RRA).
-            //   - Conditional control (JP cc / JR cc / CALL / CALL cc / RET / RET cc / RST / DJNZ).
-            //   - Prefixed instruction sets (CB / DD / ED / FD / DDCB / FDCB).
+            // family.
             RegisterLoadAndSimpleControl();
             RegisterArithmeticLogicRotate();
             RegisterConditionalControl();

@@ -151,6 +151,35 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
         }
 
         /// <summary>
+        /// The top of the sequential part has 8 bits (NEC-01 3.17.8.14): with the top at 0377 the entry goes in the last place of the part,
+        /// the hashed place keeps what it had, and bits above the eighth do not count.
+        /// </summary>
+        /// <param name="top">
+        /// What the top register is given.
+        /// </param>
+        [TestCase(0xFFu)]
+        [TestCase(0x1FFu)]
+        [TestCase(0x300u)]
+        public void Fas2_SequentialWrite_UsesEightBitsOfTheTop(uint top)
+        {
+            const uint FirstLa = 4 * 2048 + 0x20;
+            MmsChannel dmm = Fas2Channel();
+            uint secondLa = FindCollidingLa(Fas2Channel(), FirstLa, out int slot);
+            dmm.Translate(FirstLa, false, false, out _);
+            dmm.TsbWrite(0x0C);
+            Assert.That(dmm.Translate(secondLa, false, false, out _), Is.EqualTo(MmsResult.Fault));
+            Assert.That(dmm.Sts & MmsChannel.StsFas2A, Is.Not.Zero, "not found in the sequential part");
+
+            dmm.Stsb = top;
+            dmm.TsbWrite(0x0D);
+            int place = 256 + (int)(top & 0xFF);
+            Assert.That(dmm.LastWriteSlot, Is.EqualTo(place));
+            Assert.That(dmm.Tsb[place].Valid, Is.True);
+            Assert.That(dmm.Tsb[place].Page, Is.EqualTo(0x0D));
+            Assert.That(dmm.Tsb[slot].Page, Is.EqualTo(0x0C), "the hashed place");
+        }
+
+        /// <summary>
         /// The sequential section really is searched and really is BOUNDED by
         /// DSTSB (§3.17.8.14 "0 means that the sequential buffer is empty"). The
         /// entry is placed the way the microcode's 012170B arm places it.

@@ -407,7 +407,7 @@ namespace RetroCore.CPU.ND500
         ///  - Norsk Data's test program N500-VERIFY, module ERBE-ENTT, loads one enable bit, causes the trap, stores OTE1 in the handler
         ///    (program 228C) and compares it with the bit it loaded (block word 30, compared by the loop at 236C).
         /// </remarks>
-        internal uint OwnTrapEnables1
+        public uint OwnTrapEnables1
         {
             get
             {
@@ -415,7 +415,7 @@ namespace RetroCore.CPU.ND500
                 return pcb.InsideTrapHandler ? pcb.SavedOTE1 : regs.OTE1;
             }
 
-            set
+            internal set
             {
                 ProcessControlBlock pcb = GetPCB((byte)regs.CAD);
                 if (pcb.InsideTrapHandler)
@@ -432,7 +432,7 @@ namespace RetroCore.CPU.ND500
         /// <summary>
         /// The second word of the own trap enables as the program reads and loads it; see <see cref="OwnTrapEnables1"/>.
         /// </summary>
-        internal uint OwnTrapEnables2
+        public uint OwnTrapEnables2
         {
             get
             {
@@ -440,7 +440,7 @@ namespace RetroCore.CPU.ND500
                 return pcb.InsideTrapHandler ? pcb.SavedOTE2 : regs.OTE2;
             }
 
-            set
+            internal set
             {
                 ProcessControlBlock pcb = GetPCB((byte)regs.CAD);
                 if (pcb.InsideTrapHandler)

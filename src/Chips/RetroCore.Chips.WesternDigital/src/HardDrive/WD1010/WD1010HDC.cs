@@ -21,8 +21,6 @@ namespace RetroCore.Chips.WesternDigital.HardDrive.WD1010
     /// Disk 0-3
     ///
     /// Every sector is 1024 bytes
-    ///
-    /// Refrence code ? https://github.com/karlvr/arnold/blob/ef5082d88958181cd1e3d0f4ce1bb34b2ae4a614/src/cpc/vortexwd20.c
     /// </summary>
     /// <remarks>
     /// The eight task-file registers sit at consecutive port offsets from <see cref="StartPort"/>.

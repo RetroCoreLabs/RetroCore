@@ -217,18 +217,6 @@ The Sun-4 machine (`MachineSun4Memory.cs`) includes a full Sun-4c SPARC Referenc
 | Sun-4c | SPARCstation SLC | SPARC v7 | Sun-4c (PMEG-based) | Fully Supported | Compact "lunchbox" form factor |
 | Sun-4c | SPARCstation ELC | SPARC v7 | Sun-4c (PMEG-based) | Fully Supported | Same architecture |
 
-### QEMU Cross-Reference
-
-The MMU implementation can be validated against QEMU's Sun-4c code:
-
-| QEMU File | Purpose | Our Equivalent |
-|-----------|---------|---------------|
-| `target/sparc/mmu_helper.c` | `get_physical_address_sun4c()` — segment/page map translation | `MmuTranslate()` in `MachineSun4Memory.cs` |
-| `hw/sparc/sun4c.c` | Memory map (PROM, I/O, RAM addresses) | Physical address constants in `MachineSun4Memory.cs` |
-| `target/sparc/cpu.h` | `CPUSPARCState.mmuregs[]` — Context/Control registers | `_contextReg`, `_systemEnableReg` fields |
-
-Note: QEMU's Sun-4c support is flagged as "experimental" compared to Sun-4m, but the MMU logic in `mmu_helper.c` is functionally complete for the Sun-4c register set.
-
 ### Practical Emulator Target Summary
 
 | Category | Status |

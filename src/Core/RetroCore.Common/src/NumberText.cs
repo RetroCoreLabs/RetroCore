@@ -27,8 +27,8 @@ namespace RetroCore.Common
     /// Reads and writes whole numbers the way a debugger's user types and sees them.
     /// </summary>
     /// <remarks>
-    /// <para>The marks: <c>0x1F</c> is sixteen-based, <c>1234B</c> is eight-based, <c>D124</c> is
-    /// ten-based, and a number with no mark is ten-based. A zero in front (<c>0377</c>) makes a number
+    /// <para>The marks: <c>0x1F</c> is sixteen-based, <c>1234B</c> is eight-based, <c>124D</c> and
+    /// <c>D124</c> are ten-based, and a number with no mark is ten-based. A zero in front (<c>0377</c>) makes a number
     /// eight-based, on every machine (Ronny, 2026-12-29).</para>
     /// <para>At the RetroCore prompt a number with no mark follows the <c>radix</c> command instead:
     /// <see cref="TryParseTyped"/>.</para>
@@ -46,7 +46,7 @@ namespace RetroCore.Common
             value = 0;
             if (text.Length == 0) return false;
 
-            // 0x first: in 0x1B the B is a digit, not the mark for eight-based.
+            // 0x first: in 0x1B and 0x1D the last character is a digit, not a mark.
             if (text.Length > 2 && text[0] == '0' && (text[1] == 'x' || text[1] == 'X'))
             {
                 return ulong.TryParse(text.Slice(2), NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out value);
@@ -56,6 +56,11 @@ namespace RetroCore.Common
             if (last == 'B' || last == 'b')
             {
                 return TryParseOctal(text.Slice(0, text.Length - 1), out value);
+            }
+
+            if (last == 'D' || last == 'd')
+            {
+                return ulong.TryParse(text.Slice(0, text.Length - 1), NumberStyles.None, CultureInfo.InvariantCulture, out value);
             }
 
             if (text[0] == 'D' || text[0] == 'd')
@@ -78,7 +83,7 @@ namespace RetroCore.Common
         /// <remarks>
         /// The marks win over the base: <c>0x1F</c> and <c>$1F</c> sixteen-based; <c>0377</c>,
         /// <c>0o377</c> and <c>o377</c> eight-based; <c>d124</c> ten-based; <c>0b101</c> two-based.
-        /// <c>1234B</c> and <c>D124</c> are marks only where a number with no mark is not
+        /// <c>1234B</c>, <c>124D</c> and <c>D124</c> are marks only where a number with no mark is not
         /// sixteen-based, because B and D are digits there.
         /// </remarks>
         /// <param name="text">The text; spaces around it do not matter.</param>
@@ -111,7 +116,8 @@ namespace RetroCore.Common
             }
 
             char last = typed[typed.Length - 1];
-            if (!marked && bare == Numeric.NumericPresentation.Octal && typed[0] != 'D' && last != 'B' && last != 'b')
+            bool hasMarkAtEnd = last == 'B' || last == 'b' || last == 'D' || last == 'd';
+            if (!marked && bare == Numeric.NumericPresentation.Octal && typed[0] != 'D' && !hasMarkAtEnd)
             {
                 return TryParseOctal(typed, out value);
             }

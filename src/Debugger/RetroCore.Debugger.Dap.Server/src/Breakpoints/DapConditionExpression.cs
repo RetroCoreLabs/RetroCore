@@ -580,7 +580,7 @@ namespace RetroCore.Debugger.Dap.Server.Breakpoints
                 if (!NumberText.TryParse(digits, out ulong number) || (!sixteenBased && number > long.MaxValue))
                 {
                     _position = start;
-                    return Fail("'" + digits.ToString() + "' is not a number (123 or D123 ten-based, 777B eight-based, 0xFF sixteen-based).");
+                    return Fail("'" + digits.ToString() + "' is not a number (123, 123D or D123 ten-based, 777B eight-based, 0xFF sixteen-based).");
                 }
 
                 Emit(Step.Number, unchecked((long)number), null, 1);

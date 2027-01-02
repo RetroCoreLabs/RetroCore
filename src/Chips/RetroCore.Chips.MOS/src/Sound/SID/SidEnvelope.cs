@@ -76,6 +76,8 @@ namespace RetroCore.Chips.MOS.Sound.SID
         private const int Release = 2;
 
         // Clocks between two steps for the sixteen values of a rate.
+        // Source: envrate.prg in the SID test programs that come with VICE (testprogs/SID/resid-test). It times
+        // the rate counter of a real chip and prints these sixteen numbers, the same on a 6581 and an 8580.
         private static readonly ushort[] s_periods =
         {
             9, 32, 63, 95, 149, 220, 267, 313, 392, 977, 1954, 3126, 3907, 11720, 19532, 31251
@@ -174,6 +176,10 @@ namespace RetroCore.Chips.MOS.Sound.SID
             }
         }
 
+        // How many periods one step takes, from each level at which that changes on the way down.
+        // Source: envsample-dec0.dat in the same test programs, the level of a real chip in each clock of a
+        // release at rate 0 (9 clocks). A level is held 9 clocks down to $5D, then 18, 36 from $36, 72 from $1A,
+        // 144 from $0E and 270 from $06.
         private static byte[] MakeSlowDowns()
         {
             byte[] slowDowns = new byte[256];

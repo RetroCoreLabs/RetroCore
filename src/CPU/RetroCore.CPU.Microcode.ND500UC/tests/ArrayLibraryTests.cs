@@ -638,6 +638,12 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
             uint[] output = new uint[Samples];
             Call("DMXB", input, (uint[])input.Clone(), output, fixedGain, place, Scan, Samples);
             Near(Values(output), expected, 0);
+
+            // With every page missing at first the result is the same, word for word.
+            uint[] paged = new uint[Samples];
+            int faults = Call(true, "DMXB", [input, (uint[])input.Clone(), paged, fixedGain, place, Scan, Samples]);
+            Assert.That(faults, Is.GreaterThan(2), "page faults");
+            Assert.That(paged, Is.EqualTo(output));
         }
 
         /// <summary>

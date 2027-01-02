@@ -59,7 +59,12 @@ namespace RetroCore.Chips.Zilog
         Year = 1976)]
     [ChipRegisterMap(typeof(Z80PioStandardPort), RegionName = StandardRegion)]
     [ChipRegisterMap(typeof(Z80PioAlternatePort), RegionName = AlternateRegion)]
-    [ChipIndirectRegisterMap(typeof(Z80PioRegister), RegionName = "Written to the port", ChannelCount = PortCount)]
+    // The two halves of the chip are ports, and they carry the letters of the data sheet. Zilog Z80 Family CPU
+    // Peripherals User Manual (UM008101-0601), chapter "Parallel Input/Output", pin description: "B/A Sel. Port B or
+    // A Select (input, active High). This pin defines which port is accessed during a data transfer between the Z80
+    // CPU and the Z80 PIO. A Low level on this pin selects Port A while a High level selects Port B."
+    // PeekIndirectRegister takes 0 (PortA) for port A and 1 (PortB) for port B.
+    [ChipIndirectRegisterMap(typeof(Z80PioRegister), RegionName = "Written to the port", ChannelCount = PortCount, ChannelNames = new[] { "port A", "port B" })]
     public class Z80PIO : ChipBase, IIODevice, IIndirectRegisterFile, IRegisterRegionFilter
     {
         // Names of the two register maps.

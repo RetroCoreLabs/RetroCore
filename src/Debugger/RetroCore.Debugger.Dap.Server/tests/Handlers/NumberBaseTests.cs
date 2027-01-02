@@ -39,6 +39,7 @@ namespace RetroCore.Debugger.Dap.Server.Tests.Handlers
         [TestCase("102B")]
         [TestCase("0102")]
         [TestCase("D66")]
+        [TestCase("66D")]
         [TestCase("66")]
         public void Evaluate_ReadsEachForm(string typed)
         {
@@ -88,6 +89,7 @@ namespace RetroCore.Debugger.Dap.Server.Tests.Handlers
         [TestCase("100", 100u)]
         [TestCase("phys:100B", 64u)]
         [TestCase("D:D100@3", 100u)]
+        [TestCase("D:100D@3", 100u)]
         public void MemoryReference_ReadsEachForm(string text, uint expected)
         {
             Assert.That(DapDebugSession.TryParseMemoryReference(text, out uint address, out _, out _), Is.True);

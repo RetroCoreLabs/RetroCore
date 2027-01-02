@@ -45,12 +45,6 @@ using RetroCore.CPU.Base;
 
     CPU Tests: (All tests run successfully)
         https://altairclone.com/downloads/cpu_tests/
-
-    Code reference (C# Implementation has been verified against these emulators in addition to test programs)
-        https://github.com/omerjerk/i8080-emu/blob/master/8080emu.c
-        https://github.com/mamedev/mame/blob/master/src/devices/cpu/i8085/i8085.cpp
-        https://github.com/EtchedPixels/RC2014/blob/master/intel_8085_emulator.c
-        https://github.com/superzazu/8080
 */
 
 namespace RetroCore.CPU.Intel8080

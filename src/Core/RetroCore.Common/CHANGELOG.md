@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [0.1.0] - Unreleased
 
+### Added - a D at the end makes a number ten-based (2027-01-02)
+- **`NumberText`** reads `124D` as well as `D124`, as it reads `1234B` for eight-based. In a sixteen-based
+  number (`0x1D`, or at a prompt set to hex) D is still a digit.
+
 ### Added - the licences of the work of others
 - `ThirdPartyNotices.FindAll()` finds the notices embedded in the RetroCore DLLs of the running program.
 

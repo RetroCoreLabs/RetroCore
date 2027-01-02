@@ -59,7 +59,11 @@ namespace RetroCore.Chips.Zilog.SIO
         PartNumber = "Z8440",
         Year = 1977)]
     [ChipRegisterMap(typeof(Z80SioPort))]
-    [ChipIndirectRegisterMap(typeof(Z80SioRegister), RegionName = "Channel registers", ChannelCount = 2)]
+    // The channels carry the letters of the data sheet. Zilog Z80 Family CPU Peripherals User Manual
+    // (UM008101-0601), chapter "Serial Input/Output", pin description: "B/A Channel A or B Select (input, High
+    // selects Channel B). This input defines which channel is accessed during a data transfer between the CPU and
+    // the Z80 SIO." PeekIndirectRegister takes 0 for channel A and 1 for channel B.
+    [ChipIndirectRegisterMap(typeof(Z80SioRegister), RegionName = "Channel registers", ChannelCount = 2, ChannelNames = new[] { "channel A", "channel B" })]
     public class Z80SIO2 : ChipBase, IIODevice, IIndirectRegisterFile
     {
 

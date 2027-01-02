@@ -150,7 +150,11 @@ namespace RetroCore.Chips.Zilog.SCC.Z8530
         Manufacturer = "Zilog",
         PartNumber = "Z8530",
         Year = 1981)]
-    [ChipIndirectRegisterMap(typeof(Z8530Register), ChannelCount = 2)]
+    // The channels carry the letters of the data sheet. Zilog SCC User's Manual (1992), section 1.4.2 "Pin
+    // Descriptions (Z85X30 Only)", page 1-8: "A//B. Channel A/Channel B (input). This signal selects the channel in
+    // which the read or write operation occurs. High selects channel A and Low selects channel B."
+    // PeekIndirectRegister takes 0 for channel A and 1 for channel B.
+    [ChipIndirectRegisterMap(typeof(Z8530Register), ChannelCount = 2, ChannelNames = new[] { "channel A", "channel B" })]
     public class Z8530SCC : ChipBase, IMemoryDevice, IIndirectRegisterFile, IWakeableDevice
     {
         Registers regs;
