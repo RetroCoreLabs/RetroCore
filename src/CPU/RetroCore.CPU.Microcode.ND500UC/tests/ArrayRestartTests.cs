@@ -235,8 +235,8 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
 
         /// <summary>
         /// The same with and without page faults, for the functions that take places or pairs and so need numbers of their own: the two
-        /// interpolations, the expansion and the two picture functions of 177507B. Each has a way of its own past its first words when it is
-        /// started again (014717B, 015021B, 015225B, 015306B, 015350B).
+        /// interpolations, the expansion, the two picture functions of 177507B and the division by the count. Each has a way of its own past its first words when it is
+        /// started again (014717B, 015021B, 015225B, 015306B, 015350B, 015761B).
         /// </summary>
         /// <param name="name">
         /// The function.
@@ -249,6 +249,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
         [TestCase("expand", 2)]
         [TestCase("swath to scan", 2)]
         [TestCase("image build", 2)]
+        [TestCase("divide by the count", 1)]
         public void GoesOnWhereItWas_WithNumbersOfItsOwn(string name, int faults)
         {
             ushort opcode = 0xFF4F;
@@ -303,6 +304,19 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
                     {
                         block[3 + i] = 0x80000000u >> i;
                         a[i] = 0x9E3779B9u * (uint)(i + 1);
+                    }
+
+                    break;
+                case "divide by the count":
+                    // Function 57B, the last step of a transform back: every one of the count pairs is divided by the count. The count is word 44 (260B).
+                    function = 0x2F;
+                    block = new uint[45];
+                    block[0] = A;
+                    block[44] = N;
+                    a = new uint[2 * N];
+                    for (int i = 0; i < a.Length; i++)
+                    {
+                        a[i] = F((i + 1) * 12);
                     }
 
                     break;
