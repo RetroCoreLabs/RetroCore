@@ -352,5 +352,127 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
             Assert.That(m[MsgBase + 10], Is.EqualTo((ushort)0x300));
             Assert.That(nd3022.Status & Nd3022Model.StatusFinished, Is.Not.Zero, "finished");
         }
+
+        /// <summary>
+        /// Function 6B, physical data memory examine: the word at the address in link.07 and link.10 comes back in link.11 and link.12
+        /// (guide ND-05.012.01, 13.3). In this microprogram the function then goes on into the deposit, function 7B: the word that sends
+        /// the answer is a call (010003B), and the word it comes back to is the first word of the deposit (010004B), where function 16B
+        /// has two more words and a jump to the end (011525B and 011526B). So the two words after the answer are taken as an address and
+        /// the two after those as what to store there.
+        /// </summary>
+        [Test]
+        public void Micfu6_Examine_ReturnsTheWord_AndGoesOnIntoTheDeposit()
+        {
+            CpuND500UC cpu = BootToIdle(out Nd3022Model nd3022, out ArrayMicroMemory mem);
+            mem.Write(0x8004, 4, 0x14151617);
+            mem.Write(0x9000, 4, 0x11111111);
+            SendMessage(cpu, nd3022, micfu: 0x06, paramWords: new ushort[] { 0, 0x8004, 0x5555, 0x5555, 0, 0x9000, 0xCAFE, 0xBABE });
+            ushort[] m = nd3022.Nd100Memory;
+            Assert.That(m[MsgBase + 2], Is.EqualTo((ushort)3), "answered");
+            Assert.That(m[MsgBase + 9], Is.EqualTo((ushort)0x1415), "link.11, the high half");
+            Assert.That(m[MsgBase + 10], Is.EqualTo((ushort)0x1617), "link.12, the low half");
+            Assert.That(mem.Read(0x8004, 4), Is.EqualTo(0x14151617u), "the word that was examined");
+            Assert.That(mem.Read(0x9000, 4), Is.EqualTo(0xCAFEBABEu), "the deposit that follows");
+            Assert.That(cpu.ExecCount[0x1000], Is.EqualTo(1), "010000B");
+            Assert.That(cpu.ExecCount[0x1007], Is.EqualTo(1), "010007B, the store of the deposit");
+        }
+
+        /// <summary>
+        /// Function 13B, physical data memory read: the number of bytes in link.13, from the ND-500 address in link.07 and link.10, go to
+        /// the ND-100 memory at the address in link.11 and link.12 (guide ND-05.012.01, 13.8; microprogram 010036B and 010011B to 010035B).
+        /// Whole words of 32 bits first, then two bytes, then one byte, which goes in the high half of its ND-100 word and leaves the low half.
+        /// </summary>
+        /// <param name="count">
+        /// The number of bytes.
+        /// </param>
+        [Test]
+        public void Micfu13_Read_CopiesBytesToTheNd100([Values(0, 1, 2, 3, 4, 8, 35, 36, 37, 38)] int count)
+        {
+            CpuND500UC cpu = BootToIdle(out Nd3022Model nd3022, out ArrayMicroMemory mem);
+            for (uint i = 0; i < 64; i++)
+            {
+                mem.Bytes[0x8000 + i] = (byte)(0x10 + i);
+            }
+
+            const uint BufWord = 0x300;
+            ushort[] m = nd3022.Nd100Memory;
+            for (uint i = 0; i < 24; i++)
+            {
+                m[BufWord + i] = 0x5555;
+            }
+
+            SendMessage(cpu, nd3022, micfu: 0x0B, paramWords: new ushort[] { 0, 0x8000, (ushort)(BufWord >> 16), (ushort)(BufWord & 0xFFFF), (ushort)count });
+            Assert.That(m[MsgBase + 2], Is.EqualTo((ushort)3), "answered");
+            for (int i = 0; i < 48; i++)
+            {
+                int got = i % 2 == 0 ? m[BufWord + i / 2] >> 8 : m[BufWord + i / 2] & 0xFF;
+                Assert.That(got, Is.EqualTo(i < count ? 0x10 + i : 0x55), $"byte {i}");
+            }
+
+            Assert.That(cpu.ExecCount[0x101E], Is.EqualTo(1), "010036B");
+        }
+
+        /// <summary>
+        /// Function 30B, physical segment read: bytes from a place on a physical segment go to the ND-100 memory (guide ND-05.012.01,
+        /// 13.19: link.07 and link.10 the address on the segment, link.11 and link.12 the ND-100 address, link.13 the number of bytes,
+        /// link.14 the segment). The microprogram finds the page through the tables of the segment (011440B and 012026B on) and moves
+        /// whole words of 32 bits only: the count is shifted two places and has no rest (011437B, 011447B to 011451B).
+        /// </summary>
+        /// <param name="count">
+        /// The number of bytes asked for.
+        /// </param>
+        /// <param name="moved">
+        /// The number of bytes that go over.
+        /// </param>
+        [TestCase(12, 12)]
+        [TestCase(13, 12)]
+        [TestCase(15, 12)]
+        public void Micfu30_SegmentRead_CopiesWholeWords(int count, int moved)
+        {
+            CpuND500UC cpu = SegmentRead(0x1008, count, out ushort[] m);
+            Assert.That(m[MsgBase + 2], Is.EqualTo((ushort)3), "answered");
+            for (int i = 0; i < 48; i++)
+            {
+                int got = i % 2 == 0 ? m[0x300 + i / 2] >> 8 : m[0x300 + i / 2] & 0xFF;
+                Assert.That(got, Is.EqualTo(i < moved ? 0x88 + i : 0x55), $"byte {i}");
+            }
+
+            Assert.That(cpu.ExecCount[0x131B], Is.EqualTo(1), "011433B");
+        }
+
+        /// <summary>
+        /// Function 30B for a page of the segment that is not in memory: status 4, and nothing goes over.
+        /// </summary>
+        [Test]
+        public void Micfu30_SegmentRead_OfAPageThatIsNotThere_IsAnErrorReturn()
+        {
+            SegmentRead(0x1808, 16, out ushort[] m);
+            Assert.That(m[MsgBase + 2], Is.EqualTo((ushort)4), "status");
+            for (int i = 0; i < 24; i++)
+            {
+                Assert.That(m[0x300 + i], Is.EqualTo((ushort)0x5555), $"word {i}");
+            }
+        }
+
+        // Segment 3 has its index in page 1, and page 2 of it is page 12 of the memory.
+        private static CpuND500UC SegmentRead(ushort place, int count, out ushort[] m)
+        {
+            CpuND500UC cpu = BootToIdle(out Nd3022Model nd3022, out ArrayMicroMemory mem);
+            for (uint i = 0; i < 64; i++)
+            {
+                mem.Bytes[0x6000 + i] = (byte)(0x80 + i);
+            }
+
+            mem.Write(3 * 2, 2, 0x4000 | 1);
+            mem.Write(1 * 2048 + 2 * 2, 2, 12);
+            m = nd3022.Nd100Memory;
+            for (int i = 0; i < 24; i++)
+            {
+                m[0x300 + i] = 0x5555;
+            }
+
+            SendMessage(cpu, nd3022, micfu: 0x18, paramWords: new ushort[] { 0, place, 0, 0x300, (ushort)count, 3 });
+            return cpu;
+        }
     }
 }
