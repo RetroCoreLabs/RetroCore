@@ -31,6 +31,10 @@ namespace RetroCore.Chips.Apple.SCSI
     ///    SCSI data.
     /// </remarks>
     // Board logic, not a chip with a part number: no maker, part number or year is stated.
+    // The window $580000-$5FFFFF, read at the even and written at the odd address: Guide to the Macintosh Family Hardware,
+    // second edition, figure 3-2 (Macintosh Plus, page 124) and figure 3-3 (Macintosh SE, page 127).
+    // Eight registers picked by address lines A6 to A4: the same book, page 121.
+    // The pseudo-DMA path on address bit 9 is not in that book: it rests on the code.
     [Chip(0,
         Name = "SCSI address decoder",
         Description = "Board logic of the Macintosh Plus and SE at $580000-$5FFFFF: sends an access to one of the eight NCR 5380 registers or to the pseudo-DMA data path.")]
