@@ -191,7 +191,7 @@ These are all the machines in the Machine Gallery and in the `machine.list` comm
 | IBM mainframe | System/360 and System/370 |
 | IBM PC and compatibles | PC/XT, PC/AT with an 80286, 80386 or 80486, and a 486 board with the CS4031 chipset and AMI BIOS |
 | Norsk Data | ND-100, which can have ND-500 and ND-5000 processors on its bus; ND-500 on its own; ACCP (Samson), the access processor of the ND-5000 |
-| Sinclair | ZX Spectrum, ZX Spectrum+ and ZX Spectrum 128 |
+| Sinclair | ZX Spectrum 16K, ZX Spectrum, ZX Spectrum+, ZX Spectrum 128 and ZX Spectrum +2 |
 | Sun, 68000 family | Sun-2/120, Sun-2/50 (does not boot yet), Sun-3/60 |
 | Sun SPARCstation (Sun-4c) | SPARCstation 1, 1+, 2, IPC and IPX |
 | Sun SPARCstation (Sun-4m) | SPARCstation 4, 5, 10, 20 and LX; SPARCclassic (not finished); a Sun-4m board with OpenBIOS (not finished) |

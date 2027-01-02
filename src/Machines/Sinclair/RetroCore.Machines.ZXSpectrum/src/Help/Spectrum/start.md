@@ -10,6 +10,13 @@ everybody to pass them on free of charge. The
 <!--only: zxspectrum128-->
 This machine needs `128-0.rom` and `128-1.rom`. Without them it starts as a 48K machine.
 <!--end-->
+<!--only: zxspectrumplus2-->
+This machine needs its own two files `plus2-0.rom` and `plus2-1.rom`: the two halves of the ROM chip of the +2, 16384 bytes
+each. Without them it starts as a 48K machine. The files of the ZX Spectrum 128 are not the ones of the +2.
+<!--end-->
+<!--only: zxspectrum16k-->
+This machine uses `48.rom`, the same file as the 48K: the ROM finds out by itself how much memory there is.
+<!--end-->
 
 <!--=roms-->
 The program shows the file names, the sizes and the MD5 sums here. In the console: `machine.help zxspectrum start`.
@@ -20,11 +27,15 @@ The program shows the file names, the sizes and the MD5 sums here. In the consol
 Choose "<!--=name-->ZX Spectrum<!--/-->" in the machine list and press Start. In the console:
 <!--=start-->`machine.start zxspectrum`<!--/-->.
 
-<!--only: zxspectrum, zxspectrumplus-->
+<!--only: zxspectrum, zxspectrumplus, zxspectrum16k-->
 `(C) 1982 Sinclair Research Ltd` is on the screen. Press Enter.
 <!--end-->
 <!--only: zxspectrum128-->
 The menu is on the screen: choose with the arrow keys and Enter.
+<!--end-->
+<!--only: zxspectrumplus2-->
+The menu is on the screen, with four lines: Tape Loader, 128 BASIC, Calculator and 48 BASIC. Choose with the arrow keys
+and Enter. Not seen on this machine yet: it was written without the ROM files of the +2 at hand, from the manual of the +2.
 <!--end-->
 
 ## Keys
@@ -38,7 +49,7 @@ The menu is on the screen: choose with the arrow keys and Enter.
 | DELETE | left Shift and 0 |
 | cursor left, down, up, right | left Shift and 5, 6, 7, 8 |
 
-<!--only: zxspectrum, zxspectrumplus-->
+<!--only: zxspectrum, zxspectrumplus, zxspectrum16k-->
 At the start of a line each key is a whole word: J is `LOAD`, S is `SAVE`, P is `PRINT`, R is `RUN`. The on-screen keyboard
 shows them.
 <!--end-->
@@ -55,6 +66,11 @@ machine runs:
 | `kempston` | Kempston | port 31 |
 | `sinclair` | Sinclair, Interface 2 | joystick 1: the keys 6 7 8 9 0; joystick 2: the keys 1 2 3 4 5 |
 | `cursor` | Cursor | the keys 5 6 7 8 and 0 |
+
+<!--only: zxspectrumplus2-->
+The +2 has two joystick sockets of its own, JOYSTICK 1 and JOYSTICK 2, and the option starts as `sinclair`: game pad 1 is
+JOYSTICK 1 and game pad 2 is JOYSTICK 2. In a game choose "Sinclair" or "Interface 2". Most games use JOYSTICK 1.
+<!--end-->
 
 Without a game pad: Ctrl+Alt+J makes keys of the PC the joystick, and the same keys make them a keyboard again. Not tested by
 hand on this machine.
