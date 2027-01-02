@@ -60,7 +60,8 @@ namespace RetroCore.CPU.Intelx86.Translation
     /// </remarks>
     internal static class TaskSwitch
     {
-        private const ushort EflagsNtBit = 0x4000;
+        // A descriptor in the GDT or an LDT is eight bytes.
+        private const int DescriptorSize = 8;
 
         // 32-bit TSS layout offsets (Intel SDM Vol 3A §7.2.1).
         private const uint TssOffPrevLink = 0x00;
@@ -132,8 +133,8 @@ namespace RetroCore.CPU.Intelx86.Translation
             if (cpu.Vm) return false;
             if ((selector & 0xFFFCu) == 0) return false;
 
-            if (!ReadDescriptorBytes(ref cpu, selector, out uint descAddr, out System.Span<byte> _,
-                out byte access5, out byte _))
+            System.Span<byte> raw = stackalloc byte[DescriptorSize];
+            if (!ReadDescriptorBytes(ref cpu, selector, raw, out uint descAddr, out byte access5))
             {
                 return false;
             }
@@ -385,9 +386,9 @@ namespace RetroCore.CPU.Intelx86.Translation
             bool forTaskReturn = way == SwitchWay.Return;
 
             // The selector must name a descriptor in the GDT (see VectorForUnusableTssSelector).
+            System.Span<byte> newRaw = stackalloc byte[DescriptorSize];
             if ((newTssSelector & 0x4u) != 0
-                || !ReadDescriptorBytes(ref cpu, newTssSelector, out uint newDescAddr, out System.Span<byte> newRaw,
-                    out byte newAccess, out byte _))
+                || !ReadDescriptorBytes(ref cpu, newTssSelector, newRaw, out uint newDescAddr, out byte newAccess))
             {
                 RaiseBeforeSwitch(ref cpu, VectorForUnusableTssSelector(ref cpu, way), newTssSelector, onInstruction, external,
                     "is local, null or past the end of the GDT");
@@ -982,13 +983,15 @@ namespace RetroCore.CPU.Intelx86.Translation
 
         // ── Descriptor + memory helpers ─────────────────────────────────
 
-        private static bool ReadDescriptorBytes(ref CpuState8086 cpu, ushort selector,
-            out uint descAddr, out System.Span<byte> raw, out byte access5, out byte _flags)
+        // Reads the eight bytes of the descriptor a selector names into raw, which the caller owns (eight bytes
+        // on its stack). False for a null selector and for one past the end of its table. The bytes go into the
+        // caller's buffer so that a task switch allocates nothing (test TaskSwitchNoGarbageTests); until this
+        // was changed every call made a new array.
+        private static bool ReadDescriptorBytes(ref CpuState8086 cpu, ushort selector, System.Span<byte> raw,
+            out uint descAddr, out byte access5)
         {
             descAddr = 0;
-            raw = default;
             access5 = 0;
-            _flags = 0;
             if ((selector & 0xFFFCu) == 0) return false;
             bool useLdt = (selector & 0x4u) != 0;
             uint tableBase = useLdt ? cpu.LdtrBase : cpu.GdtrBase;
@@ -996,14 +999,11 @@ namespace RetroCore.CPU.Intelx86.Translation
             uint slotOffset = (uint)(selector & 0xFFF8);
             if (slotOffset + 7u > tableLimit) return false;
             descAddr = tableBase + slotOffset;
-            byte[] buf = new byte[8];
-            for (int i = 0; i < 8; i++)
+            for (int i = 0; i < DescriptorSize; i++)
             {
-                buf[i] = SystemMemory.ReadByte(ref cpu, descAddr + (uint)i);
+                raw[i] = SystemMemory.ReadByte(ref cpu, descAddr + (uint)i);
             }
-            raw = buf;
-            access5 = buf[5];
-            _flags = (byte)((buf[6] >> 4) & 0x0F);
+            access5 = raw[5];
             return true;
         }
 
