@@ -4,1065 +4,1068 @@
 // RetroCore Labs — https://github.com/RetroCoreLabs
 // RetroCore -- Emulating yesterday's technology with today's code
 //
-// Based in part on Dragon32-RPi-Bare-Metal:
-//   https://github.com/eyalabraham/Dragon32-RPi-Bare-Metal
-//   Copyright (c) 2018 Eyal Abraham, MIT licence
-// The licence text is in THIRD-PARTY-NOTICES.txt of this package.
-//
 
 using System;
+using System.Collections.Generic;
 using System.IO;
+using System.Numerics;
 using RetroCore.Abstractions.Storage;
-using RetroCore.Common;
 
 namespace RetroCore.Machines.Base.Cassette
 {
     /// <summary>
-    /// The cassette recorder of the Dragon and the Color Computer: plays CAS tape images in machine time, and keeps what is recorded.
+    /// The cassette recorder of the Dragon 32, the Dragon 64 and the Tandy Color Computer: it plays a <c>.cas</c>
+    /// tape file in the time of the machine, and keeps what the computer records.
     /// </summary>
     /// <remarks>
-    /// <b>Playing.</b> While the motor runs, the tape moves with the CPU clock, whether or not the program looks at it.
-    /// <see cref="MoveTo"/> takes it to a CPU cycle; the PIA read, the motor relay and the sound output call it with the
-    /// cycle they happen at. The signal is one cycle of a 1200 Hz sine for a 0 bit and one of 2400 Hz for a 1 bit (the
-    /// format page below). It goes two ways: <see cref="ReadBit"/> gives the ROM the signal as the input comparator
-    /// makes it, low or high; <see cref="LevelChanged"/> gives the sound output the wave itself.
-    ///
-    /// The first half of each bit is the low one here. Which half is low on a real Dragon is not known to this code; the
-    /// ROM finds out for itself while it reads the leader and keeps the answer in CasPhaseFlag ($84), so both work.
-    ///
-    /// <b>Motor start.</b> The tape gives no signal for the first half second. The ROM turns the motor on and then waits
-    /// the count in $95:$96 before it looks at the tape: 55900 ($DA5C, set at start-up) times LEAX -1,X ; BNE at 8 cycles
-    /// is 447200 cycles, half a second. On a real tape that wait passes over blank tape or leader. A CAS file has no blank
-    /// tape in it, and its leaders are often cut short, so the wait must not eat into the file.
-    ///
-    /// <b>End of the tape.</b> Past the last byte <see cref="ReadBit"/> goes on giving leader ($55) for ever, so the ROM can
-    /// finish the last bit, while the sound output gets silence. A real tape is blank there.
-    ///
-    /// Ported from the <c>pia.c</c> code in the "Dragon32-RPi-Bare-Metal" emulator
-    /// (https://github.com/eyalabraham/Dragon32-RPi-Bare-Metal, MIT-licensed);
-    /// the playing in machine time, the recording and the tape counter are not from there.
-    ///
-    /// CAS file format reference:
-    /// https://archive.worldofdragon.org/index.php?title=Tape%5CDisk_Preservation
-    ///
-    /// CAS comes in two flavours: the default format mirrors how the Dragon stores data
-    /// on cassettes (optionally with truncated leader bytes to shrink the file); the alternate
-    /// format is a raw bit stream used by games that did not conform to the standard
-    /// tape format (an early form of copy protection).
-    ///
-    /// Standard Dragon tape format:
-    /// 1. Leader block of $55 bytes (count from the 16-bit value at $90:91, default 128).
-    /// 2. Namefile block.
-    /// 3. Blank section for namefile processing.
-    /// 4. Another leader block of $55 bytes.
-    /// 5. One or more data blocks.
-    /// 6. End-of-file block.
-    ///
-    /// The Color Computer's tape is the same: one cycle of 1200 Hz for a 0, one of 2400 Hz for a 1, and these six parts
-    /// (Radio Shack, TRS-80 Color Computer Technical Reference Manual, 26-3193, page 32).
-    ///
-    /// <para><b>The keys</b></para>
-    /// The recorder is an <see cref="ITapeTransport"/>. The computer switches the motor of this recorder with a relay, so
-    /// a key alone moves nothing: the tape plays while the play key is down and the motor is on, and it is recorded
-    /// on while the record key is down and the motor is on. With a key down and the motor off the state is
-    /// <see cref="TapeDeckState.Waiting"/>. A tape that is put in has its play key down, because before there were
-    /// keys every tape here played as soon as the computer started the motor. <see cref="ITapeTransport.Stop"/> lets
-    /// both keys up: the tape then stands still whatever the motor does, and nothing is recorded.
-    ///
+    /// <para><b>Sources</b></para>
+    /// Three printed documents, named below by these short names:
+    ///  - TRM: Tandy, "TRS-80 Color Computer Technical Reference Manual", 1981, page 32, "Cassette interface" and
+    ///    "Detailed tape format information", with figure 12.
+    ///  - ITD: Duncan Smeed and Ian Sommerville, "Inside the Dragon", Addison-Wesley, 1983, section 8.4.4
+    ///    "Cassette control", pages 213 to 215.
+    ///  - CBU: Spectral Associates, "Color BASIC Unravelled II", in the edition revised by Walter K. Zydhek on
+    ///    26 December 1999, appendix A page A2 and appendix B pages B9 to B13: the tape routines of Color BASIC 1.2
+    ///    with a comment on every line.
+    /// <para><b>The file</b></para>
+    /// A <c>.cas</c> file is the row of bits the computer wrote, eight to a byte, and nothing else: no header and no
+    /// timing. The first bit on the tape is bit 0 of the first byte: the computer sends the least significant bit of
+    /// a byte first (CBU page B13, the mask that starts at 1 and is shifted left in the routine at LA82A) and puts
+    /// each bit it reads into the top of the byte while the earlier ones move down (CBU page B11, LA749).
+    /// <para><b>A bit on the tape</b></para>
+    /// A 0 is one cycle of 1200 Hz and a 1 is one cycle of 2400 Hz (TRM page 32; ITD page 213). So the time of a tape
+    /// follows from its bits: 1/1200 second for each 0 and 1/2400 second for each 1.
+    /// <para><b>What the bytes mean</b></para>
+    /// The recorder plays any bytes. It reads their meaning only to find the names of the programs
+    /// (TRM page 32; ITD pages 214 and 215):
+    ///  - A leader of 128 bytes <c>$55</c>, then the name block, then a second leader, the data blocks and an end
+    ///    block.
+    ///  - Every block: one byte <c>$55</c>, the sync byte <c>$3C</c>, the block type (<c>$00</c> name,
+    ///    <c>$01</c> data, <c>$FF</c> end of file), the length (0 to 255), the data, a checksum (the sum of the
+    ///    data, the type and the length, its low eight bits), one byte <c>$55</c>.
+    ///  - The name block has 15 bytes of data: eight characters of name, the file type (<c>$00</c> BASIC,
+    ///    <c>$01</c> data, <c>$02</c> machine language), the ASCII flag, the gap flag, two bytes of start address
+    ///    and two bytes of load address. Only the name is used here.
+    /// A named place (<see cref="GetBlock"/>) is a name block with a good checksum, and it starts at the first byte
+    /// of the leader in front of it, so that a load from there finds the leader. The blocks are looked for bit by
+    /// bit and not byte by byte: the file is a row of bits, and nothing says a block starts on a byte of the file.
+    /// <para><b>The signal</b></para>
+    /// The file holds bits, not the shape of the wave, so the wave here has two levels: each bit is low for its
+    /// first half and high for its second half.
+    /// UNKNOWN: which half of a cycle is low at the computer's input. On the real machine it depends on the
+    /// recorder: TRM figure 12 draws the output of the tape turned over "to indicate possible phase inversion by
+    /// the tape recorder", and the ROM finds out by itself which edge it has (CBU page B12, CASON). CHOICE: low
+    /// first. That is a recorder that does not turn the signal over: the computer's wave starts each bit going up
+    /// (TRM figure 12, "D/A output"), and a positive input makes the input pin low (TRM page 32, the text on the
+    /// zero crossing detector). The test <c>ReadBit_GivesTheTone_InCpuTime</c> of the Dragon depends on it.
+    /// <para><b>Motor and keys</b></para>
+    /// The computer switches the motor (TRM page 32, the relay; CBU page B12, bit 3 of <c>$FF21</c>). The tape
+    /// moves while the play key is down and the motor is on. A tape that is put in has the play key down, as a
+    /// recorder that stands ready beside the computer has.
+    /// CHOICE: after the tape starts to move it gives no signal for half a second. No document gives the time a
+    /// recorder needs to reach its speed; Color BASIC waits after it has switched the motor on, before it listens
+    /// or writes (CBU page B12, the loop at LA7D1 that counts the X register round once). The tests with
+    /// <c>MotorStart</c> in the Dragon and in this package depend on the half second.
+    /// CHOICE: a bit that is cut by a stop is lost, and the tape goes on with the bit after it. No document says
+    /// what a real tape gives there.
+    /// <para><b>Recording</b></para>
+    /// <see cref="CasTapeRecorder"/> turns the computer's output into bytes and hands them to
+    /// <see cref="RecordByte"/>. They are kept in two cases: the record key is down, or the play key is down and
+    /// the recorder has seen a whole byte come from the computer (<see cref="BeginRecording"/>), which is how a
+    /// CSAVE works with no key pressed. A tape that is recorded on gives no signal and is moved by the recorded
+    /// bytes only. When the motor stops, a tape with a file is written to its file and the list of named places is
+    /// made again.
     /// <para><b>Time</b></para>
-    /// The place and the length in seconds are counted from the bits of the file: a 0 bit takes
-    /// 1/1200 second and a 1 bit 1/2400 second. The half second without signal after each motor start is not tape of
-    /// the file and is not counted.
-    ///
-    /// <para><b>Names</b></para>
-    /// The named places of the tape are its name blocks: a byte $55, then $3C, type 0, length 15, eight
-    /// name characters and seven more bytes, then the byte sum of type, length and data. This is the layout of the
-    /// format page above, and what the Dragon ROM's own CSAVE writes (test
-    /// <c>Csave_ToNewFile_ThenCload_GivesSameProgram</c> of the Dragon reads it back so). A place starts at the first
-    /// $55 of the leader before its name block, so a CLOAD from there finds the leader. A tape whose bytes are not laid
-    /// out this way (the raw bit stream kind) has no named places.
+    /// Every method that takes a time takes the count of CPU cycles of the machine. Times in the past are not
+    /// played again.
+    /// <para><b>Threads</b></para>
+    /// As <see cref="ITapeTransport"/> says: the state, the times, the name of the place, the record mode and the
+    /// note may be read from any thread; everything else belongs to the machine's thread.
     /// </remarks>
     public sealed class CasTape : ITapeDeck, ITapeTransport
     {
-        // The wave is played in steps, 32 to one cycle of the tone. Time is counted in 1/76800 of a CPU cycle, so a step of
-        // either tone is a whole number of units and the tape never drifts from the CPU clock: a step of the 2400 Hz tone is
-        // 1/76800 second, so its length in units is the CPU clock itself, and a step of the 1200 Hz tone twice that.
-        private const int StepsPerBit = 32;
-        private const long UnitsPerCycle = 2400 * StepsPerBit;
+        private static readonly NamedPlace[] s_noPlaces = Array.Empty<NamedPlace>();
 
-        // The level of a tape that gives no signal: the middle of the wave.
-        private const float SilenceLevel = 0.5f;
+        private readonly double _clockHz;
 
-        // One cycle of the wave, 0 to 1, going down first (see the remarks on which half is low).
-        private static readonly float[] Wave = BuildWave();
+        // CPU cycles without signal after the tape starts to move: half a second (CHOICE, see the class remarks).
+        private readonly long _startCycles;
 
-        private readonly long _oneStepUnits;
-        private readonly long _zeroStepUnits;
-        private readonly long _motorStartUnits;
+        // The tape: the first _length bytes of _bytes. _position is the byte that is fetched next, so while a byte
+        // plays it is already counted.
+        private byte[] _bytes = Array.Empty<byte>();
+        private int _length;
+        private int _position;
+        private bool _mounted;
+        private bool _readOnly;
+        private string? _path;
+        private string _saveProblem = string.Empty;
+        private bool _unsaved;
 
-        // The CPU cycle the tape has been moved to, and what is left of the running step at that cycle.
-        private long _cycle;
-        private long _unitsLeft;
+        // The time before _position and of the whole tape, in TimeUnit parts of a second.
+        private long _positionUnits;
+        private long _lengthUnits;
 
-        // The running step of the running bit. While _starting, the tape is still in its half second without signal.
-        private int _step;
-        private bool _starting;
-        private bool _bitIsOne;
-        private bool _pastEnd;
-        private bool _input;
-        private float _level = SilenceLevel;
+        private NamedPlace[] _places = s_noPlaces;
 
-        // Bits of the running byte that have not started yet, the next one in bit 0. No bit running: the next step starts a
-        // new byte.
-        private byte _bits;
+        private bool _motor;
+        private DeckKey _key;
+
+        // True while the play key is down and the computer's output is kept (BeginRecording).
+        private bool _taking;
+
+        // The clock of the tape: the CPU cycle count of the machine plus the cycles added by SkipAhead.
+        private long _now;
+        private long _skipped;
+        private long _cpuTick;
+
+        // The lowest CPU cycle a level change is reported at; long.MinValue outside SkipAhead.
+        private long _reportFloor = long.MinValue;
+
+        // The tape moves and plays. _origin is the tape clock at which its signal starts, _units the time units
+        // from there to the next change of level, _edge the tape clock of that change.
+        private bool _running;
+        private long _origin;
+        private long _units;
+        private long _edge;
+
+        // The byte that is playing: its bits not yet begun, the next one in bit 0.
+        private int _shift;
         private int _bitsLeft;
-        private bool _bitRunning;
 
-        // A recording is being made: the tape is moved by the bytes recorded on it, not by playing.
-        private bool _recording;
+        // The bit that is playing: the length of each of its halves, and whether its high half comes next.
+        private int _halfUnits;
+        private bool _highNext;
 
-        // The keys of the recorder. The play key is down from the start: a tape that is put in plays as soon as the
-        // computer starts the motor, as it did before the deck had keys.
-        private bool _playKey = true;
-        private bool _recordKey;
+        private float _level = StillLevel;
+        private bool _high;
 
-        // The name blocks of the tape, in tape order. The array is never changed, only replaced, so the window can read
-        // it from its own thread. Stale after a recording, until the recording ends.
-        private NamedPlace[] _names = Array.Empty<NamedPlace>();
-        private bool _namesStale;
+        // The time unit of the tape: 1/4800 second, half a cycle of 2400 Hz. A 1 bit is two of them, a 0 bit four
+        // (TRM page 32: a 0 is one cycle of 1200 Hz, a 1 one cycle of 2400 Hz).
+        private const double TimeUnitsPerSecond = 4800.0;
+        private const int OneHalfUnits = 1;
+        private const int ZeroHalfUnits = 2;
 
-        // A name block: sync byte, type 0, length 15 of which the first 8 bytes are the name, then the checksum.
-        private const byte LeaderByte = 0x55;
-        private const byte SyncByte = 0x3C;
-        private const int NameBlockData = 15;
-        private const int NameCharacters = 8;
+        // A byte of eight 0 bits; each 1 bit in a byte makes it two units shorter.
+        private const int UnitsOfZeroByte = 8 * 2 * ZeroHalfUnits;
 
-        private int data_offset = 0;
-        private byte[]? cassette_data;
-        // Bytes of cassette_data in use: the tape length. The array can be longer, so recording at the end does not
-        // copy the whole tape for every byte.
-        private int data_length = 0;
+        // Bits a second of a tape with as many 0 bits as 1 bits: eight bits of $55 take 4/1200 + 4/2400 second.
+        private const int MeanBitsPerSecond = 1600;
 
-        // The file the tape was attached from, written back when recorded bytes are waiting (motor off, eject, reset).
-        // Null for a tape attached from a stream: recording then stays in memory.
-        private string? tape_path;
-        private bool tape_read_only;
-        private bool tape_dirty;
+        // The levels of the signal: the parts of the full swing.
+        private const float LowLevel = 0.0f;
+        private const float StillLevel = 0.5f;
+        private const float HighLevel = 1.0f;
 
-        private string cas_file = string.Empty;
-        private bool casetteStarted = false;
+        // The block format (TRM page 32; ITD page 214).
+        private const int LeaderByte = 0x55;
+        private const int SyncByte = 0x3C;
+        private const int NameBlockType = 0x00;
+        private const int NameBlockLength = 15;
+        private const int NameLength = 8;
+
+        // The 16 bits of a leader byte followed by the sync byte, the older bit lower.
+        private const int LeaderThenSync = (SyncByte << 8) | LeaderByte;
 
         /// <summary>
-        /// True when a tape image is currently mounted (via <see cref="MountCasFile"/> or <see cref="LoadFromBytes"/>).
+        /// A change of the tape signal.
         /// </summary>
-        public bool IsMounted => cassette_data != null;
+        /// <param name="level">
+        /// The new level: 0 low, 1 high, 0.5 for no signal.
+        /// </param>
+        /// <param name="cpuTick">
+        /// The CPU cycle of the change.
+        /// </param>
+        public delegate void LevelChangedHandler(float level, long cpuTick);
 
         /// <summary>
-        /// True when the guest has enabled the cassette motor via PIA1 CA2 high.
-        /// </summary>
-        public bool MotorRunning => casetteStarted;
-
-        /// <summary>
-        /// Current byte offset into the mounted <c>.cas</c> image — useful for debugging / save-state hooks.
-        /// </summary>
-        public int DataOffset => data_offset;
-
-        /// <summary>
-        /// Size of the currently mounted image in bytes, or 0 when none is mounted.
-        /// </summary>
-        public int Length => cassette_data == null ? 0 : data_length;
-
-        /// <summary>
-        /// The tape counter as a byte offset, shared by play and record. Setting it clamps to 0 through
-        /// <see cref="Length"/> and starts the next read at the start of that byte.
-        /// </summary>
-        public long Position
-        {
-            get => data_offset;
-            set
-            {
-                long clamped = value < 0 ? 0 : value;
-                if (clamped > Length)
-                {
-                    clamped = Length;
-                }
-
-                data_offset = (int)clamped;
-                StartAtByte();
-            }
-        }
-
-        /// <inheritdoc/>
-        long ITapeDeck.Length => Length;
-
-        /// <summary>
-        /// The tape speed used to show a position as playing time: 1200 bits per second.
-        /// </summary>
-        /// <remarks>
-        /// A '0' bit is one cycle of 1200 Hz and a '1' bit one cycle of 2400 Hz, so a real tape runs between 1200 and
-        /// 2400 bits per second depending on the data; 1200 is the rate the format is named by.
-        /// </remarks>
-        public int BitsPerSecond => 1200;
-
-        /// <summary>
-        /// Winds the tape back to position 0 (the tape counter's Rewind).
-        /// </summary>
-        public void Rewind() => RewindCasette();
-
-        /// <summary>
-        /// True when recorded bytes have not been written to the attached file yet.
-        /// </summary>
-        public bool HasUnsavedRecording => tape_dirty;
-
-        /// <summary>
-        /// Construct an empty cassette reader. The tape image is attached later via <see cref="MountCasFile"/> or <see cref="LoadFromBytes"/>.
+        /// Makes a recorder with no tape in it.
         /// </summary>
         /// <param name="cpuClockHz">
-        /// The CPU clock in Hz; every cycle time given to the cassette counts cycles of this clock.
+        /// The CPU clock of the machine in hertz: the times given to the recorder count its cycles.
         /// </param>
-        public CasTape(long cpuClockHz)
+        /// <exception cref="ArgumentOutOfRangeException">
+        /// <paramref name="cpuClockHz"/> is not above 0.
+        /// </exception>
+        public CasTape(double cpuClockHz)
         {
-            if (cpuClockHz <= 0)
+            if (!(cpuClockHz > 0))
             {
-                throw new ArgumentOutOfRangeException(nameof(cpuClockHz), cpuClockHz, "The CPU clock must be above zero.");
+                throw new ArgumentOutOfRangeException(nameof(cpuClockHz), cpuClockHz, "The CPU clock must be above 0.");
             }
 
-            _oneStepUnits = cpuClockHz;
-            _zeroStepUnits = 2 * cpuClockHz;
-            _motorStartUnits = cpuClockHz / 2 * UnitsPerCycle;
+            _clockHz = cpuClockHz;
+            _startCycles = (long)(cpuClockHz / 2.0);
         }
 
         /// <summary>
-        /// Called when the signal of a playing tape changes: the new level, 0 to 1 with silence at 0.5, and the CPU cycle
-        /// it changes at. For the sound output, which can put the tape on the sound line.
+        /// Gets or sets who is told of each change of the signal while the tape is moved on, for the sound of the
+        /// tape. Null for nobody.
         /// </summary>
-        public Action<float, long>? LevelChanged { get; set; }
+        public LevelChangedHandler? LevelChanged { get; set; }
 
         /// <summary>
-        /// The level of the tape signal now, 0 to 1; 0.5 is silence.
+        /// Gets a value indicating whether a tape is in the recorder.
+        /// </summary>
+        public bool IsMounted => _mounted;
+
+        /// <summary>
+        /// Gets a value indicating whether the computer has the motor on.
+        /// </summary>
+        public bool MotorRunning => _motor;
+
+        /// <summary>
+        /// Gets a value indicating whether the tape moves and plays: the play key is down, the motor is on and the
+        /// tape is not at its end. True also in the half second before the signal starts.
+        /// </summary>
+        public bool IsPlaying => _running;
+
+        /// <summary>
+        /// Gets a value indicating whether what the computer sends can be kept now: a tape that can be written is
+        /// in, and the play key or the record key is down.
+        /// </summary>
+        public bool CanRecord => _mounted && !_readOnly && _key != DeckKey.None;
+
+        /// <summary>
+        /// Gets the level at the computer's input as the tape stands now: true for high. Asking does not move the
+        /// tape.
+        /// </summary>
+        public bool InputLevel => _high;
+
+        /// <summary>
+        /// Gets the signal of the tape as it stands now: 0 low, 1 high, 0.5 for no signal.
         /// </summary>
         public float Level => _level;
 
         /// <summary>
-        /// True while the tape plays: attached, the play key down, the motor on and nothing being recorded.
+        /// Gets the tape position as a number of bytes, the same as <see cref="Position"/>.
         /// </summary>
-        public bool IsPlaying => casetteStarted && cassette_data != null && !_recording && _playKey;
+        public int DataOffset => _position;
 
-        /// <summary>
-        /// Mount a <c>.cas</c> file from a path. The file is not read until the
-        /// guest enables the cassette motor (real tape-drive semantics — the
-        /// tape doesn't spin until power is applied).
-        /// </summary>
-        /// <param name="fname">
-        /// Absolute or relative path to the <c>.cas</c> image.
-        /// </param>
-        public void MountCasFile(string fname)
+        /// <inheritdoc/>
+        public long Position
         {
-            cas_file = fname;
-        }
-
-        /// <summary>
-        /// Load a pre-read <c>.cas</c> payload directly from a byte buffer.
-        /// </summary>
-        /// <remarks>
-        /// Used by <see cref="RetroCore.Machines.Base.StorageSlotRegistry"/>
-        /// mount handlers that already have the image as a stream.
-        /// </remarks>
-        /// <param name="data">
-        /// Raw <c>.cas</c> bytes. May be empty — the reader then behaves as a blank tape.
-        /// </param>
-        public void LoadFromBytes(byte[] data)
-        {
-            cassette_data = data ?? throw new ArgumentNullException(nameof(data));
-            data_length = data.Length;
-            data_offset = 0;
-            _recording = false;
-            _playKey = true;
-            _recordKey = false;
-            FindNames();
-            StartAtByte();
-            tape_path = null;
-            tape_read_only = false;
-            tape_dirty = false;
-        }
-
-        /// <summary>
-        /// Attaches a tape file for play and record. The file may not exist yet: the tape is then blank and the file is
-        /// created when recorded bytes are first written back.
-        /// </summary>
-        /// <param name="path">
-        /// The tape file.
-        /// </param>
-        /// <param name="readOnly">
-        /// True to play only: recording is then ignored.
-        /// </param>
-        /// <returns>
-        /// True when attached; false when an existing file could not be read.
-        /// </returns>
-        public bool AttachFile(string path, bool readOnly)
-        {
-            byte[] data;
-            if (File.Exists(path))
+            get => _position;
+            set
             {
-                try
+                if (!_mounted)
                 {
-                    data = File.ReadAllBytes(path);
-                }
-                catch (IOException ex)
-                {
-                    Logger.Log("Cassette: cannot read " + path + ": " + ex.Message, Logger.LogLevel.Warning);
-                    return false;
-                }
-            }
-            else
-            {
-                data = Array.Empty<byte>();
-            }
-
-            LoadFromBytes(data);
-            tape_path = path;
-            tape_read_only = readOnly;
-            return true;
-        }
-
-        /// <summary>
-        /// Records one byte at the tape position and moves the position on: over an existing byte it replaces it, at
-        /// the end it makes the tape longer.
-        /// </summary>
-        /// <param name="value">
-        /// The byte recorded.
-        /// </param>
-        public void RecordByte(byte value)
-        {
-            if (!CanRecord || cassette_data == null)
-            {
-                return;
-            }
-
-            if (data_offset >= cassette_data.Length)
-            {
-                int capacity = cassette_data.Length < 1024 ? 1024 : cassette_data.Length * 2;
-                byte[] grown = new byte[capacity];
-                Array.Copy(cassette_data, grown, data_length);
-                cassette_data = grown;
-            }
-
-            cassette_data[data_offset] = value;
-            data_offset++;
-            if (data_offset > data_length)
-            {
-                data_length = data_offset;
-            }
-
-            StartAtByte();
-            tape_dirty = true;
-            _namesStale = true;
-        }
-
-        /// <summary>
-        /// True when recording is possible: a tape is attached, it is not read-only and a key of the recorder is
-        /// down. With both keys up (<see cref="ITapeTransport.Stop"/>) the tape stands still and takes nothing.
-        /// </summary>
-        public bool CanRecord => IsWritable && (_playKey || _recordKey);
-
-        /// <summary>
-        /// Writes recorded bytes back to the attached file. Called when the motor stops, on eject and on reset.
-        /// </summary>
-        /// <returns>
-        /// True when nothing was waiting or the file was written; false when the write failed (the bytes stay waiting
-        /// and the failure is logged).
-        /// </returns>
-        public bool SaveRecording()
-        {
-            if (!tape_dirty || tape_path == null || cassette_data == null)
-            {
-                return true;
-            }
-
-            try
-            {
-                using (FileStream file = new FileStream(tape_path, FileMode.Create, FileAccess.Write, FileShare.Read))
-                {
-                    file.Write(cassette_data, 0, data_length);
+                    return;
                 }
 
-                tape_dirty = false;
-                return true;
-            }
-            catch (IOException ex)
-            {
-                Logger.Log("Cassette: cannot write " + tape_path + ": " + ex.Message, Logger.LogLevel.Warning);
-                return false;
-            }
-            catch (UnauthorizedAccessException ex)
-            {
-                Logger.Log("Cassette: cannot write " + tape_path + ": " + ex.Message, Logger.LogLevel.Warning);
-                return false;
+                long length = _length;
+                MoveTape((int)(value < 0 ? 0 : value > length ? length : value));
             }
         }
 
-        /// <summary>
-        /// Start the cassette motor (PIA1 CA2 high). Does nothing when it already runs.
-        /// </summary>
-        /// <remarks>
-        /// On the first start after a fresh <see cref="MountCasFile"/>, the file is read from
-        /// disk — tapes are lazy-loaded. A bit that was cut off when the motor stopped is played again from its start.
-        /// </remarks>
-        /// <param name="cycle">
-        /// The CPU cycle the relay changes at.
-        /// </param>
-        /// <returns>
-        /// <c>true</c> if the tape became ready (or was already loaded); <c>false</c> on read failure.
-        /// </returns>
-        public bool StartCasetteMotor(long cycle)
-        {
-            MoveTo(cycle);
-            if (!casetteStarted)
-            {
-                casetteStarted = true;
-                _starting = true;
-                _unitsLeft = _motorStartUnits;
-
-                // The record key is down: what the computer sends from now on is recorded, and the tape gives no signal.
-                _recording = _recordKey && IsWritable;
-            }
-
-            // First time we start the motor we also need to load the file from disk
-            if (cassette_data is null)
-            {
-                return LoadCasette();
-            }
-
-            return true;
-        }
+        /// <inheritdoc/>
+        public long Length => _length;
 
         /// <summary>
-        /// Stop the cassette motor (PIA1 CA2 low).
+        /// Gets the speed of a tape with as many 0 bits as 1 bits, in bits a second. The true time of a tape is
+        /// <see cref="LengthSeconds"/>.
         /// </summary>
-        /// <remarks>
-        /// The tape image stays loaded; a subsequent <see cref="StartCasetteMotor"/> continues from where the tape stopped.
-        /// </remarks>
-        /// <param name="cycle">
-        /// The CPU cycle the relay changes at.
-        /// </param>
-        public bool StopCasetteMotor(long cycle)
-        {
-            MoveTo(cycle);
-            casetteStarted = false;
-            _recording = false;
-            Silence();
-            SaveRecording();
-            RefreshNames();
-            return true;
-        }
+        public int BitsPerSecond => MeanBitsPerSecond;
 
-        /// <summary>
-        /// Reset the reader — motor off, image discarded.
-        /// </summary>
-        /// <remarks>
-        /// Called by the machine's <c>Reset()</c> so a soft-reset doesn't leave the tape spinning mid-block.
-        /// </remarks>
-        public void Reset()
-        {
-            SaveRecording();
-            casetteStarted = false;
-            _recording = false;
-            Silence();
-            cassette_data = null;
-            data_length = 0;
-            tape_path = null;
-            _names = Array.Empty<NamedPlace>();
-            _namesStale = false;
-        }
-
-        /// <summary>
-        /// Read the mounted cassette file from disk into memory.
-        /// </summary>
-        /// <returns>
-        /// <c>true</c> when the file loaded; <c>false</c> on I/O failure.
-        /// </returns>
-        public bool LoadCasette()
-        {
-            if (cassette_data is not null) return true;
-
-            data_offset = 0;
-            StartAtByte();
-            try
-            {
-                cassette_data = File.ReadAllBytes(cas_file);
-                data_length = cassette_data.Length;
-                FindNames();
-                return true;
-            }
-            catch (Exception)
-            {
-                cassette_data = null;
-            }
-            return false;
-        }
-
-        /// <summary>
-        /// Rewind cassette — seek back to the start of the image.
-        /// </summary>
-        /// <returns>
-        /// <c>true</c> when a tape was loaded and got rewound; <c>false</c> when no tape is mounted.
-        /// </returns>
-        public bool RewindCasette()
-        {
-            if (cassette_data is null) return false;
-            data_offset = 0;
-            StartAtByte();
-            return true;
-        }
-
-        /// <summary>
-        /// Unload the current cassette image — equivalent to ejecting the tape.
-        /// </summary>
-        public bool UnloadCasette()
-        {
-            SaveRecording();
-            _recording = false;
-            Silence();
-            cassette_data = null;
-            data_length = 0;
-            tape_path = null;
-            _names = Array.Empty<NamedPlace>();
-            _namesStale = false;
-            return true;
-        }
-
-        /// <summary>
-        /// The cassette input as the program reads it (PIA1 PA0).
-        /// </summary>
-        /// <remarks>
-        /// The ROM counts how many times it has to read before the input has gone through one low and one high, and takes
-        /// a count over $92 (18) as a 0 bit. One read there takes 28 CPU cycles, so a 0 bit is about 27 reads and a 1 bit 13.
-        /// </remarks>
-        /// <param name="cycle">
-        /// The CPU cycle of the read.
-        /// </param>
-        /// <returns>
-        /// True while the signal is in the high half of a bit; false otherwise, and always with no tape playing.
-        /// </returns>
-        public bool ReadBit(long cycle)
-        {
-            MoveTo(cycle);
-            return _input;
-        }
-
-        /// <summary>
-        /// The cassette input as it was when the tape was last moved. For the chip tools: asking does not move the tape.
-        /// </summary>
-        public bool InputLevel => _input;
-
-        /// <summary>
-        /// Moves the tape on to a CPU cycle, when it plays.
-        /// </summary>
-        /// <param name="cycle">
-        /// The CPU cycle. One before the last (the machine started its count again) only sets the time.
-        /// </param>
-        public void MoveTo(long cycle)
-        {
-            long elapsed = cycle - _cycle;
-            if (elapsed > 0 && IsPlaying)
-            {
-                Play(elapsed, true);
-            }
-
-            _cycle = cycle;
-        }
-
-        /// <summary>
-        /// Moves the tape on without machine time passing: quick load, which leaves out the ROM's waiting loops.
-        /// </summary>
-        /// <param name="cycles">
-        /// The CPU cycles the left out instructions take.
-        /// </param>
-        public void SkipAhead(int cycles)
-        {
-            if (IsPlaying)
-            {
-                Play(cycles, false);
-            }
-        }
-
-        /// <summary>
-        /// The recorder has seen that the program is writing a tape: the tape goes back to where that started, and from
-        /// now until the motor stops it is moved by the recorded bytes only.
-        /// </summary>
-        /// <param name="position">
-        /// The tape position when the first recorded bit began.
-        /// </param>
-        public void BeginRecording(long position)
-        {
-            if (!CanRecord)
-            {
-                return;
-            }
-
-            _recording = true;
-            Position = position;
-            Silence();
-        }
-
-        #region ITapeTransport
-
-        /// <summary>
-        /// What the recorder is doing: see the class remarks for what the keys and the motor relay do together.
-        /// </summary>
+        /// <inheritdoc/>
         public TapeDeckState State
         {
             get
             {
-                if (cassette_data == null) return TapeDeckState.NoTape;
-                if (casetteStarted && _recording) return TapeDeckState.Recording;
-                bool atEnd = data_length > 0 && data_offset >= data_length && (_pastEnd || !_bitRunning);
-                if (IsPlaying && !atEnd) return TapeDeckState.Playing;
-                if (atEnd) return TapeDeckState.AtEnd;
-                return _playKey || _recordKey ? TapeDeckState.Waiting : TapeDeckState.Stopped;
+                if (!_mounted)
+                {
+                    return TapeDeckState.NoTape;
+                }
+
+                if (_motor && (_key == DeckKey.Record || _taking))
+                {
+                    return TapeDeckState.Recording;
+                }
+
+                if (_running)
+                {
+                    return TapeDeckState.Playing;
+                }
+
+                // A tape with nothing on it has no end to stand at: it waits for what the computer sends.
+                int length = _length;
+                if (length > 0 && _position >= length)
+                {
+                    return TapeDeckState.AtEnd;
+                }
+
+                return _key != DeckKey.None ? TapeDeckState.Waiting : TapeDeckState.Stopped;
             }
         }
 
         /// <summary>
-        /// True: the computer switches the motor of this recorder (PIA1 CA2 and a relay).
+        /// Gets a value indicating whether the computer switches the motor: always true for this recorder.
         /// </summary>
         public bool MotorControlled => true;
 
-        /// <summary>
-        /// Where the tape stands, in seconds: the time the bytes before the tape position take to play.
-        /// </summary>
-        public double PositionSeconds => SecondsOf(data_offset);
+        /// <inheritdoc/>
+        public double PositionSeconds => _positionUnits / TimeUnitsPerSecond;
 
-        /// <summary>
-        /// How long the tape is, in seconds: the time all its bytes take to play.
-        /// </summary>
-        public double LengthSeconds => SecondsOf(data_length);
+        /// <inheritdoc/>
+        public double LengthSeconds => _lengthUnits / TimeUnitsPerSecond;
 
-        /// <summary>
-        /// The name of the name block the tape is in or has last passed; empty before the first and on a tape
-        /// without name blocks.
-        /// </summary>
+        /// <inheritdoc/>
         public string CurrentBlockName
         {
             get
             {
-                NamedPlace[] names = _names;
-                int offset = data_offset;
+                NamedPlace[] places = _places;
+                int position = _position;
                 string name = string.Empty;
-                for (int i = 0; i < names.Length && names[i].Offset <= offset; i++)
+                for (int i = 0; i < places.Length && places[i].StartByte <= position; i++)
                 {
-                    name = names[i].Name;
+                    name = places[i].Name;
                 }
 
                 return name;
             }
         }
 
-        /// <summary>
-        /// <see cref="TapeRecordMode.Key"/> for a tape that can be written; <see cref="TapeRecordMode.None"/> with no
-        /// tape and for a read-only one.
-        /// </summary>
-        public TapeRecordMode RecordMode => IsWritable ? TapeRecordMode.Key : TapeRecordMode.None;
+        /// <inheritdoc/>
+        public TapeRecordMode RecordMode => _mounted && !_readOnly ? TapeRecordMode.Key : TapeRecordMode.None;
 
-        /// <summary>
-        /// Says where a recording goes, or why there can be none.
-        /// </summary>
+        /// <inheritdoc/>
         public string Note
         {
             get
             {
-                if (cassette_data == null) return string.Empty;
-                if (tape_read_only) return "This tape is read-only: nothing is recorded on it.";
-                string where = tape_path == null
-                    ? " It stays in memory: this tape was not put in from a file."
-                    : " It is written to the tape file when the motor stops.";
-                return "A save from the computer is recorded on this tape from where it stands, with the record key or the play key down."
-                    + where;
-            }
-        }
-
-        /// <summary>
-        /// The number of name blocks on the tape.
-        /// </summary>
-        public int BlockCount => _names.Length;
-
-        /// <summary>
-        /// Presses the play key; the record key comes up. The tape plays while the computer has the motor on. On a
-        /// motor that already runs the tape starts as after a motor start, with half a second without signal.
-        /// </summary>
-        public void Play()
-        {
-            if (cassette_data == null || (_playKey && !_recordKey))
-            {
-                return;
-            }
-
-            bool wasRecording = _recording;
-            _playKey = true;
-            _recordKey = false;
-            _recording = false;
-            if (wasRecording)
-            {
-                SaveRecording();
-            }
-
-            if (casetteStarted)
-            {
-                _starting = true;
-                _unitsLeft = _motorStartUnits;
-            }
-        }
-
-        /// <summary>
-        /// Presses the stop key: both keys come up, the tape stands still and gives no signal, and what was recorded
-        /// is written to the tape file. The motor relay of the computer is not touched.
-        /// </summary>
-        public void Stop()
-        {
-            _playKey = false;
-            _recordKey = false;
-            _recording = false;
-            Silence();
-            SaveRecording();
-            RefreshNames();
-        }
-
-        /// <summary>
-        /// Presses the record key; the play key comes up. From now on, while the computer has the motor on, what it
-        /// sends is recorded from the tape position and the tape gives no signal. Does nothing with no tape or a
-        /// read-only one.
-        /// </summary>
-        public void Record()
-        {
-            if (!IsWritable)
-            {
-                return;
-            }
-
-            _recordKey = true;
-            _playKey = false;
-            if (casetteStarted)
-            {
-                _recording = true;
-                StartAtByte();
-                Silence();
-            }
-        }
-
-        /// <summary>
-        /// Winds the tape to its end: the tape position becomes its length.
-        /// </summary>
-        public void WindToEnd() => Position = Length;
-
-        /// <summary>
-        /// Moves the tape to the byte that plays at a time.
-        /// </summary>
-        /// <param name="seconds">
-        /// Seconds of tape from the start; below 0 is the start, past the end is the end.
-        /// </param>
-        public void SeekSeconds(double seconds)
-        {
-            byte[]? data = cassette_data;
-            if (data == null)
-            {
-                return;
-            }
-
-            // Time is counted in 1/2400 second: a 0 bit is two of them and a 1 bit one, so a byte is 16 less the
-            // number of its 1 bits.
-            double wanted = seconds > 0 ? seconds * 2400.0 : 0;
-            long passed = 0;
-            int offset = 0;
-            while (offset < data_length)
-            {
-                int units = 16 - System.Numerics.BitOperations.PopCount(data[offset]);
-                if (passed + units > wanted)
+                if (!_mounted)
                 {
-                    break;
+                    return string.Empty;
                 }
 
-                passed += units;
-                offset++;
-            }
+                if (_readOnly)
+                {
+                    return "This tape is read-only: it is played, and nothing is recorded on it.";
+                }
 
-            Position = offset;
+                string? path = _path;
+                if (path == null)
+                {
+                    return "This tape has no file: what the computer records stays in memory.";
+                }
+
+                string problem = _saveProblem;
+                if (problem.Length > 0)
+                {
+                    return "The recording could not be written to " + Path.GetFileName(path) + ": " + problem;
+                }
+
+                return "What the computer records is written to " + Path.GetFileName(path) + " when the computer stops the motor.";
+            }
+        }
+
+        /// <inheritdoc/>
+        public int BlockCount => _places.Length;
+
+        #region The tape in the recorder
+
+        /// <summary>
+        /// Puts in a tape that has no file. What is recorded on it stays in memory.
+        /// </summary>
+        /// <param name="bytes">
+        /// The bytes of the tape. The array is the tape from now on and is not copied: a recording that fits writes
+        /// into it.
+        /// </param>
+        /// <exception cref="ArgumentNullException">
+        /// <paramref name="bytes"/> is null.
+        /// </exception>
+        public void LoadFromBytes(byte[] bytes)
+        {
+            ArgumentNullException.ThrowIfNull(bytes);
+            PutIn(bytes, null, false);
         }
 
         /// <summary>
-        /// Gives one name block of the tape.
+        /// Puts in the tape of a file. A recording is written back to the file when the motor stops.
         /// </summary>
-        /// <param name="index">
-        /// Its number, 0 for the first on the tape.
+        /// <param name="path">
+        /// The file. It need not be there when the tape may be written: the tape is then empty and the first
+        /// recording makes the file.
+        /// </param>
+        /// <param name="readOnly">
+        /// True for a tape that is only played. A file the host marks read-only is only played as well.
         /// </param>
         /// <returns>
-        /// The name, and the time at which the leader before the block starts.
+        /// True when the tape is in; false when the file could not be read, or is not there for a tape that is only
+        /// played. The tape that was in stays then.
         /// </returns>
-        /// <exception cref="ArgumentOutOfRangeException">
-        /// <paramref name="index"/> is below 0 or not below <see cref="BlockCount"/>.
+        /// <exception cref="ArgumentNullException">
+        /// <paramref name="path"/> is null.
         /// </exception>
-        public TapeBlockInfo GetBlock(int index)
+        public bool AttachFile(string path, bool readOnly)
         {
-            NamedPlace[] names = _names;
-            if (index < 0 || index >= names.Length)
+            ArgumentNullException.ThrowIfNull(path);
+            byte[] bytes;
+            try
             {
-                throw new ArgumentOutOfRangeException(nameof(index), index, "The tape has " + names.Length + " named places.");
+                if (File.Exists(path))
+                {
+                    bytes = File.ReadAllBytes(path);
+                }
+                else if (readOnly)
+                {
+                    return false;
+                }
+                else
+                {
+                    bytes = Array.Empty<byte>();
+                }
+            }
+            catch (IOException)
+            {
+                return false;
+            }
+            catch (UnauthorizedAccessException)
+            {
+                return false;
             }
 
-            return new TapeBlockInfo(names[index].Name, SecondsOf(names[index].Offset));
+            PutIn(bytes, path, readOnly || HostImageFile.IsMarkedReadOnly(path));
+            return true;
         }
 
         /// <summary>
-        /// Moves the tape to the start of the leader before a name block.
+        /// Takes the tape out. A recording that is not yet in its file is written first. The motor stays as the
+        /// computer has it.
         /// </summary>
-        /// <param name="index">
-        /// Its number, 0 for the first on the tape.
-        /// </param>
-        /// <exception cref="ArgumentOutOfRangeException">
-        /// <paramref name="index"/> is below 0 or not below <see cref="BlockCount"/>.
-        /// </exception>
-        public void SeekBlock(int index)
+        public void UnloadCasette()
         {
-            NamedPlace[] names = _names;
-            if (index < 0 || index >= names.Length)
-            {
-                throw new ArgumentOutOfRangeException(nameof(index), index, "The tape has " + names.Length + " named places.");
-            }
+            EndRecording();
+            _mounted = false;
+            _key = DeckKey.None;
+            _bytes = Array.Empty<byte>();
+            _length = 0;
+            _position = 0;
+            _positionUnits = 0;
+            _lengthUnits = 0;
+            _bitsLeft = 0;
+            _path = null;
+            _readOnly = false;
+            _saveProblem = string.Empty;
+            _places = s_noPlaces;
+            Settle();
+        }
 
-            Position = names[index].Offset;
+        /// <summary>
+        /// The reset of the machine: the motor is off and the tape is taken out.
+        /// </summary>
+        public void Reset()
+        {
+            UnloadCasette();
+            _motor = false;
         }
 
         #endregion
 
-        // A tape is in and it is not read-only: the record key works.
-        private bool IsWritable => cassette_data != null && !tape_read_only;
+        #region The computer's side
 
-        // Looks for the name blocks again when a recording has changed the tape.
-        private void RefreshNames()
+        /// <summary>
+        /// The computer switches the motor on.
+        /// </summary>
+        /// <param name="cpuTick">
+        /// The CPU cycle count now.
+        /// </param>
+        public void StartCasetteMotor(long cpuTick)
         {
-            if (_namesStale)
-            {
-                FindNames();
-            }
+            Sync(cpuTick);
+            _motor = true;
+            Settle();
         }
 
-        // Finds the name blocks of the tape: see "Names" in the class remarks for the layout and its source.
-        private void FindNames()
+        /// <summary>
+        /// The computer switches the motor off. A recording ends here: it is written to the file of the tape, and
+        /// the named places are listed again.
+        /// </summary>
+        /// <param name="cpuTick">
+        /// The CPU cycle count now.
+        /// </param>
+        public void StopCasetteMotor(long cpuTick)
         {
-            _namesStale = false;
-            byte[]? data = cassette_data;
-            if (data == null)
+            Sync(cpuTick);
+            _motor = false;
+            EndRecording();
+            Settle();
+        }
+
+        /// <summary>
+        /// Moves the tape on to a time and tells <see cref="LevelChanged"/> of each change of the signal on the
+        /// way.
+        /// </summary>
+        /// <param name="cpuTick">
+        /// The CPU cycle count to move to.
+        /// </param>
+        public void MoveTo(long cpuTick)
+        {
+            Sync(cpuTick);
+        }
+
+        /// <summary>
+        /// Moves the tape on to a time and reads the computer's input there.
+        /// </summary>
+        /// <param name="cpuTick">
+        /// The CPU cycle count of the read.
+        /// </param>
+        /// <returns>
+        /// True when the input is high. False when the tape gives no signal.
+        /// </returns>
+        public bool ReadBit(long cpuTick)
+        {
+            Sync(cpuTick);
+            return _high;
+        }
+
+        /// <summary>
+        /// Moves the tape on by CPU cycles that the machine does not spend, for a loader that does the work of ROM
+        /// instructions without running them. The tape stays that much ahead of the CPU cycle count.
+        /// </summary>
+        /// <param name="cycles">
+        /// The cycles to move on by; 0 or less does nothing.
+        /// </param>
+        public void SkipAhead(int cycles)
+        {
+            if (cycles <= 0)
             {
-                _names = Array.Empty<NamedPlace>();
                 return;
             }
 
-            System.Collections.Generic.List<NamedPlace> found = new System.Collections.Generic.List<NamedPlace>();
-            char[] letters = new char[NameCharacters];
+            _skipped += cycles;
 
-            // The sync byte is at "at"; the checksum is 3 bytes of head and 15 of data further on.
-            for (int at = 1; at + 3 + NameBlockData < data_length; at++)
-            {
-                if (data[at] != SyncByte || data[at - 1] != LeaderByte || data[at + 1] != 0 || data[at + 2] != NameBlockData)
-                {
-                    continue;
-                }
-
-                int sum = NameBlockData;
-                for (int i = 0; i < NameBlockData; i++)
-                {
-                    sum += data[at + 3 + i];
-                }
-
-                if (data[at + 3 + NameBlockData] != (byte)sum)
-                {
-                    continue;
-                }
-
-                for (int i = 0; i < NameCharacters; i++)
-                {
-                    // Only the letters, digits and signs of ASCII are shown as they are; what else a name holds is not known here.
-                    byte letter = data[at + 3 + i];
-                    letters[i] = letter >= 0x20 && letter <= 0x7E ? (char)letter : '?';
-                }
-
-                int leader = at - 1;
-                while (leader > 0 && data[leader - 1] == LeaderByte)
-                {
-                    leader--;
-                }
-
-                string name = new string(letters).TrimEnd();
-                found.Add(new NamedPlace(leader, name.Length == 0 ? "(no name)" : name));
-                at += 3 + NameBlockData;
-            }
-
-            _names = found.ToArray();
+            // The changes inside the skipped stretch have no CPU cycle of their own: they are reported at the cycle
+            // the CPU stands at.
+            _reportFloor = _cpuTick;
+            Advance(_now + cycles);
+            _reportFloor = long.MinValue;
         }
 
         /// <summary>
-        /// The time the first bytes of the tape take to play.
+        /// Says that what the computer sends is a recording, although only the play key is down: the tape goes back
+        /// to where the recording began and plays no more until the motor stops.
         /// </summary>
-        /// <param name="bytes">
-        /// The number of bytes.
+        /// <param name="startPosition">
+        /// The tape position, in bytes, at the first bit of the recording.
         /// </param>
-        /// <returns>
-        /// Seconds: each 0 bit is 1/1200 second (one cycle of 1200 Hz) and each 1 bit 1/2400 second.
-        /// </returns>
-        private double SecondsOf(int bytes)
+        public void BeginRecording(long startPosition)
         {
-            // The array is taken once: the window asks from its own thread, and a recording can put a longer array
-            // in its place meanwhile.
-            byte[]? data = cassette_data;
-            if (data == null)
+            if (!CanRecord || !_motor || _taking)
             {
-                return 0;
+                return;
             }
 
-            int count = bytes < data.Length ? bytes : data.Length;
-            long ones = 0;
-            for (int i = 0; i < count; i++)
+            if (_key == DeckKey.Play)
             {
-                ones += System.Numerics.BitOperations.PopCount(data[i]);
+                _taking = true;
             }
 
-            return ((16L * count) - ones) / 2400.0;
+            long length = _length;
+            MoveTape((int)(startPosition < 0 ? 0 : startPosition > length ? length : startPosition));
         }
 
         /// <summary>
-        /// Plays the tape for a number of CPU cycles.
+        /// Puts one recorded byte on the tape at the tape position and moves the tape on by it. A byte that was
+        /// there is replaced; at the end the tape gets longer. Does nothing unless a recording is going on: the
+        /// motor is on, and the record key is down or <see cref="BeginRecording"/> was called.
         /// </summary>
-        /// <param name="cycles">
-        /// The cycles to play.
+        /// <param name="value">
+        /// The byte.
         /// </param>
-        /// <param name="inMachineTime">
-        /// True when they are the cycles after <see cref="_cycle"/>, so a level change has its own cycle; false when no
-        /// machine time passes and every change is now.
-        /// </param>
-        private void Play(long cycles, bool inMachineTime)
+        public void RecordByte(byte value)
         {
-            long units = cycles * UnitsPerCycle;
-            long done = 0;
-            while (_unitsLeft <= units - done)
+            if (!_mounted || _readOnly || !_motor || !(_key == DeckKey.Record || _taking))
             {
-                done += _unitsLeft;
-                NextStep();
-                _unitsLeft = _bitIsOne ? _oneStepUnits : _zeroStepUnits;
-                SetLevel(_pastEnd ? SilenceLevel : Wave[_step], inMachineTime ? _cycle + (done / UnitsPerCycle) : _cycle);
+                return;
             }
 
-            _unitsLeft -= units - done;
-        }
-
-        /// <summary>
-        /// Goes to the next step of the wave, and at the end of a bit to the next bit.
-        /// </summary>
-        private void NextStep()
-        {
-            if (_starting)
+            int at = _position;
+            if (at == _bytes.Length)
             {
-                _starting = false;
-                _step = 0;
+                byte[] longer = new byte[at < 512 ? 1024 : at * 2];
+                Array.Copy(_bytes, longer, at);
+                _bytes = longer;
+            }
+
+            int units = UnitsOf(value);
+            if (at < _length)
+            {
+                _lengthUnits += units - UnitsOf(_bytes[at]);
             }
             else
             {
-                _step++;
+                _lengthUnits += units;
+                _length = at + 1;
             }
 
-            if (!_bitRunning || _step == StepsPerBit)
-            {
-                NextBit();
-                _step = 0;
-            }
-
-            _input = _step >= StepsPerBit / 2;
+            _bytes[at] = value;
+            _positionUnits += units;
+            _position = at + 1;
+            _unsaved = true;
         }
 
         /// <summary>
-        /// Takes the next bit, least significant first, from the running byte or the next one on the tape.
+        /// Winds the tape back to its start.
         /// </summary>
-        private void NextBit()
+        /// <returns>
+        /// True when a tape is in the recorder.
+        /// </returns>
+        public bool RewindCasette()
         {
-            if (_bitsLeft == 0)
+            if (!_mounted)
             {
-                _pastEnd = data_offset >= data_length;
-                _bits = _pastEnd ? (byte)0x55 : cassette_data![data_offset++];
-                _bitsLeft = 8;
+                return false;
             }
 
-            _bitIsOne = (_bits & 1) != 0;
-            _bits >>= 1;
-            _bitsLeft--;
-            _bitRunning = true;
+            MoveTape(0);
+            return true;
+        }
+
+        #endregion
+
+        #region The keys
+
+        /// <inheritdoc/>
+        public void Play()
+        {
+            if (!_mounted)
+            {
+                return;
+            }
+
+            EndRecording();
+            _key = DeckKey.Play;
+            Settle();
+        }
+
+        /// <inheritdoc/>
+        public void Stop()
+        {
+            if (!_mounted)
+            {
+                return;
+            }
+
+            EndRecording();
+            _key = DeckKey.None;
+            Settle();
+        }
+
+        /// <inheritdoc/>
+        public void Record()
+        {
+            if (RecordMode != TapeRecordMode.Key)
+            {
+                return;
+            }
+
+            _taking = false;
+            _key = DeckKey.Record;
+            Settle();
+        }
+
+        /// <inheritdoc cref="ITapeTransport.Rewind"/>
+        public void Rewind()
+        {
+            RewindCasette();
+        }
+
+        /// <inheritdoc/>
+        public void WindToEnd()
+        {
+            if (_mounted)
+            {
+                MoveTape(_length);
+            }
         }
 
         /// <summary>
-        /// The tape was moved by hand or changed: the next step starts the byte at the tape position.
+        /// Moves the tape to the start of the byte that plays at a time: the tape is a row of bytes, and a load
+        /// can only start at one.
         /// </summary>
-        private void StartAtByte()
+        /// <param name="seconds">
+        /// Seconds of tape from the start. A value below 0 is taken as 0, a value past the end as the end.
+        /// </param>
+        public void SeekSeconds(double seconds)
         {
+            if (!_mounted)
+            {
+                return;
+            }
+
+            double wanted = seconds > 0 ? seconds * TimeUnitsPerSecond : 0;
+            byte[] bytes = _bytes;
+            int length = _length;
+            long units = 0;
+            int at = 0;
+            while (at < length)
+            {
+                long after = units + UnitsOf(bytes[at]);
+                if (after > wanted)
+                {
+                    break;
+                }
+
+                units = after;
+                at++;
+            }
+
+            MoveTape(at);
+        }
+
+        /// <inheritdoc/>
+        public TapeBlockInfo GetBlock(int index)
+        {
+            NamedPlace[] places = _places;
+            if (index < 0 || index >= places.Length)
+            {
+                throw new ArgumentOutOfRangeException(nameof(index), index, "The tape has no named place with this number.");
+            }
+
+            return new TapeBlockInfo(places[index].Name, places[index].StartUnits / TimeUnitsPerSecond);
+        }
+
+        /// <inheritdoc/>
+        public void SeekBlock(int index)
+        {
+            NamedPlace[] places = _places;
+            if (index < 0 || index >= places.Length)
+            {
+                throw new ArgumentOutOfRangeException(nameof(index), index, "The tape has no named place with this number.");
+            }
+
+            MoveTape(places[index].StartByte);
+        }
+
+        #endregion
+
+        // The time one byte takes on the tape, in time units: each of its 1 bits is half as long as a 0 bit.
+        private static int UnitsOf(byte value) => UnitsOfZeroByte - (2 * OneHalfUnits * BitOperations.PopCount(value));
+
+        // One bit of the tape, counted from the first bit of the first byte.
+        private static int BitAt(byte[] bytes, long bit) => (bytes[bit >> 3] >> (int)(bit & 7)) & 1;
+
+        // The eight bits from a bit on as the computer reads them into a byte: the first into bit 0.
+        private static int ByteAt(byte[] bytes, long bit)
+        {
+            int index = (int)(bit >> 3);
+            int shift = (int)(bit & 7);
+            int value = bytes[index] >> shift;
+            if (shift != 0)
+            {
+                value |= bytes[index + 1] << (8 - shift);
+            }
+
+            return value & 0xFF;
+        }
+
+        // The name of a name block: its first eight bytes, without the spaces that fill it up.
+        private static string NameAt(byte[] bytes, long bit)
+        {
+            Span<char> name = stackalloc char[NameLength];
+            int used = 0;
+            for (int i = 0; i < NameLength; i++)
+            {
+                int code = ByteAt(bytes, bit + (8L * i));
+                name[i] = code >= 0x20 && code < 0x7F ? (char)code : '?';
+                if (code != 0x20)
+                {
+                    used = i + 1;
+                }
+            }
+
+            return new string(name.Slice(0, used));
+        }
+
+        // Finds the name blocks of a tape. See "What the bytes mean" in the class remarks for the layout.
+        private static NamedPlace[] FindPlaces(byte[] bytes, int length)
+        {
+            List<NamedPlace>? found = null;
+            long bits = 8L * length;
+
+            // Header bits: type and length. Then the data and the checksum.
+            const int HeaderBits = 16;
+            int window = 0;
+            long bit = 0;
+
+            // The time before the byte unitsAt, which only moves forward: the places come in the order of the tape.
+            long units = 0;
+            int unitsAt = 0;
+            while (bit < bits)
+            {
+                window = (window >> 1) | (BitAt(bytes, bit) << 15);
+                bit++;
+                if (window != LeaderThenSync || bit + HeaderBits > bits)
+                {
+                    continue;
+                }
+
+                int type = ByteAt(bytes, bit);
+                int count = ByteAt(bytes, bit + 8);
+                long data = bit + HeaderBits;
+                long end = data + (8L * count) + 8;
+                if (end > bits)
+                {
+                    continue;
+                }
+
+                int sum = type + count;
+                for (int i = 0; i < count; i++)
+                {
+                    sum += ByteAt(bytes, data + (8L * i));
+                }
+
+                if ((sum & 0xFF) != ByteAt(bytes, end - 8))
+                {
+                    continue;
+                }
+
+                if (type == NameBlockType && count == NameBlockLength)
+                {
+                    int start = LeaderStart(bytes, bit - 16);
+                    while (unitsAt < start)
+                    {
+                        units += UnitsOf(bytes[unitsAt]);
+                        unitsAt++;
+                    }
+
+                    found ??= new List<NamedPlace>();
+                    found.Add(new NamedPlace(NameAt(bytes, data), start, units));
+                }
+
+                // A whole good block: what is inside it is data, not the start of another block.
+                bit = end;
+                window = 0;
+            }
+
+            return found == null ? s_noPlaces : found.ToArray();
+        }
+
+        // The byte a load of a block starts at: the first whole byte of the leader in front of the block. A leader
+        // is bits that change every time, so it reaches back as far as each bit differs from the one after it.
+        private static int LeaderStart(byte[] bytes, long leaderByteBit)
+        {
+            long first = leaderByteBit;
+            while (first > 0 && BitAt(bytes, first - 1) != BitAt(bytes, first))
+            {
+                first--;
+            }
+
+            long whole = (first + 7) >> 3;
+            return (int)((whole << 3) > leaderByteBit ? leaderByteBit >> 3 : whole);
+        }
+
+        private void PutIn(byte[] bytes, string? path, bool readOnly)
+        {
+            EndRecording();
+            _bytes = bytes;
+            _length = bytes.Length;
+            _path = path;
+            _readOnly = readOnly;
+            _saveProblem = string.Empty;
+            _mounted = true;
+            _key = DeckKey.Play;
+            long units = 0;
+            for (int i = 0; i < bytes.Length; i++)
+            {
+                units += UnitsOf(bytes[i]);
+            }
+
+            _lengthUnits = units;
+            _places = FindPlaces(bytes, bytes.Length);
+            MoveTape(0);
+        }
+
+        // Puts the tape at a byte. The keys stay as they are: a tape that played goes on from the new place.
+        private void MoveTape(int position)
+        {
+            byte[] bytes = _bytes;
+            long units = 0;
+            for (int i = 0; i < position; i++)
+            {
+                units += UnitsOf(bytes[i]);
+            }
+
+            _position = position;
+            _positionUnits = units;
             _bitsLeft = 0;
-            _bitRunning = false;
-        }
-
-        /// <summary>
-        /// The signal stops: motor off, tape out, or recording.
-        /// </summary>
-        private void Silence()
-        {
-            _input = false;
-            SetLevel(SilenceLevel, _cycle);
-        }
-
-        private void SetLevel(float level, long cycle)
-        {
-            if (level != _level)
+            if (_running && _now >= _origin)
             {
-                _level = level;
-                LevelChanged?.Invoke(level, cycle);
+                // The signal goes on from here with a new bit; before its start (the half second) nothing changes.
+                _origin = _now;
+                _units = 0;
+                _edge = _now;
+                _highNext = false;
+            }
+
+            Settle();
+        }
+
+        // Ends a recording: the computer's output is no longer kept without the record key, the tape goes to its
+        // file, and the named places are listed again.
+        private void EndRecording()
+        {
+            _taking = false;
+            if (!_unsaved)
+            {
+                return;
+            }
+
+            _unsaved = false;
+            _places = FindPlaces(_bytes, _length);
+            string? path = _path;
+            if (path == null || _readOnly)
+            {
+                return;
+            }
+
+            try
+            {
+                using FileStream file = new FileStream(path, FileMode.Create, FileAccess.Write, FileShare.Read);
+                file.Write(_bytes, 0, _length);
+                _saveProblem = string.Empty;
+            }
+            catch (IOException e)
+            {
+                _saveProblem = e.Message;
+            }
+            catch (UnauthorizedAccessException e)
+            {
+                _saveProblem = e.Message;
             }
         }
 
-        private static float[] BuildWave()
+        // Starts or stops the run of the tape after a key, the motor or the tape changed.
+        private void Settle()
         {
-            float[] wave = new float[StepsPerBit];
-            for (int i = 0; i < wave.Length; i++)
+            bool run = _mounted && _motor && _key == DeckKey.Play && !_taking && (_position < _length || _bitsLeft > 0);
+            if (run == _running)
             {
-                // The value half way through the step, so the 32 steps are the same up and down.
-                wave[i] = 0.5f - (0.5f * MathF.Sin((i + 0.5f) * 2.0f * MathF.PI / StepsPerBit));
+                return;
             }
 
-            return wave;
+            if (run)
+            {
+                _running = true;
+                _origin = _now + _startCycles;
+                _units = 0;
+                _edge = _origin;
+                _highNext = false;
+            }
+            else
+            {
+                EndRun(_now);
+            }
         }
 
-        /// <summary>
-        /// One name block of the tape: where its leader starts, and the name.
-        /// </summary>
+        // The tape stands still from a time on. A bit that was playing is lost (CHOICE, see the class remarks).
+        private void EndRun(long at)
+        {
+            _running = false;
+            _highNext = false;
+            SetLevel(StillLevel, at);
+        }
+
+        // Takes a time from the machine. The tape clock only goes forward while the tape runs; a tape that stands
+        // still takes any time, so a machine whose cycle count starts again is followed.
+        private void Sync(long cpuTick)
+        {
+            _cpuTick = cpuTick;
+            long to = cpuTick + _skipped;
+            if (to > _now)
+            {
+                Advance(to);
+            }
+            else if (!_running)
+            {
+                _now = to;
+            }
+        }
+
+        // Plays the tape up to a time of the tape clock. With no change of level on the way this is one comparison.
+        private void Advance(long to)
+        {
+            while (_running && _edge <= to)
+            {
+                long at = _edge;
+                if (_highNext)
+                {
+                    _highNext = false;
+                    SetLevel(HighLevel, at);
+                }
+                else
+                {
+                    if (_bitsLeft == 0)
+                    {
+                        if (_position >= _length)
+                        {
+                            EndRun(at);
+                            break;
+                        }
+
+                        byte next = _bytes[_position];
+                        _shift = next;
+                        _bitsLeft = 8;
+                        _positionUnits += UnitsOf(next);
+                        _position++;
+                    }
+
+                    _halfUnits = (_shift & 1) != 0 ? OneHalfUnits : ZeroHalfUnits;
+                    _shift >>= 1;
+                    _bitsLeft--;
+                    _highNext = true;
+                    SetLevel(LowLevel, at);
+                }
+
+                // Counted from the start of the signal each time, so the tones do not drift. A change between two
+                // CPU cycles is seen at the cycle after it.
+                _units += _halfUnits;
+                _edge = _origin + (long)Math.Ceiling(_units * _clockHz / TimeUnitsPerSecond);
+            }
+
+            _now = to;
+        }
+
+        private void SetLevel(float level, long at)
+        {
+            if (level == _level)
+            {
+                return;
+            }
+
+            _level = level;
+            _high = level > StillLevel;
+            LevelChangedHandler? told = LevelChanged;
+            if (told != null)
+            {
+                long cpuTick = at - _skipped;
+                told(level, cpuTick < _reportFloor ? _reportFloor : cpuTick);
+            }
+        }
+
+        // The key of the recorder that is down.
+        private enum DeckKey
+        {
+            None,
+            Play,
+            Record,
+        }
+
+        // One name block of the tape: its name, the byte its leader starts at, and the time before that byte.
         private readonly struct NamedPlace
         {
-            /// <summary>
-            /// Makes the entry.
-            /// </summary>
-            /// <param name="offset">
-            /// The byte of the tape where the leader before the block starts.
-            /// </param>
-            /// <param name="name">
-            /// The name in the block.
-            /// </param>
-            public NamedPlace(int offset, string name)
+            public readonly string Name;
+            public readonly int StartByte;
+            public readonly long StartUnits;
+
+            public NamedPlace(string name, int startByte, long startUnits)
             {
-                Offset = offset;
                 Name = name;
+                StartByte = startByte;
+                StartUnits = startUnits;
             }
-
-            /// <summary>
-            /// Gets the byte of the tape where the leader before the block starts.
-            /// </summary>
-            public int Offset { get; }
-
-            /// <summary>
-            /// Gets the name in the block.
-            /// </summary>
-            public string Name { get; }
         }
     }
 }

@@ -6,6 +6,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [0.1.0] - Unreleased
 
+### Changed - the cassette recorder of the Dragon and the Color Computer is written new (2027-01-02)
+- `CasTape` is written new from the printed descriptions of the tape format: Tandy's Color Computer Technical Reference
+  Manual of 1981, "Inside the Dragon" of 1983 and "Color BASIC Unravelled II". Its members are the same. The package
+  carries no notices of other projects any more.
+
 ### Added - the keys of the cassette decks, and a note with a loaded file (2027-01-02)
 - `CasTape` (Dragon, Color Computer) and `AppleCassette` (Apple I, Apple II) are an `ITapeTransport`: play, stop and record
   keys, the state, the place and the length in time, and on a `.cas` tape the names of the programs as named places.
