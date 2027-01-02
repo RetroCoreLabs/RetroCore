@@ -270,6 +270,8 @@ namespace RetroCore.Media.Catalogue.Tests
             // test failed from that day until 2026-12-26.
             // Then 151 (2026-12-30): the machine appleii, an Apple ][+ under another name, left the list with
             // its ten sources.
+            // Then 157: the ZX Spectrum +2 and the ZX Spectrum 16K came, each with the three sources of the
+            // ZX Spectrum group.
             // The per-machine tests in each machine package pin the sources one by one.
             ShippedOnlineSources shipped = ShippedOnlineSources.LoadShipped();
             int pairs = 0;
@@ -279,7 +281,7 @@ namespace RetroCore.Media.Catalogue.Tests
             }
 
             Assert.That(shipped.GroupNames.Count, Is.EqualTo(15));
-            Assert.That(pairs, Is.EqualTo(151));
+            Assert.That(pairs, Is.EqualTo(157));
             Assert.That(ShippedOnlineSources.LoadShipped(), Is.SameAs(shipped), "read once per process");
             MediaSourceDeclaration[] dragon = shipped.ForMachine("dragon32");
             Assert.That(dragon.Length, Is.GreaterThan(0));

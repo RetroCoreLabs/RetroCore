@@ -46,7 +46,7 @@
   "platforms": [
     { "name": "Commodore 64", "machines": [ "c64" ], "cpu": "6510", "ratings": { "launchbox": "Commodore 64" } },
     { "name": "Commodore 128", "machines": [ "c128" ], "cpu": "8502", "ratings": { "launchbox": "Commodore 128" } },
-    { "name": "ZX Spectrum", "machines": [ "zxspectrum", "zxspectrum128", "zxspectrumplus" ], "cpu": "Z80", "ratings": { "launchbox": "Sinclair ZX Spectrum" } },
+    { "name": "ZX Spectrum", "machines": [ "zxspectrum", "zxspectrum128", "zxspectrumplus", "zxspectrumplus2", "zxspectrum16k" ], "cpu": "Z80", "ratings": { "launchbox": "Sinclair ZX Spectrum" } },
     { "name": "Apple II", "machines": [ "appleii-original", "appleiiplus", "appleii-jplus", "appleiie", "appleiie-enhanced", "appleii-clone" ], "cpu": "6502", "ratings": { "launchbox": "Apple II" } },
     { "name": "TRS-80 Color Computer", "machines": [ "coco1", "coco2", "coco3" ], "cpu": "6809", "ratings": { "launchbox": "TRS-80 Color Computer" } },
     { "name": "Dragon 32/64", "machines": [ "dragon32", "dragon64" ], "cpu": "6809", "ratings": { "launchbox": "Dragon 32/64" } },

@@ -21,5 +21,16 @@ namespace RetroCore.Machines.ZXSpectrum.Snapshot
         /// A machine with 128 KB, the paging port <c>$7FFD</c> and the sound chip: ZX Spectrum 128.
         /// </summary>
         Spectrum128K = 1,
+
+        /// <summary>
+        /// A machine with 16 KB, at <c>$4000</c> to <c>$7FFF</c> only: ZX Spectrum 16K.
+        /// </summary>
+        Spectrum16K = 2,
+
+        /// <summary>
+        /// A machine with the memory, the paging port and the sound chip of the 128 and its own two ROMs:
+        /// ZX Spectrum +2.
+        /// </summary>
+        SpectrumPlus2 = 3,
     }
 }

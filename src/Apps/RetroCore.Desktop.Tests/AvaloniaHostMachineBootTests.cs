@@ -1073,7 +1073,7 @@ namespace RetroCore.Desktop.Tests
             "pcat286", "pcat386",
             "sun4c", "sun4m",
             "tiki100",
-            "zxspectrum", "zxspectrum128", "zxspectrumplus",
+            "zxspectrum", "zxspectrum128", "zxspectrumplus", "zxspectrumplus2", "zxspectrum16k",
         };
 
         /// <summary>

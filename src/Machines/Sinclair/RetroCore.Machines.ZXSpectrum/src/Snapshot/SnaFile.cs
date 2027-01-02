@@ -153,12 +153,19 @@ namespace RetroCore.Machines.ZXSpectrum.Snapshot
         /// </exception>
         /// <exception cref="NotSupportedException">
         /// The state is of a 48K and its stack pointer is below <c>$4002</c>: the format keeps the program counter on the
-        /// stack, and the two bytes would lie in the ROM.
+        /// stack, and the two bytes would lie in the ROM. Or the state is of a 16K, which the format has no way to name.
         /// </exception>
         public static byte[] Write(SpectrumSnapshot state)
         {
             ArgumentNullException.ThrowIfNull(state);
-            bool is128K = state.Model == SpectrumSnapshotModel.Spectrum128K;
+            if (state.Is16K)
+            {
+                // The format has no place for the model: the file would be one of a 48K, and it keeps the program
+                // counter on the stack, which on a 16K can point above the memory.
+                throw new NotSupportedException(
+                    "A .sna file cannot say that it comes from a ZX Spectrum 16K; it would be a saved game of a 48K. Save as .z80 or .szx.");
+            }
+            bool is128K = state.HasPaging;
             int top = state.TopBank;
             bool topTwice = is128K && (top == 5 || top == 2);
             byte[] file = new byte[is128K ? (topTwice ? Size128KLong : Size128K) : Size48K];
