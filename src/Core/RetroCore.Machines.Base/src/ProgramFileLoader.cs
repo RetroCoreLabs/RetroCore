@@ -32,6 +32,9 @@ namespace RetroCore.Machines.Base
     {
         private static readonly ProgramFileReader[] Readers = { new SRecordProgramReader(), new IntelHexProgramReader() };
 
+        // What a refusal starts with when the loader names the file itself; the file's path follows it.
+        private const string RefusalLead = "Failed to load program: ";
+
         /// <summary>
         /// Tells whether <see cref="TryLoad(MachineBase, string, bool, out string)"/> has a way to load a file: the machine names its ending or takes any
         /// file, or the file is an S-record or Intel HEX file.
@@ -126,7 +129,7 @@ namespace RetroCore.Machines.Base
                         problem = string.Empty;
                         return true;
                     }
-                    problem = "Failed to load program: " + path + ". " + reason;
+                    problem = Refusal(path, reason);
                     return false;
                 }
             }
@@ -134,6 +137,50 @@ namespace RetroCore.Machines.Base
 
             problem = "This machine cannot load a program file: " + path;
             return false;
+        }
+
+        /// <summary>
+        /// Makes the text of a refusal that names the file: "Failed to load program:", the path, and the reason after
+        /// a full stop when there is one.
+        /// </summary>
+        /// <param name="path">
+        /// The file that was not loaded.
+        /// </param>
+        /// <param name="reason">
+        /// Why, in whole sentences; empty when it is not known.
+        /// </param>
+        /// <returns>
+        /// The text, as <see cref="TryLoad(MachineBase, string, bool, out string)"/> gives it as the problem.
+        /// </returns>
+        public static string Refusal(string path, string reason)
+        {
+            return string.IsNullOrEmpty(reason) ? RefusalLead + path : RefusalLead + path + ". " + reason;
+        }
+
+        /// <summary>
+        /// Takes the reason out of the problem a load gave: the text without the lead that names the file.
+        /// </summary>
+        /// <remarks>
+        /// A host that names the file itself (a file dropped on the window) shows this after its own words, so the
+        /// file is not named twice. A problem that <see cref="Refusal"/> did not make is a machine's own sentence and
+        /// comes back as it is.
+        /// </remarks>
+        /// <param name="path">
+        /// The file that was not loaded, as it was given to the load.
+        /// </param>
+        /// <param name="problem">
+        /// The problem the load gave.
+        /// </param>
+        /// <returns>
+        /// The reason in whole sentences; empty when the load gave none.
+        /// </returns>
+        public static string ReasonOf(string path, string problem)
+        {
+            if (string.IsNullOrEmpty(problem)) return string.Empty;
+            string lead = RefusalLead + path;
+            if (!problem.StartsWith(lead, StringComparison.Ordinal)) return problem;
+            string rest = problem.Substring(lead.Length);
+            return rest.StartsWith(". ", StringComparison.Ordinal) ? rest.Substring(2) : rest;
         }
 
         /// <summary>

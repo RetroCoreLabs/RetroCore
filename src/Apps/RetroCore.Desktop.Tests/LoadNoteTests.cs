@@ -30,6 +30,10 @@ namespace RetroCore.Desktop.Tests
     {
         private const string Warning = "Loaded without the ZX Interface 1";
 
+        // What a 48K says about a saved game of the 128 (ZXSpectrumMachine, WhyNotRestorable).
+        private const string Refusal = "The file is a saved game of a ZX Spectrum 128, and this machine is a ZX Spectrum 48K. "
+            + "Start the ZX Spectrum 128 and open the file there.";
+
         private RetroCoreHost? _host;
         private string _folder = string.Empty;
 
@@ -92,6 +96,64 @@ namespace RetroCore.Desktop.Tests
             (ok, message) = DropRouter.Apply(action, machine, host.Engine);
             Assert.That(ok, Is.True);
             Assert.That(message, Is.EqualTo(action.Message), "no note, no warning sign");
+        }
+
+        /// <summary>
+        /// A dropped file that the machine refuses has the machine's reason after "Failed to load" and the name: the
+        /// same sentence <c>machine.load</c> prints for that file.
+        /// </summary>
+        /// <remarks>
+        /// The file is the saved game of the 48K with byte 34 of the <c>.z80</c> file, the hardware the game was saved
+        /// on, set to 4, which is a 128 in both forms of the file that have the byte. The running machine is a 48K.
+        /// </remarks>
+        [Test]
+        public void ADroppedFileThatIsRefused_HasTheMachinesReasonInItsMessage()
+        {
+            RetroCoreHost host = _host!;
+            List<string> errors = new List<string>();
+            host.Output.LineEmitted += (line, isError) => { if (isError) errors.Add(line); };
+            MakeSavedGames(host, errors, out string plain, out _);
+            string for128 = Path.Combine(_folder, "for-128.z80");
+            byte[] file = File.ReadAllBytes(plain);
+            file[34] = 4;
+            File.WriteAllBytes(for128, file);
+            MachineBase machine = host.Engine.CurrentMachine!;
+
+            DropAction action = DropClassifier.Classify(machine, for128);
+            Assert.That(action.Kind, Is.EqualTo(DropActionKind.Program));
+            (bool ok, string message) = DropRouter.Apply(action, machine, host.Engine);
+            Assert.That(ok, Is.False);
+            Assert.That(message, Is.EqualTo("Failed to load for-128.z80. " + Refusal));
+
+            // The command gives the same sentence for the same file.
+            errors.Clear();
+            host.RunCommand("machine.load \"" + for128 + "\"");
+            Assert.That(string.Join("\n", errors), Does.EndWith(Refusal));
+        }
+
+        /// <summary>
+        /// A dropped file that is refused by a machine with no reason to give keeps the short message.
+        /// </summary>
+        /// <remarks>
+        /// The machine is a Commodore 64 and the file a <c>.prg</c> of one byte, too short to hold the two bytes of
+        /// the load address. The loader of the C64 answers no and gives no reason.
+        /// </remarks>
+        [Test]
+        public void ADroppedFileThatIsRefusedWithoutAReason_KeepsTheShortMessage()
+        {
+            RetroCoreHost host = _host!;
+            List<string> errors = new List<string>();
+            host.Output.LineEmitted += (line, isError) => { if (isError) errors.Add(line); };
+            Assert.That(host.RunCommand("machine.start c64"), Is.True, string.Join(" | ", errors));
+            MachineBase machine = host.Engine.CurrentMachine!;
+            string tooShort = Path.Combine(_folder, "too-short.prg");
+            File.WriteAllBytes(tooShort, new byte[] { 1 });
+
+            DropAction action = DropClassifier.Classify(machine, tooShort);
+            Assert.That(action.Kind, Is.EqualTo(DropActionKind.Program));
+            (bool ok, string message) = DropRouter.Apply(action, machine, host.Engine);
+            Assert.That(ok, Is.False);
+            Assert.That(message, Is.EqualTo("Failed to load too-short.prg."));
         }
 
         // Starts a Spectrum, has it save itself, and makes a second copy of the file that names the Interface 1.
