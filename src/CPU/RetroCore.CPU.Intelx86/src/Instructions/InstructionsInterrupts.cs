@@ -561,7 +561,29 @@ namespace RetroCore.CPU.Intelx86.Instructions
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         internal static void RaiseInterrupt(ref CpuState8086 cpu, byte vector, ushort errorCode, bool hasErrorCode)
         {
-            RaiseInterruptInternal(ref cpu, vector, errorCode, hasErrorCode, isSoftwareInt: false, isExternal: false, isIntN: false);
+            RaiseInterruptInternal(ref cpu, vector, errorCode, hasErrorCode, isSoftwareInt: false,
+                isExternal: IsExternalEventOn80286(ref cpu, vector), isIntN: false);
+        }
+
+        // Whether a processor exception counts as an event from outside the program for the EXT bit (bit 0) of
+        // the error code of a fault found while it is delivered. On the 80286 three do: "EXT is 1 if an external
+        // event (i.e., a single step, an external interrupt, an MF exception, or an MP exception) caused the
+        // interrupt; 0 if not (i.e., an INT instruction or other exceptions)" (80286 and 80287 Programmer's
+        // Reference Manual, 1987, 210498-005, INT, page B-50; #MP is vector 9 and #MF vector 16, Table B-2, page
+        // B-8). Section 9.4 (page 9-5) has the same three and gives the reason: "The EXT bit signals that the
+        // interrupt or exception is not related to the instruction at CS:IP."
+        // NOT KNOWN, left clear:
+        //  - vector 7 on the 80286: page 9-5 lists the "numeric processor not-present exception" as external,
+        //    page B-50 does not.
+        //  - the 80386 and later: their manuals have no such list. The 386 DX manual of 1990 says only "The
+        //    processor sets the EXT bit if an event external to the program caused the exception" (section 9.8,
+        //    page 9-12), and Intel's manual of 1997 (243192-001, page 5-34) names "an external event (NMI or
+        //    INTR)".
+        // Until this was written the bit was clear for every processor exception, also these three on the 80286.
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private static bool IsExternalEventOn80286(ref CpuState8086 cpu, byte vector)
+        {
+            return cpu.Level == (byte)CpuLevel.Intel80286 && (vector == 1 || vector == 9 || vector == 16);
         }
 
         /// <summary>

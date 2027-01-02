@@ -840,8 +840,9 @@ namespace RetroCore.CPU.Intelx86
         /// </summary>
         /// <remarks>
         /// EIP already names the next instruction, which is the return address a trap saves
-        /// (i486 PRM 1992, section 9.9.1). It is not an external event, so a #GP or #NP from
-        /// an unusable IDT gate carries no EXT bit. A fault while reading the gate or the
+        /// (i486 PRM 1992, section 9.9.1). On the 80386 and later it is not taken for an external
+        /// event, so a #GP or #NP from an unusable IDT gate carries no EXT bit; on the 80286 it
+        /// is one (see Instructions.IsExternalEventOn80286). A fault while reading the gate or the
         /// handler's descriptors is delivered on its own, as for an external interrupt.
         /// </remarks>
         /// <param name="s">
