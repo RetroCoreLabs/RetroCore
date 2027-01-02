@@ -15,6 +15,9 @@ namespace RetroCore.Machines.Amiga.Expansion
     // told to shut up, the next one takes its turn (Hardware Reference Manual, appendix K, "The
     // Autoconfig Mechanism"). With no cards nothing answers here.
     // Board logic, not a chip with a part number: no maker, part number or year is stated.
+    // "an unconfigured Zorro PIC responds to the 64K address space starting at $00E80000 if its /CFGIN signal is asserted";
+    // "When configured, or told to 'shut up', a PIC will assert its /CFGOUT": Amiga Hardware Reference Manual, third
+    // edition, appendix K, page 395.
     [Chip(0,
         Name = "Expansion bus (Autoconfig)",
         Description = "The expansion cards as the processor sees them: the first card without an address answers in the configuration area at $E80000, a placed card at its own address.")]
