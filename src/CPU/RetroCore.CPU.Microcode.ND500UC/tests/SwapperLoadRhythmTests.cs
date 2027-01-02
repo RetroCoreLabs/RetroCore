@@ -275,5 +275,82 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
                 "N5STA = 4 (5ERANSWER) - the carved error stub 007740 (AL#25 := 4)");
             Assert.That(nd3022.Status & Nd3022Model.StatusFinished, Is.Not.Zero, "finished up - clean answer, no park");
         }
+
+        /// <summary>
+        /// Function 16B, register examine: the word of the register block with the number in link.07 comes back in link.10 and link.11
+        /// (guide ND-05.012.01, 13.10; microprogram 011520B to 011532B).
+        /// </summary>
+        [Test]
+        public void Micfu16_Examine_ReturnsTheRegister()
+        {
+            CpuND500UC cpu = BootToIdle(out Nd3022Model nd3022, out ArrayMicroMemory mem);
+            for (uint i = 0; i < 8; i++)
+            {
+                mem.Write(CtxBase + i * 4, 4, 0xA0B0C000u + i);
+            }
+
+            SendMessage(cpu, nd3022, micfu: 0x0E, paramWords: new ushort[] { 2, 0x5555, 0x5555, 0x5555 });
+            ushort[] m = nd3022.Nd100Memory;
+            Assert.That(m[MsgBase + 2], Is.EqualTo((ushort)3), "answered");
+            Assert.That(m[MsgBase + 7], Is.EqualTo((ushort)2), "the register number stays");
+            Assert.That(m[MsgBase + 8], Is.EqualTo((ushort)0xA0B0), "link.10, the high half");
+            Assert.That(m[MsgBase + 9], Is.EqualTo((ushort)0xC002), "link.11, the low half");
+            Assert.That(m[MsgBase + 10], Is.EqualTo((ushort)0x5555), "the word after the answer");
+            Assert.That(cpu.ExecCount[0x1350], Is.GreaterThan(0), "011520B");
+        }
+
+        /// <summary>
+        /// Function 20B, register read: the number of registers in link.10, from the one in link.07, go to the ND-100 memory at the address
+        /// in link.11 and link.12, high half first (guide ND-05.012.01, 13.12; microprogram 011545B to 011560B).
+        /// </summary>
+        [Test]
+        public void Micfu20_Rreg_CopiesRegistersToTheNd100()
+        {
+            CpuND500UC cpu = BootToIdle(out Nd3022Model nd3022, out ArrayMicroMemory mem);
+            for (uint i = 0; i < 8; i++)
+            {
+                mem.Write(CtxBase + i * 4, 4, 0xA0B0C000u + i);
+            }
+
+            const uint BufWord = 0x300;
+            ushort[] m = nd3022.Nd100Memory;
+            m[BufWord + 6] = 0x5555;
+            SendMessage(cpu, nd3022, micfu: 0x10, paramWords: new ushort[] { 2, 3, (ushort)(BufWord >> 16), (ushort)(BufWord & 0xFFFF) });
+            Assert.That(m[MsgBase + 2], Is.EqualTo((ushort)3), "answered");
+            for (uint i = 0; i < 3; i++)
+            {
+                Assert.That(m[BufWord + i * 2], Is.EqualTo((ushort)0xA0B0), $"register {2 + i}, the high half");
+                Assert.That(m[BufWord + i * 2 + 1], Is.EqualTo((ushort)(0xC002 + i)), $"register {2 + i}, the low half");
+            }
+
+            Assert.That(m[BufWord + 6], Is.EqualTo((ushort)0x5555), "the word after the last register");
+            Assert.That(cpu.ExecCount[0x1365], Is.GreaterThan(0), "011545B");
+        }
+
+        /// <summary>
+        /// A function value that has no function gets status 4, "error return from ND-500" (guide ND-05.012.01, 13.1), and the rest of
+        /// the block stays as it was. The table of the microprogram (007636B on) sends the values it does not know to 007740B, and a
+        /// value above 50B is turned away before the table (007633B and 007634B).
+        /// </summary>
+        /// <param name="function">
+        /// The function value.
+        /// </param>
+        [TestCase((ushort)0x02)]
+        [TestCase((ushort)0x1F)]
+        [TestCase((ushort)0x28)]
+        [TestCase((ushort)0x29)]
+        public void FunctionWithoutAMeaning_IsAnErrorReturn(ushort function)
+        {
+            CpuND500UC cpu = BootToIdle(out Nd3022Model nd3022, out _);
+            SendMessage(cpu, nd3022, micfu: function, paramWords: new ushort[] { 2, 3, 0, 0x300 });
+            ushort[] m = nd3022.Nd100Memory;
+            Assert.That(m[MsgBase + 2], Is.EqualTo((ushort)4), "status");
+            Assert.That(m[MsgBase + 6], Is.EqualTo(function));
+            Assert.That(m[MsgBase + 7], Is.EqualTo((ushort)2));
+            Assert.That(m[MsgBase + 8], Is.EqualTo((ushort)3));
+            Assert.That(m[MsgBase + 9], Is.EqualTo((ushort)0));
+            Assert.That(m[MsgBase + 10], Is.EqualTo((ushort)0x300));
+            Assert.That(nd3022.Status & Nd3022Model.StatusFinished, Is.Not.Zero, "finished");
+        }
     }
 }
