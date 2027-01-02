@@ -18,7 +18,7 @@ namespace RetroCore.CPU.Intelx86.Tests.Instructions
     /// is still at privilege 0 until CS is reloaded; the low two bits of a real-mode CS value
     /// are part of a paragraph number, not a privilege level. Privileged instructions such as
     /// LLDT must therefore run in that gap even when CS happens to end in binary 11.</para>
-    /// <para>Found 2026-11-02 on IBM PC Xenix 2.00: LMSW, then LLDT 0 with CS = 0DCF, then the
+    /// <para>Found on IBM PC Xenix 2.00: LMSW, then LLDT 0 with CS = 0DCF, then the
     /// far jump. The LLDT took a general protection fault and the kernel panicked.</para>
     /// </remarks>
     [TestFixture]

@@ -12,12 +12,11 @@ using NUnit.Framework;
 namespace RetroCore.CPU.Intelx86.Tests.Instructions
 {
     /// <summary>
-    /// Phase 5 of the 286/386/486 mode-handling fix (docs/protected-mode.md).
     /// Validates the 80486 alignment check: an unaligned data operand raises #AC
     /// (vector 17) only when CR0.AM and EFLAGS.AC are set AND the access is at
     /// CPL 3. CPL 0-2 never alignment-fault, and the check is off when CR0.AM
     /// or EFLAGS.AC is clear. Also confirms the existing CR0.WP page-protection
-    /// gating (Finding 11). The alignment guard fires before any translation, so
+    /// gating. The alignment guard fires before any translation, so
     /// the helpers raise <see cref="Cpu8086FaultException"/> synchronously.
     /// </summary>
     [TestFixture]
@@ -103,7 +102,7 @@ namespace RetroCore.CPU.Intelx86.Tests.Instructions
                 () => MemoryAccess.ReadWord(ref cpu.Registers.State, 0x0101));
         }
 
-        // ── CR0.WP page-protection confirmation (Finding 11) ─────────────
+        // ── CR0.WP page-protection confirmation ─────────────
 
         [Test]
         public void Wp1_WriteToReadOnlyPage_PageFaults()

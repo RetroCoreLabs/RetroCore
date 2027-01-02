@@ -53,8 +53,8 @@ namespace RetroCore.CPU.Intelx86.Tests.Functional
 
         /// <summary>
         /// The one processor every case runs on. <see cref="Cpu8086.Reset"/> before each case gives it the
-        /// state of a new one; making a new one reads all its instruction tables again (4 ms measured
-        /// 2026-12-27), which is hours for the whole data set.
+        /// state of a new one; making a new one reads all its instruction tables again (4 ms
+        /// measured), which is hours for the whole data set.
         /// </summary>
         private Cpu8086? _cpu;
 

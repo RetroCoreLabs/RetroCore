@@ -10,13 +10,13 @@ using NUnit.Framework;
 namespace RetroCore.CPU.Intelx86.Tests.Smoke
 {
     /// <summary>
-    /// Phase C-1 (2026-05-18) — verifies that the protected-mode control /
+    /// Verifies that the protected-mode control /
     /// system registers added to <see cref="CpuState8086"/> exist at the
     /// documented offsets, are independently addressable (no Explicit-
     /// layout aliasing collision with the GPRs / segments / reference
-    /// fields), and default to zero on a freshly-reset CPU. Phase C-1 is
-    /// storage-only — no instruction handler reads or writes these fields
-    /// yet; that lands in Phase C-2.
+    /// fields), and default to zero on a freshly-reset CPU. These tests look at
+    /// the storage only, not at the instructions that read or write the
+    /// fields.
     /// </summary>
     [TestFixture]
     public class ProtectedModeStorageTests
@@ -28,7 +28,7 @@ namespace RetroCore.CPU.Intelx86.Tests.Smoke
             cpu.Reset();
             ref var s = ref cpu.Registers.State;
 
-            // Phase C-2 (2026-05-18) — CR0 reset to the legacy real-mode
+            // CR0 reset to the legacy real-mode
             // CR0 image 0xFFF0 (PE=0, bits 4..15 of the MSW set), matching
             // the value SMSW returns and the codebase convention since the
             // Emulated.HW port. CR2..CR4 reset to zero per Intel SDM.
@@ -45,7 +45,7 @@ namespace RetroCore.CPU.Intelx86.Tests.Smoke
             cpu.Reset();
             ref var s = ref cpu.Registers.State;
 
-            // Phase 0 (mode-handling fix, Finding 7) — reset leaves IDTR at
+            // Reset leaves IDTR at
             // base 0 / limit 0x3FF, the 256-vector real-mode IVT image (80286 PRM
             // section 10.4, 80386 PRM section 10.1), and GDTR at base 0 / limit
             // 0xFFFF (Intel SDM Vol 3A Table 9-1; undefined in the 80386 PRM).
@@ -73,7 +73,7 @@ namespace RetroCore.CPU.Intelx86.Tests.Smoke
             cpu.Reset();
             ref var s = ref cpu.Registers.State;
 
-            // Phase C-2 — DR0..DR3 reset to zero; DR6/DR7 reset to the
+            // DR0..DR3 reset to zero; DR6/DR7 reset to the
             // silicon values documented in Intel SDM Vol 3B §17.2.4. DR4/DR5
             // alias DR6/DR7 unless CR4.DE=1 — on a freshly reset CPU CR4=0
             // so they are independent storage and stay zero until aliased.
@@ -94,7 +94,7 @@ namespace RetroCore.CPU.Intelx86.Tests.Smoke
             cpu.Reset();
             ref var s = ref cpu.Registers.State;
 
-            // Phase C-4 (2026-05-18) — Cpu8086.Reset() now primes the
+            // Cpu8086.Reset() now primes the
             // segment-descriptor shadows via SegmentLoader.Load. In real
             // mode (PE=0) every shadow gets the synthetic real-mode
             // descriptor: Base = selector << 4, Limit = 0xFFFF,
@@ -128,7 +128,7 @@ namespace RetroCore.CPU.Intelx86.Tests.Smoke
         // ─── Independence — write each field, prove no collision ────────
         //
         // Explicit-layout structs let you silently overlap fields. These
-        // tests prove every new Phase C field lives at its own bytes by
+        // tests prove every protected-mode field lives at its own bytes by
         // poisoning the struct with non-zero values and reading every
         // other field back as unchanged. If any FieldOffset above
         // accidentally collides with an existing GPR / segment / flag /
@@ -187,7 +187,7 @@ namespace RetroCore.CPU.Intelx86.Tests.Smoke
             Assert.That(s.FS, Is.EqualTo((ushort)0xEEEE));
             Assert.That(s.GS, Is.EqualTo((ushort)0xFFFF));
 
-            // And the Phase C writes round-tripped
+            // And the writes to the protected-mode fields round-tripped
             Assert.That(s.CR0, Is.EqualTo(0xDEADBEEFu));
             Assert.That(s.CR2, Is.EqualTo(0xCAFEBABEu));
             Assert.That(s.CR3, Is.EqualTo(0xFEEDFACEu));

@@ -22,11 +22,11 @@ namespace RetroCore.CPU.Intelx86.Tests.Instructions
     /// Intel386 CPU" (lines 5225-5227). MOV CR lists "Control registers CR0, CR2, and CR3"
     /// only (line 31101).</para>
     /// <para>Programs find out whether CPUID exists by trying to flip EFLAGS bit 21 (the ID
-    /// flag) and only run CPUID when it flips. Until 2026-11-10 the core let the 386 and 486
+    /// flag) and only run CPUID when it flips. Earlier the core let the 386 and 486
     /// flip it, answered CPUID on the 486 as a 486DX with a floating-point unit, and kept a
-    /// CR4 value, while the core has no floating-point unit at all. Decided by the owner on
-    /// 2026-11-10: the 486 boards are early 486 SX processors, and a later 486 DX with CPUID,
-    /// CR4 and a floating-point unit is a separate CPU type in a phased plan
+    /// CR4 value, while the core has no floating-point unit at all. Decided by the
+    /// owner: the 486 boards are early 486 SX processors, and a later 486 DX with CPUID,
+    /// CR4 and a floating-point unit is a separate CPU type
     /// (src/docs/architecture/i486dx-later-cpu-plan.md).</para>
     /// <para>OUR READING, not a quote: the 1992 manual names no fault for a MOV to or from a
     /// control register other than CR0, CR2 and CR3. Intel's later manuals give #UD for an

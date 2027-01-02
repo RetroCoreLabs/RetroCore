@@ -23,7 +23,7 @@ namespace RetroCore.CPU.Intelx86.Tests.Instructions
     /// or a POP to SS instruction, until the instruction boundary following the next
     /// instruction is reached ... If the LSS instruction is used to modify the contents of
     /// the SS register, the problem does not occur."</para>
-    /// <para>Until 2026-11-09 the flag for this was set on every SS load and never read, so a
+    /// <para>Earlier the flag for this was set on every SS load and never read, so a
     /// pending interrupt was taken straight after STI, MOV SS or POP SS. STI followed by HLT,
     /// the usual idle loop, then took the interrupt before the HLT and halted until the next
     /// one.</para>

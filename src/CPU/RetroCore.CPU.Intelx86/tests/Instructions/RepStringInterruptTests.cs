@@ -24,7 +24,7 @@ namespace RetroCore.CPU.Intelx86.Tests.Instructions
     /// execute the next iteration", and the return address is the REP instruction itself.</para>
     /// <para>The machine moves its chips on between two <see cref="Cpu8086.ExecuteOne"/>
     /// calls, so these tests raise the interrupt line between two calls, as a timer would.
-    /// Until 2026-11-20 the whole string ran inside the first call and the interrupt waited
+    /// Earlier the whole string ran inside the first call and the interrupt waited
     /// for its end (BUGS.md row "x86 CPU: REP string instructions take no interrupt between
     /// repetitions").</para>
     /// </remarks>

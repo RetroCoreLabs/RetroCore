@@ -22,7 +22,7 @@ namespace RetroCore.CPU.Intelx86.Tests.Instructions
     /// tested only CR0.PE and treated the segment as a protected-mode selector. Windows 3.11
     /// in 386 enhanced mode ran DOS code with jmp far cs:[23E4] at 04FD:16CD; the CPU read the
     /// segment as a selector, raised a general protection fault, and Windows went back to DOS
-    /// (traced 2026-11-09).</para>
+    /// (traced).</para>
     /// </remarks>
     [TestFixture]
     public class V86FarTransferTests

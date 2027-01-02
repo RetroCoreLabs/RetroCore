@@ -10,10 +10,10 @@ using NUnit.Framework;
 namespace RetroCore.CPU.Intelx86.Tests.Instructions
 {
     /// <summary>
-    /// Wave 4.5b.2 — functional tests for the 80186+ high-level-language
+    /// Functional tests for the 80186+ high-level-language
     /// support trio: ENTER (0xC8), LEAVE (0xC9), and BOUND (0x62). These
-    /// opcodes were placeholder slots on the dispatch table after Wave 4.5b.1
-    /// and are wired to real handlers in Wave 4.5b.2.
+    /// opcodes were once placeholder slots on the dispatch table
+    /// and are wired to real handlers.
     /// </summary>
     /// <remarks>
     /// Every CPU constructed here passes <see cref="CpuLevel.Intel80186"/> so

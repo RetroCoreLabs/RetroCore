@@ -24,7 +24,7 @@ namespace RetroCore.CPU.Intelx86.Tests.Instructions
     /// <para>Section 9.3 (lines 10087-10090): single-step traps are held off after MOV SS and
     /// POP SS until the boundary after the next instruction. Section 11.2.3, Table 11-2: DR6
     /// bit BS (bit 14) marks a single-step trap.</para>
-    /// <para>Until 2026-11-10 TF was stored and cleared on interrupt entry but never caused a
+    /// <para>Earlier TF was stored and cleared on interrupt entry but never caused a
     /// trap. OS/2 Warp 3 runs a new thread with TF set in the flags it hands it, and its
     /// installer stopped with a trap screen in DOSCALL1.DLL.</para>
     /// </remarks>

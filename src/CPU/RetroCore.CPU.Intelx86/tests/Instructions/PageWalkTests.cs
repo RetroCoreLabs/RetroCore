@@ -12,7 +12,7 @@ using NUnit.Framework;
 namespace RetroCore.CPU.Intelx86.Tests.Instructions
 {
     /// <summary>
-    /// Phase C-5b (2026-05-18) — verifies the
+    /// Verifies the
     /// <see cref="ProtectedModeSegmenter"/> 32-bit page-table walk that
     /// activates when CR0.PG = 1. Covers happy-path translation,
     /// PDE / PTE present-bit faults, accessed/dirty bit updates,
@@ -185,7 +185,7 @@ namespace RetroCore.CPU.Intelx86.Tests.Instructions
             // read-only restriction even for supervisor. WP is an 80486
             // addition: on the 80386 supervisor code may write every page
             // (80386 Programmer's Reference Manual §6.4.1), so this test
-            // runs on an 80486. Until 2026-11-04 it built an 80386.
+            // runs on an 80486. Earlier it built an 80386.
             var (cpu, _) = MakeCpuWithPaging(pteFlags: 0x1, cr0Extra: 0x10000u, level: CpuLevel.Intel80486);
             cpu.OnCr3Changed();
             var pms = (ProtectedModeSegmenter)cpu.Registers.State.Translator!;

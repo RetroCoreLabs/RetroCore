@@ -11,7 +11,7 @@ using NUnit.Framework;
 namespace RetroCore.CPU.Intelx86.Tests.Instructions
 {
     /// <summary>
-    /// Phase C-14 (2026-05-19) — verifies far CALL through a call
+    /// Verifies far CALL through a call
     /// gate: 16-bit gate (type 0x4) and 32-bit gate (type 0xC),
     /// DPL check (gate.DPL ≥ max(CPL,RPL)), target DPL ≤ CPL,
     /// stack switch + parameter copy on CPL drop, same-CPL no-switch.
@@ -95,7 +95,7 @@ namespace RetroCore.CPU.Intelx86.Tests.Instructions
             bus.Memory[addr + 7] = (byte)(offset >> 24);
         }
 
-        // ── far JMP through a call gate (Phase 3 mode-handling fix) ───────
+        // ── far JMP through a call gate ───────
 
         [Test]
         public void JmpThroughCallGate_SameCpl_LoadsTarget_NoPush()
@@ -321,7 +321,7 @@ namespace RetroCore.CPU.Intelx86.Tests.Instructions
         // i486 PRM 1992 section 9.9.11 and the call-gate pseudo-code ("Code segment must be
         // present ELSE #NP(CS selector)"): a gate whose target code segment is not present
         // raises segment-not-present (11) naming that segment, which a guest handles by
-        // loading the segment. Until 2026-11-10 it raised general protection (13).
+        // loading the segment. Earlier it raised general protection (13).
         [Test]
         public void CallGate_TargetNotPresent_RaisesSegmentNotPresentNamingTheTarget()
         {

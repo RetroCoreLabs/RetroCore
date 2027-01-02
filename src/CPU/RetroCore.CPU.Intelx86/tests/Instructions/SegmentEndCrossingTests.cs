@@ -22,7 +22,7 @@ namespace RetroCore.CPU.Intelx86.Tests.Instructions
     /// exception if the segment is a stack segment". The check ran only in real mode; in
     /// virtual-8086 and 16-bit protected mode the offset of the second byte wrapped to 0,
     /// which is inside the limit, so the access went to the start of the segment (found
-    /// 2026-11-09 comparing the core with the manual).
+    /// comparing the core with the manual).
     /// </remarks>
     [TestFixture]
     public class SegmentEndCrossingTests

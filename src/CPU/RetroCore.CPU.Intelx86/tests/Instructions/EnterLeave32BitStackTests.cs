@@ -18,7 +18,7 @@ namespace RetroCore.CPU.Intelx86.Tests.Instructions
     /// frame pointer from SP or from the whole ESP and whether it subtracts the locals from
     /// SP or ESP; LEAVE likewise copies EBP into the whole ESP (80386 Programmer's Reference
     /// Manual, ENTER and LEAVE).</para>
-    /// <para>Found 2026-11-03 on QNX 4.0: with ESP = 0F7C0F48 the emulator's ENTER kept
+    /// <para>Found on QNX 4.0: with ESP = 0F7C0F48 the emulator's ENTER kept
     /// only SP, left EBP = 00000F58, and the next <c>[EBP-4]</c> read landed on a page
     /// that is not mapped. Every stack in these tests sits above 64 KB, so the high half
     /// of ESP is not zero and a 16-bit frame pointer shows up.</para>

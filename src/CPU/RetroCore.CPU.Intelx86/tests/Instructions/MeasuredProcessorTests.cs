@@ -14,7 +14,7 @@ namespace RetroCore.CPU.Intelx86.Tests.Instructions
     /// Behaviour measured on real 8088, 80286 and 80386 chips that the core once had wrong.
     /// </summary>
     /// <remarks>
-    /// Found 2026-12-27, when the complete SingleStepTests data (3 million cases for the 8088,
+    /// Found when the complete SingleStepTests data (3 million cases for the 8088,
     /// 1.5 million for the 80286, 1.8 million for the 80386) was run for the first time. The data is
     /// too large for the normal test run, so one case of each fault stands here.
     /// </remarks>

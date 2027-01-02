@@ -250,7 +250,7 @@ namespace RetroCore.CPU.Intelx86.Tests.Instructions
             Assert.That(bus.Memory[0x300FF], Is.EqualTo(0x00));
         }
 
-        // ── Wave 4.5b.2 — 80186+ PUSH SP quirk-fix ─────────────────────
+        // ── 80186+ PUSH SP quirk-fix ─────────────────────
 
         /// <summary>
         /// 80186+ silicon fixed the 8086 PUSH SP quirk: PUSH SP pushes the
@@ -297,7 +297,7 @@ namespace RetroCore.CPU.Intelx86.Tests.Instructions
             Assert.That(bus.Memory[0x300FF], Is.EqualTo(0x01));
         }
 
-        // ── Wave 4.5b.2 — 0x60 PUSHA (80186+) ──────────────────────────
+        // ── 0x60 PUSHA (80186+) ──────────────────────────
 
         [Test]
         public void Op60_Pusha_80186_PushesAllEightRegistersInOrder()
@@ -338,7 +338,7 @@ namespace RetroCore.CPU.Intelx86.Tests.Instructions
             Assert.That(bus.Memory[0x300F0] | (bus.Memory[0x300F1] << 8), Is.EqualTo(0x8888));
         }
 
-        // ── Wave 4.5b.2 — 0x61 POPA (80186+) ───────────────────────────
+        // ── 0x61 POPA (80186+) ───────────────────────────
 
         [Test]
         public void Op61_Popa_80186_RestoresAllRegistersAndDiscardsSpSlot()
@@ -422,7 +422,7 @@ namespace RetroCore.CPU.Intelx86.Tests.Instructions
             Assert.That(cpu.Registers.SP, Is.EqualTo(0x0100), "SP must be back to pre-PUSHA value.");
         }
 
-        // ── Wave 4.5b.2 — 0x68 PUSH imm16 (80186+) ─────────────────────
+        // ── 0x68 PUSH imm16 (80186+) ─────────────────────
 
         [Test]
         public void Op68_PushImm16_80186_PushesLittleEndianImmediate()
@@ -445,7 +445,7 @@ namespace RetroCore.CPU.Intelx86.Tests.Instructions
             Assert.That(bus.Memory[0x300FF], Is.EqualTo(0xAB));
         }
 
-        // ── Wave 4.5b.2 — 0x6A PUSH imm8 sign-extended (80186+) ────────
+        // ── 0x6A PUSH imm8 sign-extended (80186+) ────────
 
         [Test]
         public void Op6A_PushImm8_80186_PositiveImmediate_ZeroExtended()
@@ -488,7 +488,7 @@ namespace RetroCore.CPU.Intelx86.Tests.Instructions
                 "PUSH imm8 must sign-extend (0x80 -> 0xFF80) — top byte must be 0xFF.");
         }
 
-        // ── Wave 4.5b.2 — per-CpuLevel filter: PUSHA on 8086 vs 80186 ──
+        // ── per-CpuLevel filter: PUSHA on 8086 vs 80186 ──
 
         [Test]
         public void Cpu8086_Slot_0x60_IsJccAlias_NotPusha()

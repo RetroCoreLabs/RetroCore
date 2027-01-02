@@ -26,8 +26,8 @@ namespace RetroCore.CPU.Intelx86.Tests.Instructions
     ///    DPL = CPL THEN GOTO INTERRUPT-TO-SAME-PRIVILEGE-LEVEL; ELSE #GP(CS selector + EXT)".
     /// <para>Each test runs INT 40h at 0008:5000 at privilege 0, through a 32-bit interrupt
     /// gate whose code selector is the one under test. The #GP and #NP gates go to the good
-    /// handler at 0008:7000. Software INT is not an external event, so EXT is 0. Until
-    /// 2026-11-10 none of these checks was made: an unusable target was loaded as it was.</para>
+    /// handler at 0008:7000. Software INT is not an external event, so EXT is 0. Earlier
+    /// none of these checks was made: an unusable target was loaded as it was.</para>
     /// </remarks>
     [TestFixture]
     public class InterruptGateTargetTests

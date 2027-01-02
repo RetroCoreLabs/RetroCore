@@ -53,7 +53,7 @@ namespace RetroCore.CPU.Intelx86.Tests.Instructions
         }
 
         /// <summary>
-        /// REP OUTSB with CX = 3 makes three accesses. Since 2026-11-20 each repetition is its own
+        /// REP OUTSB with CX = 3 makes three accesses. Each repetition is its own
         /// ExecuteOne call (an interrupt can come between two), so each access starts at the CPU's
         /// clock count after the repetitions before it: the first at the instruction's first clock,
         /// the next ones that call's clocks later (the CPU's own clocks and the board's). Before,

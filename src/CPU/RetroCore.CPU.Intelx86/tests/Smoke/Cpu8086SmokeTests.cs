@@ -52,7 +52,7 @@ namespace RetroCore.CPU.Intelx86.Tests.Smoke
             int cycles = cpu.ExecuteOne();
 
             // Timing is applied centrally: NOP's EU cost (3, 8086 Family User's Manual
-            // 9800722-03 Table 2-21 page 2-62; this test said 2 until 2026-11-11) plus the cheap
+            // 9800722-03 Table 2-21 page 2-62; this test once said 2) plus the cheap
             // per-instruction prefetch floor (base + 1 byte * perByte for the
             // 8086). Referenced from the public constants so this stays valid
             // when they are tuned. See docs/cycle-timing-good-enough.md.

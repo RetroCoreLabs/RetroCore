@@ -11,7 +11,7 @@ using NUnit.Framework;
 namespace RetroCore.CPU.Intelx86.Tests.Instructions
 {
     /// <summary>
-    /// Phase C-9 (2026-05-18) — verifies CPL transitions on protected-
+    /// Verifies CPL transitions on protected-
     /// mode INT delivery: software-INT DPL check, SS:ESP switch from
     /// TSS on inter-privilege transfer, old SS:SP push on the new
     /// stack, LTR populating the TR shadow descriptor.
@@ -44,7 +44,7 @@ namespace RetroCore.CPU.Intelx86.Tests.Instructions
             // TSS: the stack layout follows the TSS type (80386 PRM Figure
             // 7-1 / 7-2). A 286 TSS (type 1 / 3) has SP0 at bytes 2..3 and
             // SS0 at bytes 4..5; a 386 TSS (type 9 / B, this one) has ESP0
-            // at bytes 4..7 and SS0 at bytes 8..9. Until 2026-11-02 the
+            // at bytes 4..7 and SS0 at bytes 8..9. Earlier the
             // interrupt-delivery code read the 286 offsets whatever the type,
             // and this fixture seeded them to match; SCO Xenix 386 showed it
             // was wrong (its SS0 came out as the low word of ESP0).
@@ -131,7 +131,7 @@ namespace RetroCore.CPU.Intelx86.Tests.Instructions
             // look at it (i486 PRM 1992, section 9.1). Windows 3.11 in 386 enhanced mode runs
             // int 41h (AX=4Fh, "is a debugger there") from ring 3 through a privilege 0 gate
             // and emulates it in the #GP handler; it was handed the address after the INT
-            // (traced 2026-11-09, 009F:C531). Run through ExecuteOne, where IP has moved past
+            // (traced, 009F:C531). Run through ExecuteOne, where IP has moved past
             // the two INT bytes before the gate is checked.
             var (cpu, bus) = MakeCpu386Pm();
             SegmentLoader.Load(ref cpu.Registers.State, 1, 0x001B);   // ring 3 code, base E0000

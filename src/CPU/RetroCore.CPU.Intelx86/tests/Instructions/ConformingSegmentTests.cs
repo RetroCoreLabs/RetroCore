@@ -11,7 +11,7 @@ using NUnit.Framework;
 namespace RetroCore.CPU.Intelx86.Tests.Instructions
 {
     /// <summary>
-    /// Phase C-13 (2026-05-19) — verifies conforming-code-segment
+    /// Verifies conforming-code-segment
     /// behaviour on INT delivery. A conforming target with DPL ≤ CPL
     /// preserves the caller's CPL (no stack switch, no privilege
     /// change); the loaded CS RPL reflects the caller's CPL.

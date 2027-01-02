@@ -13,7 +13,7 @@ namespace RetroCore.CPU.Intelx86.Tests.Disassembler
 {
     /// <summary>
     /// The disassembler on 32-bit code, and on the 80186 opcodes the 16-bit decoder did not
-    /// know. Found 2026-11-22 on the COHERENT 4.0.1 kernel (pcat486-cs4031, CS = 0018, a 32-bit
+    /// know. Found on the COHERENT 4.0.1 kernel (pcat486-cs4031, CS = 0018, a 32-bit
     /// code segment): C1, C8 and C9 showed as "db 0xC1" / "db 0xC8" / "db 0xC9", and every
     /// 32-bit ModR/M operand showed in its 16-bit form ("ds:[di]" for [edi]).
     /// </summary>

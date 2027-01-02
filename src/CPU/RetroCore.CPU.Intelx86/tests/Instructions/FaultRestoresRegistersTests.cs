@@ -20,7 +20,7 @@ namespace RetroCore.CPU.Intelx86.Tests.Instructions
     /// lines 9986-9988): "if the exception is a fault, the processor registers are restored to
     /// the state they held before execution of the instruction began. This permits instruction
     /// restart." Each test writes through a read-only data segment, which is #GP(0) on the
-    /// write after the read has succeeded. Found 2026-11-10 comparing the core with the manual.
+    /// write after the read has succeeded. Found comparing the core with the manual.
     /// </remarks>
     [TestFixture]
     public class FaultRestoresRegistersTests

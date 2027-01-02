@@ -22,7 +22,7 @@ namespace RetroCore.CPU.Intelx86.Tests.Instructions
     /// invalid-opcode fault is generated when an invalid opcode is detected by the execution
     /// unit" (9.9.6, line 10600). Table 9-3 lists the reserved opcodes that "do not generate
     /// interrupt 6" (lines 10619-10620, 10639-10668); these encodings are not on it.</para>
-    /// <para>Until 2026-11-10 the three encodings were logged and skipped, so execution went
+    /// <para>Earlier the three encodings were logged and skipped, so execution went
     /// on at the next instruction.</para>
     /// </remarks>
     [TestFixture]

@@ -19,7 +19,7 @@ namespace RetroCore.CPU.Intelx86.Tests.Perf
     /// <c>ref State</c> and mutates it.
     /// </summary>
     /// <remarks>
-    /// <para><b>Why this exists.</b> The Phase 7 perf-research doc and external sources
+    /// <para>Why this exists: writings on emulator speed
     /// (Box64, QEMU TCG) claim function-pointer dispatch beats managed-delegate
     /// dispatch by 5-15 %. Those numbers come from C / C++ measurements — they
     /// are NOT necessarily transferable to C#, where the JIT may already

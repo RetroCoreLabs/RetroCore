@@ -20,7 +20,7 @@ namespace RetroCore.CPU.Intelx86.Tests.Instructions
     /// object named by the source selector is not a TSS or is already busy; #NP(selector) if
     /// the TSS is marked not present". "TSS descriptors only may reside in the GDT" (line 8952)
     /// and the operand "must index to a TSS descriptor in the GDT" (line 8974).</para>
-    /// <para>Until 2026-11-10 LTR never set the busy bit, returned without a fault for a null
+    /// <para>Earlier LTR never set the busy bit, returned without a fault for a null
     /// selector, and loaded any present descriptor, or only the selector when the descriptor
     /// could not be read. Found comparing the core with the manual.</para>
     /// </remarks>

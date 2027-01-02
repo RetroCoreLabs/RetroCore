@@ -20,7 +20,7 @@ namespace RetroCore.CPU.Intelx86.Tests.Instructions
     /// follows the TSS type in TR, not the size of the gate. The INT page: a 32-bit gate
     /// pushes the old SS and the whole old ESP as dwords. A stack entry past the TSS limit
     /// is #TS with the TSS selector as the error code.</para>
-    /// <para>Found 2026-11-02 on SCO Xenix 386 2.3.4: the CPU always read the 286 offsets,
+    /// <para>Found on SCO Xenix 386 2.3.4: the CPU always read the 286 offsets,
     /// so on Xenix's 386 TSS the first system call from user mode took SS0 = 0x0800 (the low
     /// word of ESP0) and raised #SS.</para>
     /// </remarks>

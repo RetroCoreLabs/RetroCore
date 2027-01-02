@@ -14,7 +14,7 @@ namespace RetroCore.CPU.Intelx86.Tests
     /// several <see cref="Cpu8086.ExecuteOne"/> calls.
     /// </summary>
     /// <remarks>
-    /// Since 2026-11-20 a REP string instruction does one repetition per call and stays on its
+    /// A REP string instruction does one repetition per call and stays on its
     /// first prefix byte until it is finished (<see cref="CpuState8086.RepContinuing"/>), so an
     /// interrupt can be taken between two repetitions (80386 PRM, REP). Tests written before
     /// that ran a whole string with one call; they now use this.

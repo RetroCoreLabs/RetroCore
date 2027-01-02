@@ -12,7 +12,7 @@ using NUnit.Framework;
 namespace RetroCore.CPU.Intelx86.Tests.Instructions
 {
     /// <summary>
-    /// Phase 3 (mode-handling fix, Finding 5) — access-time enforcement in the
+    /// Access-time enforcement in the
     /// <see cref="ProtectedModeSegmenter"/>: a write to a read-only data segment
     /// or to a code segment faults, and an expand-down data segment inverts the
     /// limit check (the valid region lies ABOVE the limit). Reads and fetches are

@@ -21,7 +21,7 @@ namespace RetroCore.CPU.Intelx86.Tests.Instructions
     /// 80286 Programmer's Reference Manual (1983), chapter 7 (page 7-12): "Whenever a segment
     /// descriptor is loaded into a segment register, the accessed bit in the descriptor table
     /// is set to 1."</para>
-    /// <para>Found 2026-11-06 on the Slackware kernel start: its GDT descriptors 0x10 and 0x18
+    /// <para>Found on the Slackware kernel start: its GDT descriptors 0x10 and 0x18
     /// have A = 0, and the emulator never set it, so an operating system that clears the A bits
     /// to see which segments were used would never see one set again.</para>
     /// </remarks>

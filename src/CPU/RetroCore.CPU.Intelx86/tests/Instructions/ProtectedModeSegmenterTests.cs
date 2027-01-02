@@ -12,12 +12,12 @@ using NUnit.Framework;
 namespace RetroCore.CPU.Intelx86.Tests.Instructions
 {
     /// <summary>
-    /// Phase C-5 (2026-05-18) — verifies the
+    /// Verifies the
     /// <see cref="ProtectedModeSegmenter"/> end-to-end:
     /// (1) PE-flip on <c>MOV CR0, r32</c> swaps <see cref="CpuState8086.Translator"/>
     /// from <see cref="RealModeSegmenter"/> to <see cref="ProtectedModeSegmenter"/>;
     /// (2) the segmenter consults the shadow descriptor (populated by
-    /// Phase C-4 <see cref="SegmentLoader"/>) to compute linear address
+    /// <see cref="SegmentLoader"/>) to compute linear address
     /// = shadow.Base + offset; (3) limit and not-present faults are raised
     /// correctly; (4) <c>LMSW</c> with PE=1 also flips; (5) clearing PE
     /// via <c>MOV CR0, r32</c> switches back to the real-mode segmenter.
