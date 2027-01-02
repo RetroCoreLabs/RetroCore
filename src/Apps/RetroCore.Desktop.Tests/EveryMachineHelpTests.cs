@@ -76,7 +76,8 @@ namespace RetroCore.Desktop.Tests
             {
                 "mac128", "mac512", "macclassic", "macse", "macIIci", "amiga500", "atarist", "megast",
                 "bbcmicro", "bbcmicroa", "bbcmicrobplus64", "bbcmicrobplus128", "bbcmaster128", "applei",
-                "dragon32", "dragon64", "coco1", "coco2", "coco3", "zxspectrum", "zxspectrumplus", "zxspectrum128", "tiki100",
+                "dragon32", "dragon64", "coco1", "coco2", "coco3", "zxspectrum", "zxspectrumplus", "zxspectrum128", "zxspectrumplus2",
+                "zxspectrum16k", "tiki100",
             };
             for (int i = 0; i < homeComputers.Length; i++)
             {

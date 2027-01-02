@@ -48,6 +48,7 @@ namespace RetroCore.Machines.ZXSpectrum.Snapshot
         private const int Machine16K = 0;
         private const int Machine48K = 1;
         private const int Machine128K = 2;
+        private const int MachinePlus2 = 3;
 
         // ZXSTZF_SUPPRESS_INTS: "The last instruction executed was an EI instruction, an invalid $DD or $FD prefix".
         private const int SuppressInterruptsFlag = 0x01;
@@ -113,13 +114,19 @@ namespace RetroCore.Machines.ZXSpectrum.Snapshot
             }
 
             int machine = data[6];
-            if (machine != Machine48K && machine != Machine128K)
+            SpectrumSnapshotModel model;
+            switch (machine)
             {
-                string name = machine < s_machineNames.Length ? s_machineNames[machine] : "a machine this program does not know (number " + machine + ")";
-                throw new NotSupportedException("The .szx file is for " + name + ", which is not built.");
+                case Machine16K: model = SpectrumSnapshotModel.Spectrum16K; break;
+                case Machine48K: model = SpectrumSnapshotModel.Spectrum48K; break;
+                case Machine128K: model = SpectrumSnapshotModel.Spectrum128K; break;
+                case MachinePlus2: model = SpectrumSnapshotModel.SpectrumPlus2; break;
+                default:
+                    string name = machine < s_machineNames.Length ? s_machineNames[machine] : "a machine this program does not know (number " + machine + ")";
+                    throw new NotSupportedException("The .szx file is for " + name + ", which is not built.");
             }
 
-            SpectrumSnapshot state = new SpectrumSnapshot(machine == Machine128K ? SpectrumSnapshotModel.Spectrum128K : SpectrumSnapshotModel.Spectrum48K);
+            SpectrumSnapshot state = new SpectrumSnapshot(model);
             bool hasProcessor = false;
             bool hasMachine = false;
             int at = HeaderSize;
@@ -169,7 +176,7 @@ namespace RetroCore.Machines.ZXSpectrum.Snapshot
                 throw new ArgumentException("The .szx file has no " + (hasProcessor ? "SPCR" : "Z80R") + " block, so it is not whole.", nameof(data));
             }
             CheckBanks(state);
-            if (state.Model == SpectrumSnapshotModel.Spectrum48K) state.Port7FFD = 0;
+            if (!state.HasPaging) state.Port7FFD = 0;
             return state;
         }
 
@@ -188,7 +195,7 @@ namespace RetroCore.Machines.ZXSpectrum.Snapshot
         public static byte[] Write(SpectrumSnapshot state)
         {
             ArgumentNullException.ThrowIfNull(state);
-            bool is128K = state.Model == SpectrumSnapshotModel.Spectrum128K;
+            bool is128K = state.HasPaging;
             using MemoryStream file = new MemoryStream();
 
             Span<byte> buffer = stackalloc byte[64];
@@ -199,7 +206,7 @@ namespace RetroCore.Machines.ZXSpectrum.Snapshot
             buffer[3] = (byte)'T';
             buffer[4] = MajorVersion;
             buffer[5] = MinorVersion;
-            buffer[6] = (byte)(is128K ? Machine128K : Machine48K);
+            buffer[6] = MachineNumber(state.Model);
             buffer[7] = 0;   // ZXSTMF_ALTERNATETIMINGS not set
             file.Write(buffer.Slice(0, HeaderSize));
 
@@ -251,9 +258,13 @@ namespace RetroCore.Machines.ZXSpectrum.Snapshot
             }
             else
             {
+                // "For 16k Spectrums, only page 5 (0x4000 - 0x7fff) is saved."
                 WriteBank(file, 5, state.Bank(5));
-                WriteBank(file, 2, state.Bank(2));
-                WriteBank(file, 0, state.Bank(0));
+                if (!state.Is16K)
+                {
+                    WriteBank(file, 2, state.Bank(2));
+                    WriteBank(file, 0, state.Bank(0));
+                }
             }
 
             // "The state of the AY chip found in all 128k Spectrums". On a 128K chFlags is 0, "for other machines which
@@ -372,7 +383,7 @@ namespace RetroCore.Machines.ZXSpectrum.Snapshot
             {
                 throw new ArgumentException("The AY block of the .szx file is " + block.Length + " bytes long; it must be 18.", nameof(block));
             }
-            if (state.Model == SpectrumSnapshotModel.Spectrum48K && (block[0] & FullerBoxFlag) != 0)
+            if (!state.HasPaging && (block[0] & FullerBoxFlag) != 0)
             {
                 throw new NotSupportedException("The .szx file uses a Fuller Box, which is not built.");
             }
@@ -430,13 +441,27 @@ namespace RetroCore.Machines.ZXSpectrum.Snapshot
             return null;
         }
 
-        // ZXSTRAMPAGE: "For 48k Spectrums ... pages 5, 2 and 0 are saved. For 128k Spectrums ... all pages (0-7)".
+        // The number of a model in the header ("Machine identifiers": ZXSTMID_16K 0, ZXSTMID_48K 1, ZXSTMID_128K 2,
+        // ZXSTMID_PLUS2 3).
+        private static byte MachineNumber(SpectrumSnapshotModel model)
+        {
+            switch (model)
+            {
+                case SpectrumSnapshotModel.Spectrum16K: return Machine16K;
+                case SpectrumSnapshotModel.Spectrum128K: return Machine128K;
+                case SpectrumSnapshotModel.SpectrumPlus2: return MachinePlus2;
+                default: return Machine48K;
+            }
+        }
+
+        // ZXSTRAMPAGE: "For 16k Spectrums, only page 5 (0x4000 - 0x7fff) is saved. For 48k Spectrums ... pages 5, 2 and
+        // 0 are saved. For 128k Spectrums ... all pages (0-7)".
         private static void CheckBanks(SpectrumSnapshot state)
         {
-            bool is128K = state.Model == SpectrumSnapshotModel.Spectrum128K;
+            bool is128K = state.HasPaging;
             for (int bank = 0; bank < SpectrumSnapshot.BankCount; bank++)
             {
-                bool needed = is128K || bank == 5 || bank == 2 || bank == 0;
+                bool needed = is128K || bank == 5 || (!state.Is16K && (bank == 2 || bank == 0));
                 if (needed && !state.HasBank(bank))
                 {
                     throw new ArgumentException("The .szx file has no memory bank " + bank + ", so it is not whole.", nameof(state));

@@ -24,6 +24,8 @@ namespace RetroCore.Machines.ZXSpectrum.Tests
         [TestCase(typeof(ZXSpectrumMachine))]
         [TestCase(typeof(ZXSpectrumPlusMachine))]
         [TestCase(typeof(ZXSpectrum128Machine))]
+        [TestCase(typeof(ZXSpectrumPlus2Machine))]
+        [TestCase(typeof(ZXSpectrum16KMachine))]
         public void TheModelDeclaresEverySlotItUses(Type model)
         {
             MachineBase machine = (MachineBase)Activator.CreateInstance(model)!;

@@ -4,739 +4,699 @@
 // RetroCore Labs — https://github.com/RetroCoreLabs
 // RetroCore -- Emulating yesterday's technology with today's code
 //
-// Based in part on Dragon32-RPi-Bare-Metal:
-//   https://github.com/eyalabraham/Dragon32-RPi-Bare-Metal
-//   Copyright (c) 2018 Eyal Abraham, MIT licence
-// The licence text is in THIRD-PARTY-NOTICES.txt of this package.
-//
-
-// Code ported from https://github.com/eyalabraham/Dragon32-RPi-Bare-Metal/
-// then reworked into a per-scanline rasteriser so mid-frame mode changes
-// (raster-interrupt PMODE / text-band splits) render correctly.
 
 using System;
-using RetroCore.Common;
+using System.Runtime.CompilerServices;
 
 namespace RetroCore.Chips.Motorola.Video.MC6847
 {
-    internal enum VideoMode
-    {                       // Colors   Res.     Bytes BASIC
-        ALPHA_INTERNAL,     // 2 color  32x16    512   Default
-        ALPHA_EXTERNAL,     // 4 color  32x16    512
-        SEMI_GRAPHICS_4,    // 8 color  64x32    512
-        SEMI_GRAPHICS_6,    // 8 color  64x48    512
-        SEMI_GRAPHICS_8,    // 8 color  64x64   2048
-        SEMI_GRAPHICS_12,   // 8 color  64x96   3072
-        SEMI_GRAPHICS_24,   // 8 color  64x192  6144
-        GRAPHICS_1C,        // 4 color  64x64   1024
-        GRAPHICS_1R,        // 2 color  128x64  1024
-        GRAPHICS_2C,        // 4 color  128x64  1536
-        GRAPHICS_2R,        // 2 color  128x96  1536   PMODE0
-        GRAPHICS_3C,        // 4 color  128x96  3072   PMODE1
-        GRAPHICS_3R,        // 2 color  128x192 3072   PMODE2
-        GRAPHICS_6C,        // 4 color  128x192 6144   PMODE3
-        GRAPHICS_6R,        // 2 color  256x192 6144   PMODE4
-        DMA,                // 2 color  256x192 6144
-    }
-
     /// <summary>
-    /// Fixed colour values: BLACK is what a dark dot is drawn with, GREEN the power-on fill.
-    /// The rendered palette is the colours_array below.
+    /// What an <see cref="MC6847VDG"/> holds and draws: the levels on its mode pins, the eight colours, the
+    /// address its display bytes come from, and the 256 by 192 dots of the picture, drawn one line at a time.
     /// </summary>
-    internal enum Colours
+    /// <remarks>
+    /// <para>
+    /// Sources. "MC6847" below is Motorola, "MC6847/MC6847Y MOS Video Display Generator", 1984. "MC6847T1" is
+    /// Motorola, "MC6847T1 MOS Video Display Generator", ADI-1048, 1985. "MC6883" is Motorola,
+    /// "SN74LS783/MC6883 Synchronous Address Multiplexer", Advance Information, whose own page numbers (1 to
+    /// 25, bottom right) are used.
+    /// </para>
+    /// <para>
+    /// The modes (MC6847, table 1 on page 14 and table 3 on page 19). With A/G low each display byte is a cell
+    /// of 8 dots by 12 lines, 32 cells on a line: a character, or a block of semigraphics 4 or 6. With A/G high
+    /// GM2 to GM0 pick one of eight graphics modes: 000 CG1, 001 RG1, 010 CG2, 011 RG2, 100 CG3, 101 RG3,
+    /// 110 CG6, 111 RG6. A CG mode has two bits for an element and four colours, an RG mode one bit and one
+    /// colour on black.
+    /// </para>
+    /// <para>
+    /// The board. On the Dragons and the Color Computers the chip gives only DA0 to the MC6883, and the MC6883
+    /// counts the address of each display byte (MC6883, page 8). This class therefore counts that address the
+    /// way the MC6883 does, see <see cref="CountByte"/>: how many lines show the same bytes is the work of that
+    /// counter, not of the GM pins. The same boards join A/S to bit 7 and INV to bit 6 of the display byte
+    /// (MC6847, figure 20 on page 20: "MD7 = AS = D7", and the inverted characters are codes 40 to 7F), and
+    /// the INT/EXT pin of an MC6847 to GM0 (<see cref="VdgPart"/>).
+    /// </para>
+    /// <para>
+    /// The chip has no picture memory: the array of dots is how this program hands a picture to its window. The
+    /// border is not in it, see <see cref="BorderColor"/>.
+    /// </para>
+    /// </remarks>
+    internal sealed class State
     {
-        GREEN = 0x08FF08,
-        YELLOW = 0xffff42,
-        BLUE = 0x2110b5,
-        RED = 0xb50421,
-        WHITE = 0xffffff,
-        CYAN = 0x08d773,
-        MAGENTA = 0xff1cff,
-        ORANGE = 0xff4108,
-        BLACK = 0x000000
-    }
+        /// <summary>
+        /// The picture: 256 by 192 dots as 0xAARRGGBB, the top line first.
+        /// </summary>
+        public readonly uint[] rgba8_buffer = new uint[Width * Height];
 
+        // The eight colours at the strength in use, as 0xAARRGGBB, in the order of the constants below.
+        private readonly uint[] _colours = new uint[ColourCount];
 
+        private VdgPart _part;
+        private int _pins;                  // as UpdateFromPia hands them over, see the Pin constants
+        private int _samMode;               // V2 to V0 of the MC6883
+        private int _samOffset;             // F6 to F0 of the MC6883
+        private int _address;               // B15 to B0 of the MC6883's display address counter
+        private int _countX;                // how far the divide-by-X of that counter has come
+        private int _countY;                // and its divide-by-Y
+        private double _strength = 1.0;     // the strength the colours in _colours were worked out with
+        private double _strengthAsked = 1.0;
 
-    internal class State
-    {
-        public delegate void ReadMemory(ushort address, ref byte value);
-        public event ReadMemory? OnReadMemory;
+        // MC6847, page 14: the display window is 256 half periods of the clock wide and 192 lines high.
+        private const int Width = 256;
+        private const int Height = 192;
 
-        const int SCREEN_WIDTH_PIX = 256;
-        const int SCREEN_HEIGHT_PIX = 192;
-        const int SCREEN_WIDTH_CHAR = 32;
+        // The five pins a board sets, in the order MC6847VDG.UpdateFromPia documents.
+        private const int PinCss = 0x01;
+        private const int PinGm0 = 0x02;
+        private const int PinGm1 = 0x04;
+        private const int PinGm2 = 0x08;
+        private const int PinGraphics = 0x10;   // A/G
 
+        // The colours in the order of the three colour bits of semigraphics 4 (MC6847, figure 21 on page 21).
+        // The first four are the colour set with CSS low, the last four the set with CSS high (figure 22 (c)
+        // on page 21).
+        private const int Green = 0;
+        private const int Buff = 4;
+        private const int Orange = 7;
+        private const int ColourCount = 8;
+        private const int ColoursInSet = 4;
 
-        const byte CHAR_SEMI_GRAPHICS = 0x80;
-        const byte CHAR_INVERSE = 0x40;
+        // Black is the black level of the Y pin with no colour signal: no light at any strength.
+        private const uint Black = 0xFF000000;
+        private const uint Opaque = 0xFF000000;
 
-        const byte SEMI_GRAPH4_MASK = 0x0f;
-        const byte SEMI_GRAPH6_MASK = 0x3f;   // SG6 luminance is 6 bits (L5..L0)
+        // CHOICE: the dots before the first picture is drawn. The chip has no memory for a picture, so no data
+        // sheet says what this is. It is a green that is none of the chip's colours, so that a dot that was
+        // never drawn can be told from a drawn one. Pinned by
+        // MC6847VDGTests.GetDisplayBuffer_ReturnsStableRgba8Surface.
+        private const uint NeverDrawn = 0xFF08FF08;
 
-        // The mode pins, in the order of vdg_set_mode_pia.
-        const byte PIA_COLOR_SET = 0x01;
-        const byte PIN_GM0 = 0x02;
-        const byte PIN_GM1 = 0x04;
-        const byte PIN_GM2 = 0x08;
-        const byte PIN_GRAPHICS = 0x10;
+        // CHOICE: the display address before the board has said one is 2 * 512 = 0400 hex, where the BASIC of
+        // these machines keeps its text screen. This is not a fact of the chip (the address is the MC6883's),
+        // it is what a chip without a board shows in the tests: all of MC6847CharacterTests and
+        // MC6847VDGTests.OnReadMemory_FiresDuringRender_WithSamDirectedAddresses read from 0400.
+        private const int OffsetWithoutBoard = 2;
 
-        const byte DEF_COLOR_CSS_0 = 0;
-        const byte DEF_COLOR_CSS_1 = 4;
-        const byte COLOR_ORANGE = 7;
+        // The MC6883 puts F6 to F0 in B15 to B9 of its counter (MC6883, pages 8 and 15).
+        private const int OffsetShift = 9;
 
-        const int FONT_HEIGHT = Font.Height;
-        const int FONT_WIDTH = 8;
+        // The text screen: 32 characters on each of 16 rows (MC6847, table 3 on page 19).
+        private const int CellsAcross = 32;
+        private const int TextRows = 16;
 
-        // The colours of the MC6847 and the MC6847T1, worked out from the voltages on the chip's three video pins
-        // as a colour television does it.
-        //
-        // Voltages, typical values, here in millivolts (MC6847 data sheet, 1984, table "DC (static)
-        // characteristics" on page 3; the MC6847T1 data sheet, 1985, pages 3 and 4, gives the same numbers):
-        //   Y, where a lower voltage is brighter: black 0.72, white low 0.65, white medium 0.54, white high 0.42 V
-        //   phase A and phase B: low 1.0, middle 1.5, high 2.0 V; the burst is 1.25 V on phase B
-        // Phase A is R-Y and phase B is B-Y (MC6847 data sheet, page 15).
-        //
-        // Which colour has which level (MC6847 data sheet, figure 10 on page 9; the MC6847T1 data sheet,
-        // figure 13 on page 10, shows the same):
-        //                Y       A       B
-        //     green      medium  low     low
-        //     yellow     high    middle  low
-        //     blue       low     middle  high
-        //     red        low     high    middle
-        //     buff       high    middle  middle
-        //     cyan       medium  low     middle
-        //     magenta    medium  high    high
-        //     orange     medium  high    low
-        //
-        // Brightness: CHOICE, no document gives it. Black is drawn as no light and white high as full light, the
-        // levels between them in proportion: a television whose brightness and contrast knobs are set for this
-        // chip.
-        //
-        // Strength of the colour: a television measures it against the burst. The FCC standard (47 CFR 73.699,
-        // figure 6) gives the levels as parts of the peak carrier: blanking 0.75, reference white 0.125, so
-        // blanking to white is 0.625; the sync pulse is what is left above blanking, 0.25; and the burst is as
-        // high from peak to peak as the sync pulse (0.90 to 1.1 of it), so 0.125 to each side. That is 0.2 of
-        // blanking to white. Black lies 0.075 of that range from blanking (47 CFR 73.682(a)(17)), so the burst is
-        // 0.2 / 0.925 of black to white. The chip gives the burst 0.25 V and a colour 0.5 V, so a colour signal
-        // is twice as strong as the burst.
-        //
-        // From the two colour signals to red, green and blue (47 CFR 73.682(a)(20) and 73.699, figure 8): the
-        // signal carries (R-Y) / 1.14 and (B-Y) / 2.03, with the burst at minus B-Y as on the chip, and
-        // Y = 0.30 R + 0.59 G + 0.11 B. (The 2001 print of 73.682 shows the last factor as "0.-1"; it is what is
-        // left of 1.)
-        //
-        // The colour strength scales the two colour signals before this step, as the colour knob of a television
-        // does: 1 is the chip's own signal, 0 leaves the brightness alone and gives greys.
-        //
-        // The rasteriser draws with entries 0 to 7 only. The last four are the colours of the text modes:
-        // figure 10 gives orange text white high. CHOICE: for the dark green and the dark orange behind the text
-        // (MC6847 data sheet, page 18) the data sheets give no voltage; black with the colour signals of green
-        // and orange is used.
+        // The Y pin in millivolts, typical values (MC6847, "DC (static) characteristics", page 3). A lower
+        // voltage is brighter.
         private const int YBlack = 720;
         private const int YWhiteLow = 650;
         private const int YWhiteMedium = 540;
         private const int YWhiteHigh = 420;
+
+        // The two colour pins, phase A and phase B, in millivolts, typical values (same table): the low, the
+        // middle (VR) and the high level, and the level of the burst on phase B.
         private const int ChromaLow = 1000;
         private const int ChromaMiddle = 1500;
         private const int ChromaHigh = 2000;
         private const int ChromaBurst = 1250;
-        private const double BurstInTheStandard = 0.2 / 0.925;
-        private const double FullLight = 255.0;
 
-        readonly uint[] colors_array = new uint[16];
+        // One part is a 1 / ColourParts of the step from black to the brightest white. It is 300 (the millivolts
+        // from black to white high) times 37 (the burst is 8 / 37 of black to white, see WorkOutColours) times
+        // 59 (green is 0.59 of the brightness), so that every level below is a whole number of parts.
+        private const long ColourParts = (YBlack - YWhiteHigh) * 37L * 59L;
 
-        // The strength the table is worked out for, and the one asked for. The second becomes the first at the
-        // top of a picture, so a picture is never drawn with two strengths.
-        double colour_strength = 1.0;
-        double requested_colour_strength = 1.0;
+        // The levels of the eight colours on the three pins (MC6847, figure 10 on page 9; MC6847T1, figure 13
+        // on page 10, draws the same Y levels). Green, yellow, blue, red, buff, cyan, magenta, orange.
+        private static readonly int[] s_y =
+        {
+            YWhiteMedium, YWhiteHigh, YWhiteLow, YWhiteLow, YWhiteHigh, YWhiteMedium, YWhiteMedium, YWhiteMedium,
+        };
 
-        const int SCREEN_HEIGHT_CHAR = 16;
+        private static readonly int[] s_phaseA =
+        {
+            ChromaLow, ChromaMiddle, ChromaMiddle, ChromaHigh, ChromaMiddle, ChromaLow, ChromaHigh, ChromaHigh,
+        };
+
+        private static readonly int[] s_phaseB =
+        {
+            ChromaLow, ChromaLow, ChromaHigh, ChromaMiddle, ChromaMiddle, ChromaMiddle, ChromaHigh, ChromaLow,
+        };
+
+        // MC6883, figure 5 on page 9, by V2 to V0: the two division variables of the address counter, and the
+        // bits of the counter that stay when HS is low (it clears B1 to B4, or B1 to B3, or nothing).
+        private static readonly int[] s_divideX = { 1, 3, 1, 2, 1, 1, 1, 1 };
+        private static readonly int[] s_divideY = { 12, 1, 3, 1, 2, 1, 1, 1 };
+        private static readonly int[] s_keptAtLineSync = { 0xFFE1, 0xFFF1, 0xFFE1, 0xFFF1, 0xFFE1, 0xFFF1, 0xFFE1, 0xFFFF };
 
         /// <summary>
-        /// Screen display
+        /// Raised for each display byte the chip takes in. The listener puts the byte at
+        /// <c>address</c> in <c>value</c>.
         /// </summary>
-        internal uint[] rgba8_buffer;
-        ushort video_ram_offset;
-        readonly uint ALPHA_CHANNEL = 0xFF000000;
+        public event VdgMemoryReadHandler? OnReadMemory;
 
-        int sam_video_mode;
-        byte pia_video_mode;
-
-        /// <summary>Which chip this is.</summary>
-        internal VdgPart Part;
-
-        // ── Scanline rasteriser state ────────────────────────────────────────
-        // The VDG renders one active scanline at a time. The mode / CSS / colour
-        // set are re-sampled as the raster reaches each fetched display row, so a
-        // mid-frame mode change (e.g. a raster/HSYNC-interrupt handler swapping
-        // PMODE for a status band, or text-over-graphics splits) only affects the
-        // scanlines BELOW the switch — exactly how real Dragon/CoCo games mix
-        // modes on one screen. A whole-frame renderer (the previous design) would
-        // paint the entire field in whatever mode happened to be set at VSYNC.
-        int fetch_addr;         // running SAM display address of the current fetched row
-        int row_sub_line;       // 0..cellHeight-1 position within the current fetched row
-        int row_bytes_per_row;  // display bytes the current row consumes
-        int row_cell_height;    // screen lines the current fetched row spans
-        int row_bpp;            // 0 = text/semigraphics row; 1 or 2 = graphics bits-per-pixel
-        bool row_ext;           // text rows: ¬INT/EXT (false=SG4/internal, true=SG6)
-        readonly byte[] row_bytes = new byte[SCREEN_WIDTH_CHAR];  // up to 32 display bytes/row
-
-        // SAM (MC6883) V-mode geometry. The SAM — NOT the PIA's GM bits — owns how
-        // many bytes are fetched per row and how many scanlines each fetched row
-        // spans; the PIA's ¬A/G / GM0 only choose graphics-vs-text and the pixel
-        // bit-depth (CG 2bpp vs RG 1bpp). Indexed by V = SAM mode 0..7.
-        //   scanlines per fetched row (ydiv): V0=12 (text cell), 1/2/3 elsewhere.
-        //   bytes per fetched row (hclr): CLR4=32, CLR3=16.
-        // (MC6883 data sheet, figure 5, page 5-331; 32 bytes when B1-B4 are cleared, 16 when B1-B3 are.)
-        static readonly int[] SamScanlinesPerRow = { 12, 1, 3, 1, 2, 1, 1, 1 };
-        static readonly int[] SamBytesPerRow = { 32, 16, 32, 16, 32, 16, 32, 32 };
-
-
+        /// <summary>
+        /// Makes the state of a chip with all mode pins low and the colours at full strength.
+        /// </summary>
         public State()
         {
-            rgba8_buffer = new uint[256 * 192];
-            BuildColours(colour_strength);
+            WorkOutColours(_strength);
             Reset();
         }
 
         /// <summary>
-        /// How strong the colours are: 1 as the chip gives them, 0 for greys of the same brightness.
+        /// Which chip this is. A new value counts from the next line drawn.
+        /// </summary>
+        public VdgPart Part
+        {
+            get => _part;
+            set => _part = value;
+        }
+
+        /// <summary>
+        /// The colour of the border for the mode pins as they are now, as 0xAARRGGBB.
         /// </summary>
         /// <remarks>
-        /// A new value is used from the top of the next picture on.
+        /// In a graphics mode the border is green with CSS low and buff with CSS high (MC6847, figure 22 (c) on
+        /// page 21 and table 3 on page 19). In the text modes of the MC6847 it is black (table 3). In those of
+        /// the MC6847T1 it is black too, but with GM2 high and GM1 low it is green with CSS low and orange with
+        /// CSS high (MC6847T1, table 3 on page 16).
+        /// </remarks>
+        public uint BorderColor
+        {
+            get
+            {
+                bool css = (_pins & PinCss) != 0;
+                if ((_pins & PinGraphics) != 0) return _colours[css ? Buff : Green];
+                if (_part == VdgPart.MC6847T1 && (_pins & (PinGm2 | PinGm1)) == PinGm2) return _colours[css ? Orange : Green];
+                return Black;
+            }
+        }
+
+        /// <summary>
+        /// How strong the colours are: the two colour signals are multiplied by this number, see
+        /// <see cref="MC6847VDG.ColourStrength"/>.
+        /// </summary>
+        /// <remarks>
+        /// The value read is the one last set. The colours change to it at the next <see cref="BeginFrame"/>, so
+        /// that no picture is drawn with two strengths.
         /// </remarks>
         /// <exception cref="ArgumentOutOfRangeException">
         /// The value is below 0 or is not a number.
         /// </exception>
-        internal double ColourStrength
+        public double ColourStrength
         {
-            get => System.Threading.Volatile.Read(ref requested_colour_strength);
+            get => _strengthAsked;
             set
             {
-                if (!(value >= 0.0) || double.IsInfinity(value))
+                if (!(value >= 0.0) || double.IsPositiveInfinity(value))
                 {
-                    throw new ArgumentOutOfRangeException(nameof(value), value, "The colour strength is 0 or more.");
+                    throw new ArgumentOutOfRangeException(nameof(value), value, "The colour strength is a number, 0 or more.");
                 }
-                System.Threading.Volatile.Write(ref requested_colour_strength, value);
+
+                _strengthAsked = value;
             }
         }
 
         /// <summary>
-        /// Works the sixteen colours out for one colour strength. Called when the chip is made and when the
-        /// strength has changed, never while a line is drawn.
+        /// Takes over the levels of the five mode pins a board sets.
         /// </summary>
-        /// <param name="strength">
-        /// The colour strength, 1 for the chip's own signal.
+        /// <param name="pins">
+        /// CSS in bit 0, GM0 to GM2 in bits 1 to 3 and A/G in bit 4.
         /// </param>
-        void BuildColours(double strength)
+        public void vdg_set_mode_pia(byte pins)
         {
-            colors_array[0] = DecodeColour(YWhiteMedium, ChromaLow, ChromaLow, strength);        /* GREEN */
-            colors_array[1] = DecodeColour(YWhiteHigh, ChromaMiddle, ChromaLow, strength);       /* YELLOW */
-            colors_array[2] = DecodeColour(YWhiteLow, ChromaMiddle, ChromaHigh, strength);       /* BLUE */
-            colors_array[3] = DecodeColour(YWhiteLow, ChromaHigh, ChromaMiddle, strength);       /* RED */
-            colors_array[4] = DecodeColour(YWhiteHigh, ChromaMiddle, ChromaMiddle, strength);    /* BUFF (white) */
-            colors_array[5] = DecodeColour(YWhiteMedium, ChromaLow, ChromaMiddle, strength);     /* CYAN */
-            colors_array[6] = DecodeColour(YWhiteMedium, ChromaHigh, ChromaHigh, strength);      /* MAGENTA */
-            colors_array[7] = DecodeColour(YWhiteMedium, ChromaHigh, ChromaLow, strength);       /* ORANGE */
-
-            colors_array[8] = DecodeColour(YBlack, ChromaMiddle, ChromaMiddle, strength);        /* BLACK */
-            colors_array[9] = DecodeColour(YWhiteMedium, ChromaLow, ChromaLow, strength);        /* GREEN */
-            colors_array[10] = DecodeColour(YBlack, ChromaMiddle, ChromaMiddle, strength);       /* BLACK */
-            colors_array[11] = DecodeColour(YWhiteHigh, ChromaMiddle, ChromaMiddle, strength);   /* BUFF */
-
-            colors_array[12] = DecodeColour(YBlack, ChromaLow, ChromaLow, strength);             /* ALPHANUMERIC DARK GREEN */
-            colors_array[13] = DecodeColour(YWhiteMedium, ChromaLow, ChromaLow, strength);       /* ALPHANUMERIC BRIGHT GREEN */
-            colors_array[14] = DecodeColour(YBlack, ChromaHigh, ChromaLow, strength);            /* ALPHANUMERIC DARK ORANGE */
-            colors_array[15] = DecodeColour(YWhiteHigh, ChromaHigh, ChromaLow, strength);        /* ALPHANUMERIC BRIGHT ORANGE */
-            colour_strength = strength;
+            _pins = pins & (PinCss | PinGm0 | PinGm1 | PinGm2 | PinGraphics);
         }
 
         /// <summary>
-        /// Works one colour out from the voltages on the Y, phase A and phase B pins.
+        /// Takes over the addressing mode of the MC6883, which says how the display address is counted.
         /// </summary>
-        /// <param name="y">
-        /// The voltage on Y, in millivolts.
+        /// <param name="mode">
+        /// V2 to V0 in the low three bits.
         /// </param>
-        /// <param name="phaseA">
-        /// The voltage on phase A (R-Y), in millivolts.
-        /// </param>
-        /// <param name="phaseB">
-        /// The voltage on phase B (B-Y), in millivolts.
-        /// </param>
-        /// <param name="strength">
-        /// The colour strength, 1 for the chip's own signal.
-        /// </param>
-        /// <returns>
-        /// The colour as 0xRRGGBB.
-        /// </returns>
-        private static uint DecodeColour(int y, int phaseA, int phaseB, double strength)
+        public void vdg_set_mode_sam(byte mode)
         {
-            // All levels are in steps of 1/255 of full light. The brightness is worked out from whole
-            // millivolts so that a level that lies exactly between two steps (white low is 59.5) stays there.
-            double brightness = (YBlack - y) * FullLight / (YBlack - YWhiteHigh);
-            double perMillivolt = strength * FullLight * BurstInTheStandard / (ChromaMiddle - ChromaBurst);
-            double redDifference = (phaseA - ChromaMiddle) * perMillivolt * 1.14;
-            double blueDifference = (phaseB - ChromaMiddle) * perMillivolt * 2.03;
-            double greenDifference = -((0.30 * redDifference) + (0.11 * blueDifference)) / 0.59;
-
-            return (ToByte(brightness + redDifference) << 16)
-                | (ToByte(brightness + greenDifference) << 8)
-                | ToByte(brightness + blueDifference);
+            _samMode = mode & 0x07;
         }
 
-        // A picture tube gives no light below black and none above full drive.
-        private static uint ToByte(double level) => (uint)(Math.Clamp(level, 0.0, FullLight) + 0.5);
-
-        internal void Reset()
+        /// <summary>
+        /// Takes over the display offset of the MC6883: the picture starts at this number times 512.
+        /// </summary>
+        /// <remarks>
+        /// It reaches the address counter at the next <see cref="BeginFrame"/>; the MC6883 loads it while FS is
+        /// low (MC6883, page 15).
+        /// </remarks>
+        /// <param name="offset">
+        /// F6 to F0 in the low seven bits.
+        /// </param>
+        public void vdg_set_video_offset(byte offset)
         {
-            video_ram_offset = 0x02;    // For offset 0x400 text screen
-            sam_video_mode = 0;         // Alphanumeric
+            _samOffset = offset & 0x7F;
+        }
 
-            for (int i = 0; i < rgba8_buffer.Length; i++)
+        /// <summary>
+        /// Puts the chip in the state it has before a board has set anything: all mode pins low, and the
+        /// picture not drawn.
+        /// </summary>
+        /// <remarks>
+        /// The chip has no reset pin. This is what a machine calls when it is reset or switched on. The colour
+        /// strength and <see cref="Part"/> stay: the first is the television's and the second is which chip is
+        /// in the socket.
+        /// </remarks>
+        public void Reset()
+        {
+            _pins = 0;
+            _samMode = 0;
+            _samOffset = OffsetWithoutBoard;
+            _address = OffsetWithoutBoard << OffsetShift;
+            _countX = 0;
+            _countY = 0;
+            Array.Fill(rgba8_buffer, NeverDrawn);
+        }
+
+        /// <summary>
+        /// Starts a picture: the display address goes to the top left corner, and a colour strength set since
+        /// the last picture comes into use.
+        /// </summary>
+        /// <remarks>
+        /// <para>
+        /// MC6883, page 8: the vertical pre-load puts F6 to F0 in B15 to B9 and clears B8 to B1. Page 15: the
+        /// address so made is that of the data in the upper left corner of the screen.
+        /// </para>
+        /// <para>
+        /// UNKNOWN: the data sheet does not say what the pre-load does to the two dividers of the counter. They
+        /// are cleared here, so that the first row of a picture is as high as every other one.
+        /// MC6847CharacterTests (every character, on all 16 rows) depends on it.
+        /// </para>
+        /// </remarks>
+        public void BeginFrame()
+        {
+            if (_strengthAsked != _strength)
             {
-                rgba8_buffer[i] = (uint)Colours.GREEN | ALPHA_CHANNEL;
+                _strength = _strengthAsked;
+                WorkOutColours(_strength);
             }
 
-            BeginFrame();
+            _address = _samOffset << OffsetShift;
+            _countX = 0;
+            _countY = 0;
         }
 
-        byte mem_read(int addr)
+        /// <summary>
+        /// Draws one line of the picture from the display bytes, with the mode pins as they are now, and counts
+        /// the display address on as the chip and the MC6883 do on that line.
+        /// </summary>
+        /// <remarks>
+        /// The lines are drawn from the top down, each once, after <see cref="BeginFrame"/>: the address counter
+        /// is left where the line before ended.
+        /// </remarks>
+        /// <param name="line">
+        /// The line, 0 to 191; 0 is the top one.
+        /// </param>
+        public void RenderScanline(int line)
         {
-            byte value = 0x00;
-            if (OnReadMemory != null)
+            Span<uint> dots = rgba8_buffer.AsSpan(line * Width, Width);
+            VdgMemoryReadHandler? read = OnReadMemory;
+
+            if ((_pins & PinGraphics) != 0)
             {
-                OnReadMemory((ushort)addr, ref value);
-            }
-
-            return value;
-        }
-
-        /*------------------------------------------------
-		 * BeginFrame()
-		 *
-		 *  Latch the display base and reset the scanline rasteriser at the top of
-		 *  a field. Call once per frame, before rendering scanline 0, so the SAM
-		 *  display offset in force at the start of the field is used.
-		 */
-        internal void BeginFrame()
-        {
-            // A colour strength asked for since the last picture is taken over here.
-            double asked = System.Threading.Volatile.Read(ref requested_colour_strength);
-            if (asked != colour_strength) BuildColours(asked);
-
-            fetch_addr = video_ram_offset << 9;
-            row_sub_line = 0;
-            row_cell_height = 0;   // force a fetch on the first scanline
-        }
-
-        /*------------------------------------------------
-		 * RenderScanline()
-		 *
-		 *  Render one active scanline (y = 0..191) using the mode CURRENTLY
-		 *  programmed in the SAM/PIA. A new display row is fetched — and the mode
-		 *  re-latched — at each row boundary; the fetched bytes are then replicated
-		 *  for the height of that row (alpha/semigraphics cell = 12 lines, a
-		 *  graphics row = its vertical scale factor). Because the mode is sampled
-		 *  per fetched row, a mid-frame mode change takes effect from the next row
-		 *  boundary onward.
-		 *
-		 *  param:  y  active scanline index 0..191
-		 *  return: Nothing
-		 */
-        internal void RenderScanline(int y)
-        {
-            if (y < 0 || y >= SCREEN_HEIGHT_PIX) return;
-
-            if (row_sub_line == 0)
-            {
-                // New display row: classify it and latch its geometry from the
-                // LIVE SAM/PIA state, then fetch its bytes once.
-                //   - Graphics vs text/semigraphics: PIA ¬A/G (bit4 of the
-                //     right-justified mode byte).
-                //   - Graphics bit-depth: PIA GM0 (bit1) → RG (1bpp) or CG (2bpp).
-                //   - Rows + bytes/row: the SAM V-mode (NOT the PIA GM bits) — this
-                //     is what lets one PMODE use SAM V=6 (192 rows) with a CG
-                //     pixel decode (the bug where we derived rows from the PIA GM
-                //     bits rendered such a screen at half height / wrong aspect).
-                int v = sam_video_mode & 0x07;
-                bool graphics = (pia_video_mode & 0x10) != 0;   // ¬A/G
-
-                if (graphics)
-                {
-                    row_bpp = (pia_video_mode & 0x02) != 0 ? 1 : 2;   // GM0: RG vs CG
-                    row_bytes_per_row = SamBytesPerRow[v];
-                    row_cell_height = SamScanlinesPerRow[v];
-                    row_ext = false;
-                }
-                else
-                {
-                    row_bpp = 0;                                 // text / semigraphics
-                    // ¬INT/EXT, joined to GM0: SG4 vs SG6. The MC6847T1 has no SG6, and its pin is low.
-                    row_ext = (pia_video_mode & PIN_GM0) != 0 && Part == VdgPart.MC6847;
-                    row_bytes_per_row = SCREEN_WIDTH_CHAR;       // 32 character cells
-                    row_cell_height = FONT_HEIGHT;               // 12 lines per char cell
-                }
-                if (row_bytes_per_row < 1) row_bytes_per_row = SCREEN_WIDTH_CHAR;
-                if (row_cell_height < 1) row_cell_height = 1;
-
-                int n = row_bytes_per_row;
-                if (n > row_bytes.Length) n = row_bytes.Length;
-                for (int i = 0; i < n; i++)
-                {
-                    row_bytes[i] = mem_read(fetch_addr + i);
-                }
-            }
-
-            if (row_bpp != 0)
-            {
-                RenderGraphicsScanline(y);
+                DrawGraphicsLine(dots, read);
             }
             else
             {
-                RenderTextScanline(y, row_sub_line, row_ext);
+                // The chip counts the 12 lines of a cell itself, from the top of the picture (MC6847, page 13:
+                // the row preset comes after every 12 lines).
+                DrawTextLine(dots, read, line % Font.Height);
             }
 
-            row_sub_line++;
-            if (row_sub_line >= row_cell_height)
-            {
-                fetch_addr += row_bytes_per_row;
-                row_sub_line = 0;
-            }
-        }
-
-        /*------------------------------------------------
-		 * RenderGraphicsScanline()
-		 *
-		 *  Render one scanline of an A/G graphics mode from the fetched row bytes,
-		 *  scaling the mode's native width up by integer replication to the fixed
-		 *  256-pixel active width (vertical scale is handled by repeating the
-		 *  fetched row for row_cell_height scanlines).
-		 *
-		 *  Native geometry (bytes/row from the SAM 16/32-byte rule, pixels/byte
-		 *  from the colour-vs-resolution bit depth):
-		 *    CG1 64x64  RG1 128x64  CG2 128x64  RG2 128x96 (PMODE0)
-		 *    CG3 128x96 (PMODE1)    RG3 128x192 (PMODE2)   CG6 128x192 (PMODE3)
-		 *    RG6 256x192 (PMODE4)
-		 *
-		 *  Colour (C) modes: 2 bits/pixel select one of four colours in the
-		 *  CSS-chosen set. Resolution (R) modes: 1 bit/pixel — set = CSS foreground
-		 *  (green / buff), clear = black.
-		 */
-        void RenderGraphicsScanline(int y)
-        {
-            bool colorMode = row_bpp == 2;          // CG (2bpp) vs RG (1bpp)
-            int pixelsPerByte = colorMode ? 4 : 8;
-            int bytesPerRow = row_bytes_per_row;
-            int nativeW = bytesPerRow * pixelsPerByte;
-            if (nativeW < 1) return;
-
-            // Stretch the native pixels across the fixed 256-pixel active line.
-            int xScale = SCREEN_WIDTH_PIX / nativeW;
-            if (xScale < 1) xScale = 1;
-
-            int css = pia_video_mode & PIA_COLOR_SET;
-            int fbBase = y * SCREEN_WIDTH_PIX;
-
-            int px = 0;
-            for (int bx = 0; bx < bytesPerRow; bx++)
-            {
-                byte data = row_bytes[bx];
-
-                for (int el = 0; el < pixelsPerByte; el++)
-                {
-                    uint color;
-
-                    if (colorMode)
-                    {
-                        // Two bits per pixel, MSB pair first. CSS selects the
-                        // four-colour set (0-3 green/yellow/blue/red, 4-7
-                        // buff/cyan/magenta/orange).
-                        int bits = (data >> (2 * (3 - el))) & 0x03;
-                        color = colors_array[bits + (4 * css)] | ALPHA_CHANNEL;
-                    }
-                    else
-                    {
-                        // One bit per pixel, MSB first.
-                        bool set = ((data >> (7 - el)) & 0x01) != 0;
-                        color = set
-                            ? colors_array[css != 0 ? DEF_COLOR_CSS_1 : DEF_COLOR_CSS_0] | ALPHA_CHANNEL
-                            : (uint)Colours.BLACK | ALPHA_CHANNEL;
-                    }
-
-                    for (int sx = 0; sx < xScale; sx++)
-                    {
-                        int xx = px + sx;
-                        if (xx < SCREEN_WIDTH_PIX) rgba8_buffer[fbBase + xx] = color;
-                    }
-                    px += xScale;
-                }
-            }
-        }
-
-        /*------------------------------------------------
-		 * RenderTextScanline()
-		 *
-		 *  Render one scanline of the non-graphics (¬A/G = 0) screen — 32 cells ×
-		 *  8 pixels. The mode of EACH cell is decided by its own data byte, so a
-		 *  single row freely mixes text and semigraphics:
-		 *
-		 *    bit 7 = 0 → alphanumeric: internal font glyph, CSS picks green vs
-		 *                orange foreground, bit 6 = inverse video.
-		 *    bit 7 = 1 → semigraphics: SG4 when <paramref name="ext"/> is false
-		 *                (colour from bits 6-4, 2×2 block from bits 3-0), SG6 when
-		 *                true (colour from bits 7-6 + CSS, 2×3 block from bits 5-0).
-		 *
-		 *  ext is the ¬INT/EXT pin (PIA1-PB GM0). On the Dragon there is no
-		 *  external character generator, so alpha always uses the internal font
-		 *  and the EXT pin only selects SG4 vs SG6.
-		 *
-		 *  The MC6847T1 has 96 characters, and GM0 and GM1 change its text: see
-		 *  T1Character.
-		 *
-		 *  param:  y        active scanline 0..191
-		 *          fontRow  pixel row 0..11 within the 8×12 cell
-		 *          ext      ¬INT/EXT pin state (false = SG4/internal, true = SG6)
-		 */
-        void RenderTextScanline(int y, int fontRow, bool ext)
-        {
-            int css = pia_video_mode & PIA_COLOR_SET;
-            int fbBase = y * SCREEN_WIDTH_PIX;
-
-            for (int col = 0; col < SCREEN_WIDTH_CHAR; col++)
-            {
-                int c = row_bytes[col];
-                int px = col * FONT_WIDTH;
-                byte pattern;
-                uint fg, bg;
-                bg = (uint)Colours.BLACK;
-
-                if ((c & CHAR_SEMI_GRAPHICS) != 0)
-                {
-                    if (!ext)
-                    {
-                        // Semigraphics-4: colour from bits 6-4 (8 colours), 2×2
-                        // block from bits 3-0.
-                        fg = colors_array[(c & 0b0111_0000) >> 4];
-                        pattern = Font.Semigraphics4(c & SEMI_GRAPH4_MASK, fontRow);
-                    }
-                    else
-                    {
-                        // Semigraphics-6: colour from bits 7-6 + CSS set (4
-                        // colours), 2×3 block from bits 5-0.
-                        fg = colors_array[((c & 0b1100_0000) >> 6) + (4 * css)];
-                        pattern = Font.Semigraphics6(c & SEMI_GRAPH6_MASK, fontRow);
-                    }
-                }
-                else if (Part == VdgPart.MC6847T1)
-                {
-                    // Green (CSS=0) or orange (CSS=1) on black, or the inverse of that: MC6847T1 data
-                    // sheet, table 5 on page 22.
-                    fg = colors_array[css != 0 ? COLOR_ORANGE : DEF_COLOR_CSS_0];
-                    int character = T1Character(c, pia_video_mode, out bool inverse);
-                    if (inverse)
-                    {
-                        uint t = fg; fg = bg; bg = t;
-                    }
-                    pattern = Font.Mc6847T1[(character * FONT_HEIGHT) + fontRow];
-                }
-                else
-                {
-                    // Alphanumeric internal font: green (CSS=0) / orange (CSS=1)
-                    // foreground on black; bit 6 = inverse video. The glyph rows
-                    // come from the MC6847 internal character ROM
-                    // (Font.Mc6847, 64 glyphs × 12 rows, flat: glyph*12 + row).
-                    fg = colors_array[css != 0 ? DEF_COLOR_CSS_1 : DEF_COLOR_CSS_0];
-                    if ((c & CHAR_INVERSE) != 0)
-                    {
-                        uint t = fg; fg = bg; bg = t;
-                    }
-                    pattern = Font.Mc6847[((c & 0x3f) * FONT_HEIGHT) + fontRow];
-                }
-
-                byte pix = 0x80;
-                for (int cc = 0; cc < FONT_WIDTH; cc++)
-                {
-                    rgba8_buffer[fbBase + px + cc] = ((pattern & pix) != 0 ? fg : bg) | ALPHA_CHANNEL;
-                    pix >>= 1;
-                }
-            }
+            // HS goes low at the end of the line and clears the low bits of the address (MC6883, figure 5).
+            // UNKNOWN: whether a bit that is cleared this way while it is 1 counts the next stage on. Here it
+            // does not. It only matters when the chip takes fewer bytes on a line than the addressing mode of
+            // the MC6883 is made for; no test depends on it.
+            _address &= s_keptAtLineSync[_samMode];
         }
 
         /// <summary>
-        /// Finds the character an MC6847T1 shows for a display byte, and whether it is dark on a bright cell.
+        /// Reads the text screen, 16 rows of 32 characters, through <see cref="OnReadMemory"/>. Nothing in the
+        /// chip changes.
         /// </summary>
         /// <remarks>
-        /// <para>
-        /// Source: MC6847T1 data sheet, pages 13 and 15 and figure 20 on page 17. With GM0 low, bit 6 makes the
-        /// character inverse, as on the MC6847. With GM0 high, codes 00 to 1F are the small letters: they and codes
-        /// 40 to 7F are inverse, and only codes 20 to 3F (digits and signs) are not. GM1 high turns all of it round.
-        /// </para>
-        /// <para>
-        /// Table 2 on page 16 of the sheet calls codes 00 to 1F "noninverted uppercase" in every mode. The text on
-        /// page 15 and figure 20 say otherwise for GM0 high, and they are followed here.
-        /// </para>
+        /// The bytes are the 512 from the display offset on. A block of semigraphics and the arrow to the left
+        /// read as '?', the arrow upwards as '^'; whether a character is inverse is not shown. On an MC6847T1
+        /// with GM0 high the codes 00 to 1F are its small letters (MC6847T1, figure 20 on page 17).
         /// </remarks>
-        /// <param name="c">The display byte, 00 to 7F.</param>
-        /// <param name="pins">The mode pins, as in <see cref="vdg_set_mode_pia"/>.</param>
-        /// <param name="inverse">True for a black character on green or orange.</param>
-        /// <returns>The place in <see cref="Font.Mc6847T1"/>, 0 to 95.</returns>
-        internal static int T1Character(int c, byte pins, out bool inverse)
+        /// <returns>
+        /// The 16 rows, or an empty array when A/G is high.
+        /// </returns>
+        public string[] ReadTextScreen()
         {
-            bool smallLetters = (pins & PIN_GM0) != 0;
-            inverse = (c & CHAR_INVERSE) != 0;
-            int character = c & 0x3f;
-            if (smallLetters && c < 0x20)
+            if ((_pins & PinGraphics) != 0) return Array.Empty<string>();
+
+            bool smallLetters = _part == VdgPart.MC6847T1 && (_pins & PinGm0) != 0;
+            VdgMemoryReadHandler? read = OnReadMemory;
+            int address = _samOffset << OffsetShift;
+            string[] rows = new string[TextRows];
+            Span<char> row = stackalloc char[CellsAcross];
+            for (int y = 0; y < TextRows; y++)
             {
-                inverse = true;
-                character += 0x40;
-            }
-            if ((pins & PIN_GM1) != 0) inverse = !inverse;
-            return character;
-        }
-
-        /// <summary>
-        /// The colour of the border round the picture for the present mode pins, as 0xAARRGGBB.
-        /// </summary>
-        /// <remarks>
-        /// In a graphics mode it is green, or buff with CSS high (MC6847 data sheet, figure 22 on page 21; MC6847T1,
-        /// table 5 on page 22). In a text mode it is black (MC6847, page 18), but the MC6847T1 makes it green or
-        /// orange when GM2 is high and GM1 low (table 3 on page 16).
-        /// </remarks>
-        internal uint BorderColor
-        {
-            get
-            {
-                bool css = (pia_video_mode & PIA_COLOR_SET) != 0;
-                if ((pia_video_mode & PIN_GRAPHICS) != 0)
-                    return colors_array[css ? DEF_COLOR_CSS_1 : DEF_COLOR_CSS_0] | ALPHA_CHANNEL;
-                if (Part == VdgPart.MC6847T1 && (pia_video_mode & (PIN_GM2 | PIN_GM1)) == PIN_GM2)
-                    return colors_array[css ? COLOR_ORANGE : DEF_COLOR_CSS_0] | ALPHA_CHANNEL;
-                return (uint)Colours.BLACK | ALPHA_CHANNEL;
-            }
-        }
-
-        /*------------------------------------------------
-		 * FillScanline()
-		 *
-		 *  Paint an entire scanline a single colour (used for unimplemented modes
-		 *  and as a border fallback).
-		 */
-        void FillScanline(int y, uint color)
-        {
-            int fbBase = y * SCREEN_WIDTH_PIX;
-            for (int x = 0; x < SCREEN_WIDTH_PIX; x++)
-            {
-                rgba8_buffer[fbBase + x] = color;
-            }
-        }
-
-        /*------------------------------------------------
-		 * vdg_set_video_offset()
-		 *
-		 *  Set the video display start offset in RAM.
-		 *  Most significant six bits of a 15 bit RAM address.
-		 *  Value is set by SAM device.
-		 *
-		 *  param:  Offset value.
-		 *  return: Nothing
-		 */
-        public void vdg_set_video_offset(byte offset)
-        {
-            video_ram_offset = offset;
-        }
-
-
-
-        /*------------------------------------------------
-		 * vdg_set_mode_sam()
-		 *
-		 *  Set the video display mode from SAM device.
-		 *
-		 *  0   Alpha, S4, S6
-		 *  1   G1C, G1R
-		 *  2   G2C
-		 *  3   G2R
-		 *  4   G3C
-		 *  5   G3R
-		 *  6   G6R, G6C
-		 *  7   DMA
-		 *
-		 *  param:  Mode value.
-		 *  return: Nothing
-		 */
-
-        public void vdg_set_mode_sam(int sam_mode)
-        {
-            sam_video_mode = sam_mode;
-        }
-
-        /*------------------------------------------------
-		 * vdg_set_mode_pia()
-		 *
-		 *  Set the video display mode from PIA device.
-		 *  Mode bit are as-is for PIA shifted 3 to the right:
-		 *  Bit 4   O   Screen Mode G / ^A
-		 *  Bit 3   O   Screen Mode GM2
-		 *  Bit 2   O   Screen Mode GM1
-		 *  Bit 1   O   Screen Mode GM0 / ^INT
-		 *  Bit 0   O   Screen Mode CSS
-		 *
-		 *  param:  Mode value.
-		 *  return: Nothing
-		 */
-        public void vdg_set_mode_pia(byte pia_mode)
-        {
-            pia_video_mode = pia_mode;
-        }
-
-        /// <summary>
-        /// Reads the 32 x 16 text screen as text: the 512 bytes from the SAM display address the
-        /// VDG fetches its character codes from, through the same memory read the rasteriser uses.
-        /// </summary>
-        /// <returns>16 rows of 32 characters, or an empty array while the screen is not in the
-        /// alphanumeric mode (PIA not-A/G set, or SAM V not 0).</returns>
-        internal string[] ReadTextScreen()
-        {
-            if ((pia_video_mode & 0x10) != 0 || (sam_video_mode & 0x07) != 0)
-            {
-                return System.Array.Empty<string>();
-            }
-
-            string[] rows = new string[SCREEN_HEIGHT_CHAR];
-            System.Span<char> line = stackalloc char[SCREEN_WIDTH_CHAR];
-            int address = video_ram_offset << 9;
-            for (int row = 0; row < SCREEN_HEIGHT_CHAR; row++)
-            {
-                for (int col = 0; col < SCREEN_WIDTH_CHAR; col++)
+                for (int x = 0; x < CellsAcross; x++)
                 {
-                    byte c = 0;
-                    OnReadMemory?.Invoke((ushort)address, ref c);
+                    byte data = 0;
+                    read?.Invoke((ushort)address, ref data);
                     address++;
-                    line[col] = CodeToChar(c);
+                    row[x] = AsText(data, smallLetters);
                 }
-                rows[row] = new string(line);
+
+                rows[y] = new string(row);
             }
+
             return rows;
         }
 
-        // A display byte as a character. Bit 7 set is a semigraphics block ('?'). Otherwise the
-        // low six bits pick a glyph of the internal character ROM, in the order of Font.Mc6847:
-        // 00h-1Fh are @, A-Z, [, \, ], up arrow ('^') and left arrow ('?'), 20h-3Fh are space to
-        // '?' as in ASCII. Bit 6 (inverse video) does not change the character. On the MC6847T1
-        // with GM0 high, 00h-1Fh are ^, a-z, {, |, }, ~ and _.
-        private char CodeToChar(byte c)
+        /// <summary>
+        /// Gives the character a display byte of a text mode stands for.
+        /// </summary>
+        /// <param name="data">
+        /// The display byte.
+        /// </param>
+        /// <param name="smallLetters">
+        /// <see langword="true"/> for an MC6847T1 with GM0 high.
+        /// </param>
+        /// <returns>
+        /// The character, '?' for what has none.
+        /// </returns>
+        private static char AsText(byte data, bool smallLetters)
         {
-            if ((c & CHAR_SEMI_GRAPHICS) != 0) return '?';
-            if (Part == VdgPart.MC6847T1 && (pia_video_mode & PIN_GM0) != 0 && c < 0x20)
+            if ((data & 0x80) != 0) return '?';
+
+            int code = data & 0x3F;
+            if (code >= 0x20) return (char)code;
+
+            if (smallLetters && (data & 0x40) == 0)
             {
-                return c == 0 ? '^' : c == 0x1F ? '_' : (char)(c + 0x60);
+                // MC6847T1, figure 20 on page 17: an arrow upwards, a to z, then { | } ~ and a low line.
+                if (code == 0x00) return '^';
+                if (code == 0x1F) return '_';
+                return (char)(0x60 + code);
             }
-            int code = c & 0x3F;
+
+            // @, A to Z, [ \ ], then an arrow upwards and an arrow to the left: their dots are in Font.
+            if (code == 0x1E) return '^';
             if (code == 0x1F) return '?';
-            return code < 0x20 ? (char)(code + 0x40) : (char)code;
+            return (char)(0x40 + code);
         }
 
+        /// <summary>
+        /// Draws a line with A/G low: 32 cells, each a character or a block of semigraphics.
+        /// </summary>
+        /// <remarks>
+        /// <para>
+        /// Bit 7 of the byte is the A/S pin. Low: a character. Bits 5 to 0 pick it and bit 6, the INV pin,
+        /// turns the whole cell round: a dark character on a bright cell. The bright colour is green with CSS
+        /// low and orange with CSS high, the dark one black (MC6847, table 3 on page 19 and figure 19 on page
+        /// 20). Page 18 of the same data sheet says "dark green" and "dark orange" for the background where
+        /// the table and the figure say black; the table is followed, and MC6847CharacterTests has black.
+        /// </para>
+        /// <para>
+        /// High: semigraphics. With INT/EXT low it is semigraphics 4: bits 3 to 0 light the four elements and
+        /// bits 6 to 4 pick one of the eight colours. With INT/EXT high it is semigraphics 6: bits 5 to 0 light
+        /// the six elements, and CSS with bits 7 and 6 picks the colour (MC6847, figure 21 on page 21). An
+        /// element that is not lit is black.
+        /// </para>
+        /// <para>
+        /// MC6847T1: GM0 high shows the small letters for codes 00 to 1F, and bit 6 no longer turns those cells
+        /// round; GM1 high turns every character cell round (MC6847T1, page 15 and figure 20 on page 17: with
+        /// GM0 high the small letters and the codes 40 to 7F are the dark ones on a bright cell). Its INT/EXT
+        /// pin is low (<see cref="VdgPart"/>), so it has semigraphics 4 only.
+        /// </para>
+        /// <para>
+        /// CHOICE: an MC6847 with INT/EXT high and A/S low shows "external
+        /// alphanumerics": the 8 dots of each line come from the data pins, where a board has a character
+        /// generator of its own (MC6847, figure 17a on page 15 and table 3 on page 19). The Dragons and the
+        /// Color Computers have no such generator, and the data sheet does not describe that board. The
+        /// characters inside the chip are drawn here, because MC6847CharacterTests.Mc6847_EveryCharacter and
+        /// Coco2VideoChipTests.Mc6847_HasNoSmallLetters state that GM0 changes no letter on these machines.
+        /// The other reading of figure 17a is that the display byte itself comes out as 8 dots on all 12 lines.
+        /// </para>
+        /// </remarks>
+        /// <param name="dots">
+        /// The 256 dots of the line.
+        /// </param>
+        /// <param name="read">
+        /// Who gives the display bytes, or <see langword="null"/>.
+        /// </param>
+        /// <param name="cellLine">
+        /// The line in the cell, 0 to 11.
+        /// </param>
+        private void DrawTextLine(Span<uint> dots, VdgMemoryReadHandler? read, int cellLine)
+        {
+            bool t1 = _part == VdgPart.MC6847T1;
+            bool css = (_pins & PinCss) != 0;
+            bool gm0 = (_pins & PinGm0) != 0;
+            bool semigraphics6 = !t1 && gm0;                        // INT/EXT is joined to GM0 on an MC6847
+            bool smallLetters = t1 && gm0;
+            bool allInverse = t1 && (_pins & PinGm1) != 0;
+            byte[] characters = t1 ? Font.Mc6847T1 : Font.Mc6847;
+            uint text = _colours[css ? Orange : Green];
+            int set = css ? ColoursInSet : 0;
 
+            for (int cell = 0; cell < CellsAcross; cell++)
+            {
+                int data = ReadByte(read);
+                int lit;
+                uint bright;
+                if ((data & 0x80) != 0)
+                {
+                    if (semigraphics6)
+                    {
+                        lit = Font.Semigraphics6(data & 0x3F, cellLine);
+                        bright = _colours[set + ((data >> 6) & 0x03)];
+                    }
+                    else
+                    {
+                        lit = Font.Semigraphics4(data & 0x0F, cellLine);
+                        bright = _colours[(data >> 4) & 0x07];
+                    }
+                }
+                else
+                {
+                    int character = data & 0x3F;
+                    bool inverse = (data & 0x40) != 0;
+                    if (smallLetters && data < 0x20)
+                    {
+                        character = data + 0x40;    // the small letters are the last 32 of Font.Mc6847T1
+                        inverse = true;
+                    }
+
+                    lit = characters[(character * Font.Height) + cellLine];
+                    if (inverse != allInverse) lit ^= 0xFF;
+                    bright = text;
+                }
+
+                int x = cell * 8;
+                for (int dot = 0; dot < 8; dot++)
+                {
+                    dots[x + dot] = (lit & 0x80) != 0 ? bright : Black;
+                    lit <<= 1;
+                }
+            }
+        }
+
+        /// <summary>
+        /// Draws a line with A/G high.
+        /// </summary>
+        /// <remarks>
+        /// <para>
+        /// How many bytes the chip takes on a line (MC6847, pages 12 and 20): 16 in CG1, RG1, RG2 and RG3, and
+        /// 32 in CG2, CG3, CG6 and RG6. How wide an element is, in dots of the 256 (figure 22 (b) on page 21):
+        /// 4 in CG1, 1 in RG6 and 2 in the others.
+        /// </para>
+        /// <para>
+        /// The colours (figure 22 (c) on page 21). CG: the two bits of an element pick green, yellow, blue or
+        /// red with CSS low and buff, cyan, magenta or orange with CSS high. RG: a bit that is 1 is green with
+        /// CSS low and buff with CSS high, a bit that is 0 is black. The highest bits of a byte are the element
+        /// on the left (table 3 on page 19).
+        /// </para>
+        /// <para>
+        /// How many lines an element is high does not show here: the same bytes come again for as long as the
+        /// MC6883 holds the address.
+        /// </para>
+        /// </remarks>
+        /// <param name="dots">
+        /// The 256 dots of the line.
+        /// </param>
+        /// <param name="read">
+        /// Who gives the display bytes, or <see langword="null"/>.
+        /// </param>
+        private void DrawGraphicsLine(Span<uint> dots, VdgMemoryReadHandler? read)
+        {
+            int mode = (_pins >> 1) & 0x07;                         // GM2 to GM0
+            int set = (_pins & PinCss) != 0 ? ColoursInSet : 0;
+            bool twoBits = (mode & 1) == 0;                         // GM0 low: a CG mode
+            bool shortLine = mode == 0 || mode == 1 || mode == 3 || mode == 5;
+            int bytes = shortLine ? Width / 16 : Width / 8;
+            int x = 0;
+
+            if (twoBits)
+            {
+                int across = shortLine ? 4 : 2;
+                for (int i = 0; i < bytes; i++)
+                {
+                    int data = ReadByte(read);
+                    for (int element = 0; element < 4; element++)
+                    {
+                        uint colour = _colours[set + ((data >> 6) & 0x03)];
+                        data <<= 2;
+                        for (int dot = 0; dot < across; dot++) dots[x++] = colour;
+                    }
+                }
+            }
+            else
+            {
+                int across = shortLine ? 2 : 1;
+                uint bright = _colours[set];
+                for (int i = 0; i < bytes; i++)
+                {
+                    int data = ReadByte(read);
+                    for (int element = 0; element < 8; element++)
+                    {
+                        uint colour = (data & 0x80) != 0 ? bright : Black;
+                        data <<= 1;
+                        for (int dot = 0; dot < across; dot++) dots[x++] = colour;
+                    }
+                }
+            }
+        }
+
+        /// <summary>
+        /// Takes in the display byte at the address counter and counts the address on.
+        /// </summary>
+        /// <param name="read">
+        /// Who gives the display bytes, or <see langword="null"/>: the byte is then 0.
+        /// </param>
+        /// <returns>
+        /// The byte.
+        /// </returns>
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private int ReadByte(VdgMemoryReadHandler? read)
+        {
+            byte data = 0;
+            read?.Invoke((ushort)_address, ref data);
+            CountByte();
+            return data;
+        }
+
+        /// <summary>
+        /// Counts the display address one byte on, as the address counter of the MC6883 does.
+        /// </summary>
+        /// <remarks>
+        /// <para>
+        /// MC6883, figure 4 on page 7 and figure 5 on page 9. B0 is the chip's DA0, and B1 to B3 count on in
+        /// twos. The carry out of B3 goes through a divide-by-X to B4, and the carry out of B4 through a
+        /// divide-by-Y to B5, from where the counter is binary again up to B15. X and Y come from V2 to V0.
+        /// With V = 0, X is 1 and Y is 12: the 32 bytes of a text line come 12 times before B5 counts.
+        /// </para>
+        /// <para>
+        /// UNKNOWN: what a divider does when V changes in the middle of a picture. Here it keeps its count and
+        /// gives its carry as soon as the count reaches the new number. No test depends on it.
+        /// </para>
+        /// </remarks>
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private void CountByte()
+        {
+            if ((_address & 0x000F) != 0x000F)
+            {
+                _address++;
+                return;
+            }
+
+            _address &= 0xFFF0;
+            CarryFromB3();
+        }
+
+        /// <summary>
+        /// Takes the carry out of B3 of the address counter through the two dividers, see
+        /// <see cref="CountByte"/>.
+        /// </summary>
+        private void CarryFromB3()
+        {
+            if (++_countX < s_divideX[_samMode]) return;
+            _countX = 0;
+
+            if ((_address & 0x0010) == 0)
+            {
+                _address |= 0x0010;
+                return;
+            }
+
+            _address &= 0xFFEF;
+            if (++_countY < s_divideY[_samMode]) return;
+            _countY = 0;
+
+            _address = (_address + 0x0020) & 0xFFFF;
+        }
+
+        /// <summary>
+        /// Works the eight colours out from the voltages on the chip's three video pins, as a colour television
+        /// turns them into red, green and blue.
+        /// </summary>
+        /// <remarks>
+        /// <para>
+        /// Brightness: the black level of the Y pin is no light and white high is full light. The chip's signal
+        /// is (R-Y) on phase A and (B-Y) on phase B (MC6847, figure 17a on page 15), measured from the middle
+        /// level.
+        /// </para>
+        /// <para>
+        /// How much colour a millivolt is, a television takes from the burst. The levels of the American
+        /// standard are those the README of this package and MC6847ColourTests give, with their source
+        /// (47 CFR 73.682 and 73.699, figures 6 and 8): the burst is 125 parts to each side where black to
+        /// white is 625 * 0.925 parts, which is 8 / 37; the signal carries (R-Y) / 1.14 and (B-Y) / 2.03; and
+        /// Y = 0.30 R + 0.59 G + 0.11 B, which gives G-Y from the other two. The chip's burst is the middle
+        /// level less the burst level of phase B.
+        /// </para>
+        /// <para>
+        /// All levels are whole numbers of <see cref="ColourParts"/>, so that a level exactly between two of
+        /// the 256 steps is not moved by a rounding error; only the strength is a fraction.
+        /// </para>
+        /// </remarks>
+        /// <param name="strength">
+        /// What the two colour signals are multiplied by, 0 or more.
+        /// </param>
+        private void WorkOutColours(double strength)
+        {
+            // A millivolt of R-Y in parts: 1.14 * (8 / 37) / burst millivolts * ColourParts. The 37 goes out
+            // against the one in ColourParts; the levels are multiples of 500 millivolts, so the division by
+            // 100 * the burst leaves no rest.
+            const long WithoutBurst = ColourParts / 37L * 8L;
+            const long PerBurst = 100L * (ChromaMiddle - ChromaBurst);
+
+            for (int colour = 0; colour < ColourCount; colour++)
+            {
+                long brightness = (YBlack - s_y[colour]) * (ColourParts / (YBlack - YWhiteHigh));
+                long red = (s_phaseA[colour] - ChromaMiddle) * 114L * WithoutBurst / PerBurst;
+                long blue = (s_phaseB[colour] - ChromaMiddle) * 203L * WithoutBurst / PerBurst;
+                long green = -((30L * red) + (11L * blue)) / 59L;
+
+                _colours[colour] = Opaque
+                    | (Step(brightness + (strength * red)) << 16)
+                    | (Step(brightness + (strength * green)) << 8)
+                    | Step(brightness + (strength * blue));
+            }
+        }
+
+        /// <summary>
+        /// Turns a level into one of 256 steps, as a picture tube that gives no light below black and no more
+        /// above full drive.
+        /// </summary>
+        /// <param name="parts">
+        /// The level in <see cref="ColourParts"/>.
+        /// </param>
+        /// <returns>
+        /// 0 to 255; a level exactly between two steps goes to the upper one.
+        /// </returns>
+        private static uint Step(double parts)
+        {
+            if (parts < 0.0) return 0;
+            if (parts > ColourParts) return 255;
+            return (uint)Math.Floor(((parts * 510.0) + ColourParts) / (2.0 * ColourParts));
+        }
     }
 }

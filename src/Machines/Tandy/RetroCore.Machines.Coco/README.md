@@ -18,6 +18,28 @@ adds the **GIME**, which owns the physical RAM and presents it to the bus as a
 banked memory device (8 × 8 KB pages into 512 KB/2 MB) — no MC6809 hot-path
 changes, fault-free bank switching.
 
+### Quick load of tapes
+
+The setting **quick-load** (tab "Media", off by default) makes a `.cas` tape load far faster. The ROM's waiting for the
+tape motor, its search for the leader and its reading of bits and bytes are done in one step each; the tape is moved on
+by the time the ROM would have used, and the program still gets every byte from the tape signal. A program with its own
+tape routines loads at real speed. The routines are compared with the listing of Color BASIC 1.2
+("Color BASIC Unravelled II", pages B11 to B13); Color BASIC 1.2 and 1.3 and the ROM of the CoCo 3 have the same bytes
+there. A ROM with other bytes loads at real speed and the log says so.
+
+| CLOADM of 16 KB | time of the machine |
+|---|---|
+| quick load off | 86.3 s |
+| only the bit read in one step | 5.0 s |
+| all four routines | 0.8 s |
+
+While the debugger has a breakpoint or a trace, the ROM runs these routines itself, so a breakpoint inside them stops
+the machine (`tests/CocoQuickLoadTests.cs`). The code is shared with the Dragon (`Machines.Base/src/Cassette`).
+
+```
+machine.start coco2 --args "--quick-load=true"
+```
+
 ### Colours of the CoCo 1 and 2
 
 The colours are worked out from the voltages in Motorola's data sheet of the video chip (see the README of

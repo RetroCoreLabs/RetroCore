@@ -150,12 +150,13 @@ namespace RetroCore.Chips.Motorola.Tests.Video
 
         /// <summary>
         /// MC6847: all 64 characters, normal and inverse. GM0 to GM2 change nothing in a text mode (data sheet,
-        /// table 1 on page 14), and CSS picks the other colour.
+        /// table 1 on page 14), and CSS high makes the characters orange (page 18, table 3 on page 19 and figure 19
+        /// on page 20).
         /// </summary>
         [Test]
         public void Mc6847_EveryCharacter([Range(0, 15)] int pins)
         {
-            CheckAllCodes(VdgPart.MC6847, (byte)pins, (pins & Css) != 0 ? Buff : Green);
+            CheckAllCodes(VdgPart.MC6847, (byte)pins, (pins & Css) != 0 ? Orange : Green);
         }
 
         /// <summary>

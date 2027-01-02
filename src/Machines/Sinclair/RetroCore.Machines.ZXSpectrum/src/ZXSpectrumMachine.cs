@@ -45,7 +45,7 @@ namespace RetroCore.Machines.ZXSpectrum
     ///  - $0000-$3FFF: 16 KB BASIC ROM (read-only overlay).
     ///  - $4000-$7FFF: 16 KB RAM owned by the ULA (the first 6912 bytes are the
     ///    screen bitmap + attributes; the rest is general RAM).
-    ///  - $8000-$FFFF: 32 KB upper RAM.
+    ///  - $8000-$FFFF: 32 KB upper RAM; nothing on the 16K.
     ///
     /// <para><b>I/O</b></para>
     ///  - Port $FE (any even port): ULA — keyboard read, border colour, beeper.
@@ -72,7 +72,7 @@ namespace RetroCore.Machines.ZXSpectrum
         DisplayName = "ZX Spectrum",
         FolderName = "ZXSpectrum",
         WindowTitle = "ZX Spectrum Emulator",
-        Description = "Sinclair ZX Spectrum (Z80, ULA video). Variants: 48K, ZX Spectrum+, 128K (Toastrack); 16K / +2 / +2A / +3 are follow-ups.",
+        Description = "Sinclair ZX Spectrum (Z80, ULA video). Variants: 16K, 48K, ZX Spectrum+, 128K (Toastrack), +2; +2A / +3 are follow-ups.",
         Family = "Z80",
         Vendor = "Sinclair Research",
         ScreenWidth = 296,    // 256 + 20 + 20
@@ -84,7 +84,7 @@ namespace RetroCore.Machines.ZXSpectrum
     [MediaDirectory(MachineMediaType.Programs, "Programs", "Saved games (.sna, .z80, .szx)")]
     [MediaDirectory(MachineMediaType.SaveStates, "SaveStates", "Save state files")]
     [MediaDirectory(MachineMediaType.Screenshots, "Screenshots", "Screenshot files")]
-    [MediaDirectory(MachineMediaType.Firmware, "ROMs", "ZX Spectrum ROM images (48.rom; 128-0.rom editor + 128-1.rom 48-BASIC for the 128)")]
+    [MediaDirectory(MachineMediaType.Firmware, "ROMs", "ZX Spectrum ROM images (48.rom; 128-0.rom editor + 128-1.rom 48-BASIC for the 128; plus2-0.rom + plus2-1.rom for the +2)")]
     // ALL ROMs are loaded from disk — nothing is embedded in the assembly. The 48K
     // and Spectrum+ boot from the 48K image (system48). The 128 pages two 16 KB
     // ROMs into $0000-$3FFF (selected by $7FFD bit 4): ROM 0 = the editor/menu ROM
@@ -114,7 +114,7 @@ namespace RetroCore.Machines.ZXSpectrum
     [MachineOption(Tab = MachineOptionTab.Controllers, Name = "joystick", Default = "kempston",
         Values = JoystickOptionValues, ValueLabels = JoystickOptionLabels, ValueDescriptions = JoystickOptionDescriptions,
         Description = "The joystick interface plugged into the computer. It can be changed while the computer runs.")]
-    // NOT sealed: each bootable variant (128, Spectrum+) is exposed to the host
+    // NOT sealed: each bootable variant (16K, Spectrum+, 128, +2) is exposed to the host
     // catalogue as a thin [Machine]-decorated subclass with a no-arg ctor — the
     // CoCo / Apple II family pattern. See ZXSpectrumVariants.cs. The host attaches
     // machines via Activator.CreateInstance, so every catalogue card needs its own
@@ -162,7 +162,7 @@ namespace RetroCore.Machines.ZXSpectrum
         /// </summary>
         internal const string JoystickOptionDescriptions =
             "kempston=One joystick read on I/O port 31 (Kempston Micro Electronics); most games offer it." +
-            "|sinclair=Two joysticks read as keys: joystick 1 as 6 7 8 9 0 (left, right, down, up, fire), joystick 2 as 1 2 3 4 5. The +2 and +3 sockets work the same way." +
+            "|sinclair=Two joysticks read as keys: joystick 1 as 6 7 8 9 0 (left, right, down, up, fire), joystick 2 as 1 2 3 4 5. The sockets of the +2 work the same way." +
             "|cursor=One joystick read as the cursor keys 5 6 7 8 (left, down, up, right) and 0 for fire.";
 
         // 128K-only — null on 48K-class machines.
@@ -229,12 +229,12 @@ namespace RetroCore.Machines.ZXSpectrum
             if (c.RomReport != null)
                 SetRomReport(c.RomReport);
 
-            // The ROM holding the character set PRINT uses: ROM 1 (the 128's own 48 BASIC) on a
-            // 128K, the only ROM on a 48K.
+            // The ROM holding the character set PRINT uses: ROM 1 (the machine's own 48 BASIC) on a
+            // 128 and a +2, the only ROM on a 16K and a 48K.
             byte[]? basicRom = null;
             if (c.RomReport != null)
             {
-                if (cfg.IsAtLeast128K) basicRom = FindRom(c.RomReport, "basic128");
+                if (cfg.BasicRomSlot != null) basicRom = FindRom(c.RomReport, cfg.BasicRomSlot);
                 basicRom ??= FindRom(c.RomReport, "system48");
             }
             _basicRom = basicRom ?? Array.Empty<byte>();
@@ -250,8 +250,8 @@ namespace RetroCore.Machines.ZXSpectrum
 
             // ── Input ──
             _keyboard = new ZXSpectrumKeyboard();
-            // A +2/+2A/+3 has the two Interface 2 sockets built in (+3 manual, chapter 10); the
-            // others start with a Kempston.
+            // A +2/+2A/+3 has the two Interface 2 sockets built in (+2 manual, page 197; +3 manual,
+            // chapter 10); the others start with a Kempston.
             _joystick = new ZXSpectrumJoystick(
                 cfg.HasJoystickSockets ? ZXSpectrumJoystickInterface.Sinclair : ZXSpectrumJoystickInterface.Kempston, _keyboard);
 
@@ -269,6 +269,9 @@ namespace RetroCore.Machines.ZXSpectrum
                 _ay = new AY38910(0xFFFD, "AY-3-8912", cfg.ClockHz, 44100, 0.5f, AY38910ChipType.AY38912);
                 // The 128 has a resistor from each output of the sound chip to transistor TR15 (R139 to R143), and its
                 // sound goes to the television, not to a loudspeaker in the case (service manual of the 128, pages 1.13, 1.17).
+                // The +2 is wired the same way: a resistor from each of the outputs A, B and C (R50, R51, R49) to
+                // transistor TR6, and "Output via TV or Audio socket" ("Spectrum +2 Service Manual", Amstrad, circuit
+                // diagram on page 6 and page 2).
                 _ay.OutputWiring = AY38910OutputWiring.OwnResistors;
                 _beeper.Circuit = BeeperCircuit.Television;
                 _soundMixer.AddChip(_ay);
@@ -421,7 +424,8 @@ namespace RetroCore.Machines.ZXSpectrum
             RegisterDeviceByFrequency(_ula, _config.ClockHz, "ULA");
             RegisterDeviceByFrequency(_beeper, _config.ClockHz, "Beeper");
 
-            // 128K only — the AY-3-8912 runs at CPU/2 (1.75 MHz).
+            // 128 and +2 — the AY-3-8912 runs at CPU/2: "The basic clock frequency of the circuit is 1.7734 MHz"
+            // ("ZX Spectrum +2" manual, Amstrad 1986, page 166).
             if (_ay != null)
             {
                 RegisterDeviceByFrequency(_ay, _config.ClockHz / 2.0, "AY-3-8912");
@@ -460,6 +464,8 @@ namespace RetroCore.Machines.ZXSpectrum
 
             if (cfg.IsAtLeast128K)
             {
+                // The 128 and the +2 have one timing (comp.sys.sinclair FAQ, "128K ZX Spectrum Reference", section
+                // "The ZX Spectrum 128K / +2": 228 T-states a line, 311 lines, 70908 T-states a frame).
                 Ula ula128 = new Ula(UlaVariant.Ula128K);
                 byte[][] banks = new byte[8][];
                 for (int i = 0; i < 8; i++) banks[i] = new byte[0x4000];
@@ -470,15 +476,17 @@ namespace RetroCore.Machines.ZXSpectrum
                 // (basic128) — the editor cross-calls it via RST $28, so it must be
                 // the genuine 128 ROM 1, not the plain 48K image. If basic128 is
                 // missing we fall back to the 48K image (boots 48 BASIC, not the menu).
-                byte[] rom0 = FindRom(report, "editor128") ?? rom48;
-                byte[] rom1 = FindRom(report, "basic128") ?? rom48;
+                // The +2 has the same two places with its own files (editorplus2, basicplus2).
+                byte[] rom0 = FindRom(report, cfg.EditorRomSlot!) ?? rom48;
+                byte[] rom1 = FindRom(report, cfg.BasicRomSlot!) ?? rom48;
 
                 SystemBus.SystemBus bus128 = BuildBus128K(ula128, banks, paged, rom0, rom1);
                 return new Components(bus128, ula128, paged, banks, report);
             }
 
             Ula ula = new Ula(UlaVariant.Ula48K);
-            return new Components(BuildBus48K(ula, rom48), ula, null, null, report);
+            SystemBus.SystemBus bus = cfg.Variant == ZXSpectrumVariant.Spectrum16K ? BuildBus16K(ula, rom48) : BuildBus48K(ula, rom48);
+            return new Components(bus, ula, null, null, report);
         }
 
         // The class whose [MachineRom] slots a variant uses: a file picked for one model in the ROM
@@ -487,8 +495,10 @@ namespace RetroCore.Machines.ZXSpectrum
         {
             switch (variant)
             {
+                case ZXSpectrumVariant.Spectrum16K: return typeof(ZXSpectrum16KMachine);
                 case ZXSpectrumVariant.SpectrumPlus: return typeof(ZXSpectrumPlusMachine);
                 case ZXSpectrumVariant.Spectrum128: return typeof(ZXSpectrum128Machine);
+                case ZXSpectrumVariant.SpectrumPlus2: return typeof(ZXSpectrumPlus2Machine);
                 default: return typeof(ZXSpectrumMachine);
             }
         }
@@ -508,6 +518,32 @@ namespace RetroCore.Machines.ZXSpectrum
                         .Ram(0x8000, 0xFFFF, "Upper_RAM_32KB")     // $8000-$FFFF
                 .Build();
 
+            InstallRomAndPortDecode(bus, rom48);
+            return bus;
+        }
+
+        // ── 16K bus ─────────────────────────────────────────────────────────
+
+        private static SystemBus.SystemBus BuildBus16K(Ula ula, byte[] rom48)
+        {
+            // The 16K has memory at $4000-$7FFF only ("For 16k Spectrums, only page 5 (0x4000 - 0x7fff) is saved",
+            // the zx-state File Format 1.5, ZXSTRAMPAGE). Nothing is on the bus from $8000 up: a write there is lost.
+            // ASSUMPTION: a read there gives $FF, the value the bus gives for an address with nothing on it. No
+            // document at hand says what a real 16K reads there. The ROM's memory test at the start only needs the
+            // byte it wrote not to come back, and then puts the top of memory at $7FFF.
+            SystemBus.SystemBus bus = new MachineBuilder()
+                .WithCpuType(CpuArchitecture.Z80)
+                .Memory()
+                    .Chip(ula, "ULA")                              // $4000-$7FFF
+                .Build();
+
+            InstallRomAndPortDecode(bus, rom48);
+            return bus;
+        }
+
+        // What the 16K and the 48K boards share beside the ULA: the one ROM and the port decoding.
+        private static void InstallRomAndPortDecode(SystemBus.SystemBus bus, byte[] rom48)
+        {
             // 16 KB BASIC ROM (loaded from disk) as a read-only overlay at
             // $0000-$3FFF (writes to ROM are silently swallowed by the builder).
             bus.InstallOverlay(0x0000, 0x3FFF, rom48, readOnly: true, "ROM", enabled: true);
@@ -516,7 +552,6 @@ namespace RetroCore.Machines.ZXSpectrum
             // rows on A8-A15, ULA on A0). MachineBuilder defaults Z80 to an 8-bit
             // port mask (right for Tiki-100, wrong for us) — restore 16-bit decode.
             bus.SetIOPortMask(16);
-            return bus;
         }
 
         // ── 128K bus ────────────────────────────────────────────────────────
@@ -758,7 +793,7 @@ namespace RetroCore.Machines.ZXSpectrum
         /// <summary>
         /// Apply command-line arguments. Recognised:
         ///  - <c>--joystick=kempston|sinclair|cursor</c> — the joystick interface plugged in
-        ///    (default Kempston, or the built-in Interface 2 sockets on a +2/+3).
+        ///    (default Kempston, or the built-in sockets on a +2).
         ///  - <c>--load=PATH</c> — open a saved game (.sna, .z80, .szx) or put a tape in (.tap, .tzx, .pzx, .csw).
         ///    A file that cannot be used is left out, and the log says why.
         /// </summary>
