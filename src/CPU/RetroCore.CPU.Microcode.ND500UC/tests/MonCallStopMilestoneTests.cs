@@ -671,6 +671,76 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
             return cpu;
         }
 
+        /// <summary>
+        /// The buffer of monitor call 511B goes over a page boundary and the second page is missing. The copy stops with trap 46B half way. When the page is
+        /// there and the process is started again, the whole CALL runs again but the copy goes on where it stopped.
+        /// </summary>
+        /// <remarks>
+        /// 010722B sets the part done mark, bit 2 of the status register, before the first word. Word 010715B finds it on the second time, so 010717B to
+        /// 010722B are left out and the count in AM#11 and the end in AL#11 are those from before (010723B to 010734B). Both are in the process block.
+        /// </remarks>
+        [Test]
+        public void MonCall_WithABuffer_GoesOnAfterAMissingPage()
+        {
+            const uint DataPsn = 4;
+            const uint DataIndexPage = 3;
+            const uint Buffer = 0x2800 - 16;                            // 16 bytes in page 4 and 16 bytes in page 5
+            CpuND500UC cpu = ActivatedMonStart(out Nd3022Model nd3022, out ArrayMicroMemory mem, out _);
+            mem.Write(DataPsn * 2, 2, 0x4000u | DataIndexPage);
+            mem.Write(DitPage * 2048 + 64, 2, 0x8000u | DataPsn);
+            mem.Write(DataIndexPage * 2048 + 4 * 2, 2, 4);
+            mem.Write(DataIndexPage * 2048 + 5 * 2, 2, 0);
+            mem.Write(CtxBase + 4 * 18, 4, (MmsChannel.ProccPon << 24) | (MmsChannel.ProccPon << 16) | Ps);
+
+            // CALL 511B, 3 arguments: 2020H, 2028H (the number of bytes) and the buffer. Then W2 := 5 and the terminator.
+            byte[] program = [0xC3, 0xF8, 0x00, 0x01, 0x49, 0x03, 0xC4, 0, 0, 0x20, 0x20, 0xC4, 0, 0, 0x20, 0x28, 0xC4, 0, 0, (byte)(Buffer >> 8), (byte)(Buffer & 0xFF), 0x0D, 0x05, 0x00];
+            program.CopyTo(mem.Bytes, (int)ProgramPhys);
+            mem.Write(Arg1Addr, 4, 32);
+            for (uint i = 0; i < 32; i++)
+            {
+                mem.Bytes[Buffer + i] = (byte)(0xB0 + i);
+            }
+
+            ushort[] m = nd3022.Nd100Memory;
+            for (int i = 72; i < 100; i++)
+            {
+                m[MsgBase + i] = 0;
+            }
+
+            m[MsgBase + 97] = BufferWord;
+            for (int i = 0; i < 24; i++)
+            {
+                m[BufferWord + i] = 0x5555;
+            }
+
+            RunToIdle(cpu);
+            Assert.That(m[MsgBase + 14], Is.EqualTo((ushort)0x26), "46B, page fault");
+            Assert.That(((uint)m[MsgBase + 15] << 16) | m[MsgBase + 16], Is.EqualTo(Buffer + 16), "the address that failed");
+            Assert.That((BufferByte(m, 0), BufferByte(m, 15), BufferByte(m, 16)), Is.EqualTo((0xB0, 0xBF, 0x55)), "the part before the missing page");
+
+            // The page is there now. What was copied is wiped, so that a second copy of it would show.
+            mem.Write(DataIndexPage * 2048 + 5 * 2, 2, 5);
+            for (int i = 0; i < 8; i++)
+            {
+                m[BufferWord + i] = 0x5555;
+            }
+
+            m[MsgBase + 2] = 1;
+            m[MsgBase + 6] = 0x13;
+            nd3022.Activate(MsgBase);
+            cpu.Regs.S2 = 1u << 5;
+            RunToIdle(cpu);
+            Assert.That((m[MsgBase + 2], m[MsgBase + 9], m[MsgBase + 10], m[MsgBase + 11]), Is.EqualTo(((ushort)3, (ushort)1, (ushort)3, (ushort)0x149)), "the monitor call is reported");
+            for (int i = 0; i < 32; i++)
+            {
+                Assert.That(BufferByte(m, i), Is.EqualTo(i < 16 ? 0x55 : 0xB0 + i), $"byte {i}");
+            }
+
+            Assert.That(BufferByte(m, 32), Is.EqualTo(0x55), "nothing after the buffer");
+            Assert.That(cpu.ExecCount[0x11D2], Is.EqualTo(1), "010722B, the start of a copy");
+            Assert.That(cpu.Regs.S1 & 4, Is.Zero, "the part done mark is off again");
+        }
+
         private static int BufferByte(ushort[] m, int i) => i % 2 == 0 ? m[BufferWord + i / 2] >> 8 : m[BufferWord + i / 2] & 0xFF;
 
         /// <summary>
