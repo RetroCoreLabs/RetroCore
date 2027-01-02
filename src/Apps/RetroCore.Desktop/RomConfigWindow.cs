@@ -22,6 +22,7 @@ using RetroCore.Abstractions.Paths;
 using RetroCore.Abstractions.Text;
 using RetroCore.Machines.Base;
 using RetroCore.Desktop.Controls;
+using RetroCore.Media.Catalogue;
 
 namespace RetroCore.Desktop
 {
@@ -59,6 +60,9 @@ namespace RetroCore.Desktop
         /// <summary>Callback invoked after a successful save.</summary>
         private readonly RomsSavedHandler? _onSaved;
 
+        /// <summary>Fetches a free ROM for a slot that one is known for.</summary>
+        private readonly FreeRomDownloader _freeRoms;
+
         /// <summary>The machine's ROMs folder.</summary>
         private readonly string _romsRoot;
 
@@ -87,8 +91,12 @@ namespace RetroCore.Desktop
         /// <param name="onSaved">
         /// Optional callback invoked after the override file is written.
         /// </param>
-        public RomConfigWindow(MachineBase machine, RomsSavedHandler? onSaved)
+        /// <param name="freeRoms">
+        /// What fetches free ROMs.
+        /// </param>
+        public RomConfigWindow(MachineBase machine, RomsSavedHandler? onSaved, FreeRomDownloader freeRoms)
         {
+            _freeRoms = freeRoms;
             _machine = machine;
             _machineType = machine.GetType();
             _onSaved = onSaved;
@@ -364,6 +372,13 @@ namespace RetroCore.Desktop
             browse.Click += OnBrowseClicked;
             card.Children.Add(browse);
 
+            // Offered only where a free file is known and is not in the folder yet.
+            MachineFreeRomAttribute? free = MachineFreeRomAttribute.Find(_machineType, slot.Slot);
+            if (free != null && !HasFile(files, free.FileName))
+            {
+                card.Children.Add(new FreeRomOffer(_machineType, FreeRoms.ForSlot(_machineType, slot.Slot), _freeRoms, OnFreeRomFetched));
+            }
+
             sp.Card = new Border { CornerRadius = new CornerRadius(5), Padding = new Thickness(10), Child = card };
             // Themed card fill so the slot card follows the app theme variant (Dark/Light/Amber).
             sp.Card.Bind(Avalonia.Controls.Border.BackgroundProperty, sp.Card.GetResourceObservable("CardBackgroundFillColorDefaultBrush"));
@@ -588,7 +603,28 @@ namespace RetroCore.Desktop
             _onSaved?.Invoke();
         }
 
+        /// <summary>
+        /// Shows the fetched file in its slot and starts the machine with it.
+        /// </summary>
+        private void OnFreeRomFetched()
+        {
+            Rebuild();
+            _onSaved?.Invoke();
+        }
+
         // ── Scanning + metadata ──
+
+        /// <summary>
+        /// Says whether the scanned folder holds a file of a name.
+        /// </summary>
+        private static bool HasFile(List<RomFile> files, string name)
+        {
+            for (int i = 0; i < files.Count; i++)
+            {
+                if (string.Equals(files[i].Name, name, StringComparison.OrdinalIgnoreCase)) return true;
+            }
+            return false;
+        }
 
         /// <summary>
         /// Scans the ROMs folder, reading size + MD5 for each file.

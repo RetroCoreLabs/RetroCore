@@ -5,6 +5,10 @@ this file. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0
 
 ## [Unreleased]
 
+### Added - the ROM window and free ROMs as commands (2027-01-02)
+
+- `ui.roms.open` opens the ROM window of the window program, and `machine.rom.download` is registered for every host.
+
 ### Added - the keys of the cassette deck as commands (2027-01-02)
 
 - The shared start-up registers the `tape.*` commands (play, stop, record, rewind, wind to the end, move, status), so the

@@ -9,10 +9,14 @@
          view model created and wired to the engine; the render path lives inside that control and
          is NOT bound here (MVVM at the panel boundary only).
     -->
-    <Border Background="Black">
-        <!-- Shown is the display control, or the drawn operator panel for a machine whose
-             panel is its main display (DisplayPanelViewModel.ShowOperatorPanel). -->
-        <ContentControl Content="{Binding Shown}" />
-    </Border>
+    <DockPanel>
+        <!-- Only seen while the machine misses a required ROM (MissingRomBar). -->
+        <ContentControl DockPanel.Dock="Bottom" Content="{Binding MissingRoms}" />
+        <Border Background="Black">
+            <!-- Shown is the display control, or the drawn operator panel for a machine whose
+                 panel is its main display (DisplayPanelViewModel.ShowOperatorPanel). -->
+            <ContentControl Content="{Binding Shown}" />
+        </Border>
+    </DockPanel>
 
 </UserControl>

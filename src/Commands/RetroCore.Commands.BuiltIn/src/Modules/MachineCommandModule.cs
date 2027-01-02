@@ -16,6 +16,7 @@ using RetroCore.Hosting.Abstractions;
 using RetroCore.Abstractions.Chips;
 using RetroCore.Abstractions.Controllers;
 using RetroCore.Abstractions.Iec;
+using RetroCore.Abstractions.Machines;
 using RetroCore.Abstractions.Machines.OperatorPanel;
 using RetroCore.Abstractions.Printing;
 using RetroCore.Abstractions.Storage;
@@ -1925,6 +1926,7 @@ namespace RetroCore.Commands.BuiltIn.Modules
             {
                 ctx.Output.WriteError(
                     "One or more REQUIRED ROMs are missing — the machine will not boot. Drop the file into the machine's ROMs folder, or run 'machine.rom <slot> <path>'.");
+                WriteFreeRoms(machine, ctx);
             }
         }
 
@@ -1943,7 +1945,18 @@ namespace RetroCore.Commands.BuiltIn.Modules
                 critical = true;
                 ctx.Output.WriteError("Missing required ROM '" + r.Slot + "': " + r.Message);
             }
+            if (critical) WriteFreeRoms(machine, ctx);
             return critical;
+        }
+
+        // Says which command fetches the missing ROMs, when free ones are known.
+        private static void WriteFreeRoms(MachineBase machine, ICommandContext ctx)
+        {
+            IReadOnlyList<MachineFreeRomAttribute> free = FreeRoms.ForMissing(machine.GetType(), machine.RomReport);
+            if (free.Count > 0)
+            {
+                ctx.Output.WriteError("Free to download: " + FreeRoms.Describe(free) + ". 'machine.rom.download' fetches it.");
+            }
         }
 
         /// <summary>

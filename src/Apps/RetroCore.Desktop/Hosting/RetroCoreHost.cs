@@ -217,6 +217,12 @@ namespace RetroCore.Desktop.Hosting
         public CommandHelpShower? CommandHelpHandler { get; set; }
 
         /// <summary>
+        /// Gets or sets what fetches free ROM files for the buttons; tests put in one that asks no site.
+        /// </summary>
+        public RetroCore.Media.Catalogue.FreeRomDownloader FreeRoms { get; set; } =
+            new RetroCore.Media.Catalogue.FreeRomDownloader(RetroCore.Media.Catalogue.HttpMediaCatalogueTransport.CreateObeyingRobotsTxt());
+
+        /// <summary>
         /// Gets the help of the commands: a window for a <c>help</c> typed in the console, text for any other.
         /// </summary>
         public RetroCore.Hosting.Machines.Console.TypedHelp Help { get; }

@@ -76,13 +76,36 @@ namespace RetroCore.Machines.C64
     // RomManager (override-aware), falling back to the legacy filename auto-load.
     [MachineRom("basic", Required = true,
         Description = "Commodore 64 BASIC V2 ROM (8 KB).",
-        Files = new[] { "c64-basic.rom", "basic.901226-01.bin" }, Sizes = new[] { 0x2000 }, TestedMd5 = "57af4ae21d4b705c2991d98ed5c1f7b8")]
+        Files = new[] { "c64-basic.rom", "basic.901226-01.bin", "basic_generic.rom" }, Sizes = new[] { 0x2000 }, TestedMd5 = "57af4ae21d4b705c2991d98ed5c1f7b8")]
     [MachineRom("kernal", Required = true,
         Description = "Commodore 64 KERNAL ROM (8 KB).",
-        Files = new[] { "c64-kernal.rom", "kernal.901227-03.bin" }, Sizes = new[] { 0x2000 }, TestedMd5 = "39065497630802346bce17963f13c092")]
+        Files = new[] { "c64-kernal.rom", "kernal.901227-03.bin", "kernal_generic.rom" }, Sizes = new[] { 0x2000 }, TestedMd5 = "39065497630802346bce17963f13c092")]
     [MachineRom("chargen", Required = true,
         Description = "Commodore 64 character generator ROM (4 KB).",
-        Files = new[] { "c64-chargen.rom", "characters.901225-01.bin" }, Sizes = new[] { 0x1000 }, TestedMd5 = "12a4202f5331d45af846af6c58fba946")]
+        Files = new[] { "c64-chargen.rom", "characters.901225-01.bin", "chargen_openroms.rom" }, Sizes = new[] { 0x1000 }, TestedMd5 = "12a4202f5331d45af846af6c58fba946")]
+    // Free replacements written new by the MEGA65 project, one fixed version of 16 May 2026. Measured on
+    // the files at these addresses, 2 January 2027.
+    [MachineFreeRom("basic", "Open ROMs",
+        License = "GNU LGPL version 3",
+        ProjectUrl = "https://github.com/MEGA65/open-roms",
+        Url = "https://raw.githubusercontent.com/MEGA65/open-roms/ad178dbe4d48cd6a317737a8e0e7e662f7e33d32/bin/basic_generic.rom",
+        FileName = "basic_generic.rom",
+        Size = 8192,
+        Sha256 = "54a1464b4b27c9dc61bbd62a818fdd12ec99af9089111005a5add0ad0e6bd5ec")]
+    [MachineFreeRom("kernal", "Open ROMs",
+        License = "GNU LGPL version 3",
+        ProjectUrl = "https://github.com/MEGA65/open-roms",
+        Url = "https://raw.githubusercontent.com/MEGA65/open-roms/ad178dbe4d48cd6a317737a8e0e7e662f7e33d32/bin/kernal_generic.rom",
+        FileName = "kernal_generic.rom",
+        Size = 8192,
+        Sha256 = "88e86ed3d0c710edab8f90ad146faa8de1ead11f43494b176c7b54724ca721c6")]
+    [MachineFreeRom("chargen", "Open ROMs",
+        License = "GNU LGPL version 3",
+        ProjectUrl = "https://github.com/MEGA65/open-roms",
+        Url = "https://raw.githubusercontent.com/MEGA65/open-roms/ad178dbe4d48cd6a317737a8e0e7e662f7e33d32/bin/chargen_openroms.rom",
+        FileName = "chargen_openroms.rom",
+        Size = 4096,
+        Sha256 = "5e3451466841b93df7e01e4b635b07b8d8633351bae483b1961d96b3131186e7")]
     // The character ROM versions the machine knows, recognised by SHA-1 in any 4 KB file of the ROM
     // folder. The Commodore ones are listed on the zimmers.net C64 firmware page under the file name
     // given; the checksums were measured on those files 2026-11-17. The free replacement is the copy

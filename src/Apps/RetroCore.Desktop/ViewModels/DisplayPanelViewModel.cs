@@ -65,7 +65,13 @@ namespace RetroCore.Desktop.ViewModels
             // while it is shown.
             _panel = new OperatorPanelView(host, true);
             _shown = _display;
+            MissingRoms = new MissingRomBar(host.FreeRoms);
         }
+
+        /// <summary>
+        /// Gets the bar under the screen that helps with a missing ROM; hidden when none is missing.
+        /// </summary>
+        public MissingRomBar MissingRoms { get; }
 
         /// <summary>
         /// Gets the hosted display control so the view can present it and the shell can route

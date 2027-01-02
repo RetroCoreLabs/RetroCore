@@ -399,6 +399,10 @@ namespace RetroCore.Desktop
             // that changes (pause, debugger, watchdog, fault), so the button follows at once.
             _host.Engine.OnRunStateChanged += running => Dispatcher.UIThread.Post(UpdatePoweredOffState);
 
+            // The bar under the screen that helps with a missing ROM.
+            _vm.DisplayPanel.MissingRoms.Choose = OpenRoms;
+            _vm.DisplayPanel.MissingRoms.Fetched = OnRomsSaved;
+
             // Host the disk-activity LED bar in the status bar. This is a chrome rendering control
             // (imperative, like the display) so it stays code-hosted rather than data-bound.
             Border? ledHost = this.FindControl<Border>("LedHost");
@@ -1942,6 +1946,22 @@ namespace RetroCore.Desktop
             OnRomsClicked(this, new RoutedEventArgs());
         }
 
+        /// <inheritdoc/>
+        string? RetroCore.Hosting.Machines.Shell.IShellWindow.OpenRomWindow()
+        {
+            if (_host.Engine.CurrentMachine == null) return "ui: no machine is running.";
+            OnUi(OpenRoms);
+            return "ui: the ROM window is open.";
+        }
+
+        /// <summary>
+        /// Gets the ROM window while it is open, else null (tests drive it).
+        /// </summary>
+        public RomConfigWindow? RomConfigWindowForTests
+        {
+            get { return _romConfigWindow; }
+        }
+
         /// <summary>
         /// Gets the machine settings window while it is open, else null (tests drive it).
         /// </summary>
@@ -2574,6 +2594,7 @@ namespace RetroCore.Desktop
             _vm.HasAudio = machine is RetroCore.Machines.Base.IAudioMachine;
             _vm.HasStorage = machine != null && machine.GetStorageSlots().Count > 0;
             _vm.HasRoms = machine != null && machine.RomReport.Count > 0;
+            _vm.DisplayPanel.MissingRoms.Follow(machine);
             // Every machine has at least the display-scaling option (declared on MachineBase),
             // so Configure is offered whether or not the machine takes options of its own.
             _vm.HasConfigurableOptions = machine != null
@@ -3193,7 +3214,7 @@ namespace RetroCore.Desktop
                 return;
             }
 
-            _romConfigWindow = new RomConfigWindow(machine, OnRomsSaved);
+            _romConfigWindow = new RomConfigWindow(machine, OnRomsSaved, _host.FreeRoms);
             _romConfigWindow.Closed += OnRomConfigClosed;
             _romConfigWindow.Show(this);
         }

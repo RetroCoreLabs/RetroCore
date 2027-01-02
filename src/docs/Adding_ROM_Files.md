@@ -55,6 +55,26 @@ This lists every ROM slot of the machine: whether it is required, the file that 
 its MD5, and a line of detail. For a slot that is not filled the detail names the file names
 that were looked for and the folders that were searched.
 
+## Machines with a free ROM
+
+Some machines start with a ROM that is free to use and that its makers give away. RetroCore does not
+contain these files; it fetches them from the internet when you ask for it, and checks that each is the
+file the machine was tested with.
+
+| Machine | Free ROM | License |
+|---|---|---|
+| Atari ST, Mega ST | [EmuTOS](https://emutos.sourceforge.io/) | GNU GPL version 2 |
+| Commodore 64 | [Open ROMs](https://github.com/MEGA65/open-roms) | GNU LGPL version 3 |
+| Sun-4m | [OpenBIOS](https://github.com/openbios/openbios) | GNU GPL version 2 |
+| PC/AT 486 | [Bochs BIOS and VGA BIOS](https://github.com/bochs-emu/Bochs) | GNU LGPL version 2 or later |
+
+- **In the window program:** when such a machine misses its ROM, a Download button stands under the
+  message on its screen. The same button is in the ROM window, beside each slot. The machine starts
+  when the file is there.
+- **In the command window:** `machine.rom.download`, then `machine.stop` and `machine.start <machine>`.
+
+A file with the same name that you put in the folder yourself is never overwritten.
+
 ## Using a file that has another name or sits somewhere else
 
 Three ways, the first one found wins:

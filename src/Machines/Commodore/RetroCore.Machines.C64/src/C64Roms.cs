@@ -41,9 +41,9 @@ namespace RetroCore.Machines.C64
             _charGenAsBuilt = (byte[])CharGen.Clone();
             Report = new[]
             {
-                Status(BasicSlot, "BASIC ROM — c64-basic.rom / basic.901226-01.bin", basic),
-                Status(KernalSlot, "KERNAL ROM — c64-kernal.rom / kernal.901227-03.bin", kernal),
-                Status(CharGenSlot, "Character ROM — c64-chargen.rom / characters.901225-01.bin", charGen),
+                Status(BasicSlot, "BASIC ROM: c64-basic.rom / basic.901226-01.bin", basic),
+                Status(KernalSlot, "KERNAL ROM: c64-kernal.rom / kernal.901227-03.bin", kernal),
+                Status(CharGenSlot, "Character ROM: c64-chargen.rom / characters.901225-01.bin", charGen),
             };
         }
 
@@ -129,7 +129,7 @@ namespace RetroCore.Machines.C64
             }
             return new RomSlotResult(slot, RomSlotState.Missing, required: true, description,
                 null, Array.Empty<byte>(), null,
-                "not found — drop the genuine Commodore ROM into the C64 ROMs folder");
+                "not found: put the ROM into the C64 ROMs folder");
         }
     }
 }

@@ -89,8 +89,9 @@ line (ST, STe, Mega ST/STe, TT, Falcon) as well as several emulators and clone
 machines, runs the great majority of GEM software, and is actively maintained.
 
 Because EmuTOS is built entirely from clean-room, GPL-v2 sources it is **legally
-redistributable** — unlike Atari's original copyrighted TOS ROMs. That is why
-this package can ship it as a ready-to-boot default ROM.
+redistributable** — unlike Atari's original copyrighted TOS ROMs. The ROM is not
+part of this package: `machine.rom.download` fetches it, and so does the Download
+button in the window program.
 
 The EmuTOS project home, downloads, documentation, and source are at:
 

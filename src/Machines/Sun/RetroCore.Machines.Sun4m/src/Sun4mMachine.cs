@@ -82,6 +82,27 @@ namespace RetroCore.Machines.Sun4m
         Files = new[] { "openbios-sparc32" },
         TestedSize = 382_080,
         TestedMd5 = "8f04b918cf639ee150dae47a231bc4ce")]
+    // The build QEMU 10.0.0 carries: the tested file. Measured on the file at this address, 2 January 2027.
+    [MachineFreeRom("prom", "OpenBIOS for SPARC (from QEMU 10.0.0)",
+        License = "GNU GPL version 2",
+        ProjectUrl = "https://github.com/openbios/openbios",
+        Url = "https://raw.githubusercontent.com/qemu/qemu/v10.0.0/pc-bios/openbios-sparc32",
+        FileName = "openbios-sparc32",
+        Size = 382080,
+        Sha256 = "f623853eb59c276e42b1d74c020ae56904dd9cb02916cea9156daa7c42781ae7")]
+    [MachineRom(CardSlot, Required = false, MediaType = MachineMediaType.BIOS,
+        Description = "ROM of the cgthree graphics card. Without it the machine runs, but shows no picture.",
+        Files = new[] { "QEMU,cgthree.bin", "cgthree-fcode.bin" },
+        TestedSize = 850,
+        TestedMd5 = "99133378a8a9e141e133773f6d2480b0")]
+    // Built from OpenBIOS too (pc-bios/README of QEMU 10.0.0). Measured like the one above.
+    [MachineFreeRom(CardSlot, "OpenBIOS for SPARC (from QEMU 10.0.0)",
+        License = "GNU GPL version 2",
+        ProjectUrl = "https://github.com/openbios/openbios",
+        Url = "https://raw.githubusercontent.com/qemu/qemu/v10.0.0/pc-bios/QEMU,cgthree.bin",
+        FileName = "QEMU,cgthree.bin",
+        Size = 850,
+        Sha256 = "a99f3a06fdac5cf5d72bd0fd24647d897302c3ff8e918add65168185f8cbdf4d")]
     // ── User-configurable runtime options (machine.start --args "k=v") ──
     // Surfaced by `machine.info sun4m` so users discover the knobs.
     // Each maps to a firmware-config (fw_cfg) or NVRAM key OpenBIOS reads;
@@ -374,6 +395,9 @@ namespace RetroCore.Machines.Sun4m
 
         private const string NoCardDriver = "The cgthree card has no ROM: QEMU,cgthree.bin is not in the Fcode folder.";
         private readonly string? _missingScreenRom;
+
+        // The ROM slot of the cgthree card on the board for OpenBIOS.
+        private const string CardSlot = "cgthree";
 
         private readonly IChip? _displayChip;
 
@@ -670,7 +694,10 @@ namespace RetroCore.Machines.Sun4m
         {
             if (resolved.RomsRoot != null)
             {
-                SetRomReport(new[] { PromSlotReport(GetType(), resolved.Prom, resolved.PromPath, resolved.RomsRoot) });
+                RomSlotResult prom = PromSlotReport(GetType(), resolved.Prom, resolved.PromPath, resolved.RomsRoot);
+                SetRomReport(resolved.Config.Variant == Sun4mMachineVariant.OpenBios
+                    ? new[] { prom, CardSlotReport(resolved.Cg3Fcode) }
+                    : new[] { prom });
                 _sbus?.FindCardProms(resolved.RomsRoot);
                 if (resolved.Config.Variant == Sun4mMachineVariant.OpenBios && resolved.Cg3Fcode == null)
                 {
@@ -729,6 +756,15 @@ namespace RetroCore.Machines.Sun4m
                 "not found: looked for " + files + " in " + System.IO.Path.Combine(romsRoot ?? string.Empty, "ROMs") + ".");
         }
 
+        // Says whether the ROM of the cgthree card was found.
+        private static RomSlotResult CardSlotReport(byte[]? rom)
+        {
+            string description = MachineRomAttribute.Find(typeof(Sun4mMachine), CardSlot)!.Description;
+            return rom != null
+                ? new RomSlotResult(CardSlot, RomSlotState.Resolved, required: false, description, null, rom, null, "loaded")
+                : new RomSlotResult(CardSlot, RomSlotState.Missing, required: false, description, null, Array.Empty<byte>(), null, NoCardDriver);
+        }
+
         // The set-up of a configId this class builds; the other Sun-4m models have boards of their own.
         private static Sun4mMachineConfig ConfigOf(string configId)
         {
@@ -765,7 +801,7 @@ namespace RetroCore.Machines.Sun4m
             if (MachineBase.TryLoadFirmwareByFilename(
                     typeof(Sun4mMachine),
                     root,
-                    new[] { "QEMU,cgthree.bin", "cgthree-fcode.bin" },
+                    MachineRomAttribute.Find(typeof(Sun4mMachine), CardSlot)!.Files,
                     out byte[] cg3Bytes,
                     out _,
                     MachineMediaType.BIOS)

@@ -6,6 +6,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [0.1.0] - Unreleased
 
+### Added - which free ROMs start a machine (2027-01-02)
+- `FreeRoms` gives the free files for the ROMs a machine misses, and only when they are enough to start it.
+
 ### Added - the silence after a motor start of the cassette recorder can be given by the machine (2027-01-02)
 - `CasTape(cpuClockHz, startSilenceCycles)` takes the CPU cycles a tape gives no signal for after it starts to move.
   The Color Computer gives the wait of Color BASIC after motor on, 65536 turns of 8 cycles (0.586 second): a tape

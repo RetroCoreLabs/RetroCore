@@ -89,6 +89,10 @@ namespace RetroCore.Hosting.Machines.Shell
         /// <returns>The answer line, or null.</returns>
         string? CloseHelp();
 
+        /// <summary>Opens the ROM window of the running machine, or brings it to the front.</summary>
+        /// <returns>The answer line, or null.</returns>
+        string? OpenRomWindow();
+
         /// <summary>Sets the help window's box "Do not show again", and saves it.</summary>
         /// <param name="on">True when a machine's help shall open by itself at its first start.</param>
         /// <returns>The answer line, or null.</returns>

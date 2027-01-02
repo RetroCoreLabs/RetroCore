@@ -288,6 +288,8 @@ namespace RetroCore.Hosting.Machines.Bootstrap
             // its setup in use before its CPU runs, the same way in every program.
             IMachineSavedSettings? savedSettings = services.Get<IMachineSavedSettings>();
             registry.AddModule(new MachineCommandModule(session, catalogue, runControl, savedSettings));
+            registry.AddModule(new FreeRomCommandModule(session,
+                new RetroCore.Media.Catalogue.FreeRomDownloader(RetroCore.Media.Catalogue.HttpMediaCatalogueTransport.CreateObeyingRobotsTxt())));
             registry.AddModule(new ScriptCommandModule(scriptHost));
             // machine.setup.* - only for a host that keeps saved settings; never built by the scan,
             // which could not supply its settings.
