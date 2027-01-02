@@ -14,6 +14,7 @@ using RetroCore.Abstractions.Input;
 using RetroCore.Abstractions.Scheduling;
 using RetroCore.Chips.Base;
 using RetroCore.Chips.MOS.VIA.MOS6522;
+using RetroCore.Abstractions.Chips;
 
 namespace RetroCore.Machines.CommodoreLCD
 {
@@ -41,6 +42,10 @@ namespace RetroCore.Machines.CommodoreLCD
     /// <para>Sources: Commodore's hardware description, and MAME's <c>clcd.cpp</c> (see
     /// THIRD-PARTY-NOTICES.txt).</para>
     /// </remarks>
+    // A key matrix, not a chip: no maker, part number or year is stated.
+    [Chip(0,
+        Name = "Keyboard",
+        Description = "The key matrix of 8 by 8 keys and the byte of the modifier keys, which the KERNAL reads bit by bit through the shift register of VIA 0.")]
     public sealed class CommodoreLcdKeyboard : MatrixKeyboardBase, ISchedulableDevice
     {
         // ── Constants ──────────────────────────────────────────────────────
