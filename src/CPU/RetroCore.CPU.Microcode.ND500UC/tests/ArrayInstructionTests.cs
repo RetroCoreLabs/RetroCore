@@ -893,5 +893,54 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
             Assert.That(result, Is.EqualTo(Words(Numbers(expected)[0], Numbers(expected)[1], Numbers(expected)[2], Numbers(expected)[3], 'U')));
             Assert.That(seen != 0, Is.EqualTo(divisionByZero));
         }
+
+        /// <summary>
+        /// The setup of the transforms, function 54B: a count that is zero, not a power of two or above 2 to the power 20 is refused.
+        /// The K flag is set, index register 0 and the angle in A0 are zero, and nothing is written.
+        /// </summary>
+        /// <remarks>
+        /// Read in the microprogram (015524B, 015531B to 015534B, 015560B to 015562B). The count is the word at 244B of the block and the
+        /// direction the word at 250B. A count that is accepted gives the number of doublings in index register 0, the halves of the count
+        /// in the table, and K off.
+        /// </remarks>
+        /// <param name="count">
+        /// The count of elements.
+        /// </param>
+        /// <param name="doublings">
+        /// The number of doublings, or -1 when the count is refused.
+        /// </param>
+        [TestCase(0u, -1)]
+        [TestCase(3u, -1)]
+        [TestCase(6u, -1)]
+        [TestCase(1u << 21, -1)]
+        [TestCase(2u, 1)]
+        [TestCase(8u, 3)]
+        [TestCase(1u << 20, 20)]
+        public void TransformSetup_Count(uint count, int doublings)
+        {
+            uint[] block = new uint[43];
+            block[0] = VC;
+            block[41] = count;
+            block[42] = 1;
+            uint k = 0, x0 = 0xFFFFFFFF, angle = 0xFFFFFFFF;
+            uint[] result = Run(0xFF4F, 0x2C, block, [], [], 20, inspect: cpu =>
+            {
+                k = cpu.Regs.S1 & (1u << 8);
+                x0 = cpu.Regs.X[0];
+                angle = cpu.Regs.Am[0];
+            });
+            if (doublings < 0)
+            {
+                Assert.That((k != 0, x0, angle, result[0]), Is.EqualTo((true, 0u, 0u, Untouched)));
+                return;
+            }
+
+            Assert.That((k != 0, x0), Is.EqualTo((false, (uint)doublings)));
+            Assert.That(Float500.ToDouble(angle), Is.EqualTo(2 * Math.PI / count).Within(2 * Math.PI / count * 1e-6), "the angle of one step");
+            for (int i = 0; i < 20; i++)
+            {
+                Assert.That(result[i], Is.EqualTo(i < doublings ? count >> (i + 1) : Untouched), "table word " + i);
+            }
+        }
     }
 }
