@@ -580,14 +580,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
             }
 
             cpu.Regs.S2 |= 1u << 10;
-            int ticks = 0;
-            while (ticks < 50 || cpu.State.Mpc < IdleLow || cpu.State.Mpc > IdleHigh)
-            {
-                cpu.Tick();
-                ticks++;
-                Assert.That(ticks, Is.LessThan(20000), $"never back in the idle loop; at {Convert.ToString(cpu.State.Mpc, 8)}B");
-            }
-
+            RunToTheIdleLoop(cpu);
             return cpu;
         }
 
@@ -622,6 +615,50 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
         {
             PowerFail(out Nd3022Model nd3022, out _);
             Assert.That(nd3022.Status & 0x88, Is.EqualTo(0x88), "finished and power fault");
+        }
+
+        /// <summary>
+        /// The way back from a power failure: 007760B leads to 010777B, which sets the registers up as a start does and loads the page
+        /// bits of every line of the translation buffer, data and instruction side, from the save area (011004B to 011013B). A power
+        /// failure after it saves the same bits again.
+        /// </summary>
+        /// <remarks>
+        /// No microword jumps to 007760B. The ND-100 can start the microprogram at an address it names; that it names this one after
+        /// the power is back is not written in a manual at hand.
+        /// </remarks>
+        [Test]
+        public void StartAfterAPowerFailure_LoadsThePageBitsBack()
+        {
+            CpuND500UC cpu = BootToIdle(out _, out ArrayMicroMemory mem);
+            byte[] saved = new byte[0x100];
+            for (int i = 0; i < saved.Length; i++)
+            {
+                saved[i] = (byte)(i * 7 + 1);
+                mem.Bytes[i] = saved[i];
+            }
+
+            cpu.State.Mpc = 0x0FF0;                         // 007760B
+            RunToTheIdleLoop(cpu);
+            Assert.That(cpu.ExecCount[0x120B], Is.EqualTo(128), "011013B, once for each line");
+
+            Array.Clear(mem.Bytes, 0, saved.Length);
+            cpu.Regs.S2 |= 1u << 10;
+            RunToTheIdleLoop(cpu);
+            for (int i = 0; i < saved.Length; i++)
+            {
+                Assert.That(mem.Bytes[i], Is.EqualTo(saved[i]), $"byte {i:X} of the save area");
+            }
+        }
+
+        private static void RunToTheIdleLoop(CpuND500UC cpu)
+        {
+            int ticks = 0;
+            while (ticks < 50 || cpu.State.Mpc < IdleLow || cpu.State.Mpc > IdleHigh)
+            {
+                cpu.Tick();
+                ticks++;
+                Assert.That(ticks, Is.LessThan(20000), $"never back in the idle loop; at {Convert.ToString(cpu.State.Mpc, 8)}B");
+            }
         }
     }
 }
