@@ -55,20 +55,20 @@ namespace RetroCore.Chips.MOS.Tests
         private const uint PCR = 0xC;
         private const uint IFR = 0xD;
         private const uint IER = 0xE;
-        private const uint RA_ALT = 0xF;
+        private const uint RANoHandshake = 0xF;
 
         // Bit values for the seven interrupt sources + the IRQ status bit.
-        private const byte BIT_CA2 = 0x01;
-        private const byte BIT_CA1 = 0x02;
-        private const byte BIT_SR = 0x04;
-        private const byte BIT_CB2 = 0x08;
-        private const byte BIT_CB1 = 0x10;
-        private const byte BIT_T2 = 0x20;
-        private const byte BIT_T1 = 0x40;
-        private const byte BIT_IRQ = 0x80;
+        private const byte Ca2Flag = 0x01;
+        private const byte Ca1Flag = 0x02;
+        private const byte ShiftRegisterFlag = 0x04;
+        private const byte Cb2Flag = 0x08;
+        private const byte Cb1Flag = 0x10;
+        private const byte Timer2Flag = 0x20;
+        private const byte Timer1Flag = 0x40;
+        private const byte IrqOutputBit = 0x80;
 
         // IER write helper bits: bit7 set → "set the named bits", clear → "clear them".
-        private const byte IER_SET = 0x80;
+        private const byte SetEnables = 0x80;
 
         private static MOS6522VIA NewChip()
         {
@@ -91,11 +91,11 @@ namespace RetroCore.Chips.MOS.Tests
         {
             MOS6522VIA via = NewChip();
 
-            via.WriteByte(IER, (byte)(IER_SET | BIT_T1 | BIT_CA1));
+            via.WriteByte(IER, (byte)(SetEnables | Timer1Flag | Ca1Flag));
 
             byte ier = via.ReadByte(IER);
             // Read returns enables in bits 0-6 (bit7 always 1, asserted separately below).
-            Assert.That((byte)(ier & 0x7F), Is.EqualTo((byte)(BIT_T1 | BIT_CA1)));
+            Assert.That((byte)(ier & 0x7F), Is.EqualTo((byte)(Timer1Flag | Ca1Flag)));
         }
 
         /// <summary>
@@ -107,11 +107,11 @@ namespace RetroCore.Chips.MOS.Tests
         {
             MOS6522VIA via = NewChip();
 
-            via.WriteByte(IER, (byte)(IER_SET | BIT_T1));
-            via.WriteByte(IER, (byte)(IER_SET | BIT_CB1));
+            via.WriteByte(IER, (byte)(SetEnables | Timer1Flag));
+            via.WriteByte(IER, (byte)(SetEnables | Cb1Flag));
 
             byte ier = via.ReadByte(IER);
-            Assert.That((byte)(ier & 0x7F), Is.EqualTo((byte)(BIT_T1 | BIT_CB1)));
+            Assert.That((byte)(ier & 0x7F), Is.EqualTo((byte)(Timer1Flag | Cb1Flag)));
         }
 
         /// <summary>
@@ -122,13 +122,13 @@ namespace RetroCore.Chips.MOS.Tests
         public void IER_WriteBit7Clear_ClearsOnlyNamedBits()
         {
             MOS6522VIA via = NewChip();
-            via.WriteByte(IER, (byte)(IER_SET | BIT_T1 | BIT_T2 | BIT_CB1));
+            via.WriteByte(IER, (byte)(SetEnables | Timer1Flag | Timer2Flag | Cb1Flag));
 
             // Clear only T2 (bit7 = 0 in the written data).
-            via.WriteByte(IER, BIT_T2);
+            via.WriteByte(IER, Timer2Flag);
 
             byte ier = via.ReadByte(IER);
-            Assert.That((byte)(ier & 0x7F), Is.EqualTo((byte)(BIT_T1 | BIT_CB1)));
+            Assert.That((byte)(ier & 0x7F), Is.EqualTo((byte)(Timer1Flag | Cb1Flag)));
         }
 
         /// <summary>
@@ -179,12 +179,12 @@ namespace RetroCore.Chips.MOS.Tests
         public void IER_Read_Bit7AlwaysOne()
         {
             MOS6522VIA via = NewChip();
-            via.WriteByte(IER, (byte)(IER_SET | BIT_SR | BIT_CB2));
+            via.WriteByte(IER, (byte)(SetEnables | ShiftRegisterFlag | Cb2Flag));
 
             byte ier = via.ReadByte(IER);
 
             Assert.That((byte)(ier & 0x80), Is.EqualTo((byte)0x80), "IER bit7 must always read 1");
-            Assert.That((byte)(ier & 0x7F), Is.EqualTo((byte)(BIT_SR | BIT_CB2)));
+            Assert.That((byte)(ier & 0x7F), Is.EqualTo((byte)(ShiftRegisterFlag | Cb2Flag)));
         }
 
         // ─────────────────────────────────────────────────────────────────────
@@ -214,8 +214,8 @@ namespace RetroCore.Chips.MOS.Tests
 
             byte ifr = via.ReadByte(IFR);
 
-            Assert.That((byte)(ifr & BIT_T1), Is.EqualTo(BIT_T1), "T1 source flag must be visible");
-            Assert.That((byte)(ifr & BIT_IRQ), Is.EqualTo((byte)0x00), "bit7 must be clear: T1 not enabled");
+            Assert.That((byte)(ifr & Timer1Flag), Is.EqualTo(Timer1Flag), "T1 source flag must be visible");
+            Assert.That((byte)(ifr & IrqOutputBit), Is.EqualTo((byte)0x00), "bit7 must be clear: T1 not enabled");
         }
 
         /// <summary>
@@ -225,13 +225,13 @@ namespace RetroCore.Chips.MOS.Tests
         public void IFR_Read_PendingAndEnabled_Bit7Set()
         {
             MOS6522VIA via = NewChip();
-            via.WriteByte(IER, (byte)(IER_SET | BIT_T1));
+            via.WriteByte(IER, (byte)(SetEnables | Timer1Flag));
             via.TriggerIrq(IrqFlags.Timer1);
 
             byte ifr = via.ReadByte(IFR);
 
-            Assert.That((byte)(ifr & BIT_T1), Is.EqualTo(BIT_T1));
-            Assert.That((byte)(ifr & BIT_IRQ), Is.EqualTo(BIT_IRQ), "bit7 must set: enabled flag pending");
+            Assert.That((byte)(ifr & Timer1Flag), Is.EqualTo(Timer1Flag));
+            Assert.That((byte)(ifr & IrqOutputBit), Is.EqualTo(IrqOutputBit), "bit7 must set: enabled flag pending");
         }
 
         /// <summary>
@@ -244,12 +244,12 @@ namespace RetroCore.Chips.MOS.Tests
             MOS6522VIA via = NewChip();
             via.TriggerIrq(IrqFlags.Timer1);     // flag pending, disabled
             byte before = via.ReadByte(IFR);
-            Assert.That((byte)(before & BIT_IRQ), Is.EqualTo((byte)0x00));
+            Assert.That((byte)(before & IrqOutputBit), Is.EqualTo((byte)0x00));
 
-            via.WriteByte(IER, (byte)(IER_SET | BIT_T1)); // now enable
+            via.WriteByte(IER, (byte)(SetEnables | Timer1Flag)); // now enable
 
             byte after = via.ReadByte(IFR);
-            Assert.That((byte)(after & BIT_IRQ), Is.EqualTo(BIT_IRQ), "bit7 must follow live IFR&IER");
+            Assert.That((byte)(after & IrqOutputBit), Is.EqualTo(IrqOutputBit), "bit7 must follow live IFR&IER");
         }
 
         // ─────────────────────────────────────────────────────────────────────
@@ -267,11 +267,11 @@ namespace RetroCore.Chips.MOS.Tests
             via.TriggerIrq(IrqFlags.Timer1 | IrqFlags.CB1);
 
             // Clear only T1; CB1 written as 0 must survive.
-            via.WriteByte(IFR, BIT_T1);
+            via.WriteByte(IFR, Timer1Flag);
 
             byte ifr = via.ReadByte(IFR);
-            Assert.That((byte)(ifr & BIT_T1), Is.EqualTo((byte)0x00), "T1 must be cleared");
-            Assert.That((byte)(ifr & BIT_CB1), Is.EqualTo(BIT_CB1), "CB1 (written 0) must survive");
+            Assert.That((byte)(ifr & Timer1Flag), Is.EqualTo((byte)0x00), "T1 must be cleared");
+            Assert.That((byte)(ifr & Cb1Flag), Is.EqualTo(Cb1Flag), "CB1 (written 0) must survive");
         }
 
         /// <summary>
@@ -283,16 +283,16 @@ namespace RetroCore.Chips.MOS.Tests
         public void IFR_Write_Bit7_DoesNotClearIrqWhileEnabledFlagPending()
         {
             MOS6522VIA via = NewChip();
-            via.WriteByte(IER, (byte)(IER_SET | BIT_T1));
+            via.WriteByte(IER, (byte)(SetEnables | Timer1Flag));
             via.TriggerIrq(IrqFlags.Timer1);
-            Assert.That((byte)(via.ReadByte(IFR) & BIT_IRQ), Is.EqualTo(BIT_IRQ));
+            Assert.That((byte)(via.ReadByte(IFR) & IrqOutputBit), Is.EqualTo(IrqOutputBit));
 
             // Attempt to clear bit7 directly by writing 0x80 (no source bits).
             via.WriteByte(IFR, 0x80);
 
             byte ifr = via.ReadByte(IFR);
-            Assert.That((byte)(ifr & BIT_T1), Is.EqualTo(BIT_T1), "T1 flag must remain (0x80 has no T1 bit)");
-            Assert.That((byte)(ifr & BIT_IRQ), Is.EqualTo(BIT_IRQ), "bit7 must remain: enabled flag still pending");
+            Assert.That((byte)(ifr & Timer1Flag), Is.EqualTo(Timer1Flag), "T1 flag must remain (0x80 has no T1 bit)");
+            Assert.That((byte)(ifr & IrqOutputBit), Is.EqualTo(IrqOutputBit), "bit7 must remain: enabled flag still pending");
         }
 
         /// <summary>
@@ -302,10 +302,10 @@ namespace RetroCore.Chips.MOS.Tests
         public void IFR_Write_ClearingLastEnabledFlag_DropsBit7()
         {
             MOS6522VIA via = NewChip();
-            via.WriteByte(IER, (byte)(IER_SET | BIT_T1));
+            via.WriteByte(IER, (byte)(SetEnables | Timer1Flag));
             via.TriggerIrq(IrqFlags.Timer1);
 
-            via.WriteByte(IFR, BIT_T1); // write-1-to-clear T1
+            via.WriteByte(IFR, Timer1Flag); // write-1-to-clear T1
 
             byte ifr = via.ReadByte(IFR);
             Assert.That(ifr, Is.EqualTo((byte)0x00), "IFR fully clear → bit7 = 0");
@@ -344,7 +344,7 @@ namespace RetroCore.Chips.MOS.Tests
             via.TriggerIrq(IrqFlags.CA1);                  // pending, disabled → no edge
             Assert.That(lastState, Is.Null, "no IRQ edge while disabled");
 
-            via.WriteByte(IER, (byte)(IER_SET | BIT_CA1)); // enable → IRQ asserts
+            via.WriteByte(IER, (byte)(SetEnables | Ca1Flag)); // enable → IRQ asserts
 
             Assert.That(lastState, Is.True, "enabling a pending source must assert IRQ");
         }
@@ -359,12 +359,12 @@ namespace RetroCore.Chips.MOS.Tests
             bool? lastState = null;
             via.OnInterruptChanged += s => lastState = s;
 
-            via.WriteByte(IER, (byte)(IER_SET | BIT_T1));
+            via.WriteByte(IER, (byte)(SetEnables | Timer1Flag));
             via.TriggerIrq(IrqFlags.Timer1);
             Assert.That(lastState, Is.True, "IRQ asserted while enabled+pending");
 
             // Disable Timer1 (bit7 = 0 → clear).
-            via.WriteByte(IER, BIT_T1);
+            via.WriteByte(IER, Timer1Flag);
 
             Assert.That(lastState, Is.False, "disabling the only active source must release IRQ");
         }
@@ -385,7 +385,7 @@ namespace RetroCore.Chips.MOS.Tests
             via.SetCa1(false);          // falling edge = active
 
             byte ifr = via.ReadByte(IFR);
-            Assert.That((byte)(ifr & BIT_CA1), Is.EqualTo(BIT_CA1));
+            Assert.That((byte)(ifr & Ca1Flag), Is.EqualTo(Ca1Flag));
         }
 
         /// <summary>
@@ -401,7 +401,7 @@ namespace RetroCore.Chips.MOS.Tests
             via.SetCa2Input(true);      // rising edge = active
 
             byte ifr = via.ReadByte(IFR);
-            Assert.That((byte)(ifr & BIT_CA2), Is.EqualTo(BIT_CA2));
+            Assert.That((byte)(ifr & Ca2Flag), Is.EqualTo(Ca2Flag));
         }
 
         /// <summary>
@@ -416,7 +416,7 @@ namespace RetroCore.Chips.MOS.Tests
             via.SetCb1(false);          // falling = active
 
             byte ifr = via.ReadByte(IFR);
-            Assert.That((byte)(ifr & BIT_CB1), Is.EqualTo(BIT_CB1));
+            Assert.That((byte)(ifr & Cb1Flag), Is.EqualTo(Cb1Flag));
         }
 
         /// <summary>
@@ -432,7 +432,7 @@ namespace RetroCore.Chips.MOS.Tests
             via.SetCb2Input(true);      // rising = active
 
             byte ifr = via.ReadByte(IFR);
-            Assert.That((byte)(ifr & BIT_CB2), Is.EqualTo(BIT_CB2));
+            Assert.That((byte)(ifr & Cb2Flag), Is.EqualTo(Cb2Flag));
         }
 
         /// <summary>
@@ -452,7 +452,7 @@ namespace RetroCore.Chips.MOS.Tests
             via.Tick();
 
             byte ifr = via.ReadByte(IFR);
-            Assert.That((byte)(ifr & BIT_T2), Is.EqualTo(BIT_T2));
+            Assert.That((byte)(ifr & Timer2Flag), Is.EqualTo(Timer2Flag));
         }
 
         /// <summary>
@@ -472,7 +472,7 @@ namespace RetroCore.Chips.MOS.Tests
             via.Tick();
 
             byte ifr = via.ReadByte(IFR);
-            Assert.That((byte)(ifr & BIT_T1), Is.EqualTo(BIT_T1));
+            Assert.That((byte)(ifr & Timer1Flag), Is.EqualTo(Timer1Flag));
         }
 
         // ─────────────────────────────────────────────────────────────────────
@@ -490,11 +490,11 @@ namespace RetroCore.Chips.MOS.Tests
             via.WriteByte(PCR, 0x00);
             via.SetCa1(true);
             via.SetCa1(false);          // set CA1 flag
-            Assert.That((byte)(via.ReadByte(IFR) & BIT_CA1), Is.EqualTo(BIT_CA1));
+            Assert.That((byte)(via.ReadByte(IFR) & Ca1Flag), Is.EqualTo(Ca1Flag));
 
             via.ReadByte(RA);           // read ORA/IRA clears CA1
 
-            Assert.That((byte)(via.ReadByte(IFR) & BIT_CA1), Is.EqualTo((byte)0x00));
+            Assert.That((byte)(via.ReadByte(IFR) & Ca1Flag), Is.EqualTo((byte)0x00));
         }
 
         /// <summary>
@@ -508,15 +508,15 @@ namespace RetroCore.Chips.MOS.Tests
             via.WriteByte(PCR, 0x00);
             via.SetCa1(true);
             via.SetCa1(false);
-            Assert.That((byte)(via.ReadByte(IFR) & BIT_CA1), Is.EqualTo(BIT_CA1));
+            Assert.That((byte)(via.ReadByte(IFR) & Ca1Flag), Is.EqualTo(Ca1Flag));
 
             via.WriteByte(RA, 0x00);    // write ORA clears CA1
 
-            Assert.That((byte)(via.ReadByte(IFR) & BIT_CA1), Is.EqualTo((byte)0x00));
+            Assert.That((byte)(via.ReadByte(IFR) & Ca1Flag), Is.EqualTo((byte)0x00));
         }
 
         /// <summary>
-        /// RA_ALT (reg 15, "ORA no handshake") must NOT clear CA1/CA2 flags
+        /// RANoHandshake (reg 15, "ORA no handshake") must NOT clear CA1/CA2 flags
         /// (datasheet operation summary: "ORA — No Effect on Handshake").
         /// </summary>
         [Test]
@@ -526,12 +526,12 @@ namespace RetroCore.Chips.MOS.Tests
             via.WriteByte(PCR, 0x00);
             via.SetCa1(true);
             via.SetCa1(false);
-            Assert.That((byte)(via.ReadByte(IFR) & BIT_CA1), Is.EqualTo(BIT_CA1));
+            Assert.That((byte)(via.ReadByte(IFR) & Ca1Flag), Is.EqualTo(Ca1Flag));
 
-            via.ReadByte(RA_ALT);       // no-handshake read must NOT clear
+            via.ReadByte(RANoHandshake);       // no-handshake read must NOT clear
 
-            Assert.That((byte)(via.ReadByte(IFR) & BIT_CA1), Is.EqualTo(BIT_CA1),
-                "RA_ALT must not clear CA1");
+            Assert.That((byte)(via.ReadByte(IFR) & Ca1Flag), Is.EqualTo(Ca1Flag),
+                "RANoHandshake must not clear CA1");
         }
 
         /// <summary>
@@ -546,11 +546,11 @@ namespace RetroCore.Chips.MOS.Tests
             via.WriteByte(PCR, 0x02);   // CA2 independent input, negative edge
             via.SetCa2Input(true);
             via.SetCa2Input(false);     // active negative edge → CA2 flag
-            Assert.That((byte)(via.ReadByte(IFR) & BIT_CA2), Is.EqualTo(BIT_CA2));
+            Assert.That((byte)(via.ReadByte(IFR) & Ca2Flag), Is.EqualTo(Ca2Flag));
 
             via.ReadByte(RA);
 
-            Assert.That((byte)(via.ReadByte(IFR) & BIT_CA2), Is.EqualTo(BIT_CA2),
+            Assert.That((byte)(via.ReadByte(IFR) & Ca2Flag), Is.EqualTo(Ca2Flag),
                 "CA2 independent-input flag must survive an ORA read");
         }
 
@@ -565,11 +565,11 @@ namespace RetroCore.Chips.MOS.Tests
             via.WriteByte(PCR, 0x00);
             via.SetCb1(true);
             via.SetCb1(false);
-            Assert.That((byte)(via.ReadByte(IFR) & BIT_CB1), Is.EqualTo(BIT_CB1));
+            Assert.That((byte)(via.ReadByte(IFR) & Cb1Flag), Is.EqualTo(Cb1Flag));
 
             via.ReadByte(RB);
 
-            Assert.That((byte)(via.ReadByte(IFR) & BIT_CB1), Is.EqualTo((byte)0x00));
+            Assert.That((byte)(via.ReadByte(IFR) & Cb1Flag), Is.EqualTo((byte)0x00));
         }
 
         /// <summary>
@@ -582,11 +582,11 @@ namespace RetroCore.Chips.MOS.Tests
             via.WriteByte(PCR, 0x00);
             via.SetCb1(true);
             via.SetCb1(false);
-            Assert.That((byte)(via.ReadByte(IFR) & BIT_CB1), Is.EqualTo(BIT_CB1));
+            Assert.That((byte)(via.ReadByte(IFR) & Cb1Flag), Is.EqualTo(Cb1Flag));
 
             via.WriteByte(RB, 0x00);
 
-            Assert.That((byte)(via.ReadByte(IFR) & BIT_CB1), Is.EqualTo((byte)0x00));
+            Assert.That((byte)(via.ReadByte(IFR) & Cb1Flag), Is.EqualTo((byte)0x00));
         }
 
         /// <summary>
@@ -603,11 +603,11 @@ namespace RetroCore.Chips.MOS.Tests
             via.WriteByte(T1CH, 0x00);
             via.Tick(); via.Tick(); via.Tick();
             via.Tick();
-            Assert.That((byte)(via.ReadByte(IFR) & BIT_T1), Is.EqualTo(BIT_T1));
+            Assert.That((byte)(via.ReadByte(IFR) & Timer1Flag), Is.EqualTo(Timer1Flag));
 
             via.ReadByte(T1CL);
 
-            Assert.That((byte)(via.ReadByte(IFR) & BIT_T1), Is.EqualTo((byte)0x00));
+            Assert.That((byte)(via.ReadByte(IFR) & Timer1Flag), Is.EqualTo((byte)0x00));
         }
 
         /// <summary>
@@ -624,11 +624,11 @@ namespace RetroCore.Chips.MOS.Tests
             via.WriteByte(T1CH, 0x00);
             via.Tick(); via.Tick(); via.Tick();
             via.Tick();
-            Assert.That((byte)(via.ReadByte(IFR) & BIT_T1), Is.EqualTo(BIT_T1));
+            Assert.That((byte)(via.ReadByte(IFR) & Timer1Flag), Is.EqualTo(Timer1Flag));
 
             via.WriteByte(T1CH, 0x10);  // re-load/start → resets T1 flag
 
-            Assert.That((byte)(via.ReadByte(IFR) & BIT_T1), Is.EqualTo((byte)0x00));
+            Assert.That((byte)(via.ReadByte(IFR) & Timer1Flag), Is.EqualTo((byte)0x00));
         }
 
         /// <summary>
@@ -644,11 +644,11 @@ namespace RetroCore.Chips.MOS.Tests
             via.WriteByte(T1CH, 0x00);
             via.Tick(); via.Tick(); via.Tick();
             via.Tick();
-            Assert.That((byte)(via.ReadByte(IFR) & BIT_T1), Is.EqualTo(BIT_T1));
+            Assert.That((byte)(via.ReadByte(IFR) & Timer1Flag), Is.EqualTo(Timer1Flag));
 
             via.WriteByte(T1LH, 0x10);
 
-            Assert.That((byte)(via.ReadByte(IFR) & BIT_T1), Is.EqualTo((byte)0x00));
+            Assert.That((byte)(via.ReadByte(IFR) & Timer1Flag), Is.EqualTo((byte)0x00));
         }
 
         /// <summary>
@@ -664,11 +664,11 @@ namespace RetroCore.Chips.MOS.Tests
             via.WriteByte(T2CH, 0x00);
             via.Tick(); via.Tick(); via.Tick();
             via.Tick();
-            Assert.That((byte)(via.ReadByte(IFR) & BIT_T2), Is.EqualTo(BIT_T2));
+            Assert.That((byte)(via.ReadByte(IFR) & Timer2Flag), Is.EqualTo(Timer2Flag));
 
             via.ReadByte(T2CL);
 
-            Assert.That((byte)(via.ReadByte(IFR) & BIT_T2), Is.EqualTo((byte)0x00));
+            Assert.That((byte)(via.ReadByte(IFR) & Timer2Flag), Is.EqualTo((byte)0x00));
         }
 
         /// <summary>
@@ -684,11 +684,11 @@ namespace RetroCore.Chips.MOS.Tests
             via.WriteByte(T2CH, 0x00);
             via.Tick(); via.Tick(); via.Tick();
             via.Tick();
-            Assert.That((byte)(via.ReadByte(IFR) & BIT_T2), Is.EqualTo(BIT_T2));
+            Assert.That((byte)(via.ReadByte(IFR) & Timer2Flag), Is.EqualTo(Timer2Flag));
 
             via.WriteByte(T2CH, 0x10);
 
-            Assert.That((byte)(via.ReadByte(IFR) & BIT_T2), Is.EqualTo((byte)0x00));
+            Assert.That((byte)(via.ReadByte(IFR) & Timer2Flag), Is.EqualTo((byte)0x00));
         }
 
         // ─────────────────────────────────────────────────────────────────────
@@ -712,8 +712,11 @@ namespace RetroCore.Chips.MOS.Tests
 
         /// <summary>
         /// Writing 0x7F to IER (bit7=0) DISABLES all seven sources. Readback = 0x80
-        /// (no enables, bit7 still 1). This is the "clear all" half of the probe.
+        /// (no enables, bit7 still 1).
         /// </summary>
+        /// <remarks>
+        /// This is the "clear all" half of the probe.
+        /// </remarks>
         [Test]
         public void Walking_IER_ClearAll_ReadsBack80()
         {
@@ -753,24 +756,26 @@ namespace RetroCore.Chips.MOS.Tests
         /// Walking-1 IFR probe: the ROM raises one source flag at a time and reads
         /// IFR back. With that one source enabled, the readback must be exactly
         /// (sourceBit | 0x80): the source bit plus the IRQ bit, nothing else.
-        /// This is the classifier probe that decides which interrupt fired.
         /// </summary>
+        /// <remarks>
+        /// This is the classifier probe that decides which interrupt fired.
+        /// </remarks>
         [Test]
         public void Walking_IFR_SingleSourceEnabled_ReadsBitPlusBit7()
         {
             // (sourceBit) pairs walked across the seven real flag positions.
-            byte[] sources = new byte[] { BIT_CA2, BIT_CA1, BIT_SR, BIT_CB2, BIT_CB1, BIT_T2, BIT_T1 };
+            byte[] sources = new byte[] { Ca2Flag, Ca1Flag, ShiftRegisterFlag, Cb2Flag, Cb1Flag, Timer2Flag, Timer1Flag };
 
             for (int i = 0; i < sources.Length; i++)
             {
                 byte src = sources[i];
                 MOS6522VIA via = NewChip();
-                via.WriteByte(IER, (byte)(IER_SET | src));      // enable just this source
+                via.WriteByte(IER, (byte)(SetEnables | src));      // enable just this source
 
                 via.TriggerIrq((IrqFlags)src);                  // raise just this flag
 
                 byte ifr = via.ReadByte(IFR);
-                byte expected = (byte)(src | BIT_IRQ);
+                byte expected = (byte)(src | IrqOutputBit);
                 Assert.That(ifr, Is.EqualTo(expected),
                     $"IFR walking-1 source 0x{src:X2}: expected 0x{expected:X2}, got 0x{ifr:X2}");
             }
@@ -784,7 +789,7 @@ namespace RetroCore.Chips.MOS.Tests
         [Test]
         public void Walking_IFR_WriteOne_ClearsExactlyThatBit()
         {
-            byte[] sources = new byte[] { BIT_CA2, BIT_CA1, BIT_SR, BIT_CB2, BIT_CB1, BIT_T2, BIT_T1 };
+            byte[] sources = new byte[] { Ca2Flag, Ca1Flag, ShiftRegisterFlag, Cb2Flag, Cb1Flag, Timer2Flag, Timer1Flag };
             byte allFlags = 0x7F;
 
             for (int i = 0; i < sources.Length; i++)

@@ -18,11 +18,11 @@ namespace RetroCore.Chips.MOS.Tests
     /// Scope (every Assert encodes what the data sheet says):
     ///  - DDR direction: output bits drive ORB/ORA, input bits read the pin.
     ///  - Port read mixing: an output bit gives the output register, an input bit the pin, for A and B.
-    ///  - RA (handshake, reg 1) vs RA_ALT (no handshake, reg F) difference.
+    ///  - RA (handshake, reg 1) vs RANoHandshake (no handshake, reg F) difference.
     ///  - Input latching: ACR0 (PA) / ACR1 (PB) capture the pin on the CA1/CB1
     ///    active edge; the port read returns the latched value.
     ///  - CA1/CB1 active edge sets IFR; reading OR writing the matching port
-    ///    clears it; RA_ALT does NOT.
+    ///    clears it; RANoHandshake does NOT.
     ///  - CA2/CB2 output modes (PCR): handshake, pulse, manual high/low —
     ///    OnCa2Output/OnCb2Output must fire with the correct level/timing.
     ///  - The CA2 "read OR write of ORA" rule (datasheet PCR table) vs CB2 "write of ORB only".
@@ -38,7 +38,7 @@ namespace RetroCore.Chips.MOS.Tests
     ///
     /// Register offsets (chip mapped at base 0):
     ///   0=RB 1=RA 2=DDRB 3=DDRA 4=T1CL 5=T1CH 6=T1LL 7=T1LH
-    ///   8=T2CL 9=T2CH A=SR B=ACR C=PCR D=IFR E=IER F=RA_ALT
+    ///   8=T2CL 9=T2CH A=SR B=ACR C=PCR D=IFR E=IER F=RANoHandshake
     /// </remarks>
     [TestFixture]
     public class MOS6522PortHandshakeValidationTests
@@ -53,25 +53,25 @@ namespace RetroCore.Chips.MOS.Tests
         private const uint PCR = 0xC;
         private const uint IFR = 0xD;
         private const uint IER = 0xE;
-        private const uint RA_ALT = 0xF;
+        private const uint RANoHandshake = 0xF;
 
         // ── PCR CA2 control field (bits 3:1) — values written to the WHOLE PCR ──
         // (CA1 control = bit 0, left at 0 = falling-edge active throughout.)
-        private const byte PCR_CA2_IN_NEG = 0x00;        // 000: input, falling-edge IRQ
-        private const byte PCR_CA2_HANDSHAKE = 0x08;     // 100: handshake output
-        private const byte PCR_CA2_PULSE = 0x0A;         // 101: pulse output
-        private const byte PCR_CA2_MANUAL_LOW = 0x0C;    // 110: manual output held LOW
-        private const byte PCR_CA2_MANUAL_HIGH = 0x0E;   // 111: manual output held HIGH
+        private const byte Ca2InputFallingEdge = 0x00;        // 000: input, falling-edge IRQ
+        private const byte Ca2Handshake = 0x08;     // 100: handshake output
+        private const byte Ca2Pulse = 0x0A;         // 101: pulse output
+        private const byte Ca2HeldLow = 0x0C;    // 110: manual output held LOW
+        private const byte Ca2HeldHigh = 0x0E;   // 111: manual output held HIGH
 
         // ── PCR CB2 control field (bits 7:5) — values written to the WHOLE PCR ──
         // (CB1 control = bit 4, left at 0 = falling-edge active throughout.)
-        private const byte PCR_CB2_IN_NEG = 0x00;        // 000: input, falling-edge IRQ
-        private const byte PCR_CB2_HANDSHAKE = 0x80;     // 100: handshake output
-        private const byte PCR_CB2_PULSE = 0xA0;         // 101: pulse output
-        private const byte PCR_CB2_MANUAL_LOW = 0xC0;    // 110: manual output held LOW
-        private const byte PCR_CB2_MANUAL_HIGH = 0xE0;   // 111: manual output held HIGH
+        private const byte Cb2InputFallingEdge = 0x00;        // 000: input, falling-edge IRQ
+        private const byte Cb2Handshake = 0x80;     // 100: handshake output
+        private const byte Cb2Pulse = 0xA0;         // 101: pulse output
+        private const byte Cb2HeldLow = 0xC0;    // 110: manual output held LOW
+        private const byte Cb2HeldHigh = 0xE0;   // 111: manual output held HIGH
 
-        private const byte IER_SET = 0x80;
+        private const byte SetEnables = 0x80;
 
         /// <summary>
         /// Build a fresh VIA at base 0 (offset == address) and reset it.
@@ -146,36 +146,36 @@ namespace RetroCore.Chips.MOS.Tests
         }
 
         // ─────────────────────────────────────────────────────────────────────
-        // RA (handshake) vs RA_ALT (no handshake) — register read mixing parity
+        // RA (handshake) vs RANoHandshake (no handshake) — register read mixing parity
         // ─────────────────────────────────────────────────────────────────────
 
         [Test]
         public void RaAlt_ReadsSamePortValueAsRa()
         {
-            // RA_ALT (reg F) reads the port identically to RA — it only differs in
+            // RANoHandshake (reg F) reads the port identically to RA — it only differs in
             // the handshake/IFR side effects, not the data path.
             MOS6522VIA via = NewChip();
             via.WriteByte(DDRA, 0xF0);
             via.WriteByte(RA, 0xCC);
             via.SetPortAInput(0xFF);
-            Assert.That(via.ReadByte(RA_ALT), Is.EqualTo((byte)0xCF),
-                "RA_ALT must read the same mixed port value as RA");
+            Assert.That(via.ReadByte(RANoHandshake), Is.EqualTo((byte)0xCF),
+                "RANoHandshake must read the same mixed port value as RA");
         }
 
         [Test]
         public void RaAlt_Read_DoesNotClearCa1Flag_UnlikeRa()
         {
             // Datasheet OPERATION SUMMARY: ORA reg 1 "Controls Handshake";
-            // ORA reg F (RA_ALT) "No Effect on Handshake".
+            // ORA reg F (RANoHandshake) "No Effect on Handshake".
             MOS6522VIA via = NewChip();
             via.WriteByte(PCR, 0x00);    // CA1 falling-edge active
             via.SetCa1(true);
             via.SetCa1(false);           // active edge → IFR.CA1 set
             Assert.That((via.PeekByte(IFR) & (byte)IrqFlags.CA1), Is.Not.EqualTo(0));
 
-            via.ReadByte(RA_ALT);        // must NOT clear CA1
+            via.ReadByte(RANoHandshake);        // must NOT clear CA1
             Assert.That((via.PeekByte(IFR) & (byte)IrqFlags.CA1), Is.Not.EqualTo(0),
-                "Reading RA_ALT must not clear CA1 (no-handshake register)");
+                "Reading RANoHandshake must not clear CA1 (no-handshake register)");
 
             via.ReadByte(RA);            // normal RA read DOES clear CA1
             Assert.That((via.PeekByte(IFR) & (byte)IrqFlags.CA1), Is.EqualTo(0),
@@ -301,7 +301,7 @@ namespace RetroCore.Chips.MOS.Tests
         {
             // Datasheet PCR table, 100: a write of ORA takes CA2 low.
             MOS6522VIA via = NewChip();
-            via.WriteByte(PCR, PCR_CA2_HANDSHAKE);
+            via.WriteByte(PCR, Ca2Handshake);
 
             bool sawLow = false;
             via.OnCa2Output += s => { if (!s) sawLow = true; };
@@ -315,7 +315,7 @@ namespace RetroCore.Chips.MOS.Tests
         {
             // DATASHEET: handshake CA2 goes low on a READ *or* write of ORA.
             MOS6522VIA via = NewChip();
-            via.WriteByte(PCR, PCR_CA2_HANDSHAKE);
+            via.WriteByte(PCR, Ca2Handshake);
 
             // First restore CA2 high via a CA1 active edge so we can observe the
             // subsequent read pulling it low (reset already leaves CA2 high).
@@ -332,7 +332,7 @@ namespace RetroCore.Chips.MOS.Tests
         {
             // Datasheet PCR table, 100: the active CA1 edge takes CA2 high again.
             MOS6522VIA via = NewChip();
-            via.WriteByte(PCR, PCR_CA2_HANDSHAKE);   // CA1 falling-edge active
+            via.WriteByte(PCR, Ca2Handshake);   // CA1 falling-edge active
 
             via.WriteByte(RA, 0x00);     // CA2 → low
 
@@ -354,7 +354,7 @@ namespace RetroCore.Chips.MOS.Tests
         public void Ca2_Pulse_WriteRa_PulsesLowThenHigh()
         {
             MOS6522VIA via = NewChip();
-            via.WriteByte(PCR, PCR_CA2_PULSE);
+            via.WriteByte(PCR, Ca2Pulse);
 
             bool sawLow = false;
             bool sawHighAfterLow = false;
@@ -376,7 +376,7 @@ namespace RetroCore.Chips.MOS.Tests
         {
             // DATASHEET: pulse CA2 goes low for one cycle following a READ or write of ORA.
             MOS6522VIA via = NewChip();
-            via.WriteByte(PCR, PCR_CA2_PULSE);
+            via.WriteByte(PCR, Ca2Pulse);
 
             bool sawLow = false;
             via.OnCa2Output += s => { if (!s) sawLow = true; };
@@ -400,7 +400,7 @@ namespace RetroCore.Chips.MOS.Tests
             bool sawLow = false;
             via.OnCa2Output += s => { if (!s) sawLow = true; };
 
-            via.WriteByte(PCR, PCR_CA2_MANUAL_LOW);   // 110 → CA2 driven LOW now
+            via.WriteByte(PCR, Ca2HeldLow);   // 110 → CA2 driven LOW now
             Assert.That(sawLow, Is.True,
                 "Writing PCR=manual-low must drive CA2 LOW immediately");
         }
@@ -410,12 +410,12 @@ namespace RetroCore.Chips.MOS.Tests
         {
             MOS6522VIA via = NewChip();
             // Drive CA2 low first (manual-low) so the manual-high transition is observable.
-            via.WriteByte(PCR, PCR_CA2_MANUAL_LOW);
+            via.WriteByte(PCR, Ca2HeldLow);
 
             bool sawHigh = false;
             via.OnCa2Output += s => { if (s) sawHigh = true; };
 
-            via.WriteByte(PCR, PCR_CA2_MANUAL_HIGH);  // 111 → CA2 driven HIGH now
+            via.WriteByte(PCR, Ca2HeldHigh);  // 111 → CA2 driven HIGH now
             Assert.That(sawHigh, Is.True,
                 "Writing PCR=manual-high must drive CA2 HIGH immediately");
         }
@@ -425,7 +425,7 @@ namespace RetroCore.Chips.MOS.Tests
         {
             // In manual output mode an ORA write must NOT toggle CA2 (it is held).
             MOS6522VIA via = NewChip();
-            via.WriteByte(PCR, PCR_CA2_MANUAL_HIGH);  // held high
+            via.WriteByte(PCR, Ca2HeldHigh);  // held high
 
             int toggles = 0;
             via.OnCa2Output += s => toggles++;
@@ -445,7 +445,7 @@ namespace RetroCore.Chips.MOS.Tests
         {
             // Datasheet PCR table, 100: a write of ORB takes CB2 low.
             MOS6522VIA via = NewChip();
-            via.WriteByte(PCR, PCR_CB2_HANDSHAKE);
+            via.WriteByte(PCR, Cb2Handshake);
 
             bool sawLow = false;
             via.OnCb2Output += s => { if (!s) sawLow = true; };
@@ -459,7 +459,7 @@ namespace RetroCore.Chips.MOS.Tests
         {
             // Datasheet PCR table, 100: the active CB1 edge takes CB2 high again.
             MOS6522VIA via = NewChip();
-            via.WriteByte(PCR, PCR_CB2_HANDSHAKE);   // CB1 falling-edge active
+            via.WriteByte(PCR, Cb2Handshake);   // CB1 falling-edge active
             via.WriteByte(RB, 0x00);     // CB2 → low
 
             bool sawHigh = false;
@@ -474,7 +474,7 @@ namespace RetroCore.Chips.MOS.Tests
         public void Cb2_Pulse_WriteRb_PulsesLowThenHigh()
         {
             MOS6522VIA via = NewChip();
-            via.WriteByte(PCR, PCR_CB2_PULSE);
+            via.WriteByte(PCR, Cb2Pulse);
 
             bool sawLow = false;
             bool sawHighAfterLow = false;
@@ -497,7 +497,7 @@ namespace RetroCore.Chips.MOS.Tests
             // ASYMMETRY: CB2 auto handshake fires on WRITE only — a READ of ORB must
             // NOT pulse CB2.
             MOS6522VIA via = NewChip();
-            via.WriteByte(PCR, PCR_CB2_HANDSHAKE);
+            via.WriteByte(PCR, Cb2Handshake);
 
             int toggles = 0;
             via.OnCb2Output += s => toggles++;
@@ -516,7 +516,7 @@ namespace RetroCore.Chips.MOS.Tests
             bool sawLow = false;
             via.OnCb2Output += s => { if (!s) sawLow = true; };
 
-            via.WriteByte(PCR, PCR_CB2_MANUAL_LOW);   // 110 → CB2 driven LOW now
+            via.WriteByte(PCR, Cb2HeldLow);   // 110 → CB2 driven LOW now
             Assert.That(sawLow, Is.True, "Writing PCR=manual-low must drive CB2 LOW immediately");
         }
 
@@ -524,12 +524,12 @@ namespace RetroCore.Chips.MOS.Tests
         public void Cb2_ManualHigh_PcrWriteDrivesCb2High()
         {
             MOS6522VIA via = NewChip();
-            via.WriteByte(PCR, PCR_CB2_MANUAL_LOW);   // CB2 → low first
+            via.WriteByte(PCR, Cb2HeldLow);   // CB2 → low first
 
             bool sawHigh = false;
             via.OnCb2Output += s => { if (s) sawHigh = true; };
 
-            via.WriteByte(PCR, PCR_CB2_MANUAL_HIGH);  // 111 → CB2 driven HIGH now
+            via.WriteByte(PCR, Cb2HeldHigh);  // 111 → CB2 driven HIGH now
             Assert.That(sawHigh, Is.True, "Writing PCR=manual-high must drive CB2 HIGH immediately");
         }
 
@@ -542,7 +542,7 @@ namespace RetroCore.Chips.MOS.Tests
         public void Ca2_InputMode_EdgeSetsIfr_ReadRaClears()
         {
             MOS6522VIA via = NewChip();
-            via.WriteByte(PCR, PCR_CA2_IN_NEG);   // 000: input, falling-edge active
+            via.WriteByte(PCR, Ca2InputFallingEdge);   // 000: input, falling-edge active
             via.SetCa2Input(true);
             via.SetCa2Input(false);               // falling edge → IFR.CA2
             Assert.That((via.PeekByte(IFR) & (byte)IrqFlags.CA2), Is.Not.EqualTo(0),

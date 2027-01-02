@@ -95,9 +95,12 @@ namespace RetroCore.Chips.Apple.ADB
         // Values per the reference adbmodem firmware analysis + lampmerchant docs.
         /// <summary>
         /// ADB transceiver state reported on VIA1 PB4-7 before ADB init (reference
-        /// <c>ADB_STATE_NOTINIT</c>). Shifted left 4 -> 0x40 (PB6), part of the IIci POST
-        /// classifier signature. See <see cref="TransceiverState"/>.
+        /// <c>ADB_STATE_NOTINIT</c>).
         /// </summary>
+        /// <remarks>
+        /// Shifted left 4 -> 0x40 (PB6), part of the IIci POST classifier signature. See
+        /// <see cref="TransceiverState"/>.
+        /// </remarks>
         public const byte AdbStateNotInit = 4;
 
         const byte NewactionIdle = 0x00; // No transaction
@@ -349,6 +352,9 @@ namespace RetroCore.Chips.Apple.ADB
         /// <c>virtual</c>: <see cref="AppleADBModemPic"/> overrides this to also step
         /// the PIC core forward by the elapsed device ticks.
         /// </remarks>
+        /// <param name="elapsedTicks">
+        /// How many ticks of the device clock have passed since the last call.
+        /// </param>
         public virtual void Clock(int elapsedTicks)
         {
             _adbBus.Clock(elapsedTicks);

@@ -46,7 +46,7 @@ namespace RetroCore.Chips.Motorola.Video.MC6847
         /// <summary>
         /// The picture: 256 by 192 dots as 0xAARRGGBB, the top line first.
         /// </summary>
-        public readonly uint[] rgba8_buffer = new uint[Width * Height];
+        public readonly uint[] Picture = new uint[Width * Height];
 
         // The eight colours at the strength in use, as 0xAARRGGBB, in the order of the constants below.
         private readonly uint[] _colours = new uint[ColourCount];
@@ -221,7 +221,7 @@ namespace RetroCore.Chips.Motorola.Video.MC6847
         /// <param name="pins">
         /// CSS in bit 0, GM0 to GM2 in bits 1 to 3 and A/G in bit 4.
         /// </param>
-        public void vdg_set_mode_pia(byte pins)
+        public void SetModePins(byte pins)
         {
             _pins = pins & (PinCss | PinGm0 | PinGm1 | PinGm2 | PinGraphics);
         }
@@ -232,7 +232,7 @@ namespace RetroCore.Chips.Motorola.Video.MC6847
         /// <param name="mode">
         /// V2 to V0 in the low three bits.
         /// </param>
-        public void vdg_set_mode_sam(byte mode)
+        public void SetSamAddressMode(byte mode)
         {
             _samMode = mode & 0x07;
         }
@@ -247,7 +247,7 @@ namespace RetroCore.Chips.Motorola.Video.MC6847
         /// <param name="offset">
         /// F6 to F0 in the low seven bits.
         /// </param>
-        public void vdg_set_video_offset(byte offset)
+        public void SetDisplayOffset(byte offset)
         {
             _samOffset = offset & 0x7F;
         }
@@ -269,7 +269,7 @@ namespace RetroCore.Chips.Motorola.Video.MC6847
             _address = OffsetWithoutBoard << OffsetShift;
             _countX = 0;
             _countY = 0;
-            Array.Fill(rgba8_buffer, NeverDrawn);
+            Array.Fill(Picture, NeverDrawn);
         }
 
         /// <summary>
@@ -313,7 +313,7 @@ namespace RetroCore.Chips.Motorola.Video.MC6847
         /// </param>
         public void RenderScanline(int line)
         {
-            Span<uint> dots = rgba8_buffer.AsSpan(line * Width, Width);
+            Span<uint> dots = Picture.AsSpan(line * Width, Width);
             VdgMemoryReadHandler? read = OnReadMemory;
 
             if ((_pins & PinGraphics) != 0)

@@ -66,7 +66,7 @@ namespace RetroCore.Chips.MOS.VIA.MOS6522
         /// </param>
         public void Set(IrqFlags flags)
         {
-            _flags |= (byte)(flags & IrqFlags.MASK_ALL);
+            _flags |= (byte)(flags & IrqFlags.AllSources);
         }
 
         /// <summary>
@@ -88,7 +88,7 @@ namespace RetroCore.Chips.MOS.VIA.MOS6522
         /// </param>
         public void WriteEnables(byte value)
         {
-            byte named = (byte)(value & (byte)IrqFlags.MASK_ALL);
+            byte named = (byte)(value & (byte)IrqFlags.AllSources);
             if ((value & (byte)IrqFlags.IrqBit7) != 0)
             {
                 _enables |= named;
