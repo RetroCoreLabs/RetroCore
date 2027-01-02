@@ -44,6 +44,10 @@ namespace RetroCore.Machines.AtariST
     /// so it now lives here, in the machine, where the wiring belongs.)
     /// </para>
     /// </remarks>
+    // Board logic, not a chip with a part number: no maker, part number or year is stated.
+    [Chip(0,
+        Name = "ACIA address decoder $FFFC00-$FFFC07",
+        Description = "Board logic that puts the two MC6850 chips, keyboard and MIDI, on the upper byte of the bus with address line A1 as their register select.")]
     public sealed class AtariSTAciaDecoder : ChipBase, IMemoryDevice
     {
         /// <summary>The keyboard (IKBD) ACIA — accessed at $FFFC00 (status) / $FFFC02 (data).</summary>
