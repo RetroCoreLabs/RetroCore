@@ -373,9 +373,7 @@ namespace RetroCore.Machines.AppleI
                 new StorageSlotDescriptor(TapeSlot, MachineMediaType.Tapes, 1, "Cassette", new[] { ".wav" }, allowsNewFile: true),
                 mountHandler: (_, stream, _, _) =>
                 {
-                    using System.IO.MemoryStream copy = new System.IO.MemoryStream();
-                    stream.CopyTo(copy);
-                    return _tape.MountWav(copy.ToArray());
+                    return _tape.MountWav(StreamBytes.ReadWhole(stream));
                 },
                 mountFileHandler: (_, path, readOnly) =>
                 {

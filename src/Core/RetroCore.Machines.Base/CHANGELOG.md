@@ -6,6 +6,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [0.1.0] - Unreleased
 
+### Added - one reader for the image a storage slot is given (2027-01-02)
+- `StreamBytes.ReadWhole` gives everything a stream holds, from its start. The machines had a copy of this each.
+
 ### Added - which free ROMs start a machine (2027-01-02)
 - `FreeRoms` gives the free files for the ROMs a machine misses, and only when they are enough to start it.
 
