@@ -21,6 +21,8 @@ namespace RetroCore.Chips.Sun.Sun4mBus
     /// interface also gives a faulted load; a store is dropped. See BUGS.md.
     /// </remarks>
     // A part of the memory map, not one chip: no maker, part number or year is stated.
+    // The NF bit: SPARCclassic Engine OEM Technical Manual, Part Two, microSPARC Reference (801-3137-10, April 1993), section
+    // 4.0.5.1, the words quoted in the remarks. That a load gets 0 is the choice of this program, as the remarks say.
     [Chip(0,
         Name = "No-fault access sink (microSPARC)",
         Description = "Where a supervisor access goes when the NF bit of the MMU held back its fault: nothing is read or written, and a load gets 0.")]

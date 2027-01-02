@@ -566,6 +566,7 @@ namespace RetroCore.Chips.Sun
         /// The two megabytes the PROM looks for video memory in; the second is empty.
         /// </summary>
         // A part of the memory map, not one chip: no maker, part number or year is stated.
+        // No manual of the TCX was found: the text rests on what the boot PROM does (the class remarks).
         [Chip(0,
             Name = "TCX video memory window",
             Description = "The two megabytes where the boot PROM looks for the video memory of the TCX frame buffer; the second megabyte is empty.")]
@@ -620,6 +621,7 @@ namespace RetroCore.Chips.Sun
         /// A drawing space: it gathers the eight bytes of a store and draws at the last one.
         /// </summary>
         // A part of the memory map, not one chip: no maker, part number or year is stated.
+        // No manual of the TCX was found: the text rests on what the boot PROM does (the class remarks).
         [Chip(0,
             Name = "TCX drawing space",
             Description = "An address space of the TCX frame buffer that draws: it gathers the eight bytes of a store and draws when the last one comes.")]

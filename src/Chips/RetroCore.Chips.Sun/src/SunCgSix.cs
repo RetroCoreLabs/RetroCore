@@ -2160,6 +2160,8 @@ namespace RetroCore.Chips.Sun
         /// so the machine installs it at the VRAM physical base address.
         /// </summary>
         // A part of the memory map, not one chip: no maker, part number or year is stated.
+        // 1 MB at offset 0x800000 of the card: SunOS sundev/cg6reg.h 1.10 (90/07/19), CG6_ADDR_COLOR and CG6_FB_SZ, in the copy
+        // of the file that Sun sent to the news group comp.sys.sun in February 1991 ("cg6reg.h missing from SunOS 4.1.1").
         [Chip(0,
             Name = "cgsix video memory",
             Description = "The 1 MB colour video memory of the cgsix frame buffer.")]
