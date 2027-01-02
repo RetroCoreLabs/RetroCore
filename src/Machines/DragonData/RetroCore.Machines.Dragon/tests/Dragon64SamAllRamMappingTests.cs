@@ -23,7 +23,7 @@ namespace RetroCore.Machines.Dragon.Tests
     /// On the SAM, the TY (map-type) bit at $FFDE (clear) / $FFDF (set) selects
     /// between the normal ROM/RAM map (TY=0) and the all-RAM map (TY=1). In the
     /// all-RAM map every CPU read of $0000-$FEFF selects DRAM — the BASIC code
-    /// ROMs (IC17 $8000-$BFFF, IC18 $C000-$FEFF) AND the cartridge ROM
+    /// ROM (IC17 or IC18, at $8000-$BFFF) AND the cartridge ROM
     /// ($C000-$DFFF) all disappear so the full address space below the I/O page
     /// is RAM. NitrOS-9 relies on this: it sets TY=1 and runs its kernel from
     /// RAM at $C000-$FEFF.
